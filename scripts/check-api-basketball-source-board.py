@@ -203,6 +203,43 @@ class SourceBoard(unittest.TestCase):
    self.assertFalse(B['publish'](d,[],DAY,STAMP)['saved'])
    self.assertEqual(path.read_bytes(),old)
    self.assertEqual(len(B['M']['read'](p,{})['matches']),1)
+ def test_refresh_upserts_missing_fields_from_prior_observation(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp);p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   path=d/'basketball-api'/(DAY+'.json.gz')
+   g=G['game']();g['teams']['home']['id']=1;g['teams']['away']['id']=2
+   # Provider final arrived before the canonical board was available.
+   self.assertTrue(B['publish'](d,[g],DAY,STAMP)['saved'])
+   source_before=path.read_bytes()
+   board=G['board']();B['M']['save'](p,board)
+   later=STAMP+dt.timedelta(hours=1)
+   out=B['publish'](d,[],DAY,later)
+   self.assertFalse(out['saved']);self.assertEqual(path.read_bytes(),source_before)
+   self.assertEqual(out['retainedRecovery']['changedFixtures'],1)
+   saved=B['M']['read'](p,{})['matches'][0]
+   self.assertEqual(saved['halfScores'],[[40,30],[40,30]])
+   self.assertEqual(saved['fieldEvidence']['halfScores']['checkedAt'],STAMP.isoformat())
+   self.assertEqual(saved['fieldEvidence']['halfScores']['recoveryMode'],'retained_source_snapshot')
+   for key in ('id','score','winner','status','prices'):
+    self.assertEqual(saved[key],board['matches'][0][key])
+   before=p.read_bytes()
+   self.assertEqual(B['publish'](d,[],DAY,later)['retainedRecovery']['changedFixtures'],0)
+   self.assertEqual(p.read_bytes(),before)
+   # A new unrelated valid fixture can replace the daily source snapshot
+   # without preventing the prior verified result from filling missing fields.
+   B['M']['save'](p,board)
+   other=copy.deepcopy(g);other['id']=20;other['teams']['home']['name']='Gamma'
+   out=B['publish'](d,[other],DAY,later)
+   self.assertTrue(out['saved'])
+   self.assertEqual(out['retainedRecovery']['changedFixtures'],1)
+   self.assertEqual(B['M']['read'](path,{})['matches'][0]['sourceMatchId'],'20')
+   self.assertEqual(B['M']['read'](p,{})['matches'][0]['halfScores'],[[40,30],[40,30]])
+   # A conflicting canonical final must never be replaced.
+   B['M']['save'](path,B['snapshot']([g],[],DAY,STAMP))
+   conflict=G['board']();conflict['matches'][0]['score']=['81','60']
+   B['M']['save'](p,conflict);before=p.read_bytes()
+   self.assertEqual(B['publish'](d,[],DAY,later)['retainedRecovery']['changedFixtures'],0)
+   self.assertEqual(p.read_bytes(),before)
  def test_persist_halves_only_recovery(self):
   with tempfile.TemporaryDirectory() as tmp:
    d=pathlib.Path(tmp);p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
