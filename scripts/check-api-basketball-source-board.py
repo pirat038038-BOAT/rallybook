@@ -472,6 +472,10 @@ class SourceBoard(unittest.TestCase):
    self.assertEqual(count(d,day,now),1)
    self.assertEqual(choose(d,DAY,now),day)
    self.assertIsNone(choose(d,DAY,now,{day:now.isoformat()}))
+   historical_now=now+dt.timedelta(days=3)
+   self.assertEqual(B['historical_refresh_candidate_count'](d,day,historical_now),1)
+   self.assertEqual(B['historical_refresh_candidate_count'](d,day,historical_now,{day:historical_now.isoformat()}),0)
+   self.assertEqual(B['historical_refresh_candidate_count'](d,day,historical_now+dt.timedelta(hours=6),{day:historical_now.isoformat()}),1)
    self.assertEqual((sp.read_bytes(),cp.read_bytes()),before)
    for bad in ({**c,'gender':'women'},{**c,'start':day+'T10:01:00+07:00'},{**c,'winner':2},{**c,'sourceConflicts':['test']}):
     save(cp,{**board,'matches':[bad]});self.assertEqual(count(d,day,now),0)
