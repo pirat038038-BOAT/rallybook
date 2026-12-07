@@ -126,3 +126,28 @@ with tempfile.TemporaryDirectory() as tmp:
  assert report['sourceHistorySummary'][0]['sport']=='tennis' and report['sourceHistorySummary'][0]['okOnly']==1
  assert len(P['write_report'](rows,now+dt.timedelta(minutes=1),root)['sourceHistory'])==1
 print('PASS: TennisExplorer listing source history, exact attempt and source date, failure and partial evidence')
+
+# Recovery needs an observed all-ok snapshot after an explicit failure.
+# Deferrals, mixed reports and gaps must not close an open episode.
+def recovery_sample(offset,states,provider='Scores24',sport='badminton'):
+ t=now+dt.timedelta(minutes=offset)
+ return {'sport':sport,'sourceSnapshotAt':t.isoformat(),'boardDate':t.astimezone(P['TZ']).date().isoformat(),'todaySourceReports':[{'name':provider,'states':states}]}
+samples=[recovery_sample(-60,['failed']),recovery_sample(-50,['failed']),recovery_sample(-40,['deferred']),recovery_sample(-30,['failed','ok']),recovery_sample(-20,['ok']),recovery_sample(-10,['failed']),recovery_sample(-5,['partial'])]
+R=P['recovery_summary']
+a=R(list(reversed(samples)),now)[0]
+assert a['failureEpisodes']==2 and a['observedRecoveries']==1 and a['openFailure']
+assert a['failureEpisodeStartedAt']==samples[5]['sourceSnapshotAt']
+assert a['lastRecoveryAt']==samples[4]['sourceSnapshotAt']
+assert a['lastSuccessfulAt']==samples[4]['sourceSnapshotAt']
+assert a['monitorStatus']=='recovery_unconfirmed' and a['snapshotAgeMinutes']==5
+a=R(samples+[recovery_sample(0,['ok'])],now)[0]
+assert a['observedRecoveries']==2 and not a['openFailure'] and a['monitorStatus']=='observed_ok'
+assert a['failureEpisodeStartedAt'] is None
+a=R(samples,now+dt.timedelta(hours=3))[0]
+assert a['stale'] and a['openFailure'] and a['monitorStatus']=='stale_observation'
+a=R([recovery_sample(-1,['partial'])],now)[0]
+assert a['failureEpisodes']==0 and a['monitorStatus']=='not_fully_verified'
+a=R([recovery_sample(-5,['failed']),recovery_sample(-2,['ok'],sport='tennis')],now)
+assert len(a)==2 and a[0]['sport']=='badminton' and a[0]['openFailure']
+assert not R([],now)
+print('PASS: independent failure episodes, observed recovery, deferred/mixed safeguards and staleness')
