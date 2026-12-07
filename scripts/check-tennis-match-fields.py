@@ -887,3 +887,26 @@ with tempfile.TemporaryDirectory() as tmp:
     assert fixture['players'][r[3]]['members'][0]['matchRankDate']==week
     assert fixture['players'][r[4]]['members'][1]['matchRank']==13
 print('Passed doubles rank recovery, exact team binding, cross-week sharing, tour conflicts and existing rank protection.')
+
+
+# Repeated missing profiles are one review task per week and draw, never a rank.
+u='https://www.tennisexplorer.com/player/rank-queue/'
+v='https://www.tennisexplorer.com/player/rank-other/'
+def gap(mid,week,draw,url,reason):
+    return {'matchId':mid,'rankingWeek':week,'discipline':draw,'missingProfiles':[{'url':url,'reason':reason}]}
+audit={'matches':[gap('a','2026-12-07','singles',u,'not_listed_in_complete_tables'),
+                  gap('b','2026-12-07','singles',u,'not_listed_in_complete_tables'),
+                  gap('b','2026-12-07','singles',u,'not_listed_in_complete_tables'),
+                  gap('c','2026-11-30','singles',u,'not_listed_in_complete_tables'),
+                  gap('d','2026-12-07','doubles',u,'same_week_candidate_needs_review'),
+                  gap('e','2026-12-07','singles',v,'no_complete_publication'),
+                  gap('f','2026-12-07','singles',None,'invalid_profile_url')]}
+before=copy.deepcopy(audit)
+queue=fields['match_rank_profile_queue'](audit)
+assert queue['distinctTasks']==4 and queue['distinctProfiles']==2
+assert queue['affectedMatches']==5 and queue['unboundMatches']==1
+assert queue['tasks'][0]['lane']=='exact_candidate_review'
+assert queue['byLane']=={'exact_candidate_review':1,'publication_recovery':1,'alternative_source_review':2}
+assert max(r['affectedMatches'] for r in queue['tasks'])==2
+assert audit==before
+print('Passed ranking profile queue deduplication, week/draw isolation and recovery lane priority.')
