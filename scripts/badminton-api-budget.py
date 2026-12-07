@@ -43,10 +43,17 @@ def reserve(db,contract,module,now,policy=POLICY,urgent=False):
    n,spent=conn.execute('SELECT COUNT(*),COALESCE(SUM(unit_satang),0) FROM attempts WHERE substr(day,1,7)=?',(month,)).fetchone()
    daily=conn.execute('SELECT COUNT(*) FROM attempts WHERE day=?',(today,)).fetchone()[0]
    group=conn.execute('SELECT COUNT(*) FROM attempts WHERE substr(day,1,7)=? AND module=?',(month,module)).fetchone()[0]
+   ranking_used=conn.execute("SELECT COUNT(*) FROM attempts WHERE substr(day,1,7)=? AND module='ranking'",(month,)).fetchone()[0]
+   ranking_reserved=max(0,policy['allocations']['ranking']-ranking_used) if module!='ranking' else 0
    if n>=cap:result='monthly_limit'
    elif daily>=policy['dailyRequests']:result='daily_limit'
    elif group>=policy['allocations'][module]:result='module_limit'
    elif fixed+spent+per>policy['monthlyBudgetSatang']:result='budget_limit'
+   # Priority must also be enforced at reservation time, not just when
+   # sorting the queue. Preserve unused primary weekly ranking slots
+   # even when callers arrive out of order or a cheap plan has fewer calls.
+   elif n+1+ranking_reserved>cap:result='ranking_quota_protected'
+   elif fixed+spent+per*(1+ranking_reserved)>policy['monthlyBudgetSatang']:result='ranking_budget_protected'
    else:
     conn.execute('INSERT INTO attempts(day,module,unit_satang) VALUES(?,?,?)',(today,module,per))
     result='reserved'
@@ -96,6 +103,24 @@ def self_test():
   assert reserve(db,c,'ranking_retry',later,cfg)=='reserved'
   assert reserve(db,c,'ranking',dt.datetime(2027,1,1,tzinfo=TZ),cfg)=='reserved'
   assert reserve(db,c,'ranking',dt.datetime(2027,2,1,tzinfo=TZ),cfg)=='contract_unconfirmed'
+ with tempfile.TemporaryDirectory() as tmp:
+  db=pathlib.Path(tmp)/'priority.sqlite'
+  low=dict(c,providerMonthlyRequests=5)
+  assert reserve(db,low,'player_profile',now,cfg)=='ranking_quota_protected'
+  assert reserve(db,low,'ranking_retry',now,cfg)=='ranking_quota_protected'
+  assert reserve(db,low,'reserve',now,cfg,urgent=True)=='ranking_quota_protected'
+  assert reserve(db,low,'ranking',now,cfg)=='reserved'
+  assert reserve(db,low,'player_profile',now,cfg)=='ranking_quota_protected'
+  affordable=dict(c,fixedSatang=49500,perRequestSatang=100)
+  db=pathlib.Path(tmp)/'money.sqlite'
+  assert reserve(db,affordable,'player_profile',now,cfg)=='ranking_budget_protected'
+  assert reserve(db,affordable,'ranking',now,cfg)=='reserved'
+  assert reserve(db,affordable,'pair_profile',now,cfg)=='ranking_budget_protected'
+  # A 6-call quote leaves one optional slot beyond five primary ranking slots.
+  small=dict(c,providerMonthlyRequests=6)
+  db=pathlib.Path(tmp)/'small.sqlite'
+  assert reserve(db,small,'player_profile',now,cfg)=='reserved'
+  assert reserve(db,small,'player_profile',now,cfg)=='ranking_quota_protected'
  jobs=[{'module':'history','resource':'h'},{'module':'ranking','resource':'r'},{'module':'ranking','resource':'r'},{'module':'player_profile','resource':'p','lastSuccessAt':'2026-12-06T00:00:00Z'},{'module':'pair_profile','resource':'q','lastSuccessAt':'2026-12-08T00:00:00Z'},{'module':'reserve','resource':'x'}]
  assert [j['resource'] for j in plan(jobs,now)]==['r','q','h']
  print('PASS: free default, licensed contract gate, budget, quota, cache priority and atomic reservation tests')
