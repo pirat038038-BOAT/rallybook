@@ -347,3 +347,29 @@ with tempfile.TemporaryDirectory() as tmp:
  assert h['pendingNewFiles']>0 and h['rejected'][0]['file']=='old.json'
  assert next(r for r in rows if r['bwfId']==approved['bwfId'])['rank']==int(approved['rank'])
 print('PASS: fair rotating rechecks under sustained new-file backlog')
+
+# Corrupt scheduling receipts are recoverable, but rank history is retained.
+with tempfile.TemporaryDirectory() as tmp:
+ p=pathlib.Path(tmp);store=p/'store.json';inbox=p/'inbox'
+ today=dt.date(2026,12,7)
+ historical=R['combine']([approved])
+ for invalid in ([],{'old.json':{'status':'accepted','sequence':1,'sha256':None}}):
+  store.write_text(json.dumps({'rows':historical,'inboxReceipts':invalid}))
+  rows,h=R['ingest_exports'](today,inbox,store)
+  assert rows==historical and h['receiptReset'] is True
+  assert h['storedObservations']==1 and h['status']=='not_configured'
+  assert json.loads(store.read_text())['inboxReceipts']=={}
+  assert R['ingest_exports'](today,inbox,store)[1]['receiptReset'] is False
+ inbox.mkdir()
+ (inbox/'new.json').write_text(json.dumps({'schema':1,'authorized':True,'rows':[dict(approved,publishedDate='2026-12-01')]}))
+ store.write_text(json.dumps({'rows':historical,'inboxReceipts':{'old.json':None}}))
+ rows,h=R['ingest_exports'](today,inbox,store)
+ assert len(rows)==2 and h['receiptReset'] and h['newObservations']==1
+ assert h['status']=='ok' and h['acceptedFiles']==1
+ assert R['ingest_exports'](today,inbox,store)[1]['unchangedFiles']==1
+ # A truly corrupt archive must never be overwritten by a receipt repair.
+ store.write_text('invalid json')
+ before=store.read_bytes()
+ rows,h=R['ingest_exports'](today,inbox,store)
+ assert rows==[] and h['status']=='failed' and store.read_bytes()==before
+print('PASS: recover corrupt receipt metadata, retain valid history, and isolate corrupt archive')
