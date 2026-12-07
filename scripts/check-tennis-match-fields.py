@@ -809,7 +809,8 @@ with tempfile.TemporaryDirectory() as tmp:
         week,gender,draw=job
         if gender=='men' and draw=='singles':
             data={'complete':True,'date':week,'gender':gender,'discipline':draw,
-                  'source':'https://www.tennisexplorer.com/ranking/atp-men/?date='+week+'&t='+draw,'players':{}}
+                  'source':'https://www.tennisexplorer.com/ranking/atp-men/?date='+week+'&t='+draw,
+                  'players':{f'https://www.tennisexplorer.com/player/test-{i}/':{'rank':i+1} for i in range(100)}}
             ranking_refresh['save'](folder/f'{week}-{gender}-{draw}.json.gz',data)
             return data
         return {'complete':False}
@@ -824,3 +825,23 @@ with tempfile.TemporaryDirectory() as tmp:
     assert len(calls)==7 and all(j!=('2026-12-07','men','singles') for j,_ in calls[4:])
     assert len(ranking_refresh['current_week_jobs'](folder,dt.date(2026,12,14)))==4
 print('Passed current-week ranking collection selection, bounded pages and six-hour retry cooldown.')
+
+
+# A corrupted "complete" flag must not prevent recovery of the new week.
+with tempfile.TemporaryDirectory() as tmp:
+    folder=pathlib.Path(tmp)
+    job=('2026-12-07','men','singles')
+    path=folder/'2026-12-07-men-singles.json.gz'
+    valid={'complete':True,'date':job[0],'gender':job[1],'discipline':job[2],
+           'source':'https://www.tennisexplorer.com/ranking/atp-men/?date=2026-12-07&t=singles',
+           'players':{f'https://www.tennisexplorer.com/player/test-{i}/':{'rank':i+1} for i in range(100)}}
+    verify=ranking_refresh['valid_complete_publication']
+    assert verify(valid,job)
+    for invalid in (dict(valid,players={}),dict(valid,source=valid['source'].replace('12-07','11-30')),
+                    dict(valid,players={**valid['players'],'https://www.tennisexplorer.com/player/bad/':{'rank':True}})):
+        assert not verify(invalid,job)
+        ranking_refresh['save'](path,invalid)
+        assert job in ranking_refresh['current_week_jobs'](folder,dt.date(2026,12,7))
+    ranking_refresh['save'](path,valid)
+    assert job not in ranking_refresh['current_week_jobs'](folder,dt.date(2026,12,7))
+print('Passed shared complete-publication validation and corrupted-cache recovery eligibility.')
