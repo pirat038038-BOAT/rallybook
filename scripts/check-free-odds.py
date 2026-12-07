@@ -2728,3 +2728,33 @@ for i,(league,h,a,competition,x,y,kick) in enumerate([
  if league=='Spain Primera Division RFEF Group 2':
   assert not bind_dec7([{**r,'competition':competition.replace('2','1')}])
 print('PASS seven Dec 7 scoped football review pairs and rejection guards')
+
+
+# Invalid retained rows must not silently shrink the scenario denominator.
+with tempfile.TemporaryDirectory() as tmp:
+ dist=pathlib.Path(tmp)
+ stamp=M['instant']('2026-12-07T03:00:00Z')
+ row=dict(sourceMatchId='one',home='Home',away='Away',league='Test League',kickoffUtc='2026-12-07T12:00:00Z',state='unmatched')
+ doc=dict(sport='football',checkedAt=stamp.isoformat(),sourceCatalog=[row])
+ def audit(rows):
+  report=M['football_retained_mapping_replay']({**doc,'sourceCatalog':rows},dist,stamp)
+  return report['combinedIdentityScenario'],report['replayDenominatorAudit']
+ scenario,report=audit([row])
+ assert scenario is not None and report['scenarioBlockers']==[] and report['replayedRows']==1
+ for bad,excluded,blocker in [
+  (None,'malformed_row','malformed_catalog_rows'),
+  ({**row,'sourceMatchId':' '},'missing_source_id','eligible_rows_not_replayed'),
+  ({**row,'sourceMatchId':'two','kickoffUtc':'invalid'},'invalid_kickoff','eligible_rows_not_replayed'),
+  ({**row,'sourceMatchId':'two','kickoffUtc':'2027-12-07T12:00:00Z'},'outside_replay_window','eligible_rows_not_replayed'),
+  ({**row,'sourceMatchId':'two','home':' '},'missing_identity_fields','eligible_rows_not_replayed')]:
+  scenario,report=audit([row,bad])
+  assert scenario is None and report['catalogRows']==2
+  assert report['excludedRows']=={excluded:1} and blocker in report['scenarioBlockers']
+ scenario,report=audit([row,row])
+ assert scenario is None and report['scenarioBlockers']==['duplicate_source_ids']
+ for state in ('unknown',None,{},[],42):
+  scenario,report=audit([{**row,'state':state}])
+  assert scenario is None and report['scenarioBlockers']==['unknown_source_state']
+ scenario,report=audit([])
+ assert scenario is None and report['scenarioBlockers']==['no_eligible_rows']
+print('PASS football replay denominator audit and malformed-row guard')
