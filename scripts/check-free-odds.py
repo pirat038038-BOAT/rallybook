@@ -3206,3 +3206,31 @@ with tempfile.TemporaryDirectory() as tmp:
  assert M['football_auto_retained_bridge'](working_fn(second,stamp),dist,stamp,True)['newRecords']==1
  assert M['football_auto_retained_bridge'](working_fn(second,stamp),dist,stamp,True)['newRecords']==0
 print('PASS automatic football recovery inbox survives successful board replacement without refreshing evidence age')
+
+# Persistent master evidence: count distinct exact fixtures, not repeated polls.
+# Existing league-scoped identity rules remain the only automatic authority.
+evidence_fn=M['football_identity_evidence']
+t0=M['instant']('2026-12-07T07:00:00Z');t1=t0+dt.timedelta(hours=1)
+m=dict(id='evidence-one',home='Man Utd',away='Tottenham',league='England Premier League',kickoff_utc='2026-12-08T15:00:00Z')
+r=dict(id='espn-football-evidence-one',a='Tottenham Hotspur',b='Manchester United',competition='English Premier League',start=m['kickoff_utc'])
+def identity_evidence_for(previous,source,rows,stamp):
+ valid,links,_=M['resolve_board']([source],rows,'football',{})
+ return evidence_fn(previous,valid,links,stamp)
+first=identity_evidence_for({},m,[r],t0)
+assert len(first['entries'])==3 and first['observationsThisBoard']==3
+assert any(e['sourceName']=='Man Utd' and e['canonicalName']=='Manchester United' and e['scope']=='premierleague' for e in first['entries'])
+repeat=identity_evidence_for({'identityEvidence':first},m,[r],t1)
+assert all(len(e['fixtures'])==1 for e in repeat['entries'])
+assert all(e['firstSeen']==t0.isoformat() and e['lastSeen']==t1.isoformat() for e in repeat['entries'])
+m2={**m,'id':'evidence-two','kickoff_utc':'2026-12-15T15:00:00Z'}
+r2={**r,'id':'espn-football-evidence-two','start':m2['kickoff_utc']}
+second=identity_evidence_for({'identityEvidence':repeat},m2,[r2],t1)
+assert all(len(e['fixtures'])==2 for e in second['entries'])
+summary=M['football_identity_evidence_summary']({'identityEvidence':second})
+assert summary=={'mode':'verified_mapping_evidence_only','teamNamePairs':2,'leagueNamePairs':1,'repeatedFixtureEvidencePairs':3,'automaticNewAliasPromotion':False,'truncated':False}
+for bad in ([{**r,'competition':'Premier League Women'}],[{**r,'sourceConflicts':['test']}],[{**r,'kickoffConfirmed':False}],[{**r,'start':'2026-12-08T15:00:30Z'}],[r,{**r,'id':'scores24-football-evidence-one'}]):
+ assert identity_evidence_for({},m,bad,t0)['entries']==[]
+assert evidence_fn({},[m],{m['id']:{**r,'_movioddsMappingMode':'reviewed_source_id','_movioddsReversed':True}},t0)['entries']==[]
+assert evidence_fn({'identityEvidence':second},[],{},t1)['entries']==second['entries']
+assert M['football_identity_evidence_summary']({})['teamNamePairs']==0
+print('PASS durable football team and league evidence counts distinct fixtures without learning unapproved aliases')
