@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'scripts/api-lifecycle.py'
+      - 'scripts/sportapi-ai-private-fixtures.py'
       - 'scripts/check-api-lifecycle.py'
       - 'scripts/run-github-refresh.py'
       - 'scripts/badminton-sportradar-probe.py'
