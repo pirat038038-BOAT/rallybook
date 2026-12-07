@@ -321,3 +321,29 @@ with tempfile.TemporaryDirectory() as tmp:
  rows,h=R['ingest_exports'](today+dt.timedelta(days=1),inbox,store)
  assert h['newObservations']==0 and h['unchangedFiles']==4
 print('PASS: next-day incremental import, durable receipts, bounded rotation, changed file quarantine and automatic recovery')
+
+# Sustained new-file backlog cannot starve old rejected or changed receipts.
+with tempfile.TemporaryDirectory() as tmp:
+ p=pathlib.Path(tmp);inbox=p/'inbox';inbox.mkdir();store=p/'store.json'
+ today=dt.date(2026,12,7)
+ def put(name,rows):
+  (inbox/name).write_text(json.dumps({'schema':1,'authorized':True,'rows':rows}))
+ put('old.json',[])
+ rows,h=R['ingest_exports'](today,inbox,store,limit=2)
+ assert h['status']=='failed' and len(h['rejected'])==1
+ put('old.json',[approved])
+ for i in range(5):
+  put('new-%02d.json'%i,[dict(approved,bwfId=str(80000+i))])
+ rows,h=R['ingest_exports'](today,inbox,store,limit=2)
+ assert h['checkedFiles']==2 and h['pendingNewFiles']==4
+ assert h['rejected']==[] and h['acceptedFiles']==2 and len(rows)==2
+ assert any(r['bwfId']==approved['bwfId'] for r in rows)
+ # Keep injecting new files; rotating receipts still revisit changed files.
+ put('old.json',[dict(approved,rank=999)])
+ for i in range(5,9):
+  put('new-%02d.json'%i,[dict(approved,bwfId=str(80000+i))])
+  rows,h=R['ingest_exports'](today,inbox,store,limit=2)
+  if h['rejected']:break
+ assert h['pendingNewFiles']>0 and h['rejected'][0]['file']=='old.json'
+ assert next(r for r in rows if r['bwfId']==approved['bwfId'])['rank']==approved['rank']
+print('PASS: fair rotating rechecks under sustained new-file backlog')
