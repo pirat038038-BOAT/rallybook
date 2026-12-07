@@ -1165,6 +1165,33 @@ SIMULATED_FOOTBALL = re.compile(r'\b(?:e[\s-]?(?:soccer|football)|virtual (?:soc
 def simulated_football(league):
  return bool(SIMULATED_FOOTBALL.search(str(league or '')))
 
+def football_recovery_partition(catalog):
+ # Separate fixtures absent from both public data layers from supplemental
+ # fixtures already available but still missing a canonical identity.
+ states=('matched','supplemental','review_only','unmatched')
+ counts=Counter();reasons=defaultdict(Counter);leagues=defaultdict(Counter)
+ for row in catalog:
+  state=row.get('state')
+  state=state if isinstance(state,str) and state in states else 'unknown'
+  counts[state]+=1
+  if state=='matched':continue
+  reason=row.get('mappingDiagnostic') or row.get('reason') or 'unknown'
+  if not isinstance(reason,str) or not re.fullmatch(r'[a-zA-Z0-9_ -]{1,100}',reason):reason='unknown'
+  reasons[state][reason]+=1
+  league=row.get('league')
+  if not isinstance(league,str) or not league.strip() or len(league)>160 or re.search(r'[\x00-\x1f<>]',league):league='(unknown league)'
+  leagues[league][state]+=1
+ missing=counts['review_only']+counts['unmatched']
+ missing_reasons=reasons['review_only']+reasons['unmatched']
+ total=len(catalog);combined=counts['matched']+counts['supplemental']
+ targets={}
+ for pct in (80,90,95):
+  target=(pct*total+99)//100
+  targets[str(pct)]={'targetCount':target,'canonicalGap':max(0,target-counts['matched']),'combinedGap':max(0,target-combined)}
+ return {'sourceRows':total,'canonicalRows':counts['matched'],'supplementalRows':counts['supplemental'],'missingCombinedRows':missing,'unknownRows':counts['unknown'],
+  'missingCombinedReasons':dict(missing_reasons),'supplementalCanonicalReasons':dict(reasons['supplemental']),'reasonsByState':{k:dict(v) for k,v in reasons.items()},
+  'targets':targets,'leagues':sorted([{'league':k,'missingCombined':c['review_only']+c['unmatched'],'supplementalCanonicalGap':c['supplemental'],'unknown':c['unknown']} for k,c in leagues.items()],key=lambda r:(-r['missingCombined'],-r['supplementalCanonicalGap'],-r['unknown'],r['league']))[:100]}
+
 def football_mapping_audit(catalog):
  # Distinguish canonical links from supplemental fixtures and unresolved rows.
  # Group by original provider league and diagnostic, never guess identities.
@@ -1181,7 +1208,7 @@ def football_mapping_audit(catalog):
   n=sum(c.values())
   ranked.append({'league':league,'total':n,'matched':c['matched'],'supplemental':c['supplemental'],'reviewOnly':c['review_only'],'unmatched':c['unmatched'],'canonicalPct':pct(c['matched'],n)})
  ranked.sort(key=lambda r:(-r['unmatched']-r['reviewOnly'],-r['total'],r['league']))
- return {'total':total,'states':dict(states),'canonicalPct':pct(states['matched'],total),'canonicalOrSupplementalPct':pct(states['matched']+states['supplemental'],total),'targetCanonicalCount':(4*total+4)//5,'gapTo80Pct':max(0,(4*total+4)//5-states['matched']),'unresolvedReasons':dict(reasons),'leagues':ranked}
+ return {'total':total,'states':dict(states),'canonicalPct':pct(states['matched'],total),'canonicalOrSupplementalPct':pct(states['matched']+states['supplemental'],total),'targetCanonicalCount':(4*total+4)//5,'gapTo80Pct':max(0,(4*total+4)//5-states['matched']),'unresolvedReasons':dict(reasons),'recoveryPartition':football_recovery_partition(catalog),'leagues':ranked}
 def review_candidates(m,rows,sport):
  # Suggestions only. Limit output and do not publish provider raw payloads.
  start=instant(m.get('kickoff_utc'))
@@ -2556,7 +2583,7 @@ def football_mapping_summary(doc):
  excluded=len(catalog)-len(retained)+(len(prior_excluded) if isinstance(prior_excluded,list) else 0)
  states=Counter(r['state'] for r in retained)
  return {'lineMarketAudit':doc.get('lineMarketAudit'),'dateCoverage':football_date_coverage(retained,instant(doc['checkedAt'])),'leagueGapsByHorizon':football_league_gap_summary(retained,instant(doc['checkedAt'])),'canonicalLeagueGapsByHorizon':football_league_gap_summary(retained,instant(doc['checkedAt']),canonical_only=True),'provider':'MoviOdds','sourceCheckedAt':doc['checkedAt'],'eligible':len(retained),
-         'catalogued':len(retained)+excluded,'excludedSimulated':excluded,'states':dict(states),'catalogQuality':{'malformedRows':malformed,'unknownStateRows':unknown,'validStateRows':len(retained)-malformed-unknown}}
+         'catalogued':len(retained)+excluded,'excludedSimulated':excluded,'states':dict(states),'catalogQuality':{'malformedRows':malformed,'unknownStateRows':unknown,'validStateRows':len(retained)-malformed-unknown},'recoveryPartition':football_recovery_partition(retained)}
 
 def report_plan():
  t=now();ledger=report_ledger();month=slot(t)[:7]

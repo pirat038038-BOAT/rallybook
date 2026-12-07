@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'scripts/api-lifecycle.py'
+      - 'scripts/football-data-free-recovery.py'
       - 'scripts/sportapi-ai-private-fixtures.py'
       - 'scripts/free-odds-supplement.py'
       - 'scripts/api-football-supplement.py'

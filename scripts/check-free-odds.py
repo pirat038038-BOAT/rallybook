@@ -3031,11 +3031,18 @@ for title,league in [('Copenhagen challenger','Challenger Copenhagen'),('Monasti
  source={'id':'1234','home':'Nikola Slavic','away':'Alec Deckers','league':league,'kickoff_utc':canonical['start']}
  index=M['mapping_index']([canonical],'tennis')
  assert M['smart_bind'](source,index,'tennis')['_movioddsReversed']
- for changes in ({'gender':'women'},{'discipline':'doubles'},{'start':'2026-12-14T09:00:00Z'},
-                 {'a':'Deckers A.'}):
+ for changes in ({'gender':'women'},{'discipline':'doubles'},{'a':'Deckers A.'}):
   wrong={**canonical,**changes}
   candidate={**source,'kickoff_utc':wrong['start']}
   assert M['smart_bind'](candidate,M['mapping_index']([wrong],'tennis'),'tennis') is None
+ # Future dates may reorder equivalent labels, but cannot omit edition numbers.
+ future={**canonical,'start':'2026-12-14T09:00:00Z'}
+ future_source={**source,'kickoff_utc':future['start']}
+ future_bound=M['smart_bind'](future_source,M['mapping_index']([future],'tennis'),'tennis')
+ if title in ('Monastir 3 challenger','Trnava 2 challenger'):
+  assert future_bound is None
+ else:
+  assert future_bound and future_bound['id']==canonical['id']
  assert M['smart_bind']({**source,'kickoff_utc':'2026-12-07T09:01:00Z'},index,'tennis') is None
  assert M['smart_bind'](source,M['mapping_index']([canonical,{**canonical,'id':'te-456'}],'tennis'),'tennis') is None
 print('PASS: date- and draw-scoped Dec 7 Challenger label variants with full names, time and ambiguity guards.')
@@ -3104,3 +3111,27 @@ for i,(league,h,a,competition,x,y,day,kick) in enumerate([
  if league=='Albania First Division':
   assert not bind_remaining([{**r,'competition':'Albania. Superliga'}])
 print('PASS nine retained Dec 7 football review pairs including reserve and U21 guards')
+
+# Supplemental fixtures are already present in the combined coverage.
+# Their missing canonical links must not inflate the missing-fixture queue.
+partition_rows=[
+ {'league':'Test A','state':'matched'},
+ {'league':'Test A','state':'supplemental','mappingDiagnostic':'missing_identity'},
+ {'league':'Test B','state':'review_only','mappingDiagnostic':'ambiguous_scoped_identity'},
+ {'league':'Test B','state':'unmatched','reason':'missing_identity'},
+ {'league':'Test C','state':'unexpected','reason':{'private':'not published'}}]
+partition=M['football_recovery_partition'](partition_rows)
+assert partition['sourceRows']==5 and partition['canonicalRows']==1
+assert partition['supplementalRows']==1 and partition['missingCombinedRows']==2 and partition['unknownRows']==1
+assert partition['missingCombinedReasons']=={'ambiguous_scoped_identity':1,'missing_identity':1}
+assert partition['supplementalCanonicalReasons']=={'missing_identity':1}
+assert partition['reasonsByState']['unknown']=={'unknown':1}
+assert partition['targets']['80']=={'targetCount':4,'canonicalGap':3,'combinedGap':2}
+assert partition['targets']['90']=={'targetCount':5,'canonicalGap':4,'combinedGap':3}
+assert partition['leagues'][0]=={'league':'Test B','missingCombined':2,'supplementalCanonicalGap':0,'unknown':0}
+assert M['football_mapping_audit'](partition_rows[:4])['recoveryPartition']['missingCombinedRows']==2
+assert M['football_recovery_partition']([])['targets']['95']=={'targetCount':0,'canonicalGap':0,'combinedGap':0}
+summary_partition=M['football_mapping_summary']({'sport':'football','checkedAt':'2026-12-07T06:09:00Z','sourceCatalog':partition_rows+[None]})['recoveryPartition']
+assert summary_partition['sourceRows']==6 and summary_partition['unknownRows']==2
+assert summary_partition['missingCombinedRows']==2
+print('PASS football recovery partitions and independent combined versus canonical targets')

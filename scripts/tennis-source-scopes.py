@@ -1,4 +1,4 @@
-"""Reviewed, date-scoped tennis competition aliases for MoviOdds.
+"""Structural and reviewed date-scoped tennis competition aliases for MoviOdds.
 Keep sport-specific rules outside the shared multi-sport collector.
 Callers must still validate exact participants, unique fixtures, kickoff and quotes.
 """
