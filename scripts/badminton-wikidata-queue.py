@@ -149,6 +149,16 @@ def self_test():
   rows=[{'publishedDate':'2026-11-24','discipline':'MS','bwfId':'100','rank':1,'points':0,'source':'https://bwfbadminton.com/rankings/'},
         {'publishedDate':'2026-11-24','discipline':'XD','bwfId':'100+200','rank':1,'points':0,'source':'https://bwfbadminton.com/rankings/'}]
   assert seed_ids(rows,dt.date(2026,12,7))==['100','200']
+  archive=pathlib.Path(tmp)/'archive.json'
+  assert readiness(c,archive,dt.date(2026,12,7),t)['state']=='archive_missing'
+  archive.write_text('{"rows":[]}')
+  assert readiness(c,archive,dt.date(2026,12,7),t)['state']=='waiting_source'
+  archive.write_text(json.dumps({'rows':rows}))
+  ready=readiness(c,archive,dt.date(2026,12,7),t)
+  assert ready['state']=='ready_for_local_worker' and ready['eligibleArchiveIds']==2 and ready['queuedIds']==0
+  assert report(c,t)['requestsReservedToday']==0
+  archive.write_text('invalid')
+  assert readiness(c,archive,dt.date(2026,12,7),t)['state']=='archive_invalid'
   seed(c,['100','200'],t)
   def ok(ids,contact):
    return {'candidates':[{'bwfIdCandidate':'100','wikidataId':'Q1','identityStatus':'candidate_not_verified'}],
@@ -182,25 +192,49 @@ def self_test():
   c.close()
  print('PASS: persistent free lookup queue, exact BWF seed, double member dedup, cross-day retry, cooldown and retained candidate')
 
+def readiness(con,archive,today,now):
+ # Offline health check only; do not initialize, seed or reserve.
+ integrity=con.execute('PRAGMA quick_check').fetchall()==[('ok',)]
+ archive_exists=archive.is_file() and not archive.is_symlink()
+ ids=None
+ if archive_exists:
+  try:ids=seed_ids(R['read'](archive),today)
+  except (OSError,ValueError,TypeError,KeyError,AttributeError):pass
+ state='database_invalid' if not integrity else 'archive_missing' if not archive_exists else 'archive_invalid' if ids is None else 'waiting_source' if not ids else 'ready_for_local_worker'
+ return {'scope':'offline_readiness_not_live_connection_or_scheduler','state':state,'databaseIntegrityOk':integrity,
+  'archiveExists':archive_exists,'eligibleArchiveIds':None if ids is None else len(ids),
+  'queuedIds':con.execute('SELECT count(*) FROM queue').fetchone()[0],'checkedAt':dt.datetime.fromtimestamp(now,dt.timezone.utc).isoformat()}
+
 def main():
  p=argparse.ArgumentParser(description=__doc__)
  p.add_argument('--self-test',action='store_true');p.add_argument('--db',type=pathlib.Path)
- p.add_argument('--initialize',action='store_true');p.add_argument('--run',action='store_true')
+ p.add_argument('--initialize',action='store_true');p.add_argument('--run',action='store_true');p.add_argument('--with-profiles',action='store_true')
  p.add_argument('--archive',type=pathlib.Path,default=R['STORE'])
+ p.add_argument('--check-ready',action='store_true')
  a=p.parse_args()
  if a.self_test:self_test();return
  if not a.db:p.error('Choose a durable local database outside repo')
- if a.initialize and a.run:p.error('Initialize separately before enabling requests')
+ if sum((a.initialize,a.run,a.check_ready))>1:p.error('Choose initialization, run, or readiness check separately')
  try:
   con=open_db(a.db,a.initialize)
   try:
    now=int(dt.datetime.now(dt.timezone.utc).timestamp())
+   if a.check_ready:
+    today=dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()
+    status=readiness(con,a.archive,today,now)
+    print(json.dumps(status,ensure_ascii=False))
+    if status['state'] in ('database_invalid','archive_invalid'):sys.exit(1)
+    return
    if a.run:
     today=dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()
     seed(con,seed_ids(R['read'](a.archive),today),now)
-    state=cycle(con,now)
+    if a.with_profiles:
+     profiles=runpy.run_path(str(ROOT/'scripts/badminton-wikidata-profile-queue.py'))
+     state=profiles['full_cycle'](con,now)
+    else:state=cycle(con,now)
    else:state='read_only_report' if not a.initialize else 'initialized'
-   print(json.dumps({'state':state,**report(con,now)},ensure_ascii=False))
+   profiles=runpy.run_path(str(ROOT/'scripts/badminton-wikidata-profile-queue.py'))
+   print(json.dumps({'state':state,**report(con,now),'profiles':profiles['report'](con,now)},ensure_ascii=False))
   finally:con.close()
  except (OSError,ValueError,TypeError,KeyError,sqlite3.Error) as e:
   print('Queue failed safely:',type(e).__name__,file=sys.stderr);sys.exit(1)
