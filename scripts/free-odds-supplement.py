@@ -782,6 +782,20 @@ for _scope,_groups in {
 }.items():
  TEAM_ALIASES['football'].setdefault(_scope,[]).extend(_groups)
 
+
+# Dec 7 10:03 ICT retained review: exact kickoffs and one observed
+# counterpart per source row. Keep aliases within the named competition.
+SPORT_LEAGUE_ALIASES['football'].update({
+ 'kosovosuperleague':'kosovosuperliga'})
+for _scope,_groups in {
+ 'northmacedoniafirstleague':[('KF Shkendija Haracine','Shkendija Haracine')],
+ 'kosovosuperliga':[('FC Prishtina','Prishtina'),('KF Dukagjini','Dukagjini')],
+ 'saudiarabiadivision1':[('Damac FC','Damac')],
+ 'greecesuperleague2':[('Nestos Chrisoupolis','Nestos Chrysoupoli')],
+ 'tunisialigue2':[('AS Megrine','Megrine'),('AS Soliman','AS Slimane'),('CS Chebba','Chebba')],
+}.items():
+ TEAM_ALIASES['football'].setdefault(_scope,[]).extend(_groups)
+
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.
