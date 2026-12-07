@@ -95,3 +95,19 @@ const invalid=JSON.parse(JSON.stringify(hcIndex));invalid.categories.MS.dates.pu
 invalid.categories.MS.dates.pop();invalid.categories.MS.dates.push({date:'2026-11-24',count:10});assert.equal(M.historyCoverage(invalid,'2026-12-07',12),null);
 assert.equal(M.historyCoverage(empty,'2027-01-04',12).periods.at(-1).end,'2027-01-03');
 console.log('PASS: completed-week history coverage, same-date alignment, missing index, future/duplicate rejection and calendar-year boundary');
+
+const ih={mode:'incremental_inbox',checkedAt:'2026-12-07T08:00:00Z',status:'ok',files:4,acceptedFiles:4,checkedFiles:2,unchangedFiles:1,pendingNewFiles:0,deferredRecheckFiles:2,newObservations:1,storedObservations:4,rejected:[]};
+const at=Date.parse('2026-12-07T08:30:00Z');
+assert.equal(M.incrementalHealth(ih,at).state,'new_data');
+assert.equal(M.incrementalHealth({...ih,newObservations:0},at).state,'rotating');
+assert.equal(M.incrementalHealth({...ih,checkedFiles:4,deferredRecheckFiles:0,newObservations:0},at).state,'up_to_date');
+assert.equal(M.incrementalHealth({...ih,status:'partial',acceptedFiles:3,pendingNewFiles:1,deferredRecheckFiles:1},at).state,'attention');
+assert.equal(M.incrementalHealth({...ih,status:'partial',acceptedFiles:3,rejected:[{reason:'ValueError'}]},at).state,'attention');
+assert.equal(M.incrementalHealth({...ih,files:0,acceptedFiles:0,checkedFiles:0,unchangedFiles:0,deferredRecheckFiles:0,newObservations:0,storedObservations:0,status:'not_configured'},at).state,'waiting_source');
+assert.equal(M.incrementalHealth(ih,at+3600000).state,'stale');
+assert.equal(M.incrementalHealth({...ih,acceptedFiles:7},at).state,'invalid');
+assert.equal(M.incrementalHealth({status:'ok'},at).state,'unavailable');
+assert(M.incrementalHealthHtml(ih,at).includes('ไฟล์เดิมรอตรวจรอบถัดไป'));
+assert(M.incrementalHealthHtml(ih,at).includes('ไม่ใช่การเชื่อมต่อ API โดยตรง'));
+assert(M.rankingHealthHtml({...health,...ih},idx,at).includes('Automatic Incremental Update'));
+console.log('PASS: incremental inbox monitoring, pending work, retained receipts, stale and missing report distinction');
