@@ -381,3 +381,30 @@ assert S['valid_games'](S['normalize'](no_total,day,checked))
 assert S['winner_gap'](S['normalize'](missing,day,checked))
 assert S['HOURLY_CAP']==4 and S['DAILY_CAP']==90
 print('PASS: contradictory complete regular games quarantine result evidence without extra detail requests')
+
+# Payment-required is an account-level denial, not a per-date error.
+# First 402 stops all remaining dates and the persisted backoff blocks
+# subsequent hourly runs without consuming another reservation.
+with tempfile.TemporaryDirectory() as td:
+ path=pathlib.Path(td)/'quota.json'
+ with patch.dict(os.environ,{'SPORTSAPI_BADMINTON_KEY':'offline-test','SPORTSAPI_BADMINTON_PUBLICATION_APPROVED':'true'}),patch('urllib.request.urlopen',side_effect=urllib.error.HTTPError('https://example.invalid',402,'Payment required',{},None)) as net:
+  rows,health=S['collect']([day,'2026-12-02','2026-12-03'],quota_path=path)
+  assert not rows and net.call_count==1 and health[0]['error']=='HTTP 402'
+  assert all(x['status']=='deferred' for x in health[1:])
+  rows,health=S['collect']([day,'2026-12-02'],quota_path=path)
+  assert not rows and net.call_count==1 and health[0]['status']=='deferred'
+  assert 'payment required cooldown' in health[0]['error']
+  saved=json.loads(path.read_text())
+  assert saved['attempts']==1 and saved['cooldownReason']=='payment_required'
+  assert S['dt'].datetime.fromisoformat(saved['cooldownUntil'])>S['dt'].datetime.now(S['dt'].timezone.utc)
+with tempfile.TemporaryDirectory() as td:
+ path=pathlib.Path(td)/'quota.json'
+ D=S['dt'];stamp=D.datetime(2026,12,7,23,30,tzinfo=D.timezone.utc)
+ S['reserve_request'](path,stamp)
+ until=S['record_payment_required'](path,stamp)
+ assert until==stamp+D.timedelta(hours=24)
+ try:S['reserve_request'](path,stamp+D.timedelta(hours=1))
+ except S['QuotaDeferred']:pass
+ else:raise AssertionError('Payment cooldown lost at UTC midnight')
+ assert S['reserve_request'](path,until)==1
+print('PASS: payment-required stops remaining dates and prevents repeated requests across runs and UTC midnight')
