@@ -887,6 +887,22 @@ TEAM_ALIASES['football'].setdefault('englandu21premierleaguecup',[]).extend([
 def football_explicit_u21_pair(row,fields):
  return all(isinstance(row.get(k),str) and re.search(r'\bU21\s*$',row[k],re.I) for k in fields)
 
+
+# Dec 7 retained future fixtures: explicit cup stages and division-specific
+# aliases. Keep MLS conference finals separate from other competitions.
+FOOTBALL_PARENT_SCOPES.update({
+ 'carabaocupquarterfinals':'englandeflcup',
+ 'scottishleaguecupfinal':'scotlandleaguecup',
+ 'mlseasternconferencefinal':'usamls',
+ 'mlswesternconferencefinal':'usamls'})
+for _scope,_groups in {
+ 'englandeflcup':[('Man City','Manchester City'),('Bradford','Bradford City'),('Bournemouth','AFC Bournemouth')],
+ 'germanybundesligaii':[('Magdeburg','1. FC Magdeburg'),('Eintracht Braunschweig','TSV Eintracht Braunschweig'),('Darmstadt','SV Darmstadt 98'),('Cottbus','Energie Cottbus'),('Heidenheim','1. FC Heidenheim 1846'),('Wolfsburg','VfL Wolfsburg')],
+ 'austriabundesliga':[('FK Austria Vienna','Austria Vienna')],
+ 'greecesuperleague1':[('AE Kifisias','Kifisia')],
+}.items():
+ TEAM_ALIASES['football'].setdefault(_scope,[]).extend(_groups)
+
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.
