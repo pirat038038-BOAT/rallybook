@@ -1071,6 +1071,35 @@ def match_rank_gap_audit(doc,directory,today):
             'matches':gaps}
 
 
+def match_rank_profile_queue(audit):
+    """Deduplicate review tasks by exact profile, ranking week and discipline."""
+    tasks={};unbound=set();covered=set()
+    for gap in audit.get('matches',[]):
+        mid=gap['matchId'];week=gap.get('rankingWeek');draw=gap.get('discipline')
+        for p in gap.get('missingProfiles',[]):
+            url=canonical_profile_url(p.get('url'))
+            if not url or not week or draw not in ('singles','doubles'):
+                unbound.add(mid);continue
+            item=tasks.setdefault((week,draw,url),{'matchIds':set(),'reasons':set()})
+            item['matchIds'].add(mid);item['reasons'].add(p['reason']);covered.add(mid)
+        if not gap.get('missingProfiles'):unbound.add(mid)
+    rows=[]
+    for (week,draw,url),item in tasks.items():
+        reasons=sorted(item['reasons'])
+        lane=('conflict_review' if 'conflicting_ranked_tours' in reasons or len(reasons)>1 else
+              'exact_candidate_review' if reasons==['same_week_candidate_needs_review'] else
+              'publication_recovery' if any(r in ('no_complete_publication','publication_partial') for r in reasons) else
+              'alternative_source_review')
+        rows.append({'rankingWeek':week,'discipline':draw,'url':url,'reasons':reasons,'lane':lane,
+                     'affectedMatches':len(item['matchIds']),'matchIds':sorted(item['matchIds'])})
+    priority={'exact_candidate_review':0,'publication_recovery':1,'alternative_source_review':2,'conflict_review':3}
+    rows.sort(key=lambda r:(priority[r['lane']],-r['affectedMatches'],r['rankingWeek'],r['discipline'],r['url']))
+    return {'basis':'Distinct profile-week-discipline review tasks, not verified ranks; match counts across tasks can overlap.',
+            'distinctTasks':len(rows),'distinctProfiles':len({r['url'] for r in rows}),
+            'affectedMatches':len(covered),'unboundMatches':len(unbound),
+            'byLane':dict(collections.Counter(r['lane'] for r in rows)),'tasks':rows}
+
+
 def competition_type_gap_audit(doc,directory,today):
     """Read-only, per-match reasons for unknown draws; no coverage or rank imputation."""
     cache={};gaps=[];seen=set()
@@ -1233,6 +1262,7 @@ def update(today, cache, daily=DAILY):
             if path.with_suffix('').exists():save(path.with_suffix(''),doc)
         report=quality(doc)
         report['matchRankGapAudit']=match_rank_gap_audit(doc,daily/'rankings',today)
+        report['matchRankProfileQueue']=match_rank_profile_queue(report['matchRankGapAudit'])
         report['competitionTypeGapAudit']=competition_type_gap_audit(doc,daily/'rankings',today)
         report['typeProfileRecoveryQueue']=type_profile_recovery_queue(report['competitionTypeGapAudit'],profile_catalog)
         report['doublesSourceReviewQueue']=doubles_source_review_queue(doc,catalogue,profile_catalog,ranking_names)
