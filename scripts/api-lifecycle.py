@@ -257,6 +257,15 @@ def recovery_summary(samples,now):
   row['monitorStatus']=state
  return sorted(groups.values(),key=lambda r:(not r['openFailure'],not r['stale'],r['sport'],r['provider']))
 
+def sportsapi_cooldown(ledger,now):
+ # Only bounded enumerated status and validated timestamps leave the ledger.
+ try:
+  until=instant(ledger['cooldownUntil'])
+  if until<=now:return None
+  return {'reason':'payment_required' if ledger.get('cooldownReason')=='payment_required' else 'rate_limit',
+          'until':until.astimezone(dt.timezone.utc).isoformat()}
+ except (KeyError,ValueError,TypeError,AttributeError,OverflowError):return None
+
 def write_report(rows,now,root=ROOT):
  try:board=json.loads((root/'dist/sports-daily/index.json').read_text())
  except (OSError,ValueError):board={}
@@ -275,6 +284,9 @@ def write_report(rows,now,root=ROOT):
    row['localQuota']={'scope':'UTC day','limit':spec[1],'used':None,'remaining':None}
    try:
     ledger=json.loads((root/'data'/spec[0]).read_text())
+    if row['id']=='sportsapi_badminton':
+     cooldown=sportsapi_cooldown(ledger,now)
+     if cooldown:row['providerCooldown']=cooldown
     n=ledger.get('attempts')
     if ledger.get('date')==now.astimezone(dt.timezone.utc).date().isoformat() and type(n) is int and 0<=n<=spec[1]:
      row['localQuota'].update(used=n,remaining=spec[1]-n)

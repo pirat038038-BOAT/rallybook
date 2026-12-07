@@ -29,7 +29,7 @@ def reserve_request(path,now,paced=False):
  # Charge each attempt before sending. Preserve provider backoff across runs,
  # including a Retry-After crossing the local ledger's UTC-day reset.
  day,state,until=quota_state(path,now)
- if until is not None and until>now:raise QuotaDeferred('Provider rate limit cooldown until '+until.isoformat())
+ if until is not None and until>now:raise QuotaDeferred(('Provider payment required cooldown until ' if state.get('cooldownReason')=='payment_required' else 'Provider rate limit cooldown until ')+until.isoformat())
  count=state['attempts'] if state['date']==day else 0
  if count>=DAILY_CAP:raise QuotaDeferred('Local daily request limit reached')
  # Persist the UTC-hour usage as well as the daily total. Frequent manual
@@ -55,6 +55,18 @@ def record_rate_limit(path,now,retry_after=None):
   except (ValueError,TypeError,OverflowError):pass
  if previous is not None:until=max(until,previous)
  record={'date':day,'attempts':state['attempts'] if state['date']==day else 0,'cooldownUntil':until.astimezone(dt.timezone.utc).isoformat()}
+ if state['date']==day and 'hour' in state:record.update(hour=state['hour'],hourAttempts=state.get('hourAttempts',0))
+ save_quota(path,record)
+ return until
+def record_payment_required(path,now):
+ # An explicit payment-required response is not an invitation to upgrade.
+ # Pause for 24 hours before the next bounded check, including across UTC
+ # midnight. Preserve the existing local attempt ledger and longer backoff.
+ day,state,previous=quota_state(path,now)
+ until=now+dt.timedelta(hours=24)
+ if previous is not None:until=max(until,previous)
+ record={'date':day,'attempts':state['attempts'] if state['date']==day else 0,
+         'cooldownUntil':until.astimezone(dt.timezone.utc).isoformat(),'cooldownReason':'payment_required'}
  if state['date']==day and 'hour' in state:record.update(hour=state['hour'],hourAttempts=state.get('hourAttempts',0))
  save_quota(path,record)
  return until
@@ -338,6 +350,9 @@ def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE,det
     if isinstance(value,str) and value.isdecimal():remaining=int(value)
     body=res.read(5000001)
   except urllib.error.HTTPError as e:
+   if e.code==402:
+    try:record_payment_required(quota_path,dt.datetime.now(dt.timezone.utc))
+    except (OSError,ValueError,TypeError):raise QuotaDeferred('Provider payment required; unable to persist cooldown') from None
    if e.code==429:
     try:record_rate_limit(quota_path,dt.datetime.now(dt.timezone.utc),e.headers.get('Retry-After') if e.headers else None)
     except (OSError,ValueError,TypeError):raise QuotaDeferred('Provider rate limit; unable to persist cooldown') from None
@@ -415,11 +430,11 @@ def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE,det
     reason=str(e);budget=0;blocked=True;break
    except urllib.error.HTTPError as e:
     reason='HTTP '+str(e.code)
-    if e.code in (401,403,429):budget=0;blocked=True
+    if e.code in (401,402,403,429):budget=0;blocked=True
     break
    except (ValueError,KeyError,TypeError,AttributeError,OSError) as e:reason=type(e).__name__;break
   rows.extend(accepted.values())
-  reports.append(dict(provider=PROVIDER,date=day,status='ok' if complete and not rejected else 'partial' if accepted else 'failed' if rejected else 'deferred' if not reason or 'limit' in reason or 'quota' in reason or 'budget' in reason else 'failed',matches=len(accepted),received=received,rejected=rejected,identicalDuplicates=duplicates,conflictingIds=len(conflicts),error=reason or ('Page budget reached' if not complete else None),source=BASE))
+  reports.append(dict(provider=PROVIDER,date=day,status='ok' if complete and not rejected else 'partial' if accepted else 'failed' if rejected else 'deferred' if not reason or 'limit' in reason or 'quota' in reason or 'budget' in reason or 'cooldown' in reason else 'failed',matches=len(accepted),received=received,rejected=rejected,identicalDuplicates=duplicates,conflictingIds=len(conflicts),error=reason or ('Page budget reached' if not complete else None),source=BASE))
  # Use at most two extra detail calls, only for actual missing fields.
  # The dated board is always attempted first; never retry a rate-limited source.
  candidates=[r for r in rows if detail_gaps(r)]
@@ -452,7 +467,7 @@ def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE,det
     summary['error']=str(e);break
    except urllib.error.HTTPError as e:
     summary['error']='HTTP '+str(e.code);summary['failedDetails']+=1
-    if e.code in (401,403,429):break
+    if e.code in (401,402,403,429):break
     history[row['id']]={'signature':signature,'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'filled':0}
    except (ValueError,TypeError,KeyError,AttributeError,OSError) as e:
     summary['error']=type(e).__name__;summary['failedDetails']+=1
