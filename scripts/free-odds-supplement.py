@@ -2621,7 +2621,8 @@ def football_recovery_inbox(previous,current,stamp):
   ctx=e.get('sourceContext');ctx=football_source_context(ctx if isinstance(ctx,dict) else {})
   if ctx.get('sourceConflicts') or ctx.get('kickoffConfirmed') is False:continue
   m={'id':sid,'home':e['home'],'away':e['away'],'league':e['league'],'kickoff_utc':e['kickoffUtc']}
-  if e.get('supplementalId')!=supplemental_id('football',m):continue
+  mid=supplemental_id('football',m)
+  if not mid or e.get('supplementalId')!=mid:continue
   row={k:e[k] for k in ('sourceMatchId','home','away','league','kickoffUtc','state','supplementalId')}
   row.update(sourceContext=ctx,retainedCheckedAt=t.isoformat())
   if sid in pending:
