@@ -7,6 +7,7 @@ from difflib import SequenceMatcher
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist';TZ=ZoneInfo('Asia/Bangkok')
 PENDING_ESPN=runpy.run_path(str(ROOT/'scripts/football-daily-field-recovery.py'))['pending_espn_fixture']
+TENNIS_SCOPES=runpy.run_path(str(ROOT/'scripts/tennis-source-scopes.py'))['additional_league_keys']
 SPORTS={'football':'soccer','basketball':'basketball','volleyball':'volleyball','badminton':'badminton','tennis':'tennis'}
 LEDGER=ROOT/'data/free-odds-quota.json';TICKET=pathlib.Path(os.environ.get('RUNNER_TEMP','/tmp'))/'rallybook-free-odds-ticket.json'
 MONTH_CAP=4000;DAY_CAP=120
@@ -930,23 +931,8 @@ def league_keys(row,sport=None):
  names=[row.get('competition'),row.get('competitionOriginal')]
  names.extend(c.get('leagueName') for c in (row.get('sourceContexts') or []) if isinstance(c,dict))
  keys={league_key(n,sport) for n in names if n}
- # These provider labels omit the edition number. Scope them to the observed
- # draw, week and discipline; smart_bind still verifies both players and time.
- if sport=='tennis' and row.get('discipline')=='singles':
-  verified={'quitowta':('women','wtaquito'),'chisinau2challenger':('men','challengerchisinau'),'somabay2challenger':('men','challengersomabay')}
-  match=verified.get(textkey(row.get('competition')))
-  start=instant(row.get('start'))
-  if match and row.get('gender')==match[0] and start and '2026-11-30'<=start.date().isoformat()<='2026-12-06':
-   keys.add(league_key(match[1],sport))
-  # Dec 7 retained provider board: exact names and exact kickoff observations
-  # in these four named men's singles draws. No blanket city/edition alias.
-  reviewed={'copenhagenchallenger':'challengercopenhagen',
-            'monastir3challenger':'challengermonastir',
-            'trnava2challenger':'challengertrnava',
-            'lapazchallenger':'challengerlapaz'}
-  alias=reviewed.get(textkey(row.get('competition')))
-  if alias and row.get('gender')=='men' and start and start.date().isoformat()=='2026-12-07' and all(team_key(row.get(k),'tennis','').startswith('fulltokens:') for k in ('a','b')):
-   keys.add(league_key(alias,sport))
+ if sport=='tennis':
+  keys.update(TENNIS_SCOPES(row,textkey,instant,team_key,league_key))
  if sport=='basketball':
   scopes={"NCAA Men's Basketball":('men','mens-college-basketball','ncaab'),
           "NCAA Women's Basketball":('women','womens-college-basketball','wncaab')}
