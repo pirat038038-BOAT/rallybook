@@ -13,5 +13,20 @@ function simulate(policy,quote){
  if(!Number.isSafeInteger(total))throw Error('overflow');
  return {cap,total,withinBudget:total<=budget,allocations,rankingSlots:allocations.ranking||0,rankingTarget:policy.allocations.ranking,unusedCapacity:left};
 }
-const api={simulate};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.RallybookBudgetQuote=api;
+function scenarios(policy,quote){
+ const targets=[['ranking_only',policy.allocations.ranking],['ranking_retry',policy.allocations.ranking+policy.allocations.ranking_retry],['profile_core',policy.allocations.ranking+policy.allocations.ranking_retry+policy.allocations.player_profile+policy.allocations.pair_profile],['ultra_saver',policy.monthlyRequests]];
+ return targets.map(([name,requested])=>{
+  const plan=simulate(policy,{...quote,requested});
+  const full=quote.fixed+requested*quote.unit;
+  if(!Number.isSafeInteger(full)||!Number.isSafeInteger(full*12))throw Error('overflow');
+  return {name,requested,affordable:plan.cap,monthlySatang:full,annualSatang:full*12,feasible:plan.withinBudget&&plan.cap===requested,rankingSlots:plan.rankingSlots};
+ });
+}
+function compareActual(plan,actual){
+ const valid=v=>Number.isSafeInteger(v)&&v>=0;
+ if(!valid(plan.requests)||!valid(plan.cost)||!valid(plan.budget))throw Error('invalid plan');
+ if(!actual||!valid(actual.requests)||!valid(actual.cost))return null;
+ return {requestVariance:actual.requests-plan.requests,costVariance:actual.cost-plan.cost,budgetRemaining:plan.budget-actual.cost,withinBudget:actual.cost<=plan.budget,requestUtilizationPct:plan.requests?100*actual.requests/plan.requests:null};
+}
+const api={simulate,scenarios,compareActual};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.RallybookBudgetQuote=api;
 })(typeof window!=='undefined'?window:globalThis);
