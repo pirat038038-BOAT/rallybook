@@ -17,6 +17,7 @@ on:
       - 'scripts/badminton-sportradar-schema.py'
       - 'scripts/badminton-sportradar-storage.py'
       - 'scripts/badminton-profile-recovery-plan.py'
+      - 'scripts/badminton-profile-cache.py'
       - 'scripts/badminton-api-budget.py'
       - 'dist/badminton-api-budget-policy.json'
       - 'dist/badminton-api-budget.html'
@@ -39,6 +40,7 @@ jobs:
       - run: python3 scripts/badminton-sportradar-schema.py
       - run: python3 scripts/badminton-sportradar-storage.py
       - run: python3 scripts/badminton-profile-recovery-plan.py
+      - run: python3 scripts/badminton-profile-cache.py
       - run: python3 scripts/badminton-api-budget.py
       - uses: actions/setup-node@v4
         with:
