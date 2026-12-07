@@ -1130,3 +1130,34 @@ fixture=round_doc();fixture['events']['full']['metadataAttemptAt']=round_now.iso
 report=E['hourly_metadata']([fixture],round_now+dt.timedelta(hours=1),limit=2,fetcher=round_fetch,overrides={},retained=({},{}))
 assert report['roundOnlySelected']==0
 print('PASS: round-only spare metadata slots, existing budget, priority and cooldown.')
+
+
+# A round-only gap remains automatically eligible on the next day after cooldown.
+fixture=round_doc()
+fixture['matches']=fixture['matches'][:1]
+fixture['events'].pop('gap')
+fixture['events']['full']['metadataAttemptAt']=round_now.isoformat()
+next_day=round_now+dt.timedelta(days=1)
+report=E['hourly_metadata']([fixture],next_day,limit=1,fetcher=round_fetch,overrides={},retained=({},{}))
+assert fixture['matches'][0][9]=='QF'
+assert report['roundOnlySelectedOtherDates']==1 and report['roundOnlySelectedToday']==0
+assert report['roundsFilled']==1 and report['attempts'][0]['roundsFilled']==1
+assert report['attempts'][0]['outcome']=='filled' and report['attempts'][0]['fieldsFilled']==0
+# A second refresh does not request an already-filled round.
+report=E['hourly_metadata']([fixture],next_day+dt.timedelta(hours=7),limit=1,fetcher=round_fetch,overrides={},retained=({},{}))
+assert report['roundOnlySelected']==0 and report['attempts']==[]
+
+# An older unresolved edition wins the spare slot over a recently attempted
+# edition with a larger gap; requests and match denominators remain bounded.
+old_round=round_doc();old_round['matches']=old_round['matches'][:1];old_round['events'].pop('gap')
+old_round['events']['full']['metadataAttemptAt']=(round_now-dt.timedelta(days=2)).isoformat()
+large_round=round_doc();large_round['matches']=large_round['matches'][:1];large_round['events'].pop('gap')
+large_round['date']=next_day.date().isoformat()
+large_round['events']['full'].update(url=gap_url,surfaceSource=gap_url,metadataAttemptAt=round_now.isoformat())
+large_round['matches'][0][0]='te-993'
+for i in range(3):
+    row=list(large_round['matches'][0]);row[0]='te-'+str(994+i);row[16]={};large_round['matches'].append(row)
+report=E['hourly_metadata']([old_round,large_round],next_day,limit=1,fetcher=round_fetch,overrides={},retained=({},{}))
+assert len(report['attempts'])==1 and report['attempts'][0]['edition']==round_url
+assert report['roundOnlyDeferred']==1 and len(old_round['matches'])+len(large_round['matches'])==5
+print('PASS: round-only rollover, truthful outcome and oldest-first spare-slot rotation.')
