@@ -151,3 +151,19 @@ a=R([recovery_sample(-5,['failed']),recovery_sample(-2,['ok'],sport='tennis')],n
 assert len(a)==2 and a[0]['sport']=='badminton' and a[0]['openFailure']
 assert not R([],now)
 print('PASS: independent failure episodes, observed recovery, deferred/mixed safeguards and staleness')
+
+# The payment cooldown is separate from subscription expiry or quota balance.
+until=(now+dt.timedelta(hours=24)).isoformat()
+assert P['sportsapi_cooldown']({'cooldownUntil':until,'cooldownReason':'payment_required'},now)=={'reason':'payment_required','until':until}
+assert P['sportsapi_cooldown']({'cooldownUntil':until},now)['reason']=='rate_limit'
+assert P['sportsapi_cooldown']({'cooldownUntil':now.isoformat()},now) is None
+assert P['sportsapi_cooldown']({'cooldownUntil':'invalid'},now) is None
+with tempfile.TemporaryDirectory() as tmp:
+ root=pathlib.Path(tmp);(root/'data').mkdir()
+ (root/'data/badminton-sportsapi-quota.json').write_text(json.dumps({'date':'2026-12-05','attempts':1,'cooldownUntil':until,'cooldownReason':'payment_required','private':'synthetic-secret'}))
+ report=P['write_report'](rows,now,root)
+ a=next(x for x in report['accounts'] if x['id']=='sportsapi_badminton')
+ assert a['providerCooldown']['reason']=='payment_required'
+ assert a['localQuota']['used']==1
+ assert 'synthetic-secret' not in json.dumps(report)
+print('PASS: sanitized payment-required cooldown reporting')
