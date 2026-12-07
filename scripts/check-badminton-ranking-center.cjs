@@ -115,3 +115,6 @@ assert(M.incrementalHealthHtml({...ih,receiptReset:true},at).includes('ซ่อ
 assert(!M.incrementalHealthHtml(ih,at).includes('ซ่อมคิวตรวจสอบอัตโนมัติ'));
 assert(M.rankingHealthHtml({...health,status:'failed',storedObservations:null},idx,at).includes('แสดงข้อมูลอันดับเดิมที่เคยเผยแพร่'));
 assert(!M.rankingHealthHtml({...health,status:'not_configured',storedObservations:0},idx,at).includes('แสดงข้อมูลอันดับเดิมที่เคยเผยแพร่'));
+assert(M.incrementalHealthHtml({...ih,backupRestored:true,backupStatus:'verified'},at).includes('กู้คืนคลังอันดับจาก Backup'));
+assert(M.incrementalHealthHtml({...ih,backupStatus:'failed'},at).includes('สร้างสำเนาไม่สำเร็จ'));
+assert(!M.incrementalHealthHtml(ih,at).includes('กู้คืนคลังอันดับจาก Backup'));
