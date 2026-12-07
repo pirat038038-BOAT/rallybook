@@ -77,6 +77,15 @@ def apply(env,now):
   if not row['automaticRequestsAllowed']:safe.pop(key,None)
   rows.append(row)
  return safe,rows
+def request_allowed(name,env,now):
+ # A request boundary checks the policy AND the credential inherited
+ # from the guarded process. It cannot restore a previously removed key.
+ if name not in ACCOUNTS:return False
+ config,invalid=policy(env.get('RALLYBOOK_API_LIFECYCLE_JSON',''))
+ row=evaluate(name,config.get(name,{}),now,invalid)
+ key=env.get(ACCOUNTS[name][2],'')
+ return row['automaticRequestsAllowed'] and isinstance(key,str) and bool(key.strip())
+
 def stage_environment(env,initial_rows,now):
  # Reevaluate before launching each child. Accounts blocked at job start
  # stay blocked for the entire job; never restore a credential mid-run.
