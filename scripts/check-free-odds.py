@@ -3169,3 +3169,40 @@ with tempfile.TemporaryDirectory() as tmp:
  once=h.read_bytes();assert bridge(doc,dist,stamp,True)['newRecords']==0 and h.read_bytes()==once
  assert p.read_bytes()==primary_bytes and doc==original
 print('PASS automatic retained football history recovery across midnight with idempotence and identity guards')
+
+# The next successful board may omit a previously stored supplemental match.
+# Retain its signature and actual observation time across board replacement.
+inbox_fn=M['football_recovery_inbox'];working_fn=M['football_recovery_working_catalog']
+t0=M['instant']('2026-12-07T15:00:00Z');t1=t0+dt.timedelta(hours=2);t2=t1+dt.timedelta(hours=2)
+src=dict(id='carry-1',home='Home FC',away='Away FC',league='Test League',kickoff_utc='2026-12-08T12:00:00Z')
+entry=dict(sourceMatchId=src['id'],home=src['home'],away=src['away'],league=src['league'],kickoffUtc=src['kickoff_utc'],state='supplemental',supplementalId=M['supplemental_id']('football',src))
+old=dict(sport='football',checkedAt=t0.isoformat(),sourceCatalog=[entry])
+new=dict(sport='football',checkedAt=t1.isoformat(),sourceCatalog=[])
+kept=inbox_fn(old,new,t1)
+assert len(kept)==1 and kept[0]['retainedCheckedAt']==t0.isoformat()
+second={**new,'automaticRecoveryInbox':kept}
+third={**new,'checkedAt':t2.isoformat()}
+assert inbox_fn(second,third,t2)==kept
+assert working_fn(second,t2)['sourceCatalog']==kept
+assert second['sourceCatalog']==[] and M['football_mapping_summary'](second)['eligible']==0
+assert inbox_fn(second,third,t0+dt.timedelta(hours=49))==[]
+assert inbox_fn(old,{**new,'sourceCatalog':[{**entry,'state':'unmatched'}]},t1)==[]
+assert inbox_fn(old,{**new,'excludedSimulated':[{'sourceMatchId':src['id']}]},t1)==[]
+assert inbox_fn({**old,'sourceCatalog':[{**entry,'supplementalId':'wrong'}]},new,t1)==[]
+assert inbox_fn({**old,'sourceCatalog':[{**entry,'sourceContext':{'sourceConflicts':True}}]},new,t1)==[]
+assert inbox_fn({**old,'sourceCatalog':[{**entry,'sourceContext':{'kickoffConfirmed':False}}]},new,t1)==[]
+assert inbox_fn({**old,'automaticRecoveryInbox':[{**kept[0],'sourceContext':{'country':'GB'}}]},new,t1)==[]
+# A real offline bridge uses the carry-forward candidate even when the next
+# board no longer lists the source. Reappearing source IDs block that retry.
+with tempfile.TemporaryDirectory() as tmp:
+ dist=pathlib.Path(tmp);day='2026-12-08'
+ p=dist/'sports-daily'/'football'/(day+'.json.gz');h=dist/'odds-history'/'football'/(day+'.json.gz')
+ row=dict(id='espn-football-carry',a=src['home'],b=src['away'],competition=src['league'],start=src['kickoff_utc'])
+ record=dict(matchId=entry['supplementalId'],sourceMatchId=src['id'],provider='MoviOdds',source='https://moviodds.com/odds?sport=soccer',a=src['home'],b=src['away'],market='1x2',selection='1',price=1.9,checkedAt=t0.isoformat(),period='match',phase='source_display',bookmaker='bet365')
+ M['save'](p,dict(sport='football',date=day,matches=[row]))
+ M['save'](h,dict(sport='football',date=day,records=[record]))
+ stamp=M['instant']('2026-12-08T02:00:00Z')
+ assert M['football_auto_retained_bridge'](working_fn({**second,'sourceCatalog':[{**entry,'state':'unmatched'}]},stamp),dist,stamp,True)['newRecords']==0
+ assert M['football_auto_retained_bridge'](working_fn(second,stamp),dist,stamp,True)['newRecords']==1
+ assert M['football_auto_retained_bridge'](working_fn(second,stamp),dist,stamp,True)['newRecords']==0
+print('PASS automatic football recovery inbox survives successful board replacement without refreshing evidence age')
