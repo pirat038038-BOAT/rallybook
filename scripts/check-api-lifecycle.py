@@ -404,3 +404,24 @@ with tempfile.TemporaryDirectory() as tmp,patch.dict(os.environ,test_env,clear=T
   assert not overrides['LEDGER'].exists()
   assert net.call_count==0
 print('PASS: expired SportAPI.ai reservation, fixture and standings request boundaries')
+
+# Football-Data.org lifecycle denial must not consume a new attempt,
+# overwrite an existing verified cache, or send a request.
+FD=runpy.run_path(str(pathlib.Path(__file__).with_name('football-data-free-recovery.py')))
+g=FD['main'].__globals__
+test_env={'FOOTBALLDATA':'synthetic-test-only','FOOTBALLDATA_PUBLICATION_APPROVED':'yes','RALLYBOOK_API_LIFECYCLE_JSON':json.dumps({'football_data':{'expiresAt':'2000-01-01T00:00:00Z'}})}
+with tempfile.TemporaryDirectory() as tmp,patch.dict(os.environ,test_env,clear=True),patch('urllib.request.build_opener',side_effect=AssertionError('Unexpected network')) as net:
+ root=pathlib.Path(tmp)
+ paths={k:root/(k.lower()+'.json') for k in ('OUT','MATCHES','STATE')}
+ for k in ('OUT','MATCHES'):paths[k].write_text('{"retained":true}')
+ with patch.dict(g,paths):
+  state={}
+  FD['refresh_match_feed']('synthetic-test-only',state,now,now.date())
+  assert not state and not paths['STATE'].exists()
+  FD['main']()
+  result=FD['read'](paths['STATE'],{})
+  assert result['latestCheck']['status']=='lifecycle_policy'
+  assert 'matchFeed' not in result and 'attemptedAt' not in result
+  assert all(paths[k].read_text()=='{"retained":true}' for k in ('OUT','MATCHES'))
+  assert net.call_count==0
+print('PASS: Football-Data.org expired policy preserves cache and defers without request reservation')
