@@ -545,7 +545,7 @@ g=M['reserve'].__globals__
 with tempfile.TemporaryDirectory() as tmp:
  p=pathlib.Path(tmp);ledger_path=p/'ledger.json';ticket=p/'ticket.json'
  initial={'slots':{}};ledger_path.write_text(__import__('json').dumps(initial));before=ledger_path.read_bytes()
- with patch.dict(g,{'ROOT':p,'LEDGER':ledger_path,'TICKET':ticket,'now':lambda:now,'enabled':lambda:True}),patch.dict(os.environ,{'GITHUB_ACTIONS':'true','GITHUB_REF':'refs/heads/main'}),patch.object(subprocess,'check_output',side_effect=[sha+'\n','b'*40+'\trefs/heads/main\n']) as preflight,patch.object(subprocess,'run') as git,patch.dict(g,{'reserve_on_current_main':lambda: (_ for _ in ()).throw(M['ReservationError']('main advanced; recovery rejected',75))}):
+ with patch.dict(g,{'ROOT':p,'LEDGER':ledger_path,'TICKET':ticket,'now':lambda:now,'enabled':lambda:True}),patch.dict(os.environ,{'MOVIODDS_FREE_KEY':'synthetic-test-only','RALLYBOOK_API_LIFECYCLE_JSON':'{}','GITHUB_ACTIONS':'true','GITHUB_REF':'refs/heads/main'}),patch.object(subprocess,'check_output',side_effect=[sha+'\n','b'*40+'\trefs/heads/main\n']) as preflight,patch.object(subprocess,'run') as git,patch.dict(g,{'reserve_on_current_main':lambda: (_ for _ in ()).throw(M['ReservationError']('main advanced; recovery rejected',75))}):
   try:M['reserve']();raise AssertionError('Stale checkout reserved quota')
   except M['ReservationError'] as e:assert 'main advanced' in str(e) and e.exit_code==75
   assert preflight.call_count==2 and not git.called
@@ -561,7 +561,7 @@ with tempfile.TemporaryDirectory() as tmp:
  def reject_push(args,**kwargs):
   calls.append(args)
   if args[1]=='push':raise subprocess.CalledProcessError(1,args)
- with patch.dict(g,{'ROOT':p,'LEDGER':ledger_path,'TICKET':ticket,'now':lambda:now,'enabled':lambda:True}),patch.dict(os.environ,{'GITHUB_ACTIONS':'true','GITHUB_REF':'refs/heads/main'}),patch.object(subprocess,'check_output',side_effect=[sha+'\n',remote]),patch.object(subprocess,'run',side_effect=reject_push):
+ with patch.dict(g,{'ROOT':p,'LEDGER':ledger_path,'TICKET':ticket,'now':lambda:now,'enabled':lambda:True}),patch.dict(os.environ,{'MOVIODDS_FREE_KEY':'synthetic-test-only','RALLYBOOK_API_LIFECYCLE_JSON':'{}','GITHUB_ACTIONS':'true','GITHUB_REF':'refs/heads/main'}),patch.object(subprocess,'check_output',side_effect=[sha+'\n',remote]),patch.object(subprocess,'run',side_effect=reject_push):
   try:M['reserve']();raise AssertionError('Failed push unexpectedly returned')
   except M['ReservationError'] as e:assert e.exit_code==76 and 'no provider call' in str(e)
   assert not ticket.exists()
@@ -1189,7 +1189,7 @@ with tempfile.TemporaryDirectory() as tmp:
  local_git(p,'clone',str(origin),str(writer))
  local_git(writer,'config','user.name','Offline Test')
  local_git(writer,'config','user.email','test@example.invalid')
- for path,content in [('scripts/free-odds-supplement.py','policy'),('.github/workflows/hourly-tennis-data.yml','workflow'),('data/free-odds-quota.json','{"slots":{}}'),('data/free-odds-last-attempt.json','{}'),('dist/fixture.txt','original')]:
+ for path,content in [('scripts/free-odds-supplement.py','policy'),('scripts/api-lifecycle.py','lifecycle policy'),('.github/workflows/hourly-tennis-data.yml','workflow'),('data/free-odds-quota.json','{"slots":{}}'),('data/free-odds-last-attempt.json','{}'),('dist/fixture.txt','original')]:
   target=writer/path;target.parent.mkdir(parents=True,exist_ok=True);target.write_text(content)
  local_git(writer,'add','.');local_git(writer,'commit','-m','Initial')
  local_git(writer,'push','origin','main')
@@ -1202,7 +1202,7 @@ with tempfile.TemporaryDirectory() as tmp:
  local_git(writer,'add','.');local_git(writer,'commit','-m','Concurrent source change');local_git(writer,'push','origin','main')
  remote_before=local_git(writer,'rev-parse','HEAD')
  ledger_path=work/'data/free-odds-quota.json';ticket=p/'ticket.json'
- with patch.dict(g,{'ROOT':work,'LEDGER':ledger_path,'TICKET':ticket,'now':lambda:now,'enabled':lambda:True}),patch.dict(os.environ,{'GITHUB_ACTIONS':'true','GITHUB_REF':'refs/heads/main','GITHUB_RUN_ID':'offline','GITHUB_RUN_ATTEMPT':'1'}):
+ with patch.dict(g,{'ROOT':work,'LEDGER':ledger_path,'TICKET':ticket,'now':lambda:now,'enabled':lambda:True}),patch.dict(os.environ,{'MOVIODDS_FREE_KEY':'synthetic-test-only','RALLYBOOK_API_LIFECYCLE_JSON':'{}','GITHUB_ACTIONS':'true','GITHUB_REF':'refs/heads/main','GITHUB_RUN_ID':'offline','GITHUB_RUN_ATTEMPT':'1'}):
   M['reserve']()
   result=M['read'](ticket,{})
   assert len(result['sports'])==5 and result['slot']==M['slot'](now)
@@ -1221,6 +1221,17 @@ with tempfile.TemporaryDirectory() as tmp:
   policy_head=local_git(origin,'rev-parse','main')
   with patch.dict(g,{'now':lambda:now+dt.timedelta(hours=1)}):
    try:M['reserve']();raise AssertionError('Changed policy allowed a reservation')
+   except M['ReservationError'] as e:assert e.exit_code==75 and 'policy changed' in str(e)
+  assert not ticket.exists() and local_git(origin,'rev-parse','main')==policy_head
+  assert local_git(work,'status','--porcelain')==original_status
+  # Restore the collector but advance the lifecycle policy alone. The
+  # checkout must refuse the reservation under changed shared policy.
+  (writer/'scripts/free-odds-supplement.py').write_text('policy')
+  (writer/'scripts/api-lifecycle.py').write_text('changed lifecycle policy')
+  local_git(writer,'add','.');local_git(writer,'commit','-m','Lifecycle change');local_git(writer,'push','origin','main')
+  policy_head=local_git(origin,'rev-parse','main')
+  with patch.dict(g,{'now':lambda:now+dt.timedelta(hours=1)}):
+   try:M['reserve']();raise AssertionError('Changed lifecycle allowed a reservation')
    except M['ReservationError'] as e:assert e.exit_code==75 and 'policy changed' in str(e)
   assert not ticket.exists() and local_git(origin,'rev-parse','main')==policy_head
   assert local_git(work,'status','--porcelain')==original_status

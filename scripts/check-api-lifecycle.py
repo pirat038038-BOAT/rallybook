@@ -358,3 +358,28 @@ with tempfile.TemporaryDirectory() as tmp,patch.dict(os.environ,test_env,clear=T
  assert not data and reports[0]['status']=='deferred' and not ledger.exists()
  assert net.call_count==0
 print('PASS: request-boundary policy blocks expired badminton adapters without network or reservation')
+
+# Exercise real MoviOdds/API-Football boundaries with synthetic tickets.
+# The already reserved quota must not be refunded or spent again.
+M=runpy.run_path(str(pathlib.Path(__file__).with_name('free-odds-supplement.py')))
+F=runpy.run_path(str(pathlib.Path(__file__).with_name('api-football-supplement.py')))
+from unittest.mock import patch
+expired={'moviodds':{'expiresAt':'2000-01-01T00:00:00Z'},'api_sports':{'expiresAt':'2000-01-01T00:00:00Z'}}
+test_env={'MOVIODDS_FREE_KEY':'synthetic','MOVIODDS_FREE_AND_PUBLICATION_APPROVED':'yes','API_SPORTS_FREE_KEY':'synthetic','GITHUB_ACTIONS':'true','GITHUB_REF':'refs/heads/main','GITHUB_RUN_ID':'offline','GITHUB_RUN_ATTEMPT':'1','RALLYBOOK_API_LIFECYCLE_JSON':json.dumps(expired)}
+with tempfile.TemporaryDirectory() as tmp,patch.dict(os.environ,test_env,clear=True),patch('urllib.request.urlopen',side_effect=AssertionError('Unexpected network')) as net,patch('urllib.request.build_opener',side_effect=AssertionError('Unexpected network')) as opener,patch('subprocess.run',side_effect=AssertionError('Unexpected git')) as git:
+ root=pathlib.Path(tmp)
+ mg=M['collect'].__globals__;fg=F['fetch'].__globals__
+ with patch.dict(mg,{'TICKET':root/'movi-ticket.json','now':lambda:now}),patch.dict(fg,{'TICKET':root/'football-ticket.json','now':lambda:now}):
+  M['reserve']();F['reserve']()
+  assert not list(root.iterdir())
+  M['save'](mg['TICKET'],{'slot':M['slot'](now),'sports':['football','badminton'],'run':'offline','attempt':'1'})
+  result=M['collect']()
+  assert result['deferReason']=='lifecycle_policy' and result['deferredSports']==['football','badminton']
+  assert result['sports']=={} and not mg['TICKET'].exists()
+  report={'hour':F['hour'](now),'requests':0,'reserved':1}
+  try:F['fetch']('/odds',{},report)
+  except F['Stop'] as e:assert e.reason=='lifecycle_policy'
+  else:raise AssertionError('Expired API-Football request was not stopped')
+  assert report['requests']==0
+  assert net.call_count==opener.call_count==git.call_count==0
+print('PASS: expired MoviOdds and API-Football reservations and network boundaries')

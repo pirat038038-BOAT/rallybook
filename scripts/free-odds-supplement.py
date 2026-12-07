@@ -6,6 +6,7 @@ from collections import defaultdict,Counter
 from difflib import SequenceMatcher
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist';TZ=ZoneInfo('Asia/Bangkok')
+LIFECYCLE=runpy.run_path(str(ROOT/'scripts/api-lifecycle.py'))
 PENDING_ESPN=runpy.run_path(str(ROOT/'scripts/football-daily-field-recovery.py'))['pending_espn_fixture']
 SPORTS={'football':'soccer','basketball':'basketball','volleyball':'volleyball','badminton':'badminton','tennis':'tennis'}
 LEDGER=ROOT/'data/free-odds-quota.json';TICKET=pathlib.Path(os.environ.get('RUNNER_TEMP','/tmp'))/'rallybook-free-odds-ticket.json'
@@ -112,7 +113,7 @@ def reserve_on_current_main():
   raise ReservationError('Invalid fetched main tip; no provider call',75)
  # Do not apply an older collector's quota or permission logic when its code
  # or workflow has changed since checkout.
- for path in ('scripts/free-odds-supplement.py','.github/workflows/hourly-tennis-data.yml'):
+ for path in ('scripts/free-odds-supplement.py','scripts/api-lifecycle.py','.github/workflows/hourly-tennis-data.yml'):
   if git('show','HEAD:'+path)!=git('show',tip+':'+path):
    raise ReservationError('Reservation policy changed; no provider call',75)
  rel=str(LEDGER.relative_to(ROOT))
@@ -122,6 +123,7 @@ def reserve_on_current_main():
  if not isinstance(slots,dict) or any(not re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}',k) or not isinstance(v,list) or any(s not in SPORTS for s in v) or len(v)!=len(set(v)) for k,v in slots.items()):
   raise ReservationError('Invalid remote quota ledger; no provider call',75)
  t=now()
+ if not LIFECYCLE['request_allowed']('moviodds',os.environ,t):return t,[]
  if last.get('blockedMonth')==slot(t)[:7]:
   quota_snapshot(ledger);return t,[]
  sports=reserve_slots(ledger,t)
@@ -146,6 +148,7 @@ def reserve():
  TICKET.unlink(missing_ok=True)
  quota_snapshot_path().unlink(missing_ok=True)
  if not enabled():print('Free supplement disabled: missing free key or publication approval');return
+ if not LIFECYCLE['request_allowed']('moviodds',os.environ,now()):print('Free supplement deferred by lifecycle');return
  last=read(ROOT/'data/free-odds-last-attempt.json',{})
  if last.get('blockedMonth')==slot(now())[:7]:print('Free supplement paused after provider rate limit until next UTC month');return
  if os.environ.get('GITHUB_ACTIONS')!='true' or os.environ.get('GITHUB_REF')!='refs/heads/main':raise RuntimeError('Only serialized main workflow can reserve requests')
@@ -2091,6 +2094,8 @@ def collect():
   if slot(now())!=ticket['slot']:
    report['deferredSports']=[s for s in ticket['sports'] if s not in report['sports']];report['deferReason']='hour_boundary';break
   if sport not in SPORTS:continue
+  if not LIFECYCLE['request_allowed']('moviodds',os.environ,now()):
+   report['deferredSports']=[s for s in ticket['sports'] if s not in report['sports']];report['deferReason']='lifecycle_policy';break
   raw=data=payload=None
   stage='download';decoded_cap=decoded_board_cap(sport);wire_bytes=None;decoded_bytes=None
   try:
