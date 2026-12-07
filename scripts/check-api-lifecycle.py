@@ -209,3 +209,26 @@ assert by['TennisExplorer listing','source_date_listing']['acceptedPercent']==10
 assert 'private-value' not in json.dumps(result)
 assert not C({'sports':{'badminton':{'lastAttemptAt':(now+dt.timedelta(seconds=1)).isoformat(),'sources':[scope('Scores24','ok',matches=1)]}}},now)
 print('PASS: independent source scopes, observed-only denominators, true zero versus missing, conflicts and tennis listing counts')
+
+# Monthly quota pacing is a read-only scenario with explicit UTC reset.
+Q=P['quota_pacing']
+def pacing_account(used=500,today=20,limit=4000,cap=120):
+ return {'id':'moviodds','localQuotas':[{'scope':'UTC month reservations','limit':limit,'used':used},{'scope':'UTC day reservations','limit':cap,'used':today}]}
+stamp=dt.datetime(2026,12,6,0,tzinfo=dt.timezone.utc)
+p=Q([pacing_account()],stamp)[0]
+assert p['month']=='2026-12' and p['resetAt']=='2027-01-01T00:00:00+00:00'
+assert p['remainingDays']==26 and p['monthlyRemaining']==3500
+assert p['remainingPerDay']==round(3500/26,2) and p['linearScenario']==3100
+assert p['maxCapScenario']==3600 and p['status']=='within_scenario'
+p=Q([pacing_account(used=1000)],stamp)[0]
+assert p['status']=='pace_above_limit' and p['linearScenario']==6200
+p=Q([pacing_account(used=500,limit=3500)],stamp)[0]
+assert p['status']=='daily_cap_scenario_above_limit'
+assert Q([pacing_account(used=4000)],stamp)[0]['status']=='at_limit'
+assert Q([pacing_account(used=None)],stamp)[0]['status']=='unknown'
+assert Q([pacing_account(used=5,today=6)],stamp)[0]['monthlyRemaining'] is None
+p=Q([pacing_account(used=1,today=1)],dt.datetime(2028,2,1,12,tzinfo=dt.timezone.utc))[0]
+assert p['linearScenario'] is None and p['remainingDays']==28.5
+assert p['resetAt']=='2028-03-01T00:00:00+00:00'
+assert not Q([{'id':'sportsapi_badminton'}],stamp)
+print('PASS: UTC monthly pacing, leap month, unknown ledgers, hypothetical cap and first-day guard')
