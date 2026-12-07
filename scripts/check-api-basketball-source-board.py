@@ -392,6 +392,7 @@ class SourceBoard(unittest.TestCase):
    self.assertEqual(choose(d,DAY,local),day)
    self.assertEqual(choose(d,DAY,local,{day:local.isoformat()}),'2026-11-24')
    self.assertEqual(count(d,day,local,{day:local.isoformat()}),0)
+   self.assertEqual(count(d,day,local+dt.timedelta(hours=6),{day:local.isoformat()}),1)
    self.assertEqual(count(d,day,local,{day:'invalid'}),1)
    self.assertIsNone(choose(d,DAY,local.replace(hour=6)))
    for bad in ({**c,'winner':2},{**c,'sourceConflicts':['test']},{**c,'start':day+'T10:01:00+07:00'}):
@@ -426,7 +427,19 @@ class SourceBoard(unittest.TestCase):
    self.assertEqual(choose(d,DAY,local+dt.timedelta(hours=6),{day:local.isoformat()}),day)
    self.assertIsNone(choose(d,DAY,local,blocked={day}))
    self.assertIsNone(choose(d,day,local))
-   self.assertIsNone(choose(d,DAY,local+dt.timedelta(days=1)))
+   older='2026-11-29'
+   older_start=older+'T10:00:00+07:00';older_stamp=older+'T08:00:00+07:00'
+   older_sp=d/'basketball-api'/(older+'.json.gz');older_cp=d/'sports-daily'/'basketball'/(older+'.json.gz')
+   save(older_sp,{**doc,'date':older,'checkedAt':older_stamp,'matches':[{**f,'date':older,'start':older_start,'checkedAt':older_stamp}]})
+   save(older_cp,{**board,'date':older,'matches':[{**c,'date':older,'start':older_start}]})
+   self.assertEqual(choose(d,DAY,local),day)
+   self.assertEqual(choose(d,DAY,local,{day:(local-dt.timedelta(hours=7)).isoformat()}),older)
+   self.assertEqual(choose(d,DAY,local,{day:(local-dt.timedelta(hours=8)).isoformat(),older:(local-dt.timedelta(hours=7)).isoformat()}),day)
+   older_sp.unlink();older_cp.unlink()
+   next_day=local+dt.timedelta(days=1)
+   self.assertEqual(choose(d,next_day.date().isoformat(),next_day),day)
+   third_day=local+dt.timedelta(days=2)
+   self.assertIsNone(choose(d,third_day.date().isoformat(),third_day))
    live_stamp=day+'T11:00:00+07:00'
    live={**f,'sourceStatus':'Q2','status':'live','checkedAt':live_stamp}
    save(sp,{**doc,'checkedAt':live_stamp,'matches':[live]})
