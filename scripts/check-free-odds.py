@@ -3031,11 +3031,18 @@ for title,league in [('Copenhagen challenger','Challenger Copenhagen'),('Monasti
  source={'id':'1234','home':'Nikola Slavic','away':'Alec Deckers','league':league,'kickoff_utc':canonical['start']}
  index=M['mapping_index']([canonical],'tennis')
  assert M['smart_bind'](source,index,'tennis')['_movioddsReversed']
- for changes in ({'gender':'women'},{'discipline':'doubles'},{'start':'2026-12-14T09:00:00Z'},
-                 {'a':'Deckers A.'}):
+ for changes in ({'gender':'women'},{'discipline':'doubles'},{'a':'Deckers A.'}):
   wrong={**canonical,**changes}
   candidate={**source,'kickoff_utc':wrong['start']}
   assert M['smart_bind'](candidate,M['mapping_index']([wrong],'tennis'),'tennis') is None
+ # Future dates may reorder equivalent labels, but cannot omit edition numbers.
+ future={**canonical,'start':'2026-12-14T09:00:00Z'}
+ future_source={**source,'kickoff_utc':future['start']}
+ future_bound=M['smart_bind'](future_source,M['mapping_index']([future],'tennis'),'tennis')
+ if title in ('Monastir 3 challenger','Trnava 2 challenger'):
+  assert future_bound is None
+ else:
+  assert future_bound and future_bound['id']==canonical['id']
  assert M['smart_bind']({**source,'kickoff_utc':'2026-12-07T09:01:00Z'},index,'tennis') is None
  assert M['smart_bind'](source,M['mapping_index']([canonical,{**canonical,'id':'te-456'}],'tennis'),'tennis') is None
 print('PASS: date- and draw-scoped Dec 7 Challenger label variants with full names, time and ambiguity guards.')
