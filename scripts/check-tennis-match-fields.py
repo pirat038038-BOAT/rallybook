@@ -1006,3 +1006,24 @@ unsafe['matches'][0][10]='doubles';unsafe['matches'][0][15]='women'
 unsafe['players']['player/a']['name']='Alpha Player / Bravo Player'
 unsafe['players']['player/b']['name']='Charlie Player / Delta Player'
 assert not fields['catalogue_tournaments'](unsafe,dict(batch,sourceCatalog=[dict(entry,league='W15 Gurugram WD',home='Player Delta/Player Charlie',away='Player Bravo/Player Alpha')]))
+
+
+# Existing edition metadata fetches may also recover explicitly observed rounds.
+from lxml import html as test_html
+round_parser=runpy.run_path(str(HERE/'enrich-schedule.py'))['event_round_observations']
+table=test_html.fromstring('<table class="result"><tr><td class="round">QF</td><td><a href="/match-detail/?id=123">x</a></td></tr><tr><td class="round">SF</td><td><a href="/match-detail/?id=124">x</a></td></tr><tr><td class="round">F</td><td><a href="/match-detail/?id=124">x</a></td></tr></table>')
+rounds,conflicts=round_parser(table)
+assert rounds=={'te-123':'QF'} and conflicts==['te-124']
+edition='https://www.tennisexplorer.com/madrid-itf/2026/atp-men/'
+fixture={'date':'2026-12-03','players':players,'events':{'same':{'url':edition,'gender':'men'}},'matches':[copy.deepcopy(row)]}
+r=fixture['matches'][0];r[9]=None;r[16]={}
+observation={'url':edition,'source':edition,'parserVersion':8,'sourceCheckedAt':stamp,'rounds':rounds,'roundConflicts':conflicts}
+apply_round=metadata['apply_observed_edition_rounds']
+assert apply_round([fixture],edition,dict(observation,source=edition.replace('2026','2025')))==0
+assert apply_round([fixture],edition,dict(observation,roundConflicts=['te-123']))==0
+assert apply_round([fixture],edition,observation)==1 and r[9]=='QF'
+assert apply_round([fixture],edition,observation)==0
+next_row=copy.deepcopy(row);next_row[9]=None
+refresh['retain_match_metadata'](next_row,('2026-12-03',r))
+assert next_row[9]=='QF' and next_row[16]['editionRoundEvidence']==r[16]['editionRoundEvidence']
+print('Passed exact edition round recovery from existing metadata fetch, conflict rejection and retention.')

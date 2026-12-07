@@ -174,6 +174,38 @@ def consensus_edition_metadata(records, recurring=False):
         out.update(prize=amount,currency=currency,prizeSource=min(p[2] for p in prizes))
     return out
 
+def apply_observed_edition_rounds(documents,edition,observation):
+    """Reuse exact match IDs from an already fetched, verified edition page."""
+    if not isinstance(observation,dict) or observation.get('parserVersion',0)<8:return 0
+    if observation.get('url')!=edition or observation.get('error'):return 0
+    rounds=observation.get('rounds');conflicts=observation.get('roundConflicts')
+    if not isinstance(rounds,dict) or not isinstance(conflicts,list):return 0
+    source=observation.get('source');checked=observation.get('sourceCheckedAt')
+    try:
+        if dt.datetime.fromisoformat(checked).tzinfo is None:return 0
+    except (ValueError,TypeError):return 0
+    labels={'final':'F','semifinal':'SF','quarterfinal':'QF','qualification':'QUAL','qualifying':'QUAL',
+            'round robin':'RR','group stage':'RR',**{f'round of {n}':f'R{n}' for n in (16,32,64,128)},
+            **{f'{n}. round':f'{n}R' for n in range(1,5)}}
+    changed=0
+    for d in documents:
+        for row in d.get('matches',[]):
+            event=d.get('events',{}).get(row[2],{})
+            if exact_edition(event)!=edition or exact_edition({'url':source,'gender':event.get('gender')})!=edition:continue
+            if len(row)<17 or not isinstance(row[16],dict) or row[0] in conflicts or not re.fullmatch(r'te-\d+',row[0]):continue
+            if row[9] not in (None,'','-') or (row[16].get('matchFields') or {}).get('round'):continue
+            raw=rounds.get(row[0])
+            if not isinstance(raw,str):continue
+            code=labels.get(raw.strip().lower(),raw.strip().upper())
+            if not re.fullmatch(r'(?:F|SF|QF|R(?:16|32|64|128)|[1-4]R|Q[1-4]|QUAL|RR)',code):continue
+            row[9]=code
+            row[16]['editionRoundEvidence']={'matchId':row[0],'edition':edition,'participants':row[3:5],
+                'sourceDate':row[12],'localDate':d.get('date'),'discipline':row[10],
+                'round':code,'source':source,'checkedAt':checked}
+            changed+=1
+    return changed
+
+
 def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=None):
     # Cover current and historical dated fixtures, with one lookup per exact
     # edition, a bounded batch and retry clock saved in the dated records.
@@ -197,6 +229,7 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
     direct,dated=retained if retained is not None else load_retained_evidence()
     report['retainedEvidenceFields']=0
     report['consensusEvidenceFields']=0
+    report['roundsFilled']=0
     # Apply only to dated records inside the verified calendar interval.
     for d in documents:
         for e in d.get('events',{}).values():
@@ -263,6 +296,7 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
             if accepted:
                 observed={**r,'surfaceSource':r['source'],'prizeSource':r['source']}
                 for e in records:n+=apply_exact_metadata(e,observed)
+                report['roundsFilled']+=apply_observed_edition_rounds(documents,u,r)
             report['filledFields']+=n
             report['attempts'].append({'edition':u,'outcome':'filled' if n else 'no_verified_missing_fields' if accepted else 'request_or_identity_failed','fieldsFilled':n})
     report['after']=metadata_coverage(documents)

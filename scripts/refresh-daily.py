@@ -585,6 +585,10 @@ def retain_match_metadata(row,previous):
    proof=prior[16] if len(prior)>16 and isinstance(prior[16],dict) else {}
    row[16]['retainedListingPricesFrom']=proof.get('retainedListingPricesFrom') or proof.get('checkedAt')
  if row[12]==prior[12]:row[9]=row[9] or prior[9]
+ if same_dates and isinstance(prior[16],dict):
+  round_proof=prior[16].get('editionRoundEvidence') or {}
+  if round_proof.get('matchId')==row[0] and round_proof.get('participants')==prior[3:5] and round_proof.get('sourceDate')==row[12] and round_proof.get('localDate')==previous_day and round_proof.get('discipline')==row[10] and round_proof.get('round')==row[9]:
+   row[16]['editionRoundEvidence']={**round_proof,'participants':row[3:5]}
  if same_dates:
   fields=(prior[16] or {}).get('matchFields') if len(prior)>16 and isinstance(prior[16],dict) else None
   if fields and fields.get('matchId')==row[0] and fields.get('sourceDate')==row[12] and fields.get('participants')==prior[3:5] and fields.get('discipline')==row[10]:
