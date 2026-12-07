@@ -3054,5 +3054,14 @@ with tempfile.TemporaryDirectory() as tmp:
  assert by_date['2026-12-10']['state']=='no_eligible_rows'
  assert by_date['2026-12-11']['state']=='missing'
  assert sum(board['states'].values())==len(by_date)
+ impact=result['unresolvedPrimaryBoardImpact']
+ assert impact['states']=={'unreadable':1,'invalid_board':1,'no_eligible_rows':1,'missing':1}
+ assert [e['date'] for e in impact['dates']]==['2026-12-08','2026-12-09','2026-12-10','2026-12-11']
+ assert sum(e['total'] for e in impact['dates'])==4
+ # A healthy board can still contain an unmatched source identity.
+ extra=dict(doc['sourceCatalog'][0],sourceMatchId='extra',home='Other home')
+ second=M['football_retained_mapping_replay']({**doc,'sourceCatalog':doc['sourceCatalog']+[extra]},dist,stamp)
+ assert second['unresolvedPrimaryBoardImpact']['states']['available']==1
+ assert second['counts']['previouslyUnresolvedCandidate']==1
  assert good.read_bytes()==original and corrupt.read_bytes()==b'not gzip'
 print('PASS football replay board quality inventory survives corrupt date files')
