@@ -1,1 +1,1 @@
-{"attemptedAt":"2026-12-06T01:47:30.514962+00:00","hour":"2026-12-06T01","reserved":1,"requests":1,"mode":"private_probe","status":"ok","remaining":99,"results":10,"pages":67}
+{"attemptedAt":"2026-12-07T01:20:57.405032+00:00","hour":"2026-12-07T01","reserved":1,"requests":1,"mode":"private_probe","status":"stopped","remaining":99,"reason":"provider_error","blockedDay":"2026-12-07"}

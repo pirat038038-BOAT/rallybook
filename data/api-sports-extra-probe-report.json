@@ -1,8 +1,8 @@
 {
   "sports": {
     "basketball": {
-      "attemptedAt": "2026-12-06T19:26:45.525681+00:00",
-      "reservedHour": "2026-12-06T19",
+      "attemptedAt": "2026-12-07T01:20:58.359905+00:00",
+      "reservedHour": "2026-12-07T01",
       "requests": 1,
       "reserved": 2,
       "mode": "approved_supplement",
@@ -10,44 +10,44 @@
       "marketGaps": {
         "2026-12-07": {
           "moneyline": {
-            "missing": 90,
-            "stale": 6,
-            "fresh": 5
+            "missing": 40,
+            "stale": 1,
+            "fresh": 4
           },
           "handicap": {
-            "missing": 96,
+            "missing": 41,
             "stale": 0,
-            "fresh": 5
+            "fresh": 4
           },
           "totals": {
-            "missing": 101,
+            "missing": 45,
             "stale": 0,
             "fresh": 0
           },
           "oddEven": {
-            "missing": 101,
+            "missing": 45,
             "stale": 0,
             "fresh": 0
           }
         },
         "2026-12-08": {
           "moneyline": {
-            "missing": 69,
+            "missing": 68,
             "stale": 1,
             "fresh": 1
           },
           "handicap": {
-            "missing": 70,
+            "missing": 69,
             "stale": 0,
             "fresh": 1
           },
           "totals": {
-            "missing": 71,
+            "missing": 70,
             "stale": 0,
             "fresh": 0
           },
           "oddEven": {
-            "missing": 71,
+            "missing": 70,
             "stale": 0,
             "fresh": 0
           }
@@ -64,16 +64,17 @@
         }
       },
       "targetDate": "2026-12-08",
-      "upcomingCanonical": 71,
-      "missingOrStaleMarketWeight": 563,
+      "upcomingCanonical": 70,
+      "missingOrStaleMarketWeight": 555,
       "quotaChecks": [
         {
           "endpoint": "/games",
-          "limit": "missing",
-          "remaining": "missing"
+          "limit": "free_100",
+          "remaining": "valid"
         }
       ],
-      "reason": "provider_plan_restricted"
+      "remaining": 99,
+      "reason": "provider_error_or_invalid_schema"
     }
   }
 }
