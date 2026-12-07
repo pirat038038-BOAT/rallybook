@@ -1111,7 +1111,7 @@ round_url='https://www.tennisexplorer.com/copenhagen-challenger/2026/atp-men/'
 gap_url='https://www.tennisexplorer.com/trnava-2-challenger/2026/atp-men/'
 def round_doc():
     complete={'url':round_url,'title':'Copenhagen challenger','gender':'men','surface':'HARD',
-              'surfaceSource':round_url,'prize':100000,'currency':'EUR'}
+              'surfaceSource':round_url,'prize':100000,'currency':'EUR','prizeSource':round_url}
     incomplete={'url':gap_url,'title':'Trnava 2 challenger','gender':'men'}
     return {'date':'2026-12-07','events':{'full':complete,'gap':incomplete},'matches':[
         ['te-991','13:00','full','player/a','player/b','scheduled',None,'',[None,None],None,'singles','Thailand','2026-12-07',[],[],'men',{}],
@@ -1153,7 +1153,7 @@ old_round=round_doc();old_round['matches']=old_round['matches'][:1];old_round['e
 old_round['events']['full']['metadataAttemptAt']=(round_now-dt.timedelta(days=2)).isoformat()
 large_round=round_doc();large_round['matches']=large_round['matches'][:1];large_round['events'].pop('gap')
 large_round['date']=next_day.date().isoformat()
-large_round['events']['full'].update(url=gap_url,surfaceSource=gap_url,metadataAttemptAt=round_now.isoformat())
+large_round['events']['full'].update(url=gap_url,surfaceSource=gap_url,prizeSource=gap_url,metadataAttemptAt=round_now.isoformat())
 large_round['matches'][0][0]='te-993'
 for i in range(3):
     row=list(large_round['matches'][0]);row[0]='te-'+str(994+i);row[16]={};large_round['matches'].append(row)
