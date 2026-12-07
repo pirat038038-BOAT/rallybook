@@ -71,3 +71,17 @@ with tempfile.TemporaryDirectory() as tmp:
  snap=json.loads(gzip.decompress((out/'MS/2026-12-01.json.gz').read_bytes()))
  assert snap['weeklyDate'] is None and snap['rows'][0]['weekChange'] is None and snap['rows'][0]['previousChange']==7
 print('PASS: canonical ranking conflict isolation and genuine prior-week comparison')
+
+# Failed archive read must not erase a previously published center.
+with tempfile.TemporaryDirectory() as tmp:
+ out=pathlib.Path(tmp)
+ B['publish_refresh'](rows,{'storedObservations':len(rows)},out=out,today=dt.date(2026,11,30))
+ before={p.relative_to(out):p.read_bytes() for p in out.rglob('*') if p.is_file()}
+ assert B['publish_refresh']([],{'status':'failed','storedObservations':None},out=out,today=dt.date(2026,12,7))['status']=='retained_previous'
+ assert {p.relative_to(out):p.read_bytes() for p in out.rglob('*') if p.is_file()}==before
+ assert B['publish_refresh'](rows,{'storedObservations':len(rows)},out=out,today=dt.date(2026,12,7))['status']=='rebuilt'
+ assert json.loads((out/'index.json').read_text())['categories']['MS']['latest']=='2026-12-01'
+ # Known empty archive is distinguishable from unreadable archive.
+ assert B['publish_refresh']([],{'storedObservations':0},out=out,today=dt.date(2026,12,7))['status']=='rebuilt'
+ assert json.loads((out/'index.json').read_text())['categories']['MS']['latest'] is None
+print('PASS: retain published center on failed archive read, resume when readable, distinguish genuine empty archive')

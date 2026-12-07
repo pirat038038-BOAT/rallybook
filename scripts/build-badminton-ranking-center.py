@@ -92,5 +92,13 @@ def build(rows,out=OUT,today=None,matches=(),canonical=None):
    atomic(out/d/(day+'.json.gz'),{'schema':1,'discipline':d,'date':day,'previousDate':previous,'weeklyDate':week,'monthlyDate':month,'rows':rows_out},True)
  atomic(out/'index.json',index)
  return index
+def publish_refresh(rows,source_health,out=OUT,**kwargs):
+ # A corrupt/unreadable archive is not an empty ranking publication.
+ # Keep the last published center files; source-health is written separately
+ # by the refresh caller. New fixture rank projections still fail closed.
+ if source_health.get('storedObservations') is None:
+  return {'status':'retained_previous','reason':'ranking_archive_unreadable'}
+ build(rows,out=out,**kwargs)
+ return {'status':'rebuilt'}
 if __name__=='__main__':
  print(json.dumps(build(R['read']()),ensure_ascii=False))

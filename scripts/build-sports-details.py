@@ -186,7 +186,7 @@ def build():
   save(OUT/sport/'history.json.gz',{'sport':sport,'generatedAt':now,'matches':matches,'lookup':lookup,'reversedAliases':sorted(reversed_aliases),'coverage':coverage});save(OUT/sport/'tables.json.gz',{'sport':sport,'generatedAt':now,'tables':all_tables});report[sport]={'history':len(matches),'tables':len(all_tables),'dailyLinks':len(daily_ids),'missingDailyLinks':len(daily_ids-set(lookup))}
   if sport=='badminton':
    report[sport]['tournamentCalendarCoverage']=calendar_audit
-   ranking_center['build'](ranking_rows,today=dt.datetime.now(TZ).date(),matches=matches,canonical=canonical)
+   report[sport]['rankingPublication']=ranking_center['publish_refresh'](ranking_rows,rank_source,today=dt.datetime.now(TZ).date(),matches=matches,canonical=canonical)
    quality=runpy.run_path(str(ROOT/'scripts/badminton-data-quality.py'))
    save(OUT/sport/'data-quality.json.gz',quality['build'](matches,daily_ids,lookup,dt.datetime.now(TZ).date().isoformat(),now,raw_daily=daily_rows.values()))
   if sport != 'badminton':
