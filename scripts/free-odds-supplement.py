@@ -2094,6 +2094,7 @@ def import_board(payload,sport,stamp,dist=D):
    try:
     previous=read(ROOT/'data'/'moviodds-mapping'/'football.json',{})
     mapping_doc['automaticRecoveryInbox']=football_recovery_inbox(previous,mapping_doc,stamp)
+    mapping_doc['identityEvidence']=football_identity_evidence(previous,valid,links,stamp)
    except (OSError,EOFError,ValueError,TypeError,KeyError,AttributeError):
     mapping_doc['automaticRecoveryInbox']=[]
   save(ROOT/'data'/'moviodds-mapping'/(sport+'.json'),mapping_doc)
@@ -2595,6 +2596,61 @@ def football_mapping_summary(doc):
 
 
 
+
+def football_identity_evidence(previous,sources,links,stamp):
+ # Durable evidence of already accepted automatic mappings, not a new
+ # alias authority. Separate league scopes, and count distinct fixtures
+ # instead of repeated hourly polls. Never learn from fuzzy/reviewed links.
+ def label(v):
+  return isinstance(v,str) and 0<len(v.strip())<=160 and not re.search(r'[\x00-\x1f<>]',v)
+ def entry_key(e):
+  return (e['kind'],e['scope'],e['sourceName'],e['canonicalName'])
+ def valid(e):
+  return (isinstance(e,dict) and e.get('kind') in ('team','league') and
+   all(label(e.get(k)) for k in ('scope','sourceName','canonicalName')) and
+   isinstance(e.get('fixtures'),list) and 0<len(e['fixtures'])<=3 and
+   all(isinstance(v,str) and re.fullmatch(r'[0-9a-f]{32}',v) for v in e['fixtures']) and
+   (first:=instant(e.get('firstSeen'))) and (last:=instant(e.get('lastSeen'))) and first<=last<=stamp)
+ entries={}
+ prior=previous.get('identityEvidence',{}) if isinstance(previous,dict) else {}
+ if isinstance(prior,dict) and isinstance(prior.get('entries'),list):
+  for e in prior['entries']:
+   if valid(e):entries[entry_key(e)]={k:e[k] for k in ('kind','scope','sourceName','canonicalName','fixtures','firstSeen','lastSeen')}
+ observed=0
+ for m in sources:
+  if not isinstance(m,dict):continue
+  r=links.get(str(m.get('id')))
+  if not isinstance(r,dict) or r.get('_movioddsMappingMode') not in ('exact','scoped_alias_or_minute_rounding'):continue
+  t=instant(m.get('kickoff_utc'));rt=instant(r.get('start'))
+  if not t or t!=rt or m.get('sourceConflicts') or r.get('sourceConflicts') or m.get('kickoffConfirmed') is False or r.get('kickoffConfirmed') is False or PENDING_ESPN(r):continue
+  if not all(label(v) for v in (m.get('home'),m.get('away'),m.get('league'),r.get('a'),r.get('b'),r.get('competition'))):continue
+  scope=league_key(m['league'],'football')
+  if not label(scope) or simulated_football(m['league']) or scope not in league_keys(r,'football') or not compatible_context(m,r) or not football_qualifier_context(m,r,'football'):continue
+  x,y=(r['b'],r['a']) if r.get('_movioddsReversed') else (r['a'],r['b'])
+  if any(team_key(a,'football',scope)!=team_key(b,'football',scope) for a,b in ((m['home'],x),(m['away'],y))):continue
+  # Hash the source identity and exact kickoff, not a poll timestamp or a
+  # canonical provider ID that can change. Do not expose raw match IDs.
+  fixture=hashlib.sha256(json.dumps(source_signature(m),sort_keys=True,ensure_ascii=False).encode()).hexdigest()[:32]
+  for kind,a,b in (('team',m['home'],x),('team',m['away'],y),('league',m['league'],r['competition'])):
+   k=(kind,scope,a,b);e=entries.get(k)
+   if e is None:e={'kind':kind,'scope':scope,'sourceName':a,'canonicalName':b,'fixtures':[],'firstSeen':stamp.isoformat(),'lastSeen':stamp.isoformat()}
+   e={**e,'fixtures':sorted(set(e['fixtures'])|{fixture})[:3],'lastSeen':stamp.isoformat()}
+   entries[k]=e;observed+=1
+ # Keep bounded persistent evidence. Prioritize repeatedly observed mappings,
+ # then the most recently observed; deterministic ties.
+ ordered=sorted(entries.values(),key=lambda e:(-len(e['fixtures']),-instant(e['lastSeen']).timestamp(),entry_key(e)))
+ retained=ordered[:4000]
+ return {'mode':'verified_mapping_evidence_only','entries':retained,'observationsThisBoard':observed,'truncated':len(ordered)>len(retained)}
+
+def football_identity_evidence_summary(doc):
+ evidence=doc.get('identityEvidence') if isinstance(doc,dict) else None
+ rows=evidence.get('entries',[]) if isinstance(evidence,dict) else []
+ if not isinstance(rows,list):rows=[]
+ rows=[e for e in rows if isinstance(e,dict) and e.get('kind') in ('team','league') and isinstance(e.get('fixtures'),list)]
+ return {'mode':'verified_mapping_evidence_only','teamNamePairs':sum(e['kind']=='team' for e in rows),
+  'leagueNamePairs':sum(e['kind']=='league' for e in rows),'repeatedFixtureEvidencePairs':sum(len(e['fixtures'])>=2 for e in rows),
+  'automaticNewAliasPromotion':False,'truncated':bool(evidence.get('truncated')) if isinstance(evidence,dict) else False}
+
 def football_recovery_inbox(previous,current,stamp):
  # Retain only absent supplemental identities from recent successful boards.
  # Reappearing IDs (including simulated or changed identities) invalidate old
@@ -2754,7 +2810,7 @@ def report_plan():
  except (OSError,ValueError,TypeError,KeyError,AttributeError):replay=None
  history_health=read(D/'sports-daily'/'football-history-recovery-health.json',{})
  if not isinstance(history_health,dict) or not (history_checked:=instant(history_health.get('checkedAt'))) or history_checked>t:history_health=None
- return {'generatedAt':t.isoformat(),'coverageDate':audit.get('date'),'footballHistoricalRecovery':history_health,'footballMapping':mapping,'footballRetainedReplay':replay,'footballAutomaticRecovery':auto_bridge,'footballApiReadiness':football_api_readiness(read(ROOT/'data/api-football-last-attempt.json',{}),read(ROOT/'data/api-football-quota.json',{}),t,bool(os.environ.get('API_SPORTS_FREE_KEY')),os.environ.get('API_FOOTBALL_FREE_AND_PUBLICATION_APPROVED')=='yes'),'footballSourceFreshness':football_source_freshness(mapping,t),'quotaSlotStatus':quota_slot_status(ledger,t,read(ROOT/'data/free-odds-last-attempt.json',{}),enabled()),'targetPctEachMarket':80,'tennisChanged':True,'tennisMode':'supplement_only','tennisPrimary':'TennisExplorer',
+ return {'generatedAt':t.isoformat(),'coverageDate':audit.get('date'),'footballHistoricalRecovery':history_health,'footballMapping':mapping,'footballRetainedReplay':replay,'footballAutomaticRecovery':auto_bridge,'footballIdentityEvidence':football_identity_evidence_summary(retained_mapping),'footballApiReadiness':football_api_readiness(read(ROOT/'data/api-football-last-attempt.json',{}),read(ROOT/'data/api-football-quota.json',{}),t,bool(os.environ.get('API_SPORTS_FREE_KEY')),os.environ.get('API_FOOTBALL_FREE_AND_PUBLICATION_APPROVED')=='yes'),'footballSourceFreshness':football_source_freshness(mapping,t),'quotaSlotStatus':quota_slot_status(ledger,t,read(ROOT/'data/free-odds-last-attempt.json',{}),enabled()),'targetPctEachMarket':80,'tennisChanged':True,'tennisMode':'supplement_only','tennisPrimary':'TennisExplorer',
  'moviOdds':{'freePlanAssumption':5000,'internalMonthlyCap':MONTH_CAP,'internalDailyCap':DAY_CAP,'plannedPerHour':5,'reservedThisMonth':sum(len(v) for k,v in ledger['slots'].items() if k.startswith(month)),'enabled':enabled(),'bookmaker':'bet365','scope':'main lines, provider availability'},
  'apiSportsDesignOnly':{'dailyCapPerSport':90,'monthlyMaxPerSport31Days':2790,'reservePerDay':10,'football':'3-4 calls/hour rotating date pages; 2 fixture discovery calls and up to 88 odds pages/day; one or more partial sweeps, not full-market hourly','basketball':'daily league/season batches, source refresh daily','volleyball':'verify league/season endpoint and account limits before activation'},
  'coverage':cov,'supplementalDaily':{'mode':'separate_overlay','additionalRequests':0,'status':overlay_status,'counts':overlay_counts,'primaryCoverageUnchanged':True},'recoveryPlanning':{'mode':'read_only_no_extra_requests','status':recovery_status,'sports':{k:{x:y for x,y in v.items() if x!='fixtures'} for k,v in recovery.items()}}}
