@@ -2940,6 +2940,26 @@ for i,(league,h,a,competition,x,y,day,kick) in enumerate([
   assert not bind_scope([r],{**m,'gender':'men'})
 print('PASS eleven retained women and U21 football identities and strict qualifiers')
 
+# December 7 retained source review: two exact-time single-candidate identities.
+for sid,h,a,league,rid,home,away,competition,kickoff,gender in (
+ ('205555669','Union Volley Napoli','Porto Viro','Italy A2','betapilive-volleyball-6b0ce1d3cdd963bcfc442fbb','Union Volley Napoli','Porto Viro','Italy. Serie A2','2026-12-07T15:00:00Z','men'),
+ ('205775357','SMS PZPS Szczyrk (W)','BAS Bialystok (W)','Poland 1 Liga Women','betapilive-volleyball-6b0ce1decdd963bcfc442fcd','SMS Szczyrk (Women)','Bas Bialystok (Women)','Poland. League 1. Women','2026-12-07T17:00:00Z','women'),
+):
+ source=dict(id=sid,home=h,away=a,league=league,kickoff_utc=kickoff,gender=gender)
+ canonical=dict(id=rid,a=home,b=away,competition=competition,start=kickoff,gender=gender)
+ def vb_lookup(m,rows):return M['resolve_board']([m],rows,'volleyball',{})[1].get(m['id'])
+ assert vb_lookup(source,[canonical])['id']==rid
+ assert vb_lookup(dict(source,home=a,away=h),[canonical])['_movioddsReversed']
+ assert vb_lookup(source,[canonical,dict(canonical,id='duplicate')]) is None
+ assert vb_lookup(source,[dict(canonical,gender='women' if gender=='men' else 'men')]) is None
+ assert vb_lookup(source,[dict(canonical,sourceConflicts=['disputed'])]) is None
+ assert vb_lookup(source,[dict(canonical,start=(M['instant'](kickoff)+dt.timedelta(minutes=5)).isoformat())]) is None
+ assert vb_lookup(source,[dict(canonical,a=home+' II')]) is None
+ assert vb_lookup(source,[dict(canonical,competition=competition+' Cup')]) is None
+assert M['team_key']('SMS PZPS Szczyrk Women','volleyball','unrelated')!=M['team_key']('SMS Szczyrk Women','volleyball','unrelated')
+assert M['league_key']('Italy A2','volleyball')!=M['league_key']('Italy SuperLega','volleyball')
+print('PASS Italy A2 and Poland women League 1 scoped mappings')
+
 
 # Dec 7 scoped Challenger competition-label recovery (retained exact-pair review).
 for title,league in [('Copenhagen challenger','Challenger Copenhagen'),('Monastir 3 challenger','Challenger Monastir'),

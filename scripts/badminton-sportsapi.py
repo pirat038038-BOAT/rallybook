@@ -2,7 +2,9 @@
 Bounded fixture pages; no odds inference, no bypassing source limits.
 """
 import datetime as dt,hashlib,json,os,pathlib,re,time,urllib.request,urllib.parse,urllib.error
+import runpy
 from email.utils import parsedate_to_datetime
+LIFECYCLE=runpy.run_path(str(pathlib.Path(__file__).with_name('api-lifecycle.py')))
 from zoneinfo import ZoneInfo
 TZ=ZoneInfo('Asia/Bangkok')
 BASE='https://api.sportsapi.app/v2/fixtures'
@@ -342,6 +344,8 @@ def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE,det
  def network(url):
   nonlocal remaining
   if remaining is not None and remaining<=0:raise QuotaDeferred('Provider remaining quota exhausted')
+  if not LIFECYCLE['request_allowed']('sportsapi_badminton',os.environ,dt.datetime.now(dt.timezone.utc)):
+   raise QuotaDeferred('Lifecycle policy deferred request')
   reserve_request(quota_path,dt.datetime.now(dt.timezone.utc),paced=True)
   req=urllib.request.Request(url,headers={'Authorization':'Bearer '+key,'Accept':'application/json'})
   try:
@@ -434,7 +438,7 @@ def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE,det
     break
    except (ValueError,KeyError,TypeError,AttributeError,OSError) as e:reason=type(e).__name__;break
   rows.extend(accepted.values())
-  reports.append(dict(provider=PROVIDER,date=day,status='ok' if complete and not rejected else 'partial' if accepted else 'failed' if rejected else 'deferred' if not reason or 'limit' in reason or 'quota' in reason or 'budget' in reason or 'cooldown' in reason else 'failed',matches=len(accepted),received=received,rejected=rejected,identicalDuplicates=duplicates,conflictingIds=len(conflicts),error=reason or ('Page budget reached' if not complete else None),source=BASE))
+  reports.append(dict(provider=PROVIDER,date=day,status='ok' if complete and not rejected else 'partial' if accepted else 'failed' if rejected else 'deferred' if not reason or 'limit' in reason or 'quota' in reason or 'budget' in reason or 'cooldown' in reason or reason=='Lifecycle policy deferred request' else 'failed',matches=len(accepted),received=received,rejected=rejected,identicalDuplicates=duplicates,conflictingIds=len(conflicts),error=reason or ('Page budget reached' if not complete else None),source=BASE))
  # Use at most two extra detail calls, only for actual missing fields.
  # The dated board is always attempted first; never retry a rate-limited source.
  candidates=[r for r in rows if detail_gaps(r)]

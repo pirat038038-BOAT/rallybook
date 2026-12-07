@@ -1,5 +1,5 @@
 """Offline lifecycle and independent fallback regression."""
-import datetime as dt,json,pathlib,runpy,tempfile
+import datetime as dt,json,os,pathlib,runpy,tempfile
 P=runpy.run_path(str(pathlib.Path(__file__).with_name('api-lifecycle.py')))
 now=dt.datetime(2026,12,5,8,tzinfo=dt.timezone.utc)
 config={'sportradar_badminton':{'plan':'trial','startsAt':'2026-12-05T07:00:00Z','expiresAt':'2027-01-04T07:00:00Z'},
@@ -335,3 +335,26 @@ guard=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='gu
 assert len(raw)==1 and raw[0] in list(ast.walk(guard))
 assert any(k.arg=='env' for k in raw[0].keywords)
 print('PASS: stage-boundary expiry, no mid-job activation, and guarded orchestrator subprocesses')
+
+# Real adapter network boundaries are exercised offline with a policy
+# that has already expired. No quota reservation and no I/O are allowed.
+from unittest.mock import patch
+expired_config={'sportsapi_badminton':{'plan':'free','expiresAt':'2000-01-01T00:00:00Z'},'badmintonapi':{'plan':'free','expiresAt':'2000-01-01T00:00:00Z'}}
+test_env={'SPORTSAPI_BADMINTON_KEY':'synthetic','SPORTSAPI_BADMINTON_PUBLICATION_APPROVED':'true','BADMINTONAPI_FREE_KEY':'synthetic','BADMINTONAPI_PUBLICATION_APPROVED':'true','RALLYBOOK_API_LIFECYCLE_JSON':json.dumps(expired_config)}
+S=runpy.run_path(str(pathlib.Path(__file__).with_name('badminton-sportsapi.py')))
+B=runpy.run_path(str(pathlib.Path(__file__).with_name('badminton-yesterday-results.py')))
+assert not P['request_allowed']('sportsapi_badminton',test_env,now)
+assert P['request_allowed']('sportsapi_badminton',dict(test_env,RALLYBOOK_API_LIFECYCLE_JSON='{}'),now)
+assert not P['request_allowed']('sportsapi_badminton',{},now)
+assert not P['request_allowed']('unknown',test_env,now)
+with tempfile.TemporaryDirectory() as tmp,patch.dict(os.environ,test_env,clear=True),patch('urllib.request.urlopen',side_effect=AssertionError('Unexpected network')) as net:
+ root=pathlib.Path(tmp);ledger=root/'sportsapi.json'
+ data,reports=S['collect'](['2026-12-05','2026-12-06'],quota_path=ledger)
+ assert not data and reports[0]['status']=='deferred' and not ledger.exists()
+ data,report=B['collect'](now,['2026-12-05'])
+ assert not data and report['status']=='deferred'
+ ledger=root/'badmintonapi.json'
+ data,reports=B['collect_free'](now,['2026-12-05'],calendar_path=root/'calendar.json',ledger_path=ledger)
+ assert not data and reports[0]['status']=='deferred' and not ledger.exists()
+ assert net.call_count==0
+print('PASS: request-boundary policy blocks expired badminton adapters without network or reservation')

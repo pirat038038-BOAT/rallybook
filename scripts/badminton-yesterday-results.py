@@ -2,7 +2,9 @@
 Official documented endpoint; never invent times, scores, players or odds.
 """
 import datetime as dt,hashlib,json,os,pathlib,re,urllib.request,urllib.error,urllib.parse
+import runpy
 from email.utils import parsedate_to_datetime
+LIFECYCLE=runpy.run_path(str(pathlib.Path(__file__).with_name('api-lifecycle.py')))
 from zoneinfo import ZoneInfo
 TZ=ZoneInfo('Asia/Bangkok')
 URL='https://api.badmintonapi.com/v1/results/yesterday'
@@ -334,6 +336,8 @@ def collect(now,days,fetch=None,enabled=None,detail_candidates=None,player_refer
  report={'provider':PROVIDER,'date':None,'matches':0,'source':URL,'scope':'yesterday UTC results only'}
  if not enabled:return [],dict(report,status='not_configured',configuration={'credentialPresent':bool(key.strip()),'publicationApproved':approved})
  def network():
+  if not LIFECYCLE['request_allowed']('badmintonapi',os.environ,dt.datetime.now(dt.timezone.utc)):
+   raise Deferred('Lifecycle policy deferred request')
   req=urllib.request.Request(URL,headers={'Authorization':'Bearer '+key,'Accept':'application/json'})
   with urllib.request.urlopen(req,timeout=7) as res:body=res.read(5000001)
   if len(body)>5000000:raise ValueError('Response too large')
@@ -343,6 +347,7 @@ def collect(now,days,fetch=None,enabled=None,detail_candidates=None,player_refer
   if not isinstance(data,list) or not isinstance(meta,dict):raise ValueError('Wrong response schema')
   observed=dt.datetime.fromisoformat(meta['as_of'].replace('Z','+00:00'))
   if observed.tzinfo is None or observed>now+dt.timedelta(seconds=15) or now-observed>dt.timedelta(hours=2):raise ValueError('Response timestamp not current')
+ except Deferred as e:return [],dict(report,status='deferred',error=str(e))
  except urllib.error.HTTPError as e:return [],dict(report,status='failed',error='HTTP '+str(e.code))
  except (OSError,ValueError,TypeError,KeyError,AttributeError) as e:return [],dict(report,status='failed',error=type(e).__name__)
  rows={};conflicts=set();rejected=0;outside=0;reasons={};seen_counts={};shapes={};string_types={}
@@ -749,6 +754,8 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
  def network(url,on_reserved=None):
   nonlocal remaining,minute,blocked
   if blocked or remaining is not None and remaining<=0 or minute is not None and minute<=0:raise Deferred('Provider quota unavailable')
+  if not LIFECYCLE['request_allowed']('badmintonapi',os.environ,dt.datetime.now(dt.timezone.utc)):
+   raise Deferred('Lifecycle policy deferred request')
   reserve(ledger_path,dt.datetime.now(dt.timezone.utc),paced=True)
   if on_reserved is not None:on_reserved()
   req=urllib.request.Request(url,headers={'Authorization':'Bearer '+key,'Accept':'application/json'})
