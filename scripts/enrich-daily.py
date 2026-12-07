@@ -245,14 +245,19 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
     today_gap={v['edition']:v['missingMatches'] for v in metadata_gap_report(today_docs,today)['linkedEditionGaps']}
     # Even complete court/prize editions may still lack explicit match rounds.
     # Only use spare slots after the existing metadata lanes have been filled.
-    round_gaps={}
-    for doc in today_docs:
+    round_gaps={};today_round_gaps={}
+    # Keep unresolved dated rounds eligible after midnight, using only the
+    # documents already loaded by the hourly job. No extra fetch budget.
+    for doc in documents:
+        if not doc.get('date'):continue
         for row in doc.get('matches',[]):
             event=doc.get('events',{}).get(row[2],{})
             edition=exact_edition(event)
             if not edition or '/utr-' in edition or len(row)<17 or not isinstance(row[16],dict):continue
             if row[9] not in (None,'','-') or (row[16].get('matchFields') or {}).get('round'):continue
+            if not re.fullmatch(r'te-\d+',str(row[0])):continue
             round_gaps.setdefault(edition,set()).add(row[0])
+            if doc.get('date')==today:today_round_gaps.setdefault(edition,set()).add(row[0])
     ready=[];round_ready=[]
     for u,group in groups.items():
         records=list(group.values())
@@ -294,11 +299,15 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
     chosen=priority+[v for v in near if v not in priority][:near_limit-len(priority)]+history[:reserve]
     remaining=[v for v in near+history if v not in chosen]
     chosen+=remaining[:max(0,limit-len(chosen))]
-    round_ready.sort(key=lambda v:(-len(round_gaps[v[2]]),v[0],v[2]))
+    # Oldest attempt first so a large unresolved edition cannot monopolize
+    # spare slots; prefer today's gaps among equally old candidates.
+    round_ready.sort(key=lambda v:(v[0],-len(today_round_gaps.get(v[2],())), -len(round_gaps[v[2]]),v[2]))
     spare=round_ready[:max(0,limit-len(chosen))]
     chosen+=spare
     report['roundOnlySelected']=len(spare)
     report['roundOnlyDeferred']=len(round_ready)-len(spare)
+    report['roundOnlySelectedToday']=sum(v[2] in today_round_gaps for v in spare)
+    report['roundOnlySelectedOtherDates']=len(spare)-report['roundOnlySelectedToday']
     selected=[v[2] for v in chosen]
     report['recentSelected']=sum(u in recent for u in selected);report['historicalSelected']=sum(u not in recent for u in selected)
     report['todaySelected']=sum(bool(today_gap.get(u)) for u in selected)
@@ -310,13 +319,14 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
             records=list(groups[u].values())
             for e in records:e['metadataAttemptAt']=now.isoformat()
             accepted=isinstance(r,dict) and not r.get('error') and r.get('url')==u and exact_edition({'url':r.get('source'),'gender':records[0]['gender']})==u
-            n=0
+            n=0;round_count=0
             if accepted:
                 observed={**r,'surfaceSource':r['source'],'prizeSource':r['source']}
                 for e in records:n+=apply_exact_metadata(e,observed)
-                report['roundsFilled']+=apply_observed_edition_rounds(documents,u,r)
+                round_count=apply_observed_edition_rounds(documents,u,r)
+                report['roundsFilled']+=round_count
             report['filledFields']+=n
-            report['attempts'].append({'edition':u,'outcome':'filled' if n else 'no_verified_missing_fields' if accepted else 'request_or_identity_failed','fieldsFilled':n})
+            report['attempts'].append({'edition':u,'outcome':'filled' if n or round_count else 'no_verified_missing_fields' if accepted else 'request_or_identity_failed','fieldsFilled':n,'roundsFilled':round_count})
     report['after']=metadata_coverage(documents)
     report['todayAfter']=metadata_coverage(today_docs)
     report['todayGapsAfter']=metadata_gap_report(today_docs,today)

@@ -1111,7 +1111,7 @@ round_url='https://www.tennisexplorer.com/copenhagen-challenger/2026/atp-men/'
 gap_url='https://www.tennisexplorer.com/trnava-2-challenger/2026/atp-men/'
 def round_doc():
     complete={'url':round_url,'title':'Copenhagen challenger','gender':'men','surface':'HARD',
-              'surfaceSource':round_url,'prize':100000,'currency':'EUR'}
+              'surfaceSource':round_url,'prize':100000,'currency':'EUR','prizeSource':round_url}
     incomplete={'url':gap_url,'title':'Trnava 2 challenger','gender':'men'}
     return {'date':'2026-12-07','events':{'full':complete,'gap':incomplete},'matches':[
         ['te-991','13:00','full','player/a','player/b','scheduled',None,'',[None,None],None,'singles','Thailand','2026-12-07',[],[],'men',{}],
@@ -1130,3 +1130,34 @@ fixture=round_doc();fixture['events']['full']['metadataAttemptAt']=round_now.iso
 report=E['hourly_metadata']([fixture],round_now+dt.timedelta(hours=1),limit=2,fetcher=round_fetch,overrides={},retained=({},{}))
 assert report['roundOnlySelected']==0
 print('PASS: round-only spare metadata slots, existing budget, priority and cooldown.')
+
+
+# A round-only gap remains automatically eligible on the next day after cooldown.
+fixture=round_doc()
+fixture['matches']=fixture['matches'][:1]
+fixture['events'].pop('gap')
+fixture['events']['full']['metadataAttemptAt']=round_now.isoformat()
+next_day=round_now+dt.timedelta(days=1)
+report=E['hourly_metadata']([fixture],next_day,limit=1,fetcher=round_fetch,overrides={},retained=({},{}))
+assert fixture['matches'][0][9]=='QF'
+assert report['roundOnlySelectedOtherDates']==1 and report['roundOnlySelectedToday']==0
+assert report['roundsFilled']==1 and report['attempts'][0]['roundsFilled']==1
+assert report['attempts'][0]['outcome']=='filled' and report['attempts'][0]['fieldsFilled']==0
+# A second refresh does not request an already-filled round.
+report=E['hourly_metadata']([fixture],next_day+dt.timedelta(hours=7),limit=1,fetcher=round_fetch,overrides={},retained=({},{}))
+assert report['roundOnlySelected']==0 and report['attempts']==[]
+
+# An older unresolved edition wins the spare slot over a recently attempted
+# edition with a larger gap; requests and match denominators remain bounded.
+old_round=round_doc();old_round['matches']=old_round['matches'][:1];old_round['events'].pop('gap')
+old_round['events']['full']['metadataAttemptAt']=(round_now-dt.timedelta(days=2)).isoformat()
+large_round=round_doc();large_round['matches']=large_round['matches'][:1];large_round['events'].pop('gap')
+large_round['date']=next_day.date().isoformat()
+large_round['events']['full'].update(url=gap_url,surfaceSource=gap_url,prizeSource=gap_url,metadataAttemptAt=round_now.isoformat())
+large_round['matches'][0][0]='te-993'
+for i in range(3):
+    row=list(large_round['matches'][0]);row[0]='te-'+str(994+i);row[16]={};large_round['matches'].append(row)
+report=E['hourly_metadata']([old_round,large_round],next_day,limit=1,fetcher=round_fetch,overrides={},retained=({},{}))
+assert len(report['attempts'])==1 and report['attempts'][0]['edition']==round_url
+assert report['roundOnlyDeferred']==1 and len(old_round['matches'])+len(large_round['matches'])==5
+print('PASS: round-only rollover, truthful outcome and oldest-first spare-slot rotation.')
