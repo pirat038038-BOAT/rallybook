@@ -930,3 +930,26 @@ assert fields['merge_match_fields'](old,{**new,'participants':list(reversed(row[
 assert fields['merge_match_fields'](old,{**new,'checkedAt':'2026-12-03T08:00:00+07:00'}) is None
 assert fields['merge_match_fields'](old,{**old,'checkedAt':new['checkedAt']})['round']=='R16'
 print('Passed complementary exact-fixture court and round recovery, timestamp provenance and partial conflict guards.')
+
+
+# Explicit qualification and group-stage labels do not infer a draw round.
+round_label=fields['explicit_round_label']
+for label,expected in [('qualification','QUAL'),('qualifying round 2','Q2'),
+                       ('3. qualifying round','Q3'),('group stage','RR'),('round-robin','RR'),
+                       ('round of 32','R32'),('qualifying round 5',None),
+                       ('Futures',None),('qualification final',None),('unknown',None)]:
+    assert round_label(label)==expected
+    if expected:
+        proof=parse(page.replace('round of 16',label),row,players,stamp)
+        assert proof['round']==expected
+fixture=copy.deepcopy(doc)
+fixture['matches']=[copy.deepcopy(row) for _ in range(3)]
+for i,r in enumerate(fixture['matches']):
+    r[0]='te-'+str(101+i);r[9]=None;r[16]={}
+fixture['matches'][0][16]['matchFields']={'surface':'HARD'}
+fixture['matches'][1][9]='Q2'
+fixture['matches'].append(copy.deepcopy(fixture['matches'][2]))
+queue=fields['round_recovery_queue'](fixture)
+assert queue['known']==1 and queue['missing']==2
+assert queue['byLane']=={'detail_without_round':1,'no_retained_match_detail':1}
+print('Passed explicit round parsing and unique fixture round recovery diagnostics.')
