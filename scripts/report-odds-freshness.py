@@ -252,7 +252,7 @@ def primary_coverage_audit(fixture,sport,records,ids,now,market=None):
   'activeFixtures':counts(buckets.get('scheduled',set())|buckets.get('live',set())),
   'basis':'All distinct daily IDs remain the official denominator; status and active subsets are diagnostic only. The minimum target is 80% for every sport; tennis stretch goals are separately reported.'}
 
-def volleyball_archive_gap_audit(records,ids,now,archive_present):
+def volleyball_archive_gap_audit(records,ids,now,archive_present,fixture=None):
  # Diagnostic partition only. Reuse the headline completeness rule.
  if not archive_present or not ids:return {'status':'not_measured','matches':len(ids),'archivePresent':archive_present}
  values=[]
@@ -267,7 +267,27 @@ def volleyball_archive_gap_audit(records,ids,now,archive_present):
  recent={r['matchId'] for r,t in fresh}
  named={r['matchId'] for r,t in fresh if named_book(r)}
  categories={'completeFresh':complete,'freshNamedIncomplete':named-complete,'freshUnnamedOnly':recent-named,'staleObservationOnly':recorded-recent,'noCurrentObservation':ids-recorded}
- return {'status':'measured','matches':len(ids),'archivePresent':True,'reasonCounts':{k:len(v) for k,v in categories.items()},'basis':'Unique daily IDs; same archive completeness rule as primary coverage. A fresh unnamed or incomplete observation is not a complete pair.'}
+ result={'status':'measured','matches':len(ids),'archivePresent':True,'reasonCounts':{k:len(v) for k,v in categories.items()},'basis':'Unique daily IDs; same archive completeness rule as primary coverage. A fresh unnamed or incomplete observation is not a complete pair.'}
+ if fixture is not None:
+  # Each ID belongs to exactly one scope, even when duplicate rows disagree.
+  scopes={mid:set() for mid in ids};states={mid:set() for mid in ids}
+  def label(v):return v.strip() if isinstance(v,str) and v.strip() else 'unknown'
+  for row in fixture.get('matches',[]):
+   if not isinstance(row,dict) or not valid_id(row.get('id')) or row['id'] not in ids:continue
+   mid=row['id']
+   scopes[mid].add(tuple(label(row.get(k)) for k in ('country','competition','gender')))
+   states[mid].add(norm(row.get('status')))
+  groups={}
+  for mid in ids:
+   scope=next(iter(scopes[mid])) if len(scopes[mid])==1 else ('ambiguous','ambiguous','ambiguous') if scopes[mid] else ('unknown','unknown','unknown')
+   groups.setdefault(scope,set()).add(mid)
+  active={mid for mid,ss in states.items() if ss in ({'scheduled'},{'live'})}
+  def metrics(group):
+   n=len(group);c=len(group&complete)
+   return {'matches':n,'completeFreshMatches':c,'coveragePct':round(100*c/n,2) if n else None,'shortfallTo90':max(0,(90*n+99)//100-c),'reasonCounts':{k:len(group&v) for k,v in categories.items()}}
+  result['byCompetition']=[{'country':k[0],'competition':k[1],'gender':k[2],**metrics(v),'active':metrics(v&active)} for k,v in sorted(groups.items(),key=lambda item:(-len((item[1]&active)-complete),item[0]))]
+  result['active']=metrics(active)
+ return result
 
 def badminton_price_reconciliation(fixture,records,now,archive_present,quality):
  # Compare like-for-like daily fixture IDs at this audit instant, not a
@@ -439,7 +459,7 @@ def build():
   report['sports'][sport]['primaryCoverageAudit']=primary_coverage_audit(fixture,sport,history['records'],ids,now)
   report['sports'][sport]['primaryCoverageGoal']=primary_goal(sport,report['sports'][sport]['primaryCoverageAudit'],fixture_path.is_file(),archive.is_file())
   if sport=='volleyball':
-   report['sports'][sport]['archiveGapAudit']=volleyball_archive_gap_audit(history['records'],ids,now,archive.is_file())
+   report['sports'][sport]['archiveGapAudit']=volleyball_archive_gap_audit(history['records'],ids,now,archive.is_file(),fixture)
   if sport=='badminton':
    try:quality=read(D/'sports-detail/badminton/data-quality.json.gz',{})
    except (OSError,ValueError,TypeError):quality={}

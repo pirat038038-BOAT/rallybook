@@ -221,5 +221,27 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(result["reasonCounts"]["completeFresh"],M["summarize"](records,ids,now)["moneyline"]["matchesWithCompleteFreshPrices"])
         self.assertEqual(M["volleyball_archive_gap_audit"](records,ids,now,False)["status"],"not_measured")
 
+    def test_archive_gap_competition_scopes(self):
+        from datetime import datetime, timezone
+        now=datetime(2026,12,7,5,tzinfo=timezone.utc)
+        M=runpy.run_path(str(Path(__file__).with_name("report-odds-freshness.py")))
+        ids={"a","b","c","d","e"}
+        def row(mid,**kw):
+            return dict(dict(id=mid,country="Italy",competition="Serie A2",gender="men",status="scheduled"),**kw)
+        fixture={"matches":[row("a"),row("a"),row("b",status="completed"),row("c",gender="women"),row("d"),row("d",competition="Other",status="live")]}
+        records=[dict(matchId="a",market="moneyline",selection=side,price=1.8,bookmaker="Book",checkedAt="2026-12-07T04:30:00Z",period="match",unit="match",source="test",provider="test") for side in ("A","B")]
+        report=M["volleyball_archive_gap_audit"](records,ids,now,True,fixture)
+        groups=report["byCompetition"]
+        self.assertEqual(sum(g["matches"] for g in groups),5)
+        self.assertEqual(sum(g["active"]["matches"] for g in groups),2)
+        self.assertEqual(report["active"]["completeFreshMatches"],1)
+        self.assertEqual(report["active"]["shortfallTo90"],1)
+        self.assertEqual(sum(g["completeFreshMatches"] for g in groups),1)
+        self.assertEqual(next(g for g in groups if g["country"]=="ambiguous")["matches"],1)
+        self.assertEqual(next(g for g in groups if g["country"]=="unknown")["matches"],1)
+        self.assertEqual(groups[0]["gender"],"women")
+        for reason,total in report["reasonCounts"].items():
+            self.assertEqual(sum(g["reasonCounts"][reason] for g in groups),total)
+
 if __name__=="__main__":
     unittest.main()
