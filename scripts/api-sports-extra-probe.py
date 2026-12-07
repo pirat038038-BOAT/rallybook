@@ -78,6 +78,20 @@ def check_quota(headers,report,path):
  if not 0<=n<=100:check['remaining']='invalid';raise Stop('invalid_quota_header')
  report['remaining']=n
  check['remaining']='valid'
+def basketball_games_response_issue(payload):
+ # Fixed vocabulary only: provider error strings, arbitrary keys, request
+ # parameters, URLs and raw bodies may contain account or licensed data.
+ if not isinstance(payload,dict):return 'envelope_not_object'
+ errors=payload.get('errors')
+ if errors:
+  if isinstance(errors,dict):
+   known=('plan','token','key','requests','rateLimit','date','timezone','league','season','parameters','api','server')
+   present=[k for k in known if errors.get(k)]
+   return 'provider_error_'+present[0] if len(present)==1 and len(errors)==1 else 'provider_error_multiple_or_unknown'
+  if isinstance(errors,list):return 'provider_error_list'
+  return 'provider_error_other'
+ if not isinstance(payload.get('response'),list):return 'response_not_list'
+ return None
 def fetch(sport,path,params,report,day):
  extra_ok=False
  if sport=='basketball' and report.get('mode')=='approved_supplement':
@@ -109,9 +123,14 @@ def fetch(sport,path,params,report,day):
  except (OSError,TimeoutError):raise Stop('connection_error')
  try:p=json.loads(raw)
  except (TypeError,ValueError):raise Stop('invalid_json')
- if isinstance(p,dict) and isinstance(p.get('errors'),dict) and p['errors'].get('plan'):raise Stop('provider_plan_restricted')
+ if isinstance(p,dict) and isinstance(p.get('errors'),dict) and p['errors'].get('plan'):
+  if sport=='basketball' and path=='/games':report['gamesResponseIssue']='provider_error_plan'
+  raise Stop('provider_plan_restricted')
  if quota_error is not None:raise quota_error
- if not isinstance(p,dict) or p.get('errors') or not isinstance(p.get('response'),list):raise Stop('provider_error_or_invalid_schema')
+ if not isinstance(p,dict) or p.get('errors') or not isinstance(p.get('response'),list):
+  if sport=='basketball' and path=='/games':
+   report['gamesResponseIssue']=basketball_games_response_issue(p)
+  raise Stop('provider_error_or_invalid_schema')
  return p['response']
 def upcoming_game(rows):
  # Select only an explicitly not-started game; never infer a live status.
