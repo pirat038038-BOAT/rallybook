@@ -223,6 +223,26 @@ def history_summary(samples):
    else:row['partialOrMixed']+=1
  return sorted(groups.values(),key=lambda v:(v['sport'],v['provider']))
 
+def performance_by_day(samples,now):
+ # Seven Bangkok calendar dates for comparison. Missing days are omitted,
+ # never represented as a zero-success outage or a successful check.
+ start=now.astimezone(TZ).date()-dt.timedelta(days=6)
+ end=now.astimezone(TZ).date()
+ groups={}
+ for sample in samples:
+  day=dt.date.fromisoformat(sample['boardDate'])
+  if not start<=day<=end:continue
+  for entry in sample['todaySourceReports']:
+   key=(sample['sport'],entry['name'],day.isoformat())
+   row=groups.setdefault(key,{'sport':key[0],'provider':key[1],'date':key[2],
+       'snapshots':0,'okOnly':0,'partialOrMixed':0,'failedOnly':0,'deferredOrUnconfigured':0})
+   states=set(entry['states']);row['snapshots']+=1
+   if states=={'ok'}:row['okOnly']+=1
+   elif states=={'failed'}:row['failedOnly']+=1
+   elif states<= {'deferred','not_configured'}:row['deferredOrUnconfigured']+=1
+   else:row['partialOrMixed']+=1
+ return sorted(groups.values(),key=lambda r:(r['sport'],r['provider'],r['date']))
+
 def recovery_summary(samples,now):
  # Report observed failure/recovery transitions, not continuous uptime.
  # Deferred, absent and mixed snapshots cannot establish a recovery.
@@ -302,6 +322,7 @@ def write_report(rows,now,root=ROOT):
  report['sourceHistory']=source_history(previous,report,now)
  report['sourceHistorySummary']=history_summary(report['sourceHistory'])
  report['sourceRecoverySummary']=recovery_summary(report['sourceHistory'],now)
+ report['sourcePerformanceDaily']=performance_by_day(report['sourceHistory'],now)
  report['sourceHistoryBasis']='observed dated board snapshots, not individual requests or uptime; last 7 days, up to 168 samples per sport'
  tmp=dest.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n');tmp.replace(dest)
  return report
