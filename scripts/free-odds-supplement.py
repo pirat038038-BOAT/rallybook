@@ -768,6 +768,20 @@ TEAM_ALIASES['football'].setdefault('netherlandseredivisie',[]).extend([
  ('Ajax','AFC Ajax'),('Telstar','Telstar 1963'),
  ('Feyenoord','Feyenoord Rotterdam'),('Cambuur Leeuwarden','SC Cambuur-Leeuwarden')])
 
+# Dec 7 retained single-candidate review: exact kickoff and observed
+# club spellings. Keep reserve and U23 identity within their own scopes.
+SPORT_LEAGUE_ALIASES['football'].update({
+ 'portugalchampionshipu23':'portugalu23league',
+ 'thailandthaipremierleague':'thailandpremierleague'})
+for _scope,_groups in {
+ 'myanmarnationalleague':[('Dagon Star United FC','Dagon Star United'),('Chinland FC','Chinland')],
+ 'spainprimeradivisionrfefgroup2':[('Atletico Madrid B','Atletico Madrid II')],
+ 'vietnamvleague':[('Da Nang','SHB Da Nang'),('Viettel FC','Viettel')],
+ 'serbiasuperliga':[('IMT Novi Belgrade','IMT Novi Beograd')],
+ 'thailandpremierleague':[('Prachuap FC','Prachuap')],
+}.items():
+ TEAM_ALIASES['football'].setdefault(_scope,[]).extend(_groups)
+
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.

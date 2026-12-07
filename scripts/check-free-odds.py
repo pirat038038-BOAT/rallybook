@@ -2704,3 +2704,27 @@ assert shape['alternativeKeysPresent']=={'country_code':1,'metadata':1,'league_c
 assert 'not retained' not in str(shape) and 'France' not in str(shape)
 assert M['football_context_shape_audit']([])['eligibleRows']==0
 print('PASS bounded football context schema audit with no raw values')
+
+
+# Seven retained Dec 7 exact-kickoff review pairs. Synthetic fixture
+# reproduction validates narrow scopes; real replay reports actual gains.
+for i,(league,h,a,competition,x,y,kick) in enumerate([
+ ('Myanmar National League','Dagon Star United FC','Chinland FC','Myanmar. Premier League','Dagon Star United','Chinland','09:00'),
+ ('Spain Primera Division RFEF Group 2','Atletico Madrid B','Rayo Majadahonda','Spain. Primera Division RFEF. Group 2','Atletico Madrid II','Rayo Majadahonda','11:00'),
+ ('Portugal U23 League','Gil Vicente U23','Leixoes U23','Portugal Championship U23','Gil Vicente U23','Leixoes U23','11:00'),
+ ('Vietnam V-League','Da Nang','Viettel FC','Vietnam. V-League','SHB Da Nang','Viettel','11:00'),
+ ('Serbia Super Liga','Radnicki Nis','IMT Novi Belgrade','Serbia. SuperLiga','Radnicki Nis','IMT Novi Beograd','12:00'),
+ ('Thailand Premier League','Prachuap FC','BG Pathum United','Thailand. Thai Premier League','Prachuap','BG Pathum United','12:00'),
+ ('Portugal U23 League','Braga U23','Academico Viseu U23','Portugal Championship U23','Braga U23','Academico Viseu U23','14:00')]):
+ m=dict(id='dec7-'+str(i),league=league,home=h,away=a,kickoff_utc='2026-12-07T'+kick+':00Z')
+ r=dict(id='betapilive-football-dec7-'+str(i),provider='Betapilive',a=x,b=y,competition=competition,start=m['kickoff_utc'])
+ def bind_dec7(rows):return M['resolve_board']([m],rows,'football',{})[1].get(m['id'])
+ assert bind_dec7([r])['id']==r['id'],league
+ for wrong in ({'competition':competition+' Women'},{'competition':competition+' Cup'},{'a':x+' U19'},{'b':y+' II'},{'kickoffConfirmed':False},{'sourceConflicts':['test']}):
+  assert not bind_dec7([{**r,**wrong}]),(league,wrong)
+ assert not bind_dec7([r,{**r,'id':'scores24-football-dec7-'+str(i)}])
+ if league=='Portugal U23 League':
+  assert not bind_dec7([{**r,'competition':'Portugal Championship','a':x.replace(' U23',''),'b':y.replace(' U23','')}])
+ if league=='Spain Primera Division RFEF Group 2':
+  assert not bind_dec7([{**r,'competition':competition.replace('2','1')}])
+print('PASS seven Dec 7 scoped football review pairs and rejection guards')
