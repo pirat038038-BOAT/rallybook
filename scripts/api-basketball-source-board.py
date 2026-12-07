@@ -4,6 +4,7 @@ Do not mix these source IDs with canonical matches or infer missing data.
 import datetime as dt
 import pathlib,runpy,re
 from collections import Counter,defaultdict
+from functools import lru_cache
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 TZ=ZoneInfo('Asia/Bangkok')
@@ -129,7 +130,8 @@ def recent_result_retry_date(dist,first,local_now,attempts=None,blocked=None):
 def pending_result_count(dist,day,now):
     """Read-only automatic retry evidence, not permission to overwrite scores.
     Track unique linked scheduled/live observations whose canonical event has
-    a verified final. A fresh final from the provider clears this condition.
+    a verified final, plus independently re-reviewed unlinked NCAA identities.
+    A fresh final from the provider clears this lifecycle retry condition.
     """
     doc,ss=P['read_input'](M['read'],dist/'basketball-api'/(day+'.json.gz'),day,'matches')
     board,cs=P['read_input'](M['read'],dist/'sports-daily'/'basketball'/(day+'.json.gz'),day,'matches')
@@ -153,10 +155,38 @@ def pending_result_count(dist,day,now):
             # A provider observation in play must be after kickoff.
             if f.get('status')=='live' and stamp<start:continue
             count+=1
+    # A refreshed source row may lose its canonicalId while the two
+    # providers disagree on lifecycle. Re-evaluate strong NCAA identities
+    # for retry selection only; do not recreate a link from this evidence.
+    count+=unlinked_ncaa_pending_count(rows,canonical,day,stamp,now)
     return count
 
+@lru_cache(maxsize=1)
+def ncaa_retry_reviewer():
+    return runpy.run_path(str(ROOT/'scripts/review-api-basketball-international.py'))['ncaa_review']
+
+def unlinked_ncaa_pending_count(rows,canonical,day,stamp,now):
+    eligible=set()
+    for f in rows:
+        if f.get('canonicalId') is not None or f.get('leagueId') not in ('116','423'):continue
+        start=F['instant'](f.get('start'))
+        if not start or start>now or start.astimezone(TZ).date().isoformat()!=day:continue
+        scheduled=f.get('sourceStatus')=='NS' and f.get('status')=='scheduled'
+        live=f.get('sourceStatus') in ('Q1','Q2','Q3','Q4','HT','OT','BT','LIVE') and f.get('status')=='live' and stamp>=start
+        if scheduled or live:eligible.add(f['sourceMatchId'])
+    if not eligible:return 0
+    # Existing retained targets are occupied, including non-NCAA links.
+    # Review the entire source board to detect competing identities.
+    retained={f['sourceMatchId']:{'id':f['canonicalId']} for f in rows if f.get('canonicalId')}
+    # Load lazily to avoid a module-level circular dependency. The reviewer
+    # is offline and returns evidence, not a mutating resolver.
+    audit=ncaa_retry_reviewer()(rows,canonical,day,retained,limit=0)['lifecycleAudit']
+    ids=audit.get('sourceRefreshCandidateIds')
+    if audit.get('reviewOnly') is not True or audit.get('countsReconciled') is not True or not isinstance(ids,list) or len(ids)!=audit.get('sourceRefreshCandidateCount') or len(set(ids))!=len(ids):return 0
+    return len(eligible.intersection(ids))
+
 def historical_refresh_candidate_count(dist,day,now,attempts=None):
-    """Count strictly scoped stale pre-kickoff links for refresh selection only.
+    """Count stale pre-kickoff links and strong unlinked NCAA retry evidence.
     Prior links are hints, never authorizations to change canonical fields.
     A prior HTTP attempt after the observation pauses priority for six hours.
     Unresolved evidence is eligible again after the interval.
@@ -182,7 +212,7 @@ def historical_refresh_candidate_count(dist,day,now,attempts=None):
         start=F['instant'](f.get('start'))
         if not start or start!=F['instant'](c.get('start')) or start.astimezone(TZ).date().isoformat()!=day or not stamp<start<=now:continue
         count+=1
-    return count
+    return count+unlinked_ncaa_pending_count(rows,canonical,day,stamp,now)
 
 def calendar_choice(dist,first,local_now,attempts,window):
     today=local_now.date()
