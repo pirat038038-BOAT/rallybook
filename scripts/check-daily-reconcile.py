@@ -229,6 +229,30 @@ assert r[16]['retainedListingPricesFrom']=='original-check'
 assert prior[8]==[1.8,2.1] and prior[13:15]==[[12,34],[20,40]]
 print('PASS tennis exact identity metadata retention, rescheduled historical ranking and non-synthetic A/B pairs.')
 
+# Preserve round recovery proof on later blank listings, including reversed A/B.
+saved=copy.deepcopy(prior);saved[9]='QF'
+saved[16]['editionRoundEvidence']={'matchId':saved[0],'participants':saved[3:5],
+    'sourceDate':day,'localDate':day,'discipline':saved[10],'round':'QF',
+    'edition':'https://www.tennisexplorer.com/test/2026/atp-men/'}
+for placeholder in (None,'','-'):
+    r=retention_row();r[9]=placeholder;retain_meta(r,(day,saved))
+    assert r[9]=='QF' and r[16]['editionRoundEvidence']['participants']==r[3:5]
+r=retention_row();r[9]='SF';retain_meta(r,(day,saved))
+assert r[9]=='SF' and 'editionRoundEvidence' not in r[16]
+r=retention_row();r[16]['matchLocalDate']='2026-12-02';retain_meta(r,(day,saved))
+assert r[9] is None and 'editionRoundEvidence' not in r[16]
+r=retention_row();r[12]='2026-12-02';retain_meta(r,(day,saved))
+assert r[9] is None and 'editionRoundEvidence' not in r[16]
+for invalid in ('bad-proof',{'matchId':'other'},{}):
+    bad=copy.deepcopy(saved);bad[16]['editionRoundEvidence']=invalid
+    r=retention_row();r[9]='-';retain_meta(r,(day,bad))
+    assert r[9]=='-' and 'editionRoundEvidence' not in r[16]
+r=retention_row();r[9]='-';retain_meta(r,(day,prior[:16]))
+assert r[9]=='Q1' and 'editionRoundEvidence' not in r[16]
+assert saved[16]['editionRoundEvidence']['participants']==saved[3:5]
+print('PASS: recovered round placeholder retention, exact date and identity guards, legacy rows.')
+
+
 
 # A malformed source clock or odds cell must not abort the whole daily board.
 clock=S['listing_start'];price=S['listing_price']
