@@ -20,6 +20,7 @@ on:
       - 'scripts/badminton-profile-cache.py'
       - 'scripts/badminton-wikidata.py'
       - 'scripts/badminton-wikidata-profile.py'
+      - 'scripts/badminton-commons-photo.py'
       - 'scripts/badminton-api-budget.py'
       - 'dist/badminton-api-budget-policy.json'
       - 'dist/badminton-api-budget.html'
@@ -45,6 +46,7 @@ jobs:
       - run: python3 scripts/badminton-profile-cache.py
       - run: python3 scripts/badminton-wikidata.py --self-test
       - run: python3 scripts/badminton-wikidata-profile.py --self-test
+      - run: python3 scripts/badminton-commons-photo.py --self-test
       - run: python3 scripts/badminton-api-budget.py
       - uses: actions/setup-node@v4
         with:
