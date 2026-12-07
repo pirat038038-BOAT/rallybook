@@ -655,6 +655,55 @@ def catalogue_fixture_rows(doc,profile_catalog=None,ranking_names=None):
         yield match
 
 
+def untimed_catalogue_review(doc,catalogue,profile_catalog=None,ranking_names=None):
+    """Review same-day exact-name singles candidates; never assign a start or price."""
+    checked=catalogue_batch_timestamp(catalogue)
+    if checked is None:return {'batchValid':False,'byReason':{},'matches':[]}
+    names=exact_profile_names(doc,profile_catalog,ranking_names)
+    conflicts=catalogue_conflicting_ids(catalogue)
+    source=collections.defaultdict(dict)
+    for item in catalogue['sourceCatalog']:
+        sid=item.get('sourceMatchId');start=ODDS['instant'](item.get('kickoffUtc'))
+        draw=catalogue_draw(item.get('league'))
+        pair=catalogue_pair_signature(item.get('home'),item.get('away'))
+        if not isinstance(sid,str) or not sid or sid in conflicts or not start or not draw or not pair or len(pair[0])!=1:continue
+        if start.astimezone(TZ).date().isoformat()!=doc['date']:continue
+        source[pair][sid]={'sourceMatchId':sid,'title':item['league'],'gender':draw[1],'kickoffUtc':start.isoformat()}
+    candidates=[];seen=set();pair_counts=collections.Counter()
+    for row in doc['matches']:
+        if len(row)<17 or row[0] in seen or row[10]!='singles':continue
+        seen.add(row[0]);full=[]
+        for key in row[3:5]:
+            p=doc['players'].get(key,{})
+            url=canonical_profile_url(p.get('url'))
+            if not url or url.rstrip('/')!='https://www.tennisexplorer.com/'+key:break
+            full.append(names.get(url))
+        pair=catalogue_pair_signature(*full) if len(full)==2 else None
+        if pair:pair_counts[pair]+=1
+        if row[1] is not None:continue
+        proof=row[16] if isinstance(row[16],dict) else {}
+        genders={g for g in (row[15],doc['events'].get(row[2],{}).get('gender'),singles_type_gender(doc,row),
+                   (proof.get('catalogueTournament') or {}).get('gender')) if g in ('men','women','mixed')}
+        item={'matchId':row[0],'event':row[2]}
+        offers=list(source.get(pair,{}).values()) if pair else []
+        if proof.get('catalogueTournamentConflict') or len(genders)>1 or 'mixed' in genders:
+            reason='identity_conflict'
+        elif not pair:reason='missing_unambiguous_full_names'
+        elif not offers:reason='no_exact_pair_in_same_day_batch'
+        elif not genders:reason='gender_unconfirmed'
+        elif any(v['gender'] not in genders for v in offers):reason='source_draw_conflict'
+        else:reason='pending_uniqueness'
+        candidates.append((item,pair,offers,reason))
+    rows=[];counts=collections.Counter()
+    for item,pair,offers,reason in candidates:
+        if reason=='pending_uniqueness':
+            reason='unique_pair_review_only' if pair_counts[pair]==1 and len(offers)==1 else 'ambiguous_pair_review'
+            item['sourceCandidates']=offers
+        item['reason']=reason;counts[reason]+=1;rows.append(item)
+    return {'batchValid':True,'checkedAt':catalogue.get('checkedAt'),'byReason':dict(counts),'matches':rows,
+            'basis':'Exact URL-bound full singles names and Bangkok date, explicit agreeing draw and uniqueness. Review only: no kickoff, identity or odds import.'}
+
+
 def catalogue_identity_audit(doc,catalogue,profile_catalog=None,ranking_names=None):
     """Explain missing identity without authorizing relaxed matching or new prices."""
     candidates=catalogue_tournaments(doc,catalogue,profile_catalog,ranking_names)
@@ -1391,6 +1440,7 @@ def update(today, cache, daily=DAILY):
         report['typeProfileRecoveryQueue']=type_profile_recovery_queue(report['competitionTypeGapAudit'],profile_catalog)
         report['doublesSourceReviewQueue']=doubles_source_review_queue(doc,catalogue,profile_catalog,ranking_names)
         report['snapshotUpdatedAt']=doc.get('updatedAt')
+        report['untimedCatalogueReview']=untimed_catalogue_review(doc,catalogue,profile_catalog,ranking_names)
         report['catalogueIdentityAudit']=catalogue_identity_audit(doc,catalogue,profile_catalog,ranking_names)
         report['catalogueIdentityAudit']['batchValid']=catalogue_valid
         if not catalogue_valid:

@@ -1027,3 +1027,24 @@ next_row=copy.deepcopy(row);next_row[9]=None
 refresh['retain_match_metadata'](next_row,('2026-12-03',r))
 assert next_row[9]=='QF' and next_row[16]['editionRoundEvidence']==r[16]['editionRoundEvidence']
 print('Passed exact edition round recovery from existing metadata fetch, conflict rejection and retention.')
+
+
+# Untimed full-name matches are reviewed, never promoted to canonical fixtures.
+fixture={'date':'2026-12-03','matches':[copy.deepcopy(row)],
+         'players':{'player/a':{'name':'Player Alpha','url':'https://www.tennisexplorer.com/player/a/'},
+                    'player/b':{'name':'Player Bravo','url':'https://www.tennisexplorer.com/player/b/'}},
+         'events':{'same':{'title':'Futures 2026','eventIdentity':'unlinked_source_group'}}}
+r=fixture['matches'][0];r[1]=None;r[11]='source-date-unknown-time';r[15]='men';r[16]={}
+offer={'home':'Bravo Player','away':'Alpha Player','league':'M25 Madrid','sourceMatchId':'421','kickoffUtc':'2026-12-03T01:00:00Z'}
+batch={'sport':'tennis','checkedAt':stamp,'sourceCatalog':[offer]}
+before=copy.deepcopy(fixture)
+review=fields['untimed_catalogue_review']
+assert review(fixture,batch)['byReason']=={'unique_pair_review_only':1}
+assert fixture==before
+assert review(fixture,dict(batch,sourceCatalog=[dict(offer,league='W25 Madrid')]))['byReason']=={'source_draw_conflict':1}
+assert review(fixture,dict(batch,sourceCatalog=[dict(offer,kickoffUtc='2026-12-04T01:00:00Z')]))['byReason']=={'no_exact_pair_in_same_day_batch':1}
+other=copy.deepcopy(r);other[0]='te-124';other[1]='08:00'
+fixture['matches'].append(other)
+assert review(fixture,batch)['byReason']=={'ambiguous_pair_review':1}
+assert review(fixture,{})['batchValid'] is False
+print('Passed untimed catalogue review, cross-date, draw and rematch ambiguity guards.')
