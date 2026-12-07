@@ -7,6 +7,7 @@ import urllib.request, urllib.error, urllib.parse
 from collections import Counter, defaultdict
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1]; D=ROOT/'dist'
+LIFECYCLE=runpy.run_path(str(ROOT/'scripts/api-lifecycle.py'))
 M=runpy.run_path(str(ROOT/'scripts/free-odds-supplement.py'))
 read,save,instant,number=M['read'],M['save'],M['instant'],M['number']
 LEDGER=ROOT/'data/api-football-quota.json'
@@ -30,7 +31,7 @@ def plan_slots(ledger,t,public):
  return count
 def reserve():
  TICKET.unlink(missing_ok=True)
- if not os.environ.get('API_SPORTS_FREE_KEY'):return
+ if not LIFECYCLE['request_allowed']('api_sports',os.environ,now()):return
  if os.environ.get('GITHUB_ACTIONS')!='true' or os.environ.get('GITHUB_REF')!='refs/heads/main':return
  t=now();last=read(REPORT,{})
  if last.get('blockedDay')==day(t):return
@@ -50,6 +51,7 @@ def fetch(path,params,report):
  # Minimum 7 seconds between calls, no retries, no secret in URL.
  last=report.get('_last',0);time.sleep(max(0,7-(time.monotonic()-last)))
  if hour(now())!=report['hour']:raise Stop('reservation_expired')
+ if not LIFECYCLE['request_allowed']('api_sports',os.environ,now()):raise Stop('lifecycle_policy')
  if report['requests']>=report['reserved']:raise Stop('reserved_limit')
  if report.get('remaining') is not None and report['remaining']<=10:raise Stop('provider_reserve_reached')
  report['requests']+=1;report['_last']=time.monotonic()
