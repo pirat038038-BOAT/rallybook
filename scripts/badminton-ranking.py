@@ -76,7 +76,7 @@ def approved_observation(raw,today):
  return r
 def ingest_exports(today,folder=EXPORTS,store=STORE,*,limit=100):
  """Incremental automatic import. Durable receipts and rows commit together.
- New filenames first, then round-robin previously seen files. Unchanged
+ New filenames get most of the budget, with a bounded rotating recheck share. Unchanged
  accepted content is not parsed or merged again. Changed content is checked;
  rejected content remains eligible for later checks, not a blocking queue.
  """
@@ -101,8 +101,16 @@ def ingest_exports(today,folder=EXPORTS,store=STORE,*,limit=100):
  # and therefore trigger a safe rescan.
  receipts={p.name:old[p.name] for p in files if p.name in old}
  seq=max((r['sequence'] for r in old.values()),default=0)
- ordered=sorted(files,key=lambda p:(p.name in receipts,receipts.get(p.name,{}).get('sequence',0),p.name))
- for p in ordered[:limit]:
+ # Reserve a bounded slice for older receipts even when new files arrive
+ # faster than the importer can consume them. Otherwise rejected or changed
+ # files could be starved forever. A one-file test budget keeps new priority.
+ new=[p for p in files if p.name not in receipts]
+ seen=sorted((p for p in files if p.name in receipts),key=lambda p:(receipts[p.name]['sequence'],p.name))
+ reserve=min(len(seen),max(1,limit//10)) if limit>1 and new else 0
+ first=new[:limit-reserve]
+ ordered=first+seen[:limit-len(first)]
+ ordered+=new[len(first):len(first)+limit-len(ordered)]
+ for p in ordered:
   seq+=1;report['checkedFiles']+=1;digest=None
   try:
    if p.is_symlink() or not p.is_file() or p.stat().st_size>5*1024*1024:raise ValueError('Invalid export size or path')
