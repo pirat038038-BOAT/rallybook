@@ -84,14 +84,15 @@ def build_report(rows,board,now):
  for sport,chain in FALLBACK.items():
   meta=board.get('sports',{}).get(sport,{})
   reports=meta.get('sources',[])
-  today=now.astimezone(TZ).date().isoformat()
+  try:today=instant(meta.get('lastAttemptAt')).astimezone(TZ).date().isoformat()
+  except (TypeError,ValueError,OverflowError):today=None
   observed=[]
   for name in ('ESPN','Scores24','Betapilive','AiScore','SportsAPI','Badminton API','BWF import','VolleyballAPI','API-Football','API-Basketball'):
-   group=[r for r in reports if isinstance(r,dict) and r.get('provider')==name and r.get('date')==today]
+   group=[r for r in reports if today is not None and isinstance(r,dict) and r.get('provider')==name and r.get('date')==today]
    if not group:continue
    states=sorted({r.get('status') for r in group if r.get('status') in ('ok','partial','failed','deferred','not_configured')})
    observed.append({'name':name,'states':states})
-  out[sport]={'fallbackCandidates':chain,'todaySourceReports':observed,
+  out[sport]={'fallbackCandidates':chain,'boardDate':today,'todaySourceReports':observed,
       'sourceSnapshotAt':meta.get('lastAttemptAt') if isinstance(meta.get('lastAttemptAt'),str) else None}
  return {'schema':1,'generatedAt':now.isoformat(),'accounts':rows,'sports':out,
          'policy':'Existing independent collectors continue under their own permissions and quota limits; no automatic paid upgrade. Dates must be confirmed by administrator.'}
@@ -136,6 +137,60 @@ def reservation_quotas(name,ledger,now):
   except (KeyError,ValueError,TypeError,AttributeError,OverflowError):return result
  return []
 
+# Keep only reviewed public snapshot metadata, not raw provider responses.
+SOURCE_NAMES=('ESPN','Scores24','Betapilive','AiScore','SportsAPI','Badminton API','BWF import','VolleyballAPI','API-Football','API-Basketball')
+SOURCE_STATES=('ok','partial','failed','deferred','not_configured')
+def history_sample(sport,raw,now):
+ if not isinstance(raw,dict):return None
+ try:
+  at=instant(raw.get('sourceSnapshotAt')).astimezone(dt.timezone.utc)
+  if not now-dt.timedelta(days=7)<=at<=now:return None
+  day=at.astimezone(TZ).date().isoformat()
+  if raw.get('boardDate')!=day:return None
+  grouped={}
+  for entry in raw['todaySourceReports']:
+   if not isinstance(entry,dict) or entry.get('name') not in SOURCE_NAMES:continue
+   states=entry.get('states')
+   if not isinstance(states,list):continue
+   group=grouped.setdefault(entry['name'],set())
+   group.update(x for x in states if isinstance(x,str) and x in SOURCE_STATES)
+  sources=[{'name':k,'states':sorted(v)} for k,v in sorted(grouped.items()) if v]
+  if not sources:return None
+  return {'sport':sport,'sourceSnapshotAt':at.isoformat(),'boardDate':day,'todaySourceReports':sources}
+ except (KeyError,ValueError,TypeError,AttributeError,OverflowError):return None
+
+def source_history(previous,report,now):
+ # Snapshot samples, not requests or uptime measurements. Rebuilding the
+ # same source timestamp cannot create a new observation.
+ kept={}
+ if isinstance(previous,dict):
+  old=previous.get('sourceHistory',[])
+  if isinstance(old,list):
+   for raw in old:
+    if not isinstance(raw,dict) or raw.get('sport') not in FALLBACK:continue
+    sample=history_sample(raw['sport'],raw,now)
+    if sample:kept.setdefault((sample['sport'],sample['sourceSnapshotAt']),sample)
+ for sport,data in report['sports'].items():
+  sample=history_sample(sport,data,now)
+  if sample:kept.setdefault((sport,sample['sourceSnapshotAt']),sample)
+ # Bound each sport separately, not a shared cap dominated by one sport.
+ result=[]
+ for sport in FALLBACK:
+  result.extend(sorted((v for (k,_),v in kept.items() if k==sport),key=lambda v:v['sourceSnapshotAt'],reverse=True)[:168])
+ return sorted(result,key=lambda v:(v['sourceSnapshotAt'],v['sport']),reverse=True)
+
+def history_summary(samples):
+ groups={}
+ for sample in samples:
+  for entry in sample['todaySourceReports']:
+   row=groups.setdefault((sample['sport'],entry['name']),{'sport':sample['sport'],'provider':entry['name'],'snapshots':0,'okOnly':0,'partialOrMixed':0,'failedOnly':0,'deferredOrUnconfigured':0,'lastSnapshotAt':sample['sourceSnapshotAt'],'lastStates':entry['states']})
+   states=set(entry['states']);row['snapshots']+=1
+   if states=={'ok'}:row['okOnly']+=1
+   elif states=={'failed'}:row['failedOnly']+=1
+   elif states<= {'deferred','not_configured'}:row['deferredOrUnconfigured']+=1
+   else:row['partialOrMixed']+=1
+ return sorted(groups.values(),key=lambda v:(v['sport'],v['provider']))
+
 def write_report(rows,now,root=ROOT):
  try:board=json.loads((root/'dist/sports-daily/index.json').read_text())
  except (OSError,ValueError):board={}
@@ -158,5 +213,10 @@ def write_report(rows,now,root=ROOT):
    except (OSError,ValueError):ledger=None
    row['localQuotas']=reservation_quotas(row['id'],ledger,now)
  dest=root/'dist/api-management.json';dest.parent.mkdir(parents=True,exist_ok=True)
+ try:previous=json.loads(dest.read_text())
+ except (OSError,ValueError):previous={}
+ report['sourceHistory']=source_history(previous,report,now)
+ report['sourceHistorySummary']=history_summary(report['sourceHistory'])
+ report['sourceHistoryBasis']='observed dated board snapshots, not individual requests or uptime; last 7 days, up to 168 samples per sport'
  tmp=dest.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n');tmp.replace(dest)
  return report
