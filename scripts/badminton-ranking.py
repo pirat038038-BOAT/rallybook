@@ -224,6 +224,52 @@ def write_weekly_export(payload,folder=EXPORTS):
   return target
  with target.open('xb') as f:f.write(raw)
  return target
+def history_exports(paths,today,authorized=False,archive=STORE):
+ # Prepare dated exports from a multi-date normalized CSV, without writing.
+ # A category must be present on each actual supplied publication date;
+ # never invent dates or fill gaps from a different week.
+ if authorized is not True:raise ValueError('Explicit source permission required')
+ rows=read_csv_observations(paths,today)
+ combine(read(archive)+rows)
+ grouped={}
+ for r in rows:grouped.setdefault(r['publishedDate'],[]).append(r)
+ if len(grouped)>100:raise ValueError('History export date limit exceeded')
+ out=[]
+ for day,entries in sorted(grouped.items()):
+  if {r['discipline'] for r in entries}!=DISCIPLINES:raise ValueError('Every publication date requires all five disciplines')
+  payload={'schema':1,'authorized':True,'rows':entries}
+  raw=(json.dumps(payload,ensure_ascii=False,separators=(',',':'))+'\n').encode('utf-8')
+  if len(raw)>5*1024*1024:raise ValueError('Weekly export exceeds inbox limit')
+  out.append((day,payload,raw))
+ return out
+
+def history_preflight(exports):
+ counts=[{'publishedDate':day,'observations':len(payload['rows']),
+  'categories':{d:sum(r['discipline']==d for r in payload['rows']) for d in sorted(DISCIPLINES)}} for day,payload,_ in exports]
+ return {'status':'validated_not_imported','publicationCount':len(counts),
+  'incomingObservations':sum(x['observations'] for x in counts),'publications':counts,
+  'scope':'shape_and_conflicts_only_not_source_verification'}
+
+def prepare_history(exports,folder):
+ # New review directory only, to prevent overwriting or partially updating
+ # an existing export batch. Roll back newly created files on failure.
+ if folder.exists() or folder.is_symlink():raise ValueError('Choose a new review directory')
+ if not folder.parent.is_dir():raise ValueError('Review parent directory must exist')
+ if folder.resolve().is_relative_to(ROOT.resolve()):raise ValueError('History review directory must be outside the public repository')
+ folder.mkdir()
+ created=[]
+ try:
+  for day,payload,raw in exports:
+   target=folder/('bwf-weekly-'+day+'.json')
+   with target.open('xb') as f:
+    created.append(target)
+    f.write(raw)
+ except BaseException:
+  for p in created:p.unlink()
+  folder.rmdir()
+  raise
+ return len(created)
+
 def preflight(paths,today,authorized=False,weekly=False,archive=STORE):
  # Never create files, publish rows, or reveal names/IDs in the report.
  # Source links alone cannot establish a license or verify actual ranks.
@@ -241,12 +287,19 @@ def main():
  parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('csv',type=pathlib.Path);parser.add_argument('--output',type=pathlib.Path,default=STORE)
  parser.add_argument('--weekly-inbox',action='store_true',help='Prepare a dated five-discipline inbox export instead of changing the archive')
  parser.add_argument('--preflight',action='store_true',help='Validate against current archive; print aggregate counts only; no writes')
+ parser.add_argument('--history-inbox',action='store_true',help='Prepare multiple dated five-category exports in a new outside-repo review directory')
  parser.add_argument('--additional-csv',type=pathlib.Path,action='append',default=[])
  parser.add_argument('--authorized',action='store_true',help='Assert actual permission to collect and publish the supplied data')
  parser.add_argument('--inbox-folder',type=pathlib.Path,default=EXPORTS)
  args=parser.parse_args()
  today=dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()
  if not args.authorized:parser.error('--authorized required: confirm actual collection and publication rights')
+ if args.history_inbox:
+  if args.weekly_inbox:parser.error('Choose weekly or history mode, not both')
+  exports=history_exports([args.csv]+args.additional_csv,today,True,args.output)
+  if args.preflight:print(json.dumps(history_preflight(exports),ensure_ascii=False))
+  else:print('Prepared review files:',prepare_history(exports,args.inbox_folder))
+  return
  if args.preflight:
   if args.additional_csv and not args.weekly_inbox:parser.error('--additional-csv requires --weekly-inbox')
   print(json.dumps(preflight([args.csv]+args.additional_csv,today,True,args.weekly_inbox,args.output),ensure_ascii=False))

@@ -2907,6 +2907,39 @@ for i,(league,h,a,competition,x,y,country,day,kick) in enumerate([
  assert not bind_dec9([{**r,'gender':'women'}],{**m,'gender':'men'})
 print('PASS twenty-three retained Dec 9-13 football fixture variants and rejection guards')
 
+# Retained women's senior and explicitly U21 cup identities, Dec 7-13 UTC.
+for i,(league,h,a,competition,x,y,day,kick) in enumerate([
+ ('England U21 Premier League Cup','Coventry U21','Bromley U21','England. Premier League Cup','Coventry City U21','Bromley U21','07','19:00'),
+ ('England U21 Premier League Cup','Plymouth U21','Bournemouth U21','England. Premier League Cup','Plymouth Argyle U21','Bournemouth U21','07','19:00'),
+ ('England U21 Premier League Cup','Preston U21','Burnley U21','England. Premier League Cup','Preston North End U21','Burnley U21','07','19:00'),
+ ('England U21 Premier League Cup','Sheff Utd U21','Brighton U21','England. Premier League Cup','Sheffield United U21','Brighton & Hove Albion U21','07','19:00'),
+ ('England U21 Premier League Cup','Stockport U21','Leeds U21','England. Premier League Cup','Stockport County U21','Leeds United U21','07','19:00'),
+ ('England Super League Women','Everton (W)','Arsenal (W)',"Women's Super League",'Everton','Arsenal','11','19:00'),
+ ('England Super League Women','Tottenham (W)','Charlton (W)',"Women's Super League",'Tottenham Hotspur','Charlton Athletic','11','19:00'),
+ ('England Super League Women','Chelsea (W)','London City Lionesses (W)',"Women's Super League",'Chelsea','London City Lionesses','12','12:45'),
+ ('England Super League Women','Crystal Palace (W)','Man City (W)',"Women's Super League",'Crystal Palace','Manchester City','13','12:00'),
+ ('England Super League Women','Birmingham (W)','Liverpool (W)',"Women's Super League",'Birmingham City','Liverpool','13','14:00'),
+ ('England Super League Women','West Ham (W)','Aston Villa (W)',"Women's Super League",'West Ham United','Aston Villa','13','14:00')]):
+ m=dict(id='dec7-scope-'+str(i),league=league,home=h,away=a,kickoff_utc='2026-12-'+day+'T'+kick+':00Z')
+ r=dict(id='betapilive-football-scope-'+str(i),provider='Betapilive',a=x,b=y,competition=competition,start=M['instant'](m['kickoff_utc']).astimezone(M['TZ']).isoformat())
+ def bind_scope(rows,source=m):return M['resolve_board']([source],rows,'football',{})[1].get(source['id'])
+ assert bind_scope([r])['id']==r['id'],league
+ for wrong in ({'competition':'English Premier League'},{'a':x+' U19'},{'b':y+' II'},{'kickoffConfirmed':False},{'sourceConflicts':['test']},{'start':(M['instant'](r['start'])+M['dt'].timedelta(minutes=2)).isoformat()}):
+  assert not bind_scope([{**r,**wrong}]),(league,wrong)
+ assert not bind_scope([r,{**r,'id':'scores24-football-scope-'+str(i)}])
+ if 'U21' in league:
+  for gender in ('women','female','mixed'):
+   assert not bind_scope([{**r,'gender':gender}])
+  for wrong in ({'a':x.removesuffix(' U21')},{'b':y.replace('U21','U23')},{'competition':'England FA Cup','competitionOriginal':competition}):
+   assert not bind_scope([{**r,**wrong}])
+  assert not bind_scope([r],{**m,'home':h.removesuffix(' U21')})
+ else:
+  for gender in ('men','male','mixed'):
+   assert not bind_scope([{**r,'gender':gender}])
+  assert not bind_scope([{**r,'competition':'English Premier League','competitionOriginal':competition}])
+  assert not bind_scope([r],{**m,'gender':'men'})
+print('PASS eleven retained women and U21 football identities and strict qualifiers')
+
 
 # Dec 7 scoped Challenger competition-label recovery (retained exact-pair review).
 for title,league in [('Copenhagen challenger','Challenger Copenhagen'),('Monastir 3 challenger','Challenger Monastir'),

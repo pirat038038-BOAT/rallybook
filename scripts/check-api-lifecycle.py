@@ -308,3 +308,30 @@ assert next(x for x in next(y for y in V(review,now) if y['sport']=='badminton')
 assert len(V({'accounts':[]},now))==5
 assert all(g['nonemptyObservedCount']==0 for g in V({'accounts':[]},now))
 print('PASS: evidence review order, empty and stale observations, restrictions and no fabricated readiness')
+
+# Stage guard: expiry between reservation and collection removes the key
+# even when the process started with a valid plan. An initially blocked
+# account must not become active in the middle of the same job.
+stage_config={'sportsapi_badminton':{'plan':'free','expiresAt':(now+dt.timedelta(minutes=1)).isoformat()},
+ 'badmintonapi':{'plan':'free','startsAt':(now+dt.timedelta(minutes=1)).isoformat()}}
+stage_env=dict(env,RALLYBOOK_API_LIFECYCLE_JSON=json.dumps(stage_config))
+first,initial=P['apply'](stage_env,now)
+assert 'SPORTSAPI_BADMINTON_KEY' in first and 'BADMINTONAPI_FREE_KEY' not in first
+later=now+dt.timedelta(minutes=1)
+safe,final=P['stage_environment'](first,initial,later)
+assert 'SPORTSAPI_BADMINTON_KEY' not in safe and 'BADMINTONAPI_FREE_KEY' not in safe
+by={r['id']:r for r in final}
+assert by['sportsapi_badminton']['state']=='expired'
+assert by['badmintonapi']['state']=='deferred_until_next_refresh' and not by['badmintonapi']['automaticRequestsAllowed']
+assert safe['OTHER_SOURCE_KEY']==stage_env['OTHER_SOURCE_KEY']
+# Next independent refresh may evaluate the newly started plan normally.
+fresh,_=P['apply'](stage_env,later)
+assert fresh['BADMINTONAPI_FREE_KEY']==stage_env['BADMINTONAPI_FREE_KEY']
+# All subprocess launches in the orchestrator must use the guarded boundary.
+import ast
+tree=ast.parse(pathlib.Path(__file__).with_name('run-github-refresh.py').read_text())
+raw=[n for n in ast.walk(tree) if isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute) and isinstance(n.func.value,ast.Name) and n.func.value.id=='subprocess' and n.func.attr=='run']
+guard=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='guarded_run')
+assert len(raw)==1 and raw[0] in list(ast.walk(guard))
+assert any(k.arg=='env' for k in raw[0].keywords)
+print('PASS: stage-boundary expiry, no mid-job activation, and guarded orchestrator subprocesses')

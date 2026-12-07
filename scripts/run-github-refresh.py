@@ -23,15 +23,15 @@ def refresh_hourly_sports(fixtures=True):
   print('Hourly multisport:',script,flush=True)
   # Provider errors are handled by each existing importer, retaining evidence.
   # A crashing or timed-out writer aborts publication rather than serving a broken archive.
-  subprocess.run([sys.executable,'scripts/'+script,*flags],cwd=ROOT,check=True,timeout=timeout)
+  guarded_run([sys.executable,'scripts/'+script,*flags],cwd=ROOT,check=True,timeout=timeout)
 
 def refresh_sports_details():
  # Build after all daily price projections, retaining optional source recovery.
- try:subprocess.run([sys.executable,'scripts/volleyball-api-standing-recovery.py'],cwd=ROOT,check=True,timeout=60)
+ try:guarded_run([sys.executable,'scripts/volleyball-api-standing-recovery.py'],cwd=ROOT,check=True,timeout=60)
  except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:print('Optional volleyball standing recovery failed safely:',type(e).__name__,flush=True)
- try:subprocess.run([sys.executable,'scripts/refresh-football-summaries.py'],cwd=ROOT,check=True,timeout=55)
+ try:guarded_run([sys.executable,'scripts/refresh-football-summaries.py'],cwd=ROOT,check=True,timeout=55)
  except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:print('Optional football summary enrichment failed safely:',type(e).__name__,flush=True)
- subprocess.run([sys.executable,'scripts/build-sports-details.py'],cwd=ROOT,check=True,timeout=120)
+ guarded_run([sys.executable,'scripts/build-sports-details.py'],cwd=ROOT,check=True,timeout=120)
 
 def verify_sports_today():
  base=ROOT/'dist/sports-daily'
@@ -93,31 +93,36 @@ lifecycle=runpy.run_path(str(ROOT/'scripts/api-lifecycle.py'))
 effective_env,lifecycle_rows=lifecycle['apply'](os.environ,dt.datetime.now(dt.timezone.utc))
 for key in lifecycle['ACCOUNTS'].values():
  if key[2] not in effective_env:os.environ.pop(key[2],None)
+def guarded_run(*args,**kwargs):
+ # Recheck lifecycle policy at each process boundary, including between
+ # reservation and collection. Never pass a removed key to later stages.
+ env,_=lifecycle['stage_environment'](os.environ,lifecycle_rows,dt.datetime.now(dt.timezone.utc))
+ return subprocess.run(*args,env=env,**kwargs)
 report_api_configuration()
-subprocess.run([sys.executable,'scripts/refresh-daily.py',*args],cwd=ROOT,check=True)
+guarded_run([sys.executable,'scripts/refresh-daily.py',*args],cwd=ROOT,check=True)
 if full:
- subprocess.run([sys.executable, "scripts/build-daily-surfaces.py"], cwd=ROOT, check=True)
+ guarded_run([sys.executable, "scripts/build-daily-surfaces.py"], cwd=ROOT, check=True)
  state.update(lastFullDate=today,lastFullCompletedAt=dt.datetime.now(dt.timezone.utc).isoformat())
  statefile.write_text(json.dumps(state,indent=2)+'\n')
 refresh_hourly_sports(fixtures=not full)
 # The lightweight daily updater returns before the detailed tennis market importer.
 # Always run the bounded current-day market pass, regardless of full/hourly mode.
-subprocess.run([sys.executable,'scripts/refresh-market-odds.py','--hourly','--limit','1200','--seconds','420'],cwd=ROOT,check=True,timeout=540)
+guarded_run([sys.executable,'scripts/refresh-market-odds.py','--hourly','--limit','1200','--seconds','420'],cwd=ROOT,check=True,timeout=540)
 # Current Monday rankings may not yet exist. Keep this optional and bounded;
 # do not substitute a previous week's ranking when publication is unavailable.
-try:subprocess.run([sys.executable,'scripts/refresh-historical-rankings.py','--current-week-only'],cwd=ROOT,check=True,timeout=100)
+try:guarded_run([sys.executable,'scripts/refresh-historical-rankings.py','--current-week-only'],cwd=ROOT,check=True,timeout=100)
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:print('Optional tennis current-week ranking recovery failed safely:',type(e).__name__,flush=True)
-subprocess.run([sys.executable,'scripts/tennis-match-fields.py'],cwd=ROOT,check=True,timeout=120)
+guarded_run([sys.executable,'scripts/tennis-match-fields.py'],cwd=ROOT,check=True,timeout=120)
 # The archive grows with observations. Keep the fail-closed writer and
 # bounded job; allow headroom after the optimized exact archive merge.
-subprocess.run([sys.executable,'scripts/build-odds-history.py'],cwd=ROOT,check=True,timeout=600)
+guarded_run([sys.executable,'scripts/build-odds-history.py'],cwd=ROOT,check=True,timeout=600)
 moviodds_stage='reserve'
 try:
  # Reserve in the actual collection hour, after the primary fixture/market pass.
  # Reservation remains committed before any network request; failed push means no call.
- subprocess.run([sys.executable,'scripts/free-odds-supplement.py','--reserve'],cwd=ROOT,check=True,timeout=90)
+ guarded_run([sys.executable,'scripts/free-odds-supplement.py','--reserve'],cwd=ROOT,check=True,timeout=90)
  moviodds_stage='collect'
- subprocess.run([sys.executable,'scripts/free-odds-supplement.py','--collect'],cwd=ROOT,check=True,timeout=240)
+ guarded_run([sys.executable,'scripts/free-odds-supplement.py','--collect'],cwd=ROOT,check=True,timeout=240)
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  # Optional source must not block the already verified primary sports.
  # Quota stays reserved: never retry the interrupted request.
@@ -132,61 +137,61 @@ except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  tmp=failure_path.with_suffix('.tmp');tmp.write_text(json.dumps(prior,ensure_ascii=False));tmp.replace(failure_path)
 try:
  # Private diagnostics and approved collection share the existing persisted budget.
- subprocess.run([sys.executable,'scripts/api-football-supplement.py','--reserve'],cwd=ROOT,check=True,timeout=90)
- subprocess.run([sys.executable,'scripts/api-football-supplement.py','--collect'],cwd=ROOT,check=True,timeout=100)
+ guarded_run([sys.executable,'scripts/api-football-supplement.py','--reserve'],cwd=ROOT,check=True,timeout=90)
+ guarded_run([sys.executable,'scripts/api-football-supplement.py','--collect'],cwd=ROOT,check=True,timeout=100)
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Optional API-Football collector failed safely:',type(e).__name__,flush=True)
 try:
  # Private, disabled by default, and independent of existing odds imports.
- subprocess.run([sys.executable,'scripts/api-sports-extra-probe.py'],cwd=ROOT,check=True,timeout=100)
+ guarded_run([sys.executable,'scripts/api-sports-extra-probe.py'],cwd=ROOT,check=True,timeout=100)
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Optional API-Sports capability probe failed safely:',type(e).__name__,flush=True)
 # Recover complete verified supplemental prices before measuring current coverage.
-subprocess.run([sys.executable,'scripts/bridge-daily-odds.py'],cwd=ROOT,check=True,timeout=90)
+guarded_run([sys.executable,'scripts/bridge-daily-odds.py'],cwd=ROOT,check=True,timeout=90)
 # Recover retained football boards separately from the time budget for today's
 # prices. Unprocessed dates remain eligible in subsequent hourly runs.
 try:
- subprocess.run([sys.executable,'scripts/bridge-daily-odds.py','--backfill-football'],cwd=ROOT,check=True,timeout=150)
+ guarded_run([sys.executable,'scripts/bridge-daily-odds.py','--backfill-football'],cwd=ROOT,check=True,timeout=150)
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Historical football replay incomplete:',type(e).__name__,flush=True)
 # Apply volleyball live-price projection and audit the final daily columns.
 try:
- subprocess.run([sys.executable,'scripts/sync-volleyball-daily-odds.py'],cwd=ROOT,check=True,timeout=45)
+ guarded_run([sys.executable,'scripts/sync-volleyball-daily-odds.py'],cwd=ROOT,check=True,timeout=45)
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Volleyball daily odds sync failed safely:',type(e).__name__,flush=True)
 try:
- subprocess.run([sys.executable,'scripts/football-data-free-recovery.py'],cwd=ROOT,check=True,timeout=40)
+ guarded_run([sys.executable,'scripts/football-data-free-recovery.py'],cwd=ROOT,check=True,timeout=40)
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Optional Football-Data.org recovery failed safely:',type(e).__name__,flush=True)
 try:
  # Private source staging, separate from canonical fixtures and public dist.
- subprocess.run([sys.executable,'scripts/sportapi-ai-private-fixtures.py','--reserve'],cwd=ROOT,check=True,timeout=90)
- subprocess.run([sys.executable,'scripts/sportapi-ai-private-fixtures.py','--collect'],cwd=ROOT,check=True,timeout=80)
+ guarded_run([sys.executable,'scripts/sportapi-ai-private-fixtures.py','--reserve'],cwd=ROOT,check=True,timeout=90)
+ guarded_run([sys.executable,'scripts/sportapi-ai-private-fixtures.py','--collect'],cwd=ROOT,check=True,timeout=80)
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Optional SportAPI.ai private fixture collector failed safely:',type(e).__name__,flush=True)
 try:
- subprocess.run([sys.executable,'scripts/report-sportapi-ai-overlap.py'],cwd=ROOT,check=True,timeout=30)
+ guarded_run([sys.executable,'scripts/report-sportapi-ai-overlap.py'],cwd=ROOT,check=True,timeout=30)
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Optional SportAPI.ai overlap diagnostic failed safely:',type(e).__name__,flush=True)
 # Always refresh or clear the publication projection; failure aborts publication.
-subprocess.run([sys.executable,'scripts/project-sportapi-ai-board.py'],cwd=ROOT,check=True,timeout=30)
+guarded_run([sys.executable,'scripts/project-sportapi-ai-board.py'],cwd=ROOT,check=True,timeout=30)
 # Recover retained completed basketball fields after daily writers and
 # before the detail index is rebuilt. No extra provider calls or reservations.
 # Respect the same publication approval as the existing basketball collector.
 if os.environ.get('API_BASKETBALL_FREE_AND_PUBLICATION_APPROVED')=='yes':
  try:
-  subprocess.run([sys.executable,'scripts/backfill-basketball-retained-results.py','--recent','--apply'],cwd=ROOT,check=True,timeout=45)
+  guarded_run([sys.executable,'scripts/backfill-basketball-retained-results.py','--recent','--apply'],cwd=ROOT,check=True,timeout=45)
  except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
   print('Optional retained basketball result backfill incomplete:',type(e).__name__,flush=True)
 refresh_sports_details()
-subprocess.run([sys.executable,'scripts/report-odds-freshness.py'],cwd=ROOT,check=True,timeout=90)
-subprocess.run([sys.executable,'scripts/free-odds-supplement.py'],cwd=ROOT,check=True,timeout=90)
+guarded_run([sys.executable,'scripts/report-odds-freshness.py'],cwd=ROOT,check=True,timeout=90)
+guarded_run([sys.executable,'scripts/free-odds-supplement.py'],cwd=ROOT,check=True,timeout=90)
 try:
- subprocess.run([sys.executable,'scripts/report-odds-monitoring.py'],cwd=ROOT,check=True,timeout=30)
+ guarded_run([sys.executable,'scripts/report-odds-monitoring.py'],cwd=ROOT,check=True,timeout=30)
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Optional monitoring report failed safely:',type(e).__name__,flush=True)
 try:
- subprocess.run([sys.executable,'scripts/refresh-extra-sports.py'],cwd=ROOT,check=True,timeout=125)
+ guarded_run([sys.executable,'scripts/refresh-extra-sports.py'],cwd=ROOT,check=True,timeout=125)
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Optional extra daily sports failed safely:',type(e).__name__,flush=True)
 sports_summary=verify_sports_today()
@@ -213,6 +218,8 @@ readback=ROOT/'data/github-readback.json'
 if readback.exists():
  previous=json.loads(readback.read_text())
  health['automation'].update(lastRunStatus='ตรวจอ่านเว็บจริงผ่าน · GitHub Actions',lastRunCompletedAt=previous['readbackAt'],lastReadbackAt=previous['readbackAt'],lastVerifiedVersion='GitHub '+previous['runId'],publishedRevision=previous['revision'])
-lifecycle['write_report'](lifecycle_rows,dt.datetime.now(dt.timezone.utc))
+policy_checked_at=dt.datetime.now(dt.timezone.utc)
+_,final_lifecycle_rows=lifecycle['stage_environment'](os.environ,lifecycle_rows,policy_checked_at)
+lifecycle['write_report'](final_lifecycle_rows,policy_checked_at)
 healthpath.write_text(json.dumps(health,ensure_ascii=False,separators=(',',':'))+'\n')
 print('Refresh mode:',health['automation']['mode'])

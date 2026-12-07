@@ -257,3 +257,36 @@ with tempfile.TemporaryDirectory() as tmp:
  _,health=R['ingest_exports'](dt.date(2026,11,30),inbox,store)
  assert health['status']=='partial' and health['acceptedFiles']==1 and store.read_bytes()==before
 print('PASS: authorized non-writing preflight, weekly counts, existing conflict check, empty-input rejection')
+
+with tempfile.TemporaryDirectory() as tmp:
+ p=pathlib.Path(tmp);src=p/'history.csv';store=p/'store.json';review=p/'review'
+ def write_history(rows):
+  with src.open('w',encoding='utf-8',newline='') as f:
+   writer=csv.DictWriter(f,fieldnames=list(approved));writer.writeheader();writer.writerows(rows)
+ two=sample+[dict(r,publishedDate='2026-11-10') for r in sample]
+ write_history(two)
+ for flag in (False,None):
+  try:R['history_exports']([src],dt.date(2026,11,30),flag,store)
+  except ValueError:pass
+  else:raise AssertionError('Unauthorized history')
+ batch=R['history_exports']([src],dt.date(2026,11,30),True,store)
+ report=R['history_preflight'](batch)
+ assert report['publicationCount']==2 and report['incomingObservations']==10 and not store.exists() and not review.exists()
+ assert [v['publishedDate'] for v in report['publications']]==['2026-11-10','2026-11-24']
+ assert R['prepare_history'](batch,review)==2
+ assert len(list(review.glob('*.json')))==2
+ assert not store.exists()
+ try:R['prepare_history'](batch,review)
+ except ValueError:pass
+ else:raise AssertionError('Existing review directory overwritten')
+ stored,health=R['ingest_exports'](dt.date(2026,11,30),review,store)
+ assert len(stored)==10 and health['acceptedFiles']==2
+ before=store.read_bytes()
+ for invalid in (two[:-1],two+[dict(two[0],rank=99)]):
+  write_history(invalid)
+  try:R['history_exports']([src],dt.date(2026,11,30),True,store)
+  except ValueError:pass
+  else:raise AssertionError('Incomplete or conflicting multi-date batch accepted')
+  assert store.read_bytes()==before
+ assert R['history_preflight'](batch)['publications'][1]['categories']['XD']==1
+print('PASS: multi-date ranking preflight, per-date five-category scope, new review directory and existing ingestion compatibility')

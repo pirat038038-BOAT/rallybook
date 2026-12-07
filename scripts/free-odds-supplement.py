@@ -868,6 +868,25 @@ for _scope,_groups in {
 }.items():
  TEAM_ALIASES['football'].setdefault(_scope,[]).extend(_groups)
 
+
+# Dec 7 retained football women's and U21 exact-kickoff review pairs.
+# Do not map a generic senior Premier League Cup label without two U21 names.
+SPORT_LEAGUE_ALIASES['football'].update({
+ 'womenssuperleague':'englandsuperleaguewomen'})
+FOOTBALL_WOMEN_SCOPES.add('englandsuperleaguewomen')
+TEAM_ALIASES['football'].setdefault('englandsuperleaguewomen',[]).extend([
+ ('Tottenham','Tottenham Hotspur'),('Charlton','Charlton Athletic'),
+ ('Man City','Manchester City'),('Birmingham','Birmingham City'),
+ ('West Ham','West Ham United')])
+TEAM_ALIASES['football'].setdefault('englandu21premierleaguecup',[]).extend([
+ ('Coventry U21','Coventry City U21'),('Plymouth U21','Plymouth Argyle U21'),
+ ('Preston U21','Preston North End U21'),('Sheff Utd U21','Sheffield United U21'),
+ ('Brighton U21','Brighton & Hove Albion U21'),('Stockport U21','Stockport County U21'),
+ ('Leeds U21','Leeds United U21')])
+
+def football_explicit_u21_pair(row,fields):
+ return all(isinstance(row.get(k),str) and re.search(r'\bU21\s*$',row[k],re.I) for k in fields)
+
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.
@@ -920,6 +939,8 @@ def league_keys(row,sport=None):
   primary=league_key(row.get('competition'),sport)
   parent=FOOTBALL_PARENT_SCOPES.get(primary)
   if parent:keys.add(parent)
+  if primary=='englandpremierleaguecup' and football_explicit_u21_pair(row,('a','b')):
+   keys.add('englandu21premierleaguecup')
  # Never qualify using a source country or a country inferred from the league.
  scoped=COUNTRY_LEAGUES.get(sport,{}).get(country_key(row.get('country')),{})
  keys.update(scoped[k] for k in list(keys) if k in scoped)
@@ -981,8 +1002,16 @@ def compatible_context(m,r):
 def football_qualifier_context(m,r,sport):
  # Apply the same explicit gender constraint to automatic, reviewed and
  # diagnostic paths, even if one source omits its gender field.
- return not (sport=='football' and league_key(m.get('league'),sport)=='womensworldcupqual'
-  and any(textkey(v.get('gender')) in ('men','male','mixed') for v in (m,r)))
+ if sport!='football':return True
+ scope=league_key(m.get('league'),sport)
+ if scope in ('womensworldcupqual','englandsuperleaguewomen') and any(textkey(v.get('gender')) in ('men','male','mixed','m') for v in (m,r)):return False
+ if scope=='englandsuperleaguewomen':
+  return league_key(r.get('competition'),sport)==scope
+ if scope=='englandu21premierleaguecup':
+  return (league_key(r.get('competition'),sport) in (scope,'englandpremierleaguecup')
+   and football_explicit_u21_pair(m,('home','away')) and football_explicit_u21_pair(r,('a','b'))
+   and not any(textkey(v.get('gender')) in ('women','female','mixed','w') for v in (m,r)))
+ return True
 def smart_bind(m,index,sport):
  league=league_key(m.get('league'),sport);start=instant(m.get('kickoff_utc'))
  h,a=(team_key(m.get(k),sport,league) for k in ('home','away'))

@@ -62,7 +62,7 @@ def secondary_date(first,local_now):
     h=local_now.hour
     delta=-1 if h%6==0 else 2+h//4 if h%4==3 else 1
     return (today+dt.timedelta(days=delta)).isoformat()
-def reserved_calendar_date(dist,first,local_now,attempts=None):
+def reserved_calendar_date(dist,first,local_now,attempts=None,blocked=None):
     """Use three existing second-request slots per day for calendar recovery.
     Yesterday gets one slot for final scores; the two future slots visit the
     least recently observed dates D+2 through D+7 at 11:00. At 19:00,
@@ -71,14 +71,16 @@ def reserved_calendar_date(dist,first,local_now,attempts=None):
     No additional request or assumed completeness.
     """
     today=local_now.date()
+    blocked=blocked or ()
     if local_now.hour==3:
         day=(today-dt.timedelta(days=1)).isoformat()
-        return day if day!=first else None
+        return day if day!=first and day not in blocked else None
     if local_now.hour not in (11,19):return None
     window=range(2,8) if local_now.hour==11 else range(8,15) if today.toordinal()%2==0 else range(15,31)
-    return calendar_choice(dist,first,local_now,attempts,window)
+    eligible=[delta for delta in window if (today+dt.timedelta(days=delta)).isoformat() not in blocked]
+    return calendar_choice(dist,first,local_now,attempts,eligible)
 
-def spare_history_date(dist,first,local_now,attempts=None):
+def spare_history_date(dist,first,local_now,attempts=None,blocked=None):
     """Only called after odds and metadata priorities leave a spare request.
     Protect today if the first request was tomorrow; keep yesterday's slot.
     Three existing spare slots sample distinct historical windows.
@@ -90,12 +92,15 @@ def spare_history_date(dist,first,local_now,attempts=None):
     # Reuse only this existing spare slot and its original date window.
     # Prefer a date with confirmed refresh evidence; otherwise retain rotation.
     candidates=[]
+    blocked=blocked or ()
+    eligible=[]
     for delta in window:
         day=(local_now.date()+dt.timedelta(days=delta)).isoformat()
-        if day==first:continue
+        if day==first or day in blocked:continue
+        eligible.append(delta)
         count=historical_refresh_candidate_count(dist,day,local_now,attempts)
         if count:candidates.append((count,day))
-    return max(candidates)[1] if candidates else calendar_choice(dist,first,local_now,attempts,window)
+    return max(candidates)[1] if candidates else calendar_choice(dist,first,local_now,attempts,eligible)
 
 def historical_refresh_candidate_count(dist,day,now,attempts=None):
     """Count strictly scoped stale pre-kickoff links for refresh selection only.

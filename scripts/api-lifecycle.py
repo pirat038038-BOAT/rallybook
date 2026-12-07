@@ -77,6 +77,20 @@ def apply(env,now):
   if not row['automaticRequestsAllowed']:safe.pop(key,None)
   rows.append(row)
  return safe,rows
+def stage_environment(env,initial_rows,now):
+ # Reevaluate before launching each child. Accounts blocked at job start
+ # stay blocked for the entire job; never restore a credential mid-run.
+ safe,rows=apply(env,now)
+ initial={r['id']:r for r in initial_rows}
+ for row in rows:
+  prior=initial.get(row['id'])
+  if not prior or not prior['automaticRequestsAllowed']:
+   safe.pop(ACCOUNTS[row['id']][2],None)
+   row['automaticRequestsAllowed']=False
+   if row['state']=='eligible_under_existing_gates':
+    row['state']='deferred_until_next_refresh'
+ return safe,rows
+
 def tennis_board(index,reconciliation,now):
  # The tennis listing audit uses the source's own date, not the Bangkok
  # fixture date. Bind it to the exact current archived refresh attempt.

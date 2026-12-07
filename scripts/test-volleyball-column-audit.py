@@ -207,5 +207,19 @@ class AuditTests(unittest.TestCase):
         for book in ("null","None","TBD","undefined","—","-","ไม่ระบุ","ไม่มีข้อมูล"):
             self.assertEqual(available(dict(q,sides=[dict(bookmaker=book,price=v) for v in (1.8,2.0)])),0,book)
 
+    def test_archive_gap_partition(self):
+        from datetime import datetime, timezone
+        now=datetime(2026,12,7,5,tzinfo=timezone.utc)
+        M=runpy.run_path(str(Path(__file__).with_name("report-odds-freshness.py")))
+        ids={"complete","partial","unnamed","stale","missing"}
+        def quote(mid,side="A",**kw):
+            return dict(dict(matchId=mid,market="moneyline",selection=side,price=1.8,bookmaker="Book",checkedAt="2026-12-07T04:30:00Z",period="match",unit="match",source="test",provider="test"),**kw)
+        records=[quote("complete"),quote("complete","B"),quote("partial"),quote("unnamed",bookmaker=None),quote("stale",checkedAt="2026-12-07T03:00:00Z"),quote("missing",checkedAt="2026-12-07T06:00:00Z"),quote("outside")]
+        result=M["volleyball_archive_gap_audit"](records,ids,now,True)
+        self.assertEqual(result["reasonCounts"],dict(completeFresh=1,freshNamedIncomplete=1,freshUnnamedOnly=1,staleObservationOnly=1,noCurrentObservation=1))
+        self.assertEqual(sum(result["reasonCounts"].values()),len(ids))
+        self.assertEqual(result["reasonCounts"]["completeFresh"],M["summarize"](records,ids,now)["moneyline"]["matchesWithCompleteFreshPrices"])
+        self.assertEqual(M["volleyball_archive_gap_audit"](records,ids,now,False)["status"],"not_measured")
+
 if __name__=="__main__":
     unittest.main()

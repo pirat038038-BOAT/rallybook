@@ -29,11 +29,14 @@ import subprocess
 import sys
 import tempfile
 from types import SimpleNamespace
+import runpy
+lifecycle=runpy.run_path(str(ROOT/'scripts/api-lifecycle.py'))
+guard_fn=next(n for n in hourly_tree.body if isinstance(n,ast.FunctionDef) and n.name=='guarded_run')
 
 start = next(i for i,n in enumerate(body) if isinstance(n,ast.Expr) and isinstance(n.value,ast.Call) and isinstance(n.value.func,ast.Name) and n.value.func.id=='refresh_hourly_sports')
 end = next(i for i,n in enumerate(body) if script_calls([n],'report-odds-freshness.py'))
 fixture_fn=next(n for n in hourly_tree.body if isinstance(n,ast.FunctionDef) and n.name=='refresh_hourly_sports')
-plan=compile(ast.Module(body=[fixture_fn,details_fn,*body[start:end+1]],type_ignores=[]),'hourly-offline','exec')
+plan=compile(ast.Module(body=[guard_fn,fixture_fn,details_fn,*body[start:end+1]],type_ignores=[]),'hourly-offline','exec')
 
 def exercise(full=False,fail=(),approved=True):
     calls=[];error=None
@@ -41,13 +44,15 @@ def exercise(full=False,fail=(),approved=True):
         name=pathlib.Path(args[1]).name
         calls.append((name,*args[2:]))
         assert kwargs.get('check') is True
+        assert kwargs['env']['API_BASKETBALL_FREE_AND_PUBLICATION_APPROVED']==('yes' if approved else 'no')
         if name in fail:raise subprocess.CalledProcessError(1,args)
         return SimpleNamespace(returncode=0)
     with tempfile.TemporaryDirectory() as folder:
         root=pathlib.Path(folder);(root/'data').mkdir()
         fake=SimpleNamespace(run=fake_run,TimeoutExpired=subprocess.TimeoutExpired,CalledProcessError=subprocess.CalledProcessError)
         env=SimpleNamespace(environ={'API_BASKETBALL_FREE_AND_PUBLICATION_APPROVED':'yes' if approved else 'no'})
-        try:exec(plan,{'ROOT':root,'full':full,'subprocess':fake,'sys':sys,'dt':dt,'json':json,'os':env})
+        _,initial=lifecycle['apply'](env.environ,dt.datetime.now(dt.timezone.utc))
+        try:exec(plan,{'ROOT':root,'full':full,'subprocess':fake,'sys':sys,'dt':dt,'json':json,'os':env,'lifecycle':lifecycle,'lifecycle_rows':initial})
         except subprocess.CalledProcessError as e:error=pathlib.Path(e.cmd[1]).name
     return calls,error
 
@@ -81,7 +86,7 @@ print('PASS: hourly/full plans, optional provider failure isolation, and mandato
 # block, while preserving the last successful report and never retrying calls.
 movi_try=next(n for n in body if isinstance(n,ast.Try) and script_calls(n.body,'free-odds-supplement.py'))
 stage_init=next(n for n in body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='moviodds_stage' for t in n.targets))
-movi_plan=compile(ast.Module(body=[stage_init,movi_try],type_ignores=[]),'moviodds-offline','exec')
+movi_plan=compile(ast.Module(body=[guard_fn,stage_init,movi_try],type_ignores=[]),'moviodds-offline','exec')
 for stage in ('reserve','collect'):
     for error_type in ('exit','timeout'):
         calls=[]
@@ -97,7 +102,9 @@ for stage in ('reserve','collect'):
             prior={'attemptedAt':'2026-12-02T08:00:31+00:00','status':'attempted','sports':{'football':{'matched':133}}}
             path.write_text(json.dumps(prior))
             fake=SimpleNamespace(run=fail_stage,TimeoutExpired=subprocess.TimeoutExpired,CalledProcessError=subprocess.CalledProcessError)
-            exec(movi_plan,{'ROOT':root,'subprocess':fake,'sys':sys,'dt':dt,'json':json})
+            env=SimpleNamespace(environ={})
+            _,initial=lifecycle['apply'](env.environ,dt.datetime.now(dt.timezone.utc))
+            exec(movi_plan,{'ROOT':root,'subprocess':fake,'sys':sys,'dt':dt,'json':json,'os':env,'lifecycle':lifecycle,'lifecycle_rows':initial})
             updated=json.loads(path.read_text())
             assert all(updated[k]==v for k,v in prior.items())
             assert updated['latestFailureStage']==stage
