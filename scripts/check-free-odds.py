@@ -3128,3 +3128,44 @@ summary_partition=M['football_mapping_summary']({'sport':'football','checkedAt':
 assert summary_partition['sourceRows']==6 and summary_partition['unknownRows']==2
 assert summary_partition['missingCombinedRows']==2
 print('PASS football recovery partitions and independent combined versus canonical targets')
+
+# Automatic offline recovery across Bangkok midnight: retain archived source
+# observation timestamps and source IDs, no network or manual alias approval.
+with tempfile.TemporaryDirectory() as tmp:
+ dist=pathlib.Path(tmp)
+ stamp=M['instant']('2026-12-08T00:10:00+07:00')
+ day='2026-12-08';kick='2026-12-07T18:00:00Z'
+ m=dict(id='offline-bridge',home='Home FC',away='Away FC',league='Test League',kickoff_utc=kick)
+ mid=M['supplemental_id']('football',m)
+ entry=dict(sourceMatchId=m['id'],home=m['home'],away=m['away'],league=m['league'],kickoffUtc=kick,state='supplemental',supplementalId=mid)
+ doc=dict(sport='football',checkedAt='2026-12-07T15:00:00Z',sourceCatalog=[entry])
+ row=dict(id='espn-football-offline',a='Away FC',b='Home FC',competition='Test League',start=kick)
+ p=dist/'sports-daily'/'football'/(day+'.json.gz')
+ h=dist/'odds-history'/'football'/(day+'.json.gz')
+ M['save'](p,dict(sport='football',date=day,matches=[row]))
+ old=dict(matchId=mid,sourceMatchId=m['id'],provider='MoviOdds',source='https://moviodds.com/odds?sport=soccer',a=m['home'],b=m['away'],market='handicap',selection='A',line=-0.5,price=1.9,checkedAt='2026-12-07T15:00:00Z',period='match',phase='source_display',bookmaker='bet365')
+ M['save'](h,dict(sport='football',date=day,records=[old]))
+ original=copy.deepcopy(doc);primary_bytes=p.read_bytes();history_bytes=h.read_bytes()
+ bridge=M['football_auto_retained_bridge']
+ assert bridge(doc,dist,stamp,False)['status']=='publication_not_approved'
+ assert bridge({**doc,'checkedAt':'2026-12-01T00:00:00Z'},dist,stamp,True)['status']=='missing_or_old_catalog'
+ assert bridge({**doc,'sourceCatalog':[entry,entry]},dist,stamp,True)['status']=='invalid_catalog'
+ assert bridge({**doc,'sourceCatalog':[{**entry,'supplementalId':'different'}]},dist,stamp,True)['newRecords']==0
+ for wrong in ({'a':'Unrelated'},{'kickoffConfirmed':False},{'sourceConflicts':['test']},{'start':'2026-12-07T18:00:30Z'}):
+  M['save'](p,dict(sport='football',date=day,matches=[{**row,**wrong}]))
+  assert bridge(doc,dist,stamp,True)['newRecords']==0
+ M['save'](p,dict(sport='football',date=day,matches=[row,{**row,'id':'scores24-football-offline'}]))
+ assert bridge(doc,dist,stamp,True)['newRecords']==0
+ M['save'](p,dict(sport='football',date=day,matches=[row]))
+ other={**entry,'sourceMatchId':'other','state':'unmatched'}
+ assert bridge({**doc,'sourceCatalog':[entry,other]},dist,stamp,True)['newRecords']==0
+ assert h.read_bytes()==history_bytes
+ result=bridge(doc,dist,stamp,True)
+ assert result['status']=='completed' and result['candidateFixtures']==1 and result['bridgedFixtures']==1 and result['newRecords']==1 and result['networkRequests']==0
+ archived=M['read'](h,{})['records'];assert len(archived)==2 and old in archived
+ copied=next(v for v in archived if v['matchId']==row['id'])
+ assert copied['checkedAt']==old['checkedAt'] and copied['price']==old['price'] and copied['line']==0.5 and copied['selection']=='B' and copied['originalSupplementalMatchId']==mid
+ assert M['strict_market_metrics']([copied],{row['id']},['handicap'],stamp)['handicap']['freshFullMatchCount']==0
+ once=h.read_bytes();assert bridge(doc,dist,stamp,True)['newRecords']==0 and h.read_bytes()==once
+ assert p.read_bytes()==primary_bytes and doc==original
+print('PASS automatic retained football history recovery across midnight with idempotence and identity guards')
