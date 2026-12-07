@@ -358,3 +358,24 @@ with tempfile.TemporaryDirectory() as tmp,patch.dict(os.environ,test_env,clear=T
  assert not data and reports[0]['status']=='deferred' and not ledger.exists()
  assert net.call_count==0
 print('PASS: request-boundary policy blocks expired badminton adapters without network or reservation')
+
+# Expired SportAPI.ai credentials cannot reserve or spend a synthetic
+# ticket. Existing offline cache/form recovery may continue independently.
+AI=runpy.run_path(str(pathlib.Path(__file__).with_name('sportapi-ai-private-fixtures.py')))
+g=AI['collect'].__globals__
+test_env={'SPORTAPI_AI_FREE_KEY':'sk_live_synthetic_test_only','SPORTAPI_AI_PRIVATE_COLLECTION_ENABLED':'yes','GITHUB_ACTIONS':'true','GITHUB_REF':'refs/heads/main','GITHUB_RUN_ID':'offline','GITHUB_RUN_ATTEMPT':'1','RALLYBOOK_API_LIFECYCLE_JSON':json.dumps({'sportapi_ai':{'expiresAt':'2000-01-01T00:00:00Z'}})}
+with tempfile.TemporaryDirectory() as tmp,patch.dict(os.environ,test_env,clear=True),patch('urllib.request.build_opener',side_effect=AssertionError('Unexpected network')) as net:
+ root=pathlib.Path(tmp)
+ overrides={k:root/(k.lower()+'.json') for k in ('TICKET','CACHE','RESULTS','REPORT','TABLES','LEDGER')}
+ overrides.update(now=lambda:now,refresh_observed_form=lambda:None,reserve_remote=lambda *a:(_ for _ in ()).throw(AssertionError('Unexpected reservation')))
+ with patch.dict(g,overrides):
+  AI['reserve']()
+  assert not overrides['TICKET'].exists() and not overrides['LEDGER'].exists()
+  AI['save'](overrides['TICKET'],{'hour':AI['hour'](now),'count':4,'run':'offline','attempt':'1'})
+  AI['collect']()
+  report=AI['read'](overrides['REPORT'],{})
+  assert report['requests']==0 and report['stopReason']=='lifecycle_policy'
+  assert report['standingsSkipReason']=='lifecycle_policy' and not overrides['TICKET'].exists()
+  assert not overrides['LEDGER'].exists()
+  assert net.call_count==0
+print('PASS: expired SportAPI.ai reservation, fixture and standings request boundaries')
