@@ -110,6 +110,21 @@ assert P['ordered_recovery_slugs'](two,today,{'marketChecks':{'a':{'status':'def
 assert P['ordered_recovery_slugs'](two,today,{'marketChecks':{'a':d,'b':{'status':'ok','attemptedAt':'2026-11-15T01:00:00Z'}}},'volleyball',clock)==['b','a']
 print('PASS: volleyball near-term recovery and genuine attempt timestamps across source cooldowns')
 
+# A busy current day must leave early ordering positions for upcoming gaps.
+rolling={f'current-{i:02}':entry(f'current-{i:02}',date='2026-11-17') for i in range(24)}
+rolling.update({k:future_queue[k] for k in ('tomorrow-gap','day2-gap','terminal')})
+rolling={k:[(dict(r,start=r['date']+'T23:00:00Z'),c) for r,c in v] for k,v in rolling.items()}
+order=P['ordered_recovery_slugs'](rolling,today,{},'volleyball',clock)
+assert order[8]=='tomorrow-gap' and order[17]=='day2-gap'
+assert len(order)==len(set(order))==len(rolling) and set(order)==set(rolling)
+checks={'marketChecks':{'tomorrow-gap':{'attemptedAt':'2026-11-17T00:00:00Z'}}}
+assert P['ordered_recovery_slugs'](rolling,today,checks,'volleyball',clock)[8]=='day2-gap'
+nextday=today+dt.timedelta(days=1);nextclock=clock+dt.timedelta(days=1)
+nextorder=P['ordered_recovery_slugs'](rolling,nextday,{},'volleyball',nextclock)
+assert nextorder[0]=='tomorrow-gap' and nextorder[1]=='day2-gap'
+assert P['ordered_recovery_slugs'](rolling,today,{},'basketball',clock).index('tomorrow-gap')>=24
+print('PASS automatic volleyball rolling recovery, bounded future ordering, date rollover and sport isolation')
+
 # Volleyball gap diagnostics must not convert incomplete market evidence to a
 # complete current-price result, nor count repeated bindings as new matches.
 vraw={**raw,'sport_slug':'volleyball','markets':[{'name':'w1','value':1.8,'bookmaker':{'name':'Book'}},{'name':'w2','value':2.1,'bookmaker':{'name':'Book'}}]}

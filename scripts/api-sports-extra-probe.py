@@ -514,7 +514,8 @@ def collect_import(sport,stamp):
     local_now=now().astimezone(TZ)
     blocked=read_games_date_backoff(local_now)
     history=B['spare_history_date'](D,target_date,local_now,calendar_attempts,blocked)
-    second=history or B['secondary_date'](target_date,local_now)
+    retry=None if history else B['recent_result_retry_date'](D,target_date,local_now,calendar_attempts,blocked)
+    second=history or retry or B['secondary_date'](target_date,local_now)
     if calendar_pause and extended_future_date(second,local_now):
      second=(local_now.date()+dt.timedelta(days=1)).isoformat()
     if second in blocked or second==target_date:
@@ -524,10 +525,12 @@ def collect_import(sport,stamp):
       report['status']='games_only_secondary_date_unavailable'
       return report
      history=None
+     retry=None
     if history:report['spareHistoricalDate']=history
+    if retry:report['automaticResultRetryDate']=retry
     second_games=secondary_basketball_games(sport,second,report,day,B,calendar_attempts,calendar_denials)
     report['secondarySourceBoard']={'date':second,**B['publish'](D,second_games,second,now())}
-    report['status']='games_and_spare_history' if history else 'games_only_no_mapped_odds_target'
+    report['status']='games_and_spare_history' if history else 'games_and_automatic_result_retry' if retry else 'games_only_no_mapped_odds_target'
    else:report['status']='no_unchecked_mapped_target'
    return report
   try:odds=fetch(sport,'/odds',params,report,day)

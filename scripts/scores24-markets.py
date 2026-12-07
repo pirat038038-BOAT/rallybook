@@ -224,6 +224,22 @@ def ordered_recovery_slugs(targets,today,state,sport,now):
  for i in range(max((len(recovery)+1)//2,len(regular))):
   out.extend(recovery[2*i:2*i+2])
   if i<len(regular):out.append(regular[i])
+ if sport=='volleyball':
+  # Reserve one of nine ordering positions for near-future active gaps
+  # when today's queue is large. No extra requests or time-budget change.
+  # Recompute against Bangkok today on every run, including date rollover.
+  future=[slug for slug in other if priority(targets[slug])[0]==2]
+  if future and len(out)>=8:
+   # Interleave future lanes by last genuine attempt across both days;
+   # do not permanently starve day+2 behind day+1.
+   future.sort(key=lambda slug:(priority(targets[slug])[2],priority(targets[slug])[1],slug))
+   future_set=set(future)
+   remaining=[slug for slug in other if slug not in future_set]
+   mixed=[];pos=0
+   for i in range(0,len(out),8):
+    mixed.extend(out[i:i+8])
+    if pos<len(future):mixed.append(future[pos]);pos+=1
+   return mixed+future[pos:]+remaining
  return out+other
 
 def target_conflicts(targets):

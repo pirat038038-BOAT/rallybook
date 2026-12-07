@@ -324,7 +324,11 @@ assert source.index("  if not key:\n   if sport=='basketball':") < source.index(
 assert M['CAP']==2 and M['PUBLIC_DAY_CAP']==48
 assert "history=B['spare_history_date'](D,target_date,local_now,calendar_attempts,blocked)" in source
 assert source.index("blocked=read_games_date_backoff(local_now)") < source.index("history=B['spare_history_date']")
-assert source.index("history=None\n    if history:report['spareHistoricalDate']=history") > source.index("history=B['spare_history_date']")
+assert source.index("history=None\n     retry=None\n    if history:report['spareHistoricalDate']=history") > source.index("history=B['spare_history_date']")
+assert "retry=None if history else B['recent_result_retry_date'](D,target_date,local_now,calendar_attempts,blocked)" in source
+assert "second=history or retry or B['secondary_date'](target_date,local_now)" in source
+assert source.index("history=B['spare_history_date']") < source.index("retry=None if history else B['recent_result_retry_date']") < source.index("second_games=secondary_basketball_games(sport,second")
+assert "if retry:report['automaticResultRetryDate']=retry" in source
 assert "calendar_date=B['reserved_calendar_date'](D,target_date,local_now,calendar_attempts,calendar_blocked)" in source
 assert source.index("calendar_blocked=read_games_date_backoff(local_now)") < source.index("calendar_date=B['reserved_calendar_date']")
 assert "if calendar_pause and extended_future_date(calendar_date,local_now):calendar_date=None" in source

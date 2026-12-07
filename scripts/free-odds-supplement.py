@@ -2585,9 +2585,100 @@ def football_mapping_summary(doc):
  return {'lineMarketAudit':doc.get('lineMarketAudit'),'dateCoverage':football_date_coverage(retained,instant(doc['checkedAt'])),'leagueGapsByHorizon':football_league_gap_summary(retained,instant(doc['checkedAt'])),'canonicalLeagueGapsByHorizon':football_league_gap_summary(retained,instant(doc['checkedAt']),canonical_only=True),'provider':'MoviOdds','sourceCheckedAt':doc['checkedAt'],'eligible':len(retained),
          'catalogued':len(retained)+excluded,'excludedSimulated':excluded,'states':dict(states),'catalogQuality':{'malformedRows':malformed,'unknownStateRows':unknown,'validStateRows':len(retained)-malformed-unknown},'recoveryPartition':football_recovery_partition(retained)}
 
+
+def football_auto_retained_bridge(doc,dist,stamp,publication_approved):
+ # Automatic offline retry: revalidate retained source identities against
+ # newly available primary fixtures, without requesting another provider board.
+ # Only copy already archived supplemental observations. Never synthesize
+ # prices, refresh their timestamps, merge canonical IDs or rewrite fixtures.
+ result={'mode':'offline_verified_supplemental_history','networkRequests':0,
+  'status':'not_eligible','candidateFixtures':0,'bridgedFixtures':0,'newRecords':0,'skipped':{}}
+ checked=instant(doc.get('checkedAt')) if isinstance(doc,dict) else None
+ catalog=doc.get('sourceCatalog') if isinstance(doc,dict) and doc.get('sport')=='football' else None
+ if not publication_approved:
+  result['status']='publication_not_approved';return result
+ if not checked or not 0<=(stamp-checked).total_seconds()<=48*3600 or not isinstance(catalog,list):
+  result['status']='missing_or_old_catalog';return result
+ result['sourceCheckedAt']=checked.isoformat()
+ # The original provider universe must be unambiguous. Do not silently
+ # discard malformed identities and risk bridging two sources into one ID.
+ sources=[];previous={};today=stamp.astimezone(TZ).date()
+ for e in catalog:
+  if not isinstance(e,dict):
+   result['status']='invalid_catalog';return result
+  if simulated_football(e.get('league')):continue
+  sid=e.get('sourceMatchId');kick=instant(e.get('kickoffUtc'))
+  if not isinstance(sid,str) or not sid.strip() or sid in previous or not kick or not all(isinstance(e.get(k),str) and e[k].strip() for k in ('home','away','league')):
+   result['status']='invalid_catalog';return result
+  previous[sid]=e
+  if not -2<=(kick.astimezone(TZ).date()-today).days<=4:continue
+  ctx=e.get('sourceContext')
+  sources.append({'id':sid,'home':e['home'],'away':e['away'],'league':e['league'],'kickoff_utc':e['kickoffUtc'],**football_source_context(ctx if isinstance(ctx,dict) else {})})
+ rows=[];failed_dates=set();valid_dates=set()
+ for offset in range(-2,5):
+  day=(today+dt.timedelta(days=offset)).isoformat()
+  p=dist/'sports-daily'/'football'/(day+'.json.gz')
+  if not p.exists():continue
+  try:
+   board=read(p,{})
+   if not isinstance(board,dict) or board.get('sport')!='football' or board.get('date')!=day or not isinstance(board.get('matches'),list):raise ValueError('invalid board')
+   local=board['matches']
+   if any(not isinstance(r,dict) or not isinstance(r.get('id'),str) or not r['id'].strip() or not (t:=instant(r.get('start'))) or t.astimezone(TZ).date().isoformat()!=day for r in local):raise ValueError('invalid fixture')
+  except (OSError,EOFError,ValueError,TypeError,KeyError):
+   failed_dates.add(day);continue
+  valid_dates.add(day);rows.extend(local)
+ _,links,_=resolve_board(sources,rows,'football',{})
+ skipped=Counter();by_date=defaultdict(list)
+ for m in sources:
+  sid=m['id'];e=previous[sid]
+  if e.get('state')!='supplemental':continue
+  kick=instant(m['kickoff_utc']);date=kick.astimezone(TZ).date().isoformat()
+  if not -1<=(kick.astimezone(TZ).date()-today).days<=3:continue
+  mid=supplemental_id('football',m);r=links.get(sid)
+  if not mid or e.get('supplementalId')!=mid:
+   skipped['signature_mismatch']+=1;continue
+  if date not in valid_dates or any((kick.astimezone(TZ).date()+dt.timedelta(days=n)).isoformat() in failed_dates for n in (-1,0,1)):
+   skipped['board_unavailable_or_invalid']+=1;continue
+  if not r or instant(r.get('start'))!=kick:
+   skipped['not_exact_unique_binding']+=1;continue
+  result['candidateFixtures']+=1;by_date[date].append((m,mid,r))
+ for date,candidates in sorted(by_date.items()):
+  p=dist/'odds-history'/'football'/(date+'.json.gz')
+  if not p.exists():
+   skipped['archive_missing']+=len(candidates);continue
+  try:
+   archive=read(p,{})
+   if not isinstance(archive,dict) or archive.get('sport')!='football' or archive.get('date')!=date or not isinstance(archive.get('records'),list) or any(not isinstance(v,dict) for v in archive['records']):raise ValueError('invalid archive')
+   records=archive['records'];seen={archived_observation_key(v,'football') for v in records};originals=defaultdict(list)
+   for v in records:
+    if isinstance(v.get('matchId'),str) and v['matchId'].startswith('mo-football-') and (t:=instant(v.get('checkedAt'))) and t<=stamp and (price:=number(v.get('price'))) is not None and price>1:
+     originals[v['matchId']].append(v)
+   added=[];bridged=0
+   for m,mid,r in candidates:
+    copies=bridge_supplemental_history(originals.get(mid,[]),m['id'],mid,r,m)
+    count=0
+    for v in copies:
+     key=archived_observation_key(v,'football')
+     if key not in seen:seen.add(key);added.append(v);count+=1
+    if count:bridged+=1
+    else:skipped['no_new_verified_observations']+=1
+   if added:
+    updated={**archive,'records':records+added}
+    updated['records'].sort(key=lambda r:(str(r.get('matchId','')),str(r.get('market','')),str(r.get('line')),str(r.get('selection','')),str(r.get('checkedAt',''))))
+    if len(gzip.compress(json.dumps(updated,ensure_ascii=False,separators=(',',':')).encode(),mtime=0))>6*1024*1024:
+     skipped['archive_cap']+=bridged;continue
+    save(p,updated);result['newRecords']+=len(added);result['bridgedFixtures']+=bridged
+  except (OSError,EOFError,ValueError,TypeError,KeyError,AttributeError):
+   skipped['archive_invalid_or_write_failed']+=len(candidates)
+ result['status']='completed';result['skipped']=dict(skipped)
+ return result
+
 def report_plan():
  t=now();ledger=report_ledger();month=slot(t)[:7]
  audit=read(D/'odds-history/update-health.json',{})
+ retained_mapping=read(ROOT/'data/moviodds-mapping/football.json',{})
+ try:auto_bridge=football_auto_retained_bridge(retained_mapping,D,t,os.environ.get('MOVIODDS_FREE_AND_PUBLICATION_APPROVED')=='yes')
+ except (OSError,EOFError,ValueError,TypeError,KeyError,AttributeError):auto_bridge={'status':'failed_safely','networkRequests':0}
  cov=coverage(audit)
  overlay_status='ok';overlay_counts={}
  try:overlay_counts=reconcile_overlays(D,t)
@@ -2600,13 +2691,12 @@ def report_plan():
   save(ROOT/'data/odds-recovery-queue.json',{'date':audit.get('date'),'generatedAt':t.isoformat(),'sports':recovery,'networkRequests':0})
  except Exception as e:
   recovery={};recovery_status='failed_'+type(e).__name__
- retained_mapping=read(ROOT/'data/moviodds-mapping/football.json',{})
  mapping=football_mapping_summary(retained_mapping)
  try:replay=football_retained_mapping_replay(retained_mapping,D,t)
  except (OSError,ValueError,TypeError,KeyError,AttributeError):replay=None
  history_health=read(D/'sports-daily'/'football-history-recovery-health.json',{})
  if not isinstance(history_health,dict) or not (history_checked:=instant(history_health.get('checkedAt'))) or history_checked>t:history_health=None
- return {'generatedAt':t.isoformat(),'coverageDate':audit.get('date'),'footballHistoricalRecovery':history_health,'footballMapping':mapping,'footballRetainedReplay':replay,'footballApiReadiness':football_api_readiness(read(ROOT/'data/api-football-last-attempt.json',{}),read(ROOT/'data/api-football-quota.json',{}),t,bool(os.environ.get('API_SPORTS_FREE_KEY')),os.environ.get('API_FOOTBALL_FREE_AND_PUBLICATION_APPROVED')=='yes'),'footballSourceFreshness':football_source_freshness(mapping,t),'quotaSlotStatus':quota_slot_status(ledger,t,read(ROOT/'data/free-odds-last-attempt.json',{}),enabled()),'targetPctEachMarket':80,'tennisChanged':True,'tennisMode':'supplement_only','tennisPrimary':'TennisExplorer',
+ return {'generatedAt':t.isoformat(),'coverageDate':audit.get('date'),'footballHistoricalRecovery':history_health,'footballMapping':mapping,'footballRetainedReplay':replay,'footballAutomaticRecovery':auto_bridge,'footballApiReadiness':football_api_readiness(read(ROOT/'data/api-football-last-attempt.json',{}),read(ROOT/'data/api-football-quota.json',{}),t,bool(os.environ.get('API_SPORTS_FREE_KEY')),os.environ.get('API_FOOTBALL_FREE_AND_PUBLICATION_APPROVED')=='yes'),'footballSourceFreshness':football_source_freshness(mapping,t),'quotaSlotStatus':quota_slot_status(ledger,t,read(ROOT/'data/free-odds-last-attempt.json',{}),enabled()),'targetPctEachMarket':80,'tennisChanged':True,'tennisMode':'supplement_only','tennisPrimary':'TennisExplorer',
  'moviOdds':{'freePlanAssumption':5000,'internalMonthlyCap':MONTH_CAP,'internalDailyCap':DAY_CAP,'plannedPerHour':5,'reservedThisMonth':sum(len(v) for k,v in ledger['slots'].items() if k.startswith(month)),'enabled':enabled(),'bookmaker':'bet365','scope':'main lines, provider availability'},
  'apiSportsDesignOnly':{'dailyCapPerSport':90,'monthlyMaxPerSport31Days':2790,'reservePerDay':10,'football':'3-4 calls/hour rotating date pages; 2 fixture discovery calls and up to 88 odds pages/day; one or more partial sweeps, not full-market hourly','basketball':'daily league/season batches, source refresh daily','volleyball':'verify league/season endpoint and account limits before activation'},
  'coverage':cov,'supplementalDaily':{'mode':'separate_overlay','additionalRequests':0,'status':overlay_status,'counts':overlay_counts,'primaryCoverageUnchanged':True},'recoveryPlanning':{'mode':'read_only_no_extra_requests','status':recovery_status,'sports':{k:{x:y for x,y in v.items() if x!='fixtures'} for k,v in recovery.items()}}}
