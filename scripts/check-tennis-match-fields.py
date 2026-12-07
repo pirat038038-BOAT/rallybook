@@ -845,3 +845,45 @@ with tempfile.TemporaryDirectory() as tmp:
     ranking_refresh['save'](path,valid)
     assert job not in ranking_refresh['current_week_jobs'](folder,dt.date(2026,12,7))
 print('Passed shared complete-publication validation and corrupted-cache recovery eligibility.')
+
+
+# Exact team-bound same-week doubles ranking recovery, never reuse singles ranks.
+with tempfile.TemporaryDirectory() as tmp:
+    directory=pathlib.Path(tmp)
+    fixture=copy.deepcopy(doc);fixture['matches']=[copy.deepcopy(row)]
+    r=fixture['matches'][0];r[10]='doubles';r[15]='men';r[13]=[None,None];r[16]={}
+    fixture['events']['same']={'gender':'men'}
+    urls=['https://www.tennisexplorer.com/player/pair-rank-'+str(i)+'/' for i in range(4)]
+    for key,indices in zip(r[3:5],((0,1),(2,3))):
+        fixture['players'][key]={'url':'https://www.tennisexplorer.com/doubles-team/'+'/'.join('pair-rank-'+str(i) for i in indices)+'/',
+            'members':[{'url':urls[i]} for i in indices]}
+    week='2026-11-30'
+    def publish(draw,gender,entries):
+        data={'complete':True,'date':week,'gender':gender,'discipline':draw,
+              'source':'https://www.tennisexplorer.com/ranking/'+('atp-men' if gender=='men' else 'wta-women')+'/?date='+week+'&t='+draw,'players':entries}
+        fields['save'](directory/f'{week}-{gender}-{draw}.json.gz',data)
+    entries={u:{'rank':i+10} for i,u in enumerate(urls)}
+    def recover():return fields['apply_doubles_rankings'](fixture,directory,dt.date(2026,12,7))
+    publish('singles','men',entries)
+    assert recover()==0
+    publish('doubles','men',entries)
+    before=copy.deepcopy(fixture)
+    r[16]['catalogueTournamentConflict']={'reason':'test'}
+    assert recover()==0
+    r[16]={}
+    fixture['players'][r[3]]['members'][0]['url']=urls[2]
+    assert recover()==0
+    fixture['players']=copy.deepcopy(before['players'])
+    publish('doubles','women',{urls[0]:{'rank':1}})
+    assert recover()==0
+    publish('doubles','women',{})
+    another=copy.deepcopy(r);another[0]='te-456';another[12]='2026-11-29'
+    fixture['matches'].append(another)
+    assert recover()==0
+    fixture['matches']=[r]
+    assert recover()==4
+    assert fields['quality'](fixture)['metrics']['rankAB']['known']==1
+    assert r[13]==[None,None] and recover()==0
+    assert fixture['players'][r[3]]['members'][0]['matchRankDate']==week
+    assert fixture['players'][r[4]]['members'][1]['matchRank']==13
+print('Passed doubles rank recovery, exact team binding, cross-week sharing, tour conflicts and existing rank protection.')

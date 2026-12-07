@@ -201,6 +201,56 @@ def apply_singles_rankings(doc, directory, today):
     return changed
 
 
+def apply_doubles_rankings(doc,directory,today):
+    """Fill missing team-member ranks from exact dated doubles publications only."""
+    if doc['date']>today.isoformat():return 0
+    uses=collections.defaultdict(set);blocked=set();candidates=[];cache={}
+    for row in doc['matches']:
+        if row[10]!='doubles':continue
+        keys=row[3:5]
+        day=dt.date.fromisoformat(RANKS['match_rank_day'](doc['date'],row[1] if row[11]=='Thailand' else None,row[12]))
+        week=(day-dt.timedelta(days=day.weekday())).isoformat()
+        for key in keys:uses[key].add(week)
+        proof=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
+        genders={g for g in (row[15],doc['events'].get(row[2],{}).get('gender'),
+                 (proof.get('catalogueTournament') or {}).get('gender'),doubles_type_gender(doc,row))
+                 if g in ('men','women','mixed')}
+        teams=[bound_team_members(doc['players'].get(key,{})) for key in keys]
+        urls=[canonical_profile_url(p.get('url')) for team in teams for p in team]
+        if len(genders)!=1 or not genders<={'men','women'} or proof.get('catalogueTournamentConflict') or len(urls)!=4 or len(set(urls))!=4 or len(set(keys))!=2:
+            blocked.update(keys);continue
+        gender=next(iter(genders))
+        if any(p.get('gender') not in (None,'','unconfirmed',gender) for team in teams for p in team):
+            blocked.update(keys);continue
+        candidates.append((keys,week,gender,teams))
+    proposals=collections.defaultdict(list)
+    for keys,week,gender,teams in candidates:
+        if any(key in blocked or len(uses[key])!=1 for key in keys):continue
+        if week not in cache:
+            cache[week]={g:table for g,table in weekly_publications(directory,week,'doubles').items()
+                if exact_rank_publication_source(table['source'],week,g,'doubles')}
+        tables=cache[week]
+        if gender not in tables:continue
+        table=tables[gender]
+        if any(p['url'].rstrip('/')+'/' in other['players'] for team in teams for p in team for g,other in tables.items() if g!=gender):
+            continue
+        for key,team in zip(keys,teams):
+            for i,p in enumerate(team):
+                entry=table['players'].get(canonical_profile_url(p.get('url')))
+                rank=entry.get('rank') if isinstance(entry,dict) else None
+                if type(rank) is not int or rank<=0:continue
+                proposals[(key,i)].append((rank,week,table['source']))
+    changed=0
+    for (key,i),observations in proposals.items():
+        if len(set(observations))!=1:continue
+        rank,week,source=observations[0]
+        p=doc['players'][key]['members'][i]
+        if p.get('matchRank') is not None or p.get('matchRankDate') or p.get('matchRankSource'):continue
+        p.update(matchRank=rank,matchRankDate=week,matchRankSource=source)
+        changed+=1
+    return changed
+
+
 def type_ranking_observation(player,week,discipline,directory,cache,diagnostic=None):
     """Use recent exact ranked identities only, not rank imputation or inferred gender."""
     def unresolved(reason):
@@ -1175,9 +1225,10 @@ def update(today, cache, daily=DAILY):
         counts['utrLocations']=apply_utr_locations(doc,catalogue,profile_catalog,ranking_names)
         counts['reviewedMetadata']=apply_reviewed_metadata(doc,reviewed)
         counts['rankingAndCountryUpdates']=apply_singles_rankings(doc,daily/'rankings',today)
+        counts['doublesRankingUpdates']=apply_doubles_rankings(doc,daily/'rankings',today)
         counts['doublesTypeUpdates']=apply_doubles_type(doc,daily/'rankings',today)
         counts['singlesTypeUpdates']=apply_singles_type(doc,daily/'rankings',today)
-        if any(counts[key] for key in ('written','catalogueTitles','utrLocations','reviewedMetadata','rankingAndCountryUpdates','doublesTypeUpdates','singlesTypeUpdates')):
+        if any(counts[key] for key in ('written','catalogueTitles','utrLocations','reviewedMetadata','rankingAndCountryUpdates','doublesRankingUpdates','doublesTypeUpdates','singlesTypeUpdates')):
             save(path,doc)
             if path.with_suffix('').exists():save(path.with_suffix(''),doc)
         report=quality(doc)
