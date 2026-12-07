@@ -25,29 +25,48 @@ def parse(body,day):
   a=links[0];flag=tr.xpath('.//span[contains(@class,"fl-")]/@class');country=re.search(r'fl-([a-z]{2})',flag[0] if flag else '')
   url=canonical_profile(BASE+a.get('href'));points=text(cells[-1]).replace(',','').replace(' ','');rows[url]={'rank':int(rank[1]),'name':text(a),'country':country[1].upper() if country else None,'points':int(points) if points.isdigit() else None}
  return rows
+def valid_complete_publication(data,job):
+ day,gender,draw=job
+ tour='atp-men' if gender=='men' else 'wta-women'
+ root=BASE+'/ranking/'+tour+'/'
+ suffix=f'?date={day}&t={draw}'
+ if not isinstance(data,dict) or data.get('complete') is not True or (data.get('date'),data.get('gender'),data.get('discipline'))!=job or data.get('source') not in (root+suffix,root+day[:4]+'/'+suffix):
+  return False
+ players=data.get('players')
+ if not isinstance(players,dict) or len(players)<100:
+  return False
+ if not all(isinstance(p,dict) and type(p.get('rank')) is int and p['rank']>0 and re.fullmatch(r'https://www\.tennisexplorer\.com/player/[a-z0-9-]+/',url) for url,p in players.items()):
+  return False
+ return min(p['rank'] for p in players.values())==1
+
 def publication(job,max_pages=100,deadline=None):
  day,gender,discipline=job;path=SNAP/(day+'-'+gender+'-'+discipline+'.json.gz')
  if path.exists():
   try:old=json.loads(gzip.decompress(path.read_bytes()))
   except (OSError,EOFError,ValueError):old={}
-  if isinstance(old,dict) and old.get('complete') is True and (old.get('date'),old.get('gender'),old.get('discipline'))==job:return old
+  if valid_complete_publication(old,job):return old
  kind='atp-men' if gender=='men' else 'wta-women';route=f'/ranking/{kind}/'+(day[:4]+'/' if day[:4]!=str(NOW.year) else '');players={};proofs=[]
  try:
   for page in range(1,max_pages+1):
    if deadline is not None and time.monotonic()>=deadline:raise TimeoutError('Bounded ranking collection deadline')
    url=BASE+route+f'?date={day}&t={discipline}&page={page}';cache=CACHE/(hashlib.sha256(url.encode()).hexdigest()+'.html')
-   if cache.exists():body=cache.read_bytes()
+   # Current-week pages may change while the new publication is appearing.
+   # Never combine pages cached during separate bounded attempts.
+   use_cache=deadline is None and cache.exists()
+   if use_cache:body=cache.read_bytes()
    else:
     timeout=18 if deadline is None else min(18,max(0.1,deadline-time.monotonic()))
     body=urllib.request.urlopen(url,timeout=timeout).read()
    rows=parse(body,day)
-   if not cache.exists():cache.write_bytes(body)
    if not rows and page==1:raise ValueError('Empty publication')
    if players.keys() & rows.keys():raise ValueError('Repeated ranking page; publication incomplete')
+   if deadline is None and not use_cache and rows:cache.write_bytes(body)
    players.update(rows);proofs.append({'page':page,'sha256':hashlib.sha256(body).hexdigest()})
    if len(rows)<50:
     if len(players)<100 or min(p['rank'] for p in players.values())!=1:raise ValueError('Suspiciously small or filtered publication')
-    result={'date':day,'gender':gender,'discipline':discipline,'source':BASE+route+f'?date={day}&t={discipline}','checkedAt':NOW.isoformat(),'complete':True,'players':players,'pageProofs':proofs};save(path,result);return result
+    result={'date':day,'gender':gender,'discipline':discipline,'source':BASE+route+f'?date={day}&t={discipline}','checkedAt':NOW.isoformat(),'complete':True,'players':players,'pageProofs':proofs}
+    if not valid_complete_publication(result,job):raise ValueError('Invalid complete ranking publication')
+    save(path,result);return result
   raise ValueError('Pagination exceeded safety bound')
  except Exception as e:
   result={'date':day,'gender':gender,'discipline':discipline,'source':BASE+route+f'?date={day}&t={discipline}','complete':False,'error':str(e),'verifiedPages':len(proofs),'players':players,'pageProofs':proofs}
@@ -184,10 +203,7 @@ def current_week_jobs(snapshot_dir,today):
    path=snapshot_dir/f'{week}-{gender}-{draw}.json.gz'
    try:data=json.loads(gzip.decompress(path.read_bytes()))
    except (OSError,EOFError,ValueError):data={}
-   tour='atp-men' if gender=='men' else 'wta-women'
-   root=BASE+'/ranking/'+tour+'/'
-   suffix=f'?date={week}&t={draw}'
-   if isinstance(data,dict) and data.get('complete') is True and (data.get('date'),data.get('gender'),data.get('discipline'))==(week,gender,draw) and data.get('source') in (root+suffix,root+week[:4]+'/'+suffix) and isinstance(data.get('players'),dict):
+   if valid_complete_publication(data,(week,gender,draw)):
     continue
    jobs.append((week,gender,draw))
  return jobs
