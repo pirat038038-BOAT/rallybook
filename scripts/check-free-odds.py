@@ -2906,3 +2906,21 @@ for i,(league,h,a,competition,x,y,country,day,kick) in enumerate([
  assert not bind_dec9([r,{**r,'id':'scores24-football-dec9-'+str(i)}])
  assert not bind_dec9([{**r,'gender':'women'}],{**m,'gender':'men'})
 print('PASS twenty-three retained Dec 9-13 football fixture variants and rejection guards')
+
+
+# Dec 7 scoped Challenger competition-label recovery (retained exact-pair review).
+for title,league in [('Copenhagen challenger','Challenger Copenhagen'),('Monastir 3 challenger','Challenger Monastir'),
+                     ('Trnava 2 challenger','Challenger Trnava'),('La Paz challenger','Challenger La Paz')]:
+ canonical={'id':'te-123','competition':title,'gender':'men','discipline':'singles',
+            'a':'Alec Deckers','b':'Nikola Slavic','start':'2026-12-07T09:00:00Z'}
+ source={'id':'1234','home':'Nikola Slavic','away':'Alec Deckers','league':league,'kickoff_utc':canonical['start']}
+ index=M['mapping_index']([canonical],'tennis')
+ assert M['smart_bind'](source,index,'tennis')['_movioddsReversed']
+ for changes in ({'gender':'women'},{'discipline':'doubles'},{'start':'2026-12-14T09:00:00Z'},
+                 {'a':'Deckers A.'}):
+  wrong={**canonical,**changes}
+  candidate={**source,'kickoff_utc':wrong['start']}
+  assert M['smart_bind'](candidate,M['mapping_index']([wrong],'tennis'),'tennis') is None
+ assert M['smart_bind']({**source,'kickoff_utc':'2026-12-07T09:01:00Z'},index,'tennis') is None
+ assert M['smart_bind'](source,M['mapping_index']([canonical,{**canonical,'id':'te-456'}],'tennis'),'tennis') is None
+print('PASS: date- and draw-scoped Dec 7 Challenger label variants with full names, time and ambiguity guards.')

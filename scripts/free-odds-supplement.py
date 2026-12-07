@@ -896,6 +896,15 @@ def league_keys(row,sport=None):
   start=instant(row.get('start'))
   if match and row.get('gender')==match[0] and start and '2026-11-30'<=start.date().isoformat()<='2026-12-06':
    keys.add(league_key(match[1],sport))
+  # Dec 7 retained provider board: exact names and exact kickoff observations
+  # in these four named men's singles draws. No blanket city/edition alias.
+  reviewed={'copenhagenchallenger':'challengercopenhagen',
+            'monastir3challenger':'challengermonastir',
+            'trnava2challenger':'challengertrnava',
+            'lapazchallenger':'challengerlapaz'}
+  alias=reviewed.get(textkey(row.get('competition')))
+  if alias and row.get('gender')=='men' and start and start.date().isoformat()=='2026-12-07' and all(team_key(row.get(k),'tennis','').startswith('fulltokens:') for k in ('a','b')):
+   keys.add(league_key(alias,sport))
  if sport=='basketball':
   scopes={"NCAA Men's Basketball":('men','mens-college-basketball','ncaab'),
           "NCAA Women's Basketball":('women','womens-college-basketball','wncaab')}
