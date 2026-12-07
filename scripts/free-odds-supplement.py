@@ -2436,6 +2436,8 @@ def football_retained_mapping_replay(doc,dist,stamp):
     rejected['unverified_long_horizon']+=1;continue
    rows.append(r);accepted+=1
   board_quality.append({'date':date,'state':'available' if accepted else 'no_eligible_rows','rows':len(data['matches']),'acceptedRows':accepted,'rejectedRows':dict(rejected)})
+ board_state_by_date={e['date']:e['state'] for e in board_quality}
+ unresolved_board_states=Counter();unresolved_board_dates=defaultdict(Counter)
  valid,links,reasons=resolve_board(sources,rows,'football',{})
  index=mapping_index(rows,'football')
  counts=Counter();gains=Counter();duplicates=Counter();transitions=Counter();failures=Counter();duplicate_leagues=Counter();duplicate_pairs=Counter();duplicate_review=Counter();candidate_horizons=Counter()
@@ -2470,6 +2472,8 @@ def football_retained_mapping_replay(doc,dist,stamp):
     date=instant(m['kickoff_utc']).astimezone(TZ).date()
     date_gaps[date.isoformat()]['unresolved']+=1
     date_reasons[date.isoformat()][reason]+=1
+    board_state=board_state_by_date.get(date.isoformat(),'outside_replay_scope')
+    unresolved_board_states[board_state]+=1;unresolved_board_dates[date.isoformat()][board_state]+=1
     date_gaps[date.isoformat()]['sameDateBoardAvailable' if date in usable_dates else 'sameDateBoardMissing']+=1
     if reason in ('kickoff_review_required','kickoff_outside_window'):date_gaps[date.isoformat()]['kickoffReview']+=1
    e=football_duplicate_evidence(m,index)
@@ -2520,6 +2524,7 @@ def football_retained_mapping_replay(doc,dist,stamp):
   'duplicateReviewByDate':[{'date':d,'total':sum(c.values()),'priorities':dict(c)} for d,c in sorted(duplicate_dates.items())],
   'combinedIdentityScenario':scenario,'replayDenominatorAudit':{'catalogRows':len(catalog),'eligibleRows':len(retained),'replayedRows':len(valid),'uniqueSourceIds':len(original),'excludedRows':dict(excluded),'scenarioBlockers':blockers},'unresolvedDateInventory':[{ 'date':d,**dict(v)} for d,v in sorted(date_gaps.items())],
   'unresolvedReasonsByDate':[{'date':d,'total':sum(c.values()),'reasons':dict(c)} for d,c in sorted(date_reasons.items())],
+  'unresolvedPrimaryBoardImpact':{'scope':'previously unresolved rows still unbound, grouped by same-date board quality; not proof of root cause','states':dict(unresolved_board_states),'dates':[{'date':d,'total':sum(c.values()),'states':dict(c)} for d,c in sorted(unresolved_board_dates.items())]},
   'dateInventoryScope':'previously unmatched or review-only source rows still unbound; same-date file presence only'}
 
 def football_mapping_summary(doc):
