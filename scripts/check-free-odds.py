@@ -2959,3 +2959,54 @@ for sid,h,a,league,rid,home,away,competition,kickoff,gender in (
 assert M['team_key']('SMS PZPS Szczyrk Women','volleyball','unrelated')!=M['team_key']('SMS Szczyrk Women','volleyball','unrelated')
 assert M['league_key']('Italy A2','volleyball')!=M['league_key']('Italy SuperLega','volleyball')
 print('PASS Italy A2 and Poland women League 1 scoped mappings')
+
+# Fifteen retained exact-kickoff cases across explicit future cup stages
+# and domestic divisions, Dec 11-17 UTC.
+for i,(league,h,a,competition,x,y,country,day,kick) in enumerate([
+ ('Germany Bundesliga II','Magdeburg','Nurnberg','2. Bundesliga','1. FC Magdeburg','1. FC Nürnberg','DE','11','17:30'),
+ ('Germany Bundesliga II','Eintracht Braunschweig','Karlsruher SC','2. Bundesliga','TSV Eintracht Braunschweig','Karlsruher SC','DE','12','12:00'),
+ ('Germany Bundesliga II','Hertha Berlin','Darmstadt','2. Bundesliga','Hertha Berlin','SV Darmstadt 98','DE','12','12:00'),
+ ('Germany Bundesliga II','Dynamo Dresden','Cottbus','2. Bundesliga','Dynamo Dresden','Energie Cottbus','DE','12','19:30'),
+ ('Germany Bundesliga II','Bochum','Heidenheim','2. Bundesliga','VfL Bochum','1. FC Heidenheim 1846','DE','13','12:30'),
+ ('Germany Bundesliga II','Greuther Furth','Wolfsburg','2. Bundesliga','SpVgg Greuther Fürth','VfL Wolfsburg','DE','13','12:30'),
+ ('USA MLS','New England','Charlotte FC','MLS, Eastern Conference - Final','New England Revolution','Charlotte FC','US','12','23:30'),
+ ('USA MLS','Vancouver Whitecaps','St. Louis City SC','MLS, Western Conference - Final','Vancouver Whitecaps','St. Louis CITY SC','US','13','02:00'),
+ ('Scotland League Cup','Hibernian','Rangers','Scottish League Cup, Final','Hibernian','Rangers','Scotland','13','15:00'),
+ ('Austria Bundesliga','LASK Linz','FK Austria Vienna','Austrian Bundesliga','LASK Linz','Austria Vienna','AT','13','16:00'),
+ ('Greece Super League 1','AE Kifisias','OFI Crete','Greek Super League','Kifisia','OFI Crete','GR','14','17:00'),
+ ('England EFL Cup','Man City','Bradford','Carabao Cup, Quarterfinals','Manchester City','Bradford City','England','15','20:00'),
+ ('England EFL Cup','Crystal Palace','Sunderland','Carabao Cup, Quarterfinals','Crystal Palace','Sunderland','England','16','19:30'),
+ ('England EFL Cup','Liverpool','Bournemouth','Carabao Cup, Quarterfinals','Liverpool','AFC Bournemouth','England','16','20:00'),
+ ('England EFL Cup','Fleetwood Town','Everton','Carabao Cup, Quarterfinals','Fleetwood Town','Everton','England','17','20:00')]):
+ m=dict(id='dec11-stage-'+str(i),league=league,home=h,away=a,country=country,kickoff_utc='2026-12-'+day+'T'+kick+':00Z')
+ r=dict(id='betapilive-football-stage-'+str(i),provider='Betapilive',a=x,b=y,competition=competition,country=country,start=M['instant'](m['kickoff_utc']).astimezone(M['TZ']).isoformat())
+ def bind_stage(rows,source=m):return M['resolve_board']([source],rows,'football',{})[1].get(source['id'])
+ assert bind_stage([r])['id']==r['id'],league
+ for wrong in ({'competition':competition+' Women'},{'competition':competition+' Friendly'},{'a':x+' U19'},{'b':y+' II'},{'kickoffConfirmed':False},{'sourceConflicts':['test']},{'country':'Brazil'},{'start':(M['instant'](r['start'])+M['dt'].timedelta(minutes=2)).isoformat()}):
+  assert not bind_stage([{**r,**wrong}]),(league,wrong)
+ assert not bind_stage([r,{**r,'id':'scores24-football-stage-'+str(i)}])
+ assert not bind_stage([{**r,'gender':'women'}],{**m,'gender':'men'})
+ if league=='Germany Bundesliga II':
+  assert not bind_stage([{**r,'competition':'Bundesliga'}])
+ if league=='England EFL Cup':
+  assert not bind_stage([{**r,'competition':'EFL Trophy, Round of 32'}])
+print('PASS fifteen retained future cup, MLS and domestic league fixture identities')
+
+# Malformed retained catalog entries must not abort the public coverage
+# report or disappear from its denominator. Do not mutate the source.
+bad_catalog={'sport':'football','checkedAt':'2026-12-07T05:10:00Z','excludedSimulated':None,'sourceCatalog':[
+ {'league':'Test League','kickoffUtc':'2026-12-07T12:00:00Z','state':'matched'},
+ None,
+ {'league':'Test League','kickoffUtc':'2026-12-07T13:00:00Z','state':[]},
+ {'league':'Test League','kickoffUtc':'2026-12-07T14:00:00Z','state':{'bad':True}},
+ {'league':'Test League','kickoffUtc':'2026-12-07T15:00:00Z','state':'unexpected'},
+ {'league':'eSoccer','state':'matched'}]}
+quality=M['football_mapping_summary'](bad_catalog)
+assert quality['eligible']==5 and quality['catalogued']==6
+assert quality['excludedSimulated']==1 and quality['states']=={'matched':1,'unknown':4}
+assert quality['catalogQuality']=={'malformedRows':1,'unknownStateRows':3,'validStateRows':1}
+assert quality['dateCoverage']['byHorizon']['invalid_kickoff']['states']=={'unknown':1}
+assert bad_catalog['sourceCatalog'][2]['state']==[]
+assert M['football_mapping_summary'](None) is None
+assert M['football_mapping_summary']({'sport':'football','checkedAt':'invalid','sourceCatalog':[]}) is None
+print('PASS football malformed catalog summary preserves denominator and source')

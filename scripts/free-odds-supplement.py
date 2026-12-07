@@ -893,6 +893,23 @@ TEAM_ALIASES['football'].setdefault('englandu21premierleaguecup',[]).extend([
 def football_explicit_u21_pair(row,fields):
  return all(isinstance(row.get(k),str) and re.search(r'\bU21\s*$',row[k],re.I) for k in fields)
 
+
+# Dec 7 retained future fixtures: explicit cup stages and division-specific
+# aliases. Keep MLS conference finals separate from other competitions.
+FOOTBALL_PARENT_SCOPES.update({
+ 'carabaocupquarterfinals':'englandeflcup',
+ 'scottishleaguecupfinal':'scotlandleaguecup',
+ 'mlseasternconferencefinal':'usamls',
+ 'mlswesternconferencefinal':'usamls'})
+for _scope,_groups in {
+ 'englandeflcup':[('Man City','Manchester City'),('Bradford','Bradford City'),('Bournemouth','AFC Bournemouth')],
+ 'germanybundesligaii':[('Magdeburg','1. FC Magdeburg'),('Eintracht Braunschweig','TSV Eintracht Braunschweig'),('Darmstadt','SV Darmstadt 98'),('Cottbus','Energie Cottbus'),('Heidenheim','1. FC Heidenheim 1846'),('Wolfsburg','VfL Wolfsburg')],
+ 'austriabundesliga':[('FK Austria Vienna','Austria Vienna')],
+ 'greecesuperleague1':[('AE Kifisias','Kifisia')],
+}.items():
+ TEAM_ALIASES['football'].setdefault(_scope,[]).extend(_groups)
+
+
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.
@@ -2489,13 +2506,25 @@ def football_retained_mapping_replay(doc,dist,stamp):
 
 def football_mapping_summary(doc):
  # Use the original catalogue timestamp when quota prevents another board read.
+ if not isinstance(doc,dict):return None
  catalog=doc.get('sourceCatalog')
  if doc.get('sport')!='football' or not isinstance(catalog,list) or not instant(doc.get('checkedAt')):return None
- retained=[r for r in catalog if not simulated_football(r.get('league'))]
- excluded=len(catalog)-len(retained)+len(doc.get('excludedSimulated',[]))
- states=Counter(r.get('state','unknown') for r in retained)
+ # Preserve malformed entries in the denominator as unknown rather than
+ # aborting the entire five-sport report or silently increasing coverage.
+ retained=[];malformed=0;unknown=0
+ for r in catalog:
+  if not isinstance(r,dict):
+   malformed+=1;retained.append({'state':'unknown'});continue
+  if simulated_football(r.get('league')):continue
+  state=r.get('state')
+  if not isinstance(state,str) or state not in ('matched','supplemental','review_only','unmatched'):
+   unknown+=1;r={**r,'state':'unknown'}
+  retained.append(r)
+ prior_excluded=doc.get('excludedSimulated',[])
+ excluded=len(catalog)-len(retained)+(len(prior_excluded) if isinstance(prior_excluded,list) else 0)
+ states=Counter(r['state'] for r in retained)
  return {'lineMarketAudit':doc.get('lineMarketAudit'),'dateCoverage':football_date_coverage(retained,instant(doc['checkedAt'])),'leagueGapsByHorizon':football_league_gap_summary(retained,instant(doc['checkedAt'])),'canonicalLeagueGapsByHorizon':football_league_gap_summary(retained,instant(doc['checkedAt']),canonical_only=True),'provider':'MoviOdds','sourceCheckedAt':doc['checkedAt'],'eligible':len(retained),
-         'catalogued':len(retained)+excluded,'excludedSimulated':excluded,'states':dict(states)}
+         'catalogued':len(retained)+excluded,'excludedSimulated':excluded,'states':dict(states),'catalogQuality':{'malformedRows':malformed,'unknownStateRows':unknown,'validStateRows':len(retained)-malformed-unknown}}
 
 def report_plan():
  t=now();ledger=report_ledger();month=slot(t)[:7]
