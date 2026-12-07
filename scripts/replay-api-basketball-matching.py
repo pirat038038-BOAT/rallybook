@@ -37,6 +37,7 @@ def replay(day,baseline=None):
         r=by_id[sid];candidates=canonical_by_id.get(target,[])
         return {'sourceId':sid,'priorCanonicalId':target,'sourceStatus':r.get('sourceStatus'),'sourceScore':r.get('score'),'sourceStart':r.get('start'),'resolverReason':reasons.get(sid) or 'no_explicit_resolver_reason','canonicalCount':len(candidates),'canonicalCandidates':[{k:c.get(k) for k in ('id','status','score','start','competition','gender','sourceConflicts')} for c in candidates[:3]]}
     result['snapshotLossEvidence']=[loss_evidence(sid,prior[sid]) for sid in sorted(prior.keys()-new.keys())[:50]]
+    result['snapshotLossAudit']=snapshot_loss_audit(prior,new,src['matches'],can['matches'],reasons)
     # Separate coverage by lifecycle; a live-state mismatch must not
     # be hidden by a high scheduled-fixture match rate.
     result['coverageByLifecycle']=coverage_breakdown(source,new,lambda row:str(row.get('status') or 'unknown'))
@@ -70,6 +71,41 @@ def replay(day,baseline=None):
         result['controlledComparison']['changedEvidence']=[{'sourceId':sid,'beforeCanonicalId':old[sid][0],'afterCanonicalId':current[sid][0],'beforeReversed':old[sid][1],'afterReversed':current[sid][1]} for sid in changed[:50]]
 
     return result
+def snapshot_loss_audit(prior,current,source_rows,canonical_rows,reasons):
+    """Review all lost retained links; never re-enable a stale identity.
+    Lifecycle divergence is an observed condition, not proof of causation.
+    """
+    source_by_id={};canonical_by_id={}
+    for row in source_rows:source_by_id.setdefault(row.get('sourceMatchId'),[]).append(row)
+    for row in canonical_rows:canonical_by_id.setdefault(row.get('id'),[]).append(row)
+    counts=Counter();pairs=Counter();scopes={}
+    lost=sorted(prior.keys()-current.keys())
+    live={'Q1','Q2','Q3','Q4','HT','OT','BT','LIVE'}
+    for sid in lost:
+        sr=source_by_id.get(sid,[]);cr=canonical_by_id.get(prior[sid],[])
+        source=sr[0] if len(sr)==1 else {};canonical=cr[0] if len(cr)==1 else {}
+        ss=str(source.get('sourceStatus') or 'unknown');cs=str(canonical.get('status') or 'unknown')
+        pairs[(ss,cs)]+=1
+        if len(sr)!=1:why='source_missing_or_duplicate'
+        elif not cr:why='canonical_missing'
+        elif len(cr)!=1:why='canonical_duplicate'
+        elif canonical.get('sourceConflicts'):why='canonical_conflict'
+        elif ss=='NS' and cs=='completed':why='scheduled_source_completed_canonical'
+        elif ss in live and cs=='completed':why='live_source_completed_canonical'
+        elif ss in ('FT','AOT') and cs in ('scheduled','live'):why='final_source_nonfinal_canonical'
+        elif (ss=='NS' and cs=='live') or (ss in live and cs=='scheduled'):why='scheduled_live_divergence'
+        elif ss in ('CANC','POST') or cs in ('cancelled','canceled','postponed'):why='cancelled_or_postponed_review'
+        elif reasons.get(sid):why='explicit_resolver_rejection'
+        else:why='other_unresolved'
+        counts[why]+=1
+        group={'116':'NCAA Men','423':'NCAA Women'}.get(source.get('leagueId'),'International' if source else 'unknown')
+        scopes.setdefault(group,Counter())[why]+=1
+    return {'reviewOnly':True,'basis':'all_prior_links_missing_in_current_replay','lostLinks':len(lost),
+            'counts':dict(sorted(counts.items())),
+            'lifecyclePairs':[{'sourceStatus':a,'canonicalStatus':b,'count':n} for (a,b),n in sorted(pairs.items())],
+            'byGroup':{k:dict(sorted(v.items())) for k,v in sorted(scopes.items())},
+            'countsReconciled':sum(counts.values())==sum(pairs.values())==len(lost)}
+
 def coverage_breakdown(source,links,group):
     totals={}
     for row in source:
@@ -336,6 +372,19 @@ def self_test():
     print('PASS matched result field audit: orientation, missing fields and conflicts')
 
 
+    old_links={str(i):'c'+str(i) for i in range(60)}
+    src=[{'sourceMatchId':str(i),'sourceStatus':'NS','leagueId':'116'} for i in range(60)]
+    canon=[{'id':'c'+str(i),'status':'completed'} for i in range(59)]
+    loss=snapshot_loss_audit(old_links,{'0':'c0'},src,canon,{})
+    assert loss['lostLinks']==59 and loss['countsReconciled']
+    assert loss['counts']=={'canonical_missing':1,'scheduled_source_completed_canonical':58}
+    assert loss['byGroup']['NCAA Men']==loss['counts']
+    assert snapshot_loss_audit({'1':'c1'},{},src,canon+[canon[1]],{})['counts']=={'canonical_duplicate':1}
+    assert snapshot_loss_audit({'1':'c1'},{},src,[{**canon[1],'sourceConflicts':['test']}],{})['counts']=={'canonical_conflict':1}
+    assert snapshot_loss_audit({'1':'c1'},{},[{**src[1],'sourceStatus':'FT'}],[{**canon[1],'status':'scheduled'}],{})['counts']=={'final_source_nonfinal_canonical':1}
+    assert snapshot_loss_audit({'1':'c1'},{},src,[{**canon[1],'status':'scheduled'}],{'1':'test'})['counts']=={'explicit_resolver_rejection':1}
+    assert snapshot_loss_audit({}, {}, [], [], {})['countsReconciled']
+    print('PASS snapshot loss audit: full denominator, lifecycle and conflict isolation')
     print('PASS replay coverage breakdown and fingerprints')
 
 if __name__=='__main__':
