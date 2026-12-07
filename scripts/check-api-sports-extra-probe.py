@@ -502,3 +502,54 @@ with tempfile.TemporaryDirectory() as tmp:
   assert 'teams' in report['metadataBackoff']
 assert M['CAP']==2 and M['PUBLIC_DAY_CAP']==48
 print('PASS distinct metadata endpoint denial backoff, success reset, independent endpoint scopes and no extra requests')
+
+# Invalid /games response with confirmed free quota: short per-date cooldown.
+# Never reinterpret it as missing fixtures or a permanent entitlement denial.
+t=dt.datetime.fromisoformat('2026-12-07T08:20:00+07:00')
+today='2026-12-07';tomorrow='2026-12-08'
+bs={today:[bb('one',today)],tomorrow:[bb('two',tomorrow)]}
+weights={today:{'one':8},tomorrow:{'two':8}}
+entry={'reason':M['GAMES_DATE_ERROR'],'checkedAt':t.isoformat()}
+state={tomorrow:entry}
+assert M['choose_games_date'](P,bs,weights,t,{})==tomorrow
+assert M['choose_games_date'](P,bs,weights,t,M['games_date_backoff'](state,t))==today
+assert M['choose_games_date'](P,bs,weights,t,{today:entry,tomorrow:entry}) is None
+assert M['choose_games_date'](P,{}, {},t,{today:entry})==tomorrow
+assert M['games_date_backoff'](state,t+dt.timedelta(hours=3))=={}
+assert M['games_date_backoff'](state,t-dt.timedelta(seconds=1))=={}
+late=t.replace(hour=23)
+assert M['games_date_backoff']({tomorrow:dict(entry,checkedAt=late.isoformat())},late+dt.timedelta(hours=1))=={}
+assert M['games_date_backoff']({tomorrow:{'reason':'provider_plan_restricted','checkedAt':t.isoformat()}},t)=={}
+with tempfile.TemporaryDirectory() as tmp:
+ root=pathlib.Path(tmp);cool=root/'cooldown.json'
+ gg=M['fetch_basketball_games'].__globals__;calls=[]
+ def failed(sport,path,params,report,day):
+  calls.append(params['date']);report['requests']+=1
+  report.setdefault('quotaChecks',[]).append({'endpoint':'/games','limit':'free_100','remaining':'valid'})
+  raise M['Stop'](M['GAMES_DATE_ERROR'])
+ with _patch.dict(gg,{'now':lambda:t,'fetch':failed,'BASKETBALL_GAMES_DATE_COOLDOWN':cool}):
+  report={'requests':0}
+  try:M['fetch_basketball_games'](tomorrow,report,t.date().isoformat())
+  except M['Stop'] as e:assert str(e)==M['GAMES_DATE_ERROR']
+  else:raise AssertionError('invalid response accepted')
+  assert report['requests']==1 and report['gamesDateFailure']['date']==tomorrow
+  assert M['read_games_date_backoff'](t)==state and calls==[tomorrow]
+  report={'requests':0}
+  try:M['fetch_basketball_games'](tomorrow,report,t.date().isoformat())
+  except M['Stop'] as e:assert str(e)=='games_date_cooldown'
+  else:raise AssertionError('blocked date requested')
+  assert report['requests']==0 and calls==[tomorrow]
+  def success(sport,path,params,report,day):
+   calls.append(params['date']);report['requests']+=1;return []
+  with _patch.dict(gg,{'fetch':success}):
+   assert M['fetch_basketball_games'](today,report,t.date().isoformat())==[]
+   assert report['requests']==1 and calls==[tomorrow,today]
+  def denied(sport,path,params,report,day):
+   report['requests']+=1;raise M['Stop']('http_429')
+  with _patch.dict(gg,{'fetch':denied}):
+   prior=cool.read_bytes()
+   try:M['fetch_basketball_games'](today,{'requests':0},t.date().isoformat())
+   except M['Stop'] as e:assert str(e)=='http_429'
+   assert cool.read_bytes()==prior
+assert M['CAP']==2 and M['PUBLIC_DAY_CAP']==48
+print('PASS basketball date-scoped invalid games backoff, alternate date selection, midnight expiry and quota isolation')
