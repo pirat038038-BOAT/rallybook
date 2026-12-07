@@ -184,3 +184,28 @@ assert not D([],boundary)
 for row in daily:
  assert sum(row[k] for k in ('okOnly','partialOrMixed','failedOnly','deferredOrUnconfigured'))==row['snapshots']
 print('PASS: seven local calendar dates, source/sport isolation, status counts and missing-day handling')
+
+# Compare each scope independently; no worldwide coverage or union estimate.
+C=P['coverage_comparison']
+scope_day=now.astimezone(P['TZ']).date().isoformat()
+def scope(provider,status,**kw):return dict(provider=provider,status=status,date=scope_day,**kw)
+comparison={'sports':{'basketball':{'lastAttemptAt':now.isoformat(),'sources':[
+ scope('ESPN','ok',feed='basketball/nba',events=10,accepted=10),
+ scope('ESPN','partial',feed='basketball/wnba',events=5,accepted=4),
+ scope('ESPN','ok',feed='basketball/mens-college-basketball',events=0,accepted=0),
+ scope('ESPN','ok',feed='private-value',events=3,accepted=3),
+ scope('Scores24','ok',matches=0),scope('Betapilive','deferred',matches=0),
+ scope('SportsAPI','partial',matches=2),scope('SportsAPI','partial',matches=3)]},
+ 'tennis':T(idx,rec,now)}}
+result=C(comparison,now)
+by={(x['provider'],x['scope']):x for x in result}
+assert by['ESPN','basketball/nba']['acceptedPercent']==100
+assert by['ESPN','basketball/wnba']['acceptedPercent']==80
+assert by['ESPN','basketball/mens-college-basketball']['acceptedPercent'] is None
+assert by['Scores24','dated_board']['acceptedRows']==0 and by['Scores24','dated_board']['observedRawRows'] is None
+assert by['Betapilive','dated_board']['acceptedRows'] is None
+assert by['SportsAPI','dated_board']['status']=='conflicting_reports' and by['SportsAPI','dated_board']['acceptedRows'] is None
+assert by['TennisExplorer listing','source_date_listing']['acceptedPercent']==100
+assert 'private-value' not in json.dumps(result)
+assert not C({'sports':{'badminton':{'lastAttemptAt':(now+dt.timedelta(seconds=1)).isoformat(),'sources':[scope('Scores24','ok',matches=1)]}}},now)
+print('PASS: independent source scopes, observed-only denominators, true zero versus missing, conflicts and tennis listing counts')

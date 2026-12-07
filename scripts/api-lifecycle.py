@@ -92,7 +92,7 @@ def tennis_board(index,reconciliation,now):
   if not isinstance(pages,list) or not isinstance(failures,list):return {}
   success=[p for p in pages if isinstance(p,dict) and p.get('url')==url]
   failed=[p for p in failures if isinstance(p,dict) and p.get('url')==url]
-  states=[]
+  states=[];counts=[]
   for p in success:
    try:
     raw=p['rawMatches'];n=p['matches'];checked=instant(p['checkedAt'])
@@ -101,13 +101,56 @@ def tennis_board(index,reconciliation,now):
         or type(raw) is not int or type(n) is not int or not 0<=n<=raw or raw<=0
         or not isinstance(digest,str) or len(digest)!=64 or any(c not in '0123456789abcdef' for c in digest)):
      raise ValueError()
-    states.append('ok' if n==raw else 'partial')
+    states.append('ok' if n==raw else 'partial');counts.append((n,raw))
    except (KeyError,ValueError,TypeError,OverflowError):states.append('failed')
   if failed:states.append('failed')
   if not states:return {}
-  return {'lastAttemptAt':started.isoformat(),
+  result={'lastAttemptAt':started.isoformat(),
           'sources':[{'provider':'TennisExplorer listing','date':day.isoformat(),'status':v} for v in sorted(set(states))]}
+  if len(set(counts))==1 and len(set(states))==1 and states[0] in ('ok','partial'):
+   result['listingCounts']={'accepted':counts[0][0],'rawMatches':counts[0][1]}
+  return result
  except (KeyError,ValueError,TypeError,AttributeError,OverflowError):return {}
+
+# Counts represent the individual reported scope, not disjoint match sets.
+# Never sum overlapping provider or ESPN feed counts.
+FEEDS={'football':('soccer/all',),'basketball':('basketball/nba','basketball/wnba','basketball/mens-college-basketball','basketball/womens-college-basketball'),'volleyball':('volleyball/womens-college-volleyball','volleyball/mens-college-volleyball')}
+def count_value(v):
+ return v if type(v) is int and v>=0 else None
+def coverage_comparison(board,now):
+ out=[]
+ for sport in FALLBACK:
+  meta=board.get('sports',{}).get(sport,{})
+  try:
+   at=instant(meta.get('lastAttemptAt'))
+   if at>now:continue
+   day=at.astimezone(TZ).date().isoformat()
+  except (ValueError,TypeError,OverflowError):continue
+  groups={}
+  for src in meta.get('sources',[]):
+   if not isinstance(src,dict) or src.get('date')!=day:continue
+   provider=src.get('provider')
+   if provider not in ('ESPN','Scores24','Betapilive','SportsAPI','TennisExplorer listing'):continue
+   feed=src.get('feed') if provider=='ESPN' else 'source_date_listing' if provider=='TennisExplorer listing' else 'dated_board'
+   if provider=='ESPN' and feed not in FEEDS.get(sport,()):continue
+   state=src.get('status')
+   if state not in SOURCE_STATES:continue
+   accepted=raw=None
+   if provider=='TennisExplorer listing' and isinstance(meta.get('listingCounts'),dict):src={**src,**meta['listingCounts']}
+   if state in ('ok','partial'):
+    accepted=count_value(src.get('accepted') if provider in ('ESPN','TennisExplorer listing') else src.get('matches'))
+    # Only explicit observed raw counts; advertised totals are not
+    # necessarily observed records or a complete competition denominator.
+    raw=count_value(src.get('events') if provider=='ESPN' else src.get('rawMatches') if provider=='TennisExplorer listing' else None)
+    if raw is not None and accepted is not None and accepted>raw:accepted=raw=None
+   groups.setdefault((provider,feed),[]).append((state,accepted,raw))
+  for (provider,feed),observations in sorted(groups.items()):
+   distinct=set(observations)
+   state,accepted,raw=observations[0] if len(distinct)==1 else ('conflicting_reports',None,None)
+   out.append({'sport':sport,'provider':provider,'scope':feed,'date':day,'snapshotAt':at.isoformat(),
+      'status':state,'acceptedRows':accepted,'observedRawRows':raw,
+      'acceptedPercent':round(100*accepted/raw,2) if raw and accepted is not None else None})
+ return out
 
 def build_report(rows,board,now):
  # Only known provider names and enumerated statuses from public snapshots.
@@ -323,6 +366,7 @@ def write_report(rows,now,root=ROOT):
  report['sourceHistorySummary']=history_summary(report['sourceHistory'])
  report['sourceRecoverySummary']=recovery_summary(report['sourceHistory'],now)
  report['sourcePerformanceDaily']=performance_by_day(report['sourceHistory'],now)
+ report['sourceCoverageComparison']=coverage_comparison(board,now)
  report['sourceHistoryBasis']='observed dated board snapshots, not individual requests or uptime; last 7 days, up to 168 samples per sport'
  tmp=dest.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n');tmp.replace(dest)
  return report
