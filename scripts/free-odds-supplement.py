@@ -2236,14 +2236,16 @@ def football_retained_mapping_replay(doc,dist,stamp):
  checked=instant(doc.get('checkedAt')) if isinstance(doc,dict) else None
  if not isinstance(catalog,list) or not checked or checked>stamp:return None
  base=checked.astimezone(TZ).date();current=stamp.astimezone(TZ).date()
- sources=[];original={};dates=set();context_rows=0;context_fields=Counter()
+ sources=[];original={};dates=set();context_rows=0;context_fields=Counter();excluded=Counter()
  for e in catalog:
-  if not isinstance(e,dict) or simulated_football(e.get('league')):continue
+  if not isinstance(e,dict):excluded['malformed_row']+=1;continue
+  if simulated_football(e.get('league')):excluded['simulated']+=1;continue
   sid=e.get('sourceMatchId');t=instant(e.get('kickoffUtc'))
-  if not isinstance(sid,str) or not sid or not t:continue
+  if not isinstance(sid,str) or not sid.strip():excluded['missing_source_id']+=1;continue
+  if not t:excluded['invalid_kickoff']+=1;continue
   day=t.astimezone(TZ).date()
-  if not -1<=(day-base).days<=120 or not -1<=(day-current).days<=120:continue
-  if not all(isinstance(e.get(k),str) and e[k] for k in ('home','away','league')):continue
+  if not -1<=(day-base).days<=120 or not -1<=(day-current).days<=120:excluded['outside_replay_window']+=1;continue
+  if not all(isinstance(e.get(k),str) and e[k].strip() for k in ('home','away','league')):excluded['missing_identity_fields']+=1;continue
   ctx=e.get('sourceContext')
   fields=football_source_context(ctx) if isinstance(ctx,dict) else {}
   if fields:context_rows+=1
@@ -2325,7 +2327,15 @@ def football_retained_mapping_replay(doc,dist,stamp):
  retained=[e for e in catalog if isinstance(e,dict) and not simulated_football(e.get('league'))]
  states=Counter(e.get('state') for e in retained)
  scenario=None
- if len(valid)==len(retained)==len(original) and set(states)<= {'matched','supplemental','review_only','unmatched'} and retained:
+ # Explain denominator failures with bounded labels only. Malformed rows
+ # are not silently dropped from an otherwise successful projection.
+ blockers=[]
+ if not retained:blockers.append('no_eligible_rows')
+ if excluded['malformed_row']:blockers.append('malformed_catalog_rows')
+ if len(valid)!=len(retained):blockers.append('eligible_rows_not_replayed')
+ if len(valid)!=len(original):blockers.append('duplicate_source_ids')
+ if not set(states)<= {'matched','supplemental','review_only','unmatched'}:blockers.append('unknown_source_state')
+ if not blockers:
   baseline=states['matched']+states['supplemental'];stable=transitions['sameCanonicalId'];gain=counts['previouslyUnresolvedCandidate'];projected=stable+states['supplemental']+gain
   target=(80*len(retained)+99)//100
   scenario={'sourceRows':len(retained),'baselineCombined':baseline,'stableCanonical':stable,'retainedSupplemental':states['supplemental'],'newCandidates':gain,'priorCanonicalNeedsReview':states['matched']-stable,'scenarioCombined':projected,'targetCount':target,'gapTo80':max(0,target-projected),'mode':'conditional_identity_only'}
@@ -2338,7 +2348,7 @@ def football_retained_mapping_replay(doc,dist,stamp):
   'duplicateReviewPriorities':dict(duplicate_review),'duplicateProviderGroups':dict(duplicate_pairs.most_common(20)),
   'duplicateByLeague':dict(duplicate_leagues.most_common(30)),
   'duplicateReviewByDate':[{'date':d,'total':sum(c.values()),'priorities':dict(c)} for d,c in sorted(duplicate_dates.items())],
-  'combinedIdentityScenario':scenario,'unresolvedDateInventory':[{ 'date':d,**dict(v)} for d,v in sorted(date_gaps.items())],
+  'combinedIdentityScenario':scenario,'replayDenominatorAudit':{'catalogRows':len(catalog),'eligibleRows':len(retained),'replayedRows':len(valid),'uniqueSourceIds':len(original),'excludedRows':dict(excluded),'scenarioBlockers':blockers},'unresolvedDateInventory':[{ 'date':d,**dict(v)} for d,v in sorted(date_gaps.items())],
   'unresolvedReasonsByDate':[{'date':d,'total':sum(c.values()),'reasons':dict(c)} for d,c in sorted(date_reasons.items())],
   'dateInventoryScope':'previously unmatched or review-only source rows still unbound; same-date file presence only'}
 
