@@ -5,7 +5,7 @@ participantKey may be empty until a provider-to-BWF identity is verified.
 This is an offline importer, not a scraper. Supply only authorized BWF exports;
 manual CSV imports use the same source, date and identity checks as the inbox.
 """
-import argparse,csv,datetime as dt,json,pathlib,re
+import argparse,csv,datetime as dt,hashlib,json,pathlib,re
 from urllib.parse import urlparse
 DISCIPLINES={'MS','WS','MD','WD','XD'}
 ROOT=pathlib.Path(__file__).resolve().parents[1]
@@ -74,33 +74,64 @@ def approved_observation(raw,today):
   expected={'MS':('men','singles'),'WS':('women','singles'),'MD':('men','doubles'),'WD':('women','doubles'),'XD':('mixed','doubles')}[r['discipline']]
   if not provider or not ident or (gender,discipline)!=expected:raise ValueError('Binding category mismatch')
  return r
-def ingest_exports(today,folder=EXPORTS,store=STORE):
- try:rows=read(store)
+def ingest_exports(today,folder=EXPORTS,store=STORE,*,limit=100):
+ """Incremental automatic import. Durable receipts and rows commit together.
+ New filenames first, then round-robin previously seen files. Unchanged
+ accepted content is not parsed or merged again. Changed content is checked;
+ rejected content remains eligible for later checks, not a blocking queue.
+ """
+ if type(limit) is not int or not 1<=limit<=100:raise ValueError('Invalid batch limit')
+ try:
+  rows=read(store)
+  doc=json.loads(store.read_text(encoding='utf-8')) if store.exists() else {}
+  old=doc.get('inboxReceipts',{})
+  if not isinstance(old,dict):raise ValueError('Invalid inbox receipts')
+  for name,r in old.items():
+   if not isinstance(name,str) or not isinstance(r,dict) or r.get('status') not in ('accepted','rejected') or type(r.get('sequence')) is not int or r['sequence']<1 or (r.get('sha256') is not None and not re.fullmatch(r'[0-9a-f]{64}',r['sha256'])):raise ValueError('Invalid inbox receipt')
  except (OSError,ValueError,TypeError,KeyError,AttributeError) as e:
   return [],{'status':'failed','files':0,'acceptedFiles':0,'rejected':[{'file':store.name,'reason':'Stored ranking archive invalid: '+type(e).__name__}],'newObservations':0,'storedObservations':None}
  existing=rows
- report={'status':'not_configured','files':0,'acceptedFiles':0,'rejected':[],'newObservations':0,'storedObservations':len(rows)}
+ report={'status':'not_configured','files':0,'acceptedFiles':0,'rejected':[],'newObservations':0,'storedObservations':len(rows),
+  'checkedFiles':0,'unchangedFiles':0,'pendingNewFiles':0,'deferredRecheckFiles':0,'mode':'incremental_inbox'}
  if not folder.exists():return rows,report
- files=sorted(folder.glob('*.json'));report['files']=len(files);before=len(rows)
- for p in files[:100]:
+ files=sorted(folder.glob('*.json'));report['files']=len(files)
+ if not files:return rows,report
+ # Previously accepted receipts are valid only for the exact archive
+ # written in the same transaction. Ordinary manual writes drop receipts
+ # and therefore trigger a safe rescan.
+ receipts={p.name:old[p.name] for p in files if p.name in old}
+ seq=max((r['sequence'] for r in old.values()),default=0)
+ ordered=sorted(files,key=lambda p:(p.name in receipts,receipts.get(p.name,{}).get('sequence',0),p.name))
+ for p in ordered[:limit]:
+  seq+=1;report['checkedFiles']+=1;digest=None
   try:
-   if p.is_symlink() or p.stat().st_size>5*1024*1024:raise ValueError('Invalid export size or path')
-   payload=json.loads(p.read_text(encoding='utf-8-sig'))
-   if payload.get('schema')!=1 or payload.get('authorized') is not True or not isinstance(payload.get('rows'),list):raise ValueError('Missing approved ranking export schema')
-   incoming=[]
-   if not payload['rows']:raise ValueError('Empty approved export')
-   for raw in payload['rows']:
-    r=approved_observation(raw,today)
-    incoming.append(r)
-   # Conflicts reject the entire export: never rewrite an older verified snapshot.
-   rows=combine(rows+incoming);report['acceptedFiles']+=1
+   if p.is_symlink() or not p.is_file() or p.stat().st_size>5*1024*1024:raise ValueError('Invalid export size or path')
+   with p.open('rb') as stream:raw=stream.read(5*1024*1024+1)
+   if len(raw)>5*1024*1024:raise ValueError('Invalid export size')
+   digest=hashlib.sha256(raw).hexdigest()
+   prior=receipts.get(p.name,{})
+   if prior.get('status')=='accepted' and prior.get('sha256')==digest:
+    report['unchangedFiles']+=1
+   else:
+    payload=json.loads(raw.decode('utf-8-sig'))
+    if payload.get('schema')!=1 or payload.get('authorized') is not True or not isinstance(payload.get('rows'),list) or not payload['rows']:raise ValueError('Missing or empty approved ranking export')
+    incoming=[approved_observation(r,today) for r in payload['rows']]
+    rows=combine(rows+incoming)
+   receipts[p.name]={'status':'accepted','sha256':digest,'sequence':seq}
   except (OSError,ValueError,TypeError,KeyError,AttributeError) as e:
-   report['rejected'].append({'file':p.name,'reason':type(e).__name__})
- if len(files)>100:report['rejected'].append({'file':'inbox','reason':'Export count limit exceeded'})
- report.update(status='partial' if report['rejected'] and report['acceptedFiles'] else 'failed' if report['rejected'] else 'ok' if files else 'not_configured',newObservations=len(rows)-before,storedObservations=len(rows))
- if rows!=existing:
-  store.parent.mkdir(parents=True,exist_ok=True);tmp=store.with_suffix('.tmp')
-  tmp.write_text(json.dumps({'rows':rows},ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf-8');tmp.replace(store)
+   receipts[p.name]={'status':'rejected','sha256':digest,'sequence':seq,'reason':type(e).__name__}
+ report['acceptedFiles']=sum(r['status']=='accepted' for r in receipts.values())
+ report['rejected']=[{'file':name,'reason':r.get('reason','Invalid export')} for name,r in sorted(receipts.items()) if r['status']=='rejected']
+ report['pendingNewFiles']=len(files)-len(receipts)
+ report['deferredRecheckFiles']=max(0,len(files)-report['checkedFiles']-report['pendingNewFiles'])
+ report.update(status='partial' if report['pendingNewFiles'] or (report['rejected'] and report['acceptedFiles']) else 'failed' if report['rejected'] else 'ok',
+  newObservations=len(rows)-len(existing),storedObservations=len(rows))
+ # A receipt is a previous check, not a claim that every file was
+ # reread this hour. Persist receipt rotation even if no new rows arrive.
+ if rows!=existing or receipts!=old:
+  store.parent.mkdir(parents=True,exist_ok=True)
+  tmp=store.with_suffix('.tmp')
+  tmp.write_text(json.dumps({'rows':rows,'inboxReceipts':receipts},ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf-8');tmp.replace(store)
  return rows,report
 
 def ranking_health(rows,today):
