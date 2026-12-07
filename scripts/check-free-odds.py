@@ -3169,3 +3169,27 @@ with tempfile.TemporaryDirectory() as tmp:
  once=h.read_bytes();assert bridge(doc,dist,stamp,True)['newRecords']==0 and h.read_bytes()==once
  assert p.read_bytes()==primary_bytes and doc==original
 print('PASS automatic retained football history recovery across midnight with idempotence and identity guards')
+
+# Verified mapping memory never grants permission to publish a stale link.
+mem=M['volleyball_mapping_memory']; t=M['instant']('2026-12-07T08:00:00Z')
+source=dict(id='memory-1',home='A',away='B',league='Italy A2',kickoff_utc='2026-12-08T15:00:00Z')
+row=dict(id='canonical-1',a='A',b='B',competition='Italy Serie A2',start='2026-12-08T15:00:00Z',_movioddsReversed=False)
+links={'memory-1':row}
+def observe(previous,valid,links,errors,stamp):return mem({'mappingMemory':previous},valid,links,errors,stamp)
+first=observe({},[source],links,{},t)
+assert first['stateCounts']=={'verified_new':1}
+assert observe(first,[source],links,{},t)['entries']['memory-1']['verifiedObservations']==1
+second=observe(first,[source],links,{},t+dt.timedelta(hours=1))
+assert second['entries']['memory-1']['verifiedObservations']==2 and second['stateCounts']=={'revalidated':1}
+assert second['entries']['memory-1']['firstVerifiedAt']==t.isoformat()
+missing=observe(second,[],{},{},t+dt.timedelta(hours=2))
+assert missing['stateCounts']=={'not_returned':1}
+blocked=observe(second,[source],{}, {'memory-1':'conflict'},t+dt.timedelta(hours=2))
+assert blocked['stateCounts']=={'needs_revalidation':1} and blocked['entries']['memory-1']['reason']=='conflict'
+assert not observe(second,[source,source],{}, {},t+dt.timedelta(hours=2))['entries']
+assert not observe(second,[dict(source,home='Other')],{}, {},t+dt.timedelta(hours=2))['entries']
+changed=observe(second,[source],{'memory-1':dict(row,id='canonical-2')},{},t+dt.timedelta(hours=2))
+assert changed['entries']['memory-1']['verifiedObservations']==1
+assert not observe(second,[],{},{},t+dt.timedelta(days=8))['entries']
+assert not observe({'entries':{'bad':None}},[],{},{},t)['entries']
+print('PASS volleyball verified mapping memory, independent revalidation, duplicate quarantine and expiry')
