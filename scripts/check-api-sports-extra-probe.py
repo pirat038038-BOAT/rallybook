@@ -553,3 +553,41 @@ with tempfile.TemporaryDirectory() as tmp:
    assert cool.read_bytes()==prior
 assert M['CAP']==2 and M['PUBLIC_DAY_CAP']==48
 print('PASS basketball date-scoped invalid games backoff, alternate date selection, midnight expiry and quota isolation')
+
+# Distinguish the actual upstream failure shape without recording provider text,
+# arbitrary keys or payloads. Preserve all existing stop/quota behavior.
+for payload,expected in [
+ ([], 'envelope_not_object'),
+ ({'errors':{'date':'private message'},'response':[]},'provider_error_date'),
+ ({'errors':{'requests':'private message'},'response':[]},'provider_error_requests'),
+ ({'errors':{'token':'private message'},'response':[]},'provider_error_token'),
+ ({'errors':{'private unknown key':'private message'},'response':[]},'provider_error_multiple_or_unknown'),
+ ({'errors':{'date':'private message','timezone':'private message'},'response':[]},'provider_error_multiple_or_unknown'),
+ ({'errors':['private message'],'response':[]},'provider_error_list'),
+ ({'errors':'private message','response':[]},'provider_error_other'),
+ ({'errors':[],'response':{}},'response_not_list'),
+ ({'errors':[],'response':[]},None),
+]:
+ assert M['basketball_games_response_issue'](payload)==expected
+class _QuotaReply(_Reply):
+ def __init__(self,payload):
+  super().__init__(payload)
+  self.headers={'x-ratelimit-requests-limit':'100','x-ratelimit-requests-remaining':'99'}
+class _QuotaOpener(_Opener):
+ def open(self,*args,**kwargs):return _QuotaReply(self.payload)
+for sport,path,payload,reason,issue in [
+ ('basketball','/games',{'errors':{'date':'private message'},'response':[]},'provider_error_or_invalid_schema','provider_error_date'),
+ ('basketball','/games',{'errors':{'plan':'private message'},'response':[]},'provider_plan_restricted','provider_error_plan'),
+ ('basketball','/games',{'errors':[],'response':{}},'provider_error_or_invalid_schema','response_not_list'),
+ ('volleyball','/games',{'errors':{'date':'private message'},'response':[]},'provider_error_or_invalid_schema',None),
+ ('basketball','/odds',{'errors':{'date':'private message'},'response':[]},'provider_error_or_invalid_schema',None),
+]:
+ report={'requests':0,'mode':'approved_supplement','reservedHour':'2026-12-01T10'}
+ with _patch.dict(fg,{'now':lambda:cstamp}),_patch.dict(os.environ,{'API_SPORTS_FREE_KEY':'offline-test'}),_patch.object(fg['urllib'].request,'build_opener',return_value=_QuotaOpener(payload)):
+  try:M['fetch'](sport,path,{},report,'2026-12-01')
+  except M['Stop'] as e:assert str(e)==reason
+  else:raise AssertionError('invalid response accepted')
+ assert report['requests']==1 and report['remaining']==99
+ assert report.get('gamesResponseIssue')==issue
+ assert 'private message' not in _json.dumps(report)
+print('PASS basketball games error category diagnostics, no raw provider messages, unchanged denial/quota behavior')
