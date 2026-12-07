@@ -223,6 +223,40 @@ def history_summary(samples):
    else:row['partialOrMixed']+=1
  return sorted(groups.values(),key=lambda v:(v['sport'],v['provider']))
 
+def recovery_summary(samples,now):
+ # Report observed failure/recovery transitions, not continuous uptime.
+ # Deferred, absent and mixed snapshots cannot establish a recovery.
+ groups={}
+ for sample in sorted(samples,key=lambda s:s['sourceSnapshotAt']):
+  for entry in sample['todaySourceReports']:
+   key=(sample['sport'],entry['name'])
+   row=groups.setdefault(key,{'sport':key[0],'provider':key[1],
+      'failureEpisodes':0,'observedRecoveries':0,'openFailure':False,
+      'lastFailureAt':None,'lastRecoveryAt':None,'failureEpisodeStartedAt':None,
+      'lastSuccessfulAt':None,'lastSnapshotAt':None,'lastStates':[]})
+   at=sample['sourceSnapshotAt'];states=set(entry['states'])
+   row.update(lastSnapshotAt=at,lastStates=entry['states'])
+   if states=={'failed'}:
+    row['lastFailureAt']=at
+    if not row['openFailure']:
+     row.update(openFailure=True,failureEpisodeStartedAt=at)
+     row['failureEpisodes']+=1
+   elif states=={'ok'}:
+    row['lastSuccessfulAt']=at
+    if row['openFailure']:
+     row['observedRecoveries']+=1
+     row.update(openFailure=False,lastRecoveryAt=at,failureEpisodeStartedAt=None)
+ for row in groups.values():
+  age=(now-instant(row['lastSnapshotAt'])).total_seconds()
+  row['snapshotAgeMinutes']=max(0,int(age//60))
+  row['stale']=age>7200
+  if row['stale']:state='stale_observation'
+  elif row['openFailure']:state='recovery_unconfirmed'
+  elif row['lastStates']==['ok']:state='observed_ok'
+  else:state='not_fully_verified'
+  row['monitorStatus']=state
+ return sorted(groups.values(),key=lambda r:(not r['openFailure'],not r['stale'],r['sport'],r['provider']))
+
 def write_report(rows,now,root=ROOT):
  try:board=json.loads((root/'dist/sports-daily/index.json').read_text())
  except (OSError,ValueError):board={}
@@ -255,6 +289,7 @@ def write_report(rows,now,root=ROOT):
  except (OSError,ValueError):previous={}
  report['sourceHistory']=source_history(previous,report,now)
  report['sourceHistorySummary']=history_summary(report['sourceHistory'])
+ report['sourceRecoverySummary']=recovery_summary(report['sourceHistory'],now)
  report['sourceHistoryBasis']='observed dated board snapshots, not individual requests or uptime; last 7 days, up to 168 samples per sport'
  tmp=dest.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n');tmp.replace(dest)
  return report
