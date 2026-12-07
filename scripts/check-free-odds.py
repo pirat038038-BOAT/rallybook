@@ -2834,3 +2834,40 @@ for i,(league,h,a,competition,x,y,kick) in enumerate([
  if league=='Netherlands Eerste Divisie':
   assert not bind_overnight([{**r,'competition':'Eredivisie'}])
 print('PASS eleven remaining exact-kickoff Dec 7 football review pairs and scope guards')
+
+# Retained future board: explicit stage scope and participant variants.
+for i,(league,h,a,competition,x,y,day,kick) in enumerate([
+ ('Jamaica Premier League','Molynes United FC','Humble Lions','Jamaica. National Premier League','Molynes United','Humble Lions','07','22:05'),
+ ('South Africa Premier','Siwelele FC','Durban City','South African Premiership','Siwelele','Durban City','08','17:30'),
+ ('AFC Champions League Elite','Al Gharafa','Al-Nassr Riyadh','AFC Champions League Elite, West Region','Al-Gharafa','Al Nassr','08','16:00'),
+ ('AFC Champions League Elite','Al Ahli Jeddah','Shabab Al Ahli Dubai','AFC Champions League Elite, West Region','Al Ahli','Shabab Al Ahli','08','18:15'),
+ ('England National League','Boreham Wood','Sutton Utd','National League','Boreham Wood','Sutton United','08','19:00'),
+ ('England National League','Aldershot','Altrincham','National League','Aldershot Town','Altrincham','08','19:45'),
+ ('England National League','Hartlepool','Forest Green','National League','Hartlepool United','Forest Green Rovers','08','19:45'),
+ ('England National League','Kidderminster','Carlisle','National League','Kidderminster Harriers','Carlisle United','08','19:45'),
+ ('England Championship','Blackburn','Norwich','EFL Championship','Blackburn Rovers','Norwich City','08','19:45'),
+ ('England Championship','Millwall','Sheff Utd','EFL Championship','Millwall','Sheffield United','08','19:45'),
+ ('England Championship','Wrexham','Charlton','EFL Championship','Wrexham','Charlton Athletic','08','19:45'),
+ ('England Championship','Birmingham','Watford','EFL Championship','Birmingham City','Watford','08','20:00'),
+ ('England Championship','West Ham','Middlesbrough','EFL Championship','West Ham United','Middlesbrough','08','20:00'),
+ ('England EFL Trophy','Accrington Stanley','Tranmere','EFL Trophy, Round of 32','Accrington Stanley','Tranmere Rovers','08','19:00'),
+ ('England EFL Trophy','Stockport','Port Vale','EFL Trophy, Round of 32','Stockport County','Port Vale','08','19:00'),
+ ('England EFL Trophy','Stevenage','Gillingham','EFL Trophy, Round of 32','Stevenage','Gillingham','08','19:00'),
+ ('England EFL Trophy','Cambridge Utd','Exeter','EFL Trophy, Round of 32','Cambridge United','Exeter City','08','19:00'),
+ ('England EFL Trophy','Chesterfield','Oldham','EFL Trophy, Round of 32','Chesterfield','Oldham Athletic','08','19:00'),
+ ('FIFA Intercontinental Cup','Palmeiras','Toluca','Intercontinental Cup, Second Round','Palmeiras','Toluca','09','17:00')]):
+ m=dict(id='dec8-future-'+str(i),league=league,home=h,away=a,kickoff_utc='2026-12-'+day+'T'+kick+':00Z')
+ r=dict(id='betapilive-football-future-'+str(i),provider='Betapilive',a=x,b=y,competition=competition,start=M['instant'](m['kickoff_utc']).astimezone(M['TZ']).isoformat())
+ if competition=='National League':
+  r['country']='England'
+ def bind_future(rows,source=m):return M['resolve_board']([source],rows,'football',{})[1].get(source['id'])
+ assert bind_future([r])['id']==r['id'],league
+ for wrong in ({'competition':competition+' Women'},{'competition':competition+' Friendly'},{'a':x+' U19'},{'b':y+' II'},{'kickoffConfirmed':False},{'sourceConflicts':['test']},{'start':(M['instant'](r['start'])+M['dt'].timedelta(minutes=2)).isoformat()}):
+  assert not bind_future([{**r,**wrong}]),(league,wrong)
+ assert not bind_future([r,{**r,'id':'scores24-football-future-'+str(i)}])
+ assert not bind_future([{**r,'gender':'women'}],{**m,'gender':'men'})
+ if league=='England EFL Trophy':
+  assert not bind_future([{**r,'competition':'EFL Cup, Round of 32'}])
+ if league=='England National League':
+  assert not bind_future([{**r,'country':'France'}])
+print('PASS nineteen retained future fixture identities and explicit stage boundaries')
