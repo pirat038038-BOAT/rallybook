@@ -72,6 +72,39 @@ def parse_fields(body, row, players, observed):
                 matchId=mid, participants=row[3:5], discipline=row[10])
 
 
+def merge_match_fields(old,new):
+    """Keep separately sourced compatible facts from exact same-fixture observations."""
+    if not isinstance(old,dict) or not old:
+        return new
+    keys=('surface','venue','round')
+    identity=('source','sourceDate','matchId','participants','discipline')
+    if any(old.get(k)!=new.get(k) for k in identity):
+        return None
+    previous=ODDS['instant'](old.get('checkedAt'))
+    current=ODDS['instant'](new.get('checkedAt'))
+    if previous is None or current is None or previous>current:
+        return None
+    omitted=[k for k in keys if k in old and k not in new]
+    if not omitted:
+        return new
+    # A partial refresh cannot silently contradict an older field or erase it.
+    if any(k in old and k in new and old[k]!=new[k] for k in keys):
+        return None
+    merged={**new}
+    stamps={}
+    prior_stamps=old.get('fieldObservedAt')
+    for k in keys:
+        if k in new:
+            stamps[k]=new['checkedAt']
+        elif k in old:
+            merged[k]=old[k]
+            stamp=prior_stamps.get(k) if isinstance(prior_stamps,dict) else None
+            parsed=ODDS['instant'](stamp)
+            stamps[k]=stamp if parsed and parsed<=previous else old['checkedAt']
+    merged['fieldObservedAt']=stamps
+    return merged
+
+
 def recover(doc, cache):
     counts = collections.Counter()
     for row in doc['matches']:
@@ -94,10 +127,9 @@ def recover(doc, cache):
             continue
         if new:
             old = row[16].get('matchFields') or {}
-            if any(k in old and k not in new for k in ('surface','venue','round')):
-                continue
-            if old.get('checkedAt','') <= observed and new != old:
-                row[16]['matchFields'] = new
+            merged=merge_match_fields(old,new)
+            if merged is not None and merged!=old:
+                row[16]['matchFields'] = merged
                 counts['written'] += 1
     return counts
 

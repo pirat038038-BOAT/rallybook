@@ -910,3 +910,23 @@ assert queue['byLane']=={'exact_candidate_review':1,'publication_recovery':1,'al
 assert max(r['affectedMatches'] for r in queue['tasks'])==2
 assert audit==before
 print('Passed ranking profile queue deduplication, week/draw isolation and recovery lane priority.')
+
+
+# Partial exact-fixture observations may supply complementary fields without
+# falsely refreshing the timestamp of retained surface, venue or round facts.
+old=parse(page.replace('indoors','clay outdoors'),row,players,stamp)
+new={k:v for k,v in old.items() if k not in ('surface','venue')}
+new['checkedAt']='2026-12-03T10:13:04+07:00'
+new['round']=old['round']
+# Start with court-only evidence and add the separately observed round.
+court={k:v for k,v in old.items() if k!='round'}
+merged=fields['merge_match_fields'](court,new)
+assert merged['surface']=='CLAY' and merged['venue']=='O' and merged['round']=='R16'
+assert merged['fieldObservedAt']=={'surface':stamp,'venue':stamp,'round':new['checkedAt']}
+assert fields['merge_match_fields'](merged,{**new,'checkedAt':'2026-12-03T11:13:04+07:00'})['fieldObservedAt']['surface']==stamp
+assert fields['merge_match_fields'](old,{**new,'round':'QF'}) is None
+assert fields['merge_match_fields'](old,{**new,'sourceDate':'2026-12-02'}) is None
+assert fields['merge_match_fields'](old,{**new,'participants':list(reversed(row[3:5]))}) is None
+assert fields['merge_match_fields'](old,{**new,'checkedAt':'2026-12-03T08:00:00+07:00'}) is None
+assert fields['merge_match_fields'](old,{**old,'checkedAt':new['checkedAt']})['round']=='R16'
+print('Passed complementary exact-fixture court and round recovery, timestamp provenance and partial conflict guards.')
