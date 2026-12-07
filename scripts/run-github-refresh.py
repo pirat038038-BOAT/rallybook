@@ -103,6 +103,10 @@ refresh_hourly_sports(fixtures=not full)
 # The lightweight daily updater returns before the detailed tennis market importer.
 # Always run the bounded current-day market pass, regardless of full/hourly mode.
 subprocess.run([sys.executable,'scripts/refresh-market-odds.py','--hourly','--limit','1200','--seconds','420'],cwd=ROOT,check=True,timeout=540)
+# Current Monday rankings may not yet exist. Keep this optional and bounded;
+# do not substitute a previous week's ranking when publication is unavailable.
+try:subprocess.run([sys.executable,'scripts/refresh-historical-rankings.py','--current-week-only'],cwd=ROOT,check=True,timeout=100)
+except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:print('Optional tennis current-week ranking recovery failed safely:',type(e).__name__,flush=True)
 subprocess.run([sys.executable,'scripts/tennis-match-fields.py'],cwd=ROOT,check=True,timeout=120)
 # The archive grows with observations. Keep the fail-closed writer and
 # bounded job; allow headroom after the optimized exact archive merge.

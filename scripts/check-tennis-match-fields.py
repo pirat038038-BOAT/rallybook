@@ -794,3 +794,33 @@ with tempfile.TemporaryDirectory() as tmp:
     assert recover()==0
     assert r[13]==[None,None]
 print('Passed event-bound match-week singles rank recovery and source/identity conflict guards.')
+
+
+# Monday ranking collection is bounded, independent by draw/tour and cooldown-protected.
+ranking_refresh=runpy.run_path(str(HERE/'refresh-historical-rankings.py'))
+with tempfile.TemporaryDirectory() as tmp:
+    folder=pathlib.Path(tmp);health=folder/'health.json'
+    today=dt.date(2026,12,7)
+    jobs=ranking_refresh['current_week_jobs'](folder,today)
+    assert len(jobs)==4 and all(j[0]=='2026-12-07' for j in jobs)
+    calls=[]
+    def collector(job,max_pages,deadline):
+        calls.append((job,max_pages))
+        week,gender,draw=job
+        if gender=='men' and draw=='singles':
+            data={'complete':True,'date':week,'gender':gender,'discipline':draw,
+                  'source':'https://www.tennisexplorer.com/ranking/atp-men/?date='+week+'&t='+draw,'players':{}}
+            ranking_refresh['save'](folder/f'{week}-{gender}-{draw}.json.gz',data)
+            return data
+        return {'complete':False}
+    now=dt.datetime(2026,12,7,9,tzinfo=dt.timezone(dt.timedelta(hours=7)))
+    run=ranking_refresh['current_week_refresh']
+    run(now,folder,health,collector)
+    assert len(calls)==4 and all(n==65 for _,n in calls)
+    assert json.loads(health.read_text())['missingPublications']==3
+    run(now+dt.timedelta(hours=1),folder,health,collector)
+    assert len(calls)==4
+    run(now+dt.timedelta(hours=6),folder,health,collector)
+    assert len(calls)==7 and all(j!=('2026-12-07','men','singles') for j,_ in calls[4:])
+    assert len(ranking_refresh['current_week_jobs'](folder,dt.date(2026,12,14)))==4
+print('Passed current-week ranking collection selection, bounded pages and six-hour retry cooldown.')

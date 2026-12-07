@@ -2,7 +2,7 @@
 Every page must confirm its requested date, with unique source profile URLs.
 An unavailable publication is reported, never substituted with today's ranking.
 """
-import collections,concurrent.futures,datetime as dt,gzip,hashlib,json,pathlib,re,sys,urllib.request,runpy
+import collections,concurrent.futures,datetime as dt,gzip,hashlib,json,pathlib,re,sys,urllib.request,runpy,time
 from zoneinfo import ZoneInfo
 from lxml import html
 ROOT=pathlib.Path(__file__).resolve().parents[1];DIST=ROOT/'dist';OUT=DIST/'daily';SNAP=OUT/'rankings';SNAP.mkdir(exist_ok=True)
@@ -25,19 +25,23 @@ def parse(body,day):
   a=links[0];flag=tr.xpath('.//span[contains(@class,"fl-")]/@class');country=re.search(r'fl-([a-z]{2})',flag[0] if flag else '')
   url=canonical_profile(BASE+a.get('href'));points=text(cells[-1]).replace(',','').replace(' ','');rows[url]={'rank':int(rank[1]),'name':text(a),'country':country[1].upper() if country else None,'points':int(points) if points.isdigit() else None}
  return rows
-def publication(job):
+def publication(job,max_pages=100,deadline=None):
  day,gender,discipline=job;path=SNAP/(day+'-'+gender+'-'+discipline+'.json.gz')
  if path.exists():
-  old=json.loads(gzip.decompress(path.read_bytes()))
-  if old.get('complete'):return old
+  try:old=json.loads(gzip.decompress(path.read_bytes()))
+  except (OSError,EOFError,ValueError):old={}
+  if isinstance(old,dict) and old.get('complete') is True and (old.get('date'),old.get('gender'),old.get('discipline'))==job:return old
  kind='atp-men' if gender=='men' else 'wta-women';route=f'/ranking/{kind}/'+(day[:4]+'/' if day[:4]!=str(NOW.year) else '');players={};proofs=[]
  try:
-  for page in range(1,101):
+  for page in range(1,max_pages+1):
+   if deadline is not None and time.monotonic()>=deadline:raise TimeoutError('Bounded ranking collection deadline')
    url=BASE+route+f'?date={day}&t={discipline}&page={page}';cache=CACHE/(hashlib.sha256(url.encode()).hexdigest()+'.html')
    if cache.exists():body=cache.read_bytes()
    else:
-    body=urllib.request.urlopen(url,timeout=18).read();cache.write_bytes(body)
+    timeout=18 if deadline is None else min(18,max(0.1,deadline-time.monotonic()))
+    body=urllib.request.urlopen(url,timeout=timeout).read()
    rows=parse(body,day)
+   if not cache.exists():cache.write_bytes(body)
    if not rows and page==1:raise ValueError('Empty publication')
    if players.keys() & rows.keys():raise ValueError('Repeated ranking page; publication incomplete')
    players.update(rows);proofs.append({'page':page,'sha256':hashlib.sha256(body).hexdigest()})
@@ -171,6 +175,56 @@ def publication_calendar(years):
     except Exception as e:sources.append({'url':url,'error':str(e),'retainedVerifiedCachedDates':len([d for d in verified.get(gender+'-'+discipline,set()) if d.startswith(str(year))])})
     publications[gender+'-'+discipline].update(d for d in verified.get(gender+'-'+discipline,set()) if d.startswith(str(year)))
  result={'checkedAt':NOW.isoformat(),'publications':{k:sorted(v) for k,v in publications.items()},'sources':sources};save(SNAP/'index.json',result);return result
+def current_week_jobs(snapshot_dir,today):
+ """Only missing or incomplete publications for this Bangkok match week."""
+ week=(today-dt.timedelta(days=today.weekday())).isoformat()
+ jobs=[]
+ for gender in ('men','women'):
+  for draw in ('singles','doubles'):
+   path=snapshot_dir/f'{week}-{gender}-{draw}.json.gz'
+   try:data=json.loads(gzip.decompress(path.read_bytes()))
+   except (OSError,EOFError,ValueError):data={}
+   tour='atp-men' if gender=='men' else 'wta-women'
+   root=BASE+'/ranking/'+tour+'/'
+   suffix=f'?date={week}&t={draw}'
+   if isinstance(data,dict) and data.get('complete') is True and (data.get('date'),data.get('gender'),data.get('discipline'))==(week,gender,draw) and data.get('source') in (root+suffix,root+week[:4]+'/'+suffix) and isinstance(data.get('players'),dict):
+    continue
+   jobs.append((week,gender,draw))
+ return jobs
+
+def current_week_refresh(now=None,snapshot_dir=SNAP,health_path=OUT/'current-week-ranking-health.json',collector=publication):
+ """Bounded optional current-week fetch; never rewrite the historical archive."""
+ now=now or dt.datetime.now(ZoneInfo('Asia/Bangkok'))
+ today=now.astimezone(ZoneInfo('Asia/Bangkok')).date()
+ week=(today-dt.timedelta(days=today.weekday())).isoformat()
+ jobs=current_week_jobs(snapshot_dir,today)
+ try:old=json.loads(health_path.read_text())
+ except (OSError,ValueError):old={}
+ if not isinstance(old,dict):old={}
+ if not jobs:
+  if old.get('week')!=week or old.get('status')!='complete':
+   save(health_path,{'week':week,'status':'complete','checkedAt':now.isoformat(),'missingPublications':0})
+  return
+ if old.get('week')==week:
+  try:
+   previous=dt.datetime.fromisoformat(old['lastAttemptAt'])
+   if dt.timedelta(0)<=now-previous<dt.timedelta(hours=6):return
+  except (KeyError,TypeError,ValueError):pass
+ report={'week':week,'status':'attempted','lastAttemptAt':now.isoformat(),'missingPublications':len(jobs)}
+ save(health_path,report)
+ deadline=time.monotonic()+65
+ with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+  results=list(pool.map(lambda job:collector(job,max_pages=65,deadline=deadline),jobs))
+ pending=current_week_jobs(snapshot_dir,today)
+ report.update(status='complete' if not pending else 'partial_or_unavailable',
+               missingPublications=len(pending),attemptedPublications=len(jobs),
+               results=[{'date':job[0],'gender':job[1],'discipline':job[2],
+                         'complete':result.get('complete') is True,
+                         'verifiedPages':len(result.get('pageProofs',[]))}
+                        for job,result in zip(jobs,results)])
+ save(health_path,report)
+ print('Current week ranking',json.dumps(report),flush=True)
+
 def refresh():
  dates=sorted({file.name[:10] for file in (OUT/'dates').glob('*.json.gz')});weeks=sorted({(dt.date.fromisoformat(day)-dt.timedelta(days=dt.date.fromisoformat(day).weekday())).isoformat() for day in dates if day<=TODAY.isoformat()},reverse=True)
  if '--recent' in sys.argv:weeks=weeks[:2]
@@ -193,5 +247,6 @@ def refresh():
  total=prior['requestedPublications'] if '--retry-failed' in sys.argv else len(jobs)
  save(OUT/'ranking-coverage.json',{'checkedAt':NOW.isoformat(),'calendarFailures':[source for source in calendar['sources'] if source.get('error')],'attemptedThisRun':len(jobs),'requestedPublications':total,'completePublications':total-len(failures),'unavailable':[{k:v for k,v in r.items() if k not in ('players','pageProofs')} for r in failures]});apply()
 if __name__=='__main__':
- if '--apply-only' in sys.argv:apply()
+ if '--current-week-only' in sys.argv:current_week_refresh()
+ elif '--apply-only' in sys.argv:apply()
  else:refresh()
