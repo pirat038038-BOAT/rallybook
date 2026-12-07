@@ -110,6 +110,19 @@ assert P['ordered_recovery_slugs'](two,today,{'marketChecks':{'a':{'status':'def
 assert P['ordered_recovery_slugs'](two,today,{'marketChecks':{'a':d,'b':{'status':'ok','attemptedAt':'2026-11-15T01:00:00Z'}}},'volleyball',clock)==['b','a']
 print('PASS: volleyball near-term recovery and genuine attempt timestamps across source cooldowns')
 
+# Proactive refresh before the 60-minute reporting deadline, without
+# relabeling a still-current quote as stale in the ordinary coverage rule.
+def deadline_row(mid,minutes):
+ return entry(mid,dict(valid,checkedAt=(clock-dt.timedelta(minutes=minutes)).isoformat()),start='2026-11-17T02:00:00Z')
+deadline={'a-recent':deadline_row('a-recent',15),'z-expiring':deadline_row('z-expiring',50)}
+assert gap(deadline['z-expiring'][0][0],'volleyball',clock)==0
+assert gap(deadline['z-expiring'][0][0],'volleyball',clock,fresh_seconds=2700)==1
+assert gap(deadline_row('boundary',45)[0][0],'volleyball',clock,fresh_seconds=2700)==0
+assert gap(deadline_row('expired',61)[0][0],'volleyball',clock)==1
+assert P['ordered_recovery_slugs'](deadline,today,{},'volleyball',clock)==['z-expiring','a-recent']
+assert P['ordered_recovery_slugs'](deadline,today,{},'basketball',clock)==['a-recent','z-expiring']
+print('PASS volleyball proactive freshness deadline priority without changing published freshness')
+
 # A busy current day must leave early ordering positions for upcoming gaps.
 rolling={f'current-{i:02}':entry(f'current-{i:02}',date='2026-11-17') for i in range(24)}
 rolling.update({k:future_queue[k] for k in ('tomorrow-gap','day2-gap','terminal')})
