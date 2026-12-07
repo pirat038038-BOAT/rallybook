@@ -123,7 +123,7 @@ def ordered_slugs(targets,today,state):
  return out+other
 
 
-def winner_coverage_gap(row,sport,now):
+def winner_coverage_gap(row,sport,now,fresh_seconds=3600):
  # Recovery priority only: no price is created, counted or timestamped here.
  # A full winner market needs all outcomes from one identified bookmaker.
  def price(v):return type(v) in (int,float) and 1<v<100000
@@ -180,7 +180,7 @@ def winner_coverage_gap(row,sport,now):
   except (KeyError,TypeError,ValueError,AttributeError):continue
   if t.tzinfo is None or t>now:continue
   if sport=='volleyball' and row.get('status')=='live' and t<kickoff:continue
-  if (now-t).total_seconds()<=3600:return 0
+  if (now-t).total_seconds()<=fresh_seconds:return 0
   stale=True
  return 1 if stale else 2
 
@@ -208,6 +208,10 @@ def ordered_recovery_slugs(targets,today,state,sport,now):
    if sport in ('badminton','volleyball') and check.get('status')=='deferred' and not check.get('deferredAt'):attempted=''
    active=str(row.get('status') or '').strip().casefold() in ('scheduled','live','upcoming','not_started')
    gap=winner_coverage_gap(row,sport,now)
+   # A price about to expire should enter the current-day recovery lane
+   # before the next hourly run. Keep the published 60-minute rule intact.
+   if sport=='volleyball' and day==today and active and gap==0 and winner_coverage_gap(row,sport,now,fresh_seconds=2700)==1:
+    gap=1
    # For badminton, tomorrow's scheduled price gaps are more useful than
    # terminal matches. Keep current-day recovery first and a regular refresh lane.
    if sport in ('badminton','volleyball'):
