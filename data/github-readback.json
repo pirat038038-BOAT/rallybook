@@ -1,12 +1,12 @@
 {
   "site": "https://rallybook-wta-th.primebead25.chatgpt.site",
-  "revision": "47748771838-1-edeff08b8a434b38",
-  "commit": "88428cff45c7b3637c3c518207c91e37a143ffe6",
-  "changedFiles": 254,
-  "readbackFiles": 287,
+  "revision": "47751244752-1-5f982f4eaf4c4e39",
+  "commit": "3f3abfa76251b6e2f9f24cbd3abf6aeb4a9300b2",
+  "changedFiles": 258,
+  "readbackFiles": 292,
   "verifiedThrough": "2026-12-07",
-  "sourceUpdatedAt": "2026-12-07T11:22:33.539990+07:00",
-  "activatedAt": "2026-12-07T04:30:49.435Z",
+  "sourceUpdatedAt": "2026-12-07T11:43:40.279402+07:00",
+  "activatedAt": "2026-12-07T04:51:59.604Z",
   "workRequired": true,
   "dataPublicationVerified": true,
   "currentDayPublicationVerified": true,
@@ -30,14 +30,14 @@
       ]
     },
     "odds-history/football/2026-12-05.json.gz": {
-      "archiveSha256": "b91986747c9083e643381ef8172eb0077cc635ee536f3218b7c969c4ed63d021",
-      "archiveBytes": 6567949,
-      "recordCount": 687144,
+      "archiveSha256": "8e916a1b723d0fe48a43b141eacf1e0afbd31126f94faeaa49bd3b7ea921155f",
+      "archiveBytes": 6570601,
+      "recordCount": 687339,
       "manifestPath": "odds-history/football/2026-12-05.parts/manifest.json",
       "readbackPaths": [
-        "odds-history/football/2026-12-05.parts/part-000000-40d48a35220f9c226f6e848a838f93f80bac32cd7ed3a3a140912e66ed1a960b.json",
-        "odds-history/football/2026-12-05.parts/part-000001-77359dbbc00e73e0ddd17e308e642404450779b432aa9cf3c881facdb93fa8ed.json",
-        "odds-history/football/2026-12-05.parts/part-000002-8949f001c351f6ddea953e3f6b31a51f01d34abeecf0586c306f02aac18ad8dd.json",
+        "odds-history/football/2026-12-05.parts/part-000000-0e13612a616a11a1459bb49ea8e6884c77774dcffa29ad71ead36dbfe6db5889.json",
+        "odds-history/football/2026-12-05.parts/part-000001-af0157eb0ce19ba32664b929ceb1a40c342c45ae2d53d39cba8abb706668cef4.json",
+        "odds-history/football/2026-12-05.parts/part-000002-31468f79e47f537bb0634c5eaae221e7d2f7b60e9c2d239523b68ca8bc27151d.json",
         "odds-history/football/2026-12-05.parts/manifest.json"
       ]
     },
@@ -122,37 +122,37 @@
     "football": {
       "date": "2026-12-07",
       "matches": 138,
-      "attemptedAt": "2026-12-07T11:23:47.569216+07:00",
+      "attemptedAt": "2026-12-07T11:44:49.956866+07:00",
       "connectionStatus": "partial",
-      "sha256": "99d534a85c80d9bf90b3e8680839982ba09653cb5315197d57dc513507c20b50",
+      "sha256": "8633d3817e344be86267164887d7d8a26be8e9cd944a7c676f9452997acd3d53",
       "readbackVerified": true
     },
     "basketball": {
       "date": "2026-12-07",
       "matches": 242,
-      "attemptedAt": "2026-12-07T11:23:47.569216+07:00",
+      "attemptedAt": "2026-12-07T11:44:49.956866+07:00",
       "connectionStatus": "partial",
-      "sha256": "6722614ecc6618be6960d22833541c3798ebc8ec71c723cc2998a42c0f313d7f",
+      "sha256": "400bca902a09f0ee54ab8b15fd8664d61a84c48917df5d28950b08a6fca9cd4c",
       "readbackVerified": true
     },
     "volleyball": {
       "date": "2026-12-07",
       "matches": 41,
-      "attemptedAt": "2026-12-07T11:23:47.569216+07:00",
+      "attemptedAt": "2026-12-07T11:44:49.956866+07:00",
       "connectionStatus": "partial",
-      "sha256": "df957b8437d88a3592ccf1d881f1c80bcc8e046e142fc8879f9c4077dcaeccf1",
+      "sha256": "c24d955f507a9f33a20c91f31d4e4d098ff05227398a509336c6e9db1849dee9",
       "readbackVerified": true
     },
     "badminton": {
       "date": "2026-12-07",
       "matches": 0,
-      "attemptedAt": "2026-12-07T11:23:47.569216+07:00",
+      "attemptedAt": "2026-12-07T11:44:49.956866+07:00",
       "connectionStatus": "partial",
-      "sha256": "dc2764c771f06a81b057651dc6c149b507daa2f00ad5c3f99da93fedcad15b0b",
+      "sha256": "7dc57b0f1b5523256c133ae3507538ca0717046891358a12ca50cdf1fffae22d",
       "readbackVerified": true
     }
   },
-  "sportsIndexUpdatedAt": "2026-12-07T11:23:47.569216+07:00",
+  "sportsIndexUpdatedAt": "2026-12-07T11:44:49.956866+07:00",
   "sportsDailyLayout": {
     "readerSha256": "bafa594569f871d8ce2579f8bbdfc5fdc6deedb9434fe3ea75ee2260e6e1464f",
     "assetReadbackVerified": true,
@@ -163,7 +163,7 @@
   },
   "sportApiAiFootballBoard": {
     "enabled": true,
-    "checkedAt": "2026-12-07T04:25:57.097595+00:00",
+    "checkedAt": "2026-12-07T04:46:57.030246+00:00",
     "date": "2026-12-07",
     "matches": 48,
     "window": "complete",
@@ -237,14 +237,14 @@
         "standingsCoveragePct": 50.0
       }
     },
-    "sha256": "efb598151e24ef994e3e22ae583617a9b69b27584b82b64c096e5a9165ae856e",
+    "sha256": "48643269dba0c8c1256205acb96c2f6aa67f9a7e76efbfb65449ac67a655e805",
     "readerSha256": "bafa594569f871d8ce2579f8bbdfc5fdc6deedb9434fe3ea75ee2260e6e1464f",
     "assetReadbackVerified": true,
     "scope": "separate source rows; not canonical counts or browser rendering"
   },
   "oddsFreshness": {
     "date": "2026-12-07",
-    "generatedAt": "2026-12-07T11:26:09.107054+07:00",
+    "generatedAt": "2026-12-07T11:47:08.037354+07:00",
     "targetIntervalMinutes": 60,
     "sports": {
       "tennis": {
@@ -959,7 +959,7 @@
             "newFixtures": 0,
             "removedFixtures": 0
           },
-          "comparisonGeneratedAt": "2026-12-07T11:12:17.761754+07:00"
+          "comparisonGeneratedAt": "2026-12-07T11:26:09.107054+07:00"
         },
         "marketRecoveryAudit": {
           "moneyline": {
@@ -1226,13 +1226,13 @@
             "matchesWithRecordedPrices": 51,
             "matchesWithFreshPrices": 25,
             "matchesWithFreshNamedBookmaker": 25,
-            "freshQuoteRecords": 258,
+            "freshQuoteRecords": 315,
             "matchesWithConflictingFreshQuotes": 0,
             "matchesWithCompleteFreshPrices": 15,
             "completeFreshCoveragePct": 10.87,
             "completeFreshCoverageTargetPct": 80,
             "completeFreshCoverageStatus": "below_target",
-            "latestObservedAt": "2026-12-07T11:24:02.186594+07:00",
+            "latestObservedAt": "2026-12-07T11:45:04.845350+07:00",
             "status": "fresh"
           },
           "doubleChance": {
@@ -1345,7 +1345,7 @@
           "stageRecords": {
             "inplay": 232,
             "prematch": 34036,
-            "unknown": 104948
+            "unknown": 105040
           },
           "inplayCurrentObservations": 232,
           "freshQuotes": 0,
@@ -1777,13 +1777,13 @@
             "matchesWithRecordedPrices": 22,
             "matchesWithFreshPrices": 14,
             "matchesWithFreshNamedBookmaker": 14,
-            "freshQuoteRecords": 130,
+            "freshQuoteRecords": 168,
             "matchesWithConflictingFreshQuotes": 0,
             "matchesWithCompleteFreshPrices": 12,
             "completeFreshCoveragePct": 4.96,
             "completeFreshCoverageTargetPct": 80,
             "completeFreshCoverageStatus": "below_target",
-            "latestObservedAt": "2026-12-07T11:24:02.183065+07:00",
+            "latestObservedAt": "2026-12-07T11:45:04.828206+07:00",
             "status": "fresh"
           },
           "handicap": {
@@ -1870,7 +1870,7 @@
           "stageRecords": {
             "inplay": 142,
             "prematch": 0,
-            "unknown": 9082
+            "unknown": 9120
           },
           "inplayCurrentObservations": 142,
           "freshQuotes": 6,
@@ -2076,13 +2076,13 @@
             "matchesWithRecordedPrices": 9,
             "matchesWithFreshPrices": 8,
             "matchesWithFreshNamedBookmaker": 2,
-            "freshQuoteRecords": 56,
+            "freshQuoteRecords": 76,
             "matchesWithConflictingFreshQuotes": 0,
             "matchesWithCompleteFreshPrices": 2,
             "completeFreshCoveragePct": 4.88,
             "completeFreshCoverageTargetPct": 80,
             "completeFreshCoverageStatus": "below_target",
-            "latestObservedAt": "2026-12-07T11:24:02.181023+07:00",
+            "latestObservedAt": "2026-12-07T11:45:04.829521+07:00",
             "status": "fresh"
           },
           "handicap": {
@@ -2169,7 +2169,7 @@
           "stageRecords": {
             "inplay": 2,
             "prematch": 0,
-            "unknown": 1410
+            "unknown": 1430
           },
           "inplayCurrentObservations": 2,
           "freshQuotes": 0,
@@ -2585,10 +2585,10 @@
         },
         "sourceAvailability": {
           "source": "Scores24",
-          "measuredAt": "2026-12-07T11:26:09.107054+07:00",
+          "measuredAt": "2026-12-07T11:47:08.037354+07:00",
           "hostBackoffActive": false,
           "retryAfter": "2026-12-07T10:52:11.187201+07:00",
-          "enrichmentCheckedAt": "2026-12-07T11:24:20.310538+07:00",
+          "enrichmentCheckedAt": "2026-12-07T11:45:22.541537+07:00",
           "todayExactMarketScope": {
             "fixtures": 0,
             "withExactTarget": 0,
@@ -2603,8 +2603,8 @@
     },
     "note": "Actual price observations in the preceding 60 minutes, not fixture fetch or attempted market timestamps. Opening/previous/final quotes and explicitly marked last-price-change times are not counted as current. Complete fresh coverage requires all expected selections at one named bookmaker, same observation time, period, unit, line and source; denominator is all distinct daily fixture IDs, not worldwide fixtures or only active matches. Correct score completeness is not measured. Missing markets stay unknown. In-play coverage denominator is fresh fixtures explicitly reported live; numerator requires fresh explicitly tagged in-play odds, not worldwide coverage. No denominator or missing archive yields null.",
     "tennisAttempt": {
-      "lastAttemptAt": "2026-12-07T11:24:33.300215+07:00",
-      "finishedAt": "2026-12-07T11:24:38.281234+07:00",
+      "lastAttemptAt": "2026-12-07T11:45:35.371522+07:00",
+      "finishedAt": "2026-12-07T11:45:39.612697+07:00",
       "refreshMode": "hourly",
       "eligibleThisRun": 0,
       "attemptedThisRun": 0,
@@ -4107,6 +4107,6 @@
   },
   "oddsReadbackVerified": true,
   "currentDayOddsReadbackVerified": true,
-  "readbackAt": "2026-12-07T04:32:00.597750+00:00",
-  "runId": "47748771838"
+  "readbackAt": "2026-12-07T04:53:14.641636+00:00",
+  "runId": "47751244752"
 }
