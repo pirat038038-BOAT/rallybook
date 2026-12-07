@@ -185,7 +185,7 @@ def self_test():
 def main():
  p=argparse.ArgumentParser(description=__doc__)
  p.add_argument('--self-test',action='store_true');p.add_argument('--db',type=pathlib.Path)
- p.add_argument('--initialize',action='store_true');p.add_argument('--run',action='store_true')
+ p.add_argument('--initialize',action='store_true');p.add_argument('--run',action='store_true');p.add_argument('--with-profiles',action='store_true')
  p.add_argument('--archive',type=pathlib.Path,default=R['STORE'])
  a=p.parse_args()
  if a.self_test:self_test();return
@@ -198,9 +198,13 @@ def main():
    if a.run:
     today=dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()
     seed(con,seed_ids(R['read'](a.archive),today),now)
-    state=cycle(con,now)
+    if a.with_profiles:
+     profiles=runpy.run_path(str(ROOT/'scripts/badminton-wikidata-profile-queue.py'))
+     state=profiles['full_cycle'](con,now)
+    else:state=cycle(con,now)
    else:state='read_only_report' if not a.initialize else 'initialized'
-   print(json.dumps({'state':state,**report(con,now)},ensure_ascii=False))
+   profiles=runpy.run_path(str(ROOT/'scripts/badminton-wikidata-profile-queue.py'))
+   print(json.dumps({'state':state,**report(con,now),'profiles':profiles['report'](con,now)},ensure_ascii=False))
   finally:con.close()
  except (OSError,ValueError,TypeError,KeyError,sqlite3.Error) as e:
   print('Queue failed safely:',type(e).__name__,file=sys.stderr);sys.exit(1)
