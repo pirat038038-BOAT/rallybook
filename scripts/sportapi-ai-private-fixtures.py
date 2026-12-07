@@ -12,6 +12,7 @@ import urllib.request
 from zoneinfo import ZoneInfo
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+LIFECYCLE = runpy.run_path(str(ROOT / "scripts/api-lifecycle.py"))
 PROBE = runpy.run_path(str(ROOT / "scripts/sportapi-ai-connection-check.py"))
 LEDGER = ROOT / "data/sportapi-ai-quota.json"
 REPORT = ROOT / "data/sportapi-ai-fixture-health.json"
@@ -129,6 +130,9 @@ def reserve():
         print("SportAPI.ai reservation skipped: disabled or key unavailable", flush=True)
         return
     t = now()
+    if not LIFECYCLE["request_allowed"]("sportapi_ai",os.environ,t):
+        print("SportAPI.ai reservation deferred by lifecycle",flush=True)
+        return
     count, reason = reserve_remote(ROOT, t)
     print("SportAPI.ai reservation:", reason, flush=True)
     if count and hour(now()) == hour(t):
@@ -280,6 +284,7 @@ def record_rank_history(tables, table, checked):
 
 
 def standings_skip_reason(report,ticket,stamp):
+    if report.get("stopReason")=="lifecycle_policy":return "lifecycle_policy"
     if report.get("blockedUntil"):return "provider_cooldown"
     if report["requests"]>=ticket["count"]:return "reservation_exhausted"
     if hour(stamp)!=ticket["hour"]:return "reservation_expired"
@@ -296,6 +301,10 @@ def collect_standings(cache, tables, report, ticket, token, day):
     lid = pick_standings(cache,tables,now(),day)
     if lid is None:
         report["standingsSkipReason"]="no_eligible_league_or_cooldown"
+        save(REPORT,report)
+        return
+    if not LIFECYCLE["request_allowed"]("sportapi_ai",os.environ,now()):
+        report["standingsSkipReason"]="lifecycle_policy"
         save(REPORT,report)
         return
     report["requests"] += 1
@@ -500,6 +509,9 @@ def collect():
     for date in dates[:ticket["count"]]:
         if hour(now()) != ticket["hour"]:
             report["stopReason"]="reservation_expired"
+            break
+        if not LIFECYCLE["request_allowed"]("sportapi_ai",os.environ,now()):
+            report["stopReason"]="lifecycle_policy"
             break
         report["requests"] += 1
         report["dates"][date] = {"status": "reserved"}
