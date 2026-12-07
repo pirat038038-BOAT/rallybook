@@ -408,6 +408,40 @@ class SourceBoard(unittest.TestCase):
    blocked={(local.date()-dt.timedelta(days=i)).isoformat() for i in range(2,8)}
    self.assertIsNone(choose(d,DAY,local,blocked=blocked))
    self.assertEqual((sp.read_bytes(),cp.read_bytes()),before)
+ def test_recent_result_retry_lifecycle(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp);local=dt.datetime.fromisoformat(DAY+'T10:00:00+07:00')
+   day='2026-11-30';start=day+'T10:00:00+07:00';stamp=day+'T08:00:00+07:00'
+   source=B['G']['SOURCE']
+   f={'id':'api-basketball-10','sourceMatchId':'10','canonicalId':'m1','date':day,'provider':'API-Basketball','source':source,'checkedAt':stamp,'start':start,'sourceStatus':'NS','status':'scheduled'}
+   c={'id':'m1','date':day,'start':start,'status':'completed','score':['80','60'],'winner':1}
+   doc={'sport':'basketball','date':day,'provider':'API-Basketball','source':source,'sourceOnly':True,'checkedAt':stamp,'matches':[f]}
+   board={'sport':'basketball','date':day,'matches':[c]}
+   sp=d/'basketball-api'/(day+'.json.gz');cp=d/'sports-daily'/'basketball'/(day+'.json.gz')
+   save=B['M']['save'];choose=B['recent_result_retry_date'];count=B['pending_result_count']
+   save(sp,doc);save(cp,board)
+   self.assertEqual(count(d,day,local),1)
+   self.assertEqual(choose(d,DAY,local),day)
+   self.assertIsNone(choose(d,DAY,local,{day:local.isoformat()}))
+   self.assertEqual(choose(d,DAY,local+dt.timedelta(hours=6),{day:local.isoformat()}),day)
+   self.assertIsNone(choose(d,DAY,local,blocked={day}))
+   self.assertIsNone(choose(d,day,local))
+   self.assertIsNone(choose(d,DAY,local+dt.timedelta(days=1)))
+   live_stamp=day+'T11:00:00+07:00'
+   live={**f,'sourceStatus':'Q2','status':'live','checkedAt':live_stamp}
+   save(sp,{**doc,'checkedAt':live_stamp,'matches':[live]})
+   self.assertEqual(count(d,day,local),1)
+   save(sp,{**doc,'matches':[f,{**f,'id':'api-basketball-11','sourceMatchId':'11'}]})
+   self.assertEqual(count(d,day,local),0)
+   save(sp,doc);save(cp,{**board,'matches':[{**c,'sourceConflicts':['test']}]})
+   self.assertEqual(count(d,day,local),0)
+   save(cp,board)
+   final_stamp=local.isoformat()
+   save(sp,{**doc,'checkedAt':final_stamp,'matches':[{**f,'sourceStatus':'FT','status':'completed','score':[80,60],'checkedAt':final_stamp}]})
+   self.assertEqual(count(d,day,local),0)
+   self.assertIsNone(choose(d,DAY,local+dt.timedelta(hours=6),{day:local.isoformat()}))
+   before=(sp.read_bytes(),cp.read_bytes());choose(d,DAY,local)
+   self.assertEqual((sp.read_bytes(),cp.read_bytes()),before)
  def test_rotation(self):
   local=dt.datetime.fromisoformat(DAY+'T10:00:00+07:00')
   self.assertEqual(B['secondary_date'](DAY,local),'2026-12-02')
