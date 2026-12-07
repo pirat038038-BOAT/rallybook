@@ -101,3 +101,28 @@ assert P['history_sample']('badminton',dict(raw,sourceSnapshotAt=(now+dt.timedel
 many=[dict(raw,sourceSnapshotAt=(now-dt.timedelta(minutes=i)).isoformat(),boardDate=(now-dt.timedelta(minutes=i)).astimezone(P['TZ']).date().isoformat()) for i in range(180)]
 assert len(P['source_history']({'sourceHistory':many},{'sports':{}},now))==168
 print('PASS: bounded source snapshot history, failure categories, date binding, deduplication and redaction')
+
+# Tennis listing source evidence is scoped to the exact refresh attempt
+# and source-date listing, not a claim of global or Bangkok fixture coverage.
+start=now-dt.timedelta(minutes=2);finish=now-dt.timedelta(minutes=1)
+url='https://www.tennisexplorer.com/matches/?type=all&year=2026&month=12&day=5'
+idx={'lastAttemptAt':start.isoformat()}
+proof={'url':url,'sourceDate':'2026-12-05','checkedAt':finish.isoformat(),'sha256':'a'*64,'rawMatches':20,'matches':20}
+rec={'startedAt':start.isoformat(),'finishedAt':finish.isoformat(),'timezone':'Asia/Bangkok','today':{'date':'2026-12-05'},'sourcePages':[proof],'sourceFailures':[]}
+T=P['tennis_board']
+assert T(idx,rec,now)['sources']==[{'provider':'TennisExplorer listing','date':'2026-12-05','status':'ok'}]
+assert T(idx,dict(rec,sourcePages=[dict(proof,matches=19)]),now)['sources'][0]['status']=='partial'
+assert T(idx,dict(rec,sourcePages=[],sourceFailures=[{'url':url,'error':'synthetic-secret'}]),now)['sources'][0]['status']=='failed'
+assert not T(idx,dict(rec,sourcePages=[dict(proof,url=url.replace('day=5','day=4'))]),now)
+assert not T({'lastAttemptAt':now.isoformat()},rec,now)
+assert not T(idx,dict(rec,finishedAt=(now+dt.timedelta(seconds=1)).isoformat()),now)
+for bad in ({'checkedAt':(start-dt.timedelta(seconds=1)).isoformat()},{'sourceDate':'2026-12-04'},{'rawMatches':True},{'matches':21},{'sha256':'not-a-digest'}):
+ assert T(idx,dict(rec,sourcePages=[dict(proof,**bad)]),now)['sources'][0]['status']=='failed'
+with tempfile.TemporaryDirectory() as tmp:
+ root=pathlib.Path(tmp);p=root/'dist/daily';p.mkdir(parents=True)
+ (p/'index.json').write_text(json.dumps(idx));(p/'reconciliation-report.json').write_text(json.dumps(rec))
+ report=P['write_report'](rows,now,root)
+ assert report['sports']['tennis']['todaySourceReports'][0]['name']=='TennisExplorer listing'
+ assert report['sourceHistorySummary'][0]['sport']=='tennis' and report['sourceHistorySummary'][0]['okOnly']==1
+ assert len(P['write_report'](rows,now+dt.timedelta(minutes=1),root)['sourceHistory'])==1
+print('PASS: TennisExplorer listing source history, exact attempt and source date, failure and partial evidence')
