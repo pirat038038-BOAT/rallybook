@@ -36,6 +36,27 @@ def explicit_round_label(value):
     return None
 
 
+def detail_start_candidate(doc,row,day,clock,observed):
+    """Review-only explicit Berlin-clock kickoff for an untimed fixture."""
+    if row[1] is not None or row[11]!='source-date-unknown-time':
+        return None
+    if not re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',clock) or clock=='00:00':
+        return None
+    clocks=doc.xpath('//*[@id="tzLink"]/a[span[@class="timezone" and @title="Timezone: Berlin, Prague, Vienna"]]/text()[1]')
+    stamp=ODDS['instant'](observed)
+    zone=ZoneInfo('Europe/Berlin')
+    if stamp is None or len(clocks)!=1 or clocks[0].strip().rstrip(',')!=stamp.astimezone(zone).strftime('%d.%m. %H:%M'):
+        return None
+    wall=dt.datetime.fromisoformat(day+'T'+clock)
+    local=wall.replace(tzinfo=zone)
+    if local.utcoffset()!=local.replace(fold=1).utcoffset():
+        return None
+    utc=local.astimezone(dt.timezone.utc)
+    if utc.astimezone(zone).replace(tzinfo=None)!=wall:
+        return None
+    return utc.isoformat()
+
+
 def parse_fields(body, row, players, observed):
     mid = row[0]
     if not re.fullmatch(r'te-[0-9]+', mid) or len(row) < 17:
@@ -69,6 +90,8 @@ def parse_fields(body, row, players, observed):
     if day != row[12]:
         return None
     facts = {}
+    candidate=detail_start_candidate(doc,row,day,parts[1],observed)
+    if candidate:facts['startCandidateUtc']=candidate
     tokens = parts[4].replace('(',' ').replace(')',' ').split()
     if tokens and all(t in {*COURTS,'indoor','indoors','outdoor','outdoors'} for t in tokens):
         surfaces = {COURTS[t] for t in tokens if t in COURTS}
@@ -89,7 +112,7 @@ def merge_match_fields(old,new):
     """Keep separately sourced compatible facts from exact same-fixture observations."""
     if not isinstance(old,dict) or not old:
         return new
-    keys=('surface','venue','round')
+    keys=('surface','venue','round','startCandidateUtc')
     identity=('source','sourceDate','matchId','participants','discipline')
     if any(old.get(k)!=new.get(k) for k in identity):
         return None
@@ -901,6 +924,34 @@ def apply_reviewed_metadata(doc,records):
     return changed
 
 
+def missing_start_review_queue(doc):
+    """Review explicitly observed detail times, never infer or publish a kickoff."""
+    seen=set();groups=collections.defaultdict(list)
+    for row in doc['matches']:
+        if row[0] in seen:continue
+        seen.add(row[0])
+        if row[1] is not None:continue
+        proof=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
+        detail=proof.get('matchFields') or {}
+        start=ODDS['instant'](detail.get('startCandidateUtc'))
+        stamp=ODDS['instant']((detail.get('fieldObservedAt') or {}).get('startCandidateUtc') or detail.get('checkedAt'))
+        bound=(row[11]=='source-date-unknown-time' and detail.get('matchId')==row[0] and
+               detail.get('participants')==row[3:5] and detail.get('discipline')==row[10] and
+               detail.get('sourceDate')==row[12] and detail.get('source')=='https://www.tennisexplorer.com/match-detail/?id='+row[0][3:])
+        item={'matchId':row[0],'event':row[2]}
+        if bound and start is not None and stamp is not None and start.astimezone(ZoneInfo('Europe/Berlin')).date().isoformat()==row[12]:
+            local=start.astimezone(TZ)
+            item.update(candidateStartUtc=start.isoformat(),candidateLocalDate=local.date().isoformat(),
+                        candidateLocalTime=local.strftime('%H:%M'),observedAt=stamp.isoformat())
+            lane='same_day_candidate_review' if local.date().isoformat()==doc['date'] else 'cross_date_candidate_review'
+        else:
+            lane='no_verified_detail_time'
+        groups[lane].append(item)
+    return {'basis':'Unique untimed fixtures; exact detail-clock candidates are review only, never canonical kickoff or odds binding.',
+            'missingTimeMatches':sum(map(len,groups.values())),'byLane':{k:len(v) for k,v in groups.items()},
+            'matchesByLane':dict(groups)}
+
+
 def round_recovery_queue(doc):
     """Distinguish fixtures lacking detail evidence from those lacking a round."""
     seen=set();groups={};known=0
@@ -1080,7 +1131,7 @@ def quality(doc):
         return result
     grouped={dimension:{name:metrics(tally) for name,tally in values.items()} for dimension,values in groups.items()}
     return {'date':doc['date'],'metrics':metrics(counts),'duplicateMatchIds':len(doc['matches'])-len({r[0] for r in doc['matches']}),
-            'groups':grouped,'dailyPriceRecoveryQueue':daily_price_recovery_queue(doc),'metadataRecoveryQueue':metadata_recovery_queue(doc),'roundRecoveryQueue':round_recovery_queue(doc),'surfaceConflicts':conflicts,'catalogueConflicts':catalogue_conflicts,'priceBasis':'Archived daily A/B listing, including retained pairs; not necessarily current or from one bookmaker.',
+            'groups':grouped,'dailyPriceRecoveryQueue':daily_price_recovery_queue(doc),'metadataRecoveryQueue':metadata_recovery_queue(doc),'roundRecoveryQueue':round_recovery_queue(doc),'missingStartReviewQueue':missing_start_review_queue(doc),'surfaceConflicts':conflicts,'catalogueConflicts':catalogue_conflicts,'priceBasis':'Archived daily A/B listing, including retained pairs; not necessarily current or from one bookmaker.',
             'setScoreBasis':'Completed matches with at least one recorded set score.'}
 
 
