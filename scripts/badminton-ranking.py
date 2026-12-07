@@ -88,6 +88,7 @@ def ingest_exports(today,folder=EXPORTS,store=STORE):
    payload=json.loads(p.read_text(encoding='utf-8-sig'))
    if payload.get('schema')!=1 or payload.get('authorized') is not True or not isinstance(payload.get('rows'),list):raise ValueError('Missing approved ranking export schema')
    incoming=[]
+   if not payload['rows']:raise ValueError('Empty approved export')
    for raw in payload['rows']:
     r=approved_observation(raw,today)
     incoming.append(r)
@@ -189,10 +190,8 @@ def daily_projection(rows,index,canonical,today):
    out.setdefault(day,{})[mid]={'binding':binding,'ranks':ranks}
  return {day:kept for day,entries in out.items() if (kept:={mid:value for mid,value in entries.items() if mid not in blocked})}
 
-def weekly_export(paths,today,authorized=False):
- # Normalize an actual authorized source export, never guess missing dates,
- # IDs, ranks, pair membership or publication permission from page access.
- if authorized is not True:raise ValueError('Explicit source permission required')
+def read_csv_observations(paths,today):
+ # Shared shape and bounded input validation, including non-writing preflight.
  rows=[]
  required={'publishedDate','discipline','bwfId','rank','points','source'}
  for path in paths:
@@ -201,10 +200,15 @@ def weekly_export(paths,today,authorized=False):
    reader=csv.DictReader(f)
    if not reader.fieldnames or len(set(reader.fieldnames))!=len(reader.fieldnames) or not required.issubset(reader.fieldnames):raise ValueError('Missing or duplicated CSV columns')
    for raw in reader:
-    if None in raw:raise ValueError('Invalid CSV row width')
+    if None in raw or any(v is None for v in raw.values()):raise ValueError('Invalid CSV row width')
     rows.append(approved_observation(raw,today))
-    if len(rows)>50000:raise ValueError('Weekly export row limit exceeded')
- rows=combine(rows)
+    if len(rows)>50000:raise ValueError('Ranking CSV row limit exceeded')
+ if not rows:raise ValueError('Empty ranking CSV')
+ return combine(rows)
+def weekly_export(paths,today,authorized=False):
+ # Permission to collect and publish is an explicit operator assertion.
+ if authorized is not True:raise ValueError('Explicit source permission required')
+ rows=read_csv_observations(paths,today)
  dates={r['publishedDate'] for r in rows}
  if len(dates)!=1 or {r['discipline'] for r in rows}!=DISCIPLINES:raise ValueError('One publication date and all five disciplines required')
  return {'schema':1,'authorized':True,'rows':rows}
@@ -220,22 +224,40 @@ def write_weekly_export(payload,folder=EXPORTS):
   return target
  with target.open('xb') as f:f.write(raw)
  return target
+def preflight(paths,today,authorized=False,weekly=False,archive=STORE):
+ # Never create files, publish rows, or reveal names/IDs in the report.
+ # Source links alone cannot establish a license or verify actual ranks.
+ if authorized is not True:raise ValueError('Explicit source permission required')
+ incoming=weekly_export(paths,today,True)['rows'] if weekly else read_csv_observations(paths,today)
+ existing=read(archive)
+ combined=combine(existing+incoming)
+ dates=sorted({r['publishedDate'] for r in incoming})
+ categories={d:sum(r['discipline']==d for r in incoming) for d in sorted(DISCIPLINES)}
+ return {'status':'validated_not_imported','publicationDates':dates,'incomingObservations':len(incoming),
+  'categories':categories,'existingObservations':len(existing),'newObservations':len(combined)-len(existing),
+  'weeklyFiveCategories':len(dates)==1 and all(categories.values()),
+  'scope':'shape_and_conflicts_only_not_source_verification'}
 def main():
  parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('csv',type=pathlib.Path);parser.add_argument('--output',type=pathlib.Path,default=STORE)
  parser.add_argument('--weekly-inbox',action='store_true',help='Prepare a dated five-discipline inbox export instead of changing the archive')
+ parser.add_argument('--preflight',action='store_true',help='Validate against current archive; print aggregate counts only; no writes')
  parser.add_argument('--additional-csv',type=pathlib.Path,action='append',default=[])
  parser.add_argument('--authorized',action='store_true',help='Assert actual permission to collect and publish the supplied data')
  parser.add_argument('--inbox-folder',type=pathlib.Path,default=EXPORTS)
  args=parser.parse_args()
  today=dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()
+ if not args.authorized:parser.error('--authorized required: confirm actual collection and publication rights')
+ if args.preflight:
+  if args.additional_csv and not args.weekly_inbox:parser.error('--additional-csv requires --weekly-inbox')
+  print(json.dumps(preflight([args.csv]+args.additional_csv,today,True,args.weekly_inbox,args.output),ensure_ascii=False))
+  return
  if args.weekly_inbox:
   payload=weekly_export([args.csv]+args.additional_csv,today,args.authorized)
   target=write_weekly_export(payload,args.inbox_folder)
   print('Prepared approved weekly export:',target.name,'observations:',len(payload['rows']))
   return
  if args.additional_csv:parser.error('--additional-csv requires --weekly-inbox')
- with args.csv.open(encoding='utf-8-sig',newline='')as f:
-  incoming=[approved_observation(raw,today) for raw in csv.DictReader(f)]
+ incoming=read_csv_observations([args.csv],today)
  rows=combine(read(args.output)+incoming)
  args.output.parent.mkdir(parents=True,exist_ok=True);tmp=args.output.with_suffix('.tmp')
  tmp.write_text(json.dumps({'rows':rows},ensure_ascii=False,indent=2)+'\n',encoding='utf-8');tmp.replace(args.output)

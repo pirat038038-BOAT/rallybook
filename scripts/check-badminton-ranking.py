@@ -126,6 +126,10 @@ with tempfile.TemporaryDirectory() as tmp:
    writer.writeheader();writer.writerows(rows)
  command=[sys.executable,str(pathlib.Path(__file__).with_name('badminton-ranking.py')),str(source),'--output',str(store)]
  write_csv([approved,pair])
+ assert subprocess.run(command,capture_output=True).returncode!=0 and not store.exists()
+ command.append('--authorized')
+ check=subprocess.run(command+['--preflight'],check=True,capture_output=True,text=True)
+ assert json.loads(check.stdout)['incomingObservations']==2 and not store.exists()
  subprocess.run(command,check=True,capture_output=True)
  assert len(R['read'](store))==2
  assert any(row['bwfId']=='100+200' for row in R['read'](store))
@@ -227,3 +231,29 @@ with tempfile.TemporaryDirectory() as tmp:
   except ValueError:pass
   else:raise AssertionError('Incomplete or unsupported weekly input accepted')
 print('PASS: authorized five-category export preparation, idempotent inbox and existing ingestion')
+
+with tempfile.TemporaryDirectory() as tmp:
+ p=pathlib.Path(tmp);src=p/'official.csv';store=p/'store.json';inbox=p/'inbox';inbox.mkdir()
+ def write(rows):
+  with src.open('w',encoding='utf-8',newline='') as f:
+   w=csv.DictWriter(f,fieldnames=list(approved));w.writeheader();w.writerows(rows)
+ write(sample)
+ report=R['preflight']([src],dt.date(2026,11,30),True,True,store)
+ assert report['weeklyFiveCategories'] and report['newObservations']==5 and not store.exists()
+ assert all(v==1 for v in report['categories'].values())
+ target=R['write_weekly_export'](R['weekly_export']([src],dt.date(2026,11,30),True),inbox)
+ R['ingest_exports'](dt.date(2026,11,30),inbox,store)
+ before=store.read_bytes();assert R['preflight']([src],dt.date(2026,11,30),True,True,store)['newObservations']==0
+ write([dict(r,rank=99) for r in sample])
+ try:R['preflight']([src],dt.date(2026,11,30),True,True,store)
+ except ValueError:pass
+ else:raise AssertionError('Preflight ignored conflicts')
+ assert store.read_bytes()==before
+ write([])
+ try:R['preflight']([src],dt.date(2026,11,30),True,False,store)
+ except ValueError:pass
+ else:raise AssertionError('Empty CSV accepted')
+ (inbox/'empty.json').write_text(json.dumps({'schema':1,'authorized':True,'rows':[]}))
+ _,health=R['ingest_exports'](dt.date(2026,11,30),inbox,store)
+ assert health['status']=='partial' and health['acceptedFiles']==1 and store.read_bytes()==before
+print('PASS: authorized non-writing preflight, weekly counts, existing conflict check, empty-input rejection')
