@@ -39,6 +39,10 @@ def replay(day,baseline=None):
     result['snapshotLossEvidence']=[loss_evidence(sid,prior[sid]) for sid in sorted(prior.keys()-new.keys())[:50]]
     result['snapshotLossAudit']=snapshot_loss_audit(prior,new,src['matches'],can['matches'],reasons)
     result['retainedRefreshPriority']=retained_refresh_priority(day,src.get('checkedAt'),prior,new,src['matches'],can['matches'])
+    # Reuse the same replayed links and inputs, never sum overlapping audits.
+    review=runpy.run_path(str(ROOT/'scripts/review-api-basketball-international.py'))
+    ncaa=review['ncaa_review'](src['matches'],can['matches'],day,links,limit=0)['lifecycleAudit']
+    result['unifiedRefreshEvidence']=unified_refresh_evidence(day,result['retainedRefreshPriority'],ncaa,src['matches'])
     # Separate coverage by lifecycle; a live-state mismatch must not
     # be hidden by a high scheduled-fixture match rate.
     result['coverageByLifecycle']=coverage_breakdown(source,new,lambda row:str(row.get('status') or 'unknown'))
@@ -143,6 +147,43 @@ def retained_refresh_priority(day,checked_at,prior,current,source_rows,canonical
             'candidateGroups':dict(sorted(groups.items())),
             'suggestedScope':{'endpoint':'games','date':day} if ids else None,
             'countsReconciled':sum(counts.values())==len(lost) and sum(groups.values())==len(ids)}
+
+def unified_refresh_evidence(day,retained,ncaa,source_rows):
+    """Deduplicate independently reported review candidates on the same day.
+    Priority is review-only, not permission to link or spend quota.
+    Reject the whole report if either input audit is inconsistent.
+    """
+    def invalid(reason):
+        return {'date':day,'reviewOnly':True,'countsReconciled':False,'reason':reason,
+                'refreshCandidateCount':0,'candidateSourceIds':[],'suggestedScope':None}
+    if not all(isinstance(a,dict) and a.get('reviewOnly') is True and a.get('countsReconciled') is True for a in (retained,ncaa)) or retained.get('date')!=day:
+        return invalid('unreconciled_input')
+    prior=retained.get('candidateSourceIds');college=ncaa.get('preKickoffPriorityIds')
+    if not all(isinstance(ids,list) and all(isinstance(i,str) and re.fullmatch(r'[1-9][0-9]*',i) for i in ids) and len(set(ids))==len(ids) for ids in (prior,college)):
+        return invalid('invalid_candidate_ids')
+    if len(prior)!=retained.get('refreshCandidateCount') or len(college)!=ncaa.get('preKickoffPriorityCount'):
+        return invalid('candidate_count_mismatch')
+    rows={}
+    for row in source_rows:
+        if isinstance(row,dict):rows.setdefault(row.get('sourceMatchId'),[]).append(row)
+    a,b=set(prior),set(college)
+    groups=Counter()
+    for sid in a|b:
+        entries=rows.get(sid,[])
+        if len(entries)!=1:return invalid('missing_or_duplicate_source')
+        f=entries[0];start=P['instant'](f.get('start'));observed=P['instant'](f.get('checkedAt'))
+        if f.get('date')!=day or f.get('provider')!='API-Basketball' or f.get('sourceStatus')!='NS' or not start or not observed or not observed<start or start.astimezone(B['TZ']).date().isoformat()!=day:
+            return invalid('invalid_source_scope_or_observation')
+        lid=f.get('leagueId')
+        if sid in b and lid not in ('116','423'):return invalid('invalid_ncaa_scope')
+        groups[{'116':'NCAA Men','423':'NCAA Women'}.get(lid,'International')]+=1
+    ids=sorted(a|b)
+    return {'date':day,'reviewOnly':True,'countsReconciled':True,
+        'retainedOnly':len(a-b),'ncaaOnly':len(b-a),'overlap':len(a&b),
+        'retainedCandidateCount':len(a),'ncaaPriorityCount':len(b),
+        'refreshCandidateCount':len(ids),'candidateSourceIds':ids,
+        'candidateGroups':dict(sorted(groups.items())),
+        'suggestedScope':{'endpoint':'games','date':day} if ids else None}
 
 def budgeted_refresh_preview(replays,slots):
     """Rank date-level refresh candidates within a hypothetical request cap.
@@ -490,6 +531,20 @@ def self_test():
     assert budgeted_refresh_preview([candidate_report('2026-12-05',['1','1'])],1)['selected']==[]
     assert budgeted_refresh_preview([{'date':'2026-12-05'}],1)['excludedReports']=={'missing_or_unreconciled_audit':1}
     print('PASS budgeted refresh preview: cap, deterministic ranking and cross-date ambiguity')
+    day='2026-12-06'
+    base={'date':day,'provider':'API-Basketball','sourceStatus':'NS','start':day+'T10:00:00+07:00','checkedAt':day+'T09:00:00+07:00'}
+    union_rows=[{**base,'sourceMatchId':i,'leagueId':lid} for i,lid in [('1','116'),('2','56'),('3','423')]]
+    retained=candidate_report(day,['1','2'])['retainedRefreshPriority']
+    college={'reviewOnly':True,'countsReconciled':True,'preKickoffPriorityIds':['1','3'],'preKickoffPriorityCount':2}
+    u=unified_refresh_evidence(day,retained,college,union_rows)
+    assert u['countsReconciled'] and u['refreshCandidateCount']==3 and u['overlap']==u['retainedOnly']==u['ncaaOnly']==1
+    assert u['candidateGroups']=={'International':1,'NCAA Men':1,'NCAA Women':1}
+    assert budgeted_refresh_preview([{'date':day,'retainedRefreshPriority':u}],1)['selectedCandidateCount']==3
+    assert not unified_refresh_evidence(day,retained,college,union_rows+[union_rows[0]])['countsReconciled']
+    assert not unified_refresh_evidence(day,retained,{**college,'preKickoffPriorityIds':['1','2']},union_rows)['countsReconciled']
+    assert not unified_refresh_evidence(day,retained,{**college,'preKickoffPriorityCount':4},union_rows)['countsReconciled']
+    assert not unified_refresh_evidence(day,retained,college,[{**union_rows[0],'checkedAt':base['start']},*union_rows[1:]])['countsReconciled']
+    print('PASS unified refresh evidence: overlap, source scope, observation and strict reconciliation')
 
     print('PASS replay coverage breakdown and fingerprints')
 
@@ -512,4 +567,6 @@ if __name__=='__main__':
         if comparison:
             compared+=1;regressions+=comparison['lost']+comparison['changedIdentityOrOrientation']
     print('BASKETBALL_REFRESH_PREVIEW '+json.dumps(budgeted_refresh_preview(reports,args.refresh_preview_slots),ensure_ascii=True),flush=True)
+    unified=[{'date':r['date'],'retainedRefreshPriority':r.get('unifiedRefreshEvidence')} for r in reports]
+    print('BASKETBALL_UNIFIED_REFRESH_PREVIEW '+json.dumps(budgeted_refresh_preview(unified,args.refresh_preview_slots),ensure_ascii=True),flush=True)
     if args.require_no_regression and (not compared or regressions):raise SystemExit('Basketball controlled replay did not preserve previous mappings')
