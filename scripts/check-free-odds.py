@@ -2779,3 +2779,28 @@ for i,(league,h,a,competition,x,y,kick) in enumerate([
  assert not bind_next([r,{**r,'id':'scores24-football-next-'+str(i)}])
  assert not bind_next([{**r,'gender':'women'}],{**m,'gender':'men'})
 print('PASS eight further retained Dec 7 football identities and safety guards')
+
+# Eleven exact-kickoff retained review pairs from the 11:11 ICT board.
+for i,(league,h,a,competition,x,y,kick) in enumerate([
+ ('Uganda Premier League','Kitara FC','Mbarara City','Uganda. Premier League','Kitara','Mbarara City','13:00'),
+ ('Tunisia League 2','SC Ben Arous','Stade Soussien','Tunisia. Ligue 2','\u202aSporting Club Ben Arous','Stade Soussien','13:00'),
+ ('Tunisia League 2','ES Bouchamma','JS Kairouanaise','Tunisia. Ligue 2','Bouchamma','JS Kairouan','13:00'),
+ ('Tunisia League 2','EM Mahdia','ES Beni-Khalled','Tunisia. Ligue 2','El Makarem de Mahdia','Etoile sportive de Beni Khalled','13:00'),
+ ('Saudi Arabia Division 1','Hajer','Al Wahda Mecca','Saudi Arabia. Division 1','Hajer Club','Al-Wehda Mecca','14:30'),
+ ('Spain Primera Division RFEF Group 1','Merida','Zamora CF','Spain. Primera Division RFEF. Group 1','Merida','Zamora','15:00'),
+ ('Ghana Division 1','7th Wave FC','Golden Kick SC','Ghana. Division 1','7th Wave','Golden Kick','15:00'),
+ ('Cyprus Division 1','Omonia Aradippou','Aris Limassol','Cyprus. First Division','Omonia Aradippou','Aris Limassol','17:00'),
+ ('Croatia HNL','HNK Rijeka','NK Lokomotiva Zagreb','Croatia. HNL','Rijeka','NK Lokomotiva','17:00'),
+ ('Israel Leumit Liga','FC Kafr Qasim','Maccabi Bnei Raina','Israel. Liga Leumit','Kafr Qasim','Maccabi Bnei Reineh','17:00'),
+ ('Israel Leumit Liga','Bnei Yehuda Tel Aviv','Maccabi Kabilio Jaffa','Israel. Liga Leumit','Bnei Yehuda Tel Aviv','Maccabi Yafo Kabilyo','17:00')]):
+ m=dict(id='dec7-late-'+str(i),league=league,home=h,away=a,kickoff_utc='2026-12-07T'+kick+':00Z')
+ r=dict(id='betapilive-football-late-'+str(i),provider='Betapilive',a=x,b=y,competition=competition,start=M['instant'](m['kickoff_utc']).astimezone(M['TZ']).isoformat())
+ def bind_late(rows,source=m):return M['resolve_board']([source],rows,'football',{})[1].get(source['id'])
+ assert bind_late([r])['id']==r['id'],league
+ for wrong in ({'competition':competition+' Women'},{'competition':competition+' Cup'},{'a':x+' U19'},{'b':y+' II'},{'kickoffConfirmed':False},{'sourceConflicts':['test']},{'start':(M['instant'](r['start'])+M['dt'].timedelta(minutes=2)).isoformat()}):
+  assert not bind_late([{**r,**wrong}]),(league,wrong)
+ assert not bind_late([r,{**r,'id':'scores24-football-late-'+str(i)}])
+ assert not bind_late([{**r,'gender':'women'}],{**m,'gender':'men'})
+ if league=='Spain Primera Division RFEF Group 1':
+  assert not bind_late([{**r,'competition':competition.replace('Group 1','Group 2')}])
+print('PASS eleven later Dec 7 fixture identities, Bangkok midnight and rejection guards')
