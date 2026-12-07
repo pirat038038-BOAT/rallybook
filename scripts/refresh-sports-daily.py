@@ -1189,7 +1189,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  try:badminton_calendar=read(BADMINTONAPI['CALENDAR'])
  except (OSError,ValueError):badminton_calendar={}
  for sport in FEEDS:
-  old=state['sports'].get(sport,{});available=dict(old.get('dates',{}));errors=[x for x in reports[sport] if x['status'] in ['failed','partial']]
+  old=state['sports'].get(sport,{});available=dict(old.get('dates',{}));errors=[x for x in reports[sport] if x['status'] in ['failed','partial','deferred']]
   for day in sorted(badminton_days) if sport=='badminton' else sorted(set(days)|football_extra) if sport=='football' else days:
    path=OUT/sport/(day.isoformat()+'.json.gz');previous=read(path) if path.exists() else {'matches':[]};matches={m['id']:m for m in previous['matches']}
    for row in results[sport]:
