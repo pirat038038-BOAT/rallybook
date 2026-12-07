@@ -184,6 +184,47 @@ def volleyball_retry_target(links,cursor,day,covered_ids):
 BASKETBALL_ODDS_COOLDOWN=ROOT/'data/api-basketball-odds-cooldown.json'
 BASKETBALL_CALENDAR_ATTEMPTS=ROOT/'data/api-basketball-calendar-attempts.json'
 BASKETBALL_CALENDAR_DENIALS=ROOT/'data/api-basketball-calendar-denials.json'
+BASKETBALL_GAMES_DATE_COOLDOWN=ROOT/'data/api-basketball-games-date-cooldown.json'
+GAMES_DATE_ERROR='provider_error_or_invalid_schema'
+def games_date_backoff(state,stamp):
+ # A valid-quota but invalid games response is not evidence of a plan denial.
+ # Keep a short, date-specific pause; expire it at Thai midnight so a date
+ # previously requested as tomorrow can be queried normally when it arrives.
+ active={}
+ if not isinstance(state,dict):return active
+ local=stamp.astimezone(TZ).date()
+ for date,entry in state.items():
+  if not isinstance(entry,dict) or entry.get('reason')!=GAMES_DATE_ERROR:continue
+  try:
+   d=dt.date.fromisoformat(date);t=dt.datetime.fromisoformat(entry['checkedAt'])
+  except (ValueError,TypeError,KeyError):continue
+  if t.tzinfo is None or t.astimezone(TZ).date()!=local or not -30<=(d-local).days<=30:continue
+  if 0<=(stamp-t).total_seconds()<3*3600:active[date]=entry
+ return active
+def read_games_date_backoff(stamp):
+ try:return games_date_backoff(read(BASKETBALL_GAMES_DATE_COOLDOWN,{}),stamp)
+ except (OSError,ValueError):return {}
+def choose_games_date(priority,boards,gaps,stamp,blocked):
+ available={d:rows for d,rows in boards.items() if d not in blocked}
+ selected=priority['choose_date'](available,stamp,gaps)
+ if selected:return selected
+ today=stamp.date().isoformat();tomorrow=(stamp.date()+dt.timedelta(days=1)).isoformat()
+ return next((d for d in (today,tomorrow) if d not in blocked),None)
+def fetch_basketball_games(date,report,day):
+ stamp=now();state=read_games_date_backoff(stamp)
+ if date in state:raise Stop('games_date_cooldown')
+ before=report['requests'];checks=len(report.get('quotaChecks',[]))
+ try:
+  rows=fetch('basketball','/games',{'date':date,'timezone':'Asia/Bangkok'},report,day)
+ except Stop as e:
+  latest=report.get('quotaChecks',[])[checks:]
+  if str(e)==GAMES_DATE_ERROR and report['requests']==before+1 and len(latest)==1 and latest[0]=={'endpoint':'/games','limit':'free_100','remaining':'valid'}:
+   state[date]={'reason':GAMES_DATE_ERROR,'checkedAt':stamp.isoformat()}
+   save(BASKETBALL_GAMES_DATE_COOLDOWN,state)
+   report['gamesDateFailure']={'date':date,'reason':GAMES_DATE_ERROR,'until':(stamp+dt.timedelta(hours=3)).isoformat()}
+  raise
+ return rows
+
 def extended_future_date(day,stamp):
  try:
   delta=(dt.date.fromisoformat(day)-stamp.astimezone(TZ).date()).days
@@ -216,7 +257,7 @@ def secondary_basketball_games(sport,date,report,day,B,attempts,denials):
  # Freeze the selected calendar day and record only actual HTTP attempts.
  requested=now()
  try:
-  rows=fetch(sport,'/games',{'date':date,'timezone':'Asia/Bangkok'},report,day)
+  rows=fetch_basketball_games(date,report,day)
   reason='ok'
   return rows
  except Stop as e:
@@ -341,11 +382,12 @@ def collect_import(sport,stamp):
     market_gaps[date]=priority['summarize'](grades)
    report['marketGaps']=market_gaps
    report['basketballInputHealth']=input_health
-   target_date=priority['choose_date'](boards,local_now,gaps)
+   blocked=read_games_date_backoff(local_now)
+   if blocked:report['gamesDateBackoff']={d:{'reason':e['reason'],'checkedAt':e['checkedAt']} for d,e in blocked.items()}
+   target_date=choose_games_date(priority,boards,gaps,local_now,blocked)
    if target_date is None:
-    # Even when no pre-match odds need recovery, the already authorized games
-    # endpoint can fill missing fields in today's existing fixtures.
-    target_date=local
+    report.update(status='stopped',reason='games_dates_in_cooldown')
+    return report
    # Keep the full canonical board in the matching index: even a completed or
    # fully covered nearby fixture must still be able to veto an ambiguous link.
    primary=boards.get(target_date,[])
@@ -353,7 +395,7 @@ def collect_import(sport,stamp):
    report.update(targetDate=target_date,upcomingCanonical=len(gap_weights),missingOrStaleMarketWeight=sum(gap_weights.values()))
   else:
    primary=M['read'](D/'sports-daily'/sport/(local+'.json.gz'),{'matches':[]})['matches']
-  games=fetch(sport,'/games',{'date':target_date,'timezone':'Asia/Bangkok'},report,day)
+  games=fetch_basketball_games(target_date,report,day) if sport=='basketball' else fetch(sport,'/games',{'date':target_date,'timezone':'Asia/Bangkok'},report,day)
   if sport=='basketball':
    B=runpy.run_path(str(ROOT/'scripts/api-basketball-source-board.py'))
    L=runpy.run_path(str(ROOT/'scripts/api-basketball-league-capabilities.py'))
@@ -398,7 +440,7 @@ def collect_import(sport,stamp):
    if calendar_pause:report['calendarBackoff']={'reason':'repeated_extended_future_plan_denials','until':calendar_pause.isoformat()}
    calendar_date=B['reserved_calendar_date'](D,target_date,local_now,calendar_attempts)
    if calendar_pause and extended_future_date(calendar_date,local_now):calendar_date=None
-   if calendar_date:
+   if calendar_date and calendar_date not in read_games_date_backoff(now()):
     # Replace, never add to, the existing second request. The ordinary quota,
     # reservation expiry and free-plan gates in fetch still apply.
     report['reservedCalendarDate']=calendar_date
@@ -419,6 +461,14 @@ def collect_import(sport,stamp):
     if history:report['spareHistoricalDate']=history
     if calendar_pause and extended_future_date(second,local_now):
      second=(local_now.date()+dt.timedelta(days=1)).isoformat()
+    blocked=read_games_date_backoff(local_now)
+    if second in blocked or second==target_date:
+     alternatives=[(local_now.date()+dt.timedelta(days=i)).isoformat() for i in (0,1)]
+     second=next((d for d in alternatives if d!=target_date and d not in blocked),None)
+     if second is None:
+      report['status']='games_only_secondary_date_unavailable'
+      return report
+     history=None
     second_games=secondary_basketball_games(sport,second,report,day,B,calendar_attempts,calendar_denials)
     report['secondarySourceBoard']={'date':second,**B['publish'](D,second_games,second,now())}
     report['status']='games_and_spare_history' if history else 'games_only_no_mapped_odds_target'
