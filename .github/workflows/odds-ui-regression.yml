@@ -64,6 +64,7 @@ on:
       - "scripts/report-odds-monitoring.py"
       - "scripts/check-odds-monitoring.py"
       - "scripts/free-odds-supplement.py"
+      - "scripts/tennis-source-scopes.py"
       - "data/moviodds-verified-links.json"
       - "scripts/check-free-odds.py"
       - "scripts/scores24-markets.py"
