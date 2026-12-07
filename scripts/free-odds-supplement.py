@@ -796,6 +796,22 @@ for _scope,_groups in {
 }.items():
  TEAM_ALIASES['football'].setdefault(_scope,[]).extend(_groups)
 
+
+# Dec 7 11:11 ICT retained exact-kickoff review, later fixtures.
+# Explicit competition-specific variants only; no generic suffix removal.
+SPORT_LEAGUE_ALIASES['football'].update({
+ 'cyprusfirstdivision':'cyprusdivision1'})
+for _scope,_groups in {
+ 'ugandapremierleague':[('Kitara FC','Kitara')],
+ 'tunisialigue2':[('SC Ben Arous','Sporting Club Ben Arous'),('ES Bouchamma','Bouchamma'),('JS Kairouanaise','JS Kairouan'),('EM Mahdia','El Makarem de Mahdia'),('ES Beni-Khalled','Etoile sportive de Beni Khalled')],
+ 'saudiarabiadivision1':[('Hajer','Hajer Club'),('Al Wahda Mecca','Al-Wehda Mecca')],
+ 'spainprimeradivisionrfefgroup1':[('Zamora CF','Zamora')],
+ 'ghanadivision1':[('7th Wave FC','7th Wave'),('Golden Kick SC','Golden Kick')],
+ 'croatiahnl':[('HNK Rijeka','Rijeka'),('NK Lokomotiva Zagreb','NK Lokomotiva')],
+ 'israelligaleumit':[('FC Kafr Qasim','Kafr Qasim'),('Maccabi Bnei Raina','Maccabi Bnei Reineh'),('Maccabi Kabilio Jaffa','Maccabi Yafo Kabilyo')],
+}.items():
+ TEAM_ALIASES['football'].setdefault(_scope,[]).extend(_groups)
+
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.
