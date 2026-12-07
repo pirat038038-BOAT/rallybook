@@ -852,6 +852,22 @@ for _scope,_groups in {
 }.items():
  TEAM_ALIASES['football'].setdefault(_scope,[]).extend(_groups)
 
+
+# Dec 7 retained future board for Dec 9-13. Only observed senior
+# competition-specific club variants, never strip arbitrary suffixes.
+for _scope,_groups in {
+ 'italyserieb':[('Verona','Hellas Verona'),('Avellino','US Avellino')],
+ 'englandefltrophy':[('Plymouth','Plymouth Argyle'),('Peterborough','Peterborough United')],
+ 'englandchampionship':[('Stoke','Stoke City'),('Preston','Preston North End')],
+ 'englandnationalleague':[('Halifax','FC Halifax Town'),('Yeovil','Yeovil Town')],
+ 'aleague':[('Adelaide United','Adelaide United FC'),('Melbourne City','Melbourne City FC'),('Central Coast Mariners','Central Coast Mariners FC'),('Brisbane Roar','Brisbane Roar FC')],
+ 'franceligue2':[('Dijon','Dijon FCO'),('Laval','Stade Laval'),('St Etienne','Saint-Étienne')],
+ 'scotlandchampionship':[('Partick','Partick Thistle'),('Dunfermline','Dunfermline Athletic'),('Raith','Raith Rovers'),('Morton','Greenock Morton')],
+ 'eflleaguetwo':[('Tranmere','Tranmere Rovers'),('York','York City'),('Oldham','Oldham Athletic'),('Shrewsbury','Shrewsbury Town')],
+ 'austriabundesliga':[('WSG Tirol','WSG Swarovski Tirol'),('SCR Altach','SC Rheindorf Altach'),('SV Ried','SV Josko Ried'),('FC Salzburg','RB Salzburg'),('Wolfsberger AC','Wolfsberger')],
+}.items():
+ TEAM_ALIASES['football'].setdefault(_scope,[]).extend(_groups)
+
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.

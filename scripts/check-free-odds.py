@@ -2871,3 +2871,38 @@ for i,(league,h,a,competition,x,y,day,kick) in enumerate([
  if league=='England National League':
   assert not bind_future([{**r,'country':'France'}])
 print('PASS nineteen retained future fixture identities and explicit stage boundaries')
+
+# Retained future board: scoped variants in Dec 9-13 UTC fixtures.
+for i,(league,h,a,competition,x,y,country,day,kick) in enumerate([
+ ('Italy Serie B','Verona','Avellino','Italian Serie B','Hellas Verona','US Avellino','IT','09','18:00'),
+ ('England EFL Trophy','Plymouth','Peterborough','EFL Trophy, Round of 32','Plymouth Argyle','Peterborough United','England','09','19:00'),
+ ('England Championship','Lincoln City','Stoke','EFL Championship','Lincoln City','Stoke City','England','09','19:45'),
+ ('England Championship','Preston','Portsmouth','EFL Championship','Preston North End','Portsmouth','England','09','19:45'),
+ ('England National League','Gateshead','Halifax','National League','Gateshead','FC Halifax Town','England','09','19:45'),
+ ('England National League','Yeovil','Wealdstone','National League','Yeovil Town','Wealdstone','England','09','19:45'),
+ ('A-League','Adelaide United','Macarthur FC','A-League Men','Adelaide United FC','Macarthur FC','AU','11','08:40'),
+ ('A-League','Perth Glory','Melbourne City','A-League Men','Perth Glory FC','Melbourne City FC','AU','11','10:45'),
+ ('France Ligue 2','Guingamp','Dijon','Ligue 2','Guingamp','Dijon FCO','FR','11','19:00'),
+ ('France Ligue 2','Laval','Dunkerque','Ligue 2','Stade Laval','Dunkerque','FR','11','19:00'),
+ ('Scotland Championship','Arbroath','Partick','SPFL Championship','Arbroath','Partick Thistle','Scotland','11','19:30'),
+ ('A-League','Central Coast Mariners','Brisbane Roar','A-League Men','Central Coast Mariners FC','Brisbane Roar FC','AU','12','06:00'),
+ ('England Championship','Preston','Middlesbrough','EFL Championship','Preston North End','Middlesbrough','England','12','12:30'),
+ ('England Championship','Stoke','West Brom','EFL Championship','Stoke City','West Bromwich Albion','England','12','12:30'),
+ ('England League 2','Tranmere','York','EFL League Two','Tranmere Rovers','York City','England','12','12:30'),
+ ('France Ligue 2','Pau','St Etienne','Ligue 2','Pau','Saint-Étienne','FR','12','13:00'),
+ ('England League 2','Oldham','Gillingham','EFL League Two','Oldham Athletic','Gillingham','England','12','15:00'),
+ ('England League 2','Shrewsbury','Port Vale','EFL League Two','Shrewsbury Town','Port Vale','England','12','15:00'),
+ ('Scotland Championship','Dunfermline','Stenhousemuir','SPFL Championship','Dunfermline Athletic','Stenhousemuir','Scotland','12','15:00'),
+ ('Scotland Championship','Raith','Morton','SPFL Championship','Raith Rovers','Greenock Morton','Scotland','12','15:00'),
+ ('Austria Bundesliga','WSG Tirol','SCR Altach','Austrian Bundesliga','WSG Swarovski Tirol','SC Rheindorf Altach','AT','12','16:00'),
+ ('Austria Bundesliga','Rapid Vienna','SV Ried','Austrian Bundesliga','Rapid Vienna','SV Josko Ried','AT','12','18:30'),
+ ('Austria Bundesliga','FC Salzburg','Wolfsberger AC','Austrian Bundesliga','RB Salzburg','Wolfsberger','AT','13','13:30')]):
+ m=dict(id='dec9-future-'+str(i),league=league,home=h,away=a,country=country,kickoff_utc='2026-12-'+day+'T'+kick+':00Z')
+ r=dict(id='betapilive-football-dec9-'+str(i),provider='Betapilive',a=x,b=y,competition=competition,country=country,start=M['instant'](m['kickoff_utc']).astimezone(M['TZ']).isoformat())
+ def bind_dec9(rows,source=m):return M['resolve_board']([source],rows,'football',{})[1].get(source['id'])
+ assert bind_dec9([r])['id']==r['id'],league
+ for wrong in ({'competition':competition+' Women'},{'competition':competition+' Friendly'},{'a':x+' U19'},{'b':y+' II'},{'kickoffConfirmed':False},{'sourceConflicts':['test']},{'country':'Brazil'},{'start':(M['instant'](r['start'])+M['dt'].timedelta(minutes=2)).isoformat()}):
+  assert not bind_dec9([{**r,**wrong}]),(league,wrong)
+ assert not bind_dec9([r,{**r,'id':'scores24-football-dec9-'+str(i)}])
+ assert not bind_dec9([{**r,'gender':'women'}],{**m,'gender':'men'})
+print('PASS twenty-three retained Dec 9-13 football fixture variants and rejection guards')
