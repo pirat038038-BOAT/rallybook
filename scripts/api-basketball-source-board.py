@@ -396,6 +396,52 @@ def recover_retained_results(board,doc,now):
         else:counts['unchanged_or_conflict']+=1
     return report('ok')
 
+def result_completeness(rows,day):
+    """Measure completed canonical result fields, not total fixture coverage.
+    Read-only, disjoint completeness states; never guess regulation format.
+    """
+    counts=Counter();groups=defaultdict(Counter);pending=[]
+    ids=Counter(r.get('id') for r in rows)
+    for r in rows:
+        if r.get('status')!='completed':continue
+        mid=r.get('id')
+        league=M['textkey'](r.get('competition'));gender=M['textkey'](r.get('gender'))
+        ncaa_men=league in ('ncaamensbasketball','ncaamen','mensncaabasketball','ncaam') or (league=='ncaa' and gender in ('men','male','m'))
+        group='NCAA Men' if ncaa_men else 'Other'
+        total=F['final'](r)
+        if not isinstance(mid,str) or not mid or ids[mid]!=1 or r.get('date')!=day:reason='identity_review'
+        elif r.get('sourceConflicts') or r.get('periodScoreConflict') or r.get('halfScoreConflict'):reason='conflict_review'
+        elif total is None:reason='invalid_final'
+        else:
+            periods=F['periods'](r,total)
+            halves=r.get('halfScores')
+            if ncaa_men:
+                # ESPN helper verifies actual two-half format and overtime.
+                # Use a shallow copy with independent evidence dictionary.
+                probe={**r,'halfScores':None,'fieldEvidence':dict(r.get('fieldEvidence') or {})} if isinstance(r.get('fieldEvidence'),(dict,type(None))) else None
+                if probe is not None and F['espn_regulation_halves'](probe):
+                    expected=probe.get('halfScores')
+                    reason='complete' if halves==expected else 'missing_halves' if halves in (None,[],[[],[]]) else 'conflict_review'
+                else:reason='format_unverified'
+            elif periods is None:reason='missing_or_invalid_periods'
+            elif len(periods[0]) not in (4,5):reason='format_unverified'
+            else:
+                expected=G['half_scores']('FT' if len(periods[0])==4 else 'AOT',total,periods)
+                if expected is None:reason='format_unverified'
+                elif halves in (None,[],[[],[]]):reason='missing_halves'
+                elif halves!=expected:reason='conflict_review'
+                else:reason='complete'
+        counts[reason]+=1;groups[group][reason]+=1
+        if reason!='complete' and isinstance(mid,str) and mid and ids[mid]==1:
+            pending.append({'canonicalId':mid,'reason':reason,'group':group})
+    denominator=sum(counts.values())
+    return {'status':'ok','reviewOnly':True,'date':day,'completedRows':denominator,
+            'completeRows':counts['complete'],'incompleteOrReviewRows':denominator-counts['complete'],
+            'completePct':round(100*counts['complete']/denominator,2) if denominator else None,
+            'counts':dict(sorted(counts.items())),'groups':{k:dict(sorted(v.items())) for k,v in sorted(groups.items())},
+            'pendingExamples':sorted(pending,key=lambda e:(e['reason'],e['canonicalId']))[:30],
+            'countsReconciled':denominator==sum(sum(v.values()) for v in groups.values())}
+
 def publish(dist,games,day,stamp):
     p=dist/'sports-daily'/'basketball'/(day+'.json.gz')
     board,input_status=P['read_input'](M['read'],p,day,'matches')
@@ -418,4 +464,5 @@ def publish(dist,games,day,stamp):
         retained_recovery=recover_retained_results(board,old,stamp)
     # A halves-only recovery must survive the next hourly refresh too.
     if any(recovery.get(k,0) for k in ('country','round','periodScores','halfScores')) or retained_recovery.get('changedFixtures',0):M['save'](p,board)
-    return {'sourceCount':doc['sourceCount'],'normalized':len(doc['matches']),'matched':doc['counts'].get('matched',0),'reasons':doc['counts'],'saved':saved,'sourceSnapshotStatus':decision,'previousSourceInputStatus':old_status,'canonicalInputStatus':input_status,'gameRecovery':recovery,'retainedRecovery':retained_recovery,'mappingDiagnostics':mapping_diagnostics(doc['matches'],rows,day) if input_status=='ok' else {'status':'canonical_unavailable','reviewOnly':True}}
+    completeness=result_completeness(rows,day) if input_status=='ok' else {'status':'canonical_unavailable','reviewOnly':True,'completePct':None}
+    return {'sourceCount':doc['sourceCount'],'normalized':len(doc['matches']),'matched':doc['counts'].get('matched',0),'reasons':doc['counts'],'saved':saved,'sourceSnapshotStatus':decision,'previousSourceInputStatus':old_status,'canonicalInputStatus':input_status,'gameRecovery':recovery,'retainedRecovery':retained_recovery,'resultCompleteness':completeness,'mappingDiagnostics':mapping_diagnostics(doc['matches'],rows,day) if input_status=='ok' else {'status':'canonical_unavailable','reviewOnly':True}}

@@ -57,6 +57,7 @@ def replay(day,baseline=None):
         result['archivedMarketCoverage'].update(archive_coverage(can['matches'],odds['records'],day,cutoff,new))
     elif not cutoff:result['archivedMarketCoverage']['cutoffStatus']='unavailable'
     result['sourceResultCoverage']=source_result_coverage(src['matches'])
+    result['canonicalResultCompleteness']=B['result_completeness'](can['matches'],day)
     result['matchedResultFieldAudit']=matched_result_field_audit(src['matches'],links)
     result['retainedResultRecoveryPreview']=B['recover_retained_results'](copy.deepcopy(can),src,B['dt'].datetime.now(B['dt'].timezone.utc))
     scopes={}

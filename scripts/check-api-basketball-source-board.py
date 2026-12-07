@@ -240,6 +240,40 @@ class SourceBoard(unittest.TestCase):
    B['M']['save'](p,conflict);before=p.read_bytes()
    self.assertEqual(B['publish'](d,[],DAY,later)['retainedRecovery']['changedFixtures'],0)
    self.assertEqual(p.read_bytes(),before)
+ def test_result_completeness_monitor(self):
+  base=G['board']()['matches'][0]
+  full={**base,'periodScores':[['20']*4,['15']*4],'halfScores':[[40,30],[40,30]]}
+  rows=[full,{**full,'id':'missing-half','halfScores':None},{**base,'id':'missing-periods'},
+        {**full,'id':'conflict','halfScores':[[41,30],[39,30]]},
+        {**full,'id':'invalid-final','winner':2},
+        {**full,'id':'format','periodScores':[['40','40'],['30','30']]},
+        {**full,'id':'duplicate'},{**full,'id':'duplicate'},
+        {**base,'id':'scheduled','status':'scheduled'}]
+  before=copy.deepcopy(rows);audit=B['result_completeness'](rows,DAY)
+  self.assertEqual(audit['completedRows'],8)
+  self.assertEqual(audit['completeRows'],1)
+  self.assertEqual(audit['completePct'],12.5)
+  self.assertEqual(audit['counts'],{'complete':1,'conflict_review':1,'format_unverified':1,'identity_review':2,'invalid_final':1,'missing_halves':1,'missing_or_invalid_periods':1})
+  self.assertTrue(audit['countsReconciled']);self.assertEqual(rows,before)
+  self.assertIsNone(B['result_completeness']([],DAY)['completePct'])
+  # Men's NCAA requires verified ESPN format, not four inferred quarters.
+  men={**full,'id':'espn-basketball-123','competition':"NCAA Men's Basketball",'gender':'men',
+       'provider':'ESPN','source':'https://www.espn.com/mens-college-basketball/game/_/gameId/123',
+       'checkedAt':STAMP.isoformat(),'aId':'1','bId':'2','statusDetail':'Final',
+       'periodScores':[['40','40'],['30','30']]}
+  men['sourceContexts']=[{'provider':'ESPN','feed':'basketball/mens-college-basketball','leagueSlug':'mens-college-basketball','teamIds':['1','2'],'source':men['source']}]
+  before=copy.deepcopy(men)
+  self.assertEqual(B['result_completeness']([men],DAY)['counts'],{'complete':1})
+  self.assertEqual(men,before)
+  self.assertEqual(B['result_completeness']([{**men,'halfScores':None}],DAY)['counts'],{'missing_halves':1})
+  self.assertEqual(B['result_completeness']([{**men,'provider':'Unknown'}],DAY)['counts'],{'format_unverified':1})
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp);p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   B['M']['save'](p,G['board']())
+   result=B['publish'](d,[G['game']()],DAY,STAMP)
+   self.assertEqual(result['resultCompleteness']['completePct'],100.0)
+   p.unlink()
+   self.assertEqual(B['publish'](d,[],DAY,STAMP)['resultCompleteness']['status'],'canonical_unavailable')
  def test_persist_halves_only_recovery(self):
   with tempfile.TemporaryDirectory() as tmp:
    d=pathlib.Path(tmp);p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
