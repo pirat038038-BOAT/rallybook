@@ -252,6 +252,23 @@ def primary_coverage_audit(fixture,sport,records,ids,now,market=None):
   'activeFixtures':counts(buckets.get('scheduled',set())|buckets.get('live',set())),
   'basis':'All distinct daily IDs remain the official denominator; status and active subsets are diagnostic only. The minimum target is 80% for every sport; tennis stretch goals are separately reported.'}
 
+def volleyball_archive_gap_audit(records,ids,now,archive_present):
+ # Diagnostic partition only. Reuse the headline completeness rule.
+ if not archive_present or not ids:return {'status':'not_measured','matches':len(ids),'archivePresent':archive_present}
+ values=[]
+ for r in records:
+  if not isinstance(r,dict) or r.get('market')!='moneyline' or not valid_id(r.get('matchId')) or r['matchId'] not in ids:continue
+  t=instant(r.get('checkedAt'));p=r.get('price')
+  if not t or t>now or type(p) not in (int,float) or not 1<p<100000 or historical(r) or not observation_is_current(r):continue
+  values.append((r,t))
+ fresh=[(r,t) for r,t in values if (now-t).total_seconds()<=3600]
+ complete=complete_fresh_matches(fresh,'moneyline',now)
+ recorded={r['matchId'] for r,t in values}
+ recent={r['matchId'] for r,t in fresh}
+ named={r['matchId'] for r,t in fresh if named_book(r)}
+ categories={'completeFresh':complete,'freshNamedIncomplete':named-complete,'freshUnnamedOnly':recent-named,'staleObservationOnly':recorded-recent,'noCurrentObservation':ids-recorded}
+ return {'status':'measured','matches':len(ids),'archivePresent':True,'reasonCounts':{k:len(v) for k,v in categories.items()},'basis':'Unique daily IDs; same archive completeness rule as primary coverage. A fresh unnamed or incomplete observation is not a complete pair.'}
+
 def badminton_price_reconciliation(fixture,records,now,archive_present,quality):
  # Compare like-for-like daily fixture IDs at this audit instant, not a
  # historical canonical denominator or a different report timestamp.
@@ -421,6 +438,8 @@ def build():
   report['sports'][sport]={'matches':len(ids),'markets':markets,'inplay':inplay_summary(history['records'],ids,fresh_live_ids(fixture,sport,now),now,archive.exists())}
   report['sports'][sport]['primaryCoverageAudit']=primary_coverage_audit(fixture,sport,history['records'],ids,now)
   report['sports'][sport]['primaryCoverageGoal']=primary_goal(sport,report['sports'][sport]['primaryCoverageAudit'],fixture_path.is_file(),archive.is_file())
+  if sport=='volleyball':
+   report['sports'][sport]['archiveGapAudit']=volleyball_archive_gap_audit(history['records'],ids,now,archive.is_file())
   if sport=='badminton':
    try:quality=read(D/'sports-detail/badminton/data-quality.json.gz',{})
    except (OSError,ValueError,TypeError):quality={}
