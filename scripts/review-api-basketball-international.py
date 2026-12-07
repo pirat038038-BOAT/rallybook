@@ -157,6 +157,7 @@ def ncaa_review(src,can,day,links,limit=40):
         contexts[context].append((r,t,names,team_ids))
     counts=defaultdict(Counter);examples=[]
     weak_counts=Counter();weak_examples=[]
+    lifecycle=[]
     occupied={r['id'] for r in links.values() if isinstance(r,dict) and r.get('id')}
     source_ids=Counter(r.get('sourceMatchId') for r in source)
     for f in source:
@@ -224,12 +225,44 @@ def ncaa_review(src,can,day,links,limit=40):
             if weak:weak_examples.append({'gender':gender,'reason':category,'source':{k:f.get(k) for k in ('sourceMatchId','leagueId','season','a','b','aId','bId','start','sourceStatus','score','scoreBasis')},'candidateCount':len(weak),'candidates':weak[:3]})
         else:reason='no_same_time_espn_fixture'
         c[reason]+=1
+        if reason=='lifecycle_or_score_review':
+            top=candidates[0]
+            lifecycle.append({'sourceId':sid,'canonicalId':top['id'],'gender':gender,
+                'sourceStatus':f.get('sourceStatus'),'canonicalStatus':top['status'],
+                'strongTeams':top['strongTeams'],'occupied':top['id'] in occupied,
+                'validFinal':B['F']['final'](next(r for r,_,_,_ in rows if r['id']==top['id'])) is not None})
         if candidates or other_time:
             examples.append({'gender':gender,'reason':reason,'source':{k:f.get(k) for k in ('sourceMatchId','leagueId','season','a','b','aId','bId','start','sourceStatus','score','scoreBasis')},'candidateCount':len(candidates or other_time),'candidates':(candidates or other_time)[:3]})
     priority={'unique_final_review':0,'unique_scheduled_review':1,'known_pair_other_kickoff_review':2,'lifecycle_or_score_review':3,'ambiguous_same_time_review':4}
     examples.sort(key=lambda e:(priority[e['reason']],-e['candidates'][0]['strongTeams'],e['source']['sourceMatchId']))
-    return {'reviewOnly':True,'verifiedEspnRows':sum(len(v) for v in contexts.values()),'byGender':{k:dict(v) for k,v in sorted(counts.items())},'examples':examples[:limit],
+    lifecycle_audit=ncaa_lifecycle_audit(lifecycle)
+    lifecycle_audit['countsReconciled']=lifecycle_audit['total']==sum(c.get('lifecycle_or_score_review',0) for c in counts.values())
+    return {'reviewOnly':True,'lifecycleAudit':lifecycle_audit,'verifiedEspnRows':sum(len(v) for v in contexts.values()),'byGender':{k:dict(v) for k,v in sorted(counts.items())},'examples':examples[:limit],
         'weakNameReview':{'reviewOnly':True,'counts':dict(weak_counts),'examples':sorted(weak_examples,key=lambda e:(e['reason']!='unique_weak_hint',not e['candidates'][0]['sameFinal'],-e['candidates'][0]['prefixTeams'],e['source']['sourceMatchId']))[:limit]}}
+
+def ncaa_lifecycle_audit(rows):
+    """Reconcile all unique lifecycle-review rows, not only displayed examples.
+    Never approve a fixture link or treat a refresh candidate as recovered.
+    """
+    targets=Counter(r['canonicalId'] for r in rows)
+    counts=Counter();groups=defaultdict(Counter);pairs=Counter();ids=[]
+    for r in rows:
+        ss=r['sourceStatus'];cs=r['canonicalStatus']
+        if r['occupied'] or targets[r['canonicalId']]!=1:reason='occupied_or_competing_target'
+        elif r['strongTeams']!=2:reason='identity_review'
+        elif cs=='completed' and not r['validFinal']:reason='canonical_final_unverified'
+        elif cs=='completed' and ss=='NS':reason='scheduled_source_refresh_candidate'
+        elif cs=='completed' and ss in ('Q1','Q2','Q3','Q4','HT','OT','BT','LIVE'):reason='live_source_refresh_candidate'
+        elif ss in ('FT','AOT') and cs in ('scheduled','live'):reason='canonical_refresh_review'
+        elif ss in ('FT','AOT') and cs=='completed':reason='final_score_review'
+        else:reason='other_lifecycle_review'
+        counts[reason]+=1;groups[r['gender']][reason]+=1;pairs[(str(ss or 'unknown'),str(cs or 'unknown'))]+=1
+        if reason in ('scheduled_source_refresh_candidate','live_source_refresh_candidate'):ids.append(r['sourceId'])
+    return {'reviewOnly':True,'total':len(rows),'counts':dict(sorted(counts.items())),
+        'byGender':{k:dict(sorted(v.items())) for k,v in sorted(groups.items())},
+        'statusPairs':[{'sourceStatus':a,'canonicalStatus':b,'count':n} for (a,b),n in sorted(pairs.items())],
+        'sourceRefreshCandidateIds':sorted(ids),'sourceRefreshCandidateCount':len(ids),
+        'countsReconciled':sum(counts.values())==sum(pairs.values())==len(rows)}
 
 def coverage_audit(source,canonical,usable,day,links,reasons):
     """Read-only source coverage by country and league, independent of fuzzy hints.
@@ -531,6 +564,20 @@ def self_test():
     assert ncaa_name_review_key('North City W','women')==key('North City')
     assert ncaa_name_review_key('North City W','men')==key('North City W')
 
+    base={'gender':'men','sourceStatus':'NS','canonicalStatus':'completed','strongTeams':2,'occupied':False,'validFinal':True}
+    life=[{**base,'sourceId':str(i),'canonicalId':'c'+str(i)} for i in range(65)]
+    audit=ncaa_lifecycle_audit(life)
+    assert audit['total']==audit['sourceRefreshCandidateCount']==65 and audit['countsReconciled']
+    assert audit['counts']=={'scheduled_source_refresh_candidate':65}
+    variants=[{**life[0],'occupied':True},{**life[1],'strongTeams':1},{**life[2],'validFinal':False},{**life[3],'sourceStatus':'Q2'},{**life[4],'sourceStatus':'FT'},{**life[5],'sourceStatus':'FT','canonicalStatus':'scheduled'},{**life[6],'canonicalId':'shared'},{**life[7],'canonicalId':'shared'}]
+    audit=ncaa_lifecycle_audit(variants)
+    assert audit['counts']=={'canonical_final_unverified':1,'canonical_refresh_review':1,'final_score_review':1,'identity_review':1,'live_source_refresh_candidate':1,'occupied_or_competing_target':3}
+    assert audit['sourceRefreshCandidateIds']==['3'] and audit['countsReconciled']
+    assert ncaa_review([nc],[nc_row],day,{})['lifecycleAudit']['total']==0
+    completed={**nc_row,'status':'completed','score':['80','60'],'winner':1}
+    audit=ncaa_review([nc],[completed],day,{},limit=0)['lifecycleAudit']
+    assert audit['total']==1 and audit['countsReconciled'] and audit['sourceRefreshCandidateCount']==1
+    print('PASS NCAA lifecycle audit: all rows, unique target, final validation and refresh-only separation')
     print('PASS NCAA review: verified ESPN scope, known alias, missing kickoff, ambiguity and gender/season isolation')
     print('PASS final sync review: priority requires exact team IDs, league, time and independently reported final; no automatic links')
     print('PASS lifecycle review: delayed final, conflicting scores, missing final and unsupported states')
