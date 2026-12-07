@@ -279,6 +279,10 @@ TEAM_ALIASES['basketball']['japanbleagueone'].extend([
  ('Tokyo Hachioji Bee Trains','Tokyo Hachioji Trains')])
 TEAM_ALIASES['volleyball'].setdefault('turkeyefelerleague',[]).extend([
  ('Spor Toto','Spor Toto SK'),('Ziraat Bankası Ankara','Ziraat Bankasi')])
+# Retained Dec 7 review: short club names, only in the named national top tier.
+TEAM_ALIASES['volleyball'].setdefault('italysuperlega',[]).append(('Cisterna','TOP Volley Cisterna'))
+TEAM_ALIASES['volleyball'].setdefault('germanybundesliga',[]).extend([
+ ('SV Warnemunde','Warnemünde'),('Netzhoppers KW','Netzhoppers KW Bestensee')])
 # December 7 exact kickoff review: one club variant in Polish women's second tier.
 TEAM_ALIASES['volleyball'].setdefault('polandleague1women',[]).append(
  ('SMS PZPS Szczyrk Women','SMS Szczyrk Women'))
@@ -971,6 +975,12 @@ def league_keys(row,sport=None):
   if parent:keys.add(parent)
   if primary=='englandpremierleaguecup' and football_explicit_u21_pair(row,('a','b')):
    keys.add('englandu21premierleaguecup')
+ if sport=='volleyball':
+  # Qualify only the primary short league label, with explicit canonical
+  # country AND men's category. Never promote a women's/reserve/cup label.
+  scope={('IT','superlega'):'italysuperlega',('DE','1stbundesliga'):'germanybundesliga'}.get((country_key(row.get('country')),textkey(row.get('competition'))))
+  if scope and textkey(row.get('gender')) in ('men','male','m') and not row.get('sourceConflicts'):
+   keys.add(scope)
  # Never qualify using a source country or a country inferred from the league.
  scoped=COUNTRY_LEAGUES.get(sport,{}).get(country_key(row.get('country')),{})
  keys.update(scoped[k] for k in list(keys) if k in scoped)
