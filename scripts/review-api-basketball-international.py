@@ -230,13 +230,14 @@ def ncaa_review(src,can,day,links,limit=40):
             lifecycle.append({'sourceId':sid,'canonicalId':top['id'],'gender':gender,
                 'sourceStatus':f.get('sourceStatus'),'canonicalStatus':top['status'],
                 'strongTeams':top['strongTeams'],'occupied':top['id'] in occupied,
+                'observedAt':f.get('checkedAt'),'kickoff':f.get('start'),'retainedCanonicalId':f.get('canonicalId'),
                 'validFinal':B['F']['final'](next(r for r,_,_,_ in rows if r['id']==top['id'])) is not None})
         if candidates or other_time:
             examples.append({'gender':gender,'reason':reason,'source':{k:f.get(k) for k in ('sourceMatchId','leagueId','season','a','b','aId','bId','start','sourceStatus','score','scoreBasis')},'candidateCount':len(candidates or other_time),'candidates':(candidates or other_time)[:3]})
     priority={'unique_final_review':0,'unique_scheduled_review':1,'known_pair_other_kickoff_review':2,'lifecycle_or_score_review':3,'ambiguous_same_time_review':4}
     examples.sort(key=lambda e:(priority[e['reason']],-e['candidates'][0]['strongTeams'],e['source']['sourceMatchId']))
     lifecycle_audit=ncaa_lifecycle_audit(lifecycle)
-    lifecycle_audit['countsReconciled']=lifecycle_audit['total']==sum(c.get('lifecycle_or_score_review',0) for c in counts.values())
+    lifecycle_audit['countsReconciled']=lifecycle_audit['countsReconciled'] and lifecycle_audit['total']==sum(c.get('lifecycle_or_score_review',0) for c in counts.values())
     return {'reviewOnly':True,'lifecycleAudit':lifecycle_audit,'verifiedEspnRows':sum(len(v) for v in contexts.values()),'byGender':{k:dict(v) for k,v in sorted(counts.items())},'examples':examples[:limit],
         'weakNameReview':{'reviewOnly':True,'counts':dict(weak_counts),'examples':sorted(weak_examples,key=lambda e:(e['reason']!='unique_weak_hint',not e['candidates'][0]['sameFinal'],-e['candidates'][0]['prefixTeams'],e['source']['sourceMatchId']))[:limit]}}
 
@@ -246,6 +247,7 @@ def ncaa_lifecycle_audit(rows):
     """
     targets=Counter(r['canonicalId'] for r in rows)
     counts=Counter();groups=defaultdict(Counter);pairs=Counter();ids=[]
+    observation=Counter();prior_links=Counter();priority_ids=[]
     for r in rows:
         ss=r['sourceStatus'];cs=r['canonicalStatus']
         if r['occupied'] or targets[r['canonicalId']]!=1:reason='occupied_or_competing_target'
@@ -257,12 +259,27 @@ def ncaa_lifecycle_audit(rows):
         elif ss in ('FT','AOT') and cs=='completed':reason='final_score_review'
         else:reason='other_lifecycle_review'
         counts[reason]+=1;groups[r['gender']][reason]+=1;pairs[(str(ss or 'unknown'),str(cs or 'unknown'))]+=1
-        if reason in ('scheduled_source_refresh_candidate','live_source_refresh_candidate'):ids.append(r['sourceId'])
+        if reason in ('scheduled_source_refresh_candidate','live_source_refresh_candidate'):
+            ids.append(r['sourceId'])
+            observed=M['instant'](r.get('observedAt'));kickoff=M['instant'](r.get('kickoff'))
+            if not observed or not kickoff:timing='unverified_observation'
+            elif observed<kickoff:timing='pre_kickoff_observation'
+            else:timing='at_or_after_kickoff_observation'
+            observation[timing]+=1
+            prior=r.get('retainedCanonicalId')
+            if prior==r['canonicalId']:link='same_retained_target'
+            elif prior is None:link='no_retained_target'
+            else:link='different_retained_target'
+            prior_links[link]+=1
+            if ss=='NS' and timing=='pre_kickoff_observation' and link!='different_retained_target':
+                priority_ids.append(r['sourceId'])
     return {'reviewOnly':True,'total':len(rows),'counts':dict(sorted(counts.items())),
         'byGender':{k:dict(sorted(v.items())) for k,v in sorted(groups.items())},
         'statusPairs':[{'sourceStatus':a,'canonicalStatus':b,'count':n} for (a,b),n in sorted(pairs.items())],
         'sourceRefreshCandidateIds':sorted(ids),'sourceRefreshCandidateCount':len(ids),
-        'countsReconciled':sum(counts.values())==sum(pairs.values())==len(rows)}
+        'observationTiming':dict(sorted(observation.items())),'retainedTargetEvidence':dict(sorted(prior_links.items())),
+        'preKickoffPriorityIds':sorted(priority_ids),'preKickoffPriorityCount':len(priority_ids),
+        'countsReconciled':sum(counts.values())==sum(pairs.values())==len(rows) and sum(observation.values())==sum(prior_links.values())==len(ids)}
 
 def coverage_audit(source,canonical,usable,day,links,reasons):
     """Read-only source coverage by country and league, independent of fuzzy hints.
@@ -573,6 +590,15 @@ def self_test():
     audit=ncaa_lifecycle_audit(variants)
     assert audit['counts']=={'canonical_final_unverified':1,'canonical_refresh_review':1,'final_score_review':1,'identity_review':1,'live_source_refresh_candidate':1,'occupied_or_competing_target':3}
     assert audit['sourceRefreshCandidateIds']==['3'] and audit['countsReconciled']
+    start=day+'T10:00:00+07:00';before=day+'T09:00:00+07:00'
+    evidence=[{**life[0],'kickoff':start,'observedAt':before,'retainedCanonicalId':'c0'},
+        {**life[1],'kickoff':start,'observedAt':before,'retainedCanonicalId':'different'},
+        {**life[2],'kickoff':start,'observedAt':start},
+        {**life[3],'kickoff':start,'observedAt':before}]
+    audit=ncaa_lifecycle_audit(evidence)
+    assert audit['preKickoffPriorityIds']==['0','3'] and audit['countsReconciled']
+    assert audit['observationTiming']=={'at_or_after_kickoff_observation':1,'pre_kickoff_observation':3}
+    assert audit['retainedTargetEvidence']=={'different_retained_target':1,'no_retained_target':2,'same_retained_target':1}
     assert ncaa_review([nc],[nc_row],day,{})['lifecycleAudit']['total']==0
     completed={**nc_row,'status':'completed','score':['80','60'],'winner':1}
     audit=ncaa_review([nc],[completed],day,{},limit=0)['lifecycleAudit']
