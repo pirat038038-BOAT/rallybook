@@ -137,6 +137,26 @@ function importGuideHtml(){
 function officialSourcesHtml(){
  return '<section aria-label="แหล่งข้อมูลทางการ BWF"><h4>แหล่งข้อมูลหลัก BWF</h4><p><a href="https://bwfbadminton.com/" target="_blank" rel="noopener noreferrer">BWF Official Website ↗</a> · <a href="https://bwfbadminton.com/rankings/" target="_blank" rel="noopener noreferrer">BWF World Ranking ↗</a> · <a href="https://bwf.tournamentsoftware.com/" target="_blank" rel="noopener noreferrer">BWF Tournament Software ↗</a> · <a href="https://extranet-api.bwf.sport/" target="_blank" rel="noopener noreferrer">BWF Data API ↗</a></p><p>ลิงก์อ้างอิงต้นทาง ไม่ใช่สถานะเชื่อมต่อ API · อันดับใหม่เข้าระบบเมื่อมีไฟล์ประกาศที่ได้รับอนุญาต · ไม่สร้างอันดับจากชื่อหรือข่าว</p>'+importGuideHtml()+'</section>';
 }
+function incrementalHealth(h,now=Date.now()){
+ const n=v=>Number.isSafeInteger(v)&&v>=0;
+ if(h?.mode!=='incremental_inbox')return {state:'unavailable'};
+ const ts=typeof h.checkedAt==='string'&&/(?:Z|[+-]\d{2}:\d{2})$/i.test(h.checkedAt)?Date.parse(h.checkedAt):NaN;
+ const fresh=Number.isFinite(ts)&&ts<=now&&now-ts<=3600000;
+ const rejected=Array.isArray(h.rejected)?h.rejected.length:null;
+ const fields=['files','acceptedFiles','checkedFiles','unchangedFiles','pendingNewFiles','deferredRecheckFiles','newObservations','storedObservations'];
+ if(!fields.every(k=>n(h[k]))||!n(rejected)||h.checkedFiles>h.files||h.unchangedFiles>h.checkedFiles||h.acceptedFiles+rejected+h.pendingNewFiles!==h.files||h.deferredRecheckFiles!==Math.max(0,h.files-h.checkedFiles-h.pendingNewFiles)||h.newObservations>h.storedObservations)return {state:'invalid'};
+ const counts=Object.fromEntries(fields.map(k=>[k,h[k]]));
+ const state=!fresh?'stale':h.status==='failed'?'failed':h.pendingNewFiles||rejected?'attention':!h.files?'waiting_source':h.newObservations?'new_data':h.deferredRecheckFiles?'rotating':'up_to_date';
+ return {state,...counts,rejected,fresh};
+}
+function incrementalHealthHtml(h,now){
+ const r=incrementalHealth(h,now);
+ if(r.state==='unavailable')return '<p>Incremental Update · ยังไม่มีรายงานรุ่นใหม่ (ไม่ใช่การยืนยันว่าระบบไม่ทำงาน)</p>';
+ if(r.state==='invalid')return '<p role="status">Incremental Update · รายงานไม่ครบหรือยอดรวมไม่ตรงกัน · ต้องตรวจสอบ</p>';
+ const labels={stale:'รายงานเก่า / เวลาไม่ถูกต้อง',failed:'ตรวจสอบไม่สำเร็จ',attention:'มีไฟล์รอตรวจหรือไฟล์ไม่ผ่าน',waiting_source:'รอไฟล์ต้นทางที่ได้รับอนุญาต',new_data:'มีอันดับใหม่ในรอบล่าสุด',rotating:'ทยอยตรวจไฟล์เดิมตามคิว',up_to_date:'ตรวจไฟล์ในคิวครบ ไม่มีอันดับใหม่'};
+ const items=[['ไฟล์ใน Inbox',r.files],['ตรวจรอบนี้',r.checkedFiles],['เนื้อหาเดิม ข้ามนำเข้าซ้ำ',r.unchangedFiles],['ไฟล์ผ่าน (สถานะล่าสุดที่ทราบ)',r.acceptedFiles],['ไม่ผ่าน (สถานะล่าสุดที่ทราบ)',r.rejected],['ไฟล์ใหม่รอตรวจ',r.pendingNewFiles],['ไฟล์เดิมรอตรวจรอบถัดไป',r.deferredRecheckFiles],['อันดับใหม่รอบนี้',r.newObservations],['อันดับสะสม',r.storedObservations]];
+ return '<details open><summary>Automatic Incremental Update · '+esc(labels[r.state]||r.state)+'</summary><div style="overflow-x:auto"><table class="detail-table"><thead><tr><th>Indicator</th><th>จำนวน</th></tr></thead><tbody>'+items.map(([k,v])=>'<tr><td>'+esc(k)+'</td><td>'+v+'</td></tr>').join('')+'</tbody></table></div><p>ไฟล์ใหม่มาก่อน และหมุนเวียนตรวจไฟล์เดิม/ไฟล์ไม่ผ่านในรอบถัดไป · ไฟล์ที่ผ่านเป็นผลตรวจล่าสุดที่บันทึกไว้ ไม่ใช่ยืนยันว่าตรวจซ้ำทั้งหมดในรอบนี้</p><p>หากยังรอแหล่งข้อมูล ต้องมีไฟล์ BWF ที่ได้รับอนุญาตก่อน · ไม่ใช่การเชื่อมต่อ API โดยตรง · ไม่ต้องสั่งกู้คืนรายวันเมื่อไฟล์ใหม่เข้าระบบแล้ว</p>'+(r.rejected?'<p>ไฟล์ไม่ผ่านจะถูกตรวจใหม่ตามคิว หากขัดแย้งต้องแก้ข้อมูลต้นทางโดยไม่เขียนทับอันดับที่ยืนยันแล้ว</p>':'')+'</details>';
+}
 function rankingHealthHtml(h,index,now=Date.now()){
  if(!h||!h.categories)return officialSourcesHtml()+'<p>ยังไม่มีรายงานแหล่งข้อมูลอันดับ BWF</p>';
  const t=typeof h.checkedAt==='string'&&/(?:Z|[+-]\d{2}:\d{2})$/i.test(h.checkedAt)?Date.parse(h.checkedAt):NaN;
@@ -145,7 +165,7 @@ function rankingHealthHtml(h,index,now=Date.now()){
  const labels={not_configured:'ยังไม่มีไฟล์อันดับที่ได้รับอนุญาต',failed:'ตรวจแหล่งข้อมูลไม่สำเร็จ',ok:'ตรวจแหล่งข้อมูลสำเร็จ',partial:'ข้อมูลบางส่วน'};
  const statusLabels={missing:'ยังไม่มีอันดับ',stale:'อันดับเก่า',ok:'มีข้อมูล',observed:'มีข้อมูล',fresh:'มีข้อมูล'};
  const rows=Object.entries(categories).map(([d,name])=>{const c=h.categories[d]||{},i=index?.categories?.[d];const mismatch=!!i&&(i.latest||null)!==(c.latest||null);return '<tr><td>'+esc(d+' · '+name)+'</td><td>'+esc(c.latest||'—')+'</td><td>'+count(c.ageDays)+'</td><td>'+count(c.participants)+'</td><td>'+count(c.boundParticipants)+'</td><td>'+esc(mismatch?'ดัชนีและรายงานไม่ตรงกัน':statusLabels[c.status]||'ยังไม่ยืนยัน')+'</td></tr>'}).join('');
- return officialSourcesHtml()+'<p>แหล่งข้อมูล BWF · '+esc(labels[h.status]||'ยังไม่ยืนยันสถานะ')+' · ตรวจเมื่อ '+esc(h.checkedAt||'—')+(fresh?'':' · รายงานเกิน 1 ชม. หรือเวลาไม่ถูกต้อง')+'</p><p>ไฟล์ที่ตรวจ '+count(h.files)+' · ผ่าน '+count(h.acceptedFiles)+' · จำนวนอันดับที่บันทึก '+count(h.storedObservations)+'</p><table class="detail-table"><thead><tr><th>ประเภท</th><th>ประกาศล่าสุด</th><th>อายุ ณ วันรายงาน</th><th>นักกีฬา / คู่</th><th>เชื่อมตัวตนแล้ว</th><th>สถานะ</th></tr></thead><tbody>'+rows+'</tbody></table><p>ต้องมีไฟล์ BWF ที่ได้รับอนุญาตและหลักฐานตัวตนก่อนนำอันดับไปใช้กับแมตช์ · ไม่ใช่อันดับจากการค้นหาชื่อ</p>';
+ return officialSourcesHtml()+'<p>แหล่งข้อมูล BWF · '+esc(labels[h.status]||'ยังไม่ยืนยันสถานะ')+' · ตรวจเมื่อ '+esc(h.checkedAt||'—')+(fresh?'':' · รายงานเกิน 1 ชม. หรือเวลาไม่ถูกต้อง')+'</p><p>ไฟล์ที่ตรวจ '+count(h.files)+' · ผ่าน '+count(h.acceptedFiles)+' · จำนวนอันดับที่บันทึก '+count(h.storedObservations)+'</p>'+incrementalHealthHtml(h,now)+'<table class="detail-table"><thead><tr><th>ประเภท</th><th>ประกาศล่าสุด</th><th>อายุ ณ วันรายงาน</th><th>นักกีฬา / คู่</th><th>เชื่อมตัวตนแล้ว</th><th>สถานะ</th></tr></thead><tbody>'+rows+'</tbody></table><p>ต้องมีไฟล์ BWF ที่ได้รับอนุญาตและหลักฐานตัวตนก่อนนำอันดับไปใช้กับแมตช์ · ไม่ใช่อันดับจากการค้นหาชื่อ</p>';
 }
 function weeklyStatus(index,today){
  const validDate=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(Date.parse(v)).toISOString().slice(0,10)===v;
@@ -228,5 +248,5 @@ function mount(anchor,get,options={}){
  host.addEventListener('toggle',()=>{if(host.open&&!loaded&&!options.standalone)load()});q('category').onchange=dates;q('date').onchange=snapshot;q('retry').onclick=load;for(const k of ['query','country','top','sort'])q(k).addEventListener(k==='query'?'input':'change',()=>{if(k==='sort')direction=null;draw()});
  for(const f of ['csv','xlsx'])q(f).onclick=()=>{try{if(!doc||!shown.length)return;const X=window.RallybookExcel,parts=sheets(doc,shown),bytes=f==='xlsx'?X.workbook(parts):X.sheetsCSV(parts);const url=URL.createObjectURL(new Blob([bytes],{type:f==='xlsx'?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='bwf-'+doc.discipline+'-'+doc.date+'.'+f;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){q('status').textContent='Export ไม่สำเร็จ · '+e.message}};draw();weekly();if(options.standalone)load()
 }
-const api={selectRows,rising,falling,countryStats,historyRows,historyChart,sheets,table,movementChart,rankingHealthHtml,weeklyStatus,weeklyHtml,sportradarCatalogHtml,sportradarCatalogPanel,columnCompleteness,completenessHtml,importGuideHtml,historyCoverage,historyCoverageHtml,mount};if(typeof module!=='undefined'&&module.exports)module.exports=api;else window.RallybookBadmintonRanking=api;
+const api={selectRows,rising,falling,countryStats,historyRows,historyChart,sheets,table,movementChart,rankingHealthHtml,weeklyStatus,weeklyHtml,sportradarCatalogHtml,sportradarCatalogPanel,columnCompleteness,completenessHtml,importGuideHtml,historyCoverage,historyCoverageHtml,incrementalHealth,incrementalHealthHtml,mount};if(typeof module!=='undefined'&&module.exports)module.exports=api;else window.RallybookBadmintonRanking=api;
 })();
