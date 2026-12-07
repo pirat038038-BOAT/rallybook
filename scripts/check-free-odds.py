@@ -2991,3 +2991,22 @@ for i,(league,h,a,competition,x,y,country,day,kick) in enumerate([
  if league=='England EFL Cup':
   assert not bind_stage([{**r,'competition':'EFL Trophy, Round of 32'}])
 print('PASS fifteen retained future cup, MLS and domestic league fixture identities')
+
+# Malformed retained catalog entries must not abort the public coverage
+# report or disappear from its denominator. Do not mutate the source.
+bad_catalog={'sport':'football','checkedAt':'2026-12-07T05:10:00Z','excludedSimulated':None,'sourceCatalog':[
+ {'league':'Test League','kickoffUtc':'2026-12-07T12:00:00Z','state':'matched'},
+ None,
+ {'league':'Test League','kickoffUtc':'2026-12-07T13:00:00Z','state':[]},
+ {'league':'Test League','kickoffUtc':'2026-12-07T14:00:00Z','state':{'bad':True}},
+ {'league':'Test League','kickoffUtc':'2026-12-07T15:00:00Z','state':'unexpected'},
+ {'league':'eSoccer','state':'matched'}]}
+quality=M['football_mapping_summary'](bad_catalog)
+assert quality['eligible']==5 and quality['catalogued']==6
+assert quality['excludedSimulated']==1 and quality['states']=={'matched':1,'unknown':4}
+assert quality['catalogQuality']=={'malformedRows':1,'unknownStateRows':3,'validStateRows':1}
+assert quality['dateCoverage']['byHorizon']['invalid_kickoff']['states']=={'unknown':1}
+assert bad_catalog['sourceCatalog'][2]['state']==[]
+assert M['football_mapping_summary'](None) is None
+assert M['football_mapping_summary']({'sport':'football','checkedAt':'invalid','sourceCatalog':[]}) is None
+print('PASS football malformed catalog summary preserves denominator and source')
