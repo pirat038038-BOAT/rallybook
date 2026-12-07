@@ -576,3 +576,18 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  for(const row of [{date:'2026-12-16',total:1,reasons:{unknown:1}},{date:'2026-12-16',total:1,reasons:{participant_or_competition_unresolved:2}},{date:'2026-12-17',total:1,reasons:{participant_or_competition_unresolved:1}}])assert(!S.footballCoverageHtml({footballRetainedReplay:{...breakdown,unresolvedReasonsByDate:[row]}}).includes('สาเหตุที่ต้องกู้ข้อมูล แยกตามวันแข่งขัน'));
  console.log('PASS football conditional target scenario, date inventory and unresolved reason guards');
 }
+
+{
+ const day='2026-12-07',group={country:'IT',competition:'<script>Serie A2',gender:'men',matches:3,completeFreshMatches:1,shortfallTo90:2,active:{matches:2,completeFreshMatches:1,shortfallTo90:1}};
+ const report={date:day,generatedAt:'2026-12-07T05:50:00Z',sports:{volleyball:{archiveGapAudit:{status:'measured',matches:3,reasonCounts:{completeFresh:1},byCompetition:[group]}}}};
+ const html=S.volleyballLeagueCoverageHtml(report,day);
+ assert(html.includes('33.33%')&&html.includes('50.00%')&&html.includes('&lt;script&gt;Serie A2')&&!html.includes('<script>'));
+ assert(html.includes('ไม่ใช่ราคาสด'));
+ assert(!S.volleyballLeagueCoverageHtml(report,'2026-12-08').includes('33.33%'));
+ assert(S.volleyballLeagueCoverageHtml(null,day).includes('ยังไม่มีรายงาน'));
+ for(const patch of [{matches:2},{completeFreshMatches:4},{shortfallTo90:0},{active:{matches:4,completeFreshMatches:1,shortfallTo90:3}}]){
+  const invalid={...report,sports:{volleyball:{archiveGapAudit:{...report.sports.volleyball.archiveGapAudit,byCompetition:[{...group,...patch}]}}}};
+  assert(S.volleyballLeagueCoverageHtml(invalid,day).includes('ยังตรวจสอบความสอดคล้องไม่ได้'));
+ }
+ console.log('PASS volleyball league coverage UI date, totals, escaping and active scope');
+}
