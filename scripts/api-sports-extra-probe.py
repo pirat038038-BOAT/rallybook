@@ -493,7 +493,8 @@ def collect_import(sport,stamp):
    local_now=now().astimezone(TZ)
    calendar_pause=calendar_denial_pause(calendar_denials,local_now)
    if calendar_pause:report['calendarBackoff']={'reason':'repeated_extended_future_plan_denials','until':calendar_pause.isoformat()}
-   calendar_date=B['reserved_calendar_date'](D,target_date,local_now,calendar_attempts)
+   calendar_blocked=read_games_date_backoff(local_now)
+   calendar_date=B['reserved_calendar_date'](D,target_date,local_now,calendar_attempts,calendar_blocked)
    if calendar_pause and extended_future_date(calendar_date,local_now):calendar_date=None
    if calendar_date and calendar_date not in read_games_date_backoff(now()):
     # Replace, never add to, the existing second request. The ordinary quota,
