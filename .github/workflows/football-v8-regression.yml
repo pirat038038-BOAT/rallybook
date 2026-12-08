@@ -4,6 +4,8 @@ on:
     paths:
       - 'scripts/football-*.py'
       - 'scripts/check-football-*.py'
+      - 'scripts/refresh-football-summaries.py'
+      - 'scripts/team-match-form.py'
       - 'scripts/refresh-sports-daily.py'
       - 'scripts/refresh-sports-context.py'
       - 'scripts/run-github-refresh.py'
@@ -26,7 +28,7 @@ jobs:
           python-version: '3.11'
       - name: Compile modified collector modules
         run: |
-          python -m py_compile scripts/refresh-sports-daily.py scripts/refresh-sports-context.py scripts/expanded-sports.py scripts/football-daily-odds-coverage.py scripts/football-column-audit.py
+          python -m py_compile scripts/refresh-sports-daily.py scripts/refresh-sports-context.py scripts/expanded-sports.py scripts/football-daily-odds-coverage.py scripts/football-column-audit.py scripts/refresh-football-summaries.py scripts/team-match-form.py
       - name: Run offline football V8 tests
         run: |
           set -eu
