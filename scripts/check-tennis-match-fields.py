@@ -1005,6 +1005,20 @@ fixture['matches'].append(copy.deepcopy(fixture['matches'][2]))
 queue=fields['round_recovery_queue'](fixture)
 assert queue['known']==1 and queue['missing']==2
 assert queue['byLane']=={'detail_without_round':1,'no_retained_match_detail':1}
+# A second observation cannot hide a conflicting round or participant.
+original=copy.deepcopy(fixture['matches'][1])
+duplicate=copy.deepcopy(original);duplicate[9]='Q3'
+conflicting=copy.deepcopy(original);conflicting[16]={'matchFields':{'round':'Q3'}}
+wrong_player=copy.deepcopy(original);wrong_player[3]='other-player'
+for records,lane in (([original,duplicate],'conflicting_round_evidence'),
+                     ([conflicting],'conflicting_round_evidence'),
+                     ([original,wrong_player],'conflicting_fixture_identity')):
+    report=fields['round_recovery_queue']({'matches':records})
+    assert report['known']==0 and report['missing']==1 and report['byLane']=={lane:1}
+    assert fields['round_recovery_queue']({'matches':list(reversed(records))})==report
+placeholder=copy.deepcopy(original);placeholder[9]='unconfirmed'
+assert fields['round_recovery_queue']({'matches':[placeholder]})['known']==0
+assert fields['round_recovery_queue']({'matches':[placeholder,original]})['known']==1
 print('Passed explicit round parsing and unique fixture round recovery diagnostics.')
 
 
