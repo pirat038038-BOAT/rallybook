@@ -129,6 +129,74 @@ def match_link_summary(links):
     return dict(status='scoped_links_observed' if links else 'no_scoped_links',linksObserved=len(links),
                 linkCounts=counts,distinctPathCounts={k:len(v) for k,v in distinct.items()},
                 matchIdentityVerified=False,requestsFollowed=0)
+class MatchCards(HTMLParser):
+    """Inspect minimal repeated containers with two player links, without guessing row identity."""
+    VOID={'area','base','br','col','embed','hr','img','input','link','meta','param','source','track','wbr'}
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.stack=[];self.heading=None;self.active=False;self.skip=0;self.cards=[]
+    def handle_starttag(self,tag,attrs):
+        if tag in ('script','style','noscript'):self.skip+=1
+        if self.skip:return
+        if tag in ('h1','h2','h3','h4','h5','h6'):
+            self.heading=[];self.active=False;self.stack=[]
+        if not self.active or tag in self.VOID:return
+        node=dict(tag=tag,text=[],players=[],other=0,childCard=False)
+        if tag=='a':
+            href=dict(attrs).get('href') or ''
+            try:
+                u=urlsplit(urljoin(SOURCE,href))
+                if href and u.scheme=='https' and u.hostname=='badmintok.my' and not(u.port or u.username or u.password or u.query or u.fragment):
+                    if re.fullmatch(r'/players?/[A-Za-z0-9][A-Za-z0-9_-]{0,159}/?',u.path):node['players'].append(u.path.rstrip('/'))
+                    else:node['other']=1
+            except (TypeError,ValueError):pass
+        self.stack.append(node)
+    def handle_data(self,data):
+        if self.skip:return
+        if self.heading is not None:self.heading.append(data)
+        if self.active and self.stack:self.stack[-1]['text'].append(data)
+    def handle_endtag(self,tag):
+        if tag in ('script','style','noscript') and self.skip:self.skip-=1;return
+        if self.skip:return
+        if self.heading is not None and tag in ('h1','h2','h3','h4','h5','h6'):
+            self.active=' '.join(' '.join(self.heading).split()).casefold()=='latest matches'
+            self.heading=None;return
+        if not self.active or tag in self.VOID:return
+        index=next((i for i in range(len(self.stack)-1,-1,-1) if self.stack[i]['tag']==tag),None)
+        if index is None:return
+        while len(self.stack)>index:
+            n=self.stack.pop()
+            candidate=n['tag'] in ('div','li','article','section') and len(n['players'])==2 and len(set(n['players']))==2 and n['other']>=1 and not n['childCard']
+            if candidate:self.cards.append(n)
+            if self.stack:
+                parent=self.stack[-1];parent['text'].extend(n['text']);parent['players'].extend(n['players']);parent['other']+=n['other']
+                parent['childCard']=parent['childCard'] or n['childCard'] or candidate
+
+def match_card_summary(html,today):
+    p=MatchCards();p.feed(html);p.close()
+    counts=dict(twoDistinctPlayerLinks=0,otherLinkPresent=0,explicitDateCandidates=0,yearlessDateCandidates=0,scoreSyntaxCandidates=0,
+                twoScoreTokens=0,threeScoreTokens=0,categoryLabelCandidates=0,resultLabelCandidates=0)
+    for card in p.cards:
+        text=' '.join(' '.join(card['text']).split())
+        counts['twoDistinctPlayerLinks']+=1;counts['otherLinkPresent']+=1
+        dates=set()
+        for pattern,fmt in ((r'\b\d{4}-\d{2}-\d{2}\b','%Y-%m-%d'),(r'\b\d{1,2} [A-Za-z]{3} \d{4}\b','%d %b %Y'),(r'\b\d{1,2} [A-Za-z]{4,9} \d{4}\b','%d %B %Y')):
+            for raw in re.findall(pattern,text):
+                try:
+                    day=dt.datetime.strptime(raw,fmt).date()
+                    if day<=today:dates.add(day)
+                except ValueError:pass
+        counts['explicitDateCandidates']+=len(dates)==1
+        counts['yearlessDateCandidates']+=bool(re.search(r'\b\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b(?! \d{4})',text,re.I))
+        scores=re.findall(r'(?<![\d-])(\d{1,2})\s*[-–:]\s*(\d{1,2})(?![\d-])',text)
+        score_tokens=[(int(a),int(b)) for a,b in scores if 0<=int(a)<=30 and 0<=int(b)<=30 and int(a)!=int(b) and max(int(a),int(b))>=21]
+        counts['scoreSyntaxCandidates']+=len(score_tokens) in (2,3)
+        counts['twoScoreTokens']+=len(score_tokens)==2;counts['threeScoreTokens']+=len(score_tokens)==3
+        counts['categoryLabelCandidates']+=bool(re.search(r'\b(?:MS|WS|MD|WD|XD)\b',text))
+        counts['resultLabelCandidates']+=bool(re.search(r'\b(?:won|lost|win|loss)\b',text,re.I))
+    return dict(status='unbound_card_structure_observed' if p.cards else 'card_structure_not_confirmed',
+                candidateContainers=len(p.cards),fieldCandidates=counts,matchIdentityVerified=False,
+                participantBindingVerified=False,completedGamesVerified=False,requestsFollowed=0)
 def inspect(html,today=None,*,private_rows=False):
     if len(html.encode())>CAP:raise ValueError('size_limit')
     p=Page();p.feed(html);p.close()
@@ -145,7 +213,7 @@ def inspect(html,today=None,*,private_rows=False):
     return dict(status='profile_structure_observed' if confirmed else 'profile_heading_not_confirmed',
                 expectedHeadingMatched=matched,expectedTitleMatched=title_matched,expectedNarrativeMatched=narrative_matched,
                 headingCount=len(p.h1),profileEvidenceBasis='exact_heading' if matched or heading_name_only else 'title_and_narrative_and_sections' if fallback and title_matched else 'compact_heading_and_narrative_and_sections' if fallback else None,
-                compactHeadingMatched=heading_compact_matched,seasonSummary=season_summary(p.tables,today or dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date(),private_rows=private_rows),seasonRowsBoundToProfile=False,matchRowsBoundToProfile=False,matchLinkSummary=match_link_summary(p.scopedLinks),matchTableSummary=match_table_summary(p.scopedTables,today or dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()),sections={k:k in p.sections for k in sorted(SECTIONS)},
+                compactHeadingMatched=heading_compact_matched,seasonSummary=season_summary(p.tables,today or dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date(),private_rows=private_rows),seasonRowsBoundToProfile=False,matchRowsBoundToProfile=False,matchCardSummary=match_card_summary(html,today or dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()),matchLinkSummary=match_link_summary(p.scopedLinks),matchTableSummary=match_table_summary(p.scopedTables,today or dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()),sections={k:k in p.sections for k in sorted(SECTIONS)},
                 officialProfileLinkCandidates=len(p.official),sourceNumericSuffixPresent=True,
                 bwfIdVerified=False,participantBindingVerified=False,publicationEnabled=False)
 def season_diagnostic_ok(r):
@@ -211,6 +279,13 @@ def self_test():
     assert link_report['distinctPathCounts']['tournament']==1 and link_report['distinctPathCounts']['player']==1
     assert not link_report['matchIdentityVerified'] and link_report['requestsFollowed']==0
     assert 'example-1' not in json.dumps(link_report) and 'secret' not in json.dumps(link_report)
+    card='<div><a href="/players/a">Synthetic A</a><a href="/players/b">Synthetic B</a><a href="/event/example">Event</a><span>1 Dec 2026 MS Won 21-19 21-17</span></div>'
+    report=inspect('<h2>Latest matches</h2><section>'+card+card+'</section>',dt.date(2026,12,8))['matchCardSummary']
+    assert report['candidateContainers']==2 and report['fieldCandidates']['scoreSyntaxCandidates']==2
+    assert report['fieldCandidates']['explicitDateCandidates']==2 and not report['completedGamesVerified']
+    assert inspect('<h2>Other</h2>'+card)['matchCardSummary']['candidateContainers']==0
+    assert inspect('<h2>Latest matches</h2>'+card.replace('/players/b','/players/a'))['matchCardSummary']['candidateContainers']==0
+    assert 'Synthetic A' not in json.dumps(report)
     print('PASS: exact sample profile heading, section evidence and no ID inference')
 if __name__=='__main__':
     p=argparse.ArgumentParser();g=p.add_mutually_exclusive_group(required=True)
