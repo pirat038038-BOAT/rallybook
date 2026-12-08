@@ -1681,7 +1681,14 @@ def football_goal_line(q):
  # supplies the split in line and the scalar in handicap.
  split=football_split_midpoint(q.get('line'))
  if split is not None:
-  if str(q.get('group_name','')).strip().casefold()!='goal line' or q.get('label') not in (None,'') or split<0 or number(q.get('handicap'))!=split:return None
+  # Alternative Goal Line is already an explicit match-goals market alias.
+  # A separately supplied label must be an agreeing direction, not a team
+  # total or another line. Still require the independent scalar midpoint.
+  group=str(q.get('group_name','')).strip().casefold()
+  label=str(q.get('label') or '').strip().casefold()
+  direction={'o':'over','over':'over','u':'under','under':'under'}
+  side=direction.get(str(q.get('side') or '').strip().casefold())
+  if group not in ('goal line','alternative goal line') or not side or (label and direction.get(label)!=side) or split<0 or number(q.get('handicap'))!=split:return None
   q={**q,'line':split}
  directions={'o':'Over','over':'Over','u':'Under','under':'Under'}
  sides=set();lines=set()

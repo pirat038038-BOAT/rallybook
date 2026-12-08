@@ -1666,7 +1666,11 @@ for side in ('Over','Under'):
  base={**dc_quote(''),'group_name':'Goal Line','side':side,'line':'2,2.5','handicap':2.25}
  r=M['market_row'](base,dc_match,dc_row,'football',dc_stamp)
  assert r and r['selection']==side and r['line']==2.25 and r['unit']=='goals'
- for changed in ({'handicap':None},{'handicap':2.75},{'line':'2,3'},{'label':'Team Total'},{'group_name':'Alternative Goal Line'},{'group_name':'Alternative Team Total Goals'},{'period':'half-1'}):
+ for group in ('Goal Line','Alternative Goal Line'):
+  for label in ('',side,side[0]):
+   alt=M['market_row']({**base,'group_name':group,'label':label},dc_match,dc_row,'football',dc_stamp)
+   assert alt and alt['selection']==side and alt['line']==2.25 and alt['unit']=='goals'
+ for changed in ({'handicap':None},{'handicap':2.75},{'line':'2,3'},{'label':'Team Total'},{'label':'Under' if side=='Over' else 'Over'},{'side':''},{'group_name':'Alternative Team Total Goals'},{'period':'half-1'}):
   assert not M['market_row']({**base,**changed},dc_match,dc_row,'football',dc_stamp),changed
 for group in ('Asian Handicap','Alternative Asian Handicap'):
  for side,label,line,selection in [('Home FC','-0.5,-1',-0.75,'A'),('Away FC','+0.5,+1',0.75,'B')]:
