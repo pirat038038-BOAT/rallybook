@@ -10,28 +10,33 @@ function bangkokDate(now){
  return ['year','month','day'].map(k=>parts.find(p=>p.type===k).value).join('-');
 }
 function validDate(day){return typeof day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(day)&&Number.isFinite(Date.parse(day))&&new Date(day).toISOString().slice(0,10)===day;}
-function audit(board,day,now=Date.now()){
+function audit(board,day,now=Date.now(),formDoc=null){
  if(!validDate(day)||!Number.isFinite(now)||!board||board.sport!=='basketball'||board.date!==day||!Array.isArray(board.matches))throw Error('invalid board scope');
- const seen=new Set(),providers=new Map();
+ const seen=new Set(),providers=new Map(),canonical=[];let boundForms=0;
  for(const r of board.matches){
   if(!r||r.date!==day||typeof r.id!=='string'||!r.id.trim()||seen.has(r.id))throw Error('invalid or duplicate board row');
   seen.add(r.id);
+  const form=formDoc?.matches?.[r.id];
+  const bound=!!(form&&typeof r.start==='string'&&r.start&&form.start===r.start&&Array.isArray(form.ids)&&form.ids.length===2&&r.aId!=null&&r.bId!=null&&r.aId!==r.bId&&form.ids[0]===r.aId&&form.ids[1]===r.bId&&!r.sourceConflicts);
+  if(bound)boundForms++;
+  const row={...r,form:bound?form:null};canonical.push(row);
   const p=typeof r.provider==='string'&&r.provider.trim()?r.provider:'unknown';
   if(!providers.has(p))providers.set(p,[]);
-  providers.get(p).push(r);
+  providers.get(p).push(row);
  }
  function cols(rows){
   const fields=new Map(S.dailyMissingColumns(rows,'basketball',now).map(f=>[f.name,{name:f.name,eligible:f.eligible,missing:f.missing}]));
   const add=(name,ok)=>{const f=fields.get(name)||{name,eligible:0,missing:0};f.eligible++;if(!ok)f.missing++;fields.set(name,f);};
-  const count=v=>Number.isSafeInteger(v)&&v>=0;
+  const points=v=>{if(typeof v==='string'&&/^\d+$/.test(v))v=Number(v);return Number.isSafeInteger(v)&&v>=0?v:null;};
+  const count=v=>points(v)!==null;
   for(const r of rows){
-   if(r.status!=='completed'||r.sourceConflicts||r.discipline==='ebasketball')continue;
+   if(r.status!=='completed'||r.sourceConflicts||r.periodScoreConflict||r.halfScoreConflict||r.discipline==='ebasketball')continue;
    const p=r.periodScores,format=r.halfScoreBasis;
    const pair=i=>Array.isArray(p)&&p.length===2&&p.every(a=>Array.isArray(a)&&count(a[i]));
    const total=Array.isArray(p)&&p.length===2&&p.every(a=>Array.isArray(a)&&a.every(count))&&p[0].length===p[1].length&&p[0].length>0;
    add('คะแนนรายช่วง (ผลจบ)',!!total);
    const finalScore=Array.isArray(r.score)&&r.score.length===2?r.score.map(v=>typeof v==='string'&&/^\d+$/.test(v)?Number(v):v):[];
-   const reconciled=total&&finalScore.length===2&&finalScore.every(count)&&p.every((a,i)=>a.reduce((sum,v)=>sum+v,0)===finalScore[i]);
+   const reconciled=total&&finalScore.length===2&&finalScore.every(count)&&p.every((a,i)=>a.reduce((sum,v)=>sum+points(v),0)===points(finalScore[i]));
    add('คะแนนรายช่วงตรงกับผลจบ',!!reconciled);
    const formatKnown=r.periodScoreBasis!=='provider_slots_unverified_format'&&['verified_quarter_sum','reported_halves'].includes(format);
    add('รูปแบบช่วงคะแนนที่ยืนยันแล้ว',formatKnown);
@@ -47,14 +52,16 @@ function audit(board,day,now=Date.now()){
   }
   return [...fields.values()].map(f=>({...f,available:f.eligible-f.missing,coveragePct:f.eligible?Math.round(10000*(f.eligible-f.missing)/f.eligible)/100:null})).sort((a,b)=>b.missing-a.missing||a.name.localeCompare(b.name));
  }
- const columns=cols(board.matches),groups=[...providers].sort(([a],[b])=>a.localeCompare(b)).map(([provider,rows])=>({provider,rows:rows.length,columns:cols(rows)}));
+ const columns=cols(canonical),groups=[...providers].sort(([a],[b])=>a.localeCompare(b)).map(([provider,rows])=>({provider,rows:rows.length,columns:cols(rows)}));
  for(const col of columns){for(const k of ['eligible','missing','available'])assert.equal(groups.reduce((n,g)=>n+(g.columns.find(f=>f.name===col.name)?.[k]||0),0),col[k]);}
  const at=Date.parse(board.attemptedAt);
- return {status:'observed_board',date:day,checkedAt:new Date(now).toISOString(),boardAttemptedAt:Number.isFinite(at)&&at<=now?new Date(at).toISOString():null,rows:seen.size,columns,providers:groups,scope:'stored_canonical_board_only_excludes_browser_overlays',worldwideCoveragePct:null,requestsAttempted:0};
+ return {status:'observed_board',date:day,checkedAt:new Date(now).toISOString(),boardAttemptedAt:Number.isFinite(at)&&at<=now?new Date(at).toISOString():null,rows:seen.size,formSidecar:formDoc?'observed':'missing',boundForms,columns,providers:groups,scope:'stored_canonical_board_with_exact_bound_form_excludes_browser_overlays',worldwideCoveragePct:null,requestsAttempted:0};
 }
 function read(day,now=Date.now()){
  if(!validDate(day))throw Error('invalid date');
- return audit(JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(ROOT,'dist/sports-daily/basketball',day+'.json.gz')),{maxOutputLength:32000000})),day,now);
+ const load=p=>JSON.parse(zlib.gunzipSync(fs.readFileSync(p),{maxOutputLength:32000000}));
+ const formPath=path.join(ROOT,'dist/sports-detail/basketball/form',day+'.json.gz');
+ return audit(load(path.join(ROOT,'dist/sports-daily/basketball',day+'.json.gz')),day,now,fs.existsSync(formPath)?load(formPath):null);
 }
 function selfTest(){
  const date='2026-12-08',now=Date.parse(date+'T14:00:00Z'),r={id:'a',date,provider:'ESPN',status:'completed',a:'A',b:'B',score:[80,72],periodScores:[[20,20,20,20],[18,18,18,18]],halfScoreBasis:'verified_quarter_sum'};
@@ -69,6 +76,11 @@ function selfTest(){
  assert.equal(col('รูปแบบช่วงคะแนนที่ยืนยันแล้ว').available,3);
  const ot={...r,id:'ot',score:[90,80],periodScores:[[20,20,20,20,10],[18,18,18,18,8]]};
  const incomplete={...ot,id:'bad-ot',periodScores:[[20,20,20,20,10],[18,18,18,18]]};
+ const strings={...r,id:'strings',aId:'1',bId:'2',start:date+'T10:00:00Z',periodScores:r.periodScores.map(a=>a.map(String)),score:['80','72']};
+ const sidecar={matches:{strings:{ids:['1','2'],start:strings.start,previous:[{rank:4},null],records:[[3,0,2],[0,0,4]]}}};
+ const sr=audit({...board,matches:[strings]},date,now,sidecar);
+ assert.equal(sr.boundForms,1);assert.equal(sr.columns.find(f=>f.name==='คะแนนรายช่วงตรงกับผลจบ').available,1);assert.equal(sr.columns.find(f=>f.name==='อันดับฤดูกาลก่อน A').available,1);
+ const wrong=audit({...board,matches:[{...strings,bId:'3'}]},date,now,sidecar);assert.equal(wrong.boundForms,0);assert.equal(wrong.columns.find(f=>f.name==='อันดับฤดูกาลก่อน A').available,0);
  const otReport=audit({...board,matches:[r,ot,incomplete]},date,now);
  const otCol=otReport.columns.find(f=>f.name==='คะแนน OT (มีช่วงต่อเวลาจากต้นทาง)');
  assert.equal(otCol.eligible,2);assert.equal(otCol.available,1);
