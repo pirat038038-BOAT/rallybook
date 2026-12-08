@@ -15,6 +15,8 @@ on:
       - 'scripts/volleyball_web_center_v3.py'
       - 'scripts/volleyball_archive_import_v3.py'
       - 'scripts/volleyball_backup_v3.py'
+      - 'scripts/volleyball_alerts_v3.py'
+      - 'scripts/test-volleyball-alerts-v3.py'
       - 'scripts/test-volleyball-backup-v3.py'
       - 'scripts/test-volleyball-archive-import-v3.py'
       - 'scripts/test-volleyball-web-center-v3.py'
@@ -55,6 +57,8 @@ jobs:
             /scripts/volleyball_web_center_v3.py
             /scripts/volleyball_archive_import_v3.py
             /scripts/volleyball_backup_v3.py
+            /scripts/volleyball_alerts_v3.py
+            /scripts/test-volleyball-alerts-v3.py
             /scripts/test-volleyball-backup-v3.py
             /scripts/test-volleyball-archive-import-v3.py
             /scripts/test-volleyball-web-center-v3.py
@@ -81,3 +85,4 @@ jobs:
           python3 scripts/test-volleyball-web-center-v3.py
           python3 scripts/test-volleyball-archive-import-v3.py
           python3 scripts/test-volleyball-backup-v3.py
+          python3 scripts/test-volleyball-alerts-v3.py
