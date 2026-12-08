@@ -82,6 +82,25 @@ class StoredColumnAuditTests(unittest.TestCase):
         form["ids"]=["b2","a1"]
         self.assertEqual(self.measure([row],{row["id"]:form},self.day,self.now)["columns"]["archiveFormA"]["available"],0)
 
+    def test_provider_breakdown_and_recent_price_denominators(self):
+        recent={"checkedAt":"2026-12-08T19:30:00+07:00","draw":3.1}
+        rows=[fixture(status="live",prices=[2,3],priceInfo=recent),
+              fixture("scores-football-2",provider="Scores24",status="scheduled",prices=[2,3],priceInfo={**recent,"phase":"open"}),
+              fixture("scores-football-3",provider="Scores24",status="completed",prices=[2,3],priceInfo=recent),
+              fixture("scores-football-4",provider="Scores24",status="cancelled")]
+        report=self.measure(rows,{},self.day,self.now)
+        self.assertEqual(report["columns"]["priceA"]["available"],3)
+        self.assertEqual(report["columns"]["priceARecentlyChecked"]["eligible"],2)
+        self.assertEqual(report["columns"]["priceARecentlyChecked"]["available"],1)
+        self.assertEqual(report["byFixtureProvider"]["ESPN"]["rows"],1)
+        self.assertEqual(report["byFixtureProvider"]["Scores24"]["rows"],3)
+        for key,col in report["columns"].items():
+            for metric in ("eligible","available","missing"):
+                self.assertEqual(col[metric],sum(p["columns"].get(key,{}).get(metric,0) for p in report["byFixtureProvider"].values()))
+        for checked in ("2026-12-08T20:01:00+07:00","2026-12-08T18:59:00+07:00","invalid"):
+            r=fixture(status="live",prices=[2,3],priceInfo={**recent,"checkedAt":checked})
+            self.assertEqual(self.measure([r],{},self.day,self.now)["columns"]["priceARecentlyChecked"]["available"],0)
+
     def test_invalid_container_and_naive_clock(self):
         with self.assertRaises(ValueError):
             self.measure({}, {}, self.day, self.now)
