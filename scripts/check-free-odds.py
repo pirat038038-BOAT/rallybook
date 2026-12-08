@@ -3563,3 +3563,23 @@ for i,(league,h,a,competition,x,y,kick,country) in enumerate([
  assert not b14([r14],{**m14,'league':'Other League'})
  assert any(M['team_key'](p,'football','unrelatedleague')!=M['team_key'](v,'football','unrelatedleague') for p,v in ((h,x),(a,y)))
 print('PASS eleven scoped club-name variants with exact kickoff, unique binding and context safeguards')
+
+# Badminton doubles: full four-player identity, same competition and
+# category only. Reordered partner names and reversed sides are safe;
+# surname-only candidates remain for independent review.
+bd_source={'id':'bd-source','sport':'badminton','home':'Alpha Chen / Beta Wang','away':'Gamma Lee / Delta Kim','league':'Example Open MD','kickoff_utc':'2026-12-08T10:00:00Z'}
+bd_row={'id':'bd-fixture','a':'Kim Delta / Lee Gamma','b':'Wang Beta / Chen Alpha','competition':'Example Open MD','start':'2026-12-08T10:00:00Z','gender':'men','discipline':'doubles'}
+def bd_lookup(rows,source=bd_source):
+ return M['resolve_board']([source],rows,'badminton',{})[1].get(source['id'])
+hit=bd_lookup([bd_row])
+assert hit and hit['_movioddsReversed'] is True and hit['_movioddsMappingMode']=='verified_full_doubles_partners'
+assert not bd_lookup([dict(bd_row,a='Kim D / Lee G')])
+assert not bd_lookup([dict(bd_row,competition='Example Open 2024 MD')])
+assert not bd_lookup([dict(bd_row,gender='women')])
+assert not bd_lookup([dict(bd_row,start='2026-12-08T10:01:00Z')])
+assert not bd_lookup([dict(bd_row,kickoffConfirmed=False)])
+assert not bd_lookup([dict(bd_row,sourceConflicts=['disputed'])])
+assert not bd_lookup([bd_row,dict(bd_row,id='second')])
+assert not bd_lookup([bd_row,dict(bd_row,a='Other Name',b='Another Name')])
+assert not bd_lookup([bd_row],dict(bd_source,home='Chen / Wang',away='Lee / Kim'))
+print('PASS: exact badminton full doubles identities, edition and category safety, ambiguity and kickoff protection')
