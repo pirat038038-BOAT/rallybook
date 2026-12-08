@@ -633,6 +633,36 @@ class SourceBoard(unittest.TestCase):
    out=B['publish'](d,[],DAY,later)
    self.assertEqual(out['crossRunIntegrity']['after']['status'],'unreadable')
    self.assertEqual(path.read_text(),'{bad')
+ def test_retained_backfill_receipt_guard(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp)/'dist';p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   src=d/'basketball-api'/(DAY+'.json.gz')
+   g=G['game']();g['teams']['home']['id']=1;g['teams']['away']['id']=2
+   board=G['board']()
+   B['M']['save'](p,board);B['M']['save'](src,B['snapshot']([g],board['matches'],DAY,STAMP))
+   run=runpy.run_path(str(ROOT/'scripts/backfill-basketball-retained-results.py'))['run']
+   receipt=B['recovery_receipt_path'](d,DAY)
+   receipt.parent.mkdir(parents=True,exist_ok=True);receipt.write_bytes(b'{bad')
+   before=p.read_bytes();source_before=src.read_bytes()
+   for apply in (False,True):
+    out=run(DAY,d,apply,STAMP)
+    self.assertEqual(out['status'],'receipt_state_unavailable')
+    self.assertFalse(out['saved'])
+    self.assertEqual(p.read_bytes(),before)
+    self.assertEqual(receipt.read_bytes(),b'{bad')
+   receipt.unlink()
+   later=STAMP+dt.timedelta(hours=1)
+   self.assertTrue(run(DAY,d,True,later)['saved'])
+   receipt_before=receipt.read_bytes()
+   B['M']['save'](p,board);before=p.read_bytes()
+   for apply in (False,True):
+    out=run(DAY,d,apply,STAMP)
+    self.assertEqual(out['status'],'receipt_time_review')
+    self.assertFalse(out['saved'])
+    self.assertEqual(p.read_bytes(),before)
+    self.assertEqual(receipt.read_bytes(),receipt_before)
+   self.assertEqual(src.read_bytes(),source_before)
+   self.assertTrue(run(DAY,d,True,later)['saved'])
  def test_backfill_cross_run_receipts(self):
   with tempfile.TemporaryDirectory() as tmp:
    d=pathlib.Path(tmp)/'dist';p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
