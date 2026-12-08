@@ -27,3 +27,14 @@ for(const ncaa of [legacyNCAA,{...legacyNCAA,periodScoreBasis:'provider_slots_un
 const women=render({...doc,matches:[{...legacyNCAA,leagueId:'423',periodScoreBasis:'provider_reported_slots'}]},date);
 assert(women.includes('Q4 20:15')&&women.includes('H1 40:30'));
 console.log('PASS: NCAA men legacy/new raw slots are not labeled verified quarters or halves; women unaffected');
+
+const recoveryHealth=c.window.RallybookSports.apiBasketballRecoveryHealth;
+const health={schema:1,sport:'basketball',scope:'three_bangkok_dates_completed_result_fields',checkedAt:'2026-12-01T04:00:00Z',lastStoredSourceObservationAt:'2026-12-01T03:00:00Z',activeAlertCount:1,newAlertCount:0,days:[{date:'2026-11-29',canonicalStatus:'ok',completedRows:10,completeRows:8,trackedFields:4,reviewFields:1,conflictCount:1},{date:'2026-11-30',canonicalStatus:'ok',completedRows:0,completeRows:0,trackedFields:0,reviewFields:0,conflictCount:0},{date:'2026-12-01',canonicalStatus:'missing',completedRows:null,completeRows:null,trackedFields:null,reviewFields:null,conflictCount:null}]};
+const now=Date.parse('2026-12-01T05:00:00Z'),h=recoveryHealth(health,date,now);
+assert(h.includes('80.00%')&&h.includes('ยังไม่วัด')&&h.includes('แจ้งเตือนค้าง 1')&&h.includes('aria-current="date"'));
+assert(!h.includes('0.00%'));
+assert(recoveryHealth(health,date,now+4*3600000).includes('เก่าเกิน 3 ชั่วโมง'));
+assert.equal(recoveryHealth({...health,checkedAt:'2026-12-02T00:00:00Z'},date,now),'');
+assert.equal(recoveryHealth({...health,days:[health.days[0],health.days[0],health.days[2]]},date,now),'');
+assert(!recoveryHealth({...health,days:[{...health.days[0],completeRows:11},...health.days.slice(1)]},date,now).includes('110.00%'));
+console.log('PASS: basketball recovery dashboard, validated denominators, unknown and stale states');
