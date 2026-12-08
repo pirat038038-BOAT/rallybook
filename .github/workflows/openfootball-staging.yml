@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'scripts/import-openfootball-staging.py'
+      - 'scripts/run-github-refresh.py'
       - 'data/openfootball/**'
       - '.github/workflows/openfootball-staging.yml'
   workflow_dispatch:
