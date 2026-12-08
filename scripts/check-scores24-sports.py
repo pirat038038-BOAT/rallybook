@@ -81,3 +81,13 @@ assert row['periodScores']==expected[0] and row['halfScores']==expected[1]
 assert row['fieldEvidence']['halfScores']['basis']=='explicit_numbered_regulation_and_final'
 assert row['fieldEvidence']['halfScores']['sourceMatchId']==row['id']
 print('PASS: real Scores24 basketball numbered regulation quarters, halftime sums and final reconciliation')
+
+# A scheduled canonical fixture in opposite order may be replaced by the final.
+opposite={**copy.deepcopy(row),'id':'espn-basketball-123','provider':'ESPN','source':'https://www.espn.com/test',
+ 'a':row['b'],'b':row['a'],'aId':row['bId'],'bId':row['aId'],'status':'scheduled','score':[None,None],
+ 'winner':None,'periodScores':[[],[]],'halfScores':None,'fieldEvidence':{},'sourceContexts':[]}
+merged=R['deduplicate']([opposite,row])
+assert len(merged)==1 and merged[0]['a']==row['b']
+assert merged[0]['halfScores']==[[41,46],[45,38]]
+assert merged[0]['fieldEvidence']['halfScores']['sourceSidesReversed'] is True
+assert row['halfScores']==expected[1]
