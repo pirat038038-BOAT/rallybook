@@ -160,6 +160,24 @@ class Tests(unittest.TestCase):
         self.assertEqual(targets(row),{key:1})
         ctx={'provider':'ESPN','tableKey':key,'feed':'basketball/womens-college-basketball','seasonYear':2027,'teamIds':['1','2']}
         self.assertEqual(targets({**row,'sourceContexts':[ctx]}),{key:2})
+        docs={('basketball',day.isoformat()):(None,{'matches':[row,row]})}
+        jobs=M['basketball_prior_jobs'](docs,day,{},[])
+        self.assertEqual(len(jobs),1)
+        self.assertEqual(jobs[0][0],key)
+        self.assertEqual(jobs[0][1]['feed'],ctx['feed'])
+        now=dt.datetime.fromisoformat('2026-12-08T15:00:00+00:00')
+        queue=M['prior_queue'](jobs,{}, {},now,M['previous_targets'](docs,day,{}),4)
+        self.assertEqual(len(queue),1)
+        self.assertEqual(queue[0][2],2026)
+        self.assertEqual(M['prior_queue'](jobs,{}, {key:{'checkedAt':now.isoformat()}},now,targets(row),4),[])
+        self.assertEqual(M['basketball_prior_jobs'](docs,day,{key:{}},[]),[])
+        for patch in ({'sourceConflicts':True},{'status':'cancelled'},{'a':'Wrong team'},{'competition':'Friendly'}):
+            self.assertEqual(M['basketball_prior_jobs']({('basketball',day.isoformat()):(None,{'matches':[dict(row,**patch)]})},day,{},[]),[],patch)
+        existing=[(key,dict(ctx,sport='basketball'))]
+        self.assertEqual(M['basketball_prior_jobs'](docs,day,{},existing),existing)
+        self.assertEqual(M['basketball_prior_jobs'](docs,day,{},existing)[0][1],existing[0][1])
+        self.assertEqual(M['basketball_prior_jobs']({('volleyball',day.isoformat()):(None,{'matches':[row]})},day,{},[]),[])
+
 
     def test_basketball_previous_verified_single_team(self):
         F=runpy.run_path(str(Path(__file__).with_name('team-match-form.py')))
