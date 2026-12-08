@@ -1,8 +1,8 @@
 {
   "sports": {
     "basketball": {
-      "attemptedAt": "2026-12-08T10:03:29.219861+00:00",
-      "reservedHour": "2026-12-08T10",
+      "attemptedAt": "2026-12-08T11:00:46.167847+00:00",
+      "reservedHour": "2026-12-08T11",
       "requests": 1,
       "reserved": 2,
       "mode": "approved_supplement",
@@ -10,22 +10,22 @@
       "marketGaps": {
         "2026-12-08": {
           "moneyline": {
-            "missing": 28,
-            "stale": 1,
+            "missing": 24,
+            "stale": 0,
             "fresh": 2
           },
           "handicap": {
-            "missing": 29,
+            "missing": 24,
             "stale": 0,
             "fresh": 2
           },
           "totals": {
-            "missing": 31,
+            "missing": 26,
             "stale": 0,
             "fresh": 0
           },
           "oddEven": {
-            "missing": 31,
+            "missing": 26,
             "stale": 0,
             "fresh": 0
           }
@@ -63,9 +63,15 @@
           "oddsArchive": "ok"
         }
       },
-      "targetDate": "2026-12-09",
-      "upcomingCanonical": 105,
-      "missingOrStaleMarketWeight": 831,
+      "gamesDateBackoff": {
+        "2026-12-09": {
+          "reason": "provider_error_or_invalid_schema",
+          "checkedAt": "2026-12-08T10:03:31.481470+00:00"
+        }
+      },
+      "targetDate": "2026-12-08",
+      "upcomingCanonical": 26,
+      "missingOrStaleMarketWeight": 200,
       "quotaChecks": [
         {
           "endpoint": "/games",
@@ -76,9 +82,9 @@
       "remaining": 99,
       "gamesResponseIssue": "provider_error_multiple_or_unknown",
       "gamesDateFailure": {
-        "date": "2026-12-09",
+        "date": "2026-12-08",
         "reason": "provider_error_or_invalid_schema",
-        "until": "2026-12-08T13:03:31.481470+00:00"
+        "until": "2026-12-08T14:00:47.775429+00:00"
       },
       "reason": "provider_error_or_invalid_schema"
     }
