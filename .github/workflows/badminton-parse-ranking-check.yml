@@ -9,6 +9,7 @@ on:
       - 'scripts/badminton-parse-budget.py'
       - 'scripts/badminton-parse-health.py'
       - 'scripts/badminton-parse-calendar-probe.py'
+      - 'scripts/badminton-parse-calendar-staging.py'
       - '.github/workflows/badminton-parse-ranking-check.yml'
 permissions:
   contents: read
