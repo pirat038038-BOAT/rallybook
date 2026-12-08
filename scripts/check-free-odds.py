@@ -3583,3 +3583,27 @@ assert not bd_lookup([bd_row,dict(bd_row,id='second')])
 assert not bd_lookup([bd_row,dict(bd_row,a='Other Name',b='Another Name')])
 assert not bd_lookup([bd_row],dict(bd_source,home='Chen / Wang',away='Lee / Kim'))
 print('PASS: exact badminton full doubles identities, edition and category safety, ambiguity and kickoff protection')
+
+# Private badminton name/fixture review evidence is not an approval.
+memory=M['badminton_review_memory']
+bm_clock=dt.datetime.fromisoformat('2026-12-08T08:00:00+00:00')
+bm_source={'sourceMatchId':'source-1','home':'Chen/Wang','away':'Lee/Kim','league':'Example Open MD','kickoffUtc':'2026-12-09T01:00:00Z','state':'review_only'}
+bm_review={**bm_source,'candidates':[{'matchId':'canonical-1','a':'Chen A / Wang B','b':'Lee C / Kim D','competition':'Example Open 2024 MD','start':'2026-12-09T01:00:00Z'}]}
+bm_doc={'sport':'badminton','sourceCatalog':[bm_source],'reviewOnly':[bm_review]}
+first_memory=memory({},bm_doc,bm_clock)
+assert first_memory['counts']=={'review_only':1} and not first_memory['automaticBinding']
+assert first_memory['entries'][0]['candidates'][0]['matchId']=='canonical-1'
+prior={'sport':'badminton','reviewMemory':first_memory}
+empty={'sport':'badminton','sourceCatalog':[],'reviewOnly':[]}
+assert memory(prior,empty,bm_clock+dt.timedelta(hours=1))['counts']=={'absent':1}
+resolved={'sport':'badminton','sourceCatalog':[dict(bm_source,state='matched')],'reviewOnly':[]}
+assert memory(prior,resolved,bm_clock+dt.timedelta(hours=1))['counts']=={'resolved':1}
+changed={'sport':'badminton','sourceCatalog':[dict(bm_source,home='Other/Partner')],'reviewOnly':[]}
+assert memory(prior,changed,bm_clock+dt.timedelta(hours=1))['counts']=={'identity_changed':1}
+again=memory(prior,bm_doc,bm_clock+dt.timedelta(hours=1))
+assert again['entries'][0]['firstSeenAt']==bm_clock.isoformat()
+assert again['entries'][0]['lastSeenAt']!=bm_clock.isoformat()
+assert memory(prior,empty,bm_clock+dt.timedelta(days=15))['entries']==[]
+assert memory({},dict(bm_doc,sourceCatalog=[bm_source,bm_source]),bm_clock)['entries']==[]
+assert not M['resolve_board']([{'id':'source-1','sport':'badminton','home':'Chen/Wang','away':'Lee/Kim','league':'Example Open MD','kickoff_utc':'2026-12-09T01:00:00Z'}],[{'id':'canonical-1','a':'Chen A / Wang B','b':'Lee C / Kim D','competition':'Example Open 2024 MD','start':'2026-12-09T01:00:00Z'}],'badminton',first_memory)[1]
+print('PASS: bounded badminton review memory, absent/resolved/changed identity separation, expiry and no automatic approvals')

@@ -1541,6 +1541,50 @@ def source_signature(m):
 def fixture_signature(r):
  t=instant(r.get('start'))
  return {'a':r.get('a'),'b':r.get('b'),'competition':r.get('competition'),'startUtc':t.isoformat() if t else None}
+def badminton_review_memory(previous,current,stamp):
+ # Private evidence inbox only. Never used by smart_bind or approved_bind.
+ # Source IDs can be recycled; retain only exact identity signatures.
+ cutoff=stamp-dt.timedelta(days=14)
+ def label(v):return isinstance(v,str) and 0<len(v.strip())<=160 and not any(ord(c)<32 or c in '<>' for c in v)
+ def key(r):
+  if not isinstance(r,dict) or not all(label(r.get(k)) for k in ('sourceMatchId','home','away','league')):return None
+  t=instant(r.get('kickoffUtc') or r.get('kickoff'))
+  if t is None:return None
+  return (r['sourceMatchId'],r['home'],r['away'],r['league'],t.isoformat())
+ old=previous.get('reviewMemory',{}) if isinstance(previous,dict) and previous.get('sport')=='badminton' else {}
+ ledger={}
+ if isinstance(old,dict) and old.get('schema')==1 and isinstance(old.get('entries'),list):
+  for row in old['entries'][:500]:
+   k=key(row);first=instant(row.get('firstSeenAt')) if isinstance(row,dict) else None;last=instant(row.get('lastSeenAt')) if isinstance(row,dict) else None
+   if k and first and last and first<=last<=stamp and last>=cutoff and row.get('state') in ('review_only','resolved','absent','identity_changed','unresolved'):
+    ledger[k]=dict(row)
+ catalog=current.get('sourceCatalog',[])
+ observed={}
+ for row in catalog:
+  k=key(row)
+  if k:observed.setdefault(k[0],[]).append((k,row))
+ for k,row in ledger.items():
+  options=observed.get(k[0],[])
+  row['state']='absent' if not options else 'identity_changed' if len(options)!=1 or options[0][0]!=k else {'matched':'resolved','review_only':'review_only'}.get(options[0][1].get('state'),'unresolved')
+  if len(options)==1 and options[0][0]==k:row['lastSeenAt']=stamp.isoformat()
+ reviews=current.get('reviewOnly',[])
+ for row in reviews:
+  k=key(row)
+  if not k or len(observed.get(k[0],[]))!=1 or observed[k[0]][0][0]!=k or observed[k[0]][0][1].get('state')!='review_only':continue
+  prior=ledger.get(k,{})
+  candidates=[]
+  for c in row.get('candidates',[])[:3] if isinstance(row.get('candidates'),list) else []:
+   if not isinstance(c,dict) or not all(label(c.get(x)) for x in ('matchId','a','b','competition')):continue
+   t=instant(c.get('start'))
+   if not t:continue
+   candidates.append({**{x:c[x] for x in ('matchId','a','b','competition')},'start':t.isoformat()})
+  ledger[k]={'sourceMatchId':k[0],'home':k[1],'away':k[2],'league':k[3],'kickoffUtc':k[4],
+   'firstSeenAt':prior.get('firstSeenAt',stamp.isoformat()),'lastSeenAt':stamp.isoformat(),'state':'review_only','candidates':candidates}
+ ordered=sorted(ledger.values(),key=lambda r:(r['lastSeenAt'],r['sourceMatchId'],r['kickoffUtc']),reverse=True)
+ kept=ordered[:500]
+ return {'schema':1,'basis':'private_review_candidates_not_approved','automaticBinding':False,'checkedAt':stamp.isoformat(),
+  'counts':dict(Counter(r['state'] for r in kept)),'truncated':max(0,len(ordered)-len(kept)),'entries':kept}
+
 def approved_bind(m,rows,approvals,sport):
  # A reviewed ID link is only valid for the exact recorded identity on both
  # sides, not for future reuse of provider IDs or names. No approvals are
@@ -2476,6 +2520,10 @@ def import_board(payload,sport,stamp,dist=D):
     previous={}
    memory=runpy.run_path(str(ROOT/'scripts/volleyball-verified-memory.py'))['volleyball_mapping_memory']
    mapping_doc['mappingMemory']=memory(previous,valid,links,link_errors,stamp,instant,source_signature,fixture_signature)
+  if sport=='badminton':
+   try:previous=read(ROOT/'data'/'moviodds-mapping'/'badminton.json',{})
+   except (OSError,ValueError,TypeError):previous={}
+   mapping_doc['reviewMemory']=badminton_review_memory(previous,mapping_doc,stamp)
   save(ROOT/'data'/'moviodds-mapping'/(sport+'.json'),mapping_doc)
  if sport=='football':
   counts['rawSourceMatches']=len(payload['matches'])
