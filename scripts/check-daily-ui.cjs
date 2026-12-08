@@ -216,3 +216,19 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  assert(api.renderLevelSummary.toString().includes('prizeSorts.get(v)'));
  console.log('PASS: prize order within currency, unknown and conflicting values last, combined surface filter');
 }
+
+{
+ const base={level:'ITF W15',gender:'women',surface:'HARD',prize:15000,currency:'USD'};
+ const rows=[['Bangkok A','TH','HARD'],['Bangkok B','Thailand','CLAY'],['Bangkok C','THA','HARD'],['Tokyo','JP','HARD'],['Unknown place','','HARD']].map(([title,country,surface],i)=>({id:'country-'+i,event:{...base,title,url:'https://example.test/'+i,country,surface},prices:[]}));
+ const th=api.levelTournamentDetailsHTML(rows,'ITF W15','','prize-desc','TH');
+ assert(th.includes('Bangkok A')&&th.includes('Bangkok B')&&th.includes('Bangkok C')&&!th.includes('Tokyo')&&!th.includes('Unknown place'));
+ assert(th.includes('แสดง 3/5 ทัวร์นาเมนต์')&&th.includes('value="TH" selected'));
+ const combined=api.levelTournamentDetailsHTML(rows,'ITF W15','HARD','prize-desc','TH');
+ assert(combined.includes('Bangkok A')&&combined.includes('Bangkok C')&&!combined.includes('Bangkok B')&&combined.includes('แสดง 2/5 ทัวร์นาเมนต์'));
+ const unknown=api.levelTournamentDetailsHTML(rows,'ITF W15','','','UNKNOWN');
+ assert(unknown.includes('Unknown place')&&!unknown.includes('Bangkok A')&&unknown.includes('แสดง 1/5 ทัวร์นาเมนต์'));
+ const noMatch=api.levelTournamentDetailsHTML(rows,'ITF W15','CLAY','','JP');
+ assert(noMatch.includes('แสดง 0/5 ทัวร์นาเมนต์')&&!noMatch.includes('NaN'));
+ assert(api.renderLevelSummary.toString().includes('countryFilters.get(v)'));
+ console.log('PASS: country aliases, combined surface/country filter, missing country and independent level state');
+}
