@@ -29,6 +29,16 @@ for change in ({'currentSeason':True,'fixtureYears':['2026']},{'end':'2025-12-31
     assert F['previous_ranks'](direct,{key:dict(table,**change)})==[None,None]
 bad=F['previous_ranks'](direct,{key:dict(table,teams={'1':[[0,'A']],'2':[[4,'B']]})})
 assert bad[0] is None and bad[1]['rank']==4
+# Single verified team: recover only that side, never infer the opponent.
+single_a=dict(a,checkedAt='2026-12-07T12:00:00Z')
+single_b=dict(b,checkedAt='2026-12-07T12:00:00Z')
+single=dict(row,provider='ESPN',aId='1',bId='2',start='2026-12-08T08:00:00Z',standings=[single_a,None])
+r=F['previous_ranks'](single,prior)
+assert r[0]['rank']==2 and r[0]['basis']=='verified_current_espn_volleyball_single_team' and r[1] is None
+r=F['previous_ranks'](dict(single,standings=[None,single_b]),prior)
+assert r[0] is None and r[1]['rank']==4
+for change in ({'provider':'Unknown'},{'aId':'9'},{'bId':'1'},{'aId':False},{'kickoffConfirmed':False},{'start':'2026-12-09T08:00:00Z'},{'a':'Alias','standings':[dict(single_a,aliases=['Alias']),None]},{'standings':[dict(single_a,checkedAt='2026-12-08T10:00:00Z'),None]},{'standings':[dict(single_a,checkedAt='invalid'),None]},{'sourceConflicts':True}):
+    assert F['previous_ranks'](dict(single,**change),prior)==[None,None],change
 # Retained snapshots: quantify potential improvement without changing data.
 import gzip,json
 cache=ROOT/'data/previous-league-tables.json.gz'
