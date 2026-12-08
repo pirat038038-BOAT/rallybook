@@ -160,3 +160,33 @@ merged=R['deduplicate']([scheduled,live,ambiguous])
 assert any(m['id']==scheduled['id'] and m['status']=='scheduled' for m in merged)
 assert scheduled['status']=='scheduled' and live['score']==['42','39']
 print('PASS: unique newer observed basketball live state promotes scheduled fixture without fabricated scores or stale observations')
+
+
+# Reuse native basketball result fields from a later observation of the
+# same actual retained public event, without new source calls.
+import datetime as dt
+q=json.loads((ROOT/'data/scores24-fixtures/basketball.json').read_text())
+g=q['state']['data']['data'][0]
+source=S['normalize'](g['matches'][0],g['league'],'basketball','2026-11-17T00:00:00+07:00')
+now=dt.datetime.fromisoformat('2026-11-17T01:00:00+07:00')
+assert source['status']=='completed' and source['halfScores']
+target={**copy.deepcopy(source),'checkedAt':'2026-11-15T00:00:00+07:00','status':'scheduled','statusDetail':'not started','score':[None,None],'winner':None,'periodScores':[[],[]],'halfScores':None,'fieldEvidence':{},'country':''}
+target.pop('halfScoreBasis',None)
+recover=R['BASKETBALL_FILL']['scores24_native_board_fields']
+before=copy.deepcopy(target)
+for changes in ({'id':'scores24-basketball-unknown'},{'aId':'unknown'},{'competition':'Different League'},{'source':'https://other.example/'},{'checkedAt':'2026-11-18T00:00:00Z'},{'sourceConflicts':[{}]},{'sourceContexts':[]}):
+ trial=copy.deepcopy(target)
+ assert recover(trial,{**source,**changes},now)==[] and trial==before
+fields=recover(target,source,now)
+assert {'status','score','winner','country','periodScores','halfScores'}<=set(fields),fields
+assert target['score']==source['score'] and target['halfScores']==source['halfScores']
+assert target['checkedAt']==before['checkedAt'] and target['id']==before['id']
+assert target['fieldEvidence']['halfScores']==source['fieldEvidence']['halfScores']
+assert recover(target,source,now)==[]
+trial=copy.deepcopy(before);trial['status']='postponed'
+recover(trial,source,now)
+assert trial['status']=='postponed' and trial['score']==[None,None]
+trial=copy.deepcopy(before);trial['status']='completed';trial['score']=['100','90'];trial['winner']=1
+recover(trial,source,now)
+assert trial['score']==['100','90'] and trial['halfScores'] is None
+print('PASS native basketball exact same-event result recovery with real retained Scores24 fixture, unchanged protected identity and original timestamps')
