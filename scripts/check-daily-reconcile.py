@@ -1224,3 +1224,20 @@ assert 'prize' not in purse('<p>(15,000 $, clay, women)</p><div>Total purse: 25,
 assert 'prize' not in purse('<p>(clay, women)</p><div><table><tr><td>Total purse: 25,000 EUR</td></tr></table></div>')
 assert 'prize' not in purse('<p>(clay, women)</p><h2>Draw</h2><div>Total purse: 25,000 EUR</div>')
 print('PASS: explicit adjacent edition total purse, amount/currency agreement and payout exclusion.')
+
+# Reserve only existing eligible slots for current unconfirmed statuses.
+priority_now=dt.datetime(2026,12,8,20,0,tzinfo=ZoneInfo('Asia/Bangkok'))
+historical=[dict(retry_fixture(i,'2026-12-07'),status='scheduled') for i in range(100,110)]
+current=[dict(retry_fixture(i,'2026-12-08'),status='unconfirmed') for i in range(200,205)]
+ledger={r['id']:retry_prior(r,{'detailAttemptAt':(priority_now-dt.timedelta(hours=2)).isoformat()}) for r in current}
+selected,stats=pick(historical+current,ledger,priority_now,limit=8)
+assert len(selected)==8 and stats['currentUnconfirmedReserved']==2 and stats['currentUnconfirmedSelected']==2
+assert all(r['status']=='unconfirmed' for r in selected[:2])
+assert len({r['id'] for r in selected})==8
+assert len([r for r in selected if r['date']=='2026-12-07'])==6
+for r in current:ledger[r['id']]=retry_prior(r,{'detailAttemptAt':(priority_now-dt.timedelta(minutes=30)).isoformat()})
+selected,stats=pick(historical+current,ledger,priority_now,limit=8)
+assert len(selected)==8 and stats['currentUnconfirmedReserved']==0 and stats['cooldown']==5
+selected,stats=pick(historical+current,{},priority_now,limit=3)
+assert len(selected)==3 and stats['currentUnconfirmedReserved']==0
+print('PASS: bounded current status recovery reservation and historical rotation, without bypassing cooldown.')
