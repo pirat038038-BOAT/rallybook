@@ -1180,13 +1180,21 @@ def football_provider_match_evidence(previous,catalog,stamp):
  prior=previous.get('providerMatchEvidence',{}) if isinstance(previous,dict) else {}
  old=prior.get('entries',[]) if isinstance(prior,dict) else []
  if not isinstance(old,list):old=[]
+ # Duplicate persisted source IDs are ambiguous even if one row is valid.
+ # Do not reuse timestamps or silently pick a winner from a corrupt store.
+ old_counts=Counter(e['sourceMatchId'] for e in old if isinstance(e,dict) and isinstance(e.get('sourceMatchId'),str))
  retained={}
  for e in old:
   if not isinstance(e,dict) or not isinstance(e.get('sourceMatchId'),str) or not isinstance(e.get('candidates'),list):continue
+  if old_counts[e['sourceMatchId']]!=1:continue
   first=instant(e.get('firstSeen'));last=instant(e.get('lastSeen'))
   if not first or not last or not first<=last<=stamp:continue
   # Reconstruct the same validation contract for stored evidence.
-  ds=e['candidates'];fake={**e,'duplicateEvidence':{'classification':'cross_provider_candidates','allExactKickoff':True,'hasSourceConflicts':False,'hasPendingKickoff':False,'candidateCount':len(ds),'distinctIds':len(ds),'candidateIds':[d.get('matchId') for d in ds if isinstance(d,dict)],'reviewCandidates':[{**d,'hasSourceConflicts':False,'pendingKickoff':False,'kickoffDifferenceSeconds':0} for d in ds if isinstance(d,dict)]}}
+  ds=e['candidates']
+  # Persisted candidates must agree with their provider-qualified ID.
+  # Never reconstruct confidence from malformed or altered stored metadata.
+  if not 2<=len(ds)<=5 or any(not isinstance(d,dict) or not provider(d.get('matchId')) or d.get('provider')!=provider(d.get('matchId')) for d in ds):continue
+  fake={**e,'duplicateEvidence':{'classification':'cross_provider_candidates','allExactKickoff':True,'hasSourceConflicts':False,'hasPendingKickoff':False,'candidateCount':len(ds),'distinctIds':len(ds),'candidateIds':[d.get('matchId') for d in ds if isinstance(d,dict)],'reviewCandidates':[{**d,'hasSourceConflicts':False,'pendingKickoff':False,'kickoffDifferenceSeconds':0} for d in ds if isinstance(d,dict)]}}
   item=clean(fake,last)
   if not item:continue
   sid=item['sourceMatchId']
