@@ -797,3 +797,26 @@ for cache,clock in ((ambiguous,calendar_now),(calendar_cache,calendar_now+dt.tim
  row=dict(fixtures[0],country='')
  assert Y['enrich_fixture_calendar']([row],cache,clock)['countryFilled']==0 and row['country']==''
 print('PASS: verified tournament host fills missing country without overriding source evidence or consuming requests')
+
+# Disputed edition rows get a review candidate from independently
+# imported official fixtures, never an automatic edition correction.
+review_clock=dt.datetime.fromisoformat('2026-12-08T13:00:00+00:00')
+review_cache={'schema':1,'seasons':{'2026':{'events':[dict(odisha,observedAt=review_clock.isoformat())]}}}
+bad_edition=dict(fixtures[0],id='scores24-badminton-123',date='2026-12-08',start='2026-12-08T10:00:00+07:00',competition='Odisha Masters 2024, MD',gender='men',discipline='doubles',status='scheduled',a='Alpha One / Bravo Two',b='Charlie Three / Delta Four')
+official=dict(bad_edition,id='bwf-badminton-event-match',provider='BWF import',source='https://bwf.tournamentsoftware.com/tournament/event',sourceEventId='event',sourceMatchId='match',category='MD',checkedAt=review_clock.isoformat(),competition='2026 Odisha Masters, MD',a='Bravo Two / Alpha One')
+rows=[dict(bad_edition),dict(official)]
+audit=Y['enrich_fixture_calendar'](rows,review_cache,review_clock)
+e=audit['editionEvidenceReview']
+assert audit['editionYearConflict']==1 and audit['matched']==1
+assert e['uniqueOfficialCandidates']==1 and e['automaticCorrections']==0
+assert e['examples'][0]['officialFixtureId']==official['id']
+assert rows[0]['competition']==bad_edition['competition'] and 'tournamentCalendar' not in rows[0]
+for patch in ({'checkedAt':'2026-12-06T10:00:00+00:00'},{'source':'https://bwf.tournamentsoftware.com.example/tournament/event'},{'a':'Other Player / Bravo Two'},{'status':'cancelled'},{'start':'2026-12-08T10:01:00+07:00'},{'category':'WD'}):
+ audit=Y['enrich_fixture_calendar']([dict(bad_edition),dict(official,**patch)],review_cache,review_clock)
+ assert audit['editionEvidenceReview']['uniqueOfficialCandidates']==0
+duplicate=dict(official,id='bwf-badminton-event-other',sourceMatchId='other')
+audit=Y['enrich_fixture_calendar']([dict(bad_edition),dict(official),duplicate],review_cache,review_clock)
+assert audit['editionEvidenceReview']['ambiguousOfficialCandidates']==1
+audit=Y['enrich_fixture_calendar']([dict(bad_edition,a='A. One / B. Two'),dict(official)],review_cache,review_clock)
+assert audit['editionEvidenceReview']['insufficientFixtureEvidence']==1
+print('PASS: official edition review triage, strict source and fixture evidence, no automatic correction')
