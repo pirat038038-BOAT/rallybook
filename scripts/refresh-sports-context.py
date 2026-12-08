@@ -402,7 +402,13 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
  previous=read(previous_path) if previous_path.exists() else {}
  previous_checks=state.setdefault('previousTableChecks',{})
  prior_scores=RECOVERY['previous_targets'](docs,today,previous)
- prior_jobs=RECOVERY['prior_queue']([(k,c) for k,c in jobs if prior_scores.get(k,0)>0],previous,previous_checks,dt.datetime.now(TZ),prior_scores,4) if hourly_odds else []
+ prior_contexts={k:c for k,c in jobs if prior_scores.get(k,0)>0}
+ if hourly_odds:
+  verified_prior=runpy.run_path(str(ROOT/'scripts/football-standings-gap-jobs.py'))['prior_targets']
+  domestic_scores,domestic_contexts=verified_prior(docs,today,dt.datetime.now(TZ),state,previous)
+  for k,c in domestic_contexts.items():
+   prior_contexts.setdefault(k,c);prior_scores[k]=max(prior_scores.get(k,0),domestic_scores[k])
+ prior_jobs=RECOVERY['prior_queue'](list(prior_contexts.items()),previous,previous_checks,dt.datetime.now(TZ),prior_scores,4) if hourly_odds else []
  def prior_fetch(job):
   key,ctx,year=job;url='https://site.api.espn.com/apis/v2/sports/'+ctx['feed']+'/standings?season='+str(year)+'&groups=50&limit=1000'
   try:
