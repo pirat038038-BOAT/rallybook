@@ -14,7 +14,7 @@ COST = {'list_tournaments':1,'get_tournament_draws':1,
 MONTHLY_CAP = 160  # 40 credits left outside this worker's budget
 MINUTE_CAP = 4
 UTC = dt.timezone.utc
-OUTCOMES = frozenset(('preview_ok','preview_partial_or_empty','candidate_shape_observed','no_candidate_rows','authentication_failed','access_denied','rate_or_quota_limited','http_error','response_too_large','connection_or_json_failed','response_validation_failed','request_failed','missing_credential','invalid_year','unknown_outcome'))
+OUTCOMES = frozenset(('preview_ok','preview_partial_or_empty','candidate_shape_observed','no_candidate_rows','no_candidate_nodes','response_or_connection_failed','invalid_input','authentication_failed','access_denied','rate_or_quota_limited','http_error','response_too_large','connection_or_json_failed','response_validation_failed','request_failed','missing_credential','invalid_year','unknown_outcome'))
 BACKOFF = {'authentication_failed':86400,'access_denied':86400,'rate_or_quota_limited':21600}
 
 def connect(path, initialize=False):
@@ -46,6 +46,10 @@ def reserve(path, endpoint, now=None, due_scope=None, guarded=False):
         if endpoint == 'get_rankings' and due_scope == 'ranking':
             interval = 7*86400
         elif endpoint == 'list_tournaments' and isinstance(due_scope,str) and re.fullmatch(r'calendar:[0-9]{4}',due_scope):
+            interval = 86400
+        elif endpoint=='get_tournament_matches' and isinstance(due_scope,str) and re.fullmatch(r'matches:[0-9A-F-]{36}:[0-9]{4}-[0-9]{2}-[0-9]{2}',due_scope):
+            interval = 86400
+        elif endpoint in ('get_tournament_draws','get_tournament_draw_bracket') and isinstance(due_scope,str) and re.fullmatch(r'(draws|bracket):[0-9A-F-]{36}',due_scope) and due_scope.startswith('draws:' if endpoint=='get_tournament_draws' else 'bracket:'):
             interval = 86400
         else:
             raise ValueError('invalid_due_scope')
