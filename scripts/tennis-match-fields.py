@@ -1389,6 +1389,64 @@ def column_recovery_audit(before,after,operations=None):
             'basis':'Before/after local enrichment in this run only; not the entire hourly provider refresh. Compare identical eligible IDs. Queue labels are diagnostic, not permission to fetch or proof of recovery.'}
 
 
+def provider_evidence_audit(doc, reviewed_records=None):
+    """Retained, bound source evidence; not a provider availability benchmark."""
+    observations=collections.defaultdict(list)
+    for row in doc.get('matches',[]):
+        if isinstance(row,list) and len(row)>=16 and isinstance(row[0],str) and re.fullmatch(r'te-\d+',row[0]):
+            observations[row[0]].append(row)
+    lanes={
+        'TennisExplorer listing':('fixture','storedPair','observedPair','observedPartial','observedEmpty','observationUnknown'),
+        'TennisExplorer detail':('boundDetail','surface','venue','round','startCandidate'),
+        'MoviOdds catalogue':('boundTournament','identityConflict'),
+        'ITF reviewed crosswalk':('boundMetadata','surface','venue','prize'),
+        'Dated ranking publications':('boundDrawType',)}
+    evidence={lane:{field:set() for field in names} for lane,names in lanes.items()}
+    conflicts=[]
+    def add(lane,field,mid):
+        evidence[lane][field].add(mid)
+    def pair_count(values):
+        return sum(valid_daily_price(v) for v in values) if isinstance(values,list) and len(values)==2 else None
+    for mid,rows in sorted(observations.items()):
+        row=rows[0]
+        if any(r!=row for r in rows):
+            conflicts.append(mid)
+            continue
+        p=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
+        event=doc.get('events',{}).get(row[2],{})
+        listing='TennisExplorer listing'
+        add(listing,'fixture',mid)
+        if pair_count(row[8])==2:add(listing,'storedPair',mid)
+        n=pair_count(p.get('freshPrices'))
+        add(listing,{2:'observedPair',1:'observedPartial',0:'observedEmpty',None:'observationUnknown'}[n],mid)
+        detail=p.get('matchFields')
+        if isinstance(detail,dict) and detail.get('matchId')==mid and detail.get('participants')==row[3:5] and detail.get('sourceDate')==row[12] and detail.get('discipline')==row[10] and detail.get('source')=='https://www.tennisexplorer.com/match-detail/?id='+mid[3:] and ODDS['instant'](detail.get('checkedAt')):
+            lane='TennisExplorer detail';add(lane,'boundDetail',mid)
+            for field,valid in (('surface',detail.get('surface') in COURTS.values()),('venue',detail.get('venue') in ('I','O')),('round',isinstance(detail.get('round'),str) and detail['round'] in (set(ROUNDS.values())|{'QUAL','RR','Q1','Q2','Q3','Q4'})),('startCandidate',bool(ODDS['instant'](detail.get('startCandidateUtc'))))):
+                if valid:add(lane,field,mid)
+        catalogue=p.get('catalogueTournament')
+        lane='MoviOdds catalogue'
+        if p.get('catalogueTournamentConflict'):
+            add(lane,'identityConflict',mid)
+        elif isinstance(catalogue,dict) and catalogue.get('matchId')==mid and catalogue.get('participants')==row[3:5] and catalogue.get('localDate')==doc.get('date') and catalogue.get('time')==row[1] and catalogue.get('discipline')==row[10] and catalogue.get('source')=='https://moviodds.com/odds?sport=tennis' and ODDS['instant'](catalogue.get('checkedAt')):
+            start=ODDS['instant'](catalogue.get('kickoffUtc'))
+            if start and start.astimezone(TZ).strftime('%Y-%m-%d %H:%M')==doc['date']+' '+str(row[1]) and isinstance(catalogue.get('sourceMatchId'),str) and catalogue['sourceMatchId'].isdecimal():
+                add(lane,'boundTournament',mid)
+                if reviewed_records is not None:
+                    metadata=reviewed_catalogue_metadata(doc,row,event,reviewed_records)
+                    if metadata and p.get('catalogueMetadata')==metadata:
+                        lane='ITF reviewed crosswalk'
+                        for field in ('boundMetadata','surface','venue','prize'):add(lane,field,mid)
+        if row[10]=='singles' and singles_type_gender(doc,row) or row[10]=='doubles' and doubles_type_gender(doc,row):
+            add('Dated ranking publications','boundDrawType',mid)
+    total=len(observations)
+    return {'fixtures':total,'conflictingMatchIds':conflicts,'providers':{
+        lane:{field:{'known':len(ids),'total':total,'pct':round(100*len(ids)/total,2) if total else None,'matchIds':sorted(ids)}
+              for field,ids in fields.items()} for lane,fields in evidence.items()},
+        'officialCrosswalkReviewed':reviewed_records is not None,
+        'basis':'Unique canonical TennisExplorer fixtures only. Lanes overlap; not additive provider market shares. Recorded listing observations are not live odds. Missing evidence is not a provider outage. ITF crosswalk is reviewed metadata, not independent fixture verification. Draw proof is not rank-number coverage.'}
+
+
 def quality(doc):
     counts=collections.Counter()
     conflicts=[]
@@ -1765,6 +1823,7 @@ def update(today, cache, daily=DAILY):
             save(path,doc)
             if path.with_suffix('').exists():save(path.with_suffix(''),doc)
         report=quality(doc)
+        report['providerEvidenceAudit']=provider_evidence_audit(doc,reviewed)
         report['columnRecoveryAudit']=column_recovery_audit(before_columns,daily_column_coverage(doc,include_eligible_ids=True),counts)
         report['matchRankGapAudit']=match_rank_gap_audit(doc,daily/'rankings',today)
         report['matchRankProfileQueue']=match_rank_profile_queue(report['matchRankGapAudit'])
