@@ -1,0 +1,28 @@
+name: Badminton free source live diagnostic
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/badminton-wikidata-live-check.py'
+      - '.github/workflows/badminton-free-source-check.yml'
+permissions:
+  contents: read
+concurrency:
+  group: badminton-free-source-diagnostic
+  cancel-in-progress: false
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/badminton-wikidata-live-check.py --self-test
+  live:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Explicit public example lookup and profile diagnostic
+        run: python3 scripts/badminton-wikidata-live-check.py --live
