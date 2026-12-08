@@ -188,3 +188,16 @@ jobs:
           # Auto checks the real public reader before migrating; an explicit false overrides.
           RALLYBOOK_MULTIPART_PUBLICATION_APPROVED: ${{ vars.RALLYBOOK_MULTIPART_PUBLICATION_APPROVED || 'auto' }}
         run: python scripts/publish-github-data.py
+      - name: Verify basketball SQLite index after verified publication
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          python scripts/build-basketball-database.py --output "$tmp/basketball.sqlite" > "$tmp/summary.json"
+          {
+            echo '### Basketball database index (canonical retained boards)'
+            echo '```json'
+            cat "$tmp/summary.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
