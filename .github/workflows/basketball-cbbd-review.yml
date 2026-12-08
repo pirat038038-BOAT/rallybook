@@ -17,3 +17,6 @@ jobs:
           python-version: '3.11'
       - run: python scripts/check-cbbd-basketball.py
       - run: python scripts/review-cbbd-basketball.py --day 2026-12-08 --mode games
+
+      - run: python scripts/review-cbbd-basketball.py --day 2026-12-08 --mode records --local-only
+      - run: python scripts/review-cbbd-basketball.py --day 2026-12-08 --mode games --local-only
