@@ -22,7 +22,13 @@ def load_capture(stamp,digest,payload,now):
         index[key]=(rank,points)
     counts={cat:sum(k[0]==cat for k in index) for cat in CATS}
     if p.get('categoryCounts')!=counts:raise ValueError('inconsistent_counts')
-    return t,index,counts
+    view=p.get('viewScope')
+    if p.get('filterScopeVerified') is True:
+        if not isinstance(view,dict) or view.get('rankingType')!='UNIFIED' or view.get('country')!='ALL' or view.get('categories')!=sorted(cat for cat in CATS if counts[cat]):raise ValueError('invalid_view_scope')
+        day=dt.date.fromisoformat(view['viewDate'])
+        if day.isoformat()!=view['viewDate'] or day>t.astimezone(UTC).date():raise ValueError('invalid_view_date')
+    elif view is not None:raise ValueError('unverified_view_scope')
+    return t,index,counts,view
 def history(db,now=None,limit=12):
     now=now or dt.datetime.now(UTC)
     if now.tzinfo is None or type(limit) is not int or not 1<=limit<=52:
@@ -37,9 +43,14 @@ def history(db,now=None,limit=12):
     captures=sorted((load_capture(*row,now) for row in raw),key=lambda row:row[0])
     if not captures:return report
     report['status']='observed_private_history'
-    for t,idx,counts in captures:
-        report['snapshots'].append(dict(observedAt=t.isoformat(),accepted=len(idx),categoryCounts=counts))
-    for (t0,old,_),(t1,new,_) in zip(captures,captures[1:]):
+    for t,idx,counts,view in captures:
+        report['snapshots'].append(dict(observedAt=t.isoformat(),accepted=len(idx),categoryCounts=counts,viewScope=view))
+    for (t0,old,_,v0),(t1,new,_,v1) in zip(captures,captures[1:]):
+        comparable_scope=bool(v0 and v1 and v0['categories']==v1['categories'] and v0['viewDate']<=v1['viewDate'])
+        if v0 or v1:
+            if not comparable_scope:
+                report['comparisons'].append(dict(previousObservedAt=t0.isoformat(),observedAt=t1.isoformat(),status='incomparable_view_scope',categories=None))
+                continue
         cats={}
         for cat in CATS:
             a={k for k in old if k[0]==cat};b={k for k in new if k[0]==cat};same=a&b
@@ -52,7 +63,9 @@ def history(db,now=None,limit=12):
                            pointsDecreased=sum(new[k][1]<old[k][1] for k in same),
                            pointsUnchanged=sum(new[k][1]==old[k][1] for k in same))
         report['comparisons'].append(dict(previousObservedAt=t0.isoformat(),observedAt=t1.isoformat(),
-                                          elapsedDays=round((t1-t0).total_seconds()/86400,3),categories=cats))
+                                          elapsedDays=round((t1-t0).total_seconds()/86400,3),categories=cats,
+                                          previousViewDate=v0['viewDate'] if v0 else None,viewDate=v1['viewDate'] if v1 else None,
+                                          comparisonStatus='same_view_recheck' if comparable_scope and v0['viewDate']==v1['viewDate'] else 'different_view_dates' if comparable_scope else 'unverified_legacy_scope'))
     return report
 def self_test():
     A=runpy.run_path(str(ROOT/'badminton-statistics-ranking-archive.py'))
@@ -76,6 +89,18 @@ def self_test():
         try:history(db)
         except ValueError:pass
         else:raise AssertionError('corrupt capture accepted')
+    with tempfile.TemporaryDirectory() as td:
+        db=pathlib.Path(td)/'scoped.sqlite'
+        def scoped(day,cat='MS'):
+            controls={'rankingPeriodType':'UNIFIED','rankingPeriodsSelect':day,'categorySelect':cat,'countrySelection':'ALL','pageSizeSelect':'25'}
+            return ''.join(f'<select id="{k}"><option selected>{v}</option></select>' for k,v in controls.items())+page(111,3,100).replace('<td>MS</td>',f'<td>{cat}</td>')
+        A['archive'](db,A['merge_pages']([scoped('2025-05-05')],t))
+        A['archive'](db,A['merge_pages']([scoped('2025-05-05')],t+dt.timedelta(days=1)))
+        A['archive'](db,A['merge_pages']([scoped('2025-04-01')],t+dt.timedelta(days=2)))
+        r=history(db,t+dt.timedelta(days=3))
+        assert r['snapshots'][0]['viewScope']['viewDate']=='2025-05-05'
+        assert r['comparisons'][0]['comparisonStatus']=='same_view_recheck'
+        assert r['comparisons'][1]['status']=='incomparable_view_scope' and r['comparisons'][1]['categories'] is None
     print('PASS: private history, exact participant comparisons, read-only and integrity guards')
 def main():
     p=argparse.ArgumentParser()
