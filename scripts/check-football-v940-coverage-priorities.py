@@ -9,7 +9,8 @@ class Priorities(unittest.TestCase):
         self.assertEqual(r['fixture_metadata'][0]['column'],'round')
         self.assertEqual(r['fixture_metadata'][0]['targetCount'],184)
         self.assertEqual(r['results'][0]['targetCount'],52)
-        self.assertEqual(r['standings'][0]['projectionDelta'],1)
+        self.assertEqual(r['standings'][0]['column'],'previousRankA')
+        self.assertEqual(next(v for v in r['standings'] if v['column']=='rankA')['projectionDelta'],1)
         self.assertEqual(r['freshness'][0]['gapToTarget'],122)
         self.assertEqual(r['stored_prices'][0]['targetCount'],170)
     def test_invalid_counts(self):
