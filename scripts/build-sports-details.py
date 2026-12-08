@@ -145,9 +145,13 @@ def build():
    for batch in batches:
     best=sorted(batch,key=lambda r:(r['status']!='completed',r['provider']!='ESPN',r['id']))[0];record={k:best.get(k)for k in fields};record['aliasIds']=[r['id']for r in batch]
     if sport=='football':
+     if any(r.get('periodScoreConflict') for r in batch):record['periodScoreConflict']=True
+     if best.get('kickoffConfirmed') is False:record['kickoffConfirmed']=False
      if best.get('matchMetadata'):record['matchMetadata']=best['matchMetadata']
      enriched=summary['enrich'](record,summary_entries)
      if enriched:record['matchMetadata']=enriched
+     if record.get('periodScoreConflict') and record.get('matchMetadata'):
+      record['matchMetadata']={k:v for k,v in record['matchMetadata'].items() if k not in ('regulationHalves','regulationHalvesSource','regulationHalvesCheckedAt')}
     priced=[r for r in batch if r.get('priceInfo')and len(r.get('prices',[]))==2 and all(isinstance(p,(int,float))and p>1 for p in r['prices'])]
     if priced:
      price=max(priced,key=lambda r:dt.datetime.fromisoformat(r['priceInfo']['checkedAt'].replace('Z','+00:00')).timestamp());record['prices']=list(price['prices']);record['priceInfo']=json.loads(json.dumps(price['priceInfo']))
