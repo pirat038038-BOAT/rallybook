@@ -19,12 +19,18 @@ LEAGUES={
     'Italian Serie B':{'Italy. Serie B','Italian Serie B','Serie B'},
     'Spanish La Liga':{'Spain. La Liga','Spanish La Liga','Spanish LALIGA'},
     'English Premier League':{'English Premier League','England Premier League'},
+    'Portuguese Primeira Liga':{'Portugal. Primeira Liga','Portugal Primeira Liga','Portuguese Primeira Liga'},
+    'Norwegian Eliteserien':{'Norway. Eliteserien','Norway Eliteserien','Norwegian Eliteserien'},
+    'Indian Super League':{'India. Super League','India Super League','Indian Super League'},
+    'Nigerian Premier League':{'Nigeria. Premier League','Nigeria Premier League','Nigerian Premier League'},
 }
 SCOPE={label:provider for provider,labels in LEAGUES.items() for label in labels|{provider}}
 
 COUNTRIES={'Russian Premier League':{'russia','russian federation'},'Ukraine Premier League':{'ukraine'},'Czech First League':{'czechia','czech republic'},
            'Northern Irish Premiership':{'northern ireland'},'Polish Ekstraklasa':{'poland'},'Spanish La Liga 2':{'spain'},
            'German Bundesliga':{'germany'},'Italian Serie A':{'italy'},'Italian Serie B':{'italy'},'Spanish La Liga':{'spain'},'English Premier League':{'england'}}
+NEW_SCOPES={'Portuguese Primeira Liga':{'portugal'},'Norwegian Eliteserien':{'norway'},'Indian Super League':{'india'},'Nigerian Premier League':{'nigeria'}}
+COUNTRIES.update(NEW_SCOPES)
 def stamp(value):
     try:
         t=datetime.fromisoformat(value)
@@ -63,6 +69,15 @@ def project(rows,day,board,previous,now):
         country=str(row.get('country') or '').strip().lower()
         if country and country not in COUNTRIES[k[0]]:continue
         if row.get('competition') in ('Serie A','Serie B','Bundesliga') and not country:continue
+        expanded=k[0] in NEW_SCOPES
+        if expanded:
+            # These board labels carry no explicit country/league ID; require
+            # a canonical league country and do not accept supplemental rows.
+            if country not in COUNTRIES[k[0]] or row.get('supplemental') or row.get('provider') not in ('ESPN','Betapilive','Scores24'):continue
+            if row.get('provider')=='Betapilive' and row.get('countryBasis')!='league':continue
+            ids=[str(row.get(f)) for f in ('aId','bId')]
+            if ids[0]==ids[1] or any(v.strip().lower() in ('','none','null','undefined','unknown','0','-1','-2') for v in ids):continue
+            if re.search(r"\b(?:women(?:s)?|female|ladies|girls|mixed|u[ -]?\d{2}|youth|reserves?)\b|\(w\)",' '.join(str(row.get(f) or '') for f in ('competition','a','b')),re.I):continue
         if row.get('kickoffConfirmed') is False:continue
         if not kickoff or kickoff.second or kickoff.microsecond or kickoff.astimezone(TZ).strftime('%Y-%m-%d %H:%M')!=day+' '+row['time']:continue
         existing=row.get('standings') or [None,None]
@@ -74,9 +89,13 @@ def project(rows,day,board,previous,now):
         matches=indexed.get(k,[])
         old=previous.get(mid)
         if len(matches)>1:continue
-        if old and old.get('binding')==binding(row):out[mid]=old
+        if not expanded and old and old.get('binding')==binding(row):out[mid]=old
         if not matches:continue
-        source=matches[0];table=source.get('standings') or {};observed=stamp(table.get('checkedAt'));season=table.get('season')
+        source=matches[0]
+        if expanded:
+            receipt=stamp(source.get('checkedAt'))
+            if not receipt or not timedelta(0)<=now-receipt<=timedelta(hours=12) or name(row['a'])!=name(source['a']) or name(row['b'])!=name(source['b']):continue
+        table=source.get('standings') or {};observed=stamp(table.get('checkedAt'));season=table.get('season')
         if not observed or not season or observed>kickoff or not timedelta(0)<=latest-observed<=timedelta(days=1):continue
         sides=['a','b'] if name(row['a'])==name(source['a']) else ['b','a']
         pair=[]

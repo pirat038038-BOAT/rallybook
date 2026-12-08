@@ -54,4 +54,25 @@ class Standings(unittest.TestCase):
         self.source['competition']='Spanish La Liga'
         self.assertIn(self.row['id'],self.run_projection())
 
+    def test_expanded_country_scopes(self):
+        for source,country,label in (
+            ('Portuguese Primeira Liga','Portugal','Portugal. Primeira Liga'),
+            ('Norwegian Eliteserien','Norway','Norway. Eliteserien'),
+            ('Indian Super League','India','India. Super League'),
+            ('Nigerian Premier League','Nigeria','Nigeria. Premier League')):
+            self.source['competition']=source
+            self.row.update(country=country,countryBasis='league',competition=label)
+            self.assertIn(self.row['id'],self.run_projection())
+            for patch in ({'country':''},{'countryBasis':'venue'},{'aId':'22'},{'aId':'unknown'},{'supplemental':True},{'gender':'women'}):
+                self.assertEqual(self.run_projection({**self.row,**patch}),{})
+            self.assertEqual(self.run_projection({**self.row,'a':self.row['b'],'b':self.row['a']}),{})
+
+    def test_expanded_no_stale_cache(self):
+        self.source['competition']='Indian Super League'
+        self.row.update(country='India',countryBasis='league',competition='India. Super League')
+        old=self.run_projection()
+        self.assertIn(self.row['id'],old)
+        self.board['days'][self.day]['window']='partial'
+        self.assertEqual(P([self.row],self.day,self.board,old,self.now),{})
+
 if __name__=='__main__':unittest.main()
