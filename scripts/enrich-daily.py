@@ -85,8 +85,11 @@ def apply_exact_metadata(event,observation):
         if not verified_surface(event) or (event.get('surface')==observation['surface'] and not event.get('surfaceSource')):
             event.update(surface=observation['surface'],surfaceSource=observation['surfaceSource'])
             if observation.get('sourceCheckedAt'):event['surfaceCheckedAt']=observation['sourceCheckedAt']
-            if observation.get('venue') in ('I','O') and event.get('venue') not in ('I','O'):
-                event.update(venue=observation['venue'],venueSource=observation.get('venueSource') or observation['surfaceSource'])
+            venue_source=observation.get('venueSource') or observation['surfaceSource']
+            if observation.get('venue') in ('I','O') and event.get('venue') not in ('I','O') and isinstance(venue_source,str) and venue_source.startswith('https://'):
+                event.update(venue=observation['venue'],venueSource=venue_source)
+                stamp=observation.get('venueCheckedAt') or observation.get('sourceCheckedAt')
+                if stamp:event['venueCheckedAt']=stamp
             changed+=1
     # A previously known court must not block recovery of a missing venue.
     # A separately sourced indoor/outdoor label can also stand on its own.
@@ -97,7 +100,8 @@ def apply_exact_metadata(event,observation):
     if (venue in ('I','O') and event.get('venue') not in ('I','O') and isinstance(venue_source,str)
             and venue_source.startswith('https://') and (court is None or (court in COURTS and event.get('surface')==court))):
         event.update(venue=venue,venueSource=venue_source)
-        if observation.get('sourceCheckedAt'):event['venueCheckedAt']=observation['sourceCheckedAt']
+        stamp=observation.get('venueCheckedAt') or observation.get('sourceCheckedAt')
+        if stamp:event['venueCheckedAt']=stamp
         changed+=1
     if valid_prize(observation) and observation.get('prizeSource'):
         if not valid_prize(event) or (event.get('prize')==observation['prize'] and event.get('currency')==observation['currency'] and not event.get('prizeSource')):
@@ -135,9 +139,31 @@ def retained_edition_evidence(surfaces,calendar):
         # with a direct surface record, explicit field source or WTA proof.
         if verified_surface(e) or (official and e.get('surface') in COURTS):
             observed.update(surface=e['surface'],surfaceSource=e.get('surfaceSource') or source,venue=e.get('venue'))
+        if e.get('venue') in ('I','O') and isinstance(e.get('venueSource'),str) and e['venueSource'].startswith('https://'):
+            observed.update(venue=e['venue'],venueSource=e['venueSource'])
+            if e.get('venueCheckedAt'):observed['venueCheckedAt']=e['venueCheckedAt']
         if valid_prize(e):observed.update(prize=e['prize'],currency=e['currency'],prizeSource=e.get('prizeSource') or source)
         if observed:dated.setdefault(u,[]).append((start,end,observed))
     return direct,dated
+
+def agreed_venue_evidence(records,court,surface_source):
+    # An independently sourced venue can be reused even without a court.
+    # Legacy venue labels require verified matching surface evidence.
+    candidates=[]
+    for e in records:
+        venue=e.get('venue');other=e.get('surface')
+        if venue not in ('I','O') or (other in COURTS and other!=court):continue
+        explicit=e.get('venueSource')
+        source=explicit or (e.get('surfaceSource') if court in COURTS and other==court and verified_surface(e) else None)
+        if not isinstance(source,str) or not source.startswith('https://'):continue
+        stamp=e.get('venueCheckedAt') if explicit else None
+        candidates.append((venue,source,bool(explicit),stamp if isinstance(stamp,str) else ''))
+    if len({v[0] for v in candidates})!=1:return {}
+    venue,source,explicit,stamp=min(candidates,key=lambda v:(not v[2],v[1],not bool(v[3]),v[3]))
+    out={'venue':venue}
+    if explicit or source!=surface_source:out['venueSource']=source
+    if stamp:out['venueCheckedAt']=stamp
+    return out
 
 def local_metadata_for_day(url,day,direct,dated):
     candidates=[r for a,b,r in dated.get(url,[]) if a<=day<=b]
@@ -149,8 +175,7 @@ def local_metadata_for_day(url,day,direct,dated):
         surface=next(iter(surfaces))
         r=next(r for r in candidates if r.get('surface')==surface)
         out.update(surface=surface,surfaceSource=r['surfaceSource'])
-        venues={v['venue'] for v in candidates if v.get('surface')==surface and v.get('venue') in ('I','O')}
-        if len(venues)==1:out['venue']=next(iter(venues))
+    if len(surfaces)<=1:out.update(agreed_venue_evidence(candidates,out.get('surface'),out.get('surfaceSource')))
     if len(prizes)==1:
         p,c=next(iter(prizes));r=next(r for r in candidates if (r.get('prize'),r.get('currency'))==(p,c))
         out.update(prize=p,currency=c,prizeSource=r['prizeSource'])
@@ -180,7 +205,7 @@ def consensus_edition_metadata(records, recurring=False):
         # When retaining venue, choose a source that actually observed it.
         source=min(s[2] for s in surfaces if venue is None or s[1]==venue)
         out.update(surface=court,surfaceSource=source)
-        if venue is not None:out['venue']=venue
+    if len(courts)<=1:out.update(agreed_venue_evidence(records,out.get('surface'),out.get('surfaceSource')))
     if len(amounts)==1:
         amount,currency=next(iter(amounts))
         out.update(prize=amount,currency=currency,prizeSource=min(p[2] for p in prizes))
