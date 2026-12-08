@@ -300,6 +300,50 @@ def coverage_groups(matches,today):
    result[scope][kind]=[dict(label=k[0],country=k[1],**stats(rs)) for k,rs in sorted(buckets.items(),key=lambda kv:(-len(kv[1]),kv[0]))]
  return result
 
+SOURCE_NAMES=('Scores24','Betapilive','AiScore','SportsAPI','Badminton API','BWF import')
+SOURCE_STATES=('ok','partial','failed','deferred','not_configured','retained')
+def source_performance(index,generated_at,previous=None):
+ # Measure reported source scopes, not HTTP requests. Repeated detail
+ # rebuilds of the same source index must not count as another refresh.
+ now=timestamp(generated_at)
+ index=index if isinstance(index,dict) else {}
+ stamp=timestamp(index.get('updatedAt'))
+ sports=index.get('sports')
+ bad=sports.get('badminton',{}) if isinstance(sports,dict) else {}
+ reports=bad.get('sources') if isinstance(bad,dict) else None
+ snapshots={}
+ def accept(t,counts):
+  if now is None or t is None or t>now or now-t>=dt.timedelta(days=7) or not isinstance(counts,dict):return
+  clean={}
+  for p,c in counts.items():
+   if p not in SOURCE_NAMES or not isinstance(c,dict) or not all(type(c.get(k)) is int and 0<=c[k]<=10000 for k in SOURCE_STATES):return
+   clean[p]={k:c[k] for k in SOURCE_STATES}
+  if clean:snapshots[t]={'checkedAt':t.isoformat(),'providers':clean}
+ if isinstance(previous,dict) and previous.get('schema')==1:
+  old=previous.get('sourcePerformance')
+  if isinstance(old,dict) and isinstance(old.get('history'),list):
+   for item in old['history'][-168:]:
+    if isinstance(item,dict):accept(timestamp(item.get('checkedAt')),item.get('providers'))
+ current={}
+ if now is not None and stamp is not None and stamp<=now and now-stamp<dt.timedelta(days=7) and isinstance(reports,list):
+  for row in reports:
+   if not isinstance(row,dict) or row.get('provider') not in SOURCE_NAMES or row.get('status') not in SOURCE_STATES[:-1]:continue
+   c=current.setdefault(row['provider'],{k:0 for k in SOURCE_STATES})
+   c['retained' if row.get('retainedObservation') is True else row['status']]+=1
+  accept(stamp,current)
+ # Only the latest actual source refresh per hour; don't inflate totals
+ # on repeated manual runs within the same hour.
+ buckets={}
+ for t,item in sorted(snapshots.items()):
+  buckets[t.astimezone(dt.timezone.utc).replace(minute=0,second=0,microsecond=0)]=item
+ history=list(buckets.values())[-168:]
+ totals={}
+ for item in history:
+  for p,c in item['providers'].items():
+   target=totals.setdefault(p,{k:0 for k in SOURCE_STATES})
+   for k in SOURCE_STATES:target[k]+=c[k]
+ return {'latestAt':stamp.isoformat() if current else None,'latest':current,'history':history,'totals':totals,'basis':'reported_scopes_not_http_requests'}
+
 TREND_FIELDS=('records','confirmed','eligibleOdds','priced','eligibleGames','validGames','rankedBoth','unconfirmed')
 def trend_stats(value):
  if not isinstance(value,dict) or not all(type(value.get(k)) is int and value[k]>=0 for k in TREND_FIELDS):return None
