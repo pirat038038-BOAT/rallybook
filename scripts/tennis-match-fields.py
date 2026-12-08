@@ -337,7 +337,7 @@ def type_ranking_observation(player,week,discipline,directory,cache,diagnostic=N
             key=(date,draw)
             if key not in cache:cache[key]=weekly_publications(directory,date,draw)
             tables=cache[key]
-            if set(tables)!={'men','women'} or any(tables[g]['source']!='https://www.tennisexplorer.com/ranking/'+('atp-men' if g=='men' else 'wta-women')+'/?date='+date+'&t='+draw for g in tables):continue
+            if set(tables)!={'men','women'} or any(not exact_rank_publication_source(tables[g]['source'],date,g,draw) for g in tables):continue
             complete_pairs+=1
             for g,table in tables.items():
                 entry=table['players'].get(url)
@@ -418,8 +418,7 @@ def retained_type_gender(doc,row,proof,discipline):
                 return None
             if age not in (0,7,14,21) or type(obs.get('rank')) is not int or obs['rank']<=0:
                 return None
-            source='https://www.tennisexplorer.com/ranking/'+('atp-men' if gender=='men' else 'wta-women')+'/?date='+date+'&t='+draw
-            if obs.get('source')!=source:
+            if not exact_rank_publication_source(obs.get('source'),date,gender,draw):
                 return None
             urls.append(url);group.append(gender)
         genders.append(sorted(group))
@@ -1595,10 +1594,12 @@ def update(today, cache, daily=DAILY):
         counts['catalogueTitles']=apply_catalogue(doc,catalogue,profile_catalog,ranking_names)
         counts['utrLocations']=apply_utr_locations(doc,catalogue,profile_catalog,ranking_names)
         counts['reviewedMetadata']=apply_reviewed_metadata(doc,reviewed)
-        counts['rankingAndCountryUpdates']=apply_singles_rankings(doc,daily/'rankings',today)
-        counts['doublesRankingUpdates']=apply_doubles_rankings(doc,daily/'rankings',today)
+        # Revalidate draw evidence before assigning same-week ranks. Newly
+        # resolved classifications become eligible in this run, not next hour.
         counts['doublesTypeUpdates']=apply_doubles_type(doc,daily/'rankings',today)
         counts['singlesTypeUpdates']=apply_singles_type(doc,daily/'rankings',today)
+        counts['rankingAndCountryUpdates']=apply_singles_rankings(doc,daily/'rankings',today)
+        counts['doublesRankingUpdates']=apply_doubles_rankings(doc,daily/'rankings',today)
         if any(counts[key] for key in ('written','catalogueTitles','utrLocations','reviewedMetadata','rankingAndCountryUpdates','doublesRankingUpdates','doublesTypeUpdates','singlesTypeUpdates')):
             save(path,doc)
             if path.with_suffix('').exists():save(path.with_suffix(''),doc)
