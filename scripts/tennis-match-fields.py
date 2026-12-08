@@ -1229,6 +1229,38 @@ def daily_price_recovery_queue(doc):
             'groups':sorted(groups.values(),key=lambda g:(-len(g['matchIds']),g['status'],g['event'],g['reason']))}
 
 
+def completed_set_score_audit(doc):
+    """Audit recorded set strings and winner direction, without guessing match format."""
+    groups=collections.defaultdict(list)
+    for row in doc.get('matches',[]):
+        if isinstance(row,list) and len(row)>=16:
+            groups[row[0]].append(row)
+    counts=collections.Counter()
+    for rows in groups.values():
+        if not any(r[5]=='completed' for r in rows):continue
+        counts['eligible']+=1
+        identities={(r[2],r[3],r[4],r[10],r[12],r[15],r[5],r[6],r[7]) for r in rows}
+        if len(identities)!=1:
+            counts['conflictingDuplicate']+=1;continue
+        row=rows[0];score=row[7];winner=row[6]
+        if not isinstance(score,str) or not score.strip():
+            counts['missingScore']+=1;continue
+        if not re.fullmatch(r'\d+-\d+(?:\s+\d+-\d+)*',score.strip()):
+            counts['invalidSyntax']+=1;continue
+        pairs=[tuple(map(int,s.split('-'))) for s in score.split()]
+        if any(a==b for a,b in pairs):
+            counts['tiedSet']+=1;continue
+        if type(winner) is not int or winner not in (1,2):
+            counts['missingWinner']+=1;continue
+        wins=[sum(a>b for a,b in pairs),sum(b>a for a,b in pairs)]
+        if wins[winner-1]<=wins[2-winner]:
+            counts['winnerDirectionConflict']+=1;continue
+        counts['directionConsistent']+=1
+    fields=('eligible','missingScore','invalidSyntax','tiedSet','missingWinner','winnerDirectionConflict','conflictingDuplicate','directionConsistent')
+    return {**{k:counts[k] for k in fields},'directionConsistentPct':round(100*counts['directionConsistent']/counts['eligible'],2) if counts['eligible'] else None,
+            'basis':'Completed unique fixture IDs; syntax and set-win direction only, not proof of a complete match or regulation set format.'}
+
+
 def daily_column_coverage(doc):
     """Audit the underlying fields of the daily table; never invent missing data."""
     observations=collections.defaultdict(list)
@@ -1341,7 +1373,7 @@ def quality(doc):
         return result
     grouped={dimension:{name:metrics(tally) for name,tally in values.items()} for dimension,values in groups.items()}
     return {'date':doc['date'],'metrics':metrics(counts),'duplicateMatchIds':len(doc['matches'])-len({r[0] for r in doc['matches']}),
-            'groups':grouped,'dailyColumnCoverage':daily_column_coverage(doc),'dailyPriceRecoveryQueue':daily_price_recovery_queue(doc),'metadataRecoveryQueue':metadata_recovery_queue(doc),'roundRecoveryQueue':round_recovery_queue(doc),'missingStartReviewQueue':missing_start_review_queue(doc),'surfaceConflicts':conflicts,'catalogueConflicts':catalogue_conflicts,'priceBasis':'Archived daily A/B listing, including retained pairs; not necessarily current or from one bookmaker.',
+            'groups':grouped,'dailyColumnCoverage':daily_column_coverage(doc),'completedSetScoreAudit':completed_set_score_audit(doc),'dailyPriceRecoveryQueue':daily_price_recovery_queue(doc),'metadataRecoveryQueue':metadata_recovery_queue(doc),'roundRecoveryQueue':round_recovery_queue(doc),'missingStartReviewQueue':missing_start_review_queue(doc),'surfaceConflicts':conflicts,'catalogueConflicts':catalogue_conflicts,'priceBasis':'Archived daily A/B listing, including retained pairs; not necessarily current or from one bookmaker.',
             'setScoreBasis':'Completed matches with at least one recorded set score.'}
 
 
