@@ -40,7 +40,7 @@ def health(path,now=None):
             slots={}
             if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='due_slots'").fetchone():
                 for scope,next_ts in conn.execute('SELECT scope,next_ts FROM due_slots'):
-                    if scope!='ranking' and not re.fullmatch(r'calendar:[0-9]{4}',scope):
+                    if scope!='ranking' and not re.fullmatch(r'calendar:[0-9]{4}',scope) and B['detail_scope_endpoint'](scope) is None:
                         return dict(report,status='invalid_ledger')
                     slots[scope]=dict(nextEligibleAt=dt.datetime.fromtimestamp(next_ts,UTC).isoformat(),due=next_ts<=stamp)
             outcomes={}
