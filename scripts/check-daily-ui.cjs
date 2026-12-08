@@ -1,7 +1,7 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const elements={'section-select':{value:'history'},'daily-range':{textContent:''}};
 const mainTournamentTable=html=>{const start=html.indexOf('<table data-level-tournament-table');assert(start>=0);return html.slice(start,html.indexOf('</table>',start)+8)};
-const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={levelTournamentPrizeBands,levelTournamentPrizeBandsHTML,levelTournamentQualityRows,levelTournamentQualityHTML,levelTournamentHistoryPeriods,levelTournamentHistoryChart,levelTournamentHistoryEdition,levelTournamentHistoryDates,levelTournamentHistoryDay,levelTournamentHistoryHTML,levelTournamentSurfaceStats,levelTournamentSurfaceStatsHTML,levelTournamentCountryStats,levelTournamentCountryStatsHTML,levelTournamentDashboard,levelTournamentDashboardHTML,levelTournamentCoverage,levelTournamentExportSheets,levelTournamentSelection,levelTournamentDetails,levelTournamentDetailsHTML,renderLevelSummary,verifiedStatus,linkPlayer,age,rank,filterRows,levelMatches,dailyLevel,dailyLevelSummary,tournamentGroups,tournamentListHTML,tournamentSearch,tournamentTotals,tournamentSelection,unpack,refreshDailyAssets,supplementalTennisRow,supplementalTennisCells,table};window.addEventListener('rallybook:view'");
+const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={levelTournamentHistoryExportSheets,levelTournamentCourtHistoryDay,levelTournamentHistorySurfaceKey,levelTournamentLevelHistoryDay,levelTournamentCountryHistoryDay,levelTournamentGapDashboard,levelTournamentGapDashboardHTML,levelTournamentPrizeBands,levelTournamentPrizeBandsHTML,levelTournamentQualityRows,levelTournamentQualityHTML,levelTournamentHistoryPeriods,levelTournamentHistoryChart,levelTournamentHistoryEdition,levelTournamentHistoryDates,levelTournamentHistoryDay,levelTournamentHistoryHTML,levelTournamentSurfaceStats,levelTournamentSurfaceStatsHTML,levelTournamentCountryStats,levelTournamentCountryStatsHTML,levelTournamentDashboard,levelTournamentDashboardHTML,levelTournamentCoverage,levelTournamentExportSheets,levelTournamentSelection,levelTournamentDetails,levelTournamentDetailsHTML,renderLevelSummary,verifiedStatus,linkPlayer,age,rank,filterRows,levelMatches,dailyLevel,dailyLevelSummary,tournamentGroups,tournamentListHTML,tournamentSearch,tournamentTotals,tournamentSelection,unpack,refreshDailyAssets,supplementalTennisRow,supplementalTennisCells,table};window.addEventListener('rallybook:view'");
 const context={window:{addEventListener(){}},document:{hidden:false,getElementById:id=>elements[id]},location:{search:''},URLSearchParams,Intl,Date,Response,Blob,TextDecoder,Uint8Array,DecompressionStream,setInterval(){},RallybookPlayerLinks:{resolve:(g,y,id)=>id===42?{id}:null},fetch:async()=>{throw Error('offline')}};
 vm.createContext(context);vm.runInContext(source,context);
 const api=context.window.dailyTest;
@@ -149,7 +149,7 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  const conflict=api.levelTournamentDetailsHTML([...rows,{id:'te-5',event:{...e,prize:25000,currency:'EUR'},prices:[]}],'ITF W15');
  assert(conflict.includes('ข้อมูลเงินรางวัลขัดแย้ง')&&conflict.includes('EUR 25,000'));
  const indoors=api.levelTournamentDetailsHTML([{event:{...e,venue:'I',surfaceSource:null},prices:[]}],'ITF W15');
- assert(indoors.includes('ยังไม่ยืนยันพื้นสนาม')&&indoors.includes('ในร่ม')&&!indoors.slice(indoors.indexOf('<tbody>')).includes('ฮาร์ดคอร์ต'));
+ assert(indoors.includes('ยังไม่ยืนยันพื้นสนาม')&&indoors.includes('ในร่ม')&&!mainTournamentTable(indoors).includes('ฮาร์ดคอร์ต'));
  assert.equal(Object.fromEntries(api.dailyLevelSummary(rows))['ITF W15'].priced,1);
  console.log('PASS: level drilldown shows distinct tournament, actual prize and surface, unknown/conflicting evidence, escaped titles and consistent price counts');
 }
@@ -258,7 +258,7 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  const rows=[{event:a,prices:[1.8,2]},{event:a,prices:[]},{event:b,prices:[2,3]},{event:c,prices:[]},{event:{...c,prize:25000,currency:'USD'},prices:[]},{event:{...c,prize:30000,currency:'EUR'},prices:[]}];
  const selected=new Set([b.url,c.url]);
  const sheets=api.levelTournamentExportSheets(rows,'ITF W15','2026-12-08','HARD','prize-desc','TH',selected);
- assert.equal(sheets.length,9);assert.equal(sheets[1].rows.length,4);assert.equal(sheets[2].rows.length,2);assert.equal(sheets[3].rows.length,3);
+ assert.equal(sheets.length,10);assert.equal(sheets[1].rows.length,4);assert.equal(sheets[2].rows.length,2);assert.equal(sheets[3].rows.length,3);
  const out=sheets[2].rows[1];assert.equal(out[4],15000);assert.equal(out[5],'USD');assert.equal(out[15],2);assert.equal(out[16],1);assert.equal(out[18],50);assert(out[8].includes('https://example.test/prize'));assert(out[10].includes('https://example.test/court'));
  const conflict=sheets[3].rows.find(r=>r[2]==='C');assert.equal(conflict[4],'');assert.equal(conflict[5],'');assert.equal(conflict[6],'ขัดแย้ง');assert(conflict[7].includes('EUR 30000')&&conflict[9].includes('ยังไม่ยืนยัน'));
  assert.equal(sheets[0].rows[1][2],6);assert.equal(sheets[0].rows[2][2],2);assert.equal(sheets[0].rows[3][2],4);
@@ -489,8 +489,99 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  assert.equal(bands.reduce((n,r)=>n+r.tournaments,0),8);assert.equal(bands.reduce((n,r)=>n+r.matches,0),9);assert.equal(bands.reduce((n,r)=>n+r.priced,0),5);
  const html=api.levelTournamentPrizeBandsHTML(groups);assert(html.includes('สถิติตามช่วงเงินรางวัล')&&html.includes('USD')&&html.includes('EUR')&&html.includes('เงินรางวัลขัดแย้ง')&&html.includes('ยังไม่พบยอดเงินรางวัล'));
  const sheets=api.levelTournamentExportSheets(rows,'ITF W15','2026-12-08','CLAY','','',new Set([rows[0].event.url]));
- assert.equal(sheets.length,9);const sheet=sheets[8];assert.equal(sheet.name,'สถิติช่วงเงินรางวัล');
+ assert.equal(sheets.length,10);const sheet=sheets[8];assert.equal(sheet.name,'สถิติช่วงเงินรางวัล');
  const selected=sheet.rows.filter(r=>r[0]==='ที่เลือก');assert.equal(selected.length,1);assert.equal(selected[0][1],'USD');assert.equal(selected[0][4],1);assert.equal(selected[0][8],100);
  assert(sheet.rows.every(r=>r.length===sheet.rows[0].length));assert(!api.levelTournamentPrizeBandsHTML([]).includes('NaN'));
  console.log('PASS: currency-separated prize bands, inclusive boundaries, missing/conflicting prizes, coverage and export scope');
+}
+
+{
+ const base={level:'ITF W15',gender:'women',country:'TH',surface:'CLAY',venue:'O',prize:15000,currency:'USD'};
+ const a={...base,title:'Complete A',url:'https://example.test/complete-a'},b={...base,title:'Gap B',url:'https://example.test/gap-b'},u={level:'ITF W15',title:'Gap C',url:'https://example.test/gap-c'};
+ const rows=[{event:a,time:'08:00',discipline:'singles',prices:[2,3]},{event:b,time:'09:00',discipline:'singles',prices:[2,null]},{event:{...b,prize:30000},status:'cancelled',discipline:'singles',prices:[]},{event:u,status:'walkover',prices:[]}].map((r,i)=>({...r,id:'gap-dashboard-'+i}));
+ const groups=api.levelTournamentDetails(rows,'ITF W15'),d=api.levelTournamentGapDashboard(groups);
+ assert.equal(d.fields.length,7);assert.equal(d.tournaments,3);assert.equal(d.affectedTournaments,2);assert.equal(d.missingCells,10);assert.equal(d.price.perTournamentGap,3);
+ const price=d.fields.find(r=>r.key==='price'),prize=d.fields.find(r=>r.key==='prize'),time=d.fields.find(r=>r.key==='time');
+ assert.equal(price.eligible,4);assert.equal(price.known,1);assert.equal(price.missing,3);assert.equal(price.affected,2);
+ assert.equal(prize.missing,3);assert.equal(prize.affected,2);
+ assert.equal(time.eligible,2);assert.equal(time.known,2);assert.equal(time.missing,0);
+ assert(d.fields.every((r,i)=>i===0||d.fields[i-1].missing>=r.missing));
+ assert.equal(d.missingCells,api.levelTournamentQualityRows(groups).reduce((n,r)=>n+r.missing,0));
+ const html=api.levelTournamentGapDashboardHTML(groups);assert(html.includes('ช่องที่ขาดรวม 10')&&html.includes('25.00%')&&html.includes('value="1" max="4"'));
+ const sheets=api.levelTournamentExportSheets(rows,'ITF W15','2026-12-08','CLAY','','',new Set([u.url]));
+ const sheet=sheets[9];assert.equal(sheet.name,'ช่องข้อมูลที่ขาด');assert.equal(sheets.length,10);
+ const filtered=sheet.rows.filter(r=>r[0]==='ผลการกรอง'),selected=sheet.rows.filter(r=>r[0]==='ที่เลือก');
+ assert.equal(filtered.reduce((n,r)=>n+r[4],0),4);assert.equal(selected.reduce((n,r)=>n+r[4],0),6);
+ assert.equal(selected.find(r=>r[1]==='เวลาเริ่มแข่ง')[6],'');
+ assert(sheet.rows.every(r=>r.length===sheet.rows[0].length));
+ assert(!api.levelTournamentGapDashboardHTML([]).includes('NaN'));
+ console.log('PASS: missing-field dashboard, eligible denominators, affected tournaments, priority and export scope');
+}
+
+{
+ const date='2026-12-08',base={level:'ITF W15',gender:'women',country:'TH',url:'https://www.tennisexplorer.com/th-test/2026/wta-women/'};
+ const fixture=(id,event,prices)=>({id,date,event,prices,discipline:'singles'});
+ const a=fixture('te-1',base,[2,3]),b=fixture('te-2',{...base,country:'THA'},[2,null]),c=fixture('te-3',{...base,country:'JP'},[2,3]),d=fixture('te-4',{...base,country:'',hostName:''},[]),e=fixture('te-5',{...base,level:'ITF W50'},[2,3]),f=fixture('te-6',base,[2,3]);
+ const rows=[a,{...a},b,c,d,e,f,{...f,prices:[2,null]},{...a,id:'mo-tennis-1',supplemental:true},{...a,id:'te-7',date:'2026-12-07'}];
+ const result=api.levelTournamentCountryHistoryDay(date,'TH','ITF W15',rows);
+ assert.equal(result.matches,2);assert.equal(result.priced,1);assert.equal(result.partial,1);assert.equal(result.noPrice,0);assert.equal(result.coverage,50);assert.equal(result.conflicts,1);
+ assert.equal(api.levelTournamentCountryHistoryDay(date,'JP','ITF W15',rows).coverage,100);
+ assert.equal(api.levelTournamentCountryHistoryDay(date,'','ITF W15',rows).matches,1);
+ assert.equal(api.levelTournamentCountryHistoryDay(date,'TH','ITF W50',rows).matches,1);
+ const missing=api.levelTournamentCountryHistoryDay('2026-12-07','TH','ITF W15',[],'missing');
+ assert.equal(missing.matches,null);assert.equal(missing.coverage,null);
+ const html=api.levelTournamentHistoryHTML([missing,result],'country');
+ assert(html.includes('ตัด ID ขัดแย้ง 1')&&html.includes('50.00%')&&html.includes('ไม่ใช่สัญชาติผู้เล่น'));
+ const ui=api.levelTournamentDetailsHTML(rows,'ITF W15');
+ assert(ui.includes('data-level-country-history-load')&&ui.includes('value="__unknown__"')&&ui.includes('data-history-level="ITF W15"'));
+ console.log('PASS: country historical scope, alias normalization, excluded conflicting duplicates and supplemental rows, missing-day chart states');
+}
+
+{
+ const date='2026-12-08',base={level:'ITF W15',gender:'women',country:'TH',url:'https://www.tennisexplorer.com/level-test/2026/wta-women/'};
+ const fixture=(id,event,prices)=>({id,date,event,prices,discipline:'singles'});
+ const a=fixture('te-1',base,[2,3]),b=fixture('te-2',{...base,country:'JP'},[2,null]),c=fixture('te-3',{...base,country:''},[]),d=fixture('te-4',{...base,level:'ITF W50'},[2,3]),e=fixture('te-5',base,[2,3]);
+ const rows=[a,{...a},b,c,d,e,{...e,event:{...base,level:'ITF W50'}},{...a,id:'mo-tennis-1',supplemental:true}];
+ const result=api.levelTournamentLevelHistoryDay(date,'ITF W15',rows);
+ assert.equal(result.matches,3);assert.equal(result.priced,1);assert.equal(result.partial,1);assert.equal(result.noPrice,1);assert.equal(result.conflicts,1);assert.equal(result.coverage,100/3);
+ assert.equal(api.levelTournamentLevelHistoryDay(date,'ITF W50',rows).matches,1);
+ assert.equal(api.levelTournamentLevelHistoryDay(date,'ITF W75',rows).coverage,null);
+ const missing=api.levelTournamentLevelHistoryDay('2026-12-07','ITF W15',[],'missing');assert.equal(missing.matches,null);
+ const html=api.levelTournamentHistoryHTML([missing,result],'level');assert(html.includes('ทุกประเทศ')&&html.includes('33.33%')&&html.includes('ตัด ID ขัดแย้ง 1'));
+ const ui=api.levelTournamentDetailsHTML(rows,'ITF W15');assert(ui.includes('data-level-tier-history-load')&&ui.includes('data-history-level="ITF W15"')&&ui.includes('value="__unknown__"'));
+ console.log('PASS: exact-tier historical coverage, all countries, cross-tier duplicate conflicts and archive scope');
+}
+
+{
+ const date='2026-12-08',base={level:'ITF W15',gender:'women',country:'TH',url:'https://www.tennisexplorer.com/court-test/2026/wta-women/'};
+ const fixture=(id,event,prices)=>({id,date,event:{...base,...event},prices,discipline:'singles'});
+ const a=fixture('te-1',{surface:'HARD'},[2,3]),b=fixture('te-2',{surface:'CLAY'},[2,null]),c=fixture('te-3',{surface:'HARD',venue:'I'},[2,3]),d=fixture('te-4',{surface:'HARD',venue:'I',surfaceSource:'https://example.test/court'},[2,3]),e=fixture('te-5',{surface:'GRASS'},[]),f=fixture('te-6',{surface:'HARD'},[2,3]);
+ const rows=[a,{...a},b,c,d,e,f,{...f,event:{...f.event,surface:'CLAY'}},fixture('te-7',{surface:'MIXED'},[2,3]),fixture('te-8',{surface:'HARD',level:'ITF W50'},[2,3]),{...a,id:'mo-tennis-1',supplemental:true}];
+ const hard=api.levelTournamentCourtHistoryDay(date,'HARD','ITF W15',rows);
+ assert.equal(hard.matches,2);assert.equal(hard.priced,2);assert.equal(hard.coverage,100);assert.equal(hard.conflicts,1);
+ const clay=api.levelTournamentCourtHistoryDay(date,'CLAY','ITF W15',rows);assert.equal(clay.matches,1);assert.equal(clay.partial,1);assert.equal(clay.coverage,0);assert.equal(clay.conflicts,1);
+ assert.equal(api.levelTournamentCourtHistoryDay(date,'UNKNOWN','ITF W15',rows).matches,1);
+ assert.equal(api.levelTournamentCourtHistoryDay(date,'GRASS','ITF W15',rows).noPrice,1);
+ assert.equal(api.levelTournamentCourtHistoryDay(date,'MIXED','ITF W15',rows).matches,1);
+ assert.equal(api.levelTournamentCourtHistoryDay(date,'CARPET','ITF W15',rows).coverage,null);
+ assert.equal(api.levelTournamentCourtHistoryDay(date,'HARD','ITF W50',rows).matches,1);
+ assert.equal(api.levelTournamentCourtHistoryDay(date,'HARD','ITF W15',[],'failed').matches,null);
+ assert.equal(api.levelTournamentHistorySurfaceKey({surface:'toString'}),'UNKNOWN');
+ const html=api.levelTournamentHistoryHTML([hard],'court');assert(html.includes('ไม่อนุมานพื้นสนามจาก Indoor / Outdoor')&&html.includes('100.00%')&&html.includes('ตัด ID ขัดแย้ง 1'));
+ const ui=api.levelTournamentDetailsHTML(rows,'ITF W15');assert(ui.includes('data-level-court-history-load')&&ui.includes('data-history-court'));
+ console.log('PASS: match-level historical court scope, unsourced indoor hard unknown, conflicting court IDs and absent archive');
+}
+
+{
+ const day=(date,matches,priced,partial,noPrice,conflicts=0)=>({date,state:'loaded',matches,priced,coverage:matches?100*priced/matches:null,partial,noPrice,conflicts});
+ const history=[day('2026-11-30',9,0,2,7),day('2026-12-01',1,1,0,0),{date:'2026-12-02',state:'missing',matches:null,priced:null,coverage:null,partial:null,noPrice:null,conflicts:0},day('2026-12-03',0,0,0,0),{date:'2026-12-04',state:'failed',matches:null,priced:null,coverage:null},day('2026-12-05',2,1,1,0,1)];
+ const sheets=api.levelTournamentHistoryExportSheets(history,{scope:'court',level:'ITF W15',selection:'CLAY'});
+ assert.deepEqual(Array.from(sheets,s=>s.name),['สรุป','รายวัน','รายสัปดาห์','รายเดือน']);
+ const summary=Object.fromEntries(sheets[0].rows.slice(1));assert.equal(summary['ขอบเขต'],'court');assert.equal(summary['ระดับ'],'ITF W15');assert.equal(summary['ตัวเลือก'],'CLAY');assert.equal(summary['Coverage %'],16.67);assert.equal(summary['โหลดแล้ว'],4);
+ const daily=sheets[1].rows;assert.equal(daily[1][4],0);assert.equal(daily[3][2],'');assert.equal(daily[4][2],0);assert.equal(daily[4][4],'');assert.equal(daily[5][4],'');assert.equal(daily[6][7],1);
+ const week=sheets[2].rows[1];assert.equal(week[0],'2026-11-30');assert.equal(week[1],6);assert.equal(week[2],4);assert.equal(week[3],1);assert.equal(week[4],1);assert.equal(week[7],16.67);
+ assert.equal(sheets[3].rows[1][7],0);assert.equal(sheets[3].rows[2][7],66.67);
+ for(const s of sheets)assert(s.rows.every(r=>r.length===s.rows[0].length));
+ const empty=api.levelTournamentHistoryExportSheets([{date:'2026-12-02',state:'missing',matches:null,priced:null,coverage:null}]);assert.equal(empty[2].rows[1][5],'');assert.equal(empty[2].rows[1][7],'');
+ console.log('PASS: history export context, weighted daily/weekly/monthly rows, missing vs zero and fixed workbook widths');
 }
