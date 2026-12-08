@@ -799,6 +799,35 @@ assert R['tennis_market_recovery'](f,quotes,ids,now,False)['totals']['coveragePc
 assert R['tennis_market_recovery'](f,[],set(),now,True)['totals']['status']=='not_measured'
 print('PASS per-market recovery breakdown, provider overlap, missing archive and freshness parity')
 
+# Split every daily fixture into exactly one category; report reasons without
+# changing the all-fixture denominator or treating duplicated labels as facts.
+def categorized(mid,level,gender,draw):
+    row=tennis_row(mid,'scheduled',draw)+[None]*5
+    row[2]=level;row[15]=gender
+    return row
+category_fixture={'events':{'itf':{'level':'ITF'},'wta':{'level':'WTA'}},
+    'matches':[categorized('a','itf','men','singles'),
+               categorized('b','itf','women','doubles'),
+               categorized('c','wta','women','singles'),
+               categorized('d','itf','men','singles'),
+               categorized('d','itf','men','doubles')]}
+cat=R['tennis_market_recovery'](category_fixture,quotes,ids|{'e'},now,True)['totals']
+assert cat['matches']==5 and cat['completeFreshMatches']==1
+assert sum(v['matches'] for v in cat['byCategory'])==5
+assert sum(v['completeFreshMatches'] for v in cat['byCategory'])==1
+for reason,count in cat['gapReasons'].items():
+    assert sum(v['gapReasons'][reason] for v in cat['byCategory'])==count
+    assert sum(v['gapReasons'][reason] for v in cat['byDiscipline'].values())==count
+groups={(v['level'],v['gender'],v['discipline']):v for v in cat['byCategory']}
+assert groups[('ITF','women','doubles')]['gapReasons']['completeButStale']==1
+assert groups[('WTA','women','singles')]['gapReasons']['partialOrConflictingOnly']==1
+assert groups[('conflicting','unknown','unknown')]['matches']==1
+assert groups[('unknown','unknown','unknown')]['gapReasons']['noValidNamedObservation']==1
+assert groups[('ITF','men','singles')]['shortfallTo90']==0
+assert cat['byDiscipline']['doubles']['shortfallTo90']==1
+print('PASS: tennis category gap partitions, 90% diagnostic shortfall, ambiguous and missing fixture scope.')
+
+
 
 # Retaining a vanished market must not attach old A/B quotes to a different
 # participant orientation, discipline or fixture date.
