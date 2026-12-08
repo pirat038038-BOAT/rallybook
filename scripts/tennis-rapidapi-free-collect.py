@@ -727,6 +727,16 @@ def activation_reason(key,hard_limit,automatic,manual):
     if not manual and automatic!='true':return 'hourly_automation_not_approved'
     return None
 
+def readiness_quota(ledger,t):
+    # A read-only local snapshot, never a reservation or provider balance.
+    if ledger is None:
+        return {'state':'not_initialized','remaining24h':None,'remainingHour':None,'blockedUntil':None}
+    try:
+        _,q=quota_state(ledger,t)
+    except (KeyError,ValueError,TypeError,AttributeError,OverflowError):
+        return {'state':'invalid','remaining24h':None,'remainingHour':None,'blockedUntil':None}
+    return {'state':'backoff' if q['blockedUntil'] else 'available' if q['remaining24h'] and q['remainingHour'] else 'exhausted',**q}
+
 def main():
     report={'attemptedAt':now().isoformat(),'reserved':0,'requests':0,'endpoints':[],
             'publicationReady':False,'status':'disabled'}
@@ -819,7 +829,14 @@ def main():
 def self_test():
     t=dt.datetime(2026,12,1,8,tzinfo=UTC)
     ledger={'version':1,'reservations':[]}
+    assert readiness_quota(None,t)['state']=='not_initialized'
+    assert readiness_quota({},t)['state']=='invalid'
+    assert readiness_quota(ledger,t)['remaining24h']==CAP
+    assert readiness_quota(ledger,t)['remainingHour']==HOURLY
+    assert ledger=={'version':1,'reservations':[]}
+    assert readiness_quota({'version':1,'reservations':[],'blockedUntil':(t+dt.timedelta(hours=1)).isoformat()},t)['state']=='backoff'
     assert reserve_slots(ledger,t,2)==2
+    assert readiness_quota(ledger,t)['state']=='exhausted'
     assert reserve_slots(ledger,t,2)==0
     assert reserve_slots(ledger,t+dt.timedelta(minutes=59),2)==0
     assert reserve_slots(ledger,t+dt.timedelta(hours=1),2)==2
