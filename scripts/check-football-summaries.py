@@ -72,3 +72,14 @@ for change in ('extra_time','duplicate_period','wrong_total','wrong_display','mi
     else:raise AssertionError(change)
 assert M['enrich']({**row,'score':['1','1']},{row['id']:half}) is None
 print('PASS: explicit regulation halves, ordered final reconciliation, invalid periods and independent cache retention')
+
+# Daily projection binds the original ESPN event, teams, time and final score.
+F=runpy.run_path(str(ROOT/'scripts/team-match-form.py'))
+daily={**row,'date':'2026-11-29'}
+hist={**daily,'matchMetadata':M['enrich'](row,{row['id']:half})}
+p=F['football_daily_halves'](daily,hist,now)
+assert p and p['scores']==[[1,1],[0,1]] and p['id']==daily['id']
+for patch in ({'aId':'99'},{'start':'2026-11-29T13:00:00Z'},{'score':['1','1']},{'sourceConflicts':True},{'periodScoreConflict':True},{'status':'live'}):
+    assert F['football_daily_halves']({**daily,**patch},hist,now) is None
+assert F['football_daily_halves'](daily,{**hist,'matchMetadata':{**hist['matchMetadata'],'regulationHalvesCheckedAt':'2027-01-01T00:00:00Z'}},now) is None
+print('PASS: exact daily half projection and conflict rejection')
