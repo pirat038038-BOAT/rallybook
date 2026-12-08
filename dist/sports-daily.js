@@ -945,6 +945,7 @@ function apiBasketballRecoveryHealth(doc,date,now=Date.now()){
  const num=v=>Number.isSafeInteger(v)&&v>=0?v:null;
  const at=Date.parse(doc?.checkedAt);
  if(doc?.schema!==1||doc.sport!=='basketball'||doc.scope!=='three_bangkok_dates_completed_result_fields'||!Number.isFinite(at)||at>now||!Array.isArray(doc.days)||doc.days.length!==3)return '';
+ const reasons=[['identity_review','ตัวตนแมตช์'],['conflict_review','ข้อมูลขัดแย้ง'],['invalid_final','ผล FT ไม่ถูกต้อง'],['missing_or_invalid_periods','คะแนนช่วงขาด/ผิด'],['format_unverified','รูปแบบช่วงไม่ยืนยัน'],['missing_halves','คะแนนครึ่งขาด']];
  const seen=new Set(),rows=[];
  for(const r of doc.days){
   if(!r||typeof r.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(r.date)||seen.has(r.date))return '';
@@ -952,14 +953,17 @@ function apiBasketballRecoveryHealth(doc,date,now=Date.now()){
   const n=num(r.completedRows),c=num(r.completeRows),valid=r.canonicalStatus==='ok'&&n!==null&&c!==null&&c<=n;
   const pct=valid&&n?100*c/n:null;
   const tracked=num(r.trackedFields),review=num(r.reviewFields);
-  rows.push({date:r.date,n:valid?n:null,c:valid?c:null,pct,tracked,review:tracked!==null&&review!==null&&review<=tracked?review:null,conflicts:num(r.conflictCount)});
+  const g=r.gapCounts;
+  const gap=valid&&g&&typeof g==='object'&&!Array.isArray(g)&&Object.keys(g).length===reasons.length&&reasons.every(([k])=>num(g[k])!==null)&&reasons.reduce((sum,[k])=>sum+g[k],0)===n-c?g:null;
+  rows.push({gap,date:r.date,n:valid?n:null,c:valid?c:null,pct,tracked,review:tracked!==null&&review!==null&&review<=tracked?review:null,conflicts:num(r.conflictCount)});
  }
  const format=v=>v===null?'—':esc(v);
  const pct=v=>v===null?'ยังไม่วัด':v.toFixed(2)+'%';
  const recent=Date.parse(doc.lastStoredSourceObservationAt);
  const last=Number.isFinite(recent)&&recent<=at?new Date(recent).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}):'ยังไม่ยืนยัน';
  const stale=now-at>3*3600000;
- return '<h3>Basketball · Self-Healing Dashboard</h3><p>ตรวจล่าสุด '+esc(new Date(at).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+(stale?' · ข้อมูลตรวจสอบเก่าเกิน 3 ชั่วโมง':'')+' · ข้อมูลต้นทางที่จัดเก็บล่าสุด '+esc(last)+'</p><p>แจ้งเตือนค้าง '+format(num(doc.activeAlertCount))+' · แจ้งเตือนใหม่ '+format(num(doc.newAlertCount))+'</p><div class="sports-scroll"><table class="sports-table"><thead><tr>'+['วันที่','จบแล้ว','ครบ','ขาด','ความครบถ้วน','ฟิลด์ที่ติดตาม','ฟิลด์รอตรวจสอบ','Conflict'].map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+rows.sort((a,b)=>a.date.localeCompare(b.date)).map(r=>'<tr'+(r.date===date?' aria-current="date"':'')+'><td>'+esc(r.date)+'</td><td>'+format(r.n)+'</td><td>'+format(r.c)+'</td><td>'+format(r.n===null?null:r.n-r.c)+'</td><td>'+(r.pct===null?'': '<progress max="100" value="'+r.pct.toFixed(2)+'" aria-label="ความครบถ้วน"></progress> ')+pct(r.pct)+'</td><td>'+format(r.tracked)+'</td><td>'+format(r.review)+'</td><td>'+format(r.conflicts)+'</td></tr>').join('')+'</tbody></table></div><small>ข้อมูลผลการแข่งขันที่จบแล้วใน 3 วันตามเวลาไทย · ไม่ใช่ความครอบคลุมทั่วโลกหรือราคา · ขีด (—) หมายถึงยังไม่ยืนยัน</small>';
+ const breakdown='<details><summary>รายละเอียดสาเหตุข้อมูลขาด (ผลการแข่งขัน)</summary><div class="sports-scroll"><table class="sports-table"><thead><tr><th>วันที่</th>'+reasons.map(([,label])=>'<th>'+esc(label)+'</th>').join('')+'</tr></thead><tbody>'+rows.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(r=>'<tr><td>'+esc(r.date)+'</td>'+reasons.map(([k])=>'<td>'+format(r.gap?r.gap[k]:null)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div><small>แต่ละนัดนับเพียงสาเหตุแรกตามลำดับการตรวจสอบ · ไม่ใช่จำนวนฟิลด์ที่ขาดทั้งหมด</small></details>';
+ return '<h3>Basketball · Self-Healing Dashboard</h3><p>ตรวจล่าสุด '+esc(new Date(at).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+(stale?' · ข้อมูลตรวจสอบเก่าเกิน 3 ชั่วโมง':'')+' · ข้อมูลต้นทางที่จัดเก็บล่าสุด '+esc(last)+'</p><p>แจ้งเตือนค้าง '+format(num(doc.activeAlertCount))+' · แจ้งเตือนใหม่ '+format(num(doc.newAlertCount))+'</p><div class="sports-scroll"><table class="sports-table"><thead><tr>'+['วันที่','จบแล้ว','ครบ','ขาด','ความครบถ้วน','ฟิลด์ที่ติดตาม','ฟิลด์รอตรวจสอบ','Conflict'].map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+rows.sort((a,b)=>a.date.localeCompare(b.date)).map(r=>'<tr'+(r.date===date?' aria-current="date"':'')+'><td>'+esc(r.date)+'</td><td>'+format(r.n)+'</td><td>'+format(r.c)+'</td><td>'+format(r.n===null?null:r.n-r.c)+'</td><td>'+(r.pct===null?'': '<progress max="100" value="'+r.pct.toFixed(2)+'" aria-label="ความครบถ้วน"></progress> ')+pct(r.pct)+'</td><td>'+format(r.tracked)+'</td><td>'+format(r.review)+'</td><td>'+format(r.conflicts)+'</td></tr>').join('')+'</tbody></table></div><small>ข้อมูลผลการแข่งขันที่จบแล้วใน 3 วันตามเวลาไทย · ไม่ใช่ความครอบคลุมทั่วโลกหรือราคา · ขีด (—) หมายถึงยังไม่ยืนยัน</small>'+breakdown;
 }
 function apiBasketballCoverageTrend(doc,mode='hourly',now=Date.now()){
  const at=Date.parse(doc?.checkedAt);
