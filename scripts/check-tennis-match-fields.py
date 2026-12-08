@@ -1005,6 +1005,20 @@ fixture['matches'].append(copy.deepcopy(fixture['matches'][2]))
 queue=fields['round_recovery_queue'](fixture)
 assert queue['known']==1 and queue['missing']==2
 assert queue['byLane']=={'detail_without_round':1,'no_retained_match_detail':1}
+# A second observation cannot hide a conflicting round or participant.
+original=copy.deepcopy(fixture['matches'][1])
+duplicate=copy.deepcopy(original);duplicate[9]='Q3'
+conflicting=copy.deepcopy(original);conflicting[16]={'matchFields':{'round':'Q3'}}
+wrong_player=copy.deepcopy(original);wrong_player[3]='other-player'
+for records,lane in (([original,duplicate],'conflicting_round_evidence'),
+                     ([conflicting],'conflicting_round_evidence'),
+                     ([original,wrong_player],'conflicting_fixture_identity')):
+    report=fields['round_recovery_queue']({'matches':records})
+    assert report['known']==0 and report['missing']==1 and report['byLane']=={lane:1}
+    assert fields['round_recovery_queue']({'matches':list(reversed(records))})==report
+placeholder=copy.deepcopy(original);placeholder[9]='unconfirmed'
+assert fields['round_recovery_queue']({'matches':[placeholder]})['known']==0
+assert fields['round_recovery_queue']({'matches':[placeholder,original]})['known']==1
 print('Passed explicit round parsing and unique fixture round recovery diagnostics.')
 
 
@@ -1367,3 +1381,40 @@ assert local(venue_src,'2026-12-08',{venue_src:court},dated)=={**court,**proof}
 assert local(venue_src,'2026-12-14',{venue_src:court},dated)==court
 assert local(venue_src,'2026-12-08',{},dated)==proof
 print('PASS: reuse independent venue evidence, retain the actual source and checked time, reject conflicting observations and recurring editions.')
+
+# Source listing evidence must remain separate from retained display prices.
+fixture=copy.deepcopy(doc)
+fixture['matches']=[]
+price_test_row=['te-700','08:00','same','player/a','player/b','scheduled',None,'',[None,None],None,'singles','Thailand','2026-12-03',[None,None],[],'men',{}]
+for i,(stored,listing) in enumerate((([1.8,2.1],[1.8,2.1]),([1.8,2.1],[None,None]),([1.8,2.1],None),([1.8,None],[1.8,None]),([None,None],[True,float('inf')]),([1.8,2.1],[1.8,2.1]))):
+    candidate=copy.deepcopy(price_test_row);candidate[0]='te-'+str(700+i);candidate[8]=stored
+    candidate[16]={} if listing is None else {'freshPrices':listing}
+    fixture['matches'].append(candidate)
+fixture['matches'].append(copy.deepcopy(fixture['matches'][0]))
+conflict=copy.deepcopy(fixture['matches'][5]);conflict[16]['freshPrices']=[None,None]
+fixture['matches'].append(conflict)
+before=copy.deepcopy(fixture)
+audit=fields['daily_price_recovery_queue'](fixture)['listingEvidence']
+assert audit=={'total':6,'storedPair':3,'listingPair':1,'listingPartial':1,'listingEmpty':2,'listingUnknown':1,
+               'storedPairWithoutListingPair':2,'conflictingDuplicate':1,'storedPairPct':50.0,'listingPairPct':16.67}
+assert fields['listing_price_evidence_audit']({'matches':[]})['listingPairPct'] is None
+assert repr(fixture)==repr(before)
+for index,value in ((10,'doubles'),(15,'women')):
+    original=copy.deepcopy(price_test_row);original[8]=[1.8,2.1];original[16]={'freshPrices':[1.8,2.1]}
+    conflicting=copy.deepcopy(original);conflicting[index]=value
+    report=fields['daily_price_recovery_queue']({'matches':[original,conflicting]})
+    assert report['known']==0 and report['listingEvidence']['conflictingDuplicate']==1
+print('PASS: separate stored and last listing price coverage, duplicate draw and listing proof conflicts, no synthetic quotes.')
+
+# Completed set score audit checks direction without guessing the match format.
+score_rows=[]
+for i,(status,winner,score) in enumerate((('completed',1,'6-2 6-4'),('completed',1,''),('completed',1,'6-2 text'),('completed',1,'6-6'),('completed',None,'6-2'),('completed',2,'6-2 6-4'),('completed',2,'2-6 4-6'),('scheduled',None,''),('retired',1,'6-2 1-0'))):
+    candidate=copy.deepcopy(price_test_row);candidate[0]='te-'+str(800+i);candidate[5:8]=[status,winner,score]
+    score_rows.append(candidate)
+score_rows.append(copy.deepcopy(score_rows[0]))
+conflict=copy.deepcopy(score_rows[6]);conflict[7]='6-2 6-4';score_rows.append(conflict)
+report=fields['completed_set_score_audit']({'matches':score_rows})
+assert {k:v for k,v in report.items() if k!='basis'}=={'eligible':7,'missingScore':1,'invalidSyntax':1,'tiedSet':1,'missingWinner':1,'winnerDirectionConflict':1,'conflictingDuplicate':1,'directionConsistent':1,'directionConsistentPct':14.29}
+assert fields['completed_set_score_audit']({'matches':list(reversed(score_rows))})==report
+assert fields['completed_set_score_audit']({'matches':[]})['directionConsistentPct'] is None
+print('PASS: completed score syntax, winner direction, conflicting duplicates, no assumed match format.')
