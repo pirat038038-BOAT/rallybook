@@ -7,11 +7,20 @@ import json
 import sqlite3
 import time
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+from urllib.error import HTTPError
+from urllib.request import Request, HTTPRedirectHandler, build_opener
 
 SOURCE = "https://volleybox.net/api/v1/transfers"
 CACHE_SECONDS = 300
 MAX_BYTES = 1024 * 1024
+ACCESS_COOLDOWN_SECONDS = 300
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+def urlopen(req, timeout):
+    return build_opener(NoRedirect()).open(req, timeout=timeout)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS vb2_sources (
@@ -125,6 +134,7 @@ class TransferPreview:
     def __init__(self, timeout=15):
         self.timeout = timeout
         self._cache = {}
+        self._blocked_until = 0
 
     def fetch(self, gender, limit=20, leagues=()):
         if gender not in ("M", "W"):
@@ -141,17 +151,24 @@ class TransferPreview:
         self._cache = {k:v for k,v in self._cache.items() if now-v[0] < CACHE_SECONDS}
         if key in self._cache:
             return json.loads(self._cache[key][1])
+        if now < self._blocked_until:
+            raise ValueError("Volleybox access temporarily deferred after denial or redirect")
         params = {"gender": gender, "limit": limit}
         if key[2]:
             params["leagues"] = ",".join(map(str,key[2]))
         req = Request(SOURCE + "?" + urlencode(params),
                       headers={"Accept": "application/json", "User-Agent": "Rallybook/VolleyboxTransferPreview"})
-        with urlopen(req, timeout=self.timeout) as response:
-            if response.status != 200:
-                raise ValueError("Unexpected HTTP status")
-            if response.headers.get_content_type() != "application/json":
-                raise ValueError("Expected JSON response")
-            raw = response.read(MAX_BYTES + 1)
+        try:
+            with urlopen(req, timeout=self.timeout) as response:
+                if response.status != 200:
+                    raise ValueError("Unexpected HTTP status")
+                if response.headers.get_content_type() != "application/json":
+                    raise ValueError("Expected JSON response")
+                raw = response.read(MAX_BYTES + 1)
+        except HTTPError as exc:
+            if exc.code in (401, 403, 429) or 300 <= exc.code < 400:
+                self._blocked_until = time.monotonic() + ACCESS_COOLDOWN_SECONDS
+            raise
         if len(raw) > MAX_BYTES:
             raise ValueError("Response too large")
         payload = json.loads(raw)
