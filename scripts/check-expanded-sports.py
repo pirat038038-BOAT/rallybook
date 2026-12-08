@@ -316,3 +316,19 @@ assert report['periodEvidence']['completedRows']==2 and report['periodEvidence']
 assert report['periodEvidence']['verifiedSetRows']==0
 assert all(r['periodScores']==[[],[]] for r in rows)
 print('PASS: Betapilive volleyball set field evidence; no extra requests or unverified score projection')
+
+
+# Missing volleyball gender: both native participant fields must agree.
+native={**vb,'home':{**vb['home'],'gender':'female'},'away':{**vb['away'],'gender':'F'}}
+row=E['beta_normalize'](native,{'title':'Example League'},'volleyball','2026-11-16T00:00:00+07:00')
+assert row['gender']=='women' and row['genderBasis']=='both_explicit_native_team_gender_fields'
+for value in ('male',None,True,'unknown'):
+ other={**native,'away':{**native['away'],'gender':value}}
+ assert E['beta_normalize'](other,{'title':'Example League'},'volleyball','stamp')['gender']==''
+other={**native,'away':{**native['away'],'title':'Beta (M)'}}
+assert E['beta_normalize'](other,{'title':'Example League'},'volleyball','stamp')['gender']==''
+assert E['beta_volleyball_native_gender'](native['home'],native['away'],'League Mixed') is None
+assert E['beta_volleyball_native_gender'](native['home'],native['away'],'League Men') is None
+other={**native,'sportId':3}
+assert E['beta_normalize'](other,{'title':'Example League'},'basketball','stamp')['gender']==''
+print('PASS: explicit Betapilive volleyball gender, conflict guards and other sport isolation')

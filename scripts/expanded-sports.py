@@ -109,6 +109,20 @@ def beta_extract(body,sport,day,page=1):
  if not isinstance(data.get('stages'),list):raise ValueError('Invalid public fixture groups')
  return data
 
+def beta_volleyball_native_gender(a,b,league):
+ # Require explicit agreement from both participants; do not guess from names.
+ def decode(v):
+  return {'male':'men','female':'women','m':'men','f':'women','men':'men','women':'women'}.get(v.strip().casefold()) if isinstance(v,str) else None
+ ga,gb=decode(a.get('gender')),decode(b.get('gender'))
+ if not ga or ga!=gb:return None
+ words=set(re.findall(r'\b(?:women|womens|men|mens|female|male|mixed)\b',league.casefold()))
+ if not words<=({'women','womens','female'} if ga=='women' else {'men','mens','male'}):return None
+ if gender(league) not in ('',ga):return None
+ for team in (a,b):
+  marker=re.search(r'\((women|w|men|m)\)\s*$',team['title'],re.I)
+  if marker and {'women':'women','w':'women','men':'men','m':'men'}[marker.group(1).casefold()]!=ga:return None
+ return ga
+
 def beta_normalize(game,stage,sport,checked):
  if game['sportId']!=SPORT_IDS[sport]:raise ValueError('Wrong sport')
  a,b=game['home'],game['away']
@@ -122,7 +136,12 @@ def beta_normalize(game,stage,sport,checked):
  start=dt.datetime.fromtimestamp(game['startsAt'],dt.timezone.utc).astimezone(TZ);raw=game['status'];status={'finished':'completed','scheduled':'scheduled','live':'live','in_progress':'live','postponed':'postponed','cancelled':'cancelled','canceled':'cancelled','interrupted':'unconfirmed'}.get(raw,'unconfirmed');scores=[game.get('scoreHome'),game.get('scoreAway')] if status in ['completed','live'] else [None,None];status,winner=outcome(sport,status,scores,game.get('winner'));league=stage.get('title') or game['stage']['title'];disc='doubles' if sport=='badminton' and re.search('doubles|mixed',league,re.I) else 'teams' if sport!='badminton' else ''
  if sport=='badminton' and status=='completed' and (not all(type(v) is int for v in scores) or sorted(scores) not in ([0,2],[1,2]) or isinstance(game.get('winner'),bool)):
   status='unconfirmed';winner=None
- return {'id':'betapilive-'+sport+'-'+game['id'],'date':start.date().isoformat(),'time':start.strftime('%H:%M'),'start':start.isoformat(),'a':a['title'],'b':b['title'],'aId':a['id'],'bId':b['id'],'competition':league,'country':stage.get('tournament',{}).get('country',{}).get('title',''),'countryBasis':'league','gender':gender(league),'discipline':disc,'status':status,'statusDetail':raw,'score':[str(v) if v is not None else None for v in scores],'winner':winner,'periodScores':[[],[]],'prices':[None,None],'source':BETA+'/'+sport+'/match/'+game['slug']+'-'+game['id'],'provider':'Betapilive','checkedAt':checked}
+ row={'id':'betapilive-'+sport+'-'+game['id'],'date':start.date().isoformat(),'time':start.strftime('%H:%M'),'start':start.isoformat(),'a':a['title'],'b':b['title'],'aId':a['id'],'bId':b['id'],'competition':league,'country':stage.get('tournament',{}).get('country',{}).get('title',''),'countryBasis':'league','gender':gender(league),'discipline':disc,'status':status,'statusDetail':raw,'score':[str(v) if v is not None else None for v in scores],'winner':winner,'periodScores':[[],[]],'prices':[None,None],'source':BETA+'/'+sport+'/match/'+game['slug']+'-'+game['id'],'provider':'Betapilive','checkedAt':checked}
+ if sport=='volleyball' and not row['gender']:
+  explicit=beta_volleyball_native_gender(a,b,league)
+  if explicit:
+   row['gender']=explicit;row['genderBasis']='both_explicit_native_team_gender_fields'
+ return row
 
 def volleyball_followup_order(pages, previous=None):
  # Page 1 is always fetched first to validate the current board size.
