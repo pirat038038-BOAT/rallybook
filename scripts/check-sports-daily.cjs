@@ -614,3 +614,20 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  assert(S.dailyMissingColumns([base],'football').some(f=>f.name==='เสมอ A'));
  console.log('PASS basketball Win % display and column coverage use coherent season or archive W/L, and recent recorded prices are separate from historical prices');
 }
+
+
+{
+ const now=Date.parse('2026-12-08T10:00:00Z'), stamp='2026-12-08T09:00:00Z';
+ const row={id:'espn-football-123',date:'2026-12-08',start:'2026-12-08T18:00:00+07:00',a:'Alpha',b:'Beta',sourceContexts:[{provider:'ESPN',feed:'soccer/eng.1'}]};
+ const match={sourceMatchId:42,date:row.date,start:'2026-12-08T11:00:00Z',a:'Alpha',b:'Beta',competitionCode:'PL',round:'Matchweek 15',source:'https://www.football-data.org/',checkedAt:stamp};
+ const doc={provider:'Football-Data.org',enabled:true,checkedAt:stamp,dateFrom:row.date,dateTo:row.date,matches:[match]};
+ assert.equal(S.footballDataRounds([row],doc,now).get(row.id).round,'Matchweek 15');
+ assert.equal(S.footballDataRounds([row],{...doc,enabled:false},now).size,0);
+ assert.equal(S.footballDataRounds([row],{...doc,matches:[match,match]},now).size,0);
+ assert.equal(S.footballDataRounds([row,{...row,id:'duplicate'}],doc,now).size,0);
+ assert.equal(S.footballDataRounds([{...row,b:'Other'}],doc,now).size,0);
+ assert.equal(S.footballDataRounds([{...row,round:'Existing'}],doc,now).size,0);
+ assert.equal(S.footballDataRounds([{...row,gender:'women'}],doc,now).size,0);
+ assert.equal(S.footballDataRounds([row],doc,now+25*3600000).size,0);
+ console.log('PASS: Football-Data.org round projection with strict identity, duplicate, permission and age gates');
+}
