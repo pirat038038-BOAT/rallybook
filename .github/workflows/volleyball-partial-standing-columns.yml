@@ -13,5 +13,6 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+      - run: python3 -m pip install lxml
       - run: python3 scripts/check-sports-context.py
       - run: python3 scripts/test-volleyball-column-audit.py
