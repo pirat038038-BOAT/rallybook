@@ -45,6 +45,27 @@ def guarded_probe(db, operation, key, year=None, now=None, calendar=None, rankin
     report['status']=result['status']
     return report
 
+def recovery_plan(report):
+    """Conservative advice for a future invocation, never performs a retry."""
+    status=report['status']
+    if status in ('preview_ok','candidate_shape_observed'):
+        return dict(action='no_retry_needed', earliestRetryUTC=None)
+    if status=='budget_blocked':
+        return dict(action='check_local_budget',earliestRetryUTC=None)
+    if status in ('authentication_failed','access_denied','missing_credential'):
+        return dict(action='verify_credentials_or_access',earliestRetryUTC=None)
+    if status=='rate_or_quota_limited':
+        return dict(action='verify_provider_quota_before_retry',earliestRetryUTC=None)
+    if status in ('connection_or_json_failed','request_failed','http_error'):
+        http=report.get('diagnostic',{}).get('httpStatus')
+        if status=='http_error' and (type(http) is not int or not 500<=http<=599):
+            return dict(action='review_http_error',earliestRetryUTC=None)
+        checked=dt.datetime.fromisoformat(report['checkedAt'])
+        return dict(action='review_then_retry',earliestRetryUTC=(checked+dt.timedelta(minutes=30)).isoformat())
+    if status=='ledger_unavailable':
+        return dict(action='restore_existing_ledger_access',earliestRetryUTC=None)
+    return dict(action='review_configuration_or_response',earliestRetryUTC=None)
+
 def private_path(value):
     path=pathlib.Path(value).expanduser().resolve()
     # Prevent publishing the SQLite ledger or reports through this checkout.
@@ -100,6 +121,7 @@ def main():
         if target.exists() and db.exists() and os.path.samefile(target,db):
             p.error('report must not refer to ledger')
         report=guarded_probe(db,a.operation,os.environ.get('PARSE_API_KEY',''),a.year)
+        report['recoveryPlan']=recovery_plan(report)
         save_report(target,report)
         print(json.dumps(report,sort_keys=True))
         return 0 if report['status'] in ('preview_ok','candidate_shape_observed') else 1
@@ -126,6 +148,14 @@ def self_test():
         assert r['budget']['estimatedReservedCredits']==8
         r=guarded_probe(db,'ranking','secret',now=now,ranking=mock)
         assert r['status']=='budget_blocked' and r['requestsAttempted']==0 and len(calls)==4
+        assert recovery_plan(r)['action']=='check_local_budget'
+        assert recovery_plan(dict(r,status='rate_or_quota_limited'))['earliestRetryUTC'] is None
+        assert recovery_plan(dict(r,status='authentication_failed'))['action']=='verify_credentials_or_access'
+        assert recovery_plan(dict(r,status='request_failed'))['earliestRetryUTC']==(now+dt.timedelta(minutes=30)).isoformat()
+        assert recovery_plan(dict(r,status='http_error',diagnostic={'httpStatus':503}))['action']=='review_then_retry'
+        assert recovery_plan(dict(r,status='http_error',diagnostic={'httpStatus':404}))['action']=='review_http_error'
+        assert recovery_plan(dict(r,status='candidate_shape_observed'))['action']=='no_retry_needed'
+        assert recovery_plan(dict(r,status='ledger_unavailable'))['action']=='restore_existing_ledger_access'
         assert 'secret' not in json.dumps(r)
         path=pathlib.Path(td)/'report.json'
         save_report(path,r)
