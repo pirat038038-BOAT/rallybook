@@ -35,23 +35,51 @@ def audit(board,sidecar,day,now):
         else:
             rank_status='invalid_scope'
     rows=[];seen=set()
+    reason_counts=collections.Counter()
+    provider_reasons=collections.defaultdict(collections.Counter)
+    providers={'Scores24','Betapilive','AiScore','SportsAPI','Badminton API','BWF import'}
+    def primary(row):
+        p=row.get('provider')
+        return p if isinstance(p,str) and p in providers else 'other'
+    def rank_reason(q):
+        if q is None:return 'rank_missing'
+        if not isinstance(q,dict):return 'invalid_rank_record'
+        if type(q.get('rank')) is not int or not 1<=q['rank']<=MAX_SAFE:return 'invalid_rank'
+        if type(q.get('points')) is not int or not 0<=q['points']<=MAX_SAFE:return 'invalid_points'
+        if not isinstance(q.get('source'),str) or not q['source'].startswith('https://'):return 'invalid_source'
+        try:published=dt.date.fromisoformat(q['publishedDate'])
+        except (KeyError,TypeError,ValueError):return 'invalid_publication_date'
+        if q['publishedDate']!=published.isoformat():return 'invalid_publication_date'
+        if published>now.astimezone(BKK).date():return 'future_publication'
+        if published>=day:return 'not_before_match_date'
+        if (day-published).days>14:return 'stale_publication'
+        return 'available'
     for raw in board['matches']:
         if not isinstance(raw,dict) or raw.get('date')!=date or not isinstance(raw.get('id'),str) or not raw['id'] or raw['id'] in seen:
             raise ValueError('invalid_or_duplicate_daily_row')
         seen.add(raw['id'])
         row=dict(raw,bwfRanks=[None,None])
         entry=ranks.get(row['id'])
-        if isinstance(entry,dict) and not row.get('sourceConflicts') and not row.get('supplemental'):
-            binding=entry.get('binding');pair=entry.get('ranks')
-            if isinstance(binding,dict) and all(k in binding and k in row and binding[k]==row[k] for k in FIELDS) and isinstance(pair,list) and len(pair)==2:
-                for i,r in enumerate(pair):
-                    if not isinstance(r,dict) or type(r.get('rank')) is not int or not 1<=r['rank']<=MAX_SAFE or type(r.get('points')) is not int or not 0<=r['points']<=MAX_SAFE or not isinstance(r.get('source'),str) or not r['source'].startswith('https://'):
-                        continue
-                    try:published=dt.date.fromisoformat(r['publishedDate'])
-                    except (KeyError,TypeError,ValueError):continue
-                    if r['publishedDate']==published.isoformat() and published<=now.astimezone(BKK).date() and 1<=(day-published).days<=14:
-                        row['bwfRanks'][i]=r
+        pair=[None,None]
+        if row.get('sourceConflicts'):reason='fixture_conflict'
+        elif row.get('supplemental'):reason='supplemental_fixture'
+        elif rank_status!='observed':reason='sidecar_'+rank_status
+        elif row['id'] not in ranks:reason='entry_missing'
+        elif not isinstance(entry,dict):reason='invalid_entry'
+        elif not all(k in row for k in FIELDS) or entry.get('binding')!={k:row[k] for k in FIELDS}:reason='binding_mismatch'
+        elif not isinstance(entry.get('ranks'),list) or len(entry['ranks'])!=2:reason='invalid_pair'
+        else:
+            reason=None
+            pair=entry['ranks']
+        for i,q in enumerate(pair):
+            cause=reason or rank_reason(q)
+            if cause=='available':row['bwfRanks'][i]=q
+            side='A' if i==0 else 'B'
+            reason_counts[(side,cause)]+=1
+            provider_reasons[primary(row)][(side,cause)]+=1
         rows.append(row)
+    def reasons(counts):
+        return {side:{cause:n for (s,cause),n in sorted(counts.items()) if s==side} for side in ('A','B')}
     def columns(items):
         result=Q['column_gaps'](items,now.isoformat())
         category=next(c for c in result if c['column']=='category')
@@ -63,15 +91,13 @@ def audit(board,sidecar,day,now):
     # Count all stored rows, including incomplete ones; provider groups are
     # disjoint. No names, IDs, prices or raw responses in the report.
     groups=collections.defaultdict(list)
-    providers={'Scores24','Betapilive','AiScore','SportsAPI','Badminton API','BWF import'}
     for row in rows:
-        p=row.get('provider')
-        groups[p if isinstance(p,str) and p in providers else 'other'].append(row)
+        groups[primary(row)].append(row)
     attempted=Q['timestamp'](board.get('attemptedAt'))
     return dict(status='observed_board',date=date,checkedAt=now.isoformat(),
                 boardAttemptedAt=attempted.isoformat() if attempted and attempted<=now else None,
-                rows=len(rows),rankSidecar=rank_status,columns=columns(rows),
-                providers=[dict(provider=p,rows=len(rs),columns=columns(rs)) for p,rs in sorted(groups.items())],
+                rows=len(rows),rankSidecar=rank_status,rankGapReasons=reasons(reason_counts),columns=columns(rows),
+                providers=[dict(provider=p,rows=len(rs),rankGapReasons=reasons(provider_reasons[p]),columns=columns(rs)) for p,rs in sorted(groups.items())],
                 scope='stored_daily_rows_not_browser_supplements_or_worldwide_coverage',
                 worldwideCoveragePct=None,requestsAttempted=0)
 
@@ -96,6 +122,27 @@ def self_test():
     assert sum(p['rows'] for p in report['providers'])==2
     assert len(c)==len(report['columns']) and json.dumps(board,sort_keys=True)==before
     assert 'Synthetic A' not in json.dumps(report)
+    assert report['rankGapReasons']=={'A':{'available':1,'entry_missing':1},'B':{'entry_missing':1,'rank_missing':1}}
+    assert report['providers'][0]['rankGapReasons']['A']=={'entry_missing':1}
+    for side in ('A','B'):
+        assert sum(report['rankGapReasons'][side].values())==report['rows']
+        assert report['rankGapReasons'][side].get('available',0)==c['rank'+side]['available']
+    for changed,expected in (
+        (dict(rank,publishedDate='2026-11-20'),'stale_publication'),
+        (dict(rank,publishedDate='2026-12-08'),'not_before_match_date'),
+        (dict(rank,publishedDate='2026-12-09'),'future_publication'),
+        (dict(rank,points=-1),'invalid_points'),
+        (dict(rank,source='http://example.invalid'),'invalid_source'),
+        (dict(rank,publishedDate='bad'),'invalid_publication_date'),
+    ):
+        sc=dict(sidecar,matches={'one':dict(binding={k:row[k] for k in FIELDS},ranks=[changed,None])})
+        assert audit(board,sc,day,now)['rankGapReasons']['A'][expected]==1
+    wrong=dict(sidecar,matches={'one':dict(binding={k:row[k] for k in FIELDS}|{'extra':True},ranks=[rank,rank])})
+    assert audit(board,wrong,day,now)['rankGapReasons']['A']['binding_mismatch']==1
+    assert audit(board,None,day,now)['rankGapReasons']['A']['sidecar_missing']==2
+    assert audit(board,dict(sidecar,date='2026-12-07'),day,now)['rankGapReasons']['A']['sidecar_invalid_scope']==2
+    assert audit(dict(board,matches=[dict(row,sourceConflicts=['conflict'])]),sidecar,day,now)['rankGapReasons']['A']=={'fixture_conflict':1}
+    assert audit(dict(board,matches=[]),None,day,now)['rankGapReasons']=={'A':{},'B':{}}
     for invalid in (None,dict(sidecar,date='2026-12-07')):
         assert next(c for c in audit(board,invalid,day,now)['columns'] if c['column']=='rankA')['available']==0
     for invalid in (dict(board,matches=[row,row]),dict(board,matches=[dict(row,date='2026-12-07')])):
