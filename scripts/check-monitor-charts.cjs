@@ -415,3 +415,31 @@ assert.equal(M.badmintonGameModel([bd('awarded',[2,0],[[21,21],[12,12]],1,{statu
 assert.equal(M.badmintonGameModel([bdRows[0],{...bdRows[0],competition:'Different event'}],'A').valid,0);
 assert.equal(M.badmintonGameModel([],'A').situations.deciding.played,0);
 console.log('PASS: first-game conversion, two/three-game performance, close games and inconsistent archive metadata');
+
+{
+// Execute the actual coverage-page renderer in a minimal DOM environment.
+const vm=require('node:vm'),elements=new Map();
+const sandbox={URLSearchParams,location:{search:''},document:{getElementById:id=>{
+ if(id.startsWith('coverage-recovery-'))return null;
+ if(!elements.has(id))elements.set(id,{value:''});return elements.get(id);
+}},fetch:()=>new Promise(()=>{})};
+const code=fs.readFileSync('dist/coverage.js','utf8');
+assert(code.includes('function recoveryPanel('));
+vm.runInNewContext(code.replace('let monitorPromise=null,monitorSeq=0;',()=> 'globalThis.recoveryPanel=recoveryPanel;let monitorPromise=null,monitorSeq=0;'),sandbox);
+const now=Date.parse('2026-12-08T07:30:00Z');
+const t={primaryCoverageGoal:{allFixtures:{matches:4,completeFreshMatches:2}},winnerAudit:{recoveryMatchIds:['te-1','te-2']},
+ combinedGapQueue:{missingMatches:2,lanes:{normal_source_retry:{matches:1,matchIds:['te-1']},review_fixture_start:{matches:1,matchIds:['te-2']}}}};
+const report={date:'2026-12-08',generatedAt:'2026-12-08T07:20:00Z',sports:{tennis:t}};
+const render=x=>sandbox.recoveryPanel(x,now);
+assert(render(report).html.includes('50.00%'));
+assert(render(report).html.includes('match-detail/?id=1'));
+assert(render(report).html.includes('ตรวจซ้ำตามรอบปกติ'));
+assert.equal(render({...report,generatedAt:'2026-12-08T06:00:00Z'}).html,'');
+assert.equal(render({...report,generatedAt:'2026-12-08T08:00:00Z'}).html,'');
+const duplicate=JSON.parse(JSON.stringify(report));
+duplicate.sports.tennis.combinedGapQueue.lanes.review_fixture_start.matchIds=['te-1'];
+assert.equal(render(duplicate).html,'');
+assert.equal(render({generatedAt:report.generatedAt,sports:{tennis:{}}}).html,'');
+assert(fs.readFileSync('dist/coverage.html','utf8').includes('id="coverage-recovery-results"'));
+console.log('PASS: coverage recovery panel renders unique current fixture IDs and rejects stale, future, duplicate or missing reports.');
+}
