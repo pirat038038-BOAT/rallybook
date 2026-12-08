@@ -1,0 +1,28 @@
+name: Football V9.34 history integrity
+on:
+  pull_request:
+    paths:
+      - 'scripts/football-history-windows.py'
+      - 'scripts/check-football-v934-history-integrity.py'
+      - '.github/workflows/football-v934-history-integrity.yml'
+permissions:
+  contents: read
+jobs:
+  offline-history-integrity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/check-football-v934-history-integrity.py
+      - run: |
+          python - <<'PY'
+          import gzip,json,runpy
+          from pathlib import Path
+          doc=json.loads(gzip.decompress(Path('dist/sports-detail/football/history.json.gz').read_bytes()))
+          assert doc['sport']=='football'
+          a=runpy.run_path('scripts/football-history-windows.py')['Archive'](doc['matches'])
+          print(json.dumps({'archiveRows':len(doc['matches']),'integrity':dict(a.integrity),'networkRequests':0}))
+          assert sum(a.integrity.values())==len(doc['matches'])
+          PY
