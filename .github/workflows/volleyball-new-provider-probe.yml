@@ -30,7 +30,14 @@ jobs:
           VOLLEYBALL_DATA_API_KEY: ${{ secrets.VOLLEYBALL_DATA_API_KEY }}
         run: |
           python3 scripts/probe-volleyball-new-providers.py --probe > capability-summary.json
+          cat capability-summary.json
           echo '### Volleyball provider capability' >> "$GITHUB_STEP_SUMMARY"
           printf '%s\n' '```json' >> "$GITHUB_STEP_SUMMARY"
           cat capability-summary.json >> "$GITHUB_STEP_SUMMARY"
           printf '%s\n' '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: volleyball-provider-capability-summary
+          path: capability-summary.json
+          retention-days: 7
