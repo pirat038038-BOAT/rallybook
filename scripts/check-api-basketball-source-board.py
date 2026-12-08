@@ -355,6 +355,59 @@ class SourceBoard(unittest.TestCase):
     self.assertTrue(a['countsReconciled'])
    self.assertEqual(review(entries,status,{**doc,'matches':[{**doc['matches'][0],'canonicalId':[]}]},[c],tomorrow)['counts'],{'awaiting_fresh_observation':1})
    self.assertEqual(queue.read_bytes(),before)
+ def test_verified_lifecycle_release_and_receipt(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp)/'dist';p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   path=d/'basketball-api'/(DAY+'.json.gz')
+   g=G['game']();g['teams']['home']['id']=1;g['teams']['away']['id']=2
+   g['league'].update(id=37,name='Korisliiga',season='2026-2027');g['country']['name']='Finland'
+   regressed=copy.deepcopy(g);regressed['status']['short']='NS'
+   board=G['board']();c=board['matches'][0]
+   c.update(id='scores24-basketball-test1',aId='s1',bId='s2',provider='Scores24',country='Finland',competition='Finland. Korisliiga',gender='men',periodScores=[['20']*4,['15']*4],source='https://scores24.live/en/basketball/m-test1',checkedAt=STAMP.isoformat())
+   c['sourceContexts']=[{'provider':'Scores24','providerMatchId':'test1','teamIds':['s1','s2'],'sourceTeamIds':['s1','s2'],'leagueName':c['competition'],'source':c['source']}]
+   B['M']['save'](p,board)
+   old=B['snapshot']([g],board['matches'],DAY,STAMP)
+   self.assertEqual(old['matches'][0]['canonicalId'],c['id'])
+   B['M']['save'](path,old)
+   later=STAMP+dt.timedelta(hours=1);fresh=later+dt.timedelta(hours=1)
+   first=B['publish'](d,[regressed],DAY,later)
+   self.assertEqual(first['conflictQueue']['activeCount'],1)
+   self.assertEqual(first['conflictResolution']['releasedCount'],0)
+   # Repeated source evidence alone, or a stale independent final, is insufficient.
+   self.assertEqual(B['publish'](d,[g],DAY,fresh)['conflictResolution']['releasedCount'],0)
+   current=B['snapshot']([g],board['matches'],DAY,fresh)
+   release=B['resolve_verified_lifecycle_conflicts']
+   queue=B['conflict_queue_path'](d,DAY);before=queue.read_bytes()
+   native={**c,'checkedAt':(later+dt.timedelta(minutes=30)).isoformat()}
+   for bad in ({**native,'fieldEvidence':{'periodScores':{'provider':'API-Basketball'}}},
+               {**native,'sourceContexts':[]},{**native,'periodScores':[['21','19','20','20'],['15']*4]},
+               {**native,'country':'Sweden'},{**native,'source':'https://invalid.example'},
+               {**native,'halfScores':[[41,30],[39,30]]}):
+    self.assertEqual(release(d,DAY,current,[bad],fresh,set())[2],[])
+    self.assertEqual(queue.read_bytes(),before)
+   self.assertEqual(release(d,DAY,current,[native],fresh,{'10'})[2],[])
+   self.assertEqual(release(d,DAY,current,[native,native],fresh,set())[2],[])
+   board['matches'][0]=native;B['M']['save'](p,board)
+   out=B['publish'](d,[g],DAY,fresh+dt.timedelta(hours=1))
+   self.assertEqual(out['conflictResolution']['releasedSourceIds'],['10'])
+   self.assertEqual(out['conflictQueue']['activeCount'],0)
+   state,status=B['read_conflict_state'](d,DAY)
+   self.assertEqual(status,'ok');self.assertEqual(state['entries'],{})
+   self.assertEqual(len(state['resolutions']),1)
+   receipt=state['resolutions'][0]
+   self.assertEqual(receipt['originalConflict']['reasons'],['final_lifecycle_regression'])
+   self.assertEqual(receipt['canonicalId'],c['id'])
+   saved=B['M']['read'](p,{})['matches'][0]
+   self.assertEqual(saved['score'],c['score']);self.assertEqual(saved['winner'],c['winner'])
+   self.assertEqual(saved['prices'],c['prices'])
+   self.assertEqual(saved['halfScores'],[[40,30],[40,30]])
+   # A second conflict for the same source ID creates a new active entry
+   # without deleting the earlier resolution receipt.
+   reopened=B['publish'](d,[regressed],DAY,fresh+dt.timedelta(hours=2))
+   self.assertEqual(reopened['conflictQueue']['activeCount'],1)
+   again,status=B['read_conflict_state'](d,DAY)
+   self.assertEqual(status,'ok');self.assertEqual(again['resolutions'],[receipt])
+   self.assertEqual(again['entries']['10']['firstDetectedAt'],(fresh+dt.timedelta(hours=2)).isoformat())
  def test_conflict_queue_records_all_ids_not_only_examples(self):
   with tempfile.TemporaryDirectory() as tmp:
    d=pathlib.Path(tmp)/'dist'
