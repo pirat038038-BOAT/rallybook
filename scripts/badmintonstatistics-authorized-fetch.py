@@ -1,6 +1,7 @@
 """Opt-in one-page collection on a private authorized host, never a crawler."""
 import argparse
 import datetime as dt
+import email.utils
 import json
 import pathlib
 import re
@@ -27,20 +28,70 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):
         return None
 
+def provider_guard(con):
+    con.execute("""CREATE TABLE IF NOT EXISTS bstats_provider_guard (
+        id INTEGER PRIMARY KEY CHECK(id=1), reason TEXT NOT NULL, until_at TEXT)""")
+
+def retry_deadline(header,now):
+    # Respect a valid Retry-After, never shorten the conservative six-hour floor.
+    floor=now+dt.timedelta(hours=6)
+    if not isinstance(header,str):return floor
+    try:
+        value=header.strip()
+        if re.fullmatch(r'[0-9]+',value):
+            if len(value)>12:return None
+            requested=now+dt.timedelta(seconds=int(value))
+        else:
+            requested=email.utils.parsedate_to_datetime(value)
+            if requested.tzinfo is None:return floor
+            requested=requested.astimezone(UTC)
+        return max(floor,requested)
+    except OverflowError:return None
+    except (TypeError,ValueError):return floor
+
+def record_restriction(ledger,code,header,now):
+    # Access denial requires human resolution; never retry it automatically.
+    until=None if code in (401,403) else retry_deadline(header,now)
+    reason='access_denied' if code in (401,403) else 'provider_cooldown'
+    con=sqlite3.connect(ledger,timeout=10,isolation_level=None)
+    try:
+        con.execute('BEGIN IMMEDIATE')
+        provider_guard(con)
+        old=con.execute('SELECT reason,until_at FROM bstats_provider_guard WHERE id=1').fetchone()
+        if old:
+            if old[1] is None:
+                con.rollback();return
+            previous=dt.datetime.fromisoformat(old[1])
+            if previous.tzinfo is None:raise ValueError('invalid_guard_clock')
+            if until is not None:until=max(until,previous)
+        con.execute('INSERT OR REPLACE INTO bstats_provider_guard VALUES(1,?,?)',
+                    (reason,until.isoformat() if until is not None else None))
+        con.commit()
+    finally:con.close()
+
 def reserve(ledger,now):
     con=sqlite3.connect(ledger,timeout=10,isolation_level=None)
     try:
         con.execute('BEGIN IMMEDIATE')
         con.execute('CREATE TABLE IF NOT EXISTS bstats_request_guard (id INTEGER PRIMARY KEY CHECK(id=1), last_attempt TEXT NOT NULL)')
+        provider_guard(con)
+        blocked=con.execute('SELECT reason,until_at FROM bstats_provider_guard WHERE id=1').fetchone()
+        if blocked:
+            if blocked[1] is None:
+                con.rollback();return 'provider_review_required'
+            until=dt.datetime.fromisoformat(blocked[1])
+            if until.tzinfo is None:raise ValueError('invalid_guard_clock')
+            if now<until:
+                con.rollback();return 'provider_cooldown'
         old=con.execute('SELECT last_attempt FROM bstats_request_guard WHERE id=1').fetchone()
         if old:
             previous=dt.datetime.fromisoformat(old[0])
             if previous.tzinfo is None or previous>now:raise ValueError('invalid_guard_clock')
             if now-previous<INTERVAL:
-                con.rollback();return False
+                con.rollback();return 'not_due'
         con.execute('INSERT OR REPLACE INTO bstats_request_guard VALUES(1,?)',(now.isoformat(),))
         con.commit()
-        return True
+        return 'reserved'
     finally:con.close()
 
 def collect(db,ledger,kind,*,tournament=None,live=False,permission_confirmed=False,now=None,opener=None):
@@ -56,7 +107,8 @@ def collect(db,ledger,kind,*,tournament=None,live=False,permission_confirmed=Fal
     db,ledger=map(P['private_path'],(db,ledger))
     if db==ledger or (db.exists() and ledger.exists() and db.samefile(ledger)) or not db.parent.is_dir() or not ledger.parent.is_dir():
         raise ValueError('distinct_private_paths_required')
-    if not reserve(ledger,now):return dict(report,status='not_due')
+    reservation=reserve(ledger,now)
+    if reservation!='reserved':return dict(report,status=reservation)
     report['requestsAttempted']=1
     request=urllib.request.Request(url,headers={'User-Agent':'Rallybook-Authorized-Private-Research/1.0','Accept':'text/html'})
     opener=opener or urllib.request.build_opener(NoRedirect()).open
@@ -67,7 +119,14 @@ def collect(db,ledger,kind,*,tournament=None,live=False,permission_confirmed=Fal
             raw=response.read(P['LIMIT']+1)
             if len(raw)>P['LIMIT']:return dict(report,status='response_too_large')
     except urllib.error.HTTPError as exc:
-        return dict(report,status='access_or_rate_limited' if exc.code in (401,403,429) else 'http_error',httpStatus=exc.code)
+        retry=exc.headers.get('Retry-After') if exc.headers is not None else None
+        if exc.code in (401,403,429) or (exc.code==503 and retry is not None):
+            try:
+                record_restriction(ledger,exc.code,retry,now if fixed_clock else dt.datetime.now(UTC))
+            except (OSError,ValueError,sqlite3.Error):
+                return dict(report,status='guard_write_failed',httpStatus=exc.code)
+            return dict(report,status='access_or_rate_limited',httpStatus=exc.code)
+        return dict(report,status='http_error',httpStatus=exc.code)
     except (OSError,ValueError):
         return dict(report,status='request_failed')
     try:
@@ -113,12 +172,34 @@ def self_test():
         later=now+INTERVAL
         r=collect(db,ledger,'ranking',live=True,permission_confirmed=True,now=later,opener=blocked)
         assert r['status']=='access_or_rate_limited' and r['requestsAttempted']==1
-        assert collect(db,ledger,'ranking',live=True,permission_confirmed=True,now=later,opener=fake)['status']=='not_due'
+        assert collect(db,ledger,'ranking',live=True,permission_confirmed=True,now=later,opener=fake)['status']=='provider_cooldown'
         assert db.read_bytes()==before and len(calls)==2
         def redirect(request,timeout):return Response('https://example.invalid/',html)
-        r=collect(db,ledger,'ranking',live=True,permission_confirmed=True,now=later+INTERVAL,opener=redirect)
+        r=collect(db,ledger,'ranking',live=True,permission_confirmed=True,now=later+dt.timedelta(hours=6),opener=redirect)
         assert r['status']=='unexpected_response' and db.read_bytes()==before
         assert 'Synthetic A' not in json.dumps(r)
+        assert retry_deadline('28800',now)==now+dt.timedelta(hours=8)
+        assert retry_deadline('120',now)==now+dt.timedelta(hours=6)
+        assert retry_deadline('Tue, 08 Dec 2026 10:00:00 GMT',now)==now+dt.timedelta(hours=10)
+        assert retry_deadline('99999999999999999999',now) is None
+        def denied(request,timeout):
+            calls.append(request.full_url)
+            raise urllib.error.HTTPError(request.full_url,403,'denied',None,None)
+        t=later+dt.timedelta(hours=7)
+        r=collect(db,ledger,'ranking',live=True,permission_confirmed=True,now=t,opener=denied)
+        assert r['status']=='access_or_rate_limited'
+        n=len(calls)
+        r=collect(db,ledger,'tournaments',live=True,permission_confirmed=True,now=t+dt.timedelta(days=30),opener=fake)
+        assert r['status']=='provider_review_required' and r['requestsAttempted']==0 and len(calls)==n
+        assert db.read_bytes()==before
+    with tempfile.TemporaryDirectory() as td:
+        db=pathlib.Path(td)/'archive.sqlite';ledger=pathlib.Path(td)/'guard.sqlite'
+        def retry_after(request,timeout):
+            headers=Message();headers['Retry-After']='28800'
+            raise urllib.error.HTTPError(request.full_url,429,'limited',headers,None)
+        assert collect(db,ledger,'ranking',live=True,permission_confirmed=True,now=now,opener=retry_after)['status']=='access_or_rate_limited'
+        assert collect(db,ledger,'ranking',live=True,permission_confirmed=True,now=now+dt.timedelta(hours=7),opener=fake)['status']=='provider_cooldown'
+        assert collect(db,ledger,'ranking',live=True,permission_confirmed=True,now=now+dt.timedelta(hours=8),opener=fake)['status']=='private_capture_complete'
     print('PASS: explicit permission, one request, durable interval, private archive retention, redirect rejection')
 
 def main():
