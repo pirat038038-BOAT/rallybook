@@ -276,6 +276,45 @@ def column_gaps(rows,generated_at):
  ('priceB',active,lambda r:price(r,1),['Scores24','MoviOdds']),
  ('freshVerifiedWinner',active,lambda r:selected_quote_state(r,now)=='fresh',['Scores24','MoviOdds'])]
  return [{'column':k,'eligible':len(rs),'missing':sum(not ok(r) for r in rs),'sources':src} for k,rs,ok,src in specs]
+def daily_board_columns(raw_rows,rank_days,today,generated_at):
+ # Separate the displayed daily fixture archive from canonical history.
+ # Count the actual rank projection, not the history record's rank fields.
+ asof=dt.date.fromisoformat(today)
+ now=timestamp(generated_at)
+ if now is None:raise ValueError('invalid_board_report_time')
+ buckets=collections.defaultdict(list)
+ seen=set()
+ for raw in raw_rows:
+  if not isinstance(raw,dict) or not isinstance(raw.get('id'),str) or not raw['id']:continue
+  try:day=dt.date.fromisoformat(raw['date'])
+  except (KeyError,TypeError,ValueError):continue
+  if raw['date']!=day.isoformat():continue
+  key=(raw['date'],raw['id'])
+  if key in seen:raise ValueError('duplicate_daily_board_row')
+  seen.add(key)
+  row=dict(raw,bwfRanks=[None,None])
+  entry=rank_days.get(raw['date'],{}).get(raw['id'])
+  if isinstance(entry,dict) and not raw.get('sourceConflicts') and not raw.get('supplemental'):
+   binding=entry.get('binding')
+   ranks=entry.get('ranks')
+   if isinstance(binding,dict) and all(k in binding and k in raw and binding[k]==raw[k] for k in ('provider','aId','bId','start','gender','discipline')) and isinstance(ranks,list) and len(ranks)==2:
+    for i,rank in enumerate(ranks):
+     if not isinstance(rank,dict) or type(rank.get('rank')) is not int or rank['rank']<1 or type(rank.get('points')) is not int or rank['points']<0 or not isinstance(rank.get('source'),str) or not rank['source'].startswith('https://'):continue
+     try:publication=dt.date.fromisoformat(rank['publishedDate'])
+     except (KeyError,TypeError,ValueError):continue
+     if rank['publishedDate']==publication.isoformat() and publication<=asof and 0<(day-publication).days<=14:row['bwfRanks'][i]=rank
+  buckets[raw['date']].append(row)
+ def report(rows):
+  columns=column_gaps(rows,generated_at)
+  # A gender/discipline string pair is not necessarily a valid category.
+  category=next(c for c in columns if c['column']=='category')
+  category['missing']=sum(game_category(r)=='unknown' for r in rows)
+  return columns
+ return {'basis':'stored_daily_board_rows_with_exact_rank_projection','generatedAt':generated_at,
+         'today':report(buckets.get(today,[])),'upcoming':report([r for day,rs in buckets.items() if day>=today for r in rs]),
+         'days':[{'date':day,'rows':len(rs),'columnGaps':report(rs)} for day,rs in sorted(buckets.items())],
+         'worldwideCoveragePct':None}
+
 def period_coverage(matches,today):
  # Match-date cohorts from the canonical archive, not saved historical
  # measurements of provider uptime. Sum numerators/denominators, never
