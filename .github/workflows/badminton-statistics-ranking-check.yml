@@ -1,6 +1,7 @@
 name: Badminton Statistics unified ranking preview
 on:
   pull_request:
+    types: [opened, synchronize, reopened]
     paths:
       - 'scripts/badminton-statistics-ranking.py'
       - 'scripts/badminton-statistics-ranking-probe.py'
@@ -29,5 +30,5 @@ jobs:
       - run: python3 scripts/badminton-statistics-ranking-archive.py --self-test
       - run: python3 scripts/badminton-statistics-ranking-history.py --self-test
       - name: Explicit one-page source diagnostic
-        if: github.event_name == 'workflow_dispatch' && inputs.live == true
+        if: (github.event_name == 'workflow_dispatch' && inputs.live == true) || (github.event_name == 'pull_request' && github.event.action == 'opened' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'badminton-v68-ranking-control-live' && github.run_attempt == 1)
         run: python3 scripts/badminton-statistics-ranking-probe.py --live
