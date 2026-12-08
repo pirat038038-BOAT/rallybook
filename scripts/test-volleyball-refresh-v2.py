@@ -57,5 +57,29 @@ class RefreshTest(unittest.TestCase):
         x=refresh(self.db,[(1,lambda:[result("unknown")]),(2,lambda:[{**result(),"home_external_id":"a","away_external_id":"h"}])],NOW)
         self.assertEqual(x["outcome"],"no_update")
         self.assertEqual(self.db.execute("SELECT count(*) FROM vb2_result_observations").fetchone()[0],0)
+    def test_scope_conflict_no_result_written(self):
+        self.db.execute("UPDATE vb2_teams SET gender='M' WHERE id=2")
+        self.db.commit()
+        x=refresh(self.db,[(1,lambda:[result()])],NOW)
+        self.assertEqual(x["outcome"],"no_update")
+        self.assertEqual(self.db.execute("SELECT status FROM vb2_matches WHERE id=1").fetchone()[0],"scheduled")
+        self.assertEqual(self.db.execute("SELECT count(*) FROM vb2_result_observations").fetchone()[0],0)
+        self.db.execute("UPDATE vb2_teams SET gender='W',discipline='beach' WHERE id=2")
+        self.db.commit()
+        x=refresh(self.db,[(2,lambda:[result()])],NOW)
+        self.assertEqual(x["outcome"],"no_update")
+        self.assertEqual(self.db.execute("SELECT count(*) FROM vb2_result_observations").fetchone()[0],0)
+
+    def test_oversized_generator_bounded(self):
+        consumed=[]
+        def fetch():
+            for n in range(6000):
+                consumed.append(n)
+                yield result()
+        x=refresh(self.db,[(1,fetch)],NOW)
+        self.assertEqual(x["outcome"],"no_update")
+        self.assertEqual(len(consumed),5001)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM vb2_result_observations").fetchone()[0],0)
+
 if __name__=="__main__":
     unittest.main()
