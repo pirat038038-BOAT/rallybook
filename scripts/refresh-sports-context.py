@@ -148,7 +148,15 @@ def basketball_board_target(m,candidates):
  for row in candidates:
   if row.get('sourceConflicts') or row.get('periodScoreConflict') or row.get('halfScoreConflict') or m.get('periodScoreConflict') or m.get('halfScoreConflict'):continue
   if row.get('provider') not in ('Scores24','ESPN','Betapilive','AiScore'):continue
-  if any(not row.get(k) or not m.get(k) or C['identity'](row[k])!=C['identity'](m[k]) for k in ('country','competition','gender','discipline')):continue
+  # Native event ID + ordered team IDs + exact kickoff/league are sufficient
+  # for this provider's own event when gender is not disclosed. Cross-provider
+  # recovery still requires explicit agreeing gender; never infer it here.
+  native=row.get('provider')=='Scores24' and row.get('id')==mid and row.get('source')==url
+  if any(not row.get(k) or not m.get(k) or C['identity'](row[k])!=C['identity'](m[k]) for k in ('country','competition','discipline')):continue
+  rg,mg=row.get('gender'),m.get('gender')
+  if rg and mg:
+   if C['identity'](rg)!=C['identity'](mg):continue
+  elif not native:continue
   for reverse in (False,True):
    oriented=dict(m,a=m['b'],b=m['a']) if reverse else m
    if not BASKETBALL_FILL['exact'](row,oriented):continue
