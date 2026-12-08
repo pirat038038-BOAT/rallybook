@@ -86,6 +86,28 @@ assert try_binding(dict(archived,sourceContexts=[dict(ctx,leagueSlug='open-b')])
 assert try_binding(dict(archived,alsoReportedBy=[{'provider':'Scores24','mappingConflict':True}]),new)=='identity_conflict'
 assert try_binding(archived,dict(new,sourceConflicts=[{}]))=='identity_conflict'
 print('PASS: exact odds-board binding rejects timestamp, local-date and source competition conflicts')
+# Recover a previously scheduled match from the same already-fetched board.
+prior=dict(archived,status='scheduled',checkedAt='2026-11-30T10:00:00Z',score=[None,None],winner=None,periodScores=[[],[]],round='',fieldEvidence={})
+final=dict(new,status='completed',statusDetail='ended',checkedAt='2026-11-30T14:00:00Z',source='https://scores24.live/en/badminton/m-test',winner=1,score=['2','0'],periodScores=[['21','21'],['18','15']],round='Final',priceQuotes=[])
+import copy
+target=copy.deepcopy(prior)
+assert try_binding(target,final)=='fields_recovered'
+assert target['status']=='completed' and target['winner']==1 and target['score']==['2','0']
+assert target['periodScores']==final['periodScores'] and target['round']=='Final'
+assert target['fieldEvidence']['score']['checkedAt']==final['checkedAt']
+assert target['checkedAt']==prior['checkedAt']
+for patch in ({'checkedAt':'2026-11-30T09:00:00Z'},{'checkedAt':'2026-11-30T11:00:00Z'},{'statusDetail':'retired'},{'winner':2},{'sourceConflicts':[{}]}):
+ target=copy.deepcopy(prior)
+ try_binding(target,dict(final,**patch))
+ assert target['status']=='scheduled' and target['score']==[None,None]
+target=copy.deepcopy(prior)
+try_binding(target,dict(final,periodScores=[['21','21'],['20','15']]))
+assert target['status']=='completed' and target['periodScores']==[[],[]]
+target=dict(copy.deepcopy(prior),status='completed',score=['0','2'],winner=2)
+try_binding(target,final)
+assert target['score']==['0','2'] and target['winner']==2
+print('PASS: reuse exact native board evidence for missing metadata, regular final score and validated games without additional requests')
+
 
 print('PASS: daily badminton same-bookmaker quotes and odds-board fixture recovery')
 

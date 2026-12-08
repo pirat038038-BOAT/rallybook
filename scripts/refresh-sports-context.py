@@ -173,8 +173,6 @@ def merge_badminton_board(m,docs,rows_by_signature,state,sport='badminton',allow
  # must not attach a new quote to a prior fixture even with the same event ID.
  contexts=[c for c in row.get('sourceContexts',[]) if isinstance(c,dict) and c.get('provider')=='Scores24' and str(c.get('providerMatchId'))==str(original.get('providerMatchId'))]
  if any(c.get('leagueSlug') and original.get('leagueSlug') and c['leagueSlug']!=original['leagueSlug'] for c in contexts):return 'identity_conflict'
- if row.get('status') not in ('scheduled','live') or m.get('status') not in ('scheduled','live'):return 'not_active'
- if sport in ('badminton','volleyball') and row.get('status')!=m.get('status'):return 'stage_mismatch'
  same=C['identity'](m['a'])==C['identity'](row['a']) and C['identity'](m['b'])==C['identity'](row['b'])
  reverse=C['identity'](m['a'])==C['identity'](row['b']) and C['identity'](m['b'])==C['identity'](row['a'])
  if same==reverse:return 'identity_conflict'
@@ -183,13 +181,64 @@ def merge_badminton_board(m,docs,rows_by_signature,state,sport='badminton',allow
  if row.get('id')==source_id:
   if [str(row.get('aId')),str(row.get('bId'))]!=expected:return 'identity_conflict'
  elif not any(x.get('provider')=='Scores24' and str(x.get('providerMatchId'))==str(original['providerMatchId']) and list(map(str,x.get('teamIds',[])))==expected for x in row.get('sourceContexts',[])):return 'identity_conflict'
+ # The already downloaded Scores24 board also contains fixture/results data.
+ # Reuse it only after the exact native binding above. Never promote a
+ # terminal/disputed result or change the original observation timestamp.
+ recovered=[]
+ if sport=='badminton':
+  def stamp(value):
+   try:
+    t=dt.datetime.fromisoformat(value.replace('Z','+00:00'))
+    return t if t.tzinfo is not None else None
+   except (ValueError,TypeError,AttributeError):return None
+  def present(v):
+   return isinstance(v,str) and v.strip().casefold() not in ('','unknown','n/a','-','tbd','tba','none','null','ไม่ระบุ','ไม่มีข้อมูล')
+  incoming,prior=stamp(m.get('checkedAt')),stamp(row.get('checkedAt'))
+  if incoming and prior and prior<=incoming<=dt.datetime.now(dt.timezone.utc) and present(m.get('source')) and m.get('provider')=='Scores24' and not m.get('periodScoreConflict') and not row.get('periodScoreConflict'):
+   proof={'provider':'Scores24','source':m['source'],'checkedAt':m['checkedAt'],'sourceMatchId':source_id,'associationBasis':'exact_native_board_identity'}
+   old_proofs=row.get('fieldEvidence',{})
+   if isinstance(old_proofs,dict):
+    for k in ('country','round','gender','discipline'):
+     if not present(row.get(k)) and present(m.get(k)) and k not in old_proofs:
+      row[k]=m[k]
+      if k=='country':row['countryBasis']=m.get('countryBasis')
+      row.setdefault('fieldEvidence',{})[k]=dict(proof);recovered.append(k)
+    # Scores must be explicitly reported, regular best-of-three, with a
+    # matching winner. Reverse sides only after ordered IDs were verified.
+    score=m.get('score');winner=m.get('winner')
+    ordinary=not any(word in str(m.get('statusDetail') or '').casefold() for word in ('retir','walkover','walk-over','withdraw','abandon','cancel','default','awarded'))
+    if incoming>=y and m.get('status')=='completed' and ordinary and type(winner) is int and winner in (1,2) and isinstance(score,list) and len(score)==2 and all(str(v) in ('0','1','2') for v in score) and str(score[winner-1])=='2' and str(score[2-winner]) in ('0','1'):
+     totals=list(map(str,score));win=winner
+     parts=m.get('periodScores')
+     if reverse:
+      totals.reverse();win=3-win
+      if isinstance(parts,list) and len(parts)==2:parts=parts[::-1]
+     valid=False
+     if isinstance(parts,list) and len(parts)==2 and all(isinstance(s,list) for s in parts) and len(parts[0])==len(parts[1]) and len(parts[0]) in (2,3):
+      wins=[0,0];valid=True
+      for a,b in zip(*parts):
+       if not all(str(v).isdigit() and len(str(v))<=2 for v in (a,b)) or 2 in wins:valid=False;break
+       a,b=int(a),int(b);hi,lo=max(a,b),min(a,b)
+       if not ((hi==21 and lo<=19) or (21<hi<30 and hi-lo==2) or (hi==30 and lo in (28,29))):valid=False;break
+       wins[int(b>a)]+=1
+      valid=valid and list(map(str,wins))==totals and wins[win-1]==2
+     blank_games=row.get('periodScores') in (None,[],[[],[]])
+     if row.get('status')=='scheduled' and row.get('score') in (None,[],[None,None]) and row.get('winner') is None and blank_games and not any(k in old_proofs for k in ('status','score','winner','periodScores')):
+      row.update(status='completed',statusDetail=m.get('statusDetail'),score=totals,winner=win)
+      for k in ('status','score','winner'):
+       row.setdefault('fieldEvidence',{})[k]=dict(proof);recovered.append(k)
+     if row.get('status')=='completed' and row.get('winner')==win and list(map(str,row.get('score') or []))==totals and blank_games and valid and 'periodScores' not in old_proofs:
+      row['periodScores']=json.loads(json.dumps(parts))
+      row.setdefault('fieldEvidence',{})['periodScores']=dict(proof);recovered.append('periodScores')
+ if row.get('status') not in ('scheduled','live') or m.get('status') not in ('scheduled','live'):return 'fields_recovered' if recovered else 'not_active'
+ if sport in ('badminton','volleyball') and row.get('status')!=m.get('status'):return 'fields_recovered' if recovered else 'stage_mismatch'
  quotes=json.loads(json.dumps(m['priceQuotes']))
  for q in quotes:
   if reverse:C['reverse_quote'](q)
   q['rowBinding']={k:row.get(k) for k in ('id','provider','aId','bId','start')}
  if quotes:
   C['merge_offers'](state,row['id'],quotes);row['priceQuotes']=row.get('priceQuotes',[])+quotes
- return 'quotes_recovered' if quotes else 'no_complete_quote'
+ return 'quotes_recovered' if quotes else 'fields_recovered' if recovered else 'no_complete_quote'
 def merge_volleyball_board(m,docs,rows_by_signature,state):
  # Reuse the reviewed binding checks, but never create a fixture from an
  # odds-only board: aliases may differ across providers. Missing identities
