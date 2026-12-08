@@ -324,6 +324,12 @@ def daily_projection(rows,index,canonical,today,*,native_index=None):
  # Quarantine contradictory observations of the same fixture ID, even when
  # only one of the observations has a usable rank.
  out={};bindings={};blocked=set()
+ explicit={}
+ if native_index is not None:
+  for (discipline,bid),observations in native_index.items():
+   for observation in observations:
+    key=observation.get('participantKey')
+    if key:explicit.setdefault((discipline,canonical.get(key,key)),set()).add(bid)
  tz=dt.timezone(dt.timedelta(hours=7))
  for row in rows:
   mid=row.get('id')
@@ -353,7 +359,7 @@ def daily_projection(rows,index,canonical,today,*,native_index=None):
    if sides:
     # An explicit conflicting mapping is a dispute, not permission to
     # replace a previously projected identity with a different member.
-    if any(any(r['bwfId']!=bid for r in index.get((d,canonical[k]),[])) for k,bid in zip(keys,sides)):continue
+    if any((explicit.get((d,canonical[k]),set())-{bid}) or any(r['bwfId']!=bid for r in index.get((d,canonical[k]),[])) for k,bid in zip(keys,sides)):continue
     ranks=[rank or as_of(native_index,bid,d,day,today) for rank,bid in zip(ranks,sides)]
   if any(ranks):
    out.setdefault(day,{})[mid]={'binding':binding,'ranks':ranks}
