@@ -74,7 +74,7 @@ def entry(mid,quote=None,**kw):
  return [(r,ctx)]
 strict={'gap1':entry('gap1'),'gap2':entry('gap2'),'gap3':entry('gap3'),'fresh1':entry('fresh1',valid),'fresh2':entry('fresh2',valid),'terminal':entry('terminal',status='completed'),'future':entry('future',date='2026-11-18')}
 ordered=P['ordered_recovery_slugs'](strict,today,{'marketChecks':{'gap1':{'attemptedAt':stamp}}},'basketball',clock)
-assert ordered==['gap2','gap3','fresh1','gap1','fresh2','terminal','future']
+assert ordered==['gap2','gap3','fresh1','gap1','fresh2','future','terminal']
 assert set(ordered)==set(strict) and len(ordered)==len(strict)
 print('PASS: strict same-bookmaker complete fresh winner gap, timestamps, missing draw, unknown books, stale evidence and bounded 2:1 recovery fairness.')
 
@@ -140,7 +140,14 @@ assert P['ordered_recovery_slugs'](rolling,today,checks,'volleyball',clock)[8]==
 nextday=today+dt.timedelta(days=1);nextclock=clock+dt.timedelta(days=1)
 nextorder=P['ordered_recovery_slugs'](rolling,nextday,{},'volleyball',nextclock)
 assert nextorder[0]=='tomorrow-gap' and nextorder[1]=='day2-gap'
-assert P['ordered_recovery_slugs'](rolling,today,{},'basketball',clock).index('tomorrow-gap')>=24
+basket_order=P['ordered_recovery_slugs'](rolling,today,{},'basketball',clock)
+assert basket_order[8]=='tomorrow-gap' and basket_order[17]=='day2-gap'
+assert len(basket_order)==len(set(basket_order))==len(rolling) and set(basket_order)==set(rolling)
+assert P['ordered_recovery_slugs'](rolling,today,checks,'basketball',clock)[8]=='day2-gap'
+assert P['ordered_recovery_slugs'](rolling,nextday,{},'basketball',nextclock)[:2]==['tomorrow-gap','day2-gap']
+assert P['ordered_recovery_slugs'](two,today,{'marketChecks':{'a':{'status':'deferred','attemptedAt':at},'b':{'status':'ok','attemptedAt':stamp}}},'basketball',clock)==['a','b']
+assert P['ordered_recovery_slugs'](two,today,{'marketChecks':{'a':d,'b':{'status':'ok','attemptedAt':'2026-11-15T01:00:00Z'}}},'basketball',clock)==['b','a']
+assert P['ordered_recovery_slugs'](rolling,today,{},'football',clock).index('tomorrow-gap')>=24
 print('PASS automatic volleyball rolling recovery, bounded future ordering, date rollover and sport isolation')
 
 # Volleyball gap diagnostics must not convert incomplete market evidence to a
