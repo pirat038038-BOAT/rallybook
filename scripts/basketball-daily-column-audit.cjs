@@ -30,9 +30,20 @@ function audit(board,day,now=Date.now()){
    const pair=i=>Array.isArray(p)&&p.length===2&&p.every(a=>Array.isArray(a)&&count(a[i]));
    const total=Array.isArray(p)&&p.length===2&&p.every(a=>Array.isArray(a)&&a.every(count))&&p[0].length===p[1].length&&p[0].length>0;
    add('คะแนนรายช่วง (ผลจบ)',!!total);
-   if(r.periodScoreBasis==='provider_slots_unverified_format')continue;
-   if(format==='verified_quarter_sum'){for(let i=0;i<4;i++)add('Q'+(i+1),pair(i));}
-   if(format==='reported_halves'){for(let i=0;i<2;i++)add('H'+(i+1),pair(i));}
+   const finalScore=Array.isArray(r.score)&&r.score.length===2?r.score.map(v=>typeof v==='string'&&/^\d+$/.test(v)?Number(v):v):[];
+   const reconciled=total&&finalScore.length===2&&finalScore.every(count)&&p.every((a,i)=>a.reduce((sum,v)=>sum+v,0)===finalScore[i]);
+   add('คะแนนรายช่วงตรงกับผลจบ',!!reconciled);
+   const formatKnown=r.periodScoreBasis!=='provider_slots_unverified_format'&&['verified_quarter_sum','reported_halves'].includes(format);
+   add('รูปแบบช่วงคะแนนที่ยืนยันแล้ว',formatKnown);
+   if(!formatKnown)continue;
+   const regular=format==='verified_quarter_sum'?4:2;
+   for(let i=0;i<regular;i++)add((regular===4?'Q':'H')+(i+1),pair(i));
+   // Count OT only when extra provider slots explicitly exist in a verified
+   // format. Missing OT evidence cannot establish whether overtime occurred.
+   if(Array.isArray(p)&&p.length===2&&p.every(Array.isArray)&&Math.max(p[0].length,p[1].length)>regular){
+    const extra=Math.max(p[0].length,p[1].length)-regular;
+    add('คะแนน OT (มีช่วงต่อเวลาจากต้นทาง)',!!reconciled&&Array.from({length:extra},(_,i)=>pair(regular+i)).every(Boolean));
+   }
   }
   return [...fields.values()].map(f=>({...f,available:f.eligible-f.missing,coveragePct:f.eligible?Math.round(10000*(f.eligible-f.missing)/f.eligible)/100:null})).sort((a,b)=>b.missing-a.missing||a.name.localeCompare(b.name));
  }
@@ -54,6 +65,13 @@ function selfTest(){
  const board={sport:'basketball',date,matches:[r,half,unknown,scheduled,bad]},before=JSON.stringify(board);
  const report=audit(board,date,now),col=name=>report.columns.find(f=>f.name===name);
  assert.equal(report.rows,5);assert.equal(col('Q1').eligible,2);assert.equal(col('Q3').available,1);assert.equal(col('H1').eligible,1);assert.equal(col('คะแนนรายช่วง (ผลจบ)').available,3);assert.equal(report.requestsAttempted,0);assert.equal(JSON.stringify(board),before);
+ assert.equal(col('คะแนนรายช่วงตรงกับผลจบ').available,3);
+ assert.equal(col('รูปแบบช่วงคะแนนที่ยืนยันแล้ว').available,3);
+ const ot={...r,id:'ot',score:[90,80],periodScores:[[20,20,20,20,10],[18,18,18,18,8]]};
+ const incomplete={...ot,id:'bad-ot',periodScores:[[20,20,20,20,10],[18,18,18,18]]};
+ const otReport=audit({...board,matches:[r,ot,incomplete]},date,now);
+ const otCol=otReport.columns.find(f=>f.name==='คะแนน OT (มีช่วงต่อเวลาจากต้นทาง)');
+ assert.equal(otCol.eligible,2);assert.equal(otCol.available,1);
  assert.throws(()=>audit({...board,matches:[r,r]},date,now));assert.throws(()=>audit(board,'2026-12-07',now));assert.throws(()=>audit({...board,matches:[{...r,date:'2026-12-07'}]},date,now));
  console.log('PASS basketball stored column audit: provider totals, verified quarter/half eligibility, null scores, duplicates and no writes');
 }
