@@ -1799,6 +1799,24 @@ def tennis_rows(doc,date):
    'gender':(r[15] if len(r)>15 and r[15] else event.get('gender')) or '',
    'discipline':r[10] if isinstance(r[10],str) else ''}
 
+def tennis_import_rows(doc,date,fields,profile_catalog=None,ranking_names=None):
+ # Reuse the exact URL-bound profile resolver already used for tournament
+ # evidence. Expand abbreviated singles names only when both full names are
+ # independently resolved; keep original archive IDs, kickoff and scope.
+ base=list(tennis_rows(doc,date))
+ if doc.get('date')!=date or not base:return base
+ expanded={v['id']:v for v in fields['catalogue_fixture_rows'](doc,profile_catalog,ranking_names)}
+ out=[]
+ for row in base:
+  resolved=expanded.get(row['id'],{})
+  names=[resolved.get(k) for k in ('a','b')]
+  original=[row['a'],row['b']]
+  if (row['discipline']=='singles' and all(isinstance(v,str) and team_key(v,'tennis','').startswith('fulltokens:') for v in names)
+      and any(not team_key(v,'tennis','').startswith('fulltokens:') for v in original)):
+   out.append({**row,'a':names[0],'b':names[1]})
+  else:out.append(row)
+ return out
+
 # Supplemental fixtures live in a separate public overlay. They never enter
 # the primary sports/tennis files or the canonical history builder.
 def supplemental_id(sport,m):
@@ -2130,12 +2148,22 @@ def enrich_reobserved_asian(old,new):
 def import_board(payload,sport,stamp,dist=D):
  if not isinstance(payload,dict) or not isinstance(payload.get('matches'),list):raise ValueError('Unexpected board schema')
  day=stamp.astimezone(TZ).date();index=defaultdict(list);rows_by_id={};all_rows=[];failed_primary_dates={}
+ if sport=='tennis':
+  tennis_fields=runpy.run_path(str(ROOT/'scripts/tennis-match-fields.py'))
+  tennis_rank_cache={};tennis_profiles={}
+  if dist==D:
+   try:
+    profile_doc=read(ROOT/'data/profile-catalog.json',{})
+    tennis_profiles=profile_doc.get('players',{}) if isinstance(profile_doc,dict) else {}
+   except (OSError,ValueError,TypeError):pass
  # Football now samples ESPN fixtures through D+120. Match existing dated
  # files using the same board request; source-only overlays remain at +3.
  for offset in range(-1,121 if sport=='football' else 4):
   date=(day+dt.timedelta(days=offset)).isoformat()
   if sport=='tennis':
-   doc=read(dist/'daily/dates'/(date+'.json.gz'),{'matches':[]});fixtures=tennis_rows(doc,date)
+   doc=read(dist/'daily/dates'/(date+'.json.gz'),{'matches':[]})
+   ranking_names=tennis_fields['ranking_profile_names'](dist/'daily/rankings',date,day,tennis_rank_cache)
+   fixtures=tennis_import_rows(doc,date,tennis_fields,tennis_profiles,ranking_names)
   elif sport=='football':
    p=dist/'sports-daily'/sport/(date+'.json.gz')
    try:
