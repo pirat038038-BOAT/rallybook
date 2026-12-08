@@ -283,6 +283,28 @@ for title,(prize,surface) in expected.items():
     assert fields['apply_reviewed_metadata'](fixture,bad)==1
     assert 'catalogueMetadata' not in fixture['matches'][0][16]
 print('Passed reviewed ITF metadata extensions and official ID consistency.')
+# Consecutive weekly editions of the same name must never inherit last
+# week's official ID. Use a date-bound catalogue fixture, not a city match.
+for title,old_id,new_id,court in (
+    ('M15 Lima','M-ITF-PER-2026-001','M-ITF-PER-2026-002','CLAY'),
+    ('M15 Sharm El Sheikh','M-ITF-EGY-2026-035','M-ITF-EGY-2026-036','HARD')):
+    fixture=copy.deepcopy(doc);fixture['matches']=[copy.deepcopy(row)]
+    fixture['events']['same']={'title':'Futures 2026','eventIdentity':'unlinked_source_group'}
+    item=fixture['matches'][0];item[15]='men';item[16]={}
+    assert fields['apply_catalogue'](fixture,dict(catalogue,sourceCatalog=[dict(entry,league=title)]))==1
+    assert fields['apply_reviewed_metadata'](fixture,reviewed)==1
+    assert item[16]['catalogueMetadata']['officialId']==old_id
+    fixture['date']='2026-12-08';item[12]='2026-12-08'
+    proof=item[16]['catalogueTournament']
+    proof['localDate']=fixture['date']
+    proof['kickoffUtc']=fixture['date']+'T'+item[1]+':00+07:00'
+    assert fields['apply_reviewed_metadata'](fixture,reviewed)==1
+    new=item[16]['catalogueMetadata']
+    assert (new['officialId'],new['surface'],new['prize'],new['venue'])==(new_id,court,15000,'O')
+    assert fields['apply_reviewed_metadata'](fixture,[r for r in reviewed if r['officialId']!=new_id])==1
+    assert 'catalogueMetadata' not in item[16]
+print('Passed weekly ITF edition rollover: no old metadata inheritance or guessing.')
+
 
 # Indoor-only detail is not itself a hard court. Explicit reviewed ITF hard
 # evidence must carry its source so the coverage guard accepts it.
