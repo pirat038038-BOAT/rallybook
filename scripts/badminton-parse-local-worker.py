@@ -140,6 +140,20 @@ def match_staging_probe(destination, *, opener=None):
         return dict(result,privateStaging=saved)
     return run
 
+def project_staged_matches(report,source,destination):
+    """Offline recovery is allowed even when the request is skipped or fails.
+    Preserve the API outcome and independently report the score projection.
+    """
+    if not source.is_file():
+        report['gameProjection']={'status':'no_match_archive','inserted':0,'requestsAttempted':0}
+        return report
+    try:
+        projection=runpy.run_path(str(ROOT/'badminton-parse-game-score.py'))
+        report['gameProjection']=projection['project'](source,destination)
+    except (OSError,ValueError,TypeError,sqlite3.Error):
+        report['gameProjection']={'status':'projection_failed','inserted':0,'requestsAttempted':0}
+    return report
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('--db',required=True)
@@ -154,12 +168,13 @@ def main():
     p.add_argument('--stage-calendar')
     p.add_argument('--stage-ranking')
     p.add_argument('--stage-matches')
+    p.add_argument('--project-games',help='Optional distinct private Game 1–3 projection database')
     p.add_argument('--authorized-private-use',action='store_true')
     a=p.parse_args()
     try:
         db=private_path(a.db)
         if a.initialize:
-            if a.live or a.operation or a.report or a.year is not None or a.tournament_code or a.match_date or a.due_only or a.stage_calendar or a.stage_ranking or a.stage_matches or a.authorized_private_use:
+            if a.live or a.operation or a.report or a.year is not None or a.tournament_code or a.match_date or a.due_only or a.stage_calendar or a.stage_ranking or a.stage_matches or a.project_games or a.authorized_private_use:
                 p.error('initialization must be separate')
             B['initialize'](db)
             print('Persistent ledger ready')
@@ -177,6 +192,9 @@ def main():
         if target.exists() and db.exists() and os.path.samefile(target,db):
             p.error('report must not refer to ledger')
         calendar=ranking=detail=None
+        projection_target=None
+        if a.project_games and not (a.stage_matches and a.operation=='matches' and a.authorized_private_use):
+            p.error('game projection requires explicitly authorized match staging')
         if a.stage_calendar or a.stage_ranking or a.stage_matches or a.authorized_private_use:
             selected=[(op,path) for op,path in (('calendar',a.stage_calendar),('ranking',a.stage_ranking),('matches',a.stage_matches)) if path]
             if not a.authorized_private_use or len(selected)!=1 or selected[0][0]!=a.operation:
@@ -188,6 +206,13 @@ def main():
             for other in (db,target):
                 if destination.exists() and other.exists() and os.path.samefile(destination,other):
                     p.error('staging database must be distinct')
+            if a.project_games:
+                projection_target=private_path(a.project_games)
+                if not projection_target.parent.is_dir() or projection_target in (db,target,destination):
+                    p.error('distinct private projection database required')
+                for other in (db,target,destination):
+                    if projection_target.exists() and other.exists() and os.path.samefile(projection_target,other):
+                        p.error('projection database must be distinct')
             if stage_operation=='calendar':
                 calendar=calendar_staging_probe(destination)
             elif stage_operation=='ranking':
@@ -195,8 +220,12 @@ def main():
             else:
                 detail=match_staging_probe(destination)
         report=guarded_probe(db,a.operation,os.environ.get('PARSE_API_KEY',''),a.year,due_only=a.due_only,calendar=calendar,ranking=ranking,tournament_code=a.tournament_code,match_date=a.match_date,detail=detail)
+        if projection_target is not None:
+            report=project_staged_matches(report,destination,projection_target)
         save_report(target,report)
         print(json.dumps(report,sort_keys=True))
+        if projection_target is not None and report['gameProjection']['status']!='projected_private_candidates':
+            return 1
         if (a.stage_calendar or a.stage_ranking or a.stage_matches) and report['requestsAttempted'] and report.get('diagnostic',{}).get('privateStaging',{}).get('status') not in ('staged_private_candidates','already_staged'):
             return 1
         return 0 if report['status'] in ('preview_ok','candidate_shape_observed','not_due') else 1
@@ -367,6 +396,34 @@ def self_test():
         bad=match_staging_probe(pathlib.Path(td)/'missing'/'bad.sqlite',opener=mock)
         report=bad('synthetic-secret','matches',code,date)
         assert report['status']=='candidate_shape_observed' and report['privateStaging']['status']=='staging_failed'
+    with tempfile.TemporaryDirectory() as td:
+        db=pathlib.Path(td)/'ledger.sqlite'
+        source=pathlib.Path(td)/'matches.sqlite'
+        games=pathlib.Path(td)/'games.sqlite'
+        B['initialize'](db)
+        code='00000000-0000-4000-8000-00000000000A'
+        date='2026-12-08'
+        payload=dict(status='success',data={'MS':[dict(match_id=123,player_1_name='Synthetic A',player_2_name='Synthetic B',score_string='21-18 21-19')]})
+        calls=[]
+        def mock(req,timeout):
+            calls.append(req.full_url)
+            return Response(json.dumps(payload).encode())
+        runner=match_staging_probe(source,opener=mock)
+        first=guarded_probe(db,'matches','synthetic-secret',tournament_code=code,match_date=date,detail=runner,due_only=True)
+        assert first['diagnostic']['privateStaging']['inserted']==1
+        # Simulate projection interrupted after successful staging.
+        failed=project_staged_matches(dict(first),source,pathlib.Path(td)/'missing'/'games.sqlite')
+        assert failed['gameProjection']['status']=='projection_failed' and failed['status']==first['status']
+        before=source.read_bytes()
+        skipped=guarded_probe(db,'matches','synthetic-secret',tournament_code=code,match_date=date,detail=runner,due_only=True)
+        assert skipped['status']=='not_due'
+        recovered=project_staged_matches(skipped,source,games)
+        assert recovered['gameProjection']['inserted']==1 and len(calls)==1 and recovered['requestsAttempted']==0
+        assert recovered['gameProjection']['scoreOrientationVerified'] is False
+        assert source.read_bytes()==before
+        assert project_staged_matches(dict(skipped),source,games)['gameProjection']['alreadyProjected']==1
+        assert 'Synthetic A' not in json.dumps(recovered)
+        assert project_staged_matches({},pathlib.Path(td)/'absent.sqlite',games)['gameProjection']['status']=='no_match_archive'
     print('PASS: reserve before request, fail closed, no refunds, atomic private report')
 
 if __name__=='__main__':
