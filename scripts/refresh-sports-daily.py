@@ -737,6 +737,33 @@ def badminton_public_failure_status(error):
   return 'deferred'
  return 'failed'
 
+def basketball_day_health(day,reports,rows):
+ # Exact-date attempts only. AiScore has a date-less rolling board;
+ # success requires an observed row on this Bangkok date.
+ dated=('ESPN','Scores24','Betapilive')
+ relevant=[r for r in reports if isinstance(r,dict) and ((r.get('provider') in dated and r.get('date')==day) or (r.get('provider')=='AiScore' and r.get('date') is None))]
+ observed=sum(isinstance(r,dict) and r.get('provider')=='AiScore' and r.get('date')==day for r in rows)
+ health=[];errors=[];good=False
+ expected=[('ESPN',feed) for feed,_ in FEEDS['basketball']]+[('Scores24',None),('Betapilive',None),('AiScore',None)]
+ for provider,feed in expected:
+  matches=[r for r in relevant if r['provider']==provider and (provider!='ESPN' or r.get('feed')==feed)]
+  state='not_checked';count=None
+  if len(matches)>1:state='ambiguous_attempt'
+  elif len(matches)==1:
+   r=matches[0];state=r.get('status')
+   if state not in ('ok','partial','failed','deferred'):state='unknown'
+   if provider=='AiScore' and state in ('ok','partial') and not observed:state='no_date_observation'
+   if state in ('ok','partial'):
+    good=True
+    count=observed if provider=='AiScore' else r.get('accepted',r.get('matches',r.get('events')))
+    if type(count) is not int or count<0:count=None
+   if state in ('failed','partial','deferred'):errors.append(r)
+  health.append({'provider':provider,'feed':feed,'status':state,'reportedRows':count})
+ # This is source-attempt availability, not a statement that cached
+ # responses are fresh or that all worldwide competitions are covered.
+ status='unavailable' if not good else 'ok' if all(r['status']=='ok' for r in health) else 'partial'
+ return status,errors,health
+
 def badminton_day_health(day,reports,rows):
  # A successful board for another day or a detail request is not proof
  # of today's schedule. Date-less sources qualify only with rows on this day.
@@ -1353,6 +1380,8 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
     for fixture in clean:BASKETBALL_FILL['espn_regulation_halves'](fixture)
    doc={'sport':sport,'date':day.isoformat(),'attemptedAt':checked,'matches':clean,'errors':errors,'coverage':'ESPN + Scores24 + AiScore + Betapilive'+('  + BWF import / SportsAPI (เมื่อได้รับอนุญาต)' if sport=='badminton' else '')+' · รวมทุกหน้าที่ดึงได้จากแต่ละแหล่ง ไม่รับรองว่าครบทุกลีกทั่วโลก','connectionStatus':'partial' if errors else 'ok','providerCounts':{p:sum(m['provider']==p for m in clean) for p in (['ESPN','Scores24','AiScore','Betapilive','BWF import','SportsAPI','Badminton API'] if sport=='badminton' else ['ESPN','Scores24','AiScore','Betapilive'])}}
    if not any(r['status'] in ('ok','partial') and (r['provider']!='BWF import' or any(m.get('provider')=='BWF import' and m['date']==day.isoformat() for m in bwf)) and (r['provider']!='SportsAPI' or r.get('date')==day.isoformat() and r.get('scope')!='exact_fixture_detail') and (r['provider']!='Badminton API' or any(m.get('provider')=='Badminton API' and m['date']==day.isoformat() for m in results[sport])) for r in reports[sport]):doc['connectionStatus']='unavailable'
+   if sport=='basketball':
+    doc['connectionStatus'],doc['errors'],doc['sourceHealth']=basketball_day_health(day.isoformat(),reports[sport],results[sport])
    if sport=='badminton':
     doc['categoryRecovery']=badminton_category_recovery(clean,dt.datetime.now(dt.timezone.utc))
     doc['tournamentCalendarCoverage']=BADMINTONAPI['enrich_fixture_calendar'](clean,badminton_calendar,dt.datetime.now(dt.timezone.utc))
@@ -1383,6 +1412,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
   if sport=='volleyball':
    state['sports'][sport]['betaPaginationHints']=volleyball_page_hints(volleyball_beta_prior,reports[sport],today,dt.datetime.now(TZ))
   if sport=='basketball':
+   state['sports'][sport]['connectionStatus']=available.get(today.isoformat(),{}).get('connectionStatus','unavailable')
    state['sports'][sport]['betaPaginationHints']=volleyball_page_hints(basketball_beta_prior,reports[sport],today,dt.datetime.now(TZ))
   if sport=='badminton':
    state['sports'][sport]['connectionStatus']=available.get(today.isoformat(),{}).get('connectionStatus','unavailable')
