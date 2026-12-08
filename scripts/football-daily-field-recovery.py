@@ -198,25 +198,48 @@ def retain_regulation_halves(row, prior):
     new['regulationHalvesEvidence']=copy.deepcopy(evidence)
     return True
 
+# Reviewed senior domestic ESPN feeds; never classify an all-feed, cup,
+# or unlisted competition from a name substring alone.
+ESPN_MEN_FEEDS=frozenset('soccer/'+code for code in (
+    'eng.1','eng.2','eng.3','eng.4','eng.5','ger.1','ger.2','esp.1','esp.2',
+    'ita.1','ita.2','fra.1','fra.2','ned.1','ned.2','por.1','den.1','jpn.1','bol.1'))
+
+def espn_men_scope(row):
+    ids=[row.get('aId'),row.get('bId')]
+    if not all(isinstance(v,(str,int)) and not isinstance(v,bool) and str(v).strip() not in ('','0','-1','-2') for v in ids) or str(ids[0])==str(ids[1]):
+        return None
+    contexts=row.get('sourceContexts')
+    if not isinstance(contexts,list) or not contexts:return None
+    feeds=set()
+    for c in contexts:
+        if not isinstance(c,dict) or c.get('provider')!='ESPN' or c.get('tableEligible') is False:return None
+        feed=c.get('feed');year=c.get('seasonYear')
+        if not isinstance(feed,str) or feed not in ESPN_MEN_FEEDS or not isinstance(year,int) or isinstance(year,bool) or not 1900<=year<=2100:return None
+        if c.get('teamIds')!=[str(v) for v in ids] or c.get('tableKey')!=f'ESPN|{feed}|{year}' or c.get('source')!=row.get('source'):return None
+        feeds.add(feed)
+    return next(iter(feeds)).split('/',1)[1] if len(feeds)==1 else None
+
 def recover_verified_competition_type(row):
-    """Recover only explicit sport/team and reviewed men's domestic scope."""
+    """Recover explicit team discipline and reviewed domestic scope independently."""
     if not eligible(row) or pending_espn_fixture(row):
-        return 0
-    evidence=proof(row,'discipline')
-    if not evidence:
         return 0
     n=0
     if not row.get('discipline'):
-        row['discipline']='teams'
-        row.setdefault('fieldEvidence',{})['discipline']={**evidence,'basis':'verified football fixture with two distinct teams'}
-        n+=1
+        evidence=proof(row,'discipline')
+        if evidence:
+            row['discipline']='teams'
+            row.setdefault('fieldEvidence',{})['discipline']={**evidence,'basis':'verified football fixture with two distinct teams'}
+            n+=1
     if row.get('gender') or row.get('discipline')!='teams':
         return n
-    code=DOMESTIC_TABLES.get((row.get('country'),row.get('competition')))
-    if row.get('provider')=='Betapilive' and row.get('countryBasis')=='league' and code:
-        # Exact reviewed competition mapping, not an assumption that all football is male.
-        # Explicit contradictory team labels block the mapping.
-        if re.search(r"\b(?:women(?:s)?|female|ladies|mixed|girls|u[ -]?\d{2}|youth|reserve(?:s)?)\b|\(w\)",' '.join(str(row.get(k) or '') for k in ('a','b')),re.I):
+    code=None
+    if row.get('provider')=='Betapilive' and row.get('countryBasis')=='league':
+        code=DOMESTIC_TABLES.get((row.get('country'),row.get('competition')))
+    elif row.get('provider')=='ESPN':
+        code=espn_men_scope(row)
+    if code:
+        labels=' '.join(str(row.get(k) or '') for k in ('competition','a','b'))
+        if re.search(r"\b(?:women(?:s)?|female|ladies|mixed|girls|u[ -]?\d{2}|youth|reserve(?:s)?)\b|\(w\)",labels,re.I):
             return n
         gender_proof=proof(row,'gender')
         if gender_proof:
