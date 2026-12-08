@@ -192,6 +192,17 @@ def score24_standings(payload,sport,slug,source,checked):
   for entry in table.get('items',[]):
    if entry.get('leagueSlug')!=slug or entry.get('sportSlug')!=sport:continue
    team=entry.get('team',{});rank=number(entry.get('positionTotal') if entry.get('positionTotal') is not None else entry.get('position'));points=number(entry.get('pointsTotal'))
+   if sport=='basketball' and entry.get('positionTotal') is None and entry.get('position') is None:
+    # The table can report a season W/L record before an official rank.
+    # Accept only explicit native counts and scope; never derive a rank.
+    tid=team.get('id');name=team.get('name');scope=table.get('leagueTableName') or entry.get('leagueTableName');season=entry.get('seasonName') or payload.get('season')
+    if type(tid) not in (str,int) or str(tid).strip().casefold() in ('','0','-1','-2','none','null','unknown','undefined') or not all(isinstance(v,str) and v.strip() for v in (name,scope,season)):continue
+    raw_counts={k:entry.get(field) for k,field in [('wins','winTotal'),('losses','lossTotal'),('draws','drawTotal'),('played','matchesTotal')]}
+    counts={k:volleyball_table_count(v) for k,v in raw_counts.items()}
+    if any(v is not None and counts[k] is None for k,v in raw_counts.items()) or not STATS['basketball_verified_record'](counts):continue
+    record={'teamId':str(tid),'name':name,'rank':None,'points':None,'wins':counts['wins'],'losses':counts['losses'],'scope':scope,'league':entry.get('leagueTableName'),'season':season,'unit':'season_record','provider':'Scores24','source':source,'checkedAt':checked,'gender':{'male':'men','female':'women','M':'men','F':'women'}.get(team.get('gender')),'basis':'latest_verified_table','slug':team.get('slug'),'views':{'overall':{'rank':None,**counts}},'basketballPartialStanding':True}
+    rows.append(record)
+    continue
    if sport=='volleyball':
     tid=team.get('id');name=team.get('name');scope=table.get('leagueTableName') or entry.get('leagueTableName');season=entry.get('seasonName') or str(payload.get('season') or '')
     if type(tid) not in (str,int) or str(tid).strip().casefold() in ('','0','-1','-2','none','null','unknown','undefined') or not isinstance(name,str) or not name.strip():continue
@@ -216,7 +227,9 @@ def unique_record(rows,team_id):
  records=[r for r in rows if r['teamId']==str(team_id)]
  if not records:return None
  unique={(r['rank'],r.get('points'),r.get('scope'),r.get('season'))for r in records}
- if any(r.get('volleyballStanding') is True for r in records):
+ if any(r.get('basketballPartialStanding') is True for r in records):
+  unique={(r['rank'],r.get('points'),r.get('scope'),r.get('season'),r.get('wins'),r.get('losses'),r.get('gender'),json.dumps(r.get('views',{}).get('overall',{}),sort_keys=True)) for r in records}
+ elif any(r.get('volleyballStanding') is True for r in records):
   unique={(r['rank'],r.get('points'),r.get('scope'),r.get('season'),r.get('wins'),r.get('losses'),r.get('gender')) for r in records}
  return records[0] if len(unique)==1 else None
 
@@ -377,6 +390,7 @@ def apply(row,state,sport=None):
   for i,team_id in enumerate(ctx.get('teamIds',[])):
    r=unique_record(table.get('rows',[]),team_id)
    if r and row.get('gender') and record_gender(r) and row['gender']!=record_gender(r):r=None
+   if sport=='basketball' and r and r.get('basketballPartialStanding') and ranks[i] and ranks[i].get('rank') is not None:continue
    if r and (not ranks[i] or r['checkedAt']>=ranks[i].get('checkedAt','')):ranks[i]=r
  # Use only unique official aliases in the same sport and named league.
  candidates=[];indices=state.setdefault('_aliasIndexes',{})
@@ -395,12 +409,16 @@ def apply(row,state,sport=None):
    indices[index_key]=index
   pair=[]
   for name in [row['a'],row['b']]:
-   choices=indices[index_key].get(alias(name),[]);unique={(r['teamId'],r['rank'],r.get('scope'),r.get('season'))for r in choices};pair.append(choices[0] if len(unique)==1 else None)
+   choices=indices[index_key].get(alias(name),[]);unique={(r['teamId'],r['rank'],r.get('scope'),r.get('season'))for r in choices}
+   if sport=='basketball' and any(r.get('basketballPartialStanding') for r in choices):
+    pair.append(unique_record(choices,choices[0]['teamId']) if len(unique)==1 else None)
+   else:pair.append(choices[0] if len(unique)==1 else None)
   if all(pair) and pair[0]['teamId']!=pair[1]['teamId']:candidates.append((table.get('provider')!=row.get('provider'),table.get('provider')!='ESPN',pair))
  if candidates:
   pair=sorted(candidates,key=lambda c:c[:2])[0][2]
   for i,r in enumerate(pair):
    old=ranks[i]
+   if sport=='basketball' and r.get('basketballPartialStanding') and old and old.get('rank') is not None:continue
    if not old or (old.get('source')==r.get('source') and r['checkedAt']>old.get('checkedAt','')):ranks[i]=r
  if sport=='basketball':ranks=basketball_single_team_standing(row,state,ranks)
  for extra in state.get('offers',{}).get(row['id'],[]):
