@@ -33,7 +33,7 @@ def select_jobs(rows,cache,now,limit=LIMIT):
         mid=bound['id'];old=cache.get('entries',{}).get(mid,{})
         last=timestamp(cache.get('attempts',{}).get(mid,{}).get('at'))
         # Retry failed or partial observations no more than once per week.
-        if old.get('binding')==bound and old.get('feed')==feed and old.get('lineups') and all(g.get('elevenConfirmed') for g in old['lineups']) and len(old['lineups'])==2 and any(p.get('matchStats') for g in old['lineups'] for p in g['players']) and all(old.get('teamStats',{}).get(t) for t in bound['teamIds']):continue
+        if old.get('binding')==bound and old.get('feed')==feed and old.get('lineups') and all(g.get('elevenConfirmed') for g in old['lineups']) and len(old['lineups'])==2 and any(p.get('matchStats') for g in old['lineups'] for p in g['players']) and all(old.get('teamStats',{}).get(t) for t in bound['teamIds']) and (old.get('regulationHalves') or (row.get('matchMetadata') or {}).get('regulationHalves')):continue
         if last is not None and now.timestamp()-last<7*86400:continue
         jobs[mid]=(row,feed,last or 0)
     return sorted(jobs.values(),key=lambda x:(x[2],-timestamp(x[0]['start']),x[0]['id']))[:max(0,min(LIMIT,limit))]
@@ -61,6 +61,28 @@ def parse_team_stats(doc,team_ids):
         if valid.get('shotsOnTarget',0)>valid.get('totalShots',float('inf')):valid.pop('shotsOnTarget',None);valid.pop('totalShots',None)
         if valid:result[tid]=valid
     return result
+def regulation_halves(competition):
+    # Explicit regulation period IDs and exact final reconciliation only.
+    status=(competition.get('status') or {}).get('type') or {}
+    if status.get('completed') is not True or status.get('name')!='STATUS_FULL_TIME':return None
+    teams=competition.get('competitors') or []
+    result=[]
+    for side in ('home','away'):
+        found=[t for t in teams if t.get('homeAway')==side]
+        if len(found)!=1:return None
+        team=found[0];raw=team.get('linescores')
+        if not isinstance(raw,list) or len(raw)!=2:return None
+        values={}
+        for item in raw:
+            if not isinstance(item,dict):return None
+            period=score(item.get('period'));value=score(item.get('value',item.get('displayValue')))
+            if period not in (1,2) or period in values or value is None:return None
+            if 'displayValue' in item and score(item['displayValue'])!=value:return None
+            values[period]=value
+        if sum(values.values())!=score(team.get('score')):return None
+        result.append([values[1],values[2]])
+    return {'basis':'ESPN explicit period IDs, regulation final','periods':[1,2],'scores':result}
+
 def normalize_summary(doc,row,feed,url,checked,parse_lineups):
     bound=binding(row)
     if not bound or feed!=feed_for(row):raise ValueError('Unverified archive identity')
@@ -78,25 +100,28 @@ def normalize_summary(doc,row,feed,url,checked,parse_lineups):
     if [sides.get('home'),sides.get('away')]!=list(zip(bound['teamIds'],bound['score'])):raise ValueError('Summary teams or score mismatch')
     lineups=parse_lineups(doc,c,bound['teamIds'])
     team_stats=parse_team_stats(doc,bound['teamIds'])
-    if not lineups and not team_stats:raise ValueError('No validated match lineups or team statistics')
-    return {'binding':bound,'feed':feed,'lineups':lineups or [],'teamStats':team_stats,'source':url,'checkedAt':checked}
+    halves=regulation_halves(c)
+    if not lineups and not team_stats and not halves:raise ValueError('No validated match lineups, team statistics or regulation halves')
+    return {'binding':bound,'feed':feed,'lineups':lineups or [],'teamStats':team_stats,'regulationHalves':halves,'source':url,'checkedAt':checked}
 def enrich(row,entries):
     bound=binding(row)
     if not bound:return None
     item=entries.get(bound['id'])
-    if not item or item.get('binding')!=bound or not (item.get('lineups') or item.get('teamStats')):return None
+    if not item or item.get('binding')!=bound or not (item.get('lineups') or item.get('teamStats') or item.get('regulationHalves')):return None
     # Preserve separate source timestamps; never modify score, kickoff or odds.
     m=row.get('matchMetadata') or {}
     if m and (m.get('eventId')!=bound['id'].removeprefix('espn-football-') or m.get('teamIds')!=bound['teamIds'] or m.get('start')!=bound['start']):return None
     out={**m,'provider':'ESPN','eventId':bound['id'].removeprefix('espn-football-'),'teamIds':bound['teamIds'],'start':bound['start'],'homeAwayVerified':True,'checkedAt':m.get('checkedAt') or item['checkedAt']}
     if item.get('lineups'):out.update(lineups=item['lineups'],lineupSource=item.get('lineupSource',item['source']),lineupCheckedAt=item.get('lineupCheckedAt',item['checkedAt']))
     if item.get('teamStats'):out.update(teamStats=item['teamStats'],teamStatsSource=item.get('teamStatsSource',item['source']),teamStatsCheckedAt=item.get('teamStatsCheckedAt',item['checkedAt']))
+    if item.get('regulationHalves') and not m.get('regulationHalves'):
+        out.update(regulationHalves=item['regulationHalves'],regulationHalvesSource=item.get('regulationHalvesSource',item['source']),regulationHalvesCheckedAt=item.get('regulationHalvesCheckedAt',item['checkedAt']))
     return out
 def retain_sections(old,new):
     # A partial retry cannot erase a previously validated section of the same match.
     if not old or old.get('binding')!=new.get('binding') or old.get('feed')!=new.get('feed'):return new
     result=dict(new)
-    for section,prefix in [('lineups','lineup'),('teamStats','teamStats')]:
+    for section,prefix in [('lineups','lineup'),('teamStats','teamStats'),('regulationHalves','regulationHalves')]:
         if not new.get(section) and old.get(section):
             result[section]=old[section]
             result[prefix+'Source']=old.get(prefix+'Source',old['source'])
