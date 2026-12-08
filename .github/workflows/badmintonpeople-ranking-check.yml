@@ -1,0 +1,28 @@
+name: BadmintonPeople dated ranking source diagnostic
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'scripts/badmintonpeople-ranking-probe.py'
+      - '.github/workflows/badmintonpeople-ranking-check.yml'
+  workflow_dispatch:
+    inputs:
+      live:
+        description: 'One aggregate-only public page check'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+      - run: python3 scripts/badmintonpeople-ranking-probe.py --self-test
+      - name: One dated public source diagnostic
+        if: (github.event_name == 'workflow_dispatch' && inputs.live == true) || (github.event_name == 'pull_request' && github.event.action == 'opened' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'badminton-v72-recent-ranking-source' && github.run_attempt == 1)
+        run: python3 scripts/badmintonpeople-ranking-probe.py --live
