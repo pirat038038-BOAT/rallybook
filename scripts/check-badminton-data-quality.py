@@ -247,3 +247,21 @@ audit={x['column']:x for x in Q['column_gaps']([valid,dict(valid,time='11:00',ch
 assert audit['date']['missing']==0 and audit['sourceEvidence']['missing']==0
 assert audit['verifiedKickoff']['missing']==1 and audit['observedAt']['missing']==1
 print('PASS: per-game eligibility, missing winner, verified kickoff and observation time columns')
+
+# Native BWF daily projections can exist independently of canonical history.
+d='2026-12-08'
+fixture=dict(id='native',date=d,provider='BWF import',aId='101',bId='202',start=d+'T10:00:00+07:00',gender='men',discipline='singles')
+binding={k:fixture[k] for k in ('provider','aId','bId','start','gender','discipline')}
+rank=dict(rank=12,points=5000,publishedDate='2026-12-01',source='https://bwf.sport/rankings')
+project={d:{'native':dict(binding=binding,ranks=[rank,None])}}
+f=Q['daily_rank_coverage']
+assert f([fixture,fixture],project,d)['today']==dict(eligible=1,rankA=1,rankB=0,pointsA=1,pointsB=0,both=0,conflictingIds=0)
+assert f([fixture,dict(fixture,aId='999')],project,d)['today']['conflictingIds']==1
+assert f([fixture,dict(fixture,aId='999')],project,d)['today']['eligible']==0
+for row in (dict(fixture,sourceConflicts=True),dict(fixture,start=d+'T11:00:00+07:00')):
+ assert f([row],project,d)['today']['rankA']==0
+for bad in (dict(rank,points=True),dict(rank,publishedDate=d),dict(rank,publishedDate='2026-11-01'),dict(rank,source='http://example.invalid')):
+ assert f([fixture],{d:{'native':dict(binding=binding,ranks=[bad,None])}},d)['today']['rankA']==0
+assert f([dict(fixture,supplemental=True)],project,d)['today']['eligible']==0
+assert f([],project,d)['today']['eligible']==0
+print('PASS: exact daily rank and points denominator, duplicate quarantine, publication cutoff and missing projections')
