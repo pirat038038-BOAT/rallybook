@@ -497,7 +497,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
     for slug in slugs:
      for row,ctx in targets[slug]:
       checks=state.setdefault('marketChecks',{})
-      if sport in ('badminton','volleyball') and status=='deferred':
+      if sport in ('badminton','volleyball','basketball') and status=='deferred':
        prior=checks.get(row['id'])
        # Legacy deferred entries did not distinguish skips from requests.
        if isinstance(prior,dict) and prior.get('status')=='deferred' and not prior.get('deferredAt'):prior=None
