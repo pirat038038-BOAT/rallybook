@@ -214,7 +214,27 @@ def basketball_overlay_standings(rows,tables,previous,date,now):
                       'basis':'exact_native_league_and_two_official_team_names'}
     return results
 
+def football_daily_halves(row, history):
+    # Only exact same provider ID, kickoff, ordered teams and final result.
+    if row.get('provider')!='ESPN' or row.get('status')!='completed' or row.get('sourceConflicts'):return None
+    if not history or history.get('sourceConflicts') or history.get('status')!='completed' or history.get('provider')!='ESPN':return None
+    if any(row.get(k)!=history.get(k) for k in ('id','start','aId','bId','score')):return None
+    m=history.get('matchMetadata') or {};h=m.get('regulationHalves') or {}
+    if m.get('provider')!='ESPN' or m.get('homeAwayVerified') is not True or 'espn-football-'+str(m.get('eventId'))!=row.get('id') or m.get('teamIds')!=[str(row.get('aId')),str(row.get('bId'))]:return None
+    if m.get('start')!=row.get('start') or h.get('basis')!='ESPN explicit period IDs, regulation final' or h.get('periods')!=[1,2]:return None
+    scores=h.get('scores')
+    if not isinstance(scores,list) or len(scores)!=2 or any(not isinstance(p,list) or len(p)!=2 or any(type(v)!=int or v<0 for v in p) for p in scores):return None
+    if [str(sum(p)) for p in scores]!=[str(v) for v in row['score']]:return None
+    source=m.get('regulationHalvesSource') or (m.get('regulationHalvesEvidence') or {}).get('source') or m.get('source')
+    checked=m.get('regulationHalvesCheckedAt') or (m.get('regulationHalvesEvidence') or {}).get('checkedAt') or m.get('checkedAt')
+    if not isinstance(source,str) or not source.startswith(('https://site.api.espn.com/','https://www.espn.com/')):return None
+    try:
+        if not dt.datetime.fromisoformat(checked).utcoffset() and dt.datetime.fromisoformat(checked).tzinfo is None:return None
+    except (ValueError,TypeError):return None
+    return {'scores':scores,'source':source,'checkedAt':checked,'basis':h['basis']}
+
 def build(sport, matches, daily_rows, keys, save, football_tables=None, basketball_tables=None):
+    half_history={r['id']:r for r in matches if r.get('provider')=='ESPN' and r.get('status')=='completed'} if sport=='football' else {}
     cache = ROOT / 'data/previous-league-tables.json.gz'
     previous = json.loads(gzip.decompress(cache.read_bytes())) if cache.exists() else {}
     lookup=runpy.run_path(str(ROOT/'scripts/football-daily-field-recovery.py'))['domestic_standings'] if football_tables else None
@@ -239,6 +259,9 @@ def build(sport, matches, daily_rows, keys, save, football_tables=None, basketba
                 continue
             records[row['id']] = {'ids':[row['aId'],row['bId']], 'start':row['start'], 'keys':pair,
                                   'records':[teams[k].copy() for k in pair], 'previous':previous_ranks(row,previous)}
+            if sport=='football':
+                halves=football_daily_halves(row,half_history.get(row['id']))
+                if halves:records[row['id']]['footballHalves']=halves
         if date in fixtures_by_date:
             out=ROOT/'dist/sports-detail'/sport/'form'/(date+'.json.gz')
             doc={'matches':records}

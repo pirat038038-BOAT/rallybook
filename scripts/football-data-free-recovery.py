@@ -107,7 +107,13 @@ def normalize_matches(payload,today,stamp):
         pair=[score.get('home'),score.get('away')] if status=='FINISHED' else [None,None]
         if not all(integer(x,0,100) for x in pair):pair=[None,None]
         seen.add(mid)
-        rows.append({'sourceMatchId':mid,'date':local.date().isoformat(),'time':local.strftime('%H:%M'),'start':kick.isoformat(),'competition':c['name'],'competitionCode':code,'a':home['name'],'b':away['name'],'status':status,'score':pair,'source':'https://www.football-data.org/','checkedAt':stamp})
+        # Explicit provider round only; never infer matchweek from date or table.
+        stage=m.get('stage');matchday=m.get('matchday')
+        rounds={'ROUND_OF_32':'Round of 32','LAST_16':'Round of 16','QUARTER_FINALS':'Quarter-finals','SEMI_FINALS':'Semi-finals','FINAL':'Final','THIRD_PLACE':'Third place'}
+        round_label=rounds.get(stage) if isinstance(stage,str) else None
+        if stage in ('REGULAR_SEASON','LEAGUE_STAGE','GROUP_STAGE') and integer(matchday,1,100):
+            round_label={'REGULAR_SEASON':'Matchweek','LEAGUE_STAGE':'League stage matchday','GROUP_STAGE':'Group stage matchday'}[stage]+' '+str(matchday)
+        rows.append({'round':round_label,'sourceMatchId':mid,'date':local.date().isoformat(),'time':local.strftime('%H:%M'),'start':kick.isoformat(),'competition':c['name'],'competitionCode':code,'a':home['name'],'b':away['name'],'status':status,'score':pair,'source':'https://www.football-data.org/','checkedAt':stamp})
     return rows
 
 def refresh_match_feed(token,state,now,today):

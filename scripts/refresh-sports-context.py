@@ -459,6 +459,12 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
    return key,{'sport':sport,'provider':ctx['provider'],'leagueName':(ctx['leagueName'] if 'college' in ctx.get('feed','') else json.loads(b).get('name',ctx['leagueName'])) if ctx['provider']=='ESPN' else ctx['leagueName'],'gender':'women' if 'womens-' in ctx.get('feed','') or '/wnba' in ctx.get('feed','') else 'men' if 'mens-' in ctx.get('feed','') or '/nba' in ctx.get('feed','') else None,'notApplicable':not rows,'rows':rows,'checkedAt':stamp,'source':url},None
   except Exception as e:return key,None,{'source':url,'error':str(e)}
  gap_scores=RECOVERY['table_priority'](docs,today)
+ # Recover supported domestic tables even when a Betapilive fixture has no ESPN context.
+ # Existing fetch time limits, source backoff and strict pair validation remain active.
+ if hourly_odds:
+  planner=runpy.run_path(str(ROOT/'scripts/football-standings-gap-jobs.py'))['plan']
+  for key,ctx,score in planner(docs,today,dt.datetime.now(TZ),table_jobs,state):
+   table_jobs[key]=ctx;gap_scores[key]=score
  jobs=RECOVERY['ordered_jobs'](list(table_jobs.items()),gap_scores,state) if hourly_odds else sorted(table_jobs.items(),key=lambda i:(i[1]['provider']!='ESPN',i[0]))
  with concurrent.futures.ThreadPoolExecutor(max_workers=6)as pool:
   for j,(key,table,error) in enumerate(pool.map(table_fetch,jobs),1):
@@ -473,7 +479,17 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
  previous=read(previous_path) if previous_path.exists() else {}
  previous_checks=state.setdefault('previousTableChecks',{})
  prior_scores=RECOVERY['previous_targets'](docs,today,previous)
- prior_jobs=RECOVERY['prior_queue']([(k,c) for k,c in jobs if prior_scores.get(k,0)>0],previous,previous_checks,dt.datetime.now(TZ),prior_scores,4) if hourly_odds else []
+ prior_contexts={k:c for k,c in jobs if prior_scores.get(k,0)>0}
+ if hourly_odds:
+  verified_prior=runpy.run_path(str(ROOT/'scripts/football-standings-gap-jobs.py'))['prior_targets']
+  domestic_scores,domestic_contexts=verified_prior(docs,today,dt.datetime.now(TZ),state,previous)
+  for k,c in domestic_contexts.items():
+   prior_contexts.setdefault(k,c);prior_scores[k]=max(prior_scores.get(k,0),domestic_scores[k])
+  adjacent=runpy.run_path(str(ROOT/'scripts/football-standings-gap-jobs.py'))['adjacent_prior_targets']
+  adjacent_scores,adjacent_contexts=adjacent(docs,today,dt.datetime.now(TZ),state,previous)
+  for k,c in adjacent_contexts.items():
+   prior_contexts.setdefault(k,c);prior_scores[k]=max(prior_scores.get(k,0),adjacent_scores[k])
+ prior_jobs=RECOVERY['prior_queue'](list(prior_contexts.items()),previous,previous_checks,dt.datetime.now(TZ),prior_scores,4) if hourly_odds else []
  def prior_fetch(job):
   key,ctx,year=job;url='https://site.api.espn.com/apis/v2/sports/'+ctx['feed']+'/standings?season='+str(year)+'&groups=50&limit=1000'
   try:

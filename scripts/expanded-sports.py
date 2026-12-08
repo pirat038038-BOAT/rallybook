@@ -93,7 +93,7 @@ def aiscore_extract(body,sport,checked):
  return rows,{'provider':'AiScore','status':'partial' if rejected else 'ok','events':len(rows),'listedMatches':len(data),'rejected':rejected,'source':AI+'/en/today-matches/'+sport,'checkedAt':checked,'coverage':'All fixtures in the public today list, not a worldwide guarantee'}
 def aiscore_fetch(sport):
  url=AI+'/en/today-matches/'+sport;body,checked=request(url);rows,report=aiscore_extract(body,sport,checked);report['sourceHash']=hashlib.sha256(body).hexdigest()
- if sport=='badminton':
+ if sport in ('badminton','football'):
   report['matches']=len(rows)
   if url in SOURCE_ERRORS:
    report['status']='partial';report['retainedObservation']=True
@@ -170,11 +170,11 @@ def beta_fetch(sport,day,deadline=None,previous=None):
   page,data,error=result
   if error:failures.append({'page':page,'error':error})
   else:loaded[page]=data
- if sport in ('volleyball','badminton','basketball'):
+ if sport in ('football','volleyball','badminton','basketball'):
   # Serialize only this board's follow-up pages so any Retry-After observed
   # on page 2 is respected before page 3 can reserve a request. Existing
   # cache, shared 8/hour cap and backoff remain authoritative.
-  order=volleyball_followup_order(pages,previous)
+  order=volleyball_followup_order(pages,previous) if sport!='football' else list(range(2,pages+1))
   for page in order:accept_page(next_page(page))
  else:
   with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:

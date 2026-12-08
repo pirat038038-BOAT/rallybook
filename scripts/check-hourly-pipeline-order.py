@@ -61,7 +61,7 @@ def exercise(full=False,fail=(),approved=True):
         fake=SimpleNamespace(run=fake_run,TimeoutExpired=subprocess.TimeoutExpired,CalledProcessError=subprocess.CalledProcessError)
         env=SimpleNamespace(environ={'API_BASKETBALL_FREE_AND_PUBLICATION_APPROVED':'yes' if approved else 'no'})
         _,initial=lifecycle['apply'](env.environ,dt.datetime.now(dt.timezone.utc))
-        try:exec(plan,{'ROOT':root,'full':full,'subprocess':fake,'sys':sys,'dt':dt,'json':json,'os':env,'lifecycle':lifecycle,'lifecycle_rows':initial})
+        try:exec(plan,{'ROOT':root,'today':'2026-12-08','full':full,'subprocess':fake,'sys':sys,'dt':dt,'json':json,'os':env,'lifecycle':lifecycle,'lifecycle_rows':initial})
         except subprocess.CalledProcessError as e:error=pathlib.Path(e.cmd[1]).name
     return calls,error
 
@@ -72,6 +72,8 @@ for full in (False,True):
     assert error is None
     assert ('refresh-sports-daily.py' in order)==(not full)
     assert order.count('build-sports-details.py')==1
+    assert calls.count(('football-column-audit.py','--date','2026-12-08','--write'))==1
+    assert order.index('build-sports-details.py')<order.index('football-column-audit.py')<order.index('report-odds-freshness.py')
     assert order.index('bridge-daily-odds.py')<order.index('sync-volleyball-daily-odds.py')<order.index('build-sports-details.py')<order.index('report-odds-freshness.py')
     assert calls.count(('sync-volleyball-daily-odds.py',))==1
     assert calls.count(('sync-volleyball-daily-odds.py','--audit-only'))==1
@@ -84,7 +86,7 @@ for full in (False,True):
     denied,error=exercise(full,approved=False)
     assert error is None and 'backfill-basketball-retained-results.py' not in names(denied)
     assert names(denied).count('build-sports-details.py')==1
-for optional in ('backfill-basketball-retained-results.py','free-odds-supplement.py','api-football-supplement.py','api-sports-extra-probe.py','sync-volleyball-daily-odds.py','volleyball-api-standing-recovery.py','refresh-football-summaries.py'):
+for optional in ('backfill-basketball-retained-results.py','free-odds-supplement.py','api-football-supplement.py','api-sports-extra-probe.py','sync-volleyball-daily-odds.py','volleyball-api-standing-recovery.py','refresh-football-summaries.py','football-column-audit.py'):
     calls,error=exercise(fail=(optional,))
     assert error is None and names(calls)[-1]=='report-odds-freshness.py'
     if optional in ('free-odds-supplement.py','api-football-supplement.py'):assert (optional,'--collect') not in calls

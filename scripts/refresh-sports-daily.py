@@ -639,12 +639,15 @@ def badminton_duplicate_review(rows):
 
 BASKETBALL_FILL=runpy.run_path(str(ROOT/'scripts/basketball-field-recovery.py'))
 FOOTBALL_FILL=runpy.run_path(str(ROOT/'scripts/football-daily-field-recovery.py'))
+FOOTBALL_AUDIT=runpy.run_path(str(ROOT/'scripts/football-gap-audit.py'))['audit']
+FOOTBALL_QUEUE=runpy.run_path(str(ROOT/'scripts/football-recovery-queue.py'))
 def deduplicate(rows):
  # Merge only exact ordered participant names and exact kickoff, with compatible known gender.
  # League title translations cannot create an extra fixture for the same two teams.
  if any('-football-' in str(r.get('id','')) for r in rows):
   rows=copy.deepcopy(rows)
   FOOTBALL_FILL['recover'](rows)
+  for row in rows:FOOTBALL_FILL['recover_verified_competition_type'](row)
  result=[];seen={}
  for original in sorted(rows,key=lambda m:(m['provider'] in ('BWF import','SportsAPI','Badminton API'),m['provider']!='ESPN',m['id'])):
   m=copy.deepcopy(original)
@@ -783,6 +786,21 @@ def basketball_day_health(day,reports,rows):
  # responses are fresh or that all worldwide competitions are covered.
  status='unavailable' if not good else 'ok' if all(r['status']=='ok' for r in health) else 'partial'
  return status,errors,health
+
+def football_day_health(day,reports,rows):
+ # Exact requested date or actual same-day observations from a date-less board.
+ # A successful request for another date must not mark this date successful.
+ observed={r.get('provider') for r in rows if r.get('date')==day}
+ relevant=[r for r in reports if r.get('date')==day or
+           (r.get('date') is None and r.get('provider')=='AiScore')]
+ usable=[r for r in relevant if r.get('status') in ('ok','partial')
+         and not r.get('retainedObservation')
+         and (r.get('date')==day or r.get('provider') in observed)]
+ errors=[r for r in relevant if r.get('status') in ('failed','partial','deferred')
+         or r.get('retainedObservation')]
+ status=('unavailable' if not usable else 'partial' if errors or
+         {r.get('provider') for r in usable}!={'ESPN','Scores24','AiScore','Betapilive'} else 'ok')
+ return status,errors,relevant
 
 def badminton_day_health(day,reports,rows):
  # A successful board for another day or a detail request is not proof
@@ -1243,6 +1261,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  beta_prior={}
  previous_bad=state['sports'].get('badminton',{})
  ai_cooldown=badminton_public_cooldown(previous_bad.get('publicAiScoreCooldown'),now)
+ football_ai_cooldown=badminton_public_cooldown(state['sports'].get('football',{}).get('publicAiScoreCooldown'),now)
  jobs,badminton_fallback=badminton_fallback_order(jobs,today,now,ai_cooldown,previous_bad.get('sourceObservationHistory'))
  for date,hint in badminton_beta_page_history(previous_bad.get('betaPageHistory'),previous_bad.get('sources',[]),today,state.get('updatedAt') or checked).items():
   beta_prior[('badminton',date)]=hint
@@ -1258,8 +1277,9 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
   try:
    if time.monotonic()>deadline:raise TimeoutError('Deferred to next hourly update: time budget reached')
    if provider=='ai':
-    if sport=='badminton' and ai_cooldown:
-     return sport,[],{'provider':'AiScore','date':None,'status':'deferred','scope':'board','matches':0,'error':'Access denied cooldown; retry after '+ai_cooldown['retryAt'],'cooldownReason':ai_cooldown['reason']}
+    cooldown=football_ai_cooldown if sport=='football' else ai_cooldown if sport=='badminton' else None
+    if cooldown:
+     return sport,[],{'provider':'AiScore','date':None,'status':'deferred','scope':'board','matches':0,'error':'Access denied cooldown; retry after '+cooldown['retryAt'],'cooldownReason':cooldown['reason']}
     rows,report=EXPANDED['aiscore_fetch'](sport)
    elif provider=='beta':
     if sport in ('volleyball','badminton','basketball'):rows,report=EXPANDED['beta_fetch'](sport,day.isoformat(),deadline,previous=beta_prior.get((sport,day.isoformat())))
@@ -1280,7 +1300,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
      report['requestedGroup']=50
      report['coverageScope']='NCAA Division I requested; not all divisions or guaranteed complete'
    return sport,rows,report
-  except Exception as e:return sport,[],{'provider':{'ai':'AiScore','beta':'Betapilive','scores24':'Scores24','espn':'ESPN'}[provider],'date':day.isoformat() if day else None,'feed':feed,'status':badminton_public_failure_status(e) if sport=='badminton' else 'failed','error':str(e),'source':url}
+  except Exception as e:return sport,[],{'provider':{'ai':'AiScore','beta':'Betapilive','scores24':'Scores24','espn':'ESPN'}[provider],'date':day.isoformat() if day else None,'feed':feed,'status':badminton_public_failure_status(e) if sport in ('badminton','football') else 'failed','error':str(e),'source':url}
  # Reserve independent workers for optional badminton providers. They have
  # their own bounded requests and share the existing overall refresh deadline.
  # This prevents the last public board task from starving their entire window.
@@ -1365,6 +1385,19 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    for r in read(p).get('matches',[]):
     if r.get('provider')=='ESPN':football_prior_dates.setdefault(r['id'],set()).add(date)
  results['football'],football_extra=football_future_rows(results['football'],days,today,football_prior_dates)
+ # Track gaps only from recent source observations, before deduplication.
+ # Missing boards and retained stale rows cannot resolve existing queue items.
+ queue_path=ROOT/'data/football-metadata-recovery-queue.json'
+ queue_now=dt.datetime.now(TZ)
+ queue_rows=FOOTBALL_QUEUE['verified_observations'](results['football'],reports['football'],queue_now)
+ try:
+  queue_prior=read(queue_path) if queue_path.exists() else {'schema':1,'items':{}}
+  queue=FOOTBALL_QUEUE['reconcile'](queue_rows,queue_prior,queue_now.isoformat())
+  FOOTBALL_QUEUE['save_atomic'](queue_path,queue)
+  football_queue_health={'status':'updated','checkedAt':queue['checkedAt'],**queue['summary'],'recentInputRows':len(queue_rows)}
+ except (OSError,ValueError,TypeError,KeyError,AttributeError) as exc:
+  # Do not replace a malformed queue with an empty queue or block other sports.
+  football_queue_health={'status':'unavailable','errorType':type(exc).__name__}
  # Optional providers have already completed in their independent workers.
  try:badminton_calendar=read(BADMINTONAPI['CALENDAR'])
  except (OSError,ValueError):badminton_calendar={}
@@ -1390,6 +1423,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
      if prior.get('standings'):row['standings']=prior['standings']
      if sport=='football':
       FOOTBALL_FILL['fill_prior'](row,prior)
+      FOOTBALL_FILL['retain_regulation_halves'](row,prior)
      if sport=='basketball':
       BASKETBALL_FILL['fill'](row,prior)
       for field,proof in prior.get('fieldEvidence',{}).items():
@@ -1403,7 +1437,8 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
       # a gap; never overwrite current evidence with a previous observation.
      if sport=='volleyball':VOLLEYBALL_RETAIN['retain_metadata'](row,prior)
      for field in ('round','country','gender','discipline'):
-      if sport=='badminton':continue
+      # Football uses fill_prior above: do not bypass its identity and provenance checks.
+      if sport in ('badminton','football'):continue
       if sport=='volleyball' and field!='country' and isinstance(prior.get('fieldEvidence'),dict) and isinstance(prior['fieldEvidence'].get(field),dict) and prior['fieldEvidence'][field].get('provider') in ('VolleyballAPI','CEV','Lega Pallavolo Serie A','Turkish Volleyball Federation','Czech Volleyball Federation'):continue
       if sport=='basketball' and isinstance(prior.get('fieldEvidence',{}).get(field),dict) and prior['fieldEvidence'][field].get('provider')=='API-Basketball':continue
       if not row.get(field) and prior.get(field):row[field]=prior[field]
@@ -1440,11 +1475,19 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    if sport=='volleyball':
     doc['volleyballCevFinalRecovery']=VOLLEYBALL_RETAIN['apply_cev_finals'](clean,cev_finals,day.isoformat(),now)
     doc['volleyballCvfMetadataRecovery']=VOLLEYBALL_RETAIN['apply_cvf_metadata'](clean,day.isoformat(),now)
+   if sport=='football':
+    doc['connectionStatus'],doc['errors'],doc['sourceHealth']=football_day_health(day.isoformat(),reports[sport],results[sport])
    if sport=='football' and day in football_extra:
     doc['connectionStatus']='partial'
     doc['coverage']='ESPN observed upcoming fixtures only; other providers not checked for this date'
-   if sport=='football':doc['recoveredFieldEvidenceCounts']={k:sum(k in r.get('fieldEvidence',{}) and bool(r.get(k)) and not r.get('sourceConflicts') for r in clean) for k in FOOTBALL_FILL['FIELDS']}
+   if sport=='football':
+    doc['recoveredFieldEvidenceCounts']={k:sum(k in r.get('fieldEvidence',{}) and bool(r.get(k)) and not r.get('sourceConflicts') for r in clean) for k in FOOTBALL_FILL['FIELDS']}
+    audit=FOOTBALL_AUDIT(clean)
+    doc['metadataGapAudit']={k:v for k,v in audit.items() if k!='gaps'}
+    doc['metadataGapAudit'].update(rowsWithGaps=len(audit['gaps']),missingByField={k:sum(k in g['fields'] for g in audit['gaps']) for k in FOOTBALL_FILL['FIELDS']},basis='eligible stored fixture rows, including retained observations; not global coverage')
    save(path,doc);available[day.isoformat()]={'matches':len(doc['matches']),'checkedAt':checked,'connectionStatus':doc['connectionStatus']}
+   if sport=='football':
+    available[day.isoformat()]['metadataGapAudit']=doc['metadataGapAudit']
    if sport=='badminton':
     available[day.isoformat()]['duplicateReviewPairs']=doc['duplicateReview']['candidatePairs']
     available[day.isoformat()]['initialAliasReviewPairs']=doc['initialAliasReview']['uniqueReviewPairs']
@@ -1455,6 +1498,8 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
   if sport=='football':
    state['sports'][sport]['connectionStatus']=available.get(today.isoformat(),{}).get('connectionStatus','unavailable')
    if today in days:state['sports'][sport]['coverage']=read(OUT/'football'/(today.isoformat()+'.json.gz')).get('coverage',doc['coverage'])
+   state['sports'][sport]['metadataRecoveryQueue']=football_queue_health
+   state['sports'][sport]['publicAiScoreCooldown']=badminton_public_cooldown_update(old.get('publicAiScoreCooldown'),reports[sport],now)
    state['sports'][sport]['upcomingEspnObservations']=football_upcoming_observations(old.get('upcomingEspnObservations'),reports[sport],today,checked)
    if football_sample_day is not None:state['sports'][sport]['rotatingUpcomingBoard']={'date':football_sample_day.isoformat(),'horizonDays':120,'policy':'one_existing_espn_scoreboard_slot','missingBoardDemand':football_missing_boards.get(football_sample_day,0),'unresolvedSourceDemand':football_demand.get(football_sample_day,0)}
   if sport=='volleyball':

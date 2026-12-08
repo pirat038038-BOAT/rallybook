@@ -95,6 +95,9 @@ DOMESTIC_TABLES={
     ('Spain','Spain. La Liga'):'esp.1', ('Spain','Spain. Segunda Division'):'esp.2',
     ('Italy','Italy. Serie A'):'ita.1', ('Italy','Italy. Serie B'):'ita.2',
     ('France','France. Ligue 1'):'fra.1', ('Japan','Japan. J-League'):'jpn.1',
+    ('England','England. National League'):'eng.5',
+    ('Denmark','Denmark. Superliga'):'den.1',
+    ('Bolivia','Bolivia. Primera Division'):'bol.1',
 }
 DOMESTIC_ALIASES={
     'ger.1':{'Paderborn 07':'SC Paderborn 07','Bayer 04 Leverkusen':'Bayer Leverkusen','TSG 1899 Hoffenheim':'TSG Hoffenheim','Hamburger':'Hamburg SV','1. Koln':'FC Cologne','RasenBallsport Leipzig':'RB Leipzig','1. FSV Mainz 05':'Mainz'},
@@ -152,3 +155,70 @@ def domestic_standings(row,tables):
         if not a.get('teamId') or not b.get('teamId') or a['teamId']==b['teamId'] or a.get('scope')!=b.get('scope') or not a.get('season') or a['season']!=b.get('season'):continue
         candidates.append(([a,b],{'provider':'ESPN','tableKey':key,'teamIds':[a['teamId'],b['teamId']],'leagueName':table.get('leagueName'),'source':source}))
     return candidates[0] if len(candidates)==1 else None
+
+def retain_regulation_halves(row, prior):
+    """Retain explicitly verified ESPN regulation halves for the same final."""
+    if not eligible(row) or not eligible(prior) or row.get('provider')!='ESPN' or prior.get('provider')!='ESPN':
+        return False
+    if row.get('id')!=prior.get('id') or key(row)!=key(prior) or not compatible(row,prior):
+        return False
+    if row.get('status')!='completed' or prior.get('status')!='completed' or row.get('score')!=prior.get('score'):
+        return False
+    if any(str(row.get(k))!=str(prior.get(k)) for k in ('aId','bId','a','b')):
+        return False
+    if row.get('periodScoreConflict') or prior.get('periodScoreConflict'):
+        return False
+    old=prior.get('matchMetadata')
+    new=row.get('matchMetadata')
+    if not isinstance(old,dict) or not isinstance(new,dict) or new.get('regulationHalves') is not None:
+        return False
+    for m in (old,new):
+        if m.get('provider')!='ESPN' or m.get('homeAwayVerified') is not True or 'espn-football-'+str(m.get('eventId'))!=row['id']:
+            return False
+        if m.get('teamIds')!=[str(row.get('aId')),str(row.get('bId'))] or instant(m.get('start'))!=instant(row.get('start')):
+            return False
+        if not instant(m.get('checkedAt')) or not str(m.get('source','')).startswith('https://www.espn.com/'):
+            return False
+    h=old.get('regulationHalves')
+    if not isinstance(h,dict) or h.get('basis')!='ESPN explicit period IDs, regulation final' or h.get('periods')!=[1,2]:
+        return False
+    sides=h.get('scores')
+    if not isinstance(sides,list) or len(sides)!=2 or any(not isinstance(p,list) or len(p)!=2 or any(type(v)!=int or v<0 for v in p) for p in sides):
+        return False
+    if [str(sum(p)) for p in sides]!=[str(v) for v in row['score']]:
+        return False
+    evidence=old.get('regulationHalvesEvidence')
+    if evidence is None:
+        evidence={'provider':'ESPN','source':old['source'],'checkedAt':old['checkedAt'],'sourceMatchId':row['id']}
+    if not valid_evidence(evidence) or evidence['provider']!='ESPN' or evidence['sourceMatchId']!=row['id']:
+        return False
+    new['regulationHalves']=copy.deepcopy(h)
+    new['regulationHalvesEvidence']=copy.deepcopy(evidence)
+    return True
+
+def recover_verified_competition_type(row):
+    """Recover only explicit sport/team and reviewed men's domestic scope."""
+    if not eligible(row) or pending_espn_fixture(row):
+        return 0
+    evidence=proof(row,'discipline')
+    if not evidence:
+        return 0
+    n=0
+    if not row.get('discipline'):
+        row['discipline']='teams'
+        row.setdefault('fieldEvidence',{})['discipline']={**evidence,'basis':'verified football fixture with two distinct teams'}
+        n+=1
+    if row.get('gender') or row.get('discipline')!='teams':
+        return n
+    code=DOMESTIC_TABLES.get((row.get('country'),row.get('competition')))
+    if row.get('provider')=='Betapilive' and row.get('countryBasis')=='league' and code:
+        # Exact reviewed competition mapping, not an assumption that all football is male.
+        # Explicit contradictory team labels block the mapping.
+        if re.search(r"\b(?:women(?:s)?|female|ladies|mixed|girls|u[ -]?\d{2}|youth|reserve(?:s)?)\b|\(w\)",' '.join(str(row.get(k) or '') for k in ('a','b')),re.I):
+            return n
+        gender_proof=proof(row,'gender')
+        if gender_proof:
+            row['gender']='men'
+            row.setdefault('fieldEvidence',{})['gender']={**gender_proof,'basis':'reviewed exact domestic league mapping','leagueCode':code}
+            n+=1
+    return n
