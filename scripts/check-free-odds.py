@@ -3499,3 +3499,26 @@ assert priority(pdoc,pt+dt.timedelta(hours=2))['queue'][0]['horizon']=='today'
 assert priority(pdoc,pt-dt.timedelta(seconds=1)) is None
 assert report['networkRequests']==0 and report['automaticPromotion'] is False
 print('PASS football priority report separates missing and supplemental work and ages across Bangkok midnight')
+
+# Seven retained Dec 8 fixtures: exact opponent, kickoff and league scope;
+# no generalized suffix removal, no automatic merge of duplicate IDs.
+for i,(league,h,a,competition,x,y,kick,country) in enumerate([
+ ('Jamaica Premier League','Racing United FC','Cavalier','Jamaica. National Premier League','Racing United','Cavalier','01:00','JM'),
+ ('Indonesia Liga Nusantara','Persikotas Nusantara FC','Persikota Tangerang','Indonesia. Liga Nusantara (First stage)','Persikotas Nusantara','Persikota Tangerang','08:30','ID'),
+ ('Indonesia Liga Nusantara','Batavia FC','Persekat Kabupaten Tegal','Indonesia. Liga Nusantara (First stage)','Batavia','Persekat Kabupaten Tegal','08:30','ID'),
+ ('Azerbaijan Division 1','Baku Sporting FC','Zaqatala','Azerbaijan. Division 1','Baku Sporting','Zaqatala','10:00','AZ'),
+ ('Saudi Arabia Division 1','Al Raed','Al-Bukayriyah FC','Saudi Arabia. Division 1','Al-Raed','Al-Bukayriyah','12:15','SA'),
+ ('Rwanda National League','Etincelles','Rwanda Police FC','Rwanda. National League','Etincelles','Rwanda Police','13:00','RW'),
+ ('England National League North','Macclesfield FC','Marine','England. National League North','Macclesfield','Marine','19:45','England'),
+]):
+ m13=dict(id='v13-source-'+str(i),home=h,away=a,league=league,kickoff_utc='2026-12-08T'+kick+':00Z',country=country,gender='men')
+ r13=dict(id='betapilive-football-v13-'+str(i),a=x,b=y,competition=competition,start=m13['kickoff_utc'],country=country,gender='men')
+ def b13(rows,source=m13):return M['resolve_board']([source],rows,'football',{})[1].get(source['id'])
+ assert b13([r13])['id']==r13['id'],league
+ assert b13([{**r13,'a':y,'b':x}])['_movioddsReversed'] is True
+ assert not b13([r13,{**r13,'id':'scores24-football-v13-'+str(i)}])
+ for wrong in ({'competition':'Other League'},{'a':x+' U21'},{'b':y+' II'},{'gender':'women'},{'country':'Brazil'},{'kickoffConfirmed':False},{'sourceConflicts':['test']},{'start':(M['instant'](r13['start'])+dt.timedelta(minutes=2)).isoformat()}):
+  assert not b13([{**r13,**wrong}]),(league,wrong)
+ assert M['team_key']('Unknown FC','football',M['league_key'](league,'football'))!=M['team_key']('Unknown','football',M['league_key'](league,'football'))
+ assert M['team_key'](h if h.endswith(' FC') else a,'football','unrelatedleague')!=M['team_key'](x if h.endswith(' FC') else y,'football','unrelatedleague')
+print('PASS seven exact retained football identities with scoped FC aliases and negative controls')

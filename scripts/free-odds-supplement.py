@@ -932,6 +932,19 @@ for _scope,_groups in {
 }.items():
  TEAM_ALIASES['football'].setdefault(_scope,[]).extend(_groups)
 
+# Dec 8 retained exact-kickoff review: one candidate, same league and
+# identical opponent, with only a terminal FC difference on the other team.
+# Explicit scoped pairs only; no global FC stripping or fuzzy auto-binding.
+for _scope,_groups in {
+ 'jamaicapremierleague':[('Racing United FC','Racing United')],
+ 'indonesialiganusantara':[('Persikotas Nusantara FC','Persikotas Nusantara'),('Batavia FC','Batavia')],
+ 'azerbaijandivision1':[('Baku Sporting FC','Baku Sporting')],
+ 'saudiarabiadivision1':[('Al-Bukayriyah FC','Al-Bukayriyah')],
+ 'rwandanationalleague':[('Rwanda Police FC','Rwanda Police')],
+ 'englandnationalleaguenorth':[('Macclesfield FC','Macclesfield')],
+}.items():
+ TEAM_ALIASES['football'].setdefault(_scope,[]).extend(_groups)
+
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.
