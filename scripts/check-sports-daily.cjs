@@ -641,3 +641,18 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
   console.log('BASKETBALL_SUPPLEMENTAL_METADATA_PREVIEW '+JSON.stringify({date:day,rows:rows.length,before:count(rows),after:count(after)}));
  }
 }
+
+
+{
+ const m={id:'mo-basketball-123-0123456789abcdef',sourceMatchId:'123',provider:'MoviOdds',supplemental:true,date:'2026-12-08',start:'2026-12-08T13:00:00Z',checkedAt:'2026-12-08T10:00:00Z',competition:'NBA',a:'Alpha',b:'Beta'};
+ const a={provider:'ESPN',basis:'latest_verified_table',teamId:'1',rank:3,wins:6,losses:4},b={...a,teamId:'2',rank:5};
+ const q={sourceMatchId:m.sourceMatchId,date:m.date,start:m.start,checkedAt:m.checkedAt,competition:m.competition,names:[m.a,m.b],basis:'exact_native_league_and_two_official_team_names',standings:[a,b],previous:[{rank:2},null]};
+ const doc={basketballSupplementalStandings:{[m.id]:q}};
+ const p=S.basketballOverlayStandings(m,doc);
+ assert.equal(p.standings[0].rank,3);assert.equal(p.form.previous[0].rank,2);
+ assert.equal(S.basketballOverlayStandings({...m,a:'Other'},doc),null);
+ assert.equal(S.basketballOverlayStandings({...m,checkedAt:'different'},doc),null);
+ assert.equal(S.basketballOverlayStandings({...m,sourceConflicts:true},doc),null);
+ assert.equal(S.basketballOverlayStandings({...m,standings:[{rank:9},null]},doc).standings[0].rank,9);
+ console.log('PASS basketball supplemental standing projection binds source ID, date, team names and observation timestamp');
+}
