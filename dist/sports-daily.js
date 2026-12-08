@@ -710,7 +710,7 @@ function footballProviderStandings(row,doc){
 }
 function basketballOverlayStandings(row,doc){
  const q=doc?.basketballSupplementalStandings?.[row.id];
- if(!q||row.provider!=='MoviOdds'||row.supplemental!==true||row.sourceConflicts||q.basis!=='exact_native_league_and_two_official_team_names'||q.sourceMatchId!==row.sourceMatchId||q.date!==row.date||q.start!==row.start||q.checkedAt!==row.checkedAt||q.competition!==row.competition||q.names?.[0]!==row.a||q.names?.[1]!==row.b||!Array.isArray(q.standings)||q.standings.length!==2||!q.standings.every(s=>s?.provider==='ESPN'&&s.basis==='latest_verified_table'&&Number.isSafeInteger(s.rank)&&s.rank>0)||q.standings[0].teamId===q.standings[1].teamId)return null;
+ if(!q||row.provider!=='MoviOdds'||row.supplemental!==true||row.sourceConflicts||q.basis!=='exact_native_league_and_two_official_team_names'||q.sourceMatchId!==row.sourceMatchId||q.date!==row.date||q.start!==row.start||q.checkedAt!==row.checkedAt||q.competition!==row.competition||q.names?.[0]!==row.a||q.names?.[1]!==row.b||!Array.isArray(q.standings)||q.standings.length!==2||!q.standings.every(s=>s?.provider==='ESPN'&&s.basis==='latest_verified_table'&&((Number.isSafeInteger(s.rank)&&s.rank>0)||(s.rank==null&&basketballWinRate({standings:[s]},0)?.scope==='season')))||q.standings[0].teamId===q.standings[1].teamId)return null;
  return {standings:q.standings.map((s,i)=>row.standings?.[i]||s),form:{previous:q.previous}};
 }
 function footballOverlayStandings(row,doc){
