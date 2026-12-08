@@ -92,7 +92,7 @@ class Standings(unittest.TestCase):
    d=pathlib.Path(tmp);p=S['path'](d,'12','2026-2027')
    S['store'](d,P,[[a,b]],T)
    original=S['M']['read'](p,{})
-   for i,rows in enumerate(([[a]],[[a,b,b]],[[a,dict(b,position=None)]],[[a,dict(b,games={})]],[[a,b],None]),1):
+   for i,rows in enumerate(([[a]],[[a],[dict(b,group={'name':'Other Group'}),dict(b,group={'name':'Other Group'})]],[[a,dict(b,position=None)]],[[a,dict(b,games={})]],[[a,b],None]),1):
     stamp=T+dt.timedelta(hours=6*i)
     self.assertEqual(S['store'](d,P,rows,stamp)['status'],'partial_retained')
     saved=S['M']['read'](p,{})
