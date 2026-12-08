@@ -113,3 +113,9 @@ assert(marketHtml.includes('66.67% (2/3)')&&marketHtml.includes('รายงา
 assert(Q.marketReviewHtml(marketReview,'2026-12-09').includes('ยังไม่มีผลตรวจสำหรับวันที่เลือก'));
 assert(Q.marketReviewHtml(null,'2026-12-08').includes('ยังไม่มีรายงาน'));
 console.log('PASS: market review reasons, stale warning, escaped quarantine and date filtering');
+
+const rankDaily={eligible:2,rankA:1,pointsA:1,rankB:0,pointsB:0,both:0,conflictingIds:1};
+const rankHtml=Q.qualityHtml({...doc,dailyRankCoverage:{basis:'exact_daily_rank_projection',today:rankDaily,days:{'2026-12-08':rankDaily}}});
+assert(rankHtml.includes('อันดับโลก / คะแนนสะสม A/B บนหน้ารายวันจริง')&&rankHtml.includes('50.00% (1/2)')&&rankHtml.includes('ID ขัดแย้ง 1'));
+assert(!Q.qualityHtml({...doc,dailyRankCoverage:{basis:'exact_daily_rank_projection',today:{...rankDaily,eligible:0,rankA:0,pointsA:0},days:{}}}).includes('NaN'));
+console.log('PASS: daily projection coverage panel and empty denominator');
