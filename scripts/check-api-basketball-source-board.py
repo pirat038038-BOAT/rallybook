@@ -141,6 +141,31 @@ class SourceBoard(unittest.TestCase):
   self.assertEqual(sum(r['completedRows'] for r in priority),4)
   self.assertEqual(sum(r['completeRows'] for r in priority),1)
   self.assertNotIn('unrecognized',str(priority))
+ def test_beta_board_blocker_audit(self):
+  mod=runpy.run_path(str(ROOT/'scripts/audit-basketball-canonical-coverage.py'))
+  check=mod['beta_board_blockers']
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp)/'dist';p=d/'sports-daily'/'index.json'
+   report={'provider':'Betapilive','date':DAY,'status':'failed','error':'Conservative source request budget reached; deferred to next hour'}
+   board={'lastAttemptAt':STAMP.isoformat(),'sources':[report]}
+   B['M']['save'](p,{'sports':{'basketball':board}})
+   before=p.read_bytes()
+   result=check(d,STAMP,[DAY])
+   self.assertEqual(result['days'][0]['status'],'shared_hourly_budget')
+   self.assertIsNone(result['days'][0]['candidateSourceRows'])
+   self.assertEqual(p.read_bytes(),before)
+   self.assertEqual(check(d,STAMP+dt.timedelta(hours=4),[DAY])['days'][0]['status'],'attempt_unavailable')
+   self.assertEqual(check(d,STAMP-dt.timedelta(seconds=1),[DAY])['days'][0]['status'],'attempt_unavailable')
+   report.update(status='ok',periodEvidence={'scope':'accepted_completed_board_rows','completedRows':5,'candidateRows':2,'noCandidateRows':3})
+   B['M']['save'](p,{'sports':{'basketball':board}})
+   result=check(d,STAMP,[DAY])
+   self.assertEqual(result['days'][0],{'date':DAY,'status':'schema_review_needed','completedSourceRows':5,'candidateSourceRows':2})
+   report['periodEvidence']['noCandidateRows']=4
+   B['M']['save'](p,{'sports':{'basketball':board}})
+   self.assertEqual(check(d,STAMP,[DAY])['days'][0]['status'],'period_evidence_unavailable')
+   board['sources'].append(copy.deepcopy(report))
+   B['M']['save'](p,{'sports':{'basketball':board}})
+   self.assertEqual(check(d,STAMP,[DAY])['days'][0]['status'],'ambiguous_board_attempt')
  def test_actual_canonical_coverage_audit(self):
   audit=runpy.run_path(str(ROOT/'scripts/audit-basketball-canonical-coverage.py'))['audit']
   with tempfile.TemporaryDirectory() as tmp:
