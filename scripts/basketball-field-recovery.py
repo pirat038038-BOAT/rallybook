@@ -41,6 +41,28 @@ def exact(a,b):
     if any(a.get(k) and b.get(k) and a[k]!=b[k] for k in ('gender','discipline')):return False
     return True
 
+def exact_live_fallback(target,source,stamp=None):
+    """Accept a newer observed live state, never infer one from kickoff."""
+    if not exact(target,source) or target.get('provider')==source.get('provider'):return False
+    if target.get('status')!='scheduled' or target.get('score') not in (None,[],[None,None]) or target.get('winner') is not None:return False
+    if source.get('status')!='live' or source.get('winner') is not None:return False
+    if any(r.get(k) for r in (target,source) for k in ('sourceConflicts','periodScoreConflict','halfScoreConflict')):return False
+    for row in (target,source):
+        provider=row.get('provider')
+        prefix={'ESPN':'espn','Scores24':'scores24','AiScore':'aiscore','Betapilive':'betapilive'}.get(provider)
+        host={'ESPN':'www.espn.com','Scores24':'scores24.live','AiScore':'www.aiscore.com','Betapilive':'stats.betapilive.com'}.get(provider)
+        url=row.get('source');mid=row.get('id')
+        if not prefix or not isinstance(mid,str) or not mid.startswith(prefix+'-basketball-') or not isinstance(url,str) or not url.startswith('https://'+host+'/'):return False
+        ids=[row.get('aId'),row.get('bId')]
+        if any(not isinstance(v,(str,int)) or isinstance(v,bool) or not str(v).strip() for v in ids) or str(ids[0])==str(ids[1]):return False
+    score=source.get('score')
+    if not isinstance(score,list) or len(score)!=2 or any(points(v) is None for v in score):return False
+    old=instant(target.get('checkedAt'));new=instant(source.get('checkedAt'));start=instant(source.get('start'))
+    now=stamp or dt.datetime.now(dt.timezone.utc)
+    if not old or not new or not start or not start<=new<=now or new<=old:return False
+    # A historic cached live row is not a current live observation.
+    return 0<=(now-new).total_seconds()<=3600
+
 def stale_same_source_observation(prior,row):
     """Reject strictly older cached observations for the same exact fixture.
     Fresh reschedules and newer explicit source corrections remain eligible.
