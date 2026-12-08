@@ -164,7 +164,7 @@ def basketball_board_target(m,candidates):
 def basketball_bound_result_fields(row,m,reverse,now):
  # Only recover reconciled final periods and verified regulation halves.
  # Keep canonical identity, status, final score and observation time.
- if row.get('provider')=='Scores24':return []
+ if row.get('provider')=='Scores24' or basketball_board_target(m,[row])!=(row,reverse):return []
  import copy
  source=copy.deepcopy(m)
  if reverse:
@@ -186,6 +186,7 @@ def basketball_bound_result_fields(row,m,reverse,now):
  fields=[k for k in ('periodScores','halfScores') if k in changed]
  for k in fields:
   row[k]=trial[k];row.setdefault('fieldEvidence',{})[k]=trial['fieldEvidence'][k]
+  if k=='periodScores' and reverse:row['fieldEvidence'][k]['sourceSidesReversed']=True
  if 'halfScores' in fields:row['halfScoreBasis']=trial['halfScoreBasis']
  return fields
 
