@@ -4,6 +4,8 @@ Only use the documented transfers API for display. No scraping, no automatic
 historical retention of Volleybox records. Other imports require rights.
 """
 import json
+import math
+from email.utils import parsedate_to_datetime
 import sqlite3
 import time
 from urllib.parse import urlencode
@@ -129,12 +131,41 @@ def initialize(conn: sqlite3.Connection) -> None:
     conn.execute("PRAGMA foreign_keys=ON")
     conn.executescript("BEGIN;\n" + SCHEMA + "\nCOMMIT;")
 
+def access_cooldown(headers, now_wall=None):
+    """Honor server Retry-After without reducing the local minimum."""
+    value = headers.get("Retry-After") if headers is not None else None
+    if not isinstance(value, str) or not value.strip() or len(value)>128:
+        return ACCESS_COOLDOWN_SECONDS
+    value = value.strip()
+    try:
+        if value.isascii() and value.isdecimal():
+            delay = int(value)
+        else:
+            stamp = parsedate_to_datetime(value)
+            if stamp.tzinfo is None:
+                return ACCESS_COOLDOWN_SECONDS
+            delay = math.ceil(stamp.timestamp() - (time.time() if now_wall is None else now_wall))
+        return max(ACCESS_COOLDOWN_SECONDS, delay)
+    except (ValueError, TypeError, OverflowError):
+        return ACCESS_COOLDOWN_SECONDS
+
 class TransferPreview:
     """Process-local five-minute cache; response shape intentionally unverified."""
     def __init__(self, timeout=15):
         self.timeout = timeout
         self._cache = {}
         self._blocked_until = 0
+        self._last_access_code = None
+
+    def health(self):
+        """Aggregate process-local health; no transfer payload or query identifiers."""
+        now = time.monotonic()
+        remaining = max(0, math.ceil(self._blocked_until - now))
+        return {"status": "cooldown" if remaining else "available_to_try",
+                "retryAfterSeconds": remaining,
+                "lastAccessErrorCode": self._last_access_code,
+                "freshCacheEntries": sum(now-v[0] < CACHE_SECONDS for v in self._cache.values()),
+                "scope": "process_local_not_provider_availability"}
 
     def fetch(self, gender, limit=20, leagues=()):
         if gender not in ("M", "W"):
@@ -167,7 +198,8 @@ class TransferPreview:
                 raw = response.read(MAX_BYTES + 1)
         except HTTPError as exc:
             if exc.code in (401, 403, 429) or 300 <= exc.code < 400:
-                self._blocked_until = time.monotonic() + ACCESS_COOLDOWN_SECONDS
+                self._blocked_until = time.monotonic() + access_cooldown(exc.headers)
+                self._last_access_code = exc.code
             raise
         if len(raw) > MAX_BYTES:
             raise ValueError("Response too large")
