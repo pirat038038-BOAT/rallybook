@@ -23,6 +23,7 @@ on:
   pull_request:
     paths:
       - 'scripts/badminton-parse-detail-probe.py'
+      - 'scripts/badminton-parse-match-staging.py'
       - 'scripts/badminton-parse-budget.py'
       - 'scripts/badminton-parse-health.py'
       - 'scripts/badminton-parse-local-worker.py'
@@ -37,6 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 scripts/badminton-parse-detail-probe.py --self-test
+      - run: python3 scripts/badminton-parse-match-staging.py --self-test
       - run: python3 scripts/badminton-parse-budget.py --self-test
       - run: python3 scripts/badminton-parse-health.py --self-test
       - run: python3 scripts/badminton-parse-local-worker.py --self-test
