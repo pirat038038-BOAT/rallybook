@@ -300,6 +300,46 @@ def coverage_groups(matches,today):
    result[scope][kind]=[dict(label=k[0],country=k[1],**stats(rs)) for k,rs in sorted(buckets.items(),key=lambda kv:(-len(kv[1]),kv[0]))]
  return result
 
+def market_review(report,generated_at,today):
+ # This is a source-attempt audit, not a count of currently missing prices.
+ now=timestamp(generated_at)
+ if not isinstance(report,dict):return None
+ stamp=timestamp(report.get('checkedAt'))
+ if now is None or stamp is None or stamp>now:return None
+ health=report.get('exactMarketBatchHealth')
+ bad=health.get('badminton') if isinstance(health,dict) else None
+ if not isinstance(bad,dict):return None
+ scope=bad.get('fixtureScope')
+ dates=scope.get('dates') if isinstance(scope,dict) and scope.get('policy')=='unique_archive_rows_per_day_not_complete_price_coverage' else None
+ if not isinstance(dates,dict):return None
+ days={}
+ for day,entry in sorted(dates.items()):
+  try:date=dt.date.fromisoformat(day)
+  except (TypeError,ValueError):continue
+  if not 0<=(date-dt.date.fromisoformat(today)).days<=7 or not isinstance(entry,dict):continue
+  raw=entry.get('byStatus')
+  if not isinstance(raw,dict):continue
+  groups={}
+  for status in ('scheduled','live','other'):
+   v=raw.get(status)
+   if not isinstance(v,dict):continue
+   count=v.get('fixtures');targeted=v.get('withExactTarget');reasons=v.get('reasonCounts')
+   if type(count) is not int or type(targeted) is not int or not 0<=targeted<=count or not isinstance(reasons,dict) or any(not isinstance(k,str) or type(n) is not int or n<0 for k,n in reasons.items()) or sum(reasons.values())!=count or targeted!=count-reasons.get('not_targeted',0):continue
+   groups[status]={'fixtures':count,'withExactTarget':targeted,'reasonCounts':reasons}
+  if groups:days[day]=groups
+ q=bad.get('identityQuarantine')
+ quarantine=None
+ if isinstance(q,dict) and q.get('basis')=='local_identity_conflict_no_request' and all(type(q.get(k)) is int and q[k]>=0 for k in ('blockedSlugs','affectedFixtures')) and isinstance(q.get('details'),list):
+  quarantine={k:q[k] for k in ('blockedSlugs','affectedFixtures','basis')}
+  quarantine['details']=[]
+  for item in q['details'][:50]:
+   if not isinstance(item,dict) or not isinstance(item.get('slug'),str) or type(item.get('fixtureCount')) is not int or item['fixtureCount']<0:continue
+   examples=[]
+   for row in item.get('fixtures',[])[:10] if isinstance(item.get('fixtures'),list) else []:
+    if isinstance(row,dict) and isinstance(row.get('id'),str) and isinstance(row.get('date'),str):examples.append({'id':row['id'],'date':row['date']})
+   quarantine['details'].append({'slug':item['slug'],'fixtureCount':item['fixtureCount'],'fixtures':examples})
+ return {'checkedAt':stamp.isoformat(),'stale':now-stamp>dt.timedelta(hours=1),'days':days,'quarantine':quarantine,'basis':'source_attempt_audit_not_current_price_coverage'}
+
 SOURCE_NAMES=('Scores24','Betapilive','AiScore','SportsAPI','Badminton API','BWF import')
 SOURCE_STATES=('ok','partial','failed','deferred','not_configured','retained')
 def source_performance(index,generated_at,previous=None):

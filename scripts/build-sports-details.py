@@ -197,6 +197,9 @@ def build():
    try:source_index=json.loads((ROOT/'dist/sports-daily/index.json').read_text(encoding='utf-8'))
    except (OSError,ValueError,TypeError):source_index=None
    quality_doc['sourcePerformance']=quality['source_performance'](source_index,now,previous_quality)
+   try:market_report=json.loads((ROOT/'dist/sports-daily/enrichment-health.json').read_text(encoding='utf-8'))
+   except (OSError,ValueError,TypeError):market_report=None
+   quality_doc['marketReview']=quality['market_review'](market_report,now,quality_doc['asOf'])
    save(quality_path,quality_doc)
   if sport != 'badminton':
    form = runpy.run_path(str(ROOT/'scripts/team-match-form.py'))

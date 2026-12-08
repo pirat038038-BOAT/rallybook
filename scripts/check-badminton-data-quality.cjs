@@ -107,3 +107,9 @@ assert(Q.sourcePerformanceHtml(sourcePerf,'totals').includes('รวมผลต
 assert(!Q.sourcePerformanceHtml({...sourcePerf,latest:{P:{ok:0,partial:0,failed:0,deferred:9,not_configured:1,retained:0}}}).includes('NaN'));
 assert(Q.sourcePerformanceHtml(null).includes('ยังไม่มีรายงาน'));
 console.log('PASS: source scope performance denominators and honest empty-state rendering');
+const marketReview={basis:'source_attempt_audit_not_current_price_coverage',checkedAt:'2026-12-08T12:00:00+07:00',stale:true,days:{'2026-12-08':{scheduled:{fixtures:3,withExactTarget:2,reasonCounts:{ambiguous_identity:2,not_targeted:1}}}},quarantine:{blockedSlugs:1,affectedFixtures:2,details:[{slug:'<bad>',fixtureCount:2,fixtures:[{id:'x',date:'2026-12-08'}]}]}};
+const marketHtml=Q.marketReviewHtml(marketReview,'2026-12-08');
+assert(marketHtml.includes('66.67% (2/3)')&&marketHtml.includes('รายงานเก่ากว่า 1 ชั่วโมง')&&marketHtml.includes('&lt;bad&gt;')&&marketHtml.includes('id=x'));
+assert(Q.marketReviewHtml(marketReview,'2026-12-09').includes('ยังไม่มีผลตรวจสำหรับวันที่เลือก'));
+assert(Q.marketReviewHtml(null,'2026-12-08').includes('ยังไม่มีรายงาน'));
+console.log('PASS: market review reasons, stale warning, escaped quarantine and date filtering');
