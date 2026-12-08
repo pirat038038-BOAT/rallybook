@@ -6,6 +6,8 @@ on:
       - 'scripts/badminton-wikidata-catalog.py'
       - 'scripts/badminton-wikidata-catalog-import.py'
       - 'scripts/badminton-wikidata-scheduled.py'
+      - 'scripts/badminton-wikidata-profile-batch.py'
+      - 'scripts/badminton-wikidata-profile-queue.py'
       - '.github/workflows/badminton-free-candidate-inventory.yml'
 permissions:
   contents: read
@@ -23,6 +25,7 @@ jobs:
       - run: python3 scripts/badminton-wikidata-catalog.py --self-test
       - run: python3 scripts/badminton-wikidata-catalog-import.py
       - run: python3 scripts/badminton-wikidata-scheduled.py --self-test
+      - run: python3 scripts/badminton-wikidata-profile-batch.py
   live:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: offline
