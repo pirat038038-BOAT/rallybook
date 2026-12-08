@@ -44,4 +44,32 @@ class Directory(unittest.TestCase):
    retained=T['M']['read'](T['path'](d,'12','2026-2027'),{})
    self.assertEqual(retained['teams'],doc['teams'])
    self.assertEqual(retained['checkedAt'],doc['checkedAt'])
+ def test_partial_directory_retention(self):
+  g={'league':{'id':12,'season':'2026-2027'}}
+  rows=[{'id':1,'name':'Alpha'},{'id':2,'name':'Beta'}]
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp);p=T['path'](d,'12','2026-2027')
+   T['store'](d,P,rows,NOW)
+   prior=T['M']['read'](p,{})
+   t=NOW+dt.timedelta(days=7)
+   result=T['store'](d,P,[rows[0],{'id':True,'name':'Invalid'}],t)
+   self.assertEqual(result['status'],'partial_retained')
+   current=T['M']['read'](p,{})
+   self.assertEqual(current['teams'],prior['teams'])
+   self.assertEqual(current['checkedAt'],prior['checkedAt'])
+   self.assertEqual(current['attemptedAt'],t.isoformat())
+   self.assertIsNone(T['choose'](d,[g],t+dt.timedelta(hours=23)))
+   self.assertEqual(T['choose'](d,[g],t+dt.timedelta(days=1)),P)
+   t+=dt.timedelta(days=1)
+   self.assertEqual(T['store'](d,P,[rows[0]],t)['status'],'partial_retained')
+   self.assertEqual(T['M']['read'](p,{})['checkedAt'],prior['checkedAt'])
+   t+=dt.timedelta(days=1)
+   self.assertEqual(T['store'](d,P,rows+[{'id':3,'name':'Gamma'}],t)['status'],'ok')
+   self.assertEqual(len(T['M']['read'](p,{})['teams']),3)
+   self.assertEqual(T['M']['read'](p,{})['checkedAt'],t.isoformat())
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp);p=T['path'](d,'12','2026-2027')
+   self.assertEqual(T['store'](d,P,[rows[0],{'id':False,'name':'Bad'}],NOW)['status'],'partial')
+   self.assertEqual(len(T['M']['read'](p,{})['teams']),1)
+   self.assertEqual(T['choose'](d,[g],NOW+dt.timedelta(days=1)),P)
 if __name__=='__main__':unittest.main(verbosity=2)
