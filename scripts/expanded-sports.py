@@ -138,7 +138,7 @@ def beta_normalize(game,stage,sport,checked):
  if game['sportId']!=SPORT_IDS[sport]:raise ValueError('Wrong sport')
  a,b=game['home'],game['away']
  if not a.get('id') or not b.get('id') or a['id']==b['id'] or not a.get('title') or not b.get('title'):raise ValueError('Unverified A/B identity')
- if sport in ('badminton','volleyball'):
+ if sport in ('badminton','volleyball','basketball'):
   if not isinstance(game.get('id'),str) or not game['id'].strip() or not isinstance(game.get('slug'),str) or not game['slug'].strip():raise ValueError('Unverified '+sport+' match identity')
   for side in (a,b):
    if not isinstance(side.get('id'),(str,int)) or isinstance(side['id'],bool) or not str(side['id']).strip() or not isinstance(side.get('title'),str) or side['title'].strip().casefold() in ('','unknown','n/a','-','tbd','tba','null','none','bye','ไม่ระบุ','ไม่มีข้อมูล'):raise ValueError('Unverified '+sport+' participant')
@@ -258,6 +258,12 @@ def beta_fetch(sport,day,deadline=None,previous=None):
       else:volleyball_observations.pop(ident,None)
     except (KeyError,TypeError,ValueError,AttributeError,OverflowError,OSError) as e:
      if sport not in ('badminton','volleyball','basketball') and isinstance(e,(AttributeError,OverflowError,OSError)):raise
+     # A malformed duplicate may contradict an accepted native event.
+     # Keep the ID quarantined throughout this observation, not across
+     # future clean boards; retain all independently valid fixtures.
+     if sport=='basketball' and isinstance(game,dict) and isinstance(game.get('id'),str) and game['id'].strip():
+      ident='betapilive-basketball-'+game['id']
+      rows.pop(ident,None);basketball_observations.pop(ident,None);conflicts.add(ident)
      rejected.append({'id':str(game.get('id')) if isinstance(game,dict) else '', 'error':str(e)})
  for url,error in list(SOURCE_ERRORS.items()):
   if url==base or url.startswith(base+'?'):failures.append({'source':url,'error':error})
