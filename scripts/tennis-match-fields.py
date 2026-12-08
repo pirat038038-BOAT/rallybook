@@ -285,25 +285,34 @@ def apply_doubles_rankings(doc,directory,today):
                  if g in ('men','women','mixed')}
         teams=[bound_team_members(doc['players'].get(key,{})) for key in keys]
         urls=[canonical_profile_url(p.get('url')) for team in teams for p in team]
-        if len(genders)!=1 or not genders<={'men','women'} or proof.get('catalogueTournamentConflict') or len(urls)!=4 or len(set(urls))!=4 or len(set(keys))!=2:
+        if len(genders)!=1 or not genders<={'men','women','mixed'} or proof.get('catalogueTournamentConflict') or len(urls)!=4 or len(set(urls))!=4 or len(set(keys))!=2:
             blocked.update(keys);continue
         gender=next(iter(genders))
-        if any(p.get('gender') not in (None,'','unconfirmed',gender) for team in teams for p in team):
-            blocked.update(keys);continue
-        candidates.append((keys,week,gender,teams))
+        # Mixed teams require explicit four-profile composition proof. Each
+        # member then uses their own gender's same-week doubles publication.
+        if gender=='mixed':
+            if doubles_type_gender(doc,row)!='mixed':
+                blocked.update(keys);continue
+            verified=proof['doublesTypeEvidence']['teams']
+            member_genders=[[p['gender'] for p in team] for team in verified]
+        else:
+            if any(p.get('gender') not in (None,'','unconfirmed',gender) for team in teams for p in team):
+                blocked.update(keys);continue
+            member_genders=[[gender,gender],[gender,gender]]
+        candidates.append((keys,week,member_genders,teams))
     proposals=collections.defaultdict(list)
-    for keys,week,gender,teams in candidates:
+    for keys,week,member_genders,teams in candidates:
         if any(key in blocked or len(uses[key])!=1 for key in keys):continue
         if week not in cache:
             cache[week]={g:table for g,table in weekly_publications(directory,week,'doubles').items()
                 if exact_rank_publication_source(table['source'],week,g,'doubles')}
         tables=cache[week]
-        if gender not in tables:continue
-        table=tables[gender]
-        if any(p['url'].rstrip('/')+'/' in other['players'] for team in teams for p in team for g,other in tables.items() if g!=gender):
+        if any(p['url'].rstrip('/')+'/' in other['players'] for team,genders in zip(teams,member_genders) for p,gender in zip(team,genders) for g,other in tables.items() if g!=gender):
             continue
-        for key,team in zip(keys,teams):
-            for i,p in enumerate(team):
+        for key,team,genders in zip(keys,teams,member_genders):
+            for i,(p,gender) in enumerate(zip(team,genders)):
+                table=tables.get(gender)
+                if not table:continue
                 entry=table['players'].get(canonical_profile_url(p.get('url')))
                 rank=entry.get('rank') if isinstance(entry,dict) else None
                 if type(rank) is not int or rank<=0:continue
@@ -469,7 +478,7 @@ def apply_doubles_type(doc,directory,today):
         if len(teams)==2 and len(set(all_urls))==4:
             genders=[sorted(m['gender'] for m in team) for team in teams]
             gender='men' if genders==[['men','men']]*2 else 'women' if genders==[['women','women']]*2 else 'mixed' if genders==[['men','women']]*2 else None
-            if gender and declared not in ('men','women','mixed') and doc['events'].get(row[2],{}).get('gender') not in ('men','women','mixed') and not evidence.get('catalogueTournamentConflict'):
+            if gender and ((declared not in ('men','women','mixed') and doc['events'].get(row[2],{}).get('gender') not in ('men','women','mixed')) or (gender=='mixed' and declared=='mixed' and all(g in (None,'','unconfirmed','mixed') for g in (row[15],doc['events'].get(row[2],{}).get('gender'),(evidence.get('catalogueTournament') or {}).get('gender'))))) and not evidence.get('catalogueTournamentConflict'):
                 new={'gender':gender,'matchId':row[0],'participants':row[3:5],'localDate':doc['date'],
                      'sourceDate':row[12],'discipline':'doubles','rankingDate':week,'teams':teams,
                      'basis':'Four distinct exact profile URLs in complete paired ranking publications within 21 days of match ranking week; participant composition only, not match-time rank.'}
