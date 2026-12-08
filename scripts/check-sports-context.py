@@ -9,6 +9,21 @@ assert not C['espn_quotes']({'odds':[{'provider':{'name':'Example'},'moneyline':
 q=C['score24_quotes']({'markets':[{'name':k,'value':p,'bookmaker':{'name':b}}for k,p,b in [('w1',1.1,'One'),('w2',7.5,'Two')]]},'https://scores24.live/en/basketball/odds',stamp)[0];assert not q['sameBookmaker']
 r=C['espn_standings'](F['nba'],'basketball',table_source,stamp)[0];assert r['rank']>0 and r['points'] is None and r['scope']=='Eastern Conference'
 entry=F['nba']['children'][0]['standings']['entries'][0];stats={v['type']:v for v in entry['stats']};assert r['wins']==stats['wins']['value'] and r['losses']==stats['losses']['value']
+# Explicit ESPN basketball integer display counts and W-L text remain
+# usable with absent numeric values, but incompatible evidence is rejected.
+def espn_record(stats):
+ doc={'name':'NBA','season':{'year':2027},'standings':{'entries':[{'team':{'id':'1','displayName':'Example'},'stats':[{'type':'rank','value':3}]+stats}]}}
+ return C['espn_standings'](doc,'basketball',table_source,stamp)[0]
+w={'type':'wins','displayValue':'6'}
+l={'type':'losses','displayValue':'4'}
+p={'type':'gamesPlayed','value':10}
+record=espn_record([w,l,p])
+assert C['basketball_verified_record'](record) and (record['wins'],record['losses'],record['played'])==(6,4,10)
+assert C['basketball_verified_record'](espn_record([{'type':'overall','displayValue':'6-4'},p]))
+for stats in ([dict(w,value=True),l,p],[dict(w,value=7),l,p],[w,l,dict(p,value=11)],[w,l,p,{'type':'wins','value':7}],[w,l,p,{'type':'draws','value':1}],[w,l,p,{'type':'total','displayValue':'7-3'}],[dict(w,displayValue='0'),dict(l,displayValue='0')]):
+ record=espn_record(stats)
+ assert record['rank']==3 and record['wins'] is None and record['losses'] is None and not C['basketball_verified_record'](record),stats
+print('PASS basketball ESPN explicit display counts and coherent records; contradictory raw values do not leak into legacy columns')
 v=copy.deepcopy(F['volleyball']);item=v['tables'][0]['items'][0];item.update(positionTotal=None,position=1,pointsTotal=0);vr=C['score24_standings'](v,'volleyball',v['uniqueTournament'],'https://scores24.live/en/volleyball/standings',stamp)[0];assert vr['rank']==1 and vr['points']==0
 # A source can publish wins/losses/points before assigning a rank.
 partial=copy.deepcopy(v);item=partial['tables'][0]['items'][0]
