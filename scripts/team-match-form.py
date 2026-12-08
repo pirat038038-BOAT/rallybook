@@ -57,6 +57,54 @@ def same_previous_league(keys):
     slug=PRIOR_LEAGUE_SLUGS.get(feed)
     return bool(slug and set(keys)=={espn[0],'Scores24|football|'+slug})
 
+def basketball_previous_from_standings(row,previous):
+    """Reuse an already bound, league-scoped current ESPN team pair."""
+    empty=[None,None]
+    if row.get('sourceConflicts') or row.get('gender') not in ('men','women'):return empty
+    sides=row.get('standings')
+    if not isinstance(sides,list) or len(sides)!=2 or not all(isinstance(s,dict) for s in sides):return empty
+    def norm(v):return ''.join(c for c in str(v or '').casefold() if c.isalnum())
+    league=norm(row.get('competition'))
+    leagues={'nba':('nba','men'),'nationalbasketballassociation':('nba','men'),
+             'wnba':('wnba','women'),'womensnationalbasketballassociation':('wnba','women'),
+             'ncaam':('mens-college-basketball','men'),'ncaamensbasketball':('mens-college-basketball','men'),
+             'mensncaabasketball':('mens-college-basketball','men'),'ncaa':('mens-college-basketball','men'),
+             'nationalcollegiateathleticassociation':('mens-college-basketball','men'),
+             'ncaaw':('womens-college-basketball','women'),'ncaawomensbasketball':('womens-college-basketball','women'),
+             'womensncaabasketball':('womens-college-basketball','women'),
+             'nationalcollegiateathleticassociationwomen':('womens-college-basketball','women')}
+    scope=leagues.get(league)
+    if not scope or row['gender']!=scope[1]:return empty
+    feed='basketball/'+scope[0]
+    try:day=dt.date.fromisoformat(row['date'])
+    except (KeyError,ValueError,TypeError):return empty
+    year=day.year+(scope[0]!='wnba' and day.month>=7)
+    url=f'https://site.api.espn.com/apis/v2/sports/{feed}/standings?season={year}&groups=50&limit=1000'
+    ids=[]
+    for s,name in zip(sides,(row.get('a'),row.get('b'))):
+        if s.get('provider')!='ESPN' or s.get('source')!=url or s.get('seasonYear')!=year or s.get('gender')!=scope[1]:return empty
+        if s.get('basis')!='latest_verified_table' or not str(s.get('teamId','')).isdigit() or int(s['teamId'])<=0:return empty
+        aliases=s.get('aliases') if isinstance(s.get('aliases'),list) else []
+        def alias(v):
+            return norm(re.sub(r"\b(?:women|womens|men|mens|female|male)\b|\([wm]\)|\bw$", '',str(v or ''),flags=re.I))
+        if not alias(name) or alias(name) not in {alias(v) for v in [s.get('name'),*aliases]}:return empty
+        ids.append(str(s['teamId']))
+    if ids[0]==ids[1]:return empty
+    table=previous.get(f'ESPN|{feed}|{year}')
+    if not isinstance(table,dict) or table.get('currentSeason'):return empty
+    if table.get('source')!=url.replace(f'season={year}&',f'season={year-1}&'):return empty
+    try:
+        end=dt.date.fromisoformat(table['end'][:10]);at=dt.datetime.fromisoformat(table['checkedAt'].replace('Z','+00:00'))
+        if end>=day or at.tzinfo is None or at.date()<=end:return empty
+    except (KeyError,TypeError,ValueError,AttributeError):return empty
+    if not isinstance(table.get('teams'),dict) or not isinstance(table.get('season'),str) or not table['season']:return empty
+    result=[]
+    for team in ids:
+        ranks=table['teams'].get(team,[])
+        if not isinstance(ranks,list) or len(ranks)!=1 or not isinstance(ranks[0],list) or len(ranks[0])!=2 or type(ranks[0][0]) is not int or ranks[0][0]<1 or not ranks[0][1]:result.append(None);continue
+        result.append(dict(rank=ranks[0][0],scope=ranks[0][1],season=table['season'],source=table['source'],basis='verified_current_espn_team_pair'))
+    return result
+
 def previous_ranks(row, previous):
     result = [None, None]
     options = [[], []]
@@ -91,6 +139,10 @@ def previous_ranks(row, previous):
                 result[side]=next((r for r in ranks if 'site.api.espn.com/' in r['source']),ranks[0])
         elif football and not ranks:
             result[side]=domestic_previous_rank(contexts,previous,side,row['date'])
+    if '-basketball-' in str(row.get('id','')):
+        fallback=basketball_previous_from_standings(row,previous)
+        for side in range(2):
+            if not options[side] and result[side] is None:result[side]=fallback[side]
     return result
 
 def supplemental_forms(rows,tables,previous,lookup,retained=None):
