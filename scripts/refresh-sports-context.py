@@ -180,6 +180,7 @@ def basketball_bound_board_quotes(row,m,reverse,state,now):
   quote['rowBinding']=binding
   quotes.append(quote)
  if not quotes:return 0
+ state.setdefault('offers',{})
  C['merge_offers'](state,row['id'],quotes)
  row['priceQuotes']=row.get('priceQuotes',[])+quotes
  return len(quotes)
