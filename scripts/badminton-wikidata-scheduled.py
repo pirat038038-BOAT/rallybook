@@ -8,7 +8,7 @@ Q=runpy.run_path(str(ROOT/'scripts/badminton-wikidata-queue.py'))
 P=runpy.run_path(str(ROOT/'scripts/badminton-wikidata-profile-queue.py'))
 C=runpy.run_path(str(ROOT/'scripts/badminton-wikidata-catalog-import.py'))
 
-def run_once(con,archive,now,lookup=Q['W']['fetch'],profile_fetch=P['P']['fetch'],*,catalog=None):
+def run_once(con,archive,now,lookup=Q['W']['fetch'],profile_fetch=P['P']['fetch'],*,catalog=None,batch_profiles=False):
  today=dt.datetime.fromtimestamp(now,dt.timezone(dt.timedelta(hours=7))).date()
  result={'schema':1,'scope':'local_scheduled_candidate_worker_not_verified_or_published',
   'checkedAt':dt.datetime.fromtimestamp(now,dt.timezone.utc).isoformat(),
@@ -37,7 +37,11 @@ def run_once(con,archive,now,lookup=Q['W']['fetch'],profile_fetch=P['P']['fetch'
  # Never silently initialize a new quota ledger on a scheduled run.
  Q['seed'](con,ids,now)
  result['networkCycleInvoked']=True
- state=P['full_cycle'](con,now,lookup,profile_fetch)
+ if batch_profiles:
+  batch=runpy.run_path(str(ROOT/'scripts/badminton-wikidata-profile-batch.py'))
+  state,counts=batch['full_cycle'](con,now,lookup)
+  result['profileBatch']=counts
+ else:state=P['full_cycle'](con,now,lookup,profile_fetch)
  return {**Q['report'](con,now),**result,'state':state,'profiles':P['report'](con,now)}
 
 def validate_paths(db,archive,report):
@@ -64,6 +68,7 @@ def main():
  p.add_argument('--db',type=pathlib.Path);p.add_argument('--archive',type=pathlib.Path,default=Q['R']['STORE'])
  p.add_argument('--report',type=pathlib.Path);p.add_argument('--self-test',action='store_true')
  p.add_argument('--catalog',type=pathlib.Path,help='Explicit trusted local candidate-only catalog')
+ p.add_argument('--batch-profiles',action='store_true',help='Opt in to bounded 50-entity profile requests')
  a=p.parse_args()
  if a.self_test:self_test();return
  if not a.db or not a.report:p.error('Supply existing durable database and distinct private report path')
@@ -75,7 +80,7 @@ def main():
  now=int(dt.datetime.now(dt.timezone.utc).timestamp())
  try:
   con=Q['open_db'](a.db)
-  try:doc=run_once(con,a.archive,now,catalog=a.catalog)
+  try:doc=run_once(con,a.archive,now,catalog=a.catalog,batch_profiles=a.batch_profiles)
   finally:con.close()
  except (OSError,ValueError,TypeError,KeyError,AttributeError,sqlite3.Error) as e:
   doc={'schema':1,'scope':'local_scheduled_candidate_worker_not_verified_or_published',
