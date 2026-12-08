@@ -26,5 +26,5 @@ jobs:
       - run: python3 scripts/badmintonpeople-ranking-probe.py --self-test
       - run: python3 scripts/badmintonpeople-ranking-archive.py --self-test
       - name: One dated public source diagnostic
-        if: (github.event_name == 'workflow_dispatch' && inputs.live == true) || (github.event_name == 'pull_request' && github.event.action == 'opened' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'badminton-v72-recent-ranking-source' && github.run_attempt == 1)
+        if: (github.event_name == 'workflow_dispatch' && inputs.live == true) || (github.event_name == 'pull_request' && github.event.action == 'opened' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'badminton-v74-reference-profile-keys' && github.run_attempt == 1)
         run: python3 scripts/badmintonpeople-ranking-probe.py --live
