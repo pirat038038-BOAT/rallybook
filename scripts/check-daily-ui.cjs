@@ -1,6 +1,6 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const elements={'section-select':{value:'history'},'daily-range':{textContent:''}};
-const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={levelTournamentDetails,levelTournamentDetailsHTML,renderLevelSummary,verifiedStatus,linkPlayer,age,rank,filterRows,levelMatches,dailyLevel,dailyLevelSummary,tournamentGroups,tournamentListHTML,tournamentSearch,tournamentTotals,tournamentSelection,unpack,refreshDailyAssets,supplementalTennisRow,supplementalTennisCells,table};window.addEventListener('rallybook:view'");
+const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={levelTournamentSelection,levelTournamentDetails,levelTournamentDetailsHTML,renderLevelSummary,verifiedStatus,linkPlayer,age,rank,filterRows,levelMatches,dailyLevel,dailyLevelSummary,tournamentGroups,tournamentListHTML,tournamentSearch,tournamentTotals,tournamentSelection,unpack,refreshDailyAssets,supplementalTennisRow,supplementalTennisCells,table};window.addEventListener('rallybook:view'");
 const context={window:{addEventListener(){}},document:{hidden:false,getElementById:id=>elements[id]},location:{search:''},URLSearchParams,Intl,Date,Response,Blob,TextDecoder,Uint8Array,DecompressionStream,setInterval(){},RallybookPlayerLinks:{resolve:(g,y,id)=>id===42?{id}:null},fetch:async()=>{throw Error('offline')}};
 vm.createContext(context);vm.runInContext(source,context);
 const api=context.window.dailyTest;
@@ -215,4 +215,37 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  assert(desc.includes('value="prize-desc" selected')&&desc.includes('เรียงแยกตามสกุลเงิน'));
  assert(api.renderLevelSummary.toString().includes('prizeSorts.get(v)'));
  console.log('PASS: prize order within currency, unknown and conflicting values last, combined surface filter');
+}
+
+{
+ const base={level:'ITF W15',gender:'women',surface:'HARD',prize:15000,currency:'USD'};
+ const rows=[['Bangkok A','TH','HARD'],['Bangkok B','Thailand','CLAY'],['Bangkok C','THA','HARD'],['Tokyo','JP','HARD'],['Unknown place','','HARD']].map(([title,country,surface],i)=>({id:'country-'+i,event:{...base,title,url:'https://example.test/'+i,country,surface},prices:[]}));
+ const th=api.levelTournamentDetailsHTML(rows,'ITF W15','','prize-desc','TH');
+ assert(th.includes('Bangkok A')&&th.includes('Bangkok B')&&th.includes('Bangkok C')&&!th.includes('Tokyo')&&!th.includes('Unknown place'));
+ assert(th.includes('แสดง 3/5 ทัวร์นาเมนต์')&&th.includes('value="TH" selected'));
+ const combined=api.levelTournamentDetailsHTML(rows,'ITF W15','HARD','prize-desc','TH');
+ assert(combined.includes('Bangkok A')&&combined.includes('Bangkok C')&&!combined.includes('Bangkok B')&&combined.includes('แสดง 2/5 ทัวร์นาเมนต์'));
+ const unknown=api.levelTournamentDetailsHTML(rows,'ITF W15','','','UNKNOWN');
+ assert(unknown.includes('Unknown place')&&!unknown.includes('Bangkok A')&&unknown.includes('แสดง 1/5 ทัวร์นาเมนต์'));
+ const noMatch=api.levelTournamentDetailsHTML(rows,'ITF W15','CLAY','','JP');
+ assert(noMatch.includes('แสดง 0/5 ทัวร์นาเมนต์')&&!noMatch.includes('NaN'));
+ assert(api.renderLevelSummary.toString().includes('countryFilters.get(v)'));
+ console.log('PASS: country aliases, combined surface/country filter, missing country and independent level state');
+}
+
+{
+ const base={level:'ITF W15',gender:'women',surface:'HARD',prize:15000,currency:'USD'};
+ const rows=[['A W15','TH'],['B W15','TH'],['C W15','JP']].map(([title,country],i)=>({id:'multi-'+i,event:{...base,title,url:'https://example.test/multi'+i,country},prices:[]}));
+ const a=rows[0].event.url,b=rows[1].event.url,c=rows[2].event.url;
+ const original=new Set([c]),selected=api.levelTournamentSelection(original,[a,b],'add');
+ assert.equal(selected.size,3);assert.equal(original.size,1);
+ const removed=api.levelTournamentSelection(selected,[a,b],'remove');assert.deepEqual([...removed],[c]);
+ assert.equal(api.levelTournamentSelection(selected,[],'clear').size,0);
+ const html=api.levelTournamentDetailsHTML(rows,'ITF W15','','','TH',selected);
+ assert(html.includes('ดู Match ที่เลือก (3)')&&html.includes('เลือกทั้งหมดที่แสดง'));
+ assert.equal((html.match(/data-level-tournament-check="[^"]+"[^>]* checked/g)||[]).length,2);
+ assert(!html.includes('C W15'));
+ const none=api.levelTournamentDetailsHTML(rows,'ITF W15');assert(none.includes('disabled>ดู Match ที่เลือก (0)'));
+ const render=api.renderLevelSummary.toString();assert(render.includes('selectedEvents=new Set(keys)')&&render.includes('levelTournamentDrafts.clear()'));
+ console.log('PASS: per-level multi-selection, preserve hidden selected tournaments, clear and apply guard');
 }
