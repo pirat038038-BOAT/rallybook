@@ -8,6 +8,8 @@ on:
       - 'scripts/volleyball_profiles_v2.py'
       - 'scripts/volleyball_ranking_center_v2.py'
       - 'scripts/volleyball_season_center_v2.py'
+      - 'scripts/volleyball_player_statistics_v2.py'
+      - 'scripts/test-volleyball-player-statistics-v2.py'
       - 'scripts/test-volleyball-season-center-v2.py'
       - 'scripts/test-volleybox-database-v2.py'
       - 'scripts/test-volleyball-database-center.py'
@@ -34,6 +36,8 @@ jobs:
             /scripts/volleyball_profiles_v2.py
             /scripts/volleyball_ranking_center_v2.py
             /scripts/volleyball_season_center_v2.py
+            /scripts/volleyball_player_statistics_v2.py
+            /scripts/test-volleyball-player-statistics-v2.py
             /scripts/test-volleyball-season-center-v2.py
             /scripts/test-volleybox-database-v2.py
             /scripts/test-volleyball-database-center.py
@@ -46,3 +50,4 @@ jobs:
           python3 scripts/test-volleyball-profiles-v2.py
           python3 scripts/test-volleyball-ranking-center-v2.py
           python3 scripts/test-volleyball-season-center-v2.py
+          python3 scripts/test-volleyball-player-statistics-v2.py
