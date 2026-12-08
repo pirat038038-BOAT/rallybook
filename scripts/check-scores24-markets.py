@@ -120,7 +120,12 @@ assert gap(deadline['z-expiring'][0][0],'volleyball',clock,fresh_seconds=2700)==
 assert gap(deadline_row('boundary',45)[0][0],'volleyball',clock,fresh_seconds=2700)==0
 assert gap(deadline_row('expired',61)[0][0],'volleyball',clock)==1
 assert P['ordered_recovery_slugs'](deadline,today,{},'volleyball',clock)==['z-expiring','a-recent']
-assert P['ordered_recovery_slugs'](deadline,today,{},'basketball',clock)==['a-recent','z-expiring']
+assert gap(deadline['z-expiring'][0][0],'basketball',clock)==0
+assert gap(deadline['z-expiring'][0][0],'basketball',clock,fresh_seconds=2700)==1
+assert gap(deadline_row('boundary',45)[0][0],'basketball',clock,fresh_seconds=2700)==0
+assert gap(deadline_row('expired',61)[0][0],'basketball',clock)==1
+assert P['ordered_recovery_slugs'](deadline,today,{},'basketball',clock)==['z-expiring','a-recent']
+assert P['ordered_recovery_slugs'](deadline,today,{},'football',clock)==['a-recent','z-expiring']
 print('PASS volleyball proactive freshness deadline priority without changing published freshness')
 
 # A busy current day must leave early ordering positions for upcoming gaps.
