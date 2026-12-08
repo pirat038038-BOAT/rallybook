@@ -153,6 +153,7 @@ def tennis_source_gap_audit(missing_ids,day,now,attempt):
  counts={}
  groups={}
  identity_reasons={}
+ identity_pages={}
  recovery_lanes={}
  dated=attempt.get('lastHourlyAttemptByFixtureDate',{}) if isinstance(attempt,dict) else {}
  batch=dated.get(day,{}) if isinstance(dated,dict) else {}
@@ -172,7 +173,7 @@ def tennis_source_gap_audit(missing_ids,day,now,attempt):
   saved=rolling.get(mid)
   saved_stamp=instant(saved.get('checkedAt')) if isinstance(saved,dict) else None
   if saved_stamp and 0<=(now-saved_stamp).total_seconds()<=3600 and (not stamp or saved_stamp>=stamp):
-   if stamp==saved_stamp and any(row.get(k)!=saved.get(k) for k in ('outcome','category','status','identityReason')):
+   if stamp==saved_stamp and any(row.get(k)!=saved.get(k) for k in ('outcome','category','status','identityReason','identityPageStructure')):
     row={'outcome':'conflicting_attempt','category':'unknown','status':'unknown','checkedAt':saved_stamp.isoformat()}
    else:row=saved
    stamp=saved_stamp
@@ -191,6 +192,10 @@ def tennis_source_gap_audit(missing_ids,day,now,attempt):
    detail=row.get('identityReason')
    detail=detail if isinstance(detail,str) and detail in ('scoreboard_missing','invalid_expected_identity','source_participant_missing','conflicting_or_incomplete_scoreboards','participant_set_mismatch') else 'unspecified'
    identity_reasons.setdefault(detail,[]).append(mid)
+   if detail=='scoreboard_missing':
+    shape=row.get('identityPageStructure')
+    shape=shape if isinstance(shape,str) and shape in ('winner_cells_without_scoreboard','detail_table_without_scoreboard','winner_menu_without_scoreboard','no_recognized_match_structure') else 'unspecified'
+    identity_pages.setdefault(shape,[]).append(mid)
    lane='verify_fixture_identity'
   elif reason=='source_reports_zero':lane='check_alternative_source'
   elif reason=='source_complete_archive_gap':lane='inspect_archive_pipeline'
@@ -203,6 +208,7 @@ def tennis_source_gap_audit(missing_ids,day,now,attempt):
          'rollingEvidenceAvailable':any(isinstance(v,dict) and instant(v.get('checkedAt')) and 0<=(now-instant(v.get('checkedAt'))).total_seconds()<=3600 for v in rolling.values()),
          'reasonCounts':counts,
          'identityRejectReasons':{k:{'matches':len(v),'matchIds':v} for k,v in sorted(identity_reasons.items())},
+         'missingScoreboardPageStructures':{k:{'matches':len(v),'matchIds':v} for k,v in sorted(identity_pages.items())},
          'recoveryLanes':{k:{'matches':len(v),'matchIds':v} for k,v in sorted(recovery_lanes.items())},
          'byCategory':{k:{reason:{'matches':len(v),'matchIds':v} for reason,v in sorted(reasons.items())} for k,reasons in sorted(groups.items())},
          'basis':'Current missing fresh A/B IDs matched to same-date exact source attempts within 60 minutes across hourly batches; zero offers are not permanent absence and complete source results are not counted as fresh archive quotes.'}
