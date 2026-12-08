@@ -141,14 +141,17 @@ class MatchCards(HTMLParser):
         if tag in ('h1','h2','h3','h4','h5','h6'):
             self.heading=[];self.active=False;self.stack=[]
         if not self.active or tag in self.VOID:return
-        node=dict(tag=tag,text=[],players=[],other=0,childCard=False)
+        node=dict(tag=tag,text=[],players=[],other=0,otherKinds=[],numericGroups=[],childCard=False)
         if tag=='a':
             href=dict(attrs).get('href') or ''
             try:
                 u=urlsplit(urljoin(SOURCE,href))
                 if href and u.scheme=='https' and u.hostname=='badmintok.my' and not(u.port or u.username or u.password or u.query or u.fragment):
                     if re.fullmatch(r'/players?/[A-Za-z0-9][A-Za-z0-9_-]{0,159}/?',u.path):node['players'].append(u.path.rstrip('/'))
-                    else:node['other']=1
+                    else:
+                        node['other']=1
+                        first=u.path.strip('/').split('/')[0]
+                        node['otherKinds'].append(first if first in ('events','event','competitions','competition','tournaments','tournament','matches','match','results','result') else 'unrecognized')
             except (TypeError,ValueError):pass
         self.stack.append(node)
     def handle_data(self,data):
@@ -167,18 +170,38 @@ class MatchCards(HTMLParser):
         while len(self.stack)>index:
             n=self.stack.pop()
             candidate=n['tag'] in ('div','li','article','section') and len(n['players'])==2 and len(set(n['players']))==2 and n['other']>=1 and not n['childCard']
+            if n['tag'] in ('div','span','li','td') and not n['numericGroups']:
+                tokens=' '.join(' '.join(n['text']).split())
+                if re.fullmatch(r'[0-9]{1,2}(?:\s+[0-9]{1,2}){1,5}',tokens):n['numericGroups'].append(len(tokens.split()))
             if candidate:self.cards.append(n)
             if self.stack:
-                parent=self.stack[-1];parent['text'].extend(n['text']);parent['players'].extend(n['players']);parent['other']+=n['other']
+                parent=self.stack[-1];parent['text'].extend(n['text']);parent['players'].extend(n['players']);parent['other']+=n['other'];parent['otherKinds'].extend(n['otherKinds']);parent['numericGroups'].extend(n['numericGroups'])
                 parent['childCard']=parent['childCard'] or n['childCard'] or candidate
 
+def regular_game_sequence(text):
+    # Explicit score pairs only. Keep totals and unlabeled numeric groups separate.
+    tokens=re.findall(r'(?<![\d-])(\d{1,2})\s*[-–—−:]\s*(\d{1,2})(?![\d-])',text)
+    if len(tokens) not in (2,3):return None
+    games=[tuple(map(int,t)) for t in tokens]
+    wins=[0,0]
+    for a,b in games:
+        if max(wins)==2:return None
+        hi,lo=max(a,b),min(a,b)
+        if not ((hi==21 and 0<=lo<=19) or (22<=hi<=29 and hi-lo==2) or (hi==30 and lo in (28,29))):return None
+        wins[0 if a>b else 1]+=1
+    return len(games) if sorted(wins) in ([0,2],[1,2]) else None
 def match_card_summary(html,today):
     p=MatchCards();p.feed(html);p.close()
     counts=dict(twoDistinctPlayerLinks=0,otherLinkPresent=0,explicitDateCandidates=0,yearlessDateCandidates=0,scoreSyntaxCandidates=0,
-                twoScoreTokens=0,threeScoreTokens=0,categoryLabelCandidates=0,resultLabelCandidates=0)
+                twoScoreTokens=0,threeScoreTokens=0,categoryLabelCandidates=0,resultLabelCandidates=0,matchTotalTokenCandidates=0,unlabeledNumericGroupCandidates=0,regularGameSequenceCandidates=0)
+    other_kinds={}
     for card in p.cards:
         text=' '.join(' '.join(card['text']).split())
         counts['twoDistinctPlayerLinks']+=1;counts['otherLinkPresent']+=1
+        for kind in set(card['otherKinds']):other_kinds[kind]=other_kinds.get(kind,0)+1
+        counts['unlabeledNumericGroupCandidates']+=bool(card['numericGroups'])
+        counts['matchTotalTokenCandidates']+=bool(re.search(r'(?<![\d-])(?:2\s*[-–—−:]\s*[01]|[01]\s*[-–—−:]\s*2)(?![\d-])',text))
+        counts['regularGameSequenceCandidates']+=regular_game_sequence(text) is not None
         dates=set()
         for pattern,fmt in ((r'\b\d{4}-\d{2}-\d{2}\b','%Y-%m-%d'),(r'\b\d{1,2} [A-Za-z]{3} \d{4}\b','%d %b %Y'),(r'\b\d{1,2} [A-Za-z]{4,9} \d{4}\b','%d %B %Y')):
             for raw in re.findall(pattern,text):
@@ -195,7 +218,7 @@ def match_card_summary(html,today):
         counts['categoryLabelCandidates']+=bool(re.search(r'\b(?:MS|WS|MD|WD|XD)\b',text))
         counts['resultLabelCandidates']+=bool(re.search(r'\b(?:won|lost|win|loss)\b',text,re.I))
     return dict(status='unbound_card_structure_observed' if p.cards else 'card_structure_not_confirmed',
-                candidateContainers=len(p.cards),fieldCandidates=counts,matchIdentityVerified=False,
+                candidateContainers=len(p.cards),fieldCandidates=counts,otherLinkPathKinds=other_kinds,matchIdentityVerified=False,
                 participantBindingVerified=False,completedGamesVerified=False,requestsFollowed=0)
 def inspect(html,today=None,*,private_rows=False):
     if len(html.encode())>CAP:raise ValueError('size_limit')
@@ -286,6 +309,15 @@ def self_test():
     assert inspect('<h2>Other</h2>'+card)['matchCardSummary']['candidateContainers']==0
     assert inspect('<h2>Latest matches</h2>'+card.replace('/players/b','/players/a'))['matchCardSummary']['candidateContainers']==0
     assert 'Synthetic A' not in json.dumps(report)
+    assert regular_game_sequence('21–19 18–21 30–29')==3
+    assert regular_game_sequence('21-19 21-17 21-10') is None
+    assert regular_game_sequence('21-20 21-17') is None
+    assert regular_game_sequence('2-0') is None
+    numeric=card.replace('21-19 21-17','2–0 <span>21 19 21 17</span>')
+    m=inspect('<h2>Latest matches</h2>'+numeric,dt.date(2026,12,8))['matchCardSummary']
+    assert m['fieldCandidates']['matchTotalTokenCandidates']==1 and m['fieldCandidates']['unlabeledNumericGroupCandidates']==1
+    assert m['fieldCandidates']['regularGameSequenceCandidates']==0 and m['otherLinkPathKinds']=={'event':1}
+    assert not m['completedGamesVerified']
     print('PASS: exact sample profile heading, section evidence and no ID inference')
 if __name__=='__main__':
     p=argparse.ArgumentParser();g=p.add_mutually_exclusive_group(required=True)
