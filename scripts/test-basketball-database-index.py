@@ -25,6 +25,34 @@ def row(day,mid,league,halves=None):
 QUERY=runpy.run_path(str(pathlib.Path(__file__).with_name("query-basketball-team-form.py")))["query"]
 
 class IndexTests(unittest.TestCase):
+    def test_periods_and_scoped_id(self):
+        day="2026-12-06"
+        proof={"provider":"API-Basketball","source":"https://api-sports.io/sports/basketball",
+               "basis":"authorized_exact_fixture","periodBasis":"verified_quarter_sum",
+               "overtimeExcluded":True,"checkedAt":day+"T08:00:00Z","sourceMatchId":"123"}
+        valid=row(day,"a","League A",[[40,35],[40,40]])
+        valid.update(winner=1,start=day+"T01:00:00Z",
+                     periodScores=[[20,20,20,20],[15,20,20,20]],
+                     halfScoreBasis="verified_quarter_sum",fieldEvidence={"halfScores":proof})
+        unknown={**valid,"id":"b","start":day+"T02:00:00Z","fieldEvidence":{}}
+        ot={**valid,"id":"c","start":day+"T03:00:00Z","score":[85,82],
+            "periodScores":[[20,20,20,20,5],[20,20,20,20,2]],"halfScores":[[40,40],[40,40]]}
+        women={**valid,"id":"d","gender":"women"}
+        with tempfile.TemporaryDirectory() as tmp:
+            root=pathlib.Path(tmp);out=root/"index.sqlite"
+            BUILD(root/"dist",out,day,day,reader=lambda p,d:({"matches":[valid,unknown,ot,women]},"ok"),classify=classify)
+            result=QUERY(out,"A","League A","Test","men",day+"T09:00:00Z","B")
+            other=QUERY(out,"A","League A","Test","women",day+"T09:00:00Z")
+            self.assertNotEqual(result["scopedTeamId"],other["scopedTeamId"])
+            self.assertEqual(result["eligibleResults"],3)
+            q=result["periods"]["5"]["Q1"]
+            self.assertEqual((q["sampleSize"],q["windowMatches"],q["avgPointsFor"],q["avgPointsAgainst"]),(2,3,20.0,17.5))
+            self.assertEqual(result["periods"]["5"]["OT"]["sampleSize"],1)
+            self.assertEqual(result["periods"]["5"]["OT"]["avgPointsFor"],5.0)
+            self.assertEqual(result["h2hPeriods"]["5"]["2H"]["sampleSize"],2)
+            BUILD(root/"dist",out,day,day,True,reader=lambda p,d:({"matches":[valid,unknown,ot,women]},"ok"),classify=classify)
+            self.assertEqual(QUERY(out,"A","League A","Test","men",day+"T09:00:00Z")["scopedTeamId"],result["scopedTeamId"])
+
     def test_verified_form(self):
         day="2026-12-06"
         def game(mid,hour,**extra):
