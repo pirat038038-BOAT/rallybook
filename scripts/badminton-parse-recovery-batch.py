@@ -16,7 +16,7 @@ UTC=dt.timezone.utc
 BKK=dt.timezone(dt.timedelta(hours=7))
 
 def batch(calendar_db,ledger_db,match_db,target,*,limit=2,live=False,key='',now=None,
-          detail=None,checkpoint=None,metadata_db=None):
+          detail=None,checkpoint=None,metadata_db=None,game_db=None):
     if type(limit) is not int or not 1<=limit<=4:
         raise ValueError('invalid_batch_limit')
     if metadata_db is not None:
@@ -24,6 +24,12 @@ def batch(calendar_db,ledger_db,match_db,target,*,limit=2,live=False,key='',now=
         others=[pathlib.Path(x).resolve() for x in (calendar_db,ledger_db,match_db)]
         if not metadata_db.parent.is_dir() or metadata_db in others or any(metadata_db.exists() and x.exists() and metadata_db.samefile(x) for x in others):
             raise ValueError('distinct_metadata_database_required')
+    if game_db is not None:
+        game_db=pathlib.Path(game_db).resolve()
+        others=[pathlib.Path(x).resolve() for x in (calendar_db,ledger_db,match_db)]
+        if metadata_db is not None:others.append(metadata_db)
+        if not game_db.parent.is_dir() or game_db in others or any(game_db.exists() and x.exists() and game_db.samefile(x) for x in others):
+            raise ValueError('distinct_game_database_required')
     clock=now or dt.datetime.now(UTC)
     plan,tasks=P['plan'](calendar_db,ledger_db,target,clock,limit,
                          match_db=match_db,missing_only=True,metadata_db=metadata_db)
@@ -39,12 +45,22 @@ def batch(calendar_db,ledger_db,match_db,target,*,limit=2,live=False,key='',now=
                       plannedMetadataRecoveryScopes=plan.get('plannedMetadataRecoveryScopes',0),
                       metadataColumnCoverageBefore=plan.get('metadataColumnCoverage'),
                       metadataColumnCoverageAfter=None,missingMetadataScopesAfter=None)
+    if game_db is not None:
+        report['gameProjection']={'status':'not_run','requestsAttempted':0,'inserted':0}
     def emit():
         if checkpoint is not None:
             checkpoint(report)
-    if plan['status']!='plan_ready':
+    def finish():
+        # Projection is local and independently reported, even if live
+        # collection was skipped, blocked, or partly unsuccessful.
+        if game_db is not None and live:
+            W['project_staged_matches'](report,pathlib.Path(match_db),game_db)
+            if report['gameProjection']['status']!='projected_private_candidates' and report['status']=='batch_completed':
+                report['status']='game_projection_failed'
         emit()
         return report
+    if plan['status']!='plan_ready':
+        return finish()
     report['coverageBefore']=C['coverage'](calendar_db,match_db,target,clock)['calendarScopeCoveragePct']
     if not live:
         report['status']='dry_run_ready'
@@ -52,8 +68,7 @@ def batch(calendar_db,ledger_db,match_db,target,*,limit=2,live=False,key='',now=
         return report
     if not isinstance(key,str) or not key.strip():
         report['status']='missing_credential'
-        emit()
-        return report
+        return finish()
     runner=detail or W['match_staging_probe'](match_db,metadata_destination=metadata_db)
     report['status']='batch_in_progress'
     emit()
@@ -112,8 +127,7 @@ def batch(calendar_db,ledger_db,match_db,target,*,limit=2,live=False,key='',now=
             report['metadataCoverageAfterStatus']='observed' if report['metadataColumnCoverageAfter'] is not None else 'unavailable'
         except (OSError,ValueError,TypeError,sqlite3.Error):
             report['metadataCoverageAfterStatus']='unavailable'
-    emit()
-    return report
+    return finish()
 
 def self_test():
     calstage=runpy.run_path(str(ROOT/'badminton-parse-calendar-staging.py'))
@@ -129,30 +143,37 @@ def self_test():
         calstage['ingest'](cal,dict(status='success',data=dict(year=2026,tournaments=rows,total_tournaments=3)),2026,now,now)
         payload=dict(status='success',data={'MS':[dict(match_id=1,player_1_name='Synthetic A',player_2_name='Synthetic B')]})
         matchstage['stage'](match,payload,rows[0]['tournament_code'],target.isoformat(),now,now)
+        games=pathlib.Path(td)/'games.sqlite'
         before=(cal.read_bytes(),ledger.read_bytes(),match.read_bytes())
         calls=[]
         def fake(key,operation,code,date):
             calls.append(code)
             saved=matchstage['stage'](match,payload,code,date,now,now)
             return dict(status='candidate_shape_observed',requestsAttempted=1,privateStaging=saved)
-        r=batch(cal,ledger,match,target,now=now,detail=fake)
+        r=batch(cal,ledger,match,target,now=now,detail=fake,game_db=games)
+        assert not games.exists() and r['gameProjection']['status']=='not_run'
         assert r['status']=='dry_run_ready' and r['plannedRequests']==2 and not calls
         assert before==(cal.read_bytes(),ledger.read_bytes(),match.read_bytes())
         checkpoints=[]
         r=batch(cal,ledger,match,target,live=True,key='synthetic-key',now=now,limit=1,
-                detail=fake,checkpoint=lambda value:checkpoints.append(value['status']))
+                detail=fake,checkpoint=lambda value:checkpoints.append(value['status']),game_db=games)
         assert r['status']=='batch_completed' and r['stagedScopes']==1 and r['reservedCredits']==1
         assert r['coverageBefore']==33.33 and r['coverageAfter']==66.67
         assert len(calls)==1 and 'attempt_pending' in checkpoints
+        assert r['gameProjection']['inserted']==2 and r['gameProjection']['requestsAttempted']==0
         assert 'synthetic-key' not in json.dumps(r) and calls[0] not in json.dumps(r)
         def blocked(*args):
             calls.append('blocked')
             return dict(status='rate_or_quota_limited',requestsAttempted=1)
         r=batch(cal,ledger,match,target,live=True,key='synthetic-key',now=now,detail=blocked)
         assert r['status']=='batch_stopped' and r['requestsAttempted']==1
-        r=batch(cal,ledger,match,target,live=True,key='synthetic-key',now=now,detail=fake)
+        r=batch(cal,ledger,match,target,live=True,key='synthetic-key',now=now,detail=fake,game_db=games)
+        assert r['gameProjection']['alreadyProjected']==2
         assert r['status']=='provider_or_request_guard_active' and r['requestsAttempted']==0
         assert len(calls)==2
+        try:batch(cal,ledger,match,target,now=now,game_db=match)
+        except ValueError:pass
+        else:raise AssertionError('game archive path collision accepted')
     with tempfile.TemporaryDirectory() as td:
         cal,ledger,match,meta=[pathlib.Path(td)/name for name in ('calendar.sqlite','ledger.sqlite','matches.sqlite','metadata.sqlite')]
         W['B']['initialize'](ledger)
@@ -206,6 +227,7 @@ def main():
     p.add_argument('--match-db',required=True)
     p.add_argument('--report',required=True)
     p.add_argument('--metadata-db',help='Optional distinct private raw metadata archive')
+    p.add_argument('--project-games',help='Optional distinct private Game 1–3 projection database (live mode only)')
     p.add_argument('--date',type=dt.date.fromisoformat)
     p.add_argument('--limit',type=int,default=2)
     p.add_argument('--live',action='store_true',help='Explicitly allow guarded requests')
@@ -213,7 +235,9 @@ def main():
     a=p.parse_args()
     try:
         paths=list(map(W['private_path'],(a.calendar_db,a.ledger_db,a.match_db,a.report)))
-        if a.metadata_db:paths.append(W['private_path'](a.metadata_db))
+        metadata=W['private_path'](a.metadata_db) if a.metadata_db else None
+        games=W['private_path'](a.project_games) if a.project_games else None
+        paths.extend(p for p in (metadata,games) if p is not None)
         if len(set(paths))!=len(paths) or not paths[3].parent.is_dir():
             raise ValueError('distinct_private_paths_required')
         for i,x in enumerate(paths):
@@ -223,7 +247,7 @@ def main():
         cal,ledger,match,out=paths[:4]
         r=batch(cal,ledger,match,a.date or dt.datetime.now(BKK).date(),limit=a.limit,
                 live=a.live,key=os.environ.get('PARSE_API_KEY',''),
-                checkpoint=lambda value:W['save_report'](out,value),metadata_db=paths[4] if a.metadata_db else None)
+                checkpoint=lambda value:W['save_report'](out,value),metadata_db=metadata,game_db=games)
         print(json.dumps(r,sort_keys=True))
         return 0 if r['status'] in ('dry_run_ready','batch_completed') else 1
     except (OSError,ValueError,TypeError,KeyError,sqlite3.Error):
