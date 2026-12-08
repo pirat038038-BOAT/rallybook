@@ -26,7 +26,7 @@ def key(r):
     if not start or not all(names) or names[0]==names[1] or not league or r.get('date')!=start.astimezone(TZ).date().isoformat():return None
     return (start,league,*names)
 def eligible(r):
-    return isinstance(r.get('id'),str) and '-football-' in r['id'] and r.get('provider') in PROVIDERS and not r.get('sourceConflicts') and not r.get('supplemental') and not pending_espn_fixture(r) and key(r) is not None
+    return isinstance(r.get('id'),str) and '-football-' in r['id'] and r.get('provider') in PROVIDERS and not r.get('sourceConflicts') and not r.get('supplemental') and (not pending_espn_fixture(r) or r.get('kickoffConfirmed') is True) and key(r) is not None
 def field_value(r,k):
     v=r.get(k)
     if not isinstance(v,str) or not v.strip():return None
