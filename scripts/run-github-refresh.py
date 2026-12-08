@@ -183,6 +183,12 @@ if os.environ.get('API_BASKETBALL_FREE_AND_PUBLICATION_APPROVED')=='yes':
   guarded_run([sys.executable,'scripts/backfill-basketball-retained-results.py','--recent','--apply'],cwd=ROOT,check=True,timeout=45)
  except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
   print('Optional retained basketball result backfill incomplete:',type(e).__name__,flush=True)
+# Optional OpenFootball CC0 staging only; daily Bangkok gate inside importer.
+# Reuse the existing main writer and commit, without separate push or API quota.
+try:
+ guarded_run([sys.executable,'scripts/import-openfootball-staging.py','--refresh-if-due'],cwd=ROOT,check=True,timeout=200)
+except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
+ print('Optional OpenFootball staging refresh incomplete:',type(e).__name__,flush=True)
 refresh_sports_details()
 guarded_run([sys.executable,'scripts/report-odds-freshness.py'],cwd=ROOT,check=True,timeout=90)
 guarded_run([sys.executable,'scripts/free-odds-supplement.py'],cwd=ROOT,check=True,timeout=90)
