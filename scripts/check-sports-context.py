@@ -10,6 +10,19 @@ q=C['score24_quotes']({'markets':[{'name':k,'value':p,'bookmaker':{'name':b}}for
 r=C['espn_standings'](F['nba'],'basketball',table_source,stamp)[0];assert r['rank']>0 and r['points'] is None and r['scope']=='Eastern Conference'
 entry=F['nba']['children'][0]['standings']['entries'][0];stats={v['type']:v for v in entry['stats']};assert r['wins']==stats['wins']['value'] and r['losses']==stats['losses']['value']
 v=copy.deepcopy(F['volleyball']);item=v['tables'][0]['items'][0];item.update(positionTotal=None,position=1,pointsTotal=0);vr=C['score24_standings'](v,'volleyball',v['uniqueTournament'],'https://scores24.live/en/volleyball/standings',stamp)[0];assert vr['rank']==1 and vr['points']==0
+# A source can publish wins/losses/points before assigning a rank.
+partial=copy.deepcopy(v);item=partial['tables'][0]['items'][0]
+item.update(positionTotal=None,position=None,pointsTotal=0,winTotal=2,lossTotal=1,seasonName='2026/27')
+partial['tables'][0]['leagueTableName']='Regular season'
+pr=C['score24_standings'](partial,'volleyball',partial['uniqueTournament'],'https://scores24.live/en/volleyball/standings',stamp)
+p=next(x for x in pr if x['teamId']==str(item['team']['id']))
+assert (p['rank'],p['points'],p['wins'],p['losses'])==(None,0,2,1)
+assert p['views']['overall']['rank'] is None and p['views']['overall']['wins']==2
+assert C['unique_record']([p,dict(p,wins=3)],p['teamId']) is None
+assert C['unique_record']([p,dict(p)],p['teamId'])==p
+item.update(positionTotal=1.5,pointsTotal=True,winTotal=-1,lossTotal=2.5)
+invalid=C['score24_standings'](partial,'volleyball',partial['uniqueTournament'],'https://scores24.live/en/volleyball/standings',stamp)
+assert not any(x['teamId']==p['teamId'] and x.get('scope')=='Regular season' for x in invalid)
 try:C['score24_standings'](v,'volleyball','wrong','source',stamp);raise AssertionError('Wrong league accepted')
 except ValueError:pass
 base={'id':'one','date':'2026-11-16','time':'12:00','start':'2026-11-16T05:00Z','competition':'NBA','a':'Alpha','b':'Beta','aId':'1','bId':'2','provider':'ESPN','source':source,'checkedAt':stamp,'status':'completed','score':['100','90'],'winner':1,'gender':'men'}
