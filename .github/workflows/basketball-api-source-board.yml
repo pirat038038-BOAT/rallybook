@@ -17,6 +17,7 @@ on:
       - 'scripts/check-scores24-sports.py'
       - 'data/scores24-fixtures/basketball.json'
       - 'scripts/check-basketball-espn-coverage.py'
+      - 'scripts/check-basketball-explicit-category.py'
       - 'scripts/api-sports-extra-import.py'
       - 'scripts/api-basketball-games-recovery.py'
       - 'scripts/check-api-basketball-scoped-matching.py'
@@ -52,6 +53,7 @@ jobs:
         with:
           node-version: '22'
       - run: python scripts/check-basketball-espn-coverage.py
+      - run: python scripts/check-basketball-explicit-category.py
       - name: Install existing parser test dependency
         run: python -m pip install --disable-pip-version-check lxml
       - run: python scripts/check-scores24-sports.py
