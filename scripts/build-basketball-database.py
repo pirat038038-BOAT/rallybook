@@ -10,6 +10,7 @@ import datetime as dt
 import json
 import hashlib
 import copy
+import re
 import os
 from pathlib import Path
 import runpy
@@ -59,6 +60,32 @@ CREATE TABLE match_team (
   PRIMARY KEY(day,match_id,side),
   FOREIGN KEY(day,match_id) REFERENCES match(day,match_id)
 );
+CREATE TABLE match_season (
+  day TEXT NOT NULL, match_id TEXT NOT NULL, feed TEXT NOT NULL,
+  season_year INTEGER NOT NULL, source TEXT NOT NULL,
+  PRIMARY KEY(day,match_id),
+  FOREIGN KEY(day,match_id) REFERENCES match(day,match_id)
+);
+CREATE INDEX season_feed_year ON match_season(feed,season_year);
+CREATE VIEW season_directory AS
+SELECT s.feed,s.season_year,m.competition,m.country,m.gender,
+       MIN(s.day) AS first_seen,MAX(s.day) AS last_seen,COUNT(*) AS fixture_count
+FROM match_season s JOIN match m USING(day,match_id)
+GROUP BY s.feed,s.season_year,m.competition,m.country,m.gender;
+CREATE VIEW observed_season_results AS
+WITH eligible AS (
+ SELECT r.*,s.feed,s.season_year,
+        COUNT(*) OVER (PARTITION BY r.match_id) AS id_count,
+        COUNT(*) OVER (PARTITION BY r.team,r.competition,r.country,r.gender,r.start_utc) AS time_count
+ FROM verified_team_results r JOIN match_season s USING(day,match_id)
+ WHERE r.start_utc IS NOT NULL
+)
+SELECT feed,season_year,competition,country,gender,team,
+       COUNT(*) AS played,SUM(won) AS wins,COUNT(*)-SUM(won) AS losses,
+       ROUND(100.0*SUM(won)/COUNT(*),2) AS win_pct,
+       SUM(points_for) AS points_for,SUM(points_against) AS points_against
+FROM eligible WHERE id_count=2 AND time_count=1
+GROUP BY feed,season_year,competition,country,gender,team;
 CREATE TABLE verified_period (
   day TEXT NOT NULL, match_id TEXT NOT NULL, segment TEXT NOT NULL,
   points_a INTEGER NOT NULL, points_b INTEGER NOT NULL,
@@ -200,6 +227,39 @@ def period_segments(row, total):
         result["OT"]=[sum(s[regular:]) for s in breakdown]
     return result
 
+def season_context(row):
+    """Accept only an explicitly bound ESPN basketball season, not calendar year."""
+    if row.get("provider")!="ESPN" or row.get("sourceConflicts"):
+        return None
+    mid=re.fullmatch(r"espn-basketball-([0-9]+)",str(row.get("id","")))
+    if not mid or not F["instant"](row.get("checkedAt")):
+        return None
+    ids=[row.get("aId"),row.get("bId")]
+    if any(type(v) not in (str,int) or not str(v).strip() for v in ids) or str(ids[0])==str(ids[1]):
+        return None
+    contexts=row.get("sourceContexts")
+    if not isinstance(contexts,list):
+        return None
+    found=set()
+    for ctx in contexts:
+        if not isinstance(ctx,dict) or ctx.get("provider")!="ESPN":
+            continue
+        slug=ctx.get("leagueSlug")
+        year=ctx.get("seasonYear")
+        if not isinstance(slug,str) or not re.fullmatch(r"[a-z0-9-]+",slug):
+            continue
+        if type(year) is not int or not 1900<=year<=2100:
+            continue
+        feed="basketball/"+slug
+        source=ctx.get("source")
+        if (ctx.get("feed")!=feed or ctx.get("tableKey")!=f"ESPN|{feed}|{year}"
+                or ctx.get("teamIds")!=[str(v) for v in ids] or source!=row.get("source")
+                or not isinstance(source,str)
+                or not re.fullmatch(r"https://www\.espn\.com/"+re.escape(slug)+r"/game/_/gameId/"+mid[1]+r"(?:/[^?#]*)?",source)):
+            continue
+        found.add((feed,year,source))
+    return next(iter(found)) if len(found)==1 else None
+
 def index_day(db, day, board, status, classify):
     if status != "ok":
         db.execute("INSERT INTO board(day,status) VALUES (?,?)", (day,status))
@@ -238,6 +298,9 @@ def index_day(db, day, board, status, classify):
             string(row.get("a")),string(row.get("b")),string(row.get("status")),
             encoded(row.get("score")),encoded(row.get("periodScores")),
             encoded(row.get("halfScores")),encoded(row.get("winner"))))
+        season=season_context(row)
+        if season:
+            db.execute("INSERT INTO match_season VALUES (?,?,?,?,?)",(day,row["id"],*season))
         for side,key in (("A","a"),("B","b")):
             scope=(row.get(key),row.get("competition"),row.get("country"),row.get("gender"))
             team_id=scoped_team_id(*scope)
@@ -288,7 +351,7 @@ def build(dist, output, start=None, end=None, replace=False, *, reader=None, cla
         db=sqlite3.connect(tmp)
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("PRAGMA application_id="+str(APP_ID))
-        db.execute("PRAGMA user_version=3")
+        db.execute("PRAGMA user_version=4")
         db.executescript(SCHEMA)
         with db:
             for day in days:
