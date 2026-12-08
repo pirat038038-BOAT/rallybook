@@ -18,6 +18,48 @@ def finish(view,sport):
  if view.get('difference')is None and all(view.get(k)is not None for k in ['for','against']):view['difference']=view['for']-view['against']
  return view
 
+def basketball_espn_record(entry,prefix,record):
+ """Recover explicit W/L from numeric or integer display fields.
+ Conflicting representations invalidate the entire record, not just one side.
+ """
+ stats=[s for s in entry.get('stats',[]) if isinstance(s,dict) and isinstance(s.get('type'),str)]
+ invalid=False
+ def integer(v):
+  if type(v) in (int,float) and math.isfinite(v) and 0<=v<=1000000 and int(v)==v:return int(v)
+  if isinstance(v,str) and re.fullmatch(r'[0-9]{1,7}',v.strip()) and int(v)<=1000000:return int(v)
+  return None
+ def read(keys):
+  nonlocal invalid
+  values=set()
+  for s in stats:
+   if s['type'].lower() not in keys:continue
+   for k in ('value','displayValue'):
+    raw=s.get(k)
+    if raw is None or raw=='':continue
+    n=integer(raw)
+    if n is None:invalid=True
+    else:values.add(n)
+  if len(values)>1:invalid=True
+  return next(iter(values)) if len(values)==1 else None
+ w=read({prefix+'wins'});l=read({prefix+'losses'})
+ d=read({prefix+'ties',prefix+'draws'});p=read({prefix+'gamesplayed',prefix+'games'})
+ pairs=set()
+ for s in stats:
+  if s['type'].lower() not in ({record,'overall'} if record=='total' else {record}):continue
+  text=s.get('displayValue')
+  if text is None or text=='':continue
+  v=counts(text,'basketball')
+  if not v:invalid=True;continue
+  pairs.add((v['wins'],v['losses']))
+ if len(pairs)>1:invalid=True
+ if len(pairs)==1:
+  rw,rl=next(iter(pairs))
+  if (w is not None and w!=rw) or (l is not None and l!=rl):invalid=True
+  w=rw if w is None else w;l=rl if l is None else l
+ if invalid or w is None or l is None or not 0<w+l<=1000000 or d not in (None,0) or p not in (None,w+l):
+  return dict(wins=None,losses=None,draws=None,played=None)
+ return dict(wins=w,losses=l,draws=0,played=w+l)
+
 def espn(entry,sport):
  raw={s['type'].lower():s for s in entry.get('stats',[])if s.get('type')};views={}
  for name,prefix,record in [('overall','','total'),('home','home_','home'),('away','road_','road')]:
@@ -26,6 +68,7 @@ def espn(entry,sport):
   view={'rank':val('rank','playoffseed'),'played':val('gamesplayed','games'),'wins':val('wins'),'draws':val('ties','draws'),'losses':val('losses'),'for':val('pointsfor','goalsfor'),'against':val('pointsagainst','goalsagainst'),'difference':val('pointdifferential'),'points':val('points')if sport in ['football','volleyball']else None,'record':text}
   for k,v in fallback.items():
    if view.get(k)is None:view[k]=v
+  if sport=='basketball':view.update(basketball_espn_record(entry,prefix,record))
   if view.get('rank')==0:view['rank']=None
   views[name]=finish(view,sport)
  return views
