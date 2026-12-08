@@ -1140,6 +1140,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  beta_prior={}
  previous_bad=state['sports'].get('badminton',{})
  ai_cooldown=badminton_public_cooldown(previous_bad.get('publicAiScoreCooldown'),now)
+ football_ai_cooldown=badminton_public_cooldown(state['sports'].get('football',{}).get('publicAiScoreCooldown'),now)
  jobs,badminton_fallback=badminton_fallback_order(jobs,today,now,ai_cooldown,previous_bad.get('sourceObservationHistory'))
  for date,hint in badminton_beta_page_history(previous_bad.get('betaPageHistory'),previous_bad.get('sources',[]),today,state.get('updatedAt') or checked).items():
   beta_prior[('badminton',date)]=hint
@@ -1151,8 +1152,9 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
   try:
    if time.monotonic()>deadline:raise TimeoutError('Deferred to next hourly update: time budget reached')
    if provider=='ai':
-    if sport=='badminton' and ai_cooldown:
-     return sport,[],{'provider':'AiScore','date':None,'status':'deferred','scope':'board','matches':0,'error':'Access denied cooldown; retry after '+ai_cooldown['retryAt'],'cooldownReason':ai_cooldown['reason']}
+    cooldown=football_ai_cooldown if sport=='football' else ai_cooldown if sport=='badminton' else None
+    if cooldown:
+     return sport,[],{'provider':'AiScore','date':None,'status':'deferred','scope':'board','matches':0,'error':'Access denied cooldown; retry after '+cooldown['retryAt'],'cooldownReason':cooldown['reason']}
     rows,report=EXPANDED['aiscore_fetch'](sport)
    elif provider=='beta':
     if sport in ('volleyball','badminton'):rows,report=EXPANDED['beta_fetch'](sport,day.isoformat(),deadline,previous=beta_prior.get((sport,day.isoformat())))
@@ -1343,6 +1345,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
   if sport=='football':
    state['sports'][sport]['connectionStatus']=available.get(today.isoformat(),{}).get('connectionStatus','unavailable')
    if today in days:state['sports'][sport]['coverage']=read(OUT/'football'/(today.isoformat()+'.json.gz')).get('coverage',doc['coverage'])
+   state['sports'][sport]['publicAiScoreCooldown']=badminton_public_cooldown_update(old.get('publicAiScoreCooldown'),reports[sport],now)
    state['sports'][sport]['upcomingEspnObservations']=football_upcoming_observations(old.get('upcomingEspnObservations'),reports[sport],today,checked)
    if football_sample_day is not None:state['sports'][sport]['rotatingUpcomingBoard']={'date':football_sample_day.isoformat(),'horizonDays':120,'policy':'one_existing_espn_scoreboard_slot','missingBoardDemand':football_missing_boards.get(football_sample_day,0),'unresolvedSourceDemand':football_demand.get(football_sample_day,0)}
   if sport=='volleyball':
