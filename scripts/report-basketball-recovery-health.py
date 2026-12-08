@@ -107,6 +107,22 @@ def build(root=ROOT,stamp=None,emit=True):
         if collector.get('status')=='failed':alert('collector_failed','collector')
         if collector.get('status')=='stopped' and collector.get('reason') in ('free_plan_headers_unconfirmed','invalid_quota_header','http_429'):
             alert('collector_'+collector['reason'],'collector')
+    # Inspect persisted date backoff rather than a stale collector report.
+    # Scope and expiration mirror the games collector (today/tomorrow,
+    # three hours at most, reset at Bangkok midnight). Never call the API.
+    if approved:
+        cooldown,cs=load(data/'api-basketball-games-date-cooldown.json')
+        if cs not in ('ok','missing'):
+            alert('games_date_cooldown_state_unavailable','collector')
+        if cs=='ok':
+            for delta in (0,1):
+                date=(today+dt.timedelta(days=delta)).isoformat()
+                entry=cooldown.get(date)
+                if not isinstance(entry,dict) or entry.get('reason')!='provider_error_or_invalid_schema':
+                    continue
+                observed=F['instant'](entry.get('checkedAt'))
+                if observed and observed.astimezone(TZ).date()==today and 0<=(stamp-observed).total_seconds()<10800:
+                    alert('games_date_response_cooldown',date)
     reservation,_=load(data/'api-basketball-reservation-status.json')
     recorded=F['instant'](reservation.get('recordedAt')) if reservation else None
     if recorded and 0<=(stamp-recorded).total_seconds()<=10800 and reservation.get('status') in ('reservation_git_failed','expired_before_collection'):
