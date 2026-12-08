@@ -75,3 +75,20 @@ assert(!Q.groupHtml([{...groups[0],eligibleOdds:0,priced:0}],'provider').include
 assert(Q.groupCSV(groups,'last30','tournament','2026-12-08T02:00:00Z').includes('"25.00"'));
 assert(Q.groupCSV([{...groups[0],label:'=bad'}],'last30','tournament','').includes("'=bad"));
 console.log('PASS: grouped coverage partitions, filters, bar indicators and filtered CSV');
+const snapshotDoc={generatedAt:'2026-12-08T09:00:00+07:00',coverageTrend:[
+ {...groupBase,generatedAt:'2026-12-08T06:00:00+07:00'},
+ {...groupBase,generatedAt:'2026-12-08T08:00:00+07:00',validGames:0},
+ {...groupBase,generatedAt:'2026-12-08T09:00:00+07:00',validGames:2},
+ {...groupBase,generatedAt:'2026-12-08T10:00:00+07:00'},
+ {...groupBase,generatedAt:'2026-12-08T07:00:00+07:00',validGames:3}
+]};
+const snapshotRows=Q.trendRows(snapshotDoc,'games');
+assert.equal(snapshotRows.length,3);
+assert.deepEqual(snapshotRows.map(r=>r.rate),[50,0,100]);
+const snapshotHtml=Q.trendSnapshotHtml(snapshotRows,'games');
+assert(snapshotHtml.includes('+50.00 จุดเปอร์เซ็นต์'));
+assert(snapshotHtml.includes('100.00% (2/2)'));
+assert.equal((snapshotHtml.match(/stroke-width="2"/g)||[]).length,1);
+assert(!Q.trendSnapshotHtml(Q.trendRows({...snapshotDoc,coverageTrend:[{...groupBase,generatedAt:snapshotDoc.generatedAt,eligibleGames:0,validGames:0}]},'games'),'games').includes('NaN'));
+assert.equal(Q.trendRows({},'games'),null);
+console.log('PASS: hourly snapshot trend, actual gaps, delta and no-sample handling');
