@@ -221,6 +221,23 @@ def previous_targets(docs,today,cache):
                 for key,side,team in seen:scores[key]+=1
     return scores
 
+def basketball_prior_jobs(docs,today,cache,jobs):
+    """Create missing prior-only jobs from verified current ESPN bindings.
+    Never schedule a current table request or expand the prior queue limit.
+    """
+    result=dict(jobs)
+    for (sport,day),(_,doc) in docs.items():
+        if sport!='basketball' or day<(today-dt.timedelta(days=2)).isoformat():continue
+        for row in doc.get('matches',[]):
+            if row.get('status') not in ('scheduled','live','completed'):continue
+            for key,side,team in basketball_prior_standing_targets(row,day,cache):
+                if key in result:continue
+                parts=key.split('|')
+                if len(parts)!=3 or parts[0]!='ESPN' or parts[1] not in ('basketball/nba','basketball/wnba','basketball/mens-college-basketball','basketball/womens-college-basketball'):continue
+                ctx={'sport':'basketball','provider':'ESPN','feed':parts[1],'seasonYear':int(parts[2]),'leagueName':row['competition'],'tableKey':key}
+                if previous_job(key,ctx,cache,None):result[key]=ctx
+    return list(result.items())
+
 def previous_status(doc,year,now):
     if not isinstance(doc,dict) or not isinstance(doc.get('season'),dict):return 'missing_season'
     season=doc['season']
