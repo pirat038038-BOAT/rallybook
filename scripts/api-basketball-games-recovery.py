@@ -95,7 +95,7 @@ def recover_result_fields(row,source_id,total,periods,short,proof,total_basis_va
         row['halfScoreBasis']='verified_quarter_sum'
     return changes
 
-def apply(doc,games,stamp):
+def apply(doc,games,stamp,blocked_source_ids=()):
     counts=Counter()
     if doc.get('sport')!='basketball' or not isinstance(doc.get('matches'),list):return {}
     day=doc.get('date')
@@ -108,6 +108,10 @@ def apply(doc,games,stamp):
     canonical_counts=Counter(r.get('id') for r in doc['matches'])
     canonical={r['id']:r for r in doc['matches'] if r.get('id') and canonical_counts[r['id']]==1}
     for sid,bound in links.items():
+        # Resolve the entire response before applying this veto, so a blocked
+        # event cannot conceal a competing fixture from identity validation.
+        if sid in blocked_source_ids:
+            counts['observationConflictDeferred']+=1;continue
         row=canonical.get(bound['id']);raw=raw_by_id[sid]
         if not row or row.get('sourceConflicts') or row.get('date')!=day or row.get('status') in ('postponed','cancelled','abandoned'):continue
         reversed_=bound.get('_movioddsReversed') is True
