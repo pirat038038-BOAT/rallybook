@@ -436,7 +436,7 @@ with tempfile.TemporaryDirectory() as tmp:
  g(writer,'add','.');g(writer,'commit','-m','overlap');g(writer,'push','origin','main')
  before=g(runner,'rev-parse','HEAD').stdout
  try:M['reservation_preflight'](runner)
- except subprocess.CalledProcessError:pass
+ except subprocess.CalledProcessError as exc:assert exc.preflightStage=='fast_forward'
  else:raise AssertionError('dirty overlap must stop')
  assert g(runner,'rev-parse','HEAD').stdout==before
  assert (runner/'independent.txt').read_text()=='verified local data'
@@ -444,9 +444,18 @@ with tempfile.TemporaryDirectory() as tmp:
  g(runner,'add','independent.txt');g(runner,'commit','-m','local divergence')
  before=g(runner,'rev-parse','HEAD').stdout
  try:M['reservation_preflight'](runner)
- except subprocess.CalledProcessError:pass
+ except subprocess.CalledProcessError as exc:assert exc.preflightStage=='ancestor_check'
  else:raise AssertionError('divergent reservation must stop')
  assert g(runner,'rev-parse','HEAD').stdout==before
+# Diagnostic stage is a fixed label even when subprocess output contains
+# arbitrary confidential information.
+preflight_globals=M['reservation_preflight'].__globals__
+def fail_git(*args,**kwargs):
+ raise subprocess.CalledProcessError(1,args[0],output='PRIVATE_OUTPUT',stderr='PRIVATE_ERROR')
+with _patch.object(preflight_globals['subprocess'],'run',side_effect=fail_git):
+ try:M['reservation_preflight'](ROOT)
+ except subprocess.CalledProcessError as exc:assert exc.preflightStage=='index_clean'
+ else:raise AssertionError('preflight accepted failed index')
 print('PASS API-Sports reservation fast-forward before quota planning; dirty overlap and divergence fail closed')
 
 # Extended calendar denials are recorded only for actual requests and distinct

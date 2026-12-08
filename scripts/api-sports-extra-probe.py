@@ -603,28 +603,38 @@ def reservation_preflight(root=ROOT):
  # Refresh only via a proven fast-forward BEFORE reading quota. The hourly
  # runner may have uncommitted verified data; never stash, reset, rebase,
  # merge divergent commits or overwrite an overlapping dirty file.
- def git(*args):
-  return subprocess.run(['git',*args],cwd=root,text=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,check=True,timeout=30).stdout.strip()
- git('diff','--cached','--quiet')
+ def git(stage,*args):
+  try:
+   return subprocess.run(['git',*args],cwd=root,text=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,check=True,timeout=30).stdout.strip()
+  except (subprocess.CalledProcessError,OSError,subprocess.TimeoutExpired) as exc:
+   # Retain a fixed stage, never command output or credentials.
+   exc.preflightStage=stage
+   raise
+ def invalid(stage):
+  exc=RuntimeError('reservation preflight validation failed')
+  exc.preflightStage=stage
+  raise exc
+ git('index_clean','diff','--cached','--quiet')
  ledger=str(LEDGER.relative_to(ROOT));marker=str(BASKETBALL_RESERVATION_STATUS.relative_to(ROOT))
- git('ls-files','--error-unmatch',ledger,marker)
- git('diff','--quiet','HEAD','--',ledger,marker)
- local=git('rev-parse','HEAD')
- remote=git('ls-remote','--exit-code','origin','refs/heads/main').split()
- if len(remote)!=2 or remote[1]!='refs/heads/main' or not re.fullmatch(r'[0-9a-f]{40}',remote[0]):raise RuntimeError('invalid main ref')
+ git('tracked_quota_files','ls-files','--error-unmatch',ledger,marker)
+ git('quota_files_clean','diff','--quiet','HEAD','--',ledger,marker)
+ local=git('local_head','rev-parse','HEAD')
+ remote=git('remote_head','ls-remote','--exit-code','origin','refs/heads/main').split()
+ if len(remote)!=2 or remote[1]!='refs/heads/main' or not re.fullmatch(r'[0-9a-f]{40}',remote[0]):invalid('remote_ref_validation')
  if local==remote[0]:return 'current'
- git('fetch','--no-tags','origin','refs/heads/main')
- target=git('rev-parse','FETCH_HEAD')
- if not re.fullmatch(r'[0-9a-f]{40}',target):raise RuntimeError('invalid fetched main ref')
- git('merge-base','--is-ancestor',local,target)
+ git('fetch_main','fetch','--no-tags','origin','refs/heads/main')
+ target=git('fetched_head','rev-parse','FETCH_HEAD')
+ if not re.fullmatch(r'[0-9a-f]{40}',target):invalid('fetched_ref_validation')
+ git('ancestor_check','merge-base','--is-ancestor',local,target)
  # The running collector must not be replaced underneath its own code.
- git('diff','--quiet',local,target,'--','scripts/api-sports-extra-probe.py')
- git('merge','--ff-only','--no-autostash',target)
- if git('rev-parse','HEAD')!=target:raise RuntimeError('main fast-forward not confirmed')
- git('diff','--cached','--quiet')
- git('diff','--quiet','HEAD','--',ledger,marker)
+ git('collector_unchanged','diff','--quiet',local,target,'--','scripts/api-sports-extra-probe.py')
+ git('fast_forward','merge','--ff-only','--no-autostash',target)
+ if git('head_after_merge','rev-parse','HEAD')!=target:invalid('fast_forward_validation')
+ git('index_after_merge','diff','--cached','--quiet')
+ git('quota_files_after_merge','diff','--quiet','HEAD','--',ledger,marker)
  print('API-Sports quota preflight: fast-forwarded to current main',flush=True)
  return 'fast_forwarded'
+
 
 def persist_reservation(git,stamp,basketball_reserved):
  # Never send a provider request until the existing ledger push succeeds.
@@ -652,13 +662,15 @@ def main():
  # Keep the final non-force push as the authoritative gate; never retry it.
  if 'basketball' in public:
   try:reservation_preflight()
-  except (subprocess.CalledProcessError,OSError,subprocess.TimeoutExpired,RuntimeError):
+  except (subprocess.CalledProcessError,OSError,subprocess.TimeoutExpired,RuntimeError) as exc:
    checked=now()
    doc=basketball_reservation_status(checked,checked,'reservation_git_failed')
    doc.update(failedStage='preflight',reserved=0,planned=CAP)
+   stage=getattr(exc,'preflightStage','unknown')
+   doc['preflightStage']=stage
    # Do not replace a remote reservation marker when the local ledger or
    # marker is already dirty; report this attempt only in the private log.
-   print('Basketball reservation failed before collection: preflight; requests=0',flush=True)
+   print('Basketball reservation failed before collection: preflight;',stage,'; requests=0',flush=True)
    try:
     clean=subprocess.run(['git','diff','--quiet','HEAD','--',str(LEDGER.relative_to(ROOT)),str(BASKETBALL_RESERVATION_STATUS.relative_to(ROOT))],cwd=ROOT,timeout=10,check=False)
     if clean.returncode==0:save(BASKETBALL_RESERVATION_STATUS,doc)
