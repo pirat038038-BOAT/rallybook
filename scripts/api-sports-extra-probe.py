@@ -625,7 +625,17 @@ def reservation_preflight(root=ROOT):
  git('fetch_main','fetch','--no-tags','origin','refs/heads/main')
  target=git('fetched_head','rev-parse','FETCH_HEAD')
  if not re.fullmatch(r'[0-9a-f]{40}',target):invalid('fetched_ref_validation')
- git('ancestor_check','merge-base','--is-ancestor',local,target)
+ try:
+  git('ancestor_check','merge-base','--is-ancestor',local,target)
+ except subprocess.CalledProcessError as exc:
+  # Shallow Actions checkouts can lack the history needed to establish
+  # ancestry. Fetch a bounded amount of Git history once, then require the
+  # same proof. Never deepen a full clone or accept a divergent commit.
+  if exc.returncode!=1 or git('shallow_check','rev-parse','--is-shallow-repository')!='true':raise
+  git('deepen_main','fetch','--no-tags','--deepen=64','origin','refs/heads/main')
+  refreshed=git('deepened_head','rev-parse','FETCH_HEAD')
+  if refreshed!=target:invalid('main_changed_during_deepen')
+  git('ancestor_check','merge-base','--is-ancestor',local,target)
  # The running collector must not be replaced underneath its own code.
  git('collector_unchanged','diff','--quiet',local,target,'--','scripts/api-sports-extra-probe.py')
  git('fast_forward','merge','--ff-only','--no-autostash',target)
