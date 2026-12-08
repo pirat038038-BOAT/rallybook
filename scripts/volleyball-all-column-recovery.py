@@ -65,7 +65,11 @@ def recover(doc,now):
             return True
         fill('time',start.astimezone(TZ).strftime('%H:%M'),'exact_source_kickoff_bangkok')
         a,b=(r.get(k) for k in ('aId','bId'))
-        if not all(isinstance(v,str) and v.strip() and v.casefold() not in EMPTY|{'0','-1','-2'} for v in (a,b)) or a==b:continue
+        # Betapilive retains native integer team IDs. Accept positive integers
+        # without rewriting IDs or conflating an integer/string duplicate.
+        def valid_id(v):
+            return (type(v) is int and v>0) or (isinstance(v,str) and bool(v.strip()) and v.strip()==v and v.casefold() not in EMPTY|{'0','-1','-2'})
+        if not all(valid_id(v) for v in (a,b)) or str(a)==str(b):continue
         if provider not in ('Scores24','Betapilive','ESPN'):continue
         scope=espn_ncaa_scope(r)
         if scope:
@@ -83,6 +87,21 @@ def recover(doc,now):
                 fill('gender',ga,'both_explicit_source_team_gender_suffixes')
     return dict(counts)
 
+def provider_breakdown(audit):
+    # Provider partition uses the same applicable-field denominator as total.
+    # A provider is the retained row's primary provider, not all contributors.
+    result={}
+    for provider,raw in sorted(audit.get('columnsByProvider',{}).items()):
+        cols={}
+        for key,c in sorted(raw.items()):
+            available=c['available']; missing_count=c['missing']; applicable=available+missing_count
+            cols[key]={**c,'applicable':applicable,'coveragePct':round(100*available/applicable,2) if applicable else None,
+                       'shortfallTo90':max(0,(90*applicable+99)//100-available) if applicable else 0}
+        total=sum(c['applicable'] for c in cols.values());available=sum(c['available'] for c in cols.values())
+        result[provider]={'columns':cols,'availableFields':available,'applicableFields':total,
+                          'coveragePct':round(100*available/total,2) if total else None}
+    return result
+
 def report(dates,now):
     result={'sport':'volleyball','generatedAt':now.isoformat(),'dates':{},'targetPct':90,
             'basis':'Available / applicable fields; scores before kickoff, draws and prediction are excluded when not applicable. Never substitutes fabricated values.'}
@@ -96,6 +115,7 @@ def report(dates,now):
         total=sum(c['applicable'] for c in columns.values());available=sum(c['available'] for c in columns.values())
         result['dates'][date]={'matches':audit['matches'],'columns':columns,'availableFields':available,'applicableFields':total,
                                'coveragePct':round(100*available/total,2) if total else None,
+                               'byPrimaryProvider':provider_breakdown(audit),
                                'recoveredFields':entry['recovered'],'formStatus':entry['formStatus'],'archiveStatus':entry['archiveStatus']}
     return result
 
@@ -111,6 +131,13 @@ def self_test():
     assert recover(doc([dict(row),dict(row)]),now)=={}
     for patch in ({'b':'B (Men)'},{'competition':'League Men'},{'gender':'men'},{'b':'B'}):
         assert recover(doc([dict(row,**patch)]),now)=={'time':1}
+    for ids in ((11,12),('11',12)):
+        r=dict(row,provider='Betapilive',aId=ids[0],bId=ids[1])
+        assert recover(doc([r]),now)=={'time':1,'gender':1}
+        assert (r['aId'],r['bId'])==ids
+    for ids in ((11,'11'),(False,12),(0,12),(-1,12),(' 11',12)):
+        r=dict(row,provider='Betapilive',aId=ids[0],bId=ids[1])
+        assert recover(doc([r]),now)=={'time':1}
     espn=dict(row,id='espn-volleyball-123',provider='ESPN',source='https://www.espn.com/college-sports/game',country='',countryBasis='venue',competition='NCAA หญิง',time='21:00',a='Team A',b='Team B')
     ctx={'provider':'ESPN','feed':'volleyball/womens-college-volleyball','leagueSlug':'womens-college-volleyball','leagueName':'NCAA หญิง','seasonYear':2026,'tableKey':'ESPN|volleyball/womens-college-volleyball|2026','teamIds':['1','2'],'source':espn['source']}
     espn['sourceContexts']=[ctx]
@@ -127,6 +154,11 @@ def self_test():
     entry={'audit':{'matches':2,'columns':{'rankA':{'available':1,'missing':1,'notApplicable':0},'drawsA':{'available':0,'missing':0,'notApplicable':2}}},'recovered':{},'formStatus':'ok','archiveStatus':'ok'}
     summary=report({'2026-12-08':entry},now)['dates']['2026-12-08']
     assert summary['coveragePct']==50 and summary['columns']['rankA']['shortfallTo90']==1 and summary['columns']['drawsA']['coveragePct'] is None
-    print('PASS exact metadata recovery and applicable-column coverage')
+    entry['audit']['columnsByProvider']={'Betapilive':{'rankA':{'available':0,'missing':1,'notApplicable':0},'drawsA':{'available':0,'missing':0,'notApplicable':1}},'Scores24':{'rankA':{'available':1,'missing':0,'notApplicable':0},'drawsA':{'available':0,'missing':0,'notApplicable':1}}}
+    providers=report({'2026-12-08':entry},now)['dates']['2026-12-08']['byPrimaryProvider']
+    assert providers['Betapilive']['coveragePct']==0 and providers['Scores24']['coveragePct']==100
+    assert providers['Betapilive']['columns']['drawsA']['coveragePct'] is None
+    assert sum(p['applicableFields'] for p in providers.values())==summary['applicableFields']
+    print('PASS exact metadata recovery and applicable-column coverage by primary provider')
 
 if __name__=='__main__':self_test()
