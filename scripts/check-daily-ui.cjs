@@ -1,7 +1,7 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const elements={'section-select':{value:'history'},'daily-range':{textContent:''}};
 const mainTournamentTable=html=>{const start=html.indexOf('<table data-level-tournament-table');assert(start>=0);return html.slice(start,html.indexOf('</table>',start)+8)};
-const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={levelTournamentPriorYearEnd,levelTournamentYearComparison,levelTournamentYearComparisonHTML,levelTournamentHistoryExportSheets,levelTournamentCourtHistoryDay,levelTournamentHistorySurfaceKey,levelTournamentLevelHistoryDay,levelTournamentCountryHistoryDay,levelTournamentGapDashboard,levelTournamentGapDashboardHTML,levelTournamentPrizeBands,levelTournamentPrizeBandsHTML,levelTournamentQualityRows,levelTournamentQualityHTML,levelTournamentHistoryPeriods,levelTournamentHistoryChart,levelTournamentHistoryEdition,levelTournamentHistoryDates,levelTournamentHistoryDay,levelTournamentHistoryHTML,levelTournamentSurfaceStats,levelTournamentSurfaceStatsHTML,levelTournamentCountryStats,levelTournamentCountryStatsHTML,levelTournamentDashboard,levelTournamentDashboardHTML,levelTournamentCoverage,levelTournamentExportSheets,levelTournamentSelection,levelTournamentDetails,levelTournamentDetailsHTML,renderLevelSummary,verifiedStatus,linkPlayer,age,rank,filterRows,levelMatches,dailyLevel,dailyLevelSummary,tournamentGroups,tournamentListHTML,tournamentSearch,tournamentTotals,tournamentSelection,unpack,refreshDailyAssets,supplementalTennisRow,supplementalTennisCells,table};window.addEventListener('rallybook:view'");
+const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={providerEvidenceModel,providerEvidenceHTML,providerEvidenceFields,levelTournamentPriorYearEnd,levelTournamentYearComparison,levelTournamentYearComparisonHTML,levelTournamentHistoryExportSheets,levelTournamentCourtHistoryDay,levelTournamentHistorySurfaceKey,levelTournamentLevelHistoryDay,levelTournamentCountryHistoryDay,levelTournamentGapDashboard,levelTournamentGapDashboardHTML,levelTournamentPrizeBands,levelTournamentPrizeBandsHTML,levelTournamentQualityRows,levelTournamentQualityHTML,levelTournamentHistoryPeriods,levelTournamentHistoryChart,levelTournamentHistoryEdition,levelTournamentHistoryDates,levelTournamentHistoryDay,levelTournamentHistoryHTML,levelTournamentSurfaceStats,levelTournamentSurfaceStatsHTML,levelTournamentCountryStats,levelTournamentCountryStatsHTML,levelTournamentDashboard,levelTournamentDashboardHTML,levelTournamentCoverage,levelTournamentExportSheets,levelTournamentSelection,levelTournamentDetails,levelTournamentDetailsHTML,renderLevelSummary,verifiedStatus,linkPlayer,age,rank,filterRows,levelMatches,dailyLevel,dailyLevelSummary,tournamentGroups,tournamentListHTML,tournamentSearch,tournamentTotals,tournamentSelection,unpack,refreshDailyAssets,supplementalTennisRow,supplementalTennisCells,table};window.addEventListener('rallybook:view'");
 const context={window:{addEventListener(){}},document:{hidden:false,getElementById:id=>elements[id]},location:{search:''},URLSearchParams,Intl,Date,Response,Blob,TextDecoder,Uint8Array,DecompressionStream,setInterval(){},RallybookPlayerLinks:{resolve:(g,y,id)=>id===42?{id}:null},fetch:async()=>{throw Error('offline')}};
 vm.createContext(context);vm.runInContext(source,context);
 const api=context.window.dailyTest;
@@ -607,4 +607,31 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  const ui=api.levelTournamentDetailsHTML([{id:'year-test',event:{level:'ITF W15',title:'Year test'},prices:[2,3]}],'ITF W15');
  assert(ui.includes('data-level-year-history-load')&&ui.includes('data-history-year-offset'));
  console.log('PASS: year-over-year comparable archive windows, leap day handling, weighted coverage, missing data and conflict gates');
+}
+
+{
+ const date='2026-12-08',snapshot='2026-12-08T10:00:00+07:00',ids=['te-1','te-2','te-2','mo-tennis-1'];
+ const providers=Object.fromEntries(Object.entries(api.providerEvidenceFields).map(([p,fields])=>[p,Object.fromEntries(Object.keys(fields).map(k=>[k,{total:2,known:0,matchIds:[]}]))]));
+ providers['TennisExplorer listing'].fixture={total:2,known:1,matchIds:['te-1']};
+ providers['TennisExplorer listing'].storedPair={total:2,known:1,matchIds:['te-1']};
+ const report={date,snapshotUpdatedAt:snapshot,providerEvidenceAudit:{fixtures:2,conflictingMatchIds:['te-2'],officialCrosswalkReviewed:false,providers}};
+ const model=api.providerEvidenceModel(report,date,snapshot,ids);
+ assert(model);assert.equal(model.fixtures,2);assert.equal(model.conflicts,1);
+ assert.equal(model.rows.find(r=>r.key==='storedPair').pct,50);
+ const html=api.providerEvidenceHTML(model);
+ assert(html.includes('50.00%')&&html.includes('0.00%')&&html.includes('ไม่ใช่ uptime')&&html.includes('MoviOdds'));
+ assert.equal(api.providerEvidenceModel(report,'2026-12-07',snapshot,ids),null);
+ assert.equal(api.providerEvidenceModel(report,date,'2026-12-08T11:00:00+07:00',ids),null);
+ assert.equal(api.providerEvidenceModel(report,date,snapshot,['te-1']),null);
+ const bad=JSON.parse(JSON.stringify(report));
+ bad.providerEvidenceAudit.providers['TennisExplorer listing'].storedPair.matchIds=['te-2'];
+ assert.equal(api.providerEvidenceModel(bad,date,snapshot,ids),null);
+ bad.providerEvidenceAudit.providers['TennisExplorer listing'].storedPair.matchIds=['te-1','te-1'];
+ assert.equal(api.providerEvidenceModel(bad,date,snapshot,ids),null);
+ const empty=JSON.parse(JSON.stringify(report));empty.providerEvidenceAudit.fixtures=0;empty.providerEvidenceAudit.conflictingMatchIds=[];
+ for(const metrics of Object.values(empty.providerEvidenceAudit.providers))for(const metric of Object.values(metrics))Object.assign(metric,{total:0,known:0,matchIds:[]});
+ const zero=api.providerEvidenceModel(empty,date,snapshot,[]);assert(zero&&zero.rows.every(r=>r.pct===null));
+ assert(!api.providerEvidenceHTML(zero).includes('NaN'));
+ assert(api.providerEvidenceHTML(null).includes('ยังไม่มีรายงาน'));
+ console.log('PASS: provider dashboard exact snapshot/date, canonical ID scope, overlap and conflict guards, unknown vs zero coverage');
 }
