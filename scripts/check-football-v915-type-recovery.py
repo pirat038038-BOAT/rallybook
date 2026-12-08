@@ -28,4 +28,21 @@ class Recovery(unittest.TestCase):
         r={**self.row,"gender":"women","discipline":"teams"}
         self.assertEqual(M["recover_verified_competition_type"](r,self.now),0)
         self.assertEqual(r["gender"],"women")
+    def test_extended_domestic_scope(self):
+        for country,league,code in (('England','England. Premier League','eng.1'),('Portugal','Portugal. Primeira Liga','por.1'),('Netherlands','Netherlands. Eredivisie','ned.1'),('Germany','Germany. 2. Bundesliga','ger.2')):
+            r={**self.row,'country':country,'competition':league}
+            self.assertEqual(M['recover_verified_competition_type'](r,self.now),2)
+            self.assertEqual(r['fieldEvidence']['gender']['leagueCode'],code)
+            self.assertNotIn('standings',r)
+    def test_espn_independent_league_title(self):
+        source='https://www.espn.com/soccer/match/_/gameId/42'
+        ctx={'provider':'ESPN','leagueSlug':'eng.1','feed':'soccer/eng.1','seasonYear':2026,'tableKey':'ESPN|soccer/eng.1|2026','teamIds':['11','22'],'source':source}
+        base={**self.row,'provider':'ESPN','id':'espn-football-42','source':source,'competition':'English Premier League','sourceContexts':[ctx]}
+        r=copy.deepcopy(base)
+        self.assertEqual(M['recover_verified_competition_type'](r,self.now),2)
+        self.assertEqual(r['gender'],'men')
+        for patch in ({'competition':'Football'},{'competition':'English Women Super League'},{'sourceContexts':[{**ctx,'teamIds':['22','11']}]},{'sourceContexts':[{**ctx,'tableKey':'ESPN|soccer/eng.2|2026'}]},{'sourceContexts':[{**ctx,'source':'https://www.espn.com/other'}]},{'sourceContexts':[ctx,{**ctx,'tableEligible':False}]},{'a':'Team U19'}):
+            r={**copy.deepcopy(base),**patch}
+            M['recover_verified_competition_type'](r,self.now)
+            self.assertNotIn('gender',r,patch)
 if __name__=="__main__":unittest.main()
