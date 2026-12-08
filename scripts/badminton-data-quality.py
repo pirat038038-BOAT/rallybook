@@ -300,6 +300,31 @@ def coverage_groups(matches,today):
    result[scope][kind]=[dict(label=k[0],country=k[1],**stats(rs)) for k,rs in sorted(buckets.items(),key=lambda kv:(-len(kv[1]),kv[0]))]
  return result
 
+TREND_FIELDS=('records','confirmed','eligibleOdds','priced','eligibleGames','validGames','rankedBoth','unconfirmed')
+def trend_stats(value):
+ if not isinstance(value,dict) or not all(type(value.get(k)) is int and value[k]>=0 for k in TREND_FIELDS):return None
+ if any(value[a]>value[b] for a,b in (('confirmed','records'),('eligibleOdds','records'),('eligibleGames','records'),('priced','eligibleOdds'),('validGames','eligibleGames'),('rankedBoth','confirmed'),('unconfirmed','records'))):return None
+ return {k:value[k] for k in TREND_FIELDS}
+def coverage_trend(report,previous=None):
+ # Actual successive reports, not reconstruction by match date. Keep only
+ # one observation per UTC hour and at most seven days (168 hour buckets).
+ now=timestamp(report.get('generatedAt'));current=trend_stats(report.get('archive'))
+ if now is None or current is None:return []
+ history={}
+ def add(stamp,counts):
+  t=timestamp(stamp);s=trend_stats(counts)
+  if t is None or s is None or t>now or now-t>=dt.timedelta(days=7):return
+  hour=t.astimezone(dt.timezone.utc).replace(minute=0,second=0,microsecond=0)
+  if hour not in history or t>=history[hour][0]:history[hour]=(t,{'generatedAt':t.isoformat(),**s})
+ if isinstance(previous,dict) and previous.get('schema')==1:
+  saved=previous.get('coverageTrend')
+  if isinstance(saved,list):
+   for row in saved[-168:]:
+    if isinstance(row,dict):add(row.get('generatedAt'),row)
+  add(previous.get('generatedAt'),previous.get('archive'))
+ add(report['generatedAt'],current)
+ return [v[1] for _,v in sorted(history.items())][-168:]
+
 def build(matches,daily_ids,lookup,today,generated_at,raw_daily=()):
  daily_canonical={lookup[i]for i in daily_ids if i in lookup}
  daily=[r for r in matches if r['id']in daily_canonical]
