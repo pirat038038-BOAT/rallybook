@@ -1,5 +1,7 @@
 """Recovery scheduling uses known provider identities, never guessed team matches."""
-import collections,datetime as dt,re
+import collections,datetime as dt,re,runpy
+from pathlib import Path
+BASKETBALL_RECORD=runpy.run_path(str(Path(__file__).with_name('sports-statistics.py')))['basketball_verified_record']
 
 def count(v):
     return type(v) in (int,float) and v>=0 and v<1e9 and int(v)==v
@@ -10,6 +12,12 @@ def missing_table_fields(row,sport):
     for side in range(2):
         sides=row.get('standings') or []
         s=(sides[side] if len(sides)>side else None) or {}
+        if sport=='basketball':
+            # Treat contradictory and zero-game records as missing W/L.
+            # Use the same coherence rule as the actual standings display.
+            n+=not (isinstance(s,dict) and count(s.get('rank')) and s['rank']>0)
+            n+=2*int(not BASKETBALL_RECORD(s))
+            continue
         overall=(s.get('views') or {}).get('overall') or {}
         n+=not (count(s.get('rank')) and s['rank']>0)
         if sport in ('football','volleyball'):n+=not count(s.get('points'))
