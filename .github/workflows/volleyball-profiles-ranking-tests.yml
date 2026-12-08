@@ -1,0 +1,23 @@
+name: Volleyball profiles and ranking offline tests
+on:
+  pull_request:
+    paths:
+      - 'scripts/volleybox_database_v2.py'
+      - 'scripts/volleyball_*_v2.py'
+      - 'scripts/volleyball_database_center.py'
+      - 'scripts/test-volleyball-*-v2.py'
+      - '.github/workflows/volleyball-profiles-ranking-tests.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 scripts/test-volleyball-profiles-v2.py
+          python3 scripts/test-volleyball-season-center-v2.py
+          python3 scripts/test-volleyball-ranking-center-v2.py
+          python3 scripts/test-volleyball-player-statistics-v2.py
+          python3 scripts/test-volleyball-quality-v2.py
