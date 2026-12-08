@@ -382,6 +382,12 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
    return key,{'sport':sport,'provider':ctx['provider'],'leagueName':(ctx['leagueName'] if 'college' in ctx.get('feed','') else json.loads(b).get('name',ctx['leagueName'])) if ctx['provider']=='ESPN' else ctx['leagueName'],'gender':'women' if 'womens-' in ctx.get('feed','') or '/wnba' in ctx.get('feed','') else 'men' if 'mens-' in ctx.get('feed','') or '/nba' in ctx.get('feed','') else None,'notApplicable':not rows,'rows':rows,'checkedAt':stamp,'source':url},None
   except Exception as e:return key,None,{'source':url,'error':str(e)}
  gap_scores=RECOVERY['table_priority'](docs,today)
+ # Recover supported domestic tables even when a Betapilive fixture has no ESPN context.
+ # Existing fetch time limits, source backoff and strict pair validation remain active.
+ if hourly_odds:
+  planner=runpy.run_path(str(ROOT/'scripts/football-standings-gap-jobs.py'))['plan']
+  for key,ctx,score in planner(docs,today,dt.datetime.now(TZ),table_jobs,state):
+   table_jobs[key]=ctx;gap_scores[key]=score
  jobs=RECOVERY['ordered_jobs'](list(table_jobs.items()),gap_scores,state) if hourly_odds else sorted(table_jobs.items(),key=lambda i:(i[1]['provider']!='ESPN',i[0]))
  with concurrent.futures.ThreadPoolExecutor(max_workers=6)as pool:
   for j,(key,table,error) in enumerate(pool.map(table_fetch,jobs),1):
