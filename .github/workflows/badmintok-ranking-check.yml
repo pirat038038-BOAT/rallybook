@@ -33,5 +33,5 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.live == true
         run: python3 scripts/badmintok-ranking-probe.py --live
       - name: One unbound season structure diagnostic
-        if: github.event_name == 'pull_request' && (github.event.action == 'opened' || (github.event.action == 'synchronize' && github.event.before == 'e577cdfe014490452919825a667a5cdcfef151ad')) && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'badminton-v82-badmintok-profile-evidence' && github.run_attempt == 1
+        if: github.event_name == 'pull_request' && github.event.action == 'opened' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'badminton-v86-profile-match-table-diagnostic' && github.run_attempt == 1
         run: python3 scripts/badmintok-profile-probe.py --live-season
