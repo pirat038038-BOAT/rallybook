@@ -1,5 +1,5 @@
 """Explicit one-shot live free source diagnostic, no data storage or publication."""
-import argparse,datetime as dt,json,pathlib,runpy,urllib.error
+import argparse,datetime as dt,json,pathlib,runpy,socket,ssl,urllib.error
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 W=runpy.run_path(str(ROOT/'scripts/badminton-wikidata.py'))
 P=runpy.run_path(str(ROOT/'scripts/badminton-wikidata-profile.py'))
@@ -11,7 +11,8 @@ CONTACT='https://github.com/pirat038038-BOAT/rallybook'
 def diagnostic(lookup=W['fetch'],profile=P['fetch'],today=None):
  today=today or dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()
  result={'scope':'public_example_connection_only','requestedIds':len(IDS),'requestsAttempted':0,
-  'lookup':'not_run','profile':'not_run','candidateCount':None,'profileFieldCount':None}
+  'lookup':'not_run','profile':'not_run','candidateCount':None,'profileFieldCount':None,
+  'profileFieldTotal':8,'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat()}
  stage='lookup'
  try:
   result['requestsAttempted']+=1
@@ -31,6 +32,10 @@ def diagnostic(lookup=W['fetch'],profile=P['fetch'],today=None):
   result['profile']='response_valid'
  except urllib.error.HTTPError as e:
   result[stage]='http_error';result['httpStatus']=e.code
+ except urllib.error.URLError as e:
+  cause=e.reason
+  result[stage]='transport_error'
+  result['errorType']='dns' if isinstance(cause,socket.gaierror) else 'tls' if isinstance(cause,ssl.SSLError) else 'timeout' if isinstance(cause,TimeoutError) else 'other_transport'
  except (OSError,ValueError,TypeError,KeyError,AttributeError) as e:
   result[stage]='failed';result['errorType']=type(e).__name__
  return result
@@ -52,7 +57,11 @@ def self_test():
  def fail(*args):raise urllib.error.HTTPError('https://example.invalid',429,'limited',None,None)
  r=diagnostic(fail,profile)
  assert r['httpStatus']==429 and r['requestsAttempted']==1 and r['profile']=='not_run'
- print('PASS: bounded diagnostic, aggregate output, no retries or production writes')
+ def dns(*args):raise urllib.error.URLError(socket.gaierror('synthetic'))
+ r=diagnostic(dns,profile)
+ assert r['lookup']=='transport_error' and r['errorType']=='dns' and r['requestsAttempted']==1
+ assert r['profileFieldTotal']==8 and r['profile']=='not_run'
+ print('PASS: bounded diagnostic, aggregate output, transport classification, no retries or production writes')
 
 def main():
  p=argparse.ArgumentParser(description=__doc__)
