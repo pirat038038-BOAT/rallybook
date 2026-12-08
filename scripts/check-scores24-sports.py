@@ -190,3 +190,28 @@ trial=copy.deepcopy(before);trial['status']='completed';trial['score']=['100','9
 recover(trial,source,now)
 assert trial['score']==['100','90'] and trial['halfScores'] is None
 print('PASS native basketball exact same-event result recovery with real retained Scores24 fixture, unchanged protected identity and original timestamps')
+
+# One malformed basketball odds-board fixture must not discard independent
+# valid matches; contradictory duplicates are quarantined, not selected.
+context=runpy.run_path(str(ROOT/'scripts/refresh-sports-context.py'))
+query=json.loads((ROOT/'data/scores24-fixtures/basketball.json').read_text())
+group=query['state']['data']['data'][0]
+first=copy.deepcopy(group['matches'][0])
+second=copy.deepcopy(first);second['id']=int(first['id'])+10000000
+second['slug']=first['slug']+'-independent'
+malformed=copy.deepcopy(first);malformed['id']=int(first['id'])+20000000;malformed['teams']=[]
+conflict=copy.deepcopy(first);conflict['teams'][0]['name']='Conflicting team'
+query['state']['data']['data']=[{**group,'matches':[first,malformed,second,first]}]
+def basketball_board(matches):
+ query['state']['data']['data'][0]['matches']=matches
+ body=('window.__REACT_QUERY_STATE__=JSON.parse('+json.dumps(json.dumps({'queries':[query]}))+');').encode()
+ rejected=[]
+ rows=context['odds_page'](body,'basketball','2026-11-15','https://scores24.live/en/basketball/odds?date=2026-11-15','2026-11-16T00:00:00+07:00',rejected)
+ return rows,rejected
+rows,rejected=basketball_board([first,malformed,second,first])
+assert len(rows)==2 and len(rejected)==1
+rows,rejected=basketball_board([first,conflict,first,second])
+assert [r['id'] for r in rows]==['scores24-basketball-'+str(second['id'])]
+assert len(rejected)==2
+print('PASS basketball partial board: malformed rows isolated, identical duplicate deduplicated, conflicting identity quarantined')
+
