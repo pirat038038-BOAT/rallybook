@@ -4,6 +4,7 @@ No network, no inferred aliases, no fixture or price changes.
 from collections import Counter
 import datetime as dt
 import json
+import re
 import pathlib
 import tempfile
 from zoneinfo import ZoneInfo
@@ -68,12 +69,74 @@ def recover_country(row,evidence):
     if len(donor['ids']-{row['id']})<2:return None
     return sorted(donor['names'])[0]
 
+def explicit_gender(value):
+    # Only unambiguous source labels. Never infer from personal names,
+    # team geography, league level, or absence of a women's marker.
+    name=label(value)
+    if not name:return None
+    found=set()
+    for gender,pattern in (
+        ('women',r'(?<!\w)(?:women|woman|female|ladies)(?!\w)'),
+        ('men',r'(?<!\w)(?:men|man|male)(?!\w)'),
+        ('mixed',r'(?<!\w)mixed(?!\w)')):
+        if re.search(pattern,name,re.I):found.add(gender)
+    if len(found)>1:return 'conflict'
+    return next(iter(found)) if found else None
+
+def gender_team_keys(row):
+    if row.get('sourceConflicts'):return None
+    provider=label(row.get('provider'))
+    country=label(row.get('country'))
+    competition=label(row.get('competition'))
+    a,b=identifier(row.get('aId')),identifier(row.get('bId'))
+    names=(label(row.get('a')),label(row.get('b')))
+    if not all((provider,country,competition,a,b,*names)) or a==b or names[0].casefold()==names[1].casefold():return None
+    return [(provider,country.casefold(),competition.casefold(),tid,name.casefold()) for tid,name in zip((a,b),names)]
+
+def gender_evidence(snapshots,allowed):
+    evidence={}
+    for date,doc in snapshots.items():
+        if date not in allowed or not isinstance(doc,dict) or doc.get('sport')!='volleyball' or doc.get('date')!=date or not isinstance(doc.get('matches'),list):continue
+        rows=doc['matches']
+        counts=Counter(r.get('id') for r in rows if isinstance(r,dict) and identifier(r.get('id')))
+        for row in rows:
+            if not isinstance(row,dict) or not identifier(row.get('id')) or counts[row['id']]!=1:continue
+            keys=gender_team_keys(row)
+            if not keys:continue
+            gender=label(row.get('gender'))
+            markers={explicit_gender(row.get(k)) for k in ('competition','a','b')}-{None}
+            if gender:markers.add(gender.casefold())
+            # Any contradictory or unsupported labels block reuse of this team scope.
+            for key in keys:
+                item=evidence.setdefault(key,{'labels':set(),'donors':{}})
+                item['labels'].update(markers)
+                if gender and gender.casefold() in ('men','women') and markers=={gender.casefold()}:
+                    item['donors'].setdefault(gender.casefold(),set()).add(row['id'])
+    return evidence
+
+def recover_gender(row,evidence):
+    if label(row.get('gender')):return None,None
+    keys=gender_team_keys(row)
+    if not keys:return None,None
+    a,b,league=(explicit_gender(row.get(k)) for k in ('a','b','competition'))
+    markers={a,b,league}-{None}
+    if len(markers)>1 or 'conflict' in markers or 'mixed' in markers:return None,None
+    items=[evidence.get(key,{'labels':set(),'donors':{}}) for key in keys]
+    known=set().union(*(item['labels'] for item in items),markers)
+    if len(known)!=1:return None,None
+    gender=next(iter(known))
+    if gender not in ('men','women'):return None,None
+    if a==b==gender:return gender,'gender_from_both_explicit_team_labels'
+    if all(len(item['donors'].get(gender,set())-{row['id']})>=2 for item in items):
+        return gender,'gender_from_verified_same_scope_team_history'
+    return None,None
+
 def build(snapshots,now):
     teams={};leagues={};rejected=Counter();dates=[]
     missing_fields=Counter();missing_by_provider=Counter();missing_combinations=Counter();accepted=0
     today=now.astimezone(TH).date()
     allowed={(today+dt.timedelta(days=n)).isoformat() for n in range(-2,8)}
-    evidence=scope_evidence(snapshots,allowed);recovered=Counter()
+    evidence=scope_evidence(snapshots,allowed);gender_history=gender_evidence(snapshots,allowed);recovered=Counter();recovered_rows=0
     for date,doc in sorted(snapshots.items()):
         if date not in allowed or not isinstance(doc,dict) or doc.get('sport')!='volleyball' or doc.get('date')!=date or not isinstance(doc.get('matches'),list):
             rejected['invalid_snapshot']+=1;continue
@@ -86,6 +149,8 @@ def build(snapshots,now):
             competition=label(r.get('competition'));country=label(r.get('country'))
             restored=recover_country(r,evidence) if not country else None
             if restored:country=restored
+            restored_gender,gender_reason=recover_gender(r,gender_history) if not gender else (None,None)
+            if restored_gender:gender=restored_gender
             scope={'provider':provider,'gender':gender,'competition':competition,'country':country}
             missing=tuple(k for k,v in scope.items() if not v)
             if missing:
@@ -102,7 +167,9 @@ def build(snapshots,now):
             if not a or not b or a==b or not all(names) or names[0].casefold()==names[1].casefold():
                 rejected['participant_identity']+=1;continue
             accepted+=1
+            if restored or restored_gender:recovered_rows+=1
             if restored:recovered['country_from_exact_league_scope']+=1
+            if restored_gender:recovered[gender_reason]+=1
             league_key=(provider,country.casefold(),gender,competition.casefold())
             league=leagues.setdefault(league_key,{'countries':set(),'names':set(),'fixtures':set(),'dates':set(),'teams':set()})
             league['countries'].add(country);league['names'].add(competition);league['fixtures'].add((date,r['id']));league['dates'].add(date)
@@ -127,11 +194,11 @@ def build(snapshots,now):
             'rejectedRows':dict(rejected),'teams':team_rows,'leagues':league_rows,
             'fixtureScopeAudit':{'observedRows':measured,'acceptedRows':accepted,
                                  'acceptedPct':round(100*accepted/measured,2) if measured else None,
-                                 'recoveredAcceptedRows':sum(recovered.values()),'recoveryReasons':dict(recovered),
+                                 'recoveredAcceptedRows':recovered_rows,'recoveryReasons':dict(recovered),
                                  'missingFieldCounts':dict(missing_fields),
                                  'missingScopeByProvider':dict(missing_by_provider),
                                  'missingFieldCombinations':dict(missing_combinations),
-                                 'basis':'All observed fixture rows in valid rolling snapshots; missing fields can overlap. Country recovery requires two distinct explicit same-source league donors and no contradictory scope.'},
+                                 'basis':'All observed fixture rows in valid rolling snapshots; missing fields can overlap. Country recovery requires two explicit same-source league donors. Gender recovery requires both explicit team labels or two distinct same-scope donors per side, without contradiction.'},
             'note':'Provider-scoped observed identities only; not worldwide totals, verified aliases, or team nationality.'}
 
 def save(path,report):
@@ -184,6 +251,23 @@ def self_test():
     assert recover([a,b,dict(c,aId='changed')])['recoveredAcceptedRows']==0
     assert recover([a,dict(b,countryBasis='unknown'),c])['recoveredAcceptedRows']==0
     assert recover([a,b,c,dict(source_row('4'),competition='Different')])['recoveredAcceptedRows']==0
+    # Missing gender can be filled only with independently corroborated evidence.
+    missing=dict(row,id='gender-missing',gender=None)
+    assert recover([row,dict(row,id='donor2'),missing])['recoveryReasons']=={'gender_from_verified_same_scope_team_history':1}
+    assert missing['gender'] is None
+    assert recover([row,missing])['recoveredAcceptedRows']==0
+    assert recover([row,dict(row,id='donor2',provider='Source B'),missing])['recoveredAcceptedRows']==0
+    assert recover([row,dict(row,id='donor2',competition='Other'),missing])['recoveredAcceptedRows']==0
+    assert recover([row,dict(row,id='donor2'),dict(row,id='contradiction',gender='men'),missing])['recoveredAcceptedRows']==0
+    assert recover([row,row,missing])['recoveredAcceptedRows']==0
+    named=dict(missing,a='Team One (Women)',b='Team Two (Women)')
+    assert recover([named])['recoveryReasons']=={'gender_from_both_explicit_team_labels':1}
+    assert recover([dict(named,b='Team Two')])['recoveredAcceptedRows']==0
+    assert recover([dict(named,b='Team Two (Men)')])['recoveredAcceptedRows']==0
+    assert recover([dict(named,competition='Men League')])['recoveredAcceptedRows']==0
+    assert recover([dict(named,gender='mixed')])['recoveredAcceptedRows']==0
+    assert recover([dict(named,sourceConflicts=['disputed'])])['recoveredAcceptedRows']==0
+    assert explicit_gender('Women')=='women' and explicit_gender('Romania') is None
     print('PASS volleyball directory scope, stable source IDs, duplicate/conflict rejection and date rollover')
 
 if __name__=='__main__':
