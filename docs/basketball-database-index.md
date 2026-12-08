@@ -43,7 +43,7 @@ in its GitHub job summary. This does not publish or retain SQLite files between
 runner executions. A persistent private database and web API are not yet wired.
 No additional schedule or provider calls are introduced.
 
-## Team form (schema 2)
+## Team form (schema 3)
 
 Rebuild the local SQLite index before using the read-only query:
 
@@ -59,3 +59,19 @@ retrospective report on the current database, filtered by match start time,
 not a point-in-time backtest; historical availability and end time are not verified.
 Team names are not globally resolved, and match IDs across dates may still
 need further reconciliation. No API requests are made.
+
+## Scoped identities and period statistics
+
+The schema 3 index stores deterministic SHA-256 team IDs based on exact
+(name, competition, country, gender) tuples. Incomplete scopes are not assigned
+IDs. These are internal scoped IDs, not provider IDs or a global club registry.
+Changes in names or scopes require a future alias/identity review.
+
+The query adds Q1–Q4, 1H, 2H and OT statistics for the same recent-match windows
+and optional H2H. Every segment reports the actual sample size separately from
+the number of matches in its window. OT is the combined overtime score for
+games with verified overtime; regulation games are excluded from OT averages.
+Only explicit ESPN format verification or coherent, evidence-backed API quarter
+sums qualify; men's college two-half games never receive fabricated quarters.
+A/B does not establish home/away and neutral venues are not inferred.
+Cross-date duplicate match IDs within the selected query are excluded.
