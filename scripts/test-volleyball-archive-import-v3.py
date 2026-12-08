@@ -48,5 +48,28 @@ class ArchiveTest(unittest.TestCase):
         self.db.commit()
         with self.assertRaises(PermissionError):
             self.run_import([fixture()],dry_run=False)
+    def test_import_sets_preview_and_idempotent_backfill(self):
+        parts=[["25","20","25","26"],["20","25","20","24"]]
+        row=fixture(periodScores=parts)
+        self.assertEqual(self.run_import([row])["set_scores_imported"],4)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM vb2_set_scores").fetchone()[0],0)
+        self.run_import([fixture()],dry_run=False)
+        self.db.execute("INSERT INTO vb2_set_scores VALUES(1,1,25,20)")
+        self.db.commit()
+        self.assertEqual(self.run_import([row],dry_run=False)["set_scores_imported"],3)
+        self.assertEqual(self.run_import([row],dry_run=False)["set_scores_imported"],0)
+        self.assertEqual(self.db.execute("SELECT home_points,away_points FROM vb2_set_scores WHERE set_no=4").fetchone(),(26,24))
+    def test_bad_sets_rejected_atomically(self):
+        for parts in ([["25"],["20"]],[[25,20,25,25],[20,25,20,24]],[[25,25,25,20],[20,20,20,25]],[[25,20,25,25],[20,25,20,True]]):
+            with self.subTest(parts=parts),self.assertRaises(ValueError):
+                self.run_import([fixture(periodScores=parts)],dry_run=False)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM vb2_matches").fetchone()[0],0)
+    def test_existing_set_conflict_never_overwritten(self):
+        self.run_import([fixture()],dry_run=False)
+        self.db.execute("INSERT INTO vb2_set_scores VALUES(1,1,25,19)")
+        self.db.commit()
+        with self.assertRaises(ValueError):
+            self.run_import([fixture(periodScores=[[25,20,25,25],[20,25,20,22]])],dry_run=False)
+        self.assertEqual(self.db.execute("SELECT home_points,away_points FROM vb2_set_scores").fetchall(),[(25,19)])
 if __name__=="__main__":
     unittest.main()
