@@ -77,4 +77,27 @@ class TestPreview(unittest.TestCase):
         self.grant["durableStorage"]=False
         with self.assertRaises(PermissionError):enrich_private(self.db,1,self.doc,self.manifest,NOW)
 
+    def test_private_coverage_counts_actual_audit_gains(self):
+        from volleyball_volleybox_coverage import compare
+        before=copy.deepcopy(self.doc)
+        changes=self.db.total_changes
+        r=compare(self.db,1,self.doc,self.manifest,NOW)
+        self.assertEqual(r["addedFields"],8)
+        self.assertEqual(r["availableAfter"]-r["availableBefore"],8)
+        self.assertEqual(r["scope"],"private_authorized_snapshot_only")
+        self.assertEqual(r["columns"]["pointsB"]["added"],1)
+        self.assertEqual(r["columns"]["lossesA"]["added"],1)
+        self.assertEqual(self.doc,before)
+        self.assertEqual(self.db.total_changes,changes)
+        # Valid history already counted by the audit is not new coverage.
+        form={"matches":{"m":{"ids":[11,22],"start":self.row["start"],"records":[[2,0,1],[1,0,2]]}}}
+        r=compare(self.db,1,self.doc,self.manifest,NOW,form)
+        self.assertEqual(r["addedFields"],4)
+        self.assertEqual(sum(r["candidateFields"].values()),8)
+        self.assertEqual(r["columns"]["winsA"]["added"],0)
+        self.assertEqual(r["columns"]["rankA"]["added"],1)
+        self.assertEqual(self.doc,before)
+        self.grant["privateUse"]=False
+        with self.assertRaises(PermissionError):compare(self.db,1,self.doc,self.manifest,NOW)
+
 if __name__=="__main__":unittest.main()
