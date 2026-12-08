@@ -1,0 +1,42 @@
+"""Rebuild retained sports details in ephemeral CI; prohibit Python network access."""
+import datetime as dt,gzip,json,pathlib,runpy,socket,subprocess
+from zoneinfo import ZoneInfo
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+def blocked(*args,**kwargs):
+    raise RuntimeError('Offline retained detail build attempted network access')
+# Run in-process, with socket creation/connections blocked. No provider keys
+# are passed by the workflow, and no commit or deploy step exists.
+socket.create_connection=blocked
+socket.socket.connect=blocked
+socket.socket.connect_ex=blocked
+socket.getaddrinfo=blocked
+subprocess.Popen=blocked
+def read(p):return json.loads(gzip.decompress(p.read_bytes()))
+def main():
+    sports=('football','basketball','volleyball','badminton')
+    base=ROOT/'dist/sports-daily'
+    before={p:p.read_bytes() for sport in sports for p in (base/sport).glob('*.json.gz')}
+    if not before:raise AssertionError('No retained fixtures')
+    report=runpy.run_path(str(ROOT/'scripts/build-sports-details.py'))['build']()
+    for p,b in before.items():
+        if p.read_bytes()!=b:raise AssertionError('Canonical fixture changed: '+str(p))
+    for sport in sports:
+        detail=read(ROOT/'dist/sports-detail'/sport/'history.json.gz')
+        if detail.get('sport')!=sport or not isinstance(detail.get('lookup'),dict):raise AssertionError('Invalid detail archive '+sport)
+        rows=0
+        for p in (base/sport).glob('*.json.gz'):
+            doc=read(p)
+            if doc.get('sport')!=sport:raise AssertionError('Wrong sport '+str(p))
+            ids=[r['id'] for r in doc['matches']]
+            if any(i not in detail['lookup'] for i in ids):raise AssertionError('Missing detail route '+str(p))
+            rows+=len(ids)
+        if not rows:raise AssertionError('No fixture rows '+sport)
+        print(json.dumps({'sport':sport,'retainedFixtureRows':rows,'historyMatches':report[sport]['history'],'allDetailRoutesPresent':True,'canonicalInputsUnchanged':True,'networkRequests':0}),flush=True)
+    day='2026-12-08'
+    p=base/'football'/(day+'.json.gz')
+    if p.exists():
+        form=read(ROOT/'dist/sports-detail/football/form'/(day+'.json.gz'))
+        audit=runpy.run_path(str(ROOT/'scripts/football-v932-projected-coverage.py'))
+        r=audit['audit'](read(p)['matches'],form,day,dt.datetime.now(ZoneInfo('Asia/Bangkok')))
+        print('FOOTBALL_REBUILT_COVERAGE '+json.dumps({'date':day,'rows':r['evaluatedRows'],'projection':r['projection'],'columns':{k:v for k,v in r['columns'].items() if k in ('rankA','rankB','pointsA','pointsB','verifiedFirstHalf','verifiedSecondHalf','historyAOverall5','historyBOverall5')}},ensure_ascii=False),flush=True)
+if __name__=='__main__':main()
