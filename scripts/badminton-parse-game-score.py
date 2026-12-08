@@ -11,7 +11,7 @@ import sqlite3
 import tempfile
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]
-PROFILE='candidate-21-point-v1'
+PROFILE='candidate-21-point-v2'
 CATEGORIES=('MS','WS','MD','WD','XD')
 TOKEN=re.compile(r'[0-9]{1,2}-[0-9]{1,2}')
 
@@ -35,6 +35,12 @@ def parse_score(value):
         games.append((left,right,int(complete)))
     if any(not g[2] for g in games[:-1]):
         return 'outside_profile',[]
+    wins=[0,0]
+    for i,(left,right,complete) in enumerate(games):
+        if max(wins)==2:
+            return 'outside_profile',[]
+        if complete:
+            wins[0 if left>right else 1]+=1
     return 'parsed_candidate',games
 
 def private_path(value):
@@ -74,6 +80,8 @@ def project(source,destination):
                 PRIMARY KEY(tournament_code,requested_date,observed_at,match_id,profile))""")
             counts={s:0 for s in ('missing','unsupported','outside_profile','parsed_candidate')}
             inserted=existing=0
+            game_counts=[{'present':0,'complete':0,'partial':0} for _ in range(3)]
+            series_counts={'two_wins':0,'incomplete':0}
             for code,date,stamp,mid,discipline,score in read.execute("""SELECT tournament_code,
                 requested_date,observed_at,match_id,discipline,score_text FROM match_candidate_rows
                 ORDER BY tournament_code,requested_date,observed_at,match_id"""):
@@ -81,24 +89,33 @@ def project(source,destination):
                     raise ValueError('invalid_category')
                 status,games=parse_score(score)
                 counts[status]+=1
+                if status=='parsed_candidate':
+                    wins=[0,0]
+                    for i,(left,right,complete) in enumerate(games):
+                        game_counts[i]['present']+=1
+                        game_counts[i]['complete' if complete else 'partial']+=1
+                        if complete:wins[0 if left>right else 1]+=1
+                    series_counts['two_wins' if max(wins)==2 else 'incomplete']+=1
                 digest=hashlib.sha256(json.dumps([discipline,score],ensure_ascii=False,
                                       separators=(',',':')).encode()).hexdigest()
                 key=(code,date,stamp,mid,PROFILE)
-                previous=write.execute("""SELECT source_digest FROM candidate_game_scores
+                values=[v for g in games for v in g]+[None]*(9-3*len(games))
+                previous=write.execute("""SELECT source_digest,discipline,parse_status,game1_left,game1_right,game1_complete,game2_left,game2_right,game2_complete,game3_left,game3_right,game3_complete FROM candidate_game_scores
                     WHERE tournament_code=? AND requested_date=? AND observed_at=? AND match_id=? AND profile=?""",key).fetchone()
                 if previous:
-                    if previous[0]!=digest:
-                        raise ValueError('conflicting_source_observation')
+                    if previous!=(digest,discipline,status,*values):
+                        raise ValueError('conflicting_source_or_projection_observation')
                     existing+=1
                     continue
-                values=[v for g in games for v in g]+[None]*(9-3*len(games))
                 write.execute('INSERT INTO candidate_game_scores VALUES('+','.join(['?']*17)+')',
                               (*key,digest,discipline,status,*values))
                 inserted+=1
             write.commit()
             return dict(status='projected_private_candidates',profile=PROFILE,inserted=inserted,
                         alreadyProjected=existing,sourceObservations=sum(counts.values()),
-                        parseCounts=counts,requestsAttempted=0,publicationEnabled=False,
+                        parseCounts=counts,gamePresence={f'game{i+1}':v for i,v in enumerate(game_counts)},
+                        seriesShapeCounts=series_counts,coverageScope='all_retained_candidate_observations_not_unique_matches',
+                        requestsAttempted=0,publicationEnabled=False,
                         officialDataImported=False,scoreOrientationVerified=False)
         finally:
             write.close()
@@ -115,6 +132,10 @@ def self_test():
     assert parse_score('12-10 21-19')[0]=='outside_profile'
     assert parse_score('21-18 RET')[0]=='unsupported'
     assert parse_score(None)==('missing',[])
+    assert parse_score('21-18 21-19 10-9')[0]=='outside_profile'
+    assert parse_score('18-21 19-21 21-17')[0]=='outside_profile'
+    assert parse_score('21-18 18-21 10-9')==('parsed_candidate',[(21,18,1),(18,21,1),(10,9,0)])
+    assert parse_score('21-18 21-19')[0]=='parsed_candidate'
     with tempfile.TemporaryDirectory() as td:
         source=pathlib.Path(td)/'source.sqlite'
         dest=pathlib.Path(td)/'games.sqlite'
@@ -127,8 +148,17 @@ def self_test():
         before=source.read_bytes()
         r=project(source,dest)
         assert r['inserted']==2 and r['parseCounts']['parsed_candidate']==1
+        assert r['gamePresence']['game3']=={'present':1,'complete':1,'partial':0}
+        assert r['seriesShapeCounts']=={'two_wins':1,'incomplete':0}
         assert not r['scoreOrientationVerified'] and source.read_bytes()==before
         assert project(source,dest)['alreadyProjected']==2
+        with sqlite3.connect(dest) as conn:
+            conn.execute("UPDATE candidate_game_scores SET game1_left=20 WHERE match_id='1'")
+        try:project(source,dest)
+        except ValueError:pass
+        else:raise AssertionError('changed projection must fail closed')
+        with sqlite3.connect(dest) as conn:
+            conn.execute("UPDATE candidate_game_scores SET game1_left=21 WHERE match_id='1'")
         later=now+dt.timedelta(hours=1)
         stage(source,board([dict(row,score_string='21-18 21-19')]),code,'2026-12-08',later,later)
         assert project(source,dest)['inserted']==1
