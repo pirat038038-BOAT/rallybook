@@ -28,7 +28,29 @@ def table_priority(docs,today):
                 scores[key]+=gap
     return scores
 
-def ordered_jobs(jobs,scores,state):
+def volleyball_today_priority(docs,today):
+    # Separate current-day missing fields from future fixture volume. Only
+    # exact source table contexts may qualify for the priority lane.
+    scores=collections.Counter()
+    item=docs.get(('volleyball',today.isoformat()))
+    if not item:return scores
+    doc=item[1]
+    for row in doc.get('matches',[]):
+        if row.get('status') not in ('scheduled','live') or row.get('sourceConflicts'):continue
+        gap=missing_table_fields(row,'volleyball')
+        if not gap:continue
+        keys=set()
+        for c in row.get('sourceContexts',[]):
+            if not isinstance(c,dict) or c.get('tableEligible') is False:continue
+            key=c.get('tableKey');ids=c.get('teamIds');provider=c.get('provider')
+            if not isinstance(key,str) or not isinstance(ids,list) or len(ids)!=2 or any(type(v) not in (str,int) or str(v).strip().lower() in ('','0','-1','-2','none','null','unknown','undefined') for v in ids) or str(ids[0])==str(ids[1]):continue
+            if provider=='Scores24' and isinstance(c.get('leagueSlug'),str) and re.fullmatch(r'[A-Za-z0-9_-]+',c['leagueSlug']) and key=='Scores24|volleyball|'+c['leagueSlug']:keys.add(key)
+            elif provider=='ESPN' and previous_job(key,{**c,'sport':'volleyball'},{},None):keys.add(key)
+            elif provider=='AiScore' and key.startswith('AiScore|volleyball|') and isinstance(c.get('leagueURL'),str) and c['leagueURL'].startswith('https://www.aiscore.com/'):keys.add(key)
+        for key in keys:scores[key]+=gap
+    return scores
+
+def ordered_jobs(jobs,scores,state,volleyball_today=None):
     # Half of each pair of jobs is oldest-attempt rotation, the other targets
     # missing displayed fields. Interleave sports so one large league cannot starve others.
     lanes=collections.defaultdict(list)
@@ -40,7 +62,8 @@ def ordered_jobs(jobs,scores,state):
     while lanes:
         for sport in sorted(list(lanes)):
             lane=lanes[sport]
-            job=min(lane,key=lambda j:(-scores.get(j[0],0),age(j)));lane.remove(job);out.append(job)
+            today_scores=volleyball_today or {}
+            job=min(lane,key=lambda j:(-today_scores.get(j[0],0) if sport=='volleyball' else 0,-scores.get(j[0],0),age(j)));lane.remove(job);out.append(job)
             if lane:
                 job=min(lane,key=age);lane.remove(job);out.append(job)
             if not lane:del lanes[sport]

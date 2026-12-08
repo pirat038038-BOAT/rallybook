@@ -23,6 +23,23 @@ class Tests(unittest.TestCase):
         day=dt.date(2026,12,1)
         docs={("volleyball",day.isoformat()):(None,{"matches":[row,{**row,"sourceConflicts":["disputed"]},{**row,"status":"completed"}]})}
         self.assertEqual(M["table_priority"](docs,day),{"league":8})
+    def test_volleyball_current_day_priority_and_rotation(self):
+        day=dt.date(2026,12,8)
+        a={'provider':'Scores24','leagueSlug':'today-league','tableKey':'Scores24|volleyball|today-league','teamIds':['1','2']}
+        b={**a,'leagueSlug':'future-league','tableKey':'Scores24|volleyball|future-league'}
+        c={**a,'leagueSlug':'older-league','tableKey':'Scores24|volleyball|older-league'}
+        row={'status':'scheduled','sourceContexts':[a,a]}
+        docs={('volleyball',day.isoformat()):(None,{'matches':[row,{**row,'sourceConflicts':True},{**row,'status':'completed'},{**row,'sourceContexts':[dict(a,teamIds=['1','1'])]}]}),
+              ('volleyball',(day+dt.timedelta(days=1)).isoformat()):(None,{'matches':[dict(row,sourceContexts=[b]) for _ in range(9)]})}
+        current=M['volleyball_today_priority'](docs,day)
+        self.assertEqual(current,{a['tableKey']:8})
+        scores=M['table_priority'](docs,day)
+        self.assertGreater(scores[b['tableKey']],scores[a['tableKey']])
+        jobs=[(v['tableKey'],dict(v,sport='volleyball')) for v in (a,b,c)]
+        state={'tableChecks':{a['tableKey']:{'checkedAt':'2026-12-08T10:00:00Z'},b['tableKey']:{'checkedAt':'2026-12-08T09:00:00Z'},c['tableKey']:{'checkedAt':'2026-12-08T08:00:00Z'}}}
+        self.assertEqual([k for k,_ in M['ordered_jobs'](jobs,scores,state,current)],[a['tableKey'],c['tableKey'],b['tableKey']])
+        self.assertEqual(M['ordered_jobs'](jobs,scores,state)[0][0],b['tableKey'])
+        self.assertEqual(M['volleyball_today_priority']({},day),{})
     def test_invalid_values_missing(self):
         side={"rank":0,"points":-1,"wins":True,"losses":float("nan")}
         self.assertEqual(M["missing_table_fields"]({"standings":[side,side]},"volleyball"),8)
