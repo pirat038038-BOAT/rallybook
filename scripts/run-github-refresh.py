@@ -190,6 +190,12 @@ try:
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Optional OpenFootball staging refresh incomplete:',type(e).__name__,flush=True)
 refresh_sports_details()
+# Measure actual final columns after the optional standing/result recovery
+# and rebuilt historical form. Do not project prices or refetch providers.
+try:
+ guarded_run([sys.executable,'scripts/sync-volleyball-daily-odds.py','--audit-only'],cwd=ROOT,check=True,timeout=45)
+except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
+ print('Final volleyball column audit failed safely:',type(e).__name__,flush=True)
 guarded_run([sys.executable,'scripts/report-odds-freshness.py'],cwd=ROOT,check=True,timeout=90)
 guarded_run([sys.executable,'scripts/free-odds-supplement.py'],cwd=ROOT,check=True,timeout=90)
 try:

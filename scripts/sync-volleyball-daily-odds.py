@@ -6,6 +6,7 @@ import datetime as dt
 import gzip
 import json
 import pathlib
+import sys
 import runpy
 import tempfile
 from collections import defaultdict,Counter
@@ -358,7 +359,7 @@ def audit_days(now):
     today=now.astimezone(TH).date()
     return [today+dt.timedelta(days=n) for n in range(-2,8)]
 
-def main():
+def main(audit_only=False):
     now=dt.datetime.now(dt.timezone.utc)
     try:superlega=json.loads((ROOT/"data/volleyball-superlega-official-round8-20261202.json").read_text())
     except (OSError,ValueError):superlega=None
@@ -380,18 +381,30 @@ def main():
         archived,archive_status=load_snapshot(archive,"archive",date)
         archive_present=archived is not None
         if archived is None:archived={"sport":"volleyball","date":date,"records":[]}
-        result=apply(doc,archived,now)
-        doc['volleyballOfficialRoundRecovery']=recover_superlega_round(doc,superlega,now)
-        doc['volleyballCevRoundRecovery']=recover_cev_round(doc,cev,now)
-        doc['volleyballTvfMetadataRecovery']=recover_tvf_metadata(doc,tvf,now)
+        if not audit_only:
+            result=apply(doc,archived,now)
+            doc['volleyballOfficialRoundRecovery']=recover_superlega_round(doc,superlega,now)
+            doc['volleyballCevRoundRecovery']=recover_cev_round(doc,cev,now)
+            doc['volleyballTvfMetadataRecovery']=recover_tvf_metadata(doc,tvf,now)
+        else:result={}
         form=ROOT/"dist/sports-detail/volleyball/form"/(date+".json.gz")
         form_doc,form_status=load_snapshot(form,"form",date)
         audit=runpy.run_path(str(ROOT/"scripts/volleyball-column-audit.py"))["audit"]
-        recovered=all_columns["recover"](doc,now)
+        previous=doc.get("volleyballColumnAudit")
+        recovered={} if audit_only else all_columns["recover"](doc,now)
         doc["volleyballColumnAudit"]=audit(doc,form_doc or {},now)
         doc["volleyballColumnAudit"]["recoveredFields"]=recovered
-        column_reports[date]={"audit":doc["volleyballColumnAudit"],"recovered":recovered,"formStatus":form_status,"archiveStatus":archive_status}
-        doc["volleyballArchiveSync"]={**result,"archivePresent":archive_present,"archiveStatus":archive_status,"formStatus":form_status,"measuredAt":now.isoformat()}
+        doc["volleyballColumnAudit"]["phase"]="final_post_detail" if audit_only else "pre_detail"
+        entry={"audit":doc["volleyballColumnAudit"],"recovered":recovered,"formStatus":form_status,"archiveStatus":archive_status}
+        if audit_only and isinstance(previous,dict) and previous.get("phase")=="pre_detail":
+            observed=instant(previous.get("checkedAt"))
+            if observed and 0<=(now-observed).total_seconds()<=3600 and isinstance(previous.get("recoveredFields"),dict):
+                prior={"checkedAt":previous["checkedAt"],"recoveredFields":previous["recoveredFields"]}
+                entry["preDetailRecovery"]=prior
+                doc["volleyballColumnAudit"]["preDetailRecovery"]=prior
+        column_reports[date]=entry
+        if not audit_only:
+            doc["volleyballArchiveSync"]={**result,"archivePresent":archive_present,"archiveStatus":archive_status,"formStatus":form_status,"measuredAt":now.isoformat()}
         data=gzip.compress(json.dumps(doc,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode(),mtime=0)
         with tempfile.NamedTemporaryFile(dir=daily.parent,delete=False) as f:
             tmp=pathlib.Path(f.name)
@@ -403,6 +416,9 @@ def main():
     # Compact readback of every displayed column, independent of gzip access.
     try:
         summary=all_columns["report"](column_reports,now)
+        summary["phase"]="final_post_detail" if audit_only else "pre_detail"
+        for date,entry in column_reports.items():
+            if "preDetailRecovery" in entry:summary["dates"][date]["preDetailRecovery"]=entry["preDetailRecovery"]
         directory_io=runpy.run_path(str(ROOT/"scripts/volleyball-master-directory.py"))
         directory_io["save"](ROOT/"data/volleyball-column-coverage.json",summary)
     except (OSError,ValueError,TypeError,KeyError) as exc:
@@ -418,4 +434,4 @@ def main():
         print(json.dumps({"volleyballMasterDirectory":{"status":"failed","reason":type(exc).__name__}}),flush=True)
 
 if __name__=="__main__":
-    main()
+    main(audit_only="--audit-only" in sys.argv[1:])
