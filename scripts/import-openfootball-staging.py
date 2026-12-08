@@ -12,7 +12,13 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 ROOT=Path(__file__).resolve().parents[1]
 FILES=("de.1","en.1","en.2","es.1","fr.1","it.1","nl.1","pt.1")
 SEASON="2026-27"
-SUPPORTED_SEASONS=("2019-20","2020-21","2021-22","2022-23","2023-24","2024-25","2025-26",SEASON)
+SUPPORTED_SEASONS=("2017-18","2018-19","2019-20","2020-21","2021-22","2022-23","2023-24","2024-25","2025-26",SEASON)
+# The pinned upstream 2017/18 folder lacks en.2, nl.1 and pt.1.
+# This is an explicit historical availability exception, not permission
+# to silently accept incomplete files in any other season.
+def season_files(season):
+    if season not in SUPPORTED_SEASONS:raise ValueError("unsupported season")
+    return ("de.1","en.1","es.1","fr.1","it.1") if season=="2017-18" else FILES
 
 def season_bounds(season):
     if season not in SUPPORTED_SEASONS:raise ValueError("unsupported season")
@@ -35,7 +41,7 @@ def normalize(code,doc,season=SEASON):
     # Retained 2019/20 Serie A source includes ten fixtures on Aug 1-2, 2020.
     # Keep the exception limited to the observed league and season.
     if season=="2019-20" and code=="it.1":upper=dt.date(2020,8,2)
-    if code not in FILES or not isinstance(doc,dict) or not label(doc.get("name")) or not isinstance(doc.get("matches"),list) or not 1<=len(doc["matches"])<=2000:
+    if code not in season_files(season) or not isinstance(doc,dict) or not label(doc.get("name")) or not isinstance(doc.get("matches"),list) or not 1<=len(doc["matches"])<=2000:
         raise ValueError("invalid league")
     rows=[];seen=set()
     for r in doc["matches"]:
@@ -55,13 +61,13 @@ def normalize(code,doc,season=SEASON):
 
 def snapshot(revision,docs,season=SEASON):
     season_bounds(season)
-    if not re.fullmatch(r"[0-9a-f]{40}",revision) or set(docs)!=set(FILES):raise ValueError("invalid revision or missing league")
-    leagues=[normalize(f,docs[f],season) for f in FILES]
+    if not re.fullmatch(r"[0-9a-f]{40}",revision) or set(docs)!=set(season_files(season)):raise ValueError("invalid revision or missing league")
+    leagues=[normalize(f,docs[f],season) for f in season_files(season)]
     return {"schemaVersion":1,"source":"OpenFootball football.json","license":"CC0-1.0","sourceRevision":revision,"season":season,"mode":"staging_only","kickoffTimezoneVerified":False,"canonicalImport":False,"sourceRows":sum(l["sourceRows"] for l in leagues),"withFullTimeScore":sum(l["withFullTimeScore"] for l in leagues),"leagues":leagues}
 
 def fetch(revision,code,season=SEASON):
     season_bounds(season)
-    if not re.fullmatch(r"[0-9a-f]{40}",revision) or code not in FILES:raise ValueError("invalid source path")
+    if not re.fullmatch(r"[0-9a-f]{40}",revision) or code not in season_files(season):raise ValueError("invalid source path")
     req=Request(BASE+revision+"/"+season+"/"+code+".json",headers={"Accept":"application/json","User-Agent":"Rallybook-OpenFootball/1"})
     with build_opener(NoRedirect()).open(req,timeout=20) as response:
         raw=response.read(2_000_001)
@@ -185,12 +191,19 @@ def self_test():
         assert p.read_bytes()==old
     for season in SUPPORTED_SEASONS:
         historical={**fixture,"date":season[:4]+"-08-21"}
-        hist=snapshot("a"*40,{f:{"name":"Test","matches":[historical]} for f in FILES},season)
-        assert hist["season"]==season and hist["sourceRows"]==8
+        hist=snapshot("a"*40,{f:{"name":"Test","matches":[historical]} for f in season_files(season)},season)
+        assert hist["season"]==season and hist["sourceRows"]==len(season_files(season))
         if season!=SEASON:
             try:normalize(FILES[0],{"name":"Test","matches":[fixture]},season)
             except ValueError:pass
             else:raise AssertionError("accepted wrong season date")
+    early={"name":"Test","matches":[{**fixture,"date":"2017-08-21"}]}
+    early_docs={f:early for f in season_files("2017-18")}
+    assert len(snapshot("a"*40,early_docs,"2017-18")["leagues"])==5
+    for bad_docs,bad_season in (({**early_docs,"en.2":early},"2017-18"),({k:v for k,v in early_docs.items() if k!="de.1"},"2017-18"),(early_docs,"2018-19")):
+        try:snapshot("a"*40,bad_docs,bad_season)
+        except ValueError:pass
+        else:raise AssertionError("accepted invalid season league scope")
     late={"name":"Serie A","matches":[{**fixture,"date":"2020-08-02"}]}
     assert normalize("it.1",late,"2019-20")["sourceRows"]==1
     for code,season,day in (("en.1","2019-20","2020-08-02"),("it.1","2019-20","2020-08-03"),("it.1","2020-21","2021-08-02")):
@@ -243,7 +256,7 @@ if __name__=="__main__":
     elif len(sys.argv) in (3,4) and sys.argv[1]=="--refresh":
         revision=sys.argv[2];season=sys.argv[3] if len(sys.argv)==4 else SEASON
         season_bounds(season)
-        d=snapshot(revision,{f:fetch(revision,f,season) for f in FILES},season)
+        d=snapshot(revision,{f:fetch(revision,f,season) for f in season_files(season)},season)
         save_atomic(DEST.parent/(season+".json"),d)
         print(json.dumps({k:d[k] for k in ("season","sourceRevision","sourceRows","withFullTimeScore","canonicalImport")}))
     else:raise SystemExit("Specify --self-test, --check-staged [SEASON], --check-all-staged or --refresh REVISION [SEASON]")
