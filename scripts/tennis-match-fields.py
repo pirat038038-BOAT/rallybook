@@ -1422,7 +1422,7 @@ def provider_evidence_audit(doc, reviewed_records=None):
         detail=p.get('matchFields')
         if isinstance(detail,dict) and detail.get('matchId')==mid and detail.get('participants')==row[3:5] and detail.get('sourceDate')==row[12] and detail.get('discipline')==row[10] and detail.get('source')=='https://www.tennisexplorer.com/match-detail/?id='+mid[3:] and ODDS['instant'](detail.get('checkedAt')):
             lane='TennisExplorer detail';add(lane,'boundDetail',mid)
-            for field,valid in (('surface',detail.get('surface') in COURTS.values()),('venue',detail.get('venue') in ('I','O')),('round',bool(explicit_round_label(detail.get('round')))),('startCandidate',bool(ODDS['instant'](detail.get('startCandidateUtc'))))):
+            for field,valid in (('surface',detail.get('surface') in COURTS.values()),('venue',detail.get('venue') in ('I','O')),('round',isinstance(detail.get('round'),str) and detail['round'] in (set(ROUNDS.values())|{'QUAL','RR','Q1','Q2','Q3','Q4'})),('startCandidate',bool(ODDS['instant'](detail.get('startCandidateUtc'))))):
                 if valid:add(lane,field,mid)
         catalogue=p.get('catalogueTournament')
         lane='MoviOdds catalogue'
