@@ -1266,3 +1266,24 @@ utr={**venue_base,'url':utr_url}
 assert 'venue' not in keep_event(utr,utr,{**utr,**venue_proof})
 assert 'venue' not in dated_court and fresh_venue['venue']=='O'
 print('PASS: independent venue retention, atomic provenance, conflicting court, exact identity and recurring UTR guards.')
+
+# Venue-only gaps use the original budget after metadata and rounds.
+fixture=round_doc()
+fixture['matches'][0][9]='QF'
+def venue_fetch(url,kind):
+    return {**round_fetch(url,kind),'venue':'I'}
+report=E['hourly_metadata']([fixture],round_now,limit=1,fetcher=venue_fetch,overrides={},retained=({},{}))
+assert report['venueOnlySelected']==0 and report['venueOnlyDeferred']==1
+assert len(report['attempts'])==1 and report['attempts'][0]['edition']==gap_url
+fixture=round_doc();fixture['matches'][0][9]='QF'
+report=E['hourly_metadata']([fixture],round_now,limit=2,fetcher=venue_fetch,overrides={},retained=({},{}))
+assert report['venueOnlySelected']==1 and len(report['attempts'])==2
+assert report['todayVenueBefore']['missing']==2
+assert report['todayVenueAfter']=={'matches':2,'known':2,'explicitSource':2,'indoor':2,'outdoor':0,'missing':0}
+fixture=round_doc();fixture['matches'][0][9]='QF'
+fixture['events']['full']['metadataAttemptAt']=round_now.isoformat()
+report=E['hourly_metadata']([fixture],round_now+dt.timedelta(hours=1),limit=2,fetcher=venue_fetch,overrides={},retained=({},{}))
+assert report['venueOnlySelected']==0 and report['cooldown']==1
+coverage=E['venue_coverage']([{'events':{'e':{'venue':'O'},'i':{'venue':'I','venueSource':round_url}},'matches':[['1',None,'e'],['2',None,'i'],['3',None,'i'],['4',None,'unknown']]}])
+assert coverage=={'matches':4,'known':3,'explicitSource':2,'indoor':2,'outdoor':1,'missing':1}
+print('PASS: daily venue match denominator, source coverage, bounded spare requests and cooldown.')
