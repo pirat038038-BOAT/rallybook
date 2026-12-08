@@ -1,6 +1,10 @@
 # Volleyball Database V2 — Volleybox reference
 
 ## Scope
+This reconciliation includes only the independent core schema and transfer preview;
+additional database center modules remain in draft PR #994. No production
+migration, data import or network job is enabled by this core pull request.
+
 Additive SQLite schema in scripts/volleybox_database_v2.py, isolated by vb2_ prefixes.
 The existing daily refresh, fixtures, odds and retention code are unchanged.
 The database is an independent model of teams, people, competition seasons,
