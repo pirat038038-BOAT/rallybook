@@ -408,3 +408,32 @@ with tempfile.TemporaryDirectory() as td:
  else:raise AssertionError('Payment cooldown lost at UTC midnight')
  assert S['reserve_request'](path,until)==1
 print('PASS: payment-required stops remaining dates and prevents repeated requests across runs and UTC midnight')
+
+# Retained regular game gaps guide one historical board turn without
+# treating the old archive as a current detail response.
+historical=S['normalize'](raw,day,checked)
+tomorrow='2026-12-03';today='2026-12-02'
+current=dict(historical,id='sportsapi-badminton-100',source=S['BASE']+'/100',date=today)
+retained={day:[historical],today:[current]}
+assert S['historical_game_priority']([day,today],retained,3,today)==day
+assert S['historical_game_priority']([day,today],retained,4,today) is None
+for bad in (dict(historical,provider='Scores24'),dict(historical,source='https://example.invalid'),dict(historical,periodScoreConflict=True),dict(historical,statusDetail='Retired'),dict(historical,date=today),S['normalize'](full,day,checked)):
+ assert S['historical_game_priority']([day],{day:[bad]},3,today) is None
+assert S['detail_targets']([current,historical],[today,tomorrow,day],3,priority_date=day)[0] is historical
+assert S['detail_targets']([current],[today,tomorrow,day],3,priority_date=day)[0] is current
+calls=[]
+def historical_fetch(url):
+ calls.append(url)
+ if '?' not in url:
+  assert url==historical['source']
+  return {'data':full}
+ from urllib.parse import urlparse,parse_qs
+ date=parse_qs(urlparse(url).query)['date'][0]
+ return {'data':[raw] if date==day else [],'meta':{'date':date,'sport':'badminton','tz':'Asia/Bangkok','nextCursor':None,'complete':True}}
+rows,reports=S['collect']([today,tomorrow,day],fetch=historical_fetch,enabled=True,priority_date=day)
+assert len(calls)==4 and len(rows)==1 and S['valid_games'](rows[0])
+report=next(r for r in reports if r.get('scope')=='exact_fixture_detail')
+assert report['historicalGamePriorityDate']==day
+assert report['resultRecovery']['missing_or_incomplete_games']['recovered']==1
+assert S['HOURLY_CAP']==4 and S['DAILY_CAP']==90
+print('PASS: historical game gap rotation and exact detail recovery under existing request cap')

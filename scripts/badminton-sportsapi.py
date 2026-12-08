@@ -258,7 +258,20 @@ def recover_detail(row,raw,checked):
    row['periodScores']=new;row.setdefault('fieldEvidence',{})['periodScores']=dict(proof);filled+=1
  return filled
 
-def detail_targets(rows,days,hour):
+def historical_game_priority(days,retained,hour,today):
+ # One existing rotating board slot every third hour; no extra requests.
+ # Only native exact SportsAPI fixture evidence can create historical demand.
+ if hour%3 or not days:return None
+ candidates=[]
+ for day in sorted(set(days)):
+  if day>=today:continue
+  rows=retained.get(day,[])
+  if not isinstance(rows,list):continue
+  if any(isinstance(r,dict) and r.get('date')==day and r.get('provider')==PROVIDER and isinstance(r.get('id'),str) and re.fullmatch(r'sportsapi-badminton-[1-9][0-9]*',r['id']) and r.get('source')==BASE+'/'+r['id'].rsplit('-',1)[1] and game_gap(r) for r in rows):
+   candidates.append(day)
+ return candidates[(hour//3)%len(candidates)] if candidates else None
+
+def detail_targets(rows,days,hour,priority_date=None):
  # Rotate the stable sorted candidates by hour. Prioritize today's gaps
  # without permanently querying the same first two fixtures.
  if not days:return []
@@ -277,7 +290,13 @@ def detail_targets(rows,days,hour):
   p=rotate(final)+[r for r in rotate(primary) if r not in final]
  else:p=rotate(primary)
  o=rotate(other)
- return [v for v in (p[:1]+o[:1]+p[1:]+o[1:])][:2]
+ ordered=p[:1]+o[:1]+p[1:]+o[1:]
+ # On the dedicated historical turn, use the available detail slot for
+ # a newly observed regular result gap, not an unverified retained row.
+ if priority_date and priority_date in days and priority_date!=days[0]:
+  preferred=rotate([r for r in other if r['date']==priority_date and game_gap(r)])
+  if preferred:ordered=preferred[:1]+[r for r in ordered if r is not preferred[0]]
+ return ordered[:2]
 
 def board_meta(meta,day):
  # The API returns local-day metadata only when tz is actually applied.
@@ -335,7 +354,7 @@ def save_detail_history(path,history):
  tmp=path.with_suffix('.tmp')
  tmp.write_text(json.dumps(dict(sorted(history.items(),key=lambda x:x[1]['checkedAt'],reverse=True)[:5000]),separators=(',',':'))+'\n')
  tmp.replace(path)
-def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE,detail_cache_path=None):
+def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE,detail_cache_path=None,priority_date=None):
  key=os.environ.get('SPORTSAPI_BADMINTON_KEY','')
  approved=os.environ.get('SPORTSAPI_BADMINTON_PUBLICATION_APPROVED')=='true'
  if enabled is None:enabled=bool(key.strip()) and approved
@@ -443,7 +462,7 @@ def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE,det
  # The dated board is always attempted first; never retry a rate-limited source.
  candidates=[r for r in rows if detail_gaps(r)]
  available=[r for r in candidates if eligible(r)]
- targets=detail_targets(available,days,int(dt.datetime.now(TZ).timestamp()//3600))
+ targets=detail_targets(available,days,int(dt.datetime.now(TZ).timestamp()//3600),priority_date=priority_date)
  summary={'provider':PROVIDER,'scope':'exact_fixture_detail','date':None,'status':'deferred','matches':0,'requested':0,'filledFields':0,'failedDetails':0,'candidateMatches':len(candidates),'eligibleMatches':len(available),'cooldownMatches':len(candidates)-len(available),'source':BASE}
  # Measure result recovery independently of metadata fills and calls.
  # A failed or deferred request cannot count as a recovered final.
@@ -455,6 +474,7 @@ def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE,det
   kind=result_gap_type(row)
   if kind:result_audit[kind]['eligible']+=1
  summary['resultRecovery']=result_audit
+ if priority_date in days:summary['historicalGamePriorityDate']=priority_date
  if not blocked:
   for row in targets[:budget]:
    if deadline is not None and time.monotonic()+8>deadline:break

@@ -1122,7 +1122,24 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  # Always keep today and tomorrow, then rotate other in-window dates.
  offset=int(now.timestamp()//3600)
  far=[n for n in (-1,-2,-3,2,3,4,5,6,7) if today+dt.timedelta(days=n) in days]
- optional_days=[(today+dt.timedelta(days=n)).isoformat() for n in (0,1,*([far[offset%len(far)]] if far else [])) if today+dt.timedelta(days=n) in days]
+ # Read only the existing in-window archive, not a new source. A historical
+ # gap can borrow the rotating third date slot on every third hour.
+ retained_games={}
+ if offset%3==0:
+  for n in far:
+   if n>=0:continue
+   day=(today+dt.timedelta(days=n)).isoformat()
+   try:
+    p=OUT/'badminton'/(day+'.json.gz')
+    if p.exists():
+     doc=read(p)
+     if doc.get('sport')=='badminton' and doc.get('date')==day:retained_games[day]=doc.get('matches',[])
+   except (OSError,ValueError,TypeError,AttributeError,KeyError):pass
+ history_priority=SPORTSAPI['historical_game_priority'](list(retained_games),retained_games,offset,today.isoformat())
+ rotation=(offset-offset//3-1) if offset%3 else offset//3
+ third=history_priority or ((today+dt.timedelta(days=far[rotation%len(far)])).isoformat() if far else None)
+ optional_days=[(today+dt.timedelta(days=n)).isoformat() for n in (0,1) if today+dt.timedelta(days=n) in days]
+ if third:optional_days.append(third)
  # Use already retained public singles fixtures to seed one free player lookup
  # only when the calendar and reference catalogs have no due request.
  prior_names=[]
@@ -1131,7 +1148,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
   if prior_file.exists():prior_names=BADMINTONAPI['search_names'](read(prior_file).get('matches',[]))
  except (OSError,ValueError,TypeError,AttributeError):pass
  with concurrent.futures.ThreadPoolExecutor(max_workers=2) as optional:
-  sa_job=optional.submit(SPORTSAPI['collect'],optional_days,deadline=deadline)
+  sa_job=optional.submit(SPORTSAPI['collect'],optional_days,deadline=deadline,priority_date=history_priority)
   ba_job=optional.submit(BADMINTONAPI['collect_free'],dt.datetime.now(TZ),{day.isoformat() for day in days},player_names=prior_names)
   with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
    for i,(sport,rows,report) in enumerate(current_beta_wave(jobs,today,fetch,pool),1):
@@ -1274,6 +1291,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    state['sports'][sport]['betaPaginationHints']=volleyball_page_hints(volleyball_beta_prior,reports[sport],today,dt.datetime.now(TZ))
   if sport=='badminton':
    state['sports'][sport]['connectionStatus']=available.get(today.isoformat(),{}).get('connectionStatus','unavailable')
+   state['sports'][sport]['historicalGameRecoveryPriority']={'date':history_priority,'policy':'one_existing_optional_board_slot_every_third_hour','attemptedAt':checked,'boardStatus':next((r.get('status') for r in reports[sport] if history_priority and r.get('provider')=='SportsAPI' and r.get('date')==history_priority),'not_checked')}
    state['sports'][sport]['upcomingBoardObservations']=badminton_board_observations(old.get('upcomingBoardObservations'),reports[sport],today,checked)
    state['sports'][sport]['sourceObservationHistory']=badminton_source_history(old.get('sourceObservationHistory'),reports[sport],today,checked)
    prior_hints=badminton_beta_page_history(old.get('betaPageHistory'),old.get('sources',[]),today,state.get('updatedAt') or checked)
