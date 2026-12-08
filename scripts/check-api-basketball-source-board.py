@@ -141,6 +141,23 @@ class SourceBoard(unittest.TestCase):
   self.assertEqual(sum(r['completedRows'] for r in priority),4)
   self.assertEqual(sum(r['completeRows'] for r in priority),1)
   self.assertNotIn('unrecognized',str(priority))
+ def test_beta_page_coverage_audit(self):
+  mod=runpy.run_path(str(ROOT/'scripts/audit-basketball-canonical-coverage.py'))
+  check=mod['beta_page_coverage']
+  report={'status':'partial','pagesExpected':3,'pagesLoaded':2,'missingPages':[2],'retainedPages':[3],
+          'advertisedMatches':125,'matches':75,'pageProofs':[{'page':1,'checkedAt':STAMP.isoformat(),'retainedObservation':False},
+          {'page':3,'checkedAt':(STAMP-dt.timedelta(hours=1)).isoformat(),'retainedObservation':True}]}
+  result=check(report,STAMP)
+  self.assertEqual(result['loadedPct'],66.67)
+  self.assertEqual(result['nonFallbackPages'],1)
+  self.assertEqual(result['advertisedShortfall'],50)
+  self.assertEqual(result['missingPages'],1)
+  self.assertEqual(result['retainedPages'],1)
+  for changes in ({'status':'failed'},{'pagesExpected':True},{'pagesLoaded':3},{'missingPages':[]},{'retainedPages':[]},
+                  {'pageProofs':[report['pageProofs'][0]]*2}):
+   self.assertIsNone(check({**report,**changes},STAMP))
+  self.assertIsNone(check(report,STAMP-dt.timedelta(seconds=1)))
+  self.assertIsNone(check({**report,'advertisedMatches':True},STAMP)['advertisedRows'])
  def test_beta_board_blocker_audit(self):
   mod=runpy.run_path(str(ROOT/'scripts/audit-basketball-canonical-coverage.py'))
   check=mod['beta_board_blockers']
@@ -159,7 +176,7 @@ class SourceBoard(unittest.TestCase):
    report.update(status='ok',periodEvidence={'scope':'accepted_completed_board_rows','completedRows':5,'candidateRows':2,'noCandidateRows':3})
    B['M']['save'](p,{'sports':{'basketball':board}})
    result=check(d,STAMP,[DAY])
-   self.assertEqual(result['days'][0],{'date':DAY,'status':'schema_review_needed','completedSourceRows':5,'candidateSourceRows':2})
+   self.assertEqual(result['days'][0],{'date':DAY,'status':'schema_review_needed','completedSourceRows':5,'candidateSourceRows':2,'pageCoverage':None})
    report['periodEvidence']['noCandidateRows']=4
    B['M']['save'](p,{'sports':{'basketball':board}})
    self.assertEqual(check(d,STAMP,[DAY])['days'][0]['status'],'period_evidence_unavailable')
