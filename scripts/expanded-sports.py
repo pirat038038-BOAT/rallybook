@@ -134,6 +134,193 @@ def beta_volleyball_numbered_round(stage,league):
  if not match or (match[1] or match[2])!=found[0]:return None
  return 'Round '+found[0]
 
+def football_explicit_round(value,allow_suffix=False):
+ # Accept explicit round labels only; do not infer a round from a league
+ # tier, season, group number, leg, generic week, or ambiguous title.
+ if not isinstance(value,str) or len(value)>200:return None
+ v=value.strip()
+ if allow_suffix:
+  found=re.search(r'(?:\s[-–—]\s|:\s+)([^:]+)$|\s\(([^()]+)\)
+ if game['sportId']!=SPORT_IDS[sport]:raise ValueError('Wrong sport')
+ a,b=game['home'],game['away']
+ if not a.get('id') or not b.get('id') or a['id']==b['id'] or not a.get('title') or not b.get('title'):raise ValueError('Unverified A/B identity')
+ if sport in ('badminton','volleyball','basketball'):
+  if not isinstance(game.get('id'),str) or not game['id'].strip() or not isinstance(game.get('slug'),str) or not game['slug'].strip():raise ValueError('Unverified '+sport+' match identity')
+  for side in (a,b):
+   if not isinstance(side.get('id'),(str,int)) or isinstance(side['id'],bool) or not str(side['id']).strip() or not isinstance(side.get('title'),str) or side['title'].strip().casefold() in ('','unknown','n/a','-','tbd','tba','null','none','bye','ไม่ระบุ','ไม่มีข้อมูล'):raise ValueError('Unverified '+sport+' participant')
+  if str(a['id'])==str(b['id']):raise ValueError('Duplicate '+sport+' participant')
+  if type(game.get('startsAt')) not in (int,float):raise ValueError('Invalid '+sport+' kickoff')
+ start=dt.datetime.fromtimestamp(game['startsAt'],dt.timezone.utc).astimezone(TZ);raw=game['status'];status={'finished':'completed','scheduled':'scheduled','live':'live','in_progress':'live','postponed':'postponed','cancelled':'cancelled','canceled':'cancelled','interrupted':'unconfirmed'}.get(raw,'unconfirmed');scores=[game.get('scoreHome'),game.get('scoreAway')] if status in ['completed','live'] else [None,None];status,winner=outcome(sport,status,scores,game.get('winner'));league=stage.get('title') or game['stage']['title'];disc='doubles' if sport=='badminton' and re.search('doubles|mixed',league,re.I) else 'teams' if sport!='badminton' else ''
+ if sport=='badminton' and status=='completed' and (not all(type(v) is int for v in scores) or sorted(scores) not in ([0,2],[1,2]) or isinstance(game.get('winner'),bool)):
+  status='unconfirmed';winner=None
+ row={'id':'betapilive-'+sport+'-'+game['id'],'date':start.date().isoformat(),'time':start.strftime('%H:%M'),'start':start.isoformat(),'a':a['title'],'b':b['title'],'aId':a['id'],'bId':b['id'],'competition':league,'country':stage.get('tournament',{}).get('country',{}).get('title',''),'countryBasis':'league','gender':gender(league),'discipline':disc,'status':status,'statusDetail':raw,'score':[str(v) if v is not None else None for v in scores],'winner':winner,'periodScores':[[],[]],'prices':[None,None],'source':BETA+'/'+sport+'/match/'+game['slug']+'-'+game['id'],'provider':'Betapilive','checkedAt':checked}
+ if sport=='volleyball' and not row['gender']:
+  explicit=beta_volleyball_native_gender(a,b,league)
+  if explicit:
+   row['gender']=explicit;row['genderBasis']='both_explicit_native_team_gender_fields'
+ if sport=='football':
+  round_name=beta_football_round(game,stage,league)
+  if round_name:
+   row['round']=round_name
+   row['roundBasis']='explicit_native_stage_title_suffix'
+ if sport=='volleyball':
+  round_name=beta_volleyball_numbered_round(stage,league)
+  if round_name:
+   row['round']=round_name
+   row['roundBasis']='explicit_numbered_native_stage_title'
+ return row
+
+def volleyball_followup_order(pages, previous=None):
+ # Page 1 is always fetched first to validate the current board size.
+ order=list(range(2,pages+1))
+ if not isinstance(previous,dict) or previous.get('pagesExpected')!=pages:return order
+ proofs=previous.get('pageProofs')
+ fresh={p['page'] for p in proofs if isinstance(p,dict) and type(p.get('page')) is int and p.get('retainedObservation') is False} if isinstance(proofs,list) else set()
+ last=previous.get('followupPageOrder')
+ # Rotate ties across actual completed board reports, not additional calls.
+ if isinstance(last,list) and all(type(p) is int for p in last) and len(last)==len(order) and sorted(last)==order and last:
+  order=last[1:]+last[:1]
+ return sorted(order,key=lambda p:p in fresh)
+
+# Candidate field labels only: these are NOT confirmed Betapilive schema.
+# Never publish payload values, IDs, dynamic keys or assume numeric ordering.
+BETA_BASKETBALL_PERIOD_CANDIDATES=('periods','periodScores','scores','scoresByPeriod','quarterScores','quarters','scorePeriods','homeScores','awayScores','scoreHomePeriods','scoreAwayPeriods','scoreHomeByPeriod','scoreAwayByPeriod','scoreHomeQ1','scoreAwayQ1','scoreHomeQuarter1','scoreAwayQuarter1','halfScores','overtime','statistics')
+
+def beta_basketball_period_evidence(observations):
+ # One accepted completed fixture per ID; observations are ephemeral.
+ # A field being present does not establish its meaning or completeness.
+ counts={};candidate_rows=0
+ for game in observations.values():
+  seen=False
+  for key in BETA_BASKETBALL_PERIOD_CANDIDATES:
+   if key not in game or game[key] is None:continue
+   v=game[key]
+   if isinstance(v,(list,dict,str)) and not v:continue
+   shape='list' if isinstance(v,list) else 'object' if isinstance(v,dict) else 'string' if isinstance(v,str) else 'number' if type(v) in (int,float) else 'other'
+   shapes=counts.setdefault(key,{})
+   shapes[shape]=shapes.get(shape,0)+1;seen=True
+  candidate_rows+=int(seen)
+ return {'scope':'accepted_completed_board_rows','completedRows':len(observations),'candidateRows':candidate_rows,
+         'noCandidateRows':len(observations)-candidate_rows,'candidateFieldShapes':counts,
+         'status':'schema_review_only' if candidate_rows else 'no_candidate_observed' if observations else 'no_completed_observations','verifiedQuarterRows':0}
+
+# Only aggregate presence of fixed candidate labels; do not interpret unknown
+# schemas as regulation scores or persist raw provider payloads.
+BETA_VOLLEYBALL_PERIOD_CANDIDATES=('periods','periodScores','sets','setScores','scoresBySet','scoresByPeriod','scoreSets','homeScores','awayScores','scoreHomeSets','scoreAwaySets','scoreHomeBySet','scoreAwayBySet','statistics')
+
+def beta_volleyball_period_evidence(observations):
+ counts={};candidate_rows=0
+ for game in observations.values():
+  seen=False
+  for key in BETA_VOLLEYBALL_PERIOD_CANDIDATES:
+   if key not in game or game[key] is None:continue
+   v=game[key]
+   if isinstance(v,(list,dict,str)) and not v:continue
+   shape='list' if isinstance(v,list) else 'object' if isinstance(v,dict) else 'string' if isinstance(v,str) else 'number' if type(v) in (int,float) else 'other'
+   shapes=counts.setdefault(key,{})
+   shapes[shape]=shapes.get(shape,0)+1;seen=True
+  candidate_rows+=int(seen)
+ return {'scope':'accepted_completed_board_rows','completedRows':len(observations),'candidateRows':candidate_rows,
+         'noCandidateRows':len(observations)-candidate_rows,'candidateFieldShapes':counts,
+         'status':'schema_review_only' if candidate_rows else 'no_candidate_observed' if observations else 'no_completed_observations','verifiedSetRows':0}
+
+def beta_fetch(sport,day,deadline=None,previous=None):
+ base=BETA+'/'+sport+'/'+day;body,checked=request(base);first=beta_extract(body,sport,day);pages=int(first['pageCount']);loaded={1:(first,checked)};failures=[]
+ if pages>100:raise ValueError('Unexpected pagination bound')
+ def next_page(page):
+  try:
+   if deadline and time.monotonic()>=deadline:raise TimeoutError('Page deferred to next hourly update')
+   b,c=request(base+'?page='+str(page));return page,(beta_extract(b,sport,day,page),c),None
+  except Exception as e:return page,None,str(e)
+ def accept_page(result):
+  page,data,error=result
+  if error:failures.append({'page':page,'error':error})
+  else:loaded[page]=data
+ if sport in ('volleyball','badminton','basketball'):
+  # Serialize only this board's follow-up pages so any Retry-After observed
+  # on page 2 is respected before page 3 can reserve a request. Existing
+  # cache, shared 8/hour cap and backoff remain authoritative.
+  order=volleyball_followup_order(pages,previous)
+  for page in order:accept_page(next_page(page))
+ else:
+  with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+   for result in pool.map(next_page,range(2,pages+1)):accept_page(result)
+ rows={};rejected=[];page_proofs=[];conflicts=set();basketball_observations={};volleyball_observations={}
+ for page,(data,stamp) in sorted(loaded.items()):
+  page_proofs.append({'page':page,'startIndex':data.get('startIndex'),'checkedAt':stamp})
+  for group in data['stages']:
+   for game in group['games']:
+    try:
+     row=beta_normalize(game,group['stage'],sport,stamp);ident=row['id']
+     if sport in ('badminton','volleyball','basketball'):
+      if ident in conflicts:raise ValueError('Conflicting '+sport+' source ID')
+      if ident in rows:
+       prior=rows[ident]
+       if {k:v for k,v in prior.items() if k!='checkedAt'}!={k:v for k,v in row.items() if k!='checkedAt'}:
+        rows.pop(ident);basketball_observations.pop(ident,None);volleyball_observations.pop(ident,None);conflicts.add(ident);raise ValueError('Conflicting '+sport+' source ID')
+       # Keep the newer observation of identical content, never restamp it.
+       if prior['checkedAt']>=row['checkedAt']:continue
+     rows[ident]=row
+     if sport=='basketball':
+      if row['status']=='completed':basketball_observations[ident]=game
+      else:basketball_observations.pop(ident,None)
+     if sport=='volleyball':
+      if row['status']=='completed':volleyball_observations[ident]=game
+      else:volleyball_observations.pop(ident,None)
+    except (KeyError,TypeError,ValueError,AttributeError,OverflowError,OSError) as e:
+     if sport not in ('badminton','volleyball','basketball') and isinstance(e,(AttributeError,OverflowError,OSError)):raise
+     # A malformed duplicate may contradict an accepted native event.
+     # Keep the ID quarantined throughout this observation, not across
+     # future clean boards; retain all independently valid fixtures.
+     if sport=='basketball' and isinstance(game,dict) and isinstance(game.get('id'),str) and game['id'].strip():
+      ident='betapilive-basketball-'+game['id']
+      rows.pop(ident,None);basketball_observations.pop(ident,None);conflicts.add(ident)
+     rejected.append({'id':str(game.get('id')) if isinstance(game,dict) else '', 'error':str(e)})
+ for url,error in list(SOURCE_ERRORS.items()):
+  if url==base or url.startswith(base+'?'):failures.append({'source':url,'error':error})
+ complete=not failures and not rejected and len(rows)==int(first['gamesCount'])
+ report={'provider':'Betapilive','date':day,'status':'ok' if complete else 'partial','source':base,'matches':len(rows),'advertisedMatches':first['gamesCount'],'pagesExpected':pages,'pagesLoaded':len(loaded),'pageProofs':page_proofs,'errors':failures,'rejected':rejected,'coverage':'Every accessible dated public page; partial page/count failures are explicit'}
+ if sport in ('badminton','volleyball','basketball'):
+  # Keep actual page observation times, including retained cache pages.
+  # A mixed-age board cannot claim every row was checked at refresh time.
+  report['checkedAt']=min((p['checkedAt'] for p in page_proofs),key=lambda v:dt.datetime.fromisoformat(v.replace('Z','+00:00')))
+  # A failed page with no retained body is missing, not cached.
+  # Distinguish fresh partial coverage from a retained observation.
+  for proof in page_proofs:
+   page=proof['page'];url=base if page==1 else base+'?page='+str(page)
+   proof['retainedObservation']=url in SOURCE_ERRORS
+  report['retainedPages']=[p['page'] for p in page_proofs if p['retainedObservation']]
+  report['missingPages']=[p for p in range(1,pages+1) if p not in loaded]
+  report['retainedObservation']=bool(report['retainedPages'])
+  report['missingPageCount']=len(report['missingPages'])
+  report['pageCoveragePct']=round(100*len(loaded)/pages,2) if pages>0 else None
+  advertised=first['gamesCount']
+  report['advertisedRowShortfall']=max(0,advertised-len(rows)) if type(advertised) is int and advertised>=0 else None
+  report['pageCoveragePolicy']='loaded_pages_not_worldwide_fixture_coverage'
+  report['followupPageOrder']=order
+ if sport=='basketball':report['periodEvidence']=beta_basketball_period_evidence(basketball_observations)
+ if sport=='volleyball':report['periodEvidence']=beta_volleyball_period_evidence(volleyball_observations)
+ if sport in ('volleyball','basketball'):report['conflictingSourceIds']=len(conflicts)
+ return list(rows.values()),report
+,v)
+  if not found:return None
+  prefix=v[:found.start()]
+  if re.search(r'\b(?:round|matchweek|matchday|quarter.final|semi.final|finals?)\b',prefix,re.I):return None
+  v=(found[1] or found[2]).strip()
+ m=re.fullmatch(r'(round|matchweek|matchday|league stage matchday|group stage matchday)\s+([1-9][0-9]?)',v,re.I)
+ if m:return m[1].capitalize()+' '+m[2]
+ m=re.fullmatch(r'round of (16|32|64)',v,re.I)
+ if m:return 'Round of '+m[1]
+ return {'quarter-finals':'Quarter-finals','quarterfinals':'Quarter-finals','semi-finals':'Semi-finals','semifinals':'Semi-finals','final':'Final','third-place play-off':'Third-place play-off'}.get(v.casefold())
+
+def beta_football_round(game,stage,league):
+ title=stage.get('title')
+ if title!=league:return None
+ # If a native game stage title exists it must not contradict the board.
+ inner=game.get('stage')
+ if isinstance(inner,dict) and inner.get('title') and inner['title']!=title:return None
+ return football_explicit_round(title,allow_suffix=True)
+
 def beta_normalize(game,stage,sport,checked):
  if game['sportId']!=SPORT_IDS[sport]:raise ValueError('Wrong sport')
  a,b=game['home'],game['away']
