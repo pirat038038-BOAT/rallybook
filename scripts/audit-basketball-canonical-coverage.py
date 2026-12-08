@@ -76,13 +76,13 @@ def fixture_calendar(dist,stamp,days=None):
         if type(indexed) is not int or indexed<0:indexed=None
         row={'date':day,'boardStatus':status,'indexedRows':indexed,'fixtureRows':None,
              'indexReconciled':None,'statusCounts':None,'identityReviewRows':None,
-             'knownKickoffRows':None,'pastScheduledRows':None,'attemptAt':None,'attemptAgeMinutes':None}
+             'knownKickoffRows':None,'pastScheduledRows':None,'pastScheduledByProvider':None,'attemptAt':None,'attemptAgeMinutes':None}
         if status=='ok':
             matches=board['matches'];ids={}
             for m in matches:
                 if isinstance(m,dict) and isinstance(m.get('id'),str) and m['id']:
                     ids[m['id']]=ids.get(m['id'],0)+1
-            states={};review=known=past=0
+            states={};past_by_provider={};review=known=past=0
             for m in matches:
                 if not isinstance(m,dict) or not isinstance(m.get('id'),str) or ids.get(m['id'])!=1 or m.get('date')!=day:
                     review+=1;continue
@@ -92,11 +92,15 @@ def fixture_calendar(dist,stamp,days=None):
                 start=H['F']['instant'](m.get('start'))
                 if start and start.astimezone(TZ).date().isoformat()==day:
                     known+=1
-                    if state=='scheduled' and start<stamp:past+=1
+                    if state=='scheduled' and start<stamp:
+                        past+=1
+                        provider=m.get('provider')
+                        if provider not in ('ESPN','Scores24','AiScore','Betapilive','API-Basketball'):provider='Other/unknown'
+                        past_by_provider[provider]=past_by_provider.get(provider,0)+1
             at=H['F']['instant'](board.get('attemptedAt'))
             row.update(fixtureRows=len(matches),indexReconciled=len(matches)==indexed if indexed is not None else None,
                        statusCounts=dict(sorted(states.items())),identityReviewRows=review,
-                       knownKickoffRows=known,pastScheduledRows=past,
+                       knownKickoffRows=known,pastScheduledRows=past,pastScheduledByProvider=dict(sorted(past_by_provider.items())),
                        attemptAt=at.isoformat() if at and at<=stamp else None,
                        attemptAgeMinutes=round((stamp-at).total_seconds()/60,1) if at and at<=stamp else None)
         result.append(row)

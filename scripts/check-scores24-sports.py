@@ -114,3 +114,16 @@ target={**copy.deepcopy(prior),'halfScores':[[45,41],[39,45]],'fieldEvidence':{}
 assert not F['retained_scores24_halves'](target,prior)
 assert target['halfScores']==[[45,41],[39,45]]
 print('PASS: retain original Scores24 half evidence across exact refreshes without overwriting conflicting values')
+
+
+# Same-source cached statuses must not regress a newer exact observation.
+guard=F['stale_same_source_observation']
+newer={**copy.deepcopy(prior),'checkedAt':'2026-11-17T00:00:00+07:00','status':'postponed'}
+older={**copy.deepcopy(newer),'checkedAt':'2026-11-16T00:00:00+07:00','status':'scheduled','score':[None,None],'winner':None}
+assert guard(newer,older)
+for state in ('completed','live','cancelled'):
+ assert guard({**newer,'status':state},older)
+for changes in ({'checkedAt':newer['checkedAt']},{'checkedAt':'2026-11-18T00:00:00+07:00'},{'checkedAt':None},{'aId':'different'},{'id':'different'},{'source':'https://scores24.live/other'},{'start':'2026-11-16T01:00:00+07:00'},{'status':'completed'}):
+ assert not guard(newer,{**older,**changes})
+assert not guard({**newer,'status':'scheduled'},older)
+print('PASS: strictly older exact basketball source observations cannot regress newer retained statuses')

@@ -189,6 +189,8 @@ class SourceBoard(unittest.TestCase):
    self.assertEqual(out[0]['identityReviewRows'],2)
    self.assertEqual(out[0]['knownKickoffRows'],4)
    self.assertEqual(out[0]['pastScheduledRows'],1)
+   self.assertEqual(out[0]['pastScheduledByProvider'],{'Other/unknown':1})
+   self.assertIsNone(out[1]['pastScheduledByProvider'])
    self.assertEqual(out[0]['attemptAgeMinutes'],30)
    self.assertIsNone(out[1]['fixtureRows'])
    self.assertIsNone(out[1]['indexReconciled'])
