@@ -262,3 +262,9 @@ Reuse the existing uniquely associated, freshly observed tournament calendar pro
 ### Daily tournament metadata display
 
 Display verified calendar level, series, city, venue and prize amount within the existing badminton tournament cell without changing shared table/export column layout. Recheck source, date interval, title/edition, country, conflicts and 24-hour freshness at display time. Prize currency remains explicitly unknown. Add separate level and series quality metrics and local daily metadata gap counts. No new provider calls or live coverage claim.
+
+### Actual daily board column audit
+
+The existing visible daily missing-column panel now uses badminton-specific validated counts, individual Game 1/2/3 and winner, tournament metadata, source and observation time. Game 3 is eligible only for confirmed regular 2:1 results; a zero denominator displays a dash, not a percentage. The daily fresh-pair check rejects conflicting phase/stage, placeholder bookmakers, disputed quotes, historic observations and inconsistent exact row bindings. The backend archive audit remains separate. No additional provider requests.
+
+Observed baseline on 8 Dec 2026: main daily index at 20:44:32 ICT reported 63 retained daily fixtures, partial connection, 21 calendar-bound venues and prize amounts and 42 edition-year conflicts. Enrichment health at 20:45:21 reported 16 scheduled fixtures all classified ambiguous_identity in the exact-market scope (not proof that all selected quotes were absent); across its wider 228-match enrichment scope, 17 priced matches and zero ranked sides. Ranking source health at 20:47:27 recorded zero stored observations in all five categories. These are published repository report snapshots, not worldwide match counts, nor results after this patch.

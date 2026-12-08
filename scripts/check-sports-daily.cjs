@@ -669,3 +669,18 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  assert.equal(gaps.find(x=>x.field==='เงินรางวัลพร้อมสกุลเงิน').missing,1);
  console.log('PASS: badminton fresh bound tournament fields, safe rendering, no inferred currency and wrong edition rejected');
 }
+
+{
+ const full={...qaRow,status:'completed',winner:1,score:['2','0'],periodScores:[['21','21'],['15','17']]};
+ const three={...full,score:['2','1'],periodScores:[['21','18','21'],['15','21','17']]};
+ const partial={...three,periodScores:[['21'],['15']]};
+ const fields=S.dailyMissingColumns([qaRow,full,three,partial],'badminton',qaNow);
+ const f=n=>fields.find(x=>x.name===n);
+ assert.equal(f('Game 1').eligible,3);assert.equal(f('Game 1').missing,0);
+ assert.equal(f('Game 2').missing,1);assert.equal(f('Game 3').eligible,2);assert.equal(f('Game 3').missing,1);
+ assert.equal(f('ผู้ชนะ').missing,0);assert.equal(f('ราคาคู่ A/B ยืนยันไม่เกิน 1 ชม.').eligible,1);
+ assert(!S.dailyMissingColumnsHtml([qaRow],'badminton').includes('NaN'));
+ for(const patch of [{stage:'live'},{conflict:true},{observationBasis:'history'},{phase:'historical'},{rowBinding:null},{rowBinding:{id:qaRow.id,aId:qaRow.aId,bId:qaRow.bId,start:qaRow.start,provider:'Wrong'}},{sides:[{price:1.8,bookmaker:'TBD'},{price:2.1,bookmaker:'TBD'}]}])assert(!S.badmintonFreshPair({...qaRow,priceInfo:{...qaInfo,...patch}},qaNow));
+ assert(S.badmintonFreshPair({...qaRow,priceInfo:{...qaInfo,sides:[{price:1.8,bookmaker:'Book  A'},{price:2.1,bookmaker:'book a'}]}},qaNow));
+ console.log('PASS: active daily badminton audit, per-game eligibility, zero denominator and strict price evidence');
+}
