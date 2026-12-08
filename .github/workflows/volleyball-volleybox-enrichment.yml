@@ -4,6 +4,8 @@ on:
     paths:
       - 'scripts/volleyball_volleybox_enrichment.py'
       - 'scripts/volleyball_volleybox_standings.py'
+      - 'scripts/volleyball_volleybox_prematch.py'
+      - 'scripts/test-volleyball-volleybox-prematch.py'
       - 'scripts/test-volleyball-volleybox-standings.py'
       - 'scripts/volleyball_source_integration_v2.py'
       - 'scripts/volleybox_database_v2.py'
@@ -21,3 +23,4 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 scripts/test-volleyball-volleybox-enrichment.py -v
       - run: python3 scripts/test-volleyball-volleybox-standings.py -v
+      - run: python3 scripts/test-volleyball-volleybox-prematch.py -v
