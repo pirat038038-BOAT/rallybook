@@ -1,0 +1,47 @@
+name: Badminton free candidate inventory
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/badminton-wikidata-catalog.py'
+      - '.github/workflows/badminton-free-candidate-inventory.yml'
+permissions:
+  contents: read
+concurrency:
+  group: badminton-free-candidate-inventory
+  cancel-in-progress: false
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 scripts/badminton-wikidata-catalog.py --self-test
+  live:
+    # Temporary exception for the initial opening of this one trusted diagnostic PR.
+    # Remove it before merging; manual main-only path remains.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' &&
+       github.event.action == 'opened' &&
+       github.repository == 'pirat038038-BOAT/rallybook' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.event.pull_request.base.ref == 'main' &&
+       github.event.pull_request.head.ref == 'diagnostic/badminton-wikidata-catalog-20261208')
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: One public structured-data request
+        run: python3 scripts/badminton-wikidata-catalog.py --live --output "$RUNNER_TEMP/badminton-wikidata-catalog.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: badminton-wikidata-candidate-catalog
+          path: ${{ runner.temp }}/badminton-wikidata-catalog.json
+          retention-days: 7
+          if-no-files-found: error
