@@ -104,3 +104,20 @@ conflict=blank();conflict['matchMetadata']['regulationHalves']={**half['regulati
 assert not R['retain_regulation_halves'](conflict,retained,now)
 assert conflict['periodScoreConflict'] is True and not conflict['matchMetadata'].get('regulationHalves')
 print('PASS: preserve exact prior halves and suppress conflicting or future evidence')
+
+# Missing recent regulation halves receive a bounded lane, preserving older detail work.
+recent=[{**row,'id':f'espn-football-{i}'} for i in range(100,110)]
+older=[{**row,'id':f'espn-football-{i}','start':'2026-10-01T12:00:00Z'} for i in range(200,210)]
+chosen=M['select_jobs'](recent+older,{},now)
+assert len(chosen)==8
+assert sum(j[0]['id'].startswith('espn-football-1') for j in chosen)==6
+assert sum(j[0]['id'].startswith('espn-football-2') for j in chosen)==2
+assert len(M['select_jobs'](recent,{},now))==8
+assert len(M['select_jobs'](older,{},now))==8
+assert M['select_jobs']([row,row],{},now)==[]
+assert M['select_jobs']([{**row,'start':'2027-01-01T00:00:00Z'}],{},now)==[]
+assert M['select_jobs']([{**row,'kickoffConfirmed':False}],{},now)==[]
+assert M['select_jobs']([{**row,'supplemental':True}],{},now)==[]
+assert M['select_jobs'](recent,{'attempts':{r['id']:{'at':now.isoformat()} for r in recent}},now)==[]
+assert len(M['select_jobs'](recent+older,{},now,1))==1
+print('PASS: prioritized missing recent halves, fairness, cooldown and unchanged request cap')
