@@ -699,3 +699,20 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  if(fs.existsSync(file))console.log('BASKETBALL_DAILY_COLUMN_AUDIT '+JSON.stringify(A.read(day)));
  else console.log('BASKETBALL_DAILY_COLUMN_AUDIT snapshot unavailable for '+day);
 }
+
+{
+ const zero={played:0,wins:0,draws:0,losses:0,complete:false};
+ const wins={played:2,wins:1,draws:1,losses:0,complete:false};
+ const windows=r=>Object.fromEntries([5,10,15,20,25].map(n=>[n,r]));
+ const team={overall:windows(wins),home:windows(wins),away:windows(zero)};
+ const h={basis:'canonical_completed_archive_before_fixture_date',cutoffDate:'2026-12-08',teams:[team,team],h2h:windows(wins)};
+ const m={...rows[0],date:'2026-12-08',start:'2026-12-08T12:00:00Z',aId:'1',bId:'2',form:{ids:['1','2'],start:'2026-12-08T12:00:00Z',footballHistoryWindows:h}};
+ assert(S.footballHistoryWindows(m));
+ assert(S.footballHistorySummary(m).includes('2/25 นัด'));
+ assert(S.table([m],'football').includes('H2H'));
+ assert(!S.table([m],'basketball').includes('ฟอร์มย้อนหลัง 5–25 นัด'));
+ assert(!S.footballHistoryWindows({...m,bId:'3'}));
+ assert(!S.footballHistoryWindows({...m,date:'2026-12-09'}));
+ assert(!S.footballHistoryWindows({...m,sourceConflicts:true}));
+ console.log('PASS: bound archive football form windows, H2H and sample sizes');
+}
