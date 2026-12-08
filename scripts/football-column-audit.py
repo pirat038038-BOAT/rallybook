@@ -1,6 +1,8 @@
 """Measure stored canonical football columns after enrichment; no provider calls."""
 import argparse
 import collections
+import copy
+import runpy
 import datetime as dt
 import gzip
 import json
@@ -122,6 +124,25 @@ def measure(rows,forms,day,now):
             "providerBasis":"Grouped by canonical fixture provider, not the provider supplying a particular field. RecentlyChecked means a nonhistorical observation checked in the last hour, not proof of a current executable price.",
             "byFixtureProvider":{p:{"rows":provider_rows[p],"columns":summary(v)} for p,v in sorted(by_provider.items())}}
 
+def type_recovery_preview(rows):
+    """Measure possible exact type recovery on retained rows; never persist changes."""
+    rules=runpy.run_path(str(ROOT/"scripts/football-daily-field-recovery.py"))
+    totals=collections.defaultdict(lambda:{"rows":0,"genderRecovered":0,"disciplineRecovered":0})
+    ids=collections.Counter(r["id"] for r in rows if isinstance(r,dict) and text(r.get("id")))
+    for r in rows:
+        if not isinstance(r,dict) or not text(r.get("id")) or ids[r["id"]]!=1:
+            continue
+        provider=r.get("provider") if text(r.get("provider")) else "Unspecified"
+        c=totals[provider];c["rows"]+=1
+        if not rules["eligible"](r):continue
+        candidate=copy.deepcopy(r)
+        if not isinstance(candidate.get("fieldEvidence",{}),dict):continue
+        rules["recover_verified_competition_type"](candidate)
+        for k in ("gender","discipline"):
+            if not r.get(k) and rules["field_value"](candidate,k) and rules["valid_evidence"]((candidate.get("fieldEvidence") or {}).get(k)):
+                c[k+"Recovered"]+=1
+    return {"mode":"read_only_candidate_preview","apiRequests":0,"byFixtureProvider":dict(sorted(totals.items()))}
+
 def read(p):
     return json.loads(gzip.decompress(p.read_bytes()))
 def main():
@@ -135,6 +156,7 @@ def main():
     forms=read(path).get("matches",{}) if path.exists() else {}
     report=measure(board["matches"],forms,day,dt.datetime.now(TZ))
     report["sourceAttemptedAt"]=board.get("attemptedAt")
+    report["typeRecoveryPreview"]=type_recovery_preview(board["matches"])
     if a.write:
         out=ROOT/"dist/sports-daily/football-column-coverage.json"
         tmp=out.with_suffix(".tmp")
