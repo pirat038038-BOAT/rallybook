@@ -17,6 +17,7 @@ CATEGORIES={'MS','WS','MD','WD','XD'}
 LIMIT=8_000_000
 RANK_HEADER=['players','rk','category','points']
 MATCH_HEADER=['round','rank*','player','score','player','rank*','duration']
+TOURNAMENT_HEADER=['tournament','dates','place','grade']
 
 def clean(text):
     return ' '.join(text.split())
@@ -86,6 +87,39 @@ def games(value):
     if max(wins)!=2:return None
     return [list(x) for x in zip(*pairs)]
 
+def tournament_range(value):
+    # Source displays day/month/year, not US month/day/year.
+    parts=re.fullmatch(r'(\d{1,2}/\d{1,2}/\d{4})\s*[-–]\s*(\d{1,2}/\d{1,2}/\d{4})',value)
+    if not parts:raise ValueError('invalid_date_range')
+    a,b=[dt.datetime.strptime(v,'%d/%m/%Y').date() for v in parts.groups()]
+    if a>b:raise ValueError('reversed_date_range')
+    return a.isoformat(),b.isoformat()
+
+def tournament_catalog(tables):
+    candidates={};ambiguous=set();rejected=matched=0
+    for table in tables:
+        active=False
+        for cells in table:
+            values=[c['text'] for c in cells]
+            if [x.casefold() for x in values]==TOURNAMENT_HEADER:
+                active=True;matched+=1;continue
+            if not active:continue
+            try:
+                if len(values)!=4:raise ValueError('invalid_columns')
+                name,dates,place,grade=values
+                ids={source_id(link,'/Tournament','tournamentid') for link in cells[0]['links']}
+                ids.discard(None)
+                if len(ids)!=1 or not name or len(name)>300 or len(place)>300 or len(grade)>200:raise ValueError('invalid_event_identity')
+                event=next(iter(ids))
+                a,b=tournament_range(dates)
+                row=dict(tournamentSourceId=event,name=name,dateFrom=a,dateTo=b,place=place or None,grade=grade or None,
+                         countryVerified=False,venueVerified=False,matchDateVerified=False)
+                if event in candidates and candidates[event]!=row:ambiguous.add(event)
+                else:candidates[event]=row
+            except (ValueError,TypeError,OverflowError):rejected+=1
+    if not matched:raise ValueError('expected_table_not_found')
+    return [r for k,r in sorted(candidates.items()) if k not in ambiguous],rejected+len(ambiguous),matched
+
 def extract(html,kind,source):
     if len(html.encode('utf-8'))>LIMIT:raise ValueError('size_limit')
     u=urlsplit(source)
@@ -93,11 +127,15 @@ def extract(html,kind,source):
     if kind=='ranking':
         if u.path.casefold()!='/rankings' or u.query:raise ValueError('ranking_source_required')
         tournament=None
+    elif kind=='tournaments':
+        if u.path.casefold()!='/tournament' or u.query:raise ValueError('catalog_source_required')
+        tournament=None
     elif kind=='matches':
         tournament=source_id(source,'/Tournament','tournamentid')
         if tournament is None:raise ValueError('tournament_source_required')
     else:raise ValueError('invalid_kind')
     p=Tables();p.feed(html);p.close()
+    if kind=='tournaments':return tournament_catalog(p.tables)
     header=RANK_HEADER if kind=='ranking' else MATCH_HEADER
     rows=[];rejected=0;matched=0
     for table in p.tables:
@@ -131,8 +169,9 @@ def extract(html,kind,source):
 def preview(html,kind,source):
     rows,rejected,tables=extract(html,kind,source)
     return {'source':'BadmintonStatistics','kind':kind,'tables':tables,'candidateRows':len(rows),'rejectedRows':rejected,
-            'categoryCounts':{c:sum(r['category']==c for r in rows) for c in sorted(CATEGORIES)},
+            'categoryCounts':{c:sum(r.get('category')==c for r in rows) for c in sorted(CATEGORIES)},
             'gameScoreCandidates':sum(r.get('gameScoreCandidate') is not None for r in rows) if kind=='matches' else None,
+            'catalogFieldCounts':{k:sum(r.get(k) is not None for r in rows) for k in ('name','dateFrom','dateTo','place','grade')} if kind=='tournaments' else None,
             'officialRankingVerified':False,'matchDateVerified':False,'publicationEnabled':False,'requestsAttempted':0},rows
 
 def private_path(value):
@@ -160,7 +199,7 @@ def self_test():
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('--input',required=True)
-    p.add_argument('--kind',choices=('ranking','matches'),required=True)
+    p.add_argument('--kind',choices=('ranking','matches','tournaments'),required=True)
     p.add_argument('--source',required=True)
     p.add_argument('--private-output')
     p.add_argument('--authorized-private-use',action='store_true',required=True)
