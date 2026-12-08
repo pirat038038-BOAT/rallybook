@@ -20,4 +20,14 @@ def additional_league_keys(row,textkey,instant,team_key,league_key):
     alias=reviewed.get(textkey(row.get('competition')))
     if alias and row.get('gender')=='men' and start and start.date().isoformat()=='2026-12-07' and all(team_key(row.get(k),'tennis','').startswith('fulltokens:') for k in ('a','b')):
         keys.add(league_key(alias,'tennis'))
+    # Dec 8 retained board: 37 unique exact-name/exact-kickoff review
+    # candidates across these four Challenger labels. Do not extend to
+    # other editions, dates, doubles or unverified player names.
+    reviewed_dec8={'copenhagenchallenger':'challengercopenhagen',
+                   'trnava2challenger':'challengertrnava',
+                   'riodejaneirochallenger':'challengerriodejaneiro',
+                   'lapazchallenger':'challengerlapaz'}
+    alias=reviewed_dec8.get(textkey(row.get('competition')))
+    if alias and row.get('gender')=='men' and start and start.date().isoformat()=='2026-12-08' and all(team_key(row.get(k),'tennis','').startswith('fulltokens:') for k in ('a','b')):
+        keys.add(league_key(alias,'tennis'))
     return keys
