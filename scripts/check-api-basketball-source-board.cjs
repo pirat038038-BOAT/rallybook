@@ -8,6 +8,22 @@ const html=render(doc,date);
 assert(html.includes('2 นัด'));assert(html.includes('ตรงกับตารางหลัก 1 นัด'));assert(html.includes('ยังไม่ยืนยันการจับคู่ 1 นัด'));assert(html.includes('&lt;Alpha&gt;'));assert(html.includes('80 : 60'));assert(html.includes('Q4 20:15'));assert(!html.includes('<Alpha>'));assert.equal(render(doc,'2026-12-02'),'');assert.equal(render({...doc,sourceOnly:false},date),'');
 console.log('PASS: separate API source board, unique IDs, cross-source counts, escaped team names, periods and date binding');
 
+const tableEvidence={provider:'API-Basketball',source:'https://api-sports.io/sports/basketball',basis:'latest_source_only_table_not_at_kickoff',leagueId:'12',season:'2026-2027',teamId:'137',stage:'Regular',group:'East',checkedAt:'2026-12-01T02:00:00Z',rank:3,played:10,wins:6,losses:4,winPct:99};
+const linked={...row,aId:137,bId:138,leagueId:'12',season:'2026-2027',sourceStandings:[tableEvidence,{...tableEvidence,teamId:'138',rank:null,wins:4,losses:6}]};
+const standingsHtml=render({...doc,matches:[linked]},date);
+assert(standingsHtml.includes('อันดับล่าสุดที่ยืนยัน 1 / 2 ฝั่ง'));
+assert(standingsHtml.includes('สถิติชนะ/แพ้ 2 / 2 ฝั่ง'));
+assert(standingsHtml.includes('60.00%')&&standingsHtml.includes('40.00%'));
+assert(!standingsHtml.includes('99.00%'));
+assert(standingsHtml.includes('ไม่ใช่อันดับ ณ เวลาแข่งขัน'));
+for(const patch of [{teamId:'999'},{leagueId:'99'},{season:'2025-2026'},{checkedAt:'2026-12-02T00:00:00Z'},{checkedAt:'2026-11-20T00:00:00Z'},{basis:'historical'},{group:''}]){
+ const bad=render({...doc,matches:[{...linked,sourceStandings:[{...tableEvidence,...patch},null]}]},date);
+ assert(bad.includes('อันดับล่าสุดที่ยืนยัน 0 / 2 ฝั่ง')&&bad.includes('สถิติชนะ/แพ้ 0 / 2 ฝั่ง'));
+}
+const contradictory=render({...doc,matches:[{...linked,sourceStandings:[{...tableEvidence,played:11},null]}]},date);
+assert(contradictory.includes('อันดับล่าสุดที่ยืนยัน 1 / 2 ฝั่ง')&&contradictory.includes('สถิติชนะ/แพ้ 0 / 2 ฝั่ง'));
+console.log('PASS: native standings identity, coherent record, source timestamp, separate coverage and missing rank');
+
 const catalogue=c.window.RallybookSports.apiBasketballCatalogue;
 const catalogueDoc={provider:'API-Basketball',coverageIsEntitlement:false,leagues:Array.from({length:55},(_,i)=>({leagueId:String(i+1),country:i===0?'USA':'France',name:i===0?'NBA':'League '+i,seasons:[{season:'2026-2027',coverage:{standings:true,odds:false}},{season:'2024',coverage:{odds:i===0}}]}))};
 let all=catalogue(catalogueDoc);assert.equal(all.leagues,55);assert.equal(all.seasonCount,110);assert.equal(all.total,110);assert.equal(all.rows.length,50);assert.equal(catalogue(catalogueDoc,{page:8}).rows.length,10);assert.equal(catalogue(catalogueDoc,{query:'nba',season:'2024',coverage:'odds'}).total,1);assert.equal(catalogue(catalogueDoc,{season:'2026-2027',coverage:'odds'}).total,0);assert.equal(catalogue({...catalogueDoc,coverageIsEntitlement:true}).total,0);
