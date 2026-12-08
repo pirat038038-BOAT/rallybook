@@ -1312,7 +1312,8 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
       # a gap; never overwrite current evidence with a previous observation.
      if sport=='volleyball':VOLLEYBALL_RETAIN['retain_metadata'](row,prior)
      for field in ('round','country','gender','discipline'):
-      if sport=='badminton':continue
+      # Football uses fill_prior above: do not bypass its identity and provenance checks.
+      if sport in ('badminton','football'):continue
       if sport=='volleyball' and field!='country' and isinstance(prior.get('fieldEvidence'),dict) and isinstance(prior['fieldEvidence'].get(field),dict) and prior['fieldEvidence'][field].get('provider') in ('VolleyballAPI','CEV','Lega Pallavolo Serie A','Turkish Volleyball Federation','Czech Volleyball Federation'):continue
       if sport=='basketball' and isinstance(prior.get('fieldEvidence',{}).get(field),dict) and prior['fieldEvidence'][field].get('provider')=='API-Basketball':continue
       if not row.get(field) and prior.get(field):row[field]=prior[field]
