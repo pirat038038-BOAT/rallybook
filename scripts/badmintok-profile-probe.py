@@ -49,11 +49,11 @@ class Page(HTMLParser):
         if tag=='h1':self.h1.append(label)
         elif label in SECTIONS:self.sections.add(label)
         self.heading=None
-def season_summary(tables,today):
+def season_summary(tables,today,*,private_rows=False):
     expected=['season','event','played','won','titles']
     candidates=[t for t in tables if t and [x.casefold() for x in t[0]]==expected]
     if len(candidates)!=1:return dict(status='season_table_not_confirmed',accepted=0,rejected=0)
-    seen=set();accepted=0;rejected=0;titles_present=0;cats={k:0 for k in ('MS','WS','MD','WD','XD')}
+    seen=set();accepted=0;rejected=0;titles_present=0;private=[];cats={k:0 for k in ('MS','WS','MD','WD','XD')}
     for row in candidates[0][1:]:
         if len(row)!=5:rejected+=1;continue
         year,cat,played,won,titles=row
@@ -63,11 +63,14 @@ def season_summary(tables,today):
         key=(year,cat)
         if key in seen:return dict(status='duplicate_season_scope',accepted=0,rejected=0)
         seen.add(key);accepted+=1;cats[cat]+=1;titles_present+=bool(titles)
-    return dict(status='season_rows_observed' if accepted else 'no_accepted_season_rows',accepted=accepted,rejected=rejected,
+        if private_rows:private.append(dict(season=int(year),discipline=cat,played=int(played),won=int(won),titles=int(titles) if titles else None,participantBindingVerified=False,bwfId=None))
+    result=dict(status='season_rows_observed' if accepted else 'no_accepted_season_rows',accepted=accepted,rejected=rejected,
                 categoryCounts=cats,titlesPresent=titles_present,blankTitles=accepted-titles_present,
                 earliestSeason=min(int(k[0]) for k in seen) if seen else None,
                 latestSeason=max(int(k[0]) for k in seen) if seen else None)
-def inspect(html,today=None):
+    if private_rows:result['rows']=sorted(private,key=lambda x:(x['season'],x['discipline']))
+    return result
+def inspect(html,today=None,*,private_rows=False):
     if len(html.encode())>CAP:raise ValueError('size_limit')
     p=Page();p.feed(html);p.close()
     # This exact expected heading was verified on the linked public example.
@@ -83,9 +86,16 @@ def inspect(html,today=None):
     return dict(status='profile_structure_observed' if confirmed else 'profile_heading_not_confirmed',
                 expectedHeadingMatched=matched,expectedTitleMatched=title_matched,expectedNarrativeMatched=narrative_matched,
                 headingCount=len(p.h1),profileEvidenceBasis='exact_heading' if matched or heading_name_only else 'title_and_narrative_and_sections' if fallback and title_matched else 'compact_heading_and_narrative_and_sections' if fallback else None,
-                compactHeadingMatched=heading_compact_matched,seasonSummary=season_summary(p.tables,today or dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()),seasonRowsBoundToProfile=False,sections={k:k in p.sections for k in sorted(SECTIONS)},
+                compactHeadingMatched=heading_compact_matched,seasonSummary=season_summary(p.tables,today or dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date(),private_rows=private_rows),seasonRowsBoundToProfile=False,sections={k:k in p.sections for k in sorted(SECTIONS)},
                 officialProfileLinkCandidates=len(p.official),sourceNumericSuffixPresent=True,
                 bwfIdVerified=False,participantBindingVerified=False,publicationEnabled=False)
+def season_diagnostic_ok(r):
+    s=r.get('seasonSummary',{})
+    return (r.get('status') in ('profile_structure_observed','profile_heading_not_confirmed')
+            and r.get('seasonRowsBoundToProfile') is False and r.get('participantBindingVerified') is False
+            and r.get('bwfIdVerified') is False and r.get('publicationEnabled') is False
+            and r.get('sections')=={k:True for k in SECTIONS}
+            and s.get('status')=='season_rows_observed' and s.get('accepted',0)>0 and s.get('rejected')==0)
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):return None
 def probe():
@@ -119,11 +129,24 @@ def self_test():
     assert season['accepted']==2 and season['blankTitles']==1 and season['titlesPresent']==1 and season['categoryCounts']['XD']==1
     assert inspect(html+table.replace('<td>7</td>','<td>11</td>'),dt.date(2026,12,8))['seasonSummary']['rejected']==1
     assert inspect(html+table.replace('<td>2024</td><td>XD</td>','<td>2025</td><td>MS</td>'))['seasonSummary']['status']=='duplicate_season_scope'
+    unbound='<h1>Different</h1>'+''.join('<h2>'+s+'</h2>' for s in SECTIONS)+table
+    raw=inspect(unbound,dt.date(2026,12,8))
+    assert raw['status']=='profile_heading_not_confirmed' and season_diagnostic_ok(raw)
+    assert 'rows' not in raw['seasonSummary']
+    saved=inspect(unbound,dt.date(2026,12,8),private_rows=True)
+    assert saved['seasonSummary']['rows'][0]['titles'] is None and saved['seasonSummary']['rows'][1]['titles']==1
+    assert all(x['bwfId'] is None and not x['participantBindingVerified'] for x in saved['seasonSummary']['rows'])
+    assert not season_diagnostic_ok(inspect(unbound.replace('<td>7</td>','<td>11</td>')))
+    assert not season_diagnostic_ok(inspect(unbound.replace('<h2>pairs</h2>','')))
     print('PASS: exact sample profile heading, section evidence and no ID inference')
 if __name__=='__main__':
     p=argparse.ArgumentParser();g=p.add_mutually_exclusive_group(required=True)
-    g.add_argument('--self-test',action='store_true');g.add_argument('--live',action='store_true')
+    g.add_argument('--self-test',action='store_true');g.add_argument('--live',action='store_true');g.add_argument('--live-season',action='store_true')
     a=p.parse_args()
     if a.self_test:self_test()
     else:
-        r=probe();print(json.dumps(r,sort_keys=True));raise SystemExit(0 if r['status']=='profile_structure_observed' else 1)
+        r=probe()
+        if a.live_season:
+            ok=season_diagnostic_ok(r);r['diagnosticMode']='unbound_season_structure';r['seasonDiagnosticPassed']=ok
+        else:ok=r['status']=='profile_structure_observed'
+        print(json.dumps(r,sort_keys=True));raise SystemExit(0 if ok else 1)
