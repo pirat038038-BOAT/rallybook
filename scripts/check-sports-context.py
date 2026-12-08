@@ -74,6 +74,20 @@ for record in ({'wins':True,'losses':4},{'wins':6,'losses':4,'played':11},{'wins
  assert recover(row,{'tables':{key:{**table,'rows':[invalid,b]}}},[None,None])==[None,None]
 assert recover(row,rankless_cache,[a,None])==[a,None]
 
+# Previously populated sides can recover a missing rank or W/L without cross-scope merges.
+rank_only={**a,'wins':None,'losses':None}
+assert recover(row,cache,[rankless,None])==[a,None]
+assert recover(row,cache,[rank_only,None])==[a,None]
+assert recover(row,cache,[a,None])==[a,None]
+assert recover(row,{'tables':{key:{**table,'rows':[rank_only,b]}}},[rankless,None])==[rankless,None]
+for change in ({'scope':'West'},{'seasonYear':2026},{'teamId':'999'},{'source':'https://example.org/table'},{'gender':'women'},{'checkedAt':'2026-11-17T07:00:00+07:00'}):
+ old={**rankless,**change}
+ assert recover(row,cache,[old,None])==[old,None]
+# A newer coherent full snapshot may update counts; no fields from two timestamps are combined.
+updated={**a,'wins':7,'losses':4,'checkedAt':'2026-11-17T07:00:00+07:00'}
+assert recover(row,{'tables':{key:{**table,'rows':[updated,b]}}},[rankless,None])==[updated,None]
+
+
 # Actual retained-data replay, without requests or writes.
 import datetime as dt
 from zoneinfo import ZoneInfo
@@ -86,7 +100,12 @@ for delta in (-2,-1,0,1,2):
  for row in rows:
   before=row.get('standings') or [None,None]
   after=recover(row,state,before)
-  assert all(not o or o==v for o,v in zip(before,after))
+  for o,v in zip(before,after):
+   if not o or o==v:continue
+   assert v and all(o.get(k)==v.get(k) for k in ('teamId','provider','source','seasonYear','gender','scope','basis'))
+   assert not o.get('rank') or v.get('rank')
+   assert not C['basketball_verified_record'](o) or C['basketball_verified_record'](v)
+   assert (not o.get('rank') and v.get('rank')) or (not C['basketball_verified_record'](o) and C['basketball_verified_record'](v))
   old+=sum(bool(x and x.get('rank')) for x in before);new+=sum(bool(x and x.get('rank')) for x in after)
   old_records+=sum(C['basketball_verified_record'](x) for x in before);new_records+=sum(C['basketball_verified_record'](x) for x in after)
  preview.append({'date':day,'eligibleSides':len(rows)*2,'before':old,'proposed':new,'additional':new-old,'recordsBefore':old_records,'recordsProposed':new_records,'additionalRecords':new_records-old_records})
