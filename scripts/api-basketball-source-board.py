@@ -492,7 +492,8 @@ def conflict_queue_summary(entries,status):
     counts=Counter(reason for e in entries.values() for reason in e['reasons'])
     return {'status':status,'activeCount':len(entries) if status in ('ok','missing') else None,
             'reasonCounts':dict(sorted(counts.items())),'releasePolicy':'verified_review_required',
-            'enrichmentBlocked':status not in ('ok','missing')}
+            'enrichmentBlocked':bool(entries) or status not in ('ok','missing'),
+            'allEnrichmentBlocked':status not in ('ok','missing')}
 
 def recover_retained_results(board,doc,now,blocked_source_ids=()):
     """Recover only independently corroborated missing result fields.
