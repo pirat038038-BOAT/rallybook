@@ -59,7 +59,7 @@ def previous_targets(docs,today,cache):
     for (sport,day),(_,doc) in docs.items():
         if sport not in ('football','basketball','volleyball') or day<(today-dt.timedelta(days=2) if sport=='basketball' else today).isoformat():continue
         for row in doc.get('matches',[]):
-            if row.get('status') not in ('scheduled','live') or row.get('sourceConflicts'):continue
+            if row.get('status') not in (('scheduled','live','completed') if sport=='basketball' else ('scheduled','live')) or row.get('sourceConflicts'):continue
             seen=set()
             for c in row.get('sourceContexts',[]):
                 key=c.get('tableKey')
