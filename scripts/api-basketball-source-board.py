@@ -708,14 +708,15 @@ def result_completeness(rows,day):
         else:
             periods=F['periods'](r,total)
             halves=r.get('halfScores')
-            if ncaa_men:
-                # ESPN helper verifies actual two-half format and overtime.
-                # Use a shallow copy with independent evidence dictionary.
-                probe={**r,'halfScores':None,'fieldEvidence':dict(r.get('fieldEvidence') or {})} if isinstance(r.get('fieldEvidence'),(dict,type(None))) else None
-                if probe is not None and F['espn_regulation_halves'](probe):
-                    expected=probe.get('halfScores')
-                    reason='complete' if halves==expected else 'missing_halves' if halves in (None,[],[[],[]]) else 'conflict_review'
-                else:reason='format_unverified'
+            # The existing ESPN format verifier also validates multiple
+            # overtimes for NBA, WNBA and women's NCAA. Do not treat a
+            # confirmed multi-OT game as an unknown competition format.
+            probe={**r,'halfScores':None,'fieldEvidence':dict(r.get('fieldEvidence') or {})} if isinstance(r.get('fieldEvidence'),(dict,type(None))) and isinstance(r.get('sourceContexts'),list) else None
+            verified=probe is not None and F['espn_regulation_halves'](probe)
+            if verified and (not ncaa_men or probe.get('halfScoreBasis')=='reported_halves'):
+                expected=probe.get('halfScores')
+                reason='complete' if halves==expected else 'missing_halves' if halves in (None,[],[[],[]]) else 'conflict_review'
+            elif ncaa_men:reason='format_unverified'
             elif periods is None:reason='missing_or_invalid_periods'
             elif len(periods[0]) not in (4,5):reason='format_unverified'
             else:
