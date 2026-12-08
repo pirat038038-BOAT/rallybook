@@ -54,6 +54,24 @@ def metadata_coverage(documents):
             counts['unlinkedOrInvalidEdition']+=int(exact_edition(e) is None)
     return counts
 
+def venue_coverage(documents):
+    # Count displayed fixture rows, not unique editions. A venue code is
+    # distinct from a verified court; never infer outdoor from hard/clay.
+    counts={'matches':0,'known':0,'explicitSource':0,'indoor':0,'outdoor':0,'missing':0}
+    for doc in documents:
+        for row in doc.get('matches',[]):
+            event=doc.get('events',{}).get(row[2],{})
+            venue=event.get('venue')
+            counts['matches']+=1
+            if venue not in ('I','O'):
+                counts['missing']+=1
+                continue
+            counts['known']+=1
+            counts['indoor' if venue=='I' else 'outdoor']+=1
+            source=event.get('venueSource')
+            counts['explicitSource']+=int(isinstance(source,str) and source.startswith('https://'))
+    return counts
+
 def metadata_gap_report(documents, today):
     # Report actual match counts, not the number of edition-day records.
     # Distinguish unknown tournament identity from a linked edition with
@@ -254,6 +272,8 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
     groups={};weights={};recent=set();today=now.date().isoformat();cutoff=(now.date()-dt.timedelta(days=7)).isoformat()
     today_docs=[d for d in documents if d.get('date')==today]
     report['todayBefore']=metadata_coverage(today_docs)
+    report['venueBefore']=venue_coverage(documents)
+    report['todayVenueBefore']=venue_coverage(today_docs)
     report['todayGapsBefore']=metadata_gap_report(today_docs,today)
     for d in documents:
         for row in d.get('matches',[]):
@@ -296,7 +316,13 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
             if not re.fullmatch(r'te-\d+',str(row[0])):continue
             round_gaps.setdefault(edition,set()).add(row[0])
             if doc.get('date')==today:today_round_gaps.setdefault(edition,set()).add(row[0])
-    ready=[];round_ready=[]
+    today_venue_gaps={}
+    for doc in today_docs:
+        for row in doc.get('matches',[]):
+            e=doc.get('events',{}).get(row[2],{});u=exact_edition(e)
+            if u and '/utr-' not in u and e.get('venue') not in ('I','O'):
+                today_venue_gaps[u]=today_venue_gaps.get(u,0)+1
+    ready=[];round_ready=[];venue_ready=[]
     for u,group in groups.items():
         records=list(group.values())
         # Explicit per-field source overrides are manually verified exact
@@ -312,7 +338,8 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
             report['consensusEvidenceFields']+=n
             report['filledFields']+=n
         round_only=all(verified_surface(e) and valid_prize(e) for e in records)
-        if round_only and not round_gaps.get(u):continue
+        venue_only=round_only and not round_gaps.get(u)
+        if venue_only and not (today_venue_gaps.get(u) and any(e.get('venue') not in ('I','O') for e in records)):continue
         times=[]
         for e in records:
             try:
@@ -323,7 +350,8 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
         if last and now-last<dt.timedelta(hours=6):
             report['cooldown']+=1;continue
         entry=(last.timestamp() if last else float('-inf'),-weights[u],u)
-        if round_only:round_ready.append(entry)
+        if venue_only:venue_ready.append(entry)
+        elif round_only:round_ready.append(entry)
         else:ready.append(entry)
     round_ready.sort(key=lambda v:(v[0],-len(today_round_gaps.get(v[2],())), -len(round_gaps[v[2]]),v[2]))
     # Round-only gaps used to starve whenever surface/prize used all slots.
@@ -349,6 +377,12 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
     spare=[round_reserved] if round_reserved is not None else []
     spare += [v for v in round_ready if v!=round_reserved][:max(0,limit-len(chosen)-len(spare))]
     chosen+=spare
+    # Only unused slots; do not displace core metadata or round recovery.
+    venue_ready.sort(key=lambda v:(v[0],-today_venue_gaps[v[2]],v[2]))
+    venue_selected=venue_ready[:max(0,limit-len(chosen))]
+    chosen+=venue_selected
+    report['venueOnlySelected']=len(venue_selected)
+    report['venueOnlyDeferred']=len(venue_ready)-len(venue_selected)
     report['roundOnlyReserved']=int(round_reserved is not None)
     report['roundOnlySelected']=len(spare)
     report['roundOnlyDeferred']=len(round_ready)-len(spare)
@@ -375,6 +409,8 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
             report['attempts'].append({'edition':u,'outcome':'filled' if n or round_count else 'no_verified_missing_fields' if accepted else 'request_or_identity_failed','fieldsFilled':n,'roundsFilled':round_count})
     report['after']=metadata_coverage(documents)
     report['todayAfter']=metadata_coverage(today_docs)
+    report['venueAfter']=venue_coverage(documents)
+    report['todayVenueAfter']=venue_coverage(today_docs)
     report['todayGapsAfter']=metadata_gap_report(today_docs,today)
     return report
 
