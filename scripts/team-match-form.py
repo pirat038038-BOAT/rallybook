@@ -148,11 +148,11 @@ def volleyball_previous_from_standings(row,previous):
 
 def valid_volleyball_previous_context(row, ctx, table):
     """Reject ambiguous pair or unclosed NCAA seasons before reading ranks."""
+    key=ctx.get('tableKey') or ''
+    if not key.startswith('ESPN|volleyball/'):return True
     ids=ctx.get('teamIds')
     if not isinstance(ids,(list,tuple)) or len(ids)!=2:return False
     if any(type(v) not in (int,str) or not re.fullmatch(r'[1-9][0-9]*',str(v)) for v in ids) or str(ids[0])==str(ids[1]):return False
-    key=ctx.get('tableKey') or ''
-    if not key.startswith('ESPN|'):return True
     m=re.fullmatch(r'ESPN\|volleyball/(womens-college-volleyball|mens-college-volleyball)\|([0-9]{4})',key)
     if not m:return False
     gender='women' if m[1].startswith('womens') else 'men'
@@ -188,7 +188,7 @@ def previous_ranks(row, previous):
             continue
         for side, team in enumerate((ctx.get('teamIds') or [])[:2]):
             ranks = table['teams'].get(str(team), [])
-            if volleyball and (not isinstance(ranks,list) or len(ranks)!=1 or not isinstance(ranks[0],list) or len(ranks[0])!=2 or type(ranks[0][0]) is not int or ranks[0][0]<1 or not isinstance(ranks[0][1],str) or not ranks[0][1].strip()):continue
+            if volleyball and str(ctx.get('tableKey','')).startswith('ESPN|volleyball/') and (not isinstance(ranks,list) or len(ranks)!=1 or not isinstance(ranks[0],list) or len(ranks[0])!=2 or type(ranks[0][0]) is not int or ranks[0][0]<1 or not isinstance(ranks[0][1],str) or not ranks[0][1].strip()):continue
             if len(ranks) == 1:
                 option_keys[side].append(ctx['tableKey'])
                 options[side].append(dict(rank=ranks[0][0], scope=ranks[0][1], season=table['season'], source=table['source']))
