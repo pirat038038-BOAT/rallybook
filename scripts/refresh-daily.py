@@ -38,12 +38,25 @@ def retain_dated_event_metadata(fresh,dated,latest):
  def prize_ok(e):
   v=e.get('prize')
   return type(v) in (int,float) and 0<v<1e9 and e.get('currency') in ('USD','EUR','GBP','AUD','CAD','CHF','JPY','CNY')
- for check,fields in ((surface_ok,('surface','venue','surfaceSource','surfaceCheckedAt')),(prize_ok,('prize','currency','prizeSource','metadataSource','prizeCheckedAt'))):
+ for check,fields in ((surface_ok,('surface','surfaceSource','surfaceCheckedAt')),(prize_ok,('prize','currency','prizeSource','metadataSource','prizeCheckedAt'))):
   source=next((e for e in (dated,fresh,latest) if check(e)),None)
   if source is None:continue
   for k in fields:
    if source.get(k) is not None:merged[k]=source[k]
    else:merged.pop(k,None)
+ # Venue is independent of surface, but a conflicting explicit court
+ # must not lend its venue to the chosen court. Preserve the complete
+ # venue provenance bundle across partial same-edition refreshes.
+ court=merged.get('surface') if surface_ok(merged) else None
+ def venue_ok(e):
+  if e.get('venue') not in ('I','O'):return False
+  other=e.get('surface')
+  if court and other in ('HARD','CLAY','GRASS','CARPET','MIXED') and other!=court:return False
+  return True
+ venue_record=next((e for e in (dated,fresh,latest) if venue_ok(e)),None)
+ for k in ('venue','venueSource','venueCheckedAt'):
+  if venue_record is not None and venue_record.get(k) is not None:merged[k]=venue_record[k]
+  else:merged.pop(k,None)
  # Retry timing is an observation, not proof of a field value.
  stamps=[]
  for e in (dated,fresh,latest):

@@ -1241,3 +1241,28 @@ assert len(selected)==8 and stats['currentUnconfirmedReserved']==0 and stats['co
 selected,stats=pick(historical+current,{},priority_now,limit=3)
 assert len(selected)==3 and stats['currentUnconfirmedReserved']==0
 print('PASS: bounded current status recovery reservation and historical rotation, without bypassing cooldown.')
+
+# A partial refresh must not drop separately recovered indoor/outdoor evidence.
+venue_url='https://www.tennisexplorer.com/venue-retention/2026/wta-women/'
+venue_base={'url':venue_url,'gender':'women','surface':'CLAY','surfaceSource':venue_url}
+venue_proof={'venue':'O','venueSource':venue_url,'venueCheckedAt':'2026-12-08T12:00:00Z'}
+dated_court=dict(venue_base)
+fresh_venue={**venue_base,**venue_proof}
+assert all(keep_event(fresh_venue,dated_court,None).get(k)==v for k,v in venue_proof.items())
+assert all(keep_event(venue_base,{**venue_base,**venue_proof},None).get(k)==v for k,v in venue_proof.items())
+assert all(keep_event(venue_base,dated_court,{**venue_base,**venue_proof}).get(k)==v for k,v in venue_proof.items())
+venue_only={'url':venue_url,'gender':'women',**venue_proof}
+assert all(keep_event(venue_only,dated_court,None).get(k)==v for k,v in venue_proof.items())
+conflicting_court={**fresh_venue,'surface':'HARD'}
+assert 'venue' not in keep_event(conflicting_court,dated_court,None)
+assert 'venueSource' not in keep_event(conflicting_court,dated_court,None)
+assert 'venueCheckedAt' not in keep_event(conflicting_court,dated_court,None)
+conflicting_venue={**venue_base,'venue':'I','venueSource':'other-source','venueCheckedAt':'2026-12-08T13:00:00Z'}
+assert all(keep_event(conflicting_venue,fresh_venue,None).get(k)==v for k,v in venue_proof.items())
+assert 'venue' not in keep_event(venue_base,dated_court,{**fresh_venue,'gender':'men'})
+assert 'venue' not in keep_event(venue_base,dated_court,{**fresh_venue,'url':venue_url.replace('/2026/','/2025/')})
+utr_url='https://www.tennisexplorer.com/utr-test/2026/wta-women/'
+utr={**venue_base,'url':utr_url}
+assert 'venue' not in keep_event(utr,utr,{**utr,**venue_proof})
+assert 'venue' not in dated_court and fresh_venue['venue']=='O'
+print('PASS: independent venue retention, atomic provenance, conflicting court, exact identity and recurring UTR guards.')
