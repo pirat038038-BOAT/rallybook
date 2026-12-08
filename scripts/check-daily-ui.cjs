@@ -152,3 +152,20 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  assert.equal(Object.fromEntries(api.dailyLevelSummary(rows))['ITF W15'].priced,1);
  console.log('PASS: level drilldown shows distinct tournament, actual prize and surface, unknown/conflicting evidence, escaped titles and consistent price counts');
 }
+
+{
+ const e={url:'https://www.tennisexplorer.com/next/2026/wta-women/',title:'Next W15',level:'ITF W15',gender:'women',prize:15000,currency:'USD',surface:'CLAY'};
+ const rows=[{id:'te-100',event:e,time:'08:00',status:'scheduled',discipline:'singles',prices:[1.8,2.1]},
+ {id:'te-101',event:e,time:'15:30',status:'scheduled',discipline:'doubles',prices:[1.8,null]},
+ {id:'te-102',event:e,time:'23:59',status:'cancelled',discipline:'singles',prices:[]},
+ {id:'te-103',event:{...e,url:e.url.replace('next','second'),title:'Second W15'},time:null,status:'scheduled',discipline:'singles',prices:[2,3]}];
+ const groups=api.levelTournamentDetails(rows,'ITF W15'),g=groups.find(g=>g.key===e.url);
+ assert.equal(g.matches,3);assert.equal(g.firstTime,'08:00');assert.equal(g.lastTime,'15:30');assert.equal(g.types.ws,2);assert.equal(g.types.wd,1);
+ const html=api.levelTournamentDetailsHTML(rows,'ITF W15');
+ for(const label of ['08:00 – 15:30','หญิงเดี่ยว','หญิงคู่','ยังขาดราคา','รวม 2 ทัวร์นาเมนต์','2/4','50.00%'])assert(html.includes(label),label);
+ const widths=[...html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map(m=>[...m[1].matchAll(/<t[dh](?:\s[^>]*)?>/g)].reduce((n,c)=>n+Number(c[0].match(/colspan="(\d+)"/)?.[1]||1),0));
+ assert(widths.length===4&&widths.every(n=>n===10),widths);
+ const render=api.renderLevelSummary.toString();
+ assert(render.includes('selectedEvents=eventKey?new Set([eventKey]):null')&&render.includes("choose('','ทุกระดับ')"));
+ console.log('PASS: tournament detail totals, formats, Thai time range, excluded cancelled kickoff and reset navigation');
+}
