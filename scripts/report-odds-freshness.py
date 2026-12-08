@@ -152,13 +152,15 @@ def tennis_source_gap_audit(missing_ids,day,now,attempt):
  missing=set(missing_ids)
  counts={}
  groups={}
+ identity_reasons={}
+ recovery_lanes={}
  dated=attempt.get('lastHourlyAttemptByFixtureDate',{}) if isinstance(attempt,dict) else {}
  batch=dated.get(day,{}) if isinstance(dated,dict) else {}
  if not isinstance(batch,dict):batch={}
  start=instant(batch.get('lastAttemptAt'));end=instant(batch.get('finishedAt'))
  audit=batch.get('audit')
- rows=audit.get('winnerFixtureOutcomes',{}) if isinstance(audit,dict) else {}
- valid_batch=bool(start and end and start<=end<=now and (now-end).total_seconds()<=3600 and isinstance(rows,dict))
+ rows=audit.get('winnerFixtureOutcomes') if isinstance(audit,dict) else None
+ valid_batch=bool(start and end and start<=end<=now and (now-end).total_seconds()<=3600 and isinstance(rows,dict) and rows)
  known={'source_reports_zero','identity_rejected','complete_ab','partial_or_nonmatch_ab','advertised_but_unparsed','unconfirmed_no_quotes','rate_limited','access_denied','request_or_parse_error','conflicting_attempt'}
  for mid in sorted(missing,key=str):
   row=rows.get(mid) if valid_batch else None
@@ -173,9 +175,23 @@ def tennis_source_gap_audit(missing_ids,day,now,attempt):
      if isinstance(label,str) and label:category=label
   counts[reason]=counts.get(reason,0)+1
   groups.setdefault(category,{}).setdefault(reason,[]).append(mid)
+  # These are diagnostic work queues, not proof that another source has odds.
+  if reason=='identity_rejected':
+   detail=row.get('identityReason')
+   detail=detail if isinstance(detail,str) and detail in ('scoreboard_missing','invalid_expected_identity','source_participant_missing','conflicting_or_incomplete_scoreboards','participant_set_mismatch') else 'unspecified'
+   identity_reasons.setdefault(detail,[]).append(mid)
+   lane='verify_fixture_identity'
+  elif reason=='source_reports_zero':lane='check_alternative_source'
+  elif reason=='source_complete_archive_gap':lane='inspect_archive_pipeline'
+  elif reason in ('advertised_but_unparsed','partial_or_nonmatch_ab'):lane='inspect_source_parser'
+  elif reason in ('access_denied','rate_limited'):lane='respect_provider_backoff'
+  else:lane='normal_retry'
+  recovery_lanes.setdefault(lane,[]).append(mid)
  return {'missingMatches':len(missing),'recentBatchAvailable':valid_batch,
          'batchFinishedAt':batch.get('finishedAt') if valid_batch else None,
          'reasonCounts':counts,
+         'identityRejectReasons':{k:{'matches':len(v),'matchIds':v} for k,v in sorted(identity_reasons.items())},
+         'recoveryLanes':{k:{'matches':len(v),'matchIds':v} for k,v in sorted(recovery_lanes.items())},
          'byCategory':{k:{reason:{'matches':len(v),'matchIds':v} for reason,v in sorted(reasons.items())} for k,reasons in sorted(groups.items())},
          'basis':'Current missing fresh A/B IDs matched to recent same-date hourly source attempts only; zero offers are not permanent absence and complete source results are not counted as fresh archive quotes.'}
 
