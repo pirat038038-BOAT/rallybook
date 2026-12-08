@@ -96,8 +96,8 @@ assert R['match_ranks'](R['index'](ties),rank_row) is None
 # Football field recovery: same competition, complete kickoff, unambiguous
 # pair, independent source provenance; never replace existing values or scores.
 FR=runpy.run_path(str(ROOT/'scripts/football-daily-field-recovery.py'))
-fr_base={'id':'espn-football-100','provider':'ESPN','source':'https://www.espn.com/','checkedAt':'2026-11-30T08:00:00Z','date':'2026-11-30','start':'2026-11-30T12:00:00Z','competition':'Premier League','a':'Team A','b':'Team B','time':None,'country':'','status':'scheduled','score':[None,None]}
-fr_source={**fr_base,'id':'scores24-football-200','provider':'Scores24','source':'https://scores24.live/','a':'Team B','b':'Team A','time':'19:00','country':'England','countryBasis':'league','gender':'men','discipline':'teams','round':'Round 10'}
+fr_base={'id':'espn-football-100','provider':'ESPN','source':'https://www.espn.com/','checkedAt':'2026-11-30T08:00:00Z','date':'2026-11-30','start':'2026-11-30T12:00:00Z','competition':'Premier League','a':'Team A','b':'Team B','aId':'11','bId':'12','kickoffConfirmed':True,'time':None,'country':'','status':'scheduled','score':[None,None]}
+fr_source={**fr_base,'id':'scores24-football-200','provider':'Scores24','source':'https://scores24.live/','a':'Team A','b':'Team B','aId':'21','bId':'22','time':'19:00','country':'England','countryBasis':'league','gender':'men','discipline':'teams','round':'Round 10'}
 def fr_test(*rows):
     values=copy.deepcopy(list(rows))
     counts=FR['recover'](values)
@@ -110,6 +110,9 @@ assert fr_base['country']==''
 for changed in ({'competition':'Different league'},{'start':'2026-11-30T12:01:00Z'},{'sourceConflicts':True},{'a':'Other team'}):
     assert fr_test(fr_base,{**fr_source,**changed})[1]=={}
 assert fr_test({**fr_base,'gender':'women'},fr_source)[1]=={}
+assert fr_test(fr_base,{**fr_source,'a':'Team B','b':'Team A'})[1]=={}
+assert fr_test({**fr_base,'kickoffConfirmed':False},fr_source)[1]=={}
+assert fr_test({**fr_base,'kickoffConfirmed':None},fr_source)[1]=={}
 assert fr_test(fr_base,fr_source,{**fr_source,'id':'scores24-football-201'})[1]=={}
 assert 'country' not in fr_test(fr_base,fr_source,{**fr_source,'id':'ai-football-300','provider':'AiScore','country':'Scotland'})[1]
 assert 'time' not in fr_test(fr_base,{**fr_source,'time':'18:00'})[1]
