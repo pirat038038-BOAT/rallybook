@@ -1258,3 +1258,25 @@ for flag in ({'identityVerified':False},{'sameBookmaker':False},{'sourceConflict
   assert not board_guard(markets)
   assert len(board_guard(markets+independent))==1 and board_guard(markets+independent)[0]['sides'][0]['bookmaker']=='Other'
 print('PASS: badminton board scope and bookmaker identity guard preserves independent valid groups')
+
+# A forbidden badminton public board must not be hammered hourly. The
+# persisted cooldown does not extend when the next run is locally deferred.
+cooldown_nodes=[n for n in ast.parse((root/'scripts/refresh-sports-daily.py').read_text()).body if isinstance(n,ast.FunctionDef) and n.name in ('badminton_public_cooldown','badminton_public_cooldown_update')]
+cooldown_scope={'dt':dt,'re':re}
+exec(compile(ast.Module(body=cooldown_nodes,type_ignores=[]),'badminton-public-cooldown','exec'),cooldown_scope)
+active=cooldown_scope['badminton_public_cooldown']
+update=cooldown_scope['badminton_public_cooldown_update']
+clock=dt.datetime.fromisoformat('2026-12-08T12:00:00+07:00')
+denial={'provider':'AiScore','date':None,'status':'failed','error':'HTTP Error 403: Forbidden'}
+saved=update(None,[denial],clock)
+assert saved['reason']=='http_403' and saved['retryAt']=='2026-12-08T18:00:00+07:00'
+assert active(saved,clock+dt.timedelta(hours=1))==saved
+assert update(saved,[dict(denial,status='deferred')],clock+dt.timedelta(hours=1))==saved
+assert active(saved,clock+dt.timedelta(hours=6)) is None
+assert update(saved,[dict(denial,status='ok')],clock+dt.timedelta(hours=2)) is None
+assert update(None,[dict(denial,provider='Scores24')],clock) is None
+assert update(None,[dict(denial,error='HTTP Error 429: Too Many Requests')],clock) is None
+assert update(None,[dict(denial,status='partial',retainedObservation=True,error='Source temporarily unavailable: HTTP 403')],clock)==saved
+assert active(dict(saved,retryAt='2026-12-09T18:00:00+07:00'),clock) is None
+assert active(saved,clock-dt.timedelta(hours=1)) is None
+print('PASS: badminton-only access denial cooldown, retry and preserved deferral evidence')
