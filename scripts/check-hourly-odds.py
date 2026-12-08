@@ -1517,3 +1517,12 @@ print('PASS: bounded overdue active winner recovery priority without weakening e
 report_code=(ROOT/'scripts/report-odds-freshness.py').read_text()
 assert "tennis_source_gap_audit(tennis_report['winnerAudit']['recoveryMatchIds'],day,now,{**report['tennisAttempt'],'recentWinnerFixtureOutcomes':tennis.get('recentWinnerFixtureOutcomes',{})})" in report_code
 print('PASS: production source-gap report receives retained rolling evidence.')
+
+# Equal timestamp contradictions must not silently prefer the rolling map.
+conflicting={'lastHourlyAttemptByFixtureDate':latest,'recentWinnerFixtureOutcomes':{
+    audit_day:{'te-2':{**rolling[audit_day]['te-2'],'outcome':'source_reports_zero'}}}}
+assert gap_audit({'te-2'},audit_day,now,conflicting)['reasonCounts']=={'conflicting_attempt':1}
+newer={'lastHourlyAttemptByFixtureDate':latest,'recentWinnerFixtureOutcomes':{
+    audit_day:{'te-2':{**rolling[audit_day]['te-2'],'outcome':'source_reports_zero','checkedAt':'2026-11-27T12:06:00+07:00'}}}}
+assert gap_audit({'te-2'},audit_day,now,newer)['reasonCounts']=={'source_reports_zero':1}
+print('PASS: equal-time contradictory source diagnostics are quarantined; newer evidence takes precedence.')
