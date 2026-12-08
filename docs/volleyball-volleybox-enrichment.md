@@ -53,3 +53,26 @@ output inside the repository is refused. Nothing is published automatically.
 4. Extend to season standings/ranks/points only after defining their source
    timestamps and competition scope. Odds require another authorized source.
 5. Approve production publication separately.
+
+
+## Licensed standings storage
+
+`scripts/volleyball_volleybox_standings.py` adds two isolated SQLite tables.
+Run its `migrate(conn)` on an existing local V2 database outside a transaction.
+Register a genuinely licensed Volleybox source and review the season and team
+bindings with the existing source-integration module before importing.
+
+`import_table(conn, source_id, manifest, now, dry_run=True)` accepts a
+normalized local manifest with permission (durableStorage, standings,
+reference, reviewer, reviewedAt, expiresAt), externalSeasonId, seasonLabel,
+gender (M/W), scope, sourceUrl, observedAt, expectedTeams and rows. Each row
+has externalTeamId and optional integer rank, points, played, wins, losses.
+Use null for absent values, not zero; a genuine zero is retained.
+These keys define Rallybook's local import contract, not a remote API schema.
+
+The default dry run rolls back all writes. A committed observation is immutable;
+an identical retry is safe. Partial tables are explicitly counted, and
+`latest_table(conn, source_id, season_id, scope, as_of)` returns one whole
+observation at or before the requested time, without mixing dates.
+League table ranks are not world rankings or automatically previous-season
+final ranks. No public daily board or live scheduler is wired to this module.
