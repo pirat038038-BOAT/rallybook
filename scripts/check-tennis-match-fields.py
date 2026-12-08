@@ -1140,3 +1140,25 @@ for canonical,source in (('Copenhagen challenger','Challenger Copenhagen'),
         assert alt_prices['league_key'](source,'tennis') not in alt_prices['league_keys'](altered,'tennis')
     assert alt_prices['smart_bind']({**offer,'kickoff_utc':'2026-12-08T09:01:00Z'},idx,'tennis') is None
 print('Passed Dec 8 reviewed Challenger scopes, exact identity, side orientation, date, draw and ambiguity guards.')
+
+# The reviewed ITF lane is limited to individual canonical fixture IDs;
+# edition numbers are never treated as blanket tier aliases.
+for canonical,source,mid,date in (
+    ('Sharm El Sheikh 25 ITF','W35 Sharm El Sheikh','te-3398748','2026-12-08'),
+    ('Monastir 62 ITF','W15 Monastir','te-3398942','2026-12-08'),
+    ('Punta Cana 2 ITF','W50 Punta Cana','te-3399156','2026-12-08'),
+    ('Lima 13 ITF','W15 Lima','te-3399490','2026-12-08'),
+    ('Weston 3 ITF','W35 Weston','te-3399062','2026-12-08'),
+    ('Hua Hin 6 ITF','W15 Hua Hin','te-3398498','2026-12-09')):
+    row={'id':mid,'a':'Player Alpha','b':'Player Bravo','competition':canonical,
+         'gender':'women','discipline':'singles','start':date+'T09:00:00+00:00'}
+    offer={'id':'777','home':'Player Bravo','away':'Player Alpha','league':source,'kickoff_utc':row['start']}
+    idx=alt_prices['mapping_index']([row],'tennis')
+    assert alt_prices['smart_bind'](offer,idx,'tennis')['_movioddsReversed']
+    for change in ({'id':'te-9999999'},{'gender':'men'},{'discipline':'doubles'},{'a':'Alpha P.'},{'start':'2026-12-10T09:00:00+00:00'}):
+        altered={**row,**change}
+        assert alt_prices['league_key'](source,'tennis') not in alt_prices['league_keys'](altered,'tennis')
+    assert alt_prices['smart_bind']({**offer,'kickoff_utc':date+'T09:01:00Z'},idx,'tennis') is None
+    assert alt_prices['smart_bind'](offer,alt_prices['mapping_index']([row,dict(row)],'tennis'),'tennis') is None
+    assert alt_prices['smart_bind']({**offer,'home':'Player Charlie'},idx,'tennis') is None
+print('Passed individual ITF alias scope, date, full name, gender, draw and ambiguity checks.')
