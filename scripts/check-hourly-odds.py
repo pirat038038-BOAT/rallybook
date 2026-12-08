@@ -1561,3 +1561,25 @@ assert joint({'te-1'},primary,{'groups':{'a':ids('te-1'),'b':ids('te-1')}})['lan
 assert joint({'te-7'},{},{})['lanes']=={'review_remaining_gap':{'matches':1,'matchIds':['te-7']}}
 assert joint(set(),primary,alternate)['lanes']=={}
 print('PASS: combined primary/alternate gap queues are exclusive, current-ID scoped and conflict-safe.')
+
+# Retained review candidates are advisory, and each current missing ID
+# belongs to one reason. Never turn a similarity score into a binding.
+review_evidence=R['tennis_alternate_review_evidence']
+def review_row(sid,mid,similarity=1,same=False,start=alt_start):
+    return {'sourceMatchId':sid,'status':'review_only','kickoff':alt_start,'candidates':[
+        {'matchId':mid,'start':start,'nameSimilarity':similarity,'sameLeague':same}]}
+review_board={'sport':'tennis','checkedAt':fresh_stamp,'reviewOnly':[
+    review_row('101','te-1'),review_row('102','te-2',0.9),
+    review_row('103','te-3',start='2026-11-27T07:05:00+00:00'),
+    review_row('104','te-4'),review_row('105','te-4'),
+    review_row('106','te-9')]}
+review_ids={'te-1','te-2','te-3','te-4','te-5'}
+review_result=review_evidence(review_ids,alt_day,now,review_board)
+assert review_result['reasonCounts']=={'competition_review_required':1,'identity_review_required':1,'kickoff_review_required':1,'multiple_review_candidates':1,'no_review_candidate':1}
+assert sum(review_result['reasonCounts'].values())==len(review_ids)
+assert review_result['groups']['competition_review_required']['matchIds']==['te-1']
+for checked in (old_stamp,future_stamp,'invalid'):
+    assert review_evidence(review_ids,alt_day,now,{**review_board,'checkedAt':checked})['reasonCounts']=={'no_recent_review_board':5}
+assert review_evidence({'te-1'},'2026-11-28',now,review_board)['reasonCounts']=={'no_review_candidate':1}
+assert review_evidence(set(),alt_day,now,review_board)['reasonCounts']=={}
+print('PASS: advisory alternate review evidence distinguishes competition, names, kickoff, ambiguity and stale boards without promoting prices.')
