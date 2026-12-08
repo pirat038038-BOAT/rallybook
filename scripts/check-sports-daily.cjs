@@ -650,6 +650,13 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  const doc={basketballSupplementalStandings:{[m.id]:q}};
  const p=S.basketballOverlayStandings(m,doc);
  assert.equal(p.standings[0].rank,3);assert.equal(p.form.previous[0].rank,2);
+ const rankless={...a,rank:null,views:{overall:{wins:6,losses:4,played:10}}};
+ const recordDoc={basketballSupplementalStandings:{[m.id]:{...q,standings:[rankless,b]}}};
+ assert.equal(S.basketballOverlayStandings(m,recordDoc).standings[0].rank,null);
+ assert.equal(S.basketballOverlayStandings(m,recordDoc).standings[0].wins,6);
+ const badRecord={...rankless,views:{overall:{wins:6,losses:4,played:11}}};
+ assert.equal(S.basketballOverlayStandings(m,{basketballSupplementalStandings:{[m.id]:{...q,standings:[badRecord,b]}}}),null);
+
  assert.equal(S.basketballOverlayStandings({...m,a:'Other'},doc),null);
  assert.equal(S.basketballOverlayStandings({...m,checkedAt:'different'},doc),null);
  assert.equal(S.basketballOverlayStandings({...m,sourceConflicts:true},doc),null);
