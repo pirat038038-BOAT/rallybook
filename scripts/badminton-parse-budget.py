@@ -60,6 +60,37 @@ def reserve(path, endpoint, now=None):
     finally:
         conn.close()
 
+def inspect_budget(path, now=None):
+    """Read a consistent snapshot without reserving credits or creating a ledger."""
+    now = now if now is not None else dt.datetime.now(UTC)
+    if now.tzinfo is None:
+        raise ValueError('timezone_required')
+    now = now.astimezone(UTC)
+    stamp = int(now.timestamp())
+    month_start = now.replace(day=1,hour=0,minute=0,second=0,microsecond=0)
+    next_month = (month_start + dt.timedelta(days=32)).replace(day=1)
+    path = pathlib.Path(path).resolve()
+    conn = sqlite3.connect(path.as_uri() + '?mode=ro', uri=True, timeout=10,
+                           isolation_level=None)
+    try:
+        conn.execute('BEGIN')
+        newest = conn.execute('SELECT MAX(ts) FROM reservations').fetchone()[0]
+        used = conn.execute('SELECT COALESCE(SUM(credits),0) FROM reservations WHERE ts>=?',
+                            (int(month_start.timestamp()),)).fetchone()[0]
+        recent = conn.execute('SELECT COUNT(*) FROM reservations WHERE ts>?',
+                              (stamp-60,)).fetchone()[0]
+        clock_ok = newest is None or newest <= stamp
+        remaining = max(0, MONTHLY_CAP-used)
+        return dict(checkedAt=now.isoformat(), scope='this_persistent_ledger',
+                    providerAccountBalanceVerified=False, estimatedReservedCredits=used,
+                    monthlyCap=MONTHLY_CAP, remainingBudget=remaining,
+                    nextLedgerMonthUTC=next_month.isoformat(), rollingMinuteRequests=recent,
+                    minuteCap=MINUTE_CAP, clockOK=clock_ok,
+                    endpointAllowed={endpoint: clock_ok and recent < MINUTE_CAP and cost <= remaining
+                                     for endpoint,cost in COST.items()})
+    finally:
+        conn.close()
+
 def self_test():
     with tempfile.TemporaryDirectory() as directory:
         path=pathlib.Path(directory)/'quota.sqlite'
@@ -71,6 +102,11 @@ def self_test():
         for i in range(4):
             assert reserve(path,'get_rankings',now)['allowed']
         assert reserve(path,'list_tournaments',now)['reason']=='minute_budget'
+        snapshot=inspect_budget(path,now)
+        assert snapshot['estimatedReservedCredits']==8 and snapshot['rollingMinuteRequests']==4
+        assert not any(snapshot['endpointAllowed'].values())
+        assert inspect_budget(path,now)==snapshot  # no reservations made by inspection
+        assert all(inspect_budget(path,now+dt.timedelta(seconds=60))['endpointAllowed'].values())
         # Reopening/initializing cannot erase existing reservations.
         initialize(path)
         assert reserve(path,'get_rankings',now+dt.timedelta(seconds=60))['estimatedReservedCredits']==10
@@ -80,6 +116,10 @@ def self_test():
             assert r['allowed']
         assert r['estimatedReservedCredits']==160
         assert reserve(path,'list_tournaments',now+dt.timedelta(hours=3))['reason']=='monthly_budget'
+        assert inspect_budget(path,now+dt.timedelta(hours=3))['remainingBudget']==0
+        assert not inspect_budget(path,now)['clockOK']
+        january=inspect_budget(path,dt.datetime(2027,1,1,tzinfo=UTC))
+        assert january['remainingBudget']==160 and january['nextLedgerMonthUTC'].startswith('2027-02-01')
         assert reserve(path,'get_rankings',dt.datetime(2027,1,1,tzinfo=UTC))['estimatedReservedCredits']==2
     print('PASS: persistent weighted quota, pacing, month rollover, missing ledger, clock regression')
 
