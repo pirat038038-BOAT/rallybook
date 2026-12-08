@@ -76,6 +76,8 @@ def approved_observation(raw,today):
  return r
 def backup_path(store):
  return store.with_name(store.stem+'-backup.json')
+def previous_backup_path(store):
+ return store.with_name(store.stem+'-backup-previous.json')
 def row_bytes(rows):
  return json.dumps(rows,ensure_ascii=False,separators=(',',':'),sort_keys=True).encode('utf-8')
 def write_atomic(path,doc):
@@ -87,14 +89,20 @@ def write_atomic(path,doc):
 def verified_backup_rows(rows,today):
  if not isinstance(rows,list) or not rows:raise ValueError('Nonempty ranking backup required')
  return combine([approved_observation(r,today) for r in rows])
-def load_backup(store,today):
- path=backup_path(store)
+def load_backup_file(path,today):
  if path.is_symlink() or not path.is_file():raise ValueError('No regular backup')
  doc=json.loads(path.read_text(encoding='utf-8'))
  if doc.get('schema')!=1 or not isinstance(doc.get('rows'),list) or hashlib.sha256(row_bytes(doc['rows'])).hexdigest()!=doc.get('sha256'):raise ValueError('Invalid ranking backup checksum')
  rows=verified_backup_rows(doc['rows'],today)
  if rows!=doc['rows']:raise ValueError('Noncanonical backup')
  return rows
+def load_backup(store,today):
+ return load_backup_file(backup_path(store),today)
+def recover_backup(store,today):
+ for generation,path in (('latest',backup_path(store)),('previous',previous_backup_path(store))):
+  try:return load_backup_file(path,today),generation
+  except (OSError,ValueError,TypeError,KeyError,AttributeError):pass
+ raise ValueError('No verified ranking backup generation')
 def save_backup(store,rows,today):
  if not rows:return 'empty_archive'
  try:
@@ -103,9 +111,14 @@ def save_backup(store,rows,today):
   path=backup_path(store)
   if path.is_symlink():raise ValueError('Invalid backup path')
   doc={'schema':1,'sha256':hashlib.sha256(row_bytes(checked)).hexdigest(),'rows':checked}
-  try:
-   if path.is_file() and json.loads(path.read_text(encoding='utf-8'))==doc:return 'verified'
-  except (OSError,ValueError,TypeError):pass
+  try:prior=load_backup_file(path,today)
+  except (OSError,ValueError,TypeError,KeyError,AttributeError):prior=None
+  if prior==checked:return 'verified'
+  if prior is not None:
+   # Only a verified previous generation may replace the older copy.
+   prev=previous_backup_path(store)
+   if prev.is_symlink():raise ValueError('Invalid previous backup path')
+   write_atomic(prev,{'schema':1,'sha256':hashlib.sha256(row_bytes(prior)).hexdigest(),'rows':prior})
   write_atomic(path,doc)
   return 'updated'
  except (OSError,ValueError,TypeError,KeyError,AttributeError):return 'failed'
@@ -116,21 +129,43 @@ def ingest_exports(today,folder=EXPORTS,store=STORE,*,limit=100):
  rejected content remains eligible for later checks, not a blocking queue.
  """
  if type(limit) is not int or not 1<=limit<=100:raise ValueError('Invalid batch limit')
- restored=False
+ restored=False;generation=None
  try:
   if store.is_symlink():raise ValueError('Invalid archive path')
-  if not store.exists() and backup_path(store).exists():raise ValueError('Missing archive with backup')
+  if not store.exists() and (backup_path(store).exists() or previous_backup_path(store).exists()):raise ValueError('Missing archive with backup')
   rows=read(store)
   doc=json.loads(store.read_text(encoding='utf-8')) if store.exists() else {}
  except (OSError,ValueError,TypeError,KeyError,AttributeError) as e:
   try:
    if store.is_symlink():raise ValueError('Invalid archive path')
-   rows=load_backup(store,today)
+   rows,generation=recover_backup(store,today)
    # Rebuild disposable receipts; never trust a previous receipt after restore.
    doc={'rows':rows,'inboxReceipts':{}}
    write_atomic(store,doc);restored=True
   except (OSError,ValueError,TypeError,KeyError,AttributeError):
    return [],{'status':'failed','files':0,'acceptedFiles':0,'rejected':[{'file':store.name,'reason':'Stored ranking archive invalid: '+type(e).__name__}],'newObservations':0,'storedObservations':None,'backupStatus':'unavailable','backupRestored':False}
+ # Ranking history is append-only. A syntactically valid primary may still
+ # have lost observations. Compare with a verified generation before
+ # publishing or rotating it. Never overwrite conflicting evidence.
+ integrity='restored_archive' if restored else 'no_verified_backup'
+ recovered=0
+ if not restored:
+  try:prior,prior_generation=recover_backup(store,today)
+  except (OSError,ValueError,TypeError,KeyError,AttributeError):prior=None
+  if prior is not None:
+   try:
+    merged=combine(rows+prior)
+    if verified_backup_rows(merged,today)!=merged:raise ValueError('Noncanonical merged archive')
+   except (ValueError,TypeError,KeyError,AttributeError):
+    return [],{'status':'failed','files':0,'acceptedFiles':0,'rejected':[{'file':store.name,'reason':'Ranking archive conflicts with verified backup'}],'newObservations':0,'storedObservations':None,'backupStatus':'retained','backupRestored':False,'integrityStatus':'conflict'}
+   integrity='consistent'
+   if merged!=rows:
+    recovered=len(merged)-len(rows)
+    try:write_atomic(store,{'rows':merged,'inboxReceipts':{}})
+    except OSError:
+     return [],{'status':'failed','files':0,'acceptedFiles':0,'rejected':[{'file':store.name,'reason':'Could not restore compatible ranking history'}],'newObservations':0,'storedObservations':None,'backupStatus':'retained','backupRestored':False,'integrityStatus':'write_failed'}
+    rows=merged;doc={'rows':rows,'inboxReceipts':{}}
+    restored=True;generation=prior_generation;integrity='restored_history'
  # Receipts are disposable scheduling metadata, not ranking observations.
  # A malformed receipt must not erase an otherwise readable archive.
  old=doc.get('inboxReceipts',{})
@@ -143,7 +178,7 @@ def ingest_exports(today,folder=EXPORTS,store=STORE,*,limit=100):
   old={};repaired=True
  existing=rows
  report={'status':'not_configured','files':0,'acceptedFiles':0,'rejected':[],'newObservations':0,'storedObservations':len(rows),
-  'checkedFiles':0,'unchangedFiles':0,'pendingNewFiles':0,'deferredRecheckFiles':0,'mode':'incremental_inbox','receiptReset':repaired,'backupRestored':restored}
+  'checkedFiles':0,'unchangedFiles':0,'pendingNewFiles':0,'deferredRecheckFiles':0,'mode':'incremental_inbox','receiptReset':repaired,'backupRestored':restored,'backupGeneration':generation,'integrityStatus':integrity,'recoveredObservations':recovered}
  files=sorted(folder.glob('*.json')) if folder.exists() else []
  report['files']=len(files)
  if not files and not repaired:

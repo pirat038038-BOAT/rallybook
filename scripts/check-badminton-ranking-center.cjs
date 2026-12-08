@@ -118,3 +118,8 @@ assert(!M.rankingHealthHtml({...health,status:'not_configured',storedObservation
 assert(M.incrementalHealthHtml({...ih,backupRestored:true,backupStatus:'verified'},at).includes('กู้คืนคลังอันดับจาก Backup'));
 assert(M.incrementalHealthHtml({...ih,backupStatus:'failed'},at).includes('สร้างสำเนาไม่สำเร็จ'));
 assert(!M.incrementalHealthHtml(ih,at).includes('กู้คืนคลังอันดับจาก Backup'));
+assert(M.incrementalHealthHtml({...ih,backupRestored:true,backupGeneration:'previous'},at).includes('สำเนารุ่นก่อนหน้า'));
+assert(M.incrementalHealthHtml({...ih,backupRestored:true,backupGeneration:'latest'},at).includes('สำเนาล่าสุด'));
+assert(M.incrementalHealthHtml({...ih,integrityStatus:'restored_history',recoveredObservations:3},at).includes('กู้คืนประวัติอันดับที่ขาดหาย · จำนวนรายการ 3'));
+assert(M.incrementalHealthHtml({...ih,integrityStatus:'consistent'},at).includes('ไม่ใช่ความครบถ้วนของ BWF ทั้งหมด'));
+assert(M.rankingHealthHtml({...health,status:'failed',storedObservations:null,integrityStatus:'conflict'},idx,at).includes('ข้อมูลอันดับขัดแย้งกับ Backup'));

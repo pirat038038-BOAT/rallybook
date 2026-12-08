@@ -369,6 +369,7 @@ with tempfile.TemporaryDirectory() as tmp:
  assert R['ingest_exports'](today,inbox,store)[1]['unchangedFiles']==1
  # Without a verified backup, an unreadable archive remains untouched.
  R['backup_path'](store).unlink()
+ R['previous_backup_path'](store).unlink(missing_ok=True)
  store.write_text('invalid json')
  before=store.read_bytes()
  rows,h=R['ingest_exports'](today,inbox,store)
@@ -395,11 +396,53 @@ with tempfile.TemporaryDirectory() as tmp:
  store.unlink()
  rows,h=R['ingest_exports'](today,inbox,store)
  assert h['backupRestored'] and len(rows)==2 and store.exists()
- # Tampered checksum must never trigger restoration or overwrite.
+ # The older generation remains intact after an update and receipt-only runs.
+ previous=R['previous_backup_path'](store)
+ assert previous.read_bytes()==original
+ assert h['backupGeneration']=='latest'
+ # If latest is damaged, recover the previous verified generation and
+ # reimport the retained inbox to catch up in the same refresh.
  bad=json.loads(backup.read_text());bad['rows'][0]['rank']=999
  backup.write_text(json.dumps(bad))
+ store.write_text('broken again')
+ rows,h=R['ingest_exports'](today,inbox,store)
+ assert h['backupRestored'] and h['backupGeneration']=='previous'
+ assert len(rows)==2 and h['newObservations']==1
+ assert previous.read_bytes()==original
+ # Neither invalid generation may be used.
+ backup.write_text(json.dumps(bad));previous.write_text('broken previous')
  store.write_text('broken again');before=store.read_bytes()
  rows,h=R['ingest_exports'](today,inbox,store)
  assert rows==[] and h['status']=='failed' and not h['backupRestored']
  assert store.read_bytes()==before
-print('PASS: verified backup, automatic restore, next-day import, missing archive and tampered backup isolation')
+print('PASS: verified backup, automatic restore, next-day import, missing archive, two-generation fallback and corrupt backup isolation')
+
+# Valid JSON is not necessarily a complete ranking archive.
+with tempfile.TemporaryDirectory() as tmp:
+ p=pathlib.Path(tmp);store=p/'store.json';inbox=p/'inbox'
+ today=dt.date(2026,12,8)
+ initial=R['combine']([approved,dict(approved,publishedDate='2026-12-01')])
+ R['write_atomic'](store,{'rows':initial})
+ assert R['ingest_exports'](today,inbox,store)[1]['backupStatus']=='updated'
+ backup=R['backup_path'](store);before=backup.read_bytes()
+ # Retain newer primary evidence while recovering a missing historical row.
+ newer=dict(approved,publishedDate='2026-12-08')
+ R['write_atomic'](store,{'rows':R['combine']([initial[1],newer]),'inboxReceipts':{}})
+ rows,h=R['ingest_exports'](today,inbox,store)
+ assert h['integrityStatus']=='restored_history' and h['recoveredObservations']==1
+ assert h['backupRestored'] and h['backupGeneration']=='latest'
+ assert len(rows)==3 and R['read'](store)==rows
+ assert R['previous_backup_path'](store).read_bytes()==before
+ assert R['ingest_exports'](today,inbox,store)[1]['integrityStatus']=='consistent'
+ # A valid empty primary cannot silently erase append-only verified history.
+ R['write_atomic'](store,{'rows':[]})
+ rows,h=R['ingest_exports'](today,inbox,store)
+ assert len(rows)==3 and h['recoveredObservations']==3
+ # Disagreement on an existing observation is not safe to auto-resolve.
+ conflicting=[dict(rows[0],rank=999),*rows[1:]]
+ R['write_atomic'](store,{'rows':conflicting})
+ primary_before=store.read_bytes();backup_before=backup.read_bytes()
+ rows,h=R['ingest_exports'](today,inbox,store)
+ assert rows==[] and h['integrityStatus']=='conflict' and h['storedObservations'] is None
+ assert store.read_bytes()==primary_before and backup.read_bytes()==backup_before
+print('PASS: silent history loss recovery, empty primary protection and conflict quarantine')
