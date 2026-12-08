@@ -2,7 +2,7 @@
 Do not mix these source IDs with canonical matches or infer missing data.
 """
 import datetime as dt
-import pathlib,runpy,re
+import pathlib,runpy,re,copy
 from collections import Counter,defaultdict
 from functools import lru_cache
 from zoneinfo import ZoneInfo
@@ -735,6 +735,67 @@ def result_completeness(rows,day):
             'pendingExamples':sorted(pending,key=lambda e:(e['reason'],e['canonicalId']))[:30],
             'countsReconciled':denominator==sum(sum(v.values()) for v in groups.values())}
 
+RECOVERY_FIELDS=('country','round','periodScores','halfScores')
+
+def verify_recovery_delta(before,after,fresh,retained,stamp,prior_stamp,blocked):
+    """Validate the complete proposed canonical write, not just a counter.
+    Every changed field must have corresponding source provenance and the
+    reported recovery count. All other fields and fixture order are frozen.
+    """
+    if {k:v for k,v in before.items() if k!='matches'}!={k:v for k,v in after.items() if k!='matches'}:return False
+    old=before.get('matches',[]);new=after.get('matches',[])
+    if len(old)!=len(new):return False
+    ids=Counter(r['id'] for r in old)
+    retained_actual=Counter();fresh_actual=Counter();seen_retained=set()
+    retained_targets={}
+    for change in retained.get('changes',[]):
+        mid=change['canonicalId']
+        if mid in retained_targets:return False
+        retained_targets[mid]=change
+    for prior,row in zip(old,new):
+        if prior==row:continue
+        mid=prior['id']
+        if ids[mid]!=1 or row.get('id')!=mid:return False
+        fields={k for k in RECOVERY_FIELDS if prior.get(k)!=row.get(k)}
+        if not fields:return False
+        permitted=fields|{'fieldEvidence'}
+        if 'country' in fields:permitted.add('countryBasis')
+        if 'halfScores' in fields:permitted.add('halfScoreBasis')
+        if {k:v for k,v in prior.items() if k not in permitted}!={k:v for k,v in row.items() if k not in permitted}:return False
+        previous=prior.get('fieldEvidence') or {};current=row.get('fieldEvidence')
+        if not isinstance(previous,dict) or not isinstance(current,dict):return False
+        if {k:v for k,v in previous.items() if k not in fields}!={k:v for k,v in current.items() if k not in fields}:return False
+        if 'country' in fields and (prior.get('country') or row.get('countryBasis')!='league'):return False
+        if 'round' in fields and prior.get('round'):return False
+        if 'periodScores' in fields and F['periods'](prior,F['final'](prior)) is not None:return False
+        if 'halfScores' in fields and (prior.get('halfScores') not in (None,[],[[],[]]) or row.get('halfScoreBasis')!='verified_quarter_sum'):return False
+        if fields&{'periodScores','halfScores'}:
+            final=F['final'](row);periods=F['periods'](row,final)
+            if not periods or len(periods[0]) not in (4,5):return False
+            if 'periodScores' in fields:
+                previous_periods=prior.get('periodScores')
+                if previous_periods in (None,[]):previous_periods=[[],[]]
+                if not isinstance(previous_periods,list) or len(previous_periods)!=2 or not all(isinstance(x,list) and len(x)<=len(y) and all(F['points'](v)==w for v,w in zip(x,y)) for x,y in zip(previous_periods,periods)):return False
+            halves=G['half_scores']('FT' if len(periods[0])==4 else 'AOT',final,periods)
+            if halves is None or row.get('halfScores')!=halves:return False
+        observed_retained=set()
+        for k in fields:
+            proof=current.get(k)
+            if not isinstance(proof,dict) or proof.get('provider')!='API-Basketball' or proof.get('source')!=G['SOURCE'] or proof.get('basis')!='authorized_exact_fixture':return False
+            sid=proof.get('sourceMatchId')
+            if not isinstance(sid,str) or not re.fullmatch(r'[1-9][0-9]*',sid) or sid in blocked:return False
+            observed=F['instant'](proof.get('checkedAt'))
+            if proof.get('recoveryMode')=='retained_source_snapshot':
+                target=retained_targets.get(mid)
+                if k not in ('periodScores','halfScores') or not target or target['sourceId']!=sid or observed!=prior_stamp or not observed or observed>stamp:return False
+                observed_retained.add(k);retained_actual[k]+=1
+            elif proof.get('recoveryMode') is None and observed==stamp:fresh_actual[k]+=1
+            else:return False
+        if observed_retained!=set(retained_targets.get(mid,{}).get('fields',[])):return False
+        if observed_retained:seen_retained.add(mid)
+    if retained.get('changedFixtures',0)!=len(retained_targets) or seen_retained!=set(retained_targets):return False
+    return all(fresh_actual[k]==fresh.get(k,0) and retained_actual[k]==retained.get('counts',{}).get(k,0) for k in RECOVERY_FIELDS)
+
 def publish(dist,games,day,stamp):
     p=dist/'sports-daily'/'basketball'/(day+'.json.gz')
     board,input_status=P['read_input'](M['read'],p,day,'matches')
@@ -760,6 +821,7 @@ def publish(dist,games,day,stamp):
             queue,queue_status,released=resolve_verified_lifecycle_conflicts(dist,day,doc,rows,stamp,set(conflicts['blockedSourceIds']))
             queue_ok=queue_status in ('ok','missing')
             blocked=set(conflicts['blockedSourceIds'])|set(queue)
+    before=copy.deepcopy(board)
     recovery=G['apply'](board,games,stamp,blocked) if rows and queue_ok and decision!='newer_snapshot_retained' else {}
     # Fresh validated fields take precedence. A previous independent source
     # observation can fill still-missing fields when the canonical final is
@@ -768,8 +830,23 @@ def publish(dist,games,day,stamp):
     retained_recovery={'status':'not_available','changedFixtures':0,'counts':{}}
     if queue_ok and input_status=='ok' and old_status=='ok':
         retained_recovery=recover_retained_results(board,old,stamp,blocked|set(released))
-    # A halves-only recovery must survive the next hourly refresh too.
-    if any(recovery.get(k,0) for k in ('country','round','periodScores','halfScores')) or retained_recovery.get('changedFixtures',0):M['save'](p,board)
+    proposed=any(recovery.get(k,0) for k in RECOVERY_FIELDS) or retained_recovery.get('changedFixtures',0) or before!=board
+    verification={'status':'no_change','protectedFieldsVerified':None,'readbackVerified':None,'canonicalSaved':False}
+    if proposed:
+        valid=verify_recovery_delta(before,board,recovery,retained_recovery,stamp,F['instant'](old.get('checkedAt')),blocked)
+        verification['protectedFieldsVerified']=valid
+        if not valid:
+            verification['status']='protected_field_validation_failed'
+            board=before;rows=board.get('matches',[])
+        else:
+            M['save'](p,board)
+            persisted,readback_status=P['read_input'](M['read'],p,day,'matches')
+            verified=readback_status=='ok' and persisted==board
+            verification.update(status='verified' if verified else 'canonical_readback_failed',readbackVerified=verified,canonicalSaved=verified)
+            if not verified:
+                # Report only the actual persisted board, never proposed values.
+                input_status=readback_status
+                board=persisted;rows=board.get('matches',[])
     recheck=conflict_recheck_report(queue,queue_status,doc if saved else old,rows,stamp)
     completeness=result_completeness(rows,day) if input_status=='ok' else {'status':'canonical_unavailable','reviewOnly':True,'completePct':None}
-    return {'sourceCount':doc['sourceCount'],'normalized':len(doc['matches']),'matched':doc['counts'].get('matched',0),'reasons':doc['counts'],'saved':saved,'sourceSnapshotStatus':decision,'previousSourceInputStatus':old_status,'canonicalInputStatus':input_status,'gameRecovery':recovery,'retainedRecovery':retained_recovery,'observationConflicts':{k:v for k,v in conflicts.items() if k!='evidenceBySourceId'},'conflictQueue':conflict_queue_summary(queue,queue_status),'conflictRecheck':recheck,'conflictResolution':{'releasedCount':len(released),'releasedSourceIds':released,'policy':'original_final_independent_scores24_v1'},'resultCompleteness':completeness,'mappingDiagnostics':mapping_diagnostics(doc['matches'],rows,day) if input_status=='ok' else {'status':'canonical_unavailable','reviewOnly':True}}
+    return {'sourceCount':doc['sourceCount'],'normalized':len(doc['matches']),'matched':doc['counts'].get('matched',0),'reasons':doc['counts'],'saved':saved,'sourceSnapshotStatus':decision,'previousSourceInputStatus':old_status,'canonicalInputStatus':input_status,'gameRecovery':recovery,'retainedRecovery':retained_recovery,'recoveryVerification':verification,'observationConflicts':{k:v for k,v in conflicts.items() if k!='evidenceBySourceId'},'conflictQueue':conflict_queue_summary(queue,queue_status),'conflictRecheck':recheck,'conflictResolution':{'releasedCount':len(released),'releasedSourceIds':released,'policy':'original_final_independent_scores24_v1'},'resultCompleteness':completeness,'mappingDiagnostics':mapping_diagnostics(doc['matches'],rows,day) if input_status=='ok' else {'status':'canonical_unavailable','reviewOnly':True}}
