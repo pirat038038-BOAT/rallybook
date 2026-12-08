@@ -44,9 +44,16 @@ def normalize(rows,params):
             league=obj(row.get('league'));team=obj(row.get('team'));g=obj(row.get('group'))
             if type(league.get('id')) is not int or str(league['id'])!=lid or L['season'](league.get('season'))!=s:continue
             tid=team.get('id');rank=count(row.get('position'));name=L['text'](team.get('name'));stage=L['text'](row.get('stage'));group=L['text'](g.get('name'))
-            if type(tid) is not int or tid<=0 or not rank or not name or not stage or not group:continue
+            if type(tid) is not int or tid<=0 or not name or not stage or not group:continue
+            raw_rank=row.get('position')
+            if raw_rank is not None and (type(raw_rank) is not int or rank is None):continue
+            rank=rank or None
             games=obj(row.get('games'));played=count(games.get('played'));wins=count(obj(games.get('win')).get('total'));losses=count(obj(games.get('lose')).get('total'))
             if played is not None and wins is not None and losses is not None and wins+losses!=played:continue
+            if rank is None:
+                # Only a fully evidenced W/L record qualifies without a rank.
+                # Do not interpret missing, invalid or zero-game records as standings.
+                if played is None or wins is None or losses is None or played<=0 or wins+losses!=played:continue
             pts=obj(row.get('points'))
             form=row.get('form')
             groups[(stage,group)].append({'teamId':str(tid),'name':name,'rank':rank,'played':played,'wins':wins,'losses':losses,'leaguePoints':count(g.get('points')),'pointsFor':count(pts.get('for')),'pointsAgainst':count(pts.get('against')),'form':form if isinstance(form,str) and len(form)<=30 and all(c in 'WL' for c in form) else None})
@@ -55,7 +62,7 @@ def normalize(rows,params):
         ids=Counter(r['teamId'] for r in items)
         # A duplicated team indicates ambiguous group scope; do not choose one row.
         if any(v!=1 for v in ids.values()):continue
-        result.append({'stage':stage,'group':group,'rows':sorted(items,key=lambda r:(r['rank'],r['teamId']))})
+        result.append({'stage':stage,'group':group,'rows':sorted(items,key=lambda r:(r['rank'] is None,r['rank'] or 0,r['teamId']))})
     return result
 def store(dist,params,rows,stamp,denied=False):
     lid,s=params['league'],params['season'];p=path(dist,lid,s);old=T['scoped_cache'](p,lid,s,'tables')
