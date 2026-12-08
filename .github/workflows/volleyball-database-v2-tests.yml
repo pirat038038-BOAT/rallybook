@@ -11,6 +11,8 @@ on:
       - 'scripts/volleyball_player_statistics_v2.py'
       - 'scripts/volleyball_source_integration_v2.py'
       - 'scripts/volleyball_refresh_v2.py'
+      - 'scripts/volleyball_quality_v2.py'
+      - 'scripts/test-volleyball-quality-v2.py'
       - 'scripts/test-volleyball-refresh-v2.py'
       - 'scripts/test-volleyball-source-integration-v2.py'
       - 'scripts/test-volleyball-player-statistics-v2.py'
@@ -43,6 +45,8 @@ jobs:
             /scripts/volleyball_player_statistics_v2.py
             /scripts/volleyball_source_integration_v2.py
             /scripts/volleyball_refresh_v2.py
+            /scripts/volleyball_quality_v2.py
+            /scripts/test-volleyball-quality-v2.py
             /scripts/test-volleyball-refresh-v2.py
             /scripts/test-volleyball-source-integration-v2.py
             /scripts/test-volleyball-player-statistics-v2.py
@@ -61,3 +65,4 @@ jobs:
           python3 scripts/test-volleyball-player-statistics-v2.py
           python3 scripts/test-volleyball-source-integration-v2.py
           python3 scripts/test-volleyball-refresh-v2.py
+          python3 scripts/test-volleyball-quality-v2.py
