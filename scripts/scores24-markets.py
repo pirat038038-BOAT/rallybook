@@ -205,7 +205,7 @@ def ordered_recovery_slugs(targets,today,state,sport,now):
    attempted=check.get('attemptedAt') or check.get('checkedAt') or ''
    # Older volleyball deferrals recorded the skip time as a request attempt.
    # Only new, explicitly separated deferrals carry valid preserved timestamps.
-   if sport in ('badminton','volleyball') and check.get('status')=='deferred' and not check.get('deferredAt'):attempted=''
+   if sport in ('badminton','volleyball','basketball') and check.get('status')=='deferred' and not check.get('deferredAt'):attempted=''
    active=str(row.get('status') or '').strip().casefold() in ('scheduled','live','upcoming','not_started')
    gap=winner_coverage_gap(row,sport,now)
    # A price about to expire should enter the current-day recovery lane
@@ -214,7 +214,7 @@ def ordered_recovery_slugs(targets,today,state,sport,now):
     gap=1
    # For badminton, tomorrow's scheduled price gaps are more useful than
    # terminal matches. Keep current-day recovery first and a regular refresh lane.
-   if sport in ('badminton','volleyball'):
+   if sport in ('badminton','volleyball','basketball'):
     lane=0 if day==today and active and gap else 1 if day==today and active else 2 if today<day<=today+dt.timedelta(days=2) and active and gap else 3 if today<day<=today+dt.timedelta(days=2) and active else 4 if day==today else 5
    else:lane=0 if day==today and active and gap else 1 if day==today and active else 2 if day==today else 3
    keys.append((lane,abs((day-today).days),attempted,-gap))
@@ -228,7 +228,7 @@ def ordered_recovery_slugs(targets,today,state,sport,now):
  for i in range(max((len(recovery)+1)//2,len(regular))):
   out.extend(recovery[2*i:2*i+2])
   if i<len(regular):out.append(regular[i])
- if sport in ('badminton','volleyball'):
+ if sport in ('badminton','volleyball','basketball'):
   # Reserve one of nine ordering positions for near-future active gaps
   # when today's queue is large. No extra requests or time-budget change.
   # Recompute against Bangkok today on every run, including date rollover.
