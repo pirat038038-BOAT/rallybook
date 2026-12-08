@@ -1,0 +1,7 @@
+# Private daily candidate scope coverage
+
+Run `python scripts/badminton-parse-daily-coverage.py --calendar-db PRIVATE_CALENDAR.sqlite --match-db PRIVATE_MATCHES.sqlite --date YYYY-MM-DD --authorized-private-use` on the private host. Both archives are read-only. The default date uses Bangkok time.
+
+The denominator is the distinct fully dated tournament UUIDs whose date ranges cover the requested date in the newest observed calendar snapshots for the current and available previous seasons. The numerator is those UUIDs with a nonempty match candidate snapshot for the requested date. Report missing candidate scopes, observations outside the calendar, incomplete dates, partial seasons, and the latest staged candidate row counts. A missing current season or empty denominator cannot establish coverage. A missing database fails without creating it. The two database snapshots are individually consistent, not a globally atomic cross-database snapshot.
+
+This measures **observed tournament/date scope coverage only**, not coverage of real matches, official fixtures, successful empty API responses, or the worldwide badminton calendar. An archived scope may be partial; dates and identities remain unverified. No raw identifiers, names or scores are printed. No API calls, credits, scheduler, database mutation or publication. Synthetic regression includes a 1/3 scope example, not actual coverage.
