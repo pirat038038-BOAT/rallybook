@@ -1,7 +1,8 @@
 """Bounded pre-match football archive statistics; no provider requests."""
 from bisect import bisect_left
 from collections import Counter, defaultdict
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 import re
 
 WINDOWS=(5,10,15,20,25)
@@ -10,6 +11,11 @@ def valid_key(v):
 def day(v):
     try:return date.fromisoformat(v)
     except (TypeError,ValueError):return None
+def start_time(r):
+    try:
+        t=datetime.fromisoformat(r.get('start'))
+        return t.timestamp() if t.utcoffset() is not None and t.astimezone(ZoneInfo('Asia/Bangkok')).date()==day(r.get('date')) else None
+    except (ValueError,TypeError,OverflowError):return None
 def score_pair(v):
     return isinstance(v,list) and len(v)==2 and all(type(x) is int and 0<=x<=999 or isinstance(x,str) and re.fullmatch(r'[0-9]{1,3}',x) for x in v)
 def valid_final(r):
@@ -21,16 +27,17 @@ class Archive:
         teams=defaultdict(list); pairs=defaultdict(list)
         for r in matches:
             if not valid_final(r) or ids[r['id']]!=1:continue
-            a,b=r['aKey'],r['bKey'];d=day(r['date'])
+            a,b=r['aKey'],r['bKey'];d=day(r['date']);stamp=start_time(r)
+            if stamp is None:continue
             # Use the stored winner rather than infer from FT in penalty-decided matches.
             outcome='D' if r['winner']=='draw' else 'W' if r['winner']==1 else 'L'
             opposite={'W':'L','D':'D','L':'W'}[outcome]
-            teams[(a,'overall')].append((d,r['start'] if isinstance(r.get('start'),str) else '',r['id'],outcome))
+            teams[(a,'overall')].append((d,stamp,r['id'],outcome))
             teams[(a,'home')].append(teams[(a,'overall')][-1])
-            teams[(b,'overall')].append((d,r['start'] if isinstance(r.get('start'),str) else '',r['id'],opposite))
+            teams[(b,'overall')].append((d,stamp,r['id'],opposite))
             teams[(b,'away')].append(teams[(b,'overall')][-1])
             k=tuple(sorted((a,b)))
-            pairs[k].append((d,r['start'] if isinstance(r.get('start'),str) else '',r['id'],outcome if a==k[0] else opposite))
+            pairs[k].append((d,stamp,r['id'],outcome if a==k[0] else opposite))
         self.teams={k:sorted(v) for k,v in teams.items()}
         self.pairs={k:sorted(v) for k,v in pairs.items()}
     @staticmethod
