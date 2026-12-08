@@ -1,0 +1,36 @@
+name: Volleyball new provider capability check
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/probe-volleyball-new-providers.py'
+      - '.github/workflows/volleyball-new-provider-probe.yml'
+permissions:
+  contents: read
+concurrency:
+  group: volleyball-new-provider-probe
+  cancel-in-progress: false
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/probe-volleyball-new-providers.py --self-test
+  capability:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Probe configured providers (sanitized counts only)
+        env:
+          ODDSPAPI_API_KEY: ${{ secrets.ODDSPAPI_API_KEY }}
+          VOLLEYBALL_DATA_API_KEY: ${{ secrets.VOLLEYBALL_DATA_API_KEY }}
+        run: |
+          python3 scripts/probe-volleyball-new-providers.py --probe > capability-summary.json
+          echo '### Volleyball provider capability' >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' '```json' >> "$GITHUB_STEP_SUMMARY"
+          cat capability-summary.json >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' '```' >> "$GITHUB_STEP_SUMMARY"
