@@ -737,6 +737,21 @@ def badminton_public_failure_status(error):
   return 'deferred'
  return 'failed'
 
+def football_day_health(day,reports,rows):
+ # Exact requested date or actual same-day observations from a date-less board.
+ # A successful request for another date must not mark this date successful.
+ observed={r.get('provider') for r in rows if r.get('date')==day}
+ relevant=[r for r in reports if r.get('date')==day or
+           (r.get('date') is None and r.get('provider')=='AiScore')]
+ usable=[r for r in relevant if r.get('status') in ('ok','partial')
+         and not r.get('retainedObservation')
+         and (r.get('date')==day or r.get('provider') in observed)]
+ errors=[r for r in relevant if r.get('status') in ('failed','partial','deferred')
+         or r.get('retainedObservation')]
+ status=('unavailable' if not usable else 'partial' if errors or
+         {r.get('provider') for r in usable}!={'ESPN','Scores24','AiScore','Betapilive'} else 'ok')
+ return status,errors,relevant
+
 def badminton_day_health(day,reports,rows):
  # A successful board for another day or a detail request is not proof
  # of today's schedule. Date-less sources qualify only with rows on this day.
@@ -1330,6 +1345,8 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    if sport=='volleyball':
     doc['volleyballCevFinalRecovery']=VOLLEYBALL_RETAIN['apply_cev_finals'](clean,cev_finals,day.isoformat(),now)
     doc['volleyballCvfMetadataRecovery']=VOLLEYBALL_RETAIN['apply_cvf_metadata'](clean,day.isoformat(),now)
+   if sport=='football':
+    doc['connectionStatus'],doc['errors'],doc['sourceHealth']=football_day_health(day.isoformat(),reports[sport],results[sport])
    if sport=='football' and day in football_extra:
     doc['connectionStatus']='partial'
     doc['coverage']='ESPN observed upcoming fixtures only; other providers not checked for this date'
