@@ -279,5 +279,37 @@ trial={**copy.deepcopy(before),'score':['100','90'],'winner':1}
 assert recover_bound(trial,incoming,False,clock)==[]
 print('PASS basketball bound cross-provider period recovery: same fixture, reverse orientation, conflicting scores and ambiguous bindings')
 
+# Basketball market parser: group W1/W2 by actual bookmaker, reject
+# historical, mixed-book and conflicting selections, and preserve native IDs.
+price_source={**copy.deepcopy(incoming),'status':'scheduled','score':[None,None],'winner':None}
+book={'name':'Example Book','id':1}
+w1={'name':'w1','value':1.8,'bookmaker':book}
+w2={'name':'w2','value':2.1,'bookmaker':book}
+raw_price={'id':price_source['id'].removeprefix('scores24-basketball-'),'teams':[{'id':price_source['aId']},{'id':price_source['bId']}],'markets':[w1,w2]}
+parse=S['badminton_board_quotes']
+audit={}
+quotes=parse(raw_price,price_source,'https://scores24.live/en/basketball/odds?date=2026-11-15',price_source['checkedAt'],audit,sport='basketball')
+assert len(quotes)==1 and quotes[0]['sameBookmaker'] is True and audit['fixturesWithVerifiedPairs']==1
+for markets in ([w1,{**w2,'bookmaker':{'name':'Other Book'}}],[w1,{**w2,'phase':'opening'}],[w1,{**w2,'period':'quarter'}],[w1,w2,{**w1,'value':1.9}],[w1,{**w2,'bookmaker':{'name':'Example Book','id':2}}]):
+ assert not parse({**raw_price,'markets':markets},price_source,'source',price_source['checkedAt'],sport='basketball'),markets
+assert not parse(raw_price,{**price_source,'status':'live'},'source',price_source['checkedAt'],sport='basketball')
+assert len(parse({**raw_price,'markets':[{**v,'inPlay':True} for v in (w1,w2)]},{**price_source,'status':'live'},'source',price_source['checkedAt'],sport='basketball'))==1
+price_source['priceQuotes']=quotes
+apply_quotes=context['basketball_bound_board_quotes']
+fixture={**copy.deepcopy(before),'status':'scheduled','priceQuotes':[]}
+state={}
+assert apply_quotes(fixture,price_source,False,state,clock)==1
+q=fixture['priceQuotes'][0]
+assert q['rowBinding']['id']==fixture['id'] and q['sourceTeamIds']==q['teamIds']
+assert [v['price'] for v in q['sides']]==[1.8,2.1]
+reverse_fixture={**copy.deepcopy(reversed_row),'status':'scheduled','priceQuotes':[]}
+assert apply_quotes(reverse_fixture,price_source,True,{},clock)==1
+q=reverse_fixture['priceQuotes'][0]
+assert q['teamIds']==q['sourceTeamIds'][::-1] and [v['price'] for v in q['sides']]==[2.1,1.8]
+assert not apply_quotes({**fixture,'sourceContexts':[]},price_source,False,{},clock)
+assert not apply_quotes({**fixture,'status':'live'},price_source,False,{},clock)
+print('PASS basketball verified named bookmaker pairs, exact binding, phase and reversed orientation')
+
+
 
 

@@ -93,10 +93,10 @@ def odds_page(body,sport,day,url,checked,rejected=None,price_audit=None):
      audit={}
      if sport=='badminton':
       row['priceQuotes']=S['badminton_board_quotes'](m,row,url,checked,audit) if price_audit is not None else S['badminton_board_quotes'](m,row,url,checked)
-     elif sport=='volleyball':
+     elif sport in ('volleyball','basketball'):
       # Same conservative, explicit W1/W2 same-bookmaker parsing as badminton;
       # the row already passed the volleyball-specific identity validator.
-      row['priceQuotes']=S['badminton_board_quotes'](m,row,url,checked,audit,sport='volleyball')
+      row['priceQuotes']=S['badminton_board_quotes'](m,row,url,checked,audit,sport=sport)
      else:row['priceQuotes']=C['score24_quotes'](m,url,checked)
      if sport in ('badminton','volleyball','basketball'):
       ident=row['id']
@@ -115,7 +115,7 @@ def odds_page(body,sport,day,url,checked,rejected=None,price_audit=None):
       ident='scores24-basketball-'+str(m['id'])
       accepted.pop(ident,None);conflicts.add(ident)
      rejected.append({'id':str(m.get('id','')) if isinstance(m,dict) else '', 'error':str(exc)})
-  if sport in ('badminton','volleyball') and price_audit is not None:
+  if sport in ('badminton','volleyball','basketball') and price_audit is not None:
    for ident in accepted:
     for k,n in audits[ident].items():price_audit[k]=price_audit.get(k,0)+n
    price_audit['acceptedFixtures']=len(accepted)
@@ -160,6 +160,30 @@ def basketball_board_target(m,candidates):
    if row.get('provider')=='Scores24' and (row.get('id')!=mid or [str(row.get('aId')),str(row.get('bId'))]!=expected):continue
    matches.append((row,reverse))
  return matches[0] if len(matches)==1 else None
+
+def basketball_bound_board_quotes(row,m,reverse,state,now):
+ # Only named same-bookmaker pairs from this exact existing event.
+ # Retain original native side IDs and attach explicit canonical binding.
+ if basketball_board_target(m,[row])!=(row,reverse):return 0
+ if row.get('status') not in ('scheduled','live') or row.get('status')!=m.get('status'):return 0
+ binding={k:row.get(k) for k in ('id','provider','aId','bId','start')}
+ if not all(type(v) in (str,int) and str(v).strip() for v in binding.values()):return 0
+ ids=[str(m['aId']),str(m['bId'])]
+ quotes=[]
+ for q in m.get('priceQuotes',[]):
+  if not isinstance(q,dict) or q.get('provider')!='Scores24' or q.get('market')!='match_winner' or not C['badminton_verified_pair'](q) or q.get('sourceMatchId')!=m['id'].removeprefix('scores24-basketball-') or q.get('teamIds')!=ids or q.get('sourceTeamIds')!=ids:continue
+  checked=BASKETBALL_FILL['instant'](q.get('checkedAt'))
+  if not checked or checked>now or q.get('checkedAt')!=m.get('checkedAt'):continue
+  if row['status']=='live' and q.get('phase')!='live' or row['status']=='scheduled' and q.get('phase')!='source_display':continue
+  quote=json.loads(json.dumps(q))
+  if reverse:C['reverse_quote'](quote)
+  quote['rowBinding']=binding
+  quotes.append(quote)
+ if not quotes:return 0
+ state.setdefault('offers',{})
+ C['merge_offers'](state,row['id'],quotes)
+ row['priceQuotes']=row.get('priceQuotes',[])+quotes
+ return len(quotes)
 
 def basketball_bound_result_fields(row,m,reverse,now):
  # Only recover reconciled final periods and verified regulation halves.
@@ -374,7 +398,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
   sport,day=job;url='https://scores24.live/en/'+S['SLUG'][sport]+'/odds?date='+day
   try:
    if time.monotonic()-start>=seconds:raise TimeoutError('Odds check deferred by time budget')
-   b,stamp=fetch(url,900 if day>=(today-dt.timedelta(days=2)).isoformat() else 86400);rejected=[];audit={} if sport in ('badminton','volleyball') else None
+   b,stamp=fetch(url,900 if day>=(today-dt.timedelta(days=2)).isoformat() else 86400);rejected=[];audit={} if sport in ('badminton','volleyball','basketball') else None
    rows=odds_page(b,sport,day,url,stamp,rejected,audit)
    report={'status':'partial' if rejected else 'ok','source':url,'checkedAt':stamp,'matches':len(rows),'rejected':rejected}
    if audit is not None:report['priceGapAudit']=audit
@@ -411,6 +435,10 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
        for field in fields:
         key='crossProvider_'+field
         basketball_board_health[key]=basketball_board_health.get(key,0)+1
+       recovered=basketball_bound_board_quotes(bound[0],m,bound[1],state,dt.datetime.now(TZ))
+       if recovered:basketball_board_health['verifiedPriceFixtures']=basketball_board_health.get('verifiedPriceFixtures',0)+1
+      else:basketball_board_health['unboundPriceFixtures']=basketball_board_health.get('unboundPriceFixtures',0)+int(bool(m.get('priceQuotes')))
+      continue
      for row in rows_by_sport[sport].get(signature(m),[]):
       if row.get('gender') and m.get('gender') and row['gender']!=m['gender']:continue
       quotes=json.loads(json.dumps(m['priceQuotes']));contexts=json.loads(json.dumps(m['sourceContexts']))
@@ -469,7 +497,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
     for slug in slugs:
      for row,ctx in targets[slug]:
       checks=state.setdefault('marketChecks',{})
-      if sport in ('badminton','volleyball') and status=='deferred':
+      if sport in ('badminton','volleyball','basketball') and status=='deferred':
        prior=checks.get(row['id'])
        # Legacy deferred entries did not distinguish skips from requests.
        if isinstance(prior,dict) and prior.get('status')=='deferred' and not prior.get('deferredAt'):prior=None
