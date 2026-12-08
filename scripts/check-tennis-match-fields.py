@@ -1523,3 +1523,28 @@ assert report['providers']['MoviOdds catalogue']['identityConflict']['known']==1
 assert report['providers']['ITF reviewed crosswalk']['boundMetadata']['known']==0
 assert audit({'matches':[]})['providers']['TennisExplorer listing']['fixture']['pct'] is None
 print('PASS: bound provider evidence, listing vs retained prices, reviewed crosswalk, duplicates and conflict quarantine.')
+# Recovery priority is diagnostic; preserve unknown registry groups and quarantine duplicate conflicts.
+priority_doc=copy.deepcopy(supp_doc)
+base=copy.deepcopy(supp_row)
+priority_doc['events']={'a':{'title':'Same city','level':'ITF W15'},'b':{'title':'Same city','level':'ITF W15'}}
+def priority_row(mid,event,prices):
+    r=copy.deepcopy(base);r[0]=mid;r[2]=event;r[8]=prices;r[16]={}
+    return r
+a=priority_row('te-1001','a',[2,3])
+b=priority_row('te-1002','a',[2,None])
+c=priority_row('te-1003','b',[])
+d=priority_row('te-1004','b',[])
+e=priority_row('te-1005','a',[2,3])
+priority_doc['matches']=[a,b,copy.deepcopy(b),c,d,e,priority_row('te-1005','b',[])]
+audit={'remainingQueue':[{'matchId':'te-1002','columns':['priceB','surface']},{'matchId':'te-1003','columns':['priceA','priceB']},{'matchId':'te-1004','columns':['priceA','priceB','prize']},{'matchId':'te-1005','columns':['priceA']} ]}
+report=fields['tournament_recovery_priority'](priority_doc,audit)
+assert report['fixtures']==4 and report['groupCount']==2
+assert report['quarantinedMatchIds']==['te-1005']
+assert report['pairsNeededForAllGroups90']==3 and report['affectedGroups']==2
+first,second=report['groups']
+assert first['groupKey']=='b' and first['pairsNeededFor90']==2 and first['missingFields']==5
+assert first['columns']=={'priceA':2,'priceB':2,'prize':1}
+assert second['groupKey']=='a' and second['matches']==2 and second['coveragePct']==50
+assert second['priceGapMatchIds']==['te-1002'] and second['reviewMatchIds']==['te-1002']
+assert fields['tournament_recovery_priority']({'matches':[]},{})['groups']==[]
+print('PASS: tournament recovery priority, distinct registry keys, missing-field counts, target gaps and duplicate quarantine.')
