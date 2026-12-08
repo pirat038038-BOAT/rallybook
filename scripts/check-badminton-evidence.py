@@ -106,6 +106,27 @@ assert target['status']=='completed' and target['periodScores']==[[],[]]
 target=dict(copy.deepcopy(prior),status='completed',score=['0','2'],winner=2)
 try_binding(target,final)
 assert target['score']==['0','2'] and target['winner']==2
+# Independently complete score evidence can recover only absent columns,
+# preserving conflicting totals, existing proofs and irregular results.
+target=dict(copy.deepcopy(prior),status='completed',score=['2',None],winner=None,periodScores=[['21'],['18']],gender='unknown',discipline='n/a')
+incoming=dict(final,gender='men',discipline='singles')
+assert try_binding(target,incoming)=='fields_recovered'
+assert target['score']==['2','0'] and target['winner']==1 and target['periodScores']==final['periodScores']
+assert target['gender']=='men' and target['discipline']=='singles'
+assert all(target['fieldEvidence'][k]['checkedAt']==final['checkedAt'] for k in ('winner','score','periodScores','gender','discipline'))
+for patch in ({'score':['1',None]},{'periodScores':[['21'],['17']]},{'winner':2},{'statusDetail':'walk over'},{'periodScoreConflict':True}):
+ target=dict(copy.deepcopy(prior),status='completed',score=['2',None],winner=None,**{k:v for k,v in patch.items() if k not in ('score','winner')})
+ target.update(patch)
+ before=copy.deepcopy(target)
+ try_binding(target,final)
+ assert target['score']==before['score'] and target['winner']==before['winner'] and target['periodScores']==before['periodScores']
+target=dict(copy.deepcopy(prior),status='completed',score=['2','0'],winner=1,periodScores=[['21'],['18']],fieldEvidence={'periodScores':{'checkedAt':prior['checkedAt']}})
+try_binding(target,final)
+assert target['periodScores']==[['21'],['18']]
+target=dict(copy.deepcopy(prior),gender='women')
+assert try_binding(target,incoming)=='identity_conflict'
+print('PASS: exact native board fills absent result columns and compatible game prefixes; protects disputes and existing proofs')
+
 print('PASS: reuse exact native board evidence for missing metadata, regular final score and validated games without additional requests')
 
 
