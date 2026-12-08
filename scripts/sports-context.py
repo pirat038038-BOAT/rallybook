@@ -176,6 +176,11 @@ def espn_standings(doc,sport,source,checked):
    rank=number(stats.get('rank',stats.get('playoffseed',{})).get('value'));rank=int(rank) if rank and rank>0 and rank.is_integer() else None
    pts=number(stats.get('points',{}).get('value')) if sport in ['football','volleyball'] else None
    team=entry['team'];rows.append({'teamId':str(team['id']),'name':team['displayName'],'aliases':list({team.get(k) for k in ['displayName','shortDisplayName','location'] if team.get(k)}),'rank':rank,'points':pts,'wins':number(stats.get('wins',{}).get('value')),'losses':number(stats.get('losses',{}).get('value')),'record':stats.get('total',stats.get('overall',{})).get('displayValue'),'scope':scope,'league':league_name,'season':season.get('displayName') or str(year or ''),'seasonYear':year,'unit':'points' if pts is not None else 'season_record','provider':'ESPN','source':source,'checkedAt':checked,'gender':'women' if '/womens-' in source or '/wnba/' in source else 'men' if '/mens-' in source or '/nba/' in source else None,'basis':'latest_verified_table','views':STATS['espn'](entry,sport)})
+   if sport=='basketball':
+    # Mirror the validated overall record, so legacy top-level W/L values
+    # cannot resurrect a rejected or contradictory view.
+    record=rows[-1];overall=record['views']['overall']
+    for k in ('wins','losses','draws','played'):record[k]=overall[k]
   for child in node.get('children',[]):walk(child)
  walk(doc);return rows
 
