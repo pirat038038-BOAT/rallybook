@@ -18,11 +18,13 @@ LEAGUES={
     'Italian Serie A':{'Italy. Serie A','Italian Serie A','Serie A'},
     'Italian Serie B':{'Italy. Serie B','Italian Serie B','Serie B'},
     'Spanish La Liga':{'Spain. La Liga','Spanish La Liga','Spanish LALIGA'},
-    'English Premier League':{'English Premier League','England Premier League'},
+    'English Premier League':{'English Premier League','England Premier League','England. Premier League'},
     'Portuguese Primeira Liga':{'Portugal. Primeira Liga','Portugal Primeira Liga','Portuguese Primeira Liga'},
     'Norwegian Eliteserien':{'Norway. Eliteserien','Norway Eliteserien','Norwegian Eliteserien'},
     'Indian Super League':{'India. Super League','India Super League','Indian Super League'},
     'Nigerian Premier League':{'Nigeria. Premier League','Nigeria Premier League','Nigerian Premier League'},
+    'English League One':{'England. League One','England League One','English League One'},
+    'English League Two':{'England. League Two','England League Two','English League Two'},
 }
 SCOPE={label:provider for provider,labels in LEAGUES.items() for label in labels|{provider}}
 
@@ -30,7 +32,10 @@ COUNTRIES={'Russian Premier League':{'russia','russian federation'},'Ukraine Pre
            'Northern Irish Premiership':{'northern ireland'},'Polish Ekstraklasa':{'poland'},'Spanish La Liga 2':{'spain'},
            'German Bundesliga':{'germany'},'Italian Serie A':{'italy'},'Italian Serie B':{'italy'},'Spanish La Liga':{'spain'},'English Premier League':{'england'}}
 NEW_SCOPES={'Portuguese Primeira Liga':{'portugal'},'Norwegian Eliteserien':{'norway'},'Indian Super League':{'india'},'Nigerian Premier League':{'nigeria'}}
+NEW_SCOPES.update({'English Premier League':{'england'},'English League One':{'england'},'English League Two':{'england'}})
 COUNTRIES.update(NEW_SCOPES)
+# Only the approved board's exact labels, not global canonical league aliases.
+BOARD_SCOPE={'Premier League':'English Premier League','League One':'English League One','League Two':'English League Two'}
 def stamp(value):
     try:
         t=datetime.fromisoformat(value)
@@ -56,7 +61,7 @@ def project(rows,day,board,previous,now):
     if batch.get('window')=='complete' and latest and timedelta(0)<=now-latest<=timedelta(hours=12):
         receipts=set((batch.get('sourceCheckedAt') or {}).values())
         for source in batch.get('matches',[]):
-            scope=source.get('competition')
+            scope=BOARD_SCOPE.get(source.get('competition'),source.get('competition'))
             if scope in LEAGUES and source.get('checkedAt') in receipts:
                 indexed[key(source,scope)].append(source)
     keys=[key(row,SCOPE.get(row.get('competition'))) for row in rows]
@@ -75,8 +80,8 @@ def project(rows,day,board,previous,now):
             # a canonical league country and do not accept supplemental rows.
             if country not in COUNTRIES[k[0]] or row.get('supplemental') or row.get('provider') not in ('ESPN','Betapilive','Scores24'):continue
             if row.get('provider')=='Betapilive' and row.get('countryBasis')!='league':continue
-            ids=[str(row.get(f)) for f in ('aId','bId')]
-            if ids[0]==ids[1] or any(v.strip().lower() in ('','none','null','undefined','unknown','0','-1','-2') for v in ids):continue
+            team_ids=[str(row.get(f)) for f in ('aId','bId')]
+            if team_ids[0]==team_ids[1] or any(v.strip().lower() in ('','none','null','undefined','unknown','0','-1','-2') for v in team_ids):continue
             if re.search(r"\b(?:women(?:s)?|female|ladies|girls|mixed|u[ -]?\d{2}|youth|reserves?)\b|\(w\)",' '.join(str(row.get(f) or '') for f in ('competition','a','b')),re.I):continue
         if row.get('kickoffConfirmed') is False:continue
         if not kickoff or kickoff.second or kickoff.microsecond or kickoff.astimezone(TZ).strftime('%Y-%m-%d %H:%M')!=day+' '+row['time']:continue
@@ -103,7 +108,7 @@ def project(rows,day,board,previous,now):
             s=table.get(side) or {}
             if not all(type(s.get(f)) is int for f in ('rank','played','wins','draws','losses','points')):break
             if s['rank']<1 or min(s['wins'],s['draws'],s['losses'])<0 or s['played']!=s['wins']+s['draws']+s['losses']:break
-            pair.append({**s,'source':'https://sportapi.ai/','provider':'SportAPI.ai','scope':source['competition'],
+            pair.append({**s,'source':'https://sportapi.ai/','provider':'SportAPI.ai','scope':k[0],
                          'season':season,'checkedAt':table['checkedAt']})
         existing=row.get('standings') or [None,None]
         if len(pair)==2 and len(existing)==2:
