@@ -1,0 +1,16 @@
+name: Volleybox core offline tests
+on:
+  pull_request:
+    paths:
+      - 'scripts/volleybox_database_v2.py'
+      - 'scripts/test-volleybox-database-v2.py'
+      - '.github/workflows/volleybox-core-tests.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/test-volleybox-database-v2.py
