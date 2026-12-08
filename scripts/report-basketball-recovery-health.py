@@ -72,7 +72,7 @@ def build(root=ROOT,stamp=None,emit=True):
         alert(reservation['status'],'reservation')
     previous,ps=load(path)
     previous_alerts=previous.get('activeAlerts') if previous and previous.get('version')==1 else None
-    if previous_alerts is not None and not isinstance(previous_alerts,dict):ps='invalid';previous_alerts=None
+    if ps=='ok' and (not isinstance(previous_alerts,dict) or not F['instant'](previous.get('checkedAt')) or F['instant'](previous['checkedAt'])>stamp):ps='invalid';previous_alerts=None
     if ps not in ('ok','missing'):alert('monitor_state_unavailable','monitor')
     # Do not replay the same warning every hour; all active conditions remain
     # visible in the saved report. Expiring scope is not a verified resolution.
