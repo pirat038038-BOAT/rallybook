@@ -273,7 +273,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
       row['sourceContexts']=list({(c.get('tableKey'),tuple(c.get('teamIds',[]))):c for c in row.get('sourceContexts',[])+contexts}.values());C['merge_offers'](state,row['id'],quotes);row['priceQuotes']=row.get('priceQuotes',[])+quotes
   print('Odds source days checked',min(offset+24,len(odds_jobs)),'/',len(odds_jobs),flush=True)
  # Public frontend market batches use provider identity, not a guessed match name.
- market_jobs=[]
+ market_jobs=[];badminton_quarantine={};badminton_blocked=set()
  for sport,meta in index['sports'].items():
   targets={}
   for (kind,day),(path,doc)in docs.items():
@@ -284,6 +284,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
      slug=ctx['source'].rstrip('/').split('/m-',1)[-1];targets.setdefault(slug,[]).append((row,ctx))
   conflicts=P['target_conflicts'](targets)
   slugs=P['ordered_recovery_slugs'](targets,today,state,sport,dt.datetime.now(TZ)) if hourly_odds else P['ordered_slugs'](targets,today,state)
+  if sport=='badminton':slugs,badminton_blocked,badminton_quarantine=P['badminton_market_quarantine'](targets,slugs,conflicts)
   for offset in range(0,len(slugs),40):market_jobs.append((sport,slugs[offset:offset+40],targets,conflicts))
  if hourly_odds:
   # Reserve a separate time budget for exact-match market batches; daily list
@@ -301,7 +302,11 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
    return job,data,stamp,None
   except Exception as e:return job,[],None,{'source':P['BASE'],'error':str(e)}
  market_health={sport:{'plannedSlugs':0,'responseSlugs':0,'verifiedQuotes':0,'statuses':{}} for sport in index['sports']}
- badminton_market_observations={}
+ badminton_market_observations={key:{'ambiguous_identity'} for key in badminton_blocked}
+ if 'badminton' in market_health:
+  market_health['badminton']['identityQuarantine']=badminton_quarantine
+  # Count blocked canonical fixture/date pairs separately from responses.
+  # No marketChecks timestamp is manufactured for an unrequested target.
  volleyball_market_observations={}
  with concurrent.futures.ThreadPoolExecutor(max_workers=4)as pool:
   for job,data,stamp,error in pool.map(market_fetch,market_jobs):
