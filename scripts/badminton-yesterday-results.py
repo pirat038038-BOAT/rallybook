@@ -650,7 +650,7 @@ def calendar_edition_parts(value):
 def enrich_fixture_calendar(rows,cache,now):
  # Tournament-level evidence only. No player alias, match identity, prize
  # currency inference, or change to the canonical fixture's source IDs.
- result={'matched':0,'venue':0,'prizeMoney':0,'hostCountry':0,'ambiguous':0,'countryConflict':0,'staleOrUnverified':0,'unmatched':0,'editionYearConflict':0,'nativeIdDisambiguated':0}
+ result={'matched':0,'venue':0,'prizeMoney':0,'hostCountry':0,'ambiguous':0,'countryConflict':0,'staleOrUnverified':0,'unmatched':0,'editionYearConflict':0,'nativeIdDisambiguated':0,'countryFilled':0}
  reviews={}
  cache=cache if isinstance(cache,dict) and cache.get('schema')==1 else {}
  seasons=cache.get('seasons',{})
@@ -729,6 +729,16 @@ def enrich_fixture_calendar(rows,cache,now):
    proof['hostCountryCode']=code
    if host:proof['hostCountry']=host
    result['hostCountry']+=1
+   # Only a missing country may inherit the uniquely associated fresh
+   # tournament host. Keep generic World and explicit source claims intact.
+   # Record the calendar observation, not a fabricated match observation.
+   proofs=row.get('fieldEvidence',{})
+   missing=current in ('','unknown','n/a','-','tbd','tba','none','null','ไม่ระบุ','ไม่มีข้อมูล')
+   if missing and isinstance(proofs,dict) and 'country' not in proofs and isinstance(row.get('id'),str) and row['id'].strip():
+    row['country']=code
+    row['countryBasis']='verified_tournament_host'
+    row.setdefault('fieldEvidence',{})['country']={'provider':PROVIDER,'source':e['source'],'checkedAt':stamp.isoformat(),'sourceTournamentId':e['id'].removeprefix('badmintonapi-'),'sourceMatchId':row['id'],'associationBasis':proof['associationBasis']}
+    result['countryFilled']+=1
   for k in ('city','venue','series','level'):
    if isinstance(e.get(k),str) and e[k].strip():proof[k]=e[k].strip()
   if proof.get('venue'):result['venue']+=1
