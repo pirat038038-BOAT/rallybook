@@ -1,0 +1,115 @@
+"""Measure stored canonical football columns after enrichment; no provider calls."""
+import argparse
+import collections
+import datetime as dt
+import gzip
+import json
+import math
+import re
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+ROOT=Path(__file__).resolve().parents[1]
+TZ=ZoneInfo("Asia/Bangkok")
+PLACEHOLDERS={"unknown","tbd","tba","none","null","-","ยังไม่ยืนยันรายการ","ไม่ระบุ","ไม่มีข้อมูล"}
+
+def text(v):
+    return isinstance(v,str) and bool(v.strip()) and v.strip().casefold() not in PLACEHOLDERS
+def number(v):
+    return type(v) in (int,float) and math.isfinite(v)
+def count(v):
+    return number(v) and 0<=v<1e9 and int(v)==v
+def stamp(v):
+    try:
+        t=dt.datetime.fromisoformat(v)
+        return t if t.utcoffset() is not None else None
+    except (ValueError,TypeError):return None
+def pair(v):
+    return isinstance(v,list) and len(v)==2 and all(count(x) or isinstance(x,str) and re.fullmatch(r"[0-9]{1,6}",x) for x in v)
+def getside(v,i):
+    return v[i] if isinstance(v,list) and len(v)==2 and isinstance(v[i],dict) else {}
+def price(v):
+    return number(v) and 1<v<100000
+
+def measure(rows,forms,day,now):
+    columns=collections.defaultdict(lambda:{"eligible":0,"available":0})
+    reasons=collections.Counter()
+    def add(k,ok):
+        columns[k]["eligible"]+=1
+        columns[k]["available"]+=int(bool(ok))
+    ids=collections.Counter(r.get("id") for r in rows if isinstance(r,dict))
+    for r in rows:
+        if not isinstance(r,dict) or not text(r.get("id")) or ids[r["id"]]!=1 or r.get("date")!=day:
+            reasons["invalid_or_duplicate"]+=1
+            continue
+        conflict=bool(r.get("sourceConflicts"))
+        start=stamp(r.get("start"))
+        local=start.astimezone(TZ) if start else None
+        add("date",r.get("date")==day)
+        add("time",not conflict and r.get("kickoffConfirmed") is not False and local and local.date().isoformat()==day and r.get("time")==local.strftime("%H:%M"))
+        for k in ("country","competition","round","a","b"):
+            add(k,not conflict and text(r.get(k)))
+        add("gender",not conflict and r.get("gender") in ("men","women","mixed"))
+        add("discipline",not conflict and r.get("discipline")=="teams")
+        add("status",r.get("status") in ("scheduled","live","completed","postponed","cancelled","abandoned"))
+        add("source",text(r.get("provider")) and str(r.get("source","")).startswith("https://") and stamp(r.get("checkedAt")))
+        if r.get("status") in ("live","completed"):
+            add("score",not conflict and pair(r.get("score")))
+        if r.get("status")=="completed":
+            add("winner",not conflict and r.get("winner") in (1,2,"draw") and pair(r.get("score")))
+            meta=r.get("matchMetadata") or {};h=meta.get("regulationHalves") or {}
+            valid=not conflict and not r.get("periodScoreConflict") and h.get("basis")=="ESPN explicit period IDs, regulation final" and h.get("periods")==[1,2] and isinstance(h.get("scores"),list) and len(h["scores"])==2 and all(pair(p) for p in h["scores"]) and pair(r.get("score")) and [sum(map(int,p)) for p in h["scores"]]==list(map(int,r["score"]))
+            add("verifiedFirstHalf",valid);add("verifiedSecondHalf",valid)
+        f=forms.get(r["id"],{})
+        if not isinstance(f,dict) or f.get("ids")!=[r.get("aId"),r.get("bId")] or f.get("start")!=r.get("start"):f={}
+        for i,side in enumerate(("A","B")):
+            s=getside(r.get("standings"),i)
+            overall=(s.get("views") or {}).get("overall") or {}
+            prev=getside(f.get("previous"),i)
+            add("rank"+side,not conflict and count(s.get("rank")) and s["rank"]>0)
+            add("previousRank"+side,not conflict and count(prev.get("rank")) and prev["rank"]>0 and text(prev.get("season")) and str(prev.get("source","")).startswith("https://"))
+            add("points"+side,not conflict and number(s.get("points")))
+            for k in ("wins","draws","losses"):
+                v=overall.get(k) if overall.get(k) is not None else s.get(k)
+                add(k+side,not conflict and count(v))
+            records=f.get("records")
+            archive=records[i] if isinstance(records,list) and len(records)==2 else None
+            add("archiveForm"+side,not conflict and isinstance(archive,list) and len(archive)==3 and all(count(v) for v in archive) and sum(archive)>0)
+        if r.get("status") not in ("cancelled","postponed","abandoned","walkover"):
+            info=r.get("priceInfo") or {}
+            prices=r.get("prices") or []
+            add("priceA",not conflict and bool(info) and len(prices)==2 and price(prices[0]))
+            add("priceB",not conflict and bool(info) and len(prices)==2 and price(prices[1]))
+            add("priceX",not conflict and price(info.get("draw")))
+            for field,keys in (("doubleChanceQuote",("1X","12","X2")),("asianHandicapQuote",("A","B")),("goalsTotalQuote",("Over","Under"))):
+                q=r.get(field) or {};t=stamp(q.get("checkedAt"))
+                valid=not conflict and q.get("provider") in ("MoviOdds","API-Football") and text(q.get("bookmaker")) and t and t<=now and all(price((q.get("prices") or {}).get(k)) for k in keys) and q.get("period") in ("match","match-inplay") and (q.get("period")=="match-inplay")== (q.get("stage")=="inplay")
+                if field!="doubleChanceQuote":valid=valid and number(q.get("line")) and (field!="goalsTotalQuote" or q["line"]>=0)
+                add(field,valid)
+                if r.get("status") in ("scheduled","live"):
+                    active=(q.get("stage")=="prematch" and r.get("status")=="scheduled" and start and start>now) or (q.get("stage")=="inplay" and r.get("status")=="live")
+                    add(field+"Fresh",valid and active and now-t<=dt.timedelta(hours=1))
+    return {"date":day,"checkedAt":now.isoformat(),"inputRows":len(rows),"excluded":dict(reasons),
+            "basis":"Canonical stored rows and bound archived form only; browser supplements excluded. Standings include all fixtures, some leagues/cups may not publish tables. Score denominators depend on status. Stored market availability is separate from active freshness. AI not measured.",
+            "columns":{k:{**v,"missing":v["eligible"]-v["available"],"coveragePct":round(v["available"]*100/v["eligible"],2)} for k,v in sorted(columns.items())}}
+
+def read(p):
+    return json.loads(gzip.decompress(p.read_bytes()))
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--date",default=dt.datetime.now(TZ).date().isoformat())
+    p.add_argument("--write",action="store_true")
+    a=p.parse_args();day=dt.date.fromisoformat(a.date).isoformat()
+    board=read(ROOT/"dist/sports-daily/football"/(day+".json.gz"))
+    if board.get("date")!=day or board.get("sport")!="football":raise ValueError("Board identity mismatch")
+    path=ROOT/"dist/sports-detail/football/form"/(day+".json.gz")
+    forms=read(path).get("matches",{}) if path.exists() else {}
+    report=measure(board["matches"],forms,day,dt.datetime.now(TZ))
+    report["sourceAttemptedAt"]=board.get("attemptedAt")
+    if a.write:
+        out=ROOT/"dist/sports-daily/football-column-coverage.json"
+        tmp=out.with_suffix(".tmp")
+        tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
+        tmp.replace(out)
+    print(json.dumps(report,ensure_ascii=False))
+if __name__=="__main__":main()
