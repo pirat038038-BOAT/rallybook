@@ -878,6 +878,15 @@ def publish(dist,games,day,stamp):
     board,input_status=P['read_input'](M['read'],p,day,'matches')
     rows=board.get('matches',[])
     doc=snapshot(games,rows,day,stamp)
+    # Expose independent source standings, never canonical match-time ranks.
+    standings=runpy.run_path(str(ROOT/'scripts/api-basketball-standings.py'))['project_fixture_standings']
+    ranked=records=0
+    for fixture in doc['matches']:
+        pair=standings(dist,fixture,stamp)
+        if any(pair):fixture['sourceStandings']=pair
+        ranked+=sum(bool(r and r.get('rank')) for r in pair)
+        records+=sum(bool(r and r.get('winPct') is not None) for r in pair)
+    doc['sourceStandingCoverage']={'eligibleSides':2*len(doc['matches']),'rankedSides':ranked,'recordSides':records,'basis':'latest_source_only_table_not_at_kickoff'}
     # Retain prior good snapshots on an empty/invalid response, not a fabricated
     # new checkedAt. A nonempty successful source board is independent evidence.
     out=dist/'basketball-api'/(day+'.json.gz')
