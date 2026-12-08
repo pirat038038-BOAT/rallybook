@@ -659,6 +659,10 @@ def deduplicate(rows):
   if old:
    if name_key(m['a'])==name_key(old['b']) and name_key(m['b'])==name_key(old['a']):
     m={**m,'a':old['a'],'b':old['b'],'aId':m.get('bId'),'bId':m.get('aId'),'score':m['score'][::-1],'periodScores':m.get('periodScores',[[],[]])[::-1],'prices':m.get('prices',[None,None])[::-1],'winner':3-m['winner'] if m.get('winner') in (1,2) else m.get('winner')}
+    if '-basketball-' in m['id'] and isinstance(m.get('halfScores'),list) and len(m['halfScores'])==2 and all(isinstance(p,list) and len(p)==2 for p in m['halfScores']):
+     m['halfScores']=[p[::-1] for p in m['halfScores']]
+     proof=(m.get('fieldEvidence') or {}).get('halfScores')
+     if isinstance(proof,dict) and proof.get('basis')=='explicit_numbered_regulation_and_final':proof['sourceSidesReversed']=not proof.get('sourceSidesReversed',False)
     for ctx in m.get('sourceContexts',[]):ctx['teamIds']=ctx['teamIds'][::-1]
     for quote in m.get('priceQuotes',[]):
      CONTEXT['reverse_quote'](quote)
