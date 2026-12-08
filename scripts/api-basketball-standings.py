@@ -28,7 +28,7 @@ def choose(dist,games,stamp):
         doc=T['scoped_cache'](path(dist,lid,s),lid,s,'tables')
         if isinstance(doc,dict) and doc.get('leagueId')==lid and doc.get('season')==s and doc.get('provider')=='API-Basketball':
             t=M['instant'](doc.get('attemptedAt'))
-            ttl=7*86400 if doc.get('status')=='plan_restricted' else 86400 if doc.get('status')=='empty' else 6*3600
+            ttl=7*86400 if doc.get('status')=='plan_restricted' else 86400 if doc.get('status') in ('empty','partial_retained','partial') else 6*3600
             if t and 0<=(stamp-t).total_seconds()<ttl:continue
         # Prioritize unexplored leagues over repeatedly refreshing popular ones.
         choices.append((t is not None,coverage is not True,t.timestamp() if t else 0,-n,lid,s))
@@ -96,8 +96,22 @@ def store(dist,params,rows,stamp,denied=False):
     if not isinstance(old,dict) or old.get('leagueId')!=lid or old.get('season')!=s or old.get('provider')!='API-Basketball':old={}
     previous=M['instant'](old.get('attemptedAt'))
     if previous and previous>stamp:return {'status':'newer_cache_retained','leagueId':lid,'season':s,'tables':0,'rows':0,'retainedTables':len(old['tables'])}
-    tables=normalize(rows,params);status='plan_restricted' if denied else 'ok' if tables else 'empty'
+    tables=normalize(rows,params)
+    # Keep a whole prior observation, never combine ranks or W/L records
+    # from different table timestamps. A missing scoped team or formerly
+    # verified field is evidence of possible truncation, not a new zero.
+    def keyed(items):
+        return {(t['stage'],t['group'],r['teamId']):r for t in items for r in t['rows']}
+    prior=keyed(old.get('tables',[]));fresh=keyed(tables)
+    def record(r):
+        p,w,l=(count(r.get(k)) for k in ('played','wins','losses'))
+        return p is not None and p>0 and w is not None and l is not None and p==w+l
+    incoming_count=sum(len(t) for t in rows if isinstance(t,list))
+    invalid_container=any(not isinstance(t,list) for t in rows)
+    lost=any(k not in fresh or (count(v.get('rank')) or 0)>0 and not (count(fresh[k].get('rank')) or 0)>0 or record(v) and not record(fresh[k]) for k,v in prior.items())
+    partial=bool(tables) and (invalid_container or len(fresh)!=incoming_count or lost)
+    status='plan_restricted' if denied else 'partial_retained' if partial and prior else 'partial' if partial else 'ok' if tables else 'empty'
     doc={'provider':'API-Basketball','source':SOURCE,'sourceOnly':True,'leagueId':lid,'season':s,'attemptedAt':stamp.isoformat(),'checkedAt':old.get('checkedAt'),'status':status,'tables':old.get('tables',[])}
-    if status=='ok':doc.update(tables=tables,checkedAt=stamp.isoformat())
+    if status in ('ok','partial'):doc.update(tables=tables,checkedAt=stamp.isoformat())
     M['save'](p,doc)
     return {'status':status,'leagueId':lid,'season':s,'tables':len(tables),'rows':sum(len(x['rows']) for x in tables),'retainedTables':len(doc['tables'])}
