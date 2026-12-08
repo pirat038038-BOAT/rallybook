@@ -375,11 +375,56 @@ def basketball_single_team_standing(row,state,ranks):
   proposed[i]=copy.deepcopy(s)
  return proposed
 
+def volleyball_gender_from_native_table(row,tables,now):
+ # Use both exact native team IDs in a single verified league table.
+ # A name-only alias or absence of a gender marker is never evidence.
+ if row.get('provider')!='Scores24' or row.get('sourceConflicts') or row.get('gender') not in (None,'','unknown','n/a','-'):return False
+ if row.get('discipline')!='teams' or row.get('status') not in ('scheduled','live','completed'):return False
+ mid=row.get('id');ids=[row.get('aId'),row.get('bId')]
+ if not isinstance(mid,str) or not mid.startswith('scores24-volleyball-') or not all(isinstance(x,str) and x.strip() and x not in ('0','-1','-2','unknown','None') for x in ids) or ids[0]==ids[1]:return False
+ ctx=[c for c in row.get('sourceContexts',[]) if isinstance(c,dict) and c.get('provider')=='Scores24' and c.get('providerMatchId')==mid.removeprefix('scores24-volleyball-')]
+ if len(ctx)!=1:return False
+ c=ctx[0];slug=c.get('leagueSlug')
+ if c.get('tableEligible') is False or not isinstance(slug,str) or not re.fullmatch(r'[A-Za-z0-9_-]+',slug) or c.get('teamIds')!=ids or c.get('sourceTeamIds')!=ids:return False
+ key='Scores24|volleyball|'+slug
+ if c.get('tableKey')!=key or not row.get('competition') or c.get('leagueName')!=row['competition']:return False
+ url='https://scores24.live/en/volleyball/l-'+slug+'/standings'
+ table=tables.get(key,{})
+ if not isinstance(table,dict) or table.get('sport')!='volleyball' or table.get('provider')!='Scores24' or table.get('source')!=url or table.get('leagueName')!=row['competition']:return False
+ def stamp(v):
+  try:
+   t=dt.datetime.fromisoformat(v.replace('Z','+00:00'));return t if t.tzinfo else None
+  except (ValueError,TypeError,AttributeError):return None
+ at=stamp(table.get('checkedAt'))
+ if not at or not 0<=(now-at).total_seconds()<=86400:return False
+ pair=[]
+ for tid,name in zip(ids,(row.get('a'),row.get('b'))):
+  rows=[x for x in table.get('rows',[]) if isinstance(x,dict) and x.get('teamId')==tid]
+  if len(rows)!=1:return False
+  x=rows[0]
+  if x.get('provider')!='Scores24' or x.get('source')!=url or stamp(x.get('checkedAt'))!=at or x.get('basis')!='latest_verified_table' or not x.get('scope') or not x.get('season') or not identity(name) or identity(name)!=identity(x.get('name')):return False
+  pair.append(x)
+ gender=pair[0].get('gender')
+ if gender not in ('men','women') or pair[1].get('gender')!=gender or pair[0]['scope']!=pair[1]['scope'] or pair[0]['season']!=pair[1]['season']:return False
+ words=set(re.findall(r'\b(?:women|woman|female|ladies|men|man|male|mixed)\b',row['competition'].casefold()))
+ allowed={'women','woman','female','ladies'} if gender=='women' else {'men','man','male'}
+ if not words<=allowed:return False
+ for name in (row.get('a'),row.get('b')):
+  marker=re.search(r'\((w|women|m|men)\)\s*$',name,re.I)
+  if marker and (marker.group(1).casefold() in ('w','women'))!=(gender=='women'):return False
+ evidence=row.get('fieldEvidence')
+ if evidence is None:evidence={}
+ if not isinstance(evidence,dict) or 'gender' in evidence:return False
+ evidence['gender']={'provider':'Scores24','source':url,'checkedAt':table['checkedAt'],'sourceMatchId':mid,'basis':'both_native_team_ids_explicit_table_gender','sourceTeamIds':ids,'tableKey':key,'season':pair[0]['season'],'scope':pair[0]['scope']}
+ row['fieldEvidence']=evidence;row['gender']=gender
+ return True
+
 def apply(row,state,sport=None):
  apply_event_metadata(row,state)
  saved=state.get('contexts',{}).get(row['id'],{})
  if saved.get('aId')==row.get('aId') and saved.get('bId')==row.get('bId') and saved.get('start')==row.get('start'):row['sourceContexts']=saved.get('sourceContexts',[])+row.get('sourceContexts',[])
  contexts=list({(c.get('tableKey'),tuple(c.get('teamIds',[]))):c for c in row.get('sourceContexts',[])}.values());row['sourceContexts']=contexts
+ if sport=='volleyball':volleyball_gender_from_native_table(row,state.get('tables',{}),dt.datetime.now(dt.timezone.utc))
  if row.get('competitionEvidence'):
   for ctx in contexts:
    if league(ctx.get('leagueName'))!=league(row['competition']):ctx['tableEligible']=False
