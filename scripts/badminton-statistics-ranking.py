@@ -29,6 +29,7 @@ class Tables(HTMLParser):
         if self.depth!=1:return
         if tag=='tr':self.row=[]
         elif tag in ('td','th') and self.row is not None:self.cell=[[],[]]
+        elif tag=='br' and self.cell is not None:self.cell[0].append(' ')
         elif tag=='a' and self.cell is not None:
             href=dict(attrs).get('href')
             if href:
@@ -58,12 +59,12 @@ def preview(html,observed):
     for cells in tables[0][1:]:
         if len(cells)!=4:rejected+=1;continue
         name,rank,cat,points=[c[0] for c in cells];ids=cells[0][1]
-        if cat not in CATS or len(ids)!=(1 if cat in ('MS','WS') else 2) or len(set(ids))!=len(ids) or not name or not re.fullmatch(r'[1-9][0-9]{0,7}',rank) or not re.fullmatch(r'[0-9]{1,9}',points):
+        if cat not in CATS or len(ids)!=(1 if cat in ('MS','WS') else 2) or len(set(ids))!=len(ids) or not name or not re.fullmatch(r'[1-9][0-9]{0,7}',rank) or not re.fullmatch(r'(?:[0-9]{1,9}|[0-9]{1,3}(?:,[0-9]{3}){1,2})',points):
             rejected+=1;continue
         key=(cat,tuple(sorted(ids)))
         if key in seen:raise ValueError('duplicate_participant')
         seen.add(key)
-        rows.append(dict(discipline=cat,sourcePlayerIds=sorted(ids),name=name,unifiedRank=int(rank),unifiedPoints=int(points)))
+        rows.append(dict(discipline=cat,sourcePlayerIds=sorted(ids),name=name,unifiedRank=int(rank),unifiedPoints=int(points.replace(',',''))))
     counts=collections.Counter(r['discipline'] for r in rows)
     return dict(source=SOURCE,rankingType='unified_experimental',officialBwf=False,publishedDate=None,
                 observedAt=observed.isoformat(),complete=False,publicationEnabled=False,
@@ -89,6 +90,8 @@ def self_test():
     r=preview(html,now)
     assert r['accepted']==2 and r['categoryCounts']['WD']==1 and r['categoryCounts']['MS']==1
     assert not r['officialBwf'] and r['publishedDate'] is None and not r['publicationEnabled']
+    assert preview(html.replace('80000','80,000'),now)['rows'][0]['unifiedPoints']==80000
+    assert preview(html.replace('80000','8,00'),now)['rejected']==1
     assert preview(html.replace('/Player?playerid=123','https://example.invalid/Player?playerid=123'),now)['rejected']==1
     for bad in (html.replace('Unified Rankings','Other ranking'),html.replace('<h3>','<title>Ranking Predictor</title><h3>'),html.replace('</table>','</table>'+html[html.index('<table>'):])):
         try:preview(bad,now)

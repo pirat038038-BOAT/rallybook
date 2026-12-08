@@ -2,6 +2,7 @@
 import argparse,datetime as dt,json,pathlib,runpy,urllib.request,urllib.error
 P=runpy.run_path(str(pathlib.Path(__file__).with_name('badminton-statistics-ranking.py')))
 SOURCE=P['SOURCE']
+CONTROLS=runpy.run_path(str(pathlib.Path(__file__).with_name('badminton-statistics-ranking-controls.py')))
 CAP=4_000_000
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):
@@ -23,11 +24,13 @@ def probe(opener=None):
             if len(data)>CAP:return dict(report,status='response_too_large')
             encoding=response.headers.get_content_charset() or 'utf-8'
         try:
-            parsed=P['preview'](data.decode(encoding),now)
+            html=data.decode(encoding)
+            parsed=P['preview'](html,now)
+            controls=CONTROLS['inspect'](html)
         except (ValueError,LookupError,UnicodeError):
             return dict(report,status='ranking_table_not_confirmed')
         return dict(report,status='candidate_rows_observed' if parsed['accepted'] else 'no_accepted_rows',
-                    accepted=parsed['accepted'],rejected=parsed['rejected'],categoryCounts=parsed['categoryCounts'])
+                    accepted=parsed['accepted'],rejected=parsed['rejected'],categoryCounts=parsed['categoryCounts'],controls=controls)
     except urllib.error.HTTPError as exc:
         return dict(report,status='http_error',httpStatus=exc.code)
     except (OSError,ValueError):
