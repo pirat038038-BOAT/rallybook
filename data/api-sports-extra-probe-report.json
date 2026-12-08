@@ -1,8 +1,8 @@
 {
   "sports": {
     "basketball": {
-      "attemptedAt": "2026-12-08T05:05:46.310928+00:00",
-      "reservedHour": "2026-12-08T05",
+      "attemptedAt": "2026-12-08T06:20:54.487635+00:00",
+      "reservedHour": "2026-12-08T06",
       "requests": 1,
       "reserved": 2,
       "mode": "approved_supplement",
@@ -11,13 +11,13 @@
         "2026-12-08": {
           "moneyline": {
             "missing": 30,
-            "stale": 3,
-            "fresh": 0
+            "stale": 1,
+            "fresh": 2
           },
           "handicap": {
             "missing": 31,
-            "stale": 2,
-            "fresh": 0
+            "stale": 0,
+            "fresh": 2
           },
           "totals": {
             "missing": 33,
@@ -33,13 +33,13 @@
         "2026-12-09": {
           "moneyline": {
             "missing": 101,
-            "stale": 4,
-            "fresh": 0
+            "stale": 3,
+            "fresh": 1
           },
           "handicap": {
             "missing": 103,
-            "stale": 2,
-            "fresh": 0
+            "stale": 0,
+            "fresh": 2
           },
           "totals": {
             "missing": 105,
@@ -63,9 +63,15 @@
           "oddsArchive": "ok"
         }
       },
-      "targetDate": "2026-12-08",
-      "upcomingCanonical": 33,
-      "missingOrStaleMarketWeight": 259,
+      "gamesDateBackoff": {
+        "2026-12-08": {
+          "reason": "provider_error_or_invalid_schema",
+          "checkedAt": "2026-12-08T05:05:47.920489+00:00"
+        }
+      },
+      "targetDate": "2026-12-09",
+      "upcomingCanonical": 105,
+      "missingOrStaleMarketWeight": 831,
       "quotaChecks": [
         {
           "endpoint": "/games",
@@ -76,9 +82,9 @@
       "remaining": 99,
       "gamesResponseIssue": "provider_error_multiple_or_unknown",
       "gamesDateFailure": {
-        "date": "2026-12-08",
+        "date": "2026-12-09",
         "reason": "provider_error_or_invalid_schema",
-        "until": "2026-12-08T08:05:47.920489+00:00"
+        "until": "2026-12-08T09:20:56.087580+00:00"
       },
       "reason": "provider_error_or_invalid_schema"
     }
