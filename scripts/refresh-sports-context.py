@@ -208,7 +208,7 @@ def merge_badminton_board(m,docs,rows_by_signature,state,sport='badminton',allow
     # Scores must be explicitly reported, regular best-of-three, with a
     # matching winner. Reverse sides only after ordered IDs were verified.
     score=m.get('score');winner=m.get('winner')
-    ordinary=not any(word in str(m.get('statusDetail') or '').casefold() for word in ('retir','walkover','walk-over','withdraw','abandon','cancel','default','awarded'))
+    ordinary=not any(word in str(m.get('statusDetail') or '').casefold() for word in ('retir','walkover','walk-over','walk over','withdraw','abandon','cancel','default','awarded'))
     if incoming>=y and m.get('status')=='completed' and ordinary and type(winner) is int and winner in (1,2) and isinstance(score,list) and len(score)==2 and all(str(v) in ('0','1','2') for v in score) and str(score[winner-1])=='2' and str(score[2-winner]) in ('0','1'):
      totals=list(map(str,score));win=winner
      parts=m.get('periodScores')
