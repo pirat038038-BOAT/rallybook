@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'scripts/api-basketball-source-board.py'
+      - 'scripts/report-basketball-recovery-health.py'
       - 'scripts/refresh-sports-daily.py'
       - 'scripts/check-basketball-espn-coverage.py'
       - 'scripts/api-sports-extra-import.py'
