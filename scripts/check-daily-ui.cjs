@@ -283,3 +283,25 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  const invalid=api.levelTournamentDetails([{event:a,prices:[Infinity,2]},{event:a,prices:['2',null]}],'ITF W15')[0];assert.equal(invalid.partial,1);assert.equal(invalid.noPrice,1);
  console.log('PASS: weighted coverage, 90% aggregate versus tournament gap, partial/no prices, filter/export parity and empty/invalid prices');
 }
+
+{
+ const base={level:'ITF W15',gender:'women',surface:'HARD',prize:15000,currency:'USD',country:'TH'};
+ const a={...base,title:'Indoor A',url:'https://example.test/indoor',venue:'I'},b={...base,title:'Outdoor B',url:'https://example.test/outdoor',venue:'O'},c={...base,title:'Both C',url:'https://example.test/both',venue:'I'},d={...base,title:'Unknown D',url:'https://example.test/unknown'};
+ const rows=[a,b,c,{...c,venue:'O'},d].map((event,i)=>({id:'venue-'+i,event,prices:[1.8,2.1]}));
+ const groups=api.levelTournamentDetails(rows,'ITF W15');
+ const both=groups.find(g=>g.key===c.url);assert.equal(both.venueCounts.get('I'),1);assert.equal(both.venueCounts.get('O'),1);
+ assert.equal(groups.find(g=>g.key===d.url).missingVenue,1);
+ const html=api.levelTournamentDetailsHTML(rows,'ITF W15','','','',new Set(),'','I');
+ assert(html.includes('Indoor A')&&html.includes('Both C')&&!html.includes('Outdoor B')&&!html.includes('Unknown D'));
+ assert(html.includes('แสดง 2/4 ทัวร์นาเมนต์')&&html.includes('value="I" selected'));
+ const outside=api.levelTournamentDetailsHTML(rows,'ITF W15','HARD','','TH',new Set(),'met','O');
+ assert(outside.includes('Outdoor B')&&outside.includes('Both C')&&!outside.includes('Indoor A'));
+ const mixed=api.levelTournamentDetailsHTML(rows,'ITF W15','','','',new Set(),'','BOTH');
+ assert(mixed.includes('Both C')&&!mixed.includes('Outdoor B')&&mixed.includes('ในร่ม (1 แมตช์)')&&mixed.includes('กลางแจ้ง (1 แมตช์)'));
+ const unknown=api.levelTournamentDetailsHTML(rows,'ITF W15','','','',new Set(),'','UNKNOWN');
+ assert(unknown.includes('Unknown D')&&!unknown.includes('Indoor A')&&unknown.includes('ยังไม่ยืนยัน Indoor / Outdoor (1 แมตช์)'));
+ const sheets=api.levelTournamentExportSheets(rows,'ITF W15','2026-12-08','','','',new Set(),'','BOTH');
+ assert.equal(sheets[2].rows.length,2);assert.equal(sheets[2].rows[1][2],'Both C');assert.deepEqual(Array.from(sheets[2].rows[1].slice(-3)),[1,1,0]);
+ assert(api.renderLevelSummary.toString().includes('venueFilters.get(v)')&&api.renderLevelSummary.toString().includes('venueFilters.get(level)'));
+ console.log('PASS: indoor/outdoor/mixed/unknown tournament filters, explicit venue counts, combined controls and export parity');
+}
