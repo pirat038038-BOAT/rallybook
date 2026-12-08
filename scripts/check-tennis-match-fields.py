@@ -629,6 +629,16 @@ before=copy.deepcopy(fixture)
 review=fields['doubles_source_review_queue'](fixture,cat)
 assert review['byReason']=={'single_review_candidate':1}
 assert review['rows'][0]['candidateMatchIds']==[r[0]]
+proof=review['rows'][0]['canonicalMemberProof']
+assert len(proof)==2 and all(len(side)==2 for side in proof)
+assert len({p['profileUrl'] for side in proof for p in side})==4
+assert all(p['fullName'] and p['profileUrl'].startswith('https://www.tennisexplorer.com/player/') for side in proof for p in side)
+assert review['rows'][0]['sourceMemberIdentityVerified'] is False
+competing=dict(item,sourceMatchId=str(int(item['sourceMatchId'])+1))
+competing_review=fields['doubles_source_review_queue'](fixture,dict(cat,sourceCatalog=[item,competing]))
+assert competing_review['byReason']=={'multiple_source_claims':2}
+assert all('canonicalMemberProof' not in candidate for candidate in competing_review['rows'])
+assert fixture==before
 assert not fields['catalogue_tournaments'](fixture,cat) and fixture==before
 for change in ({'home':'One/Three','away':'Two/Four'},{'kickoffUtc':'2026-12-03T01:01:00Z'},{'league':'W25 Madrid WD'},{'matchId':'te-999'}):
     assert fields['doubles_source_review_queue'](fixture,dict(cat,sourceCatalog=[dict(item,**change)]))['byReason']=={'no_exact_time_token_candidate':1}

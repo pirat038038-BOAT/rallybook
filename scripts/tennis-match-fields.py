@@ -1385,6 +1385,28 @@ def doubles_source_review_queue(doc,catalogue,profile_catalog=None,ranking_names
         full=[[frozenset(p.split(':',1)[1].split('|')) for p in team] for team in pair]
         by_start[start].append((m,full))
     conflicts=catalogue_conflicting_ids(catalogue)
+    canonical_rows=collections.defaultdict(list)
+    for row in doc['matches']:
+        if isinstance(row,list) and len(row)>5 and isinstance(row[0],str):
+            canonical_rows[row[0]].append(row)
+    full_names=exact_profile_names(doc,profile_catalog,ranking_names)
+    def review_proof(mid):
+        matches=canonical_rows.get(mid,[])
+        if len(matches)!=1:return None
+        teams=[]
+        for key in matches[0][3:5]:
+            team=doc['players'].get(key,{})
+            if team.get('url','').rstrip('/')!='https://www.tennisexplorer.com/'+key:return None
+            members=bound_team_members(team)
+            if len(members)!=2:return None
+            side=[]
+            for member in members:
+                url=canonical_profile_url(member.get('url'))
+                if not url or url not in full_names:return None
+                side.append({'profileUrl':url,'fullName':full_names[url]})
+            teams.append(side)
+        if len(teams)!=2 or len({p['profileUrl'] for side in teams for p in side})!=4:return None
+        return teams
     rows=[];seen=set()
     for item in catalogue['sourceCatalog']:
         sid=item.get('sourceMatchId');league=item.get('league')
@@ -1407,7 +1429,26 @@ def doubles_source_review_queue(doc,catalogue,profile_catalog=None,ranking_names
             out['candidateMatchIds']=sorted(ids)
             out['reason']='single_review_candidate' if len(ids)==1 else 'ambiguous_review_candidates' if ids else 'no_exact_time_token_candidate'
         rows.append(out)
-    return {'batchValid':True,'basis':'Abbreviated source MD/WD rows on the report date; exact kickoff and all four participant token subsets, preserving teams. Review only; never authorizes identity or odds binding.',
+    # A unique candidate in one direction is not necessarily a unique
+    # cross-source match. Attach exact canonical member URLs for manual
+    # verification, and quarantine many-to-one candidate claims.
+    claims=collections.defaultdict(set)
+    for item in rows:
+        for mid in item['candidateMatchIds']:
+            claims[mid].add(item['sourceMatchId'])
+    for item in rows:
+        if item['reason']!='single_review_candidate':continue
+        mid=item['candidateMatchIds'][0]
+        if len(claims[mid])!=1:
+            item['reason']='multiple_source_claims'
+            continue
+        proof=review_proof(mid)
+        if not proof:
+            item['reason']='canonical_profile_proof_missing'
+            continue
+        item['canonicalMemberProof']=proof
+        item['sourceMemberIdentityVerified']=False
+    return {'batchValid':True,'basis':'Abbreviated source MD/WD rows on the report date; exact kickoff and all four participant token subsets, preserving teams. Canonical member URLs and full names are review evidence only; source member identity is unverified. Never authorizes identity or odds binding.',
             'observations':len(rows),'byReason':dict(collections.Counter(r['reason'] for r in rows)),'rows':rows}
 
 
