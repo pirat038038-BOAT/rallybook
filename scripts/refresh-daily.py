@@ -57,6 +57,14 @@ def retain_dated_event_metadata(fresh,dated,latest):
  for k in ('venue','venueSource','venueCheckedAt'):
   if venue_record is not None and venue_record.get(k) is not None:merged[k]=venue_record[k]
   else:merged.pop(k,None)
+ # Preserve host provenance atomically; never combine a label and a
+ # source from separate records. Fresh listing country retains priority.
+ if fresh.get('country'):merged['country']=fresh['country']
+ elif dated.get('country'):merged['country']=dated['country']
+ host_record=next((e for e in (dated,fresh,latest) if isinstance(e.get('hostName'),str) and e['hostName'].strip()),None)
+ for k in ('hostName','hostSource','hostCheckedAt'):
+  if host_record is not None and host_record.get(k) is not None:merged[k]=host_record[k]
+  else:merged.pop(k,None)
  # Retry timing is an observation, not proof of a field value.
  stamps=[]
  for e in (dated,fresh,latest):

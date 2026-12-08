@@ -95,6 +95,26 @@ def metadata_gap_report(documents, today):
                     v['missingMatches']+=1;v['missingSurface']+=int(not court);v['missingPrize']+=int(not prize)
     return {'byLevel':dict(sorted(by_level.items())), 'linkedEditionGaps':sorted(missing_editions.values(),key=lambda v:(-v['missingMatches'],v['edition']))}
 
+def explicit_host_evidence(event,observation):
+    """Accept the host label only from the matching edition's verified heading."""
+    edition=exact_edition(event)
+    if not edition or '/utr-' in edition or not isinstance(observation,dict) or observation.get('error'):return {}
+    if exact_edition({'url':observation.get('url'),'gender':event.get('gender')})!=edition:return {}
+    if exact_edition({'url':observation.get('source'),'gender':event.get('gender')})!=edition:return {}
+    title=observation.get('title');host=observation.get('hostName')
+    if not isinstance(title,str) or not isinstance(host,str):return {}
+    year=edition.split('/')[-3]
+    suffix=re.search(r'\(([^()]*)\)\s*$',title)
+    if not re.search(r'\b'+year+r'\b',title) or not suffix or suffix[1].strip()!=host.strip():return {}
+    host=host.strip()
+    if not re.fullmatch(r"[\w .’'&-]{2,80}",host) or not any(ch.isalpha() for ch in host) or host.lower() in ('unknown','unconfirmed','none','n/a','singles','doubles','indoor','outdoor','indoors','outdoors','men','women','qualifying'):return {}
+    stamp=observation.get('sourceCheckedAt')
+    try:
+        if dt.datetime.fromisoformat(stamp).tzinfo is None:return {}
+    except (TypeError,ValueError):return {}
+    return {'hostName':host,'hostSource':observation['source'],'hostCheckedAt':stamp}
+
+
 def apply_exact_metadata(event,observation):
     # A prize/currency pair is indivisible. Never mix currencies or silently
     # overwrite a conflicting verified field from another source.
@@ -419,7 +439,11 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
             n=0;round_count=0
             if accepted:
                 observed={**r,'surfaceSource':r['source'],'prizeSource':r['source'],'venueSource':r['source']}
-                for e in records:n+=apply_exact_metadata(e,observed)
+                for e in records:
+                    n+=apply_exact_metadata(e,observed)
+                    host=explicit_host_evidence(e,r)
+                    if host and not e.get('hostName') and not e.get('country'):
+                        e.update(host);n+=1
                 round_count=apply_observed_edition_rounds(documents,u,r)
                 report['roundsFilled']+=round_count
             report['filledFields']+=n
