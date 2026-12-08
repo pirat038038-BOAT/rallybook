@@ -1,0 +1,17 @@
+name: Badminton Statistics unified ranking preview
+on:
+  pull_request:
+    paths:
+      - 'scripts/badminton-statistics-ranking.py'
+      - '.github/workflows/badminton-statistics-ranking-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - run: python3 scripts/badminton-statistics-ranking.py --self-test
