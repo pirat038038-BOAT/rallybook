@@ -457,7 +457,7 @@ def conflict_queue_path(dist,day):
     if not isinstance(day,str) or dt.date.fromisoformat(day).isoformat()!=day:raise ValueError('invalid conflict date')
     return dist.parent/'data'/'basketball-observation-conflicts'/(day+'.json')
 
-def read_conflict_queue(dist,day):
+def read_conflict_state(dist,day):
     path=conflict_queue_path(dist,day)
     try:doc=M['read'](path,None)
     except (OSError,ValueError,EOFError):return {},'unreadable'
@@ -469,14 +469,23 @@ def read_conflict_queue(dist,day):
         first=F['instant'](e.get('firstDetectedAt'));last=F['instant'](e.get('lastDetectedAt'))
         reasons=e.get('reasons')
         if not first or not last or last<first or not isinstance(reasons,list) or not reasons or any(not isinstance(v,str) or v not in CONFLICT_REASONS for v in reasons) or len(reasons)!=len(set(reasons)):return {},'invalid'
-    return entries,'ok'
+    receipts=doc.get('resolutions',[])
+    if not isinstance(receipts,list):return {},'invalid'
+    for receipt in receipts:
+        if not isinstance(receipt,dict) or not isinstance(receipt.get('sourceId'),str) or not re.fullmatch(r'[1-9][0-9]*',receipt['sourceId']) or receipt.get('policy')!='original_final_independent_scores24_v1' or not F['instant'](receipt.get('resolvedAt')) or not isinstance(receipt.get('originalConflict'),dict):return {},'invalid'
+    return doc,'ok'
+
+def read_conflict_queue(dist,day):
+    state,status=read_conflict_state(dist,day)
+    return state.get('entries',{}),status
 
 def update_conflict_queue(dist,day,conflicts,stamp):
     """Durable quarantine. A subsequent identical response is not proof that
     a previously contradictory final was corrected. Keep entries until an
     explicit verified resolution is implemented. Never erase corrupt state.
     """
-    entries,status=read_conflict_queue(dist,day)
+    state,status=read_conflict_state(dist,day)
+    entries=state.get('entries',{})
     if status not in ('ok','missing'):return entries,status
     if not conflicts['blockedCount']:return entries,status
     # The audit examples are bounded, but every detected ID must be queued.
@@ -490,7 +499,7 @@ def update_conflict_queue(dist,day,conflicts,stamp):
                            'firstEvidence':conflicts['evidenceBySourceId'][sid],'lastEvidence':conflicts['evidenceBySourceId'][sid]}
     # Write the quarantine before replacing the source snapshot, so that an
     # interrupted run cannot lose the only evidence of a contradiction.
-    M['save'](conflict_queue_path(dist,day),{'version':1,'date':day,'entries':entries})
+    M['save'](conflict_queue_path(dist,day),{**state,'version':1,'date':day,'entries':entries})
     return entries,'ok'
 
 def conflict_queue_summary(entries,status):
@@ -561,6 +570,70 @@ def conflict_recheck_report(entries,status,doc,canonical,now):
     return {'status':'ok','reviewOnly':True,'activeCount':len(entries),'counts':dict(sorted(counts.items())),
             'retryCandidateCount':len(ids),'retryCandidateSourceIds':ids,'examples':examples,
             'countsReconciled':sum(counts.values())==len(entries)}
+
+def resolve_verified_lifecycle_conflicts(dist,day,doc,canonical,stamp,blocked_now):
+    """Release only a restored original final with fresh independent evidence.
+    Changed identities/finals/periods remain quarantined. A repeated API
+    response alone never authorizes release. Persist a receipt atomically
+    with removal from active entries before permitting fresh enrichment.
+    """
+    state,status=read_conflict_state(dist,day)
+    entries=state.get('entries',{})
+    if status!='ok' or not entries:return entries,status,[]
+    if doc.get('date')!=day or doc.get('sport')!='basketball' or doc.get('provider')!='API-Basketball' or doc.get('source')!=G['SOURCE'] or doc.get('sourceOnly') is not True or F['instant'](doc.get('checkedAt'))!=stamp:return entries,status,[]
+    source=doc['matches'];source_ids=Counter(f['sourceMatchId'] for f in source)
+    targets=Counter(f.get('canonicalId') for f in source if f.get('canonicalId'))
+    canonical_ids=Counter(c['id'] for c in canonical)
+    by_can={c['id']:c for c in canonical if canonical_ids[c['id']]==1}
+    receipts=[]
+    for f in source:
+        sid=f['sourceMatchId'];entry=entries.get(sid)
+        if not entry or sid in blocked_now or entry['reasons']!=['final_lifecycle_regression'] or source_ids[sid]!=1:continue
+        last=F['instant'](entry['lastDetectedAt'])
+        if not last or stamp<=last:continue
+        proof=entry.get('firstEvidence');prior=proof.get('prior') if isinstance(proof,dict) else None
+        if not isinstance(prior,dict):continue
+        fields=('aId','bId','leagueId','season','sourceStatus','score','scoreBasis','periodScores','winner')
+        if any(prior.get(k)!=f.get(k) for k in fields) or f.get('leagueId')=='116' or f.get('sourceStatus') not in ('FT','AOT') or f.get('scoreBasis')!='provider_reported':continue
+        start=F['instant'](f.get('start'));observed=F['instant'](prior.get('checkedAt'))
+        if not start or start!=F['instant'](prior.get('start')) or start.astimezone(TZ).date().isoformat()!=day or not observed or not start<observed<=last<stamp:continue
+        if not all(type(f.get(k)) is int and f[k]>0 for k in ('aId','bId')) or f['aId']==f['bId']:continue
+        if f.get('id')!='api-basketball-'+sid or f.get('date')!=day or f.get('provider')!='API-Basketball' or f.get('source')!=G['SOURCE'] or F['instant'](f.get('checkedAt'))!=stamp:continue
+        mid=f.get('canonicalId');c=by_can.get(mid)
+        if not c or targets[mid]!=1 or c.get('provider')!='Scores24' or c.get('date')!=day or F['instant'](c.get('start'))!=start or c.get('periodScoreConflict') or c.get('halfScoreConflict'):continue
+        # Require native result provenance from the independent source.
+        checked=F['instant'](c.get('checkedAt'));url=c.get('source')
+        ctxs=c.get('sourceContexts')
+        if not checked or not last<checked<=stamp or not isinstance(url,str) or not re.fullmatch(r'https://scores24\\.live/en/basketball/m-[A-Za-z0-9-]+',url) or not isinstance(ctxs,list):continue
+        contexts=[v for v in ctxs if isinstance(v,dict) and v.get('provider')=='Scores24']
+        if len(contexts)!=1:continue
+        ctx=contexts[0];team_ids=[c.get('aId'),c.get('bId')]
+        if not all(isinstance(v,str) and v for v in team_ids) or team_ids[0]==team_ids[1]:continue
+        if ctx.get('source')!=url or ctx.get('teamIds')!=team_ids or ctx.get('sourceTeamIds')!=team_ids or ctx.get('leagueName')!=c.get('competition') or mid!='scores24-basketball-'+str(ctx.get('providerMatchId')):continue
+        evidence=c.get('fieldEvidence')
+        if evidence is not None and (not isinstance(evidence,dict) or any(k in evidence for k in ('score','winner','periodScores'))):continue
+        country=M['country_key'](f.get('country'));scope=(country,f.get('leagueId'),f.get('competition'))
+        identity={'country':f.get('country'),'league':f.get('competition'),'leagueId':f.get('leagueId'),'season':f.get('season')}
+        if not country or country!=M['country_key'](c.get('country')):continue
+        if not (c.get('competition') in I['BASKETBALL_SCOPED_LEAGUES'].get(scope,()) or I['basketball_country_qualified_league'](identity,c)):continue
+        if not I['basketball_special_scope'](identity,c,scope) or not I['basketball_ncaa_gender_ok'](identity,c) or not M['compatible_context'](identity,c):continue
+        a,b=(M['textkey'](f.get(k)) for k in ('a','b'));x,y=(M['textkey'](c.get(k)) for k in ('a','b'))
+        if not a or not b or a==b:continue
+        total=F['final'](f);periods=f.get('periodScores')
+        if total is None or G['half_scores'](f['sourceStatus'],total,periods) is None:continue
+        if (a,b)==(y,x):total=total[::-1];periods=periods[::-1]
+        elif (a,b)!=(x,y):continue
+        if F['final'](c)!=total or F['periods'](c,total)!=periods:continue
+        halves=G['half_scores'](f['sourceStatus'],total,periods)
+        if c.get('halfScores') not in (None,[],[[],[]],halves):continue
+        receipts.append({'sourceId':sid,'canonicalId':mid,'policy':'original_final_independent_scores24_v1',
+                         'resolvedAt':stamp.isoformat(),'sourceCheckedAt':f['checkedAt'],'canonicalCheckedAt':c['checkedAt'],
+                         'canonicalSource':url,'score':total,'periodScores':periods,'originalConflict':entry})
+    if not receipts:return entries,status,[]
+    released={v['sourceId'] for v in receipts}
+    remaining={sid:e for sid,e in entries.items() if sid not in released}
+    M['save'](conflict_queue_path(dist,day),{**state,'entries':remaining,'resolutions':state.get('resolutions',[])+receipts})
+    return remaining,'ok',sorted(released)
 
 def conflict_retry_count(dist,day,now):
     entries,status=read_conflict_queue(dist,day)
@@ -680,7 +753,12 @@ def publish(dist,games,day,stamp):
     # Fail closed on corrupt state: retaining the source keeps the original
     # comparison available, and neither enrichment path may bypass quarantine.
     if not queue_ok:saved=False;decision='conflict_queue_unavailable'
-    if saved:M['save'](out,doc)
+    released=[]
+    if saved:
+        M['save'](out,doc)
+        if queue_ok and input_status=='ok':
+            queue,queue_status,released=resolve_verified_lifecycle_conflicts(dist,day,doc,rows,stamp,set(conflicts['blockedSourceIds']))
+            blocked=set(conflicts['blockedSourceIds'])|set(queue)
     recovery=G['apply'](board,games,stamp,blocked) if rows and queue_ok and decision!='newer_snapshot_retained' else {}
     # Fresh validated fields take precedence. A previous independent source
     # observation can fill still-missing fields when the canonical final is
@@ -688,9 +766,9 @@ def publish(dist,games,day,stamp):
     # Preserve its original observation time and re-resolve the identity.
     retained_recovery={'status':'not_available','changedFixtures':0,'counts':{}}
     if queue_ok and input_status=='ok' and old_status=='ok':
-        retained_recovery=recover_retained_results(board,old,stamp,blocked)
+        retained_recovery=recover_retained_results(board,old,stamp,blocked|set(released))
     # A halves-only recovery must survive the next hourly refresh too.
     if any(recovery.get(k,0) for k in ('country','round','periodScores','halfScores')) or retained_recovery.get('changedFixtures',0):M['save'](p,board)
     recheck=conflict_recheck_report(queue,queue_status,doc if saved else old,rows,stamp)
     completeness=result_completeness(rows,day) if input_status=='ok' else {'status':'canonical_unavailable','reviewOnly':True,'completePct':None}
-    return {'sourceCount':doc['sourceCount'],'normalized':len(doc['matches']),'matched':doc['counts'].get('matched',0),'reasons':doc['counts'],'saved':saved,'sourceSnapshotStatus':decision,'previousSourceInputStatus':old_status,'canonicalInputStatus':input_status,'gameRecovery':recovery,'retainedRecovery':retained_recovery,'observationConflicts':{k:v for k,v in conflicts.items() if k!='evidenceBySourceId'},'conflictQueue':conflict_queue_summary(queue,queue_status),'conflictRecheck':recheck,'resultCompleteness':completeness,'mappingDiagnostics':mapping_diagnostics(doc['matches'],rows,day) if input_status=='ok' else {'status':'canonical_unavailable','reviewOnly':True}}
+    return {'sourceCount':doc['sourceCount'],'normalized':len(doc['matches']),'matched':doc['counts'].get('matched',0),'reasons':doc['counts'],'saved':saved,'sourceSnapshotStatus':decision,'previousSourceInputStatus':old_status,'canonicalInputStatus':input_status,'gameRecovery':recovery,'retainedRecovery':retained_recovery,'observationConflicts':{k:v for k,v in conflicts.items() if k!='evidenceBySourceId'},'conflictQueue':conflict_queue_summary(queue,queue_status),'conflictRecheck':recheck,'conflictResolution':{'releasedCount':len(released),'releasedSourceIds':released,'policy':'original_final_independent_scores24_v1'},'resultCompleteness':completeness,'mappingDiagnostics':mapping_diagnostics(doc['matches'],rows,day) if input_status=='ok' else {'status':'canonical_unavailable','reviewOnly':True}}
