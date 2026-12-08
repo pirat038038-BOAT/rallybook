@@ -1,0 +1,30 @@
+name: TheSportsDB basketball free development check
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/thesportsdb-basketball-check.py'
+      - '.github/workflows/thesportsdb-basketball-check.yml'
+permissions:
+  contents: read
+concurrency:
+  group: thesportsdb-basketball-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/thesportsdb-basketball-check.py --self-test
+  connection:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'pirat038038-BOAT/rallybook' && github.event.repository.private == true
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check one documented V1 basketball day in development mode
+        env:
+          THESPORTSDB_API_KEY: ${{ secrets.THESPORTSDB_API_KEY }}
+        run: python3 scripts/thesportsdb-basketball-check.py
