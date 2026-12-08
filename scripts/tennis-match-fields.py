@@ -314,6 +314,7 @@ def apply_doubles_rankings(doc,directory,today):
                 table=tables.get(gender)
                 if not table:continue
                 entry=table['players'].get(canonical_profile_url(p.get('url')))
+                if isinstance(entry,dict) and 'url' in entry and canonical_profile_url(entry['url'])!=canonical_profile_url(p.get('url')):continue
                 rank=entry.get('rank') if isinstance(entry,dict) else None
                 if type(rank) is not int or rank<=0:continue
                 proposals[(key,i)].append((rank,week,table['source']))
@@ -322,7 +323,14 @@ def apply_doubles_rankings(doc,directory,today):
         if len(set(observations))!=1:continue
         rank,week,source=observations[0]
         p=doc['players'][key]['members'][i]
-        if p.get('matchRank') is not None or p.get('matchRankDate') or p.get('matchRankSource'):continue
+        # Complete partial proof only when every existing component agrees
+        # with this exact player and publication. Never replace a conflicting
+        # rank, date or source; a zero rank remains a recorded unranked value.
+        existing=p.get('matchRank');date=p.get('matchRankDate');origin=p.get('matchRankSource')
+        if existing is not None and (type(existing) is not int or existing!=rank):continue
+        if date not in (None,'',week):continue
+        if origin not in (None,'',source):continue
+        if (existing,date,origin)==(rank,week,source):continue
         p.update(matchRank=rank,matchRankDate=week,matchRankSource=source)
         changed+=1
     return changed
