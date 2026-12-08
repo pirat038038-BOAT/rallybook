@@ -118,3 +118,18 @@ assert Q['calendar_proof'](dict(with_calendar,country='Thailand',tournamentCalen
 assert not Q['calendar_proof'](dict(with_calendar,tournamentCalendar=dict(calendar_proof,name='2024 Open')),Q['timestamp'](now))
 assert Q['calendar_proof'](dict(with_calendar,competition='2026 Open, MD',date='2027-01-01',tournamentCalendar=dict(calendar_proof,**{'from':'2026-12-30','to':'2027-01-02','checkedAt':'2026-12-31T10:00:00+07:00'})),Q['timestamp']('2026-12-31T12:00:00+07:00'))
 print('PASS: retained calendar coverage requires exact edition, title, provider ID and country')
+
+# Exact observed archive denominator, category/provider totals and gap reasons.
+gbase=dict(base,gender='men',discipline='singles')
+games=[gbase,dict(gbase,id='missing',periodScores=None),dict(gbase,id='partial',periodScores=[[21,22],[15]]),dict(gbase,id='conflict',periodScoreConflict=True),dict(gbase,id='winner',winner=None),dict(gbase,id='shape',periodScores='bad'),dict(gbase,id='bad',periodScores=[[21,21],[20,19]]),dict(gbase,id='retired',statusDetail='Retired'),dict(gbase,id='unconfirmed',sourceConflicts=True),dict(gbase,id='mixed',gender='mixed',discipline='doubles',provider='other'),dict(gbase,id='unknown',gender='unknown')]
+g=Q['game_quality'](games,'2026-12-08')
+assert g['eligible']==9 and g['valid']==3 and g['missing']==6
+assert g['gapCount']==6 and len(g['gaps'])==6
+assert all(g['reasons'][k]==1 for k in ('missing_games','incomplete_games','conflicting_games','unknown_winner','invalid_shape','invalid_games_or_result'))
+assert sum(c['eligible'] for c in g['categories'])==g['eligible']==sum(c['eligible'] for c in g['providers'])
+assert g['categories'][0]['eligible']==7 and g['categories'][-1]['eligible']==1
+assert Q['stats'](games)['eligibleGames']==g['eligible'] and Q['stats'](games)['validGames']==g['valid']
+many=Q['game_quality']([dict(gbase,id=str(i),periodScores=None) for i in range(205)],'2026-12-08')
+assert many['gapCount']==205 and len(many['gaps'])==200 and many['missing']==205
+assert Q['build']([],set(),{},'2026-12-08',now)['gameQuality']['eligible']==0
+print('PASS: observed game-score gap diagnosis, categories, providers, excluded matches and bounded details')
