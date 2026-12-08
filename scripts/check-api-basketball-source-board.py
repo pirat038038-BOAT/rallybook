@@ -456,6 +456,31 @@ class SourceBoard(unittest.TestCase):
    self.assertEqual(result['resultCompleteness']['completePct'],100.0)
    p.unlink()
    self.assertEqual(B['publish'](d,[],DAY,STAMP)['resultCompleteness']['status'],'canonical_unavailable')
+ def test_basketball_coverage_history_actual_observations(self):
+  history=runpy.run_path(str(ROOT/'scripts/report-basketball-recovery-health.py'))['coverage_history']
+  summary={'days':[{'date':DAY,'canonicalStatus':'ok','completedRows':10,'completeRows':8}]}
+  first=history(None,summary,STAMP)
+  self.assertEqual(len(first['points']),1)
+  self.assertEqual(first['points'][0]['date'],DAY)
+  self.assertEqual(first['points'][0]['completeRows'],8)
+  later=STAMP+dt.timedelta(minutes=15)
+  second=history(first,{'days':[{'date':DAY,'canonicalStatus':'ok','completedRows':20,'completeRows':19}]},later)
+  self.assertEqual(len(second['points']),1)
+  self.assertEqual(second['points'][0]['completeRows'],19)
+  self.assertEqual(second['points'][0]['observedAt'],later.isoformat())
+  gap=history(second,{'days':[]},later+dt.timedelta(hours=2))
+  self.assertEqual(len(gap['points']),2)
+  self.assertIsNone(gap['points'][-1]['completedRows'])
+  self.assertIsNone(gap['points'][-1]['completeRows'])
+  next_day=history(gap,{'days':[{'date':DAY,'canonicalStatus':'ok','completedRows':999,'completeRows':999},{'date':'2026-12-02','canonicalStatus':'ok','completedRows':5,'completeRows':3}]},STAMP+dt.timedelta(days=1))
+  self.assertEqual(len(next_day['points']),3)
+  self.assertEqual(next_day['points'][-1]['completedRows'],5)
+  self.assertEqual(next_day['points'][-1]['date'],'2026-12-02')
+  expired=history(next_day,{'days':[]},STAMP+dt.timedelta(days=32))
+  self.assertEqual(len(expired['points']),1)
+  self.assertIsNone(expired['points'][0]['completeRows'])
+  invalid={**first,'points':[{'observedAt':STAMP.isoformat(),'date':'2026-11-30','completedRows':999,'completeRows':999},{'observedAt':(STAMP+dt.timedelta(hours=1)).isoformat(),'date':DAY,'completedRows':5,'completeRows':5}]}
+  self.assertEqual(history(invalid,summary,STAMP)['points'],first['points'])
  def test_actionable_recovery_health_alerts(self):
   with tempfile.TemporaryDirectory() as tmp:
    root=pathlib.Path(tmp);d=root/'dist';p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
