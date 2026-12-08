@@ -23,13 +23,15 @@ on:
   pull_request:
     paths:
       - 'scripts/badminton-parse-detail-probe.py'
+      - 'scripts/badminton-parse-detail-worker.py'
+      - 'scripts/badminton-parse-budget.py'
+      - 'scripts/badminton-parse-health.py'
+      - 'scripts/badminton-parse-local-worker.py'
+      - 'scripts/badminton-parse-rankings-probe.py'
       - 'scripts/badminton-parse-calendar-probe.py'
       - '.github/workflows/badminton-parse-detail-check.yml'
 permissions:
   contents: read
-concurrency:
-  group: parse-account-manual-probe
-  cancel-in-progress: false
 jobs:
   offline:
     runs-on: ubuntu-latest
@@ -37,9 +39,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 scripts/badminton-parse-detail-probe.py --self-test
+      - run: python3 scripts/badminton-parse-detail-worker.py --self-test
   live:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: offline
+    concurrency:
+      group: parse-account-manual-probe
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
