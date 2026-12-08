@@ -308,6 +308,22 @@ q=reverse_fixture['priceQuotes'][0]
 assert q['teamIds']==q['sourceTeamIds'][::-1] and [v['price'] for v in q['sides']]==[2.1,1.8]
 assert not apply_quotes({**fixture,'sourceContexts':[]},price_source,False,{},clock)
 assert not apply_quotes({**fixture,'status':'live'},price_source,False,{},clock)
+# Exact same native event can carry a price when gender was not disclosed.
+# Missing gender remains missing, and explicit conflicts/cross-source gaps
+# still fail closed.
+native={**copy.deepcopy(price_source),'gender':'','priceQuotes':[]}
+unknown={**copy.deepcopy(price_source),'gender':''}
+assert bind(unknown,[native])==(native,False)
+assert apply_quotes(native,unknown,False,{},clock)==1
+assert native['gender']=='' and native['priceQuotes'][0]['rowBinding']['id']==native['id']
+assert bind(unknown,[{**native,'gender':'men'}]) is not None
+assert bind({**unknown,'gender':'women'},[{**native,'gender':'men'}]) is None
+assert bind(unknown,[{**fixture,'gender':''}]) is None
+assert bind(unknown,[fixture]) is None
+for changes in ({'source':'https://scores24.live/en/basketball/m-wrong'},{'aId':'999999'},{'sourceContexts':[]},{'country':''},{'competition':'Other League'},{'discipline':''},{'sourceConflicts':True}):
+ assert bind(unknown,[{**native,**changes}]) is None,changes
+assert bind(unknown,[native,copy.deepcopy(native)]) is None
+print('PASS basketball exact native binding with unknown gender; conflicting categories and cross-source gaps rejected')
 print('PASS basketball verified named bookmaker pairs, exact binding, phase and reversed orientation')
 
 
