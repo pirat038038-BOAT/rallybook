@@ -3394,3 +3394,16 @@ assert provider_evidence({},[entry,unrelated],t0)['entries'][0]['state']=='obser
 assert provider_evidence({},[entry,{**assigned,'state':'unmatched'}],t0)['entries'][0]['state']=='observed_current_board'
 assert provider_evidence(previous,[{**assigned,'sourceMatchId':entry['sourceMatchId']}],t1)['entries']==[]
 print('PASS football provider evidence detects candidate ownership conflicts with matched rows')
+
+# Provider evidence store corruption cannot confer inherited observation age.
+import copy as _football_v9_copy
+old_entry=first['entries'][0]
+repeated_store={'providerMatchEvidence':{**first,'entries':[old_entry,_football_v9_copy.deepcopy(old_entry)]}}
+assert provider_evidence(repeated_store,[],t1)['entries']==[]
+assert provider_evidence(repeated_store,[entry],t1)['entries'][0]['firstSeen']==t1.isoformat()
+corrupt_store=_football_v9_copy.deepcopy(previous)
+corrupt_store['providerMatchEvidence']['entries'][0]['candidates'][0]['provider']='wrong-provider'
+assert provider_evidence(corrupt_store,[],t1)['entries']==[]
+assert provider_evidence(corrupt_store,[entry],t1)['entries'][0]['firstSeen']==t1.isoformat()
+assert provider_evidence(previous,[entry],t1)['entries'][0]['firstSeen']==t0.isoformat()
+print('PASS football persistent provider evidence rejects duplicate and inconsistent stored identities')
