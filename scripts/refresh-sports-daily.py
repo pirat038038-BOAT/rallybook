@@ -631,6 +631,7 @@ def badminton_duplicate_review(rows):
 BASKETBALL_FILL=runpy.run_path(str(ROOT/'scripts/basketball-field-recovery.py'))
 FOOTBALL_FILL=runpy.run_path(str(ROOT/'scripts/football-daily-field-recovery.py'))
 FOOTBALL_AUDIT=runpy.run_path(str(ROOT/'scripts/football-gap-audit.py'))['audit']
+FOOTBALL_QUEUE=runpy.run_path(str(ROOT/'scripts/football-recovery-queue.py'))
 def deduplicate(rows):
  # Merge only exact ordered participant names and exact kickoff, with compatible known gender.
  # League title translations cannot create an extra fixture for the same two teams.
@@ -1276,6 +1277,22 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    for r in read(p).get('matches',[]):
     if r.get('provider')=='ESPN':football_prior_dates.setdefault(r['id'],set()).add(date)
  results['football'],football_extra=football_future_rows(results['football'],days,today,football_prior_dates)
+ # Track gaps only from recent source observations, before deduplication.
+ # Missing boards and retained stale rows cannot resolve existing queue items.
+ queue_path=ROOT/'data/football-metadata-recovery-queue.json'
+ queue_now=dt.datetime.now(TZ)
+ queue_rows=[]
+ for row in results['football']:
+  stamp=FOOTBALL_FILL['instant'](row.get('checkedAt'))
+  if stamp and dt.timedelta(0)<=queue_now-stamp<=dt.timedelta(hours=1):queue_rows.append(row)
+ try:
+  queue_prior=read(queue_path) if queue_path.exists() else {'schema':1,'items':{}}
+  queue=FOOTBALL_QUEUE['reconcile'](queue_rows,queue_prior,queue_now.isoformat())
+  FOOTBALL_QUEUE['save_atomic'](queue_path,queue)
+  football_queue_health={'status':'updated','checkedAt':queue['checkedAt'],**queue['summary'],'recentInputRows':len(queue_rows)}
+ except (OSError,ValueError,TypeError,KeyError,AttributeError) as exc:
+  # Do not replace a malformed queue with an empty queue or block other sports.
+  football_queue_health={'status':'unavailable','errorType':type(exc).__name__}
  # Optional providers have already completed in their independent workers.
  try:badminton_calendar=read(BADMINTONAPI['CALENDAR'])
  except (OSError,ValueError):badminton_calendar={}
@@ -1370,6 +1387,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
   if sport=='football':
    state['sports'][sport]['connectionStatus']=available.get(today.isoformat(),{}).get('connectionStatus','unavailable')
    if today in days:state['sports'][sport]['coverage']=read(OUT/'football'/(today.isoformat()+'.json.gz')).get('coverage',doc['coverage'])
+   state['sports'][sport]['metadataRecoveryQueue']=football_queue_health
    state['sports'][sport]['publicAiScoreCooldown']=badminton_public_cooldown_update(old.get('publicAiScoreCooldown'),reports[sport],now)
    state['sports'][sport]['upcomingEspnObservations']=football_upcoming_observations(old.get('upcomingEspnObservations'),reports[sport],today,checked)
    if football_sample_day is not None:state['sports'][sport]['rotatingUpcomingBoard']={'date':football_sample_day.isoformat(),'horizonDays':120,'policy':'one_existing_espn_scoreboard_slot','missingBoardDemand':football_missing_boards.get(football_sample_day,0),'unresolvedSourceDemand':football_demand.get(football_sample_day,0)}
