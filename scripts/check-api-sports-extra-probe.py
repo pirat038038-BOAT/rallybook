@@ -575,6 +575,25 @@ with tempfile.TemporaryDirectory() as tmp:
    try:M['fetch_basketball_games'](today,{'requests':0},t.date().isoformat())
    except M['Stop'] as e:assert str(e)=='http_429'
    assert cool.read_bytes()==prior
+# Date-specific failures may use an existing reservation for independent
+# league catalogue discovery, but unknown/account/quota failures must stop.
+cg=M['basketball_cooldown_catalogue'].__globals__;catalogue_calls=[]
+def catalogue_fetch(sport,path,params,report,day):
+ catalogue_calls.append((sport,path,params));report['requests']+=1
+ return [{'id':8}]
+catalogue={'due':lambda d,stamp:True,'publish':lambda d,rows,stamp:{'leagues':len(rows)}}
+with _patch.dict(cg,{'now':lambda:t,'fetch':catalogue_fetch}):
+ for issue in (None,'provider_error_key','provider_error_requests','provider_error_multiple_or_unknown','response_not_list'):
+  report={'requests':0}
+  bad={today:{**entry,'issue':issue},tomorrow:{**entry,'issue':'provider_error_date'}}
+  assert not M['basketball_cooldown_catalogue'](bad,report,t.date().isoformat(),catalogue)
+  assert report['requests']==0
+ report={'requests':0}
+ blocked={today:{**entry,'issue':'provider_error_date'},tomorrow:{**entry,'issue':'provider_error_timezone'}}
+ assert M['basketball_cooldown_catalogue'](blocked,report,t.date().isoformat(),catalogue)
+ assert report['requests']==1 and report['status']=='league_catalogue_during_games_cooldown'
+ assert catalogue_calls==[('basketball','/leagues',{})]
+ assert not M['basketball_cooldown_catalogue'](blocked,{'requests':0},t.date().isoformat(),{**catalogue,'due':lambda d,stamp:False})
 assert M['CAP']==2 and M['PUBLIC_DAY_CAP']==48
 print('PASS basketball date-scoped invalid games backoff, alternate date selection, midnight expiry and quota isolation')
 
