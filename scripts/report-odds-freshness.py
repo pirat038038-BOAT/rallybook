@@ -172,7 +172,10 @@ def tennis_source_gap_audit(missing_ids,day,now,attempt):
   saved=rolling.get(mid)
   saved_stamp=instant(saved.get('checkedAt')) if isinstance(saved,dict) else None
   if saved_stamp and 0<=(now-saved_stamp).total_seconds()<=3600 and (not stamp or saved_stamp>=stamp):
-   row=saved;stamp=saved_stamp
+   if stamp==saved_stamp and any(row.get(k)!=saved.get(k) for k in ('outcome','category','status','identityReason')):
+    row={'outcome':'conflicting_attempt','category':'unknown','status':'unknown','checkedAt':saved_stamp.isoformat()}
+   else:row=saved
+   stamp=saved_stamp
   category='unknown';reason='no_recent_fixture_attempt'
   if isinstance(row,dict):
    if stamp and 0<=(now-stamp).total_seconds()<=3600:
