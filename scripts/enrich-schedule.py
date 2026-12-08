@@ -33,12 +33,16 @@ def parse_event_summary(heading,gender):
  # Restrict extraction to the edition header's adjacent metadata blocks.
  # A missing summary never authorizes reading prize tables or match payouts.
  expected='women' if gender=='women' else 'men'
- candidates=[]
+ candidates=[];labelled_prizes=[];gender_conflict=False
  for node in heading.xpath('following-sibling::*[position()<=3]'):
   if node.tag not in ('div','p','span') or node.xpath('.//table|.//h1|.//h2|.//h3'):break
   line=text(node).strip()
   if len(line)>250:break
+  if re.fullmatch(r'(?:total prize money|total purse)\s*:\s*[^<>]{1,80}',line,re.I) and ',' not in re.sub(r'(?<=\d),(?=\d{3}\b)','',line):
+   parsed=parse_event_fields(re.sub(r'^total purse\s*:', 'total prize money:',line,flags=re.I))
+   if parsed.get('prize') and parsed.get('currency'):labelled_prizes.append((parsed['prize'],parsed['currency']))
   for summary in re.findall(r'\(([^()]*)\)',line):
+   if re.search(r',\s*'+('men' if expected=='women' else 'women')+r'\s*$',summary,re.I):gender_conflict=True
    if not re.search(r',\s*'+expected+r'\s*$',summary,re.I):continue
    candidates.append(parse_event_fields(summary))
  # Reject conflicting values independently. A missing value is not a conflict.
@@ -48,6 +52,7 @@ def parse_event_summary(heading,gender):
    values={r[field] for r in candidates if r.get(field)}
    out[field]=next(iter(values)) if len(values)==1 else None
   prizes={(r['prize'],r['currency']) for r in candidates if r.get('prize') and r.get('currency')}
+  if not gender_conflict:prizes.update(labelled_prizes)
   if len(prizes)==1:out['prize'],out['currency']=next(iter(prizes))
   return out
  # Legacy unparenthesized summaries must still be a bounded adjacent
@@ -77,7 +82,7 @@ def fetch(url,kind,refresh=False):
  if path.exists() and not refresh:
   try:
    cached=json.loads(path.read_text())
-   if (kind=='event' and cached.get('title') and cached.get('parserVersion',0)>=8) or (kind=='player' and cached.get('name') and (cached.get('countryName') or cached.get('parserVersion',0)>=2)):return cached
+   if (kind=='event' and cached.get('title') and cached.get('parserVersion',0)>=9) or (kind=='player' and cached.get('name') and (cached.get('countryName') or cached.get('parserVersion',0)>=2)):return cached
   except (OSError,ValueError):pass
  try:
   fetch_url=url
@@ -91,7 +96,7 @@ def fetch(url,kind,refresh=False):
    if kind!='event' or '?' in url:raise
    fetch_url=url+'?type=double'
    body=read(fetch_url)
-  doc=html.fromstring(body);result={'url':url,'source':fetch_url,'parserVersion':8,'sourceCheckedAt':dt.datetime.now(dt.timezone.utc).isoformat()}
+  doc=html.fromstring(body);result={'url':url,'source':fetch_url,'parserVersion':9,'sourceCheckedAt':dt.datetime.now(dt.timezone.utc).isoformat()}
   if kind=='event':
    h=doc.xpath('//h1')
    if not h:raise ValueError('Tournament metadata page has no verified heading')

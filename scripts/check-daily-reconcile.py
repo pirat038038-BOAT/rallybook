@@ -1209,3 +1209,18 @@ fixture=saturated_round_doc()
 report=E['hourly_metadata']([fixture],round_now,limit=3,fetcher=round_fetch,overrides={},retained=({},{}))
 assert report['roundOnlyReserved']==0 and report['roundOnlySelected']==0 and len(report['attempts'])==3
 print('PASS: bounded current round recovery reservation, saturated budget, cooldown and small-batch guards.')
+
+# A separately labelled total purse is admissible only beside an exact
+# gender-confirmed edition summary, and never overrides a conflicting amount.
+purse=lambda markup:parse_summary(summary_doc(markup),'women')
+assert purse('<p>(clay, women)</p><div>Total prize money: USD 25,000</div>')=={'surface':'CLAY','venue':None,'prize':25000.0,'currency':'USD'}
+assert purse('<p>Total purse: 25,000 EUR</p><span>(hard, women)</span>')['currency']=='EUR'
+assert 'prize' not in purse('<p>(clay, women)</p><div>Winner prize: USD 25,000</div>')
+assert 'prize' not in purse('<p>(clay, women)</p><div>USD 25,000</div>')
+assert 'prize' not in purse('<p>(clay, women)</p><div>Total purse: 25,000 EUR, winner bonus</div>')
+assert 'prize' not in purse('<p>(clay, men)</p><div>Total purse: 25,000 EUR</div>')
+assert 'prize' not in purse('<p>(clay, women)</p><p>(hard, men)</p><div>Total purse: 25,000 EUR</div>')
+assert 'prize' not in purse('<p>(15,000 $, clay, women)</p><div>Total purse: 25,000 EUR</div>')
+assert 'prize' not in purse('<p>(clay, women)</p><div><table><tr><td>Total purse: 25,000 EUR</td></tr></table></div>')
+assert 'prize' not in purse('<p>(clay, women)</p><h2>Draw</h2><div>Total purse: 25,000 EUR</div>')
+print('PASS: explicit adjacent edition total purse, amount/currency agreement and payout exclusion.')
