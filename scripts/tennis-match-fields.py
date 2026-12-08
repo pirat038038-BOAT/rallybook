@@ -1053,26 +1053,37 @@ def missing_start_review_queue(doc):
 
 
 def round_recovery_queue(doc):
-    """Distinguish fixtures lacking detail evidence from those lacking a round."""
-    seen=set();groups={};known=0
+    """Distinguish missing rounds from disputed identity or round evidence."""
+    observations=collections.defaultdict(set);groups={};known=0
+    def round_value(value):
+        return value.strip().upper() if isinstance(value,str) and value.strip().lower() not in ('','-','—','unknown','unconfirmed','n/a','none') else None
     for row in doc['matches']:
-        if row[0] in seen:continue
-        seen.add(row[0])
         proof=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
         detail=proof.get('matchFields') or {}
-        if any(isinstance(v,str) and v.strip().lower() not in ('','-','—','unknown','n/a','none') for v in (row[9],detail.get('round'))):
+        observations[row[0]].add((row[2],row[3],row[4],row[10],row[12],row[15],
+                                  round_value(row[9]),round_value(detail.get('round')),bool(detail)))
+    for mid,records in sorted(observations.items()):
+        identities={r[:6] for r in records}
+        rounds={v for r in records for v in r[6:8] if v is not None}
+        event=next(iter(identities))[0] if len(identities)==1 else 'unknown'
+        if len(identities)!=1:
+            lane='conflicting_fixture_identity'
+        elif len(rounds)>1:
+            lane='conflicting_round_evidence'
+        elif len(rounds)==1:
             known+=1;continue
-        lane='detail_without_round' if detail else 'no_retained_match_detail'
-        key=(lane,row[2])
-        group=groups.setdefault(key,{'lane':lane,'event':row[2],'matchIds':[]})
-        group['matchIds'].append(row[0])
+        else:
+            lane='detail_without_round' if any(r[8] for r in records) else 'no_retained_match_detail'
+        key=(lane,event)
+        group=groups.setdefault(key,{'lane':lane,'event':event,'matchIds':[]})
+        group['matchIds'].append(mid)
     rows=sorted(groups.values(),key=lambda g:(-len(g['matchIds']),g['lane'],g['event']))
     lanes=collections.Counter()
     for group in rows:
         group['affectedMatches']=len(group['matchIds'])
         lanes[group['lane']]+=group['affectedMatches']
-    return {'basis':'Unique daily fixture IDs; missing retained match detail does not establish a source failure or an unpublished round.',
-            'known':known,'missing':len(seen)-known,'byLane':dict(lanes),'groups':rows}
+    return {'basis':'Unique daily fixture IDs; conflicting identities or round values are excluded from known counts. Missing detail does not establish a source failure or unpublished round.',
+            'known':known,'missing':len(observations)-known,'byLane':dict(lanes),'groups':rows}
 
 
 def metadata_recovery_queue(doc):
@@ -1128,6 +1139,34 @@ def valid_daily_price(value):
     return type(value) in (int,float) and 1 < value < float('inf')
 
 
+def listing_price_evidence_audit(doc):
+    """Separate stored prices from last recorded source listing observations."""
+    rows=collections.defaultdict(set)
+    for row in doc.get('matches',[]):
+        if len(row)<16:continue
+        proof=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
+        def pair(values):
+            if not isinstance(values,list) or len(values)!=2:return None
+            return tuple(v if valid_daily_price(v) else None for v in values)
+        rows[row[0]].add((row[2],row[3],row[4],row[10],row[15],row[1],row[11],row[12],row[5],
+                          pair(row[8]),pair(proof.get('freshPrices'))))
+    counts={'total':len(rows),'storedPair':0,'listingPair':0,'listingPartial':0,'listingEmpty':0,
+            'listingUnknown':0,'storedPairWithoutListingPair':0,'conflictingDuplicate':0}
+    for items in rows.values():
+        if len(items)!=1:
+            counts['conflictingDuplicate']+=1
+            continue
+        _,_,_,_,_,_,_,_,_,stored,listing=next(iter(items))
+        complete=stored is not None and all(v is not None for v in stored)
+        observed=0 if listing is None else sum(v is not None for v in listing)
+        counts['storedPair']+=int(complete)
+        counts['listingUnknown' if listing is None else 'listingPair' if observed==2 else 'listingPartial' if observed==1 else 'listingEmpty']+=1
+        counts['storedPairWithoutListingPair']+=int(complete and observed!=2)
+    total=counts['total']
+    counts['storedPairPct']=round(100*counts['storedPair']/total,2) if total else None
+    counts['listingPairPct']=round(100*counts['listingPair']/total,2) if total else None
+    return counts
+
 def daily_price_recovery_queue(doc):
     """Audit unique daily IDs without treating repeated or disputed rows as new fixtures."""
     observations=collections.defaultdict(set)
@@ -1143,7 +1182,7 @@ def daily_price_recovery_queue(doc):
         # Normalise only valid decimal values; invalid values remain missing.
         signature=tuple(value if valid_daily_price(value) else None for value in values) if isinstance(values,list) and len(values)==2 else ()
         observations[row[0]].add((row[5] or 'unknown',row[2],reason,
-                                 row[3],row[4],row[1],row[12],signature,row[11]))
+                                 row[3],row[4],row[1],row[12],signature,row[11],row[10],row[15]))
     by_status={}
     by_start={}
     by_reason=collections.Counter()
@@ -1154,7 +1193,7 @@ def daily_price_recovery_queue(doc):
             status,event,reason='unknown','unknown','conflicting_duplicate'
             lane='conflicting_duplicate'
         else:
-            status,event,reason,_,_,clock,_,_,basis=next(iter(records))
+            status,event,reason,_,_,clock,_,_,basis,_,_=next(iter(records))
             lane='confirmed_start' if basis=='Thailand' and isinstance(clock,str) and re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',clock) else 'unverified_start'
         tally=by_status.setdefault(status,{'total':0,'known':0,'missing':0})
         tally['total']+=1
@@ -1185,6 +1224,8 @@ def daily_price_recovery_queue(doc):
             'minimumAdditionalPairsOutsideConfirmedStart':max(0,target-known-timed_missing),
             'timeScenarioBasis':'Arithmetic upper bound if every missing confirmed-start fixture gains a valid pair; not a forecast or guarantee.',
             'byStatus':by_status,'scheduledFixtures':dict(active),'byReason':dict(by_reason),
+            'listingEvidence':listing_price_evidence_audit(doc),
+            'listingEvidenceBasis':'Last recorded source listing A/B, not a verified current bookmaker quote; separate from retained display prices. Conflicting duplicates stay in the denominator.',
             'groups':sorted(groups.values(),key=lambda g:(-len(g['matchIds']),g['status'],g['event'],g['reason']))}
 
 
