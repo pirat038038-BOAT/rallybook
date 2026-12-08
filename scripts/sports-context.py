@@ -236,12 +236,30 @@ def score24_standings(payload,sport,slug,source,checked):
    rows.append({'teamId':str(team['id']),'name':team.get('name'),'rank':int(rank),'points':points,'wins':number(entry.get('winTotal')),'losses':number(entry.get('lossTotal')),'scope':table.get('leagueTableName') or entry.get('leagueTableName'),'league':entry.get('leagueTableName'),'season':entry.get('seasonName') or str(payload.get('season','')),'unit':'points' if points is not None else 'season_record','provider':'Scores24','source':source,'checkedAt':checked,'gender':{'male':'men','female':'women','M':'men','F':'women'}.get(team.get('gender')),'basis':'latest_verified_table','slug':team.get('slug'),'views':STATS['scores24'](entry,'football'if sport=='soccer'else sport),'recentMatches':STATS['recent'](entry.get('matches',[]))})
  return rows
 
-def unique_record(rows,team_id):
+def basketball_unique_standing(records):
+ # A repeated alias/team ID is usable only when its complete standing
+ # evidence agrees. Never choose one of conflicting group/season records.
+ if not records or any(not isinstance(r,dict) for r in records):return None
+ fields=('teamId','rank','scope','season','seasonId','seasonYear','gender','provider','source','basis','points','wins','losses','draws','played','views')
+ signatures={json.dumps([r.get(k) for k in fields],sort_keys=True) for r in records}
+ if len(signatures)!=1:return None
+ # Identical standing values may have different observation times.
+ # Retain the newest actual observation, rather than inventing freshness.
+ def observed(r):
+  try:
+   t=dt.datetime.fromisoformat(r['checkedAt'].replace('Z','+00:00'))
+   return t if t.tzinfo is not None and t<=dt.datetime.now(dt.timezone.utc) else None
+  except (KeyError,TypeError,ValueError,AttributeError):return None
+ checked=[(observed(r),r) for r in records]
+ if any(t is None for t,r in checked):return None
+ return max(checked,key=lambda x:x[0])[1]
+
+def unique_record(rows,team_id,sport=None):
  records=[r for r in rows if r['teamId']==str(team_id)]
  if not records:return None
  unique={(r['rank'],r.get('points'),r.get('scope'),r.get('season'))for r in records}
- if any(r.get('basketballStanding') is True for r in records):
-  unique={(r['rank'],r.get('scope'),r.get('season'),r.get('gender'),r.get('wins'),r.get('losses'),json.dumps(r.get('views',{}).get('overall',{}),sort_keys=True)) for r in records}
+ if sport=='basketball' or any(r.get('basketballStanding') is True for r in records):
+  return basketball_unique_standing(records)
  elif any(r.get('volleyballStanding') is True for r in records):
   unique={(r['rank'],r.get('points'),r.get('scope'),r.get('season'),r.get('wins'),r.get('losses'),r.get('gender')) for r in records}
  return records[0] if len(unique)==1 else None
@@ -450,7 +468,7 @@ def apply(row,state,sport=None):
   if table.get('notApplicable'):row['standingsNote']='รายการนี้ไม่มีตารางอันดับลีกจากต้นทาง'
   if ctx.get('provider')!=row.get('provider') and league(ctx.get('leagueName'))!=league(row.get('competition')):continue
   for i,team_id in enumerate(ctx.get('teamIds',[])):
-   r=unique_record(table.get('rows',[]),team_id)
+   r=unique_record(table.get('rows',[]),team_id,sport)
    if r and row.get('gender') and record_gender(r) and row['gender']!=record_gender(r):r=None
    if r and (not ranks[i] or r['checkedAt']>=ranks[i].get('checkedAt','')):
     if not (sport=='basketball' and basketball_preserve_complete_standing(ranks[i],r) or sport=='volleyball' and volleyball_preserve_complete_standing(ranks[i],r)):ranks[i]=r
@@ -471,7 +489,11 @@ def apply(row,state,sport=None):
    indices[index_key]=index
   pair=[]
   for name in [row['a'],row['b']]:
-   choices=indices[index_key].get(alias(name),[]);unique={(r['teamId'],r['rank'],r.get('scope'),r.get('season'))for r in choices};pair.append(choices[0] if len(unique)==1 else None)
+   choices=indices[index_key].get(alias(name),[])
+   if sport=='basketball':
+    pair.append(basketball_unique_standing(choices))
+   else:
+    unique={(r['teamId'],r['rank'],r.get('scope'),r.get('season'))for r in choices};pair.append(choices[0] if len(unique)==1 else None)
   if all(pair) and pair[0]['teamId']!=pair[1]['teamId']:candidates.append((table.get('provider')!=row.get('provider'),table.get('provider')!='ESPN',pair))
  if candidates:
   pair=sorted(candidates,key=lambda c:c[:2])[0][2]
