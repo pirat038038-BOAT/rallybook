@@ -180,5 +180,33 @@
     "surface": "HARD",
     "venue": "O",
     "reviewedOn": "2026-12-05"
+  },
+  {
+    "title": "M15 Lima",
+    "level": "ITF M15",
+    "gender": "men",
+    "startDate": "2026-12-07",
+    "endDate": "2026-12-13",
+    "officialId": "M-ITF-PER-2026-002",
+    "source": "https://www.world.tennis/en/tournament/m15-lima/per/2026/m-itf-per-2026-002/",
+    "prize": 15000,
+    "currency": "USD",
+    "surface": "CLAY",
+    "venue": "O",
+    "reviewedOn": "2026-12-08"
+  },
+  {
+    "title": "M15 Sharm El Sheikh",
+    "level": "ITF M15",
+    "gender": "men",
+    "startDate": "2026-12-07",
+    "endDate": "2026-12-13",
+    "officialId": "M-ITF-EGY-2026-036",
+    "source": "https://www.world.tennis/en/tournament/m15-sharm-elsheikh/egy/2026/m-itf-egy-2026-036/",
+    "prize": 15000,
+    "currency": "USD",
+    "surface": "HARD",
+    "venue": "O",
+    "reviewedOn": "2026-12-08"
   }
 ]
