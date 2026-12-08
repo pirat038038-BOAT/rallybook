@@ -30,4 +30,15 @@ class Retention(unittest.TestCase):
         self.row["matchMetadata"]["regulationHalves"]={"new":True}
         self.assertFalse(retain(self.row,self.prior))
         self.assertEqual(self.row["matchMetadata"]["regulationHalves"],{"new":True})
+class Projection(unittest.TestCase):
+    def test_exact_daily_binding(self):
+        project=runpy.run_path(str(Path(__file__).with_name("team-match-form.py")))["football_daily_halves"]
+        row=fixture()
+        hist=copy.deepcopy(row)
+        hist["matchMetadata"]["regulationHalves"]={"basis":"ESPN explicit period IDs, regulation final","periods":[1,2],"scores":[[1,1],[0,1]]}
+        self.assertEqual(project(row,hist)["scores"],[[1,1],[0,1]])
+        self.assertIsNone(project({**row,"aId":"3"},hist))
+        self.assertIsNone(project({**row,"score":["3","1"]},hist))
+        self.assertIsNone(project(row,{**hist,"sourceConflicts":True}))
+
 if __name__=="__main__":unittest.main()
