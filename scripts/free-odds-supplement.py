@@ -1221,18 +1221,70 @@ def football_provider_match_evidence(previous,catalog,stamp):
  ordered=sorted(retained.values(),key=lambda e:(e['state']!='observed_current_board',-instant(e['lastSeen']).timestamp(),e['sourceMatchId']))
  return {'mode':'provider_identity_evidence_only','entries':ordered[:1000],'truncated':len(ordered)>1000,'automaticMerge':False}
 
+def football_memory_backup_path(path):
+ return path.with_name(path.stem+'.last-good.json')
+
+def football_memory_backup(previous_path,mapping_doc,stamp):
+ # A compact, bounded recovery snapshot, never a replacement live board.
+ # Commit only after all three stages succeeded; failed runs cannot rotate it.
+ health=mapping_doc['recoveryMemoryHealth']
+ if set(health['stages'].values())!={'ok'}:
+  health['backupWrite']='skipped_failed_stage';return
+ snapshot={'schemaVersion':1,'sport':'football','checkedAt':stamp.isoformat(),
+  'sourceCatalog':[e for e in mapping_doc['sourceCatalog'] if isinstance(e,dict) and e.get('state')=='supplemental'],
+  **{key:mapping_doc[key] for key in ('automaticRecoveryInbox','identityEvidence','providerMatchEvidence')}}
+ # Do not retain quote payloads or arbitrary catalog fields.
+ fields=('sourceMatchId','home','away','league','kickoffUtc','state','supplementalId','sourceContext')
+ snapshot['sourceCatalog']=[{k:e[k] for k in fields if k in e} for e in snapshot['sourceCatalog']]
+ try:
+  if len(json.dumps(snapshot,ensure_ascii=False,separators=(',',':')).encode())>4*1024*1024:
+   health['backupWrite']='size_limit';return
+  save(football_memory_backup_path(previous_path),snapshot)
+  health['backupWrite']='saved'
+ except (OSError,ValueError,TypeError,OverflowError):
+  health['backupWrite']='failed'
+
+def football_read_memory_backup(path,current,stamp):
+ # Backup can be older than a rejected source ID. Never replay absent
+ # supplemental IDs from it. Only an exact returning unavailable identity
+ # may inherit a candidate, using the existing inbox validation contract.
+ backup=football_memory_backup_path(path)
+ if not backup.exists():return {},'missing'
+ try:
+  if backup.stat().st_size>4*1024*1024:raise ValueError('backup size')
+  d=read(backup,{})
+  if not isinstance(d,dict) or d.get('schemaVersion')!=1 or d.get('sport')!='football':raise ValueError('backup schema')
+  t=instant(d.get('checkedAt'))
+  if not t or t>stamp:raise ValueError('backup time')
+  if stamp-t>dt.timedelta(hours=48):return {},'expired'
+  if not all(isinstance(d.get(k),list) for k in ('sourceCatalog','automaticRecoveryInbox')) or not all(isinstance(d.get(k),dict) and isinstance(d[k].get('entries'),list) for k in ('identityEvidence','providerMatchEvidence')):raise ValueError('backup shape')
+  rows=current.get('sourceCatalog',[])
+  if not isinstance(rows,list):raise ValueError('current shape')
+  returning={e['sourceMatchId'] for e in rows if isinstance(e,dict) and isinstance(e.get('sourceMatchId'),str) and e.get('state')=='unmatched' and e.get('reason')=='primary_board_unavailable'}
+  observed={e['sourceMatchId'] for e in rows if isinstance(e,dict) and isinstance(e.get('sourceMatchId'),str) and e.get('state')=='review_only'}
+  # The name store is evidence-only; provider candidates still must be
+  # re-observed and revalidated. No historical data is published from backup.
+  for k in ('sourceCatalog','automaticRecoveryInbox'):
+   d[k]=[e for e in d[k] if isinstance(e,dict) and isinstance(e.get('sourceMatchId'),str) and e['sourceMatchId'] in returning]
+  d['providerMatchEvidence']={**d['providerMatchEvidence'],'entries':[e for e in d['providerMatchEvidence']['entries'] if isinstance(e,dict) and isinstance(e.get('sourceMatchId'),str) and e['sourceMatchId'] in observed]}
+  return d,'loaded'
+ except (OSError,EOFError,ValueError,TypeError,KeyError,AttributeError,OverflowError):
+  return {},'unavailable'
+
 def football_refresh_recovery_memory(previous_path,mapping_doc,sources,links,stamp):
  # Independent evidence stores: failure in a later stage must never erase
  # a successfully rebuilt inbox or prevent the other stages from running.
  errors=(OSError,EOFError,ValueError,TypeError,KeyError,AttributeError,OverflowError)
- health={'previousStore':'missing','stages':{}}
+ health={'previousStore':'missing','stages':{},'backupRead':'not_needed'}
  try:
   previous=read(previous_path,{})
   if previous_path.exists():
-   if not isinstance(previous,dict) or previous.get('sport')!='football':raise ValueError('invalid football memory')
+   if not isinstance(previous,dict) or previous.get('sport')!='football' or not isinstance(previous.get('sourceCatalog'),list):raise ValueError('invalid football memory')
    health['previousStore']='loaded'
  except errors:
   previous={};health['previousStore']='unavailable'
+ if health['previousStore']!='loaded':
+  previous,health['backupRead']=football_read_memory_backup(previous_path,mapping_doc,stamp)
  stages=(
   ('automaticRecoveryInbox',lambda:football_recovery_inbox(previous,mapping_doc,stamp),[]),
   ('identityEvidence',lambda:football_identity_evidence(previous,sources,links,stamp),{'mode':'verified_mapping_evidence_only','entries':[]}),
@@ -1255,6 +1307,8 @@ def football_recovery_memory_health(doc):
  states=raw.get('stages',{})
  if not isinstance(states,dict):states={}
  return {'previousStore':previous if previous in ('loaded','missing','unavailable') else 'not_reported',
+  'backupRead':raw.get('backupRead') if raw.get('backupRead') in ('not_needed','loaded','missing','expired','unavailable') else 'not_reported',
+  'backupWrite':raw.get('backupWrite') if raw.get('backupWrite') in ('saved','failed','size_limit','skipped_failed_stage') else 'not_reported',
   'stages':{key:states.get(key) if states.get(key) in ('ok','failed') else 'not_reported' for key in ('automaticRecoveryInbox','identityEvidence','providerMatchEvidence')}}
 
 def football_provider_match_summary(doc):
@@ -2249,7 +2303,9 @@ def import_board(payload,sport,stamp,dist=D):
    # The existing mapping file is already persisted by the refresh workflow.
    # Retain absent supplemental candidates even when the new board overwrites
    # sourceCatalog; do not mix them into the current board's coverage.
-   football_refresh_recovery_memory(ROOT/'data'/'moviodds-mapping'/'football.json',mapping_doc,valid,links,stamp)
+   memory_path=ROOT/'data'/'moviodds-mapping'/'football.json'
+   football_refresh_recovery_memory(memory_path,mapping_doc,valid,links,stamp)
+   football_memory_backup(memory_path,mapping_doc,stamp)
   save(ROOT/'data'/'moviodds-mapping'/(sport+'.json'),mapping_doc)
  if sport=='football':
   counts['rawSourceMatches']=len(payload['matches'])
