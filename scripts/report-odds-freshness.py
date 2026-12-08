@@ -158,10 +158,21 @@ def tennis_market_recovery(fixture,records,ids,now,archive_present):
  markets=('moneyline','totals','setHandicap','gameHandicap','oddEven')
  states={mid:set() for mid in ids}
  disciplines={mid:set() for mid in ids}
+ categories={mid:set() for mid in ids}
+ events=fixture.get('events') or {}
+ if not isinstance(events,dict):events={}
  for row in fixture.get('matches',[]):
   if not isinstance(row,list) or len(row)<11 or not valid_id(row[0]) or row[0] not in ids:continue
   states[row[0]].add(str(row[5] or 'unknown'))
   disciplines[row[0]].add(str(row[10] or 'unknown'))
+  event=events.get(row[2],{}) if isinstance(row[2],str) else {}
+  if not isinstance(event,dict):event={}
+  level=event.get('level')
+  level=level.strip() if isinstance(level,str) and level.strip() else 'unknown'
+  gender=row[15] if len(row)>15 else None
+  gender=gender if gender in ('men','women','mixed') else 'unknown'
+  draw=row[10] if row[10] in ('singles','doubles') else 'unknown'
+  categories[row[0]].add((level,gender,draw))
  def buckets(mapping):
   result={}
   for mid,v in mapping.items():
@@ -169,6 +180,10 @@ def tennis_market_recovery(fixture,records,ids,now,archive_present):
    result.setdefault(k,set()).add(mid)
   return result
  groups_by_status=buckets(states);groups_by_discipline=buckets(disciplines)
+ category_groups={}
+ for mid,scopes in categories.items():
+  scope=next(iter(scopes)) if len(scopes)==1 else ('conflicting','unknown','unknown') if scopes else ('unknown','unknown','unknown')
+  category_groups.setdefault(scope,set()).add(mid)
  result={}
  for market in markets:
   values=[]
@@ -190,6 +205,9 @@ def tennis_market_recovery(fixture,records,ids,now,archive_present):
    n=len(subset);c=len(subset&fresh)
    return {'matches':n,'completeFreshMatches':c,'coveragePct':round(100*c/n,2) if n else None,
            'shortfallMatches':max(0,(80*n+99)//100-c) if n else None}
+  def diagnostic(subset):
+   return {**metrics(subset),'shortfallTo90':max(0,(90*len(subset)+99)//100-len(subset&fresh)),
+           'gapReasons':{'noValidNamedObservation':len(subset-observed),'partialOrConflictingOnly':len(subset&(observed-recorded)),'completeButStale':len(subset&(recorded-fresh))}}
   # Provider/source is already part of the comparison dimensions. Count
   # fresh pairs by provider, not the number of quotes or bookmakers.
   providers={}
@@ -200,7 +218,8 @@ def tennis_market_recovery(fixture,records,ids,now,archive_present):
   result[market]={**metrics(ids),'status':'meets_target' if len(fresh)*100>=80*len(ids) else 'below_target',
     'gapReasons':{'noValidNamedObservation':len(ids-observed),'partialOrConflictingOnly':len(observed-recorded),'completeButStale':len(recorded-fresh)},
     'byStatus':{k:metrics(v) for k,v in sorted(groups_by_status.items())},
-    'byDiscipline':{k:metrics(v) for k,v in sorted(groups_by_discipline.items())},
+    'byDiscipline':{k:diagnostic(v) for k,v in sorted(groups_by_discipline.items())},
+    'byCategory':[{'level':k[0],'gender':k[1],'discipline':k[2],**diagnostic(v)} for k,v in sorted(category_groups.items(),key=lambda item:(-len(item[1]-fresh),item[0]))],
     'providers':{k:{'freshMatches':len(v),'exclusiveFreshMatches':len(v-set().union(*(other for name,other in providers.items() if name!=k)))} for k,v in sorted(providers.items())}}
  return result
 
