@@ -169,3 +169,16 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  assert(render.includes('selectedEvents=eventKey?new Set([eventKey]):null')&&render.includes("choose('','ทุกระดับ')"));
  console.log('PASS: tournament detail totals, formats, Thai time range, excluded cancelled kickoff and reset navigation');
 }
+
+{
+ const e={url:'https://www.tennisexplorer.com/proof/2026/wta-women/',title:'Proof W15',level:'ITF W15',gender:'women',prize:15000,currency:'USD',surface:'HARD',prizeSource:'https://example.test/purse?x=1&y=2',surfaceSource:'https://example.test/hard'};
+ const rows=[{id:'te-200',event:e,prices:[]},{id:'te-201',event:e,prices:[]},{id:'te-202',event:{...e,surface:'CLAY',surfaceSource:'https://example.test/clay'},prices:[]},{id:'te-203',event:{...e,surface:'GRASS',surfaceSource:'javascript:alert(1)',prizeSource:'javascript:alert(2)'},prices:[]}];
+ const g=api.levelTournamentDetails(rows,'ITF W15')[0];
+ assert.equal(g.surfaces.get('HARD'),2);assert.equal(g.surfaces.get('CLAY'),1);assert.equal(g.prizeSources.values().next().value.size,1);
+ const html=api.levelTournamentDetailsHTML(rows,'ITF W15');
+ for(const label of ['ฮาร์ดคอร์ต (พื้นแข็ง)','(2 แมตช์)','คอร์ตดิน','คอร์ตหญ้า','https://example.test/purse?x=1&amp;y=2','https://example.test/hard','https://example.test/clay','rel="noopener noreferrer"'])assert(html.includes(label),label);
+ assert(!html.includes('javascript:'));
+ assert.equal((html.match(/href="https:\/\/example.test\/purse/g)||[]).length,1);
+ assert.equal((html.match(/href="https:\/\/example.test\/hard/g)||[]).length,1);
+ console.log('PASS: separate court counts, original prize/court source links, deduplicated evidence and unsafe link rejection');
+}
