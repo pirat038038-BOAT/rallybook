@@ -313,6 +313,15 @@ def beta_fetch(sport,day,deadline=None,previous=None):
   report['pageCoveragePolicy']='loaded_pages_not_worldwide_fixture_coverage'
   report['followupPageOrder']=order
  if sport=='basketball':report['periodEvidence']=beta_basketball_period_evidence(basketball_observations)
- if sport=='volleyball':report['periodEvidence']=beta_volleyball_period_evidence(volleyball_observations)
+ if sport=='volleyball':
+  report['periodEvidence']=beta_volleyball_period_evidence(volleyball_observations)
+  # Count only retained, non-conflicting accepted events; raw provider
+  # gender fields and dynamic identifiers are not exported.
+  basis_counts={}
+  for row in rows.values():
+   basis=row.get('genderBasis') if row.get('gender') else 'missing'
+   if basis not in ('both_explicit_native_team_gender_fields','both_explicit_native_stage_tournament_gender_fields','missing'):basis='existing_league_classification'
+   basis_counts[basis]=basis_counts.get(basis,0)+1
+  report['genderEvidence']={'scope':'accepted_board_rows','rows':len(rows),'basisCounts':basis_counts,'missingRows':basis_counts.get('missing',0)}
  if sport in ('volleyball','basketball'):report['conflictingSourceIds']=len(conflicts)
  return list(rows.values()),report
