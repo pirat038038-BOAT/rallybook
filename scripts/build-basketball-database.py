@@ -38,6 +38,23 @@ CREATE TABLE league_coverage (
   complete_count INTEGER NOT NULL, gap_counts TEXT NOT NULL,
   PRIMARY KEY(day, competition, country, gender)
 );
+CREATE VIEW team_matches AS
+SELECT day, match_id, competition, country, gender, team_a AS team,
+       team_b AS opponent, 'A' AS side, status, score_json, winner_json
+FROM match WHERE team_a IS NOT NULL AND TRIM(team_a) <> ''
+UNION ALL
+SELECT day, match_id, competition, country, gender, team_b AS team,
+       team_a AS opponent, 'B' AS side, status, score_json, winner_json
+FROM match WHERE team_b IS NOT NULL AND TRIM(team_b) <> '';
+CREATE VIEW team_directory AS
+SELECT team, competition, country, gender, MIN(day) AS first_seen,
+       MAX(day) AS last_seen, COUNT(*) AS appearances,
+       SUM(CASE WHEN status='completed' THEN 1 ELSE 0 END) AS completed_appearances
+FROM team_matches GROUP BY team, competition, country, gender;
+CREATE VIEW league_directory AS
+SELECT competition, country, gender, MIN(day) AS first_seen,
+       MAX(day) AS last_seen, COUNT(*) AS fixture_count
+FROM match GROUP BY competition, country, gender;
 CREATE VIEW daily_coverage AS
 SELECT *, ROUND(100.0*complete_count/NULLIF(completed_count,0),2) AS complete_pct
 FROM board;
@@ -131,12 +148,14 @@ def build(dist, output, start=None, end=None, replace=False, *, reader=None, cla
         raise ValueError("output must not be inside canonical/source data")
     if output.suffix not in (".sqlite", ".sqlite3", ".db"):
         raise ValueError("output must be a SQLite filename")
+    previous_days=set()
     if output.exists():
         if not replace:
             raise FileExistsError("use --replace for a generated index")
         with closing(sqlite3.connect(output.as_uri()+"?mode=ro",uri=True)) as old:
             if old.execute("PRAGMA application_id").fetchone()[0]!=APP_ID:
                 raise ValueError("refusing to replace an unrelated database")
+            previous_days={r[0] for r in old.execute("SELECT day FROM board WHERE status='ok'")}
     if reader is None or classify is None:
         source=runpy.run_path(str(ROOT/"scripts/api-basketball-source-board.py"))
         if reader is None:
@@ -164,6 +183,9 @@ def build(dist, output, start=None, end=None, replace=False, *, reader=None, cla
         measured,fixtures,completed,complete,indexed=db.execute(
             "SELECT COUNT(*),SUM(fixture_count),SUM(completed_count),SUM(complete_count),SUM(indexed_count) FROM board WHERE status='ok'"
         ).fetchone()
+        current_days={r[0] for r in db.execute("SELECT day FROM board WHERE status='ok'")}
+        if previous_days-current_days:
+            raise ValueError("previous readable dates would disappear; previous index preserved")
         if not measured:
             raise ValueError("no readable canonical boards; previous index preserved")
         if db.execute("PRAGMA integrity_check").fetchone()[0]!="ok" or db.execute("PRAGMA foreign_key_check").fetchone():
