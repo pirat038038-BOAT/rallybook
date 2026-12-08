@@ -6,6 +6,8 @@ on:
       - 'scripts/report-basketball-recovery-health.py'
       - 'scripts/backfill-basketball-retained-results.py'
       - 'scripts/audit-basketball-canonical-coverage.py'
+      - 'scripts/basketball-daily-column-audit.cjs'
+      - 'scripts/check-sports-daily.cjs'
       - 'scripts/team-match-form.py'
       - 'scripts/sports-context.py'
       - 'scripts/check-sports-context.py'

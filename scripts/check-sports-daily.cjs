@@ -691,3 +691,11 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  assert(S.badmintonFreshPair({...qaRow,priceInfo:{...qaInfo,sides:[{price:1.8,bookmaker:'Book  A'},{price:2.1,bookmaker:'book a'}]}},qaNow));
  console.log('PASS: active daily badminton audit, per-game eligibility, zero denominator and strict price evidence');
 }
+
+// Independent aggregate audit of retained canonical rows; no provider requests.
+{
+ const A=require('./basketball-daily-column-audit.cjs');A.selfTest();
+ const day=A.bangkokDate(Date.now()),file='dist/sports-daily/basketball/'+day+'.json.gz';
+ if(fs.existsSync(file))console.log('BASKETBALL_DAILY_COLUMN_AUDIT '+JSON.stringify(A.read(day)));
+ else console.log('BASKETBALL_DAILY_COLUMN_AUDIT snapshot unavailable for '+day);
+}
