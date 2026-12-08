@@ -124,7 +124,8 @@ assert summary['completedRows']==3 and summary['candidateRows']==2 and summary['
 assert summary['candidateFieldShapes']=={'quarters':{'list':1},'scoresByPeriod':{'object':1}}
 assert summary['verifiedQuarterRows']==0 and summary['status']=='schema_review_only'
 assert 'id-a' not in str(summary) and 'secretField' not in str(summary) and 'scoreHome' not in str(summary)
-assert evidence({})['status']=='no_candidate_observed'
+assert evidence({})['status']=='no_completed_observations'
+assert evidence({'one':{'scoreHome':90}})['status']=='no_candidate_observed'
 # Test the actual fetch path with a single already-decoded synthetic page.
 calls=[]
 def beta_board_request(url):
