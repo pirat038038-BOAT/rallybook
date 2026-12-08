@@ -57,8 +57,13 @@ def run(day,dist,apply=False,now=None):
     can,cs=P['read_input'](M['read'],can_path,day,'matches')
     result={'date':day,'sourceInputStatus':ss,'canonicalInputStatus':cs,'dryRun':not apply,'saved':False}
     if ss!='ok' or cs!='ok':return result
+    queue,queue_status=B['read_conflict_queue'](dist,day)
+    result['conflictQueue']=B['conflict_queue_summary'](queue,queue_status)
+    if queue_status not in ('ok','missing'):
+        result['status']='conflict_queue_unavailable'
+        return result
     before=copy.deepcopy(can)
-    result.update(B['recover_retained_results'](can,src,now if now is not None else dt.datetime.now(dt.timezone.utc)))
+    result.update(B['recover_retained_results'](can,src,now if now is not None else dt.datetime.now(dt.timezone.utc),set(queue)))
     if result.get('status')=='ok':
         result['protectedFieldsVerified']=verified_delta(before,can,result['changes']) and result['changedFixtures']==len(result['changes'])
         if not result['protectedFieldsVerified']:
