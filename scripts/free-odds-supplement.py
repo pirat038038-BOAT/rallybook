@@ -2436,6 +2436,14 @@ def import_board(payload,sport,stamp,dist=D):
    memory_path=ROOT/'data'/'moviodds-mapping'/'football.json'
    football_refresh_recovery_memory(memory_path,mapping_doc,valid,links,stamp)
    football_memory_backup(memory_path,mapping_doc,stamp)
+  if sport=='volleyball':
+   memory_path=ROOT/'data'/'moviodds-mapping'/'volleyball.json'
+   try:
+    previous=read(memory_path,{})
+   except (OSError,ValueError,TypeError):
+    previous={}
+   memory=runpy.run_path(str(ROOT/'scripts/volleyball-verified-memory.py'))['volleyball_mapping_memory']
+   mapping_doc['mappingMemory']=memory(previous,valid,links,link_errors,stamp,instant,source_signature,fixture_signature)
   save(ROOT/'data'/'moviodds-mapping'/(sport+'.json'),mapping_doc)
  if sport=='football':
   counts['rawSourceMatches']=len(payload['matches'])
