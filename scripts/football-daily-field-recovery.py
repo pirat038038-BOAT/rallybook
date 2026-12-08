@@ -183,3 +183,34 @@ def recover_verified_competition_type(row,now=None):
         row.setdefault('fieldEvidence',{})['gender']={**p,'basis':'reviewed exact domestic league mapping','leagueCode':code}
         n+=1
     return n
+
+def retain_regulation_halves(row,prior,now=None):
+    """Preserve explicit verified halves across an exact completed ESPN refresh."""
+    now=now or dt.datetime.now(dt.timezone.utc)
+    if any(not isinstance(r,dict) or r.get('provider')!='ESPN' or r.get('status')!='completed' or r.get('sourceConflicts') or r.get('periodScoreConflict') or r.get('kickoffConfirmed') is False or r.get('supplemental') for r in (row,prior)):return False
+    mid=row.get('id')
+    if not isinstance(mid,str) or not re.fullmatch(r'espn-football-[1-9][0-9]*',mid) or any(row.get(k)!=prior.get(k) for k in ('id','date','start','aId','bId')):return False
+    ids=[str(row.get(k)) for k in ('aId','bId')]
+    if ids[0]==ids[1] or not all(re.fullmatch(r'[1-9][0-9]*',v) for v in ids):return False
+    start=instant(row.get('start'))
+    if not start or start.astimezone(TZ).date().isoformat()!=row.get('date'):return False
+    def final(r):
+        s=r.get('score')
+        return [int(v) for v in s] if isinstance(s,list) and len(s)==2 and all(re.fullmatch(r'[0-9]{1,3}',str(v)) for v in s) else None
+    ft=final(row)
+    if ft is None or ft!=final(prior):return False
+    old=prior.get('matchMetadata');new=row.get('matchMetadata')
+    if not all(isinstance(m,dict) and m.get('provider')=='ESPN' and m.get('eventId')==mid.removeprefix('espn-football-') and m.get('teamIds')==ids and m.get('start')==row['start'] and m.get('homeAwayVerified') is True for m in (old,new)):return False
+    h=old.get('regulationHalves')
+    if not isinstance(h,dict) or h.get('basis')!='ESPN explicit period IDs, regulation final' or h.get('periods')!=[1,2]:return False
+    sides=h.get('scores')
+    if not isinstance(sides,list) or len(sides)!=2 or not all(isinstance(p,list) and len(p)==2 and all(type(v) is int and 0<=v<=100 for v in p) for p in sides) or [sum(p) for p in sides]!=ft:return False
+    source=old.get('regulationHalvesSource',old.get('source'));checked=old.get('regulationHalvesCheckedAt',old.get('checkedAt'));at=instant(checked)
+    if not isinstance(source,str) or not source.startswith(('https://www.espn.com/','https://site.api.espn.com/')) or not at or not start<=at<=now:return False
+    if new.get('regulationHalves') is not None:
+        if new['regulationHalves']!=h:
+            row['periodScoreConflict']=True
+            new.pop('regulationHalves',None)
+        return False
+    new.update(regulationHalves=copy.deepcopy(h),regulationHalvesSource=source,regulationHalvesCheckedAt=checked)
+    return True
