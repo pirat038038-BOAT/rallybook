@@ -40,7 +40,7 @@ class Page(HTMLParser):
             if self.category and re.search(r'\bpts\b',value):
                 self.groups[self.category].append(value);self.rankLinks+=1
             self.link=None
-def parse(html,today):
+def parse(html,today,*,private_rows=False):
     if len(html.encode())>CAP:raise ValueError('size_limit')
     p=Page();p.feed(html);p.close()
     text=' '.join(' '.join(p.text).split())
@@ -52,7 +52,7 @@ def parse(html,today):
     if not p.groups:raise ScopeError('missing_category_headings',details)
     day=dt.datetime.strptime(next(iter(matches)),'%d %b %Y').date()
     if day>today:raise ValueError('future_date')
-    categories={}
+    categories={};private=[]
     for cat,rows in p.groups.items():
         seen=set();rejected=0
         for row in rows:
@@ -61,9 +61,15 @@ def parse(html,today):
             rank=int(m[1])
             if rank in seen:raise ValueError('duplicate_rank')
             seen.add(rank)
+            if private_rows:
+                private.append(dict(discipline=cat,displayedDate=day.isoformat(),referenceRank=rank,
+                                    referencePoints=int(m[2].replace(',','')),sourceRowLabel=row,
+                                    bwfId=None,participantBindingVerified=False))
         categories[cat]=dict(accepted=len(seen),rejected=rejected,displayedTop50Complete=seen==set(range(1,51)) and not rejected)
-    return dict(displayedDate=day.isoformat(),ageDays=(today-day).days,categories=categories,
+    result=dict(displayedDate=day.isoformat(),ageDays=(today-day).days,categories=categories,
                 accepted=sum(c['accepted'] for c in categories.values()),rejected=sum(c['rejected'] for c in categories.values()),targetPositions=250,scopeEvidence=details,allCategoriesObserved=set(p.groups)==set(CATS.values()))
+    if private_rows:result['rows']=sorted(private,key=lambda r:(r['discipline'],r['referenceRank']))
+    return result
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):return None
 def probe():

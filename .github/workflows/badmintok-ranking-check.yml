@@ -4,6 +4,7 @@ on:
     types: [opened, synchronize, reopened]
     paths:
       - 'scripts/badmintok-ranking-probe.py'
+      - 'scripts/badmintok-ranking-archive.py'
       - '.github/workflows/badmintok-ranking-check.yml'
   workflow_dispatch:
     inputs:
@@ -23,6 +24,7 @@ jobs:
           sparse-checkout: scripts
           persist-credentials: false
       - run: python3 scripts/badmintok-ranking-probe.py --self-test
+      - run: python3 scripts/badmintok-ranking-archive.py --self-test
       - name: One five-category public-page diagnostic
-        if: (github.event_name == 'workflow_dispatch' && inputs.live == true) || (github.event_name == 'pull_request' && (github.event.action == 'opened' || (github.event.action == 'synchronize' && github.event.before == 'ca300878f2783c005a4cdd4a62273b7dcf4eb62b')) && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'badminton-v78-category-source-discovery' && github.run_attempt == 1)
+        if: github.event_name == 'workflow_dispatch' && inputs.live == true
         run: python3 scripts/badmintok-ranking-probe.py --live
