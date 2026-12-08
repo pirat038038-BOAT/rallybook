@@ -290,3 +290,29 @@ with tempfile.TemporaryDirectory() as tmp:
  M['save'](folder/(d1+'.json.gz'),{'sport':'basketball','date':d1,'matches':[{'id':'pending','provider':'Betapilive','date':d1,'status':'scheduled','start':d1+'T12:00:00+07:00'}]})
  assert priority(jobs,today,folder,now,saved)==jobs
 print('PASS: measured basketball source shortfall retention, expiration, safe comparison and existing-slot priority')
+
+
+# Volleyball set schema discovery uses the existing board request only.
+evidence=E['beta_volleyball_period_evidence']
+summary=evidence({'private-id':{'sets':[{'home':25,'away':20}],'secret':'not published'},
+                  'two':{'setScores':{},'scoresBySet':{'1':25}},'three':{'scoreHome':3}})
+assert summary['completedRows']==3 and summary['candidateRows']==2 and summary['noCandidateRows']==1
+assert summary['candidateFieldShapes']=={'sets':{'list':1},'scoresBySet':{'object':1}}
+assert summary['verifiedSetRows']==0 and summary['status']=='schema_review_only'
+assert 'private-id' not in str(summary) and 'secret' not in str(summary)
+assert evidence({})['status']=='no_completed_observations'
+assert evidence({'one':{'scoreHome':3}})['status']=='no_candidate_observed'
+calls=[];G2['SOURCE_ERRORS']={}
+def vb_request(url):
+ calls.append(url);return b'page','2026-11-16T00:00:00+07:00'
+G2['request']=vb_request
+vb={'id':'vb-period-1','sportId':6,'slug':'alpha-beta','home':{'id':'a','title':'Alpha'},'away':{'id':'b','title':'Beta'},'startsAt':1794780000,'status':'finished','scoreHome':3,'scoreAway':1,'winner':1,'sets':[[25,20]]}
+vb2={**vb,'id':'vb-period-2','status':'scheduled'}
+vb3={k:v for k,v in {**vb,'id':'vb-period-3'}.items() if k!='sets'}
+G2['beta_extract']=lambda body,sport,day,page=1:{'pageCount':1,'gamesCount':3,'startIndex':0,'stages':[{'stage':{'title':'Example League'},'games':[vb,vb2,vb3]}]}
+rows,report=E['beta_fetch']('volleyball','2026-11-16')
+assert len(calls)==1 and len(rows)==3
+assert report['periodEvidence']['completedRows']==2 and report['periodEvidence']['candidateRows']==1
+assert report['periodEvidence']['verifiedSetRows']==0
+assert all(r['periodScores']==[[],[]] for r in rows)
+print('PASS: Betapilive volleyball set field evidence; no extra requests or unverified score projection')
