@@ -1309,3 +1309,19 @@ dated_prize={prize_url:[('2026-12-07','2026-12-13',prize_proof)]}
 assert E['local_metadata_for_day'](prize_url,'2026-12-08',{},dated_prize)==prize_proof
 assert E['local_metadata_for_day'](prize_url,'2026-12-14',{},dated_prize)=={}
 print('PASS: atomic prize provenance, timestamp, amount/currency conflicts, date bounds and recurring edition guard.')
+
+# Host labels are explicit edition-heading evidence, not inferred country codes.
+host_url='https://www.tennisexplorer.com/host-test/2026/wta-women/'
+host_event={'url':host_url,'gender':'women'}
+host_stamp='2026-12-08T10:00:00+07:00'
+host_observation={'url':host_url,'source':host_url,'title':'Host Test 2026 (Thailand)','hostName':'Thailand','sourceCheckedAt':host_stamp}
+host_evidence=E['explicit_host_evidence']
+assert host_evidence(host_event,host_observation)=={'hostName':'Thailand','hostSource':host_url,'hostCheckedAt':host_stamp}
+assert host_evidence(host_event,{**host_observation,'source':host_url+'?type=double'})['hostName']=='Thailand'
+for invalid in ({'title':'Host Test 2025 (Thailand)'},{'hostName':'France'},{'source':'https://example.org/'},{'sourceCheckedAt':'2026-12-08'},{'title':'Host Test 2026 (Doubles)','hostName':'Doubles'}):
+    assert host_evidence(host_event,{**host_observation,**invalid})=={}
+assert host_evidence({**host_event,'gender':'men'},host_observation)=={}
+assert host_evidence({**host_event,'eventIdentity':'unlinked_source_group'},host_observation)=={}
+utr_host=host_url.replace('/host-test/','/utr-test/')
+assert host_evidence({**host_event,'url':utr_host},{**host_observation,'url':utr_host,'source':utr_host})=={}
+print('PASS: explicit host label evidence, exact edition, heading year, provenance and recurring-series guards.')
