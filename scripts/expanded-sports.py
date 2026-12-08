@@ -93,7 +93,7 @@ def aiscore_extract(body,sport,checked):
  return rows,{'provider':'AiScore','status':'partial' if rejected else 'ok','events':len(rows),'listedMatches':len(data),'rejected':rejected,'source':AI+'/en/today-matches/'+sport,'checkedAt':checked,'coverage':'All fixtures in the public today list, not a worldwide guarantee'}
 def aiscore_fetch(sport):
  url=AI+'/en/today-matches/'+sport;body,checked=request(url);rows,report=aiscore_extract(body,sport,checked);report['sourceHash']=hashlib.sha256(body).hexdigest()
- if sport=='badminton':
+ if sport in ('badminton','football'):
   report['matches']=len(rows)
   if url in SOURCE_ERRORS:
    report['status']='partial';report['retainedObservation']=True
