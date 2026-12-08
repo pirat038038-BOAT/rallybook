@@ -59,5 +59,21 @@ class QueueTests(unittest.TestCase):
             save_atomic(path, reconcile([], self.initial, T2))
             self.assertEqual(list(Path(directory).iterdir()), [path])
 
+    def test_partial_cached_or_stale_board_cannot_resolve_gap(self):
+        from datetime import datetime
+        select=module["verified_observations"]
+        row=fixture(round="1",checkedAt="2026-12-09T00:00:00+00:00")
+        report={"provider":"ESPN","date":row["date"],"status":"ok"}
+        now=datetime.fromisoformat(T2)
+        self.assertEqual(select([row],[report],now),[row])
+        for reports in ([],[{**report,"status":"partial"}],
+                        [{**report,"retainedObservation":True}],
+                        [{**report,"status":"failed"}],
+                        [report,{**report,"status":"deferred"}]):
+            accepted=select([row],reports,now)
+            self.assertEqual(accepted,[])
+            self.assertEqual(reconcile(accepted,self.initial,T2)["items"],self.initial["items"])
+        self.assertEqual(select([{**row,"checkedAt":T1}],[report],now),[])
+
 if __name__ == "__main__":
     unittest.main()
