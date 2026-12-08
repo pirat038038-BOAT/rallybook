@@ -141,6 +141,36 @@ def self_test():
         r=batch(cal,ledger,match,target,live=True,key='synthetic-key',now=now,detail=fake)
         assert r['status']=='provider_or_request_guard_active' and r['requestsAttempted']==0
         assert len(calls)==2
+    with tempfile.TemporaryDirectory() as td:
+        cal,ledger,match,meta=[pathlib.Path(td)/name for name in ('calendar.sqlite','ledger.sqlite','matches.sqlite','metadata.sqlite')]
+        W['B']['initialize'](ledger)
+        rows=[dict(tournament_id=i,tournament_code=f'00000000-0000-4000-8000-{i:012d}',
+                   tournament_name='Synthetic Open',date_start='2026-12-07',date_end='2026-12-09')
+              for i in range(1,4)]
+        calstage['ingest'](cal,dict(status='success',data=dict(year=2026,tournaments=rows,total_tournaments=3)),2026,now,now)
+        metastage=runpy.run_path(str(ROOT/'badminton-parse-match-metadata.py'))
+        payload=dict(status='success',data={'MS':[dict(match_id=1,player_1_name='Synthetic A',player_2_name='Synthetic B',start_time='09:30',duration=45,status='Finished',court='Court 1')]})
+        calls=[]
+        def fake_meta(key,operation,code,date):
+            calls.append(code)
+            saved=matchstage['stage'](match,payload,code,date,now,now)
+            metadata=metastage['stage'](meta,payload,code,date,now,now)
+            return dict(status='candidate_shape_observed',requestsAttempted=1,privateStaging=saved,privateMetadata=metadata)
+        dry=batch(cal,ledger,match,target,now=now,detail=fake_meta,metadata_db=meta)
+        assert dry['status']=='dry_run_ready' and not calls and not meta.exists()
+        r=batch(cal,ledger,match,target,live=True,key='synthetic-key',now=now,limit=1,detail=fake_meta,metadata_db=meta)
+        assert r['status']=='batch_completed' and r['reservedCredits']==1 and r['requestsAttempted']==1
+        assert r['metadata']['stagedScopes']==1 and r['metadata']['insertedRows']==1
+        assert all(v==1 for v in r['metadata']['fieldPresentCounts'].values()) and len(calls)==1
+        assert 'Synthetic A' not in json.dumps(r) and '09:30' not in json.dumps(r)
+        def fail_meta(key,operation,code,date):
+            calls.append(code)
+            saved=matchstage['stage'](match,payload,code,date,now,now)
+            return dict(status='candidate_shape_observed',requestsAttempted=1,privateStaging=saved,privateMetadata={'status':'metadata_staging_failed','inserted':0})
+        r=batch(cal,ledger,match,target,live=True,key='synthetic-key',now=now,limit=2,detail=fail_meta,metadata_db=meta)
+        assert r['status']=='metadata_batch_stopped' and r['requestsAttempted']==1 and len(calls)==2
+        assert r['stagedScopes']==1 and r['metadata']['failedScopes']==1
+        assert r['coverageAfter']==66.67
     print('PASS: dry run, bounded guarded batch, checkpoint, cooldown and scope recovery')
 
 def main():
