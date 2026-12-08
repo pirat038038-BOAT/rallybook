@@ -194,6 +194,17 @@ def self_test():
     assert games('W.O.') is None and games('21-20 / 21-18') is None
     assert source_id('https://badmintonstatistics.net.evil.invalid/Player?playerid=101','/Player','playerid') is None
     assert 'Test A' not in json.dumps(report)
+    head='<tr>'+''.join('<th>'+v+'</th>' for v in TOURNAMENT_HEADER)+'</tr>'
+    def event(ident,dates='30/4/2026-3/5/2026',place='Synthetic City, Country',grade='International Series'):
+        return '<tr><td><a href="/Tournament?tournamentid='+ident+'">Synthetic Open</a></td><td>'+dates+'</td><td>'+place+'</td><td>'+grade+'</td></tr>'
+    catalog='<table>'+head+event('A')+event('A')+event('B',grade='')+event('C')+event('C',place='Conflicting Place')+event('D',dates='31/2/2026-3/3/2026')+event('E',dates='3/5/2026-30/4/2026')+'</table>'
+    report,rows=preview(catalog,'tournaments',BASE+'Tournament')
+    assert report['candidateRows']==2 and report['rejectedRows']==3
+    assert report['catalogFieldCounts']['grade']==1
+    assert rows[0]['dateFrom']=='2026-04-30' and rows[0]['dateTo']=='2026-05-03'
+    assert rows[1]['grade'] is None and not rows[0]['matchDateVerified']
+    assert not rows[0]['countryVerified'] and not rows[0]['venueVerified']
+    assert 'Synthetic City' not in json.dumps(report)
     print('PASS: source-specific table shape, member IDs, provisional ranks, score validation, no official publication')
 
 def main():
