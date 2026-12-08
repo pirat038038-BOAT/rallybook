@@ -26,7 +26,7 @@ def batch(calendar_db,ledger_db,match_db,target,*,limit=2,live=False,key='',now=
             raise ValueError('distinct_metadata_database_required')
     clock=now or dt.datetime.now(UTC)
     plan,tasks=P['plan'](calendar_db,ledger_db,target,clock,limit,
-                         match_db=match_db,missing_only=True)
+                         match_db=match_db,missing_only=True,metadata_db=metadata_db)
     report=dict(targetDate=target.isoformat(),mode='live_opt_in' if live else 'dry_run',
                 plannedRequests=len(tasks),requestsAttempted=0,reservedCredits=0,
                 stagedScopes=0,insertedCandidateRows=0,skippedNotDue=0,
@@ -34,7 +34,9 @@ def batch(calendar_db,ledger_db,match_db,target,*,limit=2,live=False,key='',now=
                 worldwideMatchCoveragePct=None,coverageBefore=None,coverageAfter=None,
                 status=plan['status'])
     if metadata_db is not None:
-        report.update(metadataRequested=True,metadataStagedScopes=0,insertedMetadataRows=0,metadataFieldsUnverified=True)
+        report.update(metadataRequested=True,metadataStagedScopes=0,insertedMetadataRows=0,metadataFieldsUnverified=True,
+                      missingMetadataScopes=plan.get('missingMetadataScopes'),
+                      plannedMetadataRecoveryScopes=plan.get('plannedMetadataRecoveryScopes',0))
     def emit():
         if checkpoint is not None:
             checkpoint(report)
@@ -154,6 +156,7 @@ def self_test():
             return dict(status='candidate_shape_observed',requestsAttempted=1,privateStaging=saved,privateMetadata=metadata)
         r=batch(cal,ledger,match,target,now=now,metadata_db=meta,detail=staged)
         assert r['status']=='dry_run_ready' and not meta.exists() and not calls
+        assert r['missingMetadataScopes']==1 and r['plannedMetadataRecoveryScopes']==0
         r=batch(cal,ledger,match,target,now=now,metadata_db=meta,live=True,key='synthetic-key',limit=1,detail=staged)
         assert r['status']=='batch_completed' and r['metadataStagedScopes']==1 and r['insertedMetadataRows']==1
         assert r['requestsAttempted']==1 and r['reservedCredits']==1 and len(calls)==1
@@ -166,6 +169,11 @@ def self_test():
         assert r['status']=='metadata_staging_failed' and r['stagedScopes']==1 and r['metadataStagedScopes']==0
         assert r['coverageAfter']==100 and r['reservedCredits']==1 and len(calls)==2
         assert 'synthetic-key' not in json.dumps(r)
+        # Core storage succeeded for the failed metadata scope. It must not
+        # disappear from future plans, but the existing due slot still applies.
+        r=batch(cal,ledger,match,target,now=now,metadata_db=meta,detail=staged,limit=4)
+        assert r['missingMetadataScopes']==2 and r['plannedMetadataRecoveryScopes']==1
+        assert r['requestsAttempted']==0 and len(calls)==2
         try:batch(cal,ledger,match,target,now=now,metadata_db=match)
         except ValueError:pass
         else:raise AssertionError('metadata archive path collision accepted')
