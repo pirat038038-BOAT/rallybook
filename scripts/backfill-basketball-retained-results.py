@@ -80,6 +80,14 @@ def run(day,dist,apply=False,now=None):
     receipts,receipt_status=B['read_recovery_receipts'](dist,day)
     audit=B['audit_recovery_receipts']
     result['crossRunIntegrity']={'before':audit(receipts,receipt_status,before['matches'],now),'newReceiptFields':0,'receiptInputStatus':receipt_status}
+    # Recovery requires an auditable prior state. Never write a new board
+    # when existing receipts cannot be read, or contain future verification.
+    if receipt_status not in ('ok','missing'):
+        result['status']='receipt_state_unavailable'
+        return result
+    if result['crossRunIntegrity']['before']['counts'].get('future_receipt_review',0):
+        result['status']='receipt_time_review'
+        return result
     result.update(B['recover_retained_results'](can,src,now,set(queue)))
     if result.get('status')=='ok':
         result['protectedFieldsVerified']=verified_delta(before,can,result['changes']) and result['changedFixtures']==len(result['changes'])
