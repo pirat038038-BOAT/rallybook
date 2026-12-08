@@ -3311,3 +3311,38 @@ assert audit['byKind']['league']['context_required']==1
 assert doc==original
 assert audit_fn({},stamp)['states']=={}
 print('PASS automatic football identity evidence revalidation and conflict quarantine')
+
+# Preserve a previously verified supplemental identity if the same source
+# returns while a primary date is temporarily damaged. This is not a new
+# source alias or a reason to change the current coverage denominator.
+with tempfile.TemporaryDirectory() as tmp:
+ dist=pathlib.Path(tmp);day='2026-12-08'
+ t0=M['instant']('2026-12-07T15:00:00Z');t1=M['instant']('2026-12-08T01:00:00Z')
+ source=dict(id='primary-failure-retry',home='Home FC',away='Away FC',league='Test League',kickoff_utc=day+'T12:00:00Z')
+ entry=dict(sourceMatchId=source['id'],home=source['home'],away=source['away'],league=source['league'],kickoffUtc=source['kickoff_utc'],state='supplemental',supplementalId=M['supplemental_id']('football',source))
+ previous=dict(sport='football',checkedAt=t0.isoformat(),sourceCatalog=[entry])
+ unavailable={**entry,'state':'unmatched','reason':'primary_board_unavailable'}
+ current=dict(sport='football',checkedAt=t1.isoformat(),sourceCatalog=[unavailable])
+ inbox=M['football_recovery_inbox'];working=M['football_recovery_working_catalog']
+ kept=inbox(previous,current,t1)
+ assert len(kept)==1 and kept[0]['retainedCheckedAt']==t0.isoformat()
+ live={**current,'automaticRecoveryInbox':kept}
+ copy_working=working(live,t1)
+ assert copy_working['sourceCatalog']==kept and copy_working['recoveryInboxAppliedRows']==1
+ assert live['sourceCatalog']==[unavailable] and M['football_mapping_summary'](live)['states']=={'unmatched':1}
+ for changed in ({'home':'Different FC'},{'league':'Other League'},{'kickoffUtc':day+'T12:01:00Z'},{'sourceContext':{'country':'GB'}},{'reason':'participant_or_competition_unresolved'},{'state':'review_only'}):
+  assert inbox(previous,{**current,'sourceCatalog':[{**unavailable,**changed}]},t1)==[]
+ assert inbox(previous,{**current,'excludedSimulated':[{'sourceMatchId':source['id']}]},t1)==[]
+ assert inbox(previous,{**current,'sourceCatalog':[unavailable,unavailable]},t1)==[]
+ p=dist/'sports-daily'/'football'/(day+'.json.gz');p.parent.mkdir(parents=True);p.write_bytes(b'broken gzip')
+ h=dist/'odds-history'/'football'/(day+'.json.gz')
+ record=dict(matchId=entry['supplementalId'],sourceMatchId=source['id'],provider='MoviOdds',source='https://moviodds.com/odds?sport=soccer',a=source['home'],b=source['away'],market='1x2',selection='1',price=1.9,checkedAt=t0.isoformat(),period='match',phase='source_display',bookmaker='bet365')
+ M['save'](h,dict(sport='football',date=day,records=[record]));before=h.read_bytes()
+ bridge=M['football_auto_retained_bridge']
+ assert bridge(copy_working,dist,t1,True)['newRecords']==0 and h.read_bytes()==before
+ row=dict(id='espn-football-retry',a=source['home'],b=source['away'],competition=source['league'],start=source['kickoff_utc'])
+ M['save'](p,dict(sport='football',date=day,matches=[row]))
+ assert bridge(working(live,t1),dist,t1,True)['newRecords']==1
+ assert bridge(working(live,t1),dist,t1,True)['newRecords']==0
+ assert inbox(live,current,t0+dt.timedelta(hours=49))==[]
+print('PASS automatic football history retry survives returning source during temporary primary-board failure')
