@@ -42,3 +42,20 @@ the existing workflow now builds a temporary index and records aggregate counts
 in its GitHub job summary. This does not publish or retain SQLite files between
 runner executions. A persistent private database and web API are not yet wired.
 No additional schedule or provider calls are introduced.
+
+## Team form (schema 2)
+
+Rebuild the local SQLite index before using the read-only query:
+
+```sh
+python scripts/query-basketball-team-form.py --database local/basketball.sqlite --team "A" --competition "League A" --country "Test" --gender men --before 2026-12-08T12:00:00+07:00 --opponent "B"
+```
+
+Returns last 5/10/15/20/25 verified completed results, wins, losses, scoring
+averages, sample size and optional H2H within the exact team/competition/country/
+gender scope. No invented scores, disputed results, unknown start times or
+ambiguous simultaneous games. A/B is not necessarily home/away. This is a
+retrospective report on the current database, filtered by match start time,
+not a point-in-time backtest; historical availability and end time are not verified.
+Team names are not globally resolved, and match IDs across dates may still
+need further reconciliation. No API requests are made.
