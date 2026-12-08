@@ -16,9 +16,14 @@ UTC=dt.timezone.utc
 BKK=dt.timezone(dt.timedelta(hours=7))
 
 def batch(calendar_db,ledger_db,match_db,target,*,limit=2,live=False,key='',now=None,
-          detail=None,checkpoint=None):
+          detail=None,checkpoint=None,metadata_db=None):
     if type(limit) is not int or not 1<=limit<=4:
         raise ValueError('invalid_batch_limit')
+    if metadata_db is not None:
+        metadata_db=pathlib.Path(metadata_db).resolve()
+        others=[pathlib.Path(x).resolve() for x in (calendar_db,ledger_db,match_db)]
+        if not metadata_db.parent.is_dir() or metadata_db in others or any(metadata_db.exists() and x.exists() and metadata_db.samefile(x) for x in others):
+            raise ValueError('distinct_metadata_database_required')
     clock=now or dt.datetime.now(UTC)
     plan,tasks=P['plan'](calendar_db,ledger_db,target,clock,limit,
                          match_db=match_db,missing_only=True)
@@ -28,6 +33,8 @@ def batch(calendar_db,ledger_db,match_db,target,*,limit=2,live=False,key='',now=
                 outcomes=[],publicationEnabled=False,officialDataImported=False,
                 worldwideMatchCoveragePct=None,coverageBefore=None,coverageAfter=None,
                 status=plan['status'])
+    if metadata_db is not None:
+        report.update(metadataRequested=True,metadataStagedScopes=0,insertedMetadataRows=0,metadataFieldsUnverified=True)
     def emit():
         if checkpoint is not None:
             checkpoint(report)
@@ -43,7 +50,7 @@ def batch(calendar_db,ledger_db,match_db,target,*,limit=2,live=False,key='',now=
         report['status']='missing_credential'
         emit()
         return report
-    runner=detail or W['match_staging_probe'](match_db)
+    runner=detail or W['match_staging_probe'](match_db,metadata_destination=metadata_db)
     report['status']='batch_in_progress'
     emit()
     for task in tasks:
@@ -63,11 +70,21 @@ def batch(calendar_db,ledger_db,match_db,target,*,limit=2,live=False,key='',now=
         report['reservedCredits']+=credits
         report['outcomes'].append(dict(status=status,storageStatus=storage,
                                        requestsAttempted=attempts,reservedCredits=credits))
+        if metadata_db is not None:
+            meta=result.get('diagnostic',{}).get('privateMetadata',{})
+            report['outcomes'][-1]['metadataStatus']=meta.get('status','not_staged')
         if status=='not_due':
             report['skippedNotDue']+=1
         elif status=='candidate_shape_observed' and result.get('outcomeRecorded') and storage in ('staged_private_candidates','already_staged'):
             report['stagedScopes']+=1
             report['insertedCandidateRows']+=saved.get('inserted',0)
+            if metadata_db is not None:
+                if meta.get('status') not in ('staged_private_metadata','already_staged'):
+                    report['status']='metadata_staging_failed'
+                    emit()
+                    break
+                report['metadataStagedScopes']+=1
+                report['insertedMetadataRows']+=meta.get('inserted',0)
         else:
             report['status']='batch_stopped'
             emit()
@@ -123,6 +140,36 @@ def self_test():
         r=batch(cal,ledger,match,target,live=True,key='synthetic-key',now=now,detail=fake)
         assert r['status']=='provider_or_request_guard_active' and r['requestsAttempted']==0
         assert len(calls)==2
+    with tempfile.TemporaryDirectory() as td:
+        cal,ledger,match,meta=[pathlib.Path(td)/name for name in ('calendar.sqlite','ledger.sqlite','matches.sqlite','metadata.sqlite')]
+        W['B']['initialize'](ledger)
+        calstage['ingest'](cal,dict(status='success',data=dict(year=2026,tournaments=rows,total_tournaments=3)),2026,now,now)
+        matchstage['stage'](match,payload,rows[0]['tournament_code'],target.isoformat(),now,now)
+        metastore=runpy.run_path(str(ROOT/'badminton-parse-match-metadata.py'))
+        calls=[]
+        def staged(key,operation,code,date):
+            calls.append(code)
+            saved=matchstage['stage'](match,payload,code,date,now,now)
+            metadata=metastore['stage'](meta,payload,code,date,now,now)
+            return dict(status='candidate_shape_observed',requestsAttempted=1,privateStaging=saved,privateMetadata=metadata)
+        r=batch(cal,ledger,match,target,now=now,metadata_db=meta,detail=staged)
+        assert r['status']=='dry_run_ready' and not meta.exists() and not calls
+        r=batch(cal,ledger,match,target,now=now,metadata_db=meta,live=True,key='synthetic-key',limit=1,detail=staged)
+        assert r['status']=='batch_completed' and r['metadataStagedScopes']==1 and r['insertedMetadataRows']==1
+        assert r['requestsAttempted']==1 and r['reservedCredits']==1 and len(calls)==1
+        assert r['metadataFieldsUnverified'] and r['coverageAfter']==66.67
+        def storage_failed(key,operation,code,date):
+            calls.append(code)
+            saved=matchstage['stage'](match,payload,code,date,now,now)
+            return dict(status='candidate_shape_observed',requestsAttempted=1,privateStaging=saved,privateMetadata={'status':'metadata_staging_failed'})
+        r=batch(cal,ledger,match,target,now=now,metadata_db=meta,live=True,key='synthetic-key',detail=storage_failed)
+        assert r['status']=='metadata_staging_failed' and r['stagedScopes']==1 and r['metadataStagedScopes']==0
+        assert r['coverageAfter']==100 and r['reservedCredits']==1 and len(calls)==2
+        assert 'synthetic-key' not in json.dumps(r)
+        try:batch(cal,ledger,match,target,now=now,metadata_db=match)
+        except ValueError:pass
+        else:raise AssertionError('metadata archive path collision accepted')
+    print('PASS: optional metadata batch, dry run and isolated storage failure')
     print('PASS: dry run, bounded guarded batch, checkpoint, cooldown and scope recovery')
 
 def main():
@@ -131,6 +178,7 @@ def main():
     p.add_argument('--ledger-db',required=True)
     p.add_argument('--match-db',required=True)
     p.add_argument('--report',required=True)
+    p.add_argument('--metadata-db',help='Optional distinct private raw metadata archive')
     p.add_argument('--date',type=dt.date.fromisoformat)
     p.add_argument('--limit',type=int,default=2)
     p.add_argument('--live',action='store_true',help='Explicitly allow guarded requests')
@@ -138,16 +186,17 @@ def main():
     a=p.parse_args()
     try:
         paths=list(map(W['private_path'],(a.calendar_db,a.ledger_db,a.match_db,a.report)))
-        if len(set(paths))!=4 or not paths[3].parent.is_dir():
+        if a.metadata_db:paths.append(W['private_path'](a.metadata_db))
+        if len(set(paths))!=len(paths) or not paths[3].parent.is_dir():
             raise ValueError('distinct_private_paths_required')
         for i,x in enumerate(paths):
             for y in paths[:i]:
                 if x.exists() and y.exists() and x.samefile(y):
                     raise ValueError('distinct_private_paths_required')
-        cal,ledger,match,out=paths
+        cal,ledger,match,out=paths[:4]
         r=batch(cal,ledger,match,a.date or dt.datetime.now(BKK).date(),limit=a.limit,
                 live=a.live,key=os.environ.get('PARSE_API_KEY',''),
-                checkpoint=lambda value:W['save_report'](out,value))
+                checkpoint=lambda value:W['save_report'](out,value),metadata_db=paths[4] if a.metadata_db else None)
         print(json.dumps(r,sort_keys=True))
         return 0 if r['status'] in ('dry_run_ready','batch_completed') else 1
     except (OSError,ValueError,TypeError,KeyError,sqlite3.Error):
