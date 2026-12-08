@@ -733,3 +733,19 @@ with tempfile.TemporaryDirectory() as td:
  rows,reports=Y['collect_free'](ref_clock,ref_day,cache,p/'quota.json',detail_cal_fetch)
  assert len(calls)==2 and len(rows)==1 and reports[0]['detailResponseShape']['tournamentReferenceResolved'] is True
 print('PASS: independently corroborated ID-only detail tournament recovery without extra quota')
+
+# Edition review preserves raw labels, candidate identity and example IDs.
+review_rows=[dict(fixtures[0],id='review-'+str(i),date='2026-12-08',competition='Odisha Masters 2024, MD') for i in range(8)]
+review=Y['enrich_fixture_calendar'](review_rows,odisha_cache,calendar_now)
+assert review['editionYearConflict']==8 and review['editionReviewGroupCount']==1
+group=review['editionReview'][0]
+assert group['matches']==8 and group['fixtureYear']==2024 and len(group['sampleMatchIds'])==5
+assert group['candidates'][0]['season']==2026 and group['candidates'][0]['id']==odisha['id']
+assert all('tournamentCalendar' not in r for r in review_rows)
+native=dict(fixtures[0],provider='Badminton API',sourceTournamentId='tr_test')
+a=Y['enrich_fixture_calendar']([native],ambiguous,calendar_now)
+assert a['matched']==1 and a['nativeIdDisambiguated']==1 and native['tournamentCalendar']['id']==event['id']
+wrong=dict(native,date='2026-12-08',competition='Odisha Masters 2024, MD')
+a=Y['enrich_fixture_calendar']([wrong],odisha_cache,calendar_now)
+assert a['matched']==0 and a['editionYearConflict']==1 and 'tournamentCalendar' not in wrong
+print('PASS: grouped edition review and strict native tournament-ID disambiguation')
