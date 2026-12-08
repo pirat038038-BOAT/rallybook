@@ -197,9 +197,9 @@ context=runpy.run_path(str(ROOT/'scripts/refresh-sports-context.py'))
 query=json.loads((ROOT/'data/scores24-fixtures/basketball.json').read_text())
 group=query['state']['data']['data'][0]
 first=copy.deepcopy(group['matches'][0])
-second=copy.deepcopy(first);second['id']=int(first['id'])+10000000
+second=copy.deepcopy(first);second['id']=str(first['id'])+'-independent'
 second['slug']=first['slug']+'-independent'
-malformed=copy.deepcopy(first);malformed['id']=int(first['id'])+20000000;malformed['teams']=[]
+malformed=copy.deepcopy(first);malformed['id']=str(first['id'])+'-malformed';malformed['teams']=[]
 conflict=copy.deepcopy(first);conflict['teams'][0]['name']='Conflicting team'
 query['state']['data']['data']=[{**group,'matches':[first,malformed,second,first]}]
 def basketball_board(matches):
