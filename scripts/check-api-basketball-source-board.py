@@ -456,6 +456,35 @@ class SourceBoard(unittest.TestCase):
    self.assertEqual(result['resultCompleteness']['completePct'],100.0)
    p.unlink()
    self.assertEqual(B['publish'](d,[],DAY,STAMP)['resultCompleteness']['status'],'canonical_unavailable')
+ def test_actionable_recovery_health_alerts(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   root=pathlib.Path(tmp);d=root/'dist';p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   g=G['game']();g['teams']['home']['id']=1;g['teams']['away']['id']=2
+   B['M']['save'](p,G['board']())
+   B['publish'](d,[g],DAY,STAMP)
+   monitor=runpy.run_path(str(ROOT/'scripts/report-basketball-recovery-health.py'))['build']
+   now=STAMP+dt.timedelta(hours=1)
+   first=monitor(root,now,False)
+   self.assertEqual(first['activeAlerts'],{})
+   self.assertEqual(first['days'][DAY]['trackedFields'],4)
+   board=B['M']['read'](p,{});row=board['matches'][0];row.pop('halfScores')
+   B['M']['save'](p,board)
+   report={'sports':{'basketball':{'mode':'approved_supplement','attemptedAt':now.isoformat(),'status':'failed','sourceBoard':{'recoveryVerification':{'status':'canonical_readback_failed'}}}}}
+   B['M']['save'](root/'data'/'api-sports-extra-probe-report.json',report)
+   first=monitor(root,now,False)
+   expected={'recovered_field_integrity_review|'+DAY,'collector_failed|collector','canonical_readback_failed|collector:sourceBoard'}
+   self.assertEqual(set(first['newAlertKeys']),expected)
+   self.assertEqual(set(first['activeAlerts']),expected)
+   self.assertEqual(monitor(root,now+dt.timedelta(minutes=1),False)['newAlertKeys'],[])
+   # A private probe never produces a provider failure warning.
+   report['sports']['basketball']['mode']='private_probe'
+   B['M']['save'](root/'data'/'api-sports-extra-probe-report.json',report)
+   self.assertEqual(set(monitor(root,now,False)['activeAlerts']),{'recovered_field_integrity_review|'+DAY})
+   # Malformed state is retained for inspection.
+   state=root/'data'/'basketball-recovery-health.json';state.write_text('{bad')
+   out=monitor(root,now,False)
+   self.assertIn('monitor_state_unavailable|monitor',out['activeAlerts'])
+   self.assertEqual(state.read_text(),'{bad')
  def test_cross_run_recovery_receipts(self):
   with tempfile.TemporaryDirectory() as tmp:
    d=pathlib.Path(tmp)/'dist';p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
