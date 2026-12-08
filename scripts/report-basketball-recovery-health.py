@@ -31,6 +31,27 @@ def gap_counts(completeness):
         return None
     return {k:counts.get(k,0) for k in GAP_REASONS}
 
+def retained_preview(dist,day,stamp,completeness,runner):
+    """Read-only estimate, never presented as a saved recovery."""
+    n,c=completeness.get('completedRows'),completeness.get('completeRows')
+    if completeness.get('status')!='ok' or type(n) is not int or type(c) is not int or not 0<=c<=n:
+        return {'status':'canonical_unavailable','additionalCompleteRows':None}
+    if n==c:
+        return {'status':'no_result_gap','additionalCompleteRows':0}
+    try:
+        result=runner(day,dist,False,stamp)
+    except (OSError,ValueError,KeyError,TypeError,AttributeError,EOFError):
+        return {'status':'review_unavailable','additionalCompleteRows':None}
+    if result.get('sourceInputStatus')=='missing':
+        return {'status':'no_retained_snapshot','additionalCompleteRows':None}
+    impact=result.get('coverageImpact')
+    if result.get('status')!='ok' or result.get('protectedFieldsVerified') is not True or result.get('dryRun') is not True or result.get('saved') is not False or not isinstance(impact,dict):
+        return {'status':'review_unavailable','additionalCompleteRows':None}
+    extra=impact.get('additionalCompleteRows')
+    if impact.get('completedRows')!=n or impact.get('beforeCompleteRows')!=c or type(extra) is not int or not 0<=extra<=n-c or impact.get('proposedCompleteRows')!=c+extra or impact.get('persistenceVerified') is not False:
+        return {'status':'review_unavailable','additionalCompleteRows':None}
+    return {'status':'preview_verified','additionalCompleteRows':extra}
+
 def public_summary(result):
     """Allowlist aggregate metrics only; no IDs, source payloads or receipts."""
     days=[]
@@ -38,7 +59,7 @@ def public_summary(result):
         row=result['days'][day];c=row['resultCompleteness']
         days.append({'date':day,'canonicalStatus':row['canonicalStatus'],
                      'completedRows':c['completedRows'],'completeRows':c['completeRows'],
-                     'completePct':c['completePct'],'gapCounts':gap_counts(c),'trackedFields':row['trackedFields'],
+                     'completePct':c['completePct'],'gapCounts':gap_counts(c),'retainedPreview':row['retainedPreview'],'trackedFields':row['trackedFields'],
                      'reviewFields':row['reviewFields'],'conflictCount':row['conflictCount']})
     return {'schema':1,'sport':'basketball','checkedAt':result['checkedAt'],
             'lastStoredSourceObservationAt':result['lastStoredSourceObservationAt'],
@@ -78,6 +99,7 @@ def build(root=ROOT,stamp=None,emit=True):
     today=stamp.astimezone(TZ).date()
     days=[(today+dt.timedelta(days=n)).isoformat() for n in (-2,-1,0)]
     alerts={};daily={}
+    preview_runner=runpy.run_path(str(ROOT/'scripts/backfill-basketball-retained-results.py'))['run']
     def alert(code,scope,count=None):
         key=code+'|'+scope
         alerts[key]={'code':code,'scope':scope,'count':count}
@@ -88,6 +110,7 @@ def build(root=ROOT,stamp=None,emit=True):
         integrity=B['audit_recovery_receipts'](receipts,rs,board.get('matches',[]),stamp) if cs=='ok' else {'status':'canonical_unavailable','trackedFields':None}
         completeness=B['result_completeness'](board['matches'],day) if cs=='ok' else {'status':'canonical_unavailable','completePct':None}
         daily[day]={'canonicalStatus':cs,'resultCompleteness':{k:completeness.get(k) for k in ('status','completedRows','completeRows','completePct','counts')},'trackedFields':integrity.get('trackedFields'),'reviewFields':integrity.get('reviewFields'),'conflictCount':len(queue) if qs in ('ok','missing') else None}
+        daily[day]['retainedPreview']=retained_preview(dist,day,stamp,completeness,preview_runner)
         if rs not in ('ok','missing'):alert('receipt_state_unavailable',day)
         if qs not in ('ok','missing'):alert('conflict_state_unavailable',day)
         if cs!='ok' and (receipts or queue or cs not in ('missing','ok')):alert('canonical_board_unavailable',day)

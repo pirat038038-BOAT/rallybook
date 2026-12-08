@@ -34,7 +34,7 @@ const now=Date.parse('2026-12-01T05:00:00Z'),h=recoveryHealth(health,date,now);
 assert(h.includes('80.00%')&&h.includes('ยังไม่วัด')&&h.includes('แจ้งเตือนค้าง 1')&&h.includes('aria-current="date"'));
 // Match a whole rendered percentage, not the suffix of 80.00%.
 assert(!h.includes('> 0.00%</td>'));
-assert.equal((h.match(/<td>ยังไม่วัด<\/td>/g)||[]).length,2);
+assert.equal((h.split('<details>')[0].match(/<td>ยังไม่วัด<\/td>/g)||[]).length,2);
 const zeroHealth={...health,days:[{...health.days[0],completeRows:0},...health.days.slice(1)]};
 assert(recoveryHealth(zeroHealth,date,now).includes('> 0.00%</td>'));
 assert(recoveryHealth(health,date,now+4*3600000).includes('เก่าเกิน 3 ชั่วโมง'));
@@ -47,6 +47,14 @@ const gapHtml=recoveryHealth(withGaps,date,now);
 assert(gapHtml.includes('รายละเอียดสาเหตุข้อมูลขาด')&&gapHtml.includes('<td>2026-11-29</td><td>0</td><td>0</td><td>0</td><td>1</td><td>0</td><td>1</td>'));
 const invalidGaps={...withGaps,days:[{...withGaps.days[0],gapCounts:{...gaps,missing_halves:2}},...withGaps.days.slice(1)]};
 assert(recoveryHealth(invalidGaps,date,now).includes('<td>2026-11-29</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td>'));
+const previewDoc={...health,days:[{...health.days[0],retainedPreview:{status:'preview_verified',additionalCompleteRows:1}},{...health.days[1],retainedPreview:{status:'no_result_gap',additionalCompleteRows:0}},{...health.days[2],retainedPreview:{status:'no_retained_snapshot',additionalCompleteRows:null}}]};
+const previewHtml=recoveryHealth(previewDoc,date,now);
+assert(previewHtml.includes('ประเมินการกู้คืนจากข้อมูลเดิม (ยังไม่บันทึก)'));
+assert(previewHtml.includes('80.00%')&&previewHtml.includes('<td>2026-11-29</td><td>1</td><td>90.00%</td>'));
+assert(previewHtml.includes('ไม่มีข้อมูลต้นทางที่เก็บไว้'));
+const badPreview={...previewDoc,days:[{...previewDoc.days[0],retainedPreview:{status:'preview_verified',additionalCompleteRows:3}},...previewDoc.days.slice(1)]};
+assert(!recoveryHealth(badPreview,date,now).includes('110.00%'));
+assert(recoveryHealth(badPreview,date,now).includes('<td>2026-11-29</td><td>—</td><td>ยังไม่วัด</td>'));
 console.log('PASS: basketball recovery dashboard, validated denominators, unknown and stale states');
 
 const trend=c.window.RallybookSports.apiBasketballCoverageTrend;
