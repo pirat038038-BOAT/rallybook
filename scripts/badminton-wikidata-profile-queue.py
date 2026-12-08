@@ -26,7 +26,8 @@ def candidates(con):
   items[bid]=q;reverse.setdefault(q,[]).append(bid)
  return {b:q for b,q in items.items() if len(reverse[q])==1}
 
-def reserve(con,now):
+def reserve_many(con,now,limit=1):
+ if type(limit) is not int or not 1<=limit<=50:raise ValueError('Invalid batch limit')
  con.execute('BEGIN IMMEDIATE')
  try:
   pause=int(con.execute("SELECT value FROM config WHERE key='pauseUntil'").fetchone()[0])
@@ -47,15 +48,19 @@ def reserve(con,now):
    elif old[1]<=now:jobs.append((old[1],b,q))
   if not jobs:
    con.commit();return None,'no_due_profiles'
-  _,b,q=min(jobs)
+  selected=sorted(jobs)[:limit]
   rid=con.execute('INSERT INTO reservations(at) VALUES (?)',(now,)).lastrowid
-  con.execute("""INSERT INTO candidate_profiles(bwf,qid,due,status,payload,reservation_id)
+  con.executemany("""INSERT INTO candidate_profiles(bwf,qid,due,status,payload,reservation_id)
    VALUES (?,?,?,'reserved',NULL,?) ON CONFLICT(bwf) DO UPDATE SET
    payload=CASE WHEN candidate_profiles.qid=excluded.qid THEN candidate_profiles.payload ELSE NULL END,
-   qid=excluded.qid,due=excluded.due,status='reserved',reservation_id=excluded.reservation_id""",(b,q,now+DAY,rid))
-  con.commit();return (rid,b,q),'reserved'
+   qid=excluded.qid,due=excluded.due,status='reserved',reservation_id=excluded.reservation_id""",[(b,q,now+DAY,rid) for _,b,q in selected])
+  con.commit();return [(rid,b,q) for _,b,q in selected],'reserved'
  except BaseException:
   con.rollback();raise
+
+def reserve(con,now):
+ jobs,state=reserve_many(con,now,1)
+ return (jobs[0] if jobs else None),state
 
 def owns(con,job):
  rid,b,q=job
