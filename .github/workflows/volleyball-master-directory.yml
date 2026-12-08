@@ -15,3 +15,26 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 scripts/volleyball-master-directory.py
       - run: python3 -m py_compile scripts/sync-volleyball-daily-odds.py
+      - name: Replay retained volleyball directory (read only)
+        run: |
+          python3 - <<'PY'
+          import datetime as dt, gzip, json, pathlib, runpy
+          from zoneinfo import ZoneInfo
+          root=pathlib.Path.cwd()
+          mod=runpy.run_path(str(root/'scripts/volleyball-master-directory.py'))
+          saved=json.loads((root/'data/volleyball-master-directory.json').read_text())
+          now=dt.datetime.fromisoformat(saved['generatedAt'])
+          docs={}
+          for day in saved['dates']:
+              p=root/'dist/sports-daily/volleyball'/(day+'.json.gz')
+              if p.exists():docs[day]=json.loads(gzip.decompress(p.read_bytes()))
+          if docs:
+              new=mod['build'](docs,now)
+              env=mod['build'].__globals__
+              env['team_identifier']=env['identifier']
+              old=mod['build'](docs,now)
+              def stats(d):
+                  return {'teams':d['teamCount'],'leagues':d['leagueCount'],'scope':d['fixtureScopeAudit'],'rejected':d['rejectedRows']}
+              print('VOLLEYBALL_DIRECTORY_PREVIEW '+json.dumps({'dates':len(docs),'baseline':stats(old),'proposed':stats(new)},ensure_ascii=False))
+          else:print('No retained daily snapshots for replay')
+          PY
