@@ -233,3 +233,27 @@ rows,report=E['beta_fetch']('basketball',day,previous=hint)
 assert rows==[] and report['conflictingSourceIds']==1
 assert report['periodEvidence']['completedRows']==0
 print('PASS: basketball page rotation, quota deferral hint retention and conflicting source ID quarantine')
+
+
+# A different day's board must not advertise today's source as available.
+health=M['basketball_day_health'];day='2026-12-08'
+reports=[{'provider':'ESPN','feed':'basketball/nba','date':'2026-12-09','status':'ok','accepted':8},
+         {'provider':'Betapilive','date':day,'status':'failed','error':'budget'},
+         {'provider':'AiScore','date':None,'status':'ok','events':20}]
+status,errors,sources=health(day,reports,[])
+assert status=='unavailable' and len(errors)==1
+assert next(r for r in sources if r['provider']=='AiScore')['status']=='no_date_observation'
+assert next(r for r in sources if r['feed']=='basketball/nba')['status']=='not_checked'
+reports.append({'provider':'ESPN','feed':'basketball/nba','date':day,'status':'ok','accepted':0})
+status,errors,sources=health(day,reports,[])
+assert status=='partial'
+assert next(r for r in sources if r['feed']=='basketball/nba')['reportedRows']==0
+status,errors,sources=health(day,reports,[{'provider':'AiScore','date':day}])
+assert next(r for r in sources if r['provider']=='AiScore')['reportedRows']==1
+reports.append(dict(reports[-1]))
+status,errors,sources=health(day,reports,[])
+assert status=='unavailable'
+assert next(r for r in sources if r['feed']=='basketball/nba')['status']=='ambiguous_attempt'
+all_ok=[{'provider':p,'feed':f,'date':None if p=='AiScore' else day,'status':'ok','matches':1} for p,f in [(r['provider'],r['feed']) for r in sources]]
+assert health(day,all_ok,[{'provider':'AiScore','date':day}])[0]=='ok'
+print('PASS: basketball exact-date source availability, empty valid board, missing/ambiguous observations and rolling board scope')
