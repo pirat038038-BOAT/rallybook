@@ -1,0 +1,17 @@
+name: Volleyball native gender regression
+on:
+  pull_request:
+    paths:
+      - 'scripts/scores24-sports.py'
+      - 'scripts/test-volleyball-native-gender.py'
+      - '.github/workflows/volleyball-native-gender.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/test-volleyball-native-gender.py
+      - run: python3 scripts/check-scores24-markets.py

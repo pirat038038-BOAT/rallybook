@@ -93,6 +93,22 @@ def basketball_board_regulation(raw,status,scores,winner,league):
  if [sum(p[i] for p in ordered) for i in (0,1)]!=scores:return None
  return [[str(p[i]) for p in ordered] for i in (0,1)],[[sum(p[i] for p in ordered[:2]) for i in (0,1)],[sum(p[i] for p in ordered[2:]) for i in (0,1)]]
 
+def volleyball_native_gender(teams,league_name):
+ # Only explicit, agreeing provider team gender fields.
+ def decode(v):
+  return {'male':'men','female':'women','m':'men','f':'women','men':'men','women':'women'}.get(v.strip().casefold()) if isinstance(v,str) else None
+ if not isinstance(teams,list) or len(teams)!=2 or not all(isinstance(t,dict) for t in teams):return None
+ a,b=(decode(t.get('gender')) for t in teams)
+ if a is None or a!=b:return None
+ words=set(re.findall(r'\b(?:women|men|female|male|mixed)\b',str(league_name or '').casefold()))
+ if not words<=({'women','female'} if a=='women' else {'men','male'}):return None
+ for team in teams:
+  name=team.get('name')
+  if not isinstance(name,str) or not name.strip():return None
+  marker=re.search(r'\((women|w|men|m)\)\s*$',name,re.I)
+  if marker and {'women':'women','w':'women','men':'men','m':'men'}[marker.group(1).casefold()]!=a:return None
+ return a
+
 def normalize(m,league,sport,checked):
  if sport=='volleyball':
   if not isinstance(m,dict) or not isinstance(league,dict):raise ValueError('Invalid volleyball fixture')
@@ -129,6 +145,11 @@ def normalize(m,league,sport,checked):
  if sport=='volleyball':parts,period_conflict=volleyball_board_sets(m.get('resultScores'),status,scores,winner)
  native=basketball_board_regulation(m.get('resultScores'),status,scores,winner,league) if sport=='basketball' else None
  extra={}
+ if sport=='volleyball' and not gender:
+  explicit=volleyball_native_gender(teams,name)
+  if explicit:
+   gender=explicit
+   extra['fieldEvidence']={'gender':{'provider':'Scores24','source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug'],'checkedAt':checked,'sourceMatchId':'scores24-volleyball-'+str(m['id']),'basis':'both_explicit_native_team_gender_fields','sourceTeamIds':[str(t['id']) for t in teams]}}
  if native:
   parts,halves=native
   extra={'halfScores':halves,'halfScoreBasis':'verified_quarter_sum','fieldEvidence':{'halfScores':{'provider':'Scores24','source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug'],'checkedAt':checked,'sourceMatchId':'scores24-basketball-'+str(m['id']),'basis':'explicit_numbered_regulation_and_final'}}}
