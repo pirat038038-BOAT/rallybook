@@ -1,0 +1,191 @@
+"""Build a local SQLite read model from canonical basketball daily boards.
+
+No network, provider payloads, API quota or writes to canonical boards.
+The generated database is disposable; canonical gzip JSON remains authoritative.
+"""
+import argparse
+from collections import Counter, defaultdict
+import datetime as dt
+import json
+import os
+from pathlib import Path
+import runpy
+import sqlite3
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+APP_ID = 0x52424231
+SCHEMA = """
+CREATE TABLE board (
+  day TEXT PRIMARY KEY, status TEXT NOT NULL,
+  fixture_count INTEGER, completed_count INTEGER, complete_count INTEGER,
+  gap_counts TEXT, indexed_count INTEGER
+);
+CREATE TABLE match (
+  day TEXT NOT NULL REFERENCES board(day), match_id TEXT NOT NULL,
+  start TEXT, local_time TEXT, competition TEXT, country TEXT, gender TEXT,
+  team_a TEXT, team_b TEXT, status TEXT, score_json TEXT,
+  period_scores_json TEXT, half_scores_json TEXT, winner_json TEXT,
+  PRIMARY KEY(day, match_id)
+);
+CREATE INDEX match_league_day ON match(competition, day);
+CREATE INDEX match_team_a_day ON match(team_a, day);
+CREATE INDEX match_team_b_day ON match(team_b, day);
+CREATE TABLE league_coverage (
+  day TEXT NOT NULL REFERENCES board(day), competition TEXT NOT NULL,
+  country TEXT NOT NULL, gender TEXT NOT NULL, completed_count INTEGER NOT NULL,
+  complete_count INTEGER NOT NULL, gap_counts TEXT NOT NULL,
+  PRIMARY KEY(day, competition, country, gender)
+);
+CREATE VIEW daily_coverage AS
+SELECT *, ROUND(100.0*complete_count/NULLIF(completed_count,0),2) AS complete_pct
+FROM board;
+CREATE VIEW league_totals AS
+SELECT competition,country,gender,SUM(completed_count) AS completed_count,
+SUM(complete_count) AS complete_count,
+ROUND(100.0*SUM(complete_count)/NULLIF(SUM(completed_count),0),2) AS complete_pct
+FROM league_coverage GROUP BY competition,country,gender;
+"""
+
+def iso_day(value):
+    if dt.date.fromisoformat(value).isoformat() != value:
+        raise ValueError("expected YYYY-MM-DD")
+    return value
+
+def days_to_index(directory, start=None, end=None):
+    if (start is None) != (end is None):
+        raise ValueError("provide both --from and --to, or neither")
+    if start is None:
+        days = []
+        for path in directory.glob("*.json.gz"):
+            try:
+                days.append(iso_day(path.name[:-8]))
+            except ValueError:
+                continue
+        return sorted(set(days))
+    first, last = map(dt.date.fromisoformat, (iso_day(start), iso_day(end)))
+    span = (last-first).days
+    if not 0 <= span <= 3660:
+        raise ValueError("invalid range or more than 3661 days")
+    return [(first+dt.timedelta(days=i)).isoformat() for i in range(span+1)]
+
+def string(value):
+    return value if isinstance(value, str) else None
+
+def encoded(value):
+    return None if value is None else json.dumps(value, ensure_ascii=False, allow_nan=False,
+                                                  separators=(",", ":"))
+
+def counts(result):
+    n, c, reasons = result["completedRows"], result["completeRows"], result["counts"]
+    if (type(n) is not int or type(c) is not int or not 0 <= c <= n
+            or not isinstance(reasons, dict)
+            or any(type(v) is not int or v < 0 for v in reasons.values())
+            or sum(reasons.values()) != n or reasons.get("complete", 0) != c):
+        raise ValueError("inconsistent completeness")
+    return n, c, reasons
+
+def index_day(db, day, board, status, classify):
+    if status != "ok":
+        db.execute("INSERT INTO board(day,status) VALUES (?,?)", (day,status))
+        return
+    rows = board["matches"]
+    if not isinstance(rows,list) or any(not isinstance(row,dict) for row in rows):
+        raise ValueError("invalid canonical match list")
+    # Reject ambiguous identities from the match read model; still count them
+    # in the original completeness denominator and per-league review totals.
+    ids = Counter(row["id"] for row in rows if isinstance(row.get("id"),str))
+    normalized = [row if isinstance(row.get("id"),str) and row["id"] and ids[row["id"]]==1
+                  else {**row,"id":None} for row in rows]
+    n,c,reasons = counts(classify(normalized,day))
+    selected = [r for r in normalized if r.get("id") and r.get("date")==day]
+    db.execute("INSERT INTO board VALUES (?,?,?,?,?,?,?)",
+               (day,status,len(rows),n,c,encoded(reasons),len(selected)))
+    groups = defaultdict(list)
+    for row in normalized:
+        key = tuple(string(row.get(k)) or "" for k in ("competition","country","gender"))
+        groups[key].append(row)
+    total_n=total_c=0
+    all_reasons=Counter()
+    for key, group in groups.items():
+        gn,gc,gr = counts(classify(group,day))
+        total_n += gn
+        total_c += gc
+        all_reasons.update(gr)
+        db.execute("INSERT INTO league_coverage VALUES (?,?,?,?,?,?,?)",
+                   (day,*key,gn,gc,encoded(gr)))
+    if (total_n,total_c)!=(n,c) or all_reasons != Counter(reasons):
+        raise ValueError("league totals do not reconcile")
+    for row in selected:
+        db.execute("INSERT INTO match VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
+            day,row["id"],string(row.get("start")),string(row.get("time")),
+            string(row.get("competition")),string(row.get("country")),string(row.get("gender")),
+            string(row.get("a")),string(row.get("b")),string(row.get("status")),
+            encoded(row.get("score")),encoded(row.get("periodScores")),
+            encoded(row.get("halfScores")),encoded(row.get("winner"))))
+
+def build(dist, output, start=None, end=None, replace=False, *, reader=None, classify=None):
+    dist, output = Path(dist).resolve(), Path(output).resolve()
+    if output.is_relative_to(dist) or output.is_relative_to(ROOT/"data"):
+        raise ValueError("output must not be inside canonical/source data")
+    if output.suffix not in (".sqlite", ".sqlite3", ".db"):
+        raise ValueError("output must be a SQLite filename")
+    if output.exists():
+        if not replace:
+            raise FileExistsError("use --replace for a generated index")
+        with sqlite3.connect(output.as_uri()+"?mode=ro",uri=True) as old:
+            if old.execute("PRAGMA application_id").fetchone()[0]!=APP_ID:
+                raise ValueError("refusing to replace an unrelated database")
+    if reader is None or classify is None:
+        source=runpy.run_path(str(ROOT/"scripts/api-basketball-source-board.py"))
+        if reader is None:
+            reader=lambda path,day: source["P"]["read_input"](source["M"]["read"],path,day,"matches")
+        if classify is None:
+            classify=source["result_completeness"]
+    directory=dist/"sports-daily"/"basketball"
+    days=days_to_index(directory,start,end)
+    if not days:
+        raise ValueError("no canonical dates discovered")
+    output.parent.mkdir(parents=True,exist_ok=True)
+    fd,tmp=tempfile.mkstemp(prefix=".basketball-index-",suffix=".sqlite",dir=output.parent)
+    os.close(fd)
+    db=None
+    try:
+        db=sqlite3.connect(tmp)
+        db.execute("PRAGMA foreign_keys=ON")
+        db.execute("PRAGMA application_id="+str(APP_ID))
+        db.execute("PRAGMA user_version=1")
+        db.executescript(SCHEMA)
+        with db:
+            for day in days:
+                board,status=reader(directory/(day+".json.gz"),day)
+                index_day(db,day,board,status,classify)
+        measured,fixtures,completed,complete,indexed=db.execute(
+            "SELECT COUNT(*),SUM(fixture_count),SUM(completed_count),SUM(complete_count),SUM(indexed_count) FROM board WHERE status='ok'"
+        ).fetchone()
+        if not measured:
+            raise ValueError("no readable canonical boards; previous index preserved")
+        if db.execute("PRAGMA integrity_check").fetchone()[0]!="ok" or db.execute("PRAGMA foreign_key_check").fetchone():
+            raise ValueError("database integrity check failed")
+        db.close()
+        db=None
+        os.replace(tmp,output)
+        return {"requestedDays":len(days),"measuredDays":measured,"fixtureRows":fixtures,
+                "indexedRows":indexed,"completedRows":completed,"completeRows":complete,
+                "completePct":round(100*complete/completed,2) if completed else None,
+                "scope":"canonical_retained_boards_only"}
+    finally:
+        if db is not None:
+            db.close()
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--dist",type=Path,default=ROOT/"dist")
+    p.add_argument("--output",type=Path,required=True)
+    p.add_argument("--from",dest="start")
+    p.add_argument("--to",dest="end")
+    p.add_argument("--replace",action="store_true")
+    a=p.parse_args()
+    print(json.dumps(build(a.dist,a.output,a.start,a.end,a.replace),ensure_ascii=False))
