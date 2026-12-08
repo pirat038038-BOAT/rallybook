@@ -258,6 +258,20 @@ def target_conflicts(targets):
     ids[sid].add((slug,identity));slugs[slug].add((sid,identity));canonical[row['id']].add((sid,slug))
  return {slug for slug,values in slugs.items() if len(values)!=1 or any(len(ids[sid])!=1 or len(canonical[identity[0]])!=1 for sid,identity in values)}
 
+def badminton_market_quarantine(targets,slugs,conflicts):
+ # Recomputed from the current exact contexts each run. A disputed target
+ # cannot produce an accepted quote even if the endpoint returns a price.
+ blocked=set(conflicts);safe=[];affected=set();details=[];count=0
+ for slug in slugs:
+  if slug not in blocked:
+   safe.append(slug);continue
+  count+=1
+  rows={(r['date'],r['id']) for r,c in targets[slug]}
+  affected.update(rows)
+  if len(details)<50:
+   details.append({'slug':slug,'fixtureCount':len(rows),'fixtures':[{'date':d,'id':i} for d,i in sorted(rows)[:10]],'providerMatchIds':sorted({str(c.get('providerMatchId')) for r,c in targets[slug]})[:10]})
+ return safe,affected,{'blockedSlugs':count,'affectedFixtures':len(affected),'details':details,'basis':'local_identity_conflict_no_request'}
+
 def badminton_market_gap(raw,q,ctx,sport='badminton'):
  # Diagnostic only; preserve the existing quote and eligibility policies.
  # Identity must be verified before attributing any market-shape reason.
