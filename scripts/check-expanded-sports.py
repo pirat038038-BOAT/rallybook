@@ -140,6 +140,21 @@ assert len(calls)==1 and len(rows)==3
 assert report['periodEvidence']['completedRows']==2 and report['periodEvidence']['candidateRows']==1
 assert report['periodEvidence']['verifiedQuarterRows']==0
 assert all(r['periodScores']==[[],[]] for r in rows)
+# Rejected native duplicates cannot survive through an earlier or later
+# valid page, and must not contribute to the period evidence counters.
+broken={**game,'home':None}
+for observations in ([game,broken,scheduled,no_candidate],[broken,game,scheduled,no_candidate]):
+ G2['beta_extract']=lambda body,sport,day,page=1:{'pageCount':1,'gamesCount':3,'startIndex':0,'stages':[{'stage':{'title':'Example League'},'games':observations}]}
+ rows,report=E['beta_fetch']('basketball','2026-11-16')
+ assert {r['id'] for r in rows}=={'betapilive-basketball-bb2','betapilive-basketball-bb3'}
+ assert report['status']=='partial' and report['conflictingSourceIds']==1
+ assert report['periodEvidence']['completedRows']==1 and report['periodEvidence']['candidateRows']==0
+for invalid in ({**game,'id':''},{**game,'home':{'id':True,'title':'Alpha'}},{**game,'away':{'id':'b','title':'TBD'}},{**game,'startsAt':True}):
+ try:E['beta_normalize'](invalid,{'title':'Example League'},'basketball','stamp');raise AssertionError('Malformed basketball identity accepted')
+ except ValueError:pass
+G2['beta_extract']=lambda body,sport,day,page=1:{'pageCount':1,'gamesCount':3,'startIndex':0,'stages':[{'stage':{'title':'Example League'},'games':[game,scheduled,no_candidate]}]}
+rows,report=E['beta_fetch']('basketball','2026-11-16')
+assert len(rows)==3 and report['conflictingSourceIds']==0 and report['status']=='ok'
 print('PASS: Betapilive basketball period evidence from existing board requests; unknown fields never become scores')
 
 
