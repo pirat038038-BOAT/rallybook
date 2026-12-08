@@ -31,7 +31,7 @@ def initialize(path):
         conn.execute("CREATE INDEX IF NOT EXISTS reservations_ts ON reservations(ts)")
     conn.close()
 
-def reserve(path, endpoint, now=None, due_scope=None):
+def reserve(path, endpoint, now=None, due_scope=None, guarded=False):
     if endpoint not in COST:
         raise ValueError('unknown_endpoint')
     now = now if now is not None else dt.datetime.now(UTC)
@@ -55,6 +55,10 @@ def reserve(path, endpoint, now=None, due_scope=None):
         # Additive migration preserves every prior credit reservation.
         conn.execute("CREATE TABLE IF NOT EXISTS due_slots (scope TEXT PRIMARY KEY, next_ts INTEGER NOT NULL)")
         conn.execute("CREATE TABLE IF NOT EXISTS probe_outcomes (reservation_id INTEGER PRIMARY KEY, status TEXT NOT NULL, finished_ts INTEGER NOT NULL)")
+        conn.execute("CREATE TABLE IF NOT EXISTS guarded_attempts (reservation_id INTEGER PRIMARY KEY)")
+        # A reservation from the guarded worker is unresolved until the
+        # outcome commits. Legacy reservations are not assumed to be in flight.
+        unresolved = conn.execute("SELECT MAX(r.ts) FROM guarded_attempts g JOIN reservations r ON r.id=g.reservation_id LEFT JOIN probe_outcomes o ON o.reservation_id=g.reservation_id WHERE o.reservation_id IS NULL").fetchone()[0]
         blocked = conn.execute("SELECT MAX(o.finished_ts + CASE WHEN o.status IN ('authentication_failed','access_denied') THEN 86400 WHEN o.status='rate_or_quota_limited' THEN 21600 ELSE 0 END) FROM probe_outcomes o WHERE o.status IN ('authentication_failed','access_denied','rate_or_quota_limited')").fetchone()[0]
         next_ts = None
         if interval is not None:
@@ -67,18 +71,23 @@ def reserve(path, endpoint, now=None, due_scope=None):
                       remainingBudget=max(0,MONTHLY_CAP-used), scope='this_persistent_ledger',
                       providerAccountBalanceVerified=False)
         reason = ('clock_regression' if newest is not None and newest>stamp else
+                  'unresolved_attempt' if unresolved is not None and unresolved+21600>stamp else
                   'provider_cooldown' if blocked is not None and blocked>stamp else
                   'not_due' if next_ts is not None and next_ts>stamp else
                   'monthly_budget' if used+cost>MONTHLY_CAP else
                   'minute_budget' if recent>=MINUTE_CAP else None)
         if reason:
             conn.rollback()
+            if reason=='unresolved_attempt':
+                report['nextEligibleAt']=dt.datetime.fromtimestamp(unresolved+21600,UTC).isoformat()
             if reason=='provider_cooldown':
                 report['nextEligibleAt']=dt.datetime.fromtimestamp(blocked,UTC).isoformat()
             if reason=='not_due':
                 report['nextEligibleAt']=dt.datetime.fromtimestamp(next_ts,UTC).isoformat()
             return dict(report,allowed=False,reason=reason)
         reservation_id=conn.execute('INSERT INTO reservations(endpoint,ts,credits) VALUES(?,?,?)',(endpoint,stamp,cost)).lastrowid
+        if guarded:
+            conn.execute('INSERT INTO guarded_attempts(reservation_id) VALUES(?)',(reservation_id,))
         if interval is not None:
             next_ts=stamp+interval
             conn.execute('INSERT INTO due_slots(scope,next_ts) VALUES(?,?) ON CONFLICT(scope) DO UPDATE SET next_ts=excluded.next_ts',(due_scope,next_ts))
@@ -156,6 +165,22 @@ def self_test():
         record_outcome(path,second['reservationId'],'authentication_failed',now+dt.timedelta(hours=6))
         assert reserve(path,'get_rankings',now+dt.timedelta(hours=29))['reason']=='provider_cooldown'
         assert reserve(path,'get_rankings',now+dt.timedelta(hours=30))['allowed']
+    with tempfile.TemporaryDirectory() as directory:
+        path=pathlib.Path(directory)/'quota.sqlite'
+        now=dt.datetime(2026,12,8,tzinfo=UTC)
+        initialize(path)
+        old=reserve(path,'list_tournaments',now)
+        pending=reserve(path,'get_rankings',now,guarded=True)
+        assert pending['allowed']
+        denied=reserve(path,'list_tournaments',now+dt.timedelta(minutes=1),guarded=True)
+        assert denied['reason']=='unresolved_attempt' and denied['estimatedReservedCredits']==3
+        record_outcome(path,pending['reservationId'],'candidate_shape_observed',now+dt.timedelta(minutes=1))
+        second=reserve(path,'list_tournaments',now+dt.timedelta(minutes=2),guarded=True)
+        assert second['allowed']
+        assert reserve(path,'get_rankings',now+dt.timedelta(hours=6),guarded=True)['reason']=='unresolved_attempt'
+        # An interrupted request is not refunded or marked successful.
+        resumed=reserve(path,'get_rankings',now+dt.timedelta(hours=6,minutes=2),guarded=True)
+        assert resumed['allowed'] and resumed['estimatedReservedCredits']==6
     print('PASS: persistent weighted quota, pacing, month rollover, missing ledger, clock regression')
 
 if __name__=='__main__':
