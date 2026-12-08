@@ -237,4 +237,32 @@ rows,report=basketball_daily([first,first,second])
 assert len(rows)==2 and report['status']=='ok' and report['conflictingSourceIds']==0
 print('PASS basketball dated daily board: partial observations, duplicate quarantine and clean observation recovery')
 
+# Reuse a retained native result on a different canonical provider only
+# when an exact Scores24 context already binds the fixture and orientation.
+incoming={**copy.deepcopy(source),'country':'Example Country','competition':'Example League','gender':'men','discipline':'teams'}
+canonical={**copy.deepcopy(incoming),'provider':'Betapilive','id':'betapilive-basketball-test','source':'https://stats.betapilive.com/basketball/match/example','aId':'beta-a','bId':'beta-b','periodScores':[[],[]],'halfScores':None,'fieldEvidence':{}}
+canonical.pop('halfScoreBasis',None)
+bind=context['basketball_board_target'];recover_bound=context['basketball_bound_result_fields']
+clock=dt.datetime.fromisoformat('2026-11-17T01:00:00+07:00')
+assert bind(incoming,[canonical])==(canonical,False)
+for changes in ({'country':'Other Country'},{'competition':'Other League'},{'gender':'women'},{'sourceContexts':[]},{'sourceConflicts':True},{'start':'2026-11-15T00:00:00Z'}):
+ assert bind(incoming,[{**canonical,**changes}]) is None,changes
+assert bind(incoming,[canonical,copy.deepcopy(canonical)]) is None
+before=copy.deepcopy(canonical)
+assert set(recover_bound(canonical,incoming,False,clock))=={'periodScores','halfScores'}
+assert canonical['periodScores']==incoming['periodScores'] and canonical['halfScores']==incoming['halfScores']
+assert all(canonical[k]==before[k] for k in ('id','provider','source','score','status','checkedAt','aId','bId'))
+assert recover_bound(canonical,incoming,False,clock)==[]
+reversed_row={**copy.deepcopy(before),'a':before['b'],'b':before['a'],'aId':before['bId'],'bId':before['aId'],'score':before['score'][::-1],'winner':3-before['winner']}
+for ctx in reversed_row['sourceContexts']:ctx['teamIds']=ctx['teamIds'][::-1]
+assert bind(incoming,[reversed_row])==(reversed_row,True)
+assert set(recover_bound(reversed_row,incoming,True,clock))=={'periodScores','halfScores'}
+assert reversed_row['periodScores']==incoming['periodScores'][::-1]
+assert reversed_row['halfScores']==[p[::-1] for p in incoming['halfScores']]
+assert reversed_row['fieldEvidence']['halfScores']['sourceSidesReversed'] is True
+trial={**copy.deepcopy(before),'score':['100','90'],'winner':1}
+assert recover_bound(trial,incoming,False,clock)==[]
+print('PASS basketball bound cross-provider period recovery: same fixture, reverse orientation, conflicting scores and ambiguous bindings')
+
+
 

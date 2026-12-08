@@ -130,6 +130,66 @@ def standings_page(body,sport,slug,url,checked):
  raise ValueError('Requested league table not confirmed')
 def signature(row):
  stamp=int(dt.datetime.fromisoformat(row['start'].replace('Z','+00:00')).timestamp());names=sorted([C['identity'](row['a']),C['identity'](row['b'])]);return (stamp,*names)
+def basketball_board_target(m,candidates):
+ # A second-rounded name signature is only a discovery index. An exact
+ # existing native event binding plus matching kickoff, league and teams
+ # is required to recover cross-provider fields from the odds board.
+ if m.get('provider')!='Scores24' or m.get('sourceConflicts'):return None
+ mid=m.get('id')
+ if not isinstance(mid,str) or not mid.startswith('scores24-basketball-'):return None
+ sid=mid.removeprefix('scores24-basketball-')
+ own=m.get('sourceContexts',[])
+ if len(own)!=1:return None
+ c=own[0];ids=[str(m.get('aId')),str(m.get('bId'))]
+ if ids[0]==ids[1] or any(v.lower() in ('','0','none','null','unknown','undefined','-1','-2') for v in ids):return None
+ slug=c.get('leagueSlug');url=m.get('source')
+ if not isinstance(slug,str) or not re.fullmatch(r'[A-Za-z0-9_-]+',slug) or c.get('tableKey')!='Scores24|basketball|'+slug or c.get('provider')!='Scores24' or str(c.get('providerMatchId'))!=sid or c.get('source')!=url or not isinstance(url,str) or not re.fullmatch(r'https://scores24\.live/en/basketball/m-[A-Za-z0-9-]+',url) or c.get('teamIds')!=ids or c.get('sourceTeamIds')!=ids:return None
+ matches=[]
+ for row in candidates:
+  if row.get('sourceConflicts') or row.get('periodScoreConflict') or row.get('halfScoreConflict') or m.get('periodScoreConflict') or m.get('halfScoreConflict'):continue
+  if row.get('provider') not in ('Scores24','ESPN','Betapilive','AiScore'):continue
+  if any(not row.get(k) or not m.get(k) or C['identity'](row[k])!=C['identity'](m[k]) for k in ('country','competition','gender','discipline')):continue
+  for reverse in (False,True):
+   oriented=dict(m,a=m['b'],b=m['a']) if reverse else m
+   if not BASKETBALL_FILL['exact'](row,oriented):continue
+   expected=ids[::-1] if reverse else ids
+   links=[x for x in row.get('sourceContexts',[]) if isinstance(x,dict) and x.get('provider')=='Scores24' and str(x.get('providerMatchId'))==sid]
+   if len(links)!=1:continue
+   link=links[0]
+   if any(link.get(k)!=c.get(k) for k in ('source','leagueSlug','tableKey','sourceTeamIds')) or link.get('teamIds')!=expected:continue
+   if row.get('provider')=='Scores24' and (row.get('id')!=mid or [str(row.get('aId')),str(row.get('bId'))]!=expected):continue
+   matches.append((row,reverse))
+ return matches[0] if len(matches)==1 else None
+
+def basketball_bound_result_fields(row,m,reverse,now):
+ # Only recover reconciled final periods and verified regulation halves.
+ # Keep canonical identity, status, final score and observation time.
+ if row.get('provider')=='Scores24' or basketball_board_target(m,[row])!=(row,reverse):return []
+ import copy
+ source=copy.deepcopy(m)
+ if reverse:
+  source['a'],source['b']=source['b'],source['a']
+  source['score']=source['score'][::-1]
+  source['periodScores']=source.get('periodScores',[[],[]])[::-1]
+  if source.get('winner') in (1,2):source['winner']=3-source['winner']
+  if isinstance(source.get('halfScores'),list) and len(source['halfScores'])==2:
+   source['halfScores']=[p[::-1] for p in source['halfScores']]
+   proof=(source.get('fieldEvidence') or {}).get('halfScores')
+   if isinstance(proof,dict):proof['sourceSidesReversed']=not proof.get('sourceSidesReversed',False)
+ stamp=BASKETBALL_FILL['instant'](source.get('checkedAt'));start=BASKETBALL_FILL['instant'](source.get('start'))
+ if not stamp or not start or not start<=stamp<=now:return []
+ if BASKETBALL_FILL['final'](row) is None or BASKETBALL_FILL['final'](row)!=BASKETBALL_FILL['final'](source):return []
+ proof=(source.get('fieldEvidence') or {}).get('halfScores')
+ if not isinstance(proof,dict) or proof.get('basis')!='explicit_numbered_regulation_and_final' or proof.get('provider')!='Scores24' or proof.get('sourceMatchId')!=m.get('id') or proof.get('source')!=m.get('source') or proof.get('checkedAt')!=m.get('checkedAt'):return []
+ trial=copy.deepcopy(row)
+ changed=BASKETBALL_FILL['fill'](trial,source)
+ fields=[k for k in ('periodScores','halfScores') if k in changed]
+ for k in fields:
+  row[k]=trial[k];row.setdefault('fieldEvidence',{})[k]=trial['fieldEvidence'][k]
+  if k=='periodScores' and reverse:row['fieldEvidence'][k]['sourceSidesReversed']=True
+ if 'halfScores' in fields:row['halfScoreBasis']=trial['halfScoreBasis']
+ return fields
+
 def merge_badminton_board(m,docs,rows_by_signature,state,sport='badminton',allow_insert=True):
  """Recover fixtures from the already requested dated odds board without guessing aliases."""
  key=(sport,m['date'])
@@ -345,6 +405,12 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
       if len(native)==1:
        fields=BASKETBALL_FILL['scores24_native_board_fields'](native[0],m,dt.datetime.now(TZ))
        for field in fields:basketball_board_health[field]=basketball_board_health.get(field,0)+1
+      bound=basketball_board_target(m,rows_by_sport[sport].get(signature(m),[]))
+      if bound:
+       fields=basketball_bound_result_fields(bound[0],m,bound[1],dt.datetime.now(TZ))
+       for field in fields:
+        key='crossProvider_'+field
+        basketball_board_health[key]=basketball_board_health.get(key,0)+1
      for row in rows_by_sport[sport].get(signature(m),[]):
       if row.get('gender') and m.get('gender') and row['gender']!=m['gender']:continue
       quotes=json.loads(json.dumps(m['priceQuotes']));contexts=json.loads(json.dumps(m['sourceContexts']))
