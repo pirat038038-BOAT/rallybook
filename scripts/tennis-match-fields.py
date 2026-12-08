@@ -566,7 +566,7 @@ def ranking_profile_names(directory,day,today,cache):
             if key not in cache:cache[key]=weekly_publications(directory,stamp,draw)
             tables=cache[key]
             if set(tables)!={'men','women'}:continue
-            if any(tables[g]['source']!='https://www.tennisexplorer.com/ranking/'+('atp-men' if g=='men' else 'wta-women')+'/?date='+stamp+'&t='+draw for g in tables):continue
+            if any(not exact_rank_publication_source(tables[g]['source'],stamp,g,draw) for g in tables):continue
             for table in tables.values():
                 for url,p in table['players'].items():
                     if canonical_profile_url(url)!=url or not isinstance(p,dict):continue
