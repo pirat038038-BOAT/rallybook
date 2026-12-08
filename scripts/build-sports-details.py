@@ -193,6 +193,7 @@ def build():
    try:previous_quality=read(quality_path) if quality_path.exists() else None
    except (OSError,ValueError,TypeError,EOFError):previous_quality=None
    quality_doc=quality['build'](matches,daily_ids,lookup,dt.datetime.now(TZ).date().isoformat(),now,raw_daily=daily_rows.values())
+   quality_doc['dailyBoardColumns']=quality['daily_board_columns'](daily_rows.values(),rank_days,quality_doc['asOf'],now)
    quality_doc['coverageTrend']=quality['coverage_trend'](quality_doc,previous_quality)
    quality_doc['calendarAudit']=calendar_audit
    try:source_index=json.loads((ROOT/'dist/sports-daily/index.json').read_text(encoding='utf-8'))

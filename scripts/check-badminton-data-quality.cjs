@@ -113,3 +113,10 @@ assert(marketHtml.includes('66.67% (2/3)')&&marketHtml.includes('รายงา
 assert(Q.marketReviewHtml(marketReview,'2026-12-09').includes('ยังไม่มีผลตรวจสำหรับวันที่เลือก'));
 assert(Q.marketReviewHtml(null,'2026-12-08').includes('ยังไม่มีรายงาน'));
 console.log('PASS: market review reasons, stale warning, escaped quarantine and date filtering');
+
+const boardAudit={generatedAt:'2026-12-08T20:00:00+07:00',columnGapsToday:cols,dailyBoardColumns:{basis:'stored_daily_board_rows_with_exact_rank_projection',generatedAt:'2026-12-08T20:00:00+07:00',today:[{column:'winner',eligible:41,missing:0},{column:'date',eligible:63,missing:0},{column:'source',eligible:63,missing:0}],upcoming:[],days:[{date:'2026-12-08',columnGaps:[{column:'rankA',eligible:63,missing:63}]}]}};
+assert.equal(Q.columnRows(boardAudit).length,3);
+assert(Q.columnRows(boardAudit).some(r=>r.column==='winner'));
+assert.equal(Q.columnRows(boardAudit,'2026-12-08')[0].missing,63);
+assert.equal(Q.columnRows({...boardAudit,dailyBoardColumns:{...boardAudit.dailyBoardColumns,generatedAt:'old'}})[0].column,'round');
+console.log('PASS: actual board column scope, additional columns and stale report fallback');

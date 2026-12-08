@@ -230,3 +230,23 @@ assert Q['market_review'](mr,'2026-12-08T12:30:00+07:00','2026-12-08')['stale'] 
 assert Q['market_review'](mr,'2026-12-08T11:59:00+07:00','2026-12-08') is None
 assert Q['market_review'](None,'2026-12-08T13:01:00+07:00','2026-12-08') is None
 print('PASS: exact market audit freshness, scope partitions and quarantine samples')
+
+# Daily board audit must use exact projected ranks rather than historical
+# alias rankings or stale values carried on the raw row.
+raw=dict(base,id='daily-1',date='2026-12-08',provider='Scores24',source='https://scores24.live/test',aId='a',bId='b',start='2026-12-08T10:00:00+07:00',gender='men',discipline='singles',bwfRanks=[None,None])
+binding={k:raw[k] for k in ('provider','aId','bId','start','gender','discipline')}
+rank={'rank':12,'points':5000,'publishedDate':'2026-12-01','source':'https://bwf.sport/rankings'}
+projection={'2026-12-08':{'daily-1':{'binding':binding,'ranks':[rank,None]}}}
+second=dict(raw,id='daily-2',gender='mixed',discipline='singles',bwfRanks=[rank,rank])
+audit=Q['daily_board_columns']([raw,second],projection,'2026-12-08','2026-12-08T20:00:00+07:00')
+cols={r['column']:r for r in audit['today']}
+assert cols['rankA']['eligible']==2 and cols['rankA']['missing']==1
+assert cols['rankPointsA']['missing']==1 and cols['rankB']['missing']==2
+assert cols['category']['missing']==1 and cols['date']['missing']==0 and cols['source']['missing']==0
+assert audit['days'][0]['rows']==2 and audit['worldwideCoveragePct'] is None
+assert raw['bwfRanks']==[None,None]
+for changed in (dict(rank,publishedDate='2026-12-08'),dict(rank,publishedDate='2026-11-23'),dict(rank,points=None)):
+ bad={'2026-12-08':{'daily-1':{'binding':binding,'ranks':[changed,None]}}}
+ assert next(c for c in Q['daily_board_columns']([raw],bad,'2026-12-08','2026-12-08T20:00:00+07:00')['today'] if c['column']=='rankA')['missing']==1
+assert next(c for c in Q['daily_board_columns']([dict(raw,aId='changed')],projection,'2026-12-08','2026-12-08T20:00:00+07:00')['today'] if c['column']=='rankA')['missing']==1
+print('PASS: daily board column audit uses exact rank projection and adds date, winner and source')
