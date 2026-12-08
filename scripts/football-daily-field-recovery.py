@@ -20,12 +20,13 @@ def instant(v):
 def key(r):
     if r.get('kickoffConfirmed') is False:return None
     start=instant(r.get('start'))
-    names=sorted(identity(r.get(k)) for k in ('a','b'))
+    names=[identity(r.get(k)) for k in ('a','b')]
+    if any(re.fullmatch(r'(?:(?:tbd|tba|unknown|tobedetermined|tobeannounced)(?:home|away)?)',n) for n in names):return None
     league=identity(r.get('competition'))
     if not start or not all(names) or names[0]==names[1] or not league or r.get('date')!=start.astimezone(TZ).date().isoformat():return None
     return (start,league,*names)
 def eligible(r):
-    return isinstance(r.get('id'),str) and '-football-' in r['id'] and r.get('provider') in PROVIDERS and not r.get('sourceConflicts') and key(r) is not None
+    return isinstance(r.get('id'),str) and '-football-' in r['id'] and r.get('provider') in PROVIDERS and not r.get('sourceConflicts') and not r.get('supplemental') and not pending_espn_fixture(r) and key(r) is not None
 def field_value(r,k):
     v=r.get(k)
     if not isinstance(v,str) or not v.strip():return None
@@ -44,18 +45,22 @@ def valid_evidence(e):
 
 def compatible(a,b):
     return not any(a.get(k) and b.get(k) and a[k]!=b[k] for k in ('gender','discipline'))
-def fill_prior(row,prior):
+def fill_prior(row,prior,now=None):
+    now=now or dt.datetime.now(dt.timezone.utc)
+    ids=[str(row.get(k)) for k in ('aId','bId')]
+    if ids[0]==ids[1] or any(v.strip().lower() in ('','none','null','unknown','undefined','0','-1','-2') for v in ids) or ids!=[str(prior.get(k)) for k in ('aId','bId')]:return
     if not eligible(row) or not eligible(prior) or key(row)!=key(prior) or row['id']!=prior['id'] or row['provider']!=prior['provider'] or not compatible(row,prior):return
     for k in FIELDS:
         v=field_value(prior,k)
         if row.get(k) or not v:continue
         evidence=(prior.get('fieldEvidence') or {}).get(k) or proof(prior,k)
-        if not valid_evidence(evidence):continue
+        if not valid_evidence(evidence) or instant(evidence['checkedAt'])>now:continue
         row[k]=v;row.setdefault('fieldEvidence',{})[k]=copy.deepcopy(evidence)
         if k=='country':row['countryBasis']=prior['countryBasis']
     for k,evidence in (prior.get('fieldEvidence') or {}).items():
-        if k in FIELDS and row.get(k) and row.get(k)==prior.get(k) and valid_evidence(evidence):row.setdefault('fieldEvidence',{}).setdefault(k,copy.deepcopy(evidence))
-def recover(rows):
+        if k in FIELDS and row.get(k) and row.get(k)==prior.get(k) and valid_evidence(evidence) and instant(evidence['checkedAt'])<=now:row.setdefault('fieldEvidence',{}).setdefault(k,copy.deepcopy(evidence))
+def recover(rows,now=None):
+    now=now or dt.datetime.now(dt.timezone.utc)
     # The immutable originals prevent a recovered field from being treated as
     # independent confirmation by another provider during the same pass.
     groups=collections.defaultdict(list)
@@ -71,7 +76,7 @@ def recover(rows):
             for k in FIELDS:
                 if target.get(k):continue
                 sources=[(r,field_value(r,k),proof(r,k)) for r in originals if r['provider']!=target['provider']]
-                sources=[(r,v,p) for r,v,p in sources if v and p]
+                sources=[(r,v,p) for r,v,p in sources if v and p and instant(p['checkedAt'])<=now]
                 if not sources:continue
                 distinct={(identity(v),r.get('countryBasis') if k=='country' else None) for r,v,_ in sources}
                 if len(distinct)!=1:continue
