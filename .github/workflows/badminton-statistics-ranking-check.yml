@@ -4,6 +4,7 @@ on:
     paths:
       - 'scripts/badminton-statistics-ranking.py'
       - 'scripts/badminton-statistics-ranking-probe.py'
+      - 'scripts/badminton-statistics-ranking-archive.py'
       - '.github/workflows/badminton-statistics-ranking-check.yml'
   workflow_dispatch:
     inputs:
@@ -22,6 +23,7 @@ jobs:
           sparse-checkout: scripts
       - run: python3 scripts/badminton-statistics-ranking.py --self-test
       - run: python3 scripts/badminton-statistics-ranking-probe.py --self-test
+      - run: python3 scripts/badminton-statistics-ranking-archive.py --self-test
       - name: Explicit one-page source diagnostic
         if: github.event_name == 'workflow_dispatch' && inputs.live == true
         run: python3 scripts/badminton-statistics-ranking-probe.py --live
