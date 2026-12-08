@@ -82,5 +82,39 @@ class Tests(unittest.TestCase):
             totals.append({'date':day,'eligibleSides':n,'baseline':before,'proposed':after,'additional':after-before})
         print('BASKETBALL_PREVIOUS_RANK_PREVIEW '+json.dumps(totals),flush=True)
 
+
+    def test_basketball_overlay_standings(self):
+        F=runpy.run_path(str(Path(__file__).with_name('team-match-form.py')))
+        date='2026-12-08';now=dt.datetime.fromisoformat('2026-12-08T12:00:00+00:00')
+        url='https://site.api.espn.com/apis/v2/sports/basketball/nba/standings?season=2027&groups=50&limit=1000'
+        a={'teamId':'1','name':'Alpha Club','rank':3,'wins':6,'losses':4,'provider':'ESPN','source':url,'seasonYear':2027,'gender':'men','basis':'latest_verified_table','scope':'East','checkedAt':'2026-12-08T09:00:00Z'}
+        b={**a,'teamId':'2','name':'Beta Club','rank':5}
+        key='ESPN|basketball/nba|2027'
+        table={'sport':'basketball','provider':'ESPN','gender':'men','source':url,'rows':[a,b]}
+        prev={key:{'source':url.replace('2027&','2026&'),'season':'2025-26','end':'2026-06-30','checkedAt':'2026-07-02T00:00:00Z','teams':{'1':[[2,'East']],'2':[[4,'East']]}}}
+        row={'id':'mo-basketball-123-0123456789abcdef','sourceMatchId':'123','provider':'MoviOdds','source':'https://moviodds.com/odds?sport=basketball','supplemental':True,'date':date,'start':'2026-12-08T13:00:00Z','checkedAt':'2026-12-08T10:00:00Z','a':'Alpha Club','b':'Beta Club','competition':'NBA','sourceSignature':{'home':'Alpha Club','away':'Beta Club','league':'NBA','kickoffUtc':'2026-12-08T13:00:00Z'}}
+        project=F['basketball_overlay_standings']
+        result=project([row],{key:table},prev,date,now)[row['id']]
+        self.assertEqual(result['standings'],[a,b]);self.assertEqual([r['rank'] for r in result['previous']],[2,4])
+        self.assertNotIn('standings',row)
+        for change in ({'a':'Other'},{'gender':'women'},{'discipline':'ebasketball'},{'sourceConflicts':True},{'checkedAt':'2026-12-09T00:00:00Z'},{'competition':'WNBA'}):
+            self.assertEqual(project([{**row,**change}],{key:table},prev,date,now),{})
+        self.assertEqual(project([row,row],{key:table},prev,date,now),{})
+        self.assertEqual(project([row],{key:{**table,'rows':[a,b,{**a,'rank':6}]}},prev,date,now),{})
+    def test_basketball_overlay_retained_preview(self):
+        import gzip,json
+        from zoneinfo import ZoneInfo
+        root=Path(__file__).resolve().parents[1];F=runpy.run_path(str(root/'scripts/team-match-form.py'))
+        state=F['ROOT']/'data/sports-context.json.gz';prior=root/'data/previous-league-tables.json.gz'
+        if not state.exists() or not prior.exists():self.skipTest('retained table data absent')
+        tables=json.loads(gzip.decompress(state.read_bytes())).get('tables',{})
+        previous=json.loads(gzip.decompress(prior.read_bytes()));now=dt.datetime.now(dt.timezone.utc)
+        day=now.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()
+        path=root/'dist/moviodds-daily/basketball'/(day+'.json.gz')
+        if not path.exists():self.skipTest('overlay absent')
+        rows=json.loads(gzip.decompress(path.read_bytes()))['matches']
+        result=F['basketball_overlay_standings'](rows,tables,previous,day,now)
+        print('BASKETBALL_OVERLAY_STANDING_PREVIEW '+json.dumps({'date':day,'rows':len(rows),'projectedFixtures':len(result),'rankedSides':sum(len(v['standings']) for v in result.values()),'priorSides':sum(sum(r is not None for r in v['previous']) for v in result.values())}),flush=True)
+
 if __name__=="__main__":
     unittest.main()
