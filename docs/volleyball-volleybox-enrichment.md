@@ -76,3 +76,21 @@ an identical retry is safe. Partial tables are explicitly counted, and
 observation at or before the requested time, without mixing dates.
 League table ranks are not world rankings or automatically previous-season
 final ranks. No public daily board or live scheduler is wired to this module.
+
+
+## Private pre-match standings fill
+
+The pre-match bridge exposes `preview(conn, source_id, document, manifest, now)`
+for aggregate candidate counts and `enrich_private(conn, source_id, document,
+manifest, now)` for a separate in-memory enriched copy and report. Both require
+current private-use permission and exact reviewed fixture, team and season
+bindings. The latter also requires explicit standings and durable-storage
+permission. It does not write SQLite, archive files, or public site assets.
+
+A missing standings side may receive rank, points, wins and losses from one
+table observation at or before both kickoff and the retained match observation.
+Existing nonempty sides are untouched, genuine zeros are preserved, and the
+table's original observation timestamp and source are retained. No standings
+are represented as live, and no prior-season final ranking is inferred.
+The returned representation is private only; no production/UI adapter is
+enabled and no actual Volleybox records are included.

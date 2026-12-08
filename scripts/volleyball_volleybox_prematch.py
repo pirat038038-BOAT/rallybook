@@ -4,6 +4,7 @@ match/team bindings are required. Never treat a current table as a prior-season
 final ranking or combine different observation times.
 """
 from collections import Counter
+from copy import deepcopy
 from volleyball_source_integration_v2 import resolve, _source, _stamp
 from volleyball_volleybox_standings import latest_table
 from volleyball_volleybox_enrichment import BIND, text, valid_id, TZ
@@ -11,6 +12,13 @@ from volleyball_volleybox_enrichment import BIND, text, valid_id, TZ
 METRICS=("rank","points","wins","losses")
 
 def preview(conn,source_id,document,manifest,now):
+    return _evaluate(conn,source_id,document,manifest,now,False)[1]
+
+def enrich_private(conn,source_id,document,manifest,now):
+    """Return a separate private in-memory snapshot, never publish or write."""
+    return _evaluate(conn,source_id,document,manifest,now,True)
+
+def _evaluate(conn,source_id,document,manifest,now,fill):
     clock=_stamp(now)
     _source(conn,source_id)
     source=conn.execute("SELECT name,import_permission FROM vb2_sources WHERE id=?",(source_id,)).fetchone()
@@ -21,6 +29,9 @@ def preview(conn,source_id,document,manifest,now):
     grant=manifest["permission"]
     if grant.get("privateUse") is not True or not text(grant.get("reference"),500) or not text(grant.get("reviewer"),120) or not _stamp(grant["reviewedAt"])<=clock<=_stamp(grant["expiresAt"]):
         raise PermissionError("Active private-use permission required")
+    if fill and (grant.get("durableStorage") is not True or grant.get("standings") is not True):
+        raise PermissionError("Explicit standings storage permission required")
+    if fill:document=deepcopy(document)
     bindings=manifest.get("fixtures")
     if not isinstance(bindings,list) or not 1<=len(bindings)<=5000 or not all(isinstance(x,dict) and isinstance(x.get("binding"),dict) and text(x["binding"].get("id")) and text(x.get("externalMatchId")) and text(x.get("externalSeasonId")) and text(x.get("scope")) for x in bindings):
         raise ValueError("Bounded reviewed fixture bindings required")
@@ -69,6 +80,14 @@ def preview(conn,source_id,document,manifest,now):
             if existing and existing[i]:continue
             entry=table_rows.get(tid)
             if not entry:continue
-            for k in METRICS:
-                if entry[k] is not None:candidates[k+"AB"[i]]+=1
-    return {"scope":"private_prematch_candidate_counts_only","matchedFixtures":matched,"reviewedFixtures":len(bindings),"candidateFields":dict(candidates),"rejected":dict(rejected)}
+            metrics={k:entry[k] for k in METRICS if entry[k] is not None}
+            for k in metrics:candidates[k+"AB"[i]]+=1
+            if fill and metrics:
+                # Private-only representation; retain one whole observation.
+                # Never change the daily row's checkedAt or claim a live table.
+                if r.get("standings") is None:r["standings"]=[None,None]
+                r["standings"][i]={**metrics,"provider":"Volleybox","source":table["sourceUrl"],
+                    "checkedAt":table["observedAt"],"basis":"licensed_private_prematch_table",
+                    "teamId":r[("aId","bId")[i]],"seasonId":sid,"tableScope":item["scope"]}
+    report={"scope":"private_prematch_enriched_copy" if fill else "private_prematch_candidate_counts_only","matchedFixtures":matched,"reviewedFixtures":len(bindings),"candidateFields":dict(candidates),"rejected":dict(rejected)}
+    return document,report
