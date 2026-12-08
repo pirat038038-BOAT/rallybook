@@ -226,6 +226,10 @@ def recent_zero_winner(old,now):
   return 0<=(now-stamp).total_seconds()<=10800
  except (KeyError,ValueError,TypeError,AttributeError,OverflowError):return False
 
+def confirmed_bangkok_start(row):
+ # A clock string alone does not establish a confirmed local start.
+ return len(row)>11 and row[11]=='Thailand' and isinstance(row[1],str) and bool(__import__('re').fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',row[1]))
+
 def scheduled_price_gap_priority(old,row,now,fixture_day):
  # Only rank known-start, upcoming Bangkok fixtures with missing daily A/B
  # and missing verified winner evidence. Never increase request limits.
@@ -237,7 +241,7 @@ def scheduled_price_gap_priority(old,row,now,fixture_day):
  if not isinstance(fixture_day,dt.date) or fixture_day!=now.astimezone(TZ).date():
   return 0
  # Daily fixture times are Bangkok-local; unknown time remains in normal rotation.
- if not isinstance(row[1],str) or not __import__('re').fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',row[1]):
+ if not confirmed_bangkok_start(row):
   return 0
  kickoff=dt.datetime.combine(fixture_day,dt.time.fromisoformat(row[1]),TZ)
  minutes=(kickoff-now).total_seconds()/60
@@ -246,7 +250,8 @@ def scheduled_price_gap_priority(old,row,now,fixture_day):
 
 def winner_priority(old,row,now):
  # A listing with current start time and both prices is a recovery hint,
- # not market evidence. Untimed rows remain in the normal rotation.
+ # not market evidence. A recent listing pair on an untimed row can also
+ # justify a smaller recovery bonus, without inferring its start time.
  if row[5] in ('completed','retired','walkover','cancelled','postponed'):return 0
  old=old or {}
  missing=sum(not old.get('markets',{}).get(k) for k in CORE+['oddEven'])
@@ -262,14 +267,15 @@ def winner_priority(old,row,now):
   observed=dt.datetime.fromisoformat(proof.get('checkedAt','').replace('Z','+00:00'))
   listing_recent=0<=(now-observed).total_seconds()<=3600
  except (ValueError,TypeError,AttributeError):listing_recent=False
- timed=isinstance(row[1],str) and bool(__import__('re').fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',row[1]))
+ timed=confirmed_bangkok_start(row)
  listing_ab=listing_recent and isinstance(prices,list) and len(prices)==2 and all(type(p) in (int,float) and 1<p<100000 for p in prices)
  # If a recent source explicitly reports no winner offers and the listing
  # does not suggest otherwise, favor potentially recoverable pairs in the
  # urgent lane. Keep normal rotation, secondary bonuses and retry gates.
  winner_bonus=14 if winner_missing else 7 if stale else 0
  if winner_missing and not listing_ab and recent_zero_winner(old,now):winner_bonus=0
- return missing+winner_bonus+(28 if timed and listing_ab and (winner_missing or stale) else 0)+secondary_market_priority(old,now)+advertised_winner_priority(old,now)
+ listing_bonus=(28 if timed else 12) if listing_ab and (winner_missing or stale) and not old.get('lastError') else 0
+ return missing+winner_bonus+listing_bonus+secondary_market_priority(old,now)+advertised_winner_priority(old,now)
 
 def hourly_order(candidates,today,limit):
  # Reserve at most half today's slots for matches with missing market evidence.
