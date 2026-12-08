@@ -92,6 +92,32 @@ with tempfile.TemporaryDirectory() as td:
  assert events['badmintonapi-tr_test']['observedAt']==stamp and events['badmintonapi-tr_test']['retainedPrevious'] is False
 print('PASS: partial calendar preserves per-event evidence and never refreshes legacy timestamps')
 
+# A partial board may contain the same ID but conflicting or missing facts.
+with tempfile.TemporaryDirectory() as td:
+ p=pathlib.Path(td);cache=p/'calendar.json';stamp=now.isoformat();previous=now-dt.timedelta(hours=7)
+ prior_rows=[dict(raw,id='tr_conflict'),dict(raw,id='tr_regression'),dict(raw,id='tr_compatible')]
+ prior=Y['calendar_events']({'data':prior_rows,'meta':{'as_of':previous.isoformat()}},2026,previous)
+ Y['save_json'](cache,{'schema':1,'seasons':{'2026':prior,'2027':{'checkedAt':stamp}}})
+ calls=[]
+ def refresh_partial(url):
+  calls.append(url)
+  if '/calendar' in url:
+   return {'data':[dict(prior_rows[0],start='2026-12-03'),dict(prior_rows[1],end=None),dict(prior_rows[2],status='in_progress'),dict(raw,id='tr_new')],'meta':{'as_of':stamp,'next_cursor':'more'}}
+  return {'data':[],'meta':{'as_of':stamp}}
+ _,reports=Y['collect_free'](now,{'2026-12-01'},cache,p/'quota.json',refresh_partial)
+ season=Y['read_json'](cache,{})['seasons']['2026'];events={e['id']:e for e in season['events']}
+ assert season['status']=='partial' and season['retainedCount']==2 and len(calls)==2
+ assert season['retainedConflictCount']==1 and season['retainedRegressionCount']==1
+ assert reports[-1]['retainedConflictCount']==1 and reports[-1]['retainedRegressionCount']==1
+ for ident in ('tr_conflict','tr_regression'):
+  e=events['badmintonapi-'+ident]
+  assert e['from']=='2026-12-02' and e['to']=='2026-12-06' and e['retainedPrevious'] is True and e['observedAt']==previous.isoformat()
+ for ident in ('tr_compatible','tr_new'):
+  e=events['badmintonapi-'+ident]
+  assert e['retainedPrevious'] is False and e['observedAt']==stamp
+print('PASS: partial calendar cannot overwrite conflicting or erase known dates; compatible and new entries remain usable')
+
+
 # A failing optional calendar or catalog must not starve other free data.
 with tempfile.TemporaryDirectory() as td:
  p=pathlib.Path(td);cache=p/'calendar.json';calls=[];clock=[now]
