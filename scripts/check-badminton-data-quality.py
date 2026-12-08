@@ -176,3 +176,19 @@ assert {r['country'] for r in groups['archive']['tournament'] if r['label']=='Op
 assert {r['label'] for r in groups['archive']['category']}=={'MS','WD','unknown'}
 assert Q['coverage_groups']([],'2026-12-08')['today']['provider']==[]
 print('PASS: scoped coverage partitions, tournament-country separation, unknown and invalid dates')
+
+# Preserve actual prior hourly observations, never synthesize absent hours.
+old={'schema':1,'generatedAt':'2026-12-08T08:01:00+07:00','archive':Q['stats']([base])}
+new={'schema':1,'generatedAt':'2026-12-08T09:01:00+07:00','archive':Q['stats']([base,dict(base,periodScores=None)])}
+history=Q['coverage_trend'](new,old)
+assert len(history)==2 and history[0]['records']==1 and history[1]['records']==2
+old2=dict(new,coverageTrend=history)
+new2=dict(new,generatedAt='2026-12-08T09:20:00+07:00',archive=Q['stats']([base,base]))
+h=Q['coverage_trend'](new2,old2)
+assert len(h)==2 and h[-1]['validGames']==2
+# Ignore future, expired, malformed and impossible samples.
+bad=[dict(h[0],generatedAt='2026-12-08T10:00:00+07:00'),dict(h[0],generatedAt='2026-11-30T09:00:00+07:00'),dict(h[0],generatedAt='2026-12-07T08:00:00+07:00',validGames=9),dict(h[0],generatedAt='bad')]
+assert Q['coverage_trend'](new2,dict(old2,coverageTrend=h+bad))==h
+assert len(Q['coverage_trend'](new2,None))==1
+assert Q['coverage_trend'](dict(new2,generatedAt='invalid'),old2)==[]
+print('PASS: actual hourly coverage history, same-hour deduplication and invalid snapshot rejection')
