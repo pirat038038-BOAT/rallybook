@@ -1030,6 +1030,16 @@ def bind(m,index):
  league=league_key(m.get('league'))
  candidates=[r for r in candidates if league in league_keys(r)]
  return candidates[0] if len(candidates)==1 else None
+def tennis_double_keys(home,away):
+ sides=[]
+ for name in (home,away):
+  if not isinstance(name,str):return None
+  keys=[team_key(p,'tennis','') for p in re.split(r'\s*[/&+]\s*',name)]
+  if len(keys)!=2 or not all(k.startswith('fulltokens:') for k in keys):return None
+  sides.append(keys)
+ if len(set(sides[0]+sides[1]))!=4:return None
+ return tuple('doubletokens:'+ ';'.join(sorted(keys)) for keys in sides)
+
 def mapping_index(rows,sport):
  out=defaultdict(list)
  for r in rows:
@@ -1038,6 +1048,8 @@ def mapping_index(rows,sport):
   for league in league_keys(r,sport):
    a,b=(team_key(r.get(k),sport,league) for k in ('a','b'))
    if a and b and a!=b:out[(league,tuple(sorted((a,b))))].append(r)
+   full=r.get('_tennisFullDoubles') if sport=='tennis' else None
+   if full:out[(league,tuple(sorted(full)))].append(r)
  return out
 # Reuse the existing repository's country names and ISO codes. Do not infer
 # a country from a league or conflate football associations (e.g. England/GB).
@@ -1074,7 +1086,16 @@ def smart_bind(m,index,sport):
  h,a=(team_key(m.get(k),sport,league) for k in ('home','away'))
  if not league or not start or not h or not a or h==a:return None
  candidates=[]
- for r in index.get((league,tuple(sorted((h,a)))),[]):
+ pool=list(index.get((league,tuple(sorted((h,a)))),[]))
+ full=None
+ if sport=='tennis':
+  draw=re.search(r'\s+(MD|WD)$',str(m.get('league') or ''),re.I)
+  full=tennis_double_keys(m.get('home'),m.get('away')) if draw else None
+  if full:
+   gender='men' if draw.group(1).upper()=='MD' else 'women'
+   for row in index.get((league,tuple(sorted(full))),[]):
+    if row.get('gender')==gender and row.get('discipline')=='doubles' and row not in pool:pool.append(row)
+ for r in pool:
   if sport=='tennis' and r.get('catalogueSourceId') and str(m.get('id'))!=r['catalogueSourceId']:continue
   if not compatible_context(m,r):continue
   if not football_qualifier_context(m,r,sport):continue
@@ -1087,7 +1108,10 @@ def smart_bind(m,index,sport):
  # Any meaningful reschedule requires explicit review.
  if delta>=60:return None
  ak=team_key(r['a'],sport,league);bk=team_key(r['b'],sport,league)
- if (h,a) not in ((ak,bk),(bk,ak)):return None
+ if (h,a) not in ((ak,bk),(bk,ak)):
+  bound=r.get('_tennisFullDoubles')
+  if not full or not bound or full not in (tuple(bound),tuple(reversed(bound))):return None
+  return {**r,'_movioddsReversed':full==tuple(reversed(bound)),'_movioddsMappingMode':'verified_full_doubles_partners'}
  mode='exact' if delta==0 and textkey(m['home']) in (textkey(r['a']),textkey(r['b'])) and textkey(m['away']) in (textkey(r['a']),textkey(r['b'])) else 'scoped_alias_or_minute_rounding'
  return {**r,'_movioddsReversed':h==bk,'_movioddsMappingMode':mode}
 def mapping_rejection(m,scoped_index,exact_index,sport):
@@ -1828,6 +1852,9 @@ def tennis_import_rows(doc,date,fields,profile_catalog=None,ranking_names=None):
   if (row['discipline']=='singles' and all(isinstance(v,str) and team_key(v,'tennis','').startswith('fulltokens:') for v in names)
       and any(not team_key(v,'tennis','').startswith('fulltokens:') for v in original)):
    out.append({**row,'a':names[0],'b':names[1]})
+  elif row['discipline']=='doubles' and resolved.get('gender') in ('men','women') and row.get('gender') in ('','unconfirmed',resolved['gender']) and tennis_double_keys(*names):
+   # Keep original archive identity; add only URL-bound full member names.
+   out.append({**row,'gender':resolved['gender'],'_tennisFullDoubles':tennis_double_keys(*names)})
   else:out.append(row)
  return out
 
