@@ -1,0 +1,18 @@
+name: Badminton stored daily column check
+on:
+  pull_request:
+    paths:
+      - 'scripts/badminton-daily-column-check.py'
+      - 'scripts/badminton-data-quality.py'
+      - '.github/workflows/badminton-daily-column-check.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/badminton-daily-column-check.py --self-test
+      - name: Audit retained December 8 daily snapshot
+        run: python3 scripts/badminton-daily-column-check.py --date 2026-12-08 --summary-only
