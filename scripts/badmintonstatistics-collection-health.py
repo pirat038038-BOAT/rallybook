@@ -31,7 +31,7 @@ def timestamp(value,now=None):
 
 def guard_health(path,now):
     result=dict(status='guard_not_initialized',lastAttempt=None,nextEligibleAttempt=None,
-                providerRestriction=None,reviewRequired=False)
+                providerRestriction=None,reviewRequired=False,attemptHistory=None)
     if not path.exists():return result
     with contextlib.closing(ro(path)) as con:
         con.execute('BEGIN')
@@ -40,6 +40,26 @@ def guard_health(path,now):
             raise ValueError('invalid_guard_database')
         rows=con.execute('SELECT id,last_attempt FROM bstats_request_guard').fetchall()
         if len(rows)>1 or (rows and rows[0][0]!=1):raise ValueError('invalid_request_guard')
+        if 'bstats_attempt_history' in tables:
+            counts={}
+            inserted=0
+            for started,kind,finished,outcome,http_status,n in con.execute(
+                    'SELECT started_at,kind,finished_at,outcome,http_status,inserted FROM bstats_attempt_history'):
+                t=timestamp(started,now)
+                if kind not in FIELDS or type(n) is not int or n<0:
+                    raise ValueError('invalid_attempt_history')
+                if outcome=='pending':
+                    if finished is not None or n!=0 or http_status is not None:raise ValueError('invalid_pending_attempt')
+                elif outcome not in F['OUTCOMES'] or finished is None or timestamp(finished,now)<t:
+                    raise ValueError('invalid_attempt_outcome')
+                counts[outcome]=counts.get(outcome,0)+1
+                inserted+=n
+            total=sum(counts.values())
+            pending=counts.get('pending',0)
+            successful=counts.get('private_capture_complete',0)
+            if pending>1:raise ValueError('multiple_pending_attempts')
+            result['attemptHistory']=dict(reserved=total,completed=total-pending,successful=successful,
+                failed=total-pending-successful,pending=pending,insertedRows=inserted,outcomeCounts=counts)
         next_due=None
         if rows:
             previous=timestamp(rows[0][1],now)
@@ -58,6 +78,8 @@ def guard_health(path,now):
                 if deadline>now:
                     result['providerRestriction']=reason
                     next_due=max(next_due,deadline) if next_due else deadline
+        if result['attemptHistory'] and result['attemptHistory']['pending']:
+            return dict(result,status='attempt_review_required',reviewRequired=True)
         result['nextEligibleAttempt']=next_due.isoformat() if next_due else None
         result['status']='provider_cooldown' if result['providerRestriction'] else 'not_due' if next_due and next_due>now else 'eligible_by_local_guard'
         return result
@@ -131,10 +153,11 @@ def health(db,ledger,now=None):
     db,ledger=map(P['private_path'],(db,ledger))
     if db==ledger or (db.exists() and ledger.exists() and db.samefile(ledger)):
         raise ValueError('distinct_private_paths_required')
+    guard=guard_health(ledger,now)
     return dict(status='private_collection_health',checkedAt=now.isoformat(),
-                guard=guard_health(ledger,now),archive=archive_health(db,now),
+                guard=guard,archive=archive_health(db,now),
                 coverageBasis='field_presence_in_latest_private_candidate_snapshots',
-                attemptHistoryAvailable=False,officialRankingVerified=False,
+                attemptHistoryAvailable=guard['attemptHistory'] is not None,officialRankingVerified=False,
                 officialResultsVerified=False,worldwideCoveragePct=None,
                 publicationEnabled=False,requestsAttempted=0)
 
@@ -172,6 +195,18 @@ def self_test():
         try:health(db,ledger,now)
         except ValueError:pass
         else:raise AssertionError('corrupt archive accepted')
+    with tempfile.TemporaryDirectory() as td:
+        db=pathlib.Path(td)/'archive.sqlite';ledger=pathlib.Path(td)/'guard.sqlite'
+        assert F['reserve'](ledger,now,'ranking')=='reserved'
+        F['finish_attempt'](ledger,now,now,dict(status='request_failed',inserted=0))
+        later=now+F['INTERVAL']
+        assert F['reserve'](ledger,later,'matches')=='reserved'
+        before=ledger.read_bytes()
+        r=health(db,ledger,later)
+        assert r['attemptHistoryAvailable'] and r['guard']['status']=='attempt_review_required'
+        h=r['guard']['attemptHistory']
+        assert h['reserved']==2 and h['completed']==1 and h['failed']==1 and h['pending']==1 and h['successful']==0
+        assert ledger.read_bytes()==before and not db.exists()
     print('PASS: read-only guard, latest column presence, zero points, stale captures and archive integrity')
 
 def main():
