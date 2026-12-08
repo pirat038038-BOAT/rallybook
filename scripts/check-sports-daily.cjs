@@ -696,6 +696,11 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
 {
  const A=require('./basketball-daily-column-audit.cjs');A.selfTest();
  const day=A.bangkokDate(Date.now()),file='dist/sports-daily/basketball/'+day+'.json.gz';
- if(fs.existsSync(file))console.log('BASKETBALL_DAILY_COLUMN_AUDIT '+JSON.stringify(A.read(day)));
+ if(fs.existsSync(file)){
+  const report=A.read(day);
+  const {leagueGaps,...summary}=report;
+  console.log('BASKETBALL_DAILY_COLUMN_AUDIT '+JSON.stringify(summary));
+  console.log('BASKETBALL_LEAGUE_GAP_PRIORITY '+JSON.stringify({date:day,groups:leagueGaps.length,top:leagueGaps.slice(0,12)}));
+ }
  else console.log('BASKETBALL_DAILY_COLUMN_AUDIT snapshot unavailable for '+day);
 }
