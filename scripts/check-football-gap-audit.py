@@ -112,6 +112,23 @@ class StoredColumnAuditTests(unittest.TestCase):
         self.assertEqual(result["apiRequests"],0)
         self.assertEqual(rows,before)
 
+    def test_round_preview_exact_identity_and_freshness(self):
+        preview=runpy.run_path(str(Path(__file__).with_name("football-column-audit.py")))["round_recovery_preview"]
+        row=fixture(round="",sourceContexts=[{"provider":"ESPN","feed":"soccer/eng.1"}])
+        q=dict(sourceMatchId=1,date=self.day,start=row["start"],a=row["a"],b=row["b"],competitionCode="PL",round="Matchweek 15",source="https://www.football-data.org/",checkedAt="2026-12-08T19:00:00+07:00")
+        doc=dict(provider="Football-Data.org",enabled=True,checkedAt=q["checkedAt"],dateFrom=self.day,dateTo=self.day,matches=[q])
+        before=copy.deepcopy([row,doc])
+        report=preview([row],doc,self.day,self.now)
+        self.assertEqual(report["recoverableRounds"],1)
+        self.assertEqual(report["exactCandidates"],1)
+        self.assertEqual([row,doc],before)
+        for change in ({"round":None},{"round":"TBD"},{"a":"Beta","b":"Alpha"},{"competitionCode":"ELC"},{"checkedAt":"2026-12-06T19:00:00+07:00"}):
+            self.assertEqual(preview([row],{**doc,"matches":[{**q,**change}]},self.day,self.now)["recoverableRounds"],0)
+        self.assertEqual(preview([row],{**doc,"matches":[q,{**q,"sourceMatchId":2}]},self.day,self.now)["recoverableRounds"],0)
+        self.assertEqual(preview([row],{**doc,"matches":[q,copy.deepcopy(q)]},self.day,self.now)["recoverableRounds"],0)
+        self.assertEqual(preview([row],{**doc,"enabled":False},self.day,self.now)["status"],"unavailable_or_stale")
+        self.assertEqual(preview([{**row,"gender":"women"}],doc,self.day,self.now)["recoverableRounds"],0)
+
     def test_invalid_container_and_naive_clock(self):
         with self.assertRaises(ValueError):
             self.measure({}, {}, self.day, self.now)
