@@ -5,6 +5,7 @@ from lxml import html
 ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist';OUT=D/'sports-daily';C=runpy.run_path(str(ROOT/'scripts/sports-context.py'));S=runpy.run_path(str(ROOT/'scripts/scores24-sports.py'));A=runpy.run_path(str(ROOT/'scripts/aiscore-context.py'));P=runpy.run_path(str(ROOT/'scripts/scores24-markets.py'));TZ=ZoneInfo('Asia/Bangkok');CACHE=pathlib.Path('/tmp/rally-sports-context');CACHE.mkdir(exist_ok=True);FETCH_LOCK=threading.Lock();SOURCE_BACKOFF=ROOT/'data/sports-source-backoff.json'
 RANKS=runpy.run_path(str(ROOT/'scripts/football-rank-history.py'))
 RECOVERY=runpy.run_path(str(ROOT/'scripts/daily-column-recovery.py'))
+VOLLEYBALL_FILL=runpy.run_path(str(ROOT/'scripts/volleyball-native-board-fill.py'))
 def read(p):
  b=p.read_bytes();return json.loads(gzip.decompress(b) if p.suffix=='.gz' else b)
 def save(p,x):
@@ -230,6 +231,7 @@ def merge_badminton_board(m,docs,rows_by_signature,state,sport='badminton',allow
      if row.get('status')=='completed' and row.get('winner')==win and list(map(str,row.get('score') or []))==totals and blank_games and valid and 'periodScores' not in old_proofs:
       row['periodScores']=json.loads(json.dumps(parts))
       row.setdefault('fieldEvidence',{})['periodScores']=dict(proof);recovered.append('periodScores')
+ if sport=='volleyball':recovered=VOLLEYBALL_FILL['fill_bound'](row,m,reverse,dt.datetime.now(dt.timezone.utc))
  if row.get('status') not in ('scheduled','live') or m.get('status') not in ('scheduled','live'):return 'fields_recovered' if recovered else 'not_active'
  if sport in ('badminton','volleyball') and row.get('status')!=m.get('status'):return 'fields_recovered' if recovered else 'stage_mismatch'
  quotes=json.loads(json.dumps(m['priceQuotes']))
