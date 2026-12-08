@@ -24,3 +24,25 @@ response, available fields, coverage and applicable reuse conditions before
 joining FIVB fixtures to the existing daily feed. Never equate match points
 with league standings points, pool round IDs with round names, or tournament
 registration IDs with persistent team IDs. No odds endpoint is assumed.
+
+
+## Structural availability checks
+
+The match probe also requests documented Tournament (Gender, Season), TeamA/B
+(NoTournament), and Pool (RoundName, RoundCode) relations. Aggregate
+validatedFieldCounts distinguish merely nonempty XML fields from consistent
+relation IDs and complete regulation set sequences. The probe accepts only
+explicit men's or women's tournament classifications for this count.
+Finished results require an explicit supported format, consistent set totals,
+and valid regulation set points before complete set scores are counted.
+
+References:
+- https://www.fivb.org/VisSDK/VisWebService/VolleyTournament.html
+- https://www.fivb.org/VisSDK/VisWebService/VolleyTeam.html
+- https://www.fivb.org/VisSDK/VisWebService/VolleyPool.html
+- https://www.fivb.org/VisSDK/VisWebService/EventGender.html
+- https://www.fivb.org/VisSDK/VisWebService/VolleyMatchStatus.html
+- https://www.fivb.org/VisSDK/VisWebService/VolleyMatchFormat.html
+
+Counts are structural checks only, not verified public data rights or evidence
+of actual provider coverage. No extra request or data publication is enabled.
