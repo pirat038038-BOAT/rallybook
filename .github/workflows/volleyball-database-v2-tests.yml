@@ -1,0 +1,88 @@
+name: Volleyball Database V2 offline tests
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/volleybox_database_v2.py'
+      - 'scripts/volleyball_database_center.py'
+      - 'scripts/volleyball_profiles_v2.py'
+      - 'scripts/volleyball_ranking_center_v2.py'
+      - 'scripts/volleyball_season_center_v2.py'
+      - 'scripts/volleyball_player_statistics_v2.py'
+      - 'scripts/volleyball_source_integration_v2.py'
+      - 'scripts/volleyball_refresh_v2.py'
+      - 'scripts/volleyball_quality_v2.py'
+      - 'scripts/volleyball_web_center_v3.py'
+      - 'scripts/volleyball_archive_import_v3.py'
+      - 'scripts/volleyball_backup_v3.py'
+      - 'scripts/volleyball_alerts_v3.py'
+      - 'scripts/test-volleyball-alerts-v3.py'
+      - 'scripts/test-volleyball-backup-v3.py'
+      - 'scripts/test-volleyball-archive-import-v3.py'
+      - 'scripts/test-volleyball-web-center-v3.py'
+      - 'scripts/test-volleyball-quality-v2.py'
+      - 'scripts/test-volleyball-refresh-v2.py'
+      - 'scripts/test-volleyball-source-integration-v2.py'
+      - 'scripts/test-volleyball-player-statistics-v2.py'
+      - 'scripts/test-volleyball-season-center-v2.py'
+      - 'scripts/test-volleybox-database-v2.py'
+      - 'scripts/test-volleyball-database-center.py'
+      - 'scripts/test-volleyball-profiles-v2.py'
+      - 'scripts/test-volleyball-ranking-center-v2.py'
+      - '.github/workflows/volleyball-database-v2-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/volleybox_database_v2.py
+            /scripts/volleyball_database_center.py
+            /scripts/volleyball_profiles_v2.py
+            /scripts/volleyball_ranking_center_v2.py
+            /scripts/volleyball_season_center_v2.py
+            /scripts/volleyball_player_statistics_v2.py
+            /scripts/volleyball_source_integration_v2.py
+            /scripts/volleyball_refresh_v2.py
+            /scripts/volleyball_quality_v2.py
+            /scripts/volleyball_web_center_v3.py
+            /scripts/volleyball_archive_import_v3.py
+            /scripts/volleyball_backup_v3.py
+            /scripts/volleyball_alerts_v3.py
+            /scripts/test-volleyball-alerts-v3.py
+            /scripts/test-volleyball-backup-v3.py
+            /scripts/test-volleyball-archive-import-v3.py
+            /scripts/test-volleyball-web-center-v3.py
+            /scripts/test-volleyball-quality-v2.py
+            /scripts/test-volleyball-refresh-v2.py
+            /scripts/test-volleyball-source-integration-v2.py
+            /scripts/test-volleyball-player-statistics-v2.py
+            /scripts/test-volleyball-season-center-v2.py
+            /scripts/test-volleybox-database-v2.py
+            /scripts/test-volleyball-database-center.py
+            /scripts/test-volleyball-profiles-v2.py
+            /scripts/test-volleyball-ranking-center-v2.py
+      - name: Run offline unit tests
+        run: |
+          python3 scripts/test-volleybox-database-v2.py
+          python3 scripts/test-volleyball-database-center.py
+          python3 scripts/test-volleyball-profiles-v2.py
+          python3 scripts/test-volleyball-ranking-center-v2.py
+          python3 scripts/test-volleyball-season-center-v2.py
+          python3 scripts/test-volleyball-player-statistics-v2.py
+          python3 scripts/test-volleyball-source-integration-v2.py
+          python3 scripts/test-volleyball-refresh-v2.py
+          python3 scripts/test-volleyball-quality-v2.py
+          python3 scripts/test-volleyball-web-center-v3.py
+          python3 scripts/test-volleyball-archive-import-v3.py
+          python3 scripts/test-volleyball-backup-v3.py
+          python3 scripts/test-volleyball-alerts-v3.py
