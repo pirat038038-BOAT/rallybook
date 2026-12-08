@@ -12,7 +12,7 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 ROOT=Path(__file__).resolve().parents[1]
 FILES=("de.1","en.1","en.2","es.1","fr.1","it.1","nl.1","pt.1")
 SEASON="2026-27"
-SUPPORTED_SEASONS=("2022-23","2023-24","2024-25","2025-26",SEASON)
+SUPPORTED_SEASONS=("2019-20","2020-21","2021-22","2022-23","2023-24","2024-25","2025-26",SEASON)
 
 def season_bounds(season):
     if season not in SUPPORTED_SEASONS:raise ValueError("unsupported season")
@@ -32,6 +32,9 @@ def score(v):
 
 def normalize(code,doc,season=SEASON):
     lower,upper=season_bounds(season)
+    # Retained 2019/20 Serie A source includes ten fixtures on Aug 1-2, 2020.
+    # Keep the exception limited to the observed league and season.
+    if season=="2019-20" and code=="it.1":upper=dt.date(2020,8,2)
     if code not in FILES or not isinstance(doc,dict) or not label(doc.get("name")) or not isinstance(doc.get("matches"),list) or not 1<=len(doc["matches"])<=2000:
         raise ValueError("invalid league")
     rows=[];seen=set()
@@ -188,6 +191,12 @@ def self_test():
             try:normalize(FILES[0],{"name":"Test","matches":[fixture]},season)
             except ValueError:pass
             else:raise AssertionError("accepted wrong season date")
+    late={"name":"Serie A","matches":[{**fixture,"date":"2020-08-02"}]}
+    assert normalize("it.1",late,"2019-20")["sourceRows"]==1
+    for code,season,day in (("en.1","2019-20","2020-08-02"),("it.1","2019-20","2020-08-03"),("it.1","2020-21","2021-08-02")):
+        try:normalize(code,{"name":"Test","matches":[{**fixture,"date":day}]},season)
+        except ValueError:pass
+        else:raise AssertionError("accepted unobserved season extension")
     try:season_bounds("../../etc")
     except ValueError:pass
     else:raise AssertionError("accepted invalid season")
