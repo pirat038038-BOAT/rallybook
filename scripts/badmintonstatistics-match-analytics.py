@@ -16,7 +16,11 @@ UTC=dt.timezone.utc
 
 def counts():
     return dict(eligibleCandidates=0,wins=0,losses=0,unresolved=0,ambiguousRows=0,
-                gamesWon=0,gamesLost=0,pointsWon=0,pointsLost=0)
+                gamesWon=0,gamesLost=0,pointsWon=0,pointsLost=0,
+                perGame=[dict(game=i,eligible=0,wins=0,losses=0,pointsWon=0,pointsLost=0) for i in (1,2,3)],
+                matchScoreCounts={k:0 for k in ('2:0','2:1','0:2','1:2')},
+                firstGameWonMatchWon=0,firstGameWonMatchLost=0,
+                firstGameLostMatchWon=0,firstGameLostMatchLost=0)
 
 def add(c,result):
     c['eligibleCandidates']+=1
@@ -29,11 +33,24 @@ def add(c,result):
     c['wins' if won>lost else 'losses']+=1
     c['gamesWon']+=won;c['gamesLost']+=lost
     c['pointsWon']+=sum(own);c['pointsLost']+=sum(opp)
+    c['matchScoreCounts'][f'{won}:{lost}']+=1
+    for i,(a,b) in enumerate(zip(own,opp)):
+        g=c['perGame'][i];g['eligible']+=1
+        g['wins' if a>b else 'losses']+=1
+        g['pointsWon']+=a;g['pointsLost']+=b
+    first='Won' if own[0]>opp[0] else 'Lost'
+    final='Won' if won>lost else 'Lost'
+    c['firstGame'+first+'Match'+final]+=1
 
 def finish(c):
     decided=c['wins']+c['losses']
-    return dict(c,decidedCandidates=decided,
-                winPct=round(100*c['wins']/decided,2) if decided else None)
+    def pct(a,b):return round(100*a/b,2) if b else None
+    first_w=c['firstGameWonMatchWon']+c['firstGameWonMatchLost']
+    first_l=c['firstGameLostMatchWon']+c['firstGameLostMatchLost']
+    return dict(c,decidedCandidates=decided,winPct=pct(c['wins'],decided),
+                perGame=[dict(g,winPct=pct(g['wins'],g['eligible'])) for g in c['perGame']],
+                firstGameWonMatchWinPct=pct(c['firstGameWonMatchWon'],first_w),
+                firstGameLostMatchWinPct=pct(c['firstGameLostMatchWon'],first_l))
 
 def report(db,category,member_ids,opponent_ids=None,now=None):
     target=T['identity'](category,member_ids)[1]
@@ -147,6 +164,20 @@ def self_test():
         h2h=report(db,'MS',['1'],['2'],later)['overall']
         assert h2h['wins']==1 and h2h['losses']==0 and h2h['unresolved']==1
         assert report(db,'MS',['9'],now=later)['overall']['winPct'] is None
+    c=counts()
+    add(c,([21,21],[19,18]))
+    add(c,([18,21,21],[21,19,17]))
+    add(c,([21,18,19],[18,21,21]))
+    add(c,([19,18],[21,21]))
+    add(c,None)
+    r=finish(c)
+    assert r['eligibleCandidates']==5 and r['decidedCandidates']==4
+    assert r['matchScoreCounts']=={'2:0':1,'2:1':1,'0:2':1,'1:2':1}
+    assert [g['eligible'] for g in r['perGame']]==[4,4,2]
+    assert [g['wins'] for g in r['perGame']]==[2,2,1]
+    assert sum(g['pointsWon'] for g in r['perGame'])==r['pointsWon']
+    assert r['firstGameWonMatchWinPct']==50 and r['firstGameLostMatchWinPct']==50
+    assert finish(counts())['perGame'][2]['winPct'] is None
     print('PASS: latest-only candidate statistics, exact H2H, ambiguous match quarantine, unresolved special results, read-only archive')
 
 def main():
