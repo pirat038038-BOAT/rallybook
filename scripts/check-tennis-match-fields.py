@@ -1262,3 +1262,40 @@ update_source=(HERE/'tennis-match-fields.py').read_text()
 assert update_source.index("counts['singlesTypeUpdates']=apply_singles_type")<update_source.index("counts['rankingAndCountryUpdates']=apply_singles_rankings")
 assert update_source.index("counts['doublesTypeUpdates']=apply_doubles_type")<update_source.index("counts['doublesRankingUpdates']=apply_doubles_rankings")
 print('PASS: revalidate exact year-specific ranking publication, classify before rank recovery in the same update.')
+
+# Mixed doubles has no separate combined rank. Recover each participant's
+# own exact same-week doubles rank only with independently bound draw proof.
+with tempfile.TemporaryDirectory() as tmp:
+    directory=pathlib.Path(tmp)
+    fixture=copy.deepcopy(double_doc)
+    r=fixture['matches'][0];r[15]='mixed';r[13]=[None,None];r[16]={}
+    fixture['events']['event']['gender']='mixed'
+    teams=[fixture['players'][key]['members'] for key in r[3:5]]
+    week='2026-11-30';today=dt.date(2026,12,5)
+    def publish_mixed(gender,indices,draw='doubles'):
+        tour='atp-men' if gender=='men' else 'wta-women'
+        data={'complete':True,'date':week,'gender':gender,'discipline':draw,
+              'source':'https://www.tennisexplorer.com/ranking/'+tour+'/?date='+week+'&t='+draw,
+              'players':{team[i]['url']:{'rank':10+j*2+i} for j,team in enumerate(teams) for i in indices}}
+        fields['save'](directory/f'{week}-{gender}-{draw}.json.gz',data)
+    publish_mixed('men',[0]);publish_mixed('women',[1])
+    assert fields['apply_doubles_rankings'](fixture,directory,today)==0
+    assert fields['apply_doubles_type'](fixture,directory,today)==1
+    assert fields['doubles_type_gender'](fixture,r)=='mixed'
+    assert fields['apply_doubles_rankings'](fixture,directory,today)==4
+    assert [[p['matchRank'] for p in team] for team in teams]==[[10,11],[12,13]]
+    assert r[13]==[None,None]
+    assert fields['apply_doubles_rankings'](fixture,directory,today)==0
+    for team in teams:
+        for p in team:
+            assert p['matchRankDate']==week
+            for key in ('matchRank','matchRankDate','matchRankSource'):p.pop(key)
+    publish_mixed('women',[0,1])
+    assert fields['apply_doubles_type'](fixture,directory,today)==1
+    assert fields['doubles_type_gender'](fixture,r) is None
+    assert fields['apply_doubles_rankings'](fixture,directory,today)==0
+    publish_mixed('women',[1])
+    assert fields['apply_doubles_type'](fixture,directory,today)==1
+    r[16]['doublesTypeEvidence']['teams'][0][0]['url']='https://www.tennisexplorer.com/player/wrong/'
+    assert fields['apply_doubles_rankings'](fixture,directory,today)==0
+print('PASS: mixed doubles exact same-week per-member rank, proof revalidation and conflicting tour protection.')
