@@ -43,10 +43,25 @@ def health(path,now=None):
                     if scope!='ranking' and not re.fullmatch(r'calendar:[0-9]{4}',scope):
                         return dict(report,status='invalid_ledger')
                     slots[scope]=dict(nextEligibleAt=dt.datetime.fromtimestamp(next_ts,UTC).isoformat(),due=next_ts<=stamp)
+            outcomes={}
+            cooldown_until=None
+            if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='probe_outcomes'").fetchone():
+                for endpoint,status,finished in conn.execute('SELECT r.endpoint,o.status,o.finished_ts FROM probe_outcomes o JOIN reservations r ON r.id=o.reservation_id ORDER BY o.finished_ts,o.reservation_id'):
+                    if endpoint not in B['COST'] or status not in B['OUTCOMES'] or finished>stamp:
+                        return dict(report,status='invalid_ledger')
+                    item=outcomes.setdefault(endpoint,{'lastSuccessfulPreviewAt':None})
+                    item.update(lastOutcome=status,lastOutcomeAt=dt.datetime.fromtimestamp(finished,UTC).isoformat())
+                    if status in ('preview_ok','candidate_shape_observed'):
+                        item['lastSuccessfulPreviewAt']=item['lastOutcomeAt']
+                    if status in B['BACKOFF']:
+                        cutoff=finished+B['BACKOFF'][status]
+                        cooldown_until=max(cooldown_until or cutoff,cutoff)
             return dict(report,status='budget_exhausted' if used>=B['MONTHLY_CAP'] else 'ledger_ready',
                         monthlyCap=B['MONTHLY_CAP'],estimatedReservedCredits=used,
                         remainingBudget=max(0,B['MONTHLY_CAP']-used),recentAttempts=recent,
                         minuteCap=B['MINUTE_CAP'],byEndpoint=by_endpoint,dueSlots=slots,
+                        diagnosticOutcomes=outcomes,providerCooldownActive=cooldown_until is not None and cooldown_until>stamp,
+                        providerCooldownUntil=dt.datetime.fromtimestamp(cooldown_until,UTC).isoformat() if cooldown_until is not None and cooldown_until>stamp else None,
                         lastReservationAt=dt.datetime.fromtimestamp(newest,UTC).isoformat() if newest is not None else None)
         finally:
             conn.close()
@@ -72,6 +87,19 @@ def self_test():
         assert health(path,now-dt.timedelta(seconds=1))['status']=='clock_regression'
         assert health(path,dt.datetime(2027,1,1,tzinfo=UTC))['estimatedReservedCredits']==0
         assert path.read_bytes()==before and r['requestsAttempted']==0
+    with tempfile.TemporaryDirectory() as td:
+        path=pathlib.Path(td)/'quota.sqlite'
+        B['initialize'](path)
+        first=B['reserve'](path,'get_rankings',now)
+        B['record_outcome'](path,first['reservationId'],'candidate_shape_observed',now)
+        later=now+dt.timedelta(hours=1)
+        second=B['reserve'](path,'get_rankings',later)
+        B['record_outcome'](path,second['reservationId'],'rate_or_quota_limited',later)
+        r=health(path,later)
+        assert r['providerCooldownActive'] and r['requestsAttempted']==0
+        assert r['diagnosticOutcomes']['get_rankings']['lastSuccessfulPreviewAt']==now.isoformat()
+        assert r['diagnosticOutcomes']['get_rankings']['lastOutcome']=='rate_or_quota_limited'
+        assert not health(path,later+dt.timedelta(hours=6))['providerCooldownActive']
     print('PASS: read-only ledger health, due slots, month rollover and missing ledger')
 
 def main():

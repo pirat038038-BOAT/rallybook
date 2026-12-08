@@ -15,6 +15,7 @@ R=runpy.run_path(str(ROOT/'badminton-parse-rankings-probe.py'))
 UTC=dt.timezone.utc
 
 def guarded_probe(db, operation, key, year=None, now=None, calendar=None, ranking=None, due_only=False):
+    simulated_clock=now is not None
     now=now or dt.datetime.now(UTC)
     if now.tzinfo is None:
         raise ValueError('timezone_required')
@@ -35,15 +36,22 @@ def guarded_probe(db, operation, key, year=None, now=None, calendar=None, rankin
         return dict(report,status='ledger_unavailable')
     report['budget']=budget
     if not budget['allowed']:
-        return dict(report,status='not_due' if budget.get('reason')=='not_due' else 'budget_blocked')
+        reason=budget.get('reason')
+        return dict(report,status=reason if reason in ('not_due','provider_cooldown') else 'budget_blocked')
     # Reserve before I/O and never refund: even a failed transport might bill.
     try:
         result=(calendar or C['probe'])(key,year) if operation=='calendar' else (ranking or R['probe'])(key)
     except (OSError,ValueError,TypeError):
-        return dict(report,status='request_failed',requestsAttempted=1)
+        result={'status':'request_failed','requestsAttempted':1}
     report['diagnostic']=result
     report['requestsAttempted']=result['requestsAttempted']
     report['status']=result['status']
+    try:
+        B['record_outcome'](db,budget['reservationId'],result['status'],now if simulated_clock else dt.datetime.now(UTC))
+        report['outcomeRecorded']=True
+    except (OSError,ValueError,sqlite3.Error):
+        report['outcomeRecorded']=False
+        report['status']='outcome_storage_failed'
     return report
 
 def private_path(value):
@@ -110,14 +118,14 @@ def self_test():
         calls=[]
         def mock(key):
             calls.append(1)
-            return {'status':'rate_or_quota_limited','requestsAttempted':1}
+            return {'status':'connection_or_json_failed','requestsAttempted':1}
         assert guarded_probe(db,'ranking','secret',now=now,ranking=mock)['status']=='ledger_unavailable'
         B['initialize'](db)
         assert guarded_probe(db,'ranking','',now=now,ranking=mock)['status']=='missing_credential'
         assert guarded_probe(db,'calendar','secret',year=None,now=now)['status']=='invalid_year'
         for _ in range(4):
             r=guarded_probe(db,'ranking','secret',now=now,ranking=mock)
-            assert r['status']=='rate_or_quota_limited'
+            assert r['status']=='connection_or_json_failed'
         assert r['budget']['estimatedReservedCredits']==8
         r=guarded_probe(db,'ranking','secret',now=now,ranking=mock)
         assert r['status']=='budget_blocked' and r['requestsAttempted']==0 and len(calls)==4
@@ -135,10 +143,22 @@ def self_test():
         first=guarded_probe(db,'ranking','secret',now=now,ranking=failed,due_only=True)
         assert first['status']=='rate_or_quota_limited'
         later=guarded_probe(db,'ranking','secret',now=now+dt.timedelta(hours=1),ranking=failed,due_only=True)
-        assert later['status']=='not_due' and later['requestsAttempted']==0 and len(calls)==1
+        assert later['status']=='provider_cooldown' and later['requestsAttempted']==0 and len(calls)==1
         assert later['budget']['estimatedReservedCredits']==2
         next_week=guarded_probe(db,'ranking','secret',now=now+dt.timedelta(days=7),ranking=failed,due_only=True)
         assert next_week['requestsAttempted']==1 and len(calls)==2
+    with tempfile.TemporaryDirectory() as td:
+        db=pathlib.Path(td)/'ledger.sqlite'
+        B['initialize'](db)
+        def denied(key):
+            return {'status':'authentication_failed','requestsAttempted':1}
+        result=guarded_probe(db,'ranking','secret',now=now,ranking=denied)
+        assert result['outcomeRecorded']
+        def forbidden(*args):
+            raise AssertionError('network must not be called')
+        blocked=guarded_probe(db,'calendar','secret',year=2026,now=now+dt.timedelta(hours=1),calendar=forbidden)
+        assert blocked['status']=='provider_cooldown' and blocked['requestsAttempted']==0
+        assert blocked['budget']['estimatedReservedCredits']==2
     print('PASS: reserve before request, fail closed, no refunds, atomic private report')
 
 if __name__=='__main__':
