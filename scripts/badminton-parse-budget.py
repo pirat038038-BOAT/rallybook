@@ -7,6 +7,7 @@ import pathlib
 import sqlite3
 import tempfile
 import re
+import uuid
 
 COST = {'list_tournaments':1,'get_tournament_draws':1,
         'get_tournament_matches':1,'get_rankings':2,
@@ -31,6 +32,27 @@ def initialize(path):
         conn.execute("CREATE INDEX IF NOT EXISTS reservations_ts ON reservations(ts)")
     conn.close()
 
+DETAIL_ENDPOINTS={'matches':'get_tournament_matches','draws':'get_tournament_draws','bracket':'get_tournament_draw_bracket'}
+
+def detail_scope_endpoint(scope):
+    if not isinstance(scope,str):
+        return None
+    parts=scope.split(':')
+    if len(parts) not in (2,3) or parts[0] not in DETAIL_ENDPOINTS:
+        return None
+    operation,code=parts[:2]
+    try:
+        if str(uuid.UUID(code)).upper()!=code:
+            return None
+        if operation=='matches':
+            if len(parts)!=3 or dt.date.fromisoformat(parts[2]).isoformat()!=parts[2]:
+                return None
+        elif len(parts)!=2:
+            return None
+    except (ValueError,TypeError):
+        return None
+    return DETAIL_ENDPOINTS[operation]
+
 def reserve(path, endpoint, now=None, due_scope=None, guarded=False):
     if endpoint not in COST:
         raise ValueError('unknown_endpoint')
@@ -47,9 +69,7 @@ def reserve(path, endpoint, now=None, due_scope=None, guarded=False):
             interval = 7*86400
         elif endpoint == 'list_tournaments' and isinstance(due_scope,str) and re.fullmatch(r'calendar:[0-9]{4}',due_scope):
             interval = 86400
-        elif endpoint=='get_tournament_matches' and isinstance(due_scope,str) and re.fullmatch(r'matches:[0-9A-F-]{36}:[0-9]{4}-[0-9]{2}-[0-9]{2}',due_scope):
-            interval = 86400
-        elif endpoint in ('get_tournament_draws','get_tournament_draw_bracket') and isinstance(due_scope,str) and re.fullmatch(r'(draws|bracket):[0-9A-F-]{36}',due_scope) and due_scope.startswith('draws:' if endpoint=='get_tournament_draws' else 'bracket:'):
+        elif endpoint in DETAIL_ENDPOINTS.values() and detail_scope_endpoint(due_scope)==endpoint:
             interval = 86400
         else:
             raise ValueError('invalid_due_scope')
@@ -185,6 +205,19 @@ def self_test():
         # An interrupted request is not refunded or marked successful.
         resumed=reserve(path,'get_rankings',now+dt.timedelta(hours=6,minutes=2),guarded=True)
         assert resumed['allowed'] and resumed['estimatedReservedCredits']==6
+    with tempfile.TemporaryDirectory() as directory:
+        path=pathlib.Path(directory)/'quota.sqlite'
+        now=dt.datetime(2026,12,8,tzinfo=UTC)
+        initialize(path)
+        code='00000000-0000-4000-8000-00000000000A'
+        scope='matches:'+code+':2026-12-08'
+        assert reserve(path,'get_tournament_matches',now,scope)['allowed']
+        assert reserve(path,'get_tournament_matches',now+dt.timedelta(hours=1),scope)['reason']=='not_due'
+        for invalid in ('matches:'+code+':2026-02-30','matches:'+code.lower()+':2026-12-08','draws:'+code,'matches:'+'A'*36+':2026-12-08'):
+            try: reserve(path,'get_tournament_matches',now+dt.timedelta(hours=1),invalid)
+            except ValueError: pass
+            else: raise AssertionError('invalid detail scope')
+        assert reserve(path,'get_tournament_matches',now+dt.timedelta(days=1),scope)['estimatedReservedCredits']==2
     print('PASS: persistent weighted quota, pacing, month rollover, missing ledger, clock regression')
 
 if __name__=='__main__':

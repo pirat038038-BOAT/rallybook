@@ -40,7 +40,7 @@ def health(path,now=None):
             slots={}
             if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='due_slots'").fetchone():
                 for scope,next_ts in conn.execute('SELECT scope,next_ts FROM due_slots'):
-                    if scope!='ranking' and not re.fullmatch(r'calendar:[0-9]{4}',scope):
+                    if scope!='ranking' and not re.fullmatch(r'calendar:[0-9]{4}',scope) and B['detail_scope_endpoint'](scope) is None:
                         return dict(report,status='invalid_ledger')
                     slots[scope]=dict(nextEligibleAt=dt.datetime.fromtimestamp(next_ts,UTC).isoformat(),due=next_ts<=stamp)
             outcomes={}
@@ -118,6 +118,24 @@ def self_test():
         assert expired['unresolvedGuardedAttempts']==1 and not expired['unresolvedGuardActive']
         B['record_outcome'](path,first['reservationId'],'request_failed',now+dt.timedelta(hours=6))
         assert health(path,now+dt.timedelta(hours=6))['unresolvedGuardedAttempts']==0
+    with tempfile.TemporaryDirectory() as td:
+        path=pathlib.Path(td)/'quota.sqlite'
+        B['initialize'](path)
+        code='00000000-0000-4000-8000-00000000000A'
+        scope='matches:'+code+':2026-12-08'
+        first=B['reserve'](path,'get_tournament_matches',now,scope,guarded=True)
+        B['record_outcome'](path,first['reservationId'],'candidate_shape_observed',now)
+        B['reserve'](path,'get_tournament_draws',now,'draws:'+code)
+        B['reserve'](path,'get_tournament_draw_bracket',now,'bracket:'+code)
+        before=path.read_bytes()
+        r=health(path,now)
+        assert r['status']=='ledger_ready' and r['estimatedReservedCredits']==3
+        assert len(r['dueSlots'])==3 and not r['dueSlots'][scope]['due']
+        assert health(path,now+dt.timedelta(days=1))['dueSlots'][scope]['due']
+        assert path.read_bytes()==before
+        with sqlite3.connect(path) as conn:
+            conn.execute('INSERT INTO due_slots VALUES(?,?)',('matches:'+code+':2026-02-30',int(now.timestamp())))
+        assert health(path,now)['status']=='invalid_ledger'
     print('PASS: read-only ledger health, due slots, month rollover and missing ledger')
 
 def main():
