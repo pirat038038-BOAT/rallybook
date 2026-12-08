@@ -65,6 +65,26 @@ def reviewed_poland_gender(row,start):
     if row['a'].strip().casefold()==row['b'].strip().casefold():return None
     return {'gender':'men','source':'https://en.volleyballworld.com/volleyball/competitions/tauronliga','season':'2026/27','basis':'reviewed_exact_polish_mens_league_scope','providerCompetitionSource':'https://scores24.live/en/volleyball/l-poland-liga-siatkowki/standings'}
 
+def reviewed_germany_gender(row,start):
+    # This exact Scores24 slug is distinct from the women's competition.
+    # VBL confirms the men's 2026/27 season starts 20 October.
+    # Limit this reviewed window to December 2026, not an assumed season end.
+    day=start.astimezone(TZ).date().isoformat()
+    if not '2026-10-20'<=day<='2026-12-31':return None
+    if row.get('provider')!='Scores24' or row.get('country')!='Germany' or row.get('countryBasis')!='league' or row.get('discipline') not in ('teams','indoor') or row.get('competition')!='1st Bundesliga':return None
+    source=row.get('source','');mid=row.get('id','')
+    if not isinstance(source,str) or not source.startswith('https://scores24.live/en/volleyball/m-') or not isinstance(mid,str) or not mid.startswith('scores24-volleyball-'):return None
+    contexts=row.get('sourceContexts')
+    if not isinstance(contexts,list):return None
+    matches=[c for c in contexts if isinstance(c,dict) and c.get('provider')=='Scores24' and mid=='scores24-volleyball-'+str(c.get('providerMatchId'))]
+    if len(matches)!=1:return None
+    c=matches[0];ids=[str(row.get(k)) for k in ('aId','bId')]
+    if c.get('leagueSlug')!='germany-1st-bundesliga' or c.get('tableKey')!='Scores24|volleyball|germany-1st-bundesliga' or c.get('leagueName')!=row['competition'] or c.get('source')!=source or c.get('sourceTeamIds')!=ids or c.get('teamIds')!=ids:return None
+    for name in (row.get('a'),row.get('b')):
+        if not isinstance(name,str) or missing(name) or re.search(r'\b(?:women|womens|woman|female|ladies|mixed|girls|youth|junior|u[ -]?\d{2})\b|\([wk]\)|หญิง',name,re.I):return None
+    if row['a'].strip().casefold()==row['b'].strip().casefold():return None
+    return {'gender':'men','source':'https://www.volleyball-bundesliga.de/cms/home/die_liga/medien/pressemitteilungen.xhtml?component_754759703.page=0&component_754759703.showArticle=781918113','season':'2026/27','basis':'reviewed_exact_german_mens_league_scope','providerCompetitionSource':'https://scores24.live/en/volleyball/l-germany-1st-bundesliga/standings'}
+
 def reviewed_league_gender(row,start):
     # Manually reviewed 2026/27 Italian SuperLega scope. Not a general
     # inference from a league lacking the word Women. Expire with the season.
@@ -128,7 +148,7 @@ def recover(doc,now):
             if words<=({'women','female'} if ga=='women' else {'men','male'}):
                 fill('gender',ga,'both_explicit_source_team_gender_suffixes')
         if missing(r.get('gender')):
-            reviewed=reviewed_league_gender(r,start) or reviewed_poland_gender(r,start)
+            reviewed=reviewed_league_gender(r,start) or reviewed_poland_gender(r,start) or reviewed_germany_gender(r,start)
             if reviewed and fill('gender',reviewed['gender'],reviewed['basis']):
                 r['fieldEvidence']['gender'].update(reviewedCompetitionSource=reviewed['source'],reviewedSeason=reviewed['season'])
                 if reviewed.get('providerCompetitionSource'):r['fieldEvidence']['gender']['providerCompetitionSource']=reviewed['providerCompetitionSource']
@@ -217,6 +237,14 @@ def self_test():
     for patch in ({'country':'Italy'},{'competition':'Liga Siatkowki, women'},{'a':'Alpha (K)'},{'b':'Beta (W)'},{'sourceContexts':[dict(pc,leagueSlug='poland-liga-siatkowki-women')]},{'sourceContexts':[dict(pc,teamIds=['2','1'])]},{'sourceContexts':[pc,pc]},{'provider':'Betapilive'}):
         assert recover(doc([dict(pol,**patch)]),now)=={},patch
     assert reviewed_poland_gender(pol,dt.datetime(2027,6,1,tzinfo=dt.timezone.utc)) is None
+    de=dict(sc,country='Germany',competition='1st Bundesliga')
+    dc=dict(context,leagueSlug='germany-1st-bundesliga',leagueName='1st Bundesliga',tableKey='Scores24|volleyball|germany-1st-bundesliga')
+    de['sourceContexts']=[dc]
+    x=dict(de);assert recover(doc([x]),now)=={'gender':1} and x['gender']=='men'
+    assert x['fieldEvidence']['gender']['basis']=='reviewed_exact_german_mens_league_scope'
+    for patch in ({'country':'Poland'},{'competition':'1st Bundesliga, women'},{'a':'Alpha (W)'},{'discipline':'beach'},{'sourceContexts':[dict(dc,leagueSlug='germany-1st-bundesliga-women')]},{'sourceContexts':[dict(dc,teamIds=['2','1'])]},{'sourceContexts':[dc,dc]},{'provider':'Betapilive'}):
+        assert recover(doc([dict(de,**patch)]),now)=={},patch
+    assert reviewed_germany_gender(de,dt.datetime(2027,1,1,tzinfo=dt.timezone.utc)) is None
     entry={'audit':{'matches':2,'columns':{'rankA':{'available':1,'missing':1,'notApplicable':0},'drawsA':{'available':0,'missing':0,'notApplicable':2}}},'recovered':{},'formStatus':'ok','archiveStatus':'ok'}
     summary=report({'2026-12-08':entry},now)['dates']['2026-12-08']
     assert summary['coveragePct']==50 and summary['columns']['rankA']['shortfallTo90']==1 and summary['columns']['drawsA']['coveragePct'] is None
