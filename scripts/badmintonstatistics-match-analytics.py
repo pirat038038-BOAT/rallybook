@@ -4,6 +4,7 @@ import collections
 import datetime as dt
 import json
 import pathlib
+import re
 import runpy
 import sqlite3
 import tempfile
@@ -74,6 +75,26 @@ def finish(c):
                 firstGameWonMatchWinPct=pct(c['firstGameWonMatchWon'],first_w),
                 firstGameLostMatchWinPct=pct(c['firstGameLostMatchWon'],first_l))
 
+RANK_BANDS=('1–10','11–20','21–50','51–100','101–200','201–500','501+','unknown')
+RANK_RELATIONS=('higher_ranked','same_rank','lower_ranked','unknown')
+
+def candidate_rank(value):
+    # Only a single literal positive integer. Annotated, blank, or compound
+    # rank cells are not interpreted, and no ranking date is inferred.
+    if not isinstance(value,str) or not re.fullmatch(r'[1-9][0-9]{0,5}',value.strip()):
+        return None
+    return int(value.strip())
+
+def rank_band(rank):
+    if rank is None:return 'unknown'
+    for limit,band in zip((10,20,50,100,200,500),RANK_BANDS):
+        if rank<=limit:return band
+    return '501+'
+
+def rank_relation(own,other):
+    if own is None or other is None:return 'unknown'
+    return 'higher_ranked' if other<own else 'lower_ranked' if other>own else 'same_rank'
+
 def report(db,category,member_ids,opponent_ids=None,now=None):
     target=T['identity'](category,member_ids)[1]
     opponent=T['identity'](category,opponent_ids)[1] if opponent_ids is not None else None
@@ -111,6 +132,8 @@ def report(db,category,member_ids,opponent_ids=None,now=None):
         by_grade=collections.defaultdict(counts)
         by_round=collections.defaultdict(counts)
         by_opponent=collections.defaultdict(counts)
+        by_rank_band={k:counts() for k in RANK_BANDS}
+        by_rank_relation={k:counts() for k in RANK_RELATIONS}
         matched_scopes=0
         for scope,(stamp,kind) in sorted(latest.items()):
             if kind!='matches':continue
@@ -146,6 +169,9 @@ def report(db,category,member_ids,opponent_ids=None,now=None):
                 if games is None or games!=r.get('gameScoreCandidate'):
                     result=None
                 else:result=(games[0],games[1]) if first else (games[1],games[0])
+                own=candidate_rank(r.get('rankTextA' if first else 'rankTextB'))
+                opp=candidate_rank(r.get('rankTextB' if first else 'rankTextA'))
+                buckets.extend((by_rank_band[rank_band(opp)],by_rank_relation[rank_relation(own,opp)]))
                 for c in buckets:add(c,result)
         return dict(status='private_match_candidate_analytics',category=category,
                     basis='latest_snapshot_per_native_tournament_source_order_only',
@@ -155,6 +181,11 @@ def report(db,category,member_ids,opponent_ids=None,now=None):
                     byGrade=[dict(grade=k,**finish(c)) for k,c in sorted(by_grade.items())],
                     byRound=[dict(round=k,**finish(c)) for k,c in sorted(by_round.items())],
                     byOpponent=[dict(sourceMemberIds=list(k),**finish(c)) for k,c in sorted(by_opponent.items())],
+                    byOpponentRankBand=[dict(rankBand=k,**finish(v)) for k,v in by_rank_band.items()],
+                    byOpponentRankRelation=[dict(relation=k,**finish(v)) for k,v in by_rank_relation.items()],
+                    rankGroupingBasis='unverified_literal_source_rank_cells',
+                    rankAtMatchVerified=False,rankPublicationDateVerified=False,
+                    rankGroupingExcludesAmbiguousRows=True,
                     officialResultsVerified=False,scoreOrientationVerified=False,matchDateVerified=False,
                     careerCoverageVerified=False,publicationEnabled=False,requestsAttempted=0)
     finally:con.close()
@@ -214,6 +245,32 @@ def self_test():
     assert m['perGame'][2]['avgPointMargin']==-3
     assert finish(counts())['perGame'][0]['avgPointsWon'] is None
     assert finish(counts())['perGame'][0]['closeWinPct'] is None
+    assert [rank_band(i) for i in (1,10,11,20,21,50,51,100,101,200,201,500,501,None)]==['1–10','1–10','11–20','11–20','21–50','21–50','51–100','51–100','101–200','101–200','201–500','201–500','501+','unknown']
+    assert all(candidate_rank(v) is None for v in ('','-','0','1*','12/14','1,000','1.0','+5',5,None))
+    assert candidate_rank(' 12 ')==12
+    assert rank_relation(20,10)=='higher_ranked' and rank_relation(20,30)=='lower_ranked'
+    assert rank_relation(20,20)=='same_rank' and rank_relation(None,10)=='unknown'
+    with tempfile.TemporaryDirectory() as td:
+        db=pathlib.Path(td)/'history.sqlite'
+        def ranked(a,b,score,ra,rb,rnd):
+            return row(a,b,score,rnd).replace('<td>-</td>',f'<td>{ra}</td>',1).replace('<td>-</td>',f'<td>{rb}</td>',1)
+        html=board(ranked('1','2','21-19 / 21-18','20','10','Final'),
+                   ranked('3','1','21-19 / 21-18','51','20','Semi-final'),
+                   ranked('1','4','W.O.','20','20','Quarter-final'),
+                   ranked('1','5','21-19 / 21-18','20','12*','R16'),
+                   ranked('1','6','21-19 / 21-18','20','30','R32'),
+                   ranked('6','1','18-21 / 19-21','30','20','R32'))
+        assert H['ingest'](db,html,'matches',base+'Tournament?tournamentid=RANK',now,now)['inserted']==6
+        r=report(db,'MS',['1'],now=now)
+        bands={b['rankBand']:b for b in r['byOpponentRankBand']}
+        rel={b['relation']:b for b in r['byOpponentRankRelation']}
+        assert bands['1–10']['wins']==1 and bands['51–100']['losses']==1
+        assert bands['11–20']['unresolved']==1 and bands['unknown']['wins']==1
+        assert rel['higher_ranked']['wins']==1 and rel['lower_ranked']['losses']==1
+        assert rel['same_rank']['unresolved']==1 and rel['unknown']['wins']==1
+        assert sum(b['eligibleCandidates'] for b in bands.values())==r['overall']['eligibleCandidates']==4
+        assert sum(b['eligibleCandidates'] for b in rel.values())==4
+        assert r['overall']['ambiguousRows']==2 and not r['rankAtMatchVerified']
     print('PASS: latest-only candidate statistics, exact H2H, ambiguous match quarantine, unresolved special results, read-only archive')
 
 def main():
