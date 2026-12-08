@@ -1300,7 +1300,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
      report['requestedGroup']=50
      report['coverageScope']='NCAA Division I requested; not all divisions or guaranteed complete'
    return sport,rows,report
-  except Exception as e:return sport,[],{'provider':{'ai':'AiScore','beta':'Betapilive','scores24':'Scores24','espn':'ESPN'}[provider],'date':day.isoformat() if day else None,'feed':feed,'status':badminton_public_failure_status(e) if sport=='badminton' else 'failed','error':str(e),'source':url}
+  except Exception as e:return sport,[],{'provider':{'ai':'AiScore','beta':'Betapilive','scores24':'Scores24','espn':'ESPN'}[provider],'date':day.isoformat() if day else None,'feed':feed,'status':badminton_public_failure_status(e) if sport in ('badminton','football') else 'failed','error':str(e),'source':url}
  # Reserve independent workers for optional badminton providers. They have
  # their own bounded requests and share the existing overall refresh deadline.
  # This prevents the last public board task from starving their entire window.
