@@ -482,21 +482,63 @@ function tennisLevelGroups(levels){
 }
 function dailyLevelSummary(rows){
  const groups=new Map();
- for(const r of rows){const level=r.event.level||'ไม่ระบุระดับ';const g=groups.get(level)||{matches:0,priced:0};g.matches++;if(r.prices?.length===2&&r.prices.every(v=>typeof v==='number'&&v>1))g.priced++;groups.set(level,g)}
+ for(const r of rows){const level=r.event.level||'ไม่ระบุระดับ';const g=groups.get(level)||{matches:0,priced:0};g.matches++;if(Array.isArray(r.prices)&&r.prices.length===2&&r.prices.every(v=>typeof v==='number'&&Number.isFinite(v)&&v>1))g.priced++;groups.set(level,g)}
  return [...groups].sort((a,b)=>levelPosition(b[0])-levelPosition(a[0])||a[0].localeCompare(b[0]));
+}
+function levelTournamentDetails(rows,level){
+ const groups=new Map();
+ for(const r of rows){
+  const e=r.event||{};if((e.level||'ไม่ระบุระดับ')!==level)continue;
+  const key=e.groupKey||e.url||'',groupKey=key||JSON.stringify([e.title||'',e.gender||'']);
+  let g=groups.get(groupKey);
+  if(!g){g={key,title:e.title||'ยังไม่ระบุรายการ',country:e.country||e.hostName||'',matches:0,priced:0,prizes:new Map(),surfaces:new Map(),venues:new Set(),missingSurface:0,missingPrize:0};groups.set(groupKey,g)}
+  g.matches++;
+  if(Array.isArray(r.prices)&&r.prices.length===2&&r.prices.every(v=>typeof v==='number'&&Number.isFinite(v)&&v>1))g.priced++;
+  const validPrize=(p,c)=>typeof p==='number'&&Number.isFinite(p)&&p>0&&/^(USD|EUR|GBP|AUD|CAD|CHF|JPY|CNY)$/.test(c||'');
+  const retained=typeof mensTournamentPrizes!=='undefined'?mensTournamentPrizes[(e.url||'').split('?')[0]]:null;
+  const prize=validPrize(e.prize,e.currency)?[e.prize,e.currency]:retained&&validPrize(retained[0],retained[1])?[retained[0],retained[1]]:null;
+  if(prize)g.prizes.set(JSON.stringify(prize),prize);else g.missingPrize++;
+  const surface=e.surface==='HARD'&&e.venue==='I'&&!e.surfaceSource?null:e.surface;
+  if(surfaceNames[surface])g.surfaces.set(surface,(g.surfaces.get(surface)||0)+1);else g.missingSurface++;
+  if(e.venue==='I'||e.venue==='O')g.venues.add(e.venue);
+ }
+ return [...groups.values()].sort((a,b)=>a.title.localeCompare(b.title,'th',{numeric:true})||String(a.key).localeCompare(String(b.key)));
+}
+function levelTournamentDetailsHTML(rows,level){
+ const groups=levelTournamentDetails(rows,level);
+ const prizeText=g=>{
+  if(!g.prizes.size)return 'ยังไม่พบยอดยืนยัน';
+  const labels=[...g.prizes.values()].map(([amount,currency])=>esc(currency+' '+new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(amount)));
+  return labels.join(' / ')+(labels.length>1?'<small>ข้อมูลเงินรางวัลขัดแย้ง · ต้องตรวจสอบ</small>':'')+(g.missingPrize?'<small>พบยอดใน '+(g.matches-g.missingPrize)+'/'+g.matches+' แมตช์</small>':'');
+ };
+ const courtText=g=>{
+  const labels=[...g.surfaces.keys()].map(s=>s==='HARD'?'ฮาร์ดคอร์ต (พื้นแข็ง)':surfaceNames[s]);
+  const venues=[...g.venues].map(v=>v==='I'?'ในร่ม':'กลางแจ้ง');
+  return esc(labels.join(' / ')||'ยังไม่ยืนยันพื้นสนาม')+(venues.length?'<small>'+esc(venues.join(' / '))+'</small>':'')+(g.missingSurface&&labels.length?'<small>ทราบพื้นสนาม '+(g.matches-g.missingSurface)+'/'+g.matches+' แมตช์</small>':'');
+ };
+ return '<div class="scroll"><table aria-label="'+esc(levelLabel(level)+' รายชื่อทัวร์นาเมนต์')+'"><thead><tr><th>ชื่อทัวร์นาเมนต์</th><th>ประเทศ / สถานที่</th><th>เงินรางวัลรวม</th><th>ประเภทคอร์ต</th><th>แมตช์</th><th>ราคา A/B ครบ</th><th>Coverage</th></tr></thead><tbody>'+groups.map(g=>'<tr><td>'+(g.key?'<button type="button" data-level-tournament="'+esc(g.key)+'" data-tournament-level="'+esc(level)+'">'+esc(g.title)+'</button>':esc(g.title))+'</td><td>'+esc(country(g.country))+'</td><td>'+prizeText(g)+'</td><td>'+courtText(g)+'</td><td>'+g.matches+'</td><td>'+g.priced+'/'+g.matches+'</td><td>'+(100*g.priced/g.matches).toFixed(2)+'%</td></tr>').join('')+'</tbody></table></div>';
 }
 function renderLevelSummary(){
  const anchor=$('daily-counts');if(!anchor)return;
  let panel=$('daily-level-summary');
  if(!panel){panel=document.createElement('details');panel.id='daily-level-summary';panel.open=true;anchor.insertAdjacentElement('afterend',panel)}
  const groups=dailyLevelSummary(lastRows),counts=new Map(groups),expanded=new Set([...panel.querySelectorAll('[data-summary-family][open]')].map(x=>x.dataset.summaryFamily));
+ const openLevels=new Set([...panel.querySelectorAll('[data-summary-level]:not([hidden])')].map(x=>x.dataset.summaryLevel));
  const totals=vs=>vs.reduce((a,v)=>({matches:a.matches+counts.get(v).matches,priced:a.priced+counts.get(v).priced}),{matches:0,priced:0});
  const cells=g=>'<td>'+g.matches+'</td><td>'+g.priced+'</td><td>'+(g.matches-g.priced)+'</td><td>'+(100*g.priced/g.matches).toFixed(2)+'%</td>';
  const families=tennisLevelGroups(groups.map(([v])=>v));
- panel.innerHTML='<summary>จำนวนแมตช์และราคา A/B แยกตามกลุ่มหลักและระดับย่อย · วันที่เลือก</summary><p>คลิกชื่อกลุ่มเพื่อเปิดระดับย่อย · คลิกดู Match เพื่อกรองการแข่งขัน · เฉพาะข้อมูลที่โหลดได้ ไม่ใช่จำนวนทั่วโลก</p>'+families.map(([f,vs])=>{const g=totals(vs);return '<details data-summary-family="'+esc(f)+'" '+(expanded.has(f)?'open':'')+' style="margin:5px 0;border:1px solid #dbe3dd;padding:8px"><summary style="cursor:pointer"><strong>'+esc(f)+'</strong> · '+g.matches+' Match · A/B '+g.priced+'/'+g.matches+' · '+(100*g.priced/g.matches).toFixed(2)+'%</summary><button type="button" data-family-view="'+esc(f)+'">ดู Match ทั้งกลุ่ม</button><div class="scroll"><table><thead><tr><th>ระดับย่อย</th><th>แมตช์</th><th>ราคา A/B ครบ</th><th>ยังขาดราคา</th><th>Coverage</th></tr></thead><tbody>'+vs.map(v=>'<tr><td><button type="button" data-level="'+esc(v)+'">'+esc(levelLabel(v))+'</button></td>'+cells(counts.get(v))+'</tr>').join('')+'</tbody></table></div></details>'}).join('')+(groups.length?'':'<p>ยังไม่มีแมตช์ในชุดข้อมูลวันที่เลือก</p>')+'<button type="button" data-level-clear>ดูทุกระดับ</button>';
+ panel.innerHTML='<summary>จำนวนแมตช์และราคา A/B แยกตามกลุ่มหลักและระดับย่อย · วันที่เลือก</summary><p>คลิกชื่อกลุ่มเพื่อเปิดระดับย่อย · คลิกระดับย่อยเพื่อดูชื่อทัวร์นาเมนต์ เงินรางวัล และประเภทคอร์ต พร้อมกรอง Match · เฉพาะข้อมูลที่โหลดได้ ไม่ใช่จำนวนทั่วโลก</p>'+families.map(([f,vs])=>{const g=totals(vs);return '<details data-summary-family="'+esc(f)+'" '+(expanded.has(f)?'open':'')+' style="margin:5px 0;border:1px solid #dbe3dd;padding:8px"><summary style="cursor:pointer"><strong>'+esc(f)+'</strong> · '+g.matches+' Match · A/B '+g.priced+'/'+g.matches+' · '+(100*g.priced/g.matches).toFixed(2)+'%</summary><button type="button" data-family-view="'+esc(f)+'">ดู Match ทั้งกลุ่ม</button><div class="scroll"><table><thead><tr><th>ระดับย่อย</th><th>แมตช์</th><th>ราคา A/B ครบ</th><th>ยังขาดราคา</th><th>Coverage</th></tr></thead><tbody>'+vs.map(v=>'<tr><td><button type="button" data-level="'+esc(v)+'" aria-expanded="'+openLevels.has(v)+'">'+(openLevels.has(v)?'▾ ':'▸ ')+esc(levelLabel(v))+'</button></td>'+cells(counts.get(v))+'</tr><tr data-summary-level="'+esc(v)+'" '+(openLevels.has(v)?'':'hidden style="display:none"')+'><td colspan="5">'+(openLevels.has(v)?levelTournamentDetailsHTML(lastRows,v):'')+'</td></tr>').join('')+'</tbody></table></div></details>'}).join('')+(groups.length?'':'<p>ยังไม่มีแมตช์ในชุดข้อมูลวันที่เลือก</p>')+'<button type="button" data-level-clear>ดูทุกระดับ</button>';
  const select=$('daily-level');
  const choose=(key,label)=>{if(![...select.options].some(o=>o.value===key))select.add(new Option(label,key));select.value=key;drawDaily()};
- panel.querySelectorAll('[data-level]').forEach(b=>b.onclick=()=>choose('exact:'+b.dataset.level,levelLabel(b.dataset.level)));
+ panel.querySelectorAll('[data-level]').forEach(b=>b.onclick=()=>{
+  const v=b.dataset.level,row=[...panel.querySelectorAll('[data-summary-level]')].find(x=>x.dataset.summaryLevel===v);
+  if(!row)return;
+  if(!row.hidden){row.hidden=true;row.style.display='none';b.setAttribute('aria-expanded','false');b.textContent='▸ '+levelLabel(v);return}
+  row.hidden=false;row.style.display='';choose('exact:'+v,levelLabel(v));
+ });
+ panel.querySelectorAll('[data-level-tournament]').forEach(b=>b.onclick=()=>{
+  selectedEvents=new Set([b.dataset.levelTournament]);eventOptions();choose('exact:'+b.dataset.tournamentLevel,levelLabel(b.dataset.tournamentLevel));$('daily-counts').scrollIntoView?.({block:'start',behavior:'smooth'});
+ });
  panel.querySelectorAll('[data-family-view]').forEach(b=>b.onclick=()=>choose('family:'+b.dataset.familyView,b.dataset.familyView+' (ทุกระดับย่อย)'));
  panel.querySelector('[data-level-clear]').onclick=()=>{select.value='';drawDaily()};
 }
