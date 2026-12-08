@@ -131,6 +131,70 @@ def private_path(value):
         raise ValueError('private_path_required')
     return path
 
+def score_shape(text):
+    """Recognize only explicit 21-point-format completed score candidates.
+    No winner, official status, or ruleset is inferred.
+    """
+    if text is None or not text.strip():
+        return 'missing'
+    if not re.fullmatch(r'[0-9]{1,2}-[0-9]{1,2}(?: +[0-9]{1,2}-[0-9]{1,2}){0,2}',text.strip()):
+        return 'other_format'
+    games=[tuple(map(int,g.split('-'))) for g in text.split()]
+    wins=[0,0]
+    for i,(a,b) in enumerate(games):
+        hi,lo=max(a,b),min(a,b)
+        legal=(hi==21 and lo<=19) or (22<=hi<=29 and hi-lo==2) or (hi==30 and lo in (28,29))
+        if not legal or max(wins)==2:
+            return 'inconsistent_or_incomplete'
+        wins[0 if a>b else 1]+=1
+    return f'{len(games)}_game_pattern' if max(wins)==2 else 'inconsistent_or_incomplete'
+
+def archive_health(db,requested_date,now=None,*,code=None):
+    now=now or dt.datetime.now(UTC)
+    date=dt.date.fromisoformat(requested_date)
+    if now.tzinfo is None or date.isoformat()!=requested_date or not 2000<=date.year<=now.year+1:
+        raise ValueError('invalid_health_scope')
+    code=str(uuid.UUID(code)).upper() if code is not None else None
+    path=pathlib.Path(db).resolve()
+    conn=sqlite3.connect(path.as_uri()+'?mode=ro',uri=True,timeout=10,isolation_level=None)
+    try:
+        conn.execute('BEGIN')
+        where='requested_date=?' if code is None else 'requested_date=? AND tournament_code=?'
+        params=(requested_date,) if code is None else (requested_date,code)
+        boards=conn.execute('SELECT tournament_code,MAX(observed_at),COUNT(*) FROM match_candidate_snapshots WHERE '+where+' GROUP BY tournament_code',params).fetchall()
+        history=conn.execute('SELECT COUNT(*) FROM match_candidate_rows WHERE '+where,params).fetchone()[0]
+        groups={d:0 for d in (*DISCIPLINES,'unknown')}
+        shapes={s:0 for s in ('missing','other_format','inconsistent_or_incomplete','2_game_pattern','3_game_pattern')}
+        total=absent=changed=compared=0
+        stamps=[]
+        for tournament,stamp,_ in boards:
+            stamps.append(stamp)
+            scope=(tournament,requested_date,stamp)
+            rows=conn.execute('SELECT match_id,match_code,discipline,player_a,player_b,score_text,round_text FROM match_candidate_rows WHERE tournament_code=? AND requested_date=? AND observed_at=?',scope).fetchall()
+            current={row[0]:row[1:] for row in rows}
+            total+=len(rows)
+            for row in rows:
+                groups[row[2] or 'unknown']+=1
+                shapes[score_shape(row[5])]+=1
+            prev=conn.execute('SELECT MAX(observed_at) FROM match_candidate_snapshots WHERE tournament_code=? AND requested_date=? AND observed_at<?',scope).fetchone()[0]
+            if prev:
+                old={row[0]:row[1:] for row in conn.execute('SELECT match_id,match_code,discipline,player_a,player_b,score_text,round_text FROM match_candidate_rows WHERE tournament_code=? AND requested_date=? AND observed_at=?',(tournament,requested_date,prev))}
+                compared+=1
+                absent+=len(old.keys()-current.keys())
+                changed+=sum(old[k]!=current[k] for k in old.keys() & current.keys())
+        return dict(status='private_archive_observed' if boards else 'no_archived_observations',
+                    requestedDate=requested_date,checkedAt=now.astimezone(UTC).isoformat(),
+                    tournamentScopes=len(boards),snapshotCount=sum(b[2] for b in boards),
+                    historicalCandidateRows=history,latestCandidateRows=total if boards else None,
+                    disciplineCounts=groups if boards else None,scoreShapeCounts=shapes if boards else None,
+                    oldestScopeObservation=min(stamps) if stamps else None,newestScopeObservation=max(stamps) if stamps else None,
+                    comparedScopes=compared,priorIdsAbsent=absent if compared else None,
+                    changedSharedRows=changed if compared else None,requestsAttempted=0,
+                    publicationEnabled=False,officialDataImported=False,verifiedMatchCount=None,
+                    worldwideCoveragePct=None,requestedDateVerified=False,scoreRulesetVerified=False)
+    finally:
+        conn.close()
+
 def self_test():
     now=dt.datetime(2026,12,8,tzinfo=UTC)
     code='00000000-0000-4000-8000-00000000000A'
@@ -141,6 +205,10 @@ def self_test():
         return dict(status='success',data={'MS':{'Final':rows}})
     with tempfile.TemporaryDirectory() as td:
         db=pathlib.Path(td)/'matches.sqlite'
+        try: archive_health(db,date,now)
+        except sqlite3.Error: pass
+        else: raise AssertionError('missing archive must not be created')
+        assert not db.exists()
         result=stage(db,board([row,second]),code,date,now,now)
         assert result['inserted']==2 and result['missingScore']==1
         assert 'Synthetic A' not in json.dumps(result)
@@ -154,19 +222,47 @@ def self_test():
         with sqlite3.connect(db) as conn:
             assert conn.execute('SELECT COUNT(*) FROM match_candidate_rows').fetchone()[0]==3
             assert conn.execute('SELECT COUNT(*) FROM match_candidate_rows WHERE score_text IS NULL').fetchone()[0]==1
-    print('PASS: private match observations, missing values, duplicate quarantine and historical retention')
+        h=archive_health(db,date,later)
+        assert h['historicalCandidateRows']==3 and h['latestCandidateRows']==1
+        assert h['priorIdsAbsent']==1 and h['changedSharedRows']==1
+        assert h['scoreShapeCounts']['3_game_pattern']==1
+        assert archive_health(db,'2026-12-09',later)['latestCandidateRows'] is None
+        other='00000000-0000-4000-8000-00000000000B'
+        assert stage(db,dict(status='success',data=[second]),other,date,later,later)['inserted']==1
+        combined=archive_health(db,date,later)
+        assert combined['tournamentScopes']==2 and combined['latestCandidateRows']==2
+        assert combined['disciplineCounts']['unknown']==1 and combined['scoreShapeCounts']['missing']==1
+        assert archive_health(db,date,later,code=code.lower())['latestCandidateRows']==1
+        assert 'Synthetic A' not in json.dumps(combined) and code not in json.dumps(combined)
+    assert score_shape('21-19 30-29')=='2_game_pattern'
+    assert score_shape('21-20 21-15')=='inconsistent_or_incomplete'
+    assert score_shape('21-10 21-15 21-9')=='inconsistent_or_incomplete'
+    assert score_shape('21-10 10-21')=='inconsistent_or_incomplete'
+    assert score_shape('RET')=='other_format'
+    assert score_shape('21-10')=='inconsistent_or_incomplete'
+    assert score_shape(None)=='missing'
+    print('PASS: private match archive history, aggregate health and conservative score shape')
 
 def main():
     p=argparse.ArgumentParser()
-    p.add_argument('--input',required=True)
+    p.add_argument('--input')
+    p.add_argument('--health',action='store_true')
     p.add_argument('--db',required=True)
-    p.add_argument('--tournament-code',required=True)
+    p.add_argument('--tournament-code')
     p.add_argument('--requested-date',required=True)
-    p.add_argument('--observed-at',required=True)
+    p.add_argument('--observed-at')
     p.add_argument('--authorized-private-use',action='store_true',required=True)
     a=p.parse_args()
     try:
-        source,db=private_path(a.input),private_path(a.db)
+        db=private_path(a.db)
+        if a.health:
+            if a.input is not None or a.observed_at is not None:
+                p.error('health must be separate from staging')
+            print(json.dumps(archive_health(db,a.requested_date,code=a.tournament_code),sort_keys=True))
+            return 0
+        if a.input is None or a.observed_at is None or a.tournament_code is None:
+            p.error('staging requires input, observed-at and tournament-code')
+        source=private_path(a.input)
         if source==db or (db.exists() and source.samefile(db)):
             raise ValueError('distinct_paths_required')
         with source.open('rb') as f:
