@@ -16,6 +16,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 APP_ID = 0x52424231
+F = runpy.run_path(str(ROOT/'scripts/basketball-field-recovery.py'))
 SCHEMA = """
 CREATE TABLE board (
   day TEXT PRIMARY KEY, status TEXT NOT NULL,
@@ -38,6 +39,26 @@ CREATE TABLE league_coverage (
   complete_count INTEGER NOT NULL, gap_counts TEXT NOT NULL,
   PRIMARY KEY(day, competition, country, gender)
 );
+CREATE TABLE verified_result (
+  day TEXT NOT NULL, match_id TEXT NOT NULL, start_utc TEXT,
+  points_a INTEGER NOT NULL, points_b INTEGER NOT NULL,
+  winner INTEGER NOT NULL CHECK(winner IN (1,2)),
+  PRIMARY KEY(day,match_id),
+  FOREIGN KEY(day,match_id) REFERENCES match(day,match_id)
+);
+CREATE VIEW verified_team_results AS
+SELECT m.day,m.match_id,v.start_utc,m.competition,m.country,m.gender,
+       m.team_a AS team,m.team_b AS opponent,'A' AS side,
+       v.points_a AS points_for,v.points_b AS points_against,
+       CASE WHEN v.winner=1 THEN 1 ELSE 0 END AS won
+FROM verified_result v JOIN match m USING(day,match_id)
+UNION ALL
+SELECT m.day,m.match_id,v.start_utc,m.competition,m.country,m.gender,
+       m.team_b AS team,m.team_a AS opponent,'B' AS side,
+       v.points_b AS points_for,v.points_a AS points_against,
+       CASE WHEN v.winner=2 THEN 1 ELSE 0 END AS won
+FROM verified_result v JOIN match m USING(day,match_id);
+CREATE INDEX result_time ON verified_result(start_utc);
 CREATE VIEW team_matches AS
 SELECT day, match_id, competition, country, gender, team_a AS team,
        team_b AS opponent, 'A' AS side, status, score_json, winner_json
@@ -141,6 +162,15 @@ def index_day(db, day, board, status, classify):
             string(row.get("a")),string(row.get("b")),string(row.get("status")),
             encoded(row.get("score")),encoded(row.get("periodScores")),
             encoded(row.get("halfScores")),encoded(row.get("winner"))))
+        final=F["final"](row)
+        a,b=(string(row.get(k)) for k in ("a","b"))
+        if (final is not None and a and b and F["identity"](a)
+                and F["identity"](b) and F["identity"](a)!=F["identity"](b)
+                and not row.get("periodScoreConflict") and not row.get("halfScoreConflict")):
+            start=F["instant"](row.get("start"))
+            db.execute("INSERT INTO verified_result VALUES (?,?,?,?,?,?)",(
+                day,row["id"],start.astimezone(dt.timezone.utc).isoformat() if start else None,
+                *final,row["winner"]))
 
 def build(dist, output, start=None, end=None, replace=False, *, reader=None, classify=None):
     dist, output = Path(dist).resolve(), Path(output).resolve()
@@ -174,7 +204,7 @@ def build(dist, output, start=None, end=None, replace=False, *, reader=None, cla
         db=sqlite3.connect(tmp)
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("PRAGMA application_id="+str(APP_ID))
-        db.execute("PRAGMA user_version=1")
+        db.execute("PRAGMA user_version=2")
         db.executescript(SCHEMA)
         with db:
             for day in days:
