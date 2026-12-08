@@ -1325,3 +1325,16 @@ assert host_evidence({**host_event,'eventIdentity':'unlinked_source_group'},host
 utr_host=host_url.replace('/host-test/','/utr-test/')
 assert host_evidence({**host_event,'url':utr_host},{**host_observation,'url':utr_host,'source':utr_host})=={}
 print('PASS: explicit host label evidence, exact edition, heading year, provenance and recurring-series guards.')
+
+# Partial daily refreshes keep host proof together, with fresh country priority.
+host_retained={**host_event,**host_evidence(host_event,host_observation)}
+host_merge=R['retain_dated_event_metadata']
+assert all(host_merge(host_event,host_retained,{})[k]==v for k,v in host_evidence(host_event,host_observation).items())
+host_other={**host_event,'hostName':'France','hostSource':host_url,'hostCheckedAt':host_stamp}
+merged_host=host_merge({**host_event,'country':'TH'},host_retained,{**host_other,'country':'FR'})
+assert merged_host['country']=='TH' and merged_host['hostName']=='Thailand'
+legacy_host={**host_event,'hostName':'Thailand'}
+merged_host=host_merge(host_event,legacy_host,host_other)
+assert merged_host['hostName']=='Thailand' and 'hostSource' not in merged_host and 'hostCheckedAt' not in merged_host
+assert 'hostName' not in host_merge(host_event,{**host_retained,'url':host_url.replace('/2026/','/2025/')},{})
+print('PASS: dated host label provenance retention, fresh country priority and mismatched edition isolation.')
