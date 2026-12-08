@@ -36,4 +36,14 @@ jobs:
         env:
           PARSE_API_KEY: ${{ secrets.PARSE_API_KEY }}
           PARSE_CALENDAR_YEAR: ${{ inputs.year }}
+          PARSE_REPORT_PATH: parse-calendar-diagnostic.json
         run: python3 scripts/badminton-parse-calendar-probe.py
+
+      - name: Save sanitized diagnostic
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: parse-calendar-diagnostic
+          path: parse-calendar-diagnostic.json
+          if-no-files-found: ignore
+          retention-days: 7
