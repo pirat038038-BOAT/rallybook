@@ -93,3 +93,25 @@ Append `--season-feed basketball/nba --season-year 2027` to the team query to
 filter its existing form, H2H and period windows. Use the actual source season
 year displayed in the directory. Home/away still needs separately verified
 venue evidence; side A/B is not a home/away label.
+
+## Private historical standings archive
+
+When provider retention is authorized, run locally after each successful
+source refresh, using a persistent private directory outside the repository:
+
+```sh
+python scripts/archive-basketball-standings.py --self-test
+python scripts/archive-basketball-standings.py --output "$HOME/private-rallybook/standings.sqlite"
+```
+
+This separate append-only SQLite archive uses the actual checkedAt timestamp,
+not attemptedAt. Existing snapshots are never overwritten; identical repeats
+are ignored and conflicting repeats are reported. Retained tables after a
+failed request can be archived only under their original observation timestamp.
+The snapshot_directory view lists observed scopes and team counts; standing
+records retain source team IDs, rank, stage, group and available statistics.
+No inferred historical rankings, automatic canonical team mapping, or provider
+requests. Past overwritten snapshots cannot be reconstructed by this script.
+Do not publish the database, upload it as a public CI artifact, or commit it.
+CI tests synthetic fixtures only for this archive; the existing hourly runner
+does not yet persist it. Home/away and player records remain separate work.
