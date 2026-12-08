@@ -1728,10 +1728,11 @@ print('PASS: missing-scoreboard page shapes remain rejected and survive fresh ro
 
 # Join kickoff reviews only to unresolved current IDs and identical snapshot.
 kickoff_gap=R['tennis_kickoff_gap_evidence']
+def kickoff_ids(*values):return {'matches':len(values),'matchIds':list(values)}
 kickoff_fixture={'updatedAt':fresh_stamp,'matches':[]}
 for mid in ('te-1','te-2','te-3','te-4','te-5','te-5','te-6','te-7'):
     row=[None]*12;row[0]=mid;kickoff_fixture['matches'].append(row)
-kickoff_alt={'groups':{'unconfirmed_or_duplicate_fixture_start':ids('te-1','te-2','te-3','te-4','te-5','te-6','te-7')}}
+kickoff_alt={'groups':{'unconfirmed_or_duplicate_fixture_start':kickoff_ids('te-1','te-2','te-3','te-4','te-5','te-6','te-7')}}
 kickoff_quality={'date':now.date().isoformat(),'generatedAt':now.isoformat(),'snapshotUpdatedAt':fresh_stamp,
     'missingStartReviewQueue':{'matchesByLane':{'no_verified_detail_time':[{'matchId':mid} for mid in ('te-1','te-2','te-3','te-6','te-6')], 'candidate_clock':[{'matchId':'te-4'}]}},
     'untimedCatalogueReview':{'batchValid':True,'checkedAt':fresh_stamp,'matches':[
@@ -1740,10 +1741,10 @@ kickoff_quality={'date':now.date().isoformat(),'generatedAt':now.isoformat(),'sn
         {'matchId':'te-99','reason':'unique_pair_review_only'}]}}
 k=kickoff_gap(kickoff_fixture,kickoff_alt,kickoff_quality,now.date().isoformat(),now)
 assert k['matches']==7 and k['sameSnapshotQualityAvailable'] and k['recentCatalogueReviewAvailable']
-assert k['groups']=={'unique_pair_review_only':ids('te-1'),'missing_unambiguous_full_names':ids('te-2'),
-    'no_verified_detail_or_catalogue_time':ids('te-3'),'detail_clock_review_required':ids('te-4'),
-    'duplicate_or_missing_canonical_row':ids('te-5'),'conflicting_review_evidence':ids('te-6'),
-    'canonical_start_review_required':ids('te-7')}
+assert k['groups']=={'unique_pair_review_only':kickoff_ids('te-1'),'missing_unambiguous_full_names':kickoff_ids('te-2'),
+    'no_verified_detail_or_catalogue_time':kickoff_ids('te-3'),'detail_clock_review_required':kickoff_ids('te-4'),
+    'duplicate_or_missing_canonical_row':kickoff_ids('te-5'),'conflicting_review_evidence':kickoff_ids('te-6'),
+    'canonical_start_review_required':kickoff_ids('te-7')}
 assert sum(v['matches'] for v in k['groups'].values())==7
 for q in ({**kickoff_quality,'snapshotUpdatedAt':old_stamp},{**kickoff_quality,'date':'2026-11-28'},{**kickoff_quality,'generatedAt':future_stamp},{}):
     stale=kickoff_gap(kickoff_fixture,kickoff_alt,q,now.date().isoformat(),now)
@@ -1751,7 +1752,7 @@ for q in ({**kickoff_quality,'snapshotUpdatedAt':old_stamp},{**kickoff_quality,'
 stale_cat={**kickoff_quality,'untimedCatalogueReview':{**kickoff_quality['untimedCatalogueReview'],'checkedAt':old_stamp}}
 k=kickoff_gap(kickoff_fixture,kickoff_alt,stale_cat,now.date().isoformat(),now)
 assert k['sameSnapshotQualityAvailable'] and not k['recentCatalogueReviewAvailable']
-assert k['groups']['no_verified_detail_or_catalogue_time']==ids('te-1','te-2','te-3')
+assert k['groups']['no_verified_detail_or_catalogue_time']==kickoff_ids('te-1','te-2','te-3')
 assert kickoff_gap(kickoff_fixture,{},kickoff_quality,now.date().isoformat(),now)['matches']==0
 assert "tennis_kickoff_gap_evidence(tennis_fixture,tennis_report['alternateSourceAudit'],tennis_quality,day,now)" in report_code
 print('PASS: kickoff gap evidence uses exact current IDs and same snapshot; no stale or conflicting candidate promotion.')
