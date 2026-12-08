@@ -142,8 +142,8 @@ def winner_coverage_gap(row,sport,now,fresh_seconds=3600):
    stamp=BADMINTON_QUALITY['timestamp'](q.get('checkedAt'))
    if not stamp or row['status']=='live' and stamp<kickoff:continue
    status=BADMINTON_QUALITY['quote_state'](q,now)
-   if status=='fresh':return 0
-   if status=='stale':stale=True
+   if status=='fresh' and (now-stamp).total_seconds()<=fresh_seconds:return 0
+   if status in ('fresh','stale'):stale=True
   return 1 if stale else 2
  if sport=='volleyball' and row.get('sourceConflicts'):return 2
  raw_offers=row.get('priceQuotes')
@@ -210,7 +210,7 @@ def ordered_recovery_slugs(targets,today,state,sport,now):
    gap=winner_coverage_gap(row,sport,now)
    # A price about to expire should enter the current-day recovery lane
    # before the next hourly run. Keep the published 60-minute rule intact.
-   if sport=='volleyball' and day==today and active and gap==0 and winner_coverage_gap(row,sport,now,fresh_seconds=2700)==1:
+   if sport in ('badminton','volleyball') and day==today and active and gap==0 and winner_coverage_gap(row,sport,now,fresh_seconds=2700)==1:
     gap=1
    # For badminton, tomorrow's scheduled price gaps are more useful than
    # terminal matches. Keep current-day recovery first and a regular refresh lane.
@@ -228,7 +228,7 @@ def ordered_recovery_slugs(targets,today,state,sport,now):
  for i in range(max((len(recovery)+1)//2,len(regular))):
   out.extend(recovery[2*i:2*i+2])
   if i<len(regular):out.append(regular[i])
- if sport=='volleyball':
+ if sport in ('badminton','volleyball'):
   # Reserve one of nine ordering positions for near-future active gaps
   # when today's queue is large. No extra requests or time-budget change.
   # Recompute against Bangkok today on every run, including date rollover.
