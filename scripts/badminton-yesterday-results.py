@@ -860,19 +860,31 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
    q=calendar_events(optional_get(CALENDAR_URL+'?'+urllib.parse.urlencode({'year':year}),lambda:record_attempt(f'calendar:{year}')),year,dt.datetime.now(dt.timezone.utc) if request is None else now)
    partial=bool(q['rejected'] or q['paginationIncomplete'] or not q['events'])
    old=cache['seasons'].get(str(year),{})
+   q['retainedConflictCount']=0
+   q['retainedRegressionCount']=0
    if partial:
-    # Retain only previously accepted tournament entries; usable new dates
-    # are not lost because another entry has unknown dates. Explicitly label
-    # partial seasons and don't replace conflicting retained observations.
+    # A partial board cannot silently replace a prior observed identity,
+    # erase known dates or promote old evidence to a fresh observation.
     retained={e['id']:dict(e,retainedPrevious=True) for e in old.get('events',[]) if isinstance(e,dict) and e.get('id')}
-    for e in q['events']:retained[e['id']]=e
+    for e in q['events']:
+     prev=retained.get(e['id'])
+     if prev and prev.get('observedAt') and prev.get('provider')==PROVIDER and prev.get('source')==e.get('source'):
+      fields=('name','from','to','country','city','level','series','venue')
+      known=[k for k in fields if prev.get(k) not in (None,'')]
+      if any(e.get(k) not in (None,'') and e[k]!=prev[k] for k in known):
+       q['retainedConflictCount']+=1
+       continue
+      if any(e.get(k) in (None,'') for k in known):
+       q['retainedRegressionCount']+=1
+       continue
+     retained[e['id']]=e
     q['events']=sorted(retained.values(),key=lambda e:(e.get('from') or '9999-12-31',e['id']))
    q['incompleteDates']=sum(not e.get('from') or not e.get('to') for e in q['events'])
    q['retainedCount']=sum(e.get('retainedPrevious') is True for e in q['events'])
    q['status']='partial' if partial else 'ok'
    cache['seasons'][str(year)]=q;cache['seasons']={str(y):cache['seasons'][str(y)] for y in years if str(y) in cache['seasons']}
    save_json(calendar_path,cache)
-   reports.append({'provider':PROVIDER,'scope':'season_calendar','date':None,'status':q['status'],'matches':0,'year':year,'events':len(q['events']),'received':q['received'],'paginationIncomplete':q['paginationIncomplete'],'conflictingIds':q['conflictingIds'],'incompleteDates':q['incompleteDates'],'rejected':q['rejected'],'rejectionReasons':q['rejectionReasons'],'source':CALENDAR_URL,'retainedPrevious':partial,'retainedCount':q['retainedCount']})
+   reports.append({'provider':PROVIDER,'scope':'season_calendar','date':None,'status':q['status'],'matches':0,'year':year,'events':len(q['events']),'received':q['received'],'paginationIncomplete':q['paginationIncomplete'],'conflictingIds':q['conflictingIds'],'incompleteDates':q['incompleteDates'],'rejected':q['rejected'],'rejectionReasons':q['rejectionReasons'],'source':CALENDAR_URL,'retainedPrevious':partial,'retainedCount':q['retainedCount'],'retainedConflictCount':q['retainedConflictCount'],'retainedRegressionCount':q['retainedRegressionCount']})
   elif year is None and report['status'] in ('ok','partial'):
    catalogs=cache.setdefault('catalogs',{})
    if not isinstance(catalogs,dict):raise ValueError('Invalid reference cache')
