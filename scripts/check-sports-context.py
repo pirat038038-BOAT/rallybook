@@ -91,3 +91,27 @@ for delta in (-2,-1,0,1,2):
   old_records+=sum(C['basketball_verified_record'](x) for x in before);new_records+=sum(C['basketball_verified_record'](x) for x in after)
  preview.append({'date':day,'eligibleSides':len(rows)*2,'before':old,'proposed':new,'additional':new-old,'recordsBefore':old_records,'recordsProposed':new_records,'additionalRecords':new_records-old_records})
 print('BASKETBALL_SINGLE_TEAM_RANK_PREVIEW '+json.dumps(preview),flush=True)
+
+
+# A native basketball table can expose a valid season record without a rank.
+basket_slug='example-basketball-league'
+basket_url='https://scores24.live/en/basketball/l-'+basket_slug+'/standings'
+basket_item={'leagueSlug':basket_slug,'sportSlug':'basketball','team':{'id':'123','name':'Alpha Club','gender':'male'},'seasonName':'2026/27','leagueTableName':'Regular season','positionTotal':None,'position':None,'winTotal':6,'lossTotal':4,'matchesTotal':10}
+basket_doc={'uniqueTournament':basket_slug,'tables':[{'leagueTableName':'Regular season','items':[basket_item]}]}
+parse=lambda doc:C['score24_standings'](doc,'basketball',basket_slug,basket_url,stamp)
+partial_basket=parse(basket_doc)
+assert len(partial_basket)==1 and partial_basket[0]['rank'] is None
+assert partial_basket[0]['wins']==6 and partial_basket[0]['losses']==4 and partial_basket[0]['views']['overall']['played']==10
+assert C['basketball_verified_record'](partial_basket[0])
+assert C['unique_record'](partial_basket*2,'123')==partial_basket[0]
+for update in ({'winTotal':True},{'lossTotal':-1},{'matchesTotal':11},{'drawTotal':1},{'winTotal':0,'lossTotal':0,'matchesTotal':0},{'sportSlug':'volleyball'},{'leagueSlug':'other-league'},{'seasonName':''},{'team':{'id':True,'name':'Alpha Club'}},{'winTotal':None}):
+ doc=copy.deepcopy(basket_doc);doc['tables'][0]['items'][0].update(update)
+ assert parse(doc)==[],update
+conflict=copy.deepcopy(partial_basket[0]);conflict['wins']=7;conflict['views']['overall'].update(wins=7,played=11)
+assert C['unique_record']([partial_basket[0],conflict],'123') is None
+# Existing native event binding makes the source record eligible for display.
+m={**base,'id':'scores24-basketball-partial','provider':'Scores24','competition':'Example Basketball League','aId':'123','bId':'456','sourceContexts':[{'provider':'Scores24','tableKey':'Scores24|basketball|'+basket_slug,'teamIds':['123','456'],'leagueName':'Example Basketball League'}]}
+st={'tables':{'Scores24|basketball|'+basket_slug:{'sport':'basketball','provider':'Scores24','leagueName':'Example Basketball League','rows':partial_basket,'source':basket_url,'checkedAt':stamp}}}
+result=C['apply'](copy.deepcopy(m),st,'basketball')
+assert result['standings'][0]['rank'] is None and result['standings'][0]['wins']==6 and result['standings'][1] is None
+print('PASS native Scores24 partial basketball standings: keep explicit W/L, reject ambiguous or invalid records and keep missing rank null')
