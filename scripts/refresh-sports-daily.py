@@ -4,6 +4,7 @@ import argparse,copy,concurrent.futures,datetime as dt,gzip,json,pathlib,urllib.
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1];OUT=ROOT/'dist/sports-daily';TZ=ZoneInfo('Asia/Bangkok')
 CONTEXT=runpy.run_path(str(ROOT/'scripts/sports-context.py'))
+RECOVERY_QUEUE=runpy.run_path(str(ROOT/'scripts/sports-recovery-queue.py'))
 EXPANDED=runpy.run_path(str(ROOT/'scripts/expanded-sports.py'))
 SCORES=runpy.run_path(str(ROOT/'scripts/scores24-sports.py'))
 BWF_IMPORT=runpy.run_path(str(ROOT/'scripts/badminton-order-of-play.py'))
@@ -1082,6 +1083,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  except (OSError,ValueError,TypeError,AttributeError):pass
  jobs,football_sample_day=football_upcoming_jobs(jobs,today,ahead,now,state['sports'].get('football',{}).get('upcomingEspnObservations'),football_demand,football_missing_boards)
  jobs,badminton_sample_day=badminton_upcoming_jobs(jobs,today,ahead,now,state['sports'].get('badminton',{}).get('upcomingBoardObservations'),extended=True)
+ jobs,promoted_scope=RECOVERY_QUEUE['prioritize'](jobs,state.get('recoveryQueue',[]),today,now,FEEDS)
  # Reuse only the prior exact-sport/date board report as an ordering
  # hint; it does not authorize new calls or certify current page contents.
  beta_prior={}
@@ -1115,7 +1117,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
      report['requestedGroup']=50
      report['coverageScope']='NCAA Division I requested; not all divisions or guaranteed complete'
    return sport,rows,report
-  except Exception as e:return sport,[],{'provider':{'ai':'AiScore','beta':'Betapilive','scores24':'Scores24','espn':'ESPN'}[provider],'date':day.isoformat() if day else None,'feed':feed,'status':badminton_public_failure_status(e) if sport=='badminton' else 'failed','error':str(e),'source':url}
+  except Exception as e:return sport,[],{'provider':{'ai':'AiScore','beta':'Betapilive','scores24':'Scores24','espn':'ESPN'}[provider],'date':day.isoformat() if day else None,'feed':feed,'status':badminton_public_failure_status(e),'error':str(e),'source':url}
  # Reserve independent workers for optional badminton providers. They have
  # their own bounded requests and share the existing overall refresh deadline.
  # This prevents the last public board task from starving their entire window.
@@ -1187,7 +1189,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  try:badminton_calendar=read(BADMINTONAPI['CALENDAR'])
  except (OSError,ValueError):badminton_calendar={}
  for sport in FEEDS:
-  old=state['sports'].get(sport,{});available=dict(old.get('dates',{}));errors=[x for x in reports[sport] if x['status'] in ['failed','partial']]
+  old=state['sports'].get(sport,{});available=dict(old.get('dates',{}));errors=[x for x in reports[sport] if x['status'] in ['failed','partial','deferred']]
   for day in sorted(badminton_days) if sport=='badminton' else sorted(set(days)|football_extra) if sport=='football' else days:
    path=OUT/sport/(day.isoformat()+'.json.gz');previous=read(path) if path.exists() else {'matches':[]};matches={m['id']:m for m in previous['matches']}
    for row in results[sport]:
@@ -1279,6 +1281,9 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    prior_hints=badminton_beta_page_history(old.get('betaPageHistory'),old.get('sources',[]),today,state.get('updatedAt') or checked)
    state['sports'][sport]['betaPageHistory']=badminton_beta_page_history(prior_hints,reports[sport],today,checked)
   if sport=='badminton' and badminton_sample_day is not None:state['sports'][sport]['rotatingUpcomingBoard']={'date':badminton_sample_day.isoformat(),'horizonDays':14,'nearHorizonDays':7,'minimumDistantAttemptIntervalHours':6,'status':next((r.get('status') for r in reports[sport] if r.get('provider')=='Scores24' and r.get('date')==badminton_sample_day.isoformat()),'deferred'),'policy':'one_existing_public_board_slot'}
+ state['recoveryQueue']=RECOVERY_QUEUE['update'](state.get('recoveryQueue',[]),reports,today,now,FEEDS,promoted_scope)
+ state['recoveryQueueBasis']='dated public feed observations; retry ordering only, no additional network slots'
+ state['recoveryQueuePromoted']=dict(zip(('sport','provider','feed','date'),promoted_scope)) if promoted_scope else None
  state.update(updatedAt=checked,timezone='Asia/Bangkok');save(OUT/'index.json',state);print(json.dumps({s:{'matches':len({m['id'] for m in rows}),'errors':len([r for r in reports[s] if r['status']=='failed'])} for s,rows in results.items()}),flush=True)
 if __name__=='__main__':
  p=argparse.ArgumentParser();p.add_argument('--date');p.add_argument('--back',type=int,default=3);p.add_argument('--ahead',type=int,default=7);p.add_argument('--seconds',type=int,default=150);a=p.parse_args()
