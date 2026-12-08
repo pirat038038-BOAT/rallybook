@@ -10,6 +10,7 @@ on:
   pull_request:
     paths:
       - 'scripts/badminton-parse-calendar-probe.py'
+      - 'scripts/badminton-parse-budget.py'
       - '.github/workflows/badminton-parse-calendar-check.yml'
 permissions:
   contents: read
@@ -23,6 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 scripts/badminton-parse-calendar-probe.py --self-test
+      - run: python3 scripts/badminton-parse-budget.py --self-test
   live:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: offline
