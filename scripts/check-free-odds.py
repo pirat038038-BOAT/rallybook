@@ -3483,3 +3483,19 @@ with tempfile.TemporaryDirectory() as td:
  assert memory_health(doc)['backupRead']=='not_needed'
  assert doc['providerMatchEvidence']['entries'][0]['firstSeen']==t0.isoformat()
 print('PASS football bounded last-known-good memory backup and safe fallback')
+
+# Priority queue uses the current Bangkok day and never authorizes a binding.
+priority=M['football_recovery_priority']
+pt=M['instant']('2026-12-08T16:00:00Z')
+row=dict(sourceMatchId='priority-1',home='Home',away='Away',league='Test League',kickoffUtc='2026-12-08T18:00:00Z',state='unmatched',mappingDiagnostic='participant_or_competition_unresolved')
+pdoc=dict(sport='football',checkedAt=pt.isoformat(),sourceCatalog=[row,{**row,'sourceMatchId':'priority-2','state':'supplemental'},{**row,'sourceMatchId':'priority-3','reason':'primary_board_unavailable'},{**row,'sourceMatchId':'priority-4','sourceContext':{'sourceConflicts':['conflict']}},{**row,'sourceMatchId':'priority-5','state':'matched'},{**row,'sourceMatchId':'duplicate'},{**row,'sourceMatchId':'duplicate'},None])
+report=priority(pdoc,pt)
+assert report['sourceRows']==8 and report['counts']=={'missing_combined':3,'canonical_only':1,'matched':1}
+assert report['excluded']=={'invalid_or_duplicate_source_id':2,'malformed':1}
+assert report['queue'][0]['horizon']=='next_1_to_3' and report['queue'][0]['gap']=='missing_combined'
+assert report['actions']=={'verify_team_or_league':2,'retry_primary_board':1,'verify_context':1}
+assert sum(r['rows'] for r in report['queue'])==4
+assert priority(pdoc,pt+dt.timedelta(hours=2))['queue'][0]['horizon']=='today'
+assert priority(pdoc,pt-dt.timedelta(seconds=1)) is None
+assert report['networkRequests']==0 and report['automaticPromotion'] is False
+print('PASS football priority report separates missing and supplemental work and ages across Bangkok midnight')

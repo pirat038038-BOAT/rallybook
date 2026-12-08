@@ -1382,6 +1382,43 @@ def football_recovery_partition(catalog):
   'missingCombinedReasons':dict(missing_reasons),'supplementalCanonicalReasons':dict(reasons['supplemental']),'reasonsByState':{k:dict(v) for k,v in reasons.items()},
   'targets':targets,'leagues':sorted([{'league':k,'missingCombined':c['review_only']+c['unmatched'],'supplementalCanonicalGap':c['supplemental'],'unknown':c['unknown']} for k,c in leagues.items()],key=lambda r:(-r['missingCombined'],-r['supplementalCanonicalGap'],-r['unknown'],r['league']))[:100]}
 
+def football_recovery_priority(doc,stamp):
+ # Advisory work queue, not a binding or an API scheduler. Use current
+ # Bangkok date (not the board date) so retained boards age correctly.
+ catalog=doc.get('sourceCatalog') if isinstance(doc,dict) and doc.get('sport')=='football' else None
+ checked=instant(doc.get('checkedAt')) if isinstance(doc,dict) else None
+ if not isinstance(catalog,list) or not checked or checked>stamp:return None
+ today=stamp.astimezone(TZ).date()
+ counts=Counter();groups=defaultdict(Counter);actions=Counter();excluded=Counter()
+ ids=Counter(e['sourceMatchId'] for e in catalog if isinstance(e,dict) and isinstance(e.get('sourceMatchId'),str))
+ for e in catalog:
+  if not isinstance(e,dict):excluded['malformed']+=1;continue
+  if simulated_football(e.get('league')):excluded['simulated']+=1;continue
+  state=e.get('state')
+  if state=='matched':counts['matched']+=1;continue
+  if state not in ('supplemental','review_only','unmatched'):excluded['unknown_state']+=1;continue
+  sid=e.get('sourceMatchId');kick=instant(e.get('kickoffUtc'));league=e.get('league')
+  if not isinstance(sid,str) or not sid.strip() or ids[sid]!=1:excluded['invalid_or_duplicate_source_id']+=1;continue
+  if not kick:excluded['invalid_kickoff']+=1;continue
+  if not all(isinstance(e.get(k),str) and 0<len(e[k].strip())<=160 and not re.search(r'[\x00-\x1f<>]',e[k]) for k in ('home','away','league')):excluded['invalid_identity']+=1;continue
+  offset=(kick.astimezone(TZ).date()-today).days
+  horizon='today' if offset==0 else 'next_1_to_3' if 1<=offset<=3 else 'yesterday' if offset==-1 else 'next_4_to_7' if 4<=offset<=7 else 'later' if offset>7 else 'older'
+  ctx=e.get('sourceContext');ctx=ctx if isinstance(ctx,dict) else {}
+  dup=e.get('duplicateEvidence');dup=dup if isinstance(dup,dict) else {}
+  reason=e.get('mappingDiagnostic');reason=reason if isinstance(reason,str) else ''
+  if ctx.get('sourceConflicts') or dup.get('hasSourceConflicts') or reason in ('context_conflict','competition_or_context_mismatch'):action='verify_context'
+  elif ctx.get('kickoffConfirmed') is False or dup.get('hasPendingKickoff') or reason in ('kickoff_review_required','kickoff_outside_window'):action='verify_kickoff'
+  elif e.get('reason')=='primary_board_unavailable':action='retry_primary_board'
+  elif dup or reason=='ambiguous_scoped_identity':action='review_duplicate_identity'
+  elif reason=='participant_or_competition_unresolved':action='verify_team_or_league'
+  else:action='review_identity'
+  gap='canonical_only' if state=='supplemental' else 'missing_combined'
+  counts[gap]+=1;actions[action]+=1;groups[(horizon,gap,action)][league]+=1
+ order={'today':0,'next_1_to_3':1,'yesterday':2,'next_4_to_7':3,'later':4,'older':5}
+ queue=[{'horizon':h,'gap':g,'action':a,'rows':sum(c.values()),'topLeagues':[{'league':l,'rows':n} for l,n in sorted(c.items(),key=lambda x:(-x[1],x[0]))[:10]]} for (h,g,a),c in groups.items()]
+ queue.sort(key=lambda r:(order[r['horizon']],r['gap']!='missing_combined',-r['rows'],r['action']))
+ return {'mode':'advisory_only','referenceDate':today.isoformat(),'sourceCheckedAt':checked.isoformat(),'sourceAgeMinutes':int((stamp-checked).total_seconds()//60),'sourceRows':len(catalog),'counts':dict(counts),'excluded':dict(excluded),'actions':dict(actions),'queue':queue,'networkRequests':0,'automaticPromotion':False}
+
 def football_mapping_audit(catalog):
  # Distinguish canonical links from supplemental fixtures and unresolved rows.
  # Group by original provider league and diagnostic, never guess identities.
@@ -3100,7 +3137,7 @@ def report_plan():
  except (OSError,ValueError,TypeError,KeyError,AttributeError):replay=None
  history_health=read(D/'sports-daily'/'football-history-recovery-health.json',{})
  if not isinstance(history_health,dict) or not (history_checked:=instant(history_health.get('checkedAt'))) or history_checked>t:history_health=None
- return {'generatedAt':t.isoformat(),'coverageDate':audit.get('date'),'footballHistoricalRecovery':history_health,'footballMapping':mapping,'footballRetainedReplay':replay,'footballAutomaticRecovery':auto_bridge,'footballIdentityEvidence':football_identity_evidence_summary(retained_mapping),'footballIdentityReuseAudit':football_identity_reuse_audit(retained_mapping,t),'footballProviderMatchEvidence':football_provider_match_summary(retained_mapping),'footballRecoveryMemoryHealth':football_recovery_memory_health(retained_mapping),'footballApiReadiness':football_api_readiness(read(ROOT/'data/api-football-last-attempt.json',{}),read(ROOT/'data/api-football-quota.json',{}),t,bool(os.environ.get('API_SPORTS_FREE_KEY')),os.environ.get('API_FOOTBALL_FREE_AND_PUBLICATION_APPROVED')=='yes'),'footballSourceFreshness':football_source_freshness(mapping,t),'quotaSlotStatus':quota_slot_status(ledger,t,read(ROOT/'data/free-odds-last-attempt.json',{}),enabled()),'targetPctEachMarket':80,'tennisChanged':True,'tennisMode':'supplement_only','tennisPrimary':'TennisExplorer',
+ return {'generatedAt':t.isoformat(),'coverageDate':audit.get('date'),'footballHistoricalRecovery':history_health,'footballMapping':mapping,'footballRetainedReplay':replay,'footballAutomaticRecovery':auto_bridge,'footballIdentityEvidence':football_identity_evidence_summary(retained_mapping),'footballIdentityReuseAudit':football_identity_reuse_audit(retained_mapping,t),'footballProviderMatchEvidence':football_provider_match_summary(retained_mapping),'footballRecoveryMemoryHealth':football_recovery_memory_health(retained_mapping),'footballRecoveryPriority':football_recovery_priority(retained_mapping,t),'footballApiReadiness':football_api_readiness(read(ROOT/'data/api-football-last-attempt.json',{}),read(ROOT/'data/api-football-quota.json',{}),t,bool(os.environ.get('API_SPORTS_FREE_KEY')),os.environ.get('API_FOOTBALL_FREE_AND_PUBLICATION_APPROVED')=='yes'),'footballSourceFreshness':football_source_freshness(mapping,t),'quotaSlotStatus':quota_slot_status(ledger,t,read(ROOT/'data/free-odds-last-attempt.json',{}),enabled()),'targetPctEachMarket':80,'tennisChanged':True,'tennisMode':'supplement_only','tennisPrimary':'TennisExplorer',
  'moviOdds':{'freePlanAssumption':5000,'internalMonthlyCap':MONTH_CAP,'internalDailyCap':DAY_CAP,'plannedPerHour':5,'reservedThisMonth':sum(len(v) for k,v in ledger['slots'].items() if k.startswith(month)),'enabled':enabled(),'bookmaker':'bet365','scope':'main lines, provider availability'},
  'apiSportsDesignOnly':{'dailyCapPerSport':90,'monthlyMaxPerSport31Days':2790,'reservePerDay':10,'football':'3-4 calls/hour rotating date pages; 2 fixture discovery calls and up to 88 odds pages/day; one or more partial sweeps, not full-market hourly','basketball':'daily league/season batches, source refresh daily','volleyball':'verify league/season endpoint and account limits before activation'},
  'coverage':cov,'supplementalDaily':{'mode':'separate_overlay','additionalRequests':0,'status':overlay_status,'counts':overlay_counts,'primaryCoverageUnchanged':True},'recoveryPlanning':{'mode':'read_only_no_extra_requests','status':recovery_status,'sports':{k:{x:y for x,y in v.items() if x!='fixtures'} for k,v in recovery.items()}}}
