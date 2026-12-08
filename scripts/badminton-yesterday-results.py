@@ -647,11 +647,64 @@ def calendar_edition_parts(value):
  year=years[0]
  return calendar_title(value,year),year
 
+def edition_review_evidence(disputed,rows,now):
+ # Review only: even a unique independent order-of-play match is not
+ # sufficient to silently rewrite the source edition or merge identities.
+ approved_source=runpy.run_path(str(pathlib.Path(__file__).with_name('badminton-order-of-play.py')))['approved_source']
+ def fixture_key(r):
+  try:
+   day=calendar_date(r['date'])
+   start=dt.datetime.fromisoformat(r['start'].replace('Z','+00:00'))
+   if start.tzinfo is None or start.astimezone(TZ).date()!=day or r.get('sourceConflicts') or r.get('supplemental') or r.get('kickoffConfirmed') is False:return None
+   if r.get('status') in ('cancelled','postponed','unconfirmed'):return None
+   if any(not isinstance(p,dict) or p.get('mappingConflict') for p in r.get('alsoReportedBy',[]) or []):return None
+   category=(r.get('gender'),r.get('discipline'))
+   if category not in {v[:2] for v in CATEGORIES.values()}:return None
+   n=2 if category[1]=='doubles' else 1
+   sides=[]
+   for k in ('a','b'):
+    names=r[k].split('/')
+    if len(names)!=n:return None
+    names=[' '.join(x.casefold().split()) for x in names]
+    if any(not player_name(x) or len(x.split())<2 or any(len(t.rstrip('.'))<2 for t in x.split()) for x in names):return None
+    if len(set(names))!=n:return None
+    sides.append(tuple(sorted(names)))
+   if set(sides[0])&set(sides[1]):return None
+   return (day,start,category,tuple(sorted(sides)))
+  except (KeyError,TypeError,ValueError,AttributeError):return None
+ official={}
+ for r in rows:
+  if r.get('provider')!='BWF import' or r.get('status')!='scheduled':continue
+  p=r.get('tournamentCalendar')
+  if not isinstance(p,dict):continue
+  try:
+   approved_source(r['source'])
+   stamp=dt.datetime.fromisoformat(r['checkedAt'])
+   if stamp.tzinfo is None or not dt.timedelta(0)<=now-stamp<=dt.timedelta(hours=24):continue
+   if not all(isinstance(r.get(k),str) and re.fullmatch(r'[A-Za-z0-9_-]{1,100}',r[k]) for k in ('sourceEventId','sourceMatchId')):continue
+   if r['id']!='bwf-badminton-'+r['sourceEventId']+'-'+r['sourceMatchId']:continue
+   if CATEGORIES.get(r.get('category'),())[:2]!=(r.get('gender'),r.get('discipline')):continue
+  except (KeyError,TypeError,ValueError,AttributeError):continue
+  key=fixture_key(r)
+  if key is not None:official.setdefault((key,p['id']),[]).append(r)
+ stats={'disputedRows':len(disputed),'uniqueOfficialCandidates':0,'ambiguousOfficialCandidates':0,'noOfficialCandidate':0,'insufficientFixtureEvidence':0,'examples':[],'automaticCorrections':0}
+ for row,events in disputed:
+  key=fixture_key(row)
+  if key is None:stats['insufficientFixtureEvidence']+=1;continue
+  candidates=[r for eid in {e[0] for e in events} for r in official.get((key,eid),[])]
+  if len(candidates)!=1:
+   stats['ambiguousOfficialCandidates' if candidates else 'noOfficialCandidate']+=1;continue
+  stats['uniqueOfficialCandidates']+=1
+  if len(stats['examples'])<50:
+   candidate=candidates[0]
+   stats['examples'].append({'fixtureId':row['id'],'officialFixtureId':candidate['id'],'officialSource':candidate['source'],'calendarId':candidate['tournamentCalendar']['id'],'date':row['date'],'basis':'exact_full_names_kickoff_category_review_only'})
+ return stats
+
 def enrich_fixture_calendar(rows,cache,now):
  # Tournament-level evidence only. No player alias, match identity, prize
  # currency inference, or change to the canonical fixture's source IDs.
  result={'matched':0,'venue':0,'prizeMoney':0,'hostCountry':0,'ambiguous':0,'countryConflict':0,'staleOrUnverified':0,'unmatched':0,'editionYearConflict':0,'nativeIdDisambiguated':0,'countryFilled':0}
- reviews={}
+ reviews={};disputed=[]
  cache=cache if isinstance(cache,dict) and cache.get('schema')==1 else {}
  seasons=cache.get('seasons',{})
  seasons=seasons if isinstance(seasons,dict) else {}
@@ -703,6 +756,7 @@ def enrich_fixture_calendar(rows,cache,now):
    result['ambiguous' if len(candidates)>1 else 'unmatched']+=1
    if not candidates and edition_conflict:
     result['editionYearConflict']+=1
+    disputed.append((row,edition_evidence))
     # Keep the disputed source label and candidate proof separate. Never
     # publish candidate metadata as a verified match association.
     key=(str(row.get('provider') or 'unknown'),str(row.get('competition') or ''),explicit_year,tuple(sorted(set(edition_evidence))))
@@ -749,6 +803,7 @@ def enrich_fixture_calendar(rows,cache,now):
  ordered=sorted(reviews.values(),key=lambda r:(-r['matches'],r['provider'],r['fixtureLabel']))
  result['editionReviewGroupCount']=len(ordered)
  result['editionReview']=ordered[:50]
+ result['editionEvidenceReview']=edition_review_evidence(disputed,rows,now) if disputed else {'disputedRows':0,'uniqueOfficialCandidates':0,'ambiguousOfficialCandidates':0,'noOfficialCandidate':0,'insufficientFixtureEvidence':0,'examples':[],'automaticCorrections':0}
  return result
 
 def prioritize_result_detail(cache,now,candidate,attempts):
