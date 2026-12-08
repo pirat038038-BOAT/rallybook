@@ -1,7 +1,8 @@
 """Preserve verified data commits despite a moving main ref.
 
 Never force-push, resolve conflicts automatically or rerun data providers.
-Retry only when the remote tip demonstrably advanced during a push.
+Retry only when the remote tip demonstrably advanced during a push,
+or a fetch timed out before any rebase began.
 """
 import pathlib
 import subprocess
@@ -27,8 +28,20 @@ def push_verified(root=ROOT,attempts=MAX_ATTEMPTS,delay=time.sleep,run=git,tip=r
         raise RuntimeError('tracked worktree changes must be committed before publication')
     for attempt in range(attempts):
         before=tip(root)
-        # Fetch the current history before rebasing; never auto-resolve.
-        r=run(root,'pull','--rebase','origin','main',check=False)
+        # Separate network fetch from local rebase. A timeout during a
+        # combined pull can leave a partially started rebase; a fetch-only
+        # timeout can be retried safely without touching tracked files.
+        try:
+            fetched=run(root,'fetch','--no-tags','origin','refs/heads/main',check=False)
+        except subprocess.TimeoutExpired:
+            if attempt+1>=attempts:
+                raise RuntimeError('main fetch timed out; verified local commit retained')
+            print('Main fetch timed out before rebase; retrying fetch only')
+            delay(2**attempt)
+            continue
+        if fetched.returncode:
+            raise RuntimeError('main fetch failed; retain verified local commit')
+        r=run(root,'rebase','FETCH_HEAD',check=False)
         if r.returncode:
             run(root,'rebase','--abort',check=False)
             raise RuntimeError('rebase failed; retain remote data; inspect conflicts')
@@ -58,12 +71,13 @@ def self_test():
         return next(pushes) if args[0]=='push' else result()
     push_verified(ROOT,delay=lambda _:None,run=mock,tip=lambda _:next(tips))
     assert sum(x[0]=='push' for x in actions)==2
-    assert sum(x[0]=='pull' for x in actions)==2
+    assert sum(x[0]=='fetch' for x in actions)==2
+    assert actions.count(('rebase','FETCH_HEAD'))==2
     assert all('--force' not in x and '-f' not in x for x in actions)
     actions.clear()
     def conflict(root,*args,check=True):
         actions.append(args)
-        return result(1) if args[0]=='pull' else result()
+        return result(1) if args==('rebase','FETCH_HEAD') else result()
     try:push_verified(ROOT,run=conflict,tip=lambda _:'a')
     except RuntimeError:pass
     else:raise AssertionError('conflict was ignored')
@@ -77,7 +91,27 @@ def self_test():
     except RuntimeError:pass
     else:raise AssertionError('auth failure ignored')
     assert sum(x[0]=='push' for x in actions)==1
-    print('PASS bounded main push retry, conflict stop and auth stop')
+    actions.clear()
+    def timeout_once(root,*args,check=True):
+        actions.append(args)
+        if args[0]=='fetch' and sum(x[0]=='fetch' for x in actions)==1:
+            raise subprocess.TimeoutExpired(['git',*args],180)
+        return result()
+    push_verified(ROOT,delay=lambda _:None,run=timeout_once,tip=lambda _:'a')
+    assert sum(x[0]=='fetch' for x in actions)==2
+    assert actions.count(('rebase','FETCH_HEAD'))==1
+    assert sum(x[0]=='push' for x in actions)==1
+    actions.clear()
+    def timeout_always(root,*args,check=True):
+        actions.append(args)
+        if args[0]=='fetch':raise subprocess.TimeoutExpired(['git',*args],180)
+        return result()
+    try:push_verified(ROOT,attempts=2,delay=lambda _:None,run=timeout_always,tip=lambda _:'a')
+    except RuntimeError:pass
+    else:raise AssertionError('fetch timeout ignored')
+    assert sum(x[0]=='fetch' for x in actions)==2
+    assert not any(x[0] in ('rebase','push') for x in actions)
+    print('PASS bounded main push retry, conflict stop, auth stop and fetch-only timeout retry')
 
 if __name__=='__main__':
     if '--self-test' in sys.argv:self_test()
