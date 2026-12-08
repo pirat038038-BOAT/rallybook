@@ -200,7 +200,7 @@ def tennis_alternate_source_audit(fixture,missing_ids,day,now,mapping):
  # establish a fresh complete pair, and review candidates never authorize one.
  missing=set(missing_ids)
  stamp=instant(mapping.get('checkedAt')) if isinstance(mapping,dict) else None
- recent=bool(stamp and 0<=(now-stamp).total_seconds()<=3600 and mapping.get('sport')=='tennis')
+ recent=bool(stamp and 0<=(now-stamp).total_seconds()<=3600 and mapping.get('sport')=='tennis' and isinstance(mapping.get('sourceCatalog'),list) and isinstance(mapping.get('verified'),list))
  canonical={}
  for row in fixture.get('matches',[]):
   if not isinstance(row,list) or len(row)<12 or not valid_id(row[0]) or row[0] not in missing:continue
