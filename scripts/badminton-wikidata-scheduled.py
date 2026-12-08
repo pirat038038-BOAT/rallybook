@@ -6,24 +6,34 @@ import argparse,datetime as dt,json,os,pathlib,runpy,sqlite3,sys,tempfile
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 Q=runpy.run_path(str(ROOT/'scripts/badminton-wikidata-queue.py'))
 P=runpy.run_path(str(ROOT/'scripts/badminton-wikidata-profile-queue.py'))
+C=runpy.run_path(str(ROOT/'scripts/badminton-wikidata-catalog-import.py'))
 
-def run_once(con,archive,now,lookup=Q['W']['fetch'],profile_fetch=P['P']['fetch']):
+def run_once(con,archive,now,lookup=Q['W']['fetch'],profile_fetch=P['P']['fetch'],*,catalog=None):
  today=dt.datetime.fromtimestamp(now,dt.timezone(dt.timedelta(hours=7))).date()
  result={'schema':1,'scope':'local_scheduled_candidate_worker_not_verified_or_published',
   'checkedAt':dt.datetime.fromtimestamp(now,dt.timezone.utc).isoformat(),
   'networkCycleInvoked':False}
  if con.execute('PRAGMA quick_check').fetchall()!=[('ok',)]:
   return {**result,'state':'database_invalid'}
- if archive.is_symlink() or not archive.is_file():
+ ids=[]
+ if archive.is_symlink():return {**result,'state':'archive_invalid','eligibleArchiveIds':None}
+ if archive.is_file():
+  try:ids=Q['seed_ids'](Q['R']['read'](archive),today)
+  except (OSError,ValueError,TypeError,KeyError,AttributeError):
+   return {**result,'state':'archive_invalid','eligibleArchiveIds':None}
+ elif archive.exists() or catalog is None:
   return {**result,'state':'archive_missing','eligibleArchiveIds':None}
- try:
-  ids=Q['seed_ids'](Q['R']['read'](archive),today)
- except (OSError,ValueError,TypeError,KeyError,AttributeError):
-  return {**result,'state':'archive_invalid','eligibleArchiveIds':None}
  result['eligibleArchiveIds']=len(ids)
- if not ids:
+ result['catalogStatus']='not_configured'
+ if catalog is not None:
+  try:validated=C['read_catalog'](catalog,now)
+  except (OSError,ValueError,TypeError,KeyError,AttributeError,OverflowError):return {**result,'state':'catalog_invalid','catalogStatus':'invalid'}
+  # Seed real archive IDs first; the catalog never overwrites an existing job.
+  Q['seed'](con,ids,now)
+  result.update(C['import_catalog'](con,validated,now))
+ if not ids and catalog is None:
   return {**result,'state':'waiting_source',**Q['report'](con,now)}
- # An invalid or empty input must not initiate requests from an old queue.
+ # An invalid input or absence of both approved inputs must not initiate requests.
  # Never silently initialize a new quota ledger on a scheduled run.
  Q['seed'](con,ids,now)
  result['networkCycleInvoked']=True
@@ -53,16 +63,19 @@ def main():
  p=argparse.ArgumentParser(description=__doc__)
  p.add_argument('--db',type=pathlib.Path);p.add_argument('--archive',type=pathlib.Path,default=Q['R']['STORE'])
  p.add_argument('--report',type=pathlib.Path);p.add_argument('--self-test',action='store_true')
+ p.add_argument('--catalog',type=pathlib.Path,help='Explicit trusted local candidate-only catalog')
  a=p.parse_args()
  if a.self_test:self_test();return
  if not a.db or not a.report:p.error('Supply existing durable database and distinct private report path')
- try:validate_paths(a.db,a.archive,a.report)
+ try:
+  validate_paths(a.db,a.archive,a.report)
+  if a.catalog is not None and a.report.resolve()==a.catalog.resolve():raise ValueError('Report must not replace catalog')
  except (OSError,ValueError) as e:
   print('Invalid worker paths:',type(e).__name__,file=sys.stderr);sys.exit(1)
  now=int(dt.datetime.now(dt.timezone.utc).timestamp())
  try:
   con=Q['open_db'](a.db)
-  try:doc=run_once(con,a.archive,now)
+  try:doc=run_once(con,a.archive,now,catalog=a.catalog)
   finally:con.close()
  except (OSError,ValueError,TypeError,KeyError,AttributeError,sqlite3.Error) as e:
   doc={'schema':1,'scope':'local_scheduled_candidate_worker_not_verified_or_published',
@@ -72,7 +85,7 @@ def main():
  except (OSError,ValueError) as e:
   print('Could not write health report:',type(e).__name__,file=sys.stderr);sys.exit(1)
  print(json.dumps(doc,ensure_ascii=False))
- if doc['state'] in ('database_invalid','archive_invalid','archive_missing','worker_error'):sys.exit(1)
+ if doc['state'] in ('database_invalid','archive_invalid','archive_missing','catalog_invalid','worker_error'):sys.exit(1)
 
 def self_test():
  with tempfile.TemporaryDirectory() as tmp:
@@ -111,5 +124,18 @@ def self_test():
   except ValueError:pass
   else:raise AssertionError('Ledger replacement allowed')
   c.close()
- print('PASS: scheduled worker source gate, persistent next-day queue, shared cap, aggregate report')
+ with tempfile.TemporaryDirectory() as tmp:
+  root=pathlib.Path(tmp);c=Q['open_db'](root/'q.sqlite',True);archive=root/'missing.json';cat=root/'cat.json'
+  stamp=dt.datetime.fromtimestamp(t,dt.timezone.utc).isoformat()
+  data={'schema':1,'scope':'wikidata_candidate_inventory_not_bwf_ranking','source':Q['W']['ENDPOINT'],'property':'P3620','license':'CC0','identityVerified':False,'checkedAt':stamp,'responseRows':1,'distinctMappings':1,'numericIds':1,'nonNumericIdsExcluded':0,'conflictingIdsExcluded':0,'candidateCount':1,'candidates':[{'bwfIdCandidate':'100','wikidataId':'Q100'}]}
+  cat.write_text(json.dumps(data))
+  result=run_once(c,archive,t,lookup,profile,catalog=cat)
+  assert result['state']=='profile_candidate_saved' and result['catalogNewSeeds']==1 and result['eligibleArchiveIds']==0
+  result=run_once(c,archive,t+3600,lookup,profile,catalog=cat)
+  assert result['catalogNewSeeds']==0
+  cat.write_text('invalid')
+  result=run_once(c,archive,t+Q['DAY'],lookup,profile,catalog=cat)
+  assert result['state']=='catalog_invalid' and not result['networkCycleInvoked']
+  c.close()
+ print('PASS: scheduled worker source gate, catalog-only mode, persistent next-day queue, shared cap, aggregate report')
 if __name__=='__main__':main()
