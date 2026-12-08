@@ -367,6 +367,8 @@ def main():
     try:tvf=json.loads((ROOT/"data/volleyball-tvf-official-fixtures-20261205.json").read_text())
     except (OSError,ValueError):tvf=None
     directory_snapshots={}
+    column_reports={}
+    all_columns=runpy.run_path(str(ROOT/'scripts/volleyball-all-column-recovery.py'))
     for day in audit_days(now):
         date=day.isoformat()
         daily=ROOT/"dist/sports-daily/volleyball"/(date+".json.gz")
@@ -385,7 +387,10 @@ def main():
         form=ROOT/"dist/sports-detail/volleyball/form"/(date+".json.gz")
         form_doc,form_status=load_snapshot(form,"form",date)
         audit=runpy.run_path(str(ROOT/"scripts/volleyball-column-audit.py"))["audit"]
+        recovered=all_columns["recover"](doc,now)
         doc["volleyballColumnAudit"]=audit(doc,form_doc or {},now)
+        doc["volleyballColumnAudit"]["recoveredFields"]=recovered
+        column_reports[date]={"audit":doc["volleyballColumnAudit"],"recovered":recovered,"formStatus":form_status,"archiveStatus":archive_status}
         doc["volleyballArchiveSync"]={**result,"archivePresent":archive_present,"archiveStatus":archive_status,"formStatus":form_status,"measuredAt":now.isoformat()}
         data=gzip.compress(json.dumps(doc,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode(),mtime=0)
         with tempfile.NamedTemporaryFile(dir=daily.parent,delete=False) as f:
@@ -395,6 +400,13 @@ def main():
         finally: tmp.unlink(missing_ok=True)
         print(json.dumps({"date":date,**result,"archiveStatus":archive_status,"formStatus":form_status}),flush=True)
         directory_snapshots[date]=doc
+    # Compact readback of every displayed column, independent of gzip access.
+    try:
+        summary=all_columns["report"](column_reports,now)
+        directory_io=runpy.run_path(str(ROOT/"scripts/volleyball-master-directory.py"))
+        directory_io["save"](ROOT/"data/volleyball-column-coverage.json",summary)
+    except (OSError,ValueError,TypeError,KeyError) as exc:
+        print(json.dumps({"volleyballColumnCoverage":{"status":"failed","reason":type(exc).__name__}}),flush=True)
     # The directory is observational only, separate from canonical fixtures.
     # A failed optional directory write must not invalidate verified daily data.
     try:

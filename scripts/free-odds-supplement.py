@@ -1002,6 +1002,11 @@ def league_keys(row,sport=None):
  scoped=COUNTRY_LEAGUES.get(sport,{}).get(country_key(row.get('country')),{})
  keys.update(scoped[k] for k in list(keys) if k in scoped)
  return keys
+# Exact retained Dec 8 candidate pairs; keep scope and unique kickoff checks.
+TEAM_ALIASES['volleyball'].setdefault('kazakhstannationalleague',[]).extend([
+ ('VC Oqzhetpes','Okzhetpes'),('Quanysh','Kuanysh')])
+TEAM_ALIASES['volleyball'].setdefault('finlandmestaruusliiga',[]).append(('Hurrikaani','Hurrikaani Loimaa'))
+TEAM_ALIASES['volleyball'].setdefault('finlandmestaruusliigawomen',[]).append(('LP Kangasala Women','Kangasala Women'))
 def team_key(name,sport,league):
  key=textkey(name)
  if sport=='football' and league in FOOTBALL_WOMEN_SCOPES:
@@ -1100,6 +1105,17 @@ def badminton_category(row,source=False):
   if gender and gender!=expected[0] or discipline and discipline!=expected[1]:return None
  return code or field
 
+def tennis_explicit_draw(m):
+ # Explicit source draw context must agree with the canonical fixture.
+ match=re.search(r'\s+(MD|WD|XD)$',str(m.get('league') or ''),re.I)
+ return {'MD':'men','WD':'women','XD':'mixed'}[match.group(1).upper()] if match else None
+
+def tennis_draw_context(m,r):
+ gender=tennis_explicit_draw(m)
+ if not gender:return True
+ return (m.get('gender') in (None,'',gender) and m.get('discipline') in (None,'','doubles')
+         and r.get('gender')==gender and r.get('discipline')=='doubles')
+
 def smart_bind(m,index,sport):
  league=league_key(m.get('league'),sport);start=instant(m.get('kickoff_utc'))
  h,a=(team_key(m.get(k),sport,league) for k in ('home','away'))
@@ -1108,12 +1124,11 @@ def smart_bind(m,index,sport):
  pool=list(index.get((league,tuple(sorted((h,a)))),[]))
  full=None
  if sport=='tennis':
-  draw=re.search(r'\s+(MD|WD)$',str(m.get('league') or ''),re.I)
+  draw=tennis_explicit_draw(m)
   full=tennis_double_keys(m.get('home'),m.get('away')) if draw else None
   if full:
-   gender='men' if draw.group(1).upper()=='MD' else 'women'
    for row in index.get((league,tuple(sorted(full))),[]):
-    if row.get('gender')==gender and row.get('discipline')=='doubles' and row not in pool:pool.append(row)
+    if tennis_draw_context(m,row) and row not in pool:pool.append(row)
  if sport=='badminton':
   category=badminton_category(m,source=True)
   full=badminton_full_doubles_keys(m.get('home'),m.get('away')) if category in ('MD','WD','XD') else None
@@ -1121,7 +1136,7 @@ def smart_bind(m,index,sport):
    for row in index.get((league,tuple(sorted(full))),[]):
     if badminton_category(row)==category and row not in pool:pool.append(row)
  for r in pool:
-  if sport=='tennis' and r.get('catalogueSourceId') and str(m.get('id'))!=r['catalogueSourceId']:continue
+  if sport=='tennis' and (r.get('_tennisIdentityConflict') or not tennis_draw_context(m,r) or (r.get('catalogueSourceId') and str(m.get('id'))!=r['catalogueSourceId'])):continue
   if not compatible_context(m,r):continue
   if sport=='badminton':
    source_category=badminton_category(m,source=True);fixture_category=badminton_category(r)
@@ -1555,6 +1570,7 @@ def approved_bind(m,rows,approvals,sport):
  candidates=[r for r in rows if r['id']==approval.get('matchId') and fixture_signature(r)==approval.get('fixture') and compatible_context(m,r) and football_qualifier_context(m,r,sport)]
  if len(candidates)!=1:return None
  r=candidates[0]
+ if sport=='tennis' and (r.get('_tennisIdentityConflict') or not tennis_draw_context(m,r)):return None
  # A reviewed gender is a fixed identity constraint, even when one feed omits it.
  expected=approval.get('gender')
  if expected is not None:
@@ -1876,15 +1892,18 @@ def tennis_import_rows(doc,date,fields,profile_catalog=None,ranking_names=None):
  base=list(tennis_rows(doc,date))
  if doc.get('date')!=date or not base:return base
  expanded={v['id']:v for v in fields['catalogue_fixture_rows'](doc,profile_catalog,ranking_names)}
+ conflicts=fields['profile_identity_health'](doc,profile_catalog,ranking_names)['conflictingFixtures']
  out=[]
  for row in base:
+  if row['id'] in conflicts:
+   out.append({**row,'_tennisIdentityConflict':True});continue
   resolved=expanded.get(row['id'],{})
   names=[resolved.get(k) for k in ('a','b')]
   original=[row['a'],row['b']]
   if (row['discipline']=='singles' and all(isinstance(v,str) and team_key(v,'tennis','').startswith('fulltokens:') for v in names)
       and any(not team_key(v,'tennis','').startswith('fulltokens:') for v in original)):
    out.append({**row,'a':names[0],'b':names[1]})
-  elif row['discipline']=='doubles' and resolved.get('gender') in ('men','women') and row.get('gender') in ('','unconfirmed',resolved['gender']) and tennis_double_keys(*names):
+  elif row['discipline']=='doubles' and resolved.get('gender') in ('men','women','mixed') and row.get('gender') in ('','unconfirmed',resolved['gender']) and tennis_double_keys(*names):
    # Keep original archive identity; add only URL-bound full member names.
    out.append({**row,'gender':resolved['gender'],'_tennisFullDoubles':tennis_double_keys(*names)})
   else:out.append(row)

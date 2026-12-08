@@ -629,6 +629,28 @@ before=copy.deepcopy(fixture)
 review=fields['doubles_source_review_queue'](fixture,cat)
 assert review['byReason']=={'single_review_candidate':1}
 assert review['rows'][0]['candidateMatchIds']==[r[0]]
+proof=review['rows'][0]['canonicalMemberProof']
+assert len(proof)==2 and all(len(side)==2 for side in proof)
+assert len({p['profileUrl'] for side in proof for p in side})==4
+assert all(p['fullName'] and p['profileUrl'].startswith('https://www.tennisexplorer.com/player/') for side in proof for p in side)
+assert review['rows'][0]['sourceMemberIdentityVerified'] is False
+cross=review['rows'][0]['memberCrossReference']
+assert cross['status']=='unique_review_assignment' and cross['assignmentCount']==1
+assert cross['verified'] is False and cross['assignment']['reversed'] is False
+assert {p['sourceName']:p['profileUrl'].split('/')[-2] for p in cross['assignment']['members']}=={'One':'one','Two':'two','Three':'three','Four':'four'}
+assert review['memberCrossReferenceCounts']=={'unique_review_assignment':1}
+reverse_item=dict(item,home='Four/Three',away='Two/One')
+reverse_review=fields['doubles_source_review_queue'](fixture,dict(cat,sourceCatalog=[reverse_item]))
+reverse_cross=reverse_review['rows'][0]['memberCrossReference']
+assert reverse_cross['assignment']['reversed'] is True
+assert [p['canonicalSide'] for p in reverse_cross['assignment']['members']]==['B','B','A','A']
+assert reverse_cross['verified'] is False
+assert fixture==before
+competing=dict(item,sourceMatchId=str(int(item['sourceMatchId'])+1))
+competing_review=fields['doubles_source_review_queue'](fixture,dict(cat,sourceCatalog=[item,competing]))
+assert competing_review['byReason']=={'multiple_source_claims':2}
+assert all('canonicalMemberProof' not in candidate for candidate in competing_review['rows'])
+assert fixture==before
 assert not fields['catalogue_tournaments'](fixture,cat) and fixture==before
 for change in ({'home':'One/Three','away':'Two/Four'},{'kickoffUtc':'2026-12-03T01:01:00Z'},{'league':'W25 Madrid WD'},{'matchId':'te-999'}):
     assert fields['doubles_source_review_queue'](fixture,dict(cat,sourceCatalog=[dict(item,**change)]))['byReason']=={'no_exact_time_token_candidate':1}
@@ -1091,7 +1113,26 @@ assert alt_doc==alt_before
 bad_profiles={**alt_profiles,alt_players['player/bravo']['url']:{'name':'Bravo P.'}}
 assert alt_prices['tennis_import_rows'](alt_doc,alt_doc['date'],fields,bad_profiles)==base
 conflicting_names={alt_players['player/alpha']['url']:['Different Person']}
-assert alt_prices['tennis_import_rows'](alt_doc,alt_doc['date'],fields,alt_profiles,conflicting_names)==base
+conflict_rows=alt_prices['tennis_import_rows'](alt_doc,alt_doc['date'],fields,alt_profiles,conflicting_names)
+assert conflict_rows==[{**base[0],'_tennisIdentityConflict':True}]
+health=fields['profile_identity_health'](alt_doc,alt_profiles,conflicting_names)
+assert health['observedProfiles']==2 and health['resolvedProfiles']==1 and health['conflictingProfiles']==1
+assert health['missingFullNameProfiles']==0
+assert health['conflictingFixtures']=={'te-700':[alt_players['player/alpha']['url']]}
+assert fields['profile_identity_health'](alt_doc,bad_profiles)['missingFullNameProfiles']==1
+# A full display pair must not bypass a known conflict in the retained names.
+full_doc=copy.deepcopy(alt_doc)
+for key in ('alpha','bravo'):
+    full_doc['players']['player/'+key]['name']='Player '+key.title()
+full_conflict=alt_prices['tennis_import_rows'](full_doc,full_doc['date'],fields,alt_profiles,conflicting_names)
+assert full_conflict[0]['_tennisIdentityConflict'] is True
+assert not alt_prices['smart_bind'](alt_offer,alt_prices['mapping_index'](full_conflict,'tennis'),'tennis')
+assert alt_prices['smart_bind'](alt_offer,alt_prices['mapping_index'](alt_prices['tennis_import_rows'](full_doc,full_doc['date'],fields,alt_profiles),'tennis'),'tennis')
+approval={'sport':'tennis','status':'approved','source':alt_prices['source_signature'](alt_offer),
+          'fixture':alt_prices['fixture_signature'](full_conflict[0]),'matchId':'te-700','reversed':True,
+          'evidence':['https://example.com/a','https://example.com/b'],'reviewedBy':'test','reviewedAt':'2026-12-03T00:00:00Z'}
+assert not alt_prices['approved_bind'](alt_offer,full_conflict,{alt_offer['id']:approval},'tennis')
+assert alt_doc==alt_before
 duplicate=copy.deepcopy(alt_doc);duplicate['matches'].append(copy.deepcopy(alt_row))
 assert alt_prices['tennis_import_rows'](duplicate,alt_doc['date'],fields,alt_profiles)==[]
 print('Passed alternate collector exact full-name expansion, reverse orientation, archive identity and conflict guards.')
@@ -1110,6 +1151,11 @@ for key,slugs in zip(double_doc['matches'][0][3:5],(('alpha','bravo'),('charlie'
 double_doc['players']={k:v for k,v in double_doc['players'].items() if k.startswith('doubles-team/')}
 drows=alt_prices['tennis_import_rows'](double_doc,double_doc['date'],fields)
 assert drows[0].get('_tennisFullDoubles')
+double_conflict=alt_prices['tennis_import_rows'](double_doc,double_doc['date'],fields,
+    {'https://www.tennisexplorer.com/player/alpha/':{'name':'Different Person'}})
+assert double_conflict[0]['_tennisIdentityConflict'] and not double_conflict[0].get('_tennisFullDoubles')
+assert fields['profile_identity_health'](double_doc)['resolvedProfiles']==4
+
 assert drows[0]['a']=='Alpha P. / Bravo P.'
 offer={'id':'888','league':'W15 Gurugram WD','home':'Player Delta / Player Charlie','away':'Player Bravo / Player Alpha','kickoff_utc':'2026-12-03T01:00:00Z'}
 index=alt_prices['mapping_index'](drows,'tennis')

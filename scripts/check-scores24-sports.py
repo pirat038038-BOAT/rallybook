@@ -127,3 +127,36 @@ for changes in ({'checkedAt':newer['checkedAt']},{'checkedAt':'2026-11-18T00:00:
  assert not guard(newer,{**older,**changes})
 assert not guard({**newer,'status':'scheduled'},older)
 print('PASS: strictly older exact basketball source observations cannot regress newer retained statuses')
+
+
+# Existing daily observations can promote a unique scheduled fixture to
+# live; a cached, mismatched or ambiguous live observation cannot.
+import datetime as dt
+now=dt.datetime.now(dt.timezone.utc)
+kickoff=now-dt.timedelta(minutes=30)
+local=kickoff.astimezone(R['TZ'])
+scheduled={**copy.deepcopy(prior),'id':'espn-basketball-98765','provider':'ESPN','source':'https://www.espn.com/game/_/gameId/98765',
+ 'date':local.date().isoformat(),'time':local.strftime('%H:%M'),'start':kickoff.isoformat(),
+ 'checkedAt':(kickoff-dt.timedelta(minutes=1)).isoformat(),'status':'scheduled','score':[None,None],'winner':None,
+ 'periodScores':[[],[]],'halfScores':None,'fieldEvidence':{},'sourceContexts':[],'priceQuotes':[],'alsoReportedBy':[]}
+live={**copy.deepcopy(scheduled),'id':'scores24-basketball-98765','provider':'Scores24',
+ 'source':'https://scores24.live/en/basketball/m-example','checkedAt':(now-dt.timedelta(minutes=1)).isoformat(),
+ 'status':'live','score':['42','39'],'statusDetail':'live'}
+fallback=F['exact_live_fallback']
+assert fallback(scheduled,live,now)
+for changes in ({'checkedAt':(now-dt.timedelta(hours=2)).isoformat()},{'checkedAt':(now+dt.timedelta(minutes=1)).isoformat()},
+                {'competition':'Different league'},{'score':['42',None]},{'winner':1},{'aId':True},{'sourceConflicts':[{}]},
+                {'source':'https://scores24.live.example/m'},{'status':'scheduled'}):
+ assert not fallback(scheduled,{**live,**changes},now)
+merged=R['deduplicate']([scheduled,live])
+assert len(merged)==1 and merged[0]['status']=='live' and merged[0]['score']==['42','39']
+assert merged[0]['id']==live['id'] and merged[0]['checkedAt']==live['checkedAt']
+assert any(p['provider']=='ESPN' and p['checkedAt']==scheduled['checkedAt'] for p in merged[0]['alsoReportedBy'])
+reverse={**copy.deepcopy(live),'a':live['b'],'b':live['a'],'aId':live['bId'],'bId':live['aId'],'score':['39','42']}
+merged=R['deduplicate']([scheduled,reverse])
+assert len(merged)==1 and merged[0]['score']==['42','39'] and merged[0]['status']=='live'
+ambiguous={**copy.deepcopy(live),'id':'scores24-basketball-98766'}
+merged=R['deduplicate']([scheduled,live,ambiguous])
+assert any(m['id']==scheduled['id'] and m['status']=='scheduled' for m in merged)
+assert scheduled['status']=='scheduled' and live['score']==['42','39']
+print('PASS: unique newer observed basketball live state promotes scheduled fixture without fabricated scores or stale observations')

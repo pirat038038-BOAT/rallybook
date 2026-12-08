@@ -86,6 +86,28 @@ assert try_binding(dict(archived,sourceContexts=[dict(ctx,leagueSlug='open-b')])
 assert try_binding(dict(archived,alsoReportedBy=[{'provider':'Scores24','mappingConflict':True}]),new)=='identity_conflict'
 assert try_binding(archived,dict(new,sourceConflicts=[{}]))=='identity_conflict'
 print('PASS: exact odds-board binding rejects timestamp, local-date and source competition conflicts')
+# Recover a previously scheduled match from the same already-fetched board.
+prior=dict(archived,status='scheduled',checkedAt='2026-11-30T10:00:00Z',score=[None,None],winner=None,periodScores=[[],[]],round='',fieldEvidence={})
+final=dict(new,status='completed',statusDetail='ended',checkedAt='2026-11-30T14:00:00Z',source='https://scores24.live/en/badminton/m-test',winner=1,score=['2','0'],periodScores=[['21','21'],['18','15']],round='Final',priceQuotes=[])
+import copy
+target=copy.deepcopy(prior)
+assert try_binding(target,final)=='fields_recovered'
+assert target['status']=='completed' and target['winner']==1 and target['score']==['2','0']
+assert target['periodScores']==final['periodScores'] and target['round']=='Final'
+assert target['fieldEvidence']['score']['checkedAt']==final['checkedAt']
+assert target['checkedAt']==prior['checkedAt']
+for patch in ({'checkedAt':'2026-11-30T09:00:00Z'},{'checkedAt':'2026-11-30T11:00:00Z'},{'statusDetail':'retired'},{'winner':2},{'sourceConflicts':[{}]}):
+ target=copy.deepcopy(prior)
+ try_binding(target,dict(final,**patch))
+ assert target['status']=='scheduled' and target['score']==[None,None]
+target=copy.deepcopy(prior)
+try_binding(target,dict(final,periodScores=[['21','21'],['20','15']]))
+assert target['status']=='completed' and target['periodScores']==[[],[]]
+target=dict(copy.deepcopy(prior),status='completed',score=['0','2'],winner=2)
+try_binding(target,final)
+assert target['score']==['0','2'] and target['winner']==2
+print('PASS: reuse exact native board evidence for missing metadata, regular final score and validated games without additional requests')
+
 
 print('PASS: daily badminton same-bookmaker quotes and odds-board fixture recovery')
 
@@ -1000,6 +1022,28 @@ assert all(not row['discipline'] for row in recover_rows[3:])
 assert recover_rows[4]['gender']=='men'
 assert D['badminton_category_recovery'](recover_rows[:3],category_now)['genderFilled']==0
 print('PASS: explicit source category gap recovery, original evidence and conflict rejection')
+# Scores24 retained daily labels use explicit terminal category codes.
+codes={'MS':('men','singles'),'WS':('women','singles'),'MD':('men','doubles'),'WD':('women','doubles'),'XD':('mixed','doubles')}
+for code,(gender,discipline) in codes.items():
+ for delimiter in (', ','. '):
+  title='Odisha Masters 2024'+delimiter+code
+  assert D['badminton_competition_key'](title,with_category=True)==('odishamasters2024',gender,discipline)
+  row=dict(category_base,competition=title)
+  assert D['badminton_category_recovery']([row],category_now)['genderFilled']==1
+  assert (row['gender'],row['discipline'])==(gender,discipline)
+  assert D['badminton_exact_association'](row,dict(row,competition='Odisha Masters 2024 '+gender+' '+discipline))
+  assert not D['badminton_exact_association'](row,dict(row,competition='Odisha Masters 2026, '+code))
+  assert D['badminton_category_recovery']([row],category_now)['disciplineFilled']==0
+for title in ('Odisha Masters MD','Odisha Masters, MDA','Odisha Masters, WD Invitational','Odisha Masters'):
+ row=dict(category_base,competition=title)
+ assert D['badminton_category_recovery']([row],category_now)['genderFilled']==0
+assert not D['badminton_exact_association'](dict(category_row,competition='Guwahati Masters, MD'),category_row)
+impossible=dict(category_row,competition='Guwahati Masters Mixed Singles',gender='mixed',discipline='singles')
+assert not D['badminton_exact_association'](impossible,impossible)
+conflicted=dict(category_base,competition='Odisha Masters, XD',gender='men')
+assert D['badminton_category_recovery']([conflicted],category_now)['conflictingRows']==1 and not conflicted['discipline']
+print('PASS: five delimited category codes, source provenance, unchanged edition, and no mixed singles association')
+
 
 # A canonical merge must retain a valid provider-qualified quote rather
 # than rejecting its fifth field; invalid bindings may never migrate.

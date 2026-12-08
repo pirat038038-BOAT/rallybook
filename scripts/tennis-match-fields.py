@@ -569,7 +569,7 @@ def ranking_profile_names(directory,day,today,cache):
     return names
 
 
-def exact_profile_names(doc,profile_catalog=None,ranking_names=None):
+def profile_name_observations(doc,profile_catalog=None,ranking_names=None):
     """Reuse full names from exact daily and retained profile URLs, never initials alone."""
     observations=collections.defaultdict(dict)
     wanted=set()
@@ -610,7 +610,37 @@ def exact_profile_names(doc,profile_catalog=None,ranking_names=None):
     for url in sorted(wanted):
         for name in (ranking_names or {}).get(url,[]):
             observe({'url':url,'name':name})
+    return observations, wanted
+
+
+def exact_profile_names(doc,profile_catalog=None,ranking_names=None):
+    observations,_=profile_name_observations(doc,profile_catalog,ranking_names)
     return {url:next(iter(names.values())) for url,names in observations.items() if len(names)==1}
+
+
+def profile_identity_health(doc,profile_catalog=None,ranking_names=None):
+    """Revalidate retained URL-bound names; never infer aliases or trust a conflicting full name."""
+    observations,wanted=profile_name_observations(doc,profile_catalog,ranking_names)
+    resolved={url for url in wanted if len(observations.get(url,{}))==1}
+    conflicting={url for url in wanted if len(observations.get(url,{}))>1}
+    missing=wanted-resolved-conflicting
+    affected={}
+    for row in doc['matches']:
+        if not isinstance(row,list) or len(row)<11 or not isinstance(row[0],str):continue
+        urls=set()
+        for key in row[3:5]:
+            p=doc['players'].get(key,{})
+            if not isinstance(p,dict):continue
+            if row[10]=='doubles':
+                urls.update(canonical_profile_url(m.get('url')) for m in bound_team_members(p))
+            elif row[10]=='singles':
+                urls.add(canonical_profile_url(p.get('url')))
+        if urls&conflicting:affected.setdefault(row[0],set()).update(urls&conflicting)
+    return {'observedProfiles':len(wanted),'resolvedProfiles':len(resolved),
+            'missingFullNameProfiles':len(missing),'conflictingProfiles':len(conflicting),
+            'conflictingFixtures':{mid:sorted(urls) for mid,urls in sorted(affected.items())},
+            'conflictingProfileUrls':sorted(conflicting),
+            'basis':'Exact canonical URL observations from daily data, retained profiles and eligible ranking publications; conflicts must be revalidated on every run. No source aliases are approved.'}
 
 
 def catalogue_fixture_rows(doc,profile_catalog=None,ranking_names=None):
@@ -1385,6 +1415,28 @@ def doubles_source_review_queue(doc,catalogue,profile_catalog=None,ranking_names
         full=[[frozenset(p.split(':',1)[1].split('|')) for p in team] for team in pair]
         by_start[start].append((m,full))
     conflicts=catalogue_conflicting_ids(catalogue)
+    canonical_rows=collections.defaultdict(list)
+    for row in doc['matches']:
+        if isinstance(row,list) and len(row)>5 and isinstance(row[0],str):
+            canonical_rows[row[0]].append(row)
+    full_names=exact_profile_names(doc,profile_catalog,ranking_names)
+    def review_proof(mid):
+        matches=canonical_rows.get(mid,[])
+        if len(matches)!=1:return None
+        teams=[]
+        for key in matches[0][3:5]:
+            team=doc['players'].get(key,{})
+            if team.get('url','').rstrip('/')!='https://www.tennisexplorer.com/'+key:return None
+            members=bound_team_members(team)
+            if len(members)!=2:return None
+            side=[]
+            for member in members:
+                url=canonical_profile_url(member.get('url'))
+                if not url or url not in full_names:return None
+                side.append({'profileUrl':url,'fullName':full_names[url]})
+            teams.append(side)
+        if len(teams)!=2 or len({p['profileUrl'] for side in teams for p in side})!=4:return None
+        return teams
     rows=[];seen=set()
     for item in catalogue['sourceCatalog']:
         sid=item.get('sourceMatchId');league=item.get('league')
@@ -1407,8 +1459,56 @@ def doubles_source_review_queue(doc,catalogue,profile_catalog=None,ranking_names
             out['candidateMatchIds']=sorted(ids)
             out['reason']='single_review_candidate' if len(ids)==1 else 'ambiguous_review_candidates' if ids else 'no_exact_time_token_candidate'
         rows.append(out)
-    return {'batchValid':True,'basis':'Abbreviated source MD/WD rows on the report date; exact kickoff and all four participant token subsets, preserving teams. Review only; never authorizes identity or odds binding.',
-            'observations':len(rows),'byReason':dict(collections.Counter(r['reason'] for r in rows)),'rows':rows}
+    def member_cross_reference(item,proof):
+        # Enumerate every side/partner orientation, not just the first
+        # surname-compatible candidate. Even a unique assignment remains
+        # review evidence, scoped to this source fixture and kickoff.
+        short=[re.split(r'\s*[/&+]\s*',item[k]) for k in ('home','away')]
+        full=[[tokens(member['fullName']) for member in side] for side in proof]
+        assignments=[]
+        for reverse in (False,True):
+            side_order=(1,0) if reverse else (0,1)
+            for p0 in ((0,1),(1,0)):
+                for p1 in ((0,1),(1,0)):
+                    pairs=[]
+                    for i,partners in enumerate((p0,p1)):
+                        for k,p in enumerate(partners):
+                            observed=tokens(short[i][k])
+                            known=full[side_order[i]][p]
+                            if not observed or not known or not observed<=known:break
+                            pairs.append({'sourceSide':'home' if i==0 else 'away',
+                                          'sourceName':short[i][k],
+                                          'canonicalSide':'A' if side_order[i]==0 else 'B',
+                                          **proof[side_order[i]][p]})
+                        else:continue
+                        break
+                    if len(pairs)==4:assignments.append({'reversed':reverse,'members':pairs})
+        return {'status':'unique_review_assignment' if len(assignments)==1 else 'ambiguous_member_assignment' if assignments else 'no_member_assignment',
+                'assignmentCount':len(assignments),'assignment':assignments[0] if len(assignments)==1 else None,
+                'verified':False}
+    # A unique candidate in one direction is not necessarily a unique
+    # cross-source match. Attach exact canonical member URLs for manual
+    # verification, and quarantine many-to-one candidate claims.
+    claims=collections.defaultdict(set)
+    for item in rows:
+        for mid in item['candidateMatchIds']:
+            claims[mid].add(item['sourceMatchId'])
+    for item in rows:
+        if item['reason']!='single_review_candidate':continue
+        mid=item['candidateMatchIds'][0]
+        if len(claims[mid])!=1:
+            item['reason']='multiple_source_claims'
+            continue
+        proof=review_proof(mid)
+        if not proof:
+            item['reason']='canonical_profile_proof_missing'
+            continue
+        item['canonicalMemberProof']=proof
+        item['sourceMemberIdentityVerified']=False
+        item['memberCrossReference']=member_cross_reference(item,proof)
+    return {'batchValid':True,'basis':'Abbreviated source MD/WD rows on the report date; exact kickoff and all four participant token subsets, preserving teams. Canonical member URLs and full names are review evidence only; source member identity is unverified. Never authorizes identity or odds binding.',
+            'observations':len(rows),'byReason':dict(collections.Counter(r['reason'] for r in rows)),
+            'memberCrossReferenceCounts':dict(collections.Counter(r['memberCrossReference']['status'] for r in rows if 'memberCrossReference' in r)),'rows':rows}
 
 
 def update(today, cache, daily=DAILY):
@@ -1450,6 +1550,7 @@ def update(today, cache, daily=DAILY):
         report['competitionTypeGapAudit']=competition_type_gap_audit(doc,daily/'rankings',today)
         report['typeProfileRecoveryQueue']=type_profile_recovery_queue(report['competitionTypeGapAudit'],profile_catalog)
         report['doublesSourceReviewQueue']=doubles_source_review_queue(doc,catalogue,profile_catalog,ranking_names)
+        report['profileIdentityHealth']=profile_identity_health(doc,profile_catalog,ranking_names)
         report['snapshotUpdatedAt']=doc.get('updatedAt')
         report['untimedCatalogueReview']=untimed_catalogue_review(doc,catalogue,profile_catalog,ranking_names)
         report['catalogueIdentityAudit']=catalogue_identity_audit(doc,catalogue,profile_catalog,ranking_names)
