@@ -3346,3 +3346,37 @@ with tempfile.TemporaryDirectory() as tmp:
  assert bridge(working(live,t1),dist,t1,True)['newRecords']==0
  assert inbox(live,current,t0+dt.timedelta(hours=49))==[]
 print('PASS automatic football history retry survives returning source during temporary primary-board failure')
+
+# Durable cross-provider evidence is not a merge authority. Preserve exact
+# candidate signatures across ordinary refreshes; invalidate changed IDs.
+provider_evidence=M['football_provider_match_evidence']
+t0=M['instant']('2026-12-08T01:00:00Z');t1=t0+dt.timedelta(hours=1)
+m=dict(id='provider-evidence-one',home='Home FC',away='Away FC',league='Test League',kickoff_utc='2026-12-09T12:00:00Z')
+r=dict(id='espn-football-evidence-1',a=m['home'],b=m['away'],competition=m['league'],start=m['kickoff_utc'])
+r2={**r,'id':'scores24-football-evidence-1','a':r['b'],'b':r['a']}
+idx=M['mapping_index']([r,r2],'football')
+dup=M['football_duplicate_evidence'](m,idx)
+dup['reviewCandidates']=M['football_duplicate_candidate_details'](m,idx)
+entry=dict(sourceMatchId=m['id'],home=m['home'],away=m['away'],league=m['league'],kickoffUtc=m['kickoff_utc'],state='review_only',duplicateEvidence=dup)
+first=provider_evidence({},[entry],t0)
+assert len(first['entries'])==1 and first['automaticMerge'] is False
+e=first['entries'][0]
+assert e['state']=='observed_current_board' and len(e['candidates'])==2
+assert e['candidates'][1]['reversed'] is True
+previous={'providerMatchEvidence':first}
+repeat=provider_evidence(previous,[entry],t1)
+assert repeat['entries'][0]['firstSeen']==t0.isoformat() and repeat['entries'][0]['lastSeen']==t1.isoformat()
+absent=provider_evidence(previous,[],t1)
+assert absent['entries'][0]['state']=='not_on_current_board' and absent['entries'][0]['lastSeen']==t0.isoformat()
+assert provider_evidence(previous,[{**entry,'state':'matched'}],t1)['entries']==[]
+assert provider_evidence(previous,[entry,entry],t1)['entries']==[]
+assert provider_evidence(previous,[{**entry,'home':'Other FC'}],t1)['entries']==[]
+assert provider_evidence(previous,[],t0+dt.timedelta(days=8))['entries']==[]
+for changed in ({'hasSourceConflicts':True},{'hasPendingKickoff':True},{'allExactKickoff':False},{'classification':'same_provider_multiple_ids'}):
+ assert provider_evidence({},[{**entry,'duplicateEvidence':{**dup,**changed}}],t1)['entries']==[]
+conflict=provider_evidence({},[entry,{**entry,'sourceMatchId':'other-source'}],t1)
+assert len(conflict['entries'])==2 and all(e['state']=='conflicting_source_ids' for e in conflict['entries'])
+summary=M['football_provider_match_summary']({'providerMatchEvidence':repeat})
+assert summary['states']=={'observed_current_board':1} and summary['candidateIdsByProvider']=={'espn':1,'scores24':1}
+assert summary['automaticMerge'] is False
+print('PASS persistent football cross-provider identity evidence retains exact signatures without merging IDs')
