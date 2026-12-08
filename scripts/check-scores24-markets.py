@@ -338,3 +338,20 @@ assert len(bd_order)==len(set(bd_order))==len(rolling) and set(bd_order)==set(ro
 assert P['ordered_recovery_slugs'](rolling,today,checks,'badminton',clock)[8]=='day2-gap'
 assert P['ordered_recovery_slugs'](rolling,nextday,{},'badminton',nextclock)[:2]==['tomorrow-gap','day2-gap']
 print('PASS: badminton proactive price observation deadline, future rotation and unchanged target inventory')
+
+# Ambiguous identities cannot yield verified quotes. Avoid network requests
+# for these targets while keeping unique fixture-date audit counts.
+quarantine=P['badminton_market_quarantine']
+qrow={'id':'match-a','date':'2026-12-08','start':'2026-12-08T09:00:00Z'}
+qctx={'providerMatchId':'100','teamIds':['a','b'],'sourceTeamIds':['a','b']}
+qtargets={'disputed':[(qrow,qctx),(dict(qrow,id='match-b'),qctx),(qrow,qctx)],
+ 'valid':[(dict(qrow,id='match-c'),dict(qctx,providerMatchId='101'))]}
+blocked=P['target_conflicts'](qtargets)
+safe,affected,audit=quarantine(qtargets,['disputed','valid'],blocked)
+assert blocked=={'disputed'} and safe==['valid']
+assert affected=={('2026-12-08','match-a'),('2026-12-08','match-b')}
+assert audit['blockedSlugs']==1 and audit['affectedFixtures']==2 and audit['details'][0]['fixtureCount']==2
+fixed={'disputed':[(qrow,qctx)],'valid':qtargets['valid']}
+assert quarantine(fixed,['disputed','valid'],P['target_conflicts'](fixed))[0]==['disputed','valid']
+assert quarantine({},[],set())[2]['blockedSlugs']==0
+print('PASS: locally ambiguous badminton targets excluded, audit preserved and automatic re-entry after identity correction')
