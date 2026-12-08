@@ -90,11 +90,35 @@ def present(row,field):
         return isinstance(v,str) and bool(v.strip()) and v.strip() not in ('-','—','–','?')
     return v is not None and v!='' and v!=[] and v!={}
 
+CATEGORIES=('MS','WS','MD','WD','XD','unknown')
+
+def field_counts(kind):
+    return {f:dict(present=0,total=0,pct=None) for f in FIELDS[kind]}
+
+def category_counts():
+    return {kind:{c:dict(rows=0,fields=field_counts(kind)) for c in CATEGORIES}
+            for kind in ('ranking','matches')}
+
+def count_fields(fields,row):
+    for f,item in fields.items():
+        item['total']+=1
+        item['present']+=int(present(row,f))
+
+def finalize_fields(fields):
+    for item in fields.values():
+        item['pct']=round(100*item['present']/item['total'],2) if item['total'] else None
+        item['missing']=item['total']-item['present']
+
 def archive_health(path,now):
     report={k:dict(latestRows=0,scopes=0,newestObservation=None,ageHours=None,
                    freshness='not_observed',fields={f:dict(present=0,total=0,pct=None) for f in fields})
             for k,fields in FIELDS.items()}
-    if not path.exists():return dict(status='archive_not_initialized',kinds=report)
+    categories=category_counts()
+    if not path.exists():
+        for group in report.values():finalize_fields(group['fields'])
+        for groups in categories.values():
+            for group in groups.values():finalize_fields(group['fields'])
+        return dict(status='archive_not_initialized',kinds=report,byCategory=categories)
     with contextlib.closing(ro(path)) as con:
         con.execute('BEGIN')
         if con.execute("""SELECT 1 FROM bstats_snapshots s WHERE s.row_count!=(
@@ -131,8 +155,13 @@ def archive_health(path,now):
                     ident=row['tournamentSourceId']
                     if ident in catalog:raise ValueError('duplicate_catalog_id')
                     catalog.add(ident)
-                for f in FIELDS[kind]:
-                    group['fields'][f]['present']+=int(present(row,f))
+                count_fields(group['fields'],row)
+                if kind in categories:
+                    cat=row.get('category')
+                    selected=cat if isinstance(cat,str) and cat in CATEGORIES[:-1] else 'unknown'
+                    sub=categories[kind][selected]
+                    sub['rows']+=1
+                    count_fields(sub['fields'],row)
         for kind,group in report.items():
             total=group['latestRows']
             if total:
@@ -140,10 +169,12 @@ def archive_health(path,now):
                 group['ageHours']=round(age.total_seconds()/3600,2)
                 limit=STALE_AFTER[kind]
                 group['freshness']='historical_capture_only' if limit is None else 'capture_stale' if age>limit else 'capture_recent'
-            for field in group['fields'].values():
-                field['total']=total
-                field['pct']=round(100*field['present']/total,2) if total else None
-        return dict(status='private_archive_observed',kinds=report,catalogNativeIds=len(catalog),
+            finalize_fields(group['fields'])
+        for kind,groups in categories.items():
+            if sum(g['rows'] for g in groups.values())!=report[kind]['latestRows']:
+                raise ValueError('category_total_mismatch')
+            for group in groups.values():finalize_fields(group['fields'])
+        return dict(status='private_archive_observed',kinds=report,byCategory=categories,catalogNativeIds=len(catalog),
                     catalogWithMatchSnapshots=len(catalog&match_scopes),
                     catalogScopeCoveragePct=round(100*len(catalog&match_scopes)/len(catalog),2) if catalog else None)
 
@@ -207,6 +238,28 @@ def self_test():
         h=r['guard']['attemptHistory']
         assert h['reserved']==2 and h['completed']==1 and h['failed']==1 and h['pending']==1 and h['successful']==0
         assert ledger.read_bytes()==before and not db.exists()
+    with tempfile.TemporaryDirectory() as td:
+        db=pathlib.Path(td)/'archive.sqlite';ledger=pathlib.Path(td)/'guard.sqlite'
+        def rankrow(cat,ident,points):
+            ids=[ident] if cat in ('MS','WS') else [ident,ident+'B']
+            links=' '.join('<a href="/Player?playerid='+i+'">Synthetic</a>' for i in ids)
+            return '<tr><td>'+links+'</td><td>1</td><td>'+cat+'</td><td>'+str(points)+'</td></tr>'
+        def board(rows):
+            return '<table><tr><th>Players</th><th>Rk</th><th>Category</th><th>Points</th></tr>'+rows+'</table>'
+        assert H['ingest'](db,board(rankrow('MS','old',50)),'ranking',base+'Rankings',now,now)['inserted']==1
+        later=now+dt.timedelta(days=1)
+        html=board(''.join(rankrow(cat,str(i+1),0 if i==0 else 100) for i,cat in enumerate(CATEGORIES[:-1])))
+        assert H['ingest'](db,html,'ranking',base+'Rankings',later,later)['inserted']==5
+        before=db.read_bytes()
+        r=health(db,ledger,later)['archive']
+        groups=r['byCategory']['ranking']
+        assert all(groups[c]['rows']==1 and groups[c]['fields']['points']['pct']==100 for c in CATEGORIES[:-1])
+        assert groups['MS']['fields']['publishedDate']['missing']==1
+        assert groups['unknown']['rows']==0 and groups['unknown']['fields']['rank']['pct'] is None
+        assert r['kinds']['ranking']['latestRows']==5
+        assert r['kinds']['ranking']['fields']['points']['present']==sum(g['fields']['points']['present'] for g in groups.values())
+        assert all(g['fields']['scoreText']['pct'] is None for g in r['byCategory']['matches'].values())
+        assert db.read_bytes()==before and not ledger.exists()
     print('PASS: read-only guard, latest column presence, zero points, stale captures and archive integrity')
 
 def main():
