@@ -314,8 +314,8 @@ def merge_volleyball_exact_offer(state,row,quote):
 basketball_verified_record=STATS['basketball_verified_record']
 
 def basketball_single_team_standing(row,state,ranks):
- """Fill an absent side from an exact, season-scoped official display name.
- Never use a location alias alone or select between multiple table scopes.
+ """Fill an absent or incomplete side from an exact official season table.
+ Never use a location alias alone, combine table scopes or lose verified fields.
  """
  if row.get('sourceConflicts') or row.get('provider') not in ('Scores24','Betapilive','AiScore','ESPN') or row.get('gender') not in ('men','women'):return ranks
  labels={'nba':('nba','men'),'nationalbasketballassociation':('nba','men'),
@@ -342,7 +342,7 @@ def basketball_single_team_standing(row,state,ranks):
  if not all(names) or names[0]==names[1]:return ranks
  proposed=list(ranks);source_rows=table.get('rows',[])
  for i,name in enumerate(names):
-  if proposed[i]:continue
+  old=proposed[i]
   matches=[s for s in source_rows if full_name(s.get('name'))==name]
   if len(matches)!=1:continue
   s=matches[0];tid=s.get('teamId');rank=s.get('rank')
@@ -355,7 +355,23 @@ def basketball_single_team_standing(row,state,ranks):
    at=dt.datetime.fromisoformat(s['checkedAt'].replace('Z','+00:00'))
    if at.tzinfo is None or at>dt.datetime.now(dt.timezone.utc):continue
   except (KeyError,TypeError,ValueError,AttributeError):continue
-  if any(str(v.get('teamId'))==tid and v.get('provider')=='ESPN' for v in proposed if isinstance(v,dict)):continue
+  if any(str(v.get('teamId'))==tid and v.get('provider')=='ESPN' for j,v in enumerate(proposed) if j!=i and isinstance(v,dict)):continue
+  if old:
+   if not isinstance(old,dict):continue
+   # Replace an incomplete record only with a strictly more complete snapshot
+   # of the same official team, season and table scope; never mix snapshots.
+   keys=('teamId','provider','source','seasonYear','gender','scope','basis')
+   if any(old.get(k)!=s.get(k) for k in keys):continue
+   try:
+    old_at=dt.datetime.fromisoformat(old['checkedAt'].replace('Z','+00:00'))
+    if old_at.tzinfo is None or at<old_at:continue
+   except (KeyError,TypeError,ValueError,AttributeError):continue
+   old_rank=type(old.get('rank')) is int and old['rank']>0
+   old_record=basketball_verified_record(old)
+   new_rank=rank is not None
+   new_record=basketball_verified_record(s)
+   if (old_rank and not new_rank) or (old_record and not new_record):continue
+   if not ((new_rank and not old_rank) or (new_record and not old_record)):continue
   proposed[i]=copy.deepcopy(s)
  return proposed
 
