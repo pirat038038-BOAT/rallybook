@@ -123,6 +123,27 @@ def beta_volleyball_native_gender(a,b,league):
   if marker and {'women':'women','w':'women','men':'men','m':'men'}[marker.group(1).casefold()]!=ga:return None
  return ga
 
+def beta_volleyball_stage_gender(stage,a,b,league):
+ # Only two agreeing explicit native competition fields. Do not infer
+ # gender from an unmarked league name or from numeric enumeration codes.
+ def decode(v):
+  return {'male':'men','female':'women','m':'men','f':'women','men':'men','women':'women'}.get(v.strip().casefold()) if isinstance(v,str) else None
+ if not isinstance(stage,dict) or stage.get('title')!=league:return None
+ tournament=stage.get('tournament')
+ if not isinstance(tournament,dict):return None
+ if not all(isinstance(x.get('id'),(str,int)) and not isinstance(x.get('id'),bool) and str(x['id']).strip() not in ('','0','-1','-2') for x in (stage,tournament)):return None
+ g=decode(stage.get('gender'))
+ if not g or decode(tournament.get('gender'))!=g:return None
+ for text in (league,tournament.get('title'),a.get('title'),b.get('title')):
+  if not isinstance(text,str) or not text.strip():return None
+  markers=set(re.findall(r'\b(?:women|womens|men|mens|female|male|mixed)\b',text.casefold()))
+  if not markers<=({'women','womens','female'} if g=='women' else {'men','mens','male'}):return None
+  suffix=re.search(r'\((women|w|men|m)\)\s*$',text,re.I)
+  if suffix and {'women':'women','w':'women','men':'men','m':'men'}[suffix[1].casefold()]!=g:return None
+ for team in (a,b):
+  if team.get('gender') is not None and decode(team['gender'])!=g:return None
+ return g
+
 def beta_volleyball_numbered_round(stage,league):
  # Only an explicit numbered round at the end of the native stage title.
  # A league tier, season year, group, or game number is not a round.
@@ -152,6 +173,10 @@ def beta_normalize(game,stage,sport,checked):
   explicit=beta_volleyball_native_gender(a,b,league)
   if explicit:
    row['gender']=explicit;row['genderBasis']='both_explicit_native_team_gender_fields'
+  else:
+   explicit=beta_volleyball_stage_gender(stage,a,b,league)
+   if explicit:
+    row['gender']=explicit;row['genderBasis']='both_explicit_native_stage_tournament_gender_fields'
  if sport=='volleyball':
   round_name=beta_volleyball_numbered_round(stage,league)
   if round_name:
