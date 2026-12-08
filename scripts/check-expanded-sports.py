@@ -358,3 +358,18 @@ row=E['beta_normalize'](vb,{'title':'League - Round 12'},'volleyball','stamp')
 assert row['round']=='Round 12' and row['roundBasis']=='explicit_numbered_native_stage_title'
 assert 'round' not in E['beta_normalize']({**vb,'sportId':3},{'title':'League - Round 12'},'basketball','stamp')
 print('PASS: explicit numbered volleyball round extraction without other-sport changes')
+
+
+# A malformed duplicate must invalidate a native event regardless of order.
+calls=[];G2['SOURCE_ERRORS']={}
+bad={**vb,'away':{'id':'b','title':''}}
+independent={**vb,'id':'independent-vb'}
+for games in ([vb,bad,independent],[bad,vb,independent],[vb,bad,vb,independent]):
+ calls.clear()
+ G2['request']=vb_request
+ G2['beta_extract']=lambda body,sport,day,page=1:{'pageCount':1,'gamesCount':len(games),'startIndex':0,'stages':[{'stage':{'title':'Example League'},'games':games}]}
+ rows,report=E['beta_fetch']('volleyball','2026-11-16')
+ assert len(calls)==1 and [r['id'] for r in rows]==['betapilive-volleyball-independent-vb']
+ assert report['conflictingSourceIds']==1 and report['status']=='partial'
+ assert report['periodEvidence']['completedRows']==1 and report['periodEvidence']['candidateRows']==1
+print('PASS: malformed duplicate volleyball identity quarantine and independent fixture preservation')
