@@ -109,6 +109,10 @@ def plan(calendar_db,ledger_db,target,now=None,limit=4,*,match_db=None,missing_o
         # An absent DB is a recoverable gap; a corrupt existing DB is not.
         path=pathlib.Path(metadata_db).resolve()
         matched=set()
+        fields=('start_time','duration','status','court')
+        present=dict.fromkeys(fields,0)
+        invalid=dict.fromkeys(fields,0)
+        denominator=sum(latest[c][2] for c in set(active)&archived)
         if path.exists():
             conn=sqlite3.connect(path.as_uri()+'?mode=ro',uri=True,timeout=5)
             try:
@@ -132,12 +136,25 @@ def plan(calendar_db,ledger_db,target,now=None,limit=4,*,match_db=None,missing_o
                     code=str(uuid.UUID(raw)).upper()
                     if code in latest and (stamp,count)==latest[code][1:]:
                         ids={r[0] for r in conn.execute('SELECT match_id FROM match_metadata_rows WHERE tournament_code=? AND requested_date=? AND observed_at=? AND profile=?',(raw,date,stamp,profile))}
-                        if ids==latest_ids[code]:matched.add(code)
+                        if ids==latest_ids[code]:
+                            matched.add(code)
+                            if code not in active:continue
+                            for values in conn.execute('SELECT start_time_raw,duration_raw,status_raw,court_raw FROM match_metadata_rows WHERE tournament_code=? AND requested_date=? AND observed_at=? AND profile=?',(raw,date,stamp,profile)):
+                                for field,value in zip(fields,values):
+                                    if value is None:continue
+                                    try:q=json.loads(value)
+                                    except (ValueError,TypeError,RecursionError):
+                                        invalid[field]+=1
+                                        continue
+                                    valid=(isinstance(q,str) and 0<len(q)<=200 and bool(q.strip())) or (field=='duration' and type(q) is int and 0<=q<=10000000)
+                                    if valid:present[field]+=1
+                                    else:invalid[field]+=1
             finally:
                 conn.close()
         metadata_gaps=(set(active)&archived)-matched
         report.update(metadataSnapshotMatchedScopes=len(set(active)&matched),
-                      missingMetadataScopes=len(metadata_gaps),metadataEvidenceVerified=False)
+                      missingMetadataScopes=len(metadata_gaps),metadataEvidenceVerified=False,
+                      metadataColumnCoverage={field:dict(eligible=denominator,present=present[field],missing=denominator-present[field],invalidRaw=invalid[field],coveragePct=round(100*present[field]/denominator,2) if denominator else None) for field in fields})
     eligible=(set(active)-archived)|metadata_gaps if missing_only else set(active)
     due=[]
     for code in sorted(eligible,key=lambda code:(code in archived,code)):
@@ -199,14 +216,23 @@ def self_test():
         meta=pathlib.Path(td)/'metadata.sqlite'
         r,tasks=plan(cal,ledger,target,now,limit=4,match_db=match,missing_only=True,metadata_db=meta)
         assert r['missingMetadataScopes']==1 and r['plannedMetadataRecoveryScopes']==1
+        assert r['metadataColumnCoverage']['court']==dict(eligible=1,present=0,missing=1,invalidRaw=0,coveragePct=0.0)
         assert r['plannedMissingScopes']==1 and not meta.exists()
         assert tasks[0]['tournamentCode']==rows[2]['tournament_code'].upper()
         MS=runpy.run_path(str(ROOT/'badminton-parse-match-metadata.py'))
-        MS['stage'](meta,candidate,rows[1]['tournament_code'],target.isoformat(),now,now)
+        metadata_candidate=dict(status='success',data={'MS':[dict(candidate['data']['MS'][0],court='Court 1',duration=35,status='Finished')]})
+        MS['stage'](meta,metadata_candidate,rows[1]['tournament_code'],target.isoformat(),now,now)
         before_meta=meta.read_bytes()
         r,tasks=plan(cal,ledger,target,now,limit=4,match_db=match,missing_only=True,metadata_db=meta)
         assert r['metadataSnapshotMatchedScopes']==1 and r['missingMetadataScopes']==0
         assert r['plannedMetadataRecoveryScopes']==0 and meta.read_bytes()==before_meta
+        assert r['metadataColumnCoverage']['court']['coveragePct']==100.0
+        assert r['metadataColumnCoverage']['start_time']['coveragePct']==0.0
+        assert 'Court 1' not in json.dumps(r)
+        with sqlite3.connect(meta) as conn:
+            conn.execute("UPDATE match_metadata_rows SET duration_raw='true'")
+        r,tasks=plan(cal,ledger,target,now,limit=4,match_db=match,missing_only=True,metadata_db=meta)
+        assert r['metadataColumnCoverage']['duration']['invalidRaw']==1 and r['metadataColumnCoverage']['duration']['present']==0
         with sqlite3.connect(meta) as conn:
             conn.execute("UPDATE match_metadata_rows SET match_id='different'")
         r,tasks=plan(cal,ledger,target,now,limit=4,match_db=match,missing_only=True,metadata_db=meta)
@@ -233,7 +259,8 @@ def main():
     p.add_argument('--calendar-db',required=True)
     p.add_argument('--ledger-db',required=True)
     p.add_argument('--match-db',help='Read existing private match archive for missing-scope priority')
-    p.add_argument('--missing-only',action='store_true',help='Plan only scopes with no archived candidate rows')
+    p.add_argument('--metadata-db',help='Private metadata archive; includes matching-snapshot gaps and aggregate field coverage')
+    p.add_argument('--missing-only',action='store_true',help='Plan missing core scopes and, if configured, missing metadata snapshots')
     p.add_argument('--date',type=dt.date.fromisoformat)
     p.add_argument('--limit',type=int,default=4)
     p.add_argument('--private-plan',required=True)
@@ -248,7 +275,10 @@ def main():
         match=W['private_path'](a.match_db) if a.match_db else None
         if match is not None and (match in (cal,ledger,out) or any(match.exists() and p.exists() and match.samefile(p) for p in (cal,ledger,out))):
             raise ValueError('distinct_private_paths_required')
-        report,tasks=plan(cal,ledger,a.date or dt.datetime.now(BKK).date(),limit=a.limit,match_db=match,missing_only=a.missing_only)
+        meta=W['private_path'](a.metadata_db) if a.metadata_db else None
+        if meta is not None and any(meta==x or (meta.exists() and x.exists() and meta.samefile(x)) for x in (cal,ledger,out,match) if x is not None):
+            raise ValueError('distinct_private_paths_required')
+        report,tasks=plan(cal,ledger,a.date or dt.datetime.now(BKK).date(),limit=a.limit,match_db=match,missing_only=a.missing_only,metadata_db=meta)
         W['save_report'](out,dict(report,tasks=tasks))
         print(json.dumps(report,sort_keys=True))
         return 0 if report['status']=='plan_ready' else 1
