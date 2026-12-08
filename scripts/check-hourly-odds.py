@@ -1511,3 +1511,9 @@ for status in ('completed','retired','walkover','cancelled','postponed'):
 gap_row[5]='scheduled'
 assert not M['hourly_eligible']({'lastAttemptAt':fresh_stamp},day,day,now)
 print('PASS: bounded overdue active winner recovery priority without weakening eligibility, cooldown or terminal guards.')
+
+# Production builder must pass the rolling map into the gap audit, not
+# merely support it in an isolated unit test. Keep the public summary small.
+report_code=(ROOT/'scripts/report-odds-freshness.py').read_text()
+assert "tennis_source_gap_audit(tennis_report['winnerAudit']['recoveryMatchIds'],day,now,{**report['tennisAttempt'],'recentWinnerFixtureOutcomes':tennis.get('recentWinnerFixtureOutcomes',{})})" in report_code
+print('PASS: production source-gap report receives retained rolling evidence.')
