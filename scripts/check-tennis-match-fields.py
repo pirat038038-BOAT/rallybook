@@ -1489,3 +1489,37 @@ assert 'eligibleMatchIds' not in get_columns(fixture)['columns']['rankA']
 empty=get_columns({'matches':[]},include_eligible_ids=True)
 assert fields['column_recovery_audit'](empty,empty)['remainingQueue']==[]
 print('PASS: per-column local recovery and regression IDs, denominator changes, residual queue and empty coverage.')
+# Provider evidence must be bound to the canonical fixture, not inferred from a source name.
+provider_doc=copy.deepcopy(reviewed_fixture)
+r=provider_doc['matches'][0];r[16].pop('matchFields',None)
+assert fields['apply_reviewed_metadata'](provider_doc,reviewed)==1
+mid=r[0];r[8]=[1.8,2.1];r[16]['freshPrices']=[1.8,None]
+r[16]['matchFields']={'source':'https://www.tennisexplorer.com/match-detail/?id='+mid[3:],
+    'matchId':mid,'participants':r[3:5],'sourceDate':r[12],'discipline':r[10],
+    'checkedAt':'2026-12-08T10:00:00Z','round':'QF'}
+audit=fields['provider_evidence_audit']
+report=audit(provider_doc,reviewed);p=report['providers']
+assert report['fixtures']==1
+assert p['TennisExplorer listing']['storedPair']['known']==1
+assert p['TennisExplorer listing']['observedPair']['known']==0
+assert p['TennisExplorer listing']['observedPartial']['known']==1
+assert p['TennisExplorer detail']['round']['matchIds']==[mid]
+assert p['MoviOdds catalogue']['boundTournament']['known']==1
+assert p['ITF reviewed crosswalk']['prize']['known']==1
+assert audit(provider_doc)['officialCrosswalkReviewed'] is False
+assert audit(provider_doc)['providers']['ITF reviewed crosswalk']['prize']['known']==0
+r[16]['matchFields']['participants']=list(reversed(r[3:5]))
+assert audit(provider_doc,reviewed)['providers']['TennisExplorer detail']['boundDetail']['known']==0
+provider_doc['matches'].append(copy.deepcopy(r))
+assert audit(provider_doc,reviewed)['fixtures']==1
+provider_doc['matches'][1][8]=[2,3]
+report=audit(provider_doc,reviewed)
+assert report['conflictingMatchIds']==[mid]
+assert report['providers']['TennisExplorer listing']['storedPair']['known']==0
+provider_doc['matches']=[r]
+r[16]['catalogueTournamentConflict']={'reason':'test'}
+report=audit(provider_doc,reviewed)
+assert report['providers']['MoviOdds catalogue']['identityConflict']['known']==1
+assert report['providers']['ITF reviewed crosswalk']['boundMetadata']['known']==0
+assert audit({'matches':[]})['providers']['TennisExplorer listing']['fixture']['pct'] is None
+print('PASS: bound provider evidence, listing vs retained prices, reviewed crosswalk, duplicates and conflict quarantine.')
