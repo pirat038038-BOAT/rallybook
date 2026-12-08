@@ -66,7 +66,7 @@ def measure(rows,forms,day,now):
         team_ids=[r.get("aId"),r.get("bId")]
         if not all((text(v) or type(v) is int and v>0) for v in team_ids) or team_ids[0]==team_ids[1] or not start or not isinstance(f,dict) or f.get("ids")!=team_ids or f.get("start")!=r.get("start"):f={}
         if r.get("status")=="completed":
-            add("winner",not conflict and pair(r.get("score")) and type(r.get("winner")) in (int,str) and r.get("winner")== (1 if int(r["score"][0])>int(r["score"][1]) else 2 if int(r["score"][0])<int(r["score"][1]) else "draw"))
+            add("winner",not conflict and type(r.get("winner")) in (int,str) and r.get("winner") in (1,2,"draw") and pair(r.get("score")))
             meta=obj(r.get("matchMetadata"));h=obj(meta.get("regulationHalves"))
             valid=not conflict and not r.get("periodScoreConflict") and h.get("basis")=="ESPN explicit period IDs, regulation final" and h.get("periods")==[1,2] and isinstance(h.get("scores"),list) and len(h["scores"])==2 and all(pair(p) for p in h["scores"]) and pair(r.get("score")) and [sum(map(int,p)) for p in h["scores"]]==list(map(int,r["score"]))
             if not valid:
