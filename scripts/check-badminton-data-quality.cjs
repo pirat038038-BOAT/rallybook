@@ -48,3 +48,15 @@ assert(Q.gameQualityHtml({...games,gapCount:9}).includes('รายงานค�
 assert(Q.gameQualityHtml(null).includes('ยังไม่มีรายงาน'));
 assert(!Q.gameQualityHtml({eligible:0,valid:0,missing:0,gapCount:0,gaps:[],categories:[],providers:[],reasons:{}}).includes('NaN'));
 console.log('PASS: game-score gap report, empty and inconsistent counts, escaped match labels');
+const period={start:'2026-12-07',end:'2026-12-13',partial:true,observedDays:2,records:4,confirmed:4,eligibleOdds:4,priced:1,eligibleGames:4,validGames:1,rankedBoth:1};
+const periods={periodCoverage:{weekly:[period],daily:[]}};
+assert.deepEqual(Q.periodRows(periods,'weekly'),[period]);
+assert.deepEqual(Q.periodRows(periods,'daily'),[]);
+assert.equal(Q.periodRows(periods,'monthly'),null);
+assert.equal(Q.periodRows({periodCoverage:{weekly:[{...period,validGames:5}]}},'weekly'),null);
+const periodView=Q.periodHtml([period]);assert(periodView.includes('25.00% (1/4)')&&periodView.includes('ยังไม่สิ้นสุด'));
+assert(!Q.periodHtml([{...period,eligibleOdds:0,priced:0}]).includes('NaN'));
+const periodExport=Q.periodCSV([period],'weekly','2026-12-08T01:00:00Z');
+assert(periodExport.charCodeAt(0)===0xfeff&&periodExport.includes('"25.00"')&&periodExport.includes('"2026-12-07"'));
+assert(Q.periodCSV([period],'=test','').includes("'=test"));
+console.log('PASS: period coverage selector, invalid count rejection, ongoing period, zero denominator and CSV');

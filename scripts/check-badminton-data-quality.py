@@ -133,3 +133,23 @@ many=Q['game_quality']([dict(gbase,id=str(i),periodScores=None) for i in range(2
 assert many['gapCount']==205 and len(many['gaps'])==200 and many['missing']==205
 assert Q['build']([],set(),{},'2026-12-08',now)['gameQuality']['eligible']==0
 print('PASS: observed game-score gap diagnosis, categories, providers, excluded matches and bounded details')
+
+# Match-date cohorts use actual totals, not average daily percentages.
+cohort=[dict(base,id='one',date='2026-12-07'),
+        *[dict(base,id='bad'+str(i),date='2026-12-08',periodScores=None,prices=[None,None],bwfRanks=None) for i in range(3)],
+        dict(base,id='old',date='2026-11-30'),dict(base,id='future',date='2026-12-09'),
+        dict(base,id='invalid',date='2026-02-30')]
+p=Q['period_coverage'](cohort,'2026-12-08')
+assert [r['start'] for r in p['daily']]==['2026-12-08','2026-12-07','2026-11-30']
+w=p['weekly'][0]
+assert w['start']=='2026-12-07' and w['end']=='2026-12-13' and w['partial']
+assert w['observedDays']==2 and w['eligibleGames']==4 and w['validGames']==1
+assert w['eligibleOdds']==4 and w['priced']==1 and w['rankedBoth']==1
+assert p['monthly'][0]['records']==4 and p['monthly'][1]['records']==1
+assert p['yearly'][0]['records']==5
+assert not p['weekly'][1]['partial']
+boundary=Q['period_coverage']([dict(base,date='2026-12-31'),dict(base,date='2027-01-01')],'2027-01-02')
+assert len(boundary['weekly'])==1 and boundary['weekly'][0]['start']=='2026-12-28'
+assert len(boundary['yearly'])==2
+assert all(not rows for rows in Q['period_coverage']([],'2026-12-08').values())
+print('PASS: archive period coverage, weighted denominators, invalid/future dates and calendar boundaries')
