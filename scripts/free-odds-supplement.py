@@ -2743,10 +2743,16 @@ def football_recovery_inbox(previous,current,stamp):
  if not isinstance(previous,dict) or previous.get('sport')!='football' or not isinstance(current,dict) or current.get('sport')!='football':return []
  latest=current.get('sourceCatalog');old=previous.get('sourceCatalog')
  if not isinstance(latest,list) or not isinstance(old,list):return []
- blocked=set()
- for e in latest+(current.get('excludedSimulated') if isinstance(current.get('excludedSimulated'),list) else []):
+ blocked=set();unavailable={}
+ for e in latest:
   if not isinstance(e,dict) or not isinstance(e.get('sourceMatchId'),str) or not e['sourceMatchId'].strip():return []
-  blocked.add(e['sourceMatchId'])
+  sid=e['sourceMatchId']
+  if sid in blocked:return []
+  blocked.add(sid)
+  if e.get('state')=='unmatched' and e.get('reason')=='primary_board_unavailable':unavailable[sid]=e
+ for e in current.get('excludedSimulated') if isinstance(current.get('excludedSimulated'),list) else []:
+  if not isinstance(e,dict) or not isinstance(e.get('sourceMatchId'),str) or not e['sourceMatchId'].strip():return []
+  blocked.add(e['sourceMatchId']);unavailable.pop(e['sourceMatchId'],None)
  # Only source IDs absent from the latest board are carried forward.
  # Preserve original observation time instead of extending it each run.
  prior=previous.get('automaticRecoveryInbox',[])
@@ -2756,7 +2762,7 @@ def football_recovery_inbox(previous,current,stamp):
  for e,observed in candidates:
   if not isinstance(e,dict) or e.get('state')!='supplemental':continue
   sid=e.get('sourceMatchId');t=instant(observed);kick=instant(e.get('kickoffUtc'))
-  if not isinstance(sid,str) or not sid.strip() or sid in blocked or not t or not 0<=(stamp-t).total_seconds()<=48*3600 or not kick:continue
+  if not isinstance(sid,str) or not sid.strip() or (sid in blocked and sid not in unavailable) or not t or not 0<=(stamp-t).total_seconds()<=48*3600 or not kick:continue
   if not -2<=(kick.astimezone(TZ).date()-stamp.astimezone(TZ).date()).days<=4:continue
   if not all(isinstance(e.get(k),str) and e[k].strip() for k in ('home','away','league')) or simulated_football(e.get('league')):continue
   ctx=e.get('sourceContext');ctx=football_source_context(ctx if isinstance(ctx,dict) else {})
@@ -2764,6 +2770,12 @@ def football_recovery_inbox(previous,current,stamp):
   m={'id':sid,'home':e['home'],'away':e['away'],'league':e['league'],'kickoff_utc':e['kickoffUtc']}
   mid=supplemental_id('football',m)
   if not mid or e.get('supplementalId')!=mid:continue
+  # A source returning unchanged during a damaged-primary-board refresh
+  # does not invalidate its old supplemental archive. Require exact identity
+  # and context, and preserve the original evidence age.
+  if sid in unavailable:
+   newer=unavailable[sid];new_ctx=newer.get('sourceContext')
+   if any(newer.get(k)!=e[k] for k in ('home','away','league')) or instant(newer.get('kickoffUtc'))!=kick or football_source_context(new_ctx if isinstance(new_ctx,dict) else {})!=ctx:continue
   row={k:e[k] for k in ('sourceMatchId','home','away','league','kickoffUtc','state','supplementalId')}
   row.update(sourceContext=ctx,retainedCheckedAt=t.isoformat())
   if sid in pending:
@@ -2780,7 +2792,13 @@ def football_recovery_working_catalog(doc,stamp):
  if not isinstance(doc,dict):return doc
  inbox=football_recovery_inbox({'sport':'football','sourceCatalog':[],'automaticRecoveryInbox':doc.get('automaticRecoveryInbox',[])},doc,stamp)
  if not inbox:return doc
- return {**doc,'sourceCatalog':doc['sourceCatalog']+inbox}
+ # Substitute only the exact, revalidated temporarily unavailable identity
+ # in the working copy. Never duplicate source IDs or alter live coverage.
+ by_id={e['sourceMatchId']:e for e in inbox}
+ rows=[]
+ for e in doc['sourceCatalog']:
+  rows.append(by_id.pop(e['sourceMatchId'],e))
+ return {**doc,'sourceCatalog':rows+list(by_id.values()),'recoveryInboxAppliedRows':len(inbox)}
 
 def football_auto_retained_bridge(doc,dist,stamp,publication_approved):
  # Automatic offline retry: revalidate retained source identities against
@@ -2876,7 +2894,7 @@ def report_plan():
  try:
   working_catalog=football_recovery_working_catalog(retained_mapping,t)
   auto_bridge=football_auto_retained_bridge(working_catalog,D,t,os.environ.get('MOVIODDS_FREE_AND_PUBLICATION_APPROVED')=='yes')
-  auto_bridge['retainedInboxRows']=len(working_catalog.get('sourceCatalog',[]))-len(retained_mapping.get('sourceCatalog',[])) if isinstance(working_catalog,dict) and isinstance(retained_mapping,dict) and isinstance(working_catalog.get('sourceCatalog'),list) and isinstance(retained_mapping.get('sourceCatalog'),list) else 0
+  auto_bridge['retainedInboxRows']=working_catalog.get('recoveryInboxAppliedRows',0) if isinstance(working_catalog,dict) else 0
  except (OSError,EOFError,ValueError,TypeError,KeyError,AttributeError):auto_bridge={'status':'failed_safely','networkRequests':0}
  cov=coverage(audit)
  overlay_status='ok';overlay_counts={}
