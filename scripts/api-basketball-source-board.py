@@ -693,7 +693,7 @@ def result_completeness(rows,day):
     """Measure completed canonical result fields, not total fixture coverage.
     Read-only, disjoint completeness states; never guess regulation format.
     """
-    counts=Counter();groups=defaultdict(Counter);pending=[]
+    counts=Counter();groups=defaultdict(Counter);providers=defaultdict(Counter);pending=[]
     ids=Counter(r.get('id') for r in rows)
     for r in rows:
         if r.get('status')!='completed':continue
@@ -725,7 +725,9 @@ def result_completeness(rows,day):
                 elif halves in (None,[],[[],[]]):reason='missing_halves'
                 elif halves!=expected:reason='conflict_review'
                 else:reason='complete'
-        counts[reason]+=1;groups[group][reason]+=1
+        provider=r.get('provider')
+        if provider not in ('ESPN','Scores24','AiScore','Betapilive','API-Basketball'):provider='Other/unknown'
+        counts[reason]+=1;groups[group][reason]+=1;providers[provider][reason]+=1
         if reason!='complete' and isinstance(mid,str) and mid and ids[mid]==1:
             pending.append({'canonicalId':mid,'reason':reason,'group':group})
     denominator=sum(counts.values())
@@ -733,6 +735,7 @@ def result_completeness(rows,day):
             'completeRows':counts['complete'],'incompleteOrReviewRows':denominator-counts['complete'],
             'completePct':round(100*counts['complete']/denominator,2) if denominator else None,
             'counts':dict(sorted(counts.items())),'groups':{k:dict(sorted(v.items())) for k,v in sorted(groups.items())},
+            'providerGroups':{k:dict(sorted(v.items())) for k,v in sorted(providers.items())},
             'pendingExamples':sorted(pending,key=lambda e:(e['reason'],e['canonicalId']))[:30],
             'countsReconciled':denominator==sum(sum(v.values()) for v in groups.values())}
 
