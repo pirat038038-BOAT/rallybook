@@ -100,7 +100,22 @@ def add_selection(quote,selection,value):
  elif old is None:quote['selections'][selection]=value
 
 def parse(body,players,mid,checked_at):
- doc=html.fromstring(body);order,source_people=sides(doc,players);reverse=order==[1,0];conflicts={};markets={k:[] for k in ['moneyline','totals','handicap','correctScore','oddEven']}
+ doc=html.fromstring(body)
+ try:order,source_people=sides(doc,players)
+ except ParticipantIdentityError as error:
+  if error.identity_evidence.get('reason')=='scoreboard_missing':
+   # Structural evidence only: missing scoreboard never authorizes quotes.
+   # Distinguish changed markup from pages with no recognized match content.
+   detail_tables=doc.xpath('//table[contains(concat(" ",normalize-space(@class)," ")," gDetail ")]')
+   menu=doc.xpath('//*[@id="oddsMenu-1"]')
+   rows=doc.xpath('//*[@id="oddsMenu-1-data"]/table//tr/td[contains(concat(" ",normalize-space(@class)," ")," k1 ") or contains(concat(" ",normalize-space(@class)," ")," k2 ")]')
+   if rows:shape='winner_cells_without_scoreboard'
+   elif detail_tables:shape='detail_table_without_scoreboard'
+   elif menu:shape='winner_menu_without_scoreboard'
+   else:shape='no_recognized_match_structure'
+   error.identity_evidence['pageStructure']=shape
+  raise
+ reverse=order==[1,0];conflicts={};markets={k:[] for k in ['moneyline','totals','handicap','correctScore','oddEven']}
  for family,tab in [('moneyline',1),('totals',2),('handicap',3),('correctScore',4),('oddEven',5)]:
   if family=='oddEven' and not re.search(r'odd.?even',' '.join(doc.xpath('//*[@id="oddsMenu-5"]//text()')),re.I):continue
   tables=doc.xpath('//*[@id="oddsMenu-'+str(tab)+'-data"]/table');groups={}

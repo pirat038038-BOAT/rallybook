@@ -1698,3 +1698,30 @@ assert zero_actions({'byCategory':{'a':{'source_reports_zero':ids('te-1')}}},{},
     'verify_fixture_status':{'matches':1,'matchIds':['te-1']}}
 assert "tennis_zero_offer_actions(tennis_report['sourceGapAudit'],tennis_report['alternateSourceAudit'],tennis_report['alternateReviewEvidence'],tennis_report['recoveryStatusScope'])" in report_code
 print('PASS: exact primary zero-offer IDs partition into advisory recovery actions without implying alternate availability.')
+
+# Distinguish source page shapes without relaxing exact participant proof.
+page_shapes=[('<div>Unavailable</div>','no_recognized_match_structure'),
+ ('<div id="oddsMenu-1">Winner</div>','winner_menu_without_scoreboard'),
+ ('<table class="gDetail"><tr><td>Match</td></tr></table>','detail_table_without_scoreboard'),
+ ('<div id="oddsMenu-1-data"><table><tr><td class="k1">2.1</td></tr></table></div>','winner_cells_without_scoreboard')]
+for body,shape in page_shapes:
+ try:P['parse'](('<div>'+body+'</div>').encode(),players,'te-101',fresh_stamp);raise AssertionError('Unverified page accepted')
+ except P['ParticipantIdentityError'] as e:
+  assert e.identity_evidence['reason']=='scoreboard_missing'
+  assert e.identity_evidence['pageStructure']==shape
+  page_batch={}
+  record_gap(page_batch,'te-101','men-singles','scheduled','identity_rejected',fresh_stamp,{'identityEvidence':e.identity_evidence})
+  entry=page_batch['winnerFixtureOutcomes']['te-101']
+  assert entry['identityPageStructure']==shape
+  page_attempt={'recentWinnerFixtureOutcomes':{audit_day:{'te-101':entry}}}
+  assert gap_audit({'te-101'},audit_day,now,page_attempt)['missingScoreboardPageStructures']=={shape:{'matches':1,'matchIds':['te-101']}}
+  assert gap_audit({'te-101'},audit_day,now+dt.timedelta(hours=2),page_attempt)['missingScoreboardPageStructures']=={}
+assert gap_report['missingScoreboardPageStructures']=={'unspecified':{'matches':1,'matchIds':['te-2']}}
+page_base={**audit_batch,'audit':{'winnerFixtureOutcomes':{'te-101':entry}}}
+page_attempt={'lastHourlyAttemptByFixtureDate':{audit_day:page_base},
+ 'recentWinnerFixtureOutcomes':{audit_day:{'te-101':{**entry,'identityPageStructure':'no_recognized_match_structure'}}}}
+assert gap_audit({'te-101'},audit_day,now,page_attempt)['reasonCounts']=={'conflicting_attempt':1}
+assert gap_audit({'te-101'},audit_day,now,page_attempt)['missingScoreboardPageStructures']=={}
+page_saved=M['recent_winner_fixture_outcomes']({'recentWinnerFixtureOutcomes':{audit_day:{'te-101':entry}}},{'finishedAt':now.isoformat()},now.date())
+assert page_saved[audit_day]['te-101']['identityPageStructure']=='winner_cells_without_scoreboard'
+print('PASS: missing-scoreboard page shapes remain rejected and survive fresh rolling diagnostics; stale and conflicting evidence excluded.')
