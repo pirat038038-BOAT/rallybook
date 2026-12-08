@@ -208,6 +208,34 @@ def column_gaps(rows,generated_at):
  def pair(r):
   v=r.get('score')
   return isinstance(v,list) and len(v)==2 and all(re.fullmatch(r'[0-9]+',str(x)) and int(x)<=2 for x in v)
+ def confirmed_winner(r):
+  return type(r.get('winner')) is int and r['winner'] in (1,2) and pair(r) and str(r['score'][r['winner']-1])=='2' and str(r['score'][2-r['winner']]) in ('0','1')
+ def game_cell(r,index):
+  if r.get('periodScoreConflict'):return False
+  p=r.get('periodScores')
+  if not isinstance(p,list) or len(p)!=2 or not all(isinstance(s,list) and index<len(s) for s in p):return False
+  # Validate the prefix of both sides, not an isolated shifted game.
+  wins=[0,0]
+  for i in range(index+1):
+   a,b=p[0][i],p[1][i]
+   if 2 in wins or not all(re.fullmatch(r'[0-9]{1,2}',str(v)) for v in (a,b)):return False
+   a,b=int(a),int(b);hi,lo=max(a,b),min(a,b)
+   if not ((hi==21 and lo<=19) or (21<hi<30 and hi-lo==2) or (hi==30 and lo in (28,29))):return False
+   wins[int(b>a)]+=1
+  if confirmed_winner(r) and any(wins[i]>int(r['score'][i]) for i in (0,1)):return False
+  return True
+ def date_present(r):
+  try:return dt.date.fromisoformat(r.get('date')).isoformat()==r['date']
+  except (ValueError,TypeError):return False
+ def kickoff_present(r):
+  start=timestamp(r.get('start'))
+  if not start or r.get('kickoffConfirmed') is False:return False
+  local=start.astimezone(dt.timezone(dt.timedelta(hours=7)))
+  return r.get('date')==local.date().isoformat() and r.get('time')==local.strftime('%H:%M')
+ def observation_present(r):
+  stamp=timestamp(r.get('checkedAt'))
+  return bool(now and stamp and stamp<=now)
+ three_games=[r for r in finished if confirmed_winner(r) and sorted(map(str,r['score']))==['1','2']]
  def rank(r,i):
   p=r.get('bwfRanks')
   return isinstance(p,list) and len(p)==2 and isinstance(p[i],dict) and type(p[i].get('rank')) is int and p[i]['rank']>0
@@ -216,7 +244,11 @@ def column_gaps(rows,generated_at):
  def price(r,i):
   v=r.get('prices')
   return isinstance(v,list) and len(v)==2 and valid_price(v[i]) and bool(r.get('priceInfo'))
- specs=[('time',rows,lambda r:text(r.get('time')),['Scores24','SportsAPI','BWF']),
+ specs=[('date',rows,date_present,['Scores24','SportsAPI','BWF']),
+ ('time',rows,lambda r:text(r.get('time')),['Scores24','SportsAPI','BWF']),
+ ('verifiedKickoff',rows,kickoff_present,['Scores24','SportsAPI','BWF']),
+ ('sourceEvidence',rows,lambda r:text(r.get('provider')) and text(r.get('source')),['Rallybook source archive']),
+ ('observedAt',rows,observation_present,['Rallybook source archive']),
  ('competition',rows,lambda r:text(r.get('competition')),['Scores24','SportsAPI','BWF']),
  ('country',rows,lambda r:text(r.get('country')),['SportsAPI','BWF']),
  ('round',rows,lambda r:text(r.get('round')),['SportsAPI','BWF']),
@@ -231,7 +263,11 @@ def column_gaps(rows,generated_at):
  ('participantB',rows,lambda r:text(r.get('b')),['Scores24','SportsAPI','BWF']),
  ('status',rows,lambda r:r.get('status') in ('scheduled','live','completed','postponed','cancelled'),['Scores24','SportsAPI','Betapilive']),
  ('score',played,pair,['Scores24','SportsAPI','Badminton API']),
+ ('winner',finished,confirmed_winner,['Scores24','SportsAPI','Badminton API']),
  ('gameScores',finished,valid_games,['Scores24','SportsAPI','Badminton API']),
+ ('game1',finished,lambda r:game_cell(r,0),['Scores24','SportsAPI','Badminton API']),
+ ('game2',finished,lambda r:game_cell(r,1),['Scores24','SportsAPI','Badminton API']),
+ ('game3',three_games,lambda r:game_cell(r,2),['Scores24','SportsAPI','Badminton API']),
  ('rankA',rows,lambda r:rank(r,0),['BWF approved ranking export']),
  ('rankB',rows,lambda r:rank(r,1),['BWF approved ranking export']),
  ('rankPointsA',rows,lambda r:points(r,0),['BWF approved ranking export']),
