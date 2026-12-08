@@ -12,7 +12,12 @@ It does not include imported Volleybox records.
   gender M/W, limit 1–20, optional league IDs, five-minute upstream cache.
 - https://volleybox.net/terms prohibits scraping/harvesting without permission.
 - TransferPreview.fetch returns the documented API's raw JSON for display, with
-  a bounded five-minute memory cache. Do not persist, redistribute or normalize
+  a bounded five-minute memory cache. Redirects are refused; HTTP 401, 403,
+  429 and redirects pause new requests for at least five minutes, or longer
+  if Retry-After requires it. The health method reports local cache count,
+  cooldown and last access error without exposing transfer payloads. Its
+  available_to_try status is not proof that the provider is online.
+  Do not persist, redistribute or normalize
   historical Volleybox data until rights and response shape are verified.
 - Do not automatically fetch player profiles, scores, images or rankings from
   the HTML site. Contact Volleybox for an authorized feed and retention terms.
