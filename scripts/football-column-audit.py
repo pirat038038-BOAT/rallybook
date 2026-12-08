@@ -41,14 +41,19 @@ def measure(rows,forms,day,now):
     if not isinstance(now,dt.datetime) or now.utcoffset() is None:raise ValueError("Expected timezone-aware audit time")
     columns=collections.defaultdict(lambda:{"eligible":0,"available":0})
     reasons=collections.Counter()
+    by_provider=collections.defaultdict(lambda:collections.defaultdict(lambda:{"eligible":0,"available":0}))
+    provider_rows=collections.Counter()
     def add(k,ok):
-        columns[k]["eligible"]+=1
-        columns[k]["available"]+=int(bool(ok))
+        for counters in (columns,by_provider[provider]):
+            counters[k]["eligible"]+=1
+            counters[k]["available"]+=int(bool(ok))
     ids=collections.Counter(r["id"] for r in rows if isinstance(r,dict) and text(r.get("id")))
     for r in rows:
         if not isinstance(r,dict) or not text(r.get("id")) or ids[r["id"]]!=1 or r.get("date")!=day:
             reasons["invalid_or_duplicate"]+=1
             continue
+        provider=r.get("provider") if text(r.get("provider")) else "Unspecified"
+        provider_rows[provider]+=1
         conflict=bool(r.get("sourceConflicts"))
         start=stamp(r.get("start"))
         local=start.astimezone(TZ) if start else None
@@ -93,6 +98,13 @@ def measure(rows,forms,day,now):
             add("priceA",not conflict and bool(info) and len(prices)==2 and price(prices[0]))
             add("priceB",not conflict and bool(info) and len(prices)==2 and price(prices[1]))
             add("priceX",not conflict and price(info.get("draw")))
+            if r.get("status") in ("scheduled","live"):
+                t=stamp(info.get("checkedAt"))
+                historical=str(info.get("phase","")).lower() in ("open","opening","previous","close","closing","final") or str(info.get("observationBasis","")).lower()=="last_price_change"
+                recent=not conflict and t and t<=now and now-t<=dt.timedelta(hours=1) and not historical
+                for i,side in enumerate(("A","B")):
+                    add("price"+side+"RecentlyChecked",recent and len(prices)==2 and price(prices[i]))
+                add("priceXRecentlyChecked",recent and price(info.get("draw")))
             for field,keys in (("doubleChanceQuote",("1X","12","X2")),("asianHandicapQuote",("A","B")),("goalsTotalQuote",("Over","Under"))):
                 q=obj(r.get(field));t=stamp(q.get("checkedAt"))
                 valid=not conflict and q.get("provider") in ("MoviOdds","API-Football") and text(q.get("bookmaker")) and t and t<=now and all(price(obj(q.get("prices")).get(k)) for k in keys) and q.get("period") in ("match","match-inplay") and (q.get("period")=="match-inplay")== (q.get("stage")=="inplay")
@@ -101,10 +113,14 @@ def measure(rows,forms,day,now):
                 if r.get("status") in ("scheduled","live"):
                     active=(q.get("stage")=="prematch" and r.get("status")=="scheduled" and start and start>now) or (q.get("stage")=="inplay" and r.get("status")=="live")
                     add(field+"Fresh",valid and active and now-t<=dt.timedelta(hours=1))
+    def summary(values):
+        return {k:{**v,"missing":v["eligible"]-v["available"],"coveragePct":round(v["available"]*100/v["eligible"],2)} for k,v in sorted(values.items())}
     return {"date":day,"checkedAt":now.isoformat(),"inputRows":len(rows),"excluded":dict(reasons),
             "evaluatedRows":len(rows)-sum(reasons.values()),
             "basis":"Canonical stored rows and bound archived form only; browser supplements excluded. Standings include all fixtures, some leagues/cups may not publish tables. Score denominators depend on status. Stored market availability is separate from active freshness. AI not measured.",
-            "columns":{k:{**v,"missing":v["eligible"]-v["available"],"coveragePct":round(v["available"]*100/v["eligible"],2)} for k,v in sorted(columns.items())}}
+            "columns":summary(columns),
+            "providerBasis":"Grouped by canonical fixture provider, not the provider supplying a particular field. RecentlyChecked means a nonhistorical observation checked in the last hour, not proof of a current executable price.",
+            "byFixtureProvider":{p:{"rows":provider_rows[p],"columns":summary(v)} for p,v in sorted(by_provider.items())}}
 
 def read(p):
     return json.loads(gzip.decompress(p.read_bytes()))
