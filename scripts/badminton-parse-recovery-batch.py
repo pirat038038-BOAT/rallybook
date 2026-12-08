@@ -140,6 +140,36 @@ def self_test():
         r=batch(cal,ledger,match,target,live=True,key='synthetic-key',now=now,detail=fake)
         assert r['status']=='provider_or_request_guard_active' and r['requestsAttempted']==0
         assert len(calls)==2
+    with tempfile.TemporaryDirectory() as td:
+        cal,ledger,match,meta=[pathlib.Path(td)/name for name in ('calendar.sqlite','ledger.sqlite','matches.sqlite','metadata.sqlite')]
+        W['B']['initialize'](ledger)
+        calstage['ingest'](cal,dict(status='success',data=dict(year=2026,tournaments=rows,total_tournaments=3)),2026,now,now)
+        matchstage['stage'](match,payload,rows[0]['tournament_code'],target.isoformat(),now,now)
+        metastore=runpy.run_path(str(ROOT/'badminton-parse-match-metadata.py'))
+        calls=[]
+        def staged(key,operation,code,date):
+            calls.append(code)
+            saved=matchstage['stage'](match,payload,code,date,now,now)
+            metadata=metastore['stage'](meta,payload,code,date,now,now)
+            return dict(status='candidate_shape_observed',requestsAttempted=1,privateStaging=saved,privateMetadata=metadata)
+        r=batch(cal,ledger,match,target,now=now,metadata_db=meta,detail=staged)
+        assert r['status']=='dry_run_ready' and not meta.exists() and not calls
+        r=batch(cal,ledger,match,target,now=now,metadata_db=meta,live=True,key='synthetic-key',limit=1,detail=staged)
+        assert r['status']=='batch_completed' and r['metadataStagedScopes']==1 and r['insertedMetadataRows']==1
+        assert r['requestsAttempted']==1 and r['reservedCredits']==1 and len(calls)==1
+        assert r['metadataFieldsUnverified'] and r['coverageAfter']==66.67
+        def storage_failed(key,operation,code,date):
+            calls.append(code)
+            saved=matchstage['stage'](match,payload,code,date,now,now)
+            return dict(status='candidate_shape_observed',requestsAttempted=1,privateStaging=saved,privateMetadata={'status':'metadata_staging_failed'})
+        r=batch(cal,ledger,match,target,now=now,metadata_db=meta,live=True,key='synthetic-key',detail=storage_failed)
+        assert r['status']=='metadata_staging_failed' and r['stagedScopes']==1 and r['metadataStagedScopes']==0
+        assert r['coverageAfter']==100 and r['reservedCredits']==1 and len(calls)==2
+        assert 'synthetic-key' not in json.dumps(r)
+        try:batch(cal,ledger,match,target,now=now,metadata_db=match)
+        except ValueError:pass
+        else:raise AssertionError('metadata archive path collision accepted')
+    print('PASS: optional metadata batch, dry run and isolated storage failure')
     print('PASS: dry run, bounded guarded batch, checkpoint, cooldown and scope recovery')
 
 def main():
