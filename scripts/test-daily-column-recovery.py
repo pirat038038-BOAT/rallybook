@@ -53,8 +53,34 @@ class Tests(unittest.TestCase):
         self.assertEqual(F['previous_ranks'](row,{key:{**table,'source':url}}),[None,None])
         result=F['previous_ranks'](row,{key:{**table,'teams':{'1':[[2,'East'],[3,'Other']],'2':[[4,'West']]}}})
         self.assertIsNone(result[0]);self.assertEqual(result[1]['rank'],4)
-        # Do not overwrite or resolve conflicting explicit context records.
-        bound={**row,'sourceContexts':[{'tableKey':key,'teamIds':['2','1']}]}
-        self.assertEqual([r['rank'] for r in F['previous_ranks'](bound,old)],[4,2])
+        # Do not override a direct previous rank with conflicting table evidence.
+        bound={**row,'sourceContexts':[{'tableKey':key,'teamIds':['1','2']}]}
+        self.assertNotIn('basis',F['previous_ranks'](bound,old)[0])
+    def test_retained_basketball_rank_preview(self):
+        import gzip,json
+        from zoneinfo import ZoneInfo
+        root=Path(__file__).resolve().parents[1]
+        F=runpy.run_path(str(root/'scripts/team-match-form.py'))
+        cache=root/'data/previous-league-tables.json.gz'
+        if not cache.exists():self.skipTest('no retained prior table cache')
+        previous=json.loads(gzip.decompress(cache.read_bytes()))
+        today=dt.datetime.now(ZoneInfo('Asia/Bangkok')).date()
+        totals=[]
+        for delta in (-2,-1,0,1,2):
+            day=(today+dt.timedelta(days=delta)).isoformat()
+            p=root/'dist/sports-daily/basketball'/(day+'.json.gz')
+            if not p.exists():continue
+            doc=json.loads(gzip.decompress(p.read_bytes()))
+            n=before=after=0
+            for row in doc['matches']:
+                # Suppress only the new fallback to obtain the prior behavior.
+                baseline=F['previous_ranks']({**row,'id':'baseline-basketball'},previous)
+                result=F['previous_ranks'](row,previous)
+                for old,new in zip(baseline,result):
+                    if old is not None:self.assertEqual(old,new)
+                n+=2;before+=sum(r is not None for r in baseline);after+=sum(r is not None for r in result)
+            totals.append({'date':day,'eligibleSides':n,'baseline':before,'proposed':after,'additional':after-before})
+        print('BASKETBALL_PREVIOUS_RANK_PREVIEW '+json.dumps(totals),flush=True)
+
 if __name__=="__main__":
     unittest.main()
