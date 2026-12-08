@@ -733,3 +733,19 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  assert.equal(f.eligible,2);assert.equal(f.missing,1);
  console.log('PASS: football regulation half display, exact binding and completion denominator');
 }
+
+{
+ const date='2026-12-08',now=Date.parse('2026-12-08T15:00:00Z'),start='2026-12-08T16:00:00Z',checkedAt='2026-12-08T14:00:00Z';
+ const m={...rows[0],id:'espn-football-42',date,start,aId:'11',bId:'12',gender:'men',competition:'English Premier League',sourceContexts:[{provider:'ESPN',feed:'soccer/eng.1',seasonYear:2026,tableKey:'ESPN|soccer/eng.1|2026',teamIds:['11','12'],source:rows[0].source}]};
+ const q={sourceMatchId:99,date,start,a:m.a,b:m.b,competitionCode:'PL',round:'Matchweek 15',source:'https://www.football-data.org/',checkedAt};
+ const doc={provider:'Football-Data.org',enabled:true,dateFrom:date,dateTo:date,checkedAt,matches:[q]};
+ const bind=(r=[m],d=doc)=>S.footballDataRoundBindings(r,d,date,now);
+ assert.equal(bind().get(m.id).round,'Matchweek 15');
+ assert(S.rowCells({...m,...bind().get(m.id)},'football').join(' ').includes('รอบ: Football-Data.org'));
+ for(const patch of [{round:'Existing'},{gender:'women'},{aId:'12'},{sourceConflicts:true},{competition:'Unknown Cup'},{kickoffConfirmed:false},{supplemental:true}])assert.equal(bind([{...m,...patch}]).size,0);
+ for(const patch of [{a:m.b,b:m.a},{round:'Unknown'},{competitionCode:'SA'},{checkedAt:'2026-12-09T00:00:00Z'}])assert.equal(bind([m],{...doc,matches:[{...q,...patch}]}).size,0);
+ assert.equal(bind([m,m]).size,0);
+ assert.equal(bind([m],{...doc,matches:[q,{...q,sourceMatchId:100}]}).size,0);
+ assert.equal(bind([m],{...doc,enabled:false}).size,0);
+ console.log('PASS: unique ordered football round binding, source attribution and rejection of ambiguous evidence');
+}
