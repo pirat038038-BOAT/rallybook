@@ -31,13 +31,13 @@ def guarded_probe(db, operation, key, year=None, now=None, calendar=None, rankin
     endpoint='list_tournaments' if operation=='calendar' else 'get_rankings'
     try:
         scope=('ranking' if operation=='ranking' else f'calendar:{year}') if due_only else None
-        budget=B['reserve'](db,endpoint,now,due_scope=scope)
+        budget=B['reserve'](db,endpoint,now,due_scope=scope,guarded=True)
     except (OSError,ValueError,sqlite3.Error):
         return dict(report,status='ledger_unavailable')
     report['budget']=budget
     if not budget['allowed']:
         reason=budget.get('reason')
-        return dict(report,status=reason if reason in ('not_due','provider_cooldown') else 'budget_blocked')
+        return dict(report,status=reason if reason in ('not_due','provider_cooldown','unresolved_attempt') else 'budget_blocked')
     # Reserve before I/O and never refund: even a failed transport might bill.
     try:
         result=(calendar or C['probe'])(key,year) if operation=='calendar' else (ranking or R['probe'])(key)
@@ -159,6 +159,18 @@ def self_test():
         blocked=guarded_probe(db,'calendar','secret',year=2026,now=now+dt.timedelta(hours=1),calendar=forbidden)
         assert blocked['status']=='provider_cooldown' and blocked['requestsAttempted']==0
         assert blocked['budget']['estimatedReservedCredits']==2
+    with tempfile.TemporaryDirectory() as td:
+        db=pathlib.Path(td)/'ledger.sqlite'
+        B['initialize'](db)
+        pending=B['reserve'](db,'get_rankings',now,guarded=True)
+        def forbidden(*args):
+            raise AssertionError('unresolved request must block network')
+        blocked=guarded_probe(db,'calendar','secret',year=2026,now=now+dt.timedelta(minutes=1),calendar=forbidden)
+        assert blocked['status']=='unresolved_attempt' and blocked['requestsAttempted']==0
+        assert blocked['budget']['estimatedReservedCredits']==2
+        B['record_outcome'](db,pending['reservationId'],'request_failed',now+dt.timedelta(minutes=1))
+        r=guarded_probe(db,'ranking','secret',now=now+dt.timedelta(minutes=2),ranking=lambda key:{'status':'candidate_shape_observed','requestsAttempted':1})
+        assert r['outcomeRecorded'] and r['budget']['estimatedReservedCredits']==4
     print('PASS: reserve before request, fail closed, no refunds, atomic private report')
 
 if __name__=='__main__':

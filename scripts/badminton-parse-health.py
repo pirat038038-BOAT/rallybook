@@ -56,11 +56,19 @@ def health(path,now=None):
                     if status in B['BACKOFF']:
                         cutoff=finished+B['BACKOFF'][status]
                         cooldown_until=max(cooldown_until or cutoff,cutoff)
+            unresolved_count=0
+            unresolved_until=None
+            if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='guarded_attempts'").fetchone():
+                unresolved_count,latest_pending=conn.execute("SELECT COUNT(*),MAX(r.ts) FROM guarded_attempts g JOIN reservations r ON r.id=g.reservation_id LEFT JOIN probe_outcomes o ON o.reservation_id=g.reservation_id WHERE o.reservation_id IS NULL").fetchone()
+                if latest_pending is not None and latest_pending+21600>stamp:
+                    unresolved_until=dt.datetime.fromtimestamp(latest_pending+21600,UTC).isoformat()
             return dict(report,status='budget_exhausted' if used>=B['MONTHLY_CAP'] else 'ledger_ready',
                         monthlyCap=B['MONTHLY_CAP'],estimatedReservedCredits=used,
                         remainingBudget=max(0,B['MONTHLY_CAP']-used),recentAttempts=recent,
                         minuteCap=B['MINUTE_CAP'],byEndpoint=by_endpoint,dueSlots=slots,
-                        diagnosticOutcomes=outcomes,providerCooldownActive=cooldown_until is not None and cooldown_until>stamp,
+                        diagnosticOutcomes=outcomes,unresolvedGuardedAttempts=unresolved_count,
+                        unresolvedGuardActive=unresolved_until is not None,unresolvedGuardUntil=unresolved_until,
+                        providerCooldownActive=cooldown_until is not None and cooldown_until>stamp,
                         providerCooldownUntil=dt.datetime.fromtimestamp(cooldown_until,UTC).isoformat() if cooldown_until is not None and cooldown_until>stamp else None,
                         lastReservationAt=dt.datetime.fromtimestamp(newest,UTC).isoformat() if newest is not None else None)
         finally:
@@ -100,6 +108,16 @@ def self_test():
         assert r['diagnosticOutcomes']['get_rankings']['lastSuccessfulPreviewAt']==now.isoformat()
         assert r['diagnosticOutcomes']['get_rankings']['lastOutcome']=='rate_or_quota_limited'
         assert not health(path,later+dt.timedelta(hours=6))['providerCooldownActive']
+    with tempfile.TemporaryDirectory() as td:
+        path=pathlib.Path(td)/'quota.sqlite'
+        B['initialize'](path)
+        first=B['reserve'](path,'get_rankings',now,guarded=True)
+        r=health(path,now)
+        assert r['unresolvedGuardedAttempts']==1 and r['unresolvedGuardActive']
+        expired=health(path,now+dt.timedelta(hours=6))
+        assert expired['unresolvedGuardedAttempts']==1 and not expired['unresolvedGuardActive']
+        B['record_outcome'](path,first['reservationId'],'request_failed',now+dt.timedelta(hours=6))
+        assert health(path,now+dt.timedelta(hours=6))['unresolvedGuardedAttempts']==0
     print('PASS: read-only ledger health, due slots, month rollover and missing ledger')
 
 def main():
