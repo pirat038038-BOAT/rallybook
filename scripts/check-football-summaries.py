@@ -83,3 +83,24 @@ for patch in ({'aId':'99'},{'start':'2026-11-29T13:00:00Z'},{'score':['1','1']},
     assert F['football_daily_halves']({**daily,**patch},hist,now) is None
 assert F['football_daily_halves'](daily,{**hist,'matchMetadata':{**hist['matchMetadata'],'regulationHalvesCheckedAt':'2027-01-01T00:00:00Z'}},now) is None
 print('PASS: exact daily half projection and conflict rejection')
+
+# Preserve prior explicit halves through a missing-section daily refresh.
+R=runpy.run_path(str(ROOT/'scripts/football-daily-field-recovery.py'))
+retained=copy.deepcopy(hist)
+def blank():
+    r=copy.deepcopy(retained)
+    r['matchMetadata']['regulationHalves']=None
+    return r
+new=blank()
+assert R['retain_regulation_halves'](new,retained,now)
+assert new['matchMetadata']['regulationHalves']==retained['matchMetadata']['regulationHalves']
+assert new['matchMetadata']['regulationHalvesCheckedAt']==checked
+assert F['football_daily_halves'](daily,new,now)
+for patch in ({'aId':'99'},{'score':['1','1']},{'sourceConflicts':True},{'periodScoreConflict':True},{'status':'live'},{'kickoffConfirmed':False}):
+    assert not R['retain_regulation_halves']({**blank(),**patch},retained,now)
+future=copy.deepcopy(retained);future['matchMetadata']['regulationHalvesCheckedAt']='2027-01-01T00:00:00Z'
+assert not R['retain_regulation_halves'](blank(),future,now)
+conflict=blank();conflict['matchMetadata']['regulationHalves']={**half['regulationHalves'],'scores':[[0,2],[1,0]]}
+assert not R['retain_regulation_halves'](conflict,retained,now)
+assert conflict['periodScoreConflict'] is True and not conflict['matchMetadata'].get('regulationHalves')
+print('PASS: preserve exact prior halves and suppress conflicting or future evidence')
