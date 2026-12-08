@@ -1,0 +1,15 @@
+name: Badminton private recovery cycle
+on:
+  pull_request:
+    paths:
+      - 'scripts/badminton-parse-*.py'
+      - '.github/workflows/badminton-private-recovery-cycle.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/badminton-parse-recovery-cycle.py --self-test
