@@ -402,6 +402,47 @@ def tennis_zero_offer_actions(primary,alternate,review,scope):
  return {'matches':len(zero),'actions':pack(groups),'byScope':pack(by_scope),
          'basis':'Current unambiguous primary zero-offer evidence only; advisory alternate recovery classification, not confirmed availability or permission to fetch.'}
 
+def tennis_kickoff_gap_evidence(fixture,alternate,quality,day,now):
+ # Join only current unresolved kickoff IDs to same-snapshot diagnostics.
+ # A candidate clock is never a confirmed canonical kickoff.
+ missing=set(alternate.get('groups',{}).get('unconfirmed_or_duplicate_fixture_start',{}).get('matchIds',[]))
+ generated=instant(quality.get('generatedAt'))
+ snapshot=instant(fixture.get('updatedAt'))
+ quality_snapshot=instant(quality.get('snapshotUpdatedAt'))
+ fresh=bool(quality.get('date')==day and snapshot and snapshot==quality_snapshot and generated and snapshot<=generated<=now and (now-generated).total_seconds()<=3600)
+ catalogue=quality.get('untimedCatalogueReview',{})
+ checked=instant(catalogue.get('checkedAt')) if isinstance(catalogue,dict) else None
+ catalogue_fresh=bool(fresh and isinstance(catalogue,dict) and catalogue.get('batchValid') is True and checked and checked<=generated and 0<=(now-checked).total_seconds()<=3600)
+ details={};reviews={};rows={}
+ for row in fixture.get('matches',[]):
+  if isinstance(row,list) and len(row)>=12 and valid_id(row[0]) and row[0] in missing:rows.setdefault(row[0],[]).append(row)
+ def collect(target,reason,entries):
+  if not isinstance(reason,str) or not isinstance(entries,list):return
+  for entry in entries:
+   if isinstance(entry,dict) and valid_id(entry.get('matchId')) and entry['matchId'] in missing:target.setdefault(entry['matchId'],[]).append(reason)
+ if fresh:
+  lanes=quality.get('missingStartReviewQueue',{}).get('matchesByLane',{})
+  if isinstance(lanes,dict):
+   for reason,entries in lanes.items():collect(details,reason,entries)
+ if catalogue_fresh:
+  for entry in catalogue.get('matches',[]):
+   if isinstance(entry,dict):collect(reviews,entry.get('reason'),[entry])
+ groups={}
+ for mid in sorted(missing,key=str):
+  matches=rows.get(mid,[])
+  if len(matches)!=1:reason='duplicate_or_missing_canonical_row'
+  elif not fresh:reason='no_current_fixture_quality'
+  elif len(details.get(mid,[]))>1 or len(reviews.get(mid,[]))>1:reason='conflicting_review_evidence'
+  elif details.get(mid)==['no_verified_detail_time']:
+   review=reviews.get(mid,[])
+   reason=review[0] if catalogue_fresh and len(review)==1 and review[0] in ('unique_pair_review_only','ambiguous_pair_review','missing_unambiguous_full_names','no_exact_pair_in_same_day_batch','gender_unconfirmed','source_draw_conflict','identity_conflict') else 'no_verified_detail_or_catalogue_time'
+  elif details.get(mid):reason='detail_clock_review_required'
+  else:reason='canonical_start_review_required'
+  groups.setdefault(reason,[]).append(mid)
+ return {'matches':len(missing),'sameSnapshotQualityAvailable':fresh,'recentCatalogueReviewAvailable':catalogue_fresh,
+         'groups':{k:{'matches':len(v),'matchIds':v} for k,v in sorted(groups.items())},
+         'basis':'Exact missing price IDs with unresolved canonical kickoff; only recent same-snapshot quality and catalogue evidence. Review only, no kickoff assignment, price import or additional requests.'}
+
 def recovery_comparison(previous,current):
  old=set(previous.get('fixtureIds',[]));new=set(current.get('fixtureIds',[]))
  common=old&new
@@ -788,6 +829,10 @@ def build():
  tennis_report['combinedGapQueue']=tennis_combined_gap_queue(tennis_report['winnerAudit']['recoveryMatchIds'],tennis_report['sourceGapAudit'],tennis_report['alternateSourceAudit'],tennis_report['alternateReviewEvidence'])
  tennis_report['recoveryStatusScope']=tennis_recovery_status_scope(tennis_fixture,tennis_report['winnerAudit']['recoveryMatchIds'],tennis_report['combinedGapQueue'])
  tennis_report['zeroOfferActions']=tennis_zero_offer_actions(tennis_report['sourceGapAudit'],tennis_report['alternateSourceAudit'],tennis_report['alternateReviewEvidence'],tennis_report['recoveryStatusScope'])
+ try:tennis_quality=read(D/'daily/tennis-match-quality.json',{})
+ except (OSError,ValueError,TypeError):tennis_quality={}
+ if not isinstance(tennis_quality,dict):tennis_quality={}
+ tennis_report['kickoffGapEvidence']=tennis_kickoff_gap_evidence(tennis_fixture,tennis_report['alternateSourceAudit'],tennis_quality,day,now)
  p=D/'odds-history/update-health.json';p.parent.mkdir(parents=True,exist_ok=True);tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':'))+'\n');tmp.replace(p)
  print(json.dumps(report,ensure_ascii=False),flush=True)
  return report
