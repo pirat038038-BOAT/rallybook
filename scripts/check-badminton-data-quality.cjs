@@ -119,3 +119,10 @@ const rankHtml=Q.qualityHtml({...doc,dailyRankCoverage:{basis:'exact_daily_rank_
 assert(rankHtml.includes('อันดับโลก / คะแนนสะสม A/B บนหน้ารายวันจริง')&&rankHtml.includes('50.00% (1/2)')&&rankHtml.includes('ID ขัดแย้ง 1'));
 assert(!Q.qualityHtml({...doc,dailyRankCoverage:{basis:'exact_daily_rank_projection',today:{...rankDaily,eligible:0,rankA:0,pointsA:0},days:{}}}).includes('NaN'));
 console.log('PASS: daily projection coverage panel and empty denominator');
+
+const boardAudit={generatedAt:'2026-12-08T20:00:00+07:00',columnGapsToday:cols,dailyBoardColumns:{basis:'stored_daily_board_rows_with_exact_rank_projection',generatedAt:'2026-12-08T20:00:00+07:00',today:[{column:'winner',eligible:41,missing:0},{column:'date',eligible:63,missing:0},{column:'sourceEvidence',eligible:63,missing:0}],upcoming:[],days:[{date:'2026-12-08',columnGaps:[{column:'rankA',eligible:63,missing:63}]}]}};
+assert.equal(Q.columnRows(boardAudit).length,3);
+assert(Q.columnRows(boardAudit).some(r=>r.column==='winner'));
+assert.equal(Q.columnRows(boardAudit,'2026-12-08')[0].missing,63);
+assert.equal(Q.columnRows({...boardAudit,dailyBoardColumns:{...boardAudit.dailyBoardColumns,generatedAt:'old'}})[0].column,'round');
+console.log('PASS: actual board column scope, additional columns and stale report fallback');
