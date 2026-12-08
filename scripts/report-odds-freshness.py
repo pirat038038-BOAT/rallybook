@@ -287,7 +287,7 @@ def tennis_alternate_review_evidence(missing_ids,day,now,mapping):
          'reasonCounts':{k:len(v) for k,v in sorted(grouped.items())},
          'basis':'Retained same-day review candidates only; similarity is not verified identity; no source requests or price acceptance.'}
 
-def tennis_combined_gap_queue(missing_ids,primary,alternate):
+def tennis_combined_gap_queue(missing_ids,primary,alternate,review=None):
  # Read-only joint evidence: each missing fixture enters exactly one lane.
  # Missing or contradictory classifications never imply a provider has odds.
  missing=set(missing_ids)
@@ -300,7 +300,8 @@ def tennis_combined_gap_queue(missing_ids,primary,alternate):
   return out
  p=index((reason,entry) for group in primary.get('byCategory',{}).values() for reason,entry in group.items())
  a=index(alternate.get('groups',{}).items())
- lanes={};matrix={}
+ r=index(review.get('groups',{}).items()) if isinstance(review,dict) else {}
+ lanes={};matrix={};review_by_lane={}
  def one(values):
   return next(iter(values)) if len(values)==1 else 'conflicting_classification' if values else 'unknown'
  for mid in sorted(missing,key=str):
@@ -317,8 +318,15 @@ def tennis_combined_gap_queue(missing_ids,primary,alternate):
   elif main in ('advertised_but_unparsed','partial_or_nonmatch_ab'):lane='review_source_parser'
   else:lane='review_remaining_gap'
   lanes.setdefault(lane,[]).append(mid)
- return {'missingMatches':len(missing),'bySourceReason':matrix,'lanes':{k:{'matches':len(v),'matchIds':v} for k,v in sorted(lanes.items())},
+  if review is not None:
+   reason=one(r.get(mid,set()))
+   review_by_lane.setdefault(lane,{}).setdefault(reason,[]).append(mid)
+ result={'missingMatches':len(missing),'bySourceReason':matrix,'lanes':{k:{'matches':len(v),'matchIds':v} for k,v in sorted(lanes.items())},
          'basis':'Exclusive diagnostic lanes from existing current-date source audits; no requests or inferred odds.'}
+ if review is not None:
+  result['alternateReviewByLane']={lane:{reason:{'matches':len(v),'matchIds':v} for reason,v in sorted(reasons.items())} for lane,reasons in sorted(review_by_lane.items())}
+  result['alternateReviewBasis']='Advisory classification only; does not change recovery lanes, authorize mappings, or imply availability.'
+ return result
 
 def recovery_comparison(previous,current):
  old=set(previous.get('fixtureIds',[]));new=set(current.get('fixtureIds',[]))
@@ -702,7 +710,7 @@ def build():
  # Include rolling evidence in the actual report computation, but do not
  # duplicate the per-fixture map in the public attempt summary.
  tennis_report['sourceGapAudit']=tennis_source_gap_audit(tennis_report['winnerAudit']['recoveryMatchIds'],day,now,{**report['tennisAttempt'],'recentWinnerFixtureOutcomes':tennis.get('recentWinnerFixtureOutcomes',{})})
- tennis_report['combinedGapQueue']=tennis_combined_gap_queue(tennis_report['winnerAudit']['recoveryMatchIds'],tennis_report['sourceGapAudit'],tennis_report['alternateSourceAudit'])
+ tennis_report['combinedGapQueue']=tennis_combined_gap_queue(tennis_report['winnerAudit']['recoveryMatchIds'],tennis_report['sourceGapAudit'],tennis_report['alternateSourceAudit'],tennis_report['alternateReviewEvidence'])
  p=D/'odds-history/update-health.json';p.parent.mkdir(parents=True,exist_ok=True);tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':'))+'\n');tmp.replace(p)
  print(json.dumps(report,ensure_ascii=False),flush=True)
  return report
