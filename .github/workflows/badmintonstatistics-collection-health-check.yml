@@ -1,0 +1,15 @@
+name: BadmintonStatistics collection health
+on:
+  pull_request:
+    paths:
+      - 'scripts/badmintonstatistics-*.py'
+      - '.github/workflows/badmintonstatistics-collection-health-check.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/badmintonstatistics-collection-health.py --self-test
