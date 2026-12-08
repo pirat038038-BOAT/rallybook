@@ -1389,6 +1389,52 @@ def column_recovery_audit(before,after,operations=None):
             'basis':'Before/after local enrichment in this run only; not the entire hourly provider refresh. Compare identical eligible IDs. Queue labels are diagnostic, not permission to fetch or proof of recovery.'}
 
 
+def tournament_recovery_priority(doc, audit):
+    """Rank distinct tournament groups by observed gaps, not predicted fetch success."""
+    observations=collections.defaultdict(list)
+    for row in doc.get('matches',[]):
+        if isinstance(row,list) and len(row)>=16 and isinstance(row[0],str):
+            observations[row[0]].append(row)
+    missing_by_id={item['matchId']:set(item['columns']) for item in audit.get('remainingQueue',[])}
+    groups={};quarantine=[]
+    for mid,rows in sorted(observations.items()):
+        row=rows[0]
+        if any(r!=row for r in rows):
+            quarantine.append(mid)
+            continue
+        proof=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
+        event=doc.get('events',{}).get(row[2],{})
+        external=proof.get('catalogueTournament') or {}
+        edition=EDITIONS['exact_edition'](event)
+        # Keep unlinked groups separate by registry key; a city or title is not an edition.
+        key=('edition',edition) if edition and '/utr-' not in edition else ('registry',row[2])
+        g=groups.setdefault(key,{'identityKind':key[0],'groupKey':key[1],
+            'title':event.get('title') or event.get('name') or str(row[2]),
+            'level':event.get('level') or 'unknown','matches':0,'priced':0,
+            'missingPriceMatches':0,'missingFields':0,'affectedMatches':0,
+            'identityConflicts':0,'columns':collections.Counter(),'reviewMatchIds':[],'priceGapMatchIds':[]})
+        g['matches']+=1
+        gaps=missing_by_id.get(mid,set())
+        pair=row[8]
+        priced=isinstance(pair,list) and len(pair)==2 and all(valid_daily_price(v) for v in pair)
+        g['priced']+=int(priced)
+        if not priced:
+            g['missingPriceMatches']+=1;g['priceGapMatchIds'].append(mid)
+        if gaps:
+            g['affectedMatches']+=1;g['missingFields']+=len(gaps);g['columns'].update(gaps)
+            g['reviewMatchIds'].append(mid)
+        g['identityConflicts']+=int(bool(proof.get('catalogueTournamentConflict')))
+    for g in groups.values():
+        g['coveragePct']=round(100*g['priced']/g['matches'],2)
+        g['pairsNeededFor90']=max(0,(9*g['matches']+9)//10-g['priced'])
+        g['columns']=dict(sorted(g['columns'].items(),key=lambda x:(-x[1],x[0])))
+    ranked=sorted(groups.values(),key=lambda g:(-g['pairsNeededFor90'],-g['missingFields'],-g['affectedMatches'],str(g['groupKey'])))
+    return {'groups':ranked,'groupCount':len(ranked),'fixtures':sum(g['matches'] for g in ranked),
+            'quarantinedMatchIds':quarantine,'affectedGroups':sum(g['affectedMatches']>0 for g in ranked),
+            'pairsNeededForAllGroups90':sum(g['pairsNeededFor90'] for g in ranked),
+            'basis':'Unique non-conflicting daily IDs; prioritize arithmetic gap to 90% A/B, then missing fields. Registry groups are not necessarily confirmed tournament editions. Diagnostic only; no new fetch, budget, or recovery guarantee.'}
+
+
 def provider_evidence_audit(doc, reviewed_records=None):
     """Retained, bound source evidence; not a provider availability benchmark."""
     observations=collections.defaultdict(list)
@@ -1825,6 +1871,7 @@ def update(today, cache, daily=DAILY):
         report=quality(doc)
         report['providerEvidenceAudit']=provider_evidence_audit(doc,reviewed)
         report['columnRecoveryAudit']=column_recovery_audit(before_columns,daily_column_coverage(doc,include_eligible_ids=True),counts)
+        report['tournamentRecoveryPriority']=tournament_recovery_priority(doc,report['columnRecoveryAudit'])
         report['matchRankGapAudit']=match_rank_gap_audit(doc,daily/'rankings',today)
         report['matchRankProfileQueue']=match_rank_profile_queue(report['matchRankGapAudit'])
         report['competitionTypeGapAudit']=competition_type_gap_audit(doc,daily/'rankings',today)
