@@ -1,0 +1,23 @@
+name: OpenFootball overlap regression
+on:
+  pull_request:
+    paths:
+      - 'scripts/audit-openfootball-overlap.py'
+      - 'data/openfootball/**'
+      - '.github/workflows/openfootball-overlap.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/audit-openfootball-overlap.py --self-test
+      - run: |
+          python3 scripts/audit-openfootball-overlap.py --report > overlap.json
+          echo '### OpenFootball overlap (review only)' >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' '```json' >> "$GITHUB_STEP_SUMMARY"
+          cat overlap.json >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' '```' >> "$GITHUB_STEP_SUMMARY"
