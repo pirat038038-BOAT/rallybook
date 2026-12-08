@@ -62,8 +62,12 @@ def run(day,dist,apply=False,now=None):
     if queue_status not in ('ok','missing'):
         result['status']='conflict_queue_unavailable'
         return result
+    now=now if now is not None else dt.datetime.now(dt.timezone.utc)
     before=copy.deepcopy(can)
-    result.update(B['recover_retained_results'](can,src,now if now is not None else dt.datetime.now(dt.timezone.utc),set(queue)))
+    receipts,receipt_status=B['read_recovery_receipts'](dist,day)
+    audit=B['audit_recovery_receipts']
+    result['crossRunIntegrity']={'before':audit(receipts,receipt_status,before['matches'],now),'newReceiptFields':0,'receiptInputStatus':receipt_status}
+    result.update(B['recover_retained_results'](can,src,now,set(queue)))
     if result.get('status')=='ok':
         result['protectedFieldsVerified']=verified_delta(before,can,result['changes']) and result['changedFixtures']==len(result['changes'])
         if not result['protectedFieldsVerified']:
@@ -76,6 +80,13 @@ def run(day,dist,apply=False,now=None):
         result['readbackVerified']=readback_status=='ok' and saved==can
         result['saved']=result['readbackVerified']
         if not result['readbackVerified']:result['status']='canonical_readback_failed'
+        else:
+            receipts,receipt_status,added=B['record_verified_recovery_receipts'](dist,day,before,saved,now)
+            result['crossRunIntegrity'].update(newReceiptFields=added,receiptInputStatus=receipt_status)
+        result['crossRunIntegrity']['after']=audit(receipts,receipt_status,saved.get('matches',[]),now) if readback_status=='ok' else {'status':'canonical_unavailable','reviewOnly':True}
+    else:
+        # Dry runs must describe the actual persisted board, not the proposal.
+        result['crossRunIntegrity']['after']=audit(receipts,receipt_status,before['matches'],now)
     return result
 
 def recent_dates(now):
