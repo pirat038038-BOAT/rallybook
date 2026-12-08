@@ -1095,3 +1095,30 @@ assert alt_prices['tennis_import_rows'](alt_doc,alt_doc['date'],fields,alt_profi
 duplicate=copy.deepcopy(alt_doc);duplicate['matches'].append(copy.deepcopy(alt_row))
 assert alt_prices['tennis_import_rows'](duplicate,alt_doc['date'],fields,alt_profiles)==[]
 print('Passed alternate collector exact full-name expansion, reverse orientation, archive identity and conflict guards.')
+
+# New alternate provider lane requires exact four-member evidence and draw.
+double_doc=copy.deepcopy(alt_doc)
+double_doc['matches'][0][10]='doubles'
+double_doc['matches'][0][15]='women'
+double_doc['matches'][0][3:5]=['doubles-team/alpha/bravo','doubles-team/charlie/delta']
+double_doc['events']['event']={'title':'W15 Gurugram WD','gender':'women'}
+for key,slugs in zip(double_doc['matches'][0][3:5],(('alpha','bravo'),('charlie','delta'))):
+    double_doc['players'][key]={'url':'https://www.tennisexplorer.com/'+key+'/',
+        'name':' / '.join(slug.title()+' P.' for slug in slugs),
+        'members':[{'url':'https://www.tennisexplorer.com/player/'+slug+'/','name':slug.title()+' Player'} for slug in slugs]}
+# Use only this fixture's evidence, not the earlier abbreviated singles profiles.
+double_doc['players']={k:v for k,v in double_doc['players'].items() if k.startswith('doubles-team/')}
+drows=alt_prices['tennis_import_rows'](double_doc,double_doc['date'],fields)
+assert drows[0].get('_tennisFullDoubles')
+assert drows[0]['a']=='Alpha P. / Bravo P.'
+offer={'id':'888','league':'W15 Gurugram WD','home':'Player Delta / Player Charlie','away':'Player Bravo / Player Alpha','kickoff_utc':'2026-12-03T01:00:00Z'}
+index=alt_prices['mapping_index'](drows,'tennis')
+bound=alt_prices['smart_bind'](offer,index,'tennis')
+assert bound and bound['_movioddsReversed'] and bound['archiveA']==double_doc['players']['doubles-team/alpha/bravo']['url']
+for changes in ({'home':'Player Alpha/Player Charlie'}, {'home':'Delta/Charlie'}, {'league':'W15 Gurugram MD'}, {'kickoff_utc':'2026-12-03T01:01:00Z'}, {'gender':'men'}):
+    assert alt_prices['smart_bind']({**offer,**changes},index,'tennis') is None
+assert alt_prices['smart_bind'](offer,alt_prices['mapping_index'](drows+[dict(drows[0],id='te-701')],'tennis'),'tennis') is None
+broken=copy.deepcopy(double_doc)
+broken['players']['doubles-team/alpha/bravo']['members'][0]['url']='https://www.tennisexplorer.com/player/other/'
+assert not alt_prices['tennis_import_rows'](broken,broken['date'],fields)[0].get('_tennisFullDoubles')
+print('Passed alternate doubles full-member identity, partner/side reversal and ambiguity guards.')
