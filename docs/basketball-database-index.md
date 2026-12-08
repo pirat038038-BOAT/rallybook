@@ -43,7 +43,7 @@ in its GitHub job summary. This does not publish or retain SQLite files between
 runner executions. A persistent private database and web API are not yet wired.
 No additional schedule or provider calls are introduced.
 
-## Team form (schema 3)
+## Team form (schema 4)
 
 Rebuild the local SQLite index before using the read-only query:
 
@@ -62,7 +62,7 @@ need further reconciliation. No API requests are made.
 
 ## Scoped identities and period statistics
 
-The schema 3 index stores deterministic SHA-256 team IDs based on exact
+The schema 4 index stores deterministic SHA-256 team IDs based on exact
 (name, competition, country, gender) tuples. Incomplete scopes are not assigned
 IDs. These are internal scoped IDs, not provider IDs or a global club registry.
 Changes in names or scopes require a future alias/identity review.
@@ -75,3 +75,21 @@ Only explicit ESPN format verification or coherent, evidence-backed API quarter
 sums qualify; men's college two-half games never receive fabricated quarters.
 A/B does not establish home/away and neutral venues are not inferred.
 Cross-date duplicate match IDs within the selected query are excluded.
+
+## Season directory and observed results
+
+Season records are accepted only from an ESPN basketball context whose feed,
+season year, source game URL, team IDs and table key agree with the canonical
+match. Calendar year is never substituted for a missing season. Other providers
+and unbound contexts remain unclassified.
+
+The `season_directory` view lists available observed seasons; the
+`observed_season_results` view aggregates played, wins, losses, win percentage,
+points for and points against. It is not an official league table, does not
+infer regular-season/playoff membership, and is not a historical snapshot of
+the official standings. Only retained eligible games are counted.
+
+Append `--season-feed basketball/nba --season-year 2027` to the team query to
+filter its existing form, H2H and period windows. Use the actual source season
+year displayed in the directory. Home/away still needs separately verified
+venue evidence; side A/B is not a home/away label.
