@@ -456,6 +456,39 @@ with _patch.object(preflight_globals['subprocess'],'run',side_effect=fail_git):
  try:M['reservation_preflight'](ROOT)
  except subprocess.CalledProcessError as exc:assert exc.preflightStage=='index_clean'
  else:raise AssertionError('preflight accepted failed index')
+# Simulate a shallow runner whose first fetch does not expose ancestry.
+# Only the fixed, bounded deepen is permitted and a second ancestry check
+# must pass before merging. Full clones and changed remote heads fail closed.
+def exercise_shallow_preflight(shallow,second_ancestor=True,changed=False):
+ calls=[];local='a'*40;target='b'*40;head=local;checks=0;fetches=0
+ def git_mock(args,**kwargs):
+  nonlocal head,checks,fetches
+  cmd=tuple(args[1:]);calls.append(cmd);out=''
+  if cmd==('rev-parse','HEAD'):out=head
+  elif cmd==('ls-remote','--exit-code','origin','refs/heads/main'):out=target+' refs/heads/main'
+  elif cmd[0]=='fetch':fetches+=1
+  elif cmd==('rev-parse','FETCH_HEAD'):out='c'*40 if changed and fetches==2 else target
+  elif cmd==('rev-parse','--is-shallow-repository'):out='true' if shallow else 'false'
+  elif cmd[0]=='merge-base':
+   checks+=1
+   if checks==1 or not second_ancestor:raise subprocess.CalledProcessError(1,args)
+  elif cmd[0]=='merge':head=target
+  return subprocess.CompletedProcess(args,0,stdout=out,stderr='')
+ with _patch.object(preflight_globals['subprocess'],'run',side_effect=git_mock):
+  if shallow and second_ancestor and not changed:
+   assert M['reservation_preflight'](ROOT)=='fast_forwarded'
+   assert head==target and checks==2
+  else:
+   try:M['reservation_preflight'](ROOT)
+   except (subprocess.CalledProcessError,RuntimeError) as exc:
+    assert exc.preflightStage==('main_changed_during_deepen' if changed else 'ancestor_check')
+   else:raise AssertionError('unproven ancestry accepted')
+   assert head==local and not any(c[0]=='merge' for c in calls)
+ assert sum(c[0]=='fetch' and '--deepen=64' in c for c in calls)==int(shallow)
+exercise_shallow_preflight(True)
+exercise_shallow_preflight(False)
+exercise_shallow_preflight(True,False)
+exercise_shallow_preflight(True,changed=True)
 print('PASS API-Sports reservation fast-forward before quota planning; dirty overlap and divergence fail closed')
 
 # Extended calendar denials are recorded only for actual requests and distinct
