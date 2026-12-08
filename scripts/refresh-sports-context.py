@@ -98,7 +98,7 @@ def odds_page(body,sport,day,url,checked,rejected=None,price_audit=None):
       # the row already passed the volleyball-specific identity validator.
       row['priceQuotes']=S['badminton_board_quotes'](m,row,url,checked,audit,sport='volleyball')
      else:row['priceQuotes']=C['score24_quotes'](m,url,checked)
-     if sport in ('badminton','volleyball'):
+     if sport in ('badminton','volleyball','basketball'):
       ident=row['id']
       if ident in conflicts:raise ValueError('Conflicting '+sport+' odds-board fixture ID')
       if ident in accepted and accepted[ident]!=row:
@@ -107,7 +107,7 @@ def odds_page(body,sport,day,url,checked,rejected=None,price_audit=None):
       accepted[ident]=row;audits[ident]=audit
      else:wanted.append(row)
     except (ValueError,TypeError,KeyError,IndexError,AttributeError) as exc:
-     if sport not in ('badminton','volleyball') or rejected is None:raise
+     if sport not in ('badminton','volleyball','basketball') or rejected is None:raise
      rejected.append({'id':str(m.get('id','')) if isinstance(m,dict) else '', 'error':str(exc)})
   if sport in ('badminton','volleyball') and price_audit is not None:
    for ident in accepted:
@@ -115,7 +115,7 @@ def odds_page(body,sport,day,url,checked,rejected=None,price_audit=None):
    price_audit['acceptedFixtures']=len(accepted)
    price_audit['conflictingFixtureIds']=len(conflicts)
    price_audit['policy']='accepted_odds_board_rows_only_no_inferred_prices'
-  return list(accepted.values()) if sport in ('badminton','volleyball') else wanted
+  return list(accepted.values()) if sport in ('badminton','volleyball','basketball') else wanted
  raise ValueError('Requested odds sport/day not confirmed')
 def standings_page(body,sport,slug,url,checked):
  for q in queries(body):
