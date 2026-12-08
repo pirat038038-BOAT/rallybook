@@ -27,3 +27,35 @@ for(const ncaa of [legacyNCAA,{...legacyNCAA,periodScoreBasis:'provider_slots_un
 const women=render({...doc,matches:[{...legacyNCAA,leagueId:'423',periodScoreBasis:'provider_reported_slots'}]},date);
 assert(women.includes('Q4 20:15')&&women.includes('H1 40:30'));
 console.log('PASS: NCAA men legacy/new raw slots are not labeled verified quarters or halves; women unaffected');
+
+const recoveryHealth=c.window.RallybookSports.apiBasketballRecoveryHealth;
+const health={schema:1,sport:'basketball',scope:'three_bangkok_dates_completed_result_fields',checkedAt:'2026-12-01T04:00:00Z',lastStoredSourceObservationAt:'2026-12-01T03:00:00Z',activeAlertCount:1,newAlertCount:0,days:[{date:'2026-11-29',canonicalStatus:'ok',completedRows:10,completeRows:8,trackedFields:4,reviewFields:1,conflictCount:1},{date:'2026-11-30',canonicalStatus:'ok',completedRows:0,completeRows:0,trackedFields:0,reviewFields:0,conflictCount:0},{date:'2026-12-01',canonicalStatus:'missing',completedRows:null,completeRows:null,trackedFields:null,reviewFields:null,conflictCount:null}]};
+const now=Date.parse('2026-12-01T05:00:00Z'),h=recoveryHealth(health,date,now);
+assert(h.includes('80.00%')&&h.includes('ยังไม่วัด')&&h.includes('แจ้งเตือนค้าง 1')&&h.includes('aria-current="date"'));
+// Match a whole rendered percentage, not the suffix of 80.00%.
+assert(!h.includes('> 0.00%</td>'));
+assert.equal((h.match(/<td>ยังไม่วัด<\/td>/g)||[]).length,2);
+const zeroHealth={...health,days:[{...health.days[0],completeRows:0},...health.days.slice(1)]};
+assert(recoveryHealth(zeroHealth,date,now).includes('> 0.00%</td>'));
+assert(recoveryHealth(health,date,now+4*3600000).includes('เก่าเกิน 3 ชั่วโมง'));
+assert.equal(recoveryHealth({...health,checkedAt:'2026-12-02T00:00:00Z'},date,now),'');
+assert.equal(recoveryHealth({...health,days:[health.days[0],health.days[0],health.days[2]]},date,now),'');
+assert(!recoveryHealth({...health,days:[{...health.days[0],completeRows:11},...health.days.slice(1)]},date,now).includes('110.00%'));
+console.log('PASS: basketball recovery dashboard, validated denominators, unknown and stale states');
+
+const trend=c.window.RallybookSports.apiBasketballCoverageTrend;
+const trendDoc={schema:1,sport:'basketball',scope:'same_day_completed_result_fields',checkedAt:'2026-12-01T04:00:00Z',points:[
+ {date:'2026-11-30',observedAt:'2026-11-30T16:00:00Z',completedRows:10,completeRows:7},
+ {date:'2026-12-01',observedAt:'2026-12-01T03:00:00Z',completedRows:10,completeRows:8},
+ {date:'2026-12-01',observedAt:'2026-12-01T04:00:00Z',completedRows:20,completeRows:19},
+ {date:'2026-12-01',observedAt:'2026-12-01T04:30:00Z',completedRows:30,completeRows:30}]};
+assert(trend(trendDoc,'hourly',now).includes('80.00%'));
+assert(trend(trendDoc,'hourly',now).includes('ยังไม่วัด'));
+assert(trend(trendDoc,'daily',now).includes('95.00%'));
+assert(!trend(trendDoc,'daily',now).includes('80.00%'));
+assert(trend(trendDoc,'weekly',now).includes('26 / 30'));
+assert(trend(trendDoc,'weekly',now).includes('86.67%'));
+assert(trend(trendDoc,'monthly',now).includes('19 / 20'));
+assert(!trend(trendDoc,'monthly',now).includes('27 / 30'));
+assert.equal(trend({...trendDoc,checkedAt:'2026-12-02T00:00:00Z'},'daily',now),'');
+console.log('PASS: basketball actual observation trends, missing hours, daily deduplication and weighted period aggregation');

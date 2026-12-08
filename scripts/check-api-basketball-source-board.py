@@ -456,6 +456,68 @@ class SourceBoard(unittest.TestCase):
    self.assertEqual(result['resultCompleteness']['completePct'],100.0)
    p.unlink()
    self.assertEqual(B['publish'](d,[],DAY,STAMP)['resultCompleteness']['status'],'canonical_unavailable')
+ def test_basketball_coverage_history_actual_observations(self):
+  history=runpy.run_path(str(ROOT/'scripts/report-basketball-recovery-health.py'))['coverage_history']
+  summary={'days':[{'date':DAY,'canonicalStatus':'ok','completedRows':10,'completeRows':8}]}
+  first=history(None,summary,STAMP)
+  self.assertEqual(len(first['points']),1)
+  self.assertEqual(first['points'][0]['date'],DAY)
+  self.assertEqual(first['points'][0]['completeRows'],8)
+  later=STAMP+dt.timedelta(minutes=15)
+  second=history(first,{'days':[{'date':DAY,'canonicalStatus':'ok','completedRows':20,'completeRows':19}]},later)
+  self.assertEqual(len(second['points']),1)
+  self.assertEqual(second['points'][0]['completeRows'],19)
+  self.assertEqual(second['points'][0]['observedAt'],later.isoformat())
+  gap=history(second,{'days':[]},later+dt.timedelta(hours=2))
+  self.assertEqual(len(gap['points']),2)
+  self.assertIsNone(gap['points'][-1]['completedRows'])
+  self.assertIsNone(gap['points'][-1]['completeRows'])
+  next_day=history(gap,{'days':[{'date':DAY,'canonicalStatus':'ok','completedRows':999,'completeRows':999},{'date':'2026-12-02','canonicalStatus':'ok','completedRows':5,'completeRows':3}]},STAMP+dt.timedelta(days=1))
+  self.assertEqual(len(next_day['points']),3)
+  self.assertEqual(next_day['points'][-1]['completedRows'],5)
+  self.assertEqual(next_day['points'][-1]['date'],'2026-12-02')
+  expired=history(next_day,{'days':[]},STAMP+dt.timedelta(days=32))
+  self.assertEqual(len(expired['points']),1)
+  self.assertIsNone(expired['points'][0]['completeRows'])
+  invalid={**first,'points':[{'observedAt':STAMP.isoformat(),'date':'2026-11-30','completedRows':999,'completeRows':999},{'observedAt':(STAMP+dt.timedelta(hours=1)).isoformat(),'date':DAY,'completedRows':5,'completeRows':5}]}
+  self.assertEqual(history(invalid,summary,STAMP)['points'],first['points'])
+ def test_actionable_recovery_health_alerts(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   root=pathlib.Path(tmp);d=root/'dist';p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   g=G['game']();g['teams']['home']['id']=1;g['teams']['away']['id']=2
+   B['M']['save'](p,G['board']())
+   B['publish'](d,[g],DAY,STAMP)
+   monitor=runpy.run_path(str(ROOT/'scripts/report-basketball-recovery-health.py'))['build']
+   now=STAMP+dt.timedelta(hours=1)
+   first=monitor(root,now,False)
+   self.assertEqual(first['activeAlerts'],{})
+   self.assertEqual(first['days'][DAY]['trackedFields'],4)
+   board=B['M']['read'](p,{});row=board['matches'][0];row.pop('halfScores')
+   B['M']['save'](p,board)
+   report={'sports':{'basketball':{'mode':'approved_supplement','attemptedAt':now.isoformat(),'status':'failed','sourceBoard':{'recoveryVerification':{'status':'canonical_readback_failed'}}}}}
+   B['M']['save'](root/'data'/'api-sports-extra-probe-report.json',report)
+   first=monitor(root,now,False)
+   expected={'recovered_field_integrity_review|'+DAY,'collector_failed|collector','canonical_readback_failed|collector:sourceBoard'}
+   self.assertEqual(set(first['newAlertKeys']),expected)
+   self.assertEqual(set(first['activeAlerts']),expected)
+   public=B['M']['read'](d/'basketball-api'/'recovery-health.json.gz',{})
+   self.assertEqual(public['activeAlertCount'],3)
+   self.assertEqual(public['days'][-1]['reviewFields'],1)
+   self.assertEqual(set(public),{'schema','sport','checkedAt','lastStoredSourceObservationAt','activeAlertCount','newAlertCount','days','scope'})
+   self.assertNotIn('canonicalId',str(public))
+   self.assertNotIn('sourceMatchId',str(public))
+   self.assertNotIn('collector_failed',str(public))
+   now+=dt.timedelta(minutes=1)
+   self.assertEqual(monitor(root,now,False)['newAlertKeys'],[])
+   # A private probe never produces a provider failure warning.
+   report['sports']['basketball']['mode']='private_probe'
+   B['M']['save'](root/'data'/'api-sports-extra-probe-report.json',report)
+   self.assertEqual(set(monitor(root,now,False)['activeAlerts']),{'recovered_field_integrity_review|'+DAY})
+   # Malformed state is retained for inspection.
+   state=root/'data'/'basketball-recovery-health.json';state.write_text('{bad')
+   out=monitor(root,now,False)
+   self.assertIn('monitor_state_unavailable|monitor',out['activeAlerts'])
+   self.assertEqual(state.read_text(),'{bad')
  def test_cross_run_recovery_receipts(self):
   with tempfile.TemporaryDirectory() as tmp:
    d=pathlib.Path(tmp)/'dist';p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
