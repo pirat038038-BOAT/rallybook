@@ -134,3 +134,16 @@ assert(M.freeSourceEvidenceHtml(liveEvidence,liveAt-86400000).includes('ยั�
 assert(M.rankingHealthHtml(null,{},liveAt).includes('47966295934'));
 assert(M.rankingHealthHtml({...health,status:'not_configured',storedObservations:0},idx,liveAt).includes('ยังไม่มีไฟล์อันดับที่ได้รับอนุญาต'));
 console.log('PASS: historical live diagnostic evidence distinct from ranking/source health');
+
+const unifiedEvidence={schema:1,scope:'historical_unified_view_only',checkedAt:'2026-12-08T15:14:51.885856+00:00',earliestVisibleDate:'1990-01-01',latestVisibleDate:'2025-05-05',selectedViewDate:'2025-05-05',dateOptions:1801,accepted:25,rejected:0,categoryCounts:{MS:25,WS:0,MD:0,WD:0,XD:0},requestsAttempted:1,officialBwf:false,publicationEnabled:false,publishedDate:null,runId:48091151412};
+const unifiedAt=Date.parse('2026-12-08T15:15:00Z');
+const unifiedHtml=M.unifiedSourceEvidenceHtml(unifiedEvidence,unifiedAt);
+assert(unifiedHtml.includes('582 วัน')&&unifiedHtml.includes('1990-01-01')&&unifiedHtml.includes('48091151412'));
+assert(unifiedHtml.includes('MS 25')&&unifiedHtml.includes('WS 0')&&unifiedHtml.includes('ไม่ใช้เติม BWF Ranking A/B'));
+assert(M.unifiedSourceEvidenceHtml({...unifiedEvidence,accepted:26},unifiedAt).includes('ยังไม่มีหลักฐาน'));
+assert(M.unifiedSourceEvidenceHtml({...unifiedEvidence,latestVisibleDate:'2026-12-09'},unifiedAt).includes('ยังไม่มีหลักฐาน'));
+assert(M.unifiedSourceEvidenceHtml({...unifiedEvidence,officialBwf:true},unifiedAt).includes('ยังไม่มีหลักฐาน'));
+assert(M.unifiedSourceEvidenceHtml(unifiedEvidence,unifiedAt-86400000).includes('ยังไม่มีหลักฐาน'));
+assert(M.rankingHealthHtml(null,{},unifiedAt).includes('582 วัน'));
+assert(M.rankingHealthHtml(health,idx,unifiedAt).includes('582 วัน'));
+console.log('PASS: historical Unified Rankings source evidence, age, count reconciliation and separate official rank status');
