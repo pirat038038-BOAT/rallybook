@@ -1664,3 +1664,37 @@ collector_code=(ROOT/'scripts/refresh-market-odds.py').read_text()
 assert '+active_recovery_priority(recovery_hints,old,row,day,today,now)' in collector_code
 assert "active_recovery_hints(read(D/'odds-history/update-health.json'),today,now)" in collector_code
 print('PASS: current active audit hints rank only eligible missing fixtures; conflicts, stale reports and provider failures cannot boost priority.')
+
+# Zero offers are temporary; separate alternate-source advisory actions
+# without converting a candidate into an accepted link or a price.
+zero_actions=R['tennis_zero_offer_actions']
+zprimary={'byCategory':{'singles':{'source_reports_zero':ids('te-1','te-2','te-3','te-4','te-5','te-6','te-7','te-8','te-9','te-10'),
+                                     'identity_rejected':ids('te-10','te-11')}}}
+zalternate={'groups':{'no_verified_alternate_link':ids('te-1','te-2','te-3'),
+                       'unconfirmed_or_duplicate_fixture_start':ids('te-4'),
+                       'verified_link_missing_fresh_archive_pair':ids('te-5'),
+                       'ambiguous_alternate_link':ids('te-6'),
+                       'no_recent_alternate_board':ids('te-7'),
+                       'alternate_link_evidence_mismatch':ids('te-6')}}
+zreview={'groups':{'competition_review_required':ids('te-1'),
+                    'no_review_candidate':ids('te-2','te-3','te-4','te-5','te-6'),
+                    'no_recent_review_board':ids('te-7')}}
+zscope={'byScope':{'active':ids('te-1','te-2','te-4','te-5','te-6','te-7','te-9','te-10','te-11'),
+                    'terminal':ids('te-3'),'status_review':ids('te-8')}}
+z=zero_actions(zprimary,zalternate,zreview,zscope)
+assert z['matches']==9
+assert z['actions']=={
+    'competition_review_required':{'matches':1,'matchIds':['te-1']},
+    'no_current_alternate_candidate':{'matches':1,'matchIds':['te-2']},
+    'retain_terminal_history':{'matches':1,'matchIds':['te-3']},
+    'verify_fixture_start':{'matches':1,'matchIds':['te-4']},
+    'inspect_verified_alternate_archive':{'matches':1,'matchIds':['te-5']},
+    'review_conflicting_evidence':{'matches':1,'matchIds':['te-6']},
+    'insufficient_alternate_evidence':{'matches':2,'matchIds':['te-7','te-9']},
+    'verify_fixture_status':{'matches':1,'matchIds':['te-8']}}
+assert sum(v['matches'] for v in z['byScope'].values())==9
+assert zero_actions({},zalternate,zreview,zscope)['actions']=={}
+assert zero_actions({'byCategory':{'a':{'source_reports_zero':ids('te-1')}}},{},{},{})['actions']=={
+    'verify_fixture_status':{'matches':1,'matchIds':['te-1']}}
+assert "tennis_zero_offer_actions(tennis_report['sourceGapAudit'],tennis_report['alternateSourceAudit'],tennis_report['alternateReviewEvidence'],tennis_report['recoveryStatusScope'])" in report_code
+print('PASS: exact primary zero-offer IDs partition into advisory recovery actions without implying alternate availability.')

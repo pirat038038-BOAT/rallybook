@@ -359,6 +359,43 @@ def tennis_recovery_status_scope(fixture,missing_ids,queue):
          'byLane':{k:pack(v) for k,v in sorted(by_lane.items())},
          'basis':'Diagnostic scope from current daily fixture status only; no change to daily denominator, collector eligibility or provider backoff. Active status alone is not permission to fetch.'}
 
+def tennis_zero_offer_actions(primary,alternate,review,scope):
+ # A recent explicit zero from the primary source is a temporary condition.
+ # Separate active alternative-source opportunities from identity review and
+ # terminal history. Never approve a mapping or authorize a source request.
+ def index(groups):
+  out={}
+  for reason,entry in groups:
+   if not isinstance(entry,dict) or not isinstance(entry.get('matchIds'),list):continue
+   for mid in entry['matchIds']:
+    if valid_id(mid):out.setdefault(mid,set()).add(reason)
+  return out
+ p=index((reason,entry) for group in primary.get('byCategory',{}).values() for reason,entry in group.items())
+ a=index(alternate.get('groups',{}).items())
+ r=index(review.get('groups',{}).items())
+ s=index(scope.get('byScope',{}).items())
+ zero={mid for mid,reasons in p.items() if reasons=={'source_reports_zero'}}
+ groups={};by_scope={}
+ def one(values):
+  return next(iter(values)) if len(values)==1 else 'conflicting' if values else 'unknown'
+ for mid in sorted(zero,key=str):
+  status=one(s.get(mid,set()));backup=one(a.get(mid,set()));detail=one(r.get(mid,set()))
+  if status=='terminal':action='retain_terminal_history'
+  elif status!='active':action='verify_fixture_status'
+  elif backup=='conflicting' or detail=='conflicting':action='review_conflicting_evidence'
+  elif backup=='unconfirmed_or_duplicate_fixture_start':action='verify_fixture_start'
+  elif backup=='verified_link_missing_fresh_archive_pair':action='inspect_verified_alternate_archive'
+  elif backup in ('ambiguous_alternate_link','alternate_link_evidence_mismatch'):action='review_alternate_link'
+  elif backup=='no_verified_alternate_link' and detail in ('competition_review_required','identity_review_required','kickoff_review_required','multiple_review_candidates','other_review_required'):action=detail
+  elif backup=='no_verified_alternate_link' and detail=='no_review_candidate':action='no_current_alternate_candidate'
+  else:action='insufficient_alternate_evidence'
+  groups.setdefault(action,[]).append(mid)
+  by_scope.setdefault(status,[]).append(mid)
+ def pack(values):
+  return {k:{'matches':len(v),'matchIds':v} for k,v in sorted(values.items())}
+ return {'matches':len(zero),'actions':pack(groups),'byScope':pack(by_scope),
+         'basis':'Current unambiguous primary zero-offer evidence only; advisory alternate recovery classification, not confirmed availability or permission to fetch.'}
+
 def recovery_comparison(previous,current):
  old=set(previous.get('fixtureIds',[]));new=set(current.get('fixtureIds',[]))
  common=old&new
@@ -744,6 +781,7 @@ def build():
  tennis_report['sourceGapAudit']=tennis_source_gap_audit(tennis_report['winnerAudit']['recoveryMatchIds'],day,now,{**report['tennisAttempt'],'recentWinnerFixtureOutcomes':tennis.get('recentWinnerFixtureOutcomes',{})})
  tennis_report['combinedGapQueue']=tennis_combined_gap_queue(tennis_report['winnerAudit']['recoveryMatchIds'],tennis_report['sourceGapAudit'],tennis_report['alternateSourceAudit'],tennis_report['alternateReviewEvidence'])
  tennis_report['recoveryStatusScope']=tennis_recovery_status_scope(tennis_fixture,tennis_report['winnerAudit']['recoveryMatchIds'],tennis_report['combinedGapQueue'])
+ tennis_report['zeroOfferActions']=tennis_zero_offer_actions(tennis_report['sourceGapAudit'],tennis_report['alternateSourceAudit'],tennis_report['alternateReviewEvidence'],tennis_report['recoveryStatusScope'])
  p=D/'odds-history/update-health.json';p.parent.mkdir(parents=True,exist_ok=True);tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':'))+'\n');tmp.replace(p)
  print(json.dumps(report,ensure_ascii=False),flush=True)
  return report
