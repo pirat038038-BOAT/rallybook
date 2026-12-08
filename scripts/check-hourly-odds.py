@@ -1410,7 +1410,7 @@ audit_day='2026-11-27'
 audit_batch={'lastAttemptAt':'2026-11-27T11:45:00+07:00','finishedAt':'2026-11-27T12:00:00+07:00',
  'audit':{'winnerFixtureOutcomes':{
  'te-1':{'outcome':'source_reports_zero','category':'women-doubles','checkedAt':fresh_stamp},
- 'te-2':{'outcome':'identity_rejected','category':'men-singles','checkedAt':fresh_stamp},
+ 'te-2':{'outcome':'identity_rejected','category':'men-singles','checkedAt':fresh_stamp,'identityReason':'scoreboard_missing'},
  'te-3':{'outcome':'complete_ab','category':'women-singles','checkedAt':fresh_stamp},
  'te-4':{'outcome':'complete_ab','category':'women-singles','checkedAt':future_stamp},
  'te-5':{'outcome':'complete_ab','category':'women-singles','checkedAt':old_stamp},
@@ -1428,3 +1428,17 @@ for when,which in ((now+dt.timedelta(hours=2),audit_day),(now,'2026-11-28')):
 assert gap_audit(set(),audit_day,now,attempt)['reasonCounts']=={}
 assert gap_audit(missing,audit_day,now,{})['reasonCounts']=={'no_recent_fixture_attempt':6}
 print('PASS: exact same-date fresh source gap reconciliation, archive discrepancy and stale evidence guards.')
+
+# Work queues are exclusive diagnostic assignments; source zero is not a
+# promise that a backup exists, and a missing legacy detail map is not a batch.
+assert gap_report['identityRejectReasons']=={'scoreboard_missing':{'matches':1,'matchIds':['te-2']}}
+assert gap_report['recoveryLanes']=={
+ 'check_alternative_source':{'matches':1,'matchIds':['te-1']},
+ 'inspect_archive_pipeline':{'matches':1,'matchIds':['te-3']},
+ 'normal_retry':{'matches':3,'matchIds':['te-4','te-5','te-6']},
+ 'verify_fixture_identity':{'matches':1,'matchIds':['te-2']}}
+assert sum(v['matches'] for v in gap_report['recoveryLanes'].values())==len(missing)
+legacy={'lastHourlyAttemptByFixtureDate':{audit_day:{**audit_batch,'audit':{'attempted':6}}}}
+assert not gap_audit(missing,audit_day,now,legacy)['recentBatchAvailable']
+assert gap_audit(missing,audit_day,now,legacy)['recoveryLanes']['normal_retry']['matches']==6
+print('PASS: tennis gap work queues and scoreboard rejection diagnostics, legacy absence guards.')
