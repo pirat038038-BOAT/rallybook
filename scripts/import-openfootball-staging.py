@@ -12,7 +12,7 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 ROOT=Path(__file__).resolve().parents[1]
 FILES=("de.1","en.1","en.2","es.1","fr.1","it.1","nl.1","pt.1")
 SEASON="2026-27"
-SUPPORTED_SEASONS=("2024-25","2025-26",SEASON)
+SUPPORTED_SEASONS=("2022-23","2023-24","2024-25","2025-26",SEASON)
 
 def season_bounds(season):
     if season not in SUPPORTED_SEASONS:raise ValueError("unsupported season")
