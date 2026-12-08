@@ -1,14 +1,14 @@
 """One explicitly observed public profile, aggregate-only structural evidence."""
 import argparse,datetime as dt,json,re,urllib.request,urllib.error
 from html.parser import HTMLParser
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit,urljoin
 SOURCE='https://badmintok.my/players/kunlavut-vitidsarn-64032'
 CAP=4_000_000
 SECTIONS={'pairs','form','world ranking','head-to-heads','record by season','latest matches'}
 class Page(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.skip=0;self.heading=None;self.parts=[];self.h1=[];self.sections=set();self.official=set();self.title=None;self.titles=[];self.visible=[];self.tables=[];self.table=None;self.row=None;self.cell=None;self.depth=0;self.section=None;self.tableSection=None;self.scopedTables=[]
+        self.skip=0;self.heading=None;self.parts=[];self.h1=[];self.sections=set();self.official=set();self.title=None;self.titles=[];self.visible=[];self.tables=[];self.table=None;self.row=None;self.cell=None;self.depth=0;self.section=None;self.tableSection=None;self.scopedTables=[];self.scopedLinks=[];self.activeLink=None
     def handle_starttag(self,tag,attrs):
         if tag in ('script','style','noscript'):self.skip+=1
         if self.skip:return
@@ -20,6 +20,7 @@ class Page(HTMLParser):
         if tag in ('h1','h2','h3'):self.heading=tag;self.parts=[]
         elif tag=='title':self.title=[]
         elif tag=='a':
+            if self.section=='latest matches':self.activeLink=(dict(attrs).get('href'),[])
             try:
                 u=urlsplit(dict(attrs).get('href') or '')
                 if u.scheme=='https' and u.hostname in ('bwfbadminton.com','www.bwfbadminton.com','bwf.sport') and not(u.username or u.password or u.port or u.query or u.fragment):
@@ -29,12 +30,15 @@ class Page(HTMLParser):
     def handle_data(self,data):
         if not self.skip:
             if self.heading:self.parts.append(data)
+            if self.activeLink is not None:self.activeLink[1].append(data)
             if self.cell is not None:self.cell.append(data)
             if self.title is not None:self.title.append(data)
             else:self.visible.append(data)
     def handle_endtag(self,tag):
         if tag in ('script','style','noscript') and self.skip:self.skip-=1;return
         if self.skip:return
+        if tag=='a' and self.activeLink is not None:
+            href,parts=self.activeLink;self.scopedLinks.append((href,' '.join(' '.join(parts).split())));self.activeLink=None
         if tag=='title' and self.title is not None:
             self.titles.append(' '.join(' '.join(self.title).split()).casefold());self.title=None
         if self.depth==1 and tag in ('td','th') and self.cell is not None:
@@ -106,6 +110,25 @@ def match_table_summary(scoped,today):
     total=sum(t['accepted'] for t in summaries)
     return dict(status='unbound_match_candidates_observed' if total else 'match_columns_not_confirmed',
                 tables=len(tables),accepted=total,rejected=sum(t['rejected'] for t in summaries),tableEvidence=summaries)
+def match_link_summary(links):
+    # Do not guess endpoints or follow any link. Only count explicit same-origin paths.
+    counts={k:0 for k in ('match','tournament','player','other_same_origin','fragment_or_query','external_or_invalid')}
+    distinct={k:set() for k in ('match','tournament','player')}
+    for href,label in links:
+        try:
+            u=urlsplit(urljoin(SOURCE,href or ''))
+            if not href or u.scheme!='https' or u.hostname!='badmintok.my' or u.port or u.username or u.password:
+                counts['external_or_invalid']+=1;continue
+            if u.query or u.fragment:counts['fragment_or_query']+=1;continue
+            m=re.fullmatch(r'/(matches|match|tournaments|tournament|players|player)/([A-Za-z0-9][A-Za-z0-9_-]{0,159})/?',u.path)
+            if not m:counts['other_same_origin']+=1;continue
+            kind={'matches':'match','match':'match','tournaments':'tournament','tournament':'tournament','players':'player','player':'player'}[m[1]]
+            counts[kind]+=1
+            distinct[kind].add(u.path.rstrip('/'))
+        except (ValueError,TypeError):counts['external_or_invalid']+=1
+    return dict(status='scoped_links_observed' if links else 'no_scoped_links',linksObserved=len(links),
+                linkCounts=counts,distinctPathCounts={k:len(v) for k,v in distinct.items()},
+                matchIdentityVerified=False,requestsFollowed=0)
 def inspect(html,today=None,*,private_rows=False):
     if len(html.encode())>CAP:raise ValueError('size_limit')
     p=Page();p.feed(html);p.close()
@@ -122,7 +145,7 @@ def inspect(html,today=None,*,private_rows=False):
     return dict(status='profile_structure_observed' if confirmed else 'profile_heading_not_confirmed',
                 expectedHeadingMatched=matched,expectedTitleMatched=title_matched,expectedNarrativeMatched=narrative_matched,
                 headingCount=len(p.h1),profileEvidenceBasis='exact_heading' if matched or heading_name_only else 'title_and_narrative_and_sections' if fallback and title_matched else 'compact_heading_and_narrative_and_sections' if fallback else None,
-                compactHeadingMatched=heading_compact_matched,seasonSummary=season_summary(p.tables,today or dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date(),private_rows=private_rows),seasonRowsBoundToProfile=False,matchRowsBoundToProfile=False,matchTableSummary=match_table_summary(p.scopedTables,today or dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()),sections={k:k in p.sections for k in sorted(SECTIONS)},
+                compactHeadingMatched=heading_compact_matched,seasonSummary=season_summary(p.tables,today or dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date(),private_rows=private_rows),seasonRowsBoundToProfile=False,matchRowsBoundToProfile=False,matchLinkSummary=match_link_summary(p.scopedLinks),matchTableSummary=match_table_summary(p.scopedTables,today or dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()),sections={k:k in p.sections for k in sorted(SECTIONS)},
                 officialProfileLinkCandidates=len(p.official),sourceNumericSuffixPresent=True,
                 bwfIdVerified=False,participantBindingVerified=False,publicationEnabled=False)
 def season_diagnostic_ok(r):
@@ -181,6 +204,13 @@ def self_test():
     assert not m['matchRowsBoundToProfile'] and 'Synthetic Opponent' not in json.dumps(m)
     assert inspect(match.replace('Latest matches','Other'))['matchTableSummary']['status']=='match_table_not_observed'
     assert inspect(match.replace('<th>Score</th>','<th>Unknown</th>'))['matchTableSummary']['accepted']==0
+    links='<h2>Latest matches</h2><a href="/matches/example-1">Synthetic match</a><a href="/matches/example-1">Repeat</a><a href="/tournaments/event-1">Event</a><a href="/players/player-1">Opponent</a><a href="https://external.invalid/matches/x">External</a><a href="/matches/example-2?token=secret">Query</a><h2>Other</h2><a href="/matches/not-scoped">Other</a>'
+    link_report=inspect(links)['matchLinkSummary']
+    assert link_report['linksObserved']==6 and link_report['linkCounts']['match']==2 and link_report['distinctPathCounts']['match']==1
+    assert link_report['linkCounts']['external_or_invalid']==1 and link_report['linkCounts']['fragment_or_query']==1
+    assert link_report['distinctPathCounts']['tournament']==1 and link_report['distinctPathCounts']['player']==1
+    assert not link_report['matchIdentityVerified'] and link_report['requestsFollowed']==0
+    assert 'example-1' not in json.dumps(link_report) and 'secret' not in json.dumps(link_report)
     print('PASS: exact sample profile heading, section evidence and no ID inference')
 if __name__=='__main__':
     p=argparse.ArgumentParser();g=p.add_mutually_exclusive_group(required=True)
