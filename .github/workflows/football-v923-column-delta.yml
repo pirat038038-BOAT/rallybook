@@ -1,0 +1,29 @@
+name: Football V9.23 column delta
+on:
+  pull_request:
+    paths:
+      - 'scripts/football-v923-column-delta.py'
+      - 'scripts/check-football-v923-column-delta.py'
+      - '.github/workflows/football-v923-column-delta.yml'
+permissions:
+  contents: read
+jobs:
+  retained-comparison:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/check-football-v923-column-delta.py
+      - uses: actions/checkout@v4
+        with:
+          ref: '5ab868a426a4ab766c077e7cd4acc78629f4ab4f'
+          path: baseline
+          persist-credentials: false
+          sparse-checkout: |
+            dist/sports-daily/football/2026-12-08.json.gz
+            dist/sports-detail/football/form/2026-12-08.json.gz
+          sparse-checkout-cone-mode: false
+      - run: python scripts/football-v923-column-delta.py --baseline baseline --date 2026-12-08
+      - run: python scripts/football-v913-column-audit.py --date 2026-12-08
