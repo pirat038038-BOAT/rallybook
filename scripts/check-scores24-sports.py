@@ -58,3 +58,36 @@ with patch('urllib.request.urlopen',return_value=io.BytesIO(wrapped.encode())):
 assert [r['id'] for r in rows]==['scores24-volleyball-'+str(second['id'])]
 assert report['status']=='partial' and report['conflictingSourceIds']==1 and len(report['rejected'])==3
 print('PASS malformed volleyball rows isolated, duplicate conflicts quarantined, valid adjacent rows retained')
+
+
+# Retained real basketball hydration: numbered quarters plus reported FT.
+q=json.loads((ROOT/'data/scores24-fixtures/basketball.json').read_text())
+g=q['state']['data']['data'][0]
+game=next(row for row in g['matches'] if row.get('isFinished') and row.get('resultScore')=='84:86')
+raw=game['resultScores']
+native=S['basketball_board_regulation']
+expected=([['20','26','25','13'],['25','16','23','22']],[[46,41],[38,45]])
+assert native(raw,'completed',[84,86],2,g['league'])==expected
+assert native(list(reversed(raw)),'completed',[84,86],2,g['league'])==expected
+assert native(raw+[raw[0]],'completed',[84,86],2,g['league'])==expected
+for bad in (raw[:-1],raw[1:],raw+[{'type':'1','value':'20:26'}],raw+[{'type':'5','value':'0:0'}],raw+[{'type':'HT','value':'46:41'}],None,[None]):
+ assert native(bad,'completed',[84,86],2,g['league']) is None
+assert native(raw,'completed',[84,85],2,g['league']) is None
+assert native(raw,'completed',[84,86],True,g['league']) is None
+assert native(raw,'live',[84,86],2,g['league']) is None
+assert native(raw,'completed',[84,86],2,{'name':'NCAA Men','slug':'ncaa'}) is None
+row=S['normalize'](game,g['league'],'basketball','2026-11-16T00:00:00+07:00')
+assert row['periodScores']==expected[0] and row['halfScores']==expected[1]
+assert row['fieldEvidence']['halfScores']['basis']=='explicit_numbered_regulation_and_final'
+assert row['fieldEvidence']['halfScores']['sourceMatchId']==row['id']
+print('PASS: real Scores24 basketball numbered regulation quarters, halftime sums and final reconciliation')
+
+# A scheduled canonical fixture in opposite order may be replaced by the final.
+opposite={**copy.deepcopy(row),'id':'espn-basketball-123','provider':'ESPN','source':'https://www.espn.com/test',
+ 'a':row['b'],'b':row['a'],'aId':row['bId'],'bId':row['aId'],'status':'scheduled','score':[None,None],
+ 'winner':None,'periodScores':[[],[]],'halfScores':None,'fieldEvidence':{},'sourceContexts':[]}
+merged=R['deduplicate']([opposite,row])
+assert len(merged)==1 and merged[0]['a']==row['b']
+assert merged[0]['halfScores']==[[41,46],[45,38]]
+assert merged[0]['fieldEvidence']['halfScores']['sourceSidesReversed'] is True
+assert row['halfScores']==expected[1]
