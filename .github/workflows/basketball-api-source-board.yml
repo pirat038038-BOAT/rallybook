@@ -46,6 +46,8 @@ jobs:
         with:
           node-version: '22'
       - run: python scripts/check-basketball-espn-coverage.py
+      - name: Install existing parser test dependency
+        run: python -m pip install --disable-pip-version-check lxml
       - run: python scripts/check-scores24-sports.py
       - run: python scripts/check-api-basketball-source-board.py
       - name: Report retained canonical basketball coverage (read-only)
