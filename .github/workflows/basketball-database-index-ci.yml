@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'scripts/build-basketball-database.py'
+      - 'scripts/archive-basketball-standings.py'
       - 'scripts/test-basketball-database-index.py'
       - 'scripts/query-basketball-team-form.py'
       - 'scripts/basketball-field-recovery.py'
@@ -28,6 +29,8 @@ jobs:
           python-version: '3.11'
       - name: Synthetic regression
         run: python scripts/test-basketball-database-index.py
+      - name: Standings archive synthetic regression
+        run: python scripts/archive-basketball-standings.py --self-test
       - name: Verify actual retained canonical boards
         shell: bash
         run: |
