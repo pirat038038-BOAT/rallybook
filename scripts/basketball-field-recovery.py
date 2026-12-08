@@ -41,6 +41,19 @@ def exact(a,b):
     if any(a.get(k) and b.get(k) and a[k]!=b[k] for k in ('gender','discipline')):return False
     return True
 
+def stale_same_source_observation(prior,row):
+    """Reject strictly older cached observations for the same exact fixture.
+    Fresh reschedules and newer explicit source corrections remain eligible.
+    """
+    if not exact(prior,row):return False
+    if prior.get('provider') not in ('ESPN','Scores24','AiScore','Betapilive'):return False
+    if any(not prior.get(k) or prior.get(k)!=row.get(k) for k in ('id','provider','source','aId','bId')):return False
+    if prior.get('aId')==prior.get('bId'):return False
+    if prior.get('status') not in ('completed','live','postponed','cancelled'):return False
+    if row.get('status') not in ('scheduled','unconfirmed','live'):return False
+    old=instant(prior.get('checkedAt'));new=instant(row.get('checkedAt'))
+    return bool(old and new and new<old)
+
 def retained_api_halves(target,source):
     """Preserve verified regulation halves through a subsequent canonical
     refresh. Do not infer a new observation time or change a final score.
