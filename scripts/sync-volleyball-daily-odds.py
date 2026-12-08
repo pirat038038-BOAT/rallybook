@@ -366,6 +366,7 @@ def main():
     except (OSError,ValueError):cev=None
     try:tvf=json.loads((ROOT/"data/volleyball-tvf-official-fixtures-20261205.json").read_text())
     except (OSError,ValueError):tvf=None
+    directory_snapshots={}
     for day in audit_days(now):
         date=day.isoformat()
         daily=ROOT/"dist/sports-daily/volleyball"/(date+".json.gz")
@@ -393,6 +394,16 @@ def main():
         try: tmp.replace(daily)
         finally: tmp.unlink(missing_ok=True)
         print(json.dumps({"date":date,**result,"archiveStatus":archive_status,"formStatus":form_status}),flush=True)
+        directory_snapshots[date]=doc
+    # The directory is observational only, separate from canonical fixtures.
+    # A failed optional directory write must not invalidate verified daily data.
+    try:
+        directory=runpy.run_path(str(ROOT/"scripts/volleyball-master-directory.py"))
+        report=directory["build"](directory_snapshots,now)
+        directory["save"](ROOT/"data/volleyball-master-directory.json",report)
+        print(json.dumps({"volleyballMasterDirectory":{"status":report["status"],"teamCount":report["teamCount"],"leagueCount":report["leagueCount"],"reviewRequiredTeamCount":report["reviewRequiredTeamCount"]}}),flush=True)
+    except (OSError,ValueError,TypeError,KeyError) as exc:
+        print(json.dumps({"volleyballMasterDirectory":{"status":"failed","reason":type(exc).__name__}}),flush=True)
 
 if __name__=="__main__":
     main()
