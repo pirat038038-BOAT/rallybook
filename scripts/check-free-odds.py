@@ -3622,3 +3622,34 @@ for sid,mid,h,a,x,y,league,competition,kick,gender in [
  assert not scoped_lookup([row],{**source,'home':'Different Person'})
  assert not M['resolve_board']([source,{**source,'id':sid+'-duplicate'}],[row],'tennis',{})[1]
 print('PASS: 16 retained tennis competition scopes, exact participants, reverse A/B, date, conflict and duplicate guards.')
+
+# Explicit tennis doubles category is enforced for raw and full-name paths.
+# Four independent full names can establish orientation, not a surname guess.
+for code,gender in [('MD','men'),('WD','women'),('XD','mixed')]:
+ source={'id':'td-'+code,'home':'Alpha Chen / Beta Wang','away':'Gamma Lee / Delta Kim',
+         'league':'Example Tennis '+code,'kickoff_utc':'2026-12-09T10:00:00Z'}
+ row={'id':'te-draw-'+code,'a':'Kim D. / Lee G.','b':'Wang B. / Chen A.',
+      'competition':source['league'],'start':source['kickoff_utc'],'gender':gender,'discipline':'doubles',
+      '_tennisFullDoubles':M['tennis_double_keys']('Kim Delta / Lee Gamma','Wang Beta / Chen Alpha')}
+ def td_lookup(rows,src=source):return M['resolve_board']([src],rows,'tennis',{})[1].get(src['id'])
+ hit=td_lookup([row])
+ assert hit and hit['_movioddsReversed'] and hit['_movioddsMappingMode']=='verified_full_doubles_partners',code
+ assert not td_lookup([{**row,'gender':'women' if gender!='women' else 'men'}])
+ assert not td_lookup([{**row,'discipline':'singles'}])
+ assert not td_lookup([{**row,'gender':''}])
+ assert not td_lookup([row],{**source,'discipline':'singles'})
+ assert not td_lookup([row],{**source,'gender':'women' if gender!='women' else 'men'})
+ assert not td_lookup([row],{**source,'home':'Chen / Wang','away':'Lee / Kim'})
+ assert not td_lookup([row,{**row,'id':'duplicate'}])
+ assert not td_lookup([{**row,'start':'2026-12-09T10:01:00Z'}])
+ raw={**row,'a':source['home'],'b':source['away']}
+ assert td_lookup([raw])
+ assert not td_lookup([{**raw,'gender':'women' if gender!='women' else 'men'}])
+ assert not td_lookup([{**raw,'discipline':'singles'}])
+ approval={'sport':'tennis','status':'approved','source':M['source_signature'](source),
+           'fixture':M['fixture_signature'](row),'matchId':row['id'],'reversed':True,
+           'evidence':['https://example.com/a','https://example.com/b'],'reviewedBy':'test',
+           'reviewedAt':'2026-12-08T10:00:00Z'}
+ assert M['approved_bind'](source,[row],{source['id']:approval},'tennis')
+ assert not M['approved_bind'](source,[{**row,'discipline':'singles'}],{source['id']:approval},'tennis')
+print('PASS tennis MD/WD/XD explicit category and four-member identity guards')
