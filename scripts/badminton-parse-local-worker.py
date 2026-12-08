@@ -124,10 +124,12 @@ def ranking_staging_probe(destination, *, opener=None):
         return dict(result,privateStaging=saved)
     return run
 
-def match_staging_probe(destination, *, opener=None):
+def match_staging_probe(destination, *, opener=None, metadata_destination=None):
     staging=runpy.run_path(str(ROOT/'badminton-parse-match-staging.py'))
+    metadata=runpy.run_path(str(ROOT/'badminton-parse-match-metadata.py')) if metadata_destination is not None else None
     def run(key,operation,code,date):
         saved={'status':'not_staged','inserted':0}
+        meta={'status':'not_staged','inserted':0}
         def sink(payload,tournament,requested,observed):
             try:
                 result=staging['stage'](destination,payload,tournament,requested,observed)
@@ -136,8 +138,17 @@ def match_staging_probe(destination, *, opener=None):
                              rejected=result['rejected'],ambiguous=result['ambiguous'])
             except (OSError,ValueError,TypeError,KeyError,sqlite3.Error,RecursionError):
                 saved.update(status='staging_failed',inserted=0)
+            if metadata is not None and saved['status'] in ('staged_private_candidates','already_staged'):
+                try:
+                    result=metadata['stage'](metadata_destination,payload,tournament,requested,observed)
+                    meta.update(status=result['status'],inserted=result['inserted'],
+                                fieldPresentCounts=result['fieldPresentCounts'],invalidFieldCounts=result['invalidFieldCounts'])
+                except (OSError,ValueError,TypeError,KeyError,sqlite3.Error,RecursionError):
+                    meta.update(status='metadata_staging_failed',inserted=0)
         result=D['probe'](key,operation,code,date,opener,private_sink=sink)
-        return dict(result,privateStaging=saved)
+        result=dict(result,privateStaging=saved)
+        if metadata is not None:result['privateMetadata']=meta
+        return result
     return run
 
 def project_staged_matches(report,source,destination):
@@ -168,13 +179,14 @@ def main():
     p.add_argument('--stage-calendar')
     p.add_argument('--stage-ranking')
     p.add_argument('--stage-matches')
+    p.add_argument('--stage-metadata',help='Optional distinct private raw match metadata database')
     p.add_argument('--project-games',help='Optional distinct private Game 1–3 projection database')
     p.add_argument('--authorized-private-use',action='store_true')
     a=p.parse_args()
     try:
         db=private_path(a.db)
         if a.initialize:
-            if a.live or a.operation or a.report or a.year is not None or a.tournament_code or a.match_date or a.due_only or a.stage_calendar or a.stage_ranking or a.stage_matches or a.project_games or a.authorized_private_use:
+            if a.live or a.operation or a.report or a.year is not None or a.tournament_code or a.match_date or a.due_only or a.stage_calendar or a.stage_ranking or a.stage_matches or a.project_games or a.stage_metadata or a.authorized_private_use:
                 p.error('initialization must be separate')
             B['initialize'](db)
             print('Persistent ledger ready')
@@ -192,7 +204,9 @@ def main():
         if target.exists() and db.exists() and os.path.samefile(target,db):
             p.error('report must not refer to ledger')
         calendar=ranking=detail=None
-        projection_target=None
+        projection_target=metadata_target=None
+        if a.stage_metadata and not (a.stage_matches and a.operation=='matches' and a.authorized_private_use):
+            p.error('metadata staging requires explicitly authorized match staging')
         if a.project_games and not (a.stage_matches and a.operation=='matches' and a.authorized_private_use):
             p.error('game projection requires explicitly authorized match staging')
         if a.stage_calendar or a.stage_ranking or a.stage_matches or a.authorized_private_use:
@@ -213,17 +227,26 @@ def main():
                 for other in (db,target,destination):
                     if projection_target.exists() and other.exists() and os.path.samefile(projection_target,other):
                         p.error('projection database must be distinct')
+            if a.stage_metadata:
+                metadata_target=private_path(a.stage_metadata)
+                others=[db,target,destination]+([projection_target] if projection_target is not None else [])
+                if not metadata_target.parent.is_dir() or metadata_target in others:
+                    p.error('distinct private metadata database required')
+                if metadata_target.exists() and any(pth.exists() and os.path.samefile(metadata_target,pth) for pth in others):
+                    p.error('metadata database must be distinct')
             if stage_operation=='calendar':
                 calendar=calendar_staging_probe(destination)
             elif stage_operation=='ranking':
                 ranking=ranking_staging_probe(destination)
             else:
-                detail=match_staging_probe(destination)
+                detail=match_staging_probe(destination,metadata_destination=metadata_target)
         report=guarded_probe(db,a.operation,os.environ.get('PARSE_API_KEY',''),a.year,due_only=a.due_only,calendar=calendar,ranking=ranking,tournament_code=a.tournament_code,match_date=a.match_date,detail=detail)
         if projection_target is not None:
             report=project_staged_matches(report,destination,projection_target)
         save_report(target,report)
         print(json.dumps(report,sort_keys=True))
+        if metadata_target is not None and report['requestsAttempted'] and report.get('diagnostic',{}).get('privateMetadata',{}).get('status') not in ('staged_private_metadata','already_staged'):
+            return 1
         if projection_target is not None and report['gameProjection']['status']!='projected_private_candidates':
             return 1
         if (a.stage_calendar or a.stage_ranking or a.stage_matches) and report['requestsAttempted'] and report.get('diagnostic',{}).get('privateStaging',{}).get('status') not in ('staged_private_candidates','already_staged'):
