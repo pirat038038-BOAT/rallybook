@@ -122,6 +122,25 @@ class SourceBoard(unittest.TestCase):
   before=copy.deepcopy(target)
   self.assertEqual(B['recover_retained_results'](target,doc,STAMP)['changedFixtures'],0)
   self.assertEqual(target,before)
+ def test_provider_gap_priority(self):
+  mod=runpy.run_path(str(ROOT/'scripts/audit-basketball-canonical-coverage.py'))
+  base=G['board']()['matches'][0]
+  complete={**base,'id':'complete','provider':'ESPN','periodScores':[['20']*4,['15']*4],'halfScores':[[40,30],[40,30]]}
+  rows=[complete,{**complete,'id':'half','provider':'Scores24','halfScores':None},
+        {**base,'id':'period','provider':'Scores24'},
+        {**base,'id':'other','provider':'unrecognized'},
+        {**base,'id':'scheduled','status':'scheduled','provider':'Scores24'}]
+  before=copy.deepcopy(rows)
+  groups=B['result_completeness'](rows,DAY)['providerGroups']
+  self.assertEqual(groups,{'ESPN':{'complete':1},'Other/unknown':{'missing_or_invalid_periods':1},'Scores24':{'missing_halves':1,'missing_or_invalid_periods':1}})
+  self.assertEqual(rows,before)
+  priority=mod['provider_priority']([{'providerGroups':groups},{'providerGroups':None}])
+  self.assertEqual([r['provider'] for r in priority],['Scores24','Other/unknown','ESPN'])
+  self.assertEqual(priority[0]['incompleteRows'],2)
+  self.assertEqual(priority[0]['missingHalves'],1)
+  self.assertEqual(sum(r['completedRows'] for r in priority),4)
+  self.assertEqual(sum(r['completeRows'] for r in priority),1)
+  self.assertNotIn('unrecognized',str(priority))
  def test_actual_canonical_coverage_audit(self):
   audit=runpy.run_path(str(ROOT/'scripts/audit-basketball-canonical-coverage.py'))['audit']
   with tempfile.TemporaryDirectory() as tmp:
