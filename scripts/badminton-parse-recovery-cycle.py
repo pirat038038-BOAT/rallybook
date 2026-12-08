@@ -12,17 +12,20 @@ ROOT=pathlib.Path(__file__).resolve().parent
 R=runpy.run_path(str(ROOT/'badminton-parse-first-run-readiness.py'))
 B=runpy.run_path(str(ROOT/'badminton-parse-recovery-batch.py'))
 W=R['W']
+K=runpy.run_path(str(ROOT/'badminton-parse-ranking-health.py'))
 UTC=dt.timezone.utc
 BKK=dt.timezone(dt.timedelta(hours=7))
 
 def cycle(calendar_db,ledger_db,match_db,target,*,limit=3,live=False,key='',now=None,
-          calendar=None,detail=None,checkpoint=None,repair_core_fields=False,metadata_db=None,game_db=None):
+          calendar=None,detail=None,checkpoint=None,repair_core_fields=False,metadata_db=None,game_db=None,ranking_db=None,ranking_top=100,ranking=None):
     if type(limit) is not int or not 1<=limit<=4:
         raise ValueError('invalid_cycle_limit')
     cal,ledger,match=map(W['private_path'],(calendar_db,ledger_db,match_db))
     metadata_db=W['private_path'](metadata_db) if metadata_db is not None else None
     game_db=W['private_path'](game_db) if game_db is not None else None
-    paths=[cal,ledger,match]+[x for x in (metadata_db,game_db) if x is not None]
+    ranking_db=W['private_path'](ranking_db) if ranking_db is not None else None
+    if type(ranking_top) is not int or not 1<=ranking_top<=1800:raise ValueError('invalid_ranking_top')
+    paths=[cal,ledger,match]+[x for x in (metadata_db,game_db,ranking_db) if x is not None]
     for i,x in enumerate(paths):
         if not x.parent.is_dir():raise ValueError('private_parent_required')
         for y in paths[:i]:
@@ -34,7 +37,8 @@ def cycle(calendar_db,ledger_db,match_db,target,*,limit=3,live=False,key='',now=
                 maxRequests=limit,requestsAttempted=0,reservedCredits=0,
                 publicationEnabled=False,officialDataImported=False,readinessBefore=ready,
                 readinessAfter=None,calendarOutcome=None,matchBatch=None,
-                metadataRequested=metadata_db is not None,gameProjectionRequested=game_db is not None)
+                metadataRequested=metadata_db is not None,gameProjectionRequested=game_db is not None,
+                rankingRequested=ranking_db is not None,rankingRefresh=None,rankingCycleStatus='not_requested' if ranking_db is None else 'not_run')
     def emit(status):
         report['status']=status
         if checkpoint is not None:checkpoint(report)
@@ -44,6 +48,9 @@ def cycle(calendar_db,ledger_db,match_db,target,*,limit=3,live=False,key='',now=
     if ready['calendarStatus']=='archive_invalid':
         return emit('calendar_archive_invalid')
     if not live:
+        if ranking_db is not None:
+            report['rankingRefresh']=K['refresh'](ranking_db,ledger,clock(),top=ranking_top)
+            report['rankingCycleStatus']='advisory_only_after_matches'
         if ready['matchPlanReady']:
             # Preview the actual selected recovery options, not just the base plan.
             capacity=limit-int(ready['calendarRefreshEligible'])
@@ -89,7 +96,32 @@ def cycle(calendar_db,ledger_db,match_db,target,*,limit=3,live=False,key='',now=
     report['requestsAttempted']=calendar_attempts+batch['requestsAttempted']
     report['reservedCredits']=calendar_credits+batch['reservedCredits']
     report['readinessAfter']=R['readiness'](cal,ledger,match,target,clock())
-    return emit('cycle_completed' if batch['status']=='batch_completed' else 'match_batch_stopped')
+    if batch['status']!='batch_completed':
+        return emit('match_batch_stopped')
+    if ranking_db is not None:
+        if report['requestsAttempted']>=limit:
+            report['rankingCycleStatus']='deferred_cycle_limit'
+        else:
+            base_attempts=report['requestsAttempted']
+            base_credits=report['reservedCredits']
+            def rank_checkpoint(value):
+                report['rankingRefresh']=value
+                report['requestsAttempted']=base_attempts+value['requestsAttempted']
+                report['reservedCredits']=base_credits+value['reservedCredits']
+                emit('ranking_refresh_in_progress')
+            try:
+                ranks=K['refresh'](ranking_db,ledger,now,top=ranking_top,live=True,key=key,
+                                   runner=ranking,checkpoint=rank_checkpoint)
+            except (OSError,ValueError,TypeError,KeyError,sqlite3.Error):
+                report['rankingCycleStatus']='ranking_refresh_unavailable'
+                return emit('ranking_refresh_stopped')
+            report['rankingRefresh']=ranks
+            report['rankingCycleStatus']=ranks['status']
+            report['requestsAttempted']=base_attempts+ranks['requestsAttempted']
+            report['reservedCredits']=base_credits+ranks['reservedCredits']
+            if ranks['status'] not in ('fresh_observation','refresh_deferred','ranking_refresh_observed'):
+                return emit('ranking_refresh_stopped')
+    return emit('cycle_completed')
 
 def self_test():
     now=dt.datetime(2026,12,8,tzinfo=UTC)
@@ -97,11 +129,13 @@ def self_test():
     C=runpy.run_path(str(ROOT/'badminton-parse-calendar-staging.py'))
     M=runpy.run_path(str(ROOT/'badminton-parse-match-staging.py'))
     MS=runpy.run_path(str(ROOT/'badminton-parse-match-metadata.py'))
+    RS=K['S']
     with tempfile.TemporaryDirectory() as td:
         cal,ledger,match=[pathlib.Path(td)/n for n in ('calendar.sqlite','ledger.sqlite','matches.sqlite')]
         W['B']['initialize'](ledger)
         M['initialize'](match)
         meta,games=[pathlib.Path(td)/n for n in ('metadata.sqlite','games.sqlite')]
+        ranks=pathlib.Path(td)/'ranks.sqlite'
         calls=[]
         row=dict(tournament_id=1,tournament_code='00000000-0000-4000-8000-000000000001',
                  tournament_name='Synthetic Open',date_start='2026-12-07',date_end='2026-12-09')
@@ -133,6 +167,20 @@ def self_test():
         assert 'synthetic-key' not in json.dumps(r)
         r=cycle(cal,ledger,match,target,now=now,calendar=calendar,detail=detail,live=True,key='synthetic-key')
         assert r['requestsAttempted']==0 and len(calls)==2
+        def ranking(key):
+            calls.append('ranking')
+            row=dict(player_id='synthetic-1',player_name='Synthetic Athlete',rank=1,points=100)
+            saved=RS['stage'](ranks,dict(status='success',data={d:[row] for d in RS['DISCIPLINES']}),now,now)
+            return dict(status='candidate_shape_observed',requestsAttempted=1,privateStaging=saved)
+        r=cycle(cal,ledger,match,target,now=now,ranking_db=ranks,ranking_top=1)
+        assert r['rankingRefresh']['estimatedRefreshCredits']==2 and not ranks.exists()
+        r=cycle(cal,ledger,match,target,now=now,live=True,key='synthetic-key',ranking_db=ranks,ranking_top=1,ranking=ranking)
+        assert r['status']=='cycle_completed' and r['rankingCycleStatus']=='ranking_refresh_observed'
+        assert r['requestsAttempted']==1 and r['reservedCredits']==2
+        assert r['rankingRefresh']['rankingAfter']['pointsCoveragePct']==100
+        assert calls==['calendar','matches','ranking']
+        r=cycle(cal,ledger,match,target,now=now,live=True,key='synthetic-key',ranking_db=ranks,ranking=ranking)
+        assert r['rankingCycleStatus']=='fresh_observation' and r['requestsAttempted']==0
         try:cycle(cal,ledger,match,target,now=now,metadata_db=match)
         except ValueError:pass
         else:raise AssertionError('archive collision accepted')
@@ -150,6 +198,8 @@ def main():
     for field in ('calendar-db','ledger-db','match-db','report'):p.add_argument('--'+field,required=True)
     p.add_argument('--metadata-db',help='Distinct private metadata archive')
     p.add_argument('--project-games',help='Distinct private game projection archive')
+    p.add_argument('--ranking-db',help='Optional weekly private ranking archive after match recovery')
+    p.add_argument('--ranking-top',type=int,default=100)
     p.add_argument('--date',type=dt.date.fromisoformat)
     p.add_argument('--limit',type=int,default=3)
     p.add_argument('--repair-core-fields',action='store_true')
@@ -160,7 +210,8 @@ def main():
         paths=list(map(W['private_path'],(a.calendar_db,a.ledger_db,a.match_db,a.report)))
         metadata=W['private_path'](a.metadata_db) if a.metadata_db else None
         games=W['private_path'](a.project_games) if a.project_games else None
-        paths.extend(x for x in (metadata,games) if x is not None)
+        ranks=W['private_path'](a.ranking_db) if a.ranking_db else None
+        paths.extend(x for x in (metadata,games,ranks) if x is not None)
         for i,x in enumerate(paths):
             for y in paths[:i]:
                 if x==y or (x.exists() and y.exists() and x.samefile(y)):
@@ -169,7 +220,8 @@ def main():
         if not out.parent.is_dir():raise ValueError('report_parent_required')
         r=cycle(cal,ledger,match,a.date or dt.datetime.now(BKK).date(),limit=a.limit,live=a.live,
                 key=os.environ.get('PARSE_API_KEY',''),checkpoint=lambda value:W['save_report'](out,value),
-                repair_core_fields=a.repair_core_fields,metadata_db=metadata,game_db=games)
+                repair_core_fields=a.repair_core_fields,metadata_db=metadata,game_db=games,
+                ranking_db=ranks,ranking_top=a.ranking_top)
         print(json.dumps(r,sort_keys=True))
         return 0 if r['status'] in ('cycle_completed','dry_run_ready','cycle_limit_reached') else 1
     except (OSError,ValueError,TypeError,KeyError,sqlite3.Error):
