@@ -380,6 +380,7 @@ def build(sport, matches, daily_rows, keys, save, football_tables=None, basketba
     for match in matches:
         if usable(match):
             finals_by_date[match['date']].append(match)
+    history_windows=runpy.run_path(str(ROOT/'scripts/football-history-windows.py'))['Archive'](matches) if sport=='football' else None
     verified = 0
     for date in sorted(fixtures_by_date.keys() | finals_by_date.keys()):
         records = {}
@@ -389,6 +390,9 @@ def build(sport, matches, daily_rows, keys, save, football_tables=None, basketba
                 continue
             records[row['id']] = {'ids':[row['aId'],row['bId']], 'start':row['start'], 'keys':pair,
                                   'records':[teams[k].copy() for k in pair], 'previous':previous_ranks(row,previous)}
+            if history_windows is not None and not row.get('sourceConflicts') and row.get('kickoffConfirmed') is not False:
+                windows=history_windows.project(pair,date)
+                if windows is not None:records[row['id']]['footballHistoryWindows']=windows
         if date in fixtures_by_date:
             out=ROOT/'dist/sports-detail'/sport/'form'/(date+'.json.gz')
             doc={'matches':records}
