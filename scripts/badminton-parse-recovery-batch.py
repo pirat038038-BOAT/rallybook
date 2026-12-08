@@ -36,7 +36,9 @@ def batch(calendar_db,ledger_db,match_db,target,*,limit=2,live=False,key='',now=
     if metadata_db is not None:
         report.update(metadataRequested=True,metadataStagedScopes=0,insertedMetadataRows=0,metadataFieldsUnverified=True,
                       missingMetadataScopes=plan.get('missingMetadataScopes'),
-                      plannedMetadataRecoveryScopes=plan.get('plannedMetadataRecoveryScopes',0))
+                      plannedMetadataRecoveryScopes=plan.get('plannedMetadataRecoveryScopes',0),
+                      metadataColumnCoverageBefore=plan.get('metadataColumnCoverage'),
+                      metadataColumnCoverageAfter=None,missingMetadataScopesAfter=None)
     def emit():
         if checkpoint is not None:
             checkpoint(report)
@@ -101,6 +103,15 @@ def batch(calendar_db,ledger_db,match_db,target,*,limit=2,live=False,key='',now=
         report['coverageAfterStatus']='unavailable'
         if report['status']=='batch_completed':
             report['status']='coverage_check_failed'
+    if metadata_db is not None:
+        try:
+            after,_=P['plan'](calendar_db,ledger_db,target,now or dt.datetime.now(UTC),limit,
+                              match_db=match_db,missing_only=True,metadata_db=metadata_db)
+            report['metadataColumnCoverageAfter']=after.get('metadataColumnCoverage')
+            report['missingMetadataScopesAfter']=after.get('missingMetadataScopes')
+            report['metadataCoverageAfterStatus']='observed' if report['metadataColumnCoverageAfter'] is not None else 'unavailable'
+        except (OSError,ValueError,TypeError,sqlite3.Error):
+            report['metadataCoverageAfterStatus']='unavailable'
     emit()
     return report
 
@@ -152,15 +163,20 @@ def self_test():
         def staged(key,operation,code,date):
             calls.append(code)
             saved=matchstage['stage'](match,payload,code,date,now,now)
-            metadata=metastore['stage'](meta,payload,code,date,now,now)
+            metadata_payload=dict(status='success',data={'MS':[dict(payload['data']['MS'][0],court='Court 1')]})
+            metadata=metastore['stage'](meta,metadata_payload,code,date,now,now)
             return dict(status='candidate_shape_observed',requestsAttempted=1,privateStaging=saved,privateMetadata=metadata)
         r=batch(cal,ledger,match,target,now=now,metadata_db=meta,detail=staged)
         assert r['status']=='dry_run_ready' and not meta.exists() and not calls
         assert r['missingMetadataScopes']==1 and r['plannedMetadataRecoveryScopes']==0
+        assert r['metadataColumnCoverageBefore']['court']['eligible']==1
+        assert r['metadataColumnCoverageAfter'] is None
         r=batch(cal,ledger,match,target,now=now,metadata_db=meta,live=True,key='synthetic-key',limit=1,detail=staged)
         assert r['status']=='batch_completed' and r['metadataStagedScopes']==1 and r['insertedMetadataRows']==1
         assert r['requestsAttempted']==1 and r['reservedCredits']==1 and len(calls)==1
         assert r['metadataFieldsUnverified'] and r['coverageAfter']==66.67
+        assert r['metadataColumnCoverageAfter']['court']['coveragePct']==50.0
+        assert r['missingMetadataScopesAfter']==1
         def storage_failed(key,operation,code,date):
             calls.append(code)
             saved=matchstage['stage'](match,payload,code,date,now,now)
@@ -168,6 +184,9 @@ def self_test():
         r=batch(cal,ledger,match,target,now=now,metadata_db=meta,live=True,key='synthetic-key',detail=storage_failed)
         assert r['status']=='metadata_staging_failed' and r['stagedScopes']==1 and r['metadataStagedScopes']==0
         assert r['coverageAfter']==100 and r['reservedCredits']==1 and len(calls)==2
+        assert r['metadataColumnCoverageAfter']['court']['eligible']==3
+        assert r['metadataColumnCoverageAfter']['court']['coveragePct']==33.33
+        assert r['missingMetadataScopesAfter']==2
         assert 'synthetic-key' not in json.dumps(r)
         # Core storage succeeded for the failed metadata scope. It must not
         # disappear from future plans, but the existing due slot still applies.
