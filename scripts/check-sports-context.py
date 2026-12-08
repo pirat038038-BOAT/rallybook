@@ -25,6 +25,19 @@ invalid=C['score24_standings'](partial,'volleyball',partial['uniqueTournament'],
 assert not any(x['teamId']==p['teamId'] and x.get('scope')=='Regular season' for x in invalid)
 try:C['score24_standings'](v,'volleyball','wrong','source',stamp);raise AssertionError('Wrong league accepted')
 except ValueError:pass
+# AiScore basketball normalization accepts coherent rankless records only.
+AI=runpy.run_path(str(ROOT/'scripts/aiscore-context.py'))['basketball_counts']
+record=AI({'position':None,'won':'6','loss':4,'total':10})
+assert record['rank'] is None and record['wins']==6 and record['losses']==4
+assert C['basketball_verified_record'](record)
+assert AI({'position':0,'won':6,'lost':4})['rank'] is None
+assert AI({'position':3,'won':6,'loss':4,'total':11})['rank']==3
+assert not C['basketball_verified_record'](AI({'position':3,'won':6,'loss':4,'total':11}))
+for change in ({'won':True},{'loss':-1},{'loss':4.5},{'total':11},{'draw':1},{'position':True},{'position':1.5},{'lost':5}):
+ assert AI({'position':None,'won':6,'loss':4,'total':10,**change}) is None
+assert AI({'position':None,'overall':'6-4'})['wins']==6
+assert AI({'position':None,'won':0,'loss':0}) is None
+
 # Synthetic Scores24 basketball table with an unassigned rank and a valid W/L record.
 bk={'uniqueTournament':'test-basketball','tables':[{'leagueTableName':'Regular season','items':[{'leagueSlug':'test-basketball','sportSlug':'basketball','team':{'id':101,'name':'Alpha Club','gender':'male'},'seasonName':'2026/27','positionTotal':None,'position':None,'winTotal':6,'lossTotal':4,'matchesTotal':10}]}]}
 def bk_rows(payload):return C['score24_standings'](payload,'basketball','test-basketball','https://scores24.live/en/basketball/standings',stamp)
