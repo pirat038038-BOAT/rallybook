@@ -1177,6 +1177,9 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  volleyball_old=state['sports'].get('volleyball',{})
  volleyball_beta_prior=volleyball_page_hints(volleyball_old.get('betaPaginationHints'),volleyball_old.get('sources',[]),today,now)
  for date,hint in volleyball_beta_prior.items():beta_prior[('volleyball',date)]=hint
+ basketball_old=state['sports'].get('basketball',{})
+ basketball_beta_prior=volleyball_page_hints(basketball_old.get('betaPaginationHints'),basketball_old.get('sources',[]),today,now)
+ for date,hint in basketball_beta_prior.items():beta_prior[('basketball',date)]=hint
  def fetch(job):
   provider,sport,feed,label,day=job;url=None
   try:
@@ -1186,7 +1189,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
      return sport,[],{'provider':'AiScore','date':None,'status':'deferred','scope':'board','matches':0,'error':'Access denied cooldown; retry after '+ai_cooldown['retryAt'],'cooldownReason':ai_cooldown['reason']}
     rows,report=EXPANDED['aiscore_fetch'](sport)
    elif provider=='beta':
-    if sport in ('volleyball','badminton'):rows,report=EXPANDED['beta_fetch'](sport,day.isoformat(),deadline,previous=beta_prior.get((sport,day.isoformat())))
+    if sport in ('volleyball','badminton','basketball'):rows,report=EXPANDED['beta_fetch'](sport,day.isoformat(),deadline,previous=beta_prior.get((sport,day.isoformat())))
     else:rows,report=EXPANDED['beta_fetch'](sport,day.isoformat(),deadline)
    elif provider=='scores24':rows,report=SCORES['fetch'](sport,day.isoformat(),checked)
    else:
@@ -1379,6 +1382,8 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    if football_sample_day is not None:state['sports'][sport]['rotatingUpcomingBoard']={'date':football_sample_day.isoformat(),'horizonDays':120,'policy':'one_existing_espn_scoreboard_slot','missingBoardDemand':football_missing_boards.get(football_sample_day,0),'unresolvedSourceDemand':football_demand.get(football_sample_day,0)}
   if sport=='volleyball':
    state['sports'][sport]['betaPaginationHints']=volleyball_page_hints(volleyball_beta_prior,reports[sport],today,dt.datetime.now(TZ))
+  if sport=='basketball':
+   state['sports'][sport]['betaPaginationHints']=volleyball_page_hints(basketball_beta_prior,reports[sport],today,dt.datetime.now(TZ))
   if sport=='badminton':
    state['sports'][sport]['connectionStatus']=available.get(today.isoformat(),{}).get('connectionStatus','unavailable')
    state['sports'][sport]['historicalGameRecoveryPriority']={'date':history_priority,'policy':'one_existing_optional_board_slot_every_third_hour','attemptedAt':checked,'boardStatus':next((r.get('status') for r in reports[sport] if history_priority and r.get('provider')=='SportsAPI' and r.get('date')==history_priority),'not_checked')}

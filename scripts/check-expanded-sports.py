@@ -195,3 +195,41 @@ with tempfile.TemporaryDirectory() as tmp:
                   match('other',yesterday,provider='ESPN')])
  assert M['basketball_beta_history_priority'](jobs,today,folder,now)==jobs
 print('PASS: overdue status demand precedes quarter gaps only in existing basketball historical slots')
+
+
+# Basketball uses the same bounded page rotation, original observation
+# timestamps and missing/retained page distinctions as the other boards.
+calls=[];G2['SOURCE_ERRORS']={}
+day='2026-12-08'
+base='https://stats.betapilive.com/basketball/'+day
+first={**game,'id':'basketball-page-test','status':'finished','scoreHome':100,'scoreAway':90}
+other={**first,'id':'basketball-page-other'}
+def page_request(url):
+ assert threading.get_ident()==owner
+ page=int(url.split('?page=')[-1]) if '?page=' in url else 1
+ calls.append(page)
+ if page==2:raise TimeoutError('Deferred to next hourly update')
+ if page==3:G2['SOURCE_ERRORS'][url]='Source frequency limit; retained observation'
+ return b'page','2026-12-08T0'+str(page)+':00:00+07:00'
+boards={1:board([first],1),3:board([other],3)}
+G2['request']=page_request;G2['beta_extract']=lambda body,sport,day,page=1:boards[page]
+hint={'pagesExpected':3,'followupPageOrder':[2,3],'pageProofs':[{'page':1,'retainedObservation':False},{'page':2,'retainedObservation':False}]}
+rows,report=E['beta_fetch']('basketball',day,previous=hint)
+assert calls==[1,3,2]
+assert report['missingPages']==[2] and report['retainedPages']==[3]
+assert report['pageCoveragePct']==66.67 and report['checkedAt']=='2026-12-08T01:00:00+07:00'
+assert report['periodEvidence']['completedRows']==2
+assert report['conflictingSourceIds']==0
+hints=M['volleyball_page_hints'];today=dt.date.fromisoformat(day)
+now=dt.datetime.fromisoformat('2026-12-08T04:00:00+07:00')
+saved=hints({},[report],today,now)
+assert saved[day]['followupPageOrder']==[3,2]
+assert hints(saved,[{'provider':'Betapilive','date':day,'status':'failed'}],today,now)==saved
+# A duplicate source ID with inconsistent scores must be quarantined, not
+# counted as a completed observation with invented field provenance.
+calls.clear();G2['SOURCE_ERRORS']={}
+boards[3]=board([{**first,'scoreHome':101}],3)
+rows,report=E['beta_fetch']('basketball',day,previous=hint)
+assert rows==[] and report['conflictingSourceIds']==1
+assert report['periodEvidence']['completedRows']==0
+print('PASS: basketball page rotation, quota deferral hint retention and conflicting source ID quarantine')
