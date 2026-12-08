@@ -1002,6 +1002,11 @@ def league_keys(row,sport=None):
  scoped=COUNTRY_LEAGUES.get(sport,{}).get(country_key(row.get('country')),{})
  keys.update(scoped[k] for k in list(keys) if k in scoped)
  return keys
+# Exact retained Dec 8 candidate pairs; keep scope and unique kickoff checks.
+TEAM_ALIASES['volleyball'].setdefault('kazakhstannationalleague',[]).extend([
+ ('VC Oqzhetpes','Okzhetpes'),('Quanysh','Kuanysh')])
+TEAM_ALIASES['volleyball'].setdefault('finlandmestaruusliiga',[]).append(('Hurrikaani','Hurrikaani Loimaa'))
+TEAM_ALIASES['volleyball'].setdefault('finlandmestaruusliigawomen',[]).append(('LP Kangasala Women','Kangasala Women'))
 def team_key(name,sport,league):
  key=textkey(name)
  if sport=='football' and league in FOOTBALL_WOMEN_SCOPES:
