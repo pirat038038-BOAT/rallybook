@@ -481,8 +481,8 @@ def read_conflict_queue(dist,day):
 
 def update_conflict_queue(dist,day,conflicts,stamp):
     """Durable quarantine. A subsequent identical response is not proof that
-    a previously contradictory final was corrected. Keep entries until an
-    explicit verified resolution is implemented. Never erase corrupt state.
+    a previously contradictory final was corrected. Keep entries until a
+    separately verified resolution succeeds. Never erase corrupt state.
     """
     state,status=read_conflict_state(dist,day)
     entries=state.get('entries',{})
@@ -505,7 +505,7 @@ def update_conflict_queue(dist,day,conflicts,stamp):
 def conflict_queue_summary(entries,status):
     counts=Counter(reason for e in entries.values() for reason in e['reasons'])
     return {'status':status,'activeCount':len(entries) if status in ('ok','missing') else None,
-            'reasonCounts':dict(sorted(counts.items())),'releasePolicy':'verified_review_required',
+            'reasonCounts':dict(sorted(counts.items())),'releasePolicy':'restored_original_final_with_independent_evidence_or_verified_review',
             'enrichmentBlocked':bool(entries) or status not in ('ok','missing'),
             'allEnrichmentBlocked':status not in ('ok','missing')}
 
@@ -592,7 +592,7 @@ def resolve_verified_lifecycle_conflicts(dist,day,doc,canonical,stamp,blocked_no
         last=F['instant'](entry['lastDetectedAt'])
         if not last or stamp<=last:continue
         proof=entry.get('firstEvidence');prior=proof.get('prior') if isinstance(proof,dict) else None
-        if not isinstance(prior,dict):continue
+        if not isinstance(prior,dict) or F['final'](prior) is None:continue
         fields=('aId','bId','leagueId','season','sourceStatus','score','scoreBasis','periodScores','winner')
         if any(prior.get(k)!=f.get(k) for k in fields) or f.get('leagueId')=='116' or f.get('sourceStatus') not in ('FT','AOT') or f.get('scoreBasis')!='provider_reported':continue
         start=F['instant'](f.get('start'));observed=F['instant'](prior.get('checkedAt'))
@@ -758,6 +758,7 @@ def publish(dist,games,day,stamp):
         M['save'](out,doc)
         if queue_ok and input_status=='ok':
             queue,queue_status,released=resolve_verified_lifecycle_conflicts(dist,day,doc,rows,stamp,set(conflicts['blockedSourceIds']))
+            queue_ok=queue_status in ('ok','missing')
             blocked=set(conflicts['blockedSourceIds'])|set(queue)
     recovery=G['apply'](board,games,stamp,blocked) if rows and queue_ok and decision!='newer_snapshot_retained' else {}
     # Fresh validated fields take precedence. A previous independent source
