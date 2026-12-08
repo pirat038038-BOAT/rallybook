@@ -208,7 +208,8 @@ def reviewed_gender_proof(row,prior,proof,checked):
     if prior.get("gender")!="men" or proof.get("basis") not in (
         "reviewed_exact_italian_superlega_competition_scope",
         "reviewed_exact_polish_mens_league_scope",
-        "reviewed_exact_german_mens_league_scope"):return False
+        "reviewed_exact_german_mens_league_scope",
+        "reviewed_exact_india_prime_mens_league_scope"):return False
     if any(row.get(k)!=prior.get(k) for k in ("provider","source","date","country","countryBasis","discipline")):return False
     if row.get("status") not in ("scheduled","live","completed") or prior.get("status") not in ("scheduled","live","completed"):return False
     if row.get("kickoffConfirmed") is False or row.get("timeValid") is False:return False
