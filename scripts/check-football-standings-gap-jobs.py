@@ -43,5 +43,23 @@ class Jobs(unittest.TestCase):
         self.assertEqual(contexts[key]["teamIds"],["101","102"])
         self.assertEqual(dict(prior(docs,DAY,NOW,state,{key:{}})[0]),{})
         self.assertEqual(dict(prior(docs,DAY,NOW,{},{} )[0]),{})
+    def test_expanded_domestic_scope(self):
+        for country,competition,code in (
+            ("England","England. National League","eng.5"),
+            ("Denmark","Denmark. Superliga","den.1"),
+            ("Bolivia","Bolivia. Primera Division","bol.1")):
+            rows=[fixture(country=country,competition=competition)]
+            self.assertEqual(run(rows)[0][0],f"ESPN|soccer/{code}|2026")
+        self.assertEqual(run([fixture(country="England",competition="England. National League North")]),[])
+    def test_partial_bound_pair_keeps_recovery_open(self):
+        key="ESPN|soccer/ger.1|2026"
+        source="https://site.api.espn.com/apis/v2/sports/soccer/ger.1/standings?season=2026&groups=50&limit=1000"
+        stamp=NOW.isoformat()
+        rows=[{"name":name,"teamId":ident,"seasonYear":2026,"season":"2026-27","scope":"overall","source":source,"checkedAt":stamp,"rank":rank} for name,ident,rank in [("Alpha","101",1),("Beta","102",2)]]
+        state={"tables":{key:{"sport":"football","provider":"ESPN","leagueName":"Bundesliga","source":source,"checkedAt":stamp,"rows":rows}}}
+        jobs=run([fixture()],state=state)
+        self.assertEqual(jobs[0][2],8*3)
+        for row in rows:row.update(points=0,wins=0,draws=0,losses=0)
+        self.assertEqual(run([fixture()],state=state),[])
 if __name__=="__main__":
     unittest.main()
