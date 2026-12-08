@@ -1261,7 +1261,48 @@ def completed_set_score_audit(doc):
             'basis':'Completed unique fixture IDs; syntax and set-win direction only, not proof of a complete match or regulation set format.'}
 
 
-def daily_column_coverage(doc):
+def supplemental_column_coverage(doc):
+    """Audit independent country, host, venue, currency and ranking evidence."""
+    rows=collections.defaultdict(list)
+    for row in doc.get('matches',[]):
+        if isinstance(row,list) and len(row)>=16 and isinstance(row[0],str):rows[row[0]].append(row)
+    fields=('country','hostName','venue','prizeCurrency','positiveRankA','positiveRankB','recordedUnrankedA','recordedUnrankedB')
+    known=collections.Counter();missing=collections.defaultdict(list)
+    rank_states={side:collections.Counter() for side in ('A','B')}
+    def present(v):
+        return isinstance(v,str) and v.strip().lower() not in ('','-','—','unknown','unconfirmed','n/a','none')
+    for mid,group in sorted(rows.items()):
+        row=group[0];unique=all(r==row for r in group)
+        event=doc.get('events',{}).get(row[2],{})
+        proof=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
+        detail=proof.get('matchFields') or {};meta=proof.get('catalogueMetadata') or {}
+        venues={e.get('venue') for e in (event,detail,meta) if e.get('venue') in ('I','O')}
+        prizes={(e['prize'],e['currency']) for e in (event,meta) if EDITIONS['valid_prize'](e)}
+        values={'country':present(event.get('country')),'hostName':present(event.get('hostName')),
+                'venue':len(venues)==1,'prizeCurrency':len(prizes)==1}
+        ranks=row[13] if isinstance(row[13],list) and len(row[13])==2 else [None,None]
+        for i,side in enumerate(('A','B')):
+            if row[10]=='doubles':
+                members=bound_team_members(doc.get('players',{}).get(row[3+i],{}))
+                cells=[m.get('matchRank') if isinstance(m.get('matchRankDate'),str) and '0000'<m['matchRankDate']<=doc['date'] else None for m in members]
+                if len(cells)!=2:cells=[None,None]
+            elif row[10]=='singles':cells=[ranks[i]]
+            else:cells=[None]
+            valid=all(type(v) is int and v>=0 for v in cells)
+            values['positiveRank'+side]=valid and all(v>0 for v in cells)
+            values['recordedUnranked'+side]=valid and any(v==0 for v in cells)
+            state='conflict' if not unique else 'positive' if values['positiveRank'+side] else 'recordedUnranked' if values['recordedUnranked'+side] else 'unknown'
+            rank_states[side][state]+=1
+        for field in fields:
+            if unique and values[field]:known[field]+=1
+            else:missing[field].append(mid)
+    total=len(rows)
+    return {'fixtures':total,'rankStates':{side:{k:rank_states[side][k] for k in ('positive','recordedUnranked','unknown','conflict')} for side in ('A','B')},'columns':{k:{'known':known[k],'total':total,'missing':total-known[k],
+                'pct':round(100*known[k]/total,2) if total else None,'missingMatchIds':missing[k]} for k in fields},
+            'basis':'Independent host and country fields; venue and prize currency require nonconflicting recorded values. Positive ranks exclude recorded unranked zero. Recorded unranked is a separate classification, not a coverage target.'}
+
+
+def daily_column_coverage(doc, include_eligible_ids=False):
     """Audit the underlying fields of the daily table; never invent missing data."""
     observations=collections.defaultdict(list)
     for row in doc.get('matches',[]):
@@ -1269,7 +1310,7 @@ def daily_column_coverage(doc):
             observations[row[0]].append(row)
     columns=('date','startTime','tournament','country','level','competitionType','round','prize','surface',
              'playerA','rankA','playerB','rankB','priceA','priceB','status','winner','setScore','source')
-    known=collections.Counter();eligible=collections.Counter();missing=collections.defaultdict(list)
+    known=collections.Counter();eligible=collections.Counter();missing=collections.defaultdict(list);eligible_ids=collections.defaultdict(list)
     def present(value):
         return isinstance(value,str) and value.strip().lower() not in ('','-','—','unknown','unconfirmed','n/a','none')
     def ranked(player,value,discipline):
@@ -1311,12 +1352,41 @@ def daily_column_coverage(doc):
             # No winner or completed set score is required before completion.
             if col in ('winner','setScore') and row[5]!='completed':continue
             eligible[col]+=1
+            if include_eligible_ids:eligible_ids[col].append(mid)
             if unique and values[col]:known[col]+=1
             else:missing[col].append(mid)
     return {'fixtures':len(observations),'columns':{c:{'eligible':eligible[c],'known':known[c],
             'missing':eligible[c]-known[c],'pct':round(100*known[c]/eligible[c],2) if eligible[c] else None,
-            'missingMatchIds':missing[c]} for c in columns},
+            'missingMatchIds':missing[c],**({'eligibleMatchIds':eligible_ids[c]} if include_eligible_ids else {})} for c in columns},
             'basis':'Canonical daily IDs; conflicting duplicates excluded from known counts. Rank zero means recorded unranked, not a numeric ranking. Prices are archived listing values, not necessarily fresh bookmaker pairs. Winner and set score measured for completed fixtures only. AI analysis is derived, not a source-data field.'}
+
+
+def column_recovery_audit(before,after,operations=None):
+    """Compare only IDs eligible both before and after local enrichment."""
+    cols={};pending={}
+    lanes={'date':'fixture_identity','startTime':'start_review','tournament':'edition_identity','country':'edition_metadata',
+           'level':'edition_metadata','competitionType':'draw_identity','round':'match_detail','prize':'edition_metadata',
+           'surface':'edition_metadata','playerA':'player_identity','playerB':'player_identity','rankA':'dated_rankings',
+           'rankB':'dated_rankings','priceA':'listing_prices','priceB':'listing_prices','status':'result_detail',
+           'winner':'result_detail','setScore':'result_detail','source':'fixture_identity'}
+    for name,a in before['columns'].items():
+        b=after['columns'][name]
+        ea=set(a['eligibleMatchIds']);eb=set(b['eligibleMatchIds'])
+        ma=set(a['missingMatchIds']);mb=set(b['missingMatchIds']);common=ea&eb
+        recovered=(ma-mb)&common;regressed=(mb-ma)&common
+        cols[name]={'beforeKnown':a['known'],'afterKnown':b['known'],'beforeEligible':a['eligible'],'afterEligible':b['eligible'],
+                    'beforePct':a['pct'],'afterPct':b['pct'],'recovered':len(recovered),'regressed':len(regressed),
+                    'recoveredMatchIds':sorted(recovered),'regressedMatchIds':sorted(regressed),
+                    'stillMissing':len(ma&mb&common),'newlyEligible':len(eb-ea),'noLongerEligible':len(ea-eb),
+                    'remainingMissing':len(mb)}
+        for mid in mb:
+            item=pending.setdefault(mid,{'matchId':mid,'columns':[],'lanes':set()})
+            item['columns'].append(name);item['lanes'].add(lanes.get(name,'review'))
+    queue=[{**item,'columns':sorted(item['columns']),'lanes':sorted(item['lanes'])} for item in pending.values()]
+    queue.sort(key=lambda item:(-len(item['columns']),item['matchId']))
+    return {'columns':cols,'operations':dict(operations or {}),'remainingMatches':len(queue),'remainingQueue':queue,
+            'recoveredFields':sum(x['recovered'] for x in cols.values()),'regressedFields':sum(x['regressed'] for x in cols.values()),
+            'basis':'Before/after local enrichment in this run only; not the entire hourly provider refresh. Compare identical eligible IDs. Queue labels are diagnostic, not permission to fetch or proof of recovery.'}
 
 
 def quality(doc):
@@ -1373,7 +1443,7 @@ def quality(doc):
         return result
     grouped={dimension:{name:metrics(tally) for name,tally in values.items()} for dimension,values in groups.items()}
     return {'date':doc['date'],'metrics':metrics(counts),'duplicateMatchIds':len(doc['matches'])-len({r[0] for r in doc['matches']}),
-            'groups':grouped,'dailyColumnCoverage':daily_column_coverage(doc),'completedSetScoreAudit':completed_set_score_audit(doc),'dailyPriceRecoveryQueue':daily_price_recovery_queue(doc),'metadataRecoveryQueue':metadata_recovery_queue(doc),'roundRecoveryQueue':round_recovery_queue(doc),'missingStartReviewQueue':missing_start_review_queue(doc),'surfaceConflicts':conflicts,'catalogueConflicts':catalogue_conflicts,'priceBasis':'Archived daily A/B listing, including retained pairs; not necessarily current or from one bookmaker.',
+            'groups':grouped,'dailyColumnCoverage':daily_column_coverage(doc),'supplementalColumnCoverage':supplemental_column_coverage(doc),'completedSetScoreAudit':completed_set_score_audit(doc),'dailyPriceRecoveryQueue':daily_price_recovery_queue(doc),'metadataRecoveryQueue':metadata_recovery_queue(doc),'roundRecoveryQueue':round_recovery_queue(doc),'missingStartReviewQueue':missing_start_review_queue(doc),'surfaceConflicts':conflicts,'catalogueConflicts':catalogue_conflicts,'priceBasis':'Archived daily A/B listing, including retained pairs; not necessarily current or from one bookmaker.',
             'setScoreBasis':'Completed matches with at least one recorded set score.'}
 
 
@@ -1679,6 +1749,7 @@ def update(today, cache, daily=DAILY):
         path=daily/'dates'/(day+'.json.gz')
         if not path.exists():continue
         doc=json.loads(gzip.decompress(path.read_bytes()))
+        before_columns=daily_column_coverage(doc,include_eligible_ids=True)
         counts=recover(doc,cache)
         ranking_names=ranking_profile_names(daily/'rankings',day,today,ranking_cache)
         counts['catalogueTitles']=apply_catalogue(doc,catalogue,profile_catalog,ranking_names)
@@ -1694,6 +1765,7 @@ def update(today, cache, daily=DAILY):
             save(path,doc)
             if path.with_suffix('').exists():save(path.with_suffix(''),doc)
         report=quality(doc)
+        report['columnRecoveryAudit']=column_recovery_audit(before_columns,daily_column_coverage(doc,include_eligible_ids=True),counts)
         report['matchRankGapAudit']=match_rank_gap_audit(doc,daily/'rankings',today)
         report['matchRankProfileQueue']=match_rank_profile_queue(report['matchRankGapAudit'])
         report['competitionTypeGapAudit']=competition_type_gap_audit(doc,daily/'rankings',today)

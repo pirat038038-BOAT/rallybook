@@ -1418,3 +1418,74 @@ assert {k:v for k,v in report.items() if k!='basis'}=={'eligible':7,'missingScor
 assert fields['completed_set_score_audit']({'matches':list(reversed(score_rows))})==report
 assert fields['completed_set_score_audit']({'matches':[]})['directionConsistentPct'] is None
 print('PASS: completed score syntax, winner direction, conflicting duplicates, no assumed match format.')
+
+# Separate recorded unranked from positive numeric ranking, and host from country.
+supp_doc=copy.deepcopy(alt_doc)
+supp_doc['matches']=supp_doc['matches'][:1]
+supp_row=supp_doc['matches'][0]
+supp_row[10]='singles';supp_row[13]=[0,25];supp_row[16]={}
+supp_event=supp_doc['events'][supp_row[2]]
+supp_event.update(country='ES',hostName='Spain',venue='O',prize=25000,currency='USD')
+supp=fields['supplemental_column_coverage']
+report=supp(supp_doc)
+assert report['fixtures']==1
+for col in ('country','hostName','venue','prizeCurrency','recordedUnrankedA','positiveRankB'):
+    assert report['columns'][col]['known']==1,col
+assert report['columns']['positiveRankA']['known']==0
+assert report['columns']['recordedUnrankedB']['known']==0
+supp_row[16]={'matchFields':{'venue':'I'},'catalogueMetadata':{'prize':25000,'currency':'EUR'}}
+report=supp(supp_doc)
+assert report['columns']['venue']['known']==0 and report['columns']['prizeCurrency']['known']==0
+supp_event.pop('country',None)
+assert supp(supp_doc)['columns']['country']['known']==0 and supp(supp_doc)['columns']['hostName']['known']==1
+supp_doc['matches'].append(copy.deepcopy(supp_row))
+assert supp(supp_doc)['fixtures']==1
+supp_doc['matches'][1][13]=[10,25]
+assert supp(supp_doc)['columns']['positiveRankB']['known']==0
+assert supp({'matches':[]})['columns']['venue']['pct'] is None
+print('PASS: supplemental column coverage, explicit unranked separation, independent country/host and conflict quarantine.')
+
+supp_doc['matches']=[supp_row]
+supp_row[13]=[0,25]
+report=supp(supp_doc)
+assert report['rankStates']=={'A':{'positive':0,'recordedUnranked':1,'unknown':0,'conflict':0},'B':{'positive':1,'recordedUnranked':0,'unknown':0,'conflict':0}}
+supp_row[13]=[None,25]
+report=supp(supp_doc)
+assert report['rankStates']['A']['unknown']==1 and report['rankStates']['B']['positive']==1
+supp_doc['matches'].append(copy.deepcopy(supp_row))
+supp_doc['matches'][1][13]=[1,25]
+report=supp(supp_doc)
+assert report['rankStates']['A']['conflict']==1 and report['rankStates']['B']['conflict']==1
+for side in ('A','B'):
+    assert sum(report['rankStates'][side].values())==report['fixtures']
+assert sum(supp({'matches':[]})['rankStates']['A'].values())==0
+print('PASS: mutually exclusive rank states reconcile to unique daily fixtures.')
+
+# Compare known/missing on identical eligible match IDs, not changes in denominators.
+def audit_snapshot(eligible,missing):
+    return {'fixtures':len(eligible),'columns':{'winner':{'eligible':len(eligible),'known':len(eligible)-len(missing),
+        'pct':round(100*(len(eligible)-len(missing))/len(eligible),2) if eligible else None,
+        'eligibleMatchIds':eligible,'missingMatchIds':missing}}}
+before=audit_snapshot(['te-1','te-2','te-3','te-4'],['te-1','te-3','te-4'])
+after=audit_snapshot(['te-1','te-2','te-3','te-5'],['te-2','te-3','te-5'])
+audit=fields['column_recovery_audit'](before,after,{'written':1})
+x=audit['columns']['winner']
+assert x['recoveredMatchIds']==['te-1'] and x['regressedMatchIds']==['te-2']
+assert x['newlyEligible']==1 and x['noLongerEligible']==1 and x['stillMissing']==1 and x['remainingMissing']==3
+assert audit['recoveredFields']==1 and audit['regressedFields']==1 and audit['remainingMatches']==3
+assert audit['remainingQueue'][0]=={'matchId':'te-2','columns':['winner'],'lanes':['result_detail']}
+assert audit['operations']=={'written':1}
+fixture=copy.deepcopy(supp_doc)
+fixture['matches']=[copy.deepcopy(supp_row)]
+fixture['matches'][0][13]=[None,25]
+get_columns=fields['daily_column_coverage']
+before=get_columns(fixture,include_eligible_ids=True)
+fixture['matches'][0][13]=[12,25]
+after=get_columns(fixture,include_eligible_ids=True)
+audit=fields['column_recovery_audit'](before,after)
+assert audit['columns']['rankA']['recovered']==1
+assert audit['columns']['rankB']['recovered']==0
+assert 'eligibleMatchIds' not in get_columns(fixture)['columns']['rankA']
+empty=get_columns({'matches':[]},include_eligible_ids=True)
+assert fields['column_recovery_audit'](empty,empty)['remainingQueue']==[]
+print('PASS: per-column local recovery and regression IDs, denominator changes, residual queue and empty coverage.')
