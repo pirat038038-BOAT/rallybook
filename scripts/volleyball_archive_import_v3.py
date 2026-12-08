@@ -35,11 +35,48 @@ def _number(value):
         return int(value)
     raise ValueError("Invalid set total")
 
+def verified_sets(parts, home, away, discipline):
+    """Return full regulation sequence only; missing or conflicting data stays missing."""
+    if parts in (None, [], [[], []]):
+        return []
+    target=3 if discipline=="indoor" else 2
+    if not isinstance(parts,list) or len(parts)!=2 or any(not isinstance(side,list) or len(side)!=home+away for side in parts):
+        raise ValueError("Incomplete set score sequence")
+    wins=[0,0]; result=[]
+    for no,(a,b) in enumerate(zip(*parts),1):
+        scores=[]
+        for v in (a,b):
+            if type(v) is int and 0<=v<=999:
+                scores.append(v)
+            elif isinstance(v,str) and 1<=len(v)<=3 and v.isascii() and v.isdecimal():
+                scores.append(int(v))
+            else:
+                raise ValueError("Invalid set points")
+        a,b=scores
+        threshold=15 if no==2*target-1 else (25 if discipline=="indoor" else 21)
+        if max(wins)>=target or max(a,b)!=max(threshold,min(a,b)+2) or abs(a-b)<2:
+            raise ValueError("Nonregulation set result")
+        wins[0 if a>b else 1]+=1
+        result.append((no,a,b))
+    if wins!=[home,away]:
+        raise ValueError("Set sequence contradicts final result")
+    return result
+
+def fill_sets(conn,mid,parts):
+    if not parts:return 0
+    old=list(conn.execute("SELECT set_no,home_points,away_points FROM vb2_set_scores WHERE match_id=?",(mid,)))
+    if not all(tuple(r) in parts for r in old):
+        raise ValueError("Existing set score conflict")
+    missing=[(mid,*p) for p in parts if p not in old]
+    conn.executemany("INSERT INTO vb2_set_scores VALUES(?,?,?,?)",missing)
+    return len(missing)
+
 def import_archive(conn, document, source_id, approved_seasons, *, reviewer, reviewed_at, dry_run=True):
     """Explicit per-fixture review manifest: archive ID -> canonical season ID.
     Only the selected provider's own rows are eligible. New match IDs are created
     when team IDs are already reviewed, season scope matches, and timestamps agree.
-    Existing matches are never changed. Entire batch rolls back on any error.
+    Existing match identities and results are never changed; only missing,
+    consistent set scores may be appended. Entire batch rolls back on any error.
     """
     if conn.in_transaction:
         raise ValueError("Connection must not have an open transaction")
@@ -64,7 +101,7 @@ def import_archive(conn, document, source_id, approved_seasons, *, reviewer, rev
         selected[external]=row
     if set(selected)!=set(approved_seasons):
         raise ValueError("Missing approved fixture or provider mismatch")
-    created=retained=0
+    created=retained=set_scores_imported=0
     conn.execute("BEGIN IMMEDIATE")
     try:
         for external,row in selected.items():
@@ -101,6 +138,7 @@ def import_archive(conn, document, source_id, approved_seasons, *, reviewer, rev
                 if t is None or tuple(t)!=tuple(scope):
                     raise ValueError("Team scope mismatch")
             hs=as_=None
+            parts=[]
             if row["status"]=="completed":
                 if start>observed:
                     raise ValueError("Result observed before match")
@@ -113,6 +151,7 @@ def import_archive(conn, document, source_id, approved_seasons, *, reviewer, rev
                     raise ValueError("Unsupported final score")
                 if row.get("winner") not in (None,1 if hs>as_ else 2):
                     raise ValueError("Winner conflict")
+                parts=verified_sets(row.get("periodScores"),hs,as_,discipline)
             prior=resolve(conn,source_id,"match",external)
             start_text=_utc(row["start"])
             if prior is not None:
@@ -121,6 +160,7 @@ def import_archive(conn, document, source_id, approved_seasons, *, reviewer, rev
                     raise ValueError("Existing match identity conflict")
                 if row["status"]=="completed" and (old[4]!="completed" or tuple(old[5:])!=(hs,as_)):
                     raise ValueError("Existing match result needs refresh or review")
+                set_scores_imported+=fill_sets(conn,prior,parts)
                 retained+=1
                 continue
             # Reject any possible duplicate rather than joining from a name/time alone.
@@ -130,13 +170,14 @@ def import_archive(conn, document, source_id, approved_seasons, *, reviewer, rev
             mid=conn.execute("INSERT INTO vb2_matches(season_id,home_id,away_id,start_utc,status,home_sets,away_sets) VALUES(?,?,?,?,?,?,?)",(season_id,home,away,start_text,row["status"],hs,as_)).lastrowid
             bind_reviewed_batch(conn,source_id,[dict(entity_type="match",external_id=external,canonical_id=mid,source_url=evidence,observed_at=row["checkedAt"])],
                 reviewer=reviewer,review_note="Explicit archive fixture/season review",reviewed_at=reviewed_at)
+            set_scores_imported+=fill_sets(conn,mid,parts)
             created+=1
         if dry_run:
             conn.rollback()
         else:
             conn.commit()
         return {"dry_run":dry_run,"selected":len(selected),"created":created,"retained":retained,
-                "set_scores_imported":0}
+                "set_scores_imported":set_scores_imported}
     except Exception:
         conn.rollback()
         raise
