@@ -14,7 +14,7 @@ W=runpy.run_path(str(ROOT/'badminton-parse-local-worker.py'))
 UTC=dt.timezone.utc
 BKK=dt.timezone(dt.timedelta(hours=7))
 
-def plan(calendar_db,ledger_db,target,now=None,limit=4,*,match_db=None,missing_only=False):
+def plan(calendar_db,ledger_db,target,now=None,limit=4,*,match_db=None,missing_only=False,metadata_db=None):
     now=now or dt.datetime.now(UTC)
     if now.tzinfo is None or type(target) is not dt.date or type(limit) is not int or not 1<=limit<=20:
         raise ValueError('invalid_plan_scope')
@@ -22,6 +22,8 @@ def plan(calendar_db,ledger_db,target,now=None,limit=4,*,match_db=None,missing_o
         raise ValueError('invalid_target_year')
     if missing_only and match_db is None:
         raise ValueError('missing_only_requires_match_archive')
+    if metadata_db is not None and (match_db is None or not missing_only):
+        raise ValueError('metadata_recovery_requires_missing_only_match_archive')
     report=dict(targetDate=target.isoformat(),timezone='Asia/Bangkok',checkedAt=now.astimezone(UTC).isoformat(),
                 requestsAttempted=0,creditsReserved=0,publicationEnabled=False,coveragePct=None,
                 confirmedFixtures=None,planOnly=True,plannedRequests=0,estimatedPlannedCredits=0)
@@ -68,6 +70,7 @@ def plan(calendar_db,ledger_db,target,now=None,limit=4,*,match_db=None,missing_o
     finally:
         conn.close()
     archived=set()
+    latest={}
     if match_db is not None:
         path=pathlib.Path(match_db).resolve()
         conn=sqlite3.connect(path.as_uri()+'?mode=ro',uri=True,timeout=5)
@@ -86,13 +89,50 @@ def plan(calendar_db,ledger_db,target,now=None,limit=4,*,match_db=None,missing_o
                 parsed=dt.datetime.fromisoformat(stamp)
                 if parsed.tzinfo is None or parsed>now or count<1:
                     raise ValueError('invalid_match_observation')
-                archived.add(str(uuid.UUID(raw)).upper())
+                code=str(uuid.UUID(raw)).upper()
+                archived.add(code)
+                if code not in latest or parsed>latest[code][0]:
+                    latest[code]=(parsed,stamp,count)
         finally:
             conn.close()
         report.update(archivedCandidateScopes=len(set(active)&archived),
                       missingCandidateScopes=len(set(active)-archived),
                       missingOnly=missing_only,matchCompletenessVerified=False)
-    eligible=set(active)-archived if missing_only else set(active)
+    metadata_gaps=set()
+    if metadata_db is not None:
+        # Compare the latest core snapshot to the exact same response metadata.
+        # An absent DB is a recoverable gap; a corrupt existing DB is not.
+        path=pathlib.Path(metadata_db).resolve()
+        matched=set()
+        if path.exists():
+            conn=sqlite3.connect(path.as_uri()+'?mode=ro',uri=True,timeout=5)
+            try:
+                conn.execute('BEGIN')
+                date=target.isoformat()
+                profile='raw-metadata-v1'
+                bad=conn.execute("""SELECT 1 FROM match_metadata_snapshots s
+                    WHERE s.requested_date=? AND s.profile=? AND s.row_count!=(SELECT COUNT(*)
+                    FROM match_metadata_rows r WHERE r.tournament_code=s.tournament_code
+                    AND r.requested_date=s.requested_date AND r.observed_at=s.observed_at
+                    AND r.profile=s.profile) LIMIT 1""",(date,profile)).fetchone()
+                orphan=conn.execute("""SELECT 1 FROM match_metadata_rows r WHERE r.requested_date=?
+                    AND r.profile=? AND NOT EXISTS (SELECT 1 FROM match_metadata_snapshots s
+                    WHERE s.tournament_code=r.tournament_code AND s.requested_date=r.requested_date
+                    AND s.observed_at=r.observed_at AND s.profile=r.profile) LIMIT 1""",(date,profile)).fetchone()
+                if bad or orphan:raise ValueError('inconsistent_metadata_archive')
+                for raw,stamp,count in conn.execute('SELECT tournament_code,observed_at,row_count FROM match_metadata_snapshots WHERE requested_date=? AND profile=?',(date,profile)):
+                    parsed=dt.datetime.fromisoformat(stamp)
+                    if parsed.tzinfo is None or parsed>now or count<1:
+                        raise ValueError('invalid_metadata_observation')
+                    code=str(uuid.UUID(raw)).upper()
+                    if code in latest and (stamp,count)==latest[code][1:]:
+                        matched.add(code)
+            finally:
+                conn.close()
+        metadata_gaps=(set(active)&archived)-matched
+        report.update(metadataSnapshotMatchedScopes=len(set(active)&matched),
+                      missingMetadataScopes=len(metadata_gaps),metadataEvidenceVerified=False)
+    eligible=(set(active)-archived)|metadata_gaps if missing_only else set(active)
     due=[]
     for code in sorted(eligible,key=lambda code:(code in archived,code)):
         scope=f'matches:{code}:{target.isoformat()}'
@@ -108,6 +148,8 @@ def plan(calendar_db,ledger_db,target,now=None,limit=4,*,match_db=None,missing_o
     if match_db is not None:
         report.update(plannedMissingScopes=sum(t['tournamentCode'] not in archived for t in tasks),
                       plannedPreviouslyArchivedScopes=sum(t['tournamentCode'] in archived for t in tasks))
+    if metadata_db is not None:
+        report['plannedMetadataRecoveryScopes']=sum(t['tournamentCode'] in metadata_gaps for t in tasks)
     report.update(status='plan_ready',plannedRequests=len(tasks),estimatedPlannedCredits=len(tasks),
                   deferredDueCandidates=len(due)-len(tasks),providerAccountBalanceVerified=False)
     return report,tasks
@@ -148,6 +190,22 @@ def self_test():
         assert match.read_bytes()==old
         r,tasks=plan(cal,ledger,target,now,limit=4,match_db=match)
         assert len(tasks)==2 and r['plannedPreviouslyArchivedScopes']==1
+        meta=pathlib.Path(td)/'metadata.sqlite'
+        r,tasks=plan(cal,ledger,target,now,limit=4,match_db=match,missing_only=True,metadata_db=meta)
+        assert r['missingMetadataScopes']==1 and r['plannedMetadataRecoveryScopes']==1
+        assert r['plannedMissingScopes']==1 and not meta.exists()
+        assert tasks[0]['tournamentCode']==rows[2]['tournament_code'].upper()
+        MS=runpy.run_path(str(ROOT/'badminton-parse-match-metadata.py'))
+        MS['stage'](meta,candidate,rows[1]['tournament_code'],target.isoformat(),now,now)
+        before_meta=meta.read_bytes()
+        r,tasks=plan(cal,ledger,target,now,limit=4,match_db=match,missing_only=True,metadata_db=meta)
+        assert r['metadataSnapshotMatchedScopes']==1 and r['missingMetadataScopes']==0
+        assert r['plannedMetadataRecoveryScopes']==0 and meta.read_bytes()==before_meta
+        with sqlite3.connect(meta) as conn:
+            conn.execute('UPDATE match_metadata_snapshots SET row_count=99')
+        try:plan(cal,ledger,target,now,match_db=match,missing_only=True,metadata_db=meta)
+        except ValueError:pass
+        else:raise AssertionError('invalid metadata archive accepted')
         with sqlite3.connect(match) as conn:
             conn.execute('UPDATE match_candidate_snapshots SET row_count=99')
         try: plan(cal,ledger,target,now,match_db=match)
