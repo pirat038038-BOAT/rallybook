@@ -28,11 +28,17 @@ def plan(docs, today, now, existing, state, limit=2):
             if not all(isinstance(i, (str,int)) and not isinstance(i,bool) and str(i).strip() not in ("","0","-1","-2") for i in ids) or str(ids[0]) == str(ids[1]):
                 continue
             gaps = recovery["missing_table_fields"](row, sport)
-            if not gaps or rules["domestic_standings"](row, state.get("tables", {})):
+            if not gaps:
                 continue
+            scoped = rules["domestic_standings"](row, state.get("tables", {}))
+            if scoped:
+                # A matched pair is not necessarily a complete league table.
+                gaps = min(gaps, recovery["missing_table_fields"]({"standings":scoped[0]}, sport))
+                if not gaps:
+                    continue
             # Season selection is a request candidate only, not proof of table identity.
             local = start.astimezone(rules["TZ"])
-            year = local.year if code.startswith("jpn.") or local.month >= 7 else local.year-1
+            year = local.year if code.startswith(("jpn.","bol.")) or local.month >= 7 else local.year-1
             key = f"ESPN|soccer/{code}|{year}"
             if key in existing:
                 continue
