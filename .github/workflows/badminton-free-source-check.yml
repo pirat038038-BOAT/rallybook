@@ -18,7 +18,16 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 scripts/badminton-wikidata-live-check.py --self-test
   live:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    # Explicit one-off diagnostic PR: public data, read-only token, no secrets.
+    # Normal PRs remain offline; synchronize/reopen events do not trigger this exception.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' &&
+       github.event.action == 'opened' &&
+       github.repository == 'pirat038038-BOAT/rallybook' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.event.pull_request.base.ref == 'main' &&
+       github.event.pull_request.head.ref == 'diagnostic/badminton-wikidata-live-20261208')
     needs: offline
     runs-on: ubuntu-latest
     timeout-minutes: 3
