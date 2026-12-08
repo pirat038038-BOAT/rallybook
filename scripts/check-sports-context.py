@@ -116,6 +116,26 @@ updated={**a,'wins':7,'losses':4,'checkedAt':'2026-11-17T07:00:00+07:00'}
 assert recover(row,{'tables':{key:{**table,'rows':[updated,b]}}},[rankless,None])==[updated,None]
 
 
+# Same-scope partial refresh must not discard a verified rank or W/L.
+preserve=C['basketball_preserve_complete_standing']
+full={**a,'season':'2026-27','league':'NBA'}
+no_rank={**full,'rank':None,'checkedAt':'2026-11-17T07:00:00+07:00'}
+no_record={**full,'wins':None,'losses':None,'checkedAt':no_rank['checkedAt']}
+assert preserve(full,no_rank) and preserve(full,no_record)
+assert not preserve(no_rank,full) and not preserve(no_record,full)
+assert not preserve(full,{**full,'wins':7,'checkedAt':no_rank['checkedAt']})
+for change in ({'teamId':'999'},{'scope':'West'},{'season':'2025-26'},{'source':'https://example.org'},{'gender':'women'}):
+ assert not preserve(full,{**no_rank,**change})
+direct={**row,'provider':'ESPN','aId':'101','bId':'102','a':'Alpha Club','b':'Beta Club','standings':[full,None],'sourceContexts':[{'provider':'ESPN','tableKey':key,'teamIds':['101','102'],'leagueName':'NBA'}]}
+for partial in (no_rank,no_record):
+ cached={'tables':{key:{**table,'leagueName':'NBA','rows':[partial,b]}}}
+ assert C['apply'](copy.deepcopy(direct),copy.deepcopy(cached),'basketball')['standings'][0]==full
+ # The name-alias path must not bypass the same-table protection.
+ aliased={**direct,'provider':'Scores24','sourceContexts':[]}
+ cached['tables'][key]['rows']=[{**partial,'aliases':['Alpha Club']},{**b,'aliases':['Beta Club']}]
+ assert C['apply'](copy.deepcopy(aliased),copy.deepcopy(cached),'basketball')['standings'][0]==full
+print('PASS: same-scope partial basketball standings refresh preserves verified rank and W/L')
+
 # Actual retained-data replay, without requests or writes.
 import datetime as dt
 from zoneinfo import ZoneInfo
