@@ -1418,3 +1418,29 @@ assert {k:v for k,v in report.items() if k!='basis'}=={'eligible':7,'missingScor
 assert fields['completed_set_score_audit']({'matches':list(reversed(score_rows))})==report
 assert fields['completed_set_score_audit']({'matches':[]})['directionConsistentPct'] is None
 print('PASS: completed score syntax, winner direction, conflicting duplicates, no assumed match format.')
+
+# Separate recorded unranked from positive numeric ranking, and host from country.
+supp_doc=copy.deepcopy(alt_doc)
+supp_doc['matches']=supp_doc['matches'][:1]
+supp_row=supp_doc['matches'][0]
+supp_row[10]='singles';supp_row[13]=[0,25];supp_row[16]={}
+supp_event=supp_doc['events'][supp_row[2]]
+supp_event.update(country='ES',hostName='Spain',venue='O',prize=25000,currency='USD')
+supp=fields['supplemental_column_coverage']
+report=supp(supp_doc)
+assert report['fixtures']==1
+for col in ('country','hostName','venue','prizeCurrency','recordedUnrankedA','positiveRankB'):
+    assert report['columns'][col]['known']==1,col
+assert report['columns']['positiveRankA']['known']==0
+assert report['columns']['recordedUnrankedB']['known']==0
+supp_row[16]={'matchFields':{'venue':'I'},'catalogueMetadata':{'prize':25000,'currency':'EUR'}}
+report=supp(supp_doc)
+assert report['columns']['venue']['known']==0 and report['columns']['prizeCurrency']['known']==0
+supp_event.pop('country',None)
+assert supp(supp_doc)['columns']['country']['known']==0 and supp(supp_doc)['columns']['hostName']['known']==1
+supp_doc['matches'].append(copy.deepcopy(supp_row))
+assert supp(supp_doc)['fixtures']==1
+supp_doc['matches'][1][13]=[10,25]
+assert supp(supp_doc)['columns']['positiveRankB']['known']==0
+assert supp({'matches':[]})['columns']['venue']['pct'] is None
+print('PASS: supplemental column coverage, explicit unranked separation, independent country/host and conflict quarantine.')
