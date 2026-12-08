@@ -24,20 +24,20 @@ jobs:
           module=runpy.run_path(str(root/'scripts/volleyball-all-column-recovery.py'))
           report=json.loads((root/'data/volleyball-column-coverage.json').read_text())
           now=dt.datetime.fromisoformat(report['generatedAt'])
-          fn=module['recover']; env=fn.__globals__; reviewed=env['reviewed_poland_gender']
+          fn=module['recover']; env=fn.__globals__; reviewed=env['reviewed_germany_gender']
           results=[]
           for day in sorted(report['dates']):
               path=root/'dist/sports-daily/volleyball'/(day+'.json.gz')
               if not path.exists():continue
               doc=json.loads(gzip.decompress(path.read_bytes()))
               old=copy.deepcopy(doc);new=copy.deepcopy(doc)
-              env['reviewed_poland_gender']=lambda row,start:None
+              env['reviewed_germany_gender']=lambda row,start:None
               fn(old,now)
-              env['reviewed_poland_gender']=reviewed
+              env['reviewed_germany_gender']=reviewed
               fn(new,now)
               added=[r for a,r in zip(old['matches'],new['matches']) if module['missing'](a.get('gender')) and r.get('gender')=='men']
-              assert all(r.get('fieldEvidence',{}).get('gender',{}).get('basis')=='reviewed_exact_polish_mens_league_scope' for r in added)
+              assert all(r.get('fieldEvidence',{}).get('gender',{}).get('basis')=='reviewed_exact_german_mens_league_scope' for r in added)
               assert all(module['missing'](a.get('gender')) or a['gender']==r.get('gender') for a,r in zip(old['matches'],new['matches']))
               results.append({'date':day,'matches':len(doc['matches']),'additionalGender':len(added)})
-          print('VOLLEYBALL_POLAND_GENDER_PREVIEW '+json.dumps(results))
+          print('VOLLEYBALL_GERMANY_GENDER_PREVIEW '+json.dumps(results))
           PY
