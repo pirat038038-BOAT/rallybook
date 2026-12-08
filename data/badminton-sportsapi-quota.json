@@ -1,1 +1,1 @@
-{"date": "2026-12-07", "attempts": 9, "cooldownUntil": "2026-12-08T03:01:08.914751+00:00", "cooldownReason": "payment_required", "hour": "2026-12-07T03", "hourAttempts": 1}
+{"date": "2026-12-08", "attempts": 1, "cooldownUntil": "2026-12-09T05:01:30.112408+00:00", "cooldownReason": "payment_required", "hour": "2026-12-08T05", "hourAttempts": 1}
