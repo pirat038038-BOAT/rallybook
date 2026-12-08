@@ -164,7 +164,53 @@ def supplemental_forms(rows,tables,previous,lookup,retained=None):
                             'previous':previous_ranks({**row,'footballStandingContext':ctx},previous)}
     return results
 
-def build(sport, matches, daily_rows, keys, save, football_tables=None):
+def basketball_overlay_standings(rows,tables,previous,date,now):
+    """Project only uniquely matched, explicitly scoped real-team tables."""
+    results={}
+    ids=collections.Counter(r.get('id') for r in rows if isinstance(r,dict))
+    scopes={'NCAAB':('mens-college-basketball','men',"NCAA Men's Basketball"),
+            'WNCAAB':('womens-college-basketball','women',"NCAA Women's Basketball"),
+            'NBA':('nba','men','NBA'),'WNBA':('wnba','women','WNBA')}
+    from zoneinfo import ZoneInfo
+    def instant(v):
+        try:
+            t=dt.datetime.fromisoformat(v.replace('Z','+00:00'))
+            return t if t.tzinfo else None
+        except (ValueError,TypeError,AttributeError):return None
+    def name(v):
+        if not isinstance(v,str):return ''
+        return ''.join(c for c in v.casefold() if c.isalnum())
+    for row in rows:
+        if not isinstance(row,dict) or row.get('sourceConflicts') or row.get('supplemental') is not True or row.get('provider')!='MoviOdds' or row.get('source')!='https://moviodds.com/odds?sport=basketball' or row.get('date')!=date:continue
+        sid=row.get('sourceMatchId');mid=row.get('id');scope=scopes.get(row.get('competition'))
+        if not scope or not isinstance(sid,str) or not re.fullmatch(r'[0-9]+',sid) or not isinstance(mid,str) or not re.fullmatch('mo-basketball-'+sid+r'-[a-f0-9]{16}',mid) or ids[mid]!=1:continue
+        slug,gender,label=scope
+        if row.get('gender') not in (None,'',gender) or row.get('discipline') not in (None,'','teams'):continue
+        sig=row.get('sourceSignature');start=instant(row.get('start'));observed=instant(row.get('checkedAt'))
+        if not isinstance(sig,dict) or not start or not observed or observed>now or start!=instant(sig.get('kickoffUtc')) or start.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()!=date:continue
+        if [sig.get(k) for k in ('home','away','league')]!=[row.get(k) for k in ('a','b','competition')]:continue
+        day=dt.date.fromisoformat(date);year=day.year+(slug!='wnba' and day.month>=7)
+        feed='basketball/'+slug;key=f'ESPN|{feed}|{year}'
+        url=f'https://site.api.espn.com/apis/v2/sports/{feed}/standings?season={year}&groups=50&limit=1000'
+        table=tables.get(key)
+        if not isinstance(table,dict) or table.get('sport')!='basketball' or table.get('provider')!='ESPN' or table.get('gender')!=gender or table.get('source')!=url:continue
+        names=[name(row.get(k)) for k in ('a','b')]
+        if not all(names) or names[0]==names[1]:continue
+        pair=[]
+        for n in names:
+            found=[s for s in table.get('rows',[]) if isinstance(s,dict) and name(s.get('name'))==n]
+            if len(found)!=1:break
+            s=found[0];tid=s.get('teamId');at=instant(s.get('checkedAt'))
+            if not isinstance(tid,str) or not re.fullmatch(r'[1-9][0-9]*',tid) or s.get('provider')!='ESPN' or s.get('gender')!=gender or s.get('seasonYear')!=year or s.get('source')!=url or s.get('basis')!='latest_verified_table' or type(s.get('rank')) is not int or s['rank']<=0 or not s.get('scope') or not at or at>now:break
+            pair.append(s)
+        if len(pair)!=2 or pair[0]['teamId']==pair[1]['teamId']:continue
+        prior=basketball_previous_from_standings({**row,'competition':label,'gender':gender,'standings':pair},previous)
+        results[mid]={'sourceMatchId':sid,'date':date,'start':row['start'],'names':[row['a'],row['b']],
+                      'competition':row['competition'],'checkedAt':row['checkedAt'],'standings':pair,'previous':prior,
+                      'basis':'exact_native_league_and_two_official_team_names'}
+    return results
+
+def build(sport, matches, daily_rows, keys, save, football_tables=None, basketball_tables=None):
     cache = ROOT / 'data/previous-league-tables.json.gz'
     previous = json.loads(gzip.decompress(cache.read_bytes())) if cache.exists() else {}
     lookup=runpy.run_path(str(ROOT/'scripts/football-daily-field-recovery.py'))['domestic_standings'] if football_tables else None
@@ -206,6 +252,12 @@ def build(sport, matches, daily_rows, keys, save, football_tables=None):
                     if retained:doc['supplementalStandings']=retained
                 bound=public['project'](fixtures_by_date[date]+overlays,date,registered,saved.get('providerStandings',{}),now)
                 if bound:doc['providerStandings']=bound
+            if sport=='basketball' and basketball_tables:
+                path=ROOT/'dist/moviodds-daily/basketball'/(date+'.json.gz')
+                if path.exists():
+                    overlays=json.loads(gzip.decompress(path.read_bytes())).get('matches',[])
+                    projected=basketball_overlay_standings(overlays,basketball_tables,previous,date,now)
+                    if projected:doc['basketballSupplementalStandings']=projected
             save(out,doc)
             verified += len(records)
         for match in finals_by_date.get(date, []):
