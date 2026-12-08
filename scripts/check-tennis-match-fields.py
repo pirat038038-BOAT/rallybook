@@ -1122,3 +1122,21 @@ broken=copy.deepcopy(double_doc)
 broken['players']['doubles-team/alpha/bravo']['members'][0]['url']='https://www.tennisexplorer.com/player/other/'
 assert not alt_prices['tennis_import_rows'](broken,broken['date'],fields)[0].get('_tennisFullDoubles')
 print('Passed alternate doubles full-member identity, partner/side reversal and ambiguity guards.')
+
+# Dec 8 reviewed Challenger aliases require full names, gender, exact date
+# and ordinary unique same-kickoff binding; no generic city or ITF aliases.
+for canonical,source in (('Copenhagen challenger','Challenger Copenhagen'),
+                         ('Trnava 2 challenger','Challenger Trnava'),
+                         ('Rio de Janeiro challenger','Challenger Rio De Janeiro'),
+                         ('La Paz challenger','Challenger La Paz')):
+    row={'id':'te-700','a':'Player Alpha','b':'Player Bravo','competition':canonical,
+         'gender':'men','discipline':'singles','start':'2026-12-08T09:00:00+00:00'}
+    offer={'id':'777','home':'Player Bravo','away':'Player Alpha','league':source,'kickoff_utc':row['start']}
+    idx=alt_prices['mapping_index']([row],'tennis')
+    assert alt_prices['smart_bind'](offer,idx,'tennis')['_movioddsReversed']
+    assert alt_prices['smart_bind'](offer,alt_prices['mapping_index']([row,dict(row,id='te-701')],'tennis'),'tennis') is None
+    for change in ({'gender':'women'},{'discipline':'doubles'},{'a':'Alpha P.'},{'start':'2026-12-09T09:00:00+00:00'}):
+        altered={**row,**change}
+        assert alt_prices['league_key'](source,'tennis') not in alt_prices['league_keys'](altered,'tennis')
+    assert alt_prices['smart_bind']({**offer,'kickoff_utc':'2026-12-08T09:01:00Z'},idx,'tennis') is None
+print('Passed Dec 8 reviewed Challenger scopes, exact identity, side orientation, date, draw and ambiguity guards.')
