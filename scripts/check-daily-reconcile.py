@@ -1185,3 +1185,27 @@ report=E['hourly_metadata']([old_round,large_round],next_day,limit=1,fetcher=rou
 assert len(report['attempts'])==1 and report['attempts'][0]['edition']==round_url
 assert report['roundOnlyDeferred']==1 and len(old_round['matches'])+len(large_round['matches'])==5
 print('PASS: round-only rollover, truthful outcome and oldest-first spare-slot rotation.')
+
+# A saturated normal metadata batch must not starve current missing rounds.
+def saturated_round_doc():
+    fixture=round_doc()
+    for i in range(3):
+        key='gap'+str(i)
+        fixture['events'][key]={'url':'https://www.tennisexplorer.com/test-open-'+str(i)+'/2026/atp-men/','gender':'men','title':'Test Open '+str(i)}
+        row=copy.deepcopy(fixture['matches'][1]);row[0]='te-'+str(1001+i);row[2]=key
+        fixture['matches'].append(row)
+    return fixture
+fixture=saturated_round_doc()
+report=E['hourly_metadata']([fixture],round_now,limit=4,fetcher=round_fetch,overrides={},retained=({},{}))
+assert len(report['attempts'])==4 and report['roundOnlyReserved']==1
+assert report['roundOnlySelectedToday']==1 and report['roundsFilled']==1
+assert report['deferred']==1 and fixture['matches'][0][9]=='QF'
+assert len({a['edition'] for a in report['attempts']})==4
+fixture=saturated_round_doc()
+fixture['events']['full']['metadataAttemptAt']=round_now.isoformat()
+report=E['hourly_metadata']([fixture],round_now+dt.timedelta(hours=1),limit=4,fetcher=round_fetch,overrides={},retained=({},{}))
+assert report['roundOnlyReserved']==0 and len(report['attempts'])==4
+fixture=saturated_round_doc()
+report=E['hourly_metadata']([fixture],round_now,limit=3,fetcher=round_fetch,overrides={},retained=({},{}))
+assert report['roundOnlyReserved']==0 and report['roundOnlySelected']==0 and len(report['attempts'])==3
+print('PASS: bounded current round recovery reservation, saturated budget, cooldown and small-batch guards.')

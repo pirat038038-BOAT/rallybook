@@ -285,25 +285,34 @@ def apply_doubles_rankings(doc,directory,today):
                  if g in ('men','women','mixed')}
         teams=[bound_team_members(doc['players'].get(key,{})) for key in keys]
         urls=[canonical_profile_url(p.get('url')) for team in teams for p in team]
-        if len(genders)!=1 or not genders<={'men','women'} or proof.get('catalogueTournamentConflict') or len(urls)!=4 or len(set(urls))!=4 or len(set(keys))!=2:
+        if len(genders)!=1 or not genders<={'men','women','mixed'} or proof.get('catalogueTournamentConflict') or len(urls)!=4 or len(set(urls))!=4 or len(set(keys))!=2:
             blocked.update(keys);continue
         gender=next(iter(genders))
-        if any(p.get('gender') not in (None,'','unconfirmed',gender) for team in teams for p in team):
-            blocked.update(keys);continue
-        candidates.append((keys,week,gender,teams))
+        # Mixed teams require explicit four-profile composition proof. Each
+        # member then uses their own gender's same-week doubles publication.
+        if gender=='mixed':
+            if doubles_type_gender(doc,row)!='mixed':
+                blocked.update(keys);continue
+            verified=proof['doublesTypeEvidence']['teams']
+            member_genders=[[p['gender'] for p in team] for team in verified]
+        else:
+            if any(p.get('gender') not in (None,'','unconfirmed',gender) for team in teams for p in team):
+                blocked.update(keys);continue
+            member_genders=[[gender,gender],[gender,gender]]
+        candidates.append((keys,week,member_genders,teams))
     proposals=collections.defaultdict(list)
-    for keys,week,gender,teams in candidates:
+    for keys,week,member_genders,teams in candidates:
         if any(key in blocked or len(uses[key])!=1 for key in keys):continue
         if week not in cache:
             cache[week]={g:table for g,table in weekly_publications(directory,week,'doubles').items()
                 if exact_rank_publication_source(table['source'],week,g,'doubles')}
         tables=cache[week]
-        if gender not in tables:continue
-        table=tables[gender]
-        if any(p['url'].rstrip('/')+'/' in other['players'] for team in teams for p in team for g,other in tables.items() if g!=gender):
+        if any(p['url'].rstrip('/')+'/' in other['players'] for team,genders in zip(teams,member_genders) for p,gender in zip(team,genders) for g,other in tables.items() if g!=gender):
             continue
-        for key,team in zip(keys,teams):
-            for i,p in enumerate(team):
+        for key,team,genders in zip(keys,teams,member_genders):
+            for i,(p,gender) in enumerate(zip(team,genders)):
+                table=tables.get(gender)
+                if not table:continue
                 entry=table['players'].get(canonical_profile_url(p.get('url')))
                 rank=entry.get('rank') if isinstance(entry,dict) else None
                 if type(rank) is not int or rank<=0:continue
@@ -337,7 +346,7 @@ def type_ranking_observation(player,week,discipline,directory,cache,diagnostic=N
             key=(date,draw)
             if key not in cache:cache[key]=weekly_publications(directory,date,draw)
             tables=cache[key]
-            if set(tables)!={'men','women'} or any(tables[g]['source']!='https://www.tennisexplorer.com/ranking/'+('atp-men' if g=='men' else 'wta-women')+'/?date='+date+'&t='+draw for g in tables):continue
+            if set(tables)!={'men','women'} or any(not exact_rank_publication_source(tables[g]['source'],date,g,draw) for g in tables):continue
             complete_pairs+=1
             for g,table in tables.items():
                 entry=table['players'].get(url)
@@ -418,8 +427,7 @@ def retained_type_gender(doc,row,proof,discipline):
                 return None
             if age not in (0,7,14,21) or type(obs.get('rank')) is not int or obs['rank']<=0:
                 return None
-            source='https://www.tennisexplorer.com/ranking/'+('atp-men' if gender=='men' else 'wta-women')+'/?date='+date+'&t='+draw
-            if obs.get('source')!=source:
+            if not exact_rank_publication_source(obs.get('source'),date,gender,draw):
                 return None
             urls.append(url);group.append(gender)
         genders.append(sorted(group))
@@ -470,7 +478,7 @@ def apply_doubles_type(doc,directory,today):
         if len(teams)==2 and len(set(all_urls))==4:
             genders=[sorted(m['gender'] for m in team) for team in teams]
             gender='men' if genders==[['men','men']]*2 else 'women' if genders==[['women','women']]*2 else 'mixed' if genders==[['men','women']]*2 else None
-            if gender and declared not in ('men','women','mixed') and doc['events'].get(row[2],{}).get('gender') not in ('men','women','mixed') and not evidence.get('catalogueTournamentConflict'):
+            if gender and ((declared not in ('men','women','mixed') and doc['events'].get(row[2],{}).get('gender') not in ('men','women','mixed')) or (gender=='mixed' and declared=='mixed' and all(g in (None,'','unconfirmed','mixed') for g in (row[15],doc['events'].get(row[2],{}).get('gender'),(evidence.get('catalogueTournament') or {}).get('gender'))))) and not evidence.get('catalogueTournamentConflict'):
                 new={'gender':gender,'matchId':row[0],'participants':row[3:5],'localDate':doc['date'],
                      'sourceDate':row[12],'discipline':'doubles','rankingDate':week,'teams':teams,
                      'basis':'Four distinct exact profile URLs in complete paired ranking publications within 21 days of match ranking week; participant composition only, not match-time rank.'}
@@ -1172,6 +1180,64 @@ def daily_price_recovery_queue(doc):
             'groups':sorted(groups.values(),key=lambda g:(-len(g['matchIds']),g['status'],g['event'],g['reason']))}
 
 
+def daily_column_coverage(doc):
+    """Audit the underlying fields of the daily table; never invent missing data."""
+    observations=collections.defaultdict(list)
+    for row in doc.get('matches',[]):
+        if isinstance(row,list) and len(row)>=16 and isinstance(row[0],str):
+            observations[row[0]].append(row)
+    columns=('date','startTime','tournament','country','level','competitionType','round','prize','surface',
+             'playerA','rankA','playerB','rankB','priceA','priceB','status','winner','setScore','source')
+    known=collections.Counter();eligible=collections.Counter();missing=collections.defaultdict(list)
+    def present(value):
+        return isinstance(value,str) and value.strip().lower() not in ('','-','—','unknown','unconfirmed','n/a','none')
+    def ranked(player,value,discipline):
+        if discipline=='doubles':
+            members=bound_team_members(player)
+            return len(members)==2 and all(type(m.get('matchRank')) is int and m['matchRank']>=0 and
+                isinstance(m.get('matchRankDate'),str) and '0000'<m['matchRankDate']<=doc['date'] for m in members)
+        return type(value) is int and value>=0
+    for mid,rows in sorted(observations.items()):
+        row=rows[0]
+        unique=all(r==row for r in rows)
+        e=doc.get('events',{}).get(row[2],{})
+        proof=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
+        detail=proof.get('matchFields') or {}
+        external=proof.get('catalogueTournament') or {}
+        metadata=proof.get('catalogueMetadata') or {}
+        players=[doc.get('players',{}).get(k,{}) for k in row[3:5]]
+        ranks=row[13] if isinstance(row[13],list) and len(row[13])==2 else [None,None]
+        prices=row[8] if isinstance(row[8],list) and len(row[8])==2 else [None,None]
+        gender=external.get('gender') or singles_type_gender(doc,row) or doubles_type_gender(doc,row) or row[15] or e.get('gender')
+        surface=detail.get('surface') in COURTS.values() or EDITIONS['verified_surface'](e) or EDITIONS['verified_surface'](metadata)
+        values={'date':present(doc.get('date')),
+                'startTime':row[11]=='Thailand' and isinstance(row[1],str) and bool(re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',row[1])),
+                'tournament':present(external.get('title') or e.get('title') or e.get('name')) and not (e.get('eventIdentity')=='unlinked_source_group' and not external),
+                'country':present(e.get('country') or e.get('hostName')),
+                'level':present(external.get('level') or e.get('level')),
+                'competitionType':(gender,row[10]) in {('men','singles'),('women','singles'),('men','doubles'),('women','doubles'),('mixed','doubles')},
+                'round':present(row[9]) or present(detail.get('round')),
+                'prize':EDITIONS['valid_prize'](e) or EDITIONS['valid_prize'](metadata),
+                'surface':bool(surface),
+                'playerA':present(players[0].get('name')),'playerB':present(players[1].get('name')),
+                'rankA':ranked(players[0],ranks[0],row[10]),'rankB':ranked(players[1],ranks[1],row[10]),
+                'priceA':valid_daily_price(prices[0]),'priceB':valid_daily_price(prices[1]),
+                'status':row[5] in ('scheduled','live','completed','retired','walkover','cancelled','postponed'),
+                'winner':type(row[6]) is int and row[6] in (1,2),
+                'setScore':isinstance(row[7],str) and bool(re.search(r'\d+-\d+',row[7])),
+                'source':bool(re.fullmatch(r'te-\d+',mid))}
+        for col in columns:
+            # No winner or completed set score is required before completion.
+            if col in ('winner','setScore') and row[5]!='completed':continue
+            eligible[col]+=1
+            if unique and values[col]:known[col]+=1
+            else:missing[col].append(mid)
+    return {'fixtures':len(observations),'columns':{c:{'eligible':eligible[c],'known':known[c],
+            'missing':eligible[c]-known[c],'pct':round(100*known[c]/eligible[c],2) if eligible[c] else None,
+            'missingMatchIds':missing[c]} for c in columns},
+            'basis':'Canonical daily IDs; conflicting duplicates excluded from known counts. Rank zero means recorded unranked, not a numeric ranking. Prices are archived listing values, not necessarily fresh bookmaker pairs. Winner and set score measured for completed fixtures only. AI analysis is derived, not a source-data field.'}
+
+
 def quality(doc):
     counts=collections.Counter()
     conflicts=[]
@@ -1226,7 +1292,7 @@ def quality(doc):
         return result
     grouped={dimension:{name:metrics(tally) for name,tally in values.items()} for dimension,values in groups.items()}
     return {'date':doc['date'],'metrics':metrics(counts),'duplicateMatchIds':len(doc['matches'])-len({r[0] for r in doc['matches']}),
-            'groups':grouped,'dailyPriceRecoveryQueue':daily_price_recovery_queue(doc),'metadataRecoveryQueue':metadata_recovery_queue(doc),'roundRecoveryQueue':round_recovery_queue(doc),'missingStartReviewQueue':missing_start_review_queue(doc),'surfaceConflicts':conflicts,'catalogueConflicts':catalogue_conflicts,'priceBasis':'Archived daily A/B listing, including retained pairs; not necessarily current or from one bookmaker.',
+            'groups':grouped,'dailyColumnCoverage':daily_column_coverage(doc),'dailyPriceRecoveryQueue':daily_price_recovery_queue(doc),'metadataRecoveryQueue':metadata_recovery_queue(doc),'roundRecoveryQueue':round_recovery_queue(doc),'missingStartReviewQueue':missing_start_review_queue(doc),'surfaceConflicts':conflicts,'catalogueConflicts':catalogue_conflicts,'priceBasis':'Archived daily A/B listing, including retained pairs; not necessarily current or from one bookmaker.',
             'setScoreBasis':'Completed matches with at least one recorded set score.'}
 
 
@@ -1537,10 +1603,12 @@ def update(today, cache, daily=DAILY):
         counts['catalogueTitles']=apply_catalogue(doc,catalogue,profile_catalog,ranking_names)
         counts['utrLocations']=apply_utr_locations(doc,catalogue,profile_catalog,ranking_names)
         counts['reviewedMetadata']=apply_reviewed_metadata(doc,reviewed)
-        counts['rankingAndCountryUpdates']=apply_singles_rankings(doc,daily/'rankings',today)
-        counts['doublesRankingUpdates']=apply_doubles_rankings(doc,daily/'rankings',today)
+        # Revalidate draw evidence before assigning same-week ranks. Newly
+        # resolved classifications become eligible in this run, not next hour.
         counts['doublesTypeUpdates']=apply_doubles_type(doc,daily/'rankings',today)
         counts['singlesTypeUpdates']=apply_singles_type(doc,daily/'rankings',today)
+        counts['rankingAndCountryUpdates']=apply_singles_rankings(doc,daily/'rankings',today)
+        counts['doublesRankingUpdates']=apply_doubles_rankings(doc,daily/'rankings',today)
         if any(counts[key] for key in ('written','catalogueTitles','utrLocations','reviewedMetadata','rankingAndCountryUpdates','doublesRankingUpdates','doublesTypeUpdates','singlesTypeUpdates')):
             save(path,doc)
             if path.with_suffix('').exists():save(path.with_suffix(''),doc)

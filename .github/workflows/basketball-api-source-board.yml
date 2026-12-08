@@ -7,6 +7,8 @@ on:
       - 'scripts/backfill-basketball-retained-results.py'
       - 'scripts/audit-basketball-canonical-coverage.py'
       - 'scripts/team-match-form.py'
+      - 'scripts/sports-context.py'
+      - 'scripts/check-sports-context.py'
       - 'scripts/daily-column-recovery.py'
       - 'scripts/test-daily-column-recovery.py'
       - 'scripts/refresh-sports-daily.py'
@@ -54,6 +56,7 @@ jobs:
         run: python -m pip install --disable-pip-version-check lxml
       - run: python scripts/check-scores24-sports.py
       - run: python scripts/test-daily-column-recovery.py
+      - run: python scripts/check-sports-context.py
       - run: python scripts/check-api-basketball-source-board.py
       - name: Report retained canonical basketball coverage (read-only)
         run: python scripts/audit-basketball-canonical-coverage.py

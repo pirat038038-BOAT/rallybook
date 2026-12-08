@@ -238,3 +238,15 @@ The 20:05 ICT observed board contained 63 rows, 17 recorded as scheduled, 41 com
 ### Explicit category-code recovery
 
 The December 8 daily archive contains Scores24 titles such as `Odisha Masters 2024, MD`, `Odisha Masters 2024, MS` and `Odisha Masters 2024, WS`. The daily refresh now recognizes explicit terminal comma/period-delimited MS/WS/MD/WD/XD codes in its category recovery and exact association checks, retaining the complete edition label. Blank fields may be filled using the original source observation; existing conflicting category evidence is not overwritten. Generic event names, bare words and impossible mixed singles are not treated as reliable category bindings. This does not establish the real edition of any disputed row or guarantee that the ten previously incomplete category rows contain explicit codes. No API call or live coverage improvement is claimed.
+
+### Additional daily match column recovery
+
+Reuse the already retrieved exact Scores24 board for missing completed-match winner, final totals and incomplete matching game prefixes. Full valid regular game evidence must agree with every retained total, winner and recorded prefix; never overwrite disputed results or existing field proofs. Explicit unknown category placeholders may be filled without treating them as contradictory category claims. Preserve original fixture observation time and record each recovered field's incoming source evidence. No new source requests or changes to other sports. This does not establish live coverage improvement or fill unsupported ranking, odds or calendar fields without evidence.
+
+### Separate game and provenance column checks
+
+The daily quality report measures Game 1 and Game 2 on regular completed observations; Game 3 only on verified 2:1 totals with compatible winner. A valid prefix can be counted independently of full-series completeness. Date, Bangkok kickoff consistency, source label and observation time are separate metrics. No source request or invented data is introduced.
+
+### Historical field recovery within existing free quota
+
+Extend the existing every-third-hour SportsAPI historical board turn to independent missing country, round, gender and discipline, as well as eligible missing winner, final totals and game series. Prioritize a newly observed eligible result gap on the selected date; use an independent metadata gap when no result gap qualifies. Retained exact native fixture evidence selects a date only; it cannot authorize direct detail retrieval. Preserve the existing dated board slots, per-fixture cooldown, publication approval, lifecycle guards, four-per-hour and 90-per-day local caps. The report adds historicalFieldPriorityDate and retains historicalGamePriorityDate for compatibility. No additional requests or provider entitlement change; actual recovery depends on fresh source evidence. Ranking and price recovery remain separate.

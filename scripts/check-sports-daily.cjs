@@ -631,3 +631,30 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  assert.equal(S.footballDataRounds([row],doc,now+25*3600000).size,0);
  console.log('PASS: Football-Data.org round projection with strict identity, duplicate, permission and age gates');
 }
+
+
+{
+ const m={id:'mo-basketball-123-0123456789abcdef',sourceMatchId:'123',provider:'MoviOdds',source:'https://moviodds.com/odds?sport=basketball',supplemental:true,date:'2026-12-08',start:'2026-12-08T10:00:00Z',checkedAt:'2026-12-08T08:00:00Z',a:'Alpha',b:'Beta',competition:'Spain LF Challenge Women',country:'',gender:'',discipline:'',status:'unconfirmed',sourceSignature:{home:'Alpha',away:'Beta',league:'Spain LF Challenge Women',kickoffUtc:'2026-12-08T10:00:00Z'}};
+ const now=Date.parse('2026-12-08T09:00:00Z'),project=x=>S.basketballSupplementalMetadata(x,m.date,now);
+ const p=project(m);
+ assert.equal(p.country,'Spain');assert.equal(p.gender,'women');assert.equal(p.discipline,'teams');assert.equal(p.status,'unconfirmed');
+ assert.equal(p.fieldEvidence.country.category,m.competition);assert.equal(p.fieldEvidence.gender.checkedAt,m.checkedAt);assert.equal(m.country,'');
+ for(const bad of [{...m,a:'Other'},{...m,sourceMatchId:'999'},{...m,country:'Portugal'},{...m,gender:'men'},{...m,checkedAt:'2026-12-08T10:00:00Z'},{...m,source:'https://unknown.test/'},{...m,sourceConflicts:[{}]}])assert.strictEqual(project(bad),bad);
+ const virtual={...m,competition:'Ebasketball Battle - 4x5mins',sourceSignature:{...m.sourceSignature,league:'Ebasketball Battle - 4x5mins'}};
+ const v=project(virtual);assert.equal(v.discipline,'ebasketball');assert.equal(v.country,'');assert.equal(v.gender,'');
+ const unknown={...m,competition:'Spain unreviewed unknown tournament',sourceSignature:{...m.sourceSignature,league:'Spain unreviewed unknown tournament'}};
+ assert.equal(project(unknown).country,'');assert.equal(project(unknown).gender,'');
+ console.log('PASS exact source-label basketball metadata and virtual category, no fabricated status or participant change');
+ // Retained-data replay: measure the actual daily overlay, without writing it.
+ const zlib=require('node:zlib');
+ const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const path='dist/moviodds-daily/basketball/'+day+'.json.gz';
+ if(fs.existsSync(path)){
+  const doc=JSON.parse(zlib.gunzipSync(fs.readFileSync(path)));
+  const rows=doc.matches.filter(x=>x.supplemental===true&&x.provider==='MoviOdds'&&x.date===day);
+  const count=arr=>({country:arr.filter(x=>!!x.country).length,gender:arr.filter(x=>!!x.gender).length,category:arr.filter(x=>!!x.gender||!!x.discipline).length,virtual:arr.filter(x=>x.discipline==='ebasketball').length});
+  const after=rows.map(x=>S.basketballSupplementalMetadata(x,day));
+  for(let i=0;i<rows.length;i++){for(const k of ['id','a','b','start','status','score','prices','checkedAt'])assert.deepEqual(after[i][k],rows[i][k]);for(const k of ['country','gender','discipline'])if(rows[i][k])assert.equal(after[i][k],rows[i][k]);}
+  console.log('BASKETBALL_SUPPLEMENTAL_METADATA_PREVIEW '+JSON.stringify({date:day,rows:rows.length,before:count(rows),after:count(after)}));
+ }
+}

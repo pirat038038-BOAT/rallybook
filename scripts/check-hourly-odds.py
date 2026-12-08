@@ -1756,3 +1756,21 @@ assert k['groups']['no_verified_detail_or_catalogue_time']==kickoff_ids('te-1','
 assert kickoff_gap(kickoff_fixture,{},kickoff_quality,now.date().isoformat(),now)['matches']==0
 assert "tennis_kickoff_gap_evidence(tennis_fixture,tennis_report['alternateSourceAudit'],tennis_quality,day,now)" in report_code
 print('PASS: kickoff gap evidence uses exact current IDs and same snapshot; no stale or conflicting candidate promotion.')
+
+# Detail recovery uses only existing eligible request slots.
+detail_priority=M['detail_field_gap_priority']
+detail_row=['te-123','12:30','event','player/a','player/b','scheduled',None,'',[],None,'singles','Thailand','2026-11-27',[None,None],[],'men',{}]
+assert detail_priority({},detail_row,{},now.date(),now.date(),now)==6
+assert detail_priority({'lastAttemptAt':fresh_stamp},detail_row,{},now.date(),now.date(),now)==0
+assert detail_priority({'lastError':'network'},detail_row,{},now.date(),now.date(),now)==0
+assert detail_priority({},detail_row,{},now.date()-dt.timedelta(days=1),now.date(),now)==0
+detail_row[5]='completed'
+assert detail_priority({},detail_row,{},now.date(),now.date(),now)==6
+detail_row[9]='R16'
+assert detail_priority({},detail_row,{'surface':'CLAY','venue':'O'},now.date(),now.date(),now)==0
+detail_row[9]=None
+detail_row[16]={'matchFields':{'matchId':'te-123','participants':detail_row[3:5],'discipline':'singles','sourceDate':detail_row[12],'source':'https://www.tennisexplorer.com/match-detail/?id=123','surface':'HARD','venue':'I','round':'QF'}}
+assert detail_priority({},detail_row,{},now.date(),now.date(),now)==0
+detail_row[16]['matchFields']['matchId']='te-999'
+assert detail_priority({},detail_row,{},now.date(),now.date(),now)==6
+print('PASS: missing match detail fields receive bounded priority without bypassing eligibility or exact identity.')

@@ -284,12 +284,52 @@ def as_of(index,key,discipline,match_date,today=None):
  age=(day-date(latest['publishedDate'])).days
  if age>14:return None
  return {k:latest[k]for k in ('publishedDate','rank','points','source','bwfId')}|{'ageDays':age}
-def daily_projection(rows,index,canonical,today):
+def native_rank_index(rows,today):
+ # Only approved observations may be looked up by native BWF member ID.
+ # No alias/name-derived binding, and no mutation of the ranking archive.
+ index={}
+ for r in combine(approved_observation(r,today) for r in rows):
+  index.setdefault((r['discipline'],r['bwfId']),[]).append(r)
+ return index
+
+def native_bwf_sides(row,discipline):
+ # The authorized order-of-play importer preserves actual member IDs.
+ # Never interpret an unrelated provider's numeric ID as a BWF member ID.
+ if row.get('provider')!='BWF import' or row.get('sourceConflicts') or row.get('supplemental'):return None
+ source=row.get('source')
+ if not isinstance(source,str) or any(ord(c)<33 or ord(c)==127 for c in source) or '\\' in source:return None
+ try:
+  u=urlparse(source)
+  if u.scheme!='https' or u.hostname not in ('bwfbadminton.com','www.bwfbadminton.com','bwf.tournamentsoftware.com','bwfworldtour.bwfbadminton.com') or u.username is not None or u.password is not None or u.port is not None or u.query or u.fragment or '?' in source or '#' in source:return None
+ except ValueError:return None
+ if not re.fullmatch(r'/tournament/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*/?',u.path):return None
+ event,match=row.get('sourceEventId'),row.get('sourceMatchId')
+ if not all(isinstance(v,str) and re.fullmatch(r'[A-Za-z0-9_-]{1,100}',v) for v in (event,match)):return None
+ if row.get('id')!='bwf-badminton-'+event+'-'+match:return None
+ expected={'MS':('men','singles'),'WS':('women','singles'),'MD':('men','doubles'),'WD':('women','doubles'),'XD':('mixed','doubles')}.get(discipline)
+ if (row.get('gender'),row.get('discipline'))!=expected or row.get('category')!=discipline:return None
+ sides=[]
+ for k in ('aId','bId'):
+  value=row.get(k)
+  if not isinstance(value,str) or not re.fullmatch(r'[1-9][0-9]*(?:\+[1-9][0-9]*)?',value):return None
+  parts=value.split('+')
+  if len(parts)!=(2 if discipline.endswith('D') else 1) or len(set(parts))!=len(parts):return None
+  sides.append(parts)
+ if set(sides[0])&set(sides[1]):return None
+ return ['+'.join(sorted(parts,key=int)) for parts in sides]
+
+def daily_projection(rows,index,canonical,today,*,native_index=None):
  # Read only already verified archive participant keys. Every output carries
  # the original ordered fixture identity so a reschedule cannot reuse a rank.
  # Quarantine contradictory observations of the same fixture ID, even when
  # only one of the observations has a usable rank.
  out={};bindings={};blocked=set()
+ explicit={}
+ if native_index is not None:
+  for (discipline,bid),observations in native_index.items():
+   for observation in observations:
+    key=observation.get('participantKey')
+    if key:explicit.setdefault((discipline,canonical.get(key,key)),set()).add(bid)
  tz=dt.timezone(dt.timedelta(hours=7))
  for row in rows:
   mid=row.get('id')
@@ -314,6 +354,13 @@ def daily_projection(rows,index,canonical,today):
   # Use the identical publication cutoff and fixture-age rules for
   # archive details and daily projections.
   ranks=[as_of(index,canonical[k],d,day,today) for k in keys]
+  if native_index is not None:
+   sides=native_bwf_sides(row,d)
+   if sides:
+    # An explicit conflicting mapping is a dispute, not permission to
+    # replace a previously projected identity with a different member.
+    if any((explicit.get((d,canonical[k]),set())-{bid}) or any(r['bwfId']!=bid for r in index.get((d,canonical[k]),[])) for k,bid in zip(keys,sides)):continue
+    ranks=[rank or as_of(native_index,bid,d,day,today) for rank,bid in zip(ranks,sides)]
   if any(ranks):
    out.setdefault(day,{})[mid]={'binding':binding,'ranks':ranks}
  return {day:kept for day,entries in out.items() if (kept:={mid:value for mid,value in entries.items() if mid not in blocked})}

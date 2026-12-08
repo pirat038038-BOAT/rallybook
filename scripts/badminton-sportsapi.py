@@ -261,13 +261,14 @@ def recover_detail(row,raw,checked):
 def historical_game_priority(days,retained,hour,today):
  # One existing rotating board slot every third hour; no extra requests.
  # Only native exact SportsAPI fixture evidence can create historical demand.
+ # Include independent metadata and missing final-result evidence, not just games.
  if hour%3 or not days:return None
  candidates=[]
  for day in sorted(set(days)):
   if day>=today:continue
   rows=retained.get(day,[])
   if not isinstance(rows,list):continue
-  if any(isinstance(r,dict) and r.get('date')==day and r.get('provider')==PROVIDER and isinstance(r.get('id'),str) and re.fullmatch(r'sportsapi-badminton-[1-9][0-9]*',r['id']) and r.get('source')==BASE+'/'+r['id'].rsplit('-',1)[1] and game_gap(r) for r in rows):
+  if any(isinstance(r,dict) and r.get('date')==day and r.get('provider')==PROVIDER and isinstance(r.get('id'),str) and re.fullmatch(r'sportsapi-badminton-[1-9][0-9]*',r['id']) and r.get('source')==BASE+'/'+r['id'].rsplit('-',1)[1] and detail_gaps(r) for r in rows):
    candidates.append(day)
  return candidates[(hour//3)%len(candidates)] if candidates else None
 
@@ -292,9 +293,10 @@ def detail_targets(rows,days,hour,priority_date=None):
  o=rotate(other)
  ordered=p[:1]+o[:1]+p[1:]+o[1:]
  # On the dedicated historical turn, use the available detail slot for
- # a newly observed regular result gap, not an unverified retained row.
+ # a newly observed result gap or independent metadata gap, not a retained row.
  if priority_date and priority_date in days and priority_date!=days[0]:
-  preferred=rotate([r for r in other if r['date']==priority_date and game_gap(r)])
+  preferred=rotate([r for r in other if r['date']==priority_date and result_gap_type(r)])
+  if not preferred:preferred=rotate([r for r in other if r['date']==priority_date and detail_gaps(r)])
   if preferred:ordered=preferred[:1]+[r for r in ordered if r is not preferred[0]]
  return ordered[:2]
 
@@ -474,7 +476,9 @@ def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE,det
   kind=result_gap_type(row)
   if kind:result_audit[kind]['eligible']+=1
  summary['resultRecovery']=result_audit
- if priority_date in days:summary['historicalGamePriorityDate']=priority_date
+ if priority_date in days:
+  summary['historicalGamePriorityDate']=priority_date # compatibility with existing reports
+  summary['historicalFieldPriorityDate']=priority_date
  if not blocked:
   for row in targets[:budget]:
    if deadline is not None and time.monotonic()+8>deadline:break

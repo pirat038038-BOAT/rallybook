@@ -131,7 +131,8 @@ def build():
    canonical={key:graph.find(key) for key in list(graph.p)};rank_index=ranks['canonical_rank_index'](ranking_rows,canonical,dt.datetime.now(TZ).date())
    # Preserve all raw daily observations until rank validation. The date/ID
    # dictionary has already collapsed duplicate same-day source rows.
-   rank_days=ranks['daily_projection'](raw_bad_daily,rank_index,canonical,dt.datetime.now(TZ).date())
+   native_rank_index=ranks['native_rank_index'](ranking_rows,dt.datetime.now(TZ).date())
+   rank_days=ranks['daily_projection'](raw_bad_daily,rank_index,canonical,dt.datetime.now(TZ).date(),native_index=native_rank_index)
    # Emit an empty projection for known empty dates as well, replacing stale ranks.
    for day in {p.name.removesuffix('.json.gz') for p in daily_paths if p.name.endswith('.json.gz')}:
     save(OUT/sport/'ranks'/(day+'.json.gz'),{'sport':sport,'date':day,'matches':rank_days.get(day,{})})
