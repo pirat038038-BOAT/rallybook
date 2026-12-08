@@ -446,3 +446,35 @@ with tempfile.TemporaryDirectory() as tmp:
  assert rows==[] and h['integrityStatus']=='conflict' and h['storedObservations'] is None
  assert store.read_bytes()==primary_before and backup.read_bytes()==backup_before
 print('PASS: silent history loss recovery, empty primary protection and conflict quarantine')
+
+# Direct authorized BWF order-of-play IDs can use official unbound ranks;
+# numeric IDs from other providers, ambiguous pairs and future/same-day ranks cannot.
+day=dt.date(2026,12,8)
+def native_observation(category,bid,rank,publication='2026-12-01',binding=''):
+ return dict(publishedDate=publication,discipline=category,bwfId=bid,participantKey=binding,rank=rank,points=5000,source='https://bwf.sport/rankings')
+def native_fixture(category,gender,discipline,a,b):
+ return dict(id='bwf-badminton-event-match',provider='BWF import',source='https://bwf.tournamentsoftware.com/tournament/event',sourceEventId='event',sourceMatchId='match',category=category,gender=gender,discipline=discipline,aId=a,bId=b,start='2026-12-08T10:00:00+07:00',date='2026-12-08')
+def native_keys(row):
+ keys=['|'.join([row['provider'],'badminton',row['gender'],row['discipline'],row[k]]) for k in ('aId','bId')]
+ return {k:k for k in keys}
+rows=[native_observation('MS','101',12),native_observation('MS','202',30),native_observation('MS','101',1,'2026-12-08')]
+native=R['native_rank_index'](rows,day)
+fixture=native_fixture('MS','men','singles','101','202')
+mapping=native_keys(fixture)
+def project_native(row,observations=rows):
+ return R['daily_projection']([row],{},native_keys(row),day,native_index=R['native_rank_index'](observations,day))
+result=project_native(fixture)['2026-12-08'][fixture['id']]['ranks']
+assert [q['rank'] for q in result]==[12,30]
+assert all(q['publishedDate']=='2026-12-01' for q in result)
+for patch in ({'provider':'Scores24'},{'source':'https://bwf.tournamentsoftware.com.example/tournament/event'},{'sourceMatchId':'wrong'},{'category':'WS'},{'aId':'0101'},{'sourceConflicts':True},{'supplemental':True}):
+ assert not project_native(dict(fixture,**patch))
+pair=native_fixture('MD','men','doubles','202+101','303+404')
+pair_rows=[native_observation('MD','101+202',5),native_observation('MD','404+303',8)]
+assert [q['rank'] for q in project_native(pair,pair_rows)['2026-12-08'][pair['id']]['ranks']]==[5,8]
+assert not project_native(dict(pair,bId='101+404'),pair_rows)
+assert not project_native(dict(pair,aId='101'),pair_rows)
+key=next(iter(mapping))
+conflict=native_observation('MS','303',9,binding=key)
+assert not project_native(fixture,rows+[conflict])
+assert not project_native(fixture,[native_observation('MS','101',1,'2026-11-23')])
+print('PASS: authorized native BWF singles/pair ranking fallback, strict cutoff, no provider ID guessing or conflicting bindings')
