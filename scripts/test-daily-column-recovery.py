@@ -74,6 +74,22 @@ class Tests(unittest.TestCase):
         self.assertEqual([k for k,_ in M['ordered_jobs'](jobs,scores,state,basketball_today=current)],[a['tableKey'],c['tableKey'],b['tableKey']])
         self.assertEqual(M['ordered_jobs'](jobs,scores,state)[0][0],b['tableKey'])
         self.assertEqual(M['basketball_today_priority']({},today),{})
+    def test_basketball_espn_current_scope_priority_without_context(self):
+        today=dt.date(2026,12,8);day=today.isoformat()
+        row={'provider':'Betapilive','date':day,'start':'2026-12-08T13:00:00Z','competition':'WNCAA','country':'USA','gender':'women','discipline':'teams','a':'Alpha','b':'Beta','aId':'10','bId':'20','status':'scheduled'}
+        key='ESPN|basketball/womens-college-basketball|2027'
+        def priority(rows):
+            return M['basketball_today_priority']({('basketball',day):(None,{'matches':rows})},today)
+        self.assertEqual(priority([row]),{key:6})
+        ctx={'provider':'ESPN','feed':'basketball/womens-college-basketball','seasonYear':2027,'tableKey':key,'teamIds':['1','2']}
+        self.assertEqual(priority([dict(row,sourceContexts=[ctx,ctx])]),{key:6})
+        for patch in ({'country':'Canada'},{'gender':'men'},{'competition':'Friendly'},{'discipline':'ebasketball'},{'aId':'20'},{'a':'Beta'},{'date':'2026-12-09'},{'start':'2026-12-09T13:00:00Z'},{'sourceConflicts':True},{'kickoffConfirmed':False},{'status':'cancelled'}):
+            self.assertEqual(priority([dict(row,**patch)]),{},patch)
+        self.assertEqual(priority([dict(row,competition='WNBA')]),{'ESPN|basketball/wnba|2026':6})
+        other=('ESPN|basketball/nba|2027',{'sport':'basketball','provider':'ESPN'})
+        job=(key,dict(ctx,sport='basketball'))
+        self.assertEqual(M['ordered_jobs']([other,job],{other[0]:99},{},basketball_today=priority([row]))[0],job)
+        self.assertEqual(M['table_priority']({('basketball',day):(None,{'matches':[row]})},today),{})
     def test_invalid_values_missing(self):
         side={"rank":0,"points":-1,"wins":True,"losses":float("nan")}
         self.assertEqual(M["missing_table_fields"]({"standings":[side,side]},"volleyball"),8)
