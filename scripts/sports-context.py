@@ -208,6 +208,29 @@ def score24_standings(payload,sport,slug,source,checked):
     if wins is None or losses is None:views['overall']['played']=volleyball_table_count(entry.get('matchesTotal'))
     rows.append({'teamId':str(tid),'name':name,'rank':rank,'points':points,'wins':wins,'losses':losses,'scope':scope,'league':entry.get('leagueTableName'),'season':season,'unit':'points' if points is not None else 'season_record','provider':'Scores24','source':source,'checkedAt':checked,'gender':{'male':'men','female':'women','M':'men','F':'women'}.get(team.get('gender')),'basis':'latest_verified_table','slug':team.get('slug'),'views':views,'recentMatches':STATS['recent'](entry.get('matches',[])),'volleyballStanding':True})
     continue
+   if sport=='basketball':
+    # The source can expose a coherent season record before ranking a team.
+    # Preserve missing rank as None; never convert invalid raw counts to zero.
+    tid=team.get('id');name=team.get('name');scope=table.get('leagueTableName') or entry.get('leagueTableName');season=entry.get('seasonName') or str(payload.get('season') or '')
+    if type(tid) not in (str,int) or str(tid).strip().casefold() in ('','0','-1','-2','none','null','unknown','undefined') or not isinstance(name,str) or not name.strip():continue
+    raw_rank=entry.get('positionTotal') if entry.get('positionTotal') is not None else entry.get('position')
+    rank=volleyball_table_count(raw_rank,True)
+    if raw_rank is not None and rank is None and not (type(raw_rank) in (int,float,str) and number(raw_rank)==0):continue
+    views=STATS['scores24'](entry,sport)
+    for view,suffix in [('overall','Total'),('home','Home'),('away','Away')]:
+     normalized=views[view]
+     for key,raw_key in [('wins','win'),('losses','loss'),('draws','draw'),('played','matches')]:
+      normalized[key]=volleyball_table_count(entry.get(raw_key+suffix))
+     w,l,d,p=(normalized[k] for k in ('wins','losses','draws','played'))
+     invalid=any(entry.get(raw+suffix) is not None and normalized[k] is None for k,raw in [('wins','win'),('losses','loss'),('draws','draw'),('played','matches')])
+     if invalid or (d is not None and d!=0) or (w is not None and l is not None and p is not None and p!=w+l):
+      normalized.update(wins=None,losses=None,draws=None,played=None)
+     elif w is not None and l is not None:
+      normalized.update(draws=0,played=w+l if p is None else p)
+    overall=views['overall'];overall['rank']=rank
+    record={'teamId':str(tid),'name':name,'rank':rank,'points':None,'wins':overall['wins'],'losses':overall['losses'],'scope':scope,'league':entry.get('leagueTableName'),'season':season,'unit':'season_record','provider':'Scores24','source':source,'checkedAt':checked,'gender':{'male':'men','female':'women','M':'men','F':'women'}.get(team.get('gender')),'basis':'latest_verified_table','slug':team.get('slug'),'views':views,'recentMatches':STATS['recent'](entry.get('matches',[])),'basketballStanding':True}
+    if rank is None and (not isinstance(scope,str) or not scope.strip() or not isinstance(season,str) or not season.strip() or not STATS['basketball_verified_record'](record)):continue
+    rows.append(record);continue
    if not team.get('id') or not rank or rank<=0:continue
    rows.append({'teamId':str(team['id']),'name':team.get('name'),'rank':int(rank),'points':points,'wins':number(entry.get('winTotal')),'losses':number(entry.get('lossTotal')),'scope':table.get('leagueTableName') or entry.get('leagueTableName'),'league':entry.get('leagueTableName'),'season':entry.get('seasonName') or str(payload.get('season','')),'unit':'points' if points is not None else 'season_record','provider':'Scores24','source':source,'checkedAt':checked,'gender':{'male':'men','female':'women','M':'men','F':'women'}.get(team.get('gender')),'basis':'latest_verified_table','slug':team.get('slug'),'views':STATS['scores24'](entry,'football'if sport=='soccer'else sport),'recentMatches':STATS['recent'](entry.get('matches',[]))})
  return rows
@@ -216,7 +239,9 @@ def unique_record(rows,team_id):
  records=[r for r in rows if r['teamId']==str(team_id)]
  if not records:return None
  unique={(r['rank'],r.get('points'),r.get('scope'),r.get('season'))for r in records}
- if any(r.get('volleyballStanding') is True for r in records):
+ if any(r.get('basketballStanding') is True for r in records):
+  unique={(r['rank'],r.get('scope'),r.get('season'),r.get('gender'),r.get('wins'),r.get('losses'),json.dumps(r.get('views',{}).get('overall',{}),sort_keys=True)) for r in records}
+ elif any(r.get('volleyballStanding') is True for r in records):
   unique={(r['rank'],r.get('points'),r.get('scope'),r.get('season'),r.get('wins'),r.get('losses'),r.get('gender')) for r in records}
  return records[0] if len(unique)==1 else None
 
