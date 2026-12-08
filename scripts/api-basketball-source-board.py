@@ -642,6 +642,58 @@ def conflict_retry_count(dist,day,now):
     board,cs=P['read_input'](M['read'],dist/'sports-daily'/'basketball'/(day+'.json.gz'),day,'matches')
     return conflict_recheck_report(entries,status,doc if ss=='ok' else {},board.get('matches',[]) if cs=='ok' else [],now)['retryCandidateCount']
 
+def preview_canonical_standings(dist,board,doc,now,blocked_source_ids=()):
+    """Read-only current-table candidates for scheduled canonical fixtures.
+    Re-resolve the whole source board, respect orientation and quarantine;
+    never reinterpret latest standings as ranks at the historical kickoff.
+    """
+    counts=Counter();candidates=[]
+    def report(status):
+        return {'status':status,'reviewOnly':True,'counts':dict(counts),'candidates':candidates}
+    if not isinstance(board,dict) or not isinstance(doc,dict):return report('invalid_input')
+    day=board.get('date')
+    if board.get('sport')!='basketball' or doc.get('sport')!='basketball' or not day or doc.get('date')!=day or doc.get('provider')!='API-Basketball' or doc.get('source')!=G['SOURCE'] or doc.get('sourceOnly') is not True:return report('invalid_scope')
+    stamp=F['instant'](doc.get('checkedAt'))
+    if not stamp or not stamp<=now or (now-stamp).total_seconds()>86400:return report('source_snapshot_stale_or_invalid')
+    rows=board.get('matches');source=doc.get('matches')
+    if not isinstance(rows,list) or not isinstance(source,list) or any(not isinstance(r,dict) or not isinstance(r.get('id'),str) or not r['id'] for r in rows):return report('invalid_rows')
+    normalized=[];by_id={}
+    for f in source:
+        if not isinstance(f,dict):return report('invalid_source_rows')
+        sid=f.get('sourceMatchId');t=F['instant'](f.get('start'))
+        if not isinstance(sid,str) or not re.fullmatch(r'[1-9][0-9]*',sid) or sid in by_id or f.get('id')!='api-basketball-'+sid or f.get('provider')!='API-Basketball' or f.get('source')!=G['SOURCE'] or f.get('date')!=day or F['instant'](f.get('checkedAt'))!=stamp or not t or t.astimezone(TZ).date().isoformat()!=day:return report('invalid_source_identity')
+        if not all(isinstance(f.get(k),str) and f[k].strip() for k in ('a','b','competition','leagueId','season')) or not re.fullmatch(r'[1-9][0-9]*',f['leagueId']) or not M['identity'](f['a'],f['b'],f['start']):return report('invalid_source_fields')
+        by_id[sid]=f
+        normalized.append({'id':sid,'home':f['a'],'away':f['b'],'homeId':f.get('aId'),'awayId':f.get('bId'),'league':f['competition'],'leagueId':f['leagueId'],'season':f['season'],'country':f.get('country'),'kickoff_utc':f['start'],'status':f.get('sourceStatus'),'reportedTotal':f.get('score') if f.get('scoreBasis')=='provider_reported' else None,'sport':M['SPORTS']['basketball']})
+    _,links,_=I['resolve_games'](normalized,rows,'basketball')
+    ids=Counter(r['id'] for r in rows)
+    canonical={r['id']:r for r in rows if ids[r['id']]==1}
+    project=runpy.run_path(str(ROOT/'scripts/api-basketball-standings.py'))['project_fixture_standings']
+    verified=runpy.run_path(str(ROOT/'scripts/sports-statistics.py'))['basketball_verified_record']
+    for sid,f in by_id.items():
+        if f.get('sourceStatus')!='NS' or f.get('status')!='scheduled' or F['instant'](f['start'])<=now:continue
+        counts['scheduledSourceRows']+=1
+        if sid in blocked_source_ids:counts['quarantined']+=1;continue
+        bound=links.get(sid)
+        if not bound:counts['unmatched']+=1;continue
+        row=canonical.get(bound['id'])
+        if not row or row.get('date')!=day or row.get('status')!='scheduled' or row.get('sourceConflicts') or type(bound.get('_movioddsReversed')) is not bool or F['instant'](row.get('start'))!=F['instant'](f['start']) or f.get('canonicalId') not in (None,row['id']):counts['identity_review']+=1;continue
+        counts['matchedScheduledRows']+=1
+        pair=project(dist,f,now)
+        if bound['_movioddsReversed']:pair=pair[::-1]
+        old=row.get('standings') or [None,None]
+        if not isinstance(old,list) or len(old)!=2:counts['invalid_canonical_standings']+=1;continue
+        for i,s in enumerate(pair):
+            if not s:counts['no_scoped_table_side']+=1;continue
+            prior=old[i] if isinstance(old[i],dict) else {}
+            fields=[]
+            if not (type(prior.get('rank')) in (int,float) and prior['rank']>0 and prior['rank']<1e9 and int(prior['rank'])==prior['rank']) and s.get('rank') is not None:fields.append('rank')
+            if not verified(prior) and s.get('winPct') is not None:fields.append('record')
+            if fields:
+                counts.update('candidate_'+k for k in fields)
+                candidates.append({'canonicalId':row['id'],'sourceMatchId':sid,'side':i,'fields':fields,'standing':s})
+    return report('ok')
+
 def recover_retained_results(board,doc,now,blocked_source_ids=()):
     """Recover only independently corroborated missing result fields.
     Re-resolve the whole retained response; never trust stale canonical IDs
