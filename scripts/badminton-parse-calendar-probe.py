@@ -78,7 +78,7 @@ def inspect(payload, year, *, include_candidates=False):
                 structurallyComplete=complete, worldwideCoveragePct=None)
     return (summary,[r[3] for r in unique]) if include_candidates else summary
 
-def probe(key, year, opener=None):
+def probe(key, year, opener=None, *, private_sink=None):
     report = dict(year=year, requestsAttempted=0, maximumCredits=1,
                   publicationEnabled=False, automaticRequestsEnabled=False)
     current = dt.datetime.now(dt.timezone.utc).year
@@ -108,7 +108,10 @@ def probe(key, year, opener=None):
     except (ValueError, TypeError):
         return dict(report, status='response_validation_failed')
     status = 'preview_ok' if summary['structurallyComplete'] and summary['validRows'] else 'preview_partial_or_empty'
-    return dict(report, status=status, calendar=summary)
+    report=dict(report,status=status,calendar=summary)
+    if private_sink is not None and summary['validRows']:
+        private_sink(payload,year,dt.datetime.now(dt.timezone.utc))
+    return report
 
 def self_test():
     year = dt.datetime.now(dt.timezone.utc).year
@@ -136,6 +139,12 @@ def self_test():
     assert mixed['validRows']==0 and mixed['duplicateRows']==1 and mixed['rejectedRows']==1
     assert mixed['received']==mixed['validRows']+mixed['duplicateRows']+mixed['rejectedRows']
     assert inspect(dict(data,data=dict(data['data'],tournaments=[dict(row,tournament_id=2),row],total_tournaments=2)),year)['validRows']==0
+    received=[]
+    result=probe('synthetic-key',year,mock,private_sink=lambda p,y,t:received.append((p,y,t)))
+    assert len(received)==1 and received[0][0]==data and received[0][1]==year
+    assert 'Synthetic Open' not in json.dumps(result)
+    probe('',year,mock,private_sink=lambda *args:received.append(args))
+    assert len(received)==1
     print('PASS: bounded calendar probe; no real network or raw data')
 
 def main():
