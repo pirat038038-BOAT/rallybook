@@ -13,9 +13,6 @@ on:
       - '.github/workflows/badminton-parse-ranking-check.yml'
 permissions:
   contents: read
-concurrency:
-  group: parse-account-manual-probe
-  cancel-in-progress: false
 jobs:
   offline:
     runs-on: ubuntu-latest
@@ -30,6 +27,9 @@ jobs:
   live:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: offline
+    concurrency:
+      group: parse-account-manual-probe
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
