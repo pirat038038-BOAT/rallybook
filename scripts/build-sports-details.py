@@ -194,6 +194,9 @@ def build():
    quality_doc=quality['build'](matches,daily_ids,lookup,dt.datetime.now(TZ).date().isoformat(),now,raw_daily=daily_rows.values())
    quality_doc['coverageTrend']=quality['coverage_trend'](quality_doc,previous_quality)
    quality_doc['calendarAudit']=calendar_audit
+   try:source_index=json.loads((ROOT/'dist/sports-daily/index.json').read_text(encoding='utf-8'))
+   except (OSError,ValueError,TypeError):source_index=None
+   quality_doc['sourcePerformance']=quality['source_performance'](source_index,now,previous_quality)
    save(quality_path,quality_doc)
   if sport != 'badminton':
    form = runpy.run_path(str(ROOT/'scripts/team-match-form.py'))
