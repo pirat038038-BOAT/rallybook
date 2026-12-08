@@ -30,4 +30,19 @@ def additional_league_keys(row,textkey,instant,team_key,league_key):
     alias=reviewed_dec8.get(textkey(row.get('competition')))
     if alias and row.get('gender')=='men' and start and start.date().isoformat()=='2026-12-08' and all(team_key(row.get(k),'tennis','').startswith('fulltokens:') for k in ('a','b')):
         keys.add(league_key(alias,'tennis'))
+    # Retained Dec 8 board: exact-name and exact-kickoff review candidates.
+    # ITF edition labels and tier labels are not interchangeable globally.
+    # Restrict each alias to the observed canonical IDs and date; the
+    # caller still independently verifies names, uniqueness and kickoff.
+    women_itf={
+        'sharmelsheikh25itf':('w35sharmelsheikh','2026-12-08',{'te-3398748','te-3398750','te-3398760'}),
+        'monastir62itf':('w15monastir','2026-12-08',{'te-3398942','te-3398946','te-3398940','te-3398944'}),
+        'puntacana2itf':('w50puntacana','2026-12-08',{'te-3399156','te-3399162'}),
+        'lima13itf':('w15lima','2026-12-08',{'te-3399490'}),
+        'weston3itf':('w35weston','2026-12-08',{'te-3399062','te-3399270','te-3399064'}),
+        'huahin6itf':('w15huahin','2026-12-09',{'te-3398498'}),
+    }
+    match=women_itf.get(textkey(row.get('competition')))
+    if match and row.get('gender')=='women' and start and start.date().isoformat()==match[1] and row.get('id') in match[2] and all(team_key(row.get(k),'tennis','').startswith('fulltokens:') for k in ('a','b')):
+        keys.add(league_key(match[0],'tennis'))
     return keys
