@@ -39,3 +39,24 @@ assert M['enrich'](row,{row['id']:stat_item})['teamStats']['11']['totalShots']==
 assert M['retain_sections'](stat_item,item)['teamStatsSource']=='stats-source'
 assert M['retain_sections'](item,{**stat_item,'binding':{}})['lineups']==[]
 print('PASS: explicit team statistics, exact team IDs, missing and conflicting values, cache section retention')
+
+
+# Regulation halves are admitted only with explicit period IDs and full-time totals.
+import copy
+halves_doc=copy.deepcopy(doc)
+halves_doc['rosters']=[]
+comp=halves_doc['header']['competitions'][0]
+comp['status']['type']['name']='STATUS_FULL_TIME'
+comp['competitors'][0]['linescores']=[{'period':1,'value':0},{'period':2,'value':1}]
+comp['competitors'][1]['linescores']=[{'period':1,'value':1},{'period':2,'value':1}]
+halves=M['normalize_summary'](halves_doc,row,'soccer/eng.1','halves-source','halves-checked',P)
+assert halves['regulationHalves']['scores']==[[1,1],[0,1]]
+assert M['enrich'](row,{row['id']:halves})['regulationHalvesSource']=='halves-source'
+assert M['retain_sections'](halves,item)['regulationHalvesCheckedAt']=='halves-checked'
+for change in ('extra-time','bad-total','missing-period'):
+    bad=copy.deepcopy(comp)
+    if change=='extra-time':bad['status']['type']['name']='STATUS_FINAL_AET'
+    elif change=='bad-total':bad['competitors'][0]['linescores'][0]['value']=2
+    else:bad['competitors'][0]['linescores'][0].pop('period')
+    assert M['regulation_halves'](bad) is None
+print('PASS: explicit regulation halves from exact ESPN summaries, section retention and rejection guards')
