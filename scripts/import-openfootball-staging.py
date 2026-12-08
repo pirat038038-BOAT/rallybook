@@ -11,6 +11,12 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 ROOT=Path(__file__).resolve().parents[1]
 FILES=("de.1","en.1","en.2","es.1","fr.1","it.1","nl.1","pt.1")
 SEASON="2026-27"
+SUPPORTED_SEASONS=("2024-25","2025-26",SEASON)
+
+def season_bounds(season):
+    if season not in SUPPORTED_SEASONS:raise ValueError("unsupported season")
+    year=int(season[:4])
+    return dt.date(year,7,1),dt.date(year+1,7,31)
 BASE="https://raw.githubusercontent.com/openfootball/football.json/"
 DEST=ROOT/"data/openfootball/2026-27.json"
 
@@ -23,14 +29,15 @@ def label(v):
 def score(v):
     return isinstance(v,list) and len(v)==2 and all(type(x) is int and 0<=x<=99 for x in v)
 
-def normalize(code,doc):
+def normalize(code,doc,season=SEASON):
+    lower,upper=season_bounds(season)
     if code not in FILES or not isinstance(doc,dict) or not label(doc.get("name")) or not isinstance(doc.get("matches"),list) or not 1<=len(doc["matches"])<=2000:
         raise ValueError("invalid league")
     rows=[];seen=set()
     for r in doc["matches"]:
         if not isinstance(r,dict) or not all(label(r.get(k)) for k in ("date","team1","team2")):raise ValueError("invalid identity")
         date=dt.date.fromisoformat(r["date"])
-        if date.isoformat()!=r["date"] or not dt.date(2026,7,1)<=date<=dt.date(2027,7,31):raise ValueError("invalid season date")
+        if date.isoformat()!=r["date"] or not lower<=date<=upper:raise ValueError("invalid season date")
         h,a=r["team1"].strip(),r["team2"].strip()
         key=(date.isoformat(),h.casefold(),a.casefold())
         if h.casefold()==a.casefold() or key in seen:raise ValueError("duplicate or self match")
@@ -42,14 +49,16 @@ def normalize(code,doc):
     rows.sort(key=lambda r:(r["sourceDate"],r["home"],r["away"]))
     return {"code":code,"name":doc["name"],"sourceRows":len(rows),"withFullTimeScore":sum(r["ft"] is not None for r in rows),"matches":rows}
 
-def snapshot(revision,docs):
+def snapshot(revision,docs,season=SEASON):
+    season_bounds(season)
     if not re.fullmatch(r"[0-9a-f]{40}",revision) or set(docs)!=set(FILES):raise ValueError("invalid revision or missing league")
-    leagues=[normalize(f,docs[f]) for f in FILES]
-    return {"schemaVersion":1,"source":"OpenFootball football.json","license":"CC0-1.0","sourceRevision":revision,"season":SEASON,"mode":"staging_only","kickoffTimezoneVerified":False,"canonicalImport":False,"sourceRows":sum(l["sourceRows"] for l in leagues),"withFullTimeScore":sum(l["withFullTimeScore"] for l in leagues),"leagues":leagues}
+    leagues=[normalize(f,docs[f],season) for f in FILES]
+    return {"schemaVersion":1,"source":"OpenFootball football.json","license":"CC0-1.0","sourceRevision":revision,"season":season,"mode":"staging_only","kickoffTimezoneVerified":False,"canonicalImport":False,"sourceRows":sum(l["sourceRows"] for l in leagues),"withFullTimeScore":sum(l["withFullTimeScore"] for l in leagues),"leagues":leagues}
 
-def fetch(revision,code):
+def fetch(revision,code,season=SEASON):
+    season_bounds(season)
     if not re.fullmatch(r"[0-9a-f]{40}",revision) or code not in FILES:raise ValueError("invalid source path")
-    req=Request(BASE+revision+"/"+SEASON+"/"+code+".json",headers={"Accept":"application/json","User-Agent":"Rallybook-OpenFootball/1"})
+    req=Request(BASE+revision+"/"+season+"/"+code+".json",headers={"Accept":"application/json","User-Agent":"Rallybook-OpenFootball/1"})
     with build_opener(NoRedirect()).open(req,timeout=20) as response:
         raw=response.read(2_000_001)
         if len(raw)>2_000_000:raise ValueError("source size")
@@ -95,18 +104,36 @@ def self_test():
         except ValueError:pass
         else:raise AssertionError("accepted shrinking source")
         assert p.read_bytes()==old
-    print("PASS OpenFootball staging validation and atomic retention")
+    for season in SUPPORTED_SEASONS:
+        historical={**fixture,"date":season[:4]+"-08-21"}
+        hist=snapshot("a"*40,{f:{"name":"Test","matches":[historical]} for f in FILES},season)
+        assert hist["season"]==season and hist["sourceRows"]==8
+        if season!=SEASON:
+            try:normalize(FILES[0],{"name":"Test","matches":[fixture]},season)
+            except ValueError:pass
+            else:raise AssertionError("accepted wrong season date")
+    try:season_bounds("../../etc")
+    except ValueError:pass
+    else:raise AssertionError("accepted invalid season")
+    print("PASS OpenFootball multi-season staging validation and atomic retention")
+
+def check_staged(season):
+    season_bounds(season)
+    d=json.loads((DEST.parent/(season+".json")).read_text(encoding="utf-8"))
+    docs={l["code"]:{"name":l["name"],"matches":[{"date":r["sourceDate"],"time":r["sourceTime"],"team1":r["home"],"team2":r["away"],"round":r["round"],"score":{"ft":r["ft"],"ht":r["ht"]}} for r in l["matches"]]} for l in d["leagues"]}
+    assert d==snapshot(d["sourceRevision"],docs,season)
+    return {k:d[k] for k in ("season","sourceRevision","sourceRows","withFullTimeScore","canonicalImport")}
 
 if __name__=="__main__":
     if sys.argv[1:]==["--self-test"]:self_test()
-    elif sys.argv[1:]==["--check-staged"]:
-        d=json.loads(DEST.read_text(encoding="utf-8"))
-        docs={l["code"]:{"name":l["name"],"matches":[{"date":r["sourceDate"],"time":r["sourceTime"],"team1":r["home"],"team2":r["away"],"round":r["round"],"score":{"ft":r["ft"],"ht":r["ht"]}} for r in l["matches"]]} for l in d["leagues"]}
-        assert d==snapshot(d["sourceRevision"],docs)
-        print(json.dumps({k:d[k] for k in ("sourceRevision","sourceRows","withFullTimeScore","canonicalImport")}))
-    elif len(sys.argv)==3 and sys.argv[1]=="--refresh":
-        revision=sys.argv[2]
-        d=snapshot(revision,{f:fetch(revision,f) for f in FILES})
-        save_atomic(DEST,d)
-        print(json.dumps({k:d[k] for k in ("sourceRevision","sourceRows","withFullTimeScore","canonicalImport")}))
-    else:raise SystemExit("Specify --self-test, --check-staged or --refresh REVISION")
+    elif len(sys.argv) in (2,3) and sys.argv[1]=="--check-staged":
+        print(json.dumps(check_staged(sys.argv[2] if len(sys.argv)==3 else SEASON)))
+    elif sys.argv[1:]==["--check-all-staged"]:
+        print(json.dumps([check_staged(season) for season in SUPPORTED_SEASONS]))
+    elif len(sys.argv) in (3,4) and sys.argv[1]=="--refresh":
+        revision=sys.argv[2];season=sys.argv[3] if len(sys.argv)==4 else SEASON
+        season_bounds(season)
+        d=snapshot(revision,{f:fetch(revision,f,season) for f in FILES},season)
+        save_atomic(DEST.parent/(season+".json"),d)
+        print(json.dumps({k:d[k] for k in ("season","sourceRevision","sourceRows","withFullTimeScore","canonicalImport")}))
+    else:raise SystemExit("Specify --self-test, --check-staged [SEASON], --check-all-staged or --refresh REVISION [SEASON]")
