@@ -30,6 +30,30 @@ def provider_priority(rows):
                     'otherReviewRows':n-c-counts.get('missing_or_invalid_periods',0)-counts.get('missing_halves',0)})
     return sorted(out,key=lambda row:(-row['incompleteRows'],row['provider']))
 
+def beta_page_coverage(report,stamp):
+    """Validate the latest board's exact page evidence, not world coverage."""
+    if not isinstance(report,dict) or report.get('status') not in ('ok','partial'):return None
+    n=report.get('pagesExpected');loaded=report.get('pagesLoaded');proofs=report.get('pageProofs')
+    if type(n) is not int or not 1<=n<=100 or type(loaded) is not int or not isinstance(proofs,list) or len(proofs)!=loaded:return None
+    pages={};retained=set()
+    for proof in proofs:
+        if not isinstance(proof,dict):return None
+        p=proof.get('page');at=H['F']['instant'](proof.get('checkedAt'));old=proof.get('retainedObservation')
+        if type(p) is not int or not 1<=p<=n or p in pages or not at or at>stamp or type(old) is not bool:return None
+        pages[p]=at
+        if old:retained.add(p)
+    if 1 not in pages:return None
+    missing=sorted(set(range(1,n+1))-set(pages))
+    if report.get('missingPages')!=missing or report.get('retainedPages')!=sorted(retained):return None
+    advertised=report.get('advertisedMatches');accepted=report.get('matches')
+    valid_rows=all(type(v) is int and v>=0 for v in (advertised,accepted))
+    return {'expectedPages':n,'loadedPages':loaded,'nonFallbackPages':loaded-len(retained),
+            'retainedPages':len(retained),'missingPages':len(missing),'loadedPct':round(100*loaded/n,2),
+            'advertisedRows':advertised if valid_rows else None,'acceptedRows':accepted if valid_rows else None,
+            'advertisedShortfall':max(0,advertised-accepted) if valid_rows else None,
+            'oldestPageAt':min(pages.values()).isoformat(),'newestPageAt':max(pages.values()).isoformat(),
+            'scope':'dated_board_pages_not_worldwide_fixture_coverage'}
+
 def beta_board_blockers(dist,stamp,days):
     """Latest exact-date board attempts, not new source observations."""
     index,status=H['load'](dist/'sports-daily'/'index.json')
@@ -41,9 +65,9 @@ def beta_board_blockers(dist,stamp,days):
     result=[]
     for day in sorted(days):
         matches=[r for r in reports if isinstance(r,dict) and r.get('provider')=='Betapilive' and r.get('date')==day] if fresh else []
-        reason='attempt_unavailable';completed=candidates=None
+        reason='attempt_unavailable';completed=candidates=None;page_coverage=None
         if len(matches)==1:
-            r=matches[0];state=r.get('status');error=r.get('error')
+            r=matches[0];state=r.get('status');error=r.get('error');page_coverage=beta_page_coverage(r,stamp)
             if state=='failed' and error=='Conservative source request budget reached; deferred to next hour':reason='shared_hourly_budget'
             elif state=='failed' and isinstance(error,str) and (error.startswith('Source frequency limit; retry after ') or error.startswith('Source returned HTTP 429')):reason='provider_cooldown'
             elif state=='failed':reason='board_failed'
@@ -56,7 +80,7 @@ def beta_board_blockers(dist,stamp,days):
                         completed,candidates=n,c
                         reason='schema_review_needed' if c else 'no_period_candidate' if n else 'no_completed_observations'
         elif len(matches)>1:reason='ambiguous_board_attempt'
-        result.append({'date':day,'status':reason,'completedSourceRows':completed,'candidateSourceRows':candidates})
+        result.append({'date':day,'status':reason,'completedSourceRows':completed,'candidateSourceRows':candidates,'pageCoverage':page_coverage})
     return {'attemptAt':at.isoformat() if fresh else None,'days':result,
             'scope':'latest_board_attempt_not_canonical_coverage'}
 
