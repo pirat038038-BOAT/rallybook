@@ -286,15 +286,7 @@ def merge_volleyball_exact_offer(state,row,quote):
  merge_offers(state,row['id'],[quote]+retained)
  return len(retained)
 
-def basketball_verified_record(row):
- """A coherent source W/L record is useful even if no rank was reported."""
- if not isinstance(row,dict):return False
- view=row.get('views',{}).get('overall',{}) if isinstance(row.get('views'),dict) else {}
- if not isinstance(view,dict):return False
- def value(k):return view.get(k) if view.get(k) is not None else row.get(k)
- def valid(v):return type(v) in (int,float) and math.isfinite(v) and 0<=v<=1000000 and int(v)==v
- w,l,d,p=(value(k) for k in ('wins','losses','draws','played'))
- return valid(w) and valid(l) and w+l>0 and (d is None or valid(d) and d==0) and (p is None or valid(p) and p==w+l)
+basketball_verified_record=STATS['basketball_verified_record']
 
 def basketball_single_team_standing(row,state,ranks):
  """Fill an absent side from an exact, season-scoped official display name.
