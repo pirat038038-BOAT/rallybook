@@ -97,6 +97,13 @@ class Tests(unittest.TestCase):
         result=project([row],{key:table},prev,date,now)[row['id']]
         self.assertEqual(result['standings'],[a,b]);self.assertEqual([r['rank'] for r in result['previous']],[2,4])
         self.assertNotIn('standings',row)
+        rankless={**a,'rank':None,'views':{'overall':{'wins':6,'losses':4,'played':10}}}
+        result=project([row],{key:{**table,'rows':[rankless,b]}},prev,date,now)[row['id']]
+        self.assertIsNone(result['standings'][0]['rank'])
+        self.assertEqual(result['standings'][0]['wins'],6)
+        invalid={**rankless,'views':{'overall':{'wins':6,'losses':4,'played':11}}}
+        self.assertEqual(project([row],{key:{**table,'rows':[invalid,b]}},prev,date,now),{})
+
         for change in ({'a':'Other'},{'gender':'women'},{'discipline':'ebasketball'},{'sourceConflicts':True},{'checkedAt':'2026-12-09T00:00:00Z'},{'competition':'WNBA'}):
             self.assertEqual(project([{**row,**change}],{key:table},prev,date,now),{})
         self.assertEqual(project([row,row],{key:table},prev,date,now),{})
@@ -114,7 +121,8 @@ class Tests(unittest.TestCase):
         if not path.exists():self.skipTest('overlay absent')
         rows=json.loads(gzip.decompress(path.read_bytes()))['matches']
         result=F['basketball_overlay_standings'](rows,tables,previous,day,now)
-        print('BASKETBALL_OVERLAY_STANDING_PREVIEW '+json.dumps({'date':day,'rows':len(rows),'projectedFixtures':len(result),'rankedSides':sum(len(v['standings']) for v in result.values()),'priorSides':sum(sum(r is not None for r in v['previous']) for v in result.values())}),flush=True)
+        verified_record=runpy.run_path(str(root/'scripts/sports-statistics.py'))['basketball_verified_record']
+        print('BASKETBALL_OVERLAY_STANDING_PREVIEW '+json.dumps({'date':day,'rows':len(rows),'projectedFixtures':len(result),'rankedSides':sum(sum(s.get('rank') is not None for s in v['standings']) for v in result.values()),'recordSides':sum(sum(verified_record(s) for s in v['standings']) for v in result.values()),'priorSides':sum(sum(r is not None for r in v['previous']) for v in result.values())}),flush=True)
 
 if __name__=="__main__":
     unittest.main()

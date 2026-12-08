@@ -311,6 +311,8 @@ def merge_volleyball_exact_offer(state,row,quote):
  merge_offers(state,row['id'],[quote]+retained)
  return len(retained)
 
+basketball_verified_record=STATS['basketball_verified_record']
+
 def basketball_single_team_standing(row,state,ranks):
  """Fill an absent side from an exact, season-scoped official display name.
  Never use a location alias alone or select between multiple table scopes.
@@ -344,7 +346,9 @@ def basketball_single_team_standing(row,state,ranks):
   matches=[s for s in source_rows if full_name(s.get('name'))==name]
   if len(matches)!=1:continue
   s=matches[0];tid=s.get('teamId');rank=s.get('rank')
-  if not isinstance(tid,str) or not tid.isdigit() or int(tid)<=0 or type(rank) is not int or rank<=0:continue
+  if not isinstance(tid,str) or not tid.isdigit() or int(tid)<=0:continue
+  if rank is not None and (type(rank) is not int or rank<=0):continue
+  if rank is None and not basketball_verified_record(s):continue
   if s.get('provider')!='ESPN' or s.get('source')!=url or s.get('seasonYear')!=year or s.get('gender')!=scope[1] or s.get('basis')!='latest_verified_table' or not s.get('scope'):continue
   if row.get('provider')=='ESPN' and str(ids[i])!=tid:continue
   try:

@@ -166,6 +166,7 @@ def supplemental_forms(rows,tables,previous,lookup,retained=None):
 
 def basketball_overlay_standings(rows,tables,previous,date,now):
     """Project only uniquely matched, explicitly scoped real-team tables."""
+    verified_record=runpy.run_path(str(ROOT/'scripts/sports-statistics.py'))['basketball_verified_record']
     results={}
     ids=collections.Counter(r.get('id') for r in rows if isinstance(r,dict))
     scopes={'NCAAB':('mens-college-basketball','men',"NCAA Men's Basketball"),
@@ -201,7 +202,10 @@ def basketball_overlay_standings(rows,tables,previous,date,now):
             found=[s for s in table.get('rows',[]) if isinstance(s,dict) and name(s.get('name'))==n]
             if len(found)!=1:break
             s=found[0];tid=s.get('teamId');at=instant(s.get('checkedAt'))
-            if not isinstance(tid,str) or not re.fullmatch(r'[1-9][0-9]*',tid) or s.get('provider')!='ESPN' or s.get('gender')!=gender or s.get('seasonYear')!=year or s.get('source')!=url or s.get('basis')!='latest_verified_table' or type(s.get('rank')) is not int or s['rank']<=0 or not s.get('scope') or not at or at>now:break
+            if not isinstance(tid,str) or not re.fullmatch(r'[1-9][0-9]*',tid) or s.get('provider')!='ESPN' or s.get('gender')!=gender or s.get('seasonYear')!=year or s.get('source')!=url or s.get('basis')!='latest_verified_table' or not s.get('scope') or not at or at>now:break
+            rank=s.get('rank')
+            if rank is not None and (type(rank) is not int or rank<=0):break
+            if rank is None and not verified_record(s):break
             pair.append(s)
         if len(pair)!=2 or pair[0]['teamId']==pair[1]['teamId']:continue
         prior=basketball_previous_from_standings({**row,'competition':label,'gender':gender,'standings':pair},previous)
