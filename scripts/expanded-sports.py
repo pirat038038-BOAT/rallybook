@@ -131,7 +131,10 @@ def beta_volleyball_stage_gender(stage,a,b,league):
  if not isinstance(stage,dict) or stage.get('title')!=league:return None
  tournament=stage.get('tournament')
  if not isinstance(tournament,dict):return None
- if not all(isinstance(x.get('id'),(str,int)) and not isinstance(x.get('id'),bool) and str(x['id']).strip() not in ('','0','-1','-2') for x in (stage,tournament)):return None
+ def valid_id(v):
+  if type(v) is int:return v>0
+  return isinstance(v,str) and v==v.strip() and 0<len(v)<=200 and v.casefold() not in ('unknown','none','null','undefined','tbd','n/a','-','0') and not re.fullmatch(r'[-+]?[0-9]+',v) or isinstance(v,str) and re.fullmatch(r'[1-9][0-9]{0,199}',v) is not None
+ if not all(valid_id(x.get('id')) for x in (stage,tournament)):return None
  g=decode(stage.get('gender'))
  if not g or decode(tournament.get('gender'))!=g:return None
  for text in (league,tournament.get('title'),a.get('title'),b.get('title')):
