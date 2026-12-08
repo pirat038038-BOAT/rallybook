@@ -1,0 +1,19 @@
+name: Football V9.19 history linkage review
+on:
+  pull_request:
+    paths:
+      - 'scripts/football-v919-history-linkage.py'
+      - 'scripts/check-football-v919-history-linkage.py'
+      - '.github/workflows/football-v919-history-linkage.yml'
+permissions:
+  contents: read
+jobs:
+  offline-linkage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/check-football-v919-history-linkage.py
+      - run: python scripts/football-v919-history-linkage.py --before "$(TZ=Asia/Bangkok date +%F)"
