@@ -315,6 +315,14 @@ def build(root=ROOT, stamp=None):
     failure=movi_latest_failure(movi,stamp)
     if failure is not None:result['latestCollectorFailure']=failure
     save(out,result)
+    # The basketball report is private runtime health; never copy the raw
+    # supplemental collector report or recovered field receipts into dist.
+    if os.environ.get('API_BASKETBALL_FREE_AND_PUBLICATION_APPROVED')=='yes':
+        import runpy
+        try:
+            runpy.run_path(str(ROOT/'scripts/report-basketball-recovery-health.py'))['build'](root,stamp)
+        except (OSError,ValueError,KeyError,TypeError):
+            print('::warning title=Basketball recovery health::monitor_failed',flush=True)
     print('Odds monitoring: '+str(len(points))+' retained hourly observations; zero provider calls',flush=True)
     return result
 
