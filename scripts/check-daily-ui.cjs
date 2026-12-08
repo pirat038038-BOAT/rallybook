@@ -283,3 +283,61 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  const invalid=api.levelTournamentDetails([{event:a,prices:[Infinity,2]},{event:a,prices:['2',null]}],'ITF W15')[0];assert.equal(invalid.partial,1);assert.equal(invalid.noPrice,1);
  console.log('PASS: weighted coverage, 90% aggregate versus tournament gap, partial/no prices, filter/export parity and empty/invalid prices');
 }
+
+{
+ const base={level:'ITF W15',gender:'women',surface:'HARD',prize:15000,currency:'USD',country:'TH'};
+ const a={...base,title:'Indoor A',url:'https://example.test/indoor',venue:'I'},b={...base,title:'Outdoor B',url:'https://example.test/outdoor',venue:'O'},c={...base,title:'Both C',url:'https://example.test/both',venue:'I'},d={...base,title:'Unknown D',url:'https://example.test/unknown'};
+ const rows=[a,b,c,{...c,venue:'O'},d].map((event,i)=>({id:'venue-'+i,event,prices:[1.8,2.1]}));
+ const groups=api.levelTournamentDetails(rows,'ITF W15');
+ const both=groups.find(g=>g.key===c.url);assert.equal(both.venueCounts.get('I'),1);assert.equal(both.venueCounts.get('O'),1);
+ assert.equal(groups.find(g=>g.key===d.url).missingVenue,1);
+ const html=api.levelTournamentDetailsHTML(rows,'ITF W15','','','',new Set(),'','I');
+ assert(html.includes('Indoor A')&&html.includes('Both C')&&!html.includes('Outdoor B')&&!html.includes('Unknown D'));
+ assert(html.includes('แสดง 2/4 ทัวร์นาเมนต์')&&html.includes('value="I" selected'));
+ const outside=api.levelTournamentDetailsHTML(rows,'ITF W15','HARD','','TH',new Set(),'met','O');
+ assert(outside.includes('Outdoor B')&&outside.includes('Both C')&&!outside.includes('Indoor A'));
+ const mixed=api.levelTournamentDetailsHTML(rows,'ITF W15','','','',new Set(),'','BOTH');
+ assert(mixed.includes('Both C')&&!mixed.includes('Outdoor B')&&mixed.includes('ในร่ม (1 แมตช์)')&&mixed.includes('กลางแจ้ง (1 แมตช์)'));
+ const unknown=api.levelTournamentDetailsHTML(rows,'ITF W15','','','',new Set(),'','UNKNOWN');
+ assert(unknown.includes('Unknown D')&&!unknown.includes('Indoor A')&&unknown.includes('ยังไม่ยืนยัน Indoor / Outdoor (1 แมตช์)'));
+ const sheets=api.levelTournamentExportSheets(rows,'ITF W15','2026-12-08','','','',new Set(),'','BOTH');
+ assert.equal(sheets[2].rows.length,2);assert.equal(sheets[2].rows[1][2],'Both C');assert.deepEqual(Array.from(sheets[2].rows[1].slice(-11,-8)),[1,1,0]);
+ assert(api.renderLevelSummary.toString().includes('venueFilters.get(v)')&&api.renderLevelSummary.toString().includes('venueFilters.get(level)'));
+ console.log('PASS: indoor/outdoor/mixed/unknown tournament filters, explicit venue counts, combined controls and export parity');
+}
+
+{
+ const base={level:'ITF W15',surface:'CLAY',venue:'O',prize:15000,currency:'USD',country:'TH'};
+ const a={...base,title:'Singles A',url:'https://example.test/singles',gender:'women'},b={...base,title:'Doubles B',url:'https://example.test/doubles',gender:'women'},d={...base,title:'Mixed D',url:'https://example.test/mixed',gender:'mixed'},u={...base,title:'Unknown U',url:'https://example.test/unknown'};
+ const rows=[{event:a,discipline:'singles'},{event:a,discipline:'doubles'},{event:b,discipline:'doubles'},{event:d,discipline:'doubles'},{event:u,discipline:'singles'}].map((r,i)=>({...r,id:'format-'+i,prices:[1.8,2.1]}));
+ const singles=api.levelTournamentDetailsHTML(rows,'ITF W15','CLAY','','TH',new Set(),'met','O','ws');
+ assert(singles.includes('Singles A')&&!singles.includes('Doubles B')&&!singles.includes('Mixed D')&&!singles.includes('Unknown U'));
+ assert(singles.includes('แสดง 1/4 ทัวร์นาเมนต์')&&singles.includes('value="ws" selected'));
+ const doubles=api.levelTournamentDetailsHTML(rows,'ITF W15','','','',new Set(),'','','wd');
+ assert(doubles.includes('Singles A')&&doubles.includes('Doubles B')&&!doubles.includes('Mixed D'));
+ const mixed=api.levelTournamentDetailsHTML(rows,'ITF W15','','','',new Set(),'','','xd');
+ assert(mixed.includes('Mixed D')&&!mixed.includes('Doubles B'));
+ const unknown=api.levelTournamentDetailsHTML(rows,'ITF W15','','','',new Set(),'','','unknown');
+ assert(unknown.includes('Unknown U')&&!unknown.includes('Singles A'));
+ const sheets=api.levelTournamentExportSheets(rows,'ITF W15','2026-12-08','','','',new Set(),'','','ws');
+ assert.equal(sheets[2].rows.length,2);assert.equal(sheets[2].rows[1][2],'Singles A');
+ assert.deepEqual(Array.from(sheets[2].rows[1].slice(-8,-2)),[1,0,1,0,0,0]);assert.equal(sheets[2].rows[1][15],2);
+ assert(api.renderLevelSummary.toString().includes('disciplineFilters.get(v)')&&api.renderLevelSummary.toString().includes('disciplineFilters.get(level)'));
+ console.log('PASS: explicit match format, mixed and unknown filters, full-tournament counts and export parity');
+}
+
+{
+ const base={level:'ITF W15',surface:'CLAY',venue:'O',prize:15000,currency:'USD',country:'TH',gender:'women'};
+ const a={...base,title:'Early A',url:'https://example.test/early'},b={...base,title:'Late B',url:'https://example.test/late'},u={...base,title:'Unknown U',url:'https://example.test/unknown'};
+ const rows=[[a,'00:00','scheduled'],[a,'23:30','scheduled'],[b,'08:00','scheduled'],[b,'12:00','scheduled'],[b,'23:59','cancelled'],[u,'25:00','scheduled'],[u,'01:00','postponed'],[u,'04:00','walkover']].map(([event,time,status],i)=>({id:'time-'+i,event,time,status,discipline:'singles',prices:[1.8,2.1]}));
+ const render=order=>api.levelTournamentDetailsHTML(rows,'ITF W15','CLAY',order,'TH',new Set(),'met','O','ws');
+ for(const [order,first,second] of [['start-asc','Early A','Late B'],['start-desc','Late B','Early A'],['end-asc','Late B','Early A'],['end-desc','Early A','Late B']]){
+  const html=render(order);assert(html.indexOf(first)<html.indexOf(second)&&html.indexOf(second)<html.indexOf('Unknown U'));assert(html.includes('value="'+order+'" selected'));
+  const sheets=api.levelTournamentExportSheets(rows,'ITF W15','2026-12-08','CLAY',order,'TH',new Set(),'met','O','ws');
+  assert.deepEqual(Array.from(sheets[2].rows.slice(1),r=>r[2]),[first,second,'Unknown U']);
+  const late=sheets[2].rows.find(r=>r[2]==='Late B'),unknown=sheets[2].rows.find(r=>r[2]==='Unknown U');
+  assert.equal(late[13],'08:00');assert.equal(late[14],'12:00');assert.deepEqual(Array.from(late.slice(-2)),[2,2]);
+  assert.equal(unknown[13],'');assert.equal(unknown[14],'');assert.deepEqual(Array.from(unknown.slice(-2)),[0,1]);
+ }
+ console.log('PASS: first/last Thai kickoff sorting both directions, invalid/terminal exclusion, missing-last and export parity');
+}
