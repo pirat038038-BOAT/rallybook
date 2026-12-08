@@ -2149,7 +2149,11 @@ def import_board(payload,sport,stamp,dist=D):
  if not isinstance(payload,dict) or not isinstance(payload.get('matches'),list):raise ValueError('Unexpected board schema')
  day=stamp.astimezone(TZ).date();index=defaultdict(list);rows_by_id={};all_rows=[];failed_primary_dates={}
  if sport=='tennis':
-  tennis_fields=runpy.run_path(str(ROOT/'scripts/tennis-match-fields.py'))
+  try:tennis_fields=runpy.run_path(str(ROOT/'scripts/tennis-match-fields.py'))
+  except ModuleNotFoundError as error:
+   if error.name!='lxml':raise
+   # Minimal offline environments retain the previous exact display-name path.
+   tennis_fields=None
   tennis_rank_cache={};tennis_profiles={}
   if dist==D:
    try:
@@ -2162,8 +2166,10 @@ def import_board(payload,sport,stamp,dist=D):
   date=(day+dt.timedelta(days=offset)).isoformat()
   if sport=='tennis':
    doc=read(dist/'daily/dates'/(date+'.json.gz'),{'matches':[]})
-   ranking_names=tennis_fields['ranking_profile_names'](dist/'daily/rankings',date,day,tennis_rank_cache)
-   fixtures=tennis_import_rows(doc,date,tennis_fields,tennis_profiles,ranking_names)
+   if tennis_fields:
+    ranking_names=tennis_fields['ranking_profile_names'](dist/'daily/rankings',date,day,tennis_rank_cache)
+    fixtures=tennis_import_rows(doc,date,tennis_fields,tennis_profiles,ranking_names)
+   else:fixtures=tennis_rows(doc,date)
   elif sport=='football':
    p=dist/'sports-daily'/sport/(date+'.json.gz')
    try:
