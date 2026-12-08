@@ -35,12 +35,23 @@ def volleyball_today_priority(docs,today):
     item=docs.get(('volleyball',today.isoformat()))
     if not item:return scores
     doc=item[1]
-    for row in doc.get('matches',[]):
-        if row.get('status') not in ('scheduled','live') or row.get('sourceConflicts'):continue
+    rows=doc.get('matches',[])
+    ids=collections.Counter(r.get('id') for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str))
+    for row in rows:
+        if not isinstance(row,dict) or row.get('status') not in ('scheduled','live','completed') or row.get('sourceConflicts'):continue
+        # Completed fixtures must carry a unique same-day identity and
+        # confirmed kickoff before they compete for current-table recovery.
+        if row.get('status')=='completed':
+            if not isinstance(row.get('id'),str) or ids[row['id']]!=1 or row.get('date')!=today.isoformat() or row.get('kickoffConfirmed') is False:continue
+            try:
+                from zoneinfo import ZoneInfo
+                start=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00'))
+                if start.tzinfo is None or start.astimezone(ZoneInfo('Asia/Bangkok')).date()!=today:continue
+            except (KeyError,TypeError,ValueError,AttributeError):continue
         gap=missing_table_fields(row,'volleyball')
         if not gap:continue
         keys=set()
-        for c in row.get('sourceContexts',[]):
+        for c in row.get('sourceContexts') or []:
             if not isinstance(c,dict) or c.get('tableEligible') is False:continue
             key=c.get('tableKey');ids=c.get('teamIds');provider=c.get('provider')
             if not isinstance(key,str) or not isinstance(ids,list) or len(ids)!=2 or any(type(v) not in (str,int) or str(v).strip().lower() in ('','0','-1','-2','none','null','unknown','undefined') for v in ids) or str(ids[0])==str(ids[1]):continue
