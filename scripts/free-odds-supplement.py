@@ -1123,6 +1123,9 @@ def smart_bind(m,index,sport):
  for r in pool:
   if sport=='tennis' and r.get('catalogueSourceId') and str(m.get('id'))!=r['catalogueSourceId']:continue
   if not compatible_context(m,r):continue
+  if sport=='badminton':
+   source_category=badminton_category(m,source=True);fixture_category=badminton_category(r)
+   if source_category and fixture_category and source_category!=fixture_category:continue
   if not football_qualifier_context(m,r,sport):continue
   t=instant(r.get('start'))
   if t and abs((t-start).total_seconds())<=3600:candidates.append(r)
