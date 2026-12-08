@@ -26,7 +26,45 @@ def initialize(path):
     with connect(path, True) as conn:
         conn.execute("CREATE TABLE IF NOT EXISTS reservations (id INTEGER PRIMARY KEY, endpoint TEXT NOT NULL, ts INTEGER NOT NULL, credits INTEGER NOT NULL)")
         conn.execute("CREATE INDEX IF NOT EXISTS reservations_ts ON reservations(ts)")
+        conn.execute("CREATE TABLE IF NOT EXISTS provider_hold (id INTEGER PRIMARY KEY CHECK(id=1), reason TEXT NOT NULL, until_ts INTEGER)")
     conn.close()
+
+def active_hold(conn, stamp):
+    row=conn.execute('SELECT reason, until_ts FROM provider_hold WHERE id=1').fetchone()
+    if row is None or (row[1] is not None and row[1]<=stamp):
+        return None
+    return dict(reason=row[0], untilUTC=None if row[1] is None else
+                dt.datetime.fromtimestamp(row[1],UTC).isoformat())
+
+def record_failure(path, reason, now=None):
+    """Keep provider-wide holds durable; a transient error cannot shorten a hold."""
+    if reason not in ('authentication_failed','access_denied','rate_or_quota_limited','transient_failure'):
+        raise ValueError('unknown_hold_reason')
+    now=now if now is not None else dt.datetime.now(UTC)
+    if now.tzinfo is None:
+        raise ValueError('timezone_required')
+    stamp=int(now.timestamp())
+    until=stamp+1800 if reason=='transient_failure' else None
+    conn=connect(path)
+    try:
+        conn.execute('BEGIN IMMEDIATE')
+        old=conn.execute('SELECT reason,until_ts FROM provider_hold WHERE id=1').fetchone()
+        if old is None or (old[1] is not None and (until is None or until>old[1])):
+            conn.execute('INSERT OR REPLACE INTO provider_hold(id,reason,until_ts) VALUES(1,?,?)',(reason,until))
+        conn.commit()
+        return active_hold(conn,stamp)
+    finally:
+        conn.close()
+
+def clear_provider_hold(path):
+    """Explicit operator action after verifying access or provider balance."""
+    conn=connect(path)
+    try:
+        conn.execute('BEGIN IMMEDIATE')
+        conn.execute('DELETE FROM provider_hold WHERE id=1')
+        conn.commit()
+    finally:
+        conn.close()
 
 def reserve(path, endpoint, now=None):
     if endpoint not in COST:
@@ -47,7 +85,10 @@ def reserve(path, endpoint, now=None):
         report = dict(estimatedReservedCredits=used, monthlyCap=MONTHLY_CAP,
                       remainingBudget=max(0,MONTHLY_CAP-used), scope='this_persistent_ledger',
                       providerAccountBalanceVerified=False)
+        hold=active_hold(conn,stamp)
+        report['providerHold']=hold
         reason = ('clock_regression' if newest is not None and newest>stamp else
+                  'provider_hold' if hold else
                   'monthly_budget' if used+cost>MONTHLY_CAP else
                   'minute_budget' if recent>=MINUTE_CAP else None)
         if reason:
@@ -81,6 +122,7 @@ def inspect_budget(path, now=None):
                               (stamp-60,)).fetchone()[0]
         clock_ok = newest is None or newest <= stamp
         remaining = max(0, MONTHLY_CAP-used)
+        hold=active_hold(conn,stamp)
         # The fourth-most-recent request must leave the rolling window.
         # If an imported ledger has more than four requests, this is still safe.
         pace_until = stamp
@@ -91,6 +133,8 @@ def inspect_budget(path, now=None):
         def endpoint_status(cost):
             if not clock_ok:
                 return dict(allowed=False, reason='clock_regression', earliestLocalRetryUTC=None)
+            if hold and hold['untilUTC'] is None:
+                return dict(allowed=False,reason='provider_hold',earliestLocalRetryUTC=None)
             if cost > remaining:
                 retry = max(int(next_month.timestamp()), pace_until)
                 reason = 'monthly_budget'
@@ -100,6 +144,9 @@ def inspect_budget(path, now=None):
             else:
                 retry = stamp
                 reason = 'available'
+            if hold:
+                retry=max(retry,int(dt.datetime.fromisoformat(hold['untilUTC']).timestamp()))
+                reason='provider_hold'
             return dict(allowed=reason=='available', reason=reason,
                         earliestLocalRetryUTC=dt.datetime.fromtimestamp(retry,UTC).isoformat())
         details = {endpoint: endpoint_status(cost) for endpoint,cost in COST.items()}
@@ -107,7 +154,7 @@ def inspect_budget(path, now=None):
                     providerAccountBalanceVerified=False, estimatedReservedCredits=used,
                     monthlyCap=MONTHLY_CAP, remainingBudget=remaining,
                     nextLedgerMonthUTC=next_month.isoformat(), rollingMinuteRequests=recent,
-                    minuteCap=MINUTE_CAP, clockOK=clock_ok,
+                    minuteCap=MINUTE_CAP, clockOK=clock_ok, providerHold=hold,
                     endpointAllowed={endpoint: item['allowed'] for endpoint,item in details.items()},
                     endpointStatus=details)
     finally:
@@ -165,6 +212,22 @@ def self_test():
         assert partial['remainingBudget']==1
         assert partial['endpointStatus']['list_tournaments']['allowed']
         assert partial['endpointStatus']['get_rankings']['reason']=='monthly_budget'
+        hold_db=pathlib.Path(directory)/'hold.sqlite'
+        initialize(hold_db)
+        assert reserve(hold_db,'list_tournaments',now)['allowed']
+        record_failure(hold_db,'transient_failure',now)
+        assert reserve(hold_db,'get_rankings',now)['reason']=='provider_hold'
+        assert inspect_budget(hold_db,now)['estimatedReservedCredits']==1
+        assert inspect_budget(hold_db,now)['endpointStatus']['get_rankings']['earliestLocalRetryUTC']==(now+dt.timedelta(minutes=30)).isoformat()
+        assert reserve(hold_db,'get_rankings',now+dt.timedelta(minutes=30))['allowed']
+        record_failure(hold_db,'rate_or_quota_limited',now+dt.timedelta(minutes=30))
+        initialize(hold_db)  # migration is idempotent and retains holds and credits
+        record_failure(hold_db,'transient_failure',now+dt.timedelta(minutes=31))
+        assert inspect_budget(hold_db,now+dt.timedelta(days=31))['providerHold']['reason']=='rate_or_quota_limited'
+        assert reserve(hold_db,'list_tournaments',now+dt.timedelta(days=31))['reason']=='provider_hold'
+        clear_provider_hold(hold_db)
+        assert inspect_budget(hold_db,now+dt.timedelta(minutes=31))['estimatedReservedCredits']==3
+        assert reserve(hold_db,'list_tournaments',now+dt.timedelta(minutes=31))['allowed']
     print('PASS: persistent weighted quota, pacing, month rollover, missing ledger, clock regression')
 
 if __name__=='__main__':
