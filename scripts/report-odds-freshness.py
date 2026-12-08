@@ -241,8 +241,14 @@ def tennis_alternate_source_audit(fixture,missing_ids,day,now,mapping):
    else:
     item=candidates[0];sid=item['sourceMatchId'];entries=catalog.get(sid,[])
     if len(sources[sid])!=1 or len(entries)!=1:reason='ambiguous_alternate_link'
-    elif entries[0].get('state')!='matched' or entries[0].get('matchId')!=mid or instant(entries[0].get('kickoffUtc'))!=clocks[0] or instant(item.get('kickoff'))!=clocks[0]:reason='alternate_link_evidence_mismatch'
-    else:reason='verified_link_missing_fresh_archive_pair'
+    else:
+     # Match the collector's strict sub-minute rounding policy, while
+     # requiring the two stored source timestamps to agree exactly.
+     catalogue_start=instant(entries[0].get('kickoffUtc'))
+     link_start=instant(item.get('kickoff'))
+     if entries[0].get('state')!='matched' or entries[0].get('matchId')!=mid or not catalogue_start or catalogue_start!=link_start or abs((catalogue_start-clocks[0]).total_seconds())>=60 or catalogue_start.astimezone(dt.timezone(dt.timedelta(hours=7))).date().isoformat()!=day:
+      reason='alternate_link_evidence_mismatch'
+     else:reason='verified_link_missing_fresh_archive_pair'
   groups.setdefault(reason,[]).append(mid)
  return {'missingMatches':len(missing),'recentBoardAvailable':recent,
          'checkedAt':mapping.get('checkedAt') if recent else None,

@@ -1478,6 +1478,20 @@ for stamp in (old_stamp,future_stamp,'invalid'):
 duplicate_doc={'matches':alt_doc['matches']+[alt_fixture('te-1')]}
 assert alt_audit(duplicate_doc,{'te-1'},alt_day,now,alt_mapping)['reasonCounts']=={'unconfirmed_or_duplicate_fixture_start':1}
 print('PASS: alternate-source exact mapping diagnostics, no inferred prices, stale and duplicate guards.')
+# The collector accepts only strictly sub-minute rounding. The report
+# must recognize the same binding without allowing discordant evidence.
+for seconds,reason in ((-59,'verified_link_missing_fresh_archive_pair'),(0,'verified_link_missing_fresh_archive_pair'),(59,'verified_link_missing_fresh_archive_pair'),(60,'alternate_link_evidence_mismatch'),(-60,'alternate_link_evidence_mismatch')):
+    kick=(dt.datetime.fromisoformat(alt_start)+dt.timedelta(seconds=seconds)).isoformat()
+    rounded={**alt_mapping,'verified':[alt_link('te-1','101',kick)],'sourceCatalog':[alt_catalog('te-1','101',kick)]}
+    assert alt_audit(alt_doc,{'te-1'},alt_day,now,rounded)['reasonCounts']=={reason:1}
+discordant={**alt_mapping,'verified':[alt_link('te-1','101','2026-11-27T07:00:30+00:00')],'sourceCatalog':[alt_catalog('te-1','101')]}
+assert alt_audit(alt_doc,{'te-1'},alt_day,now,discordant)['reasonCounts']=={'alternate_link_evidence_mismatch':1}
+midnight=alt_fixture('te-1');midnight[1]='00:00'
+prior_day='2026-11-26T16:59:59+00:00'
+crossday={**alt_mapping,'verified':[alt_link('te-1','101',prior_day)],'sourceCatalog':[alt_catalog('te-1','101',prior_day)]}
+assert alt_audit({'matches':[midnight]},{'te-1'},alt_day,now,crossday)['reasonCounts']=={'alternate_link_evidence_mismatch':1}
+print('PASS: alternate audit sub-minute rounding, exact source timestamp agreement and local-date guard.')
+
 
 # A smaller subsequent batch cannot erase recent exact source outcomes.
 roll=M['recent_winner_fixture_outcomes']
