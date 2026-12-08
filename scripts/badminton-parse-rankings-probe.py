@@ -55,7 +55,7 @@ def summarize(payload):
     return {'groups':groups,'candidateRows':sum(g['candidateRows'] for g in groups.values()),
             'publishedRankingWeekVerified':False,'coveragePct':None,'schemaConfirmed':False}
 
-def probe(key,opener=None):
+def probe(key,opener=None,*,private_sink=None):
     report={'requestsAttempted':0,'maximumCredits':2,'limitPerDiscipline':LIMIT,
             'publicationEnabled':False,'automaticRequestsEnabled':False}
     if not isinstance(key,str) or not key.strip():
@@ -80,7 +80,10 @@ def probe(key,opener=None):
         shape=summarize(data)
     except (ValueError,TypeError):
         return dict(report,status='response_validation_failed')
-    return dict(report,status='candidate_shape_observed' if shape['candidateRows'] else 'no_candidate_rows',rankingShape=shape)
+    report=dict(report,status='candidate_shape_observed' if shape['candidateRows'] else 'no_candidate_rows',rankingShape=shape)
+    if private_sink is not None and shape['candidateRows']:
+        private_sink(data,dt.datetime.now(dt.timezone.utc))
+    return report
 
 def self_test():
     row=dict(rank=1,player_name='Synthetic Athlete',points=123,player_id='synthetic-id')
@@ -101,6 +104,12 @@ def self_test():
     def blocked(req,timeout):
         raise urllib.error.HTTPError(req.full_url,429,'raw secret',{},None)
     assert probe('synthetic-secret',blocked)['status']=='rate_or_quota_limited'
+    received=[]
+    r=probe('synthetic-secret',mock,private_sink=lambda p,t:received.append((p,t)))
+    assert len(received)==1 and received[0][0]==payload
+    assert 'Synthetic Athlete' not in json.dumps(r)
+    probe('',mock,private_sink=lambda *args:received.append(args))
+    assert len(received)==1
     print('PASS: ranking shape preview only; no live requests or raw values')
 
 def main():
