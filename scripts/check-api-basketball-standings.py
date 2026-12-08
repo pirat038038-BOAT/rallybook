@@ -34,6 +34,26 @@ class Standings(unittest.TestCase):
    doc=S['M']['read'](S['path'](d,'12','2026-2027'),{})
    self.assertTrue(doc['sourceOnly'])
    self.assertIsNone(doc['tables'][0]['rows'][1]['rank'])
+ def test_fixture_standings_projection(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp);a=row();b=copy.deepcopy(a);b['team']={'id':138,'name':'Other'};b['position']=None
+   S['store'](d,P,[[a,b]],T)
+   fixture={'provider':'API-Basketball','source':S['SOURCE'],'leagueId':'12','season':'2026-2027','aId':137,'bId':138,'a':'Example','b':'Other'}
+   before=copy.deepcopy(fixture)
+   result=S['project_fixture_standings'](d,fixture,T)
+   self.assertEqual([r['rank'] for r in result],[1,None])
+   self.assertEqual(result[1]['winPct'],26.67)
+   self.assertEqual(result[0]['checkedAt'],T.isoformat())
+   self.assertEqual(fixture,before)
+   for change in ({'leagueId':'14'},{'season':'2025-2026'},{'provider':'ESPN'},{'aId':138}):
+    self.assertEqual(S['project_fixture_standings'](d,{**fixture,**change},T),[None,None])
+   self.assertIsNone(S['project_fixture_standings'](d,{**fixture,'a':'Wrong'},T)[0])
+   self.assertEqual(S['project_fixture_standings'](d,fixture,T-dt.timedelta(minutes=1)),[None,None])
+   self.assertEqual(S['project_fixture_standings'](d,fixture,T+dt.timedelta(days=8)),[None,None])
+   c=copy.deepcopy(a);c['group']['name']='Division'
+   S['store'](d,P,[[a,b,c]],T)
+   self.assertIsNone(S['project_fixture_standings'](d,fixture,T)[0])
+   self.assertEqual(S['project_fixture_standings'](d,fixture,T)[1]['wins'],4)
  def test_rejections(self):
   a=row()
   self.assertEqual(S['normalize']([[a,a]],P),[])
