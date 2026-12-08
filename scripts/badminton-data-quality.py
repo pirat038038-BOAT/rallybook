@@ -240,6 +240,37 @@ def column_gaps(rows,generated_at):
  ('priceB',active,lambda r:price(r,1),['Scores24','MoviOdds']),
  ('freshVerifiedWinner',active,lambda r:selected_quote_state(r,now)=='fresh',['Scores24','MoviOdds'])]
  return [{'column':k,'eligible':len(rs),'missing':sum(not ok(r) for r in rs),'sources':src} for k,rs,ok,src in specs]
+def period_coverage(matches,today):
+ # Match-date cohorts from the canonical archive, not saved historical
+ # measurements of provider uptime. Sum numerators/denominators, never
+ # average percentages. Exclude future dates and invalid calendar dates.
+ as_of=dt.date.fromisoformat(today)
+ groups={k:collections.defaultdict(list) for k in ('daily','weekly','monthly','yearly')}
+ for row in matches:
+  value=row.get('date')
+  if not isinstance(value,str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}',value):continue
+  try:day=dt.date.fromisoformat(value)
+  except ValueError:continue
+  if day>as_of:continue
+  monday=day-dt.timedelta(days=day.weekday())
+  groups['daily'][day].append(row)
+  groups['weekly'][monday].append(row)
+  groups['monthly'][day.replace(day=1)].append(row)
+  groups['yearly'][day.replace(month=1,day=1)].append(row)
+ def end_date(start,kind):
+  if kind=='daily':return start
+  if kind=='weekly':return start+dt.timedelta(days=6)
+  if kind=='monthly':return (start.replace(day=28)+dt.timedelta(days=4)).replace(day=1)-dt.timedelta(days=1)
+  return start.replace(month=12,day=31)
+ result={}
+ for kind,buckets in groups.items():
+  result[kind]=[]
+  for start,rows in sorted(buckets.items(),reverse=True):
+   end=end_date(start,kind)
+   result[kind].append(dict(start=start.isoformat(),end=end.isoformat(),partial=end>=as_of,
+    observedDays=len({r['date'] for r in rows}),**stats(rows)))
+ return result
+
 def build(matches,daily_ids,lookup,today,generated_at,raw_daily=()):
  daily_canonical={lookup[i]for i in daily_ids if i in lookup}
  daily=[r for r in matches if r['id']in daily_canonical]
@@ -257,4 +288,4 @@ def build(matches,daily_ids,lookup,today,generated_at,raw_daily=()):
   for r in rows:dates[r['date']][r['status']]+=1
   events.append(dict(name=name,country=country,dates=[dict(date=day,counts=dict(c))for day,c in sorted(dates.items())],providers=sorted({str(r['provider'])for r in rows if r.get('provider')})))
  events.sort(key=lambda r:(r['dates'][0]['date'],r['name'],r['country']))
- return dict(schema=1,generatedAt=generated_at,asOf=today,archive=stats(matches),daily=stats(daily),gameQuality=game_quality(matches,today),columnGapsToday=column_gaps([r for r in daily if r.get('date')==today],generated_at),columnGapsUpcoming=column_gaps([r for r in daily if r.get('date','')>=today],generated_at),freshness=freshness(daily,generated_at,today,quotes),freshnessToday=freshness([r for r in daily if r.get('date')==today],generated_at,today,quotes),days=[dict(date=d,**stats(rs),columnGaps=column_gaps(rs,generated_at))for d,rs in sorted(by_day.items())],events=events,note='Observed canonical archive only; daily excludes supplemental-only fixtures not in this archive. Competition labels are not verified tournament editions or official dates.')
+ return dict(schema=1,generatedAt=generated_at,asOf=today,archive=stats(matches),daily=stats(daily),gameQuality=game_quality(matches,today),periodCoverage=period_coverage(matches,today),columnGapsToday=column_gaps([r for r in daily if r.get('date')==today],generated_at),columnGapsUpcoming=column_gaps([r for r in daily if r.get('date','')>=today],generated_at),freshness=freshness(daily,generated_at,today,quotes),freshnessToday=freshness([r for r in daily if r.get('date')==today],generated_at,today,quotes),days=[dict(date=d,**stats(rs),columnGaps=column_gaps(rs,generated_at))for d,rs in sorted(by_day.items())],events=events,note='Observed canonical archive only; daily excludes supplemental-only fixtures not in this archive. Competition labels are not verified tournament editions or official dates.')
