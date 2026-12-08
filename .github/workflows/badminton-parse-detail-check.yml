@@ -24,6 +24,7 @@ on:
     paths:
       - 'scripts/badminton-parse-detail-probe.py'
       - 'scripts/badminton-parse-match-staging.py'
+      - 'scripts/badminton-parse-match-metadata.py'
       - 'scripts/badminton-parse-game-score.py'
       - 'scripts/badminton-parse-daily-plan.py'
       - 'scripts/badminton-parse-calendar-staging.py'
@@ -46,6 +47,7 @@ jobs:
       - run: python3 scripts/badminton-parse-daily-plan.py --self-test
       - run: python3 scripts/badminton-parse-budget.py --self-test
       - run: python3 scripts/badminton-parse-health.py --self-test
+      - run: python3 scripts/badminton-parse-match-metadata.py --self-test
       - run: python3 scripts/badminton-parse-local-worker.py --self-test
   live:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
