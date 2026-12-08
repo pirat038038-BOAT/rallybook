@@ -6,6 +6,8 @@ on:
       - 'scripts/volleyball_*_v2.py'
       - 'scripts/volleyball_*_v3.py'
       - 'scripts/volleyball_database_center.py'
+      - 'scripts/volleyball_archive_readiness.py'
+      - 'scripts/test-volleyball-archive-readiness.py'
       - 'scripts/test-volleyball-*-v3.py'
       - '.github/workflows/volleyball-web-archive-tests.yml'
 permissions:
@@ -21,3 +23,13 @@ jobs:
           python3 scripts/test-volleyball-archive-import-v3.py
           python3 scripts/test-volleyball-backup-v3.py
           python3 scripts/test-volleyball-alerts-v3.py
+          python3 scripts/test-volleyball-archive-readiness.py
+      - name: Preview retained daily archive (no import)
+        run: |
+          day=$(TZ=Asia/Bangkok date +%F)
+          archive="dist/sports-daily/volleyball/$day.json.gz"
+          if [ -f "$archive" ]; then
+            python3 scripts/volleyball_archive_readiness.py "$archive"
+          else
+            echo 'No retained current-day archive; preview unavailable'
+          fi
