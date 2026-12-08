@@ -31,6 +31,33 @@ def public_summary(result):
             'activeAlertCount':len(result['activeAlerts']),'newAlertCount':len(result['newAlertKeys']),
             'days':days,'scope':'three_bangkok_dates_completed_result_fields'}
 
+def coverage_history(existing,summary,stamp):
+    """One real observation per Bangkok hour, for that day's completed rows.
+    Retain 31 calendar days; do not fabricate points or sum repeated matches.
+    """
+    today=stamp.astimezone(TZ).date()
+    cutoff=today-dt.timedelta(days=30)
+    points={}
+    def accept(p):
+        if not isinstance(p,dict):return
+        at=F['instant'](p.get('observedAt'))
+        if not at or at>stamp:return
+        date=at.astimezone(TZ).date()
+        if not cutoff<=date<=today or p.get('date')!=date.isoformat():return
+        n=p.get('completedRows');c=p.get('completeRows')
+        if not (n is None and c is None) and (type(n) is not int or type(c) is not int or not 0<=c<=n):return
+        hour=at.astimezone(TZ).strftime('%Y-%m-%dT%H')
+        if hour not in points or at>F['instant'](points[hour]['observedAt']):
+            points[hour]={'observedAt':at.isoformat(),'date':date.isoformat(),'completedRows':n,'completeRows':c}
+    if isinstance(existing,dict) and existing.get('schema')==1 and existing.get('scope')=='same_day_completed_result_fields' and isinstance(existing.get('points'),list):
+        for p in existing['points']:accept(p)
+    row=next((v for v in summary['days'] if v['date']==today.isoformat()),{})
+    n=row.get('completedRows');c=row.get('completeRows')
+    if row.get('canonicalStatus')!='ok' or type(n) is not int or type(c) is not int or not 0<=c<=n:n=c=None
+    accept({'observedAt':stamp.isoformat(),'date':today.isoformat(),'completedRows':n,'completeRows':c})
+    return {'schema':1,'sport':'basketball','scope':'same_day_completed_result_fields','checkedAt':stamp.isoformat(),
+            'retentionDays':31,'points':[points[k] for k in sorted(points)][-744:]}
+
 def build(root=ROOT,stamp=None,emit=True):
     stamp=stamp or dt.datetime.now(dt.timezone.utc)
     dist=root/'dist';data=root/'data';path=data/'basketball-recovery-health.json'
@@ -93,7 +120,14 @@ def build(root=ROOT,stamp=None,emit=True):
     new_keys=sorted(set(alerts)-set(previous_alerts or {}))
     result={'version':1,'checkedAt':stamp.isoformat(),'scopeDays':days,'lastStoredSourceObservationAt':last.isoformat() if last else None,'collectorAttemptAt':at.isoformat() if recent_attempt else None,'days':daily,'activeAlerts':alerts,'newAlertKeys':new_keys,'previousStateStatus':ps}
     if ps in ('ok','missing'):M['save'](path,result)
-    M['save'](dist/'basketball-api'/'recovery-health.json.gz',public_summary(result))
+    summary=public_summary(result)
+    M['save'](dist/'basketball-api'/'recovery-health.json.gz',summary)
+    history_path=dist/'basketball-api'/'recovery-coverage-history.json.gz'
+    history,hs=load(history_path)
+    if hs in ('ok','missing') and (hs=='missing' or (history.get('schema')==1 and history.get('scope')=='same_day_completed_result_fields' and isinstance(history.get('points'),list) and (at_history:=F['instant'](history.get('checkedAt'))) and at_history<=stamp)):
+        M['save'](history_path,coverage_history(history,summary,stamp))
+    elif emit:
+        print('::warning title=Basketball recovery health::coverage_history_unavailable',flush=True)
     if emit:
         for key in new_keys:
             print('::warning title=Basketball recovery health::'+key,flush=True)
