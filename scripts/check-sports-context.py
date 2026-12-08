@@ -141,6 +141,20 @@ assert checked['rankChecks']==[None,None]
 assert checked['standings'][0]==full
 print('PASS: same-scope partial basketball standings refresh preserves verified rank and W/L; incomplete table check metadata handled')
 
+# Betapilive's explicit WNCAA league label must not resolve to men's NCAA.
+assert C['league']('WNCAA')==C['league']("NCAA Women's Basketball")=='ncaaw'
+assert C['league']("NCAA Men's Basketball")=='ncaam'
+wkey='ESPN|basketball/womens-college-basketball|2027'
+wurl=url.replace('/nba/','/womens-college-basketball/')
+wa={**a,'source':wurl,'gender':'women'}
+wb={**b,'source':wurl,'gender':'women'}
+wtable={**table,'gender':'women','source':wurl,'leagueName':"NCAA Women's Basketball",'rows':[wa,wb]}
+wrow={**row,'provider':'Betapilive','competition':'WNCAA','gender':'women'}
+assert recover(wrow,{'tables':{wkey:wtable}},[None,None])==[wa,None]
+assert recover({**wrow,'gender':'men'}, {'tables':{wkey:wtable}},[None,None])==[None,None]
+assert recover(wrow,cache,[None,None])==[None,None]
+assert recover({**wrow,'competition':'WNCAA Friendly'}, {'tables':{wkey:wtable}},[None,None])==[None,None]
+
 # Actual retained-data replay, without requests or writes.
 import datetime as dt
 from zoneinfo import ZoneInfo

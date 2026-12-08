@@ -71,7 +71,7 @@ def basketball_previous_from_standings(row,previous):
              'ncaam':('mens-college-basketball','men'),'ncaamensbasketball':('mens-college-basketball','men'),
              'mensncaabasketball':('mens-college-basketball','men'),'ncaa':('mens-college-basketball','men'),
              'nationalcollegiateathleticassociation':('mens-college-basketball','men'),
-             'ncaaw':('womens-college-basketball','women'),'ncaawomensbasketball':('womens-college-basketball','women'),
+             'wncaa':('womens-college-basketball','women'),'ncaaw':('womens-college-basketball','women'),'ncaawomensbasketball':('womens-college-basketball','women'),
              'womensncaabasketball':('womens-college-basketball','women'),
              'nationalcollegiateathleticassociationwomen':('womens-college-basketball','women')}
     scope=leagues.get(league)

@@ -7,6 +7,7 @@ BADMINTON_BINDING=BADMINTON_QUALITY['row_binding_matches']
 def identity(s):return ''.join(c for c in unicodedata.normalize('NFKD',str(s or '')).casefold() if c.isalnum() and not unicodedata.combining(c))
 def league(s):
  k=identity(s)
+ if k=='wncaa':return 'ncaaw'
  if 'ncaa' in k or 'nationalcollegiateathleticassociation' in k:return 'ncaaw' if 'women' in k or 'ncaaw' in k else 'ncaam'
  return {'nationalbasketballassociation':'nba','womensnationalbasketballassociation':'wnba','plusliga':'ligasiatkowki'}.get(k,k)
 def number(v):
@@ -359,7 +360,7 @@ def basketball_single_team_standing(row,state,ranks):
  labels={'nba':('nba','men'),'nationalbasketballassociation':('nba','men'),
          'wnba':('wnba','women'),'womensnationalbasketballassociation':('wnba','women'),
          'ncaam':('mens-college-basketball','men'),'ncaamensbasketball':('mens-college-basketball','men'),'mensncaabasketball':('mens-college-basketball','men'),
-         'ncaaw':('womens-college-basketball','women'),'ncaawomensbasketball':('womens-college-basketball','women'),'womensncaabasketball':('womens-college-basketball','women'),
+         'wncaa':('womens-college-basketball','women'),'ncaaw':('womens-college-basketball','women'),'ncaawomensbasketball':('womens-college-basketball','women'),'womensncaabasketball':('womens-college-basketball','women'),
          'nationalcollegiateathleticassociationwomen':('womens-college-basketball','women')}
  scope=labels.get(identity(row.get('competition')))
  if not scope or scope[1]!=row['gender']:return ranks

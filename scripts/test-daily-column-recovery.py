@@ -107,6 +107,18 @@ class Tests(unittest.TestCase):
         for changes in ({'a':'Alpha'},{'aId':'0'},{'bId':'10'},{'b':'Alpha Club'},{'gender':'women'},{'competition':'Friendly'},{'provider':'ESPN'},{'sourceConflicts':True},{'standings':[{**a,'checkedAt':'2099-01-01T00:00:00Z'},None]}):
             self.assertEqual(F['previous_ranks']({**row,**changes},old),[None,None])
         self.assertEqual(F['previous_ranks'](row,{key:{**table,'teams':{'1':[[2,'East'],[4,'Other']]}}}),[None,None])
+    def test_wncaa_previous_rank_scope(self):
+        F=runpy.run_path(str(Path(__file__).with_name('team-match-form.py')))
+        url='https://site.api.espn.com/apis/v2/sports/basketball/womens-college-basketball/standings?season=2027&groups=50&limit=1000'
+        a={'teamId':'1','name':'Alpha','provider':'ESPN','source':url,'gender':'women','seasonYear':2027,'basis':'latest_verified_table'}
+        b={**a,'teamId':'2','name':'Beta'}
+        row={'id':'betapilive-basketball-1','date':'2026-12-08','competition':'WNCAA','gender':'women','a':'Alpha','b':'Beta','standings':[a,b]}
+        key='ESPN|basketball/womens-college-basketball|2027'
+        prev={key:{'source':url.replace('2027&','2026&'),'end':'2026-06-30','checkedAt':'2026-07-02T12:00:00Z','season':'2025-26','teams':{'1':[[2,'East']],'2':[[4,'East']]}}}
+        self.assertEqual([r['rank'] for r in F['previous_ranks'](row,prev)],[2,4])
+        for change in ({'gender':'men'},{'competition':'WNCAA Friendly'},{'sourceConflicts':True}):
+            self.assertEqual(F['previous_ranks']({**row,**change},prev),[None,None])
+
     def test_retained_basketball_rank_preview(self):
         import gzip,json
         from zoneinfo import ZoneInfo
