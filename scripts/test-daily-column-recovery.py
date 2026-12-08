@@ -26,5 +26,35 @@ class Tests(unittest.TestCase):
     def test_invalid_values_missing(self):
         side={"rank":0,"points":-1,"wins":True,"losses":float("nan")}
         self.assertEqual(M["missing_table_fields"]({"standings":[side,side]},"volleyball"),8)
+    def test_basketball_recent_completed_priority(self):
+        today=dt.date(2026,12,8)
+        ctx={'provider':'ESPN','feed':'basketball/nba','seasonYear':2027,'tableKey':'ESPN|basketball/nba|2027','teamIds':['1','2']}
+        row={'status':'completed','sourceContexts':[ctx]}
+        docs={('basketball',(today-dt.timedelta(days=1)).isoformat()):(None,{'matches':[row,{**row,'sourceConflicts':True}]}),
+              ('basketball',(today-dt.timedelta(days=3)).isoformat()):(None,{'matches':[row]}),
+              ('football',today.isoformat()):(None,{'matches':[row]})}
+        self.assertEqual(M['table_priority'](docs,today),{ctx['tableKey']:6})
+        self.assertEqual(M['previous_targets'](docs,today,{}),{ctx['tableKey']:2})
+    def test_basketball_previous_verified_current_pair(self):
+        F=runpy.run_path(str(Path(__file__).with_name('team-match-form.py')))
+        url='https://site.api.espn.com/apis/v2/sports/basketball/nba/standings?season=2027&groups=50&limit=1000'
+        a={'teamId':'1','name':'Alpha','aliases':['Alpha Club'],'provider':'ESPN','source':url,'gender':'men','seasonYear':2027,'basis':'latest_verified_table'}
+        b={**a,'teamId':'2','name':'Beta','aliases':[]}
+        row={'id':'scores24-basketball-1','date':'2026-12-08','competition':'NBA','gender':'men','a':'Alpha Club','b':'Beta','standings':[a,b]}
+        key='ESPN|basketball/nba|2027'
+        table={'source':url.replace('2027&','2026&'),'end':'2026-06-30','checkedAt':'2026-07-02T12:00:00Z','season':'2025-26','teams':{'1':[[2,'East']],'2':[[4,'West']]}}
+        old={key:table}
+        result=F['previous_ranks'](row,old)
+        self.assertEqual([r['rank'] for r in result],[2,4])
+        self.assertEqual(result[0]['basis'],'verified_current_espn_team_pair')
+        for changes in ({'gender':'women'},{'competition':'Friendly'},{'a':'Other club'},{'sourceConflicts':[{}]},{'date':'2025-12-08'},{'standings':[a,a]},{'standings':[a,{**b,'source':'https://example.com'}]}):
+            self.assertEqual(F['previous_ranks']({**row,**changes},old),[None,None])
+        self.assertEqual(F['previous_ranks'](row,{key:{**table,'end':'2027-06-30'}}),[None,None])
+        self.assertEqual(F['previous_ranks'](row,{key:{**table,'source':url}}),[None,None])
+        result=F['previous_ranks'](row,{key:{**table,'teams':{'1':[[2,'East'],[3,'Other']],'2':[[4,'West']]}}})
+        self.assertIsNone(result[0]);self.assertEqual(result[1]['rank'],4)
+        # Do not overwrite or resolve conflicting explicit context records.
+        bound={**row,'sourceContexts':[{'tableKey':key,'teamIds':['2','1']}]}
+        self.assertEqual([r['rank'] for r in F['previous_ranks'](bound,old)],[4,2])
 if __name__=="__main__":
     unittest.main()
