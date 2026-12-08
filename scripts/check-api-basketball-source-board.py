@@ -586,6 +586,31 @@ class SourceBoard(unittest.TestCase):
    save(sp,{**doc,'matches':[f,{**f,'id':'api-basketball-11','sourceMatchId':'11'}]});self.assertEqual(count(d,day,now),0)
    save(sp,{**doc,'matches':[f,{**f,'id':'api-basketball-11','sourceMatchId':'11','canonicalId':'m1'}]});self.assertEqual(count(d,day,now),1)
    save(sp,{**doc,'matches':[{**f,'a':'Salon Vilpas Vikings','sourceStatus':'Q2','status':'live'}]});self.assertEqual(count(d,day,now),1)
+ def test_completed_detail_automatic_retry(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp);now=dt.datetime.fromisoformat(DAY+'T10:00:00+07:00')
+   day='2026-11-30';start=day+'T10:00:00+07:00';stamp=day+'T12:00:00+07:00'
+   source=B['G']['SOURCE']
+   f={'id':'api-basketball-10','sourceMatchId':'10','canonicalId':'m1','date':day,'provider':'API-Basketball','source':source,'checkedAt':stamp,'start':start,'sourceStatus':'FT','status':'completed','score':[80,60],'winner':1,'scoreBasis':'provider_reported','periodScores':None,'a':'Alpha','b':'Beta','aId':1,'bId':2,'country':'Finland','leagueId':'37','competition':'Korisliiga','season':'2026-2027'}
+   c={'id':'m1','date':day,'start':start,'status':'completed','score':['80','60'],'winner':1,'a':'Alpha','b':'Beta','gender':'men','competition':'Finland. Korisliiga','country':'Finland','periodScores':[[],[]]}
+   doc={'sport':'basketball','date':day,'provider':'API-Basketball','source':source,'sourceOnly':True,'checkedAt':stamp,'matches':[f]}
+   board={'sport':'basketball','date':day,'matches':[c]}
+   sp=d/'basketball-api'/(day+'.json.gz');cp=d/'sports-daily'/'basketball'/(day+'.json.gz')
+   save=B['M']['save'];count=B['pending_result_count'];choose=B['recent_result_retry_date']
+   save(sp,doc);save(cp,board);before=(sp.read_bytes(),cp.read_bytes())
+   self.assertEqual(count(d,day,now),1)
+   self.assertEqual(choose(d,DAY,now),day)
+   self.assertIsNone(choose(d,DAY,now,{day:now.isoformat()}))
+   self.assertEqual(B['historical_refresh_candidate_count'](d,day,now+dt.timedelta(days=3)),1)
+   self.assertEqual((sp.read_bytes(),cp.read_bytes()),before)
+   self.assertEqual(B['result_completeness']([c],day)['counts'],{'missing_or_invalid_periods':1})
+   for bad in ({**c,'score':['81','60']},{**c,'periodScoreConflict':True},{**c,'competition':'Finland. Other League'},{**c,'a':'Unknown'},{**c,'periodScores':[['1'],['2']]}):
+    save(cp,{**board,'matches':[bad]});self.assertEqual(count(d,day,now),0)
+   full={**c,'periodScores':[['20']*4,['15']*4],'halfScores':[[40,30],[40,30]]}
+   save(cp,{**board,'matches':[full]});self.assertEqual(count(d,day,now),0)
+   save(cp,board)
+   for bad in ({**f,'periodScores':[[20]*4,[15]*4]},{**f,'periodScores':[[1],[2]]},{**f,'scoreBasis':'complete_period_sum'},{**f,'canonicalId':None}):
+    save(sp,{**doc,'matches':[bad]});self.assertEqual(count(d,day,now),0)
  def test_rotation(self):
   local=dt.datetime.fromisoformat(DAY+'T10:00:00+07:00')
   self.assertEqual(B['secondary_date'](DAY,local),'2026-12-02')
