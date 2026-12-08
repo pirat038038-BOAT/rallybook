@@ -40,7 +40,7 @@ class SourceBoard(unittest.TestCase):
    day=(today+dt.timedelta(days=offset)).isoformat()
    board,cs=B['P']['read_input'](B['M']['read'],dist/'sports-daily'/'basketball'/(day+'.json.gz'),day,'matches')
    doc,ss=B['P']['read_input'](B['M']['read'],dist/'basketball-api'/(day+'.json.gz'),day,'matches')
-   queue,qs=B['read_conflict_state'](dist,day)
+   queue,qs=B['read_conflict_queue'](dist,day)
    if cs!='ok' or ss!='ok' or qs not in ('ok','missing'):
     reports.append({'date':day,'canonical':cs,'source':ss,'quarantine':qs});continue
    before=copy.deepcopy(board)
