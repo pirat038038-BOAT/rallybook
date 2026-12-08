@@ -85,4 +85,31 @@ class Standings(unittest.TestCase):
    doc=S['M']['read'](S['path'](d,'12','2026-2027'),{})
    self.assertEqual(doc['checkedAt'],T.isoformat())
    self.assertEqual(doc['status'],'plan_restricted')
+ def test_partial_retention(self):
+  a=row();b=copy.deepcopy(a);b['team']={'id':138,'name':'Other'};b['position']=2
+  games=[{'league':{'id':12,'season':'2026-2027'}}]
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp);p=S['path'](d,'12','2026-2027')
+   S['store'](d,P,[[a,b]],T)
+   original=S['M']['read'](p,{})
+   for i,rows in enumerate(([[a]],[[a,b,b]],[[a,dict(b,position=None)]],[[a,dict(b,games={})]],[[a,b],None]),1):
+    stamp=T+dt.timedelta(hours=6*i)
+    self.assertEqual(S['store'](d,P,rows,stamp)['status'],'partial_retained')
+    saved=S['M']['read'](p,{})
+    self.assertEqual(saved['tables'],original['tables'])
+    self.assertEqual(saved['checkedAt'],original['checkedAt'])
+    self.assertEqual(saved['attemptedAt'],stamp.isoformat())
+   self.assertIsNone(S['choose'](d,games,stamp+dt.timedelta(hours=23)))
+   self.assertEqual(S['choose'](d,games,stamp+dt.timedelta(days=1)),P)
+   c=copy.deepcopy(b);c['position']=3;c['team']={'id':139,'name':'Third'}
+   later=stamp+dt.timedelta(days=1)
+   self.assertEqual(S['store'](d,P,[[a,b,c]],later)['status'],'ok')
+   saved=S['M']['read'](p,{})
+   self.assertEqual(saved['checkedAt'],later.isoformat())
+   self.assertEqual(len(saved['tables'][0]['rows']),3)
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp);p=S['path'](d,'12','2026-2027')
+   self.assertEqual(S['store'](d,P,[[a,dict(b,position=True)]],T)['status'],'partial')
+   self.assertEqual(len(S['M']['read'](p,{})['tables'][0]['rows']),1)
+   self.assertEqual(S['choose'](d,games,T+dt.timedelta(days=1)),P)
 if __name__=='__main__':unittest.main(verbosity=2)
