@@ -50,6 +50,19 @@ def verified_delta(before,after,changes):
         if 'halfScores' in fields and row.get('halfScoreBasis')!='verified_quarter_sum':return False
     return seen==set(targets)
 
+def coverage_impact(before,after,day,changes):
+    """Compare the exact proposed boards; never treat a preview as persisted."""
+    a=B['result_completeness'](before['matches'],day)
+    b=B['result_completeness'](after['matches'],day)
+    n=a['completedRows'];old=a['completeRows'];new=b['completeRows']
+    if n!=b['completedRows'] or not 0<=old<=new<=n or new-old>len(changes):
+        return None
+    return {'completedRows':n,'beforeCompleteRows':old,'proposedCompleteRows':new,
+            'additionalCompleteRows':new-old,'beforePct':a['completePct'],
+            'proposedPct':b['completePct'],
+            'persistedCompleteRows':old,'persistedPct':a['completePct'],
+            'persistenceVerified':False}
+
 def run(day,dist,apply=False,now=None):
     src_path=dist/'basketball-api'/(day+'.json.gz')
     can_path=dist/'sports-daily'/'basketball'/(day+'.json.gz')
@@ -73,6 +86,11 @@ def run(day,dist,apply=False,now=None):
         if not result['protectedFieldsVerified']:
             result['status']='protected_field_validation_failed'
             return result
+        impact=coverage_impact(before,can,day,result['changes'])
+        if impact is None:
+            result['status']='coverage_validation_failed'
+            return result
+        result['coverageImpact']=impact
     if apply and result.get('status')=='ok' and result.get('changedFixtures'):
         # Atomic existing writer, followed by an exact decompressed readback.
         M['save'](can_path,can)
@@ -81,6 +99,8 @@ def run(day,dist,apply=False,now=None):
         result['saved']=result['readbackVerified']
         if not result['readbackVerified']:result['status']='canonical_readback_failed'
         else:
+            impact=result['coverageImpact']
+            impact.update(persistedCompleteRows=impact['proposedCompleteRows'],persistedPct=impact['proposedPct'],persistenceVerified=True)
             receipts,receipt_status,added=B['record_verified_recovery_receipts'](dist,day,before,saved,now)
             result['crossRunIntegrity'].update(newReceiptFields=added,receiptInputStatus=receipt_status)
         result['crossRunIntegrity']['after']=audit(receipts,receipt_status,saved.get('matches',[]),now) if readback_status=='ok' else {'status':'canonical_unavailable','reviewOnly':True}
