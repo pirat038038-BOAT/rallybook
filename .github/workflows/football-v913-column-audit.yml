@@ -1,0 +1,19 @@
+name: Football V9.13 column verification
+on:
+  pull_request:
+    paths:
+      - 'scripts/football-v913-column-audit.py'
+      - 'scripts/check-football-v913-column-audit.py'
+      - '.github/workflows/football-v913-column-audit.yml'
+permissions:
+  contents: read
+jobs:
+  retained-board-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/check-football-v913-column-audit.py
+      - run: python scripts/football-v913-column-audit.py
