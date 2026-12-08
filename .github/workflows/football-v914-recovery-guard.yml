@@ -1,0 +1,18 @@
+name: Football V9.14 recovery clock guard
+on:
+  pull_request:
+    paths:
+      - 'scripts/free-odds-supplement.py'
+      - 'scripts/check-football-v914-recovery-guard.py'
+      - '.github/workflows/football-v914-recovery-guard.yml'
+permissions:
+  contents: read
+jobs:
+  offline-recovery:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/check-football-v914-recovery-guard.py
