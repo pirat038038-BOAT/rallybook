@@ -684,6 +684,17 @@ def deduplicate(rows):
    elif m['status']=='completed' and old['status'] not in ['completed','cancelled']:
     if not badminton:proofs[(old['provider'],old['source'])]={'provider':old['provider'],'source':old['source'],'checkedAt':old['checkedAt']}
     old.clear();old.update(m)
+   elif '-basketball-' in m['id'] and BASKETBALL_FILL['exact_live_fallback'](old,m):
+    # Both original provider sides must have a unique candidate; never
+    # promote an ambiguous same-time fixture. Use original row identity
+    # for the candidate count (team order may already have been reversed).
+    def same_candidate(x,y):
+     if x.get('provider')!=y.get('provider'):return False
+     if BASKETBALL_FILL['exact'](x,y):return True
+     return BASKETBALL_FILL['exact'](x,{**y,'a':y.get('b'),'b':y.get('a')})
+    if all(sum(same_candidate(x,y) for x in rows)==1 for y in (old,m)):
+     proofs[(old['provider'],old['source'])]={'provider':old['provider'],'source':old['source'],'checkedAt':old['checkedAt']}
+     old.clear();old.update(m)
    elif old['status']=='completed' and old.get('winner') is None and m['status']=='completed' and m.get('winner') is not None:old['winner']=m['winner']
    if not badminton and m.get('countryBasis')=='league' and old.get('countryBasis')!='league' and m.get('country'):
     old.update(country=m['country'],countryBasis='league')
