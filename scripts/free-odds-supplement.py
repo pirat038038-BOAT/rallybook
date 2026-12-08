@@ -1221,6 +1221,42 @@ def football_provider_match_evidence(previous,catalog,stamp):
  ordered=sorted(retained.values(),key=lambda e:(e['state']!='observed_current_board',-instant(e['lastSeen']).timestamp(),e['sourceMatchId']))
  return {'mode':'provider_identity_evidence_only','entries':ordered[:1000],'truncated':len(ordered)>1000,'automaticMerge':False}
 
+def football_refresh_recovery_memory(previous_path,mapping_doc,sources,links,stamp):
+ # Independent evidence stores: failure in a later stage must never erase
+ # a successfully rebuilt inbox or prevent the other stages from running.
+ errors=(OSError,EOFError,ValueError,TypeError,KeyError,AttributeError,OverflowError)
+ health={'previousStore':'missing','stages':{}}
+ try:
+  previous=read(previous_path,{})
+  if previous_path.exists():
+   if not isinstance(previous,dict) or previous.get('sport')!='football':raise ValueError('invalid football memory')
+   health['previousStore']='loaded'
+ except errors:
+  previous={};health['previousStore']='unavailable'
+ stages=(
+  ('automaticRecoveryInbox',lambda:football_recovery_inbox(previous,mapping_doc,stamp),[]),
+  ('identityEvidence',lambda:football_identity_evidence(previous,sources,links,stamp),{'mode':'verified_mapping_evidence_only','entries':[]}),
+  ('providerMatchEvidence',lambda:football_provider_match_evidence(previous,mapping_doc['sourceCatalog']+mapping_doc.get('excludedSimulated',[]),stamp),{'mode':'provider_identity_evidence_only','entries':[],'automaticMerge':False}),
+ )
+ for key,build,empty in stages:
+  try:
+   mapping_doc[key]=build();health['stages'][key]='ok'
+  except errors:
+   # Fail closed only for the affected evidence type; never reuse unchecked
+   # prior rows. Current source catalog and immutable histories are separate.
+   mapping_doc[key]=empty;health['stages'][key]='failed'
+ mapping_doc['recoveryMemoryHealth']=health
+
+def football_recovery_memory_health(doc):
+ # Aggregate status only; no source payload, IDs, exception text or secrets.
+ raw=doc.get('recoveryMemoryHealth',{}) if isinstance(doc,dict) else {}
+ if not isinstance(raw,dict):raw={}
+ previous=raw.get('previousStore')
+ states=raw.get('stages',{})
+ if not isinstance(states,dict):states={}
+ return {'previousStore':previous if previous in ('loaded','missing','unavailable') else 'not_reported',
+  'stages':{key:states.get(key) if states.get(key) in ('ok','failed') else 'not_reported' for key in ('automaticRecoveryInbox','identityEvidence','providerMatchEvidence')}}
+
 def football_provider_match_summary(doc):
  evidence=doc.get('providerMatchEvidence',{}) if isinstance(doc,dict) else {}
  entries=evidence.get('entries',[]) if isinstance(evidence,dict) else []
@@ -2213,13 +2249,7 @@ def import_board(payload,sport,stamp,dist=D):
    # The existing mapping file is already persisted by the refresh workflow.
    # Retain absent supplemental candidates even when the new board overwrites
    # sourceCatalog; do not mix them into the current board's coverage.
-   try:
-    previous=read(ROOT/'data'/'moviodds-mapping'/'football.json',{})
-    mapping_doc['automaticRecoveryInbox']=football_recovery_inbox(previous,mapping_doc,stamp)
-    mapping_doc['identityEvidence']=football_identity_evidence(previous,valid,links,stamp)
-    mapping_doc['providerMatchEvidence']=football_provider_match_evidence(previous,catalog+excluded,stamp)
-   except (OSError,EOFError,ValueError,TypeError,KeyError,AttributeError):
-    mapping_doc['automaticRecoveryInbox']=[]
+   football_refresh_recovery_memory(ROOT/'data'/'moviodds-mapping'/'football.json',mapping_doc,valid,links,stamp)
   save(ROOT/'data'/'moviodds-mapping'/(sport+'.json'),mapping_doc)
  if sport=='football':
   counts['rawSourceMatches']=len(payload['matches'])
@@ -3014,7 +3044,7 @@ def report_plan():
  except (OSError,ValueError,TypeError,KeyError,AttributeError):replay=None
  history_health=read(D/'sports-daily'/'football-history-recovery-health.json',{})
  if not isinstance(history_health,dict) or not (history_checked:=instant(history_health.get('checkedAt'))) or history_checked>t:history_health=None
- return {'generatedAt':t.isoformat(),'coverageDate':audit.get('date'),'footballHistoricalRecovery':history_health,'footballMapping':mapping,'footballRetainedReplay':replay,'footballAutomaticRecovery':auto_bridge,'footballIdentityEvidence':football_identity_evidence_summary(retained_mapping),'footballIdentityReuseAudit':football_identity_reuse_audit(retained_mapping,t),'footballProviderMatchEvidence':football_provider_match_summary(retained_mapping),'footballApiReadiness':football_api_readiness(read(ROOT/'data/api-football-last-attempt.json',{}),read(ROOT/'data/api-football-quota.json',{}),t,bool(os.environ.get('API_SPORTS_FREE_KEY')),os.environ.get('API_FOOTBALL_FREE_AND_PUBLICATION_APPROVED')=='yes'),'footballSourceFreshness':football_source_freshness(mapping,t),'quotaSlotStatus':quota_slot_status(ledger,t,read(ROOT/'data/free-odds-last-attempt.json',{}),enabled()),'targetPctEachMarket':80,'tennisChanged':True,'tennisMode':'supplement_only','tennisPrimary':'TennisExplorer',
+ return {'generatedAt':t.isoformat(),'coverageDate':audit.get('date'),'footballHistoricalRecovery':history_health,'footballMapping':mapping,'footballRetainedReplay':replay,'footballAutomaticRecovery':auto_bridge,'footballIdentityEvidence':football_identity_evidence_summary(retained_mapping),'footballIdentityReuseAudit':football_identity_reuse_audit(retained_mapping,t),'footballProviderMatchEvidence':football_provider_match_summary(retained_mapping),'footballRecoveryMemoryHealth':football_recovery_memory_health(retained_mapping),'footballApiReadiness':football_api_readiness(read(ROOT/'data/api-football-last-attempt.json',{}),read(ROOT/'data/api-football-quota.json',{}),t,bool(os.environ.get('API_SPORTS_FREE_KEY')),os.environ.get('API_FOOTBALL_FREE_AND_PUBLICATION_APPROVED')=='yes'),'footballSourceFreshness':football_source_freshness(mapping,t),'quotaSlotStatus':quota_slot_status(ledger,t,read(ROOT/'data/free-odds-last-attempt.json',{}),enabled()),'targetPctEachMarket':80,'tennisChanged':True,'tennisMode':'supplement_only','tennisPrimary':'TennisExplorer',
  'moviOdds':{'freePlanAssumption':5000,'internalMonthlyCap':MONTH_CAP,'internalDailyCap':DAY_CAP,'plannedPerHour':5,'reservedThisMonth':sum(len(v) for k,v in ledger['slots'].items() if k.startswith(month)),'enabled':enabled(),'bookmaker':'bet365','scope':'main lines, provider availability'},
  'apiSportsDesignOnly':{'dailyCapPerSport':90,'monthlyMaxPerSport31Days':2790,'reservePerDay':10,'football':'3-4 calls/hour rotating date pages; 2 fixture discovery calls and up to 88 odds pages/day; one or more partial sweeps, not full-market hourly','basketball':'daily league/season batches, source refresh daily','volleyball':'verify league/season endpoint and account limits before activation'},
  'coverage':cov,'supplementalDaily':{'mode':'separate_overlay','additionalRequests':0,'status':overlay_status,'counts':overlay_counts,'primaryCoverageUnchanged':True},'recoveryPlanning':{'mode':'read_only_no_extra_requests','status':recovery_status,'sports':{k:{x:y for x,y in v.items() if x!='fixtures'} for k,v in recovery.items()}}}

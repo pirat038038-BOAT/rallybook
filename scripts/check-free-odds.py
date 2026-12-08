@@ -3407,3 +3407,42 @@ assert provider_evidence(corrupt_store,[],t1)['entries']==[]
 assert provider_evidence(corrupt_store,[entry],t1)['entries'][0]['firstSeen']==t1.isoformat()
 assert provider_evidence(previous,[entry],t1)['entries'][0]['firstSeen']==t0.isoformat()
 print('PASS football persistent provider evidence rejects duplicate and inconsistent stored identities')
+
+# A broken recovery evidence stage must not clear the other evidence stores.
+refresh_memory=M['football_refresh_recovery_memory']
+memory_health=M['football_recovery_memory_health']
+with tempfile.TemporaryDirectory() as td:
+ p=pathlib.Path(td)/'memory.json'
+ doc=dict(sport='football',sourceCatalog=[entry],excludedSimulated=[])
+ refresh_memory(p,doc,[m],{},t1)
+ assert memory_health(doc)['previousStore']=='missing'
+ assert set(memory_health(doc)['stages'].values())=={'ok'}
+ assert len(doc['providerMatchEvidence']['entries'])==1
+ p.write_text('{broken',encoding='utf-8')
+ refresh_memory(p,doc,[m],{},t1)
+ assert memory_health(doc)['previousStore']=='unavailable'
+ assert len(doc['providerMatchEvidence']['entries'])==1
+ M['save'](p,dict(sport='football',sourceCatalog=[],providerMatchEvidence=first))
+ refresh_memory(p,doc,[m],None,t1)
+ health=memory_health(doc)
+ assert health['previousStore']=='loaded'
+ assert health['stages']=={'automaticRecoveryInbox':'ok','identityEvidence':'failed','providerMatchEvidence':'ok'}
+ assert doc['identityEvidence']['entries']==[]
+ assert doc['providerMatchEvidence']['entries'][0]['firstSeen']==t0.isoformat()
+ # Simulate a failure in the last stage with a successfully rebuilt inbox.
+ g=refresh_memory.__globals__
+ original_inbox=g['football_recovery_inbox'];original_provider=g['football_provider_match_evidence']
+ try:
+  sentinel=[{'sourceMatchId':'test-inbox-sentinel'}]
+  g['football_recovery_inbox']=lambda *args:sentinel
+  def broken_provider(*args):raise ValueError('synthetic private error')
+  g['football_provider_match_evidence']=broken_provider
+  refresh_memory(p,doc,[],{},t1)
+  assert doc['automaticRecoveryInbox']==sentinel
+  assert memory_health(doc)['stages']['providerMatchEvidence']=='failed'
+  assert doc['providerMatchEvidence']['entries']==[]
+  assert 'synthetic private error' not in str(memory_health(doc))
+ finally:
+  g['football_recovery_inbox']=original_inbox;g['football_provider_match_evidence']=original_provider
+assert memory_health({})['previousStore']=='not_reported'
+print('PASS football recovery evidence stages are isolated and report bounded health')
