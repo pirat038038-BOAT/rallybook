@@ -1,0 +1,44 @@
+name: Basketball database index verification
+on:
+  pull_request:
+    paths:
+      - 'scripts/build-basketball-database.py'
+      - 'scripts/archive-basketball-standings.py'
+      - 'scripts/archive-basketball-players.py'
+      - 'scripts/test-basketball-database-index.py'
+      - 'scripts/query-basketball-team-form.py'
+      - 'scripts/basketball-field-recovery.py'
+      - 'scripts/api-basketball-source-board.py'
+      - '.github/workflows/basketball-database-index-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout: |
+            scripts
+            dist/sports-daily/basketball
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Synthetic regression
+        run: python scripts/test-basketball-database-index.py
+      - name: Standings archive synthetic regression
+        run: python scripts/archive-basketball-standings.py --self-test
+      - name: Player observation archive synthetic regression
+        run: python scripts/archive-basketball-players.py --self-test
+      - name: Verify actual retained canonical boards
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          python scripts/build-basketball-database.py --output "$tmp/basketball.sqlite"
+          python scripts/build-basketball-database.py --output "$tmp/basketball.sqlite" --replace
