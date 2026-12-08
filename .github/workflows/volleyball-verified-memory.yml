@@ -1,0 +1,17 @@
+name: Volleyball verified mapping memory regression
+on:
+  pull_request:
+    paths:
+      - 'scripts/volleyball-verified-memory.py'
+      - 'scripts/free-odds-supplement.py'
+      - '.github/workflows/volleyball-verified-memory.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/volleyball-verified-memory.py
+      - run: python3 -m py_compile scripts/free-odds-supplement.py
