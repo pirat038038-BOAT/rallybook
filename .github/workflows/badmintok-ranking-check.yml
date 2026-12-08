@@ -31,5 +31,5 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.live == true
         run: python3 scripts/badmintok-ranking-probe.py --live
       - name: One linked public profile diagnostic
-        if: github.event_name == 'pull_request' && (github.event.action == 'opened' || (github.event.action == 'synchronize' && github.event.before == '61976afb2d4b40358f5714bf4722314f01b0cb0b')) && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'badminton-v82-badmintok-profile-evidence' && github.run_attempt == 1
+        if: github.event_name == 'pull_request' && (github.event.action == 'opened' || (github.event.action == 'synchronize' && github.event.before == '34ce04e9d7aaf1bd251f3a1c4bc4fad8981a2996')) && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'badminton-v82-badmintok-profile-evidence' && github.run_attempt == 1
         run: python3 scripts/badmintok-profile-probe.py --live
