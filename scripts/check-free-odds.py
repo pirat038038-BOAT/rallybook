@@ -3446,3 +3446,40 @@ with tempfile.TemporaryDirectory() as td:
   g['football_recovery_inbox']=original_inbox;g['football_provider_match_evidence']=original_provider
 assert memory_health({})['previousStore']=='not_reported'
 print('PASS football recovery evidence stages are isolated and report bounded health')
+
+# Last-known-good backup restores only bounded, revalidated evidence.
+backup_memory=M['football_memory_backup']
+backup_path=M['football_memory_backup_path']
+with tempfile.TemporaryDirectory() as td:
+ p=pathlib.Path(td)/'football.json'
+ doc=dict(sport='football',sourceCatalog=[entry],excludedSimulated=[])
+ refresh_memory(p,doc,[m],{},t0)
+ backup_memory(p,doc,t0)
+ assert memory_health(doc)['backupWrite']=='saved'
+ b=backup_path(p);before=b.read_bytes()
+ p.write_text('{broken',encoding='utf-8')
+ refresh_memory(p,doc,[m],{},t1)
+ assert memory_health(doc)['previousStore']=='unavailable'
+ assert memory_health(doc)['backupRead']=='loaded'
+ assert doc['providerMatchEvidence']['entries'][0]['firstSeen']==t0.isoformat()
+ absent=dict(sport='football',sourceCatalog=[],excludedSimulated=[])
+ refresh_memory(p,absent,[],{},t1)
+ assert absent['providerMatchEvidence']['entries']==[]
+ assert absent['automaticRecoveryInbox']==[]
+ refresh_memory(p,doc,[m],None,t1)
+ backup_memory(p,doc,t1)
+ assert memory_health(doc)['backupWrite']=='skipped_failed_stage' and b.read_bytes()==before
+ refresh_memory(p,doc,[m],{},t0+dt.timedelta(hours=49))
+ assert memory_health(doc)['backupRead']=='expired'
+ refresh_memory(p,doc,[m],{},t0-dt.timedelta(seconds=1))
+ assert memory_health(doc)['backupRead']=='unavailable'
+ b.write_text('{invalid',encoding='utf-8')
+ refresh_memory(p,doc,[m],{},t1)
+ assert memory_health(doc)['backupRead']=='unavailable'
+ assert doc['providerMatchEvidence']['entries'][0]['firstSeen']==t1.isoformat()
+ # A healthy current store takes precedence even if a backup exists.
+ M['save'](p,dict(sport='football',sourceCatalog=[],providerMatchEvidence=first))
+ refresh_memory(p,doc,[m],{},t1)
+ assert memory_health(doc)['backupRead']=='not_needed'
+ assert doc['providerMatchEvidence']['entries'][0]['firstSeen']==t0.isoformat()
+print('PASS football bounded last-known-good memory backup and safe fallback')
