@@ -1523,3 +1523,56 @@ assert report['providers']['MoviOdds catalogue']['identityConflict']['known']==1
 assert report['providers']['ITF reviewed crosswalk']['boundMetadata']['known']==0
 assert audit({'matches':[]})['providers']['TennisExplorer listing']['fixture']['pct'] is None
 print('PASS: bound provider evidence, listing vs retained prices, reviewed crosswalk, duplicates and conflict quarantine.')
+
+# Recovery priority is diagnostic; preserve unknown registry groups and quarantine duplicate conflicts.
+priority_doc=copy.deepcopy(supp_doc)
+base=copy.deepcopy(supp_row)
+priority_doc['events']={'a':{'title':'Same city','level':'ITF W15'},'b':{'title':'Same city','level':'ITF W15'}}
+def priority_row(mid,event,prices):
+    r=copy.deepcopy(base);r[0]=mid;r[2]=event;r[8]=prices;r[16]={}
+    return r
+a=priority_row('te-1001','a',[2,3])
+b=priority_row('te-1002','a',[2,None])
+c=priority_row('te-1003','b',[])
+d=priority_row('te-1004','b',[])
+e=priority_row('te-1005','a',[2,3])
+priority_doc['matches']=[a,b,copy.deepcopy(b),c,d,e,priority_row('te-1005','b',[])]
+audit={'remainingQueue':[{'matchId':'te-1002','columns':['priceB','surface']},{'matchId':'te-1003','columns':['priceA','priceB']},{'matchId':'te-1004','columns':['priceA','priceB','prize']},{'matchId':'te-1005','columns':['priceA']} ]}
+report=fields['tournament_recovery_priority'](priority_doc,audit)
+assert report['fixtures']==4 and report['groupCount']==2
+assert report['quarantinedMatchIds']==['te-1005']
+assert report['pairsNeededForAllGroups90']==3 and report['affectedGroups']==2
+first,second=report['groups']
+assert first['groupKey']=='b' and first['pairsNeededFor90']==2 and first['missingFields']==5
+assert first['columns']=={'priceA':2,'priceB':2,'prize':1}
+assert second['groupKey']=='a' and second['matches']==2 and second['coveragePct']==50
+assert second['priceGapMatchIds']==['te-1002'] and second['reviewMatchIds']==['te-1002']
+assert fields['tournament_recovery_priority']({'matches':[]},{})['groups']==[]
+print('PASS: tournament recovery priority, distinct registry keys, missing-field counts, target gaps and duplicate quarantine.')
+# The comparable population must be the same eligible IDs, not the whole after snapshot.
+def monitor_col(eligible,known):
+    return {'eligibleMatchIds':eligible,'missingMatchIds':sorted(set(eligible)-set(known))}
+before={'columns':{'priceA':monitor_col(['a','b','c','d'],['a','b','d']),
+                   'priceB':monitor_col(['a','b','c','d'],['a','c','d']),
+                   'winner':monitor_col(['a','c'],['a'])}}
+after={'columns':{'priceA':monitor_col(['a','b','c','e'],['a','b','c','e']),
+                  'priceB':monitor_col(['a','b','c','e'],['b','c','e']),
+                  'winner':monitor_col(['a','b','c'],['a','b','c'])}}
+monitor=fields['recovery_monitor'](before,after)
+pair=monitor['pricePair']
+assert pair['commonEligible']==3 and pair['beforeKnown']==1 and pair['afterKnown']==2
+assert pair['beforePct']==33.33 and pair['afterPct']==66.67 and pair['deltaPp']==33.33
+assert pair['recovered']==2 and pair['regressed']==1 and pair['stillMissing']==0
+assert pair['beforeGap']==2 and pair['afterGap']==1 and pair['targetPairs']==3
+assert pair['newlyEligible']==1 and pair['noLongerEligible']==1
+assert monitor['columns']['winner']['commonEligible']==2
+assert monitor['columns']['winner']['deltaPp']==50
+assert monitor['columns']['winner']['newlyEligible']==1
+assert monitor['allFields']['commonEligible']==8
+assert monitor['allFields']['beforeKnown']==5 and monitor['allFields']['afterKnown']==7
+assert monitor['allFields']['deltaPp']==25
+empty={'columns':{k:monitor_col([],[]) for k in before['columns']}}
+assert fields['recovery_monitor'](empty,empty)['pricePair']['deltaPp'] is None
+assert fields['recovery_monitor'](empty,empty)['pricePair']['afterGap'] is None
+assert fields['recovery_monitor'](before,empty)['allFields']['afterPct'] is None
+print('PASS: common eligible recovery coverage, pair gains/losses, target gaps, denominator changes and empty cohorts.')
