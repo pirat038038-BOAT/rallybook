@@ -147,3 +147,17 @@ assert(M.unifiedSourceEvidenceHtml(unifiedEvidence,unifiedAt-86400000).includes(
 assert(M.rankingHealthHtml(null,{},unifiedAt).includes('582 วัน'));
 assert(M.rankingHealthHtml(health,idx,unifiedAt).includes('582 วัน'));
 console.log('PASS: historical Unified Rankings source evidence, age, count reconciliation and separate official rank status');
+
+const datedEvidence={schema:1,scope:'third_party_reference_only',checkedAt:'2026-12-08T15:29:15.245683+00:00',displayedDate:'2026-12-08',accepted:100,rejected:0,requestsAttempted:1,officialBwfVerified:false,participantBindingVerified:false,publicationEnabled:false,runId:48094114868,categories:{MS:{accepted:100,keys:98,missingLinks:2},WS:{accepted:0,keys:0,missingLinks:0},MD:{accepted:0,keys:0,missingLinks:0},WD:{accepted:0,keys:0,missingLinks:0},XD:{accepted:0,keys:0,missingLinks:0}}};
+const datedAt=Date.parse('2026-12-08T15:30:00Z');
+const datedHtml=M.datedReferenceEvidenceHtml(datedEvidence,datedAt);
+assert(datedHtml.includes('100 / 500')&&datedHtml.includes('20.00%')&&datedHtml.includes('98.00%')&&datedHtml.includes('48094114868'));
+assert(datedHtml.includes('ตารางว่างไม่ได้แปลว่าไม่มีนักกีฬา')&&datedHtml.includes('ไม่ใช่ BWF Player ID'));
+assert(M.datedReferenceEvidenceHtml(datedEvidence,datedAt+8*86400000).includes('ข้อมูลเก่าเกิน 7 วัน'));
+assert(M.datedReferenceEvidenceHtml({...datedEvidence,accepted:101},datedAt).includes('ยังไม่มีหลักฐาน'));
+assert(M.datedReferenceEvidenceHtml({...datedEvidence,displayedDate:'2026-12-09'},datedAt).includes('ยังไม่มีหลักฐาน'));
+assert(M.datedReferenceEvidenceHtml({...datedEvidence,officialBwfVerified:true},datedAt).includes('ยังไม่มีหลักฐาน'));
+assert(M.datedReferenceEvidenceHtml(datedEvidence,datedAt-86400000).includes('ยังไม่มีหลักฐาน'));
+assert(M.rankingHealthHtml(null,{},datedAt).includes('100 / 500'));
+assert(M.rankingHealthHtml(health,idx,datedAt).includes('100 / 500'));
+console.log('PASS: dated ranking reference coverage, source-local identity gaps, stale date and separate official rank status');
