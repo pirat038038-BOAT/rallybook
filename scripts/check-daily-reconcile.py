@@ -1209,3 +1209,34 @@ fixture=saturated_round_doc()
 report=E['hourly_metadata']([fixture],round_now,limit=3,fetcher=round_fetch,overrides={},retained=({},{}))
 assert report['roundOnlyReserved']==0 and report['roundOnlySelected']==0 and len(report['attempts'])==3
 print('PASS: bounded current round recovery reservation, saturated budget, cooldown and small-batch guards.')
+
+# Already fetched exact-edition heading can fill host label and ITF sublevel
+# during the hourly path, without inferring country from city or prize.
+heading_event={'title':'ITF Test Open','level':'ITF','gender':'women',
+               'url':'https://www.tennisexplorer.com/test-open/2026/wta-women/?type=double'}
+heading_observation={'url':'https://www.tennisexplorer.com/test-open/2026/wta-women/',
+                     'source':'https://www.tennisexplorer.com/test-open/2026/wta-women/',
+                     'title':'ITF W35 Test Open 2026 (Spain)','hostName':'Spain'}
+heading_fields=E['apply_edition_heading_fields']
+candidate=copy.deepcopy(heading_event)
+assert heading_fields(candidate,heading_observation)==2
+assert candidate['itfEditionCode']=='W35' and candidate['hostName']=='Spain'
+assert candidate['hostNameSource']==heading_observation['source']
+assert heading_fields(candidate,heading_observation)==0
+for change in ({'source':'https://www.tennisexplorer.com/other/2026/wta-women/'},
+               {'title':'ITF W35 Test Open 2025 (Spain)'},{'error':'network'}):
+    candidate=copy.deepcopy(heading_event)
+    assert heading_fields(candidate,{**heading_observation,**change})==0
+    assert candidate==heading_event
+candidate={**heading_event,'country':'US','itfEditionCode':'W15'}
+assert heading_fields(candidate,heading_observation)==0 and candidate['country']=='US'
+candidate=copy.deepcopy(heading_event)
+assert heading_fields(candidate,{**heading_observation,'hostName':'Portugal'})==1
+assert 'hostName' not in candidate
+candidate=copy.deepcopy(heading_event)
+assert heading_fields(candidate,{**heading_observation,'title':'ITF Test Open 2026 (women)','hostName':'women'})==0
+fixture={'date':retry_now.date().isoformat(),'events':{'e':copy.deepcopy(heading_event)},'matches':[['te-123',None,'e']]}
+report=E['hourly_metadata']([fixture],retry_now,limit=1,fetcher=lambda u,k:heading_observation,overrides={},retained=({},{}))
+assert len(report['attempts'])==1 and fixture['events']['e']['itfEditionCode']=='W35'
+assert fixture['events']['e']['hostName']=='Spain'
+print('PASS: exact edition heading host/sublevel recovery and hourly integration.')
