@@ -399,7 +399,7 @@ def badminton_price_reconciliation(fixture,records,now,archive_present,quality):
   'canonicalQualitySnapshot':{'generatedAt':quality.get('generatedAt'),'eligible':q.get('eligible'),'fresh':q.get('fresh')},
   'basis':'Archive and raw daily board measured at the same instant; canonical history quality is a separate snapshot. Archive-only groups are not automatically eligible for display.'}
 
-def badminton_source_availability(enrichment,backoff,now,day):
+def badminton_source_availability(enrichment,backoff,now,day,sport='badminton'):
  # Diagnose source availability independently of actual quote freshness.
  # A skipped request is not an observation, and one host cannot explain
  # the absence of prices for every provider on the daily board.
@@ -415,7 +415,7 @@ def badminton_source_availability(enrichment,backoff,now,day):
  result={'source':'Scores24','measuredAt':now.isoformat(),'hostBackoffActive':bool(until and until>now),'retryAfter':until.isoformat() if until else None,'enrichmentCheckedAt':stamp.isoformat() if stamp else None,'todayExactMarketScope':None,'todayExactMarketReasons':None,'scopeStatus':'not_measured'}
  if not current:return result
  try:
-  scope=enrichment['exactMarketBatchHealth']['badminton']['fixtureScope']['dates'][day]
+  scope=enrichment['exactMarketBatchHealth'][sport]['fixtureScope']['dates'][day]
   if scope.get('scope')!='today':return result
   active=[scope['byStatus'][status] for status in ('scheduled','live')]
   totals={'fixtures':0,'withExactTarget':0,'sourceBackoff':0,'timeBudget':0}
@@ -433,6 +433,37 @@ def badminton_source_availability(enrichment,backoff,now,day):
   totals['notTargeted']=totals['fixtures']-totals['withExactTarget']
   result.update(todayExactMarketScope=totals,todayExactMarketReasons=dict(sorted(reason_totals.items())),scopeStatus='measured')
  except (KeyError,TypeError,AttributeError):pass
+ return result
+
+def volleyball_source_performance(records,ids,now,archive_present,enrichment,backoff,fallback):
+ # Report actual archive contributions by provider separately from request
+ # availability. Overlapping provider coverage must never be summed.
+ day=now.astimezone(TZ).date().isoformat()
+ scores=badminton_source_availability(enrichment,backoff,now,day,'volleyball')
+ state=fallback.get('providerCooldown') if isinstance(fallback,dict) else None
+ until=instant(state.get('until')) if isinstance(state,dict) else None
+ checked=instant(fallback.get('checkedAt')) if isinstance(fallback,dict) else None
+ gold={'checkedAt':checked.isoformat() if checked else None,'cooldownActive':bool(until and until>now),'retryAfter':until.isoformat() if until else None,'httpStatus':state.get('httpStatus') if isinstance(state,dict) and state.get('httpStatus') in (403,429) else None,'attemptStatus':'not_measured'}
+ if checked and 0<=(now-checked).total_seconds()<=3600 and checked.astimezone(TZ).date().isoformat()==day:
+  try:
+   attempts=fallback['attemptedPagesBySport']['volleyball'];success=fallback['successfulPagesBySport']['volleyball']
+   if type(attempts) is int and type(success) is int and 0<=success<=attempts:
+    gold.update(attemptStatus='measured',attemptedPages=attempts,successfulPages=success)
+  except (KeyError,TypeError):pass
+ result={'archiveStatus':'measured' if archive_present and ids else 'not_measured','matches':len(ids),'Scores24':scores,'GoldEdge':gold,'providers':[],'basis':'Per-provider unique fixture IDs, overlapping contributions; not request success or global coverage.'}
+ if not archive_present or not ids:return result
+ groups={}
+ for r in records:
+  if not isinstance(r,dict) or r.get('market')!='moneyline' or not valid_id(r.get('matchId')) or r['matchId'] not in ids:continue
+  t=instant(r.get('checkedAt'));p=r.get('price')
+  if not t or t>now or type(p) not in (int,float) or not 1<p<100000 or historical(r) or not observation_is_current(r):continue
+  provider=r.get('provider')
+  label=provider.strip()[:120] if isinstance(provider,str) and provider.strip() else 'unknown'
+  groups.setdefault(label,[]).append((r,t))
+ for provider,values in sorted(groups.items()):
+  fresh=[(r,t) for r,t in values if (now-t).total_seconds()<=3600]
+  complete=complete_fresh_matches(fresh,'moneyline',now)
+  result['providers'].append({'provider':provider,'recordedMatches':len({r['matchId'] for r,t in values}),'freshMatches':len({r['matchId'] for r,t in fresh}),'completeFreshMatches':len(complete),'coveragePct':round(100*len(complete)/len(ids),2),'latestObservedAt':max(t for r,t in values).isoformat()})
  return result
 
 def primary_goal(sport,audit,fixture_present,archive_present):
@@ -479,6 +510,11 @@ def build():
   report['sports'][sport]['primaryCoverageGoal']=primary_goal(sport,report['sports'][sport]['primaryCoverageAudit'],fixture_path.is_file(),archive.is_file())
   if sport=='volleyball':
    report['sports'][sport]['archiveGapAudit']=volleyball_archive_gap_audit(history['records'],ids,now,archive.is_file(),fixture)
+   inputs=[]
+   for path in (D/'sports-daily/enrichment-health.json',ROOT/'data/sports-source-backoff.json',D/'sports-daily/fallback-odds-health.json'):
+    try:inputs.append(read(path,{}))
+    except (OSError,ValueError,TypeError):inputs.append({})
+   report['sports'][sport]['sourcePerformance']=volleyball_source_performance(history['records'],ids,now,archive.is_file(),*inputs)
   if sport=='badminton':
    try:quality=read(D/'sports-detail/badminton/data-quality.json.gz',{})
    except (OSError,ValueError,TypeError):quality={}

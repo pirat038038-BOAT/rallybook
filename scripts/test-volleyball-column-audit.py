@@ -243,5 +243,35 @@ class AuditTests(unittest.TestCase):
         for reason,total in report["reasonCounts"].items():
             self.assertEqual(sum(g["reasonCounts"][reason] for g in groups),total)
 
+    def test_source_performance_scope_and_cooldown(self):
+        from datetime import datetime, timezone
+        now=datetime(2026,12,8,1,tzinfo=timezone.utc)
+        M=runpy.run_path(str(Path(__file__).with_name("report-odds-freshness.py")))
+        evaluate=M["volleyball_source_performance"]
+        ids={"a","b","c"}
+        def quote(mid,side,provider,**kw):
+            return dict(dict(matchId=mid,market="moneyline",selection=side,price=1.8,bookmaker="Book",checkedAt="2026-12-08T00:30:00Z",period="match",unit="match",source="test",provider=provider),**kw)
+        records=[quote("a",side,p) for p in ("Scores24","MoviOdds") for side in ("A","B")]
+        records.extend([quote("b","A","MoviOdds"),quote("b","B","Scores24"),quote("c","A","Scores24",checkedAt="2026-12-07T22:00:00Z"),quote("outside","A","MoviOdds")])
+        empty={"fixtures":0,"withExactTarget":0,"reasonCounts":{}}
+        scope={"scope":"today","byStatus":{"scheduled":{"fixtures":3,"withExactTarget":1,"reasonCounts":{"not_targeted":2,"bookmaker_not_disclosed":1}},"live":empty}}
+        enrich={"checkedAt":"2026-12-08T00:40:00Z","exactMarketBatchHealth":{"volleyball":{"fixtureScope":{"dates":{"2026-12-08":scope}}}}}
+        fallback={"checkedAt":"2026-12-08T00:50:00Z","providerCooldown":{"httpStatus":403,"until":"2026-12-09T00:45:00Z"},"attemptedPagesBySport":{"volleyball":0},"successfulPagesBySport":{"volleyball":0}}
+        result=evaluate(records,ids,now,True,enrich,{},fallback)
+        self.assertEqual(result["Scores24"]["scopeStatus"],"measured")
+        self.assertEqual(result["Scores24"]["todayExactMarketScope"]["notTargeted"],2)
+        self.assertTrue(result["GoldEdge"]["cooldownActive"])
+        self.assertEqual(result["GoldEdge"]["attemptedPages"],0)
+        providers={p["provider"]:p for p in result["providers"]}
+        self.assertEqual(providers["MoviOdds"]["completeFreshMatches"],1)
+        self.assertEqual(providers["Scores24"]["completeFreshMatches"],1)
+        self.assertEqual(providers["Scores24"]["recordedMatches"],3)
+        self.assertEqual(M["summarize"](records,ids,now)["moneyline"]["matchesWithCompleteFreshPrices"],1)
+        stale=evaluate(records,ids,now,True,dict(enrich,checkedAt="2026-12-07T22:00:00Z"),{},dict(fallback,checkedAt="2026-12-07T22:00:00Z"))
+        self.assertEqual(stale["Scores24"]["scopeStatus"],"not_measured")
+        self.assertEqual(stale["GoldEdge"]["attemptStatus"],"not_measured")
+        self.assertTrue(stale["GoldEdge"]["cooldownActive"])
+        self.assertEqual(evaluate(records,ids,now,False,{}, {}, {})["archiveStatus"],"not_measured")
+
 if __name__=="__main__":
     unittest.main()
