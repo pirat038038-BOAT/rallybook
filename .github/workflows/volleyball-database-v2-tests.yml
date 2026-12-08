@@ -1,0 +1,43 @@
+name: Volleyball Database V2 offline tests
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/volleybox_database_v2.py'
+      - 'scripts/volleyball_database_center.py'
+      - 'scripts/volleyball_profiles_v2.py'
+      - 'scripts/volleyball_ranking_center_v2.py'
+      - 'scripts/test-volleybox-database-v2.py'
+      - 'scripts/test-volleyball-database-center.py'
+      - 'scripts/test-volleyball-profiles-v2.py'
+      - 'scripts/test-volleyball-ranking-center-v2.py'
+      - '.github/workflows/volleyball-database-v2-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/volleybox_database_v2.py
+            /scripts/volleyball_database_center.py
+            /scripts/volleyball_profiles_v2.py
+            /scripts/volleyball_ranking_center_v2.py
+            /scripts/test-volleybox-database-v2.py
+            /scripts/test-volleyball-database-center.py
+            /scripts/test-volleyball-profiles-v2.py
+            /scripts/test-volleyball-ranking-center-v2.py
+      - name: Run offline unit tests
+        run: |
+          python3 scripts/test-volleybox-database-v2.py
+          python3 scripts/test-volleyball-database-center.py
+          python3 scripts/test-volleyball-profiles-v2.py
+          python3 scripts/test-volleyball-ranking-center-v2.py
