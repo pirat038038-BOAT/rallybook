@@ -135,7 +135,8 @@ def match_staging_probe(destination, *, opener=None, metadata_destination=None):
                 result=staging['stage'](destination,payload,tournament,requested,observed)
                 saved.update(status=result['status'],inserted=result['inserted'],
                              missingScore=result['missingScore'],unknownDiscipline=result['unknownDiscipline'],
-                             rejected=result['rejected'],ambiguous=result['ambiguous'])
+                             rejected=result['rejected'],ambiguous=result['ambiguous'],
+                             invalidOptionalFields=result['invalidOptionalFields'])
             except (OSError,ValueError,TypeError,KeyError,sqlite3.Error,RecursionError):
                 saved.update(status='staging_failed',inserted=0)
             if metadata is not None and saved['status'] in ('staged_private_candidates','already_staged'):
