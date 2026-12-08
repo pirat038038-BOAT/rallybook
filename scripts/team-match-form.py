@@ -305,8 +305,10 @@ def football_daily_halves(row,history,now):
     source=m.get('regulationHalvesSource',m.get('source'))
     checked=m.get('regulationHalvesCheckedAt',m.get('checkedAt'))
     if not isinstance(source,str) or not source.startswith(('https://www.espn.com/','https://site.api.espn.com/')):return None
-    at=instant(checked)
-    if not at or at>now:return None
+    try:
+        at=dt.datetime.fromisoformat(checked)
+    except (ValueError,TypeError):return None
+    if at.utcoffset() is None or at>now:return None
     return {**h,'source':source,'checkedAt':checked,'id':mid,'teamIds':ids,'start':row['start'],'final':score}
 
 def build(sport, matches, daily_rows, keys, save, football_tables=None, basketball_tables=None):
