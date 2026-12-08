@@ -32,6 +32,22 @@ class SourceBoard(unittest.TestCase):
    bad=copy.deepcopy(doc);bad['matches'][0]['canonicalId']='wrong'
    self.assertEqual(B['preview_canonical_standings'](d,board,bad,now)['candidates'],[])
    self.assertEqual(B['preview_canonical_standings'](d,board,doc,now+dt.timedelta(days=2))['candidates'],[])
+ def test_retained_standing_candidate_preview(self):
+  import json
+  now=dt.datetime.now(dt.timezone.utc);dist=ROOT/'dist';today=now.astimezone(B['TZ']).date()
+  reports=[]
+  for offset in (0,1,2):
+   day=(today+dt.timedelta(days=offset)).isoformat()
+   board,cs=B['P']['read_input'](B['M']['read'],dist/'sports-daily'/'basketball'/(day+'.json.gz'),day,'matches')
+   doc,ss=B['P']['read_input'](B['M']['read'],dist/'basketball-api'/(day+'.json.gz'),day,'matches')
+   queue,qs=B['read_conflict_state'](dist,day)
+   if cs!='ok' or ss!='ok' or qs not in ('ok','missing'):
+    reports.append({'date':day,'canonical':cs,'source':ss,'quarantine':qs});continue
+   before=copy.deepcopy(board)
+   preview=B['preview_canonical_standings'](dist,board,doc,now,set(queue))
+   self.assertEqual(board,before)
+   reports.append({'date':day,'status':preview['status'],'counts':preview['counts'],'candidateSides':len(preview['candidates'])})
+  print('BASKETBALL_CANONICAL_STANDING_CANDIDATES '+json.dumps(reports),flush=True)
  def test_unmatched_retained(self):
   g=G['game']();g['venue']='Arena';g['week']='4';g['league']['type']='Cup'
   extra=copy.deepcopy(g);extra['id']=20;extra['teams']['home']['name']='Gamma'
