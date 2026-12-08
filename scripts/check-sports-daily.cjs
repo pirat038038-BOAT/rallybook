@@ -754,3 +754,25 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  for(const patch of [{checkedAt:'2026-12-09T00:00:00Z'},{source:'https://example.org/'},{sourceMatchId:null}])assert.equal(bind([m],{...doc,matches:[q,{...q,sourceMatchId:100,...patch}]}).size,0);
  console.log('PASS: unique ordered football round binding, source attribution and rejection of ambiguous evidence');
 }
+
+{
+ // Compare optimized board against the original two-pass semantics.
+ for(const criteria of [{},{q:'Team'},{tournamentKeys:new Set(rows.map(S.tournamentKey))},{tournamentKeys:new Set()},{provider:'ESPN'},{gender:'women'}]){
+  for(const status of ['','scheduled','live','completed','other']){
+   for(const key of ['time','country','rankA','priceB','competition']){
+    for(const direction of ['asc','desc']){
+     const out=S.filteredBoard(rows,criteria,status,key,direction);
+     assert.deepEqual(out.shown.map(r=>r.id),S.sort(S.filter(rows,{...criteria,status}),key,direction).map(r=>r.id));
+     assert.deepEqual(out.counts,S.metrics(S.filter(rows,{...criteria,status:''})));
+    }
+   }
+  }
+ }
+ let accesses=0;
+ const many=Array.from({length:300},(_,i)=>({id:'test-'+i,get time(){accesses++;return String((i*71)%300).padStart(3,'0')}}));
+ const sorted=S.sort(many,'time','asc');
+ assert.equal(accesses,many.length);
+ assert.equal(sorted.length,many.length);
+ assert.equal(sorted[0].id,'test-0');
+ console.log('PASS: single-pass board filtering and exactly one sort-key read per fixture');
+}
