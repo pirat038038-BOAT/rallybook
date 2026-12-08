@@ -5,7 +5,7 @@ Never import this data as official BWF rankings. No automatic requests.
 import argparse,collections,datetime as dt,json,pathlib,re,runpy,urllib.parse
 from html.parser import HTMLParser
 ROOT=pathlib.Path(__file__).resolve().parent
-SOURCE='https://badmintonstatistics.net/Rankings'
+SOURCE='https://www.badmintonstatistics.net/Rankings'
 HOSTS={'badmintonstatistics.net','www.badmintonstatistics.net'}
 CATS={'MS','WS','MD','WD','XD'}
 
