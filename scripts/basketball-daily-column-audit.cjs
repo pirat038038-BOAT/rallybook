@@ -53,9 +53,27 @@ function audit(board,day,now=Date.now(),formDoc=null){
   return [...fields.values()].map(f=>({...f,available:f.eligible-f.missing,coveragePct:f.eligible?Math.round(10000*(f.eligible-f.missing)/f.eligible)/100:null})).sort((a,b)=>b.missing-a.missing||a.name.localeCompare(b.name));
  }
  const columns=cols(canonical),groups=[...providers].sort(([a],[b])=>a.localeCompare(b)).map(([provider,rows])=>({provider,rows:rows.length,columns:cols(rows)}));
+ // Separate same-named leagues by country, gender and discipline; a blank
+ // field stays unknown rather than borrowing identity from another league.
+ const leagues=new Map();
+ const label=v=>typeof v==='string'&&v.trim()?v.trim():null;
+ for(const row of canonical){
+  const identity=[row.provider||'unknown',label(row.country),label(row.competition),label(row.gender),label(row.discipline)];
+  const key=JSON.stringify(identity);
+  if(!leagues.has(key))leagues.set(key,{identity,rows:[]});
+  leagues.get(key).rows.push(row);
+ }
+ const targets=['อันดับลีก A','อันดับลีก B','อันดับฤดูกาลก่อน A','อันดับฤดูกาลก่อน B','Win % A','Win % B','ราคา A','ราคา B','คะแนนรายช่วงตรงกับผลจบ'];
+ const leagueGaps=[...leagues.values()].map(({identity,rows})=>{
+  const [provider,country,competition,gender,discipline]=identity;
+  const columns=cols(rows).filter(f=>targets.includes(f.name));
+  return {provider,country,competition,gender,discipline,rows:rows.length,columns,gapWeight:columns.reduce((n,f)=>n+f.missing,0)};
+ }).sort((a,b)=>b.gapWeight-a.gapWeight||b.rows-a.rows||JSON.stringify(a).localeCompare(JSON.stringify(b)));
+ assert.equal(leagueGaps.reduce((n,g)=>n+g.rows,0),canonical.length);
+ for(const col of columns.filter(c=>targets.includes(c.name)))for(const k of ['eligible','missing','available'])assert.equal(leagueGaps.reduce((n,g)=>n+(g.columns.find(f=>f.name===col.name)?.[k]||0),0),col[k]);
  for(const col of columns){for(const k of ['eligible','missing','available'])assert.equal(groups.reduce((n,g)=>n+(g.columns.find(f=>f.name===col.name)?.[k]||0),0),col[k]);}
  const at=Date.parse(board.attemptedAt);
- return {status:'observed_board',date:day,checkedAt:new Date(now).toISOString(),boardAttemptedAt:Number.isFinite(at)&&at<=now?new Date(at).toISOString():null,rows:seen.size,formSidecar:formDoc?'observed':'missing',boundForms,columns,providers:groups,scope:'stored_canonical_board_with_exact_bound_form_excludes_browser_overlays',worldwideCoveragePct:null,requestsAttempted:0};
+ return {status:'observed_board',date:day,checkedAt:new Date(now).toISOString(),boardAttemptedAt:Number.isFinite(at)&&at<=now?new Date(at).toISOString():null,rows:seen.size,formSidecar:formDoc?'observed':'missing',boundForms,columns,providers:groups,leagueGaps,scope:'stored_canonical_board_with_exact_bound_form_excludes_browser_overlays',worldwideCoveragePct:null,requestsAttempted:0};
 }
 function read(day,now=Date.now()){
  if(!validDate(day))throw Error('invalid date');
@@ -84,6 +102,11 @@ function selfTest(){
  const otReport=audit({...board,matches:[r,ot,incomplete]},date,now);
  const otCol=otReport.columns.find(f=>f.name==='คะแนน OT (มีช่วงต่อเวลาจากต้นทาง)');
  assert.equal(otCol.eligible,2);assert.equal(otCol.available,1);
+ const split=audit({...board,matches:[{...r,country:'US',competition:'League',gender:'men'},{...half,country:'US',competition:'League',gender:'men'},{...unknown,country:'CA',competition:'League',gender:'men'},{...scheduled,country:'US',competition:'League',gender:'women'},{...bad,country:'US',competition:'League',gender:'men'}]},date,now);
+ assert.equal(split.leagueGaps.length,4);
+ assert.equal(split.leagueGaps.reduce((n,g)=>n+g.rows,0),5);
+ assert(split.leagueGaps.some(g=>g.provider==='ESPN'&&g.country==='US'&&g.gender==='men'&&g.rows===2));
+ assert(split.leagueGaps.every((g,i)=>i===0||split.leagueGaps[i-1].gapWeight>=g.gapWeight));
  assert.throws(()=>audit({...board,matches:[r,r]},date,now));assert.throws(()=>audit(board,'2026-12-07',now));assert.throws(()=>audit({...board,matches:[{...r,date:'2026-12-07'}]},date,now));
  console.log('PASS basketball stored column audit: provider totals, verified quarter/half eligibility, null scores, duplicates and no writes');
 }
