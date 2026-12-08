@@ -5,6 +5,7 @@ The generated database is disposable; canonical gzip JSON remains authoritative.
 """
 import argparse
 from collections import Counter, defaultdict
+from contextlib import closing
 import datetime as dt
 import json
 import os
@@ -133,7 +134,7 @@ def build(dist, output, start=None, end=None, replace=False, *, reader=None, cla
     if output.exists():
         if not replace:
             raise FileExistsError("use --replace for a generated index")
-        with sqlite3.connect(output.as_uri()+"?mode=ro",uri=True) as old:
+        with closing(sqlite3.connect(output.as_uri()+"?mode=ro",uri=True)) as old:
             if old.execute("PRAGMA application_id").fetchone()[0]!=APP_ID:
                 raise ValueError("refusing to replace an unrelated database")
     if reader is None or classify is None:
