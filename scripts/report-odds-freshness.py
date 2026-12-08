@@ -625,7 +625,9 @@ def build():
  report['tennisAttempt']['lastNonemptyHourlyAttempt']=tennis.get('lastNonemptyHourlyAttempt')
  report['tennisAttempt']['lastHourlyAttemptByFixtureDate']=tennis.get('lastHourlyAttemptByFixtureDate',{})
  tennis_report=report['sports']['tennis']
- tennis_report['sourceGapAudit']=tennis_source_gap_audit(tennis_report['winnerAudit']['recoveryMatchIds'],day,now,report['tennisAttempt'])
+ # Include rolling evidence in the actual report computation, but do not
+ # duplicate the per-fixture map in the public attempt summary.
+ tennis_report['sourceGapAudit']=tennis_source_gap_audit(tennis_report['winnerAudit']['recoveryMatchIds'],day,now,{**report['tennisAttempt'],'recentWinnerFixtureOutcomes':tennis.get('recentWinnerFixtureOutcomes',{})})
  p=D/'odds-history/update-health.json';p.parent.mkdir(parents=True,exist_ok=True);tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':'))+'\n');tmp.replace(p)
  print(json.dumps(report,ensure_ascii=False),flush=True)
  return report
