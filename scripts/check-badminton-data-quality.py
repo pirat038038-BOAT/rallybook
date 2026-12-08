@@ -214,3 +214,19 @@ assert Q['source_performance'](None,'2026-12-08T09:03:00+07:00',prev)['latest']=
 assert Q['source_performance'](idx,'2026-12-16T09:00:00+07:00',prev)['history']==[]
 assert Q['source_performance'](idx,'2026-12-08T07:00:00+07:00',prev)['history']==[]
 print('PASS: observed source scope counters, retained/deferred exclusion, duplicate refresh and expiry')
+
+# Exact-market review retains its original timestamp and validated scope.
+mr={'checkedAt':'2026-12-08T12:00:00+07:00','exactMarketBatchHealth':{'badminton':{
+ 'fixtureScope':{'policy':'unique_archive_rows_per_day_not_complete_price_coverage','dates':{
+ '2026-12-08':{'byStatus':{'scheduled':{'fixtures':3,'withExactTarget':2,'reasonCounts':{'ambiguous_identity':2,'not_targeted':1}},
+ 'live':{'fixtures':1,'withExactTarget':1,'reasonCounts':{'no_markets':2}}}},
+ '2026-12-07':{'byStatus':{}},'2026-12-16':{'byStatus':{}}}},
+ 'identityQuarantine':{'basis':'local_identity_conflict_no_request','blockedSlugs':1,'affectedFixtures':2,'details':[{'slug':'test','fixtureCount':2,'fixtures':[{'id':'x','date':'2026-12-08'}]}]}}}}
+review=Q['market_review'](mr,'2026-12-08T13:01:00+07:00','2026-12-08')
+assert review['stale'] and list(review['days'])==['2026-12-08']
+assert list(review['days']['2026-12-08'])==['scheduled']
+assert review['quarantine']['affectedFixtures']==2 and review['quarantine']['details'][0]['fixtures'][0]['id']=='x'
+assert Q['market_review'](mr,'2026-12-08T12:30:00+07:00','2026-12-08')['stale'] is False
+assert Q['market_review'](mr,'2026-12-08T11:59:00+07:00','2026-12-08') is None
+assert Q['market_review'](None,'2026-12-08T13:01:00+07:00','2026-12-08') is None
+print('PASS: exact market audit freshness, scope partitions and quarantine samples')
