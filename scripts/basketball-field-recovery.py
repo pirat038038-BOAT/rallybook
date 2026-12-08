@@ -218,6 +218,36 @@ def explicit_category(row):
     return True
 
 
+def ncaa_league_country(row,now=None):
+    """Classify the verified NCAA league jurisdiction, not the match venue."""
+    if row.get('country') or row.get('sourceConflicts') or row.get('provider')!='ESPN':return False
+    mid=re.fullmatch(r'espn-basketball-([0-9]+)',str(row.get('id','')))
+    observed=instant(row.get('checkedAt'))
+    if not mid or not observed or observed>(now or dt.datetime.now(dt.timezone.utc)):return False
+    labels={'ncaamensbasketball':'mens-college-basketball','mensncaabasketball':'mens-college-basketball',
+            'ncaawomensbasketball':'womens-college-basketball','womensncaabasketball':'womens-college-basketball'}
+    slug=labels.get(identity(row.get('competition')))
+    if not slug or row.get('gender')!=ESPN_GENDER['basketball/'+slug]:return False
+    ids=[str(row.get('aId')),str(row.get('bId'))]
+    if ids[0]==ids[1] or any(not re.fullmatch(r'[1-9][0-9]*',v) for v in ids):return False
+    source=row.get('source')
+    if not isinstance(source,str) or not re.fullmatch(r'https://www\.espn\.com/'+slug+r'/game/_/gameId/'+mid[1]+r'(?:/[^?#]*)?',source):return False
+    contexts=row.get('sourceContexts')
+    if not isinstance(contexts,list):return False
+    own=[c for c in contexts if isinstance(c,dict) and c.get('provider')=='ESPN']
+    if len(own)!=1:return False
+    c=own[0];feed='basketball/'+slug
+    if c.get('feed')!=feed or c.get('leagueSlug')!=slug or c.get('source')!=source or c.get('teamIds')!=ids:return False
+    if c.get('tableEligible') is False or type(c.get('seasonYear')) is not int or c.get('tableKey')!=f"ESPN|{feed}|{c['seasonYear']}":return False
+    if not isinstance(row.get('fieldEvidence',{}),dict) or 'country' in row.get('fieldEvidence',{}):return False
+    row['country']='United States'
+    row['countryBasis']='league'
+    row.setdefault('fieldEvidence',{})['country']={'provider':'ESPN','source':source,'sourceMatchId':row['id'],'checkedAt':row['checkedAt'],
+        'basis':'reviewed_league_jurisdiction_not_venue','category':feed,
+        'reference':'https://www.ncaa.org/division-i/member-schools/'}
+    return True
+
+
 def espn_regulation_halves(row):
     """Use the documented competition format and reconcile each OT to the final."""
     total=final(row)

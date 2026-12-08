@@ -1299,3 +1299,21 @@ with tempfile.TemporaryDirectory() as tmp:
     r[16]['doublesTypeEvidence']['teams'][0][0]['url']='https://www.tennisexplorer.com/player/wrong/'
     assert fields['apply_doubles_rankings'](fixture,directory,today)==0
 print('PASS: mixed doubles exact same-week per-member rank, proof revalidation and conflicting tour protection.')
+
+# Existing court or absent court must not suppress an explicit venue fact.
+apply_metadata=metadata['apply_exact_metadata']
+venue_url='https://www.tennisexplorer.com/venue-test/2026/wta-women/'
+event={'surface':'CLAY','surfaceSource':venue_url}
+obs={'surface':'CLAY','surfaceSource':venue_url,'venue':'O','sourceCheckedAt':'2026-12-08T10:00:00Z'}
+assert apply_metadata(event,obs)==1
+assert event['venue']=='O' and event['venueSource']==venue_url and event['venueCheckedAt']==obs['sourceCheckedAt']
+assert apply_metadata(event,obs)==0
+assert apply_metadata(event,{**obs,'venue':'I'})==0 and event['venue']=='O'
+event={'surface':'CLAY','surfaceSource':venue_url}
+assert apply_metadata(event,{**obs,'surface':'HARD'})==0 and 'venue' not in event
+event={}
+assert apply_metadata(event,{'venue':'I','venueSource':venue_url})==1
+assert event['venue']=='I' and 'surface' not in event
+assert apply_metadata({}, {'venue':'O'})==0
+assert apply_metadata({}, {'venue':'O','venueSource':'unknown'})==0
+print('PASS: independent exact venue recovery, missing court, explicit source and conflict protection.')

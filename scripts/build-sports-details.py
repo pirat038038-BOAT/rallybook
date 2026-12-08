@@ -193,6 +193,7 @@ def build():
    try:previous_quality=read(quality_path) if quality_path.exists() else None
    except (OSError,ValueError,TypeError,EOFError):previous_quality=None
    quality_doc=quality['build'](matches,daily_ids,lookup,dt.datetime.now(TZ).date().isoformat(),now,raw_daily=daily_rows.values())
+   quality_doc['dailyRankCoverage']=quality['daily_rank_coverage'](raw_bad_daily,rank_days,quality_doc['asOf'])
    quality_doc['coverageTrend']=quality['coverage_trend'](quality_doc,previous_quality)
    quality_doc['calendarAudit']=calendar_audit
    try:source_index=json.loads((ROOT/'dist/sports-daily/index.json').read_text(encoding='utf-8'))
@@ -204,7 +205,7 @@ def build():
    save(quality_path,quality_doc)
   if sport != 'badminton':
    form = runpy.run_path(str(ROOT/'scripts/team-match-form.py'))
-   form['build'](sport, matches, daily_rows, lambda row: [graph.find(k) for k in row_keys(row,sport)], save, state.get('tables') if sport=='football' else None)
+   form['build'](sport, matches, daily_rows, lambda row: [graph.find(k) for k in row_keys(row,sport)], save, state.get('tables') if sport=='football' else None, basketball_tables=state.get('tables') if sport=='basketball' else None)
   assert not daily_ids-set(lookup),'Daily fixture missing a detail route'
  print(json.dumps(report,ensure_ascii=False),flush=True);return report
 if __name__=='__main__':
