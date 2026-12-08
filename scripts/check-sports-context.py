@@ -177,3 +177,24 @@ for delta in (-2,-1,0,1,2):
   old_records+=sum(C['basketball_verified_record'](x) for x in before);new_records+=sum(C['basketball_verified_record'](x) for x in after)
  preview.append({'date':day,'eligibleSides':len(rows)*2,'before':old,'proposed':new,'additional':new-old,'recordsBefore':old_records,'recordsProposed':new_records,'additionalRecords':new_records-old_records})
 print('BASKETBALL_SINGLE_TEAM_RANK_PREVIEW '+json.dumps(preview),flush=True)
+
+
+# Same-scope volleyball refresh preserves all previously verified columns.
+keep=C['volleyball_preserve_complete_standing']
+vs='https://scores24.live/en/volleyball/l-example/standings'
+full={'teamId':'101','name':'Alpha Club','rank':2,'points':0,'wins':0,'losses':3,'scope':'Regular season','season':'2026/27','gender':'women','provider':'Scores24','source':vs,'checkedAt':stamp,'basis':'latest_verified_table'}
+partial={**full,'rank':None,'points':None,'checkedAt':'2026-11-17T07:00:00+07:00'}
+assert keep(full,partial) and not keep(partial,full)
+assert not keep(full,{**full,'points':3,'checkedAt':partial['checkedAt']})
+for change in ({'teamId':'999'},{'season':'2025/26'},{'scope':'Playoffs'},{'gender':'men'},{'source':'https://example.org'},{'basis':'unverified'}):
+ assert not keep(full,{**partial,**change})
+vbkey='Scores24|volleyball|example'
+vbother={**full,'teamId':'102','name':'Beta Club','rank':3}
+vbtable={'sport':'volleyball','provider':'Scores24','gender':'women','leagueName':'Example League','source':vs,'checkedAt':partial['checkedAt'],'rows':[partial,vbother]}
+vbrow={**base,'id':'scores24-volleyball-test','provider':'Scores24','competition':'Example League','gender':'women','a':'Alpha Club','b':'Beta Club','aId':'101','bId':'102','standings':[full,None],'sourceContexts':[{'provider':'Scores24','tableKey':vbkey,'teamIds':['101','102'],'leagueName':'Example League'}]}
+assert C['apply'](copy.deepcopy(vbrow),{'tables':{vbkey:copy.deepcopy(vbtable)}},'volleyball')['standings']==[full,vbother]
+aliasrow={**vbrow,'provider':'Betapilive','sourceContexts':[]}
+assert C['apply'](copy.deepcopy(aliasrow),{'tables':{vbkey:copy.deepcopy(vbtable)}},'volleyball')['standings']==[full,vbother]
+new={**full,'points':3,'checkedAt':partial['checkedAt']}
+assert C['apply'](copy.deepcopy(vbrow),{'tables':{vbkey:{**vbtable,'rows':[new,vbother]}}},'volleyball')['standings'][0]==new
+print('PASS: volleyball same-scope partial refresh preserves verified rank, points and win/loss fields')
