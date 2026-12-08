@@ -230,21 +230,21 @@ def merge_badminton_board(m,docs,rows_by_signature,state,sport='badminton',allow
       for k in ('status','score','winner'):
        row.setdefault('fieldEvidence',{})[k]=dict(proof);recovered.append(k)
      # Independently validated complete games may fill missing result fields
-    # only if every already recorded total/winner and game prefix agrees.
-    old_games=row.get('periodScores')
-    prefix_ok=blank_games or (isinstance(old_games,list) and len(old_games)==2 and valid
-     and all(isinstance(side,list) and len(side)<=len(full) and all(str(v)==str(w) for v,w in zip(side,full)) for side,full in zip(old_games,parts)))
-    prior_score=row.get('score')
-    totals_compatible=prior_score in (None,[]) or (isinstance(prior_score,list) and len(prior_score)==2 and all(v is None or str(v)==w for v,w in zip(prior_score,totals)))
-    prior_winner=row.get('winner')
-    target_regular=not any(word in str(row.get('statusDetail') or '').casefold() for word in ('retir','walkover','walk-over','walk over','withdraw','abandon','cancel','default','awarded'))
-    if row.get('status')=='completed' and target_regular and valid and prefix_ok and totals_compatible and (prior_winner is None or type(prior_winner) is int and prior_winner==win):
-     if prior_winner is None and 'winner' not in old_proofs:
-      row['winner']=win;row.setdefault('fieldEvidence',{})['winner']=dict(proof);recovered.append('winner')
-     if prior_score in (None,[]) or (isinstance(prior_score,list) and any(v is None for v in prior_score)):
-      if 'score' not in old_proofs:
-       row['score']=totals;row.setdefault('fieldEvidence',{})['score']=dict(proof);recovered.append('score')
-    if row.get('status')=='completed' and target_regular and type(row.get('winner')) is int and row.get('winner')==win and list(map(str,row.get('score') or []))==totals and prefix_ok and valid and not (isinstance(old_games,list) and old_games==parts) and 'periodScores' not in old_proofs:
+     # only if every already recorded total/winner and game prefix agrees.
+     old_games=row.get('periodScores')
+     prefix_ok=blank_games or (isinstance(old_games,list) and len(old_games)==2 and valid
+      and all(isinstance(side,list) and len(side)<=len(full) and all(str(v)==str(w) for v,w in zip(side,full)) for side,full in zip(old_games,parts)))
+     prior_score=row.get('score')
+     totals_compatible=prior_score in (None,[]) or (isinstance(prior_score,list) and len(prior_score)==2 and all(v is None or str(v)==w for v,w in zip(prior_score,totals)))
+     prior_winner=row.get('winner')
+     target_regular=not any(word in str(row.get('statusDetail') or '').casefold() for word in ('retir','walkover','walk-over','walk over','withdraw','abandon','cancel','default','awarded'))
+     if row.get('status')=='completed' and target_regular and valid and prefix_ok and totals_compatible and (prior_winner is None or type(prior_winner) is int and prior_winner==win):
+      if prior_winner is None and 'winner' not in old_proofs:
+       row['winner']=win;row.setdefault('fieldEvidence',{})['winner']=dict(proof);recovered.append('winner')
+      if prior_score in (None,[]) or (isinstance(prior_score,list) and any(v is None for v in prior_score)):
+       if 'score' not in old_proofs:
+        row['score']=totals;row.setdefault('fieldEvidence',{})['score']=dict(proof);recovered.append('score')
+     if row.get('status')=='completed' and target_regular and type(row.get('winner')) is int and row.get('winner')==win and list(map(str,row.get('score') or []))==totals and prefix_ok and valid and not (isinstance(old_games,list) and old_games==parts) and 'periodScores' not in old_proofs:
       row['periodScores']=json.loads(json.dumps(parts))
       row.setdefault('fieldEvidence',{})['periodScores']=dict(proof);recovered.append('periodScores')
  if row.get('status') not in ('scheduled','live') or m.get('status') not in ('scheduled','live'):return 'fields_recovered' if recovered else 'not_active'
