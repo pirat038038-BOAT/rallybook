@@ -153,3 +153,26 @@ assert len(boundary['weekly'])==1 and boundary['weekly'][0]['start']=='2026-12-2
 assert len(boundary['yearly'])==2
 assert all(not rows for rows in Q['period_coverage']([],'2026-12-08').values())
 print('PASS: archive period coverage, weighted denominators, invalid/future dates and calendar boundaries')
+
+# Drilldowns are disjoint within each dimension and scope; don't sum
+# providers across dimensions or count source aliases as extra fixtures.
+grouped=[dict(base,date='2026-12-08',gender='men',discipline='singles',provider='P1',competition='Open',country='THA'),
+ dict(base,id='g2',date='2026-12-07',gender='women',discipline='doubles',provider='P2',competition='Open',country='JPN',periodScores=None),
+ dict(base,id='g3',date='2026-11-30',provider='unknown',competition='-',country=None),
+ dict(base,id='g4',date='2026-12-09',status='scheduled',provider='P1',gender='mixed',discipline='doubles'),
+ dict(base,id='g5',date='2026-12-10',status='cancelled'),
+ dict(base,id='bad',date='2026-02-30')]
+groups=Q['coverage_groups'](grouped,'2026-12-08')
+assert groups['archive']['total']['records']==3
+assert groups['today']['total']['records']==1
+assert groups['last7']['total']['records']==2
+assert groups['last30']['total']['records']==3
+assert groups['upcoming']['total']['records']==1
+for scope in groups.values():
+ for kind in ('provider','category','tournament'):
+  for field in ('records','confirmed','eligibleOdds','priced','eligibleGames','validGames','rankedBoth','unconfirmed'):
+   assert sum(r[field] for r in scope[kind])==scope['total'][field]
+assert {r['country'] for r in groups['archive']['tournament'] if r['label']=='Open'}=={'THA','JPN'}
+assert {r['label'] for r in groups['archive']['category']}=={'MS','WD','unknown'}
+assert Q['coverage_groups']([],'2026-12-08')['today']['provider']==[]
+print('PASS: scoped coverage partitions, tournament-country separation, unknown and invalid dates')

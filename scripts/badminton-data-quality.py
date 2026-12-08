@@ -271,6 +271,35 @@ def period_coverage(matches,today):
     observedDays=len({r['date'] for r in rows}),**stats(rows)))
  return result
 
+def coverage_groups(matches,today):
+ # Three disjoint partitions per scope, not counts of independent provider
+ # requests or verified tournament editions. Keep exact observed labels.
+ as_of=dt.date.fromisoformat(today)
+ scopes={k:[] for k in ('archive','today','upcoming','last7','last30')}
+ for r in matches:
+  try:day=dt.date.fromisoformat(r['date'])
+  except (KeyError,TypeError,ValueError):continue
+  if day<=as_of:
+   scopes['archive'].append(r)
+   if day>=as_of-dt.timedelta(days=6):scopes['last7'].append(r)
+   if day>=as_of-dt.timedelta(days=29):scopes['last30'].append(r)
+  if day==as_of:scopes['today'].append(r)
+  if day>=as_of and r.get('status') in ('scheduled','live'):scopes['upcoming'].append(r)
+ def label(value):
+  if not isinstance(value,str) or not value.strip() or value.strip().casefold() in ('unknown','n/a','na','-','none','null','tbd','tba','ไม่ระบุ','ไม่มีข้อมูล'):return ''
+  return value.strip()
+ result={}
+ for scope,rows in scopes.items():
+  groups={k:collections.defaultdict(list) for k in ('provider','category','tournament')}
+  for r in rows:
+   groups['provider'][(label(r.get('provider')) or 'unknown','')].append(r)
+   groups['category'][(game_category(r),'')].append(r)
+   groups['tournament'][(label(r.get('competition')) or 'unknown',label(r.get('country')))].append(r)
+  result[scope]={'total':stats(rows)}
+  for kind,buckets in groups.items():
+   result[scope][kind]=[dict(label=k[0],country=k[1],**stats(rs)) for k,rs in sorted(buckets.items(),key=lambda kv:(-len(kv[1]),kv[0]))]
+ return result
+
 def build(matches,daily_ids,lookup,today,generated_at,raw_daily=()):
  daily_canonical={lookup[i]for i in daily_ids if i in lookup}
  daily=[r for r in matches if r['id']in daily_canonical]
@@ -288,4 +317,4 @@ def build(matches,daily_ids,lookup,today,generated_at,raw_daily=()):
   for r in rows:dates[r['date']][r['status']]+=1
   events.append(dict(name=name,country=country,dates=[dict(date=day,counts=dict(c))for day,c in sorted(dates.items())],providers=sorted({str(r['provider'])for r in rows if r.get('provider')})))
  events.sort(key=lambda r:(r['dates'][0]['date'],r['name'],r['country']))
- return dict(schema=1,generatedAt=generated_at,asOf=today,archive=stats(matches),daily=stats(daily),gameQuality=game_quality(matches,today),periodCoverage=period_coverage(matches,today),columnGapsToday=column_gaps([r for r in daily if r.get('date')==today],generated_at),columnGapsUpcoming=column_gaps([r for r in daily if r.get('date','')>=today],generated_at),freshness=freshness(daily,generated_at,today,quotes),freshnessToday=freshness([r for r in daily if r.get('date')==today],generated_at,today,quotes),days=[dict(date=d,**stats(rs),columnGaps=column_gaps(rs,generated_at))for d,rs in sorted(by_day.items())],events=events,note='Observed canonical archive only; daily excludes supplemental-only fixtures not in this archive. Competition labels are not verified tournament editions or official dates.')
+ return dict(schema=1,generatedAt=generated_at,asOf=today,archive=stats(matches),daily=stats(daily),gameQuality=game_quality(matches,today),periodCoverage=period_coverage(matches,today),coverageGroups=coverage_groups(matches,today),columnGapsToday=column_gaps([r for r in daily if r.get('date')==today],generated_at),columnGapsUpcoming=column_gaps([r for r in daily if r.get('date','')>=today],generated_at),freshness=freshness(daily,generated_at,today,quotes),freshnessToday=freshness([r for r in daily if r.get('date')==today],generated_at,today,quotes),days=[dict(date=d,**stats(rs),columnGaps=column_gaps(rs,generated_at))for d,rs in sorted(by_day.items())],events=events,note='Observed canonical archive only; daily excludes supplemental-only fixtures not in this archive. Competition labels are not verified tournament editions or official dates.')
