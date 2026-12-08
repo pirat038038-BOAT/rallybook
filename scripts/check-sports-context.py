@@ -25,6 +25,21 @@ invalid=C['score24_standings'](partial,'volleyball',partial['uniqueTournament'],
 assert not any(x['teamId']==p['teamId'] and x.get('scope')=='Regular season' for x in invalid)
 try:C['score24_standings'](v,'volleyball','wrong','source',stamp);raise AssertionError('Wrong league accepted')
 except ValueError:pass
+# Synthetic Scores24 basketball table with an unassigned rank and a valid W/L record.
+bk={'uniqueTournament':'test-basketball','tables':[{'leagueTableName':'Regular season','items':[{'leagueSlug':'test-basketball','sportSlug':'basketball','team':{'id':101,'name':'Alpha Club','gender':'male'},'seasonName':'2026/27','positionTotal':None,'position':None,'winTotal':6,'lossTotal':4,'matchesTotal':10}]}]}
+def bk_rows(payload):return C['score24_standings'](payload,'basketball','test-basketball','https://scores24.live/en/basketball/standings',stamp)
+rec=bk_rows(bk)[0]
+assert rec['rank'] is None and rec['wins']==6 and rec['losses']==4 and C['basketball_verified_record'](rec)
+assert C['unique_record']([rec,copy.deepcopy(rec)],101)==rec
+assert C['unique_record']([rec,{**rec,'wins':7}],101) is None
+for change in ({'winTotal':True},{'lossTotal':-1},{'matchesTotal':11},{'drawTotal':1},{'winTotal':0,'lossTotal':0,'matchesTotal':0},{'positionTotal':1.5},{'positionTotal':True},{'seasonName':''},{'leagueSlug':'wrong'}):
+ bad=copy.deepcopy(bk);bad['tables'][0]['items'][0].update(change)
+ assert not bk_rows(bad)
+ranked=copy.deepcopy(bk);ranked['tables'][0]['items'][0]['positionTotal']=2
+assert bk_rows(ranked)[0]['rank']==2
+ranked['tables'][0]['items'][0]['matchesTotal']=11
+assert bk_rows(ranked)[0]['rank']==2 and not C['basketball_verified_record'](bk_rows(ranked)[0])
+
 base={'id':'one','date':'2026-11-16','time':'12:00','start':'2026-11-16T05:00Z','competition':'NBA','a':'Alpha','b':'Beta','aId':'1','bId':'2','provider':'ESPN','source':source,'checkedAt':stamp,'status':'completed','score':['100','90'],'winner':1,'gender':'men'}
 other={**base,'id':'two','provider':'Scores24','source':'https://scores24.live/','a':'Beta','b':'Alpha','score':['90','100'],'winner':2,'sourceContexts':[{'tableKey':'t','teamIds':['b','a']}],'priceQuotes':[{**q,'sides':[{'price':3,'bookmaker':'Two'},{'price':1.5,'bookmaker':'One'}]}],'standings':[{'rank':8},{'rank':2}]}
 merged=M['deduplicate']([base,other])[0];assert merged['prices']==[1.5,3] and merged['sourceContexts'][0]['teamIds']==['a','b'] and merged['standings'][0]['rank']==2
