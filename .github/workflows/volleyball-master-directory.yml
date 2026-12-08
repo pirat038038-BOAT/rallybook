@@ -31,11 +31,9 @@ jobs:
               if p.exists():docs[day]=json.loads(gzip.decompress(p.read_bytes()))
           if docs:
               new=mod['build'](docs,now)
-              env=mod['build'].__globals__
-              env['ncaa_directory_country']=lambda row,day,now:None
-              old=mod['build'](docs,now)
-              def stats(d):
-                  return {'teams':d['teamCount'],'leagues':d['leagueCount'],'scope':d['fixtureScopeAudit'],'rejected':d['rejectedRows']}
-              print('VOLLEYBALL_DIRECTORY_PREVIEW '+json.dumps({'dates':len(docs),'baseline':stats(old),'proposed':stats(new)},ensure_ascii=False))
+              audit=new['fixtureScopeAudit']
+              assert sum(audit['genderGapReasons'].values())==audit['missingFieldCounts'].get('gender',0)
+              assert sum(x['missingGender'] for x in audit['genderGapByLeague'])==audit['missingFieldCounts'].get('gender',0)
+              print('VOLLEYBALL_GENDER_GAP_PREVIEW '+json.dumps({'dates':len(docs),'observedRows':audit['observedRows'],'acceptedRows':audit['acceptedRows'],'missingGender':audit['missingFieldCounts'].get('gender',0),'reasons':audit['genderGapReasons'],'topLeagues':audit['genderGapByLeague'][:20]},ensure_ascii=False))
           else:print('No retained daily snapshots for replay')
           PY
