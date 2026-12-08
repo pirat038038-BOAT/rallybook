@@ -9,6 +9,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+import pathlib
 
 BASE = 'https://api.parse.bot/scraper/9b6754e3-5d0f-436a-91b8-ec4da53973b7/list_tournaments'
 MAX_BYTES = 4_000_000
@@ -26,8 +27,9 @@ def inspect(payload, year):
     rows, total = data.get('tournaments'), data.get('total_tournaments')
     if not isinstance(rows, list) or type(total) is not int or total < 0:
         raise ValueError('invalid_board')
-    valid, rejected, incomplete, ids, codes = 0, 0, 0, set(), set()
-    duplicates = 0
+    rejected = 0
+    candidates = []
+    id_counts, code_counts = {}, {}
     for row in rows:
         try:
             if not isinstance(row, dict):
@@ -39,11 +41,8 @@ def inspect(payload, year):
             if not isinstance(code, str) or not re.fullmatch(r'[0-9a-fA-F-]{36}', code):
                 raise ValueError()
             code = str(uuid.UUID(code))
-            if ident in ids or code in codes:
-                duplicates += 1
-                continue
-            ids.add(ident)
-            codes.add(code)
+            id_counts[ident] = id_counts.get(ident, 0) + 1
+            code_counts[code] = code_counts.get(code, 0) + 1
             dates = []
             for key in ('date_start', 'date_end'):
                 value = row.get(key)
@@ -60,11 +59,15 @@ def inspect(payload, year):
                 raise ValueError()
             if start and end and end < start:
                 raise ValueError()
-            valid += 1
-            if not start or not end:
-                incomplete += 1
+            candidates.append((ident, code, not start or not end))
         except (ValueError, KeyError, TypeError, AttributeError):
             rejected += 1
+    # Quarantine every candidate whose identity appeared more than once.
+    # An invalid-date observation still conflicts with the same identity.
+    unique = [r for r in candidates if id_counts[r[0]] == 1 and code_counts[r[1]] == 1]
+    valid = len(unique)
+    incomplete = sum(r[2] for r in unique)
+    duplicates = len(candidates) - valid
     complete = total == len(rows) and not rejected and not duplicates
     return dict(received=len(rows), reportedTotal=total, validRows=valid,
                 rejectedRows=rejected, duplicateRows=duplicates,
@@ -122,9 +125,13 @@ def self_test():
         raise urllib.error.HTTPError(req.full_url,429,'private message',{},None)
     assert probe('synthetic-key',year,blocked)['status']=='rate_or_quota_limited'
     assert not inspect(dict(data,data=dict(data['data'],total_tournaments=2)),year)['structurallyComplete']
-    assert inspect(dict(data,data=dict(data['data'],tournaments=[row,row],total_tournaments=2)),year)['duplicateRows']==1
+    assert inspect(dict(data,data=dict(data['data'],tournaments=[row,row],total_tournaments=2)),year)['duplicateRows']==2
     assert inspect(dict(data,data=dict(data['data'],tournaments=[dict(row,date_end=None)])),year)['rowsWithoutFullDates']==1
     assert inspect(dict(data,data=dict(data['data'],tournaments=[dict(row,date_start='invalid')])),year)['rejectedRows']==1
+    mixed = inspect(dict(data,data=dict(data['data'],tournaments=[row,dict(row,date_end='invalid')],total_tournaments=2)),year)
+    assert mixed['validRows']==0 and mixed['duplicateRows']==1 and mixed['rejectedRows']==1
+    assert mixed['received']==mixed['validRows']+mixed['duplicateRows']+mixed['rejectedRows']
+    assert inspect(dict(data,data=dict(data['data'],tournaments=[dict(row,tournament_id=2),row],total_tournaments=2)),year)['validRows']==0
     print('PASS: bounded calendar probe; no real network or raw data')
 
 def main():
@@ -142,7 +149,14 @@ def main():
         print('Invalid calendar year')
         return 1
     result = probe(os.environ.get('PARSE_API_KEY',''),year)
-    print(json.dumps(result,sort_keys=True))
+    result['checkedAt'] = dt.datetime.now(dt.timezone.utc).isoformat()
+    safe = json.dumps(result,sort_keys=True)
+    print(safe)
+    if os.environ.get('GITHUB_STEP_SUMMARY'):
+        with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as out:
+            out.write('### Parse BWF calendar diagnostic\n\n```json\n'+safe+'\n```\n')
+    if os.environ.get('PARSE_REPORT_PATH'):
+        pathlib.Path(os.environ['PARSE_REPORT_PATH']).write_text(safe+'\n',encoding='utf-8')
     return 0 if result['status']=='preview_ok' else 1
 
 if __name__ == '__main__':
