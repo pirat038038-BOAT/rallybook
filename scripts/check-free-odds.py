@@ -152,7 +152,7 @@ with tempfile.TemporaryDirectory() as t:
  dist=pathlib.Path(t)
  date='2026-12-01'
  p=dist/'daily/dates'/(date+'.json.gz')
- fixture={'date':date,'players':{'a':{'name':'Player B','url':'https://example.org/b'},'b':{'name':'Player A','url':'https://example.org/a'}},'events':{'event':{'name':'Test Tennis'}},'matches':[['te-123','19:00','event','a','b','scheduled',None,None,[None,None],'','singles']]}
+ fixture={'date':date,'players':{'a':{'name':'Player B','url':'https://example.org/b'},'b':{'name':'Player A','url':'https://example.org/a'}},'events':{'event':{'name':'Test Tennis'}},'matches':[['te-123','19:00','event','a','b','scheduled',None,None,[None,None],'','singles','Thailand']]}
  M['save'](p,fixture);before=p.read_bytes()
  existing={'matchId':'te-123','a':'https://example.org/b','b':'https://example.org/a','market':'moneyline','selection':'A','price':2,'bookmaker':'Existing','checkedAt':stamp.isoformat(),'provider':'TennisExplorer'}
  hp=dist/'odds-history/tennis'/(date+'.json.gz');M['save'](hp,{'sport':'tennis','date':date,'records':[existing]})
@@ -391,9 +391,24 @@ assert contrib(p1,{'m1'},['handicap'],stamp+dt.timedelta(hours=2))['Provider1'][
 assert contrib([{**r,'provider':None} for r in p1],{'m1'},['handicap'],stamp)=={}
 assert contrib([{**q('Correct Score',label='1-0'),'provider':'Provider1'}],{'m1'},['correctScore'],stamp)['Provider1']['correctScore']['measurement']=='presence_only'
 # Tennis compact tuples preserve their known context in the matcher.
-tennis_doc={'events':{'e':{'title':'Example ITF','gender':'women'}},'players':{'a':{'name':'Player A'},'b':{'name':'Player B'}},'matches':[['te-1','12:00','e','a','b','scheduled',None,'',[],None,'singles',None,None,[],[],None]]}
+tennis_doc={'events':{'e':{'title':'Example ITF','gender':'women'}},'players':{'a':{'name':'Player A'},'b':{'name':'Player B'}},'matches':[['te-1','12:00','e','a','b','scheduled',None,'',[],None,'singles','Thailand',None,[],[],None]]}
 tr=list(M['tennis_rows'](tennis_doc,'2026-12-01'))[0]
 assert tr['gender']=='women' and tr['discipline']=='singles'
+# A time string without verified local basis cannot authorize a cross-source
+# identity link. Repeated fixture IDs are never alternate binding candidates.
+import copy
+for basis in (None,'source-date-unknown-time','UTC'):
+    bad=copy.deepcopy(tennis_doc);bad['matches'][0][11]=basis
+    assert list(M['tennis_rows'](bad,'2026-12-01'))==[]
+for clock in ('25:00','12:60',None):
+    bad=copy.deepcopy(tennis_doc);bad['matches'][0][1]=clock
+    assert list(M['tennis_rows'](bad,'2026-12-01'))==[]
+bad=copy.deepcopy(tennis_doc);bad['matches'].append(copy.deepcopy(bad['matches'][0]))
+assert list(M['tennis_rows'](bad,'2026-12-01'))==[]
+bad['matches'][1][0]='te-2'
+assert len(list(M['tennis_rows'](bad,'2026-12-01')))==2
+assert len(tennis_doc['matches'])==1
+
 assert not M['compatible_context']({'gender':'men'},tr)
 assert not M['compatible_context']({'discipline':'doubles'},tr)
 # The main runner must reserve at collection time, not at workflow startup.
