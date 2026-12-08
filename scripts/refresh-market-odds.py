@@ -380,6 +380,46 @@ def latest_hourly_attempts_by_date(previous,current,today):
    add(day,{'lastAttemptAt':run['lastAttemptAt'],'finishedAt':run['finishedAt'],'audit':audit})
  return dict(sorted(result.items()))
 
+def recent_winner_fixture_outcomes(previous,current,today):
+ # Separate rolling evidence from latest-batch counters. A later small
+ # batch must not erase still-recent observations from earlier batches.
+ # Store each exact fixture/date once and prune on every flush.
+ result={}
+ try:
+  end=dt.datetime.fromisoformat(current['finishedAt'])
+  if end.tzinfo is None:return result
+ except (KeyError,TypeError,ValueError):return result
+ lower=(today-dt.timedelta(days=1)).isoformat()
+ upper=(today+dt.timedelta(days=3)).isoformat()
+ def add(day,mid,row,start,finish):
+  if not isinstance(day,str) or not lower<=day<=upper or not isinstance(mid,str) or not __import__('re').fullmatch(r'te-\d+',mid) or not isinstance(row,dict):return
+  try:
+   if dt.date.fromisoformat(day).isoformat()!=day:return
+   stamp=dt.datetime.fromisoformat(row['checkedAt'])
+   if not start<=stamp<=finish<=end or not dt.timedelta(0)<=end-stamp<=dt.timedelta(hours=1):return
+   if not all(isinstance(row.get(k),str) for k in ('outcome','category','status')):return
+  except (KeyError,TypeError,ValueError):return
+  rows=result.setdefault(day,{})
+  old=rows.get(mid)
+  if old and dt.datetime.fromisoformat(old['checkedAt'])>stamp:return
+  entry={k:row[k] for k in ('outcome','category','status','checkedAt','identityReason') if isinstance(row.get(k),str)}
+  if old and dt.datetime.fromisoformat(old['checkedAt'])==stamp and old!=entry:
+   entry={'outcome':'conflicting_attempt','category':'unknown','status':'unknown','checkedAt':stamp.isoformat()}
+  rows[mid]=entry
+ saved=previous.get('recentWinnerFixtureOutcomes')
+ if isinstance(saved,dict):
+  for day,rows in saved.items():
+   if isinstance(rows,dict):
+    for mid,row in rows.items():add(day,mid,row,end-dt.timedelta(hours=1),end)
+ for day,batch in latest_hourly_attempts_by_date(previous,current,today).items():
+  try:
+   start=dt.datetime.fromisoformat(batch['lastAttemptAt']);finish=dt.datetime.fromisoformat(batch['finishedAt'])
+   rows=batch['audit'].get('winnerFixtureOutcomes')
+   if isinstance(rows,dict):
+    for mid,row in rows.items():add(day,mid,row,start,finish)
+  except (KeyError,TypeError,ValueError):continue
+ return result
+
 def current_date_inventory(old,day):
  # Stored market inventory belongs to the original fixture date. Do not
  # count stale quotes under a moved date even before its next request.
@@ -476,6 +516,7 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
   summary={'format':2,'storage':'dates/{day}.json.gz','lastAttemptAt':now.isoformat(),'finishedAt':dt.datetime.now(TZ).isoformat(),'checkedMatches':sum(bool(v.get('checkedAt')) for mid,v in prior.items() if mid in catalog),'matchesWithPrices':sum(bool(v.get('quotes')) for mid,v in prior.items() if mid in catalog),'attemptedThisRun':attempted,'failedThisRun':len(errors),'plannedThisRun':len(candidates),'deferredThisRun':max(0,len(candidates)-attempted),'sourceBackoffUntil':dt.datetime.fromtimestamp(backoff,TZ).isoformat() if backoff>time.time() else None,'archiveMatches':sum(v['total'] for v in totals.values()),'movedDateInventoryExcluded':moved_inventory,'categories':totals,'days':days,'errors':errors[-50:],'sourceNotOffered':{k:sum(v.get('marketStatus',{}).get(k,{}).get('state')=='not_offered' for v in prior.values()) for k in CORE+['oddEven']},'oddEvenStatus':'Only verified source odds; never synthesize prices','refreshMode':'hourly' if hourly else 'archive','eligibleThisRun':len(hourly_candidates) if hourly else len(candidates),'attemptedByDate':attempted_days,'hourlyEligibilityPolicy':'elapsed_55m_success_60m_failure' if hourly else None,'sourceBackoffActive':backoff>time.time()}
   summary['lastNonemptyHourlyAttempt']=latest_nonempty_hourly_attempt(previous_index,summary)
   summary['lastHourlyAttemptByFixtureDate']=latest_hourly_attempts_by_date(previous_index,summary,today)
+  summary['recentWinnerFixtureOutcomes']=recent_winner_fixture_outcomes(previous_index,summary,today)
   save(OUT/'index.json',summary)
  flush()
  for offset in range(0,len(candidates),36):
