@@ -1,0 +1,19 @@
+name: Basketball CBBD private coverage regression
+on:
+  pull_request:
+    paths:
+      - 'scripts/review-cbbd-basketball.py'
+      - 'scripts/check-cbbd-basketball.py'
+      - '.github/workflows/basketball-cbbd-review.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/check-cbbd-basketball.py
+      - run: python scripts/review-cbbd-basketball.py --day 2026-12-08 --mode games
