@@ -244,7 +244,8 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
             report['filledFields']+=n
     today_gap={v['edition']:v['missingMatches'] for v in metadata_gap_report(today_docs,today)['linkedEditionGaps']}
     # Even complete court/prize editions may still lack explicit match rounds.
-    # Only use spare slots after the existing metadata lanes have been filled.
+    # Reserve one existing slot for current round-only gaps in normal batches;
+    # small batches keep existing metadata priority.
     round_gaps={};today_round_gaps={}
     # Keep unresolved dated rounds eligible after midnight, using only the
     # documents already loaded by the hourly job. No extra fetch budget.
@@ -287,23 +288,31 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
         entry=(last.timestamp() if last else float('-inf'),-weights[u],u)
         if round_only:round_ready.append(entry)
         else:ready.append(entry)
-    ready.sort();report['deferred']=max(0,len(ready)-limit)
+    round_ready.sort(key=lambda v:(v[0],-len(today_round_gaps.get(v[2],())), -len(round_gaps[v[2]]),v[2]))
+    # Round-only gaps used to starve whenever surface/prize used all slots.
+    # Reserve at most one slot from a normal batch (>=4), and only if a
+    # current-day round is missing. Preserve small-batch and historical lanes.
+    round_reserved=next((v for v in round_ready if today_round_gaps.get(v[2])),None) if limit>=4 and len(ready)>=limit else None
+    metadata_limit=limit-int(round_reserved is not None)
+    ready.sort();report['deferred']=max(0,len(ready)-metadata_limit)
     # Reserve two of eight requests for historical editions; unused slots
     # transfer to the other queue. Current fixtures retain priority.
     near=[v for v in ready if v[2] in recent];history=[v for v in ready if v[2] not in recent]
     # Reserve up to half of the recent lane for today's actual missing
     # matches, keeping the other slots oldest-first for fair rotation.
     today_ready=sorted((v for v in near if today_gap.get(v[2],0)),key=lambda v:(-today_gap[v[2]],v[0],v[2]))
-    reserve=min(2,limit//4,len(history));near_limit=limit-reserve
+    reserve=min(2,metadata_limit//4,len(history));near_limit=metadata_limit-reserve
     priority=today_ready[:near_limit//2]
     chosen=priority+[v for v in near if v not in priority][:near_limit-len(priority)]+history[:reserve]
     remaining=[v for v in near+history if v not in chosen]
-    chosen+=remaining[:max(0,limit-len(chosen))]
+    chosen+=remaining[:max(0,metadata_limit-len(chosen))]
     # Oldest attempt first so a large unresolved edition cannot monopolize
     # spare slots; prefer today's gaps among equally old candidates.
     round_ready.sort(key=lambda v:(v[0],-len(today_round_gaps.get(v[2],())), -len(round_gaps[v[2]]),v[2]))
-    spare=round_ready[:max(0,limit-len(chosen))]
+    spare=[round_reserved] if round_reserved is not None else []
+    spare += [v for v in round_ready if v!=round_reserved][:max(0,limit-len(chosen)-len(spare))]
     chosen+=spare
+    report['roundOnlyReserved']=int(round_reserved is not None)
     report['roundOnlySelected']=len(spare)
     report['roundOnlyDeferred']=len(round_ready)-len(spare)
     report['roundOnlySelectedToday']=sum(v[2] in today_round_gaps for v in spare)
