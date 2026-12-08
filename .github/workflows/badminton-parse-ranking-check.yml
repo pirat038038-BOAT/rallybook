@@ -1,0 +1,40 @@
+name: Parse BWF badminton ranking diagnostic
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/badminton-parse-rankings-probe.py'
+      - 'scripts/badminton-parse-calendar-probe.py'
+      - '.github/workflows/badminton-parse-ranking-check.yml'
+permissions:
+  contents: read
+concurrency:
+  group: parse-account-manual-probe
+  cancel-in-progress: false
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/badminton-parse-rankings-probe.py --self-test
+  live:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: One manual ranking request (maximum two listed credits)
+        env:
+          PARSE_API_KEY: ${{ secrets.PARSE_API_KEY }}
+          PARSE_REPORT_PATH: parse-ranking-diagnostic.json
+        run: python3 scripts/badminton-parse-rankings-probe.py
+      - name: Save aggregate ranking diagnostic
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: parse-ranking-diagnostic
+          path: parse-ranking-diagnostic.json
+          if-no-files-found: ignore
+          retention-days: 7
