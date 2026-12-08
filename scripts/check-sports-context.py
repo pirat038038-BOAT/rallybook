@@ -49,6 +49,18 @@ assert recover({**row,'provider':'ESPN'},cache,[None,None])==[None,None]
 assert recover(row,{'tables':{key:{**table,'rows':[a,{**a,'rank':4}]}}},[None,None])==[None,None]
 assert recover(row,cache,[None,a])==[None,a]
 assert recover(row,cache,[b,None])==[b,None]
+# W/L and Win % are independently useful even if official rank is absent.
+rankless={**a,'rank':None,'views':{'overall':{'wins':6,'losses':4,'played':10,'draws':0}}}
+rankless_cache={'tables':{key:{**table,'rows':[rankless,b]}}}
+assert C['basketball_verified_record'](rankless)
+assert recover(row,rankless_cache,[None,None])==[rankless,None]
+assert C['apply'](copy.deepcopy(row),copy.deepcopy(rankless_cache),'basketball')['standings']==[rankless,None]
+for record in ({'wins':True,'losses':4},{'wins':6,'losses':4,'played':11},{'wins':6,'losses':4,'draws':1},{'wins':0,'losses':0},{'wins':6,'losses':None}):
+ invalid={**a,'rank':None,'wins':None,'losses':None,'views':{'overall':record}}
+ assert not C['basketball_verified_record'](invalid)
+ assert recover(row,{'tables':{key:{**table,'rows':[invalid,b]}}},[None,None])==[None,None]
+assert recover(row,rankless_cache,[a,None])==[a,None]
+
 # Actual retained-data replay, without requests or writes.
 import datetime as dt
 from zoneinfo import ZoneInfo
@@ -57,11 +69,12 @@ state=C['read_state']();preview=[]
 for delta in (-2,-1,0,1,2):
  day=(today+dt.timedelta(days=delta)).isoformat();path=ROOT/'dist/sports-daily/basketball'/(day+'.json.gz')
  if not path.exists():continue
- rows=json.loads(gzip.decompress(path.read_bytes()))['matches'];old=new=0
+ rows=json.loads(gzip.decompress(path.read_bytes()))['matches'];old=new=old_records=new_records=0
  for row in rows:
   before=row.get('standings') or [None,None]
   after=recover(row,state,before)
   assert all(not o or o==v for o,v in zip(before,after))
   old+=sum(bool(x and x.get('rank')) for x in before);new+=sum(bool(x and x.get('rank')) for x in after)
- preview.append({'date':day,'eligibleSides':len(rows)*2,'before':old,'proposed':new,'additional':new-old})
+  old_records+=sum(C['basketball_verified_record'](x) for x in before);new_records+=sum(C['basketball_verified_record'](x) for x in after)
+ preview.append({'date':day,'eligibleSides':len(rows)*2,'before':old,'proposed':new,'additional':new-old,'recordsBefore':old_records,'recordsProposed':new_records,'additionalRecords':new_records-old_records})
 print('BASKETBALL_SINGLE_TEAM_RANK_PREVIEW '+json.dumps(preview),flush=True)
