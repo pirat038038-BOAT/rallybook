@@ -1405,3 +1405,16 @@ for index,value in ((10,'doubles'),(15,'women')):
     report=fields['daily_price_recovery_queue']({'matches':[original,conflicting]})
     assert report['known']==0 and report['listingEvidence']['conflictingDuplicate']==1
 print('PASS: separate stored and last listing price coverage, duplicate draw and listing proof conflicts, no synthetic quotes.')
+
+# Completed set score audit checks direction without guessing the match format.
+score_rows=[]
+for i,(status,winner,score) in enumerate((('completed',1,'6-2 6-4'),('completed',1,''),('completed',1,'6-2 text'),('completed',1,'6-6'),('completed',None,'6-2'),('completed',2,'6-2 6-4'),('completed',2,'2-6 4-6'),('scheduled',None,''),('retired',1,'6-2 1-0'))):
+    candidate=copy.deepcopy(price_test_row);candidate[0]='te-'+str(800+i);candidate[5:8]=[status,winner,score]
+    score_rows.append(candidate)
+score_rows.append(copy.deepcopy(score_rows[0]))
+conflict=copy.deepcopy(score_rows[6]);conflict[7]='6-2 6-4';score_rows.append(conflict)
+report=fields['completed_set_score_audit']({'matches':score_rows})
+assert {k:v for k,v in report.items() if k!='basis'}=={'eligible':7,'missingScore':1,'invalidSyntax':1,'tiedSet':1,'missingWinner':1,'winnerDirectionConflict':1,'conflictingDuplicate':1,'directionConsistent':1,'directionConsistentPct':14.29}
+assert fields['completed_set_score_audit']({'matches':list(reversed(score_rows))})==report
+assert fields['completed_set_score_audit']({'matches':[]})['directionConsistentPct'] is None
+print('PASS: completed score syntax, winner direction, conflicting duplicates, no assumed match format.')
