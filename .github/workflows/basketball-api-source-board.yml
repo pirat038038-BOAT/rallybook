@@ -4,6 +4,7 @@ on:
     paths:
       - 'scripts/api-basketball-source-board.py'
       - 'scripts/report-basketball-recovery-health.py'
+      - 'scripts/backfill-basketball-retained-results.py'
       - 'scripts/refresh-sports-daily.py'
       - 'scripts/check-basketball-espn-coverage.py'
       - 'scripts/api-sports-extra-import.py'
