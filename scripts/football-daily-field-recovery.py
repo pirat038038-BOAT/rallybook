@@ -152,3 +152,43 @@ def domestic_standings(row,tables):
         if not a.get('teamId') or not b.get('teamId') or a['teamId']==b['teamId'] or a.get('scope')!=b.get('scope') or not a.get('season') or a['season']!=b.get('season'):continue
         candidates.append(([a,b],{'provider':'ESPN','tableKey':key,'teamIds':[a['teamId'],b['teamId']],'leagueName':table.get('leagueName'),'source':source}))
     return candidates[0] if len(candidates)==1 else None
+
+def retain_regulation_halves(row, prior):
+    """Retain explicitly verified ESPN regulation halves for the same final."""
+    if not eligible(row) or not eligible(prior) or row.get('provider')!='ESPN' or prior.get('provider')!='ESPN':
+        return False
+    if row.get('id')!=prior.get('id') or key(row)!=key(prior) or not compatible(row,prior):
+        return False
+    if row.get('status')!='completed' or prior.get('status')!='completed' or row.get('score')!=prior.get('score'):
+        return False
+    if any(str(row.get(k))!=str(prior.get(k)) for k in ('aId','bId','a','b')):
+        return False
+    if row.get('periodScoreConflict') or prior.get('periodScoreConflict'):
+        return False
+    old=prior.get('matchMetadata')
+    new=row.get('matchMetadata')
+    if not isinstance(old,dict) or not isinstance(new,dict) or new.get('regulationHalves') is not None:
+        return False
+    for m in (old,new):
+        if m.get('provider')!='ESPN' or m.get('homeAwayVerified') is not True or 'espn-football-'+str(m.get('eventId'))!=row['id']:
+            return False
+        if m.get('teamIds')!=[str(row.get('aId')),str(row.get('bId'))] or instant(m.get('start'))!=instant(row.get('start')):
+            return False
+        if not instant(m.get('checkedAt')) or not str(m.get('source','')).startswith('https://www.espn.com/'):
+            return False
+    h=old.get('regulationHalves')
+    if not isinstance(h,dict) or h.get('basis')!='ESPN explicit period IDs, regulation final' or h.get('periods')!=[1,2]:
+        return False
+    sides=h.get('scores')
+    if not isinstance(sides,list) or len(sides)!=2 or any(not isinstance(p,list) or len(p)!=2 or any(type(v)!=int or v<0 for v in p) for p in sides):
+        return False
+    if [str(sum(p)) for p in sides]!=[str(v) for v in row['score']]:
+        return False
+    evidence=old.get('regulationHalvesEvidence')
+    if evidence is None:
+        evidence={'provider':'ESPN','source':old['source'],'checkedAt':old['checkedAt'],'sourceMatchId':row['id']}
+    if not valid_evidence(evidence) or evidence['provider']!='ESPN' or evidence['sourceMatchId']!=row['id']:
+        return False
+    new['regulationHalves']=copy.deepcopy(h)
+    new['regulationHalvesEvidence']=copy.deepcopy(evidence)
+    return True
