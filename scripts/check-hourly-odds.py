@@ -1725,3 +1725,21 @@ assert gap_audit({'te-101'},audit_day,now,page_attempt)['missingScoreboardPageSt
 page_saved=M['recent_winner_fixture_outcomes']({'recentWinnerFixtureOutcomes':{audit_day:{'te-101':entry}}},{'finishedAt':now.isoformat()},now.date())
 assert page_saved[audit_day]['te-101']['identityPageStructure']=='winner_cells_without_scoreboard'
 print('PASS: missing-scoreboard page shapes remain rejected and survive fresh rolling diagnostics; stale and conflicting evidence excluded.')
+
+# Detail recovery uses only existing eligible request slots.
+detail_priority=M['detail_field_gap_priority']
+detail_row=['te-123','12:30','event','player/a','player/b','scheduled',None,'',[],None,'singles','Thailand','2026-11-27',[None,None],[],'men',{}]
+assert detail_priority({},detail_row,{},now.date(),now.date(),now)==6
+assert detail_priority({'lastAttemptAt':fresh_stamp},detail_row,{},now.date(),now.date(),now)==0
+assert detail_priority({'lastError':'network'},detail_row,{},now.date(),now.date(),now)==0
+assert detail_priority({},detail_row,{},now.date()-dt.timedelta(days=1),now.date(),now)==0
+detail_row[5]='completed'
+assert detail_priority({},detail_row,{},now.date(),now.date(),now)==6
+detail_row[9]='R16'
+assert detail_priority({},detail_row,{'surface':'CLAY','venue':'O'},now.date(),now.date(),now)==0
+detail_row[9]=None
+detail_row[16]={'matchFields':{'matchId':'te-123','participants':detail_row[3:5],'discipline':'singles','sourceDate':detail_row[12],'source':'https://www.tennisexplorer.com/match-detail/?id=123','surface':'HARD','venue':'I','round':'QF'}}
+assert detail_priority({},detail_row,{},now.date(),now.date(),now)==0
+detail_row[16]['matchFields']['matchId']='te-999'
+assert detail_priority({},detail_row,{},now.date(),now.date(),now)==6
+print('PASS: missing match detail fields receive bounded priority without bypassing eligibility or exact identity.')
