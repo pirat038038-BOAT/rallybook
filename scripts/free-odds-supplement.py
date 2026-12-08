@@ -1199,8 +1199,17 @@ def football_provider_match_evidence(previous,catalog,stamp):
  # A canonical candidate reused by another retained source is a conflict,
  # not an opportunity to choose one automatically.
  ids=Counter(d['matchId'] for e in retained.values() for d in e['candidates'])
+ # A candidate already assigned to another source in the current board is
+ # equally conflicted, even if that source is not a review-only observation.
+ # Include duplicate matched source rows conservatively; do not promote links.
+ assigned=defaultdict(set)
+ for row in catalog:
+  if not isinstance(row,dict) or row.get('state')!='matched':continue
+  sid=row.get('sourceMatchId');mid=row.get('matchId')
+  if isinstance(sid,str) and sid.strip() and provider(mid):assigned[mid].add(sid)
  for e in retained.values():
-  if any(ids[d['matchId']]>1 for d in e['candidates']):e['state']='conflicting_source_ids'
+  sid=e['sourceMatchId']
+  if any(ids[d['matchId']]>1 or bool(assigned[d['matchId']]-{sid}) for d in e['candidates']):e['state']='conflicting_source_ids'
  ordered=sorted(retained.values(),key=lambda e:(e['state']!='observed_current_board',-instant(e['lastSeen']).timestamp(),e['sourceMatchId']))
  return {'mode':'provider_identity_evidence_only','entries':ordered[:1000],'truncated':len(ordered)>1000,'automaticMerge':False}
 

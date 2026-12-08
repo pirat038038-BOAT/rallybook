@@ -3380,3 +3380,17 @@ summary=M['football_provider_match_summary']({'providerMatchEvidence':repeat})
 assert summary['states']=={'observed_current_board':1} and summary['candidateIdsByProvider']=={'espn':1,'scores24':1}
 assert summary['automaticMerge'] is False
 print('PASS persistent football cross-provider identity evidence retains exact signatures without merging IDs')
+
+# Cross-provider evidence must not look unambiguous when another source
+# already holds one candidate as a matched row, even if evidence is stale.
+assigned=dict(sourceMatchId='already-matched',state='matched',matchId=r['id'])
+claimed=provider_evidence({},[entry,assigned],t0)
+assert claimed['entries'][0]['state']=='conflicting_source_ids'
+assert claimed['automaticMerge'] is False
+assert provider_evidence(previous,[assigned],t1)['entries'][0]['state']=='conflicting_source_ids'
+assert provider_evidence({},[entry,assigned,assigned],t0)['entries'][0]['state']=='conflicting_source_ids'
+unrelated={**assigned,'matchId':'espn-football-other'}
+assert provider_evidence({},[entry,unrelated],t0)['entries'][0]['state']=='observed_current_board'
+assert provider_evidence({},[entry,{**assigned,'state':'unmatched'}],t0)['entries'][0]['state']=='observed_current_board'
+assert provider_evidence(previous,[{**assigned,'sourceMatchId':entry['sourceMatchId']}],t1)['entries']==[]
+print('PASS football provider evidence detects candidate ownership conflicts with matched rows')
