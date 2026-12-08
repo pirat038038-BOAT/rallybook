@@ -227,7 +227,7 @@ assert not S['badminton_board_quotes'](conflicted,m,url,stamp,sport='volleyball'
 m['priceQuotes']=quotes
 tree=ast.parse((ROOT/'scripts/refresh-sports-context.py').read_text())
 nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ('signature','merge_badminton_board','merge_volleyball_board','odds_page','queries')]
-env={'C':C,'S':S,'dt':dt,'json':json,'re':__import__('re')}
+env={'C':C,'S':S,'dt':dt,'json':json,'re':__import__('re'),'VOLLEYBALL_FILL':runpy.run_path(str(ROOT/'scripts/volleyball-native-board-fill.py'))}
 exec(compile(ast.Module(body=nodes,type_ignores=[]),'volleyball-board-test','exec'),env)
 signature=env['signature']; merge=env['merge_volleyball_board']
 def attempt(rows):
