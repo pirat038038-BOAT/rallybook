@@ -18,7 +18,7 @@ scope={'math':math,'json':json,'dt':dt,'urllib':urllib,'re':re,
        'BADMINTON_QUALITY':runpy.run_path(str(root/'badminton-data-quality.py')),
        'BASE':'https://example.invalid','SLUG':{'badminton':'badminton'}}
 for filename,names in (
-    ('scores24-sports.py',{'badminton_board_quotes','fetch'}),
+    ('scores24-sports.py',{'badminton_board_quotes','fetch','parse_daily_board'}),
     ('refresh-sports-context.py',{'odds_page','merge_badminton_board'})):
     tree=ast.parse((root/filename).read_text())
     nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in names]

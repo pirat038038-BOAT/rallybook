@@ -220,3 +220,21 @@ for matches in ([first,broken,second],[broken,first,second]):
  assert rejected
 print('PASS basketball partial board: malformed rows isolated, identical duplicate deduplicated, conflicting identity quarantined')
 
+# The dated daily collector must preserve the same valid fixtures even
+# when the supplemental odds board is unavailable. No network needed.
+def basketball_daily(matches):
+ query['state']['data']['data'][0]['matches']=matches
+ body='window.__REACT_QUERY_STATE__=JSON.parse('+json.dumps(json.dumps({'queries':[query]}))+');'
+ return S['parse_daily_board'](body,'basketball','2026-11-15','2026-11-16T00:00:00+07:00','https://scores24.live/en/basketball/2026-11-15')
+rows,report=basketball_daily([first,malformed,second,first])
+assert len(rows)==2 and report['status']=='partial' and len(report['rejected'])==1
+assert report['conflictingSourceIds']==1
+for matches in ([first,conflict,second],[first,broken,second],[broken,first,second]):
+ rows,report=basketball_daily(matches)
+ assert [r['id'] for r in rows]==['scores24-basketball-'+str(second['id'])]
+ assert report['status']=='partial' and report['conflictingSourceIds']==1
+rows,report=basketball_daily([first,first,second])
+assert len(rows)==2 and report['status']=='ok' and report['conflictingSourceIds']==0
+print('PASS basketball dated daily board: partial observations, duplicate quarantine and clean observation recovery')
+
+
