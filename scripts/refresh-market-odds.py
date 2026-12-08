@@ -148,6 +148,8 @@ def record_winner_gap_fixture(audit,mid,category,status,outcome,checked_at,error
  proof=(error or {}).get('identityEvidence')
  if outcome=='identity_rejected' and isinstance(proof,dict) and isinstance(proof.get('reason'),str):
   entry['identityReason']=proof['reason']
+  if proof['reason']=='scoreboard_missing' and proof.get('pageStructure') in ('winner_cells_without_scoreboard','detail_table_without_scoreboard','winner_menu_without_scoreboard','no_recognized_match_structure'):
+   entry['identityPageStructure']=proof['pageStructure']
  if old and dt.datetime.fromisoformat(old['checkedAt'])>stamp:return
  if old and dt.datetime.fromisoformat(old['checkedAt'])==stamp and old!=entry:
   entry={'outcome':'conflicting_attempt','category':'unknown','status':'unknown','checkedAt':stamp.isoformat()}
@@ -445,7 +447,7 @@ def recent_winner_fixture_outcomes(previous,current,today):
   rows=result.setdefault(day,{})
   old=rows.get(mid)
   if old and dt.datetime.fromisoformat(old['checkedAt'])>stamp:return
-  entry={k:row[k] for k in ('outcome','category','status','checkedAt','identityReason') if isinstance(row.get(k),str)}
+  entry={k:row[k] for k in ('outcome','category','status','checkedAt','identityReason','identityPageStructure') if isinstance(row.get(k),str)}
   if old and dt.datetime.fromisoformat(old['checkedAt'])==stamp and old!=entry:
    entry={'outcome':'conflicting_attempt','category':'unknown','status':'unknown','checkedAt':stamp.isoformat()}
   rows[mid]=entry
