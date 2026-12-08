@@ -8,13 +8,13 @@ SECTIONS={'pairs','form','world ranking','head-to-heads','record by season','lat
 class Page(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.skip=0;self.heading=None;self.parts=[];self.h1=[];self.sections=set();self.official=set();self.title=None;self.titles=[];self.visible=[];self.tables=[];self.table=None;self.row=None;self.cell=None;self.depth=0
+        self.skip=0;self.heading=None;self.parts=[];self.h1=[];self.sections=set();self.official=set();self.title=None;self.titles=[];self.visible=[];self.tables=[];self.table=None;self.row=None;self.cell=None;self.depth=0;self.section=None;self.tableSection=None;self.scopedTables=[]
     def handle_starttag(self,tag,attrs):
         if tag in ('script','style','noscript'):self.skip+=1
         if self.skip:return
         if tag=='table':
             self.depth+=1
-            if self.depth==1:self.table=[]
+            if self.depth==1:self.table=[];self.tableSection=self.section
         elif self.depth==1 and tag=='tr':self.row=[]
         elif self.depth==1 and tag in ('td','th') and self.row is not None:self.cell=[]
         if tag in ('h1','h2','h3'):self.heading=tag;self.parts=[]
@@ -42,12 +42,13 @@ class Page(HTMLParser):
         elif self.depth==1 and tag=='tr' and self.row is not None:
             self.table.append(self.row);self.row=None
         elif tag=='table' and self.depth==1:
-            self.tables.append(self.table);self.table=None
+            self.tables.append(self.table);self.scopedTables.append((self.tableSection,self.table));self.table=None;self.tableSection=None
         if tag=='table' and self.depth:self.depth-=1
         if tag!=self.heading:return
         label=' '.join(' '.join(self.parts).split()).casefold()
         if tag=='h1':self.h1.append(label)
-        elif label in SECTIONS:self.sections.add(label)
+        elif label in SECTIONS:self.sections.add(label);self.section=label
+        else:self.section=None
         self.heading=None
 def season_summary(tables,today,*,private_rows=False):
     expected=['season','event','played','won','titles']
@@ -70,6 +71,41 @@ def season_summary(tables,today,*,private_rows=False):
                 latestSeason=max(int(k[0]) for k in seen) if seen else None)
     if private_rows:result['rows']=sorted(private,key=lambda x:(x['season'],x['discipline']))
     return result
+MATCH_HEADERS={
+    'date':'date','match date':'date','tournament':'tournament','event':'event','discipline':'event',
+    'round':'round','opponent':'opponent','opponents':'opponent','result':'result','w/l':'result',
+    'score':'score','scores':'score','duration':'duration','time':'duration'
+}
+def match_table_summary(scoped,today):
+    tables=[t for section,t in scoped if section=='latest matches' and t]
+    if not tables:return dict(status='match_table_not_observed',tables=0,accepted=0,rejected=0)
+    summaries=[]
+    for table in tables:
+        fields=[MATCH_HEADERS.get(x.casefold(),'unrecognized') for x in table[0]]
+        unique={f for f in fields if f!='unrecognized'}
+        recognized=len(unique)==len([f for f in fields if f!='unrecognized'])
+        present={f:0 for f in sorted(unique)}
+        accepted=0;rejected=0;date_count=0;score_count=0
+        for cells in table[1:]:
+            if len(cells)!=len(fields) or not recognized:rejected+=1;continue
+            row={f:v for f,v in zip(fields,cells) if f!='unrecognized'}
+            if not row.get('opponent') or not row.get('date') or not row.get('score'):rejected+=1;continue
+            date=None
+            for fmt in ('%Y-%m-%d','%d %b %Y','%d %B %Y','%d/%m/%Y'):
+                try:date=dt.datetime.strptime(row['date'],fmt).date();break
+                except ValueError:pass
+            if date is None or date>today:rejected+=1;continue
+            # Candidate syntax only; not a verified winner, orientation or finished game.
+            score=row['score'].strip()
+            if not re.fullmatch(r'\d{1,2}\s*[-–:]\s*\d{1,2}(?:\s*[,;/ ]\s*\d{1,2}\s*[-–:]\s*\d{1,2}){0,2}',score):rejected+=1;continue
+            accepted+=1;date_count+=1;score_count+=1
+            for f,v in row.items():
+                if v and v not in ('-','—','–'):present[f]+=1
+        summaries.append(dict(headerFields=fields,rowsObserved=max(0,len(table)-1),accepted=accepted,rejected=rejected,
+                              presentFields=present,dateCandidates=date_count,scoreSyntaxCandidates=score_count))
+    total=sum(t['accepted'] for t in summaries)
+    return dict(status='unbound_match_candidates_observed' if total else 'match_columns_not_confirmed',
+                tables=len(tables),accepted=total,rejected=sum(t['rejected'] for t in summaries),tableEvidence=summaries)
 def inspect(html,today=None,*,private_rows=False):
     if len(html.encode())>CAP:raise ValueError('size_limit')
     p=Page();p.feed(html);p.close()
@@ -86,7 +122,7 @@ def inspect(html,today=None,*,private_rows=False):
     return dict(status='profile_structure_observed' if confirmed else 'profile_heading_not_confirmed',
                 expectedHeadingMatched=matched,expectedTitleMatched=title_matched,expectedNarrativeMatched=narrative_matched,
                 headingCount=len(p.h1),profileEvidenceBasis='exact_heading' if matched or heading_name_only else 'title_and_narrative_and_sections' if fallback and title_matched else 'compact_heading_and_narrative_and_sections' if fallback else None,
-                compactHeadingMatched=heading_compact_matched,seasonSummary=season_summary(p.tables,today or dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date(),private_rows=private_rows),seasonRowsBoundToProfile=False,sections={k:k in p.sections for k in sorted(SECTIONS)},
+                compactHeadingMatched=heading_compact_matched,seasonSummary=season_summary(p.tables,today or dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date(),private_rows=private_rows),seasonRowsBoundToProfile=False,matchRowsBoundToProfile=False,matchTableSummary=match_table_summary(p.scopedTables,today or dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()),sections={k:k in p.sections for k in sorted(SECTIONS)},
                 officialProfileLinkCandidates=len(p.official),sourceNumericSuffixPresent=True,
                 bwfIdVerified=False,participantBindingVerified=False,publicationEnabled=False)
 def season_diagnostic_ok(r):
@@ -138,6 +174,13 @@ def self_test():
     assert all(x['bwfId'] is None and not x['participantBindingVerified'] for x in saved['seasonSummary']['rows'])
     assert not season_diagnostic_ok(inspect(unbound.replace('<td>7</td>','<td>11</td>')))
     assert not season_diagnostic_ok(inspect(unbound.replace('<h2>pairs</h2>','')))
+    match='<h2>Latest matches</h2><table><tr><th>Date</th><th>Tournament</th><th>Opponent</th><th>Score</th></tr><tr><td>2026-12-01</td><td>Example Cup</td><td>Synthetic Opponent</td><td>21-19, 21-17</td></tr><tr><td>2026-12-09</td><td>Example Cup</td><td>Synthetic Opponent</td><td>21-19, 21-17</td></tr></table>'
+    m=inspect(match,dt.date(2026,12,8))
+    assert m['matchTableSummary']['accepted']==1 and m['matchTableSummary']['rejected']==1
+    assert m['matchTableSummary']['tableEvidence'][0]['presentFields']['tournament']==1
+    assert not m['matchRowsBoundToProfile'] and 'Synthetic Opponent' not in json.dumps(m)
+    assert inspect(match.replace('Latest matches','Other'))['matchTableSummary']['status']=='match_table_not_observed'
+    assert inspect(match.replace('<th>Score</th>','<th>Unknown</th>'))['matchTableSummary']['accepted']==0
     print('PASS: exact sample profile heading, section evidence and no ID inference')
 if __name__=='__main__':
     p=argparse.ArgumentParser();g=p.add_mutually_exclusive_group(required=True)
