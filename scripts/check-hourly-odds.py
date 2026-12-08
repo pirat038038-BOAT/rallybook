@@ -1382,3 +1382,23 @@ candidate[5]='scheduled';candidate[11]='source-date-unknown-time'
 assert gap_priority({},candidate,bangkok,bangkok.date())==0
 assert not M['hourly_eligible']({'lastAttemptAt':fresh_stamp},now.date(),now.date(),now)
 print('PASS: bounded untimed listing A/B recovery and explicit confirmed-start guards.')
+
+
+# Per-fixture source outcomes retain exact attempted identity, including
+# distinct zero-offer and scoreboard-missing responses. Newer evidence wins.
+record_gap=M['record_winner_gap_fixture'];batch={}
+record_gap(batch,'te-100','women-doubles','scheduled','source_reports_zero',fresh_stamp)
+record_gap(batch,'te-101','men-singles','scheduled','identity_rejected',fresh_stamp,
+           {'identityEvidence':{'reason':'scoreboard_missing'}})
+record_gap(batch,'te-102','women-singles','scheduled','complete_ab',fresh_stamp)
+record_gap(batch,'invalid','men-singles','scheduled','source_reports_zero',fresh_stamp)
+record_gap(batch,'te-103','men-singles','scheduled','source_reports_zero','invalid')
+record_gap(batch,'te-100','women-doubles','scheduled','complete_ab',old_stamp)
+assert set(batch['winnerFixtureOutcomes'])=={'te-100','te-101','te-102'}
+assert batch['winnerFixtureOutcomes']['te-100']['outcome']=='source_reports_zero'
+assert batch['winnerFixtureOutcomes']['te-101']['identityReason']=='scoreboard_missing'
+record_gap(batch,'te-100','women-doubles','scheduled','complete_ab',fresh_stamp)
+assert batch['winnerFixtureOutcomes']['te-100']['outcome']=='conflicting_attempt'
+record_gap(batch,'te-100','women-doubles','scheduled','complete_ab',now.isoformat())
+assert batch['winnerFixtureOutcomes']['te-100']['outcome']=='complete_ab'
+print('PASS: exact fixture-level source attempt audit, chronology and conflict guards.')
