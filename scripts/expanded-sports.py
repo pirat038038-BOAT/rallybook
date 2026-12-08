@@ -130,9 +130,9 @@ def beta_volleyball_numbered_round(stage,league):
  if not isinstance(title,str) or title!=league or len(title)>200:return None
  found=re.findall(r'\bround\s+([1-9][0-9]{0,2})\b',title,re.I)
  if len(found)!=1:return None
- match=re.search(r'(?:\s[-–—:]\s|\s\()round\s+([1-9][0-9]{0,2})\)?\s*$',title,re.I)
- if not match or match[1]!=found[0]:return None
- return 'Round '+match[1]
+ match=re.search(r'(?:\s[-–—]\s|:\s+)round\s+([1-9][0-9]{0,2})\s*$|\s\(round\s+([1-9][0-9]{0,2})\)\s*$',title,re.I)
+ if not match or (match[1] or match[2])!=found[0]:return None
+ return 'Round '+found[0]
 
 def beta_normalize(game,stage,sport,checked):
  if game['sportId']!=SPORT_IDS[sport]:raise ValueError('Wrong sport')
