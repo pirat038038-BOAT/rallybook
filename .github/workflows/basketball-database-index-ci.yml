@@ -4,6 +4,7 @@ on:
     paths:
       - 'scripts/build-basketball-database.py'
       - 'scripts/archive-basketball-standings.py'
+      - 'scripts/archive-basketball-players.py'
       - 'scripts/test-basketball-database-index.py'
       - 'scripts/query-basketball-team-form.py'
       - 'scripts/basketball-field-recovery.py'
@@ -31,6 +32,8 @@ jobs:
         run: python scripts/test-basketball-database-index.py
       - name: Standings archive synthetic regression
         run: python scripts/archive-basketball-standings.py --self-test
+      - name: Player observation archive synthetic regression
+        run: python scripts/archive-basketball-players.py --self-test
       - name: Verify actual retained canonical boards
         shell: bash
         run: |
