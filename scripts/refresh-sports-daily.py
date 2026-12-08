@@ -1092,6 +1092,31 @@ def badminton_fallback_order(jobs,today,now,cooldown,history):
  ordered[pos:pos]=promote
  return ordered,{'active':True,'reason':'aiscore_access_denied','prioritizedDates':[j[4].isoformat() for j in promote],'policy':'reorder_existing_scores24_boards_only'}
 
+def basketball_beta_history_priority(jobs,today,folder):
+ # Reorder only existing basketball historical Betapilive slots within
+ # the recent two-day recovery window. Never displace another sport,
+ # today's board or an upcoming date, and never create a new request.
+ positions=[i for i,j in enumerate(jobs) if j[0]=='beta' and j[1]=='basketball' and 1<=(today-j[4]).days<=2]
+ gaps={}
+ for i in positions:
+  day=jobs[i][4];key=day.isoformat()
+  try:board=read(folder/(key+'.json.gz'))
+  except (OSError,ValueError,TypeError,EOFError):continue
+  if not isinstance(board,dict) or board.get('sport')!='basketball' or board.get('date')!=key or not isinstance(board.get('matches'),list):continue
+  rows=board['matches'];ids=collections.Counter(r.get('id') for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str))
+  count=0
+  for row in rows:
+   if not isinstance(row,dict) or row.get('provider')!='Betapilive' or row.get('date')!=key or not isinstance(row.get('id'),str) or ids[row['id']]!=1 or row.get('periodScoreConflict') or row.get('halfScoreConflict'):continue
+   score=BASKETBALL_FILL['final'](row)
+   if score is not None and BASKETBALL_FILL['periods'](row,score) is None:count+=1
+  gaps[day]=count
+ # Missing measurements must not be interpreted as zero gaps.
+ if len(gaps)!=len(positions):return list(jobs)
+ ordered=list(jobs)
+ preferred=sorted((jobs[i] for i in positions),key=lambda j:-gaps[j[4]])
+ for i,j in zip(positions,preferred):ordered[i]=j
+ return ordered
+
 def current_beta_wave(jobs,today,fetch,pool):
  # Complete each sport's current-day board (including follow-up pages)
  # before any other date can compete for the shared hourly Beta budget.
@@ -1135,6 +1160,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  except (OSError,ValueError,TypeError,AttributeError):pass
  jobs,football_sample_day=football_upcoming_jobs(jobs,today,ahead,now,state['sports'].get('football',{}).get('upcomingEspnObservations'),football_demand,football_missing_boards)
  jobs,badminton_sample_day=badminton_upcoming_jobs(jobs,today,ahead,now,state['sports'].get('badminton',{}).get('upcomingBoardObservations'),extended=True)
+ jobs=basketball_beta_history_priority(jobs,today,OUT/'basketball')
  # Reuse only the prior exact-sport/date board report as an ordering
  # hint; it does not authorize new calls or certify current page contents.
  beta_prior={}
