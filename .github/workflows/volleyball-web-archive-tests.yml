@@ -1,0 +1,23 @@
+name: Volleyball web and archive offline tests
+on:
+  pull_request:
+    paths:
+      - 'scripts/volleybox_database_v2.py'
+      - 'scripts/volleyball_*_v2.py'
+      - 'scripts/volleyball_*_v3.py'
+      - 'scripts/volleyball_database_center.py'
+      - 'scripts/test-volleyball-*-v3.py'
+      - '.github/workflows/volleyball-web-archive-tests.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 scripts/test-volleyball-web-center-v3.py
+          python3 scripts/test-volleyball-archive-import-v3.py
+          python3 scripts/test-volleyball-backup-v3.py
+          python3 scripts/test-volleyball-alerts-v3.py
