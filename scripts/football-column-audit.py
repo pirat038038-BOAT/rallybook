@@ -143,6 +143,57 @@ def type_recovery_preview(rows):
                 c[k+"Recovered"]+=1
     return {"mode":"read_only_candidate_preview","apiRequests":0,"byFixtureProvider":dict(sorted(totals.items()))}
 
+ROUND_CODES={"soccer/eng.1":"PL","soccer/eng.2":"ELC","soccer/esp.1":"PD","soccer/ger.1":"BL1","soccer/ita.1":"SA","soccer/fra.1":"FL1","soccer/ned.1":"DED","soccer/por.1":"PPL","soccer/bra.1":"BSA","soccer/uefa.champions":"CL","soccer/fifa.world":"WC","soccer/uefa.euro":"EC"}
+ROUND_LABEL=re.compile(r"(?:(?:Matchweek|League stage matchday|Group stage matchday) (?:[1-9]|[1-9][0-9]|100)|Round of (?:16|32)|Quarter-finals|Semi-finals|Final|Third place)")
+
+def round_recovery_preview(rows,doc,day,now):
+    """Read-only projection of exact Football-Data.org round evidence."""
+    import unicodedata
+    def name(v):
+        return " ".join(unicodedata.normalize("NFKC",v).casefold().split()) if text(v) else ""
+    def fresh(v):
+        t=stamp(v)
+        return bool(t and dt.timedelta(0)<=now-t<=dt.timedelta(days=1))
+    def key(r,code):
+        t=stamp(r.get("start"));a,b=name(r.get("a")),name(r.get("b"))
+        return (code,t,a,b) if code and t and t.astimezone(TZ).date().isoformat()==day and r.get("date")==day and a and b and a!=b else None
+    result={"mode":"read_only_candidate_preview","apiRequests":0,"sourceRows":0,"sourceRowsWithRound":0,"exactCandidates":0,"recoverableRounds":0,"reasons":{}}
+    if not isinstance(doc,dict) or doc.get("provider")!="Football-Data.org" or doc.get("enabled") is not True or not fresh(doc.get("checkedAt")) or not isinstance(doc.get("matches"),list) or not isinstance(doc.get("dateFrom"),str) or not isinstance(doc.get("dateTo"),str) or not doc["dateFrom"]<=day<=doc["dateTo"]:
+        result["status"]="unavailable_or_stale";return result
+    sources=collections.defaultdict(list);targets=collections.defaultdict(list)
+    reasons=collections.Counter()
+    source_ids=collections.Counter(q["sourceMatchId"] for q in doc["matches"] if isinstance(q,dict) and type(q.get("sourceMatchId")) is int)
+    canonical_ids=collections.Counter(r["id"] for r in rows if isinstance(r,dict) and text(r.get("id")))
+    for q in doc["matches"]:
+        if not isinstance(q,dict) or q.get("date")!=day:continue
+        result["sourceRows"]+=1
+        if isinstance(q.get("round"),str) and ROUND_LABEL.fullmatch(q["round"]):result["sourceRowsWithRound"]+=1
+        mid=q.get("sourceMatchId")
+        code=q.get("competitionCode")
+        k=key(q,code) if isinstance(code,str) and code in ROUND_CODES.values() else None
+        if not k or type(mid) is not int or mid<=0 or source_ids[mid]!=1 or q.get("source")!="https://www.football-data.org/" or not fresh(q.get("checkedAt")):continue
+        sources[k].append(q)
+    for r in rows:
+        if not isinstance(r,dict) or not text(r.get("id")) or canonical_ids[r["id"]]!=1 or r.get("sourceConflicts") or r.get("supplemental") or r.get("kickoffConfirmed") is False or r.get("gender") in ("women","mixed"):continue
+        codes={ROUND_CODES[c["feed"]] for c in seq(r.get("sourceContexts")) if isinstance(c,dict) and c.get("provider")=="ESPN" and c.get("tableEligible") is not False and isinstance(c.get("feed"),str) and c["feed"] in ROUND_CODES}
+        k=key(r,next(iter(codes))) if len(codes)==1 else None
+        if k:targets[k].append(r)
+    for k,group in targets.items():
+        if len(group)!=1 or len(sources[k])>1:
+            reasons["ambiguous_identity"]+=len(group);continue
+        r=group[0]
+        if text(r.get("round")):continue
+        if not sources[k]:
+            reasons["no_exact_source"]+=1;continue
+        result["exactCandidates"]+=1
+        q=sources[k][0]
+        if not isinstance(q.get("round"),str) or not ROUND_LABEL.fullmatch(q["round"]):
+            reasons["source_round_missing"]+=1;continue
+        result["recoverableRounds"]+=1
+    result["status"]="checked"
+    result["reasons"]=dict(reasons)
+    return result
+
 def read(p):
     return json.loads(gzip.decompress(p.read_bytes()))
 def main():
@@ -157,6 +208,11 @@ def main():
     report=measure(board["matches"],forms,day,dt.datetime.now(TZ))
     report["sourceAttemptedAt"]=board.get("attemptedAt")
     report["typeRecoveryPreview"]=type_recovery_preview(board["matches"])
+    fd=ROOT/"dist/football-data-matches.json"
+    try:
+        fd_doc=json.loads(fd.read_text(encoding="utf-8")) if fd.exists() else {}
+    except (OSError,ValueError):fd_doc={}
+    report["roundRecoveryPreview"]=round_recovery_preview(board["matches"],fd_doc,day,dt.datetime.now(TZ))
     if a.write:
         out=ROOT/"dist/sports-daily/football-column-coverage.json"
         tmp=out.with_suffix(".tmp")
