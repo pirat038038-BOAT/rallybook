@@ -134,6 +134,29 @@ def beta_volleyball_numbered_round(stage,league):
  if not match or (match[1] or match[2])!=found[0]:return None
  return 'Round '+found[0]
 
+def football_explicit_round(value,allow_suffix=False):
+ # Accept explicit round labels only; do not infer league tier or season.
+ if not isinstance(value,str) or len(value)>200:return None
+ v=value.strip()
+ if allow_suffix:
+  found=re.search(r'(?:\s[-–—]\s|:\s+)([^:]+)$|\s\(([^()]+)\)$',v)
+  if not found:return None
+  prefix=v[:found.start()]
+  if re.search(r'\b(?:round|matchweek|matchday|quarter.final|semi.final|finals?)\b',prefix,re.I):return None
+  v=(found[1] or found[2]).strip()
+ m=re.fullmatch(r'(round|matchweek|matchday|league stage matchday|group stage matchday)\s+([1-9][0-9]?)',v,re.I)
+ if m:return m[1].capitalize()+' '+m[2]
+ m=re.fullmatch(r'round of (16|32|64)',v,re.I)
+ if m:return 'Round of '+m[1]
+ return {'quarter-finals':'Quarter-finals','quarterfinals':'Quarter-finals','semi-finals':'Semi-finals','semifinals':'Semi-finals','final':'Final','third-place play-off':'Third-place play-off'}.get(v.casefold())
+
+def beta_football_round(game,stage,league):
+ title=stage.get('title')
+ if title!=league:return None
+ inner=game.get('stage')
+ if isinstance(inner,dict) and inner.get('title') and inner['title']!=title:return None
+ return football_explicit_round(title,allow_suffix=True)
+
 def beta_normalize(game,stage,sport,checked):
  if game['sportId']!=SPORT_IDS[sport]:raise ValueError('Wrong sport')
  a,b=game['home'],game['away']
@@ -152,6 +175,11 @@ def beta_normalize(game,stage,sport,checked):
   explicit=beta_volleyball_native_gender(a,b,league)
   if explicit:
    row['gender']=explicit;row['genderBasis']='both_explicit_native_team_gender_fields'
+ if sport=='football':
+  round_name=beta_football_round(game,stage,league)
+  if round_name:
+   row['round']=round_name
+   row['roundBasis']='explicit_native_stage_title_suffix'
  if sport=='volleyball':
   round_name=beta_volleyball_numbered_round(stage,league)
   if round_name:

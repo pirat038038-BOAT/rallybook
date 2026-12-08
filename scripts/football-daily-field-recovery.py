@@ -30,6 +30,7 @@ def eligible(r):
 def field_value(r,k):
     v=r.get(k)
     if not isinstance(v,str) or not v.strip():return None
+    if k=='round' and r.get('roundConflict'):return None
     if k=='time' and v!=instant(r['start']).astimezone(TZ).strftime('%H:%M'):return None
     if k=='gender' and v not in ('men','women','mixed'):return None
     if k=='discipline' and v!='teams':return None
@@ -51,6 +52,7 @@ def fill_prior(row,prior,now=None):
     if ids[0]==ids[1] or any(v.strip().lower() in ('','none','null','unknown','undefined','0','-1','-2') for v in ids) or ids!=[str(prior.get(k)) for k in ('aId','bId')]:return
     if not eligible(row) or not eligible(prior) or key(row)!=key(prior) or row['id']!=prior['id'] or row['provider']!=prior['provider'] or not compatible(row,prior):return
     for k in FIELDS:
+        if k=='round' and (row.get('roundConflict') or prior.get('roundConflict')):continue
         v=field_value(prior,k)
         if row.get(k) or not v:continue
         evidence=(prior.get('fieldEvidence') or {}).get(k) or proof(prior,k)
@@ -74,6 +76,7 @@ def recover(rows,now=None):
         if any(not compatible(a,b) for a in originals for b in originals):continue
         for i,target in group:
             for k in FIELDS:
+                if k=='round' and target.get('roundConflict'):continue
                 if target.get(k):continue
                 sources=[(r,field_value(r,k),proof(r,k)) for r in originals if r['provider']!=target['provider']]
                 sources=[(r,v,p) for r,v,p in sources if v and p and instant(p['checkedAt'])<=now]

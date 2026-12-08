@@ -272,7 +272,15 @@ def normalize(event,sport,label,checked,feed=None,league_meta=None):
  details={}
  if sport=='football':details['matchMetadata']=football_match_metadata(event,competition,home,away,source,checked)
  series=competition.get('series') or {}
- if isinstance(series,dict) and isinstance(series.get('title'),str):details['round']=series['title']
+ if sport=='football':
+  # Series title may be a matchup or aggregate description, not a round.
+  explicit=EXPANDED['football_explicit_round'](series.get('title')) if isinstance(series,dict) else None
+  note=EXPANDED['football_explicit_round'](competition.get('altGameNote'),allow_suffix=True)
+  if explicit and note and explicit!=note:details['roundConflict']=True
+  elif explicit or note:
+   details['round']=explicit or note
+   details['roundBasis']='explicit_espn_series_title' if explicit else 'explicit_espn_competition_note_suffix'
+ elif isinstance(series,dict) and isinstance(series.get('title'),str):details['round']=series['title']
  if competition.get('endDateActual'):details['endTime']=competition['endDateActual']
  if sport=='football' and type(competition.get('timeValid')) is bool:details['kickoffConfirmed']=competition['timeValid']
  row={**details,'id':'espn-'+sport+'-'+event['id'],'date':start.date().isoformat(),'time':start.strftime('%H:%M') if competition.get('timeValid',True) else None,'start':stamp,'a':home['team']['displayName'],'b':away['team']['displayName'],'aId':home['id'],'bId':away['id'],'competition':league,'countryBasis':'venue','country':competition.get('venue',{}).get('address',{}).get('country') or event.get('venue',{}).get('address',{}).get('country') or '', 'gender':'women' if re.search(r'women|NCAAW|หญิง|Liga F|Vrouwen|Première Ligue',league,re.I) else 'men' if re.search(r"men['’]s|NCAAM|ชาย|National Basketball Association",league,re.I) else '', 'status':status,'statusDetail':competition.get('status',{}).get('type',{}).get('detail',''),'score':scores,'winner':winner,'periodScores':[[p.get('displayValue',p.get('value')) for p in team.get('linescores',[])] for team in (home,away)],'prices':[None,None],'source':next((l['href'] for l in event.get('links',[]) if l.get('href','').startswith('https://www.espn.com/')),'https://www.espn.com/'),'provider':'ESPN','checkedAt':checked,'sourceContexts':contexts,'priceQuotes':CONTEXT['espn_quotes'](competition,source,checked,sport)}
