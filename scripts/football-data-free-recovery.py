@@ -94,6 +94,20 @@ def fixture_round(m):
     matchday=m.get('matchday')
     return f'{prefix} {matchday}' if prefix and integer(matchday,1,100) else None
 
+def regulation_halves(m,final,checked,kickoff):
+    # Football-Data.org explicitly distinguishes regulation from extra time.
+    # No half inference for awarded or penalty-decided matches.
+    if m.get('status')!='FINISHED' or not all(integer(x,0,100) for x in final):return None
+    s=m.get('score')
+    if not isinstance(s,dict) or s.get('duration')!='REGULAR':return None
+    ht=s.get('halfTime')
+    if not isinstance(ht,dict):return None
+    first=[ht.get('home'),ht.get('away')]
+    if not all(integer(x,0,100) for x in first) or any(a>b for a,b in zip(first,final)):return None
+    elapsed=age(checked,kickoff)
+    if elapsed is None or elapsed>0:return None
+    return {'firstHalf':first,'secondHalf':[b-a for a,b in zip(first,final)],'final':final,'basis':'Football-Data.org explicit halfTime and REGULAR fullTime','checkedAt':checked}
+
 def normalize_matches(payload,today,stamp):
     if not isinstance(payload,dict) or not isinstance(payload.get('matches'),list):return None
     rows=[];seen=set();ids=collections.Counter(m.get('id') for m in payload['matches'] if isinstance(m,dict) and type(m.get('id')) is int)
@@ -116,7 +130,8 @@ def normalize_matches(payload,today,stamp):
         pair=[score.get('home'),score.get('away')] if status=='FINISHED' else [None,None]
         if not all(integer(x,0,100) for x in pair):pair=[None,None]
         seen.add(mid)
-        rows.append({'sourceMatchId':mid,'date':local.date().isoformat(),'time':local.strftime('%H:%M'),'start':kick.isoformat(),'competition':c['name'],'competitionCode':code,'round':fixture_round(m),'a':home['name'],'b':away['name'],'status':status,'score':pair,'source':'https://www.football-data.org/','checkedAt':stamp})
+        halves=regulation_halves(m,pair,stamp,kick)
+        rows.append({'sourceMatchId':mid,'date':local.date().isoformat(),'time':local.strftime('%H:%M'),'start':kick.isoformat(),'competition':c['name'],'competitionCode':code,'round':fixture_round(m),'a':home['name'],'b':away['name'],'status':status,'score':pair,'regulationHalves':halves,'source':'https://www.football-data.org/','checkedAt':stamp})
     return rows
 
 def refresh_match_feed(token,state,now,today):

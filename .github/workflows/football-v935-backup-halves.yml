@@ -1,0 +1,20 @@
+name: Football V9.35 backup halves
+on:
+  pull_request:
+    paths:
+      - 'scripts/football-data-free-recovery.py'
+      - 'dist/sports-daily.js'
+      - 'scripts/check-football-v935-backup-halves.py'
+      - '.github/workflows/football-v935-backup-halves.yml'
+permissions:
+  contents: read
+jobs:
+  offline-halves:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/check-football-v935-backup-halves.py
+      - run: node --check dist/sports-daily.js
