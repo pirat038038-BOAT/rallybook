@@ -20,6 +20,15 @@ result=F['previous_ranks'](row,{key:dict(table,teams={'1':[[2,'A'],[3,'B']],'2':
 assert result[0] is None and result[1]['rank']==4
 bound=dict(row,sourceContexts=[{'tableKey':key,'teamIds':['1','2']}])
 assert 'basis' not in F['previous_ranks'](bound,prior)[0]
+# A direct source context must meet the same season safeguards as fallback.
+direct=dict(bound,standings=[])
+assert [r['rank'] for r in F['previous_ranks'](direct,prior)]==[2,4]
+for change in ({'sourceConflicts':True},{'gender':'men'},{'discipline':'beach'},{'date':'2027-12-08'},{'sourceContexts':[{'tableKey':key,'teamIds':['1','1']}]},{'sourceContexts':[{'tableKey':key,'teamIds':['1']}]},):
+    assert F['previous_ranks'](dict(direct,**change),prior)==[None,None]
+for change in ({'currentSeason':True,'fixtureYears':['2026']},{'end':'2025-12-31','checkedAt':'2025-12-01T00:00:00Z'},{'source':url},{'season':'2024'}):
+    assert F['previous_ranks'](direct,{key:dict(table,**change)})==[None,None]
+bad=F['previous_ranks'](direct,{key:dict(table,teams={'1':[[0,'A']],'2':[[4,'B']]})})
+assert bad[0] is None and bad[1]['rank']==4
 # Retained snapshots: quantify potential improvement without changing data.
 import gzip,json
 cache=ROOT/'data/previous-league-tables.json.gz'
@@ -28,13 +37,15 @@ if cache.exists():
     p=ROOT/'dist/sports-daily/volleyball/2026-12-08.json.gz'
     if p.exists():
         rows=json.loads(gzip.decompress(p.read_bytes()))['matches']
-        before=after=0
+        before=after=rejected=added=0
         for r in rows:
             baseline=F['previous_ranks'](dict(r,id='baseline'),previous)
             proposed=F['previous_ranks'](r,previous)
             for old,new in zip(baseline,proposed):
-                if old is not None:assert old==new
+                if old is not None and new is None:rejected+=1
+                if old is None and new is not None:added+=1
+                if old is not None and new is not None:assert old==new
             before+=sum(x is not None for x in baseline)
             after+=sum(x is not None for x in proposed)
-        print('VOLLEYBALL_PREVIOUS_RANK_PREVIEW '+json.dumps({'matches':len(rows),'baselineSides':before,'proposedSides':after,'additionalSides':after-before}))
+        print('VOLLEYBALL_PREVIOUS_RANK_PREVIEW '+json.dumps({'matches':len(rows),'baselineSides':before,'proposedSides':after,'additionalSides':added,'rejectedSides':rejected}))
 print('PASS NCAA volleyball previous rank scope, season and exact participant pair')
