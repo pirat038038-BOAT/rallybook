@@ -27,6 +27,10 @@ def url(value):
 def text(v,limit=200):
     return isinstance(v,str) and v==v.strip() and 0<len(v)<=limit and not REC["missing"](v) and not re.search(r"[\x00-\x1f<>]",v)
 
+def valid_id(v):
+    if type(v) is int:return v>0
+    return text(v) and v.casefold() not in ("0","bye","tba") and (not re.fullmatch(r"[-+]?[0-9]+",v) or re.fullmatch(r"[1-9][0-9]*",v) is not None)
+
 def stamp(value):
     return REC["timestamp"](value)
 
@@ -58,7 +62,9 @@ def apply(document,manifest,now,*,dry_run=True):
         binding=item["binding"];row=lookup.get(binding["id"])
         if not row or any(k not in binding or REC["missing"](row.get(k)) or binding[k]!=row.get(k) for k in BIND):
             rejected["identity_mismatch"]+=1;continue
-        if row.get("sourceConflicts") or row.get("kickoffConfirmed") is False or row.get("status") not in ("scheduled","live","completed"):
+        if not all(valid_id(row.get(k)) for k in ("aId","bId")) or str(row["aId"])==str(row["bId"]) or not all(text(row.get(k)) for k in ("a","b","competition","country","provider")) or row["a"].casefold()==row["b"].casefold():
+            rejected["identity_mismatch"]+=1;continue
+        if row.get("sourceConflicts") or row.get("kickoffConfirmed") is False or row.get("timeValid") is False or row.get("status") not in ("scheduled","live","completed"):
             rejected["disputed_fixture"]+=1;continue
         kickoff=stamp(row.get("start"));observed=stamp(item.get("observedAt"))
         if not kickoff or not observed or not granted<=observed<=now or row["date"]!=document.get("date") or kickoff.astimezone(TZ).date().isoformat()!=row["date"] or stamp(item.get("start"))!=kickoff:
@@ -105,3 +111,30 @@ def apply(document,manifest,now,*,dry_run=True):
     # No change to caller's input, even when dry_run=False; caller owns
     # any separately authorized storage/publishing operation.
     return (document if dry_run else result),{"dryRun":dry_run,"matchedInput":len(items),"filledFields":dict(filled),"rejected":dict(rejected),"publicationAuthorized":grant.get("redistribution") is True}
+
+
+def main():
+    import argparse
+    import gzip
+    import json
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("snapshot",type=Path)
+    p.add_argument("manifest",type=Path)
+    p.add_argument("--output-private",type=Path,help="Write a NEW local snapshot only; otherwise dry-run.")
+    a=p.parse_args()
+    def read(path):
+        opener=gzip.open if path.suffix==".gz" else open
+        with opener(path,"rb") as f:raw=f.read(32*1024*1024+1)
+        if len(raw)>32*1024*1024:raise ValueError("Input too large")
+        return json.loads(raw)
+    out,report=apply(read(a.snapshot),read(a.manifest),dt.datetime.now(dt.timezone.utc),dry_run=a.output_private is None)
+    if a.output_private:
+        # Never overwrite an archive, follow a destination symlink or write
+        # into the repository. No production or public publishing path.
+        root=Path(__file__).resolve().parents[1]
+        if a.output_private.resolve().is_relative_to(root):raise ValueError("Private output must be outside repository")
+        raw=json.dumps(out,ensure_ascii=False,allow_nan=False).encode()
+        with a.output_private.open("xb") as f:f.write(raw)
+    print(json.dumps(report,ensure_ascii=False))
+
+if __name__=="__main__":main()
