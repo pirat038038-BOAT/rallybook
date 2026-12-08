@@ -634,6 +634,18 @@ assert len(proof)==2 and all(len(side)==2 for side in proof)
 assert len({p['profileUrl'] for side in proof for p in side})==4
 assert all(p['fullName'] and p['profileUrl'].startswith('https://www.tennisexplorer.com/player/') for side in proof for p in side)
 assert review['rows'][0]['sourceMemberIdentityVerified'] is False
+cross=review['rows'][0]['memberCrossReference']
+assert cross['status']=='unique_review_assignment' and cross['assignmentCount']==1
+assert cross['verified'] is False and cross['assignment']['reversed'] is False
+assert {p['sourceName']:p['profileUrl'].split('/')[-2] for p in cross['assignment']['members']}=={'One':'one','Two':'two','Three':'three','Four':'four'}
+assert review['memberCrossReferenceCounts']=={'unique_review_assignment':1}
+reverse_item=dict(item,home='Four/Three',away='Two/One')
+reverse_review=fields['doubles_source_review_queue'](fixture,dict(cat,sourceCatalog=[reverse_item]))
+reverse_cross=reverse_review['rows'][0]['memberCrossReference']
+assert reverse_cross['assignment']['reversed'] is True
+assert [p['canonicalSide'] for p in reverse_cross['assignment']['members']]==['B','B','A','A']
+assert reverse_cross['verified'] is False
+assert fixture==before
 competing=dict(item,sourceMatchId=str(int(item['sourceMatchId'])+1))
 competing_review=fields['doubles_source_review_queue'](fixture,dict(cat,sourceCatalog=[item,competing]))
 assert competing_review['byReason']=={'multiple_source_claims':2}
