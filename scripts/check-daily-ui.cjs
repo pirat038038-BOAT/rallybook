@@ -148,7 +148,7 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  const conflict=api.levelTournamentDetailsHTML([...rows,{id:'te-5',event:{...e,prize:25000,currency:'EUR'},prices:[]}],'ITF W15');
  assert(conflict.includes('ข้อมูลเงินรางวัลขัดแย้ง')&&conflict.includes('EUR 25,000'));
  const indoors=api.levelTournamentDetailsHTML([{event:{...e,venue:'I',surfaceSource:null},prices:[]}],'ITF W15');
- assert(indoors.includes('ยังไม่ยืนยันพื้นสนาม')&&indoors.includes('ในร่ม')&&!indoors.includes('ฮาร์ดคอร์ต'));
+ assert(indoors.includes('ยังไม่ยืนยันพื้นสนาม')&&indoors.includes('ในร่ม')&&!indoors.slice(indoors.indexOf('<tbody>')).includes('ฮาร์ดคอร์ต'));
  assert.equal(Object.fromEntries(api.dailyLevelSummary(rows))['ITF W15'].priced,1);
  console.log('PASS: level drilldown shows distinct tournament, actual prize and surface, unknown/conflicting evidence, escaped titles and consistent price counts');
 }
@@ -168,4 +168,51 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  const render=api.renderLevelSummary.toString();
  assert(render.includes('selectedEvents=eventKey?new Set([eventKey]):null')&&render.includes("choose('','ทุกระดับ')"));
  console.log('PASS: tournament detail totals, formats, Thai time range, excluded cancelled kickoff and reset navigation');
+}
+
+{
+ const e={url:'https://www.tennisexplorer.com/proof/2026/wta-women/',title:'Proof W15',level:'ITF W15',gender:'women',prize:15000,currency:'USD',surface:'HARD',prizeSource:'https://example.test/purse?x=1&y=2',surfaceSource:'https://example.test/hard'};
+ const rows=[{id:'te-200',event:e,prices:[]},{id:'te-201',event:e,prices:[]},{id:'te-202',event:{...e,surface:'CLAY',surfaceSource:'https://example.test/clay'},prices:[]},{id:'te-203',event:{...e,surface:'GRASS',surfaceSource:'javascript:alert(1)',prizeSource:'javascript:alert(2)'},prices:[]}];
+ const g=api.levelTournamentDetails(rows,'ITF W15')[0];
+ assert.equal(g.surfaces.get('HARD'),2);assert.equal(g.surfaces.get('CLAY'),1);assert.equal(g.prizeSources.values().next().value.size,1);
+ const html=api.levelTournamentDetailsHTML(rows,'ITF W15');
+ for(const label of ['ฮาร์ดคอร์ต (พื้นแข็ง)','(2 แมตช์)','คอร์ตดิน','คอร์ตหญ้า','https://example.test/purse?x=1&amp;y=2','https://example.test/hard','https://example.test/clay','rel="noopener noreferrer"'])assert(html.includes(label),label);
+ assert(!html.includes('javascript:'));
+ assert.equal((html.match(/href="https:\/\/example.test\/purse/g)||[]).length,1);
+ assert.equal((html.match(/href="https:\/\/example.test\/hard/g)||[]).length,1);
+ console.log('PASS: separate court counts, original prize/court source links, deduplicated evidence and unsafe link rejection');
+}
+
+
+{
+ const base={level:'ITF W15',gender:'women',prize:15000,currency:'USD'};
+ const rows=[{id:'te-300',event:{...base,url:'https://example.test/a',title:'A W15',surface:'HARD'},prices:[1.8,2.1]},
+ {id:'te-301',event:{...base,url:'https://example.test/a',title:'A W15',surface:'CLAY'},prices:[]},
+ {id:'te-302',event:{...base,url:'https://example.test/b',title:'B W15',surface:'GRASS'},prices:[]},
+ {id:'te-303',event:{...base,url:'https://example.test/c',title:'C W15'},prices:[]}];
+ const hard=api.levelTournamentDetailsHTML(rows,'ITF W15','HARD');
+ assert(hard.includes('A W15')&&!hard.includes('B W15')&&!hard.includes('C W15'));
+ assert(hard.includes('แสดง 1/3 ทัวร์นาเมนต์')&&hard.includes('จำนวนแมตช์รวมทั้งทัวร์นาเมนต์')&&hard.includes('value="HARD" selected'));
+ assert(hard.includes('50.00%')&&hard.includes('คอร์ตดิน'));
+ const unknown=api.levelTournamentDetailsHTML(rows,'ITF W15','UNKNOWN');
+ assert(unknown.includes('C W15')&&!unknown.includes('A W15')&&!unknown.includes('B W15'));
+ const empty=api.levelTournamentDetailsHTML(rows,'ITF W15','CARPET');
+ assert(empty.includes('แสดง 0/3 ทัวร์นาเมนต์')&&!empty.includes('NaN'));
+ const all=api.levelTournamentDetailsHTML(rows,'ITF W15');
+ assert(all.includes('แสดง 3/3 ทัวร์นาเมนต์')&&all.includes('A W15')&&all.includes('B W15')&&all.includes('C W15'));
+ assert(api.renderLevelSummary.toString().includes('surfaceFilters.get(v)'));
+ console.log('PASS: tournament surface filter, multi-surface inclusion, unknown surface, empty result and full tournament totals');
+}
+
+{
+ const base={level:'ITF W15',gender:'women',surface:'HARD'};
+ const rows=[['Small USD',15000,'USD'],['Large USD',40000,'USD'],['Small EUR',10000,'EUR'],['Large EUR',30000,'EUR'],['Missing Prize',null,null],['Conflict Prize',15000,'USD'],['Conflict Prize',25000,'USD']].map(([title,prize,currency],i)=>({id:'sort-'+i,event:{...base,title,url:'https://example.test/'+encodeURIComponent(title),prize,currency},prices:[]}));
+ const desc=api.levelTournamentDetailsHTML(rows,'ITF W15','HARD','prize-desc');
+ const asc=api.levelTournamentDetailsHTML(rows,'ITF W15','HARD','prize-asc');
+ assert(desc.indexOf('Large USD')<desc.indexOf('Small USD')&&desc.indexOf('Large EUR')<desc.indexOf('Small EUR'));
+ assert(asc.indexOf('Small USD')<asc.indexOf('Large USD')&&asc.indexOf('Small EUR')<asc.indexOf('Large EUR'));
+ assert(desc.indexOf('Small USD')<desc.indexOf('Missing Prize')&&desc.indexOf('Small USD')<desc.indexOf('Conflict Prize'));
+ assert(desc.includes('value="prize-desc" selected')&&desc.includes('เรียงแยกตามสกุลเงิน'));
+ assert(api.renderLevelSummary.toString().includes('prizeSorts.get(v)'));
+ console.log('PASS: prize order within currency, unknown and conflicting values last, combined surface filter');
 }
