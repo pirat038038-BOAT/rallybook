@@ -186,6 +186,19 @@ def basketball_retry_target(links,cursor,day,gap_weights,priority,stamp):
  key,params,_=choose_target(candidates,'basketball',{},day,gap_weights=gap_weights)
  return key,params,seen
 
+def volleyball_archive_refresh_scope(pairs,stamp):
+ # Only independently verified complete archive pairs enter here. A pair
+ # nearing expiry remains valid for display but no longer blocks a retry.
+ covered=set();expiring=set()
+ for mid,q in pairs.items():
+  try:t=dt.datetime.fromisoformat(q['checkedAt'].replace('Z','+00:00'))
+  except (KeyError,TypeError,ValueError,AttributeError):continue
+  if t.tzinfo is None:continue
+  age=(stamp-t).total_seconds()
+  if 0<=age<=2700:covered.add(mid)
+  elif 2700<age<=3600:expiring.add(mid)
+ return covered,expiring
+
 def volleyball_retry_target(links,cursor,day,covered_ids):
  # Keep the existing free quota and rotation; prioritize verified kickoff.
  covered=set(covered_ids)
@@ -459,7 +472,10 @@ def collect_import(sport,stamp):
   if sport=='volleyball':
    sync=runpy.run_path(str(ROOT/'scripts/sync-volleyball-daily-odds.py'))
    archive=M['read'](D/'odds-history'/sport/(local+'.json.gz'),{'records':[]})
-   covered=set(sync['pairs'](primary,archive['records'],now()))
+   measured=now()
+   covered,expiring=volleyball_archive_refresh_scope(sync['pairs'](primary,archive['records'],measured),measured)
+   report['nearExpiryMappedUpcoming']=sum(pair[1].get('id') in expiring for pair in links.values())
+   report['archiveRefreshPriorityMinutes']=45
    odds_state=read(VOLLEYBALL_ODDS_COOLDOWN,{})
    before=len(links)
    links=available_volleyball_odds_links(links,odds_state,now())
