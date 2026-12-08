@@ -1548,3 +1548,56 @@ assert second['groupKey']=='a' and second['matches']==2 and second['coveragePct'
 assert second['priceGapMatchIds']==['te-1002'] and second['reviewMatchIds']==['te-1002']
 assert fields['tournament_recovery_priority']({'matches':[]},{})['groups']==[]
 print('PASS: tournament recovery priority, distinct registry keys, missing-field counts, target gaps and duplicate quarantine.')
+
+# The comparable population must be the same eligible IDs, not the whole after snapshot.
+def monitor_col(eligible,known):
+    return {'eligibleMatchIds':eligible,'missingMatchIds':sorted(set(eligible)-set(known))}
+before={'columns':{'priceA':monitor_col(['a','b','c','d'],['a','b','d']),
+                   'priceB':monitor_col(['a','b','c','d'],['a','c','d']),
+                   'winner':monitor_col(['a','c'],['a'])}}
+after={'columns':{'priceA':monitor_col(['a','b','c','e'],['a','b','c','e']),
+                  'priceB':monitor_col(['a','b','c','e'],['b','c','e']),
+                  'winner':monitor_col(['a','b','c'],['a','b','c'])}}
+monitor=fields['recovery_monitor'](before,after)
+pair=monitor['pricePair']
+assert pair['commonEligible']==3 and pair['beforeKnown']==1 and pair['afterKnown']==2
+assert pair['beforePct']==33.33 and pair['afterPct']==66.67 and pair['deltaPp']==33.33
+assert pair['recovered']==2 and pair['regressed']==1 and pair['stillMissing']==0
+assert pair['beforeGap']==2 and pair['afterGap']==1 and pair['targetPairs']==3
+assert pair['newlyEligible']==1 and pair['noLongerEligible']==1
+assert monitor['columns']['winner']['commonEligible']==2
+assert monitor['columns']['winner']['deltaPp']==50
+assert monitor['columns']['winner']['newlyEligible']==1
+assert monitor['allFields']['commonEligible']==8
+assert monitor['allFields']['beforeKnown']==5 and monitor['allFields']['afterKnown']==7
+assert monitor['allFields']['deltaPp']==25
+empty={'columns':{k:monitor_col([],[]) for k in before['columns']}}
+assert fields['recovery_monitor'](empty,empty)['pricePair']['deltaPp'] is None
+assert fields['recovery_monitor'](empty,empty)['pricePair']['afterGap'] is None
+assert fields['recovery_monitor'](before,empty)['allFields']['afterPct'] is None
+print('PASS: common eligible recovery coverage, pair gains/losses, target gaps, denominator changes and empty cohorts.')
+# Repeated gaps require distinct observed fixture snapshots, not reruns of one archive.
+gap=fields['persistent_gap_audit']
+day='2026-12-08'
+def snapshot(eligible,missing):
+    return {'columns':{'priceA':{'eligibleMatchIds':eligible,'missingMatchIds':missing},
+                       'rankA':{'eligibleMatchIds':eligible,'missingMatchIds':['te-1'] if 'te-1' in eligible else []}}}
+t1='2026-12-08T08:00:00+07:00';t2='2026-12-08T09:00:00+07:00';t3='2026-12-08T10:00:00+07:00';t4='2026-12-08T11:00:00+07:00'
+s=snapshot(['te-1','te-2','te-3'],['te-1','te-2','te-3'])
+first=gap(day,s,None,t1,t1)
+assert first['missingFields']==4 and first['repeatedFields']==0
+same=gap(day,s,first,t2,t1)
+assert same['previousComparable'] and not same['distinctSnapshot'] and same['repeatedFields']==0
+second=gap(day,s,same,t3,t3)
+assert second['repeatedFields']==4 and second['repeatedMatches']==3 and second['repeatedByColumn']=={'priceA':3,'rankA':1}
+assert all(r['observations']==2 and r['firstObservedAt']==t1 for r in second['items'])
+third=gap(day,snapshot(['te-1','te-2','te-4'],['te-2','te-4']),second,t4,t4)
+assert third['repeatedFields']==2 and third['repeatedMatches']==2
+assert third['resolvedSincePrevious']==[{'matchId':'te-1','column':'priceA'}]
+assert third['noLongerEligible']==[{'matchId':'te-3','column':'priceA'}]
+assert next(r for r in third['items'] if r['matchId']=='te-4')['observations']==1
+assert not gap('2026-12-09',s,third,t4,t4)['previousComparable']
+assert gap(day,s,third,t4,t1)['repeatedFields']==0
+assert gap(day,s,third,t4,None)['repeatedFields']==0
+assert gap(day,{'columns':{}},None,t1,t1)['missingFields']==0
+print('PASS: persistent gaps, repeated snapshot guard, resolved vs ineligible, date boundaries and invalid prior state.')
