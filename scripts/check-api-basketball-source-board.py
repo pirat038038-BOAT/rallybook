@@ -475,6 +475,13 @@ class SourceBoard(unittest.TestCase):
    expected={'recovered_field_integrity_review|'+DAY,'collector_failed|collector','canonical_readback_failed|collector:sourceBoard'}
    self.assertEqual(set(first['newAlertKeys']),expected)
    self.assertEqual(set(first['activeAlerts']),expected)
+   public=B['M']['read'](d/'basketball-api'/'recovery-health.json.gz',{})
+   self.assertEqual(public['activeAlertCount'],3)
+   self.assertEqual(public['days'][-1]['reviewFields'],1)
+   self.assertEqual(set(public),{'schema','sport','checkedAt','lastStoredSourceObservationAt','activeAlertCount','newAlertCount','days','scope'})
+   self.assertNotIn('canonicalId',str(public))
+   self.assertNotIn('sourceMatchId',str(public))
+   self.assertNotIn('collector_failed',str(public))
    now+=dt.timedelta(minutes=1)
    self.assertEqual(monitor(root,now,False)['newAlertKeys'],[])
    # A private probe never produces a provider failure warning.
