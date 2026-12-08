@@ -158,6 +158,49 @@ def domestic_standings(row,tables):
         candidates.append(([a,b],{'provider':'ESPN','tableKey':key,'teamIds':[a['teamId'],b['teamId']],'leagueName':table.get('leagueName'),'source':source}))
     return candidates[0] if len(candidates)==1 else None
 
+# Reviewed explicit senior men's domestic league names, separate from the
+# standings mappings: classification alone does not authorize a table join.
+GENDER_DOMESTIC={**DOMESTIC_TABLES,
+    ('England','England. Premier League'):'eng.1',
+    ('England','England. Championship'):'eng.2',
+    ('England','England. League One'):'eng.3',
+    ('England','England. League Two'):'eng.4',
+    ('Portugal','Portugal. Primeira Liga'):'por.1',
+    ('Netherlands','Netherlands. Eredivisie'):'ned.1',
+    ('France','France. Ligue 2'):'fra.2',
+    ('Germany','Germany. 2. Bundesliga'):'ger.2',
+}
+# ESPN's all-sport board can contain an odds-derived league slug.
+# Require an independently explicit, reviewed league title AND matching
+# ordered event context. Do not infer gender from the slug alone.
+ESPN_GENDER_TITLES={
+    'eng.1':{'English Premier League'},'eng.2':{'English League Championship'},
+    'eng.3':{'English League One'},'eng.4':{'English League Two'},
+    'esp.1':{'Spanish LALIGA','Spanish La Liga'},'esp.2':{'Spanish LALIGA 2','Spanish Segunda División'},
+    'ita.1':{'Italian Serie A'},'ita.2':{'Italian Serie B'},
+    'ger.1':{'German Bundesliga'},'ger.2':{'German 2. Bundesliga'},
+    'fra.1':{'French Ligue 1'},'fra.2':{'French Ligue 2'},
+    'ned.1':{'Dutch Eredivisie'},'ned.2':{'Dutch Keuken Kampioen Divisie'},
+    'por.1':{'Portuguese Primeira Liga'},
+}
+def gender_scope(row,ids):
+    if row.get('provider')=='Betapilive' and row.get('countryBasis')=='league':
+        return GENDER_DOMESTIC.get((row.get('country'),row.get('competition')))
+    if row.get('provider')!='ESPN' or not re.fullmatch(r'espn-football-[1-9][0-9]*',row['id']) or not str(row.get('source','')).startswith('https://www.espn.com/'):return None
+    contexts=row.get('sourceContexts')
+    if not isinstance(contexts,list) or not contexts:return None
+    codes=set()
+    for c in contexts:
+        if not isinstance(c,dict) or c.get('provider')!='ESPN' or c.get('tableEligible') is False:return None
+        code=c.get('leagueSlug');year=c.get('seasonYear')
+        if not isinstance(code,str) or code not in ESPN_GENDER_TITLES or type(year) is not int or not 1900<=year<=2100:return None
+        if c.get('feed')!='soccer/'+code or c.get('tableKey')!=f'ESPN|soccer/{code}|{year}' or c.get('teamIds')!=[str(v) for v in ids] or c.get('source')!=row.get('source'):return None
+        # leagueName may be the generic all-board title. The canonical
+        # competition must itself explicitly name this domestic competition.
+        if row.get('competition') not in ESPN_GENDER_TITLES[code]:return None
+        codes.add(code)
+    return next(iter(codes)) if len(codes)==1 else None
+
 # Apply only reviewed exact provider competition identities, not name guesses.
 def recover_verified_competition_type(row,now=None):
     if not isinstance(row,dict) or not eligible(row) or pending_espn_fixture(row) or row.get('supplemental'):return 0
@@ -176,10 +219,7 @@ def recover_verified_competition_type(row,now=None):
             row.setdefault('fieldEvidence',{})['discipline']={**p,'basis':'verified football fixture with distinct team IDs'}
             n+=1
     if row.get('gender') or row.get('discipline')!='teams':return n
-    # Betapilive mappings already used by the domestic table recovery.
-    # ESPN league context alone is insufficient: the slug may originate from an odds tracking tag.
-    if row.get('provider')!='Betapilive' or row.get('countryBasis')!='league':return n
-    code=DOMESTIC_TABLES.get((row.get('country'),row.get('competition')))
+    code=gender_scope(row,ids)
     labels=' '.join(str(row.get(k) or '') for k in ('competition','a','b'))
     if not code or re.search(r"\b(?:women(?:s)?|female|ladies|mixed|girls|u[ -]?\d{2}|youth|reserve(?:s)?)\b|\(w\)",labels,re.I):return n
     p=proof(row,'gender')
