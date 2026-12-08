@@ -108,6 +108,20 @@ def reviewed_league_gender(row,start):
     if row['a'].strip().casefold()==row['b'].strip().casefold():return None
     return {'gender':'men','source':'https://www.volleyballworld.com/volleyball/competitions/superlega/schedule','season':'2026/27','basis':'reviewed_exact_italian_superlega_competition_scope'}
 
+def reviewed_india_gender(row,start):
+    # Official PVL identifies this as the men's indoor league. Require exact
+    # Season 5 franchise names and provider competition scope, not a generic
+    # inference from "Prime" or from an absent women's marker.
+    day=start.astimezone(TZ).date().isoformat()
+    if not '2026-11-30'<=day<='2026-12-23':return None
+    if row.get('provider')!='Betapilive' or row.get('country')!='India' or row.get('countryBasis')!='league' or row.get('discipline') not in ('teams','indoor') or row.get('competition')!='Indian Championship. Prime league':return None
+    source=row.get('source','');mid=row.get('id','')
+    if not isinstance(source,str) or not source.startswith('https://stats.betapilive.com/volleyball/match/') or not isinstance(mid,str) or not mid.startswith('betapilive-volleyball-'):return None
+    teams={'bengaluru torpedoes','calicut heroes','ahmedabad defenders','chennai blitz','mumbai meteors','goa guardians','telugu black hawks','delhi toofans','kolkata thunderbolts','kochi blue spikers'}
+    names=[row.get(k) for k in ('a','b')]
+    if not all(isinstance(n,str) and n.strip().casefold() in teams for n in names) or names[0].strip().casefold()==names[1].strip().casefold():return None
+    return {'gender':'men','source':'https://www.primevolleyballleague.com/about','season':'2026 Season 5','basis':'reviewed_exact_india_prime_mens_league_scope','providerCompetitionSource':'https://www.primevolleyballleague.com/schedule'}
+
 def recover(doc,now):
     counts=Counter();rows=doc['matches'];ids=Counter(r['id'] for r in rows)
     for r in rows:
@@ -148,7 +162,7 @@ def recover(doc,now):
             if words<=({'women','female'} if ga=='women' else {'men','male'}):
                 fill('gender',ga,'both_explicit_source_team_gender_suffixes')
         if missing(r.get('gender')):
-            reviewed=reviewed_league_gender(r,start) or reviewed_poland_gender(r,start) or reviewed_germany_gender(r,start)
+            reviewed=reviewed_league_gender(r,start) or reviewed_poland_gender(r,start) or reviewed_germany_gender(r,start) or reviewed_india_gender(r,start)
             if reviewed and fill('gender',reviewed['gender'],reviewed['basis']):
                 r['fieldEvidence']['gender'].update(reviewedCompetitionSource=reviewed['source'],reviewedSeason=reviewed['season'])
                 if reviewed.get('providerCompetitionSource'):r['fieldEvidence']['gender']['providerCompetitionSource']=reviewed['providerCompetitionSource']
@@ -233,6 +247,12 @@ def self_test():
     assert recover(doc([x]),now)=={'gender':1,'discipline':1} and x['country']=='Canada' and x['countryBasis']=='venue'
     for patch in ({'gender':'men'},{'competition':'NCAA ชาย'},{'discipline':'beach'},{'sourceContexts':[]},{'sourceContexts':[ctx,ctx]},{'sourceContexts':[dict(ctx,teamIds=['2','1'])]},{'sourceContexts':[dict(ctx,tableKey='wrong')]},{'sourceContexts':[dict(ctx,feed='volleyball/mens-college-volleyball')]},{'aId':'3'},{'sourceConflicts':['disputed']}):
         x=copy.deepcopy(dict(espn,**patch));assert 'country' not in recover(doc([x]),now),patch
+    india=dict(row,id='betapilive-volleyball-pvl-example',provider='Betapilive',source='https://stats.betapilive.com/volleyball/match/pvl-example',competition='Indian Championship. Prime league',country='India',countryBasis='league',discipline='teams',a='Goa Guardians',b='Telugu Black Hawks',time='21:00')
+    x=dict(india);assert recover(doc([x]),now)=={'gender':1} and x['gender']=='men'
+    assert x['fieldEvidence']['gender']['reviewedSeason']=='2026 Season 5'
+    for patch in ({'a':'Goa Guardians (W)'},{'b':'Unknown Club'},{'b':'Goa Guardians'},{'country':'Italy'},{'countryBasis':'venue'},{'competition':'Prime league'},{'discipline':'beach'},{'source':'https://example.com/'},{'gender':'women'}):
+        assert recover(doc([dict(india,**patch)]),now)=={},patch
+    assert reviewed_india_gender(india,dt.datetime(2026,12,24,tzinfo=dt.timezone.utc)) is None
     italian=dict(row,id='betapilive-volleyball-example',provider='Betapilive',source='https://stats.betapilive.com/volleyball/match/alpha-beta-example',competition='Italy. Superlega',country='Italy',countryBasis='league',discipline='teams',a='Alpha',b='Beta',time='21:00')
     x=dict(italian);assert recover(doc([x]),now)=={'gender':1} and x['gender']=='men'
     assert x['fieldEvidence']['gender']['reviewedSeason']=='2026/27'
