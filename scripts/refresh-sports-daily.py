@@ -1287,7 +1287,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
       for field,proof in prior.get('fieldEvidence',{}).items():
        # API evidence must pass the strict fill path; never reattach rejected
        # evidence to a newly observed value just because it happens to agree.
-       if isinstance(proof,dict) and proof.get('provider')=='API-Basketball':continue
+       if isinstance(proof,dict) and (proof.get('provider')=='API-Basketball' or (field=='halfScores' and proof.get('basis')=='explicit_numbered_regulation_and_final')):continue
        if row.get(field)==prior.get(field):row.setdefault('fieldEvidence',{})[field]=proof
      if sport=='badminton':
       badminton_field_fill(row,prior)
