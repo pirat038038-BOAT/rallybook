@@ -63,5 +63,25 @@ class TransferTest(unittest.TestCase):
     def test_no_redirect(self):
         self.assertIsNone(vb.NoRedirect().redirect_request(None, None, 302, "", {}, "https://example.com"))
 
+    def test_retry_after(self):
+        self.assertEqual(vb.access_cooldown(None), 300)
+        self.assertEqual(vb.access_cooldown({"Retry-After":"30"}), 300)
+        self.assertEqual(vb.access_cooldown({"Retry-After":"900"}), 900)
+        self.assertEqual(vb.access_cooldown({"Retry-After":"Thu, 01 Jan 1970 00:15:00 GMT"}, 0), 900)
+        self.assertEqual(vb.access_cooldown({"Retry-After":"invalid"}), 300)
+
+    @patch.object(vb.time, "monotonic", return_value=100)
+    @patch.object(vb, "urlopen")
+    def test_health_after_rate_limit(self, opener, clock):
+        p = vb.TransferPreview()
+        self.assertEqual(p.health()["status"], "available_to_try")
+        opener.side_effect = vb.HTTPError(vb.SOURCE, 429, "blocked", {"Retry-After":"900"}, None)
+        with self.assertRaises(vb.HTTPError):
+            p.fetch("W")
+        self.assertEqual(p.health()["retryAfterSeconds"], 900)
+        self.assertEqual(p.health()["lastAccessErrorCode"], 429)
+        clock.return_value = 1001
+        self.assertEqual(p.health()["status"], "available_to_try")
+
 if __name__ == "__main__":
     unittest.main()
