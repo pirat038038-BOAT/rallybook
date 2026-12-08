@@ -261,6 +261,8 @@ def fetch_basketball_games(date,report,day):
   latest=report.get('quotaChecks',[])[checks:]
   if str(e)==GAMES_DATE_ERROR and report['requests']==before+1 and len(latest)==1 and latest[0]=={'endpoint':'/games','limit':'free_100','remaining':'valid'}:
    state[date]={'reason':GAMES_DATE_ERROR,'checkedAt':stamp.isoformat()}
+   issue=report.get('gamesResponseIssue')
+   if issue in ('provider_error_date','provider_error_timezone','provider_error_parameters','response_not_list','envelope_not_object','provider_error_multiple_or_unknown','provider_error_list','provider_error_other','provider_error_api','provider_error_server','provider_error_token','provider_error_key','provider_error_requests','provider_error_rateLimit','provider_error_league','provider_error_season'):state[date]['issue']=issue
    save(BASKETBALL_GAMES_DATE_COOLDOWN,state)
    midnight=dt.datetime.combine(stamp.astimezone(TZ).date()+dt.timedelta(days=1),dt.time.min,TZ)
    report['gamesDateFailure']={'date':date,'reason':GAMES_DATE_ERROR,'until':min(stamp+dt.timedelta(hours=3),midnight).isoformat()}
@@ -391,6 +393,17 @@ def basketball_metadata_order(hour,has_odds):
  if hour%2==0:return ('leagues','teams')
  return ('leagues',)
 
+def basketball_cooldown_catalogue(blocked,report,day,L):
+ # Only endpoint-parameter-specific failures justify using the already
+ # reserved budget for an independent catalogue call. Unknown/account/quota
+ # failures must not be retried through another endpoint.
+ if not blocked or any(e.get('issue') not in ('provider_error_date','provider_error_timezone','provider_error_parameters') for e in blocked.values()):return False
+ if not L['due'](D,now()):return False
+ rows=fetch('basketball','/leagues',{},report,day)
+ report['leagueCatalogue']=L['publish'](D,rows,now())
+ report['status']='league_catalogue_during_games_cooldown'
+ return True
+
 def basketball_metadata(games,report,day,has_odds,L):
  order=basketball_metadata_order(now().astimezone(TZ).hour,has_odds)
  for kind in order:
@@ -445,9 +458,11 @@ def collect_import(sport,stamp):
    report['marketGaps']=market_gaps
    report['basketballInputHealth']=input_health
    blocked=read_games_date_backoff(local_now)
-   if blocked:report['gamesDateBackoff']={d:{'reason':e['reason'],'checkedAt':e['checkedAt']} for d,e in blocked.items()}
+   if blocked:report['gamesDateBackoff']={d:{k:e[k] for k in ('reason','checkedAt','issue') if k in e} for d,e in blocked.items()}
    target_date=choose_games_date(priority,boards,gaps,local_now,blocked)
    if target_date is None:
+    L=runpy.run_path(str(ROOT/'scripts/api-basketball-league-capabilities.py'))
+    if basketball_cooldown_catalogue(blocked,report,day,L):return report
     report.update(status='stopped',reason='games_dates_in_cooldown')
     return report
    # Keep the full canonical board in the matching index: even a completed or
