@@ -58,11 +58,12 @@ def same_previous_league(keys):
     return bool(slug and set(keys)=={espn[0],'Scores24|football|'+slug})
 
 def basketball_previous_from_standings(row,previous):
-    """Reuse an already bound, league-scoped current ESPN team pair."""
+    """Reuse a bound ESPN pair or a single exact current team identity."""
     empty=[None,None]
     if row.get('sourceConflicts') or row.get('gender') not in ('men','women'):return empty
     sides=row.get('standings')
-    if not isinstance(sides,list) or len(sides)!=2 or not all(isinstance(s,dict) for s in sides):return empty
+    if not isinstance(sides,list) or len(sides)!=2 or not any(isinstance(s,dict) for s in sides) or any(s is not None and not isinstance(s,dict) for s in sides):return empty
+    single=sum(s is not None for s in sides)==1
     def norm(v):return ''.join(c for c in str(v or '').casefold() if c.isalnum())
     league=norm(row.get('competition'))
     leagues={'nba':('nba','men'),'nationalbasketballassociation':('nba','men'),
@@ -81,13 +82,27 @@ def basketball_previous_from_standings(row,previous):
     year=day.year+(scope[0]!='wnba' and day.month>=7)
     url=f'https://site.api.espn.com/apis/v2/sports/{feed}/standings?season={year}&groups=50&limit=1000'
     ids=[]
-    for s,name in zip(sides,(row.get('a'),row.get('b'))):
+    for i,(s,name) in enumerate(zip(sides,(row.get('a'),row.get('b')))):
+        if s is None:ids.append(None);continue
         if s.get('provider')!='ESPN' or s.get('source')!=url or s.get('seasonYear')!=year or s.get('gender')!=scope[1]:return empty
         if s.get('basis')!='latest_verified_table' or not str(s.get('teamId','')).isdigit() or int(s['teamId'])<=0:return empty
         aliases=s.get('aliases') if isinstance(s.get('aliases'),list) else []
         def alias(v):
             return norm(re.sub(r"\b(?:women|womens|men|mens|female|male)\b|\([wm]\)|\bw$", '',str(v or ''),flags=re.I))
         if not alias(name) or alias(name) not in {alias(v) for v in [s.get('name'),*aliases]}:return empty
+        if single:
+            # One-side fallback must be stricter than a paired alias match.
+            # Never use a short location alias or an unbound ESPN ID.
+            if not norm(name) or alias(name)!=alias(s.get('name')) or not s.get('scope'):return empty
+            if alias(row.get('a'))==alias(row.get('b')) or not alias(row.get('a')) or not alias(row.get('b')):return empty
+            if row.get('provider') not in ('ESPN','Scores24','Betapilive','AiScore'):return empty
+            team_ids=[row.get('aId'),row.get('bId')]
+            if any(type(v) not in (int,str) or str(v).strip().lower() in ('','0','-1','-2','none','null','undefined') for v in team_ids) or str(team_ids[0])==str(team_ids[1]):return empty
+            if row.get('provider')=='ESPN' and str(team_ids[i])!=str(s['teamId']):return empty
+            try:
+                observed=dt.datetime.fromisoformat(s['checkedAt'].replace('Z','+00:00'))
+                if observed.tzinfo is None or observed>dt.datetime.now(dt.timezone.utc):return empty
+            except (KeyError,ValueError,TypeError,AttributeError):return empty
         ids.append(str(s['teamId']))
     if ids[0]==ids[1]:return empty
     table=previous.get(f'ESPN|{feed}|{year}')
@@ -100,9 +115,10 @@ def basketball_previous_from_standings(row,previous):
     if not isinstance(table.get('teams'),dict) or not isinstance(table.get('season'),str) or not table['season']:return empty
     result=[]
     for team in ids:
+        if team is None:result.append(None);continue
         ranks=table['teams'].get(team,[])
         if not isinstance(ranks,list) or len(ranks)!=1 or not isinstance(ranks[0],list) or len(ranks[0])!=2 or type(ranks[0][0]) is not int or ranks[0][0]<1 or not ranks[0][1]:result.append(None);continue
-        result.append(dict(rank=ranks[0][0],scope=ranks[0][1],season=table['season'],source=table['source'],basis='verified_current_espn_team_pair'))
+        result.append(dict(rank=ranks[0][0],scope=ranks[0][1],season=table['season'],source=table['source'],basis='verified_current_espn_single_team' if single else 'verified_current_espn_team_pair'))
     return result
 
 def volleyball_previous_from_standings(row,previous):
