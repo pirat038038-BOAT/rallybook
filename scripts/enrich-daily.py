@@ -85,8 +85,20 @@ def apply_exact_metadata(event,observation):
         if not verified_surface(event) or (event.get('surface')==observation['surface'] and not event.get('surfaceSource')):
             event.update(surface=observation['surface'],surfaceSource=observation['surfaceSource'])
             if observation.get('sourceCheckedAt'):event['surfaceCheckedAt']=observation['sourceCheckedAt']
-            if observation.get('venue') in ('I','O'):event['venue']=observation['venue']
+            if observation.get('venue') in ('I','O') and event.get('venue') not in ('I','O'):
+                event.update(venue=observation['venue'],venueSource=observation.get('venueSource') or observation['surfaceSource'])
             changed+=1
+    # A previously known court must not block recovery of a missing venue.
+    # A separately sourced indoor/outdoor label can also stand on its own.
+    # Do not infer hard court from indoor, or overwrite a conflicting venue.
+    venue=observation.get('venue')
+    court=observation.get('surface')
+    venue_source=observation.get('venueSource') or (observation.get('surfaceSource') if court in COURTS else None)
+    if (venue in ('I','O') and event.get('venue') not in ('I','O') and isinstance(venue_source,str)
+            and venue_source.startswith('https://') and (court is None or (court in COURTS and event.get('surface')==court))):
+        event.update(venue=venue,venueSource=venue_source)
+        if observation.get('sourceCheckedAt'):event['venueCheckedAt']=observation['sourceCheckedAt']
+        changed+=1
     if valid_prize(observation) and observation.get('prizeSource'):
         if not valid_prize(event) or (event.get('prize')==observation['prize'] and event.get('currency')==observation['currency'] and not event.get('prizeSource')):
             event.update(prize=observation['prize'],currency=observation['currency'],prizeSource=observation['prizeSource'],metadataSource=observation['prizeSource'])
@@ -330,7 +342,7 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
             accepted=isinstance(r,dict) and not r.get('error') and r.get('url')==u and exact_edition({'url':r.get('source'),'gender':records[0]['gender']})==u
             n=0;round_count=0
             if accepted:
-                observed={**r,'surfaceSource':r['source'],'prizeSource':r['source']}
+                observed={**r,'surfaceSource':r['source'],'prizeSource':r['source'],'venueSource':r['source']}
                 for e in records:n+=apply_exact_metadata(e,observed)
                 round_count=apply_observed_edition_rounds(documents,u,r)
                 report['roundsFilled']+=round_count
