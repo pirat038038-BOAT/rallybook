@@ -1583,3 +1583,21 @@ for checked in (old_stamp,future_stamp,'invalid'):
 assert review_evidence({'te-1'},'2026-11-28',now,review_board)['reasonCounts']=={'no_review_candidate':1}
 assert review_evidence(set(),alt_day,now,review_board)['reasonCounts']=={}
 print('PASS: advisory alternate review evidence distinguishes competition, names, kickoff, ambiguity and stale boards without promoting prices.')
+
+# Joining retained advisory evidence to the recovery queue must preserve
+# every existing lane and count each current missing fixture exactly once.
+joined_review=joint({'te-1','te-2','te-3','te-4','te-5','te-6'},primary,alternate,review_result)
+assert joined_review['lanes']==combined['lanes']
+assert joined_review['bySourceReason']==combined['bySourceReason']
+assert joined_review['alternateReviewByLane']['review_alternate_source_identity']=={'competition_review_required':{'matches':1,'matchIds':['te-1']}}
+assert joined_review['alternateReviewByLane']['inspect_verified_archive_gap']=={
+    'kickoff_review_required':{'matches':1,'matchIds':['te-3']},
+    'unknown':{'matches':1,'matchIds':['te-6']}}
+assert joined_review['alternateReviewByLane']['normal_source_retry']=={'multiple_review_candidates':{'matches':1,'matchIds':['te-4']}}
+assert sum(e['matches'] for lane in joined_review['alternateReviewByLane'].values() for e in lane.values())==6
+conflicting_review={'groups':{'identity_review_required':ids('te-1','te-9'),'competition_review_required':ids('te-1')}}
+assert joint({'te-1'},primary,alternate,conflicting_review)['alternateReviewByLane']=={
+    'review_alternate_source_identity':{'conflicting_classification':{'matches':1,'matchIds':['te-1']}}}
+assert joint(set(),primary,alternate,review_result)['alternateReviewByLane']=={}
+assert "tennis_report['alternateSourceAudit'],tennis_report['alternateReviewEvidence'])" in report_code
+print('PASS: advisory evidence is joined per recovery lane without changing priorities or counting out-of-scope fixtures.')
