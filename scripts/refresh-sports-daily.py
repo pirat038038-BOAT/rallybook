@@ -397,8 +397,16 @@ def badminton_competition_key(value,with_category=False):
   discipline=title[2].lower()
   v=v[:title.start()].strip()
  else:
-  suffix=re.search(r'[,.]\s*(men|women|mixed)$',v,re.I)
-  if suffix:gender=suffix[1].lower();v=v[:suffix.start()].strip()
+  # Actual Scores24 boards use explicit terminal comma/period codes.
+  # Require the delimiter so a bare word or part of the event name cannot
+  # be interpreted as a category. Preserve the explicit edition year.
+  code=re.search(r'[,.]\s*(MS|WS|MD|WD|XD)$',v,re.I)
+  if code:
+   gender,discipline={'MS':('men','singles'),'WS':('women','singles'),'MD':('men','doubles'),'WD':('women','doubles'),'XD':('mixed','doubles')}[code[1].upper()]
+   v=v[:code.start()].strip()
+  else:
+   suffix=re.search(r'[,.]\s*(men|women|mixed)$',v,re.I)
+   if suffix:gender=suffix[1].lower();v=v[:suffix.start()].strip()
  key=identity(v)
  return (key,gender,discipline) if with_category else key
 def badminton_category_recovery(rows,now):
@@ -448,7 +456,8 @@ def badminton_exact_association(a,b):
   explicit={'gender':gender,'discipline':discipline}
   return {k:{x for x in (category(r.get(k)),explicit[k]) if x} for k in explicit}
  ca,cb=categories(a),categories(b)
- return all(len(ca[k]|cb[k])<=1 for k in ca)
+ merged={k:ca[k]|cb[k] for k in ca}
+ return all(len(v)<=1 for v in merged.values()) and not ('mixed' in merged['gender'] and 'singles' in merged['discipline'])
 def badminton_prior_compatible(row,prior):
  # A source ID alone does not prove that previously recovered metadata,
  # participant aliases and quotes still belong to the observed tournament.
