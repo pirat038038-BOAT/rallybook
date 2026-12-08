@@ -93,11 +93,33 @@ def audit(board,sidecar,day,now):
     groups=collections.defaultdict(list)
     for row in rows:
         groups[primary(row)].append(row)
+    # Use disjoint task families to avoid counting rank + points, or
+    # game cells + complete game series, as independent missing matches.
+    tasks={
+        'fixture':('date','verifiedKickoff','competition','country','category','participantA','participantB','status'),
+        'tournament':('tournamentCalendarId','hostCountryCode','hostCity','tournamentLevel','tournamentSeries','venue','prizeMoneyWithCurrency'),
+        'round':('round',),
+        'ranking':('rankA','rankB','rankPointsA','rankPointsB'),
+        'results':('score','winner','gameScores','game1','game2','game3'),
+        'prices':('priceA','priceB','freshVerifiedWinner'),
+    }
+    def task_gaps(items):
+        counts={k:dict(rowsAffected=0,missingCells=0,eligibleCells=0) for k in tasks}
+        for row in items:
+            one={c['column']:c for c in columns([row])}
+            for group,fields in tasks.items():
+                missing=sum(one[field]['missing'] for field in fields)
+                item=counts[group]
+                item['rowsAffected']+=int(missing>0)
+                item['missingCells']+=missing
+                item['eligibleCells']+=sum(one[field]['eligible'] for field in fields)
+        return counts
     attempted=Q['timestamp'](board.get('attemptedAt'))
     return dict(status='observed_board',date=date,checkedAt=now.isoformat(),
                 boardAttemptedAt=attempted.isoformat() if attempted and attempted<=now else None,
+                taskGapCounts=task_gaps(rows),
                 rows=len(rows),rankSidecar=rank_status,rankGapReasons=reasons(reason_counts),columns=columns(rows),
-                providers=[dict(provider=p,rows=len(rs),rankGapReasons=reasons(provider_reasons[p]),columns=columns(rs)) for p,rs in sorted(groups.items())],
+                providers=[dict(provider=p,rows=len(rs),rankGapReasons=reasons(provider_reasons[p]),columns=columns(rs),taskGapCounts=task_gaps(rs)) for p,rs in sorted(groups.items())],
                 scope='stored_daily_rows_not_browser_supplements_or_worldwide_coverage',
                 worldwideCoveragePct=None,requestsAttempted=0)
 
@@ -120,6 +142,13 @@ def self_test():
     assert c['rankPointsA']['available']==1 and c['category']['available']==1
     assert c['game1']['available']==1 and c['game3']['coveragePct'] is None
     assert sum(p['rows'] for p in report['providers'])==2
+    assert report['taskGapCounts']['ranking']==dict(rowsAffected=2,missingCells=6,eligibleCells=8)
+    assert report['taskGapCounts']['prices']==dict(rowsAffected=0,missingCells=0,eligibleCells=0)
+    for group,counts in report['taskGapCounts'].items():
+        assert counts['rowsAffected']<=report['rows']
+        for field,n in counts.items():
+            assert sum(p['taskGapCounts'][group][field] for p in report['providers'])==n
+    assert audit(dict(board,matches=[]),None,day,now)['taskGapCounts']['ranking']['rowsAffected']==0
     assert len(c)==len(report['columns']) and json.dumps(board,sort_keys=True)==before
     assert 'Synthetic A' not in json.dumps(report)
     assert report['rankGapReasons']=={'A':{'available':1,'entry_missing':1},'B':{'entry_missing':1,'rank_missing':1}}

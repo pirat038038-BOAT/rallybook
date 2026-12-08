@@ -58,6 +58,14 @@ jobs:
           for c in sorted(r['columns'],key=lambda c:(-c['missing'],c['column'])):
               pct='N/A' if c['coveragePct'] is None else f"{c['coveragePct']:.2f}%"
               summary.append(f"| {c['column']} | {c['available']} | {c['eligible']} | {c['missing']} | {pct} |")
+          summary+=['','### Recovery priorities by affected stored rows','',
+                    '| Task | Affected rows | Missing cells | Eligible cells |','|---|---:|---:|---:|']
+          for task,gap in sorted(r['taskGapCounts'].items(),key=lambda item:(-item[1]['rowsAffected'],item[0])):
+              assert gap['rowsAffected']<=r['rows']
+              for field,n in gap.items():
+                  assert sum(p['taskGapCounts'][task][field] for p in r['providers'])==n
+              summary.append(f"| {task} | {gap['rowsAffected']} | {gap['missingCells']} | {gap['eligibleCells']} |")
+          summary+=['','Affected rows are distinct within each task; tasks may overlap. Missing cells are not unique matches.']
           summary+=['','### Primary provider gaps','']
           for p in r['providers']:
               gaps=sorted((c for c in p['columns'] if c['missing']),key=lambda c:(-c['missing'],c['column']))
