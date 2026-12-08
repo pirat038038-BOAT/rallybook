@@ -206,8 +206,15 @@ def column_gaps(rows,generated_at):
   v=calendar_proof(r,now).get('prizeMoney')
   return isinstance(v,dict) and type(v.get('amount')) is int and v['amount']>=0 and (not currency or isinstance(v.get('currency'),str) and re.fullmatch(r'[A-Z]{3}',v['currency']) is not None)
  def pair(r):
+  # Count match-level games, not rally points. A best-of-three match
+  # cannot end 2-2. Regular completed results must agree with the winner.
   v=r.get('score')
-  return isinstance(v,list) and len(v)==2 and all(re.fullmatch(r'[0-9]+',str(x)) and int(x)<=2 for x in v)
+  if not isinstance(v,list) or len(v)!=2 or not all(re.fullmatch(r'[0-2]',str(x)) for x in v):return False
+  a,b=map(int,v)
+  if a==b==2:return False
+  if regular_game_eligible(r):
+   return max(a,b)==2 and type(r.get('winner')) is int and r['winner']==(1 if a>b else 2)
+  return True
  def rank(r,i):
   p=r.get('bwfRanks')
   return isinstance(p,list) and len(p)==2 and isinstance(p[i],dict) and type(p[i].get('rank')) is int and p[i]['rank']>0
@@ -226,7 +233,7 @@ def column_gaps(rows,generated_at):
  ('venue',rows,lambda r:calendar_text(r,'venue'),['Badminton API calendar']),
  ('prizeMoneyAmount',rows,lambda r:prize(r),['Badminton API calendar']),
  ('prizeMoneyWithCurrency',rows,lambda r:prize(r,True),['Badminton API calendar']),
- ('category',rows,lambda r:text(r.get('gender')) and text(r.get('discipline')),['SportsAPI','BWF']),
+ ('category',rows,lambda r:game_category(r)!='unknown',['SportsAPI','BWF']),
  ('participantA',rows,lambda r:text(r.get('a')),['Scores24','SportsAPI','BWF']),
  ('participantB',rows,lambda r:text(r.get('b')),['Scores24','SportsAPI','BWF']),
  ('status',rows,lambda r:r.get('status') in ('scheduled','live','completed','postponed','cancelled'),['Scores24','SportsAPI','Betapilive']),
