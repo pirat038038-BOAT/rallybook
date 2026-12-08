@@ -16,13 +16,15 @@ LEAGUES={
     'Spanish La Liga 2':{'Spain. Segunda Division','Spanish LALIGA 2'},
     'German Bundesliga':{'Germany. Bundesliga','Bundesliga'},
     'Italian Serie A':{'Italy. Serie A','Italian Serie A','Serie A'},
+    'Italian Serie B':{'Italy. Serie B','Italian Serie B','Serie B'},
+    'Spanish La Liga':{'Spain. La Liga','Spanish La Liga','Spanish LALIGA'},
     'English Premier League':{'English Premier League','England Premier League'},
 }
 SCOPE={label:provider for provider,labels in LEAGUES.items() for label in labels|{provider}}
 
 COUNTRIES={'Russian Premier League':{'russia','russian federation'},'Ukraine Premier League':{'ukraine'},'Czech First League':{'czechia','czech republic'},
            'Northern Irish Premiership':{'northern ireland'},'Polish Ekstraklasa':{'poland'},'Spanish La Liga 2':{'spain'},
-           'German Bundesliga':{'germany'},'Italian Serie A':{'italy'},'English Premier League':{'england'}}
+           'German Bundesliga':{'germany'},'Italian Serie A':{'italy'},'Italian Serie B':{'italy'},'Spanish La Liga':{'spain'},'English Premier League':{'england'}}
 def stamp(value):
     try:
         t=datetime.fromisoformat(value)
@@ -60,10 +62,15 @@ def project(rows,day,board,previous,now):
         if row.get('provider') not in ('ESPN','Betapilive','Scores24','MoviOdds') or (row.get('supplemental') and not row.get('sourceMatchId')):continue
         country=str(row.get('country') or '').strip().lower()
         if country and country not in COUNTRIES[k[0]]:continue
-        if row.get('competition') in ('Serie A','Bundesliga') and not country:continue
+        if row.get('competition') in ('Serie A','Serie B','Bundesliga') and not country:continue
         if row.get('kickoffConfirmed') is False:continue
         if not kickoff or kickoff.second or kickoff.microsecond or kickoff.astimezone(TZ).strftime('%Y-%m-%d %H:%M')!=day+' '+row['time']:continue
-        if all((s or {}).get('rank') and all((s or {}).get('views',{}).get('overall',{}).get(f,s.get(f)) is not None for f in ('wins','draws','losses')) for s in (row.get('standings') or [None,None])):continue
+        existing=row.get('standings') or [None,None]
+        def complete(s):
+            if not isinstance(s,dict) or type(s.get('rank')) is not int or s['rank']<=0 or type(s.get('points')) is not int:return False
+            overall=(s.get('views') or {}).get('overall') or {}
+            return all(type(overall.get(f,s.get(f))) is int and overall.get(f,s.get(f))>=0 for f in ('wins','draws','losses'))
+        if len(existing)==2 and all(complete(s) for s in existing):continue
         matches=indexed.get(k,[])
         old=previous.get(mid)
         if len(matches)>1:continue
@@ -85,12 +92,13 @@ def project(rows,day,board,previous,now):
             for st,new in zip(existing,pair):
                 if not st:continue
                 overall=(st.get('views') or {}).get('overall') or {}
-                for f in ('rank','wins','draws','losses'):
+                for f in ('rank','wins','draws','losses','points'):
                     original=overall.get(f) if overall.get(f) is not None else st.get(f)
                     if original is not None and original!=new[f]:compatible=False
             if not compatible:
                 out.pop(mid,None)
                 continue
-        if len(pair)==2 and (not old or mid not in out or observed>=stamp(old['standings'][0]['checkedAt'])):
+        if len(pair)==2 and pair[0]['rank']==pair[1]['rank']:continue
+        if len(pair)==2 and (not old or mid not in out or not stamp(old['standings'][0]['checkedAt']) or observed>=stamp(old['standings'][0]['checkedAt'])):
             out[mid]={'binding':binding(row),'standings':pair}
     return out

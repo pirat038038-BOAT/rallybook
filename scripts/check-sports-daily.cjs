@@ -704,3 +704,32 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  }
  else console.log('BASKETBALL_DAILY_COLUMN_AUDIT snapshot unavailable for '+day);
 }
+
+{
+ const zero={played:0,wins:0,draws:0,losses:0,complete:false};
+ const wins={played:2,wins:1,draws:1,losses:0,complete:false};
+ const windows=r=>Object.fromEntries([5,10,15,20,25].map(n=>[n,r]));
+ const team={overall:windows(wins),home:windows(wins),away:windows(zero)};
+ const h={basis:'canonical_completed_archive_before_fixture_date',cutoffDate:'2026-12-08',teams:[team,team],h2h:windows(wins)};
+ const m={...rows[0],date:'2026-12-08',start:'2026-12-08T12:00:00Z',aId:'1',bId:'2',form:{ids:['1','2'],start:'2026-12-08T12:00:00Z',footballHistoryWindows:h}};
+ assert(S.footballHistoryWindows(m));
+ assert(S.footballHistorySummary(m).includes('2/25 นัด'));
+ assert(S.table([m],'football').includes('H2H'));
+ assert(!S.table([m],'basketball').includes('ฟอร์มย้อนหลัง 5–25 นัด'));
+ assert(!S.footballHistoryWindows({...m,bId:'3'}));
+ assert(!S.footballHistoryWindows({...m,date:'2026-12-09'}));
+ assert(!S.footballHistoryWindows({...m,sourceConflicts:true}));
+ console.log('PASS: bound archive football form windows, H2H and sample sizes');
+}
+
+{
+ const now=Date.parse('2026-12-08T15:00:00Z'),start='2026-12-08T12:00:00Z';
+ const h={id:'espn-football-42',teamIds:['11','12'],start,final:[2,1],basis:'ESPN explicit period IDs, regulation final',periods:[1,2],scores:[[1,1],[0,1]],source:'https://www.espn.com/',checkedAt:'2026-12-08T14:00:00Z'};
+ const m={...rows[1],id:h.id,aId:'11',bId:'12',start,date:'2026-12-08',score:['2','1'],form:{footballHalves:h}};
+ assert(S.footballDailyHalves(m,now));
+ assert(S.rowCells(m,'football').join(' ').includes('ครึ่งแรก 1 : 0'));
+ for(const patch of [{aId:'12'},{score:['1','1']},{periodScoreConflict:true},{sourceConflicts:[{}]},{status:'live'},{form:{footballHalves:{...h,checkedAt:'2027-01-01T00:00:00Z'}}}])assert(!S.footballDailyHalves({...m,...patch},now));
+ const f=S.dailyMissingColumns([m,{...m,form:null},{...m,status:'scheduled'}],'football',now).find(x=>x.name==='สกอร์ครึ่งแรก');
+ assert.equal(f.eligible,2);assert.equal(f.missing,1);
+ console.log('PASS: football regulation half display, exact binding and completion denominator');
+}
