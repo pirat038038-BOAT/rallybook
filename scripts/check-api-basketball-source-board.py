@@ -5,6 +5,49 @@ B=runpy.run_path(str(ROOT/'scripts/api-basketball-source-board.py'))
 G=runpy.run_path(str(ROOT/'scripts/check-api-basketball-games-recovery.py'))
 DAY=G['DAY'];STAMP=G['STAMP']
 class SourceBoard(unittest.TestCase):
+ def test_canonical_standing_preview(self):
+  S=runpy.run_path(str(ROOT/'scripts/api-basketball-standings.py'))
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp);now=STAMP
+   g=G['game']();g['date']='2026-12-01T18:00:00+07:00';g['status']['short']='NS'
+   g['teams']['home']['id']=137;g['teams']['away']['id']=138
+   board=G['board']();r=board['matches'][0]
+   r.update(start='2026-12-01T11:00:00Z',status='scheduled',score=[None,None],winner=None,country='Test Country',standings=[None,None])
+   p={'league':'8','season':'2027'}
+   a={'position':2,'stage':'Regular','group':{'name':'League'},'team':{'id':137,'name':'Alpha'},'league':{'id':8,'season':'2027'},'games':{'played':10,'win':{'total':6},'lose':{'total':4}}}
+   b=copy.deepcopy(a);b['team']={'id':138,'name':'Beta'};b['position']=None
+   S['store'](d,p,[[a,b]],now)
+   doc=B['snapshot']([g],board['matches'],DAY,now)
+   before=copy.deepcopy(board)
+   report=B['preview_canonical_standings'](d,board,doc,now)
+   self.assertEqual(report['status'],'ok')
+   self.assertEqual(report['counts'].get('candidate_rank'),1)
+   self.assertEqual(report['counts'].get('candidate_record'),2)
+   self.assertEqual(board,before)
+   self.assertEqual(B['preview_canonical_standings'](d,board,doc,now,{'10'})['candidates'],[])
+   reversed_board=copy.deepcopy(board);reversed_board['matches'][0].update(a='Beta',b='Alpha')
+   reverse_doc=B['snapshot']([g],reversed_board['matches'],DAY,now)
+   result=B['preview_canonical_standings'](d,reversed_board,reverse_doc,now)
+   self.assertEqual(next(x for x in result['candidates'] if 'rank' in x['fields'])['side'],1)
+   bad=copy.deepcopy(doc);bad['matches'][0]['canonicalId']='wrong'
+   self.assertEqual(B['preview_canonical_standings'](d,board,bad,now)['candidates'],[])
+   self.assertEqual(B['preview_canonical_standings'](d,board,doc,now+dt.timedelta(days=2))['candidates'],[])
+ def test_retained_standing_candidate_preview(self):
+  import json
+  now=dt.datetime.now(dt.timezone.utc);dist=ROOT/'dist';today=now.astimezone(B['TZ']).date()
+  reports=[]
+  for offset in (0,1,2):
+   day=(today+dt.timedelta(days=offset)).isoformat()
+   board,cs=B['P']['read_input'](B['M']['read'],dist/'sports-daily'/'basketball'/(day+'.json.gz'),day,'matches')
+   doc,ss=B['P']['read_input'](B['M']['read'],dist/'basketball-api'/(day+'.json.gz'),day,'matches')
+   queue,qs=B['read_conflict_queue'](dist,day)
+   if cs!='ok' or ss!='ok' or qs not in ('ok','missing'):
+    reports.append({'date':day,'canonical':cs,'source':ss,'quarantine':qs});continue
+   before=copy.deepcopy(board)
+   preview=B['preview_canonical_standings'](dist,board,doc,now,set(queue))
+   self.assertEqual(board,before)
+   reports.append({'date':day,'status':preview['status'],'counts':preview['counts'],'candidateSides':len(preview['candidates'])})
+  print('BASKETBALL_CANONICAL_STANDING_CANDIDATES '+json.dumps(reports),flush=True)
  def test_unmatched_retained(self):
   g=G['game']();g['venue']='Arena';g['week']='4';g['league']['type']='Cup'
   extra=copy.deepcopy(g);extra['id']=20;extra['teams']['home']['name']='Gamma'
