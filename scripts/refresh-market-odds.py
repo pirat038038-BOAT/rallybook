@@ -342,6 +342,22 @@ def active_recovery_priority(hints,old,row,day,today,now):
  if not hourly_eligible(old,day,today,now):return 0
  return hints.get(row[0],0)
 
+def detail_field_gap_priority(old,row,event,day,today,now):
+ # Existing match-detail requests can also recover round, surface and venue.
+ # Use the same retry/time/backoff limits; never infer a field from a price.
+ if day!=today or row[5] not in ('scheduled','live','completed','retired') or (old or {}).get('lastError'):return 0
+ if not hourly_eligible(old,day,today,now):return 0
+ proof=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
+ detail=proof.get('matchFields')
+ if not isinstance(detail,dict) or detail.get('matchId')!=row[0] or detail.get('participants')!=row[3:5] or detail.get('discipline')!=row[10] or detail.get('sourceDate')!=row[12] or detail.get('source')!='https://www.tennisexplorer.com/match-detail/?id='+row[0].removeprefix('te-'):detail={}
+ def present(value):
+  return isinstance(value,str) and value.strip().lower() not in ('','-','—','unknown','n/a','none')
+ surface=detail.get('surface') in ('HARD','CLAY','GRASS','CARPET') or event.get('surface') in ('HARD','CLAY','GRASS','CARPET') and not (event.get('surface')=='HARD' and event.get('venue')=='I' and not event.get('surfaceSource'))
+ round_known=present(row[9]) or present(detail.get('round'))
+ venue=detail.get('venue') in ('I','O') or event.get('venue') in ('I','O')
+ # Small, bounded bonus inside the existing urgent half; no new slots.
+ return 3*int(not round_known)+2*int(not surface)+int(not venue)
+
 def hourly_order(candidates,today,limit):
  # Reserve at most half today's slots for matches with missing market evidence.
  # Retain oldest-attempt rotation and nearby-date ordering for the other half.
@@ -507,7 +523,7 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
     if hourly_eligible(old,day,today,now):
      # Today always precedes nearby dates; oldest attempt first within each day.
      # New matches do not starve already checked matches indefinitely.
-     gap=winner_priority(old,row,now)+scheduled_price_gap_priority(old,row,now,day)+overdue_winner_gap_priority(old,row,day,today,now)+active_recovery_priority(recovery_hints,old,row,day,today,now)
+     gap=winner_priority(old,row,now)+scheduled_price_gap_priority(old,row,now,day)+overdue_winner_gap_priority(old,row,day,today,now)+active_recovery_priority(recovery_hints,old,row,day,today,now)+detail_field_gap_priority(old,row,doc['events'].get(row[2],{}),day,today,now)
      hourly_candidates.append((0 if day==today else abs((day-today).days), (old or {}).get('lastAttemptAt') or (old or {}).get('checkedAt') or '',mid,doc['date'],row,doc['players'][row[3]],doc['players'][row[4]],category,gap))
     continue
    if not force and not eligible(old,row,day,today,now):continue
