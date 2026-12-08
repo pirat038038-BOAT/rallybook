@@ -63,7 +63,7 @@ def choose(dist,games,stamp):
         if not isinstance(doc,dict):doc={}
         if doc.get('leagueId')==lid and doc.get('season')==s and doc.get('provider')=='API-Basketball':
             t=M['instant'](doc.get('attemptedAt'))
-            ttl=86400 if doc.get('status')=='empty' else 7*86400
+            ttl=86400 if doc.get('status') in ('empty','partial_retained','partial') else 7*86400
             if t and 0<=(stamp-t).total_seconds()<ttl:continue
         # First visit previously unchecked scopes, then the oldest eligible check.
         choices.append((t is not None,t.timestamp() if t else 0,-n,lid,s))
@@ -83,8 +83,14 @@ def store(dist,params,rows,stamp,denied=False):
         c=r.get('country');c=c if isinstance(c,dict) else {}
         teams.append({'teamId':str(r['id']),'name':L['text'](r['name']),'country':L['text'](c.get('name')),'countryCode':L['text'](c.get('code')),'national':L['boolean'](r.get('national'))})
     teams.sort(key=lambda r:(r['name'],r['teamId']))
-    status='plan_restricted' if denied else 'ok' if teams else 'empty'
+    # A smaller or partially invalid response cannot erase an independently
+    # verified complete directory. Preserve the prior snapshot intact,
+    # including its observation time, rather than mixing observation dates.
+    old_ids={r['teamId'] for r in old.get('teams',[])}
+    new_ids={r['teamId'] for r in teams}
+    partial=bool(teams) and (len(teams)!=len(rows) or bool(old_ids-new_ids))
+    status='plan_restricted' if denied else 'partial_retained' if partial and old_ids else 'partial' if partial else 'ok' if teams else 'empty'
     doc={'provider':'API-Basketball','source':SOURCE,'leagueId':lid,'season':s,'attemptedAt':stamp.isoformat(),'status':status,'sourceOnly':True,'teams':old.get('teams',[]),'checkedAt':old.get('checkedAt')}
-    if status=='ok':doc.update(teams=teams,checkedAt=stamp.isoformat())
+    if status in ('ok','partial'):doc.update(teams=teams,checkedAt=stamp.isoformat())
     M['save'](p,doc)
     return {'status':status,'received':len(rows),'normalized':len(teams),'retained':len(doc['teams']),'leagueId':lid,'season':s}
