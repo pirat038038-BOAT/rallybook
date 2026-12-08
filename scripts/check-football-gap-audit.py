@@ -101,6 +101,17 @@ class StoredColumnAuditTests(unittest.TestCase):
             r=fixture(status="live",prices=[2,3],priceInfo={**recent,"checkedAt":checked})
             self.assertEqual(self.measure([r],{},self.day,self.now)["columns"]["priceARecentlyChecked"]["available"],0)
 
+    def test_type_recovery_preview_is_read_only_and_unique(self):
+        preview=runpy.run_path(str(Path(__file__).with_name("football-column-audit.py")))["type_recovery_preview"]
+        row=fixture("beta-football-1",provider="Betapilive",country="Germany",competition="Germany. Bundesliga",gender="",discipline="",source="https://example.org/fixture",checkedAt="2026-12-08T08:00:00+00:00")
+        duplicate={**row,"id":"beta-football-2"}
+        rows=[row,duplicate,copy.deepcopy(duplicate)]
+        before=copy.deepcopy(rows)
+        result=preview(rows)
+        self.assertEqual(result["byFixtureProvider"]["Betapilive"],{"rows":1,"genderRecovered":1,"disciplineRecovered":1})
+        self.assertEqual(result["apiRequests"],0)
+        self.assertEqual(rows,before)
+
     def test_invalid_container_and_naive_clock(self):
         with self.assertRaises(ValueError):
             self.measure({}, {}, self.day, self.now)
