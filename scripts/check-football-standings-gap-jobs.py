@@ -30,5 +30,18 @@ class Jobs(unittest.TestCase):
               fixture(country="Italy",competition="Italy. Serie A")]
         self.assertEqual(len(run(rows,limit=99)),2)
         self.assertEqual(len(run(rows,limit=0)),0)
+    def test_previous_targets_require_verified_table_and_missing_cache(self):
+        prior=runpy.run_path(str(Path(__file__).with_name("football-standings-gap-jobs.py")))["prior_targets"]
+        key="ESPN|soccer/ger.1|2026"
+        source="https://site.api.espn.com/apis/v2/sports/soccer/ger.1/standings?season=2026&groups=50&limit=1000"
+        stamp=NOW.isoformat()
+        rows=[{"name":name,"teamId":ident,"seasonYear":2026,"season":"2026-27","scope":"overall","source":source,"checkedAt":stamp} for name,ident in [("Alpha","101"),("Beta","102")]]
+        state={"tables":{key:{"sport":"football","provider":"ESPN","leagueName":"Bundesliga","source":source,"checkedAt":stamp,"rows":rows}}}
+        docs={("football",DAY.isoformat()):(None,{"matches":[fixture()]})}
+        scores,contexts=prior(docs,DAY,NOW,state,{})
+        self.assertEqual(scores[key],2)
+        self.assertEqual(contexts[key]["teamIds"],["101","102"])
+        self.assertEqual(dict(prior(docs,DAY,NOW,state,{key:{}})[0]),{})
+        self.assertEqual(dict(prior(docs,DAY,NOW,{},{} )[0]),{})
 if __name__=="__main__":
     unittest.main()
