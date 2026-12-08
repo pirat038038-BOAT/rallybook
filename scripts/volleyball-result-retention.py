@@ -201,6 +201,29 @@ def official_metadata_proof(row,field,value,proof,checked):
             and observed is not None and observed<=checked)
 
 
+def reviewed_gender_proof(row,prior,proof,checked):
+    """Revalidate reviewed league scope before carrying forward its original proof."""
+    import runpy
+    from pathlib import Path
+    if prior.get("gender")!="men" or proof.get("basis") not in (
+        "reviewed_exact_italian_superlega_competition_scope",
+        "reviewed_exact_polish_mens_league_scope",
+        "reviewed_exact_german_mens_league_scope"):return False
+    if any(row.get(k)!=prior.get(k) for k in ("provider","source","date","country","countryBasis","discipline")):return False
+    if row.get("status") not in ("scheduled","live","completed") or prior.get("status") not in ("scheduled","live","completed"):return False
+    if row.get("kickoffConfirmed") is False or row.get("timeValid") is False:return False
+    if proof.get("provider")!=row.get("provider") or proof.get("source")!=row.get("source") or proof.get("sourceMatchId")!=row.get("id"):return False
+    observed=instant(proof.get("checkedAt"));prior_at=instant(prior.get("checkedAt"))
+    if not observed or not prior_at or not observed<=prior_at<=checked:return False
+    # Run the existing recovery validator on an isolated copy. Only the
+    # original timestamp may differ; every other proof field must agree.
+    candidate=deepcopy(row);candidate["gender"]="";candidate.pop("fieldEvidence",None)
+    recover=runpy.run_path(str(Path(__file__).with_name("volleyball-all-column-recovery.py")))["recover"]
+    recover({"date":row.get("date"),"matches":[candidate]},checked)
+    expected=candidate.get("fieldEvidence",{}).get("gender")
+    if candidate.get("gender")!="men" or not isinstance(expected,dict):return False
+    return expected==dict(proof,checkedAt=row.get("checkedAt"))
+
 def retain_metadata(row,prior):
     """Restore missing verified metadata, never overwrite current evidence."""
     if any(not row.get(k) or row.get(k)!=prior.get(k) for k in ("id","start","aId","bId","a","b","competition")):return 0
@@ -223,7 +246,12 @@ def retain_metadata(row,prior):
         if missing(value) or not isinstance(value,str) or len(value)>200 or re.search(r"[\x00-\x1f<>]",value):continue
         if current and field in current:continue
         if not isinstance(proof,dict):continue
+        reviewed=(field=="gender" and reviewed_gender_proof(row,prior,proof,checked))
         if not missing(row.get(field)):
+            if reviewed and row[field]==value:
+                if row.get("fieldEvidence") is None:row["fieldEvidence"]={}
+                row["fieldEvidence"][field]=deepcopy(proof)
+                continue
             # Keep provenance for an agreeing current observation, but never
             # count it as a newly filled field or replace existing evidence.
             if (row[field]==value and proof.get("provider") in ("CEV","Lega Pallavolo Serie A","Turkish Volleyball Federation","Czech Volleyball Federation")
@@ -236,7 +264,7 @@ def retain_metadata(row,prior):
         if proof.get("provider")=="VolleyballAPI":
             source=proof.get("source");observed=instant(proof.get("checkedAt"))
             if not isinstance(source,str) or not re.fullmatch(r"https://api\.volleyballapi\.com/v1/matches/mt_[A-Za-z0-9]+",source) or observed is None or observed>checked:continue
-        elif (row.get("status") not in ("scheduled","live","completed")
+        elif not reviewed and (row.get("status") not in ("scheduled","live","completed")
               or prior.get("status") not in ("scheduled","live","completed")
               or not official_metadata_proof(row,field,value,proof,checked)):continue
         row[field]=value
