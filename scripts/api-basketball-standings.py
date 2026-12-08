@@ -64,6 +64,33 @@ def normalize(rows,params):
         if any(v!=1 for v in ids.values()):continue
         result.append({'stage':stage,'group':group,'rows':sorted(items,key=lambda r:(r['rank'] is None,r['rank'] or 0,r['teamId']))})
     return result
+def project_fixture_standings(dist,fixture,stamp):
+    """Exact source-only ID lookup; latest table, not rank at kickoff.
+    Multiple groups or stages for a team are ambiguous; never pick one.
+    """
+    empty=[None,None]
+    if not isinstance(fixture,dict) or fixture.get('provider')!='API-Basketball' or fixture.get('source')!=SOURCE:return empty
+    lid,s=fixture.get('leagueId'),fixture.get('season')
+    if not T['valid_scope'](lid,s):return empty
+    ids=[fixture.get('aId'),fixture.get('bId')]
+    if any(type(v) is not int or v<=0 for v in ids) or ids[0]==ids[1]:return empty
+    doc=T['scoped_cache'](path(dist,lid,s),lid,s,'tables')
+    if not doc or doc.get('source')!=SOURCE:return empty
+    observed=M['instant'](doc.get('checkedAt'));attempted=M['instant'](doc.get('attemptedAt'))
+    if not observed or not attempted or not observed<=attempted<=stamp or (stamp-observed).total_seconds()>7*86400:return empty
+    out=[]
+    for tid,name in zip(ids,(fixture.get('a'),fixture.get('b'))):
+        candidates=[(table,r) for table in doc['tables'] for r in table['rows'] if r.get('teamId')==str(tid)]
+        if len(candidates)!=1 or not isinstance(name,str) or not name.strip():out.append(None);continue
+        table,r=candidates[0]
+        if r['name'].strip().casefold()!=name.strip().casefold():out.append(None);continue
+        rank=count(r.get('rank'));rank=rank if rank else None
+        w,l,p=(count(r.get(k)) for k in ('wins','losses','played'))
+        verified=p is not None and p>0 and w is not None and l is not None and w+l==p
+        if not rank and not verified:out.append(None);continue
+        out.append({'teamId':str(tid),'leagueId':lid,'season':s,'stage':table['stage'],'group':table['group'],'rank':rank,'played':p if verified else None,'wins':w if verified else None,'losses':l if verified else None,'winPct':round(100*w/p,2) if verified else None,'provider':'API-Basketball','source':SOURCE,'checkedAt':observed.isoformat(),'basis':'latest_source_only_table_not_at_kickoff'})
+    return out
+
 def store(dist,params,rows,stamp,denied=False):
     lid,s=params['league'],params['season'];p=path(dist,lid,s);old=T['scoped_cache'](p,lid,s,'tables')
     if not isinstance(old,dict) or old.get('leagueId')!=lid or old.get('season')!=s or old.get('provider')!='API-Basketball':old={}
