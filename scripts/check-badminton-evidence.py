@@ -1280,3 +1280,33 @@ assert update(None,[dict(denial,status='partial',retainedObservation=True,error=
 assert active(dict(saved,retryAt='2026-12-09T18:00:00+07:00'),clock) is None
 assert active(saved,clock-dt.timedelta(hours=1)) is None
 print('PASS: badminton-only access denial cooldown, retry and preserved deferral evidence')
+
+# During a confirmed access denial use the existing independent slot
+# for the current Scores24 board, preserving all other jobs and quotas.
+fallback_node=next(n for n in ast.parse((root/'scripts/refresh-sports-daily.py').read_text()).body if isinstance(n,ast.FunctionDef) and n.name=='badminton_fallback_order')
+fallback_scope={'dt':dt}
+exec(compile(ast.Module(body=[fallback_node],type_ignores=[]),'badminton-fallback-order','exec'),fallback_scope)
+fallback=fallback_scope['badminton_fallback_order']
+day=dt.date(2026,12,8);clock=dt.datetime.fromisoformat('2026-12-08T12:00:00+07:00')
+next_day=day+dt.timedelta(days=1)
+sports=('football','basketball','volleyball','badminton')
+current=[('beta',s,None,None,day) for s in sports]
+independent=[('ai',s,None,None,None) for s in sports]
+today_job=('scores24','badminton',None,None,day)
+tomorrow_job=('scores24','badminton',None,None,next_day)
+work=current+independent+[('scores24','football',None,None,day),today_job,('scores24','badminton',None,None,day+dt.timedelta(days=5)),tomorrow_job]
+blocked={'reason':'http_403'}
+ordered,audit=fallback(work,day,clock,blocked,{})
+assert audit['active'] and audit['prioritizedDates']==[day.isoformat(),next_day.isoformat()]
+assert sorted(map(str,ordered))==sorted(map(str,work))
+assert ordered[:7]==work[:7] and ordered[7:10]==[today_job,tomorrow_job,independent[-1]]
+assert [j for j in ordered if j[1]!='badminton']==[j for j in work if j[1]!='badminton']
+key='Scores24|'+next_day.isoformat()+'|board'
+fresh={key:{'lastUsableAt':(clock-dt.timedelta(minutes=30)).isoformat(),'lastUsableStatus':'ok'}}
+ordered,audit=fallback(work,day,clock,blocked,fresh)
+assert audit['prioritizedDates']==[day.isoformat()] and ordered[7]==today_job
+for stamp,status in (((clock-dt.timedelta(hours=2)).isoformat(),'ok'),('bad','ok'),((clock+dt.timedelta(hours=1)).isoformat(),'ok'),(clock.isoformat(),'partial')):
+ assert fallback(work,day,clock,blocked,{key:{'lastUsableAt':stamp,'lastUsableStatus':status}})[1]['prioritizedDates']==[day.isoformat(),next_day.isoformat()]
+assert fallback(work,day,clock,None,{})[0]==work
+assert not fallback([j for j in work if j!=today_job],day,clock,blocked,{})[1]['active']
+print('PASS: existing badminton board priority, tomorrow freshness and unchanged request inventory')
