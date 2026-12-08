@@ -183,9 +183,69 @@ def valid_volleyball_previous_context(row, ctx, table):
             and at.tzinfo is not None and at.date()>end and table.get('source')==expected
             and isinstance(table.get('season'),str) and previous_season_years(table['season'])==(year-1,year-1))
 
+def football_previous_from_standings(row,previous,now=None):
+    """Use an exact domestic ESPN table binding already attached to this fixture."""
+    empty=[None,None]
+    if row.get('sourceConflicts') or row.get('supplemental') or row.get('kickoffConfirmed') is False or row.get('gender') not in (None,'','men'):return empty
+    if row.get('provider') not in ('ESPN','Betapilive'):return empty
+    rules=runpy.run_path(str(ROOT/'scripts/football-daily-field-recovery.py'))
+    code=rules['DOMESTIC_TABLES'].get((row.get('country'),row.get('competition')))
+    if row.get('provider')=='ESPN':
+        contexts=row.get('sourceContexts') or []
+        scopes=set()
+        for c in contexts:
+            if not isinstance(c,dict) or c.get('provider')!='ESPN' or c.get('tableEligible') is False:continue
+            feed=c.get('feed')
+            if isinstance(feed,str) and re.fullmatch(r'soccer/[a-z]{3}\.[1-9]',feed):scopes.add(feed.removeprefix('soccer/'))
+        if len(scopes)!=1:return empty
+        code=next(iter(scopes))
+    elif row.get('countryBasis')!='league':return empty
+    if not code:return empty
+    labels=' '.join(str(row.get(k) or '') for k in ('competition','a','b'))
+    if re.search(r"\b(?:women(?:s)?|female|ladies|girls|mixed|u[ -]?\d{2}|youth|reserves?)\b|\(w\)",labels,re.I):return empty
+    ids=[row.get('aId'),row.get('bId')]
+    if not all(type(v) in (str,int) and str(v).strip().lower() not in ('','0','-1','-2','none','null','undefined') for v in ids) or str(ids[0])==str(ids[1]):return empty
+    sides=row.get('standings')
+    if not isinstance(sides,list) or len(sides)!=2 or not all(isinstance(s,dict) for s in sides):return empty
+    now=now or dt.datetime.now(dt.timezone.utc)
+    kickoff=rules['instant'](row.get('start'))
+    if not kickoff or kickoff.astimezone(rules['TZ']).date().isoformat()!=row.get('date'):return empty
+    years={s.get('seasonYear') for s in sides if type(s.get('seasonYear')) is int}
+    if len(years)!=1:return empty
+    year=next(iter(years))
+    if year not in (kickoff.year-1,kickoff.year):return empty
+    feed='soccer/'+code
+    url=f'https://site.api.espn.com/apis/v2/sports/{feed}/standings?season={year}&'
+    aliases=rules['DOMESTIC_ALIASES'].get(code,{})
+    team_ids=[]
+    for i,s in enumerate(sides):
+        tid=s.get('teamId');observed=rules['instant'](s.get('checkedAt'))
+        name=row.get(('a','b')[i])
+        if not isinstance(name,str):return empty
+        native=s.get('aliases') if isinstance(s.get('aliases'),list) else []
+        expected=rules['identity'](aliases.get(name,name))
+        if s.get('provider')!='ESPN' or s.get('seasonYear')!=year or not str(s.get('source','')).startswith(url) or not observed or observed>min(now,kickoff) or not s.get('scope') or not s.get('season'):return empty
+        if not isinstance(tid,str) or not re.fullmatch(r'[1-9][0-9]*',tid) or not expected or expected not in {rules['identity'](v) for v in [s.get('name'),*native] if isinstance(v,str)}:return empty
+        if row['provider']=='ESPN' and str(ids[i])!=tid:return empty
+        team_ids.append(tid)
+    if team_ids[0]==team_ids[1] or sides[0]['scope']!=sides[1]['scope'] or sides[0]['season']!=sides[1]['season']:return empty
+    # Only a completed previous season in the same verified domestic division.
+    table=previous.get(f'ESPN|{feed}|{year}')
+    if not isinstance(table,dict) or table.get('currentSeason') is not False or not str(table.get('source','')).startswith(url.replace(f'season={year}&',f'season={year-1}&')):return empty
+    try:end=dt.date.fromisoformat(table['end'][:10])
+    except (KeyError,ValueError,TypeError):return empty
+    observed=rules['instant'](table.get('checkedAt'))
+    if end>=kickoff.date() or end.year not in (year-1,year) or not observed or observed>now or observed.date()<=end or not isinstance(table.get('teams'),dict) or not isinstance(table.get('season'),str) or not table['season']:return empty
+    result=[]
+    for tid in team_ids:
+        places=table['teams'].get(tid)
+        if not isinstance(places,list) or len(places)!=1 or not isinstance(places[0],list) or len(places[0])!=2 or type(places[0][0]) is not int or places[0][0]<1 or not isinstance(places[0][1],str) or not places[0][1].strip():result.append(None);continue
+        result.append(dict(rank=places[0][0],scope=places[0][1],season=table['season'],source=table['source'],basis='verified_current_espn_domestic_pair'))
+    return result
+
 def previous_ranks(row, previous):
     volleyball='-volleyball-' in str(row.get('id',''))
-    if volleyball and row.get('sourceConflicts'):return [None,None]
+    if (volleyball or '-football-' in str(row.get('id',''))) and row.get('sourceConflicts'):return [None,None]
     result = [None, None]
     options = [[], []]
     option_keys=[[],[]]
@@ -221,6 +281,10 @@ def previous_ranks(row, previous):
                 result[side]=next((r for r in ranks if 'site.api.espn.com/' in r['source']),ranks[0])
         elif football and not ranks:
             result[side]=domestic_previous_rank(contexts,previous,side,row['date'])
+    if football and any(not options[i] and result[i] is None for i in range(2)):
+        fallback=football_previous_from_standings(row,previous)
+        for side in range(2):
+            if not options[side] and result[side] is None:result[side]=fallback[side]
     if '-volleyball-' in str(row.get('id','')):
         fallback=volleyball_previous_from_standings(row,previous)
         for side in range(2):
