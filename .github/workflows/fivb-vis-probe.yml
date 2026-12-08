@@ -1,0 +1,39 @@
+name: FIVB VIS public volleyball capability
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/probe-fivb-vis.py'
+      - '.github/workflows/fivb-vis-probe.yml'
+permissions:
+  contents: read
+concurrency:
+  group: fivb-vis-probe
+  cancel-in-progress: false
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/probe-fivb-vis.py --self-test
+  capability:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check public match list (one request only)
+        env:
+          FIVB_VIS_APP_ID: ${{ secrets.FIVB_VIS_APP_ID }}
+        run: |
+          python3 scripts/probe-fivb-vis.py > fivb-vis-summary.json
+          cat fivb-vis-summary.json
+          echo '### FIVB VIS public match field presence' >> "$GITHUB_STEP_SUMMARY"
+          cat fivb-vis-summary.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fivb-vis-capability-summary
+          path: fivb-vis-summary.json
+          retention-days: 7
