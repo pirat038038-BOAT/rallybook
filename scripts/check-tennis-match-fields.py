@@ -1208,3 +1208,32 @@ for canonical,source,mid,date in (
     assert alt_prices['smart_bind'](offer,alt_prices['mapping_index']([row,dict(row)],'tennis'),'tennis') is None
     assert alt_prices['smart_bind']({**offer,'home':'Player Charlie'},idx,'tennis') is None
 print('Passed individual ITF alias scope, date, full name, gender, draw and ambiguity checks.')
+
+# Daily column coverage is distinct from fresh odds and from result applicability.
+column_doc=copy.deepcopy(alt_doc)
+column_row=column_doc['matches'][0]
+column_row[13]=[0,25]
+column_row[8]=[2.0,None]
+column_row[9]='R16'
+column_doc['events']['event'].update(country='Spain',level='ITF M25',surface='CLAY',prize=25000,currency='USD')
+audit_columns=fields['daily_column_coverage']
+ca=audit_columns(column_doc)
+assert ca['fixtures']==1 and len(ca['columns'])==19
+for col in ('date','startTime','tournament','country','level','competitionType','round','prize','surface','playerA','rankA','playerB','rankB','priceA','status','source'):
+    assert ca['columns'][col]['known']==1,col
+assert ca['columns']['priceB']['missingMatchIds']==['te-700']
+assert ca['columns']['winner']['eligible']==0 and ca['columns']['setScore']['pct'] is None
+column_row[5]='completed'
+column_row[6]=1
+column_row[7]='6-2 6-3'
+ca=audit_columns(column_doc)
+assert ca['columns']['winner']['known']==1 and ca['columns']['setScore']['known']==1
+column_doc['matches'].append(copy.deepcopy(column_row))
+assert audit_columns(column_doc)['fixtures']==1
+assert audit_columns(column_doc)['columns']['priceA']['known']==1
+column_doc['matches'][1][8]=[3.0,2.0]
+ca=audit_columns(column_doc)
+assert ca['columns']['priceA']['known']==0 and ca['columns']['priceA']['missingMatchIds']==['te-700']
+assert ca['columns']['priceB']['known']==0
+assert 'dailyColumnCoverage' in fields['quality'](column_doc)
+print('PASS: individual daily columns, explicit unranked information, partial prices, result applicability and conflicting duplicates.')
