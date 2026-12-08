@@ -136,6 +136,28 @@ def volleyball_followup_order(pages, previous=None):
   order=last[1:]+last[:1]
  return sorted(order,key=lambda p:p in fresh)
 
+# Candidate field labels only: these are NOT confirmed Betapilive schema.
+# Never publish payload values, IDs, dynamic keys or assume numeric ordering.
+BETA_BASKETBALL_PERIOD_CANDIDATES=('periods','periodScores','scores','scoresByPeriod','quarterScores','quarters','scorePeriods','homeScores','awayScores','scoreHomePeriods','scoreAwayPeriods','scoreHomeByPeriod','scoreAwayByPeriod','scoreHomeQ1','scoreAwayQ1','scoreHomeQuarter1','scoreAwayQuarter1','halfScores','overtime','statistics')
+
+def beta_basketball_period_evidence(observations):
+ # One accepted completed fixture per ID; observations are ephemeral.
+ # A field being present does not establish its meaning or completeness.
+ counts={};candidate_rows=0
+ for game in observations.values():
+  seen=False
+  for key in BETA_BASKETBALL_PERIOD_CANDIDATES:
+   if key not in game or game[key] is None:continue
+   v=game[key]
+   if isinstance(v,(list,dict,str)) and not v:continue
+   shape='list' if isinstance(v,list) else 'object' if isinstance(v,dict) else 'string' if isinstance(v,str) else 'number' if type(v) in (int,float) else 'other'
+   shapes=counts.setdefault(key,{})
+   shapes[shape]=shapes.get(shape,0)+1;seen=True
+  candidate_rows+=int(seen)
+ return {'scope':'accepted_completed_board_rows','completedRows':len(observations),'candidateRows':candidate_rows,
+         'noCandidateRows':len(observations)-candidate_rows,'candidateFieldShapes':counts,
+         'status':'schema_review_only' if candidate_rows else 'no_candidate_observed','verifiedQuarterRows':0}
+
 def beta_fetch(sport,day,deadline=None,previous=None):
  base=BETA+'/'+sport+'/'+day;body,checked=request(base);first=beta_extract(body,sport,day);pages=int(first['pageCount']);loaded={1:(first,checked)};failures=[]
  if pages>100:raise ValueError('Unexpected pagination bound')
@@ -157,7 +179,7 @@ def beta_fetch(sport,day,deadline=None,previous=None):
  else:
   with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
    for result in pool.map(next_page,range(2,pages+1)):accept_page(result)
- rows={};rejected=[];page_proofs=[];conflicts=set()
+ rows={};rejected=[];page_proofs=[];conflicts=set();basketball_observations={}
  for page,(data,stamp) in sorted(loaded.items()):
   page_proofs.append({'page':page,'startIndex':data.get('startIndex'),'checkedAt':stamp})
   for group in data['stages']:
@@ -173,6 +195,9 @@ def beta_fetch(sport,day,deadline=None,previous=None):
        # Keep the newer observation of identical content, never restamp it.
        if prior['checkedAt']>=row['checkedAt']:continue
      rows[ident]=row
+     if sport=='basketball':
+      if row['status']=='completed':basketball_observations[ident]=game
+      else:basketball_observations.pop(ident,None)
     except (KeyError,TypeError,ValueError,AttributeError,OverflowError,OSError) as e:
      if sport not in ('badminton','volleyball') and isinstance(e,(AttributeError,OverflowError,OSError)):raise
      rejected.append({'id':str(game.get('id')) if isinstance(game,dict) else '', 'error':str(e)})
@@ -198,5 +223,6 @@ def beta_fetch(sport,day,deadline=None,previous=None):
   report['advertisedRowShortfall']=max(0,advertised-len(rows)) if type(advertised) is int and advertised>=0 else None
   report['pageCoveragePolicy']='loaded_pages_not_worldwide_fixture_coverage'
   report['followupPageOrder']=order
+ if sport=='basketball':report['periodEvidence']=beta_basketball_period_evidence(basketball_observations)
  if sport=='volleyball':report['conflictingSourceIds']=len(conflicts)
  return list(rows.values()),report
