@@ -10,6 +10,8 @@ on:
       - 'scripts/expanded-sports.py'
       - 'scripts/report-odds-freshness.py'
       - 'scripts/api-lifecycle.py'
+      - 'dist/sports-daily.js'
+      - 'scripts/check-sports-daily.cjs'
       - '.github/workflows/football-v8-regression.yml'
 permissions:
   contents: read
@@ -34,3 +36,8 @@ jobs:
       - name: Measure saved football board without API calls
         run: |
           python scripts/football-column-audit.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify football daily round projection and daily UI regression
+        run: node scripts/check-sports-daily.cjs
