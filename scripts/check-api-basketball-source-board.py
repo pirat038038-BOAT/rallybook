@@ -122,6 +122,25 @@ class SourceBoard(unittest.TestCase):
   before=copy.deepcopy(target)
   self.assertEqual(B['recover_retained_results'](target,doc,STAMP)['changedFixtures'],0)
   self.assertEqual(target,before)
+ def test_actual_canonical_coverage_audit(self):
+  audit=runpy.run_path(str(ROOT/'scripts/audit-basketball-canonical-coverage.py'))['audit']
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp)/'dist';p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   src=d/'basketball-api'/(DAY+'.json.gz')
+   g=G['game']();g['teams']['home']['id']=1;g['teams']['away']['id']=2
+   board=G['board']()
+   B['M']['save'](p,board);B['M']['save'](src,B['snapshot']([g],board['matches'],DAY,STAMP))
+   before=p.read_bytes();source_before=src.read_bytes()
+   out=audit(d,STAMP)
+   self.assertEqual((out['requestedDays'],out['measuredDays'],out['completedRows'],out['completeRows'],out['completePct']),(3,1,1,0,0.0))
+   self.assertEqual(out['days'][-1]['retainedPreview']['additionalCompleteRows'],1)
+   self.assertIsNone(out['days'][0]['completedRows'])
+   self.assertEqual(p.read_bytes(),before);self.assertEqual(src.read_bytes(),source_before)
+   self.assertNotIn('canonicalId',str(out));self.assertNotIn('sourceMatchId',str(out))
+   p.unlink()
+   empty=audit(d,STAMP)
+   self.assertEqual(empty['measuredDays'],0)
+   self.assertIsNone(empty['completedRows']);self.assertIsNone(empty['completePct'])
  def test_hourly_retained_recovery_preview(self):
   monitor=runpy.run_path(str(ROOT/'scripts/report-basketball-recovery-health.py'))
   with tempfile.TemporaryDirectory() as tmp:
