@@ -31,7 +31,7 @@ class Controls(HTMLParser):
                                    sameOrigin=bool(same),actionPath=u.path if same and re.fullmatch(r'/[A-Za-z0-9/_-]{0,100}',u.path) else None))
         elif tag=='select':
             name=a.get('name') or a.get('id') or ''
-            self.selected=dict(name=name if re.fullmatch(r'[A-Za-z][A-Za-z0-9_.-]{0,63}',name) else None,options=0,categoryCodes=set(),numericOptions=set(),explicitSelected=[],dateOptions=0)
+            self.selected=dict(name=name if re.fullmatch(r'[A-Za-z][A-Za-z0-9_.-]{0,63}',name) else None,options=0,categoryCodes=set(),numericOptions=set(),explicitSelected=[],dateOptions=0,earliestDate=None,latestDate=None)
         elif tag=='option' and self.selected is not None:
             self.option=[];self.option_selected='selected' in a
         elif tag=='button':
@@ -45,7 +45,11 @@ class Controls(HTMLParser):
             self.selected['options']+=1
             normalized=visible_choice(''.join(self.option))
             if normalized in CATS:self.selected['categoryCodes'].add(normalized)
-            if normalized and re.fullmatch(r'\d{4}-\d{2}-\d{2}',normalized):self.selected['dateOptions']+=1
+            if normalized and re.fullmatch(r'\d{4}-\d{2}-\d{2}',normalized):
+                self.selected['dateOptions']+=1
+                lo=self.selected['earliestDate'];hi=self.selected['latestDate']
+                self.selected['earliestDate']=min(lo,normalized) if lo else normalized
+                self.selected['latestDate']=max(hi,normalized) if hi else normalized
             if self.option_selected and normalized:self.selected['explicitSelected'].append(normalized)
             if re.fullmatch(r'[1-9][0-9]{0,3}',value):self.selected['numericOptions'].add(int(value))
             self.option=None;self.option_selected=False
@@ -68,6 +72,7 @@ def self_test():
     assert r['forms'][1]['actionPath'] is None and r['numericButtonLabels']==[75]
     selected=inspect('<select name="period"><option selected value="opaque-secret">31/12/2025</option><option>2025-12-24</option></select><select name="category"><option selected>Women\'s Singles</option><option>Mixed Doubles</option></select><select name="size"><option selected>25</option></select>')
     assert selected['selects'][0]['explicitSelected']==['2025-12-31'] and selected['selects'][0]['dateOptions']==2
+    assert selected['selects'][0]['earliestDate']=='2025-12-24' and selected['selects'][0]['latestDate']=='2025-12-31'
     assert selected['selects'][1]['categoryCodes']==['WS','XD'] and selected['selects'][1]['explicitSelected']==['WS']
     assert selected['selects'][2]['explicitSelected']==['25'] and 'opaque-secret' not in str(selected)
     assert 'secret' not in str(r) and not r['paginationEndpointVerified'] and r['submittedForms']==0
