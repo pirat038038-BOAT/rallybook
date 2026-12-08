@@ -8,6 +8,8 @@ from collections import Counter, defaultdict
 from contextlib import closing
 import datetime as dt
 import json
+import hashlib
+import copy
 import os
 from pathlib import Path
 import runpy
@@ -46,6 +48,28 @@ CREATE TABLE verified_result (
   PRIMARY KEY(day,match_id),
   FOREIGN KEY(day,match_id) REFERENCES match(day,match_id)
 );
+CREATE TABLE scoped_team (
+  team_id TEXT PRIMARY KEY, name TEXT NOT NULL, competition TEXT NOT NULL,
+  country TEXT NOT NULL, gender TEXT NOT NULL,
+  UNIQUE(name,competition,country,gender)
+);
+CREATE TABLE match_team (
+  day TEXT NOT NULL, match_id TEXT NOT NULL, side TEXT NOT NULL CHECK(side IN ('A','B')),
+  team_id TEXT NOT NULL REFERENCES scoped_team(team_id),
+  PRIMARY KEY(day,match_id,side),
+  FOREIGN KEY(day,match_id) REFERENCES match(day,match_id)
+);
+CREATE TABLE verified_period (
+  day TEXT NOT NULL, match_id TEXT NOT NULL, segment TEXT NOT NULL,
+  points_a INTEGER NOT NULL, points_b INTEGER NOT NULL,
+  PRIMARY KEY(day,match_id,segment),
+  FOREIGN KEY(day,match_id) REFERENCES verified_result(day,match_id)
+);
+CREATE VIEW verified_team_periods AS
+SELECT p.day,p.match_id,p.segment,t.team_id,t.side,
+       CASE WHEN t.side='A' THEN p.points_a ELSE p.points_b END AS points_for,
+       CASE WHEN t.side='A' THEN p.points_b ELSE p.points_a END AS points_against
+FROM verified_period p JOIN match_team t USING(day,match_id);
 CREATE VIEW verified_team_results AS
 SELECT m.day,m.match_id,v.start_utc,m.competition,m.country,m.gender,
        m.team_a AS team,m.team_b AS opponent,'A' AS side,
@@ -124,6 +148,51 @@ def counts(result):
         raise ValueError("inconsistent completeness")
     return n, c, reasons
 
+def scoped_team_id(name, competition, country, gender):
+    scope=(name,competition,country,gender)
+    if not all(isinstance(v,str) and v.strip() for v in scope):
+        return None
+    return "rb-basketball-scoped-"+hashlib.sha256(encoded(scope).encode("utf-8")).hexdigest()
+
+def period_segments(row, total):
+    """Only index explicitly verified regulation formats; never label halves as quarters."""
+    breakdown=F["periods"](row,total)
+    if not breakdown:
+        return {}
+    # Reuse ESPN's explicit feed/format verifier, including multiple overtime.
+    probe=copy.deepcopy(row)
+    probe["halfScores"]=None
+    if F["espn_regulation_halves"](probe):
+        if row.get("halfScores") not in (None,[],[[],[]],probe["halfScores"]):
+            return {}
+        regular=2 if probe["halfScoreBasis"]=="reported_halves" else 4
+    else:
+        # The existing verified API recovery explicitly supplies quarter sums.
+        proof=(row.get("fieldEvidence") or {}).get("halfScores") if isinstance(row.get("fieldEvidence"),dict) else None
+        if not isinstance(proof,dict) or proof.get("provider")!="API-Basketball" or proof.get("basis")!="authorized_exact_fixture" or proof.get("periodBasis")!="verified_quarter_sum" or proof.get("overtimeExcluded") is not True or row.get("halfScoreBasis")!="verified_quarter_sum":
+            return {}
+        if len(breakdown[0]) not in (4,5):
+            return {}
+        regular=4
+        expected=[[sum(s[:2]) for s in breakdown],[sum(s[2:4]) for s in breakdown]]
+        if row.get("halfScores")!=expected:
+            return {}
+        regulation=[sum(s[:4]) for s in breakdown]
+        if len(breakdown[0])==4 and regulation[0]==regulation[1]:
+            return {}
+        if len(breakdown[0])==5 and (regulation[0]!=regulation[1] or not any(s[4] for s in breakdown)):
+            return {}
+    result={}
+    if regular==4:
+        for i in range(4):
+            result["Q"+str(i+1)]=[s[i] for s in breakdown]
+    half=regular//2
+    result["1H"]=[sum(s[:half]) for s in breakdown]
+    result["2H"]=[sum(s[half:regular]) for s in breakdown]
+    if len(breakdown[0])>regular:
+        result["OT"]=[sum(s[regular:]) for s in breakdown]
+    return result
+
 def index_day(db, day, board, status, classify):
     if status != "ok":
         db.execute("INSERT INTO board(day,status) VALUES (?,?)", (day,status))
@@ -162,6 +231,12 @@ def index_day(db, day, board, status, classify):
             string(row.get("a")),string(row.get("b")),string(row.get("status")),
             encoded(row.get("score")),encoded(row.get("periodScores")),
             encoded(row.get("halfScores")),encoded(row.get("winner"))))
+        for side,key in (("A","a"),("B","b")):
+            scope=(row.get(key),row.get("competition"),row.get("country"),row.get("gender"))
+            team_id=scoped_team_id(*scope)
+            if team_id:
+                db.execute("INSERT OR IGNORE INTO scoped_team VALUES (?,?,?,?,?)",(team_id,*scope))
+                db.execute("INSERT INTO match_team VALUES (?,?,?,?)",(day,row["id"],side,team_id))
         final=F["final"](row)
         a,b=(string(row.get(k)) for k in ("a","b"))
         if (final is not None and a and b and F["identity"](a)
@@ -169,8 +244,10 @@ def index_day(db, day, board, status, classify):
                 and not row.get("periodScoreConflict") and not row.get("halfScoreConflict")):
             start=F["instant"](row.get("start"))
             db.execute("INSERT INTO verified_result VALUES (?,?,?,?,?,?)",(
-                day,row["id"],start.astimezone(dt.timezone.utc).isoformat() if start else None,
+                day,row["id"],start.astimezone(dt.timezone.utc).isoformat(timespec="microseconds") if start else None,
                 *final,row["winner"]))
+            for segment,points in period_segments(row,final).items():
+                db.execute("INSERT INTO verified_period VALUES (?,?,?,?,?)",(day,row["id"],segment,*points))
 
 def build(dist, output, start=None, end=None, replace=False, *, reader=None, classify=None):
     dist, output = Path(dist).resolve(), Path(output).resolve()
@@ -204,7 +281,7 @@ def build(dist, output, start=None, end=None, replace=False, *, reader=None, cla
         db=sqlite3.connect(tmp)
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("PRAGMA application_id="+str(APP_ID))
-        db.execute("PRAGMA user_version=2")
+        db.execute("PRAGMA user_version=3")
         db.executescript(SCHEMA)
         with db:
             for day in days:
