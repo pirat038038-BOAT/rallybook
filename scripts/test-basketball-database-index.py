@@ -42,6 +42,13 @@ class IndexTests(unittest.TestCase):
                 BUILD(root/"dist",out,day,day,True,reader=lambda p,d: ({}, "missing"),classify=classify)
             with closing(sqlite3.connect(out)) as db:
                 self.assertEqual(db.execute("SELECT COUNT(*) FROM match").fetchone()[0],2)
+            with closing(sqlite3.connect(out)) as db:
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM team_matches").fetchone()[0],4)
+                self.assertEqual(db.execute("SELECT appearances FROM team_directory WHERE team='A'").fetchone()[0],2)
+                self.assertEqual(db.execute("SELECT fixture_count FROM league_directory WHERE competition='League A'").fetchone()[0],2)
+            with self.assertRaisesRegex(ValueError,"previous readable dates"):
+                BUILD(root/"dist",out,"2026-12-07","2026-12-07",True,
+                      reader=lambda p,d: ({"matches":[]},"ok"),classify=classify)
             rows[1]["halfScores"]=[[40,40],[35,40]]
             result=BUILD(root/"dist",out,day,day,True,reader=read,classify=classify)
             self.assertEqual(result["completePct"],50.0)
