@@ -1,0 +1,89 @@
+"""Offline basketball recovery health and deduplicated GitHub warning events.
+Never requests a provider or sends messages to external services.
+"""
+import datetime as dt
+import pathlib,runpy
+from zoneinfo import ZoneInfo
+
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+B=runpy.run_path(str(ROOT/'scripts/api-basketball-source-board.py'))
+M=B['M'];P=B['P'];F=B['F'];TZ=ZoneInfo('Asia/Bangkok')
+
+def load(path):
+    try:
+        doc=M['read'](path,None)
+    except (OSError,ValueError,EOFError):
+        return None,'unreadable'
+    if doc is None:return None,'invalid' if path.exists() else 'missing'
+    return (doc,'ok') if isinstance(doc,dict) else (None,'invalid')
+
+def build(root=ROOT,stamp=None,emit=True):
+    stamp=stamp or dt.datetime.now(dt.timezone.utc)
+    dist=root/'dist';data=root/'data';path=data/'basketball-recovery-health.json'
+    today=stamp.astimezone(TZ).date()
+    days=[(today+dt.timedelta(days=n)).isoformat() for n in (-2,-1,0)]
+    alerts={};daily={}
+    def alert(code,scope,count=None):
+        key=code+'|'+scope
+        alerts[key]={'code':code,'scope':scope,'count':count}
+    for day in days:
+        board,cs=P['read_input'](M['read'],dist/'sports-daily'/'basketball'/(day+'.json.gz'),day,'matches')
+        receipts,rs=B['read_recovery_receipts'](dist,day)
+        queue,qs=B['read_conflict_queue'](dist,day)
+        integrity=B['audit_recovery_receipts'](receipts,rs,board.get('matches',[]),stamp) if cs=='ok' else {'status':'canonical_unavailable','trackedFields':None}
+        completeness=B['result_completeness'](board['matches'],day) if cs=='ok' else {'status':'canonical_unavailable','completePct':None}
+        daily[day]={'canonicalStatus':cs,'resultCompleteness':{k:completeness.get(k) for k in ('status','completedRows','completeRows','completePct')},'trackedFields':integrity.get('trackedFields'),'reviewFields':integrity.get('reviewFields'),'conflictCount':len(queue) if qs in ('ok','missing') else None}
+        if rs not in ('ok','missing'):alert('receipt_state_unavailable',day)
+        if qs not in ('ok','missing'):alert('conflict_state_unavailable',day)
+        if cs!='ok' and (receipts or queue or cs not in ('missing','ok')):alert('canonical_board_unavailable',day)
+        if cs=='ok' and rs=='ok' and integrity.get('reviewFields',0):
+            alert('recovered_field_integrity_review',day,integrity['reviewFields'])
+        overdue=sum(1 for e in queue.values() if 21600<=(stamp-F['instant'](e['firstDetectedAt'])).total_seconds())
+        if overdue:alert('conflict_open_over_6h',day,overdue)
+    # Recent actual stored source observations, not reservation timestamps.
+    recent=[]
+    for delta in (0,1):
+        day=(today+dt.timedelta(days=delta)).isoformat()
+        src,ss=P['read_input'](M['read'],dist/'basketball-api'/(day+'.json.gz'),day,'matches')
+        at=F['instant'](src.get('checkedAt'))
+        if ss=='ok' and src.get('provider')=='API-Basketball' and src.get('source')==B['G']['SOURCE'] and src.get('sourceOnly') is True and src['matches'] and at and at<=stamp:recent.append(at)
+    last=max(recent) if recent else None
+    report,_=load(data/'api-sports-extra-probe-report.json')
+    sports=report.get('sports') if report else None
+    collector=sports.get('basketball') if isinstance(sports,dict) else None
+    approved=isinstance(collector,dict) and collector.get('mode')=='approved_supplement'
+    at=F['instant'](collector.get('attemptedAt')) if approved else None
+    recent_attempt=bool(at and 0<=(stamp-at).total_seconds()<=10800)
+    if approved and (last is None or (stamp-last).total_seconds()>10800):
+        alert('source_observation_stale_or_missing','collector')
+    if recent_attempt:
+        for k in ('sourceBoard','secondarySourceBoard'):
+            report_board=collector.get(k)
+            if not isinstance(report_board,dict):continue
+            verification=report_board.get('recoveryVerification')
+            if isinstance(verification,dict) and verification.get('status') in ('protected_field_validation_failed','canonical_readback_failed'):
+                alert(verification['status'],'collector:'+k)
+        if collector.get('status')=='failed':alert('collector_failed','collector')
+        if collector.get('status')=='stopped' and collector.get('reason') in ('free_plan_headers_unconfirmed','invalid_quota_header','http_429'):
+            alert('collector_'+collector['reason'],'collector')
+    reservation,_=load(data/'api-basketball-reservation-status.json')
+    recorded=F['instant'](reservation.get('recordedAt')) if reservation else None
+    if recorded and 0<=(stamp-recorded).total_seconds()<=10800 and reservation.get('status') in ('reservation_git_failed','expired_before_collection'):
+        alert(reservation['status'],'reservation')
+    previous,ps=load(path)
+    previous_alerts=previous.get('activeAlerts') if previous and previous.get('version')==1 else None
+    if previous_alerts is not None and not isinstance(previous_alerts,dict):ps='invalid';previous_alerts=None
+    if ps not in ('ok','missing'):alert('monitor_state_unavailable','monitor')
+    # Do not replay the same warning every hour; all active conditions remain
+    # visible in the saved report. Expiring scope is not a verified resolution.
+    new_keys=sorted(set(alerts)-set(previous_alerts or {}))
+    result={'version':1,'checkedAt':stamp.isoformat(),'scopeDays':days,'lastStoredSourceObservationAt':last.isoformat() if last else None,'collectorAttemptAt':at.isoformat() if recent_attempt else None,'days':daily,'activeAlerts':alerts,'newAlertKeys':new_keys,'previousStateStatus':ps}
+    if ps in ('ok','missing'):M['save'](path,result)
+    if emit:
+        for key in new_keys:
+            print('::warning title=Basketball recovery health::'+key,flush=True)
+        print('Basketball recovery health: '+str(len(alerts))+' active, '+str(len(new_keys))+' new; zero provider calls',flush=True)
+    return result
+
+if __name__=='__main__':
+    build()
