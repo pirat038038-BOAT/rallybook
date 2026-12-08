@@ -373,6 +373,7 @@ def apply(row,state,sport=None):
   for i,r in enumerate(pair):
    old=ranks[i]
    if not old or (old.get('source')==r.get('source') and r['checkedAt']>old.get('checkedAt','')):ranks[i]=r
+ if sport=='basketball':ranks=basketball_single_team_standing(row,state,ranks)
  for extra in state.get('offers',{}).get(row['id'],[]):
   # A recycled event id or replaced opponent must not inherit another pairing's quote.
   binding=extra.get('rowBinding')
