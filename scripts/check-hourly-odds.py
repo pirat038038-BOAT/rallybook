@@ -1526,3 +1526,24 @@ newer={'lastHourlyAttemptByFixtureDate':latest,'recentWinnerFixtureOutcomes':{
     audit_day:{'te-2':{**rolling[audit_day]['te-2'],'outcome':'source_reports_zero','checkedAt':'2026-11-27T12:06:00+07:00'}}}}
 assert gap_audit({'te-2'},audit_day,now,newer)['reasonCounts']=={'source_reports_zero':1}
 print('PASS: equal-time contradictory source diagnostics are quarantined; newer evidence takes precedence.')
+
+# Combined recovery lanes reconcile distinct current missing IDs only.
+joint=R['tennis_combined_gap_queue']
+def ids(*values):return {'matchIds':list(values)}
+primary={'byCategory':{'women-doubles':{'source_reports_zero':ids('te-1','te-5'),'identity_rejected':ids('te-2')},
+                     'men-singles':{'source_complete_archive_gap':ids('te-3'),'no_recent_fixture_attempt':ids('te-4','te-6','te-9')}}}
+alternate={'groups':{'no_verified_alternate_link':ids('te-1','te-2','te-3','te-4'),
+                     'unconfirmed_or_duplicate_fixture_start':ids('te-5'),
+                     'verified_link_missing_fresh_archive_pair':ids('te-6')}}
+combined=joint({'te-1','te-2','te-3','te-4','te-5','te-6'},primary,alternate)
+assert combined['missingMatches']==6
+assert combined['lanes']=={'review_alternate_source_identity':{'matches':1,'matchIds':['te-1']},
+ 'review_source_identity':{'matches':1,'matchIds':['te-2']},
+ 'inspect_verified_archive_gap':{'matches':2,'matchIds':['te-3','te-6']},
+ 'normal_source_retry':{'matches':1,'matchIds':['te-4']},
+ 'review_fixture_start':{'matches':1,'matchIds':['te-5']}}
+assert sum(sum(v.values()) for v in combined['bySourceReason'].values())==6
+assert joint({'te-1'},primary,{'groups':{'a':ids('te-1'),'b':ids('te-1')}})['lanes']=={'review_conflicting_evidence':{'matches':1,'matchIds':['te-1']}}
+assert joint({'te-7'},{},{})['lanes']=={'review_remaining_gap':{'matches':1,'matchIds':['te-7']}}
+assert joint(set(),primary,alternate)['lanes']=={}
+print('PASS: combined primary/alternate gap queues are exclusive, current-ID scoped and conflict-safe.')
