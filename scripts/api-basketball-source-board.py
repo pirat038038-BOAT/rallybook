@@ -403,10 +403,11 @@ def observation_conflicts(old,new,stamp):
     A missing match or missing breakdown alone is not a contradiction.
     The veto applies to enrichment in this run, not to source observations.
     """
-    counts=Counter();examples=[];blocked=[]
+    counts=Counter();examples=[];blocked=[];reasons_by_id={}
     def report():
         return {'reviewOnly':True,'counts':dict(sorted(counts.items())),
                 'blockedSourceIds':sorted(blocked),'blockedCount':len(blocked),
+                'reasonsBySourceId':reasons_by_id,
                 'examples':examples[:30],'countsReconciled':sum(counts.values())==len(blocked)}
     if not isinstance(old,dict) or old.get('provider')!='API-Basketball' or old.get('source')!=G['SOURCE'] or old.get('sourceOnly') is not True or old.get('date')!=new.get('date'):return report()
     prior_stamp=F['instant'](old.get('checkedAt'))
@@ -435,11 +436,59 @@ def observation_conflicts(old,new,stamp):
                 if a is not None and b is not None and p.get('periodScores')!=f.get('periodScores'):
                     reason='verified_breakdown_changed'
         if reason:
-            counts[reason]+=1;blocked.append(sid)
+            counts[reason]+=1;blocked.append(sid);reasons_by_id[sid]=reason
             examples.append({'sourceId':sid,'reason':reason,'priorStatus':p.get('sourceStatus'),
                              'currentStatus':f.get('sourceStatus'),'priorCheckedAt':p.get('checkedAt'),
                              'currentCheckedAt':f.get('checkedAt')})
     return report()
+
+CONFLICT_REASONS={'source_identity_changed','final_lifecycle_regression','final_total_changed','verified_breakdown_changed'}
+
+def conflict_queue_path(dist,day):
+    # Private tracked runtime state, not a public match board.
+    if not isinstance(day,str) or dt.date.fromisoformat(day).isoformat()!=day:raise ValueError('invalid conflict date')
+    return dist.parent/'data'/'basketball-observation-conflicts'/(day+'.json')
+
+def read_conflict_queue(dist,day):
+    path=conflict_queue_path(dist,day)
+    try:doc=M['read'](path,None)
+    except (OSError,ValueError,EOFError):return {},'unreadable'
+    if doc is None:return ({},'invalid') if path.exists() else ({},'missing')
+    if not isinstance(doc,dict) or doc.get('version')!=1 or doc.get('date')!=day or not isinstance(doc.get('entries'),dict):return {},'invalid'
+    entries=doc['entries']
+    for sid,e in entries.items():
+        if not isinstance(sid,str) or not re.fullmatch(r'[1-9][0-9]*',sid) or not isinstance(e,dict):return {},'invalid'
+        first=F['instant'](e.get('firstDetectedAt'));last=F['instant'](e.get('lastDetectedAt'))
+        reasons=e.get('reasons')
+        if not first or not last or last<first or not isinstance(reasons,list) or not reasons or any(not isinstance(v,str) or v not in CONFLICT_REASONS for v in reasons) or len(reasons)!=len(set(reasons)):return {},'invalid'
+    return entries,'ok'
+
+def update_conflict_queue(dist,day,conflicts,stamp):
+    """Durable quarantine. A subsequent identical response is not proof that
+    a previously contradictory final was corrected. Keep entries until an
+    explicit verified resolution is implemented. Never erase corrupt state.
+    """
+    entries,status=read_conflict_queue(dist,day)
+    if status not in ('ok','missing'):return entries,status
+    if not conflicts['blockedCount']:return entries,status
+    # The audit examples are bounded, but every detected ID must be queued.
+    reasons=conflicts['reasonsBySourceId']
+    for sid,reason in reasons.items():
+        prior=entries.get(sid)
+        if prior:
+            if F['instant'](prior['lastDetectedAt'])>stamp:continue
+            entries[sid]={**prior,'lastDetectedAt':stamp.isoformat(),'reasons':sorted(set(prior['reasons'])|{reason})}
+        else:entries[sid]={'firstDetectedAt':stamp.isoformat(),'lastDetectedAt':stamp.isoformat(),'reasons':[reason]}
+    # Write the quarantine before replacing the source snapshot, so that an
+    # interrupted run cannot lose the only evidence of a contradiction.
+    M['save'](conflict_queue_path(dist,day),{'version':1,'date':day,'entries':entries})
+    return entries,'ok'
+
+def conflict_queue_summary(entries,status):
+    counts=Counter(reason for e in entries.values() for reason in e['reasons'])
+    return {'status':status,'activeCount':len(entries) if status in ('ok','missing') else None,
+            'reasonCounts':dict(sorted(counts.items())),'releasePolicy':'verified_review_required',
+            'enrichmentBlocked':status not in ('ok','missing')}
 
 def recover_retained_results(board,doc,now,blocked_source_ids=()):
     """Recover only independently corroborated missing result fields.
@@ -545,18 +594,23 @@ def publish(dist,games,day,stamp):
     old,old_status=P['read_input'](M['read'],out,day,'matches')
     decision=snapshot_write_decision(old if old_status=='ok' else {},doc,stamp)
     saved=decision in ('new_snapshot','replace_snapshot')
-    if saved:M['save'](out,doc)
     conflicts=observation_conflicts(old if old_status=='ok' else {},doc,stamp)
-    blocked=set(conflicts['blockedSourceIds'])
-    recovery=G['apply'](board,games,stamp,blocked) if rows and decision!='newer_snapshot_retained' else {}
+    queue,queue_status=update_conflict_queue(dist,day,conflicts,stamp)
+    queue_ok=queue_status in ('ok','missing')
+    blocked=set(conflicts['blockedSourceIds'])|set(queue)
+    # Fail closed on corrupt state: retaining the source keeps the original
+    # comparison available, and neither enrichment path may bypass quarantine.
+    if not queue_ok:saved=False;decision='conflict_queue_unavailable'
+    if saved:M['save'](out,doc)
+    recovery=G['apply'](board,games,stamp,blocked) if rows and queue_ok and decision!='newer_snapshot_retained' else {}
     # Fresh validated fields take precedence. A previous independent source
     # observation can fill still-missing fields when the canonical final is
     # now available, even if the newest provider response omits that match.
     # Preserve its original observation time and re-resolve the identity.
     retained_recovery={'status':'not_available','changedFixtures':0,'counts':{}}
-    if input_status=='ok' and old_status=='ok':
+    if queue_ok and input_status=='ok' and old_status=='ok':
         retained_recovery=recover_retained_results(board,old,stamp,blocked)
     # A halves-only recovery must survive the next hourly refresh too.
     if any(recovery.get(k,0) for k in ('country','round','periodScores','halfScores')) or retained_recovery.get('changedFixtures',0):M['save'](p,board)
     completeness=result_completeness(rows,day) if input_status=='ok' else {'status':'canonical_unavailable','reviewOnly':True,'completePct':None}
-    return {'sourceCount':doc['sourceCount'],'normalized':len(doc['matches']),'matched':doc['counts'].get('matched',0),'reasons':doc['counts'],'saved':saved,'sourceSnapshotStatus':decision,'previousSourceInputStatus':old_status,'canonicalInputStatus':input_status,'gameRecovery':recovery,'retainedRecovery':retained_recovery,'observationConflicts':conflicts,'resultCompleteness':completeness,'mappingDiagnostics':mapping_diagnostics(doc['matches'],rows,day) if input_status=='ok' else {'status':'canonical_unavailable','reviewOnly':True}}
+    return {'sourceCount':doc['sourceCount'],'normalized':len(doc['matches']),'matched':doc['counts'].get('matched',0),'reasons':doc['counts'],'saved':saved,'sourceSnapshotStatus':decision,'previousSourceInputStatus':old_status,'canonicalInputStatus':input_status,'gameRecovery':recovery,'retainedRecovery':retained_recovery,'observationConflicts':conflicts,'conflictQueue':conflict_queue_summary(queue,queue_status),'resultCompleteness':completeness,'mappingDiagnostics':mapping_diagnostics(doc['matches'],rows,day) if input_status=='ok' else {'status':'canonical_unavailable','reviewOnly':True}}
