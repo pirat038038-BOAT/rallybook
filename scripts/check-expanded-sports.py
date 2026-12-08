@@ -374,3 +374,17 @@ for games in ([vb,bad,independent],[bad,vb,independent],[vb,bad,vb,independent])
  assert report['conflictingSourceIds']==1 and report['status']=='partial'
  assert report['periodEvidence']['completedRows']==1 and report['periodEvidence']['candidateRows']==1
 print('PASS: malformed duplicate volleyball identity quarantine and independent fixture preservation')
+
+
+# Volleyball competition gender must be explicitly repeated by both native objects.
+stage_gender={'id':'s1','title':'Example League','gender':'male','tournament':{'id':'t1','title':'Example Tournament','gender':'M'}}
+r=E['beta_normalize'](vb,stage_gender,'volleyball','stamp')
+assert r['gender']=='men' and r['genderBasis']=='both_explicit_native_stage_tournament_gender_fields'
+for patch in ({'gender':None},{'gender':1},{'gender':'female'},{'id':False},{'tournament':{'id':'t1','title':'Example Tournament','gender':None}},{'tournament':{'id':'t1','title':'Example Women','gender':'M'}},{'tournament':{'id':None,'title':'Example Tournament','gender':'M'}}):
+ assert E['beta_normalize'](vb,{**stage_gender,**patch},'volleyball','stamp')['gender']=='',patch
+for patch in ({'gender':'female'},{'title':'Alpha (W)'},{'title':'Alpha Women'}):
+ other={**vb,'home':{**vb['home'],**patch}}
+ assert E['beta_normalize'](other,stage_gender,'volleyball','stamp')['gender']=='',patch
+assert E['beta_normalize']({**vb,'sportId':3},stage_gender,'basketball','stamp')['gender']==''
+assert E['beta_volleyball_stage_gender'](stage_gender,vb['home'],vb['away'],'Different League') is None
+print('PASS: agreeing explicit volleyball stage and tournament gender, contradictory evidence rejection, sport isolation')
