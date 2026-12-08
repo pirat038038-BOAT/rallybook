@@ -328,6 +328,37 @@ def tennis_combined_gap_queue(missing_ids,primary,alternate,review=None):
   result['alternateReviewBasis']='Advisory classification only; does not change recovery lanes, authorize mappings, or imply availability.'
  return result
 
+def tennis_recovery_status_scope(fixture,missing_ids,queue):
+ # Status is diagnostic only: terminal fixtures remain in the daily
+ # coverage denominator, and unknown/conflicting status never implies active.
+ missing=set(missing_ids)
+ known={'scheduled','live','completed','retired','walkover','cancelled','postponed','unconfirmed'}
+ states={mid:set() for mid in missing}
+ for row in fixture.get('matches',[]):
+  if not isinstance(row,list) or len(row)<6 or not valid_id(row[0]) or row[0] not in states:continue
+  status=norm(row[5])
+  states[row[0]].add(status if status in known else 'unknown')
+ lane_index={mid:set() for mid in missing}
+ for lane,entry in queue.get('lanes',{}).items():
+  if not isinstance(entry,dict) or not isinstance(entry.get('matchIds'),list):continue
+  for mid in entry['matchIds']:
+   if valid_id(mid) and mid in missing:lane_index[mid].add(lane)
+ scopes={};statuses={};by_lane={}
+ for mid in sorted(missing,key=str):
+  values=states[mid]
+  status=next(iter(values)) if len(values)==1 else 'conflicting' if values else 'unknown'
+  scope='active' if status in ('scheduled','live') else 'terminal' if status in ('completed','retired','walkover','cancelled') else 'status_review'
+  lanes=lane_index[mid]
+  lane=next(iter(lanes)) if len(lanes)==1 else 'conflicting_classification' if lanes else 'unknown'
+  scopes.setdefault(scope,[]).append(mid)
+  statuses.setdefault(status,[]).append(mid)
+  by_lane.setdefault(lane,{}).setdefault(scope,[]).append(mid)
+ def pack(groups):
+  return {k:{'matches':len(v),'matchIds':v} for k,v in sorted(groups.items())}
+ return {'missingMatches':len(missing),'byScope':pack(scopes),'byStatus':pack(statuses),
+         'byLane':{k:pack(v) for k,v in sorted(by_lane.items())},
+         'basis':'Diagnostic scope from current daily fixture status only; no change to daily denominator, collector eligibility or provider backoff. Active status alone is not permission to fetch.'}
+
 def recovery_comparison(previous,current):
  old=set(previous.get('fixtureIds',[]));new=set(current.get('fixtureIds',[]))
  common=old&new
@@ -649,6 +680,7 @@ def build():
    fixture_path=D/'daily/dates'/(day+'.json.gz')
    fixture=read(fixture_path,{'matches':[]})
    ids={r[0] for r in fixture['matches']}
+   tennis_fixture=fixture
   else:
    fixture_path=D/'sports-daily'/sport/(day+'.json.gz')
    fixture=read(fixture_path,{'matches':[]})
@@ -711,6 +743,7 @@ def build():
  # duplicate the per-fixture map in the public attempt summary.
  tennis_report['sourceGapAudit']=tennis_source_gap_audit(tennis_report['winnerAudit']['recoveryMatchIds'],day,now,{**report['tennisAttempt'],'recentWinnerFixtureOutcomes':tennis.get('recentWinnerFixtureOutcomes',{})})
  tennis_report['combinedGapQueue']=tennis_combined_gap_queue(tennis_report['winnerAudit']['recoveryMatchIds'],tennis_report['sourceGapAudit'],tennis_report['alternateSourceAudit'],tennis_report['alternateReviewEvidence'])
+ tennis_report['recoveryStatusScope']=tennis_recovery_status_scope(tennis_fixture,tennis_report['winnerAudit']['recoveryMatchIds'],tennis_report['combinedGapQueue'])
  p=D/'odds-history/update-health.json';p.parent.mkdir(parents=True,exist_ok=True);tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':'))+'\n');tmp.replace(p)
  print(json.dumps(report,ensure_ascii=False),flush=True)
  return report

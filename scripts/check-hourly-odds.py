@@ -1601,3 +1601,31 @@ assert joint({'te-1'},primary,alternate,conflicting_review)['alternateReviewByLa
 assert joint(set(),primary,alternate,review_result)['alternateReviewByLane']=={}
 assert "tennis_report['alternateSourceAudit'],tennis_report['alternateReviewEvidence'])" in report_code
 print('PASS: advisory evidence is joined per recovery lane without changing priorities or counting out-of-scope fixtures.')
+
+# Partition recovery gaps by fixture lifecycle without relaxing freshness
+# or treating postponed, unknown or conflicting status as fetchable.
+scope_audit=R['tennis_recovery_status_scope']
+def status_fixture(mid,state):
+    return [mid,None,None,None,None,state]
+scope_fixture={'matches':[status_fixture('te-1','scheduled'),status_fixture('te-2','live'),
+    status_fixture('te-3','completed'),status_fixture('te-4','postponed'),
+    status_fixture('te-5','scheduled'),status_fixture('te-5','cancelled'),
+    status_fixture('te-7','live'),status_fixture('te-1','scheduled')]}
+scope_ids={'te-1','te-2','te-3','te-4','te-5','te-6'}
+scope=scope_audit(scope_fixture,scope_ids,combined)
+assert scope['missingMatches']==6
+assert scope['byScope']=={'active':{'matches':2,'matchIds':['te-1','te-2']},
+    'status_review':{'matches':3,'matchIds':['te-4','te-5','te-6']},
+    'terminal':{'matches':1,'matchIds':['te-3']}}
+assert scope['byStatus']['conflicting']['matchIds']==['te-5']
+assert scope['byStatus']['unknown']['matchIds']==['te-6']
+assert scope['byLane']['inspect_verified_archive_gap']=={
+    'status_review':{'matches':1,'matchIds':['te-6']},
+    'terminal':{'matches':1,'matchIds':['te-3']}}
+assert sum(e['matches'] for lane in scope['byLane'].values() for e in lane.values())==6
+assert scope_audit(scope_fixture,{'te-1'},{'lanes':{'a':ids('te-1'),'b':ids('te-1')}})['byLane']=={
+    'conflicting_classification':{'active':{'matches':1,'matchIds':['te-1']}}}
+assert scope_audit(scope_fixture,{'te-1'},{})['byLane']=={'unknown':{'active':{'matches':1,'matchIds':['te-1']}}}
+assert scope_audit(scope_fixture,set(),combined)['byScope']=={}
+assert "tennis_recovery_status_scope(tennis_fixture,tennis_report['winnerAudit']['recoveryMatchIds'],tennis_report['combinedGapQueue'])" in report_code
+print('PASS: current fixture status scopes preserve all missing IDs and lanes, exclude outside IDs, and isolate ambiguous lifecycle evidence.')
