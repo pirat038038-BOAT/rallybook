@@ -169,6 +169,20 @@ def provider_breakdown(audit):
                           'coveragePct':round(100*available/total,2) if total else None}
     return result
 
+def competition_breakdown(audit):
+    result=[]
+    for scope in audit.get('columnsByCompetition',[]):
+        cols=scope['columns']
+        available=sum(c['available'] for c in cols.values())
+        missing_count=sum(c['missing'] for c in cols.values())
+        applicable=available+missing_count
+        result.append({**{k:scope[k] for k in ('provider','country','competition','gender','matches')},
+                       'availableFields':available,'missingFields':missing_count,'applicableFields':applicable,
+                       'coveragePct':round(100*available/applicable,2) if applicable else None,
+                       'shortfallTo90':max(0,(90*applicable+99)//100-available),
+                       'missingByColumn':{k:c['missing'] for k,c in sorted(cols.items()) if c['missing']}})
+    return sorted(result,key=lambda r:(-r['missingFields'],r['provider'],r['country'],r['competition'],r['gender']))
+
 def report(dates,now):
     result={'sport':'volleyball','generatedAt':now.isoformat(),'dates':{},'targetPct':90,
             'basis':'Available / applicable fields; scores before kickoff, draws and prediction are excluded when not applicable. Never substitutes fabricated values.'}
@@ -183,6 +197,7 @@ def report(dates,now):
         result['dates'][date]={'matches':audit['matches'],'columns':columns,'availableFields':available,'applicableFields':total,
                                'coveragePct':round(100*available/total,2) if total else None,
                                'byPrimaryProvider':provider_breakdown(audit),
+                               'byCompetition':competition_breakdown(audit),
                                'recoveredFields':entry['recovered'],'formStatus':entry['formStatus'],'archiveStatus':entry['archiveStatus']}
     return result
 

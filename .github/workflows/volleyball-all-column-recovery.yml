@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'scripts/volleyball-all-column-recovery.py'
+      - 'scripts/volleyball-column-audit.py'
+      - 'scripts/test-volleyball-column-audit.py'
       - 'scripts/sync-volleyball-daily-odds.py'
       - '.github/workflows/volleyball-all-column-recovery.yml'
 permissions:
@@ -40,4 +42,24 @@ jobs:
               assert all(module['missing'](a.get('gender')) or a['gender']==r.get('gender') for a,r in zip(old['matches'],new['matches']))
               results.append({'date':day,'matches':len(doc['matches']),'additionalGender':len(added)})
           print('VOLLEYBALL_GERMANY_GENDER_PREVIEW '+json.dumps(results))
+          PY
+      - name: Actual daily competition gap preview
+        run: |
+          python3 - <<'PY'
+          import datetime as dt, gzip, json, pathlib, runpy
+          root=pathlib.Path.cwd()
+          report=json.loads((root/'data/volleyball-column-coverage.json').read_text())
+          now=dt.datetime.fromisoformat(report['generatedAt'])
+          from zoneinfo import ZoneInfo
+          day=now.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()
+          p=root/'dist/sports-daily/volleyball'/(day+'.json.gz')
+          if p.exists():
+              doc=json.loads(gzip.decompress(p.read_bytes()))
+              form_path=root/'dist/sports-detail/volleyball/form'/(day+'.json.gz')
+              form=json.loads(gzip.decompress(form_path.read_bytes())) if form_path.exists() else {}
+              a=runpy.run_path(str(root/'scripts/volleyball-column-audit.py'))['audit'](doc,form,now)
+              groups=runpy.run_path(str(root/'scripts/volleyball-all-column-recovery.py'))['competition_breakdown'](a)
+              assert sum(g['matches'] for g in groups)==a['matches']
+              assert sum(g['missingFields'] for g in groups)==sum(v['missing'] for v in a['columns'].values())
+              print('VOLLEYBALL_COMPETITION_GAP_PREVIEW '+json.dumps({'date':day,'matches':a['matches'],'groups':len(groups),'top':groups[:8]},ensure_ascii=False))
           PY

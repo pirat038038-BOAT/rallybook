@@ -243,5 +243,28 @@ class AuditTests(unittest.TestCase):
         for reason,total in report["reasonCounts"].items():
             self.assertEqual(sum(g["reasonCounts"][reason] for g in groups),total)
 
+    def test_competition_gap_partition(self):
+        rows=[self.row(id="a",provider="Scores24",country="Italy",competition="SuperLega",gender="men"),
+              self.row(id="b",provider="Scores24",country="Italy",competition="SuperLega",gender="women"),
+              self.row(id="c",provider="Betapilive",country="Italy",competition="SuperLega",gender="men"),
+              self.row(id="d",provider="Scores24",country="Italy",competition="SuperLega",gender="men",status="completed",score=[3,0]),
+              self.row(id="e",provider="Scores24",country="unknown",competition="SuperLega",gender="")]
+        raw=audit({"matches":rows},{})
+        groups=raw["columnsByCompetition"]
+        self.assertEqual(len(groups),4)
+        self.assertEqual(sum(g["matches"] for g in groups),len(rows))
+        for k,counts in raw["columns"].items():
+            for state,total in counts.items():
+                self.assertEqual(sum(g["columns"][k][state] for g in groups),total)
+        mod=runpy.run_path(str(Path(__file__).with_name("volleyball-all-column-recovery.py")))
+        summary=mod["competition_breakdown"](raw)
+        self.assertEqual(sum(g["missingFields"] for g in summary),sum(c["missing"] for c in raw["columns"].values()))
+        self.assertEqual(sum(g["availableFields"] for g in summary),sum(c["available"] for c in raw["columns"].values()))
+        self.assertEqual([g["missingFields"] for g in summary],sorted((g["missingFields"] for g in summary),reverse=True))
+        self.assertTrue(all(sum(g["missingByColumn"].values())==g["missingFields"] for g in summary))
+        self.assertTrue(all(g["shortfallTo90"]<=g["missingFields"] for g in summary))
+        self.assertEqual(mod["competition_breakdown"](audit({"matches":[]},{})),[])
+        self.assertEqual(mod["competition_breakdown"]({}),[])
+
 if __name__=="__main__":
     unittest.main()
