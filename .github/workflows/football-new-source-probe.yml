@@ -1,0 +1,35 @@
+name: Football new source capability check
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/probe-football-new-sources.py'
+      - '.github/workflows/football-new-source-probe.yml'
+permissions:
+  contents: read
+concurrency:
+  group: football-new-source-probe
+  cancel-in-progress: false
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/probe-football-new-sources.py --self-test
+  capability:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read open dataset and test league access (sanitized counts only)
+        env:
+          SPORTMONKS_FREE_KEY: ${{ secrets.SPORTMONKS_FREE_KEY }}
+        run: |
+          python3 scripts/probe-football-new-sources.py --probe > capability-summary.json
+          echo '### Football new source capability' >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' '```json' >> "$GITHUB_STEP_SUMMARY"
+          cat capability-summary.json >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' '```' >> "$GITHUB_STEP_SUMMARY"
