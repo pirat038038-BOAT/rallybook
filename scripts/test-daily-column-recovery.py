@@ -127,6 +127,24 @@ class Tests(unittest.TestCase):
         # Do not override a direct previous rank with conflicting table evidence.
         bound={**row,'sourceContexts':[{'tableKey':key,'teamIds':['1','2']}]}
         self.assertNotIn('basis',F['previous_ranks'](bound,old)[0])
+    def test_basketball_previous_table_demand_without_context(self):
+        day=dt.date(2026,12,8)
+        key='ESPN|basketball/womens-college-basketball|2027'
+        url='https://site.api.espn.com/apis/v2/sports/basketball/womens-college-basketball/standings?season=2027&groups=50&limit=1000'
+        a={'teamId':'1','name':'Alpha Club','provider':'ESPN','source':url,'seasonYear':2027,'gender':'women','basis':'latest_verified_table','scope':'East','checkedAt':'2026-12-08T09:00:00Z'}
+        row={'id':'betapilive-basketball-1','provider':'Betapilive','date':day.isoformat(),'start':'2026-12-08T13:00:00Z','status':'scheduled','competition':'WNCAA','gender':'women','a':'Alpha Club Women','b':'Beta Club','aId':'10','bId':'20','standings':[a,None]}
+        demand=M['basketball_prior_standing_targets']
+        self.assertEqual(demand(row,day.isoformat(),{}),{(key,0,'1')})
+        self.assertEqual(demand({**row,'a':'Beta Club','b':'Alpha Club','standings':[None,a]},day.isoformat(),{}),{(key,1,'1')})
+        self.assertEqual(demand(row,day.isoformat(),{key:{}}),set())
+        for changes in ({'a':'Alpha'},{'aId':'0'},{'bId':'10'},{'gender':'men'},{'competition':'Friendly'},{'sourceConflicts':True},{'discipline':'ebasketball'},{'start':'2026-12-09T13:00:00Z'},{'provider':'ESPN'},{'standings':[{**a,'checkedAt':'2099-01-01T00:00:00Z'},None]}):
+            self.assertEqual(demand({**row,**changes},day.isoformat(),{}),set(),changes)
+        def targets(r):
+            return M['previous_targets']({('basketball',day.isoformat()):(None,{'matches':[r]})},day,{})
+        self.assertEqual(targets(row),{key:1})
+        ctx={'provider':'ESPN','tableKey':key,'feed':'basketball/womens-college-basketball','seasonYear':2027,'teamIds':['1','2']}
+        self.assertEqual(targets({**row,'sourceContexts':[ctx]}),{key:2})
+
     def test_basketball_previous_verified_single_team(self):
         F=runpy.run_path(str(Path(__file__).with_name('team-match-form.py')))
         url='https://site.api.espn.com/apis/v2/sports/basketball/nba/standings?season=2027&groups=50&limit=1000'

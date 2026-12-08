@@ -142,6 +142,50 @@ def volleyball_prior_standing_targets(row,day,cache):
     if len({v[2] for v in found})!=len(found):return set()
     return found
 
+def basketball_prior_standing_targets(row,day,cache):
+    """Schedule previous tables using exact current ESPN standing evidence.
+    Only exact full names and verified provider IDs qualify; no ranks inferred.
+    """
+    if row.get('sourceConflicts') or row.get('date')!=day or row.get('discipline')=='ebasketball' or row.get('kickoffConfirmed') is False:return set()
+    if row.get('provider') not in ('ESPN','Scores24','Betapilive','AiScore'):return set()
+    sides=row.get('standings')
+    if not isinstance(sides,list) or len(sides)!=2 or not any(isinstance(s,dict) for s in sides) or any(s is not None and not isinstance(s,dict) for s in sides):return set()
+    ids=[row.get('aId'),row.get('bId')]
+    if any(type(v) not in (str,int) or str(v).strip().lower() in ('','0','-1','-2','none','null','undefined','unknown') for v in ids) or str(ids[0])==str(ids[1]):return set()
+    from zoneinfo import ZoneInfo
+    try:
+        kickoff=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00'))
+        if kickoff.tzinfo is None or kickoff.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()!=day:return set()
+    except (KeyError,TypeError,ValueError,AttributeError):return set()
+    def name(v):
+        if not isinstance(v,str):return ''
+        v=re.sub(r'\s+(?:women|womens|female|\(w\))\s*\Z','',v,flags=re.I) if row.get('gender')=='women' else v
+        return ''.join(c for c in v.casefold() if c.isalnum())
+    names=[name(row.get(k)) for k in ('a','b')]
+    if not all(names) or names[0]==names[1]:return set()
+    scope={'nba':('nba','men'),'nationalbasketballassociation':('nba','men'),
+           'wnba':('wnba','women'),'womensnationalbasketballassociation':('wnba','women'),
+           'ncaam':('mens-college-basketball','men'),'ncaamensbasketball':('mens-college-basketball','men'),'mensncaabasketball':('mens-college-basketball','men'),
+           'wncaa':('womens-college-basketball','women'),'ncaaw':('womens-college-basketball','women'),'ncaawomensbasketball':('womens-college-basketball','women'),'womensncaabasketball':('womens-college-basketball','women')}.get(''.join(c for c in str(row.get('competition') or '').casefold() if c.isalnum()))
+    if not scope or row.get('gender')!=scope[1]:return set()
+    date=dt.date.fromisoformat(day);year=date.year+(scope[0]!='wnba' and date.month>=7);feed='basketball/'+scope[0]
+    key=f'ESPN|{feed}|{year}'
+    if key in cache:return set()
+    url=f'https://site.api.espn.com/apis/v2/sports/{feed}/standings?season={year}&groups=50&limit=1000'
+    found=set()
+    for i,s in enumerate(sides):
+        if s is None:continue
+        tid=s.get('teamId')
+        if s.get('provider')!='ESPN' or s.get('source')!=url or s.get('seasonYear')!=year or s.get('gender')!=scope[1] or s.get('basis')!='latest_verified_table' or not s.get('scope') or not isinstance(tid,str) or not re.fullmatch(r'[1-9][0-9]*',tid) or names[i]!=name(s.get('name')):return set()
+        if row['provider']=='ESPN' and str(ids[i])!=tid:return set()
+        try:
+            observed=dt.datetime.fromisoformat(s['checkedAt'].replace('Z','+00:00'))
+            if observed.tzinfo is None or observed>dt.datetime.now(dt.timezone.utc):return set()
+        except (KeyError,ValueError,TypeError,AttributeError):return set()
+        found.add((key,i,tid))
+    if len({x[2] for x in found})!=len(found):return set()
+    return found
+
 def previous_targets(docs,today,cache):
     """Count unresolved exact previous-rank sides, not current-table gaps."""
     scores=collections.Counter()
@@ -162,6 +206,9 @@ def previous_targets(docs,today,cache):
                 seen.update(volleyball_prior_standing_targets(row,day,cache))
                 seen={(key,side) for key,side,team in seen}
                 for key,side in seen:scores[key]+=1
+            elif sport=='basketball':
+                seen.update(basketball_prior_standing_targets(row,day,cache))
+                for key,side in {(key,side) for key,side,team in seen}:scores[key]+=1
             else:
                 for key,side,team in seen:scores[key]+=1
     return scores
