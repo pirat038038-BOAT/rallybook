@@ -388,3 +388,18 @@ for patch in ({'gender':'female'},{'title':'Alpha (W)'},{'title':'Alpha Women'})
 assert E['beta_normalize']({**vb,'sportId':3},stage_gender,'basketball','stamp')['gender']==''
 assert E['beta_volleyball_stage_gender'](stage_gender,vb['home'],vb['away'],'Different League') is None
 print('PASS: agreeing explicit volleyball stage and tournament gender, contradictory evidence rejection, sport isolation')
+
+
+# One board fetch measures accepted gender recovery sources, not raw fields.
+calls=[];G2['SOURCE_ERRORS']={}
+native_event={**vb,'id':'native-gender','home':{**vb['home'],'gender':'female'},'away':{**vb['away'],'gender':'F'}}
+stage_event={**vb,'id':'stage-gender'}
+missing_event={**vb,'id':'missing-gender'}
+label_event={**vb,'id':'label-gender'}
+G2['request']=vb_request
+G2['beta_extract']=lambda body,sport,day,page=1:{'pageCount':1,'gamesCount':4,'startIndex':0,'stages':[{'stage':{'title':'Example League'},'games':[native_event,missing_event]},{'stage':stage_gender,'games':[stage_event]},{'stage':{'title':'Example Women'},'games':[label_event]}]}
+rows,report=E['beta_fetch']('volleyball','2026-11-16')
+assert len(calls)==1 and len(rows)==4
+assert report['genderEvidence']=={'scope':'accepted_board_rows','rows':4,'basisCounts':{'both_explicit_native_team_gender_fields':1,'missing':1,'both_explicit_native_stage_tournament_gender_fields':1,'existing_league_classification':1},'missingRows':1}
+assert 'native-gender' not in str(report['genderEvidence'])
+print('PASS: accepted volleyball gender evidence counts reconcile without extra provider requests')
