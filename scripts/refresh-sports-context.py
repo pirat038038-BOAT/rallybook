@@ -163,7 +163,9 @@ def merge_badminton_board(m,docs,rows_by_signature,state,sport='badminton',allow
    if quotes:C['merge_offers'](state,row['id'],quotes)
   docs[key][1]['matches'].append(row);rows_by_signature.setdefault(sig,[]).append(row)
   return 'fixture_recovered'
- if disputed(row) or any(row.get(k) and m.get(k) and row[k]!=m[k] for k in ('gender','discipline')):return 'identity_conflict'
+ def known_category(value):
+  return isinstance(value,str) and value.strip().casefold() not in ('','unknown','n/a','-','tbd','tba','none','null','ไม่ระบุ','ไม่มีข้อมูล')
+ if disputed(row) or any((known_category(row.get(k)) and known_category(m.get(k)) if sport=='badminton' else row.get(k) and m.get(k)) and row[k]!=m[k] for k in ('gender','discipline')):return 'identity_conflict'
  # The signature index is a discovery aid, not full kickoff proof:
  # it rounds timestamps to whole seconds and does not include the local date.
  try:
@@ -207,7 +209,7 @@ def merge_badminton_board(m,docs,rows_by_signature,state,sport='badminton',allow
     # Scores must be explicitly reported, regular best-of-three, with a
     # matching winner. Reverse sides only after ordered IDs were verified.
     score=m.get('score');winner=m.get('winner')
-    ordinary=not any(word in str(m.get('statusDetail') or '').casefold() for word in ('retir','walkover','walk-over','withdraw','abandon','cancel','default','awarded'))
+    ordinary=not any(word in str(m.get('statusDetail') or '').casefold() for word in ('retir','walkover','walk-over','walk over','withdraw','abandon','cancel','default','awarded'))
     if incoming>=y and m.get('status')=='completed' and ordinary and type(winner) is int and winner in (1,2) and isinstance(score,list) and len(score)==2 and all(str(v) in ('0','1','2') for v in score) and str(score[winner-1])=='2' and str(score[2-winner]) in ('0','1'):
      totals=list(map(str,score));win=winner
      parts=m.get('periodScores')
@@ -228,7 +230,22 @@ def merge_badminton_board(m,docs,rows_by_signature,state,sport='badminton',allow
       row.update(status='completed',statusDetail=m.get('statusDetail'),score=totals,winner=win)
       for k in ('status','score','winner'):
        row.setdefault('fieldEvidence',{})[k]=dict(proof);recovered.append(k)
-     if row.get('status')=='completed' and row.get('winner')==win and list(map(str,row.get('score') or []))==totals and blank_games and valid and 'periodScores' not in old_proofs:
+     # Independently validated complete games may fill missing result fields
+     # only if every already recorded total/winner and game prefix agrees.
+     old_games=row.get('periodScores')
+     prefix_ok=blank_games or (isinstance(old_games,list) and len(old_games)==2 and valid
+      and all(isinstance(side,list) and len(side)<=len(full) and all(str(v)==str(w) for v,w in zip(side,full)) for side,full in zip(old_games,parts)))
+     prior_score=row.get('score')
+     totals_compatible=prior_score in (None,[]) or (isinstance(prior_score,list) and len(prior_score)==2 and all(v is None or str(v)==w for v,w in zip(prior_score,totals)))
+     prior_winner=row.get('winner')
+     target_regular=not any(word in str(row.get('statusDetail') or '').casefold() for word in ('retir','walkover','walk-over','walk over','withdraw','abandon','cancel','default','awarded'))
+     if row.get('status')=='completed' and target_regular and valid and prefix_ok and totals_compatible and (prior_winner is None or type(prior_winner) is int and prior_winner==win):
+      if prior_winner is None and 'winner' not in old_proofs:
+       row['winner']=win;row.setdefault('fieldEvidence',{})['winner']=dict(proof);recovered.append('winner')
+      if prior_score in (None,[]) or (isinstance(prior_score,list) and any(v is None for v in prior_score)):
+       if 'score' not in old_proofs:
+        row['score']=totals;row.setdefault('fieldEvidence',{})['score']=dict(proof);recovered.append('score')
+     if row.get('status')=='completed' and target_regular and type(row.get('winner')) is int and row.get('winner')==win and list(map(str,row.get('score') or []))==totals and prefix_ok and valid and not (isinstance(old_games,list) and old_games==parts) and 'periodScores' not in old_proofs:
       row['periodScores']=json.loads(json.dumps(parts))
       row.setdefault('fieldEvidence',{})['periodScores']=dict(proof);recovered.append('periodScores')
  if sport=='volleyball':recovered=VOLLEYBALL_FILL['fill_bound'](row,m,reverse,dt.datetime.now(dt.timezone.utc))

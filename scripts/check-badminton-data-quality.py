@@ -230,3 +230,20 @@ assert Q['market_review'](mr,'2026-12-08T12:30:00+07:00','2026-12-08')['stale'] 
 assert Q['market_review'](mr,'2026-12-08T11:59:00+07:00','2026-12-08') is None
 assert Q['market_review'](None,'2026-12-08T13:01:00+07:00','2026-12-08') is None
 print('PASS: exact market audit freshness, scope partitions and quarantine samples')
+
+# Individual eligible game columns are not penalized for a two-game finish.
+three=dict(base,score=['2','1'],periodScores=[[21,18,21],[18,21,15]])
+partial=dict(three,periodScores=[[21],[18]])
+scheduled=dict(base,status='scheduled',winner=None,score=[None,None],periodScores=[[],[]])
+audit={x['column']:x for x in Q['column_gaps']([base,three,partial,scheduled],now)}
+assert audit['game1']['eligible']==3 and audit['game1']['missing']==0
+assert audit['game2']['eligible']==3 and audit['game2']['missing']==1
+assert audit['game3']['eligible']==2 and audit['game3']['missing']==1
+assert audit['winner']['eligible']==3 and audit['winner']['missing']==0
+assert audit['gameScores']['missing']==1
+assert next(x for x in Q['column_gaps']([dict(base,periodScoreConflict=True)],now) if x['column']=='game1')['missing']==1
+valid=dict(base,date='2026-11-30',time='10:00',start='2026-11-30T03:00:00Z',source='https://example.invalid',checkedAt='2026-11-30T04:00:00Z')
+audit={x['column']:x for x in Q['column_gaps']([valid,dict(valid,time='11:00',checkedAt='2026-12-01T04:00:00Z')],now)}
+assert audit['date']['missing']==0 and audit['sourceEvidence']['missing']==0
+assert audit['verifiedKickoff']['missing']==1 and audit['observedAt']['missing']==1
+print('PASS: per-game eligibility, missing winner, verified kickoff and observation time columns')
