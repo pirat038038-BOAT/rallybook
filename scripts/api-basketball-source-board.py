@@ -604,7 +604,7 @@ def resolve_verified_lifecycle_conflicts(dist,day,doc,canonical,stamp,blocked_no
         # Require native result provenance from the independent source.
         checked=F['instant'](c.get('checkedAt'));url=c.get('source')
         ctxs=c.get('sourceContexts')
-        if not checked or not last<checked<=stamp or not isinstance(url,str) or not re.fullmatch(r'https://scores24\\.live/en/basketball/m-[A-Za-z0-9-]+',url) or not isinstance(ctxs,list):continue
+        if not checked or not last<checked<=stamp or not isinstance(url,str) or not re.fullmatch(r'https://scores24\.live/en/basketball/m-[A-Za-z0-9-]+',url) or not isinstance(ctxs,list):continue
         contexts=[v for v in ctxs if isinstance(v,dict) and v.get('provider')=='Scores24']
         if len(contexts)!=1:continue
         ctx=contexts[0];team_ids=[c.get('aId'),c.get('bId')]
