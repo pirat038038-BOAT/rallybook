@@ -1,0 +1,80 @@
+name: API Ninjas basketball free connection check
+on:
+  workflow_dispatch:
+    inputs:
+      league:
+        description: Basketball league to evaluate (one request)
+        required: true
+        type: choice
+        default: nba
+        options:
+          - nba
+          - wnba
+          - ncaab
+          - ncaaw
+permissions:
+  contents: read
+concurrency:
+  group: api-ninjas-basketball-manual-check
+  cancel-in-progress: false
+jobs:
+  connection:
+    # Free license permits private evaluation only; never publish provider output.
+    if: github.event.repository.private == true && github.repository == 'pirat038038-BOAT/rallybook' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Evaluate one current-season games page without retaining provider output
+        env:
+          API_NINJAS_KEY: ${{ secrets.API_NINJAS_KEY }}
+          LEAGUE: ${{ inputs.league }}
+        run: |
+          python3 - <<'PY'
+          import os, json, datetime as dt
+          from urllib.request import Request, build_opener, HTTPRedirectHandler
+          from urllib.parse import urlencode
+          from urllib.error import HTTPError
+          from zoneinfo import ZoneInfo
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          key = os.environ.get("API_NINJAS_KEY", "")
+          league = os.environ.get("LEAGUE", "")
+          if not key or league not in {"nba", "wnba", "ncaab", "ncaaw"}:
+              raise SystemExit("Missing secret or invalid league")
+          day = dt.datetime.now(ZoneInfo("America/New_York")).date() - dt.timedelta(days=1)
+          url = "https://api.api-ninjas.com/v1/basketballgames?" + urlencode({"league": league, "date": day.isoformat()})
+          try:
+              req = Request(url, headers={"X-Api-Key": key, "Accept": "application/json"})
+              with build_opener(NoRedirect()).open(req, timeout=20) as response:
+                  raw = response.read(2000001)
+              if len(raw) > 2000000:
+                  raise SystemExit("Response limit exceeded")
+              rows = json.loads(raw)
+          except HTTPError as exc:
+              raise SystemExit("Connection failed: HTTP " + str(exc.code)) from None
+          except (OSError, ValueError):
+              raise SystemExit("Connection or JSON error") from None
+          if not isinstance(rows, list) or any(not isinstance(r, dict) or r.get("league") != league for r in rows):
+              raise SystemExit("Unexpected response schema")
+          if not rows:
+              print("Connection accepted; empty date, score capability not established")
+          else:
+              finals = [r for r in rows if r.get("status") == "final"]
+              def complete(r):
+                  scores = [r.get("home_score"), r.get("away_score")]
+                  p = r.get("period_scores")
+                  if not isinstance(p, dict):
+                      return False
+                  a, b = p.get("home"), p.get("away")
+                  n = 2 if league == "ncaab" else 4
+                  return (isinstance(a, list) and isinstance(b, list)
+                          and n <= len(a) == len(b) <= 12
+                          and all(type(x) is int and x >= 0 for x in a+b+scores)
+                          and [sum(a), sum(b)] == scores and scores[0] != scores[1]
+                          and (len(a) == n if r.get("decided_in") == "regulation" else
+                               len(a) > n and all(sum(a[:i]) == sum(b[:i]) for i in range(n, len(a)))
+                               if r.get("decided_in") == "overtime" else False))
+              print("Connection accepted; schema validated")
+              print("Final score capability: " + ("verified" if any(complete(r) for r in finals) else "not established on this date"))
+          PY
