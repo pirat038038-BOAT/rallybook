@@ -188,7 +188,12 @@ def build():
    report[sport]['tournamentCalendarCoverage']=calendar_audit
    report[sport]['rankingPublication']=ranking_center['publish_refresh'](ranking_rows,rank_source,today=dt.datetime.now(TZ).date(),matches=matches,canonical=canonical)
    quality=runpy.run_path(str(ROOT/'scripts/badminton-data-quality.py'))
-   save(OUT/sport/'data-quality.json.gz',quality['build'](matches,daily_ids,lookup,dt.datetime.now(TZ).date().isoformat(),now,raw_daily=daily_rows.values()))
+   quality_path=OUT/sport/'data-quality.json.gz'
+   try:previous_quality=read(quality_path) if quality_path.exists() else None
+   except (OSError,ValueError,TypeError,EOFError):previous_quality=None
+   quality_doc=quality['build'](matches,daily_ids,lookup,dt.datetime.now(TZ).date().isoformat(),now,raw_daily=daily_rows.values())
+   quality_doc['coverageTrend']=quality['coverage_trend'](quality_doc,previous_quality)
+   save(quality_path,quality_doc)
   if sport != 'badminton':
    form = runpy.run_path(str(ROOT/'scripts/team-match-form.py'))
    form['build'](sport, matches, daily_rows, lambda row: [graph.find(k) for k in row_keys(row,sport)], save, state.get('tables') if sport=='football' else None)
