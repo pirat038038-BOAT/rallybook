@@ -319,5 +319,30 @@ class CvfMetadataTests(unittest.TestCase):
         self.assertEqual(apply([None,{"id":[]},sample],day,now)["matchedRows"],1)
         self.assertEqual(apply(rows,day,now.replace(tzinfo=None))["matchedRows"],0)
 
+    def test_reviewed_league_gender_retention(self):
+        from copy import deepcopy
+        recovery=runpy.run_path(str(Path(__file__).with_name("volleyball-all-column-recovery.py")))
+        url="https://scores24.live/en/volleyball/m-example"
+        ctx={"provider":"Scores24","providerMatchId":"123","leagueSlug":"poland-liga-siatkowki","leagueName":"Liga Siatkowki","tableKey":"Scores24|volleyball|poland-liga-siatkowki","sourceTeamIds":["1","2"],"teamIds":["1","2"],"source":url}
+        base=row(id="scores24-volleyball-123",provider="Scores24",source=url,aId="1",bId="2",competition="Liga Siatkowki",country="Poland",countryBasis="league",discipline="teams",gender="",date="2026-12-08",start="2026-12-08T10:00:00Z",checkedAt="2026-12-08T12:00:00Z",sourceContexts=[ctx],time="17:00")
+        prior=deepcopy(base)
+        self.assertEqual(recovery["recover"]({"date":base["date"],"matches":[prior]},M["instant"](base["checkedAt"])),{"gender":1})
+        newer=dict(base,checkedAt="2026-12-08T13:00:00Z")
+        r=deepcopy(newer)
+        self.assertEqual(M["retain_metadata"](r,prior),1)
+        self.assertEqual(r["gender"],"men")
+        self.assertEqual(r["fieldEvidence"],prior["fieldEvidence"])
+        self.assertEqual(r["fieldEvidence"]["gender"]["checkedAt"],base["checkedAt"])
+        self.assertEqual(M["retain_metadata"](r,prior),0)
+        agreeing=dict(newer,gender="men")
+        self.assertEqual(M["retain_metadata"](agreeing,prior),0)
+        self.assertEqual(agreeing["fieldEvidence"],prior["fieldEvidence"])
+        for patch in (dict(country="Other"),dict(source="https://example.org"),dict(gender="women"),dict(status="postponed"),dict(sourceContexts=[]),dict(checkedAt="2026-12-08T11:00:00Z"),dict(kickoffConfirmed=False),dict(fieldEvidence={"gender":{"provider":"other"}})):
+            sample=dict(newer,**patch);before=deepcopy(sample)
+            self.assertEqual(M["retain_metadata"](sample,prior),0,patch)
+            self.assertEqual(sample,before)
+        forged=deepcopy(prior);forged["fieldEvidence"]["gender"]["reviewedCompetitionSource"]="https://example.org"
+        self.assertEqual(M["retain_metadata"](deepcopy(newer),forged),0)
+
 if __name__=="__main__":
     unittest.main()
