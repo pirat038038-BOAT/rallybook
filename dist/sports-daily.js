@@ -865,7 +865,7 @@ function rowCells(m,sport,showDraw=sport==='football'||sport==='basketball') {
   const source=(m.supplemental?'<small>MoviOdds · แมตช์เสริม · ยังไม่เชื่อมฐานหลัก</small>':'')+'<a href="'+link+'">'+(m.supplemental?'ราคา / ประวัติราคา':'รายละเอียด / ประวัติ')+'</a><small><a href="odds-history.html?sport='+encodeURIComponent(sport)+'&amp;date='+encodeURIComponent(m.date)+'&amp;id='+encodeURIComponent(m.id)+'">ประวัติราคา</a></small>'+
     sourceEvidence(m)+(sport==='football'?footballHistorySummary(m):'');
   const type=[{men:'ชาย',women:'หญิง',mixed:'ผสม'}[m.gender],{teams:'ทีม',singles:'เดี่ยว',doubles:'คู่',ebasketball:'eBasketball (เสมือน)'}[m.discipline]].filter(Boolean).join(' · ');
-  const league='<a href="'+link+'#league-section">'+esc(m.competition)+'</a><small>'+[countryText(m.country),m.round].filter(Boolean).map(esc).join(' · ')+'</small>'+(sport==='badminton'?badmintonCalendarLine(m):'');
+  const league='<a href="'+link+'#league-section">'+esc(m.competition)+'</a><small>'+[countryText(m.country),m.round].filter(Boolean).map(esc).join(' · ')+'</small>'+(sport==='football'&&m.roundEvidence?.provider==='Football-Data.org'?'<small>'+sourceLink(m.roundEvidence.source,'รอบ: Football-Data.org')+'</small>':'')+(sport==='badminton'?badmintonCalendarLine(m):'');
   const state='<span class="sports-state '+esc(m.status)+'">'+esc(statuses[m.status]||statuses.unconfirmed)+'</span>'+
     (m.status==='completed'||m.sourceConflicts?.length?'<small>'+esc(result(m))+'</small>':'');
   const score=m.score?.length===2 && m.score.every(v=>v!=null && v!=='')?esc(m.score.join(' – ')):'—';
