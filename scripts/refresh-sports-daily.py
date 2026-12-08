@@ -1093,6 +1093,28 @@ def volleyball_page_hints(previous,reports,today,now):
   accept(day,report,report.get('checkedAt'))
  return result
 
+def basketball_page_demand(previous,reports,today,now):
+ # Carry bounded exact-date *source* shortfalls independently of fixture
+ # coverage. A failed attempt does not erase a previously measured gap.
+ hints=volleyball_page_hints(previous,reports,today,now)
+ old=previous if isinstance(previous,dict) else {}
+ for day,hint in hints.items():
+  candidates=[]
+  prior=old.get(day)
+  if isinstance(prior,dict) and prior.get('observedAt')==hint['observedAt']:
+   candidates.append(prior.get('advertisedShortfall'))
+  for report in reports:
+   if not isinstance(report,dict) or report.get('provider')!='Betapilive' or report.get('date')!=day or report.get('status') not in ('ok','partial'):continue
+   observed=BASKETBALL_FILL['instant'](report.get('checkedAt'))
+   if not observed or observed.isoformat()!=hint['observedAt']:continue
+   if report.get('pagesExpected')!=hint['pagesExpected'] or report.get('pagesLoaded')!=len(hint['pageProofs']):continue
+   n,c=report.get('advertisedMatches'),report.get('matches')
+   if type(n) is int and type(c) is int and 0<=c<=n<=100000:candidates.append(n-c)
+  valid={v for v in candidates if type(v) is int and 0<=v<=100000}
+  if len(valid)==1:hint['advertisedShortfall']=valid.pop()
+ return hints
+
+
 def badminton_fallback_order(jobs,today,now,cooldown,history):
  # During a confirmed AiScore denial, bring the existing Scores24
  # current board into the independent first wave instead of letting the
@@ -1119,7 +1141,7 @@ def badminton_fallback_order(jobs,today,now,cooldown,history):
  ordered[pos:pos]=promote
  return ordered,{'active':True,'reason':'aiscore_access_denied','prioritizedDates':[j[4].isoformat() for j in promote],'policy':'reorder_existing_scores24_boards_only'}
 
-def basketball_beta_history_priority(jobs,today,folder,stamp=None):
+def basketball_beta_history_priority(jobs,today,folder,stamp=None,page_hints=None):
  # Reorder only existing basketball historical Betapilive slots within
  # the recent two-day recovery window. Prioritize overdue scheduled
  # rows first, then completed results missing periods. Never displace another sport,
@@ -1141,11 +1163,15 @@ def basketball_beta_history_priority(jobs,today,folder,stamp=None):
    if row.get('status')=='scheduled' and not row.get('sourceConflicts') and start and start.astimezone(TZ).date()==day and start<stamp:overdue+=1
    score=BASKETBALL_FILL['final'](row)
    if score is not None and BASKETBALL_FILL['periods'](row,score) is None:count+=1
-  gaps[day]=(overdue,count)
+  hint=(page_hints or {}).get(key,{})
+  shortfall=hint.get('advertisedShortfall') if isinstance(hint,dict) else None
+  gaps[day]=(overdue,count,shortfall if type(shortfall) is int and 0<=shortfall<=100000 else None)
  # Missing measurements must not be interpreted as zero gaps.
  if len(gaps)!=len(positions):return list(jobs)
  ordered=list(jobs)
- preferred=sorted((jobs[i] for i in positions),key=lambda j:(-gaps[j[4]][0],-gaps[j[4]][1]))
+ # Use source shortfall only when every competing date has a measurement.
+ comparable=all(v[2] is not None for v in gaps.values())
+ preferred=sorted((jobs[i] for i in positions),key=lambda j:(-gaps[j[4]][0],-gaps[j[4]][2] if comparable else 0,-gaps[j[4]][1]))
  for i,j in zip(positions,preferred):ordered[i]=j
  return ordered
 
@@ -1192,7 +1218,6 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  except (OSError,ValueError,TypeError,AttributeError):pass
  jobs,football_sample_day=football_upcoming_jobs(jobs,today,ahead,now,state['sports'].get('football',{}).get('upcomingEspnObservations'),football_demand,football_missing_boards)
  jobs,badminton_sample_day=badminton_upcoming_jobs(jobs,today,ahead,now,state['sports'].get('badminton',{}).get('upcomingBoardObservations'),extended=True)
- jobs=basketball_beta_history_priority(jobs,today,OUT/'basketball',now)
  # Reuse only the prior exact-sport/date board report as an ordering
  # hint; it does not authorize new calls or certify current page contents.
  beta_prior={}
@@ -1205,7 +1230,8 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  volleyball_beta_prior=volleyball_page_hints(volleyball_old.get('betaPaginationHints'),volleyball_old.get('sources',[]),today,now)
  for date,hint in volleyball_beta_prior.items():beta_prior[('volleyball',date)]=hint
  basketball_old=state['sports'].get('basketball',{})
- basketball_beta_prior=volleyball_page_hints(basketball_old.get('betaPaginationHints'),basketball_old.get('sources',[]),today,now)
+ basketball_beta_prior=basketball_page_demand(basketball_old.get('betaPaginationHints'),basketball_old.get('sources',[]),today,now)
+ jobs=basketball_beta_history_priority(jobs,today,OUT/'basketball',now,basketball_beta_prior)
  for date,hint in basketball_beta_prior.items():beta_prior[('basketball',date)]=hint
  def fetch(job):
   provider,sport,feed,label,day=job;url=None
@@ -1413,7 +1439,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    state['sports'][sport]['betaPaginationHints']=volleyball_page_hints(volleyball_beta_prior,reports[sport],today,dt.datetime.now(TZ))
   if sport=='basketball':
    state['sports'][sport]['connectionStatus']=available.get(today.isoformat(),{}).get('connectionStatus','unavailable')
-   state['sports'][sport]['betaPaginationHints']=volleyball_page_hints(basketball_beta_prior,reports[sport],today,dt.datetime.now(TZ))
+   state['sports'][sport]['betaPaginationHints']=basketball_page_demand(basketball_beta_prior,reports[sport],today,dt.datetime.now(TZ))
   if sport=='badminton':
    state['sports'][sport]['connectionStatus']=available.get(today.isoformat(),{}).get('connectionStatus','unavailable')
    state['sports'][sport]['historicalGameRecoveryPriority']={'date':history_priority,'policy':'one_existing_optional_board_slot_every_third_hour','attemptedAt':checked,'boardStatus':next((r.get('status') for r in reports[sport] if history_priority and r.get('provider')=='SportsAPI' and r.get('date')==history_priority),'not_checked')}

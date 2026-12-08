@@ -257,3 +257,36 @@ assert next(r for r in sources if r['feed']=='basketball/nba')['status']=='ambig
 all_ok=[{'provider':p,'feed':f,'date':None if p=='AiScore' else day,'status':'ok','matches':1} for p,f in [(r['provider'],r['feed']) for r in sources]]
 assert health(day,all_ok,[{'provider':'AiScore','date':day}])[0]=='ok'
 print('PASS: basketball exact-date source availability, empty valid board, missing/ambiguous observations and rolling board scope')
+
+
+# Basketball: a measured source-advertised gap survives a deferred board
+# attempt, expires after 48 hours and is not a global missing fixture count.
+now=dt.datetime.fromisoformat('2026-12-08T20:05:00+07:00')
+today=now.date();d1=(today-dt.timedelta(days=1)).isoformat();d2=(today-dt.timedelta(days=2)).isoformat()
+demand=M['basketball_page_demand']
+def source_report(day,n,c):
+ return {'provider':'Betapilive','date':day,'status':'partial','checkedAt':now.isoformat(),
+         'pagesExpected':3,'pagesLoaded':1,'pageProofs':[{'page':1,'retainedObservation':False}],
+         'followupPageOrder':[2,3],'advertisedMatches':n,'matches':c}
+reports=[source_report(d1,100,50),source_report(d2,125,50)]
+saved=demand({},reports,today,now)
+assert saved[d1]['advertisedShortfall']==50 and saved[d2]['advertisedShortfall']==75
+assert demand(saved,[{'provider':'Betapilive','date':d1,'status':'failed'}],today,now)==saved
+assert demand(saved,[],today,now+dt.timedelta(hours=49))=={}
+assert 'advertisedShortfall' not in demand({},[source_report(d1,True,0)],today,now)[d1]
+assert 'advertisedShortfall' not in demand({},[source_report(d1,100,50),source_report(d1,100,49)],today,now)[d1]
+with tempfile.TemporaryDirectory() as tmp:
+ folder=pathlib.Path(tmp)
+ a=dt.date.fromisoformat(d1);b=dt.date.fromisoformat(d2)
+ jobs=[('beta','basketball',None,None,today),('beta','basketball',None,None,a),
+       ('beta','football',None,None,a),('beta','basketball',None,None,b)]
+ for day in (a,b):
+  M['save'](folder/(day.isoformat()+'.json.gz'),{'sport':'basketball','date':day.isoformat(),'matches':[]})
+ expected=list(jobs);expected[1],expected[3]=expected[3],expected[1]
+ priority=M['basketball_beta_history_priority']
+ assert priority(jobs,today,folder,now,saved)==expected
+ assert priority(jobs,today,folder,now,{d1:saved[d1]})==jobs
+ # Confirmed overdue status takes priority over source shortfall.
+ M['save'](folder/(d1+'.json.gz'),{'sport':'basketball','date':d1,'matches':[{'id':'pending','provider':'Betapilive','date':d1,'status':'scheduled','start':d1+'T12:00:00+07:00'}]})
+ assert priority(jobs,today,folder,now,saved)==jobs
+print('PASS: measured basketball source shortfall retention, expiration, safe comparison and existing-slot priority')
