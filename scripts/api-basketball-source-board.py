@@ -508,7 +508,9 @@ def conflict_recheck_report(entries,status,doc,canonical,now):
     counts=Counter();examples=[];ids=[]
     if status not in ('ok','missing'):
         return {'status':status,'reviewOnly':True,'activeCount':None,'counts':{},'retryCandidateCount':0,'examples':[]}
+    if not entries:return {'status':'ok','reviewOnly':True,'activeCount':0,'counts':{},'retryCandidateCount':0,'retryCandidateSourceIds':[],'examples':[],'countsReconciled':True}
     rows=doc.get('matches',[])
+    if not isinstance(rows,list) or any(not isinstance(f,dict) or not isinstance(f.get('sourceMatchId'),str) or (f.get('canonicalId') is not None and not isinstance(f['canonicalId'],str)) for f in rows):rows=[]
     source_ids=Counter(f.get('sourceMatchId') for f in rows)
     by_source={f['sourceMatchId']:f for f in rows if isinstance(f.get('sourceMatchId'),str) and source_ids[f['sourceMatchId']]==1}
     targets=Counter(f.get('canonicalId') for f in rows if f.get('canonicalId'))
