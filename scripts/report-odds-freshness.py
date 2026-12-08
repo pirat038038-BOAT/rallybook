@@ -256,6 +256,37 @@ def tennis_alternate_source_audit(fixture,missing_ids,day,now,mapping):
          'groups':{k:{'matches':len(v),'matchIds':v} for k,v in sorted(groups.items())},
          'basis':'Existing same-date MoviOdds verified mapping and confirmed canonical kickoff only; link evidence is not a quote or guaranteed availability. No source requests.'}
 
+def tennis_alternate_review_evidence(missing_ids,day,now,mapping):
+ # Advisory only: use retained review rows, never authorize a mapping
+ # or infer a price from a similarity score. Keep one reason per fixture.
+ missing=set(missing_ids)
+ checked=instant(mapping.get('checkedAt')) if isinstance(mapping,dict) else None
+ recent=bool(checked and 0<=(now-checked).total_seconds()<=3600 and mapping.get('sport')=='tennis' and isinstance(mapping.get('reviewOnly'),list))
+ grouped={};details={}
+ if recent:
+  candidates={}
+  for row in mapping['reviewOnly']:
+   if not isinstance(row,dict) or row.get('status')!='review_only':continue
+   sid=row.get('sourceMatchId');kick=instant(row.get('kickoff'));rr=row.get('candidates')
+   if not isinstance(sid,str) or not sid.isdecimal() or not kick or not isinstance(rr,list):continue
+   if kick.astimezone(dt.timezone(dt.timedelta(hours=7))).date().isoformat()!=day:continue
+   for c in rr:
+    if not isinstance(c,dict) or not isinstance(c.get('matchId'),str) or c['matchId'] not in missing:continue
+    start=instant(c.get('start'))
+    if not start or start.astimezone(dt.timezone(dt.timedelta(hours=7))).date().isoformat()!=day:continue
+    reason='multiple_review_candidates' if len(rr)!=1 else 'kickoff_review_required' if abs((start-kick).total_seconds())>=60 else 'identity_review_required' if c.get('nameSimilarity')!=1 else 'competition_review_required' if c.get('sameLeague') is False else 'other_review_required'
+    candidates.setdefault(c['matchId'],[]).append((sid,reason))
+  for mid,rows in candidates.items():
+   reason=rows[0][1] if len(rows)==1 else 'multiple_review_candidates'
+   details[mid]=reason
+ for mid in sorted(missing,key=str):
+  reason=details.get(mid,'no_review_candidate' if recent else 'no_recent_review_board')
+  grouped.setdefault(reason,[]).append(mid)
+ return {'missingMatches':len(missing),'recentReviewBoardAvailable':recent,'checkedAt':mapping.get('checkedAt') if recent else None,
+         'groups':{k:{'matches':len(v),'matchIds':v} for k,v in sorted(grouped.items())},
+         'reasonCounts':{k:len(v) for k,v in sorted(grouped.items())},
+         'basis':'Retained same-day review candidates only; similarity is not verified identity; no source requests or price acceptance.'}
+
 def tennis_combined_gap_queue(missing_ids,primary,alternate):
  # Read-only joint evidence: each missing fixture enters exactly one lane.
  # Missing or contradictory classifications never imply a provider has odds.
@@ -660,6 +691,7 @@ def build():
    try:alternate_mapping=read(ROOT/'data/moviodds-mapping/tennis.json',{})
    except (OSError,ValueError,TypeError):alternate_mapping={}
    report['sports'][sport]['alternateSourceAudit']=tennis_alternate_source_audit(fixture,missing,day,now,alternate_mapping)
+   report['sports'][sport]['alternateReviewEvidence']=tennis_alternate_review_evidence(missing,day,now,alternate_mapping)
    report['sports'][sport]['marketRecoveryAudit']=tennis_market_recovery(fixture,history['records'],ids,now,archive.exists())
  tennis=read(D/'markets/index.json',{})
  report['tennisAttempt']={k:tennis.get(k) for k in ['lastAttemptAt','finishedAt','refreshMode','eligibleThisRun','attemptedThisRun','failedThisRun','attemptedByDate','plannedThisRun','deferredThisRun','sourceBackoffUntil','hourlyEligibilityPolicy','sourceBackoffActive']}
