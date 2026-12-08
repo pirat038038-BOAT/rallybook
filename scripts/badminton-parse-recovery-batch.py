@@ -156,6 +156,9 @@ def self_test():
             saved=matchstage['stage'](match,payload,code,date,now,now)
             metadata=metastage['stage'](meta,payload,code,date,now,now)
             return dict(status='candidate_shape_observed',requestsAttempted=1,privateStaging=saved,privateMetadata=metadata)
+        # Planner requires an initialized core match archive; seed one of
+        # three scopes to match the existing recovery-batch contract.
+        matchstage['stage'](match,payload,rows[0]['tournament_code'],target.isoformat(),now,now)
         dry=batch(cal,ledger,match,target,now=now,detail=fake_meta,metadata_db=meta)
         assert dry['status']=='dry_run_ready' and not calls and not meta.exists()
         r=batch(cal,ledger,match,target,live=True,key='synthetic-key',now=now,limit=1,detail=fake_meta,metadata_db=meta)
@@ -170,7 +173,7 @@ def self_test():
         r=batch(cal,ledger,match,target,live=True,key='synthetic-key',now=now,limit=2,detail=fail_meta,metadata_db=meta)
         assert r['status']=='metadata_batch_stopped' and r['requestsAttempted']==1 and len(calls)==2
         assert r['stagedScopes']==1 and r['metadata']['failedScopes']==1
-        assert r['coverageAfter']==66.67
+        assert r['coverageAfter']==100.0
     print('PASS: dry run, bounded guarded batch, checkpoint, cooldown and scope recovery')
 
 def main():
