@@ -173,6 +173,12 @@ def self_test():
               for i in range(1,4)]
         calstage['ingest'](cal,dict(status='success',data=dict(year=2026,tournaments=rows,total_tournaments=3)),2026,now,now)
         payload=dict(status='success',data={'MS':[dict(match_id=1,player_1_name='Synthetic A',player_2_name='Synthetic B')]})
+        matchstage['initialize'](match)
+        empty=batch(cal,ledger,match,target,now=now,limit=4)
+        assert empty['status']=='dry_run_ready' and empty['plannedRequests']==3
+        assert empty['coverageBefore']==0.0
+        assert empty['matchColumnHealthBefore']['status']=='no_archived_observations'
+        assert empty['requestsAttempted']==0
         matchstage['stage'](match,payload,rows[0]['tournament_code'],target.isoformat(),now,now)
         games=pathlib.Path(td)/'games.sqlite'
         before=(cal.read_bytes(),ledger.read_bytes(),match.read_bytes())

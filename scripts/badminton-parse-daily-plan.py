@@ -221,6 +221,12 @@ def self_test():
         M=runpy.run_path(str(ROOT/'badminton-parse-match-staging.py'))
         match=pathlib.Path(td)/'matches.sqlite'
         candidate=dict(status='success',data={'MS':[dict(match_id=1,player_1_name='Synthetic A',player_2_name='Synthetic B')]})
+        M['initialize'](match)
+        empty_before=match.read_bytes()
+        r,tasks=plan(cal,ledger,target,now,limit=4,match_db=match,missing_only=True)
+        assert r['archivedCandidateScopes']==0 and r['missingCandidateScopes']==3
+        assert len(tasks)==2 and r['plannedMissingScopes']==2
+        assert match.read_bytes()==empty_before
         M['stage'](match,candidate,rows[1]['tournament_code'],target.isoformat(),now,now)
         old=match.read_bytes()
         r,tasks=plan(cal,ledger,target,now,limit=1,match_db=match)
