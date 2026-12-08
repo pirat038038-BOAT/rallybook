@@ -18,7 +18,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
 
-def inspect(payload, year):
+def inspect(payload, year, *, include_candidates=False):
     if not isinstance(payload, dict) or payload.get('status') != 'success':
         raise ValueError('invalid_envelope')
     data = payload.get('data')
@@ -59,7 +59,10 @@ def inspect(payload, year):
                 raise ValueError()
             if start and end and end < start:
                 raise ValueError()
-            candidates.append((ident, code, not start or not end))
+            candidates.append((ident, code, not start or not end,
+                               {'tournamentId':ident,'tournamentCode':code,'name':name.strip(),
+                                'startDate':start.isoformat() if start else None,
+                                'endDate':end.isoformat() if end else None}))
         except (ValueError, KeyError, TypeError, AttributeError):
             rejected += 1
     # Quarantine every candidate whose identity appeared more than once.
@@ -69,10 +72,11 @@ def inspect(payload, year):
     incomplete = sum(r[2] for r in unique)
     duplicates = len(candidates) - valid
     complete = total == len(rows) and not rejected and not duplicates
-    return dict(received=len(rows), reportedTotal=total, validRows=valid,
+    summary = dict(received=len(rows), reportedTotal=total, validRows=valid,
                 rejectedRows=rejected, duplicateRows=duplicates,
                 rowsWithoutFullDates=incomplete, responseCountConsistent=total == len(rows),
                 structurallyComplete=complete, worldwideCoveragePct=None)
+    return (summary,[r[3] for r in unique]) if include_candidates else summary
 
 def probe(key, year, opener=None):
     report = dict(year=year, requestsAttempted=0, maximumCredits=1,
