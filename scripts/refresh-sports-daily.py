@@ -1062,6 +1062,32 @@ def volleyball_page_hints(previous,reports,today,now):
   accept(day,report,report.get('checkedAt'))
  return result
 
+def badminton_fallback_order(jobs,today,now,cooldown,history):
+ # During a confirmed AiScore denial, bring the existing Scores24
+ # current board into the independent first wave instead of letting the
+ # deferred AiScore placeholder occupy a worker. Never add a job.
+ if not cooldown:return jobs,{'active':False,'prioritizedDates':[]}
+ anchor=('ai','badminton',None,None,None)
+ current=('scores24','badminton',None,None,today)
+ if anchor not in jobs or current not in jobs:return jobs,{'active':False,'prioritizedDates':[]}
+ # Always prioritize today; tomorrow gets the next existing place if
+ # its last usable exact board is missing or older than two hours.
+ tomorrow=today+dt.timedelta(days=1)
+ next_job=('scores24','badminton',None,None,tomorrow)
+ history=history if isinstance(history,dict) else {}
+ fresh=False
+ try:
+  entry=history['Scores24|'+tomorrow.isoformat()+'|board']
+  stamp=dt.datetime.fromisoformat(entry['lastUsableAt'].replace('Z','+00:00'))
+  fresh=(stamp.tzinfo is not None and dt.timedelta(0)<=now-stamp<dt.timedelta(hours=2) and entry.get('lastUsableStatus')=='ok')
+ except (KeyError,TypeError,ValueError,AttributeError):pass
+ promote=[current]
+ if not fresh and next_job in jobs:promote.append(next_job)
+ ordered=[j for j in jobs if j not in promote]
+ pos=ordered.index(anchor)
+ ordered[pos:pos]=promote
+ return ordered,{'active':True,'reason':'aiscore_access_denied','prioritizedDates':[j[4].isoformat() for j in promote],'policy':'reorder_existing_scores24_boards_only'}
+
 def current_beta_wave(jobs,today,fetch,pool):
  # Complete each sport's current-day board (including follow-up pages)
  # before any other date can compete for the shared hourly Beta budget.
@@ -1110,6 +1136,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  beta_prior={}
  previous_bad=state['sports'].get('badminton',{})
  ai_cooldown=badminton_public_cooldown(previous_bad.get('publicAiScoreCooldown'),now)
+ jobs,badminton_fallback=badminton_fallback_order(jobs,today,now,ai_cooldown,previous_bad.get('sourceObservationHistory'))
  for date,hint in badminton_beta_page_history(previous_bad.get('betaPageHistory'),previous_bad.get('sources',[]),today,state.get('updatedAt') or checked).items():
   beta_prior[('badminton',date)]=hint
  volleyball_old=state['sports'].get('volleyball',{})
@@ -1322,6 +1349,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    state['sports'][sport]['upcomingBoardObservations']=badminton_board_observations(old.get('upcomingBoardObservations'),reports[sport],today,checked)
    state['sports'][sport]['sourceObservationHistory']=badminton_source_history(old.get('sourceObservationHistory'),reports[sport],today,checked)
    state['sports'][sport]['publicAiScoreCooldown']=badminton_public_cooldown_update(old.get('publicAiScoreCooldown'),reports[sport],now)
+   state['sports'][sport]['publicFallbackPriority']={**badminton_fallback,'checkedAt':checked}
    prior_hints=badminton_beta_page_history(old.get('betaPageHistory'),old.get('sources',[]),today,state.get('updatedAt') or checked)
    state['sports'][sport]['betaPageHistory']=badminton_beta_page_history(prior_hints,reports[sport],today,checked)
   if sport=='badminton' and badminton_sample_day is not None:state['sports'][sport]['rotatingUpcomingBoard']={'date':badminton_sample_day.isoformat(),'horizonDays':14,'nearHorizonDays':7,'minimumDistantAttemptIntervalHours':6,'status':next((r.get('status') for r in reports[sport] if r.get('provider')=='Scores24' and r.get('date')==badminton_sample_day.isoformat()),'deferred'),'policy':'one_existing_public_board_slot'}
