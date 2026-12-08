@@ -6,10 +6,18 @@ function selectEvents(events,from,days,query=''){
  const q=query.trim().toLowerCase(),end=new Date(from+'T00:00:00Z');end.setUTCDate(end.getUTCDate()+days-1);const to=days?end.toISOString().slice(0,10):null;
  return events.filter(e=>!q||[e.name,e.country].join(' ').toLowerCase().includes(q)).map(e=>({...e,dates:e.dates.filter(d=>d.date>=from&&(!to||d.date<=to))})).filter(e=>e.dates.length).sort((a,b)=>a.dates[0].date.localeCompare(b.dates[0].date)||a.name.localeCompare(b.name));
 }
+function dailyRankCoverageHtml(report){
+ if(report?.basis!=='exact_daily_rank_projection'||!report.days||typeof report.days!=='object')return '';
+ const keys=['rankA','pointsA','rankB','pointsB','both'];
+ const valid=r=>r&&Number.isSafeInteger(r.eligible)&&r.eligible>=0&&keys.every(k=>Number.isSafeInteger(r[k])&&r[k]>=0&&r[k]<=r.eligible)&&Number.isSafeInteger(r.conflictingIds)&&r.conflictingIds>=0;
+ const rows=Object.entries(report.days).filter(([day,r])=>/^\d{4}-\d{2}-\d{2}$/.test(day)&&valid(r)).sort((a,b)=>b[0].localeCompare(a[0])).slice(0,30);
+ const t=valid(report.today)?report.today:null;
+ return '<details open><summary>อันดับโลก / คะแนนสะสม A/B บนหน้ารายวันจริง</summary>'+(t?'<p>วันนี้ · อันดับครบทั้งสองฝ่าย '+fmt(t.both,t.eligible)+' · ID ขัดแย้ง '+t.conflictingIds+'</p>':'')+'<div style="overflow-x:auto"><table class="detail-table"><thead><tr><th>วันที่</th><th>คู่เข้าเกณฑ์</th><th>อันดับ A</th><th>คะแนน A</th><th>อันดับ B</th><th>คะแนน B</th><th>ครบ A/B</th><th>ID ขัดแย้ง</th></tr></thead><tbody>'+rows.map(([day,r])=>'<tr><td>'+esc(day)+'</td><td>'+r.eligible+'</td>'+keys.map(k=>'<td>'+fmt(r[k],r.eligible)+'</td>').join('')+'<td>'+r.conflictingIds+'</td></tr>').join('')+'</tbody></table></div><p>ตรวจจากข้อมูลอันดับที่ผูกกับ ID และเวลาแข่งขันบนหน้ารายวัน ไม่ใช่อันดับย้อนหลังในคลัง หรือจำนวนคู่ทั่วโลก · ไม่รวมคู่เสริมและ ID ขัดแย้ง</p></details>';
+}
 function qualityHtml(doc){
  const metrics=[['ราคา A/B มีหลักฐาน','priced','eligibleOdds',80],['คะแนนรายเกมถูกต้อง (21 คะแนน)','validGames','eligibleGames',null],['อันดับ BWF ครบ A/B','rankedBoth','confirmed',null]];
  const panel=(s,title)=>'<h4>'+esc(title)+'</h4><p>แมตช์ในคลัง '+s.records+' · ผลยืนยัน '+s.confirmed+' · ผลรอตรวจสอบ/ขัดแย้ง '+s.unconfirmed+'</p>'+metrics.map(([name,n,d,target])=>{const denominator=d==='eligibleGames'?(s.eligibleGames??s.confirmed):s[d];const rate=denominator?100*s[n]/denominator:null;return '<p>'+esc(name)+' · <strong>'+fmt(s[n],denominator)+'</strong>'+(target&&rate!==null?' · '+(rate>=target?'ถึงเป้าหมาย':'ต่ำกว่าเป้าหมาย')+' '+target+'%':'')+'<svg role="img" aria-label="'+esc(name+' '+fmt(s[n],denominator))+'" viewBox="0 0 300 12" preserveAspectRatio="none" style="display:block;width:100%;height:12px"><rect width="300" height="12" fill="currentColor" opacity=".12"/>'+(rate===null?'':'<rect width="'+3*rate+'" height="12" fill="'+(target&&rate<target?'#c53030':'#1767c5')+'"/>')+(target?'<line x1="'+3*target+'" x2="'+3*target+'" y1="0" y2="12" stroke="currentColor"/>':'')+'</svg></p>'}).join('');
- return panel(doc.daily,'การแข่งขันจากคลังรายวัน')+panel(doc.archive,'ประวัติทั้งหมดในคลัง')+'<p>ราคา A/B เท่านั้น ไม่ใช่ความครอบคลุมทุกตลาดหรือทุก Bookmaker · ไม่มีฐานจำนวนแมตช์จริงทั่วโลกสำหรับคำนวณ Match Coverage 95%</p>';
+ return dailyRankCoverageHtml(doc.dailyRankCoverage)+panel(doc.daily,'การแข่งขันจากคลังรายวัน')+panel(doc.archive,'ประวัติทั้งหมดในคลัง')+'<p>ราคา A/B เท่านั้น ไม่ใช่ความครอบคลุมทุกตลาดหรือทุก Bookmaker · ไม่มีฐานจำนวนแมตช์จริงทั่วโลกสำหรับคำนวณ Match Coverage 95%</p>';
 }
 
 const gapLabels={fresh:'สด ≤ 1 ชั่วโมง',stale:'เก่าเกิน 1 ชั่วโมง',missing:'ไม่มีราคาคู่',unverified:'หลักฐานไม่ครบ / ไม่ใช่ราคาปัจจุบัน'};
