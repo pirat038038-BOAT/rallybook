@@ -1379,6 +1379,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
      if prior.get('standings'):row['standings']=prior['standings']
      if sport=='football':
       FOOTBALL_FILL['fill_prior'](row,prior)
+      FOOTBALL_FILL['retain_regulation_halves'](row,prior)
      if sport=='basketball':
       BASKETBALL_FILL['fill'](row,prior)
       for field,proof in prior.get('fieldEvidence',{}).items():
