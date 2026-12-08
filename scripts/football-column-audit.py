@@ -55,13 +55,17 @@ def measure(rows,forms,day,now):
         add("source",text(r.get("provider")) and str(r.get("source","")).startswith("https://") and stamp(r.get("checkedAt")))
         if r.get("status") in ("live","completed"):
             add("score",not conflict and pair(r.get("score")))
+        f=forms.get(r["id"],{})
+        if not isinstance(f,dict) or f.get("ids")!=[r.get("aId"),r.get("bId")] or f.get("start")!=r.get("start"):f={}
         if r.get("status")=="completed":
             add("winner",not conflict and r.get("winner") in (1,2,"draw") and pair(r.get("score")))
             meta=r.get("matchMetadata") or {};h=meta.get("regulationHalves") or {}
             valid=not conflict and not r.get("periodScoreConflict") and h.get("basis")=="ESPN explicit period IDs, regulation final" and h.get("periods")==[1,2] and isinstance(h.get("scores"),list) and len(h["scores"])==2 and all(pair(p) for p in h["scores"]) and pair(r.get("score")) and [sum(map(int,p)) for p in h["scores"]]==list(map(int,r["score"]))
+            if not valid:
+                h=f.get("footballHalves") or {}
+                valid=not conflict and not r.get("periodScoreConflict") and r.get("provider")=="ESPN" and h.get("basis")=="ESPN explicit period IDs, regulation final" and str(h.get("source","")).startswith(("https://site.api.espn.com/","https://www.espn.com/")) and stamp(h.get("checkedAt")) and isinstance(h.get("scores"),list) and len(h["scores"])==2 and all(pair(p) for p in h["scores"]) and pair(r.get("score")) and [sum(map(int,p)) for p in h["scores"]]==list(map(int,r["score"]))
             add("verifiedFirstHalf",valid);add("verifiedSecondHalf",valid)
-        f=forms.get(r["id"],{})
-        if not isinstance(f,dict) or f.get("ids")!=[r.get("aId"),r.get("bId")] or f.get("start")!=r.get("start"):f={}
+
         for i,side in enumerate(("A","B")):
             s=getside(r.get("standings"),i)
             overall=(s.get("views") or {}).get("overall") or {}
