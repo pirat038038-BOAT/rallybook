@@ -1300,6 +1300,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
       matches[row['id']]=disputed
       continue
     if prior and row.get('provider')=='BWF import' and BWF_IMPORT['stamp'](prior['checkedAt'])>=BWF_IMPORT['stamp'](row['checkedAt']):continue
+    if sport=='basketball' and prior and BASKETBALL_FILL['stale_same_source_observation'](prior,row):continue
     if prior and prior['status']=='completed' and row['status'] in ('scheduled','unconfirmed','live'):continue
     if prior and all(prior.get(k)==row.get(k)for k in ['start','a','b','aId','bId']) and (sport!='badminton' or badminton_prior_compatible(row,prior)):
      for field in ['sourceContexts','priceQuotes','alsoReportedBy']:
