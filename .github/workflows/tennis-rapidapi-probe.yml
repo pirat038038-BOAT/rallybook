@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm_free_request:
-        description: 'Confirm active free subscription and available quota; spend one request'
+        description: 'Leave unchecked for zero-request readiness; check only after confirming free subscription and available quota'
         type: boolean
         default: false
         required: true
@@ -38,6 +38,47 @@ jobs:
       - run: |
           python scripts/tennis-rapidapi-probe.py --self-test
           python scripts/tennis-rapidapi-free-collect.py --self-test
+  readiness:
+    # A manual run with the confirmation box unchecked is a zero-request check.
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    needs: offline
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check readiness without any provider requests
+        env:
+          RALLYBOOK_API_LIFECYCLE_JSON: ${{ vars.RALLYBOOK_API_LIFECYCLE_JSON }}
+          TENNIS_API_FREE_KEY: ${{ secrets.TENNIS_RAPIDAPI_KEY || secrets.TENNIS_API_FREE_KEY }}
+          TENNIS_API_FREE_HARD_LIMIT_CONFIRMED: ${{ vars.TENNIS_API_FREE_HARD_LIMIT_CONFIRMED }}
+          TENNIS_API_FREE_AUTOMATION_APPROVED: ${{ vars.TENNIS_API_FREE_AUTOMATION_APPROVED }}
+        run: |
+          python - <<'PY'
+          import datetime as dt, os, runpy
+          lifecycle = runpy.run_path('scripts/api-lifecycle.py')
+          safe, rows = lifecycle['apply'](os.environ, dt.datetime.now(dt.timezone.utc))
+          account = next(r for r in rows if r['id'] == 'tennis_rapidapi')
+          configured = bool(os.environ.get('TENNIS_API_FREE_KEY', '').strip())
+          allowed = bool(safe.get('TENNIS_API_FREE_KEY', '').strip()) and account['automaticRequestsAllowed']
+          hard = os.environ.get('TENNIS_API_FREE_HARD_LIMIT_CONFIRMED') == 'true'
+          auto = os.environ.get('TENNIS_API_FREE_AUTOMATION_APPROVED') == 'true'
+          checks = [('Credential configured', configured), ('Lifecycle permits credential', allowed),
+                    ('Free hard limit confirmed', hard), ('Hourly automation approved', auto),
+                    ('Manual request gates satisfied', allowed and hard),
+                    ('Hourly request gates satisfied', allowed and hard and auto)]
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as f:
+              f.write('## Tennis API readiness (0 provider requests)\n\n')
+              f.write('| Check | State |\n|---|---|\n')
+              for label, value in checks:
+                  f.write(f"| {label} | {'YES' if value else 'NO'} |\n")
+              f.write('\nThis check does not validate the key, subscription, provider quota or data coverage. Confirm the free hard limit with the provider before enabling requests.\n')
+          PY
   private-check:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.confirm_free_request))
     needs: offline
