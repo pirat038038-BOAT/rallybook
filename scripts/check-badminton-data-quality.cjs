@@ -119,3 +119,14 @@ const rankHtml=Q.qualityHtml({...doc,dailyRankCoverage:{basis:'exact_daily_rank_
 assert(rankHtml.includes('อันดับโลก / คะแนนสะสม A/B บนหน้ารายวันจริง')&&rankHtml.includes('50.00% (1/2)')&&rankHtml.includes('ID ขัดแย้ง 1'));
 assert(!Q.qualityHtml({...doc,dailyRankCoverage:{basis:'exact_daily_rank_projection',today:{...rankDaily,eligible:0,rankA:0,pointsA:0},days:{}}}).includes('NaN'));
 console.log('PASS: daily projection coverage panel and empty denominator');
+
+const officialEvidence={disputedRows:42,uniqueOfficialCandidates:1,ambiguousOfficialCandidates:2,noOfficialCandidate:30,insufficientFixtureEvidence:9,automaticCorrections:0,examples:[{fixtureId:'<source>',officialFixtureId:'bwf-test',calendarId:'<calendar>',date:'2026-12-08',basis:'exact_full_names_kickoff_category_review_only'}]};
+const evidenceHtml=Q.calendarAuditHtml({...edition,editionEvidenceReview:officialEvidence});
+assert(evidenceHtml.includes('ตรวจหลักฐาน BWF สำหรับปีแข่งขันที่ขัดแย้ง'));
+assert(evidenceHtml.includes('แก้ไขอัตโนมัติ 0 คู่')&&evidenceHtml.includes('71.43% (30/42)'));
+assert(evidenceHtml.includes('&lt;source&gt;')&&evidenceHtml.includes('id=bwf-test')&&evidenceHtml.includes('&lt;calendar&gt;'));
+assert(Q.calendarAuditHtml({...edition,editionEvidenceReview:{...officialEvidence,automaticCorrections:1}}).includes('ไม่สอดคล้องกัน'));
+assert(Q.calendarAuditHtml({...edition,editionEvidenceReview:{...officialEvidence,noOfficialCandidate:29}}).includes('ไม่สอดคล้องกัน'));
+assert(Q.calendarAuditHtml(edition).includes('รายงานรุ่นเดิม'));
+assert(!Q.calendarAuditHtml({...edition,editionYearConflict:0,editionEvidenceReview:{disputedRows:0,uniqueOfficialCandidates:0,ambiguousOfficialCandidates:0,noOfficialCandidate:0,insufficientFixtureEvidence:0,automaticCorrections:0,examples:[]}}).includes('NaN'));
+console.log('PASS: edition evidence dashboard, count consistency, safe review links and zero denominators');
