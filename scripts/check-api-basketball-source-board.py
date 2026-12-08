@@ -125,7 +125,7 @@ class SourceBoard(unittest.TestCase):
  def test_retained_backfill_dry_run_and_apply(self):
   run=runpy.run_path(str(ROOT/'scripts/backfill-basketball-retained-results.py'))['run']
   with tempfile.TemporaryDirectory() as tmp:
-   d=pathlib.Path(tmp);can=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   d=pathlib.Path(tmp)/'dist';d.mkdir();can=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
    src=d/'basketball-api'/(DAY+'.json.gz')
    g=G['game']();g['teams']['home']['id']=1;g['teams']['away']['id']=2
    board=G['board']();doc=B['snapshot']([g],board['matches'],DAY,STAMP)
@@ -170,7 +170,7 @@ class SourceBoard(unittest.TestCase):
   backfill=runpy.run_path(str(ROOT/'scripts/backfill-basketball-retained-results.py'))
   self.assertEqual(backfill['recent_dates'](dt.datetime(2026,11,30,17,tzinfo=dt.timezone.utc)),['2026-11-29','2026-11-30',DAY])
   with tempfile.TemporaryDirectory() as tmp:
-   d=pathlib.Path(tmp);can=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   d=pathlib.Path(tmp)/'dist';d.mkdir();can=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
    src=d/'basketball-api'/(DAY+'.json.gz')
    g=G['game']();g['teams']['home']['id']=1;g['teams']['away']['id']=2
    board=G['board']();doc=B['snapshot']([g],board['matches'],DAY,STAMP)
@@ -195,7 +195,7 @@ class SourceBoard(unittest.TestCase):
   self.assertEqual(r['halfScores'],[[30,40],[30,40]])
  def test_persist_and_retain(self):
   with tempfile.TemporaryDirectory() as tmp:
-   d=pathlib.Path(tmp);p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   d=pathlib.Path(tmp)/'dist';d.mkdir();p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
    B['M']['save'](p,G['board']())
    out=B['publish'](d,[G['game']()],DAY,STAMP)
    self.assertEqual(out['normalized'],1);self.assertEqual(out['gameRecovery']['periodScores'],1)
@@ -205,7 +205,7 @@ class SourceBoard(unittest.TestCase):
    self.assertEqual(len(B['M']['read'](p,{})['matches']),1)
  def test_refresh_upserts_missing_fields_from_prior_observation(self):
   with tempfile.TemporaryDirectory() as tmp:
-   d=pathlib.Path(tmp);p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   d=pathlib.Path(tmp)/'dist';d.mkdir();p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
    path=d/'basketball-api'/(DAY+'.json.gz')
    g=G['game']();g['teams']['home']['id']=1;g['teams']['away']['id']=2
    # Provider final arrived before the canonical board was available.
@@ -242,7 +242,7 @@ class SourceBoard(unittest.TestCase):
    self.assertEqual(p.read_bytes(),before)
  def test_conflicting_successive_finals_defer_enrichment(self):
   with tempfile.TemporaryDirectory() as tmp:
-   d=pathlib.Path(tmp);p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   d=pathlib.Path(tmp)/'dist';d.mkdir();p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
    path=d/'basketball-api'/(DAY+'.json.gz')
    g=G['game']();g['teams']['home']['id']=1;g['teams']['away']['id']=2
    old=B['snapshot']([g],[],DAY,STAMP)
@@ -261,6 +261,7 @@ class SourceBoard(unittest.TestCase):
     self.assertTrue(out['observationConflicts']['countsReconciled'])
     self.assertEqual(out['retainedRecovery']['changedFixtures'],0)
     self.assertEqual(p.read_bytes(),before)
+   B['conflict_queue_path'](d,DAY).unlink()
    # Missing periods are not contradictory evidence. The verified prior
    # observation can still supply its missing detail on the same run.
    incomplete=copy.deepcopy(g)
@@ -278,6 +279,57 @@ class SourceBoard(unittest.TestCase):
    self.assertEqual(out['sourceSnapshotStatus'],'newer_snapshot_retained')
    self.assertEqual(out['gameRecovery'],{})
    self.assertEqual(p.read_bytes(),before)
+ def test_persistent_conflict_queue_blocks_all_recovery_paths(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp)/'dist';p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   path=d/'basketball-api'/(DAY+'.json.gz')
+   g=G['game']();g['teams']['home']['id']=1;g['teams']['away']['id']=2
+   changed=copy.deepcopy(g);changed['scores']['home'].update(quarter_1=21,quarter_2=19)
+   B['M']['save'](path,B['snapshot']([g],[],DAY,STAMP))
+   B['M']['save'](p,G['board']())
+   later=STAMP+dt.timedelta(hours=1)
+   out=B['publish'](d,[changed],DAY,later)
+   self.assertEqual(out['conflictQueue']['activeCount'],1)
+   queue=B['conflict_queue_path'](d,DAY)
+   first=queue.read_bytes();before=p.read_bytes()
+   # A later identical contradictory response must not silently release it.
+   out=B['publish'](d,[changed],DAY,later+dt.timedelta(hours=1))
+   self.assertEqual(out['observationConflicts']['blockedCount'],0)
+   self.assertEqual(out['conflictQueue']['activeCount'],1)
+   self.assertEqual(queue.read_bytes(),first)
+   self.assertEqual(p.read_bytes(),before)
+   # The hourly sequential recovery path must respect the same durable state.
+   run=runpy.run_path(str(ROOT/'scripts/backfill-basketball-retained-results.py'))['run']
+   result=run(DAY,d,True,later+dt.timedelta(hours=2))
+   self.assertEqual(result['conflictQueue']['activeCount'],1)
+   self.assertEqual(result['changedFixtures'],0);self.assertFalse(result['saved'])
+   self.assertEqual(p.read_bytes(),before)
+   out=B['publish'](d,[],DAY,later+dt.timedelta(hours=3))
+   self.assertEqual(out['conflictQueue']['activeCount'],1)
+   self.assertEqual(queue.read_bytes(),first)
+   self.assertEqual(B['read_conflict_queue'](d,'2026-12-02'),({},'missing'))
+   # Unreadable quarantine must not be replaced or bypassed.
+   queue.write_text('{broken')
+   source_before=path.read_bytes()
+   out=B['publish'](d,[g],DAY,later+dt.timedelta(hours=4))
+   self.assertEqual(out['sourceSnapshotStatus'],'conflict_queue_unavailable')
+   self.assertFalse(out['saved']);self.assertTrue(out['conflictQueue']['enrichmentBlocked'])
+   self.assertEqual(path.read_bytes(),source_before)
+   self.assertEqual(p.read_bytes(),before);self.assertEqual(queue.read_text(),'{broken')
+   self.assertEqual(run(DAY,d,True,later+dt.timedelta(hours=4))['status'],'conflict_queue_unavailable')
+ def test_conflict_queue_records_all_ids_not_only_examples(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp)/'dist'
+   g=G['game']();g['teams']['home']['id']=1;g['teams']['away']['id']=2
+   old=B['snapshot']([{**g,'id':i} for i in range(1,36)],[],DAY,STAMP)
+   later=STAMP+dt.timedelta(hours=1)
+   changed=copy.deepcopy(g);changed['status']['short']='NS'
+   new=B['snapshot']([{**changed,'id':i} for i in range(1,36)],[],DAY,later)
+   audit=B['observation_conflicts'](old,new,later)
+   self.assertEqual(audit['blockedCount'],35);self.assertEqual(len(audit['examples']),30)
+   entries,status=B['update_conflict_queue'](d,DAY,audit,later)
+   self.assertEqual(status,'ok');self.assertEqual(len(entries),35)
+   self.assertEqual(B['read_conflict_queue'](d,DAY),(entries,'ok'))
  def test_result_completeness_monitor(self):
   base=G['board']()['matches'][0]
   full={**base,'periodScores':[['20']*4,['15']*4],'halfScores':[[40,30],[40,30]]}
@@ -306,7 +358,7 @@ class SourceBoard(unittest.TestCase):
   self.assertEqual(B['result_completeness']([{**men,'halfScores':None}],DAY)['counts'],{'missing_halves':1})
   self.assertEqual(B['result_completeness']([{**men,'provider':'Unknown'}],DAY)['counts'],{'format_unverified':1})
   with tempfile.TemporaryDirectory() as tmp:
-   d=pathlib.Path(tmp);p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   d=pathlib.Path(tmp)/'dist';d.mkdir();p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
    B['M']['save'](p,G['board']())
    result=B['publish'](d,[G['game']()],DAY,STAMP)
    self.assertEqual(result['resultCompleteness']['completePct'],100.0)
@@ -314,7 +366,7 @@ class SourceBoard(unittest.TestCase):
    self.assertEqual(B['publish'](d,[],DAY,STAMP)['resultCompleteness']['status'],'canonical_unavailable')
  def test_persist_halves_only_recovery(self):
   with tempfile.TemporaryDirectory() as tmp:
-   d=pathlib.Path(tmp);p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   d=pathlib.Path(tmp)/'dist';d.mkdir();p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
    board=G['board']();r=board['matches'][0]
    r.update(country='Test Country',round='Round 1',periodScores=[['20']*4,['15']*4])
    B['M']['save'](p,board)
@@ -350,14 +402,14 @@ class SourceBoard(unittest.TestCase):
   for invalid in ({**r,'date':'2026-12-02'},{**r,'sourceConflicts':[{}]},{**r,'start':'2026-12-02T00:00:00+07:00'}):
    self.assertEqual(B['mapping_diagnostics']([m],[invalid],DAY)['counts'],{'no_exact_identity_candidate':1})
   with tempfile.TemporaryDirectory() as tmp:
-   d=pathlib.Path(tmp);p=d/'sports-daily'/'basketball'/(DAY+'.json.gz');B['M']['save'](p,G['board']())
+   d=pathlib.Path(tmp)/'dist';d.mkdir();p=d/'sports-daily'/'basketball'/(DAY+'.json.gz');B['M']['save'](p,G['board']())
    result=B['publish'](d,[G['game']()],DAY,STAMP)
    self.assertEqual(result['mappingDiagnostics']['counts'],{'matched':1})
    source=B['M']['read'](d/'basketball-api'/(DAY+'.json.gz'),{})
    self.assertNotIn('mappingDiagnostics',source)
  def test_partial_response_retains_good_snapshot(self):
   with tempfile.TemporaryDirectory() as tmp:
-   d=pathlib.Path(tmp);g=G['game']();extra=copy.deepcopy(g);extra['id']=20;extra['teams']['home']['name']='Gamma'
+   d=pathlib.Path(tmp)/'dist';d.mkdir();g=G['game']();extra=copy.deepcopy(g);extra['id']=20;extra['teams']['home']['name']='Gamma'
    B['publish'](d,[g,extra],DAY,STAMP)
    path=d/'basketball-api'/(DAY+'.json.gz');old=path.read_bytes()
    later=STAMP+dt.timedelta(minutes=10)
@@ -375,7 +427,7 @@ class SourceBoard(unittest.TestCase):
    self.assertEqual(path.read_bytes(),newer)
  def test_partial_first_snapshot_and_independent_recovery(self):
   with tempfile.TemporaryDirectory() as tmp:
-   d=pathlib.Path(tmp);g=G['game']();extra=copy.deepcopy(g);extra['id']=20;extra['teams']['home']['name']='Gamma'
+   d=pathlib.Path(tmp)/'dist';d.mkdir();g=G['game']();extra=copy.deepcopy(g);extra['id']=20;extra['teams']['home']['name']='Gamma'
    # First observation can publish independently validated games.
    result=B['publish'](d,[g,{'id':20}],DAY,STAMP)
    self.assertTrue(result['saved'])
@@ -386,7 +438,7 @@ class SourceBoard(unittest.TestCase):
    self.assertEqual(result['gameRecovery']['periodScores'],1)
  def test_corrupt_canonical_keeps_independent_source_board(self):
   with tempfile.TemporaryDirectory() as tmp:
-   d=pathlib.Path(tmp);p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   d=pathlib.Path(tmp)/'dist';d.mkdir();p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
    p.parent.mkdir(parents=True);p.write_bytes(b'not gzip')
    out=B['publish'](d,[G['game']()],DAY,STAMP)
    self.assertEqual(out['canonicalInputStatus'],'unreadable')
@@ -421,7 +473,7 @@ class SourceBoard(unittest.TestCase):
     self.assertEqual(choose(d,DAY,local.replace(hour=h)) is not None,h in (3,11,19))
  def test_reserved_calendar_date_backoff(self):
   with tempfile.TemporaryDirectory() as tmp:
-   d=pathlib.Path(tmp);choose=B['reserved_calendar_date']
+   d=pathlib.Path(tmp)/'dist';d.mkdir();choose=B['reserved_calendar_date']
    local=dt.datetime.fromisoformat(DAY+'T11:00:00+07:00')
    self.assertEqual(choose(d,DAY,local,blocked={'2026-12-03'}),'2026-12-04')
    self.assertEqual(choose(d,DAY,local,blocked={'2026-12-03','2026-12-04'}),'2026-12-05')
@@ -438,7 +490,7 @@ class SourceBoard(unittest.TestCase):
     self.assertIsNone(choose(d,first,t,blocked=blocked))
  def test_calendar_attempts_prevent_starvation(self):
   with tempfile.TemporaryDirectory() as tmp:
-   d=pathlib.Path(tmp);local=dt.datetime.fromisoformat(DAY+'T11:00:00+07:00')
+   d=pathlib.Path(tmp)/'dist';d.mkdir();local=dt.datetime.fromisoformat(DAY+'T11:00:00+07:00')
    choose=B['reserved_calendar_date'];record=B['record_calendar_attempt']
    self.assertEqual(choose(d,DAY,local),'2026-12-03')
    attempts=record({'2026-10-31':local.isoformat(),'2026-12-05':'invalid'},'2026-12-03',local)
@@ -454,7 +506,7 @@ class SourceBoard(unittest.TestCase):
    self.assertEqual(choose(d,DAY,local,attempts),'2026-12-03')
  def test_extended_calendar_windows_and_retention(self):
   with tempfile.TemporaryDirectory() as tmp:
-   d=pathlib.Path(tmp);choose=B['reserved_calendar_date'];record=B['record_calendar_attempt']
+   d=pathlib.Path(tmp)/'dist';d.mkdir();choose=B['reserved_calendar_date'];record=B['record_calendar_attempt']
    local=dt.datetime.fromisoformat(DAY+'T19:00:00+07:00')
    for offset in (0,1):
     t=local+dt.timedelta(days=offset);today=t.date()
@@ -470,7 +522,7 @@ class SourceBoard(unittest.TestCase):
     self.assertEqual(set(record({outside:t.isoformat()},edge,t)),{edge})
  def test_spare_historical_windows(self):
   with tempfile.TemporaryDirectory() as tmp:
-   d=pathlib.Path(tmp);choose=B['spare_history_date'];record=B['record_calendar_attempt']
+   d=pathlib.Path(tmp)/'dist';d.mkdir();choose=B['spare_history_date'];record=B['record_calendar_attempt']
    local=dt.datetime.fromisoformat(DAY+'T05:00:00+07:00')
    for hour,oldest in ((5,7),(13,14),(21,30)):
     t=local.replace(hour=hour)
@@ -487,7 +539,7 @@ class SourceBoard(unittest.TestCase):
    self.assertEqual(B['reserved_calendar_date'](d,DAY,local.replace(hour=3)),'2026-11-30')
  def test_spare_history_evidence_priority(self):
   with tempfile.TemporaryDirectory() as tmp:
-   d=pathlib.Path(tmp);local=dt.datetime.fromisoformat(DAY+'T05:00:00+07:00')
+   d=pathlib.Path(tmp)/'dist';d.mkdir();local=dt.datetime.fromisoformat(DAY+'T05:00:00+07:00')
    day='2026-11-29';start=day+'T10:00:00+07:00';stamp=day+'T08:00:00+07:00'
    source=B['G']['SOURCE']
    f={'id':'api-basketball-10','sourceMatchId':'10','canonicalId':'m1','date':day,'provider':'API-Basketball','source':source,'checkedAt':stamp,'start':start,'sourceStatus':'NS','status':'scheduled'}
@@ -520,7 +572,7 @@ class SourceBoard(unittest.TestCase):
    self.assertEqual((sp.read_bytes(),cp.read_bytes()),before)
  def test_recent_result_retry_lifecycle(self):
   with tempfile.TemporaryDirectory() as tmp:
-   d=pathlib.Path(tmp);local=dt.datetime.fromisoformat(DAY+'T10:00:00+07:00')
+   d=pathlib.Path(tmp)/'dist';d.mkdir();local=dt.datetime.fromisoformat(DAY+'T10:00:00+07:00')
    day='2026-11-30';start=day+'T10:00:00+07:00';stamp=day+'T08:00:00+07:00'
    source=B['G']['SOURCE']
    f={'id':'api-basketball-10','sourceMatchId':'10','canonicalId':'m1','date':day,'provider':'API-Basketball','source':source,'checkedAt':stamp,'start':start,'sourceStatus':'NS','status':'scheduled'}
@@ -566,7 +618,7 @@ class SourceBoard(unittest.TestCase):
    self.assertEqual((sp.read_bytes(),cp.read_bytes()),before)
  def test_unlinked_ncaa_retry_after_lifecycle_refresh(self):
   with tempfile.TemporaryDirectory() as tmp:
-   d=pathlib.Path(tmp);now=dt.datetime.fromisoformat(DAY+'T10:00:00+07:00')
+   d=pathlib.Path(tmp)/'dist';d.mkdir();now=dt.datetime.fromisoformat(DAY+'T10:00:00+07:00')
    day='2026-11-30';start=day+'T10:00:00+07:00';stamp=day+'T12:00:00+07:00'
    source=B['G']['SOURCE']
    f={'id':'api-basketball-10','sourceMatchId':'10','canonicalId':None,'date':day,'provider':'API-Basketball','source':source,'checkedAt':stamp,'start':start,'sourceStatus':'NS','status':'scheduled','a':'Dayton','b':'Alpha','aId':184,'bId':9999,'country':'USA','leagueId':'116','competition':'NCAA','season':'2026-2027'}
@@ -600,7 +652,7 @@ class SourceBoard(unittest.TestCase):
    save(sp,{**doc,'matches':[f,duplicate]});self.assertEqual(count(d,day,now),0)
  def test_unlinked_international_retry(self):
   with tempfile.TemporaryDirectory() as tmp:
-   d=pathlib.Path(tmp);now=dt.datetime.fromisoformat(DAY+'T10:00:00+07:00')
+   d=pathlib.Path(tmp)/'dist';d.mkdir();now=dt.datetime.fromisoformat(DAY+'T10:00:00+07:00')
    day='2026-11-30';start=day+'T10:00:00+07:00';stamp=day+'T12:00:00+07:00'
    source=B['G']['SOURCE']
    f={'id':'api-basketball-10','sourceMatchId':'10','canonicalId':None,'date':day,'provider':'API-Basketball','source':source,'checkedAt':stamp,'start':start,'sourceStatus':'NS','status':'scheduled','a':'Salon Vilpas','b':'Alpha','aId':495,'bId':9999,'country':'Finland','leagueId':'37','competition':'Korisliiga','season':'2026-2027'}
@@ -626,7 +678,7 @@ class SourceBoard(unittest.TestCase):
    save(sp,{**doc,'matches':[{**f,'a':'Salon Vilpas Vikings','sourceStatus':'Q2','status':'live'}]});self.assertEqual(count(d,day,now),1)
  def test_completed_detail_automatic_retry(self):
   with tempfile.TemporaryDirectory() as tmp:
-   d=pathlib.Path(tmp);now=dt.datetime.fromisoformat(DAY+'T10:00:00+07:00')
+   d=pathlib.Path(tmp)/'dist';d.mkdir();now=dt.datetime.fromisoformat(DAY+'T10:00:00+07:00')
    day='2026-11-30';start=day+'T10:00:00+07:00';stamp=day+'T12:00:00+07:00'
    source=B['G']['SOURCE']
    f={'id':'api-basketball-10','sourceMatchId':'10','canonicalId':'m1','date':day,'provider':'API-Basketball','source':source,'checkedAt':stamp,'start':start,'sourceStatus':'FT','status':'completed','score':[80,60],'winner':1,'scoreBasis':'provider_reported','periodScores':None,'a':'Alpha','b':'Beta','aId':1,'bId':2,'country':'Finland','leagueId':'37','competition':'Korisliiga','season':'2026-2027'}
