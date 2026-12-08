@@ -17,6 +17,8 @@ def preview(rows):
                   and rules["eligible"](r) and not rules["pending_espn_fixture"](r)]
     originals = {r["id"]: copy.deepcopy(r) for r in candidates}
     rules["recover"](candidates)
+    for row in candidates:
+        rules["recover_verified_competition_type"](row)
     changes = []
     for row in candidates:
         before = originals[row["id"]]
