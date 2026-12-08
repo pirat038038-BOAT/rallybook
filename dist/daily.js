@@ -491,16 +491,23 @@ function levelTournamentDetails(rows,level){
   const e=r.event||{};if((e.level||'ไม่ระบุระดับ')!==level)continue;
   const key=e.groupKey||e.url||'',groupKey=key||JSON.stringify([e.title||'',e.gender||'']);
   let g=groups.get(groupKey);
-  if(!g){g={key,title:e.title||'ยังไม่ระบุรายการ',country:e.country||e.hostName||'',matches:0,priced:0,prizes:new Map(),surfaces:new Map(),venues:new Set(),missingSurface:0,missingPrize:0,types:{},firstTime:null,lastTime:null,timedMatches:0,timeEligible:0};groups.set(groupKey,g)}
+  if(!g){g={key,title:e.title||'ยังไม่ระบุรายการ',country:e.country||e.hostName||'',matches:0,priced:0,prizes:new Map(),prizeSources:new Map(),surfaces:new Map(),surfaceSources:new Map(),venues:new Set(),missingSurface:0,missingPrize:0,types:{},firstTime:null,lastTime:null,timedMatches:0,timeEligible:0};groups.set(groupKey,g)}
   g.matches++;
   const type=tennisMatchType(r);g.types[type]=(g.types[type]||0)+1;tournamentAddKickoff(g,r);
   if(Array.isArray(r.prices)&&r.prices.length===2&&r.prices.every(v=>typeof v==='number'&&Number.isFinite(v)&&v>1))g.priced++;
   const validPrize=(p,c)=>typeof p==='number'&&Number.isFinite(p)&&p>0&&/^(USD|EUR|GBP|AUD|CAD|CHF|JPY|CNY)$/.test(c||'');
   const retained=typeof mensTournamentPrizes!=='undefined'?mensTournamentPrizes[(e.url||'').split('?')[0]]:null;
   const prize=validPrize(e.prize,e.currency)?[e.prize,e.currency]:retained&&validPrize(retained[0],retained[1])?[retained[0],retained[1]]:null;
-  if(prize)g.prizes.set(JSON.stringify(prize),prize);else g.missingPrize++;
+  if(prize){
+   const id=JSON.stringify(prize),source=validPrize(e.prize,e.currency)?e.prizeSource||e.metadataSource:retained?.[2];
+   g.prizes.set(id,prize);
+   if(typeof source==='string'&&/^https:\/\//i.test(source)){if(!g.prizeSources.has(id))g.prizeSources.set(id,new Set());g.prizeSources.get(id).add(source)}
+  }else g.missingPrize++;
   const surface=e.surface==='HARD'&&e.venue==='I'&&!e.surfaceSource?null:e.surface;
-  if(surfaceNames[surface])g.surfaces.set(surface,(g.surfaces.get(surface)||0)+1);else g.missingSurface++;
+  if(surfaceNames[surface]){
+   g.surfaces.set(surface,(g.surfaces.get(surface)||0)+1);
+   if(typeof e.surfaceSource==='string'&&/^https:\/\//i.test(e.surfaceSource)){if(!g.surfaceSources.has(surface))g.surfaceSources.set(surface,new Set());g.surfaceSources.get(surface).add(e.surfaceSource)}
+  }else g.missingSurface++;
   if(e.venue==='I'||e.venue==='O')g.venues.add(e.venue);
  }
  return [...groups.values()].sort((a,b)=>a.title.localeCompare(b.title,'th',{numeric:true})||String(a.key).localeCompare(String(b.key)));
@@ -508,15 +515,16 @@ function levelTournamentDetails(rows,level){
 function levelTournamentDetailsHTML(rows,level){
  const groups=levelTournamentDetails(rows,level);
  const totals=groups.reduce((a,g)=>({matches:a.matches+g.matches,priced:a.priced+g.priced}),{matches:0,priced:0});
+ const sourceLinks=sources=>[...(sources||[])].sort().map((url,i)=>'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">ที่มา '+(i+1)+'</a>').join(' · ');
  const prizeText=g=>{
   if(!g.prizes.size)return 'ยังไม่พบยอดยืนยัน';
-  const labels=[...g.prizes.values()].map(([amount,currency])=>esc(currency+' '+new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(amount)));
+  const labels=[...g.prizes].map(([id,[amount,currency]])=>{const links=sourceLinks(g.prizeSources.get(id));return esc(currency+' '+new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(amount))+(links?'<small>'+links+'</small>':'')});
   return labels.join(' / ')+(labels.length>1?'<small>ข้อมูลเงินรางวัลขัดแย้ง · ต้องตรวจสอบ</small>':'')+(g.missingPrize?'<small>พบยอดใน '+(g.matches-g.missingPrize)+'/'+g.matches+' แมตช์</small>':'');
  };
  const courtText=g=>{
-  const labels=[...g.surfaces.keys()].map(s=>s==='HARD'?'ฮาร์ดคอร์ต (พื้นแข็ง)':surfaceNames[s]);
+  const labels=[...g.surfaces].map(([s,count])=>{const links=sourceLinks(g.surfaceSources.get(s));return esc(s==='HARD'?'ฮาร์ดคอร์ต (พื้นแข็ง)':surfaceNames[s])+' <small>('+count+' แมตช์)'+(links?' · '+links:'')+'</small>'});
   const venues=[...g.venues].map(v=>v==='I'?'ในร่ม':'กลางแจ้ง');
-  return esc(labels.join(' / ')||'ยังไม่ยืนยันพื้นสนาม')+(venues.length?'<small>'+esc(venues.join(' / '))+'</small>':'')+(g.missingSurface&&labels.length?'<small>ทราบพื้นสนาม '+(g.matches-g.missingSurface)+'/'+g.matches+' แมตช์</small>':'');
+  return (labels.join('<br>')||'ยังไม่ยืนยันพื้นสนาม')+(venues.length?'<small>'+esc(venues.join(' / '))+'</small>':'')+(g.missingSurface&&labels.length?'<small>ทราบพื้นสนาม '+(g.matches-g.missingSurface)+'/'+g.matches+' แมตช์</small>':'');
  };
  return '<div class="scroll"><table aria-label="'+esc(levelLabel(level)+' รายชื่อทัวร์นาเมนต์')+'"><thead><tr><th>ชื่อทัวร์นาเมนต์</th><th>ประเทศ / สถานที่</th><th>เงินรางวัลรวม</th><th>ประเภทคอร์ต</th><th>ประเภทการแข่งขัน</th><th>คู่แรก – คู่สุดท้าย (ไทย)</th><th>แมตช์</th><th>ราคา A/B ครบ</th><th>ยังขาดราคา</th><th>Coverage</th></tr></thead><tbody>'+groups.map(g=>'<tr><td>'+(g.key?'<button type="button" data-level-tournament="'+esc(g.key)+'" data-tournament-level="'+esc(level)+'">'+esc(g.title)+'</button>':esc(g.title))+'</td><td>'+esc(country(g.country))+'</td><td>'+prizeText(g)+'</td><td>'+courtText(g)+'</td><td>'+esc(tennisTypeText(g))+'</td><td>'+tournamentTimeHTML(g)+'</td><td>'+g.matches+'</td><td>'+g.priced+'/'+g.matches+'</td><td>'+(g.matches-g.priced)+'</td><td>'+(100*g.priced/g.matches).toFixed(2)+'%</td></tr>').join('')+'</tbody><tfoot><tr><th colspan="6">รวม '+groups.length+' ทัวร์นาเมนต์</th><th>'+totals.matches+'</th><th>'+totals.priced+'/'+totals.matches+'</th><th>'+(totals.matches-totals.priced)+'</th><th>'+(totals.matches?(100*totals.priced/totals.matches).toFixed(2)+'%':'—')+'</th></tr></tfoot></table></div>';
 }
