@@ -615,14 +615,19 @@ function footballDataFallbackBoard(doc,date,now=Date.now()){
 }
 function footballDataRoundBindings(rows,doc,date,now=Date.now()){
  const result=new Map(),stamp=v=>typeof v==='string'&&/(?:Z|[+-]\d{2}:\d{2})$/i.test(v)?Date.parse(v):NaN,checked=stamp(doc?.checkedAt);
- if(doc?.provider!=='Football-Data.org'||doc.enabled!==true||!Number.isFinite(checked)||checked>now||now-checked>86400000||date<doc.dateFrom||date>doc.dateTo||!Array.isArray(doc.matches)||!Array.isArray(rows))return result;
+ if(doc?.provider!=='Football-Data.org'||doc.enabled!==true||!Number.isFinite(checked)||checked>now||now-checked>86400000||!/^\d{4}-\d{2}-\d{2}$/.test(doc.dateFrom||'')||!/^\d{4}-\d{2}-\d{2}$/.test(doc.dateTo||'')||date<doc.dateFrom||date>doc.dateTo||!Array.isArray(doc.matches)||!Array.isArray(rows))return result;
  const scopes={'soccer/eng.1':['PL','English Premier League','Premier League'],'soccer/eng.2':['ELC','English League Championship','English Championship','Championship'],'soccer/esp.1':['PD','Spanish LALIGA','Spanish La Liga','La Liga'],'soccer/ger.1':['BL1','German Bundesliga','Bundesliga'],'soccer/ita.1':['SA','Italian Serie A','Serie A'],'soccer/fra.1':['FL1','French Ligue 1','Ligue 1'],'soccer/ned.1':['DED','Dutch Eredivisie','Eredivisie'],'soccer/por.1':['PPL','Portuguese Primeira Liga','Primeira Liga'],'soccer/bra.1':['BSA','Brazilian Serie A','Brazilian Campeonato Brasileiro Série A'],'soccer/uefa.champions':['CL','UEFA Champions League']};
  const norm=v=>typeof v==='string'?v.normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase():'';
  const key=(code,start,a,b)=>{const t=stamp(start),x=norm(a),y=norm(b);return Number.isFinite(t)&&x&&y&&x!==y?JSON.stringify([code,t,x,y]):null;};
  const grouped=new Map(),native=new Map(),counts=new Map(),sourceIds=new Map();
+ const sourceKeys=new Map();
  const add=(map,k,v)=>{if(k){if(!map.has(k))map.set(k,[]);map.get(k).push(v);}};
  for(const r of rows)if(r&&typeof r.id==='string')counts.set(r.id,(counts.get(r.id)||0)+1);
- for(const r of doc.matches)if(r&&Number.isSafeInteger(r.sourceMatchId)&&r.sourceMatchId>0)sourceIds.set(r.sourceMatchId,(sourceIds.get(r.sourceMatchId)||0)+1);
+ for(const r of doc.matches){
+  if(!r)continue;
+  if(Number.isSafeInteger(r.sourceMatchId)&&r.sourceMatchId>0)sourceIds.set(r.sourceMatchId,(sourceIds.get(r.sourceMatchId)||0)+1);
+  if(r.date===date)add(sourceKeys,key(r.competitionCode,r.start,r.a,r.b),r);
+ }
  for(const r of rows){
   if(!r||r.date!==date||r.provider!=='ESPN'||!/^espn-football-[1-9]\d*$/.test(r.id)||r.supplemental||r.sourceConflicts||r.kickoffConfirmed===false||!['scheduled','live','completed'].includes(r.status)||!['men','',null,undefined].includes(r.gender))continue;
   if(/\b(?:women(?:s)?|female|ladies|girls|mixed|u[ -]?\d{2}|youth|reserves?)\b|\(w\)/i.test([r.competition,r.a,r.b].join(' ')))continue;
@@ -638,7 +643,7 @@ function footballDataRoundBindings(rows,doc,date,now=Date.now()){
   add(grouped,key(r.competitionCode,r.start,r.a,r.b),r);
  }
  const validRound=v=>typeof v==='string'&&/^(?:(?:Matchweek|League stage matchday|Group stage matchday) (?:[1-9]|[1-9][0-9]|100)|Round of 32|Round of 16|Quarter-finals|Semi-finals|Final|Third-place play-off)$/.test(v);
- for(const [k,list] of native){const donors=grouped.get(k);if(list.length!==1||donors?.length!==1)continue;const r=list[0],q=donors[0];if(counts.get(r.id)!==1||r.round||!validRound(q.round))continue;result.set(r.id,{round:q.round,roundEvidence:{provider:'Football-Data.org',source:q.source,checkedAt:q.checkedAt,sourceMatchId:q.sourceMatchId,basis:'exact ordered names, kickoff and reviewed league scope'}});}
+ for(const [k,list] of native){const donors=grouped.get(k);if(list.length!==1||donors?.length!==1)continue;const r=list[0],q=donors[0];if(counts.get(r.id)!==1||sourceKeys.get(k)?.length!==1||r.round||r.roundConflict||!validRound(q.round))continue;result.set(r.id,{round:q.round,roundEvidence:{provider:'Football-Data.org',source:q.source,checkedAt:q.checkedAt,sourceMatchId:q.sourceMatchId,basis:'exact ordered names, kickoff and reviewed league scope'}});}
  return result;
 }
 function footballDataPair(m,doc,now=Date.now()){
