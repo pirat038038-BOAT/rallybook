@@ -1493,3 +1493,21 @@ assert latest[audit_day]['audit']['attempted']==1
 assert gap_audit({'te-1','te-2'},audit_day,now+dt.timedelta(hours=2),combined)['reasonCounts']=={'no_recent_fixture_attempt':2}
 assert roll({'recentWinnerFixtureOutcomes':rolling},{'finishedAt':'2026-11-27T14:30:00+07:00'},day)=={}
 print('PASS: rolling exact source outcomes survive partial batches, expire within an hour and preserve batch totals.')
+
+# Untested and long-overdue scheduled winner gaps deserve a bounded bonus.
+overdue=M['overdue_winner_gap_priority']
+gap_row=[None]*17;gap_row[5]='scheduled'
+assert overdue({},gap_row,day,day,now)==12
+for minutes,bonus in ((60,0),(119,0),(120,4),(179,4),(180,8),(240,8)):
+    old={'lastAttemptAt':(now-dt.timedelta(minutes=minutes)).isoformat()}
+    assert overdue(old,gap_row,day,day,now)==bonus
+for old in ({'lastAttemptAt':'invalid'},{'lastAttemptAt':future_stamp},{'winnerComplete':True},{'lastError':'network'},
+            {'lastSourceMarketOutcomes':{'checkedAt':fresh_stamp,'outcomes':{'moneyline':'source_reports_zero'}}}):
+    assert overdue(old,gap_row,day,day,now)==0
+assert overdue({},gap_row,day+dt.timedelta(days=1),day,now)==0
+for status in ('completed','retired','walkover','cancelled','postponed'):
+    gap_row[5]=status
+    assert overdue({},gap_row,day,day,now)==0
+gap_row[5]='scheduled'
+assert not M['hourly_eligible']({'lastAttemptAt':fresh_stamp},day,day,now)
+print('PASS: bounded overdue active winner recovery priority without weakening eligibility, cooldown or terminal guards.')
