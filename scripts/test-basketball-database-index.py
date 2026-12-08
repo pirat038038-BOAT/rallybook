@@ -25,6 +25,36 @@ def row(day,mid,league,halves=None):
 QUERY=runpy.run_path(str(pathlib.Path(__file__).with_name("query-basketball-team-form.py")))["query"]
 
 class IndexTests(unittest.TestCase):
+    def test_explicit_season_scope(self):
+        day="2026-12-06"
+        def game(mid,year,hour):
+            source="https://www.espn.com/nba/game/_/gameId/"+mid
+            r=row(day,"espn-basketball-"+mid,"NBA")
+            r.update(provider="ESPN",source=source,checkedAt=day+"T23:00:00Z",
+                     aId="1",bId="2",winner=1,start=day+"T"+hour+":00:00Z",
+                     sourceContexts=[{"provider":"ESPN","leagueSlug":"nba",
+                      "feed":"basketball/nba","seasonYear":year,
+                      "tableKey":"ESPN|basketball/nba|"+str(year),
+                      "teamIds":["1","2"],"source":source}])
+            return r
+        first=game("100",2027,"01")
+        second=game("101",2026,"02")
+        unbound=game("102",2027,"03")
+        unbound["sourceContexts"][0]["teamIds"]=["2","1"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root=pathlib.Path(tmp);out=root/"index.sqlite"
+            BUILD(root/"dist",out,day,day,reader=lambda p,d:({"matches":[first,second,unbound]},"ok"),classify=classify)
+            with closing(sqlite3.connect(out)) as db:
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM match_season").fetchone()[0],2)
+                self.assertEqual(db.execute("SELECT played,wins,losses FROM observed_season_results WHERE season_year=2027 AND team='A'").fetchone(),(1,1,0))
+                self.assertEqual(db.execute("SELECT played,wins,losses FROM observed_season_results WHERE season_year=2027 AND team='B'").fetchone(),(1,0,1))
+            result=QUERY(out,"A","NBA","Test","men",day+"T09:00:00Z",None,"basketball/nba",2027)
+            self.assertEqual(result["eligibleResults"],1)
+            self.assertEqual(result["scope"]["seasonYear"],2027)
+            self.assertEqual(QUERY(out,"A","NBA","Test","men",day+"T09:00:00Z")["eligibleResults"],3)
+            with self.assertRaises(ValueError):
+                QUERY(out,"A","NBA","Test","men",day+"T09:00:00Z",None,"basketball/nba")
+
     def test_periods_and_scoped_id(self):
         day="2026-12-06"
         proof={"provider":"API-Basketball","source":"https://api-sports.io/sports/basketball",
