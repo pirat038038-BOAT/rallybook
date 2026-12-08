@@ -4,6 +4,8 @@ on:
     paths:
       - 'scripts/build-basketball-database.py'
       - 'scripts/test-basketball-database-index.py'
+      - 'scripts/query-basketball-team-form.py'
+      - 'scripts/basketball-field-recovery.py'
       - 'scripts/api-basketball-source-board.py'
       - '.github/workflows/basketball-database-index-ci.yml'
   workflow_dispatch:
