@@ -25,10 +25,32 @@ class Archive:
     def __init__(self,matches):
         ids=Counter(r['id'] for r in matches if isinstance(r,dict) and isinstance(r.get('id'),str))
         teams=defaultdict(list); pairs=defaultdict(list)
+        # Same kickoff and canonical pair with multiple history IDs is
+        # ambiguous even if scores agree. Exclude all, not just one provider.
+        # Include nonfinal observations in collision detection so a disputed
+        # sibling cannot be silently ignored by the final-only filter.
+        groups=defaultdict(list)
         for r in matches:
-            if not valid_final(r) or ids[r['id']]!=1:continue
+            if not isinstance(r,dict) or not valid_key(r.get('aKey')) or not valid_key(r.get('bKey')) or r['aKey']==r['bKey']:continue
+            t=start_time(r)
+            if t is not None:groups[(t,*sorted((r['aKey'],r['bKey'])))].append(r)
+        alias_counts=Counter()
+        def aliases(r):
+            values=r.get('aliasIds')
+            return {r['id'],*(v for v in values if isinstance(v,str) and v.strip())} if isinstance(values,list) else {r['id']}
+        for r in matches:
+            if isinstance(r,dict) and isinstance(r.get('id'),str):
+                alias_counts.update(aliases(r))
+        self.integrity=Counter()
+        for r in matches:
+            if not valid_final(r) or ids[r['id']]!=1 or r.get('kickoffConfirmed') is False:
+                self.integrity['invalidFinalOrDuplicateId']+=1;continue
             a,b=r['aKey'],r['bKey'];d=day(r['date']);stamp=start_time(r)
-            if stamp is None:continue
+            if stamp is None:
+                self.integrity['invalidKickoff']+=1;continue
+            if len(groups[(stamp,*sorted((a,b)))])!=1 or any(alias_counts[v]!=1 for v in aliases(r)):
+                self.integrity['ambiguousFixtureOrAlias']+=1;continue
+            self.integrity['accepted']+=1
             # Use the stored winner rather than infer from FT in penalty-decided matches.
             outcome='D' if r['winner']=='draw' else 'W' if r['winner']==1 else 'L'
             opposite={'W':'L','D':'D','L':'W'}[outcome]
