@@ -1317,3 +1317,30 @@ assert event['venue']=='I' and 'surface' not in event
 assert apply_metadata({}, {'venue':'O'})==0
 assert apply_metadata({}, {'venue':'O','venueSource':'unknown'})==0
 print('PASS: independent exact venue recovery, missing court, explicit source and conflict protection.')
+
+# Exact retained profile birth dates apply to singles and verified team
+# members without converting current ranks to match-day ranks.
+bio_doc=copy.deepcopy(double_doc)
+bio_members=[p for team in bio_doc['players'].values() for p in team['members']]
+bio_catalog={p['url']:{'name':p['name'],'birthDate':'2000-02-29','profileSource':p['url']} for p in bio_members}
+recover_bios=fields['recover_profile_bios']
+assert recover_bios(bio_doc,bio_catalog)['filledBirthDates']==4
+assert all(p['birthDate']=='2000-02-29' and p['birthDateSource']==p['url'] for p in bio_members)
+assert recover_bios(bio_doc,bio_catalog)['filledBirthDates']==0
+assert not any('matchRank' in p for p in bio_members)
+bio_doc=copy.deepcopy(double_doc)
+bio_members=[p for team in bio_doc['players'].values() for p in team['members']]
+u=bio_members[0]['url']
+for change in ({'profileSource':'https://example.com/player/alpha/'},{'birthDate':'2025-01-01'},{'birthDate':'2000-02-30'},{'url':bio_members[1]['url']}):
+    assert recover_bios(bio_doc,{u:{**bio_catalog[u],**change}})['filledBirthDates']==0
+assert recover_bios(bio_doc,{u:{**bio_catalog[u],'name':'Different Person'}})['conflictingProfiles']==[u]
+bio_members[0]['gender']='women'
+assert recover_bios(bio_doc,{u:{**bio_catalog[u],'gender':'men'}})['conflictingProfiles']==[u]
+bio_members[0]['birthDate']='1999-01-01'
+assert recover_bios(bio_doc,{u:bio_catalog[u]})['conflictingProfiles']==[u]
+assert bio_members[0]['birthDate']=='1999-01-01'
+single_bio=copy.deepcopy(alt_doc)
+p=single_bio['players']['player/alpha'];u=p['url']
+assert recover_bios(single_bio,{u:{'birthDate':'2001-01-02','profileSource':u}})['filledBirthDates']==1
+assert p['birthDate']=='2001-01-02'
+print('PASS: exact profile birth-date recovery, team-member binding, conflicts, provenance and no rank mutation.')

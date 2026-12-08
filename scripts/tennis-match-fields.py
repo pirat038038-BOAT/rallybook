@@ -651,6 +651,45 @@ def profile_identity_health(doc,profile_catalog=None,ranking_names=None):
             'basis':'Exact canonical URL observations from daily data, retained profiles and eligible ranking publications; conflicts must be revalidated on every run. No source aliases are approved.'}
 
 
+def recover_profile_bios(doc,profile_catalog,ranking_names=None):
+    """Reuse existing exact profile bindings for birth dates; never infer age."""
+    match_day=dt.date.fromisoformat(doc['date'])
+    health=profile_identity_health(doc,profile_catalog,ranking_names)
+    conflicting=set(health['conflictingProfileUrls'])
+    targets=collections.defaultdict(list)
+    for key,p in doc.get('players',{}).items():
+        if not isinstance(p,dict):continue
+        url=canonical_profile_url(p.get('url'))
+        if url and key==url.split('www.tennisexplorer.com/',1)[1].rstrip('/'):
+            targets[url].append(p)
+        elif isinstance(p.get('url'),str) and p['url'].rstrip('/')=='https://www.tennisexplorer.com/'+key:
+            for member in bound_team_members(p):
+                targets[canonical_profile_url(member['url'])].append(member)
+    def valid_birth(value):
+        try:
+            birth=dt.date.fromisoformat(value)
+            return birth.isoformat()==value and 10<=(match_day-birth).days/365.2425<=100
+        except (TypeError,ValueError):return False
+    changed=0;blocked=[]
+    for url,people in sorted(targets.items()):
+        retained=profile_catalog.get(url,{})
+        if not isinstance(retained,dict) or ('url' in retained and canonical_profile_url(retained['url'])!=url):continue
+        existing={p['birthDate'] for p in people if valid_birth(p.get('birthDate'))}
+        birth=retained.get('birthDate')
+        source=retained.get('profileSource')
+        # Only directly sourced exact profile observations, not a name-only
+        # third-party biography or a team-level age.
+        if canonical_profile_url(source)!=url or not valid_birth(birth):continue
+        if url in conflicting or (existing and existing!={birth}) or any(
+            p.get('gender') in ('men','women') and retained.get('gender') in ('men','women') and p['gender']!=retained['gender'] for p in people):
+            blocked.append(url);continue
+        for p in people:
+            if not p.get('birthDate'):
+                p.update(birthDate=birth,birthDateSource=source)
+                changed+=1
+    return {'filledBirthDates':changed,'conflictingProfiles':blocked,'distinctProfiles':len(targets)}
+
+
 def catalogue_fixture_rows(doc,profile_catalog=None,ranking_names=None):
     """Expand abbreviated names with exact URL-bound, unambiguous same-day evidence."""
     rows={r[0]:r for r in doc['matches']}
@@ -1600,6 +1639,8 @@ def update(today, cache, daily=DAILY):
         doc=json.loads(gzip.decompress(path.read_bytes()))
         counts=recover(doc,cache)
         ranking_names=ranking_profile_names(daily/'rankings',day,today,ranking_cache)
+        bios=recover_profile_bios(doc,profile_catalog,ranking_names)
+        counts['profileBirthDates']=bios['filledBirthDates']
         counts['catalogueTitles']=apply_catalogue(doc,catalogue,profile_catalog,ranking_names)
         counts['utrLocations']=apply_utr_locations(doc,catalogue,profile_catalog,ranking_names)
         counts['reviewedMetadata']=apply_reviewed_metadata(doc,reviewed)
@@ -1609,10 +1650,11 @@ def update(today, cache, daily=DAILY):
         counts['singlesTypeUpdates']=apply_singles_type(doc,daily/'rankings',today)
         counts['rankingAndCountryUpdates']=apply_singles_rankings(doc,daily/'rankings',today)
         counts['doublesRankingUpdates']=apply_doubles_rankings(doc,daily/'rankings',today)
-        if any(counts[key] for key in ('written','catalogueTitles','utrLocations','reviewedMetadata','rankingAndCountryUpdates','doublesRankingUpdates','doublesTypeUpdates','singlesTypeUpdates')):
+        if any(counts[key] for key in ('written','profileBirthDates','catalogueTitles','utrLocations','reviewedMetadata','rankingAndCountryUpdates','doublesRankingUpdates','doublesTypeUpdates','singlesTypeUpdates')):
             save(path,doc)
             if path.with_suffix('').exists():save(path.with_suffix(''),doc)
         report=quality(doc)
+        report['profileBioRecovery']=bios
         report['matchRankGapAudit']=match_rank_gap_audit(doc,daily/'rankings',today)
         report['matchRankProfileQueue']=match_rank_profile_queue(report['matchRankGapAudit'])
         report['competitionTypeGapAudit']=competition_type_gap_audit(doc,daily/'rankings',today)
