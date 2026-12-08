@@ -16,16 +16,25 @@ UTC=dt.timezone.utc
 BKK=dt.timezone(dt.timedelta(hours=7))
 
 def cycle(calendar_db,ledger_db,match_db,target,*,limit=3,live=False,key='',now=None,
-          calendar=None,detail=None,checkpoint=None,repair_core_fields=False):
+          calendar=None,detail=None,checkpoint=None,repair_core_fields=False,metadata_db=None,game_db=None):
     if type(limit) is not int or not 1<=limit<=4:
         raise ValueError('invalid_cycle_limit')
     cal,ledger,match=map(W['private_path'],(calendar_db,ledger_db,match_db))
+    metadata_db=W['private_path'](metadata_db) if metadata_db is not None else None
+    game_db=W['private_path'](game_db) if game_db is not None else None
+    paths=[cal,ledger,match]+[x for x in (metadata_db,game_db) if x is not None]
+    for i,x in enumerate(paths):
+        if not x.parent.is_dir():raise ValueError('private_parent_required')
+        for y in paths[:i]:
+            if x==y or (x.exists() and y.exists() and x.samefile(y)):
+                raise ValueError('distinct_private_paths_required')
     clock=lambda: now or dt.datetime.now(UTC)
     ready=R['readiness'](cal,ledger,match,target,clock())
     report=dict(targetDate=target.isoformat(),mode='live_opt_in' if live else 'dry_run',
                 maxRequests=limit,requestsAttempted=0,reservedCredits=0,
                 publicationEnabled=False,officialDataImported=False,readinessBefore=ready,
-                readinessAfter=None,calendarOutcome=None,matchBatch=None)
+                readinessAfter=None,calendarOutcome=None,matchBatch=None,
+                metadataRequested=metadata_db is not None,gameProjectionRequested=game_db is not None)
     def emit(status):
         report['status']=status
         if checkpoint is not None:checkpoint(report)
@@ -35,6 +44,12 @@ def cycle(calendar_db,ledger_db,match_db,target,*,limit=3,live=False,key='',now=
     if ready['calendarStatus']=='archive_invalid':
         return emit('calendar_archive_invalid')
     if not live:
+        if ready['matchPlanReady']:
+            # Preview the actual selected recovery options, not just the base plan.
+            capacity=limit-int(ready['calendarRefreshEligible'])
+            if capacity>0:
+                report['matchBatch']=B['batch'](cal,ledger,match,target,limit=capacity,now=now,
+                    metadata_db=metadata_db,game_db=game_db,repair_core_fields=repair_core_fields)
         return emit('dry_run_ready')
     if not isinstance(key,str) or not key.strip():
         return emit('missing_credential')
@@ -60,14 +75,19 @@ def cycle(calendar_db,ledger_db,match_db,target,*,limit=3,live=False,key='',now=
     if remaining<=0:
         return emit('cycle_limit_reached')
     emit('match_batch_pending')
+    calendar_attempts=report['requestsAttempted']
+    calendar_credits=report['reservedCredits']
     def match_checkpoint(value):
         report['matchBatch']=value
+        report['requestsAttempted']=calendar_attempts+value['requestsAttempted']
+        report['reservedCredits']=calendar_credits+value['reservedCredits']
         emit('match_batch_in_progress')
     batch=B['batch'](cal,ledger,match,target,limit=remaining,live=True,key=key,now=now,
-                     detail=detail,checkpoint=match_checkpoint,repair_core_fields=repair_core_fields)
+                     detail=detail,checkpoint=match_checkpoint,repair_core_fields=repair_core_fields,
+                     metadata_db=metadata_db,game_db=game_db)
     report['matchBatch']=batch
-    report['requestsAttempted']+=batch['requestsAttempted']
-    report['reservedCredits']+=batch['reservedCredits']
+    report['requestsAttempted']=calendar_attempts+batch['requestsAttempted']
+    report['reservedCredits']=calendar_credits+batch['reservedCredits']
     report['readinessAfter']=R['readiness'](cal,ledger,match,target,clock())
     return emit('cycle_completed' if batch['status']=='batch_completed' else 'match_batch_stopped')
 
@@ -76,10 +96,12 @@ def self_test():
     target=now.date()
     C=runpy.run_path(str(ROOT/'badminton-parse-calendar-staging.py'))
     M=runpy.run_path(str(ROOT/'badminton-parse-match-staging.py'))
+    MS=runpy.run_path(str(ROOT/'badminton-parse-match-metadata.py'))
     with tempfile.TemporaryDirectory() as td:
         cal,ledger,match=[pathlib.Path(td)/n for n in ('calendar.sqlite','ledger.sqlite','matches.sqlite')]
         W['B']['initialize'](ledger)
         M['initialize'](match)
+        meta,games=[pathlib.Path(td)/n for n in ('metadata.sqlite','games.sqlite')]
         calls=[]
         row=dict(tournament_id=1,tournament_code='00000000-0000-4000-8000-000000000001',
                  tournament_name='Synthetic Open',date_start='2026-12-07',date_end='2026-12-09')
@@ -89,18 +111,31 @@ def self_test():
             return dict(status='preview_ok',requestsAttempted=1,privateStaging=saved)
         def detail(key,operation,code,date):
             calls.append('matches')
-            saved=M['stage'](match,dict(status='success',data={'MS':[dict(match_id=1,player_1_name='Synthetic A',player_2_name='Synthetic B')]}),code,date,now,now)
-            return dict(status='candidate_shape_observed',requestsAttempted=1,privateStaging=saved)
+            payload=dict(status='success',data={'MS':[dict(match_id=1,player_1_name='Synthetic A',player_2_name='Synthetic B',court='Court 1',score_string='21-18 21-17')]})
+            saved=M['stage'](match,payload,code,date,now,now)
+            metadata=MS['stage'](meta,payload,code,date,now,now)
+            return dict(status='candidate_shape_observed',requestsAttempted=1,privateStaging=saved,privateMetadata=metadata)
         r=cycle(cal,ledger,match,target,now=now,calendar=calendar,detail=detail)
         assert r['status']=='dry_run_ready' and not calls and not cal.exists()
         r=cycle(cal,ledger,match,target,now=now,calendar=calendar,detail=detail,live=True,key='synthetic-key',limit=1)
         assert r['status']=='cycle_limit_reached' and r['requestsAttempted']==1 and calls==['calendar']
-        r=cycle(cal,ledger,match,target,now=now,calendar=calendar,detail=detail,live=True,key='synthetic-key',limit=2)
+        preview=cycle(cal,ledger,match,target,now=now,metadata_db=meta,game_db=games)
+        assert preview['matchBatch']['plannedRequests']==1 and not meta.exists() and not games.exists()
+        checkpoints=[]
+        r=cycle(cal,ledger,match,target,now=now,calendar=calendar,detail=detail,live=True,key='synthetic-key',limit=2,
+                metadata_db=meta,game_db=games,checkpoint=lambda v:checkpoints.append((v['status'],v['requestsAttempted'],v['reservedCredits'])))
         assert r['status']=='cycle_completed' and r['requestsAttempted']==1 and calls==['calendar','matches']
         assert r['matchBatch']['coverageAfter']==100.0 and 'Synthetic A' not in json.dumps(r)
+        assert r['matchBatch']['metadataColumnCoverageAfter']['court']['coveragePct']==100.0
+        assert r['matchBatch']['gameProjection']['inserted']==1
+        assert ('match_batch_in_progress',1,1) in checkpoints
+        assert r['reservedCredits']==1
         assert 'synthetic-key' not in json.dumps(r)
         r=cycle(cal,ledger,match,target,now=now,calendar=calendar,detail=detail,live=True,key='synthetic-key')
         assert r['requestsAttempted']==0 and len(calls)==2
+        try:cycle(cal,ledger,match,target,now=now,metadata_db=match)
+        except ValueError:pass
+        else:raise AssertionError('archive collision accepted')
     with tempfile.TemporaryDirectory() as td:
         cal,ledger,match=[pathlib.Path(td)/n for n in ('calendar.sqlite','ledger.sqlite','matches.sqlite')]
         W['B']['initialize'](ledger)
@@ -113,6 +148,8 @@ def self_test():
 def main():
     p=argparse.ArgumentParser()
     for field in ('calendar-db','ledger-db','match-db','report'):p.add_argument('--'+field,required=True)
+    p.add_argument('--metadata-db',help='Distinct private metadata archive')
+    p.add_argument('--project-games',help='Distinct private game projection archive')
     p.add_argument('--date',type=dt.date.fromisoformat)
     p.add_argument('--limit',type=int,default=3)
     p.add_argument('--repair-core-fields',action='store_true')
@@ -121,15 +158,18 @@ def main():
     a=p.parse_args()
     try:
         paths=list(map(W['private_path'],(a.calendar_db,a.ledger_db,a.match_db,a.report)))
+        metadata=W['private_path'](a.metadata_db) if a.metadata_db else None
+        games=W['private_path'](a.project_games) if a.project_games else None
+        paths.extend(x for x in (metadata,games) if x is not None)
         for i,x in enumerate(paths):
             for y in paths[:i]:
                 if x==y or (x.exists() and y.exists() and x.samefile(y)):
                     raise ValueError('distinct_private_paths_required')
-        cal,ledger,match,out=paths
+        cal,ledger,match,out=paths[:4]
         if not out.parent.is_dir():raise ValueError('report_parent_required')
         r=cycle(cal,ledger,match,a.date or dt.datetime.now(BKK).date(),limit=a.limit,live=a.live,
                 key=os.environ.get('PARSE_API_KEY',''),checkpoint=lambda value:W['save_report'](out,value),
-                repair_core_fields=a.repair_core_fields)
+                repair_core_fields=a.repair_core_fields,metadata_db=metadata,game_db=games)
         print(json.dumps(r,sort_keys=True))
         return 0 if r['status'] in ('cycle_completed','dry_run_ready','cycle_limit_reached') else 1
     except (OSError,ValueError,TypeError,KeyError,sqlite3.Error):
