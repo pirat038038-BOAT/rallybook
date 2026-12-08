@@ -35,5 +35,17 @@ class AuditTests(unittest.TestCase):
         report = audit([fixture(time="12:00", countryBasis="unknown")])
         self.assertEqual(report["gaps"][0]["fields"], ["time", "country"])
 
+    def test_verified_type(self):
+        fill=runpy.run_path(str(Path(__file__).with_name("football-daily-field-recovery.py")))["recover_verified_competition_type"]
+        row=fixture("beta-football-1",provider="Betapilive",country="Germany",competition="Germany. Bundesliga",gender="",discipline="",source="https://example.org/fixture",checkedAt="2026-12-08T08:00:00+00:00")
+        self.assertEqual(fill(row),2)
+        self.assertEqual((row["gender"],row["discipline"]),("men","teams"))
+        for change in ({"competition":"Unknown League"},{"a":"Alpha Women"},{"countryBasis":"venue"}):
+            candidate=fixture("beta-football-2",provider="Betapilive",country="Germany",competition="Germany. Bundesliga",gender="",discipline="",source="https://example.org/fixture",checkedAt="2026-12-08T08:00:00+00:00")
+            candidate.update(change)
+            self.assertEqual(fill(candidate),1)
+            self.assertEqual(candidate["gender"],"")
+        self.assertEqual(fill(fixture(gender="",discipline="")),0)
+
 if __name__ == "__main__":
     unittest.main()
