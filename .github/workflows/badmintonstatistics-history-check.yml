@@ -1,0 +1,17 @@
+name: BadmintonStatistics private history
+on:
+  pull_request:
+    paths:
+      - 'scripts/badmintonstatistics-history.py'
+      - 'scripts/badmintonstatistics-preview.py'
+      - '.github/workflows/badmintonstatistics-history-check.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/badmintonstatistics-preview.py --self-test
+      - run: python3 scripts/badmintonstatistics-history.py --self-test
