@@ -16,9 +16,18 @@ assert len(script_calls(details_fn.body,'build-sports-details.py'))==1
 details_calls=[n for n in hourly_calls(body) if isinstance(n.func,ast.Name) and n.func.id=='refresh_sports_details']
 assert len(details_calls)==1
 detail_line=details_calls[0].lineno
-for script in ('sync-volleyball-daily-odds.py','bridge-daily-odds.py','backfill-basketball-retained-results.py'):
+for script in ('bridge-daily-odds.py','backfill-basketball-retained-results.py'):
     assert script_calls(body,script) and all(n.lineno<detail_line for n in script_calls(body,script))
-assert all(n.lineno>detail_line for n in script_calls(body,'report-odds-freshness.py'))
+# Mutating price projection must precede details. A separate non-mutating
+# audit-only pass must follow details and precede the freshness report.
+sync=script_calls(body,'sync-volleyball-daily-odds.py')
+# AST walk returns the guarded call only, not its enclosing try.
+assert len(sync)==2
+def audit_only(node):
+    return any(isinstance(a,ast.Constant) and a.value=='--audit-only' for a in ast.walk(node))
+assert sum(audit_only(n) for n in sync)==1
+assert all((n.lineno>detail_line)==audit_only(n) for n in sync)
+assert all(n.lineno>max(x.lineno for x in sync) for n in script_calls(body,'report-odds-freshness.py'))
 print('PASS: supplemental daily prices precede the single match detail rebuild and freshness report')
 
 # Exercise the actual orchestration statements with a fake subprocess runner.
@@ -64,6 +73,9 @@ for full in (False,True):
     assert ('refresh-sports-daily.py' in order)==(not full)
     assert order.count('build-sports-details.py')==1
     assert order.index('bridge-daily-odds.py')<order.index('sync-volleyball-daily-odds.py')<order.index('build-sports-details.py')<order.index('report-odds-freshness.py')
+    assert calls.count(('sync-volleyball-daily-odds.py',))==1
+    assert calls.count(('sync-volleyball-daily-odds.py','--audit-only'))==1
+    assert order.index('build-sports-details.py')<calls.index(('sync-volleyball-daily-odds.py','--audit-only'))<order.index('report-odds-freshness.py')
     assert order.index('volleyball-api-standing-recovery.py')<order.index('refresh-football-summaries.py')<order.index('build-sports-details.py')
     for collector in ('free-odds-supplement.py','api-football-supplement.py'):
         assert calls.index((collector,'--reserve'))<calls.index((collector,'--collect'))<order.index('bridge-daily-odds.py')
