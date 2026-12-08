@@ -108,6 +108,12 @@ def odds_page(body,sport,day,url,checked,rejected=None,price_audit=None):
      else:wanted.append(row)
     except (ValueError,TypeError,KeyError,IndexError,AttributeError) as exc:
      if sport not in ('badminton','volleyball','basketball') or rejected is None:raise
+     # A rejected basketball observation with a usable event ID may be
+     # a corrupted duplicate of an accepted row. Quarantine the ID in
+     # both orders rather than keeping the first apparently valid version.
+     if sport=='basketball' and isinstance(m,dict) and isinstance(m.get('id'),(str,int)) and not isinstance(m.get('id'),bool) and str(m['id']).strip():
+      ident='scores24-basketball-'+str(m['id'])
+      accepted.pop(ident,None);conflicts.add(ident)
      rejected.append({'id':str(m.get('id','')) if isinstance(m,dict) else '', 'error':str(exc)})
   if sport in ('badminton','volleyball') and price_audit is not None:
    for ident in accepted:
