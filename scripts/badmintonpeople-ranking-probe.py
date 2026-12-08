@@ -36,10 +36,10 @@ class Tables(HTMLParser):
                 self.tables.append((self.context,self.table));self.table=None
         if tag=='table' and self.depth:self.depth-=1
 
-def parse(html,today):
+def parse(html,today,*,private_rows=False):
     if len(html.encode())>CAP:raise ValueError('size_limit')
     p=Tables();p.feed(html);p.close()
-    out={}
+    out={};rows=[]
     for context,table in p.tables:
         if not table or [x.casefold() for x in table[0]]!=HEADER:continue
         labels=re.findall(r"(Men's Singles|Women's Singles|Men's Doubles|Women's Doubles|Mixed Doubles)\s*·\s*Top 100\s*·\s*Updated\s+(\d{1,2} [A-Za-z]+ \d{4})", ' '.join(context.split()))
@@ -55,10 +55,17 @@ def parse(html,today):
             rank=int(rank)
             if rank in seen:raise ValueError('duplicate_rank')
             seen.add(rank)
+            if private_rows:
+                rows.append(dict(discipline=cat,displayedDate=day.isoformat(),referenceRank=rank,
+                                 referencePoints=int(points.replace(',','')),displayName=name,
+                                 countryLabel=country,tournaments=int(events),changeLabel=change,
+                                 bwfId=None,participantBindingVerified=False))
         out[cat]=dict(displayedDate=day.isoformat(),ageDays=(today-day).days,accepted=len(seen),rejected=rejected,
                       displayedTop100Complete=seen==set(range(1,101)) and rejected==0)
     if not out:raise ValueError('no_expected_tables')
-    return dict(categories=out,accepted=sum(v['accepted'] for v in out.values()),rejected=sum(v['rejected'] for v in out.values()))
+    result=dict(categories=out,accepted=sum(v['accepted'] for v in out.values()),rejected=sum(v['rejected'] for v in out.values()))
+    if private_rows:result['rows']=sorted(rows,key=lambda r:(r['discipline'],r['referenceRank']))
+    return result
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):return None
