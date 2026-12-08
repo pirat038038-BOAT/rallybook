@@ -106,6 +106,9 @@ def batch(calendar_db,ledger_db,match_db,target,*,limit=2,live=False,key='',now=
         report['reservedCredits']+=credits
         report['outcomes'].append(dict(status=status,storageStatus=storage,
                                        requestsAttempted=attempts,reservedCredits=credits))
+        errors=saved.get('invalidOptionalFields')
+        if isinstance(errors,dict) and all(type(errors.get(k)) is int and errors[k]>=0 for k in ('matchCode','scoreText','roundText')):
+            report['outcomes'][-1]['invalidOptionalFields']={k:errors[k] for k in ('matchCode','scoreText','roundText')}
         if metadata_db is not None:
             meta=result.get('diagnostic',{}).get('privateMetadata',{})
             report['outcomes'][-1]['metadataStatus']=meta.get('status','not_staged')
@@ -181,6 +184,7 @@ def self_test():
         assert r['coverageBefore']==33.33 and r['coverageAfter']==66.67
         assert len(calls)==1 and 'attempt_pending' in checkpoints
         assert r['gameProjection']['inserted']==2 and r['gameProjection']['requestsAttempted']==0
+        assert r['outcomes'][0]['invalidOptionalFields']=={'matchCode':0,'scoreText':0,'roundText':0}
         assert r['matchColumnHealthAfter']['latestCandidateRows']==2
         assert r['matchColumnHealthAfter']['columnCoverage']['scoreText']['missing']==2
         assert 'synthetic-key' not in json.dumps(r) and calls[0] not in json.dumps(r)

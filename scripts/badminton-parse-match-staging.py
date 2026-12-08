@@ -33,7 +33,7 @@ def identity(value):
         raise ValueError('invalid_identity')
     return value
 
-def extract(payload):
+def extract(payload, *, diagnostics=None):
     if not isinstance(payload,dict) or payload.get('status')!='success' or not isinstance(payload.get('data'),(list,dict)):
         raise ValueError('unsupported_envelope')
     pending=[(payload['data'],None,False,0)]
@@ -41,6 +41,7 @@ def extract(payload):
     candidates=[]
     rejected=0
     counts={}
+    invalid_optional={}
     while pending:
         node,discipline,conflict,depth=pending.pop()
         seen+=1
@@ -69,9 +70,15 @@ def extract(payload):
                 b=text_field(node.get('player_2_name'),300)
                 if not a or not b:
                     raise ValueError('missing_participant')
-                candidates.append(dict(matchId=mid,matchCode=text_field(node.get('match_code'),100),
-                    discipline=discipline,playerA=a,playerB=b,scoreText=text_field(node.get('score_string'),300),
-                    roundText=text_field(node.get('round'),100)))
+                optional={}
+                bad_fields=[]
+                for source,field,limit in (('match_code','matchCode',100),('score_string','scoreText',300),('round','roundText',100)):
+                    try:optional[field]=text_field(node.get(source),limit)
+                    except (ValueError,TypeError):
+                        optional[field]=None
+                        bad_fields.append(field)
+                invalid_optional[mid]=bad_fields
+                candidates.append(dict(matchId=mid,discipline=discipline,playerA=a,playerB=b,**optional))
             except (ValueError,TypeError):
                 rejected+=1
             continue
@@ -87,6 +94,9 @@ def extract(payload):
                 pending.append((v,scope,bad,depth+1))
     rows=[r for r in candidates if counts[r['matchId']]==1]
     rows.sort(key=lambda r:r['matchId'])
+    if diagnostics is not None:
+        diagnostics['invalidOptionalFields']={field:sum(field in invalid_optional[r['matchId']] for r in rows)
+                                              for field in ('matchCode','scoreText','roundText')}
     return rows,dict(accepted=len(rows),rejected=rejected,ambiguous=len(candidates)-len(rows),
                      unknownDiscipline=sum(r['discipline'] is None for r in rows),
                      missingScore=sum(r['scoreText'] is None for r in rows))
@@ -99,8 +109,9 @@ def stage(db,payload,code,requested_date,observed,now=None):
     date=dt.date.fromisoformat(requested_date)
     if date.isoformat()!=requested_date or not 2000<=date.year<=now.year+1:
         raise ValueError('invalid_request_date')
-    rows,stats=extract(payload)
-    report=dict(stats,requestsAttempted=0,publicationEnabled=False,officialDataImported=False,
+    diagnostics={}
+    rows,stats=extract(payload,diagnostics=diagnostics)
+    report=dict(stats,**diagnostics,requestsAttempted=0,publicationEnabled=False,officialDataImported=False,
                 verifiedMatchCount=None,inserted=0)
     if not rows:
         return dict(report,status='no_usable_candidates')
@@ -151,9 +162,21 @@ def self_test():
         assert stage(db,board([row,dict(row,player_2_name=None)]),code,date,later,later)['status']=='no_usable_candidates'
         assert extract(board([dict(row,discipline='WS')]))[1]['rejected']==1
         assert extract(dict(status='success',data=[row]))[1]['unknownDiscipline']==1
+        diagnostics={}
+        malformed=dict(row,match_code={'bad':1},score_string=123,round=['Final'])
+        accepted,stats=extract(board([malformed]),diagnostics=diagnostics)
+        assert stats['accepted']==1 and stats['rejected']==0 and stats['missingScore']==1
+        assert all(accepted[0][field] is None for field in ('matchCode','scoreText','roundText'))
+        assert diagnostics['invalidOptionalFields']=={'matchCode':1,'scoreText':1,'roundText':1}
+        accepted,stats=extract(board([malformed,dict(row,player_2_name=None)]),diagnostics=diagnostics)
+        assert not accepted and not any(diagnostics['invalidOptionalFields'].values())
+        assert not extract(board([dict(malformed,player_1_name=None)]))[0]
+        assert not extract(board([dict(malformed,discipline='WS')]))[0]
+        recovered=stage(db,board([malformed]),code,date,later+dt.timedelta(hours=1),later+dt.timedelta(hours=1))
+        assert recovered['inserted']==1 and recovered['invalidOptionalFields']['roundText']==1
         with sqlite3.connect(db) as conn:
-            assert conn.execute('SELECT COUNT(*) FROM match_candidate_rows').fetchone()[0]==3
-            assert conn.execute('SELECT COUNT(*) FROM match_candidate_rows WHERE score_text IS NULL').fetchone()[0]==1
+            assert conn.execute('SELECT COUNT(*) FROM match_candidate_rows').fetchone()[0]==4
+            assert conn.execute('SELECT COUNT(*) FROM match_candidate_rows WHERE score_text IS NULL').fetchone()[0]==2
     print('PASS: private match observations, missing values, duplicate quarantine and historical retention')
 
 def main():
