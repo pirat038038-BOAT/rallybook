@@ -369,12 +369,12 @@ print('PASS: current TennisExplorer winner source outcomes, category/status part
 
 # Known start and newly visible listing prices receive bounded urgent priority.
 priority=M['winner_priority']
-row=[None]*17;row[1]='12:00';row[5]='scheduled';row[16]={'freshPrices':[1.8,2.1],'checkedAt':fresh_stamp}
+row=[None]*17;row[1]='12:00';row[5]='scheduled';row[11]='Thailand';row[16]={'freshPrices':[1.8,2.1],'checkedAt':fresh_stamp}
 unknown=list(row);unknown[1]=None
 assert priority({},row,now)>priority({},unknown,now)>0
 assert priority({'winnerComplete':True,'winnerCheckedAt':fresh_stamp},row,now)<priority({},row,now)
 stale=list(row);stale[16]={**row[16],'checkedAt':old_stamp}
-assert priority({},stale,now)==priority({},unknown,now)
+assert priority({},stale,now)==priority({},unknown,now)-12
 terminal=list(row);terminal[5]='completed'
 assert priority({},terminal,now)==0
 assert not complete({'moneyline':[{'period':'match','bookmakers':[{'name':'unknown','selections':{'A':{'price':1.8},'B':{'price':2.1}}}]}]})
@@ -1317,7 +1317,7 @@ print('PASS: badminton archive-only display eligibility diagnostics use the real
 # Near-start missing A/B gets a bounded bonus without weakening source cooldown.
 gap_priority=M['scheduled_price_gap_priority']
 bangkok=dt.datetime(2026,12,7,9,tzinfo=M['TZ'])
-candidate=[None]*17;candidate[5]='scheduled';candidate[8]=[None,None]
+candidate=[None]*17;candidate[5]='scheduled';candidate[8]=[None,None];candidate[11]='Thailand'
 for clock,expected in [('09:00',10),('11:00',10),('11:01',5),('15:00',5),('15:01',0),('08:59',0),(None,0),('25:00',0)]:
  candidate[1]=clock
  assert gap_priority({},candidate,bangkok,bangkok.date())==expected
@@ -1333,3 +1333,22 @@ assert gap_priority({},candidate,bangkok,bangkok.date())==10
 candidate[5]='completed'
 assert gap_priority({},candidate,bangkok,bangkok.date())==0
 print('PASS: near-start scheduled A/B gaps receive bounded recovery priority, with zero-offer and terminal guards.')
+
+
+# A fresh untimed listing pair can trigger a modest recovery bonus, but
+# unknown kickoff, old listing odds and failed detail checks are not proof.
+untimed=list(row);untimed[1]=None;untimed[11]='source-date-unknown-time'
+unverified_clock=list(row);unverified_clock[11]='source-date-unknown-time'
+no_pair=list(untimed);no_pair[16]={'freshPrices':[None,None],'checkedAt':fresh_stamp}
+assert priority({},untimed,now)==priority({},no_pair,now)+12
+assert priority({},unverified_clock,now)==priority({},untimed,now)
+assert priority({},row,now)==priority({},untimed,now)+16
+for pair in ([1.8,None],[float('inf'),2.1],[True,2.1]):
+    invalid=list(untimed);invalid[16]={'freshPrices':pair,'checkedAt':fresh_stamp}
+    assert priority({},invalid,now)==priority({},no_pair,now)
+assert priority({'lastError':'network'},untimed,now)==priority({'lastError':'network'},no_pair,now)
+assert priority({'winnerComplete':True,'winnerCheckedAt':fresh_stamp},untimed,now)==priority({'winnerComplete':True,'winnerCheckedAt':fresh_stamp},no_pair,now)
+candidate[5]='scheduled';candidate[11]='source-date-unknown-time'
+assert gap_priority({},candidate,bangkok,bangkok.date())==0
+assert not M['hourly_eligible']({'lastAttemptAt':fresh_stamp},now.date(),now.date(),now)
+print('PASS: bounded untimed listing A/B recovery and explicit confirmed-start guards.')
