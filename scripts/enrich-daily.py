@@ -124,7 +124,8 @@ def apply_exact_metadata(event,observation):
     if valid_prize(observation) and observation.get('prizeSource'):
         if not valid_prize(event) or (event.get('prize')==observation['prize'] and event.get('currency')==observation['currency'] and not event.get('prizeSource')):
             event.update(prize=observation['prize'],currency=observation['currency'],prizeSource=observation['prizeSource'],metadataSource=observation['prizeSource'])
-            if observation.get('sourceCheckedAt'):event['prizeCheckedAt']=observation['sourceCheckedAt']
+            stamp=observation.get('prizeCheckedAt') or observation.get('sourceCheckedAt')
+            if stamp:event['prizeCheckedAt']=stamp
             changed+=1
     return changed
 
@@ -160,7 +161,9 @@ def retained_edition_evidence(surfaces,calendar):
         if e.get('venue') in ('I','O') and isinstance(e.get('venueSource'),str) and e['venueSource'].startswith('https://'):
             observed.update(venue=e['venue'],venueSource=e['venueSource'])
             if e.get('venueCheckedAt'):observed['venueCheckedAt']=e['venueCheckedAt']
-        if valid_prize(e):observed.update(prize=e['prize'],currency=e['currency'],prizeSource=e.get('prizeSource') or source)
+        if valid_prize(e):
+            observed.update(prize=e['prize'],currency=e['currency'],prizeSource=e.get('prizeSource') or source)
+            if e.get('prizeCheckedAt'):observed['prizeCheckedAt']=e['prizeCheckedAt']
         if observed:dated.setdefault(u,[]).append((start,end,observed))
     return direct,dated
 
@@ -183,6 +186,24 @@ def agreed_venue_evidence(records,court,surface_source):
     if stamp:out['venueCheckedAt']=stamp
     return out
 
+def agreed_prize_evidence(records):
+    """Keep amount, currency, source and observation time from one record."""
+    candidates=[]
+    for e in records:
+        source=e.get('prizeSource')
+        if not valid_prize(e) or not isinstance(source,str) or not source.startswith('https://'):continue
+        stamp=e.get('prizeCheckedAt')
+        try:
+            parsed=dt.datetime.fromisoformat(stamp)
+            if parsed.tzinfo is None:stamp=None
+        except (TypeError,ValueError):stamp=None
+        candidates.append((e['prize'],e['currency'],source,stamp))
+    if len({(a,c) for a,c,_,_ in candidates})!=1:return {}
+    a,c,s,t=min(candidates,key=lambda v:(v[3] is None,v[2],v[3] or ''))
+    result={'prize':a,'currency':c,'prizeSource':s}
+    if t:result['prizeCheckedAt']=t
+    return result
+
 def local_metadata_for_day(url,day,direct,dated):
     candidates=[r for a,b,r in dated.get(url,[]) if a<=day<=b]
     if url in direct:candidates.append(direct[url])
@@ -194,9 +215,7 @@ def local_metadata_for_day(url,day,direct,dated):
         r=next(r for r in candidates if r.get('surface')==surface)
         out.update(surface=surface,surfaceSource=r['surfaceSource'])
     if len(surfaces)<=1:out.update(agreed_venue_evidence(candidates,out.get('surface'),out.get('surfaceSource')))
-    if len(prizes)==1:
-        p,c=next(iter(prizes));r=next(r for r in candidates if (r.get('prize'),r.get('currency'))==(p,c))
-        out.update(prize=p,currency=c,prizeSource=r['prizeSource'])
+    if len(prizes)==1:out.update(agreed_prize_evidence(candidates))
     return out
 
 def load_retained_evidence():
@@ -224,9 +243,7 @@ def consensus_edition_metadata(records, recurring=False):
         source=min(s[2] for s in surfaces if venue is None or s[1]==venue)
         out.update(surface=court,surfaceSource=source)
     if len(courts)<=1:out.update(agreed_venue_evidence(records,out.get('surface'),out.get('surfaceSource')))
-    if len(amounts)==1:
-        amount,currency=next(iter(amounts))
-        out.update(prize=amount,currency=currency,prizeSource=min(p[2] for p in prizes))
+    if len(amounts)==1:out.update(agreed_prize_evidence(records))
     return out
 
 def apply_observed_edition_rounds(documents,edition,observation):
