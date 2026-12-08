@@ -111,3 +111,32 @@ with tempfile.TemporaryDirectory() as tmp:
   try:E['beta_normalize'](bad,stage,'volleyball','stamp');raise AssertionError('Malformed volleyball identity accepted')
   except ValueError:pass
 print('PASS: three broad real lists, 24 future badminton fixtures, exact source sport/date/IDs, Bangkok rollover, all-page loading, reversed A/B, conflict preservation and rate-limit respect')
+
+
+# Betapilive basketball: inspect existing accepted completed observations
+# without exporting source payloads, dynamic fields or unverified quarters.
+evidence=E['beta_basketball_period_evidence']
+raw={'id-a':{'quarters':[{'scoreHome':22,'scoreAway':18}],'scoreHome':100,'statistics':{},'secretField':'not published'},
+     'id-b':{'periodScores':None,'quarterScores':[],'scoresByPeriod':{'first':1}},
+     'id-c':{'scoreHome':90,'scoreAway':80}}
+summary=evidence(raw)
+assert summary['completedRows']==3 and summary['candidateRows']==2 and summary['noCandidateRows']==1
+assert summary['candidateFieldShapes']=={'quarters':{'list':1},'scoresByPeriod':{'object':1}}
+assert summary['verifiedQuarterRows']==0 and summary['status']=='schema_review_only'
+assert 'id-a' not in str(summary) and 'secretField' not in str(summary) and 'scoreHome' not in str(summary)
+assert evidence({})['status']=='no_candidate_observed'
+# Test the actual fetch path with a single already-decoded synthetic page.
+calls=[]
+def beta_board_request(url):
+ calls.append(url);return b'page','2026-11-16T00:00:00+07:00'
+G2['request']=beta_board_request;G2['SOURCE_ERRORS']={}
+game={'id':'bb1','sportId':3,'slug':'alpha-beta','home':{'id':'a','title':'Alpha'},'away':{'id':'b','title':'Beta'},'startsAt':1794780000,'status':'finished','scoreHome':100,'scoreAway':90,'winner':1,'quarters':[{'a':20,'b':19}]}
+scheduled={**game,'id':'bb2','status':'scheduled'}
+no_candidate={k:v for k,v in {**game,'id':'bb3'}.items() if k!='quarters'}
+G2['beta_extract']=lambda body,sport,day,page=1:{'pageCount':1,'gamesCount':3,'startIndex':0,'stages':[{'stage':{'title':'Example League'},'games':[game,scheduled,no_candidate]}]}
+rows,report=E['beta_fetch']('basketball','2026-11-16')
+assert len(calls)==1 and len(rows)==3
+assert report['periodEvidence']['completedRows']==2 and report['periodEvidence']['candidateRows']==1
+assert report['periodEvidence']['verifiedQuarterRows']==0
+assert all(r['periodScores']==[[],[]] for r in rows)
+print('PASS: Betapilive basketball period evidence from existing board requests; unknown fields never become scores')
