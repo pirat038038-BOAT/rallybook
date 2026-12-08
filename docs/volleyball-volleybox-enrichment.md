@@ -1,0 +1,55 @@
+# Volleybox authorized fixture enrichment
+
+Volleybox is a useful reference for team/player records, competition results,
+standings and schedules. The documented free integration is the latest-transfers
+display API, not a general match-data feed: https://volleybox.net/widgets .
+Terms at https://volleybox.net/terms prohibit unauthorized scraping/harvesting.
+Request data-feed and storage/publication rights at https://volleybox.net/contact .
+Recheck the terms announced to change on 2026-12-12 before any integration.
+
+## Current scope
+
+The offline importer accepts an operator-reviewed normalized manifest derived
+from an authorized export, not an assumed Volleybox API response. No real
+Volleybox data is bundled. No scraping, API calls, scheduler changes or live
+publishing. The free transfer display API cannot supply the missing standings,
+set scores, historical ranks or odds by itself.
+
+Supported fields: gender, round, pool and complete best-of-five regulation set
+scores agreeing with an already recorded final result. Only explicitly approved
+fields, exact ordered local fixture IDs, team names, competition, date, kickoff
+and source are accepted. Existing conflicting values or evidence are untouched.
+The operator must independently establish the external-to-local binding and
+permission; the software does not prove a grant or validate a remote page.
+
+## Local manifest shape
+
+Use an authorized local file, outside the repository. The example below names
+keys, not actual source records or an actual permission grant.
+
+- source: Volleybox
+- permission: durableStorage (true only with actual permission), redistribution
+  (separate explicit approval), reference, reviewer, reviewedAt, expiresAt,
+  fields (subset of gender, round, pool, periodScores)
+- fixtures: externalId, binding (exact id/provider/source/aId/bId/a/b/competition/
+  country/discipline/start/date from retained Rallybook row), sourceUrl (HTTPS
+  Volleybox match page), observedAt, start, gender, fields (approved values).
+  For periodScores include score and winner matching the retained final result.
+
+Dry-run, reporting aggregate counts without changing the input:
+```sh
+python scripts/volleyball_volleybox_enrichment.py /private/daily.json.gz /private/reviewed.json
+```
+
+For an explicitly authorized private output, add
+`--output-private /private/new-snapshot.json`. Existing files are not overwritten;
+output inside the repository is refused. Nothing is published automatically.
+
+## Next integration gates
+
+1. Obtain written permission and actual documented match/standings feed schema.
+2. Review provider IDs and mappings for the largest missing-column leagues first.
+3. Dry-run against retained fixtures and measure additional verified fields.
+4. Extend to season standings/ranks/points only after defining their source
+   timestamps and competition scope. Odds require another authorized source.
+5. Approve production publication separately.
