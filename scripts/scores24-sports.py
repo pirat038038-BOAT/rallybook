@@ -233,6 +233,8 @@ def badminton_board_quotes(raw,row,source,checked,audit=None,sport='badminton'):
 def fetch(sport,day,checked):
  url=BASE+'/en/'+SLUG[sport]+'/'+day
  with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Rallybook/1.0'}),timeout=9) as response:body=response.read().decode('utf-8')
+ return parse_daily_board(body,sport,day,checked,url)
+def parse_daily_board(body,sport,day,checked,url):
  groups=extract(body,sport,day);rows=[];rejected=[];accepted={};conflicts=set();audits={}
  for group in groups:
   for m in group.get('matches',[]):
@@ -240,7 +242,7 @@ def fetch(sport,day,checked):
     row=normalize(m,group['league'],sport,checked)
     if sport=='badminton':
      audit={};row['priceQuotes']=badminton_board_quotes(m,row,url,checked,audit)
-    if sport in ('badminton','volleyball'):
+    if sport in ('badminton','volleyball','basketball'):
      ident=row['id']
      if ident in conflicts:raise ValueError('Conflicting '+sport+' fixture ID')
      if ident in accepted and accepted[ident]!=row:
@@ -249,11 +251,14 @@ def fetch(sport,day,checked):
      if sport=='badminton':audits[ident]=audit
     else:rows.append(row)
    except (ValueError,KeyError,TypeError,AttributeError,IndexError) as e:
-    if sport not in ('badminton','volleyball') and isinstance(e,(AttributeError,IndexError)):raise
+    if sport not in ('badminton','volleyball','basketball') and isinstance(e,(AttributeError,IndexError)):raise
+    if sport=='basketball' and isinstance(m,dict) and type(m.get('id')) in (str,int) and str(m['id']).strip():
+     ident='scores24-basketball-'+str(m['id'])
+     accepted.pop(ident,None);conflicts.add(ident)
     rejected.append({'id':str(m.get('id','')) if isinstance(m,dict) else '', 'error':str(e)})
- if sport in ('badminton','volleyball'):rows=list(accepted.values())
+ if sport in ('badminton','volleyball','basketball'):rows=list(accepted.values())
  report={'provider':'Scores24','date':day,'source':url,'status':'partial' if rejected else 'ok','matches':len(rows),'rejected':rejected,'coverage':'Only fixtures included in public HTML; not a complete worldwide feed'}
- if sport=='volleyball':report['conflictingSourceIds']=len(conflicts)
+ if sport in ('volleyball','basketball'):report['conflictingSourceIds']=len(conflicts)
  if sport=='badminton':
   totals={k:0 for k in ('openFixtures','not_open_fixture','identityMismatch','noMarkets','invalidMarketContainer','noWinnerMarket','winnerMarketRecords','missingBookmakerRecords','nonCurrentRecords','invalidPriceRecords','noUsableNamedMarket','conflictingBookmakerGroups','incompleteBookmakerGroups','fixturesWithVerifiedPairs','fixturesWithoutCompleteNamedPair')}
   for ident in accepted:
