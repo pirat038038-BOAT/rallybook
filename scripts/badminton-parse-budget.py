@@ -81,13 +81,35 @@ def inspect_budget(path, now=None):
                               (stamp-60,)).fetchone()[0]
         clock_ok = newest is None or newest <= stamp
         remaining = max(0, MONTHLY_CAP-used)
+        # The fourth-most-recent request must leave the rolling window.
+        # If an imported ledger has more than four requests, this is still safe.
+        pace_until = stamp
+        if recent >= MINUTE_CAP:
+            boundary = conn.execute('SELECT ts FROM reservations WHERE ts>? ORDER BY ts DESC LIMIT 1 OFFSET ?',
+                                    (stamp-60, MINUTE_CAP-1)).fetchone()[0]
+            pace_until = boundary + 60
+        def endpoint_status(cost):
+            if not clock_ok:
+                return dict(allowed=False, reason='clock_regression', earliestLocalRetryUTC=None)
+            if cost > remaining:
+                retry = max(int(next_month.timestamp()), pace_until)
+                reason = 'monthly_budget'
+            elif recent >= MINUTE_CAP:
+                retry = pace_until
+                reason = 'minute_budget'
+            else:
+                retry = stamp
+                reason = 'available'
+            return dict(allowed=reason=='available', reason=reason,
+                        earliestLocalRetryUTC=dt.datetime.fromtimestamp(retry,UTC).isoformat())
+        details = {endpoint: endpoint_status(cost) for endpoint,cost in COST.items()}
         return dict(checkedAt=now.isoformat(), scope='this_persistent_ledger',
                     providerAccountBalanceVerified=False, estimatedReservedCredits=used,
                     monthlyCap=MONTHLY_CAP, remainingBudget=remaining,
                     nextLedgerMonthUTC=next_month.isoformat(), rollingMinuteRequests=recent,
                     minuteCap=MINUTE_CAP, clockOK=clock_ok,
-                    endpointAllowed={endpoint: clock_ok and recent < MINUTE_CAP and cost <= remaining
-                                     for endpoint,cost in COST.items()})
+                    endpointAllowed={endpoint: item['allowed'] for endpoint,item in details.items()},
+                    endpointStatus=details)
     finally:
         conn.close()
 
@@ -98,6 +120,10 @@ def self_test():
         try: reserve(path,'get_rankings',now)
         except ValueError: pass
         else: raise AssertionError('missing ledger must fail closed')
+        try: inspect_budget(path,now)
+        except sqlite3.Error: pass
+        else: raise AssertionError('inspection must not create a missing ledger')
+        assert not path.exists()
         initialize(path)
         for i in range(4):
             assert reserve(path,'get_rankings',now)['allowed']
@@ -105,6 +131,9 @@ def self_test():
         snapshot=inspect_budget(path,now)
         assert snapshot['estimatedReservedCredits']==8 and snapshot['rollingMinuteRequests']==4
         assert not any(snapshot['endpointAllowed'].values())
+        assert snapshot['endpointStatus']['get_rankings']==dict(
+            allowed=False, reason='minute_budget',
+            earliestLocalRetryUTC=(now+dt.timedelta(seconds=60)).isoformat())
         assert inspect_budget(path,now)==snapshot  # no reservations made by inspection
         assert all(inspect_budget(path,now+dt.timedelta(seconds=60))['endpointAllowed'].values())
         # Reopening/initializing cannot erase existing reservations.
@@ -117,10 +146,25 @@ def self_test():
         assert r['estimatedReservedCredits']==160
         assert reserve(path,'list_tournaments',now+dt.timedelta(hours=3))['reason']=='monthly_budget'
         assert inspect_budget(path,now+dt.timedelta(hours=3))['remainingBudget']==0
-        assert not inspect_budget(path,now)['clockOK']
+        blocked=inspect_budget(path,now+dt.timedelta(hours=3))['endpointStatus']['get_rankings']
+        assert blocked['reason']=='monthly_budget' and blocked['earliestLocalRetryUTC'].startswith('2027-01-01')
+        clock=inspect_budget(path,now)
+        assert not clock['clockOK']
+        assert clock['endpointStatus']['get_rankings']['earliestLocalRetryUTC'] is None
         january=inspect_budget(path,dt.datetime(2027,1,1,tzinfo=UTC))
         assert january['remainingBudget']==160 and january['nextLedgerMonthUTC'].startswith('2027-02-01')
         assert reserve(path,'get_rankings',dt.datetime(2027,1,1,tzinfo=UTC))['estimatedReservedCredits']==2
+        # 159 weighted credits leave room for a calendar request but not rankings.
+        other=pathlib.Path(directory)/'partial.sqlite'
+        initialize(other)
+        for i in range(79):
+            assert reserve(other,'get_rankings',now+dt.timedelta(minutes=i))['allowed']
+        late=now+dt.timedelta(minutes=80)
+        assert reserve(other,'list_tournaments',late)['allowed']
+        partial=inspect_budget(other,late)
+        assert partial['remainingBudget']==1
+        assert partial['endpointStatus']['list_tournaments']['allowed']
+        assert partial['endpointStatus']['get_rankings']['reason']=='monthly_budget'
     print('PASS: persistent weighted quota, pacing, month rollover, missing ledger, clock regression')
 
 if __name__=='__main__':
