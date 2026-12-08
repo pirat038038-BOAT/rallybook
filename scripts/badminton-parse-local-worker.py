@@ -447,6 +447,37 @@ def self_test():
         assert project_staged_matches(dict(skipped),source,games)['gameProjection']['alreadyProjected']==1
         assert 'Synthetic A' not in json.dumps(recovered)
         assert project_staged_matches({},pathlib.Path(td)/'absent.sqlite',games)['gameProjection']['status']=='no_match_archive'
+    with tempfile.TemporaryDirectory() as td:
+        db=pathlib.Path(td)/'ledger.sqlite'
+        matches=pathlib.Path(td)/'matches.sqlite'
+        metadata=pathlib.Path(td)/'metadata.sqlite'
+        B['initialize'](db)
+        code='00000000-0000-4000-8000-00000000000A'
+        date='2026-12-08'
+        payload=dict(status='success',data={'MS':[dict(match_id=123,player_1_name='Synthetic A',player_2_name='Synthetic B',score_string='21-18 21-19',start_time='09:30',duration=45,status='Finished',court='Court 1')]})
+        calls=[]
+        def mock(req,timeout):
+            calls.append(req.full_url)
+            return Response(json.dumps(payload).encode())
+        runner=match_staging_probe(matches,opener=mock,metadata_destination=metadata)
+        first=guarded_probe(db,'matches','synthetic-secret',tournament_code=code,match_date=date,detail=runner,due_only=True)
+        assert first['status']=='candidate_shape_observed' and first['diagnostic']['privateStaging']['inserted']==1
+        m=first['diagnostic']['privateMetadataStaging']
+        assert m['status']=='staged_private_metadata' and m['inserted']==1 and all(v==1 for v in m['fieldPresentCounts'].values())
+        assert not m['durationUnitVerified'] and not m['startTimeVerified'] and not m['publicationEnabled']
+        assert len(calls)==1 and first['budget']['estimatedReservedCredits']==1
+        assert all(v not in json.dumps(first) for v in ('Synthetic A','synthetic-secret','09:30','Court 1','Finished'))
+        again=guarded_probe(db,'matches','synthetic-secret',tournament_code=code,match_date=date,detail=runner,due_only=True)
+        assert again['status']=='not_due' and len(calls)==1
+        with sqlite3.connect(metadata) as conn:
+            assert conn.execute('SELECT COUNT(*) FROM match_metadata_rows').fetchone()[0]==1
+        # Separate storage failure does not undo the successful match archive.
+        broken=match_staging_probe(matches,opener=mock,metadata_destination=pathlib.Path(td)/'missing'/'metadata.sqlite')
+        second=broken('synthetic-secret','matches',code,date)
+        assert second['privateStaging']['status'] in ('staged_private_candidates','already_staged')
+        assert second['privateMetadataStaging']['status']=='metadata_staging_failed'
+        assert len(calls)==2
+    print('PASS: same-response private raw metadata capture, no extra request, separate storage failure')
     print('PASS: reserve before request, fail closed, no refunds, atomic private report')
 
 if __name__=='__main__':
