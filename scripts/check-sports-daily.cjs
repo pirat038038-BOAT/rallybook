@@ -747,5 +747,10 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  assert.equal(bind([m,m]).size,0);
  assert.equal(bind([m],{...doc,matches:[q,{...q,sourceMatchId:100}]}).size,0);
  assert.equal(bind([m],{...doc,enabled:false}).size,0);
+ assert.equal(bind([{...m,roundConflict:true}]).size,0);
+ for(const patch of [{dateFrom:null},{dateTo:null},{dateFrom:'invalid'},{dateTo:'invalid'}])assert.equal(bind([m],{...doc,...patch}).size,0);
+ // A duplicate source row is ambiguous even when the second observation
+ // would fail individual timestamp/source validation.
+ for(const patch of [{checkedAt:'2026-12-09T00:00:00Z'},{source:'https://example.org/'},{sourceMatchId:null}])assert.equal(bind([m],{...doc,matches:[q,{...q,sourceMatchId:100,...patch}]}).size,0);
  console.log('PASS: unique ordered football round binding, source attribution and rejection of ambiguous evidence');
 }
