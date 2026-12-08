@@ -68,6 +68,31 @@ def volleyball_board_sets(raw,status,scores,winner):
   if any(abs(a-b)<2 for a,b in ordered) or wins!=scores or winner not in (1,2) or wins[winner-1]<=wins[2-winner]:return [[],[]],True
  return [[str(p[i]) for p in ordered] for i in (0,1)],False
 
+def basketball_board_regulation(raw,status,scores,winner,league):
+ # Retained Scores24 basketball hydration explicitly labels Q1-Q4 as
+ # 1..4 and the final total as FT. Only accept a complete regular game.
+ # OT and other formats need separately verified source semantics.
+ if status!='completed' or type(winner) is not int or winner not in (1,2) or not isinstance(raw,list):return None
+ if not isinstance(scores,list) or len(scores)!=2 or any(type(v) is not int or not 0<=v<10000 for v in scores) or scores[winner-1]<=scores[2-winner]:return None
+ name=league.get('name','') if isinstance(league,dict) else ''
+ slug=league.get('slug','') if isinstance(league,dict) else ''
+ # NCAA men's and ambiguous college labels are not quarter evidence.
+ if not isinstance(name,str) or not isinstance(slug,str) or re.search(r'ncaa|ncaam|college',name+' '+slug,re.I):return None
+ parts={}
+ for item in raw:
+  if not isinstance(item,dict):return None
+  kind=str(item.get('type',''))
+  if kind not in ('1','2','3','4','FT'):return None
+  match=re.fullmatch(r'(\d{1,4}):(\d{1,4})',str(item.get('value','')))
+  if not match:return None
+  pair=tuple(map(int,match.groups()))
+  if kind in parts and parts[kind]!=pair:return None
+  parts[kind]=pair
+ if set(parts)!={'1','2','3','4','FT'} or list(parts['FT'])!=scores:return None
+ ordered=[parts[str(i)] for i in range(1,5)]
+ if [sum(p[i] for p in ordered) for i in (0,1)]!=scores:return None
+ return [[str(p[i]) for p in ordered] for i in (0,1)],[[sum(p[i] for p in ordered[:2]) for i in (0,1)],[sum(p[i] for p in ordered[2:]) for i in (0,1)]]
+
 def normalize(m,league,sport,checked):
  if sport=='volleyball':
   if not isinstance(m,dict) or not isinstance(league,dict):raise ValueError('Invalid volleyball fixture')
@@ -102,7 +127,12 @@ def normalize(m,league,sport,checked):
  period_conflict=False
  if sport=='badminton':parts,period_conflict=badminton_board_games(m.get('resultScores'),status,scores,winner)
  if sport=='volleyball':parts,period_conflict=volleyball_board_sets(m.get('resultScores'),status,scores,winner)
- return {**({'periodScoreConflict':True} if period_conflict else {}),'id':'scores24-'+sport+'-'+str(m['id']),'date':start.date().isoformat(),'time':start.strftime('%H:%M'),'start':stamp,'a':teams[0]['name'],'b':teams[1]['name'],'aId':str(teams[0]['id']),'bId':str(teams[1]['id']),'competition':name,'country':league.get('country',{}).get('name',''),'countryBasis':'league','gender':gender,'discipline':m.get('type') if m.get('type') in ('singles','doubles') else 'teams' if sport!='badminton' else 'doubles' if re.search(r'doubles|\b[MWX]D\b',name,re.I) else 'singles' if re.search(r'singles|\b[MW]S\b',name,re.I) else '','status':status,'statusDetail':raw,'score':[str(v) if v is not None else None for v in scores],'winner':winner,'periodScores':parts,'prices':[None,None],'source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug'],'provider':'Scores24','checkedAt':checked,'sourceContexts':[{'provider':'Scores24','providerMatchId':str(m['id']),'sourceTeamIds':[str(t['id'])for t in teams],'teamIds':[str(t['id'])for t in teams],'leagueName':name,'leagueSlug':league.get('slug') or m.get('leagueSlug'),'tableKey':'Scores24|'+sport+'|'+str(league.get('slug') or m.get('leagueSlug')),'source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug']}]}
+ native=basketball_board_regulation(m.get('resultScores'),status,scores,winner,league) if sport=='basketball' else None
+ extra={}
+ if native:
+  parts,halves=native
+  extra={'halfScores':halves,'halfScoreBasis':'verified_quarter_sum','fieldEvidence':{'halfScores':{'provider':'Scores24','source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug'],'checkedAt':checked,'sourceMatchId':'scores24-basketball-'+str(m['id']),'basis':'explicit_numbered_regulation_and_final'}}}
+ return {**extra,**({'periodScoreConflict':True} if period_conflict else {}),'id':'scores24-'+sport+'-'+str(m['id']),'date':start.date().isoformat(),'time':start.strftime('%H:%M'),'start':stamp,'a':teams[0]['name'],'b':teams[1]['name'],'aId':str(teams[0]['id']),'bId':str(teams[1]['id']),'competition':name,'country':league.get('country',{}).get('name',''),'countryBasis':'league','gender':gender,'discipline':m.get('type') if m.get('type') in ('singles','doubles') else 'teams' if sport!='badminton' else 'doubles' if re.search(r'doubles|\b[MWX]D\b',name,re.I) else 'singles' if re.search(r'singles|\b[MW]S\b',name,re.I) else '','status':status,'statusDetail':raw,'score':[str(v) if v is not None else None for v in scores],'winner':winner,'periodScores':parts,'prices':[None,None],'source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug'],'provider':'Scores24','checkedAt':checked,'sourceContexts':[{'provider':'Scores24','providerMatchId':str(m['id']),'sourceTeamIds':[str(t['id'])for t in teams],'teamIds':[str(t['id'])for t in teams],'leagueName':name,'leagueSlug':league.get('slug') or m.get('leagueSlug'),'tableKey':'Scores24|'+sport+'|'+str(league.get('slug') or m.get('leagueSlug')),'source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug']}]}
 def badminton_board_quotes(raw,row,source,checked,audit=None,sport='badminton'):
  """Only complete, unambiguous same-bookmaker W1/W2 from the verified match row."""
  def note(key):
