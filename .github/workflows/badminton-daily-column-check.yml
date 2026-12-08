@@ -42,6 +42,14 @@ jobs:
           for c in r['columns']:
               assert sum(p['columns'][i]['eligible'] for p in r['providers'] for i in range(len(p['columns'])) if p['columns'][i]['column']==c['column'])==c['eligible']
               assert sum(p['columns'][i]['missing'] for p in r['providers'] for i in range(len(p['columns'])) if p['columns'][i]['column']==c['column'])==c['missing']
+          for side in ('A','B'):
+              counts=r['rankGapReasons'][side]
+              assert sum(counts.values())==r['rows']
+              assert counts.get('available',0)==next(c['available'] for c in r['columns'] if c['column']=='rank'+side)
+              for reason,n in counts.items():
+                  assert sum(p['rankGapReasons'][side].get(reason,0) for p in r['providers'])==n
+              for p in r['providers']:
+                  assert sum(p['rankGapReasons'][side].values())==p['rows']
           summary=['## Stored badminton board: '+r['date'],
                    'Rows: '+str(r['rows'])+' | Board observation: '+str(r['boardAttemptedAt']),
                    'Rank sidecar: '+r['rankSidecar'],
@@ -54,6 +62,12 @@ jobs:
           for p in r['providers']:
               gaps=sorted((c for c in p['columns'] if c['missing']),key=lambda c:(-c['missing'],c['column']))
               summary.append(f"- {p['provider']}: {p['rows']} rows; "+', '.join(f"{c['column']} {c['missing']}/{c['eligible']} missing" for c in gaps[:5]))
+          summary+=['','### Rank and points evidence gap reasons','',
+                    '| Side | Reason | Rows |','|---|---|---:|']
+          for side,counts in r['rankGapReasons'].items():
+              for reason,n in sorted(counts.items(),key=lambda item:(-item[1],item[0])):
+                  summary.append(f'| {side} | {reason} | {n} |')
+          summary+=['','Provider-specific rank reasons are in the aggregate JSON artifact.']
           output='\n'.join(summary)+'\n'
           print(output)
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:f.write(output)
