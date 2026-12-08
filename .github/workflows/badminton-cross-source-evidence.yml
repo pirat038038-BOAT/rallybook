@@ -8,6 +8,7 @@ on:
       - "scripts/scores24-markets.py"
       - "scripts/check-badminton-price-audit.py"
       - "scripts/badminton-sportsapi.py"
+      - "scripts/badminton-order-of-play.py"
       - "scripts/check-badminton-evidence.py"
       - "scripts/check-badminton-sportsapi-detail.py"
       - ".github/workflows/badminton-cross-source-evidence.yml"
