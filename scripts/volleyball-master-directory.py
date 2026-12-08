@@ -20,11 +20,60 @@ def identifier(value):
     # IDs remain opaque, case sensitive and provider scoped.
     return value if isinstance(value,str) and value==value.strip() and 0<len(value)<=200 and value.casefold() not in PLACEHOLDERS else None
 
+def scores24_scope_key(row):
+    # Use the source's actual league slug and exact original participant IDs.
+    # Never borrow scope from a similarly named competition or another feed.
+    if row.get('provider')!='Scores24' or row.get('sourceConflicts'):return None
+    mid=identifier(row.get('id'))
+    a,b=identifier(row.get('aId')),identifier(row.get('bId'))
+    gender=label(row.get('gender'))
+    if not mid or not a or not b or a==b or not gender or gender.casefold() not in ('men','women','mixed'):return None
+    contexts=row.get('sourceContexts')
+    if not isinstance(contexts,list):return None
+    contexts=[c for c in contexts if isinstance(c,dict) and c.get('provider')=='Scores24' and mid=='scores24-volleyball-'+str(c.get('providerMatchId'))]
+    if len(contexts)!=1:return None
+    c=contexts[0];slug=identifier(c.get('leagueSlug'));name=label(c.get('leagueName'))
+    if not slug or not name or c.get('sourceTeamIds')!=[a,b] or c.get('teamIds')!=[a,b] or c.get('tableKey')!='Scores24|volleyball|'+slug:return None
+    return ('Scores24',gender.casefold(),slug,name.casefold())
+
+def scope_evidence(snapshots,allowed):
+    evidence={}
+    for date,doc in snapshots.items():
+        if date not in allowed or not isinstance(doc,dict) or doc.get('sport')!='volleyball' or doc.get('date')!=date or not isinstance(doc.get('matches'),list):continue
+        rows=doc['matches'];counts=Counter(r.get('id') for r in rows if isinstance(r,dict) and identifier(r.get('id')))
+        for row in rows:
+            if not isinstance(row,dict) or not identifier(row.get('id')) or counts[row['id']]!=1:continue
+            key=scores24_scope_key(row)
+            if not key:continue
+            country=label(row.get('country'));competition=label(row.get('competition'))
+            # A contradictory country/competition is not a donor. Keep its
+            # contradiction visible to prevent borrowing an otherwise common value.
+            item=evidence.setdefault(key,{'countries':{},'conflict':False})
+            if competition and competition.casefold()!=key[3]:item['conflict']=True
+            if country:
+                entry=item['countries'].setdefault(country.casefold(),{'names':set(),'ids':set()})
+                entry['names'].add(country)
+                if row.get('countryBasis')=='league' and competition and competition.casefold()==key[3]:entry['ids'].add(row['id'])
+    return evidence
+
+def recover_country(row,evidence):
+    # Only fill absent country in the observational directory. No change to
+    # daily snapshots, no gender inference, no automatic cross-provider alias.
+    if label(row.get('country')):return None
+    key=scores24_scope_key(row)
+    if not key or not label(row.get('competition')) or label(row.get('competition')).casefold()!=key[3]:return None
+    item=evidence.get(key)
+    if not item or item['conflict'] or len(item['countries'])!=1:return None
+    donor=next(iter(item['countries'].values()))
+    if len(donor['ids']-{row['id']})<2:return None
+    return sorted(donor['names'])[0]
+
 def build(snapshots,now):
     teams={};leagues={};rejected=Counter();dates=[]
     missing_fields=Counter();missing_by_provider=Counter();missing_combinations=Counter();accepted=0
     today=now.astimezone(TH).date()
     allowed={(today+dt.timedelta(days=n)).isoformat() for n in range(-2,8)}
+    evidence=scope_evidence(snapshots,allowed);recovered=Counter()
     for date,doc in sorted(snapshots.items()):
         if date not in allowed or not isinstance(doc,dict) or doc.get('sport')!='volleyball' or doc.get('date')!=date or not isinstance(doc.get('matches'),list):
             rejected['invalid_snapshot']+=1;continue
@@ -35,6 +84,8 @@ def build(snapshots,now):
                 rejected['fixture_identity']+=1;continue
             provider=label(r.get('provider'));gender=label(r.get('gender'))
             competition=label(r.get('competition'));country=label(r.get('country'))
+            restored=recover_country(r,evidence) if not country else None
+            if restored:country=restored
             scope={'provider':provider,'gender':gender,'competition':competition,'country':country}
             missing=tuple(k for k,v in scope.items() if not v)
             if missing:
@@ -51,6 +102,7 @@ def build(snapshots,now):
             if not a or not b or a==b or not all(names) or names[0].casefold()==names[1].casefold():
                 rejected['participant_identity']+=1;continue
             accepted+=1
+            if restored:recovered['country_from_exact_league_scope']+=1
             league_key=(provider,country.casefold(),gender,competition.casefold())
             league=leagues.setdefault(league_key,{'countries':set(),'names':set(),'fixtures':set(),'dates':set(),'teams':set()})
             league['countries'].add(country);league['names'].add(competition);league['fixtures'].add((date,r['id']));league['dates'].add(date)
@@ -75,10 +127,11 @@ def build(snapshots,now):
             'rejectedRows':dict(rejected),'teams':team_rows,'leagues':league_rows,
             'fixtureScopeAudit':{'observedRows':measured,'acceptedRows':accepted,
                                  'acceptedPct':round(100*accepted/measured,2) if measured else None,
+                                 'recoveredAcceptedRows':sum(recovered.values()),'recoveryReasons':dict(recovered),
                                  'missingFieldCounts':dict(missing_fields),
                                  'missingScopeByProvider':dict(missing_by_provider),
                                  'missingFieldCombinations':dict(missing_combinations),
-                                 'basis':'All observed fixture rows in valid rolling snapshots; missing fields can overlap. No inferred scope.'},
+                                 'basis':'All observed fixture rows in valid rolling snapshots; missing fields can overlap. Country recovery requires two distinct explicit same-source league donors and no contradictory scope.'},
             'note':'Provider-scoped observed identities only; not worldwide totals, verified aliases, or team nationality.'}
 
 def save(path,report):
@@ -114,6 +167,23 @@ def self_test():
     assert t['observedNames']==['Team One','Team One Club'] and t['fixtureObservations']==2 and t['lastFixtureDate']==tomorrow
     assert build(docs,now+dt.timedelta(days=20))['status']=='not_measured'
     assert build({},now)['teamCount']==0
+    def source_row(i,country='Finland',slug='finland-women',gender='women'):
+        return dict(row,id='scores24-volleyball-'+i,provider='Scores24',country=country,countryBasis='league',gender=gender,
+                    sourceContexts=[{'provider':'Scores24','providerMatchId':i,'leagueSlug':slug,'leagueName':'League','sourceTeamIds':['1','2'],'teamIds':['1','2'],'tableKey':'Scores24|volleyball|'+slug}])
+    a,b,c=source_row('1'),source_row('2'),source_row('3',None)
+    def recover(rows):
+        return build({day:board(day,rows)},now)['fixtureScopeAudit']
+    assert recover([a,b,c])['recoveredAcceptedRows']==1
+    assert c['country'] is None
+    assert recover([a,c])['recoveredAcceptedRows']==0
+    assert recover([a,b,c,source_row('4','Sweden')])['recoveredAcceptedRows']==0
+    assert recover([a,b,source_row('3',None,slug='other')])['recoveredAcceptedRows']==0
+    assert recover([a,b,source_row('3',None,gender='men')])['recoveredAcceptedRows']==0
+    assert recover([a,a,c])['recoveredAcceptedRows']==0
+    assert recover([a,b,dict(c,sourceConflicts=['bad'])])['recoveredAcceptedRows']==0
+    assert recover([a,b,dict(c,aId='changed')])['recoveredAcceptedRows']==0
+    assert recover([a,dict(b,countryBasis='unknown'),c])['recoveredAcceptedRows']==0
+    assert recover([a,b,c,dict(source_row('4'),competition='Different')])['recoveredAcceptedRows']==0
     print('PASS volleyball directory scope, stable source IDs, duplicate/conflict rejection and date rollover')
 
 if __name__=='__main__':
