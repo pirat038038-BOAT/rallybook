@@ -4,6 +4,7 @@ No provider requests or schedules are configured here. A trusted adapter supplie
 normalized results and evidence. Existing completed scores are never overwritten.
 """
 from datetime import timedelta
+from itertools import islice
 from urllib.parse import urlsplit
 from volleyball_source_integration_v2 import migrate as migrate_bindings, resolve, _stamp, _source, _id, _text
 
@@ -62,10 +63,15 @@ def _apply(conn, source_id, rows, now):
         if type(home) is not int or type(away) is not int:
             raise ValueError("Integer set totals required")
         m=conn.execute("""SELECT m.status,m.home_sets,m.away_sets,m.start_utc,c.discipline,
-            m.home_id,m.away_id FROM vb2_matches m JOIN vb2_seasons s ON s.id=m.season_id
-            JOIN vb2_competitions c ON c.id=s.competition_id WHERE m.id=?""",(mid,)).fetchone()
+            m.home_id,m.away_id,c.gender,h.gender,a.gender,h.discipline,a.discipline
+            FROM vb2_matches m JOIN vb2_seasons s ON s.id=m.season_id
+            JOIN vb2_competitions c ON c.id=s.competition_id
+            JOIN vb2_teams h ON h.id=m.home_id JOIN vb2_teams a ON a.id=m.away_id
+            WHERE m.id=?""",(mid,)).fetchone()
         if m is None or m[3] is None or _utc(m[3])>obs:
             raise ValueError("Match start must precede observation")
+        if not (m[7]==m[8]==m[9] and m[4]==m[10]==m[11]):
+            raise ValueError("Competition and team gender or discipline conflict")
         # Both orientation bindings must be explicitly reviewed.
         if (resolve(conn,source_id,"team",r["home_external_id"]),
             resolve(conn,source_id,"team",r["away_external_id"])) != (m[5],m[6]):
@@ -119,7 +125,7 @@ def refresh(conn, adapters, now):
             attempts.append({"source_id":sid,"outcome":"cooldown"})
             continue
         try:
-            rows=list(fetch())
+            rows=list(islice(fetch(),5001))
             with conn:
                 conn.execute("BEGIN IMMEDIATE")
                 result=_apply(conn,sid,rows,stamp)
