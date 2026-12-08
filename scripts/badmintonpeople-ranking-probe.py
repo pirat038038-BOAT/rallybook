@@ -1,5 +1,5 @@
 """Bounded reference-only diagnostic for dated BadmintonPeople ranking tables."""
-import argparse,datetime as dt,json,re,urllib.request,urllib.error
+import argparse,collections,datetime as dt,json,re,urllib.request,urllib.error
 from html.parser import HTMLParser
 from urllib.parse import urljoin,urlsplit
 SOURCE='https://www.badmintonpeople.com/world-rankings/'
@@ -64,7 +64,7 @@ def parse(html,today,*,private_rows=False):
         if not labels:raise ValueError('unverified_category_date')
         cat,day=labels[-1];cat=CATS[cat];day=dt.datetime.strptime(day,'%d %B %Y').date()
         if day>today or cat in out:raise ValueError('invalid_or_duplicate_category_date')
-        seen=set();rejected=0;linked=0;profile_counts={};candidate_rows=[]
+        seen=set();rejected=0;linked=0;profile_counts={};candidate_rows=[];key_gaps=collections.Counter()
         for cells,rowlinks in zip(table[1:],links[1:]):
             if len(cells)!=6:rejected+=1;continue
             rank,name,country,events,points,change=cells
@@ -76,19 +76,26 @@ def parse(html,today,*,private_rows=False):
             candidates=[profile_key(href) for href,label in rowlinks[1]]
             expected=1 if cat in ('MS','WS') else 2
             keys=sorted(candidates) if len(candidates)==expected and all(candidates) and len(set(candidates))==expected else []
+            reason=None
+            if not candidates:reason='no_text_profile_link'
+            elif len(candidates)!=expected:reason='unexpected_link_count'
+            elif not all(candidates):reason='invalid_profile_path'
+            elif len(set(candidates))!=expected:reason='repeated_member_link'
             if keys:
                 key=tuple(keys);profile_counts[key]=profile_counts.get(key,0)+1
+            else:key_gaps[reason]+=1
             candidate_rows.append(dict(discipline=cat,displayedDate=day.isoformat(),referenceRank=rank,
                                  referencePoints=int(points.replace(',','')),displayName=name,
                                  countryLabel=country,tournaments=int(events),changeLabel=change,
                                  bwfId=None,participantBindingVerified=False,sourceProfileKeys=keys))
         for row in candidate_rows:
             keys=row['sourceProfileKeys']
-            if keys and profile_counts[tuple(keys)]!=1:row['sourceProfileKeys']=[]
+            if keys and profile_counts[tuple(keys)]!=1:
+                row['sourceProfileKeys']=[];key_gaps['duplicate_participant_tuple']+=1
             if row['sourceProfileKeys']:linked+=1
             if private_rows:rows.append(row)
         out[cat]=dict(displayedDate=day.isoformat(),ageDays=(today-day).days,accepted=len(seen),rejected=rejected,
-                      displayedTop100Complete=seen==set(range(1,101)) and rejected==0,sourceProfileKeyCandidates=linked)
+                      displayedTop100Complete=seen==set(range(1,101)) and rejected==0,sourceProfileKeyCandidates=linked,sourceProfileKeyGapCounts=dict(sorted(key_gaps.items())))
     if not out:raise ValueError('no_expected_tables')
     result=dict(categories=out,accepted=sum(v['accepted'] for v in out.values()),rejected=sum(v['rejected'] for v in out.values()))
     if private_rows:result['rows']=sorted(rows,key=lambda r:(r['discipline'],r['referenceRank']))
@@ -138,6 +145,9 @@ def self_test():
     doubles=[(1,'<a href="/synthetic-first/">A</a><a href="/synthetic-second/">B</a>','THA',20,'90,000','—')]
     assert parse(page("Mixed Doubles",'8 December 2026',doubles),today,private_rows=True)['rows'][0]['sourceProfileKeys']==['synthetic-first','synthetic-second']
     assert profile_key('/synthetic-player/?token=secret') is None
+    assert p['categories']['MS']['sourceProfileKeyGapCounts']=={'invalid_profile_path':1}
+    assert parse(page("Men's Singles",'8 December 2026',repeated),today)['categories']['MS']['sourceProfileKeyGapCounts']=={'duplicate_participant_tuple':2}
+    assert r['categories']['MS']['sourceProfileKeyGapCounts']=={'no_text_profile_link':2}
     print('PASS: dated reference tables, empty disciplines, duplicate and future date guards')
 if __name__=='__main__':
     p=argparse.ArgumentParser()
