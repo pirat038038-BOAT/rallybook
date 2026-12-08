@@ -46,6 +46,29 @@ def espn_ncaa_scope(row):
     if ('หญิง' in competition and gender!='women') or ('ชาย' in competition and gender!='men'):return None
     return gender
 
+def reviewed_league_gender(row,start):
+    # Manually reviewed 2026/27 Italian SuperLega scope. Not a general
+    # inference from a league lacking the word Women. Expire with the season.
+    day=start.astimezone(TZ).date().isoformat()
+    if not '2026-10-17'<=day<='2027-03-31':return None
+    if row.get('country')!='Italy' or row.get('countryBasis')!='league' or row.get('discipline') not in ('teams','indoor'):return None
+    provider=row.get('provider');title=row.get('competition');source=row.get('source','')
+    if provider=='Scores24':
+        if title!='SuperLega' or not source.startswith('https://scores24.live/') or not row['id'].startswith('scores24-volleyball-'):return None
+        contexts=row.get('sourceContexts')
+        if not isinstance(contexts,list):return None
+        matches=[c for c in contexts if isinstance(c,dict) and c.get('provider')=='Scores24' and row['id']=='scores24-volleyball-'+str(c.get('providerMatchId'))]
+        if len(matches)!=1:return None
+        c=matches[0];slug=c.get('leagueSlug')
+        if c.get('leagueName')!=title or not isinstance(slug,str) or not re.fullmatch(r'[A-Za-z0-9_-]+',slug) or c.get('tableKey')!='Scores24|volleyball|'+slug or c.get('source')!=source or c.get('sourceTeamIds')!=[str(row['aId']),str(row['bId'])] or c.get('teamIds')!=c['sourceTeamIds']:return None
+    elif provider=='Betapilive':
+        if title!='Italy. Superlega' or not source.startswith('https://stats.betapilive.com/volleyball/match/') or not row['id'].startswith('betapilive-volleyball-'):return None
+    else:return None
+    for name in (row.get('a'),row.get('b')):
+        if not isinstance(name,str) or missing(name) or re.search(r'\b(?:women|womens|woman|female|ladies|mixed|girls|youth|junior|u[ -]?\d{2})\b|\(w\)|หญิง',name,re.I):return None
+    if row['a'].strip().casefold()==row['b'].strip().casefold():return None
+    return {'gender':'men','source':'https://www.volleyballworld.com/volleyball/competitions/superlega/schedule','season':'2026/27','basis':'reviewed_exact_italian_superlega_competition_scope'}
+
 def recover(doc,now):
     counts=Counter();rows=doc['matches'];ids=Counter(r['id'] for r in rows)
     for r in rows:
@@ -85,6 +108,10 @@ def recover(doc,now):
             words=set(re.findall(r'\b(?:women|men|female|male|mixed)\b',league.casefold()))
             if words<=({'women','female'} if ga=='women' else {'men','male'}):
                 fill('gender',ga,'both_explicit_source_team_gender_suffixes')
+        if missing(r.get('gender')):
+            reviewed=reviewed_league_gender(r,start)
+            if reviewed and fill('gender',reviewed['gender'],reviewed['basis']):
+                r['fieldEvidence']['gender'].update(reviewedCompetitionSource=reviewed['source'],reviewedSeason=reviewed['season'])
     return dict(counts)
 
 def provider_breakdown(audit):
@@ -151,6 +178,17 @@ def self_test():
     assert recover(doc([x]),now)=={'gender':1,'discipline':1} and x['country']=='Canada' and x['countryBasis']=='venue'
     for patch in ({'gender':'men'},{'competition':'NCAA ชาย'},{'discipline':'beach'},{'sourceContexts':[]},{'sourceContexts':[ctx,ctx]},{'sourceContexts':[dict(ctx,teamIds=['2','1'])]},{'sourceContexts':[dict(ctx,tableKey='wrong')]},{'sourceContexts':[dict(ctx,feed='volleyball/mens-college-volleyball')]},{'aId':'3'},{'sourceConflicts':['disputed']}):
         x=copy.deepcopy(dict(espn,**patch));assert 'country' not in recover(doc([x]),now),patch
+    italian=dict(row,id='betapilive-volleyball-example',provider='Betapilive',source='https://stats.betapilive.com/volleyball/match/alpha-beta-example',competition='Italy. Superlega',country='Italy',countryBasis='league',discipline='teams',a='Alpha',b='Beta',time='21:00')
+    x=dict(italian);assert recover(doc([x]),now)=={'gender':1} and x['gender']=='men'
+    assert x['fieldEvidence']['gender']['reviewedSeason']=='2026/27'
+    for patch in ({'country':'Brazil'},{'countryBasis':'venue'},{'competition':'Italy. Superlega Women'},{'a':'Alpha (W)'},{'discipline':'beach'},{'source':'https://example.com/'},{'gender':'women'}):
+        assert recover(doc([dict(italian,**patch)]),now)=={},patch
+    assert reviewed_league_gender(italian,dt.datetime(2027,5,1,tzinfo=dt.timezone.utc)) is None
+    sc=dict(italian,id='scores24-volleyball-123',provider='Scores24',competition='SuperLega',source='https://scores24.live/en/volleyball/m-example')
+    context={'provider':'Scores24','providerMatchId':'123','leagueSlug':'italy-superlega','leagueName':'SuperLega','tableKey':'Scores24|volleyball|italy-superlega','sourceTeamIds':['1','2'],'teamIds':['1','2'],'source':sc['source']}
+    sc['sourceContexts']=[context]
+    assert recover(doc([dict(sc)]),now)=={'gender':1}
+    assert recover(doc([dict(sc,sourceContexts=[dict(context,teamIds=['2','1'])])]),now)=={}
     entry={'audit':{'matches':2,'columns':{'rankA':{'available':1,'missing':1,'notApplicable':0},'drawsA':{'available':0,'missing':0,'notApplicable':2}}},'recovered':{},'formStatus':'ok','archiveStatus':'ok'}
     summary=report({'2026-12-08':entry},now)['dates']['2026-12-08']
     assert summary['coveragePct']==50 and summary['columns']['rankA']['shortfallTo90']==1 and summary['columns']['drawsA']['coveragePct'] is None
