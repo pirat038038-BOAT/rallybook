@@ -246,3 +246,7 @@ Reuse the already retrieved exact Scores24 board for missing completed-match win
 ### Separate game and provenance column checks
 
 The daily quality report measures Game 1 and Game 2 on regular completed observations; Game 3 only on verified 2:1 totals with compatible winner. A valid prefix can be counted independently of full-series completeness. Date, Bangkok kickoff consistency, source label and observation time are separate metrics. No source request or invented data is introduced.
+
+### Historical field recovery within existing free quota
+
+Extend the existing every-third-hour SportsAPI historical board turn to independent missing country, round, gender and discipline, as well as eligible missing winner, final totals and game series. Prioritize a newly observed eligible result gap on the selected date; use an independent metadata gap when no result gap qualifies. Retained exact native fixture evidence selects a date only; it cannot authorize direct detail retrieval. Preserve the existing dated board slots, per-fixture cooldown, publication approval, lifecycle guards, four-per-hour and 90-per-day local caps. The report adds historicalFieldPriorityDate and retains historicalGamePriorityDate for compatibility. No additional requests or provider entitlement change; actual recovery depends on fresh source evidence. Ranking and price recovery remain separate.
