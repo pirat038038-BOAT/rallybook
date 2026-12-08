@@ -1389,10 +1389,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  # Missing boards and retained stale rows cannot resolve existing queue items.
  queue_path=ROOT/'data/football-metadata-recovery-queue.json'
  queue_now=dt.datetime.now(TZ)
- queue_rows=[]
- for row in results['football']:
-  stamp=FOOTBALL_FILL['instant'](row.get('checkedAt'))
-  if stamp and dt.timedelta(0)<=queue_now-stamp<=dt.timedelta(hours=1):queue_rows.append(row)
+ queue_rows=FOOTBALL_QUEUE['verified_observations'](results['football'],reports['football'],queue_now)
  try:
   queue_prior=read(queue_path) if queue_path.exists() else {'schema':1,'items':{}}
   queue=FOOTBALL_QUEUE['reconcile'](queue_rows,queue_prior,queue_now.isoformat())
