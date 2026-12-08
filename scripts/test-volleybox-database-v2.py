@@ -48,5 +48,20 @@ class TransferTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             vb.TransferPreview().fetch("M")
 
+    @patch.object(vb, "urlopen")
+    def test_access_denial_stops_repeated_requests(self, opener):
+        for code in (301, 403, 429):
+            opener.reset_mock()
+            opener.side_effect = vb.HTTPError(vb.SOURCE, code, "blocked", None, None)
+            p = vb.TransferPreview()
+            with self.assertRaises(vb.HTTPError):
+                p.fetch("M")
+            with self.assertRaisesRegex(ValueError, "temporarily deferred"):
+                p.fetch("W")
+            opener.assert_called_once()
+
+    def test_no_redirect(self):
+        self.assertIsNone(vb.NoRedirect().redirect_request(None, None, 302, "", {}, "https://example.com"))
+
 if __name__ == "__main__":
     unittest.main()
