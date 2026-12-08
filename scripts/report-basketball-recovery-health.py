@@ -17,6 +17,20 @@ def load(path):
     if doc is None:return None,'invalid' if path.exists() else 'missing'
     return (doc,'ok') if isinstance(doc,dict) else (None,'invalid')
 
+GAP_REASONS=('identity_review','conflict_review','invalid_final','missing_or_invalid_periods','format_unverified','missing_halves')
+
+def gap_counts(completeness):
+    """Disjoint reason totals only; unknown or inconsistent input stays null."""
+    n,c=completeness.get('completedRows'),completeness.get('completeRows')
+    counts=completeness.get('counts')
+    if completeness.get('status')!='ok' or type(n) is not int or type(c) is not int or not 0<=c<=n or not isinstance(counts,dict):
+        return None
+    if set(counts)-set(GAP_REASONS)-{'complete'} or any(type(v) is not int or v<0 for v in counts.values()):
+        return None
+    if counts.get('complete',0)!=c or sum(counts.values())!=n:
+        return None
+    return {k:counts.get(k,0) for k in GAP_REASONS}
+
 def public_summary(result):
     """Allowlist aggregate metrics only; no IDs, source payloads or receipts."""
     days=[]
@@ -24,7 +38,7 @@ def public_summary(result):
         row=result['days'][day];c=row['resultCompleteness']
         days.append({'date':day,'canonicalStatus':row['canonicalStatus'],
                      'completedRows':c['completedRows'],'completeRows':c['completeRows'],
-                     'completePct':c['completePct'],'trackedFields':row['trackedFields'],
+                     'completePct':c['completePct'],'gapCounts':gap_counts(c),'trackedFields':row['trackedFields'],
                      'reviewFields':row['reviewFields'],'conflictCount':row['conflictCount']})
     return {'schema':1,'sport':'basketball','checkedAt':result['checkedAt'],
             'lastStoredSourceObservationAt':result['lastStoredSourceObservationAt'],
@@ -73,7 +87,7 @@ def build(root=ROOT,stamp=None,emit=True):
         queue,qs=B['read_conflict_queue'](dist,day)
         integrity=B['audit_recovery_receipts'](receipts,rs,board.get('matches',[]),stamp) if cs=='ok' else {'status':'canonical_unavailable','trackedFields':None}
         completeness=B['result_completeness'](board['matches'],day) if cs=='ok' else {'status':'canonical_unavailable','completePct':None}
-        daily[day]={'canonicalStatus':cs,'resultCompleteness':{k:completeness.get(k) for k in ('status','completedRows','completeRows','completePct')},'trackedFields':integrity.get('trackedFields'),'reviewFields':integrity.get('reviewFields'),'conflictCount':len(queue) if qs in ('ok','missing') else None}
+        daily[day]={'canonicalStatus':cs,'resultCompleteness':{k:completeness.get(k) for k in ('status','completedRows','completeRows','completePct','counts')},'trackedFields':integrity.get('trackedFields'),'reviewFields':integrity.get('reviewFields'),'conflictCount':len(queue) if qs in ('ok','missing') else None}
         if rs not in ('ok','missing'):alert('receipt_state_unavailable',day)
         if qs not in ('ok','missing'):alert('conflict_state_unavailable',day)
         if cs!='ok' and (receipts or queue or cs not in ('missing','ok')):alert('canonical_board_unavailable',day)

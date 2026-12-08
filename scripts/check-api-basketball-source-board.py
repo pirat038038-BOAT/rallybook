@@ -518,6 +518,17 @@ class SourceBoard(unittest.TestCase):
    out=monitor(root,now,False)
    self.assertIn('monitor_state_unavailable|monitor',out['activeAlerts'])
    self.assertEqual(state.read_text(),'{bad')
+ def test_recovery_gap_count_reconciliation(self):
+  mod=runpy.run_path(str(ROOT/'scripts/report-basketball-recovery-health.py'))
+  gaps=mod['gap_counts'];reasons=mod['GAP_REASONS']
+  c={'status':'ok','completedRows':10,'completeRows':7,'counts':{'complete':7,'missing_halves':2,'invalid_final':1}}
+  expected={k:0 for k in reasons};expected.update(missing_halves=2,invalid_final=1)
+  self.assertEqual(gaps(c),expected)
+  self.assertIsNone(gaps({**c,'counts':{'complete':7,'missing_halves':1}}))
+  self.assertIsNone(gaps({**c,'counts':{'complete':7,'unexpected':3}}))
+  self.assertIsNone(gaps({**c,'counts':{'complete':7,'missing_halves':True,'invalid_final':2}}))
+  self.assertIsNone(gaps({'status':'canonical_unavailable'}))
+  self.assertEqual(gaps({'status':'ok','completedRows':0,'completeRows':0,'counts':{}}),{k:0 for k in reasons})
  def test_games_date_cooldown_health_alerts(self):
   with tempfile.TemporaryDirectory() as tmp:
    root=pathlib.Path(tmp);data=root/'data'

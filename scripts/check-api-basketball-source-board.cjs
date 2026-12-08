@@ -41,6 +41,12 @@ assert(recoveryHealth(health,date,now+4*3600000).includes('เก่าเกิ
 assert.equal(recoveryHealth({...health,checkedAt:'2026-12-02T00:00:00Z'},date,now),'');
 assert.equal(recoveryHealth({...health,days:[health.days[0],health.days[0],health.days[2]]},date,now),'');
 assert(!recoveryHealth({...health,days:[{...health.days[0],completeRows:11},...health.days.slice(1)]},date,now).includes('110.00%'));
+const gaps={identity_review:0,conflict_review:0,invalid_final:0,missing_or_invalid_periods:1,format_unverified:0,missing_halves:1};
+const withGaps={...health,days:[{...health.days[0],gapCounts:gaps},...health.days.slice(1)]};
+const gapHtml=recoveryHealth(withGaps,date,now);
+assert(gapHtml.includes('รายละเอียดสาเหตุข้อมูลขาด')&&gapHtml.includes('<td>2026-11-29</td><td>0</td><td>0</td><td>0</td><td>1</td><td>0</td><td>1</td>'));
+const invalidGaps={...withGaps,days:[{...withGaps.days[0],gapCounts:{...gaps,missing_halves:2}},...withGaps.days.slice(1)]};
+assert(recoveryHealth(invalidGaps,date,now).includes('<td>2026-11-29</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td>'));
 console.log('PASS: basketball recovery dashboard, validated denominators, unknown and stale states');
 
 const trend=c.window.RallybookSports.apiBasketballCoverageTrend;
