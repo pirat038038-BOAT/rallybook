@@ -1073,6 +1073,7 @@ print('Passed unique timed/untimed price coverage partitions and optimistic reco
 
 # The actual alternate collector may expand exact bound singles profiles,
 # without changing archive identity, time, scope or accepting initials alone.
+alt_prices=runpy.run_path(str(HERE / 'free-odds-supplement.py'))
 alt_players={'player/alpha':{'url':'https://www.tennisexplorer.com/player/alpha/','name':'Alpha P.'},
              'player/bravo':{'url':'https://www.tennisexplorer.com/player/bravo/','name':'Bravo P.'}}
 alt_row=['te-700','08:00','event','player/alpha','player/bravo','scheduled',None,'',[],None,'singles','Thailand','2026-12-03',[None,None],[],'men',{}]
@@ -1081,16 +1082,16 @@ alt_profiles={alt_players['player/alpha']['url']:{'name':'Player Alpha'},
               alt_players['player/bravo']['url']:{'name':'Player Bravo'}}
 alt_before=copy.deepcopy(alt_doc)
 alt_offer={'id':'777','home':'Bravo Player','away':'Alpha Player','league':'M25 Madrid','kickoff_utc':'2026-12-03T01:00:00Z'}
-base=list(prices['tennis_rows'](alt_doc,alt_doc['date']))
-assert prices['smart_bind'](alt_offer,prices['mapping_index'](base,'tennis'),'tennis') is None
-rows=prices['tennis_import_rows'](alt_doc,alt_doc['date'],fields,alt_profiles)
+base=list(alt_prices['tennis_rows'](alt_doc,alt_doc['date']))
+assert alt_prices['smart_bind'](alt_offer,alt_prices['mapping_index'](base,'tennis'),'tennis') is None
+rows=alt_prices['tennis_import_rows'](alt_doc,alt_doc['date'],fields,alt_profiles)
 assert rows[0]['archiveA']==base[0]['archiveA'] and rows[0]['archiveB']==base[0]['archiveB']
-assert prices['smart_bind'](alt_offer,prices['mapping_index'](rows,'tennis'),'tennis')['_movioddsReversed']
+assert alt_prices['smart_bind'](alt_offer,alt_prices['mapping_index'](rows,'tennis'),'tennis')['_movioddsReversed']
 assert alt_doc==alt_before
 bad_profiles={**alt_profiles,alt_players['player/bravo']['url']:{'name':'Bravo P.'}}
-assert prices['tennis_import_rows'](alt_doc,alt_doc['date'],fields,bad_profiles)==base
+assert alt_prices['tennis_import_rows'](alt_doc,alt_doc['date'],fields,bad_profiles)==base
 conflicting_names={alt_players['player/alpha']['url']:['Different Person']}
-assert prices['tennis_import_rows'](alt_doc,alt_doc['date'],fields,alt_profiles,conflicting_names)==base
+assert alt_prices['tennis_import_rows'](alt_doc,alt_doc['date'],fields,alt_profiles,conflicting_names)==base
 duplicate=copy.deepcopy(alt_doc);duplicate['matches'].append(copy.deepcopy(alt_row))
-assert prices['tennis_import_rows'](duplicate,alt_doc['date'],fields,alt_profiles)==[]
+assert alt_prices['tennis_import_rows'](duplicate,alt_doc['date'],fields,alt_profiles)==[]
 print('Passed alternate collector exact full-name expansion, reverse orientation, archive identity and conflict guards.')
