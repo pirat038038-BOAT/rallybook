@@ -1371,8 +1371,9 @@ print('PASS: reuse independent venue evidence, retain the actual source and chec
 # Source listing evidence must remain separate from retained display prices.
 fixture=copy.deepcopy(doc)
 fixture['matches']=[]
+price_test_row=['te-700','08:00','same','player/a','player/b','scheduled',None,'',[None,None],None,'singles','Thailand','2026-12-03',[None,None],[],'men',{}]
 for i,(stored,listing) in enumerate((([1.8,2.1],[1.8,2.1]),([1.8,2.1],[None,None]),([1.8,2.1],None),([1.8,None],[1.8,None]),([None,None],[True,float('inf')]),([1.8,2.1],[1.8,2.1]))):
-    candidate=copy.deepcopy(row);candidate[0]='te-'+str(700+i);candidate[8]=stored
+    candidate=copy.deepcopy(price_test_row);candidate[0]='te-'+str(700+i);candidate[8]=stored
     candidate[16]={} if listing is None else {'freshPrices':listing}
     fixture['matches'].append(candidate)
 fixture['matches'].append(copy.deepcopy(fixture['matches'][0]))
@@ -1385,7 +1386,7 @@ assert audit=={'total':6,'storedPair':3,'listingPair':1,'listingPartial':1,'list
 assert fields['listing_price_evidence_audit']({'matches':[]})['listingPairPct'] is None
 assert repr(fixture)==repr(before)
 for index,value in ((10,'doubles'),(15,'women')):
-    original=copy.deepcopy(row);original[8]=[1.8,2.1];original[16]={'freshPrices':[1.8,2.1]}
+    original=copy.deepcopy(price_test_row);original[8]=[1.8,2.1];original[16]={'freshPrices':[1.8,2.1]}
     conflicting=copy.deepcopy(original);conflicting[index]=value
     report=fields['daily_price_recovery_queue']({'matches':[original,conflicting]})
     assert report['known']==0 and report['listingEvidence']['conflictingDuplicate']==1
