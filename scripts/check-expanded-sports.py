@@ -102,7 +102,8 @@ with tempfile.TemporaryDirectory() as tmp:
  G2['beta_extract']=lambda body,sport,day,page=1:boards[page]
  rows,report=E['beta_fetch']('volleyball','2026-11-16')
  assert [r['id'] for r in rows]==['betapilive-volleyball-vb2']
- assert report['status']=='partial' and report['conflictingSourceIds']==1 and len(report['rejected'])==3
+ # Both the disputed valid ID and the malformed ID are quarantined.
+ assert report['status']=='partial' and report['conflictingSourceIds']==2 and len(report['rejected'])==3
  boards[2]=board([game],2)
  rows,report=E['beta_fetch']('volleyball','2026-11-16')
  assert len(rows)==2 and report['conflictingSourceIds']==0
