@@ -254,3 +254,7 @@ Extend the existing every-third-hour SportsAPI historical board turn to independ
 ### Exact daily ranking and points coverage
 
 The hourly detail build now counts the actual daily ranking projection separately from canonical history ranks. Each day reports rank A/B, points A/B and both sides, based on matching ordered fixture identity, valid official as-of rank and points, and a 1–14 day publication age. Conflicting duplicate identities are excluded and counted separately; supplemental-only rows are outside this denominator. The panel shows the latest 30 observed dates. This is an audit of eligible projected daily records, not proof that external rankings were acquired or that worldwide fixtures are complete. The existing projection, authorized imports and historical ranking logic are unchanged; no extra requests or costs.
+
+### Missing daily country recovery from verified tournament host
+
+Reuse the existing uniquely associated, freshly observed tournament calendar proof to fill genuinely absent fixture country fields. Preserve explicit source country claims, generic World/International labels, existing field proofs and the original fixture observation time. Do not guess currency, participant nationality, tournament identifiers or edition changes. The new countryFilled counter reports actual successful fills within the daily/detail build; stale, ambiguous and disputed associations are excluded. No additional external requests or schedule change.

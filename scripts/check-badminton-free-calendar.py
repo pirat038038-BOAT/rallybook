@@ -775,3 +775,25 @@ wrong=dict(native,date='2026-12-08',competition='Odisha Masters 2024, MD')
 a=Y['enrich_fixture_calendar']([wrong],odisha_cache,calendar_now)
 assert a['matched']==0 and a['editionYearConflict']==1 and 'tournamentCalendar' not in wrong
 print('PASS: grouped edition review and strict native tournament-ID disambiguation')
+
+# Fill only a genuine country gap using fresh, uniquely associated host
+# metadata. Preserve explicit/generic source countries and original clocks.
+for missing in ('','unknown','N/A',None,'ไม่ระบุ'):
+ row=dict(fixtures[0],country=missing,checkedAt='2026-12-03T01:00:00+00:00')
+ audit=Y['enrich_fixture_calendar']([row],calendar_cache,calendar_now)
+ assert audit['countryFilled']==1 and row['country']=='IND'
+ assert row['countryBasis']=='verified_tournament_host'
+ assert row['fieldEvidence']['country']['checkedAt']==calendar_stamp
+ assert row['checkedAt']=='2026-12-03T01:00:00+00:00'
+ assert 'sourceTournamentId' not in row
+ assert Y['enrich_fixture_calendar']([row],calendar_cache,calendar_now)['countryFilled']==0
+for patch in ({'country':'World'},{'country':'Malaysia'},{'sourceConflicts':[{}]},
+              {'fieldEvidence':{'country':{'checkedAt':calendar_stamp}}},{'fieldEvidence':False},
+              {'competition':'2025 Guwahati Masters'}):
+ row=dict(fixtures[0],country='',**{k:v for k,v in patch.items() if k!='country'});row.update(patch)
+ before=row['country']
+ assert Y['enrich_fixture_calendar']([row],calendar_cache,calendar_now)['countryFilled']==0 and row['country']==before
+for cache,clock in ((ambiguous,calendar_now),(calendar_cache,calendar_now+dt.timedelta(days=2))):
+ row=dict(fixtures[0],country='')
+ assert Y['enrich_fixture_calendar']([row],cache,clock)['countryFilled']==0 and row['country']==''
+print('PASS: verified tournament host fills missing country without overriding source evidence or consuming requests')
