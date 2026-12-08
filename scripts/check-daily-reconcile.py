@@ -1287,3 +1287,25 @@ assert report['venueOnlySelected']==0 and report['cooldown']==1
 coverage=E['venue_coverage']([{'events':{'e':{'venue':'O'},'i':{'venue':'I','venueSource':round_url}},'matches':[['1',None,'e'],['2',None,'i'],['3',None,'i'],['4',None,'unknown']]}])
 assert coverage=={'matches':4,'known':3,'explicitSource':2,'indoor':2,'outdoor':1,'missing':1}
 print('PASS: daily venue match denominator, source coverage, bounded spare requests and cooldown.')
+
+# Prize evidence stays atomic and retains its actual observation time.
+prize_consensus=E['consensus_edition_metadata']
+prize_url='https://www.tennisexplorer.com/prize-proof/2026/wta-women/'
+prize_stamp='2026-12-08T10:00:00+07:00'
+prize_proof={'prize':25000,'currency':'USD','prizeSource':prize_url,'prizeCheckedAt':prize_stamp}
+legacy_prize={**prize_proof,'prizeSource':'https://example.org/purse'}
+legacy_prize.pop('prizeCheckedAt')
+assert prize_consensus([legacy_prize,prize_proof])==prize_proof
+assert prize_consensus([prize_proof,legacy_prize])==prize_proof
+assert prize_consensus([prize_proof,{**legacy_prize,'currency':'EUR'}])=={}
+assert prize_consensus([prize_proof,{**legacy_prize,'prize':30000}])=={}
+assert prize_consensus([prize_proof],recurring=True)=={}
+assert 'prizeCheckedAt' not in prize_consensus([{**prize_proof,'prizeCheckedAt':'2026-12-08'}])
+prize_event={}
+assert E['apply_exact_metadata'](prize_event,prize_proof)==1
+assert all(prize_event.get(k)==v for k,v in prize_proof.items())
+assert E['apply_exact_metadata'](prize_event,{**prize_proof,'prize':30000})==0
+dated_prize={prize_url:[('2026-12-07','2026-12-13',prize_proof)]}
+assert E['local_metadata_for_day'](prize_url,'2026-12-08',{},dated_prize)==prize_proof
+assert E['local_metadata_for_day'](prize_url,'2026-12-14',{},dated_prize)=={}
+print('PASS: atomic prize provenance, timestamp, amount/currency conflicts, date bounds and recurring edition guard.')
