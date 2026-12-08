@@ -1337,12 +1337,13 @@ print('PASS: near-start scheduled A/B gaps receive bounded recovery priority, wi
 
 # A fresh untimed listing pair can trigger a modest recovery bonus, but
 # unknown kickoff, old listing odds and failed detail checks are not proof.
-untimed=list(row);untimed[1]=None;untimed[11]='source-date-unknown-time'
-unverified_clock=list(row);unverified_clock[11]='source-date-unknown-time'
+timed_row=[None]*17;timed_row[1]='12:00';timed_row[5]='scheduled';timed_row[11]='Thailand';timed_row[16]={'freshPrices':[1.8,2.1],'checkedAt':fresh_stamp}
+untimed=list(timed_row);untimed[1]=None;untimed[11]='source-date-unknown-time'
+unverified_clock=list(timed_row);unverified_clock[11]='source-date-unknown-time'
 no_pair=list(untimed);no_pair[16]={'freshPrices':[None,None],'checkedAt':fresh_stamp}
 assert priority({},untimed,now)==priority({},no_pair,now)+12
 assert priority({},unverified_clock,now)==priority({},untimed,now)
-assert priority({},row,now)==priority({},untimed,now)+16
+assert priority({},timed_row,now)==priority({},untimed,now)+16
 for pair in ([1.8,None],[float('inf'),2.1],[True,2.1]):
     invalid=list(untimed);invalid[16]={'freshPrices':pair,'checkedAt':fresh_stamp}
     assert priority({},invalid,now)==priority({},no_pair,now)
