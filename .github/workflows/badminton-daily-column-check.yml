@@ -1,5 +1,11 @@
 name: Badminton stored daily column check
 on:
+  workflow_dispatch:
+    inputs:
+      date:
+        description: Bangkok match date (YYYY-MM-DD); blank means today
+        type: string
+        required: false
   pull_request:
     paths:
       - 'scripts/badminton-daily-column-check.py'
@@ -14,5 +20,49 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 scripts/badminton-daily-column-check.py --self-test
-      - name: Audit retained December 8 daily snapshot
-        run: python3 scripts/badminton-daily-column-check.py --date 2026-12-08 --summary-only
+      - name: Audit stored daily snapshot (no network requests)
+        env:
+          AUDIT_DATE: ${{ inputs.date }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = pull_request ]; then AUDIT_DATE=2026-12-08; fi
+          if [ -n "$AUDIT_DATE" ]; then
+            python3 scripts/badminton-daily-column-check.py --date "$AUDIT_DATE" > daily-column-report.json
+          else
+            python3 scripts/badminton-daily-column-check.py > daily-column-report.json
+          fi
+      - name: Summarize largest actual column gaps
+        run: |
+          python3 - <<'PY'
+          import json, os
+          with open('daily-column-report.json',encoding='utf-8') as f: r=json.load(f)
+          assert r['status']=='observed_board'
+          assert r['requestsAttempted']==0
+          for c in r['columns']:
+              assert sum(p['columns'][i]['eligible'] for p in r['providers'] for i in range(len(p['columns'])) if p['columns'][i]['column']==c['column'])==c['eligible']
+              assert sum(p['columns'][i]['missing'] for p in r['providers'] for i in range(len(p['columns'])) if p['columns'][i]['column']==c['column'])==c['missing']
+          summary=['## Stored badminton board: '+r['date'],
+                   'Rows: '+str(r['rows'])+' | Board observation: '+str(r['boardAttemptedAt']),
+                   'Rank sidecar: '+r['rankSidecar'],
+                   'Stored rows only; no global coverage claim or provider calls.',
+                   '', '| Column | Available | Eligible | Missing | Coverage |', '|---|---:|---:|---:|---:|']
+          for c in sorted(r['columns'],key=lambda c:(-c['missing'],c['column'])):
+              pct='N/A' if c['coveragePct'] is None else f"{c['coveragePct']:.2f}%"
+              summary.append(f"| {c['column']} | {c['available']} | {c['eligible']} | {c['missing']} | {pct} |")
+          summary+=['','### Primary provider gaps','']
+          for p in r['providers']:
+              gaps=sorted((c for c in p['columns'] if c['missing']),key=lambda c:(-c['missing'],c['column']))
+              summary.append(f"- {p['provider']}: {p['rows']} rows; "+', '.join(f"{c['column']} {c['missing']}/{c['eligible']} missing" for c in gaps[:5]))
+          output='\n'.join(summary)+'\n'
+          print(output)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:f.write(output)
+          PY
+      - name: Save aggregate report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: badminton-daily-column-report
+          path: daily-column-report.json
+          if-no-files-found: ignore
+          retention-days: 7
