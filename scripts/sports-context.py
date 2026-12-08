@@ -178,6 +178,13 @@ def espn_standings(doc,sport,source,checked):
   for child in node.get('children',[]):walk(child)
  walk(doc);return rows
 
+def volleyball_table_count(value,positive=False):
+ # Preserve explicit zero counts; never turn a boolean or fractional rank
+ # into a league position. Only nonnegative integral source values qualify.
+ if isinstance(value,bool):return None
+ n=number(value)
+ return int(n) if n is not None and 0<=n<1e9 and n.is_integer() and (not positive or n>0) else None
+
 def score24_standings(payload,sport,slug,source,checked):
  if payload.get('uniqueTournament')!=slug:raise ValueError('Standing league identity mismatch')
  rows=[]
@@ -185,6 +192,22 @@ def score24_standings(payload,sport,slug,source,checked):
   for entry in table.get('items',[]):
    if entry.get('leagueSlug')!=slug or entry.get('sportSlug')!=sport:continue
    team=entry.get('team',{});rank=number(entry.get('positionTotal') if entry.get('positionTotal') is not None else entry.get('position'));points=number(entry.get('pointsTotal'))
+   if sport=='volleyball':
+    tid=team.get('id');name=team.get('name');scope=table.get('leagueTableName') or entry.get('leagueTableName');season=entry.get('seasonName') or str(payload.get('season') or '')
+    if type(tid) not in (str,int) or str(tid).strip().casefold() in ('','0','-1','-2','none','null','unknown','undefined') or not isinstance(name,str) or not name.strip():continue
+    rank=volleyball_table_count(entry.get('positionTotal') if entry.get('positionTotal') is not None else entry.get('position'),True)
+    points=volleyball_table_count(entry.get('pointsTotal'));wins=volleyball_table_count(entry.get('winTotal'));losses=volleyball_table_count(entry.get('lossTotal'))
+    if rank is None and (not isinstance(scope,str) or not scope.strip() or not season.strip() or all(v is None for v in (points,wins,losses))):continue
+    views=STATS['scores24'](entry,sport)
+    for view in views.values():
+     for k in ('rank','points','wins','losses','played','draws'):
+      view[k]=volleyball_table_count(view.get(k),k=='rank')
+    # Direct raw fields remain authoritative (the general view parser
+    # converts booleans to numbers, so explicitly restore validated values).
+    views['overall'].update(rank=rank,points=points,wins=wins,losses=losses)
+    if wins is None or losses is None:views['overall']['played']=volleyball_table_count(entry.get('matchesTotal'))
+    rows.append({'teamId':str(tid),'name':name,'rank':rank,'points':points,'wins':wins,'losses':losses,'scope':scope,'league':entry.get('leagueTableName'),'season':season,'unit':'points' if points is not None else 'season_record','provider':'Scores24','source':source,'checkedAt':checked,'gender':{'male':'men','female':'women','M':'men','F':'women'}.get(team.get('gender')),'basis':'latest_verified_table','slug':team.get('slug'),'views':views,'recentMatches':STATS['recent'](entry.get('matches',[])),'volleyballStanding':True})
+    continue
    if not team.get('id') or not rank or rank<=0:continue
    rows.append({'teamId':str(team['id']),'name':team.get('name'),'rank':int(rank),'points':points,'wins':number(entry.get('winTotal')),'losses':number(entry.get('lossTotal')),'scope':table.get('leagueTableName') or entry.get('leagueTableName'),'league':entry.get('leagueTableName'),'season':entry.get('seasonName') or str(payload.get('season','')),'unit':'points' if points is not None else 'season_record','provider':'Scores24','source':source,'checkedAt':checked,'gender':{'male':'men','female':'women','M':'men','F':'women'}.get(team.get('gender')),'basis':'latest_verified_table','slug':team.get('slug'),'views':STATS['scores24'](entry,'football'if sport=='soccer'else sport),'recentMatches':STATS['recent'](entry.get('matches',[]))})
  return rows
@@ -193,6 +216,8 @@ def unique_record(rows,team_id):
  records=[r for r in rows if r['teamId']==str(team_id)]
  if not records:return None
  unique={(r['rank'],r.get('points'),r.get('scope'),r.get('season'))for r in records}
+ if any(r.get('volleyballStanding') is True for r in records):
+  unique={(r['rank'],r.get('points'),r.get('scope'),r.get('season'),r.get('wins'),r.get('losses'),r.get('gender')) for r in records}
  return records[0] if len(unique)==1 else None
 
 def record_gender(r):
