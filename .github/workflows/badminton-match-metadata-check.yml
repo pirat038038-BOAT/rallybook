@@ -1,0 +1,16 @@
+name: Badminton private match metadata
+on:
+  pull_request:
+    paths:
+      - 'scripts/badminton-parse-match-metadata.py'
+      - 'scripts/badminton-parse-match-staging.py'
+      - '.github/workflows/badminton-match-metadata-check.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/badminton-parse-match-metadata.py --self-test
