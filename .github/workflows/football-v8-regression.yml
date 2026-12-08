@@ -5,6 +5,7 @@ on:
       - 'scripts/football-*.py'
       - 'scripts/check-football-*.py'
       - 'scripts/refresh-sports-daily.py'
+      - 'scripts/refresh-sports-context.py'
       - 'scripts/expanded-sports.py'
       - 'scripts/report-odds-freshness.py'
       - 'scripts/api-lifecycle.py'
@@ -22,10 +23,10 @@ jobs:
           python-version: '3.11'
       - name: Compile modified collector modules
         run: |
-          python -m py_compile scripts/refresh-sports-daily.py scripts/expanded-sports.py scripts/football-daily-odds-coverage.py
+          python -m py_compile scripts/refresh-sports-daily.py scripts/refresh-sports-context.py scripts/expanded-sports.py scripts/football-daily-odds-coverage.py
       - name: Run offline football V8 tests
         run: |
           set -eu
-          for test in gap-audit recovery-queue recovery-preview fallback-plan source-health; do
+          for test in gap-audit recovery-queue recovery-preview fallback-plan source-health standings-gap-jobs; do
             python "scripts/check-football-$test.py" -v
           done
