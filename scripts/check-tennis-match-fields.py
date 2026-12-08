@@ -1208,3 +1208,57 @@ for canonical,source,mid,date in (
     assert alt_prices['smart_bind'](offer,alt_prices['mapping_index']([row,dict(row)],'tennis'),'tennis') is None
     assert alt_prices['smart_bind']({**offer,'home':'Player Charlie'},idx,'tennis') is None
 print('Passed individual ITF alias scope, date, full name, gender, draw and ambiguity checks.')
+
+# Daily column coverage is distinct from fresh odds and from result applicability.
+column_doc=copy.deepcopy(alt_doc)
+column_row=column_doc['matches'][0]
+column_row[13]=[0,25]
+column_row[8]=[2.0,None]
+column_row[9]='R16'
+column_doc['events']['event'].update(country='Spain',level='ITF M25',surface='CLAY',prize=25000,currency='USD')
+audit_columns=fields['daily_column_coverage']
+ca=audit_columns(column_doc)
+assert ca['fixtures']==1 and len(ca['columns'])==19
+for col in ('date','startTime','tournament','country','level','competitionType','round','prize','surface','playerA','rankA','playerB','rankB','priceA','status','source'):
+    assert ca['columns'][col]['known']==1,col
+assert ca['columns']['priceB']['missingMatchIds']==['te-700']
+assert ca['columns']['winner']['eligible']==0 and ca['columns']['setScore']['pct'] is None
+column_row[5]='completed'
+column_row[6]=1
+column_row[7]='6-2 6-3'
+ca=audit_columns(column_doc)
+assert ca['columns']['winner']['known']==1 and ca['columns']['setScore']['known']==1
+column_doc['matches'].append(copy.deepcopy(column_row))
+assert audit_columns(column_doc)['fixtures']==1
+assert audit_columns(column_doc)['columns']['priceA']['known']==1
+column_doc['matches'][1][8]=[3.0,2.0]
+ca=audit_columns(column_doc)
+assert ca['columns']['priceA']['known']==0 and ca['columns']['priceA']['missingMatchIds']==['te-700']
+assert ca['columns']['priceB']['known']==0
+assert 'dailyColumnCoverage' in fields['quality'](column_doc)
+print('PASS: individual daily columns, explicit unranked information, partial prices, result applicability and conflicting duplicates.')
+
+# Archived year-specific ranking publications are equivalent only with exact date/draw.
+with tempfile.TemporaryDirectory() as tmp:
+    directory=pathlib.Path(tmp)
+    fixture=copy.deepcopy(alt_doc)
+    r=fixture['matches'][0];r[15]='unconfirmed';r[13]=[None,None];r[16]={}
+    fixture['events']['event']['gender']='unconfirmed'
+    week='2026-11-30'
+    for gender,tour in (('men','atp-men'),('women','wta-women')):
+        table={'complete':True,'date':week,'gender':gender,'discipline':'singles',
+               'source':'https://www.tennisexplorer.com/ranking/'+tour+'/2026/?date='+week+'&t=singles',
+               'players':{p['url']:{'rank':i+20} for i,p in enumerate(fixture['players'].values())} if gender=='men' else {}}
+        fields['save'](directory/(week+'-'+gender+'-singles.json.gz'),table)
+    today=dt.date(2026,12,5)
+    assert fields['apply_singles_type'](fixture,directory,today)==1
+    assert fields['singles_type_gender'](fixture,r)=='men'
+    assert fields['apply_singles_rankings'](fixture,directory,today)==2 and r[13]==[20,21]
+    r[16]['singlesTypeEvidence']['players'][0]['source']='https://www.tennisexplorer.com/ranking/atp-men/2025/?date='+week+'&t=singles'
+    assert fields['singles_type_gender'](fixture,r) is None
+    assert fields['apply_singles_type'](fixture,directory,today)==1
+    assert fields['singles_type_gender'](fixture,r)=='men'
+update_source=(HERE/'tennis-match-fields.py').read_text()
+assert update_source.index("counts['singlesTypeUpdates']=apply_singles_type")<update_source.index("counts['rankingAndCountryUpdates']=apply_singles_rankings")
+assert update_source.index("counts['doublesTypeUpdates']=apply_doubles_type")<update_source.index("counts['doublesRankingUpdates']=apply_doubles_rankings")
+print('PASS: revalidate exact year-specific ranking publication, classify before rank recovery in the same update.')
