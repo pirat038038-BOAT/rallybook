@@ -317,6 +317,44 @@ class SourceBoard(unittest.TestCase):
    self.assertEqual(path.read_bytes(),source_before)
    self.assertEqual(p.read_bytes(),before);self.assertEqual(queue.read_text(),'{broken')
    self.assertEqual(run(DAY,d,True,later+dt.timedelta(hours=4))['status'],'conflict_queue_unavailable')
+ def test_conflict_recheck_and_spare_retry(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp)/'dist';p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   path=d/'basketball-api'/(DAY+'.json.gz')
+   g=G['game']();g['teams']['home']['id']=1;g['teams']['away']['id']=2
+   changed=copy.deepcopy(g);changed['status']['short']='NS'
+   board=G['board']()
+   board['matches'][0].update(provider='Scores24',periodScores=[['20']*4,['15']*4])
+   B['M']['save'](p,board)
+   B['M']['save'](path,B['snapshot']([g],board['matches'],DAY,STAMP))
+   later=STAMP+dt.timedelta(hours=1)
+   out=B['publish'](d,[changed],DAY,later)
+   self.assertEqual(out['conflictRecheck']['counts'],{'awaiting_fresh_observation':1})
+   queue=B['conflict_queue_path'](d,DAY);before=queue.read_bytes()
+   tomorrow=dt.datetime.fromisoformat('2026-12-02T10:00:00+07:00')
+   choose=B['recent_result_retry_date']
+   self.assertEqual(choose(d,'2026-12-02',tomorrow),DAY)
+   self.assertIsNone(choose(d,'2026-12-02',tomorrow,{DAY:tomorrow.isoformat()}))
+   self.assertIsNone(choose(d,'2026-12-02',tomorrow,blocked={DAY}))
+   out=B['publish'](d,[g],DAY,later+dt.timedelta(hours=1))
+   self.assertEqual(out['conflictRecheck']['counts'],{'corroborated_review_candidate':1})
+   self.assertEqual(out['conflictRecheck']['retryCandidateCount'],0)
+   self.assertEqual(out['conflictQueue']['activeCount'],1)
+   self.assertEqual(queue.read_bytes(),before)
+   self.assertEqual(B['M']['read'](p,{}),board)
+   self.assertIsNone(choose(d,'2026-12-02',tomorrow))
+   entries,status=B['read_conflict_queue'](d,DAY)
+   doc=B['M']['read'](path,{})
+   c=board['matches'][0]
+   review=B['conflict_recheck_report']
+   for bad,reason in (({**c,'score':['81','60']},'canonical_final_disagreement'),
+                      ({**c,'periodScores':[[],[]]},'canonical_breakdown_review'),
+                      ({**c,'fieldEvidence':{'periodScores':{'provider':'API-Basketball'}}},'independent_period_evidence_review')):
+    a=review(entries,status,doc,[bad],tomorrow)
+    self.assertEqual(a['counts'],{reason:1})
+    self.assertTrue(a['countsReconciled'])
+   self.assertEqual(review(entries,status,{**doc,'matches':[{**doc['matches'][0],'canonicalId':[]}]},[c],tomorrow)['counts'],{'awaiting_fresh_observation':1})
+   self.assertEqual(queue.read_bytes(),before)
  def test_conflict_queue_records_all_ids_not_only_examples(self):
   with tempfile.TemporaryDirectory() as tmp:
    d=pathlib.Path(tmp)/'dist'
