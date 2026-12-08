@@ -1317,3 +1317,26 @@ assert event['venue']=='I' and 'surface' not in event
 assert apply_metadata({}, {'venue':'O'})==0
 assert apply_metadata({}, {'venue':'O','venueSource':'unknown'})==0
 print('PASS: independent exact venue recovery, missing court, explicit source and conflict protection.')
+
+# Independent venue evidence remains reusable even when no surface is known.
+venue_consensus=metadata['consensus_edition_metadata']
+venue_src='https://www.tennisexplorer.com/venue-test/2026/wta-women/'
+court_src='https://www.wtatennis.com/tournaments/9999/test/2026/'
+proof={'venue':'O','venueSource':venue_src,'venueCheckedAt':'2026-12-08T10:00:00Z'}
+court={'surface':'CLAY','surfaceSource':court_src}
+assert venue_consensus([proof])==proof
+assert venue_consensus([court,proof])=={**court,**proof}
+assert venue_consensus([proof,court])=={**court,**proof}
+assert 'venue' not in venue_consensus([proof,{**proof,'venue':'I'}])
+assert venue_consensus([proof],recurring=True)=={}
+assert 'venue' not in venue_consensus([court,{**proof,'surface':'HARD'}])
+assert venue_consensus([{'venue':'O','venueSource':'unknown'}])=={}
+event={}
+assert apply_metadata(event,venue_consensus([court,proof]))==1
+assert all(event.get(k)==v for k,v in {**court,**proof}.items())
+local=metadata['local_metadata_for_day']
+dated={venue_src:[('2026-12-07','2026-12-13',proof)]}
+assert local(venue_src,'2026-12-08',{venue_src:court},dated)=={**court,**proof}
+assert local(venue_src,'2026-12-14',{venue_src:court},dated)==court
+assert local(venue_src,'2026-12-08',{},dated)==proof
+print('PASS: reuse independent venue evidence, retain the actual source and checked time, reject conflicting observations and recurring editions.')
