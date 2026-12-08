@@ -74,3 +74,47 @@ def prior_targets(docs, today, now, state, previous):
             scores[key] += len(pair)
             contexts[key] = job_ctx
     return scores, contexts
+
+# Adjacent divisions are restricted to known domestic league scopes. Never
+# request a cup, youth table, or an inferred foreign competition.
+ADJACENT={
+    "eng.1":("eng.2",),"eng.2":("eng.1","eng.3"),"eng.3":("eng.2","eng.4"),
+    "eng.4":("eng.3","eng.5"),"eng.5":("eng.4",),
+    "ger.1":("ger.2",),"ger.2":("ger.1",),
+    "esp.1":("esp.2",),"esp.2":("esp.1",),
+    "ita.1":("ita.2",),"ita.2":("ita.1",),
+    "fra.1":("fra.2",),"fra.2":("fra.1",),
+    "ned.1":("ned.2",),"ned.2":("ned.1",),
+}
+def adjacent_prior_targets(docs,today,now,state,previous):
+    """Plan prior-season checks only for unresolved stable team IDs."""
+    scores=collections.Counter()
+    contexts={}
+    form=runpy.run_path(str(Path(__file__).with_name("team-match-form.py")))
+    for (sport,day),(_,doc) in docs.items():
+        if sport!="football" or not today.isoformat()<=day<=(today+dt.timedelta(days=2)).isoformat():continue
+        for row in doc.get("matches",[]):
+            start=rules["instant"](row.get("start"))
+            if row.get("status")!="scheduled" or row.get("sourceConflicts") or row.get("kickoffConfirmed") is False or row.get("date")!=day or not start or start<=now:continue
+            scoped=rules["domestic_standings"](row,state.get("tables",{}))
+            if not scoped:continue
+            _,ctx=scoped
+            key=ctx["tableKey"]
+            _,feed,year=key.split("|")
+            code=feed.removeprefix("soccer/")
+            current=previous.get(key)
+            if code not in ADJACENT or not isinstance(current,dict) or current.get("currentSeason") is not False:continue
+            end=current.get("end")
+            if not isinstance(end,str) or end>=day or not str(current.get("source","")).startswith(f"https://site.api.espn.com/apis/v2/sports/{feed}/standings?season={int(year)-1}&"):continue
+            ids=ctx["teamIds"]
+            if not all(str(v).isdigit() and int(v)>0 for v in ids):continue
+            missing=[i for i,v in enumerate(ids) if not current.get("teams",{}).get(str(v)) and not form["domestic_previous_rank"]([ctx],previous,i,day)]
+            if not missing:continue
+            for other in ADJACENT[code]:
+                other_feed="soccer/"+other
+                other_key=f"ESPN|{other_feed}|{year}"
+                job={"provider":"ESPN","sport":"football","feed":other_feed,"seasonYear":int(year),"tableKey":other_key}
+                if not recovery["previous_job"](other_key,job,previous,now):continue
+                scores[other_key]+=len(missing)
+                contexts[other_key]=job
+    return scores,contexts
