@@ -3,7 +3,7 @@ import sqlite3
 import unittest
 from volleyball_volleybox_standings import migrate, import_table
 from volleyball_source_integration_v2 import bind_reviewed_batch
-from volleyball_volleybox_prematch import preview, BIND
+from volleyball_volleybox_prematch import preview, enrich_private, BIND
 
 NOW="2026-12-08T16:00:00Z"
 URL="https://volleybox.net/example-league"
@@ -54,5 +54,27 @@ class TestPreview(unittest.TestCase):
         self.assertEqual(self.run_preview()["rejected"],{"canonical_scope_mismatch":1})
         self.grant["privateUse"]=False
         with self.assertRaises(PermissionError):self.run_preview()
+
+    def test_private_fill_preserves_original_and_observation(self):
+        before=copy.deepcopy(self.doc)
+        changes=self.db.total_changes
+        filled,report=enrich_private(self.db,1,self.doc,self.manifest,NOW)
+        self.assertEqual(self.doc,before)
+        self.assertEqual(self.db.total_changes,changes)
+        self.assertEqual(report["candidateFields"],self.run_preview()["candidateFields"])
+        a,b=filled["matches"][0]["standings"]
+        self.assertEqual((a["rank"],a["points"],a["wins"],a["losses"]),(1,6,2,0))
+        self.assertEqual((b["rank"],b["points"],b["wins"],b["losses"]),(2,0,0,2))
+        self.assertEqual(a["checkedAt"],"2026-12-08T12:00:00.000000+00:00")
+        self.assertEqual(filled["matches"][0]["checkedAt"],NOW)
+        again,r=enrich_private(self.db,1,filled,self.manifest,NOW)
+        self.assertEqual(r["candidateFields"],{})
+        self.assertEqual(again,filled)
+        self.row["standings"]=[{"rank":9,"provider":"Other"},None]
+        out,r=enrich_private(self.db,1,self.doc,self.manifest,NOW)
+        self.assertEqual(out["matches"][0]["standings"][0],self.row["standings"][0])
+        self.assertEqual(set(r["candidateFields"]),{"rankB","pointsB","winsB","lossesB"})
+        self.grant["durableStorage"]=False
+        with self.assertRaises(PermissionError):enrich_private(self.db,1,self.doc,self.manifest,NOW)
 
 if __name__=="__main__":unittest.main()
