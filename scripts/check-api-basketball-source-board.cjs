@@ -38,3 +38,20 @@ assert.equal(recoveryHealth({...health,checkedAt:'2026-12-02T00:00:00Z'},date,no
 assert.equal(recoveryHealth({...health,days:[health.days[0],health.days[0],health.days[2]]},date,now),'');
 assert(!recoveryHealth({...health,days:[{...health.days[0],completeRows:11},...health.days.slice(1)]},date,now).includes('110.00%'));
 console.log('PASS: basketball recovery dashboard, validated denominators, unknown and stale states');
+
+const trend=c.window.RallybookSports.apiBasketballCoverageTrend;
+const trendDoc={schema:1,sport:'basketball',scope:'same_day_completed_result_fields',checkedAt:'2026-12-01T04:00:00Z',points:[
+ {date:'2026-11-30',observedAt:'2026-11-30T16:00:00Z',completedRows:10,completeRows:7},
+ {date:'2026-12-01',observedAt:'2026-12-01T03:00:00Z',completedRows:10,completeRows:8},
+ {date:'2026-12-01',observedAt:'2026-12-01T04:00:00Z',completedRows:20,completeRows:19},
+ {date:'2026-12-01',observedAt:'2026-12-01T04:30:00Z',completedRows:30,completeRows:30}]};
+assert(trend(trendDoc,'hourly',now).includes('80.00%'));
+assert(trend(trendDoc,'hourly',now).includes('ยังไม่วัด'));
+assert(trend(trendDoc,'daily',now).includes('95.00%'));
+assert(!trend(trendDoc,'daily',now).includes('80.00%'));
+assert(trend(trendDoc,'weekly',now).includes('26 / 30'));
+assert(trend(trendDoc,'weekly',now).includes('86.67%'));
+assert(trend(trendDoc,'monthly',now).includes('19 / 20'));
+assert(!trend(trendDoc,'monthly',now).includes('27 / 30'));
+assert.equal(trend({...trendDoc,checkedAt:'2026-12-02T00:00:00Z'},'daily',now),'');
+console.log('PASS: basketball actual observation trends, missing hours, daily deduplication and weighted period aggregation');
