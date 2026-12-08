@@ -210,7 +210,7 @@ def ordered_recovery_slugs(targets,today,state,sport,now):
    gap=winner_coverage_gap(row,sport,now)
    # A price about to expire should enter the current-day recovery lane
    # before the next hourly run. Keep the published 60-minute rule intact.
-   if sport in ('badminton','volleyball') and day==today and active and gap==0 and winner_coverage_gap(row,sport,now,fresh_seconds=2700)==1:
+   if sport in ('badminton','volleyball','basketball') and day==today and active and gap==0 and winner_coverage_gap(row,sport,now,fresh_seconds=2700)==1:
     gap=1
    # For badminton, tomorrow's scheduled price gaps are more useful than
    # terminal matches. Keep current-day recovery first and a regular refresh lane.
