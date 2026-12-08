@@ -1049,6 +1049,7 @@ def mapping_index(rows,sport):
    a,b=(team_key(r.get(k),sport,league) for k in ('a','b'))
    if a and b and a!=b:out[(league,tuple(sorted((a,b))))].append(r)
    full=r.get('_tennisFullDoubles') if sport=='tennis' else None
+   if sport=='badminton' and badminton_category(r) in ('MD','WD','XD'):full=badminton_full_doubles_keys(r.get('a'),r.get('b'))
    if full:out[(league,tuple(sorted(full)))].append(r)
  return out
 # Reuse the existing repository's country names and ISO codes. Do not infer
@@ -1081,6 +1082,24 @@ def football_qualifier_context(m,r,sport):
    and football_explicit_u21_pair(m,('home','away')) and football_explicit_u21_pair(r,('a','b'))
    and not any(textkey(v.get('gender')) in ('women','female','mixed','w') for v in (m,r)))
  return True
+def badminton_full_doubles_keys(home,away):
+ # Only complete two-token-or-longer names of all four distinct players.
+ return tennis_double_keys(home,away)
+
+def badminton_category(row,source=False):
+ label=row.get('league' if source else 'competition')
+ label=label if isinstance(label,str) else ''
+ explicit=re.search(r'(?:^|[\s,.])(MS|WS|MD|WD|XD)$',label,re.I)
+ gender=row.get('gender');discipline=row.get('discipline')
+ categories={('men','singles'):'MS',('women','singles'):'WS',('men','doubles'):'MD',('women','doubles'):'WD',('mixed','doubles'):'XD'}
+ field=categories.get((gender,discipline))
+ code=explicit.group(1).upper() if explicit else None
+ if code and field and code!=field:return None
+ if code:
+  expected=next(k for k,v in categories.items() if v==code)
+  if gender and gender!=expected[0] or discipline and discipline!=expected[1]:return None
+ return code or field
+
 def smart_bind(m,index,sport):
  league=league_key(m.get('league'),sport);start=instant(m.get('kickoff_utc'))
  h,a=(team_key(m.get(k),sport,league) for k in ('home','away'))
@@ -1095,9 +1114,18 @@ def smart_bind(m,index,sport):
    gender='men' if draw.group(1).upper()=='MD' else 'women'
    for row in index.get((league,tuple(sorted(full))),[]):
     if row.get('gender')==gender and row.get('discipline')=='doubles' and row not in pool:pool.append(row)
+ if sport=='badminton':
+  category=badminton_category(m,source=True)
+  full=badminton_full_doubles_keys(m.get('home'),m.get('away')) if category in ('MD','WD','XD') else None
+  if full:
+   for row in index.get((league,tuple(sorted(full))),[]):
+    if badminton_category(row)==category and row not in pool:pool.append(row)
  for r in pool:
   if sport=='tennis' and r.get('catalogueSourceId') and str(m.get('id'))!=r['catalogueSourceId']:continue
   if not compatible_context(m,r):continue
+  if sport=='badminton':
+   source_category=badminton_category(m,source=True);fixture_category=badminton_category(r)
+   if source_category and fixture_category and source_category!=fixture_category:continue
   if not football_qualifier_context(m,r,sport):continue
   t=instant(r.get('start'))
   if t and abs((t-start).total_seconds())<=3600:candidates.append(r)
@@ -1110,6 +1138,7 @@ def smart_bind(m,index,sport):
  ak=team_key(r['a'],sport,league);bk=team_key(r['b'],sport,league)
  if (h,a) not in ((ak,bk),(bk,ak)):
   bound=r.get('_tennisFullDoubles')
+  if sport=='badminton':bound=badminton_full_doubles_keys(r.get('a'),r.get('b')) if badminton_category(r)==badminton_category(m,source=True) else None
   if not full or not bound or full not in (tuple(bound),tuple(reversed(bound))):return None
   return {**r,'_movioddsReversed':full==tuple(reversed(bound)),'_movioddsMappingMode':'verified_full_doubles_partners'}
  mode='exact' if delta==0 and textkey(m['home']) in (textkey(r['a']),textkey(r['b'])) and textkey(m['away']) in (textkey(r['a']),textkey(r['b'])) else 'scoped_alias_or_minute_rounding'
@@ -1535,6 +1564,7 @@ def approved_bind(m,rows,approvals,sport):
  if not st or not rt or abs((st-rt).total_seconds())>86400:return None
  # Volleyball reviewed links are schedule-specific. No 24-hour reschedule allowance.
  if sport=='volleyball' and (st!=rt or r.get('sourceConflicts') or m.get('sourceConflicts')):return None
+ if sport=='badminton' and (st!=rt or r.get('sourceConflicts') or m.get('sourceConflicts') or r.get('kickoffConfirmed') is False or m.get('kickoffConfirmed') is False):return None
  return {**r,'_movioddsReversed':approval['reversed'],'_movioddsMappingMode':'reviewed_source_id'}
 def resolve_board(matches,rows,sport,approvals):
  # Build all proposed links before writing any price. A two-to-one mapping
@@ -1546,7 +1576,7 @@ def resolve_board(matches,rows,sport,approvals):
   sid=str(m['id'])
   if source_counts[sid]!=1:reasons[sid]='duplicate_source_id';continue
   auto=smart_bind(m,index,sport);reviewed=approved_bind(m,rows,approvals,sport)
-  if sport=='volleyball' and isinstance(approvals,dict) and sid in approvals and not reviewed:
+  if sport in ('badminton','volleyball') and isinstance(approvals,dict) and sid in approvals and not reviewed:
    reasons[sid]='reviewed_link_invalid';continue
   if auto and reviewed and (auto['id'],auto['_movioddsReversed'])!=(reviewed['id'],reviewed['_movioddsReversed']):
    reasons[sid]='approval_conflicts_with_automatic';continue
@@ -1555,8 +1585,10 @@ def resolve_board(matches,rows,sport,approvals):
    # Explicitly unconfirmed kickoff is unsafe regardless of provider.
    if sport=='football' and (PENDING_ESPN(result) or result.get('kickoffConfirmed') is False or m.get('kickoffConfirmed') is False):
     reasons[sid]='unconfirmed_participants_or_kickoff';continue
-   if sport in ('football','volleyball') and (row_counts[result['id']]!=1 or result.get('sourceConflicts') or m.get('sourceConflicts')):
+   if sport in ('football','volleyball','badminton') and (row_counts[result['id']]!=1 or result.get('sourceConflicts') or m.get('sourceConflicts')):
     reasons[sid]='conflicting_canonical_identity';continue
+   if sport=='badminton' and (result.get('kickoffConfirmed') is False or m.get('kickoffConfirmed') is False):
+    reasons[sid]='unconfirmed_participants_or_kickoff';continue
    links[sid]=result
  targets=Counter(r['id'] for r in links.values())
  for sid,r in list(links.items()):
