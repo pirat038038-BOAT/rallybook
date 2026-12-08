@@ -46,8 +46,19 @@ def volleyball_summary(fixtures,odds):
 def api_result(payload,kind):
     if not isinstance(payload,dict):return 'invalid_schema',None
     if payload.get('success') not in (1,'1',True):
-        # Never echo provider error strings; only allow known codes.
-        return 'provider_error',None
+        # The documented error envelope contains message codes. Only emit
+        # fixed classifications, never provider text, parameters or keys.
+        known={'201':'required_parameter_missing','1004':'invalid_api_key','1005':'method_not_in_plan','1006':'plan_expired'}
+        codes=set()
+        for field in ('message','messages','errors'):
+            value=payload.get(field)
+            if isinstance(value,dict):value=[value]
+            if isinstance(value,list):
+                for item in value:
+                    if isinstance(item,dict) and type(item.get('code')) in (str,int):
+                        code=str(item['code'])
+                        if code in known:codes.add(code)
+        return (known[next(iter(codes))] if len(codes)==1 else 'provider_error'),None
     result=payload.get('result')
     return ('ok',result) if isinstance(result,kind) else ('invalid_schema',None)
 
@@ -59,7 +70,7 @@ def probe():
     key=os.environ.get('ODDSPAPI_API_KEY')
     p={'status':'not_configured','requests':0};report['providers']['OddsPapi']=p
     if key:
-        status,data=fetch('https://api.oddspapi.io/v4/fixtures',{'apiKey':key,'sportId':23,'from':start.astimezone(dt.timezone.utc).isoformat(),'to':end.astimezone(dt.timezone.utc).isoformat()})
+        status,data=fetch('https://api.oddspapi.io/v4/fixtures',{'apiKey':key,'sportId':23,'from':start.astimezone(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),'to':end.astimezone(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')})
         p.update(status=status,requests=1)
         if status=='ok':
             if isinstance(data,list) and all(isinstance(r,dict) and r.get('sportId')==23 for r in data):
@@ -87,6 +98,10 @@ def self_test():
     odds={'1':{'Home/Away':{'Home':{'Book':'1.8'},'Away':{'Book':'2.1'}}},'2':{'Home/Away':{'Home':{'A':'1.7'},'Away':{'B':'2'}}},'3':{'Home/Away':{'Home':{'Book':2},'Away':{'Book':2}}}}
     assert volleyball_summary(rows,odds)=={'uniqueFixtures':2,'fixturesWithNamedPair':1,'distinctBookmakers':1,'fixturesWithSetScores':1}
     assert api_result({'error':'1'},list)==('provider_error',None)
+    for code,reason in [('201','required_parameter_missing'),('1004','invalid_api_key'),('1005','method_not_in_plan'),('1006','plan_expired')]:
+        assert api_result({'error':'1','messages':[{'code':code,'message':'never echo'}]},list)==(reason,None)
+    assert api_result({'error':'1','messages':[{'code':'1004'},{'code':'1006'}]},list)==('provider_error',None)
+    assert api_result({'error':'1','message':'secret'},list)==('provider_error',None)
     assert api_result({'success':1,'result':{}},list)==('invalid_schema',None)
     assert api_result({'success':1,'result':[]},list)==('ok',[])
     print('PASS offline capability probe; no network calls')
