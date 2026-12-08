@@ -162,9 +162,27 @@ def ncaa_directory_country(row,day,now):
     if ctx.get('seasonYear')!=start.astimezone(TH).year:return None
     return 'USA'
 
+def gender_gap_reason(row,evidence):
+    # Explain why an unresolved row cannot safely borrow a classification.
+    keys=gender_team_keys(row)
+    if not keys:return 'missing_scoped_team_identity'
+    markers={explicit_gender(row.get(k)) for k in ('a','b','competition')}-{None}
+    items=[evidence.get(key,{'labels':set(),'donors':{}}) for key in keys]
+    known=set().union(*(item['labels'] for item in items),markers)
+    if 'conflict' in known or len(known)>1:return 'conflicting_classifications'
+    if 'mixed' in known:return 'mixed_scope_requires_review'
+    if not known:return 'no_explicit_classification'
+    gender=next(iter(known))
+    if gender not in ('men','women'):return 'unsupported_classification'
+    counts=[len(item['donors'].get(gender,set())-{row['id']}) for item in items]
+    if not any(counts):return 'no_distinct_donor_fixture'
+    if min(counts)==0:return 'only_one_team_has_donors'
+    return 'insufficient_distinct_donors'
+
 def build(snapshots,now):
     teams={};leagues={};rejected=Counter();dates=[]
     missing_fields=Counter();missing_by_provider=Counter();missing_combinations=Counter();accepted=0
+    gender_gaps=Counter();gender_gap_leagues={}
     today=now.astimezone(TH).date()
     allowed={(today+dt.timedelta(days=n)).isoformat() for n in range(-2,8)}
     evidence=scope_evidence(snapshots,allowed);gender_history=gender_evidence(snapshots,allowed);recovered=Counter();recovered_rows=0
@@ -191,6 +209,11 @@ def build(snapshots,now):
                 missing_fields.update(missing)
                 missing_by_provider[provider or 'unidentified']+=1
                 missing_combinations['+'.join(missing)]+=1
+                if 'gender' in missing:
+                    reason=gender_gap_reason(r,gender_history)
+                    gender_gaps[reason]+=1
+                    key=(provider or 'unidentified',country or 'unknown',competition or 'unknown')
+                    gender_gap_leagues.setdefault(key,Counter())[reason]+=1
                 continue
             gender=gender.casefold()
             if gender not in ('men','women','mixed'):
@@ -232,6 +255,8 @@ def build(snapshots,now):
                                  'missingFieldCounts':dict(missing_fields),
                                  'missingScopeByProvider':dict(missing_by_provider),
                                  'missingFieldCombinations':dict(missing_combinations),
+                                 'genderGapReasons':dict(gender_gaps),
+                                 'genderGapByLeague':[{'provider':k[0],'country':k[1],'competition':k[2],'missingGender':sum(v.values()),'reasons':dict(v)} for k,v in sorted(gender_gap_leagues.items(),key=lambda p:(-sum(p[1].values()),p[0]))],
                                  'basis':'All observed fixture rows in valid rolling snapshots; missing fields can overlap. Country recovery requires two explicit same-source league donors or exact ESPN NCAA association scope (not venue). Gender recovery requires both explicit team labels or two distinct same-scope donors per side, without contradiction.'},
             'note':'Provider-scoped observed identities only; not worldwide totals, verified aliases, or team nationality.'}
 
@@ -320,6 +345,19 @@ def self_test():
     assert ncaa['country']==''
     for patch in ({'sourceContexts':[]},{'sourceContexts':[dict(ctx,teamIds=['2','1'])]},{'sourceContexts':[dict(ctx,seasonYear=2025,tableKey='ESPN|volleyball/womens-college-volleyball|2025')]},{'gender':'men'},{'competition':'NCAA ชาย'},{'checkedAt':'2026-12-09T00:00:00Z'},{'date':tomorrow},{'sourceConflicts':True},{'discipline':'beach'}):
         assert recover([dict(ncaa,**patch)])['recoveredAcceptedRows']==0,patch
+    # Report unresolved reasons per league without changing daily fixtures.
+    unclassified=dict(row,id='g1',gender=None)
+    audit=build({day:board(day,[unclassified])},now)['fixtureScopeAudit']
+    assert audit['genderGapReasons']=={'no_explicit_classification':1}
+    assert audit['genderGapByLeague'][0]['missingGender']==1
+    audit=build({day:board(day,[row,unclassified])},now)['fixtureScopeAudit']
+    assert audit['genderGapReasons']=={'insufficient_distinct_donors':1}
+    audit=build({day:board(day,[row,dict(unclassified,bId='99',b='New Team')])},now)['fixtureScopeAudit']
+    assert audit['genderGapReasons']=={'only_one_team_has_donors':1}
+    audit=build({day:board(day,[row,dict(unclassified,a='Team One (Men)',b='Team Two (Women)')])},now)['fixtureScopeAudit']
+    assert audit['genderGapReasons']=={'conflicting_classifications':1}
+    assert sum(audit['genderGapReasons'].values())==audit['missingFieldCounts']['gender']
+    assert unclassified['gender'] is None
     print('PASS volleyball directory scope, stable source IDs, duplicate/conflict rejection and date rollover')
 
 if __name__=='__main__':
