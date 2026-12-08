@@ -115,3 +115,24 @@ requests. Past overwritten snapshots cannot be reconstructed by this script.
 Do not publish the database, upload it as a public CI artifact, or commit it.
 CI tests synthetic fixtures only for this archive; the existing hourly runner
 does not yet persist it. Home/away and player records remain separate work.
+
+## Private NBA player directory
+
+The offline `archive-basketball-players.py` imports an explicitly authorized
+local BALLDONTLIE NBA player page wrapped with provider, scope, endpoint,
+observedAt (actual timezone-aware collection time) and payload (data list).
+It does not call the API or collect pages itself.
+
+```sh
+python scripts/archive-basketball-players.py --self-test
+python scripts/archive-basketball-players.py --input /private/nba-players-page.json --output "$HOME/private-rallybook/players.sqlite"
+```
+
+The player_directory view exposes each source ID's latest observed profile.
+The player_team_history view retains team observations and the previous
+non-null observed team ID, not confirmed transfer events. Duplicate or
+conflicting records are rejected or reported; older snapshots remain intact.
+No season membership, match-level player performance, injuries or complete
+league coverage is inferred. Provider permission and actual saved player pages
+are prerequisites for real use; synthetic CI never uses live data or secrets.
+Do not publish the private database or commit source pages.
