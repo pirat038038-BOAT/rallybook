@@ -456,6 +456,63 @@ class SourceBoard(unittest.TestCase):
    self.assertEqual(result['resultCompleteness']['completePct'],100.0)
    p.unlink()
    self.assertEqual(B['publish'](d,[],DAY,STAMP)['resultCompleteness']['status'],'canonical_unavailable')
+ def test_cross_run_recovery_receipts(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp)/'dist';p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   g=G['game']();g['teams']['home']['id']=1;g['teams']['away']['id']=2
+   B['M']['save'](p,G['board']())
+   first=B['publish'](d,[g],DAY,STAMP)
+   self.assertEqual(first['crossRunIntegrity']['newReceiptFields'],4)
+   self.assertEqual(first['crossRunIntegrity']['after']['counts'],{'retained':4})
+   path=B['recovery_receipt_path'](d,DAY);original=path.read_bytes()
+   later=STAMP+dt.timedelta(hours=1)
+   second=B['publish'](d,[g],DAY,later)
+   self.assertEqual(second['crossRunIntegrity']['before']['retainedFields'],4)
+   self.assertEqual(second['crossRunIntegrity']['newReceiptFields'],0)
+   self.assertEqual(path.read_bytes(),original)
+   receipts,status=B['read_recovery_receipts'](d,DAY)
+   board=B['M']['read'](p,{});row=board['matches'][0]
+   review=B['audit_recovery_receipts']
+   self.assertEqual(review(receipts,status,[],later)['counts'],{'fixture_missing':4})
+   self.assertEqual(review(receipts,status,[row,row],later)['counts'],{'duplicate_fixture_review':4})
+   self.assertEqual(review(receipts,status,[{**row,'winner':2}],later)['counts'],{'identity_or_result_review':4})
+   changed=copy.deepcopy(row);changed['fieldEvidence'].pop('halfScores')
+   self.assertEqual(review(receipts,status,[changed],later)['counts'],{'provenance_changed_review':1,'retained':3})
+   changed=copy.deepcopy(row);changed['halfScores']=[[41,30],[39,30]]
+   self.assertEqual(review(receipts,status,[changed],later)['counts'],{'field_changed_review':1,'retained':3})
+   row.pop('halfScores');row.pop('halfScoreBasis');row['fieldEvidence'].pop('halfScores')
+   B['M']['save'](p,board)
+   repaired=B['publish'](d,[],DAY,later)
+   self.assertEqual(repaired['crossRunIntegrity']['before']['counts'],{'field_missing':1,'retained':3})
+   self.assertEqual(repaired['recoveryVerification']['status'],'verified')
+   # A new valid recovery has different provenance; retain the original receipt
+   # for review rather than falsely reporting that the original proof survived.
+   self.assertEqual(repaired['crossRunIntegrity']['after']['counts'],{'provenance_changed_review':1,'retained':3})
+   self.assertEqual(path.read_bytes(),original)
+   path.write_text('{bad')
+   out=B['publish'](d,[],DAY,later)
+   self.assertEqual(out['crossRunIntegrity']['after']['status'],'unreadable')
+   self.assertEqual(path.read_text(),'{bad')
+ def test_backfill_cross_run_receipts(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp)/'dist';p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   path=d/'basketball-api'/(DAY+'.json.gz')
+   g=G['game']();g['teams']['home']['id']=1;g['teams']['away']['id']=2
+   board=G['board']()
+   B['M']['save'](p,board);B['M']['save'](path,B['snapshot']([g],board['matches'],DAY,STAMP))
+   run=runpy.run_path(str(ROOT/'scripts/backfill-basketball-retained-results.py'))['run']
+   receipt=B['recovery_receipt_path'](d,DAY)
+   later=STAMP+dt.timedelta(hours=1)
+   preview=run(DAY,d,False,later)
+   self.assertEqual(preview['crossRunIntegrity']['after']['trackedFields'],0)
+   self.assertFalse(receipt.exists())
+   applied=run(DAY,d,True,later)
+   self.assertTrue(applied['readbackVerified'])
+   self.assertEqual(applied['crossRunIntegrity']['newReceiptFields'],2)
+   self.assertEqual(applied['crossRunIntegrity']['after']['retainedFields'],2)
+   original=receipt.read_bytes()
+   self.assertEqual(run(DAY,d,True,later)['crossRunIntegrity']['newReceiptFields'],0)
+   self.assertEqual(receipt.read_bytes(),original)
  def test_recovery_write_verification(self):
   from unittest.mock import patch
   with tempfile.TemporaryDirectory() as tmp:
