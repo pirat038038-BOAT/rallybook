@@ -60,6 +60,48 @@ def beta_board_blockers(dist,stamp,days):
     return {'attemptAt':at.isoformat() if fresh else None,'days':result,
             'scope':'latest_board_attempt_not_canonical_coverage'}
 
+def fixture_calendar(dist,stamp,days=None):
+    """Audit actual daily fixture archive, not worldwide fixture coverage."""
+    today=stamp.astimezone(TZ).date()
+    if days is None:days=[(today+dt.timedelta(days=n)).isoformat() for n in range(-1,8)]
+    idx,_=H['load'](dist/'sports-daily'/'index.json')
+    sports=idx.get('sports') if isinstance(idx,dict) else None
+    sport=sports.get('basketball') if isinstance(sports,dict) else None
+    entries=sport.get('dates') if isinstance(sport,dict) else None
+    result=[]
+    for day in sorted(set(days)):
+        board,status=P['read_input'](M['read'],dist/'sports-daily'/'basketball'/(day+'.json.gz'),day,'matches')
+        entry=entries.get(day) if isinstance(entries,dict) else None
+        indexed=entry.get('matches') if isinstance(entry,dict) else None
+        if type(indexed) is not int or indexed<0:indexed=None
+        row={'date':day,'boardStatus':status,'indexedRows':indexed,'fixtureRows':None,
+             'indexReconciled':None,'statusCounts':None,'identityReviewRows':None,
+             'knownKickoffRows':None,'pastScheduledRows':None,'attemptAt':None,'attemptAgeMinutes':None}
+        if status=='ok':
+            matches=board['matches'];ids={}
+            for m in matches:
+                if isinstance(m,dict) and isinstance(m.get('id'),str) and m['id']:
+                    ids[m['id']]=ids.get(m['id'],0)+1
+            states={};review=known=past=0
+            for m in matches:
+                if not isinstance(m,dict) or not isinstance(m.get('id'),str) or ids.get(m['id'])!=1 or m.get('date')!=day:
+                    review+=1;continue
+                state=m.get('status')
+                if state not in ('scheduled','live','completed','postponed','cancelled','abandoned','unconfirmed'):state='unknown'
+                states[state]=states.get(state,0)+1
+                start=H['F']['instant'](m.get('start'))
+                if start and start.astimezone(TZ).date().isoformat()==day:
+                    known+=1
+                    if state=='scheduled' and start<stamp:past+=1
+            at=H['F']['instant'](board.get('attemptedAt'))
+            row.update(fixtureRows=len(matches),indexReconciled=len(matches)==indexed if indexed is not None else None,
+                       statusCounts=dict(sorted(states.items())),identityReviewRows=review,
+                       knownKickoffRows=known,pastScheduledRows=past,
+                       attemptAt=at.isoformat() if at and at<=stamp else None,
+                       attemptAgeMinutes=round((stamp-at).total_seconds()/60,1) if at and at<=stamp else None)
+        result.append(row)
+    return {'scope':'retained_daily_fixture_archive_not_worldwide_coverage','days':result}
+
 def audit(dist,stamp,days=None):
     today=stamp.astimezone(TZ).date()
     if days is None:
@@ -81,7 +123,7 @@ def audit(dist,stamp,days=None):
     return {'scope':'retained_canonical_completed_results','checkedAt':stamp.isoformat(),
             'measuredDays':len(measured),'requestedDays':len(rows),
             'completedRows':n if measured else None,'completeRows':c if measured else None,
-            'completePct':round(100*c/n,2) if n else None,'providerPriority':provider_priority(measured),'betaBoardBlockers':beta_board_blockers(dist,stamp,days),'days':rows}
+            'completePct':round(100*c/n,2) if n else None,'providerPriority':provider_priority(measured),'betaBoardBlockers':beta_board_blockers(dist,stamp,days),'fixtureCalendar':fixture_calendar(dist,stamp),'days':rows}
 
 if __name__=='__main__':
     print('BASKETBALL_CANONICAL_COVERAGE '+json.dumps(audit(ROOT/'dist',dt.datetime.now(dt.timezone.utc)),ensure_ascii=True))

@@ -166,6 +166,35 @@ class SourceBoard(unittest.TestCase):
    board['sources'].append(copy.deepcopy(report))
    B['M']['save'](p,{'sports':{'basketball':board}})
    self.assertEqual(check(d,STAMP,[DAY])['days'][0]['status'],'ambiguous_board_attempt')
+ def test_daily_fixture_calendar_reconciliation(self):
+  mod=runpy.run_path(str(ROOT/'scripts/audit-basketball-canonical-coverage.py'))
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp)/'dist';p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   start=STAMP.astimezone(mod['TZ']).replace(hour=0,minute=0,second=0,microsecond=0)
+   now=start+dt.timedelta(hours=12);day=start.date().isoformat()
+   p=p.with_name(day+'.json.gz')
+   def row(mid,status,kickoff):
+    return {'id':mid,'date':day,'status':status,'start':kickoff.isoformat() if kickoff else None}
+   rows=[row('past','scheduled',start),row('future','scheduled',now+dt.timedelta(hours=1)),
+         row('final','completed',start),row('live','live',start),row('unknown','scheduled',None),
+         row('duplicate','scheduled',start),row('duplicate','completed',start)]
+   B['M']['save'](p,{'sport':'basketball','date':day,'attemptedAt':(now-dt.timedelta(minutes=30)).isoformat(),'matches':rows})
+   idx=d/'sports-daily'/'index.json'
+   B['M']['save'](idx,{'sports':{'basketball':{'dates':{day:{'matches':7}}}}})
+   before=p.read_bytes();index_before=idx.read_bytes()
+   out=mod['fixture_calendar'](d,now,[day,(start.date()+dt.timedelta(days=1)).isoformat()])['days']
+   self.assertEqual(out[0]['fixtureRows'],7)
+   self.assertTrue(out[0]['indexReconciled'])
+   self.assertEqual(out[0]['statusCounts'],{'completed':1,'live':1,'scheduled':3})
+   self.assertEqual(out[0]['identityReviewRows'],2)
+   self.assertEqual(out[0]['knownKickoffRows'],4)
+   self.assertEqual(out[0]['pastScheduledRows'],1)
+   self.assertEqual(out[0]['attemptAgeMinutes'],30)
+   self.assertIsNone(out[1]['fixtureRows'])
+   self.assertIsNone(out[1]['indexReconciled'])
+   self.assertEqual(p.read_bytes(),before);self.assertEqual(idx.read_bytes(),index_before)
+   B['M']['save'](idx,{'sports':{'basketball':{'dates':{day:{'matches':6}}}}})
+   self.assertFalse(mod['fixture_calendar'](d,now,[day])['days'][0]['indexReconciled'])
  def test_actual_canonical_coverage_audit(self):
   audit=runpy.run_path(str(ROOT/'scripts/audit-basketball-canonical-coverage.py'))['audit']
   with tempfile.TemporaryDirectory() as tmp:
