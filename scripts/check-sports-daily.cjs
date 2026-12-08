@@ -22,7 +22,7 @@ for(const sport of ['football','basketball','volleyball','badminton']){
  assert.equal((S.table(rows,sport).match(/<td /g)||[]).length,2*compactHeaders.length);
  const get=h=>cells[headers.indexOf(h)];
  if(sport!=='badminton'){
-   assert(get('ชนะ ทีมA').includes('6 (60%)'));assert(get('ชนะ ทีมB').includes('0 (0%)'));assert(get('เสมอ ทีมB').includes(sport==='volleyball'?'ไม่เกี่ยวข้อง':'1 (25%)'));
+   assert(get('ชนะ ทีมA').includes('6 (60%)'));assert(get('ชนะ ทีมB').includes('0 (0%)'));if(sport==='basketball'){assert(get('Win % ทีมB').includes('ยังไม่มีอัตราชนะ'));assert(!headers.includes('เสมอ ทีมB'));}else assert(get('เสมอ ทีมB').includes(sport==='volleyball'?'ไม่เกี่ยวข้อง':'1 (25%)'));
    assert(get('อันดับในลีก/ทัวร์นาเมนต์ก่อน ทีม B').includes('#4'));assert(!get('อันดับในลีกปัจจุบัน ทีม B').includes('#4'));
  }
  assert.equal(headers.filter(h=>h.startsWith('AI')).length,1);
@@ -590,4 +590,27 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
   assert(S.volleyballLeagueCoverageHtml(invalid,day).includes('ยังตรวจสอบความสอดคล้องไม่ได้'));
  }
  console.log('PASS volleyball league coverage UI date, totals, escaping and active scope');
+}
+
+{
+ const base={...rows[0],status:'scheduled',standings:[{wins:6,losses:4,played:10,source:'https://example.com/table'},null],form:{records:[[20,0,1],[0,0,5]]},prices:[1.5,2.5],priceInfo:{checkedAt:'2026-12-08T13:00:00Z'}};
+ const headers=S.columns('basketball'),cells=S.rowCells(base,'basketball'),cell=h=>cells[headers.indexOf(h)];
+ assert(cell('Win % ทีมA').includes('60.00%')&&cell('Win % ทีมA').includes('ตารางฤดูกาล'));
+ assert(cell('Win % ทีมB').includes('0.00%')&&cell('Win % ทีมB').includes('คลังก่อนวันแข่ง'));
+ assert(!headers.includes('เสมอ ทีมA'));
+ for(const standing of [{wins:6},{wins:6,losses:4,played:11},{wins:6,draws:1,losses:4},{wins:0,losses:0},{wins:true,losses:4}]){
+  const invalid={...base,standings:[standing,null]};
+  assert(S.rowCells(invalid,'basketball')[headers.indexOf('Win % ทีมA')].includes('ยังไม่มีอัตราชนะ'));
+  assert(S.dailyMissingColumns([invalid],'basketball').find(f=>f.name==='Win % A').missing===1);
+ }
+ const now=Date.parse('2026-12-08T13:30:00Z'),field=(m,name)=>S.dailyMissingColumns([m],'basketball',now).find(f=>f.name===name);
+ assert(field(base,'Win % A').missing===0&&field(base,'Win % B').missing===0);
+ assert(field(base,'ราคา A ตรวจภายใน 1 ชม.').missing===0);
+ assert(field({...base,priceInfo:{checkedAt:'2026-12-08T12:00:00Z'}},'ราคา A ตรวจภายใน 1 ชม.').missing===1);
+ assert(field({...base,priceInfo:{checkedAt:'2026-12-08T13:00:00Z',phase:'close'}},'ราคา B ตรวจภายใน 1 ชม.').missing===1);
+ assert(field({...base,priceInfo:{checkedAt:'2026-12-08T14:00:00Z'}},'ราคา B ตรวจภายใน 1 ชม.').missing===1);
+ assert(!field({...base,status:'completed'},'ราคา A ตรวจภายใน 1 ชม.'));
+ assert(!S.dailyMissingColumns([base],'basketball').some(f=>f.name==='เสมอ A'));
+ assert(S.dailyMissingColumns([base],'football').some(f=>f.name==='เสมอ A'));
+ console.log('PASS basketball Win % display and column coverage use coherent season or archive W/L, and recent recorded prices are separate from historical prices');
 }
