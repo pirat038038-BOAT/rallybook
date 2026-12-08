@@ -1,0 +1,19 @@
+name: Football V9.16 round recovery
+on:
+  pull_request:
+    paths:
+      - 'scripts/football-data-free-recovery.py'
+      - 'scripts/check-football-v916-round.py'
+      - 'dist/sports-daily.js'
+      - '.github/workflows/football-v916-round.yml'
+permissions:
+  contents: read
+jobs:
+  offline-round-recovery:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/check-football-v916-round.py
