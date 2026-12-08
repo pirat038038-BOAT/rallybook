@@ -1,6 +1,6 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const elements={'section-select':{value:'history'},'daily-range':{textContent:''}};
-const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={verifiedStatus,linkPlayer,age,rank,filterRows,levelMatches,dailyLevel,dailyLevelSummary,tournamentGroups,tournamentListHTML,tournamentSearch,tournamentTotals,tournamentSelection,unpack,refreshDailyAssets,supplementalTennisRow,supplementalTennisCells};window.addEventListener('rallybook:view'");
+const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={verifiedStatus,linkPlayer,age,rank,filterRows,levelMatches,dailyLevel,dailyLevelSummary,tournamentGroups,tournamentListHTML,tournamentSearch,tournamentTotals,tournamentSelection,unpack,refreshDailyAssets,supplementalTennisRow,supplementalTennisCells,table};window.addEventListener('rallybook:view'");
 const context={window:{addEventListener(){}},document:{hidden:false,getElementById:id=>elements[id]},location:{search:''},URLSearchParams,Intl,Date,Response,Blob,TextDecoder,Uint8Array,DecompressionStream,setInterval(){},RallybookPlayerLinks:{resolve:(g,y,id)=>id===42?{id}:null},fetch:async()=>{throw Error('offline')}};
 vm.createContext(context);vm.runInContext(source,context);
 const api=context.window.dailyTest;
@@ -109,4 +109,25 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  const groups=X.tournamentGroups(rows);assert.equal(groups.length,1);assert.equal(groups[0].matches,6);for(const [,,key] of types)assert.equal(groups[0].types[key],1);
  const html=X.tournamentListHTML(groups,null);for(const label of ['หญิงเดี่ยว','ชายเดี่ยว','หญิงคู่','ชายคู่','คู่ผสม','ยังไม่ยืนยันประเภท'])assert(html.includes(label));
  console.log('PASS: competition types and mixed-format count reconciliation');
+}
+
+{
+ const headers=['วัน / เวลาไทย','รายการ / ประเทศ / ระดับ','ประเภท / รอบ','เงินรางวัลรวม','พื้นสนามแข่งขัน','ผู้เล่น / ทีม A','อันดับ A','ผู้เล่น / ทีม B','อันดับ B','ราคา A','ราคา B','สถานะ / ผล','สกอร์รายเซต (A–B)','AI วิเคราะห์','รายละเอียด / ที่มา'];
+ const head=html=>[...html.matchAll(/<th scope="col">([^<]*)<\/th>/g)].map(m=>m[1]);
+ const cells=html=>[...html.matchAll(/<td(?:\s[^>]*)?>([\s\S]*?)<\/td>/g)].map(m=>m[1]);
+ const supplement=api.table([mo]);
+ assert.deepEqual(head(supplement),headers);
+ const sc=cells(supplement);
+ assert.equal(sc.length,15);assert.equal(sc[4],'ยังไม่ยืนยัน');assert(sc[5].includes('Player &lt;A&gt;'));assert(sc[7].includes('Player B'));
+ context.mensTournamentPrizes={};
+ const regular={id:'te-123',date:'2026-12-08',time:'10:00',sourceDate:'2026-12-08',event:{title:'Test Open',gender:'men',level:'ATP 250',surface:'HARD',venue:'I',url:'https://example.test/open'},discipline:'singles',status:'scheduled',round:'1R',a:{id:1,name:'Alpha Player',gender:'men',url:'https://example.test/alpha'},b:{id:2,name:'Bravo Player',gender:'men',url:'https://example.test/bravo'},ranks:[31,47],ages:[24,25],prices:[1.8,null],score:'',winner:null};
+ const html=api.table([regular]),rc=cells(html);
+ assert.deepEqual(head(html),headers);assert.equal(rc.length,15);
+ assert(rc[4].includes('ฮาร์ดคอร์ต')&&rc[4].includes('ในร่ม'));
+ assert(rc[5].includes('Alpha Player'));assert(rc[6].includes('#31'));assert(rc[7].includes('Bravo Player'));assert(rc[8].includes('#47'));assert(rc[9].includes('1.80'));assert(rc[10].includes('ยังไม่มีราคายืนยัน'));
+ const rev=cells(api.table([regular],2));assert(rev[4].includes('ฮาร์ดคอร์ต'));assert(rev[5].includes('Bravo Player'));assert(rev[6].includes('#47'));assert(rev[7].includes('Alpha Player'));assert(rev[10].includes('1.80'));
+ const root=require('path').join(__dirname,'../dist');
+ for(const css of ['style.css','hub.css'])assert(fs.readFileSync(require('path').join(root,css),'utf8').includes('.daily-compact-table td:nth-child(6)'));
+ assert(fs.readFileSync(require('path').join(root,'mobile-tools.js'),'utf8').includes('?[4,7,9,14]'));
+ console.log('PASS: surface before A for canonical and supplemental rows, reversed player view, unchanged odds and responsive column positions');
 }
