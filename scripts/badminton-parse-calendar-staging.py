@@ -59,12 +59,19 @@ def ingest(db,payload,year,observed,now=None):
     finally:
         conn.close()
 
-def archive_health(db,year,now=None):
+def archive_health(db,year,now=None,*,target_date=None,days=7):
     """Read aggregate candidate counts without creating or updating the archive."""
     now=now or dt.datetime.now(UTC)
     if now.tzinfo is None or type(year) is not int or not 1900<=year<=now.year+1:
         raise ValueError('invalid_health_scope')
     today=now.astimezone(dt.timezone(dt.timedelta(hours=7))).date().isoformat()
+    if target_date is None:
+        target_date=dt.date.fromisoformat(today)
+    if type(target_date) is not dt.date or type(days) is not int or not 1<=days<=31:
+        raise ValueError('invalid_planning_window')
+    if not 1900<=target_date.year<=now.year+1:
+        raise ValueError('invalid_target_date')
+    dates=[(target_date+dt.timedelta(days=i)).isoformat() for i in range(days)]
     db=pathlib.Path(db).resolve()
     conn=sqlite3.connect(db.as_uri()+'?mode=ro',uri=True,timeout=10,isolation_level=None)
     try:
@@ -75,7 +82,10 @@ def archive_health(db,year,now=None):
                     asOfBangkokDate=today,snapshotCount=snapshots,totalCandidateRows=history[0],
                     distinctSourceTournamentIds=history[1],latestObservation=None,previousObservation=None,
                     requestsAttempted=0,publicationEnabled=False,officialDataImported=False,
-                    worldwideCoveragePct=None,confirmedFixtures=None)
+                    worldwideCoveragePct=None,confirmedFixtures=None,
+                    dailyTournamentCandidates=dict(sourceSeason=year,windowStart=dates[0],
+                        windowEnd=dates[-1],snapshotObservedAt=None,
+                        unknownDateRows=None,days=[dict(date=d,candidateTournaments=None) for d in dates]))
         boards=conn.execute('SELECT observed_at,complete,received FROM calendar_snapshots WHERE year=? ORDER BY observed_at DESC LIMIT 2',(year,)).fetchall()
         if not boards:
             return report
@@ -92,6 +102,10 @@ def archive_health(db,year,now=None):
             dateRangeIncludesToday=sum(r[3]<=today<=r[4] for r in full),
             dateRangeFuture=sum(r[3]>today for r in full),
             historicalIdsAbsentFromLatest=history[1]-len(current)))
+        report['dailyTournamentCandidates'].update(snapshotObservedAt=stamp,
+            unknownDateRows=len(rows)-len(full),
+            days=[dict(date=d,candidateTournaments=sum(r[3]<=d<=r[4] for r in full))
+                  for d in dates])
         if len(boards)==2:
             previous=boards[1][0]
             old={r[0]:r[1:] for r in conn.execute('SELECT tournament_id,tournament_code,name,start_date,end_date FROM calendar_candidates WHERE year=? AND observed_at=?',(year,previous))}
@@ -142,6 +156,14 @@ def self_test():
         assert ingest(db,board([past,active,future]),2026,third,third)['inserted']==3
         counts=archive_health(db,2026,third)['latestObservation']
         assert (counts['dateRangePast'],counts['dateRangeIncludesToday'],counts['dateRangeFuture'])==(1,1,1)
+        plan=archive_health(db,2026,third,target_date=dt.date(2026,12,10),days=4)['dailyTournamentCandidates']
+        assert [d['candidateTournaments'] for d in plan['days']]==[1,2,2,0]
+        assert plan['unknownDateRows']==0 and plan['snapshotObservedAt']==third.isoformat()
+        missing=archive_health(db,2025,third)['dailyTournamentCandidates']
+        assert all(d['candidateTournaments'] is None for d in missing['days'])
+        try: archive_health(db,2026,third,days=32)
+        except ValueError: pass
+        else: raise AssertionError('planning window must be bounded')
         with sqlite3.connect(db) as conn:
             assert conn.execute('SELECT COUNT(*) FROM calendar_candidates').fetchone()[0]==6
             assert conn.execute('SELECT end_date FROM calendar_candidates WHERE tournament_id=1 AND observed_at=?',(now.isoformat(),)).fetchone()[0]=='2026-12-05'
@@ -154,6 +176,8 @@ def main():
     p.add_argument('--db',required=True)
     p.add_argument('--year',required=True,type=int)
     p.add_argument('--observed-at')
+    p.add_argument('--target-date',type=dt.date.fromisoformat,help='Health-only planning start date, Bangkok')
+    p.add_argument('--days',type=int,help='Health-only planning window, 1 to 31 days')
     p.add_argument('--authorized-private-use',action='store_true',required=True)
     a=p.parse_args()
     try:
@@ -161,8 +185,10 @@ def main():
         if a.health:
             if a.input is not None or a.observed_at is not None:
                 p.error('health must be separate from staging')
-            print(json.dumps(archive_health(db,a.year),sort_keys=True))
+            print(json.dumps(archive_health(db,a.year,target_date=a.target_date,days=7 if a.days is None else a.days),sort_keys=True))
             return 0
+        if a.target_date is not None or a.days is not None:
+            p.error('planning options require --health')
         if a.input is None or a.observed_at is None:
             p.error('staging requires --input and --observed-at')
         source=private_path(a.input)
