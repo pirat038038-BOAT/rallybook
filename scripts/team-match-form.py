@@ -105,6 +105,47 @@ def basketball_previous_from_standings(row,previous):
         result.append(dict(rank=ranks[0][0],scope=ranks[0][1],season=table['season'],source=table['source'],basis='verified_current_espn_team_pair'))
     return result
 
+def volleyball_previous_from_standings(row,previous):
+    """Read the closed NCAA season using an already verified current pair."""
+    empty=[None,None]
+    if row.get('sourceConflicts') or row.get('discipline')!='teams':return empty
+    scope={'NCAA หญิง':('womens-college-volleyball','women'),
+           'NCAA ชาย':('mens-college-volleyball','men'),
+           "Women's NCAA Volleyball":('womens-college-volleyball','women'),
+           "Men's NCAA Volleyball":('mens-college-volleyball','men')}.get(row.get('competition'))
+    if not scope or row.get('gender')!=scope[1]:return empty
+    sides=row.get('standings')
+    if not isinstance(sides,list) or len(sides)!=2 or not all(isinstance(s,dict) for s in sides):return empty
+    try:day=dt.date.fromisoformat(row['date'])
+    except (KeyError,ValueError,TypeError):return empty
+    year=day.year;feed='volleyball/'+scope[0]
+    url=f'https://site.api.espn.com/apis/v2/sports/{feed}/standings?season={year}&groups=50&limit=1000'
+    def norm(v):
+        return ''.join(c for c in v.casefold() if c.isalnum()) if isinstance(v,str) else ''
+    ids=[]
+    for s,name in zip(sides,(row.get('a'),row.get('b'))):
+        if s.get('provider')!='ESPN' or s.get('source')!=url or s.get('seasonYear')!=year or s.get('gender')!=scope[1] or s.get('basis')!='latest_verified_table' or not s.get('scope'):return empty
+        tid=s.get('teamId')
+        if not isinstance(tid,str) or not re.fullmatch(r'[1-9][0-9]*',tid):return empty
+        aliases=s.get('aliases') if isinstance(s.get('aliases'),list) else []
+        if not norm(name) or norm(name) not in {norm(v) for v in [s.get('name'),*aliases]}:return empty
+        ids.append(tid)
+    if ids[0]==ids[1]:return empty
+    table=previous.get(f'ESPN|{feed}|{year}')
+    if not isinstance(table,dict) or table.get('currentSeason') or table.get('source')!=url.replace(f'season={year}&',f'season={year-1}&'):return empty
+    try:
+        end=dt.date.fromisoformat(table['end'][:10]);at=dt.datetime.fromisoformat(table['checkedAt'].replace('Z','+00:00'))
+        if end>=day or end.year!=year-1 or at.tzinfo is None or at.date()<=end:return empty
+    except (KeyError,TypeError,ValueError,AttributeError):return empty
+    if not isinstance(table.get('teams'),dict) or not isinstance(table.get('season'),str) or previous_season_years(table['season'])!=(year-1,year-1):return empty
+    result=[]
+    for tid in ids:
+        ranks=table['teams'].get(tid,[])
+        if not isinstance(ranks,list) or len(ranks)!=1 or not isinstance(ranks[0],list) or len(ranks[0])!=2 or type(ranks[0][0]) is not int or ranks[0][0]<1 or not isinstance(ranks[0][1],str) or not ranks[0][1].strip():
+            result.append(None);continue
+        result.append(dict(rank=ranks[0][0],scope=ranks[0][1],season=table['season'],source=table['source'],basis='verified_current_espn_volleyball_team_pair'))
+    return result
+
 def previous_ranks(row, previous):
     result = [None, None]
     options = [[], []]
@@ -139,6 +180,10 @@ def previous_ranks(row, previous):
                 result[side]=next((r for r in ranks if 'site.api.espn.com/' in r['source']),ranks[0])
         elif football and not ranks:
             result[side]=domestic_previous_rank(contexts,previous,side,row['date'])
+    if '-volleyball-' in str(row.get('id','')):
+        fallback=volleyball_previous_from_standings(row,previous)
+        for side in range(2):
+            if not options[side] and result[side] is None:result[side]=fallback[side]
     if '-basketball-' in str(row.get('id','')):
         fallback=basketball_previous_from_standings(row,previous)
         for side in range(2):
