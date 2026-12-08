@@ -144,6 +144,28 @@ def ingest_exports(today,folder=EXPORTS,store=STORE,*,limit=100):
    write_atomic(store,doc);restored=True
   except (OSError,ValueError,TypeError,KeyError,AttributeError):
    return [],{'status':'failed','files':0,'acceptedFiles':0,'rejected':[{'file':store.name,'reason':'Stored ranking archive invalid: '+type(e).__name__}],'newObservations':0,'storedObservations':None,'backupStatus':'unavailable','backupRestored':False}
+ # Ranking history is append-only. A syntactically valid primary may still
+ # have lost observations. Compare with a verified generation before
+ # publishing or rotating it. Never overwrite conflicting evidence.
+ integrity='restored_archive' if restored else 'no_verified_backup'
+ recovered=0
+ if not restored:
+  try:prior,prior_generation=recover_backup(store,today)
+  except (OSError,ValueError,TypeError,KeyError,AttributeError):prior=None
+  if prior is not None:
+   try:
+    merged=combine(rows+prior)
+    if verified_backup_rows(merged,today)!=merged:raise ValueError('Noncanonical merged archive')
+   except (ValueError,TypeError,KeyError,AttributeError):
+    return [],{'status':'failed','files':0,'acceptedFiles':0,'rejected':[{'file':store.name,'reason':'Ranking archive conflicts with verified backup'}],'newObservations':0,'storedObservations':None,'backupStatus':'retained','backupRestored':False,'integrityStatus':'conflict'}
+   integrity='consistent'
+   if merged!=rows:
+    recovered=len(merged)-len(rows)
+    try:write_atomic(store,{'rows':merged,'inboxReceipts':{}})
+    except OSError:
+     return [],{'status':'failed','files':0,'acceptedFiles':0,'rejected':[{'file':store.name,'reason':'Could not restore compatible ranking history'}],'newObservations':0,'storedObservations':None,'backupStatus':'retained','backupRestored':False,'integrityStatus':'write_failed'}
+    rows=merged;doc={'rows':rows,'inboxReceipts':{}}
+    restored=True;generation=prior_generation;integrity='restored_history'
  # Receipts are disposable scheduling metadata, not ranking observations.
  # A malformed receipt must not erase an otherwise readable archive.
  old=doc.get('inboxReceipts',{})
@@ -156,7 +178,7 @@ def ingest_exports(today,folder=EXPORTS,store=STORE,*,limit=100):
   old={};repaired=True
  existing=rows
  report={'status':'not_configured','files':0,'acceptedFiles':0,'rejected':[],'newObservations':0,'storedObservations':len(rows),
-  'checkedFiles':0,'unchangedFiles':0,'pendingNewFiles':0,'deferredRecheckFiles':0,'mode':'incremental_inbox','receiptReset':repaired,'backupRestored':restored,'backupGeneration':generation}
+  'checkedFiles':0,'unchangedFiles':0,'pendingNewFiles':0,'deferredRecheckFiles':0,'mode':'incremental_inbox','receiptReset':repaired,'backupRestored':restored,'backupGeneration':generation,'integrityStatus':integrity,'recoveredObservations':recovered}
  files=sorted(folder.glob('*.json')) if folder.exists() else []
  report['files']=len(files)
  if not files and not repaired:
