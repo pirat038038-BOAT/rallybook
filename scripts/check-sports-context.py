@@ -134,7 +134,12 @@ for partial in (no_rank,no_record):
  aliased={**direct,'provider':'Scores24','sourceContexts':[]}
  cached['tables'][key]['rows']=[{**partial,'aliases':['Alpha Club']},{**b,'aliases':['Beta Club']}]
  assert C['apply'](copy.deepcopy(aliased),copy.deepcopy(cached),'basketball')['standings'][0]==full
-print('PASS: same-scope partial basketball standings refresh preserves verified rank and W/L')
+# A malformed retained table must not crash or manufacture a rank-check timestamp.
+malformed={'tables':{key:{**table,'leagueName':'NBA','rows':[full,b]}}}
+checked=C['apply'](copy.deepcopy(direct),copy.deepcopy(malformed),'basketball')
+assert checked['rankChecks']==[None,None]
+assert checked['standings'][0]==full
+print('PASS: same-scope partial basketball standings refresh preserves verified rank and W/L; incomplete table check metadata handled')
 
 # Actual retained-data replay, without requests or writes.
 import datetime as dt
