@@ -240,6 +240,44 @@ class SourceBoard(unittest.TestCase):
    B['M']['save'](p,conflict);before=p.read_bytes()
    self.assertEqual(B['publish'](d,[],DAY,later)['retainedRecovery']['changedFixtures'],0)
    self.assertEqual(p.read_bytes(),before)
+ def test_conflicting_successive_finals_defer_enrichment(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp);p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   path=d/'basketball-api'/(DAY+'.json.gz')
+   g=G['game']();g['teams']['home']['id']=1;g['teams']['away']['id']=2
+   old=B['snapshot']([g],[],DAY,STAMP)
+   later=STAMP+dt.timedelta(hours=1)
+   changed_score=copy.deepcopy(g);changed_score['scores']['home'].update(quarter_1=21,total=81)
+   changed_parts=copy.deepcopy(g);changed_parts['scores']['home'].update(quarter_1=21,quarter_2=19)
+   regression=copy.deepcopy(g);regression['status']['short']='NS'
+   changed_team=copy.deepcopy(g);changed_team['teams']['home']['id']=3
+   for fresh,reason in ((changed_score,'final_total_changed'),(changed_parts,'verified_breakdown_changed'),(regression,'final_lifecycle_regression'),(changed_team,'source_identity_changed')):
+    B['M']['save'](path,old);B['M']['save'](p,G['board']())
+    before=p.read_bytes()
+    out=B['publish'](d,[fresh],DAY,later)
+    self.assertTrue(out['saved'])
+    self.assertEqual(out['observationConflicts']['counts'],{reason:1})
+    self.assertEqual(out['observationConflicts']['blockedSourceIds'],['10'])
+    self.assertTrue(out['observationConflicts']['countsReconciled'])
+    self.assertEqual(out['retainedRecovery']['changedFixtures'],0)
+    self.assertEqual(p.read_bytes(),before)
+   # Missing periods are not contradictory evidence. The verified prior
+   # observation can still supply its missing detail on the same run.
+   incomplete=copy.deepcopy(g)
+   for side in ('home','away'):
+    incomplete['scores'][side]['quarter_1']=None
+   B['M']['save'](path,old);B['M']['save'](p,G['board']())
+   out=B['publish'](d,[incomplete],DAY,later)
+   self.assertEqual(out['observationConflicts']['blockedCount'],0)
+   self.assertEqual(out['retainedRecovery']['changedFixtures'],1)
+   self.assertEqual(B['M']['read'](p,{})['matches'][0]['halfScores'],[[40,30],[40,30]])
+   # A prior newer snapshot cannot authorize fresh writes from an older run.
+   B['M']['save'](path,B['snapshot']([g],[],DAY,later));B['M']['save'](p,G['board']())
+   before=p.read_bytes()
+   out=B['publish'](d,[g],DAY,STAMP)
+   self.assertEqual(out['sourceSnapshotStatus'],'newer_snapshot_retained')
+   self.assertEqual(out['gameRecovery'],{})
+   self.assertEqual(p.read_bytes(),before)
  def test_result_completeness_monitor(self):
   base=G['board']()['matches'][0]
   full={**base,'periodScores':[['20']*4,['15']*4],'halfScores':[[40,30],[40,30]]}

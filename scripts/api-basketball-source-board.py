@@ -398,7 +398,50 @@ def mapping_diagnostics(matches,rows,day):
         counts[reason]+=1
     return {'canonicalRows':len(rows),'sourceRows':len(matches),'counts':dict(counts),'reviewOnly':True}
 
-def recover_retained_results(board,doc,now):
+def observation_conflicts(old,new,stamp):
+    """Compare verified retained finals with a new response without guessing.
+    A missing match or missing breakdown alone is not a contradiction.
+    The veto applies to enrichment in this run, not to source observations.
+    """
+    counts=Counter();examples=[];blocked=[]
+    def report():
+        return {'reviewOnly':True,'counts':dict(sorted(counts.items())),
+                'blockedSourceIds':sorted(blocked),'blockedCount':len(blocked),
+                'examples':examples[:30],'countsReconciled':sum(counts.values())==len(blocked)}
+    if not isinstance(old,dict) or old.get('provider')!='API-Basketball' or old.get('source')!=G['SOURCE'] or old.get('sourceOnly') is not True or old.get('date')!=new.get('date'):return report()
+    prior_stamp=F['instant'](old.get('checkedAt'))
+    if not prior_stamp or prior_stamp>stamp:return report()
+    before=old.get('matches')
+    if not isinstance(before,list) or any(not isinstance(f,dict) for f in before):return report()
+    ids=Counter(f.get('sourceMatchId') for f in before if isinstance(f.get('sourceMatchId'),str))
+    prior={f['sourceMatchId']:f for f in before if isinstance(f.get('sourceMatchId'),str) and ids[f['sourceMatchId']]==1}
+    for f in new['matches']:
+        sid=f['sourceMatchId'];p=prior.get(sid)
+        if not p or p.get('id')!='api-basketball-'+sid or p.get('date')!=new['date'] or p.get('provider')!='API-Basketball' or p.get('source')!=G['SOURCE'] or F['instant'](p.get('checkedAt'))!=prior_stamp:continue
+        old_total=F['final'](p);kickoff=F['instant'](p.get('start'))
+        if old_total is None or p.get('sourceStatus') not in ('FT','AOT') or p.get('scoreBasis')!='provider_reported' or not kickoff or kickoff>=prior_stamp:continue
+        if not all(type(p.get(k)) is int and p[k]>0 for k in ('aId','bId')) or p['aId']==p['bId']:continue
+        reason=None
+        if any(p.get(k)!=f.get(k) for k in ('aId','bId','leagueId','season')) or kickoff!=F['instant'](f.get('start')):
+            reason='source_identity_changed'
+        elif f.get('sourceStatus') in ('NS','Q1','Q2','Q3','Q4','HT','OT','BT','LIVE','POST','CANC','SUSP','ABD'):
+            reason='final_lifecycle_regression'
+        elif f.get('sourceStatus') in ('FT','AOT') and f.get('scoreBasis')=='provider_reported':
+            total=F['final'](f)
+            if total is not None and old_total!=total:reason='final_total_changed'
+            elif total is not None:
+                a=G['half_scores'](p['sourceStatus'],old_total,p.get('periodScores'))
+                b=G['half_scores'](f['sourceStatus'],total,f.get('periodScores'))
+                if a is not None and b is not None and p.get('periodScores')!=f.get('periodScores'):
+                    reason='verified_breakdown_changed'
+        if reason:
+            counts[reason]+=1;blocked.append(sid)
+            examples.append({'sourceId':sid,'reason':reason,'priorStatus':p.get('sourceStatus'),
+                             'currentStatus':f.get('sourceStatus'),'priorCheckedAt':p.get('checkedAt'),
+                             'currentCheckedAt':f.get('checkedAt')})
+    return report()
+
+def recover_retained_results(board,doc,now,blocked_source_ids=()):
     """Recover only independently corroborated missing result fields.
     Re-resolve the whole retained response; never trust stale canonical IDs
     or mark old observations as fresh. Caller controls persistence.
@@ -428,6 +471,7 @@ def recover_retained_results(board,doc,now):
     for sid,f in by_id.items():
         if f.get('sourceStatus') not in ('FT','AOT'):continue
         counts['finalSourceRows']+=1
+        if sid in blocked_source_ids:counts['observation_conflict_deferred']+=1;continue
         if f['leagueId']=='116':counts['ncaa_men_format_excluded']+=1;continue
         bound=links.get(sid)
         if not bound:counts['unmatched']+=1;continue
@@ -502,15 +546,17 @@ def publish(dist,games,day,stamp):
     decision=snapshot_write_decision(old if old_status=='ok' else {},doc,stamp)
     saved=decision in ('new_snapshot','replace_snapshot')
     if saved:M['save'](out,doc)
-    recovery=G['apply'](board,games,stamp) if rows else {}
+    conflicts=observation_conflicts(old if old_status=='ok' else {},doc,stamp)
+    blocked=set(conflicts['blockedSourceIds'])
+    recovery=G['apply'](board,games,stamp,blocked) if rows and decision!='newer_snapshot_retained' else {}
     # Fresh validated fields take precedence. A previous independent source
     # observation can fill still-missing fields when the canonical final is
     # now available, even if the newest provider response omits that match.
     # Preserve its original observation time and re-resolve the identity.
     retained_recovery={'status':'not_available','changedFixtures':0,'counts':{}}
     if input_status=='ok' and old_status=='ok':
-        retained_recovery=recover_retained_results(board,old,stamp)
+        retained_recovery=recover_retained_results(board,old,stamp,blocked)
     # A halves-only recovery must survive the next hourly refresh too.
     if any(recovery.get(k,0) for k in ('country','round','periodScores','halfScores')) or retained_recovery.get('changedFixtures',0):M['save'](p,board)
     completeness=result_completeness(rows,day) if input_status=='ok' else {'status':'canonical_unavailable','reviewOnly':True,'completePct':None}
-    return {'sourceCount':doc['sourceCount'],'normalized':len(doc['matches']),'matched':doc['counts'].get('matched',0),'reasons':doc['counts'],'saved':saved,'sourceSnapshotStatus':decision,'previousSourceInputStatus':old_status,'canonicalInputStatus':input_status,'gameRecovery':recovery,'retainedRecovery':retained_recovery,'resultCompleteness':completeness,'mappingDiagnostics':mapping_diagnostics(doc['matches'],rows,day) if input_status=='ok' else {'status':'canonical_unavailable','reviewOnly':True}}
+    return {'sourceCount':doc['sourceCount'],'normalized':len(doc['matches']),'matched':doc['counts'].get('matched',0),'reasons':doc['counts'],'saved':saved,'sourceSnapshotStatus':decision,'previousSourceInputStatus':old_status,'canonicalInputStatus':input_status,'gameRecovery':recovery,'retainedRecovery':retained_recovery,'observationConflicts':conflicts,'resultCompleteness':completeness,'mappingDiagnostics':mapping_diagnostics(doc['matches'],rows,day) if input_status=='ok' else {'status':'canonical_unavailable','reviewOnly':True}}
