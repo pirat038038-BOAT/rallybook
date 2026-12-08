@@ -92,6 +92,49 @@ def stage(db,payload,observed,now=None):
     finally:
         conn.close()
 
+def archive_health(db,now=None):
+    """Aggregate only, with separate observation dates per discipline."""
+    now=now or dt.datetime.now(UTC)
+    if now.tzinfo is None:
+        raise ValueError('timezone_required')
+    db=pathlib.Path(db).resolve()
+    conn=sqlite3.connect(db.as_uri()+'?mode=ro',uri=True,timeout=10,isolation_level=None)
+    try:
+        conn.execute('BEGIN')
+        snapshots=conn.execute('SELECT COUNT(*) FROM ranking_candidate_snapshots').fetchone()[0]
+        total=conn.execute('SELECT COUNT(*) FROM ranking_candidate_rows').fetchone()[0]
+        latest=conn.execute('SELECT MAX(observed_at) FROM ranking_candidate_snapshots').fetchone()[0]
+        groups={}
+        for discipline in DISCIPLINES:
+            dates=conn.execute('SELECT observed_at,COUNT(*) FROM ranking_candidate_rows WHERE discipline=? GROUP BY observed_at ORDER BY observed_at DESC LIMIT 2',(discipline,)).fetchall()
+            count=conn.execute('SELECT COUNT(DISTINCT source_player_id) FROM ranking_candidate_rows WHERE discipline=?',(discipline,)).fetchone()[0]
+            item=dict(distinctSourceIds=count,lastObservedAt=None,lastObservedRows=0,
+                      ageDays=None,missingFromLatestArchiveSnapshot=None,
+                      previousObservedAt=None,previousObservedRows=None,
+                      priorIdsAbsentFromLastObservation=None)
+            if dates:
+                stamp,n=dates[0]
+                age=(now-dt.datetime.fromisoformat(stamp)).total_seconds()/86400
+                item.update(lastObservedAt=stamp,lastObservedRows=n,ageDays=round(age,2) if age>=0 else None,
+                            missingFromLatestArchiveSnapshot=stamp!=latest)
+                if len(dates)==2:
+                    previous,pn=dates[1]
+                    absent=conn.execute(
+                        'SELECT COUNT(*) FROM ranking_candidate_rows p WHERE p.discipline=? AND p.observed_at=? '
+                        'AND NOT EXISTS (SELECT 1 FROM ranking_candidate_rows c WHERE c.discipline=p.discipline '
+                        'AND c.observed_at=? AND c.source_player_id=p.source_player_id)',
+                        (discipline,previous,stamp)).fetchone()[0]
+                    item.update(previousObservedAt=previous,previousObservedRows=pn,
+                                priorIdsAbsentFromLastObservation=absent)
+            groups[discipline]=item
+        return dict(status='private_archive_observed',checkedAt=now.astimezone(UTC).isoformat(),
+                    snapshotCount=snapshots,totalCandidateRows=total,latestArchiveObservation=latest,
+                    groups=groups,requestsAttempted=0,officialDataImported=False,
+                    publishedRankingWeekVerified=False,globalCoverageVerified=False,
+                    publicationEnabled=False)
+    finally:
+        conn.close()
+
 def private_path(value):
     path=pathlib.Path(value).expanduser().resolve()
     if path==ROOT or ROOT in path.parents:
@@ -104,6 +147,10 @@ def self_test():
     payload=dict(status='success',data={d:[row] for d in DISCIPLINES})
     with tempfile.TemporaryDirectory() as td:
         db=pathlib.Path(td)/'candidates.sqlite'
+        try: archive_health(db,now)
+        except sqlite3.Error: pass
+        else: raise AssertionError('missing archive must not be created')
+        assert not db.exists()
         report=stage(db,payload,now,now)
         assert report['inserted']==5 and not report['publishedRankingWeekVerified']
         assert 'Synthetic Athlete' not in json.dumps(report)
@@ -115,20 +162,41 @@ def self_test():
         dup=dict(status='success',data={'MS':[row,dict(row,rank='bad')]})
         assert stage(db,dup,later,later)['status']=='no_usable_candidates'
         assert candidate_rows(dict(status='success',data={'MS':[dict(row,discipline='WS')]}))[1]['MS']['rejected']==1
+        third=later+dt.timedelta(days=7)
+        different=dict(status='success',data={'MS':[dict(row,player_id='source-2')]})
+        assert stage(db,different,third,third)['inserted']==1
+        h=archive_health(db,third)
+        assert h['snapshotCount']==3 and h['totalCandidateRows']==7
+        assert h['groups']['MS']['priorIdsAbsentFromLastObservation']==1
+        assert h['groups']['MS']['distinctSourceIds']==2
+        assert h['groups']['MD']['missingFromLatestArchiveSnapshot']
+        assert h['groups']['MD']['ageDays']==14
+        assert h['groups']['MD']['priorIdsAbsentFromLastObservation'] is None
+        assert 'Synthetic Athlete' not in json.dumps(h) and 'source-1' not in json.dumps(h)
+        assert not h['globalCoverageVerified']
         with sqlite3.connect(db) as conn:
-            assert conn.execute('SELECT COUNT(*) FROM ranking_candidate_rows').fetchone()[0]==6
+            assert conn.execute('SELECT COUNT(*) FROM ranking_candidate_rows').fetchone()[0]==7
             assert conn.execute('SELECT COUNT(*) FROM ranking_candidate_rows WHERE discipline=?',('MD',)).fetchone()[0]==1
     print('PASS: private candidate history, explicit disciplines, duplicate quarantine, no official publication')
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument('--input',required=True)
+    parser.add_argument('--input')
+    parser.add_argument('--health',action='store_true',help='Read aggregate archive status without modifying data')
     parser.add_argument('--db',required=True)
-    parser.add_argument('--observed-at',required=True)
+    parser.add_argument('--observed-at')
     parser.add_argument('--authorized-private-use',action='store_true',required=True)
     args=parser.parse_args()
     try:
-        src,db=private_path(args.input),private_path(args.db)
+        db=private_path(args.db)
+        if args.health:
+            if args.input is not None or args.observed_at is not None:
+                parser.error('health must be separate from staging')
+            print(json.dumps(archive_health(db),sort_keys=True))
+            return 0
+        if args.input is None or args.observed_at is None:
+            parser.error('staging requires --input and --observed-at')
+        src=private_path(args.input)
         if src==db or (db.exists() and src.samefile(db)):
             raise ValueError('distinct_paths_required')
         with src.open('rb') as f:
