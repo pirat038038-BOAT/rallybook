@@ -27,6 +27,15 @@ class Probe(unittest.TestCase):
   self.assertEqual(review([G],[{**ROW,'score':['81','70']}],DAY)['uniqueExactReviewCandidates'],0)
   self.assertEqual(review([G],[{**ROW,'periodScores':[['40','40'],['30','40']]}],DAY)['missingPeriodSides'],0)
   self.assertEqual(review([G],[{**ROW,'sourceConflicts':True}],DAY)['eligibleFinals'],0)
+ def test_local_demand(self):
+  self.assertEqual(M['record_review']([],[ROW],DAY)['missingRecordSides'],2)
+  self.assertEqual(M['record_review']([R],[{**ROW,'standings':[{'wins':7,'losses':3,'draws':1},None]}],DAY)['missingRecordSides'],2)
+  self.assertEqual(M['record_review']([],[{**ROW,'competition':'NCAA Men’s Basketball'}],DAY)['eligibleFixtures'],1)
+  for p in ([['40'],['30']],[['40','40'],['30','39']],[['40','40'],['30']],[[True,79],[30,40]]):
+   result=M['game_review']([G],[{**ROW,'periodScores':p}],DAY)
+   self.assertEqual(result['missingPeriodSides'],2,p)
+   self.assertEqual(result['uniqueExactReviewCandidates'],1,p)
+  self.assertEqual(M['game_review']([],[{**ROW,'periodScores':[['40','40'],['30','40']],'periodScoreConflict':True}],DAY)['missingPeriodSides'],2)
  def test_season(self):
   self.assertEqual(M['season_for'](dt.date(2026,6,30)),2026)
   self.assertEqual(M['season_for'](dt.date(2026,7,1)),2027)

@@ -3,12 +3,13 @@ One explicitly requested call per invocation, no retries, no stored credentials.
 Docs: https://api.collegebasketballdata.com/data-availability
 Terms: https://collegebasketballdata.com/terms
 """
-import argparse,collections,datetime as dt,gzip,json,os,pathlib,urllib.request,urllib.parse,urllib.error
+import argparse,collections,datetime as dt,gzip,json,os,pathlib,urllib.request,urllib.parse,urllib.error,runpy
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 TZ=ZoneInfo('Asia/Bangkok')
 BASE='https://api.collegebasketballdata.com'
 LIMIT=8*1024*1024
+VERIFIED_RECORD=runpy.run_path(str(ROOT/'scripts/sports-statistics.py'))['basketball_verified_record']
 
 def instant(value):
     try:
@@ -24,7 +25,7 @@ def count(v):
 
 def eligible(row,day):
     if not isinstance(row,dict) or row.get('date')!=day or row.get('gender')!='men' or row.get('sourceConflicts'):return False
-    if name(row.get('competition')) not in ('ncaa','ncaam','ncaa men','ncaa men\'s basketball','mens ncaa basketball','ncaa ชาย'):return False
+    if name(row.get('competition')) not in ('ncaa','ncaam','ncaa men','ncaa men\'s basketball','mens ncaa basketball','ncaa men’s basketball','men\'s ncaa basketball','men’s ncaa basketball','ncaa ชาย'):return False
     return row.get('country') in ('US','USA','United States','United States of America','สหรัฐอเมริกา')
 
 def unique(rows,field):
@@ -49,12 +50,7 @@ def record_review(rows,board,day):
         standings=standings if isinstance(standings,list) and len(standings)==2 else [None,None]
         for side,k in enumerate(('a','b')):
             old=standings[side]
-            if isinstance(old,dict):
-                view=old.get('views');overall=view.get('overall',{}) if isinstance(view,dict) else {}
-                overall=overall if isinstance(overall,dict) else {}
-                w,l=(overall.get(k) if overall.get(k) is not None else old.get(k) for k in ('wins','losses'))
-                p=overall.get('played',old.get('played'))
-                if count(w) and count(l) and w+l>0 and (p is None or count(p) and p==w+l):continue
+            if VERIFIED_RECORD(old):continue
             report['missingRecordSides']+=1
             options=groups.get(name(row.get(k)),[])
             if len(options)==1:report['uniqueNameReviewCandidates']+=1
@@ -85,7 +81,8 @@ def game_review(rows,board,day):
             score=list(map(int,score))
         except (TypeError,ValueError):continue
         p=row.get('periodScores')
-        if isinstance(p,list) and len(p)==2 and all(isinstance(s,list) and s for s in p):continue
+        # A nonempty score array alone does not prove complete periods.
+        if isinstance(p,list) and len(p)==2 and all(isinstance(v,list) and len(v)>=2 and all(type(n) in (int,str) and str(n).isdigit() for n in v) for v in p) and len(p[0])==len(p[1]) and [sum(map(int,v)) for v in p]==score and not row.get('periodScoreConflict'):continue
         report['missingPeriodSides']+=2
         options=groups.get((start,tuple(sorted(names))),[])
         if len(options)>1:report['ambiguousCandidates']+=1;continue
@@ -120,18 +117,24 @@ def main():
     p.add_argument('--day',required=True,type=dt.date.fromisoformat)
     p.add_argument('--mode',choices=('games','records'),required=True)
     p.add_argument('--request',action='store_true',help='explicitly allow one API request')
+    p.add_argument('--local-only',action='store_true',help='measure retained local board demand without API access')
     args=p.parse_args()
-    if not args.request:
+    if not args.request and not args.local_only:
         print(json.dumps({'status':'disabled','requests':0}));return
-    key=os.environ.get('CBBD_API_KEY','').strip()
-    if not key or any(c.isspace() for c in key):
-        print(json.dumps({'status':'missing_or_invalid_key','requests':0}));return
+    if args.request and args.local_only:p.error('choose local-only or request, not both')
     day=args.day.isoformat();path=ROOT/'dist/sports-daily/basketball'/(day+'.json.gz')
     try:
         doc=json.loads(gzip.decompress(path.read_bytes()))
         if doc.get('date')!=day or doc.get('sport')!='basketball' or not isinstance(doc.get('matches'),list):raise ValueError()
     except (OSError,ValueError,TypeError,AttributeError):
         print(json.dumps({'status':'missing_local_board','requests':0}));return
+    if args.local_only:
+        report={'status':'local_demand_only','requests':0,'date':day,'mode':args.mode,'reviewOnly':True}
+        report.update((record_review if args.mode=='records' else game_review)([],doc['matches'],day))
+        print(json.dumps(report,sort_keys=True));return
+    key=os.environ.get('CBBD_API_KEY','').strip()
+    if not key or any(c.isspace() for c in key):
+        print(json.dumps({'status':'missing_or_invalid_key','requests':0}));return
     rows,status=fetch(args.day,args.mode,key)
     report={'status':status,'requestsAttempted':1,'provider':'CBBD','mode':args.mode,'date':day,'reviewOnly':True}
     if rows is not None:
