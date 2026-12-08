@@ -1,0 +1,16 @@
+name: Volleyball native table gender regression
+on:
+  pull_request:
+    paths:
+      - 'scripts/sports-context.py'
+      - 'scripts/test-volleyball-table-gender.py'
+      - '.github/workflows/volleyball-table-gender.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/test-volleyball-table-gender.py
