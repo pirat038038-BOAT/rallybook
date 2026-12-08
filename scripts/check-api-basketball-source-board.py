@@ -507,6 +507,23 @@ class SourceBoard(unittest.TestCase):
    self.assertEqual(result['resultCompleteness']['completePct'],100.0)
    p.unlink()
    self.assertEqual(B['publish'](d,[],DAY,STAMP)['resultCompleteness']['status'],'canonical_unavailable')
+ def test_verified_multi_overtime_result_completeness(self):
+  base=G['board']()['matches'][0]
+  for league,competition,gender in [('nba','NBA','men'),('wnba','WNBA','women'),('womens-college-basketball',"NCAA Women's Basketball",'women')]:
+   source='https://www.espn.com/'+league+'/game/_/gameId/123'
+   row={**base,'id':'espn-basketball-123','competition':competition,'gender':gender,
+        'provider':'ESPN','source':source,'checkedAt':STAMP.isoformat(),'aId':'1','bId':'2',
+        'statusDetail':'Final/2OT','periodScores':[['20','20','20','20','10','9'],['20','20','20','20','10','7']],
+        'score':['99','97'],'winner':1,'halfScores':[[40,40],[40,40]],'fieldEvidence':{}}
+   row['sourceContexts']=[{'provider':'ESPN','feed':'basketball/'+league,'leagueSlug':league,'teamIds':['1','2'],'source':source}]
+   before=copy.deepcopy(row)
+   self.assertEqual(B['result_completeness']([row],DAY)['counts'],{'complete':1})
+   self.assertEqual(row,before)
+   self.assertEqual(B['result_completeness']([{**row,'halfScores':None}],DAY)['counts'],{'missing_halves':1})
+   self.assertEqual(B['result_completeness']([{**row,'halfScores':[[39,40],[41,40]]}],DAY)['counts'],{'conflict_review':1})
+   self.assertEqual(B['result_completeness']([{**row,'statusDetail':'Final/OT'}],DAY)['counts'],{'format_unverified':1})
+   self.assertEqual(B['result_completeness']([{**row,'sourceContexts':None}],DAY)['counts'],{'format_unverified':1})
+   self.assertEqual(B['result_completeness']([{**row,'periodScores':[['20','20','20','19','11','9'],['20','20','20','20','10','7']]}],DAY)['counts'],{'format_unverified':1})
  def test_basketball_coverage_history_actual_observations(self):
   history=runpy.run_path(str(ROOT/'scripts/report-basketball-recovery-health.py'))['coverage_history']
   summary={'days':[{'date':DAY,'canonicalStatus':'ok','completedRows':10,'completeRows':8}]}
