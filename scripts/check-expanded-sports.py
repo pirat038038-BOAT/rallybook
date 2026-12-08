@@ -141,3 +141,32 @@ assert report['periodEvidence']['completedRows']==2 and report['periodEvidence']
 assert report['periodEvidence']['verifiedQuarterRows']==0
 assert all(r['periodScores']==[[],[]] for r in rows)
 print('PASS: Betapilive basketball period evidence from existing board requests; unknown fields never become scores')
+
+
+# Preserve all current-day, future and other-sport slots while assigning
+# the existing recent basketball historical slots to measured period gaps.
+with tempfile.TemporaryDirectory() as tmp:
+ folder=pathlib.Path(tmp)
+ today=dt.date(2026,12,8);yesterday=today-dt.timedelta(days=1);older=today-dt.timedelta(days=2)
+ tomorrow=today+dt.timedelta(days=1)
+ def job(sport,day):return ('beta',sport,None,None,day)
+ jobs=[job('basketball',today),job('football',yesterday),job('basketball',yesterday),
+       job('volleyball',older),job('basketball',tomorrow),job('basketball',older),
+       ('scores24','basketball',None,None,older),job('badminton',older)]
+ def row(mid,day,**extra):
+  return {'id':mid,'provider':'Betapilive','date':day.isoformat(),'status':'completed',
+          'score':['100','90'],'winner':1,'periodScores':[[],[]],**extra}
+ def write(day,rows):
+  M['save'](folder/(day.isoformat()+'.json.gz'),{'sport':'basketball','date':day.isoformat(),'matches':rows})
+ priority=M['basketball_beta_history_priority']
+ write(yesterday,[row('one',yesterday)])
+ assert priority(jobs,today,folder)==jobs
+ write(older,[row('two',older),row('three',older),row('four',older,provider='ESPN'),
+              row('five',older,status='scheduled'),row('six',older,periodScoreConflict=True),
+              row('seven',older,periodScores=[['25']*4,['20','20','25','25']])])
+ expected=list(jobs);expected[2],expected[5]=expected[5],expected[2]
+ assert priority(jobs,today,folder)==expected
+ assert jobs[2][4]==yesterday and jobs[5][4]==older
+ write(older,[row('dup',older),row('dup',older),row('one',older)])
+ assert priority(jobs,today,folder)==jobs
+print('PASS: basketball history priority only reorders two existing measured historical slots; no extra requests or other-sport changes')
