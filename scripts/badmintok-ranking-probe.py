@@ -1,24 +1,34 @@
 """One-page aggregate-only reference diagnostic for Badmintok's dated top 50."""
 import argparse,datetime as dt,json,re,urllib.request,urllib.error
 from html.parser import HTMLParser
+from urllib.parse import urljoin,urlsplit
 SOURCE='https://badmintok.my/rankings'
 CAP=4_000_000
 CATS={"men's singles":'MS',"women's singles":'WS',"men's doubles":'MD',"women's doubles":'WD',"mixed doubles":'XD'}
 HEADINGS={'h1','h2','h3','h4','h5','h6'}
+def member_link(href):
+    # A ranking card link can be one member of a doubles pair. Never use it as a pair identity.
+    try:
+        u=urlsplit(urljoin(SOURCE,href or ''))
+        if u.scheme!='https' or u.hostname!='badmintok.my' or u.port or u.username or u.password or u.query or u.fragment:return None
+        if not re.fullmatch(r'/players?/[A-Za-z0-9][A-Za-z0-9_-]{0,119}/?',u.path):return None
+        return u.path.rstrip('/')
+    except (TypeError,ValueError):return None
+
 class ScopeError(ValueError):
     def __init__(self,reason,details):
         super().__init__(reason);self.reason=reason;self.details=details
 class Page(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.skip=0;self.heading=None;self.link=None;self.category=None;self.groups={};self.text=[];self.headingTag=None;self.headingCounts={};self.rankLinks=0
+        self.skip=0;self.heading=None;self.link=None;self.category=None;self.groups={};self.text=[];self.headingTag=None;self.headingCounts={};self.rankLinks=0;self.href=None
     def handle_starttag(self,tag,attrs):
         if tag in ('script','style','noscript'):self.skip+=1
         if self.skip:return
         if tag in HEADINGS:
             self.heading=[];self.headingTag=tag;self.category=None
             self.headingCounts[tag]=self.headingCounts.get(tag,0)+1
-        elif tag=='a' and self.category:self.link=[]
+        elif tag=='a' and self.category:self.link=[];self.href=dict(attrs).get('href')
     def handle_data(self,data):
         if self.skip:return
         self.text.append(data)
@@ -38,8 +48,8 @@ class Page(HTMLParser):
         elif tag=='a' and self.link is not None:
             value=' '.join(' '.join(self.link).split())
             if self.category and re.search(r'\bpts\b',value):
-                self.groups[self.category].append(value);self.rankLinks+=1
-            self.link=None
+                self.groups[self.category].append((value,self.href));self.rankLinks+=1
+            self.link=None;self.href=None
 def parse(html,today,*,private_rows=False):
     if len(html.encode())>CAP:raise ValueError('size_limit')
     p=Page();p.feed(html);p.close()
@@ -54,18 +64,29 @@ def parse(html,today,*,private_rows=False):
     if day>today:raise ValueError('future_date')
     categories={};private=[]
     for cat,rows in p.groups.items():
-        seen=set();rejected=0
-        for row in rows:
+        seen=set();rejected=0;links=[];accepted_rows=[]
+        for row,href in rows:
             m=re.fullmatch(r'([1-9][0-9]?)\s+.+?[A-Z]{3}\s*·\s*([0-9]{1,9}|[0-9]{1,3}(?:,[0-9]{3}){1,2})\s*pts\s*(?:[–—-]|[▲▼]\s*\d+)?',row)
             if not m or not 1<=int(m[1])<=50:rejected+=1;continue
             rank=int(m[1])
             if rank in seen:raise ValueError('duplicate_rank')
             seen.add(rank)
-            if private_rows:
-                private.append(dict(discipline=cat,displayedDate=day.isoformat(),referenceRank=rank,
+            key=member_link(href)
+            if key:links.append(key)
+            accepted_rows.append(dict(discipline=cat,displayedDate=day.isoformat(),referenceRank=rank,
                                     referencePoints=int(m[2].replace(',','')),sourceRowLabel=row,
-                                    bwfId=None,participantBindingVerified=False))
-        categories[cat]=dict(accepted=len(seen),rejected=rejected,displayedTop50Complete=seen==set(range(1,51)) and not rejected)
+                                    bwfId=None,participantBindingVerified=False,sourceMemberLinkCandidate=key,sourceParticipantKeyCandidate=None))
+        counts={k:links.count(k) for k in set(links)}
+        singles=cat in ('MS','WS')
+        unique=0
+        for r in accepted_rows:
+            k=r['sourceMemberLinkCandidate']
+            if singles and k and counts[k]==1:
+                r['sourceParticipantKeyCandidate']=k;unique+=1
+            if private_rows:private.append(r)
+        categories[cat]=dict(accepted=len(seen),rejected=rejected,displayedTop50Complete=seen==set(range(1,51)) and not rejected,
+                             sourceMemberLinkCandidates=len(links),uniqueSinglesParticipantCandidates=unique,
+                             pairIdentityVerified=False)
     result=dict(displayedDate=day.isoformat(),ageDays=(today-day).days,categories=categories,
                 accepted=sum(c['accepted'] for c in categories.values()),rejected=sum(c['rejected'] for c in categories.values()),targetPositions=250,scopeEvidence=details,allCategoriesObserved=set(p.groups)==set(CATS.values()))
     if private_rows:result['rows']=sorted(private,key=lambda r:(r['discipline'],r['referenceRank']))
@@ -107,6 +128,17 @@ def self_test():
         try:parse(bad,today)
         except ValueError:pass
         else:raise AssertionError('invalid evidence accepted')
+    linked=html.replace('/player/test','/player/123')
+    report=parse(linked,today,private_rows=True)
+    assert report['categories']['MS']['sourceMemberLinkCandidates']==50
+    assert report['categories']['MS']['uniqueSinglesParticipantCandidates']==0
+    assert report['categories']['XD']['uniqueSinglesParticipantCandidates']==0
+    assert all(r['sourceParticipantKeyCandidate'] is None for r in report['rows'])
+    unique_html=html.replace('/player/test','/player/first',1)
+    assert parse(unique_html,today)['categories']['MS']['uniqueSinglesParticipantCandidates']==1
+    assert member_link('https://external.invalid/player/1') is None
+    assert member_link('/player/1?token=secret') is None
+    assert '/player/first' not in json.dumps(parse(unique_html,today))
     print('PASS: five dated Top 50 scopes, duplicate/future guards, aggregate-only output')
 if __name__=='__main__':
     p=argparse.ArgumentParser();g=p.add_mutually_exclusive_group(required=True)
