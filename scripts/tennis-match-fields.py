@@ -1477,6 +1477,73 @@ def persistent_gap_audit(day, columns, previous, observed_at, snapshot_updated_a
             'items':items,'basis':'Consecutive retained observations within the same daily fixture date, not elapsed hours or successful provider fetches. Count increments only on a newer fixture snapshot. No assumed gap during missing reports.'}
 
 
+def gap_diagnostics(doc, report):
+    """Assign evidence-backed diagnostic lanes to missing eligible cells only."""
+    observations=collections.defaultdict(list)
+    for row in doc.get('matches',[]):
+        if isinstance(row,list) and len(row)>=16 and isinstance(row[0],str):
+            observations[row[0]].append(row)
+    def group_index(report_key,reason_key):
+        index=collections.defaultdict(set)
+        for g in report.get(report_key,{}).get('groups',[]):
+            for mid in g.get('matchIds',[]):
+                if isinstance(g.get(reason_key),str):index[mid].add(g[reason_key])
+        return index
+    prices=group_index('dailyPriceRecoveryQueue','reason')
+    metadata=group_index('metadataRecoveryQueue','lane')
+    rounds=group_index('roundRecoveryQueue','lane')
+    starts=collections.defaultdict(set)
+    for lane,items in report.get('missingStartReviewQueue',{}).get('matchesByLane',{}).items():
+        for item in items:starts[item.get('matchId')].add(lane)
+    def match_index(key):
+        index=collections.defaultdict(set)
+        for item in report.get(key,{}).get('matches',[]):
+            if isinstance(item.get('reason'),str):index[item.get('matchId')].add(item['reason'])
+        return index
+    ranks=match_index('matchRankGapAudit')
+    draws=match_index('competitionTypeGapAudit')
+    def reason(index,mid,fallback):
+        values=index.get(mid,set())
+        return next(iter(values)) if len(values)==1 else 'conflicting_diagnostic_evidence' if values else fallback
+    def classify(mid,field):
+        rows=observations.get(mid,[])
+        if not rows:return 'fixture_not_present'
+        if any(r!=rows[0] for r in rows):return 'conflicting_duplicate'
+        row=rows[0]
+        proof=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
+        if field in ('priceA','priceB'):return reason(prices,mid,'price_evidence_missing')
+        if field in ('prize','surface'):return reason(metadata,mid,'metadata_evidence_missing')
+        if field=='round':return reason(rounds,mid,'round_evidence_missing')
+        if field=='startTime':return reason(starts,mid,'start_time_unverified')
+        if field in ('rankA','rankB'):return reason(ranks,mid,'rank_evidence_missing')
+        if field=='competitionType':return reason(draws,mid,'draw_evidence_missing')
+        if field=='tournament' and proof.get('catalogueTournamentConflict'):return 'identity_conflict'
+        if field in ('winner','setScore'):return 'completed_result_evidence_missing'
+        if field in ('playerA','playerB'):return 'participant_evidence_missing'
+        if field in ('tournament','country','level'):return 'edition_evidence_missing'
+        if field=='status':return 'status_unverified'
+        return 'fixture_evidence_missing'
+    cells=set()
+    for item in report.get('columnRecoveryAudit',{}).get('remainingQueue',[]):
+        mid=item.get('matchId')
+        if isinstance(mid,str):
+            cells.update((mid,field) for field in item.get('columns',[]) if isinstance(field,str))
+    repeated={(r['matchId'],r['column']) for r in report.get('persistentGapAudit',{}).get('items',[]) if r.get('observations',0)>=2}
+    buckets={}
+    for mid,field in sorted(cells):
+        why=classify(mid,field)
+        key=(field,why)
+        g=buckets.setdefault(key,{'column':field,'reason':why,'matchIds':[],'repeatedFields':0})
+        g['matchIds'].append(mid);g['repeatedFields']+=int((mid,field) in repeated)
+    groups=sorted(buckets.values(),key=lambda g:(-len(g['matchIds']),g['column'],g['reason']))
+    by_reason=collections.Counter()
+    for g in groups:
+        g['missingFields']=len(g['matchIds']);by_reason[g['reason']]+=g['missingFields']
+    return {'missingFields':len(cells),'affectedMatches':len({mid for mid,_ in cells}),
+            'repeatedFields':len(cells&repeated),'byReason':dict(sorted(by_reason.items(),key=lambda x:(-x[1],x[0]))),
+            'groups':groups,'basis':'One diagnostic per missing eligible cell; reasons describe retained evidence, not proven root causes or provider failures. Rank reasons may refer to either participant. Repeated gaps are based on distinct fixture snapshots, not fetch attempts.'}
+
+
 def tournament_recovery_priority(doc, audit):
     """Rank distinct tournament groups by observed gaps, not predicted fetch success."""
     observations=collections.defaultdict(list)
@@ -1984,6 +2051,7 @@ def update(today, cache, daily=DAILY):
         except (OSError,ValueError):
             previous_gaps=None
         report['persistentGapAudit']=persistent_gap_audit(day,after_columns,previous_gaps,dt.datetime.now(TZ).isoformat(),doc.get('updatedAt'))
+        report['gapDiagnostics']=gap_diagnostics(doc,report)
         save(quality_path,report)
         if offset==0:
             report['generatedAt']=dt.datetime.now(TZ).isoformat()
