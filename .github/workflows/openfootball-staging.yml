@@ -1,0 +1,18 @@
+name: OpenFootball staging regression
+on:
+  pull_request:
+    paths:
+      - 'scripts/import-openfootball-staging.py'
+      - 'data/openfootball/**'
+      - '.github/workflows/openfootball-staging.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/import-openfootball-staging.py --self-test
+      - run: python3 scripts/import-openfootball-staging.py --check-staged
