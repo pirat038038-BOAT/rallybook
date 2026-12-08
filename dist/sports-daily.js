@@ -947,7 +947,7 @@ function apiBasketballRecoveryHealth(doc,date,now=Date.now()){
  if(doc?.schema!==1||doc.sport!=='basketball'||doc.scope!=='three_bangkok_dates_completed_result_fields'||!Number.isFinite(at)||at>now||!Array.isArray(doc.days)||doc.days.length!==3)return '';
  const seen=new Set(),rows=[];
  for(const r of doc.days){
-  if(!r||typeof r.date!=='string'||!/^\\d{4}-\\d{2}-\\d{2}$/.test(r.date)||seen.has(r.date))return '';
+  if(!r||typeof r.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(r.date)||seen.has(r.date))return '';
   seen.add(r.date);
   const n=num(r.completedRows),c=num(r.completeRows),valid=r.canonicalStatus==='ok'&&n!==null&&c!==null&&c<=n;
   const pct=valid&&n?100*c/n:null;
