@@ -1629,3 +1629,38 @@ assert scope_audit(scope_fixture,{'te-1'},{})['byLane']=={'unknown':{'active':{'
 assert scope_audit(scope_fixture,set(),combined)['byScope']=={}
 assert "tennis_recovery_status_scope(tennis_fixture,tennis_report['winnerAudit']['recoveryMatchIds'],tennis_report['combinedGapQueue'])" in report_code
 print('PASS: current fixture status scopes preserve all missing IDs and lanes, exclude outside IDs, and isolate ambiguous lifecycle evidence.')
+
+# A recent exact active gap can affect only queue ranking, not eligibility
+# or acceptance. Conflicting or unmeasured evidence gives no extra weight.
+hints_fn=M['active_recovery_hints']
+priority_fn=M['active_recovery_priority']
+hint_day=now.date()
+hint_report={'date':hint_day.isoformat(),'generatedAt':fresh_stamp,'sports':{'tennis':{
+    'winnerAudit':{'recoveryMatchIds':['te-1','te-2','te-3','te-4','te-5']},
+    'recoveryStatusScope':{'byScope':{'active':ids('te-1','te-2','te-3','te-4','te-9')},
+    'byLane':{'review_source_parser':{'active':ids('te-1','te-3','te-9')},
+              'normal_source_retry':{'active':ids('te-2','te-3')},
+              'respect_provider_backoff':{'active':ids('te-4')},
+              'review_remaining_gap':{'terminal':ids('te-5')}}}}}}
+hints=hints_fn(hint_report,hint_day,now)
+assert hints=={'te-1':6,'te-2':4}
+for stamp in (old_stamp,future_stamp,'invalid','2026-11-27T11:55:00'):
+    assert hints_fn({**hint_report,'generatedAt':stamp},hint_day,now)=={}
+assert hints_fn(hint_report,hint_day+dt.timedelta(days=1),now)=={}
+assert hints_fn({'date':hint_day.isoformat(),'generatedAt':fresh_stamp},hint_day,now)=={}
+hint_row=['te-1',None,None,None,None,'scheduled']
+assert priority_fn(hints,{},hint_row,hint_day,hint_day,now)==6
+hint_row[5]='live'
+assert priority_fn(hints,{},hint_row,hint_day,hint_day,now)==6
+for status in ('completed','retired','walkover','cancelled','postponed','unknown','unconfirmed'):
+    hint_row[5]=status
+    assert priority_fn(hints,{},hint_row,hint_day,hint_day,now)==0
+hint_row[5]='scheduled'
+for state in ({'lastAttemptAt':fresh_stamp},{'lastAttemptAt':future_stamp},{'lastError':'network'},
+              {'winnerComplete':True},{'lastSourceMarketOutcomes':{'checkedAt':fresh_stamp,'outcomes':{'moneyline':'source_reports_zero'}}}):
+    assert priority_fn(hints,state,hint_row,hint_day,hint_day,now)==0
+assert priority_fn(hints,{},hint_row,hint_day+dt.timedelta(days=1),hint_day,now)==0
+collector_code=(ROOT/'scripts/refresh-market-odds.py').read_text()
+assert '+active_recovery_priority(recovery_hints,old,row,day,today,now)' in collector_code
+assert "active_recovery_hints(read(D/'odds-history/update-health.json'),today,now)" in collector_code
+print('PASS: current active audit hints rank only eligible missing fixtures; conflicts, stale reports and provider failures cannot boost priority.')
