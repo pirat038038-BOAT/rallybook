@@ -123,6 +123,17 @@ def beta_volleyball_native_gender(a,b,league):
   if marker and {'women':'women','w':'women','men':'men','m':'men'}[marker.group(1).casefold()]!=ga:return None
  return ga
 
+def beta_volleyball_numbered_round(stage,league):
+ # Only an explicit numbered round at the end of the native stage title.
+ # A league tier, season year, group, or game number is not a round.
+ title=stage.get('title')
+ if not isinstance(title,str) or title!=league or len(title)>200:return None
+ found=re.findall(r'\bround\s+([1-9][0-9]{0,2})\b',title,re.I)
+ if len(found)!=1:return None
+ match=re.search(r'(?:\s[-–—]\s|:\s+)round\s+([1-9][0-9]{0,2})\s*$|\s\(round\s+([1-9][0-9]{0,2})\)\s*$',title,re.I)
+ if not match or (match[1] or match[2])!=found[0]:return None
+ return 'Round '+found[0]
+
 def beta_normalize(game,stage,sport,checked):
  if game['sportId']!=SPORT_IDS[sport]:raise ValueError('Wrong sport')
  a,b=game['home'],game['away']
@@ -141,6 +152,11 @@ def beta_normalize(game,stage,sport,checked):
   explicit=beta_volleyball_native_gender(a,b,league)
   if explicit:
    row['gender']=explicit;row['genderBasis']='both_explicit_native_team_gender_fields'
+ if sport=='volleyball':
+  round_name=beta_volleyball_numbered_round(stage,league)
+  if round_name:
+   row['round']=round_name
+   row['roundBasis']='explicit_numbered_native_stage_title'
  return row
 
 def volleyball_followup_order(pages, previous=None):
