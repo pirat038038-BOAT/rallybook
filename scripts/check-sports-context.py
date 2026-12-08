@@ -134,6 +134,29 @@ for partial in (no_rank,no_record):
  aliased={**direct,'provider':'Scores24','sourceContexts':[]}
  cached['tables'][key]['rows']=[{**partial,'aliases':['Alpha Club']},{**b,'aliases':['Beta Club']}]
  assert C['apply'](copy.deepcopy(aliased),copy.deepcopy(cached),'basketball')['standings'][0]==full
+# Repeated native and alias records must agree on the full standing, not
+# merely on rank. Include unmarked ESPN records and conflicting view totals.
+strict=C['basketball_unique_standing']
+older={**full,'checkedAt':'2026-11-16T06:00:00+07:00'}
+assert strict([older,full])==full
+for change in ({'wins':99},{'seasonYear':2026},{'seasonId':'other'},{'provider':'AiScore'},{'gender':'women'},{'views':{'overall':{'wins':99}}},{'scope':'West'},{'teamId':'999'},{'checkedAt':'2099-01-01T00:00:00Z'}):
+ disputed={**full,**change}
+ assert strict([full,disputed]) is None,change
+ assert strict([disputed,full]) is None,change
+ # Disable the separate single-team fallback with a non-ESPN test league.
+ # Test native and alias application independently against the same table.
+ testkey='Scores24|basketball|example'
+ source='https://scores24.live/en/basketball/l-example/standings'
+ x={**full,'source':source,'provider':'Scores24','league':'Example League'}
+ y={**b,'source':source,'provider':'Scores24','league':'Example League'}
+ z={**x,**change}
+ t={'sport':'basketball','provider':'Scores24','leagueName':'Example League','gender':'men','source':source,'checkedAt':full['checkedAt'],'rows':[x,z,y]}
+ fixture={**direct,'competition':'Example League','provider':'Scores24','standings':[None,None],'sourceContexts':[{'provider':'Scores24','tableKey':testkey,'teamIds':['101','102'],'leagueName':'Example League'}]}
+ if 'teamId' not in change:
+  assert C['apply'](copy.deepcopy(fixture),{'tables':{testkey:copy.deepcopy(t)}},'basketball')['standings'][0] is None,change
+ aliasfixture={**fixture,'provider':'Betapilive','sourceContexts':[]}
+ assert C['apply'](copy.deepcopy(aliasfixture),{'tables':{testkey:copy.deepcopy(t)}},'basketball')['standings'][0] is None,change
+print('PASS: basketball conflicting same-team standings rejected in native and alias paths')
 # A malformed retained table must not crash or manufacture a rank-check timestamp.
 malformed={'tables':{key:{**table,'leagueName':'NBA','rows':[full,b]}}}
 checked=C['apply'](copy.deepcopy(direct),copy.deepcopy(malformed),'basketball')
