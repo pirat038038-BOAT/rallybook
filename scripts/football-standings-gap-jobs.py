@@ -44,3 +44,27 @@ def plan(docs, today, now, existing, state, limit=2):
             contexts[key] = {"provider":"ESPN", "sport":"football", "feed":f"soccer/{code}",
                              "seasonYear":year, "tableKey":key, "leagueName":row["competition"]}
     return [(key, contexts[key], scores[key]) for key in sorted(scores, key=lambda k: (-scores[k],k))[:max(0,min(limit,2))]]
+
+def prior_targets(docs, today, now, state, previous):
+    """Only use confirmed domestic table identity and team IDs for prior season."""
+    scores = collections.Counter()
+    contexts = {}
+    for (sport, day), (_, doc) in docs.items():
+        if sport != "football" or not today.isoformat() <= day <= (today+dt.timedelta(days=2)).isoformat():
+            continue
+        for row in doc.get("matches", []):
+            start = rules["instant"](row.get("start"))
+            if row.get("status") != "scheduled" or not start or start <= now or row.get("kickoffConfirmed") is False or row.get("date") != day:
+                continue
+            scoped = rules["domestic_standings"](row, state.get("tables", {}))
+            if not scoped:
+                continue
+            pair, ctx = scoped
+            key = ctx["tableKey"]
+            _, feed, year = key.split("|")
+            job_ctx = {**ctx, "sport":"football", "feed":feed, "seasonYear":int(year)}
+            if not recovery["previous_job"](key, job_ctx, previous, now):
+                continue
+            scores[key] += len(pair)
+            contexts[key] = job_ctx
+    return scores, contexts
