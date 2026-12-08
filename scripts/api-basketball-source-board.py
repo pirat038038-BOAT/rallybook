@@ -403,11 +403,12 @@ def observation_conflicts(old,new,stamp):
     A missing match or missing breakdown alone is not a contradiction.
     The veto applies to enrichment in this run, not to source observations.
     """
-    counts=Counter();examples=[];blocked=[];reasons_by_id={}
+    counts=Counter();examples=[];blocked=[];reasons_by_id={};evidence_by_id={}
     def report():
         return {'reviewOnly':True,'counts':dict(sorted(counts.items())),
                 'blockedSourceIds':sorted(blocked),'blockedCount':len(blocked),
                 'reasonsBySourceId':reasons_by_id,
+                'evidenceBySourceId':evidence_by_id,
                 'examples':examples[:30],'countsReconciled':sum(counts.values())==len(blocked)}
     if not isinstance(old,dict) or old.get('provider')!='API-Basketball' or old.get('source')!=G['SOURCE'] or old.get('sourceOnly') is not True or old.get('date')!=new.get('date'):return report()
     prior_stamp=F['instant'](old.get('checkedAt'))
@@ -437,6 +438,8 @@ def observation_conflicts(old,new,stamp):
                     reason='verified_breakdown_changed'
         if reason:
             counts[reason]+=1;blocked.append(sid);reasons_by_id[sid]=reason
+            keys=('aId','bId','leagueId','season','start','checkedAt','sourceStatus','status','score','scoreBasis','periodScores','winner')
+            evidence_by_id[sid]={'prior':{k:p.get(k) for k in keys},'current':{k:f.get(k) for k in keys}}
             examples.append({'sourceId':sid,'reason':reason,'priorStatus':p.get('sourceStatus'),
                              'currentStatus':f.get('sourceStatus'),'priorCheckedAt':p.get('checkedAt'),
                              'currentCheckedAt':f.get('checkedAt')})
@@ -477,8 +480,9 @@ def update_conflict_queue(dist,day,conflicts,stamp):
         prior=entries.get(sid)
         if prior:
             if F['instant'](prior['lastDetectedAt'])>stamp:continue
-            entries[sid]={**prior,'lastDetectedAt':stamp.isoformat(),'reasons':sorted(set(prior['reasons'])|{reason})}
-        else:entries[sid]={'firstDetectedAt':stamp.isoformat(),'lastDetectedAt':stamp.isoformat(),'reasons':[reason]}
+            entries[sid]={**prior,'lastDetectedAt':stamp.isoformat(),'reasons':sorted(set(prior['reasons'])|{reason}),'lastEvidence':conflicts['evidenceBySourceId'][sid]}
+        else:entries[sid]={'firstDetectedAt':stamp.isoformat(),'lastDetectedAt':stamp.isoformat(),'reasons':[reason],
+                           'firstEvidence':conflicts['evidenceBySourceId'][sid],'lastEvidence':conflicts['evidenceBySourceId'][sid]}
     # Write the quarantine before replacing the source snapshot, so that an
     # interrupted run cannot lose the only evidence of a contradiction.
     M['save'](conflict_queue_path(dist,day),{'version':1,'date':day,'entries':entries})
@@ -613,4 +617,4 @@ def publish(dist,games,day,stamp):
     # A halves-only recovery must survive the next hourly refresh too.
     if any(recovery.get(k,0) for k in ('country','round','periodScores','halfScores')) or retained_recovery.get('changedFixtures',0):M['save'](p,board)
     completeness=result_completeness(rows,day) if input_status=='ok' else {'status':'canonical_unavailable','reviewOnly':True,'completePct':None}
-    return {'sourceCount':doc['sourceCount'],'normalized':len(doc['matches']),'matched':doc['counts'].get('matched',0),'reasons':doc['counts'],'saved':saved,'sourceSnapshotStatus':decision,'previousSourceInputStatus':old_status,'canonicalInputStatus':input_status,'gameRecovery':recovery,'retainedRecovery':retained_recovery,'observationConflicts':conflicts,'conflictQueue':conflict_queue_summary(queue,queue_status),'resultCompleteness':completeness,'mappingDiagnostics':mapping_diagnostics(doc['matches'],rows,day) if input_status=='ok' else {'status':'canonical_unavailable','reviewOnly':True}}
+    return {'sourceCount':doc['sourceCount'],'normalized':len(doc['matches']),'matched':doc['counts'].get('matched',0),'reasons':doc['counts'],'saved':saved,'sourceSnapshotStatus':decision,'previousSourceInputStatus':old_status,'canonicalInputStatus':input_status,'gameRecovery':recovery,'retainedRecovery':retained_recovery,'observationConflicts':{k:v for k,v in conflicts.items() if k!='evidenceBySourceId'},'conflictQueue':conflict_queue_summary(queue,queue_status),'resultCompleteness':completeness,'mappingDiagnostics':mapping_diagnostics(doc['matches'],rows,day) if input_status=='ok' else {'status':'canonical_unavailable','reviewOnly':True}}
