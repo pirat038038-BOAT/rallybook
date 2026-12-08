@@ -179,6 +179,17 @@ assert M['volleyball_retry_target'](priority_links,checked,day,{'vb-1','vb-2','v
 assert M['volleyball_retry_target'](priority_links,{'date':day,'keys':['1']},day,{'vb-1'})[0]==('2',)
 assert M['volleyball_retry_target']({},checked,day,set())[0] is None
 print('PASS volleyball retry rotation after missing price response; existing reservation cap unchanged')
+# Keep the ordinary archive validity window unchanged; only selection is proactive.
+refresh_scope=M['volleyball_archive_refresh_scope']
+pairs={k:{'checkedAt':(stamp-dt.timedelta(seconds=age)).isoformat()} for k,age in [('vb-1',2700),('vb-2',2701),('vb-3',3600),('old',3601),('future',-1)]}
+pairs.update(bad={'checkedAt':'bad'},naive={'checkedAt':'2026-11-28T00:00:00'},empty={})
+covered,expiring=refresh_scope(pairs,stamp)
+assert covered=={'vb-1'} and expiring=={'vb-2','vb-3'}
+assert M['volleyball_retry_target'](priority_links,{'date':day,'keys':['1']},day,covered)[0]==('2',)
+assert refresh_scope({},stamp)==(set(),set())
+assert refresh_scope(pairs,stamp+dt.timedelta(hours=1))==(set(),set())
+print('PASS volleyball API archive near-expiry priority, invalid timestamps, unchanged rotation and no additional quota')
+
 
 # Distinguish missing and non-free quota headers without exposing arbitrary values.
 for headers,reason,limit in [({},'free_plan_headers_unconfirmed','missing'),({'x-ratelimit-requests-limit':'999','x-ratelimit-requests-remaining':'93'},'free_plan_headers_unconfirmed','not_free_100'),({'x-ratelimit-requests-limit':'100','x-ratelimit-requests-remaining':'-1'},'invalid_quota_header','free_100')]:
