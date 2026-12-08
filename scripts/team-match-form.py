@@ -146,7 +146,30 @@ def volleyball_previous_from_standings(row,previous):
         result.append(dict(rank=ranks[0][0],scope=ranks[0][1],season=table['season'],source=table['source'],basis='verified_current_espn_volleyball_team_pair'))
     return result
 
+def valid_volleyball_previous_context(row, ctx, table):
+    """Reject ambiguous pair or unclosed NCAA seasons before reading ranks."""
+    key=ctx.get('tableKey') or ''
+    if not key.startswith('ESPN|volleyball/'):return True
+    ids=ctx.get('teamIds')
+    if not isinstance(ids,(list,tuple)) or len(ids)!=2:return False
+    if any(type(v) not in (int,str) or not re.fullmatch(r'[1-9][0-9]*',str(v)) for v in ids) or str(ids[0])==str(ids[1]):return False
+    m=re.fullmatch(r'ESPN\|volleyball/(womens-college-volleyball|mens-college-volleyball)\|([0-9]{4})',key)
+    if not m:return False
+    gender='women' if m[1].startswith('womens') else 'men'
+    try:
+        day=dt.date.fromisoformat(row['date']);year=int(m[2])
+        end=dt.date.fromisoformat(table['end'][:10])
+        at=dt.datetime.fromisoformat(table['checkedAt'].replace('Z','+00:00'))
+    except (KeyError,TypeError,ValueError,AttributeError):return False
+    if row.get('gender') not in (None,'',gender) or row.get('discipline') not in (None,'','teams'):return False
+    expected=f'https://site.api.espn.com/apis/v2/sports/volleyball/{m[1]}/standings?season={year-1}&groups=50&limit=1000'
+    return (year==day.year and not table.get('currentSeason') and end.year==year-1 and end<day
+            and at.tzinfo is not None and at.date()>end and table.get('source')==expected
+            and isinstance(table.get('season'),str) and previous_season_years(table['season'])==(year-1,year-1))
+
 def previous_ranks(row, previous):
+    volleyball='-volleyball-' in str(row.get('id',''))
+    if volleyball and row.get('sourceConflicts'):return [None,None]
     result = [None, None]
     options = [[], []]
     option_keys=[[],[]]
@@ -157,6 +180,7 @@ def previous_ranks(row, previous):
         table = previous.get(ctx.get('tableKey'))
         if not table or ctx.get('tableEligible') is False:
             continue
+        if volleyball and not valid_volleyball_previous_context(row,ctx,table):continue
         if table.get('currentSeason'):
             if row['date'][:4] not in table['fixtureYears']:
                 continue
@@ -164,6 +188,7 @@ def previous_ranks(row, previous):
             continue
         for side, team in enumerate((ctx.get('teamIds') or [])[:2]):
             ranks = table['teams'].get(str(team), [])
+            if volleyball and str(ctx.get('tableKey','')).startswith('ESPN|volleyball/') and (not isinstance(ranks,list) or len(ranks)!=1 or not isinstance(ranks[0],list) or len(ranks[0])!=2 or type(ranks[0][0]) is not int or ranks[0][0]<1 or not isinstance(ranks[0][1],str) or not ranks[0][1].strip()):continue
             if len(ranks) == 1:
                 option_keys[side].append(ctx['tableKey'])
                 options[side].append(dict(rank=ranks[0][0], scope=ranks[0][1], season=table['season'], source=table['source']))
