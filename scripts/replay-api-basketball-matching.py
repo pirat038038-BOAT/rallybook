@@ -61,6 +61,7 @@ def replay(day,baseline=None):
     result['matchedResultFieldAudit']=matched_result_field_audit(src['matches'],links)
     queue,queue_status=B['read_conflict_queue'](d,day)
     result['conflictQueue']=B['conflict_queue_summary'](queue,queue_status)
+    result['conflictRecheck']=B['conflict_recheck_report'](queue,queue_status,src,can['matches'],B['dt'].datetime.now(B['dt'].timezone.utc))
     result['retainedResultRecoveryPreview']=B['recover_retained_results'](copy.deepcopy(can),src,B['dt'].datetime.now(B['dt'].timezone.utc),set(queue)) if queue_status in ('ok','missing') else {'status':'conflict_queue_unavailable','changedFixtures':0,'changes':[]}
     scopes={}
     for r in source:
