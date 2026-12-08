@@ -216,6 +216,7 @@ class SourceBoard(unittest.TestCase):
    out=B['publish'](d,[],DAY,later)
    self.assertFalse(out['saved']);self.assertEqual(path.read_bytes(),source_before)
    self.assertEqual(out['retainedRecovery']['changedFixtures'],1)
+   self.assertEqual(out['recoveryVerification']['status'],'verified')
    saved=B['M']['read'](p,{})['matches'][0]
    self.assertEqual(saved['halfScores'],[[40,30],[40,30]])
    self.assertEqual(saved['fieldEvidence']['halfScores']['checkedAt'],STAMP.isoformat())
@@ -455,6 +456,53 @@ class SourceBoard(unittest.TestCase):
    self.assertEqual(result['resultCompleteness']['completePct'],100.0)
    p.unlink()
    self.assertEqual(B['publish'](d,[],DAY,STAMP)['resultCompleteness']['status'],'canonical_unavailable')
+ def test_recovery_write_verification(self):
+  from unittest.mock import patch
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp)/'dist';p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   B['M']['save'](p,G['board']())
+   out=B['publish'](d,[G['game']()],DAY,STAMP)
+   self.assertEqual(out['recoveryVerification'],{'status':'verified','protectedFieldsVerified':True,'readbackVerified':True,'canonicalSaved':True})
+   self.assertEqual(B['publish'](d,[G['game']()],DAY,STAMP)['recoveryVerification']['status'],'no_change')
+   B['M']['save'](p,G['board']());before=p.read_bytes()
+   real_apply=B['G']['apply']
+   def bad_apply(board,*args):
+    counts=real_apply(board,*args)
+    board['matches'][0]['prices']=[1.1,2.0]
+    return counts
+   with patch.dict(B['G'],{'apply':bad_apply}):
+    out=B['publish'](d,[G['game']()],DAY,STAMP)
+   self.assertEqual(out['recoveryVerification']['status'],'protected_field_validation_failed')
+   self.assertFalse(out['recoveryVerification']['canonicalSaved'])
+   self.assertEqual(p.read_bytes(),before)
+   # Simulate a writer that silently fails to persist the proposed board.
+   real_save=B['M']['save']
+   def dropped_write(path,doc):
+    if path!=p:real_save(path,doc)
+   with patch.dict(B['M'],{'save':dropped_write}):
+    out=B['publish'](d,[G['game']()],DAY,STAMP)
+   self.assertEqual(out['recoveryVerification']['status'],'canonical_readback_failed')
+   self.assertFalse(out['recoveryVerification']['canonicalSaved'])
+   self.assertEqual(out['resultCompleteness']['completeRows'],0)
+   self.assertEqual(p.read_bytes(),before)
+   # The same missing details remain recoverable in the next normal run.
+   out=B['publish'](d,[G['game']()],DAY,STAMP+dt.timedelta(minutes=1))
+   self.assertEqual(out['recoveryVerification']['status'],'verified')
+   self.assertEqual(out['resultCompleteness']['completeRows'],1)
+ def test_recovery_delta_rejects_false_provenance(self):
+  before=G['board']();after=copy.deepcopy(before)
+  counts=B['G']['apply'](after,[G['game']()],STAMP)
+  verify=B['verify_recovery_delta']
+  self.assertTrue(verify(before,after,counts,{},STAMP,None,set()))
+  self.assertFalse(verify(before,after,counts,{},STAMP,None,{'10'}))
+  self.assertFalse(verify(before,after,{**counts,'halfScores':2},{},STAMP,None,set()))
+  bad=copy.deepcopy(after)
+  bad['matches'][0]['fieldEvidence']['halfScores']['checkedAt']=(STAMP+dt.timedelta(hours=1)).isoformat()
+  self.assertFalse(verify(before,bad,counts,{},STAMP,None,set()))
+  bad=copy.deepcopy(after);bad['matches'][0]['halfScores']=[[41,30],[39,30]]
+  self.assertFalse(verify(before,bad,counts,{},STAMP,None,set()))
+  bad=copy.deepcopy(after);bad['matches'][0]['winner']=2
+  self.assertFalse(verify(before,bad,counts,{},STAMP,None,set()))
  def test_persist_halves_only_recovery(self):
   with tempfile.TemporaryDirectory() as tmp:
    d=pathlib.Path(tmp)/'dist';d.mkdir();p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
