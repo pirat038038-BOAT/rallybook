@@ -3,6 +3,10 @@ on:
   pull_request:
     paths:
       - 'scripts/volleyball_volleybox_enrichment.py'
+      - 'scripts/volleyball_volleybox_standings.py'
+      - 'scripts/test-volleyball-volleybox-standings.py'
+      - 'scripts/volleyball_source_integration_v2.py'
+      - 'scripts/volleybox_database_v2.py'
       - 'scripts/test-volleyball-volleybox-enrichment.py'
       - 'scripts/volleyball-all-column-recovery.py'
       - 'scripts/volleyball-result-retention.py'
@@ -16,3 +20,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 scripts/test-volleyball-volleybox-enrichment.py -v
+      - run: python3 scripts/test-volleyball-volleybox-standings.py -v
