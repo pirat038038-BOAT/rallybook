@@ -387,6 +387,10 @@ for patch in ({'gender':'female'},{'title':'Alpha (W)'},{'title':'Alpha Women'})
  assert E['beta_normalize'](other,stage_gender,'volleyball','stamp')['gender']=='',patch
 assert E['beta_normalize']({**vb,'sportId':3},stage_gender,'basketball','stamp')['gender']==''
 assert E['beta_volleyball_stage_gender'](stage_gender,vb['home'],vb['away'],'Different League') is None
+for bad_id in (0,-3,'-3','00','unknown','null',' t1',True,None):
+ for altered in ({**stage_gender,'id':bad_id},{**stage_gender,'tournament':{**stage_gender['tournament'],'id':bad_id}}):
+  assert E['beta_normalize'](vb,altered,'volleyball','stamp')['gender']=='',bad_id
+
 print('PASS: agreeing explicit volleyball stage and tournament gender, contradictory evidence rejection, sport isolation')
 
 
