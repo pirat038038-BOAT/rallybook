@@ -1053,26 +1053,37 @@ def missing_start_review_queue(doc):
 
 
 def round_recovery_queue(doc):
-    """Distinguish fixtures lacking detail evidence from those lacking a round."""
-    seen=set();groups={};known=0
+    """Distinguish missing rounds from disputed identity or round evidence."""
+    observations=collections.defaultdict(set);groups={};known=0
+    def round_value(value):
+        return value.strip().upper() if isinstance(value,str) and value.strip().lower() not in ('','-','—','unknown','unconfirmed','n/a','none') else None
     for row in doc['matches']:
-        if row[0] in seen:continue
-        seen.add(row[0])
         proof=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
         detail=proof.get('matchFields') or {}
-        if any(isinstance(v,str) and v.strip().lower() not in ('','-','—','unknown','n/a','none') for v in (row[9],detail.get('round'))):
+        observations[row[0]].add((row[2],row[3],row[4],row[10],row[12],row[15],
+                                  round_value(row[9]),round_value(detail.get('round')),bool(detail)))
+    for mid,records in sorted(observations.items()):
+        identities={r[:6] for r in records}
+        rounds={v for r in records for v in r[6:8] if v is not None}
+        event=next(iter(identities))[0] if len(identities)==1 else 'unknown'
+        if len(identities)!=1:
+            lane='conflicting_fixture_identity'
+        elif len(rounds)>1:
+            lane='conflicting_round_evidence'
+        elif len(rounds)==1:
             known+=1;continue
-        lane='detail_without_round' if detail else 'no_retained_match_detail'
-        key=(lane,row[2])
-        group=groups.setdefault(key,{'lane':lane,'event':row[2],'matchIds':[]})
-        group['matchIds'].append(row[0])
+        else:
+            lane='detail_without_round' if any(r[8] for r in records) else 'no_retained_match_detail'
+        key=(lane,event)
+        group=groups.setdefault(key,{'lane':lane,'event':event,'matchIds':[]})
+        group['matchIds'].append(mid)
     rows=sorted(groups.values(),key=lambda g:(-len(g['matchIds']),g['lane'],g['event']))
     lanes=collections.Counter()
     for group in rows:
         group['affectedMatches']=len(group['matchIds'])
         lanes[group['lane']]+=group['affectedMatches']
-    return {'basis':'Unique daily fixture IDs; missing retained match detail does not establish a source failure or an unpublished round.',
-            'known':known,'missing':len(seen)-known,'byLane':dict(lanes),'groups':rows}
+    return {'basis':'Unique daily fixture IDs; conflicting identities or round values are excluded from known counts. Missing detail does not establish a source failure or unpublished round.',
+            'known':known,'missing':len(observations)-known,'byLane':dict(lanes),'groups':rows}
 
 
 def metadata_recovery_queue(doc):
