@@ -1726,8 +1726,13 @@ def market_row(q,m,row,sport,stamp,reasons=None):
 def tennis_rows(doc,date):
  # Existing TennisExplorer compact tuples are the canonical fixture registry.
  # No new match IDs, no guesses for missing times, and no overwriting prices.
- for r in doc.get('matches',[]):
-  if len(r)<11 or not isinstance(r[1],str) or not re.fullmatch(r'\d{2}:\d{2}',r[1]):continue
+ rows=doc.get('matches',[])
+ counts=Counter(r[0] for r in rows if isinstance(r,list) and r and isinstance(r[0],str))
+ for r in rows:
+  if not isinstance(r,list) or len(r)<12 or not isinstance(r[0],str) or counts[r[0]]!=1:continue
+  # A display clock alone is not evidence of a Bangkok kickoff. Keep
+  # unconfirmed and duplicate fixtures in coverage, but out of binding.
+  if r[11]!='Thailand' or not isinstance(r[1],str) or not re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',r[1]):continue
   a,b=(doc.get('players',{}).get(k,{}) for k in r[3:5])
   event=doc.get('events',{}).get(r[2],{})
   if not all(isinstance(p.get('name'),str) and p['name'] for p in (a,b)):continue
