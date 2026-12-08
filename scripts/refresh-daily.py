@@ -168,11 +168,11 @@ def select_detail_jobs(jobs,old,now,limit=20):
  # Reserve up to a quarter of the existing detail slots for today's
  # unconfirmed statuses. Do not bypass the overdue gate or cooldown.
  # Oldest-first order within both lanes preserves historical rotation.
- priority=[x for x in ready if x[4]['date']==now.date().isoformat() and x[4]['status']=='unconfirmed'][:max(0,limit//4)]
+ priority=[x for x in ready if x[4]['date']==now.date().isoformat() and x[4].get('status')=='unconfirmed'][:max(0,limit//4)]
  selected_ids={x[3] for x in priority}
  remaining=[x for x in ready if x[3] not in selected_ids]
  selected=priority+remaining[:max(0,limit-len(priority))]
- return [x[4] for x in selected],{'eligible':len(jobs),'cooldown':cooldown,'selected':len(selected),'deferredBudget':max(0,len(ready)-len(selected)),'limit':limit,'cooldownMinutes':60,'unchangedHistoricalCooldownMinutes':180,'extendedCooldown':extended,'currentUnconfirmedReserved':len(priority),'currentUnconfirmedSelected':sum(x[4]['date']==now.date().isoformat() and x[4]['status']=='unconfirmed' for x in selected)}
+ return [x[4] for x in selected],{'eligible':len(jobs),'cooldown':cooldown,'selected':len(selected),'deferredBudget':max(0,len(ready)-len(selected)),'limit':limit,'cooldownMinutes':60,'unchangedHistoricalCooldownMinutes':180,'extendedCooldown':extended,'currentUnconfirmedReserved':len(priority),'currentUnconfirmedSelected':sum(x[4]['date']==now.date().isoformat() and x[4].get('status')=='unconfirmed' for x in selected)}
 
 def detail_outcome(record,error=None):
  # A successful HTTP response is not necessarily a recovered result.
