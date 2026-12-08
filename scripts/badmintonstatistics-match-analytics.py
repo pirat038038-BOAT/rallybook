@@ -17,7 +17,9 @@ UTC=dt.timezone.utc
 def counts():
     return dict(eligibleCandidates=0,wins=0,losses=0,unresolved=0,ambiguousRows=0,
                 gamesWon=0,gamesLost=0,pointsWon=0,pointsLost=0,
-                perGame=[dict(game=i,eligible=0,wins=0,losses=0,pointsWon=0,pointsLost=0) for i in (1,2,3)],
+                perGame=[dict(game=i,eligible=0,wins=0,losses=0,pointsWon=0,pointsLost=0,
+                              closeGames=0,closeWins=0,extendedGames=0,extendedWins=0,
+                              largestWinMargin=None,largestLossMargin=None) for i in (1,2,3)],
                 matchScoreCounts={k:0 for k in ('2:0','2:1','0:2','1:2')},
                 firstGameWonMatchWon=0,firstGameWonMatchLost=0,
                 firstGameLostMatchWon=0,firstGameLostMatchLost=0)
@@ -38,6 +40,13 @@ def add(c,result):
         g=c['perGame'][i];g['eligible']+=1
         g['wins' if a>b else 'losses']+=1
         g['pointsWon']+=a;g['pointsLost']+=b
+        margin=abs(a-b)
+        if margin<=2:
+            g['closeGames']+=1;g['closeWins']+=int(a>b)
+        if max(a,b)>21:
+            g['extendedGames']+=1;g['extendedWins']+=int(a>b)
+        key='largestWinMargin' if a>b else 'largestLossMargin'
+        g[key]=max(g[key] or 0,margin)
     first='Won' if own[0]>opp[0] else 'Lost'
     final='Won' if won>lost else 'Lost'
     c['firstGame'+first+'Match'+final]+=1
@@ -45,10 +54,23 @@ def add(c,result):
 def finish(c):
     decided=c['wins']+c['losses']
     def pct(a,b):return round(100*a/b,2) if b else None
+    def avg(a,b):return round(a/b,2) if b else None
+    def game_summary(g):
+        return dict(g,winPct=pct(g['wins'],g['eligible']),
+                    pointMargin=g['pointsWon']-g['pointsLost'],
+                    avgPointsWon=avg(g['pointsWon'],g['eligible']),
+                    avgPointsLost=avg(g['pointsLost'],g['eligible']),
+                    avgPointMargin=avg(g['pointsWon']-g['pointsLost'],g['eligible']),
+                    closeWinPct=pct(g['closeWins'],g['closeGames']),
+                    extendedWinPct=pct(g['extendedWins'],g['extendedGames']))
     first_w=c['firstGameWonMatchWon']+c['firstGameWonMatchLost']
     first_l=c['firstGameLostMatchWon']+c['firstGameLostMatchLost']
     return dict(c,decidedCandidates=decided,winPct=pct(c['wins'],decided),
-                perGame=[dict(g,winPct=pct(g['wins'],g['eligible'])) for g in c['perGame']],
+                pointMargin=c['pointsWon']-c['pointsLost'],
+                avgPointsWonPerMatch=avg(c['pointsWon'],decided),
+                avgPointsLostPerMatch=avg(c['pointsLost'],decided),
+                avgPointMarginPerMatch=avg(c['pointsWon']-c['pointsLost'],decided),
+                perGame=[game_summary(g) for g in c['perGame']],
                 firstGameWonMatchWinPct=pct(c['firstGameWonMatchWon'],first_w),
                 firstGameLostMatchWinPct=pct(c['firstGameLostMatchWon'],first_l))
 
@@ -178,6 +200,20 @@ def self_test():
     assert sum(g['pointsWon'] for g in r['perGame'])==r['pointsWon']
     assert r['firstGameWonMatchWinPct']==50 and r['firstGameLostMatchWinPct']==50
     assert finish(counts())['perGame'][2]['winPct'] is None
+    margins=counts()
+    add(margins,([22,21],[20,10]))
+    add(margins,([30,19,18],[29,21,21]))
+    add(margins,None)
+    m=finish(margins)
+    assert m['pointMargin']==9 and m['avgPointMarginPerMatch']==4.5
+    g=m['perGame'][0]
+    assert g['avgPointsWon']==26 and g['avgPointsLost']==24.5 and g['avgPointMargin']==1.5
+    assert g['closeGames']==2 and g['closeWinPct']==100 and g['extendedGames']==2 and g['extendedWinPct']==100
+    assert g['largestWinMargin']==2 and g['largestLossMargin'] is None
+    assert m['perGame'][1]['largestWinMargin']==11 and m['perGame'][1]['largestLossMargin']==2
+    assert m['perGame'][2]['avgPointMargin']==-3
+    assert finish(counts())['perGame'][0]['avgPointsWon'] is None
+    assert finish(counts())['perGame'][0]['closeWinPct'] is None
     print('PASS: latest-only candidate statistics, exact H2H, ambiguous match quarantine, unresolved special results, read-only archive')
 
 def main():
