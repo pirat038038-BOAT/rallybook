@@ -22,6 +22,7 @@ def identifier(value):
 
 def build(snapshots,now):
     teams={};leagues={};rejected=Counter();dates=[]
+    missing_fields=Counter();missing_by_provider=Counter();missing_combinations=Counter();accepted=0
     today=now.astimezone(TH).date()
     allowed={(today+dt.timedelta(days=n)).isoformat() for n in range(-2,8)}
     for date,doc in sorted(snapshots.items()):
@@ -34,8 +35,14 @@ def build(snapshots,now):
                 rejected['fixture_identity']+=1;continue
             provider=label(r.get('provider'));gender=label(r.get('gender'))
             competition=label(r.get('competition'));country=label(r.get('country'))
-            if not all((provider,gender,competition,country)):
-                rejected['missing_scope']+=1;continue
+            scope={'provider':provider,'gender':gender,'competition':competition,'country':country}
+            missing=tuple(k for k,v in scope.items() if not v)
+            if missing:
+                rejected['missing_scope']+=1
+                missing_fields.update(missing)
+                missing_by_provider[provider or 'unidentified']+=1
+                missing_combinations['+'.join(missing)]+=1
+                continue
             gender=gender.casefold()
             if gender not in ('men','women','mixed'):
                 rejected['unsupported_gender']+=1;continue
@@ -43,6 +50,7 @@ def build(snapshots,now):
             names=(label(r.get('a')),label(r.get('b')))
             if not a or not b or a==b or not all(names) or names[0].casefold()==names[1].casefold():
                 rejected['participant_identity']+=1;continue
+            accepted+=1
             league_key=(provider,country.casefold(),gender,competition.casefold())
             league=leagues.setdefault(league_key,{'countries':set(),'names':set(),'fixtures':set(),'dates':set(),'teams':set()})
             league['countries'].add(country);league['names'].add(competition);league['fixtures'].add((date,r['id']));league['dates'].add(date)
@@ -60,10 +68,17 @@ def build(snapshots,now):
     league_rows=[{'provider':k[0],'country':sorted(v['countries'])[0],'gender':k[2],'competition':sorted(v['names'])[0],
                   'observedNames':sorted(v['names']),'fixtureObservations':len(v['fixtures']),'teamCount':len(v['teams']),
                   'firstFixtureDate':min(v['dates']),'lastFixtureDate':max(v['dates'])} for k,v in sorted(leagues.items())]
+    measured=accepted+sum(v for k,v in rejected.items() if k!='invalid_snapshot')
     return {'schemaVersion':1,'sport':'volleyball','generatedAt':now.isoformat(),'scope':'rolling_daily_fixture_observations',
             'dates':dates,'status':'observed' if team_rows else 'not_measured','teamCount':len(team_rows),'leagueCount':len(league_rows),
             'reviewRequiredTeamCount':sum(t['identityStatus']=='review_required' for t in team_rows),
             'rejectedRows':dict(rejected),'teams':team_rows,'leagues':league_rows,
+            'fixtureScopeAudit':{'observedRows':measured,'acceptedRows':accepted,
+                                 'acceptedPct':round(100*accepted/measured,2) if measured else None,
+                                 'missingFieldCounts':dict(missing_fields),
+                                 'missingScopeByProvider':dict(missing_by_provider),
+                                 'missingFieldCombinations':dict(missing_combinations),
+                                 'basis':'All observed fixture rows in valid rolling snapshots; missing fields can overlap. No inferred scope.'},
             'note':'Provider-scoped observed identities only; not worldwide totals, verified aliases, or team nationality.'}
 
 def save(path,report):
@@ -86,6 +101,15 @@ def self_test():
     assert result['teamCount']==6 and result['leagueCount']==3
     assert result['reviewRequiredTeamCount']==1
     assert result['rejectedRows']=={'fixture_identity':3,'missing_scope':1}
+    audit=result['fixtureScopeAudit']
+    assert audit['observedRows']==8 and audit['acceptedRows']==4 and audit['acceptedPct']==50.0
+    assert audit['missingFieldCounts']=={'gender':1} and audit['missingScopeByProvider']=={'Source A':1}
+    bad=build({day:board(day,[dict(row,provider=None,country=None),dict(row,id='z',country=None)])},now)['fixtureScopeAudit']
+    assert bad['observedRows']==2 and bad['acceptedRows']==0
+    assert bad['missingFieldCounts']=={'provider':1,'country':2}
+    assert bad['missingFieldCombinations']=={'provider+country':1,'country':1}
+    assert bad['missingScopeByProvider']=={'unidentified':1,'Source A':1}
+    assert build({},now)['fixtureScopeAudit']['acceptedPct'] is None
     t=next(t for t in result['teams'] if t['provider']=='Source A' and t['gender']=='women' and t['teamId']=='1')
     assert t['observedNames']==['Team One','Team One Club'] and t['fixtureObservations']==2 and t['lastFixtureDate']==tomorrow
     assert build(docs,now+dt.timedelta(days=20))['status']=='not_measured'
