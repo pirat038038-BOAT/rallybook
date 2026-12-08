@@ -56,7 +56,8 @@ jobs:
       - name: Collect approved free REST data with persistent quota reservation
         env:
           RALLYBOOK_API_LIFECYCLE_JSON: ${{ vars.RALLYBOOK_API_LIFECYCLE_JSON }}
-          TENNIS_API_FREE_KEY: ${{ secrets.TENNIS_API_FREE_KEY }}
+          # Both names refer to this provider; retain one ledger and one active key.
+          TENNIS_API_FREE_KEY: ${{ secrets.TENNIS_RAPIDAPI_KEY || secrets.TENNIS_API_FREE_KEY }}
           TENNIS_API_FREE_HARD_LIMIT_CONFIRMED: ${{ vars.TENNIS_API_FREE_HARD_LIMIT_CONFIRMED }}
           TENNIS_API_FREE_AUTOMATION_APPROVED: ${{ vars.TENNIS_API_FREE_AUTOMATION_APPROVED }}
           TENNIS_API_PRIVATE_STORAGE_APPROVED: ${{ vars.TENNIS_API_PRIVATE_STORAGE_APPROVED }}
