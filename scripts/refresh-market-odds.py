@@ -309,6 +309,37 @@ def overdue_winner_gap_priority(old,row,day,today,now):
  if age==float('inf'):return 12
  return 8 if age>=10800 else 4 if age>=7200 else 0
 
+def active_recovery_hints(report,today,now):
+ # Use only recent, same-day audit evidence. The report is advisory:
+ # no alternate-source link or archive repair is a reason to fetch here.
+ if not isinstance(report,dict) or report.get('date')!=today.isoformat():return {}
+ try:
+  stamp=dt.datetime.fromisoformat(report['generatedAt'].replace('Z','+00:00'))
+  if not 0<=(now-stamp).total_seconds()<=3600:return {}
+  tennis=report['sports']['tennis']
+  missing=set(tennis['winnerAudit']['recoveryMatchIds'])
+  scope=tennis['recoveryStatusScope']
+  active=set(scope['byScope']['active']['matchIds'])
+  lanes=scope['byLane']
+  memberships={}
+  for lane,groups in lanes.items():
+   for name,entry in groups.items():
+    for mid in entry['matchIds']:
+     if isinstance(mid,str):memberships.setdefault(mid,set()).add((lane,name))
+  weights={'review_source_parser':6,'normal_source_retry':4}
+  return {mid:weights[lane] for mid in missing&active if isinstance(mid,str)
+          and len(memberships.get(mid,set()))==1
+          for lane,name in memberships[mid] if name=='active' and lane in weights}
+ except (KeyError,ValueError,TypeError,AttributeError,OverflowError):return {}
+
+def active_recovery_priority(hints,old,row,day,today,now):
+ # Apply a small bonus only within existing hourly eligibility and urgent
+ # quota. A stale report must not override the current fixture or state.
+ old=old or {}
+ if day!=today or row[5] not in ('scheduled','live') or old.get('lastError') or old.get('winnerComplete') or recent_zero_winner(old,now):return 0
+ if not hourly_eligible(old,day,today,now):return 0
+ return hints.get(row[0],0)
+
 def hourly_order(candidates,today,limit):
  # Reserve at most half today's slots for matches with missing market evidence.
  # Retain oldest-attempt rotation and nearby-date ordering for the other half.
@@ -443,6 +474,10 @@ def current_date_inventory(old,day):
 def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
  previous_index=read(OUT/'index.json') if (OUT/'index.json').exists() else {}
  now=dt.datetime.now(TZ);today=now.date();start=time.monotonic();state=read(STATE) if STATE.exists() else read(OUT/'index.json');prior=state.get('matches',{});catalog=set();totals={};days={};buckets={};errors=[];bundles={};dirty=set();attempted=0;moved_inventory=0;hourly_candidates=[];attempted_days={};backoff=float(state.get('sourceBackoffUntil',0));backoff_lock=threading.Lock()
+ recovery_hints={}
+ if hourly:
+  try:recovery_hints=active_recovery_hints(read(D/'odds-history/update-health.json'),today,now)
+  except (OSError,ValueError,TypeError):pass
  def bundle(day):
   if day not in bundles:
    path=OUT/'dates'/(day+'.json.gz');bundles[day]=read(path) if path.exists() else {'date':day,'matches':{}}
@@ -470,7 +505,7 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
     if hourly_eligible(old,day,today,now):
      # Today always precedes nearby dates; oldest attempt first within each day.
      # New matches do not starve already checked matches indefinitely.
-     gap=winner_priority(old,row,now)+scheduled_price_gap_priority(old,row,now,day)+overdue_winner_gap_priority(old,row,day,today,now)
+     gap=winner_priority(old,row,now)+scheduled_price_gap_priority(old,row,now,day)+overdue_winner_gap_priority(old,row,day,today,now)+active_recovery_priority(recovery_hints,old,row,day,today,now)
      hourly_candidates.append((0 if day==today else abs((day-today).days), (old or {}).get('lastAttemptAt') or (old or {}).get('checkedAt') or '',mid,doc['date'],row,doc['players'][row[3]],doc['players'][row[4]],category,gap))
     continue
    if not force and not eligible(old,row,day,today,now):continue
