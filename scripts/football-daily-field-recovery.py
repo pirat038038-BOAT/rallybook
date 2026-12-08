@@ -192,3 +192,30 @@ def retain_regulation_halves(row, prior):
     new['regulationHalves']=copy.deepcopy(h)
     new['regulationHalvesEvidence']=copy.deepcopy(evidence)
     return True
+
+def recover_verified_competition_type(row):
+    """Recover only explicit sport/team and reviewed men's domestic scope."""
+    if not eligible(row) or pending_espn_fixture(row):
+        return 0
+    evidence=proof(row,'discipline')
+    if not evidence:
+        return 0
+    n=0
+    if not row.get('discipline'):
+        row['discipline']='teams'
+        row.setdefault('fieldEvidence',{})['discipline']={**evidence,'basis':'verified football fixture with two distinct teams'}
+        n+=1
+    if row.get('gender') or row.get('discipline')!='teams':
+        return n
+    code=DOMESTIC_TABLES.get((row.get('country'),row.get('competition')))
+    if row.get('provider')=='Betapilive' and row.get('countryBasis')=='league' and code:
+        # Exact reviewed competition mapping, not an assumption that all football is male.
+        # Explicit contradictory team labels block the mapping.
+        if re.search(r"\b(?:women(?:s)?|female|ladies|mixed|girls|u[ -]?\d{2}|youth|reserve(?:s)?)\b|\(w\)",' '.join(str(row.get(k) or '') for k in ('a','b')),re.I):
+            return n
+        gender_proof=proof(row,'gender')
+        if gender_proof:
+            row['gender']='men'
+            row.setdefault('fieldEvidence',{})['gender']={**gender_proof,'basis':'reviewed exact domestic league mapping','leagueCode':code}
+            n+=1
+    return n
