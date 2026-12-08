@@ -2,7 +2,7 @@
   "verifiedDailyMatches": 291343,
   "days": 722,
   "pricedHistoryRows": 230764,
-  "addedPriceRows": 215,
+  "addedPriceRows": 0,
   "historyCoverage": {
     "men-2025": {
       "players": 1946,
@@ -29,7 +29,7 @@
       "resultRows": 65794
     }
   },
-  "upcomingPlayers": 643,
+  "upcomingPlayers": 487,
   "allChecks": "passed_structural_checks_with_price_snapshots_to_review",
   "priceSnapshotDifferences": [
     {
@@ -245,6 +245,20 @@
     {
       "gender": "women",
       "year": 2026,
+      "playerId": "335296",
+      "matchId": "te-3398322",
+      "stored": [
+        9.7,
+        1.04
+      ],
+      "daily": [
+        9.76,
+        1.03
+      ]
+    },
+    {
+      "gender": "women",
+      "year": 2026,
       "playerId": "332725",
       "matchId": "te-3386126",
       "stored": [
@@ -385,6 +399,20 @@
     {
       "gender": "women",
       "year": 2026,
+      "playerId": "330274",
+      "matchId": "te-3398322",
+      "stored": [
+        1.04,
+        9.7
+      ],
+      "daily": [
+        1.03,
+        9.76
+      ]
+    },
+    {
+      "gender": "women",
+      "year": 2026,
       "playerId": "332271",
       "matchId": "te-3393695",
       "stored": [
@@ -394,6 +422,20 @@
       "daily": [
         1.23,
         3.52
+      ]
+    },
+    {
+      "gender": "women",
+      "year": 2026,
+      "playerId": "334992",
+      "matchId": "te-3398326",
+      "stored": [
+        1.16,
+        4.51
+      ],
+      "daily": [
+        1.15,
+        4.67
       ]
     },
     {
