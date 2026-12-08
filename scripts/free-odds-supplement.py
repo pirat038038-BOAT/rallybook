@@ -1556,7 +1556,7 @@ def badminton_review_memory(previous,current,stamp):
  if isinstance(old,dict) and old.get('schema')==1 and isinstance(old.get('entries'),list):
   for row in old['entries'][:500]:
    k=key(row);first=instant(row.get('firstSeenAt')) if isinstance(row,dict) else None;last=instant(row.get('lastSeenAt')) if isinstance(row,dict) else None
-   if k and first and last and first<=last<=stamp and last>=cutoff and row.get('state') in ('review_only','resolved','absent','identity_changed'):
+   if k and first and last and first<=last<=stamp and last>=cutoff and row.get('state') in ('review_only','resolved','absent','identity_changed','unresolved'):
     ledger[k]=dict(row)
  catalog=current.get('sourceCatalog',[])
  observed={}
@@ -1565,7 +1565,7 @@ def badminton_review_memory(previous,current,stamp):
   if k:observed.setdefault(k[0],[]).append((k,row))
  for k,row in ledger.items():
   options=observed.get(k[0],[])
-  row['state']='absent' if not options else 'identity_changed' if len(options)!=1 or options[0][0]!=k else 'resolved' if options[0][1].get('state')=='matched' else 'review_only'
+  row['state']='absent' if not options else 'identity_changed' if len(options)!=1 or options[0][0]!=k else {'matched':'resolved','review_only':'review_only'}.get(options[0][1].get('state'),'unresolved')
   if len(options)==1 and options[0][0]==k:row['lastSeenAt']=stamp.isoformat()
  reviews=current.get('reviewOnly',[])
  for row in reviews:
