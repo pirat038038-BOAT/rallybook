@@ -6,6 +6,7 @@ import datetime as dt
 import pathlib
 import sqlite3
 import tempfile
+import re
 
 COST = {'list_tournaments':1,'get_tournament_draws':1,
         'get_tournament_matches':1,'get_rankings':2,
@@ -28,7 +29,7 @@ def initialize(path):
         conn.execute("CREATE INDEX IF NOT EXISTS reservations_ts ON reservations(ts)")
     conn.close()
 
-def reserve(path, endpoint, now=None):
+def reserve(path, endpoint, now=None, due_scope=None):
     if endpoint not in COST:
         raise ValueError('unknown_endpoint')
     now = now if now is not None else dt.datetime.now(UTC)
@@ -38,9 +39,23 @@ def reserve(path, endpoint, now=None):
     stamp = int(now.timestamp())
     month = int(now.replace(day=1,hour=0,minute=0,second=0,microsecond=0).timestamp())
     cost = COST[endpoint]
+    interval = None
+    if due_scope is not None:
+        if endpoint == 'get_rankings' and due_scope == 'ranking':
+            interval = 7*86400
+        elif endpoint == 'list_tournaments' and isinstance(due_scope,str) and re.fullmatch(r'calendar:[0-9]{4}',due_scope):
+            interval = 86400
+        else:
+            raise ValueError('invalid_due_scope')
     conn = connect(path)
     try:
         conn.execute('BEGIN IMMEDIATE')
+        # Additive migration preserves every prior credit reservation.
+        conn.execute("CREATE TABLE IF NOT EXISTS due_slots (scope TEXT PRIMARY KEY, next_ts INTEGER NOT NULL)")
+        next_ts = None
+        if interval is not None:
+            row = conn.execute('SELECT next_ts FROM due_slots WHERE scope=?',(due_scope,)).fetchone()
+            next_ts = row[0] if row else None
         newest = conn.execute('SELECT MAX(ts) FROM reservations').fetchone()[0]
         used = conn.execute('SELECT COALESCE(SUM(credits),0) FROM reservations WHERE ts>=?',(month,)).fetchone()[0]
         recent = conn.execute('SELECT COUNT(*) FROM reservations WHERE ts>?',(stamp-60,)).fetchone()[0]
@@ -48,12 +63,19 @@ def reserve(path, endpoint, now=None):
                       remainingBudget=max(0,MONTHLY_CAP-used), scope='this_persistent_ledger',
                       providerAccountBalanceVerified=False)
         reason = ('clock_regression' if newest is not None and newest>stamp else
+                  'not_due' if next_ts is not None and next_ts>stamp else
                   'monthly_budget' if used+cost>MONTHLY_CAP else
                   'minute_budget' if recent>=MINUTE_CAP else None)
         if reason:
             conn.rollback()
+            if reason=='not_due':
+                report['nextEligibleAt']=dt.datetime.fromtimestamp(next_ts,UTC).isoformat()
             return dict(report,allowed=False,reason=reason)
         conn.execute('INSERT INTO reservations(endpoint,ts,credits) VALUES(?,?,?)',(endpoint,stamp,cost))
+        if interval is not None:
+            next_ts=stamp+interval
+            conn.execute('INSERT INTO due_slots(scope,next_ts) VALUES(?,?) ON CONFLICT(scope) DO UPDATE SET next_ts=excluded.next_ts',(due_scope,next_ts))
+            report['nextEligibleAt']=dt.datetime.fromtimestamp(next_ts,UTC).isoformat()
         conn.commit()
         return dict(report,allowed=True,estimatedReservedCredits=used+cost,
                     remainingBudget=MONTHLY_CAP-used-cost,reservedCredits=cost)
@@ -81,6 +103,22 @@ def self_test():
         assert r['estimatedReservedCredits']==160
         assert reserve(path,'list_tournaments',now+dt.timedelta(hours=3))['reason']=='monthly_budget'
         assert reserve(path,'get_rankings',dt.datetime(2027,1,1,tzinfo=UTC))['estimatedReservedCredits']==2
+    with tempfile.TemporaryDirectory() as directory:
+        path=pathlib.Path(directory)/'quota.sqlite'
+        now=dt.datetime(2026,12,8,tzinfo=UTC)
+        initialize(path)
+        first=reserve(path,'get_rankings',now,'ranking')
+        assert first['allowed'] and first['estimatedReservedCredits']==2
+        again=reserve(path,'get_rankings',now+dt.timedelta(hours=1),'ranking')
+        assert not again['allowed'] and again['reason']=='not_due' and again['estimatedReservedCredits']==2
+        assert first['nextEligibleAt']==again['nextEligibleAt']
+        assert reserve(path,'list_tournaments',now+dt.timedelta(hours=1),'calendar:2026')['allowed']
+        assert reserve(path,'list_tournaments',now+dt.timedelta(hours=1),'calendar:2027')['allowed']
+        assert reserve(path,'list_tournaments',now+dt.timedelta(hours=2),'calendar:2026')['reason']=='not_due'
+        assert reserve(path,'get_rankings',now+dt.timedelta(days=7),'ranking')['allowed']
+        try: reserve(path,'get_rankings',now+dt.timedelta(days=7),'calendar:2026')
+        except ValueError: pass
+        else: raise AssertionError('invalid scope')
     print('PASS: persistent weighted quota, pacing, month rollover, missing ledger, clock regression')
 
 if __name__=='__main__':
