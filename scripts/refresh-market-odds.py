@@ -133,6 +133,26 @@ def tally_source_outcome(audit,category,status,outcome):
                 audit.setdefault('winnerByFixtureStatus',{}).setdefault(str(status or 'unknown'),{})):
   counts[outcome]=counts.get(outcome,0)+1
 
+def record_winner_gap_fixture(audit,mid,category,status,outcome,checked_at,error=None):
+ # Keep exact source outcomes for individual attempted fixtures so the
+ # next diagnostic can distinguish missing offers from rejected identity.
+ # This is the most recent batch only, never a permanent absence claim.
+ if not isinstance(mid,str) or not __import__('re').fullmatch(r'te-\d+',mid):return
+ try:
+  stamp=dt.datetime.fromisoformat(checked_at)
+  if stamp.tzinfo is None:return
+ except (ValueError,TypeError):return
+ rows=audit.setdefault('winnerFixtureOutcomes',{})
+ old=rows.get(mid)
+ entry={'outcome':outcome,'category':category,'status':status or 'unknown','checkedAt':stamp.isoformat()}
+ proof=(error or {}).get('identityEvidence')
+ if outcome=='identity_rejected' and isinstance(proof,dict) and isinstance(proof.get('reason'),str):
+  entry['identityReason']=proof['reason']
+ if old and dt.datetime.fromisoformat(old['checkedAt'])>stamp:return
+ if old and dt.datetime.fromisoformat(old['checkedAt'])==stamp and old!=entry:
+  entry={'outcome':'conflicting_attempt','category':'unknown','status':'unknown','checkedAt':stamp.isoformat()}
+ rows[mid]=entry
+
 def prior_market_matches_fixture(previous,mid,day,discipline,players):
  # Retain a historical quote after a failed fetch only when its original
  # ordered player proof, date and format still match today's fixture.
@@ -464,7 +484,9 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
    for item,result,error in pool.map(fetch,candidates[offset:offset+36]):
     if error and error.get('deferred'):continue
     mid,day,row,a,b,category=item;attempted+=1;old=prior.get(mid,{});counts=totals[category];day_counts=days[day];audit=attempted_days.setdefault(day,{'attempted':0,'failed':0,'withPrices':0});audit['attempted']+=1
-    tally_source_outcome(audit,category,row[5],winner_source_outcome(result,error))
+    winner_outcome=winner_source_outcome(result,error)
+    tally_source_outcome(audit,category,row[5],winner_outcome)
+    if hourly:record_winner_gap_fixture(audit,mid,category,row[5],winner_outcome,(error or result).get('checkedAt'),error)
     source_outcomes=market_source_outcomes(result,error)
     tally_market_outcomes(audit,category,row[5],source_outcomes)
     if result:
