@@ -1261,6 +1261,47 @@ def completed_set_score_audit(doc):
             'basis':'Completed unique fixture IDs; syntax and set-win direction only, not proof of a complete match or regulation set format.'}
 
 
+def supplemental_column_coverage(doc):
+    """Audit independent country, host, venue, currency and ranking evidence."""
+    rows=collections.defaultdict(list)
+    for row in doc.get('matches',[]):
+        if isinstance(row,list) and len(row)>=16 and isinstance(row[0],str):rows[row[0]].append(row)
+    fields=('country','hostName','venue','prizeCurrency','positiveRankA','positiveRankB','recordedUnrankedA','recordedUnrankedB')
+    known=collections.Counter();missing=collections.defaultdict(list)
+    rank_states={side:collections.Counter() for side in ('A','B')}
+    def present(v):
+        return isinstance(v,str) and v.strip().lower() not in ('','-','—','unknown','unconfirmed','n/a','none')
+    for mid,group in sorted(rows.items()):
+        row=group[0];unique=all(r==row for r in group)
+        event=doc.get('events',{}).get(row[2],{})
+        proof=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
+        detail=proof.get('matchFields') or {};meta=proof.get('catalogueMetadata') or {}
+        venues={e.get('venue') for e in (event,detail,meta) if e.get('venue') in ('I','O')}
+        prizes={(e['prize'],e['currency']) for e in (event,meta) if EDITIONS['valid_prize'](e)}
+        values={'country':present(event.get('country')),'hostName':present(event.get('hostName')),
+                'venue':len(venues)==1,'prizeCurrency':len(prizes)==1}
+        ranks=row[13] if isinstance(row[13],list) and len(row[13])==2 else [None,None]
+        for i,side in enumerate(('A','B')):
+            if row[10]=='doubles':
+                members=bound_team_members(doc.get('players',{}).get(row[3+i],{}))
+                cells=[m.get('matchRank') if isinstance(m.get('matchRankDate'),str) and '0000'<m['matchRankDate']<=doc['date'] else None for m in members]
+                if len(cells)!=2:cells=[None,None]
+            elif row[10]=='singles':cells=[ranks[i]]
+            else:cells=[None]
+            valid=all(type(v) is int and v>=0 for v in cells)
+            values['positiveRank'+side]=valid and all(v>0 for v in cells)
+            values['recordedUnranked'+side]=valid and any(v==0 for v in cells)
+            state='conflict' if not unique else 'positive' if values['positiveRank'+side] else 'recordedUnranked' if values['recordedUnranked'+side] else 'unknown'
+            rank_states[side][state]+=1
+        for field in fields:
+            if unique and values[field]:known[field]+=1
+            else:missing[field].append(mid)
+    total=len(rows)
+    return {'fixtures':total,'rankStates':{side:{k:rank_states[side][k] for k in ('positive','recordedUnranked','unknown','conflict')} for side in ('A','B')},'columns':{k:{'known':known[k],'total':total,'missing':total-known[k],
+                'pct':round(100*known[k]/total,2) if total else None,'missingMatchIds':missing[k]} for k in fields},
+            'basis':'Independent host and country fields; venue and prize currency require nonconflicting recorded values. Positive ranks exclude recorded unranked zero. Recorded unranked is a separate classification, not a coverage target.'}
+
+
 def daily_column_coverage(doc):
     """Audit the underlying fields of the daily table; never invent missing data."""
     observations=collections.defaultdict(list)
@@ -1373,7 +1414,7 @@ def quality(doc):
         return result
     grouped={dimension:{name:metrics(tally) for name,tally in values.items()} for dimension,values in groups.items()}
     return {'date':doc['date'],'metrics':metrics(counts),'duplicateMatchIds':len(doc['matches'])-len({r[0] for r in doc['matches']}),
-            'groups':grouped,'dailyColumnCoverage':daily_column_coverage(doc),'completedSetScoreAudit':completed_set_score_audit(doc),'dailyPriceRecoveryQueue':daily_price_recovery_queue(doc),'metadataRecoveryQueue':metadata_recovery_queue(doc),'roundRecoveryQueue':round_recovery_queue(doc),'missingStartReviewQueue':missing_start_review_queue(doc),'surfaceConflicts':conflicts,'catalogueConflicts':catalogue_conflicts,'priceBasis':'Archived daily A/B listing, including retained pairs; not necessarily current or from one bookmaker.',
+            'groups':grouped,'dailyColumnCoverage':daily_column_coverage(doc),'supplementalColumnCoverage':supplemental_column_coverage(doc),'completedSetScoreAudit':completed_set_score_audit(doc),'dailyPriceRecoveryQueue':daily_price_recovery_queue(doc),'metadataRecoveryQueue':metadata_recovery_queue(doc),'roundRecoveryQueue':round_recovery_queue(doc),'missingStartReviewQueue':missing_start_review_queue(doc),'surfaceConflicts':conflicts,'catalogueConflicts':catalogue_conflicts,'priceBasis':'Archived daily A/B listing, including retained pairs; not necessarily current or from one bookmaker.',
             'setScoreBasis':'Completed matches with at least one recorded set score.'}
 
 
