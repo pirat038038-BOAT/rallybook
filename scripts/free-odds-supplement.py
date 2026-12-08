@@ -1131,7 +1131,7 @@ def smart_bind(m,index,sport):
    for row in index.get((league,tuple(sorted(full))),[]):
     if badminton_category(row)==category and row not in pool:pool.append(row)
  for r in pool:
-  if sport=='tennis' and (not tennis_draw_context(m,r) or (r.get('catalogueSourceId') and str(m.get('id'))!=r['catalogueSourceId'])):continue
+  if sport=='tennis' and (r.get('_tennisIdentityConflict') or not tennis_draw_context(m,r) or (r.get('catalogueSourceId') and str(m.get('id'))!=r['catalogueSourceId'])):continue
   if not compatible_context(m,r):continue
   if sport=='badminton':
    source_category=badminton_category(m,source=True);fixture_category=badminton_category(r)
@@ -1565,7 +1565,7 @@ def approved_bind(m,rows,approvals,sport):
  candidates=[r for r in rows if r['id']==approval.get('matchId') and fixture_signature(r)==approval.get('fixture') and compatible_context(m,r) and football_qualifier_context(m,r,sport)]
  if len(candidates)!=1:return None
  r=candidates[0]
- if sport=='tennis' and not tennis_draw_context(m,r):return None
+ if sport=='tennis' and (r.get('_tennisIdentityConflict') or not tennis_draw_context(m,r)):return None
  # A reviewed gender is a fixed identity constraint, even when one feed omits it.
  expected=approval.get('gender')
  if expected is not None:
@@ -1887,8 +1887,11 @@ def tennis_import_rows(doc,date,fields,profile_catalog=None,ranking_names=None):
  base=list(tennis_rows(doc,date))
  if doc.get('date')!=date or not base:return base
  expanded={v['id']:v for v in fields['catalogue_fixture_rows'](doc,profile_catalog,ranking_names)}
+ conflicts=fields['profile_identity_health'](doc,profile_catalog,ranking_names)['conflictingFixtures']
  out=[]
  for row in base:
+  if row['id'] in conflicts:
+   out.append({**row,'_tennisIdentityConflict':True});continue
   resolved=expanded.get(row['id'],{})
   names=[resolved.get(k) for k in ('a','b')]
   original=[row['a'],row['b']]
