@@ -27,7 +27,9 @@ def readiness(calendar_db,ledger_db,match_db,target,now=None):
     report=dict(targetDate=target.isoformat(),requestsAttempted=0,creditsReserved=0,
                 publicationEnabled=False,officialDataImported=False,worldwideCoveragePct=None,
                 ledgerStatus='unknown',matchArchiveStatus='unknown',calendarStatus='unknown',
-                calendarRefreshEligible=False,estimatedCalendarCredits=0,matchPlanReady=False)
+                calendarRefreshEligible=False,estimatedCalendarCredits=0,matchPlanReady=False,
+                calendarAgeHours=None,calendarUnknownDateRows=None,calendarRefreshReason=None,
+                calendarRefreshBlockReason=None)
     h=P['H']['health'](ledger,now)
     report['ledgerStatus']=h['status']
     report['remainingLocalBudget']=h.get('remainingBudget')
@@ -47,6 +49,8 @@ def readiness(calendar_db,ledger_db,match_db,target,now=None):
                 conn.execute('BEGIN')
                 snapshots=conn.execute('SELECT observed_at,complete,received FROM calendar_snapshots WHERE year=?',(target.year,)).fetchall()
                 parsed=[]
+                orphan=conn.execute('SELECT 1 FROM calendar_candidates c WHERE c.year=? AND NOT EXISTS (SELECT 1 FROM calendar_snapshots s WHERE s.year=c.year AND s.observed_at=c.observed_at) LIMIT 1',(target.year,)).fetchone()
+                if orphan:raise ValueError('orphan_calendar_rows')
                 for stamp,complete,received in snapshots:
                     t=dt.datetime.fromisoformat(stamp)
                     if t.tzinfo is None or t>now or complete not in (0,1) or type(received) is not int or received<1:
@@ -54,17 +58,38 @@ def readiness(calendar_db,ledger_db,match_db,target,now=None):
                     count=conn.execute('SELECT COUNT(*) FROM calendar_candidates WHERE year=? AND observed_at=?',(target.year,stamp)).fetchone()[0]
                     if count<1 or count>received or (complete and count!=received):
                         raise ValueError('invalid_calendar_count')
-                    parsed.append((t,complete))
-                if len({t for t,_ in parsed})!=len(parsed):
+                    unknown=conn.execute('SELECT COUNT(*) FROM calendar_candidates WHERE year=? AND observed_at=? AND (start_date IS NULL OR end_date IS NULL)',(target.year,stamp)).fetchone()[0]
+                    parsed.append((t,complete,unknown))
+                if len({t for t,_,_ in parsed})!=len(parsed):
                     raise ValueError('ambiguous_calendar_timestamp')
                 report['calendarStatus']='capture_required' if not parsed else ('season_observed' if max(parsed)[1] else 'season_partial')
+                if parsed:
+                    stamp,_,unknown=max(parsed)
+                    report['calendarAgeHours']=round((now-stamp).total_seconds()/3600,2)
+                    report['calendarUnknownDateRows']=unknown
+                    report['calendarStale']=(now-stamp)>=dt.timedelta(hours=24)
         except (OSError,ValueError,TypeError,sqlite3.Error):
             report['calendarStatus']='archive_invalid'
-    if report['calendarStatus'] in ('capture_required','season_partial') and h['status']=='ledger_ready':
-        due=h['dueSlots'].get(f'calendar:{target.year}',{'due':True})['due']
-        allowed=due and not h['providerCooldownActive'] and not h['unresolvedGuardActive'] and h['remainingBudget']>=1 and h['recentAttempts']<h['minuteCap']
-        allowed=allowed and now.year-5<=target.year<=now.year+1
-        report.update(calendarRefreshEligible=allowed,estimatedCalendarCredits=int(allowed))
+    reason={'capture_required':'missing_calendar','season_partial':'partial_calendar'}.get(report['calendarStatus'])
+    if report['calendarStatus']=='season_observed':
+        if report.get('calendarUnknownDateRows',0)>0:
+            reason='missing_calendar_dates'
+        elif report.get('calendarStale'):
+            reason='stale_calendar'
+    report['calendarRefreshReason']=reason
+    if reason:
+        scope=h.get('dueSlots',{}).get(f'calendar:{target.year}',{'due':True})
+        report['calendarNextEligibleAt']=scope.get('nextEligibleAt')
+        if h['status'] not in ('ledger_ready','budget_exhausted'):blocked='ledger_unavailable'
+        elif not now.year-5<=target.year<=now.year+1:blocked='unsupported_provider_year'
+        elif h['providerCooldownActive']:blocked='provider_cooldown'
+        elif h['unresolvedGuardActive']:blocked='unresolved_attempt'
+        elif h['remainingBudget']<1:blocked='monthly_budget'
+        elif h['recentAttempts']>=h['minuteCap']:blocked='minute_budget'
+        elif not scope['due']:blocked='not_due'
+        else:blocked=None
+        report.update(calendarRefreshEligible=blocked is None,estimatedCalendarCredits=int(blocked is None),
+                      calendarRefreshBlockReason=blocked)
     if report['calendarStatus'] in ('season_observed','season_partial') and report['matchArchiveStatus'] in ('private_archive_observed','no_archived_observations') and h['status'] in ('ledger_ready','budget_exhausted'):
         try:
             plan,_=P['plan'](cal,ledger,target,now,match_db=match,missing_only=True)
@@ -98,9 +123,22 @@ def self_test():
         assert r['matchPlanReady'] and r['plannedMatchRequests']==1 and not r['calendarRefreshEligible']
         assert 'Synthetic Open' not in json.dumps(r)
         assert before==tuple(x.read_bytes() for x in (cal,ledger,match))
+        later=now+dt.timedelta(hours=24)
+        r=readiness(cal,ledger,match,target,later)
+        assert r['calendarStale'] and r['calendarAgeHours']==24 and r['calendarRefreshReason']=='stale_calendar'
+        assert r['calendarRefreshEligible']
+        B['reserve'](ledger,'list_tournaments',later,'calendar:2026')
+        r=readiness(cal,ledger,match,target,later)
+        assert not r['calendarRefreshEligible'] and r['calendarRefreshBlockReason']=='not_due'
+        assert r['calendarNextEligibleAt'] is not None
+        newer=later+dt.timedelta(hours=1)
+        C['ingest'](cal,dict(status='success',data=dict(year=2026,tournaments=[dict(row,date_end=None)],total_tournaments=1)),2026,newer,newer)
+        r=readiness(cal,ledger,match,target,newer)
+        assert r['calendarRefreshReason']=='missing_calendar_dates' and r['calendarUnknownDateRows']==1
+        assert r['calendarRefreshBlockReason']=='not_due'
         with sqlite3.connect(cal) as conn:conn.execute('UPDATE calendar_snapshots SET received=99')
-        assert readiness(cal,ledger,match,target,now)['calendarStatus']=='archive_invalid'
-        assert not readiness(cal,ledger,match,target,now)['calendarRefreshEligible']
+        assert readiness(cal,ledger,match,target,newer)['calendarStatus']=='archive_invalid'
+        assert not readiness(cal,ledger,match,target,newer)['calendarRefreshEligible']
         try:readiness(cal,ledger,ledger,target,now)
         except ValueError:pass
         else:raise AssertionError('path collision accepted')
