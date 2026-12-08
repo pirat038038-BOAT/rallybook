@@ -647,6 +647,7 @@ def deduplicate(rows):
  if any('-football-' in str(r.get('id','')) for r in rows):
   rows=copy.deepcopy(rows)
   FOOTBALL_FILL['recover'](rows)
+  for row in rows:FOOTBALL_FILL['recover_verified_competition_type'](row)
  result=[];seen={}
  for original in sorted(rows,key=lambda m:(m['provider'] in ('BWF import','SportsAPI','Badminton API'),m['provider']!='ESPN',m['id'])):
   m=copy.deepcopy(original)
