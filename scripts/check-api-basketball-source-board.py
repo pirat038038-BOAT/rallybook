@@ -122,6 +122,27 @@ class SourceBoard(unittest.TestCase):
   before=copy.deepcopy(target)
   self.assertEqual(B['recover_retained_results'](target,doc,STAMP)['changedFixtures'],0)
   self.assertEqual(target,before)
+ def test_hourly_retained_recovery_preview(self):
+  monitor=runpy.run_path(str(ROOT/'scripts/report-basketball-recovery-health.py'))
+  with tempfile.TemporaryDirectory() as tmp:
+   root=pathlib.Path(tmp);d=root/'dist';can=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   src=d/'basketball-api'/(DAY+'.json.gz')
+   g=G['game']();g['teams']['home']['id']=1;g['teams']['away']['id']=2
+   board=G['board']();doc=B['snapshot']([g],board['matches'],DAY,STAMP)
+   B['M']['save'](can,board);B['M']['save'](src,doc)
+   original=can.read_bytes();source_original=src.read_bytes()
+   out=monitor['build'](root,STAMP,False)
+   self.assertEqual(out['days'][DAY]['retainedPreview'],{'status':'preview_verified','additionalCompleteRows':1})
+   public=B['M']['read'](d/'basketball-api'/'recovery-health.json.gz',{})
+   row=next(r for r in public['days'] if r['date']==DAY)
+   self.assertEqual(row['completeRows'],0)
+   self.assertEqual(row['retainedPreview']['additionalCompleteRows'],1)
+   self.assertEqual(can.read_bytes(),original)
+   self.assertEqual(src.read_bytes(),source_original)
+   src.unlink()
+   out=monitor['build'](root,STAMP,False)
+   self.assertEqual(out['days'][DAY]['retainedPreview'],{'status':'no_retained_snapshot','additionalCompleteRows':None})
+   self.assertEqual(can.read_bytes(),original)
  def test_retained_backfill_dry_run_and_apply(self):
   run=runpy.run_path(str(ROOT/'scripts/backfill-basketball-retained-results.py'))['run']
   with tempfile.TemporaryDirectory() as tmp:
