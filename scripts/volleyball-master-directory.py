@@ -11,6 +11,7 @@ import runpy
 from zoneinfo import ZoneInfo
 
 TH=ZoneInfo('Asia/Bangkok')
+NCAA_SCOPE=runpy.run_path(str(pathlib.Path(__file__).with_name('volleyball-all-column-recovery.py')))['espn_ncaa_scope']
 PLACEHOLDERS={'','-','—','unknown','none','null','n/a','tbd','undefined','ไม่ระบุ','ไม่มีข้อมูล'}
 
 def label(value):
@@ -155,9 +156,9 @@ def ncaa_directory_country(row,day,now):
     if not a or not b or a==b or not all(re.fullmatch(r'[1-9][0-9]*',v) for v in (a,b)):return None
     # Keep the canonical IDs unchanged; the validator requires exact binding.
     if row.get('gender') not in ('men','women') or row.get('discipline')!='teams':return None
-    scope=runpy.run_path(str(pathlib.Path(__file__).with_name('volleyball-all-column-recovery.py')))['espn_ncaa_scope'](row)
+    scope=NCAA_SCOPE(row)
     if scope!=row['gender']:return None
-    ctx=next(c for c in row['sourceContexts'] if c.get('provider')=='ESPN')
+    ctx=next(c for c in row['sourceContexts'] if isinstance(c,dict) and c.get('provider')=='ESPN')
     if ctx.get('seasonYear')!=start.astimezone(TH).year:return None
     return 'USA'
 
