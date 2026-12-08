@@ -1,0 +1,37 @@
+name: Parse BWF badminton calendar diagnostic
+on:
+  workflow_dispatch:
+    inputs:
+      year:
+        description: 'Calendar year (one request, maximum one credit)'
+        type: string
+        required: true
+        default: '2026'
+  pull_request:
+    paths:
+      - 'scripts/badminton-parse-calendar-probe.py'
+      - '.github/workflows/badminton-parse-calendar-check.yml'
+permissions:
+  contents: read
+concurrency:
+  group: parse-account-manual-probe
+  cancel-in-progress: false
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/badminton-parse-calendar-probe.py --self-test
+  live:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: One authorized manual calendar request (aggregate report only)
+        env:
+          PARSE_API_KEY: ${{ secrets.PARSE_API_KEY }}
+          PARSE_CALENDAR_YEAR: ${{ inputs.year }}
+        run: python3 scripts/badminton-parse-calendar-probe.py
