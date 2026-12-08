@@ -26,4 +26,28 @@ class RecoveryEvidence(unittest.TestCase):
             r=dict(self.row)
             M['recover']([r,{**donor,**patch}],self.now)
             self.assertNotIn('round',r,patch)
+    def test_disputed_round_survives_hourly_refresh(self):
+        r={**self.row,'round':'Matchweek 16'}
+        M['fill_prior'](r,self.prior,self.now)
+        self.assertTrue(r['roundConflict'])
+        self.assertNotIn('round',r)
+        next_row={**self.row,'round':'Matchweek 15'}
+        M['fill_prior'](next_row,r,self.now)
+        self.assertTrue(next_row['roundConflict'])
+        self.assertNotIn('round',next_row)
+        distinct={**self.row,'aId':'99','round':'Matchweek 15'}
+        M['fill_prior'](distinct,r,self.now)
+        self.assertNotIn('roundConflict',distinct)
+        self.assertEqual(distinct['round'],'Matchweek 15')
+    def test_cross_source_round_conflict(self):
+        r={**self.row,'round':'Matchweek 16'}
+        donor={**self.prior,'id':'espn-football-42','provider':'ESPN'}
+        M['recover']([r,donor],self.now)
+        for v in (r,donor):
+            self.assertTrue(v['roundConflict'])
+            self.assertNotIn('round',v)
+        fresh={**self.row,'round':'Matchweek 16'}
+        future={**self.prior,'checkedAt':'2026-12-09T01:00:00+07:00'}
+        M['fill_prior'](fresh,future,self.now)
+        self.assertNotIn('roundConflict',fresh)
 if __name__=='__main__':unittest.main()
