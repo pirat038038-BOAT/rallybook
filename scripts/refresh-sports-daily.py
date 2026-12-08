@@ -699,6 +699,29 @@ def deduplicate(rows):
   CONTEXT['select_price'](row)
  return sorted(result,key=lambda m:(m['time'] or '99:99',m['id']))
 
+def badminton_public_cooldown(previous,now):
+ # Only this sport's AiScore board is affected. A denied access request
+ # is not permission to try another endpoint, credential or host.
+ if not isinstance(previous,dict) or previous.get('reason')!='http_403':return None
+ try:
+  denied=dt.datetime.fromisoformat(previous['deniedAt']);until=dt.datetime.fromisoformat(previous['retryAt'])
+  if denied.tzinfo is None or until.tzinfo is None or denied>now or until-denied!=dt.timedelta(hours=6) or until<=now:return None
+ except (KeyError,TypeError,ValueError):return None
+ return {'reason':'http_403','deniedAt':denied.isoformat(),'retryAt':until.isoformat()}
+
+def badminton_public_cooldown_update(previous,reports,now):
+ active=badminton_public_cooldown(previous,now)
+ for r in reports:
+  if r.get('provider')!='AiScore' or r.get('date') is not None:continue
+  if r.get('status')=='deferred':continue
+  if r.get('status') in ('ok','partial') and not r.get('retainedObservation'):
+   active=None
+   continue
+  error=r.get('error')
+  if r.get('status') in ('failed','partial') and isinstance(error,str) and re.search(r'\bHTTP(?: Error)? 403\b',error):
+   active={'reason':'http_403','deniedAt':now.isoformat(),'retryAt':(now+dt.timedelta(hours=6)).isoformat()}
+ return active
+
 def badminton_public_failure_status(error):
  # A locally deferred request is not a failed upstream connection.
  if isinstance(error,TimeoutError) and str(error).startswith((
@@ -1086,6 +1109,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  # hint; it does not authorize new calls or certify current page contents.
  beta_prior={}
  previous_bad=state['sports'].get('badminton',{})
+ ai_cooldown=badminton_public_cooldown(previous_bad.get('publicAiScoreCooldown'),now)
  for date,hint in badminton_beta_page_history(previous_bad.get('betaPageHistory'),previous_bad.get('sources',[]),today,state.get('updatedAt') or checked).items():
   beta_prior[('badminton',date)]=hint
  volleyball_old=state['sports'].get('volleyball',{})
@@ -1095,7 +1119,10 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
   provider,sport,feed,label,day=job;url=None
   try:
    if time.monotonic()>deadline:raise TimeoutError('Deferred to next hourly update: time budget reached')
-   if provider=='ai':rows,report=EXPANDED['aiscore_fetch'](sport)
+   if provider=='ai':
+    if sport=='badminton' and ai_cooldown:
+     return sport,[],{'provider':'AiScore','date':None,'status':'deferred','scope':'board','matches':0,'error':'Access denied cooldown; retry after '+ai_cooldown['retryAt'],'cooldownReason':ai_cooldown['reason']}
+    rows,report=EXPANDED['aiscore_fetch'](sport)
    elif provider=='beta':
     if sport in ('volleyball','badminton'):rows,report=EXPANDED['beta_fetch'](sport,day.isoformat(),deadline,previous=beta_prior.get((sport,day.isoformat())))
     else:rows,report=EXPANDED['beta_fetch'](sport,day.isoformat(),deadline)
@@ -1294,6 +1321,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    state['sports'][sport]['historicalGameRecoveryPriority']={'date':history_priority,'policy':'one_existing_optional_board_slot_every_third_hour','attemptedAt':checked,'boardStatus':next((r.get('status') for r in reports[sport] if history_priority and r.get('provider')=='SportsAPI' and r.get('date')==history_priority),'not_checked')}
    state['sports'][sport]['upcomingBoardObservations']=badminton_board_observations(old.get('upcomingBoardObservations'),reports[sport],today,checked)
    state['sports'][sport]['sourceObservationHistory']=badminton_source_history(old.get('sourceObservationHistory'),reports[sport],today,checked)
+   state['sports'][sport]['publicAiScoreCooldown']=badminton_public_cooldown_update(old.get('publicAiScoreCooldown'),reports[sport],now)
    prior_hints=badminton_beta_page_history(old.get('betaPageHistory'),old.get('sources',[]),today,state.get('updatedAt') or checked)
    state['sports'][sport]['betaPageHistory']=badminton_beta_page_history(prior_hints,reports[sport],today,checked)
   if sport=='badminton' and badminton_sample_day is not None:state['sports'][sport]['rotatingUpcomingBoard']={'date':badminton_sample_day.isoformat(),'horizonDays':14,'nearHorizonDays':7,'minimumDistantAttemptIntervalHours':6,'status':next((r.get('status') for r in reports[sport] if r.get('provider')=='Scores24' and r.get('date')==badminton_sample_day.isoformat()),'deferred'),'policy':'one_existing_public_board_slot'}
