@@ -1,0 +1,31 @@
+name: Football V8 offline regression
+on:
+  pull_request:
+    paths:
+      - 'scripts/football-*.py'
+      - 'scripts/check-football-*.py'
+      - 'scripts/refresh-sports-daily.py'
+      - 'scripts/expanded-sports.py'
+      - 'scripts/report-odds-freshness.py'
+      - 'scripts/api-lifecycle.py'
+      - '.github/workflows/football-v8-regression.yml'
+permissions:
+  contents: read
+jobs:
+  football-offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Compile modified collector modules
+        run: |
+          python -m py_compile scripts/refresh-sports-daily.py scripts/expanded-sports.py scripts/football-daily-odds-coverage.py
+      - name: Run offline football V8 tests
+        run: |
+          set -eu
+          for test in gap-audit recovery-queue recovery-preview fallback-plan source-health; do
+            python "scripts/check-football-$test.py" -v
+          done
