@@ -7,6 +7,7 @@ import pathlib
 import sqlite3
 import tempfile
 import re
+import uuid
 
 COST = {'list_tournaments':1,'get_tournament_draws':1,
         'get_tournament_matches':1,'get_rankings':2,
@@ -14,7 +15,7 @@ COST = {'list_tournaments':1,'get_tournament_draws':1,
 MONTHLY_CAP = 160  # 40 credits left outside this worker's budget
 MINUTE_CAP = 4
 UTC = dt.timezone.utc
-OUTCOMES = frozenset(('preview_ok','preview_partial_or_empty','candidate_shape_observed','no_candidate_rows','authentication_failed','access_denied','rate_or_quota_limited','http_error','response_too_large','connection_or_json_failed','response_validation_failed','request_failed','missing_credential','invalid_year','unknown_outcome'))
+OUTCOMES = frozenset(('preview_ok','preview_partial_or_empty','candidate_shape_observed','no_candidate_rows','authentication_failed','access_denied','rate_or_quota_limited','http_error','response_too_large','connection_or_json_failed','response_validation_failed','request_failed','missing_credential','invalid_year','unknown_outcome','response_or_connection_failed','no_candidate_nodes','invalid_input'))
 BACKOFF = {'authentication_failed':86400,'access_denied':86400,'rate_or_quota_limited':21600}
 
 def connect(path, initialize=False):
@@ -31,6 +32,27 @@ def initialize(path):
         conn.execute("CREATE INDEX IF NOT EXISTS reservations_ts ON reservations(ts)")
     conn.close()
 
+DETAIL_SCOPE_ENDPOINTS={'matches':'get_tournament_matches','draws':'get_tournament_draws','bracket':'get_tournament_draw_bracket'}
+
+def detail_scope_endpoint(scope):
+    if not isinstance(scope,str):
+        return None
+    parts=scope.split(':')
+    if len(parts) not in (3,4) or parts[0]!='detail' or parts[1] not in DETAIL_SCOPE_ENDPOINTS:
+        return None
+    operation,code=parts[1:3]
+    try:
+        if str(uuid.UUID(code))!=code:
+            return None
+        if operation=='matches':
+            if len(parts)!=4 or dt.date.fromisoformat(parts[3]).isoformat()!=parts[3]:
+                return None
+        elif len(parts)!=3:
+            return None
+    except (ValueError,TypeError):
+        return None
+    return DETAIL_SCOPE_ENDPOINTS[operation]
+
 def reserve(path, endpoint, now=None, due_scope=None, guarded=False):
     if endpoint not in COST:
         raise ValueError('unknown_endpoint')
@@ -46,6 +68,8 @@ def reserve(path, endpoint, now=None, due_scope=None, guarded=False):
         if endpoint == 'get_rankings' and due_scope == 'ranking':
             interval = 7*86400
         elif endpoint == 'list_tournaments' and isinstance(due_scope,str) and re.fullmatch(r'calendar:[0-9]{4}',due_scope):
+            interval = 86400
+        elif endpoint in DETAIL_SCOPE_ENDPOINTS.values() and detail_scope_endpoint(due_scope)==endpoint:
             interval = 86400
         else:
             raise ValueError('invalid_due_scope')
