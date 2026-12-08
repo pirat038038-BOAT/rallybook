@@ -15,6 +15,25 @@ class Standings(unittest.TestCase):
   self.assertEqual(tables[0]['rows'][0]['losses'],11)
   self.assertIsNone(tables[0]['rows'][0]['leaguePoints'])
   self.assertEqual(tables[0]['rows'][0]['pointsFor'],1559)
+ def test_rankless_verified_record(self):
+  a=row();a['position']=None
+  b=copy.deepcopy(a);b['team']['id']=138;b['position']=3
+  tables=S['normalize']([[a,b]],P)
+  self.assertEqual([r['rank'] for r in tables[0]['rows']],[3,None])
+  self.assertEqual(tables[0]['rows'][1]['wins'],4)
+  self.assertEqual(tables[0]['rows'][1]['losses'],11)
+  self.assertEqual(tables[0]['rows'][1]['played'],15)
+  for change in ({'played':14},{'played':None},{'played':0},{'win':{'total':True}},{'lose':{'total':None}}):
+   bad=copy.deepcopy(a);bad['games'].update(change)
+   self.assertEqual(S['normalize']([[bad]],P),[])
+  for value in (True,-1,1.5,'2'):
+   self.assertEqual(S['normalize']([[dict(a,position=value)]],P),[])
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp)
+   self.assertEqual(S['store'](d,P,[[a,b]],T)['rows'],2)
+   doc=S['M']['read'](S['path'](d,'12','2026-2027'),{})
+   self.assertTrue(doc['sourceOnly'])
+   self.assertIsNone(doc['tables'][0]['rows'][1]['rank'])
  def test_rejections(self):
   a=row()
   self.assertEqual(S['normalize']([[a,a]],P),[])
