@@ -17,6 +17,20 @@ def load(path):
     if doc is None:return None,'invalid' if path.exists() else 'missing'
     return (doc,'ok') if isinstance(doc,dict) else (None,'invalid')
 
+def public_summary(result):
+    """Allowlist aggregate metrics only; no IDs, source payloads or receipts."""
+    days=[]
+    for day in result['scopeDays']:
+        row=result['days'][day];c=row['resultCompleteness']
+        days.append({'date':day,'canonicalStatus':row['canonicalStatus'],
+                     'completedRows':c['completedRows'],'completeRows':c['completeRows'],
+                     'completePct':c['completePct'],'trackedFields':row['trackedFields'],
+                     'reviewFields':row['reviewFields'],'conflictCount':row['conflictCount']})
+    return {'schema':1,'sport':'basketball','checkedAt':result['checkedAt'],
+            'lastStoredSourceObservationAt':result['lastStoredSourceObservationAt'],
+            'activeAlertCount':len(result['activeAlerts']),'newAlertCount':len(result['newAlertKeys']),
+            'days':days,'scope':'three_bangkok_dates_completed_result_fields'}
+
 def build(root=ROOT,stamp=None,emit=True):
     stamp=stamp or dt.datetime.now(dt.timezone.utc)
     dist=root/'dist';data=root/'data';path=data/'basketball-recovery-health.json'
@@ -79,6 +93,7 @@ def build(root=ROOT,stamp=None,emit=True):
     new_keys=sorted(set(alerts)-set(previous_alerts or {}))
     result={'version':1,'checkedAt':stamp.isoformat(),'scopeDays':days,'lastStoredSourceObservationAt':last.isoformat() if last else None,'collectorAttemptAt':at.isoformat() if recent_attempt else None,'days':daily,'activeAlerts':alerts,'newAlertKeys':new_keys,'previousStateStatus':ps}
     if ps in ('ok','missing'):M['save'](path,result)
+    M['save'](dist/'basketball-api'/'recovery-health.json.gz',public_summary(result))
     if emit:
         for key in new_keys:
             print('::warning title=Basketball recovery health::'+key,flush=True)
