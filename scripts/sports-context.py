@@ -192,6 +192,17 @@ def score24_standings(payload,sport,slug,source,checked):
   for entry in table.get('items',[]):
    if entry.get('leagueSlug')!=slug or entry.get('sportSlug')!=sport:continue
    team=entry.get('team',{});rank=number(entry.get('positionTotal') if entry.get('positionTotal') is not None else entry.get('position'));points=number(entry.get('pointsTotal'))
+   if sport=='basketball' and entry.get('positionTotal') is None and entry.get('position') is None:
+    # The table can report a season W/L record before an official rank.
+    # Accept only explicit native counts and scope; never derive a rank.
+    tid=team.get('id');name=team.get('name');scope=table.get('leagueTableName') or entry.get('leagueTableName');season=entry.get('seasonName') or payload.get('season')
+    if type(tid) not in (str,int) or str(tid).strip().casefold() in ('','0','-1','-2','none','null','unknown','undefined') or not all(isinstance(v,str) and v.strip() for v in (name,scope,season)):continue
+    raw_counts={k:entry.get(field) for k,field in [('wins','winTotal'),('losses','lossTotal'),('draws','drawTotal'),('played','matchesTotal')]}
+    counts={k:volleyball_table_count(v) for k,v in raw_counts.items()}
+    if any(v is not None and counts[k] is None for k,v in raw_counts.items()) or not STATS['basketball_verified_record'](counts):continue
+    record={'teamId':str(tid),'name':name,'rank':None,'points':None,'wins':counts['wins'],'losses':counts['losses'],'scope':scope,'league':entry.get('leagueTableName'),'season':season,'unit':'season_record','provider':'Scores24','source':source,'checkedAt':checked,'gender':{'male':'men','female':'women','M':'men','F':'women'}.get(team.get('gender')),'basis':'latest_verified_table','slug':team.get('slug'),'views':{'overall':{'rank':None,**counts}},'basketballPartialStanding':True}
+    rows.append(record)
+    continue
    if sport=='volleyball':
     tid=team.get('id');name=team.get('name');scope=table.get('leagueTableName') or entry.get('leagueTableName');season=entry.get('seasonName') or str(payload.get('season') or '')
     if type(tid) not in (str,int) or str(tid).strip().casefold() in ('','0','-1','-2','none','null','unknown','undefined') or not isinstance(name,str) or not name.strip():continue
@@ -216,7 +227,9 @@ def unique_record(rows,team_id):
  records=[r for r in rows if r['teamId']==str(team_id)]
  if not records:return None
  unique={(r['rank'],r.get('points'),r.get('scope'),r.get('season'))for r in records}
- if any(r.get('volleyballStanding') is True for r in records):
+ if any(r.get('basketballPartialStanding') is True for r in records):
+  unique={(r['rank'],r.get('points'),r.get('scope'),r.get('season'),r.get('wins'),r.get('losses'),r.get('gender'),json.dumps(r.get('views',{}).get('overall',{}),sort_keys=True)) for r in records}
+ elif any(r.get('volleyballStanding') is True for r in records):
   unique={(r['rank'],r.get('points'),r.get('scope'),r.get('season'),r.get('wins'),r.get('losses'),r.get('gender')) for r in records}
  return records[0] if len(unique)==1 else None
 
