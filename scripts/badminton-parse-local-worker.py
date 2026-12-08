@@ -447,6 +447,34 @@ def self_test():
         assert project_staged_matches(dict(skipped),source,games)['gameProjection']['alreadyProjected']==1
         assert 'Synthetic A' not in json.dumps(recovered)
         assert project_staged_matches({},pathlib.Path(td)/'absent.sqlite',games)['gameProjection']['status']=='no_match_archive'
+    with tempfile.TemporaryDirectory() as td:
+        db=pathlib.Path(td)/'ledger.sqlite'
+        source=pathlib.Path(td)/'matches.sqlite'
+        meta=pathlib.Path(td)/'metadata.sqlite'
+        B['initialize'](db)
+        code='00000000-0000-4000-8000-00000000000A'
+        date='2026-12-08'
+        payload=dict(status='success',data={'MS':[dict(match_id=123,player_1_name='Synthetic A',player_2_name='Synthetic B',score_string='21-18 21-19',start_time='09:30',duration=45,status='Finished',court='Court 1')]})
+        calls=[]
+        def mock(req,timeout):
+            calls.append(req.full_url)
+            return Response(json.dumps(payload).encode())
+        runner=match_staging_probe(source,opener=mock,metadata_destination=meta)
+        first=guarded_probe(db,'matches','synthetic-secret',tournament_code=code,match_date=date,detail=runner,due_only=True)
+        assert first['diagnostic']['privateStaging']['inserted']==1
+        assert first['diagnostic']['privateMetadata']['status']=='staged_private_metadata'
+        assert all(v==1 for v in first['diagnostic']['privateMetadata']['fieldPresentCounts'].values())
+        assert first['budget']['estimatedReservedCredits']==1 and len(calls)==1
+        assert '09:30' not in json.dumps(first) and 'Synthetic A' not in json.dumps(first)
+        with sqlite3.connect(meta) as conn:
+            assert conn.execute('SELECT COUNT(*) FROM match_metadata_rows').fetchone()[0]==1
+        assert guarded_probe(db,'matches','synthetic-secret',tournament_code=code,match_date=date,detail=runner,due_only=True)['status']=='not_due'
+        assert len(calls)==1
+        bad=match_staging_probe(source,opener=mock,metadata_destination=pathlib.Path(td)/'absent'/'metadata.sqlite')
+        result=bad('synthetic-secret','matches',code,date)
+        assert result['status']=='candidate_shape_observed'
+        assert result['privateMetadata']['status']=='metadata_staging_failed'
+        assert result['privateStaging']['status'] in ('staged_private_candidates','already_staged')
     print('PASS: reserve before request, fail closed, no refunds, atomic private report')
 
 if __name__=='__main__':
