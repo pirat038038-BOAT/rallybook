@@ -192,3 +192,25 @@ assert Q['coverage_trend'](new2,dict(old2,coverageTrend=h+bad))==h
 assert len(Q['coverage_trend'](new2,None))==1
 assert Q['coverage_trend'](dict(new2,generatedAt='invalid'),old2)==[]
 print('PASS: actual hourly coverage history, same-hour deduplication and invalid snapshot rejection')
+
+# Source reports are scope observations, not counted HTTP requests.
+def source_index(stamp,rows):
+ return {'updatedAt':stamp,'sports':{'badminton':{'sources':rows}}}
+source_rows=[{'provider':'Scores24','status':'ok','matches':0},{'provider':'Scores24','status':'partial','matches':2},
+ {'provider':'Scores24','status':'failed'},{'provider':'Scores24','status':'deferred'},
+ {'provider':'Scores24','status':'ok','retainedObservation':True},{'provider':'SportsAPI','status':'failed','error':'HTTP 402'},
+ {'provider':'BWF import','status':'not_configured'},{'provider':'unknown','status':'ok'}]
+idx=source_index('2026-12-08T08:01:00+07:00',source_rows)
+perf=Q['source_performance'](idx,'2026-12-08T08:02:00+07:00')
+assert perf['latest']['Scores24']=={'ok':1,'partial':1,'failed':1,'deferred':1,'not_configured':0,'retained':1}
+assert perf['latest']['SportsAPI']['failed']==1 and 'unknown' not in perf['latest']
+prev={'schema':1,'sourcePerformance':perf}
+same=Q['source_performance'](idx,'2026-12-08T08:30:00+07:00',prev)
+assert len(same['history'])==1 and same['totals']==perf['totals']
+next_idx=source_index('2026-12-08T09:01:00+07:00',[{'provider':'Scores24','status':'ok'}])
+next_perf=Q['source_performance'](next_idx,'2026-12-08T09:02:00+07:00',prev)
+assert len(next_perf['history'])==2 and next_perf['totals']['Scores24']['ok']==2
+assert Q['source_performance'](None,'2026-12-08T09:03:00+07:00',prev)['latest']=={}
+assert Q['source_performance'](idx,'2026-12-16T09:00:00+07:00',prev)['history']==[]
+assert Q['source_performance'](idx,'2026-12-08T07:00:00+07:00',prev)['history']==[]
+print('PASS: observed source scope counters, retained/deferred exclusion, duplicate refresh and expiry')
