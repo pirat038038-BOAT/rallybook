@@ -922,6 +922,23 @@ with tempfile.TemporaryDirectory() as tmp:
     assert r[13]==[None,None] and recover()==0
     assert fixture['players'][r[3]]['members'][0]['matchRankDate']==week
     assert fixture['players'][r[4]]['members'][1]['matchRank']==13
+    a,b=fixture['players'][r[3]]['members']
+    c,d=fixture['players'][r[4]]['members']
+    a.pop('matchRankSource')
+    b.pop('matchRankDate')
+    c.pop('matchRank')
+    d['matchRank']=999
+    assert recover()==3 and recover()==0
+    assert a['matchRankSource'].endswith('t=doubles') and b['matchRankDate']==week and c['matchRank']==12
+    assert d['matchRank']==999
+    a.pop('matchRankSource');a['matchRankDate']='2026-11-23'
+    b.pop('matchRankDate');b['matchRankSource']='https://example.invalid/'
+    c.pop('matchRank');c['matchRankDate']=week
+    publish('doubles','men',{**entries,urls[2]:{'rank':12,'url':urls[3]}})
+    assert recover()==0 and 'matchRank' not in c
+    assert a['matchRankDate']=='2026-11-23' and 'matchRankDate' not in b
+    publish('doubles','men',entries)
+    assert recover()==1 and c['matchRank']==12
 print('Passed doubles rank recovery, exact team binding, cross-week sharing, tour conflicts and existing rank protection.')
 
 
