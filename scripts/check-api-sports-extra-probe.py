@@ -187,7 +187,9 @@ covered,expiring=refresh_scope(pairs,stamp)
 assert covered=={'vb-1'} and expiring=={'vb-2','vb-3'}
 assert M['volleyball_retry_target'](priority_links,{'date':day,'keys':['1']},day,covered)[0]==('2',)
 assert refresh_scope({},stamp)==(set(),set())
-assert refresh_scope(pairs,stamp+dt.timedelta(hours=1))==(set(),set())
+# The formerly future timestamp is now 3599 seconds old; time advances.
+assert refresh_scope(pairs,stamp+dt.timedelta(hours=1))==(set(),{'future'})
+assert refresh_scope(pairs,stamp+dt.timedelta(hours=1,seconds=2))==(set(),set())
 print('PASS volleyball API archive near-expiry priority, invalid timestamps, unchanged rotation and no additional quota')
 
 
