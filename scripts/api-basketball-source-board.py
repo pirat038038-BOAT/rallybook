@@ -796,6 +796,79 @@ def verify_recovery_delta(before,after,fresh,retained,stamp,prior_stamp,blocked)
     if retained.get('changedFixtures',0)!=len(retained_targets) or seen_retained!=set(retained_targets):return False
     return all(fresh_actual[k]==fresh.get(k,0) and retained_actual[k]==retained.get('counts',{}).get(k,0) for k in RECOVERY_FIELDS)
 
+def recovery_receipt_path(dist,day):
+    if not isinstance(day,str) or dt.date.fromisoformat(day).isoformat()!=day:raise ValueError('invalid receipt date')
+    return dist.parent/'data'/'basketball-recovery-receipts'/(day+'.json')
+
+def read_recovery_receipts(dist,day):
+    path=recovery_receipt_path(dist,day)
+    try:state=M['read'](path,None)
+    except (OSError,ValueError,EOFError):return {},'unreadable'
+    if state is None:return {},'invalid' if path.exists() else 'missing'
+    if not isinstance(state,dict) or state.get('version')!=1 or state.get('date')!=day or not isinstance(state.get('fixtures'),dict):return {},'invalid'
+    for mid,entry in state['fixtures'].items():
+        if not isinstance(mid,str) or not mid or not isinstance(entry,dict) or not isinstance(entry.get('identity'),dict) or not isinstance(entry.get('fields'),dict) or not entry['fields']:return {},'invalid'
+        for k,field in entry['fields'].items():
+            if k not in RECOVERY_FIELDS or not isinstance(field,dict) or 'value' not in field or not isinstance(field.get('evidence'),dict) or not F['instant'](field.get('verifiedAt')):return {},'invalid'
+            proof=field['evidence'];sid=proof.get('sourceMatchId')
+            if proof.get('provider')!='API-Basketball' or proof.get('source')!=G['SOURCE'] or proof.get('basis')!='authorized_exact_fixture' or not isinstance(sid,str) or not re.fullmatch(r'[1-9][0-9]*',sid) or not F['instant'](proof.get('checkedAt')):return {},'invalid'
+    return state['fixtures'],'ok'
+
+def receipt_identity(row):
+    return {k:row.get(k) for k in ('date','start','a','b','competition','gender','aId','bId','status','score','winner')}
+
+def audit_recovery_receipts(receipts,status,rows,now):
+    """Read-only persistence audit; a missing or changed field is not a
+    license to restore stale evidence or overwrite an independent result.
+    """
+    if status not in ('ok','missing'):return {'status':status,'reviewOnly':True,'trackedFields':None,'counts':{},'examples':[]}
+    ids=Counter(r.get('id') for r in rows)
+    by_id={r['id']:r for r in rows if ids[r['id']]==1}
+    counts=Counter();examples=[]
+    for mid,entry in sorted(receipts.items()):
+        row=by_id.get(mid)
+        for k,field in sorted(entry['fields'].items()):
+            if F['instant'](field['verifiedAt'])>now:reason='future_receipt_review'
+            elif ids[mid]>1:reason='duplicate_fixture_review'
+            elif not row:reason='fixture_missing'
+            elif receipt_identity(row)!=entry['identity'] or row.get('sourceConflicts') or row.get('periodScoreConflict') or row.get('halfScoreConflict'):reason='identity_or_result_review'
+            elif row.get(k) in (None,'',[],[[],[]]):reason='field_missing'
+            elif row.get(k)!=field['value']:reason='field_changed_review'
+            elif not isinstance(row.get('fieldEvidence'),dict) or row['fieldEvidence'].get(k)!=field['evidence']:reason='provenance_changed_review'
+            elif k=='halfScores' and row.get('halfScoreBasis')!='verified_quarter_sum':reason='provenance_changed_review'
+            elif k=='country' and row.get('countryBasis')!='league':reason='provenance_changed_review'
+            else:reason='retained'
+            counts[reason]+=1
+            if reason!='retained' and len(examples)<30:examples.append({'canonicalId':mid,'field':k,'reason':reason})
+    total=sum(len(e['fields']) for e in receipts.values())
+    return {'status':'ok','reviewOnly':True,'trackedFixtures':len(receipts),'trackedFields':total,
+            'retainedFields':counts['retained'],'reviewFields':total-counts['retained'],
+            'counts':dict(sorted(counts.items())),'examples':examples,'countsReconciled':sum(counts.values())==total}
+
+def record_verified_recovery_receipts(dist,day,before,after,stamp):
+    """Called only after protected-field validation and exact readback.
+    Do not erase prior evidence when a later observation disagrees.
+    """
+    receipts,status=read_recovery_receipts(dist,day)
+    if status not in ('ok','missing'):return receipts,status,0
+    added=0
+    for prior,row in zip(before['matches'],after['matches']):
+        mid=row['id'];identity=receipt_identity(row)
+        entry=receipts.get(mid)
+        if entry and entry['identity']!=identity:continue
+        for k in RECOVERY_FIELDS:
+            if prior.get(k)==row.get(k):continue
+            proof=(row.get('fieldEvidence') or {}).get(k)
+            if not isinstance(proof,dict) or proof.get('provider')!='API-Basketball':continue
+            if not entry:entry={'identity':identity,'fields':{}};receipts[mid]=entry
+            if k in entry['fields']:continue
+            entry['fields'][k]={'value':copy.deepcopy(row[k]),'evidence':copy.deepcopy(proof),'verifiedAt':stamp.isoformat()}
+            added+=1
+    if added:
+        M['save'](recovery_receipt_path(dist,day),{'version':1,'date':day,'fixtures':receipts})
+        status='ok'
+    return receipts,status,added
+
 def publish(dist,games,day,stamp):
     p=dist/'sports-daily'/'basketball'/(day+'.json.gz')
     board,input_status=P['read_input'](M['read'],p,day,'matches')
@@ -822,6 +895,9 @@ def publish(dist,games,day,stamp):
             queue_ok=queue_status in ('ok','missing')
             blocked=set(conflicts['blockedSourceIds'])|set(queue)
     before=copy.deepcopy(board)
+    receipts,receipt_status=read_recovery_receipts(dist,day)
+    integrity_before=audit_recovery_receipts(receipts,receipt_status,rows,stamp) if input_status=='ok' else {'status':'canonical_unavailable','reviewOnly':True}
+    receipt_added=0
     recovery=G['apply'](board,games,stamp,blocked) if rows and queue_ok and decision!='newer_snapshot_retained' else {}
     # Fresh validated fields take precedence. A previous independent source
     # observation can fill still-missing fields when the canonical final is
@@ -843,10 +919,14 @@ def publish(dist,games,day,stamp):
             persisted,readback_status=P['read_input'](M['read'],p,day,'matches')
             verified=readback_status=='ok' and persisted==board
             verification.update(status='verified' if verified else 'canonical_readback_failed',readbackVerified=verified,canonicalSaved=verified)
+            if verified:
+                receipts,receipt_status,receipt_added=record_verified_recovery_receipts(dist,day,before,persisted,stamp)
             if not verified:
                 # Report only the actual persisted board, never proposed values.
                 input_status=readback_status
                 board=persisted;rows=board.get('matches',[])
+    integrity_after=audit_recovery_receipts(receipts,receipt_status,rows,stamp) if input_status=='ok' else {'status':'canonical_unavailable','reviewOnly':True}
+    integrity={'before':integrity_before,'after':integrity_after,'newReceiptFields':receipt_added,'receiptInputStatus':receipt_status}
     recheck=conflict_recheck_report(queue,queue_status,doc if saved else old,rows,stamp)
     completeness=result_completeness(rows,day) if input_status=='ok' else {'status':'canonical_unavailable','reviewOnly':True,'completePct':None}
-    return {'sourceCount':doc['sourceCount'],'normalized':len(doc['matches']),'matched':doc['counts'].get('matched',0),'reasons':doc['counts'],'saved':saved,'sourceSnapshotStatus':decision,'previousSourceInputStatus':old_status,'canonicalInputStatus':input_status,'gameRecovery':recovery,'retainedRecovery':retained_recovery,'recoveryVerification':verification,'observationConflicts':{k:v for k,v in conflicts.items() if k!='evidenceBySourceId'},'conflictQueue':conflict_queue_summary(queue,queue_status),'conflictRecheck':recheck,'conflictResolution':{'releasedCount':len(released),'releasedSourceIds':released,'policy':'original_final_independent_scores24_v1'},'resultCompleteness':completeness,'mappingDiagnostics':mapping_diagnostics(doc['matches'],rows,day) if input_status=='ok' else {'status':'canonical_unavailable','reviewOnly':True}}
+    return {'sourceCount':doc['sourceCount'],'normalized':len(doc['matches']),'matched':doc['counts'].get('matched',0),'reasons':doc['counts'],'saved':saved,'sourceSnapshotStatus':decision,'previousSourceInputStatus':old_status,'canonicalInputStatus':input_status,'gameRecovery':recovery,'retainedRecovery':retained_recovery,'recoveryVerification':verification,'crossRunIntegrity':integrity,'observationConflicts':{k:v for k,v in conflicts.items() if k!='evidenceBySourceId'},'conflictQueue':conflict_queue_summary(queue,queue_status),'conflictRecheck':recheck,'conflictResolution':{'releasedCount':len(released),'releasedSourceIds':released,'policy':'original_final_independent_scores24_v1'},'resultCompleteness':completeness,'mappingDiagnostics':mapping_diagnostics(doc['matches'],rows,day) if input_status=='ok' else {'status':'canonical_unavailable','reviewOnly':True}}
