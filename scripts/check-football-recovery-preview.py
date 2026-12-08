@@ -65,5 +65,21 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual(recover([target,donor,copy.deepcopy(donor)]),{})
         self.assertEqual(target["round"],"")
 
+    def test_espn_exact_domestic_context_and_existing_discipline_evidence(self):
+        fill=runpy.run_path(str(Path(__file__).with_name("football-daily-field-recovery.py")))["recover_verified_competition_type"]
+        ctx=dict(provider="ESPN",feed="soccer/eng.1",seasonYear=2026,tableKey="ESPN|soccer/eng.1|2026",teamIds=["11","22"],source="https://example.org/fixture")
+        row=fixture(gender="",aId="11",bId="22",sourceContexts=[ctx],fieldEvidence={"discipline":{"provider":"ESPN"}})
+        self.assertEqual(fill(row),1)
+        self.assertEqual(row["gender"],"men")
+        self.assertEqual(fill(row),0)
+        for c in ({**ctx,"teamIds":["22","11"]},{**ctx,"feed":"soccer/all"},{**ctx,"tableEligible":False},{**ctx,"tableKey":"wrong"}):
+            candidate=fixture(gender="",aId="11",bId="22",sourceContexts=[c])
+            self.assertEqual(fill(candidate),0)
+        candidate=fixture(gender="",aId="11",bId="22",sourceContexts=[ctx],competition="Women's Cup")
+        self.assertEqual(fill(candidate),0)
+        beta=fixture("Betapilive",gender="",country="Germany",competition="Germany. Bundesliga",fieldEvidence={"discipline":{"provider":"Betapilive"}})
+        self.assertEqual(fill(beta),1)
+        self.assertEqual(beta["gender"],"men")
+
 if __name__ == "__main__":
     unittest.main()
