@@ -1,0 +1,17 @@
+name: Volleyball native board column recovery
+on:
+  pull_request:
+    paths:
+      - 'scripts/volleyball-native-board-fill.py'
+      - 'scripts/refresh-sports-context.py'
+      - '.github/workflows/volleyball-native-board-fill.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/volleyball-native-board-fill.py
+      - run: python3 -m py_compile scripts/refresh-sports-context.py
