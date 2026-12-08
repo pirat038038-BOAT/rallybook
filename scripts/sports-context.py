@@ -338,6 +338,19 @@ def merge_volleyball_exact_offer(state,row,quote):
 
 basketball_verified_record=STATS['basketball_verified_record']
 
+def basketball_preserve_complete_standing(old,new):
+ """Do not regress verified fields on a refresh of the same scoped table.
+ Distinct identities, seasons or table scopes retain existing selection rules.
+ """
+ if not isinstance(old,dict) or not isinstance(new,dict):return False
+ keys=('teamId','provider','source','season','seasonYear','seasonId','gender','scope','basis')
+ if any(old.get(k)!=new.get(k) for k in keys):return False
+ if any(not old.get(k) for k in ('teamId','provider','source','scope','basis')) or not any(old.get(k) for k in ('season','seasonYear','seasonId')):return False
+ def ranked(r):
+  v=r.get('rank')
+  return type(v) in (int,float) and 0<v<1e9 and int(v)==v
+ return (ranked(old) and not ranked(new)) or (basketball_verified_record(old) and not basketball_verified_record(new))
+
 def basketball_single_team_standing(row,state,ranks):
  """Fill an absent or incomplete side from an exact official season table.
  Never use a location alias alone, combine table scopes or lose verified fields.
@@ -418,7 +431,8 @@ def apply(row,state,sport=None):
   for i,team_id in enumerate(ctx.get('teamIds',[])):
    r=unique_record(table.get('rows',[]),team_id)
    if r and row.get('gender') and record_gender(r) and row['gender']!=record_gender(r):r=None
-   if r and (not ranks[i] or r['checkedAt']>=ranks[i].get('checkedAt','')):ranks[i]=r
+   if r and (not ranks[i] or r['checkedAt']>=ranks[i].get('checkedAt','')):
+    if sport!='basketball' or not basketball_preserve_complete_standing(ranks[i],r):ranks[i]=r
  # Use only unique official aliases in the same sport and named league.
  candidates=[];indices=state.setdefault('_aliasIndexes',{})
  for table_key,table in state.get('tables',{}).items():
@@ -442,7 +456,8 @@ def apply(row,state,sport=None):
   pair=sorted(candidates,key=lambda c:c[:2])[0][2]
   for i,r in enumerate(pair):
    old=ranks[i]
-   if not old or (old.get('source')==r.get('source') and r['checkedAt']>old.get('checkedAt','')):ranks[i]=r
+   if not old or (old.get('source')==r.get('source') and r['checkedAt']>old.get('checkedAt','')):
+    if sport!='basketball' or not basketball_preserve_complete_standing(old,r):ranks[i]=r
  if sport=='basketball':ranks=basketball_single_team_standing(row,state,ranks)
  for extra in state.get('offers',{}).get(row['id'],[]):
   # A recycled event id or replaced opponent must not inherit another pairing's quote.
