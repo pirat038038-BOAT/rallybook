@@ -518,6 +518,41 @@ class SourceBoard(unittest.TestCase):
    out=monitor(root,now,False)
    self.assertIn('monitor_state_unavailable|monitor',out['activeAlerts'])
    self.assertEqual(state.read_text(),'{bad')
+ def test_games_date_cooldown_health_alerts(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   root=pathlib.Path(tmp);data=root/'data'
+   now=STAMP+dt.timedelta(hours=1)
+   today=now.astimezone(dt.timezone(dt.timedelta(hours=7))).date()
+   day=today.isoformat();tomorrow=(today+dt.timedelta(days=1)).isoformat()
+   monitor=runpy.run_path(str(ROOT/'scripts/report-basketball-recovery-health.py'))['build']
+   report={'sports':{'basketball':{'mode':'approved_supplement','attemptedAt':now.isoformat(),'status':'stopped','reason':'games_dates_in_cooldown'}}}
+   B['M']['save'](data/'api-sports-extra-probe-report.json',report)
+   entry={'reason':'provider_error_or_invalid_schema','checkedAt':now.isoformat()}
+   state={day:entry,tomorrow:entry,'2020-01-01':entry}
+   path=data/'api-basketball-games-date-cooldown.json'
+   B['M']['save'](path,state)
+   keys={'games_date_response_cooldown|'+day,'games_date_response_cooldown|'+tomorrow}
+   original=path.read_bytes()
+   out=monitor(root,now,False)
+   self.assertEqual(set(out['activeAlerts']) & keys,keys)
+   self.assertEqual(set(out['newAlertKeys']) & keys,keys)
+   self.assertEqual(set(monitor(root,now+dt.timedelta(minutes=1),False)['newAlertKeys']) & keys,set())
+   self.assertEqual(set(monitor(root,now+dt.timedelta(hours=3),False)['activeAlerts']) & keys,set())
+   self.assertEqual(path.read_bytes(),original)
+   # Ignore future observations and entries from before local midnight.
+   midnight=dt.datetime.combine(today,dt.time.min,dt.timezone(dt.timedelta(hours=7)))
+   B['M']['save'](path,{day:{**entry,'checkedAt':(midnight-dt.timedelta(minutes=1)).isoformat()},tomorrow:{**entry,'checkedAt':(midnight+dt.timedelta(minutes=1)).isoformat()}})
+   B['M']['save'](data/'basketball-recovery-health.json',{'version':1,'checkedAt':midnight.isoformat(),'activeAlerts':{}})
+   self.assertEqual(set(monitor(root,midnight,False)['activeAlerts']) & keys,set())
+   B['M']['save'](path,state)
+   report['sports']['basketball']['mode']='private_probe'
+   B['M']['save'](data/'api-sports-extra-probe-report.json',report)
+   self.assertEqual(set(monitor(root,now,False)['activeAlerts']) & keys,set())
+   report['sports']['basketball']['mode']='approved_supplement'
+   B['M']['save'](data/'api-sports-extra-probe-report.json',report)
+   path.write_text('{bad')
+   self.assertIn('games_date_cooldown_state_unavailable|collector',monitor(root,now,False)['activeAlerts'])
+   self.assertEqual(path.read_text(),'{bad')
  def test_cross_run_recovery_receipts(self):
   with tempfile.TemporaryDirectory() as tmp:
    d=pathlib.Path(tmp)/'dist';p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
