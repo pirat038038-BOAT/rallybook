@@ -128,7 +128,7 @@ for change in ({'teamId':'999'},{'scope':'West'},{'season':'2025-26'},{'source':
  assert not preserve(full,{**no_rank,**change})
 direct={**row,'provider':'ESPN','aId':'101','bId':'102','a':'Alpha Club','b':'Beta Club','standings':[full,None],'sourceContexts':[{'provider':'ESPN','tableKey':key,'teamIds':['101','102'],'leagueName':'NBA'}]}
 for partial in (no_rank,no_record):
- cached={'tables':{key:{**table,'leagueName':'NBA','rows':[partial,b]}}}
+ cached={'tables':{key:{**table,'leagueName':'NBA','checkedAt':partial['checkedAt'],'rows':[partial,b]}}}
  assert C['apply'](copy.deepcopy(direct),copy.deepcopy(cached),'basketball')['standings'][0]==full
  # The name-alias path must not bypass the same-table protection.
  aliased={**direct,'provider':'Scores24','sourceContexts':[]}
