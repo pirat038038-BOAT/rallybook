@@ -569,7 +569,7 @@ def ranking_profile_names(directory,day,today,cache):
     return names
 
 
-def exact_profile_names(doc,profile_catalog=None,ranking_names=None):
+def profile_name_observations(doc,profile_catalog=None,ranking_names=None):
     """Reuse full names from exact daily and retained profile URLs, never initials alone."""
     observations=collections.defaultdict(dict)
     wanted=set()
@@ -610,7 +610,37 @@ def exact_profile_names(doc,profile_catalog=None,ranking_names=None):
     for url in sorted(wanted):
         for name in (ranking_names or {}).get(url,[]):
             observe({'url':url,'name':name})
+    return observations, wanted
+
+
+def exact_profile_names(doc,profile_catalog=None,ranking_names=None):
+    observations,_=profile_name_observations(doc,profile_catalog,ranking_names)
     return {url:next(iter(names.values())) for url,names in observations.items() if len(names)==1}
+
+
+def profile_identity_health(doc,profile_catalog=None,ranking_names=None):
+    """Revalidate retained URL-bound names; never infer aliases or trust a conflicting full name."""
+    observations,wanted=profile_name_observations(doc,profile_catalog,ranking_names)
+    resolved={url for url in wanted if len(observations.get(url,{}))==1}
+    conflicting={url for url in wanted if len(observations.get(url,{}))>1}
+    missing=wanted-resolved-conflicting
+    affected={}
+    for row in doc['matches']:
+        if not isinstance(row,list) or len(row)<11 or not isinstance(row[0],str):continue
+        urls=set()
+        for key in row[3:5]:
+            p=doc['players'].get(key,{})
+            if not isinstance(p,dict):continue
+            if row[10]=='doubles':
+                urls.update(canonical_profile_url(m.get('url')) for m in bound_team_members(p))
+            elif row[10]=='singles':
+                urls.add(canonical_profile_url(p.get('url')))
+        if urls&conflicting:affected.setdefault(row[0],set()).update(urls&conflicting)
+    return {'observedProfiles':len(wanted),'resolvedProfiles':len(resolved),
+            'missingFullNameProfiles':len(missing),'conflictingProfiles':len(conflicting),
+            'conflictingFixtures':{mid:sorted(urls) for mid,urls in sorted(affected.items())},
+            'conflictingProfileUrls':sorted(conflicting),
+            'basis':'Exact canonical URL observations from daily data, retained profiles and eligible ranking publications; conflicts must be revalidated on every run. No source aliases are approved.'}
 
 
 def catalogue_fixture_rows(doc,profile_catalog=None,ranking_names=None):
@@ -1520,6 +1550,7 @@ def update(today, cache, daily=DAILY):
         report['competitionTypeGapAudit']=competition_type_gap_audit(doc,daily/'rankings',today)
         report['typeProfileRecoveryQueue']=type_profile_recovery_queue(report['competitionTypeGapAudit'],profile_catalog)
         report['doublesSourceReviewQueue']=doubles_source_review_queue(doc,catalogue,profile_catalog,ranking_names)
+        report['profileIdentityHealth']=profile_identity_health(doc,profile_catalog,ranking_names)
         report['snapshotUpdatedAt']=doc.get('updatedAt')
         report['untimedCatalogueReview']=untimed_catalogue_review(doc,catalogue,profile_catalog,ranking_names)
         report['catalogueIdentityAudit']=catalogue_identity_audit(doc,catalogue,profile_catalog,ranking_names)
