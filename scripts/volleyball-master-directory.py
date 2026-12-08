@@ -21,6 +21,15 @@ def identifier(value):
     # IDs remain opaque, case sensitive and provider scoped.
     return value if isinstance(value,str) and value==value.strip() and 0<len(value)<=200 and value.casefold() not in PLACEHOLDERS else None
 
+def team_identifier(value):
+    # Native positive integer IDs are used by Betapilive. Canonicalize for
+    # the directory only, never modify original fixture IDs.
+    if type(value) is int:return str(value) if value>0 else None
+    v=identifier(value)
+    if v is None or v.casefold() in {'0','-1','-2','bye','tba'}:return None
+    if re.fullmatch(r'[+-]?[0-9]+',v) and int(v)<=0:return None
+    return v
+
 def scores24_scope_key(row):
     # Use the source's actual league slug and exact original participant IDs.
     # Never borrow scope from a similarly named competition or another feed.
@@ -88,7 +97,7 @@ def gender_team_keys(row):
     provider=label(row.get('provider'))
     country=label(row.get('country'))
     competition=label(row.get('competition'))
-    a,b=identifier(row.get('aId')),identifier(row.get('bId'))
+    a,b=team_identifier(row.get('aId')),team_identifier(row.get('bId'))
     names=(label(row.get('a')),label(row.get('b')))
     if not all((provider,country,competition,a,b,*names)) or a==b or names[0].casefold()==names[1].casefold():return None
     return [(provider,country.casefold(),competition.casefold(),tid,name.casefold()) for tid,name in zip((a,b),names)]
@@ -162,7 +171,7 @@ def build(snapshots,now):
             gender=gender.casefold()
             if gender not in ('men','women','mixed'):
                 rejected['unsupported_gender']+=1;continue
-            a,b=identifier(r.get('aId')),identifier(r.get('bId'))
+            a,b=team_identifier(r.get('aId')),team_identifier(r.get('bId'))
             names=(label(r.get('a')),label(r.get('b')))
             if not a or not b or a==b or not all(names) or names[0].casefold()==names[1].casefold():
                 rejected['participant_identity']+=1;continue
@@ -268,6 +277,17 @@ def self_test():
     assert recover([dict(named,gender='mixed')])['recoveredAcceptedRows']==0
     assert recover([dict(named,sourceConflicts=['disputed'])])['recoveredAcceptedRows']==0
     assert explicit_gender('Women')=='women' and explicit_gender('Romania') is None
+    # Integer team IDs must not disappear from the observational directory.
+    native=dict(row,id='native-1',provider='Betapilive',aId=101,bId=102)
+    second=dict(native,id='native-2',aId='101',bId='102')
+    missing=dict(native,id='native-3',gender=None)
+    audit=build({day:board(day,[native,second,missing])},now)
+    assert audit['teamCount']==2 and audit['fixtureScopeAudit']['acceptedRows']==3
+    assert audit['fixtureScopeAudit']['recoveryReasons']=={'gender_from_verified_same_scope_team_history':1}
+    assert native['aId']==101 and missing['gender'] is None
+    for ids in ((101,'101'),(True,102),(0,102),(-3,102),('0',102),(' 101',102)):
+        bad=dict(native,aId=ids[0],bId=ids[1])
+        assert build({day:board(day,[bad])},now)['rejectedRows']=={'participant_identity':1}
     print('PASS volleyball directory scope, stable source IDs, duplicate/conflict rejection and date rollover')
 
 if __name__=='__main__':
