@@ -185,6 +185,38 @@ with tempfile.TemporaryDirectory() as temp:
  p.write_text(json.dumps({'schema':1,'authorized':False,'matches':[x]}))
  assert I['load'](p,now)[1]['status']=='failed'
 print('PASS: authorized schedule input, Bangkok date, duplicates, invalid URLs and unknown prices')
+# Authorized regular final import: explicit ordered scores and outcome.
+final=dict(x,status='completed',start='2026-11-30T16:00:00+07:00',
+           checkedAt='2026-11-30T20:00:00+07:00',resultType='regular',
+           winner=1,score=[2,1],periodScores=[[21,18,30],[19,21,29]],round='Final')
+r=I['normalize'](final,now)
+assert r['status']=='completed' and r['winner']==1 and r['score']==['2','1']
+assert r['periodScores']==[['21','18','30'],['19','21','29']]
+assert r['fieldEvidence']['periodScores']['checkedAt']==r['checkedAt']
+assert r['prices']==[None,None] and r['round']=='Final'
+for patch in ({'winner':2},{'winner':True},{'score':[2,2]},{'score':['2','1']},
+              {'periodScores':[[21,21,21],[18,18,18]]},
+              {'periodScores':[[21,18,31],[19,21,29]]},
+              {'periodScores':[[21,18,21],[20,21,19]]},
+              {'periodScores':[[21],[19]]},{'resultType':'retired'},
+              {'checkedAt':'2026-11-30T15:00:00+07:00'},{'status':'scheduled'}):
+ try:I['normalize'](dict(final,**patch),now)
+ except ValueError:pass
+ else:raise AssertionError('Invalid final accepted')
+with tempfile.TemporaryDirectory() as temp:
+ p=pathlib.Path(temp)/'feed.json'
+ scheduled={k:v for k,v in final.items() if k not in ('resultType','winner','score','periodScores')}
+ scheduled.update(status='scheduled',checkedAt='2026-11-30T14:00:00+07:00')
+ p.write_text(json.dumps({'schema':1,'authorized':True,'matches':[scheduled,final]}))
+ assert I['load'](p,now)[0][0]['status']=='completed'
+ newer=dict(scheduled,checkedAt='2026-11-30T21:00:00+07:00')
+ p.write_text(json.dumps({'schema':1,'authorized':True,'matches':[final,newer]}))
+ assert I['load'](p,now)[1]['blockedIdentityGroups']==1
+ conflict=dict(final,checkedAt='2026-11-30T21:00:00+07:00',score=[2,0],periodScores=[[21,21],[18,19]])
+ p.write_text(json.dumps({'schema':1,'authorized':True,'matches':[final,conflict]}))
+ assert not I['load'](p,now)[0]
+print('PASS: authorized explicit regular finals, ordered game validation and conflicting final rejection')
+
 # Invalid newer or same-time observations must not resurrect old fixtures.
 with tempfile.TemporaryDirectory() as temp:
  p=pathlib.Path(temp)/'feed.json'
