@@ -261,9 +261,9 @@ def beta_fetch(sport,day,deadline=None,previous=None):
      # A malformed duplicate may contradict an accepted native event.
      # Keep the ID quarantined throughout this observation, not across
      # future clean boards; retain all independently valid fixtures.
-     if sport=='basketball' and isinstance(game,dict) and isinstance(game.get('id'),str) and game['id'].strip():
-      ident='betapilive-basketball-'+game['id']
-      rows.pop(ident,None);basketball_observations.pop(ident,None);conflicts.add(ident)
+     if sport in ('basketball','volleyball') and isinstance(game,dict) and isinstance(game.get('id'),str) and game['id'].strip():
+      ident='betapilive-'+sport+'-'+game['id']
+      rows.pop(ident,None);basketball_observations.pop(ident,None);volleyball_observations.pop(ident,None);conflicts.add(ident)
      rejected.append({'id':str(game.get('id')) if isinstance(game,dict) else '', 'error':str(e)})
  for url,error in list(SOURCE_ERRORS.items()):
   if url==base or url.startswith(base+'?'):failures.append({'source':url,'error':error})
