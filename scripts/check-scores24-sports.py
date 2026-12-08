@@ -213,5 +213,10 @@ assert len(rows)==2 and len(rejected)==1
 rows,rejected=basketball_board([first,conflict,first,second])
 assert [r['id'] for r in rows]==['scores24-basketball-'+str(second['id'])]
 assert len(rejected)==2
+broken=copy.deepcopy(first);broken['teams']=[]
+for matches in ([first,broken,second],[broken,first,second]):
+ rows,rejected=basketball_board(matches)
+ assert [r['id'] for r in rows]==['scores24-basketball-'+str(second['id'])]
+ assert rejected
 print('PASS basketball partial board: malformed rows isolated, identical duplicate deduplicated, conflicting identity quarantined')
 
