@@ -193,6 +193,7 @@ def build():
    except (OSError,ValueError,TypeError,EOFError):previous_quality=None
    quality_doc=quality['build'](matches,daily_ids,lookup,dt.datetime.now(TZ).date().isoformat(),now,raw_daily=daily_rows.values())
    quality_doc['coverageTrend']=quality['coverage_trend'](quality_doc,previous_quality)
+   quality_doc['calendarAudit']=calendar_audit
    save(quality_path,quality_doc)
   if sport != 'badminton':
    form = runpy.run_path(str(ROOT/'scripts/team-match-form.py'))

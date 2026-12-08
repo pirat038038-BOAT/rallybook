@@ -650,7 +650,8 @@ def calendar_edition_parts(value):
 def enrich_fixture_calendar(rows,cache,now):
  # Tournament-level evidence only. No player alias, match identity, prize
  # currency inference, or change to the canonical fixture's source IDs.
- result={'matched':0,'venue':0,'prizeMoney':0,'hostCountry':0,'ambiguous':0,'countryConflict':0,'staleOrUnverified':0,'unmatched':0,'editionYearConflict':0}
+ result={'matched':0,'venue':0,'prizeMoney':0,'hostCountry':0,'ambiguous':0,'countryConflict':0,'staleOrUnverified':0,'unmatched':0,'editionYearConflict':0,'nativeIdDisambiguated':0}
+ reviews={}
  cache=cache if isinstance(cache,dict) and cache.get('schema')==1 else {}
  seasons=cache.get('seasons',{})
  seasons=seasons if isinstance(seasons,dict) else {}
@@ -672,7 +673,7 @@ def enrich_fixture_calendar(rows,cache,now):
   try:day=calendar_date(row['date'])
   except (KeyError,TypeError,ValueError):result['unmatched']+=1;continue
   title=calendar_title(row.get('competition'),day.year)
-  candidates=[];edition_conflict=False
+  candidates=[];edition_conflict=False;edition_evidence=[]
   base_title,explicit_year=calendar_edition_parts(row.get('competition'))
   for year in (day.year-1,day.year):
    season=seasons.get(str(year),{})
@@ -690,10 +691,24 @@ def enrich_fixture_calendar(rows,cache,now):
       stamp=dt.datetime.fromisoformat(e['observedAt'])
       if stamp.tzinfo is not None and dt.timedelta(0)<=now-stamp<=dt.timedelta(hours=24) and e.get('retainedPrevious') is False and e.get('provider')==PROVIDER and e.get('source')=='https://badmintonapi.com/documentation/calendar' and e.get('dateStatus')=='confirmed_range' and re.fullmatch(r'badmintonapi-tr_[A-Za-z0-9_-]{1,80}',e['id']):
        edition_conflict=True
+       edition_evidence.append((e['id'],e['name'],e['from'],e['to'],year))
      except (KeyError,TypeError,ValueError,AttributeError):pass
+  # A native exact tournament ID may disambiguate otherwise identical
+  # labels/date ranges; it must never override a conflicting edition year.
+  native=row.get('sourceTournamentId')
+  if len(candidates)>1 and row.get('provider')==PROVIDER and isinstance(native,str) and re.fullmatch(r'tr_[A-Za-z0-9_-]{1,80}',native):
+   exact=[e for e in candidates if e.get('id')=='badmintonapi-'+native]
+   if len(exact)==1:candidates=exact;result['nativeIdDisambiguated']+=1
   if len(candidates)!=1:
    result['ambiguous' if len(candidates)>1 else 'unmatched']+=1
-   if not candidates and edition_conflict:result['editionYearConflict']+=1
+   if not candidates and edition_conflict:
+    result['editionYearConflict']+=1
+    # Keep the disputed source label and candidate proof separate. Never
+    # publish candidate metadata as a verified match association.
+    key=(str(row.get('provider') or 'unknown'),str(row.get('competition') or ''),explicit_year,tuple(sorted(set(edition_evidence))))
+    entry=reviews.setdefault(key,{'provider':key[0],'fixtureLabel':key[1],'fixtureYear':explicit_year,'matches':0,'firstDate':day.isoformat(),'lastDate':day.isoformat(),'candidates':[{'id':a,'name':b,'from':c,'to':d,'season':y} for a,b,c,d,y in key[3]],'sampleMatchIds':[]})
+    entry['matches']+=1;entry['firstDate']=min(entry['firstDate'],day.isoformat());entry['lastDate']=max(entry['lastDate'],day.isoformat())
+    if len(entry['sampleMatchIds'])<5 and isinstance(row.get('id'),str):entry['sampleMatchIds'].append({'id':row['id'],'date':day.isoformat()})
    continue
   e=candidates[0]
   try:
@@ -721,6 +736,9 @@ def enrich_fixture_calendar(rows,cache,now):
    # Calendar docs give the recorded integer, not its currency.
    proof['prizeMoney']={'amount':e['prizeMoney'],'currency':None};result['prizeMoney']+=1
   row['tournamentCalendar']=proof;result['matched']+=1
+ ordered=sorted(reviews.values(),key=lambda r:(-r['matches'],r['provider'],r['fixtureLabel']))
+ result['editionReviewGroupCount']=len(ordered)
+ result['editionReview']=ordered[:50]
  return result
 
 def prioritize_result_detail(cache,now,candidate,attempts):
