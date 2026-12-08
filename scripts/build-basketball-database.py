@@ -162,7 +162,10 @@ def period_segments(row, total):
     # Reuse ESPN's explicit feed/format verifier, including multiple overtime.
     probe=copy.deepcopy(row)
     probe["halfScores"]=None
-    if F["espn_regulation_halves"](probe):
+    if probe.get("fieldEvidence") is None:
+        probe["fieldEvidence"]={}
+    if (isinstance(probe.get("sourceContexts"),list) and isinstance(probe.get("fieldEvidence"),(dict,type(None)))
+            and F["espn_regulation_halves"](probe)):
         if row.get("halfScores") not in (None,[],[[],[]],probe["halfScores"]):
             return {}
         regular=2 if probe["halfScoreBasis"]=="reported_halves" else 4
@@ -170,6 +173,10 @@ def period_segments(row, total):
         # The existing verified API recovery explicitly supplies quarter sums.
         proof=(row.get("fieldEvidence") or {}).get("halfScores") if isinstance(row.get("fieldEvidence"),dict) else None
         if not isinstance(proof,dict) or proof.get("provider")!="API-Basketball" or proof.get("basis")!="authorized_exact_fixture" or proof.get("periodBasis")!="verified_quarter_sum" or proof.get("overtimeExcluded") is not True or row.get("halfScoreBasis")!="verified_quarter_sum":
+            return {}
+        if (proof.get("source")!="https://api-sports.io/sports/basketball"
+                or not F["instant"](proof.get("checkedAt"))
+                or not isinstance(proof.get("sourceMatchId"),str) or not proof["sourceMatchId"].isdigit()):
             return {}
         if len(breakdown[0]) not in (4,5):
             return {}
