@@ -630,6 +630,7 @@ def badminton_duplicate_review(rows):
 
 BASKETBALL_FILL=runpy.run_path(str(ROOT/'scripts/basketball-field-recovery.py'))
 FOOTBALL_FILL=runpy.run_path(str(ROOT/'scripts/football-daily-field-recovery.py'))
+FOOTBALL_AUDIT=runpy.run_path(str(ROOT/'scripts/football-gap-audit.py'))['audit']
 def deduplicate(rows):
  # Merge only exact ordered participant names and exact kickoff, with compatible known gender.
  # League title translations cannot create an extra fixture for the same two teams.
@@ -1351,8 +1352,14 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    if sport=='football' and day in football_extra:
     doc['connectionStatus']='partial'
     doc['coverage']='ESPN observed upcoming fixtures only; other providers not checked for this date'
-   if sport=='football':doc['recoveredFieldEvidenceCounts']={k:sum(k in r.get('fieldEvidence',{}) and bool(r.get(k)) and not r.get('sourceConflicts') for r in clean) for k in FOOTBALL_FILL['FIELDS']}
+   if sport=='football':
+    doc['recoveredFieldEvidenceCounts']={k:sum(k in r.get('fieldEvidence',{}) and bool(r.get(k)) and not r.get('sourceConflicts') for r in clean) for k in FOOTBALL_FILL['FIELDS']}
+    audit=FOOTBALL_AUDIT(clean)
+    doc['metadataGapAudit']={k:v for k,v in audit.items() if k!='gaps'}
+    doc['metadataGapAudit'].update(rowsWithGaps=len(audit['gaps']),missingByField={k:sum(k in g['fields'] for g in audit['gaps']) for k in FOOTBALL_FILL['FIELDS']},basis='eligible stored fixture rows, including retained observations; not global coverage')
    save(path,doc);available[day.isoformat()]={'matches':len(doc['matches']),'checkedAt':checked,'connectionStatus':doc['connectionStatus']}
+   if sport=='football':
+    available[day.isoformat()]['metadataGapAudit']=doc['metadataGapAudit']
    if sport=='badminton':
     available[day.isoformat()]['duplicateReviewPairs']=doc['duplicateReview']['candidatePairs']
     available[day.isoformat()]['initialAliasReviewPairs']=doc['initialAliasReview']['uniqueReviewPairs']
