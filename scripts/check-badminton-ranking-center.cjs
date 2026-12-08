@@ -123,3 +123,14 @@ assert(M.incrementalHealthHtml({...ih,backupRestored:true,backupGeneration:'late
 assert(M.incrementalHealthHtml({...ih,integrityStatus:'restored_history',recoveredObservations:3},at).includes('กู้คืนประวัติอันดับที่ขาดหาย · จำนวนรายการ 3'));
 assert(M.incrementalHealthHtml({...ih,integrityStatus:'consistent'},at).includes('ไม่ใช่ความครบถ้วนของ BWF ทั้งหมด'));
 assert(M.rankingHealthHtml({...health,status:'failed',storedObservations:null,integrityStatus:'conflict'},idx,at).includes('ข้อมูลอันดับขัดแย้งกับ Backup'));
+
+const liveEvidence={"schema":1,"scope":"public_example_connection_only","checkedAt":"2026-12-08T01:54:02.974462+00:00","requestedIds":2,"requestsAttempted":2,"lookup":"response_valid","profile":"response_valid","candidateCount":2,"profileFieldCount":8,"profileFieldTotal":8,"runId":47966295934,"jobId":147140981702};
+const liveAt=Date.parse('2026-12-08T02:30:00Z');
+const liveHtml=M.freeSourceEvidenceHtml(liveEvidence,liveAt);
+assert(liveHtml.includes('2 / 2')&&liveHtml.includes('8 / 8')&&liveHtml.includes('47966295934/job/147140981702'));
+assert(liveHtml.includes('ไม่ใช่สถานะ API ปัจจุบัน')&&liveHtml.includes('ไม่ใช่ความครบถ้วนของนักกีฬาทั้งหมด'));
+assert(M.freeSourceEvidenceHtml({...liveEvidence,profileFieldCount:9},liveAt).includes('ยังไม่มีหลักฐาน'));
+assert(M.freeSourceEvidenceHtml(liveEvidence,liveAt-86400000).includes('ยังไม่มีหลักฐาน'));
+assert(M.rankingHealthHtml(null,{},liveAt).includes('47966295934'));
+assert(M.rankingHealthHtml({...health,status:'not_configured',storedObservations:0},idx,liveAt).includes('ยังไม่มีไฟล์อันดับที่ได้รับอนุญาต'));
+console.log('PASS: historical live diagnostic evidence distinct from ranking/source health');
