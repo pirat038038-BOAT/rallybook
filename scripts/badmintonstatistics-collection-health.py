@@ -1,5 +1,6 @@
 """Read-only private collection health and latest-candidate column coverage."""
 import argparse
+import contextlib
 import datetime as dt
 import json
 import pathlib
@@ -32,7 +33,7 @@ def guard_health(path,now):
     result=dict(status='guard_not_initialized',lastAttempt=None,nextEligibleAttempt=None,
                 providerRestriction=None,reviewRequired=False)
     if not path.exists():return result
-    with ro(path) as con:
+    with contextlib.closing(ro(path)) as con:
         con.execute('BEGIN')
         tables={r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         if 'bstats_request_guard' not in tables:
@@ -72,7 +73,7 @@ def archive_health(path,now):
                    freshness='not_observed',fields={f:dict(present=0,total=0,pct=None) for f in fields})
             for k,fields in FIELDS.items()}
     if not path.exists():return dict(status='archive_not_initialized',kinds=report)
-    with ro(path) as con:
+    with contextlib.closing(ro(path)) as con:
         con.execute('BEGIN')
         if con.execute("""SELECT 1 FROM bstats_snapshots s WHERE s.row_count!=(
             SELECT COUNT(*) FROM bstats_candidates r WHERE r.scope=s.scope
