@@ -10,6 +10,7 @@ import datetime as dt
 import gzip
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import sqlite3
@@ -61,7 +62,8 @@ def normalize(doc, lid, season, now):
         or doc.get("source")!=SOURCE or doc.get("sourceOnly") is not True
         or doc.get("leagueId")!=lid or doc.get("season")!=season
         or not re.fullmatch(r"[1-9][0-9]{0,11}",lid)
-        or not re.fullmatch(r"[0-9]{4}(?:-[0-9]{4})?",season)):
+        or not re.fullmatch(r"20[0-9]{2}(?:-20[0-9]{2})?",season)
+        or doc.get("status") not in ("ok","empty","plan_restricted")):
         raise ValueError("invalid scope")
     tables=doc.get("tables")
     if not isinstance(tables,list):raise ValueError("invalid tables")
@@ -104,6 +106,9 @@ def archive(dist, output, now=None):
     result={"files":0,"addedSnapshots":0,"addedRows":0,"existingSnapshots":0,
             "noObservation":0,"invalidFiles":0,"conflicts":0}
     existing=output.exists()
+    if not existing:
+        fd=os.open(output,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
+        os.close(fd)
     with closing(sqlite3.connect(output)) as db:
         app=db.execute("PRAGMA application_id").fetchone()[0]
         if existing and app!=APP_ID:raise ValueError("refusing unrelated database")
@@ -111,6 +116,7 @@ def archive(dist, output, now=None):
         db.execute("PRAGMA application_id="+str(APP_ID))
         db.executescript(SCHEMA)
         with db:
+            db.execute("BEGIN IMMEDIATE")
             for p in sorted((dist/"basketball-api"/"standings").glob("*/*.json.gz")):
                 result["files"]+=1
                 lid,season=p.parent.name,p.name[:-8]
