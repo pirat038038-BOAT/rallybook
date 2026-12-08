@@ -484,6 +484,10 @@ def apply(row,state,sport=None):
    if len(team_ids)!=2:continue
    if table.get('rows'):
     matches=[r for r in table['rows']if r['teamId']==str(team_ids[i])]
+    # A malformed cached table is not evidence of a completed rank check.
+    if not table.get('source') or not table.get('checkedAt'):
+     if check:fallback=check
+     continue
     return {'status':'ambiguous_scope'if matches else 'team_not_in_table','source':table['source'],'checkedAt':table['checkedAt']}
    if check:fallback=check
   return fallback
