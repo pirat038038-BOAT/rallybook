@@ -100,6 +100,11 @@ def spare_history_date(dist,first,local_now,attempts=None,blocked=None):
         if day==first or day in blocked:continue
         eligible.append(delta)
         count=historical_refresh_candidate_count(dist,day,local_now,attempts)
+        attempted=F['instant'](attempts.get(day)) if isinstance(attempts,dict) else None
+        if not attempted or attempted>local_now or (local_now-attempted).total_seconds()>=6*3600:
+            # Use max rather than sum: a quarantined fixture can overlap the
+            # existing lifecycle/completeness evidence.
+            count=max(count,conflict_retry_count(dist,day,local_now))
         if count:candidates.append((count,day))
     return max(candidates)[1] if candidates else calendar_choice(dist,first,local_now,attempts,eligible)
 
@@ -118,7 +123,7 @@ def recent_result_retry_date(dist,first,local_now,attempts=None,blocked=None):
         if day==first or day in blocked:continue
         attempted=F['instant'](attempts.get(day))
         if attempted and attempted<=local_now and (local_now-attempted).total_seconds()<6*3600:continue
-        count=pending_result_count(dist,day,local_now)
+        count=max(pending_result_count(dist,day,local_now),conflict_retry_count(dist,day,local_now))
         if count:
             # Never let a frequently unresolved date monopolize spare retries.
             # Prefer dates never attempted, then the oldest attempt, then
@@ -495,6 +500,73 @@ def conflict_queue_summary(entries,status):
             'enrichmentBlocked':bool(entries) or status not in ('ok','missing'),
             'allEnrichmentBlocked':status not in ('ok','missing')}
 
+def conflict_recheck_report(entries,status,doc,canonical,now):
+    """Re-evaluate every quarantined source ID without releasing it.
+    A later coherent observation plus an independent canonical result is
+    review evidence only; it is not permission to rewrite a final.
+    """
+    counts=Counter();examples=[];ids=[]
+    if status not in ('ok','missing'):
+        return {'status':status,'reviewOnly':True,'activeCount':None,'counts':{},'retryCandidateCount':0,'examples':[]}
+    rows=doc.get('matches',[])
+    source_ids=Counter(f.get('sourceMatchId') for f in rows)
+    by_source={f['sourceMatchId']:f for f in rows if isinstance(f.get('sourceMatchId'),str) and source_ids[f['sourceMatchId']]==1}
+    targets=Counter(f.get('canonicalId') for f in rows if f.get('canonicalId'))
+    can_ids=Counter(c['id'] for c in canonical)
+    by_can={c['id']:c for c in canonical if can_ids[c['id']]==1}
+    checked=F['instant'](doc.get('checkedAt'))
+    valid_doc=doc.get('provider')=='API-Basketball' and doc.get('source')==G['SOURCE'] and doc.get('sourceOnly') is True and checked and checked<=now
+    for sid,e in sorted(entries.items()):
+        f=by_source.get(sid);last=F['instant'](e['lastDetectedAt'])
+        proof=e.get('firstEvidence')
+        prior=proof.get('prior') if isinstance(proof,dict) else None
+        reason='awaiting_fresh_observation'
+        if not isinstance(prior,dict) or not last or last>now:
+            reason='queue_evidence_review'
+        elif valid_doc and checked>last and f:
+            start=F['instant'](f.get('start'));total=F['final'](f)
+            mid=f.get('canonicalId');c=by_can.get(mid)
+            if f.get('id')!='api-basketball-'+sid or f.get('provider')!='API-Basketball' or f.get('source')!=G['SOURCE'] or f.get('date')!=doc.get('date') or F['instant'](f.get('checkedAt'))!=checked:
+                reason='source_scope_review'
+            elif any(prior.get(k)!=f.get(k) for k in ('aId','bId','leagueId','season')) or not start or F['instant'](prior.get('start'))!=start:
+                reason='identity_still_conflicting'
+            elif total is None or f.get('sourceStatus') not in ('FT','AOT') or f.get('scoreBasis')!='provider_reported' or start>=checked:
+                reason='awaiting_verified_final'
+            elif not c or targets[mid]!=1 or c.get('date')!=doc.get('date') or F['instant'](c.get('start'))!=start or c.get('provider') not in ('ESPN','Scores24','AiScore','Betapilive'):
+                reason='canonical_evidence_review'
+            else:
+                a,b=(M['textkey'](f.get(k)) for k in ('a','b'));x,y=(M['textkey'](c.get(k)) for k in ('a','b'))
+                periods=f.get('periodScores')
+                if a and b and a!=b and (a,b)==(y,x):
+                    total=total[::-1];periods=periods[::-1] if isinstance(periods,list) else periods
+                elif not a or not b or a==b or (a,b)!=(x,y):
+                    reason='identity_still_conflicting'
+                if reason!='identity_still_conflicting':
+                    final=F['final'](c)
+                    if final!=total:reason='canonical_final_disagreement'
+                    elif f.get('leagueId')=='116' or c.get('periodScoreConflict') or c.get('halfScoreConflict'):
+                        reason='canonical_format_or_conflict_review'
+                    elif G['half_scores'](f['sourceStatus'],total,periods) is None:
+                        reason='awaiting_verified_breakdown'
+                    elif F['periods'](c,final)!=periods:
+                        reason='canonical_breakdown_review'
+                    elif not isinstance(c.get('fieldEvidence'),(dict,type(None))) or (c.get('fieldEvidence') or {}).get('periodScores'):
+                        reason='independent_period_evidence_review'
+                    else:reason='corroborated_review_candidate'
+        counts[reason]+=1
+        if reason in ('awaiting_fresh_observation','awaiting_verified_final','awaiting_verified_breakdown','canonical_final_disagreement','canonical_breakdown_review','identity_still_conflicting'):ids.append(sid)
+        if len(examples)<30:examples.append({'sourceId':sid,'reason':reason})
+    return {'status':'ok','reviewOnly':True,'activeCount':len(entries),'counts':dict(sorted(counts.items())),
+            'retryCandidateCount':len(ids),'retryCandidateSourceIds':ids,'examples':examples,
+            'countsReconciled':sum(counts.values())==len(entries)}
+
+def conflict_retry_count(dist,day,now):
+    entries,status=read_conflict_queue(dist,day)
+    if not entries or status!='ok':return 0
+    doc,ss=P['read_input'](M['read'],dist/'basketball-api'/(day+'.json.gz'),day,'matches')
+    board,cs=P['read_input'](M['read'],dist/'sports-daily'/'basketball'/(day+'.json.gz'),day,'matches')
+    return conflict_recheck_report(entries,status,doc if ss=='ok' else {},board.get('matches',[]) if cs=='ok' else [],now)['retryCandidateCount']
+
 def recover_retained_results(board,doc,now,blocked_source_ids=()):
     """Recover only independently corroborated missing result fields.
     Re-resolve the whole retained response; never trust stale canonical IDs
@@ -617,5 +689,6 @@ def publish(dist,games,day,stamp):
         retained_recovery=recover_retained_results(board,old,stamp,blocked)
     # A halves-only recovery must survive the next hourly refresh too.
     if any(recovery.get(k,0) for k in ('country','round','periodScores','halfScores')) or retained_recovery.get('changedFixtures',0):M['save'](p,board)
+    recheck=conflict_recheck_report(queue,queue_status,doc if saved else old,rows,stamp)
     completeness=result_completeness(rows,day) if input_status=='ok' else {'status':'canonical_unavailable','reviewOnly':True,'completePct':None}
-    return {'sourceCount':doc['sourceCount'],'normalized':len(doc['matches']),'matched':doc['counts'].get('matched',0),'reasons':doc['counts'],'saved':saved,'sourceSnapshotStatus':decision,'previousSourceInputStatus':old_status,'canonicalInputStatus':input_status,'gameRecovery':recovery,'retainedRecovery':retained_recovery,'observationConflicts':{k:v for k,v in conflicts.items() if k!='evidenceBySourceId'},'conflictQueue':conflict_queue_summary(queue,queue_status),'resultCompleteness':completeness,'mappingDiagnostics':mapping_diagnostics(doc['matches'],rows,day) if input_status=='ok' else {'status':'canonical_unavailable','reviewOnly':True}}
+    return {'sourceCount':doc['sourceCount'],'normalized':len(doc['matches']),'matched':doc['counts'].get('matched',0),'reasons':doc['counts'],'saved':saved,'sourceSnapshotStatus':decision,'previousSourceInputStatus':old_status,'canonicalInputStatus':input_status,'gameRecovery':recovery,'retainedRecovery':retained_recovery,'observationConflicts':{k:v for k,v in conflicts.items() if k!='evidenceBySourceId'},'conflictQueue':conflict_queue_summary(queue,queue_status),'conflictRecheck':recheck,'resultCompleteness':completeness,'mappingDiagnostics':mapping_diagnostics(doc['matches'],rows,day) if input_status=='ok' else {'status':'canonical_unavailable','reviewOnly':True}}
