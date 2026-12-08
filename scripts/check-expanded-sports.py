@@ -170,3 +170,28 @@ with tempfile.TemporaryDirectory() as tmp:
  write(older,[row('dup',older),row('dup',older),row('one',older)])
  assert priority(jobs,today,folder)==jobs
 print('PASS: basketball history priority only reorders two existing measured historical slots; no extra requests or other-sport changes')
+
+
+# Overdue fixtures in the previous two days have priority over incomplete
+# quarter fields. An unknown, future or disputed kickoff is not overdue.
+with tempfile.TemporaryDirectory() as tmp:
+ folder=pathlib.Path(tmp)
+ now=dt.datetime.fromisoformat('2026-12-08T19:40:00+07:00')
+ today=now.date();yesterday=today-dt.timedelta(days=1);older=today-dt.timedelta(days=2)
+ jobs=[('beta','basketball',None,None,today),('beta','basketball',None,None,older),
+       ('beta','football',None,None,yesterday),('beta','basketball',None,None,yesterday)]
+ def match(mid,day,**extra):
+  return {'id':mid,'provider':'Betapilive','date':day.isoformat(),'status':'scheduled',
+          'start':day.isoformat()+'T12:00:00+07:00',**extra}
+ def write(day,rows):
+  M['save'](folder/(day.isoformat()+'.json.gz'),{'sport':'basketball','date':day.isoformat(),'matches':rows})
+ write(older,[match('one',older,status='completed',score=['100','90'],winner=1,periodScores=[[],[]]),
+              match('two',older,status='completed',score=['101','90'],winner=1,periodScores=[[],[]])])
+ write(yesterday,[match('three',yesterday)])
+ expected=list(jobs);expected[1],expected[3]=expected[3],expected[1]
+ assert M['basketball_beta_history_priority'](jobs,today,folder,now)==expected
+ write(yesterday,[match('invalid',yesterday,start=None),match('wrong-date',yesterday,start='2026-12-08T20:00:00+07:00'),
+                  match('conflict',yesterday,sourceConflicts=[{}]),match('duplicate',yesterday),match('duplicate',yesterday),
+                  match('other',yesterday,provider='ESPN')])
+ assert M['basketball_beta_history_priority'](jobs,today,folder,now)==jobs
+print('PASS: overdue status demand precedes quarter gaps only in existing basketball historical slots')
