@@ -45,4 +45,19 @@ def additional_league_keys(row,textkey,instant,team_key,league_key):
     match=women_itf.get(textkey(row.get('competition')))
     if match and row.get('gender')=='women' and start and start.date().isoformat()==match[1] and row.get('id') in match[2] and all(team_key(row.get(k),'tennis','').startswith('fulltokens:') for k in ('a','b')):
         keys.add(league_key(match[0],'tennis'))
+    # Dec 8 retained board, including Dec 9 upcoming singles: exact
+    # full-name and kickoff candidates, scoped to canonical fixture IDs.
+    # Exclude the Seongchan/Seong Chan spelling discrepancy; do not add
+    # general name aliases, generic Futures scope or shifted kickoffs.
+    reviewed_exact={
+        ('monastir62itf','women','2026-12-08'):('w15monastir',{'te-3398744'}),
+        ('hamiltonnzitf','women','2026-12-09'):('w15hamilton',{'te-3398318'}),
+        ('huahin6itf','women','2026-12-09'):('w15huahin',{'te-3398504','te-3398492','te-3398500','te-3398490','te-3398496'}),
+        ('nonthaburi3challenger','men','2026-12-09'):('challengernonthaburi',{'te-3399220','te-3399628','te-3398450'}),
+        ('singapur8itf','women','2026-12-09'):('w35singapore',{'te-3398570','te-3398578','te-3398580'}),
+        ('antalya37itf','women','2026-12-09'):('w15antalya',{'te-3398906','te-3398908','te-3398910'}),
+    }
+    scope=reviewed_exact.get((textkey(row.get('competition')),row.get('gender'),start.date().isoformat())) if start else None
+    if scope and row.get('id') in scope[1] and row.get('kickoffConfirmed') is not False and not row.get('sourceConflicts') and all(team_key(row.get(k),'tennis','').startswith('fulltokens:') for k in ('a','b')):
+        keys.add(league_key(scope[0],'tennis'))
     return keys
