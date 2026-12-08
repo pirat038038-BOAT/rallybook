@@ -39,3 +39,12 @@ const trendDoc={days:[{date:'2026-11-29',columnGaps:[{column:'round',eligible:0,
 const trend=Q.columnTrendHtml(trendDoc,'round');assert(trend.includes('75.00% (3/4)')&&trend.includes('2026-11-29 · —')&&trend.includes('2026-12-01 · —')&&!trend.includes('NaN'));
 assert(Q.columnTrendHtml({days:[]},'round').includes('ยังไม่มีตัวอย่าง'));
 console.log('PASS: regular game coverage and daily column trend gaps');
+const games={eligible:2,valid:1,missing:1,gapCount:1,gaps:[{id:'m',date:'2026-12-08',a:'<A>',b:'B',category:'MS',provider:'<P>',reason:'missing_games'}],categories:[{category:'MS',eligible:2,valid:1,missing:1}],providers:[{provider:'<P>',eligible:2,valid:1,missing:1}],reasons:{missing_games:1}};
+assert(Q.gameQualityHtml(games).includes('50.00% (1/2)'));
+assert(Q.gameQualityHtml(games).includes('ไม่มีคะแนนรายเกม'));
+assert(Q.gameQualityHtml(games).includes('&lt;A&gt;'));
+assert(Q.gameQualityHtml(games).includes('&lt;P&gt;'));
+assert(Q.gameQualityHtml({...games,gapCount:9}).includes('รายงานคะแนนไม่สอดคล้องกัน'));
+assert(Q.gameQualityHtml(null).includes('ยังไม่มีรายงาน'));
+assert(!Q.gameQualityHtml({eligible:0,valid:0,missing:0,gapCount:0,gaps:[],categories:[],providers:[],reasons:{}}).includes('NaN'));
+console.log('PASS: game-score gap report, empty and inconsistent counts, escaped match labels');
