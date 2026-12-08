@@ -156,7 +156,7 @@ def beta_basketball_period_evidence(observations):
   candidate_rows+=int(seen)
  return {'scope':'accepted_completed_board_rows','completedRows':len(observations),'candidateRows':candidate_rows,
          'noCandidateRows':len(observations)-candidate_rows,'candidateFieldShapes':counts,
-         'status':'schema_review_only' if candidate_rows else 'no_candidate_observed','verifiedQuarterRows':0}
+         'status':'schema_review_only' if candidate_rows else 'no_candidate_observed' if observations else 'no_completed_observations','verifiedQuarterRows':0}
 
 def beta_fetch(sport,day,deadline=None,previous=None):
  base=BETA+'/'+sport+'/'+day;body,checked=request(base);first=beta_extract(body,sport,day);pages=int(first['pageCount']);loaded={1:(first,checked)};failures=[]
