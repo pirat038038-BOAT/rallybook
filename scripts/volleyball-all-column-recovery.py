@@ -18,6 +18,34 @@ def marker(v):
     m=re.search(r'\((women|w|men|m)\)\s*$',v,re.I)
     return {'women':'women','w':'women','men':'men','m':'men'}[m.group(1).casefold()] if m else None
 
+def espn_ncaa_scope(row):
+    # The existing ESPN normalizer records these two NCAA feeds explicitly.
+    # USA here is the competition association's scope, not the venue country.
+    if row.get('provider')!='ESPN' or not re.fullmatch(r'espn-volleyball-[0-9]+',str(row.get('id',''))):return None
+    contexts=row.get('sourceContexts')
+    if not isinstance(contexts,list):return None
+    contexts=[c for c in contexts if isinstance(c,dict) and c.get('provider')=='ESPN']
+    if len(contexts)!=1:return None
+    c=contexts[0]
+    feeds={'volleyball/womens-college-volleyball':('women','NCAA หญิง'),
+           'volleyball/mens-college-volleyball':('men','NCAA ชาย')}
+    feed=c.get('feed')
+    if not isinstance(feed,str) or feed not in feeds:return None
+    gender,name=feeds[feed];year=c.get('seasonYear')
+    if type(year) is not int or not 1900<=year<=2100:return None
+    if c.get('leagueSlug')!=feed.split('/')[1] or c.get('tableKey')!=f'ESPN|{feed}|{year}' or c.get('leagueName')!=name:return None
+    if c.get('teamIds')!=[row.get('aId'),row.get('bId')] or c.get('source')!=row.get('source'):return None
+    if not row.get('source','').startswith('https://www.espn.com/'):return None
+    if not missing(row.get('gender')) and row['gender']!=gender:return None
+    if not missing(row.get('discipline')) and row['discipline']!='teams':return None
+    if any(x and x!=gender for x in (marker(row.get('a')),marker(row.get('b')))):return None
+    competition=row.get('competition')
+    if not isinstance(competition,str) or missing(competition):return None
+    markers=set(re.findall(r'\b(?:women|men|female|male|mixed)\b',competition.casefold()))
+    if not markers<=({'women','female'} if gender=='women' else {'men','male'}):return None
+    if ('หญิง' in competition and gender!='women') or ('ชาย' in competition and gender!='men'):return None
+    return gender
+
 def recover(doc,now):
     counts=Counter();rows=doc['matches'];ids=Counter(r['id'] for r in rows)
     for r in rows:
@@ -28,16 +56,23 @@ def recover(doc,now):
         provider=r.get('provider');source=r.get('source');observed=timestamp(r.get('checkedAt'))
         if not isinstance(provider,str) or missing(provider) or not isinstance(source,str) or not source.startswith('https://') or not observed or observed>now:continue
         def fill(field,value,basis):
-            if not missing(r.get(field)):return
+            if not missing(r.get(field)):return False
             evidence=r.get('fieldEvidence')
             if evidence is None:evidence={}
-            if not isinstance(evidence,dict) or field in evidence:return
+            if not isinstance(evidence,dict) or field in evidence:return False
             evidence[field]={'provider':provider,'source':source,'checkedAt':r['checkedAt'],'sourceMatchId':r['id'],'basis':basis}
             r['fieldEvidence']=evidence;r[field]=value;counts[field]+=1
+            return True
         fill('time',start.astimezone(TZ).strftime('%H:%M'),'exact_source_kickoff_bangkok')
         a,b=(r.get(k) for k in ('aId','bId'))
         if not all(isinstance(v,str) and v.strip() and v.casefold() not in EMPTY|{'0','-1','-2'} for v in (a,b)) or a==b:continue
         if provider not in ('Scores24','Betapilive','ESPN'):continue
+        scope=espn_ncaa_scope(r)
+        if scope:
+            if fill('country','USA','explicit_espn_ncaa_league_scope_not_venue'):
+                r['countryBasis']='league'
+            fill('gender',scope,'explicit_espn_ncaa_feed_gender')
+            fill('discipline','teams','explicit_espn_ncaa_team_competition')
         # Only explicit matching source team suffixes, with no opposing
         # competition marker. Do not infer gender from the absence of W.
         ga,gb=marker(r.get('a')),marker(r.get('b'))
@@ -76,6 +111,19 @@ def self_test():
     assert recover(doc([dict(row),dict(row)]),now)=={}
     for patch in ({'b':'B (Men)'},{'competition':'League Men'},{'gender':'men'},{'b':'B'}):
         assert recover(doc([dict(row,**patch)]),now)=={'time':1}
+    espn=dict(row,id='espn-volleyball-123',provider='ESPN',source='https://www.espn.com/college-sports/game',country='',countryBasis='venue',competition='NCAA หญิง',time='21:00',a='Team A',b='Team B')
+    ctx={'provider':'ESPN','feed':'volleyball/womens-college-volleyball','leagueSlug':'womens-college-volleyball','leagueName':'NCAA หญิง','seasonYear':2026,'tableKey':'ESPN|volleyball/womens-college-volleyball|2026','teamIds':['1','2'],'source':espn['source']}
+    espn['sourceContexts']=[ctx]
+    import copy
+    x=copy.deepcopy(espn)
+    assert recover(doc([x]),now)=={'country':1,'gender':1,'discipline':1}
+    assert x['country']=='USA' and x['countryBasis']=='league'
+    assert x['fieldEvidence']['country']['basis']=='explicit_espn_ncaa_league_scope_not_venue'
+    assert recover(doc([x]),now)=={}
+    x=copy.deepcopy(dict(espn,country='Canada'))
+    assert recover(doc([x]),now)=={'gender':1,'discipline':1} and x['country']=='Canada' and x['countryBasis']=='venue'
+    for patch in ({'gender':'men'},{'competition':'NCAA ชาย'},{'discipline':'beach'},{'sourceContexts':[]},{'sourceContexts':[ctx,ctx]},{'sourceContexts':[dict(ctx,teamIds=['2','1'])]},{'sourceContexts':[dict(ctx,tableKey='wrong')]},{'sourceContexts':[dict(ctx,feed='volleyball/mens-college-volleyball')]},{'aId':'3'},{'sourceConflicts':['disputed']}):
+        x=copy.deepcopy(dict(espn,**patch));assert 'country' not in recover(doc([x]),now),patch
     entry={'audit':{'matches':2,'columns':{'rankA':{'available':1,'missing':1,'notApplicable':0},'drawsA':{'available':0,'missing':0,'notApplicable':2}}},'recovered':{},'formStatus':'ok','archiveStatus':'ok'}
     summary=report({'2026-12-08':entry},now)['dates']['2026-12-08']
     assert summary['coveragePct']==50 and summary['columns']['rankA']['shortfallTo90']==1 and summary['columns']['drawsA']['coveragePct'] is None
