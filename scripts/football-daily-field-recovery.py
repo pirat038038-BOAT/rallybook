@@ -152,3 +152,34 @@ def domestic_standings(row,tables):
         if not a.get('teamId') or not b.get('teamId') or a['teamId']==b['teamId'] or a.get('scope')!=b.get('scope') or not a.get('season') or a['season']!=b.get('season'):continue
         candidates.append(([a,b],{'provider':'ESPN','tableKey':key,'teamIds':[a['teamId'],b['teamId']],'leagueName':table.get('leagueName'),'source':source}))
     return candidates[0] if len(candidates)==1 else None
+
+# Apply only reviewed exact provider competition identities, not name guesses.
+def recover_verified_competition_type(row,now=None):
+    if not isinstance(row,dict) or not eligible(row) or pending_espn_fixture(row) or row.get('supplemental'):return 0
+    now=now or dt.datetime.now(dt.timezone.utc)
+    checked=instant(row.get('checkedAt'))
+    ids=[row.get('aId'),row.get('bId')]
+    if not checked or checked>now or not all(type(v) in (str,int) and str(v).strip().lower() not in ('','0','-1','-2','none','null','undefined','unknown') for v in ids) or str(ids[0])==str(ids[1]):return 0
+    if any(not isinstance(row.get(k),str) or re.fullmatch(r'\s*(?:tbd|tba|unknown|to be determined|to be announced)(?:\s+(?:home|away))?\s*',row[k],re.I) for k in ('a','b')):return 0
+    evidence=row.get('fieldEvidence')
+    if evidence is not None and not isinstance(evidence,dict):return 0
+    n=0
+    if not row.get('discipline'):
+        p=proof(row,'discipline')
+        if p:
+            row['discipline']='teams'
+            row.setdefault('fieldEvidence',{})['discipline']={**p,'basis':'verified football fixture with distinct team IDs'}
+            n+=1
+    if row.get('gender') or row.get('discipline')!='teams':return n
+    # Betapilive mappings already used by the domestic table recovery.
+    # ESPN league context alone is insufficient: the slug may originate from an odds tracking tag.
+    if row.get('provider')!='Betapilive' or row.get('countryBasis')!='league':return n
+    code=DOMESTIC_TABLES.get((row.get('country'),row.get('competition')))
+    labels=' '.join(str(row.get(k) or '') for k in ('competition','a','b'))
+    if not code or re.search(r"\b(?:women(?:s)?|female|ladies|mixed|girls|u[ -]?\d{2}|youth|reserve(?:s)?)\b|\(w\)",labels,re.I):return n
+    p=proof(row,'gender')
+    if p:
+        row['gender']='men'
+        row.setdefault('fieldEvidence',{})['gender']={**p,'basis':'reviewed exact domestic league mapping','leagueCode':code}
+        n+=1
+    return n
