@@ -1309,3 +1309,34 @@ dated_prize={prize_url:[('2026-12-07','2026-12-13',prize_proof)]}
 assert E['local_metadata_for_day'](prize_url,'2026-12-08',{},dated_prize)==prize_proof
 assert E['local_metadata_for_day'](prize_url,'2026-12-14',{},dated_prize)=={}
 print('PASS: atomic prize provenance, timestamp, amount/currency conflicts, date bounds and recurring edition guard.')
+
+# Use spare slots for actual source recovery, not synthetic court or purse.
+def provenance_doc():
+    doc=round_doc()
+    doc['matches'][0][9]='QF'
+    event=doc['events']['full']
+    event['venue']='O'
+    event.pop('surfaceSource');event.pop('prizeSource')
+    return doc
+fixture=provenance_doc()
+report=E['hourly_metadata']([fixture],round_now,limit=1,fetcher=round_fetch,overrides={},retained=({},{}))
+assert report['provenanceOnlySelected']==0 and report['provenanceOnlyDeferred']==1
+assert len(report['attempts'])==1 and report['attempts'][0]['edition']==gap_url
+fixture=provenance_doc()
+report=E['hourly_metadata']([fixture],round_now,limit=2,fetcher=round_fetch,overrides={},retained=({},{}))
+assert report['provenanceOnlySelected']==1 and len(report['attempts'])==2
+assert fixture['events']['full']['surfaceSource']==round_url and fixture['events']['full']['prizeSource']==round_url
+fixture=provenance_doc()
+def conflicting_metadata(url,kind):
+    return {**round_fetch(url,kind),'surface':'CLAY','prize':50000}
+report=E['hourly_metadata']([fixture],round_now,limit=2,fetcher=conflicting_metadata,overrides={},retained=({},{}))
+assert fixture['events']['full']['surface']=='HARD' and fixture['events']['full']['prize']==100000
+assert 'surfaceSource' not in fixture['events']['full'] and 'prizeSource' not in fixture['events']['full']
+report=E['hourly_metadata']([fixture],round_now+dt.timedelta(hours=1),limit=2,fetcher=round_fetch,overrides={},retained=({},{}))
+assert report['provenanceOnlySelected']==0
+source_proof={'surface':'CLAY','surfaceSource':prize_url,**prize_proof}
+assert 'surface' not in prize_consensus([source_proof,{'surface':'HARD'}])
+assert 'prize' not in prize_consensus([source_proof,{'prize':30000,'currency':'USD'}])
+assert 'prize' not in prize_consensus([source_proof,{'prize':25000,'currency':'EUR'}])
+assert prize_consensus([{'surface':'CLAY','prize':25000,'currency':'USD'}])=={}
+print('PASS: spare-budget court/prize provenance recovery, conflict safeguards and cooldown.')

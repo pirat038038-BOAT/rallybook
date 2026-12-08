@@ -228,14 +228,15 @@ def load_retained_evidence():
 def consensus_edition_metadata(records, recurring=False):
     """Reuse agreement on values, preserving an actual source for each field."""
     surfaces={(e['surface'],e.get('venue'),e['surfaceSource']) for e in records if verified_surface(e) and isinstance(e.get('surfaceSource'),str) and e['surfaceSource'].startswith('https://')}
-    prizes={(e['prize'],e['currency'],e['prizeSource']) for e in records if valid_prize(e) and isinstance(e.get('prizeSource'),str) and e['prizeSource'].startswith('https://')}
     out={}
     if recurring:
         # The annual URL cannot identify a specific playing week.
         return out
-    courts={s[0] for s in surfaces}
-    amounts={(p[0],p[1]) for p in prizes}
-    if len(courts)==1:
+    # Even a valid stored value without a source can disagree with a
+    # sourced record. Do not propagate a disputed value to missing records.
+    courts={e['surface'] for e in records if verified_surface(e)}
+    amounts={(e['prize'],e['currency']) for e in records if valid_prize(e)}
+    if len(courts)==1 and surfaces:
         court=next(iter(courts))
         venues={s[1] for s in surfaces if s[1] in ('I','O')}
         venue=next(iter(venues)) if len(venues)==1 else None
@@ -333,13 +334,15 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
             if not re.fullmatch(r'te-\d+',str(row[0])):continue
             round_gaps.setdefault(edition,set()).add(row[0])
             if doc.get('date')==today:today_round_gaps.setdefault(edition,set()).add(row[0])
-    today_venue_gaps={}
+    today_venue_gaps={};today_provenance_gaps={}
     for doc in today_docs:
         for row in doc.get('matches',[]):
             e=doc.get('events',{}).get(row[2],{});u=exact_edition(e)
             if u and '/utr-' not in u and e.get('venue') not in ('I','O'):
                 today_venue_gaps[u]=today_venue_gaps.get(u,0)+1
-    ready=[];round_ready=[];venue_ready=[]
+            if u and '/utr-' not in u and ((verified_surface(e) and not e.get('surfaceSource')) or (valid_prize(e) and not e.get('prizeSource'))):
+                today_provenance_gaps[u]=today_provenance_gaps.get(u,0)+1
+    ready=[];round_ready=[];venue_ready=[];provenance_ready=[]
     for u,group in groups.items():
         records=list(group.values())
         # Explicit per-field source overrides are manually verified exact
@@ -356,7 +359,9 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
             report['filledFields']+=n
         round_only=all(verified_surface(e) and valid_prize(e) for e in records)
         venue_only=round_only and not round_gaps.get(u)
-        if venue_only and not (today_venue_gaps.get(u) and any(e.get('venue') not in ('I','O') for e in records)):continue
+        has_venue_gap=bool(today_venue_gaps.get(u) and any(e.get('venue') not in ('I','O') for e in records))
+        has_provenance_gap=bool(today_provenance_gaps.get(u) and any((verified_surface(e) and not e.get('surfaceSource')) or (valid_prize(e) and not e.get('prizeSource')) for e in records))
+        if venue_only and not (has_venue_gap or has_provenance_gap):continue
         times=[]
         for e in records:
             try:
@@ -367,7 +372,8 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
         if last and now-last<dt.timedelta(hours=6):
             report['cooldown']+=1;continue
         entry=(last.timestamp() if last else float('-inf'),-weights[u],u)
-        if venue_only:venue_ready.append(entry)
+        if venue_only:
+            (venue_ready if has_venue_gap else provenance_ready).append(entry)
         elif round_only:round_ready.append(entry)
         else:ready.append(entry)
     round_ready.sort(key=lambda v:(v[0],-len(today_round_gaps.get(v[2],())), -len(round_gaps[v[2]]),v[2]))
@@ -398,6 +404,13 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
     venue_ready.sort(key=lambda v:(v[0],-today_venue_gaps[v[2]],v[2]))
     venue_selected=venue_ready[:max(0,limit-len(chosen))]
     chosen+=venue_selected
+    # Only remaining slots are used to verify stored values lacking a source.
+    # A different fetched value does not overwrite an existing verified one.
+    provenance_ready.sort(key=lambda v:(v[0],-today_provenance_gaps[v[2]],v[2]))
+    provenance_selected=provenance_ready[:max(0,limit-len(chosen))]
+    chosen+=provenance_selected
+    report['provenanceOnlySelected']=len(provenance_selected)
+    report['provenanceOnlyDeferred']=len(provenance_ready)-len(provenance_selected)
     report['venueOnlySelected']=len(venue_selected)
     report['venueOnlyDeferred']=len(venue_ready)-len(venue_selected)
     report['roundOnlyReserved']=int(round_reserved is not None)
