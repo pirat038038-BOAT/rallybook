@@ -682,7 +682,8 @@ print('PASS: verified basketball column recovery and W/L-only standings')
 
 # Identical daily and aggregate availability criteria; avoid vacuous all([]).
 assert CR['missing_table_fields']({},'basketball')==6
-assert CR['missing_table_fields']({'standings':[{'rank':1,'wins':0},{'rank':2,'losses':0}]},'basketball')==2
+# Neither partial W/L record can yield a verified Win%; both record fields remain unresolved.
+assert CR['missing_table_fields']({'standings':[{'rank':1,'wins':0},{'rank':2,'losses':0}]},'basketball')==4
 for invalid in ({},{'prices':[],'priceInfo':{'provider':'test'}},{'prices':[2],'priceInfo':{'provider':'test'}},{'prices':[2,None],'priceInfo':{'provider':'test'}},{'prices':[True,2],'priceInfo':{'provider':'test'}},{'prices':[float('inf'),2],'priceInfo':{'provider':'test'}},{'prices':[2,2]}):
     assert not CR['price_pair'](invalid)
 valid_pair={'prices':[1.8,2.1],'priceInfo':{'provider':'test'},'standings':[{'rank':1,'points':0,'wins':0,'draws':0,'losses':0},None]}

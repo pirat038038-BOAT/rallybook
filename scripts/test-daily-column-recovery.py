@@ -77,6 +77,22 @@ class Tests(unittest.TestCase):
     def test_invalid_values_missing(self):
         side={"rank":0,"points":-1,"wins":True,"losses":float("nan")}
         self.assertEqual(M["missing_table_fields"]({"standings":[side,side]},"volleyball"),8)
+    def test_basketball_coherent_record_gap_priority(self):
+        gap=M['missing_table_fields']
+        side={'rank':3,'wins':6,'losses':4,'played':10,'draws':0}
+        self.assertEqual(gap({'standings':[side,side]},'basketball'),0)
+        for patch in ({'played':11},{'draws':1},{'wins':0,'losses':0,'played':0},{'wins':True},{'views':{'overall':{'wins':8}}}):
+            bad={**side,**patch}
+            self.assertEqual(gap({'standings':[side,bad]},'basketball'),2,patch)
+        self.assertEqual(gap({'standings':[side,{**side,'rank':None}]},'basketball'),1)
+        self.assertEqual(gap({'standings':[side,{**side,'views':{'overall':{'wins':None}}}]},'basketball'),0)
+        today=dt.date(2026,12,8)
+        key='Scores24|basketball|example'
+        ctx={'provider':'Scores24','leagueSlug':'example','tableKey':key,'teamIds':['1','2']}
+        row={'status':'scheduled','standings':[side,{**side,'played':11}],'sourceContexts':[ctx]}
+        docs={('basketball',today.isoformat()):(None,{'matches':[row]})}
+        self.assertEqual(M['basketball_today_priority'](docs,today),{key:2})
+        self.assertEqual(M['table_priority'](docs,today),{key:2})
     def test_basketball_recent_completed_priority(self):
         today=dt.date(2026,12,8)
         ctx={'provider':'ESPN','feed':'basketball/nba','seasonYear':2027,'tableKey':'ESPN|basketball/nba|2027','teamIds':['1','2']}
