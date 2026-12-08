@@ -4,6 +4,8 @@ on:
     types: [opened, synchronize, reopened]
     paths:
       - 'scripts/badmintok-ranking-probe.py'
+      - 'scripts/badmintok-profile-probe.py'
+      - 'scripts/badmintok-season-archive.py'
       - 'scripts/badmintok-ranking-archive.py'
       - '.github/workflows/badmintok-ranking-check.yml'
   workflow_dispatch:
@@ -25,6 +27,11 @@ jobs:
           persist-credentials: false
       - run: python3 scripts/badmintok-ranking-probe.py --self-test
       - run: python3 scripts/badmintok-ranking-archive.py --self-test
+      - run: python3 scripts/badmintok-profile-probe.py --self-test
+      - run: python3 scripts/badmintok-season-archive.py --self-test
       - name: One five-category public-page diagnostic
-        if: (github.event_name == 'workflow_dispatch' && inputs.live == true) || (github.event_name == 'pull_request' && github.event.action == 'opened' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'badminton-v81-badmintok-source-identity' && github.run_attempt == 1)
+        if: github.event_name == 'workflow_dispatch' && inputs.live == true
         run: python3 scripts/badmintok-ranking-probe.py --live
+      - name: One unbound season structure diagnostic
+        if: github.event_name == 'pull_request' && (github.event.action == 'opened' || (github.event.action == 'synchronize' && github.event.before == 'e577cdfe014490452919825a667a5cdcfef151ad')) && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'badminton-v82-badmintok-profile-evidence' && github.run_attempt == 1
+        run: python3 scripts/badmintok-profile-probe.py --live-season

@@ -1,0 +1,152 @@
+"""One explicitly observed public profile, aggregate-only structural evidence."""
+import argparse,datetime as dt,json,re,urllib.request,urllib.error
+from html.parser import HTMLParser
+from urllib.parse import urlsplit
+SOURCE='https://badmintok.my/players/kunlavut-vitidsarn-64032'
+CAP=4_000_000
+SECTIONS={'pairs','form','world ranking','head-to-heads','record by season','latest matches'}
+class Page(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.skip=0;self.heading=None;self.parts=[];self.h1=[];self.sections=set();self.official=set();self.title=None;self.titles=[];self.visible=[];self.tables=[];self.table=None;self.row=None;self.cell=None;self.depth=0
+    def handle_starttag(self,tag,attrs):
+        if tag in ('script','style','noscript'):self.skip+=1
+        if self.skip:return
+        if tag=='table':
+            self.depth+=1
+            if self.depth==1:self.table=[]
+        elif self.depth==1 and tag=='tr':self.row=[]
+        elif self.depth==1 and tag in ('td','th') and self.row is not None:self.cell=[]
+        if tag in ('h1','h2','h3'):self.heading=tag;self.parts=[]
+        elif tag=='title':self.title=[]
+        elif tag=='a':
+            try:
+                u=urlsplit(dict(attrs).get('href') or '')
+                if u.scheme=='https' and u.hostname in ('bwfbadminton.com','www.bwfbadminton.com','bwf.sport') and not(u.username or u.password or u.port or u.query or u.fragment):
+                    m=re.fullmatch(r'/player/([1-9][0-9]{0,12})(?:/[A-Za-z0-9_-]+)?/?',u.path)
+                    if m:self.official.add(m[1])
+            except ValueError:pass
+    def handle_data(self,data):
+        if not self.skip:
+            if self.heading:self.parts.append(data)
+            if self.cell is not None:self.cell.append(data)
+            if self.title is not None:self.title.append(data)
+            else:self.visible.append(data)
+    def handle_endtag(self,tag):
+        if tag in ('script','style','noscript') and self.skip:self.skip-=1;return
+        if self.skip:return
+        if tag=='title' and self.title is not None:
+            self.titles.append(' '.join(' '.join(self.title).split()).casefold());self.title=None
+        if self.depth==1 and tag in ('td','th') and self.cell is not None:
+            self.row.append(' '.join(' '.join(self.cell).split()));self.cell=None
+        elif self.depth==1 and tag=='tr' and self.row is not None:
+            self.table.append(self.row);self.row=None
+        elif tag=='table' and self.depth==1:
+            self.tables.append(self.table);self.table=None
+        if tag=='table' and self.depth:self.depth-=1
+        if tag!=self.heading:return
+        label=' '.join(' '.join(self.parts).split()).casefold()
+        if tag=='h1':self.h1.append(label)
+        elif label in SECTIONS:self.sections.add(label)
+        self.heading=None
+def season_summary(tables,today,*,private_rows=False):
+    expected=['season','event','played','won','titles']
+    candidates=[t for t in tables if t and [x.casefold() for x in t[0]]==expected]
+    if len(candidates)!=1:return dict(status='season_table_not_confirmed',accepted=0,rejected=0)
+    seen=set();accepted=0;rejected=0;titles_present=0;private=[];cats={k:0 for k in ('MS','WS','MD','WD','XD')}
+    for row in candidates[0][1:]:
+        if len(row)!=5:rejected+=1;continue
+        year,cat,played,won,titles=row
+        if not re.fullmatch(r'[0-9]{4}',year) or not 1900<=int(year)<=today.year or cat not in cats or not re.fullmatch(r'[0-9]{1,4}',played) or not re.fullmatch(r'[0-9]{1,4}',won) or titles and not re.fullmatch(r'[0-9]{1,4}',titles):
+            rejected+=1;continue
+        if int(won)>int(played) or titles and int(titles)>int(won):rejected+=1;continue
+        key=(year,cat)
+        if key in seen:return dict(status='duplicate_season_scope',accepted=0,rejected=0)
+        seen.add(key);accepted+=1;cats[cat]+=1;titles_present+=bool(titles)
+        if private_rows:private.append(dict(season=int(year),discipline=cat,played=int(played),won=int(won),titles=int(titles) if titles else None,participantBindingVerified=False,bwfId=None))
+    result=dict(status='season_rows_observed' if accepted else 'no_accepted_season_rows',accepted=accepted,rejected=rejected,
+                categoryCounts=cats,titlesPresent=titles_present,blankTitles=accepted-titles_present,
+                earliestSeason=min(int(k[0]) for k in seen) if seen else None,
+                latestSeason=max(int(k[0]) for k in seen) if seen else None)
+    if private_rows:result['rows']=sorted(private,key=lambda x:(x['season'],x['discipline']))
+    return result
+def inspect(html,today=None,*,private_rows=False):
+    if len(html.encode())>CAP:raise ValueError('size_limit')
+    p=Page();p.feed(html);p.close()
+    # This exact expected heading was verified on the linked public example.
+    expected='kunlavut vitidsarn'
+    matched=p.h1==[expected]
+    title_matched=len(p.titles)==1 and bool(re.fullmatch(re.escape(expected)+r'\s*:\s*[^|]{1,200}\|\s*badmintok',p.titles[0]))
+    heading_name_only=len(p.h1)==1 and bool(re.fullmatch(r'kunlavut\s+vitidsarn',p.h1[0]))
+    heading_compact_matched=len(p.h1)==1 and re.sub(r'\s+','',p.h1[0])=='kunlavutvitidsarn'
+    body=' '.join(' '.join(p.visible).split()).casefold()
+    narrative_matched=bool(re.search(r'\bkunlavut vitidsarn has won [0-9]+ bwf world tour titles\b',body))
+    fallback=(title_matched or heading_compact_matched) and narrative_matched and p.sections==SECTIONS
+    confirmed=matched or heading_name_only or fallback
+    return dict(status='profile_structure_observed' if confirmed else 'profile_heading_not_confirmed',
+                expectedHeadingMatched=matched,expectedTitleMatched=title_matched,expectedNarrativeMatched=narrative_matched,
+                headingCount=len(p.h1),profileEvidenceBasis='exact_heading' if matched or heading_name_only else 'title_and_narrative_and_sections' if fallback and title_matched else 'compact_heading_and_narrative_and_sections' if fallback else None,
+                compactHeadingMatched=heading_compact_matched,seasonSummary=season_summary(p.tables,today or dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date(),private_rows=private_rows),seasonRowsBoundToProfile=False,sections={k:k in p.sections for k in sorted(SECTIONS)},
+                officialProfileLinkCandidates=len(p.official),sourceNumericSuffixPresent=True,
+                bwfIdVerified=False,participantBindingVerified=False,publicationEnabled=False)
+def season_diagnostic_ok(r):
+    s=r.get('seasonSummary',{})
+    return (r.get('status') in ('profile_structure_observed','profile_heading_not_confirmed')
+            and r.get('seasonRowsBoundToProfile') is False and r.get('participantBindingVerified') is False
+            and r.get('bwfIdVerified') is False and r.get('publicationEnabled') is False
+            and r.get('sections')=={k:True for k in SECTIONS}
+            and s.get('status')=='season_rows_observed' and s.get('accepted',0)>0 and s.get('rejected')==0)
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs):return None
+def probe():
+    r=dict(checkedAt=dt.datetime.now(dt.timezone.utc).isoformat(),requestsAttempted=1,scope='public_profile_example_only',
+           bwfIdVerified=False,participantBindingVerified=False,publicationEnabled=False)
+    try:
+        req=urllib.request.Request(SOURCE,headers={'User-Agent':'Rallybook-source-diagnostic/1.0','Accept':'text/html'})
+        with urllib.request.build_opener(NoRedirect()).open(req,timeout=20) as resp:
+            if resp.status!=200 or resp.geturl()!=SOURCE or resp.headers.get_content_type()!='text/html':return dict(r,status='unexpected_response')
+            data=resp.read(CAP+1)
+            if len(data)>CAP:return dict(r,status='response_too_large')
+            encoding=resp.headers.get_content_charset() or 'utf-8'
+        return {**r,**inspect(data.decode(encoding))}
+    except urllib.error.HTTPError as e:return dict(r,status='http_error',httpStatus=e.code)
+    except (OSError,ValueError,LookupError):return dict(r,status='connection_or_parse_failed')
+def self_test():
+    html='<h1>Kunlavut Vitidsarn</h1><h2>World ranking</h2><h2>Latest matches</h2><a href="https://bwfbadminton.com/player/12345/example">Official candidate</a><a href="https://example.invalid/player/12345">Other</a>'
+    r=inspect(html)
+    assert r['expectedHeadingMatched'] and r['sections']['world ranking'] and not r['sections']['pairs']
+    assert r['officialProfileLinkCandidates']==1 and not r['bwfIdVerified']
+    assert '12345' not in json.dumps(r) and 'Kunlavut' not in json.dumps(r)
+    assert inspect('<h1>Different</h1>')['status']=='profile_heading_not_confirmed'
+    fallback='<title>Kunlavut Vitidsarn: sample | Badmintok</title><h1>Different</h1><p>Kunlavut Vitidsarn has won 8 BWF World Tour titles</p>'+''.join('<h2>'+s+'</h2>' for s in SECTIONS)
+    assert inspect(fallback)['profileEvidenceBasis']=='title_and_narrative_and_sections'
+    assert inspect(fallback.replace('has won','was mentioned'))['status']=='profile_heading_not_confirmed'
+    assert inspect(fallback.replace('<h2>pairs</h2>',''))['status']=='profile_heading_not_confirmed'
+    assert inspect(fallback.replace('Vitidsarn:','Vitidsarn :').replace('| Badmintok','|Badmintok'))['expectedTitleMatched']
+    assert inspect(fallback.replace('<h1>Different</h1>','<h1>KunlavutVitidsarn</h1>').replace('<title>Kunlavut Vitidsarn: sample | Badmintok</title>',''))['profileEvidenceBasis']=='compact_heading_and_narrative_and_sections'
+    table='<table><tr><th>Season</th><th>Event</th><th>Played</th><th>Won</th><th>Titles</th></tr><tr><td>2025</td><td>MS</td><td>10</td><td>7</td><td>1</td></tr><tr><td>2024</td><td>XD</td><td>3</td><td>2</td><td></td></tr></table>'
+    season=inspect(html+table,dt.date(2026,12,8))['seasonSummary']
+    assert season['accepted']==2 and season['blankTitles']==1 and season['titlesPresent']==1 and season['categoryCounts']['XD']==1
+    assert inspect(html+table.replace('<td>7</td>','<td>11</td>'),dt.date(2026,12,8))['seasonSummary']['rejected']==1
+    assert inspect(html+table.replace('<td>2024</td><td>XD</td>','<td>2025</td><td>MS</td>'))['seasonSummary']['status']=='duplicate_season_scope'
+    unbound='<h1>Different</h1>'+''.join('<h2>'+s+'</h2>' for s in SECTIONS)+table
+    raw=inspect(unbound,dt.date(2026,12,8))
+    assert raw['status']=='profile_heading_not_confirmed' and season_diagnostic_ok(raw)
+    assert 'rows' not in raw['seasonSummary']
+    saved=inspect(unbound,dt.date(2026,12,8),private_rows=True)
+    assert saved['seasonSummary']['rows'][0]['titles'] is None and saved['seasonSummary']['rows'][1]['titles']==1
+    assert all(x['bwfId'] is None and not x['participantBindingVerified'] for x in saved['seasonSummary']['rows'])
+    assert not season_diagnostic_ok(inspect(unbound.replace('<td>7</td>','<td>11</td>')))
+    assert not season_diagnostic_ok(inspect(unbound.replace('<h2>pairs</h2>','')))
+    print('PASS: exact sample profile heading, section evidence and no ID inference')
+if __name__=='__main__':
+    p=argparse.ArgumentParser();g=p.add_mutually_exclusive_group(required=True)
+    g.add_argument('--self-test',action='store_true');g.add_argument('--live',action='store_true');g.add_argument('--live-season',action='store_true')
+    a=p.parse_args()
+    if a.self_test:self_test()
+    else:
+        r=probe()
+        if a.live_season:
+            ok=season_diagnostic_ok(r);r['diagnosticMode']='unbound_season_structure';r['seasonDiagnosticPassed']=ok
+        else:ok=r['status']=='profile_structure_observed'
+        print(json.dumps(r,sort_keys=True));raise SystemExit(0 if ok else 1)
