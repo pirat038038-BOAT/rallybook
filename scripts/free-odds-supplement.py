@@ -945,6 +945,20 @@ for _scope,_groups in {
 }.items():
  TEAM_ALIASES['football'].setdefault(_scope,[]).extend(_groups)
 
+# Dec 8-10 retained exact-time, same-league review cases. Keep club
+# expansions restricted to explicitly observed league/name pairs.
+for _scope,_groups in {
+ 'thailandleaguecup':[('Sukhothai FC','Sukhothai')],
+ 'indonesiasuperleague':[('Isenmulang Kalteng FC','Isenmulang Kalteng')],
+ 'englandnorthernpremierleague':[('Hyde Utd','Hyde United')],
+ 'englandsouthernpremierleaguecentral':[('Halesowen','Halesowen Town')],
+ 'englandnationalleaguenorth':[('Hednesford','Hednesford Town')],
+ 'englandnationalleaguesouth':[('Chesham','Chesham United'),('Slough','Slough Town'),('Torquay','Torquay United'),('Maidenhead Utd','Maidenhead United')],
+ 'englandnationalleague':[('Scunthorpe','Scunthorpe United')],
+ 'indiansuperleague':[('Churchill Brothers SC','Churchill Brothers')],
+}.items():
+ TEAM_ALIASES['football'].setdefault(_scope,[]).extend(_groups)
+
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.

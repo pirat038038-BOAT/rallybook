@@ -3522,3 +3522,29 @@ for i,(league,h,a,competition,x,y,kick,country) in enumerate([
  assert M['team_key']('Unknown FC','football',M['league_key'](league,'football'))!=M['team_key']('Unknown','football',M['league_key'](league,'football'))
  assert M['team_key'](h if h.endswith(' FC') else a,'football','unrelatedleague')!=M['team_key'](x if h.endswith(' FC') else y,'football','unrelatedleague')
 print('PASS seven exact retained football identities with scoped FC aliases and negative controls')
+
+# Eleven exact-time retained review cases across eight league scopes.
+for i,(league,h,a,competition,x,y,kick,country) in enumerate([
+ ('Thailand League Cup','Khonkaen','Sukhothai FC','Thailand. League Cup','Khonkaen','Sukhothai','2026-12-08T11:00:00Z','TH'),
+ ('Indonesia Super League','Isenmulang Kalteng FC','Persija Jakarta','Indonesia. Super League','Isenmulang Kalteng','Persija Jakarta','2026-12-08T12:00:00Z','ID'),
+ ('England Northern Premier League','Hyde Utd','Workington','England. Northern Premier League','Hyde United','Workington','2026-12-08T19:45:00Z','England'),
+ ('England Southern Premier League Central','Leiston','Halesowen','England. Southern Premier League. Central','Leiston','Halesowen Town','2026-12-08T19:45:00Z','England'),
+ ('England National League North','Hednesford','Merthyr Town','England. National League North','Hednesford Town','Merthyr Town','2026-12-08T19:45:00Z','England'),
+ ('England National League South','Chesham','Weston Super Mare','England. National League South','Chesham United','Weston-super-Mare','2026-12-08T19:45:00Z','England'),
+ ('England National League South','Ebbsfleet United','Slough','England. National League South','Ebbsfleet United','Slough Town','2026-12-08T19:45:00Z','England'),
+ ('England National League South','Horsham','Torquay','England. National League South','Horsham','Torquay United','2026-12-08T19:45:00Z','England'),
+ ('England National League South','Maidenhead Utd','Truro City','England. National League South','Maidenhead United','Truro City','2026-12-08T19:45:00Z','England'),
+ ('England National League','Scunthorpe','AFC Fylde','National League','Scunthorpe United','AFC Fylde','2026-12-09T19:45:00Z','England'),
+ ('India Super League','Chennaiyin FC','Churchill Brothers SC','Indian Super League','Chennaiyin FC','Churchill Brothers','2026-12-10T14:00:00Z','IN'),
+]):
+ m14=dict(id='v14-source-'+str(i),home=h,away=a,league=league,kickoff_utc=kick,country=country,gender='men')
+ r14=dict(id='betapilive-football-v14-'+str(i),a=x,b=y,competition=competition,start=kick,country=country,gender='men')
+ def b14(rows,source=m14):return M['resolve_board']([source],rows,'football',{})[1].get(source['id'])
+ assert b14([r14])['id']==r14['id'],league
+ assert b14([{**r14,'a':y,'b':x}])['_movioddsReversed'] is True
+ assert not b14([r14,{**r14,'id':'scores24-football-v14-'+str(i)}])
+ for wrong in ({'competition':'Other League'},{'a':x+' U21'},{'b':y+' II'},{'gender':'women'},{'country':'Brazil'},{'kickoffConfirmed':False},{'sourceConflicts':['test']},{'start':(M['instant'](kick)+dt.timedelta(minutes=2)).isoformat()}):
+  assert not b14([{**r14,**wrong}]),(league,wrong)
+ assert not b14([r14],{**m14,'league':'Other League'})
+ assert any(M['team_key'](p,'football','unrelatedleague')!=M['team_key'](v,'football','unrelatedleague') for p,v in ((h,x),(a,y)))
+print('PASS eleven scoped club-name variants with exact kickoff, unique binding and context safeguards')
