@@ -26,17 +26,47 @@ def feed_for(row):
     keys=set(k.split('|')[1] for k in row.get('tableKeys',[]) or [] if isinstance(k,str) and re.fullmatch(r'ESPN\|soccer/[a-zA-Z0-9._-]+\|[0-9]{4}',k))
     return next(iter(keys)) if len(keys)==1 and 'soccer/all' not in keys else None
 def select_jobs(rows,cache,now,limit=LIMIT):
-    jobs={}
+    # Prioritize genuinely missing regulation halves on recent completed games.
+    # Keep weekly retry cooldown and a bounded older-detail lane for fairness.
+    from collections import Counter
+    ids=Counter(r.get('id') for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str))
+    jobs=[]
     for row in rows:
+        if not isinstance(row,dict):continue
         bound=binding(row);feed=feed_for(row)
-        if not bound or not feed:continue
+        if not bound or not feed or ids[bound['id']]!=1 or row.get('supplemental') or row.get('kickoffConfirmed') is False:continue
+        start=timestamp(bound['start'])
+        if start>=now.timestamp():continue
         mid=bound['id'];old=cache.get('entries',{}).get(mid,{})
         last=timestamp(cache.get('attempts',{}).get(mid,{}).get('at'))
-        # Retry failed or partial observations no more than once per week.
-        if old.get('binding')==bound and old.get('feed')==feed and old.get('lineups') and all(g.get('elevenConfirmed') for g in old['lineups']) and len(old['lineups'])==2 and any(p.get('matchStats') for g in old['lineups'] for p in g['players']) and all(old.get('teamStats',{}).get(t) for t in bound['teamIds']) and (valid_halves(old.get('regulationHalves'),bound['score']) or valid_halves((row.get('matchMetadata') or {}).get('regulationHalves'),bound['score'])):continue
+        exact=old.get('binding')==bound and old.get('feed')==feed
+        lineups=old.get('lineups') or []
+        complete_details=exact and len(lineups)==2 and all(g.get('elevenConfirmed') for g in lineups) and any(p.get('matchStats') for g in lineups for p in g.get('players',[])) and all(old.get('teamStats',{}).get(t) for t in bound['teamIds'])
+        # Use existing provenance-aware archive projection, not presence alone.
+        metadata=row.get('matchMetadata') or {}
+        candidate=enrich(row,{mid:old}) if exact else None
+        def proven(h):
+            if not isinstance(h,dict) or h.get('provider')!='ESPN' or h.get('eventId')!=mid.removeprefix('espn-football-') or h.get('teamIds')!=bound['teamIds'] or h.get('start')!=bound['start'] or h.get('homeAwayVerified') is not True:return False
+            source=h.get('regulationHalvesSource',h.get('source'));at=timestamp(h.get('regulationHalvesCheckedAt',h.get('checkedAt')))
+            return isinstance(source,str) and source.startswith(('https://www.espn.com/','https://site.api.espn.com/')) and at is not None and start<=at<=now.timestamp() and valid_halves(h.get('regulationHalves'),bound['score'])
+        conflicted=bool(row.get('periodScoreConflict'))
+        has_halves=not conflicted and (proven(metadata) or proven(candidate))
+        if complete_details and (has_halves or conflicted):continue
         if last is not None and now.timestamp()-last<7*86400:continue
-        jobs[mid]=(row,feed,last or 0)
-    return sorted(jobs.values(),key=lambda x:(x[2],-timestamp(x[0]['start']),x[0]['id']))[:max(0,min(LIMIT,limit))]
+        # Do not repeatedly seek disputed halves. Such rows compete only
+        # for other missing detail, subject to the same retry limit.
+        priority=not conflicted and not has_halves and now.timestamp()-start<=7*86400
+        jobs.append((row,feed,last or 0,priority,start))
+    cap=max(0,min(LIMIT,limit))
+    recent=sorted((j for j in jobs if j[3]),key=lambda j:(j[2],-j[4],j[0]['id']))
+    other=sorted((j for j in jobs if not j[3]),key=lambda j:(j[2],-j[4],j[0]['id']))
+    # Reserve up to two of eight slots for older/general detail when present.
+    reserve=min(2,cap//4,len(other))
+    chosen=recent[:cap-reserve]+other[:reserve]
+    used={j[0]['id'] for j in chosen}
+    remaining=sorted((j for j in jobs if j[0]['id'] not in used),key=lambda j:(not j[3],j[2],-j[4],j[0]['id']))
+    chosen+=remaining[:cap-len(chosen)]
+    return [j[:3] for j in chosen]
 TEAM_STATS={'possessionPct':100,'totalShots':None,'shotsOnTarget':None,'wonCorners':None,'foulsCommitted':None,'yellowCards':None,'redCards':None,'offsides':None,'expectedGoals':None}
 def parse_team_stats(doc,team_ids):
     # Only named fields in exact team-bound boxscore groups; absent != zero.
