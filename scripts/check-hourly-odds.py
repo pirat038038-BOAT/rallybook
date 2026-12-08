@@ -1478,6 +1478,20 @@ for stamp in (old_stamp,future_stamp,'invalid'):
 duplicate_doc={'matches':alt_doc['matches']+[alt_fixture('te-1')]}
 assert alt_audit(duplicate_doc,{'te-1'},alt_day,now,alt_mapping)['reasonCounts']=={'unconfirmed_or_duplicate_fixture_start':1}
 print('PASS: alternate-source exact mapping diagnostics, no inferred prices, stale and duplicate guards.')
+# The collector accepts only strictly sub-minute rounding. The report
+# must recognize the same binding without allowing discordant evidence.
+for seconds,reason in ((-59,'verified_link_missing_fresh_archive_pair'),(0,'verified_link_missing_fresh_archive_pair'),(59,'verified_link_missing_fresh_archive_pair'),(60,'alternate_link_evidence_mismatch'),(-60,'alternate_link_evidence_mismatch')):
+    kick=(dt.datetime.fromisoformat(alt_start)+dt.timedelta(seconds=seconds)).isoformat()
+    rounded={**alt_mapping,'verified':[alt_link('te-1','101',kick)],'sourceCatalog':[alt_catalog('te-1','101',kick)]}
+    assert alt_audit(alt_doc,{'te-1'},alt_day,now,rounded)['reasonCounts']=={reason:1}
+discordant={**alt_mapping,'verified':[alt_link('te-1','101','2026-11-27T07:00:30+00:00')],'sourceCatalog':[alt_catalog('te-1','101')]}
+assert alt_audit(alt_doc,{'te-1'},alt_day,now,discordant)['reasonCounts']=={'alternate_link_evidence_mismatch':1}
+midnight=alt_fixture('te-1');midnight[1]='00:00'
+prior_day='2026-11-26T16:59:59+00:00'
+crossday={**alt_mapping,'verified':[alt_link('te-1','101',prior_day)],'sourceCatalog':[alt_catalog('te-1','101',prior_day)]}
+assert alt_audit({'matches':[midnight]},{'te-1'},alt_day,now,crossday)['reasonCounts']=={'alternate_link_evidence_mismatch':1}
+print('PASS: alternate audit sub-minute rounding, exact source timestamp agreement and local-date guard.')
+
 
 # A smaller subsequent batch cannot erase recent exact source outcomes.
 roll=M['recent_winner_fixture_outcomes']
@@ -1547,3 +1561,167 @@ assert joint({'te-1'},primary,{'groups':{'a':ids('te-1'),'b':ids('te-1')}})['lan
 assert joint({'te-7'},{},{})['lanes']=={'review_remaining_gap':{'matches':1,'matchIds':['te-7']}}
 assert joint(set(),primary,alternate)['lanes']=={}
 print('PASS: combined primary/alternate gap queues are exclusive, current-ID scoped and conflict-safe.')
+
+# Retained review candidates are advisory, and each current missing ID
+# belongs to one reason. Never turn a similarity score into a binding.
+review_evidence=R['tennis_alternate_review_evidence']
+def review_row(sid,mid,similarity=1,same=False,start=alt_start):
+    return {'sourceMatchId':sid,'status':'review_only','kickoff':alt_start,'candidates':[
+        {'matchId':mid,'start':start,'nameSimilarity':similarity,'sameLeague':same}]}
+review_board={'sport':'tennis','checkedAt':fresh_stamp,'reviewOnly':[
+    review_row('101','te-1'),review_row('102','te-2',0.9),
+    review_row('103','te-3',start='2026-11-27T07:05:00+00:00'),
+    review_row('104','te-4'),review_row('105','te-4'),
+    review_row('106','te-9')]}
+review_ids={'te-1','te-2','te-3','te-4','te-5'}
+review_result=review_evidence(review_ids,alt_day,now,review_board)
+assert review_result['reasonCounts']=={'competition_review_required':1,'identity_review_required':1,'kickoff_review_required':1,'multiple_review_candidates':1,'no_review_candidate':1}
+assert sum(review_result['reasonCounts'].values())==len(review_ids)
+assert review_result['groups']['competition_review_required']['matchIds']==['te-1']
+for checked in (old_stamp,future_stamp,'invalid'):
+    assert review_evidence(review_ids,alt_day,now,{**review_board,'checkedAt':checked})['reasonCounts']=={'no_recent_review_board':5}
+assert review_evidence({'te-1'},'2026-11-28',now,review_board)['reasonCounts']=={'no_review_candidate':1}
+assert review_evidence(set(),alt_day,now,review_board)['reasonCounts']=={}
+print('PASS: advisory alternate review evidence distinguishes competition, names, kickoff, ambiguity and stale boards without promoting prices.')
+
+# Joining retained advisory evidence to the recovery queue must preserve
+# every existing lane and count each current missing fixture exactly once.
+joined_review=joint({'te-1','te-2','te-3','te-4','te-5','te-6'},primary,alternate,review_result)
+assert joined_review['lanes']==combined['lanes']
+assert joined_review['bySourceReason']==combined['bySourceReason']
+assert joined_review['alternateReviewByLane']['review_alternate_source_identity']=={'competition_review_required':{'matches':1,'matchIds':['te-1']}}
+assert joined_review['alternateReviewByLane']['inspect_verified_archive_gap']=={
+    'kickoff_review_required':{'matches':1,'matchIds':['te-3']},
+    'unknown':{'matches':1,'matchIds':['te-6']}}
+assert joined_review['alternateReviewByLane']['normal_source_retry']=={'multiple_review_candidates':{'matches':1,'matchIds':['te-4']}}
+assert sum(e['matches'] for lane in joined_review['alternateReviewByLane'].values() for e in lane.values())==6
+conflicting_review={'groups':{'identity_review_required':ids('te-1','te-9'),'competition_review_required':ids('te-1')}}
+assert joint({'te-1'},primary,alternate,conflicting_review)['alternateReviewByLane']=={
+    'review_alternate_source_identity':{'conflicting_classification':{'matches':1,'matchIds':['te-1']}}}
+assert joint(set(),primary,alternate,review_result)['alternateReviewByLane']=={}
+assert "tennis_report['alternateSourceAudit'],tennis_report['alternateReviewEvidence'])" in report_code
+print('PASS: advisory evidence is joined per recovery lane without changing priorities or counting out-of-scope fixtures.')
+
+# Partition recovery gaps by fixture lifecycle without relaxing freshness
+# or treating postponed, unknown or conflicting status as fetchable.
+scope_audit=R['tennis_recovery_status_scope']
+def status_fixture(mid,state):
+    return [mid,None,None,None,None,state]
+scope_fixture={'matches':[status_fixture('te-1','scheduled'),status_fixture('te-2','live'),
+    status_fixture('te-3','completed'),status_fixture('te-4','postponed'),
+    status_fixture('te-5','scheduled'),status_fixture('te-5','cancelled'),
+    status_fixture('te-7','live'),status_fixture('te-1','scheduled')]}
+scope_ids={'te-1','te-2','te-3','te-4','te-5','te-6'}
+scope=scope_audit(scope_fixture,scope_ids,combined)
+assert scope['missingMatches']==6
+assert scope['byScope']=={'active':{'matches':2,'matchIds':['te-1','te-2']},
+    'status_review':{'matches':3,'matchIds':['te-4','te-5','te-6']},
+    'terminal':{'matches':1,'matchIds':['te-3']}}
+assert scope['byStatus']['conflicting']['matchIds']==['te-5']
+assert scope['byStatus']['unknown']['matchIds']==['te-6']
+assert scope['byLane']['inspect_verified_archive_gap']=={
+    'status_review':{'matches':1,'matchIds':['te-6']},
+    'terminal':{'matches':1,'matchIds':['te-3']}}
+assert sum(e['matches'] for lane in scope['byLane'].values() for e in lane.values())==6
+assert scope_audit(scope_fixture,{'te-1'},{'lanes':{'a':ids('te-1'),'b':ids('te-1')}})['byLane']=={
+    'conflicting_classification':{'active':{'matches':1,'matchIds':['te-1']}}}
+assert scope_audit(scope_fixture,{'te-1'},{})['byLane']=={'unknown':{'active':{'matches':1,'matchIds':['te-1']}}}
+assert scope_audit(scope_fixture,set(),combined)['byScope']=={}
+assert "tennis_recovery_status_scope(tennis_fixture,tennis_report['winnerAudit']['recoveryMatchIds'],tennis_report['combinedGapQueue'])" in report_code
+print('PASS: current fixture status scopes preserve all missing IDs and lanes, exclude outside IDs, and isolate ambiguous lifecycle evidence.')
+
+# A recent exact active gap can affect only queue ranking, not eligibility
+# or acceptance. Conflicting or unmeasured evidence gives no extra weight.
+hints_fn=M['active_recovery_hints']
+priority_fn=M['active_recovery_priority']
+hint_day=now.date()
+hint_report={'date':hint_day.isoformat(),'generatedAt':fresh_stamp,'sports':{'tennis':{
+    'winnerAudit':{'recoveryMatchIds':['te-1','te-2','te-3','te-4','te-5']},
+    'recoveryStatusScope':{'byScope':{'active':ids('te-1','te-2','te-3','te-4','te-9')},
+    'byLane':{'review_source_parser':{'active':ids('te-1','te-3','te-9')},
+              'normal_source_retry':{'active':ids('te-2','te-3')},
+              'respect_provider_backoff':{'active':ids('te-4')},
+              'review_remaining_gap':{'terminal':ids('te-5')}}}}}}
+hints=hints_fn(hint_report,hint_day,now)
+assert hints=={'te-1':6,'te-2':4}
+for stamp in (old_stamp,future_stamp,'invalid','2026-11-27T11:55:00'):
+    assert hints_fn({**hint_report,'generatedAt':stamp},hint_day,now)=={}
+assert hints_fn(hint_report,hint_day+dt.timedelta(days=1),now)=={}
+assert hints_fn({'date':hint_day.isoformat(),'generatedAt':fresh_stamp},hint_day,now)=={}
+hint_row=['te-1',None,None,None,None,'scheduled']
+assert priority_fn(hints,{},hint_row,hint_day,hint_day,now)==6
+hint_row[5]='live'
+assert priority_fn(hints,{},hint_row,hint_day,hint_day,now)==6
+for status in ('completed','retired','walkover','cancelled','postponed','unknown','unconfirmed'):
+    hint_row[5]=status
+    assert priority_fn(hints,{},hint_row,hint_day,hint_day,now)==0
+hint_row[5]='scheduled'
+for state in ({'lastAttemptAt':fresh_stamp},{'lastAttemptAt':future_stamp},{'lastError':'network'},
+              {'winnerComplete':True},{'lastSourceMarketOutcomes':{'checkedAt':fresh_stamp,'outcomes':{'moneyline':'source_reports_zero'}}}):
+    assert priority_fn(hints,state,hint_row,hint_day,hint_day,now)==0
+assert priority_fn(hints,{},hint_row,hint_day+dt.timedelta(days=1),hint_day,now)==0
+collector_code=(ROOT/'scripts/refresh-market-odds.py').read_text()
+assert '+active_recovery_priority(recovery_hints,old,row,day,today,now)' in collector_code
+assert "active_recovery_hints(read(D/'odds-history/update-health.json'),today,now)" in collector_code
+print('PASS: current active audit hints rank only eligible missing fixtures; conflicts, stale reports and provider failures cannot boost priority.')
+
+# Zero offers are temporary; separate alternate-source advisory actions
+# without converting a candidate into an accepted link or a price.
+zero_actions=R['tennis_zero_offer_actions']
+zprimary={'byCategory':{'singles':{'source_reports_zero':ids('te-1','te-2','te-3','te-4','te-5','te-6','te-7','te-8','te-9','te-10'),
+                                     'identity_rejected':ids('te-10','te-11')}}}
+zalternate={'groups':{'no_verified_alternate_link':ids('te-1','te-2','te-3'),
+                       'unconfirmed_or_duplicate_fixture_start':ids('te-4'),
+                       'verified_link_missing_fresh_archive_pair':ids('te-5'),
+                       'ambiguous_alternate_link':ids('te-6'),
+                       'no_recent_alternate_board':ids('te-7'),
+                       'alternate_link_evidence_mismatch':ids('te-6')}}
+zreview={'groups':{'competition_review_required':ids('te-1'),
+                    'no_review_candidate':ids('te-2','te-3','te-4','te-5','te-6'),
+                    'no_recent_review_board':ids('te-7')}}
+zscope={'byScope':{'active':ids('te-1','te-2','te-4','te-5','te-6','te-7','te-9','te-10','te-11'),
+                    'terminal':ids('te-3'),'status_review':ids('te-8')}}
+z=zero_actions(zprimary,zalternate,zreview,zscope)
+assert z['matches']==9
+assert z['actions']=={
+    'competition_review_required':{'matches':1,'matchIds':['te-1']},
+    'no_current_alternate_candidate':{'matches':1,'matchIds':['te-2']},
+    'retain_terminal_history':{'matches':1,'matchIds':['te-3']},
+    'verify_fixture_start':{'matches':1,'matchIds':['te-4']},
+    'inspect_verified_alternate_archive':{'matches':1,'matchIds':['te-5']},
+    'review_conflicting_evidence':{'matches':1,'matchIds':['te-6']},
+    'insufficient_alternate_evidence':{'matches':2,'matchIds':['te-7','te-9']},
+    'verify_fixture_status':{'matches':1,'matchIds':['te-8']}}
+assert sum(v['matches'] for v in z['byScope'].values())==9
+assert zero_actions({},zalternate,zreview,zscope)['actions']=={}
+assert zero_actions({'byCategory':{'a':{'source_reports_zero':ids('te-1')}}},{},{},{})['actions']=={
+    'verify_fixture_status':{'matches':1,'matchIds':['te-1']}}
+assert "tennis_zero_offer_actions(tennis_report['sourceGapAudit'],tennis_report['alternateSourceAudit'],tennis_report['alternateReviewEvidence'],tennis_report['recoveryStatusScope'])" in report_code
+print('PASS: exact primary zero-offer IDs partition into advisory recovery actions without implying alternate availability.')
+
+# Distinguish source page shapes without relaxing exact participant proof.
+page_shapes=[('<div>Unavailable</div>','no_recognized_match_structure'),
+ ('<div id="oddsMenu-1">Winner</div>','winner_menu_without_scoreboard'),
+ ('<table class="gDetail"><tr><td>Match</td></tr></table>','detail_table_without_scoreboard'),
+ ('<div id="oddsMenu-1-data"><table><tr><td class="k1">2.1</td></tr></table></div>','winner_cells_without_scoreboard')]
+for body,shape in page_shapes:
+ try:P['parse'](('<div>'+body+'</div>').encode(),players,'te-101',fresh_stamp);raise AssertionError('Unverified page accepted')
+ except P['ParticipantIdentityError'] as e:
+  assert e.identity_evidence['reason']=='scoreboard_missing'
+  assert e.identity_evidence['pageStructure']==shape
+  page_batch={}
+  record_gap(page_batch,'te-101','men-singles','scheduled','identity_rejected',fresh_stamp,{'identityEvidence':e.identity_evidence})
+  entry=page_batch['winnerFixtureOutcomes']['te-101']
+  assert entry['identityPageStructure']==shape
+  page_attempt={'recentWinnerFixtureOutcomes':{audit_day:{'te-101':entry}}}
+  assert gap_audit({'te-101'},audit_day,now,page_attempt)['missingScoreboardPageStructures']=={shape:{'matches':1,'matchIds':['te-101']}}
+  assert gap_audit({'te-101'},audit_day,now+dt.timedelta(hours=2),page_attempt)['missingScoreboardPageStructures']=={}
+assert gap_report['missingScoreboardPageStructures']=={'unspecified':{'matches':1,'matchIds':['te-2']}}
+page_base={**audit_batch,'audit':{'winnerFixtureOutcomes':{'te-101':entry}}}
+page_attempt={'lastHourlyAttemptByFixtureDate':{audit_day:page_base},
+ 'recentWinnerFixtureOutcomes':{audit_day:{'te-101':{**entry,'identityPageStructure':'no_recognized_match_structure'}}}}
+assert gap_audit({'te-101'},audit_day,now,page_attempt)['reasonCounts']=={'conflicting_attempt':1}
+assert gap_audit({'te-101'},audit_day,now,page_attempt)['missingScoreboardPageStructures']=={}
+page_saved=M['recent_winner_fixture_outcomes']({'recentWinnerFixtureOutcomes':{audit_day:{'te-101':entry}}},{'finishedAt':now.isoformat()},now.date())
+assert page_saved[audit_day]['te-101']['identityPageStructure']=='winner_cells_without_scoreboard'
+print('PASS: missing-scoreboard page shapes remain rejected and survive fresh rolling diagnostics; stale and conflicting evidence excluded.')

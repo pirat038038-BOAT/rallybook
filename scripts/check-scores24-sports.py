@@ -91,3 +91,39 @@ assert len(merged)==1 and merged[0]['a']==row['b']
 assert merged[0]['halfScores']==[[41,46],[45,38]]
 assert merged[0]['fieldEvidence']['halfScores']['sourceSidesReversed'] is True
 assert row['halfScores']==expected[1]
+
+
+# Carry the original native observation through later incomplete refreshes.
+F=runpy.run_path(str(ROOT/'scripts/basketball-field-recovery.py'))
+prior=copy.deepcopy(row)
+prior['checkedAt']='2026-11-16T00:00:00+07:00'
+proof=prior['fieldEvidence']['halfScores']
+assert F['instant'](proof['checkedAt'])>F['instant'](prior['start'])
+fresh={**copy.deepcopy(prior),'checkedAt':'2026-11-17T00:00:00+07:00','halfScores':None,'fieldEvidence':{}}
+assert 'halfScores' in F['fill'](fresh,prior)
+assert fresh['halfScores']==prior['halfScores'] and fresh['fieldEvidence']['halfScores']==proof
+assert F['fill'](fresh,prior)==[]
+for change in ({'score':['85','86']},{'periodScores':[['21','25','25','13'],['25','16','23','22']]},{'halfScoreConflict':True},{'a':'Different team'},{'start':'2026-11-15T01:00:00+07:00'}):
+ target={**copy.deepcopy(prior),'halfScores':None,'fieldEvidence':{},**change}
+ assert not F['retained_scores24_halves'](target,prior)
+ assert target['halfScores'] is None
+bad=copy.deepcopy(prior);bad['fieldEvidence']['halfScores']['sourceMatchId']='scores24-basketball-wrong'
+target={**copy.deepcopy(prior),'halfScores':None,'fieldEvidence':{}}
+assert not F['retained_scores24_halves'](target,bad)
+target={**copy.deepcopy(prior),'halfScores':[[45,41],[39,45]],'fieldEvidence':{}}
+assert not F['retained_scores24_halves'](target,prior)
+assert target['halfScores']==[[45,41],[39,45]]
+print('PASS: retain original Scores24 half evidence across exact refreshes without overwriting conflicting values')
+
+
+# Same-source cached statuses must not regress a newer exact observation.
+guard=F['stale_same_source_observation']
+newer={**copy.deepcopy(prior),'checkedAt':'2026-11-17T00:00:00+07:00','status':'postponed'}
+older={**copy.deepcopy(newer),'checkedAt':'2026-11-16T00:00:00+07:00','status':'scheduled','score':[None,None],'winner':None}
+assert guard(newer,older)
+for state in ('completed','live','cancelled'):
+ assert guard({**newer,'status':state},older)
+for changes in ({'checkedAt':newer['checkedAt']},{'checkedAt':'2026-11-18T00:00:00+07:00'},{'checkedAt':None},{'aId':'different'},{'id':'different'},{'source':'https://scores24.live/other'},{'start':'2026-11-16T01:00:00+07:00'},{'status':'completed'}):
+ assert not guard(newer,{**older,**changes})
+assert not guard({**newer,'status':'scheduled'},older)
+print('PASS: strictly older exact basketball source observations cannot regress newer retained statuses')

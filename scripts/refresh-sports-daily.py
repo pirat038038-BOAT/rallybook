@@ -739,6 +739,33 @@ def badminton_public_failure_status(error):
   return 'deferred'
  return 'failed'
 
+def basketball_day_health(day,reports,rows):
+ # Exact-date attempts only. AiScore has a date-less rolling board;
+ # success requires an observed row on this Bangkok date.
+ dated=('ESPN','Scores24','Betapilive')
+ relevant=[r for r in reports if isinstance(r,dict) and ((r.get('provider') in dated and r.get('date')==day) or (r.get('provider')=='AiScore' and r.get('date') is None))]
+ observed=sum(isinstance(r,dict) and r.get('provider')=='AiScore' and r.get('date')==day for r in rows)
+ health=[];errors=[];good=False
+ expected=[('ESPN',feed) for feed,_ in FEEDS['basketball']]+[('Scores24',None),('Betapilive',None),('AiScore',None)]
+ for provider,feed in expected:
+  matches=[r for r in relevant if r['provider']==provider and (provider!='ESPN' or r.get('feed')==feed)]
+  state='not_checked';count=None
+  if len(matches)>1:state='ambiguous_attempt'
+  elif len(matches)==1:
+   r=matches[0];state=r.get('status')
+   if state not in ('ok','partial','failed','deferred'):state='unknown'
+   if provider=='AiScore' and state in ('ok','partial') and not observed:state='no_date_observation'
+   if state in ('ok','partial'):
+    good=True
+    count=observed if provider=='AiScore' else r.get('accepted',r.get('matches',r.get('events')))
+    if type(count) is not int or count<0:count=None
+   if state in ('failed','partial','deferred'):errors.append(r)
+  health.append({'provider':provider,'feed':feed,'status':state,'reportedRows':count})
+ # This is source-attempt availability, not a statement that cached
+ # responses are fresh or that all worldwide competitions are covered.
+ status='unavailable' if not good else 'ok' if all(r['status']=='ok' for r in health) else 'partial'
+ return status,errors,health
+
 def football_day_health(day,reports,rows):
  # Exact requested date or actual same-day observations from a date-less board.
  # A successful request for another date must not mark this date successful.
@@ -1109,6 +1136,36 @@ def badminton_fallback_order(jobs,today,now,cooldown,history):
  ordered[pos:pos]=promote
  return ordered,{'active':True,'reason':'aiscore_access_denied','prioritizedDates':[j[4].isoformat() for j in promote],'policy':'reorder_existing_scores24_boards_only'}
 
+def basketball_beta_history_priority(jobs,today,folder,stamp=None):
+ # Reorder only existing basketball historical Betapilive slots within
+ # the recent two-day recovery window. Prioritize overdue scheduled
+ # rows first, then completed results missing periods. Never displace another sport,
+ # today's board or an upcoming date, and never create a new request.
+ positions=[i for i,j in enumerate(jobs) if j[0]=='beta' and j[1]=='basketball' and 1<=(today-j[4]).days<=2]
+ gaps={}
+ # Explicit observation time keeps demand deterministic for replay.
+ stamp=stamp or dt.datetime.now(TZ)
+ for i in positions:
+  day=jobs[i][4];key=day.isoformat()
+  try:board=read(folder/(key+'.json.gz'))
+  except (OSError,ValueError,TypeError,EOFError):continue
+  if not isinstance(board,dict) or board.get('sport')!='basketball' or board.get('date')!=key or not isinstance(board.get('matches'),list):continue
+  rows=board['matches'];ids=collections.Counter(r.get('id') for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str))
+  count=overdue=0
+  for row in rows:
+   if not isinstance(row,dict) or row.get('provider')!='Betapilive' or row.get('date')!=key or not isinstance(row.get('id'),str) or ids[row['id']]!=1 or row.get('periodScoreConflict') or row.get('halfScoreConflict'):continue
+   start=BASKETBALL_FILL['instant'](row.get('start'))
+   if row.get('status')=='scheduled' and not row.get('sourceConflicts') and start and start.astimezone(TZ).date()==day and start<stamp:overdue+=1
+   score=BASKETBALL_FILL['final'](row)
+   if score is not None and BASKETBALL_FILL['periods'](row,score) is None:count+=1
+  gaps[day]=(overdue,count)
+ # Missing measurements must not be interpreted as zero gaps.
+ if len(gaps)!=len(positions):return list(jobs)
+ ordered=list(jobs)
+ preferred=sorted((jobs[i] for i in positions),key=lambda j:(-gaps[j[4]][0],-gaps[j[4]][1]))
+ for i,j in zip(positions,preferred):ordered[i]=j
+ return ordered
+
 def current_beta_wave(jobs,today,fetch,pool):
  # Complete each sport's current-day board (including follow-up pages)
  # before any other date can compete for the shared hourly Beta budget.
@@ -1152,6 +1209,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  except (OSError,ValueError,TypeError,AttributeError):pass
  jobs,football_sample_day=football_upcoming_jobs(jobs,today,ahead,now,state['sports'].get('football',{}).get('upcomingEspnObservations'),football_demand,football_missing_boards)
  jobs,badminton_sample_day=badminton_upcoming_jobs(jobs,today,ahead,now,state['sports'].get('badminton',{}).get('upcomingBoardObservations'),extended=True)
+ jobs=basketball_beta_history_priority(jobs,today,OUT/'basketball',now)
  # Reuse only the prior exact-sport/date board report as an ordering
  # hint; it does not authorize new calls or certify current page contents.
  beta_prior={}
@@ -1164,6 +1222,9 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  volleyball_old=state['sports'].get('volleyball',{})
  volleyball_beta_prior=volleyball_page_hints(volleyball_old.get('betaPaginationHints'),volleyball_old.get('sources',[]),today,now)
  for date,hint in volleyball_beta_prior.items():beta_prior[('volleyball',date)]=hint
+ basketball_old=state['sports'].get('basketball',{})
+ basketball_beta_prior=volleyball_page_hints(basketball_old.get('betaPaginationHints'),basketball_old.get('sources',[]),today,now)
+ for date,hint in basketball_beta_prior.items():beta_prior[('basketball',date)]=hint
  def fetch(job):
   provider,sport,feed,label,day=job;url=None
   try:
@@ -1174,7 +1235,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
      return sport,[],{'provider':'AiScore','date':None,'status':'deferred','scope':'board','matches':0,'error':'Access denied cooldown; retry after '+cooldown['retryAt'],'cooldownReason':cooldown['reason']}
     rows,report=EXPANDED['aiscore_fetch'](sport)
    elif provider=='beta':
-    if sport in ('volleyball','badminton'):rows,report=EXPANDED['beta_fetch'](sport,day.isoformat(),deadline,previous=beta_prior.get((sport,day.isoformat())))
+    if sport in ('volleyball','badminton','basketball'):rows,report=EXPANDED['beta_fetch'](sport,day.isoformat(),deadline,previous=beta_prior.get((sport,day.isoformat())))
     else:rows,report=EXPANDED['beta_fetch'](sport,day.isoformat(),deadline)
    elif provider=='scores24':rows,report=SCORES['fetch'](sport,day.isoformat(),checked)
    else:
@@ -1309,6 +1370,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
       matches[row['id']]=disputed
       continue
     if prior and row.get('provider')=='BWF import' and BWF_IMPORT['stamp'](prior['checkedAt'])>=BWF_IMPORT['stamp'](row['checkedAt']):continue
+    if sport=='basketball' and prior and BASKETBALL_FILL['stale_same_source_observation'](prior,row):continue
     if prior and prior['status']=='completed' and row['status'] in ('scheduled','unconfirmed','live'):continue
     if prior and all(prior.get(k)==row.get(k)for k in ['start','a','b','aId','bId']) and (sport!='badminton' or badminton_prior_compatible(row,prior)):
      for field in ['sourceContexts','priceQuotes','alsoReportedBy']:
@@ -1322,7 +1384,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
       for field,proof in prior.get('fieldEvidence',{}).items():
        # API evidence must pass the strict fill path; never reattach rejected
        # evidence to a newly observed value just because it happens to agree.
-       if isinstance(proof,dict) and proof.get('provider')=='API-Basketball':continue
+       if isinstance(proof,dict) and (proof.get('provider')=='API-Basketball' or (field=='halfScores' and proof.get('basis')=='explicit_numbered_regulation_and_final')):continue
        if row.get(field)==prior.get(field):row.setdefault('fieldEvidence',{})[field]=proof
      if sport=='badminton':
       badminton_field_fill(row,prior)
@@ -1354,6 +1416,8 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
     for fixture in clean:BASKETBALL_FILL['espn_regulation_halves'](fixture)
    doc={'sport':sport,'date':day.isoformat(),'attemptedAt':checked,'matches':clean,'errors':errors,'coverage':'ESPN + Scores24 + AiScore + Betapilive'+('  + BWF import / SportsAPI (เมื่อได้รับอนุญาต)' if sport=='badminton' else '')+' · รวมทุกหน้าที่ดึงได้จากแต่ละแหล่ง ไม่รับรองว่าครบทุกลีกทั่วโลก','connectionStatus':'partial' if errors else 'ok','providerCounts':{p:sum(m['provider']==p for m in clean) for p in (['ESPN','Scores24','AiScore','Betapilive','BWF import','SportsAPI','Badminton API'] if sport=='badminton' else ['ESPN','Scores24','AiScore','Betapilive'])}}
    if not any(r['status'] in ('ok','partial') and (r['provider']!='BWF import' or any(m.get('provider')=='BWF import' and m['date']==day.isoformat() for m in bwf)) and (r['provider']!='SportsAPI' or r.get('date')==day.isoformat() and r.get('scope')!='exact_fixture_detail') and (r['provider']!='Badminton API' or any(m.get('provider')=='Badminton API' and m['date']==day.isoformat() for m in results[sport])) for r in reports[sport]):doc['connectionStatus']='unavailable'
+   if sport=='basketball':
+    doc['connectionStatus'],doc['errors'],doc['sourceHealth']=basketball_day_health(day.isoformat(),reports[sport],results[sport])
    if sport=='badminton':
     doc['categoryRecovery']=badminton_category_recovery(clean,dt.datetime.now(dt.timezone.utc))
     doc['tournamentCalendarCoverage']=BADMINTONAPI['enrich_fixture_calendar'](clean,badminton_calendar,dt.datetime.now(dt.timezone.utc))
@@ -1393,6 +1457,9 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    if football_sample_day is not None:state['sports'][sport]['rotatingUpcomingBoard']={'date':football_sample_day.isoformat(),'horizonDays':120,'policy':'one_existing_espn_scoreboard_slot','missingBoardDemand':football_missing_boards.get(football_sample_day,0),'unresolvedSourceDemand':football_demand.get(football_sample_day,0)}
   if sport=='volleyball':
    state['sports'][sport]['betaPaginationHints']=volleyball_page_hints(volleyball_beta_prior,reports[sport],today,dt.datetime.now(TZ))
+  if sport=='basketball':
+   state['sports'][sport]['connectionStatus']=available.get(today.isoformat(),{}).get('connectionStatus','unavailable')
+   state['sports'][sport]['betaPaginationHints']=volleyball_page_hints(basketball_beta_prior,reports[sport],today,dt.datetime.now(TZ))
   if sport=='badminton':
    state['sports'][sport]['connectionStatus']=available.get(today.isoformat(),{}).get('connectionStatus','unavailable')
    state['sports'][sport]['historicalGameRecoveryPriority']={'date':history_priority,'policy':'one_existing_optional_board_slot_every_third_hour','attemptedAt':checked,'boardStatus':next((r.get('status') for r in reports[sport] if history_priority and r.get('provider')=='SportsAPI' and r.get('date')==history_priority),'not_checked')}

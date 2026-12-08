@@ -136,6 +136,28 @@ def volleyball_followup_order(pages, previous=None):
   order=last[1:]+last[:1]
  return sorted(order,key=lambda p:p in fresh)
 
+# Candidate field labels only: these are NOT confirmed Betapilive schema.
+# Never publish payload values, IDs, dynamic keys or assume numeric ordering.
+BETA_BASKETBALL_PERIOD_CANDIDATES=('periods','periodScores','scores','scoresByPeriod','quarterScores','quarters','scorePeriods','homeScores','awayScores','scoreHomePeriods','scoreAwayPeriods','scoreHomeByPeriod','scoreAwayByPeriod','scoreHomeQ1','scoreAwayQ1','scoreHomeQuarter1','scoreAwayQuarter1','halfScores','overtime','statistics')
+
+def beta_basketball_period_evidence(observations):
+ # One accepted completed fixture per ID; observations are ephemeral.
+ # A field being present does not establish its meaning or completeness.
+ counts={};candidate_rows=0
+ for game in observations.values():
+  seen=False
+  for key in BETA_BASKETBALL_PERIOD_CANDIDATES:
+   if key not in game or game[key] is None:continue
+   v=game[key]
+   if isinstance(v,(list,dict,str)) and not v:continue
+   shape='list' if isinstance(v,list) else 'object' if isinstance(v,dict) else 'string' if isinstance(v,str) else 'number' if type(v) in (int,float) else 'other'
+   shapes=counts.setdefault(key,{})
+   shapes[shape]=shapes.get(shape,0)+1;seen=True
+  candidate_rows+=int(seen)
+ return {'scope':'accepted_completed_board_rows','completedRows':len(observations),'candidateRows':candidate_rows,
+         'noCandidateRows':len(observations)-candidate_rows,'candidateFieldShapes':counts,
+         'status':'schema_review_only' if candidate_rows else 'no_candidate_observed' if observations else 'no_completed_observations','verifiedQuarterRows':0}
+
 def beta_fetch(sport,day,deadline=None,previous=None):
  base=BETA+'/'+sport+'/'+day;body,checked=request(base);first=beta_extract(body,sport,day);pages=int(first['pageCount']);loaded={1:(first,checked)};failures=[]
  if pages>100:raise ValueError('Unexpected pagination bound')
@@ -148,7 +170,7 @@ def beta_fetch(sport,day,deadline=None,previous=None):
   page,data,error=result
   if error:failures.append({'page':page,'error':error})
   else:loaded[page]=data
- if sport in ('football','volleyball','badminton'):
+ if sport in ('football','volleyball','badminton','basketball'):
   # Serialize only this board's follow-up pages so any Retry-After observed
   # on page 2 is respected before page 3 can reserve a request. Existing
   # cache, shared 8/hour cap and backoff remain authoritative.
@@ -157,30 +179,33 @@ def beta_fetch(sport,day,deadline=None,previous=None):
  else:
   with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
    for result in pool.map(next_page,range(2,pages+1)):accept_page(result)
- rows={};rejected=[];page_proofs=[];conflicts=set()
+ rows={};rejected=[];page_proofs=[];conflicts=set();basketball_observations={}
  for page,(data,stamp) in sorted(loaded.items()):
   page_proofs.append({'page':page,'startIndex':data.get('startIndex'),'checkedAt':stamp})
   for group in data['stages']:
    for game in group['games']:
     try:
      row=beta_normalize(game,group['stage'],sport,stamp);ident=row['id']
-     if sport in ('badminton','volleyball'):
+     if sport in ('badminton','volleyball','basketball'):
       if ident in conflicts:raise ValueError('Conflicting '+sport+' source ID')
       if ident in rows:
        prior=rows[ident]
        if {k:v for k,v in prior.items() if k!='checkedAt'}!={k:v for k,v in row.items() if k!='checkedAt'}:
-        rows.pop(ident);conflicts.add(ident);raise ValueError('Conflicting '+sport+' source ID')
+        rows.pop(ident);basketball_observations.pop(ident,None);conflicts.add(ident);raise ValueError('Conflicting '+sport+' source ID')
        # Keep the newer observation of identical content, never restamp it.
        if prior['checkedAt']>=row['checkedAt']:continue
      rows[ident]=row
+     if sport=='basketball':
+      if row['status']=='completed':basketball_observations[ident]=game
+      else:basketball_observations.pop(ident,None)
     except (KeyError,TypeError,ValueError,AttributeError,OverflowError,OSError) as e:
-     if sport not in ('badminton','volleyball') and isinstance(e,(AttributeError,OverflowError,OSError)):raise
+     if sport not in ('badminton','volleyball','basketball') and isinstance(e,(AttributeError,OverflowError,OSError)):raise
      rejected.append({'id':str(game.get('id')) if isinstance(game,dict) else '', 'error':str(e)})
  for url,error in list(SOURCE_ERRORS.items()):
   if url==base or url.startswith(base+'?'):failures.append({'source':url,'error':error})
  complete=not failures and not rejected and len(rows)==int(first['gamesCount'])
  report={'provider':'Betapilive','date':day,'status':'ok' if complete else 'partial','source':base,'matches':len(rows),'advertisedMatches':first['gamesCount'],'pagesExpected':pages,'pagesLoaded':len(loaded),'pageProofs':page_proofs,'errors':failures,'rejected':rejected,'coverage':'Every accessible dated public page; partial page/count failures are explicit'}
- if sport in ('badminton','volleyball'):
+ if sport in ('badminton','volleyball','basketball'):
   # Keep actual page observation times, including retained cache pages.
   # A mixed-age board cannot claim every row was checked at refresh time.
   report['checkedAt']=min((p['checkedAt'] for p in page_proofs),key=lambda v:dt.datetime.fromisoformat(v.replace('Z','+00:00')))
@@ -198,5 +223,6 @@ def beta_fetch(sport,day,deadline=None,previous=None):
   report['advertisedRowShortfall']=max(0,advertised-len(rows)) if type(advertised) is int and advertised>=0 else None
   report['pageCoveragePolicy']='loaded_pages_not_worldwide_fixture_coverage'
   report['followupPageOrder']=order
- if sport=='volleyball':report['conflictingSourceIds']=len(conflicts)
+ if sport=='basketball':report['periodEvidence']=beta_basketball_period_evidence(basketball_observations)
+ if sport in ('volleyball','basketball'):report['conflictingSourceIds']=len(conflicts)
  return list(rows.values()),report

@@ -3583,3 +3583,42 @@ assert not bd_lookup([bd_row,dict(bd_row,id='second')])
 assert not bd_lookup([bd_row,dict(bd_row,a='Other Name',b='Another Name')])
 assert not bd_lookup([bd_row],dict(bd_source,home='Chen / Wang',away='Lee / Kim'))
 print('PASS: exact badminton full doubles identities, edition and category safety, ambiguity and kickoff protection')
+
+# Retained Dec 8 board: exact singles candidates, including upcoming Dec 9.
+# Scope IDs and UTC dates; do not widen the time window or guess names.
+for sid,mid,h,a,x,y,league,competition,kick,gender in [
+ ["205887886","te-3398744","Daniela Darta Feldmane","Carolina Gasparini","Daniela Darta Feldmane","Carolina Gasparini","W15 Monastir","Monastir 62 ITF","2026-12-08T10:00:00Z","women"],
+ ["205858645","te-3398318","Chihiro Muramatsu","Vivian Yang","Chihiro Muramatsu","Vivian Yang","W15 Hamilton","Hamilton (NZ) ITF","2026-12-09T01:30:00Z","women"],
+ ["205868905","te-3398504","Kamonwan Yodpetch","Sara Yoshida","Kamonwan Yodpetch","Sara Yoshida","W15 Hua Hin","Hua Hin 6 ITF","2026-12-09T03:00:00Z","women"],
+ ["205920220","te-3399220","Matthew Dellavedova","Pierre Delage","Matthew Dellavedova","Pierre Delage","Challenger Nonthaburi","Nonthaburi 3 challenger","2026-12-09T03:30:00Z","men"],
+ ["205920222","te-3399628","Yasutaka Uchiyama","Florent Bax","Yasutaka Uchiyama","Florent Bax","Challenger Nonthaburi","Nonthaburi 3 challenger","2026-12-09T03:30:00Z","men"],
+ ["205868898","te-3398492","Gaeul Jang","Nana Onozawa","Gaeul Jang","Nana Onozawa","W15 Hua Hin","Hua Hin 6 ITF","2026-12-09T04:30:00Z","women"],
+ ["205868902","te-3398500","Arina Arifullina","Ying Zhang","Arina Arifullina","Ying Zhang","W15 Hua Hin","Hua Hin 6 ITF","2026-12-09T04:30:00Z","women"],
+ ["205869224","te-3398450","Moerani Bouzige","Ognjen Milic","Moerani Bouzige","Ognjen Milic","Challenger Nonthaburi","Nonthaburi 3 challenger","2026-12-09T05:00:00Z","men"],
+ ["205866705","te-3398570","Alana Subasic","Heerae Im","Alana Subasic","Heerae  Im","W35 Singapore","Singapur 8 ITF","2026-12-09T06:00:00Z","women"],
+ ["205866716","te-3398578","Erika Sema","Rada Zolotareva","Erika Sema","Rada Zolotareva","W35 Singapore","Singapur 8 ITF","2026-12-09T06:00:00Z","women"],
+ ["205866718","te-3398580","Naho Sato","Yuno Kitahara","Naho Sato","Yuno Kitahara","W35 Singapore","Singapur 8 ITF","2026-12-09T06:00:00Z","women"],
+ ["205868897","te-3398490","Jiaqi Wang","Onyu Choi","Jiaqi Wang","Onyu Choi","W15 Hua Hin","Hua Hin 6 ITF","2026-12-09T06:00:00Z","women"],
+ ["205868900","te-3398496","Sun Min Ha","Gyeong Seo Lee","Sun Min Ha","Gyeong Seo Lee","W15 Hua Hin","Hua Hin 6 ITF","2026-12-09T06:00:00Z","women"],
+ ["205873225","te-3398906","Federica Trevisan","Sae Noguchi","Federica Trevisan","Sae Noguchi","W15 Antalya","Antalya 37 ITF","2026-12-09T07:00:00Z","women"],
+ ["205873227","te-3398908","Ilay Yoruk","Denise Valente","Ilay Yoruk","Denise Valente","W15 Antalya","Antalya 37 ITF","2026-12-09T07:00:00Z","women"],
+ ["205873228","te-3398910","Cristina Diaz Adrover","Oceane Babel","Cristina Diaz Adrover","Oceane Babel","W15 Antalya","Antalya 37 ITF","2026-12-09T07:00:00Z","women"],
+]:
+ source=dict(id=sid,home=h,away=a,league=league,kickoff_utc=kick,gender=gender,discipline='singles')
+ row=dict(id=mid,a=x,b=y,competition=competition,start=kick,gender=gender,discipline='singles',kickoffConfirmed=True)
+ def scoped_lookup(rows,src=source):
+  return M['resolve_board']([src],rows,'tennis',{})[1].get(src['id'])
+ hit=scoped_lookup([row])
+ assert hit and hit['id']==mid and not hit['_movioddsReversed'],mid
+ assert scoped_lookup([{**row,'a':y,'b':x}])['_movioddsReversed'],mid
+ for wrong in ({'id':'te-9999999'},{'competition':'Futures 2026'},{'gender':'mixed'},
+               {'discipline':'doubles'},{'a':'Other Person'},{'kickoffConfirmed':False},
+               {'sourceConflicts':['disputed']},{'start':(M['instant'](kick)+dt.timedelta(minutes=2)).isoformat()}):
+  assert not scoped_lookup([{**row,**wrong}]),(mid,wrong)
+ tomorrow=(M['instant'](kick)+dt.timedelta(days=1)).isoformat()
+ assert not scoped_lookup([{**row,'start':tomorrow}],{**source,'kickoff_utc':tomorrow})
+ assert not scoped_lookup([row,row])
+ assert not scoped_lookup([row],{**source,'league':league+' Qual'})
+ assert not scoped_lookup([row],{**source,'home':'Different Person'})
+ assert not M['resolve_board']([source,{**source,'id':sid+'-duplicate'}],[row],'tennis',{})[1]
+print('PASS: 16 retained tennis competition scopes, exact participants, reverse A/B, date, conflict and duplicate guards.')

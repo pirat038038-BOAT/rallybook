@@ -449,9 +449,20 @@ def match_audit(doc,payload,day):
         raise ValueError('invalid canonical day')
     players=P['obj'](doc.get('players'));events=P['obj'](doc.get('events'))
     canonical={};provider={};counts=Counter();gaps=Counter();available=Counter()
+    # Count identity collisions before filtering by names, date or status.
+    # An apparently valid row cannot hide a contradictory second row.
+    canonical_ids=Counter(r[0] for r in rows if isinstance(r,list) and r and isinstance(r[0],str))
+    source_rows=payload.get('matches',[])
+    if not isinstance(source_rows,list):raise ValueError('invalid provider match list')
+    provider_ids=Counter((r.get('type'),P['ident'](r.get('matchId'))) for r in source_rows
+                         if isinstance(r,dict) and r.get('type') in ('atp','wta') and P['ident'](r.get('matchId')))
     for row in rows:
         if not isinstance(row,list) or len(row)<17 or row[10]!='singles' or row[5]!='scheduled':continue
         counts['scheduledSingles']+=1
+        if not isinstance(row[0],str) or not re.fullmatch(r'te-\d+',row[0]) or row[11]!='Thailand' or row[12]!=day.isoformat():
+            counts['canonicalInsufficientIdentity']+=1;continue
+        if canonical_ids[row[0]]!=1:
+            counts['ambiguousCanonicalRows']+=1;continue
         ev=P['obj'](events.get(row[2]))
         a,b=(full_name(P['obj'](players.get(k)).get('name')) for k in row[3:5])
         title=exact_text(ev.get('title'));gender=row[15];clock=row[1]
@@ -459,7 +470,7 @@ def match_audit(doc,payload,day):
             counts['canonicalInsufficientIdentity']+=1;continue
         key=(gender,title,clock,*sorted((a,b)))
         canonical.setdefault(key,[]).append(row)
-    for row in payload.get('matches',[]):
+    for row in source_rows:
         if not isinstance(row,dict):continue
         tour=row.get('type')
         if tour not in ('atp','wta'):continue
@@ -475,14 +486,13 @@ def match_audit(doc,payload,day):
         if start.date()!=day:continue
         key=('men' if tour=='atp' else 'women',title,start.strftime('%H:%M'),*sorted((an,bn)))
         provider.setdefault(key,[]).append(row)
-    provider_ids=Counter((r.get('type'),r.get('matchId')) for rr in provider.values() for r in rr)
     for key,rr in canonical.items():
         if len(rr)!=1:
             counts['ambiguousCanonicalRows']+=len(rr);continue
         pp=provider.get(key,[])
         if not pp:
             counts['noExactCandidate']+=1;continue
-        if len(pp)!=1 or provider_ids[pp[0].get('type'),pp[0].get('matchId')]!=1:
+        if len(pp)!=1 or provider_ids[pp[0].get('type'),P['ident'](pp[0].get('matchId'))]!=1:
             counts['ambiguousProviderRows']+=1;continue
         counts['exactReviewCandidates']+=1
         row=rr[0];src=pp[0];ev=P['obj'](events.get(row[2]))
@@ -998,6 +1008,13 @@ def self_test():
     rr=match_audit(doc,{'matches':[src]},audit_day)
     assert rr['exactReviewCandidates']==1 and rr['candidateProviderFieldsPresent']['listingAB']==1 and rr['verifiedImportCount']==0
     assert match_audit(doc,{'matches':[src,src]},audit_day)['ambiguousProviderRows']==1
+    assert match_audit(doc,{'matches':[src,{**src,'matchId':'005','date':'2026-12-02T03:00:00Z'}]},audit_day)['ambiguousProviderRows']==1
+    invalid=match.copy();invalid[11]='source-date-unknown-time'
+    assert match_audit({**doc,'matches':[invalid]},{'matches':[src]},audit_day)['canonicalInsufficientIdentity']==1
+    invalid=match.copy();invalid[12]='2026-12-02'
+    assert match_audit({**doc,'matches':[invalid]},{'matches':[src]},audit_day)['canonicalInsufficientIdentity']==1
+    conflicting=match.copy();conflicting[5]='completed'
+    assert match_audit({**doc,'matches':[match,conflicting]},{'matches':[src]},audit_day)['ambiguousCanonicalRows']==1
     assert match_audit({**doc,'matches':[match,match]}, {'matches':[src]},audit_day)['ambiguousCanonicalRows']==2
     assert match_audit(doc,{'matches':[{**src,'date':'2026-12-01T03:01:00Z'}]},audit_day)['noExactCandidate']==1
     assert match_audit({**doc,'players':{**doc['players'],'p1':{'name':'Example J.'}}},{'matches':[src]},audit_day)['canonicalInsufficientIdentity']==1

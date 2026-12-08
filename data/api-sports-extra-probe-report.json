@@ -1,31 +1,31 @@
 {
   "sports": {
     "basketball": {
-      "attemptedAt": "2026-12-08T07:01:22.727978+00:00",
-      "reservedHour": "2026-12-08T07",
-      "requests": 0,
+      "attemptedAt": "2026-12-08T13:07:49.888701+00:00",
+      "reservedHour": "2026-12-08T13",
+      "requests": 1,
       "reserved": 2,
       "mode": "approved_supplement",
       "status": "stopped",
       "marketGaps": {
         "2026-12-08": {
           "moneyline": {
-            "missing": 30,
-            "stale": 1,
+            "missing": 22,
+            "stale": 0,
             "fresh": 2
           },
           "handicap": {
-            "missing": 31,
+            "missing": 22,
             "stale": 0,
             "fresh": 2
           },
           "totals": {
-            "missing": 33,
+            "missing": 24,
             "stale": 0,
             "fresh": 0
           },
           "oddEven": {
-            "missing": 33,
+            "missing": 24,
             "stale": 0,
             "fresh": 0
           }
@@ -66,14 +66,27 @@
       "gamesDateBackoff": {
         "2026-12-08": {
           "reason": "provider_error_or_invalid_schema",
-          "checkedAt": "2026-12-08T05:05:47.920489+00:00"
-        },
-        "2026-12-09": {
-          "reason": "provider_error_or_invalid_schema",
-          "checkedAt": "2026-12-08T06:20:56.087580+00:00"
+          "checkedAt": "2026-12-08T11:00:47.775429+00:00"
         }
       },
-      "reason": "games_dates_in_cooldown"
+      "targetDate": "2026-12-09",
+      "upcomingCanonical": 105,
+      "missingOrStaleMarketWeight": 831,
+      "quotaChecks": [
+        {
+          "endpoint": "/games",
+          "limit": "free_100",
+          "remaining": "valid"
+        }
+      ],
+      "remaining": 99,
+      "gamesResponseIssue": "provider_error_multiple_or_unknown",
+      "gamesDateFailure": {
+        "date": "2026-12-09",
+        "reason": "provider_error_or_invalid_schema",
+        "until": "2026-12-08T16:07:51.768682+00:00"
+      },
+      "reason": "provider_error_or_invalid_schema"
     }
   }
 }

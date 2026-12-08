@@ -141,6 +141,79 @@ class SourceBoard(unittest.TestCase):
   self.assertEqual(sum(r['completedRows'] for r in priority),4)
   self.assertEqual(sum(r['completeRows'] for r in priority),1)
   self.assertNotIn('unrecognized',str(priority))
+ def test_beta_page_coverage_audit(self):
+  mod=runpy.run_path(str(ROOT/'scripts/audit-basketball-canonical-coverage.py'))
+  check=mod['beta_page_coverage']
+  report={'status':'partial','pagesExpected':3,'pagesLoaded':2,'missingPages':[2],'retainedPages':[3],
+          'advertisedMatches':125,'matches':75,'pageProofs':[{'page':1,'checkedAt':STAMP.isoformat(),'retainedObservation':False},
+          {'page':3,'checkedAt':(STAMP-dt.timedelta(hours=1)).isoformat(),'retainedObservation':True}]}
+  result=check(report,STAMP)
+  self.assertEqual(result['loadedPct'],66.67)
+  self.assertEqual(result['nonFallbackPages'],1)
+  self.assertEqual(result['advertisedShortfall'],50)
+  self.assertEqual(result['missingPages'],1)
+  self.assertEqual(result['retainedPages'],1)
+  for changes in ({'status':'failed'},{'pagesExpected':True},{'pagesLoaded':3},{'missingPages':[]},{'retainedPages':[]},
+                  {'pageProofs':[report['pageProofs'][0]]*2}):
+   self.assertIsNone(check({**report,**changes},STAMP))
+  self.assertIsNone(check(report,STAMP-dt.timedelta(seconds=1)))
+  self.assertIsNone(check({**report,'advertisedMatches':True},STAMP)['advertisedRows'])
+ def test_beta_board_blocker_audit(self):
+  mod=runpy.run_path(str(ROOT/'scripts/audit-basketball-canonical-coverage.py'))
+  check=mod['beta_board_blockers']
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp)/'dist';p=d/'sports-daily'/'index.json'
+   report={'provider':'Betapilive','date':DAY,'status':'failed','error':'Conservative source request budget reached; deferred to next hour'}
+   board={'lastAttemptAt':STAMP.isoformat(),'sources':[report]}
+   B['M']['save'](p,{'sports':{'basketball':board}})
+   before=p.read_bytes()
+   result=check(d,STAMP,[DAY])
+   self.assertEqual(result['days'][0]['status'],'shared_hourly_budget')
+   self.assertIsNone(result['days'][0]['candidateSourceRows'])
+   self.assertEqual(p.read_bytes(),before)
+   self.assertEqual(check(d,STAMP+dt.timedelta(hours=4),[DAY])['days'][0]['status'],'attempt_unavailable')
+   self.assertEqual(check(d,STAMP-dt.timedelta(seconds=1),[DAY])['days'][0]['status'],'attempt_unavailable')
+   report.update(status='ok',periodEvidence={'scope':'accepted_completed_board_rows','completedRows':5,'candidateRows':2,'noCandidateRows':3})
+   B['M']['save'](p,{'sports':{'basketball':board}})
+   result=check(d,STAMP,[DAY])
+   self.assertEqual(result['days'][0],{'date':DAY,'status':'schema_review_needed','completedSourceRows':5,'candidateSourceRows':2,'pageCoverage':None})
+   report['periodEvidence']['noCandidateRows']=4
+   B['M']['save'](p,{'sports':{'basketball':board}})
+   self.assertEqual(check(d,STAMP,[DAY])['days'][0]['status'],'period_evidence_unavailable')
+   board['sources'].append(copy.deepcopy(report))
+   B['M']['save'](p,{'sports':{'basketball':board}})
+   self.assertEqual(check(d,STAMP,[DAY])['days'][0]['status'],'ambiguous_board_attempt')
+ def test_daily_fixture_calendar_reconciliation(self):
+  mod=runpy.run_path(str(ROOT/'scripts/audit-basketball-canonical-coverage.py'))
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp)/'dist';p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   start=STAMP.astimezone(mod['TZ']).replace(hour=0,minute=0,second=0,microsecond=0)
+   now=start+dt.timedelta(hours=12);day=start.date().isoformat()
+   p=p.with_name(day+'.json.gz')
+   def row(mid,status,kickoff):
+    return {'id':mid,'date':day,'status':status,'start':kickoff.isoformat() if kickoff else None}
+   rows=[row('past','scheduled',start),row('future','scheduled',now+dt.timedelta(hours=1)),
+         row('final','completed',start),row('live','live',start),row('unknown','scheduled',None),
+         row('duplicate','scheduled',start),row('duplicate','completed',start)]
+   B['M']['save'](p,{'sport':'basketball','date':day,'attemptedAt':(now-dt.timedelta(minutes=30)).isoformat(),'matches':rows})
+   idx=d/'sports-daily'/'index.json'
+   B['M']['save'](idx,{'sports':{'basketball':{'dates':{day:{'matches':7}}}}})
+   before=p.read_bytes();index_before=idx.read_bytes()
+   out=mod['fixture_calendar'](d,now,[day,(start.date()+dt.timedelta(days=1)).isoformat()])['days']
+   self.assertEqual(out[0]['fixtureRows'],7)
+   self.assertTrue(out[0]['indexReconciled'])
+   self.assertEqual(out[0]['statusCounts'],{'completed':1,'live':1,'scheduled':3})
+   self.assertEqual(out[0]['identityReviewRows'],2)
+   self.assertEqual(out[0]['knownKickoffRows'],4)
+   self.assertEqual(out[0]['pastScheduledRows'],1)
+   self.assertEqual(out[0]['pastScheduledByProvider'],{'Other/unknown':1})
+   self.assertIsNone(out[1]['pastScheduledByProvider'])
+   self.assertEqual(out[0]['attemptAgeMinutes'],30)
+   self.assertIsNone(out[1]['fixtureRows'])
+   self.assertIsNone(out[1]['indexReconciled'])
+   self.assertEqual(p.read_bytes(),before);self.assertEqual(idx.read_bytes(),index_before)
+   B['M']['save'](idx,{'sports':{'basketball':{'dates':{day:{'matches':6}}}}})
+   self.assertFalse(mod['fixture_calendar'](d,now,[day])['days'][0]['indexReconciled'])
  def test_actual_canonical_coverage_audit(self):
   audit=runpy.run_path(str(ROOT/'scripts/audit-basketball-canonical-coverage.py'))['audit']
   with tempfile.TemporaryDirectory() as tmp:

@@ -1,0 +1,72 @@
+name: Parse BWF badminton tournament detail diagnostic
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Endpoint to test (one call)
+        type: choice
+        options:
+          - matches
+          - draws
+          - bracket
+        default: matches
+      tournament_code:
+        description: Tournament UUID (default is the provider documentation example)
+        type: string
+        required: true
+        default: EA80B0AF-6613-4D74-8C79-27BF45DD2ABA
+      match_date:
+        description: YYYY-MM-DD for matches only; blank for draws or bracket
+        type: string
+        required: false
+        default: '2025-08-31'
+  pull_request:
+    paths:
+      - 'scripts/badminton-parse-detail-probe.py'
+      - 'scripts/badminton-parse-match-staging.py'
+      - 'scripts/badminton-parse-game-score.py'
+      - 'scripts/badminton-parse-budget.py'
+      - 'scripts/badminton-parse-health.py'
+      - 'scripts/badminton-parse-local-worker.py'
+      - 'scripts/badminton-parse-calendar-probe.py'
+      - '.github/workflows/badminton-parse-detail-check.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/badminton-parse-detail-probe.py --self-test
+      - run: python3 scripts/badminton-parse-match-staging.py --self-test
+      - run: python3 scripts/badminton-parse-game-score.py --self-test
+      - run: python3 scripts/badminton-parse-budget.py --self-test
+      - run: python3 scripts/badminton-parse-health.py --self-test
+      - run: python3 scripts/badminton-parse-local-worker.py --self-test
+  live:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: offline
+    concurrency:
+      group: parse-account-manual-probe
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: One authorized tournament detail request
+        env:
+          PARSE_API_KEY: ${{ secrets.PARSE_API_KEY }}
+          PARSE_OPERATION: ${{ inputs.operation }}
+          PARSE_TOURNAMENT_CODE: ${{ inputs.tournament_code }}
+          PARSE_MATCH_DATE: ${{ inputs.match_date }}
+          PARSE_REPORT_PATH: parse-detail-diagnostic.json
+        run: python3 scripts/badminton-parse-detail-probe.py
+      - name: Save aggregate report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: parse-detail-diagnostic
+          path: parse-detail-diagnostic.json
+          if-no-files-found: ignore
+          retention-days: 7

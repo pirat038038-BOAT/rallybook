@@ -41,6 +41,19 @@ def exact(a,b):
     if any(a.get(k) and b.get(k) and a[k]!=b[k] for k in ('gender','discipline')):return False
     return True
 
+def stale_same_source_observation(prior,row):
+    """Reject strictly older cached observations for the same exact fixture.
+    Fresh reschedules and newer explicit source corrections remain eligible.
+    """
+    if not exact(prior,row):return False
+    if prior.get('provider') not in ('ESPN','Scores24','AiScore','Betapilive'):return False
+    if any(not prior.get(k) or prior.get(k)!=row.get(k) for k in ('id','provider','source','aId','bId')):return False
+    if prior.get('aId')==prior.get('bId'):return False
+    if prior.get('status') not in ('completed','live','postponed','cancelled'):return False
+    if row.get('status') not in ('scheduled','unconfirmed','live'):return False
+    old=instant(prior.get('checkedAt'));new=instant(row.get('checkedAt'))
+    return bool(old and new and new<old)
+
 def retained_api_halves(target,source):
     """Preserve verified regulation halves through a subsequent canonical
     refresh. Do not infer a new observation time or change a final score.
@@ -66,6 +79,31 @@ def retained_api_halves(target,source):
     # ESPN recovery is responsible for regulation halves.
     if identity(target.get('competition')) in ('ncaamensbasketball','ncaamen','mensncaabasketball','ncaam') or (identity(target.get('competition'))=='ncaa' and target.get('gender')=='men'):return False
     if target.get('fieldEvidence') is None:target['fieldEvidence']={}
+    target['halfScores']=copy.deepcopy(halves)
+    target['halfScoreBasis']='verified_quarter_sum'
+    target['fieldEvidence']['halfScores']=copy.deepcopy(proof)
+    return True
+
+def retained_scores24_halves(target,source):
+    """Carry native Scores24 proof across exact refreshes; never invent halves."""
+    if not exact(target,source) or any(r.get(k) for r in (target,source) for k in ('sourceConflicts','periodScoreConflict','halfScoreConflict')):return False
+    if target.get('halfScores') not in (None,[],[[],[]]):return False
+    total=final(target)
+    if total is None or total!=final(source):return False
+    breakdown=periods(source,total)
+    if not breakdown or len(breakdown[0])!=4 or periods(target,total)!=breakdown:return False
+    if re.search(r'ncaa|ncaam|college',str(target.get('competition','')),re.I):return False
+    halves=[[sum(side[:2]) for side in breakdown],[sum(side[2:]) for side in breakdown]]
+    if source.get('halfScores')!=halves or source.get('halfScoreBasis')!='verified_quarter_sum':return False
+    fields=source.get('fieldEvidence')
+    proof=fields.get('halfScores') if isinstance(fields,dict) else None
+    if not isinstance(proof,dict) or proof.get('provider')!='Scores24' or proof.get('basis')!='explicit_numbered_regulation_and_final':return False
+    sid=proof.get('sourceMatchId');url=proof.get('source');stamp=instant(proof.get('checkedAt'));kickoff=instant(source.get('start'))
+    if not isinstance(sid,str) or not re.fullmatch(r'scores24-basketball-[A-Za-z0-9_-]{1,120}',sid) or not isinstance(url,str) or not re.fullmatch(r'https://scores24\.live/en/basketball/m-[A-Za-z0-9-]+',url) or not stamp or not kickoff or stamp<=kickoff:return False
+    if source.get('provider')=='Scores24' and (sid!=source.get('id') or url!=source.get('source')):return False
+    if target.get('fieldEvidence') is not None and not isinstance(target.get('fieldEvidence'),dict):return False
+    target.setdefault('fieldEvidence',{})
+    if target['fieldEvidence'] is None:target['fieldEvidence']={}
     target['halfScores']=copy.deepcopy(halves)
     target['halfScoreBasis']='verified_quarter_sum'
     target['fieldEvidence']['halfScores']=copy.deepcopy(proof)
@@ -97,7 +135,7 @@ def fill(target,source):
         good=periods(source,new);before=target.get('periodScores') or [[],[]]
         if good and not periods(target,old) and isinstance(before,list) and len(before)==2 and all(isinstance(x,list) and len(x)<=len(y) and all(points(v)==z for v,z in zip(x,y)) for x,y in zip(before,good)):
             put('periodScores',[[str(x) for x in side] for side in good])
-    if retained_api_halves(target,source):changed.append('halfScores')
+    if retained_api_halves(target,source) or retained_scores24_halves(target,source):changed.append('halfScores')
     return changed
 
 def project_api_detail_result(record,source):

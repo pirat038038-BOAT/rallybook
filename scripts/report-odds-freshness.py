@@ -153,6 +153,7 @@ def tennis_source_gap_audit(missing_ids,day,now,attempt):
  counts={}
  groups={}
  identity_reasons={}
+ identity_pages={}
  recovery_lanes={}
  dated=attempt.get('lastHourlyAttemptByFixtureDate',{}) if isinstance(attempt,dict) else {}
  batch=dated.get(day,{}) if isinstance(dated,dict) else {}
@@ -172,7 +173,7 @@ def tennis_source_gap_audit(missing_ids,day,now,attempt):
   saved=rolling.get(mid)
   saved_stamp=instant(saved.get('checkedAt')) if isinstance(saved,dict) else None
   if saved_stamp and 0<=(now-saved_stamp).total_seconds()<=3600 and (not stamp or saved_stamp>=stamp):
-   if stamp==saved_stamp and any(row.get(k)!=saved.get(k) for k in ('outcome','category','status','identityReason')):
+   if stamp==saved_stamp and any(row.get(k)!=saved.get(k) for k in ('outcome','category','status','identityReason','identityPageStructure')):
     row={'outcome':'conflicting_attempt','category':'unknown','status':'unknown','checkedAt':saved_stamp.isoformat()}
    else:row=saved
    stamp=saved_stamp
@@ -191,6 +192,10 @@ def tennis_source_gap_audit(missing_ids,day,now,attempt):
    detail=row.get('identityReason')
    detail=detail if isinstance(detail,str) and detail in ('scoreboard_missing','invalid_expected_identity','source_participant_missing','conflicting_or_incomplete_scoreboards','participant_set_mismatch') else 'unspecified'
    identity_reasons.setdefault(detail,[]).append(mid)
+   if detail=='scoreboard_missing':
+    shape=row.get('identityPageStructure')
+    shape=shape if isinstance(shape,str) and shape in ('winner_cells_without_scoreboard','detail_table_without_scoreboard','winner_menu_without_scoreboard','no_recognized_match_structure') else 'unspecified'
+    identity_pages.setdefault(shape,[]).append(mid)
    lane='verify_fixture_identity'
   elif reason=='source_reports_zero':lane='check_alternative_source'
   elif reason=='source_complete_archive_gap':lane='inspect_archive_pipeline'
@@ -203,6 +208,7 @@ def tennis_source_gap_audit(missing_ids,day,now,attempt):
          'rollingEvidenceAvailable':any(isinstance(v,dict) and instant(v.get('checkedAt')) and 0<=(now-instant(v.get('checkedAt'))).total_seconds()<=3600 for v in rolling.values()),
          'reasonCounts':counts,
          'identityRejectReasons':{k:{'matches':len(v),'matchIds':v} for k,v in sorted(identity_reasons.items())},
+         'missingScoreboardPageStructures':{k:{'matches':len(v),'matchIds':v} for k,v in sorted(identity_pages.items())},
          'recoveryLanes':{k:{'matches':len(v),'matchIds':v} for k,v in sorted(recovery_lanes.items())},
          'byCategory':{k:{reason:{'matches':len(v),'matchIds':v} for reason,v in sorted(reasons.items())} for k,reasons in sorted(groups.items())},
          'basis':'Current missing fresh A/B IDs matched to same-date exact source attempts within 60 minutes across hourly batches; zero offers are not permanent absence and complete source results are not counted as fresh archive quotes.'}
@@ -241,8 +247,14 @@ def tennis_alternate_source_audit(fixture,missing_ids,day,now,mapping):
    else:
     item=candidates[0];sid=item['sourceMatchId'];entries=catalog.get(sid,[])
     if len(sources[sid])!=1 or len(entries)!=1:reason='ambiguous_alternate_link'
-    elif entries[0].get('state')!='matched' or entries[0].get('matchId')!=mid or instant(entries[0].get('kickoffUtc'))!=clocks[0] or instant(item.get('kickoff'))!=clocks[0]:reason='alternate_link_evidence_mismatch'
-    else:reason='verified_link_missing_fresh_archive_pair'
+    else:
+     # Match the collector's strict sub-minute rounding policy, while
+     # requiring the two stored source timestamps to agree exactly.
+     catalogue_start=instant(entries[0].get('kickoffUtc'))
+     link_start=instant(item.get('kickoff'))
+     if entries[0].get('state')!='matched' or entries[0].get('matchId')!=mid or not catalogue_start or catalogue_start!=link_start or abs((catalogue_start-clocks[0]).total_seconds())>=60 or catalogue_start.astimezone(dt.timezone(dt.timedelta(hours=7))).date().isoformat()!=day:
+      reason='alternate_link_evidence_mismatch'
+     else:reason='verified_link_missing_fresh_archive_pair'
   groups.setdefault(reason,[]).append(mid)
  return {'missingMatches':len(missing),'recentBoardAvailable':recent,
          'checkedAt':mapping.get('checkedAt') if recent else None,
@@ -250,7 +262,38 @@ def tennis_alternate_source_audit(fixture,missing_ids,day,now,mapping):
          'groups':{k:{'matches':len(v),'matchIds':v} for k,v in sorted(groups.items())},
          'basis':'Existing same-date MoviOdds verified mapping and confirmed canonical kickoff only; link evidence is not a quote or guaranteed availability. No source requests.'}
 
-def tennis_combined_gap_queue(missing_ids,primary,alternate):
+def tennis_alternate_review_evidence(missing_ids,day,now,mapping):
+ # Advisory only: use retained review rows, never authorize a mapping
+ # or infer a price from a similarity score. Keep one reason per fixture.
+ missing=set(missing_ids)
+ checked=instant(mapping.get('checkedAt')) if isinstance(mapping,dict) else None
+ recent=bool(checked and 0<=(now-checked).total_seconds()<=3600 and mapping.get('sport')=='tennis' and isinstance(mapping.get('reviewOnly'),list))
+ grouped={};details={}
+ if recent:
+  candidates={}
+  for row in mapping['reviewOnly']:
+   if not isinstance(row,dict) or row.get('status')!='review_only':continue
+   sid=row.get('sourceMatchId');kick=instant(row.get('kickoff'));rr=row.get('candidates')
+   if not isinstance(sid,str) or not sid.isdecimal() or not kick or not isinstance(rr,list):continue
+   if kick.astimezone(dt.timezone(dt.timedelta(hours=7))).date().isoformat()!=day:continue
+   for c in rr:
+    if not isinstance(c,dict) or not isinstance(c.get('matchId'),str) or c['matchId'] not in missing:continue
+    start=instant(c.get('start'))
+    if not start or start.astimezone(dt.timezone(dt.timedelta(hours=7))).date().isoformat()!=day:continue
+    reason='multiple_review_candidates' if len(rr)!=1 else 'kickoff_review_required' if abs((start-kick).total_seconds())>=60 else 'identity_review_required' if c.get('nameSimilarity')!=1 else 'competition_review_required' if c.get('sameLeague') is False else 'other_review_required'
+    candidates.setdefault(c['matchId'],[]).append((sid,reason))
+  for mid,rows in candidates.items():
+   reason=rows[0][1] if len(rows)==1 else 'multiple_review_candidates'
+   details[mid]=reason
+ for mid in sorted(missing,key=str):
+  reason=details.get(mid,'no_review_candidate' if recent else 'no_recent_review_board')
+  grouped.setdefault(reason,[]).append(mid)
+ return {'missingMatches':len(missing),'recentReviewBoardAvailable':recent,'checkedAt':mapping.get('checkedAt') if recent else None,
+         'groups':{k:{'matches':len(v),'matchIds':v} for k,v in sorted(grouped.items())},
+         'reasonCounts':{k:len(v) for k,v in sorted(grouped.items())},
+         'basis':'Retained same-day review candidates only; similarity is not verified identity; no source requests or price acceptance.'}
+
+def tennis_combined_gap_queue(missing_ids,primary,alternate,review=None):
  # Read-only joint evidence: each missing fixture enters exactly one lane.
  # Missing or contradictory classifications never imply a provider has odds.
  missing=set(missing_ids)
@@ -263,7 +306,8 @@ def tennis_combined_gap_queue(missing_ids,primary,alternate):
   return out
  p=index((reason,entry) for group in primary.get('byCategory',{}).values() for reason,entry in group.items())
  a=index(alternate.get('groups',{}).items())
- lanes={};matrix={}
+ r=index(review.get('groups',{}).items()) if isinstance(review,dict) else {}
+ lanes={};matrix={};review_by_lane={}
  def one(values):
   return next(iter(values)) if len(values)==1 else 'conflicting_classification' if values else 'unknown'
  for mid in sorted(missing,key=str):
@@ -280,8 +324,83 @@ def tennis_combined_gap_queue(missing_ids,primary,alternate):
   elif main in ('advertised_but_unparsed','partial_or_nonmatch_ab'):lane='review_source_parser'
   else:lane='review_remaining_gap'
   lanes.setdefault(lane,[]).append(mid)
- return {'missingMatches':len(missing),'bySourceReason':matrix,'lanes':{k:{'matches':len(v),'matchIds':v} for k,v in sorted(lanes.items())},
+  if review is not None:
+   reason=one(r.get(mid,set()))
+   review_by_lane.setdefault(lane,{}).setdefault(reason,[]).append(mid)
+ result={'missingMatches':len(missing),'bySourceReason':matrix,'lanes':{k:{'matches':len(v),'matchIds':v} for k,v in sorted(lanes.items())},
          'basis':'Exclusive diagnostic lanes from existing current-date source audits; no requests or inferred odds.'}
+ if review is not None:
+  result['alternateReviewByLane']={lane:{reason:{'matches':len(v),'matchIds':v} for reason,v in sorted(reasons.items())} for lane,reasons in sorted(review_by_lane.items())}
+  result['alternateReviewBasis']='Advisory classification only; does not change recovery lanes, authorize mappings, or imply availability.'
+ return result
+
+def tennis_recovery_status_scope(fixture,missing_ids,queue):
+ # Status is diagnostic only: terminal fixtures remain in the daily
+ # coverage denominator, and unknown/conflicting status never implies active.
+ missing=set(missing_ids)
+ known={'scheduled','live','completed','retired','walkover','cancelled','postponed','unconfirmed'}
+ states={mid:set() for mid in missing}
+ for row in fixture.get('matches',[]):
+  if not isinstance(row,list) or len(row)<6 or not valid_id(row[0]) or row[0] not in states:continue
+  status=norm(row[5])
+  states[row[0]].add(status if status in known else 'unknown')
+ lane_index={mid:set() for mid in missing}
+ for lane,entry in queue.get('lanes',{}).items():
+  if not isinstance(entry,dict) or not isinstance(entry.get('matchIds'),list):continue
+  for mid in entry['matchIds']:
+   if valid_id(mid) and mid in missing:lane_index[mid].add(lane)
+ scopes={};statuses={};by_lane={}
+ for mid in sorted(missing,key=str):
+  values=states[mid]
+  status=next(iter(values)) if len(values)==1 else 'conflicting' if values else 'unknown'
+  scope='active' if status in ('scheduled','live') else 'terminal' if status in ('completed','retired','walkover','cancelled') else 'status_review'
+  lanes=lane_index[mid]
+  lane=next(iter(lanes)) if len(lanes)==1 else 'conflicting_classification' if lanes else 'unknown'
+  scopes.setdefault(scope,[]).append(mid)
+  statuses.setdefault(status,[]).append(mid)
+  by_lane.setdefault(lane,{}).setdefault(scope,[]).append(mid)
+ def pack(groups):
+  return {k:{'matches':len(v),'matchIds':v} for k,v in sorted(groups.items())}
+ return {'missingMatches':len(missing),'byScope':pack(scopes),'byStatus':pack(statuses),
+         'byLane':{k:pack(v) for k,v in sorted(by_lane.items())},
+         'basis':'Diagnostic scope from current daily fixture status only; no change to daily denominator, collector eligibility or provider backoff. Active status alone is not permission to fetch.'}
+
+def tennis_zero_offer_actions(primary,alternate,review,scope):
+ # A recent explicit zero from the primary source is a temporary condition.
+ # Separate active alternative-source opportunities from identity review and
+ # terminal history. Never approve a mapping or authorize a source request.
+ def index(groups):
+  out={}
+  for reason,entry in groups:
+   if not isinstance(entry,dict) or not isinstance(entry.get('matchIds'),list):continue
+   for mid in entry['matchIds']:
+    if valid_id(mid):out.setdefault(mid,set()).add(reason)
+  return out
+ p=index((reason,entry) for group in primary.get('byCategory',{}).values() for reason,entry in group.items())
+ a=index(alternate.get('groups',{}).items())
+ r=index(review.get('groups',{}).items())
+ s=index(scope.get('byScope',{}).items())
+ zero={mid for mid,reasons in p.items() if reasons=={'source_reports_zero'}}
+ groups={};by_scope={}
+ def one(values):
+  return next(iter(values)) if len(values)==1 else 'conflicting' if values else 'unknown'
+ for mid in sorted(zero,key=str):
+  status=one(s.get(mid,set()));backup=one(a.get(mid,set()));detail=one(r.get(mid,set()))
+  if status=='terminal':action='retain_terminal_history'
+  elif status!='active':action='verify_fixture_status'
+  elif backup=='conflicting' or detail=='conflicting':action='review_conflicting_evidence'
+  elif backup=='unconfirmed_or_duplicate_fixture_start':action='verify_fixture_start'
+  elif backup=='verified_link_missing_fresh_archive_pair':action='inspect_verified_alternate_archive'
+  elif backup in ('ambiguous_alternate_link','alternate_link_evidence_mismatch'):action='review_alternate_link'
+  elif backup=='no_verified_alternate_link' and detail in ('competition_review_required','identity_review_required','kickoff_review_required','multiple_review_candidates','other_review_required'):action=detail
+  elif backup=='no_verified_alternate_link' and detail=='no_review_candidate':action='no_current_alternate_candidate'
+  else:action='insufficient_alternate_evidence'
+  groups.setdefault(action,[]).append(mid)
+  by_scope.setdefault(status,[]).append(mid)
+ def pack(values):
+  return {k:{'matches':len(v),'matchIds':v} for k,v in sorted(values.items())}
+ return {'matches':len(zero),'actions':pack(groups),'byScope':pack(by_scope),
+         'basis':'Current unambiguous primary zero-offer evidence only; advisory alternate recovery classification, not confirmed availability or permission to fetch.'}
 
 def recovery_comparison(previous,current):
  old=set(previous.get('fixtureIds',[]));new=set(current.get('fixtureIds',[]))
@@ -604,6 +723,7 @@ def build():
    fixture_path=D/'daily/dates'/(day+'.json.gz')
    fixture=read(fixture_path,{'matches':[]})
    ids={r[0] for r in fixture['matches']}
+   tennis_fixture=fixture
   else:
    fixture_path=D/'sports-daily'/sport/(day+'.json.gz')
    fixture=read(fixture_path,{'matches':[]})
@@ -654,6 +774,7 @@ def build():
    try:alternate_mapping=read(ROOT/'data/moviodds-mapping/tennis.json',{})
    except (OSError,ValueError,TypeError):alternate_mapping={}
    report['sports'][sport]['alternateSourceAudit']=tennis_alternate_source_audit(fixture,missing,day,now,alternate_mapping)
+   report['sports'][sport]['alternateReviewEvidence']=tennis_alternate_review_evidence(missing,day,now,alternate_mapping)
    report['sports'][sport]['marketRecoveryAudit']=tennis_market_recovery(fixture,history['records'],ids,now,archive.exists())
  tennis=read(D/'markets/index.json',{})
  report['tennisAttempt']={k:tennis.get(k) for k in ['lastAttemptAt','finishedAt','refreshMode','eligibleThisRun','attemptedThisRun','failedThisRun','attemptedByDate','plannedThisRun','deferredThisRun','sourceBackoffUntil','hourlyEligibilityPolicy','sourceBackoffActive']}
@@ -664,7 +785,9 @@ def build():
  # Include rolling evidence in the actual report computation, but do not
  # duplicate the per-fixture map in the public attempt summary.
  tennis_report['sourceGapAudit']=tennis_source_gap_audit(tennis_report['winnerAudit']['recoveryMatchIds'],day,now,{**report['tennisAttempt'],'recentWinnerFixtureOutcomes':tennis.get('recentWinnerFixtureOutcomes',{})})
- tennis_report['combinedGapQueue']=tennis_combined_gap_queue(tennis_report['winnerAudit']['recoveryMatchIds'],tennis_report['sourceGapAudit'],tennis_report['alternateSourceAudit'])
+ tennis_report['combinedGapQueue']=tennis_combined_gap_queue(tennis_report['winnerAudit']['recoveryMatchIds'],tennis_report['sourceGapAudit'],tennis_report['alternateSourceAudit'],tennis_report['alternateReviewEvidence'])
+ tennis_report['recoveryStatusScope']=tennis_recovery_status_scope(tennis_fixture,tennis_report['winnerAudit']['recoveryMatchIds'],tennis_report['combinedGapQueue'])
+ tennis_report['zeroOfferActions']=tennis_zero_offer_actions(tennis_report['sourceGapAudit'],tennis_report['alternateSourceAudit'],tennis_report['alternateReviewEvidence'],tennis_report['recoveryStatusScope'])
  p=D/'odds-history/update-health.json';p.parent.mkdir(parents=True,exist_ok=True);tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':'))+'\n');tmp.replace(p)
  print(json.dumps(report,ensure_ascii=False),flush=True)
  return report

@@ -8,6 +8,7 @@ on:
       - 'scripts/audit-basketball-canonical-coverage.py'
       - 'scripts/refresh-sports-daily.py'
       - 'scripts/scores24-sports.py'
+      - 'scripts/basketball-field-recovery.py'
       - 'scripts/check-scores24-sports.py'
       - 'data/scores24-fixtures/basketball.json'
       - 'scripts/check-basketball-espn-coverage.py'

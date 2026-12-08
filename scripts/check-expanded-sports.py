@@ -111,3 +111,149 @@ with tempfile.TemporaryDirectory() as tmp:
   try:E['beta_normalize'](bad,stage,'volleyball','stamp');raise AssertionError('Malformed volleyball identity accepted')
   except ValueError:pass
 print('PASS: three broad real lists, 24 future badminton fixtures, exact source sport/date/IDs, Bangkok rollover, all-page loading, reversed A/B, conflict preservation and rate-limit respect')
+
+
+# Betapilive basketball: inspect existing accepted completed observations
+# without exporting source payloads, dynamic fields or unverified quarters.
+evidence=E['beta_basketball_period_evidence']
+raw={'id-a':{'quarters':[{'scoreHome':22,'scoreAway':18}],'scoreHome':100,'statistics':{},'secretField':'not published'},
+     'id-b':{'periodScores':None,'quarterScores':[],'scoresByPeriod':{'first':1}},
+     'id-c':{'scoreHome':90,'scoreAway':80}}
+summary=evidence(raw)
+assert summary['completedRows']==3 and summary['candidateRows']==2 and summary['noCandidateRows']==1
+assert summary['candidateFieldShapes']=={'quarters':{'list':1},'scoresByPeriod':{'object':1}}
+assert summary['verifiedQuarterRows']==0 and summary['status']=='schema_review_only'
+assert 'id-a' not in str(summary) and 'secretField' not in str(summary) and 'scoreHome' not in str(summary)
+assert evidence({})['status']=='no_completed_observations'
+assert evidence({'one':{'scoreHome':90}})['status']=='no_candidate_observed'
+# Test the actual fetch path with a single already-decoded synthetic page.
+calls=[]
+def beta_board_request(url):
+ calls.append(url);return b'page','2026-11-16T00:00:00+07:00'
+G2['request']=beta_board_request;G2['SOURCE_ERRORS']={}
+game={'id':'bb1','sportId':3,'slug':'alpha-beta','home':{'id':'a','title':'Alpha'},'away':{'id':'b','title':'Beta'},'startsAt':1794780000,'status':'finished','scoreHome':100,'scoreAway':90,'winner':1,'quarters':[{'a':20,'b':19}]}
+scheduled={**game,'id':'bb2','status':'scheduled'}
+no_candidate={k:v for k,v in {**game,'id':'bb3'}.items() if k!='quarters'}
+G2['beta_extract']=lambda body,sport,day,page=1:{'pageCount':1,'gamesCount':3,'startIndex':0,'stages':[{'stage':{'title':'Example League'},'games':[game,scheduled,no_candidate]}]}
+rows,report=E['beta_fetch']('basketball','2026-11-16')
+assert len(calls)==1 and len(rows)==3
+assert report['periodEvidence']['completedRows']==2 and report['periodEvidence']['candidateRows']==1
+assert report['periodEvidence']['verifiedQuarterRows']==0
+assert all(r['periodScores']==[[],[]] for r in rows)
+print('PASS: Betapilive basketball period evidence from existing board requests; unknown fields never become scores')
+
+
+# Preserve all current-day, future and other-sport slots while assigning
+# the existing recent basketball historical slots to measured period gaps.
+with tempfile.TemporaryDirectory() as tmp:
+ folder=pathlib.Path(tmp)
+ today=dt.date(2026,12,8);yesterday=today-dt.timedelta(days=1);older=today-dt.timedelta(days=2)
+ tomorrow=today+dt.timedelta(days=1)
+ def job(sport,day):return ('beta',sport,None,None,day)
+ jobs=[job('basketball',today),job('football',yesterday),job('basketball',yesterday),
+       job('volleyball',older),job('basketball',tomorrow),job('basketball',older),
+       ('scores24','basketball',None,None,older),job('badminton',older)]
+ def row(mid,day,**extra):
+  return {'id':mid,'provider':'Betapilive','date':day.isoformat(),'status':'completed',
+          'score':['100','90'],'winner':1,'periodScores':[[],[]],**extra}
+ def write(day,rows):
+  M['save'](folder/(day.isoformat()+'.json.gz'),{'sport':'basketball','date':day.isoformat(),'matches':rows})
+ priority=M['basketball_beta_history_priority']
+ write(yesterday,[row('one',yesterday)])
+ assert priority(jobs,today,folder)==jobs
+ write(older,[row('two',older),row('three',older),row('four',older,provider='ESPN'),
+              row('five',older,status='scheduled'),row('six',older,periodScoreConflict=True),
+              row('seven',older,periodScores=[['25']*4,['20','20','25','25']])])
+ expected=list(jobs);expected[2],expected[5]=expected[5],expected[2]
+ assert priority(jobs,today,folder)==expected
+ assert jobs[2][4]==yesterday and jobs[5][4]==older
+ write(older,[row('dup',older),row('dup',older),row('one',older)])
+ assert priority(jobs,today,folder)==jobs
+print('PASS: basketball history priority only reorders two existing measured historical slots; no extra requests or other-sport changes')
+
+
+# Overdue fixtures in the previous two days have priority over incomplete
+# quarter fields. An unknown, future or disputed kickoff is not overdue.
+with tempfile.TemporaryDirectory() as tmp:
+ folder=pathlib.Path(tmp)
+ now=dt.datetime.fromisoformat('2026-12-08T19:40:00+07:00')
+ today=now.date();yesterday=today-dt.timedelta(days=1);older=today-dt.timedelta(days=2)
+ jobs=[('beta','basketball',None,None,today),('beta','basketball',None,None,older),
+       ('beta','football',None,None,yesterday),('beta','basketball',None,None,yesterday)]
+ def match(mid,day,**extra):
+  return {'id':mid,'provider':'Betapilive','date':day.isoformat(),'status':'scheduled',
+          'start':day.isoformat()+'T12:00:00+07:00',**extra}
+ def write(day,rows):
+  M['save'](folder/(day.isoformat()+'.json.gz'),{'sport':'basketball','date':day.isoformat(),'matches':rows})
+ write(older,[match('one',older,status='completed',score=['100','90'],winner=1,periodScores=[[],[]]),
+              match('two',older,status='completed',score=['101','90'],winner=1,periodScores=[[],[]])])
+ write(yesterday,[match('three',yesterday)])
+ expected=list(jobs);expected[1],expected[3]=expected[3],expected[1]
+ assert M['basketball_beta_history_priority'](jobs,today,folder,now)==expected
+ write(yesterday,[match('invalid',yesterday,start=None),match('wrong-date',yesterday,start='2026-12-08T20:00:00+07:00'),
+                  match('conflict',yesterday,sourceConflicts=[{}]),match('duplicate',yesterday),match('duplicate',yesterday),
+                  match('other',yesterday,provider='ESPN')])
+ assert M['basketball_beta_history_priority'](jobs,today,folder,now)==jobs
+print('PASS: overdue status demand precedes quarter gaps only in existing basketball historical slots')
+
+
+# Basketball uses the same bounded page rotation, original observation
+# timestamps and missing/retained page distinctions as the other boards.
+calls=[];G2['SOURCE_ERRORS']={}
+day='2026-12-08'
+base='https://stats.betapilive.com/basketball/'+day
+first={**game,'id':'basketball-page-test','status':'finished','scoreHome':100,'scoreAway':90}
+other={**first,'id':'basketball-page-other'}
+def page_request(url):
+ assert threading.get_ident()==owner
+ page=int(url.split('?page=')[-1]) if '?page=' in url else 1
+ calls.append(page)
+ if page==2:raise TimeoutError('Deferred to next hourly update')
+ if page==3:G2['SOURCE_ERRORS'][url]='Source frequency limit; retained observation'
+ return b'page','2026-12-08T0'+str(page)+':00:00+07:00'
+boards={1:board([first],1),3:board([other],3)}
+G2['request']=page_request;G2['beta_extract']=lambda body,sport,day,page=1:boards[page]
+hint={'pagesExpected':3,'followupPageOrder':[2,3],'pageProofs':[{'page':1,'retainedObservation':False},{'page':2,'retainedObservation':False}]}
+rows,report=E['beta_fetch']('basketball',day,previous=hint)
+assert calls==[1,3,2]
+assert report['missingPages']==[2] and report['retainedPages']==[3]
+assert report['pageCoveragePct']==66.67 and report['checkedAt']=='2026-12-08T01:00:00+07:00'
+assert report['periodEvidence']['completedRows']==2
+assert report['conflictingSourceIds']==0
+hints=M['volleyball_page_hints'];today=dt.date.fromisoformat(day)
+now=dt.datetime.fromisoformat('2026-12-08T04:00:00+07:00')
+saved=hints({},[report],today,now)
+assert saved[day]['followupPageOrder']==[3,2]
+assert hints(saved,[{'provider':'Betapilive','date':day,'status':'failed'}],today,now)==saved
+# A duplicate source ID with inconsistent scores must be quarantined, not
+# counted as a completed observation with invented field provenance.
+calls.clear();G2['SOURCE_ERRORS']={}
+boards[3]=board([{**first,'scoreHome':101}],3)
+rows,report=E['beta_fetch']('basketball',day,previous=hint)
+assert rows==[] and report['conflictingSourceIds']==1
+assert report['periodEvidence']['completedRows']==0
+print('PASS: basketball page rotation, quota deferral hint retention and conflicting source ID quarantine')
+
+
+# A different day's board must not advertise today's source as available.
+health=M['basketball_day_health'];day='2026-12-08'
+reports=[{'provider':'ESPN','feed':'basketball/nba','date':'2026-12-09','status':'ok','accepted':8},
+         {'provider':'Betapilive','date':day,'status':'failed','error':'budget'},
+         {'provider':'AiScore','date':None,'status':'ok','events':20}]
+status,errors,sources=health(day,reports,[])
+assert status=='unavailable' and len(errors)==1
+assert next(r for r in sources if r['provider']=='AiScore')['status']=='no_date_observation'
+assert next(r for r in sources if r['feed']=='basketball/nba')['status']=='not_checked'
+reports.append({'provider':'ESPN','feed':'basketball/nba','date':day,'status':'ok','accepted':0})
+status,errors,sources=health(day,reports,[])
+assert status=='partial'
+assert next(r for r in sources if r['feed']=='basketball/nba')['reportedRows']==0
+status,errors,sources=health(day,reports,[{'provider':'AiScore','date':day}])
+assert next(r for r in sources if r['provider']=='AiScore')['reportedRows']==1
+reports.append(dict(reports[-1]))
+status,errors,sources=health(day,reports,[])
+assert status=='unavailable'
+assert next(r for r in sources if r['feed']=='basketball/nba')['status']=='ambiguous_attempt'
+all_ok=[{'provider':p,'feed':f,'date':None if p=='AiScore' else day,'status':'ok','matches':1} for p,f in [(r['provider'],r['feed']) for r in sources]]
+assert health(day,all_ok,[{'provider':'AiScore','date':day}])[0]=='ok'
+print('PASS: basketball exact-date source availability, empty valid board, missing/ambiguous observations and rolling board scope')
