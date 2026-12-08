@@ -1402,3 +1402,29 @@ assert batch['winnerFixtureOutcomes']['te-100']['outcome']=='conflicting_attempt
 record_gap(batch,'te-100','women-doubles','scheduled','complete_ab',now.isoformat())
 assert batch['winnerFixtureOutcomes']['te-100']['outcome']=='complete_ab'
 print('PASS: exact fixture-level source attempt audit, chronology and conflict guards.')
+
+
+# Reconcile exact currently missing fixtures with recent source outcomes.
+gap_audit=R['tennis_source_gap_audit']
+audit_day='2026-11-27'
+audit_batch={'lastAttemptAt':'2026-11-27T11:45:00+07:00','finishedAt':'2026-11-27T12:00:00+07:00',
+ 'audit':{'winnerFixtureOutcomes':{
+ 'te-1':{'outcome':'source_reports_zero','category':'women-doubles','checkedAt':fresh_stamp},
+ 'te-2':{'outcome':'identity_rejected','category':'men-singles','checkedAt':fresh_stamp},
+ 'te-3':{'outcome':'complete_ab','category':'women-singles','checkedAt':fresh_stamp},
+ 'te-4':{'outcome':'complete_ab','category':'women-singles','checkedAt':future_stamp},
+ 'te-5':{'outcome':'complete_ab','category':'women-singles','checkedAt':old_stamp},
+ 'te-99':{'outcome':'source_reports_zero','category':'men-singles','checkedAt':fresh_stamp}}}}
+attempt={'lastHourlyAttemptByFixtureDate':{audit_day:audit_batch}}
+missing={'te-1','te-2','te-3','te-4','te-5','te-6'}
+gap_report=gap_audit(missing,audit_day,now,attempt)
+assert gap_report['recentBatchAvailable'] is True
+assert gap_report['reasonCounts']=={'source_reports_zero':1,'identity_rejected':1,'source_complete_archive_gap':1,'no_recent_fixture_attempt':3}
+assert gap_report['byCategory']['women-doubles']['source_reports_zero']['matchIds']==['te-1']
+assert sum(gap_report['reasonCounts'].values())==len(missing)
+for when,which in ((now+dt.timedelta(hours=2),audit_day),(now,'2026-11-28')):
+    result=gap_audit(missing,which,when,attempt)
+    assert not result['recentBatchAvailable'] and result['reasonCounts']=={'no_recent_fixture_attempt':6}
+assert gap_audit(set(),audit_day,now,attempt)['reasonCounts']=={}
+assert gap_audit(missing,audit_day,now,{})['reasonCounts']=={'no_recent_fixture_attempt':6}
+print('PASS: exact same-date fresh source gap reconciliation, archive discrepancy and stale evidence guards.')

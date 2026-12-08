@@ -146,6 +146,39 @@ def tennis_winner_audit(records,ids,now):
 def winner_gap_reasons(pairs,ids,recorded_ids,fresh_ids):
  observed={k[0] for k in pairs}
  return {'noValidCurrentObservation':len(ids-observed),'partialOrUnpairedOnly':len(observed-recorded_ids),'completeButStale':len(recorded_ids-fresh_ids)}
+def tennis_source_gap_audit(missing_ids,day,now,attempt):
+ # Attribute current archive gaps only to exact IDs in a recent dated
+ # source batch. An old or absent batch cannot explain a current gap.
+ missing=set(missing_ids)
+ counts={}
+ groups={}
+ dated=attempt.get('lastHourlyAttemptByFixtureDate',{}) if isinstance(attempt,dict) else {}
+ batch=dated.get(day,{}) if isinstance(dated,dict) else {}
+ if not isinstance(batch,dict):batch={}
+ start=instant(batch.get('lastAttemptAt'));end=instant(batch.get('finishedAt'))
+ audit=batch.get('audit')
+ rows=audit.get('winnerFixtureOutcomes',{}) if isinstance(audit,dict) else {}
+ valid_batch=bool(start and end and start<=end<=now and (now-end).total_seconds()<=3600 and isinstance(rows,dict))
+ known={'source_reports_zero','identity_rejected','complete_ab','partial_or_nonmatch_ab','advertised_but_unparsed','unconfirmed_no_quotes','rate_limited','access_denied','request_or_parse_error','conflicting_attempt'}
+ for mid in sorted(missing,key=str):
+  row=rows.get(mid) if valid_batch else None
+  category='unknown';reason='no_recent_fixture_attempt'
+  if isinstance(row,dict):
+   stamp=instant(row.get('checkedAt'))
+   if stamp and start<=stamp<=end and (now-stamp).total_seconds()<=3600:
+    outcome=row.get('outcome')
+    if isinstance(outcome,str) and outcome in known:
+     reason='source_complete_archive_gap' if outcome=='complete_ab' else outcome
+     label=row.get('category')
+     if isinstance(label,str) and label:category=label
+  counts[reason]=counts.get(reason,0)+1
+  groups.setdefault(category,{}).setdefault(reason,[]).append(mid)
+ return {'missingMatches':len(missing),'recentBatchAvailable':valid_batch,
+         'batchFinishedAt':batch.get('finishedAt') if valid_batch else None,
+         'reasonCounts':counts,
+         'byCategory':{k:{reason:{'matches':len(v),'matchIds':v} for reason,v in sorted(reasons.items())} for k,reasons in sorted(groups.items())},
+         'basis':'Current missing fresh A/B IDs matched to recent same-date hourly source attempts only; zero offers are not permanent absence and complete source results are not counted as fresh archive quotes.'}
+
 def recovery_comparison(previous,current):
  old=set(previous.get('fixtureIds',[]));new=set(current.get('fixtureIds',[]))
  common=old&new
@@ -520,6 +553,8 @@ def build():
  # Historical diagnostic only; do not count it as a current price observation.
  report['tennisAttempt']['lastNonemptyHourlyAttempt']=tennis.get('lastNonemptyHourlyAttempt')
  report['tennisAttempt']['lastHourlyAttemptByFixtureDate']=tennis.get('lastHourlyAttemptByFixtureDate',{})
+ tennis_report=report['sports']['tennis']
+ tennis_report['sourceGapAudit']=tennis_source_gap_audit(tennis_report['winnerAudit']['recoveryMatchIds'],day,now,report['tennisAttempt'])
  p=D/'odds-history/update-health.json';p.parent.mkdir(parents=True,exist_ok=True);tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':'))+'\n');tmp.replace(p)
  print(json.dumps(report,ensure_ascii=False),flush=True)
  return report
