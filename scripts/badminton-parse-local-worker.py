@@ -73,6 +73,7 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument('--db',required=True)
     p.add_argument('--initialize',action='store_true')
+    p.add_argument('--status',action='store_true',help='Read local quota without an API request')
     p.add_argument('--operation',choices=('calendar','ranking'))
     p.add_argument('--year',type=int)
     p.add_argument('--report')
@@ -80,6 +81,11 @@ def main():
     a=p.parse_args()
     try:
         db=private_path(a.db)
+        if a.status:
+            if a.initialize or a.live or a.operation or a.year is not None or a.report:
+                p.error('status must be separate from initialization and live operations')
+            print(json.dumps(B['inspect_budget'](db),sort_keys=True))
+            return 0
         if a.initialize:
             if a.live or a.operation or a.report:
                 p.error('initialization must be separate')
@@ -111,6 +117,7 @@ def self_test():
             return {'status':'rate_or_quota_limited','requestsAttempted':1}
         assert guarded_probe(db,'ranking','secret',now=now,ranking=mock)['status']=='ledger_unavailable'
         B['initialize'](db)
+        assert B['inspect_budget'](db,now)['remainingBudget']==160
         assert guarded_probe(db,'ranking','',now=now,ranking=mock)['status']=='missing_credential'
         assert guarded_probe(db,'calendar','secret',year=None,now=now)['status']=='invalid_year'
         for _ in range(4):
