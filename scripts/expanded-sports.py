@@ -148,11 +148,11 @@ def beta_fetch(sport,day,deadline=None,previous=None):
   page,data,error=result
   if error:failures.append({'page':page,'error':error})
   else:loaded[page]=data
- if sport in ('volleyball','badminton'):
+ if sport in ('football','volleyball','badminton'):
   # Serialize only this board's follow-up pages so any Retry-After observed
   # on page 2 is respected before page 3 can reserve a request. Existing
   # cache, shared 8/hour cap and backoff remain authoritative.
-  order=volleyball_followup_order(pages,previous)
+  order=volleyball_followup_order(pages,previous) if sport!='football' else list(range(2,pages+1))
   for page in order:accept_page(next_page(page))
  else:
   with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
