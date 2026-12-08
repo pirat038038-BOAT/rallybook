@@ -169,3 +169,23 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  assert(render.includes('selectedEvents=eventKey?new Set([eventKey]):null')&&render.includes("choose('','ทุกระดับ')"));
  console.log('PASS: tournament detail totals, formats, Thai time range, excluded cancelled kickoff and reset navigation');
 }
+
+{
+ const base={level:'ITF W15',gender:'women',prize:15000,currency:'USD'};
+ const rows=[{id:'te-300',event:{...base,url:'https://example.test/a',title:'A W15',surface:'HARD'},prices:[1.8,2.1]},
+ {id:'te-301',event:{...base,url:'https://example.test/a',title:'A W15',surface:'CLAY'},prices:[]},
+ {id:'te-302',event:{...base,url:'https://example.test/b',title:'B W15',surface:'GRASS'},prices:[]},
+ {id:'te-303',event:{...base,url:'https://example.test/c',title:'C W15'},prices:[]}];
+ const hard=api.levelTournamentDetailsHTML(rows,'ITF W15','HARD');
+ assert(hard.includes('A W15')&&!hard.includes('B W15')&&!hard.includes('C W15'));
+ assert(hard.includes('แสดง 1/3 ทัวร์นาเมนต์')&&hard.includes('จำนวนแมตช์รวมทั้งทัวร์นาเมนต์')&&hard.includes('value="HARD" selected'));
+ assert(hard.includes('50.00%')&&hard.includes('คอร์ตดิน'));
+ const unknown=api.levelTournamentDetailsHTML(rows,'ITF W15','UNKNOWN');
+ assert(unknown.includes('C W15')&&!unknown.includes('A W15')&&!unknown.includes('B W15'));
+ const empty=api.levelTournamentDetailsHTML(rows,'ITF W15','CARPET');
+ assert(empty.includes('แสดง 0/3 ทัวร์นาเมนต์')&&!empty.includes('NaN'));
+ const all=api.levelTournamentDetailsHTML(rows,'ITF W15');
+ assert(all.includes('แสดง 3/3 ทัวร์นาเมนต์')&&all.includes('A W15')&&all.includes('B W15')&&all.includes('C W15'));
+ assert(api.renderLevelSummary.toString().includes('surfaceFilters.get(v)'));
+ console.log('PASS: tournament surface filter, multi-surface inclusion, unknown surface, empty result and full tournament totals');
+}
