@@ -80,6 +80,21 @@ row=S['normalize'](game,g['league'],'basketball','2026-11-16T00:00:00+07:00')
 assert row['periodScores']==expected[0] and row['halfScores']==expected[1]
 assert row['fieldEvidence']['halfScores']['basis']=='explicit_numbered_regulation_and_final'
 assert row['fieldEvidence']['halfScores']['sourceMatchId']==row['id']
+# Generic slots (including live observations) must remain ordered and
+# must not turn duplicate or missing numeric labels into extra periods.
+numbered=S['basketball_numbered_periods']
+assert numbered(list(reversed(raw)),'completed',[84,86])==(expected[0],False)
+assert numbered(raw+[raw[0]],'completed',[84,86])==(expected[0],False)
+for invalid in (raw+[{'type':'1','value':'20:26'}], [r for r in raw if r['type']!='2'],raw+[{'type':'FT','value':'84:85'}],raw+[{'type':'5','value':'bad'}]):
+ assert numbered(invalid,'completed',[84,86])==([[],[]],True)
+assert numbered(raw,'scheduled',[None,None])==([[],[]],False)
+assert numbered([{'type':'2','value':'25:19'}],'live',[25,19])==([[],[]],True)
+assert numbered([{'type':'1','value':'25:19'}],'live',[24,19])==([[],[]],True)
+for live_game in (m for m in g['matches'] if m.get('isLive')):
+ live_row=S['normalize'](live_game,g['league'],'basketball','2026-11-16T00:00:00+07:00')
+ assert not live_row.get('periodScoreConflict')
+ assert live_row['periodScores'][0]
+assert S['normalize']({**game,'resultScores':raw+[{'type':'1','value':'20:26'}]},g['league'],'basketball','2026-11-16T00:00:00+07:00')['periodScoreConflict']
 print('PASS: real Scores24 basketball numbered regulation quarters, halftime sums and final reconciliation')
 
 # A scheduled canonical fixture in opposite order may be replaced by the final.

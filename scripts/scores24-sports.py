@@ -68,6 +68,35 @@ def volleyball_board_sets(raw,status,scores,winner):
   if any(abs(a-b)<2 for a,b in ordered) or wins!=scores or winner not in (1,2) or wins[winner-1]<=wins[2-winner]:return [[],[]],True
  return [[str(p[i]) for p in ordered] for i in (0,1)],False
 
+def basketball_numbered_periods(raw,status,scores):
+ # Numeric labels are evidence of source slots, not automatically quarters.
+ # Preserve source ordering, deduplicate identical slots and reject gaps or
+ # contradictory totals instead of compacting slot 3 into slot 2.
+ if status not in ('live','completed'):return [[],[]],False
+ if raw is None or raw==[]:return [[],[]],False
+ if not isinstance(raw,list):return [[],[]],True
+ parts={};total=None
+ for item in raw:
+  if not isinstance(item,dict):return [[],[]],True
+  kind=str(item.get('type',''))
+  if kind!='FT' and not re.fullmatch(r'[1-9][0-9]?',kind):continue
+  match=re.fullmatch(r'([0-9]{1,4}):([0-9]{1,4})',str(item.get('value','')))
+  if not match:return [[],[]],True
+  pair=tuple(map(int,match.groups()))
+  if kind=='FT':
+   if total is not None and total!=pair:return [[],[]],True
+   total=pair;continue
+  n=int(kind)
+  if n in parts and parts[n]!=pair:return [[],[]],True
+  parts[n]=pair
+ if total is not None and list(total)!=scores:return [[],[]],True
+ if not parts:return [[],[]],False
+ if set(parts)!=set(range(1,len(parts)+1)):return [[],[]],True
+ if not isinstance(scores,list) or len(scores)!=2 or any(type(v) is not int or v<0 for v in scores):return [[],[]],True
+ sums=[sum(p[i] for p in parts.values()) for i in (0,1)]
+ if status=='completed' and sums!=scores or status=='live' and any(a>b for a,b in zip(sums,scores)):return [[],[]],True
+ return [[str(parts[n][i]) for n in sorted(parts)] for i in (0,1)],False
+
 def basketball_board_regulation(raw,status,scores,winner,league):
  # Retained Scores24 basketball hydration explicitly labels Q1-Q4 as
  # 1..4 and the final total as FT. Only accept a complete regular game.
@@ -139,10 +168,11 @@ def normalize(m,league,sport,checked):
   elif sport in ('badminton','volleyball') and (max(scores)!=(2 if sport=='badminton' else 3) or min(scores)>=max(scores)):status='unconfirmed';winner=None
   elif winner not in (1,2) and sport=='football' and scores[0]==scores[1]:winner='draw'
   elif winner not in (1,2) or scores[winner-1]<=scores[2-winner]:status='unconfirmed';winner=None
- periods=[r for r in (m.get('resultScores',[]) if sport not in ('badminton','volleyball') else []) if str(r.get('type','')).isdigit() and re.fullmatch(r'\d+:\d+',str(r.get('value','')))];parts=[[r['value'].split(':')[i] for r in periods] for i in range(2)];name=league.get('name') or m.get('uniqueTournamentName') or 'ยังไม่ยืนยันรายการ';gender='mixed' if re.search(r'\bmixed\b|\bXD\b',name,re.I) else 'women' if re.search(r'\bwomen\b|\bfemale\b|\bW[DS]\b',name,re.I) else 'men' if re.search(r'\bmen\b|\bmale\b|\bM[DS]\b',name,re.I) else ''
+ periods=[r for r in (m.get('resultScores',[]) if sport not in ('badminton','volleyball','basketball') else []) if str(r.get('type','')).isdigit() and re.fullmatch(r'\d+:\d+',str(r.get('value','')))];parts=[[r['value'].split(':')[i] for r in periods] for i in range(2)];name=league.get('name') or m.get('uniqueTournamentName') or 'ยังไม่ยืนยันรายการ';gender='mixed' if re.search(r'\bmixed\b|\bXD\b',name,re.I) else 'women' if re.search(r'\bwomen\b|\bfemale\b|\bW[DS]\b',name,re.I) else 'men' if re.search(r'\bmen\b|\bmale\b|\bM[DS]\b',name,re.I) else ''
  period_conflict=False
  if sport=='badminton':parts,period_conflict=badminton_board_games(m.get('resultScores'),status,scores,winner)
  if sport=='volleyball':parts,period_conflict=volleyball_board_sets(m.get('resultScores'),status,scores,winner)
+ if sport=='basketball':parts,period_conflict=basketball_numbered_periods(m.get('resultScores'),status,scores)
  native=basketball_board_regulation(m.get('resultScores'),status,scores,winner,league) if sport=='basketball' else None
  extra={}
  if sport=='volleyball' and not gender:
