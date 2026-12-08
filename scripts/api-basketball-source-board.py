@@ -746,7 +746,7 @@ def verify_recovery_delta(before,after,fresh,retained,stamp,prior_stamp,blocked)
     old=before.get('matches',[]);new=after.get('matches',[])
     if len(old)!=len(new):return False
     ids=Counter(r['id'] for r in old)
-    actual=Counter();retained_actual=Counter();fresh_actual=Counter()
+    retained_actual=Counter();fresh_actual=Counter();seen_retained=set()
     retained_targets={}
     for change in retained.get('changes',[]):
         mid=change['canonicalId']
@@ -772,6 +772,10 @@ def verify_recovery_delta(before,after,fresh,retained,stamp,prior_stamp,blocked)
         if fields&{'periodScores','halfScores'}:
             final=F['final'](row);periods=F['periods'](row,final)
             if not periods or len(periods[0]) not in (4,5):return False
+            if 'periodScores' in fields:
+                previous_periods=prior.get('periodScores')
+                if previous_periods in (None,[]):previous_periods=[[],[]]
+                if not isinstance(previous_periods,list) or len(previous_periods)!=2 or not all(isinstance(x,list) and len(x)<=len(y) and all(F['points'](v)==w for v,w in zip(x,y)) for x,y in zip(previous_periods,periods)):return False
             halves=G['half_scores']('FT' if len(periods[0])==4 else 'AOT',final,periods)
             if halves is None or row.get('halfScores')!=halves:return False
         observed_retained=set()
@@ -787,9 +791,9 @@ def verify_recovery_delta(before,after,fresh,retained,stamp,prior_stamp,blocked)
                 observed_retained.add(k);retained_actual[k]+=1
             elif proof.get('recoveryMode') is None and observed==stamp:fresh_actual[k]+=1
             else:return False
-            actual[k]+=1
         if observed_retained!=set(retained_targets.get(mid,{}).get('fields',[])):return False
-    if retained.get('changedFixtures',0)!=len(retained_targets):return False
+        if observed_retained:seen_retained.add(mid)
+    if retained.get('changedFixtures',0)!=len(retained_targets) or seen_retained!=set(retained_targets):return False
     return all(fresh_actual[k]==fresh.get(k,0) and retained_actual[k]==retained.get('counts',{}).get(k,0) for k in RECOVERY_FIELDS)
 
 def publish(dist,games,day,stamp):
