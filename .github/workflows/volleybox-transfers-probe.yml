@@ -1,0 +1,37 @@
+name: Volleybox transfer API capability check
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/probe-volleybox-transfers.py'
+      - '.github/workflows/volleybox-transfers-probe.yml'
+permissions:
+  contents: read
+concurrency:
+  group: volleybox-transfers-probe
+  cancel-in-progress: false
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/probe-volleybox-transfers.py --self-test
+  capability:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check documented JSON API only
+        run: |
+          python3 scripts/probe-volleybox-transfers.py --probe > volleybox-summary.json
+          cat volleybox-summary.json
+          echo '### Volleybox transfer API capability' >> "$GITHUB_STEP_SUMMARY"
+          cat volleybox-summary.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: volleybox-capability-summary
+          path: volleybox-summary.json
+          retention-days: 7
