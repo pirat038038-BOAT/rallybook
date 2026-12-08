@@ -194,7 +194,7 @@ def merge_badminton_board(m,docs,rows_by_signature,state,sport='badminton',allow
   def present(v):
    return isinstance(v,str) and v.strip().casefold() not in ('','unknown','n/a','-','tbd','tba','none','null','ไม่ระบุ','ไม่มีข้อมูล')
   incoming,prior=stamp(m.get('checkedAt')),stamp(row.get('checkedAt'))
-  if incoming and prior and prior<=incoming and incoming>=y and present(m.get('source')) and m.get('provider')=='Scores24' and not m.get('periodScoreConflict') and not row.get('periodScoreConflict'):
+  if incoming and prior and prior<=incoming<=dt.datetime.now(dt.timezone.utc) and present(m.get('source')) and m.get('provider')=='Scores24' and not m.get('periodScoreConflict') and not row.get('periodScoreConflict'):
    proof={'provider':'Scores24','source':m['source'],'checkedAt':m['checkedAt'],'sourceMatchId':source_id,'associationBasis':'exact_native_board_identity'}
    old_proofs=row.get('fieldEvidence',{})
    if isinstance(old_proofs,dict):
@@ -207,7 +207,7 @@ def merge_badminton_board(m,docs,rows_by_signature,state,sport='badminton',allow
     # matching winner. Reverse sides only after ordered IDs were verified.
     score=m.get('score');winner=m.get('winner')
     ordinary=not any(word in str(m.get('statusDetail') or '').casefold() for word in ('retir','walkover','walk-over','withdraw','abandon','cancel','default','awarded'))
-    if m.get('status')=='completed' and ordinary and type(winner) is int and winner in (1,2) and isinstance(score,list) and len(score)==2 and all(str(v) in ('0','1','2') for v in score) and str(score[winner-1])=='2' and str(score[2-winner]) in ('0','1'):
+    if incoming>=y and m.get('status')=='completed' and ordinary and type(winner) is int and winner in (1,2) and isinstance(score,list) and len(score)==2 and all(str(v) in ('0','1','2') for v in score) and str(score[winner-1])=='2' and str(score[2-winner]) in ('0','1'):
      totals=list(map(str,score));win=winner
      parts=m.get('periodScores')
      if reverse:
