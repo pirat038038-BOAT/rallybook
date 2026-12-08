@@ -1429,6 +1429,33 @@ def doubles_source_review_queue(doc,catalogue,profile_catalog=None,ranking_names
             out['candidateMatchIds']=sorted(ids)
             out['reason']='single_review_candidate' if len(ids)==1 else 'ambiguous_review_candidates' if ids else 'no_exact_time_token_candidate'
         rows.append(out)
+    def member_cross_reference(item,proof):
+        # Enumerate every side/partner orientation, not just the first
+        # surname-compatible candidate. Even a unique assignment remains
+        # review evidence, scoped to this source fixture and kickoff.
+        short=[re.split(r'\s*[/&+]\s*',item[k]) for k in ('home','away')]
+        full=[[tokens(member['fullName']) for member in side] for side in proof]
+        assignments=[]
+        for reverse in (False,True):
+            side_order=(1,0) if reverse else (0,1)
+            for p0 in ((0,1),(1,0)):
+                for p1 in ((0,1),(1,0)):
+                    pairs=[]
+                    for i,partners in enumerate((p0,p1)):
+                        for k,p in enumerate(partners):
+                            observed=tokens(short[i][k])
+                            known=full[side_order[i]][p]
+                            if not observed or not known or not observed<=known:break
+                            pairs.append({'sourceSide':'home' if i==0 else 'away',
+                                          'sourceName':short[i][k],
+                                          'canonicalSide':'A' if side_order[i]==0 else 'B',
+                                          **proof[side_order[i]][p]})
+                        else:continue
+                        break
+                    if len(pairs)==4:assignments.append({'reversed':reverse,'members':pairs})
+        return {'status':'unique_review_assignment' if len(assignments)==1 else 'ambiguous_member_assignment' if assignments else 'no_member_assignment',
+                'assignmentCount':len(assignments),'assignment':assignments[0] if len(assignments)==1 else None,
+                'verified':False}
     # A unique candidate in one direction is not necessarily a unique
     # cross-source match. Attach exact canonical member URLs for manual
     # verification, and quarantine many-to-one candidate claims.
@@ -1448,8 +1475,10 @@ def doubles_source_review_queue(doc,catalogue,profile_catalog=None,ranking_names
             continue
         item['canonicalMemberProof']=proof
         item['sourceMemberIdentityVerified']=False
+        item['memberCrossReference']=member_cross_reference(item,proof)
     return {'batchValid':True,'basis':'Abbreviated source MD/WD rows on the report date; exact kickoff and all four participant token subsets, preserving teams. Canonical member URLs and full names are review evidence only; source member identity is unverified. Never authorizes identity or odds binding.',
-            'observations':len(rows),'byReason':dict(collections.Counter(r['reason'] for r in rows)),'rows':rows}
+            'observations':len(rows),'byReason':dict(collections.Counter(r['reason'] for r in rows)),
+            'memberCrossReferenceCounts':dict(collections.Counter(r['memberCrossReference']['status'] for r in rows if 'memberCrossReference' in r)),'rows':rows}
 
 
 def update(today, cache, daily=DAILY):
