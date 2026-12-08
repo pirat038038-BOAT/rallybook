@@ -1478,3 +1478,18 @@ for stamp in (old_stamp,future_stamp,'invalid'):
 duplicate_doc={'matches':alt_doc['matches']+[alt_fixture('te-1')]}
 assert alt_audit(duplicate_doc,{'te-1'},alt_day,now,alt_mapping)['reasonCounts']=={'unconfirmed_or_duplicate_fixture_start':1}
 print('PASS: alternate-source exact mapping diagnostics, no inferred prices, stale and duplicate guards.')
+
+# A smaller subsequent batch cannot erase recent exact source outcomes.
+roll=M['recent_winner_fixture_outcomes']
+first={'refreshMode':'hourly','attemptedThisRun':1,'lastAttemptAt':'2026-11-27T11:45:00+07:00','finishedAt':'2026-11-27T12:00:00+07:00','attemptedByDate':{audit_day:{'attempted':1,'winnerFixtureOutcomes':{'te-1':{'outcome':'source_reports_zero','category':'women-doubles','status':'scheduled','checkedAt':fresh_stamp}}}}}
+second={'refreshMode':'hourly','attemptedThisRun':1,'lastAttemptAt':'2026-11-27T12:02:00+07:00','finishedAt':'2026-11-27T12:10:00+07:00','attemptedByDate':{audit_day:{'attempted':1,'winnerFixtureOutcomes':{'te-2':{'outcome':'complete_ab','category':'men-singles','status':'scheduled','checkedAt':'2026-11-27T12:05:00+07:00'}}}}}
+first_saved={**first,'recentWinnerFixtureOutcomes':roll({},first,day)}
+rolling=roll(first_saved,second,day)
+assert set(rolling[audit_day])=={'te-1','te-2'}
+latest=M['latest_hourly_attempts_by_date'](first_saved,second,day)
+combined={'lastHourlyAttemptByFixtureDate':latest,'recentWinnerFixtureOutcomes':rolling}
+assert gap_audit({'te-1','te-2'},audit_day,now,combined)['reasonCounts']=={'source_reports_zero':1,'source_complete_archive_gap':1}
+assert latest[audit_day]['audit']['attempted']==1
+assert gap_audit({'te-1','te-2'},audit_day,now+dt.timedelta(hours=2),combined)['reasonCounts']=={'no_recent_fixture_attempt':2}
+assert roll({'recentWinnerFixtureOutcomes':rolling},{'finishedAt':'2026-11-27T14:30:00+07:00'},day)=={}
+print('PASS: rolling exact source outcomes survive partial batches, expire within an hour and preserve batch totals.')

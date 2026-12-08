@@ -161,13 +161,21 @@ def tennis_source_gap_audit(missing_ids,day,now,attempt):
  audit=batch.get('audit')
  rows=audit.get('winnerFixtureOutcomes') if isinstance(audit,dict) else None
  valid_batch=bool(start and end and start<=end<=now and (now-end).total_seconds()<=3600 and isinstance(rows,dict) and rows)
+ rolling=attempt.get('recentWinnerFixtureOutcomes',{}) if isinstance(attempt,dict) else {}
+ rolling=rolling.get(day,{}) if isinstance(rolling,dict) else {}
+ if not isinstance(rolling,dict):rolling={}
  known={'source_reports_zero','identity_rejected','complete_ab','partial_or_nonmatch_ab','advertised_but_unparsed','unconfirmed_no_quotes','rate_limited','access_denied','request_or_parse_error','conflicting_attempt'}
  for mid in sorted(missing,key=str):
   row=rows.get(mid) if valid_batch else None
+  stamp=instant(row.get('checkedAt')) if isinstance(row,dict) else None
+  if not stamp or not start<=stamp<=end or not 0<=(now-stamp).total_seconds()<=3600:row=None;stamp=None
+  saved=rolling.get(mid)
+  saved_stamp=instant(saved.get('checkedAt')) if isinstance(saved,dict) else None
+  if saved_stamp and 0<=(now-saved_stamp).total_seconds()<=3600 and (not stamp or saved_stamp>=stamp):
+   row=saved;stamp=saved_stamp
   category='unknown';reason='no_recent_fixture_attempt'
   if isinstance(row,dict):
-   stamp=instant(row.get('checkedAt'))
-   if stamp and start<=stamp<=end and (now-stamp).total_seconds()<=3600:
+   if stamp and 0<=(now-stamp).total_seconds()<=3600:
     outcome=row.get('outcome')
     if isinstance(outcome,str) and outcome in known:
      reason='source_complete_archive_gap' if outcome=='complete_ab' else outcome
@@ -189,11 +197,12 @@ def tennis_source_gap_audit(missing_ids,day,now,attempt):
   recovery_lanes.setdefault(lane,[]).append(mid)
  return {'missingMatches':len(missing),'recentBatchAvailable':valid_batch,
          'batchFinishedAt':batch.get('finishedAt') if valid_batch else None,
+         'rollingEvidenceAvailable':any(isinstance(v,dict) and instant(v.get('checkedAt')) and 0<=(now-instant(v.get('checkedAt'))).total_seconds()<=3600 for v in rolling.values()),
          'reasonCounts':counts,
          'identityRejectReasons':{k:{'matches':len(v),'matchIds':v} for k,v in sorted(identity_reasons.items())},
          'recoveryLanes':{k:{'matches':len(v),'matchIds':v} for k,v in sorted(recovery_lanes.items())},
          'byCategory':{k:{reason:{'matches':len(v),'matchIds':v} for reason,v in sorted(reasons.items())} for k,reasons in sorted(groups.items())},
-         'basis':'Current missing fresh A/B IDs matched to recent same-date hourly source attempts only; zero offers are not permanent absence and complete source results are not counted as fresh archive quotes.'}
+         'basis':'Current missing fresh A/B IDs matched to same-date exact source attempts within 60 minutes across hourly batches; zero offers are not permanent absence and complete source results are not counted as fresh archive quotes.'}
 
 def tennis_alternate_source_audit(fixture,missing_ids,day,now,mapping):
  # Read-only audit of existing MoviOdds mappings. A verified link does not
