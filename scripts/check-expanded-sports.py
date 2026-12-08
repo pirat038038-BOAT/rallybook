@@ -336,7 +336,7 @@ print('PASS: explicit Betapilive volleyball gender, conflict guards and other sp
 
 # A round is distinct from a group, tier, or season number.
 round_for=E['beta_volleyball_numbered_round']
-for label,expected in [('League - Round 12','Round 12'),('League (Round 3)','Round 3'),('League : Round 1','Round 1'),('League 2026',None),('League - Group 2',None),('League - Round 1 - Round 2',None),('League - Round 0',None),('League - Round 12 playoffs',None)]:
+for label,expected in [('League - Round 12','Round 12'),('League (Round 3)','Round 3'),('League: Round 1','Round 1'),('League (Round 3',None),('League - Round 3)',None),('League 2026',None),('League - Group 2',None),('League - Round 1 - Round 2',None),('League - Round 0',None),('League - Round 12 playoffs',None)]:
  assert round_for({'title':label},label)==expected,(label,expected)
 assert round_for({'title':'League - Round 12'},'Different league') is None
 row=E['beta_normalize'](vb,{'title':'League - Round 12'},'volleyball','stamp')
