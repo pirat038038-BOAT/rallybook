@@ -60,9 +60,17 @@ jobs:
           TENNIS_API_FREE_AUTOMATION_APPROVED: ${{ vars.TENNIS_API_FREE_AUTOMATION_APPROVED }}
         run: |
           python - <<'PY'
-          import datetime as dt, os, runpy
+          import datetime as dt, json, os, pathlib, runpy
           lifecycle = runpy.run_path('scripts/api-lifecycle.py')
-          safe, rows = lifecycle['apply'](os.environ, dt.datetime.now(dt.timezone.utc))
+          collector = runpy.run_path('scripts/tennis-rapidapi-free-collect.py')
+          now = dt.datetime.now(dt.timezone.utc)
+          safe, rows = lifecycle['apply'](os.environ, now)
+          path = pathlib.Path('data/tennis-rapidapi-free-quota.json')
+          try:
+              ledger = json.loads(path.read_text()) if path.exists() else None
+          except (OSError, ValueError):
+              ledger = {}
+          quota = collector['readiness_quota'](ledger, now)
           account = next(r for r in rows if r['id'] == 'tennis_rapidapi')
           configured = bool(os.environ.get('TENNIS_API_FREE_KEY', '').strip())
           allowed = bool(safe.get('TENNIS_API_FREE_KEY', '').strip()) and account['automaticRequestsAllowed']
@@ -77,7 +85,11 @@ jobs:
               f.write('| Check | State |\n|---|---|\n')
               for label, value in checks:
                   f.write(f"| {label} | {'YES' if value else 'NO'} |\n")
-              f.write('\nThis check does not validate the key, subscription, provider quota or data coverage. Confirm the free hard limit with the provider before enabling requests.\n')
+              f.write('\n### Local quota snapshot (not a reservation)\n\n')
+              f.write('| Item | Value |\n|---|---|\n')
+              for k in ('state', 'remaining24h', 'remainingHour', 'blockedUntil'):
+                  f.write(f"| {k} | {quota.get(k)} |\n")
+              f.write('\nThis check does not validate the key, subscription, provider quota or data coverage. A missing ledger is not proof of unused provider quota. The actual collector rechecks and reserves remotely before calling. Confirm the free hard limit with the provider before enabling requests.\n')
           PY
   private-check:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.confirm_free_request))
