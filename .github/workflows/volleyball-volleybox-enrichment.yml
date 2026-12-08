@@ -5,6 +5,8 @@ on:
       - 'scripts/volleyball_volleybox_enrichment.py'
       - 'scripts/volleyball_volleybox_standings.py'
       - 'scripts/volleyball_volleybox_prematch.py'
+      - 'scripts/volleyball_volleybox_coverage.py'
+      - 'scripts/volleyball-column-audit.py'
       - 'scripts/test-volleyball-volleybox-prematch.py'
       - 'scripts/test-volleyball-volleybox-standings.py'
       - 'scripts/volleyball_source_integration_v2.py'
