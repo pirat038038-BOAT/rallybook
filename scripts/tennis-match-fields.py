@@ -1389,6 +1389,94 @@ def column_recovery_audit(before,after,operations=None):
             'basis':'Before/after local enrichment in this run only; not the entire hourly provider refresh. Compare identical eligible IDs. Queue labels are diagnostic, not permission to fetch or proof of recovery.'}
 
 
+def recovery_monitor(before,after):
+    """Measure recovery on the same eligible IDs, including both-sided price pairs."""
+    def sets(snapshot,name):
+        col=snapshot['columns'][name]
+        eligible=set(col['eligibleMatchIds'])
+        return eligible,eligible-set(col['missingMatchIds'])
+    def compare(ea,ka,eb,kb,target=None):
+        common=ea&eb;old=ka&common;new=kb&common
+        n=len(common);before_pct=round(100*len(old)/n,2) if n else None
+        after_pct=round(100*len(new)/n,2) if n else None
+        out={'commonEligible':n,'beforeKnown':len(old),'afterKnown':len(new),
+             'beforePct':before_pct,'afterPct':after_pct,
+             'deltaPp':round(100*(len(new)-len(old))/n,2) if n else None,
+             'recovered':len(new-old),'regressed':len(old-new),
+             'stillMissing':len(common-(old|new)),
+             'newlyEligible':len(eb-ea),'noLongerEligible':len(ea-eb)}
+        if target is not None:
+            needed=(target*n+99)//100
+            out.update(targetPct=target,targetPairs=needed if n else None,
+                       beforeGap=max(0,needed-len(old)) if n else None,
+                       afterGap=max(0,needed-len(new)) if n else None)
+        return out
+    metrics={}
+    for name in before['columns']:
+        ea,ka=sets(before,name);eb,kb=sets(after,name)
+        metrics[name]=compare(ea,ka,eb,kb)
+    def prices(s):
+        ea,ka=sets(s,'priceA');eb,kb=sets(s,'priceB')
+        return ea&eb,ka&kb
+    ea,ka=prices(before);eb,kb=prices(after)
+    pair=compare(ea,ka,eb,kb,90)
+    totals={k:sum(m[k] for m in metrics.values()) for k in ('commonEligible','beforeKnown','afterKnown','recovered','regressed','stillMissing','newlyEligible','noLongerEligible')}
+    n=totals['commonEligible']
+    totals.update(beforePct=round(100*totals['beforeKnown']/n,2) if n else None,
+                  afterPct=round(100*totals['afterKnown']/n,2) if n else None,
+                  deltaPp=round(100*(totals['afterKnown']-totals['beforeKnown'])/n,2) if n else None)
+    return {'columns':metrics,'allFields':totals,'pricePair':pair,
+            'basis':'Same-run local enrichment; only common eligible IDs. A/B pair requires both sides on the same ID. Field totals count cells, not distinct matches. No inference of provider success, live prices or full refresh performance.'}
+
+
+def persistent_gap_audit(day, columns, previous, observed_at, snapshot_updated_at):
+    """Track consecutive observed gaps for the same daily fixture and field.
+
+    Reprocessing the same fixture snapshot does not increment the observation count.
+    Missing or incompatible prior state starts a new observation, not an assumed history.
+    """
+    stamp=ODDS['instant'](observed_at)
+    snapshot=ODDS['instant'](snapshot_updated_at)
+    previous=previous if isinstance(previous,dict) else {}
+    prior_stamp=ODDS['instant'](previous.get('observedAt'))
+    prior_snapshot=ODDS['instant'](previous.get('snapshotUpdatedAt'))
+    compatible=(previous.get('date')==day and stamp is not None and prior_stamp is not None
+                and stamp>=prior_stamp and snapshot is not None and prior_snapshot is not None
+                and snapshot>=prior_snapshot and isinstance(previous.get('items'),list))
+    old={}
+    if compatible:
+        for item in previous['items']:
+            if not isinstance(item,dict):continue
+            mid=item.get('matchId');field=item.get('column')
+            first=ODDS['instant'](item.get('firstObservedAt'));last=ODDS['instant'](item.get('lastObservedAt'))
+            count=item.get('observations')
+            if isinstance(mid,str) and isinstance(field,str) and type(count) is int and count>0 and first and last and first<=last<=prior_stamp:
+                old[(mid,field)]=item
+    items=[]
+    for field,metrics in sorted(columns.get('columns',{}).items()):
+        for mid in sorted(set(metrics.get('missingMatchIds',[]))):
+            prior=old.get((mid,field))
+            distinct=bool(compatible and snapshot>prior_snapshot)
+            first=prior['firstObservedAt'] if prior else observed_at
+            last=observed_at
+            count=prior['observations']+int(distinct) if prior else 1
+            items.append({'matchId':mid,'column':field,'firstObservedAt':first,'lastObservedAt':last,'observations':count})
+    current={(r['matchId'],r['column']) for r in items}
+    eligible={field:set(m.get('eligibleMatchIds',[])) for field,m in columns.get('columns',{}).items()}
+    resolved=sorted((mid,field) for mid,field in old.keys()-current if mid in eligible.get(field,set()))
+    no_longer_eligible=sorted((mid,field) for mid,field in old.keys()-current if mid not in eligible.get(field,set()))
+    repeated=[r for r in items if r['observations']>=2]
+    counts=collections.Counter(r['column'] for r in repeated)
+    items.sort(key=lambda r:(-r['observations'],r['firstObservedAt'],r['matchId'],r['column']))
+    return {'date':day,'observedAt':observed_at,'snapshotUpdatedAt':snapshot_updated_at,
+            'previousComparable':bool(compatible),'distinctSnapshot':bool(snapshot and (not compatible or snapshot>prior_snapshot)),
+            'missingFields':len(items),'repeatedFields':len(repeated),'repeatedMatches':len({r['matchId'] for r in repeated}),
+            'repeatedByColumn':dict(sorted(counts.items(),key=lambda kv:(-kv[1],kv[0]))),
+            'resolvedSincePrevious':[{'matchId':mid,'column':field} for mid,field in resolved],
+            'noLongerEligible':[{'matchId':mid,'column':field} for mid,field in no_longer_eligible],
+            'items':items,'basis':'Consecutive retained observations within the same daily fixture date, not elapsed hours or successful provider fetches. Count increments only on a newer fixture snapshot. No assumed gap during missing reports.'}
+
+
 def tournament_recovery_priority(doc, audit):
     """Rank distinct tournament groups by observed gaps, not predicted fetch success."""
     observations=collections.defaultdict(list)
@@ -1870,7 +1958,9 @@ def update(today, cache, daily=DAILY):
             if path.with_suffix('').exists():save(path.with_suffix(''),doc)
         report=quality(doc)
         report['providerEvidenceAudit']=provider_evidence_audit(doc,reviewed)
-        report['columnRecoveryAudit']=column_recovery_audit(before_columns,daily_column_coverage(doc,include_eligible_ids=True),counts)
+        after_columns=daily_column_coverage(doc,include_eligible_ids=True)
+        report['columnRecoveryAudit']=column_recovery_audit(before_columns,after_columns,counts)
+        report['recoveryMonitor']=recovery_monitor(before_columns,after_columns)
         report['tournamentRecoveryPriority']=tournament_recovery_priority(doc,report['columnRecoveryAudit'])
         report['matchRankGapAudit']=match_rank_gap_audit(doc,daily/'rankings',today)
         report['matchRankProfileQueue']=match_rank_profile_queue(report['matchRankGapAudit'])
@@ -1887,7 +1977,14 @@ def update(today, cache, daily=DAILY):
             report['catalogueIdentityAudit']['byReason']={}
         destination=daily/'quality'
         destination.mkdir(exist_ok=True)
-        save(destination/(day+'.json'),report)
+        quality_path=destination/(day+'.json')
+        try:
+            previous_report=json.loads(quality_path.read_bytes())
+            previous_gaps=previous_report.get('persistentGapAudit') if isinstance(previous_report,dict) else None
+        except (OSError,ValueError):
+            previous_gaps=None
+        report['persistentGapAudit']=persistent_gap_audit(day,after_columns,previous_gaps,dt.datetime.now(TZ).isoformat(),doc.get('updatedAt'))
+        save(quality_path,report)
         if offset==0:
             report['generatedAt']=dt.datetime.now(TZ).isoformat()
             index=json.loads((daily/'index.json').read_bytes())
