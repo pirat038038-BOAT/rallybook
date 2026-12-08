@@ -27,6 +27,6 @@ jobs:
       - name: Run offline football V8 tests
         run: |
           set -eu
-          for test in gap-audit recovery-queue recovery-preview fallback-plan source-health standings-gap-jobs; do
+          for test in gap-audit recovery-queue recovery-preview fallback-plan source-health standings-gap-jobs half-retention; do
             python "scripts/check-football-$test.py" -v
           done
