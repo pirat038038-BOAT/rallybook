@@ -255,6 +255,8 @@ def column_gaps(rows,generated_at):
  ('tournamentCalendarId',rows,lambda r:calendar_text(r,'id'),['Badminton API calendar']),
  ('hostCountryCode',rows,lambda r:calendar_text(r,'hostCountryCode'),['Badminton API calendar']),
  ('hostCity',rows,lambda r:calendar_text(r,'city'),['Badminton API calendar']),
+ ('tournamentLevel',rows,lambda r:calendar_text(r,'level'),['Badminton API calendar']),
+ ('tournamentSeries',rows,lambda r:calendar_text(r,'series'),['Badminton API calendar']),
  ('venue',rows,lambda r:calendar_text(r,'venue'),['Badminton API calendar']),
  ('prizeMoneyAmount',rows,lambda r:prize(r),['Badminton API calendar']),
  ('prizeMoneyWithCurrency',rows,lambda r:prize(r,True),['Badminton API calendar']),
