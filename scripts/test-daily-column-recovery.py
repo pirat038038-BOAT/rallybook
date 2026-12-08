@@ -40,6 +40,23 @@ class Tests(unittest.TestCase):
         self.assertEqual([k for k,_ in M['ordered_jobs'](jobs,scores,state,current)],[a['tableKey'],c['tableKey'],b['tableKey']])
         self.assertEqual(M['ordered_jobs'](jobs,scores,state)[0][0],b['tableKey'])
         self.assertEqual(M['volleyball_today_priority']({},day),{})
+    def test_volleyball_completed_current_table_demand(self):
+        today=dt.date(2026,12,8);day=today.isoformat()
+        key='Scores24|volleyball|example-league'
+        ctx={'provider':'Scores24','leagueSlug':'example-league','tableKey':key,'teamIds':['1','2']}
+        row={'id':'scores24-volleyball-1','status':'completed','date':day,'start':'2026-12-08T10:00:00Z','sourceContexts':[ctx,ctx]}
+        def priority(rows):
+            return M['volleyball_today_priority']({('volleyball',day):(None,{'matches':rows})},today)
+        self.assertEqual(priority([row]),{key:8})
+        side={'rank':2,'points':0,'wins':0,'losses':0}
+        self.assertEqual(priority([dict(row,standings=[side,None])]),{key:4})
+        self.assertEqual(priority([dict(row,standings=[side,side])]),{})
+        self.assertEqual(priority([row,row]),{})
+        for patch in ({'date':'2026-12-09'},{'start':'2026-12-08T20:00:00Z'},{'start':'invalid'},{'id':None},{'sourceConflicts':True},{'kickoffConfirmed':False},{'status':'cancelled'},{'sourceContexts':[dict(ctx,teamIds=['1','1'])]}):
+            self.assertEqual(priority([dict(row,**patch)]),{},patch)
+        job=(key,dict(ctx,sport='volleyball'))
+        other=('Scores24|volleyball|other',dict(ctx,sport='volleyball',leagueSlug='other'))
+        self.assertEqual(M['ordered_jobs']([other,job],{other[0]:99}, {},volleyball_today=priority([row]))[0],job)
     def test_basketball_today_exact_priority(self):
         today=dt.date(2026,12,8)
         a={'provider':'Scores24','leagueSlug':'today-league','tableKey':'Scores24|basketball|today-league','teamIds':['1','2']}
