@@ -85,6 +85,15 @@ def age(v,now):
     except (ValueError,TypeError):return None
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):return None
+def fixture_round(m):
+    # Only explicit competition stage and matchday; never infer from date or rank.
+    stage=m.get('stage')
+    rounds={'ROUND_OF_32':'Round of 32','LAST_16':'Round of 16','QUARTER_FINALS':'Quarter-finals','SEMI_FINALS':'Semi-finals','FINAL':'Final','THIRD_PLACE':'Third-place play-off'}
+    if isinstance(stage,str) and stage in rounds:return rounds[stage]
+    prefix={'REGULAR_SEASON':'Matchweek','LEAGUE_STAGE':'League stage matchday','GROUP_STAGE':'Group stage matchday'}.get(stage) if isinstance(stage,str) else None
+    matchday=m.get('matchday')
+    return f'{prefix} {matchday}' if prefix and integer(matchday,1,100) else None
+
 def normalize_matches(payload,today,stamp):
     if not isinstance(payload,dict) or not isinstance(payload.get('matches'),list):return None
     rows=[];seen=set();ids=collections.Counter(m.get('id') for m in payload['matches'] if isinstance(m,dict) and type(m.get('id')) is int)
@@ -107,7 +116,7 @@ def normalize_matches(payload,today,stamp):
         pair=[score.get('home'),score.get('away')] if status=='FINISHED' else [None,None]
         if not all(integer(x,0,100) for x in pair):pair=[None,None]
         seen.add(mid)
-        rows.append({'sourceMatchId':mid,'date':local.date().isoformat(),'time':local.strftime('%H:%M'),'start':kick.isoformat(),'competition':c['name'],'competitionCode':code,'a':home['name'],'b':away['name'],'status':status,'score':pair,'source':'https://www.football-data.org/','checkedAt':stamp})
+        rows.append({'sourceMatchId':mid,'date':local.date().isoformat(),'time':local.strftime('%H:%M'),'start':kick.isoformat(),'competition':c['name'],'competitionCode':code,'round':fixture_round(m),'a':home['name'],'b':away['name'],'status':status,'score':pair,'source':'https://www.football-data.org/','checkedAt':stamp})
     return rows
 
 def refresh_match_feed(token,state,now,today):
