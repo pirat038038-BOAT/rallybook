@@ -158,6 +158,26 @@ def beta_basketball_period_evidence(observations):
          'noCandidateRows':len(observations)-candidate_rows,'candidateFieldShapes':counts,
          'status':'schema_review_only' if candidate_rows else 'no_candidate_observed' if observations else 'no_completed_observations','verifiedQuarterRows':0}
 
+# Only aggregate presence of fixed candidate labels; do not interpret unknown
+# schemas as regulation scores or persist raw provider payloads.
+BETA_VOLLEYBALL_PERIOD_CANDIDATES=('periods','periodScores','sets','setScores','scoresBySet','scoresByPeriod','scoreSets','homeScores','awayScores','scoreHomeSets','scoreAwaySets','scoreHomeBySet','scoreAwayBySet','statistics')
+
+def beta_volleyball_period_evidence(observations):
+ counts={};candidate_rows=0
+ for game in observations.values():
+  seen=False
+  for key in BETA_VOLLEYBALL_PERIOD_CANDIDATES:
+   if key not in game or game[key] is None:continue
+   v=game[key]
+   if isinstance(v,(list,dict,str)) and not v:continue
+   shape='list' if isinstance(v,list) else 'object' if isinstance(v,dict) else 'string' if isinstance(v,str) else 'number' if type(v) in (int,float) else 'other'
+   shapes=counts.setdefault(key,{})
+   shapes[shape]=shapes.get(shape,0)+1;seen=True
+  candidate_rows+=int(seen)
+ return {'scope':'accepted_completed_board_rows','completedRows':len(observations),'candidateRows':candidate_rows,
+         'noCandidateRows':len(observations)-candidate_rows,'candidateFieldShapes':counts,
+         'status':'schema_review_only' if candidate_rows else 'no_candidate_observed' if observations else 'no_completed_observations','verifiedSetRows':0}
+
 def beta_fetch(sport,day,deadline=None,previous=None):
  base=BETA+'/'+sport+'/'+day;body,checked=request(base);first=beta_extract(body,sport,day);pages=int(first['pageCount']);loaded={1:(first,checked)};failures=[]
  if pages>100:raise ValueError('Unexpected pagination bound')
@@ -179,7 +199,7 @@ def beta_fetch(sport,day,deadline=None,previous=None):
  else:
   with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
    for result in pool.map(next_page,range(2,pages+1)):accept_page(result)
- rows={};rejected=[];page_proofs=[];conflicts=set();basketball_observations={}
+ rows={};rejected=[];page_proofs=[];conflicts=set();basketball_observations={};volleyball_observations={}
  for page,(data,stamp) in sorted(loaded.items()):
   page_proofs.append({'page':page,'startIndex':data.get('startIndex'),'checkedAt':stamp})
   for group in data['stages']:
@@ -191,13 +211,16 @@ def beta_fetch(sport,day,deadline=None,previous=None):
       if ident in rows:
        prior=rows[ident]
        if {k:v for k,v in prior.items() if k!='checkedAt'}!={k:v for k,v in row.items() if k!='checkedAt'}:
-        rows.pop(ident);basketball_observations.pop(ident,None);conflicts.add(ident);raise ValueError('Conflicting '+sport+' source ID')
+        rows.pop(ident);basketball_observations.pop(ident,None);volleyball_observations.pop(ident,None);conflicts.add(ident);raise ValueError('Conflicting '+sport+' source ID')
        # Keep the newer observation of identical content, never restamp it.
        if prior['checkedAt']>=row['checkedAt']:continue
      rows[ident]=row
      if sport=='basketball':
       if row['status']=='completed':basketball_observations[ident]=game
       else:basketball_observations.pop(ident,None)
+     if sport=='volleyball':
+      if row['status']=='completed':volleyball_observations[ident]=game
+      else:volleyball_observations.pop(ident,None)
     except (KeyError,TypeError,ValueError,AttributeError,OverflowError,OSError) as e:
      if sport not in ('badminton','volleyball','basketball') and isinstance(e,(AttributeError,OverflowError,OSError)):raise
      rejected.append({'id':str(game.get('id')) if isinstance(game,dict) else '', 'error':str(e)})
@@ -224,5 +247,6 @@ def beta_fetch(sport,day,deadline=None,previous=None):
   report['pageCoveragePolicy']='loaded_pages_not_worldwide_fixture_coverage'
   report['followupPageOrder']=order
  if sport=='basketball':report['periodEvidence']=beta_basketball_period_evidence(basketball_observations)
+ if sport=='volleyball':report['periodEvidence']=beta_volleyball_period_evidence(volleyball_observations)
  if sport in ('volleyball','basketball'):report['conflictingSourceIds']=len(conflicts)
  return list(rows.values()),report
