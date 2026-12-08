@@ -1174,7 +1174,7 @@ def football_provider_match_evidence(previous,catalog,stamp):
  # stale evidence, but reappearing IDs with changed evidence replace them.
  current={};counts=Counter(e.get('sourceMatchId') for e in catalog if isinstance(e,dict) and isinstance(e.get('sourceMatchId'),str))
  for e in catalog:
-  if not isinstance(e,dict) or counts[e.get('sourceMatchId')]!=1:continue
+  if not isinstance(e,dict) or not isinstance(e.get('sourceMatchId'),str) or counts[e['sourceMatchId']]!=1 or e.get('state')!='review_only':continue
   item=clean(e,stamp)
   if item:current[item['sourceMatchId']]=item
  prior=previous.get('providerMatchEvidence',{}) if isinstance(previous,dict) else {}
