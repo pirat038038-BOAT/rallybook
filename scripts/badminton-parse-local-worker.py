@@ -34,15 +34,28 @@ def guarded_probe(db, operation, key, year=None, now=None, calendar=None, rankin
         return dict(report,status='ledger_unavailable')
     report['budget']=budget
     if not budget['allowed']:
-        return dict(report,status='budget_blocked')
+        return dict(report,status='provider_hold' if budget['reason']=='provider_hold' else 'budget_blocked')
     # Reserve before I/O and never refund: even a failed transport might bill.
     try:
         result=(calendar or C['probe'])(key,year) if operation=='calendar' else (ranking or R['probe'])(key)
     except (OSError,ValueError,TypeError):
-        return dict(report,status='request_failed',requestsAttempted=1)
+        result=dict(status='request_failed',requestsAttempted=1)
     report['diagnostic']=result
     report['requestsAttempted']=result['requestsAttempted']
     report['status']=result['status']
+    status=result['status']
+    reason=None
+    if status in ('authentication_failed','access_denied','rate_or_quota_limited'):
+        reason=status
+    elif status in ('request_failed','connection_or_json_failed') or (
+            status=='http_error' and type(result.get('httpStatus')) is int and 500<=result['httpStatus']<=599):
+        reason='transient_failure'
+    if reason:
+        try:
+            report['providerHold']=B['record_failure'](db,reason,now)
+        except (OSError,ValueError,sqlite3.Error):
+            report['holdPersistenceFailed']=True
+            report['status']='ledger_unavailable'
     return report
 
 def recovery_plan(report):
@@ -50,6 +63,9 @@ def recovery_plan(report):
     status=report['status']
     if status in ('preview_ok','candidate_shape_observed'):
         return dict(action='no_retry_needed', earliestRetryUTC=None)
+    if status=='provider_hold':
+        hold=report.get('budget',{}).get('providerHold') or {}
+        return dict(action='review_provider_hold',earliestRetryUTC=hold.get('untilUTC'))
     if status=='budget_blocked':
         return dict(action='check_local_budget',earliestRetryUTC=None)
     if status in ('authentication_failed','access_denied','missing_credential'):
@@ -95,6 +111,7 @@ def main():
     p.add_argument('--db',required=True)
     p.add_argument('--initialize',action='store_true')
     p.add_argument('--status',action='store_true',help='Read local quota without an API request')
+    p.add_argument('--clear-provider-hold',action='store_true',help='Clear only after verifying provider access or balance')
     p.add_argument('--operation',choices=('calendar','ranking'))
     p.add_argument('--year',type=int)
     p.add_argument('--report')
@@ -102,6 +119,12 @@ def main():
     a=p.parse_args()
     try:
         db=private_path(a.db)
+        if a.clear_provider_hold:
+            if a.status or a.initialize or a.live or a.operation or a.year is not None or a.report:
+                p.error('clear-provider-hold must be a separate operator action')
+            B['clear_provider_hold'](db)
+            print('Provider hold cleared; reservations retained')
+            return 0
         if a.status:
             if a.initialize or a.live or a.operation or a.year is not None or a.report:
                 p.error('status must be separate from initialization and live operations')
@@ -142,11 +165,23 @@ def self_test():
         assert B['inspect_budget'](db,now)['remainingBudget']==160
         assert guarded_probe(db,'ranking','',now=now,ranking=mock)['status']=='missing_credential'
         assert guarded_probe(db,'calendar','secret',year=None,now=now)['status']=='invalid_year'
-        for _ in range(4):
-            r=guarded_probe(db,'ranking','secret',now=now,ranking=mock)
-            assert r['status']=='rate_or_quota_limited'
+        first=guarded_probe(db,'ranking','secret',now=now,ranking=mock)
+        assert first['status']=='rate_or_quota_limited' and first['providerHold']['untilUTC'] is None
+        blocked=guarded_probe(db,'ranking','secret',now=now,ranking=mock)
+        assert blocked['status']=='provider_hold' and blocked['requestsAttempted']==0 and len(calls)==1
+        assert recovery_plan(blocked)['action']=='review_provider_hold'
+        B['initialize'](db)
+        assert B['inspect_budget'](db,now)['providerHold']['reason']=='rate_or_quota_limited'
+        B['clear_provider_hold'](db)
+        assert B['inspect_budget'](db,now)['estimatedReservedCredits']==2
+        def ok(key):
+            calls.append(1)
+            return {'status':'candidate_shape_observed','requestsAttempted':1}
+        for _ in range(3):
+            r=guarded_probe(db,'ranking','secret',now=now,ranking=ok)
+            assert r['status']=='candidate_shape_observed'
         assert r['budget']['estimatedReservedCredits']==8
-        r=guarded_probe(db,'ranking','secret',now=now,ranking=mock)
+        r=guarded_probe(db,'ranking','secret',now=now,ranking=ok)
         assert r['status']=='budget_blocked' and r['requestsAttempted']==0 and len(calls)==4
         assert recovery_plan(r)['action']=='check_local_budget'
         assert recovery_plan(dict(r,status='rate_or_quota_limited'))['earliestRetryUTC'] is None
