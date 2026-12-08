@@ -20,7 +20,8 @@ def instant(v):
 def key(r):
     if r.get('kickoffConfirmed') is False:return None
     start=instant(r.get('start'))
-    names=sorted(identity(r.get(k)) for k in ('a','b'))
+    names=[identity(r.get(k)) for k in ('a','b')]
+    if any(n in {'tbd','tba','unknown','tobedetermined','tobeannounced','tbdhome','tbdaway','tbahome','tbaaway'} for n in names):return None
     league=identity(r.get('competition'))
     if not start or not all(names) or names[0]==names[1] or not league or r.get('date')!=start.astimezone(TZ).date().isoformat():return None
     return (start,league,*names)
@@ -28,7 +29,7 @@ def eligible(r):
     return isinstance(r.get('id'),str) and '-football-' in r['id'] and r.get('provider') in PROVIDERS and not r.get('sourceConflicts') and key(r) is not None
 def field_value(r,k):
     v=r.get(k)
-    if not isinstance(v,str) or not v.strip():return None
+    if not isinstance(v,str) or not v.strip() or v.strip().casefold() in {'unknown','tbd','tba','none','null','n/a','-','—','ไม่ระบุ','ไม่มีข้อมูล','ยังไม่ยืนยันรายการ'}:return None
     if k=='time' and v!=instant(r['start']).astimezone(TZ).strftime('%H:%M'):return None
     if k=='gender' and v not in ('men','women','mixed'):return None
     if k=='discipline' and v!='teams':return None
@@ -59,8 +60,9 @@ def recover(rows):
     # The immutable originals prevent a recovered field from being treated as
     # independent confirmation by another provider during the same pass.
     groups=collections.defaultdict(list)
+    ids=collections.Counter(r['id'] for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str))
     for i,r in enumerate(rows):
-        if eligible(r):groups[key(r)].append((i,copy.deepcopy(r)))
+        if isinstance(r,dict) and eligible(r) and ids[r['id']]==1 and not pending_espn_fixture(r):groups[key(r)].append((i,copy.deepcopy(r)))
     stats=collections.Counter()
     for group in groups.values():
         providers=collections.Counter(r['provider'] for _,r in group)
