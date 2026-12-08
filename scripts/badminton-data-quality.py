@@ -445,6 +445,45 @@ def coverage_trend(report,previous=None):
  add(report['generatedAt'],current)
  return [v[1] for _,v in sorted(history.items())][-168:]
 
+def daily_rank_coverage(rows,rank_days,today):
+ # Match the exact daily display binding, not the canonical history rank.
+ # Exclude duplicate/conflicting fixture IDs rather than counting twice.
+ # Supplemental-only odds rows are outside this daily projection input.
+ fields=('provider','aId','bId','start','gender','discipline')
+ groups=collections.defaultdict(list)
+ for row in rows:
+  if isinstance(row,dict) and isinstance(row.get('id'),str) and row['id']:
+   groups[row['id']].append(row)
+ days=collections.defaultdict(lambda:collections.Counter())
+ for observations in groups.values():
+  row=observations[0];day=row.get('date')
+  try:
+   if dt.date.fromisoformat(day).isoformat()!=day:continue
+  except (ValueError,TypeError):continue
+  binding={k:row.get(k) for k in fields}
+  if any(other.get('date')!=day or any(other.get(k)!=binding[k] for k in fields) for other in observations):
+   # The conflicting identity cannot be assigned to a unique date.
+   for d in {x.get('date') for x in observations if isinstance(x.get('date'),str)}:
+    try:
+     if dt.date.fromisoformat(d).isoformat()==d:days[d]['conflictingIds']+=1
+    except ValueError:pass
+   continue
+  if any(x.get('supplemental') for x in observations):continue
+  counts=days[day];counts['eligible']+=1
+  entry=rank_days.get(day,{}).get(row['id'])
+  ranks=entry.get('ranks') if isinstance(entry,dict) and entry.get('binding')==binding and not any(x.get('sourceConflicts') for x in observations) else None
+  valid=[]
+  for q in ranks if isinstance(ranks,list) and len(ranks)==2 else [None,None]:
+   try:
+    age=(dt.date.fromisoformat(day)-dt.date.fromisoformat(q['publishedDate'])).days
+    ok=1<=age<=14 and q['publishedDate']<=today and type(q['rank']) is int and 1<=q['rank']<=9007199254740991 and type(q['points']) is int and 0<=q['points']<=9007199254740991 and isinstance(q['source'],str) and q['source'].startswith('https://')
+   except (KeyError,TypeError,ValueError):ok=False
+   valid.append(ok)
+  counts['rankA']+=int(valid[0]);counts['rankB']+=int(valid[1]);counts['both']+=int(all(valid))
+ def summary(c):
+  return {k:c[k] for k in ('eligible','rankA','rankB','both','conflictingIds')}|{'pointsA':c['rankA'],'pointsB':c['rankB']}
+ return {'basis':'exact_daily_rank_projection','days':{d:summary(c) for d,c in sorted(days.items())},'today':summary(days.get(today,collections.Counter()))}
+
 def build(matches,daily_ids,lookup,today,generated_at,raw_daily=()):
  daily_canonical={lookup[i]for i in daily_ids if i in lookup}
  daily=[r for r in matches if r['id']in daily_canonical]
