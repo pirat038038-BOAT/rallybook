@@ -69,7 +69,28 @@ def record_restriction(ledger,code,header,now):
         con.commit()
     finally:con.close()
 
-def reserve(ledger,now):
+OUTCOMES={'private_capture_complete','unexpected_response','unexpected_content_type','response_too_large',
+          'access_or_rate_limited','http_error','request_failed','no_usable_capture','capture_or_archive_failed'}
+
+def attempt_table(con):
+    con.execute("""CREATE TABLE IF NOT EXISTS bstats_attempt_history (
+        started_at TEXT PRIMARY KEY, kind TEXT NOT NULL, finished_at TEXT,
+        outcome TEXT NOT NULL, http_status INTEGER, inserted INTEGER NOT NULL)""")
+
+def finish_attempt(ledger,started,finished,report):
+    if report['status'] not in OUTCOMES or finished<started:
+        raise ValueError('invalid_attempt_outcome')
+    con=sqlite3.connect(ledger,timeout=10,isolation_level=None)
+    try:
+        con.execute('BEGIN IMMEDIATE')
+        cur=con.execute("""UPDATE bstats_attempt_history SET finished_at=?,outcome=?,http_status=?,inserted=?
+            WHERE started_at=? AND outcome='pending'""",
+            (finished.isoformat(),report['status'],report.get('httpStatus'),report['inserted'],started.isoformat()))
+        if cur.rowcount!=1:raise ValueError('missing_pending_attempt')
+        con.commit()
+    finally:con.close()
+
+def reserve(ledger,now,kind=None):
     con=sqlite3.connect(ledger,timeout=10,isolation_level=None)
     try:
         con.execute('BEGIN IMMEDIATE')
@@ -83,6 +104,11 @@ def reserve(ledger,now):
             if until.tzinfo is None:raise ValueError('invalid_guard_clock')
             if now<until:
                 con.rollback();return 'provider_cooldown'
+        attempt_table(con)
+        if con.execute("SELECT 1 FROM bstats_attempt_history WHERE outcome='pending' LIMIT 1").fetchone():
+            con.rollback();return 'attempt_review_required'
+        if kind is not None and kind not in ('ranking','tournaments','matches'):
+            raise ValueError('invalid_attempt_kind')
         old=con.execute('SELECT last_attempt FROM bstats_request_guard WHERE id=1').fetchone()
         if old:
             previous=dt.datetime.fromisoformat(old[0])
@@ -90,6 +116,8 @@ def reserve(ledger,now):
             if now-previous<INTERVAL:
                 con.rollback();return 'not_due'
         con.execute('INSERT OR REPLACE INTO bstats_request_guard VALUES(1,?)',(now.isoformat(),))
+        if kind is not None:
+            con.execute("INSERT INTO bstats_attempt_history VALUES(?,?,NULL,'pending',NULL,0)",(now.isoformat(),kind))
         con.commit()
         return 'reserved'
     finally:con.close()
@@ -107,37 +135,46 @@ def collect(db,ledger,kind,*,tournament=None,live=False,permission_confirmed=Fal
     db,ledger=map(P['private_path'],(db,ledger))
     if db==ledger or (db.exists() and ledger.exists() and db.samefile(ledger)) or not db.parent.is_dir() or not ledger.parent.is_dir():
         raise ValueError('distinct_private_paths_required')
-    reservation=reserve(ledger,now)
+    reservation=reserve(ledger,now,kind)
     if reservation!='reserved':return dict(report,status=reservation)
     report['requestsAttempted']=1
+    def done(status,**fields):
+        result=dict(report,status=status,**fields)
+        if status=='guard_write_failed':
+            return dict(result,outcomeRecorded=False)
+        try:
+            finish_attempt(ledger,now,now if fixed_clock else dt.datetime.now(UTC),result)
+        except (OSError,ValueError,sqlite3.Error):
+            return dict(result,status='attempt_outcome_write_failed',outcomeRecorded=False)
+        return dict(result,outcomeRecorded=True)
     request=urllib.request.Request(url,headers={'User-Agent':'Rallybook-Authorized-Private-Research/1.0','Accept':'text/html'})
     opener=opener or urllib.request.build_opener(NoRedirect()).open
     try:
         with opener(request,timeout=25) as response:
-            if response.geturl()!=url or response.status!=200:return dict(report,status='unexpected_response')
-            if response.headers.get_content_type()!='text/html':return dict(report,status='unexpected_content_type')
+            if response.geturl()!=url or response.status!=200:return done('unexpected_response')
+            if response.headers.get_content_type()!='text/html':return done('unexpected_content_type')
             raw=response.read(P['LIMIT']+1)
-            if len(raw)>P['LIMIT']:return dict(report,status='response_too_large')
+            if len(raw)>P['LIMIT']:return done('response_too_large')
     except urllib.error.HTTPError as exc:
         retry=exc.headers.get('Retry-After') if exc.headers is not None else None
         if exc.code in (401,403,429) or (exc.code==503 and retry is not None):
             try:
                 record_restriction(ledger,exc.code,retry,now if fixed_clock else dt.datetime.now(UTC))
             except (OSError,ValueError,sqlite3.Error):
-                return dict(report,status='guard_write_failed',httpStatus=exc.code)
-            return dict(report,status='access_or_rate_limited',httpStatus=exc.code)
-        return dict(report,status='http_error',httpStatus=exc.code)
+                return done('guard_write_failed',httpStatus=exc.code)
+            return done('access_or_rate_limited',httpStatus=exc.code)
+        return done('http_error',httpStatus=exc.code)
     except (OSError,ValueError):
-        return dict(report,status='request_failed')
+        return done('request_failed')
     try:
         # Timestamp reflects actual capture completion, never publication time.
         observed=now if fixed_clock else dt.datetime.now(UTC)
         saved=H['ingest'](db,raw.decode('utf-8-sig'),kind,url,observed,observed)
         report.update(inserted=saved['inserted'],archiveStatus=saved['status'],
                       candidateRows=saved['candidateRows'],rejectedRows=saved['rejectedRows'])
-        return dict(report,status='private_capture_complete' if saved['status'] in ('staged_private_candidates','already_staged') else 'no_usable_capture')
+        return done('private_capture_complete' if saved['status'] in ('staged_private_candidates','already_staged') else 'no_usable_capture')
     except (OSError,ValueError,TypeError,KeyError,sqlite3.Error):
-        return dict(report,status='capture_or_archive_failed')
+        return done('capture_or_archive_failed')
 
 def self_test():
     from email.message import Message
@@ -200,6 +237,19 @@ def self_test():
         assert collect(db,ledger,'ranking',live=True,permission_confirmed=True,now=now,opener=retry_after)['status']=='access_or_rate_limited'
         assert collect(db,ledger,'ranking',live=True,permission_confirmed=True,now=now+dt.timedelta(hours=7),opener=fake)['status']=='provider_cooldown'
         assert collect(db,ledger,'ranking',live=True,permission_confirmed=True,now=now+dt.timedelta(hours=8),opener=fake)['status']=='private_capture_complete'
+    with tempfile.TemporaryDirectory() as td:
+        db=pathlib.Path(td)/'archive.sqlite';ledger=pathlib.Path(td)/'guard.sqlite'
+        r=collect(db,ledger,'ranking',live=True,permission_confirmed=True,now=now,opener=fake)
+        assert r['outcomeRecorded'] and r['inserted']==1
+        with sqlite3.connect(ledger) as con:
+            assert con.execute('SELECT kind,outcome,inserted FROM bstats_attempt_history').fetchall()==[('ranking','private_capture_complete',1)]
+        later=now+INTERVAL
+        assert reserve(ledger,later,'matches')=='reserved'
+        n=len(calls)
+        r=collect(db,ledger,'ranking',live=True,permission_confirmed=True,now=later+dt.timedelta(days=30),opener=fake)
+        assert r['status']=='attempt_review_required' and r['requestsAttempted']==0 and len(calls)==n
+        with sqlite3.connect(ledger) as con:
+            assert con.execute("SELECT COUNT(*) FROM bstats_attempt_history WHERE outcome='pending'").fetchone()[0]==1
     print('PASS: explicit permission, one request, durable interval, private archive retention, redirect rejection')
 
 def main():
