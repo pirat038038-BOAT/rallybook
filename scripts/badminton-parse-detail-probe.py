@@ -61,7 +61,7 @@ def summarize(payload):
                 fieldPresenceCounts=counts,disciplineContainerCounts=disciplines,
                 schemaConfirmed=False,verifiedMatchCount=None,coveragePct=None)
 
-def probe(key,operation,code,date='',opener=None):
+def probe(key,operation,code,date='',opener=None,*,private_sink=None):
     report=dict(operation=operation,requestsAttempted=0,maximumCredits=1,
                 publicationEnabled=False,automaticRequestsEnabled=False)
     try:
@@ -80,12 +80,16 @@ def probe(key,operation,code,date='',opener=None):
             raw=response.read(C['MAX_BYTES']+1)
             if len(raw)>C['MAX_BYTES']:
                 return dict(report,status='response_too_large')
-            shape=summarize(json.loads(raw))
+            payload=json.loads(raw)
+            shape=summarize(payload)
     except urllib.error.HTTPError as exc:
         return dict(report,status={401:'authentication_failed',403:'access_denied',429:'rate_or_quota_limited'}.get(exc.code,'http_error'),httpStatus=exc.code)
     except (OSError,ValueError,TypeError,RecursionError):
         return dict(report,status='response_or_connection_failed')
-    return dict(report,status='candidate_shape_observed' if shape['matchCandidateNodes'] or shape['drawCandidateNodes'] else 'no_candidate_nodes',detailShape=shape)
+    report=dict(report,status='candidate_shape_observed' if shape['matchCandidateNodes'] or shape['drawCandidateNodes'] else 'no_candidate_nodes',detailShape=shape)
+    if private_sink is not None and operation=='matches' and shape['matchCandidateNodes']:
+        private_sink(payload,str(uuid.UUID(code)).upper(),date,dt.datetime.now(dt.timezone.utc))
+    return report
 
 def self_test():
     code='00000000-0000-4000-8000-000000000001'
@@ -109,6 +113,12 @@ def self_test():
     def blocked(req,timeout):
         raise urllib.error.HTTPError(req.full_url,429,'private',{},None)
     assert probe('synthetic-secret','bracket',code,opener=blocked)['status']=='rate_or_quota_limited'
+    received=[]
+    r=probe('synthetic-secret','matches',code,'2025-08-31',mock,private_sink=lambda *args:received.append(args))
+    assert len(received)==1 and received[0][:3]==(payload,code.upper(),'2025-08-31')
+    assert 'Synthetic A' not in json.dumps(r)
+    probe('synthetic-secret','draws',code,opener=mock,private_sink=lambda *args:received.append(args))
+    assert len(received)==1
     print('PASS: bounded draw/match/bracket preview, no raw values or live requests')
 
 def main():
