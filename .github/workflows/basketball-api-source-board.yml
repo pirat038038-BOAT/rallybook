@@ -5,6 +5,7 @@ on:
       - 'scripts/api-basketball-source-board.py'
       - 'scripts/report-basketball-recovery-health.py'
       - 'scripts/backfill-basketball-retained-results.py'
+      - 'scripts/audit-basketball-canonical-coverage.py'
       - 'scripts/refresh-sports-daily.py'
       - 'scripts/check-basketball-espn-coverage.py'
       - 'scripts/api-sports-extra-import.py'
@@ -43,6 +44,8 @@ jobs:
           node-version: '22'
       - run: python scripts/check-basketball-espn-coverage.py
       - run: python scripts/check-api-basketball-source-board.py
+      - name: Report retained canonical basketball coverage (read-only)
+        run: python scripts/audit-basketball-canonical-coverage.py
       - run: python scripts/check-api-basketball-scoped-matching.py
       - run: python scripts/check-api-basketball-ncaa-review.py
       - run: python scripts/review-api-basketball-ncaa.py
