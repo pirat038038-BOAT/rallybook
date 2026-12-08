@@ -1,6 +1,6 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const elements={'section-select':{value:'history'},'daily-range':{textContent:''}};
-const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={verifiedStatus,linkPlayer,age,rank,filterRows,levelMatches,dailyLevel,dailyLevelSummary,tournamentGroups,tournamentListHTML,tournamentSearch,tournamentTotals,tournamentSelection,unpack,refreshDailyAssets,supplementalTennisRow,supplementalTennisCells,table};window.addEventListener('rallybook:view'");
+const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={levelTournamentDetails,levelTournamentDetailsHTML,renderLevelSummary,verifiedStatus,linkPlayer,age,rank,filterRows,levelMatches,dailyLevel,dailyLevelSummary,tournamentGroups,tournamentListHTML,tournamentSearch,tournamentTotals,tournamentSelection,unpack,refreshDailyAssets,supplementalTennisRow,supplementalTennisCells,table};window.addEventListener('rallybook:view'");
 const context={window:{addEventListener(){}},document:{hidden:false,getElementById:id=>elements[id]},location:{search:''},URLSearchParams,Intl,Date,Response,Blob,TextDecoder,Uint8Array,DecompressionStream,setInterval(){},RallybookPlayerLinks:{resolve:(g,y,id)=>id===42?{id}:null},fetch:async()=>{throw Error('offline')}};
 vm.createContext(context);vm.runInContext(source,context);
 const api=context.window.dailyTest;
@@ -130,4 +130,25 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  for(const css of ['style.css','hub.css'])assert(fs.readFileSync(require('path').join(root,css),'utf8').includes('.daily-compact-table td:nth-child(6)'));
  assert(fs.readFileSync(require('path').join(root,'mobile-tools.js'),'utf8').includes('?[4,7,9,14]'));
  console.log('PASS: surface before A for canonical and supplemental rows, reversed player view, unchanged odds and responsive column positions');
+}
+
+{
+ const e={url:'https://www.tennisexplorer.com/example/2026/wta-women/',title:'Example <W15>',level:'ITF W15',country:'TH',prize:15000,currency:'USD',surface:'HARD',venue:'O',surfaceSource:'https://example.test/court'};
+ const rows=[{id:'te-1',event:e,prices:[1.8,2.1]},{id:'te-2',event:{...e,prize:null,currency:null,surface:'CLAY'},prices:[1.8,null]},
+ {id:'te-3',event:{...e,url:e.url.replace('example','other'),title:'Other W15',prize:null,currency:null,surface:null,venue:'I'},prices:[Infinity,2]},
+ {id:'te-4',event:{...e,url:e.url.replace('example','w50'),title:'Example W50',level:'ITF W50',prize:40000,surface:'GRASS'},prices:[1.9,2]}];
+ const groups=api.levelTournamentDetails(rows,'ITF W15');
+ assert.equal(groups.length,2);assert.equal(groups.reduce((n,g)=>n+g.matches,0),3);
+ assert.equal(groups.reduce((n,g)=>n+g.priced,0),1);
+ const first=groups.find(g=>g.key===e.url);assert.equal(first.prizes.size,1);assert.equal(first.missingPrize,1);assert.equal(first.surfaces.size,2);
+ const html=api.levelTournamentDetailsHTML(rows,'ITF W15');
+ for(const label of ['Example &lt;W15&gt;','Other W15','USD 15,000','ฮาร์ดคอร์ต (พื้นแข็ง)','คอร์ตดิน','ยังไม่พบยอดยืนยัน','ยังไม่ยืนยันพื้นสนาม','ในร่ม','กลางแจ้ง','50.00%','data-level-tournament'])assert(html.includes(label),label);
+ assert(!html.includes('Example W50')&&!html.includes('USD 40,000'));
+ const w50=api.levelTournamentDetailsHTML(rows,'ITF W50');assert(w50.includes('Example W50')&&w50.includes('USD 40,000')&&w50.includes('คอร์ตหญ้า'));
+ const conflict=api.levelTournamentDetailsHTML([...rows,{id:'te-5',event:{...e,prize:25000,currency:'EUR'},prices:[]}],'ITF W15');
+ assert(conflict.includes('ข้อมูลเงินรางวัลขัดแย้ง')&&conflict.includes('EUR 25,000'));
+ const indoors=api.levelTournamentDetailsHTML([{event:{...e,venue:'I',surfaceSource:null},prices:[]}],'ITF W15');
+ assert(indoors.includes('ยังไม่ยืนยันพื้นสนาม')&&indoors.includes('ในร่ม')&&!indoors.includes('ฮาร์ดคอร์ต'));
+ assert.equal(Object.fromEntries(api.dailyLevelSummary(rows))['ITF W15'].priced,1);
+ console.log('PASS: level drilldown shows distinct tournament, actual prize and surface, unknown/conflicting evidence, escaped titles and consistent price counts');
 }
