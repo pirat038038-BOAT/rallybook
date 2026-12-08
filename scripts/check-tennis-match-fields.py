@@ -1601,3 +1601,69 @@ assert gap(day,s,third,t4,t1)['repeatedFields']==0
 assert gap(day,s,third,t4,None)['repeatedFields']==0
 assert gap(day,{'columns':{}},None,t1,t1)['missingFields']==0
 print('PASS: persistent gaps, repeated snapshot guard, resolved vs ineligible, date boundaries and invalid prior state.')
+
+# Reconcile diagnostic cells with the existing missing-column queue, without assigning provider blame.
+diagnostic_doc=copy.deepcopy(priority_doc)
+diagnostic_doc['matches']=[a,b,copy.deepcopy(b),priority_row('te-1003','b',[]),e,priority_row('te-1005','b',[])]
+diagnostic_report={'columnRecoveryAudit':{'remainingQueue':[
+    {'matchId':'te-1002','columns':['priceB','surface','rankA','startTime','round','competitionType']},
+    {'matchId':'te-1003','columns':['priceA','priceB','prize']},
+    {'matchId':'te-1005','columns':['priceA','surface']},
+    {'matchId':'te-1002','columns':['priceB']},
+    {'matchId':'te-9999','columns':['source']}]},
+    'dailyPriceRecoveryQueue':{'groups':[{'reason':'one_valid_side','matchIds':['te-1002']},{'reason':'no_valid_side','matchIds':['te-1003']}]},
+    'metadataRecoveryQueue':{'groups':[{'lane':'unresolved_identity','matchIds':['te-1002','te-1003']}]},
+    'roundRecoveryQueue':{'groups':[{'lane':'no_retained_match_detail','matchIds':['te-1002']}]},
+    'missingStartReviewQueue':{'matchesByLane':{'no_verified_detail_time':[{'matchId':'te-1002'}]}},
+    'matchRankGapAudit':{'matches':[{'matchId':'te-1002','reason':'no_complete_publication'}]},
+    'competitionTypeGapAudit':{'matches':[{'matchId':'te-1002','reason':'missing_profile_evidence'}]},
+    'persistentGapAudit':{'items':[{'matchId':'te-1002','column':'priceB','observations':2},{'matchId':'te-1003','column':'prize','observations':3},{'matchId':'te-1001','column':'priceA','observations':4}]}}
+result=fields['gap_diagnostics'](diagnostic_doc,diagnostic_report)
+assert result['missingFields']==12 and result['affectedMatches']==4 and result['repeatedFields']==2
+assert sum(result['byReason'].values())==12
+assert sum(g['missingFields'] for g in result['groups'])==12
+assert result['byReason']['conflicting_duplicate']==2
+assert result['byReason']['fixture_not_present']==1
+assert result['byReason']['no_valid_side']==2
+assert result['byReason']['unresolved_identity']==2
+assert result['byReason']['no_complete_publication']==1
+assert next(g for g in result['groups'] if g['column']=='priceB' and g['reason']=='one_valid_side')['repeatedFields']==1
+assert fields['gap_diagnostics']({'matches':[]},{})['groups']==[]
+print('PASS: evidence-backed missing-cell diagnostics, repeated gaps, duplicate quarantine and exact count reconciliation.')
+# Existing local HTML variants: newest valid evidence first, bounded fallback, no provider calls.
+import os
+with TemporaryDirectory() as folder:
+    folder=pathlib.Path(folder)
+    cache_players={f'player/{k}':{'name':k.upper(),'url':f'https://www.tennisexplorer.com/player/{k}/'} for k in ('a','b')}
+    cache_row=['te-123','08:00','same','player/a','player/b','completed',1,'6-2 6-2',[2,3],None,'singles','Thailand','2026-12-03',[1,2],[],'men',{}]
+    html_body='<meta property="og:url" content="https://www.tennisexplorer.com/match-detail/?id=123"><div id="center"><h1>B - A</h1><div>03.12.2026, 02:00, Futures, round of 16, clay outdoors</div></div><table class="gDetail"><thead><tr><th class="plName"><a href="/player/b/">B</a></th><th class="plName"><a href="/player/a/">A</a></th></tr></thead></table>'
+    gz=folder/'te-123.html.gz';plain=folder/'te-123.html'
+    t=dt.datetime(2026,12,3,2,tzinfo=dt.timezone.utc).timestamp()
+    def put(path,body,stamp,compress=False):
+        raw=body.encode() if isinstance(body,str) else body
+        path.write_bytes(gzip.compress(raw) if compress else raw)
+        os.utime(path,(stamp,stamp))
+    def fresh():
+        return {'matches':[copy.deepcopy(cache_row)],'players':cache_players,'events':{'same':{}},'date':'2026-12-03'}
+    put(gz,html_body,t,True);put(plain,html_body.replace('clay outdoors','grass outdoors'),t+60)
+    d=fresh();counts=fields['recover'](d,folder)
+    assert counts['written']==1 and d['matches'][0][16]['matchFields']['surface']=='GRASS'
+    assert fields['recover'](d,folder)['written']==0
+    put(gz,b'not gzip',t+120);d=fresh();counts=fields['recover'](d,folder)
+    assert counts['rejected']==1 and counts['fallbackUsed']==1 and counts['written']==1
+    assert d['matches'][0][16]['matchFields']['surface']=='GRASS'
+    put(gz,html_body.replace('id=123','id=124'),t+120,True)
+    d=fresh();counts=fields['recover'](d,folder)
+    assert counts['fallbackUsed']==1 and counts['written']==1
+    put(gz,html_body,t+60,True);d=fresh();counts=fields['recover'](d,folder)
+    assert counts['cacheConflicts']==1 and 'matchFields' not in d['matches'][0][16]
+    put(gz,html_body,t+120,True);d=fresh();d['matches'].append(copy.deepcopy(d['matches'][0]))
+    counts=fields['recover'](d,folder)
+    assert counts['written']==1 and d['matches'][0]==d['matches'][1]
+    d=fresh();other=copy.deepcopy(d['matches'][0]);other[3:5]=other[3:5][::-1];d['matches'].append(other)
+    assert fields['recover'](d,folder)['conflictingDuplicates']==1
+    assert all('matchFields' not in r[16] for r in d['matches'])
+    d=fresh();d['matches'][0][16]['matchFields']=fields['parse_fields'](html_body.replace('clay outdoors','grass outdoors'),cache_row,cache_players,dt.datetime.fromtimestamp(t+180,dt.timezone.utc).isoformat())
+    assert fields['recover'](d,folder)['retainedEvidenceProtected']==1
+    assert d['matches'][0][16]['matchFields']['surface']=='GRASS'
+print('PASS: newest local cache, corrupted/wrong-ID fallback, tied evidence conflict, duplicate quarantine and retained newer proof.')
