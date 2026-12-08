@@ -124,6 +124,22 @@ def ranking_staging_probe(destination, *, opener=None):
         return dict(result,privateStaging=saved)
     return run
 
+def match_staging_probe(destination, *, opener=None):
+    staging=runpy.run_path(str(ROOT/'badminton-parse-match-staging.py'))
+    def run(key,operation,code,date):
+        saved={'status':'not_staged','inserted':0}
+        def sink(payload,tournament,requested,observed):
+            try:
+                result=staging['stage'](destination,payload,tournament,requested,observed)
+                saved.update(status=result['status'],inserted=result['inserted'],
+                             missingScore=result['missingScore'],unknownDiscipline=result['unknownDiscipline'],
+                             rejected=result['rejected'],ambiguous=result['ambiguous'])
+            except (OSError,ValueError,TypeError,KeyError,sqlite3.Error,RecursionError):
+                saved.update(status='staging_failed',inserted=0)
+        result=D['probe'](key,operation,code,date,opener,private_sink=sink)
+        return dict(result,privateStaging=saved)
+    return run
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('--db',required=True)
@@ -137,12 +153,13 @@ def main():
     p.add_argument('--due-only',action='store_true',help='Reserve at most once per configured interval')
     p.add_argument('--stage-calendar')
     p.add_argument('--stage-ranking')
+    p.add_argument('--stage-matches')
     p.add_argument('--authorized-private-use',action='store_true')
     a=p.parse_args()
     try:
         db=private_path(a.db)
         if a.initialize:
-            if a.live or a.operation or a.report or a.year is not None or a.tournament_code or a.match_date or a.due_only or a.stage_calendar or a.stage_ranking or a.authorized_private_use:
+            if a.live or a.operation or a.report or a.year is not None or a.tournament_code or a.match_date or a.due_only or a.stage_calendar or a.stage_ranking or a.stage_matches or a.authorized_private_use:
                 p.error('initialization must be separate')
             B['initialize'](db)
             print('Persistent ledger ready')
@@ -159,26 +176,28 @@ def main():
             p.error('distinct report path in existing private directory required')
         if target.exists() and db.exists() and os.path.samefile(target,db):
             p.error('report must not refer to ledger')
-        calendar=ranking=None
-        if a.stage_calendar or a.stage_ranking or a.authorized_private_use:
-            valid_calendar=a.stage_calendar and not a.stage_ranking and a.operation=='calendar'
-            valid_ranking=a.stage_ranking and not a.stage_calendar and a.operation=='ranking'
-            if not (a.authorized_private_use and (valid_calendar or valid_ranking)):
+        calendar=ranking=detail=None
+        if a.stage_calendar or a.stage_ranking or a.stage_matches or a.authorized_private_use:
+            selected=[(op,path) for op,path in (('calendar',a.stage_calendar),('ranking',a.stage_ranking),('matches',a.stage_matches)) if path]
+            if not a.authorized_private_use or len(selected)!=1 or selected[0][0]!=a.operation:
                 p.error('private staging requires matching operation, one destination and explicit authorization')
-            destination=private_path(a.stage_calendar or a.stage_ranking)
+            stage_operation,stage_path=selected[0]
+            destination=private_path(stage_path)
             if not destination.parent.is_dir() or destination in (db,target):
                 p.error('distinct private staging database required')
             for other in (db,target):
                 if destination.exists() and other.exists() and os.path.samefile(destination,other):
                     p.error('staging database must be distinct')
-            if valid_calendar:
+            if stage_operation=='calendar':
                 calendar=calendar_staging_probe(destination)
-            else:
+            elif stage_operation=='ranking':
                 ranking=ranking_staging_probe(destination)
-        report=guarded_probe(db,a.operation,os.environ.get('PARSE_API_KEY',''),a.year,due_only=a.due_only,calendar=calendar,ranking=ranking,tournament_code=a.tournament_code,match_date=a.match_date)
+            else:
+                detail=match_staging_probe(destination)
+        report=guarded_probe(db,a.operation,os.environ.get('PARSE_API_KEY',''),a.year,due_only=a.due_only,calendar=calendar,ranking=ranking,tournament_code=a.tournament_code,match_date=a.match_date,detail=detail)
         save_report(target,report)
         print(json.dumps(report,sort_keys=True))
-        if (a.stage_calendar or a.stage_ranking) and report['requestsAttempted'] and report.get('diagnostic',{}).get('privateStaging',{}).get('status') not in ('staged_private_candidates','already_staged'):
+        if (a.stage_calendar or a.stage_ranking or a.stage_matches) and report['requestsAttempted'] and report.get('diagnostic',{}).get('privateStaging',{}).get('status') not in ('staged_private_candidates','already_staged'):
             return 1
         return 0 if report['status'] in ('preview_ok','candidate_shape_observed','not_due') else 1
     except (OSError,ValueError,sqlite3.Error):
@@ -324,6 +343,30 @@ def self_test():
         assert bracket['budget']['estimatedReservedCredits']==4
         blocked=guarded_probe(db,'ranking','secret',now=now,ranking=lambda key:None)
         assert blocked['status']=='budget_blocked' and len(calls)==4
+    with tempfile.TemporaryDirectory() as td:
+        db=pathlib.Path(td)/'ledger.sqlite'
+        destination=pathlib.Path(td)/'matches.sqlite'
+        B['initialize'](db)
+        code='00000000-0000-4000-8000-00000000000A'
+        date='2026-12-08'
+        payload=dict(status='success',data={'MS':[dict(match_id=123,player_1_name='Synthetic A',player_2_name='Synthetic B',score_string='21-18 21-19')]})
+        calls=[]
+        def mock(req,timeout):
+            calls.append(req.full_url)
+            return Response(json.dumps(payload).encode())
+        runner=match_staging_probe(destination,opener=mock)
+        first=guarded_probe(db,'matches','synthetic-secret',tournament_code=code,match_date=date,detail=runner,due_only=True)
+        assert first['status']=='candidate_shape_observed' and first['outcomeRecorded']
+        assert first['diagnostic']['privateStaging']['inserted']==1
+        assert first['budget']['estimatedReservedCredits']==1 and len(calls)==1
+        assert 'Synthetic A' not in json.dumps(first) and 'synthetic-secret' not in json.dumps(first)
+        again=guarded_probe(db,'matches','synthetic-secret',tournament_code=code,match_date=date,detail=runner,due_only=True)
+        assert again['status']=='not_due' and len(calls)==1
+        with sqlite3.connect(destination) as conn:
+            assert conn.execute('SELECT COUNT(*) FROM match_candidate_rows').fetchone()[0]==1
+        bad=match_staging_probe(pathlib.Path(td)/'missing'/'bad.sqlite',opener=mock)
+        report=bad('synthetic-secret','matches',code,date)
+        assert report['status']=='candidate_shape_observed' and report['privateStaging']['status']=='staging_failed'
     print('PASS: reserve before request, fail closed, no refunds, atomic private report')
 
 if __name__=='__main__':

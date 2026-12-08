@@ -7,6 +7,7 @@ on:
       - 'scripts/badminton-parse-ranking-staging.py'
       - 'scripts/badminton-parse-local-worker.py'
       - 'scripts/badminton-parse-detail-probe.py'
+      - 'scripts/badminton-parse-match-staging.py'
       - 'scripts/badminton-parse-budget.py'
       - 'scripts/badminton-parse-health.py'
       - 'scripts/badminton-parse-calendar-probe.py'
