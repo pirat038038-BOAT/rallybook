@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'scripts/volleyball-master-directory.py'
+      - 'scripts/volleyball-all-column-recovery.py'
       - 'scripts/sync-volleyball-daily-odds.py'
       - '.github/workflows/volleyball-master-directory.yml'
 permissions:
@@ -31,7 +32,7 @@ jobs:
           if docs:
               new=mod['build'](docs,now)
               env=mod['build'].__globals__
-              env['team_identifier']=env['identifier']
+              env['ncaa_directory_country']=lambda row,day,now:None
               old=mod['build'](docs,now)
               def stats(d):
                   return {'teams':d['teamCount'],'leagues':d['leagueCount'],'scope':d['fixtureScopeAudit'],'rejected':d['rejectedRows']}

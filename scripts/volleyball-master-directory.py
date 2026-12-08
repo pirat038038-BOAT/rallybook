@@ -7,9 +7,11 @@ import json
 import re
 import pathlib
 import tempfile
+import runpy
 from zoneinfo import ZoneInfo
 
 TH=ZoneInfo('Asia/Bangkok')
+NCAA_SCOPE=runpy.run_path(str(pathlib.Path(__file__).with_name('volleyball-all-column-recovery.py')))['espn_ncaa_scope']
 PLACEHOLDERS={'','-','—','unknown','none','null','n/a','tbd','undefined','ไม่ระบุ','ไม่มีข้อมูล'}
 
 def label(value):
@@ -140,6 +142,26 @@ def recover_gender(row,evidence):
         return gender,'gender_from_verified_same_scope_team_history'
     return None,None
 
+def ncaa_directory_country(row,day,now):
+    # Association country, not venue. Reuse the existing exact feed/identity
+    # validator; no assumption based solely on a school or tournament name.
+    if row.get('sourceConflicts') or label(row.get('country')) or row.get('provider')!='ESPN':return None
+    if row.get('date')!=day:return None
+    try:
+        start=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00'))
+        checked=dt.datetime.fromisoformat(row['checkedAt'].replace('Z','+00:00'))
+        if start.tzinfo is None or checked.tzinfo is None or checked>now or start.astimezone(TH).date().isoformat()!=day:return None
+    except (KeyError,TypeError,ValueError,AttributeError):return None
+    a,b=team_identifier(row.get('aId')),team_identifier(row.get('bId'))
+    if not a or not b or a==b or not all(re.fullmatch(r'[1-9][0-9]*',v) for v in (a,b)):return None
+    # Keep the canonical IDs unchanged; the validator requires exact binding.
+    if row.get('gender') not in ('men','women') or row.get('discipline')!='teams':return None
+    scope=NCAA_SCOPE(row)
+    if scope!=row['gender']:return None
+    ctx=next(c for c in row['sourceContexts'] if isinstance(c,dict) and c.get('provider')=='ESPN')
+    if ctx.get('seasonYear')!=start.astimezone(TH).year:return None
+    return 'USA'
+
 def build(snapshots,now):
     teams={};leagues={};rejected=Counter();dates=[]
     missing_fields=Counter();missing_by_provider=Counter();missing_combinations=Counter();accepted=0
@@ -158,6 +180,8 @@ def build(snapshots,now):
             competition=label(r.get('competition'));country=label(r.get('country'))
             restored=recover_country(r,evidence) if not country else None
             if restored:country=restored
+            ncaa_country=ncaa_directory_country(r,date,now) if not country else None
+            if ncaa_country:country=ncaa_country
             restored_gender,gender_reason=recover_gender(r,gender_history) if not gender else (None,None)
             if restored_gender:gender=restored_gender
             scope={'provider':provider,'gender':gender,'competition':competition,'country':country}
@@ -176,8 +200,9 @@ def build(snapshots,now):
             if not a or not b or a==b or not all(names) or names[0].casefold()==names[1].casefold():
                 rejected['participant_identity']+=1;continue
             accepted+=1
-            if restored or restored_gender:recovered_rows+=1
+            if restored or ncaa_country or restored_gender:recovered_rows+=1
             if restored:recovered['country_from_exact_league_scope']+=1
+            if ncaa_country:recovered['country_from_exact_espn_ncaa_association_scope']+=1
             if restored_gender:recovered[gender_reason]+=1
             league_key=(provider,country.casefold(),gender,competition.casefold())
             league=leagues.setdefault(league_key,{'countries':set(),'names':set(),'fixtures':set(),'dates':set(),'teams':set()})
@@ -207,7 +232,7 @@ def build(snapshots,now):
                                  'missingFieldCounts':dict(missing_fields),
                                  'missingScopeByProvider':dict(missing_by_provider),
                                  'missingFieldCombinations':dict(missing_combinations),
-                                 'basis':'All observed fixture rows in valid rolling snapshots; missing fields can overlap. Country recovery requires two explicit same-source league donors. Gender recovery requires both explicit team labels or two distinct same-scope donors per side, without contradiction.'},
+                                 'basis':'All observed fixture rows in valid rolling snapshots; missing fields can overlap. Country recovery requires two explicit same-source league donors or exact ESPN NCAA association scope (not venue). Gender recovery requires both explicit team labels or two distinct same-scope donors per side, without contradiction.'},
             'note':'Provider-scoped observed identities only; not worldwide totals, verified aliases, or team nationality.'}
 
 def save(path,report):
@@ -288,6 +313,13 @@ def self_test():
     for ids in ((101,'101'),(True,102),(0,102),(-3,102),('0',102),(' 101',102)):
         bad=dict(native,aId=ids[0],bId=ids[1])
         assert build({day:board(day,[bad])},now)['rejectedRows']=={'participant_identity':1}
+    ncaa=dict(row,id='espn-volleyball-123',provider='ESPN',country='',gender='women',discipline='teams',competition='NCAA หญิง',date=day,start='2026-12-08T09:00:00Z',checkedAt=now.isoformat(),source='https://www.espn.com/college-sports/game')
+    ctx={'provider':'ESPN','feed':'volleyball/womens-college-volleyball','leagueSlug':'womens-college-volleyball','leagueName':'NCAA หญิง','seasonYear':2026,'tableKey':'ESPN|volleyball/womens-college-volleyball|2026','teamIds':['1','2'],'source':ncaa['source']}
+    ncaa['sourceContexts']=[ctx]
+    assert recover([ncaa])['recoveryReasons']=={'country_from_exact_espn_ncaa_association_scope':1}
+    assert ncaa['country']==''
+    for patch in ({'sourceContexts':[]},{'sourceContexts':[dict(ctx,teamIds=['2','1'])]},{'sourceContexts':[dict(ctx,seasonYear=2025,tableKey='ESPN|volleyball/womens-college-volleyball|2025')]},{'gender':'men'},{'competition':'NCAA ชาย'},{'checkedAt':'2026-12-09T00:00:00Z'},{'date':tomorrow},{'sourceConflicts':True},{'discipline':'beach'}):
+        assert recover([dict(ncaa,**patch)])['recoveredAcceptedRows']==0,patch
     print('PASS volleyball directory scope, stable source IDs, duplicate/conflict rejection and date rollover')
 
 if __name__=='__main__':
