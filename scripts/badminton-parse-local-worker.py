@@ -14,7 +14,7 @@ C=runpy.run_path(str(ROOT/'badminton-parse-calendar-probe.py'))
 R=runpy.run_path(str(ROOT/'badminton-parse-rankings-probe.py'))
 UTC=dt.timezone.utc
 
-def guarded_probe(db, operation, key, year=None, now=None, calendar=None, ranking=None):
+def guarded_probe(db, operation, key, year=None, now=None, calendar=None, ranking=None, due_only=False):
     now=now or dt.datetime.now(UTC)
     if now.tzinfo is None:
         raise ValueError('timezone_required')
@@ -29,12 +29,13 @@ def guarded_probe(db, operation, key, year=None, now=None, calendar=None, rankin
         return dict(report,status='invalid_year')
     endpoint='list_tournaments' if operation=='calendar' else 'get_rankings'
     try:
-        budget=B['reserve'](db,endpoint,now)
+        scope=('ranking' if operation=='ranking' else f'calendar:{year}') if due_only else None
+        budget=B['reserve'](db,endpoint,now,due_scope=scope)
     except (OSError,ValueError,sqlite3.Error):
         return dict(report,status='ledger_unavailable')
     report['budget']=budget
     if not budget['allowed']:
-        return dict(report,status='budget_blocked')
+        return dict(report,status='not_due' if budget.get('reason')=='not_due' else 'budget_blocked')
     # Reserve before I/O and never refund: even a failed transport might bill.
     try:
         result=(calendar or C['probe'])(key,year) if operation=='calendar' else (ranking or R['probe'])(key)
@@ -77,11 +78,12 @@ def main():
     p.add_argument('--year',type=int)
     p.add_argument('--report')
     p.add_argument('--live',action='store_true')
+    p.add_argument('--due-only',action='store_true',help='Reserve at most once per configured interval')
     a=p.parse_args()
     try:
         db=private_path(a.db)
         if a.initialize:
-            if a.live or a.operation or a.report:
+            if a.live or a.operation or a.report or a.due_only:
                 p.error('initialization must be separate')
             B['initialize'](db)
             print('Persistent ledger ready')
@@ -93,10 +95,10 @@ def main():
             p.error('distinct report path in existing private directory required')
         if target.exists() and db.exists() and os.path.samefile(target,db):
             p.error('report must not refer to ledger')
-        report=guarded_probe(db,a.operation,os.environ.get('PARSE_API_KEY',''),a.year)
+        report=guarded_probe(db,a.operation,os.environ.get('PARSE_API_KEY',''),a.year,due_only=a.due_only)
         save_report(target,report)
         print(json.dumps(report,sort_keys=True))
-        return 0 if report['status'] in ('preview_ok','candidate_shape_observed') else 1
+        return 0 if report['status'] in ('preview_ok','candidate_shape_observed','not_due') else 1
     except (OSError,ValueError,sqlite3.Error):
         print('Private worker configuration or storage error')
         return 1
@@ -123,6 +125,20 @@ def self_test():
         path=pathlib.Path(td)/'report.json'
         save_report(path,r)
         assert json.loads(path.read_text())==r
+    with tempfile.TemporaryDirectory() as td:
+        db=pathlib.Path(td)/'ledger.sqlite'
+        B['initialize'](db)
+        calls=[]
+        def failed(key):
+            calls.append(1)
+            return {'status':'rate_or_quota_limited','requestsAttempted':1}
+        first=guarded_probe(db,'ranking','secret',now=now,ranking=failed,due_only=True)
+        assert first['status']=='rate_or_quota_limited'
+        later=guarded_probe(db,'ranking','secret',now=now+dt.timedelta(hours=1),ranking=failed,due_only=True)
+        assert later['status']=='not_due' and later['requestsAttempted']==0 and len(calls)==1
+        assert later['budget']['estimatedReservedCredits']==2
+        next_week=guarded_probe(db,'ranking','secret',now=now+dt.timedelta(days=7),ranking=failed,due_only=True)
+        assert next_week['requestsAttempted']==1 and len(calls)==2
     print('PASS: reserve before request, fail closed, no refunds, atomic private report')
 
 if __name__=='__main__':
