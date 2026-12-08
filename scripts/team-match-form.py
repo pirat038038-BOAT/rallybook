@@ -131,7 +131,18 @@ def volleyball_previous_from_standings(row,previous):
            "Men's NCAA Volleyball":('mens-college-volleyball','men')}.get(row.get('competition'))
     if not scope or row.get('gender')!=scope[1]:return empty
     sides=row.get('standings')
-    if not isinstance(sides,list) or len(sides)!=2 or not all(isinstance(s,dict) for s in sides):return empty
+    if not isinstance(sides,list) or len(sides)!=2 or any(s is not None and not isinstance(s,dict) for s in sides) or not any(isinstance(s,dict) for s in sides):return empty
+    single=sum(s is not None for s in sides)==1
+    if single:
+        if row.get('provider') not in ('ESPN','Scores24','Betapilive','AiScore') or row.get('kickoffConfirmed') is False:return empty
+        team_ids=[row.get('aId'),row.get('bId')]
+        if any(type(v) not in (str,int) or str(v).strip().casefold() in ('','0','-1','-2','none','null','undefined','unknown') for v in team_ids) or str(team_ids[0])==str(team_ids[1]):return empty
+        try:
+            kickoff=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00'))
+            if kickoff.tzinfo is None:return empty
+            from zoneinfo import ZoneInfo
+            if kickoff.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()!=row['date']:return empty
+        except (KeyError,ValueError,TypeError,AttributeError):return empty
     try:day=dt.date.fromisoformat(row['date'])
     except (KeyError,ValueError,TypeError):return empty
     year=day.year;feed='volleyball/'+scope[0]
@@ -139,12 +150,21 @@ def volleyball_previous_from_standings(row,previous):
     def norm(v):
         return ''.join(c for c in v.casefold() if c.isalnum()) if isinstance(v,str) else ''
     ids=[]
-    for s,name in zip(sides,(row.get('a'),row.get('b'))):
+    for i,(s,name) in enumerate(zip(sides,(row.get('a'),row.get('b')))):
+        if s is None:ids.append(None);continue
         if s.get('provider')!='ESPN' or s.get('source')!=url or s.get('seasonYear')!=year or s.get('gender')!=scope[1] or s.get('basis')!='latest_verified_table' or not s.get('scope'):return empty
         tid=s.get('teamId')
         if not isinstance(tid,str) or not re.fullmatch(r'[1-9][0-9]*',tid):return empty
         aliases=s.get('aliases') if isinstance(s.get('aliases'),list) else []
         if not norm(name) or norm(name) not in {norm(v) for v in [s.get('name'),*aliases]}:return empty
+        if single:
+            # A single-side binding requires full exact team name, not a short alias.
+            if norm(name)!=norm(s.get('name')) or not norm(row.get('a')) or not norm(row.get('b')) or norm(row.get('a'))==norm(row.get('b')):return empty
+            if row['provider']=='ESPN' and str(team_ids[i])!=tid:return empty
+            try:
+                observed=dt.datetime.fromisoformat(s['checkedAt'].replace('Z','+00:00'))
+                if observed.tzinfo is None or observed>min(kickoff,dt.datetime.now(dt.timezone.utc)):return empty
+            except (KeyError,ValueError,TypeError,AttributeError):return empty
         ids.append(tid)
     if ids[0]==ids[1]:return empty
     table=previous.get(f'ESPN|{feed}|{year}')
@@ -156,10 +176,11 @@ def volleyball_previous_from_standings(row,previous):
     if not isinstance(table.get('teams'),dict) or not isinstance(table.get('season'),str) or previous_season_years(table['season'])!=(year-1,year-1):return empty
     result=[]
     for tid in ids:
+        if tid is None:result.append(None);continue
         ranks=table['teams'].get(tid,[])
         if not isinstance(ranks,list) or len(ranks)!=1 or not isinstance(ranks[0],list) or len(ranks[0])!=2 or type(ranks[0][0]) is not int or ranks[0][0]<1 or not isinstance(ranks[0][1],str) or not ranks[0][1].strip():
             result.append(None);continue
-        result.append(dict(rank=ranks[0][0],scope=ranks[0][1],season=table['season'],source=table['source'],basis='verified_current_espn_volleyball_team_pair'))
+        result.append(dict(rank=ranks[0][0],scope=ranks[0][1],season=table['season'],source=table['source'],basis='verified_current_espn_volleyball_single_team' if single else 'verified_current_espn_volleyball_team_pair'))
     return result
 
 def valid_volleyball_previous_context(row, ctx, table):
