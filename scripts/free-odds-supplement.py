@@ -266,7 +266,7 @@ SPORT_LEAGUE_ALIASES['tennis'].update({
  'wtabuenosaires':'buenosaireswta','buenosaireswta':'buenosaireswta'})
 TEAM_ALIASES.setdefault('volleyball',{}).update({
  'japansvleague':[('Osaka Sakai Blazers','Osaka Blazers Sakai')],
- 'kazakhstannationalleague':[('VC Atyrau','Atyrau'),('VC Aktobe','Aktobe')],
+ 'kazakhstannationalleague':[('VC Atyrau','Atyrau'),('VC Aktobe','Aktobe'),('VC Oqzhetpes','Okzhetpes'),('Quanysh','Kuanysh')],
  'bulgariasuperliga':[('Neftohimic 2010','Neftohimic 2010 Burgas'),('Dunav Ruse','Dunav'),('Pirin Razlog','Pirin')]})
 TEAM_ALIASES.setdefault('basketball',{}).update({'japanbleagueone':[('Rising Zephyr Fukuoka','Rizing Zephyr Fukuoka')]})
 # Current-day source review: narrow, same-league spelling/club-name variants.
@@ -975,6 +975,9 @@ def league_keys(row,sport=None):
  scoped=COUNTRY_LEAGUES.get(sport,{}).get(country_key(row.get('country')),{})
  keys.update(scoped[k] for k in list(keys) if k in scoped)
  return keys
+# Dec 8 retained exact-kickoff review: scoped aliases for recurring fixtures.
+TEAM_ALIASES['volleyball'].setdefault('finlandmestaruusliiga',[]).append(('Hurrikaani','Hurrikaani Loimaa'))
+TEAM_ALIASES['volleyball'].setdefault('finlandmestaruusliigawomen',[]).append(('LP Kangasala Women','Kangasala Women'))
 def team_key(name,sport,league):
  key=textkey(name)
  if sport=='football' and league in FOOTBALL_WOMEN_SCOPES:

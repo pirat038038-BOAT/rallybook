@@ -3346,3 +3346,23 @@ with tempfile.TemporaryDirectory() as tmp:
  assert bridge(working(live,t1),dist,t1,True)['newRecords']==0
  assert inbox(live,current,t0+dt.timedelta(hours=49))==[]
 print('PASS automatic football history retry survives returning source during temporary primary-board failure')
+
+# Dec 8 retained review: reusable scoped aliases, not date- or ID-specific repairs.
+for h,a,league,home,away,competition,country,gender,kickoff in (
+ ('Taraz','VC Oqzhetpes','Kazakhstan National League','Taraz','Okzhetpes','Kazakhstan. National League','Kazakhstan','men','2026-12-08T13:00:00Z'),
+ ('Zhetysu Zhastar','Quanysh','Kazakhstan National League','Zhetysu-Zhastar','Kuanysh','Kazakhstan. National League','Kazakhstan','men','2026-12-08T13:00:00Z'),
+ ('Tiikerit','Hurrikaani','Finland Mestaruusliiga','Tiikerit','Hurrikaani Loimaa','Finland. Mestaruusliiga','Finland','men','2026-12-08T16:30:00Z'),
+ ('Nurmon Jymy (W)','LP Kangasala (W)','Finland Mestaruusliiga Women','Nurmon Jymy (Women)','Kangasala (Women)','Finland. Mestaruusliiga. Women','Finland','women','2026-12-08T16:30:00Z'),
+):
+ for offset in (0,7):
+  start=(M['instant'](kickoff)+dt.timedelta(days=offset)).isoformat()
+  src=dict(id='alias-source-'+str(offset),home=h,away=a,league=league,kickoff_utc=start,country=country,gender=gender)
+  target=dict(id='alias-target-'+str(offset),a=home,b=away,competition=competition,start=start,country=country,gender=gender)
+  def bound(m,rows):return M['resolve_board']([m],rows,'volleyball',{})[1].get(m['id'])
+  assert bound(src,[target])['id']==target['id']
+  assert bound(dict(src,home=a,away=h),[target])['_movioddsReversed']
+  for patch in (dict(country='France'),dict(gender='women' if gender=='men' else 'men'),dict(competition=competition+' Cup'),dict(b=away+' II'),dict(sourceConflicts=['disputed']),dict(start=(M['instant'](start)+dt.timedelta(minutes=5)).isoformat())):
+   assert bound(src,[dict(target,**patch)]) is None,patch
+  assert bound(src,[target,dict(target,id='duplicate')]) is None
+  assert M['team_key'](a,'volleyball','unrelated')!=M['team_key'](away,'volleyball','unrelated')
+print('PASS reusable volleyball scoped aliases across new event IDs and dates, with conflict and ambiguity guards')
