@@ -1,0 +1,5 @@
+# Private match metadata observations
+
+Run `python scripts/badminton-parse-match-metadata.py --input PRIVATE_EXPORT.json --db PRIVATE_METADATA.sqlite --tournament-code UUID --requested-date YYYY-MM-DD --observed-at ACTUAL_ISO_TIMESTAMP --authorized-private-use` using a permitted private export and paths outside the checkout. The archive reuses the match candidate identity validation, then preserves provisional explicit fields start_time, duration, status and court as typed JSON text. Null and unsupported values are counted separately, duplicate match IDs are quarantined by the shared extractor, and previous observations are preserved. Identical snapshots are idempotent; conflicting snapshots are rejected.
+
+No timezone, duration unit, scheduled time, live state, official result, or court assignment is inferred. Field names and types have not been verified against a real match response. Requested date is request context only. This separate archive does not modify existing match or game databases. The output is aggregate only; no raw values, names or IDs are printed. No API request, scheduler, or publication. Independent offline CI runs synthetic tests.
