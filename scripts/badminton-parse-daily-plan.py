@@ -14,12 +14,14 @@ W=runpy.run_path(str(ROOT/'badminton-parse-local-worker.py'))
 UTC=dt.timezone.utc
 BKK=dt.timezone(dt.timedelta(hours=7))
 
-def plan(calendar_db,ledger_db,target,now=None,limit=4):
+def plan(calendar_db,ledger_db,target,now=None,limit=4,*,match_db=None,missing_only=False):
     now=now or dt.datetime.now(UTC)
     if now.tzinfo is None or type(target) is not dt.date or type(limit) is not int or not 1<=limit<=20:
         raise ValueError('invalid_plan_scope')
     if not 2000<=target.year<=now.astimezone(BKK).year+1:
         raise ValueError('invalid_target_year')
+    if missing_only and match_db is None:
+        raise ValueError('missing_only_requires_match_archive')
     report=dict(targetDate=target.isoformat(),timezone='Asia/Bangkok',checkedAt=now.astimezone(UTC).isoformat(),
                 requestsAttempted=0,creditsReserved=0,publicationEnabled=False,coveragePct=None,
                 confirmedFixtures=None,planOnly=True,plannedRequests=0,estimatedPlannedCredits=0)
@@ -65,18 +67,47 @@ def plan(calendar_db,ledger_db,target,now=None,limit=4):
                       observedSeasons=sorted(boards),previousSeasonAvailable=target.year-1 in boards)
     finally:
         conn.close()
+    archived=set()
+    if match_db is not None:
+        path=pathlib.Path(match_db).resolve()
+        conn=sqlite3.connect(path.as_uri()+'?mode=ro',uri=True,timeout=5)
+        try:
+            conn.execute('BEGIN')
+            date=target.isoformat()
+            bad=conn.execute("""SELECT 1 FROM match_candidate_snapshots s WHERE s.requested_date=?
+                AND s.row_count!=(SELECT COUNT(*) FROM match_candidate_rows r WHERE r.tournament_code=s.tournament_code
+                AND r.requested_date=s.requested_date AND r.observed_at=s.observed_at) LIMIT 1""",(date,)).fetchone()
+            orphan=conn.execute("""SELECT 1 FROM match_candidate_rows r WHERE r.requested_date=?
+                AND NOT EXISTS (SELECT 1 FROM match_candidate_snapshots s WHERE s.tournament_code=r.tournament_code
+                AND s.requested_date=r.requested_date AND s.observed_at=r.observed_at) LIMIT 1""",(date,)).fetchone()
+            if bad or orphan:
+                raise ValueError('inconsistent_match_archive')
+            for raw,stamp,count in conn.execute('SELECT tournament_code,observed_at,row_count FROM match_candidate_snapshots WHERE requested_date=?',(date,)):
+                parsed=dt.datetime.fromisoformat(stamp)
+                if parsed.tzinfo is None or parsed>now or count<1:
+                    raise ValueError('invalid_match_observation')
+                archived.add(str(uuid.UUID(raw)).upper())
+        finally:
+            conn.close()
+        report.update(archivedCandidateScopes=len(set(active)&archived),
+                      missingCandidateScopes=len(set(active)-archived),
+                      missingOnly=missing_only,matchCompletenessVerified=False)
+    eligible=set(active)-archived if missing_only else set(active)
     due=[]
-    for code in sorted(active):
+    for code in sorted(eligible,key=lambda code:(code in archived,code)):
         scope=f'matches:{code}:{target.isoformat()}'
         if ledger['dueSlots'].get(scope,{'due':True})['due']:
             due.append(code)
-    report.update(dueCandidates=len(due),notDueCandidates=len(active)-len(due))
+    report.update(dueCandidates=len(due),notDueCandidates=len(eligible)-len(due))
     if ledger['providerCooldownActive'] or ledger['unresolvedGuardActive']:
         return dict(report,status='provider_or_request_guard_active'),[]
     # Advisory cap: final reservation must still be checked atomically by worker.
     capacity=min(limit,ledger['remainingBudget'],max(0,ledger['minuteCap']-ledger['recentAttempts']))
     tasks=[dict(operation='matches',tournamentCode=code,matchDate=target.isoformat(),estimatedCredits=1)
            for code in due[:capacity]]
+    if match_db is not None:
+        report.update(plannedMissingScopes=sum(t['tournamentCode'] not in archived for t in tasks),
+                      plannedPreviouslyArchivedScopes=sum(t['tournamentCode'] in archived for t in tasks))
     report.update(status='plan_ready',plannedRequests=len(tasks),estimatedPlannedCredits=len(tasks),
                   deferredDueCandidates=len(due)-len(tasks),providerAccountBalanceVerified=False)
     return report,tasks
@@ -104,6 +135,24 @@ def self_test():
         assert r['creditsReserved']==0 and r['requestsAttempted']==0 and r['coveragePct'] is None
         assert 'Synthetic Open' not in json.dumps(r) and tasks[0]['tournamentCode'] not in json.dumps(r)
         assert before==(cal.read_bytes(),ledger.read_bytes())
+        M=runpy.run_path(str(ROOT/'badminton-parse-match-staging.py'))
+        match=pathlib.Path(td)/'matches.sqlite'
+        candidate=dict(status='success',data={'MS':[dict(match_id=1,player_1_name='Synthetic A',player_2_name='Synthetic B')]})
+        M['stage'](match,candidate,rows[1]['tournament_code'],target.isoformat(),now,now)
+        old=match.read_bytes()
+        r,tasks=plan(cal,ledger,target,now,limit=1,match_db=match)
+        assert r['missingCandidateScopes']==2 and r['archivedCandidateScopes']==1
+        assert r['plannedMissingScopes']==1 and tasks[0]['tournamentCode']==rows[2]['tournament_code'].upper()
+        r,tasks=plan(cal,ledger,target,now,limit=4,match_db=match,missing_only=True)
+        assert len(tasks)==1 and r['plannedPreviouslyArchivedScopes']==0 and r['notDueCandidates']==1
+        assert match.read_bytes()==old
+        r,tasks=plan(cal,ledger,target,now,limit=4,match_db=match)
+        assert len(tasks)==2 and r['plannedPreviouslyArchivedScopes']==1
+        with sqlite3.connect(match) as conn:
+            conn.execute('UPDATE match_candidate_snapshots SET row_count=99')
+        try: plan(cal,ledger,target,now,match_db=match)
+        except ValueError: pass
+        else: raise AssertionError('invalid archive must fail closed')
         pending=B['reserve'](ledger,'get_rankings',now,guarded=True)
         r,tasks=plan(cal,ledger,target,now)
         assert r['status']=='provider_or_request_guard_active' and not tasks
@@ -115,6 +164,8 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument('--calendar-db',required=True)
     p.add_argument('--ledger-db',required=True)
+    p.add_argument('--match-db',help='Read existing private match archive for missing-scope priority')
+    p.add_argument('--missing-only',action='store_true',help='Plan only scopes with no archived candidate rows')
     p.add_argument('--date',type=dt.date.fromisoformat)
     p.add_argument('--limit',type=int,default=4)
     p.add_argument('--private-plan',required=True)
@@ -126,7 +177,10 @@ def main():
             raise ValueError('distinct_private_paths_required')
         if out.exists() and any(p.exists() and out.samefile(p) for p in (cal,ledger)):
             raise ValueError('distinct_private_paths_required')
-        report,tasks=plan(cal,ledger,a.date or dt.datetime.now(BKK).date(),limit=a.limit)
+        match=W['private_path'](a.match_db) if a.match_db else None
+        if match is not None and (match in (cal,ledger,out) or any(match.exists() and p.exists() and match.samefile(p) for p in (cal,ledger,out))):
+            raise ValueError('distinct_private_paths_required')
+        report,tasks=plan(cal,ledger,a.date or dt.datetime.now(BKK).date(),limit=a.limit,match_db=match,missing_only=a.missing_only)
         W['save_report'](out,dict(report,tasks=tasks))
         print(json.dumps(report,sort_keys=True))
         return 0 if report['status']=='plan_ready' else 1
