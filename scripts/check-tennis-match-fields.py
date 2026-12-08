@@ -1601,3 +1601,31 @@ assert gap(day,s,third,t4,t1)['repeatedFields']==0
 assert gap(day,s,third,t4,None)['repeatedFields']==0
 assert gap(day,{'columns':{}},None,t1,t1)['missingFields']==0
 print('PASS: persistent gaps, repeated snapshot guard, resolved vs ineligible, date boundaries and invalid prior state.')
+# Reconcile diagnostic cells with the existing missing-column queue, without assigning provider blame.
+diagnostic_doc=copy.deepcopy(priority_doc)
+diagnostic_doc['matches']=[a,b,copy.deepcopy(b),priority_row('te-1003','b',[]),e,priority_row('te-1005','b',[])]
+diagnostic_report={'columnRecoveryAudit':{'remainingQueue':[
+    {'matchId':'te-1002','columns':['priceB','surface','rankA','startTime','round','competitionType']},
+    {'matchId':'te-1003','columns':['priceA','priceB','prize']},
+    {'matchId':'te-1005','columns':['priceA','surface']},
+    {'matchId':'te-1002','columns':['priceB']},
+    {'matchId':'te-9999','columns':['source']}]},
+    'dailyPriceRecoveryQueue':{'groups':[{'reason':'one_valid_side','matchIds':['te-1002']},{'reason':'no_valid_side','matchIds':['te-1003']}]},
+    'metadataRecoveryQueue':{'groups':[{'lane':'unresolved_identity','matchIds':['te-1002','te-1003']}]},
+    'roundRecoveryQueue':{'groups':[{'lane':'no_retained_match_detail','matchIds':['te-1002']}]},
+    'missingStartReviewQueue':{'matchesByLane':{'no_verified_detail_time':[{'matchId':'te-1002'}]}},
+    'matchRankGapAudit':{'matches':[{'matchId':'te-1002','reason':'no_complete_publication'}]},
+    'competitionTypeGapAudit':{'matches':[{'matchId':'te-1002','reason':'missing_profile_evidence'}]},
+    'persistentGapAudit':{'items':[{'matchId':'te-1002','column':'priceB','observations':2},{'matchId':'te-1003','column':'prize','observations':3},{'matchId':'te-1001','column':'priceA','observations':4}]}}
+result=fields['gap_diagnostics'](diagnostic_doc,diagnostic_report)
+assert result['missingFields']==12 and result['affectedMatches']==4 and result['repeatedFields']==2
+assert sum(result['byReason'].values())==12
+assert sum(g['missingFields'] for g in result['groups'])==12
+assert result['byReason']['conflicting_duplicate']==2
+assert result['byReason']['fixture_not_present']==1
+assert result['byReason']['no_valid_side']==2
+assert result['byReason']['unresolved_identity']==2
+assert result['byReason']['no_complete_publication']==1
+assert next(g for g in result['groups'] if g['column']=='priceB' and g['reason']=='one_valid_side')['repeatedFields']==1
+assert fields['gap_diagnostics']({'matches':[]},{})['groups']==[]
+print('PASS: evidence-backed missing-cell diagnostics, repeated gaps, duplicate quarantine and exact count reconciliation.')
