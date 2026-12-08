@@ -1,6 +1,4 @@
 """Authorized, reviewed Volleybox league standings snapshots. No network I/O."""
-from datetime import date
-from itertools import islice
 import re
 from urllib.parse import urlsplit
 from volleyball_source_integration_v2 import migrate as migrate_bindings, resolve, _source, _stamp, _text
@@ -55,6 +53,7 @@ def import_table(conn,source_id,manifest,now,*,dry_run=True):
     _source(conn,source_id)
     source=conn.execute("SELECT name,import_permission FROM vb2_sources WHERE id=?",(source_id,)).fetchone()
     if tuple(source)!=("Volleybox","licensed"):raise PermissionError("Licensed Volleybox source required")
+    if not isinstance(manifest,dict) or not isinstance(manifest.get("permission"),dict):raise ValueError("Expected reviewed standings manifest")
     grant=manifest["permission"]
     if grant.get("durableStorage") is not True or grant.get("standings") is not True:
         raise PermissionError("Explicit standings retention permission required")
@@ -77,6 +76,7 @@ def import_table(conn,source_id,manifest,now,*,dry_run=True):
     if not isinstance(rows,list) or not 1<=len(rows)<=expected:raise ValueError("Invalid supplied team count")
     clean={}
     for r in rows:
+        if not isinstance(r,dict):raise ValueError("Invalid team row")
         tid=resolve(conn,source_id,"team",r["externalTeamId"])
         if tid is None or tid in clean:raise ValueError("Unknown or duplicate reviewed team")
         team=conn.execute("SELECT gender,discipline FROM vb2_teams WHERE id=?",(tid,)).fetchone()
@@ -108,6 +108,8 @@ def latest_table(conn,source_id,season_id,scope,as_of):
     """Return the latest whole observation no later than the requested time."""
     cutoff=_stamp(as_of).isoformat(timespec="microseconds")
     _source(conn,source_id)
+    source=conn.execute("SELECT name,import_permission FROM vb2_sources WHERE id=?",(source_id,)).fetchone()
+    if tuple(source)!=("Volleybox","licensed"):raise PermissionError("Licensed Volleybox source required")
     row=conn.execute("SELECT id,observed_at,expected_teams,source_url FROM vb2_league_tables WHERE source_id=? AND season_id=? AND scope=? AND observed_at<=? ORDER BY observed_at DESC LIMIT 1",(source_id,season_id,scope,cutoff)).fetchone()
     if not row:return None
     items=[dict(zip(("teamId","team","rank","points","played","wins","losses"),r)) for r in conn.execute("SELECT e.team_id,t.name,e.rank,e.points,e.played,e.wins,e.losses FROM vb2_league_table_entries e JOIN vb2_teams t ON t.id=e.team_id WHERE e.table_id=? ORDER BY e.rank IS NULL,e.rank,e.team_id",(row[0],))]
