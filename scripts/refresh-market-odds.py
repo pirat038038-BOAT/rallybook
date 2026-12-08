@@ -297,6 +297,18 @@ def winner_priority(old,row,now):
  listing_bonus=(28 if timed else 12) if listing_ab and (winner_missing or stale) and not old.get('lastError') else 0
  return missing+winner_bonus+listing_bonus+secondary_market_priority(old,now)+advertised_winner_priority(old,now)
 
+def overdue_winner_gap_priority(old,row,day,today,now):
+ # Give untested or overdue active fixtures a bounded recovery bonus.
+ # Keep ordinary rotation, hourly eligibility, time limits and backoff intact.
+ # This is queue priority only; never promote a listing into verified odds.
+ old=old or {}
+ if day!=today or row[5]!='scheduled' or old.get('winnerComplete') or old.get('lastError') or recent_zero_winner(old,now):
+  return 0
+ age=elapsed_attempt(old,now)
+ if age is None:return 0
+ if age==float('inf'):return 12
+ return 8 if age>=10800 else 4 if age>=7200 else 0
+
 def hourly_order(candidates,today,limit):
  # Reserve at most half today's slots for matches with missing market evidence.
  # Retain oldest-attempt rotation and nearby-date ordering for the other half.
@@ -458,7 +470,7 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
     if hourly_eligible(old,day,today,now):
      # Today always precedes nearby dates; oldest attempt first within each day.
      # New matches do not starve already checked matches indefinitely.
-     gap=winner_priority(old,row,now)+scheduled_price_gap_priority(old,row,now,day)
+     gap=winner_priority(old,row,now)+scheduled_price_gap_priority(old,row,now,day)+overdue_winner_gap_priority(old,row,day,today,now)
      hourly_candidates.append((0 if day==today else abs((day-today).days), (old or {}).get('lastAttemptAt') or (old or {}).get('checkedAt') or '',mid,doc['date'],row,doc['players'][row[3]],doc['players'][row[4]],category,gap))
     continue
    if not force and not eligible(old,row,day,today,now):continue
