@@ -116,6 +116,7 @@ def plan(calendar_db,ledger_db,target,now=None,limit=4,*,match_db=None,missing_o
                       missingCandidateScopes=len(set(active)-archived),
                       missingOnly=missing_only,matchCompletenessVerified=False)
     metadata_gaps=set()
+    partial_metadata_gaps={}
     if metadata_db is not None:
         # Compare the latest core snapshot to the exact same response metadata.
         # An absent DB is a recoverable gap; a corrupt existing DB is not.
@@ -151,16 +152,23 @@ def plan(calendar_db,ledger_db,target,now=None,limit=4,*,match_db=None,missing_o
                         if ids==latest_ids[code]:
                             matched.add(code)
                             if code not in active:continue
+                            missing_fields=0
                             for values in conn.execute('SELECT start_time_raw,duration_raw,status_raw,court_raw FROM match_metadata_rows WHERE tournament_code=? AND requested_date=? AND observed_at=? AND profile=?',(raw,date,stamp,profile)):
                                 for field,value in zip(fields,values):
-                                    if value is None:continue
+                                    if value is None:
+                                        missing_fields+=1
+                                        continue
                                     try:q=json.loads(value)
                                     except (ValueError,TypeError,RecursionError):
                                         invalid[field]+=1
+                                        missing_fields+=1
                                         continue
                                     valid=(isinstance(q,str) and 0<len(q)<=200 and bool(q.strip())) or (field=='duration' and type(q) is int and 0<=q<=10000000)
                                     if valid:present[field]+=1
-                                    else:invalid[field]+=1
+                                    else:
+                                        invalid[field]+=1
+                                        missing_fields+=1
+                            if missing_fields:partial_metadata_gaps[code]=missing_fields
             finally:
                 conn.close()
         metadata_gaps=(set(active)&archived)-matched
@@ -171,9 +179,13 @@ def plan(calendar_db,ledger_db,target,now=None,limit=4,*,match_db=None,missing_o
         report.update(partialCoreScopes=len(core_gaps),
                       missingCoreCategoryRows=sum(x[0] for x in core_gaps.values()),
                       missingCoreRoundRows=sum(x[1] for x in core_gaps.values()))
-    eligible=(set(active)-archived)|metadata_gaps|set(core_gaps) if missing_only else set(active)
+    if repair_core_fields and metadata_db is not None:
+        report.update(partialMetadataScopes=len(partial_metadata_gaps),
+                      missingMatchedMetadataCells=sum(partial_metadata_gaps.values()))
+    repair_metadata=set(partial_metadata_gaps) if repair_core_fields else set()
+    eligible=(set(active)-archived)|metadata_gaps|set(core_gaps)|repair_metadata if missing_only else set(active)
     due=[]
-    for code in sorted(eligible,key=lambda code:(code in archived,code not in metadata_gaps,-sum(core_gaps.get(code,(0,0))),code)):
+    for code in sorted(eligible,key=lambda code:(code in archived,code not in metadata_gaps,-(sum(core_gaps.get(code,(0,0)))+partial_metadata_gaps.get(code,0) if repair_core_fields else 0),code)):
         scope=f'matches:{code}:{target.isoformat()}'
         if ledger['dueSlots'].get(scope,{'due':True})['due']:
             due.append(code)
@@ -191,6 +203,8 @@ def plan(calendar_db,ledger_db,target,now=None,limit=4,*,match_db=None,missing_o
         report['plannedMetadataRecoveryScopes']=sum(t['tournamentCode'] in metadata_gaps for t in tasks)
     if repair_core_fields:
         report['plannedPartialCoreScopes']=sum(t['tournamentCode'] in core_gaps for t in tasks)
+        if metadata_db is not None:
+            report['plannedPartialMetadataScopes']=sum(t['tournamentCode'] in repair_metadata for t in tasks)
     report.update(status='plan_ready',plannedRequests=len(tasks),estimatedPlannedCredits=len(tasks),
                   deferredDueCandidates=len(due)-len(tasks),providerAccountBalanceVerified=False)
     return report,tasks
@@ -261,6 +275,10 @@ def self_test():
         assert r['metadataColumnCoverage']['court']['coveragePct']==100.0
         assert r['metadataColumnCoverage']['start_time']['coveragePct']==0.0
         assert 'Court 1' not in json.dumps(r)
+        r,tasks=plan(cal,ledger,target,now,limit=4,match_db=match,missing_only=True,metadata_db=meta,repair_core_fields=True)
+        assert r['partialMetadataScopes']==1 and r['missingMatchedMetadataCells']==1
+        assert r['plannedPartialMetadataScopes']==1 and tasks[0]['tournamentCode']==rows[2]['tournament_code'].upper()
+        assert meta.read_bytes()==before_meta
         with sqlite3.connect(meta) as conn:
             conn.execute("UPDATE match_metadata_rows SET duration_raw='true'")
         r,tasks=plan(cal,ledger,target,now,limit=4,match_db=match,missing_only=True,metadata_db=meta)
@@ -293,7 +311,7 @@ def main():
     p.add_argument('--match-db',help='Read existing private match archive for missing-scope priority')
     p.add_argument('--metadata-db',help='Private metadata archive; includes matching-snapshot gaps and aggregate field coverage')
     p.add_argument('--missing-only',action='store_true',help='Plan missing core scopes and, if configured, missing metadata snapshots')
-    p.add_argument('--repair-core-fields',action='store_true',help='Also plan archived scopes with missing category or round text')
+    p.add_argument('--repair-core-fields',action='store_true',help='Also plan archived scopes with missing category, round or matched metadata fields')
     p.add_argument('--date',type=dt.date.fromisoformat)
     p.add_argument('--limit',type=int,default=4)
     p.add_argument('--private-plan',required=True)
