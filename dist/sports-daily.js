@@ -706,7 +706,7 @@ function footballProviderStandings(row,doc){
  if(q.binding?.length!==keys.length||!keys.every((k,i)=>(row[k]??null)===q.binding[i]))return row;
  return {...row,standings:q.standings.map((table,i)=>{
   const st=row.standings?.[i],overall=st?.views?.overall||{};
-  return st?.rank>0&&['wins','draws','losses'].every(k=>Number.isInteger(overall[k]??st[k]))?st:table;
+  return st?.rank>0&&Number.isInteger(st.points)&&['wins','draws','losses'].every(k=>Number.isInteger(overall[k]??st[k]))?st:table;
  })};
 }
 function basketballOverlayStandings(row,doc){
