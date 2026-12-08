@@ -1,0 +1,133 @@
+"""Guarded local diagnostic worker; no publication or automatic installation."""
+import argparse
+import datetime as dt
+import json
+import os
+import pathlib
+import runpy
+import sqlite3
+import tempfile
+
+ROOT=pathlib.Path(__file__).resolve().parent
+B=runpy.run_path(str(ROOT/'badminton-parse-budget.py'))
+C=runpy.run_path(str(ROOT/'badminton-parse-calendar-probe.py'))
+R=runpy.run_path(str(ROOT/'badminton-parse-rankings-probe.py'))
+UTC=dt.timezone.utc
+
+def guarded_probe(db, operation, key, year=None, now=None, calendar=None, ranking=None):
+    now=now or dt.datetime.now(UTC)
+    if now.tzinfo is None:
+        raise ValueError('timezone_required')
+    report={'checkedAt':now.astimezone(UTC).isoformat(),'operation':operation,
+            'requestsAttempted':0,'publicationEnabled':False,
+            'officialDataImported':False}
+    if operation not in ('calendar','ranking'):
+        return dict(report,status='invalid_operation')
+    if not isinstance(key,str) or not key.strip():
+        return dict(report,status='missing_credential')
+    if operation=='calendar' and (type(year) is not int or not now.year-5<=year<=now.year+1):
+        return dict(report,status='invalid_year')
+    endpoint='list_tournaments' if operation=='calendar' else 'get_rankings'
+    try:
+        budget=B['reserve'](db,endpoint,now)
+    except (OSError,ValueError,sqlite3.Error):
+        return dict(report,status='ledger_unavailable')
+    report['budget']=budget
+    if not budget['allowed']:
+        return dict(report,status='budget_blocked')
+    # Reserve before I/O and never refund: even a failed transport might bill.
+    try:
+        result=(calendar or C['probe'])(key,year) if operation=='calendar' else (ranking or R['probe'])(key)
+    except (OSError,ValueError,TypeError):
+        return dict(report,status='request_failed',requestsAttempted=1)
+    report['diagnostic']=result
+    report['requestsAttempted']=result['requestsAttempted']
+    report['status']=result['status']
+    return report
+
+def private_path(value):
+    path=pathlib.Path(value).expanduser().resolve()
+    # Prevent publishing the SQLite ledger or reports through this checkout.
+    if path==ROOT.parent or ROOT.parent in path.parents:
+        raise ValueError('private_path_outside_checkout_required')
+    return path
+
+def save_report(path,report):
+    with tempfile.NamedTemporaryFile(mode='w',encoding='utf-8',dir=path.parent,delete=False) as f:
+        temporary=pathlib.Path(f.name)
+        try:
+            json.dump(report,f,ensure_ascii=True,sort_keys=True)
+            f.write('\n')
+            f.flush()
+            os.fsync(f.fileno())
+        except BaseException:
+            f.close()
+            temporary.unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(temporary,path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument('--db',required=True)
+    p.add_argument('--initialize',action='store_true')
+    p.add_argument('--operation',choices=('calendar','ranking'))
+    p.add_argument('--year',type=int)
+    p.add_argument('--report')
+    p.add_argument('--live',action='store_true')
+    a=p.parse_args()
+    try:
+        db=private_path(a.db)
+        if a.initialize:
+            if a.live or a.operation or a.report:
+                p.error('initialization must be separate')
+            B['initialize'](db)
+            print('Persistent ledger ready')
+            return 0
+        if not a.live or not a.operation or not a.report:
+            p.error('explicit --live, --operation and --report required')
+        target=private_path(a.report)
+        if target==db or not target.parent.is_dir():
+            p.error('distinct report path in existing private directory required')
+        if target.exists() and db.exists() and os.path.samefile(target,db):
+            p.error('report must not refer to ledger')
+        report=guarded_probe(db,a.operation,os.environ.get('PARSE_API_KEY',''),a.year)
+        save_report(target,report)
+        print(json.dumps(report,sort_keys=True))
+        return 0 if report['status'] in ('preview_ok','candidate_shape_observed') else 1
+    except (OSError,ValueError,sqlite3.Error):
+        print('Private worker configuration or storage error')
+        return 1
+
+def self_test():
+    now=dt.datetime(2026,12,8,tzinfo=UTC)
+    with tempfile.TemporaryDirectory() as td:
+        db=pathlib.Path(td)/'ledger.sqlite'
+        calls=[]
+        def mock(key):
+            calls.append(1)
+            return {'status':'rate_or_quota_limited','requestsAttempted':1}
+        assert guarded_probe(db,'ranking','secret',now=now,ranking=mock)['status']=='ledger_unavailable'
+        B['initialize'](db)
+        assert guarded_probe(db,'ranking','',now=now,ranking=mock)['status']=='missing_credential'
+        assert guarded_probe(db,'calendar','secret',year=None,now=now)['status']=='invalid_year'
+        for _ in range(4):
+            r=guarded_probe(db,'ranking','secret',now=now,ranking=mock)
+            assert r['status']=='rate_or_quota_limited'
+        assert r['budget']['estimatedReservedCredits']==8
+        r=guarded_probe(db,'ranking','secret',now=now,ranking=mock)
+        assert r['status']=='budget_blocked' and r['requestsAttempted']==0 and len(calls)==4
+        assert 'secret' not in json.dumps(r)
+        path=pathlib.Path(td)/'report.json'
+        save_report(path,r)
+        assert json.loads(path.read_text())==r
+    print('PASS: reserve before request, fail closed, no refunds, atomic private report')
+
+if __name__=='__main__':
+    import sys
+    if sys.argv[1:]==['--self-test']:
+        self_test()
+    else:
+        sys.exit(main())
