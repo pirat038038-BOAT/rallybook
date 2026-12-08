@@ -59,6 +59,50 @@ def ingest(db,payload,year,observed,now=None):
     finally:
         conn.close()
 
+def archive_health(db,year,now=None):
+    """Read aggregate candidate counts without creating or updating the archive."""
+    now=now or dt.datetime.now(UTC)
+    if now.tzinfo is None or type(year) is not int or not 1900<=year<=now.year+1:
+        raise ValueError('invalid_health_scope')
+    today=now.astimezone(dt.timezone(dt.timedelta(hours=7))).date().isoformat()
+    db=pathlib.Path(db).resolve()
+    conn=sqlite3.connect(db.as_uri()+'?mode=ro',uri=True,timeout=10,isolation_level=None)
+    try:
+        conn.execute('BEGIN')
+        snapshots=conn.execute('SELECT COUNT(*) FROM calendar_snapshots WHERE year=?',(year,)).fetchone()[0]
+        history=conn.execute('SELECT COUNT(*),COUNT(DISTINCT tournament_id) FROM calendar_candidates WHERE year=?',(year,)).fetchone()
+        report=dict(status='no_archived_observations',year=year,checkedAt=now.astimezone(UTC).isoformat(),
+                    asOfBangkokDate=today,snapshotCount=snapshots,totalCandidateRows=history[0],
+                    distinctSourceTournamentIds=history[1],latestObservation=None,previousObservation=None,
+                    requestsAttempted=0,publicationEnabled=False,officialDataImported=False,
+                    worldwideCoveragePct=None,confirmedFixtures=None)
+        boards=conn.execute('SELECT observed_at,complete,received FROM calendar_snapshots WHERE year=? ORDER BY observed_at DESC LIMIT 2',(year,)).fetchall()
+        if not boards:
+            return report
+        stamp,complete,received=boards[0]
+        rows=conn.execute('SELECT tournament_id,tournament_code,name,start_date,end_date FROM calendar_candidates WHERE year=? AND observed_at=?',(year,stamp)).fetchall()
+        current={r[0]:r[1:] for r in rows}
+        full=[r for r in rows if r[3] is not None and r[4] is not None]
+        age=(now-dt.datetime.fromisoformat(stamp)).total_seconds()/86400
+        report.update(status='private_archive_observed',latestObservation=dict(
+            observedAt=stamp,structurallyComplete=bool(complete),receivedRows=received,
+            candidateRows=len(rows),ageDays=round(age,2) if age>=0 else None,
+            withoutFullDates=len(rows)-len(full),
+            dateRangePast=sum(r[4]<today for r in full),
+            dateRangeIncludesToday=sum(r[3]<=today<=r[4] for r in full),
+            dateRangeFuture=sum(r[3]>today for r in full),
+            historicalIdsAbsentFromLatest=history[1]-len(current)))
+        if len(boards)==2:
+            previous=boards[1][0]
+            old={r[0]:r[1:] for r in conn.execute('SELECT tournament_id,tournament_code,name,start_date,end_date FROM calendar_candidates WHERE year=? AND observed_at=?',(year,previous))}
+            report['previousObservation']=dict(observedAt=previous,candidateRows=len(old),
+                idsAbsentFromLatest=len(old.keys()-current.keys()),
+                idsNewSincePrevious=len(current.keys()-old.keys()),
+                changedSharedRows=sum(current[k]!=old[k] for k in current.keys() & old.keys()))
+        return report
+    finally:
+        conn.close()
+
 def self_test():
     now=dt.datetime(2026,12,8,tzinfo=UTC)
     row=dict(tournament_id=1,tournament_code='00000000-0000-4000-8000-000000000001',tournament_name='Synthetic Open',date_start='2026-12-01',date_end='2026-12-05')
@@ -67,6 +111,10 @@ def self_test():
         return dict(status='success',data=dict(year=2026,tournaments=rows,total_tournaments=len(rows) if total is None else total))
     with tempfile.TemporaryDirectory() as td:
         db=pathlib.Path(td)/'staging.sqlite'
+        try: archive_health(db,2026,now)
+        except sqlite3.Error: pass
+        else: raise AssertionError('missing archive must not be created')
+        assert not db.exists()
         r=ingest(db,board([row,second]),2026,now,now)
         assert r['inserted']==2 and r['requestsAttempted']==0
         assert 'Synthetic Open' not in json.dumps(r)
@@ -77,22 +125,47 @@ def self_test():
         assert r['inserted']==1 and not r['structurallyComplete']
         assert r['changedPreviouslyObservedRows']==1 and r['previouslyObservedRowsNotInResponse']==1
         assert ingest(db,board([row,row]),2026,later,later)['status']=='no_usable_candidates'
+        h=archive_health(db,2026,later)
+        assert h['snapshotCount']==2 and h['totalCandidateRows']==3
+        assert h['latestObservation']['withoutFullDates']==1
+        assert h['latestObservation']['historicalIdsAbsentFromLatest']==1
+        assert h['previousObservation']['idsAbsentFromLatest']==1
+        assert h['previousObservation']['changedSharedRows']==1
+        assert h['worldwideCoveragePct'] is None and 'Synthetic Open' not in json.dumps(h)
+        assert archive_health(db,2025,later)['status']=='no_archived_observations'
+        first=archive_health(db,2026,now)
+        assert first['latestObservation']['ageDays'] is None
+        third=later+dt.timedelta(days=1)
+        past=dict(row,date_start='2026-12-01',date_end='2026-12-05')
+        active=dict(second,date_start='2026-12-10',date_end='2026-12-12')
+        future=dict(row,tournament_id=3,tournament_code='00000000-0000-4000-8000-000000000003',date_start='2026-12-11',date_end='2026-12-12')
+        assert ingest(db,board([past,active,future]),2026,third,third)['inserted']==3
+        counts=archive_health(db,2026,third)['latestObservation']
+        assert (counts['dateRangePast'],counts['dateRangeIncludesToday'],counts['dateRangeFuture'])==(1,1,1)
         with sqlite3.connect(db) as conn:
-            assert conn.execute('SELECT COUNT(*) FROM calendar_candidates').fetchone()[0]==3
+            assert conn.execute('SELECT COUNT(*) FROM calendar_candidates').fetchone()[0]==6
             assert conn.execute('SELECT end_date FROM calendar_candidates WHERE tournament_id=1 AND observed_at=?',(now.isoformat(),)).fetchone()[0]=='2026-12-05'
     print('PASS: private append-only tournament observations, deduplication and partial retention')
 
 def main():
     p=argparse.ArgumentParser()
-    p.add_argument('--input',required=True)
+    p.add_argument('--input')
+    p.add_argument('--health',action='store_true',help='Read aggregate archive status')
     p.add_argument('--db',required=True)
     p.add_argument('--year',required=True,type=int)
-    p.add_argument('--observed-at',required=True)
+    p.add_argument('--observed-at')
     p.add_argument('--authorized-private-use',action='store_true',required=True)
     a=p.parse_args()
     try:
-        source=private_path(a.input)
         db=private_path(a.db)
+        if a.health:
+            if a.input is not None or a.observed_at is not None:
+                p.error('health must be separate from staging')
+            print(json.dumps(archive_health(db,a.year),sort_keys=True))
+            return 0
+        if a.input is None or a.observed_at is None:
+            p.error('staging requires --input and --observed-at')
+        source=private_path(a.input)
         if source==db or (db.exists() and source.samefile(db)):
             raise ValueError('distinct_input_and_database_required')
         with source.open('rb') as f:
