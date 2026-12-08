@@ -71,6 +71,7 @@ def plan(calendar_db,ledger_db,target,now=None,limit=4,*,match_db=None,missing_o
         conn.close()
     archived=set()
     latest={}
+    latest_ids={}
     if match_db is not None:
         path=pathlib.Path(match_db).resolve()
         conn=sqlite3.connect(path.as_uri()+'?mode=ro',uri=True,timeout=5)
@@ -93,6 +94,10 @@ def plan(calendar_db,ledger_db,target,now=None,limit=4,*,match_db=None,missing_o
                 archived.add(code)
                 if code not in latest or parsed>latest[code][0]:
                     latest[code]=(parsed,stamp,count)
+            if metadata_db is not None:
+                for code,(_,stamp,count) in latest.items():
+                    latest_ids[code]={r[0] for r in conn.execute('SELECT match_id FROM match_candidate_rows WHERE tournament_code=? AND requested_date=? AND observed_at=?',(code,date,stamp))}
+                    if len(latest_ids[code])!=count:raise ValueError('invalid_core_snapshot_ids')
         finally:
             conn.close()
         report.update(archivedCandidateScopes=len(set(active)&archived),
@@ -126,7 +131,8 @@ def plan(calendar_db,ledger_db,target,now=None,limit=4,*,match_db=None,missing_o
                         raise ValueError('invalid_metadata_observation')
                     code=str(uuid.UUID(raw)).upper()
                     if code in latest and (stamp,count)==latest[code][1:]:
-                        matched.add(code)
+                        ids={r[0] for r in conn.execute('SELECT match_id FROM match_metadata_rows WHERE tournament_code=? AND requested_date=? AND observed_at=? AND profile=?',(raw,date,stamp,profile))}
+                        if ids==latest_ids[code]:matched.add(code)
             finally:
                 conn.close()
         metadata_gaps=(set(active)&archived)-matched
@@ -201,6 +207,10 @@ def self_test():
         r,tasks=plan(cal,ledger,target,now,limit=4,match_db=match,missing_only=True,metadata_db=meta)
         assert r['metadataSnapshotMatchedScopes']==1 and r['missingMetadataScopes']==0
         assert r['plannedMetadataRecoveryScopes']==0 and meta.read_bytes()==before_meta
+        with sqlite3.connect(meta) as conn:
+            conn.execute("UPDATE match_metadata_rows SET match_id='different'")
+        r,tasks=plan(cal,ledger,target,now,limit=4,match_db=match,missing_only=True,metadata_db=meta)
+        assert r['missingMetadataScopes']==1 and r['plannedMetadataRecoveryScopes']==1
         with sqlite3.connect(meta) as conn:
             conn.execute('UPDATE match_metadata_snapshots SET row_count=99')
         try:plan(cal,ledger,target,now,match_db=match,missing_only=True,metadata_db=meta)
