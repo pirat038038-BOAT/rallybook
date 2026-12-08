@@ -6,6 +6,7 @@ ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist';OUT=D/'sports-dai
 RANKS=runpy.run_path(str(ROOT/'scripts/football-rank-history.py'))
 RECOVERY=runpy.run_path(str(ROOT/'scripts/daily-column-recovery.py'))
 VOLLEYBALL_FILL=runpy.run_path(str(ROOT/'scripts/volleyball-native-board-fill.py'))
+BASKETBALL_FILL=runpy.run_path(str(ROOT/'scripts/basketball-field-recovery.py'))
 def read(p):
  b=p.read_bytes();return json.loads(gzip.decompress(b) if p.suffix=='.gz' else b)
 def save(p,x):
@@ -302,6 +303,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
  odds_jobs=sorted(set(odds_jobs),key=lambda j:(abs((dt.date.fromisoformat(j[1])-today).days),j))
  badminton_board_health={}
  volleyball_board_health={}
+ basketball_board_health={}
  def get_odds(job):
   sport,day=job;url='https://scores24.live/en/'+S['SLUG'][sport]+'/odds?date='+day
   try:
@@ -330,6 +332,13 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
       outcome=merge_volleyball_board(m,docs,rows_by_sport[sport],state)
       volleyball_board_health[outcome]=volleyball_board_health.get(outcome,0)+1
       continue
+     if sport=='basketball':
+      # Independently bound native evidence can supply missing fields from
+      # the same already downloaded odds board, without extra requests.
+      native=[r for r in rows_by_sport[sport].get(signature(m),[]) if r.get('id')==m.get('id') and r.get('date')==m.get('date')]
+      if len(native)==1:
+       fields=BASKETBALL_FILL['scores24_native_board_fields'](native[0],m,dt.datetime.now(TZ))
+       for field in fields:basketball_board_health[field]=basketball_board_health.get(field,0)+1
      for row in rows_by_sport[sport].get(signature(m),[]):
       if row.get('gender') and m.get('gender') and row['gender']!=m['gender']:continue
       quotes=json.loads(json.dumps(m['priceQuotes']));contexts=json.loads(json.dumps(m['sourceContexts']))
@@ -517,7 +526,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
    save(path,doc)
   daily.setdefault(sport,{})[day]={**after,'sourceUpdatedAt':doc['attemptedAt'],'enrichedAt':doc['enrichedAt'],'contextRecoveryDelta':{'rankedSides':after['rankedSides']-before['rankedSides'],'pricedMatches':after['pricedMatches']-before['pricedMatches'],'missingStandingFields':after['missingStandingFields']-before['missingStandingFields']}}
  save(OUT/'index.json',index)
- report={'volleyballOddsBoardRecovery':volleyball_board_health,'badmintonOddsBoardRecovery':badminton_board_health,'schemaVersion':2,'dates':daily,'checkedAt':dt.datetime.now(TZ).isoformat(),'coverage':counts,'tables':len(state['tables']),'exactMarketBatchHealth':market_health,'missingColumnRecovery':{'prioritizedTableKeys':sum(v>0 for v in gap_scores.values()),'previousSeasonAttempts':len(prior_jobs),'previousSeasonVerified':sum(previous_checks.get(j[0],{}).get('status')=='ok' for j in prior_jobs),'previousSeasonTargetKeys':len(prior_scores),'previousSeasonTargetSides':sum(prior_scores.values()),'previousSeasonChecks':[{'tableKey':j[0],'requestedSeason':j[2],'targetSides':prior_scores[j[0]],'status':previous_checks.get(j[0],{}).get('status'),'checkedAt':previous_checks.get(j[0],{}).get('checkedAt'),'sourceCheckedAt':previous_checks.get(j[0],{}).get('sourceCheckedAt')} for j in prior_jobs]},'errors':errors};save(OUT/'enrichment-health.json',report);print(json.dumps(report,ensure_ascii=False),flush=True);return report
+ report={'basketballNativeBoardRecovery':basketball_board_health,'volleyballOddsBoardRecovery':volleyball_board_health,'badmintonOddsBoardRecovery':badminton_board_health,'schemaVersion':2,'dates':daily,'checkedAt':dt.datetime.now(TZ).isoformat(),'coverage':counts,'tables':len(state['tables']),'exactMarketBatchHealth':market_health,'missingColumnRecovery':{'prioritizedTableKeys':sum(v>0 for v in gap_scores.values()),'previousSeasonAttempts':len(prior_jobs),'previousSeasonVerified':sum(previous_checks.get(j[0],{}).get('status')=='ok' for j in prior_jobs),'previousSeasonTargetKeys':len(prior_scores),'previousSeasonTargetSides':sum(prior_scores.values()),'previousSeasonChecks':[{'tableKey':j[0],'requestedSeason':j[2],'targetSides':prior_scores[j[0]],'status':previous_checks.get(j[0],{}).get('status'),'checkedAt':previous_checks.get(j[0],{}).get('checkedAt'),'sourceCheckedAt':previous_checks.get(j[0],{}).get('sourceCheckedAt')} for j in prior_jobs]},'errors':errors};save(OUT/'enrichment-health.json',report);print(json.dumps(report,ensure_ascii=False),flush=True);return report
 if __name__=='__main__':
  p=argparse.ArgumentParser();p.add_argument('--seconds',type=int,default=130);p.add_argument('--recent',action='store_true');p.add_argument('--hourly-odds',action='store_true');a=p.parse_args()
  with runpy.run_path(str(ROOT/'scripts/refresh-lock.py'))['exclusive']('sports-writer')as acquired:

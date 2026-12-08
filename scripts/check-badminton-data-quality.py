@@ -265,3 +265,12 @@ for bad in (dict(rank,points=True),dict(rank,publishedDate=d),dict(rank,publishe
 assert f([dict(fixture,supplemental=True)],project,d)['today']['eligible']==0
 assert f([],project,d)['today']['eligible']==0
 print('PASS: exact daily rank and points denominator, duplicate quarantine, publication cutoff and missing projections')
+
+# Tournament level and series have independent denominators and must
+# not inherit a stale or mismatched calendar observation.
+level_row=dict(with_calendar,tournamentCalendar=dict(calendar_proof,level='Super 100',series='World Tour'))
+for field in ('tournamentLevel','tournamentSeries'):
+ assert next(x for x in Q['column_gaps']([level_row],now) if x['column']==field)['missing']==0
+ assert next(x for x in Q['column_gaps']([with_calendar],now) if x['column']==field)['missing']==1
+ assert next(x for x in Q['column_gaps']([dict(level_row,sourceConflicts=True)],now) if x['column']==field)['missing']==1
+print('PASS: independent verified tournament level and series coverage')

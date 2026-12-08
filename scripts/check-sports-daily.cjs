@@ -673,3 +673,16 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  assert.equal(S.basketballOverlayStandings({...m,standings:[{rank:9},null]},doc).standings[0].rank,9);
  console.log('PASS basketball supplemental standing projection binds source ID, date, team names and observation timestamp');
 }
+
+{
+ const now=Date.parse('2026-12-08T13:00:00Z');
+ const m={id:'test',provider:'Scores24',date:'2026-12-08',country:'IND',competition:'2026 Odisha Masters, MD',tournamentCalendar:{id:'badmintonapi-tr_test',name:'2026 Odisha Masters',from:'2026-12-08',to:'2026-12-13',provider:'Badminton API',source:'https://badmintonapi.com/documentation/calendar',associationBasis:'exact_event_title_season_and_confirmed_date_range',checkedAt:'2026-12-08T12:00:00Z',hostCountryCode:'IND',level:'Super 100',series:'World Tour',city:'Example',venue:'<Arena>',prizeMoney:{amount:120000,currency:null}}};
+ const get=x=>S.badmintonCalendarFields(x,now),p=get(m);
+ assert.equal(p.level,'Super 100');assert.equal(p.venue,'<Arena>');assert.equal(p.prizeMoney.amount,120000);assert.equal(p.prizeMoney.currency,null);
+ assert(S.badmintonCalendarLine(m,now).includes('&lt;Arena&gt;'));assert(S.badmintonCalendarLine(m,now).includes('ต้นทางไม่ระบุสกุลเงิน'));
+ for(const patch of [{country:'THA'},{competition:'2024 Odisha Masters, MD'},{date:'2026-12-14'},{sourceConflicts:[{}]},{supplemental:true},{alsoReportedBy:[{mappingConflict:true}]},{tournamentCalendar:{...m.tournamentCalendar,checkedAt:'2026-12-06T12:00:00Z'}}])assert.equal(Object.keys(get({...m,...patch})).length,0);
+ const gaps=S.badmintonColumnGaps([m],now);
+ assert.equal(gaps.find(x=>x.field==='สนามแข่งขัน').missing,0);
+ assert.equal(gaps.find(x=>x.field==='เงินรางวัลพร้อมสกุลเงิน').missing,1);
+ console.log('PASS: badminton fresh bound tournament fields, safe rendering, no inferred currency and wrong edition rejected');
+}

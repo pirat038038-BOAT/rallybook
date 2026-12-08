@@ -160,6 +160,49 @@ def fill(target,source):
     if retained_api_halves(target,source) or retained_scores24_halves(target,source):changed.append('halfScores')
     return changed
 
+def scores24_native_board_fields(target,source,now):
+    """Reuse a later native Scores24 observation of the same basketball event.
+    No new fixture, no cross-provider name-only association, no fabricated score.
+    """
+    if not exact(target,source) or any(r.get(k) for r in (target,source) for k in ('sourceConflicts','periodScoreConflict','halfScoreConflict')):return []
+    mid=target.get('id')
+    if not isinstance(mid,str) or not re.fullmatch(r'scores24-basketball-[A-Za-z0-9_-]{1,120}',mid) or source.get('id')!=mid:return []
+    if any(r.get('provider')!='Scores24' for r in (target,source)):return []
+    url=source.get('source')
+    if not isinstance(url,str) or not re.fullmatch(r'https://scores24\.live/en/basketball/m-[A-Za-z0-9-]+',url) or target.get('source')!=url:return []
+    ids=[target.get('aId'),target.get('bId')]
+    if ids[0]==ids[1] or any(not isinstance(v,str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,120}',v) or v.lower() in ('0','none','null','unknown','-1','-2') for v in ids) or ids!=[source.get('aId'),source.get('bId')]:return []
+    contexts=[]
+    for row in (target,source):
+        own=[c for c in row.get('sourceContexts',[]) if isinstance(c,dict) and c.get('provider')=='Scores24' and c.get('providerMatchId')==mid.removeprefix('scores24-basketball-')]
+        if len(own)!=1:return []
+        c=own[0];slug=c.get('leagueSlug')
+        if not isinstance(slug,str) or not re.fullmatch(r'[A-Za-z0-9-]+',slug) or c.get('tableKey')!='Scores24|basketball|'+slug or c.get('teamIds')!=ids or c.get('sourceTeamIds')!=ids or c.get('source')!=url:return []
+        contexts.append(slug)
+    if contexts[0]!=contexts[1]:return []
+    before=instant(target.get('checkedAt'));after=instant(source.get('checkedAt'));kickoff=instant(target.get('start'))
+    if not before or not after or not kickoff or not before<=after<=now:return []
+    if any(not isinstance(r.get('fieldEvidence',{}),dict) for r in (target,source)):return []
+    proof={'provider':'Scores24','source':url,'sourceMatchId':mid,'checkedAt':source['checkedAt'],'basis':'exact_native_board_identity'}
+    changed=[]
+    # Only an explicit, later final with a valid winner can promote a blank
+    # scheduled fixture. Do not replace live or terminal results.
+    if (target.get('status')=='scheduled' and source.get('status')=='completed' and after>before and after>=kickoff
+        and target.get('score') in (None,[],[None,None]) and target.get('winner') is None
+        and target.get('periodScores') in (None,[],[[],[]]) and target.get('halfScores') in (None,[],[[],[]])
+        and not any(k in target.get('fieldEvidence',{}) for k in ('status','score','winner','periodScores','halfScores'))
+        and source.get('statusDetail') in ('ended','finished','ft') and final(source) is not None):
+        for k,v in (('status','completed'),('statusDetail',source['statusDetail']),('score',copy.deepcopy(source['score'])),('winner',source['winner'])):
+            target[k]=v;target.setdefault('fieldEvidence',{})[k]=dict(proof);changed.append(k)
+    # Existing native fill preserves proof. Require native regulation
+    # evidence for period recovery from this optional board, not arbitrary slots.
+    incoming=copy.deepcopy(source)
+    hp=(incoming.get('fieldEvidence') or {}).get('halfScores')
+    if not isinstance(hp,dict) or hp.get('basis')!='explicit_numbered_regulation_and_final' or hp.get('provider')!='Scores24' or hp.get('sourceMatchId')!=mid or hp.get('source')!=url or hp.get('checkedAt')!=source['checkedAt']:
+        incoming['periodScores']=[[],[]];incoming['halfScores']=None
+    changed.extend(fill(target,incoming))
+    return changed
+
 def project_api_detail_result(record,source):
     """Publish verified API-backed result fields for the same detail ID.
     Do not carry evidence across unverified aliases or disputed results.
