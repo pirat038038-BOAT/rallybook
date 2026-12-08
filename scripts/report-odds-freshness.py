@@ -195,6 +195,49 @@ def tennis_source_gap_audit(missing_ids,day,now,attempt):
          'byCategory':{k:{reason:{'matches':len(v),'matchIds':v} for reason,v in sorted(reasons.items())} for k,reasons in sorted(groups.items())},
          'basis':'Current missing fresh A/B IDs matched to recent same-date hourly source attempts only; zero offers are not permanent absence and complete source results are not counted as fresh archive quotes.'}
 
+def tennis_alternate_source_audit(fixture,missing_ids,day,now,mapping):
+ # Read-only audit of existing MoviOdds mappings. A verified link does not
+ # establish a fresh complete pair, and review candidates never authorize one.
+ missing=set(missing_ids)
+ stamp=instant(mapping.get('checkedAt')) if isinstance(mapping,dict) else None
+ recent=bool(stamp and 0<=(now-stamp).total_seconds()<=3600 and mapping.get('sport')=='tennis' and isinstance(mapping.get('sourceCatalog'),list) and isinstance(mapping.get('verified'),list))
+ canonical={}
+ for row in fixture.get('matches',[]):
+  if not isinstance(row,list) or len(row)<12 or not valid_id(row[0]) or row[0] not in missing:continue
+  start=instant(day+'T'+str(row[1])+':00+07:00') if row[11]=='Thailand' else None
+  canonical.setdefault(row[0],[]).append(start)
+ links={};sources={};catalog={}
+ if recent:
+  for item in mapping.get('sourceCatalog',[]) or []:
+   if not isinstance(item,dict) or not isinstance(item.get('sourceMatchId'),str):continue
+   catalog.setdefault(item['sourceMatchId'],[]).append(item)
+  for item in mapping.get('verified',[]) or []:
+   if not isinstance(item,dict):continue
+   mid=item.get('matchId');sid=item.get('sourceMatchId')
+   if not valid_id(mid) or not isinstance(sid,str) or not sid.isdecimal():continue
+   links.setdefault(mid,[]).append(item)
+   sources.setdefault(sid,set()).add(mid)
+ groups={}
+ for mid in sorted(missing,key=str):
+  reason='no_recent_alternate_board'
+  if recent:
+   candidates=links.get(mid,[])
+   clocks=canonical.get(mid,[])
+   if len(clocks)!=1 or not clocks[0]:reason='unconfirmed_or_duplicate_fixture_start'
+   elif not candidates:reason='no_verified_alternate_link'
+   elif len(candidates)!=1:reason='ambiguous_alternate_link'
+   else:
+    item=candidates[0];sid=item['sourceMatchId'];entries=catalog.get(sid,[])
+    if len(sources[sid])!=1 or len(entries)!=1:reason='ambiguous_alternate_link'
+    elif entries[0].get('state')!='matched' or entries[0].get('matchId')!=mid or instant(entries[0].get('kickoffUtc'))!=clocks[0] or instant(item.get('kickoff'))!=clocks[0]:reason='alternate_link_evidence_mismatch'
+    else:reason='verified_link_missing_fresh_archive_pair'
+  groups.setdefault(reason,[]).append(mid)
+ return {'missingMatches':len(missing),'recentBoardAvailable':recent,
+         'checkedAt':mapping.get('checkedAt') if recent else None,
+         'reasonCounts':{k:len(v) for k,v in sorted(groups.items())},
+         'groups':{k:{'matches':len(v),'matchIds':v} for k,v in sorted(groups.items())},
+         'basis':'Existing same-date MoviOdds verified mapping and confirmed canonical kickoff only; link evidence is not a quote or guaranteed availability. No source requests.'}
+
 def recovery_comparison(previous,current):
  old=set(previous.get('fixtureIds',[]));new=set(current.get('fixtureIds',[]))
  common=old&new
@@ -563,6 +606,9 @@ def build():
     audit['recoveryComparison']=recovery_comparison(old,audit)
     audit['comparisonGeneratedAt']=previous.get('generatedAt')
    report['sports'][sport]['winnerAudit']=audit
+   try:alternate_mapping=read(ROOT/'data/moviodds-mapping/tennis.json',{})
+   except (OSError,ValueError,TypeError):alternate_mapping={}
+   report['sports'][sport]['alternateSourceAudit']=tennis_alternate_source_audit(fixture,missing,day,now,alternate_mapping)
    report['sports'][sport]['marketRecoveryAudit']=tennis_market_recovery(fixture,history['records'],ids,now,archive.exists())
  tennis=read(D/'markets/index.json',{})
  report['tennisAttempt']={k:tennis.get(k) for k in ['lastAttemptAt','finishedAt','refreshMode','eligibleThisRun','attemptedThisRun','failedThisRun','attemptedByDate','plannedThisRun','deferredThisRun','sourceBackoffUntil','hourlyEligibilityPolicy','sourceBackoffActive']}

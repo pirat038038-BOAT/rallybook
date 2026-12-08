@@ -1442,3 +1442,39 @@ legacy={'lastHourlyAttemptByFixtureDate':{audit_day:{**audit_batch,'audit':{'att
 assert not gap_audit(missing,audit_day,now,legacy)['recentBatchAvailable']
 assert gap_audit(missing,audit_day,now,legacy)['recoveryLanes']['normal_retry']['matches']==6
 print('PASS: tennis gap work queues and scoreboard rejection diagnostics, legacy absence guards.')
+
+
+# Alternate-source mapping evidence must be recent, same kickoff and unique.
+alt_audit=R['tennis_alternate_source_audit']
+alt_day='2026-11-27'
+def alt_fixture(mid,basis='Thailand'):
+    row=[None]*17;row[0]=mid;row[1]='14:00';row[11]=basis
+    return row
+alt_doc={'matches':[alt_fixture('te-1'),alt_fixture('te-2'),
+                    alt_fixture('te-3','source-date-unknown-time'),
+                    alt_fixture('te-4'),alt_fixture('te-5')]}
+alt_ids={'te-1','te-2','te-3','te-4','te-5'}
+alt_start='2026-11-27T07:00:00+00:00'
+def alt_link(mid,sid,kickoff=alt_start):
+    return {'matchId':mid,'sourceMatchId':sid,'kickoff':kickoff}
+def alt_catalog(mid,sid,kickoff=alt_start):
+    return {'matchId':mid,'sourceMatchId':sid,'kickoffUtc':kickoff,'state':'matched'}
+alt_mapping={'sport':'tennis','checkedAt':fresh_stamp,
+ 'verified':[alt_link('te-1','101'),alt_link('te-3','103'),
+             alt_link('te-4','104'),alt_link('te-5','105'),alt_link('te-5','106')],
+ 'sourceCatalog':[alt_catalog('te-1','101'),alt_catalog('te-3','103'),
+                  alt_catalog('te-4','104','2026-11-27T08:00:00+00:00'),
+                  alt_catalog('te-5','105'),alt_catalog('te-5','106')]}
+alt_report=alt_audit(alt_doc,alt_ids,alt_day,now,alt_mapping)
+assert alt_report['recentBoardAvailable']
+assert alt_report['reasonCounts']=={'verified_link_missing_fresh_archive_pair':1,
+ 'no_verified_alternate_link':1,'unconfirmed_or_duplicate_fixture_start':1,
+ 'alternate_link_evidence_mismatch':1,'ambiguous_alternate_link':1}
+assert alt_report['groups']['verified_link_missing_fresh_archive_pair']['matchIds']==['te-1']
+assert sum(alt_report['reasonCounts'].values())==len(alt_ids)
+for stamp in (old_stamp,future_stamp,'invalid'):
+    result=alt_audit(alt_doc,alt_ids,alt_day,now,{**alt_mapping,'checkedAt':stamp})
+    assert not result['recentBoardAvailable'] and result['reasonCounts']=={'no_recent_alternate_board':5}
+duplicate_doc={'matches':alt_doc['matches']+[alt_fixture('te-1')]}
+assert alt_audit(duplicate_doc,{'te-1'},alt_day,now,alt_mapping)['reasonCounts']=={'unconfirmed_or_duplicate_fixture_start':1}
+print('PASS: alternate-source exact mapping diagnostics, no inferred prices, stale and duplicate guards.')
