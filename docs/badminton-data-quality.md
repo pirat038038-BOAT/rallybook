@@ -258,3 +258,7 @@ The hourly detail build now counts the actual daily ranking projection separatel
 ### Missing daily country recovery from verified tournament host
 
 Reuse the existing uniquely associated, freshly observed tournament calendar proof to fill genuinely absent fixture country fields. Preserve explicit source country claims, generic World/International labels, existing field proofs and the original fixture observation time. Do not guess currency, participant nationality, tournament identifiers or edition changes. The new countryFilled counter reports actual successful fills within the daily/detail build; stale, ambiguous and disputed associations are excluded. No additional external requests or schedule change.
+
+### Daily tournament metadata display
+
+Display verified calendar level, series, city, venue and prize amount within the existing badminton tournament cell without changing shared table/export column layout. Recheck source, date interval, title/edition, country, conflicts and 24-hour freshness at display time. Prize currency remains explicitly unknown. Add separate level and series quality metrics and local daily metadata gap counts. No new provider calls or live coverage claim.
