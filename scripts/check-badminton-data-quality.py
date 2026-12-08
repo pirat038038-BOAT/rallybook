@@ -214,3 +214,21 @@ assert Q['source_performance'](None,'2026-12-08T09:03:00+07:00',prev)['latest']=
 assert Q['source_performance'](idx,'2026-12-16T09:00:00+07:00',prev)['history']==[]
 assert Q['source_performance'](idx,'2026-12-08T07:00:00+07:00',prev)['history']==[]
 print('PASS: observed source scope counters, retained/deferred exclusion, duplicate refresh and expiry')
+
+
+# Column coverage must agree with canonical categories and best-of-three scores.
+def column_missing(row,key):
+ return next(x['missing'] for x in Q['column_gaps']([row],now) if x['column']==key)
+for gender,discipline in [('men','singles'),('women','singles'),('men','doubles'),('women','doubles'),('mixed','doubles')]:
+ assert column_missing(dict(base,gender=gender,discipline=discipline),'category')==0
+for gender,discipline in [('mixed','singles'),('other','singles'),('men','team'),('women',None)]:
+ assert column_missing(dict(base,gender=gender,discipline=discipline),'category')==1
+for score,winner in [([2,0],1),(['2','1'],1),([0,2],2),([1,2],2)]:
+ assert column_missing(dict(base,score=score,winner=winner),'score')==0
+for score,winner in [([2,2],1),([0,0],1),([1,1],1),([1,0],1),([2,1],2),([0,2],1),([2,0],True),([2,0],None),([True,2],2)]:
+ assert column_missing(dict(base,score=score,winner=winner),'score')==1
+for score in ([0,0],[1,1],[2,1]):
+ assert column_missing(dict(base,status='live',score=score,winner=None),'score')==0
+assert column_missing(dict(base,status='live',score=[2,2]),'score')==1
+assert column_missing(dict(base,statusDetail='Retired',score=[1,0]),'score')==0
+print('PASS: valid five disciplines, consistent completed winner, impossible score rejection and exceptional results')
