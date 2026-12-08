@@ -1,0 +1,5 @@
+# Authorized BWF final results
+
+### Authorized BWF regular final import
+
+The existing schema 1 authorized order-of-play inbox may also contain `status: completed` rows with `resultType: regular`, an explicit numeric `winner` (1 or 2), integer match game totals `score: [2,1]` and ordered complete `periodScores: [[21,18,30],[19,21,29]]` (synthetic example). Side order is identical to the supplied participants; the importer validates each game against the supported 21-point format, rejects extra games after a match is won, checks totals and winner, and requires an observation at or after the stated kickoff. Each result field retains its source evidence. Conflicting finals or a newer nonfinal observation for an already completed source identity in the same inbox require reconciliation. Retirement, walkover, other scoring rules and incomplete result rows are not imported as regular finals. The existing source URL, explicit authorization and date-scope rules remain unchanged. This is an input contract, not a live BWF export or a new network collector. No actual result data or odds are generated.
