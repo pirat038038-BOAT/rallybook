@@ -29,3 +29,39 @@ for p in (ROOT/'dist/sports-daily').glob('*/*.gz'):
    if rank:assert rank['source'].startswith('https://') and rank['checkedAt'] and rank['basis']=='latest_verified_table' and (rank['rank'] is None or rank['rank']>0)
   if row.get('priceInfo'):assert row['prices']==[s['price']for s in row['priceInfo']['sides']] and row['priceInfo']['market']=='match_winner'
 print('PASS: real source odds and scoped tables, null odds, same phase, zero points, numeric prices, reversed A/B, unique aliases, gender/sport/ambiguity rejection, all published evidence')
+
+
+# Exact display-name recovery may fill one side without inventing the other.
+url='https://site.api.espn.com/apis/v2/sports/basketball/nba/standings?season=2027&groups=50&limit=1000'
+a={'teamId':'101','name':'Alpha Club','aliases':['Alpha'],'rank':3,'wins':6,'losses':4,'scope':'East','seasonYear':2027,'gender':'men','provider':'ESPN','source':url,'checkedAt':stamp,'basis':'latest_verified_table'}
+b={**a,'teamId':'102','name':'Beta Club','aliases':['Beta'],'rank':5}
+table={'sport':'basketball','gender':'men','provider':'ESPN','source':url,'rows':[a,b]}
+key='ESPN|basketball/nba|2027';cache={'tables':{key:table}}
+row={**base,'id':'scores24-basketball-test','provider':'Scores24','competition':'NBA','a':'Alpha Club','b':'Unknown Club','aId':'A1','bId':'B1'}
+recover=C['basketball_single_team_standing']
+assert recover(row,cache,[None,None])==[a,None]
+assert C['apply'](copy.deepcopy(row),copy.deepcopy(cache),'basketball')['standings']==[a,None]
+assert recover({**row,'a':'Alpha'},cache,[None,None])==[None,None]
+assert recover({**row,'gender':'women'},cache,[None,None])==[None,None]
+assert recover({**row,'competition':'Friendly'},cache,[None,None])==[None,None]
+assert recover({**row,'sourceConflicts':[{}]},cache,[None,None])==[None,None]
+assert recover({**row,'provider':'ESPN'},cache,[None,None])==[None,None]
+assert recover(row,{'tables':{key:{**table,'rows':[a,{**a,'rank':4}]}}},[None,None])==[None,None]
+assert recover(row,cache,[None,a])==[None,a]
+assert recover(row,cache,[b,None])==[b,None]
+# Actual retained-data replay, without requests or writes.
+import datetime as dt
+from zoneinfo import ZoneInfo
+today=dt.datetime.now(ZoneInfo('Asia/Bangkok')).date()
+state=C['read_state']();preview=[]
+for delta in (-2,-1,0,1,2):
+ day=(today+dt.timedelta(days=delta)).isoformat();path=ROOT/'dist/sports-daily/basketball'/(day+'.json.gz')
+ if not path.exists():continue
+ rows=json.loads(gzip.decompress(path.read_bytes()))['matches'];old=new=0
+ for row in rows:
+  before=row.get('standings') or [None,None]
+  after=recover(row,state,before)
+  assert all(not o or o==v for o,v in zip(before,after))
+  old+=sum(bool(x and x.get('rank')) for x in before);new+=sum(bool(x and x.get('rank')) for x in after)
+ preview.append({'date':day,'eligibleSides':len(rows)*2,'before':old,'proposed':new,'additional':new-old})
+print('BASKETBALL_SINGLE_TEAM_RANK_PREVIEW '+json.dumps(preview),flush=True)

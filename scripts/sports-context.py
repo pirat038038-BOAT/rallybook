@@ -286,6 +286,50 @@ def merge_volleyball_exact_offer(state,row,quote):
  merge_offers(state,row['id'],[quote]+retained)
  return len(retained)
 
+def basketball_single_team_standing(row,state,ranks):
+ """Fill an absent side from an exact, season-scoped official display name.
+ Never use a location alias alone or select between multiple table scopes.
+ """
+ if row.get('sourceConflicts') or row.get('provider') not in ('Scores24','Betapilive','AiScore','ESPN') or row.get('gender') not in ('men','women'):return ranks
+ labels={'nba':('nba','men'),'nationalbasketballassociation':('nba','men'),
+         'wnba':('wnba','women'),'womensnationalbasketballassociation':('wnba','women'),
+         'ncaam':('mens-college-basketball','men'),'ncaamensbasketball':('mens-college-basketball','men'),'mensncaabasketball':('mens-college-basketball','men'),
+         'ncaaw':('womens-college-basketball','women'),'ncaawomensbasketball':('womens-college-basketball','women'),'womensncaabasketball':('womens-college-basketball','women'),
+         'nationalcollegiateathleticassociationwomen':('womens-college-basketball','women')}
+ scope=labels.get(identity(row.get('competition')))
+ if not scope or scope[1]!=row['gender']:return ranks
+ ids=[row.get('aId'),row.get('bId')]
+ if any(not isinstance(v,(str,int)) or isinstance(v,bool) or str(v).strip().lower() in ('','0','-1','-2','none','null','undefined') for v in ids) or str(ids[0])==str(ids[1]):return ranks
+ try:day=dt.date.fromisoformat(row['date'])
+ except (KeyError,TypeError,ValueError):return ranks
+ year=day.year+(scope[0]!='wnba' and day.month>=7)
+ feed='basketball/'+scope[0];key=f'ESPN|{feed}|{year}'
+ url=f'https://site.api.espn.com/apis/v2/sports/{feed}/standings?season={year}&groups=50&limit=1000'
+ table=state.get('tables',{}).get(key)
+ if not isinstance(table,dict) or table.get('sport')!='basketball' or table.get('provider')!='ESPN' or table.get('gender')!=scope[1] or table.get('source')!=url:return ranks
+ def full_name(v):
+  if not isinstance(v,str):return ''
+  if scope[1]=='women':v=re.sub(r'\s+(?:women|womens|female|\(w\))\s*\Z','',v,flags=re.I)
+  return identity(v)
+ names=[full_name(row.get('a')),full_name(row.get('b'))]
+ if not all(names) or names[0]==names[1]:return ranks
+ proposed=list(ranks);source_rows=table.get('rows',[])
+ for i,name in enumerate(names):
+  if proposed[i]:continue
+  matches=[s for s in source_rows if full_name(s.get('name'))==name]
+  if len(matches)!=1:continue
+  s=matches[0];tid=s.get('teamId');rank=s.get('rank')
+  if not isinstance(tid,str) or not tid.isdigit() or int(tid)<=0 or type(rank) is not int or rank<=0:continue
+  if s.get('provider')!='ESPN' or s.get('source')!=url or s.get('seasonYear')!=year or s.get('gender')!=scope[1] or s.get('basis')!='latest_verified_table' or not s.get('scope'):continue
+  if row.get('provider')=='ESPN' and str(ids[i])!=tid:continue
+  try:
+   at=dt.datetime.fromisoformat(s['checkedAt'].replace('Z','+00:00'))
+   if at.tzinfo is None or at>dt.datetime.now(dt.timezone.utc):continue
+  except (KeyError,TypeError,ValueError,AttributeError):continue
+  if any(str(v.get('teamId'))==tid and v.get('provider')=='ESPN' for v in proposed if isinstance(v,dict)):continue
+  proposed[i]=copy.deepcopy(s)
+ return proposed
+
 def apply(row,state,sport=None):
  apply_event_metadata(row,state)
  saved=state.get('contexts',{}).get(row['id'],{})
@@ -329,6 +373,7 @@ def apply(row,state,sport=None):
   for i,r in enumerate(pair):
    old=ranks[i]
    if not old or (old.get('source')==r.get('source') and r['checkedAt']>old.get('checkedAt','')):ranks[i]=r
+ if sport=='basketball':ranks=basketball_single_team_standing(row,state,ranks)
  for extra in state.get('offers',{}).get(row['id'],[]):
   # A recycled event id or replaced opponent must not inherit another pairing's quote.
   binding=extra.get('rowBinding')
