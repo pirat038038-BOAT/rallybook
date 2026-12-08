@@ -95,6 +95,9 @@ DOMESTIC_TABLES={
     ('Spain','Spain. La Liga'):'esp.1', ('Spain','Spain. Segunda Division'):'esp.2',
     ('Italy','Italy. Serie A'):'ita.1', ('Italy','Italy. Serie B'):'ita.2',
     ('France','France. Ligue 1'):'fra.1', ('Japan','Japan. J-League'):'jpn.1',
+    ('England','England. National League'):'eng.5',
+    ('Denmark','Denmark. Superliga'):'den.1',
+    ('Bolivia','Bolivia. Primera Division'):'bol.1',
 }
 DOMESTIC_ALIASES={
     'ger.1':{'Paderborn 07':'SC Paderborn 07','Bayer 04 Leverkusen':'Bayer Leverkusen','TSG 1899 Hoffenheim':'TSG Hoffenheim','Hamburger':'Hamburg SV','1. Koln':'FC Cologne','RasenBallsport Leipzig':'RB Leipzig','1. FSV Mainz 05':'Mainz'},
