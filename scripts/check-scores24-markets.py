@@ -325,3 +325,16 @@ v_live=volleyball_board_pair('live',dict(phase='live',period='match-inplay'),dic
 assert len(v_live)==1 and v_live[0]['phase']=='live' and v_live[0]['stage']=='live' and v_live[0]['inPlay'] is True
 assert v_live[0]['checkedAt']==stamp and v_live[0]['sourceMatchId']==str(event['id'])
 print('PASS volleyball board requires both live selections and rejects conflicting market scope')
+
+# Badminton proactive refresh and upcoming fairness under the same batches.
+bd_deadline={'a-recent':deadline_row('a-recent',15),'z-expiring':deadline_row('z-expiring',50)}
+assert gap(bd_deadline['z-expiring'][0][0],'badminton',clock)==0
+assert gap(bd_deadline['z-expiring'][0][0],'badminton',clock,fresh_seconds=2700)==1
+assert gap(deadline_row('boundary',45)[0][0],'badminton',clock,fresh_seconds=2700)==0
+assert P['ordered_recovery_slugs'](bd_deadline,today,{},'badminton',clock)==['z-expiring','a-recent']
+bd_order=P['ordered_recovery_slugs'](rolling,today,{},'badminton',clock)
+assert bd_order[8]=='tomorrow-gap' and bd_order[17]=='day2-gap'
+assert len(bd_order)==len(set(bd_order))==len(rolling) and set(bd_order)==set(rolling)
+assert P['ordered_recovery_slugs'](rolling,today,checks,'badminton',clock)[8]=='day2-gap'
+assert P['ordered_recovery_slugs'](rolling,nextday,{},'badminton',nextclock)[:2]==['tomorrow-gap','day2-gap']
+print('PASS: badminton proactive price observation deadline, future rotation and unchanged target inventory')
