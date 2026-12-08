@@ -14,6 +14,24 @@ from pathlib import Path
 audit = runpy.run_path(str(Path(__file__).with_name("football-gap-audit.py")))["audit"]
 rules = runpy.run_path(str(Path(__file__).with_name("football-daily-field-recovery.py")))
 
+def verified_observations(rows, reports, now):
+    """Only an unambiguously successful source board can update the queue."""
+    usable=collections.defaultdict(list)
+    for report in reports:
+        if isinstance(report,dict):
+            usable[(report.get("provider"),report.get("date"))].append(report)
+    selected=[]
+    for row in rows:
+        if not isinstance(row,dict) or row.get("retainedObservation") or row.get("sourceConflicts"):continue
+        when=rules["instant"](row.get("checkedAt"))
+        if not when or not dt.timedelta(0)<=now-when<=dt.timedelta(hours=1):continue
+        reports_for_row=usable[(row.get("provider"),row.get("date"))]
+        if row.get("provider")=="AiScore" and not reports_for_row:
+            reports_for_row=usable[("AiScore",None)]
+        if not reports_for_row or any(r.get("status")!="ok" or r.get("retainedObservation") or r.get("errors") or r.get("error") for r in reports_for_row):continue
+        selected.append(row)
+    return selected
+
 def reconcile(rows, previous, now):
     report = audit(rows)
     if previous.get("schema") != 1 or not isinstance(previous.get("items"), dict):
