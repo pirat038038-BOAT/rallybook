@@ -75,4 +75,20 @@ class Standings(unittest.TestCase):
         self.board['days'][self.day]['window']='partial'
         self.assertEqual(P([self.row],self.day,self.board,old,self.now),{})
 
+    def test_multiple_expanded_fixtures_and_english_source_scope(self):
+        self.row.update(country='England',countryBasis='league',competition='England. Premier League')
+        self.source['competition']='Premier League'
+        second={**self.row,'id':'betapilive-football-2','competition':'England. League One','a':'Third Team','b':'Fourth Team','aId':'33','bId':'44'}
+        donor={**self.source,'competition':'League One','a':second['a'],'b':second['b']}
+        self.board['days'][self.day]['matches'].append(donor)
+        result=P([self.row,second],self.day,self.board,{},self.now)
+        self.assertEqual(set(result),{self.row['id'],second['id']})
+        self.assertEqual(result[self.row['id']]['standings'][0]['scope'],'English Premier League')
+        self.assertEqual(result[second['id']]['standings'][0]['scope'],'English League One')
+        for patch in ({'country':'Russia'},{'country':''},{'competition':'Premier League'},{'gender':'women'}):
+            self.assertEqual(P([{**self.row,**patch}],self.day,self.board,{},self.now),{})
+        self.row['competition']='England. League Two'
+        self.source['competition']='League Two'
+        self.assertIn(self.row['id'],self.run_projection())
+
 if __name__=='__main__':unittest.main()
