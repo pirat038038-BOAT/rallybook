@@ -101,6 +101,48 @@ def extract(payload, *, diagnostics=None):
                      unknownDiscipline=sum(r['discipline'] is None for r in rows),
                      missingScore=sum(r['scoreText'] is None for r in rows))
 
+def ensure_schema(conn):
+    conn.execute("CREATE TABLE IF NOT EXISTS match_candidate_snapshots (tournament_code TEXT NOT NULL, requested_date TEXT NOT NULL, observed_at TEXT NOT NULL, digest TEXT NOT NULL, row_count INTEGER NOT NULL, PRIMARY KEY(tournament_code,requested_date,observed_at))")
+    conn.execute("CREATE TABLE IF NOT EXISTS match_candidate_rows (tournament_code TEXT NOT NULL, requested_date TEXT NOT NULL, observed_at TEXT NOT NULL, match_id TEXT NOT NULL, match_code TEXT, discipline TEXT, player_a TEXT NOT NULL, player_b TEXT NOT NULL, score_text TEXT, round_text TEXT, PRIMARY KEY(tournament_code,requested_date,observed_at,match_id))")
+
+def initialize(db):
+    """Explicitly create an empty private archive without synthetic observations."""
+    db=private_path(db)
+    if not db.parent.is_dir():
+        raise ValueError('private_parent_required')
+    conn=sqlite3.connect(db,timeout=10,isolation_level=None)
+    try:
+        conn.execute('BEGIN IMMEDIATE')
+        names={r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%'")}
+        expected={'match_candidate_snapshots','match_candidate_rows'}
+        if names and names!=expected:
+            raise ValueError('unexpected_archive_schema')
+        if not names:
+            ensure_schema(conn)
+        for name,columns in (
+            ('match_candidate_snapshots',('tournament_code','requested_date','observed_at','digest','row_count')),
+            ('match_candidate_rows',('tournament_code','requested_date','observed_at','match_id','match_code','discipline','player_a','player_b','score_text','round_text')),
+        ):
+            info=conn.execute('PRAGMA table_info('+name+')').fetchall()
+            pk=tuple(r[1] for r in sorted((r for r in info if r[5]),key=lambda r:r[5]))
+            if tuple(r[1] for r in info)!=columns or pk!=columns[:3 if name.endswith('snapshots') else 4]:
+                raise ValueError('unexpected_archive_schema')
+        bad=conn.execute("""SELECT 1 FROM match_candidate_snapshots s WHERE s.row_count<1 OR
+            s.row_count!=(SELECT COUNT(*) FROM match_candidate_rows r WHERE r.tournament_code=s.tournament_code
+            AND r.requested_date=s.requested_date AND r.observed_at=s.observed_at) LIMIT 1""").fetchone()
+        orphan=conn.execute("""SELECT 1 FROM match_candidate_rows r WHERE NOT EXISTS
+            (SELECT 1 FROM match_candidate_snapshots s WHERE r.tournament_code=s.tournament_code
+            AND r.requested_date=s.requested_date AND r.observed_at=s.observed_at) LIMIT 1""").fetchone()
+        if bad or orphan:
+            raise ValueError('inconsistent_match_archive')
+        snapshots=conn.execute('SELECT COUNT(*) FROM match_candidate_snapshots').fetchone()[0]
+        rows=conn.execute('SELECT COUNT(*) FROM match_candidate_rows').fetchone()[0]
+        conn.commit()
+        return dict(status='archive_ready',snapshotCount=snapshots,rowCount=rows,
+                    requestsAttempted=0,publicationEnabled=False,officialDataImported=False)
+    finally:
+        conn.close()
+
 def stage(db,payload,code,requested_date,observed,now=None):
     now=now or dt.datetime.now(UTC)
     if observed.tzinfo is None or now.tzinfo is None or observed>now:
@@ -121,8 +163,7 @@ def stage(db,payload,code,requested_date,observed,now=None):
     conn=sqlite3.connect(db,timeout=10,isolation_level=None)
     try:
         conn.execute('BEGIN IMMEDIATE')
-        conn.execute("CREATE TABLE IF NOT EXISTS match_candidate_snapshots (tournament_code TEXT NOT NULL, requested_date TEXT NOT NULL, observed_at TEXT NOT NULL, digest TEXT NOT NULL, row_count INTEGER NOT NULL, PRIMARY KEY(tournament_code,requested_date,observed_at))")
-        conn.execute("CREATE TABLE IF NOT EXISTS match_candidate_rows (tournament_code TEXT NOT NULL, requested_date TEXT NOT NULL, observed_at TEXT NOT NULL, match_id TEXT NOT NULL, match_code TEXT, discipline TEXT, player_a TEXT NOT NULL, player_b TEXT NOT NULL, score_text TEXT, round_text TEXT, PRIMARY KEY(tournament_code,requested_date,observed_at,match_id))")
+        ensure_schema(conn)
         key=(code,requested_date,stamp)
         old=conn.execute('SELECT digest FROM match_candidate_snapshots WHERE tournament_code=? AND requested_date=? AND observed_at=?',key).fetchone()
         if old:
@@ -152,7 +193,20 @@ def self_test():
         return dict(status='success',data={'MS':{'Final':rows}})
     with tempfile.TemporaryDirectory() as td:
         db=pathlib.Path(td)/'matches.sqlite'
+        ready=initialize(db)
+        assert ready==dict(status='archive_ready',snapshotCount=0,rowCount=0,requestsAttempted=0,
+                           publicationEnabled=False,officialDataImported=False)
+        assert initialize(db)==ready
+        unrelated=pathlib.Path(td)/'other.sqlite'
+        with sqlite3.connect(unrelated) as conn:
+            conn.execute('CREATE TABLE unrelated (value TEXT)')
+        before=unrelated.read_bytes()
+        try:initialize(unrelated)
+        except ValueError:pass
+        else:raise AssertionError('unrelated archive must be rejected')
+        assert unrelated.read_bytes()==before
         result=stage(db,board([row,second]),code,date,now,now)
+        assert initialize(db)['rowCount']==2
         assert result['inserted']==2 and result['missingScore']==1
         assert 'Synthetic A' not in json.dumps(result)
         assert stage(db,board([second,row]),code.lower(),date,now,now)['status']=='already_staged'
@@ -181,15 +235,24 @@ def self_test():
 
 def main():
     p=argparse.ArgumentParser()
-    p.add_argument('--input',required=True)
+    p.add_argument('--initialize',action='store_true',help='Initialize or validate the private archive without importing rows')
+    p.add_argument('--input')
     p.add_argument('--db',required=True)
-    p.add_argument('--tournament-code',required=True)
-    p.add_argument('--requested-date',required=True)
-    p.add_argument('--observed-at',required=True)
+    p.add_argument('--tournament-code')
+    p.add_argument('--requested-date')
+    p.add_argument('--observed-at')
     p.add_argument('--authorized-private-use',action='store_true',required=True)
     a=p.parse_args()
     try:
-        source,db=private_path(a.input),private_path(a.db)
+        db=private_path(a.db)
+        if a.initialize:
+            if any((a.input,a.tournament_code,a.requested_date,a.observed_at)):
+                p.error('initialize must be separate from import')
+            print(json.dumps(initialize(db),sort_keys=True))
+            return 0
+        if not all((a.input,a.tournament_code,a.requested_date,a.observed_at)):
+            p.error('import requires input, tournament code, requested date and observed at')
+        source=private_path(a.input)
         if source==db or (db.exists() and source.samefile(db)):
             raise ValueError('distinct_paths_required')
         with source.open('rb') as f:
