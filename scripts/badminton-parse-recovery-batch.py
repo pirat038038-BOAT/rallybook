@@ -12,6 +12,7 @@ ROOT=pathlib.Path(__file__).resolve().parent
 P=runpy.run_path(str(ROOT/'badminton-parse-daily-plan.py'))
 W=P['W']
 C=runpy.run_path(str(ROOT/'badminton-parse-daily-coverage.py'))
+A=runpy.run_path(str(ROOT/'badminton-parse-match-health.py'))
 UTC=dt.timezone.utc
 BKK=dt.timezone(dt.timedelta(hours=7))
 
@@ -38,7 +39,8 @@ def batch(calendar_db,ledger_db,match_db,target,*,limit=2,live=False,key='',now=
                 stagedScopes=0,insertedCandidateRows=0,skippedNotDue=0,
                 outcomes=[],publicationEnabled=False,officialDataImported=False,
                 worldwideMatchCoveragePct=None,coverageBefore=None,coverageAfter=None,
-                status=plan['status'])
+                status=plan['status'],matchColumnHealthBefore=None,matchColumnHealthAfter=None,
+                matchColumnHealthBeforeStatus='not_run',matchColumnHealthAfterStatus='not_run')
     if metadata_db is not None:
         report.update(metadataRequested=True,metadataStagedScopes=0,insertedMetadataRows=0,metadataFieldsUnverified=True,
                       missingMetadataScopes=plan.get('missingMetadataScopes'),
@@ -47,10 +49,25 @@ def batch(calendar_db,ledger_db,match_db,target,*,limit=2,live=False,key='',now=
                       metadataColumnCoverageAfter=None,missingMetadataScopesAfter=None)
     if game_db is not None:
         report['gameProjection']={'status':'not_run','requestsAttempted':0,'inserted':0}
+    def measure(when,stamp):
+        try:
+            result=A['archive_health'](match_db,target.isoformat(),stamp)
+            report['matchColumnHealth'+when]={k:result[k] for k in (
+                'status','tournamentScopes','latestCandidateRows','disciplineCounts',
+                'columnCoverage','gameObservations','decidingGameCoverage','scoreShapeCounts',
+                'scoreOrientationVerified','coverageScope')}
+            report['matchColumnHealth'+when+'Status']='observed'
+        except (OSError,ValueError,TypeError,KeyError,sqlite3.Error):
+            report['matchColumnHealth'+when+'Status']='unavailable'
+    measure('Before',clock)
     def emit():
         if checkpoint is not None:
             checkpoint(report)
     def finish():
+        if live:
+            measure('After',now or dt.datetime.now(UTC))
+            if report['matchColumnHealthAfterStatus']!='observed' and report['status']=='batch_completed':
+                report['status']='match_health_check_failed'
         # Projection is local and independently reported, even if live
         # collection was skipped, blocked, or partly unsuccessful.
         if game_db is not None and live:
@@ -152,6 +169,9 @@ def self_test():
             return dict(status='candidate_shape_observed',requestsAttempted=1,privateStaging=saved)
         r=batch(cal,ledger,match,target,now=now,detail=fake,game_db=games)
         assert not games.exists() and r['gameProjection']['status']=='not_run'
+        assert r['matchColumnHealthBefore']['latestCandidateRows']==1
+        assert r['matchColumnHealthBefore']['columnCoverage']['playerA']['coveragePct']==100.0
+        assert r['matchColumnHealthAfter'] is None and r['matchColumnHealthAfterStatus']=='not_run'
         assert r['status']=='dry_run_ready' and r['plannedRequests']==2 and not calls
         assert before==(cal.read_bytes(),ledger.read_bytes(),match.read_bytes())
         checkpoints=[]
@@ -161,6 +181,8 @@ def self_test():
         assert r['coverageBefore']==33.33 and r['coverageAfter']==66.67
         assert len(calls)==1 and 'attempt_pending' in checkpoints
         assert r['gameProjection']['inserted']==2 and r['gameProjection']['requestsAttempted']==0
+        assert r['matchColumnHealthAfter']['latestCandidateRows']==2
+        assert r['matchColumnHealthAfter']['columnCoverage']['scoreText']['missing']==2
         assert 'synthetic-key' not in json.dumps(r) and calls[0] not in json.dumps(r)
         def blocked(*args):
             calls.append('blocked')
@@ -169,6 +191,7 @@ def self_test():
         assert r['status']=='batch_stopped' and r['requestsAttempted']==1
         r=batch(cal,ledger,match,target,live=True,key='synthetic-key',now=now,detail=fake,game_db=games)
         assert r['gameProjection']['alreadyProjected']==2
+        assert r['matchColumnHealthBefore']==r['matchColumnHealthAfter']
         assert r['status']=='provider_or_request_guard_active' and r['requestsAttempted']==0
         assert len(calls)==2
         try:batch(cal,ledger,match,target,now=now,game_db=match)
@@ -208,6 +231,8 @@ def self_test():
         assert r['metadataColumnCoverageAfter']['court']['eligible']==3
         assert r['metadataColumnCoverageAfter']['court']['coveragePct']==33.33
         assert r['missingMetadataScopesAfter']==2
+        assert r['matchColumnHealthAfter']['latestCandidateRows']==3
+        assert r['matchColumnHealthAfter']['columnCoverage']['discipline']['present']==3
         assert 'synthetic-key' not in json.dumps(r)
         # Core storage succeeded for the failed metadata scope. It must not
         # disappear from future plans, but the existing due slot still applies.
