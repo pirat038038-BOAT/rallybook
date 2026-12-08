@@ -69,6 +69,26 @@ class Tests(unittest.TestCase):
               ('football',today.isoformat()):(None,{'matches':[row]})}
         self.assertEqual(M['table_priority'](docs,today),{ctx['tableKey']:6})
         self.assertEqual(M['previous_targets'](docs,today,{}),{ctx['tableKey']:2})
+    def test_volleyball_previous_standing_demand(self):
+        today=dt.date(2026,12,8);day=today.isoformat()
+        feed='volleyball/womens-college-volleyball';key=f'ESPN|{feed}|2026'
+        url=f'https://site.api.espn.com/apis/v2/sports/{feed}/standings?season=2026&groups=50&limit=1000'
+        a={'provider':'ESPN','source':url,'seasonYear':2026,'gender':'women','basis':'latest_verified_table','scope':'Conference','name':'Alpha','teamId':'1','checkedAt':'2026-12-07T10:00:00Z'}
+        row={'id':'scores24-volleyball-1','provider':'Scores24','date':day,'start':'2026-12-08T10:00:00Z','status':'completed','competition':'NCAA หญิง','gender':'women','discipline':'teams','a':'Alpha','b':'Beta','aId':'10','bId':'20','standings':[a,None]}
+        def scores(rows,cache=None):
+            return M['previous_targets']({('volleyball',day):(None,{'matches':rows})},today,cache or {})
+        self.assertEqual(scores([row]),{key:1})
+        b=dict(a,name='Beta',teamId='2')
+        self.assertEqual(scores([dict(row,standings=[a,b])]),{key:2})
+        ctx={'provider':'ESPN','feed':feed,'seasonYear':2026,'tableKey':key,'teamIds':['1','2']}
+        self.assertEqual(scores([dict(row,sourceContexts=[ctx,ctx])]),{key:2})
+        self.assertEqual(scores([row],{key:{}}),{})
+        for patch in ({'sourceConflicts':True},{'gender':'men'},{'status':'cancelled'},{'aId':'20'},{'date':'2026-12-09'},{'competition':'Friendly'},{'a':'Alias'},{'standings':[dict(a,checkedAt='2026-12-08T11:00:00Z'),None]}):
+            self.assertEqual(scores([dict(row,**patch)]),{},patch)
+        jobs=[(key,dict(ctx,sport='volleyball'))]
+        now=dt.datetime.fromisoformat('2026-12-08T15:00:00+00:00')
+        self.assertEqual(len(M['prior_queue'](jobs,{}, {},now,scores([row]),4)),1)
+        self.assertEqual(M['prior_queue'](jobs,{}, {key:{'checkedAt':now.isoformat()}},now,scores([row]),4),[])
     def test_basketball_previous_verified_current_pair(self):
         F=runpy.run_path(str(Path(__file__).with_name('team-match-form.py')))
         url='https://site.api.espn.com/apis/v2/sports/basketball/nba/standings?season=2027&groups=50&limit=1000'

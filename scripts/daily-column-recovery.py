@@ -96,13 +96,48 @@ def previous_job(key,ctx,cache,now):
     if key in cache:return None
     return (key,ctx,year-1)
 
+def volleyball_prior_standing_targets(row,day,cache):
+    """Demand from exact NCAA current table bindings, even without sourceContexts."""
+    if row.get('sourceConflicts') or row.get('discipline')!='teams' or row.get('date')!=day:return set()
+    scope={'NCAA หญิง':('womens-college-volleyball','women'),'NCAA ชาย':('mens-college-volleyball','men'),
+           "Women's NCAA Volleyball":('womens-college-volleyball','women'),"Men's NCAA Volleyball":('mens-college-volleyball','men')}.get(row.get('competition'))
+    if not scope or row.get('gender')!=scope[1]:return set()
+    sides=row.get('standings')
+    if not isinstance(sides,list) or len(sides)!=2 or not any(isinstance(s,dict) for s in sides) or any(s is not None and not isinstance(s,dict) for s in sides):return set()
+    year=dt.date.fromisoformat(day).year;feed='volleyball/'+scope[0];key=f'ESPN|{feed}|{year}'
+    if key in cache:return set()
+    url=f'https://site.api.espn.com/apis/v2/sports/{feed}/standings?season={year}&groups=50&limit=1000'
+    def norm(v):return ''.join(c for c in v.casefold() if c.isalnum()) if isinstance(v,str) else ''
+    names=[norm(row.get(k)) for k in ('a','b')]
+    if not all(names) or names[0]==names[1]:return set()
+    ids=[row.get('aId'),row.get('bId')]
+    if row.get('provider') not in ('ESPN','Scores24','Betapilive','AiScore') or row.get('kickoffConfirmed') is False or any(type(v) not in (str,int) or str(v).strip().casefold() in ('','0','-1','-2','none','null','undefined','unknown') for v in ids) or str(ids[0])==str(ids[1]):return set()
+    try:
+        from zoneinfo import ZoneInfo
+        kickoff=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00'))
+        if kickoff.tzinfo is None or kickoff.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()!=day:return set()
+    except (KeyError,TypeError,ValueError,AttributeError):return set()
+    found=set()
+    for i,s in enumerate(sides):
+        if s is None:continue
+        tid=s.get('teamId')
+        if s.get('provider')!='ESPN' or s.get('source')!=url or s.get('seasonYear')!=year or s.get('gender')!=scope[1] or s.get('basis')!='latest_verified_table' or not s.get('scope') or not isinstance(tid,str) or not re.fullmatch(r'[1-9][0-9]*',tid) or names[i]!=norm(s.get('name')):return set()
+        if row['provider']=='ESPN' and str(ids[i])!=tid:return set()
+        try:
+            observed=dt.datetime.fromisoformat(s['checkedAt'].replace('Z','+00:00'))
+            if observed.tzinfo is None or observed>min(kickoff,dt.datetime.now(dt.timezone.utc)):return set()
+        except (KeyError,TypeError,ValueError,AttributeError):return set()
+        found.add((key,i,tid))
+    if len({v[2] for v in found})!=len(found):return set()
+    return found
+
 def previous_targets(docs,today,cache):
     """Count unresolved exact previous-rank sides, not current-table gaps."""
     scores=collections.Counter()
     for (sport,day),(_,doc) in docs.items():
         if sport not in ('football','basketball','volleyball') or day<(today-dt.timedelta(days=2) if sport=='basketball' else today).isoformat():continue
         for row in doc.get('matches',[]):
-            if row.get('status') not in (('scheduled','live','completed') if sport=='basketball' else ('scheduled','live')) or row.get('sourceConflicts'):continue
+            if row.get('status') not in (('scheduled','live','completed') if sport in ('basketball','volleyball') else ('scheduled','live')) or row.get('sourceConflicts'):continue
             seen=set()
             for c in row.get('sourceContexts',[]):
                 key=c.get('tableKey')
@@ -111,7 +146,13 @@ def previous_targets(docs,today,cache):
                 if not isinstance(ids,list) or len(ids)!=2 or any(not isinstance(v,(str,int)) or isinstance(v,bool) or str(v).strip().lower() in ('','0','-1','-2','none','null','undefined') for v in ids) or str(ids[0])==str(ids[1]):continue
                 for side,team in enumerate(ids):
                     seen.add((key,side,str(team)))
-            for key,side,team in seen:scores[key]+=1
+            if sport=='volleyball':
+                # Count each side once even if both source context and standing agree.
+                seen.update(volleyball_prior_standing_targets(row,day,cache))
+                seen={(key,side) for key,side,team in seen}
+                for key,side in seen:scores[key]+=1
+            else:
+                for key,side,team in seen:scores[key]+=1
     return scores
 
 def previous_status(doc,year,now):
