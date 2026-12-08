@@ -115,3 +115,7 @@ st={'tables':{'Scores24|basketball|'+basket_slug:{'sport':'basketball','provider
 result=C['apply'](copy.deepcopy(m),st,'basketball')
 assert result['standings'][0]['rank'] is None and result['standings'][0]['wins']==6 and result['standings'][1] is None
 print('PASS native Scores24 partial basketball standings: keep explicit W/L, reject ambiguous or invalid records and keep missing rank null')
+
+existing={**partial_basket[0],'rank':4,'checkedAt':'2026-11-15T07:00:00+07:00'}
+protected=C['apply']({**copy.deepcopy(m),'standings':[existing,None]},copy.deepcopy(st),'basketball')
+assert protected['standings'][0]==existing
