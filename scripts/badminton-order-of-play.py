@@ -30,11 +30,35 @@ def approved_source(value):
  if not re.fullmatch(r'/tournament/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*/?',path):raise ValueError('Invalid tournament source path')
  return source
 
+def regular_result(x,observed,start):
+ # Explicit authorized result contract. Side order matches a/b in the
+ # same observation. Never convert retirement or walkover to a final score.
+ if x.get('resultType')!='regular' or observed<start:
+  raise ValueError('Unverified regular final')
+ winner=x.get('winner');totals=x.get('score');games=x.get('periodScores')
+ if type(winner) is not int or winner not in (1,2) or not isinstance(totals,list) or len(totals)!=2 or any(type(v) is not int for v in totals):
+  raise ValueError('Explicit final winner and totals required')
+ if not isinstance(games,list) or len(games)!=2 or not all(isinstance(side,list) for side in games) or len(games[0])!=len(games[1]) or len(games[0]) not in (2,3):
+  raise ValueError('Complete ordered game scores required')
+ wins=[0,0]
+ for a,b in zip(*games):
+  if any(type(v) is not int or not 0<=v<=30 for v in (a,b)) or max(wins)==2:
+   raise ValueError('Invalid game sequence')
+  hi,lo=max(a,b),min(a,b)
+  if not ((hi==21 and lo<=19) or (21<hi<30 and hi-lo==2) or (hi==30 and lo in (28,29))):
+   raise ValueError('Unsupported game result')
+  wins[int(b>a)]+=1
+ if wins!=totals or wins[winner-1]!=2 or wins[2-winner] not in (0,1):
+  raise ValueError('Game totals or winner mismatch')
+ return {'score':list(map(str,totals)),'winner':winner,'periodScores':[[str(v) for v in side] for side in games],'statusDetail':'authorized regular result import'}
+
 def normalize(x,now):
  source=approved_source(x['source'])
  observed=stamp(x['checkedAt']);start=stamp(x['start']).astimezone(TZ)
  if observed>now:raise ValueError('Future observation')
- if x['status'] not in ('scheduled','postponed','cancelled'):raise ValueError('Only explicit fixture status is supported')
+ if x['status'] not in ('scheduled','postponed','cancelled','completed'):raise ValueError('Only explicit fixture status is supported')
+ result=regular_result(x,observed,start) if x['status']=='completed' else {}
+ if not result and any(x.get(k) is not None for k in ('resultType','winner','score','periodScores')):raise ValueError('Non-final row carries result evidence')
  event=ident(x['eventId']);match=ident(x['matchId']);category=x['category'];gender,discipline=CATEGORIES[category]
  a,b=[x[k] for k in ('a','b')]
  n=1 if discipline=='singles' else 2
@@ -46,7 +70,11 @@ def normalize(x,now):
   return ids,names
  ai,an=side(a);bi,bn=side(b)
  if set(ai)&set(bi):raise ValueError('Overlapping participants')
- return {'id':'bwf-badminton-'+event+'-'+match,'provider':'BWF import','source':source,'checkedAt':observed.isoformat(),'date':start.date().isoformat(),'time':start.strftime('%H:%M'),'start':start.isoformat(),'a':' / '.join(an),'b':' / '.join(bn),'aId':'+'.join(sorted(ai)),'bId':'+'.join(sorted(bi)),'competition':label(x['competition']),'country':label(x['country']),'countryBasis':'league','gender':gender,'discipline':discipline,'category':category,'round':label(x['round']) if x.get('round') else '', 'status':x['status'],'statusDetail':'authorized order-of-play import','score':[None,None],'winner':None,'periodScores':[[],[]],'prices':[None,None],'priceQuotes':[],'sourceContexts':[],'sourceEventId':event,'sourceMatchId':match}
+ row={'id':'bwf-badminton-'+event+'-'+match,'provider':'BWF import','source':source,'checkedAt':observed.isoformat(),'date':start.date().isoformat(),'time':start.strftime('%H:%M'),'start':start.isoformat(),'a':' / '.join(an),'b':' / '.join(bn),'aId':'+'.join(sorted(ai)),'bId':'+'.join(sorted(bi)),'competition':label(x['competition']),'country':label(x['country']),'countryBasis':'league','gender':gender,'discipline':discipline,'category':category,'round':label(x['round']) if x.get('round') else '', 'status':x['status'],'statusDetail':'authorized order-of-play import','score':[None,None],'winner':None,'periodScores':[[],[]],'prices':[None,None],'priceQuotes':[],'sourceContexts':[],'sourceEventId':event,'sourceMatchId':match}
+ if result:
+  row.update(result)
+  row['fieldEvidence']={k:{'provider':row['provider'],'source':source,'checkedAt':row['checkedAt'],'sourceMatchId':row['id'],'basis':'authorized_ordered_regular_result'} for k in ('status','winner','score','periodScores')}
+ return row
 def load(path,now):
  path=pathlib.Path(path)
  if not path.exists() and not path.is_symlink():return [],{'provider':'BWF import','status':'not_configured','matches':0,'date':None}
@@ -88,6 +116,10 @@ def load(path,now):
    reason='Invalid same-time or newer observation'
   elif any(r!=choices[0] for r in choices):
    reason='Conflicting same-time observations'
+  elif any(r['status']=='completed' for r in group) and choices[0]['status']!='completed':
+   reason='Final result regression requires reconciliation'
+  elif any(r['status']=='completed' and any(r[k]!=choices[0][k] for k in ('start','aId','bId','category','competition','winner','score','periodScores')) for r in group):
+   reason='Conflicting final result requires reconciliation'
   else:
    rows.append(choices[0]);continue
   blocked+=1;rejected.append({'matchId':mid,'error':reason})
