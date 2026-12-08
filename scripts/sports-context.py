@@ -390,6 +390,7 @@ def apply(row,state,sport=None):
   for i,team_id in enumerate(ctx.get('teamIds',[])):
    r=unique_record(table.get('rows',[]),team_id)
    if r and row.get('gender') and record_gender(r) and row['gender']!=record_gender(r):r=None
+   if sport=='basketball' and r and r.get('basketballPartialStanding') and ranks[i] and ranks[i].get('rank') is not None:continue
    if r and (not ranks[i] or r['checkedAt']>=ranks[i].get('checkedAt','')):ranks[i]=r
  # Use only unique official aliases in the same sport and named league.
  candidates=[];indices=state.setdefault('_aliasIndexes',{})
@@ -408,12 +409,16 @@ def apply(row,state,sport=None):
    indices[index_key]=index
   pair=[]
   for name in [row['a'],row['b']]:
-   choices=indices[index_key].get(alias(name),[]);unique={(r['teamId'],r['rank'],r.get('scope'),r.get('season'))for r in choices};pair.append(choices[0] if len(unique)==1 else None)
+   choices=indices[index_key].get(alias(name),[]);unique={(r['teamId'],r['rank'],r.get('scope'),r.get('season'))for r in choices}
+   if sport=='basketball' and any(r.get('basketballPartialStanding') for r in choices):
+    pair.append(unique_record(choices,choices[0]['teamId']) if len(unique)==1 else None)
+   else:pair.append(choices[0] if len(unique)==1 else None)
   if all(pair) and pair[0]['teamId']!=pair[1]['teamId']:candidates.append((table.get('provider')!=row.get('provider'),table.get('provider')!='ESPN',pair))
  if candidates:
   pair=sorted(candidates,key=lambda c:c[:2])[0][2]
   for i,r in enumerate(pair):
    old=ranks[i]
+   if sport=='basketball' and r.get('basketballPartialStanding') and old and old.get('rank') is not None:continue
    if not old or (old.get('source')==r.get('source') and r['checkedAt']>old.get('checkedAt','')):ranks[i]=r
  if sport=='basketball':ranks=basketball_single_team_standing(row,state,ranks)
  for extra in state.get('offers',{}).get(row['id'],[]):
