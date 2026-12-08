@@ -106,6 +106,39 @@ def valid_games(r):
   if not ((hi==21 and lo<=19)or(21<hi<30 and hi-lo==2)or(hi==30 and lo in (28,29))):return False
   a+=x>y;b+=y>x
  return max(a,b)==2 and r.get('winner')==(1 if a==2 else 2) and isinstance(r.get('score'),list) and list(map(n,r['score']))==[a,b]
+def game_category(r):
+ d=str(r.get('discipline') or '').strip().lower()
+ g=str(r.get('gender') or '').strip().lower()
+ return {('men','singles'):'MS',('women','singles'):'WS',('men','doubles'):'MD',('women','doubles'):'WD',('mixed','doubles'):'XD'}.get((g,d),'unknown')
+def game_gap_reason(r):
+ if not regular_game_eligible(r):return 'excluded'
+ if r.get('periodScoreConflict'):return 'conflicting_games'
+ if type(r.get('winner')) is not int or r['winner'] not in (1,2):return 'unknown_winner'
+ if valid_games(r):return 'valid'
+ p=r.get('periodScores')
+ if p is None or p==[] or p==[[],[]]:return 'missing_games'
+ if not isinstance(p,list) or len(p)!=2 or not all(isinstance(s,list) for s in p):return 'invalid_shape'
+ if len(p[0])!=len(p[1]) or len(p[0])<2:return 'incomplete_games'
+ return 'invalid_games_or_result'
+def game_quality(rows,today):
+ # Report only the observed canonical archive, never infer absent fixtures.
+ # Historical gap details are bounded; group totals include every eligible row.
+ groups={k:collections.Counter() for k in ('MS','WS','MD','WD','XD','unknown')}
+ providers=collections.defaultdict(collections.Counter)
+ gaps=[];total=collections.Counter()
+ for r in rows:
+  reason=game_gap_reason(r)
+  if reason=='excluded':continue
+  cat=game_category(r);provider=r.get('provider') or 'unknown'
+  groups[cat][reason]+=1;providers[str(provider)][reason]+=1;total[reason]+=1
+  if reason!='valid':
+   gaps.append({k:r.get(k) for k in ('id','date','time','a','b','competition','provider')}|{'category':cat,'reason':reason})
+ def summary(c):
+  return {'eligible':sum(c.values()),'valid':c['valid'],'missing':sum(c.values())-c['valid'],'reasons':dict(sorted((k,v) for k,v in c.items() if k!='valid'))}
+ gaps.sort(key=lambda r:(str(r['date'] or ''),str(r['time'] or ''),str(r['id'] or '')),reverse=True)
+ return {**summary(total),'categories':[{'category':k,**summary(c)} for k,c in groups.items()],
+ 'providers':[{'provider':k,**summary(c)} for k,c in sorted(providers.items())],
+ 'gapCount':len(gaps),'gaps':gaps[:200],'gapLimit':200}
 def stats(rows):
  confirmed=[r for r in rows if r.get('status')=='completed' and type(r.get('winner')) is int and r.get('winner')in (1,2) and not r.get('sourceConflicts')]
  games=[r for r in rows if regular_game_eligible(r)]
@@ -224,4 +257,4 @@ def build(matches,daily_ids,lookup,today,generated_at,raw_daily=()):
   for r in rows:dates[r['date']][r['status']]+=1
   events.append(dict(name=name,country=country,dates=[dict(date=day,counts=dict(c))for day,c in sorted(dates.items())],providers=sorted({str(r['provider'])for r in rows if r.get('provider')})))
  events.sort(key=lambda r:(r['dates'][0]['date'],r['name'],r['country']))
- return dict(schema=1,generatedAt=generated_at,asOf=today,archive=stats(matches),daily=stats(daily),columnGapsToday=column_gaps([r for r in daily if r.get('date')==today],generated_at),columnGapsUpcoming=column_gaps([r for r in daily if r.get('date','')>=today],generated_at),freshness=freshness(daily,generated_at,today,quotes),freshnessToday=freshness([r for r in daily if r.get('date')==today],generated_at,today,quotes),days=[dict(date=d,**stats(rs),columnGaps=column_gaps(rs,generated_at))for d,rs in sorted(by_day.items())],events=events,note='Observed canonical archive only; daily excludes supplemental-only fixtures not in this archive. Competition labels are not verified tournament editions or official dates.')
+ return dict(schema=1,generatedAt=generated_at,asOf=today,archive=stats(matches),daily=stats(daily),gameQuality=game_quality(matches,today),columnGapsToday=column_gaps([r for r in daily if r.get('date')==today],generated_at),columnGapsUpcoming=column_gaps([r for r in daily if r.get('date','')>=today],generated_at),freshness=freshness(daily,generated_at,today,quotes),freshnessToday=freshness([r for r in daily if r.get('date')==today],generated_at,today,quotes),days=[dict(date=d,**stats(rs),columnGaps=column_gaps(rs,generated_at))for d,rs in sorted(by_day.items())],events=events,note='Observed canonical archive only; daily excludes supplemental-only fixtures not in this archive. Competition labels are not verified tournament editions or official dates.')
