@@ -69,8 +69,27 @@ def volleyball_today_priority(docs,today):
         for key in keys:scores[key]+=gap
     return scores
 
+def basketball_espn_demand_key(row,today):
+    """Known official table scope for scheduling only, not team mapping."""
+    if row.get('provider') not in ('ESPN','Scores24','Betapilive','AiScore') or row.get('sourceConflicts') or row.get('kickoffConfirmed') is False or row.get('discipline')!='teams' or row.get('date')!=today.isoformat():return None
+    if row.get('country') not in ('US','USA','United States','United States of America','สหรัฐอเมริกา'):return None
+    labels={'nba':('nba','men'),'nationalbasketballassociation':('nba','men'),'wnba':('wnba','women'),'womensnationalbasketballassociation':('wnba','women'),'ncaam':('mens-college-basketball','men'),'ncaamensbasketball':('mens-college-basketball','men'),'mensncaabasketball':('mens-college-basketball','men'),'ncaaw':('womens-college-basketball','women'),'wncaa':('womens-college-basketball','women'),'ncaawomensbasketball':('womens-college-basketball','women'),'womensncaabasketball':('womens-college-basketball','women')}
+    scope=labels.get(''.join(c for c in str(row.get('competition') or '').casefold() if c.isalnum()))
+    if not scope or row.get('gender')!=scope[1]:return None
+    ids=[row.get('aId'),row.get('bId')]
+    if any(type(v) not in (str,int) or str(v).strip().lower() in ('','0','-1','-2','none','null','unknown','undefined') for v in ids) or str(ids[0])==str(ids[1]):return None
+    names=[''.join(c for c in str(row.get(k) or '').casefold() if c.isalnum()) for k in ('a','b')]
+    if not all(names) or names[0]==names[1]:return None
+    try:
+        from zoneinfo import ZoneInfo
+        kickoff=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00'))
+        if kickoff.tzinfo is None or kickoff.astimezone(ZoneInfo('Asia/Bangkok')).date()!=today:return None
+    except (KeyError,TypeError,ValueError,AttributeError):return None
+    year=today.year+(scope[0]!='wnba' and today.month>=7)
+    return f'ESPN|basketball/{scope[0]}|{year}'
+
 def basketball_today_priority(docs,today):
-    """Count today's missing standings for already evidenced table contexts."""
+    """Count today's standings gaps for exact contexts and known official scopes."""
     scores=collections.Counter()
     item=docs.get(('basketball',today.isoformat()))
     if not item:return scores
@@ -86,6 +105,8 @@ def basketball_today_priority(docs,today):
             if provider=='Scores24' and isinstance(c.get('leagueSlug'),str) and re.fullmatch(r'[A-Za-z0-9_-]+',c['leagueSlug']) and key=='Scores24|basketball|'+c['leagueSlug']:keys.add(key)
             elif provider=='ESPN' and c.get('feed') in ('basketball/nba','basketball/wnba','basketball/mens-college-basketball','basketball/womens-college-basketball') and previous_job(key,{**c,'sport':'basketball'},{},None):keys.add(key)
             elif provider=='AiScore' and key.startswith('AiScore|basketball|') and isinstance(c.get('leagueURL'),str) and c['leagueURL'].startswith('https://www.aiscore.com/'):keys.add(key)
+        official=basketball_espn_demand_key(row,today)
+        if official:keys.add(official)
         for key in keys:scores[key]+=gap
     return scores
 
