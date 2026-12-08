@@ -1822,8 +1822,19 @@ def market_row(q,m,row,sport,stamp,reasons=None):
   if not handicap:return reject('handicap_unit_line_or_side')
   sel,linevalue=handicap;market='handicap';unit='goals'
  elif sport=='football' and (group in ('40','1777') or name=='full time result'):
-  market='1x2';sel=sel or ('X' if textkey(label) in ('draw','x') else None)
-  if not sel:sel={'1':'B' if rev else 'A','2':'A' if rev else 'B','X':'X'}.get(str(q.get('n2','')).upper())
+  # All recognized independent selection fields must agree after orientation.
+  # A numeric spread or conflicting group label is not a match-result price.
+  if name not in ('','full time result','half result','1x2','match result'):return reject('football_conflicting_market_group')
+  if q.get('line') not in (None,'') or q.get('handicap') not in (None,''):return reject('football_result_line_conflict')
+  choices=set()
+  for raw in (side,label):
+   if not raw:continue
+   v=team(raw) or ('X' if textkey(raw) in ('draw','x') else None)
+   if v:choices.add(v)
+  n2={'1':'B' if rev else 'A','2':'A' if rev else 'B','X':'X'}.get(str(q.get('n2','')).upper())
+  if n2:choices.add(n2)
+  if len(choices)!=1:return reject('football_result_selection_conflict')
+  market='1x2';sel=choices.pop()
  elif (sport=='tennis' and group in ('83','67')) or name in ('to win match','match winner','money line','moneyline','to win') or standalone_winner or volleyball_grid_winner or (grid and linekind=='to win'):
   market='moneyline'
  elif name in ('asian handicap','handicap','match handicap','point handicap','set handicap','game handicap','game handicaps') or grid_handicap or (grid and sel and number(q.get('handicap')) is not None):
