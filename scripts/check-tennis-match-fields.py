@@ -605,6 +605,16 @@ with tempfile.TemporaryDirectory() as tmp:
     publication('2026-11-30','women',{})
     names=fields['ranking_profile_names'](directory,fixture['date'],dt.date(2026,12,5),{})
     assert names[url]==['Player Alpha']
+    archived_men='https://www.tennisexplorer.com/ranking/atp-men/2026/?date=2026-11-30&t=singles'
+    archived_women='https://www.tennisexplorer.com/ranking/wta-women/2026/?date=2026-11-30&t=singles'
+    publication('2026-11-30','men',{url:{'name':'Player Alpha','rank':100}},archived_men)
+    publication('2026-11-30','women',{},archived_women)
+    archived_names=fields['ranking_profile_names'](directory,fixture['date'],dt.date(2026,12,5),{})
+    assert archived_names==names and fields['catalogue_tournaments'](fixture,cat,None,archived_names)
+    for bad_source in (archived_men.replace('/2026/','/2025/'),archived_men.replace('2026-11-30','2026-11-23'),archived_men.replace('t=singles','t=doubles')):
+        publication('2026-11-30','men',{url:{'name':'Player Alpha','rank':100}},bad_source)
+        assert not fields['ranking_profile_names'](directory,fixture['date'],dt.date(2026,12,5),{})
+    publication('2026-11-30','men',{url:{'name':'Player Alpha','rank':100}},archived_men)
     assert fields['catalogue_tournaments'](fixture,cat,None,names)
     assert not fields['catalogue_tournaments'](fixture,cat,{url:{'name':'Peter Alpha'}},names)
     publication('2026-12-07','men',{url:{'name':'Peter Alpha','rank':100}})
