@@ -15,7 +15,7 @@ Omit both dates to index all discovered canonical board dates. With explicit
 dates, missing boards are recorded as unavailable, not as zero matches.
 Use a private local output directory; do not publish the database or commit it.
 
-Tables: board, match, league_coverage. Views: daily_coverage, league_totals.
+Tables: board, match, league_coverage. Views: daily_coverage, league_totals, team_matches, team_directory, league_directory. Team directory entries are observed names scoped by league/country/gender, not globally resolved team identities.
 For example:
 
 ```sql
@@ -33,6 +33,12 @@ Every build reconstructs a snapshot, verifies totals and SQLite integrity,
 then replaces only its own prior generated database when --replace is used.
 No provider request, quota consumption or canonical write is performed.
 Run after an existing successful refresh in a sequential process, not during
-a concurrent writer. A narrower requested date range replaces the prior
-index scope; use a consistent range or omit dates for all discovered dates.
-This first version does not change deployment, API endpoints or schedules.
+a concurrent writer. Replacement refuses to drop previously readable dates;
+use a separate output filename for a narrower scope.
+
+The pull-request CI runs synthetic tests and builds/rebuilds the real retained
+boards without network requests to providers. After successful hourly publication,
+the existing workflow now builds a temporary index and records aggregate counts
+in its GitHub job summary. This does not publish or retain SQLite files between
+runner executions. A persistent private database and web API are not yet wired.
+No additional schedule or provider calls are introduced.
