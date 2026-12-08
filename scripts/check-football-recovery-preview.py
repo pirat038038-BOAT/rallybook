@@ -45,5 +45,25 @@ class PreviewTests(unittest.TestCase):
     def test_empty_input(self):
         self.assertEqual(preview([])["recoverableFields"], 0)
 
+    def test_reversed_teams_and_placeholder_donor(self):
+        for donor in (fixture("Scores24",a="Beta",b="Alpha"),fixture("Scores24",round="TBD"),fixture("Scores24",round="ไม่ระบุ")):
+            self.assertEqual(preview([fixture(round=""),donor])["recoverableFields"],0)
+
+    def test_reviewed_league_type_preview(self):
+        row=fixture("Betapilive",country="Germany",competition="Germany. Bundesliga",gender="",discipline="")
+        before=copy.deepcopy(row)
+        report=preview([row])
+        self.assertEqual({c["field"] for c in report["changes"]},{"gender","discipline"})
+        self.assertEqual(row,before)
+        row["a"]="Alpha Women"
+        self.assertEqual({c["field"] for c in preview([row])["changes"]},{"discipline"})
+
+    def test_production_recovery_rejects_duplicate_source_rows(self):
+        recover=runpy.run_path(str(Path(__file__).with_name("football-daily-field-recovery.py")))["recover"]
+        target=fixture(round="")
+        donor=fixture("Scores24")
+        self.assertEqual(recover([target,donor,copy.deepcopy(donor)]),{})
+        self.assertEqual(target["round"],"")
+
 if __name__ == "__main__":
     unittest.main()
