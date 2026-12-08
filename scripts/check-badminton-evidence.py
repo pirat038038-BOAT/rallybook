@@ -1043,6 +1043,28 @@ assert all(not row['discipline'] for row in recover_rows[3:])
 assert recover_rows[4]['gender']=='men'
 assert D['badminton_category_recovery'](recover_rows[:3],category_now)['genderFilled']==0
 print('PASS: explicit source category gap recovery, original evidence and conflict rejection')
+# Scores24 retained daily labels use explicit terminal category codes.
+codes={'MS':('men','singles'),'WS':('women','singles'),'MD':('men','doubles'),'WD':('women','doubles'),'XD':('mixed','doubles')}
+for code,(gender,discipline) in codes.items():
+ for delimiter in (', ','. '):
+  title='Odisha Masters 2024'+delimiter+code
+  assert D['badminton_competition_key'](title,with_category=True)==('odishamasters2024',gender,discipline)
+  row=dict(category_base,competition=title)
+  assert D['badminton_category_recovery']([row],category_now)['genderFilled']==1
+  assert (row['gender'],row['discipline'])==(gender,discipline)
+  assert D['badminton_exact_association'](row,dict(row,competition='Odisha Masters 2024 '+gender+' '+discipline))
+  assert not D['badminton_exact_association'](row,dict(row,competition='Odisha Masters 2026, '+code))
+  assert D['badminton_category_recovery']([row],category_now)['disciplineFilled']==0
+for title in ('Odisha Masters MD','Odisha Masters, MDA','Odisha Masters, WD Invitational','Odisha Masters'):
+ row=dict(category_base,competition=title)
+ assert D['badminton_category_recovery']([row],category_now)['genderFilled']==0
+assert not D['badminton_exact_association'](dict(category_row,competition='Guwahati Masters, MD'),category_row)
+impossible=dict(category_row,competition='Guwahati Masters Mixed Singles',gender='mixed',discipline='singles')
+assert not D['badminton_exact_association'](impossible,impossible)
+conflicted=dict(category_base,competition='Odisha Masters, XD',gender='men')
+assert D['badminton_category_recovery']([conflicted],category_now)['conflictingRows']==1 and not conflicted['discipline']
+print('PASS: five delimited category codes, source provenance, unchanged edition, and no mixed singles association')
+
 
 # A canonical merge must retain a valid provider-qualified quote rather
 # than rejecting its fifth field; invalid bindings may never migrate.
