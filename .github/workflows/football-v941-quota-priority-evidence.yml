@@ -1,0 +1,19 @@
+name: Football V9.41 quota priority evidence
+on:
+  pull_request:
+    paths:
+      - 'scripts/football-v941-quota-priority-evidence.py'
+      - 'scripts/check-football-v941-quota-priority-evidence.py'
+      - '.github/workflows/football-v941-quota-priority-evidence.yml'
+permissions:
+  contents: read
+jobs:
+  offline-priority-evidence:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/check-football-v941-quota-priority-evidence.py
+      - run: python scripts/football-v941-quota-priority-evidence.py --snapshot-time
