@@ -1074,16 +1074,22 @@ def reviewed_catalogue_metadata(doc,row,event,records):
     candidates=[r for r in records if all(r.get(k)==p.get(k) for k in ('title','level','gender')) and r['startDate']<=row[12]<=r['endDate'] and r['startDate']<=doc['date']<=r['endDate']]
     if len(candidates)!=1:return {}
     r=candidates[0]
-    if not EDITIONS['valid_prize'](r) or r.get('surface') not in COURTS.values() or r.get('venue') not in ('I','O') or not r.get('source','').startswith('https://www.world.tennis/en/tournament/'):
+    if not EDITIONS['valid_prize'](r) or r.get('surface') not in (None,*COURTS.values()) or r.get('venue') not in (None,'I','O') or not r.get('source','').startswith('https://www.world.tennis/en/tournament/'):
         return {}
     official_id=r.get('officialId')
     official_url=re.fullmatch(r'https://www\.world\.tennis/en/tournament/[a-z0-9-]+/([a-z]{3})/(20[0-9]{2})/([mw]-itf-[a-z]{3}-20[0-9]{2}-[0-9]{3})/',r['source'])
     if not official_url or official_id!=official_url[3].upper() or official_url[2]!=r['startDate'][:4] or not official_url[3].startswith(('m' if r['gender']=='men' else 'w')+'-itf-'+official_url[1]+'-'+official_url[2]+'-'):
         return {}
     detail=evidence.get('matchFields') or {}
-    if detail.get('surface') not in (None,r['surface']) or detail.get('venue') not in (None,r['venue']):
+    if any(r.get(k) is not None and detail.get(k) not in (None,r[k]) for k in ('surface','venue')):
         return {}
-    return {**r,'surfaceSource':r['source'],'prizeSource':r['source'],'venueSource':r['source'],
+    # A verified prize does not require an official court or venue observation.
+    # Omitted court fields remain missing; invalid or contradictory facts reject the record.
+    facts={k:v for k,v in r.items() if k not in ('surface','venue','surfaceSource','venueSource')}
+    for key in ('surface','venue'):
+        if r.get(key) is not None:
+            facts[key]=r[key];facts[key+'Source']=r['source']
+    return {**facts,'prizeSource':r['source'],
             'matchId':row[0],'participants':row[3:5],'sourceMatchId':p['sourceMatchId'],
             'localDate':doc['date'],'time':row[1],'discipline':row[10],
             'basis':'Reviewed official tournament label/date crosswalk; match linkage from exact MoviOdds fixture proof, not an official draw verification.'}
@@ -1715,7 +1721,10 @@ def provider_evidence_audit(doc, reviewed_records=None):
                     metadata=reviewed_catalogue_metadata(doc,row,event,reviewed_records)
                     if metadata and p.get('catalogueMetadata')==metadata:
                         lane='ITF reviewed crosswalk'
-                        for field in ('boundMetadata','surface','venue','prize'):add(lane,field,mid)
+                        add(lane,'boundMetadata',mid)
+                        if EDITIONS['valid_prize'](metadata):add(lane,'prize',mid)
+                        if EDITIONS['verified_surface'](metadata):add(lane,'surface',mid)
+                        if metadata.get('venue') in ('I','O'):add(lane,'venue',mid)
         if row[10]=='singles' and singles_type_gender(doc,row) or row[10]=='doubles' and doubles_type_gender(doc,row):
             add('Dated ranking publications','boundDrawType',mid)
     total=len(observations)

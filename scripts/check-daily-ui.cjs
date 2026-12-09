@@ -687,3 +687,17 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  assert(html.includes('Coverage A')&&html.includes('Coverage B')&&html.includes('3 / 40.00%')&&html.includes('จำนวนค่าราคาที่ขาดทั้งหมด 6'));
  console.log('PASS: per-side coverage, invalid values, asymmetric gaps and empty scope');
 }
+
+{
+ const date='2026-12-03',id='te-123',a='player/a',b='player/b',source='https://www.world.tennis/en/tournament/m15-san-diego-ca/usa/2026/m-itf-usa-2026-054/';
+ const registry={events:{e:{title:'Futures',eventIdentity:'unlinked_source_group'}},players:{}};
+ const binding={matchId:id,participants:[a,b],localDate:date,time:'08:00',discipline:'singles',sourceMatchId:'421',title:'M15 San Diego',level:'ITF M15',gender:'men'};
+ const detail={matchId:id,participants:[a,b],sourceDate:date,discipline:'singles',source:'https://www.tennisexplorer.com/match-detail/?id=123',surface:'CLAY'};
+ const meta={...binding,source,startDate:'2026-11-30',endDate:'2026-12-06',prize:15000,currency:'USD'};
+ const fixture=[id,'08:00','e',a,b,'completed',1,'6-2 6-2',[],null,'singles','Thailand',date,[],[],'men',{matchFields:detail,catalogueTournament:{...binding,source:'https://moviodds.com/odds?sport=tennis'},catalogueMetadata:meta}];
+ const event=api.unpack(fixture,date,registry).event;
+ assert.equal(event.prize,15000);assert.equal(event.prizeSource,source);assert.equal(event.surface,'CLAY');assert(!event.venue);
+ fixture[16].catalogueMetadata={...meta,surface:'HARD'};
+ assert.equal(api.unpack(fixture,date,registry).event.prize,undefined);
+ console.log('PASS: reviewed prize-only metadata displayed with independent court proof, explicit conflict rejected');
+}
