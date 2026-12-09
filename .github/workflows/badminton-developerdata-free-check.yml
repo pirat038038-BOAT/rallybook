@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'scripts/badminton-developerdata-free-probe.py'
+      - 'scripts/badminton-developerdata-binding-review.py'
       - 'scripts/badminton-parse-game-score.py'
       - '.github/workflows/badminton-developerdata-free-check.yml'
   workflow_dispatch:
@@ -15,6 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 scripts/badminton-developerdata-free-probe.py --self-test
+      - run: python3 scripts/badminton-developerdata-binding-review.py --self-test
   live:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: offline
