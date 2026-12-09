@@ -90,6 +90,9 @@ def audit(doc,form_doc,now=None):
     by_provider={}
     by_competition={}
     gaps=[]
+    # Attribution of already populated metadata, separate from candidate
+    # routes. A recovery count is not the same as a new available field.
+    metadata_sources=Counter()
     for row in doc["matches"]:
         missing=[]
         provider=row.get("provider")
@@ -114,6 +117,17 @@ def audit(doc,form_doc,now=None):
         mark("time",valid_time,row.get("status") not in ("postponed","cancelled","abandoned","walkover"))
         for k in ("competition","country","gender","discipline","round","a","b"):
             mark(k,present(row.get(k)))
+            if k in ("gender","round") and present(row.get(k)):
+                evidence=row.get("fieldEvidence")
+                proof=evidence.get(k) if isinstance(evidence,dict) else None
+                source=proof.get("provider") if isinstance(proof,dict) else None
+                if isinstance(proof,dict) and proof.get("identityBasis")=="exact_reviewed_cev_dec9_provider_fixture" and source=="CEV":
+                    bucket="CEV reviewed fixture"
+                elif isinstance(proof,dict) and proof.get("basis") in ("reviewed_exact_india_prime_mens_league_scope","reviewed_exact_pvl_postponed_gender_only"):
+                    bucket="PVL reviewed league"
+                else:
+                    bucket=source.strip() if present(source) else "no field-level provenance"
+                metadata_sources[k,bucket]+=1
         mark("status",present(row.get("status")) and row.get("status")!="unconfirmed")
         score=row.get("score") or []
         score_known=isinstance(score,list) and len(score)==2 and all(score_value(v) for v in score)
@@ -168,6 +182,7 @@ def audit(doc,form_doc,now=None):
     return {"columns":{k:{s:counts[k,s] for s in ("available","missing","notApplicable")} for k in keys},
             "columnsByProvider":{p:{k:{s:c[k,s] for s in ("available","missing","notApplicable")} for k in keys} for p,c in sorted(by_provider.items())},
             "columnsByCompetition":[{"provider":scope[0],"country":scope[1],"competition":scope[2],"gender":scope[3],"matches":c["matches","count"],"columns":{k:{s:c[k,s] for s in ("available","missing","notApplicable")} for k in keys}} for scope,c in sorted(by_competition.items())],
+            "metadataProvenance":{k:{source:n for (field,source),n in sorted(metadata_sources.items()) if field==k} for k in ("gender","round")},
             "gaps":gaps,"matches":len(doc["matches"]),
             "sourceRoutes":{k:SOURCE_ROUTES.get(k, SOURCE_ROUTES.get(k[:-1],[])) for k in keys if counts[k,"missing"]},
             "checkedAt":now.isoformat()}
