@@ -1682,5 +1682,29 @@ with TemporaryDirectory() as folder:
     d=fresh();counts=fields['recover'](d,folder)
     proof=d['matches'][0][16]['matchFields']
     assert counts['olderFieldConflicts']==1 and 'round' not in proof and proof['surface']=='GRASS'
+    # A retained proof may be newer than both local variants but still omit a field.
+    put(gz,html_body,t,True);put(plain,partial,t+60)
+    d=fresh()
+    stamp=dt.datetime.fromtimestamp(t+180,dt.timezone.utc).isoformat()
+    d['matches'][0][16]['matchFields']=fields['parse_fields'](partial,cache_row,cache_players,stamp)
+    counts=fields['recover'](d,folder);proof=d['matches'][0][16]['matchFields']
+    assert counts['retainedEvidenceProtected']==1 and counts['olderFieldsFilled']==1
+    assert proof['checkedAt']==stamp and proof['round']=='R16'
+    assert fields['ODDS']['instant'](proof['fieldObservedAt']['round'])==dt.datetime.fromtimestamp(t,dt.timezone.utc)
+    assert proof['fieldObservedAt']['surface']==stamp
+    assert fields['recover'](d,folder)['written']==0
+    # Conflict with retained surface must not supply an omitted round.
+    d=fresh()
+    d['matches'][0][16]['matchFields']=fields['parse_fields'](partial.replace('clay outdoors','grass outdoors'),cache_row,cache_players,stamp)
+    counts=fields['recover'](d,folder);proof=d['matches'][0][16]['matchFields']
+    assert counts['written']==0 and counts['olderFieldConflicts']==1
+    assert proof['surface']=='GRASS' and 'round' not in proof
+    # Wrong retained fixture identity is never merged with older observations.
+    d=fresh();d['matches'][0][16]['matchFields']=fields['parse_fields'](partial,cache_row,cache_players,stamp)
+    d['matches'][0][16]['matchFields']['matchId']='te-999'
+    counts=fields['recover'](d,folder)
+    assert counts['written']==0 and counts['olderFieldConflicts']==1
 print('PASS: newest local cache, corrupted/wrong-ID fallback, tied evidence conflict, duplicate quarantine and retained newer proof.')
 print('PASS: compatible older missing-field recovery, individual observation timestamps, idempotence and contradiction guard.')
+
+print('PASS: retained newer partial proof, conflict rejection, identity and observation timestamp guards.')
