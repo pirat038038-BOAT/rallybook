@@ -719,3 +719,31 @@ for k in sa['fields']:
   assert r['observed']==sum(r[x] for x in ('selected','corroborated','conflicted','alreadyPresent'))
 assert E['supplement_profile_fields']({}, {}, {}, {}, {}, today)[1]['bySource']=={}
 print('TENNIS_PROFILE_SOURCE_AUDIT_REGRESSION passed',flush=True)
+
+# V97: absence is not a contradiction, but invalid/ambiguous observed identities must not survive.
+import copy
+retained_record=WD['parse_results']([height,weight],wdjobs)
+state={'records':copy.deepcopy(retained_record)}
+audit=WD['reconcile_batch'](wc,state,wdjobs,[],123)
+assert state['records']==retained_record and state['attempts'][wdurl]==123
+assert audit['lastPreservedNoBinding']==1 and audit['lastRemovedUnverified']==0
+state={'records':copy.deepcopy(retained_record)}
+audit=WD['reconcile_batch'](wc,state,wdjobs,[height,wdrow('heightCm',1.81,'Q11573',person='Q99999')],124)
+assert state['records']=={} and audit['lastRemovedUnverified']==1
+state={'records':copy.deepcopy(retained_record)}
+audit=WD['reconcile_batch'](wc,state,wdjobs,[{}],125)
+assert state['records']=={} and audit['lastMalformedBindings']
+state={'records':copy.deepcopy(retained_record)}
+audit=WD['reconcile_batch']({wdurl:({**wdp,'birthDate':'1999-01-01'},'women')},state,wdjobs,[],126)
+assert state['records']=={} and audit['lastPreservedNoBinding']==0
+state={'records':copy.deepcopy(retained_record)}
+audit=WD['reconcile_batch'](wc,state,wdjobs,[wdrow('heightCm',1.81,'Q11573')],127)
+assert state['records'][wdurl]['fields']=={'heightCm':181.0}
+assert audit['lastMatched']==1 and audit['lastPreservedNoBinding']==0
+# A new provider-ID collision with a retained no-binding record must invalidate the retained record.
+other_candidate={**wdp2,'id':123}
+other_jobs=[(wdurl2,other_candidate,'women')]
+state={'records':copy.deepcopy(retained_record)}
+audit=WD['reconcile_batch']({wdurl:(wdp,'women'),wdurl2:(other_candidate,'women')},state,wdjobs+other_jobs,[second],128)
+assert wdurl not in state['records'] and audit['lastPreservedNoBinding']==0
+print('TENNIS_WIKIDATA_RETENTION_GUARD_REGRESSION passed',flush=True)
