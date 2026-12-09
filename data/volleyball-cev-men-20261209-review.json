@@ -3,7 +3,7 @@
   "date": "2026-12-09",
   "season": "2027",
   "gender": "men",
-  "policy": "Twelve match-specific reviewed ordered aliases. Four additional CEV Cup bindings verified against official men's 2027 schedule and linked match pages, with retained provider identity from CI 48240721154. Unbound fixture excluded. Only missing gender and round.",
+  "policy": "Fifteen match-specific reviewed ordered bindings. Added three based on official CEV match pages, venue schedules, pool and team history; retained provider identities from CI 48240721154. One unbound fixture excluded. Only gender/round recovery.",
   "fixtures": [
     {
       "officialMatchId": "87370",
@@ -340,6 +340,92 @@
         "competition": "CEV Cup",
         "source": "https://stats.betapilive.com/volleyball/match/xilasedici-ok-crvena-zvezda-6b0e30cfcdd963bcfc45f754"
       }
+    },
+    {
+      "officialMatchId": "88277",
+      "officialMatchCode": "CHCM 67",
+      "competition": "CEV Challenge Cup",
+      "startUtc": "2026-12-09T15:00:00Z",
+      "teams": [
+        "Ordu BAKU",
+        "Simplex SSS BARNEVELD"
+      ],
+      "round": "16th Finals",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchPage.aspx?CID=13389&ID=1951&PID=3556&mID=88277",
+      "roundSource": "https://www-old.cev.eu/Competition-Area/CompetitionView.aspx?ID=1951",
+      "reviewedDate": "2026-12-09",
+      "venueLocalStart": "2026-12-09T19:00:00",
+      "venueTimeZone": "Asia/Baku",
+      "reviewedBinding": {
+        "id": "betapilive-volleyball-6b0e30edcdd963bcfc45f78e",
+        "a": "ORDU",
+        "b": "SSS-Barneveld",
+        "aId": "6ae9000b7762417de8afa708",
+        "bId": "5ab2ad5f494765f3ca3832cb",
+        "provider": "Betapilive",
+        "country": "Europe",
+        "discipline": "teams",
+        "competition": "CEV Challenge Cup",
+        "source": "https://stats.betapilive.com/volleyball/match/ordu-sss-barneveld-6b0e30edcdd963bcfc45f78e"
+      }
+    },
+    {
+      "officialMatchId": "87400",
+      "officialMatchCode": "CLVM 34",
+      "competition": "CEV Champions League",
+      "startUtc": "2026-12-09T16:00:00Z",
+      "teams": [
+        "Ziraat Bankkart ANKARA",
+        "MONTPELLIER HSC VB"
+      ],
+      "round": "Pool B",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchPage.aspx?CID=13333&ID=1947&PID=3536&mID=87400",
+      "roundSource": "https://www-old.cev.eu/Competition-Area/CompetitionView.aspx?ID=1947",
+      "reviewedDate": "2026-12-09",
+      "venueLocalStart": "2026-12-09T19:00:00",
+      "venueTimeZone": "Europe/Istanbul",
+      "reviewedBinding": {
+        "id": "betapilive-volleyball-6b0f7ba3cdd963bcfc47fde3",
+        "a": "Ziraat Bankası Ankara",
+        "b": "Montpellier",
+        "aId": "5ab12796494765f3ca242984",
+        "bId": "5ab2acf4494765f3ca382c1b",
+        "provider": "Betapilive",
+        "country": "Europe",
+        "discipline": "teams",
+        "competition": "CEV Champions League",
+        "source": "https://stats.betapilive.com/volleyball/match/ziraat-bankas-ankara-montpellier-6b0f7ba3cdd963bcfc47fde3"
+      },
+      "poolSource": "https://www-old.cev.eu/Competition-Area/MatchStatistics.aspx?ID=87400&setN=0"
+    },
+    {
+      "officialMatchId": "88413",
+      "officialMatchCode": "CHCM 69",
+      "competition": "CEV Challenge Cup",
+      "startUtc": "2026-12-09T16:30:00Z",
+      "teams": [
+        "Ford Levoranta SASTAMALA",
+        "Chênois GENEVE"
+      ],
+      "round": "16th Finals",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchPage.aspx?CID=13389&ID=1951&PID=3556&mID=88413",
+      "roundSource": "https://www-old.cev.eu/Competition-Area/CompetitionView.aspx?ID=1951",
+      "reviewedDate": "2026-12-09",
+      "venueLocalStart": "2026-12-09T18:30:00",
+      "venueTimeZone": "Europe/Helsinki",
+      "reviewedBinding": {
+        "id": "betapilive-volleyball-6b0f7bd6cdd963bcfc47fe73",
+        "a": "VaLePa",
+        "b": "Chenois Geneve",
+        "aId": "5ab11e0a494765f3ca233503",
+        "bId": "5ab290c4494765f3ca366b86",
+        "provider": "Betapilive",
+        "country": "Europe",
+        "discipline": "teams",
+        "competition": "CEV Challenge Cup",
+        "source": "https://stats.betapilive.com/volleyball/match/valepa-chenois-geneve-6b0f7bd6cdd963bcfc47fe73"
+      },
+      "aliasSource": "https://www-old.cev.eu/TeamDetails.aspx?TeamID=8094"
     }
   ]
 }
