@@ -2148,7 +2148,7 @@ assert fields['apply_catalogue'](fixture,cat)==1
 r[1]='09:00'
 quarantine=dict(cat,checkedAt='2026-12-09T06:00:00+07:00')
 assert fields['apply_catalogue'](fixture,quarantine)==1
-assert 'catalogueTournamentConflict' in r[16]
+assert r[16]['catalogueTournamentConflict']['reason']=='time_only'
 updated=dict(original,kickoffUtc='2026-12-09T02:00:00Z')
 newer=dict(cat,checkedAt='2026-12-09T07:00:00+07:00',sourceCatalog=[updated])
 assert fields['apply_catalogue'](fixture,dict(newer,checkedAt=quarantine['checkedAt']))==0
@@ -2162,3 +2162,28 @@ assert fields['apply_catalogue'](fixture,newer)==0
 assert fields['apply_reviewed_metadata'](fixture,reviewed)==1
 assert r[16]['catalogueMetadata']['officialId']=='M-ITF-USA-2026-055'
 print('PASS: exact newer same-edition reschedule rebind, stale and changed ID/edition quarantine, idempotence.')
+
+
+# V63: a changed source title or participant at the time of a reschedule
+# cannot be treated as a time-only conflict even if the original title returns.
+for contradictory in (
+    [dict(original,league='M15 Other')],
+    [dict(original,home='Unrelated Player')],
+    [original,dict(original,league='M15 Other')],
+    [dict(original,matchId='different-canonical-id')],
+):
+    fixture=copy.deepcopy(reviewed_fixture)
+    fixture['date']='2026-12-09'
+    r=fixture['matches'][0];r[12]='2026-12-09';r[1]='08:00';r[11]='Thailand';r[15]='men';r[16]={}
+    assert fields['apply_catalogue'](fixture,cat)==1
+    r[1]='09:00'
+    assert fields['apply_catalogue'](fixture,dict(quarantine,sourceCatalog=contradictory))==1
+    assert r[16]['catalogueTournamentConflict']['reason']=='identity_or_ambiguous'
+    retained=copy.deepcopy(r[16])
+    assert fields['apply_catalogue'](fixture,newer)==0
+    assert r[16]==retained
+    assert 'catalogueTournament' not in r[16]
+    # Old conflict records without an explicit reason are not proven time-only.
+    r[16]['catalogueTournamentConflict'].pop('reason')
+    assert fields['apply_catalogue'](fixture,newer)==0
+print('PASS: reschedule cannot clear conflicting title, participant, canonical ID, ambiguous or legacy conflict.')
