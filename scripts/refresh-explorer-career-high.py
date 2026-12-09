@@ -71,6 +71,15 @@ def roster():
             url=url_key(p.get('url'))
             if url and p.get('gender') in ('men','women'):
                 candidates.setdefault(url,({'name':p['name'],'explorerUrl':url,'birthDate':p.get('birthDate'),'rank':(p.get('ranking') or {}).get('rank')},p['gender']))
+    # The career archive also contains historical and unranked players missing
+    # from both current singles and doubles directories.
+    idx=D/'careers/index.json.gz'
+    if idx.exists():
+        for p in json.loads(gzip.decompress(idx.read_bytes()))['players'].values():
+            url=url_key(p.get('url'))
+            tour=(p.get('native') or {}).get('gender') or p.get('gender')
+            if url and tour in ('men','women') and p.get('name'):
+                candidates.setdefault(url,({'name':p['name'],'explorerUrl':url,'birthDate':p.get('birthDate')},tour))
     return candidates
 
 def save(data):
@@ -90,7 +99,8 @@ def main():
     records=data.setdefault('explorerPlayers',{})
     attempts=data.setdefault('explorerAttempts',{})
     jobs=[]
-    for url,(p,tour) in roster().items():
+    candidates=roster()
+    for url,(p,tour) in candidates.items():
         if now-attempts.get(url,0)<(7*86400 if url in records else 86400):continue
         jobs.append((url,p,tour))
     jobs.sort(key=lambda x:(x[0] in records,attempts.get(x[0],0),x[1].get('rank') or 99999,x[0]))
@@ -121,6 +131,13 @@ def main():
                 save(data);break
         except (OSError,ValueError):failures+=1
         save(data)
-    print(json.dumps({'source':'TennisExplorer','successful':success,'failed':failures,'retained':len(records),'datesInferred':0}))
+    coverage={}
+    for tour in ('men','women'):
+        urls=[u for u,(_,t) in candidates.items() if t==tour]
+        counts={k:sum(bool(records.get(u,{}).get('records',{}).get(k,{}).get('rank')) for u in urls) for k in ('singles','doubles')}
+        coverage[tour]={'eligibleProfiles':len(urls),'attemptedProfiles':sum(u in attempts for u in urls),'rankFields':counts,'bothRanks':sum(all(records.get(u,{}).get('records',{}).get(k,{}).get('rank') for k in ('singles','doubles')) for u in urls)}
+    data['explorerCoverage']={'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'scope':'exact URL-bound current and historical local roster; rank fields only; unknown or never ranked not counted','byTour':coverage}
+    save(data)
+    print(json.dumps({'source':'TennisExplorer','successful':success,'failed':failures,'retained':len(records),'datesInferred':0,'coverage':coverage}))
 
 if __name__=='__main__':main()
