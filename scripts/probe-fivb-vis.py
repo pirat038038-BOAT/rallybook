@@ -58,7 +58,7 @@ def validated_fields(r):
         if pools[0].get("RoundName","").strip():result.add("round")
     status=r.get("Status")
     if status in {str(i) for i in range(1,28)}:result.add("status")
-    if status not in ("24","25","26","27"):return result
+    if status not in ("24","25","26","27") or r.get("ResultType")!="0":return result
     target={"1":3,"2":4,"Set5_Points25_Rally":3,"Set7_Points15":4}.get(r.get("Format"))
     x,y=metric(r.get("MatchPointsA")),metric(r.get("MatchPointsB"))
     n=metric(r.get("NbSets"))
@@ -70,7 +70,7 @@ def validated_fields(r):
         minimum=15 if target==4 or i==5 else 25
         if p is None or q is None or max(wins)>=target or abs(p-q)<2 or max(p,q)!=max(minimum,min(p,q)+2):return result
         wins[0 if p>q else 1]+=1
-    if any(r.get(f"PointsTeam{s}Set{i}") not in (None,"","0") for s in "AB" for i in range(n+1,8)):return result
+    if any(r.get(f"PointsTeam{s}Set{i}") not in (None,"") for s in "AB" for i in range(n+1,8)):return result
     if wins==[x,y]:result.add("completeRegulationSetScores")
     return result
 
@@ -85,6 +85,8 @@ def summarize(raw,day):
     for r in items:
         if not re.fullmatch(r"[1-9][0-9]*",r.get("No","")) or ids[r.get("No")]!=1:
             rejected["invalid_or_duplicate_match_id"]+=1;continue
+        if r.get("DeletedDT","").strip():
+            rejected["deleted_match"]+=1;continue
         try:
             start=dt.datetime.fromisoformat(r.get("DateTimeUtc","").replace("Z","+00:00"))
             if start.utcoffset() is None:raise ValueError()
@@ -114,17 +116,30 @@ def self_test():
     raw=b'<VolleyballMatches NbItems="3"><VolleyballMatch No="1" DateTimeUtc="2026-12-07T18:00:00Z" MatchPointsA="0"><TeamA No="2"/></VolleyballMatch><VolleyballMatch No="2" DateTimeUtc="2026-12-08T18:00:00Z"/><VolleyballMatch No="3"/></VolleyballMatches>'
     r=summarize(raw,d)
     assert r["confirmedBangkokMatches"]==1 and r["fieldPresence"]["MatchPointsA"]==1 and r["rejected"]=={"unconfirmed_time":1}
-    match=ET.fromstring('<VolleyballMatch No="9" NoTournament="10" NoTeamA="11" NoTeamB="12" NoPool="13" Status="25" Format="1" NbSets="3" MatchPointsA="3" MatchPointsB="0" PointsTeamASet1="25" PointsTeamBSet1="20" PointsTeamASet2="26" PointsTeamBSet2="24" PointsTeamASet3="25" PointsTeamBSet3="0"><TeamA No="11" NoTournament="10" Name="Alpha"/><TeamB No="12" NoTournament="10" Name="Beta"/><Tournament No="10" Gender="0" Name="League" Season="2026"/><Pool No="13" NoTournament="10" Name="Pool A" RoundName="Final"/></VolleyballMatch>')
+    match=ET.fromstring('<VolleyballMatch No="9" NoTournament="10" NoTeamA="11" NoTeamB="12" NoPool="13" Status="25" ResultType="0" Format="1" NbSets="3" MatchPointsA="3" MatchPointsB="0" PointsTeamASet1="25" PointsTeamBSet1="20" PointsTeamASet2="26" PointsTeamBSet2="24" PointsTeamASet3="25" PointsTeamBSet3="0"><TeamA No="11" NoTournament="10" Name="Alpha"/><TeamB No="12" NoTournament="10" Name="Beta"/><Tournament No="10" Gender="0" Name="League" Season="2026"/><Pool No="13" NoTournament="10" Name="Pool A" RoundName="Final"/></VolleyballMatch>')
     assert validated_fields(match)=={"teamA","teamB","competition","gender","season","pool","round","status","finalSetTotal","completeRegulationSetScores"}
-    for key,value in (("PointsTeamASet1","24"),("PointsTeamASet4","25"),("NbSets","4"),("Status","5")):
+    for key,value in (("PointsTeamASet1","24"),("PointsTeamASet4","25"),("NbSets","4"),("Status","5"),("ResultType","1"),("ResultType","2"),("ResultType","3"),("ResultType",""),("PointsTeamBSet4","0")):
         copy=ET.fromstring(ET.tostring(match));copy.set(key,value)
         assert "completeRegulationSetScores" not in validated_fields(copy)
+    # Missing ResultType is not evidence of a normally finished match.
+    copy=ET.fromstring(ET.tostring(match));del copy.attrib["ResultType"]
+    assert "finalSetTotal" not in validated_fields(copy)
+    # Valid seven-set format: four wins, all sets played to at least 15.
+    seven=ET.fromstring(ET.tostring(match))
+    seven.attrib.update(Format="2",NbSets="7",MatchPointsA="4",MatchPointsB="3")
+    for i in range(1,8):
+        seven.set(f"PointsTeamASet{i}","15" if i%2 else "12")
+        seven.set(f"PointsTeamBSet{i}","12" if i%2 else "15")
+    assert "completeRegulationSetScores" in validated_fields(seven)
     match.find("Tournament").set("Gender","2")
     assert "gender" not in validated_fields(match)
     match.find("Pool").set("NoTournament","999")
     assert "round" not in validated_fields(match)
     match.set("DeletedDT","2026-12-08T00:00:00Z")
     assert not validated_fields(match)
+    deleted=b'<VolleyballMatches NbItems="1"><VolleyballMatch No="1" DateTimeUtc="2026-12-08T10:00:00Z" DeletedDT="2026-12-08T12:00:00Z"/></VolleyballMatches>'
+    assert summarize(deleted,d)["confirmedBangkokMatches"]==0
+    assert summarize(deleted,d)["rejected"]=={"deleted_match":1}
     assert probe(d,"")["requests"]==0
     for bad in (b'<Error/>',b'<VolleyballMatches NbItems="1"/>',b'<!DOCTYPE x><x/>'):
         try:summarize(bad,d)
