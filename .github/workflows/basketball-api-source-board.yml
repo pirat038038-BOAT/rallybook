@@ -79,6 +79,10 @@ jobs:
         run: |
           git fetch --no-tags --depth=1 origin "$BASELINE_SHA"
           git cat-file -e "$BASELINE_SHA:scripts/api-sports-extra-import.py"
+      - name: Compare stored basketball column coverage with exact baseline
+        run: node scripts/basketball-daily-column-audit.cjs --compare-baseline "$BASELINE_SHA"
+        env:
+          BASELINE_SHA: ${{ github.event.pull_request.base.sha }}
       - run: python scripts/replay-api-basketball-matching.py --baseline "$BASELINE_SHA" --require-no-regression
         env:
           BASELINE_SHA: ${{ github.event.pull_request.base.sha }}
