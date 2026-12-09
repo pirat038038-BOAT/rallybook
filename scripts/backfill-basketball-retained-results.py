@@ -50,6 +50,33 @@ def verified_delta(before,after,changes):
         if 'halfScores' in fields and row.get('halfScoreBasis')!='verified_quarter_sum':return False
     return seen==set(targets)
 
+def reconcile_recovered_receipts(before,after,changes,receipts):
+    """After independent source revalidation, restore original provenance only
+    if identity, value and source observation are identical. A different
+    observation remains separately recorded; never claim old proof survived."""
+    prior={r['id']:r for r in before['matches']}
+    current={r['id']:r for r in after['matches']}
+    restore=[];conflicts=0
+    for change in changes:
+        mid=change['canonicalId'];entry=receipts.get(mid)
+        if not entry:continue
+        row=current[mid]
+        for k in change['fields']:
+            receipt=entry['fields'].get(k)
+            if not receipt:continue
+            if B['receipt_identity'](row)!=entry['identity'] or row.get(k)!=receipt['value']:
+                conflicts+=1;continue
+            old=receipt['evidence'];new=row['fieldEvidence'][k]
+            # A blank recovered field may carry stale provenance. The new
+            # validated source must be exactly the old observation.
+            if prior[mid].get(k) not in (None,'',[],[[],[]]):continue
+            if old.get('recoveryMode') not in (None,'retained_source_snapshot'):continue
+            if {a:v for a,v in old.items() if a!='recoveryMode'}!={a:v for a,v in new.items() if a!='recoveryMode'}:continue
+            restore.append((row,k,old))
+    if conflicts:return {'status':'receipt_value_or_identity_conflict','restoredFields':0,'conflictingFields':conflicts}
+    for row,k,proof in restore:row['fieldEvidence'][k]=copy.deepcopy(proof)
+    return {'status':'ok','restoredFields':len(restore),'conflictingFields':0}
+
 def coverage_impact(before,after,day,changes):
     """Compare the exact proposed boards; never treat a preview as persisted."""
     a=B['result_completeness'](before['matches'],day)
@@ -93,6 +120,11 @@ def run(day,dist,apply=False,now=None):
         result['protectedFieldsVerified']=verified_delta(before,can,result['changes']) and result['changedFixtures']==len(result['changes'])
         if not result['protectedFieldsVerified']:
             result['status']='protected_field_validation_failed'
+            return result
+        receipt_recovery=reconcile_recovered_receipts(before,can,result['changes'],receipts)
+        result['receiptRecovery']=receipt_recovery
+        if receipt_recovery['status']!='ok':
+            result['status']=receipt_recovery['status']
             return result
         impact=coverage_impact(before,can,day,result['changes'])
         if impact is None:
