@@ -3322,6 +3322,26 @@ assert not bind_alias([row],{key:{**t,'rows':t['rows']+[team('30','Other Alpha',
 assert not bind_alias([row,{**row,'id':'espn-basketball-124'}],{key:t})
 assert not bind_alias([row],{key:{**t,'rows':[{**x,'checkedAt':'2026-11-01T00:00:00Z'} for x in t['rows']]}})
 print('PASS basketball official ESPN NCAA aliases, unique team ID, reversal, strict kickoff and scope; no fuzzy automatic matching')
+# WNCAAB source names explicitly end in (W), whereas ESPN school names
+# do not. Only the retained women's NCAA team-ID alias directory qualifies.
+wf='basketball/womens-college-basketball';wk='ESPN|'+wf+'|2027'
+wu='https://site.api.espn.com/apis/v2/sports/'+wf+'/standings?season=2027&groups=50&limit=1000'
+wl="NCAA Women's Basketball"
+wr={**row,'gender':'women','competition':wl,'a':'Washington State Cougars','b':'Eastern Washington Eagles','sourceContexts':[{'provider':'ESPN','feed':wf,'leagueSlug':'womens-college-basketball','tableKey':wk,'leagueName':wl,'seasonYear':2027,'teamIds':['10','20']}]}
+def womens_team(tid,name,alias):
+ return {**team(tid,name,alias),'gender':'women','source':wu}
+wt={'sport':'basketball','provider':'ESPN','source':wu,'gender':'women','rows':[womens_team('10','Washington State Cougars','Washington State'),womens_team('20','Eastern Washington Eagles','Eastern Washington')]}
+wm={**source,'home':'Washington State (W)','away':'Eastern Washington (W)','league':'WNCAAB'}
+matched=bind_alias([wr],{wk:wt},wm)
+assert matched and matched['id']==wr['id'] and matched['_movioddsMappingMode']=='verified_espn_team_alias'
+assert bind_alias([wr],{wk:wt},{**wm,'home':wm['away'],'away':wm['home']})['_movioddsReversed'] is True
+assert not bind_alias([wr],{wk:wt},{**wm,'league':'NCAAB'})
+assert not bind_alias([wr],{wk:wt},{**wm,'gender':'men'})
+assert not bind_alias([wr],{wk:{**wt,'rows':wt['rows']+[womens_team('30','Other Cougars','Washington State')] }},wm)
+assert not bind_alias([wr,{**wr,'id':'espn-basketball-duplicate'}],{wk:wt},wm)
+assert not bind_alias([wr],{wk:wt},{**wm,'kickoff_utc':'2026-12-09T02:01:00Z'})
+print('PASS basketball explicit WNCAAB suffix joins to verified official ESPN aliases only; scope, time, ownership and ambiguity retained')
+
 # European BCL review pair with exact participants and kickoff in two timezones.
 bcl={'id':'205584728','home':'Hapoel Holon','away':'Spartak Subotica','league':'Basketball Champions League','kickoff_utc':'2026-12-09T17:30:00Z'}
 fixture={'id':'betapilive-basketball-bcl-example','provider':'Betapilive','a':'Hapoel Holon','b':'Spartak Subotica','competition':'FIBA Champions League','gender':'men','start':'2026-12-10T00:30:00+07:00'}

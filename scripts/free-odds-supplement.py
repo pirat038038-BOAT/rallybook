@@ -1076,7 +1076,15 @@ def basketball_espn_alias_rows(rows,tables,stamp):
      if not isinstance(r,dict):valid=False;break
      tid=r.get('teamId');at=instant(r.get('checkedAt'));aliases=r.get('aliases')
      if not isinstance(tid,str) or not re.fullmatch(r'[1-9][0-9]*',tid) or r.get('provider')!='ESPN' or r.get('source')!=url or r.get('seasonYear')!=year or r.get('gender')!=scope[2] or r.get('basis')!='latest_verified_table' or not at or not 0<=(stamp-at).total_seconds()<=7*86400 or not isinstance(aliases,list) or not isinstance(r.get('name'),str):valid=False;break
-     names={textkey(v) for v in [r['name'],*aliases] if isinstance(v,str) and textkey(v)}
+     official=[v for v in [r['name'],*aliases] if isinstance(v,str) and textkey(v)]
+     names={textkey(v) for v in official}
+     # MoviOdds explicitly uses "(W)" on women's NCAA schools while the
+     # official ESPN table omits it. Expand only this already-proven scope.
+     # Recheck ownership after expansion; never strip a marker globally.
+     if scope[0]=='wncaab':
+      names.update(textkey(v+' (W)') for v in official)
+      names.update(team_key(v,'basketball','wncaab') for v in official)
+      names.update(team_key(v+' (W)','basketball','wncaab') for v in official)
      teams[tid].append((textkey(r['name']),names))
      for n in names:owners[n].add(tid)
    cache[key]=(teams,owners) if valid else None
