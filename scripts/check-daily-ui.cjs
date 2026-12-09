@@ -697,6 +697,15 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  const fixture=[id,'08:00','e',a,b,'completed',1,'6-2 6-2',[],null,'singles','Thailand',date,[],[],'men',{matchFields:detail,catalogueTournament:{...binding,source:'https://moviodds.com/odds?sport=tennis'},catalogueMetadata:meta}];
  const event=api.unpack(fixture,date,registry).event;
  assert.equal(event.prize,15000);assert.equal(event.prizeSource,source);assert.equal(event.surface,'CLAY');assert(!event.venue);
+ fixture[16].catalogueMetadata={...meta,hostCountry:'US',hostCountrySource:source};
+ assert.equal(api.unpack(fixture,date,registry).event.country,'US');
+ assert.equal(api.unpack(fixture,date,registry).event.countrySource,source);
+ registry.events.e.country='CA';
+ assert.equal(api.unpack(fixture,date,registry).event.country,'CA');
+ delete registry.events.e.country;
+ fixture[16].catalogueMetadata={...meta,hostCountry:'CA',hostCountrySource:source};
+ assert(!api.unpack(fixture,date,registry).event.country);
+
  fixture[16].catalogueMetadata={...meta,surface:'HARD'};
  assert.equal(api.unpack(fixture,date,registry).event.prize,undefined);
  console.log('PASS: reviewed prize-only metadata displayed with independent court proof, explicit conflict rejected');

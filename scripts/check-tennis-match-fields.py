@@ -281,6 +281,14 @@ assert fields['apply_catalogue'](reviewed_fixture,dict(catalogue,sourceCatalog=[
 reviewed=json.loads((HERE/'reviewed-tennis-catalogue-metadata.json').read_text())
 assert fields['apply_reviewed_metadata'](reviewed_fixture,reviewed)==1
 assert reviewed_fixture['matches'][0][16]['catalogueMetadata']['prize']==15000
+host_meta=reviewed_fixture['matches'][0][16]['catalogueMetadata']
+assert host_meta['hostCountry']=='US' and host_meta['hostCountrySource']==host_meta['source']
+assert fields['daily_column_coverage'](reviewed_fixture)['columns']['country']['known']==1
+assert 'US' in fields['quality'](reviewed_fixture)['groups']['country']
+reviewed_fixture['events']['same']['country']='Canada'
+assert 'Canada' in fields['quality'](reviewed_fixture)['groups']['country']
+reviewed_fixture['events']['same'].pop('country')
+
 assert fields['quality'](reviewed_fixture)['metrics']['prize']['known']==1
 assert fields['quality'](reviewed_fixture)['metrics']['weeklyIdentity']['known']==0
 assert fields['apply_reviewed_metadata'](reviewed_fixture,reviewed)==0
