@@ -301,3 +301,23 @@ wta_supplement=E['add_wta_doubles_archive'](actual_roster,actual_archive,root/'d
 assert len(actual_archive)==archive_before+wta_supplement['addedProfiles']
 assert wta_supplement['matchedProfiles']>0
 print('WTA_ARCHIVE_SUPPLEMENT_AUDIT '+json.dumps(wta_supplement,sort_keys=True),flush=True)
+
+# A valid player profile may identify a player even when both career-high ranks are absent.
+empty_profile=sample.replace('- / 194.','- / -').replace('1. / 1.','- / -')
+identity=E['parse'](empty_profile,p,None,url,allow_empty=True)
+assert identity['tour']=='men' and identity['birthDate']==p['birthDate'] and identity['records']=={}
+try:E['parse'](empty_profile,p,None,url);raise AssertionError('Empty rank profile counted as career high')
+except ValueError:pass
+unclassified={url:({'name':p['name'],'explorerUrl':url},None)}
+recovered,stats=E['recover_identities'](unclassified,{url:identity},{})
+assert stats['resolvedMen']==1 and stats['unconfirmedAfter']==0
+assert recovered[url][1]=='men' and recovered[url][0]['birthDate']==p['birthDate']
+assert E['validated_record'](identity,*recovered[url],url)=={}
+recovered,stats=E['recover_identities'](unclassified,{url:identity},{url:{**identity,'tour':'women'}})
+assert stats['conflicts']==1 and recovered[url][1] is None
+recovered,stats=E['recover_identities'](unclassified,{url:{**identity,'name':'Different Player'}},{})
+assert stats['unconfirmedAfter']==1
+real_recovered,real_identity_stats=E['recover_identities'](actual_roster,actual.get('explorerIdentities',{}),actual.get('explorerPlayers',{}))
+assert len(real_recovered)==len(actual_roster)
+assert real_identity_stats['unconfirmedBefore']==real_identity_stats['resolvedMen']+real_identity_stats['resolvedWomen']+real_identity_stats['unconfirmedAfter']
+print('TENNIS_PROFILE_IDENTITY_AUDIT '+json.dumps(real_identity_stats,sort_keys=True),flush=True)
