@@ -197,35 +197,49 @@ def atp_seed_records(candidates,today):
         entry['records'][kind]={'rank':1,'date':day,'source':source,'dateBasis':'ATP official first world No. 1 date'}
     return output
 
-def import_atp_evidence(candidates,filename,today,explorer):
-    """Import locally retained, reviewed ATP records, without guessing ATP IDs.
-    Non-No.1 historical evidence requires corroboration by the current profile.
-    """
+def import_atp_evidence(candidates,filename,today,explorer,audit=None):
+    """Import reviewed ATP records; non-No.1 evidence needs current profile corroboration."""
+    counts={}
+    def note(reason):
+        counts[reason]=counts.get(reason,0)+1
+    if audit is not None:audit.update({'outcomes':counts})
     if not filename.exists():return {}
     try:rows=json.loads(filename.read_text())
-    except (OSError,ValueError):return {}
-    if not isinstance(rows,list):return {}
-    output={}; conflicts=set()
+    except (OSError,ValueError):
+        note('invalid_file');return {}
+    if not isinstance(rows,list):
+        note('invalid_file');return {}
+    output={};conflicts=set()
     for item in rows:
-        if not isinstance(item,dict):continue
+        if not isinstance(item,dict):note('invalid_record');continue
         url=url_key(item.get('explorerUrl'))
-        if url not in candidates:continue
+        if url not in candidates:note('not_in_roster');continue
         p,tour=candidates[url]
-        if tour!='men' or not p.get('birthDate') or p['birthDate']!=item.get('birthDate') or not name_key(p.get('name','')) or name_key(p['name'])!=name_key(item.get('name','')):continue
+        if tour!='men' or not p.get('birthDate') or p['birthDate']!=item.get('birthDate') or not name_key(p.get('name','')) or name_key(p['name'])!=name_key(item.get('name','')):
+            note('identity_mismatch');continue
         kind=item.get('discipline');rank=item.get('rank');day=item.get('date');source=item.get('source')
         reviewed=item.get('reviewedAt')
-        if kind not in ('singles','doubles') or type(rank) is not int or not 1<=rank<=100000 or not valid_date(day,today) or not valid_date(reviewed,today) or day>reviewed or day<p['birthDate']:continue
-        if not isinstance(source,str) or not re.fullmatch(r'https://www\.atptour\.com/en/(?:news/[a-z0-9-]+|players/[a-z0-9-]+/[a-z0-9]+/(?:overview|rankings-history))',source):continue
-        if item.get('basis')!='explicit ATP career high and first attainment':continue
+        if kind not in ('singles','doubles') or type(rank) is not int or not 1<=rank<=100000 or not valid_date(day,today) or not valid_date(reviewed,today) or day>reviewed or day<p['birthDate']:
+            note('invalid_rank_or_date');continue
+        if not isinstance(source,str) or not re.fullmatch(r'https://www\.atptour\.com/en/(?:news/[a-z0-9-]+|players/[a-z0-9-]+/[a-z0-9]+/(?:overview|rankings-history))',source,re.I):
+            note('invalid_source');continue
+        if item.get('basis')!='explicit ATP career high and first attainment':
+            note('invalid_basis');continue
         current=validated_record(explorer.get(url),p,tour,url).get(kind,{})
-        if rank!=1 and current.get('rank')!=rank:continue
+        if rank!=1 and not current:
+            note('awaiting_profile_corroboration');continue
+        if rank!=1 and current.get('rank')!=rank:
+            note('rank_conflict');continue
         record={'rank':rank,'date':day,'source':source,'dateBasis':'reviewed explicit ATP career high and first attainment'}
         entry=output.setdefault(url,{'provider':'ATP','source':url,'name':p['name'],'tour':'men','birthDate':p['birthDate'],'checkedAt':reviewed,'records':{}})
         prior=entry['records'].get(kind)
-        if prior and (prior['rank'],prior['date'])!=(rank,day):conflicts.add((url,kind))
-        else:entry['records'][kind]=record
+        if prior and (prior['rank'],prior['date'])!=(rank,day):
+            conflicts.add((url,kind));note('duplicate_conflict')
+        else:entry['records'][kind]=record;note('eligible_evidence')
     for url,kind in conflicts:output[url]['records'].pop(kind,None)
-    return {url:r for url,r in output.items() if r['records']}
+    result={url:r for url,r in output.items() if r['records']}
+    if audit is not None:audit.update({'inputRows':len(rows),'acceptedProfiles':len(result),'acceptedFields':sum(len(r['records']) for r in result.values())})
+    return result
 
 def merge_atp_evidence(seeds,imported):
     """Never replace a reviewed seed with a conflicting imported value."""
@@ -397,7 +411,9 @@ def main():
             outcomes[url]={'reason':attempt_reason(e),'attemptedAt':attempts[url]}
         save(data)
     today=dt.datetime.now(dt.timezone.utc).date()
-    atp=merge_atp_evidence(atp_seed_records(candidates,today),import_atp_evidence(candidates,ROOT/'data/atp-career-high-evidence.json',today,records))
+    atp_audit={}
+    atp=merge_atp_evidence(atp_seed_records(candidates,today),import_atp_evidence(candidates,ROOT/'data/atp-career-high-evidence.json',today,records,atp_audit))
+    data['atpEvidenceAudit']=atp_audit
     data['atpPlayers']=atp
     archive=archive_best_ranks(candidates,D/'daily/rankings',today)
     data['archiveBestPlayers']=archive
