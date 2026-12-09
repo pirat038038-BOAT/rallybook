@@ -209,10 +209,17 @@ def reviewed_gender_proof(row,prior,proof,checked):
         "reviewed_exact_italian_superlega_competition_scope",
         "reviewed_exact_polish_mens_league_scope",
         "reviewed_exact_german_mens_league_scope",
-        "reviewed_exact_india_prime_mens_league_scope"):return False
+        "reviewed_exact_india_prime_mens_league_scope",
+        "reviewed_exact_pvl_postponed_gender_only"):return False
     if any(row.get(k)!=prior.get(k) for k in ("provider","source","date","country","countryBasis","discipline")):return False
-    if row.get("status") not in ("scheduled","live","completed") or prior.get("status") not in ("scheduled","live","completed"):return False
-    if row.get("kickoffConfirmed") is False or row.get("timeValid") is False:return False
+    postponed=proof.get("basis")=="reviewed_exact_pvl_postponed_gender_only"
+    if postponed:
+        # A postponed classification is not proof that the match was played
+        # or that its scheduled kickoff was ever confirmed.
+        if row.get("status")!="postponed" or prior.get("status")!="postponed":return False
+    else:
+        if row.get("status") not in ("scheduled","live","completed") or prior.get("status") not in ("scheduled","live","completed"):return False
+        if row.get("kickoffConfirmed") is False or row.get("timeValid") is False:return False
     if proof.get("provider")!=row.get("provider") or proof.get("source")!=row.get("source") or proof.get("sourceMatchId")!=row.get("id"):return False
     observed=instant(proof.get("checkedAt"));prior_at=instant(prior.get("checkedAt"))
     if not observed or not prior_at or not observed<=prior_at<=checked:return False
@@ -242,7 +249,12 @@ def retain_metadata(row,prior):
     checked=instant(row.get("checkedAt"))
     if checked is None:return 0
     changed=0
-    for field in ("gender","discipline","round","pool"):
+    gender_proof=evidence.get("gender")
+    postponed_pvl=isinstance(gender_proof,dict) and gender_proof.get("basis")=="reviewed_exact_pvl_postponed_gender_only"
+    # This specific recovery route authorizes gender only, never other
+    # metadata from the postponed fixture's previous snapshot.
+    fields=("gender",) if postponed_pvl else ("gender","discipline","round","pool")
+    for field in fields:
         value=prior.get(field);proof=evidence.get(field)
         if missing(value) or not isinstance(value,str) or len(value)>200 or re.search(r"[\x00-\x1f<>]",value):continue
         if current and field in current:continue
