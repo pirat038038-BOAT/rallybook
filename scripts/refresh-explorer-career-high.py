@@ -203,6 +203,27 @@ def combined_coverage(candidates,explorer,official,today):
         row['allFourIncludingArchiveDates']+=int(observed_full)
     return groups
 
+def attempt_reason(error):
+    if isinstance(error,urllib.error.HTTPError):
+        return {403:'access_denied',429:'rate_limited',404:'profile_not_found',410:'profile_not_found'}.get(error.code,'http_error')
+    if isinstance(error,TimeoutError):return 'timeout'
+    if isinstance(error,OSError):return 'transport_error'
+    return {'Player name mismatch':'name_mismatch','Player tour mismatch':'tour_mismatch','Player tour missing':'tour_missing','Birth date mismatch':'birth_date_mismatch','No explicit career high':'no_verified_high','Profile block not unique':'profile_structure','Redirected profile':'redirected_profile','Oversized profile':'oversized_profile','Exact profile URL required':'invalid_profile_url'}.get(str(error),'parse_error')
+
+def summarize_attempts(candidates,attempts,outcomes):
+    groups={}
+    for url,(_,tour) in candidates.items():
+        group=tour or 'unconfirmed'
+        row=groups.setdefault(group,{'eligible':0,'neverAttempted':0,'attempted':0,'outcomes':{}})
+        row['eligible']+=1
+        if url not in attempts:
+            row['neverAttempted']+=1
+            continue
+        row['attempted']+=1
+        reason=outcomes.get(url,{}).get('reason','legacy_unknown')
+        row['outcomes'][reason]=row['outcomes'].get(reason,0)+1
+    return groups
+
 def save(data):
     tmp=OUT.with_suffix('.tmp')
     tmp.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':')))
@@ -222,6 +243,7 @@ def main():
         paused=True
     records=data.setdefault('explorerPlayers',{})
     attempts=data.setdefault('explorerAttempts',{})
+    outcomes=data.setdefault('explorerAttemptOutcomes',{})
     jobs=[]
     candidates=roster()
     verified={u:validated_record(records.get(u),p,t,u) for u,(p,t) in candidates.items()}
@@ -244,21 +266,27 @@ def main():
             if previous.get('tour')==record['tour'] and name_key(previous.get('name'))==name_key(p['name']) and previous.get('birthDate')==record.get('birthDate'):
                 record['records']={**previous.get('records',{}),**record['records']}
             records[url]=record;success+=1
+            outcomes[url]={'reason':'verified_both' if len(record['records'])==2 else 'verified_partial','attemptedAt':attempts[url]}
         except urllib.error.HTTPError as e:
             failures+=1
+            outcomes[url]={'reason':attempt_reason(e),'attemptedAt':attempts[url]}
             if e.code in (403,429):
                 from email.utils import parsedate_to_datetime
                 delay=86400 if e.code==403 else 3600
                 raw=e.headers.get('Retry-After','')
                 try:delay=max(delay,int(raw) if raw.isdigit() else parsedate_to_datetime(raw).timestamp()-time.time())
                 except (ValueError,TypeError,OverflowError):pass
+                paused=True
                 data['explorerRetryAfter']=time.time()+delay
                 save(data);break
-        except (OSError,ValueError):failures+=1
+        except (OSError,ValueError) as e:
+            failures+=1
+            outcomes[url]={'reason':attempt_reason(e),'attemptedAt':attempts[url]}
         save(data)
     observed=apply_observed_dates(candidates,records,D/'daily/rankings',dt.datetime.now(dt.timezone.utc).date())
     coverage=coverage_report(candidates,records,attempts)
     data['explorerCoverage']={'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'scope':'exact URL-bound current and historical local roster; rank fields only; unknown or never ranked not counted','byTour':coverage,'archiveObservedDateFields':observed,'sourcePaused':paused}
+    data['explorerAttemptCoverage']={'scope':'latest attempt only; prior verified ranks retained independently; legacy attempts have no recorded reason','byTour':summarize_attempts(candidates,attempts,outcomes),'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat()}
     data['combinedCoverage']={'scope':'verified exact roster identities; WTA official dates and archive-only observations counted separately','byTour':combined_coverage(candidates,records,data.get('players',{}),dt.datetime.now(dt.timezone.utc).date()),'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat()}
     save(data)
     print(json.dumps({'source':'TennisExplorer','successful':success,'failed':failures,'retained':len(records),'datesInferred':0,'archiveObservedDateFields':observed,'sourcePaused':paused,'coverage':coverage}))
