@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'scripts/api-basketball-source-board.py'
+      - 'scripts/bridge-daily-odds.py'
+      - 'scripts/check-approved-api-winner-bridge.py'
       - 'scripts/report-basketball-recovery-health.py'
       - 'scripts/backfill-basketball-retained-results.py'
       - 'scripts/audit-basketball-canonical-coverage.py'
@@ -62,6 +64,7 @@ jobs:
       - run: python scripts/test-daily-column-recovery.py
       - run: python scripts/check-sports-context.py
       - run: python scripts/check-api-basketball-source-board.py
+      - run: python scripts/check-approved-api-winner-bridge.py
       - name: Report retained canonical basketball coverage (read-only)
         run: python scripts/audit-basketball-canonical-coverage.py
       - name: Validate all-column audit and advisory quality targets
