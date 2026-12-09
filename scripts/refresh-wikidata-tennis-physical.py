@@ -93,8 +93,11 @@ def main():
         rows=json.loads(raw)['results']['bindings']
         if not isinstance(rows,list):raise ValueError('Invalid bindings')
         records=parse_results(rows,jobs)
-        state.setdefault('records',{}).update(records)
-        for u,_,_ in jobs:attempts[u]=now
+        retained=state.setdefault('records',{})
+        # A successful recheck supersedes the previous batch evidence, including ambiguity.
+        for u,_,_ in jobs:
+            attempts[u]=now;retained.pop(u,None)
+        retained.update(records)
         state.update(lastStatus='success',lastRows=len(rows),lastMatched=len(records),lastBatch=len(jobs))
     except urllib.error.HTTPError as e:
         state.update(lastStatus='http_error',httpStatus=e.code)
