@@ -89,6 +89,19 @@ r=M['market_row']({**bb,'line':'Total','side':'Over','label':'221.5'},match,row,
 assert r and r['market']=='totals' and r['line']==221.5 and r['selection']=='Over'
 r=M['market_row']({**bb,'line':'To Win','label':''},match,row,'basketball',stamp)
 assert r and r['market']=='moneyline' and r['selection']=='B'
+# Explicit Winner grid marker is a conservative prospective schema extension.
+# Do not infer identity from an arbitrary label or an incompatible spread.
+winner={**bb,'line':'Winner','label':'','side':'Team A'}
+def bw(**changes):return M['market_row']({**winner,**changes},match,row,'basketball',stamp)
+assert bw()['market']=='moneyline' and bw()['selection']=='B'
+assert bw(side='Team B',label='Team B')['selection']=='A'
+assert bw(line='To Win',label='Team A')['selection']=='B'
+for changes in ({'side':'','label':'Team A'},{'label':'Team B'},{'label':'1.5'},{'handicap':'-1.5'},{'group_name':'Unknown','group_id':'unknown'},{'period':'quarter-1'},{'suspended':True},{'fixture_id':'other'}):
+ assert bw(**changes) is None,changes
+assert M['market_row']({**base,'group_name':'Moneyline','side':'H','label':'Team B'},match,row,'basketball',stamp) is None
+assert M['market_row']({**base,'group_name':'Moneyline','side':'H','line':'-2.5'},match,row,'basketball',stamp) is None
+assert M['market_row'](winner,match,row,'volleyball',stamp) is None
+print('PASS basketball explicit Winner grid, A/B orientation, conflict and market scope guards')
 r=M['market_row']({**base,'group_name':'Winner','label':'Team A'},match,row,'volleyball',stamp)
 assert r and r['market']=='moneyline'
 assert M['market_row']({**base,'group_name':'Winner','label':'Team A','period':'2'},match,row,'volleyball',stamp) is None
