@@ -60,6 +60,16 @@ def total_basis(raw,total):
     if total is None:return None
     return 'complete_period_sum' if any(raw['scores'][k].get('total') is None for k in ('home','away')) else 'provider_reported'
 
+def compatible_period_prefix(row,periods):
+    """Null slots are recoverable only in explicitly verified quarter format.
+    Never reinterpret unknown provider slots or replace a known score."""
+    before=row.get('periodScores')
+    if before is None or before==[]:before=[[],[]]
+    allow_null=row.get('halfScoreBasis')=='verified_quarter_sum' and row.get('periodScoreBasis')!='provider_slots_unverified_format'
+    return isinstance(before,list) and len(before)==2 and all(
+        isinstance(a,list) and len(a)<=len(b) and all((v is None and allow_null) or F['points'](v)==w for v,w in zip(a,b))
+        for a,b in zip(before,periods))
+
 def recover_result_fields(row,source_id,total,periods,short,proof,total_basis_value):
     """Fill only absent, compatible completed fields; never replace a final.
     Validate the entire proposed breakdown before any write, and preserve
@@ -74,10 +84,8 @@ def recover_result_fields(row,source_id,total,periods,short,proof,total_basis_va
     if prior not in (None,[],[[],[]],halves):return {}
     existing=F['periods'](row,total)
     if existing is not None and existing!=periods:return {}
-    before=row.get('periodScores')
     if existing is None:
-        if before is None or before==[]:before=[[],[]]
-        if not isinstance(before,list) or len(before)!=2 or not all(isinstance(a,list) and len(a)<=len(b) and all(F['points'](x)==y for x,y in zip(a,b)) for a,b in zip(before,periods)):return {}
+        if not compatible_period_prefix(row,periods):return {}
         # An explicitly identified NCAA men's fixture must not receive
         # four provider slots labeled as regulation quarters.
         if I['basketball_espn_ncaa_context'](row) and row.get('gender')=='men':return {}
