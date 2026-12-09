@@ -102,6 +102,26 @@ assert M['market_row']({**base,'group_name':'Moneyline','side':'H','label':'Team
 assert M['market_row']({**base,'group_name':'Moneyline','side':'H','line':'-2.5'},match,row,'basketball',stamp) is None
 assert M['market_row'](winner,match,row,'volleyball',stamp) is None
 print('PASS basketball explicit Winner grid, A/B orientation, conflict and market scope guards')
+# A source-only basketball pair must preserve its real observation basis.
+# A price change cannot be presented as a new market poll or mixed with one.
+overlay={'id':'mo-basketball-test','sourceMatchId':'source-id','source':'https://moviodds.com/odds?sport=basketball','a':'Team B','b':'Team A'}
+leg={**overlay,'matchId':overlay['id'],'provider':'MoviOdds','market':'moneyline','period':'match','phase':'source_display','unit':'winner','line':'','bookmaker':'bet365','checkedAt':'2026-12-01T00:01:00Z','price':1.9,'observationBasis':'market_polled_at','selection':'A'}
+other={**leg,'selection':'B','price':2.1}
+def overlay_pair(records):
+ r=dict(overlay)
+ M['supplemental_price'](r,records,'basketball')
+ return r.get('priceInfo')
+assert overlay_pair([leg,other])['observationBasis']=='market_polled_at'
+assert overlay_pair([leg,other])['sourceMatchId']=='source-id'
+assert overlay_pair([leg,{**other,'observationBasis':'last_price_change'}]) is None
+old=[{**v,'observationBasis':'last_price_change','checkedAt':'2026-12-01T00:02:00Z'} for v in (leg,other)]
+assert overlay_pair(old)['observationBasis']=='last_price_change'
+assert overlay_pair([leg,other,*old])['checkedAt']==leg['checkedAt']
+for patch in ({'sourceMatchId':'other'},{'a':'Wrong team'},{'identityVerified':False},{'source':'https://example.org'},{'provider':'Other'},{'matchId':'other'},{'unit':'points'},{'line':'2.5'},{'price':float('inf')},{'bookmaker':'unknown'}):
+ assert overlay_pair([leg,{**other,**patch}]) is None,patch
+assert overlay_pair([leg,other,{**other,'price':3.2}]) is None
+print('PASS basketball source-only pair retains observation basis and rejects mixed or contradictory legs')
+
 r=M['market_row']({**base,'group_name':'Winner','label':'Team A'},match,row,'volleyball',stamp)
 assert r and r['market']=='moneyline'
 assert M['market_row']({**base,'group_name':'Winner','label':'Team A','period':'2'},match,row,'volleyball',stamp) is None
