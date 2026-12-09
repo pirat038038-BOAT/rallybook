@@ -2215,6 +2215,41 @@ def historical_recovery_offset(today,stamp,daily):
     return None
 
 
+def fixture_update_health(index,attempt,stamp):
+    """Separate source refresh freshness from local archive processing."""
+    index=index if isinstance(index,dict) else {}
+    attempt=attempt if isinstance(attempt,dict) else {}
+    success=ODDS['instant'](index.get('lastSuccessAt'))
+    started=ODDS['instant'](attempt.get('startedAt'))
+    finished=ODDS['instant'](attempt.get('finishedAt'))
+    status=attempt.get('status')
+    age=(stamp-success).total_seconds() if success else None
+    freshness=('unknown' if age is None else 'future_timestamp' if age<0 else
+               'within_hour' if age<=3600 else 'older_than_hour')
+    attempt_state='unknown'
+    if started and started<=stamp:
+        if status=='running' and finished is None:
+            attempt_state='running' if (stamp-started).total_seconds()<=3600 else 'running_over_hour'
+        elif finished and started<=finished<=stamp:
+            attempt_state=status if status in ('updated','failed','partial','unchanged') else 'unknown'
+    failures=attempt.get('sourceFailures')
+    failures=failures if type(failures) is int and failures>=0 and attempt_state in ('updated','failed','partial','unchanged') else None
+    return {'lastSuccessfulFixtureUpdate':success.isoformat() if success and age>=0 else None,
+            'ageMinutes':int(age//60) if age is not None and age>=0 else None,
+            'freshness':freshness,'lastAttemptState':attempt_state,
+            'lastAttemptAt':started.isoformat() if started and started<=stamp else None,
+            'sourceFailuresLastAttempt':failures,
+            'attentionRequired':freshness!='within_hour' or attempt_state in ('failed','partial','running_over_hour','unknown') or bool(failures),
+            'basis':'Index lastSuccessAt and last-attempt.json only; local enrichment is not a source refresh. One-hour freshness is a monitoring threshold, not proof of complete source coverage.'}
+
+
+def read_health_input(path):
+    try:
+        value=json.loads(path.read_bytes())
+        return value if isinstance(value,dict) else {}
+    except (OSError,ValueError):return {}
+
+
 def update(today, cache, daily=DAILY):
     catalogue_path=ROOT/'data/moviodds-mapping/tennis.json'
     try:
@@ -2321,7 +2356,10 @@ def update(today, cache, daily=DAILY):
         archive_health.append({'date':day,'state':'processed','snapshotUpdatedAt':doc.get('updatedAt'),'lane':'historical_local' if offset<-2 else 'daily',**({'fallback':fallback} if fallback else {})})
         print('Tennis match detail fields',day,dict(counts),flush=True)
     states=collections.Counter(item['state'] for item in archive_health)
-    save(daily/'tennis-recovery-health.json',{'generatedAt':dt.datetime.now(TZ).isoformat(),
+    stamp=dt.datetime.now(TZ)
+    source_health=fixture_update_health(read_health_input(daily/'index.json'),read_health_input(daily/'last-attempt.json'),stamp)
+    save(daily/'tennis-recovery-health.json',{'generatedAt':stamp.isoformat(),
+        'fixtureUpdateHealth':source_health,
         'date':today.isoformat(),'days':archive_health,'byState':dict(states),
         'historicalLocalDate':(today+dt.timedelta(days=historical)).isoformat() if historical is not None else None,
         'historicalLocalBudget':1,
