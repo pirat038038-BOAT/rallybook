@@ -107,7 +107,11 @@ function audit(board,day,now=Date.now(),formDoc=null){
   const [provider,country,competition,gender,discipline]=identity;
   const allColumns=cols(rows);
   const columns=allColumns.filter(f=>targets.includes(f.name));
-  return {provider,country,competition,gender,discipline,rows:rows.length,columns,allColumns,gapWeight:columns.reduce((n,f)=>n+f.missing,0),allColumnGapWeight:allColumns.reduce((n,f)=>n+f.missing,0)};
+  const qualityGroups=qualityTargets(allColumns);
+  const below=qualityGroups.filter(g=>g.status==='below_target');
+  const targetShortfallCells=below.reduce((n,g)=>n+(g.additionalCellsToTarget??0),0);
+  return {provider,country,competition,gender,discipline,rows:rows.length,columns,allColumns,gapWeight:columns.reduce((n,f)=>n+f.missing,0),allColumnGapWeight:allColumns.reduce((n,f)=>n+f.missing,0),
+   quality:{groups:qualityGroups,belowTargetGroups:below.map(g=>g.group),unmeasuredGroups:qualityGroups.filter(g=>g.status==='not_measured').map(g=>g.group),targetShortfallCells}};
  }).sort((a,b)=>b.gapWeight-a.gapWeight||b.rows-a.rows||JSON.stringify(a).localeCompare(JSON.stringify(b)));
  assert.equal(leagueGaps.reduce((n,g)=>n+g.rows,0),canonical.length);
  for(const col of columns.filter(c=>targets.includes(c.name)))for(const k of ['eligible','missing','available'])assert.equal(leagueGaps.reduce((n,g)=>n+(g.columns.find(f=>f.name===col.name)?.[k]||0),0),col[k]);
@@ -121,6 +125,13 @@ function audit(board,day,now=Date.now(),formDoc=null){
  columnSummary.eligibleCellCoveragePct=columnSummary.eligibleCells?Math.round(10000*columnSummary.availableCells/columnSummary.eligibleCells)/100:null;
  assert.equal(columnSummary.eligibleCells,columnSummary.availableCells+columnSummary.missingCells);
  assert.equal(leagueGaps.reduce((n,g)=>n+g.allColumnGapWeight,0),columnSummary.missingCells);
+ // Per-league targets round independently; never equate their summed shortfall
+ // with the global target or count it as a number of distinct matches.
+ const leagueQualityPriorities=leagueGaps.filter(g=>g.quality.targetShortfallCells>0)
+  .map(({provider,country,competition,gender,discipline,rows,quality})=>({provider,country,competition,gender,discipline,rows,targetShortfallCells:quality.targetShortfallCells,belowTargetGroups:quality.belowTargetGroups,
+   fields:quality.groups.flatMap(g=>g.fields.filter(f=>f.additionalCellsToTarget>0).map(f=>({group:g.group,name:f.name,eligible:f.eligible,available:f.available,additionalCellsToTarget:f.additionalCellsToTarget}))).sort((a,b)=>b.additionalCellsToTarget-a.additionalCellsToTarget||a.name.localeCompare(b.name))}))
+  .sort((a,b)=>b.targetShortfallCells-a.targetShortfallCells||b.rows-a.rows||JSON.stringify(a).localeCompare(JSON.stringify(b)));
+ for(const g of leagueQualityPriorities)assert.equal(g.fields.reduce((n,f)=>n+f.additionalCellsToTarget,0),g.targetShortfallCells);
  const at=Date.parse(board.attemptedAt);
  const observedAt=Number.isFinite(at)&&at<=now?new Date(at).toISOString():null;
  const ageMinutes=observedAt?Math.round((now-at)/6000)/10:null;
@@ -128,7 +139,7 @@ function audit(board,day,now=Date.now(),formDoc=null){
  const qualitySummary={mode:'advisory_only',boardAgeMinutes:ageMinutes,boardAgeState:ageMinutes===null?'unknown':now-at>3600000?'over_one_hour':'within_one_hour',groups:quality,
   belowTargetGroups:quality.filter(g=>g.status==='below_target').map(g=>g.group),
   unmeasuredGroups:quality.filter(g=>g.status==='not_measured').map(g=>g.group)};
- return {status:'observed_board',date:day,checkedAt:new Date(now).toISOString(),boardAttemptedAt:Number.isFinite(at)&&at<=now?new Date(at).toISOString():null,rows:seen.size,formSidecar:formDoc?'observed':'missing',boundForms,columns,columnSummary,qualitySummary,providers:groups,leagueGaps,scope:'stored_canonical_board_with_exact_bound_form_excludes_browser_overlays',worldwideCoveragePct:null,requestsAttempted:0};
+ return {status:'observed_board',date:day,checkedAt:new Date(now).toISOString(),boardAttemptedAt:Number.isFinite(at)&&at<=now?new Date(at).toISOString():null,rows:seen.size,formSidecar:formDoc?'observed':'missing',boundForms,columns,columnSummary,qualitySummary,providers:groups,leagueGaps,leagueQualityPriorities,scope:'stored_canonical_board_with_exact_bound_form_excludes_browser_overlays',worldwideCoveragePct:null,requestsAttempted:0};
 }
 function read(day,now=Date.now()){
  if(!validDate(day))throw Error('invalid date');
@@ -167,6 +178,13 @@ function selfTest(){
  assert.equal(split.columnSummary.eligibleCells,split.columnSummary.availableCells+split.columnSummary.missingCells);
  for(const col of split.columns)for(const k of ['eligible','available','missing'])assert.equal(split.leagueGaps.reduce((n,g)=>n+(g.allColumns.find(f=>f.name===col.name)?.[k]||0),0),col[k]);
  assert(split.leagueGaps.some(g=>g.allColumns.some(f=>f.name==='Q1')));
+ assert(split.leagueGaps.every(g=>Array.isArray(g.quality.groups)));
+ assert(split.leagueQualityPriorities.length>0);
+ assert(split.leagueQualityPriorities.every((g,i,a)=>g.targetShortfallCells>0&&(!i||a[i-1].targetShortfallCells>=g.targetShortfallCells)&&g.fields.every(f=>f.additionalCellsToTarget>0)));
+ assert(split.leagueQualityPriorities.every(g=>g.fields.reduce((n,f)=>n+f.additionalCellsToTarget,0)===g.targetShortfallCells));
+ assert(split.leagueQualityPriorities.some(g=>g.country==='US'&&g.gender==='men'));
+ assert(split.leagueQualityPriorities.some(g=>g.country==='US'&&g.gender==='women'));
+ assert(split.leagueQualityPriorities.some(g=>g.country==='CA'));
  const conflictRows=[{...r,id:'conflict-source',sourceConflicts:true},{...r,id:'conflict-period',periodScoreConflict:true},{...half,id:'conflict-half',halfScoreConflict:true}];
  const cr=audit({...board,matches:[r,...conflictRows,{...r,id:'virtual',discipline:'ebasketball'},{...r,id:'upcoming',status:'scheduled'}]},date,now);
  const cc=name=>cr.columns.find(f=>f.name===name);
@@ -177,7 +195,7 @@ function selfTest(){
  assert.equal(cr.qualitySummary.groups.find(g=>g.group==='periodIntegrity').status,'below_target');
  assert.equal(cr.qualitySummary.groups.find(g=>g.group==='periodIntegrity').additionalCellsToTarget,3);
  const empty=audit({...board,matches:[]},date,now);
- assert.equal(empty.columnSummary.eligibleCells,0);assert.equal(empty.columnSummary.eligibleCellCoveragePct,null);
+ assert.equal(empty.columnSummary.eligibleCells,0);assert.equal(empty.columnSummary.eligibleCellCoveragePct,null);assert.deepEqual(empty.leagueQualityPriorities,[]);
  const targets=qualityTargets([{name:'ราคา A',eligible:115,available:45,coveragePct:39.13},{name:'ราคา B',eligible:115,available:104,coveragePct:90.43}]);
  const prices=targets.find(g=>g.group==='winnerPrices');
  assert.equal(prices.status,'below_target');assert.equal(prices.fields[0].additionalCellsToTarget,59);assert.equal(prices.fields[1].additionalCellsToTarget,0);
