@@ -283,7 +283,63 @@ def local_profile_sources():
     except (OSError,ValueError,KeyError,TypeError):pass
     return legacy if isinstance(legacy,dict) else {},catalog if isinstance(catalog,dict) else {}
 
-def profile_coverage(base,candidates,supplements,combined,today,cohorts=None):
+LEVEL_GROUPS=('grandSlam','atpTour','wtaTour','challenger','wta125','itfMen','itfWomen','itfUnspecified','utr','noConfirmedLevel')
+def competition_level(value,gender):
+    """Classify explicit retained level labels only; never infer from the event name."""
+    if not isinstance(value,str):return None
+    v=re.sub(r'[ _-]+',' ',value.strip().upper())
+    if v=='GRAND SLAM':return 'grandSlam'
+    if v in ('ATP','ATP FINALS','ATP 250','ATP 500','ATP 1000'):return 'atpTour' if gender=='men' else None
+    if v in ('WTA','WTA FINALS','WTA 250','WTA 500','WTA 1000'):return 'wtaTour' if gender=='women' else None
+    if re.fullmatch(r'(?:ATP )?CHALLENGER(?: (?:50|75|80|90|100|110|125|150|175))?',v):return 'challenger' if gender=='men' else None
+    if v=='WTA 125':return 'wta125' if gender=='women' else None
+    if re.fullmatch(r'ITF M(?:15|25|40|50|60|75|80|100|125)',v):return 'itfMen' if gender=='men' else None
+    if re.fullmatch(r'ITF W(?:15|25|35|40|50|60|75|80|100|125)',v):return 'itfWomen' if gender=='women' else None
+    if v=='ITF':return 'itfUnspecified'
+    if v in ('UTR','UTR SERIES','UTR PRO','UTR PRO TENNIS SERIES'):return 'utr'
+    return None
+
+def observed_levels(candidates,folder,today):
+    """Read local ledger evidence; groups overlap, but each player counts once per group."""
+    import hashlib
+    memberships={};audit={'shardsRead':0,'shardsRejected':0,'indexAvailable':False,'eligibleRows':0,'unclassifiedRows':0}
+    try:index=json.loads(gzip.decompress((folder/'index.json.gz').read_bytes()))
+    except (OSError,EOFError,ValueError):return memberships,audit
+    if not isinstance(index,dict) or not isinstance(index.get('players'),dict) or not isinstance(index.get('events'),dict):return memberships,audit
+    audit['indexAvailable']=True
+    targets={}
+    for url,(p,tour) in candidates.items():
+        pid=hashlib.sha256(url.encode()).hexdigest()[:20]
+        entry=index['players'].get(pid,{})
+        if isinstance(entry,dict) and entry.get('url')==url and name_key(p.get('name','')) and name_key(entry.get('name',''))==name_key(p['name']):targets[pid]=url
+    events=index['events']
+    for shard in sorted(folder.glob('[0-9][0-9][0-9][0-9]/*.json.gz')):
+        if not re.fullmatch(r'[a-f0-9]{2}\.json\.gz',shard.name) or int(shard.parent.name)>today.year:continue
+        try:rows=json.loads(gzip.decompress(shard.read_bytes()))
+        except (OSError,EOFError,ValueError):
+            audit['shardsRejected']+=1;continue
+        if not isinstance(rows,dict):
+            audit['shardsRejected']+=1;continue
+        audit['shardsRead']+=1
+        for pid in rows.keys() & targets.keys():
+            if not pid.startswith(shard.name[:2]) or not isinstance(rows[pid],list):continue
+            url=targets[pid];tour=candidates[url][1]
+            for row in rows[pid]:
+                if not isinstance(row,dict) or row.get('warning') or row.get('discipline') not in ('singles','doubles') or row.get('gender') not in ('men','women') or type(row.get('finished')) is not int or row['finished']<1:continue
+                gender=row['gender']
+                if tour and tour!=gender:continue
+                day=row.get('last')
+                if not valid_date(day,today) or day[:4]!=shard.parent.name:continue
+                event=events.get(row.get('event'),{})
+                if not isinstance(event,dict):continue
+                audit['eligibleRows']+=1
+                level=competition_level(event.get('level'),gender)
+                if not level:
+                    audit['unclassifiedRows']+=1;continue
+                memberships.setdefault(url,set()).add(level)
+    return memberships,audit
+
+def profile_coverage(base,candidates,supplements,combined,today,cohorts=None,levels=None):
     """Report distinct roster coverage; supplements never count twice."""
     fields=('birthDate','heightCm','weightKg','hand','country')
     def valid(k,v):
@@ -295,6 +351,7 @@ def profile_coverage(base,candidates,supplements,combined,today,cohorts=None):
     def empty():
         return {'profiles':0,'allFiveAvailable':0,'fields':{k:{'original':0,'recovered':0,'supplemented':0,'available':0,'missing':0} for k in fields}}
     groups={};segments={k:empty() for k in ('singlesDirectory','doublesOnly','careerOnly','unclassified')}
+    level_groups={k:empty() for k in LEVEL_GROUPS}
     for url,(p,tour) in candidates.items():
         original=base.get(url,(p,tour))[0]
         group=groups.setdefault(tour or 'unconfirmed',empty())
@@ -308,7 +365,8 @@ def profile_coverage(base,candidates,supplements,combined,today,cohorts=None):
             elif valid(k,p.get(k)):outcomes[k]='recovered'
             elif valid(k,supplied.get(k,{}).get('value')):outcomes[k]='supplemented'
             else:outcomes[k]='missing'
-        for bucket in (group,segment):
+        labels=set((levels or {}).get(url,())) & (set(LEVEL_GROUPS)-{'noConfirmedLevel'})
+        for bucket in (group,segment,*(level_groups[k] for k in (labels or {'noConfirmedLevel'}))):
             bucket['profiles']+=1
             bucket['allFiveAvailable']+=int('missing' not in outcomes.values())
             for k,status in outcomes.items():
@@ -317,11 +375,11 @@ def profile_coverage(base,candidates,supplements,combined,today,cohorts=None):
     total={'profiles':sum(g['profiles'] for g in groups.values()),'allFiveAvailable':sum(g['allFiveAvailable'] for g in groups.values()),'fields':{}}
     for k in fields:
         total['fields'][k]={key:sum(g['fields'][k][key] for g in groups.values()) for key in ('original','recovered','supplemented','available','missing')}
-    for g in (total,*groups.values(),*segments.values()):
+    for g in (total,*groups.values(),*segments.values(),*level_groups.values()):
         for row in g['fields'].values():row['coveragePct']=round(100*row['available']/g['profiles'],2) if g['profiles'] else None
     rank_keys=('singlesRank','doublesRank','singlesOfficialDate','doublesOfficialDate','singlesArchiveRankOnly','doublesArchiveRankOnly','singlesArchiveDateOnly','doublesArchiveDateOnly','singlesMissingRank','doublesMissingRank','singlesMissingDate','doublesMissingDate','allFourOfficialFields','allFourIncludingArchiveFallback')
     ranks={k:sum(g.get(k,0) for g in combined.values()) for k in rank_keys}
-    return {'scope':'exact URL-bound roster; available fields, not independent official verification; missing is not evidence of absence','total':total,'byTour':groups,'byRosterSource':segments,'rosterSourceScope':'exclusive directory membership: singles first, doubles index only, career archive only; not competition level or discipline','careerHigh':ranks,'careerHighProfiles':sum(g.get('eligibleProfiles',0) for g in combined.values())}
+    return {'scope':'exact URL-bound roster; available fields, not independent official verification; missing is not evidence of absence','total':total,'byTour':groups,'byRosterSource':segments,'byCompetitionLevel':level_groups if levels is not None else {},'competitionLevelScope':'observed completed matches in local annual archive; overlapping groups, not career classification; noConfirmedLevel means no classified evidence in retained data','rosterSourceScope':'exclusive directory membership: singles first, doubles index only, career archive only; not competition level or discipline','careerHigh':ranks,'careerHighProfiles':sum(g.get('eligibleProfiles',0) for g in combined.values())}
 
 def competition_evidence(candidates,folder,today):
     """Use played, non-mixed annual ledger entries as category evidence, not profile identity."""
@@ -855,7 +913,9 @@ def main():
     data['explorerCoverage']={'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'scope':'exact URL-bound current and historical local roster; rank fields only; unknown or never ranked not counted','byTour':coverage,'archiveObservedDateFields':observed,'sourcePaused':paused}
     data['explorerAttemptCoverage']={'scope':'latest attempt only; prior verified ranks retained independently; legacy attempts have no recorded reason','byTour':summarize_attempts(candidates,attempts,outcomes),'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat()}
     data['combinedCoverage']={'scope':'verified exact roster identities; WTA/ATP official dates and archive-only observations counted separately','byTour':combined_coverage(candidates,records,data.get('players',{}),today,archive,atp),'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat()}
-    data['playerProfileCoverage']=profile_coverage(base_candidates,candidates,supplements,data['combinedCoverage']['byTour'],today,cohorts)
+    levels,level_audit=observed_levels(candidates,D/'careers',today)
+    data['playerProfileCoverage']=profile_coverage(base_candidates,candidates,supplements,data['combinedCoverage']['byTour'],today,cohorts,levels if level_audit['indexAvailable'] and level_audit['shardsRead'] else None)
+    data['playerProfileCoverage']['competitionLevelAudit']=level_audit
     data['playerProfileCoverage']['checkedAt']=dt.datetime.now(dt.timezone.utc).isoformat()
     save(data)
     print(json.dumps({'source':'TennisExplorer','successful':success,'failed':failures,'retained':len(records),'datesInferred':0,'archiveObservedDateFields':observed,'sourcePaused':paused,'coverage':coverage}))

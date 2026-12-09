@@ -578,3 +578,36 @@ for tour in ('men','women'):
 qjobs=WD['select_jobs'](large,{},queue_now,today)
 assert len(qjobs)==30 and sum(j[2]=='women' for j in qjobs)==15
 print('TENNIS_WIKIDATA_QUEUE_REGRESSION verified recovered identities, gap priority, cooldown, fairness and batch limits passed',flush=True)
+
+# V89: observed competition levels are explicit, identity-bound and overlapping.
+assert E['competition_level']('ATP Challenger 125','men')=='challenger'
+assert E['competition_level']('WTA 125','women')=='wta125'
+assert E['competition_level']('ITF_W50','women')=='itfWomen'
+assert E['competition_level']('ITF_M100','men')=='itfMen'
+assert E['competition_level']('ITF','women')=='itfUnspecified'
+assert E['competition_level']('WTA 125','men') is None
+assert E['competition_level']('UTR Series','women')=='utr'
+assert E['competition_level']('Example ATP city','men') is None
+with tempfile.TemporaryDirectory() as temp:
+ folder=pathlib.Path(temp);year=folder/'2026';year.mkdir()
+ pid=hashlib.sha256(url.encode()).hexdigest()[:20]
+ events={'a':{'level':'ATP Challenger 125'},'b':{'level':'ITF M15'},'c':{'level':'WTA 125'},'d':{'level':'UTR Series'},'e':{'title':'ATP 250'}}
+ gzwrite(folder/'index.json.gz',{'players':{pid:{'url':url,'name':p['name']}},'events':events})
+ row={'event':'a','discipline':'singles','gender':'men','finished':1,'last':'2026-10-01'}
+ gzwrite(year/(pid[:2]+'.json.gz'),{pid:[row,row,{**row,'event':'b'},{**row,'event':'c'},{**row,'event':'d','finished':0},{**row,'event':'e'}]})
+ memberships,audit=E['observed_levels']({url:(p,'men')},folder,today)
+ assert memberships=={url:{'challenger','itfMen'}}
+ assert audit['eligibleRows']==5 and audit['unclassifiedRows']==2
+ assert E['observed_levels']({url:({'name':'Wrong Person'},'men')},folder,today)[0]=={}
+ coverage=E['profile_coverage']({url:(p,'men')},{url:(p,'men')},{},{},today,levels=memberships)
+ assert coverage['total']['profiles']==1
+ assert coverage['byCompetitionLevel']['challenger']['profiles']==1
+ assert coverage['byCompetitionLevel']['itfMen']['profiles']==1
+ assert coverage['byCompetitionLevel']['noConfirmedLevel']['profiles']==0
+ assert E['profile_coverage']({url:(p,'men')},{url:(p,'men')},{},{},today,levels={})['byCompetitionLevel']['noConfirmedLevel']['profiles']==1
+actual_levels,level_audit=E['observed_levels'](real_recovered,root/'careers',today)
+assert set(actual_levels)<=set(real_recovered)
+level_report=E['profile_coverage'](actual_roster,real_recovered,actual_supplements,combined_real,today,levels=actual_levels)
+assert level_report['total']['profiles']==len(actual_roster)
+assert level_report['byCompetitionLevel']['noConfirmedLevel']['profiles']==len(actual_roster)-len(actual_levels)
+print('TENNIS_COMPETITION_LEVEL_AUDIT '+json.dumps({'audit':level_audit,'groups':level_report['byCompetitionLevel']},sort_keys=True),flush=True)
