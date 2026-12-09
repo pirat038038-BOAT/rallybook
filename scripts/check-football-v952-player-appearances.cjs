@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict');
+const F=require('../dist/football.js');
+const clubKey='ESPN|football|men||11',profile={clubKey,feed:'soccer/eng.1',id:'77'};
+const r={id:'espn-football-42',provider:'ESPN',status:'completed',winner:1,date:'2026-12-08',start:'2026-12-08T12:00:00Z',aId:'11',bId:'22',aKey:clubKey,bKey:'ESPN|football|men||22',a:'Team A',b:'Team B',tableKeys:['ESPN|soccer/eng.1|2026'],matchMetadata:{provider:'ESPN',eventId:'42',start:'2026-12-08T12:00:00Z',homeAwayVerified:true,teamIds:['11','22'],lineups:[{teamId:'11',players:[{id:'77',name:'Player A',starter:false,matchStats:{played:true}}]}]}};
+assert.equal(F.footballPlayerMatchHistory(profile,[r]).rows.length,1);
+for(const patch of [{supplemental:true},{kickoffConfirmed:false},{date:'2026-12-09'},{start:'2099-01-01T00:00:00Z'}])assert.equal(F.footballPlayerMatchHistory(profile,[{...r,...patch}]).rows.length,0);
+assert.equal(F.footballPlayerMatchHistory(profile,[r,r]).rows.length,0);
+assert.equal(F.footballPlayerMatchHistory(profile,[r,{...r,id:'espn-football-43',status:'scheduled'}]).rows.length,0);
+assert.equal(F.footballPlayerMatchHistory(profile,[r,{...r,id:'espn-football-44',start:'2026-12-08T13:00:00Z',aliasIds:[r.id]}]).rows.length,0);
+const rows=[{season:'2026',role:'starter',stats:{}},{season:'2026',role:'bench',stats:{played:true}},{season:'2026',role:'bench',stats:{played:false}},{season:'2026',role:'bench',stats:{}},{season:'2025',role:'unknown',stats:{played:true}}];
+const [all,recent,old]=F.footballPlayerAppearanceEvidence(rows);
+assert.equal(all.listed,5);assert.equal(all.played,2);assert.equal(all.didNotPlay,1);assert.equal(all.unconfirmed,2);
+assert.deepEqual([recent.starts,recent.bench,recent.benchPlayed,recent.benchNotPlayed,recent.benchUnknown],[1,3,1,1,1]);
+assert.equal(old.season,'2025');assert.match(F.footballPlayerAppearanceEvidenceHtml(rows,String),/ไม่อนุมาน/);
+console.log('PASS explicit player appearance evidence, unknown participation and archive identity guards');
