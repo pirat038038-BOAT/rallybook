@@ -697,3 +697,25 @@ assert group_hist['women'][0]['day']=='2026-12-10'
 assert E['grouped_profile_history'](group_hist,{'checkedAt':'2027-12-11T00:00:00Z'})=={}
 assert E['grouped_profile_history']({},history_report)=={}
 print('TENNIS_PROFILE_GROUP_HISTORY_REGRESSION passed',flush=True)
+
+# V96: per-source field counts partition eligible evidence and never double-count selections.
+su='https://www.tennisexplorer.com/player/source-audit-test/'
+sp={'name':'Source Audit Test','birthDate':'1999-01-02','country':'TH'}
+sc={su:(sp,'women')}
+sr={'source':su,'name':sp['name'],'provider':'TennisExplorer','tour':'women','birthDate':sp['birthDate'],'physical':{'heightCm':175,'weightKg':65,'country':'TH'}}
+sw={su:{'heightCm':{'value':175,'source':'verified WTA profile'},'weightKg':{'value':67,'source':'verified WTA profile'}}}
+out,sa=E['supplement_profile_fields'](sc,{su:sr},{su:sr},{},{},today,sw)
+te=sa['bySource']['verified TennisExplorer profile'];w=sa['bySource']['verified WTA profile']
+assert te['fields']['heightCm']['observed']==1 and te['fields']['heightCm']['selected']==1
+assert w['fields']['heightCm']['corroborated']==1 and w['fields']['heightCm']['selected']==0
+assert te['fields']['weightKg']['conflicted']==1 and w['fields']['weightKg']['conflicted']==1
+assert te['fields']['country']['alreadyPresent']==1
+assert te['observedProfiles']==1 and te['selectedProfiles']==1 and w['selectedProfiles']==0
+assert 'weightKg' not in out[su]['fields']
+for k in sa['fields']:
+ assert sum(s['fields'][k]['selected'] for s in sa['bySource'].values())==sa['fields'][k]
+ for s in sa['bySource'].values():
+  r=s['fields'][k]
+  assert r['observed']==sum(r[x] for x in ('selected','corroborated','conflicted','alreadyPresent'))
+assert E['supplement_profile_fields']({}, {}, {}, {}, {}, today)[1]['bySource']=={}
+print('TENNIS_PROFILE_SOURCE_AUDIT_REGRESSION passed',flush=True)

@@ -231,6 +231,9 @@ def supplement_profile_fields(candidates,identities,records,legacy,catalog,today
     """Fill only missing fields from retained, URL-bound sources with explicit provenance."""
     fields=('birthDate','heightCm','weightKg','hand','country')
     counts={k:0 for k in fields}; conflicts={k:0 for k in fields}; result={}
+    source_stats={}
+    def source_row(source):
+        return source_stats.setdefault(source,{'observedProfiles':0,'selectedProfiles':0,'fields':{k:{'observed':0,'selected':0,'conflicted':0,'alreadyPresent':0,'corroborated':0} for k in fields}})
     wta=wta or {}
     wikidata=wikidata or {}
     def valid(k,v):
@@ -262,16 +265,28 @@ def supplement_profile_fields(candidates,identities,records,legacy,catalog,today
         for collection in (wta,wikidata):
             for k,evidence in collection.get(url,{}).items():
                 if k in ('heightCm','weightKg','hand','country') and isinstance(evidence,dict) and valid(k,evidence.get('value')):choices[k].append((evidence['value'],evidence['source']))
-        entry={}
+        entry={};observed_sources=set();selected_sources=set()
         for k,values in choices.items():
             distinct={v for v,_ in values}
+            sources={source for _,source in values}
+            observed_sources.update(sources)
+            for source in sources:source_row(source)['fields'][k]['observed']+=1
             if len(distinct)>1 or (valid(k,p.get(k)) and distinct and p[k] not in distinct):
-                conflicts[k]+=1;continue
-            if valid(k,p.get(k)) or not values:continue
+                conflicts[k]+=1
+                for source in sources:source_row(source)['fields'][k]['conflicted']+=1
+                continue
+            if valid(k,p.get(k)):
+                for source in sources:source_row(source)['fields'][k]['alreadyPresent']+=1
+                continue
+            if not values:continue
             v,source=values[0]
             entry[k]={'value':v,'source':source};counts[k]+=1
+            selected_sources.add(source);source_row(source)['fields'][k]['selected']+=1
+            for other in sources-{source}:source_row(other)['fields'][k]['corroborated']+=1
+        for source in observed_sources:source_row(source)['observedProfiles']+=1
+        for source in selected_sources:source_row(source)['selectedProfiles']+=1
         if entry:result[url]={'name':p['name'],'source':url,'fields':entry}
-    return result,{'profiles':len(result),'fields':counts,'conflicts':conflicts}
+    return result,{'profiles':len(result),'fields':counts,'conflicts':conflicts,'bySource':source_stats,'sourceAuditScope':'retained eligible profile-field evidence, not provider uptime or request success; observed counts can overlap; selected fields have one source'}
 
 def local_profile_sources():
     legacy={};catalog={}
