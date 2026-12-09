@@ -253,3 +253,21 @@ for bad in [fixture_html.replace('Harri Heliovaara','Wrong Player'),fixture_html
  try:E['parse_atp_overview'](bad,p);raise AssertionError('Invalid ATP overview accepted')
  except ValueError:pass
 print('ATP explicit overview parser: identity, birth date and unique discipline statement passed')
+
+# Pending ATP evidence gets one existing slot, not additional requests.
+with tempfile.TemporaryDirectory() as temp:
+ evidence=pathlib.Path(temp)/'pending.json'
+ sample_pending={'name':p['name'],'birthDate':p['birthDate'],'explorerUrl':url,'discipline':'singles','rank':194,'date':'2011-12-05'}
+ evidence.write_text(json.dumps([sample_pending]))
+ assert E['atp_pending_urls']({url:(p,'men')},{url:{}},evidence,today)=={url}
+ assert E['atp_pending_urls']({url:(p,'men')},{url:result['records']},evidence,today)==set()
+ assert E['atp_pending_urls']({url:({**p,'birthDate':'1990-01-01'},'men')},{url:{}},evidence,today)==set()
+all_candidates={**many,url:(p,'men')}
+all_verified={u:{} for u in all_candidates}
+priority_jobs=E['select_jobs'](all_candidates,all_verified,{},{},10**9,pending={url})
+assert len(priority_jobs)==8 and priority_jobs[0][0]==url
+assert len({j[0] for j in priority_jobs})==8
+assert all(any(j[2]==group for j in priority_jobs) for group in ('men','women',None))
+deferred=E['select_jobs'](all_candidates,all_verified,{url:10**9-100},{},10**9,pending={url})
+assert len(deferred)==8 and url not in {j[0] for j in deferred}
+print('ATP corroboration slot: identity bound, no duplicate, balanced queue, cooldown and unchanged cap passed')
