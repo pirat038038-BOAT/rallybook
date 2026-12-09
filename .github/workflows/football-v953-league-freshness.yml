@@ -1,0 +1,19 @@
+name: Football V9.53 league freshness
+on:
+  pull_request:
+    paths:
+      - 'scripts/football-v953-league-freshness.py'
+      - 'scripts/check-football-v953-league-freshness.py'
+      - '.github/workflows/football-v953-league-freshness.yml'
+permissions:
+  contents: read
+jobs:
+  league-freshness:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/check-football-v953-league-freshness.py
+      - run: python scripts/football-v953-league-freshness.py --date 2026-12-09 --summary
