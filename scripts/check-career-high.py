@@ -392,6 +392,28 @@ for group in [report['total'],*report['byTour'].values()]:
   assert 0<=x['coveragePct']<=100
 print('TENNIS_PROFILE_COVERAGE_AUDIT '+json.dumps(report,sort_keys=True),flush=True)
 
+# V88: exclusive roster provenance, including historical and doubles-index players.
+source_groups={}
+assert E['roster'](source_groups)==actual_roster
+assert set(source_groups)==set(actual_roster)
+assert set(source_groups.values())<= {'singlesDirectory','doublesOnly','careerOnly'}
+source_report=E['profile_coverage'](actual_roster,real_recovered,actual_supplements,combined_real,today,source_groups)
+segments=source_report['byRosterSource']
+assert sum(g['profiles'] for g in segments.values())==len(actual_roster)
+for key in ('birthDate','heightCm','weightKg','hand','country'):
+ for count in ('original','recovered','supplemented','available','missing'):
+  assert sum(g['fields'][key][count] for g in segments.values())==source_report['total']['fields'][key][count]
+ for g in segments.values():
+  row=g['fields'][key]
+  assert row['available']+row['missing']==g['profiles']
+  assert row['coveragePct'] is None if not g['profiles'] else 0<=row['coveragePct']<=100
+assert segments['unclassified']['profiles']==0
+sample=E['profile_coverage'](base,recovered,extra,{},today,{url:'doublesOnly'})
+assert sample['byRosterSource']['doublesOnly']['fields']['heightCm']['supplemented']==1
+assert sample['byRosterSource']['careerOnly']['fields']['heightCm']['coveragePct'] is None
+print('TENNIS_ROSTER_SOURCE_COVERAGE '+json.dumps(segments,sort_keys=True),flush=True)
+
+
 # Missing field priority respects the request cap and the same provider cooldown.
 gaps=E['missing_profile_fields']({url:(p,'men')},{},{},{url:physical_record},today)
 assert set(gaps[url])=={'country'}
