@@ -1,0 +1,93 @@
+{
+  "sport": "volleyball",
+  "date": "2026-12-09",
+  "season": "2027",
+  "gender": "men",
+  "policy": "Official fixture metadata only. Bangkok date derived from venue local time on December 8. No provider binding or automatic publication yet.",
+  "fixtures": [
+    {
+      "officialMatchId": "87370",
+      "officialMatchCode": "CLVM 22",
+      "competition": "CEV Champions League",
+      "startUtc": "2026-12-08T17:00:00Z",
+      "teams": [
+        "Galatasaray Madeş ISTANBUL",
+        "Panathinaikos ATHENS"
+      ],
+      "round": "Pool A",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchPage.aspx?CID=13330&ID=1947&PID=3536&mID=87370"
+    },
+    {
+      "officialMatchId": "87441",
+      "officialMatchCode": "CLVM 45",
+      "competition": "CEV Champions League",
+      "startUtc": "2026-12-08T17:00:00Z",
+      "teams": [
+        "Aluron CMC Warta ZAWIERCIE",
+        "Guaguas LAS PALMAS"
+      ],
+      "round": "Pool C",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchPage.aspx?CID=13335&ID=1947&PID=3536&mID=87441"
+    },
+    {
+      "officialMatchId": "87459",
+      "officialMatchCode": "CLVM 57",
+      "competition": "CEV Champions League",
+      "startUtc": "2026-12-08T19:30:00Z",
+      "teams": [
+        "Lube J.P. Mynè CIVITANOVA",
+        "TRENTINO Itas"
+      ],
+      "round": "Pool D",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchPage.aspx?CID=13337&ID=1947&PID=3536&mID=87459"
+    },
+    {
+      "officialMatchId": "87545",
+      "officialMatchCode": "CCM 11",
+      "competition": "CEV Cup",
+      "startUtc": "2026-12-08T17:00:00Z",
+      "teams": [
+        "TSV Raiffeisen HARTBERG",
+        "Sport LISBOA e Benfica"
+      ],
+      "round": "16th Finals",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchPage.aspx?CID=13348&ID=1949&PID=3546&mID=87545"
+    },
+    {
+      "officialMatchId": "87550",
+      "officialMatchCode": "CCM 21",
+      "competition": "CEV Cup",
+      "startUtc": "2026-12-08T19:00:00Z",
+      "teams": [
+        "PARIS Volley",
+        "PGE GiEK Skra BEŁCHATÓW"
+      ],
+      "round": "16th Finals",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchPage.aspx?CID=13348&ID=1949&PID=3546&mID=87550"
+    },
+    {
+      "officialMatchId": "88270",
+      "officialMatchCode": "CHCM 53",
+      "competition": "CEV Challenge Cup",
+      "startUtc": "2026-12-08T17:00:00Z",
+      "teams": [
+        "Buducnost PODGORICA",
+        "Dukla LIBEREC"
+      ],
+      "round": "16th Finals",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchPage.aspx?CID=13389&ID=1951&PID=3556&mID=88270"
+    },
+    {
+      "officialMatchId": "88276",
+      "officialMatchCode": "CHCM 65",
+      "competition": "CEV Challenge Cup",
+      "startUtc": "2026-12-08T17:00:00Z",
+      "teams": [
+        "Volejbal BRNO",
+        "Tectum ACHEL"
+      ],
+      "round": "16th Finals",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchPage.aspx?CID=13389&ID=1951&PID=3556&mID=88276"
+    }
+  ]
+}
