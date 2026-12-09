@@ -68,6 +68,12 @@ def main():
     assert preview_counts['eligible']==preview_counts['attached']+preview_counts['excludedByCanonicalBinding']
     assert preview_counts['attached']==len(previews)
     assert preview_counts['confirmedResultsAdded']==0
+    independent=retention['independentKickoffReview']
+    assert independent['eligibleTargets']==preview_counts['eligible']==sum(independent['reasons'].values())
+    assert independent['scope']=='retained_same_day_independent_source_review_only'
+    assert independent['automaticCorrections']==independent['confirmedResultsAdded']==independent['requestsAttempted']==0
+    assert all(0<n<=independent['reasons'].get('independent_exact_kickoff_candidate',0) for n in independent['candidateProviderCounts'].values())
+    print('BADMINTON_INDEPENDENT_KICKOFF_REVIEW '+json.dumps(independent,sort_keys=True),flush=True)
     assert preview_counts['eligible']<=recovery['reasons'].get('same_day_consistent_final_candidate',0)
     for row in previews:
         p=row['resultReviewPreview']
