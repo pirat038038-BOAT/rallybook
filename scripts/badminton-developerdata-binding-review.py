@@ -20,6 +20,34 @@ def read(path):
     if len(raw)>MAX_BYTES:raise ValueError('input_limit')
     return json.loads(raw)
 
+def score_preview(row,binding,reverse):
+    """Classify an aligned candidate against explicitly supplied existing A/B scores."""
+    if 'existingGames' not in binding:return 'existing_scores_unavailable'
+    existing=binding['existingGames']
+    source=[list(reversed(g)) if reverse else list(g) for g in row['games']]
+    wins=[sum(g[0]>g[1] for g in source),sum(g[1]>g[0] for g in source)]
+    # Optional existing final result must agree, even when all game scores are missing.
+    if 'existingWinner' in binding and binding['existingWinner'] is not None:
+        winner=binding['existingWinner']
+        if type(winner) is not int or winner not in (1,2):return 'existing_scores_invalid'
+        if winner!=wins.index(2)+1:return 'existing_score_conflict'
+    if 'existingSets' in binding and binding['existingSets'] is not None:
+        sets=binding['existingSets']
+        if not isinstance(sets,list) or len(sets)!=2 or any(type(v) is not int or v<0 or v>2 for v in sets):return 'existing_scores_invalid'
+        if sets!=wins:return 'existing_score_conflict'
+    # Slots are positional; null means explicitly missing, not a guessed score.
+    if not isinstance(existing,list) or len(existing)!=3:return 'existing_scores_invalid'
+    missing=0
+    for i,g in enumerate(existing):
+        if g is None:
+            missing+=int(i<len(source))
+            continue
+        if not isinstance(g,list) or len(g)!=2 or any(type(v) is not int or v<0 or v>30 for v in g):return 'existing_scores_invalid'
+        status,parsed=G['parse_score'](f'{g[0]}-{g[1]}')
+        if status!='parsed_candidate' or len(parsed)!=1 or not parsed[0][2]:return 'existing_scores_invalid'
+        if i>=len(source) or g!=source[i]:return 'existing_score_conflict'
+    return 'missing_games_candidate' if missing else 'already_complete_agrees'
+
 def review(payload,bindings,target):
     if type(target) is not dt.date:raise ValueError('invalid_target')
     diagnostic=D['inspect'](payload,target)
@@ -35,6 +63,7 @@ def review(payload,bindings,target):
         canonical[b['fixtureId']]+=1
     ids=collections.Counter(r.get('id') for r in payload['data'] if isinstance(r,dict) and isinstance(r.get('id'),str))
     counts=collections.Counter()
+    preview=collections.Counter()
     for r in payload['data']:
         if not isinstance(r,dict) or not D['stable_id'](r.get('id'),'ev') or ids[r['id']]!=1:continue
         entries=by_event[r['id']]
@@ -64,12 +93,15 @@ def review(payload,bindings,target):
         if one['jointCandidateReadiness']['structurallyReadyRows']!=1:
             counts['score_or_structure_unready']+=1;continue
         counts['aligned_reverse' if reverse else 'aligned_forward']+=1
+        preview[score_preview(r,b,reverse)]+=1
     n=diagnostic['uniqueEventRows']
     if sum(counts.values())!=n:raise ValueError('review_count_mismatch')
     aligned=counts['aligned_forward']+counts['aligned_reverse']
     return dict(status='offline_binding_review',eligibleRows=n,alignedCandidateRows=aligned,
                 blockedRows=n-aligned,coveragePct=round(100*aligned/n,2) if n else None,
-                reasonCounts=dict(counts),requestsAttempted=0,sourceWrites=0,
+                reasonCounts=dict(counts),scoreFillPreview=dict(eligibleAlignedRows=aligned,classificationCounts=dict(preview),
+                missingGamesCandidateRows=preview['missing_games_candidate'],noOverwrite=True,previewOnly=True),
+                requestsAttempted=0,sourceWrites=0,
                 mappingIndependentlyVerified=False,approvedForImport=False,publicationEnabled=False)
 
 def self_test():
@@ -92,7 +124,21 @@ def self_test():
     assert review(dict(payload,data=[dict(r,winner=2)]),mappings,target)['reasonCounts']=={'score_or_structure_unready':1}
     for patch in ({'status':'live'},{'team_event':True},{'team_event':None}):
         assert review(dict(payload,data=[dict(r,**patch)]),mappings,target)['reasonCounts']=={'score_or_structure_unready':1}
+    for existing,patch,expected in (
+            ([None,None,None],{},'missing_games_candidate'),
+            ([[21,10],None,None],{},'missing_games_candidate'),
+            ([[21,10],[21,15],None],{},'already_complete_agrees'),
+            ([[21,11],None,None],{},'existing_score_conflict'),
+            ([None,None,[21,15]],{},'existing_score_conflict'),
+            ([[10,8],None,None],{},'existing_scores_invalid'),
+            ([None,None,None],{'existingWinner':2},'existing_score_conflict'),
+            ([None,None,None],{'existingSets':[1,2]},'existing_score_conflict')):
+        result=review(payload,dict(mappings,fixtures=[dict(b,existingGames=existing,**patch)]),target)
+        assert result['scoreFillPreview']['classificationCounts']=={expected:1}
+    result=review(payload,dict(mappings,fixtures=[dict(reversed_b,existingGames=[[10,21],None,None],existingWinner=2,existingSets=[0,2])]),target)
+    assert result['scoreFillPreview']['missingGamesCandidateRows']==1
     result=review(payload,mappings,target)
+    assert result['scoreFillPreview']['classificationCounts']=={'existing_scores_unavailable':1}
     assert 'pl_a' not in json.dumps(result) and 'fixture-test' not in json.dumps(result)
     assert not result['approvedForImport'] and result['requestsAttempted']==0
     print('PASS: exact reviewed IDs, doubles sets, Bangkok rollover, reverse alignment and aggregate-only output')
