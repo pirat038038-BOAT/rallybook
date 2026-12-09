@@ -207,6 +207,38 @@ class AuditTests(unittest.TestCase):
         for book in ("null","None","TBD","undefined","—","-","ไม่ระบุ","ไม่มีข้อมูล"):
             self.assertEqual(available(dict(q,sides=[dict(bookmaker=book,price=v) for v in (1.8,2.0)])),0,book)
 
+    def test_native_integer_team_binding_and_kickoff(self):
+        from datetime import datetime, timezone
+        now=datetime(2026,11,30,12,tzinfo=timezone.utc)
+        r=self.row(provider="Betapilive",aId=11,bId=12,time="21:00",prices=[1.8,2.0])
+        binding={k:r[k] for k in ("id","provider","aId","bId","start")}
+        r["priceInfo"]=dict(market="match_winner",period="match",checkedAt="2026-11-30T11:30:00Z",phase="prematch",rowBinding=binding,sides=[dict(bookmaker="Book",price=v) for v in r["prices"]])
+        def cols(row):
+            return audit({"matches":[row]},{},now)["columns"]
+        self.assertEqual(cols(r)["freshPrice"]["available"],1)
+        for patch in (dict(kickoffConfirmed=False),dict(timeValid=False)):
+            c=cols(dict(r,**patch))
+            self.assertEqual(c["freshPrice"]["missing"],1)
+            self.assertEqual(c["time"]["missing"],1)
+            self.assertEqual(c["priceA"]["available"],1)
+        for bad in ("11",True,0,-5):
+            q=dict(r["priceInfo"],rowBinding=dict(binding,aId=bad))
+            self.assertEqual(cols(dict(r,priceInfo=q))["freshPrice"]["missing"],1)
+        r2=dict(r,aId=-5)
+        r2["priceInfo"]=dict(r["priceInfo"],rowBinding=dict(binding,aId=-5))
+        self.assertEqual(cols(r2)["freshPrice"]["missing"],1)
+
+    def test_standings_require_verified_distinct_team_ids(self):
+        standings=[dict(rank=1,points=9,wins=3,losses=0),dict(rank=2,points=6,wins=2,losses=1)]
+        for patch in (dict(aId=-5),dict(aId="unknown"),dict(aId=" b "),dict(aId="b"),dict(sourceConflicts=["disputed"])):
+            r=self.row(standings=standings,**patch)
+            c=audit({"matches":[r]},{})["columns"]
+            for field in ("rank","points","wins","losses"):
+                for side in ("A","B"):
+                    self.assertEqual(c[field+side]["missing"],1,(field,patch))
+        r=self.row(aId=11,bId=12,standings=standings)
+        self.assertEqual(audit({"matches":[r]},{})["columns"]["rankA"]["available"],1)
+
     def test_archive_gap_partition(self):
         from datetime import datetime, timezone
         now=datetime(2026,12,7,5,tzinfo=timezone.utc)
