@@ -3,7 +3,7 @@
   "date": "2026-12-09",
   "season": "2027",
   "gender": "men",
-  "policy": "Six match-specific reviewed ordered aliases checked against CEV match pages and competition schedules and retained snapshot CI 48231930343. No production import; unbound seventh fixture excluded from enrichment.",
+  "policy": "Eight match-specific reviewed ordered aliases, official match pages and schedules checked against retained snapshot CI 48231930343. One unbound fixture excluded. Exact missing gender/round recovery only.",
   "fixtures": [
     {
       "officialMatchId": "87370",
@@ -172,6 +172,62 @@
       },
       "roundSource": "https://www-old.cev.eu/Competition-Area/CompetitionView.aspx?ID=1951",
       "reviewedDate": "2026-12-09"
+    },
+    {
+      "officialMatchId": "88265",
+      "officialMatchCode": "CHCM 43",
+      "competition": "CEV Challenge Cup",
+      "startUtc": "2026-12-08T17:00:00Z",
+      "teams": [
+        "PÄRNU VC",
+        "SWD powervolleys DÜREN"
+      ],
+      "round": "16th Finals",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchPage.aspx?CID=13389&ID=1951&PID=3556&mID=88265",
+      "reviewedBinding": {
+        "id": "betapilive-volleyball-6b0e30eecdd963bcfc45f7a1",
+        "a": "Parnu",
+        "b": "Duren",
+        "aId": "5ab14030494765f3ca270798",
+        "bId": "5ab29e80494765f3ca375bde",
+        "provider": "Betapilive",
+        "country": "Europe",
+        "discipline": "teams",
+        "competition": "CEV Challenge Cup",
+        "source": "https://stats.betapilive.com/volleyball/match/parnu-duren-6b0e30eecdd963bcfc45f7a1"
+      },
+      "roundSource": "https://www-old.cev.eu/Competition-Area/CompetitionView.aspx?ID=1951",
+      "reviewedDate": "2026-12-09",
+      "venueLocalStart": "2026-12-08T19:00:00",
+      "venueTimeZone": "Europe/Tallinn"
+    },
+    {
+      "officialMatchId": "88274",
+      "officialMatchCode": "CHCM 61",
+      "competition": "CEV Challenge Cup",
+      "startUtc": "2026-12-08T17:00:00Z",
+      "teams": [
+        "Robezsardze/RSU RIGA",
+        "TOURCOING Lille Métropole"
+      ],
+      "round": "16th Finals",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchPage.aspx?CID=13389&ID=1951&PID=3556&mID=88274",
+      "reviewedBinding": {
+        "id": "betapilive-volleyball-6b0e30eecdd963bcfc45f79e",
+        "a": "Robezsardze Riga",
+        "b": "Tourcoing Lille Metropole",
+        "aId": "5ab26740494765f3ca33794e",
+        "bId": "5ab2acf4494765f3ca382c27",
+        "provider": "Betapilive",
+        "country": "Europe",
+        "discipline": "teams",
+        "competition": "CEV Challenge Cup",
+        "source": "https://stats.betapilive.com/volleyball/match/rsu-lspa-tourcoing-lille-metropole-6b0e30eecdd963bcfc45f79e"
+      },
+      "roundSource": "https://www-old.cev.eu/Competition-Area/CompetitionView.aspx?ID=1951",
+      "reviewedDate": "2026-12-09",
+      "venueLocalStart": "2026-12-08T19:00:00",
+      "venueTimeZone": "Europe/Riga"
     }
   ]
 }
