@@ -243,6 +243,12 @@ function systemCheck(now=Date.now(),reader=read){
  const status=current.status!=='observed_board'?'current_board_unavailable':report.measuredDays!==dates.length?'partial':'measured';
  return {status,scope:report.scope,checkedAt:report.checkedAt,requestedDays:report.requestedDays,measuredDays:report.measuredDays,unavailableDays:report.unavailableDays,fixtureDateRows:report.fixtureDateRows,columnSummary:report.columnSummary,columns:report.columns,qualityTargets:report.qualityTargets,leagueCoverageScope:report.leagueCoverageScope,leagueCoverage:report.leagueCoverage,days:report.days,requestsAttempted:0,worldwideCoveragePct:null};
 }
+function hourlyCheck(now=Date.now(),reader=read){
+ const r=systemCheck(now,reader);
+ // Keep hourly logs bounded and distinguish missing boards from measured
+ // zero values. Full league detail remains available in --system-check.
+ return {status:r.status,scope:r.scope,checkedAt:r.checkedAt,requestedDays:r.requestedDays,measuredDays:r.measuredDays,fixtureDateRows:r.fixtureDateRows,columnSummary:r.columnSummary,columns:r.columns,qualityTargets:r.qualityTargets,days:r.days,leagueGroups:r.leagueCoverage.length,topLeagueGaps:r.leagueCoverage.slice(0,10).map(({columns,...g})=>g),requestsAttempted:0,worldwideCoveragePct:null};
+}
 function checkpointComparison(now,baselineReader,currentReader=read){
  // Same audit rules and observation clock for both stored snapshots.
  // Different fixture populations may still exist; no causal recovery claim.
@@ -396,6 +402,13 @@ function selfTest(){
  const system=systemCheck(now,(d,t)=>audit({...board,date:d,matches:[{...r,date:d}]},d,t));
  assert.equal(system.status,'measured');assert.equal(system.measuredDays,3);assert.equal(system.fixtureDateRows,3);
  assert.equal(system.days[2].date,date);
+ const hourly=hourlyCheck(now,(d,t)=>audit({...board,date:d,matches:[{...r,date:d}]},d,t));
+ assert.equal(hourly.status,'measured');assert.deepEqual(hourly.columnSummary,system.columnSummary);
+ assert.equal(hourly.requestsAttempted,0);assert.equal(hourly.leagueGroups,1);
+ assert(!Object.hasOwn(hourly.topLeagueGaps[0],'columns'));
+ const unavailableHourly=hourlyCheck(now,()=>{throw Error('missing');});
+ assert.equal(unavailableHourly.status,'current_board_unavailable');assert.equal(unavailableHourly.columnSummary.eligibleCells,null);
+ assert.deepEqual(unavailableHourly.topLeagueGaps,[]);
  assert.equal(systemCheck(now,(d,t)=>{if(d===day2)throw Error('bad board');return audit({...board,date:d,matches:[]},d,t);}).status,'partial');
  assert.equal(systemCheck(now,()=>{throw Error('unavailable');}).status,'current_board_unavailable');
  assert.equal(systemCheck(Date.parse('2026-12-08T17:00:00Z'),(d,t)=>audit({...board,date:d,matches:[]},d,t)).days[2].date,'2026-12-09');
@@ -411,8 +424,8 @@ function selfTest(){
  assert.throws(()=>gitBaselineReader('not-a-sha'));
  console.log('PASS basketball stored column audit: provider totals, verified quarter/half eligibility, null scores, duplicates, cross-date cell reconciliation and no writes');
 }
-module.exports={audit,read,auditRange,compareDays,bangkokDate,systemCheck,aggregateLeagueCoverage,checkpointComparison,gitBaselineReader,selfTest};
+module.exports={audit,read,auditRange,compareDays,bangkokDate,systemCheck,aggregateLeagueCoverage,hourlyCheck,checkpointComparison,gitBaselineReader,selfTest};
 if(require.main===module){
- try{if(process.argv[2]==='--self-test')selfTest();else if(process.argv[2]==='--system-check')console.log('BASKETBALL_SYSTEM_COVERAGE '+JSON.stringify(systemCheck()));else if(process.argv[2]==='--compare-baseline')console.log('BASKETBALL_CHECKPOINT_COMPARISON '+JSON.stringify({baselineSha:process.argv[3],...checkpointComparison(Date.now(),gitBaselineReader(process.argv[3]))}));else if(process.argv[2]==='--range')console.log(JSON.stringify(auditRange(process.argv.slice(3))));else console.log(JSON.stringify(read(process.argv[2]||bangkokDate(Date.now()))));}
+ try{if(process.argv[2]==='--self-test')selfTest();else if(process.argv[2]==='--system-check')console.log('BASKETBALL_SYSTEM_COVERAGE '+JSON.stringify(systemCheck()));else if(process.argv[2]==='--hourly-check')console.log('BASKETBALL_HOURLY_FINAL_COVERAGE '+JSON.stringify(hourlyCheck()));else if(process.argv[2]==='--compare-baseline')console.log('BASKETBALL_CHECKPOINT_COMPARISON '+JSON.stringify({baselineSha:process.argv[3],...checkpointComparison(Date.now(),gitBaselineReader(process.argv[3]))}));else if(process.argv[2]==='--range')console.log(JSON.stringify(auditRange(process.argv.slice(3))));else console.log(JSON.stringify(read(process.argv[2]||bangkokDate(Date.now()))));}
  catch(e){console.error('Basketball audit failed: '+e.message);process.exitCode=1;}
 }
