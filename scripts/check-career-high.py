@@ -664,3 +664,21 @@ assert WD['select_jobs'](physical_candidates,{},now,today,wrong)[0][0]==complete
 assert WD['select_jobs'](physical_candidates,{'attempts':{gap_url:1}},now,today,physical_complete)[0][0]==complete_url
 assert len(WD['select_jobs'](large,{},now,today,{}))==30
 print('TENNIS_PHYSICAL_PRIORITY_REGRESSION passed',flush=True)
+
+# V94: measured daily coverage history, UTC day deduplication and bounded retention.
+history_report={'checkedAt':'2026-12-09T10:00:00+00:00','total':{'profiles':10,'allFiveAvailable':2,'fields':{k:{'available':5} for k in ('birthDate','heightCm','weightKg','hand','country')}}}
+h=E['profile_coverage_history']([],history_report)
+assert len(h)==1 and h[0]['day']=='2026-12-09' and h[0]['available']['heightCm']==5
+later={**history_report,'checkedAt':'2026-12-09T12:00:00Z','total':{**history_report['total'],'profiles':12}}
+h=E['profile_coverage_history'](h,later)
+assert len(h)==1 and h[0]['profiles']==12
+assert E['profile_coverage_history'](h,history_report)==h
+older={**history_report,'checkedAt':'2025-12-08T12:00:00Z'}
+assert E['profile_coverage_history'](E['profile_coverage_history']([],older),later)==h
+bad={**h[0],'profiles':1}
+assert E['profile_coverage_history']([bad],{})==[]
+next_day={**later,'checkedAt':'2026-12-10T08:00:00+07:00'}
+h=E['profile_coverage_history'](h,next_day)
+assert [x['day'] for x in h]==['2026-12-09','2026-12-10']
+assert E['profile_coverage_history'](h,{})==h
+print('TENNIS_PROFILE_COVERAGE_HISTORY_REGRESSION passed',flush=True)
