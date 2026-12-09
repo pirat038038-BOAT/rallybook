@@ -45,7 +45,17 @@ def winner_gap(row,sport,now):
  # Keep fallback and exact-event recovery priorities consistent. A stale,
  # anonymous, wrong-phase or conflicting quote must not suppress retries.
  if sport=='volleyball':return C['P']['winner_coverage_gap'](row,sport,now)
- offers=list(row.get('priceQuotes') or [])
+ football=sport=='football'
+ if football:
+  if row.get('sourceConflicts') or row.get('supplemental') or row.get('kickoffConfirmed') is False:return 0
+  try:
+   kickoff=dt.datetime.fromisoformat(row.get('start','').replace('Z','+00:00'))
+   if kickoff.tzinfo is None:return 0
+  except (AttributeError,TypeError,ValueError):return 0
+  status=row['status'].strip().lower()
+  # Status/clock disagreements need fixture verification, not price requests.
+  if (status=='scheduled' and kickoff<=now) or (status=='live' and (kickoff>now or now-kickoff>dt.timedelta(hours=4))):return 0
+ offers=list(row.get('priceQuotes') or []) if isinstance(row.get('priceQuotes'),list) else []
  if isinstance(row.get('priceInfo'),dict):offers.append(row['priceInfo'])
  def valid_price(v):return type(v) in (int,float) and 1<v<100000
  def book(v):return v.strip().casefold() if isinstance(v,str) and v.strip() and v.strip().casefold() not in ('ไม่ระบุ bookmaker','unknown','not disclosed','not_disclosed','n/a','-') else None
@@ -63,6 +73,17 @@ def winner_gap(row,sport,now):
    t=dt.datetime.fromisoformat(q.get('checkedAt','').replace('Z','+00:00'))
    if t.tzinfo is None or t>now:continue
   except (AttributeError,TypeError,ValueError):continue
+  if football:
+   phase=str(q.get('phase') or '').strip().lower()
+   stage=str(q.get('stage') or '').strip().lower()
+   markers={phase,stage}
+   live=bool(markers&{'live','inplay','in_play'}) or q.get('inPlay') is True
+   pre=bool(markers&{'prematch','pre_match','pregame','pre_game'}) or q.get('inPlay') is False
+   if live==pre or (status=='live')!=live or (live and t<kickoff) or (pre and t>=kickoff):continue
+   if q.get('period') not in (None,'','match' if pre else 'match-inplay'):continue
+   if q.get('conflict'):continue
+   binding=q.get('rowBinding')
+   if binding is not None and (not isinstance(binding,dict) or any(binding.get(k)!=row.get(k) for k in ('id','aId','bId','start'))):continue
   has_old=True
   if (now-t).total_seconds()<=3600:return 0
  # Both missing and stale fixtures need another look; missing gets first priority.
