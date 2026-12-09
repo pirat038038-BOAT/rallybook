@@ -73,7 +73,8 @@ def preview(native,doc,day,now):
     ids=Counter(r.get("id") for r in local if isinstance(r.get("id"),str))
     local_index=defaultdict(list);native_index=defaultdict(list)
     local_pairs=defaultdict(list);local_teams=set();local_times=defaultdict(set)
-    rejected=Counter();gap_counts=Counter();spelling_counts=Counter()
+    rejected=Counter();gap_counts=Counter();spelling_counts=Counter();scope_counts=Counter()
+    local_leagues=defaultdict(list);local_time_leagues=defaultdict(set)
     spelling_index=defaultdict(list)
     for r in local:
         if not isinstance(r.get("id"),str) or not r["id"] or ids[r["id"]]!=1 or r.get("provider") not in ("Betapilive","Scores24","ESPN","VolleyballAPI"):
@@ -89,6 +90,10 @@ def preview(native,doc,day,now):
         if sig is None or sig[-1].astimezone(TZ).date().isoformat()!=day:continue
         local_index[sig].append(r)
         local_pairs[sig[:2]].append(sig[2])
+        league=name(r.get("competition"))
+        if league:
+            local_leagues[league].append(sig)
+            local_time_leagues[sig[2]].add(league)
         local_teams.update(sig[:2]);local_times[sig[2]].update(sig[:2])
         key=spelling_pair(r["a"],r["b"])
         if key is not None:spelling_index[key].append(sig)
@@ -106,6 +111,11 @@ def preview(native,doc,day,now):
         if not rows:
             rejected["no_exact_team_time_candidate"]+=1
             gap_counts[gap_reason(sig,local_pairs,local_teams,local_times)]+=1
+            league=name(group[0].get("competition"))
+            if not league:scope_counts["native_competition_missing"]+=1
+            elif league not in local_leagues:scope_counts["no_exact_competition_name"]+=1
+            elif league not in local_time_leagues.get(sig[2],set()):scope_counts["same_competition_other_time"]+=1
+            else:scope_counts["same_competition_exact_time_other_teams"]+=1
             key=spelling_pair(*sig[:2])
             alternatives=spelling_index.get(key,[]) if key is not None else []
             # Separate spelling-only candidates from already identical pairs.
@@ -129,7 +139,7 @@ def preview(native,doc,day,now):
                 fields["missing_local_"+k]+=1
     return {"status":"ok","date":day,"nativeSampleFixtures":len(native),"localFixtures":len(local),
             "eligibleLocalFixtures":sum(map(len,local_index.values())),
-            "candidateCounts":dict(fields),"notCandidate":dict(rejected),"exactMatchGapReasons":dict(gap_counts),"spellingDiagnostic":dict(spelling_counts),
+            "candidateCounts":dict(fields),"notCandidate":dict(rejected),"exactMatchGapReasons":dict(gap_counts),"spellingDiagnostic":dict(spelling_counts),"competitionOverlapDiagnostic":dict(scope_counts),
             "scope":"private_aggregate_only_unreviewed_identity_candidates_no_enrichment"}
 
 def live(day,key,fetch=None):
@@ -196,6 +206,14 @@ def self_test():
     for other in ("Équipe Alpha II","Équipe Alpha U19","Équipe Alpha Women"):
         x=preview([n2],doc([dict(alias,a=other)]),day,now)
         assert not x["candidateCounts"] and x["spellingDiagnostic"]=={"no_spelling_pair_candidate":1}
+    x=preview([n],doc([dict(r,a="Team C",b="Team D")]),day,now)
+    assert x["competitionOverlapDiagnostic"]=={"same_competition_exact_time_other_teams":1}
+    x=preview([n],doc([dict(r,a="Team C",b="Team D",start="2026-12-09T20:00:00+07:00")]),day,now)
+    assert x["competitionOverlapDiagnostic"]=={"same_competition_other_time":1}
+    x=preview([n],doc([dict(r,a="Team C",b="Team D",competition="Other League")]),day,now)
+    assert x["competitionOverlapDiagnostic"]=={"no_exact_competition_name":1}
+    x=preview([dict(n,competition=None)],doc([dict(r,a="Team C",b="Team D")]),day,now)
+    assert x["competitionOverlapDiagnostic"]=={"native_competition_missing":1}
     assert live(day,"")["requests"]==0
     print("PASS private exact fixture candidate preview; no raw output or enrichment")
 
