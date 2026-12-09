@@ -32,6 +32,16 @@ def main():
             rows+=len(ids)
         if not rows:raise AssertionError('No fixture rows '+sport)
         print(json.dumps({'sport':sport,'retainedFixtureRows':rows,'historyMatches':report[sport]['history'],'allDetailRoutesPresent':True,'canonicalInputsUnchanged':True,'networkRequests':0}),flush=True)
+    quality=read(ROOT/'dist/sports-detail/badminton/data-quality.json.gz')
+    retention=quality['historyRetentionReview']
+    assert retention['canonicalInputsChanged'] is False and retention['requestsAttempted']==0
+    assert retention==report['badminton']['historyRetentionReview']
+    detail=read(ROOT/'dist/sports-detail/badminton/history.json.gz')
+    reviewed=[r for r in detail['matches'] if r.get('historyIdentityReview')]
+    for row in reviewed:
+        assert row.get('sourceConflicts') and row['status']=='unconfirmed' and row['winner'] is None
+        assert row['bwfRanks']==[None,None] and row['prices']==[None,None] and not row.get('priceInfo')
+    print('BADMINTON_HISTORY_RETENTION '+json.dumps({'counts':retention['counts'],'quarantinedCanonicalRecords':len(reviewed),'canonicalInputsUnchanged':True,'requestsAttempted':0}),flush=True)
     day='2026-12-08'
     p=base/'football'/(day+'.json.gz')
     if p.exists():

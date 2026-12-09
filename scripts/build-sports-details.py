@@ -114,15 +114,20 @@ def build():
    genders={k.split('|')[2]for k in group if k.split('|')[2]};disciplines={k.split('|')[3]for k in group if k.split('|')[3]}
    if len(genders)<=1 and len(disciplines)<=1:
     for key in group[1:]:graph.join(group[0],key)
-  by_id={}
-  for row in rows:
-   old=by_id.get(row['id'])
-   if not old or row.get('checkedAt','')>old.get('checkedAt',''):
-    row=dict(row)
-    if old and all(row.get(k)==old.get(k)for k in ['aId','bId','start']):
-     row['sourceContexts']=old.get('sourceContexts',[])+row.get('sourceContexts',[])
-     if not row.get('priceInfo')and old.get('priceInfo'):row['priceInfo']=old['priceInfo'];row['prices']=old['prices']
-    by_id[row['id']]=row
+  history_review={}
+  if sport=='badminton':
+   retention=runpy.run_path(str(ROOT/'scripts/badminton-history-retention.py'))
+   by_id,history_review=retention['select'](rows)
+  else:
+   by_id={}
+   for row in rows:
+    old=by_id.get(row['id'])
+    if not old or row.get('checkedAt','')>old.get('checkedAt',''):
+     row=dict(row)
+     if old and all(row.get(k)==old.get(k)for k in ['aId','bId','start']):
+      row['sourceContexts']=old.get('sourceContexts',[])+row.get('sourceContexts',[])
+      if not row.get('priceInfo')and old.get('priceInfo'):row['priceInfo']=old['priceInfo'];row['prices']=old['prices']
+     by_id[row['id']]=row
   groups=collections.defaultdict(list)
   for row in by_id.values():
    ka,kb=[graph.find(k)for k in row_keys(row,sport)];row={**row,'aKey':ka,'bKey':kb,'tableKeys':list({c['tableKey']for c in row.get('sourceContexts',[])if c.get('tableKey')and c.get('tableEligible')is not False})};stamp=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00')).timestamp();groups[(stamp,*sorted([ka,kb]))].append(row)
@@ -172,7 +177,10 @@ def build():
      else:basketball_fields['project_api_detail_result'](record,best)
     if sport=='badminton':
      record.update(badminton_game_evidence(batch,best))
-     if best.get('fieldEvidence'):record['fieldEvidence']=best['fieldEvidence']
+     if any(r.get('historyIdentityReview') for r in batch):
+      record['historyIdentityReview']=sorted({r['historyIdentityReview'] for r in batch if r.get('historyIdentityReview')})
+      record['prices']=[None,None];record.pop('priceInfo',None)
+     if best.get('fieldEvidence') and not record.get('sourceConflicts'):record['fieldEvidence']=best['fieldEvidence']
      record['bwfRanks']=ranks['match_ranks'](rank_index,record,dt.datetime.now(TZ).date())
     for r in batch:
      lookup[r['id']]=record['id']
@@ -204,6 +212,8 @@ def build():
    cross_date=runpy.run_path(str(ROOT/'scripts/badminton-cross-date-audit.py'))
    quality_doc['crossDateReview']=cross_date['stored_report'](ROOT/'dist/sports-daily/badminton',dt.datetime.fromisoformat(now))
    quality_doc['crossDateTrend']=cross_date['review_trend'](quality_doc['crossDateReview'],previous_quality)
+   quality_doc['historyRetentionReview']={'scope':'same_source_id_history_projection','counts':history_review,'canonicalInputsChanged':False,'requestsAttempted':0}
+   report[sport]['historyRetentionReview']=quality_doc['historyRetentionReview']
    try:source_index=json.loads((ROOT/'dist/sports-daily/index.json').read_text(encoding='utf-8'))
    except (OSError,ValueError,TypeError):source_index=None
    quality_doc['sourcePerformance']=quality['source_performance'](source_index,now,previous_quality)
