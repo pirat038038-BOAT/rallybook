@@ -3356,6 +3356,21 @@ with tempfile.TemporaryDirectory() as tmp:
  assert all(r['competition']==real['league'] for r in M['read'](overlay,{})['matches'])
  assert h.read_bytes()==original[1]
 print('PASS basketball real competition scope, simulated-only intake retention, mixed-board exclusion and archive preservation')
+# Source labels identify the country only, not a verified domestic tier.
+# The retained Japan label covers teams from different divisions.
+stamp=M['instant']('2026-12-09T04:08:00Z')
+asian={'id':'asian-test','home':'Earth Friends Tokyo Z','away':'Iwate Big Bulls','league':'Japan B League One','kickoff_utc':'2026-12-09T09:35:00Z','in_play':False}
+for league,country in [('Japan B League One','Japan'),('China CBA','China'),('China CBA Development League','China'),('China WCBA','China'),('China NBL','China'),('Korea KBL','South Korea'),('Korea WKBL','South Korea'),('Korea D-League','South Korea')]:
+ r=M['valid_supplemental']({**asian,'league':league},'basketball',stamp)
+ assert r['country']==country and r['countryBasis']=='explicit_source_league_country'
+ assert r['discipline']=='teams' and r['gender']=='' and r['competition']==league
+ assert r['sourceSignature']['league']==league and r['standings']==[None,None]
+for patch in ({'league':'NBL'},{'league':'Japan Unknown League'},{'country':'China'}):
+ r=M['valid_supplemental']({**asian,**patch},'basketball',stamp)
+ assert r['country']=='' and not r.get('countryBasis'),patch
+assert M['valid_supplemental'](asian,'volleyball',stamp)['country']==''
+print('PASS basketball exact Asian supplemental league-country metadata without tier, ranking, gender or cross-sport inference')
+
 
 # Retained ESPN aliases are team-ID scoped, never learned from similarity.
 stamp=M['instant']('2026-12-09T01:53:00Z')

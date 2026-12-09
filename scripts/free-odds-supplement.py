@@ -2151,6 +2151,28 @@ def supplemental_id(sport,m):
  if not re.fullmatch(r'[A-Za-z0-9_-]{1,100}',sid):return None
  signature=json.dumps(source_signature(m),sort_keys=True,ensure_ascii=False).encode()
  return 'mo-'+sport+'-'+sid+'-'+hashlib.sha256(signature).hexdigest()[:16]
+# Exact observed MoviOdds Asian league labels. These identify the league
+# country, not the venue, division, or a canonical fixture association.
+BASKETBALL_ASIAN_SOURCE_COUNTRIES={
+ 'Japan B League One':'Japan',
+ 'China CBA':'China',
+ 'China CBA Development League':'China',
+ 'China WCBA':'China',
+ 'China NBL':'China',
+ 'Korea KBL':'South Korea',
+ 'Korea WKBL':'South Korea',
+ 'Korea D-League':'South Korea',
+}
+def basketball_asian_source_metadata(m):
+ league=m.get('league')
+ country=BASKETBALL_ASIAN_SOURCE_COUNTRIES.get(league) if isinstance(league,str) else None
+ if not country:return {}
+ # A contradictory explicit country is not evidence for an alternative
+ # league. Retain the source label, but do not fill metadata.
+ reported=m.get('country')
+ if reported and country_key(reported)!=country_key(country):return {}
+ return {'country':country,'countryBasis':'explicit_source_league_country','discipline':'teams'}
+
 def valid_supplemental(m,sport,stamp):
  # Explicit source conflicts cannot become independent football overlays.
  if sport=='football' and (m.get('kickoffConfirmed') is False or m.get('sourceConflicts')):return None
@@ -2164,11 +2186,14 @@ def valid_supplemental(m,sport,stamp):
  a,b,league=[v.strip() for v in fields]
  if not textkey(a) or not textkey(b) or textkey(a)==textkey(b) or not textkey(league):return None
  if any(textkey(v) in ('tbd','tba','unknown','na','bye','winner','qualifier') for v in (a,b)):return None
- return dict(id=mid,sourceMatchId=str(m['id']),date=day.isoformat(),time=t.astimezone(TZ).strftime('%H:%M'),start=t.isoformat(),
+ row=dict(id=mid,sourceMatchId=str(m['id']),date=day.isoformat(),time=t.astimezone(TZ).strftime('%H:%M'),start=t.isoformat(),
   a=a,b=b,competition=league,provider='MoviOdds',source='https://moviodds.com/odds?sport='+SPORTS[sport],
   checkedAt=stamp.isoformat(),status='scheduled' if t>stamp and m.get('in_play') is False else 'unconfirmed',
   winner=None,score=[None,None],periodScores=[[],[]],prices=[None,None],priceQuotes=[],standings=[None,None],
   country='',gender='',discipline='',supplemental=True,sourceSignature=source_signature(m))
+ if sport=='basketball':
+  row.update(basketball_asian_source_metadata(m))
+ return row
 def duplicate_guard(rows,sport):
  # Participant similarity is used only to WITHHOLD uncertain new matches,
  # not to import a price or automatically resolve an identity.
