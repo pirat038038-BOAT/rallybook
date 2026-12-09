@@ -31,7 +31,7 @@
         return;
       }
       if(field==='date'){
-        if(!/^\d{4}-\d{2}-\d{2}$/.test(r.date||'')){const observed=r.observedHigh|| (validExplorer?.records?.[kind]?.rank===r.rank?validExplorer.records[kind].observedHigh:null);if(observed?.rank===r.rank&&/^\d{4}-\d{2}-\d{2}$/.test(observed.date||'')){const date=new Date(observed.date+'T00:00:00Z');if(Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===observed.date){cell.textContent=formatter.format(date)+' (พบในคลัง)';cell.title='วันที่พบอันดับสูงสุดในคลัง ไม่ยืนยันวันแรกตลอดอาชีพ';return;}}cell.textContent='ต้นทางไม่ระบุวันที่';return;}
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(r.date||'')){const history=data.archiveBestPlayers?.[url];const key=x=>String(x||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().match(/[\p{L}\p{N}]+/gu)?.sort().join(' ')||'';const archiveProof=history?.source===url&&history.tour===tour&&key(current.name)&&key(current.name)===key(history.name)?history.records?.[kind]:null;const observed=archiveProof?.rank===r.rank?archiveProof:archiveProof?.rank<r.rank?null:r.observedHigh||(validExplorer?.records?.[kind]?.rank===r.rank?validExplorer.records[kind].observedHigh:null);if(observed?.rank===r.rank&&/^\d{4}-\d{2}-\d{2}$/.test(observed.date||'')){const date=new Date(observed.date+'T00:00:00Z');if(Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===observed.date){cell.textContent=formatter.format(date)+' (พบในคลัง)';cell.title='วันที่พบอันดับสูงสุดในคลัง ไม่ยืนยันวันแรกตลอดอาชีพ';return;}}cell.textContent='ต้นทางไม่ระบุวันที่';return;}
         const date=new Date(r.date+'T00:00:00Z');
         if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==r.date)return;
         cell.textContent=formatter.format(date);
