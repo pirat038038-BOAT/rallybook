@@ -106,13 +106,19 @@ jobs:
           assert recover(doc([row]),now.replace(tzinfo=None))=={}
           assert recover({'sport':'volleyball','date':day,'matches':None},now)=={}
           for fixture in manifest['fixtures']:
-              if fixture['officialMatchId'] not in ('88265','88274','87552','87555','87546','87553'):continue
+              if fixture['officialMatchId'] not in ('88265','88274','87552','87555','87546','87553','88277','87400','88413'):continue
               baltic={**fixture['reviewedBinding'],'date':day,'start':fixture['startUtc'],'checkedAt':now.isoformat(),'status':'completed','gender':'','round':None}
               assert recover(doc([copy.deepcopy(baltic)]),now)=={'gender':1,'round':1}
               for key,value in (('venueTimeZone','Europe/Paris'),('venueLocalStart','2026-12-08T18:00:00')):
                   wrong=copy.deepcopy(manifest)
                   next(x for x in wrong['fixtures'] if x['officialMatchId']==fixture['officialMatchId'])[key]=value
                   assert recover(doc([copy.deepcopy(baltic)]),now,wrong)=={}
+          for fid,key in (('88413','aliasSource'),('87400','poolSource')):
+              wrong=copy.deepcopy(manifest)
+              fixture=next(x for x in wrong['fixtures'] if x['officialMatchId']==fid)
+              row2={**fixture['reviewedBinding'],'date':day,'start':fixture['startUtc'],'checkedAt':now.isoformat(),'status':'scheduled','gender':'','round':None}
+              fixture.pop(key)
+              assert recover(doc([row2]),now,wrong)=={}
           bad_manifest=copy.deepcopy(manifest)
           bad_manifest['fixtures'].append(copy.deepcopy(f))
           assert recover(doc([copy.deepcopy(row)]),now,bad_manifest)=={}
