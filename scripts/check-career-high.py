@@ -85,6 +85,8 @@ with tempfile.TemporaryDirectory() as temp:
  assert saved['explorerCoverage']['archiveObservedDateFields']==1
  assert saved['explorerPlayers'][url]['records']['singles']['observedHigh']['date']=='2026-01-05'
  assert saved['explorerAttempts']=={}
+ assert saved['playerProfileCoverage']['byRosterSource']['unclassified']['profiles']==1
+ assert saved['playerProfileCoverage']['byRosterSource']['careerOnly']['fields']['birthDate']['coveragePct'] is None
 print('Provider cooldown still permits verified local date enrichment without network calls')
 
 # Distinguish verified official first dates from an archive observation and avoid double counting.
