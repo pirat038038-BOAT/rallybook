@@ -404,6 +404,23 @@ def basketball_cooldown_catalogue(blocked,report,day,L):
  report['status']='league_catalogue_during_games_cooldown'
  return True
 
+def basketball_failed_games_catalogue(report,day,L,reason):
+ # Use the unused second slot only after an explicitly date/parameter
+ # scoped first request failure with confirmed free-plan quota. Account,
+ # plan, server, schema and unknown failures remain hard stops.
+ if reason!=GAMES_DATE_ERROR or report.get('mode')!='approved_supplement' or report.get('requests')!=1:return False
+ if report.get('quotaChecks')!=[{'endpoint':'/games','limit':'free_100','remaining':'valid'}]:return False
+ if type(report.get('remaining')) is not int or report['remaining']<=10:return False
+ failure=report.get('gamesDateFailure')
+ if not isinstance(failure,dict) or failure.get('reason')!=GAMES_DATE_ERROR or failure.get('date')!=report.get('targetDate'):return False
+ issue=report.get('gamesResponseIssue')
+ if issue not in ('provider_error_date','provider_error_timezone','provider_error_parameters'):return False
+ blocked=read_games_date_backoff(now())
+ if failure['date'] not in blocked or blocked[failure['date']].get('issue')!=issue:return False
+ if not basketball_cooldown_catalogue(blocked,report,day,L):return False
+ report['status']='league_catalogue_after_games_date_error'
+ return True
+
 def basketball_metadata(games,report,day,has_odds,L):
  order=basketball_metadata_order(now().astimezone(TZ).hour,has_odds)
  for kind in order:
@@ -473,7 +490,13 @@ def collect_import(sport,stamp):
    report.update(targetDate=target_date,upcomingCanonical=len(gap_weights),missingOrStaleMarketWeight=sum(gap_weights.values()))
   else:
    primary=M['read'](D/'sports-daily'/sport/(local+'.json.gz'),{'matches':[]})['matches']
-  games=fetch_basketball_games(target_date,report,day) if sport=='basketball' else fetch(sport,'/games',{'date':target_date,'timezone':'Asia/Bangkok'},report,day)
+  if sport=='basketball':
+   try:games=fetch_basketball_games(target_date,report,day)
+   except Stop as e:
+    L=runpy.run_path(str(ROOT/'scripts/api-basketball-league-capabilities.py'))
+    if basketball_failed_games_catalogue(report,day,L,str(e)):return report
+    raise
+  else:games=fetch(sport,'/games',{'date':target_date,'timezone':'Asia/Bangkok'},report,day)
   if sport=='basketball':
    B=runpy.run_path(str(ROOT/'scripts/api-basketball-source-board.py'))
    L=runpy.run_path(str(ROOT/'scripts/api-basketball-league-capabilities.py'))
