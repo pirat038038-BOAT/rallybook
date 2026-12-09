@@ -3322,6 +3322,23 @@ assert not bind_alias([row],{key:{**t,'rows':t['rows']+[team('30','Other Alpha',
 assert not bind_alias([row,{**row,'id':'espn-basketball-124'}],{key:t})
 assert not bind_alias([row],{key:{**t,'rows':[{**x,'checkedAt':'2026-11-01T00:00:00Z'} for x in t['rows']]}})
 print('PASS basketball official ESPN NCAA aliases, unique team ID, reversal, strict kickoff and scope; no fuzzy automatic matching')
+# European BCL review pair with exact participants and kickoff in two timezones.
+bcl={'id':'205584728','home':'Hapoel Holon','away':'Spartak Subotica','league':'Basketball Champions League','kickoff_utc':'2026-12-09T17:30:00Z'}
+fixture={'id':'betapilive-basketball-bcl-example','provider':'Betapilive','a':'Hapoel Holon','b':'Spartak Subotica','competition':'FIBA Champions League','gender':'men','start':'2026-12-10T00:30:00+07:00'}
+def resolve_bcl(rows,source=bcl,approvals=None):
+ return M['resolve_board']([source],rows,'basketball',approvals or {})[1:]
+links,reasons=resolve_bcl([fixture])
+assert links[bcl['id']]['id']==fixture['id'] and not reasons
+for patch in ({'competition':'FIBA Champions League Asia'},{'competition':'FIBA Europe Cup'},{'competition':'FIBA Champions League Women'},{'start':'2026-12-10T00:40:00+07:00'},{'sourceConflicts':True},{'kickoffConfirmed':False}):
+ assert not resolve_bcl([{**fixture,**patch}])[0],patch
+assert not resolve_bcl([fixture,dict(fixture,id='other')])[0]
+assert not resolve_bcl([fixture],{**bcl,'sourceConflicts':True})[0]
+assert not resolve_bcl([fixture],{**bcl,'kickoffConfirmed':False})[0]
+assert not resolve_bcl([fixture],{**bcl,'gender':'women'})[0]
+assert not resolve_bcl([fixture],approvals={bcl['id']:{'status':'invalid'}})[0]
+assert M['league_key']('FIBA Champions League','football')!='basketballchampionsleague'
+print('PASS basketball European BCL exact competition alias, timezone conversion, no ambiguous or contradicted fixture bindings')
+
 
 
 
