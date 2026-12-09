@@ -13,6 +13,14 @@ def timestamp(v):
         return t if t.utcoffset() is not None else None
     except (ValueError,TypeError,AttributeError):return None
 
+def valid_rows(doc,now):
+    """Keep malformed input from blocking recovery of unrelated fixtures."""
+    if not isinstance(now,dt.datetime) or now.utcoffset() is None or not isinstance(doc,dict):return []
+    if doc.get('sport','volleyball')!='volleyball':return []
+    rows=doc.get('matches')
+    if not isinstance(rows,list):return []
+    return [r for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str) and r['id'].strip() and r['id']==r['id'].strip()]
+
 def marker(v):
     if not isinstance(v,str):return None
     m=re.search(r'\((women|w|men|m)\)\s*$',v,re.I)
@@ -267,9 +275,9 @@ ISRAEL_ROUND10={
 }
 def recover_israel_round10(doc,now):
     day='2026-12-09'
-    if not isinstance(now,dt.datetime) or now.utcoffset() is None or now.astimezone(TZ).date().isoformat()<day or doc.get('sport')!='volleyball' or doc.get('date')!=day:return {}
-    rows=doc.get('matches',[])
-    ids=Counter(r.get('id') for r in rows)
+    rows=valid_rows(doc,now)
+    if not rows or now.astimezone(TZ).date().isoformat()<day or doc.get('sport')!='volleyball' or doc.get('date')!=day:return {}
+    ids=Counter(r['id'] for r in rows)
     counts=Counter()
     start=dt.datetime(2026,12,8,19,tzinfo=ZoneInfo('Asia/Jerusalem'))
     for r in rows:
@@ -294,12 +302,14 @@ def recover_israel_round10(doc,now):
         for k,v in values.items():
             if missing(r.get(k)):
                 r[k]=v;counts[k]+=1
-                if r.get('fieldEvidence') is None:r['fieldEvidence']={}
-                r['fieldEvidence'][k]=dict(proof)
+            if r.get('fieldEvidence') is None:r['fieldEvidence']={}
+            r['fieldEvidence'].setdefault(k,dict(proof))
     return dict(counts)
 
 def recover(doc,now):
-    counts=Counter(recover_cev_dec9(doc,now));counts.update(recover_israel_round10(doc,now));rows=doc['matches'];ids=Counter(r['id'] for r in rows)
+    rows=valid_rows(doc,now)
+    if not rows:return {}
+    counts=Counter(recover_cev_dec9(doc,now));counts.update(recover_israel_round10(doc,now));ids=Counter(r['id'] for r in rows)
     for r in rows:
         if ids[r['id']]!=1 or r.get('sourceConflicts'):continue
         if r.get('status')=='postponed':
@@ -310,7 +320,7 @@ def recover(doc,now):
         if r.get('kickoffConfirmed') is False or r.get('timeValid') is False:continue
         start=timestamp(r.get('start'))
         if not start or start.astimezone(TZ).date().isoformat()!=doc.get('date') or r.get('date')!=doc.get('date'):continue
-        if r.get('status') in ('postponed','cancelled','abandoned','walkover','unconfirmed'):continue
+        if r.get('status') not in ('scheduled','live','completed'):continue
         provider=r.get('provider');source=r.get('source');observed=timestamp(r.get('checkedAt'))
         if not isinstance(provider,str) or missing(provider) or not isinstance(source,str) or not source.startswith('https://') or not observed or observed>now:continue
         def fill(field,value,basis):
@@ -341,7 +351,7 @@ def recover(doc,now):
         league=r.get('competition')
         if ga and ga==gb and isinstance(league,str) and not missing(league):
             words=set(re.findall(r'\b(?:women|men|female|male|mixed)\b',league.casefold()))
-            if words<=({'women','female'} if ga=='women' else {'men','male'}):
+            if words<=({'women','female'} if ga=='women' else {'men','male'}) and not ('หญิง' in league and ga!='women') and not ('ชาย' in league and ga!='men') and 'ผสม' not in league:
                 fill('gender',ga,'both_explicit_source_team_gender_suffixes')
         if missing(r.get('gender')):
             reviewed=reviewed_league_gender(r,start) or reviewed_poland_gender(r,start) or reviewed_germany_gender(r,start) or reviewed_india_gender(r,start)
@@ -408,6 +418,18 @@ def self_test():
     for patch in ({'sourceConflicts':['disputed']},{'timeValid':False},{'date':'2026-12-09'},{'status':'postponed'},{'checkedAt':'2026-12-09T00:00:00Z'}):
         assert recover(doc([dict(row,**patch)]),now)=={}
     assert recover(doc([dict(row),dict(row)]),now)=={}
+    malformed=[None,{}, {'id':[]}, {'id':{}}, {'id':None}, {'id':' '}, {'id':42}]
+    clean=dict(row)
+    assert recover(doc(malformed+[clean]),now)=={'time':1,'gender':1}
+    assert recover(doc(malformed+[dict(row),dict(row)]),now)=={}
+    for invalid in (None,[],{}, {'matches':None}, {'matches':{}}, {'sport':'football','matches':[dict(row)]}):
+        assert recover(invalid,now)=={}
+    assert recover(doc([dict(row)]),now.replace(tzinfo=None))=={}
+    for status in ('unknown',None,'cancelled','abandoned','walkover','unconfirmed','not_started'):
+        assert recover(doc([dict(row,status=status)]),now)=={},status
+    for title in ('ลีกชาย','League Women ชาย','ลีกผสม ชาย','ลีกผสม'):
+        x=dict(row,competition=title)
+        assert recover(doc([x]),now)=={'time':1} and missing(x.get('gender')),title
     for patch in ({'b':'B (Men)'},{'competition':'League Men'},{'gender':'men'},{'b':'B'}):
         assert recover(doc([dict(row,**patch)]),now)=={'time':1}
     for ids in ((11,12),('11',12)):
@@ -480,6 +502,19 @@ def self_test():
     assert providers['Betapilive']['coveragePct']==0 and providers['Scores24']['coveragePct']==100
     assert providers['Betapilive']['columns']['drawsA']['coveragePct'] is None
     assert sum(p['applicableFields'] for p in providers.values())==summary['applicableFields']
+    # Regression: a bad retained row must not crash the exact Israel path.
+    later=dt.datetime(2026,12,9,10,tzinfo=dt.timezone.utc)
+    key,(a,b,aid,bid,slug)=next(iter(ISRAEL_ROUND10.items()))
+    israel=dict(id='betapilive-volleyball-'+key,a=a,b=b,aId=aid,bId=bid,provider='Betapilive',country='Israel',competition='Israel. Premier League',discipline='teams',countryBasis='league',date='2026-12-09',start='2026-12-09T00:00:00+07:00',checkedAt=later.isoformat(),status='scheduled',source='https://stats.betapilive.com/volleyball/match/'+slug+'-'+key)
+    batch={'sport':'volleyball','date':'2026-12-09','matches':malformed+[israel]}
+    assert recover_israel_round10(batch,later)=={'gender':1,'round':1}
+    assert recover_israel_round10(batch,later)=={}
+    agreeing=dict(israel,fieldEvidence={'gender':{'provider':'independent'}})
+    assert recover_israel_round10(dict(batch,matches=[agreeing]),later)=={}
+    assert agreeing['fieldEvidence']['gender']=={'provider':'independent'}
+    assert agreeing['fieldEvidence']['round']['provider']=='Israel Volleyball Association'
+    assert recover_israel_round10(dict(batch,matches=[agreeing]),later)=={}
+    assert recover_israel_round10({'sport':'volleyball','date':'2026-12-09','matches':None},later)=={}
     print('PASS exact metadata recovery and applicable-column coverage by primary provider')
 
 if __name__=='__main__':self_test()
