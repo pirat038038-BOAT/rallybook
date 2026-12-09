@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'scripts/badminton-parse-retained-fields.py'
+      - 'scripts/badminton-parse-retention-store.py'
       - 'scripts/badminton-parse-match-staging.py'
       - 'scripts/badminton-parse-game-score.py'
       - '.github/workflows/badminton-parse-retained-fields-check.yml'
@@ -18,3 +19,4 @@ jobs:
         with:
           python-version: '3.12'
       - run: python3 scripts/badminton-parse-retained-fields.py --self-test
+      - run: python3 scripts/badminton-parse-retention-store.py --self-test
