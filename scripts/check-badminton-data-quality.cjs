@@ -145,3 +145,13 @@ assert(Q.crossDateReviewHtml({...cross,automaticCorrections:1},crossNow).include
 assert(Q.crossDateReviewHtml(cross,crossNow-120000).includes('ยังไม่มีรายงาน'));
 assert(Q.crossDateReviewHtml({...cross,groupsByProvider:{'<unsafe>':16}},crossNow).includes('&lt;unsafe&gt;'));
 console.log('PASS: cross-date monitor scope, stale, partial/invalid archive, aggregate consistency and escaping');
+
+const trend1={...cross,checkedAt:'2026-12-09T02:33:00Z'};
+const trend2={...cross,checkedAt:'2026-12-09T03:33:00Z',crossDateSourceIdGroups:15,cancellationScopeGroups:15,affectedStoredRows:30};
+const crossTrend=Q.crossDateTrendHtml([trend1,trend2],crossNow);
+assert(crossTrend.includes('ผลตรวจจริง 2 รอบ')&&crossTrend.includes('-1 กลุ่ม')&&crossTrend.includes('การลดลงไม่ใช่หลักฐาน'));
+assert(Q.crossDateTrendHtml([trend2,{...trend2,checkedAt:'2026-12-09T03:34:00Z'}],crossNow).includes('ผลตรวจจริง 1 รอบ'));
+assert(Q.crossDateTrendHtml([{...trend1,status:'partial_archive'},{...trend2,affectedStoredRows:999}],crossNow).includes('ยังไม่มีประวัติ'));
+assert(Q.crossDateTrendHtml([{...trend2,checkedAt:'2026-12-09T04:33:00Z'}],crossNow).includes('ยังไม่มีประวัติ'));
+assert(Q.crossDateTrendHtml([trend1],crossNow+8*86400000).includes('ยังไม่มีประวัติ'));
+console.log('PASS: cross-date trend observed samples, deduplication, future/stale/partial rejection and rolling-window caveat');
