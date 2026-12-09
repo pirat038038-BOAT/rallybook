@@ -35,17 +35,39 @@ def start_evidence(value,target):
         return ('aware_in_requested_day' if target is not None and utcday==target else 'aware_outside_requested_day' if target is not None else 'aware_unscoped'),stamp.astimezone(ICT).date()
     except (ValueError,OverflowError):return 'missing_or_invalid',None
 
+def participant_evidence(row):
+    category=row.get('discipline')
+    if not isinstance(category,str) or category not in CATEGORIES:return 'unknown_discipline',False,False
+    size=1 if category in ('MS','WS') else 2
+    groups=[]
+    for k in ('side1','side2'):
+        side=row.get(k)
+        players=side.get('players') if isinstance(side,dict) else None
+        if not isinstance(players,list) or len(players)!=size:return 'side_count_or_shape',False,False
+        groups.append(players)
+    ids=[];named=True
+    for p in groups[0]+groups[1]:
+        ident=p.get('id') if isinstance(p,dict) else p
+        if isinstance(ident,str) and re.fullmatch(r'pl_[A-Za-z0-9_-]{1,80}',ident):ids.append(ident)
+        name=p.get('name') if isinstance(p,dict) else p
+        if not isinstance(name,str) or not 3<=len(name.strip())<=100 or not any(c.isalpha() for c in name) or re.match(r'(?:pl_|ev_|tr_)',name,re.I) or name.strip().casefold() in ('unknown','bye','tbd','tba','not available','n/a','null','none') or any(c in name for c in '/\\<>'):
+            named=False
+    if len(set(ids))!=len(ids):return 'repeated_or_overlapping_provider_ids',False,False
+    if len(ids)==2*size:return 'complete_provider_id_candidates',True,named
+    return 'missing_provider_id_candidates',False,named
+
 def inspect(payload,target=None):
     if not isinstance(payload,dict) or 'error' in payload or not isinstance(payload.get('data'),list) or not isinstance(payload.get('meta'),dict):
         raise ValueError('invalid_envelope')
     rows=payload['data']
     meta=payload['meta']
     ids=collections.Counter(r.get('id') for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str))
-    counts=dict.fromkeys(('eventId','tournament','discipline','start','side1','side2','round','duration','completeGameSeries','winnerConsistent','setsConsistent'),0)
+    counts=dict.fromkeys(('eventId','tournament','discipline','start','side1','side2','round','duration','completeGameSeries','winnerConsistent','setsConsistent','participantIdCandidates','participantNameCandidates','individualFinished','completeResultEvidence'),0)
     groups=dict.fromkeys((*CATEGORIES,'unknown'),0)
     rejected=0
     date_counts=dict.fromkeys(('date_only_in_requested_day','date_only_unverified','timezone_missing','missing_or_invalid','aware_in_requested_day','aware_outside_requested_day','aware_unscoped'),0)
     thai_days={}
+    participant_counts=dict.fromkeys(('unknown_discipline','side_count_or_shape','repeated_or_overlapping_provider_ids','complete_provider_id_candidates','missing_provider_id_candidates'),0)
     for r in rows:
         if not isinstance(r,dict) or not isinstance(r.get('id'),str) or not re.fullmatch(r'ev_[A-Za-z0-9_-]{1,100}',r['id']) or ids[r['id']]!=1:
             rejected+=1
@@ -65,6 +87,12 @@ def inspect(payload,target=None):
         for side in ('side1','side2'):
             value=r.get(side)
             counts[side]+=int(isinstance(value,dict) and isinstance(value.get('players'),list) and bool(value['players']))
+        reason,ids_present,names_present=participant_evidence(r)
+        participant_counts[reason]+=1
+        counts['participantIdCandidates']+=int(ids_present)
+        counts['participantNameCandidates']+=int(names_present)
+        individual_finished=r.get('status')=='finished' and r.get('team_event') is False
+        counts['individualFinished']+=int(individual_finished)
         counts['round']+=int(isinstance(r.get('round'),str) and bool(r['round'].strip()))
         duration=r.get('duration_min')
         counts['duration']+=int(type(duration) is int and duration>=0)
@@ -79,16 +107,19 @@ def inspect(payload,target=None):
             continue
         counts['completeGameSeries']+=1
         winner=r.get('winner')
-        counts['winnerConsistent']+=int(type(winner) is int and winner==wins.index(2)+1)
+        winner_ok=type(winner) is int and winner==wins.index(2)+1
+        counts['winnerConsistent']+=int(winner_ok)
         sets=r.get('sets')
-        counts['setsConsistent']+=int(isinstance(sets,list) and len(sets)==2 and all(type(v) is int for v in sets) and sets==wins)
+        sets_ok=isinstance(sets,list) and len(sets)==2 and all(type(v) is int for v in sets) and sets==wins
+        counts['setsConsistent']+=int(sets_ok)
+        counts['completeResultEvidence']+=int(individual_finished and ids_present and winner_ok and sets_ok and evidence=='aware_in_requested_day')
     n=counts['eventId']
     total=meta.get('total')
     page_complete=(type(meta.get('count')) is int and meta['count']==len(rows) and type(total) is int and total==len(rows)
                    and meta.get('next_cursor') is None and type(meta.get('total_pages')) is int and meta['total_pages'] in (0,1)
                    and meta.get('page')==1)
     return dict(receivedRows=len(rows),uniqueEventRows=n,rejectedRows=rejected,disciplineCounts=groups,
-                responsePageComplete=page_complete,startDateEvidence=date_counts,bangkokDateCountsForRequestedUTCDate=thai_days,requestedUTCDateVerified=bool(n and target is not None and date_counts['aware_in_requested_day']==n),reportedTotal=total if type(total) is int and total>=0 else None,
+                responsePageComplete=page_complete,participantEvidence=participant_counts,startDateEvidence=date_counts,bangkokDateCountsForRequestedUTCDate=thai_days,requestedUTCDateVerified=bool(n and target is not None and date_counts['aware_in_requested_day']==n),reportedTotal=total if type(total) is int and total>=0 else None,
                 fields={k:dict(present=v,eligible=n,coveragePct=round(100*v/n,2) if n else None) for k,v in counts.items()},
                 worldwideCoveragePct=None,fixtureBindingVerified=False,publicationEnabled=False)
 
@@ -147,6 +178,18 @@ def self_test():
     assert not evidence['requestedUTCDateVerified']
     assert r['diagnostic']['requestedUTCDateVerified']
     assert sum(evidence['startDateEvidence'].values())==evidence['uniqueEventRows']
+    complete=dict(row,status='finished',team_event=False,side1={'players':[{'id':'pl_a','name':'Synthetic A'}]},side2={'players':[{'id':'pl_b','name':'Synthetic B'}]})
+    report=inspect(dict(data,data=[complete]),target)
+    assert report['fields']['participantIdCandidates']['present']==1 and report['fields']['completeResultEvidence']['present']==1
+    assert participant_evidence(row)==('missing_provider_id_candidates',False,True)
+    assert participant_evidence(dict(complete,side2=complete['side1']))[0]=='repeated_or_overlapping_provider_ids'
+    assert participant_evidence(dict(complete,discipline='MD'))[0]=='side_count_or_shape'
+    assert participant_evidence(dict(complete,discipline=[]))[0]=='unknown_discipline'
+    doubles=dict(complete,discipline='XD',side1={'players':['pl_a','pl_b']},side2={'players':['pl_c','pl_d']})
+    assert participant_evidence(doubles)==('complete_provider_id_candidates',True,False)
+    assert inspect(dict(data,data=[dict(complete,team_event=True)]),target)['fields']['completeResultEvidence']['present']==0
+    assert sum(report['participantEvidence'].values())==report['uniqueEventRows']
+    assert 'pl_a' not in json.dumps(report) and not report['fixtureBindingVerified']
     print('PASS: free endpoint, one request, validated aggregate score evidence, no private data output')
 
 def main():
