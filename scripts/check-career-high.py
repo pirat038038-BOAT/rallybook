@@ -42,3 +42,29 @@ assert report['women']['missingBothRanks']==1 and report['women']['attemptedProf
 assert report['unconfirmed']['eligibleProfiles']==1
 assert E['validated_record']({**result,'records':{'singles':{'rank':True},'doubles':{'rank':0}}},p,'men',url)=={}
 print('Verified all-roster coverage and rejection of invalid retained records passed')
+
+# Date evidence is an observed archived date, not a first career achievement.
+import tempfile,gzip,datetime as dt
+with tempfile.TemporaryDirectory() as folder:
+ folder=pathlib.Path(folder)
+ candidates={url:(p,'men')}
+ records={url:result}
+ def publication(day,rank,kind='singles',complete=True,name=p['name']):
+  players={'https://www.tennisexplorer.com/player/sample-'+str(i)+'/':{'rank':i+1,'name':'Sample '+str(i)} for i in range(100)}
+  players[url]={'rank':rank,'name':name}
+  pub={'date':day,'gender':'men','discipline':kind,'complete':complete,'source':'https://www.tennisexplorer.com/ranking/atp-men/?date='+day+'&t='+kind,'players':players}
+  (folder/(day+'-men-'+kind+'.json.gz')).write_bytes(gzip.compress(json.dumps(pub).encode()))
+ publication('2026-01-05',194)
+ publication('2026-02-02',194)
+ publication('2025-12-01',194,complete=False)
+ publication('2025-11-03',194,name='Different Name')
+ publication('2026-03-02',1,'doubles')
+ publication('2027-01-04',194)
+ assert E['apply_observed_dates'](candidates,records,folder,dt.date(2026,12,9))==2
+ assert result['records']['singles']['observedHigh']['date']=='2026-01-05'
+ assert result['records']['singles']['date'] is None
+ assert result['records']['doubles']['observedHigh']['date']=='2026-03-02'
+ publication('2026-04-06',100)
+ assert E['apply_observed_dates'](candidates,records,folder,dt.date(2026,12,9))==1
+ assert 'observedHigh' not in result['records']['singles']
+print('Archived career-high date observations: exact match, earliest retained, partial/future exclusion, conflicting better rank exclusion passed')
