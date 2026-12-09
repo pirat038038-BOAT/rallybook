@@ -26,8 +26,11 @@ def named_book(value):
         '', '_', '—', 'unknown', 'n/a', 'not_disclosed', 'none', 'null', 'tbd',
         'undefined', 'ไม่ระบุ_bookmaker', 'ไม่ระบุ', 'ไม่มีข้อมูล')
 
+def valid_team_id(v):
+    return (type(v) is int and v>0) or (isinstance(v,str) and v.strip()==v and present(v) and v not in ('0','-1','-2'))
+
 def fresh_pair(row, now):
-    if row.get('sourceConflicts'):return False
+    if row.get('sourceConflicts') or row.get('kickoffConfirmed') is False or row.get('timeValid') is False:return False
     try:start=datetime.fromisoformat(row['start'].replace('Z','+00:00'))
     except (KeyError,TypeError,ValueError,AttributeError):return False
     if not start.tzinfo:return False
@@ -36,7 +39,10 @@ def fresh_pair(row, now):
     if q.get('market') not in (None,'match_winner') or q.get('period') not in (None,'match','match-inplay') or q.get('bookmakerStatus')=='not_disclosed':return False
     if 'rowBinding' in q:
         binding=q['rowBinding'];keys={'id','aId','bId','start'}
-        if not isinstance(binding,dict) or set(binding) not in (keys,keys|{'provider'}) or any(not isinstance(row.get(k),str) or not row[k].strip() or row[k]!=v for k,v in binding.items()):return False
+        if not isinstance(binding,dict) or set(binding) not in (keys,keys|{'provider'}):return False
+        if any(type(row.get(k)) is not type(v) or row.get(k)!=v for k,v in binding.items()):return False
+        if not all(valid_team_id(row.get(k)) for k in ('aId','bId')) or str(row['aId'])==str(row['bId']):return False
+        if not all(present(row.get(k)) for k in binding if k not in ('aId','bId')):return False
     sides=q.get('sides')
     if not isinstance(sides,list) or len(prices)!=2 or not all(numeric(v) and 1<v<100000 for v in prices) or len(sides)!=2 or not all(isinstance(s,dict) for s in sides):return False
     book=sides[0].get('bookmaker')
@@ -73,7 +79,7 @@ def kickoff_fields(row):
     except (ValueError,TypeError):valid_date=False
     time=row.get("time")
     valid_time=isinstance(time,str) and re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d",time.strip()) is not None
-    if row.get("sourceConflicts") or row.get("timeValid") is False:valid_time=False
+    if row.get("sourceConflicts") or row.get("timeValid") is False or row.get("kickoffConfirmed") is False:valid_time=False
     try:
         start=datetime.fromisoformat(row["start"].replace("Z","+00:00"))
         if not start.tzinfo:valid_time=False
@@ -104,7 +110,7 @@ def audit(doc,form_doc,now=None):
         forms=form_doc.get("matches")
         f=forms.get(row["id"]) if isinstance(forms,dict) else None
         ids=[row.get("aId"),row.get("bId")]
-        valid_ids=all(isinstance(v,(str,int)) and not isinstance(v,bool) and str(v).strip().lower() not in ("","0","-1","-2","none","null","undefined") for v in ids) and str(ids[0])!=str(ids[1])
+        valid_ids=all(valid_team_id(v) for v in ids) and str(ids[0])!=str(ids[1])
         if not isinstance(f,dict) or not valid_ids or not row.get("start") or f.get("start")!=row.get("start") or f.get("ids")!=ids or row.get("sourceConflicts"): f={}
         def mark(k,available,applicable=True):
             state="notApplicable" if not applicable else "available" if available else "missing"
@@ -155,7 +161,7 @@ def audit(doc,form_doc,now=None):
                     parts_known=(pairs[-1][0]>pairs[-1][1])==(int(score[0])>int(score[1]))
         mark("periodScores",not row.get("sourceConflicts") and parts_known,row.get("status") in ("live","completed"))
         for i,side in enumerate(("A","B")):
-            s=side_value(row.get("standings"),i,dict)
+            s=side_value(row.get("standings"),i,dict) if valid_ids and not row.get("sourceConflicts") else {}
             p=side_value(f.get("previous"),i,dict)
             rec=side_value(f.get("records"),i,list)
             views=s.get("views")
