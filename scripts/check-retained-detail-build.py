@@ -99,6 +99,15 @@ def main():
     assert plan['selected']==(plan['eligibleDates'][0] if plan['eligibleDates'] else None)
     assert plan['maxProviderRequests']==4 and plan['publicationEnabled'] is False
     print('BADMINTON_TARGETED_HISTORY_PLAN '+json.dumps(plan,sort_keys=True),flush=True)
+    planner=runpy.run_path(str(ROOT/'scripts/badminton-targeted-history-probe.py'))['plan']
+    now=dt.datetime.now(ZoneInfo('Asia/Bangkok'))
+    initial=planner(quality,now)
+    if initial['selected']:
+        retry=planner(quality,now,{initial['selected']['date']:now.isoformat()})
+        assert retry['cooldownDates'][0]['date']==initial['selected']['date']
+        assert retry['dueDates']==initial['eligibleDates'][1:]
+        assert retry['selected']==(initial['eligibleDates'][1] if len(initial['eligibleDates'])>1 else None)
+        print('BADMINTON_TARGETED_RETRY_ROTATION '+json.dumps({'scope':'offline_retry_simulation','initialDate':initial['selected']['date'],'nextSelected':retry['selected'],'cooldownDates':retry['cooldownDates'],'requestsAttempted':0},sort_keys=True),flush=True)
     assert preview_counts['eligible']<=recovery['reasons'].get('same_day_consistent_final_candidate',0)
     for row in previews:
         p=row['resultReviewPreview']
