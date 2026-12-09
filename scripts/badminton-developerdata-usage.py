@@ -1,5 +1,5 @@
 """One non-metered entitlement check for the newly configured DeveloperData key."""
-import argparse,datetime as dt,hmac,json,os,urllib.request,urllib.error
+import argparse,datetime as dt,hmac,json,os,re,urllib.request,urllib.error
 URL='https://api.badmintonapi.com/v1/usage'
 CAP=65536
 KEY='DEVELOPERDATA_BADMINTON_API_KEY'
@@ -22,15 +22,19 @@ def parse(payload):
                 remaining=safe_counts('remaining',('minute','day','daily','per_minute','per_day','today')),
                 calls=safe_counts('calls',('today','month','day','this_month')),
                 status='entitlement_observed' if plan else 'response_schema_unconfirmed')
-def probe(env=None,opener=None):
+def valid_provider_key(key):
+    return bool(re.fullmatch(r'bda_live_[A-Za-z0-9]{40}',key))
+def probe(env=None,opener=None,*,existing=False):
     env=os.environ if env is None else env
     key=env.get(KEY,'').strip();old=env.get(OLD,'').strip()
     r=dict(checkedAt=dt.datetime.now(dt.timezone.utc).isoformat(),provider='BadmintonAPI / DeveloperData',
            configured=bool(key),existingKeyConfigured=bool(old),
            sameCredential=hmac.compare_digest(key.encode(),old.encode()) if key and old else None,
            requestsAttempted=0,productionKeyChanged=False,publicationEnabled=False)
+    r.update(newKeyFormatMatches=valid_provider_key(key),existingKeyFormatMatches=valid_provider_key(old),checkedCredential='existing' if existing else 'new')
+    key=old if existing else key
     if not key:return dict(r,status='not_configured')
-    if len(key)>512 or any(ord(c)<33 or ord(c)>126 for c in key):return dict(r,status='invalid_credential_format')
+    if not valid_provider_key(key):return dict(r,status='provider_credential_format_unconfirmed')
     r['requestsAttempted']=1
     try:
         req=urllib.request.Request(URL,headers={'Authorization':'Bearer '+key,'Accept':'application/json'})
@@ -49,11 +53,14 @@ def self_test():
     assert parse({'data':{'plan':'secret-string','limits':{'day':True}}})['plan'] is None
     assert probe({})['requestsAttempted']==0
     assert probe({KEY:'invalid key'})['requestsAttempted']==0
+    assert probe({KEY:'unrelated-token'})['status']=='provider_credential_format_unconfirmed'
+    assert valid_provider_key('bda_live_'+'a'*40) and not valid_provider_key('bda_live_'+'a'*39)
+    assert probe({KEY:'bda_live_'+'a'*40},existing=True)['status']=='not_configured'
     print('PASS: entitlement allowlist, missing credential, safe aggregate output and no key disclosure')
 if __name__=='__main__':
     p=argparse.ArgumentParser();g=p.add_mutually_exclusive_group(required=True)
-    g.add_argument('--self-test',action='store_true');g.add_argument('--live',action='store_true')
+    g.add_argument('--self-test',action='store_true');g.add_argument('--live',action='store_true');g.add_argument('--live-existing',action='store_true')
     a=p.parse_args()
     if a.self_test:self_test()
     else:
-        r=probe();print(json.dumps(r,sort_keys=True));raise SystemExit(0 if r['status']=='entitlement_observed' else 1)
+        r=probe(existing=a.live_existing);print(json.dumps(r,sort_keys=True));raise SystemExit(0 if r['status']=='entitlement_observed' else 1)
