@@ -9,11 +9,12 @@ P = runpy.run_path(str(ROOT/'scripts/football-v102-recovery-preview.py'))
 R = P['R']
 
 def apply(rows, day, now):
-    preview = P['preview'](rows, day, now)
     counts = collections.Counter(r['id'] for r in rows if isinstance(r,dict)
         and isinstance(r.get('id'),str))
     by_id = {r['id']:r for r in rows if isinstance(r,dict)
         and isinstance(r.get('id'),str) and counts[r['id']]==1}
+    safe = [r for r in by_id.values() if 'fieldEvidence' not in r or isinstance(r['fieldEvidence'],dict)]
+    preview = P['preview'](safe, day, now)
     applied = collections.Counter()
     for change in preview['changes']:
         row = by_id.get(change['matchId'])
