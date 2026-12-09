@@ -637,6 +637,27 @@ for patch in ({'checkedAt':'2026-11-29T11:59:00Z'},{'stage':'live'},{'stage':Non
  assert bridge_run(basketball_pair(**patch),sport='basketball')[0]['updated']==0
 assert bridge_run(retained[:1],sport='basketball')[0]['updated']==0
 assert bridge_run(basketball_pair(checkedAt='2026-11-30T11:45:00Z'),sport='basketball')[0]['completeRecentAfter']==1
+# Fill the missing side of an older pair only if the known leg and all
+# observation identifiers agree. Never use a different book or timestamp.
+import copy
+partial={**bridge_fixture(),'prices':[2.1,None],'priceInfo':{**copy.deepcopy(bbrow['priceInfo']),'sides':[{'price':2.1,'bookmaker':'Book'},None]}}
+original=copy.deepcopy(partial)
+stats,filled=bridge_run(retained,copy.deepcopy(partial),'basketball')
+assert stats['retainedPartialPairsCompleted']==1 and stats['completeRecentAfter']==0
+assert filled['prices']==[2.1,3.0] and filled['priceInfo']['checkedAt']==partial['priceInfo']['checkedAt']
+assert bridge_run(retained,filled,'basketball')[0]['updated']==0
+for patch in ({'provider':'MoviOdds'},{'sourceMatchId':'102'},{'checkedAt':'2026-11-30T09:01:00Z'},{'identityVerified':False},{'conflict':True},{'sides':[{'price':2.1,'bookmaker':'Other'},None]},{'stage':'live'},{'rowBinding':{'id':'wrong'}}):
+ candidate={**copy.deepcopy(partial),'priceInfo':{**copy.deepcopy(partial['priceInfo']),**patch}}
+ before=copy.deepcopy(candidate)
+ assert bridge_run(retained,candidate,'basketball')[0]['updated']==0,patch
+ assert candidate==before
+for bad in (basketball_pair(bookmaker='Other'),basketball_pair(checkedAt='2026-11-30T09:05:00Z'),[dict(retained[0],price=2.2),retained[1]]):
+ candidate=copy.deepcopy(partial)
+ assert bridge_run(bad,candidate,'basketball')[0]['updated']==0
+ assert candidate==original
+# A newer incompatible stale candidate must not hide a matching older pair.
+stats,filled=bridge_run(retained+basketball_pair(checkedAt='2026-11-30T09:05:00Z'),copy.deepcopy(partial),'basketball')
+assert stats['retainedPartialPairsCompleted']==1 and filled['priceInfo']['checkedAt']==partial['priceInfo']['checkedAt']
 print('PASS basketball missing-only retained pre-match pairs, original timestamps, unchanged fresh coverage and terminal guards')
 
 assert row['priceCheck']['status']=='ok'
