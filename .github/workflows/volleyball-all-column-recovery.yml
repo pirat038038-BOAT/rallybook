@@ -92,6 +92,19 @@ jobs:
               bad=dict(row,**patch);before=copy.deepcopy(bad)
               assert recover(doc([bad]),now)=={} and bad==before,patch
           assert recover(doc([row,copy.deepcopy(row)]),now)=={}
+          agreeing=dict(row,gender='men',round=f['round'])
+          assert recover(doc([agreeing]),now)=={}
+          assert set(agreeing['fieldEvidence'])=={'gender','round'}
+          assert recover(doc([agreeing]),now)=={}
+          independent={'provider':'independent_verified_source'}
+          agreeing=dict(row,gender='men',round=f['round'],fieldEvidence={'gender':independent})
+          assert recover(doc([agreeing]),now)=={}
+          assert agreeing['fieldEvidence']['gender']==independent
+          assert agreeing['fieldEvidence']['round']['provider']=='CEV'
+          clean=copy.deepcopy(row)
+          assert recover(doc([None,{}, {'id':[]},clean]),now)=={'gender':1,'round':1}
+          assert recover(doc([row]),now.replace(tzinfo=None))=={}
+          assert recover({'sport':'volleyball','date':day,'matches':None},now)=={}
           bad_manifest=copy.deepcopy(manifest)
           bad_manifest['fixtures'].append(copy.deepcopy(f))
           assert recover(doc([copy.deepcopy(row)]),now,bad_manifest)=={}
