@@ -132,3 +132,16 @@ assert(!Q.calendarAuditHtml({...edition,editionYearConflict:0,editionEvidenceRev
 console.log('PASS: edition evidence dashboard, count consistency, safe review links and zero denominators');
 
 assert(!Q.calendarAuditHtml({...edition,editionEvidenceReview:{...officialEvidence,examples:[{...officialEvidence.examples[0],date:'invalid-date'}]}}).includes('id=bwf-test'));
+
+const cross={schema:1,status:'observed',scope:'stored_cross_date_source_id_review_only',checkedAt:'2026-12-09T03:33:00Z',asOf:'2026-12-09',requestedDays:7,observedDays:7,missingDates:[],storedRows:430,crossDateSourceIdGroups:16,affectedStoredRows:32,groupsWithCompletedRow:0,cancellationScopeGroups:16,groupsByProvider:{Scores24:16},affectedRowsByDate:{'2026-12-08':16,'2026-12-09':16},affectedStatusByDate:{'2026-12-08':{scheduled:16},'2026-12-09':{cancelled:16}},reviewActionCounts:{hold_status_review:16},cancellationEvidenceCounts:{cancellation_observed_after_schedule:16},automaticCorrections:0,requestsAttempted:0};
+const crossNow=Date.parse('2026-12-09T03:34:00Z');
+const crossHtml=Q.crossDateReviewHtml(cross,crossNow);
+assert(crossHtml.includes('16 กลุ่ม')&&crossHtml.includes('7.44% (32/430)')&&crossHtml.includes('พบข้อมูลยกเลิกหลังข้อมูลโปรแกรม'));
+assert(Q.crossDateReviewHtml(cross,crossNow+7200000).includes('รายงานเกิน 1 ชั่วโมง'));
+assert(Q.crossDateReviewHtml({...cross,status:'partial_archive',observedDays:6,missingDates:['2026-12-03']},crossNow).includes('ขาดไฟล์ 2026-12-03'));
+assert(Q.crossDateReviewHtml({...cross,status:'archive_unavailable_or_invalid'},crossNow).includes('อ่านคลังข้อมูลข้ามวันไม่สำเร็จ'));
+assert(Q.crossDateReviewHtml({...cross,affectedStoredRows:33},crossNow).includes('ยังไม่มีรายงาน'));
+assert(Q.crossDateReviewHtml({...cross,automaticCorrections:1},crossNow).includes('ยังไม่มีรายงาน'));
+assert(Q.crossDateReviewHtml(cross,crossNow-120000).includes('ยังไม่มีรายงาน'));
+assert(Q.crossDateReviewHtml({...cross,groupsByProvider:{'<unsafe>':16}},crossNow).includes('&lt;unsafe&gt;'));
+console.log('PASS: cross-date monitor scope, stale, partial/invalid archive, aggregate consistency and escaping');
