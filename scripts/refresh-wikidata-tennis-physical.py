@@ -123,7 +123,7 @@ def select_jobs(candidates,state,now,today):
         u,p,t=job;rank=p.get('rank')
         # Never let a previously attempted profile jump ahead of an unattempted one.
         missing=sum(k in ('heightCm','weightKg','hand','country') for k in gaps.get(u,[]))
-        return (u in attempts,-missing,attempts.get(u,0),rank if type(rank) is int and rank>0 else 99999,u)
+        return (u in attempts,attempts.get(u,0),-missing,rank if type(rank) is int and rank>0 else 99999,u)
     return sorted(groups['men'],key=priority)[:15]+sorted(groups['women'],key=priority)[:15]
 
 def main():
