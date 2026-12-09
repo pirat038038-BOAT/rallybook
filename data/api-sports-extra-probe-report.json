@@ -1,8 +1,8 @@
 {
   "sports": {
     "basketball": {
-      "attemptedAt": "2026-12-09T05:14:15.264038+00:00",
-      "reservedHour": "2026-12-09T05",
+      "attemptedAt": "2026-12-09T06:17:52.084627+00:00",
+      "reservedHour": "2026-12-09T06",
       "requests": 1,
       "reserved": 2,
       "mode": "approved_supplement",
@@ -53,6 +53,7 @@
           }
         }
       },
+      "marketPriorityPolicy": "winner_pair_weight_4_secondary_weight_1_deadline_bonus_1h_4_3h_2",
       "basketballInputHealth": {
         "2026-12-09": {
           "canonical": "ok",
@@ -64,15 +65,15 @@
         }
       },
       "gamesDateBackoff": {
-        "2026-12-10": {
+        "2026-12-09": {
           "reason": "provider_error_or_invalid_schema",
-          "checkedAt": "2026-12-09T03:03:05.278538+00:00",
+          "checkedAt": "2026-12-09T05:14:17.591929+00:00",
           "issue": "provider_error_multiple_or_unknown"
         }
       },
-      "targetDate": "2026-12-09",
-      "upcomingCanonical": 16,
-      "missingOrStaleMarketWeight": 120,
+      "targetDate": "2026-12-10",
+      "upcomingCanonical": 130,
+      "missingOrStaleMarketWeight": 1490,
       "quotaChecks": [
         {
           "endpoint": "/games",
@@ -83,9 +84,9 @@
       "remaining": 99,
       "gamesResponseIssue": "provider_error_multiple_or_unknown",
       "gamesDateFailure": {
-        "date": "2026-12-09",
+        "date": "2026-12-10",
         "reason": "provider_error_or_invalid_schema",
-        "until": "2026-12-09T08:14:17.591929+00:00"
+        "until": "2026-12-09T09:17:53.799285+00:00"
       },
       "reason": "provider_error_or_invalid_schema"
     }
