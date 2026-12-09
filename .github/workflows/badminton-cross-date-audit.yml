@@ -30,6 +30,11 @@ jobs:
           assert sum(r['groupsByProvider'].values())==r['crossDateSourceIdGroups']
           assert sum(r['affectedRowsByDate'].values())==r['affectedStoredRows']
           assert sum(r['reviewReasonCounts'].values())==r['crossDateSourceIdGroups']
+          assert sum(r['reviewActionCounts'].values())==r['crossDateSourceIdGroups']
+          assert sum(r['groupStatusPatterns'].values())==r['crossDateSourceIdGroups']
+          for day,n in r['affectedRowsByDate'].items():
+              assert sum(r['affectedStatusByDate'][day].values())==n
+              assert sum(r['affectedSourceStatusByDate'][day].values())==n
           for p, reasons in r['reviewReasonsByProvider'].items():
               assert sum(reasons.values())==r['groupsByProvider'][p]
           for reason,n in r['reviewReasonCounts'].items():
@@ -39,5 +44,9 @@ jobs:
               f.write('Stored rows: '+str(r['storedRows'])+'; cross-date groups: '+str(r['crossDateSourceIdGroups'])+'; affected rows: '+str(r['affectedStoredRows'])+'\n\n')
               for reason,n in sorted(r['reviewReasonCounts'].items(),key=lambda x:(-x[1],x[0])):
                   f.write('- '+reason+': '+str(n)+'\n')
+              for action,n in sorted(r['reviewActionCounts'].items()):
+                  f.write('- Action: '+action+': '+str(n)+'\n')
+              for day,counts in sorted(r['affectedStatusByDate'].items()):
+                  f.write('- '+day+': '+str(counts)+'\n')
               f.write('\nReview candidates only. No automatic corrections, no provider calls.\n')
           PY
