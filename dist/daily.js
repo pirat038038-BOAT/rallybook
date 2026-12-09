@@ -730,14 +730,22 @@ function levelTournamentLevelHistoryDay(date,level,rows,state='loaded'){
  return levelTournamentCountryHistoryDay(date,null,level,rows,state);
 }
 function levelTournamentHistoryDay(date,edition,rows,state='loaded'){
- if(state!=='loaded')return {date,state,matches:null,priced:null,coverage:null};
- const seen=new Set();let matches=0,priced=0;
+ if(state!=='loaded')return {date,state,matches:null,priced:null,coverage:null,partial:null,noPrice:null,conflicts:0};
+ const byId=new Map();let matches=0,priced=0,partial=0,noPrice=0,conflicts=0;
+ const pair=r=>Array.isArray(r.prices)&&r.prices.length===2?r.prices.map(v=>typeof v==='number'&&Number.isFinite(v)&&v>1?v:null):[null,null];
+ const signature=r=>JSON.stringify([levelTournamentHistoryEdition(r.event),r.a?.url||r.a?.name||'',r.b?.url||r.b?.name||'',r.discipline||'',r.time||'',pair(r)]);
  for(const r of rows){
-  if(r.date!==date||levelTournamentHistoryEdition(r.event)!==edition||!r.id||seen.has(r.id))continue;
-  seen.add(r.id);matches++;
-  if(Array.isArray(r.prices)&&r.prices.length===2&&r.prices.every(v=>typeof v==='number'&&Number.isFinite(v)&&v>1))priced++;
+  if(r.date!==date||typeof r.id!=='string'||!/^te-\d+$/.test(r.id)||r.supplemental)continue;
+  if(!byId.has(r.id))byId.set(r.id,[]);
+  byId.get(r.id).push(r);
  }
- return {date,state,matches,priced,coverage:matches?100*priced/matches:null};
+ for(const items of byId.values()){
+  if(!edition||!items.some(r=>levelTournamentHistoryEdition(r.event)===edition))continue;
+  if(new Set(items.map(signature)).size!==1){conflicts++;continue}
+  matches++;const n=pair(items[0]).filter(v=>v!==null).length;
+  if(n===2)priced++;else if(n===1)partial++;else noPrice++;
+ }
+ return {date,state,matches,priced,partial,noPrice,conflicts,coverage:matches?100*priced/matches:null};
 }
 async function levelTournamentHistoryLoad(edition,end,days,available,load,daySummary=levelTournamentHistoryDay){
  const dates=levelTournamentHistoryDates(end,days),out=[];
@@ -824,7 +832,7 @@ function levelTournamentHistoryRender(result,history,context){
 function levelTournamentHistoryHTML(history,scope='edition'){
  const loaded=history.filter(d=>d.state==='loaded'),matches=loaded.reduce((n,d)=>n+d.matches,0),priced=loaded.reduce((n,d)=>n+d.priced,0);
  const pct=(p,n)=>n?(100*p/n).toFixed(2)+'%':'—',count=n=>n===null?'—':String(n);
- return '<p>โหลด '+loaded.length+'/'+history.length+' วัน · '+matches+' รายการแมตช์รายวัน · A/B '+priced+'/'+matches+' · '+pct(priced,matches)+'</p>'+levelTournamentHistoryChart(history,'day')+levelTournamentHistoryChart(history,'week')+levelTournamentHistoryChart(history,'month')+'<small>'+(scope==='court'?'เฉพาะคลัง TennisExplorer ตามพื้นสนามระดับแมตช์และระดับการแข่งขันที่เลือก · ไม่อนุมานพื้นสนามจาก Indoor / Outdoor · ตัด ID ขัดแย้ง '+history.reduce((n,d)=>n+(d.conflicts||0),0)+' รายการรายวัน':scope==='level'?'เฉพาะคลัง TennisExplorer ตามระดับที่เลือก ทุกประเทศ · ตัด ID ขัดแย้ง '+history.reduce((n,d)=>n+(d.conflicts||0),0)+' รายการรายวัน':scope==='country'?'เฉพาะคลัง TennisExplorer ตามประเทศสถานที่จัดและระดับที่เลือก · ไม่ใช่สัญชาติผู้เล่น · แยกประเทศไม่ทราบ · ตัด ID ขัดแย้ง '+history.reduce((n,d)=>n+(d.conflicts||0),0)+' รายการรายวัน':'เฉพาะคลัง TennisExplorer ที่มีวันในดัชนีและ URL edition เดียวกัน')+' ไม่รวม MoviOdds · แมตช์ที่เลื่อนไปวันอื่นอาจปรากฏหลายวัน · ไม่ใช่ราคาสด</small><div class="scroll"><table aria-label="ประวัติทัวร์นาเมนต์"><thead><tr><th>วันที่</th><th>สถานะคลัง</th><th>แมตช์</th><th>A/B ครบ</th><th>Coverage</th></tr></thead><tbody>'+history.map(d=>'<tr><td>'+esc(d.date)+'</td><td>'+({loaded:'โหลดแล้ว',missing:'ไม่มีวันในดัชนี',failed:'โหลดไม่สำเร็จ'}[d.state]||'—')+'</td><td>'+count(d.matches)+'</td><td>'+count(d.priced)+'</td><td>'+(d.coverage===null?'—':d.coverage.toFixed(2)+'%')+'</td></tr>').join('')+'</tbody></table></div>';
+ return '<p>โหลด '+loaded.length+'/'+history.length+' วัน · '+matches+' รายการแมตช์รายวัน · A/B '+priced+'/'+matches+' · '+pct(priced,matches)+'</p>'+levelTournamentHistoryChart(history,'day')+levelTournamentHistoryChart(history,'week')+levelTournamentHistoryChart(history,'month')+'<small>'+(scope==='court'?'เฉพาะคลัง TennisExplorer ตามพื้นสนามระดับแมตช์และระดับการแข่งขันที่เลือก · ไม่อนุมานพื้นสนามจาก Indoor / Outdoor · ตัด ID ขัดแย้ง '+history.reduce((n,d)=>n+(d.conflicts||0),0)+' รายการรายวัน':scope==='level'?'เฉพาะคลัง TennisExplorer ตามระดับที่เลือก ทุกประเทศ · ตัด ID ขัดแย้ง '+history.reduce((n,d)=>n+(d.conflicts||0),0)+' รายการรายวัน':scope==='country'?'เฉพาะคลัง TennisExplorer ตามประเทศสถานที่จัดและระดับที่เลือก · ไม่ใช่สัญชาติผู้เล่น · แยกประเทศไม่ทราบ · ตัด ID ขัดแย้ง '+history.reduce((n,d)=>n+(d.conflicts||0),0)+' รายการรายวัน':'เฉพาะคลัง TennisExplorer ที่มีวันในดัชนีและ URL edition เดียวกัน · ตัด ID ขัดแย้ง '+history.reduce((n,d)=>n+(d.conflicts||0),0)+' รายการรายวัน')+' ไม่รวม MoviOdds · แมตช์ที่เลื่อนไปวันอื่นอาจปรากฏหลายวัน · ไม่ใช่ราคาสด</small><div class="scroll"><table aria-label="ประวัติทัวร์นาเมนต์"><thead><tr><th>วันที่</th><th>สถานะคลัง</th><th>แมตช์</th><th>A/B ครบ</th><th>Coverage</th></tr></thead><tbody>'+history.map(d=>'<tr><td>'+esc(d.date)+'</td><td>'+({loaded:'โหลดแล้ว',missing:'ไม่มีวันในดัชนี',failed:'โหลดไม่สำเร็จ'}[d.state]||'—')+'</td><td>'+count(d.matches)+'</td><td>'+count(d.priced)+'</td><td>'+(d.coverage===null?'—':d.coverage.toFixed(2)+'%')+'</td></tr>').join('')+'</tbody></table></div>';
 }
 function levelTournamentVenueGroups(groups,venue){
  if(venue==='UNKNOWN')return groups.filter(g=>g.missingVenue>0);
