@@ -648,6 +648,7 @@ def badminton_duplicate_review(rows):
 BASKETBALL_FILL=runpy.run_path(str(ROOT/'scripts/basketball-field-recovery.py'))
 FOOTBALL_FILL=runpy.run_path(str(ROOT/'scripts/football-daily-field-recovery.py'))
 FOOTBALL_HOURLY_METADATA=runpy.run_path(str(ROOT/'scripts/football-v109-hourly-metadata.py'))
+FOOTBALL_CROSS_METADATA=runpy.run_path(str(ROOT/'scripts/football-v1092-cross-metadata.py'))
 def deduplicate(rows):
  # Merge only exact ordered participant names and exact kickoff, with compatible known gender.
  # League title translations cannot create an extra fixture for the same two teams.
@@ -1455,6 +1456,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
     doc['connectionStatus']='partial'
     doc['coverage']='ESPN observed upcoming fixtures only; other providers not checked for this date'
    if sport=='football':doc['hourlyMetadataRecovery']=FOOTBALL_HOURLY_METADATA['apply'](clean,day.isoformat(),dt.datetime.now(dt.timezone.utc))
+   if sport=='football':doc['hourlyCrossMetadataRecovery']=FOOTBALL_CROSS_METADATA['apply'](clean,day.isoformat(),dt.datetime.now(dt.timezone.utc))
    if sport=='football':doc['recoveredFieldEvidenceCounts']={k:sum(k in r.get('fieldEvidence',{}) and bool(r.get(k)) and not r.get('sourceConflicts') for r in clean) for k in FOOTBALL_FILL['FIELDS']}
    save(path,doc);available[day.isoformat()]={'matches':len(doc['matches']),'checkedAt':checked,'connectionStatus':doc['connectionStatus']}
    if sport=='badminton':
