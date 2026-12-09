@@ -468,6 +468,21 @@ class SourceBoard(unittest.TestCase):
    self.assertEqual({p:p.read_bytes() for p in d.rglob('*.gz')},before)
    seed(planned)
    self.assertEqual(R['available_history_slot'](d,now),(planned,planned))
+ def test_scores24_missing_snapshot_discovery(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp)/'dist';day='2026-11-30';now=dt.datetime.fromisoformat('2026-12-01T10:00:00+07:00')
+   url='https://scores24.live/en/basketball/m-alpha-beta'
+   ctx={'provider':'Scores24','providerMatchId':'123','leagueSlug':'test-league','tableKey':'Scores24|basketball|test-league','teamIds':['1','2'],'sourceTeamIds':['1','2'],'source':url,'leagueName':'League'}
+   row={'id':'scores24-basketball-123','provider':'Scores24','source':url,'date':day,'start':day+'T10:00:00+07:00','checkedAt':day+'T13:00:00+07:00','a':'Alpha','b':'Beta','aId':'1','bId':'2','competition':'League','status':'completed','score':['80','60'],'winner':1,'periodScores':[['20']*4,['15']*4],'sourceContexts':[ctx]}
+   p=d/'sports-daily'/'basketball'/(day+'.json.gz');board={'sport':'basketball','date':day,'matches':[row]}
+   save=B['M']['save'];count=B['missing_snapshot_result_gap_count'];choose=B['recent_result_retry_date']
+   save(p,board);before=p.read_bytes()
+   self.assertEqual(count(d,day,now),1)
+   self.assertEqual(choose(d,DAY,now),day)
+   self.assertIsNone(choose(d,DAY,now,{day:now.isoformat()}))
+   self.assertEqual(p.read_bytes(),before)
+   for change in ({'source':'https://example.test/'},{'sourceContexts':[]},{'sourceContexts':[ctx,ctx]},{'aId':'2'},{'sourceConflicts':True},{'halfScores':[[40,30],[40,30]]},{'sourceContexts':[{**ctx,'leagueSlug':'wrong'}]},{'sourceContexts':[{**ctx,'teamIds':['2','1']}]}):
+    save(p,{**board,'matches':[{**row,**change}]});self.assertEqual(count(d,day,now),0,change)
  def test_deep_history_backfill(self):
   backfill=runpy.run_path(str(ROOT/'scripts/backfill-basketball-retained-results.py'))
   now=next(t for t in (STAMP+dt.timedelta(days=31,hours=i) for i in range(60*24)) if backfill['historical_date'](t)==DAY)
