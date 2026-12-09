@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 BASE="https://api.nidromo.io"
 MAX_BYTES=1024*1024
 LIMIT=10
+MAX_STANDINGS_SEASONS=3
 TZ=ZoneInfo("Asia/Bangkok")
 FIELDS=("id","updated_at","result_received_at","season","scheduled_at","time_tbd","status","matchday","home_team_id","home_team","away_team_id","away_team","home_score","away_score","season_id","competition_id","competition","official")
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -55,7 +56,14 @@ def matches(doc,day):
     meta=doc.get("meta",{})
     result={"status":"ok","rows":len(data),"verifiedSampleIdentities":len(good),"fieldPresence":{k:sum(r.get(k) is not None and r.get(k)!="" for r in good) for k in FIELDS},"hasMore":bool(meta.get("next")) if isinstance(meta,dict) else None}
     # Never print provider identifiers, names, or raw response.
-    seasons=sorted({r["season_id"] for r in good if ident(r.get("season_id")) and ident(r.get("competition_id"))})
+    scoped={}
+    for r in good:
+        if ident(r.get("season_id")) and ident(r.get("competition_id")):
+            scoped.setdefault(r["season_id"],[]).append(r)
+    # Select seasons by sample fixture frequency, not UUID ordering alone.
+    # A season observed with conflicting competition IDs is not eligible.
+    seasons=sorted((k for k,v in scoped.items() if len({r["competition_id"] for r in v})==1),key=lambda k:(-len(scoped[k]),k))
+    result["eligibleSeasons"]=len(seasons)
     return result,seasons
 def standings(doc):
     data=rows(doc,5000)
@@ -85,10 +93,20 @@ def probe(day,key,fetch=request):
     except ValueError:return {**report,"status":"unexpected_match_schema"}
     report["status"]="ok"
     if not seasons:return {**report,"standings":{"status":"no_verified_sample_season"}}
-    status,doc=fetch("/v1/standings",{"season":seasons[0]},key)
-    report["requests"]=2
-    try:report["standings"]=standings(doc) if status=="ok" else {"status":status}
-    except ValueError:report["standings"]={"status":"unexpected_standings_schema"}
+    summaries=[]
+    for season in seasons[:MAX_STANDINGS_SEASONS]:
+        status,doc=fetch("/v1/standings",{"season":season},key)
+        report["requests"]+=1
+        try:summary=standings(doc) if status=="ok" else {"status":status}
+        except ValueError:summary={"status":"unexpected_standings_schema"}
+        summaries.append(summary)
+        # Any access, quota, transport or schema error stops further requests.
+        if summary["status"]!="ok":break
+    report["standings"]={"status":"ok" if all(x["status"]=="ok" for x in summaries) else "partial_or_failed",
+        "sampledSeasons":len(summaries),"nonemptySeasons":sum(x.get("validatedRows",0)>0 for x in summaries),
+        "validatedRows":sum(x.get("validatedRows",0) for x in summaries),
+        "fieldPresence":{k:sum(x.get("fieldPresence",{}).get(k,0) for x in summaries) for k in ("rank","points","played","won","lost")},
+        "samples":summaries,"scope":"bounded_sample_seasons_not_global_coverage"}
     return report
 def self_test():
     day="2026-12-09"
@@ -110,6 +128,21 @@ def self_test():
     for patch in ({"status":"awarded"},{"status":"annulled"},{"status":"postponed"},{"carried_over_from":uid(9)}):
         assert matches({"data":[dict(r,**patch)]},day)[0]["verifiedSampleIdentities"]==0
     assert standings({"data":[{"team_id":uid(2),"played":2,"won":2,"lost":1}]})["validatedRows"]==0
+    sample=[dict(r,id=uid(10+i),season_id=uid(20+i),competition_id=uid(30+i)) for i in range(5)]
+    calls.clear()
+    def multi(path,params,key):
+        calls.append(path)
+        if path=="/v1/matches":return "ok",{"data":sample}
+        if len(calls)==2:return "ok",{"data":[]}
+        return "ok",{"data":[{"team_id":uid(2),"rank":1,"points":0}]}
+    result=probe(day,"synthetic",multi)
+    assert result["requests"]==4 and result["standings"]["sampledSeasons"]==3 and result["standings"]["nonemptySeasons"]==2
+    assert result["standings"]["fieldPresence"]["points"]==2
+    calls.clear()
+    def blocked(path,params,key):
+        calls.append(path)
+        return ("ok",{"data":sample}) if path=="/v1/matches" else ("http_429",None)
+    assert probe(day,"synthetic",blocked)["requests"]==2 and len(calls)==2
     print("PASS Nidromo bounded private match and standings probe")
 if __name__=="__main__":
     p=argparse.ArgumentParser()
