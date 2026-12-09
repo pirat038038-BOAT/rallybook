@@ -48,6 +48,31 @@ def score_preview(row,binding,reverse):
         if i>=len(source) or g!=source[i]:return 'existing_score_conflict'
     return 'missing_games_candidate' if missing else 'already_complete_agrees'
 
+def slot_preview(row,binding,classification,slots):
+    # Only agreeing rows with explicit valid existing slots qualify. Conflicts,
+    # absent evidence and invalid rows are excluded, not counted as empty.
+    if classification not in ('missing_games_candidate','already_complete_agrees'):
+        return
+    for i in range(len(row['games'])):
+        slot=slots[i]
+        slot['eligible']+=1
+        present=binding['existingGames'][i] is not None
+        slot['presentBefore']+=int(present)
+        slot['fillableMissing']+=int(not present)
+
+def summarize_slots(slots):
+    out={}
+    for i,slot in enumerate(slots,1):
+        n=slot['eligible']
+        before=slot['presentBefore']
+        added=slot['fillableMissing']
+        after=before+added
+        if after!=n:raise ValueError('slot_preview_count_mismatch')
+        out[f'game{i}']=dict(slot,presentAfterHypotheticalFill=after,
+                            coverageBeforePct=round(100*before/n,2) if n else None,
+                            coverageAfterHypotheticalFillPct=round(100*after/n,2) if n else None)
+    return out
+
 def review(payload,bindings,target):
     if type(target) is not dt.date:raise ValueError('invalid_target')
     diagnostic=D['inspect'](payload,target)
@@ -64,6 +89,8 @@ def review(payload,bindings,target):
     ids=collections.Counter(r.get('id') for r in payload['data'] if isinstance(r,dict) and isinstance(r.get('id'),str))
     counts=collections.Counter()
     preview=collections.Counter()
+    slots=[dict(eligible=0,presentBefore=0,fillableMissing=0) for _ in range(3)]
+    series=collections.Counter()
     for r in payload['data']:
         if not isinstance(r,dict) or not D['stable_id'](r.get('id'),'ev') or ids[r['id']]!=1:continue
         entries=by_event[r['id']]
@@ -93,14 +120,29 @@ def review(payload,bindings,target):
         if one['jointCandidateReadiness']['structurallyReadyRows']!=1:
             counts['score_or_structure_unready']+=1;continue
         counts['aligned_reverse' if reverse else 'aligned_forward']+=1
-        preview[score_preview(r,b,reverse)]+=1
+        classification=score_preview(r,b,reverse)
+        preview[classification]+=1
+        slot_preview(r,b,classification,slots)
+        if classification in ('missing_games_candidate','already_complete_agrees'):
+            series['eligible']+=1
+            series['completeBefore']+=int(classification=='already_complete_agrees')
+            series['fillable']+=int(classification=='missing_games_candidate')
+            series['twoGameMatches' if len(r['games'])==2 else 'threeGameMatches']+=1
     n=diagnostic['uniqueEventRows']
     if sum(counts.values())!=n:raise ValueError('review_count_mismatch')
     aligned=counts['aligned_forward']+counts['aligned_reverse']
+    if sum(preview.values())!=aligned or series['eligible']!=series['completeBefore']+series['fillable']:
+        raise ValueError('preview_count_mismatch')
     return dict(status='offline_binding_review',eligibleRows=n,alignedCandidateRows=aligned,
                 blockedRows=n-aligned,coveragePct=round(100*aligned/n,2) if n else None,
                 reasonCounts=dict(counts),scoreFillPreview=dict(eligibleAlignedRows=aligned,classificationCounts=dict(preview),
-                missingGamesCandidateRows=preview['missing_games_candidate'],noOverwrite=True,previewOnly=True),
+                missingGamesCandidateRows=preview['missing_games_candidate'],noOverwrite=True,previewOnly=True,
+                slotCoverage=summarize_slots(slots),seriesCoverage=dict(eligibleRows=series['eligible'],excludedAlignedRows=aligned-series['eligible'],
+                    completeBefore=series['completeBefore'],hypotheticallyFillable=series['fillable'],
+                    completeAfterHypotheticalFill=series['eligible'],twoGameMatches=series['twoGameMatches'],threeGameMatches=series['threeGameMatches'],
+                    coverageBeforePct=round(100*series['completeBefore']/series['eligible'],2) if series['eligible'] else None,
+                    coverageAfterHypotheticalFillPct=100.0 if series['eligible'] else None,
+                    scope='aligned_rows_with_valid_agreeing_existing_score_evidence_not_daily_board')),
                 requestsAttempted=0,sourceWrites=0,
                 mappingIndependentlyVerified=False,approvedForImport=False,publicationEnabled=False)
 
@@ -137,6 +179,16 @@ def self_test():
         assert result['scoreFillPreview']['classificationCounts']=={expected:1}
     result=review(payload,dict(mappings,fixtures=[dict(reversed_b,existingGames=[[10,21],None,None],existingWinner=2,existingSets=[0,2])]),target)
     assert result['scoreFillPreview']['missingGamesCandidateRows']==1
+    three=dict(r,id='ev_three',match='mt_three',games=[[21,10],[10,21],[21,15]],sets=[2,1])
+    b3=dict(b,eventId='ev_three',fixtureId='fixture-three',drawMatchId='mt_three',existingGames=[[21,10],[10,21],None])
+    combined=review(dict(payload,data=[r,three]),dict(mappings,fixtures=[dict(b,existingGames=[[21,10],[21,15],None]),b3]),target)['scoreFillPreview']
+    assert combined['seriesCoverage']['eligibleRows']==2 and combined['seriesCoverage']['coverageBeforePct']==50.0
+    assert combined['slotCoverage']['game3']['eligible']==1 and combined['slotCoverage']['game3']['fillableMissing']==1
+    assert combined['slotCoverage']['game1']['presentBefore']==2 and combined['slotCoverage']['game1']['fillableMissing']==0
+    assert combined['seriesCoverage']['completeAfterHypotheticalFill']==2
+    conflict=review(payload,dict(mappings,fixtures=[dict(b,existingGames=[[21,11],None,None])]),target)['scoreFillPreview']
+    assert conflict['seriesCoverage']['excludedAlignedRows']==1 and conflict['seriesCoverage']['coverageBeforePct'] is None
+    assert conflict['slotCoverage']['game1']['eligible']==0
     result=review(payload,mappings,target)
     assert result['scoreFillPreview']['classificationCounts']=={'existing_scores_unavailable':1}
     assert 'pl_a' not in json.dumps(result) and 'fixture-test' not in json.dumps(result)
