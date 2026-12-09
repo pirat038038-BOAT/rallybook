@@ -72,6 +72,50 @@ def kickoff_review(rows):
             'timeDifferenceBuckets':dict(sorted(gaps.items())),'validFinalByReason':dict(sorted(completed.items())),
             'automaticCorrections':0}
 
+def result_recovery_review(rows,valid_games):
+    """Evaluate result evidence separately from disputed kickoff; never publish it."""
+    grouped=collections.defaultdict(list)
+    for row in rows:grouped[row['id']].append(row)
+    reasons=collections.Counter();game_evidence=collections.Counter();scope=collections.Counter()
+    for batch in grouped.values():
+        fields=conflict_fields(batch)
+        if 'start' not in fields:continue
+        scope['groups']+=1
+        finals=[r for r in batch if final_score(r) is not None]
+        if not finals:
+            reasons['no_valid_final']+=1
+            continue
+        scope['groupsWithValidFinal']+=1
+        if set(fields)-{'date','start'}:
+            reasons['additional_identity_conflict']+=1
+            continue
+        identity=('id','provider','source','aId','bId','gender','discipline','competition','a','b')
+        if any(not isinstance(batch[0].get(k),str) or not batch[0][k].strip() or any(r.get(k)!=batch[0][k] for r in batch) for k in identity) or batch[0]['aId']==batch[0]['bId']:
+            reasons['identity_unconfirmed']+=1
+            continue
+        if any(r.get('supplemental') or r.get('periodScoreConflict') or r.get('sourceConflicts') for r in batch):
+            reasons['existing_conflict']+=1
+            continue
+        if len({final_score(r) for r in finals})!=1:
+            reasons['contradictory_final']+=1
+            continue
+        # Unvalidated completed observations cannot corroborate a final.
+        if any(r.get('status')=='completed' and final_score(r) is None for r in batch):
+            reasons['unvalidated_completed_observation']+=1
+            continue
+        if any(r.get('status') in ('cancelled','postponed') for r in batch):
+            reasons['terminal_status_conflict']+=1
+            continue
+        reason='same_day_consistent_final_candidate' if len({r.get('date') for r in batch})==1 else 'cross_day_consistent_final_candidate'
+        reasons[reason]+=1
+        games=[r for r in finals if valid_games(r)]
+        if not games:game_evidence['no_valid_game_series']+=1
+        elif len({tuple(tuple(map(int,s)) for s in r['periodScores']) for r in games})>1:game_evidence['conflicting_valid_game_series']+=1
+        else:game_evidence['consistent_valid_game_series_candidate']+=1
+    return {'groups':scope['groups'],'groupsWithValidFinal':scope['groupsWithValidFinal'],
+            'reasons':dict(sorted(reasons.items())),'candidateGameEvidence':dict(sorted(game_evidence.items())),
+            'automaticCorrections':0,'publicationEnabled':False}
+
 def select(rows):
     """Return one existing representative and review reason per ID.
 
@@ -151,5 +195,17 @@ def self_test():
     assert k(a,dict(later,date='2026-12-09'))['reasons']=={'bangkok_date_mismatch':1}
     assert k(a,later)['validFinalByReason']=={'different_instants_same_date':1}
     assert k(a,b)['groups']==0
+    full=dict(a,competition='Synthetic Open',a='Synthetic A',b='Synthetic B',periodScores=[[21,21],[17,18]])
+    later_full=dict(full,start='2026-12-08T11:00:00+07:00')
+    check=lambda row:row.get('periodScores')==[[21,21],[17,18]]
+    def recovery(x,y):return result_recovery_review([x,y],check)
+    assert recovery(full,later_full)['reasons']=={'same_day_consistent_final_candidate':1}
+    assert recovery(full,later_full)['candidateGameEvidence']=={'consistent_valid_game_series_candidate':1}
+    assert recovery(full,dict(later_full,status='cancelled'))['reasons']=={'terminal_status_conflict':1}
+    assert recovery(full,dict(later_full,score=['0','2'],winner=2))['reasons']=={'contradictory_final':1}
+    assert recovery(full,dict(later_full,a='Different'))['reasons']=={'identity_unconfirmed':1}
+    assert recovery(full,dict(later_full,periodScoreConflict=True))['reasons']=={'existing_conflict':1}
+    assert recovery(full,dict(later_full,score=[None,None]))['reasons']=={'unvalidated_completed_observation':1}
+    assert recovery(full,dict(later_full,date='2026-12-09',start='2026-12-09T11:00:00+07:00'))['reasons']=={'cross_day_consistent_final_candidate':1}
     print('PASS: same-ID final retention, cross-date quarantine, contradictory finals, no archive mutation')
 if __name__=='__main__':self_test()
