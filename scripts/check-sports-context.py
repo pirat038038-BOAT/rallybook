@@ -285,3 +285,21 @@ assert C['apply'](copy.deepcopy(aliasrow),{'tables':{vbkey:copy.deepcopy(vbtable
 new={**full,'points':3,'checkedAt':partial['checkedAt']}
 assert C['apply'](copy.deepcopy(vbrow),{'tables':{vbkey:{**vbtable,'rows':[new,vbother]}}},'volleyball')['standings'][0]==new
 print('PASS: volleyball same-scope partial refresh preserves verified rank, points and win/loss fields')
+
+# Equal rank does not make contradictory volleyball table rows equivalent.
+unique_vb=C['volleyball_unique_standing']
+assert unique_vb([full,copy.deepcopy(full)])==full
+assert unique_vb([full,{**full,'aliases':['Alternate display name']}])==full
+for change in ({'points':1},{'wins':1},{'losses':2},{'gender':'men'},{'scope':'Pool B'},{'season':'2025/26'},{'checkedAt':partial['checkedAt']},{'views':{'overall':{'wins':4}}},{'teamId':'999'}):
+ assert unique_vb([full,{**full,**change}]) is None,change
+for change in ({'points':1},{'wins':1},{'losses':2},{'gender':'men'},{'checkedAt':partial['checkedAt']}):
+ conflicting={**full,**change}
+ assert C['unique_record']([full,conflicting],'101','volleyball') is None,change
+ ambiguous_table={**vbtable,'rows':[full,conflicting,vbother]}
+ clean_alias={**aliasrow,'standings':[None,None]}
+ assert C['apply'](copy.deepcopy(clean_alias),{'tables':{vbkey:copy.deepcopy(ambiguous_table)}},'volleyball')['standings']==[None,None],change
+ clean_native={**vbrow,'standings':[None,None]}
+ assert C['apply'](copy.deepcopy(clean_native),{'tables':{vbkey:copy.deepcopy(ambiguous_table)}},'volleyball')['standings']==[None,vbother],change
+ identical_table={**vbtable,'rows':[full,copy.deepcopy(full),vbother]}
+ assert C['apply'](copy.deepcopy({**aliasrow,'standings':[None,None]}),{'tables':{vbkey:identical_table}},'volleyball')['standings']==[full,vbother]
+print('PASS volleyball ambiguous standings evidence rejected consistently in native and alias paths')
