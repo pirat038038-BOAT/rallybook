@@ -2067,3 +2067,27 @@ assert health(index,{'startedAt':'2026-12-09T12:20:00+07:00','status':'running'}
 assert health(index,dict(attempt,finishedAt='2026-12-09T13:00:00+07:00'),clock)['lastAttemptState']=='unknown'
 assert health(None,None,clock)['attentionRequired']
 print('PASS: fixture source freshness, failed/partial attempts, stale running state and invalid timestamps.')
+
+# Cross-refresh comparison needs a saved common-ID baseline and a newer date snapshot.
+def coverage60(eligible,missingA,missingB):
+    return {'columns':{key:{'eligible':len(eligible),'known':len(eligible)-len(missing),
+        'pct':round(100*(len(eligible)-len(missing))/len(eligible),2) if eligible else None,
+        'eligibleMatchIds':eligible,'missingMatchIds':missing}
+        for key,missing in (('priceA',missingA),('priceB',missingB))}}
+old=coverage60(['te-1','te-2','te-3'],['te-2'],['te-3'])
+new=coverage60(['te-1','te-2','te-4'],['te-1'],[])
+prior={'date':'2026-12-09','snapshotUpdatedAt':'2026-12-09T10:00:00+07:00','columnComparisonBaseline':old}
+compare=fields['cross_snapshot_coverage']
+stamp60='2026-12-09T11:00:00+07:00'
+result=compare('2026-12-09',new,prior,stamp60)
+assert result['state']=='compared'
+assert result['regressionMatchIdsByColumn']=={'priceA':['te-1']}
+assert result['recoveryMatchIdsByColumn']=={'priceA':['te-2']}
+assert result['pricePair']['commonEligible']==2 and result['pricePair']['recovered']==1 and result['pricePair']['regressed']==1
+assert result['columns']['priceB']['newlyEligible']==1 and result['columns']['priceB']['noLongerEligible']==1
+assert compare('2026-12-08',new,prior,stamp60)['state']=='no_comparable_snapshot'
+assert compare('2026-12-09',new,prior,prior['snapshotUpdatedAt'])['state']=='same_snapshot'
+assert compare('2026-12-09',new,dict(prior,columnComparisonBaseline={}),stamp60)['state']=='baseline_unavailable'
+invalid=copy.deepcopy(old);invalid['columns']['priceA']['missingMatchIds']=['te-999']
+assert compare('2026-12-09',new,dict(prior,columnComparisonBaseline=invalid),stamp60)['state']=='baseline_unavailable'
+print('PASS: cross-refresh common-ID gains and regressions, paired odds, changing denominator and baseline validation.')
