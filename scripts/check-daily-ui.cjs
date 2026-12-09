@@ -431,6 +431,15 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  const date='2026-12-08',rows=[{id:'te-1',date,event:e,prices:[1.8,2.2]},{id:'te-1',date,event:e,prices:[1.8,2.2]},{id:'te-2',date,event:{...e,url:edition+'?type=double'},prices:[2,null]},{id:'te-3',date,event:{...e,url:edition.replace('2026','2025')},prices:[2,3]},{id:'te-4',date:'2026-12-07',event:e,prices:[2,3]}];
  const d=api.levelTournamentHistoryDay(date,edition,rows);
  assert.equal(d.matches,2);assert.equal(d.priced,1);assert.equal(d.coverage,50);
+ const disputed=[...rows,{...rows[0],prices:[1.9,2.2]},{...rows[2],event:{...e,url:edition.replace('2026','2025')}},{id:'mo-tennis-extra',date,event:e,prices:[2,3],supplemental:true}];
+ const quarantined=api.levelTournamentHistoryDay(date,edition,disputed);
+ assert.equal(quarantined.conflicts,2);assert.equal(quarantined.matches,0);assert.equal(quarantined.coverage,null);
+ assert(api.levelTournamentHistoryHTML([quarantined]).includes('ตัด ID ขัดแย้ง 2'));
+ const partial=api.levelTournamentHistoryDay(date,edition,[...rows,{id:'te-5',date,event:e,prices:[null,null]}]);
+ assert.equal(partial.matches,3);assert.equal(partial.priced,1);assert.equal(partial.partial,1);assert.equal(partial.noPrice,1);
+ const wrongIdentity=api.levelTournamentHistoryDay(date,edition,[{...rows[0],a:{url:'a'}},{...rows[0],a:{url:'b'}}]);
+ assert.equal(wrongIdentity.conflicts,1);assert.equal(wrongIdentity.matches,0);
+
  const missing=api.levelTournamentHistoryDay('2026-12-07',edition,[],'missing'),failed=api.levelTournamentHistoryDay('2026-12-06',edition,[],'failed'),empty=api.levelTournamentHistoryDay('2026-12-05',edition,[]);
  assert.equal(missing.matches,null);assert.equal(failed.coverage,null);assert.equal(empty.matches,0);assert.equal(empty.coverage,null);
  const html=api.levelTournamentHistoryHTML([empty,failed,missing,d]);assert(html.includes('โหลด 2/4 วัน')&&html.includes('50.00%')&&html.includes('ไม่มีวันในดัชนี')&&html.includes('โหลดไม่สำเร็จ'));
