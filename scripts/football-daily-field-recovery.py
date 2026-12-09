@@ -189,6 +189,16 @@ GENDER_DOMESTIC={**DOMESTIC_TABLES,
     ('Netherlands','Netherlands. Eredivisie'):'ned.1',
     ('France','France. Ligue 2'):'fra.2',
     ('Germany','Germany. 2. Bundesliga'):'ger.2',
+    ('Turkey','Turkey. Super Lig'):'tur.1',
+    ('Türkiye','Türkiye. Süper Lig'):'tur.1',
+    ('Norway','Norway. Eliteserien'):'nor.1',
+    ('Poland','Poland. Ekstraklasa'):'pol.1',
+    ('Czech Republic','Czech Republic. Chance Liga'):'cze.1',
+    ('England','England. National League'):'eng.5',
+    ('Scotland','Scotland. Premiership'):'sco.1',
+    ('Scotland','Scotland. Championship'):'sco.2',
+    ('Brazil','Brazil. Serie A'):'bra.1',
+    ('Japan','Japan. J-League 2'):'jpn.2',
 }
 # ESPN's all-sport board can contain an odds-derived league slug.
 # Require an independently explicit, reviewed league title AND matching
@@ -202,6 +212,12 @@ ESPN_GENDER_TITLES={
     'fra.1':{'French Ligue 1'},'fra.2':{'French Ligue 2'},
     'ned.1':{'Dutch Eredivisie'},'ned.2':{'Dutch Keuken Kampioen Divisie'},
     'por.1':{'Portuguese Primeira Liga'},
+    'tur.1':{'Turkish Super Lig'},
+    'nor.1':{'Norwegian Eliteserien'},
+    'pol.1':{'Polish Ekstraklasa'},
+    'eng.5':{'English National League'},
+    'sco.1':{'Scottish Premiership'},'sco.2':{'Scottish Championship'},
+    'bra.1':{'Brazilian Serie A'},'jpn.1':{'Japanese J.League'},
 }
 def gender_scope(row,ids):
     if row.get('provider')=='Betapilive' and row.get('countryBasis')=='league':
