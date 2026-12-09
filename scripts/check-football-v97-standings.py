@@ -59,7 +59,8 @@ class Standings(unittest.TestCase):
             ('Portuguese Primeira Liga','Portugal','Portugal. Primeira Liga'),
             ('Norwegian Eliteserien','Norway','Norway. Eliteserien'),
             ('Indian Super League','India','India. Super League'),
-            ('Nigerian Premier League','Nigeria','Nigeria. Premier League')):
+            ('Nigerian Premier League','Nigeria','Nigeria. Premier League'),
+            ('Turkish Super Lig','Turkey','Turkey. Super Lig')):
             self.source['competition']=source
             self.row.update(country=country,countryBasis='league',competition=label)
             self.assertIn(self.row['id'],self.run_projection())
@@ -90,5 +91,12 @@ class Standings(unittest.TestCase):
         self.row['competition']='England. League Two'
         self.source['competition']='League Two'
         self.assertIn(self.row['id'],self.run_projection())
+
+    def test_turkish_scope_country_and_competition(self):
+        self.source['competition']='Turkish Super Lig'
+        self.row.update(country='Türkiye',countryBasis='league',competition='Türkiye. Süper Lig')
+        self.assertEqual(self.run_projection()[self.row['id']]['standings'][0]['scope'],'Turkish Super Lig')
+        for patch in ({'country':'Greece'},{'competition':'Turkey. 1. Lig'},{'competition':'Turkey. Super Lig Women'},{'competition':'Super Lig'},{'gender':'women'}):
+            self.assertEqual(self.run_projection({**self.row,**patch}),{})
 
 if __name__=='__main__':unittest.main()
