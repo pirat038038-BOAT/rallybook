@@ -1949,3 +1949,24 @@ for field,value in (('source','https://example.invalid/'),('checkedAt','2026-12-
 r=partial_listing();old=copy.deepcopy(prior);old[16]['freshPrices']=[1.8,None]
 retain(r,('2026-12-03',old));assert r[8]==[1.8,None]
 print('PASS: complete prior listing retention with compatible partial observation, reversed sides, source/time/date/identity guards and preserved fresh evidence.')
+
+# A repeated tournament title in a new week must resolve to the new official
+# edition, never inherit an earlier week's monetary or country observation.
+for title,prize,oid,host in (
+    ('M15 Monastir',15000,'M-ITF-TUN-2026-051','TN'),
+    ('M25 Islamabad',30000,'M-ITF-PAK-2026-004','PK')):
+    fixture=copy.deepcopy(reviewed_fixture)
+    fixture['date']='2026-12-09'
+    r=fixture['matches'][0]
+    r[12]='2026-12-09';r[1]='08:00';r[15]='men';r[16]={}
+    cat=dict(catalogue,checkedAt='2026-12-09T08:00:00+07:00',
+             sourceCatalog=[dict(entry,league=title,kickoffUtc='2026-12-09T01:00:00Z')])
+    assert fields['apply_catalogue'](fixture,cat)==1
+    assert fields['apply_reviewed_metadata'](fixture,reviewed)==1
+    meta=r[16]['catalogueMetadata']
+    assert (meta['officialId'],meta['prize'],meta['surface'],meta['venue'],meta['hostCountry'])==(oid,prize,'HARD','O',host)
+    assert fields['apply_reviewed_metadata'](fixture,reviewed)==0
+    previous_week=[x for x in reviewed if x['endDate']<'2026-12-07']
+    assert fields['apply_reviewed_metadata'](fixture,previous_week)==1
+    assert 'catalogueMetadata' not in r[16]
+print('PASS: December 7–13 reviewed ITF editions, exact weekly scope and no prior-week inheritance.')
