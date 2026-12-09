@@ -1212,11 +1212,13 @@ def basketball_beta_history_priority(jobs,today,folder,stamp=None,page_hints=Non
  for i,j in zip(positions,preferred):ordered[i]=j
  return ordered
 
-def current_beta_wave(jobs,today,fetch,pool):
- # Complete each sport's current-day board (including follow-up pages)
- # before any other date can compete for the shared hourly Beta budget.
- # Keep the first four independent public jobs running concurrently.
- # No extra requests, new workers, or changes to provider limits.
+def current_beta_wave(jobs,today,fetch,pool,rotation=None):
+ # Current-day Beta boards retain priority over every other Beta date.
+ # The shared host wire guard is serialized; submitting all four boards
+ # concurrently would let thread scheduling choose which board gets its
+ # follow-up pages before a provider pause. Rotate the first board by
+ # actual UTC hour and finish it before admitting the next current board.
+ # Independent hosts still run concurrently. No new job or budget slot.
  current=[j for j in jobs if j[0]=='beta' and j[4]==today]
  if not current:
   yield from pool.map(fetch,jobs);return
@@ -1224,11 +1226,18 @@ def current_beta_wave(jobs,today,fetch,pool):
  early=[j for j in rest if j[0]!='beta'][:max(0,8-len(current))]
  remaining=list(rest)
  for job in early:remaining.remove(job)
- wave=[pool.submit(fetch,j) for j in current]
- independent=[pool.submit(fetch,j) for j in early]
- for future in wave:yield future.result()
- # Submit the original remaining work as soon as all current boards
- # finish, even if an independent early job is still running.
+ if rotation is None:
+  # Compatibility for callers that do not supply an observation hour.
+  wave=[pool.submit(fetch,j) for j in current]
+  independent=[pool.submit(fetch,j) for j in early]
+  for future in wave:yield future.result()
+ else:
+  n=rotation%len(current)
+  ordered=current[n:]+current[:n]
+  independent=[pool.submit(fetch,j) for j in early]
+  for job in ordered:yield pool.submit(fetch,job).result()
+ # Submit remaining original work after all current boards, even when
+ # independent early jobs are still running.
  later=pool.map(fetch,remaining)
  for future in independent:yield future.result()
  yield from later
@@ -1333,7 +1342,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
   sa_job=optional.submit(SPORTSAPI['collect'],optional_days,deadline=deadline,priority_date=history_priority)
   ba_job=optional.submit(BADMINTONAPI['collect_free'],dt.datetime.now(TZ),{day.isoformat() for day in days},player_names=prior_names)
   with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-   for i,(sport,rows,report) in enumerate(current_beta_wave(jobs,today,fetch,pool),1):
+   for i,(sport,rows,report) in enumerate(current_beta_wave(jobs,today,fetch,pool,rotation=int(now.timestamp()//3600)),1):
     results[sport].extend(rows);reports[sport].append(report)
     if i%40==0:print('Sports source checks',i,'/',len(jobs),flush=True)
   for provider,job in [('SportsAPI',sa_job),('Badminton API',ba_job)]:

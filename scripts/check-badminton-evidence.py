@@ -1028,6 +1028,21 @@ pool=FakePool()
 assert list(wave(later,day,lambda j:j,pool))==later and not pool.submitted
 # Same jobs and same shared request limit; the barrier cannot add a request.
 assert sorted(map(str,jobs))==sorted(map(str,pool.batches[0]+current+independent))
+# Deterministic fair rotation for the production shared wire guard.
+class RotatedPool(FakePool):
+ def map(self,fn,items):
+  self.batches.append(list(items))
+  assert all(j in self.finished for j in current)
+  assert not any(j in self.finished for j in independent)
+  return map(fn,items)
+for hour in range(8):
+ pool=RotatedPool()
+ expected=current[hour%4:]+current[:hour%4]
+ observed=list(wave(jobs,day,lambda j:j,pool,rotation=hour))
+ assert observed==expected+independent+later
+ assert pool.submitted==independent+expected
+ assert pool.batches==[later] and len(pool.submitted)==8
+ assert sorted(map(str,observed))==sorted(map(str,jobs))
 print('PASS: all current-day Betapilive boards finish before later dated requests; independent first-wave jobs preserved')
 
 # Public Betapilive rate-limit state must never be shortened by a second
