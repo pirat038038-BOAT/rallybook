@@ -150,3 +150,23 @@ one={first:many[first]}
 assert E['select_jobs'](one,verified,{first:10**9-2*86400},{first:{'reason':'profile_not_found'}},10**9)==[]
 assert len(E['select_jobs'](one,verified,{first:10**9-2*86400},{first:{'reason':'timeout'}},10**9))==1
 print('Balanced all-player queue, request cap, retry cooldown and rotation passed')
+
+# A ranking archive can fill an explicitly labeled observation without any career-high profile.
+with tempfile.TemporaryDirectory() as temp:
+ folder=pathlib.Path(temp)
+ publication('2026-01-05',200)
+ publication('2026-02-02',194)
+ publication('2026-03-02',194)
+ publication('2025-12-01',100,complete=False)
+ publication('2025-11-03',90,name='Different Name')
+ publication('2027-01-04',1)
+ publication('2026-04-06',4,'doubles')
+ archive=E['archive_best_ranks']({url:(p,None)},folder,dt.date(2026,12,9))
+ assert archive[url]['tour']=='men'
+ assert archive[url]['records']['singles']['rank']==194
+ assert archive[url]['records']['singles']['date']=='2026-02-02'
+ assert archive[url]['records']['doubles']['rank']==4
+ assert 'not confirmed career high' in archive[url]['records']['singles']['basis']
+ assert E['observed_high_dates']({url:(p,None)},{},folder,dt.date(2026,12,9),archive)=={}
+ assert E['archive_best_ranks']({url:(p,'women')},folder,dt.date(2026,12,9))=={}
+print('Bulk archive best ranks require complete publications and exact identity, and never imply career highs')
