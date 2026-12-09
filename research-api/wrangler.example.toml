@@ -1,0 +1,17 @@
+# Copy to wrangler.toml only after provisioning a dedicated research D1 database.
+name = "rallybook-research-workspace"
+main = "worker.mjs"
+compatibility_date = "2026-12-09"
+workers_dev = false
+preview_urls = false
+
+[vars]
+RESEARCH_API_ENABLED = "0"
+RESEARCH_CONSOLE_ENABLED = "0"
+
+[[d1_databases]]
+binding = "RESEARCH_DB"
+database_name = "rallybook-research-workspace"
+database_id = "REPLACE_WITH_DEDICATED_RESEARCH_D1_ID"
+
+# No routes, public endpoints, secrets or automated deployment are configured here.
