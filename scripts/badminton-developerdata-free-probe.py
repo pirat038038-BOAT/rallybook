@@ -82,10 +82,10 @@ def probe(key,opener=None,now=None):
     report=dict(provider='DeveloperData Badminton API',endpoint='results/yesterday',
                 requestedUTCDate=(now.astimezone(UTC).date()-dt.timedelta(days=1)).isoformat(),
                 requestsAttempted=0,maximumRequests=1,publicationEnabled=False,
-                officialDataImported=False)
+                officialDataImported=False,authHeader='X-API-Key')
     if not isinstance(key,str) or not key.strip():return dict(report,status='missing_credential')
     try:
-        req=urllib.request.Request(BASE,headers={'Authorization':'Bearer '+key.strip(),'Accept':'application/json'})
+        req=urllib.request.Request(BASE,headers={'X-API-Key':key.strip(),'Accept':'application/json'})
         report['requestsAttempted']=1
         with (opener or urllib.request.build_opener(NoRedirect()).open)(req,timeout=25) as res:
             if res.status!=200:return dict(report,status='http_error',httpStatus=res.status)
@@ -106,7 +106,7 @@ def self_test():
     calls=[]
     def mock(req,timeout):
         calls.append(req.full_url)
-        assert req.full_url==BASE and req.get_header('Authorization')=='Bearer synthetic-key' and timeout==25
+        assert req.full_url==BASE and req.get_header('X-api-key')=='synthetic-key' and req.get_header('Authorization') is None and timeout==25
         return Response(json.dumps(data).encode())
     assert probe('',mock)['requestsAttempted']==0 and not calls
     r=probe('synthetic-key',mock,dt.datetime(2026,12,9,tzinfo=UTC))
