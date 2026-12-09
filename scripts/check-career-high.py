@@ -102,3 +102,51 @@ wr['records']['doubles']={'rank':9,'date':None}
 cov=E['combined_coverage']({wurl:(wp,'women')},{wurl:we},{'women:42':wr},dt.date(2026,12,9))['women']
 assert cov['rankConflicts']==1 and cov['doublesArchiveDateOnly']==0
 print('Combined career-high coverage separates official and observed dates, excludes wrong IDs and flags rank conflicts')
+
+# Classify only fixed safe diagnostic labels and distinguish never checked from legacy attempts.
+import urllib.error
+assert E['attempt_reason'](urllib.error.HTTPError(url,403,'Forbidden',{},None))=='access_denied'
+assert E['attempt_reason'](urllib.error.HTTPError(url,429,'Too many requests',{},None))=='rate_limited'
+assert E['attempt_reason'](urllib.error.HTTPError(url,404,'Not found',{},None))=='profile_not_found'
+assert E['attempt_reason'](ValueError('Player name mismatch'))=='name_mismatch'
+assert E['attempt_reason'](ValueError('No explicit career high'))=='no_verified_high'
+assert E['attempt_reason'](TimeoutError())=='timeout'
+assert E['attempt_reason'](ValueError('unexpected provider payload'))=='parse_error'
+summary=E['summarize_attempts'](fixture,{url:1,other:2},{url:{'reason':'verified_both'}})
+assert summary['men']['outcomes']=={'verified_both':1}
+assert summary['women']['outcomes']=={'legacy_unknown':1}
+assert summary['unconfirmed']['neverAttempted']==1
+with tempfile.TemporaryDirectory() as temp:
+ root=pathlib.Path(temp);out=root/'career-high.json'
+ out.write_text(json.dumps({'players':{},'explorerPlayers':{url:result},'explorerAttempts':{url:__import__('time').time()}}))
+ main=E['main']
+ with patch.dict(main.__globals__,{'D':root,'OUT':out,'MARKET':root/'missing.json.gz','roster':lambda:{url:(p,'men'),other:({'name':'Other','explorerUrl':other},'women')}}),patch('urllib.request.urlopen',side_effect=urllib.error.HTTPError(url,429,'Rate limited',{'Retry-After':'7200'},None)) as mock:
+  main()
+ saved=json.loads(out.read_text())
+ assert mock.call_count==1
+ assert saved['explorerCoverage']['sourcePaused'] is True
+ assert saved['explorerRetryAfter']>saved['explorerAttempts'][other]+7100
+ assert saved['explorerAttemptOutcomes'][other]['reason']=='rate_limited'
+ assert saved['explorerAttemptCoverage']['byTour']['women']['outcomes']=={'rate_limited':1}
+ assert saved['explorerPlayers'][url]['records']['singles']['rank']==194
+ assert url not in saved['explorerAttemptOutcomes']
+print('Attempt diagnostics and mid-cycle provider pause preserve verified data and defer unattempted profiles')
+
+# Queue balances first-time men, women and unclassified historical profiles.
+many={}
+for group in ('men','women',None):
+ for i in range(10):
+  u='https://www.tennisexplorer.com/player/'+str(group).lower()+'-'+str(i)+'/'
+  many[u]=({'name':str(group)+str(i),'rank':i+1},group)
+verified={u:{} for u in many}
+jobs=E['select_jobs'](many,verified,{},{},10**9)
+assert len(jobs)==8 and len({j[0] for j in jobs})==8
+assert all(sum(j[2]==g for j in jobs)>=2 for g in ('men','women',None))
+first=jobs[0][0]
+jobs=E['select_jobs'](many,verified,{first:10**9-100},{},10**9)
+assert first not in [j[0] for j in jobs]
+assert jobs[0][2]=='women'
+one={first:many[first]}
+assert E['select_jobs'](one,verified,{first:10**9-2*86400},{first:{'reason':'profile_not_found'}},10**9)==[]
+assert len(E['select_jobs'](one,verified,{first:10**9-2*86400},{first:{'reason':'timeout'}},10**9))==1
+print('Balanced all-player queue, request cap, retry cooldown and rotation passed')
