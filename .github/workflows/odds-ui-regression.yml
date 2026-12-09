@@ -175,7 +175,7 @@ jobs:
       - run: python -m pip install --disable-pip-version-check lxml
       - run: python scripts/check-career-high.py
       - name: Read-only Wikidata tennis live smoke (provider health, not a merge gate)
-        if: contains(github.event.pull_request.head.ref, 'tennis-v84-wikidata-live-smoke')
+        if: contains(github.event.pull_request.head.ref, 'tennis-v86-wikidata-identity-lookup')
         continue-on-error: true
         timeout-minutes: 1
         run: python scripts/refresh-wikidata-tennis-physical.py --probe-only
