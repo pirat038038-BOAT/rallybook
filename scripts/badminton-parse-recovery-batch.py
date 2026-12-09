@@ -16,6 +16,51 @@ A=runpy.run_path(str(ROOT/'badminton-parse-match-health.py'))
 UTC=dt.timezone.utc
 BKK=dt.timezone(dt.timedelta(hours=7))
 
+def snapshot_baseline(db,target,now):
+    """Internal only: latest exact scope/ID observations, never serialized."""
+    path=pathlib.Path(db).resolve()
+    conn=sqlite3.connect(path.as_uri()+'?mode=ro',uri=True,timeout=5)
+    try:
+        conn.execute('BEGIN')
+        latest={}
+        for code,stamp,count in conn.execute('SELECT tournament_code,observed_at,row_count FROM match_candidate_snapshots WHERE requested_date=?',(target.isoformat(),)):
+            t=dt.datetime.fromisoformat(stamp)
+            if t.tzinfo is None or t>now or type(count) is not int or count<1:
+                raise ValueError('invalid_snapshot')
+            old=latest.get(code)
+            if old and t==old[0]:raise ValueError('ambiguous_snapshot')
+            if not old or t>old[0]:latest[code]=(t,stamp,count)
+        out={}
+        for code,(_,stamp,count) in latest.items():
+            rows={}
+            for mid,category,round_text,score in conn.execute('SELECT match_id,discipline,round_text,score_text FROM match_candidate_rows WHERE tournament_code=? AND requested_date=? AND observed_at=?',(code,target.isoformat(),stamp)):
+                rows[mid]=(category in A['DISCIPLINES'],bool(isinstance(round_text,str) and round_text.strip()),
+                           A['score_shape'](score) in ('2_game_pattern','3_game_pattern'))
+            if len(rows)!=count:raise ValueError('snapshot_count_mismatch')
+            out[code]=(stamp,rows)
+        return out
+    finally:
+        conn.close()
+
+def snapshot_regression(before,after):
+    result=dict(refreshedScopes=0,priorRowsMissing=0,newRows=0,sharedRows=0,
+                categoryLost=0,roundLost=0,completeGameSeriesLost=0)
+    for code,(stamp,old) in before.items():
+        if code not in after:
+            result['priorRowsMissing']+=len(old)
+            continue
+        new_stamp,new=after[code]
+        if stamp==new_stamp and old==new:continue
+        result['refreshedScopes']+=1
+        result['priorRowsMissing']+=len(old.keys()-new.keys())
+        result['newRows']+=len(new.keys()-old.keys())
+        for mid in old.keys() & new.keys():
+            result['sharedRows']+=1
+            for field,a,b in zip(('categoryLost','roundLost','completeGameSeriesLost'),old[mid],new[mid]):
+                result[field]+=int(a and not b)
+    result['regressionObserved']=any(result[k] for k in ('priorRowsMissing','categoryLost','roundLost','completeGameSeriesLost'))
+    return result
+
 def batch(calendar_db,ledger_db,match_db,target,*,limit=2,live=False,key='',now=None,
           detail=None,checkpoint=None,metadata_db=None,game_db=None,repair_core_fields=False):
     if type(limit) is not int or not 1<=limit<=4:
@@ -40,7 +85,8 @@ def batch(calendar_db,ledger_db,match_db,target,*,limit=2,live=False,key='',now=
                 outcomes=[],publicationEnabled=False,officialDataImported=False,
                 worldwideMatchCoveragePct=None,coverageBefore=None,coverageAfter=None,
                 status=plan['status'],matchColumnHealthBefore=None,matchColumnHealthAfter=None,
-                matchColumnHealthBeforeStatus='not_run',matchColumnHealthAfterStatus='not_run')
+                matchColumnHealthBeforeStatus='not_run',matchColumnHealthAfterStatus='not_run',
+                snapshotRegression=None,snapshotRegressionStatus='not_run')
     if metadata_db is not None:
         report.update(metadataRequested=True,metadataStagedScopes=0,insertedMetadataRows=0,metadataFieldsUnverified=True,
                       missingMetadataScopes=plan.get('missingMetadataScopes'),
@@ -75,6 +121,11 @@ def batch(calendar_db,ledger_db,match_db,target,*,limit=2,live=False,key='',now=
         except (OSError,ValueError,TypeError,KeyError,sqlite3.Error):
             report['matchColumnHealth'+when+'Status']='unavailable'
     measure('Before',clock)
+    baseline=None
+    if live and report['matchColumnHealthBeforeStatus']=='observed':
+        try:baseline=snapshot_baseline(match_db,target,clock)
+        except (OSError,ValueError,TypeError,KeyError,sqlite3.Error):
+            report['snapshotRegressionStatus']='unavailable'
     def emit():
         if checkpoint is not None:
             checkpoint(report)
@@ -83,6 +134,16 @@ def batch(calendar_db,ledger_db,match_db,target,*,limit=2,live=False,key='',now=
             measure('After',now or dt.datetime.now(UTC))
             if report['matchColumnHealthAfterStatus']!='observed' and report['status']=='batch_completed':
                 report['status']='match_health_check_failed'
+            if baseline is not None and report['matchColumnHealthAfterStatus']=='observed':
+                try:
+                    report['snapshotRegression']=snapshot_regression(baseline,snapshot_baseline(match_db,target,now or dt.datetime.now(UTC)))
+                    report['snapshotRegressionStatus']='observed'
+                except (OSError,ValueError,TypeError,KeyError,sqlite3.Error):
+                    report['snapshotRegressionStatus']='unavailable'
+            else:report['snapshotRegressionStatus']='unavailable'
+            if report['status']=='batch_completed':
+                if report['snapshotRegressionStatus']!='observed':report['status']='snapshot_regression_check_failed'
+                elif report['snapshotRegression']['regressionObserved']:report['status']='snapshot_regression_observed'
         # Projection is local and independently reported, even if live
         # collection was skipped, blocked, or partly unsuccessful.
         if game_db is not None and live:
@@ -179,6 +240,12 @@ def self_test():
     matchstage=runpy.run_path(str(ROOT/'badminton-parse-match-staging.py'))
     now=dt.datetime(2026,12,8,tzinfo=UTC)
     target=now.date()
+    old={'scope':('old',{'one':(True,True,True),'two':(True,True,False)})}
+    new={'scope':('new',{'one':(True,False,False),'three':(True,True,True)})}
+    reg=snapshot_regression(old,new)
+    assert reg==dict(refreshedScopes=1,priorRowsMissing=1,newRows=1,sharedRows=1,categoryLost=0,roundLost=1,completeGameSeriesLost=1,regressionObserved=True)
+    assert not snapshot_regression(old,old)['regressionObserved']
+    assert not snapshot_regression({},new)['regressionObserved']
     with tempfile.TemporaryDirectory() as td:
         cal,ledger,match=[pathlib.Path(td)/name for name in ('calendar.sqlite','ledger.sqlite','matches.sqlite')]
         W['B']['initialize'](ledger)
@@ -216,6 +283,7 @@ def self_test():
         r=batch(cal,ledger,match,target,live=True,key='synthetic-key',now=now,limit=1,
                 detail=fake,checkpoint=lambda value:checkpoints.append(value['status']),game_db=games)
         assert r['status']=='batch_completed' and r['stagedScopes']==1 and r['reservedCredits']==1
+        assert r['snapshotRegressionStatus']=='observed' and not r['snapshotRegression']['regressionObserved']
         assert r['coverageBefore']==33.33 and r['coverageAfter']==66.67
         assert len(calls)==1 and 'attempt_pending' in checkpoints
         r_preview=batch(cal,ledger,match,target,now=now,detail=fake,repair_core_fields=True,limit=4)
