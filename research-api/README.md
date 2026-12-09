@@ -20,3 +20,15 @@ Writes use a single conditional insert/update; revision mismatch returns 409 wit
 ## Verification still required
 
 Run real D1 migration, worker integration, streaming and byte-limit tests, simultaneous write tests, secret rotation and access-control review, deployment and rollback checks. Current tests use mocked database and request/response adapters. No live database has been provisioned or published.
+
+## Optional cloud workspace console
+
+The standalone Worker console at /research-workspace is disabled by default. After provisioning the isolated database and completing security tests, set RESEARCH_CONSOLE_ENABLED=1 in the Worker environment to serve it over HTTPS. Bundle worker.mjs together with console.mjs. The console contains no saved data or embedded credential; the password input keeps the entered token only in the current page. The same-origin API still requires bearer authentication on every request. No CORS, third-party scripts, local storage, or automatic retries are used. The restrictive CSP prevents framing and external connections. Restrict public access and apply rate limits before enabling the service.
+
+1. In Sports Research section 39, export Unified Workspace JSON.
+2. Open the console at the separately deployed Worker origin, enter the research API token and choose Cloud Load.
+3. Review the revision and optionally download the current cloud backup.
+4. Select the exported JSON file (maximum 1 MB) and confirm Cloud Save.
+5. Load again to confirm the updated revision. For another device, load and download cloud JSON, then restore it in section 39.
+
+A stale revision or uncertain write outcome requires a fresh GET before retrying. Lock clears the page credentials and data but cannot revoke an already submitted request; token rotation is a separate administrative action. This is a manual file-based transfer workflow, not automatic sync or user login. The console is not deployed or linked to the public site. Browser integration, actual HTTPS/D1 and access tests are still outstanding.
