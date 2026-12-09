@@ -497,3 +497,33 @@ supp,stats=E['supplement_profile_fields'](wc,{},{},{},{},today,{},matched)
 assert supp[wdurl]['fields']['hand']['source']=='matched Wikidata CC0'
 assert supp[wdurl]['fields']['country']['value']=='FI'
 print('TENNIS_WIKIDATA_EXTENDED_PROFILE_REGRESSION sports-specific hand, country, ITF ID and conflicting observations passed',flush=True)
+
+# Native IDs are unique within a tour, even across separately retained batches.
+wdurl2='https://www.tennisexplorer.com/player/example-wd-second/'
+wdp2={'name':'Example Second','birthDate':'1997-04-05','id':123}
+second={**height,'url':{'value':wdurl2},'person':{'value':'http://www.wikidata.org/entity/Q23456'}}
+assert WD['parse_results']([height,second],wdjobs+[(wdurl2,wdp2,'women')])=={}
+second_record=WD['parse_results']([second],[(wdurl2,wdp2,'women')])
+assert E['wikidata_measurements']({**wc,wdurl2:(wdp2,'women')},{'records':{**parsed,**second_record}})=={}
+# Removed roster URLs must not block active valid profiles.
+assert E['wikidata_measurements'](wc,{'records':{**parsed,**second_record}})==E['wikidata_measurements'](wc,{'records':parsed})
+mp={'name':'Example Man','birthDate':'1996-01-02'}
+mp2={'name':'Example Second Man','birthDate':'1995-01-02'}
+menjobs=[(wdurl,mp,'men'),(wdurl2,mp2,'men')]
+m1={**height,'id':{'value':'AB12'}}
+m2={**second,'id':{'value':'ab12'}}
+assert WD['parse_results']([m1,m2],menjobs)=={}
+assert WD['parse_results']([m1,{**m1,'id':{'value':'ab12'}}],menjobs)[wdurl]['providerId']=='AB12'
+mr1=WD['parse_results']([m1],menjobs[:1])
+mr2=WD['parse_results']([m2],menjobs[1:])
+mr2[wdurl2]['providerId']='ab12' # legacy stored casing
+assert E['wikidata_measurements']({wdurl:(mp,'men'),wdurl2:(mp2,'men')},{'records':{**mr1,**mr2}})=={}
+# Same textual identifier in distinct tour namespaces is not a collision.
+crosswomen={**wdp2,'id':1234}
+cross1={**m1,'id':{'value':'1234'}}
+cross2={**second,'id':{'value':'1234'}}
+crossjobs=[(wdurl,mp,'men'),(wdurl2,crosswomen,'women')]
+cross=WD['parse_results']([cross1,cross2],crossjobs)
+assert len(cross)==2
+assert len(E['wikidata_measurements']({wdurl:(mp,'men'),wdurl2:(crosswomen,'women')},{'records':cross}))==2
+print('TENNIS_WIKIDATA_NATIVE_ID_REGRESSION duplicate IDs, cross-batch collisions, case normalization and independent tour namespaces passed',flush=True)
