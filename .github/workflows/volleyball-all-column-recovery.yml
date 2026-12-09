@@ -72,3 +72,36 @@ jobs:
               assert sum(g['missingFields'] for g in groups)==sum(v['missing'] for v in a['columns'].values())
               print('VOLLEYBALL_COMPETITION_GAP_PREVIEW '+json.dumps({'date':day,'matches':a['matches'],'groups':len(groups),'top':groups[:8]},ensure_ascii=False))
           PY
+      - name: Verify CEV metadata recovery against retained data without writes
+        run: |
+          python3 - <<'PY'
+          import copy, datetime as dt, gzip, json, pathlib, runpy
+          root=pathlib.Path.cwd()
+          module=runpy.run_path(str(root/'scripts/volleyball-all-column-recovery.py'))
+          recover=module['recover_cev_dec9']
+          day='2026-12-09'
+          now=dt.datetime.now(dt.timezone.utc)
+          manifest=json.loads((root/'data/volleyball-cev-men-20261209-review.json').read_text())
+          f=next(f for f in manifest['fixtures'] if f.get('reviewedBinding'))
+          row={**f['reviewedBinding'],'date':day,'start':f['startUtc'],'checkedAt':now.isoformat(),'status':'completed','gender':'','round':None}
+          def doc(rows):return {'sport':'volleyball','date':day,'matches':rows}
+          sample=copy.deepcopy(row)
+          assert recover(doc([sample]),now)=={'gender':1,'round':1}
+          assert recover(doc([sample]),now)=={}
+          for patch in ({'aId':'other'},{'status':'postponed'},{'gender':'women'},{'round':'Other'},{'sourceConflicts':['conflict']},{'kickoffConfirmed':False},{'fieldEvidence':{'round':{'provider':'Other'}}}):
+              bad=dict(row,**patch);before=copy.deepcopy(bad)
+              assert recover(doc([bad]),now)=={} and bad==before,patch
+          assert recover(doc([row,copy.deepcopy(row)]),now)=={}
+          bad_manifest=copy.deepcopy(manifest)
+          bad_manifest['fixtures'].append(copy.deepcopy(f))
+          assert recover(doc([copy.deepcopy(row)]),now,bad_manifest)=={}
+          path=root/'dist/sports-daily/volleyball'/(day+'.json.gz')
+          if path.exists():
+              before=json.loads(gzip.decompress(path.read_bytes()))
+              after=copy.deepcopy(before)
+              result=recover(after,now)
+              assert recover(after,now)=={}
+              for a,b in zip(before['matches'],after['matches']):
+                  assert {k:v for k,v in a.items() if k not in ('gender','round','fieldEvidence')}=={k:v for k,v in b.items() if k not in ('gender','round','fieldEvidence')}
+              print('VOLLEYBALL_CEV_DEC9_RECOVERY '+json.dumps({'matches':len(before['matches']),'filled':result}))
+          PY

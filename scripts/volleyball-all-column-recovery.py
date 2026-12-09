@@ -164,8 +164,65 @@ def recover_postponed_pvl_gender(row,day,now):
     row['fieldEvidence']=evidence;row['gender']='men'
     return True
 
+CEV_DEC9_APPROVED={
+    '87441':('1947','CLVM 45','Pool C'),
+    '87459':('1947','CLVM 57','Pool D'),
+    '87545':('1949','CCM 11','16th Finals'),
+    '87550':('1949','CCM 21','16th Finals'),
+    '88270':('1951','CHCM 53','16th Finals'),
+    '88276':('1951','CHCM 65','16th Finals'),
+}
+def recover_cev_dec9(doc,now,manifest=None):
+    """Replay six exact reviewed identities, fill only missing gender/round."""
+    import json
+    from pathlib import Path
+    counts=Counter()
+    day='2026-12-09'
+    if doc.get('date')!=day or doc.get('sport')!='volleyball' or now.astimezone(TZ).date().isoformat()<day:return {}
+    if manifest is None:
+        try:manifest=json.loads((Path(__file__).resolve().parents[1]/'data/volleyball-cev-men-20261209-review.json').read_text())
+        except (OSError,ValueError):return {}
+    if not isinstance(manifest,dict) or (manifest.get('sport'),manifest.get('date'),manifest.get('season'),manifest.get('gender'))!=('volleyball',day,'2027','men'):return {}
+    fixtures=manifest.get('fixtures')
+    if not isinstance(fixtures,list) or any(not isinstance(f,dict) for f in fixtures):return {}
+    ids=Counter(f.get('officialMatchId') for f in fixtures if isinstance(f.get('officialMatchId'),str))
+    bindings=Counter(f['reviewedBinding'].get('id') for f in fixtures if isinstance(f.get('reviewedBinding'),dict) and isinstance(f['reviewedBinding'].get('id'),str))
+    rows=doc['matches'];row_ids=Counter(r.get('id') for r in rows)
+    index={r['id']:r for r in rows if row_ids[r['id']]==1}
+    competitions={'1947':'CEV Champions League','1949':'CEV Cup','1951':'CEV Challenge Cup'}
+    fields=('id','a','b','aId','bId','provider','country','discipline','competition','source')
+    for f in fixtures:
+        fid=f.get('officialMatchId')
+        if not isinstance(fid,str) or fid not in CEV_DEC9_APPROVED or ids[fid]!=1:continue
+        cid,code,round_name=CEV_DEC9_APPROVED[fid]
+        if (f.get('officialMatchCode'),f.get('round'),f.get('competition'),f.get('reviewedDate'))!=(code,round_name,competitions[cid],day):continue
+        url=f.get('officialSource')
+        if not isinstance(url,str) or not re.fullmatch(r'https://www-old\.cev\.eu/Competition-Area/MatchPage\.aspx\?CID=[0-9]+&ID='+cid+r'&PID=[0-9]+&mID='+fid,url):continue
+        if f.get('roundSource')!='https://www-old.cev.eu/Competition-Area/CompetitionView.aspx?ID='+cid:continue
+        b=f.get('reviewedBinding')
+        if not isinstance(b,dict) or any(not isinstance(b.get(k),str) or not b[k] for k in fields):continue
+        if bindings[b['id']]!=1 or (b['provider'],b['country'],b['discipline'],b['competition'])!=('Betapilive','Europe','teams',competitions[cid]):continue
+        if not re.fullmatch(r'betapilive-volleyball-[0-9a-f]{24}',b['id']) or not b['source'].startswith('https://stats.betapilive.com/volleyball/match/') or not b['source'].endswith(b['id'].removeprefix('betapilive-volleyball-')):continue
+        if not all(re.fullmatch(r'[0-9a-f]{24}',b[k]) for k in ('aId','bId')) or b['aId']==b['bId']:continue
+        r=index.get(b['id'])
+        if r is None or any(r.get(k)!=b[k] for k in fields) or r.get('date')!=day or r.get('sourceConflicts') or r.get('status') not in ('scheduled','live','completed') or r.get('kickoffConfirmed') is False or r.get('timeValid') is False:continue
+        start=timestamp(f.get('startUtc'));observed=timestamp(r.get('checkedAt'))
+        if not start or timestamp(r.get('start'))!=start or start.astimezone(TZ).date().isoformat()!=day or not observed or observed>now:continue
+        values={'gender':'men','round':round_name}
+        evidence=r.get('fieldEvidence')
+        if evidence is not None and not isinstance(evidence,dict):continue
+        if any(not missing(r.get(k)) and r[k]!=v for k,v in values.items()):continue
+        if any(missing(r.get(k)) and k in (evidence or {}) for k in values):continue
+        proof={'provider':'CEV','source':url,'roundSource':f['roundSource'],'officialMatchId':fid,'officialMatchCode':code,'season':'2027','verifiedDate':day,'officialStart':f['startUtc'],'identityBasis':'exact_reviewed_cev_dec9_provider_fixture'}
+        for k,v in values.items():
+            if missing(r.get(k)):
+                r[k]=v
+                if r.get('fieldEvidence') is None:r['fieldEvidence']={}
+                r['fieldEvidence'][k]=dict(proof);counts[k]+=1
+    return dict(counts)
+
 def recover(doc,now):
-    counts=Counter();rows=doc['matches'];ids=Counter(r['id'] for r in rows)
+    counts=Counter(recover_cev_dec9(doc,now));rows=doc['matches'];ids=Counter(r['id'] for r in rows)
     for r in rows:
         if ids[r['id']]!=1 or r.get('sourceConflicts'):continue
         if r.get('status')=='postponed':
