@@ -14,6 +14,32 @@ def final_score(row):
     s=tuple(map(int,s))
     return (s,w) if type(w) is int and w in (1,2) and s[w-1]==2 and s[2-w] in (0,1) else None
 
+IDENTITY_FIELDS=('provider','source','date','start','aId','bId','gender','discipline')
+def conflict_fields(batch):
+    # Compare actual source evidence without exposing identifiers or names.
+    fields=[]
+    for k in IDENTITY_FIELDS:
+        if any(r.get(k)!=batch[0].get(k) for r in batch[1:]):fields.append(k)
+    if any(r.get('sourceConflicts') for r in batch):fields.append('existingConflict')
+    return fields
+
+def conflict_diagnostics(rows):
+    groups=collections.defaultdict(list)
+    for row in rows:groups[row['id']].append(row)
+    counts=collections.Counter();patterns=collections.Counter();field_counts=collections.Counter()
+    for batch in groups.values():
+        if len(batch)<2:continue
+        fields=conflict_fields(batch)
+        if not fields:continue
+        counts['groups']+=1
+        counts['groupsWithCompletedObservation']+=any(r.get('status')=='completed' for r in batch)
+        counts['groupsWithValidFinal']+=any(final_score(r) is not None for r in batch)
+        patterns['+'.join(fields)]+=1
+        for field in fields:field_counts[field]+=1
+    return {'groups':counts['groups'],'groupsWithCompletedObservation':counts['groupsWithCompletedObservation'],
+            'groupsWithValidFinal':counts['groupsWithValidFinal'],'fieldCounts':dict(sorted(field_counts.items())),
+            'fieldPatterns':dict(sorted(patterns.items()))}
+
 def select(rows):
     """Return one existing representative and review reason per ID.
 
@@ -33,8 +59,8 @@ def select(rows):
         if len(batch)==1:
             output[mid]=copy.deepcopy(latest);continue
         dates={str(r.get('date','')) for r in batch}
-        identity=('provider','source','date','start','aId','bId','gender','discipline')
-        compatible=all(all(r.get(k)==latest.get(k) for k in identity) for r in batch)
+        fields=conflict_fields(batch)
+        compatible=not fields
         finals=[r for r in batch if final_score(r) is not None]
         best=max(finals,key=key) if finals else latest
         result=copy.deepcopy(best)
@@ -42,6 +68,7 @@ def select(rows):
             reason='cross_date_identity_conflict' if len(dates)>1 else 'same_id_identity_conflict'
             result['sourceConflicts']=True
             result['historyIdentityReview']=reason
+            result['historyConflictFields']=fields
             # No quote/rank transfer across mismatched identities.
             result['prices']=[None,None];result.pop('priceInfo',None)
             counts[reason]+=1
@@ -73,5 +100,11 @@ def self_test():
     assert select([a,dict(a,aId='3')])[1]=={'same_id_identity_conflict':1}
     assert select([a])[1]=={}
     assert select([a,c])[0]==select([c,a])[0]
+    d=conflict_diagnostics([a,c,dict(a,id='two'),dict(a,id='two',gender='women',sourceConflicts=True)])
+    assert d['groups']==2 and d['groupsWithCompletedObservation']==2 and d['groupsWithValidFinal']==2
+    assert d['fieldCounts']=={'date':1,'start':1,'gender':1,'existingConflict':1}
+    assert d['fieldPatterns']=={'date+start':1,'gender+existingConflict':1}
+    assert select([a,c])[0]['one']['historyConflictFields']==['date','start']
+    assert conflict_diagnostics([a,b])['groups']==0
     print('PASS: same-ID final retention, cross-date quarantine, contradictory finals, no archive mutation')
 if __name__=='__main__':self_test()

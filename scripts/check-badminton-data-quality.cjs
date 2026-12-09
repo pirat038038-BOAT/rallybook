@@ -155,3 +155,14 @@ assert(Q.crossDateTrendHtml([{...trend1,status:'partial_archive'},{...trend2,aff
 assert(Q.crossDateTrendHtml([{...trend2,checkedAt:'2026-12-09T04:33:00Z'}],crossNow).includes('ยังไม่มีประวัติ'));
 assert(Q.crossDateTrendHtml([trend1],crossNow+8*86400000).includes('ยังไม่มีประวัติ'));
 console.log('PASS: cross-date trend observed samples, deduplication, future/stale/partial rejection and rolling-window caveat');
+
+const retentionReview={scope:'same_source_id_history_projection',checkedAt:'2026-12-09T04:54:32Z',canonicalInputsChanged:false,requestsAttempted:0,counts:{cross_date_identity_conflict:30,same_id_identity_conflict:40},conflictDiagnostics:{groups:70,groupsWithCompletedObservation:5,groupsWithValidFinal:3,fieldCounts:{date:30,start:30,gender:40},fieldPatterns:{'date+start':30,gender:40}}};
+const retentionNow=Date.parse('2026-12-09T05:00:00Z');
+const retentionHtml=Q.historyRetentionHtml(retentionReview,retentionNow);
+assert(retentionHtml.includes('หลักฐานขัดแย้ง 70')&&retentionHtml.includes('ผ่านเงื่อนไข 3')&&retentionHtml.includes('เวลาแข่งขัน'));
+assert(Q.historyRetentionHtml({...retentionReview,conflictDiagnostics:{...retentionReview.conflictDiagnostics,groups:71}},retentionNow).includes('ยังไม่มีรายงาน'));
+assert(Q.historyRetentionHtml({...retentionReview,conflictDiagnostics:{...retentionReview.conflictDiagnostics,fieldCounts:{date:29,start:30,gender:40}}},retentionNow).includes('ยังไม่มีรายงาน'));
+assert(Q.historyRetentionHtml(retentionReview,retentionNow+7200000).includes('รายงานเกิน 1 ชั่วโมง'));
+assert(Q.historyRetentionHtml(retentionReview,retentionNow-3600000).includes('ยังไม่มีรายงาน'));
+assert(Q.historyRetentionHtml({...retentionReview,canonicalInputsChanged:true},retentionNow).includes('ยังไม่มีรายงาน'));
+console.log('PASS: history retention monitor counts, conflicting field partitions, stale and invalid evidence');

@@ -36,6 +36,13 @@ def main():
     retention=quality['historyRetentionReview']
     assert retention['canonicalInputsChanged'] is False and retention['requestsAttempted']==0
     assert retention==report['badminton']['historyRetentionReview']
+    diagnostics=retention['conflictDiagnostics']
+    assert sum(diagnostics['fieldPatterns'].values())==diagnostics['groups']
+    assert diagnostics['groups']==sum(retention['counts'].get(k,0) for k in ('cross_date_identity_conflict','same_id_identity_conflict'))
+    assert 0<=diagnostics['groupsWithValidFinal']<=diagnostics['groupsWithCompletedObservation']<=diagnostics['groups']
+    for field,n in diagnostics['fieldCounts'].items():
+        assert sum(v for k,v in diagnostics['fieldPatterns'].items() if field in k.split('+'))==n
+    print('BADMINTON_HISTORY_CONFLICT_FIELDS '+json.dumps(diagnostics,sort_keys=True),flush=True)
     detail=read(ROOT/'dist/sports-detail/badminton/history.json.gz')
     reviewed=[r for r in detail['matches'] if r.get('historyIdentityReview')]
     for row in reviewed:
