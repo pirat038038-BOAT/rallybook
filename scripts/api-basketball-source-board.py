@@ -108,6 +108,28 @@ def spare_history_date(dist,first,local_now,attempts=None,blocked=None):
         if count:candidates.append((count,day))
     return max(candidates)[1] if candidates else calendar_choice(dist,first,local_now,attempts,eligible)
 
+def missing_snapshot_result_gap_count(dist,day,now):
+    """A missing source date may deserve a spare discovery request.
+    Count only independently identified completed Betapilive rows with
+    period/half gaps. Not a confirmed API mapping or recovery candidate."""
+    src,ss=P['read_input'](M['read'],dist/'basketball-api'/(day+'.json.gz'),day,'matches')
+    if ss!='missing':return 0
+    board,cs=P['read_input'](M['read'],dist/'sports-daily'/'basketball'/(day+'.json.gz'),day,'matches')
+    if cs!='ok':return 0
+    queue,qs=read_conflict_queue(dist,day)
+    if qs not in ('ok','missing') or queue:return 0
+    rows=board['matches'];ids=Counter(r['id'] for r in rows)
+    eligible=[]
+    for r in rows:
+        if r.get('provider')!='Betapilive' or ids[r['id']]!=1 or r.get('date')!=day or r.get('discipline')=='ebasketball':continue
+        if not isinstance(r['id'],str) or not r['id'].startswith('betapilive-basketball-'):continue
+        if not all(isinstance(r.get(k),str) and r[k].strip() for k in ('a','b','competition')) or M['textkey'](r['a'])==M['textkey'](r['b']):continue
+        url=r.get('source');start=F['instant'](r.get('start'));at=F['instant'](r.get('checkedAt'))
+        if not isinstance(url,str) or not url.startswith('https://stats.betapilive.com/') or not start or not at or not start<=at<=now or start.astimezone(TZ).date().isoformat()!=day:continue
+        eligible.append(r)
+    counts=result_completeness(eligible,day)['counts']
+    return counts.get('missing_or_invalid_periods',0)+counts.get('missing_halves',0)
+
 def recent_result_retry_date(dist,first,local_now,attempts=None,blocked=None):
     """Automatically revisit the last two days or today in an unused second slot.
     Recompute from retained observations; do not clear a pending date merely
@@ -117,7 +139,7 @@ def recent_result_retry_date(dist,first,local_now,attempts=None,blocked=None):
     blocked=blocked or ()
     attempts=attempts if isinstance(attempts,dict) else {}
     today=local_now.astimezone(TZ).date()
-    candidates=[]
+    candidates=[];discovery=[]
     for delta in (-2,-1,0):
         day=(today+dt.timedelta(days=delta)).isoformat()
         if day==first or day in blocked:continue
@@ -130,7 +152,13 @@ def recent_result_retry_date(dist,first,local_now,attempts=None,blocked=None):
             # the largest pending count and most recent calendar date.
             valid_attempt=attempted if attempted and attempted<=local_now else None
             candidates.append((valid_attempt is None,-valid_attempt.timestamp() if valid_attempt else 0,count,day))
-    return max(candidates)[-1] if candidates else None
+        else:
+            # Discovery is strictly below existing independently mapped retries.
+            gaps=missing_snapshot_result_gap_count(dist,day,local_now)
+            if gaps:
+                valid_attempt=attempted if attempted and attempted<=local_now else None
+                discovery.append((valid_attempt is None,-valid_attempt.timestamp() if valid_attempt else 0,gaps,day))
+    return max(candidates or discovery)[-1] if candidates or discovery else None
 
 def pending_result_count(dist,day,now):
     """Read-only automatic retry evidence, not permission to overwrite scores.
