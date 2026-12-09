@@ -323,3 +323,18 @@ assert not scope_guard([full,same_stamp],{**aliasrow,'gender':None})
 assert C['unique_record']([None,{},full],'101','volleyball')==full
 assert C['apply'](copy.deepcopy({**aliasrow,'standings':[None,None]}),{'tables':{vbkey:{**vbtable,'rows':[full,same_stamp]}}},'volleyball')['standings']==[full,same_stamp]
 print('PASS volleyball alias pairs cannot combine conflicting table scopes or unknown gender')
+
+# Volleyball alias caches may omit the official name or contain malformed
+# optional entries. The official full name remains a legitimate exact alias.
+valid_cache={**vbtable,'rows':[None,{}, {**full,'aliases':[]}, {**same_stamp,'aliases':None}]}
+clean_alias={**aliasrow,'standings':[None,None]}
+result=C['apply'](copy.deepcopy(clean_alias),{'tables':{vbkey:copy.deepcopy(valid_cache)}},'volleyball')['standings']
+assert [v['teamId'] for v in result]==['101','102']
+for patch in ({'checkedAt':'2099-01-01T00:00:00Z'},{'checkedAt':'invalid'},{'checkedAt':'2026-11-16T06:00:00'},{'checkedAt':None},{'teamId':'unknown'}):
+ assert unique_vb([{**full,**patch}]) is None,patch
+future={**full,'checkedAt':'2099-01-01T00:00:00Z'}
+cache={'tables':{vbkey:{**vbtable,'rows':[future,same_stamp,None,{}]}}}
+assert C['apply'](copy.deepcopy(clean_alias),copy.deepcopy(cache),'volleyball')['standings']==[None,None]
+native={**vbrow,'standings':[None,None]}
+assert C['apply'](copy.deepcopy(native),copy.deepcopy(cache),'volleyball')['standings']==[None,same_stamp]
+print('PASS volleyball malformed alias caches and invalid observation timestamps handled without fabricated ranks')
