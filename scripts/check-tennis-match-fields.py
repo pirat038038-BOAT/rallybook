@@ -1996,7 +1996,7 @@ print('PASS: seven current-week ITF fact sheets and three additional host-countr
 
 # Supplemental provider diagnostics distinguish overlap, incremental coverage
 # and absence, without issuing network requests or changing reservation policy.
-efficiency=prices['tennis_supplement_efficiency']
+efficiency=runpy.run_path(str(HERE / 'free-odds-supplement.py'))['tennis_supplement_efficiency']
 sample={'tennis':{'matches':443,'marketCoverage':{
     'moneyline':{'measurement':'complete_named_bookmaker_set','recordedFullMatchCount':398},
     'totals':{'measurement':'complete_named_bookmaker_set','recordedFullMatchCount':196},
