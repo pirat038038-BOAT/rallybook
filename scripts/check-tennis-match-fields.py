@@ -2048,3 +2048,22 @@ with tempfile.TemporaryDirectory() as tmp:
         if offset!=-7:(folder/((today+dt.timedelta(days=offset)).isoformat()+'.json.gz')).unlink()
     assert choose(today,clock,root)==-7
 print('PASS: bounded rotating historical archive selection, exclusion of current/future days and missing files.')
+
+# Source freshness is independent of the local archive recovery time.
+health=fields['fixture_update_health']
+clock=dt.datetime(2026,12,9,12,30,tzinfo=fields['TZ'])
+index={'lastSuccessAt':'2026-12-09T12:10:00+07:00'}
+attempt={'startedAt':'2026-12-09T12:10:00+07:00','finishedAt':'2026-12-09T12:11:00+07:00','status':'updated','sourceFailures':0}
+h=health(index,attempt,clock)
+assert h['freshness']=='within_hour' and h['ageMinutes']==20 and h['lastAttemptState']=='updated' and not h['attentionRequired']
+h=health(index,attempt,clock+dt.timedelta(hours=1))
+assert h['freshness']=='older_than_hour' and h['attentionRequired']
+assert health({'lastSuccessAt':'2026-12-09T13:00:00+07:00'},attempt,clock)['freshness']=='future_timestamp'
+assert health({'updatedAt':clock.isoformat()},attempt,clock)['freshness']=='unknown'
+assert health(index,dict(attempt,status='failed'),clock)['attentionRequired']
+assert health(index,dict(attempt,sourceFailures=2),clock)['attentionRequired']
+assert health(index,{'startedAt':'2026-12-09T11:00:00+07:00','status':'running'},clock)['lastAttemptState']=='running_over_hour'
+assert health(index,{'startedAt':'2026-12-09T12:20:00+07:00','status':'running'},clock)['lastAttemptState']=='running'
+assert health(index,dict(attempt,finishedAt='2026-12-09T13:00:00+07:00'),clock)['lastAttemptState']=='unknown'
+assert health(None,None,clock)['attentionRequired']
+print('PASS: fixture source freshness, failed/partial attempts, stale running state and invalid timestamps.')
