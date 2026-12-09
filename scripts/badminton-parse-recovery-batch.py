@@ -57,7 +57,11 @@ def batch(calendar_db,ledger_db,match_db,target,*,limit=2,live=False,key='',now=
             report.update(partialMetadataScopes=plan.get('partialMetadataScopes'),
                           missingMatchedMetadataCells=plan.get('missingMatchedMetadataCells'),
                           plannedPartialMetadataScopes=plan.get('plannedPartialMetadataScopes',0),
-                          partialMetadataScopesAfter=None,missingMatchedMetadataCellsAfter=None)
+                          partialMetadataScopesAfter=None,missingMatchedMetadataCellsAfter=None,
+                          incompleteFinalScoreScopes=plan.get('incompleteFinalScoreScopes'),
+                          incompleteFinalScoreRows=plan.get('incompleteFinalScoreRows'),
+                          plannedFinalScoreScopes=plan.get('plannedFinalScoreScopes',0),
+                          incompleteFinalScoreScopesAfter=None,incompleteFinalScoreRowsAfter=None)
     if game_db is not None:
         report['gameProjection']={'status':'not_run','requestsAttempted':0,'inserted':0}
     def measure(when,stamp):
@@ -160,6 +164,8 @@ def batch(calendar_db,ledger_db,match_db,target,*,limit=2,live=False,key='',now=
                 if metadata_db is not None:
                     report['partialMetadataScopesAfter']=after.get('partialMetadataScopes')
                     report['missingMatchedMetadataCellsAfter']=after.get('missingMatchedMetadataCells')
+                    report['incompleteFinalScoreScopesAfter']=after.get('incompleteFinalScoreScopes')
+                    report['incompleteFinalScoreRowsAfter']=after.get('incompleteFinalScoreRows')
             if metadata_db is not None:
                 report['metadataColumnCoverageAfter']=after.get('metadataColumnCoverage')
                 report['missingMetadataScopesAfter']=after.get('missingMetadataScopes')

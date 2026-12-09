@@ -11,6 +11,7 @@ import uuid
 ROOT=pathlib.Path(__file__).resolve().parent
 H=runpy.run_path(str(ROOT/'badminton-parse-health.py'))
 W=runpy.run_path(str(ROOT/'badminton-parse-local-worker.py'))
+G=runpy.run_path(str(ROOT/'badminton-parse-game-score.py'))
 UTC=dt.timezone.utc
 BKK=dt.timezone(dt.timedelta(hours=7))
 
@@ -75,6 +76,8 @@ def plan(calendar_db,ledger_db,target,now=None,limit=4,*,match_db=None,missing_o
     latest={}
     latest_ids={}
     core_gaps={}
+    scores_by_scope={}
+    final_score_gaps={}
     if match_db is not None:
         path=pathlib.Path(match_db).resolve()
         conn=sqlite3.connect(path.as_uri()+'?mode=ro',uri=True,timeout=5)
@@ -101,6 +104,8 @@ def plan(calendar_db,ledger_db,target,now=None,limit=4,*,match_db=None,missing_o
                 for code,(_,stamp,count) in latest.items():
                     latest_ids[code]={r[0] for r in conn.execute('SELECT match_id FROM match_candidate_rows WHERE tournament_code=? AND requested_date=? AND observed_at=?',(code,date,stamp))}
                     if len(latest_ids[code])!=count:raise ValueError('invalid_core_snapshot_ids')
+                    if repair_core_fields:
+                        scores_by_scope[code]=dict(conn.execute('SELECT match_id,score_text FROM match_candidate_rows WHERE tournament_code=? AND requested_date=? AND observed_at=?',(code,date,stamp)))
             if repair_core_fields:
                 for code,(_,stamp,count) in latest.items():
                     if code not in active:continue
@@ -153,8 +158,19 @@ def plan(calendar_db,ledger_db,target,now=None,limit=4,*,match_db=None,missing_o
                             matched.add(code)
                             if code not in active:continue
                             missing_fields=0
-                            for values in conn.execute('SELECT start_time_raw,duration_raw,status_raw,court_raw FROM match_metadata_rows WHERE tournament_code=? AND requested_date=? AND observed_at=? AND profile=?',(raw,date,stamp,profile)):
-                                for field,value in zip(fields,values):
+                            for values in conn.execute('SELECT match_id,start_time_raw,duration_raw,status_raw,court_raw FROM match_metadata_rows WHERE tournament_code=? AND requested_date=? AND observed_at=? AND profile=?',(raw,date,stamp,profile)):
+                                mid,*raw_values=values
+                                if repair_core_fields and target<now.astimezone(BKK).date():
+                                    try:raw_status=json.loads(raw_values[2]) if raw_values[2] is not None else None
+                                    except (ValueError,TypeError,RecursionError):raw_status=None
+                                    if isinstance(raw_status,str) and raw_status.strip().casefold() in ('finished','completed'):
+                                        shape,games=G['parse_score'](scores_by_scope[code][mid])
+                                        wins=[0,0]
+                                        for left,right,complete_game in games:
+                                            if complete_game:wins[int(right>left)]+=1
+                                        if shape!='parsed_candidate' or max(wins)!=2 or not all(g[2] for g in games):
+                                            final_score_gaps[code]=final_score_gaps.get(code,0)+1
+                                for field,value in zip(fields,raw_values):
                                     if value is None:
                                         missing_fields+=1
                                         continue
@@ -181,11 +197,13 @@ def plan(calendar_db,ledger_db,target,now=None,limit=4,*,match_db=None,missing_o
                       missingCoreRoundRows=sum(x[1] for x in core_gaps.values()))
     if repair_core_fields and metadata_db is not None:
         report.update(partialMetadataScopes=len(partial_metadata_gaps),
-                      missingMatchedMetadataCells=sum(partial_metadata_gaps.values()))
+                      missingMatchedMetadataCells=sum(partial_metadata_gaps.values()),
+                      incompleteFinalScoreScopes=len(final_score_gaps),
+                      incompleteFinalScoreRows=sum(final_score_gaps.values()))
     repair_metadata=set(partial_metadata_gaps) if repair_core_fields else set()
-    eligible=(set(active)-archived)|metadata_gaps|set(core_gaps)|repair_metadata if missing_only else set(active)
+    eligible=(set(active)-archived)|metadata_gaps|set(core_gaps)|repair_metadata|set(final_score_gaps) if missing_only else set(active)
     due=[]
-    for code in sorted(eligible,key=lambda code:(code in archived,code not in metadata_gaps,-(sum(core_gaps.get(code,(0,0)))+partial_metadata_gaps.get(code,0) if repair_core_fields else 0),code)):
+    for code in sorted(eligible,key=lambda code:(code in archived,code not in metadata_gaps,-(sum(core_gaps.get(code,(0,0)))+partial_metadata_gaps.get(code,0)+final_score_gaps.get(code,0) if repair_core_fields else 0),code)):
         scope=f'matches:{code}:{target.isoformat()}'
         if ledger['dueSlots'].get(scope,{'due':True})['due']:
             due.append(code)
@@ -205,6 +223,7 @@ def plan(calendar_db,ledger_db,target,now=None,limit=4,*,match_db=None,missing_o
         report['plannedPartialCoreScopes']=sum(t['tournamentCode'] in core_gaps for t in tasks)
         if metadata_db is not None:
             report['plannedPartialMetadataScopes']=sum(t['tournamentCode'] in repair_metadata for t in tasks)
+            report['plannedFinalScoreScopes']=sum(t['tournamentCode'] in final_score_gaps for t in tasks)
     report.update(status='plan_ready',plannedRequests=len(tasks),estimatedPlannedCredits=len(tasks),
                   deferredDueCandidates=len(due)-len(tasks),providerAccountBalanceVerified=False)
     return report,tasks
@@ -278,6 +297,11 @@ def self_test():
         r,tasks=plan(cal,ledger,target,now,limit=4,match_db=match,missing_only=True,metadata_db=meta,repair_core_fields=True)
         assert r['partialMetadataScopes']==1 and r['missingMatchedMetadataCells']==1
         assert r['plannedPartialMetadataScopes']==1 and tasks[0]['tournamentCode']==rows[2]['tournament_code'].upper()
+        assert meta.read_bytes()==before_meta
+        assert r['incompleteFinalScoreRows']==0  # Same-day unfinished evidence is not a retry trigger.
+        later=now+dt.timedelta(days=1)
+        r,tasks=plan(cal,ledger,target,later,limit=4,match_db=match,missing_only=True,metadata_db=meta,repair_core_fields=True)
+        assert r['incompleteFinalScoreRows']==1 and r['plannedFinalScoreScopes']==1
         assert meta.read_bytes()==before_meta
         with sqlite3.connect(meta) as conn:
             conn.execute("UPDATE match_metadata_rows SET duration_raw='true'")
