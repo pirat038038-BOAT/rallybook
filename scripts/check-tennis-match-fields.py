@@ -1970,3 +1970,26 @@ for title,prize,oid,host in (
     assert fields['apply_reviewed_metadata'](fixture,previous_week)==1
     assert 'catalogueMetadata' not in r[16]
 print('PASS: December 7–13 reviewed ITF editions, exact weekly scope and no prior-week inheritance.')
+
+# All newly reviewed editions use the published week and exact official ID.
+week54=[
+    ('M15 Sharm El Sheikh','M-ITF-EGY-2026-036',15000,'HARD','O','EG'),
+    ('M15 Antalya','M-ITF-TUR-2026-032',15000,'CLAY','O','TR'),
+    ('M15 Hamilton','M-ITF-NZL-2026-002',15000,'HARD','O','NZ'),
+    ('M25 Punta Cana','M-ITF-DOM-2026-002',30000,'CLAY','O','DO'),
+    ('M15 Lima','M-ITF-PER-2026-002',15000,'CLAY','O','PE'),
+    ('M15 Santiago','M-ITF-CHI-2026-007',15000,'CLAY','O','CL'),
+    ('M25 Singapore','M-ITF-SGP-2026-005',30000,'HARD','I','SG')]
+for title,oid,prize,surface,venue,host in week54:
+    fixture=copy.deepcopy(reviewed_fixture)
+    fixture['date']='2026-12-09'
+    r=fixture['matches'][0]
+    r[12]='2026-12-09';r[1]='08:00';r[15]='men';r[16]={}
+    cat=dict(catalogue,checkedAt='2026-12-09T08:00:00+07:00',
+             sourceCatalog=[dict(entry,league=title,kickoffUtc='2026-12-09T01:00:00Z')])
+    assert fields['apply_catalogue'](fixture,cat)==1
+    assert fields['apply_reviewed_metadata'](fixture,reviewed)==1
+    meta=r[16]['catalogueMetadata']
+    assert (meta['officialId'],meta['prize'],meta['surface'],meta['venue'],meta['hostCountry'])==(oid,prize,surface,venue,host)
+    assert fields['apply_reviewed_metadata'](fixture,reviewed)==0
+print('PASS: seven current-week ITF fact sheets and three additional host-country codes.')
