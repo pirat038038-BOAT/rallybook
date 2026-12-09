@@ -12,12 +12,16 @@ def make_query(jobs):
         gender='wd:Q6581097' if tour=='men' else 'wd:Q6581072'
         prop='wdt:P536' if tour=='men' else 'wdt:P597'
         values.append('('+json.dumps(url)+' '+json.dumps(p['name'],ensure_ascii=False)+'@en "'+p['birthDate']+'T00:00:00Z"^^xsd:dateTime '+gender+' '+prop+')')
-    return """SELECT DISTINCT ?url ?person ?id ?kind ?amount ?unit WHERE {
+    return """SELECT DISTINCT ?url ?person ?id ?kind ?amount ?unit ?hand ?sportCountry ?itfId WHERE {
  VALUES (?url ?label ?birthday ?gender ?idProperty) { """+' '.join(values)+""" }
  ?person rdfs:label ?label; wdt:P31 wd:Q5; wdt:P21 ?gender; ?idProperty ?id;
  p:P569 ?birthStatement.
  ?birthStatement a wikibase:BestRank; psv:P569 ?birthValue.
- ?birthValue wikibase:timeValue ?birthday; wikibase:timePrecision 11.
+ ?birthValue wikibase:timeValue ?birthTime; wikibase:timePrecision 11.
+ FILTER(YEAR(?birthTime)=YEAR(?birthday) && MONTH(?birthTime)=MONTH(?birthday) && DAY(?birthTime)=DAY(?birthday))
+ OPTIONAL { ?person wdt:P741 ?hand. }
+ OPTIONAL { ?person wdt:P1532 ?country. ?country wdt:P297 ?sportCountry. }
+ OPTIONAL { ?person wdt:P8618 ?itfId. }
  OPTIONAL {
   { ?person p:P2048 ?statement. ?statement a wikibase:BestRank; psv:P2048 ?measure. BIND("heightCm" AS ?kind) }
   UNION
@@ -26,7 +30,7 @@ def make_query(jobs):
  }
 }"""
 def parse_results(rows,jobs):
-    expected={u:(p,t) for u,p,t in jobs};persons={};measurements={}
+    expected={u:(p,t) for u,p,t in jobs};persons={};measurements={};external_ids={}
     def val(r,k):return r.get(k,{}).get('value') if isinstance(r.get(k),dict) else None
     for r in rows:
         if not isinstance(r,dict):continue
@@ -38,6 +42,15 @@ def parse_results(rows,jobs):
         if t=='men' and not re.fullmatch(r'[A-Za-z0-9]{4,8}',pid):continue
         qid=qid.rsplit('/',1)[-1]
         persons.setdefault(url,set()).add((qid,pid))
+        for kind,field in [('hand','hand'),('country','sportCountry')]:
+            value=val(r,field)
+            if kind=='hand':
+                value={'Q789447':'left','Q3039938':'right'}.get(value.rsplit('/',1)[-1]) if isinstance(value,str) and re.fullmatch(r'https?://www\.wikidata\.org/entity/Q\d+',value) else None
+            elif not isinstance(value,str) or not re.fullmatch(r'[A-Z]{2}',value):value=None
+            if value:measurements.setdefault((url,qid,pid,kind),set()).add(value)
+        itf=val(r,'itfId')
+        if isinstance(itf,str) and re.fullmatch(r'[a-zA-Z0-9-]+/[0-9]+/[a-zA-Z]{3}',itf):
+            external_ids.setdefault((url,qid,pid),set()).add(itf)
         k=val(r,'kind');unit=val(r,'unit')
         try:v=float(val(r,'amount'))
         except (TypeError,ValueError):continue
@@ -56,10 +69,10 @@ def parse_results(rows,jobs):
         qid,pid=next(iter(pairs))
         if len(qids[qid])!=1:continue
         p,t=expected[url];fields={}
-        for k in ('heightCm','weightKg'):
+        for k in ('heightCm','weightKg','hand','country'):
             values=measurements.get((url,qid,pid,k),set())
             if len(values)==1:fields[k]=next(iter(values))
-        if fields:output[url]={'source':url,'name':p['name'],'birthDate':p['birthDate'],'tour':t,'qid':qid,'providerId':pid,'fields':fields,'license':'CC0','identityBasis':'exact English name, full birth date and tour-specific ID; WTA ID independently matched'}
+        if fields or external_ids.get((url,qid,pid)):output[url]={'source':url,'name':p['name'],'birthDate':p['birthDate'],'tour':t,'qid':qid,'providerId':pid,'fields':fields,'externalIds':{'itf':next(iter(external_ids[(url,qid,pid)]))} if len(external_ids.get((url,qid,pid),set()))==1 else {},'license':'CC0','identityBasis':'exact English name, full birth date and tour-specific ID; WTA ID independently matched'}
     return output
 def fetch_bindings(jobs):
     request=urllib.request.Request(ENDPOINT+'?'+urllib.parse.urlencode({'query':make_query(jobs),'format':'json'}),headers={'User-Agent':AGENT,'Accept':'application/sparql-results+json'})
