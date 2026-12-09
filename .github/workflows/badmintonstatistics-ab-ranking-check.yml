@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'scripts/badmintonstatistics-*.py'
+      - 'scripts/badminton-daily-column-check.py'
+      - 'scripts/badminton-data-quality.py'
       - '.github/workflows/badmintonstatistics-ab-ranking-check.yml'
   workflow_dispatch:
 permissions:
@@ -14,3 +16,4 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 scripts/badmintonstatistics-ab-ranking-review.py --self-test
       - run: python3 scripts/badmintonstatistics-weekly-ranking-cycle.py --self-test
+      - run: python3 scripts/badmintonstatistics-daily-reference-overlay.py --self-test
