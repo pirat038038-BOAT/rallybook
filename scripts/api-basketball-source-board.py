@@ -829,9 +829,7 @@ def verify_recovery_delta(before,after,fresh,retained,stamp,prior_stamp,blocked)
             final=F['final'](row);periods=F['periods'](row,final)
             if not periods or len(periods[0]) not in (4,5):return False
             if 'periodScores' in fields:
-                previous_periods=prior.get('periodScores')
-                if previous_periods in (None,[]):previous_periods=[[],[]]
-                if not isinstance(previous_periods,list) or len(previous_periods)!=2 or not all(isinstance(x,list) and len(x)<=len(y) and all(F['points'](v)==w for v,w in zip(x,y)) for x,y in zip(previous_periods,periods)):return False
+                if not G['compatible_period_prefix'](prior,periods):return False
             halves=G['half_scores']('FT' if len(periods[0])==4 else 'AOT',final,periods)
             if halves is None or row.get('halfScores')!=halves:return False
         observed_retained=set()
