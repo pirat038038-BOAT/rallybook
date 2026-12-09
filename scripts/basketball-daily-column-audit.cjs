@@ -21,7 +21,8 @@ const QUALITY_TARGETS=[
  ['priceFreshness',90,['ราคา A ตรวจภายใน 1 ชม.','ราคา B ตรวจภายใน 1 ชม.']],
  ['finalScore',100,['สกอร์']],
  ['periodReconciliation',95,['คะแนนรายช่วงตรงกับผลจบ']],
- ['periodFormat',95,['รูปแบบช่วงคะแนนที่ยืนยันแล้ว']]
+ ['periodFormat',95,['รูปแบบช่วงคะแนนที่ยืนยันแล้ว']],
+ ['periodIntegrity',100,['คะแนนรายช่วงไม่มีข้อมูลขัดแย้ง']]
 ];
 function qualityTargets(columns){
  return QUALITY_TARGETS.map(([group,targetPct,names])=>{
@@ -59,7 +60,16 @@ function audit(board,day,now=Date.now(),formDoc=null){
   const points=v=>{if(typeof v==='string'&&/^\d+$/.test(v))v=Number(v);return Number.isSafeInteger(v)&&v>=0?v:null;};
   const count=v=>points(v)!==null;
   for(const r of rows){
-   if(r.status!=='completed'||r.sourceConflicts||r.periodScoreConflict||r.halfScoreConflict||r.discipline==='ebasketball')continue;
+   if(r.status!=='completed'||r.discipline==='ebasketball')continue;
+   // Conflicting completed evidence is a recovery gap, not an exemption.
+   const conflict=!!(r.sourceConflicts||r.periodScoreConflict||r.halfScoreConflict);
+   add('คะแนนรายช่วงไม่มีข้อมูลขัดแย้ง',!conflict);
+   if(conflict){
+    add('คะแนนรายช่วง (ผลจบ)',false);
+    add('คะแนนรายช่วงตรงกับผลจบ',false);
+    add('รูปแบบช่วงคะแนนที่ยืนยันแล้ว',false);
+    continue; // Never assign Q/H/OT eligibility from disputed format.
+   }
    const p=r.periodScores,format=r.halfScoreBasis;
    const pair=i=>Array.isArray(p)&&p.length===2&&p.every(a=>Array.isArray(a)&&count(a[i]));
    const total=Array.isArray(p)&&p.length===2&&p.every(a=>Array.isArray(a)&&a.every(count))&&p[0].length===p[1].length&&p[0].length>0;
@@ -157,6 +167,15 @@ function selfTest(){
  assert.equal(split.columnSummary.eligibleCells,split.columnSummary.availableCells+split.columnSummary.missingCells);
  for(const col of split.columns)for(const k of ['eligible','available','missing'])assert.equal(split.leagueGaps.reduce((n,g)=>n+(g.allColumns.find(f=>f.name===col.name)?.[k]||0),0),col[k]);
  assert(split.leagueGaps.some(g=>g.allColumns.some(f=>f.name==='Q1')));
+ const conflictRows=[{...r,id:'conflict-source',sourceConflicts:true},{...r,id:'conflict-period',periodScoreConflict:true},{...half,id:'conflict-half',halfScoreConflict:true}];
+ const cr=audit({...board,matches:[r,...conflictRows,{...r,id:'virtual',discipline:'ebasketball'},{...r,id:'upcoming',status:'scheduled'}]},date,now);
+ const cc=name=>cr.columns.find(f=>f.name===name);
+ for(const name of ['คะแนนรายช่วง (ผลจบ)','คะแนนรายช่วงตรงกับผลจบ','รูปแบบช่วงคะแนนที่ยืนยันแล้ว','คะแนนรายช่วงไม่มีข้อมูลขัดแย้ง']){
+  assert.equal(cc(name).eligible,4);assert.equal(cc(name).available,1);assert.equal(cc(name).missing,3);
+ }
+ assert.equal(cc('Q1').eligible,1);
+ assert.equal(cr.qualitySummary.groups.find(g=>g.group==='periodIntegrity').status,'below_target');
+ assert.equal(cr.qualitySummary.groups.find(g=>g.group==='periodIntegrity').additionalCellsToTarget,3);
  const empty=audit({...board,matches:[]},date,now);
  assert.equal(empty.columnSummary.eligibleCells,0);assert.equal(empty.columnSummary.eligibleCellCoveragePct,null);
  const targets=qualityTargets([{name:'ราคา A',eligible:115,available:45,coveragePct:39.13},{name:'ราคา B',eligible:115,available:104,coveragePct:90.43}]);
