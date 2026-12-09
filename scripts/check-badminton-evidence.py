@@ -607,6 +607,23 @@ exec(compile(ast.Module(body=nodes,type_ignores=[]),'beta-offline','exec'),beta)
 B=beta['beta_normalize'];stage={'title':'Test Men Singles','tournament':{'country':{'title':'Thailand'}}}
 game={'id':'100','slug':'sample','sportId':16,'home':{'id':'1','title':'Alpha'},'away':{'id':'2','title':'Beta'},'startsAt':int(dt.datetime(2026,12,2,2,tzinfo=dt.timezone.utc).timestamp()),'status':'finished','scoreHome':2,'scoreAway':0,'winner':1}
 assert B(game,stage,'badminton',stamp1)['winner']==1
+assert (B(game,stage,'badminton',stamp1)['gender'],B(game,stage,'badminton',stamp1)['discipline'])==('men','singles')
+for code,pair in {'MS':('men','singles'),'WS':('women','singles'),'MD':('men','doubles'),'WD':('women','doubles'),'XD':('mixed','doubles')}.items():
+ row=B(game,dict(stage,title='Synthetic Open, '+code),'badminton',stamp1)
+ assert (row['gender'],row['discipline'])==pair and row['categoryBasis']=='explicit_native_stage_category'
+native=dict(game,home=dict(game['home'],gender='female'),away=dict(game['away'],gender='female'))
+row=B(native,dict(stage,title='Synthetic Open Singles'),'badminton',stamp1)
+assert row['gender']=='women' and row['genderBasis']=='both_explicit_native_participant_gender_fields'
+assert B(native,dict(stage,title='Synthetic Open Doubles'),'badminton',stamp1)['gender']==''
+assert B(game,dict(stage,title='Synthetic Open Mixed'),'badminton',stamp1)['discipline']==''
+for title in ('Synthetic Open, MS WD','Synthetic Open Mixed Singles','Synthetic Open Men Women Doubles'):
+ row=B(game,dict(stage,title=title),'badminton',stamp1)
+ assert not row['gender'] and not row['discipline'] and row['categoryBasis']=='conflicting_native_stage_category'
+row=B(native,stage,'badminton',stamp1)
+assert row['categoryBasis']=='conflicting_native_participant_gender' and not row['gender'] and not row['discipline']
+row=B(dict(game,stage={'title':'Other event'}),stage,'badminton',stamp1)
+assert row['categoryBasis']=='conflicting_native_stage_category'
+print('PASS: explicit Betapilive badminton category parsing and native singles gender agreement')
 for bad in (dict(game,scoreHome=3),dict(game,scoreAway=True),dict(game,winner=True)):
  assert B(bad,stage,'badminton',stamp1)['status']=='unconfirmed'
 for bad in (dict(game,home={'id':'1','title':'TBD'}),dict(game,away={'id':1,'title':'Beta'}),dict(game,startsAt=True)):
