@@ -132,14 +132,36 @@ def run_recent(dist,apply=False,now=None):
         results.append(result)
     return results
 
+def historical_date(now):
+    """Rotate one additional date through D-3..D-30 using Bangkok hours.
+    Bounded work, no cursor or network; every offset gets a slot in 28 hours."""
+    local=now.astimezone(ZoneInfo('Asia/Bangkok'))
+    offset=3+(local.date().toordinal()*24+local.hour)%28
+    return (local.date()-dt.timedelta(days=offset)).isoformat()
+
+def run_rolling(dist,apply=False,now=None):
+    now=now if now is not None else dt.datetime.now(dt.timezone.utc)
+    results=run_recent(dist,apply,now)
+    day=historical_date(now)
+    # Absent archives are not proof of missing matches. Do not create boards.
+    if not (dist/'basketball-api'/(day+'.json.gz')).exists() or not (dist/'sports-daily'/'basketball'/(day+'.json.gz')).exists():
+        results.append({'date':day,'status':'no_retained_snapshot','dryRun':not apply,'saved':False,'historicalSlot':True})
+    else:
+        result=run(day,dist,apply,now)
+        result['historicalSlot']=True
+        results.append(result)
+    return results
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     selection=parser.add_mutually_exclusive_group(required=True)
     selection.add_argument('--date',action='append',help='Explicit YYYY-MM-DD, repeat for more dates')
     selection.add_argument('--recent',action='store_true',help='Today and the two previous Bangkok dates')
+    selection.add_argument('--rolling',action='store_true',help='Recent three dates plus one retained historical date D-3..D-30')
     parser.add_argument('--apply',action='store_true',help='Write eligible missing canonical fields in a sequential maintenance step')
     args=parser.parse_args()
-    if args.recent:results=run_recent(ROOT/'dist',args.apply)
+    if args.rolling:results=run_rolling(ROOT/'dist',args.apply)
+    elif args.recent:results=run_recent(ROOT/'dist',args.apply)
     else:
         try:days=sorted(set(dt.date.fromisoformat(day).isoformat() for day in args.date))
         except ValueError:parser.error('Invalid date')
