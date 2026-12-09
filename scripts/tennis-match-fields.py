@@ -1572,6 +1572,37 @@ def recovery_monitor(before,after):
             'basis':'Same-run local enrichment; only common eligible IDs. A/B pair requires both sides on the same ID. Field totals count cells, not distinct matches. No inference of provider success, live prices or full refresh performance.'}
 
 
+def cross_snapshot_coverage(day,current,previous,snapshot_at):
+    """Compare actual common eligible fixture cells across consecutive stored reports."""
+    previous=previous if isinstance(previous,dict) else {}
+    old=previous.get('columnComparisonBaseline')
+    prior=ODDS['instant'](previous.get('snapshotUpdatedAt'))
+    now=ODDS['instant'](snapshot_at)
+    def valid(snapshot):
+        if not isinstance(snapshot,dict) or not isinstance(snapshot.get('columns'),dict):return False
+        for item in snapshot['columns'].values():
+            if not isinstance(item,dict):return False
+            e=item.get('eligibleMatchIds');m=item.get('missingMatchIds')
+            if not isinstance(e,list) or not isinstance(m,list) or any(not isinstance(i,str) for i in e+m):return False
+            if len(set(e))!=len(e) or len(set(m))!=len(m) or not set(m)<=set(e):return False
+            if item.get('eligible')!=len(e) or item.get('known')!=len(e)-len(m):return False
+        return True
+    if previous.get('date')!=day or not prior or not now or prior>now:
+        return {'state':'no_comparable_snapshot'}
+    if prior==now:return {'state':'same_snapshot'}
+    if not valid(old) or not valid(current) or set(old['columns'])!=set(current['columns']) or not {'priceA','priceB'}<=set(current['columns']):
+        return {'state':'baseline_unavailable'}
+    result=recovery_monitor(old,current)
+    audit=column_recovery_audit(old,current)
+    result['state']='compared'
+    result['previousSnapshotUpdatedAt']=previous['snapshotUpdatedAt']
+    result['snapshotUpdatedAt']=snapshot_at
+    result['regressionMatchIdsByColumn']={k:v['regressedMatchIds'] for k,v in audit['columns'].items() if v['regressed']}
+    result['recoveryMatchIdsByColumn']={k:v['recoveredMatchIds'] for k,v in audit['columns'].items() if v['recovered']}
+    result['basis']='Consecutive stored daily snapshots, common eligible IDs only. Includes provider refresh and local enrichment; gains/losses do not establish a provider root cause. No comparison across different dates or identical timestamps.'
+    return result
+
+
 def persistent_gap_audit(day, columns, previous, observed_at, snapshot_updated_at):
     """Track consecutive observed gaps for the same daily fixture and field.
 
@@ -2337,7 +2368,10 @@ def update(today, cache, daily=DAILY):
             previous_report=json.loads(quality_path.read_bytes())
             previous_gaps=previous_report.get('persistentGapAudit') if isinstance(previous_report,dict) else None
         except (OSError,ValueError):
+            previous_report={}
             previous_gaps=None
+        report['crossSnapshotCoverage']=cross_snapshot_coverage(day,after_columns,previous_report,doc.get('updatedAt'))
+        report['columnComparisonBaseline']=after_columns
         report['persistentGapAudit']=persistent_gap_audit(day,after_columns,previous_gaps,dt.datetime.now(TZ).isoformat(),doc.get('updatedAt'))
         report['gapDiagnostics']=gap_diagnostics(doc,report)
         save(quality_path,report)
