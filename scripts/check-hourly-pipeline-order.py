@@ -93,6 +93,27 @@ for required in ('refresh-sports-context.py','build-odds-history.py','bridge-dai
     assert error==required and names(calls)[-1]==required
     assert 'report-odds-freshness.py' not in names(calls)
 print('PASS: hourly/full plans, optional provider failure isolation, and mandatory-stage fail-closed behavior (mocked subprocesses; no network)')
+# Validate the real pre-publication basketball route guard without a refresh.
+target_fn=next(n for n in hourly_tree.body if isinstance(n,ast.FunctionDef) and n.name=='verify_basketball_detail_targets')
+verify_fn=next(n for n in hourly_tree.body if isinstance(n,ast.FunctionDef) and n.name=='verify_sports_today')
+assert any(isinstance(n,ast.Call) and isinstance(n.func,ast.Name) and n.func.id=='verify_basketball_detail_targets' for n in ast.walk(verify_fn))
+ns={}
+exec(compile(ast.Module(body=[target_fn],type_ignores=[]),'basketball-publication-offline','exec'),ns)
+verify=ns['verify_basketball_detail_targets']
+day='2026-12-09'
+daily={'matches':[{'id':'a','date':day},{'id':'alias','date':day}]}
+detail={'sport':'basketball','matches':[{'id':'a','date':day},{'id':'b','date':day}],'lookup':{'a':'a','alias':'b'}}
+assert verify(daily,detail)==2
+for bad in ({**detail,'sport':'football'},{**detail,'matches':[]},
+            {**detail,'matches':detail['matches']+[detail['matches'][0]]},
+            {**detail,'lookup':{'a':'a','alias':'absent'}},
+            {**detail,'lookup':{'a':'a','alias':[]}},
+            {**detail,'matches':[{'id':'a','date':'2026-12-08'},detail['matches'][1]]}):
+    try:verify(daily,bad)
+    except RuntimeError:pass
+    else:raise AssertionError('Invalid basketball detail target accepted')
+assert verify({'matches':[]},detail)==0
+print('PASS: basketball pre-publication route targets, unique identities and direct date validation')
 
 # Distinguish reservation from collection failures using the real orchestration
 # block, while preserving the last successful report and never retrying calls.
