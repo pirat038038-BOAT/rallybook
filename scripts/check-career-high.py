@@ -391,3 +391,28 @@ for group in [report['total'],*report['byTour'].values()]:
   assert x['available']+x['missing']==group['profiles']
   assert 0<=x['coveragePct']<=100
 print('TENNIS_PROFILE_COVERAGE_AUDIT '+json.dumps(report,sort_keys=True),flush=True)
+
+# Missing field priority respects the request cap and the same provider cooldown.
+gaps=E['missing_profile_fields']({url:(p,'men')},{},{},{url:physical_record},today)
+assert set(gaps[url])=={'country'}
+gaps=E['missing_profile_fields']({url:(p,'men')},{url:{'source':url,'name':p['name'],'fields':{'country':{'value':'FI','source':'retained profile catalog'}}}},{},{url:physical_record},today)
+assert gaps[url]==[]
+u1='https://www.tennisexplorer.com/player/test-one/'
+u2='https://www.tennisexplorer.com/player/test-two/'
+u3='https://www.tennisexplorer.com/player/test-three/'
+c={u1:({'name':'One','rank':20},'men'),u2:({'name':'Two','rank':30},'men'),u3:({'name':'Three','rank':1000},'men')}
+v={u:{} for u in c};g={u1:['heightCm'],u2:['heightCm','weightKg'],u3:['heightCm','weightKg','hand']}
+assert E['select_jobs'](c,v,{},{},10**9,limit=2,gaps=g)[0][0]==u2
+c={**all_candidates,**c};v={u:{} for u in c}
+jobs=E['select_jobs'](c,v,{u1:10**9-2*86400},{u1:{'reason':'timeout'}},10**9,pending={url},gaps=g)
+assert len(jobs)==8 and len({j[0] for j in jobs})==8 and jobs[0][0]==url and jobs[1][0]==u1
+assert all(any(j[2]==t for j in jobs) for t in ('men','women',None))
+jobs=E['select_jobs'](c,v,{u1:10**9-100},{u1:{'reason':'timeout'}},10**9,pending={url},gaps=g)
+assert u1 not in {j[0] for j in jobs}
+actual_verified={u:E['validated_record'](actual.get('explorerPlayers',{}).get(u),person,tour,u) for u,(person,tour) in real_recovered.items()}
+actual_gaps=E['missing_profile_fields'](real_recovered,actual_supplements,actual.get('explorerIdentities',{}),actual.get('explorerPlayers',{}),today)
+actual_jobs=E['select_jobs'](real_recovered,actual_verified,actual.get('explorerAttempts',{}),actual.get('explorerAttemptOutcomes',{}),__import__('time').time(),gaps=actual_gaps)
+queue_report=E['recovery_queue_report'](actual_jobs,actual_gaps,actual_verified,actual.get('explorerAttempts',{}))
+assert queue_report['selected']<=8
+assert queue_report['selected']==queue_report['firstAttempts']+queue_report['retryAttempts']
+print('TENNIS_MISSING_FIELD_QUEUE_AUDIT '+json.dumps(queue_report,sort_keys=True),flush=True)
