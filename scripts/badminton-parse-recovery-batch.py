@@ -13,6 +13,7 @@ P=runpy.run_path(str(ROOT/'badminton-parse-daily-plan.py'))
 W=P['W']
 C=runpy.run_path(str(ROOT/'badminton-parse-daily-coverage.py'))
 A=runpy.run_path(str(ROOT/'badminton-parse-match-health.py'))
+R=runpy.run_path(str(ROOT/'badminton-parse-retained-fields.py'))
 UTC=dt.timezone.utc
 BKK=dt.timezone(dt.timedelta(hours=7))
 
@@ -86,7 +87,9 @@ def batch(calendar_db,ledger_db,match_db,target,*,limit=2,live=False,key='',now=
                 worldwideMatchCoveragePct=None,coverageBefore=None,coverageAfter=None,
                 status=plan['status'],matchColumnHealthBefore=None,matchColumnHealthAfter=None,
                 matchColumnHealthBeforeStatus='not_run',matchColumnHealthAfterStatus='not_run',
-                snapshotRegression=None,snapshotRegressionStatus='not_run')
+                snapshotRegression=None,snapshotRegressionStatus='not_run',
+                retentionPreviewBefore=None,retentionPreviewAfter=None,
+                retentionPreviewBeforeStatus='not_run',retentionPreviewAfterStatus='not_run')
     if metadata_db is not None:
         report.update(metadataRequested=True,metadataStagedScopes=0,insertedMetadataRows=0,metadataFieldsUnverified=True,
                       missingMetadataScopes=plan.get('missingMetadataScopes'),
@@ -120,7 +123,14 @@ def batch(calendar_db,ledger_db,match_db,target,*,limit=2,live=False,key='',now=
             report['matchColumnHealth'+when+'Status']='observed'
         except (OSError,ValueError,TypeError,KeyError,sqlite3.Error):
             report['matchColumnHealth'+when+'Status']='unavailable'
+    def measure_retention(when,stamp):
+        try:
+            report['retentionPreview'+when]=R['preview'](match_db,target,stamp)
+            report['retentionPreview'+when+'Status']='observed'
+        except (OSError,ValueError,TypeError,KeyError,sqlite3.Error,OverflowError):
+            report['retentionPreview'+when+'Status']='unavailable'
     measure('Before',clock)
+    measure_retention('Before',clock)
     baseline=None
     if live and report['matchColumnHealthBeforeStatus']=='observed':
         try:baseline=snapshot_baseline(match_db,target,clock)
@@ -131,7 +141,9 @@ def batch(calendar_db,ledger_db,match_db,target,*,limit=2,live=False,key='',now=
             checkpoint(report)
     def finish():
         if live:
-            measure('After',now or dt.datetime.now(UTC))
+            finished_at=now or dt.datetime.now(UTC)
+            measure('After',finished_at)
+            measure_retention('After',finished_at)
             if report['matchColumnHealthAfterStatus']!='observed' and report['status']=='batch_completed':
                 report['status']='match_health_check_failed'
             if baseline is not None and report['matchColumnHealthAfterStatus']=='observed':
@@ -260,6 +272,9 @@ def self_test():
         assert empty['coverageBefore']==0.0
         assert empty['matchColumnHealthBefore']['status']=='no_archived_observations'
         assert empty['requestsAttempted']==0
+        assert empty['retentionPreviewBeforeStatus']=='observed'
+        assert empty['retentionPreviewBefore']['latestRows']==0
+        assert empty['retentionPreviewAfterStatus']=='not_run'
         matchstage['stage'](match,payload,rows[0]['tournament_code'],target.isoformat(),now,now)
         games=pathlib.Path(td)/'games.sqlite'
         before=(cal.read_bytes(),ledger.read_bytes(),match.read_bytes())
@@ -284,6 +299,10 @@ def self_test():
                 detail=fake,checkpoint=lambda value:checkpoints.append(value['status']),game_db=games)
         assert r['status']=='batch_completed' and r['stagedScopes']==1 and r['reservedCredits']==1
         assert r['snapshotRegressionStatus']=='observed' and not r['snapshotRegression']['regressionObserved']
+        assert r['retentionPreviewBefore']['latestRows']==1
+        assert r['retentionPreviewAfter']['latestRows']==2
+        assert r['retentionPreviewAfter']['sourceWrites']==0
+        assert r['retentionPreviewAfter']['requestsAttempted']==0
         assert r['coverageBefore']==33.33 and r['coverageAfter']==66.67
         assert len(calls)==1 and 'attempt_pending' in checkpoints
         r_preview=batch(cal,ledger,match,target,now=now,detail=fake,repair_core_fields=True,limit=4)
@@ -301,6 +320,7 @@ def self_test():
         r=batch(cal,ledger,match,target,live=True,key='synthetic-key',now=now,detail=fake,game_db=games)
         assert r['gameProjection']['alreadyProjected']==2
         assert r['matchColumnHealthBefore']==r['matchColumnHealthAfter']
+        assert r['retentionPreviewBefore']==r['retentionPreviewAfter']
         assert r['status']=='provider_or_request_guard_active' and r['requestsAttempted']==0
         assert len(calls)==2
         try:batch(cal,ledger,match,target,now=now,game_db=match)
