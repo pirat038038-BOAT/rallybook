@@ -136,6 +136,19 @@ def official_metadata_proof(row,field,value,proof,checked):
     from pathlib import Path
     from zoneinfo import ZoneInfo
     provider=proof.get("provider")
+    if provider=="CEV" and proof.get("identityBasis")=="exact_reviewed_cev_dec9_provider_fixture":
+        if field not in ("gender","round"):return False
+        # Recreate the exact proof from the committed reviewed binding.
+        # Preserve any conflicting live value: only missing or agreeing
+        # fields can be cleared in this isolated validation copy.
+        import runpy
+        recover=runpy.run_path(str(Path(__file__).with_name("volleyball-all-column-recovery.py")))["recover_cev_dec9"]
+        candidate=deepcopy(row)
+        if candidate.get(field) not in (None,"","-","—","unknown","n/a","tbd","none","null","undefined","ไม่ระบุ","ยังไม่ยืนยัน","ไม่มีข้อมูล",value):return False
+        candidate[field]=""
+        candidate.pop("fieldEvidence",None)
+        recover({"sport":"volleyball","date":row.get("date"),"matches":[candidate]},checked)
+        return candidate.get(field)==value and candidate.get("fieldEvidence",{}).get(field)==proof
     if proof.get("identityBasis")!="exact_reviewed_provider_fixture":return False
     if provider=="Czech Volleyball Federation" and field in ("gender","round"):
         candidate=deepcopy(row)
