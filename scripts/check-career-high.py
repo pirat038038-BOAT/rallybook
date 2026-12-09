@@ -271,3 +271,33 @@ assert all(any(j[2]==group for j in priority_jobs) for group in ('men','women',N
 deferred=E['select_jobs'](all_candidates,all_verified,{url:10**9-100},{},10**9,pending={url})
 assert len(deferred)==8 and url not in {j[0] for j in deferred}
 print('ATP corroboration slot: identity bound, no duplicate, balanced queue, cooldown and unchanged cap passed')
+
+# Positive-only WTA archived rank rows can add evidence, but not prove career highs.
+with tempfile.TemporaryDirectory() as temp:
+ folder=pathlib.Path(temp)
+ testday='2026-12-07'
+ wp={'id':123,'name':'Example Player','birthDate':'1998-01-02'}
+ wu='https://www.tennisexplorer.com/player/example-wta/'
+ wp2={'id':124,'name':'Example Other','birthDate':'1999-01-02'}
+ wu2='https://www.tennisexplorer.com/player/example-other/'
+ row={'rank':42,'name':wp['name'],'birthDate':wp['birthDate'],'officialId':123,'date':testday,'provider':'WTA Official','source':'https://www.wtatennis.com/rankings/doubles','publicationSource':'https://api.wtatennis.com/tennis/players/ranked?pageSize=100&type=rankDoubles&metric=DOUBLES&sort=asc'}
+ pub={'date':testday,'complete':False,'players':{wu:row,wu2:{**row,'officialId':124,'name':wp2['name']}}}
+ (folder/(testday+'.json.gz')).write_bytes(gzip.compress(json.dumps(pub).encode()))
+ c={wu:(wp,'women'),wu2:(wp2,'women')}
+ ar={}
+ stats=E['add_wta_doubles_archive'](c,ar,folder,today)
+ assert stats['addedProfiles']==1 and stats['addedFields']==1
+ assert ar[wu]['records']['doubles']['rank']==42 and wu2 not in ar
+ assert 'not confirmed career high' in ar[wu]['records']['doubles']['basis']
+ ar[wu]['records']['doubles']['rank']=43
+ stats=E['add_wta_doubles_archive'](c,ar,folder,today)
+ assert stats['sameDateConflicts']==1 and ar[wu]['records']['doubles']['rank']==43
+ ar[wu]['records']['doubles']['date']='2026-11-30'
+ stats=E['add_wta_doubles_archive'](c,ar,folder,today)
+ assert stats['improvedFields']==1 and ar[wu]['records']['doubles']['rank']==42
+ assert E['add_wta_doubles_archive'](c,{},folder,dt.date(2026,12,6))['matchedProfiles']==0
+archive_before=len(actual_archive)
+wta_supplement=E['add_wta_doubles_archive'](actual_roster,actual_archive,root/'doubles-data/official-rankings',today)
+assert len(actual_archive)==archive_before+wta_supplement['addedProfiles']
+assert wta_supplement['matchedProfiles']>0
+print('WTA_ARCHIVE_SUPPLEMENT_AUDIT '+json.dumps(wta_supplement,sort_keys=True),flush=True)
