@@ -1,0 +1,22 @@
+name: Football V10.9 hourly metadata
+on:
+  pull_request:
+    paths:
+      - 'scripts/football-v109-hourly-metadata.py'
+      - 'scripts/check-football-v109-hourly-metadata.py'
+      - 'scripts/refresh-sports-daily.py'
+      - 'scripts/football-v102-recovery-preview.py'
+      - 'scripts/football-daily-field-recovery.py'
+      - '.github/workflows/football-v109-hourly-metadata.yml'
+permissions:
+  contents: read
+jobs:
+  hourly-metadata:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m py_compile scripts/refresh-sports-daily.py scripts/football-v109-hourly-metadata.py
+      - run: python scripts/check-football-v109-hourly-metadata.py
