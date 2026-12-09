@@ -1,0 +1,20 @@
+name: Football V9.46 summary half recovery
+on:
+  pull_request:
+    paths:
+      - 'scripts/refresh-football-summaries.py'
+      - 'scripts/team-match-form.py'
+      - 'scripts/build-sports-details.py'
+      - 'scripts/check-football-v946-summary-halves-retention.py'
+      - '.github/workflows/football-v946-summary-halves-retention.yml'
+permissions:
+  contents: read
+jobs:
+  half-recovery:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/check-football-v946-summary-halves-retention.py
