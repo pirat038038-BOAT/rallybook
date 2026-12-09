@@ -239,6 +239,38 @@ class AuditTests(unittest.TestCase):
         r=self.row(aId=11,bId=12,standings=standings)
         self.assertEqual(audit({"matches":[r]},{})["columns"]["rankA"]["available"],1)
 
+    def test_archive_projection_respects_kickoff_and_team_identity(self):
+        from datetime import datetime, timezone
+        now=datetime(2026,11,30,12,tzinfo=timezone.utc)
+        m=runpy.run_path(str(Path(__file__).with_name("sync-volleyball-daily-odds.py")))
+        row=self.row(aId=11,bId=12)
+        def quote(side,**kw):
+            return dict(dict(matchId="m",market="moneyline",period="match",unit="winner",selection=side,price=1.8 if side=="A" else 2.0,bookmaker="Book",provider="Test",source="https://example.org/m",checkedAt="2026-11-30T11:30:00Z",phase="prematch",a="A",b="B",aId=11,bId=12),**kw)
+        def run(r,records):
+            import copy
+            r=copy.deepcopy(r)
+            doc={"sport":"volleyball","date":"2026-11-30","matches":[r]}
+            result=m["apply"](doc,{"sport":"volleyball","date":"2026-11-30","records":records},now)
+            return r,result
+        records=[quote("A"),quote("B")]
+        r,result=run(row,records)
+        self.assertEqual(result["changed"],1)
+        self.assertEqual(r["prices"],[1.8,2.0])
+        self.assertEqual(audit({"matches":[r]},{},now)["columns"]["freshPrice"]["available"],1)
+        self.assertEqual(run(r,records)[1]["changed"],0)
+        for patch in (dict(kickoffConfirmed=False),dict(timeValid=False)):
+            original=dict(row,prices=[1.4,2.8],**patch)
+            r,result=run(original,records)
+            self.assertEqual(r,original)
+            self.assertEqual(result["changed"],0)
+            self.assertEqual(result["activeArchiveRejectionDetails"]["recordsByFirstRejectedGate"],{"unconfirmedKickoff":2})
+        for bad in ("11",12,None,True):
+            r,result=run(row,[quote("A",aId=bad),quote("B",aId=bad)])
+            self.assertEqual(r,row)
+            self.assertEqual(result["activeArchiveRejectionDetails"]["recordsByFirstRejectedGate"],{"archiveTeamIdMismatch":2})
+        legacy=[{k:v for k,v in q.items() if k not in ("aId","bId")} for q in records]
+        self.assertEqual(run(row,legacy)[1]["changed"],1)
+
     def test_archive_gap_partition(self):
         from datetime import datetime, timezone
         now=datetime(2026,12,7,5,tzinfo=timezone.utc)
