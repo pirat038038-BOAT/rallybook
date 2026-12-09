@@ -622,6 +622,22 @@ assert bridge_run(qs,{**bridge_fixture(),'start':'2026-11-30T11:00:00Z'})[0]['up
 assert bridge_run(qs,{**bridge_fixture(),'sourceConflicts':True})[0]['updated']==0
 assert bridge_run([bridge_quote(k,market='moneyline',provider='MoviOdds',observationBasis='market_polled_at') for k in ('A','B')],sport='volleyball')[0]['updated']==1
 print('PASS: exact archive-to-daily odds bridge, full 1X2, paired moneyline, freshness and no terminal edits.')
+# A verified retained pre-match basketball pair may populate blank cells,
+# but the timestamp is unchanged and it does not increase fresh coverage.
+def basketball_pair(**patch):
+ return [bridge_quote(k,**{**{'market':'moneyline','provider':'API-Basketball','source':'https://api-sports.io/sports/basketball','stage':'prematch','checkedAt':'2026-11-30T09:00:00Z'},**patch}) for k in ('A','B')]
+retained=basketball_pair()
+stats,bbrow=bridge_run(retained,sport='basketball')
+assert stats['updated']==1 and stats['retainedPrematchFilled']==1 and stats['completeRecentAfter']==0
+assert bbrow['priceInfo']['checkedAt']=='2026-11-30T09:00:00+00:00'
+assert bridge_run(retained,bbrow,'basketball')[0]['updated']==0
+for patch in ({'status':'completed'},{'status':'live'},{'prices':[2.0,None]},{'kickoffConfirmed':False},{'sourceConflicts':True}):
+ assert bridge_run(retained,{**bridge_fixture(),**patch},'basketball')[0]['updated']==0
+for patch in ({'checkedAt':'2026-11-29T11:59:00Z'},{'stage':'live'},{'stage':None},{'observationBasis':'last_price_change'}):
+ assert bridge_run(basketball_pair(**patch),sport='basketball')[0]['updated']==0
+assert bridge_run(retained[:1],sport='basketball')[0]['updated']==0
+assert bridge_run(basketball_pair(checkedAt='2026-11-30T11:45:00Z'),sport='basketball')[0]['completeRecentAfter']==1
+print('PASS basketball missing-only retained pre-match pairs, original timestamps, unchanged fresh coverage and terminal guards')
 
 assert row['priceCheck']['status']=='ok'
 assert row['priceCheck']['checkedAt']==row['priceInfo']['checkedAt']
