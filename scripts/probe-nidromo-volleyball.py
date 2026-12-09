@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 BASE="https://api.nidromo.io"
 MAX_BYTES=1024*1024
-LIMIT=10
+LIMIT=25
 MAX_STANDINGS_SEASONS=3
 MIN_REQUEST_INTERVAL=31
 TZ=ZoneInfo("Asia/Bangkok")
@@ -30,7 +30,7 @@ def stamp(v):
         return t if t.utcoffset() is not None else None
     except (ValueError,TypeError,AttributeError):return None
 def request(path,params,key):
-    if path not in ("/v1/matches","/v1/standings") and not (path.startswith("/v1/matches/") and ident(path.removeprefix("/v1/matches/"))):raise ValueError("Unexpected endpoint")
+    if path not in ("/v1/matches","/v1/standings") and not any(path.startswith(prefix) and ident(path.removeprefix(prefix)) for prefix in ("/v1/matches/","/v1/competitions/")):raise ValueError("Unexpected endpoint")
     req=urllib.request.Request(BASE+path+"?"+urllib.parse.urlencode(params),headers={"Authorization":"Bearer "+key,"Accept":"application/json","User-Agent":"Rallybook-Nidromo/1"})
     try:
         with urllib.request.build_opener(NoRedirect()).open(req,timeout=20) as res:
@@ -83,6 +83,32 @@ def matches(doc,day,*,detail_candidates=None,season_fixtures=None):
     if season_fixtures is not None:
         season_fixtures.update({k:scoped[k] for k in seasons})
     return result,seasons
+def competition_summary(doc,competition_id,fixtures):
+    """Validate official competition metadata against exact native season IDs."""
+    if not isinstance(doc,dict) or not isinstance(doc.get("data"),dict):
+        return {"status":"unexpected_competition_schema"}
+    c=doc["data"]
+    if c.get("id")!=competition_id or c.get("sport")!="volleyball" or c.get("official") is not True or not isinstance(c.get("name"),str) or not c["name"].strip():
+        return {"status":"competition_identity_conflict"}
+    seasons=c.get("seasons")
+    if not isinstance(seasons,list) or len(seasons)>1000 or not all(isinstance(x,dict) for x in seasons):
+        return {"status":"unexpected_season_schema"}
+    counts=Counter(x["id"] for x in seasons if ident(x.get("id")))
+    verified={x["id"]:x for x in seasons if ident(x.get("id")) and counts[x["id"]]==1 and x.get("official") is True and isinstance(x.get("name"),str) and x["name"].strip()}
+    metrics=Counter();matched=0
+    for r in fixtures:
+        season=verified.get(r.get("season_id"))
+        if r.get("competition_id")!=competition_id or r.get("competition")!=c["name"] or season is None or r.get("season")!=season["name"]:continue
+        matched+=1
+        if c.get("gender") in ("m","f","mixed"):metrics["gender"]+=1
+        if isinstance(c.get("country"),str) and re.fullmatch(r"[a-z]{2}",c["country"]):metrics["countryCode"]+=1
+        if c.get("kind") in ("league","cup","tournament","friendly","super_cup"):metrics["kind"]+=1
+        if c.get("level") in ("international","national","regional","state","district","county"):metrics["level"]+=1
+        if isinstance(c.get("age_group"),str) and c["age_group"].strip():metrics["ageGroup"]+=1
+        if type(season.get("has_standings")) is bool:metrics["standingsAvailabilityKnown"]+=1
+        if season.get("has_standings") is True:metrics["standingsAvailable"]+=1
+    return {"status":"ok","sampleFixtures":len(fixtures),"matchedFixtures":matched,"fieldPresence":dict(metrics),"basis":"same_provider_official_competition_and_season_only"}
+
 def regulation_total(r):
     a,b=r.get("home_score"),r.get("away_score")
     return type(a) is int and type(b) is int and max(a,b)==3 and 0<=min(a,b)<3
@@ -148,7 +174,7 @@ def standings(doc,fixtures=()):
     return {"status":"ok","rows":len(data),"validatedRows":len(good),"fieldPresence":{k:sum(r.get(k) is not None for r in good) for k in metrics},"scope":"one_sample_season_not_verified_cross_provider",
         "sampleFixtureJoin":{"fixtures":len(fixtures),"eligibleSides":2*len(fixtures),"matchedSides":side_states["matched"],"ambiguousSides":side_states["ambiguous"],"unavailableSides":side_states["unavailable"],"completeMetricSides":complete,"bothSidesMatchedFixtures":both,"fieldPresence":dict(coverage),"basis":"same_provider_season_team_only_not_prematch_or_cross_provider"}}
 def probe(day,key,fetch=request,*,mode="standings"):
-    if mode not in ("standings","detail"):raise ValueError("Unsupported probe mode")
+    if mode not in ("standings","detail","competition"):raise ValueError("Unsupported probe mode")
     d=dt.date.fromisoformat(day)
     if d.isoformat()!=day:raise ValueError("Expected YYYY-MM-DD")
     report={"source":"Nidromo","scope":"private_capability_only_no_raw_export","date":day,"requests":0}
@@ -169,6 +195,21 @@ def probe(day,key,fetch=request,*,mode="standings"):
         status,doc=fetch("/v1/matches/"+candidate["id"],{},key)
         report["requests"]+=1
         report["detail"]=detail_summary(doc,candidate) if status=="ok" else {"status":status}
+        return report
+    if mode=="competition":
+        groups={}
+        for fixtures in season_fixtures.values():
+            for r in fixtures:groups.setdefault(r["competition_id"],[]).append(r)
+        summaries=[]
+        for cid in sorted(groups,key=lambda k:(-len(groups[k]),k))[:MAX_STANDINGS_SEASONS]:
+            status,doc=fetch("/v1/competitions/"+cid,{},key)
+            report["requests"]+=1
+            result=competition_summary(doc,cid,groups[cid]) if status=="ok" else {"status":status}
+            summaries.append(result)
+            if result["status"]!="ok":break
+        report["competition"]={"status":"no_eligible_competition" if not summaries else "ok" if all(x["status"]=="ok" for x in summaries) else "partial_or_failed",
+            "sampledCompetitions":len(summaries),"matchedFixtures":sum(x.get("matchedFixtures",0) for x in summaries),
+            "fieldPresence":{k:sum(x.get("fieldPresence",{}).get(k,0) for x in summaries) for k in ("gender","countryCode","kind","level","ageGroup","standingsAvailabilityKnown","standingsAvailable")},"samples":summaries}
         return report
     if not seasons:return {**report,"standings":{"status":"no_verified_sample_season"}}
     summaries=[]
@@ -257,12 +298,28 @@ def self_test():
     missing=standings({"data":[]},[r])["sampleFixtureJoin"]
     assert missing["unavailableSides"]==2 and missing["matchedSides"]==0
     assert standings({"data":[{"team_id":uid(2)}]})["validatedRows"]==0
-    print("PASS Nidromo bounded private match, standings, fixture join and detail probe")
+    fixture=dict(r,competition="Private League",season="2026/27")
+    c={"id":uid(5),"sport":"volleyball","official":True,"name":"Private League","gender":"f","country":"de","kind":"league","level":"national","age_group":"senior","seasons":[{"id":uid(4),"name":"2026/27","official":True,"has_standings":True}]}
+    summary=competition_summary({"data":c},uid(5),[fixture])
+    assert summary["matchedFixtures"]==1 and summary["fieldPresence"]["gender"]==1 and summary["fieldPresence"]["standingsAvailable"]==1
+    assert competition_summary({"data":dict(c,seasons=c["seasons"]*2)},uid(5),[fixture])["matchedFixtures"]==0
+    assert competition_summary({"data":c},uid(5),[dict(fixture,season="2025/26")])["matchedFixtures"]==0
+    assert competition_summary({"data":dict(c,official=False)},uid(5),[fixture])["status"]=="competition_identity_conflict"
+    def competition_fetch(path,params,key):
+        if path=="/v1/matches":
+            assert params["limit"]==25
+            return "ok",{"data":[fixture]}
+        assert path=="/v1/competitions/"+uid(5)
+        return "ok",{"data":c}
+    result=probe(day,"synthetic",competition_fetch,mode="competition")
+    assert result["requests"]==2 and result["competition"]["matchedFixtures"]==1
+    assert "Private League" not in json.dumps(result) and uid(5) not in json.dumps(result)
+    print("PASS Nidromo bounded private match, standings, detail and competition scope probe")
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("--self-test",action="store_true")
     p.add_argument("--date",default=dt.datetime.now(TZ).date().isoformat())
-    p.add_argument("--mode",choices=("standings","detail"),default="standings")
+    p.add_argument("--mode",choices=("standings","detail","competition"),default="standings")
     a=p.parse_args()
     if a.self_test:self_test()
     else:print(json.dumps(probe(a.date,os.environ.get("NIDROMO_API_KEY",""),paced_fetch(),mode=a.mode),ensure_ascii=False))
