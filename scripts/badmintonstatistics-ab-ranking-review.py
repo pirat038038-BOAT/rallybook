@@ -20,7 +20,7 @@ def aware(value):
     if t.tzinfo is None or t.utcoffset() is None:raise ValueError('timezone_required')
     return t
 
-def review(db,fixture_map,now=None,*,collect=None):
+def review(db,fixture_map,now=None,*,collect=None,allow_partial=False):
     now=now or dt.datetime.now(UTC)
     if now.tzinfo is None or now.utcoffset() is None:raise ValueError('invalid_clock')
     if not isinstance(fixture_map,dict) or fixture_map.get('profile')!='reviewed-bstats-member-map-v1' or not isinstance(fixture_map.get('fixtures'),list):
@@ -63,9 +63,13 @@ def review(db,fixture_map,now=None,*,collect=None):
             if ids[f['fixtureId']]!=1:reason='duplicate_fixture'
             else:
                 try:
-                    a=T['identity'](f['discipline'],f['sourceMemberIdsA'])
-                    b=T['identity'](f['discipline'],f['sourceMemberIdsB'])
-                    if not set(a[1]).isdisjoint(b[1]):raise ValueError('overlap')
+                    def side_key(field):
+                        value=f[field]
+                        if allow_partial and value is None:return None
+                        return T['identity'](f['discipline'],value)
+                    a,b=side_key('sourceMemberIdsA'),side_key('sourceMemberIdsB')
+                    if a is None and b is None:raise ValueError('no_reviewed_side')
+                    if a is not None and b is not None and not set(a[1]).isdisjoint(b[1]):raise ValueError('overlap')
                     cutoff=min(aware(f['kickoff']),now)
                     keys=(a,b)
                     reason=None
@@ -81,7 +85,8 @@ def review(db,fixture_map,now=None,*,collect=None):
                 why=reason
                 if why is None:
                     key=keys[i]
-                    if key in chosen[3]:why='ambiguous_rank_identity'
+                    if key is None:why='opposite_side_unmapped'
+                    elif key in chosen[3]:why='ambiguous_rank_identity'
                     elif key not in chosen[2]:why='missing_from_selected_snapshot'
                 if why is None:
                     rank,points=chosen[2][keys[i]]
@@ -130,6 +135,13 @@ def self_test():
         assert review(db,mapping(f,f),later)['sideCoverage']['A']['blockerCounts']=={'duplicate_fixture':2}
         assert review(db,mapping(dict(f,sourceMemberIdsB=['1','4'])),later)['fixtureCoverage']=={'neither_side':1}
         assert review(db,mapping(dict(f,kickoff=(now-dt.timedelta(seconds=1)).isoformat())),later)['sideCoverage']['A']['blockerCounts']=={'no_snapshot_before_cutoff':1}
+        partial=dict(f,sourceMemberIdsB=None)
+        assert review(db,mapping(partial),later)['fixtureCoverage']=={'neither_side':1}
+        one=[]
+        pr=review(db,mapping(partial),later,collect=one,allow_partial=True)
+        assert pr['fixtureCoverage']=={'one_side':1} and len(one)==1 and one[0]['side']=='A'
+        assert pr['sideCoverage']['B']['blockerCounts']=={'opposite_side_unmapped':1}
+        assert review(db,mapping(dict(partial,sourceMemberIdsA=None)),later,allow_partial=True)['fixtureCoverage']=={'neither_side':1}
         assert db.read_bytes()==before and not report['officialRankingVerified']
         assert 'test' not in json.dumps(report)
     print('PASS: as-of A/B references, doubles membership, stale/absent ranks, no lookahead or archive writes')
