@@ -279,14 +279,24 @@ def volleyball_unique_standing(records):
  if any(evidence(r)!=first for r in records[1:]):return None
  return records[0]
 
+def volleyball_pair_scope(pair,row):
+ # Alias lookup must not mix groups, seasons or gender just because the
+ # competition display name is shared. Require comparable table evidence.
+ a,b=pair
+ keys=('provider','source','scope','season','seasonYear','seasonId','gender','basis','checkedAt')
+ if any(a.get(k)!=b.get(k) for k in keys):return False
+ if not all(a.get(k) for k in ('provider','source','scope','checkedAt')) or not any(a.get(k) for k in ('season','seasonYear','seasonId')) or a.get('basis')!='latest_verified_table':return False
+ if a.get('gender') not in ('men','women') or row.get('gender')!=a['gender']:return False
+ return True
+
 def unique_record(rows,team_id,sport=None):
- records=[r for r in rows if r['teamId']==str(team_id)]
+ records=[r for r in rows if isinstance(r,dict) and r.get('teamId')==str(team_id)]
  if not records:return None
+ if sport=='volleyball' or any(r.get('volleyballStanding') is True for r in records):
+  return volleyball_unique_standing(records)
  unique={(r['rank'],r.get('points'),r.get('scope'),r.get('season'))for r in records}
  if sport=='basketball' or any(r.get('basketballStanding') is True for r in records):
   return basketball_unique_standing(records)
- elif sport=='volleyball' or any(r.get('volleyballStanding') is True for r in records):
-  return volleyball_unique_standing(records)
  return records[0] if len(unique)==1 else None
 
 def record_gender(r):
@@ -532,7 +542,9 @@ def apply(row,state,sport=None):
     pair.append(volleyball_unique_standing(choices))
    else:
     unique={(r['teamId'],r['rank'],r.get('scope'),r.get('season'))for r in choices};pair.append(choices[0] if len(unique)==1 else None)
-  if all(pair) and pair[0]['teamId']!=pair[1]['teamId']:candidates.append((table.get('provider')!=row.get('provider'),table.get('provider')!='ESPN',pair))
+  if all(pair) and pair[0]['teamId']!=pair[1]['teamId']:
+   if sport=='volleyball' and not volleyball_pair_scope(pair,row):continue
+   candidates.append((table.get('provider')!=row.get('provider'),table.get('provider')!='ESPN',pair))
  if candidates:
   pair=sorted(candidates,key=lambda c:c[:2])[0][2]
   for i,r in enumerate(pair):
