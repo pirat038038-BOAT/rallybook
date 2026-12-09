@@ -30,7 +30,7 @@ def stamp(v):
         return t if t.utcoffset() is not None else None
     except (ValueError,TypeError,AttributeError):return None
 def request(path,params,key):
-    if path not in ("/v1/matches","/v1/standings"):raise ValueError("Unexpected endpoint")
+    if path not in ("/v1/matches","/v1/standings") and not (path.startswith("/v1/matches/") and ident(path.removeprefix("/v1/matches/"))):raise ValueError("Unexpected endpoint")
     req=urllib.request.Request(BASE+path+"?"+urllib.parse.urlencode(params),headers={"Authorization":"Bearer "+key,"Accept":"application/json","User-Agent":"Rallybook-Nidromo/1"})
     try:
         with urllib.request.build_opener(NoRedirect()).open(req,timeout=20) as res:
@@ -55,7 +55,7 @@ def paced_fetch(fetch=request, *, monotonic=time.monotonic, sleep=time.sleep):
 def rows(doc,limit):
     if not isinstance(doc,dict) or not isinstance(doc.get("data"),list) or len(doc["data"])>limit or not all(isinstance(r,dict) for r in doc["data"]):raise ValueError("Unexpected response schema")
     return doc["data"]
-def matches(doc,day):
+def matches(doc,day,*,detail_candidates=None):
     data=rows(doc,LIMIT)
     ids=Counter(r.get("id") for r in data if ident(r.get("id")))
     good=[]
@@ -67,6 +67,8 @@ def matches(doc,day):
         if r.get("carried_over_from") is not None:continue
         if r.get("status") not in ("scheduled","live","finished"):continue
         good.append(r)
+        if detail_candidates is not None and r["status"]=="finished" and all(ident(r.get(k)) for k in ("season_id","competition_id")) and regulation_total(r):
+            detail_candidates.append(r)
     meta=doc.get("meta",{})
     result={"status":"ok","rows":len(data),"verifiedSampleIdentities":len(good),"fieldPresence":{k:sum(r.get(k) is not None and r.get(k)!="" for r in good) for k in FIELDS},"hasMore":bool(meta.get("next")) if isinstance(meta,dict) else None}
     # Never print provider identifiers, names, or raw response.
@@ -79,6 +81,33 @@ def matches(doc,day):
     seasons=sorted((k for k,v in scoped.items() if len({r["competition_id"] for r in v})==1),key=lambda k:(-len(scoped[k]),k))
     result["eligibleSeasons"]=len(seasons)
     return result,seasons
+def regulation_total(r):
+    a,b=r.get("home_score"),r.get("away_score")
+    return type(a) is int and type(b) is int and max(a,b)==3 and 0<=min(a,b)<3
+
+def detail_summary(doc,expected):
+    """Conservative best-of-five regulation validation, excluding golden sets."""
+    if not isinstance(doc,dict) or not isinstance(doc.get("data"),dict):
+        return {"status":"unexpected_detail_schema"}
+    r=doc["data"]
+    keys=("id","sport","status","official","time_tbd","season_id","competition_id","home_team_id","away_team_id","home_score","away_score")
+    if any(type(r.get(k)) is not type(expected.get(k)) or r.get(k)!=expected.get(k) for k in keys) or r.get("carried_over_from") is not None or stamp(r.get("scheduled_at"))!=stamp(expected.get("scheduled_at")) or not regulation_total(r):
+        return {"status":"detail_identity_or_result_conflict"}
+    periods=r.get("periods")
+    if not isinstance(periods,list) or len(periods)>6 or any(not isinstance(p,dict) for p in periods):
+        return {"status":"unexpected_period_schema"}
+    regular=[p for p in periods if p.get("kind")=="set"]
+    golden=[p for p in periods if p.get("kind")=="golden_set"]
+    valid=len(regular)+len(golden)==len(periods) and len(golden)<=1 and all(type(p.get("ordinal")) is int and p["ordinal"]==6 for p in golden)
+    wins=[0,0]
+    valid=valid and len(regular)==r["home_score"]+r["away_score"]
+    for i,p in enumerate(regular,1):
+        a,b=p.get("home_points"),p.get("away_points")
+        if type(p.get("ordinal")) is not int or p["ordinal"]!=i or type(a) is not int or type(b) is not int or not 0<=min(a,b)<=max(a,b)<=999 or max(wins)>=3 or abs(a-b)<2 or max(a,b)!=max(15 if i==5 else 25,min(a,b)+2):
+            valid=False;break
+        wins[0 if a>b else 1]+=1
+    return {"status":"ok","regularPeriods":len(regular),"goldenSetPresent":bool(golden),"completeRegulationSets":valid and wins==[r["home_score"],r["away_score"]]}
+
 def standings(doc):
     data=rows(doc,5000)
     counts=Counter((r.get("group"),r["team_id"]) for r in data if ident(r.get("team_id")) and (r.get("group") is None or isinstance(r.get("group"),str)))
@@ -92,7 +121,8 @@ def standings(doc):
         if rank==0 or played is not None and (any(v is not None and v>played for v in (won,lost)) or won is not None and lost is not None and won+lost!=played):continue
         good.append(r)
     return {"status":"ok","rows":len(data),"validatedRows":len(good),"fieldPresence":{k:sum(r.get(k) is not None for r in good) for k in ("rank","points","played","won","lost")},"scope":"one_sample_season_not_verified_cross_provider"}
-def probe(day,key,fetch=request):
+def probe(day,key,fetch=request,*,mode="standings"):
+    if mode not in ("standings","detail"):raise ValueError("Unsupported probe mode")
     d=dt.date.fromisoformat(day)
     if d.isoformat()!=day:raise ValueError("Expected YYYY-MM-DD")
     report={"source":"Nidromo","scope":"private_capability_only_no_raw_export","date":day,"requests":0}
@@ -103,9 +133,17 @@ def probe(day,key,fetch=request):
     status,doc=fetch("/v1/matches",{"sport":"volleyball","from":start.isoformat(),"to":end.isoformat(),"official":"true","limit":LIMIT},key)
     report["requests"]=1
     if status!="ok":return {**report,"status":status}
-    try:report["matches"],seasons=matches(doc,day)
+    candidates=[]
+    try:report["matches"],seasons=matches(doc,day,detail_candidates=candidates)
     except ValueError:return {**report,"status":"unexpected_match_schema"}
     report["status"]="ok"
+    if mode=="detail":
+        if not candidates:return {**report,"detail":{"status":"no_eligible_finished_sample"}}
+        candidate=candidates[0]
+        status,doc=fetch("/v1/matches/"+candidate["id"],{},key)
+        report["requests"]+=1
+        report["detail"]=detail_summary(doc,candidate) if status=="ok" else {"status":status}
+        return report
     if not seasons:return {**report,"standings":{"status":"no_verified_sample_season"}}
     summaries=[]
     for season in seasons[:MAX_STANDINGS_SEASONS]:
@@ -166,11 +204,24 @@ def self_test():
     send=paced_fetch(timed_fetch,monotonic=lambda:clock[0],sleep=fake_sleep)
     for _ in range(4):send("/v1/matches",{},"synthetic")
     assert starts==[0,31,62,93] and sleeps==[29,29,29]
-    print("PASS Nidromo bounded private match and standings probe")
+    finished=dict(r,status="finished",home_score=3,away_score=0)
+    detail=dict(finished,periods=[{"kind":"set","ordinal":i,"home_points":25,"away_points":20} for i in range(1,4)])
+    assert detail_summary({"data":detail},finished)["completeRegulationSets"]
+    assert detail_summary({"data":dict(detail,periods=detail["periods"]+[{"kind":"golden_set","ordinal":6,"home_points":15,"away_points":12}])},finished)["completeRegulationSets"]
+    assert not detail_summary({"data":dict(detail,periods=detail["periods"][:2])},finished)["completeRegulationSets"]
+    assert detail_summary({"data":dict(detail,away_team_id=uid(9))},finished)["status"]=="detail_identity_or_result_conflict"
+    assert not detail_summary({"data":dict(detail,periods=[dict(detail["periods"][0],home_points=True)]+detail["periods"][1:])},finished)["completeRegulationSets"]
+    def detail_fetch(path,params,key):
+        return ("ok",{"data":[finished]}) if path=="/v1/matches" else ("ok",{"data":detail})
+    result=probe(day,"synthetic",detail_fetch,mode="detail")
+    assert result["requests"]==2 and result["detail"]["completeRegulationSets"]
+    assert uid(1) not in json.dumps(result)
+    print("PASS Nidromo bounded private match, standings and detail probe")
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("--self-test",action="store_true")
     p.add_argument("--date",default=dt.datetime.now(TZ).date().isoformat())
+    p.add_argument("--mode",choices=("standings","detail"),default="standings")
     a=p.parse_args()
     if a.self_test:self_test()
-    else:print(json.dumps(probe(a.date,os.environ.get("NIDROMO_API_KEY",""),paced_fetch()),ensure_ascii=False))
+    else:print(json.dumps(probe(a.date,os.environ.get("NIDROMO_API_KEY",""),paced_fetch(),mode=a.mode),ensure_ascii=False))
