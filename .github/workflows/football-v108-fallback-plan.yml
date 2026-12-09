@@ -1,0 +1,32 @@
+name: Football V10.8 fallback plan
+on:
+  pull_request:
+    paths:
+      - 'scripts/football-v108-fallback-plan.py'
+      - 'scripts/check-football-v108-fallback-plan.py'
+      - 'scripts/football-v102-recovery-preview.py'
+      - 'scripts/football-v103-cross-source-preview.py'
+      - 'scripts/football-v105-stat-preview.py'
+      - 'scripts/football-data-free-recovery.py'
+      - 'scripts/football-v932-projected-coverage.py'
+      - 'scripts/football-daily-field-recovery.py'
+      - 'scripts/football-published-standings.py'
+      - 'scripts/football-v913-column-audit.py'
+      - 'scripts/api-lifecycle.py'
+      - '.github/workflows/football-v108-fallback-plan.yml'
+permissions:
+  contents: read
+jobs:
+  fallback-plan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/check-football-v108-fallback-plan.py
+      - run: python scripts/football-v108-fallback-plan.py --date 2026-12-09 > /tmp/football-fallback-plan.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-fallback-plan
+          path: /tmp/football-fallback-plan.json
