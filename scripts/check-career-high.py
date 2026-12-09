@@ -22,3 +22,11 @@ for bad,person,tour,source in [(sample,{**p,'name':'Wrong Player'},'men',url),(s
 assert E['parse'](sample.replace('- / 194.','- / -'),p,'men',url)['records'].keys()=={'doubles'}
 assert E['parse'](sample.replace('1. / 1.','1. / 9.'),p,'men',url)['records'].keys()=={'singles'}
 print('TennisExplorer exact identity, two disciplines, unranked current, absent dates and invalid source checks passed')
+
+assert E['parse'](sample,p,None,url)['tour']=='men'
+assert E['parse'](sample.replace('Sex: man','Sex: woman'),p,None,url)['tour']=='women'
+# Report the actual repository roster denominator, without accessing the source.
+queue=E['roster']()
+assert queue and all(E['url_key'](u)==u for u in queue)
+assert any(t=='men' for _,t in queue.values()) and any(t=='women' for _,t in queue.values())
+print('CAREER_HIGH_ROSTER',json.dumps({'total':len(queue),**{str(t):sum(g==t for _,g in queue.values()) for t in ('men','women',None)}}))
