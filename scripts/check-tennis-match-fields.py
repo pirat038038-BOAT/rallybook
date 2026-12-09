@@ -1666,4 +1666,21 @@ with TemporaryDirectory() as folder:
     d=fresh();d['matches'][0][16]['matchFields']=fields['parse_fields'](html_body.replace('clay outdoors','grass outdoors'),cache_row,cache_players,dt.datetime.fromtimestamp(t+180,dt.timezone.utc).isoformat())
     assert fields['recover'](d,folder)['retainedEvidenceProtected']==1
     assert d['matches'][0][16]['matchFields']['surface']=='GRASS'
+    # Newer page omits round, older compatible page supplies explicit round.
+    put(gz,html_body,t,True)
+    partial=html_body.replace('round of 16','unknown round')
+    put(plain,partial,t+60)
+    d=fresh();counts=fields['recover'](d,folder)
+    proof=d['matches'][0][16]['matchFields']
+    assert counts['olderFieldsFilled']==1 and proof['round']=='R16'
+    assert proof['surface']=='CLAY' and proof['venue']=='O'
+    assert fields['ODDS']['instant'](proof['fieldObservedAt']['round'])==dt.datetime.fromtimestamp(t,dt.timezone.utc)
+    assert fields['ODDS']['instant'](proof['fieldObservedAt']['surface'])==dt.datetime.fromtimestamp(t+60,dt.timezone.utc)
+    assert fields['recover'](d,folder)['written']==0
+    # A conflicting older page cannot supply its round to a newer grass match.
+    put(plain,partial.replace('clay outdoors','grass outdoors'),t+60)
+    d=fresh();counts=fields['recover'](d,folder)
+    proof=d['matches'][0][16]['matchFields']
+    assert counts['olderFieldConflicts']==1 and 'round' not in proof and proof['surface']=='GRASS'
 print('PASS: newest local cache, corrupted/wrong-ID fallback, tied evidence conflict, duplicate quarantine and retained newer proof.')
+print('PASS: compatible older missing-field recovery, individual observation timestamps, idempotence and contradiction guard.')
