@@ -134,6 +134,13 @@ assert recover(native,{'tables':{key:{**table,'rows':[a,{**a,'rank':8},b]}}},[No
 assert recover(native,cache,[None,a])==[None,a]
 print('PASS basketball native ESPN single-side alias recovery and strict identity, season and ambiguity gates')
 
+# Identical full-name standings repeated in one table may be reused;
+# conflicting identities, scopes, values and future timestamps still veto.
+duplicate={**a,'checkedAt':'2026-11-17T07:00:00+07:00'}
+for repeated in ([a,duplicate,b],[duplicate,a,b]):
+ assert recover(row,{'tables':{key:{**table,'rows':repeated}}},[None,None])==[duplicate,None]
+for patch in ({'rank':4},{'teamId':'999'},{'scope':'West'},{'wins':7},{'checkedAt':'2099-01-01T00:00:00Z'},{'seasonYear':2026},{'views':{'overall':{'wins':2,'losses':8}}}):
+ assert recover(row,{'tables':{key:{**table,'rows':[a,{**a,**patch},b]}}},[None,None])==[None,None],patch
 assert recover(row,{'tables':{key:{**table,'rows':[a,{**a,'rank':4}]}}},[None,None])==[None,None]
 assert recover(row,cache,[None,a])==[None,a]
 assert recover(row,cache,[b,None])==[b,None]
