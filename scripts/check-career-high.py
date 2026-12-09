@@ -349,3 +349,24 @@ actual_categories,category_stats=E['competition_evidence'](real_recovered,root/'
 assert category_stats['unconfirmedProfiles']==category_stats['matchedMen']+category_stats['matchedWomen']+category_stats['conflicts']+category_stats['insufficient']
 assert all(real_recovered[u][1] is None for u in actual_categories)
 print('TENNIS_COMPETITION_CATEGORY_AUDIT '+json.dumps(category_stats,sort_keys=True),flush=True)
+
+# Physical profile fields require explicit values and matching identity.
+physical_sample=sample.replace('Sex: man','Sex: man Height / Weight: 188 cm / 82 kg Plays: right')
+physical_record=E['parse'](physical_sample,p,'men',url)
+assert physical_record['physical']=={'heightCm':188,'weightKg':82.0,'hand':'right'}
+assert E['profile_fields']('Height / Weight: 20 cm / 5 kg Plays: unknown')=={}
+assert E['profile_fields']('Height / Weight: 188 cm / 82 kg Height / Weight: 190 cm / 84 kg Plays: left Plays: right')=={}
+candidates={url:(p,'men')}
+catalog_fixture={url:{'name':p['name'],'gender':'men','birthDate':p['birthDate'],'country':'FI'}}
+supplements,stats=E['supplement_profile_fields'](candidates,{}, {url:physical_record},{},catalog_fixture,today)
+assert supplements[url]['fields']['heightCm']['value']==188 and supplements[url]['fields']['country']['value']=='FI'
+assert 'birthDate' not in supplements[url]['fields']
+supplements,stats=E['supplement_profile_fields'](candidates,{}, {url:physical_record},{url:{'heightCm':190}},catalog_fixture,today)
+assert stats['conflicts']['heightCm']==1 and 'heightCm' not in supplements[url]['fields']
+supplements,stats=E['supplement_profile_fields'](candidates,{}, {},{url:{'heightCm':190}},{url:{'name':'Wrong Player'}},today)
+assert not supplements
+legacy_profiles,profile_catalog=E['local_profile_sources']()
+actual_supplements,profile_stats=E['supplement_profile_fields'](real_recovered,actual.get('explorerIdentities',{}),actual.get('explorerPlayers',{}),legacy_profiles,profile_catalog,today)
+assert profile_stats['profiles']==len(actual_supplements)
+assert all(u in real_recovered for u in actual_supplements)
+print('TENNIS_PROFILE_FIELD_AUDIT '+json.dumps(profile_stats,sort_keys=True),flush=True)

@@ -45,6 +45,17 @@ def parse_identity(body,player,tour,url):
     if player.get('birthDate') and player['birthDate']!=dob:raise ValueError('Birth date mismatch')
     return {'provider':'TennisExplorer','source':url,'name':player['name'],'birthDate':dob,'tour':tour},line
 
+def profile_fields(line):
+    """Explicit physical values only; never infer from rankings or names."""
+    out={}
+    h=re.findall(r'Height\s*/\s*Weight:\s*(\d{2,3})\s*cm\b',line,re.I)
+    w=re.findall(r'Height\s*/\s*Weight:\s*(?:\d{2,3}\s*cm|-)\s*/\s*(\d{2,3}(?:\.\d+)?)\s*kg\b',line,re.I)
+    hand=re.findall(r'\bPlays:\s*(left|right)\b',line,re.I)
+    if len(h)==1 and 100<=int(h[0])<=250:out['heightCm']=int(h[0])
+    if len(w)==1 and 25<=float(w[0])<=200:out['weightKg']=float(w[0])
+    if len(hand)==1:out['hand']=hand[0].lower()
+    return out
+
 def parse(body,player,tour,url,allow_empty=False):
     identity,line=parse_identity(body,player,tour,url)
     records={}
@@ -58,7 +69,7 @@ def parse(body,player,tour,url,allow_empty=False):
         if current!='-' and not rank<=int(current.rstrip('.')):continue
         records[kind]={'rank':rank,'date':None,'dateBasis':'not provided by TennisExplorer profile'}
     if not records and not allow_empty:raise ValueError('No explicit career high')
-    return {**identity,'records':records}
+    return {**identity,'records':records,'physical':profile_fields(line)}
 
 def roster():
     candidates={}
@@ -123,6 +134,57 @@ def recover_identities(candidates,identities,records):
         if tour is None:stats['unconfirmedAfter']+=1
         resolved[url]=(player,tour)
     return resolved,stats
+
+def supplement_profile_fields(candidates,identities,records,legacy,catalog,today):
+    """Fill only missing fields from retained, URL-bound sources with explicit provenance."""
+    fields=('birthDate','heightCm','weightKg','hand','country')
+    counts={k:0 for k in fields}; conflicts={k:0 for k in fields}; result={}
+    def valid(k,v):
+        if k=='birthDate':return valid_date(v,today) and v>='1900-01-01'
+        if k=='heightCm':return type(v) in (int,float) and 100<=v<=250
+        if k=='weightKg':return type(v) in (int,float) and 25<=v<=200
+        if k=='hand':return v in ('left','right')
+        return isinstance(v,str) and bool(re.fullmatch(r'[A-Z]{2,3}',v))
+    for url,(p,tour) in candidates.items():
+        choices={k:[] for k in fields}
+        for r in (identities.get(url),records.get(url)):
+            if not verified_profile_identity(r,p,tour,url):continue
+            physical=r.get('physical') or {}
+            if not isinstance(physical,dict):physical={}
+            for k in fields:
+                v=r.get(k) if k=='birthDate' else physical.get(k)
+                if valid(k,v):choices[k].append((v,'verified TennisExplorer profile'))
+        c=catalog.get(url,{})
+        matched=isinstance(c,dict) and bool(name_key(p.get('name',''))) and name_key(c.get('name',''))==name_key(p['name']) and (not tour or not c.get('gender') or c['gender']==tour) and (not p.get('birthDate') or not c.get('birthDate') or p['birthDate']==c['birthDate'])
+        if matched:
+            for k in ('birthDate','country'):
+                v=c.get(k)
+                if valid(k,v):choices[k].append((v,'retained profile catalog'))
+            physical=legacy.get(url,{})
+            if isinstance(physical,dict):
+                for k in ('heightCm','weightKg','hand'):
+                    v=physical.get(k)
+                    if valid(k,v):choices[k].append((v,'retained URL-bound physical profile'))
+        entry={}
+        for k,values in choices.items():
+            distinct={v for v,_ in values}
+            if len(distinct)>1 or (valid(k,p.get(k)) and distinct and p[k] not in distinct):
+                conflicts[k]+=1;continue
+            if valid(k,p.get(k)) or not values:continue
+            v,source=values[0]
+            entry[k]={'value':v,'source':source};counts[k]+=1
+        if entry:result[url]={'name':p['name'],'source':url,'fields':entry}
+    return result,{'profiles':len(result),'fields':counts,'conflicts':conflicts}
+
+def local_profile_sources():
+    legacy={};catalog={}
+    try:
+        raw=(D/'physical-profiles.js').read_text()
+        legacy=json.loads(raw.split('=',1)[1].rstrip(';\n'))['profiles']
+    except (OSError,ValueError,IndexError,KeyError,TypeError):pass
+    try:catalog=json.loads((ROOT/'data/profile-catalog.json').read_text())['players']
+    except (OSError,ValueError,KeyError,TypeError):pass
+    return legacy if isinstance(legacy,dict) else {},catalog if isinstance(catalog,dict) else {}
 
 def competition_evidence(candidates,folder,today):
     """Use played, non-mixed annual ledger entries as category evidence, not profile identity."""
@@ -584,6 +646,10 @@ def main():
     category_evidence,category_stats=competition_evidence(candidates,D/'careers',dt.datetime.now(dt.timezone.utc).date())
     data['competitionCategoryEvidence']=category_evidence
     data['competitionCategoryCoverage']=category_stats
+    legacy,catalog=local_profile_sources()
+    supplements,profile_stats=supplement_profile_fields(candidates,identities,records,legacy,catalog,dt.datetime.now(dt.timezone.utc).date())
+    data['profileFieldSupplement']=supplements
+    data['profileFieldCoverage']=profile_stats
     today=dt.datetime.now(dt.timezone.utc).date()
     atp_audit={}
     atp=merge_atp_evidence(atp_seed_records(candidates,today),import_atp_evidence(candidates,ROOT/'data/atp-career-high-evidence.json',today,records,atp_audit))
