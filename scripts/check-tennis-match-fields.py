@@ -320,6 +320,28 @@ assert fields['apply_reviewed_metadata'](reviewed_fixture,bad)==1
 assert 'catalogueMetadata' not in reviewed_fixture['matches'][0][16]
 print('PASS: reviewed prize-only coverage, independent source fields, absent court and invalid court guards.')
 
+# Independent verified court or venue when prize is unpublished.
+court_review=[{k:v for k,v in item.items() if k not in ('prize','currency')} for item in reviewed]
+reviewed_fixture['matches'][0][16].pop('matchFields',None)
+assert fields['apply_reviewed_metadata'](reviewed_fixture,court_review)==1
+court_meta=reviewed_fixture['matches'][0][16]['catalogueMetadata']
+assert court_meta['surface']=='HARD' and court_meta['venue']=='O'
+assert 'prize' not in court_meta and 'prizeSource' not in court_meta
+assert fields['apply_reviewed_metadata'](reviewed_fixture,court_review)==0
+metrics=fields['quality'](reviewed_fixture)['metrics']
+assert metrics['surface']['known']==1 and metrics['venue']['known']==1 and metrics['prize']['known']==0
+audit=fields['provider_evidence_audit'](reviewed_fixture,court_review)['providers']['ITF reviewed crosswalk']
+assert audit['boundMetadata']['known']==1 and audit['surface']['known']==1 and audit['prize']['known']==0
+venue_review=[{k:v for k,v in item.items() if k!='surface'} for item in court_review]
+assert fields['apply_reviewed_metadata'](reviewed_fixture,venue_review)==1
+assert fields['quality'](reviewed_fixture)['metrics']['surface']['known']==0
+assert fields['quality'](reviewed_fixture)['metrics']['venue']['known']==1
+bad=[dict(item,prize=15000) for item in court_review]
+assert fields['apply_reviewed_metadata'](reviewed_fixture,bad)==1
+assert 'catalogueMetadata' not in reviewed_fixture['matches'][0][16]
+print('PASS: independent reviewed court and venue, no inferred prize, incomplete monetary evidence rejected.')
+
+
 
 # Six additional ITF fact sheets for the same week, with explicit source IDs.
 expected={'M15 Sharm El Sheikh':(15000,'HARD'),'M15 Islamabad':(15000,'HARD'),'M15 Monastir':(15000,'HARD'),'M15 Madrid':(15000,'CLAY'),'M25 Barueri':(30000,'HARD'),'M15 Lima':(15000,'CLAY'),
