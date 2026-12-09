@@ -2132,6 +2132,27 @@ def doubles_source_review_queue(doc,catalogue,profile_catalog=None,ranking_names
             'memberCrossReferenceCounts':dict(collections.Counter(r['memberCrossReference']['status'] for r in rows if 'memberCrossReference' in r)),'rows':rows}
 
 
+def read_daily_recovery_archive(path,day):
+    """Validate the archive before enrichment; do not replace an unreadable file."""
+    try:
+        with gzip.open(path,'rb') as stream:
+            doc=json.load(stream)
+    except FileNotFoundError:
+        return None,'missing'
+    except (OSError,ValueError,EOFError):
+        return None,'unreadable'
+    if not isinstance(doc,dict) or doc.get('date')!=day or not isinstance(doc.get('matches'),list) or not isinstance(doc.get('events'),dict) or not isinstance(doc.get('players'),dict):
+        return None,'invalid_schema_or_date'
+    if not ODDS['instant'](doc.get('updatedAt')):
+        return None,'invalid_snapshot_timestamp'
+    for row in doc['matches']:
+        if not isinstance(row,list) or len(row)<16 or any(not isinstance(row[i],str) for i in (0,2,3,4,10,12)):
+            return None,'invalid_fixture_shape'
+        try:dt.date.fromisoformat(row[12])
+        except ValueError:return None,'invalid_fixture_date'
+    return doc,'ready'
+
+
 def update(today, cache, daily=DAILY):
     catalogue_path=ROOT/'data/moviodds-mapping/tennis.json'
     try:
@@ -2148,11 +2169,16 @@ def update(today, cache, daily=DAILY):
         profile_catalog={}
     reviewed=json.loads((ROOT/'scripts/reviewed-tennis-catalogue-metadata.json').read_bytes())
     ranking_cache={}
+    archive_health=[]
     for offset in range(-2,4):
         day=(today+dt.timedelta(days=offset)).isoformat()
         path=daily/'dates'/(day+'.json.gz')
-        if not path.exists():continue
-        doc=json.loads(gzip.decompress(path.read_bytes()))
+        doc,state=read_daily_recovery_archive(path,day)
+        if state!='ready':
+            archive_health.append({'date':day,'state':state})
+            if state!='missing':
+                print('::warning::Tennis recovery skipped '+day+' ('+state+'); retained archive and reports unchanged',flush=True)
+            continue
         before_columns=daily_column_coverage(doc,include_eligible_ids=True)
         counts=recover(doc,cache)
         ranking_names=ranking_profile_names(daily/'rankings',day,today,ranking_cache)
@@ -2211,7 +2237,13 @@ def update(today, cache, daily=DAILY):
                                             'basis':'Source catalogue batch, not daily fixture coverage; candidates are not confirmed matches.'}
             report['catalogueDrawAudit']={'byDraw':catalogue_draw_audit(catalogue),'conflictingSourceIds':sorted(catalogue_conflicting_ids(catalogue)),'checkedAt':catalogue.get('checkedAt'),'basis':'Explicit MD/WD/XD source labels, not total worldwide draws.'}
             save(daily/'tennis-match-quality.json',report)
+        archive_health.append({'date':day,'state':'processed','snapshotUpdatedAt':doc.get('updatedAt')})
         print('Tennis match detail fields',day,dict(counts),flush=True)
+    states=collections.Counter(item['state'] for item in archive_health)
+    save(daily/'tennis-recovery-health.json',{'generatedAt':dt.datetime.now(TZ).isoformat(),
+        'date':today.isoformat(),'days':archive_health,'byState':dict(states),
+        'degraded':any(item['state'] not in ('processed','missing') or (item['date']==today.isoformat() and item['state']!='processed') for item in archive_health),
+        'basis':'Local archive validation/enrichment only; missing dates are not provider outages. A skipped archive and its previous reports are retained. Processed is not proof of a fresh source update.'})
 
 
 if __name__=='__main__':
