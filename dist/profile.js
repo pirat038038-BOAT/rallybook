@@ -7,8 +7,26 @@
   function careerHigh(player,tour,kind,field){
     const cell=document.createElement('span');cell.textContent='กำลังตรวจอันดับสูงสุด…';
     if(!highData)highData=fetch('career-high.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error(r.status);return r.json()}).catch(e=>{highData=null;throw e});
-    highData.then(data=>{const record=data.players?.[tour+':'+player.id],r=record?.records?.[kind];cell.textContent='ยังไม่มีข้อมูลยืนยัน';if(!r||field==='date'&&!r.date)return;
-      const a=document.createElement('a');a.href=record.source;a.target='_blank';a.rel='noopener';a.textContent=field==='date'?formatter.format(new Date(r.date+'T00:00:00Z')):'#'+r.rank;a.title='อันดับสูงสุดตลอดอาชีพจาก '+record.provider+' · ตรวจ '+record.checkedAt;cell.replaceChildren(a);
+    highData.then(data=>{
+      const roster=tour==='women'?players:malePlayers;
+      const current=roster.find(p=>p.id===player.id)||player;
+      const raw=current.explorerUrl||player.explorerUrl||current.profileUrl||player.profileUrl||'';
+      const url=raw.split('?')[0].replace(/\/?$/,'/');
+      const official=data.players?.[tour+':'+player.id];
+      const explorer=data.explorerPlayers?.[url];
+      const validExplorer=explorer?.source===url&&explorer.tour===tour&&(!current.birthDate||current.birthDate===explorer.birthDate)?explorer:null;
+      const validOfficial=official?.records?.[kind];
+      const source=validOfficial?official:validExplorer;
+      const r=source?.records?.[kind];
+      cell.textContent='ยังไม่มีข้อมูลยืนยัน';
+      if(!Number.isInteger(r?.rank)||r.rank<=0)return;
+      if(field==='date'){
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(r.date||'')){cell.textContent='ต้นทางไม่ระบุวันที่';return;}
+        const date=new Date(r.date+'T00:00:00Z');
+        if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==r.date)return;
+        cell.textContent=formatter.format(date);
+      }else cell.textContent='#'+r.rank;
+      cell.title='อันดับสูงสุดตาม '+source.provider+' · ตรวจ '+source.checkedAt;
     }).catch(()=>{cell.textContent='โหลดข้อมูลอันดับสูงสุดไม่สำเร็จ'});return cell;
   }
 

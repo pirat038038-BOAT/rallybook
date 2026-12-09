@@ -8,3 +8,37 @@ for args in [(body(1,4,'28 Oct 24'),2),(body(1,0,'28 Oct 24'),1)]:
  try:M['parse'](*args);raise AssertionError('Invalid identity/rank accepted')
  except ValueError:pass
 print('Career highs: official identity, discipline, date, unknown and zero-rank checks passed')
+
+E=runpy.run_path(str(pathlib.Path(__file__).with_name('refresh-explorer-career-high.py')))
+url='https://www.tennisexplorer.com/player/heliovaara/'
+p={'name':'Harri Heliövaara','explorerUrl':url,'birthDate':'1989-06-04'}
+sample='<table class="plDetail"><tr><td><h3>Heliövaara Harri</h3>Age: 37 (4. 6. 1989)Current/Highest rank - singles: - / 194.Current/Highest rank - doubles: 1. / 1.Sex: man</td></tr></table>'
+result=E['parse'](sample,p,'men',url)
+assert result['records']['singles']['rank']==194 and result['records']['doubles']['rank']==1
+assert result['records']['singles']['date'] is None and result['records']['doubles']['date'] is None
+for bad,person,tour,source in [(sample,{**p,'name':'Wrong Player'},'men',url),(sample,p,'women',url),(sample,{**p,'birthDate':'1990-06-04'},'men',url),(sample,p,'men','https://www.tennisexplorer.com/player/other/'),('<p>Access denied</p>',p,'men',url)]:
+ try:E['parse'](bad,person,tour,source);raise AssertionError('Invalid profile accepted')
+ except ValueError:pass
+assert E['parse'](sample.replace('- / 194.','- / -'),p,'men',url)['records'].keys()=={'doubles'}
+assert E['parse'](sample.replace('1. / 1.','1. / 9.'),p,'men',url)['records'].keys()=={'singles'}
+print('TennisExplorer exact identity, two disciplines, unranked current, absent dates and invalid source checks passed')
+
+assert E['parse'](sample,p,None,url)['tour']=='men'
+assert E['parse'](sample.replace('Sex: man','Sex: woman'),p,None,url)['tour']=='women'
+# Report the actual repository roster denominator, without accessing the source.
+queue=E['roster']()
+assert queue and all(E['url_key'](u)==u for u in queue)
+assert any(t=='men' for _,t in queue.values()) and any(t=='women' for _,t in queue.values())
+print('CAREER_HIGH_ROSTER',json.dumps({'total':len(queue),**{str(t):sum(g==t for _,g in queue.values()) for t in ('men','women',None)}}))
+
+# Coverage must never count a mismatched player, tour, source or invalid rank.
+other='https://www.tennisexplorer.com/player/other/'
+unknown='https://www.tennisexplorer.com/player/unknown/'
+fixture={url:(p,'men'),other:({'name':'Other','explorerUrl':other},'women'),unknown:({'name':'Unknown','explorerUrl':unknown},None)}
+bad_record={**result,'source':other,'tour':'women'}
+report=E['coverage_report'](fixture,{url:result,other:bad_record},{url:1,other:2})
+assert report['men']['bothRanks']==1 and report['men']['atLeastOneRank']==1
+assert report['women']['missingBothRanks']==1 and report['women']['attemptedProfiles']==1
+assert report['unconfirmed']['eligibleProfiles']==1
+assert E['validated_record']({**result,'records':{'singles':{'rank':True},'doubles':{'rank':0}}},p,'men',url)=={}
+print('Verified all-roster coverage and rejection of invalid retained records passed')
