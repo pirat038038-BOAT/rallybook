@@ -439,6 +439,35 @@ class SourceBoard(unittest.TestCase):
    save(p,board)
    src=d/'basketball-api'/(day+'.json.gz');src.parent.mkdir(parents=True,exist_ok=True);src.write_bytes(b'corrupt')
    self.assertEqual(count(d,day,now),0)
+ def test_available_historical_slot(self):
+  R=runpy.run_path(str(ROOT/'scripts/backfill-basketball-retained-results.py'))
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp)/'dist';tz=dt.timezone(dt.timedelta(hours=7))
+   now=next(t for t in (STAMP+dt.timedelta(days=10,hours=i) for i in range(4)) if (t.astimezone(tz).date()-dt.date.fromisoformat(R['historical_date'](t))).days<=30)
+   today=now.astimezone(tz).date();planned=R['historical_date'](now)
+   offset=(today-dt.date.fromisoformat(planned)).days
+   alternate=(today-dt.timedelta(days=3+(offset-3+1)%28)).isoformat()
+   deep=(today-dt.timedelta(days=40)).isoformat()
+   def paths(day):
+    return d/'basketball-api'/(day+'.json.gz'),d/'sports-daily'/'basketball'/(day+'.json.gz')
+   def seed(day,both=True):
+    for p in paths(day)[:2 if both else 1]:
+     p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(b'fixture marker')
+   seed(deep);seed(alternate,False)
+   self.assertEqual(R['available_history_slot'](d,now),(planned,None))
+   seed(alternate)
+   self.assertEqual(R['available_history_slot'](d,now),(planned,alternate))
+   before={p:p.read_bytes() for p in d.rglob('*.gz')}
+   # A bad candidate is reported, never silently replaced by another
+   # archive after parsing. Still only one historical processing slot.
+   out=R['run_rolling'](d,False,now)
+   self.assertEqual(len(out),4);self.assertEqual(out[-1]['date'],alternate)
+   self.assertTrue(out[-1]['historicalFallbackUsed'])
+   self.assertEqual(out[-1]['plannedHistoricalDate'],planned)
+   self.assertFalse(out[-1]['saved'])
+   self.assertEqual({p:p.read_bytes() for p in d.rglob('*.gz')},before)
+   seed(planned)
+   self.assertEqual(R['available_history_slot'](d,now),(planned,planned))
  def test_deep_history_backfill(self):
   backfill=runpy.run_path(str(ROOT/'scripts/backfill-basketball-retained-results.py'))
   now=next(t for t in (STAMP+dt.timedelta(days=31,hours=i) for i in range(60*24)) if backfill['historical_date'](t)==DAY)
