@@ -1112,6 +1112,9 @@ impossible=dict(category_row,competition='Guwahati Masters Mixed Singles',gender
 assert not D['badminton_exact_association'](impossible,impossible)
 conflicted=dict(category_base,competition='Odisha Masters, XD',gender='men')
 assert D['badminton_category_recovery']([conflicted],category_now)['conflictingRows']==1 and not conflicted['discipline']
+native_conflict=dict(category_base,competition='Synthetic Open, MS',categoryBasis='conflicting_native_participant_gender')
+assert D['badminton_category_recovery']([native_conflict],category_now)['conflictingRows']==1
+assert not native_conflict.get('gender') and not native_conflict.get('discipline')
 print('PASS: five delimited category codes, source provenance, unchanged edition, and no mixed singles association')
 
 
