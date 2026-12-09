@@ -29,8 +29,15 @@ jobs:
           assert r['requestsAttempted']==r['automaticCorrections']==0
           assert sum(r['groupsByProvider'].values())==r['crossDateSourceIdGroups']
           assert sum(r['affectedRowsByDate'].values())==r['affectedStoredRows']
+          assert sum(r['reviewReasonCounts'].values())==r['crossDateSourceIdGroups']
+          for p, reasons in r['reviewReasonsByProvider'].items():
+              assert sum(reasons.values())==r['groupsByProvider'][p]
+          for reason,n in r['reviewReasonCounts'].items():
+              assert sum(v.get(reason,0) for v in r['reviewReasonsByProvider'].values())==n
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
               f.write('## Stored badminton cross-date review\n\n')
               f.write('Stored rows: '+str(r['storedRows'])+'; cross-date groups: '+str(r['crossDateSourceIdGroups'])+'; affected rows: '+str(r['affectedStoredRows'])+'\n\n')
-              f.write('Review candidates only. No automatic corrections, no provider calls.\n')
+              for reason,n in sorted(r['reviewReasonCounts'].items(),key=lambda x:(-x[1],x[0])):
+                  f.write('- '+reason+': '+str(n)+'\n')
+              f.write('\nReview candidates only. No automatic corrections, no provider calls.\n')
           PY
