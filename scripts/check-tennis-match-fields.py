@@ -2027,3 +2027,24 @@ assert by_market['oddEven']['diagnostic']=='no_observed_supplement' and by_marke
 assert report['networkRequests']==0 and not report['allocationChanged'] and sample==before
 assert efficiency({})['state']=='unavailable'
 print('PASS: supplemental overlap, exclusive coverage, absent markets, invalid counts and zero extra quota.')
+
+# Bounded historical rotation never touches a current-window or future date.
+with tempfile.TemporaryDirectory() as tmp:
+    root=pathlib.Path(tmp);folder=root/'dates';folder.mkdir()
+    today=dt.date(2026,12,9)
+    clock=dt.datetime(2026,12,9,10,tzinfo=dt.timezone.utc)
+    choose=fields['historical_recovery_offset']
+    assert choose(today,clock,root) is None
+    for offset in (-31,-2,0,3):
+        (folder/((today+dt.timedelta(days=offset)).isoformat()+'.json.gz')).touch()
+    assert choose(today,clock,root) is None
+    for offset in range(-30,-2):
+        (folder/((today+dt.timedelta(days=offset)).isoformat()+'.json.gz')).touch()
+    selected=[choose(today,clock+dt.timedelta(hours=i),root) for i in range(28)]
+    assert set(selected)==set(range(-30,-2))
+    assert choose(today,clock+dt.timedelta(minutes=10),root)==selected[0]
+    assert choose(today,clock.replace(tzinfo=None),root) is None
+    for offset in range(-30,-2):
+        if offset!=-7:(folder/((today+dt.timedelta(days=offset)).isoformat()+'.json.gz')).unlink()
+    assert choose(today,clock,root)==-7
+print('PASS: bounded rotating historical archive selection, exclusion of current/future days and missing files.')
