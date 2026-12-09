@@ -781,6 +781,32 @@ def missing_profile_fields(candidates,supplements,identities,records,today):
         result[url]=missing
     return result
 
+def profile_coverage_history(history,report):
+    """Keep the latest measured UTC snapshot per day, capped at 366 days."""
+    fields=('birthDate','heightCm','weightKg','hand','country')
+    def normalize(row):
+        if not isinstance(row,dict):return None
+        try:
+            stamp=dt.datetime.fromisoformat(row.get('checkedAt','').replace('Z','+00:00'))
+            if stamp.tzinfo is None:return None
+            stamp=stamp.astimezone(dt.timezone.utc)
+        except (ValueError,TypeError,AttributeError,OverflowError):return None
+        n=row.get('profiles');full=row.get('allFiveAvailable');counts=row.get('available')
+        if type(n) is not int or n<0 or type(full) is not int or not 0<=full<=n or not isinstance(counts,dict):return None
+        if any(type(counts.get(k)) is not int or not 0<=counts[k]<=n for k in fields):return None
+        return {'day':stamp.date().isoformat(),'checkedAt':stamp.isoformat(),'profiles':n,'allFiveAvailable':full,'available':{k:counts[k] for k in fields}}
+    rows={}
+    for raw in history if isinstance(history,list) else []:
+        row=normalize(raw)
+        if row and (row['day'] not in rows or row['checkedAt']>rows[row['day']]['checkedAt']):rows[row['day']]=row
+    total=report.get('total',{})
+    row=normalize({'checkedAt':report.get('checkedAt'),'profiles':total.get('profiles'),'allFiveAvailable':total.get('allFiveAvailable'),'available':{k:total.get('fields',{}).get(k,{}).get('available') for k in fields}})
+    if row and (row['day'] not in rows or row['checkedAt']>=rows[row['day']]['checkedAt']):rows[row['day']]=row
+    if rows:
+        cutoff=(dt.date.fromisoformat(max(rows))-dt.timedelta(days=365)).isoformat()
+        return [rows[k] for k in sorted(rows) if k>=cutoff]
+    return []
+
 def profile_gap_changes(before,after):
     """Compare exact player/field availability in two snapshots of the same refresh."""
     fields=('birthDate','heightCm','weightKg','hand','country')
@@ -955,6 +981,7 @@ def main():
     delta=profile_gap_changes(gaps,final_gaps)
     delta.update(checkedAt=data['playerProfileCoverage']['checkedAt'],sourcePaused=paused,rankLookupSuccesses=success,rankLookupFailures=failures)
     data['profileRefreshAudit']=delta
+    data['profileCoverageHistory']=profile_coverage_history(data.get('profileCoverageHistory',[]),data['playerProfileCoverage'])
     print('TENNIS_PROFILE_REFRESH_AUDIT '+json.dumps(delta,sort_keys=True),flush=True)
     save(data)
     print(json.dumps({'source':'TennisExplorer','successful':success,'failed':failures,'retained':len(records),'datesInferred':0,'archiveObservedDateFields':observed,'sourcePaused':paused,'coverage':coverage}))
