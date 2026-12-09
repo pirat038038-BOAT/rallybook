@@ -81,4 +81,4 @@ async function handleResearchRequest(req,env,readBody=readBoundedBody){
   return reply(expected===0?201:200,{revision:expected+1,updatedAt:stamp});
  }catch{return reply(503,{error:'STORAGE_UNAVAILABLE'})}
 }
-export default {fetch:handleResearchRequest};
+export default {fetch(request,env){return handleResearchRequest(request,env)}};
