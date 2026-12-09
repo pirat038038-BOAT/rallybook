@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'scripts/probe-nidromo-fixture-preview.py'
+      - 'scripts/probe-nidromo-volleyball.py'
       - '.github/workflows/nidromo-fixture-preview.yml'
   push:
     branches: [main]
@@ -28,7 +29,7 @@ jobs:
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v4
-      - name: Private fixture competition overlap diagnostic (one request; aggregate only)
+      - name: Private fixture overlap (maximum three paced requests; aggregate only)
         env:
           NIDROMO_API_KEY: ${{ secrets.NIDROMO_API_KEY }}
         run: python3 scripts/probe-nidromo-fixture-preview.py
