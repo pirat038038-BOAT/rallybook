@@ -398,6 +398,29 @@ class SourceBoard(unittest.TestCase):
    self.assertTrue(backfill['run_rolling'](d,True,now)[-1]['saved'])
    self.assertEqual(src.read_bytes(),source)
    self.assertFalse(backfill['run_rolling'](d,True,now)[-1]['saved'])
+ def test_missing_snapshot_discovery_retry(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp)/'dist';day='2026-11-30';now=dt.datetime.fromisoformat('2026-12-01T10:00:00+07:00')
+   start=day+'T10:00:00+07:00'
+   row={'id':'betapilive-basketball-123','provider':'Betapilive','source':'https://stats.betapilive.com/basketball/123','date':day,'start':start,'checkedAt':day+'T13:00:00+07:00','a':'Alpha','b':'Beta','competition':'League','status':'completed','score':['80','60'],'winner':1,'periodScores':[[],[]]}
+   p=d/'sports-daily'/'basketball'/(day+'.json.gz')
+   board={'sport':'basketball','date':day,'matches':[row]}
+   save=B['M']['save'];save(p,board)
+   choose=B['recent_result_retry_date'];count=B['missing_snapshot_result_gap_count']
+   before=p.read_bytes()
+   self.assertEqual(count(d,day,now),1)
+   self.assertEqual(choose(d,DAY,now),day)
+   self.assertIsNone(choose(d,DAY,now,{day:now.isoformat()}))
+   self.assertIsNone(choose(d,DAY,now,blocked={day}))
+   self.assertEqual(choose(d,DAY,now+dt.timedelta(hours=6),{day:now.isoformat()}),day)
+   self.assertEqual(p.read_bytes(),before)
+   self.assertFalse((d/'basketball-api'/(day+'.json.gz')).exists())
+   for change in ({'sourceConflicts':True},{'provider':'Scores24'},{'checkedAt':'2026-12-02T00:00:00Z'},{'discipline':'ebasketball'}):
+    save(p,{**board,'matches':[{**row,**change}]});self.assertEqual(count(d,day,now),0)
+   save(p,{**board,'matches':[row,row]});self.assertEqual(count(d,day,now),0)
+   save(p,board)
+   src=d/'basketball-api'/(day+'.json.gz');src.parent.mkdir(parents=True,exist_ok=True);src.write_bytes(b'corrupt')
+   self.assertEqual(count(d,day,now),0)
  def test_deep_history_backfill(self):
   backfill=runpy.run_path(str(ROOT/'scripts/backfill-basketball-retained-results.py'))
   now=next(t for t in (STAMP+dt.timedelta(days=31,hours=i) for i in range(60*24)) if backfill['historical_date'](t)==DAY)
