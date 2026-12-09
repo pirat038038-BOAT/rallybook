@@ -18,7 +18,7 @@ function careerHighBio(data,p,tour){
   const valid=Number.isInteger(r?.rank)&&r.rank>0;
   const date=valid&&/^\d{4}-\d{2}-\d{2}$/.test(r.date||'')?new Date(r.date+'T00:00:00Z'):null;
   const validDate=date&&Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===r.date;
-  result.push(['อันดับสูงสุดตลอดอาชีพ · '+label,valid?'#'+r.rank:'ยังไม่มีข้อมูลยืนยัน'],['วันที่ได้รับอันดับสูงสุด · '+label,validDate?r.date:valid?'ต้นทางไม่ระบุวันที่':'ยังไม่มีข้อมูลยืนยัน']);
+  const observed=r?.observedHigh||(explorer?.records?.[kind]?.rank===r?.rank?explorer?.records?.[kind]?.observedHigh:null);const observedDate=valid&&observed?.rank===r.rank&&/^\d{4}-\d{2}-\d{2}$/.test(observed.date||'')?new Date(observed.date+'T00:00:00Z'):null;const verifiedObserved=observedDate&&Number.isFinite(observedDate.getTime())&&observedDate.toISOString().slice(0,10)===observed.date;result.push(['อันดับสูงสุดตลอดอาชีพ · '+label,valid?'#'+r.rank:'ยังไม่มีข้อมูลยืนยัน'],['วันที่ได้รับอันดับสูงสุด · '+label,validDate?r.date:verifiedObserved?observed.date+' (พบในคลัง ไม่ยืนยันวันแรก)':valid?'ต้นทางไม่ระบุวันที่':'ยังไม่มีข้อมูลยืนยัน']);
  }
  return result;
 }
