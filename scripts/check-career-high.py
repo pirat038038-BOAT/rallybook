@@ -416,3 +416,28 @@ queue_report=E['recovery_queue_report'](actual_jobs,actual_gaps,actual_verified,
 assert queue_report['selected']<=8
 assert queue_report['selected']==queue_report['firstAttempts']+queue_report['retryAttempts']
 print('TENNIS_MISSING_FIELD_QUEUE_AUDIT '+json.dumps(queue_report,sort_keys=True),flush=True)
+
+# Explicit WTA metric units only; no inference from unitless numbers.
+extract=runpy.run_path(str(E['ROOT']/'scripts/wta-physical-fields.py'))['physical_fields']
+assert extract({'height':'180 cm','weight':{'value':70,'unitCode':'KGM'}})=={'heightCm':180,'weightKg':70}
+assert extract({'height':180,'weight':70})=={}
+assert extract({'heightCm':180,'height':'181 cm','weight':{'value':140,'unitCode':'LBR'}})=={}
+wurl='https://www.tennisexplorer.com/player/example-wta/'
+wp={'id':123,'name':'Example Player','birthDate':'1998-01-02'}
+wc={wurl:(wp,'women')}
+with tempfile.TemporaryDirectory() as temp:
+ folder=pathlib.Path(temp)
+ row={'rankedAt':'2026-12-07T00:00:00Z','player':{'id':123,'fullName':wp['name'],'dateOfBirth':wp['birthDate'],'heightCm':180,'weight':'70 kg'}}
+ gzwrite(folder/'2026-12-07.json.gz',[row])
+ evidence,stats=E['wta_physical_evidence'](wc,{},folder,today)
+ assert stats['profilesWithMeasurements']==1 and evidence[wurl]['heightCm']['value']==180
+ supplements,stats=E['supplement_profile_fields'](wc,{},{},{},{},today,evidence)
+ assert supplements[wurl]['fields']['weightKg']['source']=='retained WTA ranking feed'
+ gzwrite(folder/'2026-12-08.json.gz',[{**row,'rankedAt':'2026-12-08T00:00:00Z','player':{**row['player'],'heightCm':181}}])
+ evidence,stats=E['wta_physical_evidence'](wc,{},folder,today)
+ assert stats['conflicts']==1 and 'heightCm' not in evidence[wurl]
+ assert not E['wta_physical_evidence']({wurl:({**wp,'birthDate':'1990-01-01'},'women')},{},folder,today)[0]
+actual_wta,wta_stats=E['wta_physical_evidence'](real_recovered,actual.get('players',{}),E['ROOT']/'data/wta-ranking-feeds',today)
+assert wta_stats['profilesWithMeasurements']==len(actual_wta)
+assert wta_stats['matchedProfiles']>0
+print('TENNIS_WTA_PHYSICAL_EVIDENCE_AUDIT '+json.dumps(wta_stats,sort_keys=True),flush=True)

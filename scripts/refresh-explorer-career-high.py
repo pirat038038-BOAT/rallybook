@@ -135,10 +135,59 @@ def recover_identities(candidates,identities,records):
         resolved[url]=(player,tour)
     return resolved,stats
 
-def supplement_profile_fields(candidates,identities,records,legacy,catalog,today):
+def wta_physical_evidence(candidates,official,folder,today):
+    """Use exact local WTA IDs plus matching names and birth dates, never name-only joins."""
+    import runpy
+    parse_fields=runpy.run_path(str(ROOT/'scripts/wta-physical-fields.py'))['physical_fields']
+    ids={};ambiguous=set();output={};conflicts=set()
+    stats={'publications':0,'matchedProfiles':0,'profilesWithMeasurements':0,'fields':{'heightCm':0,'weightKg':0},'conflicts':0}
+    for url,(p,tour) in candidates.items():
+        if tour!='women' or not p.get('birthDate') or not valid_date(p['birthDate'],today) or not str(p.get('id','')).isdigit():continue
+        pid=str(p['id'])
+        if pid in ids:ambiguous.add(pid)
+        ids[pid]=(url,p)
+    for pid in ambiguous:ids.pop(pid,None)
+    matched=set()
+    def add(pid,name,birth,physical,source):
+        if pid not in ids:return
+        url,p=ids[pid]
+        if birth!=p['birthDate'] or not name_key(p.get('name','')) or name_key(name)!=name_key(p['name']):return
+        matched.add(url)
+        for k,v in physical.items():
+            if k not in ('heightCm','weightKg') or type(v) not in (int,float) or not (100<=v<=250 if k=='heightCm' else 25<=v<=200):continue
+            prior=output.setdefault(url,{})
+            if k in prior and prior[k]['value']!=v:conflicts.add((url,k))
+            else:prior[k]={'value':v,'source':source}
+    for key,r in official.items():
+        if not isinstance(r,dict) or not key.startswith('women:') or r.get('provider')!='WTA':continue
+        pid=key.removeprefix('women:')
+        if pid not in ids or r.get('explorerUrl')!=ids[pid][0]:continue
+        source=r.get('source','')
+        if not isinstance(source,str) or not re.fullmatch(r'https://www\.wtatennis\.com/players/'+re.escape(pid)+r'/[^/?#]+/stats',source):continue
+        physical=r.get('physical',{})
+        if isinstance(physical,dict):add(pid,r.get('name'),r.get('birthDate'),physical,'verified WTA profile')
+    for file in sorted(folder.glob('*.json.gz')):
+        day=file.name.removesuffix('.json.gz')
+        if not valid_date(day,today):continue
+        try:rows=json.loads(gzip.decompress(file.read_bytes()))
+        except (OSError,EOFError,ValueError):continue
+        if not isinstance(rows,list):continue
+        stats['publications']+=1
+        for r in rows:
+            if not isinstance(r,dict) or str(r.get('rankedAt',''))[:10]!=day or not isinstance(r.get('player'),dict):continue
+            p=r['player']
+            add(str(p.get('id')),p.get('fullName'),str(p.get('dateOfBirth',''))[:10],parse_fields(p),'retained WTA ranking feed')
+    for url,k in conflicts:output[url].pop(k,None)
+    output={u:r for u,r in output.items() if r}
+    stats['matchedProfiles']=len(matched);stats['profilesWithMeasurements']=len(output);stats['conflicts']=len(conflicts)
+    for k in stats['fields']:stats['fields'][k]=sum(k in r for r in output.values())
+    return output,stats
+
+def supplement_profile_fields(candidates,identities,records,legacy,catalog,today,wta=None):
     """Fill only missing fields from retained, URL-bound sources with explicit provenance."""
     fields=('birthDate','heightCm','weightKg','hand','country')
     counts={k:0 for k in fields}; conflicts={k:0 for k in fields}; result={}
+    wta=wta or {}
     def valid(k,v):
         if k=='birthDate':return valid_date(v,today) and v>='1900-01-01'
         if k=='heightCm':return type(v) in (int,float) and 100<=v<=250
@@ -165,6 +214,8 @@ def supplement_profile_fields(candidates,identities,records,legacy,catalog,today
                 for k in ('heightCm','weightKg','hand'):
                     v=physical.get(k)
                     if valid(k,v):choices[k].append((v,'retained URL-bound physical profile'))
+        for k,evidence in wta.get(url,{}).items():
+            if k in ('heightCm','weightKg') and isinstance(evidence,dict) and valid(k,evidence.get('value')):choices[k].append((evidence['value'],evidence['source']))
         entry={}
         for k,values in choices.items():
             distinct={v for v,_ in values}
@@ -600,7 +651,7 @@ def missing_profile_fields(candidates,supplements,identities,records,today):
         for k in ('birthDate','country','heightCm','weightKg','hand'):
             if valid(k,p.get(k)):continue
             evidence=supplied.get(k,{})
-            if isinstance(evidence,dict) and evidence.get('source') in ('verified TennisExplorer profile','retained profile catalog','retained URL-bound physical profile') and valid(k,evidence.get('value')):continue
+            if isinstance(evidence,dict) and evidence.get('source') in ('verified TennisExplorer profile','retained profile catalog','retained URL-bound physical profile','verified WTA profile','retained WTA ranking feed') and valid(k,evidence.get('value')):continue
             if any(valid(k,r.get(k) if k=='birthDate' else (r.get('physical') or {}).get(k)) for r in verified):continue
             missing.append(k)
         result[url]=missing
@@ -687,7 +738,8 @@ def main():
     verified={u:validated_record(records.get(u),p,t,u) for u,(p,t) in candidates.items()}
     pending=atp_pending_urls(candidates,verified,ROOT/'data/atp-career-high-evidence.json',dt.datetime.now(dt.timezone.utc).date())
     legacy,catalog=local_profile_sources()
-    prior_supplements,_=supplement_profile_fields(candidates,identities,records,legacy,catalog,dt.datetime.now(dt.timezone.utc).date())
+    wta_physical,wta_stats=wta_physical_evidence(candidates,data.get('players',{}),ROOT/'data/wta-ranking-feeds',dt.datetime.now(dt.timezone.utc).date())
+    prior_supplements,_=supplement_profile_fields(candidates,identities,records,legacy,catalog,dt.datetime.now(dt.timezone.utc).date(),wta_physical)
     gaps=missing_profile_fields(candidates,prior_supplements,identities,records,dt.datetime.now(dt.timezone.utc).date())
     jobs=select_jobs(candidates,verified,attempts,outcomes,now,pending=pending,gaps=gaps)
     data['profileRecoveryQueue']=recovery_queue_report([] if paused else jobs,gaps,verified,attempts)
@@ -733,7 +785,9 @@ def main():
     category_evidence,category_stats=competition_evidence(candidates,D/'careers',dt.datetime.now(dt.timezone.utc).date())
     data['competitionCategoryEvidence']=category_evidence
     data['competitionCategoryCoverage']=category_stats
-    supplements,profile_stats=supplement_profile_fields(candidates,identities,records,legacy,catalog,dt.datetime.now(dt.timezone.utc).date())
+    wta_physical,wta_stats=wta_physical_evidence(candidates,data.get('players',{}),ROOT/'data/wta-ranking-feeds',dt.datetime.now(dt.timezone.utc).date())
+    data['wtaPhysicalEvidenceCoverage']=wta_stats
+    supplements,profile_stats=supplement_profile_fields(candidates,identities,records,legacy,catalog,dt.datetime.now(dt.timezone.utc).date(),wta_physical)
     data['profileFieldSupplement']=supplements
     data['profileFieldCoverage']=profile_stats
     today=dt.datetime.now(dt.timezone.utc).date()
