@@ -130,7 +130,7 @@ def result_recovery_review(rows,valid_games,preview=None):
             'reasons':dict(sorted(reasons.items())),'candidateGameEvidence':dict(sorted(game_evidence.items())),
             'automaticCorrections':0,'publicationEnabled':False}
 
-def independent_kickoff_review(rows,valid_games,previews,evidence=None):
+def independent_kickoff_review(rows,valid_games,previews,evidence=None,include_reversed=False):
     """Review existing independent-source final observations; never select a corrected time."""
     providers={'Scores24','Betapilive','AiScore','SportsAPI','Badminton API','BWF import'}
     tz=dt.timezone(dt.timedelta(hours=7))
@@ -153,7 +153,7 @@ def independent_kickoff_review(rows,valid_games,previews,evidence=None):
         by_id[r['id']].append(r)
         key=binding(r)
         if key and admissible(r) and series(r) is not None:index[(r['date'],key)].append(r)
-    reasons=collections.Counter();source_counts=collections.Counter()
+    reasons=collections.Counter();source_counts=collections.Counter();orientations=collections.Counter()
     for mid,preview in previews.items():
         batch=by_id[mid];first=batch[0];key=binding(first)
         if key is None or first.get('provider') not in providers:
@@ -163,13 +163,22 @@ def independent_kickoff_review(rows,valid_games,previews,evidence=None):
             reasons['target_kickoff_unconfirmed']+=1;continue
         target_result=(tuple(preview['score']),preview['winner'])
         target_games=tuple(tuple(s) for s in preview['periodScores'])
-        candidates=[r for r in index.get((preview['date'],key),[]) if r['provider']!=first['provider'] and r['source']!=first.get('source') and r['id']!=mid]
+        possible=list(index.get((preview['date'],key),[]))
+        reversed_key=(key[1],key[0],*key[2:])
+        if include_reversed:possible.extend(index.get((preview['date'],reversed_key),[]))
+        candidates=[r for r in possible if r['provider']!=first['provider'] and r['source']!=first.get('source') and r['id']!=mid]
+        def aligned(r):
+            f=final_score(r);g=series(r);b=binding(r)
+            if f is None or g is None:return None,None
+            if b==key:return f,g
+            if include_reversed and b==reversed_key:return (f[0][::-1],3-f[1]),g[::-1]
+            return None,None
         if not candidates:
             reasons['no_independent_exact_candidate']+=1;continue
         # Exclude independent IDs with conflicting observations anywhere in the input.
-        if any(conflict_fields(by_id[r['id']]) or any(x.get('sourceConflicts') or x.get('periodScoreConflict') or x.get('supplemental') or x.get('status')!='completed' or final_score(x)!=target_result or series(x)!=target_games for x in by_id[r['id']]) for r in candidates):
+        if any(conflict_fields(by_id[r['id']]) or any(x.get('sourceConflicts') or x.get('periodScoreConflict') or x.get('supplemental') or x.get('status')!='completed' or aligned(x)!=(target_result,target_games) for x in by_id[r['id']]) for r in candidates):
             reasons['independent_observations_conflict']+=1;continue
-        if any(final_score(r)!=target_result or series(r)!=target_games for r in candidates):
+        if any(aligned(r)!=(target_result,target_games) for r in candidates):
             reasons['independent_result_conflict']+=1;continue
         instants={stamp(r['start']) for r in candidates}
         if len(instants)!=1:
@@ -179,6 +188,9 @@ def independent_kickoff_review(rows,valid_games,previews,evidence=None):
         # A separate review record, never a corrected kickoff or confirmed score.
         # A source label alone is not verified upstream independence.
         reasons['independent_exact_kickoff_candidate']+=1
+        if include_reversed:
+            modes={binding(r)==reversed_key for r in candidates}
+            orientations['reversed_only' if modes=={True} else 'mixed' if len(modes)==2 else 'ordered_only']+=1
         names=sorted({r['provider'] for r in candidates})
         for provider in names:source_counts[provider]+=1
         if evidence is not None:
@@ -187,9 +199,13 @@ def independent_kickoff_review(rows,valid_games,previews,evidence=None):
                 'providers':names,'distinctSourceIds':len({(r['provider'],r['id']) for r in candidates}),
                 'checkedAt':max(stamp(r['checkedAt']) for r in candidates).isoformat(),
                 'kickoffVerified':False,'confirmedResult':False,'upstreamIndependenceVerified':False}
-    return {'scope':'retained_same_day_independent_source_review_only','eligibleTargets':len(previews),
+    result={'scope':'retained_same_day_independent_source_review_only','eligibleTargets':len(previews),
             'reasons':dict(sorted(reasons.items())),'candidateProviderCounts':dict(sorted(source_counts.items())),
             'automaticCorrections':0,'confirmedResultsAdded':0,'requestsAttempted':0}
+    if include_reversed:
+        result['scope']='retained_same_day_ordered_and_reversed_review_only'
+        result['candidateOrientationCounts']=dict(sorted(orientations.items()))
+    return result
 
 def select(rows):
     """Return one existing representative and review reason per ID.
@@ -311,5 +327,17 @@ def self_test():
     rejected={}
     independent_kickoff_review([full,later_full,dict(ext,start='2026-12-08T10:30:00+07:00')],check,preview,rejected)
     assert not rejected
+    rev=dict(ext,a=full['b'],b=full['a'],aId=ext['bId'],bId=ext['aId'],score=['0','2'],winner=2,periodScores=[[17,18],[21,21]])
+    check_both=lambda row:row.get('periodScores') in ([[21,21],[17,18]],[[17,18],[21,21]])
+    def expanded(*others):
+        return independent_kickoff_review([full,later_full,*others],check_both,preview,include_reversed=True)
+    assert independent_kickoff_review([full,later_full,rev],check_both,preview)['reasons']=={'no_independent_exact_candidate':1}
+    assert expanded(rev)['reasons']=={'independent_exact_kickoff_candidate':1}
+    assert expanded(rev)['candidateOrientationCounts']=={'reversed_only':1}
+    assert expanded(ext,dict(rev,id='reverse2'))['candidateOrientationCounts']=={'mixed':1}
+    assert expanded(dict(rev,score=['2','0'],winner=1))['reasons']=={'independent_observations_conflict':1}
+    assert expanded(ext,dict(rev,id='reverse2',start=later_full['start']))['reasons']=={'independent_kickoffs_conflict':1}
+    assert expanded(dict(rev,b='Other'))['reasons']=={'no_independent_exact_candidate':1}
+    assert expanded(rev)['confirmedResultsAdded']==0
     print('PASS: same-ID final retention, cross-date quarantine, contradictory finals, no archive mutation')
 if __name__=='__main__':self_test()

@@ -74,6 +74,12 @@ def main():
     assert independent['automaticCorrections']==independent['confirmedResultsAdded']==independent['requestsAttempted']==0
     assert all(0<n<=independent['reasons'].get('independent_exact_kickoff_candidate',0) for n in independent['candidateProviderCounts'].values())
     print('BADMINTON_INDEPENDENT_KICKOFF_REVIEW '+json.dumps(independent,sort_keys=True),flush=True)
+    expanded=retention['expandedKickoffReview']
+    assert expanded['scope']=='retained_same_day_ordered_and_reversed_review_only'
+    assert expanded['eligibleTargets']==independent['eligibleTargets']==sum(expanded['reasons'].values())
+    assert sum(expanded['candidateOrientationCounts'].values())==expanded['reasons'].get('independent_exact_kickoff_candidate',0)
+    assert expanded['automaticCorrections']==expanded['confirmedResultsAdded']==expanded['requestsAttempted']==0
+    print('BADMINTON_EXPANDED_KICKOFF_REVIEW '+json.dumps(expanded,sort_keys=True),flush=True)
     assert preview_counts['eligible']<=recovery['reasons'].get('same_day_consistent_final_candidate',0)
     for row in previews:
         p=row['resultReviewPreview']
