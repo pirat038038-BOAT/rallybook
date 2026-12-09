@@ -807,6 +807,23 @@ def profile_coverage_history(history,report):
         return [rows[k] for k in sorted(rows) if k>=cutoff]
     return []
 
+def grouped_profile_history(history,report):
+    """Store compact, independently measured group series; never backfill old totals."""
+    if not isinstance(history,dict):history={}
+    keys={'men','women','unconfirmed',*LEVEL_GROUPS,*DETAIL_GROUPS}
+    result={}
+    for key in sorted(keys):
+        group=report.get('byTour',{}).get(key)
+        if group is None:group=report.get('byCompetitionLevel',{}).get(key)
+        if group is None:group=report.get('byCompetitionDetail',{}).get(key)
+        measured={'checkedAt':report.get('checkedAt'),'total':group} if isinstance(group,dict) else {}
+        rows=profile_coverage_history(history.get(key,[]),measured)
+        if rows:result[key]=rows
+    # Prune inactive groups by the common observation horizon rather than their own last day.
+    try:cutoff=(dt.datetime.fromisoformat(report.get('checkedAt','').replace('Z','+00:00')).astimezone(dt.timezone.utc).date()-dt.timedelta(days=365)).isoformat()
+    except (ValueError,TypeError,AttributeError,OverflowError):return result
+    return {k:kept for k,rows in result.items() if (kept:=[r for r in rows if r['day']>=cutoff])}
+
 def profile_gap_changes(before,after):
     """Compare exact player/field availability in two snapshots of the same refresh."""
     fields=('birthDate','heightCm','weightKg','hand','country')
@@ -982,6 +999,7 @@ def main():
     delta.update(checkedAt=data['playerProfileCoverage']['checkedAt'],sourcePaused=paused,rankLookupSuccesses=success,rankLookupFailures=failures)
     data['profileRefreshAudit']=delta
     data['profileCoverageHistory']=profile_coverage_history(data.get('profileCoverageHistory',[]),data['playerProfileCoverage'])
+    data['profileCoverageGroupHistory']=grouped_profile_history(data.get('profileCoverageGroupHistory',{}),data['playerProfileCoverage'])
     print('TENNIS_PROFILE_REFRESH_AUDIT '+json.dumps(delta,sort_keys=True),flush=True)
     save(data)
     print(json.dumps({'source':'TennisExplorer','successful':success,'failed':failures,'retained':len(records),'datesInferred':0,'archiveObservedDateFields':observed,'sourcePaused':paused,'coverage':coverage}))

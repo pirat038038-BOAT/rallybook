@@ -682,3 +682,18 @@ h=E['profile_coverage_history'](h,next_day)
 assert [x['day'] for x in h]==['2026-12-09','2026-12-10']
 assert E['profile_coverage_history'](h,{})==h
 print('TENNIS_PROFILE_COVERAGE_HISTORY_REGRESSION passed',flush=True)
+
+# V95: separate measured group denominators and preserve old dates without invented groups.
+group_fixture={**history_report,'byTour':{'men':history_report['total']},'byCompetitionLevel':{'itfMen':{**history_report['total'],'profiles':20}},'byCompetitionDetail':{'detail_itf_m15':{**history_report['total'],'profiles':8}}}
+group_hist=E['grouped_profile_history']({},group_fixture)
+assert set(group_hist)=={'men','itfMen','detail_itf_m15'}
+assert group_hist['men'][0]['profiles']==10
+assert group_hist['itfMen'][0]['profiles']==20
+assert group_hist['detail_itf_m15'][0]['profiles']==8
+new_group={**group_fixture,'checkedAt':'2026-12-10T00:00:00Z','byTour':{'women':history_report['total']},'byCompetitionLevel':{},'byCompetitionDetail':{}}
+group_hist=E['grouped_profile_history'](group_hist,new_group)
+assert len(group_hist['men'])==1 and group_hist['men'][0]['day']=='2026-12-09'
+assert group_hist['women'][0]['day']=='2026-12-10'
+assert E['grouped_profile_history'](group_hist,{'checkedAt':'2027-12-11T00:00:00Z'})=={}
+assert E['grouped_profile_history']({},history_report)=={}
+print('TENNIS_PROFILE_GROUP_HISTORY_REGRESSION passed',flush=True)
