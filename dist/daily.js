@@ -498,20 +498,22 @@ function tennisGroupCoverageComparison(rows,scope='canonical',granularity='famil
  for(const items of ids.values()){
   if(new Set(items.map(signature)).size!==1){conflicts++;continue}
   const r=items[0],level=r.event?.level||'ไม่ระบุระดับ',key=granularity==='level'?level:tennisLevelFamily(level);
-  const g=groups.get(key)||{key,matches:0,priced:0,partial:0,noPrice:0};g.matches++;
-  const n=pair(r).filter(v=>v!==null).length;
+  const g=groups.get(key)||{key,matches:0,priced:0,partial:0,noPrice:0,missingA:0,missingB:0};g.matches++;
+  const [a,b]=pair(r);if(a===null)g.missingA++;if(b===null)g.missingB++;
+  const n=[a,b].filter(v=>v!==null).length;
   g[n===2?'priced':n===1?'partial':'noPrice']++;
   groups.set(key,g);
  }
- const complete=g=>({...g,coverage:g.matches?100*g.priced/g.matches:null,gap:Math.max(0,Math.ceil(g.matches*0.9)-g.priced)});
+ const complete=g=>({...g,coverage:g.matches?100*g.priced/g.matches:null,coverageA:g.matches?100*(g.matches-g.missingA)/g.matches:null,coverageB:g.matches?100*(g.matches-g.missingB)/g.matches:null,missingValues:g.missingA+g.missingB,gap:Math.max(0,Math.ceil(g.matches*0.9)-g.priced)});
  const result=[...groups.values()].map(complete).sort((a,b)=>b.gap-a.gap||b.matches-a.matches||a.key.localeCompare(b.key,'th',{numeric:true}));
- const total=complete(result.reduce((a,g)=>{for(const k of ['matches','priced','partial','noPrice'])a[k]+=g[k];return a},{key:'ทั้งหมด',matches:0,priced:0,partial:0,noPrice:0}));
+ const total=complete(result.reduce((a,g)=>{for(const k of ['matches','priced','partial','noPrice','missingA','missingB'])a[k]+=g[k];return a},{key:'ทั้งหมด',matches:0,priced:0,partial:0,noPrice:0,missingA:0,missingB:0}));
  return {scope,granularity,rows:result,total,conflicts,distinctIds:ids.size,groupGap:result.reduce((n,r)=>n+r.gap,0)};
 }
 function tennisGroupCoverageHTML(rows,scope='canonical',granularity='family'){
  const model=tennisGroupCoverageComparison(rows,scope,granularity);
- const cell=g=>'<td>'+g.matches+'</td><td>'+g.priced+'</td><td>'+g.partial+'</td><td>'+g.noPrice+'</td><td>'+(g.coverage===null?'—':g.coverage.toFixed(2)+'%<br><progress aria-label="Coverage" value="'+g.coverage+'" max="100"></progress>')+'</td><td>'+g.gap+'</td>';
- return '<p>Match ID '+model.distinctIds+' · ตัด ID ขัดแย้ง '+model.conflicts+' · ขาด A/B ถึง 90% รวม '+model.total.gap+' แมตช์ · ผลรวมช่องว่างของแต่ละกลุ่ม '+model.groupGap+'</p><small>เรียงตามจำนวนคู่ราคาที่ขาดถึง 90% · คำนวณจาก ID ที่ไม่ขัดแย้งในชุดที่โหลดได้ ไม่ใช่จำนวนการแข่งขันทั่วโลก · แยก TennisExplorer กับ MoviOdds เสริม ไม่รวมตัวหารข้ามแหล่ง · ไม่ใช้ตัวกรองตารางรายวัน</small><div class="scroll"><table data-tennis-group-comparison aria-label="เปรียบเทียบ Coverage กลุ่มการแข่งขัน"><thead><tr><th>กลุ่ม</th><th>แมตช์</th><th>A/B ครบ</th><th>ขาด 1 ฝั่ง</th><th>ขาด 2 ฝั่ง</th><th>Coverage</th><th>ขาดถึง 90%</th></tr></thead><tbody>'+model.rows.map(g=>'<tr><th>'+esc(g.key)+'</th>'+cell(g)+'</tr>').join('')+'</tbody><tfoot><tr><th>รวม</th>'+cell(model.total)+'</tr></tfoot></table></div>';
+ const pct=n=>n===null?'—':n.toFixed(2)+'%';
+ const cell=g=>'<td>'+g.matches+'</td><td>'+g.priced+'</td><td>'+g.partial+'</td><td>'+g.noPrice+'</td><td>'+(g.coverage===null?'—':g.coverage.toFixed(2)+'%<br><progress aria-label="Coverage" value="'+g.coverage+'" max="100"></progress>')+'</td><td>'+g.gap+'</td><td>'+g.missingA+' / '+pct(g.coverageA)+'</td><td>'+g.missingB+' / '+pct(g.coverageB)+'</td><td>'+g.missingValues+'</td>';
+ return '<p>Match ID '+model.distinctIds+' · ตัด ID ขัดแย้ง '+model.conflicts+' · ขาด A/B ถึง 90% รวม '+model.total.gap+' แมตช์ · ผลรวมช่องว่างของแต่ละกลุ่ม '+model.groupGap+' · จำนวนค่าราคาที่ขาดทั้งหมด '+model.total.missingValues+'</p><small>เรียงตามจำนวนคู่ราคาที่ขาดถึง 90% · คำนวณจาก ID ที่ไม่ขัดแย้งในชุดที่โหลดได้ ไม่ใช่จำนวนการแข่งขันทั่วโลก · แยก TennisExplorer กับ MoviOdds เสริม ไม่รวมตัวหารข้ามแหล่ง · ไม่ใช้ตัวกรองตารางรายวัน · ขาด A/B แต่ละฝั่งรวมแมตช์ที่ขาดทั้งสองฝั่งด้วย · Coverage รายฝั่งใช้ตัวหารเดียวกับ Coverage คู่</small><div class="scroll"><table data-tennis-group-comparison aria-label="เปรียบเทียบ Coverage กลุ่มการแข่งขัน"><thead><tr><th>กลุ่ม</th><th>แมตช์</th><th>A/B ครบ</th><th>ขาด 1 ฝั่ง</th><th>ขาด 2 ฝั่ง</th><th>Coverage</th><th>ขาดถึง 90%</th><th>ขาด A / Coverage A</th><th>ขาด B / Coverage B</th><th>ค่าราคาที่ขาด</th></tr></thead><tbody>'+model.rows.map(g=>'<tr><th>'+esc(g.key)+'</th>'+cell(g)+'</tr>').join('')+'</tbody><tfoot><tr><th>รวม</th>'+cell(model.total)+'</tr></tfoot></table></div>';
 }
 function tennisGroupCoverageControl(rows,scope,granularity){
  return '<details data-group-comparison><summary>เปรียบเทียบ Coverage ระหว่างกลุ่มการแข่งขัน</summary><label>แหล่งข้อมูล <select data-group-source><option value="canonical"'+(scope==='canonical'?' selected':'')+'>TennisExplorer</option><option value="supplemental"'+(scope==='supplemental'?' selected':'')+'>MoviOdds เสริม</option></select></label> <label>ระดับ <select data-group-granularity><option value="family"'+(granularity==='family'?' selected':'')+'>กลุ่มหลัก</option><option value="level"'+(granularity==='level'?' selected':'')+'>ระดับย่อย</option></select></label><div data-group-comparison-result>'+tennisGroupCoverageHTML(rows,scope,granularity)+'</div></details>';
