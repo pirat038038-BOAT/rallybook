@@ -3,15 +3,44 @@ import argparse,collections,datetime as dt,gzip,json,pathlib,re,tempfile
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 BKK=dt.timezone(dt.timedelta(hours=7))
 PROVIDERS={'Scores24','Betapilive','AiScore','SportsAPI','Badminton API','BWF import'}
+def aware(value):
+    if not isinstance(value,str):return None
+    try:
+        stamp=dt.datetime.fromisoformat(value.replace('Z','+00:00'))
+        return stamp if stamp.utcoffset() is not None else None
+    except (ValueError,OverflowError):return None
+
+def review_reason(observations,stored):
+    # Classify evidence, not the correct match date. Never remove an old row.
+    rows=[stored[k] for k in sorted({(o[0],o[1]) for o in observations})]
+    if any(r.get('status')=='completed' for r in rows):return 'completed_history_protected'
+    if any(r.get('sourceConflicts') or r.get('supplemental') or r.get('periodScoreConflict') for r in rows):return 'existing_source_conflict'
+    if any(o[2]!='primary' for o in observations):return 'alias_review_required'
+    if len(rows)!=2:return 'multiple_date_observations'
+    a,b=rows
+    identity=('provider','source','id','aId','bId','a','b','competition','gender','discipline')
+    if any(not isinstance(a.get(k),str) or not a[k].strip() or not isinstance(b.get(k),str) or not b[k].strip() for k in identity):return 'incomplete_fixture_identity'
+    if any(a[k]!=b[k] for k in identity) or a['aId']==a['bId']:return 'fixture_identity_disagreement'
+    starts=[aware(r.get('start')) for r in rows]
+    if any(t is None for t in starts):return 'unconfirmed_kickoff'
+    if any(t.astimezone(BKK).date().isoformat()!=r['date'] for r,t in zip(rows,starts)):return 'stored_date_kickoff_disagreement'
+    if starts[0]==starts[1]:return 'stored_date_kickoff_disagreement'
+    if any(r.get('status') not in ('scheduled','unconfirmed','postponed') for r in rows):return 'active_or_nonstandard_status'
+    checks=[aware(r.get('checkedAt')) for r in rows]
+    if any(t is None for t in checks) or checks[0]==checks[1]:return 'observation_order_unconfirmed'
+    newer=max(range(2),key=lambda i:checks[i])
+    if checks[newer]>=starts[newer]:return 'newer_kickoff_not_future_at_observation'
+    return 'ordered_schedule_change_candidate'
+
 def audit(boards):
-    keys=collections.defaultdict(list);missing=[];counts=collections.Counter()
+    keys=collections.defaultdict(list);missing=[];counts=collections.Counter();stored={}
     for day,doc in sorted(boards.items()):
         if doc is None:missing.append(day);continue
         if not isinstance(doc,dict) or doc.get('sport')!='badminton' or doc.get('date')!=day or not isinstance(doc.get('matches'),list):raise ValueError('invalid_board_scope')
         seen=set()
         for row in doc['matches']:
             if not isinstance(row,dict) or row.get('date')!=day or not isinstance(row.get('id'),str) or row['id'] in seen:raise ValueError('invalid_or_duplicate_row')
-            seen.add(row['id']);counts['rows']+=1
+            seen.add(row['id']);counts['rows']+=1;stored[(day,row['id'])]=row
             p=row.get('provider');mid=row['id']
             if isinstance(p,str) and p in PROVIDERS and re.fullmatch(r'[A-Za-z0-9_-]{1,180}',mid):
                 keys[(p,mid)].append((day,mid,'primary',row.get('status')=='completed'))
@@ -22,10 +51,12 @@ def audit(boards):
                 p=proof.get('provider');source_id=proof.get('sourceMatchId')
                 if not isinstance(p,str) or p not in PROVIDERS or not isinstance(source_id,str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,180}',source_id):continue
                 keys[(p,source_id)].append((day,mid,'alias',row.get('status')=='completed'))
-    affected=set();by_provider=collections.Counter();by_date=collections.Counter();completed=0;groups=0;primary_groups=0
+    affected=set();by_provider=collections.Counter();by_date=collections.Counter();completed=0;groups=0;primary_groups=0;reasons=collections.Counter();provider_reasons=collections.defaultdict(collections.Counter)
     for (provider,_),observations in keys.items():
         if len({o[0] for o in observations})<2:continue
         groups+=1;by_provider[provider]+=1
+        reason=review_reason(observations,stored)
+        reasons[reason]+=1;provider_reasons[provider][reason]+=1
         primary_groups+=len({o[0] for o in observations if o[2]=='primary'})>=2
         completed+=any(o[3] for o in observations)
         affected.update((o[0],o[1]) for o in observations)
@@ -34,6 +65,7 @@ def audit(boards):
                 observedDays=len(boards)-len(missing),missingDates=missing,storedRows=counts['rows'],
                 crossDateSourceIdGroups=groups,primaryCrossDateGroups=primary_groups,
                 groupsWithCompletedRow=completed,affectedStoredRows=len(affected),
+                reviewReasonCounts=dict(sorted(reasons.items())),reviewReasonsByProvider={p:dict(sorted(v.items())) for p,v in sorted(provider_reasons.items())},
                 groupsByProvider=dict(sorted(by_provider.items())),affectedRowsByDate=dict(sorted(by_date.items())),
                 automaticCorrections=0,requestsAttempted=0,worldwideCoveragePct=None)
 def read(path):
@@ -56,6 +88,21 @@ def self_test():
     assert 'scores24-badminton-123' not in json.dumps(r)
     assert audit({d1:boards[d1],d2:None})['crossDateSourceIdGroups']==0
     assert audit({d1:boards[d1],d2:None})['missingDates']==[d2]
+    assert r['reviewReasonCounts']=={'alias_review_required':1,'completed_history_protected':1}
+    base=dict(source='https://example.invalid/match',aId='1',bId='2',a='Synthetic A',b='Synthetic B',competition='Example Open',gender='men',discipline='singles')
+    first=row(d1,**base,start=d1+'T18:00:00+07:00',checkedAt=d1+'T08:00:00+07:00')
+    second=row(d2,**base,start=d2+'T18:00:00+07:00',checkedAt=d1+'T12:00:00+07:00')
+    def reason(a,b):
+        result=audit({d1:board(d1,[a]),d2:board(d2,[b])})
+        assert sum(result['reviewReasonCounts'].values())==1 and result['automaticCorrections']==0
+        return next(iter(result['reviewReasonCounts']))
+    assert reason(first,second)=='ordered_schedule_change_candidate'
+    assert reason(first,dict(second,aId='3'))=='fixture_identity_disagreement'
+    assert reason(first,dict(second,start=first['start']))=='stored_date_kickoff_disagreement'
+    assert reason(first,dict(second,checkedAt=first['checkedAt']))=='observation_order_unconfirmed'
+    assert reason(first,dict(second,status='live'))=='active_or_nonstandard_status'
+    assert reason(first,dict(second,status='completed'))=='completed_history_protected'
+    assert reason(first,dict(second,checkedAt=d2+'T20:00:00+07:00'))=='newer_kickoff_not_future_at_observation'
     print('PASS: cross-date primary and alias ID audit, no deletion, no raw IDs, no network')
 def main():
     p=argparse.ArgumentParser()
