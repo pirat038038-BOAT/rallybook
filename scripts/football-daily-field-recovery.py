@@ -46,6 +46,32 @@ def valid_evidence(e):
 
 def compatible(a,b):
     return not any(a.get(k) and b.get(k) and a[k]!=b[k] for k in ('gender','discipline'))
+def reconciliation_key(row):
+    # An identical display clock alone cannot identify a football fixture.
+    # Allow reversed order only when the absolute kickoff and competition
+    # scope agree; the existing merger then reorients scores and quotes.
+    if not eligible(row):return None
+    k=key(row)
+    return (k[0],k[1],*sorted(k[2:]))
+def reconciliation_candidate(row,choices,originals):
+    k=reconciliation_key(row)
+    if k is None:return None
+    # Count all same-key original observations, including those with a
+    # source conflict. A disputed duplicate is not evidence of uniqueness.
+    def raw_key(r):
+        x=key(r)
+        return (x[0],x[1],*sorted(x[2:])) if x else None
+    counts=collections.Counter(r.get('provider') for r in originals if raw_key(r)==k)
+    if counts.get(row['provider'])!=1:return None
+    candidates=[x for x in choices if x.get('provider')!=row['provider'] and counts.get(x.get('provider'))==1 and reconciliation_key(x)==k and compatible(x,row)]
+    if len(candidates)!=1:return None
+    # A merged row may already carry another provider observation. Do not
+    # attach a second native record from that provider.
+    candidate=candidates[0]
+    if any(isinstance(p,dict) and p.get('provider')==row['provider'] for p in candidate.get('alsoReportedBy',[])):return None
+    if any(not compatible(x,row) for x in originals if raw_key(x)==k):return None
+    return candidate
+
 def quarantine_round(row):
     row['roundConflict']=True
     row.pop('round',None);row.pop('roundBasis',None)
