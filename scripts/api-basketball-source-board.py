@@ -110,8 +110,8 @@ def spare_history_date(dist,first,local_now,attempts=None,blocked=None):
 
 def missing_snapshot_result_gap_count(dist,day,now):
     """A missing source date may deserve a spare discovery request.
-    Count only independently identified completed Betapilive rows with
-    period/half gaps. Not a confirmed API mapping or recovery candidate."""
+    Count independently identified completed Betapilive or native Scores24
+    rows with period/half gaps. Not a confirmed API mapping or recovery candidate."""
     src,ss=P['read_input'](M['read'],dist/'basketball-api'/(day+'.json.gz'),day,'matches')
     if ss!='missing':return 0
     board,cs=P['read_input'](M['read'],dist/'sports-daily'/'basketball'/(day+'.json.gz'),day,'matches')
@@ -121,11 +121,27 @@ def missing_snapshot_result_gap_count(dist,day,now):
     rows=board['matches'];ids=Counter(r['id'] for r in rows)
     eligible=[]
     for r in rows:
-        if r.get('provider')!='Betapilive' or ids[r['id']]!=1 or r.get('date')!=day or r.get('discipline')=='ebasketball':continue
-        if not isinstance(r['id'],str) or not r['id'].startswith('betapilive-basketball-'):continue
+        provider=r.get('provider')
+        if provider not in ('Betapilive','Scores24') or ids[r['id']]!=1 or r.get('date')!=day or r.get('discipline')=='ebasketball':continue
+        mid=r['id'];url=r.get('source')
+        if not isinstance(mid,str) or not isinstance(url,str):continue
+        if provider=='Betapilive':
+            if not mid.startswith('betapilive-basketball-') or not url.startswith('https://stats.betapilive.com/'):continue
+        else:
+            # Scores24 native fixture identity: exact source URL, ordered IDs
+            # and league context, not an unbound name-only source row.
+            if not re.fullmatch(r'scores24-basketball-[A-Za-z0-9_-]{1,120}',mid) or not re.fullmatch(r'https://scores24\.live/en/basketball/m-[A-Za-z0-9-]+',url):continue
+            teams=[r.get('aId'),r.get('bId')]
+            if any(not isinstance(v,str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,120}',v) or v.casefold() in ('0','-1','-2','none','null','unknown','undefined') for v in teams) or teams[0]==teams[1]:continue
+            contexts=r.get('sourceContexts')
+            if not isinstance(contexts,list):continue
+            native=[c for c in contexts if isinstance(c,dict) and c.get('provider')=='Scores24' and c.get('providerMatchId')==mid.removeprefix('scores24-basketball-')]
+            if len(native)!=1:continue
+            c=native[0];slug=c.get('leagueSlug')
+            if not isinstance(slug,str) or not re.fullmatch(r'[A-Za-z0-9-]+',slug) or c.get('tableKey')!='Scores24|basketball|'+slug or c.get('teamIds')!=teams or c.get('sourceTeamIds')!=teams or c.get('source')!=url or c.get('leagueName')!=r.get('competition'):continue
         if not all(isinstance(r.get(k),str) and r[k].strip() for k in ('a','b','competition')) or M['textkey'](r['a'])==M['textkey'](r['b']):continue
-        url=r.get('source');start=F['instant'](r.get('start'));at=F['instant'](r.get('checkedAt'))
-        if not isinstance(url,str) or not url.startswith('https://stats.betapilive.com/') or not start or not at or not start<=at<=now or start.astimezone(TZ).date().isoformat()!=day:continue
+        start=F['instant'](r.get('start'));at=F['instant'](r.get('checkedAt'))
+        if not start or not at or not start<=at<=now or start.astimezone(TZ).date().isoformat()!=day:continue
         eligible.append(r)
     counts=result_completeness(eligible,day)['counts']
     return counts.get('missing_or_invalid_periods',0)+counts.get('missing_halves',0)
