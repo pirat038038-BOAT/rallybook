@@ -30,3 +30,15 @@ queue=E['roster']()
 assert queue and all(E['url_key'](u)==u for u in queue)
 assert any(t=='men' for _,t in queue.values()) and any(t=='women' for _,t in queue.values())
 print('CAREER_HIGH_ROSTER',json.dumps({'total':len(queue),**{str(t):sum(g==t for _,g in queue.values()) for t in ('men','women',None)}}))
+
+# Coverage must never count a mismatched player, tour, source or invalid rank.
+other='https://www.tennisexplorer.com/player/other/'
+unknown='https://www.tennisexplorer.com/player/unknown/'
+fixture={url:(p,'men'),other:({'name':'Other','explorerUrl':other},'women'),unknown:({'name':'Unknown','explorerUrl':unknown},None)}
+bad_record={**result,'source':other,'tour':'women'}
+report=E['coverage_report'](fixture,{url:result,other:bad_record},{url:1,other:2})
+assert report['men']['bothRanks']==1 and report['men']['atLeastOneRank']==1
+assert report['women']['missingBothRanks']==1 and report['women']['attemptedProfiles']==1
+assert report['unconfirmed']['eligibleProfiles']==1
+assert E['validated_record']({**result,'records':{'singles':{'rank':True},'doubles':{'rank':0}}},p,'men',url)=={}
+print('Verified all-roster coverage and rejection of invalid retained records passed')
