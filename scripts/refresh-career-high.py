@@ -1,7 +1,9 @@
 """Read explicit career-high ranks from official WTA profiles; never infer from partial history."""
-import concurrent.futures,datetime,gzip,json,pathlib,re,time,threading,urllib.request,urllib.error
+import concurrent.futures,datetime,gzip,json,pathlib,re,runpy,time,threading,unicodedata,urllib.request,urllib.error
 from lxml import html
 ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist';OUT=D/'career-high.json'
+physical_fields=runpy.run_path(str(ROOT/'scripts/wta-physical-fields.py'))['physical_fields']
+def name_key(value):return sorted(re.findall(r'[^\W_]+',''.join(c for c in unicodedata.normalize('NFKD',str(value).casefold()) if not unicodedata.combining(c))))
 def parse(body,pid):
  doc=html.fromstring(body);nodes=doc.xpath('//*[@data-player-stats]');persons=[]
  for s in doc.xpath('//script[@type="application/ld+json"]/text()'):
@@ -21,7 +23,7 @@ def parse(body,pid):
   if date and date>datetime.date.today().isoformat():date=None
   out[kind]={'rank':rank,'date':date,'dateBasis':'official career high date' if date else 'not provided'}
  if not out:raise ValueError('No explicit career high')
- return {'name':person['name'],'birthDate':person.get('birthDate'),'source':person['url']+'/stats','provider':'WTA','records':out}
+ return {'name':person['name'],'birthDate':person.get('birthDate'),'source':person['url']+'/stats','provider':'WTA','records':out,'physical':physical_fields(person)}
 def main():
  old=json.loads(OUT.read_text()) if OUT.exists() else {'players':{},'attempts':{}}
  if old.get('retryAfter',0)>time.time():print('WTA Retry-After active; retaining verified career highs');return
@@ -38,6 +40,7 @@ def main():
   url='https://www.wtatennis.com/players/'+str(p['id'])+'/name/stats'
   try:
    record=parse(urllib.request.urlopen(url,timeout=20).read(),p['id'])
+   if not name_key(p.get('name','')) or name_key(p['name'])!=name_key(record.get('name','')):raise ValueError('Name mismatch')
    if p.get('birthDate') and record.get('birthDate')!=p['birthDate']:raise ValueError('Birth date mismatch')
    record.update(checkedAt=datetime.datetime.now(datetime.timezone.utc).isoformat(),explorerUrl=p.get('explorerUrl'));return p,record,None
   except urllib.error.HTTPError as e:
