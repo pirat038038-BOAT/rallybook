@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v4
-      - name: Check authenticated sample (maximum two requests; aggregate only)
+      - name: Check authenticated sample (maximum four requests; aggregate only)
         env:
           NIDROMO_API_KEY: ${{ secrets.NIDROMO_API_KEY }}
         run: python3 scripts/probe-nidromo-volleyball.py
