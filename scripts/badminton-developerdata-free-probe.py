@@ -57,6 +57,27 @@ def side_ids(value,expected):
         ids.append(ident)
     return set(ids) if len(set(ids))==expected else None
 
+def participant_evidence(row,expected,sides):
+    if not expected:return 'unknown_discipline',False
+    players=[]
+    for field in ('side1','side2'):
+        side=row.get(field)
+        members=side.get('players') if isinstance(side,dict) else None
+        if not isinstance(members,list) or len(members)!=expected:return 'side_count_or_shape',False
+        players.extend(members)
+    ids=[p.get('id') if isinstance(p,dict) else p for p in players]
+    ids=[i for i in ids if stable_id(i,'pl')]
+    def valid_name(p):
+        name=p.get('name') if isinstance(p,dict) else p
+        return (isinstance(name,str) and 3<=len(name.strip())<=100 and any(c.isalpha() for c in name)
+                and not re.match(r'(?:pl_|ev_|tr_|mt_)',name,re.I)
+                and name.strip().casefold() not in ('unknown','bye','tbd','tba','not available','n/a','null','none','ไม่ระบุ','ไม่มีข้อมูล')
+                and not any(c in name for c in '/\\<>'))
+    if len(set(ids))!=len(ids):return 'repeated_or_overlapping_provider_ids',False
+    named=all(valid_name(p) for p in players)
+    if all(s is not None for s in sides) and sides[0].isdisjoint(sides[1]):return 'complete_provider_id_candidates',named
+    return 'missing_provider_id_candidates',named
+
 def record_readiness(group,gaps,overall,by_group,blockers,by_blocker):
     # Counts are row-level intersections, not products of marginal percentages.
     bucket='structurally_ready' if not gaps else 'blocked'
@@ -72,13 +93,14 @@ def inspect(payload,target=None):
     rows=payload['data']
     meta=payload['meta']
     ids=collections.Counter(r.get('id') for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str))
-    counts=dict.fromkeys(('eventId','tournament','discipline','start','side1','side2','round','duration','completeGameSeries','winnerConsistent','setsConsistent'),0)
+    counts=dict.fromkeys(('eventId','tournament','discipline','start','side1','side2','round','duration','completeGameSeries','winnerConsistent','setsConsistent','participantNameCandidates','individualFinished'),0)
     groups=dict.fromkeys((*CATEGORIES,'unknown'),0)
     rejected=0
     shapes={field:collections.Counter() for field in ('tournament','tournament.id','round','match','start','side1.players','side2.players','status')}
     binding=dict.fromkeys(('tournamentStableId','drawMatchStableId','side1StablePlayerIds','side2StablePlayerIds','disjointStablePlayerSides','completeGameSeriesWithConsistentResult'),0)
     date_counts=dict.fromkeys(('date_only_in_requested_day','date_only_unverified','timezone_missing','missing_or_invalid','aware_in_requested_day','aware_outside_requested_day','aware_unscoped'),0)
     thai_days={}
+    participant_counts=dict.fromkeys(('unknown_discipline','side_count_or_shape','repeated_or_overlapping_provider_ids','complete_provider_id_candidates','missing_provider_id_candidates'),0)
     readiness=collections.Counter()
     readiness_by_discipline={d:collections.Counter() for d in (*CATEGORIES,'unknown')}
     blockers=collections.Counter()
@@ -114,11 +136,17 @@ def inspect(payload,target=None):
             binding[side+'StablePlayerIds']+=int(ids_for_side is not None)
             sides.append(ids_for_side)
         binding['disjointStablePlayerSides']+=int(all(x is not None for x in sides) and sides[0].isdisjoint(sides[1]))
+        participant_reason,named=participant_evidence(r,expected,sides)
+        participant_counts[participant_reason]+=1
+        counts['participantNameCandidates']+=int(named)
+        finished=r.get('status')=='finished' and r.get('team_event') is False
+        counts['individualFinished']+=int(finished)
         counts['round']+=int(isinstance(r.get('round'),str) and bool(r['round'].strip()))
         duration=r.get('duration_min')
         counts['duration']+=int(type(duration) is int and duration>=0)
         group=category if isinstance(category,str) and category in CATEGORIES else 'unknown'
         gaps=[]
+        if not finished:gaps.append('individual_finished_status_unconfirmed')
         if group=='unknown':gaps.append('unknown_discipline')
         if not all(x is not None for x in sides) or not sides[0].isdisjoint(sides[1]):gaps.append('player_identity_incomplete_or_overlapping')
         if not isinstance(tournament,dict) or not stable_id(tournament.get('id'),'tr'):gaps.append('tournament_identity_unconfirmed')
@@ -153,7 +181,7 @@ def inspect(payload,target=None):
                    and meta.get('next_cursor') is None and type(meta.get('total_pages')) is int and meta['total_pages'] in (0,1)
                    and meta.get('page')==1)
     return dict(receivedRows=len(rows),uniqueEventRows=n,rejectedRows=rejected,disciplineCounts=groups,
-                responsePageComplete=page_complete,startDateEvidence=date_counts,bangkokDateCountsForRequestedUTCDate=thai_days,requestedUTCDateVerified=bool(n and target is not None and date_counts['aware_in_requested_day']==n),reportedTotal=total if type(total) is int and total>=0 else None,
+                responsePageComplete=page_complete,participantEvidence=participant_counts,startDateEvidence=date_counts,bangkokDateCountsForRequestedUTCDate=thai_days,requestedUTCDateVerified=bool(n and target is not None and date_counts['aware_in_requested_day']==n),reportedTotal=total if type(total) is int and total>=0 else None,
                 fields={k:dict(present=v,eligible=n,coveragePct=round(100*v/n,2) if n else None) for k,v in counts.items()},
                 fieldShapes={k:dict(v) for k,v in shapes.items()},
                 identityEvidence={k:dict(present=v,eligible=n,coveragePct=round(100*v/n,2) if n else None) for k,v in binding.items()},
@@ -218,7 +246,7 @@ def self_test():
     assert partial['identityEvidence']['completeGameSeriesWithConsistentResult']['present']==0
     assert partial['responseMetaPresence']['total']=='absent' and not partial['responsePageComplete']
     assert 'pl_a' not in json.dumps(measured) and 'mt_test' not in json.dumps(measured)
-    qualified=dict(shaped,start='2026-12-08T10:00:00Z')
+    qualified=dict(shaped,start='2026-12-08T10:00:00Z',status='finished',team_event=False)
     target_day=dt.date(2026,12,8)
     joint=inspect(dict(data,data=[qualified,dict(qualified,id='ev_bad',winner=2),dict(qualified,id='ev_missing',games=None)]),target_day)['jointCandidateReadiness']
     assert joint['structurallyReadyRows']==1 and joint['blockedRows']==2 and joint['eligibleRows']==3
@@ -246,6 +274,21 @@ def self_test():
     assert not evidence['requestedUTCDateVerified']
     assert r['diagnostic']['requestedUTCDateVerified']
     assert sum(evidence['startDateEvidence'].values())==evidence['uniqueEventRows']
+    complete=dict(qualified,side1={'players':[{'id':'pl_a','name':'Synthetic A'}]},side2={'players':[{'id':'pl_b','name':'Synthetic B'}]})
+    audit=inspect(dict(data,data=[complete]),target)
+    assert audit['participantEvidence']['complete_provider_id_candidates']==1 and audit['fields']['participantNameCandidates']['present']==1
+    assert audit['jointCandidateReadiness']['structurallyReadyRows']==1
+    for patch in ({'team_event':True},{'team_event':None},{'status':'live'}):
+        result=inspect(dict(data,data=[dict(complete,**patch)]),target)
+        assert result['jointCandidateReadiness']['structurallyReadyRows']==0
+        assert result['jointCandidateReadiness']['blockerCounts']['individual_finished_status_unconfirmed']==1
+    overlapping=inspect(dict(data,data=[dict(complete,side2=complete['side1'])]),target)
+    assert overlapping['participantEvidence']['repeated_or_overlapping_provider_ids']==1
+    doubles=dict(complete,discipline='XD',side1={'players':['pl_a','pl_b']},side2={'players':['pl_c','pl_d']})
+    pair=inspect(dict(data,data=[doubles]),target)
+    assert pair['participantEvidence']['complete_provider_id_candidates']==1 and pair['fields']['participantNameCandidates']['present']==0
+    assert sum(pair['participantEvidence'].values())==pair['uniqueEventRows']
+    assert 'pl_a' not in json.dumps(audit) and 'Synthetic A' not in json.dumps(audit)
     print('PASS: free endpoint, one request, validated aggregate score evidence, no private data output')
 
 def main():
