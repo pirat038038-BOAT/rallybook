@@ -122,3 +122,34 @@ with tempfile.TemporaryDirectory() as tmp:
  assert not proof['continuousTableCodePresent'] and not proof['legacyShellAdapterPresent']
  assert not proof['nativeHtmlPending']
 print('PASS daily table reader checksum evidence, stale reader detection and native shell distinction')
+
+
+# Verify football detail assets even when unchanged in a publication.
+import gzip
+with tempfile.TemporaryDirectory() as tmp:
+ root=pathlib.Path(tmp);files={};hashes={}
+ day='2026-12-09';mid='espn-football-42'
+ row={'id':mid,'date':day,'aId':'11','bId':'22','start':'2026-12-09T11:00:00Z'}
+ board=f'sports-daily/football/{day}.json.gz'
+ history='sports-detail/football/history.json.gz'
+ form=f'sports-detail/football/form/{day}.json.gz'
+ def store(p,obj):
+  path=root/p;path.parent.mkdir(parents=True,exist_ok=True)
+  raw=gzip.compress(json.dumps(obj).encode()) if p.endswith('.gz') else obj.encode()
+  path.write_bytes(raw);sha=hashlib.sha256(raw).hexdigest();files[p]=(sha,len(raw),path);hashes[p]=sha
+ store(board,{'sport':'football','date':day,'matches':[row]})
+ store(history,{'sport':'football','lookup':{mid:mid}})
+ store(form,{'matches':{mid:{'ids':['11','22'],'start':row['start']}}})
+ store('football.js','reader');store('odds-history.js','history reader')
+ verify=module['football_detail_readback']
+ proof=verify(files,hashes,day)
+ assert proof['structuralConsistencyVerified'] and proof['assetReadbackVerified'] and not proof['browserRenderingVerified']
+ assert set(proof['assetHashes'])==module['football_required_assets'](day)|{board}
+ for asset in proof['assetHashes']:
+  try:verify(files,{**hashes,asset:'wrong'},day);raise AssertionError('Unchecked football asset accepted')
+  except RuntimeError as e:assert 'not checksum verified' in str(e)
+ store(form,{'matches':{mid:{'ids':['22','11'],'start':row['start']}}})
+ assert not verify(files,hashes,day)['structuralConsistencyVerified']
+ store(history,{'sport':'football','lookup':{}})
+ assert verify(files,hashes,day)['detailLookupPresent']==0
+print('PASS football production detail assets: strict checksum verification and structural evidence separated from browser rendering.')
