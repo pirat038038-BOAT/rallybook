@@ -375,8 +375,11 @@ class SourceBoard(unittest.TestCase):
   backfill=runpy.run_path(str(ROOT/'scripts/backfill-basketball-retained-results.py'))
   now=STAMP+dt.timedelta(days=10)
   tz=dt.timezone(dt.timedelta(hours=7))
-  offsets={(t.astimezone(tz).date()-dt.date.fromisoformat(backfill['historical_date'](t))).days for t in (now+dt.timedelta(hours=i) for i in range(28))}
-  self.assertEqual(offsets,set(range(3,31)))
+  def offset(t):return (t.astimezone(tz).date()-dt.date.fromisoformat(backfill['historical_date'](t))).days
+  offsets=[offset(now+dt.timedelta(hours=i)) for i in range(240)]
+  self.assertEqual(set(offsets),set(range(3,91)))
+  self.assertEqual(sum(v>30 for v in offsets),60)
+  self.assertEqual(set(v for v in offsets[:40] if v<=30),set(range(3,31)))
   # Choose the hour that revisits the synthetic retained fixture date.
   now=next(t for t in (STAMP+dt.timedelta(days=3,hours=i) for i in range(27*24)) if backfill['historical_date'](t)==DAY)
   with tempfile.TemporaryDirectory() as tmp:
@@ -393,6 +396,22 @@ class SourceBoard(unittest.TestCase):
    self.assertTrue(preview['historicalSlot']);self.assertEqual(preview['changedFixtures'],1)
    self.assertEqual(can.read_bytes(),original)
    self.assertTrue(backfill['run_rolling'](d,True,now)[-1]['saved'])
+   self.assertEqual(src.read_bytes(),source)
+   self.assertFalse(backfill['run_rolling'](d,True,now)[-1]['saved'])
+ def test_deep_history_backfill(self):
+  backfill=runpy.run_path(str(ROOT/'scripts/backfill-basketball-retained-results.py'))
+  now=next(t for t in (STAMP+dt.timedelta(days=31,hours=i) for i in range(60*24)) if backfill['historical_date'](t)==DAY)
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp)/'dist';g=G['game']()
+   g['teams']['home']['id']=1;g['teams']['away']['id']=2
+   board=G['board']();src=d/'basketball-api'/(DAY+'.json.gz');can=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   B['M']['save'](src,B['snapshot']([g],board['matches'],DAY,STAMP))
+   out=backfill['run_rolling'](d,True,now)
+   self.assertEqual(len(out),4);self.assertEqual(out[-1]['status'],'no_retained_snapshot')
+   self.assertFalse(can.exists())
+   B['M']['save'](can,board);source=src.read_bytes()
+   out=backfill['run_rolling'](d,True,now)
+   self.assertTrue(out[-1]['saved']);self.assertEqual(out[-1]['date'],DAY)
    self.assertEqual(src.read_bytes(),source)
    self.assertFalse(backfill['run_rolling'](d,True,now)[-1]['saved'])
  def test_retained_result_reversal(self):
