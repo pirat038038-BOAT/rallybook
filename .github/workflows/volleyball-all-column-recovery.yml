@@ -105,6 +105,14 @@ jobs:
           assert recover(doc([None,{}, {'id':[]},clean]),now)=={'gender':1,'round':1}
           assert recover(doc([row]),now.replace(tzinfo=None))=={}
           assert recover({'sport':'volleyball','date':day,'matches':None},now)=={}
+          for fixture in manifest['fixtures']:
+              if fixture['officialMatchId'] not in ('88265','88274'):continue
+              baltic={**fixture['reviewedBinding'],'date':day,'start':fixture['startUtc'],'checkedAt':now.isoformat(),'status':'completed','gender':'','round':None}
+              assert recover(doc([copy.deepcopy(baltic)]),now)=={'gender':1,'round':1}
+              for key,value in (('venueTimeZone','Europe/Paris'),('venueLocalStart','2026-12-08T18:00:00')):
+                  wrong=copy.deepcopy(manifest)
+                  next(x for x in wrong['fixtures'] if x['officialMatchId']==fixture['officialMatchId'])[key]=value
+                  assert recover(doc([copy.deepcopy(baltic)]),now,wrong)=={}
           bad_manifest=copy.deepcopy(manifest)
           bad_manifest['fixtures'].append(copy.deepcopy(f))
           assert recover(doc([copy.deepcopy(row)]),now,bad_manifest)=={}
