@@ -175,6 +175,36 @@ function compareDays(previous,current){
  const coverageDeltaPp=delta(previous.columnSummary.eligibleCellCoveragePct,current.columnSummary.eligibleCellCoveragePct);
  return {...unavailable,status:coverageDeltaPp===null?'not_comparable':'comparable',coverageDeltaPp,fields};
 }
+function aggregateLeagueCoverage(observations,columns){
+ // Preserve provider, country, competition, gender and discipline boundaries
+ // across dates. Sum observed eligible cells, not daily percentages.
+ const leagues=new Map();
+ for(const report of observations){
+  if(report.status!=='observed_board')continue;
+  for(const g of report.leagueGaps){
+   const identity=[g.provider,g.country,g.competition,g.gender,g.discipline],key=JSON.stringify(identity);
+   const entry=leagues.get(key)||{identity,rows:0,dates:new Set(),fields:new Map()};
+   entry.rows+=g.rows;entry.dates.add(report.date);
+   for(const f of g.allColumns){
+    const t=entry.fields.get(f.name)||{name:f.name,eligible:0,available:0,missing:0};
+    for(const k of ['eligible','available','missing'])t[k]+=f[k];
+    entry.fields.set(f.name,t);
+   }
+   leagues.set(key,entry);
+  }
+ }
+ const groups=[...leagues.values()].map(({identity,rows,dates,fields})=>{
+  const [provider,country,competition,gender,discipline]=identity;
+  const allColumns=[...fields.values()].map(f=>({...f,coveragePct:f.eligible?Math.round(10000*f.available/f.eligible)/100:null})).sort((a,b)=>b.missing-a.missing||a.name.localeCompare(b.name));
+  const eligibleCells=allColumns.reduce((n,f)=>n+f.eligible,0),availableCells=allColumns.reduce((n,f)=>n+f.available,0),missingCells=allColumns.reduce((n,f)=>n+f.missing,0);
+  assert.equal(eligibleCells,availableCells+missingCells);
+  const targets=qualityTargets(allColumns),below=targets.filter(t=>t.status==='below_target');
+  return {provider,country,competition,gender,discipline,fixtureDateRows:rows,measuredDays:dates.size,eligibleCells,availableCells,missingCells,coveragePct:eligibleCells?Math.round(10000*availableCells/eligibleCells)/100:null,targetShortfallCells:below.reduce((n,t)=>n+t.additionalCellsToTarget,0),belowTargetGroups:below.map(t=>t.group),columns:allColumns};
+ }).sort((a,b)=>b.targetShortfallCells-a.targetShortfallCells||b.missingCells-a.missingCells||JSON.stringify(a).localeCompare(JSON.stringify(b)));
+ for(const f of columns)for(const k of ['eligible','available','missing'])assert.equal(groups.reduce((n,g)=>n+(g.columns.find(c=>c.name===f.name)?.[k]||0),0),f[k]);
+ assert.equal(groups.reduce((n,g)=>n+g.fixtureDateRows,0),observations.filter(r=>r.status==='observed_board').reduce((n,r)=>n+r.rows,0));
+ return groups;
+}
 function auditRange(days,now=Date.now(),reader=read){
  if(!Array.isArray(days)||days.length===0||days.length>31||new Set(days).size!==days.length||!days.every(validDate)||!Number.isFinite(now))throw Error('invalid audit date range');
  const daily=[],totals=new Map(),observations=[];
@@ -198,7 +228,7 @@ function auditRange(days,now=Date.now(),reader=read){
  for(const [k,v] of [['eligibleCells',eligible],['availableCells',available],['missingCells',missing]])assert.equal(measured.reduce((n,d)=>n+d.columnSummary[k],0),v);
  return {scope:'stored_canonical_date_cells_not_worldwide_coverage',checkedAt:new Date(now).toISOString(),requestedDays:days.length,measuredDays:measured.length,unavailableDays:days.length-measured.length,fixtureDateRows:measured.length?measured.reduce((n,d)=>n+d.rows,0):null,
   columnSummary:{eligibleCells:measured.length?eligible:null,availableCells:measured.length?available:null,missingCells:measured.length?missing:null,eligibleCellCoveragePct:eligible?Math.round(10000*available/eligible)/100:null},
-  qualityTargets:qualityTargets(columns),columns,days:daily,dailyComparisons:observations.slice(1).map((r,i)=>compareDays(observations[i],r)),comparisonScope:'adjacent_calendar_dates_own_eligible_cells_not_same_fixture_progress',requestsAttempted:0,worldwideCoveragePct:null};
+  qualityTargets:qualityTargets(columns),columns,leagueCoverage:aggregateLeagueCoverage(observations,columns),leagueCoverageScope:'provider_country_competition_gender_discipline_observed_date_cells',days:daily,dailyComparisons:observations.slice(1).map((r,i)=>compareDays(observations[i],r)),comparisonScope:'adjacent_calendar_dates_own_eligible_cells_not_same_fixture_progress',requestsAttempted:0,worldwideCoveragePct:null};
 }
 function systemCheck(now=Date.now(),reader=read){
  const today=bangkokDate(now),base=Date.parse(today+'T00:00:00Z');
@@ -211,7 +241,7 @@ function systemCheck(now=Date.now(),reader=read){
  }
  const current=report.days.find(d=>d.date===today);
  const status=current.status!=='observed_board'?'current_board_unavailable':report.measuredDays!==dates.length?'partial':'measured';
- return {status,scope:report.scope,checkedAt:report.checkedAt,requestedDays:report.requestedDays,measuredDays:report.measuredDays,unavailableDays:report.unavailableDays,fixtureDateRows:report.fixtureDateRows,columnSummary:report.columnSummary,columns:report.columns,qualityTargets:report.qualityTargets,days:report.days,requestsAttempted:0,worldwideCoveragePct:null};
+ return {status,scope:report.scope,checkedAt:report.checkedAt,requestedDays:report.requestedDays,measuredDays:report.measuredDays,unavailableDays:report.unavailableDays,fixtureDateRows:report.fixtureDateRows,columnSummary:report.columnSummary,columns:report.columns,qualityTargets:report.qualityTargets,leagueCoverageScope:report.leagueCoverageScope,leagueCoverage:report.leagueCoverage,days:report.days,requestsAttempted:0,worldwideCoveragePct:null};
 }
 function selfTest(){
  const date='2026-12-08',now=Date.parse(date+'T14:00:00Z'),r={id:'a',date,provider:'ESPN',status:'completed',a:'A',b:'B',score:[80,72],periodScores:[[20,20,20,20],[18,18,18,18]],halfScoreBasis:'verified_quarter_sum'};
@@ -306,6 +336,15 @@ function selfTest(){
  assert.equal(range.columns.find(f=>f.name==='Q1').eligible,3);
  assert.equal(range.columnSummary.eligibleCells,range.columnSummary.availableCells+range.columnSummary.missingCells);
  assert.equal(range.qualityTargets.find(g=>g.group==='periodIntegrity').status,'met');
+ assert.equal(range.leagueCoverage.reduce((n,g)=>n+g.fixtureDateRows,0),6);
+ assert.equal(range.leagueCoverage.reduce((n,g)=>n+g.missingCells,0),range.columnSummary.missingCells);
+ const leagueRange=auditRange([date,day2],now,(d,t)=>audit({...board,date:d,matches:[{...r,date:d,country:'US',competition:'League',gender:'men'}, {...half,date:d,country:'US',competition:'League',gender:'women'}, {...bad,date:d,country:'CA',competition:'League',gender:'men'}]},d,t));
+ assert.equal(leagueRange.leagueCoverage.length,3);
+ assert(leagueRange.leagueCoverage.every(g=>g.measuredDays===2&&g.fixtureDateRows===2));
+ assert.equal(leagueRange.leagueCoverage.find(g=>g.country==='CA').columns.find(f=>f.name==='Q3').missing,2);
+ assert.equal(leagueRange.leagueCoverage.find(g=>g.gender==='women').columns.find(f=>f.name==='H1').eligible,2);
+ assert(leagueRange.leagueCoverage.every((g,i,a)=>!i||a[i-1].targetShortfallCells>=g.targetShortfallCells));
+
  assert.equal(range.dailyComparisons.length,2);
  assert.equal(range.dailyComparisons[0].status,'not_comparable');
  assert.equal(range.dailyComparisons[1].status,'comparable');
@@ -317,6 +356,7 @@ function selfTest(){
  const noRows=auditRange([date,day2],now,(d,t)=>d===date?report:audit({...board,date:d,matches:[]},d,t));
  assert.equal(noRows.dailyComparisons[0].coverageDeltaPp,null);
  const none=auditRange([date],now,()=>{throw Error('bad archive');});
+ assert.deepEqual(none.leagueCoverage,[]);
  assert.equal(none.measuredDays,0);assert.equal(none.fixtureDateRows,null);assert.equal(none.columnSummary.eligibleCells,null);assert.equal(none.columnSummary.eligibleCellCoveragePct,null);
  assert.throws(()=>auditRange([date,date],now));assert.throws(()=>auditRange(['bad'],now));
  const system=systemCheck(now,(d,t)=>audit({...board,date:d,matches:[{...r,date:d}]},d,t));
@@ -327,7 +367,7 @@ function selfTest(){
  assert.equal(systemCheck(Date.parse('2026-12-08T17:00:00Z'),(d,t)=>audit({...board,date:d,matches:[]},d,t)).days[2].date,'2026-12-09');
  console.log('PASS basketball stored column audit: provider totals, verified quarter/half eligibility, null scores, duplicates, cross-date cell reconciliation and no writes');
 }
-module.exports={audit,read,auditRange,compareDays,bangkokDate,systemCheck,selfTest};
+module.exports={audit,read,auditRange,compareDays,bangkokDate,systemCheck,aggregateLeagueCoverage,selfTest};
 if(require.main===module){
  try{if(process.argv[2]==='--self-test')selfTest();else if(process.argv[2]==='--system-check')console.log('BASKETBALL_SYSTEM_COVERAGE '+JSON.stringify(systemCheck()));else if(process.argv[2]==='--range')console.log(JSON.stringify(auditRange(process.argv.slice(3))));else console.log(JSON.stringify(read(process.argv[2]||bangkokDate(Date.now()))));}
  catch(e){console.error('Basketball audit failed: '+e.message);process.exitCode=1;}
