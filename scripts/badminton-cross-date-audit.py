@@ -52,6 +52,24 @@ def review_reason(observations,stored):
     if checks[newer]>=starts[newer]:return 'newer_kickoff_not_future_at_observation'
     return 'ordered_schedule_change_candidate'
 
+def cancellation_evidence(observations,stored):
+    # A cancellation on one date does not establish the status on another.
+    rows=[stored[k] for k in sorted({(o[0],o[1]) for o in observations})]
+    if {status_bucket(r) for r in rows}!={'scheduled','cancelled'}:return None
+    if len(rows)!=2 or any(o[2]!='primary' for o in observations):return 'ambiguous_date_or_alias'
+    if any(r.get('sourceConflicts') or r.get('supplemental') or r.get('periodScoreConflict') for r in rows):return 'existing_conflict'
+    scheduled,cancelled=sorted(rows,key=lambda r:r['status']!='scheduled')
+    fields=('provider','source','id','aId','bId','a','b','competition','gender','discipline')
+    if any(not isinstance(scheduled.get(k),str) or not scheduled[k].strip() or scheduled[k]!=cancelled.get(k) for k in fields) or scheduled['aId']==scheduled['bId']:return 'identity_unconfirmed'
+    starts=[aware(r.get('start')) for r in (scheduled,cancelled)]
+    if any(t is None or t.astimezone(BKK).date().isoformat()!=r['date'] for t,r in zip(starts,(scheduled,cancelled))) or starts[0]==starts[1]:return 'kickoff_unconfirmed'
+    if status_detail_bucket(cancelled)!='cancelled':return 'cancellation_detail_unconfirmed'
+    # Only a later *source observation*, not the later fixture date, can establish ordering.
+    s,c=(aware(r.get('checkedAt')) for r in (scheduled,cancelled))
+    if s is None or c is None or s==c:return 'observation_order_unconfirmed'
+    if c<s:return 'scheduled_observed_after_cancellation'
+    return 'cancellation_observed_after_schedule'
+
 def audit(boards):
     keys=collections.defaultdict(list);missing=[];counts=collections.Counter();stored={}
     for day,doc in sorted(boards.items()):
@@ -71,7 +89,7 @@ def audit(boards):
                 p=proof.get('provider');source_id=proof.get('sourceMatchId')
                 if not isinstance(p,str) or p not in PROVIDERS or not isinstance(source_id,str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,180}',source_id):continue
                 keys[(p,source_id)].append((day,mid,'alias',row.get('status')=='completed'))
-    affected=set();by_provider=collections.Counter();by_date=collections.Counter();completed=0;groups=0;primary_groups=0;reasons=collections.Counter();provider_reasons=collections.defaultdict(collections.Counter);actions=collections.Counter();status_patterns=collections.Counter()
+    affected=set();by_provider=collections.Counter();by_date=collections.Counter();completed=0;groups=0;primary_groups=0;reasons=collections.Counter();provider_reasons=collections.defaultdict(collections.Counter);actions=collections.Counter();status_patterns=collections.Counter();cancel_reasons=collections.Counter();cancel_providers=collections.defaultdict(collections.Counter)
     for (provider,_),observations in keys.items():
         if len({o[0] for o in observations})<2:continue
         groups+=1;by_provider[provider]+=1
@@ -81,6 +99,9 @@ def audit(boards):
         group_rows=[stored[k] for k in sorted({(o[0],o[1]) for o in observations})]
         pattern='+'.join(sorted({status_bucket(r) for r in group_rows}))
         status_patterns[pattern]+=1
+        cancel_reason=cancellation_evidence(observations,stored)
+        if cancel_reason is not None:
+            cancel_reasons[cancel_reason]+=1;cancel_providers[provider][cancel_reason]+=1
         primary_groups+=len({o[0] for o in observations if o[2]=='primary'})>=2
         completed+=any(o[3] for o in observations)
         affected.update((o[0],o[1]) for o in observations)
@@ -96,6 +117,9 @@ def audit(boards):
                 reviewReasonCounts=dict(sorted(reasons.items())),reviewReasonsByProvider={p:dict(sorted(v.items())) for p,v in sorted(provider_reasons.items())},
                 groupsByProvider=dict(sorted(by_provider.items())),affectedRowsByDate=dict(sorted(by_date.items())),
                 reviewActionCounts=dict(sorted(actions.items())),groupStatusPatterns=dict(sorted(status_patterns.items())),
+                cancellationEvidenceCounts=dict(sorted(cancel_reasons.items())),
+                cancellationEvidenceByProvider={p:dict(sorted(v.items())) for p,v in sorted(cancel_providers.items())},
+                cancellationScopeGroups=sum(cancel_reasons.values()),
                 affectedStatusByDate={day:dict(sorted(v.items())) for day,v in sorted(status_by_date.items())},
                 affectedSourceStatusByDate={day:dict(sorted(v.items())) for day,v in sorted(details_by_date.items())},
                 automaticCorrections=0,requestsAttempted=0,worldwideCoveragePct=None)
@@ -143,6 +167,18 @@ def self_test():
     assert cancelled['affectedSourceStatusByDate']=={d1:{'cancelled':1},d2:{'not_started':1}}
     assert status_bucket({'status':['private']})=='unknown' and status_detail_bucket({'statusDetail':'private arbitrary string'})=='other'
     assert 'private arbitrary string' not in json.dumps(cancelled)
+    assert cancelled['cancellationEvidenceCounts']=={'scheduled_observed_after_cancellation':1}
+    def cancellation_case(a,b):
+        result=audit({d1:board(d1,[a]),d2:board(d2,[b])})
+        assert result['cancellationScopeGroups']==1 and result['automaticCorrections']==0
+        return result['cancellationEvidenceCounts']
+    terminal=dict(second,status='cancelled',statusDetail='Cancelled')
+    assert cancellation_case(first,terminal)=={'cancellation_observed_after_schedule':1}
+    assert cancellation_case(first,dict(terminal,checkedAt=first['checkedAt']))=={'observation_order_unconfirmed':1}
+    assert cancellation_case(first,dict(terminal,statusDetail='unknown'))=={'cancellation_detail_unconfirmed':1}
+    assert cancellation_case(first,dict(terminal,aId='other'))=={'identity_unconfirmed':1}
+    assert cancellation_case(first,dict(terminal,start=first['start']))=={'kickoff_unconfirmed':1}
+    assert cancellation_case(first,dict(terminal,sourceConflicts=[{}]))=={'existing_conflict':1}
     print('PASS: cross-date primary and alias ID audit, no deletion, no raw IDs, no network')
 def main():
     p=argparse.ArgumentParser()
