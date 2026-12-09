@@ -1,0 +1,30 @@
+name: Nidromo private volleyball capability
+on:
+  pull_request:
+    paths:
+      - 'scripts/probe-nidromo-volleyball.py'
+      - '.github/workflows/nidromo-volleyball-probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nidromo-volleyball-probe
+  cancel-in-progress: false
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/probe-nidromo-volleyball.py --self-test
+  capability:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check authenticated sample (maximum two requests; aggregate only)
+        env:
+          NIDROMO_API_KEY: ${{ secrets.NIDROMO_API_KEY }}
+        run: python3 scripts/probe-nidromo-volleyball.py
