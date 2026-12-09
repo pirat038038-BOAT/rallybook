@@ -1,0 +1,15 @@
+name: Volleyball league gap identity review
+on:
+  pull_request:
+    paths:
+      - 'scripts/review-volleyball-league-gaps.py'
+      - '.github/workflows/volleyball-league-gap-review.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/review-volleyball-league-gaps.py
