@@ -2010,6 +2010,14 @@ def market_row(q,m,row,sport,stamp,reasons=None):
  # Accept this marker as well as the documented To Win grid marker.
  # Accept it only under explicit volleyball Winner, not generic Line/Total,
  # numeric lines, or period-specific markets. Never infer a team from n2.
+ # Basketball's explicit Game grid winner column can be labeled To Win
+ # or Winner. Treat the latter as a narrow schema extension, not a
+ # claim that this variant has been observed in a live basketball board.
+ basketball_grid_winner=sport=='basketball' and name in ('game','game lines','match lines','match') and linekind in ('to win','winner') and scope=='match'
+ if basketball_grid_winner:
+  sv=team(side);lv=team(label)
+  if not sv or (label and not lv) or (lv and lv!=sv) or q.get('handicap') not in (None,''):return reject('basketball_winner_grid_conflict')
+  sel=sv
  volleyball_grid_winner=sport=='volleyball' and name=='winner' and linekind in ('to win','winner') and q.get('period') in (None,'','match')
  if volleyball_grid_winner:
   s=team(side);l=team(label)
@@ -2044,7 +2052,7 @@ def market_row(q,m,row,sport,stamp,reasons=None):
   if n2:choices.add(n2)
   if len(choices)!=1:return reject('football_result_selection_conflict')
   market='1x2';sel=choices.pop()
- elif (sport=='tennis' and group in ('83','67')) or name in ('to win match','match winner','money line','moneyline','to win') or standalone_winner or volleyball_grid_winner or (grid and linekind=='to win'):
+ elif (sport=='tennis' and group in ('83','67')) or name in ('to win match','match winner','money line','moneyline','to win') or standalone_winner or volleyball_grid_winner or basketball_grid_winner or (grid and linekind=='to win'):
   market='moneyline'
  elif name in ('asian handicap','handicap','match handicap','point handicap','set handicap','game handicap','game handicaps') or grid_handicap or (grid and sel and number(q.get('handicap')) is not None):
   market='setHandicap' if name=='set handicap' else 'gameHandicap' if name in ('game handicap','game handicaps') else 'handicap'
@@ -2069,6 +2077,9 @@ def market_row(q,m,row,sport,stamp,reasons=None):
  elif name in ('odd/even','odd or even','goals odd/even','total goals odd/even','total points odd/even') and line in (None,''):
   market='oddEven';sel={'odd':'Odd','even':'Even'}.get(label.casefold())
  if not market or not sel:return reject('market_or_selection_unmapped')
+ if sport=='basketball' and market=='moneyline':
+  if team(side) and team(label) and team(side)!=team(label):return reject('basketball_winner_selection_conflict')
+  if q.get('handicap') not in (None,'') or linekind not in ('','to win','winner'):return reject('basketball_winner_line_conflict')
  record=dict(matchId=row['id'],a=row.get('archiveA',row['a']),b=row.get('archiveB',row['b']),market=market,period='match' if phase=='prematch' else scope+'-inplay',unit=unit,line=linevalue,bookmaker='bet365',selection=sel,price=price,quotedAt=quoted.isoformat(),checkedAt=observed.isoformat(),downloadedAt=stamp.isoformat(),observationBasis='market_polled_at' if confirmed else 'last_price_change',timezone='UTC',phase='source_display' if phase=='prematch' else 'live',source='https://moviodds.com/odds?sport='+SPORTS[sport],provider='MoviOdds',sourceMatchId=str(m['id']),sourceSelectionId=str(q.get('sel_id','')))
  if sport=='football' and market in ('doubleChance','totals','handicap'):
   record['stage']=phase
