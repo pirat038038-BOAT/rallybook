@@ -177,8 +177,9 @@ def valid_date(value,today):
     try:return dt.date.fromisoformat(value)<=today
     except ValueError:return False
 
-def combined_coverage(candidates,explorer,official,today):
+def combined_coverage(candidates,explorer,official,today,archive=None):
     """Count distinct roster players; first dates and archived observations stay separate."""
+    archive=archive or {}
     official_by_url={}
     for key,record in official.items():
         if not isinstance(record,dict) or record.get('provider')!='WTA':continue
@@ -194,10 +195,12 @@ def combined_coverage(candidates,explorer,official,today):
         e=validated_record(explorer.get(url),p,tour,url)
         o=official_by_url.get(url,{}).get('records',{})
         if not isinstance(o,dict):o={}
-        group=tour or (explorer[url]['tour'] if e else 'unconfirmed')
-        row=groups.setdefault(group,{'eligibleProfiles':0,'singlesRank':0,'singlesOfficialDate':0,'singlesArchiveDateOnly':0,'doublesRank':0,'doublesOfficialDate':0,'doublesArchiveDateOnly':0,'allFourOfficialFields':0,'allFourIncludingArchiveDates':0,'rankConflicts':0})
+        historical=archive.get(url,{})
+        if not isinstance(historical,dict) or historical.get('source')!=url or historical.get('tour') not in ('men','women') or (tour and historical['tour']!=tour) or name_key(historical.get('name',''))!=name_key(p.get('name','')) or (e and historical['tour']!=explorer[url]['tour']):historical={}
+        group=tour or (explorer[url]['tour'] if e else historical.get('tour','unconfirmed'))
+        row=groups.setdefault(group,{'eligibleProfiles':0,'singlesRank':0,'singlesOfficialDate':0,'singlesArchiveDateOnly':0,'doublesRank':0,'doublesOfficialDate':0,'doublesArchiveDateOnly':0,'allFourOfficialFields':0,'allFourIncludingArchiveDates':0,'rankConflicts':0,'singlesArchiveRankOnly':0,'doublesArchiveRankOnly':0,'singlesMissingRank':0,'doublesMissingRank':0,'singlesMissingDate':0,'doublesMissingDate':0,'allFourIncludingArchiveFallback':0,'archiveRankConflicts':0})
         row['eligibleProfiles']+=1
-        full=observed_full=True
+        full=observed_full=display_full=True
         for kind in ('singles','doubles'):
             r=o.get(kind,{})
             if not isinstance(r,dict) or type(r.get('rank')) is not int or not 1<=r['rank']<=100000:r={}
@@ -206,15 +209,24 @@ def combined_coverage(candidates,explorer,official,today):
             selected=r or other
             rank=bool(selected)
             exact=bool(r and valid_date(r.get('date'),today))
-            proof=other.get('observedHigh',{})
+            fallback=historical.get('records',{}).get(kind,{})
+            if not isinstance(fallback,dict) or type(fallback.get('rank')) is not int or not 1<=fallback['rank']<=100000 or not valid_date(fallback.get('date'),today):fallback={}
+            if rank and fallback and fallback['rank']<selected['rank']:row['archiveRankConflicts']+=1
+            proof=fallback or other.get('observedHigh',{})
             observed=bool(not exact and rank and isinstance(proof,dict) and proof.get('rank')==selected['rank'] and valid_date(proof.get('date'),today))
             row[kind+'Rank']+=int(rank)
             row[kind+'OfficialDate']+=int(exact)
             row[kind+'ArchiveDateOnly']+=int(observed)
+            archive_only=bool(not rank and fallback)
+            row[kind+'ArchiveRankOnly']+=int(archive_only)
+            row[kind+'MissingRank']+=int(not rank and not archive_only)
+            row[kind+'MissingDate']+=int(not exact and not observed and not archive_only)
+            display_full=display_full and (rank or archive_only) and (exact or observed or archive_only)
             full=full and rank and exact
             observed_full=observed_full and rank and (exact or observed)
         row['allFourOfficialFields']+=int(full)
         row['allFourIncludingArchiveDates']+=int(observed_full)
+        row['allFourIncludingArchiveFallback']+=int(display_full)
     return groups
 
 def attempt_reason(error):
@@ -331,7 +343,7 @@ def main():
     coverage=coverage_report(candidates,records,attempts)
     data['explorerCoverage']={'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'scope':'exact URL-bound current and historical local roster; rank fields only; unknown or never ranked not counted','byTour':coverage,'archiveObservedDateFields':observed,'sourcePaused':paused}
     data['explorerAttemptCoverage']={'scope':'latest attempt only; prior verified ranks retained independently; legacy attempts have no recorded reason','byTour':summarize_attempts(candidates,attempts,outcomes),'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat()}
-    data['combinedCoverage']={'scope':'verified exact roster identities; WTA official dates and archive-only observations counted separately','byTour':combined_coverage(candidates,records,data.get('players',{}),dt.datetime.now(dt.timezone.utc).date()),'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat()}
+    data['combinedCoverage']={'scope':'verified exact roster identities; WTA official dates and archive-only observations counted separately','byTour':combined_coverage(candidates,records,data.get('players',{}),today,archive),'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat()}
     save(data)
     print(json.dumps({'source':'TennisExplorer','successful':success,'failed':failures,'retained':len(records),'datesInferred':0,'archiveObservedDateFields':observed,'sourcePaused':paused,'coverage':coverage}))
 
