@@ -99,3 +99,20 @@ assert(trend(trendDoc,'monthly',now).includes('19 / 20'));
 assert(!trend(trendDoc,'monthly',now).includes('27 / 30'));
 assert.equal(trend({...trendDoc,checkedAt:'2026-12-02T00:00:00Z'},'daily',now),'');
 console.log('PASS: basketball actual observation trends, missing hours, daily deduplication and weighted period aggregation');
+
+const columnTrend=c.window.RallybookSports.apiBasketballColumnTrend;
+const columnDoc={schema:1,sport:'basketball',scope:'rolling_three_bangkok_dates_eligible_cells',checkedAt:'2026-12-01T04:00:00Z',points:[
+ {date:'2026-11-30',observedAt:'2026-11-30T16:00:00Z',eligibleCells:100,availableCells:70},
+ {date:'2026-12-01',observedAt:'2026-12-01T03:00:00Z',eligibleCells:100,availableCells:80},
+ {date:'2026-12-01',observedAt:'2026-12-01T04:00:00Z',eligibleCells:200,availableCells:190},
+ {date:'2026-12-01',observedAt:'2026-12-01T04:30:00Z',eligibleCells:300,availableCells:300}]};
+assert(columnTrend(columnDoc,'hourly',now).includes('80.00%'));
+assert(columnTrend(columnDoc,'daily',now).includes('95.00%'));
+assert(!columnTrend(columnDoc,'daily',now).includes('80.00%'));
+assert(!columnTrend(columnDoc,'daily',now).includes('270 / 300'));
+assert(columnTrend(columnDoc,'daily',now).includes('ยังไม่วัด'));
+assert.equal(columnTrend(columnDoc,'weekly',now),'');
+assert.equal(columnTrend({...columnDoc,scope:'wrong'},'daily',now),'');
+assert.equal(columnTrend({...columnDoc,checkedAt:'2026-12-02T00:00:00Z'},'daily',now),'');
+assert(!columnTrend({...columnDoc,points:[{...columnDoc.points[2],availableCells:201}]},'daily',now).includes('100.50%'));
+console.log('PASS: overall column coverage history uses latest observation per date, never sums overlapping windows');
