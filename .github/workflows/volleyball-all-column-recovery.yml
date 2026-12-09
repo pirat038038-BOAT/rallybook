@@ -43,7 +43,10 @@ jobs:
               env['reviewed_india_gender']=reviewed
               fn(new,now)
               added=[r for a,r in zip(old['matches'],new['matches']) if module['missing'](a.get('gender')) and r.get('gender')=='men']
-              assert all(r.get('fieldEvidence',{}).get('gender',{}).get('basis')=='reviewed_exact_india_prime_mens_league_scope' for r in added)
+              assert all(r.get('fieldEvidence',{}).get('gender',{}).get('basis') in ('reviewed_exact_india_prime_mens_league_scope','reviewed_exact_pvl_postponed_gender_only') for r in added)
+              for before,after in zip(old['matches'],new['matches']):
+                  if after.get('status')=='postponed' and after.get('fieldEvidence',{}).get('gender',{}).get('basis')=='reviewed_exact_pvl_postponed_gender_only':
+                      assert {k:v for k,v in before.items() if k not in ('gender','fieldEvidence')}=={k:v for k,v in after.items() if k not in ('gender','fieldEvidence')}
               assert all(module['missing'](a.get('gender')) or a['gender']==r.get('gender') for a,r in zip(old['matches'],new['matches']))
               results.append({'date':day,'matches':len(doc['matches']),'additionalGender':len(added)})
           print('VOLLEYBALL_INDIA_GENDER_PREVIEW '+json.dumps(results))

@@ -122,10 +122,58 @@ def reviewed_india_gender(row,start):
     if not all(isinstance(n,str) and n.strip().casefold() in teams for n in names) or names[0].strip().casefold()==names[1].strip().casefold():return None
     return {'gender':'men','source':'https://www.primevolleyballleague.com/about','season':'2026 Season 5','basis':'reviewed_exact_india_prime_mens_league_scope','providerCompetitionSource':'https://www.primevolleyballleague.com/schedule'}
 
+# Reviewed official Season 5 fixture list (as published 1 November).
+# Match day and ordered franchise pair identify league gender only, not
+# the actual kickoff, match status, result, set format, odds or standings.
+PVL_POSTPONED_SCOPE={
+    '2026-12-06':{('calicut heroes','telugu black hawks'),('ahmedabad defenders','kochi blue spikers')},
+    '2026-12-07':{('delhi toofans','kolkata thunderbolts'),('chennai blitz','mumbai meteors')},
+    '2026-12-08':{('goa guardians','telugu black hawks'),('bengaluru torpedoes','ahmedabad defenders')},
+    '2026-12-09':{('calicut heroes','kolkata thunderbolts')},
+    '2026-12-10':{('ahmedabad defenders','mumbai meteors'),('kochi blue spikers','delhi toofans')},
+    '2026-12-11':{('goa guardians','chennai blitz'),('calicut heroes','bengaluru torpedoes')},
+    '2026-12-12':{('telugu black hawks','mumbai meteors'),('kochi blue spikers','kolkata thunderbolts')},
+    '2026-12-13':{('delhi toofans','chennai blitz'),('goa guardians','ahmedabad defenders')},
+    '2026-12-14':{('mumbai meteors','calicut heroes'),('telugu black hawks','bengaluru torpedoes')},
+    '2026-12-15':{('kolkata thunderbolts','goa guardians')},
+    '2026-12-16':{('bengaluru torpedoes','delhi toofans'),('chennai blitz','kochi blue spikers')},
+    '2026-12-17':{('kolkata thunderbolts','telugu black hawks')},
+    '2026-12-18':{('mumbai meteors','goa guardians'),('kochi blue spikers','calicut heroes')},
+    '2026-12-19':{('chennai blitz','bengaluru torpedoes'),('kolkata thunderbolts','ahmedabad defenders')},
+}
+def recover_postponed_pvl_gender(row,day,now):
+    if row.get('status')!='postponed' or row.get('sourceConflicts') or not missing(row.get('gender')) or row.get('date')!=day:return False
+    if not isinstance(day,str) or day not in PVL_POSTPONED_SCOPE:return False
+    start=timestamp(row.get('start'))
+    if not start or start.astimezone(TZ).date().isoformat()!=day:return False
+    if not reviewed_india_gender(row,start):return False
+    pair=tuple(row[k].strip().casefold() for k in ('a','b'))
+    if pair not in PVL_POSTPONED_SCOPE[day]:return False
+    ids=[row.get(k) for k in ('aId','bId')]
+    if not all((type(v) is int and v>0) or (isinstance(v,str) and v.strip()==v and v.casefold() not in EMPTY|{'0','-1','-2'}) for v in ids) or str(ids[0])==str(ids[1]):return False
+    observed=timestamp(row.get('checkedAt'))
+    if not observed or observed>now:return False
+    evidence=row.get('fieldEvidence')
+    if evidence is None:evidence={}
+    if not isinstance(evidence,dict) or 'gender' in evidence:return False
+    evidence['gender']={'provider':row['provider'],'source':row['source'],'sourceMatchId':row['id'],'checkedAt':row['checkedAt'],
+        'basis':'reviewed_exact_pvl_postponed_gender_only',
+        'reviewedCompetitionSource':'https://www.primevolleyballleague.com/about',
+        'providerCompetitionSource':'https://www.primevolleyballleague.com/schedule',
+        'reviewedSeason':'2026 Season 5','identityBasis':'official_date_ordered_franchise_pair_not_kickoff_confirmation'}
+    row['fieldEvidence']=evidence;row['gender']='men'
+    return True
+
 def recover(doc,now):
     counts=Counter();rows=doc['matches'];ids=Counter(r['id'] for r in rows)
     for r in rows:
-        if ids[r['id']]!=1 or r.get('sourceConflicts') or r.get('kickoffConfirmed') is False or r.get('timeValid') is False:continue
+        if ids[r['id']]!=1 or r.get('sourceConflicts'):continue
+        if r.get('status')=='postponed':
+            # Gender is an intrinsic competition attribute, not time-sensitive.
+            # Do not pass postponed records into any other recovery route.
+            if recover_postponed_pvl_gender(r,doc.get('date'),now):counts['gender']+=1
+            continue
+        if r.get('kickoffConfirmed') is False or r.get('timeValid') is False:continue
         start=timestamp(r.get('start'))
         if not start or start.astimezone(TZ).date().isoformat()!=doc.get('date') or r.get('date')!=doc.get('date'):continue
         if r.get('status') in ('postponed','cancelled','abandoned','walkover','unconfirmed'):continue
@@ -253,6 +301,15 @@ def self_test():
     for patch in ({'a':'Goa Guardians (W)'},{'b':'Unknown Club'},{'b':'Goa Guardians'},{'country':'Italy'},{'countryBasis':'venue'},{'competition':'Prime league'},{'discipline':'beach'},{'source':'https://example.com/'},{'gender':'women'}):
         assert recover(doc([dict(india,**patch)]),now)=={},patch
     assert reviewed_india_gender(india,dt.datetime(2026,12,24,tzinfo=dt.timezone.utc)) is None
+    postponed=dict(india,status='postponed',timeValid=False,kickoffConfirmed=False,time=None)
+    before=copy.deepcopy(postponed)
+    assert recover(doc([postponed]),now)=={'gender':1}
+    assert postponed['gender']=='men' and postponed['fieldEvidence']['gender']['basis']=='reviewed_exact_pvl_postponed_gender_only'
+    assert {k:v for k,v in postponed.items() if k not in ('gender','fieldEvidence')}==before
+    assert recover(doc([postponed]),now)=={}
+    for patch in ({'a':'Telugu Black Hawks','b':'Goa Guardians'},{'b':'Mumbai Meteors'},{'date':'2026-12-07'},{'aId':'2'},{'sourceConflicts':['disputed']},{'gender':'women'},{'checkedAt':'2026-12-09T00:00:00Z'},{'status':'cancelled'},{'fieldEvidence':{'gender':{'basis':'disputed'}}}):
+        assert recover(doc([dict(before,**patch)]),now)=={},patch
+    assert recover(doc([dict(before),dict(before)]),now)=={}
     italian=dict(row,id='betapilive-volleyball-example',provider='Betapilive',source='https://stats.betapilive.com/volleyball/match/alpha-beta-example',competition='Italy. Superlega',country='Italy',countryBasis='league',discipline='teams',a='Alpha',b='Beta',time='21:00')
     x=dict(italian);assert recover(doc([x]),now)=={'gender':1} and x['gender']=='men'
     assert x['fieldEvidence']['gender']['reviewedSeason']=='2026/27'
