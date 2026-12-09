@@ -136,7 +136,39 @@ with TemporaryDirectory() as folder:
     doc['matches'][0][15]='men'
     assert fields['apply_singles_rankings'](doc,folder,dt.date(2026,12,3))>0
     assert fields['quality'](doc)['groups']['competitionType']['MS']['rankAB']['known']==1
+
+    # Wrong embedded profile URL, conflicting stored rank proof and duplicate IDs.
+    source='https://www.tennisexplorer.com/ranking/atp-men/?date=2026-11-30&t=singles'
+    rank_path=folder/'2026-11-30-men-singles.json.gz'
+    table={'date':'2026-11-30','complete':True,'gender':'men','discipline':'singles','source':source}
+    def rank_fixture():
+        fixture=copy.deepcopy(doc)
+        fixture['matches']=[copy.deepcopy(row)]
+        fixture['matches'][0][13]=[None,None]
+        fixture['matches'][0][15]='men'
+        fixture['matches'][0][16].pop('singlesRankingEvidence',None)
+        return fixture
+    a_url=players['player/a']['url'];b_url=players['player/b']['url']
+    fields['save'](rank_path,dict(table,players={a_url:{'rank':21,'url':b_url},b_url:{'rank':22,'url':b_url}}))
+    fixture=rank_fixture()
+    assert fields['apply_singles_rankings'](fixture,folder,dt.date(2026,12,3))>0
+    assert fixture['matches'][0][13]==[None,22]
+    fields['save'](rank_path,dict(table,players={a_url:{'rank':21,'url':a_url},b_url:{'rank':22,'url':b_url}}))
+    fixture=rank_fixture()
+    fixture['matches'][0][16]['singlesRankingEvidence']={'player/a':{'rank':21,'date':'2026-11-23','source':source}}
+    assert fields['apply_singles_rankings'](fixture,folder,dt.date(2026,12,3))>0
+    assert fixture['matches'][0][13]==[None,22]
+    assert fixture['matches'][0][16]['singlesRankingEvidence']['player/a']['date']=='2026-11-23'
+    fixture=rank_fixture();fixture['matches'].append(copy.deepcopy(fixture['matches'][0]))
+    fixture['matches'][1][13]=[99,None]
+    assert fields['apply_singles_rankings'](fixture,folder,dt.date(2026,12,3))==0
+    assert fixture['matches'][0][13]==[None,None]
+    fixture=rank_fixture();fixture['matches'].append(copy.deepcopy(fixture['matches'][0]))
+    assert fields['apply_singles_rankings'](fixture,folder,dt.date(2026,12,3))>0
+    assert fixture['matches'][0]==fixture['matches'][1]
+    assert fields['apply_singles_rankings'](fixture,folder,dt.date(2026,12,3))==0
 print('Passed independent tour ranking recovery, unknown-gender guard and competition-type coverage.')
+print('PASS: singles rank profile URL, retained rank proof, conflicting duplicates and identical duplicate idempotence.')
 
 # Actual source label formats: Challenger Soma Bay and WTA Angers.
 # A bare tour label supplies no numeric tier, and doubles surname labels are not full names.
