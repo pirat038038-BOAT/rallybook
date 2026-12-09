@@ -161,6 +161,17 @@ assert summary['moneyline']==summary['oddEven']=={'missing':1,'stale':0,'fresh':
 assert summary['totals']==summary['handicap']=={'missing':2,'stale':0,'fresh':0}
 assert P['summarize'](P['grades'](b,[dict(q,observationBasis='last_price_change') for q in odd],d,t))['oddEven']=={'missing':1,'stale':1,'fresh':0}
 print('PASS: explicit full-match odd/even priority and per-market missing/stale/fresh report.')
+# The live selector uses a separate weighted policy; raw coverage is unchanged.
+graded={'one':{'moneyline':2,'handicap':0,'totals':0,'oddEven':0},
+        'two':{'moneyline':0,'handicap':2,'totals':2,'oddEven':2}}
+weighted=P['recovery_weights'](graded)
+assert weighted=={'one':8,'two':6}
+assert M['choose_target'](weighted_links,'basketball',{},d,gap_weights=weighted)[0]==('8','2026')
+assert M['choose_target'](weighted_links,'basketball',{'date':d,'keys':['8|2026']},d,gap_weights=weighted)[0]==('9','2026')
+assert P['recovery_weights']({'one':dict.fromkeys(P['EXPECTED'],0)})=={'one':0}
+assert P['recovery_weights']({'one':{'moneyline':1,'handicap':0,'totals':0,'oddEven':0}})=={'one':4}
+assert P['summarize'](graded)['moneyline']=={'missing':1,'stale':0,'fresh':1}
+assert P['recovery_weights'](P['grades'](b,pair,d,t))=={'one':6,'two':14}
 
 # A single malformed upstream record cannot halt all subsequent league requests.
 for field in ['matchId','market','selection','stage','sourceMatchId','observationBasis','phase']:
