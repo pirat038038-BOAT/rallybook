@@ -944,6 +944,41 @@ class SourceBoard(unittest.TestCase):
    original=receipt.read_bytes()
    self.assertEqual(run(DAY,d,True,later)['crossRunIntegrity']['newReceiptFields'],0)
    self.assertEqual(receipt.read_bytes(),original)
+ def test_backfill_revalidates_original_receipt(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp)/'dist';p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   source=d/'basketball-api'/(DAY+'.json.gz')
+   g=G['game']();g['teams']['home']['id']=1;g['teams']['away']['id']=2
+   B['M']['save'](p,G['board']());B['publish'](d,[g],DAY,STAMP)
+   receipt=B['recovery_receipt_path'](d,DAY);original=receipt.read_bytes()
+   source_before=source.read_bytes()
+   full=B['M']['read'](p,{});broken=copy.deepcopy(full)
+   broken['matches'][0].pop('halfScores')
+   broken['matches'][0]['fieldEvidence'].pop('halfScores')
+   B['M']['save'](p,broken);before=p.read_bytes()
+   run=runpy.run_path(str(ROOT/'scripts/backfill-basketball-retained-results.py'))['run']
+   later=STAMP+dt.timedelta(hours=1)
+   preview=run(DAY,d,False,later)
+   self.assertEqual(preview['receiptRecovery']['restoredFields'],1)
+   self.assertEqual(preview['crossRunIntegrity']['after']['counts'],{'field_missing':1,'retained':3})
+   self.assertEqual(p.read_bytes(),before)
+   applied=run(DAY,d,True,later)
+   self.assertTrue(applied['readbackVerified'])
+   self.assertEqual(applied['crossRunIntegrity']['after']['counts'],{'retained':4})
+   self.assertEqual(B['M']['read'](p,{}),full)
+   self.assertEqual(receipt.read_bytes(),original)
+   self.assertEqual(source.read_bytes(),source_before)
+   self.assertFalse(run(DAY,d,True,later)['saved'])
+   # A different historical value is a review, never a silent overwrite.
+   state=B['M']['read'](receipt,{})
+   state['fixtures']['m1']['fields']['halfScores']['value']=[[41,30],[39,30]]
+   B['M']['save'](receipt,state);B['M']['save'](p,broken)
+   before=p.read_bytes();old_receipt=receipt.read_bytes()
+   rejected=run(DAY,d,True,later)
+   self.assertEqual(rejected['status'],'receipt_value_or_identity_conflict')
+   self.assertFalse(rejected['saved'])
+   self.assertEqual(p.read_bytes(),before)
+   self.assertEqual(receipt.read_bytes(),old_receipt)
  def test_recovery_write_verification(self):
   from unittest.mock import patch
   with tempfile.TemporaryDirectory() as tmp:
