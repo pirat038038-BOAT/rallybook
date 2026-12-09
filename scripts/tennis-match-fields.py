@@ -142,7 +142,7 @@ def merge_match_fields(old,new):
 
 
 def recover(doc, cache):
-    """Recover from at most two existing local cache files per fixture; no network."""
+    """Recover compatible missing fields from at most two local cache files; no network."""
     counts=collections.Counter()
     groups=collections.defaultdict(list)
     for row in doc['matches']:
@@ -162,10 +162,8 @@ def recover(doc, cache):
                 counts['rejected']+=1
         candidates.sort(key=lambda item:-item[0])
         if not candidates:continue
-        valid=[];chosen_stamp=None
+        valid=[];older=[];chosen_stamp=None
         for i,(mtime,path) in enumerate(candidates):
-            # Once a valid newest observation exists, only inspect a tie.
-            if chosen_stamp is not None and mtime!=chosen_stamp:break
             try:
                 with (gzip.open(path,'rb') if path.suffix=='.gz' else path.open('rb')) as stream:
                     body=stream.read(10_000_001)
@@ -180,7 +178,10 @@ def recover(doc, cache):
                 counts['rejected']+=1
                 continue
             if i and not valid:counts['fallbackUsed']+=1
-            valid.append(new);chosen_stamp=mtime
+            if chosen_stamp is None or mtime==chosen_stamp:
+                valid.append(new);chosen_stamp=mtime
+            else:
+                older.append(new)
         if not valid:continue
         if any(v!=valid[0] for v in valid):
             counts['cacheConflicts']+=1
@@ -190,6 +191,27 @@ def recover(doc, cache):
         if merged is None:
             counts['retainedEvidenceProtected']+=1
             continue
+        # Older exact-match evidence can fill omissions, never replace a retained
+        # or newer value. A contradiction blocks all additions from that page.
+        keys=('surface','venue','round')
+        identity=('source','sourceDate','matchId','participants','discipline')
+        for candidate in older:
+            missing=[k for k in keys if k not in merged and k in candidate]
+            if not missing:continue
+            if (any(candidate.get(k)!=merged.get(k) for k in identity) or
+                any(k in candidate and k in merged and candidate[k]!=merged[k] for k in (*keys,'startCandidateUtc'))):
+                counts['olderFieldConflicts']+=1
+                continue
+            newest=ODDS['instant'](merged.get('checkedAt'))
+            prior=ODDS['instant'](candidate.get('checkedAt'))
+            if not newest or not prior or prior>=newest:continue
+            stamps=dict(merged.get('fieldObservedAt') or {})
+            for k in (*keys,'startCandidateUtc'):
+                if k in merged and k not in stamps:stamps[k]=merged['checkedAt']
+            merged={**merged,**{k:candidate[k] for k in missing}}
+            stamps.update({k:candidate['checkedAt'] for k in missing})
+            merged['fieldObservedAt']=stamps
+            counts['olderFieldsFilled']+=len(missing)
         if merged!=old:
             for r in rows:r[16]['matchFields']=merged.copy()
             counts['written']+=1
