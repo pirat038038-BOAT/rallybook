@@ -2119,3 +2119,20 @@ assert compare('2026-12-09',new,dict(prior,columnComparisonBaseline={}),stamp60)
 invalid=copy.deepcopy(old);invalid['columns']['priceA']['missingMatchIds']=['te-999']
 assert compare('2026-12-09',new,dict(prior,columnComparisonBaseline=invalid),stamp60)['state']=='baseline_unavailable'
 print('PASS: cross-refresh common-ID gains and regressions, paired odds, changing denominator and baseline validation.')
+
+# San Diego has separate official keys for consecutive weeks.
+fixture=copy.deepcopy(reviewed_fixture)
+fixture['date']='2026-12-09'
+r=fixture['matches'][0]
+r[12]='2026-12-09';r[1]='08:00';r[15]='men';r[16]={}
+cat=dict(catalogue,checkedAt='2026-12-09T08:00:00+07:00',
+         sourceCatalog=[dict(entry,league='M15 San Diego',kickoffUtc='2026-12-09T01:00:00Z')])
+assert fields['apply_catalogue'](fixture,cat)==1
+assert fields['apply_reviewed_metadata'](fixture,reviewed)==1
+meta=r[16]['catalogueMetadata']
+assert (meta['officialId'],meta['prize'],meta['surface'],meta['venue'],meta['hostCountry'])==('M-ITF-USA-2026-055',15000,'HARD','O','US')
+assert fields['apply_reviewed_metadata'](fixture,reviewed)==0
+assert fields['weekly_itf_review_queue'](fixture,reviewed)['affectedMatches']==0
+assert fields['apply_reviewed_metadata'](fixture,[x for x in reviewed if x['officialId']!='M-ITF-USA-2026-055'])==1
+assert 'catalogueMetadata' not in r[16]
+print('PASS: San Diego current-week official ID 055, prior-week 054 isolation and research queue closure.')
