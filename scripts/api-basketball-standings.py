@@ -15,11 +15,20 @@ def obj(v):return v if isinstance(v,dict) else {}
 def endpoint_pause(dist,stamp):
     return T['metadata_pause'](dist,'standings',stamp)
 def choose(dist,games,stamp):
-    counts=Counter()
+    counts=Counter();fixtures=defaultdict(dict)
     for g in games:
         l=obj(obj(g).get('league'));lid=l.get('id');s=L['season'](l.get('season'))
         if type(lid) is not int or not s or not T['valid_scope'](str(lid),s):continue
-        counts[(str(lid),s)]+=1
+        if lid<=0:continue
+        scope=(str(lid),s);counts[scope]+=1
+        gid=g.get('id');teams=obj(g.get('teams'))
+        sides=[obj(teams.get(k)) for k in ('home','away')]
+        ids=[t.get('id') for t in sides];names=[L['text'](t.get('name')) for t in sides]
+        if type(gid) is int and gid>0 and all(type(v) is int and v>0 for v in ids) and ids[0]!=ids[1] and all(names):
+            pair=(tuple(ids),tuple(names))
+            # Duplicate or contradictory game identities must not inflate gaps.
+            if gid in fixtures[scope]:fixtures[scope][gid]=None
+            else:fixtures[scope][gid]=pair
     choices=[]
     for (lid,s),n in counts.items():
         t=None
@@ -30,8 +39,18 @@ def choose(dist,games,stamp):
             t=M['instant'](doc.get('attemptedAt'))
             ttl=7*86400 if doc.get('status')=='plan_restricted' else 86400 if doc.get('status') in ('empty','partial_retained','partial') else 6*3600
             if t and 0<=(stamp-t).total_seconds()<ttl:continue
-        # Prioritize unexplored leagues over repeatedly refreshing popular ones.
-        choices.append((t is not None,coverage is not True,t.timestamp() if t else 0,-n,lid,s))
+        # Rank actual missing source-only A/B rank and W/L cells within
+        # already eligible scopes. Preserve unexplored/entitlement priority
+        # and every existing cooldown; never treat latest ranks as historical.
+        gaps=0
+        for pair in fixtures[(lid,s)].values():
+            if pair is None:continue
+            ids,names=pair
+            fixture={'provider':'API-Basketball','source':SOURCE,'leagueId':lid,'season':s,'aId':ids[0],'bId':ids[1],'a':names[0],'b':names[1]}
+            for side in project_fixture_standings(dist,fixture,stamp):
+                gaps+=int(not side or side.get('rank') is None)
+                gaps+=int(not side or side.get('winPct') is None)
+        choices.append((t is not None,coverage is not True,-gaps,t.timestamp() if t else 0,-n,lid,s))
     if not choices:return None
     *_,lid,s=min(choices)
     return {'league':lid,'season':s}
