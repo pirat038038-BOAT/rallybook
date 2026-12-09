@@ -269,14 +269,24 @@ def basketball_unique_standing(records):
  if any(t is None for t,r in checked):return None
  return max(checked,key=lambda x:x[0])[1]
 
+def volleyball_unique_standing(records):
+ # Accept equivalent duplicates only. Equal rank alone cannot establish
+ # that points, wins/losses, group, season or observation evidence agree.
+ if not records or any(not isinstance(r,dict) for r in records):return None
+ def evidence(r):
+  return {k:v for k,v in r.items() if k not in ('aliases','name')}
+ first=evidence(records[0])
+ if any(evidence(r)!=first for r in records[1:]):return None
+ return records[0]
+
 def unique_record(rows,team_id,sport=None):
  records=[r for r in rows if r['teamId']==str(team_id)]
  if not records:return None
  unique={(r['rank'],r.get('points'),r.get('scope'),r.get('season'))for r in records}
  if sport=='basketball' or any(r.get('basketballStanding') is True for r in records):
   return basketball_unique_standing(records)
- elif any(r.get('volleyballStanding') is True for r in records):
-  unique={(r['rank'],r.get('points'),r.get('scope'),r.get('season'),r.get('wins'),r.get('losses'),r.get('gender')) for r in records}
+ elif sport=='volleyball' or any(r.get('volleyballStanding') is True for r in records):
+  return volleyball_unique_standing(records)
  return records[0] if len(unique)==1 else None
 
 def record_gender(r):
@@ -518,6 +528,8 @@ def apply(row,state,sport=None):
    choices=indices[index_key].get(alias(name),[])
    if sport=='basketball':
     pair.append(basketball_unique_standing(choices))
+   elif sport=='volleyball':
+    pair.append(volleyball_unique_standing(choices))
    else:
     unique={(r['teamId'],r['rank'],r.get('scope'),r.get('season'))for r in choices};pair.append(choices[0] if len(unique)==1 else None)
   if all(pair) and pair[0]['teamId']!=pair[1]['teamId']:candidates.append((table.get('provider')!=row.get('provider'),table.get('provider')!='ESPN',pair))
