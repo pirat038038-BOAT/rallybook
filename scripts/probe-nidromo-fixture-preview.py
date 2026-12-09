@@ -19,6 +19,7 @@ TZ = ZoneInfo("Asia/Bangkok")
 ROOT = Path(__file__).resolve().parents[1]
 BASE = runpy.run_path(str(ROOT / "scripts/probe-nidromo-volleyball.py"))
 MAX_LOCAL_BYTES = 8 * 1024 * 1024
+MAX_PAGES = 3
 
 def name(v):
     if not isinstance(v,str) or len(v)>250 or any(ord(c)<32 for c in v):
@@ -142,6 +143,29 @@ def preview(native,doc,day,now):
             "candidateCounts":dict(fields),"notCandidate":dict(rejected),"exactMatchGapReasons":dict(gap_counts),"spellingDiagnostic":dict(spelling_counts),"competitionOverlapDiagnostic":dict(scope_counts),
             "scope":"private_aggregate_only_unreviewed_identity_candidates_no_enrichment"}
 
+def collect_pages(params,key,fetch):
+    """Bounded documented cursor pagination; never follow arbitrary URLs."""
+    all_rows=[];seen=set();cursor=None;requests=0;pages=0;has_more=None
+    while pages<MAX_PAGES:
+        query=dict(params)
+        if cursor is not None:query["cursor"]=cursor
+        status,doc=fetch("/v1/matches",query,key)
+        requests+=1
+        if status!="ok":return {"status":status,"requests":requests,"pages":pages,"rows":all_rows,"hasMore":has_more}
+        try:data=BASE["rows"](doc,BASE["LIMIT"])
+        except ValueError:return {"status":"invalid_page_schema","requests":requests,"pages":pages,"rows":all_rows,"hasMore":has_more}
+        all_rows.extend(data);pages+=1
+        meta=doc.get("meta")
+        if not isinstance(meta,dict) or "next_cursor" not in meta:
+            return {"status":"invalid_pagination_metadata","requests":requests,"pages":pages,"rows":all_rows,"hasMore":None}
+        cursor=meta["next_cursor"]
+        has_more=cursor is not None
+        if cursor is None:break
+        if not isinstance(cursor,str) or not re.fullmatch(r"[A-Za-z0-9_+=/-]{1,2048}",cursor) or cursor in seen or not data:
+            return {"status":"invalid_or_repeated_cursor","requests":requests,"pages":pages,"rows":all_rows,"hasMore":has_more}
+        seen.add(cursor)
+    return {"status":"ok","requests":requests,"pages":pages,"rows":all_rows,"hasMore":has_more}
+
 def live(day,key,fetch=None):
     d=dt.date.fromisoformat(day)
     if d.isoformat()!=day:raise ValueError("ISO date required")
@@ -155,15 +179,16 @@ def live(day,key,fetch=None):
     except (ValueError,UnicodeError):return {"status":"local_daily_invalid","requests":0}
     start=dt.datetime.combine(d,dt.time.min,TZ).astimezone(dt.timezone.utc)
     end=start+dt.timedelta(days=1)-dt.timedelta(microseconds=1)
-    fetch=fetch or BASE["request"]
-    status,raw=fetch("/v1/matches",{"sport":"volleyball","from":start.isoformat(),"to":end.isoformat(),"official":"true","limit":BASE["LIMIT"]},key)
-    if status!="ok":return {"status":status,"requests":1}
+    fetch=fetch or BASE["paced_fetch"]()
+    batch=collect_pages({"sport":"volleyball","from":start.isoformat(),"to":end.isoformat(),"official":"true","limit":BASE["LIMIT"]},key,fetch)
+    summary={"requests":batch["requests"],"pages":batch["pages"],"returnedRows":len(batch["rows"]),"hasMore":batch["hasMore"]}
+    if not batch["pages"]:return {"status":batch["status"],**summary}
     scopes={}
     try:
-        sample,_=BASE["matches"](raw,day,season_fixtures=scopes)
+        sample,_=BASE["matches"]({"data":batch["rows"]},day,season_fixtures=scopes,page_count=batch["pages"])
         report=preview([r for rows in scopes.values() for r in rows],doc,day,dt.datetime.now(dt.timezone.utc))
-    except ValueError:return {"status":"invalid_match_or_local_schema","requests":1}
-    return {**report,"requests":1,"sampleIdentityCount":sample["verifiedSampleIdentities"],"hasMore":sample["hasMore"]}
+    except ValueError:return {"status":"invalid_match_or_local_schema",**summary}
+    return {**report,**summary,"status":batch["status"],"sampleIdentityCount":sample["verifiedSampleIdentities"],"sampleExhausted":batch["status"]=="ok" and batch["hasMore"] is False}
 
 def self_test():
     day="2026-12-09";now=dt.datetime.fromisoformat("2026-12-09T02:00:00+00:00")
@@ -214,6 +239,24 @@ def self_test():
     assert x["competitionOverlapDiagnostic"]=={"no_exact_competition_name":1}
     x=preview([dict(n,competition=None)],doc([dict(r,a="Team C",b="Team D")]),day,now)
     assert x["competitionOverlapDiagnostic"]=={"native_competition_missing":1}
+    params={"sport":"volleyball","from":"start","to":"end","official":"true","limit":BASE["LIMIT"]}
+    calls=[]
+    def pages(path,query,key):
+        calls.append(query)
+        i=len(calls)
+        return "ok",{"data":[{"id":i}],"meta":{"next_cursor":None if i==3 else "cursor_"+str(i)}}
+    batch=collect_pages(params,"test",pages)
+    assert batch["status"]=="ok" and batch["requests"]==3 and batch["pages"]==3 and batch["hasMore"] is False
+    assert calls==[params,dict(params,cursor="cursor_1"),dict(params,cursor="cursor_2")]
+    assert collect_pages(params,"test",lambda *a:("ok",{"data":[{}],"meta":{"next_cursor":"repeat"}}))["status"]=="invalid_or_repeated_cursor"
+    batch=collect_pages(params,"test",lambda *a:("ok",{"data":[{}],"meta":{"next_cursor":"https://example.invalid/"}}))
+    assert batch["status"]=="invalid_or_repeated_cursor" and batch["requests"]==1
+    calls.clear()
+    def limited(path,query,key):
+        calls.append(query)
+        return ("ok",{"data":[{}],"meta":{"next_cursor":"valid"}}) if len(calls)==1 else ("http_429",None)
+    batch=collect_pages(params,"test",limited)
+    assert batch["status"]=="http_429" and batch["pages"]==1 and batch["requests"]==2
     assert live(day,"")["requests"]==0
     print("PASS private exact fixture candidate preview; no raw output or enrichment")
 

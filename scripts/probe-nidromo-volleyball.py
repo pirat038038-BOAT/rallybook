@@ -55,8 +55,9 @@ def paced_fetch(fetch=request, *, monotonic=time.monotonic, sleep=time.sleep):
 def rows(doc,limit):
     if not isinstance(doc,dict) or not isinstance(doc.get("data"),list) or len(doc["data"])>limit or not all(isinstance(r,dict) for r in doc["data"]):raise ValueError("Unexpected response schema")
     return doc["data"]
-def matches(doc,day,*,detail_candidates=None,season_fixtures=None):
-    data=rows(doc,LIMIT)
+def matches(doc,day,*,detail_candidates=None,season_fixtures=None,page_count=1):
+    if type(page_count) is not int or not 1<=page_count<=3:raise ValueError("Invalid sample page count")
+    data=rows(doc,LIMIT*page_count)
     ids=Counter(r.get("id") for r in data if ident(r.get("id")))
     good=[]
     for r in data:
