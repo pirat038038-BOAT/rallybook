@@ -21,6 +21,28 @@ UTC=dt.timezone.utc
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):return None
 
+def value_shape(value):
+    if value is None:return 'null'
+    if isinstance(value,dict):return 'object'
+    if isinstance(value,list):return 'array'
+    if isinstance(value,str):return 'string'
+    if type(value) is int:return 'integer'
+    if type(value) is bool:return 'boolean'
+    return 'other'
+
+def stable_id(value,prefix):
+    return isinstance(value,str) and re.fullmatch(prefix+r'_[A-Za-z0-9_-]{1,100}',value) is not None
+
+def side_ids(value,expected):
+    if not isinstance(value,dict) or not isinstance(value.get('players'),list) or len(value['players'])!=expected:
+        return None
+    ids=[]
+    for player in value['players']:
+        ident=player.get('id') if isinstance(player,dict) else player
+        if not stable_id(ident,'pl'):return None
+        ids.append(ident)
+    return set(ids) if len(set(ids))==expected else None
+
 def inspect(payload):
     if not isinstance(payload,dict) or 'error' in payload or not isinstance(payload.get('data'),list) or not isinstance(payload.get('meta'),dict):
         raise ValueError('invalid_envelope')
@@ -30,6 +52,8 @@ def inspect(payload):
     counts=dict.fromkeys(('eventId','tournament','discipline','start','side1','side2','round','duration','completeGameSeries','winnerConsistent','setsConsistent'),0)
     groups=dict.fromkeys((*CATEGORIES,'unknown'),0)
     rejected=0
+    shapes={field:collections.Counter() for field in ('tournament','tournament.id','round','match','start','side1.players','side2.players','status')}
+    binding=dict.fromkeys(('tournamentStableId','drawMatchStableId','startDateOnly','startTimezoneAware','startNaiveTimestamp','side1StablePlayerIds','side2StablePlayerIds','disjointStablePlayerSides','completeGameSeriesWithConsistentResult'),0)
     for r in rows:
         if not isinstance(r,dict) or not isinstance(r.get('id'),str) or not re.fullmatch(r'ev_[A-Za-z0-9_-]{1,100}',r['id']) or ids[r['id']]!=1:
             rejected+=1
@@ -39,16 +63,31 @@ def inspect(payload):
         groups[category if isinstance(category,str) and category in CATEGORIES else 'unknown']+=1
         counts['discipline']+=int(isinstance(category,str) and category in CATEGORIES)
         tournament=r.get('tournament')
+        for field in ('tournament','round','match','start','status'):
+            shapes[field][value_shape(r[field]) if field in r else 'absent']+=1
+        shapes['tournament.id'][value_shape(tournament['id']) if isinstance(tournament,dict) and 'id' in tournament else 'absent']+=1
+        binding['tournamentStableId']+=int(isinstance(tournament,dict) and stable_id(tournament.get('id'),'tr'))
+        binding['drawMatchStableId']+=int(stable_id(r.get('match'),'mt'))
+        expected=1 if category in ('MS','WS') else 2 if category in ('MD','WD','XD') else 0
+        sides=[]
         counts['tournament']+=int(isinstance(tournament,dict) and isinstance(tournament.get('id'),str) and bool(tournament['id'].strip()))
         start=r.get('start')
         try:
             if not isinstance(start,str):raise ValueError()
             parsed=dt.datetime.fromisoformat(start.replace('Z','+00:00'))
             counts['start']+=1
+            if re.fullmatch(r'\d{4}-\d{2}-\d{2}',start):binding['startDateOnly']+=1
+            elif parsed.tzinfo is not None:binding['startTimezoneAware']+=1
+            else:binding['startNaiveTimestamp']+=1
         except ValueError:pass
         for side in ('side1','side2'):
             value=r.get(side)
             counts[side]+=int(isinstance(value,dict) and isinstance(value.get('players'),list) and bool(value['players']))
+            shapes[side+'.players'][value_shape(value['players']) if isinstance(value,dict) and 'players' in value else 'absent']+=1
+            ids_for_side=side_ids(value,expected) if expected else None
+            binding[side+'StablePlayerIds']+=int(ids_for_side is not None)
+            sides.append(ids_for_side)
+        binding['disjointStablePlayerSides']+=int(all(x is not None for x in sides) and sides[0].isdisjoint(sides[1]))
         counts['round']+=int(isinstance(r.get('round'),str) and bool(r['round'].strip()))
         duration=r.get('duration_min')
         counts['duration']+=int(type(duration) is int and duration>=0)
@@ -65,7 +104,9 @@ def inspect(payload):
         winner=r.get('winner')
         counts['winnerConsistent']+=int(type(winner) is int and winner==wins.index(2)+1)
         sets=r.get('sets')
-        counts['setsConsistent']+=int(isinstance(sets,list) and len(sets)==2 and all(type(v) is int for v in sets) and sets==wins)
+        sets_ok=isinstance(sets,list) and len(sets)==2 and all(type(v) is int for v in sets) and sets==wins
+        counts['setsConsistent']+=int(sets_ok)
+        binding['completeGameSeriesWithConsistentResult']+=int(sets_ok and type(winner) is int and winner==wins.index(2)+1)
     n=counts['eventId']
     total=meta.get('total')
     page_complete=(type(meta.get('count')) is int and meta['count']==len(rows) and type(total) is int and total==len(rows)
@@ -74,6 +115,9 @@ def inspect(payload):
     return dict(receivedRows=len(rows),uniqueEventRows=n,rejectedRows=rejected,disciplineCounts=groups,
                 responsePageComplete=page_complete,reportedTotal=total if type(total) is int and total>=0 else None,
                 fields={k:dict(present=v,eligible=n,coveragePct=round(100*v/n,2) if n else None) for k,v in counts.items()},
+                fieldShapes={k:dict(v) for k,v in shapes.items()},
+                identityEvidence={k:dict(present=v,eligible=n,coveragePct=round(100*v/n,2) if n else None) for k,v in binding.items()},
+                responseMetaPresence={k:value_shape(meta[k]) if k in meta else 'absent' for k in ('count','total','page','total_pages','next_cursor','as_of','note')},
                 worldwideCoveragePct=None,fixtureBindingVerified=False,publicationEnabled=False)
 
 def probe(key,opener=None,now=None):
@@ -113,6 +157,22 @@ def self_test():
     assert r['requestedUTCDate']=='2026-12-08' and r['requestsAttempted']==1 and calls==[BASE]
     assert r['diagnostic']['responsePageComplete'] and r['diagnostic']['fields']['winnerConsistent']['present']==1
     assert 'Synthetic A' not in json.dumps(r) and 'synthetic-key' not in json.dumps(r)
+    shaped=dict(row,start='2026-12-08',tournament={'id':'tr_test'},match='mt_test',
+                side1={'players':[{'id':'pl_a'}]},side2={'players':['pl_b']})
+    measured=inspect(dict(data,data=[shaped]))
+    assert measured['identityEvidence']['disjointStablePlayerSides']['present']==1
+    assert measured['identityEvidence']['startDateOnly']['present']==1
+    assert measured['identityEvidence']['startTimezoneAware']['present']==0
+    assert measured['identityEvidence']['completeGameSeriesWithConsistentResult']['present']==1
+    assert measured['identityEvidence']['drawMatchStableId']['present']==1
+    assert measured['fieldShapes']['tournament.id']=={'string':1}
+    partial=inspect(dict(data=[dict(shaped,tournament=None,side2={'players':['pl_a']},start='2026-12-08T10:00:00',winner=2)],meta={'count':1}))
+    assert partial['fieldShapes']['tournament']=={'null':1}
+    assert partial['identityEvidence']['disjointStablePlayerSides']['present']==0
+    assert partial['identityEvidence']['startNaiveTimestamp']['present']==1
+    assert partial['identityEvidence']['completeGameSeriesWithConsistentResult']['present']==0
+    assert partial['responseMetaPresence']['total']=='absent' and not partial['responsePageComplete']
+    assert 'pl_a' not in json.dumps(measured) and 'mt_test' not in json.dumps(measured)
     bad=inspect(dict(data,data=[row,row]))
     assert bad['rejectedRows']==2 and bad['uniqueEventRows']==0
     bad=inspect(dict(data,data=[dict(row,games=[[21,17],[21,18],[21,15]])]))
