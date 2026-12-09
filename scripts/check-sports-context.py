@@ -303,3 +303,15 @@ for change in ({'points':1},{'wins':1},{'losses':2},{'gender':'men'},{'checkedAt
  identical_table={**vbtable,'rows':[full,copy.deepcopy(full),vbother]}
  assert C['apply'](copy.deepcopy({**aliasrow,'standings':[None,None]}),{'tables':{vbkey:identical_table}},'volleyball')['standings']==[full,vbother]
 print('PASS volleyball ambiguous standings evidence rejected consistently in native and alias paths')
+
+# Alias pairs require shared verified table provenance and explicit gender.
+scope_guard=C['volleyball_pair_scope']
+same_stamp={**vbother,'checkedAt':full['checkedAt']}
+assert scope_guard([full,same_stamp],aliasrow)
+for change in ({'scope':'Pool B'},{'season':'2025/26'},{'seasonId':'other'},{'provider':'Other'},{'source':'https://example.org'},{'gender':'men'},{'gender':None},{'basis':'unverified'},{'checkedAt':'2026-11-18T00:00:00Z'}):
+ assert not scope_guard([full,{**same_stamp,**change}],aliasrow),change
+ assert C['apply'](copy.deepcopy({**aliasrow,'standings':[None,None]}),{'tables':{vbkey:{**vbtable,'rows':[full,{**same_stamp,**change}]}}},'volleyball')['standings']==[None,None],change
+assert not scope_guard([full,same_stamp],{**aliasrow,'gender':None})
+assert C['unique_record']([None,{},full],'101','volleyball')==full
+assert C['apply'](copy.deepcopy({**aliasrow,'standings':[None,None]}),{'tables':{vbkey:{**vbtable,'rows':[full,same_stamp]}}},'volleyball')['standings']==[full,same_stamp]
+print('PASS volleyball alias pairs cannot combine conflicting table scopes or unknown gender')
