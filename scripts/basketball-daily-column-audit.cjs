@@ -40,13 +40,15 @@ function qualityTargets(columns){
   return {group,targetPct,status,fields,additionalCellsToTarget:applicable.length?applicable.reduce((n,f)=>n+f.additionalCellsToTarget,0):null};
  });
 }
-function audit(board,day,now=Date.now(),formDoc=null){
+function audit(board,day,now=Date.now(),formDoc=null,formStatus=null){
  if(!validDate(day)||!Number.isFinite(now)||!board||board.sport!=='basketball'||board.date!==day||!Array.isArray(board.matches))throw Error('invalid board scope');
+ const validForms=formDoc&&typeof formDoc==='object'&&!Array.isArray(formDoc)&&formDoc.matches&&typeof formDoc.matches==='object'&&!Array.isArray(formDoc.matches)&&(!Object.hasOwn(formDoc,'sport')||formDoc.sport==='basketball')&&(!Object.hasOwn(formDoc,'date')||formDoc.date===day);
+ const sidecarStatus=formStatus||(validForms?'observed':formDoc?'invalid':'missing');
  const seen=new Set(),providers=new Map(),canonical=[];let boundForms=0;
  for(const r of board.matches){
   if(!r||r.date!==day||typeof r.id!=='string'||!r.id.trim()||seen.has(r.id))throw Error('invalid or duplicate board row');
   seen.add(r.id);
-  const form=formDoc?.matches?.[r.id];
+  const form=validForms&&Object.hasOwn(formDoc.matches,r.id)?formDoc.matches[r.id]:null;
   const bound=!!(form&&typeof r.start==='string'&&r.start&&form.start===r.start&&Array.isArray(form.ids)&&form.ids.length===2&&r.aId!=null&&r.bId!=null&&r.aId!==r.bId&&form.ids[0]===r.aId&&form.ids[1]===r.bId&&!r.sourceConflicts);
   if(bound)boundForms++;
   const row={...r,form:bound?form:null};canonical.push(row);
@@ -139,13 +141,18 @@ function audit(board,day,now=Date.now(),formDoc=null){
  const qualitySummary={mode:'advisory_only',boardAgeMinutes:ageMinutes,boardAgeState:ageMinutes===null?'unknown':now-at>3600000?'over_one_hour':'within_one_hour',groups:quality,
   belowTargetGroups:quality.filter(g=>g.status==='below_target').map(g=>g.group),
   unmeasuredGroups:quality.filter(g=>g.status==='not_measured').map(g=>g.group)};
- return {status:'observed_board',date:day,checkedAt:new Date(now).toISOString(),boardAttemptedAt:Number.isFinite(at)&&at<=now?new Date(at).toISOString():null,rows:seen.size,formSidecar:formDoc?'observed':'missing',boundForms,columns,columnSummary,qualitySummary,providers:groups,leagueGaps,leagueQualityPriorities,scope:'stored_canonical_board_with_exact_bound_form_excludes_browser_overlays',worldwideCoveragePct:null,requestsAttempted:0};
+ return {status:'observed_board',date:day,checkedAt:new Date(now).toISOString(),boardAttemptedAt:Number.isFinite(at)&&at<=now?new Date(at).toISOString():null,rows:seen.size,formSidecar:sidecarStatus,boundForms,columns,columnSummary,qualitySummary,providers:groups,leagueGaps,leagueQualityPriorities,scope:'stored_canonical_board_with_exact_bound_form_excludes_browser_overlays',worldwideCoveragePct:null,requestsAttempted:0};
 }
-function read(day,now=Date.now()){
+function read(day,now=Date.now(),root=ROOT){
  if(!validDate(day))throw Error('invalid date');
  const load=p=>JSON.parse(zlib.gunzipSync(fs.readFileSync(p),{maxOutputLength:32000000}));
- const formPath=path.join(ROOT,'dist/sports-detail/basketball/form',day+'.json.gz');
- return audit(load(path.join(ROOT,'dist/sports-daily/basketball',day+'.json.gz')),day,now,fs.existsSync(formPath)?load(formPath):null);
+ const board=load(path.join(root,'dist/sports-daily/basketball',day+'.json.gz'));
+ const formPath=path.join(root,'dist/sports-detail/basketball/form',day+'.json.gz');
+ let form=null,status=null;
+ // A broken optional form sidecar must not hide all canonical columns.
+ // Count its unbound rank/form cells conservatively under the existing rules.
+ try{form=load(formPath);if(!form)status='invalid';}catch(e){status=e.code==='ENOENT'?'missing':'unreadable';}
+ return audit(board,day,now,form,status);
 }
 function compareDays(previous,current){
  // Compare adjacent calendar dates only, using each date's own eligible cells.
@@ -176,7 +183,7 @@ function auditRange(days,now=Date.now(),reader=read){
   try{report=reader(day,now);}catch(e){const absent={date:day,status:e.code==='ENOENT'?'missing_board':'audit_unavailable',rows:null,columnSummary:null};daily.push(absent);observations.push(absent);continue;}
   if(report.status!=='observed_board'||report.date!==day)throw Error('invalid observed report');
   observations.push(report);
-  daily.push({date:day,status:report.status,rows:report.rows,boardAttemptedAt:report.boardAttemptedAt,columnSummary:report.columnSummary,belowTargetGroups:report.qualitySummary.belowTargetGroups});
+  daily.push({date:day,status:report.status,rows:report.rows,boardAttemptedAt:report.boardAttemptedAt,formSidecar:report.formSidecar,boundForms:report.boundForms,columnSummary:report.columnSummary,belowTargetGroups:report.qualitySummary.belowTargetGroups});
   for(const f of report.columns){
    const t=totals.get(f.name)||{name:f.name,eligible:0,available:0,missing:0,measuredDays:0};
    for(const k of ['eligible','available','missing'])t[k]+=f[k];
@@ -211,6 +218,29 @@ function selfTest(){
  const sr=audit({...board,matches:[strings]},date,now,sidecar);
  assert.equal(sr.boundForms,1);assert.equal(sr.columns.find(f=>f.name==='คะแนนรายช่วงตรงกับผลจบ').available,1);assert.equal(sr.columns.find(f=>f.name==='อันดับฤดูกาลก่อน A').available,1);
  const wrong=audit({...board,matches:[{...strings,bId:'3'}]},date,now,sidecar);assert.equal(wrong.boundForms,0);assert.equal(wrong.columns.find(f=>f.name==='อันดับฤดูกาลก่อน A').available,0);
+ for(const malformed of [{matches:[]},{matches:null},{...sidecar,sport:'football'},{...sidecar,date:'2026-12-07'}]){
+  const m=audit({...board,matches:[strings]},date,now,malformed);
+  assert.equal(m.formSidecar,'invalid');assert.equal(m.boundForms,0);
+  assert.equal(m.columns.find(f=>f.name==='อันดับฤดูกาลก่อน A').available,0);
+  assert.equal(m.columns.find(f=>f.name==='คะแนนรายช่วงตรงกับผลจบ').available,1);
+ }
+ const tmp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'basketball-column-audit-'));
+ try{
+  const bp=path.join(tmp,'dist/sports-daily/basketball',date+'.json.gz'),fp=path.join(tmp,'dist/sports-detail/basketball/form',date+'.json.gz');
+  for(const p of [bp,fp])fs.mkdirSync(path.dirname(p),{recursive:true});
+  fs.writeFileSync(bp,zlib.gzipSync(JSON.stringify({...board,matches:[strings]})));
+  assert.equal(read(date,now,tmp).formSidecar,'missing');
+  fs.writeFileSync(fp,Buffer.from('broken gzip'));
+  const broken=read(date,now,tmp);
+  assert.equal(broken.formSidecar,'unreadable');assert.equal(broken.rows,1);assert.equal(broken.boundForms,0);
+  assert.equal(broken.columns.find(f=>f.name==='คะแนนรายช่วงตรงกับผลจบ').available,1);
+  assert.equal(auditRange([date],now,(d,t)=>read(d,t,tmp)).measuredDays,1);
+  assert.equal(fs.readFileSync(fp,'utf8'),'broken gzip');
+  fs.writeFileSync(fp,zlib.gzipSync(JSON.stringify(sidecar)));
+  assert.equal(read(date,now,tmp).boundForms,1);
+  fs.writeFileSync(bp,Buffer.from('broken canonical'));
+  assert.equal(auditRange([date],now,(d,t)=>read(d,t,tmp)).measuredDays,0);
+ }finally{fs.rmSync(tmp,{recursive:true,force:true});}
  const otReport=audit({...board,matches:[r,ot,incomplete]},date,now);
  const otCol=otReport.columns.find(f=>f.name==='คะแนน OT (มีช่วงต่อเวลาจากต้นทาง)');
  assert.equal(otCol.eligible,2);assert.equal(otCol.available,1);
