@@ -83,6 +83,19 @@ def main():
         assert row['bwfRanks']==[None,None] and row['prices']==[None,None]
         assert sum(p['score'])==len(p['periodScores'][0])==len(p['periodScores'][1])
     print('BADMINTON_RESULT_REVIEW_PREVIEWS '+json.dumps(preview_counts,sort_keys=True),flush=True)
+    kickoff_counts=retention['kickoffPreviewCounts']
+    kickoff_previews=[r for r in detail['matches'] if r.get('kickoffReviewPreview')]
+    assert kickoff_counts['eligible']==independent['reasons'].get('independent_exact_kickoff_candidate',0)
+    assert kickoff_counts['eligible']==kickoff_counts['attached']+kickoff_counts['excludedByCanonicalBinding']
+    assert kickoff_counts['attached']==len(kickoff_previews) and kickoff_counts['verifiedKickoffsAdded']==0
+    for row in kickoff_previews:
+        p=row['kickoffReviewPreview']
+        assert row.get('resultReviewPreview') and row['status']=='unconfirmed' and row['winner'] is None and row.get('sourceConflicts')
+        assert p['scope']=='cross_provider_kickoff_candidate_only' and p['date']==row['date']
+        assert p['kickoffVerified'] is p['confirmedResult'] is p['upstreamIndependenceVerified'] is False
+        assert p['providers'] and row['provider'] not in p['providers']
+        assert dt.datetime.fromisoformat(p['candidateStart']).astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()==row['date']
+    print('BADMINTON_KICKOFF_REVIEW_PREVIEWS '+json.dumps(kickoff_counts,sort_keys=True),flush=True)
     print('BADMINTON_HISTORY_RETENTION '+json.dumps({'counts':retention['counts'],'quarantinedCanonicalRecords':len(reviewed),'canonicalInputsUnchanged':True,'requestsAttempted':0}),flush=True)
     day='2026-12-08'
     p=base/'football'/(day+'.json.gz')
