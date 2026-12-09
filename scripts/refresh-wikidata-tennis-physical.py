@@ -42,6 +42,7 @@ def parse_results(rows,jobs):
         try:v=float(val(r,'amount'))
         except (TypeError,ValueError):continue
         if k=='heightCm' and unit in ('http://www.wikidata.org/entity/Q11573','https://www.wikidata.org/entity/Q11573'):v*=100
+        elif k=='heightCm' and unit in ('http://www.wikidata.org/entity/Q174728','https://www.wikidata.org/entity/Q174728'):pass
         elif k=='weightKg' and unit in ('http://www.wikidata.org/entity/Q11570','https://www.wikidata.org/entity/Q11570'):pass
         else:continue
         if not (100<=v<=250 if k=='heightCm' else 25<=v<=200):continue
@@ -60,6 +61,30 @@ def parse_results(rows,jobs):
             if len(values)==1:fields[k]=next(iter(values))
         if fields:output[url]={'source':url,'name':p['name'],'birthDate':p['birthDate'],'tour':t,'qid':qid,'providerId':pid,'fields':fields,'license':'CC0','identityBasis':'exact English name, full birth date and tour-specific ID; WTA ID independently matched'}
     return output
+def fetch_bindings(jobs):
+    request=urllib.request.Request(ENDPOINT+'?'+urllib.parse.urlencode({'query':make_query(jobs),'format':'json'}),headers={'User-Agent':AGENT,'Accept':'application/sparql-results+json'})
+    with urllib.request.urlopen(request,timeout=15) as response:
+        if urllib.parse.urlsplit(response.geturl()).hostname!='query.wikidata.org':raise ValueError('Unexpected response host')
+        raw=response.read(2000001)
+    if len(raw)>2000000:raise ValueError('Oversized response')
+    rows=json.loads(raw)['results']['bindings']
+    if not isinstance(rows,list):raise ValueError('Invalid bindings')
+    return rows
+
+def smoke():
+    """Read-only live check: public example from Wikidata Q13534; no production writes."""
+    url='https://www.tennisexplorer.com/player/heliovaara/'
+    jobs=[(url,{'name':'Harri Heliövaara','birthDate':'1989-06-04'},'men')]
+    report={'mode':'read_only','source':ENDPOINT,'expectedQid':'Q13534','checkedAt':dt.datetime.now(dt.timezone.utc).isoformat()}
+    try:
+        rows=fetch_bindings(jobs)
+        r=parse_results(rows,jobs).get(url,{})
+        report.update(rows=len(rows),status='matched' if r.get('qid')=='Q13534' and r.get('providerId','').upper()=='H808' and r.get('fields') else 'no_verified_measurement',fields=r.get('fields',{}))
+    except urllib.error.HTTPError as e:report.update(status='http_error',httpStatus=e.code)
+    except (OSError,ValueError,KeyError,TypeError) as e:report.update(status='transport_or_parse_error',errorType=type(e).__name__)
+    print('TENNIS_WIKIDATA_LIVE_SMOKE '+json.dumps(report,sort_keys=True),flush=True)
+    return report
+
 def main():
     if not E['OUT'].exists():return
     data=json.loads(E['OUT'].read_text());state=data.setdefault('wikidataPhysical',{})
@@ -85,13 +110,7 @@ def main():
     if not jobs:return
     state['lastAttempt']=now;state['lastStatus']='attempted';E['save'](data)
     try:
-        request=urllib.request.Request(ENDPOINT+'?'+urllib.parse.urlencode({'query':make_query(jobs),'format':'json'}),headers={'User-Agent':AGENT,'Accept':'application/sparql-results+json'})
-        with urllib.request.urlopen(request,timeout=15) as response:
-            if urllib.parse.urlsplit(response.geturl()).hostname!='query.wikidata.org':raise ValueError('Unexpected response host')
-            raw=response.read(2000001)
-        if len(raw)>2000000:raise ValueError('Oversized response')
-        rows=json.loads(raw)['results']['bindings']
-        if not isinstance(rows,list):raise ValueError('Invalid bindings')
+        rows=fetch_bindings(jobs)
         records=parse_results(rows,jobs)
         retained=state.setdefault('records',{})
         # A successful recheck supersedes the previous batch evidence, including ambiguity.
@@ -110,4 +129,7 @@ def main():
     except (OSError,ValueError,KeyError,TypeError):state['lastStatus']='transport_or_parse_error'
     E['save'](data)
     print('WIKIDATA_PHYSICAL '+json.dumps({k:v for k,v in state.items() if k not in ('records','attempts')}),flush=True)
-if __name__=='__main__':main()
+if __name__=='__main__':
+    import sys
+    if '--probe-only' in sys.argv:smoke()
+    else:main()
