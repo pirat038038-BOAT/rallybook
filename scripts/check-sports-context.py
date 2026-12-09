@@ -178,6 +178,23 @@ checked=C['apply'](copy.deepcopy(direct),copy.deepcopy(malformed),'basketball')
 assert checked['rankChecks']==[None,None]
 assert checked['standings'][0]==full
 print('PASS: same-scope partial basketball standings refresh preserves verified rank and W/L; incomplete table check metadata handled')
+# Same displayed price with different source evidence must not collapse
+# a valid exact binding into a newer unverified observation.
+import datetime as dt
+clock=dt.datetime.fromisoformat('2026-11-16T05:00:00+00:00')
+fixture={**base,'id':'scores24-basketball-quote-test','provider':'Scores24','status':'scheduled','start':'2026-11-16T06:00:00Z','score':[None,None],'winner':None,'aId':'101','bId':'102','sourceContexts':[{'provider':'Scores24','providerMatchId':'quote-test','teamIds':['101','102'],'sourceTeamIds':['101','102']}]}
+bound={'provider':'Scores24','source':'https://scores24.live/en/basketball/odds','sourceMatchId':'quote-test','teamIds':['101','102'],'sourceTeamIds':['101','102'],'market':'match_winner','phase':'source_display','identityVerified':True,'sameBookmaker':True,'checkedAt':'2026-11-16T04:30:00Z','sides':[{'price':1.8,'bookmaker':'Book A'},{'price':2.1,'bookmaker':'Book A'}],'rowBinding':{k:fixture[k] for k in ('id','provider','aId','bId','start')}}
+unverified={**bound,'identityVerified':False,'checkedAt':'2026-11-16T04:50:00Z'}
+assert C['volleyball_named_current'](fixture,bound,clock)
+assert C['select_price']({**fixture,'priceQuotes':[unverified,bound]},clock)['priceInfo']==bound
+result=C['apply']({**fixture,'priceQuotes':[bound,unverified]}, {},'basketball')
+assert len(result['priceQuotes'])==2
+assert C['select_price'](result,clock)['priceInfo']==bound
+for changed in ({'sourceTeamIds':['102','101']},{'rowBinding':{**bound['rowBinding'],'aId':'999'}},{'phase':'opening'},{'checkedAt':'2026-11-16T05:01:00Z'}):
+ assert not C['volleyball_named_current'](fixture,{**bound,**changed},clock),changed
+assert not C['volleyball_named_current']({**fixture,'status':'live'},bound,clock)
+print('PASS basketball verified price evidence retained independently and preferred over newer unverified observation')
+
 
 # Betapilive's explicit WNCAA league label must not resolve to men's NCAA.
 assert C['league']('WNCAA')==C['league']("NCAA Women's Basketball")=='ncaaw'
