@@ -1,0 +1,62 @@
+name: BadmintonStatistics stored board identity readiness
+on:
+  pull_request:
+    paths:
+      - 'scripts/badmintonstatistics-board-identity-readiness.py'
+      - '.github/workflows/badmintonstatistics-board-identity-readiness.yml'
+  workflow_dispatch:
+    inputs:
+      date:
+        description: Bangkok date (blank means today)
+        type: string
+        required: false
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/badmintonstatistics-board-identity-readiness.py --self-test
+      - name: Audit stored board
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          AUDIT_DATE: ${{ inputs.date }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = pull_request ]; then AUDIT_DATE=2026-12-09; fi
+          if [ -n "$AUDIT_DATE" ]; then
+            python3 scripts/badmintonstatistics-board-identity-readiness.py --date "$AUDIT_DATE" | tee identity-readiness.json
+          else
+            python3 scripts/badmintonstatistics-board-identity-readiness.py | tee identity-readiness.json
+          fi
+      - name: Validate aggregate and summarize
+        run: |
+          python3 - <<'PY'
+          import json, os
+          r=json.load(open('identity-readiness.json',encoding='utf-8'))
+          assert r['status']=='observed_stored_board_identity_readiness'
+          assert r['requestsAttempted']==0
+          assert sum(r['distinctKeysByCategory'].values())==r['distinctProviderCategorySideKeys']
+          assert all(sum(v.values())==r['fixtureRows'] for v in r['sideOutcomes'].values())
+          assert r['actualApprovedMappingCoveragePct'] is None
+          lines=['## Stored board structural identity readiness: '+r['date'],
+                 'Rows: '+str(r['fixtureRows'])+' | Distinct eligible provider/category/side keys: '+str(r['distinctProviderCategorySideKeys']),
+                 'Eligible side occurrences: '+str(r['eligibleSideOccurrences'])+'/'+str(2*r['fixtureRows']),
+                 'Observation: '+str(r['boardAttemptedAt']),
+                 '', '| Category | Distinct keys |','|---|---:|']
+          lines += [f'| {c} | {n} |' for c,n in r['distinctKeysByCategory'].items()]
+          lines += ['', '| Side | Structural outcome | Occurrences |','|---|---|---:|']
+          lines += [f'| {s} | {k} | {n} |' for s,v in r['sideOutcomes'].items() for k,n in sorted(v.items())]
+          lines += ['', 'Empty registry simulation only. Actual approved mapping and source coverage unknown. No network requests.']
+          output='\n'.join(lines)+'\n'
+          print(output)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:f.write(output)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: badminton-stored-identity-readiness
+          path: identity-readiness.json
+          retention-days: 7
