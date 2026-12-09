@@ -10,6 +10,35 @@ function bangkokDate(now){
  return ['year','month','day'].map(k=>parts.find(p=>p.type===k).value).join('-');
 }
 function validDate(day){return typeof day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(day)&&Number.isFinite(Date.parse(day))&&new Date(day).toISOString().slice(0,10)===day;}
+// Read-only operational targets; missing metrics are not assumed complete.
+// These are proposed recovery goals, not publication-blocking requirements.
+const QUALITY_TARGETS=[
+ ['fixtures',100,['วันแข่งขัน','เวลาแข่งขัน','ประเทศ','ลีก / ทัวร์นาเมนต์','ประเภทการแข่งขัน','ทีม A','ทีม B','สถานะ']],
+ ['currentRank',95,['อันดับลีก A','อันดับลีก B']],
+ ['previousRank',95,['อันดับฤดูกาลก่อน A','อันดับฤดูกาลก่อน B']],
+ ['teamRecord',95,['ชนะ A','แพ้ A','Win % A','ชนะ B','แพ้ B','Win % B']],
+ ['winnerPrices',90,['ราคา A','ราคา B']],
+ ['priceFreshness',90,['ราคา A ตรวจภายใน 1 ชม.','ราคา B ตรวจภายใน 1 ชม.']],
+ ['finalScore',100,['สกอร์']],
+ ['periodReconciliation',95,['คะแนนรายช่วงตรงกับผลจบ']],
+ ['periodFormat',95,['รูปแบบช่วงคะแนนที่ยืนยันแล้ว']]
+];
+function qualityTargets(columns){
+ return QUALITY_TARGETS.map(([group,targetPct,names])=>{
+  const fields=names.map(name=>{
+   const col=columns.find(c=>c.name===name);
+   if(!col)return {name,status:'not_measured',eligible:null,available:null,coveragePct:null,additionalCellsToTarget:null};
+   const needed=col.eligible?Math.ceil(col.eligible*targetPct/100):0;
+   return {name,eligible:col.eligible,available:col.available,coveragePct:col.coveragePct,
+    status:!col.eligible?'not_applicable':col.available>=needed?'met':'below_target',
+    additionalCellsToTarget:col.eligible?Math.max(0,needed-col.available):null};
+  });
+  const applicable=fields.filter(f=>f.eligible>0);
+  const status=applicable.some(f=>f.status==='below_target')?'below_target':
+   fields.some(f=>f.status==='not_measured')?'not_measured':applicable.length?'met':'not_applicable';
+  return {group,targetPct,status,fields,additionalCellsToTarget:applicable.length?applicable.reduce((n,f)=>n+f.additionalCellsToTarget,0):null};
+ });
+}
 function audit(board,day,now=Date.now(),formDoc=null){
  if(!validDate(day)||!Number.isFinite(now)||!board||board.sport!=='basketball'||board.date!==day||!Array.isArray(board.matches))throw Error('invalid board scope');
  const seen=new Set(),providers=new Map(),canonical=[];let boundForms=0;
@@ -83,7 +112,13 @@ function audit(board,day,now=Date.now(),formDoc=null){
  assert.equal(columnSummary.eligibleCells,columnSummary.availableCells+columnSummary.missingCells);
  assert.equal(leagueGaps.reduce((n,g)=>n+g.allColumnGapWeight,0),columnSummary.missingCells);
  const at=Date.parse(board.attemptedAt);
- return {status:'observed_board',date:day,checkedAt:new Date(now).toISOString(),boardAttemptedAt:Number.isFinite(at)&&at<=now?new Date(at).toISOString():null,rows:seen.size,formSidecar:formDoc?'observed':'missing',boundForms,columns,columnSummary,providers:groups,leagueGaps,scope:'stored_canonical_board_with_exact_bound_form_excludes_browser_overlays',worldwideCoveragePct:null,requestsAttempted:0};
+ const observedAt=Number.isFinite(at)&&at<=now?new Date(at).toISOString():null;
+ const ageMinutes=observedAt?Math.round((now-at)/6000)/10:null;
+ const quality=qualityTargets(columns);
+ const qualitySummary={mode:'advisory_only',boardAgeMinutes:ageMinutes,boardAgeState:ageMinutes===null?'unknown':now-at>3600000?'over_one_hour':'within_one_hour',groups:quality,
+  belowTargetGroups:quality.filter(g=>g.status==='below_target').map(g=>g.group),
+  unmeasuredGroups:quality.filter(g=>g.status==='not_measured').map(g=>g.group)};
+ return {status:'observed_board',date:day,checkedAt:new Date(now).toISOString(),boardAttemptedAt:Number.isFinite(at)&&at<=now?new Date(at).toISOString():null,rows:seen.size,formSidecar:formDoc?'observed':'missing',boundForms,columns,columnSummary,qualitySummary,providers:groups,leagueGaps,scope:'stored_canonical_board_with_exact_bound_form_excludes_browser_overlays',worldwideCoveragePct:null,requestsAttempted:0};
 }
 function read(day,now=Date.now()){
  if(!validDate(day))throw Error('invalid date');
@@ -124,6 +159,16 @@ function selfTest(){
  assert(split.leagueGaps.some(g=>g.allColumns.some(f=>f.name==='Q1')));
  const empty=audit({...board,matches:[]},date,now);
  assert.equal(empty.columnSummary.eligibleCells,0);assert.equal(empty.columnSummary.eligibleCellCoveragePct,null);
+ const targets=qualityTargets([{name:'ราคา A',eligible:115,available:45,coveragePct:39.13},{name:'ราคา B',eligible:115,available:104,coveragePct:90.43}]);
+ const prices=targets.find(g=>g.group==='winnerPrices');
+ assert.equal(prices.status,'below_target');assert.equal(prices.fields[0].additionalCellsToTarget,59);assert.equal(prices.fields[1].additionalCellsToTarget,0);
+ assert.equal(targets.find(g=>g.group==='priceFreshness').status,'not_measured');
+ assert.equal(qualityTargets([{name:'สกอร์',eligible:0,available:0,coveragePct:null}]).find(g=>g.group==='finalScore').status,'not_applicable');
+ assert.equal(report.qualitySummary.boardAgeState,'unknown');
+ assert.equal(audit({...board,attemptedAt:new Date(now-3600000).toISOString()},date,now).qualitySummary.boardAgeState,'within_one_hour');
+ assert.equal(audit({...board,attemptedAt:new Date(now-3600001).toISOString()},date,now).qualitySummary.boardAgeState,'over_one_hour');
+ assert.equal(audit({...board,attemptedAt:new Date(now+1).toISOString()},date,now).qualitySummary.boardAgeState,'unknown');
+ assert.equal(report.qualitySummary.mode,'advisory_only');
  assert.throws(()=>audit({...board,matches:[r,r]},date,now));assert.throws(()=>audit(board,'2026-12-07',now));assert.throws(()=>audit({...board,matches:[{...r,date:'2026-12-07'}]},date,now));
  console.log('PASS basketball stored column audit: provider totals, verified quarter/half eligibility, null scores, duplicates and no writes');
 }
