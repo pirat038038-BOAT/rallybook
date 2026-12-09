@@ -763,6 +763,23 @@ function footballProviderStandings(row,doc){
  if(!q||row.sourceConflicts||!Array.isArray(q.standings)||q.standings.length!==2)return row;
  const keys=['provider','sourceMatchId','aId','bId','a','b','start','competition'];
  if(q.binding?.length!==keys.length||!keys.every((k,i)=>(row[k]??null)===q.binding[i]))return row;
+ const recovered=doc?.rankRecovery?.[row.id];
+ if(recovered){
+  const before=[0,1].map(i=>Array.isArray(row.standings)&&row.standings.length===2&&row.standings[i]&&typeof row.standings[i]==='object'&&!Array.isArray(row.standings[i])?row.standings[i]:{});
+  const fields=['provider','source','scope','season','checkedAt'];
+  if(row.supplemental||row.kickoffConfirmed===false||recovered.basis!=='validated_missing_rank_only'||recovered.date!==row.date||
+     JSON.stringify(recovered.binding)!==JSON.stringify(q.binding)||JSON.stringify(recovered.before)!==JSON.stringify(before)||
+     !Array.isArray(recovered.ranks)||recovered.ranks.length!==2||!Array.isArray(recovered.evidence)||recovered.evidence.length!==2||
+     !recovered.ranks.some(v=>Number.isSafeInteger(v)&&v>0)||
+     !recovered.ranks.every((v,i)=>v===null||(Number.isSafeInteger(v)&&v>0&&before[i].rank==null&&q.standings[i]?.rank===v))||
+     !q.standings.every((t,i)=>t?.provider==='SportAPI.ai'&&t.source==='https://sportapi.ai/'&&fields.every(k=>t[k]===recovered.evidence[i]?.[k])))return row;
+  // Keep all existing cells; retain the previously available table fallback
+  // for absent fields only, with rank bound to the validated recovery.
+  return {...row,standings:q.standings.map((table,i)=>{
+   const st=before[i],rank=recovered.ranks[i];
+   return {...table,...st,rank:rank??st.rank};
+  })};
+ }
  return {...row,standings:q.standings.map((table,i)=>{
   const st=row.standings?.[i],overall=st?.views?.overall||{};
   return st?.rank>0&&Number.isInteger(st.points)&&['wins','draws','losses'].every(k=>Number.isInteger(overall[k]??st[k]))?st:table;
