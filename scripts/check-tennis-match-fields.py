@@ -1885,6 +1885,16 @@ with tempfile.TemporaryDirectory() as tmp:
             'providerEvidenceAudit':fields['provider_evidence_audit'](sample)}
     fields['save'](quality_path,report)
     assert candidate(path,sample['date'],quality_path)==(sample,'verified_mirror')
+    fingerprint=fields['daily_archive_fingerprint']
+    signed=dict(report,archiveFingerprint=fingerprint(sample))
+    assert fingerprint(dict(reversed(list(sample.items()))))==signed['archiveFingerprint']
+    fields['save'](quality_path,signed)
+    assert candidate(path,sample['date'],quality_path)==(sample,'verified_mirror')
+    changed_value=copy.deepcopy(sample);changed_value['matches'][0][8]=[1.9,2.1]
+    assert fields['daily_column_coverage'](changed_value)==report['dailyColumnCoverage']
+    fields['save'](plain,changed_value)
+    assert candidate(path,sample['date'],quality_path)==(None,'mirror_fingerprint_mismatch')
+    fields['save'](plain,sample);fields['save'](quality_path,report)
     assert not path.exists()
     changed=copy.deepcopy(sample);changed['updatedAt']='2026-12-03T11:00:00+07:00'
     fields['save'](plain,changed)

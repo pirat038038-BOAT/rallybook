@@ -2,6 +2,7 @@
 import collections
 import datetime as dt
 import gzip
+import hashlib
 import json
 import pathlib
 import re
@@ -2153,6 +2154,12 @@ def read_daily_recovery_archive(path,day):
     return doc,'ready'
 
 
+def daily_archive_fingerprint(doc):
+    """Stable content fingerprint, independent of JSON formatting and gzip encoding."""
+    raw=json.dumps(doc,sort_keys=True,ensure_ascii=False,separators=(',',':'),allow_nan=False).encode('utf-8')
+    return {'algorithm':'sha256-canonical-json-v1','digest':hashlib.sha256(raw).hexdigest()}
+
+
 def verified_plain_recovery_candidate(path,day,quality_path):
     """Use an existing same-day mirror only when retained report agrees."""
     doc,state=read_daily_recovery_archive(path.with_suffix(''),day)
@@ -2163,6 +2170,11 @@ def verified_plain_recovery_candidate(path,day,quality_path):
         return None,'mirror_report_unavailable'
     if not isinstance(report,dict) or report.get('date')!=day or report.get('snapshotUpdatedAt')!=doc['updatedAt']:
         return None,'mirror_snapshot_mismatch'
+    fingerprint=report.get('archiveFingerprint')
+    if fingerprint is not None:
+        try:actual=daily_archive_fingerprint(doc)
+        except (TypeError,ValueError,UnicodeError):return None,'mirror_fingerprint_invalid'
+        if fingerprint!=actual:return None,'mirror_fingerprint_mismatch'
     if report.get('dailyColumnCoverage')!=daily_column_coverage(doc):
         return None,'mirror_coverage_mismatch'
     # Independently compare retained canonical source IDs; coverage alone
@@ -2258,6 +2270,9 @@ def update(today, cache, daily=DAILY):
         report['doublesSourceReviewQueue']=doubles_source_review_queue(doc,catalogue,profile_catalog,ranking_names)
         report['profileIdentityHealth']=profile_identity_health(doc,profile_catalog,ranking_names)
         report['snapshotUpdatedAt']=doc.get('updatedAt')
+        try:report['archiveFingerprint']=daily_archive_fingerprint(doc)
+        except (TypeError,ValueError,UnicodeError):
+            report['archiveFingerprint']={'algorithm':'sha256-canonical-json-v1','state':'invalid_content'}
         report['untimedCatalogueReview']=untimed_catalogue_review(doc,catalogue,profile_catalog,ranking_names)
         report['catalogueIdentityAudit']=catalogue_identity_audit(doc,catalogue,profile_catalog,ranking_names)
         report['catalogueIdentityAudit']['batchValid']=catalogue_valid
