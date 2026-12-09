@@ -2067,3 +2067,31 @@ assert health(index,{'startedAt':'2026-12-09T12:20:00+07:00','status':'running'}
 assert health(index,dict(attempt,finishedAt='2026-12-09T13:00:00+07:00'),clock)['lastAttemptState']=='unknown'
 assert health(None,None,clock)['attentionRequired']
 print('PASS: fixture source freshness, failed/partial attempts, stale running state and invalid timestamps.')
+
+# Weekly ITF research tasks are generated from bound evidence, not guessed IDs.
+fixture=copy.deepcopy(reviewed_fixture)
+fixture['date']='2026-12-09'
+r=fixture['matches'][0]
+r[12]='2026-12-09';r[1]='08:00';r[15]='men';r[16]={}
+cat=dict(catalogue,checkedAt='2026-12-09T08:00:00+07:00',
+         sourceCatalog=[dict(entry,league='M15 San Diego',kickoffUtc='2026-12-09T01:00:00Z')])
+assert fields['apply_catalogue'](fixture,cat)==1
+queue=fields['weekly_itf_review_queue']
+before=copy.deepcopy(fixture)
+q=queue(fixture,[])
+assert q['affectedMatches']==1 and q['networkRequests']==0 and fixture==before
+g=q['groups'][0]
+assert g['weekStart']=='2026-12-07' and g['weekEnd']=='2026-12-13'
+assert g['title']=='M15 San Diego' and g['reason']=='no_reviewed_edition'
+assert g['missingFields']=={'prize':1,'surface':1,'venue':1,'hostCountry':1}
+fixture['matches'].append(copy.deepcopy(r))
+assert queue(fixture,[])['affectedMatches']==1
+fixture['matches'][1][8]=[9,9]
+assert queue(fixture,[])['affectedMatches']==0 and queue(fixture,[])['conflictingFixtureIds']==1
+fixture['matches']=[r]
+r[16]['catalogueTournament']['participants']=list(reversed(r[3:5]))
+assert queue(fixture,[])['affectedMatches']==0
+r[16]['catalogueTournament']['participants']=r[3:5]
+r[16]['catalogueTournamentConflict']={'reason':'test'}
+assert queue(fixture,[])['affectedMatches']==0
+print('PASS: automatic weekly ITF review queue, dated scope, no guessed facts, duplicate and identity guards.')

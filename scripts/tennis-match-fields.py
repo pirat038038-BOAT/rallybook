@@ -1105,6 +1105,45 @@ def reviewed_catalogue_metadata(doc,row,event,records):
             'basis':'Reviewed official tournament label/date crosswalk; match linkage from exact MoviOdds fixture proof, not an official draw verification.'}
 
 
+def weekly_itf_review_queue(doc,records):
+    """Create dated official-edition research tasks from already bound ITF fixtures."""
+    by_id=collections.defaultdict(list)
+    for row in doc.get('matches',[]):
+        if isinstance(row,list) and len(row)>=17 and isinstance(row[0],str) and re.fullmatch(r'te-\d+',row[0]):
+            by_id[row[0]].append(row)
+    groups={};conflicts=0
+    for mid,rows in sorted(by_id.items()):
+        row=rows[0]
+        if any(r!=row for r in rows):conflicts+=1;continue
+        proof=row[16] if isinstance(row[16],dict) else {}
+        p=proof.get('catalogueTournament')
+        event=doc.get('events',{}).get(row[2],{})
+        if not isinstance(p,dict) or proof.get('catalogueTournamentConflict') or event.get('eventIdentity')!='unlinked_source_group':continue
+        if p.get('matchId')!=mid or p.get('participants')!=row[3:5] or p.get('localDate')!=doc.get('date') or p.get('time')!=row[1] or p.get('discipline')!=row[10] or p.get('source')!='https://moviodds.com/odds?sport=tennis':continue
+        start=ODDS['instant'](p.get('kickoffUtc'))
+        if not start or start.astimezone(TZ).strftime('%Y-%m-%d %H:%M')!=str(doc.get('date'))+' '+str(row[1]):continue
+        if not ODDS['instant'](p.get('checkedAt')) or not isinstance(p.get('sourceMatchId'),str) or not p['sourceMatchId'].isdecimal():continue
+        title=p.get('title');level=p.get('level');gender=p.get('gender')
+        if not isinstance(title,str) or not re.fullmatch(r'[MW]\d{2} .{1,100}',title) or level!='ITF '+title.split()[0] or gender!=('men' if title[0]=='M' else 'women'):continue
+        if row[15] not in (None,'','unconfirmed',gender):continue
+        try:day=dt.date.fromisoformat(row[12]);local=dt.date.fromisoformat(doc['date'])
+        except (TypeError,ValueError):continue
+        monday=day-dt.timedelta(days=day.weekday());sunday=monday+dt.timedelta(days=6)
+        if not monday<=local<=sunday:continue
+        candidates=[r for r in records if all(r.get(k)==p.get(k) for k in ('title','level','gender')) and r['startDate']<=row[12]<=r['endDate'] and r['startDate']<=doc['date']<=r['endDate']]
+        facts=reviewed_catalogue_metadata(doc,row,event,records)
+        missing=[k for k in ('prize','surface','venue','hostCountry') if not facts.get(k)]
+        if not missing:continue
+        reason='no_reviewed_edition' if not candidates else 'ambiguous_reviewed_edition' if len(candidates)>1 else 'reviewed_evidence_incomplete' if facts else 'reviewed_evidence_conflict_or_invalid'
+        key=(monday.isoformat(),title,level,gender,reason)
+        g=groups.setdefault(key,{'weekStart':monday.isoformat(),'weekEnd':sunday.isoformat(),'title':title,'level':level,'gender':gender,'reason':reason,'matchIds':[],'missingFields':collections.Counter()})
+        g['matchIds'].append(mid);g['missingFields'].update(missing)
+    items=sorted(groups.values(),key=lambda g:(-len(g['matchIds']),g['weekStart'],g['title'],g['reason']))
+    for g in items:g['affectedMatches']=len(g['matchIds']);g['missingFields']=dict(g['missingFields'])
+    return {'groups':items,'affectedMatches':sum(g['affectedMatches'] for g in items),'conflictingFixtureIds':conflicts,'networkRequests':0,
+            'basis':'Automatic review queue from exact retained catalogue linkage, grouped by source week. No official ID or prize guessed; no official-site retrieval or publication performed.'}
+
+
 def apply_reviewed_metadata(doc,records):
     changed=0
     for row in doc['matches']:
@@ -2309,6 +2348,7 @@ def update(today, cache, daily=DAILY):
             if path.with_suffix('').exists():save(path.with_suffix(''),doc)
         report=quality(doc)
         report['providerEvidenceAudit']=provider_evidence_audit(doc,reviewed)
+        report['weeklyItfReviewQueue']=weekly_itf_review_queue(doc,reviewed)
         after_columns=daily_column_coverage(doc,include_eligible_ids=True)
         report['columnRecoveryAudit']=column_recovery_audit(before_columns,after_columns,counts)
         report['columnTargetAudit']=column_target_audit(after_columns)
