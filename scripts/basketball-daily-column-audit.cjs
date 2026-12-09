@@ -66,14 +66,24 @@ function audit(board,day,now=Date.now(),formDoc=null){
  const targets=['อันดับลีก A','อันดับลีก B','อันดับฤดูกาลก่อน A','อันดับฤดูกาลก่อน B','Win % A','Win % B','ราคา A','ราคา B','คะแนนรายช่วงตรงกับผลจบ'];
  const leagueGaps=[...leagues.values()].map(({identity,rows})=>{
   const [provider,country,competition,gender,discipline]=identity;
-  const columns=cols(rows).filter(f=>targets.includes(f.name));
-  return {provider,country,competition,gender,discipline,rows:rows.length,columns,gapWeight:columns.reduce((n,f)=>n+f.missing,0)};
+  const allColumns=cols(rows);
+  const columns=allColumns.filter(f=>targets.includes(f.name));
+  return {provider,country,competition,gender,discipline,rows:rows.length,columns,allColumns,gapWeight:columns.reduce((n,f)=>n+f.missing,0),allColumnGapWeight:allColumns.reduce((n,f)=>n+f.missing,0)};
  }).sort((a,b)=>b.gapWeight-a.gapWeight||b.rows-a.rows||JSON.stringify(a).localeCompare(JSON.stringify(b)));
  assert.equal(leagueGaps.reduce((n,g)=>n+g.rows,0),canonical.length);
  for(const col of columns.filter(c=>targets.includes(c.name)))for(const k of ['eligible','missing','available'])assert.equal(leagueGaps.reduce((n,g)=>n+(g.columns.find(f=>f.name===col.name)?.[k]||0),0),col[k]);
- for(const col of columns){for(const k of ['eligible','missing','available'])assert.equal(groups.reduce((n,g)=>n+(g.columns.find(f=>f.name===col.name)?.[k]||0),0),col[k]);}
+ for(const col of columns){for(const k of ['eligible','missing','available']){
+  assert.equal(groups.reduce((n,g)=>n+(g.columns.find(f=>f.name===col.name)?.[k]||0),0),col[k]);
+  assert.equal(leagueGaps.reduce((n,g)=>n+(g.allColumns.find(f=>f.name===col.name)?.[k]||0),0),col[k]);
+ }}
+ // Denominator is eligible cells in the stored board, not worldwide
+ // fixtures or a claim that unavailable provider columns can be recovered.
+ const columnSummary={eligibleCells:columns.reduce((n,f)=>n+f.eligible,0),availableCells:columns.reduce((n,f)=>n+f.available,0),missingCells:columns.reduce((n,f)=>n+f.missing,0),completeColumns:columns.filter(f=>f.eligible>0&&f.missing===0).length,partialColumns:columns.filter(f=>f.available>0&&f.missing>0).length,emptyColumns:columns.filter(f=>f.eligible>0&&f.available===0).length,notApplicableColumns:columns.filter(f=>f.eligible===0).length};
+ columnSummary.eligibleCellCoveragePct=columnSummary.eligibleCells?Math.round(10000*columnSummary.availableCells/columnSummary.eligibleCells)/100:null;
+ assert.equal(columnSummary.eligibleCells,columnSummary.availableCells+columnSummary.missingCells);
+ assert.equal(leagueGaps.reduce((n,g)=>n+g.allColumnGapWeight,0),columnSummary.missingCells);
  const at=Date.parse(board.attemptedAt);
- return {status:'observed_board',date:day,checkedAt:new Date(now).toISOString(),boardAttemptedAt:Number.isFinite(at)&&at<=now?new Date(at).toISOString():null,rows:seen.size,formSidecar:formDoc?'observed':'missing',boundForms,columns,providers:groups,leagueGaps,scope:'stored_canonical_board_with_exact_bound_form_excludes_browser_overlays',worldwideCoveragePct:null,requestsAttempted:0};
+ return {status:'observed_board',date:day,checkedAt:new Date(now).toISOString(),boardAttemptedAt:Number.isFinite(at)&&at<=now?new Date(at).toISOString():null,rows:seen.size,formSidecar:formDoc?'observed':'missing',boundForms,columns,columnSummary,providers:groups,leagueGaps,scope:'stored_canonical_board_with_exact_bound_form_excludes_browser_overlays',worldwideCoveragePct:null,requestsAttempted:0};
 }
 function read(day,now=Date.now()){
  if(!validDate(day))throw Error('invalid date');
@@ -107,6 +117,13 @@ function selfTest(){
  assert.equal(split.leagueGaps.reduce((n,g)=>n+g.rows,0),5);
  assert(split.leagueGaps.some(g=>g.provider==='ESPN'&&g.country==='US'&&g.gender==='men'&&g.rows===2));
  assert(split.leagueGaps.every((g,i)=>i===0||split.leagueGaps[i-1].gapWeight>=g.gapWeight));
+ assert(split.leagueGaps.every(g=>Array.isArray(g.allColumns)&&g.allColumnGapWeight>=g.gapWeight));
+ assert.equal(split.leagueGaps.reduce((n,g)=>n+g.allColumnGapWeight,0),split.columnSummary.missingCells);
+ assert.equal(split.columnSummary.eligibleCells,split.columnSummary.availableCells+split.columnSummary.missingCells);
+ for(const col of split.columns)for(const k of ['eligible','available','missing'])assert.equal(split.leagueGaps.reduce((n,g)=>n+(g.allColumns.find(f=>f.name===col.name)?.[k]||0),0),col[k]);
+ assert(split.leagueGaps.some(g=>g.allColumns.some(f=>f.name==='Q1')));
+ const empty=audit({...board,matches:[]},date,now);
+ assert.equal(empty.columnSummary.eligibleCells,0);assert.equal(empty.columnSummary.eligibleCellCoveragePct,null);
  assert.throws(()=>audit({...board,matches:[r,r]},date,now));assert.throws(()=>audit(board,'2026-12-07',now));assert.throws(()=>audit({...board,matches:[{...r,date:'2026-12-07'}]},date,now));
  console.log('PASS basketball stored column audit: provider totals, verified quarter/half eligibility, null scores, duplicates and no writes');
 }
