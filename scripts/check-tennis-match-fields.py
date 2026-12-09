@@ -290,6 +290,28 @@ reviewed_fixture['matches'][0][16]['matchFields']={'surface':'CLAY'}
 assert fields['apply_reviewed_metadata'](reviewed_fixture,reviewed)==1
 assert 'catalogueMetadata' not in reviewed_fixture['matches'][0][16]
 print('Passed reviewed date-bound official prize/court crosswalk, conflicts and no official draw inference.')
+# A reviewed prize can be retained without a published court or venue.
+partial_review=[{k:v for k,v in item.items() if k not in ('surface','venue')} for item in reviewed]
+reviewed_fixture['matches'][0][16].pop('matchFields',None)
+assert fields['apply_reviewed_metadata'](reviewed_fixture,partial_review)==1
+partial_meta=reviewed_fixture['matches'][0][16]['catalogueMetadata']
+assert partial_meta['prize']==15000 and partial_meta['prizeSource']==partial_meta['source']
+assert 'surface' not in partial_meta and 'venue' not in partial_meta
+assert 'surfaceSource' not in partial_meta and 'venueSource' not in partial_meta
+assert fields['apply_reviewed_metadata'](reviewed_fixture,partial_review)==0
+metrics=fields['quality'](reviewed_fixture)['metrics']
+assert metrics['prize']['known']==1 and metrics['surface']['known']==0 and metrics['venue']['known']==0
+audit=fields['provider_evidence_audit'](reviewed_fixture,partial_review)['providers']['ITF reviewed crosswalk']
+assert audit['boundMetadata']['known']==1 and audit['prize']['known']==1
+assert audit['surface']['known']==0 and audit['venue']['known']==0
+reviewed_fixture['matches'][0][16]['matchFields']={'surface':'CLAY'}
+assert fields['apply_reviewed_metadata'](reviewed_fixture,partial_review)==0
+assert fields['quality'](reviewed_fixture)['metrics']['both']['known']==1
+bad=[dict(item,surface='UNKNOWN') for item in partial_review]
+assert fields['apply_reviewed_metadata'](reviewed_fixture,bad)==1
+assert 'catalogueMetadata' not in reviewed_fixture['matches'][0][16]
+print('PASS: reviewed prize-only coverage, independent source fields, absent court and invalid court guards.')
+
 
 # Six additional ITF fact sheets for the same week, with explicit source IDs.
 expected={'M15 Sharm El Sheikh':(15000,'HARD'),'M15 Islamabad':(15000,'HARD'),'M15 Monastir':(15000,'HARD'),'M15 Madrid':(15000,'CLAY'),'M25 Barueri':(30000,'HARD'),'M15 Lima':(15000,'CLAY'),
