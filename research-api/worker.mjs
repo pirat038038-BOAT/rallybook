@@ -1,3 +1,4 @@
+import {consoleHTML,consoleJS} from './console.mjs';
 // Independent research-only API prototype. Not mounted in the existing public website.
 // Single-owner bearer authentication; never embed the token in static HTML.
 // D1 binding RESEARCH_DB and secret RESEARCH_API_TOKEN required.
@@ -81,4 +82,20 @@ async function handleResearchRequest(req,env,readBody=readBoundedBody){
   return reply(expected===0?201:200,{revision:expected+1,updatedAt:stamp});
  }catch{return reply(503,{error:'STORAGE_UNAVAILABLE'})}
 }
-export default {fetch(request,env){return handleResearchRequest(request,env)}};
+
+function serveResearchConsole(req,env){
+ const url=new URL(req.url),path=url.pathname;
+ if(!['/research-workspace','/research-workspace/client.js'].includes(path))return null;
+ if(env.RESEARCH_CONSOLE_ENABLED!=='1')return reply(404,{error:'NOT_FOUND'});
+ if(url.protocol!=='https:')return reply(403,{error:'HTTPS_REQUIRED'});
+ if(req.method!=='GET'&&req.method!=='HEAD')return reply(405,{error:'METHOD_NOT_ALLOWED'},{Allow:'GET, HEAD'});
+ const script=path.endsWith('/client.js'),body=script?consoleJS:consoleHTML;
+ return new Response(req.method==='HEAD'?null:body,{status:200,headers:{
+ 'Content-Type':script?'application/javascript; charset=utf-8':'text/html; charset=utf-8',
+ 'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
+ 'Content-Security-Policy':"default-src 'none'; script-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+ 'X-Frame-Options':'DENY','Permissions-Policy':'camera=(), microphone=(), geolocation=()'
+ }});
+}
+export default {fetch(request,env){return serveResearchConsole(request,env)||handleResearchRequest(request,env)}};
+
