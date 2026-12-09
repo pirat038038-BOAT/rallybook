@@ -136,6 +136,9 @@ guarded_run([sys.executable,'scripts/refresh-market-odds.py','--hourly','--limit
 try:guarded_run([sys.executable,'scripts/refresh-historical-rankings.py','--current-week-only'],cwd=ROOT,check=True,timeout=100)
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:print('Optional tennis current-week ranking recovery failed safely:',type(e).__name__,flush=True)
 guarded_run([sys.executable,'scripts/tennis-match-fields.py'],cwd=ROOT,check=True,timeout=120)
+# ATP probe is audit-only and cannot overwrite verified career highs.
+try:guarded_run([sys.executable,'scripts/refresh-atp-career-probe.py'],cwd=ROOT,check=True,timeout=20)
+except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:print('Optional ATP overview probe incomplete:',type(e).__name__,flush=True)
 # Small resumable career-high pass; the source's existing market cooldown is respected.
 try:guarded_run([sys.executable,'scripts/refresh-explorer-career-high.py'],cwd=ROOT,check=True,timeout=55)
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:print('Optional TennisExplorer career-high enrichment incomplete:',type(e).__name__,flush=True)

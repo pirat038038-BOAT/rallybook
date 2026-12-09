@@ -196,3 +196,78 @@ for row in actual_coverage.values():
   assert row[k+'Rank']+row[k+'ArchiveRankOnly']+row[k+'MissingRank']==row['eligibleProfiles']
   assert row[k+'OfficialDate']+row[k+'ArchiveDateOnly']+row[k+'ArchiveRankOnly']+row[k+'MissingDate']==row['eligibleProfiles']
 print('CAREER_HIGH_REAL_ARCHIVE_AUDIT '+json.dumps({'archiveProfiles':len(actual_archive),'byTour':actual_coverage},sort_keys=True),flush=True)
+
+# ATP rank-one milestones are strictly URL/name/tour bound, and counted once.
+seeds=E['atp_seed_records'](actual_roster,dt.date(2026,12,9))
+assert len(seeds)>=3
+assert all(r['provider']=='ATP' and r['tour']=='men' for r in seeds.values())
+assert all(v['rank']==1 and v['source'].startswith('https://www.atptour.com/') for r in seeds.values() for v in r['records'].values())
+assert not E['atp_seed_records']({url:(p,'women')},dt.date(2026,12,9))
+assert not E['atp_seed_records']({url:({'name':'Wrong Player'},'men')},dt.date(2026,12,9))
+assert not E['atp_seed_records']({url:(p,'men')},dt.date(2026,6,7))
+audit=E['combined_coverage'](actual_roster,actual.get('explorerPlayers',{}),actual.get('players',{}),dt.date(2026,12,9),actual_archive,seeds)
+assert audit['men']['singlesOfficialDate']>=3
+print('ATP_OFFICIAL_SEED_AUDIT '+json.dumps({'profiles':len(seeds),'byTour':audit},sort_keys=True))
+
+# Reviewed ATP evidence: exact URL, independently matching birth date, explicit discipline.
+with tempfile.TemporaryDirectory() as temp:
+ path=pathlib.Path(temp)/'atp.json'
+ row={'name':p['name'],'explorerUrl':url,'birthDate':p['birthDate'],'discipline':'singles','rank':194,'date':'2011-12-05','reviewedAt':'2026-12-09','source':'https://www.atptour.com/en/players/harri-heliovaara/h808/overview','basis':'explicit ATP career high and first attainment'}
+ path.write_text(json.dumps([row]))
+ assert E['import_atp_evidence']({url:(p,'men')},path,today,{})=={}
+ imported=E['import_atp_evidence']({url:(p,'men')},path,today,{url:result})
+ assert imported[url]['records']['singles']['rank']==194
+ path.write_text(json.dumps([row,{**row,'date':'2011-12-12'}]))
+ assert E['import_atp_evidence']({url:(p,'men')},path,today,{url:result})=={}
+ path.write_text(json.dumps([{**row,'birthDate':'1990-01-01'},{**row,'source':'https://untrusted.example/atp'}]))
+ assert E['import_atp_evidence']({url:(p,'men')},path,today,{url:result})=={}
+actual_import=E['import_atp_evidence'](actual_roster,E['ROOT']/'data/atp-career-high-evidence.json',today,actual.get('explorerPlayers',{}))
+assert len(actual_import)>=1
+print('ATP_REVIEWED_IMPORT_AUDIT '+json.dumps({'profiles':len(actual_import),'fields':sum(len(v['records']) for v in actual_import.values())}))
+
+# Keep review-pending and conflicting evidence visible, never count it as published.
+with tempfile.TemporaryDirectory() as temp:
+ path=pathlib.Path(temp)/'atp.json'
+ path.write_text(json.dumps([row]))
+ pending={}
+ assert E['import_atp_evidence']({url:(p,'men')},path,today,{},pending)=={}
+ assert pending['outcomes']=={'awaiting_profile_corroboration':1}
+ assert pending['acceptedFields']==0
+ conflicting={**result,'records':{'singles':{'rank':193}}}
+ audit={}
+ assert E['import_atp_evidence']({url:(p,'men')},path,today,{url:conflicting},audit)=={}
+ assert audit['outcomes']=={'rank_conflict':1}
+ audit={}
+ assert E['import_atp_evidence']({url:(p,'men')},path,today,{url:result},audit)[url]['records']['singles']['rank']==194
+ assert audit['acceptedFields']==1
+atp_audit={}
+actual_import=E['import_atp_evidence'](actual_roster,E['ROOT']/'data/atp-career-high-evidence.json',today,actual.get('explorerPlayers',{}),atp_audit)
+assert atp_audit['inputRows']==5
+assert atp_audit['acceptedFields']>=1
+print('ATP_EVIDENCE_REVIEW_AUDIT '+json.dumps(atp_audit,sort_keys=True))
+
+# ATP explicit overview parser: matching heading and DOB, unique career rank/date.
+fixture_html='<html><h1>Harri Heliovaara</h1><div>Singles Doubles</div><div>194 Career High Rank (2011.12.05)</div><div>Age 37 (1989/06/04)</div></html>'
+assert E['parse_atp_overview'](fixture_html,p)=={'rank':194,'date':'2011-12-05'}
+for bad in [fixture_html.replace('Harri Heliovaara','Wrong Player'),fixture_html.replace('1989/06/04','1990/06/04'),fixture_html.replace('Singles Doubles','Doubles'),fixture_html.replace('</html>','<div>1 Career High Rank (2026.01.01)</div></html>')]:
+ try:E['parse_atp_overview'](bad,p);raise AssertionError('Invalid ATP overview accepted')
+ except ValueError:pass
+print('ATP explicit overview parser: identity, birth date and unique discipline statement passed')
+
+# Pending ATP evidence gets one existing slot, not additional requests.
+with tempfile.TemporaryDirectory() as temp:
+ evidence=pathlib.Path(temp)/'pending.json'
+ sample_pending={'name':p['name'],'birthDate':p['birthDate'],'explorerUrl':url,'discipline':'singles','rank':194,'date':'2011-12-05'}
+ evidence.write_text(json.dumps([sample_pending]))
+ assert E['atp_pending_urls']({url:(p,'men')},{url:{}},evidence,today)=={url}
+ assert E['atp_pending_urls']({url:(p,'men')},{url:result['records']},evidence,today)==set()
+ assert E['atp_pending_urls']({url:({**p,'birthDate':'1990-01-01'},'men')},{url:{}},evidence,today)==set()
+all_candidates={**many,url:(p,'men')}
+all_verified={u:{} for u in all_candidates}
+priority_jobs=E['select_jobs'](all_candidates,all_verified,{},{},10**9,pending={url})
+assert len(priority_jobs)==8 and priority_jobs[0][0]==url
+assert len({j[0] for j in priority_jobs})==8
+assert all(any(j[2]==group for j in priority_jobs) for group in ('men','women',None))
+deferred=E['select_jobs'](all_candidates,all_verified,{url:10**9-100},{},10**9,pending={url})
+assert len(deferred)==8 and url not in {j[0] for j in deferred}
+print('ATP corroboration slot: identity bound, no duplicate, balanced queue, cooldown and unchanged cap passed')

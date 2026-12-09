@@ -177,9 +177,102 @@ def valid_date(value,today):
     try:return dt.date.fromisoformat(value)<=today
     except ValueError:return False
 
-def combined_coverage(candidates,explorer,official,today,archive=None):
+# Explicit rank-one milestones from ATP official publications reviewed 2026-12-09.
+# Rank one cannot be surpassed; dates here refer to the first attainment.
+ATP_SEEDS=[
+ ('https://www.tennisexplorer.com/player/alcaraz-5ab70/','Carlos Alcaraz','singles','2022-09-12','https://www.atptour.com/en/news/alcaraz-number-one-club-rise'),
+ ('https://www.tennisexplorer.com/player/sinner-8b8e8/','Jannik Sinner','singles','2024-06-10','https://www.atptour.com/en/news/jannik-sinner-world-no-1-press-release'),
+ ('https://www.tennisexplorer.com/player/djokovic/','Novak Djokovic','singles','2011-07-04','https://www.atptour.com/en/news/djokovic-number-one-profile'),
+ ('https://www.tennisexplorer.com/player/heliovaara/','Harri Heliovaara','doubles','2026-06-08','https://www.atptour.com/en/news/heliovaara-patten-doubles-world-no-1-2026'),
+ ('https://www.tennisexplorer.com/player/patten-204b5/','Henry Patten','doubles','2026-06-08','https://www.atptour.com/en/news/heliovaara-patten-doubles-world-no-1-2026'),
+]
+
+def atp_seed_records(candidates,today):
+    output={}
+    for url,name,kind,day,source in ATP_SEEDS:
+        if url not in candidates or not valid_date(day,today):continue
+        p,tour=candidates[url]
+        if tour!='men' or name_key(p.get('name',''))!=name_key(name):continue
+        entry=output.setdefault(url,{'provider':'ATP','source':url,'name':p['name'],'tour':'men','birthDate':p.get('birthDate'),'checkedAt':'2026-12-09','records':{}})
+        entry['records'][kind]={'rank':1,'date':day,'source':source,'dateBasis':'ATP official first world No. 1 date'}
+    return output
+
+def parse_atp_overview(body,player):
+    """Read an explicit singles career-high statement and independently verify DOB/name.
+    Ambiguous discipline blocks are rejected; doubles requires a separate verified source.
+    """
+    doc=html.fromstring(body)
+    for node in doc.xpath('//script|//style|//noscript'):node.drop_tree()
+    text=' '.join(' '.join(doc.itertext()).split())
+    wanted=name_key(player.get('name',''))
+    names=[name_key(x.text_content()) for x in doc.xpath('//h1|//h2|//title')]
+    # The page title may carry the ATP suffix, so only an exact heading qualifies.
+    if not wanted or wanted not in names:raise ValueError('ATP name mismatch')
+    birth=player.get('birthDate')
+    if not birth or not re.search(r'\b'+re.escape(birth.replace('-','/'))+r'\b',text):raise ValueError('ATP birth date mismatch')
+    blocks=re.findall(r'\b(\d+)\s+Career High Rank\s*\((\d{4}\.\d{2}\.\d{2})\)',text,re.I)
+    # Require a unique rank/date pair and the default Singles/Doubles selector.
+    if not re.search(r'\bSingles\s+Doubles\b',text,re.I) or len(set(blocks))!=1:raise ValueError('ATP ambiguous career high')
+    rank,day=next(iter(set(blocks)));rank=int(rank);day=day.replace('.','-')
+    if not 1<=rank<=100000 or not valid_date(day,dt.date.today()) or day<birth:raise ValueError('ATP invalid rank/date')
+    return {'rank':rank,'date':day}
+
+def import_atp_evidence(candidates,filename,today,explorer,audit=None):
+    """Import reviewed ATP records; non-No.1 evidence needs current profile corroboration."""
+    counts={}
+    def note(reason):
+        counts[reason]=counts.get(reason,0)+1
+    if audit is not None:audit.update({'outcomes':counts})
+    if not filename.exists():return {}
+    try:rows=json.loads(filename.read_text())
+    except (OSError,ValueError):
+        note('invalid_file');return {}
+    if not isinstance(rows,list):
+        note('invalid_file');return {}
+    output={};conflicts=set()
+    for item in rows:
+        if not isinstance(item,dict):note('invalid_record');continue
+        url=url_key(item.get('explorerUrl'))
+        if url not in candidates:note('not_in_roster');continue
+        p,tour=candidates[url]
+        if tour!='men' or not p.get('birthDate') or p['birthDate']!=item.get('birthDate') or not name_key(p.get('name','')) or name_key(p['name'])!=name_key(item.get('name','')):
+            note('identity_mismatch');continue
+        kind=item.get('discipline');rank=item.get('rank');day=item.get('date');source=item.get('source')
+        reviewed=item.get('reviewedAt')
+        if kind not in ('singles','doubles') or type(rank) is not int or not 1<=rank<=100000 or not valid_date(day,today) or not valid_date(reviewed,today) or day>reviewed or day<p['birthDate']:
+            note('invalid_rank_or_date');continue
+        if not isinstance(source,str) or not re.fullmatch(r'https://www\.atptour\.com/en/(?:news/[a-z0-9-]+|players/[a-z0-9-]+/[a-z0-9]+/(?:overview|rankings-history))',source,re.I):
+            note('invalid_source');continue
+        if item.get('basis')!='explicit ATP career high and first attainment':
+            note('invalid_basis');continue
+        current=validated_record(explorer.get(url),p,tour,url).get(kind,{})
+        if rank!=1 and not current:
+            note('awaiting_profile_corroboration');continue
+        if rank!=1 and current.get('rank')!=rank:
+            note('rank_conflict');continue
+        record={'rank':rank,'date':day,'source':source,'dateBasis':'reviewed explicit ATP career high and first attainment'}
+        entry=output.setdefault(url,{'provider':'ATP','source':url,'name':p['name'],'tour':'men','birthDate':p['birthDate'],'checkedAt':reviewed,'records':{}})
+        prior=entry['records'].get(kind)
+        if prior and (prior['rank'],prior['date'])!=(rank,day):
+            conflicts.add((url,kind));note('duplicate_conflict')
+        else:entry['records'][kind]=record;note('eligible_evidence')
+    for url,kind in conflicts:output[url]['records'].pop(kind,None)
+    result={url:r for url,r in output.items() if r['records']}
+    if audit is not None:audit.update({'inputRows':len(rows),'acceptedProfiles':len(result),'acceptedFields':sum(len(r['records']) for r in result.values())})
+    return result
+
+def merge_atp_evidence(seeds,imported):
+    """Never replace a reviewed seed with a conflicting imported value."""
+    for url,entry in imported.items():
+        if url not in seeds:seeds[url]=entry;continue
+        for kind,r in entry['records'].items():
+            seeds[url]['records'].setdefault(kind,r)
+    return seeds
+
+def combined_coverage(candidates,explorer,official,today,archive=None,atp=None):
     """Count distinct roster players; first dates and archived observations stay separate."""
     archive=archive or {}
+    atp=atp or {}
     official_by_url={}
     for key,record in official.items():
         if not isinstance(record,dict) or record.get('provider')!='WTA':continue
@@ -194,6 +287,8 @@ def combined_coverage(candidates,explorer,official,today,archive=None):
     for url,(p,tour) in candidates.items():
         e=validated_record(explorer.get(url),p,tour,url)
         o=official_by_url.get(url,{}).get('records',{})
+        a=atp.get(url,{})
+        if tour=='men' and a.get('source')==url and a.get('provider')=='ATP' and a.get('tour')=='men' and name_key(a.get('name',''))==name_key(p.get('name','')) and (not p.get('birthDate') or p['birthDate']==a.get('birthDate')):o=a.get('records',{})
         if not isinstance(o,dict):o={}
         historical=archive.get(url,{})
         if not isinstance(historical,dict) or historical.get('source')!=url or historical.get('tour') not in ('men','women') or (tour and historical['tour']!=tour) or name_key(historical.get('name',''))!=name_key(p.get('name','')) or (e and historical['tour']!=explorer[url]['tour']):historical={}
@@ -255,10 +350,29 @@ def save(data):
     tmp.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':')))
     tmp.replace(OUT)
 
-def select_jobs(candidates,verified,attempts,outcomes,now,limit=8):
+def atp_pending_urls(candidates,verified,filename,today):
+    """Select roster-bound non-No.1 ATP evidence still awaiting corroboration."""
+    try:rows=json.loads(filename.read_text())
+    except (OSError,ValueError):return set()
+    if not isinstance(rows,list):return set()
+    pending=set()
+    for row in rows:
+        if not isinstance(row,dict):continue
+        url=url_key(row.get('explorerUrl'))
+        if url not in candidates:continue
+        p,tour=candidates[url]
+        kind=row.get('discipline');rank=row.get('rank')
+        if tour!='men' or not p.get('birthDate') or p['birthDate']!=row.get('birthDate') or not name_key(p.get('name','')) or name_key(p['name'])!=name_key(row.get('name','')):continue
+        if kind not in ('singles','doubles') or type(rank) is not int or not 2<=rank<=100000 or not valid_date(row.get('date'),today):continue
+        if not verified.get(url,{}).get(kind):pending.add(url)
+    return pending
+
+def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None):
     """Prefer first attempts, then retry due gaps; balance new male/female/archive queues."""
     groups={}
     retry=[]
+    priority_jobs=[]
+    pending=pending or set()
     for url,(p,tour) in candidates.items():
         reason=outcomes.get(url,{}).get('reason')
         delay=7*86400 if len(verified[url])==2 else 86400
@@ -266,6 +380,7 @@ def select_jobs(candidates,verified,attempts,outcomes,now,limit=8):
             delay=max(delay,7*86400)
         if url in attempts and now-attempts[url]<delay:continue
         job=(url,p,tour)
+        if url in pending:priority_jobs.append(job)
         if url not in attempts:groups.setdefault(tour or 'unconfirmed',[]).append(job)
         else:retry.append(job)
     def priority(job):
@@ -279,6 +394,12 @@ def select_jobs(candidates,verified,attempts,outcomes,now,limit=8):
     offset=len(attempts)%len(order)
     order=order[offset:]+order[:offset]
     selected=[]
+    # Reserve at most one existing slot for corroboration, never increase the cap.
+    if priority_jobs and limit>=4:
+        job=min(priority_jobs,key=lambda j:(attempts.get(j[0],0),priority(j)))
+        selected.append(job)
+        if job[0] in attempts:retry.remove(job)
+        else:queues[job[2] or 'unconfirmed'].remove(job)
     while len(selected)<limit and any(queues.values()):
         for group in order:
             if queues.get(group) and len(selected)<limit:selected.append(queues[group].popleft())
@@ -302,7 +423,8 @@ def main():
     outcomes=data.setdefault('explorerAttemptOutcomes',{})
     candidates=roster()
     verified={u:validated_record(records.get(u),p,t,u) for u,(p,t) in candidates.items()}
-    jobs=select_jobs(candidates,verified,attempts,outcomes,now)
+    pending=atp_pending_urls(candidates,verified,ROOT/'data/atp-career-high-evidence.json',dt.datetime.now(dt.timezone.utc).date())
+    jobs=select_jobs(candidates,verified,attempts,outcomes,now,pending=pending)
     start=time.monotonic();success=0;failures=0
     for url,p,tour in ([] if paused else jobs[:8]):
         if time.monotonic()-start>35:break
@@ -336,6 +458,10 @@ def main():
             outcomes[url]={'reason':attempt_reason(e),'attemptedAt':attempts[url]}
         save(data)
     today=dt.datetime.now(dt.timezone.utc).date()
+    atp_audit={}
+    atp=merge_atp_evidence(atp_seed_records(candidates,today),import_atp_evidence(candidates,ROOT/'data/atp-career-high-evidence.json',today,records,atp_audit))
+    data['atpEvidenceAudit']=atp_audit
+    data['atpPlayers']=atp
     archive=archive_best_ranks(candidates,D/'daily/rankings',today)
     data['archiveBestPlayers']=archive
     data['archiveBestCoverage']={'profiles':len(archive),'singles':sum('singles' in p['records'] for p in archive.values()),'doubles':sum('doubles' in p['records'] for p in archive.values()),'scope':'best observed rank in retained complete ranking publications; not all-time career high'}
@@ -343,7 +469,7 @@ def main():
     coverage=coverage_report(candidates,records,attempts)
     data['explorerCoverage']={'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'scope':'exact URL-bound current and historical local roster; rank fields only; unknown or never ranked not counted','byTour':coverage,'archiveObservedDateFields':observed,'sourcePaused':paused}
     data['explorerAttemptCoverage']={'scope':'latest attempt only; prior verified ranks retained independently; legacy attempts have no recorded reason','byTour':summarize_attempts(candidates,attempts,outcomes),'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat()}
-    data['combinedCoverage']={'scope':'verified exact roster identities; WTA official dates and archive-only observations counted separately','byTour':combined_coverage(candidates,records,data.get('players',{}),today,archive),'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat()}
+    data['combinedCoverage']={'scope':'verified exact roster identities; WTA/ATP official dates and archive-only observations counted separately','byTour':combined_coverage(candidates,records,data.get('players',{}),today,archive,atp),'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat()}
     save(data)
     print(json.dumps({'source':'TennisExplorer','successful':success,'failed':failures,'retained':len(records),'datesInferred':0,'archiveObservedDateFields':observed,'sourcePaused':paused,'coverage':coverage}))
 

@@ -9,7 +9,10 @@ function movementHTML(p){const m=p.movement||{};if(m.kind==='up'||m.kind==='down
 function cell(p,key){if(key==='rank')return (p.rank!=null?'#'+p.rank:p.rankUnknown?'ยังไม่ยืนยันอันดับ':'ไม่มีในประกาศนี้')+(p.rankDate?'<small>'+(p.rankSource?'<a href="'+esc(p.rankSource)+'" target="_blank" rel="noopener">':'')+'ประกาศ '+esc(p.rankDate)+(p.rankSource?'</a>':'')+'</small>':'');if(key==='movement')return movementHTML(p);if(key==='name')return '<img src="'+esc(p.photo||'portraits/unknown.svg')+'" alt="'+esc(p.photo?'รูป '+p.name:'ยังไม่มีรูปถ่ายที่ยืนยันของ '+p.name)+'" title="'+esc(p.photo?p.name:'ยังไม่มีรูปถ่ายที่ยืนยัน')+'" loading="lazy">'+'<a href="player.html?'+new URLSearchParams({tour:p.tour,player:p.id})+'"><b>'+esc(p.name)+'</b></a>';if(key==='hand')return hand(p.hand);const v=value(p,key);if(v==null||v==='')return unknown;return esc(numeric(v)?v.toLocaleString('en-US',{maximumFractionDigits:1}):v)+(key==='winRate'?'%':'')+(key==='averageOpponentRank'?' ('+esc(p.stats?.rankedOpponentMatches??0)+')':'')}
 function careerHighBio(data,p,tour){
  const url=String(p.url||'').split('?')[0].replace(/\/?$/,'/');
- const official=data?.players?.[tour+':'+p.nativeId];
+ const atp=data?.atpPlayers?.[url];
+ const atpKey=x=>String(x||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().match(/[\p{L}\p{N}]+/gu)?.sort().join(' ')||'';
+ const atpVerified=tour==='men'&&atp?.provider==='ATP'&&atp.source===url&&atp.tour==='men'&&atpKey(p.name)&&atpKey(p.name)===atpKey(atp.name)&&(!p.birthDate||p.birthDate===atp.birthDate);
+ const official=atpVerified?atp:data?.players?.[tour+':'+p.nativeId];
  const candidate=data?.explorerPlayers?.[url];
  const explorer=candidate?.source===url&&['men','women'].includes(candidate.tour)&&(!tour||candidate.tour===tour)&&(!p.birthDate||p.birthDate===candidate.birthDate)?candidate:null;
  const result=[];
