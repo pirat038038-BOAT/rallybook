@@ -8,6 +8,7 @@ preview_urls = false
 [vars]
 RESEARCH_API_ENABLED = "0"
 RESEARCH_CONSOLE_ENABLED = "0"
+RESEARCH_BACKUP_ENABLED = "0"
 
 [[d1_databases]]
 binding = "RESEARCH_DB"
@@ -15,3 +16,12 @@ database_name = "rallybook-research-workspace"
 database_id = "REPLACE_WITH_DEDICATED_RESEARCH_D1_ID"
 
 # No routes, public endpoints, secrets or automated deployment are configured here.
+
+# Optional separate private R2 bucket and daily cron (disabled template only).
+# Provision a research-only bucket; do not enable public access.
+# [[r2_buckets]]
+# binding = "RESEARCH_BACKUP_BUCKET"
+# bucket_name = "rallybook-research-backups"
+# [triggers]
+# crons = ["15 20 * * *"]
+# 20:15 UTC = 03:15 following day in Thailand.
