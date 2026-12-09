@@ -127,6 +127,50 @@ def football_market_quotes(rows, records, now, audit=None):
     return dict(changed)
 
 
+def basketball_historical_winners(doc,archive,day,now):
+    """Fill only entirely blank prices on completed canonical fixtures.
+    Last verified pre-match observation, NOT a closing or live price."""
+    result={'eligibleBlankRows':0,'candidateMatches':0,'updated':0}
+    if not isinstance(doc,dict) or doc.get('sport')!='basketball' or doc.get('date')!=day or not isinstance(doc.get('matches'),list):return result
+    if not isinstance(archive,dict) or archive.get('sport')!='basketball' or archive.get('date')!=day or not isinstance(archive.get('records'),list):return result
+    rows=doc['matches']
+    if any(not isinstance(r,dict) or not isinstance(r.get('id'),str) or not r['id'] for r in rows):return result
+    ids=collections.Counter(r['id'] for r in rows)
+    fixtures={}
+    for r in rows:
+        kick=R['instant'](r.get('start'))
+        if ids[r['id']]!=1 or r.get('date')!=day or r.get('status')!='completed' or r.get('sourceConflicts') or r.get('supplemental') or r.get('kickoffConfirmed') is False or r.get('discipline')=='ebasketball':continue
+        if not kick or kick>=now or kick.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()!=day or not r.get('a') or not r.get('b') or r['a']==r['b']:continue
+        if r.get('prices') not in (None,[],[None,None]) or r.get('priceInfo'):continue
+        fixtures[r['id']]=(r,kick)
+    result['eligibleBlankRows']=len(fixtures)
+    allowed={'MoviOdds':('https://moviodds.com/odds?sport=basketball','market_polled_at'),'API-Basketball':('https://api-sports.io/sports/basketball','provider_snapshot_update')}
+    groups={}
+    for q in archive['records']:
+        if not isinstance(q,dict) or not isinstance(q.get('matchId'),str) or q['matchId'] not in fixtures:continue
+        r,kick=fixtures[q['matchId']]
+        provider=q.get('provider');sid=q.get('sourceMatchId');book=R['named_book'](q);t=R['instant'](q.get('checkedAt'))
+        if not isinstance(provider,str) or allowed.get(provider)!=(q.get('source'),q.get('observationBasis')) or not isinstance(sid,str) or not sid.strip() or (provider=='API-Basketball' and not sid.isdecimal()):continue
+        if (q.get('a'),q.get('b'))!=(r['a'],r['b']) or q.get('market')!='moneyline' or q.get('period')!='match' or q.get('unit')!='winner' or q.get('line') not in (None,'') or q.get('selection') not in ('A','B') or not valid_price(q.get('price')):continue
+        if not t or t>=kick or t>now or not book or q.get('identityVerified') is False or q.get('inPlay') is True or q.get('phase') not in ('source_display','prematch','pre_match') or q.get('stage') not in (None,'','prematch','pre_match') or R['conflicting_phase'](q):continue
+        key=(q['matchId'],t,provider,book,sid)
+        groups.setdefault(key,{}).setdefault(q['selection'],set()).add(q['price'])
+    candidates={}
+    for (mid,t,provider,book,sid),legs in groups.items():
+        if set(legs)!={'A','B'} or any(len(v)!=1 for v in legs.values()):continue
+        rank=(t,provider,book)
+        old=candidates.get(mid)
+        if old is None or rank>old[0]:candidates[mid]=(rank,[])
+        if candidates[mid][0]==rank:candidates[mid][1].append((sid,legs))
+    for mid,((t,provider,book),options) in candidates.items():
+        if len(options)!=1:continue
+        sid,legs=options[0];r,_=fixtures[mid]
+        prices=[next(iter(legs[k])) for k in ('A','B')]
+        info={'market':'match_winner','sides':[{'price':v,'bookmaker':book} for v in prices],'sameBookmaker':True,'provider':provider,'source':allowed[provider][0],'sourceMatchId':sid,'checkedAt':t.isoformat(),'phase':'previous','stage':'prematch','observationBasis':allowed[provider][1],'dailyArchiveBridge':True,'historicalPrematchRecovery':True}
+        r.update(prices=prices,priceInfo=info)
+        result['candidateMatches']+=1;result['updated']+=1
+    return result
+
 def bridge(doc,archive,sport,day,now):
     rows=doc.get('matches',[]);counts=collections.Counter(r.get('id') for r in rows)
     result={'fixtures':len(rows),'eligibleScheduled':0,'updated':0,'filledOrCompleted':0,'refreshed':0,'archiveAvailable':False,'completeRecentBefore':None,'completeRecentAfter':None,'eligibleWithoutRecentPrice':None,'candidateMatches':0,'updatedByProvider':{}}
@@ -344,9 +388,18 @@ def main():
             doc=read(path)
             if doc is None:continue
             stats=bridge(doc,read(D/'odds-history'/sport/(day+'.json.gz')),sport,day,now)
-            if stats['updated'] or stats.get('archiveEvidenceChanged') or stats.get('footballMarketChanges'):
+            if sport=='basketball' and offset==0:
+                stats['historicalPrematch']=basketball_historical_winners(doc,read(D/'odds-history'/sport/(day+'.json.gz')),day,now)
+            if stats['updated'] or stats.get('historicalPrematch',{}).get('updated') or stats.get('archiveEvidenceChanged') or stats.get('footballMarketChanges'):
                 doc['archiveOddsBridgedAt']=now.isoformat();save(path,doc)
             report['sports'][sport][day]=stats
+    for offset in (-2,-1):
+        day=(today+dt.timedelta(days=offset)).isoformat();path=D/'sports-daily/basketball'/(day+'.json.gz')
+        try:doc=read(path);archive=read(D/'odds-history/basketball'/(day+'.json.gz'))
+        except (OSError,ValueError,EOFError):continue
+        stats=basketball_historical_winners(doc,archive,day,now)
+        if stats['updated']:save(path,doc)
+        report['sports']['basketball'][day]={'historicalPrematch':stats}
     p=D/'sports-daily/archive-odds-bridge-health.json';tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':')));tmp.replace(p)
     print(json.dumps(report,ensure_ascii=False),flush=True)
 if __name__=='__main__':

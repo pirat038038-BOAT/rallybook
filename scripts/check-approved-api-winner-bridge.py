@@ -42,6 +42,28 @@ class BridgeTest(unittest.TestCase):
    for status in ('live','completed','cancelled'):
     self.assertEqual(run(sport,q,status=status)[0]['updated'],0)
 
+class BasketballHistory(unittest.TestCase):
+ def test_missing_only_verified_prematch(self):
+  now=NOW+dt.timedelta(hours=4)
+  row={'id':'test','date':DAY,'status':'completed','start':'2026-12-01T04:00:00Z','a':'Alpha','b':'Beta','prices':[None,None],'score':[80,60]}
+  def apply(records,**fields):
+   r={**row,**fields};board={'sport':'basketball','date':DAY,'matches':[r]}
+   stats=B['basketball_historical_winners'](board,{'sport':'basketball','date':DAY,'records':records},DAY,now)
+   return stats,r
+  q=pair('basketball');stats,r=apply(q)
+  self.assertEqual(stats['updated'],1)
+  self.assertEqual(r['prices'],[1.8,2.1]);self.assertEqual(r['score'],[80,60])
+  self.assertEqual(r['priceInfo']['phase'],'previous')
+  self.assertEqual(r['priceInfo']['checkedAt'],'2026-12-01T01:45:00+00:00')
+  self.assertEqual(apply(q,**r)[0]['updated'],0)
+  for field,value in [('status','live'),('sourceConflicts',True),('prices',[1.7,None]),('priceInfo',{'retained':True})]:
+   self.assertEqual(apply(q,**{field:value})[0]['updated'],0)
+  for k,v in [('checkedAt','2026-12-01T04:00:00Z'),('stage','live'),('source','https://example.com/'),('period','quarter-1'),('identityVerified',False)]:
+   self.assertEqual(apply([dict(x,**{k:v}) for x in q])[0]['updated'],0)
+  self.assertEqual(apply(q[:1])[0]['updated'],0)
+  self.assertEqual(apply(q+[dict(x,sourceMatchId='11') for x in q])[0]['updated'],0)
+  self.assertEqual(apply(q+[dict(q[0],price=2.2)])[0]['updated'],0)
+
 class FootballDoubleChance(unittest.TestCase):
  def test_triplets_require_one_snapshot(self):
   now=dt.datetime(2026,12,3,10,tzinfo=dt.timezone.utc)
