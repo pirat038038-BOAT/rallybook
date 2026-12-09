@@ -7,6 +7,8 @@ on:
       - 'scripts/badmintonstatistics-category-history-review.py'
       - 'scripts/refresh-sports-daily.py'
       - 'scripts/badminton-category-transition.py'
+      - 'scripts/badminton-daily-column-check.py'
+      - 'scripts/badminton-data-quality.py'
       - '.github/workflows/badmintonstatistics-board-identity-readiness.yml'
   workflow_dispatch:
     inputs:
@@ -24,6 +26,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 scripts/badmintonstatistics-board-identity-readiness.py --self-test
       - run: python3 scripts/badminton-category-transition.py
+      - run: python3 scripts/badminton-daily-column-check.py --self-test
       - name: Audit stored board
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -116,10 +119,31 @@ jobs:
           daily=json.load(open('daily-column-report.json',encoding='utf-8'))
           assert daily['status']=='observed_board' and daily['requestsAttempted']==0
           assert daily['date']==r['date'] and daily['rows']==r['fixtureRows']
-          lines += ['', '### Actual stored rank/points coverage', '', '| Column | Available | Eligible | Coverage % |','|---|---:|---:|---:|']
+          columns={c['column']:c for c in daily['columns']}
+          assert len(columns)==len(daily['columns'])
+          for col in columns.values():
+              assert 0<=col['available']<=col['eligible']<=daily['rows']
+              assert col['available']+col['missing']==col['eligible']
+              assert col['coveragePct']==(round(100*col['available']/col['eligible'],2) if col['eligible'] else None)
+          lines += ['', '### Actual stored daily columns', '', '| Column | Available | Eligible | Missing | Coverage % |','|---|---:|---:|---:|---:|']
           for col in daily['columns']:
-              if col['column'] in ('rankA','rankB','rankPointsA','rankPointsB'):
-                  lines.append(f"| {col['column']} | {col['available']} | {col['eligible']} | {col['coveragePct']} |")
+              pct=col['coveragePct'] if col['coveragePct'] is not None else 'N/A'
+              lines.append(f"| {col['column']} | {col['available']} | {col['eligible']} | {col['missing']} | {pct} |")
+          lines += ['', '### Rank sidecar gap reasons', '', 'Sidecar state: '+daily['rankSidecar'], '', '| Side | Reason | Occurrences |','|---|---|---:|']
+          for side in ('A','B'):
+              reasons=daily['rankGapReasons'][side]
+              assert all(type(n) is int and n>=0 for n in reasons.values())
+              assert sum(reasons.values())==daily['rows']
+              assert reasons.get('available',0)==columns['rank'+side]['available']==columns['rankPoints'+side]['available']
+              for cause,n in sorted(reasons.items(),key=lambda item:(-item[1],item[0])):
+                  lines.append(f"| {side} | {cause} | {n} |")
+          lines += ['', '### Recovery priorities (affected rows, not unique matches across families)', '', '| Task family | Affected rows | Missing cells | Eligible cells |','|---|---:|---:|---:|']
+          for task,counts in sorted(daily['taskGapCounts'].items(),key=lambda item:(-item[1]['rowsAffected'],-item[1]['missingCells'],item[0])):
+              assert 0<=counts['rowsAffected']<=daily['rows']
+              assert 0<=counts['missingCells']<=counts['eligibleCells']
+              assert counts['rowsAffected']<=counts['missingCells']
+              lines.append(f"| {task} | {counts['rowsAffected']} | {counts['missingCells']} | {counts['eligibleCells']} |")
+          lines += ['', 'Official rank sidecar counts are not BadmintonStatistics reference ranking coverage. No private registry or archive was inspected; this report does not fill any missing fields.']
           output='\n'.join(lines)+'\n'
           print(output)
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:f.write(output)
