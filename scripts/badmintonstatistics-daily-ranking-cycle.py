@@ -11,6 +11,7 @@ from email.message import Message
 ROOT=pathlib.Path(__file__).resolve().parent
 W=runpy.run_path(str(ROOT/'badmintonstatistics-weekly-ranking-cycle.py'))
 S=runpy.run_path(str(ROOT/'badmintonstatistics-daily-reference-store.py'))
+R=runpy.run_path(str(ROOT/'badmintonstatistics-daily-reference-readiness.py'))
 P=W['P']
 UTC=dt.timezone.utc
 BKK=S['O']['BKK']
@@ -46,7 +47,7 @@ def cycle(db,ledger,destination,board,mapping,day,*,live=False,permission_confir
     permitted=live and permission_confirmed
     historical=day<clock.astimezone(BKK).date()
     report=dict(date=date,status='dry_run_ready',rankingCycle=None,referenceStore=None,
-                referencePreview=None,requestsAttempted=0,publicationEnabled=False,
+                referencePreview=None,readinessBefore=None,readinessAfter=None,referenceAction='not_run',requestsAttempted=0,publicationEnabled=False,
                 officialRankingVerified=False,automaticScheduleEnabled=False)
     ranking=W['cycle'](db,ledger,dict(profile=mapping['profile'],fixtures=[]),
         live=permitted and not historical,permission_confirmed=permission_confirmed,now=now,opener=opener)
@@ -57,18 +58,45 @@ def cycle(db,ledger,destination,board,mapping,day,*,live=False,permission_confir
         report['status']='permission_confirmation_required'
     elif not db.exists():
         report['status']='ranking_archive_unavailable' if live else 'dry_run_ready'
-    elif permitted:
+    elif permitted or not live:
         try:
-            report['referenceStore']=S['refresh'](db,destination,board,mapping,day,checked)
-            report['status']='private_daily_reference_refreshed'
+            report['readinessBefore']=R['readiness'](db,destination,board,mapping,day,checked)
         except (OSError,ValueError,TypeError,KeyError,sqlite3.Error,OverflowError):
-            report['status']='reference_store_failed'
-    elif not live and db.exists():
-        report['referencePreview']=S['O']['project'](db,board,mapping,day,checked)
+            report['status']='reference_readiness_failed'
+            report['referenceAction']='blocked_invalid_sidecar'
+        else:
+            ready=report['readinessBefore']['status']
+            valid=ready in ('private_candidates_revalidated','no_eligible_reference_candidates')
+            refreshable=ready in ('sidecar_missing','date_not_evaluated','inputs_changed_refresh_required',
+                                  'source_or_freshness_changed_refresh_required')
+            if not live:
+                report['referencePreview']=S['O']['project'](db,board,mapping,day,checked)
+                report['referenceAction']='would_reuse' if valid else 'would_refresh' if refreshable else 'blocked'
+            elif valid:
+                report['referenceAction']='reused_revalidated'
+                report['readinessAfter']=report['readinessBefore']
+                report['status']='private_daily_reference_reused'
+            elif refreshable:
+                report['referenceAction']='refresh_attempted'
+                try:
+                    report['referenceStore']=S['refresh'](db,destination,board,mapping,day,checked)
+                except (OSError,ValueError,TypeError,KeyError,sqlite3.Error,OverflowError):
+                    report['status']='reference_store_failed'
+                else:
+                    try:
+                        report['readinessAfter']=R['readiness'](db,destination,board,mapping,day,now or dt.datetime.now(UTC))
+                    except (OSError,ValueError,TypeError,KeyError,sqlite3.Error,OverflowError):
+                        report['status']='reference_readiness_failed'
+                    else:
+                        if report['readinessAfter']['status'] in ('private_candidates_revalidated','no_eligible_reference_candidates'):
+                            report['status']='private_daily_reference_refreshed'
+                            report['referenceAction']='refreshed_revalidated'
+                        else:report['status']='reference_readiness_failed'
+            else:report['status']='reference_readiness_failed'
     report['historicalNetworkRefreshSkipped']=historical
     # A successful private projection must not conceal a failed provider call.
     report['providerRefreshFailed']=ranking['status']=='ranking_refresh_stopped'
-    if report['providerRefreshFailed'] and report['status']=='private_daily_reference_refreshed':
+    if report['providerRefreshFailed'] and report['status'] in ('private_daily_reference_refreshed','private_daily_reference_reused'):
         report['status']='private_reference_refreshed_provider_failed'
     return report
 
@@ -103,17 +131,28 @@ def self_test():
         r=cycle(*args,live=True,permission_confirmed=True,now=now,opener=fake)
         assert r['status']=='private_daily_reference_refreshed' and r['requestsAttempted']==1
         assert r['referenceStore']['storedCandidateCells']==2
+        assert r['referenceAction']=='refreshed_revalidated' and r['readinessAfter']['revalidatedCandidateCells']==2
         before=[p.read_bytes() for p in (db,ledger,dest)]
         r=cycle(*args,now=now,opener=fake)
-        assert r['referencePreview']['columns']['referenceRankA']['fillable']==1
+        assert r['referencePreview']['columns']['referenceRankA']['fillable']==1 and r['referenceAction']=='would_reuse'
         assert [p.read_bytes() for p in (db,ledger,dest)]==before
         later=now+dt.timedelta(minutes=5)
         r=cycle(*args,live=True,permission_confirmed=True,now=later,opener=fake)
-        assert r['requestsAttempted']==0 and len(calls)==1 and r['referenceStore']['storedCandidateCells']==2
+        assert r['requestsAttempted']==0 and len(calls)==1 and r['status']=='private_daily_reference_reused'
+        assert r['readinessAfter']['revalidatedCandidateCells']==2 and dest.read_bytes()==before[2]
         old=now+dt.timedelta(days=8)
         r=cycle(*args,live=True,permission_confirmed=True,now=old,opener=fake)
         assert r['historicalNetworkRefreshSkipped'] and r['requestsAttempted']==0 and len(calls)==1
-        assert r['referenceStore']['storedCandidateCells']==2
+        assert r['readinessAfter']['revalidatedCandidateCells']==2 and r['referenceAction']=='reused_revalidated'
+        changed=dict(board,matches=[dict(row,bId='changed')])
+        r=cycle(db,ledger,dest,changed,mapping,day,live=True,permission_confirmed=True,now=old,opener=fake)
+        assert r['referenceAction']=='refreshed_revalidated' and r['readinessAfter']['revalidatedCandidateCells']==0
+        assert r['requestsAttempted']==0 and len(calls)==1
+        with sqlite3.connect(dest) as con:con.execute('UPDATE reference_runs SET cell_count=999')
+        damaged=dest.read_bytes()
+        r=cycle(db,ledger,dest,changed,mapping,day,live=True,permission_confirmed=True,now=old,opener=fake)
+        assert r['status']=='reference_readiness_failed' and r['referenceAction']=='blocked_invalid_sidecar'
+        assert dest.read_bytes()==damaged
         assert db.read_bytes()==before[0] and ledger.read_bytes()==before[1]
         try:cycle(db,ledger,db,board,mapping,day,now=now)
         except ValueError:pass
@@ -137,7 +176,7 @@ def main():
         r=cycle(*paths[:3],S['O']['Q']['read'](paths[3]),json.loads(raw),a.date,
             live=a.live,permission_confirmed=a.permission_confirmed)
         print(json.dumps(r,sort_keys=True))
-        return 0 if r['status'] in ('dry_run_ready','private_daily_reference_refreshed') else 1
+        return 0 if r['status'] in ('dry_run_ready','private_daily_reference_refreshed','private_daily_reference_reused') else 1
     except (OSError,ValueError,TypeError,KeyError,sqlite3.Error,OverflowError):
         print('Private daily ranking cycle unavailable')
         return 1
