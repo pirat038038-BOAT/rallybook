@@ -1591,6 +1591,53 @@ def football_mapping_audit(catalog):
   ranked.append({'league':league,'total':n,'matched':c['matched'],'supplemental':c['supplemental'],'reviewOnly':c['review_only'],'unmatched':c['unmatched'],'canonicalPct':pct(c['matched'],n)})
  ranked.sort(key=lambda r:(-r['unmatched']-r['reviewOnly'],-r['total'],r['league']))
  return {'total':total,'states':dict(states),'canonicalPct':pct(states['matched'],total),'canonicalOrSupplementalPct':pct(states['matched']+states['supplemental'],total),'targetCanonicalCount':(4*total+4)//5,'gapTo80Pct':max(0,(4*total+4)//5-states['matched']),'unresolvedReasons':dict(reasons),'recoveryPartition':football_recovery_partition(catalog),'leagues':ranked}
+def basketball_alias_memory(previous,valid,links,errors,stamp):
+ # Review-only team-name evidence from independently verified event links.
+ # Never use this ledger as an automatic matching index or price source.
+ old=previous.get('teamAliasMemory',{}) if isinstance(previous,dict) else {}
+ old=old.get('entries',[]) if isinstance(old,dict) else []
+ cutoff=stamp-dt.timedelta(days=30)
+ entries={}
+ def key(v):
+  return tuple(v.get(k) for k in ('league','gender','seasonYear','provider','teamId','sourceName','canonicalName'))
+ def label(v):return isinstance(v,str) and 0<len(v.strip())<=160 and bool(textkey(v))
+ for v in old if isinstance(old,list) else []:
+  if not isinstance(v,dict):continue
+  first=instant(v.get('firstSeenAt'));last=instant(v.get('lastSeenAt'));ids=v.get('fixtureEvidence')
+  if not first or not last or not first<=last<=stamp or last<cutoff or not isinstance(ids,list) or not ids or len(ids)>20 or any(not isinstance(i,str) or not re.fullmatch(r'[a-f0-9]{32}',i) for i in ids):continue
+  if not all(label(v.get(k)) for k in ('league','gender','provider','teamId','sourceName','canonicalName')) or type(v.get('seasonYear')) is not int or v['gender'] not in ('men','women'):continue
+  entries[key(v)]={**{k:v[k] for k in ('league','gender','seasonYear','provider','teamId','sourceName','canonicalName','firstSeenAt','lastSeenAt')},'fixtureEvidence':sorted(set(ids))}
+ counts=Counter(str(m['id']) for m in valid if isinstance(m,dict) and m.get('id'))
+ for m in valid:
+  if not isinstance(m,dict) or not m.get('id'):continue
+  sid=str(m['id']);r=links.get(sid)
+  if counts[sid]!=1 or sid in errors or not isinstance(r,dict) or r.get('_movioddsMappingMode') not in ('exact','scoped_alias_or_minute_rounding','verified_espn_team_alias') or type(r.get('_movioddsReversed')) is not bool:continue
+  if m.get('sourceConflicts') or r.get('sourceConflicts') or m.get('kickoffConfirmed') is False or r.get('kickoffConfirmed') is False or not compatible_context(m,r):continue
+  league=league_key(m.get('league'),'basketball');start=instant(r.get('start'));source=instant(m.get('kickoff_utc'))
+  if not league or league not in league_keys(r,'basketball') or not start or not source or abs((start-source).total_seconds())>=60 or r.get('gender') not in ('men','women') or r.get('provider') not in ('ESPN','Scores24','Betapilive','AiScore') or not label(r.get('id')):continue
+  year=start.astimezone(TZ).year+(start.astimezone(TZ).month>=7 and league!='wnba')
+  names=[m.get('home'),m.get('away')]
+  if r['_movioddsReversed']:names.reverse()
+  ids=[str(r.get('aId') or ''),str(r.get('bId') or '')]
+  if any(not label(i) or i.casefold() in ('0','none','null','unknown','undefined') for i in ids) or ids[0]==ids[1]:continue
+  # Hash the full event identity, not an hourly observation or mutable quote.
+  event=hashlib.sha256(json.dumps([sid,source_signature(m),r['id'],fixture_signature(r)],sort_keys=True,ensure_ascii=False).encode()).hexdigest()[:32]
+  for i,side in enumerate(('a','b')):
+   name=r.get(side)
+   if not label(names[i]) or not label(name):continue
+   record={'league':league,'gender':r['gender'],'seasonYear':year,'provider':r['provider'],'teamId':ids[i],'sourceName':names[i],'canonicalName':name}
+   k=key(record);prior=entries.get(k,{})
+   events=prior.get('fixtureEvidence',[])
+   if event not in events:events=(events+[event])[-20:]
+   entries[k]={**record,'firstSeenAt':prior.get('firstSeenAt',stamp.isoformat()),'lastSeenAt':stamp.isoformat(),'fixtureEvidence':events}
+ kept=sorted(entries.values(),key=lambda v:(v['lastSeenAt'],key(v)),reverse=True)[:2000]
+ owners=defaultdict(set)
+ for v in kept:owners[(v['league'],v['gender'],v['seasonYear'],v['provider'],textkey(v['sourceName']))].add(v['teamId'])
+ for v in kept:
+  group=(v['league'],v['gender'],v['seasonYear'],v['provider'],textkey(v['sourceName']))
+  v['state']='ambiguous' if len(owners[group])>1 else 'repeated_evidence' if len(v['fixtureEvidence'])>=2 else 'single_fixture'
+ return {'version':1,'checkedAt':stamp.isoformat(),'retentionDays':30,'maxEntries':2000,'entries':kept,'stateCounts':dict(Counter(v['state'] for v in kept)),'automaticAliasPromotion':False}
+
 def basketball_kickoff_review(m,r):
  # Review evidence only: never authorize shifted kickoffs or fuzzy matches.
  # Record direction explicitly (source minus canonical) using UTC instants.
@@ -2607,6 +2654,11 @@ def import_board(payload,sport,stamp,dist=D):
     previous={}
    memory=runpy.run_path(str(ROOT/'scripts/volleyball-verified-memory.py'))['volleyball_mapping_memory']
    mapping_doc['mappingMemory']=memory(previous,valid,links,link_errors,stamp,instant,source_signature,fixture_signature)
+  if sport=='basketball':
+   try:previous=read(ROOT/'data'/'moviodds-mapping'/'basketball.json',{})
+   except (OSError,EOFError,ValueError,TypeError):previous={}
+   mapping_doc['teamAliasMemory']=basketball_alias_memory(previous,valid,links,link_errors,stamp)
+   counts['teamAliasEvidenceEntries']=len(mapping_doc['teamAliasMemory']['entries'])
   save(ROOT/'data'/'moviodds-mapping'/(sport+'.json'),mapping_doc)
  if sport=='football':
   counts['rawSourceMatches']=len(payload['matches'])

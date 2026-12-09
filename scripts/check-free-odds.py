@@ -3356,6 +3356,33 @@ candidates=M['review_candidates'](m,[r],'basketball')
 assert len(candidates)==1 and candidates[0]['kickoffReview']==review(m,r)
 assert 'kickoffReview' not in M['review_candidates'](m,[r],'football')[0]
 print('PASS basketball signed UTC kickoff review evidence; existing automatic time gate remains unchanged')
+# Team alias memory records distinct independently verified events, not repeated polls.
+memory=M['basketball_alias_memory']
+stamp=M['instant']('2026-12-09T02:00:00Z')
+source={'id':'alias-event-1','home':'Alpha','away':'Beta','league':'NCAAB','kickoff_utc':'2026-12-09T03:00:00Z'}
+row={'id':'espn-basketball-101','provider':'ESPN','a':'Alpha Wildcats','b':'Beta Eagles','aId':'10','bId':'20','competition':"NCAA Men's Basketball",'gender':'men','start':'2026-12-09T03:00:00Z','sourceContexts':[{'provider':'ESPN','leagueName':"NCAA Men's Basketball",'feed':'basketball/mens-college-basketball','leagueSlug':'mens-college-basketball','seasonYear':2027,'tableKey':'ESPN|basketball/mens-college-basketball|2027','teamIds':['10','20']}],'_movioddsMappingMode':'verified_espn_team_alias','_movioddsReversed':False}
+one=memory({},[source],{source['id']:row},{},stamp)
+assert len(one['entries'])==2 and one['stateCounts']=={'single_fixture':2}
+assert one['automaticAliasPromotion'] is False
+two=memory({'teamAliasMemory':one},[source],{source['id']:row},{},stamp+dt.timedelta(hours=1))
+assert two['stateCounts']=={'single_fixture':2}
+source2={**source,'id':'alias-event-2','kickoff_utc':'2026-12-10T03:00:00Z'}
+row2={**row,'id':'espn-basketball-102','start':source2['kickoff_utc']}
+three=memory({'teamAliasMemory':two},[source2],{source2['id']:row2},{},stamp+dt.timedelta(days=1))
+assert three['stateCounts']=={'repeated_evidence':2}
+assert all(len(v['fixtureEvidence'])==2 for v in three['entries'])
+reversed_source={**source,'home':'Beta','away':'Alpha'}
+rev=memory({},[reversed_source],{source['id']:{**row,'_movioddsReversed':True}},{},stamp)
+assert {v['sourceName']:v['teamId'] for v in rev['entries']}=={'Alpha':'10','Beta':'20'}
+for patch in ({'_movioddsMappingMode':'review_only'},{'sourceConflicts':True},{'kickoffConfirmed':False},{'aId':'20'},{'start':'2026-12-09T03:10:00Z'}):
+ assert not memory({},[source],{source['id']:{**row,**patch}},{},stamp)['entries'],patch
+assert not memory({},[source,source],{source['id']:row},{},stamp)['entries']
+assert not memory({},[source],{source['id']:row},{source['id']:'conflict'},stamp)['entries']
+assert not memory({'teamAliasMemory':one},[],{},{},stamp+dt.timedelta(days=31))['entries']
+conflicted=memory({'teamAliasMemory':one},[source2],{source2['id']:{**row2,'aId':'30'}},{},stamp+dt.timedelta(days=1))
+assert conflicted['stateCounts']['ambiguous']==2
+print('PASS basketball persistent scoped alias evidence, repeated distinct fixtures, reverse mapping, ambiguity and expiry')
+
 
 
 
