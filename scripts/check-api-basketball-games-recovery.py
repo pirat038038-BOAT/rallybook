@@ -59,6 +59,24 @@ class Recovery(unittest.TestCase):
   for short in ('NS','AOT'):
    g=game();g['status']['short']=short
    b=board();self.assertNotIn('halfScores',F['apply'](b,[g],STAMP))
+ def test_partial_verified_quarter_recovery(self):
+  for basis in ('verified_quarter_sum',None,'reported_halves'):
+   b=board();r=b['matches'][0]
+   r.update(periodScores=[['20',None,'20','20'],['15','15',None,'15']],halfScoreBasis=basis)
+   before=copy.deepcopy(r['periodScores'])
+   c=F['apply'](b,[game()],STAMP)
+   if basis=='verified_quarter_sum':
+    self.assertEqual(c['periodScores'],1)
+    self.assertEqual(r['periodScores'],[['20']*4,['15']*4])
+    self.assertEqual(r['halfScores'],[[40,30],[40,30]])
+    self.assertNotIn('periodScores',F['apply'](b,[game()],STAMP))
+   else:
+    self.assertNotIn('periodScores',c)
+    self.assertEqual(r['periodScores'],before)
+  for values,extra in [([['21',None],['15']],{}),([['bad',None],['15']],{}),([['20',None],['15']],{'periodScoreBasis':'provider_slots_unverified_format'})]:
+   b=board();r=b['matches'][0];r.update(periodScores=values,halfScoreBasis='verified_quarter_sum',**extra)
+   self.assertNotIn('periodScores',F['apply'](b,[game()],STAMP))
+   self.assertEqual(r['periodScores'],values)
  def test_reverse(self):
   b=board();r=b['matches'][0];r.update(a='Beta',b='Alpha',score=['60','80'],winner=2)
   self.assertEqual(F['apply'](b,[game()],STAMP)['periodScores'],1)
