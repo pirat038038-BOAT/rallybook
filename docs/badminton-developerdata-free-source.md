@@ -1,6 +1,6 @@
 # DeveloperData badminton free-results source (V8.3)
 
-Source: https://badmintonapi.com/ (not the existing Badminton API calendar provider).
+Source: https://badmintonapi.com/ (the same documented host as the existing BadmintonAPI calendar/results adapter; distinct secret names do not prove separate accounts or quotas).
 Documentation reviewed 2026-12-09: https://badmintonapi.com/pricing, https://badmintonapi.com/documentation/results-yesterday, https://badmintonapi.com/documentation/responses, https://badmintonapi.com/terms.
 
 The advertised free plan is 50 calls/day and 10/minute, no card, with previous UTC day's results and calendar. Today's fixtures, dated ranking data and prices require paid plans. Actual coverage and account access have not been measured. Use only the documented free yesterday endpoint for this diagnostic, one call per explicitly dispatched run, no pagination, no retries. Data shape and points parser are provisional; a date-only start does not verify kickoff. Missing round or unsupported values are reported as gaps, not inferred. Page completeness is not worldwide coverage or a verified Bangkok-date board.
@@ -11,3 +11,7 @@ Terms permit app/site display but prohibit bulk redistribution, bulk database re
 ## V8.4 authentication adjustment
 
 Use the `X-API-Key` header as displayed on the provider's account API keys page, with the full secret value (no Bearer prefix). The account dashboard only displays key identifiers/prefixes; use the full value provided at creation or rotation. The diagnostic reports the header name but never the secret value. It still attempts at most one request and does not retry using an alternative header. Re-run manually on main after merging and updating the existing secret. Authentication success has not yet been confirmed by this patch.
+
+## V9.6 UTC and Bangkok date evidence
+
+The previous usage diagnostic run 48212527215 returned HTTP 401 for the new key. PR 1389 passed offline CI run 48214267730 and merged; that run does not establish a successful live entitlement baseline. The existing X-API-Key results diagnostic from PR 1390 remains manual-only. V9.6 separates timezone-aware start timestamps from date-only values, timestamps without timezone, missing/invalid values and timestamps outside the requested UTC day. Only timezone-aware timestamps count toward start coverage; the requested UTC day is not the Bangkok calendar day. Report the Bangkok date partition for rows whose UTC timestamp falls on the requested day. Do not infer kickoff from midnight, publish raw results or change the active provider key. No new authenticated requests in this revision; all tests use synthetic cases. Direct BWF API remains excluded from acquisition priorities.
