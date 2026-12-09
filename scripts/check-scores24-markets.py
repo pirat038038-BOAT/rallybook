@@ -88,7 +88,7 @@ for placeholder in ('not_disclosed','n/a','-',' '):
 print('PASS: explicit bookmaker rejection, placeholder names and normalized observation basis.')
 # Basketball recovery must not skip an actual gap because a stale, wrong
 # fixture, or incompatible-phase observation happens to carry two prices.
-future_row=dict(withq(valid),start='2026-11-17T02:00:00Z')
+future_row=dict(withq(valid),start='2026-11-17T02:00:00Z',aId='team-a',bId='team-b')
 assert gap(future_row,'basketball',clock)==0
 for patch in ({'sourceConflicts':True},{'kickoffConfirmed':False},{'status':'completed'},{'start':'2026-11-17T01:00:00Z'},{'start':'invalid'}):
  assert gap({**future_row,**patch},'basketball',clock)==2,patch
