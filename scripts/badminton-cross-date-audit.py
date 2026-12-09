@@ -10,6 +10,26 @@ def aware(value):
         return stamp if stamp.utcoffset() is not None else None
     except (ValueError,OverflowError):return None
 
+STATUSES=('scheduled','unconfirmed','postponed','cancelled','live','completed')
+def status_bucket(row):
+    s=row.get('status')
+    return s if isinstance(s,str) and s in STATUSES else 'unknown'
+def status_detail_bucket(row):
+    raw=row.get('statusDetail')
+    if not isinstance(raw,str) or not raw.strip():return 'missing'
+    v=raw.strip().casefold()
+    if v in ('not started','notstarted','scheduled','not-started'):return 'not_started'
+    if v in ('ended','finished','ft'):return 'finished'
+    if 'postpon' in v:return 'postponed'
+    if 'cancel' in v:return 'cancelled'
+    if v in ('live','in progress','inprogress'):return 'live'
+    return 'other'
+def review_action(reason):
+    if reason=='completed_history_protected':return 'preserve_completed'
+    if reason=='ordered_schedule_change_candidate':return 'review_schedule_change'
+    if reason=='active_or_nonstandard_status':return 'hold_status_review'
+    return 'hold_evidence_review'
+
 def review_reason(observations,stored):
     # Classify evidence, not the correct match date. Never remove an old row.
     rows=[stored[k] for k in sorted({(o[0],o[1]) for o in observations})]
@@ -51,22 +71,33 @@ def audit(boards):
                 p=proof.get('provider');source_id=proof.get('sourceMatchId')
                 if not isinstance(p,str) or p not in PROVIDERS or not isinstance(source_id,str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,180}',source_id):continue
                 keys[(p,source_id)].append((day,mid,'alias',row.get('status')=='completed'))
-    affected=set();by_provider=collections.Counter();by_date=collections.Counter();completed=0;groups=0;primary_groups=0;reasons=collections.Counter();provider_reasons=collections.defaultdict(collections.Counter)
+    affected=set();by_provider=collections.Counter();by_date=collections.Counter();completed=0;groups=0;primary_groups=0;reasons=collections.Counter();provider_reasons=collections.defaultdict(collections.Counter);actions=collections.Counter();status_patterns=collections.Counter()
     for (provider,_),observations in keys.items():
         if len({o[0] for o in observations})<2:continue
         groups+=1;by_provider[provider]+=1
         reason=review_reason(observations,stored)
         reasons[reason]+=1;provider_reasons[provider][reason]+=1
+        actions[review_action(reason)]+=1
+        group_rows=[stored[k] for k in sorted({(o[0],o[1]) for o in observations})]
+        pattern='+'.join(sorted({status_bucket(r) for r in group_rows}))
+        status_patterns[pattern]+=1
         primary_groups+=len({o[0] for o in observations if o[2]=='primary'})>=2
         completed+=any(o[3] for o in observations)
         affected.update((o[0],o[1]) for o in observations)
-    for day,_ in affected:by_date[day]+=1
+    status_by_date=collections.defaultdict(collections.Counter);details_by_date=collections.defaultdict(collections.Counter)
+    for day,mid in affected:
+        by_date[day]+=1
+        status_by_date[day][status_bucket(stored[(day,mid)])]+=1
+        details_by_date[day][status_detail_bucket(stored[(day,mid)])]+=1
     return dict(scope='stored_cross_date_source_id_review_only',requestedDays=len(boards),
                 observedDays=len(boards)-len(missing),missingDates=missing,storedRows=counts['rows'],
                 crossDateSourceIdGroups=groups,primaryCrossDateGroups=primary_groups,
                 groupsWithCompletedRow=completed,affectedStoredRows=len(affected),
                 reviewReasonCounts=dict(sorted(reasons.items())),reviewReasonsByProvider={p:dict(sorted(v.items())) for p,v in sorted(provider_reasons.items())},
                 groupsByProvider=dict(sorted(by_provider.items())),affectedRowsByDate=dict(sorted(by_date.items())),
+                reviewActionCounts=dict(sorted(actions.items())),groupStatusPatterns=dict(sorted(status_patterns.items())),
+                affectedStatusByDate={day:dict(sorted(v.items())) for day,v in sorted(status_by_date.items())},
+                affectedSourceStatusByDate={day:dict(sorted(v.items())) for day,v in sorted(details_by_date.items())},
                 automaticCorrections=0,requestsAttempted=0,worldwideCoveragePct=None)
 def read(path):
     if not path.exists():return None
@@ -103,6 +134,15 @@ def self_test():
     assert reason(first,dict(second,status='live'))=='active_or_nonstandard_status'
     assert reason(first,dict(second,status='completed'))=='completed_history_protected'
     assert reason(first,dict(second,checkedAt=d2+'T20:00:00+07:00'))=='newer_kickoff_not_future_at_observation'
+    assert r['reviewActionCounts']=={'hold_evidence_review':1,'preserve_completed':1}
+    assert r['groupStatusPatterns']=={'completed+scheduled':1,'scheduled':1}
+    cancelled=audit({d1:board(d1,[dict(first,status='cancelled',statusDetail='Cancelled')]),d2:board(d2,[dict(second,statusDetail='Not started')])})
+    assert cancelled['reviewActionCounts']=={'hold_status_review':1}
+    assert cancelled['groupStatusPatterns']=={'cancelled+scheduled':1}
+    assert cancelled['affectedStatusByDate']=={d1:{'cancelled':1},d2:{'scheduled':1}}
+    assert cancelled['affectedSourceStatusByDate']=={d1:{'cancelled':1},d2:{'not_started':1}}
+    assert status_bucket({'status':['private']})=='unknown' and status_detail_bucket({'statusDetail':'private arbitrary string'})=='other'
+    assert 'private arbitrary string' not in json.dumps(cancelled)
     print('PASS: cross-date primary and alias ID audit, no deletion, no raw IDs, no network')
 def main():
     p=argparse.ArgumentParser()
