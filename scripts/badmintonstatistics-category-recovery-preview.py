@@ -1,15 +1,32 @@
 """Measure missing category recovery using existing explicit source-title rules."""
 import argparse
+import ast
 import collections
 import copy
 import datetime as dt
 import json
 import pathlib
 import runpy
+import re
+import unicodedata
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 I=runpy.run_path(str(ROOT/'scripts/badmintonstatistics-board-identity-readiness.py'))
-D=runpy.run_path(str(ROOT/'scripts/refresh-sports-daily.py'))
+# Match the repository's existing AST-based regression-test pattern:
+# load only the pure production category functions, not provider adapters
+# (which import lxml and initialize caches at module load time).
+def category_rules():
+    path=ROOT/'scripts/refresh-sports-daily.py'
+    wanted={'identity','badminton_competition_key','badminton_category_recovery'}
+    tree=ast.parse(path.read_text(encoding='utf-8'),filename=str(path))
+    nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in wanted]
+    if len(nodes)!=len(wanted) or {n.name for n in nodes}!=wanted:
+        raise ValueError('category_rule_definitions_missing_or_ambiguous')
+    scope={'dt':dt,'re':re,'unicodedata':unicodedata}
+    exec(compile(ast.Module(body=nodes,type_ignores=[]),str(path),'exec'),scope)
+    return scope
+
+D=category_rules()
 Q=I['Q']
 BKK=I['BKK']
 
@@ -68,13 +85,15 @@ def self_test():
     board=dict(sport='badminton',date=day.isoformat(),matches=[
         row,dict(row,id='two',competition='Synthetic Open'),
         dict(row,id='three',gender='men'),dict(row,id='four',competition='Synthetic Open, women'),
-        dict(row,id='five',sourceConflicts=['conflict'])])
+        dict(row,id='five',sourceConflicts=['conflict']),
+        dict(row,id='six',checkedAt='2026-12-09T14:00:00+07:00'),
+        dict(row,id='seven',gender='women',discipline='doubles')])
     original=json.dumps(board,sort_keys=True)
     r=preview(board,day,now)
-    assert r['hypotheticallyRecoveredCategories']==1 and r['hypotheticalEligibleSidesAfter']==2
+    assert r['hypotheticallyRecoveredCategories']==1 and r['hypotheticalEligibleSidesAfter']==4
     assert r['outcomes']==dict(full_category_recoverable=1,no_explicit_title_category=1,
-        explicit_category_conflict=1,partial_category_recoverable=1,fixture_conflict_or_supplemental=1)
-    assert r['hypotheticalUnknownAfter']==4 and json.dumps(board,sort_keys=True)==original
+        explicit_category_conflict=1,partial_category_recoverable=1,fixture_conflict_or_supplemental=1,source_evidence_unverified=1)
+    assert r['hypotheticalUnknownAfter']==5 and json.dumps(board,sort_keys=True)==original
     print('PASS: existing category recovery rules, partial and conflicting evidence, read-only preview')
 
 def main():
