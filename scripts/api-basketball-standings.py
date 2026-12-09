@@ -114,7 +114,7 @@ def project_fixture_standings(dist,fixture,stamp):
         if scopes[(table['stage'],table['group'])]==1 and all(len(items)==1 for items in narrowed):
             candidates=narrowed
     out=[]
-    for items,ok in zip(candidates,valid):
+    for tid,items,ok in zip(ids,candidates,valid):
         if not ok or len(items)!=1:out.append(None);continue
         _,table,r=items[0]
         rank=count(r.get('rank'));rank=rank if rank else None
