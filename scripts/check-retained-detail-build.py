@@ -43,6 +43,14 @@ def main():
     for field,n in diagnostics['fieldCounts'].items():
         assert sum(v for k,v in diagnostics['fieldPatterns'].items() if field in k.split('+'))==n
     print('BADMINTON_HISTORY_CONFLICT_FIELDS '+json.dumps(diagnostics,sort_keys=True),flush=True)
+    kickoff=retention['kickoffReview']
+    assert kickoff['groups']==diagnostics['fieldCounts'].get('start',0)
+    assert sum(kickoff['reasons'].values())==sum(kickoff['timeDifferenceBuckets'].values())==kickoff['groups']
+    assert kickoff['automaticCorrections']==0
+    for reason,n in kickoff['reasons'].items():
+        assert sum(v.get(reason,0) for v in kickoff['byProvider'].values())==n
+        assert 0<=kickoff['validFinalByReason'].get(reason,0)<=n
+    print('BADMINTON_KICKOFF_EVIDENCE '+json.dumps(kickoff,sort_keys=True),flush=True)
     detail=read(ROOT/'dist/sports-detail/badminton/history.json.gz')
     reviewed=[r for r in detail['matches'] if r.get('historyIdentityReview')]
     for row in reviewed:
