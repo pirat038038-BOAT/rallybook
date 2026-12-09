@@ -166,3 +166,11 @@ assert(Q.historyRetentionHtml(retentionReview,retentionNow+7200000).includes('�
 assert(Q.historyRetentionHtml(retentionReview,retentionNow-3600000).includes('ยังไม่มีรายงาน'));
 assert(Q.historyRetentionHtml({...retentionReview,canonicalInputsChanged:true},retentionNow).includes('ยังไม่มีรายงาน'));
 console.log('PASS: history retention monitor counts, conflicting field partitions, stale and invalid evidence');
+
+const recoveryReview={scope:'same_source_id_history_projection',canonicalInputsChanged:false,requestsAttempted:0,resultRecoveryReview:{groups:70,groupsWithValidFinal:54,reasons:{no_valid_final:16,identity_unconfirmed:11,same_day_consistent_final_candidate:40,cross_day_consistent_final_candidate:3},candidateGameEvidence:{consistent_valid_game_series_candidate:43},automaticCorrections:0,publicationEnabled:false},resultPreviewCounts:{eligible:40,attached:39,excludedByCanonicalBinding:1,confirmedResultsAdded:0}};
+const recoveryHtml=Q.resultRecoveryHtml(recoveryReview);
+assert(recoveryHtml.includes('คะแนนรายเกมสอดคล้อง 43')&&recoveryHtml.includes('39 / 40')&&recoveryHtml.includes('ผลยืนยันที่เพิ่ม 0'));
+assert(Q.resultRecoveryHtml({...recoveryReview,resultPreviewCounts:{...recoveryReview.resultPreviewCounts,attached:40}}).includes('ยังไม่มีรายงาน'));
+assert(Q.resultRecoveryHtml({...recoveryReview,resultPreviewCounts:{...recoveryReview.resultPreviewCounts,confirmedResultsAdded:1}}).includes('ยังไม่มีรายงาน'));
+assert(Q.resultRecoveryHtml({...recoveryReview,resultRecoveryReview:{...recoveryReview.resultRecoveryReview,publicationEnabled:true}}).includes('ยังไม่มีรายงาน'));
+console.log('PASS: result recovery preview counters, unconfirmed status and count consistency');
