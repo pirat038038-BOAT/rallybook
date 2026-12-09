@@ -42,6 +42,7 @@ class Archive:
             if isinstance(r,dict) and isinstance(r.get('id'),str):
                 alias_counts.update(aliases(r))
         self.integrity=Counter()
+        self.accepted_ids=set()
         for r in matches:
             if not valid_final(r) or ids[r['id']]!=1 or r.get('kickoffConfirmed') is False:
                 self.integrity['invalidFinalOrDuplicateId']+=1;continue
@@ -51,6 +52,7 @@ class Archive:
             if len(groups[(stamp,*sorted((a,b)))])!=1 or any(alias_counts[v]!=1 for v in aliases(r)):
                 self.integrity['ambiguousFixtureOrAlias']+=1;continue
             self.integrity['accepted']+=1
+            self.accepted_ids.add(r['id'])
             # Use the stored winner rather than infer from FT in penalty-decided matches.
             outcome='D' if r['winner']=='draw' else 'W' if r['winner']==1 else 'L'
             opposite={'W':'L','D':'D','L':'W'}[outcome]
