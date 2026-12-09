@@ -94,6 +94,11 @@ def main():
     assert all(dt.date.fromisoformat(day).isoformat()==day for day in category['noOtherProviderTargetsByDate'])
     assert category['requestsAttempted']==category['automaticCorrections']==category['confirmedResultsAdded']==0
     print('BADMINTON_CATEGORY_RECOVERY '+json.dumps(category,sort_keys=True),flush=True)
+    plan=runpy.run_path(str(ROOT/'scripts/badminton-targeted-history-probe.py'))['plan'](quality,dt.datetime.now(ZoneInfo('Asia/Bangkok')))
+    assert sum(d['targets'] for d in plan['eligibleDates'])+plan['deferredOutside30Days']==category['noOtherProviderTargets']
+    assert plan['selected']==(plan['eligibleDates'][0] if plan['eligibleDates'] else None)
+    assert plan['maxProviderRequests']==4 and plan['publicationEnabled'] is False
+    print('BADMINTON_TARGETED_HISTORY_PLAN '+json.dumps(plan,sort_keys=True),flush=True)
     assert preview_counts['eligible']<=recovery['reasons'].get('same_day_consistent_final_candidate',0)
     for row in previews:
         p=row['resultReviewPreview']
