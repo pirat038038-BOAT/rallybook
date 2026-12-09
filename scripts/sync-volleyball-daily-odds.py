@@ -58,6 +58,12 @@ def pairs(matches,records,now,diagnostics=None,rejection_details=None,segments=N
         m=index.get(mid)
         if not m or not m.get("a") or not m.get("b") or m["a"]==m["b"] or (r.get("a"),r.get("b"))!=(m.get("a"),m.get("b")):
             reject(r,"fixtureSidesMismatch");continue
+        if m.get("kickoffConfirmed") is False or m.get("timeValid") is False:
+            reject(r,"unconfirmedKickoff");continue
+        # If the archive includes a team identity, it must agree exactly.
+        # Legacy observations without team IDs still require exact ordered names.
+        if any(k in r and (type(r[k]) is not type(m.get(k)) or r[k]!=m.get(k)) for k in ("aId","bId")):
+            reject(r,"archiveTeamIdMismatch");continue
         if any(norm(r.get(k)) in HISTORICAL for k in ("phase","stage")) or norm(r.get("observationBasis"))=="last_price_change":
             reject(r,"historicalObservation");continue
         st=stage(r)
@@ -163,6 +169,9 @@ def apply(doc,archive,now):
     for m in doc["matches"]:
         q=found.get(m["id"])
         if not q: continue
+        # Never project a pair that would fail the board's freshness audit.
+        candidate={**m,"prices":[s["price"] for s in q["sides"]],"priceInfo":q}
+        if not fresh_pair(candidate,now):continue
         old=m.get("priceInfo")
         old=old if isinstance(old,dict) else {}
         old_time=instant(old.get("checkedAt"))
