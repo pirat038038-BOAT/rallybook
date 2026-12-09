@@ -25,6 +25,7 @@ LEAGUES={
     'Nigerian Premier League':{'Nigeria. Premier League','Nigeria Premier League','Nigerian Premier League'},
     'English League One':{'England. League One','England League One','English League One'},
     'English League Two':{'England. League Two','England League Two','English League Two'},
+    'Turkish Super Lig':{'Turkey. Super Lig','Turkey Super Lig','Turkish Super Lig','Türkiye. Süper Lig','Türkiye Süper Lig'},
 }
 SCOPE={label:provider for provider,labels in LEAGUES.items() for label in labels|{provider}}
 
@@ -33,6 +34,7 @@ COUNTRIES={'Russian Premier League':{'russia','russian federation'},'Ukraine Pre
            'German Bundesliga':{'germany'},'Italian Serie A':{'italy'},'Italian Serie B':{'italy'},'Spanish La Liga':{'spain'},'English Premier League':{'england'}}
 NEW_SCOPES={'Portuguese Primeira Liga':{'portugal'},'Norwegian Eliteserien':{'norway'},'Indian Super League':{'india'},'Nigerian Premier League':{'nigeria'}}
 NEW_SCOPES.update({'English Premier League':{'england'},'English League One':{'england'},'English League Two':{'england'}})
+NEW_SCOPES['Turkish Super Lig']={'turkey','türkiye','turkiye'}
 COUNTRIES.update(NEW_SCOPES)
 # Only the approved board's exact labels, not global canonical league aliases.
 BOARD_SCOPE={'Premier League':'English Premier League','League One':'English League One','League Two':'English League Two'}
