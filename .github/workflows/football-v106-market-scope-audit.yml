@@ -1,0 +1,26 @@
+name: Football V10.6 market scope audit
+on:
+  pull_request:
+    paths:
+      - 'scripts/football-v106-market-scope-audit.py'
+      - 'scripts/check-football-v106-market-scope-audit.py'
+      - 'scripts/football-v955-provider-coverage.py'
+      - 'scripts/report-odds-freshness.py'
+      - 'scripts/free-odds-supplement.py'
+      - '.github/workflows/football-v106-market-scope-audit.yml'
+permissions:
+  contents: read
+jobs:
+  market-scope-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/check-football-v106-market-scope-audit.py
+      - run: python scripts/football-v106-market-scope-audit.py --date 2026-12-09 > /tmp/football-market-scope-audit.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-market-scope-audit
+          path: /tmp/football-market-scope-audit.json
