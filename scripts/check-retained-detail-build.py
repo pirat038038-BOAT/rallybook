@@ -63,6 +63,20 @@ def main():
     for row in reviewed:
         assert row.get('sourceConflicts') and row['status']=='unconfirmed' and row['winner'] is None
         assert row['bwfRanks']==[None,None] and row['prices']==[None,None] and not row.get('priceInfo')
+    preview_counts=retention['resultPreviewCounts']
+    previews=[r for r in detail['matches'] if r.get('resultReviewPreview')]
+    assert preview_counts['eligible']==preview_counts['attached']+preview_counts['excludedByCanonicalBinding']
+    assert preview_counts['attached']==len(previews)
+    assert preview_counts['confirmedResultsAdded']==0
+    assert preview_counts['eligible']<=recovery['reasons'].get('same_day_consistent_final_candidate',0)
+    for row in previews:
+        p=row['resultReviewPreview']
+        assert row['status']=='unconfirmed' and row.get('sourceConflicts') and row['winner'] is None
+        assert len(row['aliasIds'])==1 and row['date']==p['date']
+        assert p['scope']=='same_day_source_result_review_only' and p['confirmedResult'] is False and p['kickoffVerified'] is False
+        assert row['bwfRanks']==[None,None] and row['prices']==[None,None]
+        assert sum(p['score'])==len(p['periodScores'][0])==len(p['periodScores'][1])
+    print('BADMINTON_RESULT_REVIEW_PREVIEWS '+json.dumps(preview_counts,sort_keys=True),flush=True)
     print('BADMINTON_HISTORY_RETENTION '+json.dumps({'counts':retention['counts'],'quarantinedCanonicalRecords':len(reviewed),'canonicalInputsUnchanged':True,'requestsAttempted':0}),flush=True)
     day='2026-12-08'
     p=base/'football'/(day+'.json.gz')
