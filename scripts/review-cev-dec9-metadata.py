@@ -51,7 +51,20 @@ def preview(doc,manifest,now):
             candidates.append({k:r.get(k) for k in ("id","a","b","aId","bId","start","competition","gender","round","provider","discipline","country","source")})
             if (a,b)==tuple(norm(t) for t in f["teams"]):accepted.append(r["id"])
         result.append({"officialMatchId":fid,"officialMatchCode":f["officialMatchCode"],"officialTeams":f["teams"],"round":f["round"],"sameScopeTimeRows":candidates,"uniqueExactNameCandidate":accepted[0] if len(accepted)==1 else None})
-    return {"date":DAY,"officialFixtures":len(result),"uniqueExactNameCandidates":sum(x["uniqueExactNameCandidate"] is not None for x in result),"review":result,"scope":"offline_review_only_no_enrichment"}
+    # Reviewed exact source bindings are separate from name heuristics.
+    bindings=Counter(f["reviewedBinding"]["id"] for f in fixtures if isinstance(f.get("reviewedBinding"),dict))
+    ready=[]
+    for f,report in zip(fixtures,result):
+        b=f.get("reviewedBinding")
+        if not isinstance(b,dict) or bindings[b["id"]]!=1 or f.get("reviewedDate")!=DAY:continue
+        fields=("id","a","b","aId","bId","provider","country","discipline","competition","source")
+        if not all(k in b and b[k] for k in fields):continue
+        matched=[r for r in report["sameScopeTimeRows"] if all(r.get(k)==b[k] for k in fields)]
+        if len(matched)!=1:continue
+        r=matched[0]
+        if r.get("round") not in (None,"","unknown",f["round"]):continue
+        ready.append({"officialMatchId":f["officialMatchId"],"id":b["id"],"genderMissing":r.get("gender") in (None,"","unknown"),"roundMissing":r.get("round") in (None,"","unknown")})
+    return {"date":DAY,"officialFixtures":len(result),"uniqueExactNameCandidates":sum(x["uniqueExactNameCandidate"] is not None for x in result),"reviewedBindingMatches":len(ready),"potentialGender":sum(x["genderMissing"] for x in ready),"potentialRound":sum(x["roundMissing"] for x in ready),"reviewedReady":ready,"review":result,"scope":"offline_review_only_no_enrichment"}
 
 def self_test(manifest):
     f=manifest["fixtures"][0]
