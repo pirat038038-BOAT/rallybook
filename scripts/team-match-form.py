@@ -450,6 +450,7 @@ def build(sport, matches, daily_rows, keys, save, football_tables=None, basketba
     board_path=ROOT/'dist/sportapi-ai-football-board.json'
     registered=json.loads(board_path.read_text()) if football_tables and board_path.exists() else {}
     public=runpy.run_path(str(ROOT/'scripts/football-published-standings.py')) if football_tables else None
+    rank_recovery=runpy.run_path(str(ROOT/'scripts/football-v1093-rank-recovery.py')) if sport=='football' and football_tables else None
     now=dt.datetime.now(dt.timezone.utc)
     teams = collections.defaultdict(lambda: [0, 0, 0])
     fixtures_by_date = collections.defaultdict(list)
@@ -496,6 +497,9 @@ def build(sport, matches, daily_rows, keys, save, football_tables=None, basketba
                     if retained:doc['supplementalStandings']=retained
                 bound=public['project'](fixtures_by_date[date]+overlays,date,registered,saved.get('providerStandings',{}),now)
                 if bound:doc['providerStandings']=bound
+                if rank_recovery is not None and registered.get('enabled') is True:
+                    recovered=rank_recovery['build'](fixtures_by_date[date],bound,date,now)
+                    if recovered:doc['rankRecovery']=recovered
             if sport=='basketball' and basketball_tables:
                 path=ROOT/'dist/moviodds-daily/basketball'/(date+'.json.gz')
                 if path.exists():
