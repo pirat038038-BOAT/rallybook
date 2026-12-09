@@ -11,7 +11,7 @@ function careerHighBio(data,p,tour){
  const url=String(p.url||'').split('?')[0].replace(/\/?$/,'/');
  const official=data?.players?.[tour+':'+p.nativeId];
  const candidate=data?.explorerPlayers?.[url];
- const explorer=candidate?.source===url&&candidate.tour===tour&&(!p.birthDate||p.birthDate===candidate.birthDate)?candidate:null;
+ const explorer=candidate?.source===url&&['men','women'].includes(candidate.tour)&&(!tour||candidate.tour===tour)&&(!p.birthDate||p.birthDate===candidate.birthDate)?candidate:null;
  const result=[];
  for(const [kind,label] of [['singles','เดี่ยว'],['doubles','คู่']]){
   const r=official?.records?.[kind]||explorer?.records?.[kind];
