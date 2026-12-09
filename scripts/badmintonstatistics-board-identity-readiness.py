@@ -48,6 +48,16 @@ def audit(board,day,now=None):
             unknownCategoryRows=sum(Q['Q']['game_category'](r)=='unknown' for r in rows),
             distinctEligibleKeys=len(keys),eligibleSideOccurrences=sum(k['affectedSideOccurrences'] for k in keys),
             sideOutcomes=summary['sideReasons']))
+    # Existing source reports are optional; do not interpret missing metrics as zero.
+    source_evidence=[]
+    for p in board.get('sourceHealth',[]) or []:
+        if not isinstance(p,dict) or p.get('provider') not in ('Betapilive','Scores24') or p.get('date')!=day.isoformat():continue
+        e=p.get('categoryEvidence')
+        counts=e.get('categories') if isinstance(e,dict) else None
+        valid=isinstance(counts,dict) and set(counts)<=M['T']['CATS']|{'unknown'} and all(type(n) is int and n>=0 for n in counts.values()) and sum(counts.values())==p.get('matches')
+        source_evidence.append(dict(provider=p['provider'],status=p.get('status'),checkedAt=p.get('checkedAt'),
+            retainedObservation=p.get('retainedObservation'),categoryEvidenceAvailable=valid,
+            categories=counts if valid else None))
     return dict(status='observed_stored_board_identity_readiness',date=day.isoformat(),
         fixtureRows=total,boardAttemptedAt=board.get('attemptedAt'),
         distinctProviderCategorySideKeys=len(pending),eligibleSideOccurrences=side_occurrences,
@@ -55,6 +65,7 @@ def audit(board,day,now=None):
         distinctKeysByCategory={c:eligible[c] for c in sorted(M['T']['CATS'])},
         fixtureCategories={c:categories[c] for c in sorted(M['T']['CATS']|{'unknown'})},
         unknownCategoryReasons=dict(category_gaps),providers=provider_report,
+        sourceCategoryEvidence=source_evidence,storedCategoryTransition=board.get('categoryTransition'),
         sideOutcomes=mapping['sideReasons'],
         emptyRegistryFixtureBlockers=mapping['fixtureBlockers'],
         actualApprovedRegistryInspected=False,actualSourceArchiveInspected=False,
