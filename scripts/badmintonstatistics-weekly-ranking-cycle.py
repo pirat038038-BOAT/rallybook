@@ -1,5 +1,6 @@
 """Opt-in weekly reference ranking refresh and local A/B review; no scheduler."""
 import argparse
+import contextlib
 import datetime as dt
 import json
 import pathlib
@@ -29,7 +30,7 @@ def cycle(db,ledger,fixtures,*,live=False,permission_confirmed=False,now=None,op
     observed=rank['newestObservation']
     last_attempt=None
     if ledger.exists():
-        with sqlite3.connect(ledger.as_uri()+'?mode=ro',uri=True,timeout=10) as con:
+        with contextlib.closing(sqlite3.connect(ledger.as_uri()+'?mode=ro',uri=True,timeout=10)) as con:
             if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='bstats_attempt_history'").fetchone():
                 value=con.execute("SELECT MAX(started_at) FROM bstats_attempt_history WHERE kind='ranking'").fetchone()[0]
                 if value:last_attempt=C['timestamp'](value,clock)
