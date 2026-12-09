@@ -323,6 +323,7 @@ def report(dates,now):
                                'coveragePct':round(100*available/total,2) if total else None,
                                'byPrimaryProvider':provider_breakdown(audit),
                                'byCompetition':competition_breakdown(audit),
+                              'metadataProvenance':audit.get('metadataProvenance',{}),
                                'recoveredFields':entry['recovered'],'formStatus':entry['formStatus'],'archiveStatus':entry['archiveStatus']}
     return result
 
