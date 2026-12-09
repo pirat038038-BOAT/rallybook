@@ -86,3 +86,19 @@ with tempfile.TemporaryDirectory() as temp:
  assert saved['explorerPlayers'][url]['records']['singles']['observedHigh']['date']=='2026-01-05'
  assert saved['explorerAttempts']=={}
 print('Provider cooldown still permits verified local date enrichment without network calls')
+
+# Distinguish verified official first dates from an archive observation and avoid double counting.
+wurl='https://www.tennisexplorer.com/player/sample-woman/'
+wp={'id':42,'name':'Sample Woman','birthDate':'1995-01-01'}
+wr={'provider':'WTA','explorerUrl':wurl,'name':'Sample Woman','birthDate':'1995-01-01','records':{'singles':{'rank':5,'date':'2020-01-06'},'doubles':{'rank':10,'date':None}}}
+we={'provider':'TennisExplorer','source':wurl,'tour':'women','name':'Sample Woman','birthDate':'1995-01-01','records':{'singles':{'rank':5},'doubles':{'rank':10,'observedHigh':{'rank':10,'date':'2022-03-07'}}}}
+cov=E['combined_coverage']({wurl:(wp,'women')},{wurl:we},{'women:42':wr},dt.date(2026,12,9))['women']
+assert cov['eligibleProfiles']==1 and cov['singlesRank']==1 and cov['doublesRank']==1
+assert cov['singlesOfficialDate']==1 and cov['doublesArchiveDateOnly']==1
+assert cov['allFourOfficialFields']==0 and cov['allFourIncludingArchiveDates']==1
+cov=E['combined_coverage']({wurl:(wp,'women')},{wurl:we},{'women:99':wr},dt.date(2026,12,9))['women']
+assert cov['singlesOfficialDate']==0 and cov['allFourIncludingArchiveDates']==0
+wr['records']['doubles']={'rank':9,'date':None}
+cov=E['combined_coverage']({wurl:(wp,'women')},{wurl:we},{'women:42':wr},dt.date(2026,12,9))['women']
+assert cov['rankConflicts']==1 and cov['doublesArchiveDateOnly']==0
+print('Combined career-high coverage separates official and observed dates, excludes wrong IDs and flags rank conflicts')
