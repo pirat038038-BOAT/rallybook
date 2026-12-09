@@ -2162,3 +2162,26 @@ assert fields['apply_catalogue'](fixture,newer)==0
 assert fields['apply_reviewed_metadata'](fixture,reviewed)==1
 assert r[16]['catalogueMetadata']['officialId']=='M-ITF-USA-2026-055'
 print('PASS: exact newer same-edition reschedule rebind, stale and changed ID/edition quarantine, idempotence.')
+
+# Preserve exact singles rank provenance through refresh and reversed sides.
+prior=copy.deepcopy(row)
+prior[1]='08:00';prior[11]='Thailand';prior[12]='2026-12-03';prior[15]='men';prior[13]=[21,22]
+source63='https://www.tennisexplorer.com/ranking/atp-men/?date=2026-11-30&t=singles'
+prior[16]={'matchLocalDate':'2026-12-03','singlesRankingEvidence':{
+    prior[3]:{'rank':21,'date':'2026-11-30','source':source63},
+    prior[4]:{'rank':22,'date':'2026-11-30','source':source63}}}
+fresh=copy.deepcopy(prior);fresh[3:5]=prior[3:5][::-1];fresh[13]=[None,None];fresh[16]={'matchLocalDate':'2026-12-03'}
+refresh['retain_match_metadata'](fresh,('2026-12-03',prior))
+assert fresh[13]==[22,21] and fresh[16]['singlesRankingEvidence']==prior[16]['singlesRankingEvidence']
+bad=copy.deepcopy(prior);bad[16]['singlesRankingEvidence'][prior[3]]['rank']=999
+assert set(refresh['retained_singles_rank_evidence'](fresh,bad,'2026-12-03'))=={prior[4]}
+bad=copy.deepcopy(prior);bad[16]['singlesRankingEvidence'][prior[3]]['source']='https://www.tennisexplorer.com/ranking/atp-men/'
+assert set(refresh['retained_singles_rank_evidence'](fresh,bad,'2026-12-03'))=={prior[4]}
+bad=copy.deepcopy(prior);bad[16]['catalogueTournamentConflict']={'previous':{}}
+assert refresh['retained_singles_rank_evidence'](fresh,bad,'2026-12-03')=={}
+# Same Bangkok Monday with different UTC dates can cross a ranking-week boundary.
+monday=copy.deepcopy(prior);monday[12]='2026-12-07';monday[1]='06:00'
+monday[16]['matchLocalDate']='2026-12-07'
+later=copy.deepcopy(monday);later[1]='08:00'
+assert refresh['retained_singles_rank_evidence'](later,monday,'2026-12-07')=={}
+print('PASS: retained singles rank proof, reversed sides, rank/source conflicts and UTC ranking-week boundary.')

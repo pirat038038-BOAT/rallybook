@@ -622,6 +622,39 @@ def compatible_previous_listing_pair(row,prior,order):
  return aligned,observation['checkedAt'],{**observation,'participants':row[3:5],'prices':aligned}
 
 
+def retained_singles_rank_evidence(row,prior,local_date):
+ # A retained numeric rank must keep its original exact weekly evidence.
+ # Same-day reschedules crossing UTC midnight can change ranking week.
+ if row[10]!='singles' or not isinstance(prior[13],list) or len(prior[13])!=2:return {}
+ if not isinstance(prior[16],dict):return {}
+ evidence=prior[16].get('singlesRankingEvidence')
+ if not isinstance(evidence,dict):return {}
+ if prior[16].get('catalogueTournamentConflict') or row[16].get('catalogueTournamentConflict'):return {}
+ def week(r):
+  days=[local_date,r[12]]
+  try:
+   if r[11]=='Thailand':
+    days.append(dt.datetime.fromisoformat(local_date+'T'+r[1]+'+07:00').astimezone(dt.timezone.utc).date().isoformat())
+   day=min(dt.date.fromisoformat(d) for d in days)
+   return (day-dt.timedelta(days=day.weekday())).isoformat()
+  except (TypeError,ValueError):return None
+ date=week(row)
+ if date is None or date!=week(prior):return {}
+ genders={g for g in (row[15],prior[15],(prior[16].get('catalogueTournament') or {}).get('gender')) if g in ('men','women','mixed')}
+ if len(genders)>1 or 'mixed' in genders:return {}
+ out={}
+ for i,key in enumerate(prior[3:5]):
+  item=evidence.get(key);rank=prior[13][i]
+  if not isinstance(item,dict) or type(rank) is not int or rank<=0 or type(item.get('rank')) is not int or item['rank']!=rank or item.get('date')!=date:continue
+  source=item.get('source')
+  tours=('atp-men','wta-women') if not genders else ('atp-men',) if genders=={'men'} else ('wta-women',)
+  if not any(source in (f'https://www.tennisexplorer.com/ranking/{tour}/?date={date}&t=singles',f'https://www.tennisexplorer.com/ranking/{tour}/{date[:4]}/?date={date}&t=singles') for tour in tours):continue
+  out[key]={'rank':rank,'date':date,'source':source}
+ # Do not keep contradictory tour evidence for an otherwise unknown draw.
+ if len({v['source'].split('/ranking/')[1].split('/')[0] for v in out.values()})>1:return {}
+ return out
+
+
 def retain_match_metadata(row,previous):
  # Match-date rankings and listing quotes must not be reused after a
  # reschedule. Retain historical display prices only for the exact fixture
@@ -670,6 +703,9 @@ def retain_match_metadata(row,previous):
    row[16]['utrLocation']={**location,'participants':row[3:5]}
   for field in (13,14):
    if isinstance(prior[field],list) and len(prior[field])==2:row[field]=[prior[field][j] for j in order]
+  if len(prior)>16:
+   rank_evidence=retained_singles_rank_evidence(row,prior,previous_day)
+   if rank_evidence:row[16]['singlesRankingEvidence']=rank_evidence
 
 def listing_signature(record):
  # Compare only source-observed data; request timestamps are not match identity.
