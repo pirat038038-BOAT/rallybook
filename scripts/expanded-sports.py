@@ -3,7 +3,7 @@ import concurrent.futures,datetime as dt,gzip,hashlib,json,math,pathlib,re,runpy
 from lxml import html
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1];N=runpy.run_path(str(ROOT/'scripts/nuxt-literal.py'));TZ=ZoneInfo('Asia/Bangkok');AI='https://www.aiscore.com';BETA='https://stats.betapilive.com';SPORT_IDS={'football':1,'basketball':3,'volleyball':6,'badminton':16};AI_IDS={'football':1,'basketball':2,'volleyball':10};HTTP_LIMIT=threading.BoundedSemaphore(8);CACHE=pathlib.Path('/tmp/rally-expanded-sports');CACHE.mkdir(exist_ok=True)
-SOURCE_STATE=ROOT/'data/sports-source-backoff.json';SOURCE_LOCK=threading.Lock();SOURCE_ERRORS={}
+SOURCE_STATE=ROOT/'data/sports-source-backoff.json';SOURCE_LOCK=threading.Lock();BETA_WIRE_LOCK=threading.Lock();SOURCE_ERRORS={}
 def source_state():return json.loads(SOURCE_STATE.read_text()) if SOURCE_STATE.exists() else {}
 def save_source_state(state):
  temp=SOURCE_STATE.with_suffix('.tmp');temp.write_text(json.dumps(state,separators=(',',':')));temp.replace(SOURCE_STATE)
@@ -26,37 +26,45 @@ def public_retry_deadline(raw,now,previous=0):
  return until
 
 def request(url):
- cache=CACHE/(hashlib.sha256(url.encode()).hexdigest()+'.html.gz');host=urllib.parse.urlparse(url).netloc;now=time.time();is_beta=host==urllib.parse.urlparse(BETA).netloc
- def retained(error):
-  SOURCE_ERRORS[url]=error
-  if cache.exists():return gzip.decompress(cache.read_bytes()),dt.datetime.fromtimestamp(cache.stat().st_mtime,TZ).isoformat()
-  raise TimeoutError(error)
- with SOURCE_LOCK:
-  state=source_state();record=state.get(host,{})
-  if record.get('retryAfter',0)>now:return retained('Source frequency limit; retry after '+dt.datetime.fromtimestamp(record['retryAfter'],TZ).isoformat())
-  source_day=re.search(r'/((?:20\d\d)-\d\d-\d\d)(?:\?|$)',url)
-  historical=bool(source_day and source_day[1]<(dt.datetime.now(dt.timezone.utc).date()-dt.timedelta(days=1)).isoformat())
-  ttl=86400 if is_beta and historical else 900 if is_beta else 120
-  if cache.exists() and now-cache.stat().st_mtime<ttl:return gzip.decompress(cache.read_bytes()),dt.datetime.fromtimestamp(cache.stat().st_mtime,TZ).isoformat()
-  if is_beta:
-   if now-record.get('windowStart',0)>=3600:record={'windowStart':now,'requests':0}
-   if record.get('requests',0)>=8:return retained('Conservative source request budget reached; deferred to next hour')
-   record['requests']=record.get('requests',0)+1;state[host]=record;save_source_state(state)
- try:
-  with HTTP_LIMIT:
-   with urllib.request.urlopen(url,timeout=10) as response:body=response.read(5000001)
- except urllib.error.HTTPError as e:
-  if e.code==429:
-   raw=e.headers.get('Retry-After') if e.headers else None
-   with SOURCE_LOCK:
-    state=source_state();record=state.get(host,{})
-    record['retryAfter']=public_retry_deadline(raw,time.time(),record.get('retryAfter',0))
-    state[host]=record;save_source_state(state)
-   return retained('Source returned HTTP 429; respecting Retry-After')
-  if cache.exists():return retained('Source temporarily unavailable: HTTP '+str(e.code))
-  raise
- if len(body)>5000000:raise ValueError('Source page too large')
- cache.write_bytes(gzip.compress(body,compresslevel=1,mtime=0));SOURCE_ERRORS.pop(url,None);return body,dt.datetime.now(TZ).isoformat()
+ cache=CACHE/(hashlib.sha256(url.encode()).hexdigest()+'.html.gz');host=urllib.parse.urlparse(url).netloc;is_beta=host==urllib.parse.urlparse(BETA).netloc
+ # Serialize Betapilive wire access across sports, including the guard
+ # check. A queued page must see the preceding response's Retry-After
+ # before reserving or sending a request. Other hosts remain concurrent.
+ def guarded_request():
+  now=time.time()
+  def retained(error):
+   SOURCE_ERRORS[url]=error
+   if cache.exists():return gzip.decompress(cache.read_bytes()),dt.datetime.fromtimestamp(cache.stat().st_mtime,TZ).isoformat()
+   raise TimeoutError(error)
+  with SOURCE_LOCK:
+   state=source_state();record=state.get(host,{})
+   if record.get('retryAfter',0)>now:return retained('Source frequency limit; retry after '+dt.datetime.fromtimestamp(record['retryAfter'],TZ).isoformat())
+   source_day=re.search(r'/((?:20\d\d)-\d\d-\d\d)(?:\?|$)',url)
+   historical=bool(source_day and source_day[1]<(dt.datetime.now(dt.timezone.utc).date()-dt.timedelta(days=1)).isoformat())
+   ttl=86400 if is_beta and historical else 900 if is_beta else 120
+   if cache.exists() and now-cache.stat().st_mtime<ttl:return gzip.decompress(cache.read_bytes()),dt.datetime.fromtimestamp(cache.stat().st_mtime,TZ).isoformat()
+   if is_beta:
+    if now-record.get('windowStart',0)>=3600:record={'windowStart':now,'requests':0}
+    if record.get('requests',0)>=8:return retained('Conservative source request budget reached; deferred to next hour')
+    record['requests']=record.get('requests',0)+1;state[host]=record;save_source_state(state)
+  try:
+   with HTTP_LIMIT:
+    with urllib.request.urlopen(url,timeout=10) as response:body=response.read(5000001)
+  except urllib.error.HTTPError as e:
+   if e.code==429:
+    raw=e.headers.get('Retry-After') if e.headers else None
+    with SOURCE_LOCK:
+     state=source_state();record=state.get(host,{})
+     record['retryAfter']=public_retry_deadline(raw,time.time(),record.get('retryAfter',0))
+     state[host]=record;save_source_state(state)
+    return retained('Source returned HTTP 429; respecting Retry-After')
+   if cache.exists():return retained('Source temporarily unavailable: HTTP '+str(e.code))
+   raise
+  if len(body)>5000000:raise ValueError('Source page too large')
+  cache.write_bytes(gzip.compress(body,compresslevel=1,mtime=0));SOURCE_ERRORS.pop(url,None);return body,dt.datetime.now(TZ).isoformat()
+ if is_beta:
+  with BETA_WIRE_LOCK:return guarded_request()
+ return guarded_request()
 
 def text(node):return ' '.join(node.text_content().split())
 def gender(league):return 'mixed' if re.search(r'\bmixed\b|\bXD\b',league,re.I) else 'women' if re.search(r'\bwomen(?:s)?\b|\bfemale\b|\bW[DS]\b',league,re.I) else 'men' if re.search(r'\bmen(?:s)?\b|\bmale\b|\bM[DS]\b',league,re.I) else ''
