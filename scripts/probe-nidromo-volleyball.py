@@ -4,6 +4,7 @@ import datetime as dt
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -15,6 +16,7 @@ BASE="https://api.nidromo.io"
 MAX_BYTES=1024*1024
 LIMIT=10
 MAX_STANDINGS_SEASONS=3
+MIN_REQUEST_INTERVAL=31
 TZ=ZoneInfo("Asia/Bangkok")
 FIELDS=("id","updated_at","result_received_at","season","scheduled_at","time_tbd","status","matchday","home_team_id","home_team","away_team_id","away_team","home_score","away_score","season_id","competition_id","competition","official")
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -38,6 +40,18 @@ def request(path,params,key):
             return "ok",json.loads(raw)
     except urllib.error.HTTPError as e:return "http_"+str(e.code),None
     except (OSError,ValueError,UnicodeError):return "network_or_invalid_response",None
+def paced_fetch(fetch=request, *, monotonic=time.monotonic, sleep=time.sleep):
+    """Space requests inside one probe to respect Free's two/minute limit."""
+    last=None
+    def send(path,params,key):
+        nonlocal last
+        if last is not None:
+            delay=MIN_REQUEST_INTERVAL-(monotonic()-last)
+            if delay>0:sleep(delay)
+        last=monotonic()
+        return fetch(path,params,key)
+    return send
+
 def rows(doc,limit):
     if not isinstance(doc,dict) or not isinstance(doc.get("data"),list) or len(doc["data"])>limit or not all(isinstance(r,dict) for r in doc["data"]):raise ValueError("Unexpected response schema")
     return doc["data"]
@@ -143,6 +157,15 @@ def self_test():
         calls.append(path)
         return ("ok",{"data":sample}) if path=="/v1/matches" else ("http_429",None)
     assert probe(day,"synthetic",blocked)["requests"]==2 and len(calls)==2
+    clock=[0];starts=[];sleeps=[]
+    def fake_sleep(delay):
+        sleeps.append(delay);clock[0]+=delay
+    def timed_fetch(*args):
+        starts.append(clock[0]);clock[0]+=2
+        return "ok",{}
+    send=paced_fetch(timed_fetch,monotonic=lambda:clock[0],sleep=fake_sleep)
+    for _ in range(4):send("/v1/matches",{},"synthetic")
+    assert starts==[0,31,62,93] and sleeps==[29,29,29]
     print("PASS Nidromo bounded private match and standings probe")
 if __name__=="__main__":
     p=argparse.ArgumentParser()
@@ -150,4 +173,4 @@ if __name__=="__main__":
     p.add_argument("--date",default=dt.datetime.now(TZ).date().isoformat())
     a=p.parse_args()
     if a.self_test:self_test()
-    else:print(json.dumps(probe(a.date,os.environ.get("NIDROMO_API_KEY","")),ensure_ascii=False))
+    else:print(json.dumps(probe(a.date,os.environ.get("NIDROMO_API_KEY",""),paced_fetch()),ensure_ascii=False))
