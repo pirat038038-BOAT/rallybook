@@ -82,6 +82,19 @@ def recovery_weights(graded):
     Each fixture remains eligible until all four markets are fresh."""
     return {mid:4*v['moneyline']+sum(v[m] for m in EXPECTED if m!='moneyline') for mid,v in graded.items()}
 
+def deadline_weights(graded,rows,day,now):
+    """Prioritize winner gaps before the remaining pre-match opportunity ends.
+    No new API calls: only change the ordering inside an eligible date/scope.
+    A bounded boost retains priority for broader gaps and leaves fresh pairs alone."""
+    fixtures=upcoming(rows,day,now)
+    weights=recovery_weights(graded)
+    for mid,g in graded.items():
+        if mid not in fixtures or not g['moneyline']:continue
+        seconds=(instant(fixtures[mid]['start'])-now).total_seconds()
+        if 0<seconds<=3600:weights[mid]+=4*g['moneyline']
+        elif 3600<seconds<=10800:weights[mid]+=2*g['moneyline']
+    return weights
+
 def summarize(graded):
     return {m:{'missing':sum(v[m]==2 for v in graded.values()),'stale':sum(v[m]==1 for v in graded.values()),'fresh':sum(v[m]==0 for v in graded.values())} for m in EXPECTED}
 

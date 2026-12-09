@@ -453,10 +453,10 @@ def collect_import(sport,stamp):
     if status not in ('ok','missing'):continue
     records=archive.get('records',[])
     grades=priority['grades'](rows,records,date,local_now)
-    gaps[date]=priority['recovery_weights'](grades)
+    gaps[date]=priority['deadline_weights'](grades,rows,date,local_now)
     market_gaps[date]=priority['summarize'](grades)
    report['marketGaps']=market_gaps
-   report['marketPriorityPolicy']='winner_pair_weight_4_secondary_weight_1'
+   report['marketPriorityPolicy']='winner_pair_weight_4_secondary_weight_1_deadline_bonus_1h_4_3h_2'
    report['basketballInputHealth']=input_health
    blocked=read_games_date_backoff(local_now)
    if blocked:report['gamesDateBackoff']={d:{k:e[k] for k in ('reason','checkedAt','issue') if k in e} for d,e in blocked.items()}

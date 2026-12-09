@@ -172,6 +172,17 @@ assert P['recovery_weights']({'one':dict.fromkeys(P['EXPECTED'],0)})=={'one':0}
 assert P['recovery_weights']({'one':{'moneyline':1,'handicap':0,'totals':0,'oddEven':0}})=={'one':4}
 assert P['summarize'](graded)['moneyline']=={'missing':1,'stale':0,'fresh':1}
 assert P['recovery_weights'](P['grades'](b,pair,d,t))=={'one':6,'two':14}
+# Boost only upcoming missing/stale winner pairs near kickoff.
+near=[{**b[0],'start':d+'T10:59:00+07:00'},b[1]]
+assert P['deadline_weights'](graded,near,d,t)=={'one':16,'two':6}
+within3=[{**b[0],'start':d+'T13:00:00+07:00'},b[1]]
+assert P['deadline_weights'](graded,within3,d,t)=={'one':12,'two':6}
+after3=[{**b[0],'start':d+'T13:00:01+07:00'},b[1]]
+assert P['deadline_weights'](graded,after3,d,t)==weighted
+assert P['deadline_weights'](P['grades'](near,pair,d,t),near,d,t)['one']==6
+assert P['deadline_weights'](P['grades'](near,[],d,t),near,d,t)['one']==22
+assert P['deadline_weights'](graded,[{**b[0],'start':t.isoformat()},b[1]],d,t)==weighted
+assert P['summarize'](graded)['moneyline']=={'missing':1,'stale':0,'fresh':1}
 
 # A single malformed upstream record cannot halt all subsequent league requests.
 for field in ['matchId','market','selection','stage','sourceMatchId','observationBasis','phase']:
