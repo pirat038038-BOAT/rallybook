@@ -85,7 +85,8 @@ def normalize(rows,params):
     return result
 def project_fixture_standings(dist,fixture,stamp):
     """Exact source-only ID lookup; latest table, not rank at kickoff.
-    Multiple groups or stages for a team are ambiguous; never pick one.
+    Resolve a multi-table team only when both exact fixture teams share
+    exactly one unambiguous table. Otherwise retain the unique-side rule.
     """
     empty=[None,None]
     if not isinstance(fixture,dict) or fixture.get('provider')!='API-Basketball' or fixture.get('source')!=SOURCE:return empty
@@ -97,12 +98,25 @@ def project_fixture_standings(dist,fixture,stamp):
     if not doc or doc.get('source')!=SOURCE:return empty
     observed=M['instant'](doc.get('checkedAt'));attempted=M['instant'](doc.get('attemptedAt'))
     if not observed or not attempted or not observed<=attempted<=stamp or (stamp-observed).total_seconds()>7*86400:return empty
+    names=(fixture.get('a'),fixture.get('b'))
+    candidates=[[ (i,table,r) for i,table in enumerate(doc['tables']) for r in table['rows'] if r.get('teamId')==str(tid)] for tid in ids]
+    def exact(items,name):
+        return isinstance(name,str) and bool(name.strip()) and all(r['name'].strip().casefold()==name.strip().casefold() for _,_,r in items)
+    valid=[bool(items) and exact(items,name) for items,name in zip(candidates,names)]
+    # The same table must contain both unique IDs with exact names.
+    # Duplicate scope labels are not independent evidence of a shared group.
+    scopes=Counter((t['stage'],t['group']) for t in doc['tables'])
+    common=set(i for i,_,_ in candidates[0])&set(i for i,_,_ in candidates[1]) if all(valid) else set()
+    if len(common)==1:
+        idx=next(iter(common))
+        table=doc['tables'][idx]
+        narrowed=[[item for item in items if item[0]==idx] for items in candidates]
+        if scopes[(table['stage'],table['group'])]==1 and all(len(items)==1 for items in narrowed):
+            candidates=narrowed
     out=[]
-    for tid,name in zip(ids,(fixture.get('a'),fixture.get('b'))):
-        candidates=[(table,r) for table in doc['tables'] for r in table['rows'] if r.get('teamId')==str(tid)]
-        if len(candidates)!=1 or not isinstance(name,str) or not name.strip():out.append(None);continue
-        table,r=candidates[0]
-        if r['name'].strip().casefold()!=name.strip().casefold():out.append(None);continue
+    for tid,items,ok in zip(ids,candidates,valid):
+        if not ok or len(items)!=1:out.append(None);continue
+        _,table,r=items[0]
         rank=count(r.get('rank'));rank=rank if rank else None
         w,l,p=(count(r.get(k)) for k in ('wins','losses','played'))
         verified=p is not None and p>0 and w is not None and l is not None and w+l==p

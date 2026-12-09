@@ -52,8 +52,19 @@ class Standings(unittest.TestCase):
    self.assertEqual(S['project_fixture_standings'](d,fixture,T+dt.timedelta(days=8)),[None,None])
    c=copy.deepcopy(a);c['group']['name']='Division'
    S['store'](d,P,[[a,b,c]],T)
-   self.assertIsNone(S['project_fixture_standings'](d,fixture,T)[0])
-   self.assertEqual(S['project_fixture_standings'](d,fixture,T)[1]['wins'],4)
+   shared=S['project_fixture_standings'](d,fixture,T)
+   self.assertEqual(shared[0]['rank'],1)
+   self.assertEqual(shared[0]['group'],'Eastern')
+   self.assertEqual(shared[1]['wins'],4)
+   # Both teams occur in two shared tables: the scope is ambiguous.
+   e=copy.deepcopy(b);e['group']['name']='Division'
+   S['store'](d,P,[[a,b,c,e]],T)
+   self.assertEqual(S['project_fixture_standings'](d,fixture,T),[None,None])
+   # Name disagreement must not authorize a shared-table narrowing.
+   self.assertEqual(S['project_fixture_standings'](d,{**fixture,'b':'Wrong'},T),[None,None])
+   # No modification to the fixture, or fabricated historical rank.
+   self.assertEqual(fixture,before)
+   self.assertEqual(shared[0]['basis'],'latest_source_only_table_not_at_kickoff')
  def test_rejections(self):
   a=row()
   self.assertEqual(S['normalize']([[a,a]],P),[])
