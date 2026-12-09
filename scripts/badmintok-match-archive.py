@@ -45,7 +45,12 @@ def archive(db,r):
         old=conn.execute('SELECT digest FROM badmintok_match_captures WHERE observed_at=?',(r['observedAt'],)).fetchone()
         if old and old[0]!=digest:raise ValueError('conflicting_capture')
         if not old:conn.execute('INSERT INTO badmintok_match_captures VALUES (?,?,?)',(r['observedAt'],digest,payload))
-    return dict(r,matchCardSummary={k:v for k,v in r['matchCardSummary'].items() if k!='rows'},
+    summary=r['matchCardSummary']
+    return dict(sourceHost='badmintok.my',scope=SCOPE,observedAt=r['observedAt'],
+                requestsAttempted=0,publicationEnabled=False,participantBindingVerified=False,bwfIdVerified=False,
+                matchRowsBoundToProfile=False,
+                matchCardSummary={k:summary[k] for k in ('status','candidateContainers','privateCandidateEligible','duplicateCandidateKeys',
+                                  'matchIdentityVerified','participantBindingVerified','completedGamesVerified','requestsFollowed')},
                 knownTotalTokens=sum(x['matchTotalLabelCandidate'] is not None for x in rows),
                 archiveStatus='already_archived' if old else 'archived_unbound_reference')
 def main():
@@ -69,6 +74,12 @@ def self_test():
         saved=archive(db,r)
         assert saved['archiveStatus']=='archived_unbound_reference' and saved['knownTotalTokens']==1
         assert 'rows' not in saved['matchCardSummary'] and '/players/' not in json.dumps(saved)
+        assert '/tournaments/' not in json.dumps(saved) and saved['sourceHost']=='badmintok.my'
+        assert saved['matchCardSummary']['privateCandidateEligible']==2
+        with sqlite3.connect(db) as conn:
+            digest,payload=conn.execute('SELECT digest,payload FROM badmintok_match_captures').fetchone()
+            assert hashlib.sha256(payload.encode()).hexdigest()==digest
+            assert json.loads(payload)['source']==P['SOURCE'] and len(json.loads(payload)['matchCardSummary']['rows'])==2
         assert archive(db,r)['archiveStatus']=='already_archived'
         try:archive(db,capture(html.replace('2-0','2-1'),t))
         except ValueError:pass
