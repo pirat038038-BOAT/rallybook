@@ -34,7 +34,7 @@ def parse(body,player,tour,url):
     names=box.xpath('.//h3')
     if len(names)!=1 or not name_key(player.get('name','')) or name_key(names[0].text_content())!=name_key(player.get('name','')):
         raise ValueError('Player name mismatch')
-    line=' '.join(box.text_content().split())
+    line=' '.join(' '.join(box.itertext()).split())
     sex=re.search(r'\bSex:\s*(man|woman)\b',line,re.I)
     if not sex or sex[1].lower()!=('woman' if tour=='women' else 'man'):
         raise ValueError('Player tour mismatch')
