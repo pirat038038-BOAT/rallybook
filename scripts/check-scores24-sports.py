@@ -278,6 +278,27 @@ assert reversed_row['fieldEvidence']['halfScores']['sourceSidesReversed'] is Tru
 trial={**copy.deepcopy(before),'score':['100','90'],'winner':1}
 assert recover_bound(trial,incoming,False,clock)==[]
 print('PASS basketball bound cross-provider period recovery: same fixture, reverse orientation, conflicting scores and ambiguous bindings')
+# Numbered final slots are independent of a verified regulation format.
+# Use the existing retained fixture but remove half evidence, so a source
+# without confirmed Q/H/OT format can still supply the reconciled slots.
+slots=copy.deepcopy(incoming)
+slots.pop('halfScores',None);slots.pop('halfScoreBasis',None)
+slots['fieldEvidence'].pop('halfScores',None)
+assert slots['fieldEvidence']['periodScores']['basis']=='explicit_numbered_slots_and_final'
+trial=copy.deepcopy(before)
+assert recover_bound(trial,slots,False,clock)==['periodScores']
+assert trial['periodScores']==slots['periodScores'] and not trial.get('halfScores')
+assert trial['fieldEvidence']['periodScores']==slots['fieldEvidence']['periodScores']
+native_blank={**copy.deepcopy(slots),'periodScores':[[],[]],'fieldEvidence':{}}
+assert recover(native_blank,slots,clock)==['periodScores']
+for patch in ({'sourceMatchId':'wrong'},{'source':'https://example.org/'},{'checkedAt':'2099-01-01T00:00:00Z'},{'basis':'unverified'}):
+ bad=copy.deepcopy(slots);bad['fieldEvidence']['periodScores'].update(patch)
+ assert recover_bound(copy.deepcopy(before),bad,False,clock)==[],patch
+ invalid={**copy.deepcopy(slots),'periodScores':[['99'],['0']]}
+ assert recover_bound(copy.deepcopy(before),invalid,False,clock)==[]
+assert not recover_bound(copy.deepcopy(before),{**slots,'fieldEvidence':{}},False,clock)
+print('PASS basketball independently verified numbered final periods, no unsupported regulation or overtime labels')
+
 
 # Basketball market parser: group W1/W2 by actual bookmaker, reject
 # historical, mixed-book and conflicting selections, and preserve native IDs.
