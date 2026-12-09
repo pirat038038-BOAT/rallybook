@@ -103,7 +103,7 @@ def smoke():
     print('TENNIS_WIKIDATA_LIVE_SMOKE '+json.dumps(report,sort_keys=True),flush=True)
     return report
 
-def select_jobs(candidates,state,now,today):
+def select_jobs(candidates,state,now,today,prior=None,identities=None,records=None):
     """Prefer unattempted and incomplete biographies; keep fixed per-tour budgets."""
     keys={}
     for u,(p,t) in candidates.items():
@@ -112,7 +112,13 @@ def select_jobs(candidates,state,now,today):
     attempts=state.get('attempts',{});groups={'men':[],'women':[]}
     supplements=E['wikidata_measurements'](candidates,state)
     wrapped={u:{'source':u,'name':candidates[u][0]['name'],'fields':v} for u,v in supplements.items()}
-    gaps=E['missing_profile_fields'](candidates,wrapped,{},{},today)
+    for u,item in (prior or {}).items():
+        if u not in candidates or not isinstance(item,dict) or item.get('source')!=u or E['name_key'](item.get('name',''))!=E['name_key'](candidates[u][0].get('name','')):continue
+        fields=item.get('fields',{})
+        if not isinstance(fields,dict):continue
+        target=wrapped.setdefault(u,{'source':u,'name':candidates[u][0]['name'],'fields':{}})
+        target['fields']={**fields,**target['fields']}
+    gaps=E['missing_profile_fields'](candidates,wrapped,identities or {},records or {},today)
     for urls in keys.values():
         if len(urls)!=1:continue
         u=urls[0];p,t=candidates[u]
@@ -123,7 +129,8 @@ def select_jobs(candidates,state,now,today):
         u,p,t=job;rank=p.get('rank')
         # Never let a previously attempted profile jump ahead of an unattempted one.
         missing=sum(k in ('heightCm','weightKg','hand','country') for k in gaps.get(u,[]))
-        return (u in attempts,attempts.get(u,0),-missing,rank if type(rank) is int and rank>0 else 99999,u)
+        physical=sum(k in ('heightCm','weightKg') for k in gaps.get(u,[]))
+        return (u in attempts,attempts.get(u,0),-physical,-missing,rank if type(rank) is int and rank>0 else 99999,u)
     return sorted(groups['men'],key=priority)[:15]+sorted(groups['women'],key=priority)[:15]
 
 def main():
@@ -132,7 +139,13 @@ def main():
     now=time.time()
     if max(state.get('retryAfter',0),state.get('lastAttempt',0)+6*3600)>now:return
     candidates,_=E['recover_identities'](E['roster'](),data.get('explorerIdentities',{}),data.get('explorerPlayers',{}))
-    jobs=select_jobs(candidates,state,now,dt.datetime.now(dt.timezone.utc).date())
+    today=dt.datetime.now(dt.timezone.utc).date()
+    identities=data.get('explorerIdentities',{});records=data.get('explorerPlayers',{})
+    # Revalidate retained evidence before ranking gaps; no new network requests.
+    legacy,catalog=E['local_profile_sources']()
+    wta,_=E['wta_physical_evidence'](candidates,data.get('players',{}),ROOT/'data/wta-ranking-feeds',today)
+    prior,_=E['supplement_profile_fields'](candidates,identities,records,legacy,catalog,today,wta,E['wikidata_measurements'](candidates,state))
+    jobs=select_jobs(candidates,state,now,today,prior,identities,records)
     if not jobs:return
     state['lastAttempt']=now;state['lastStatus']='attempted';E['save'](data)
     try:
