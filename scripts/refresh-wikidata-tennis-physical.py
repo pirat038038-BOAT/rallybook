@@ -1,0 +1,110 @@
+"""Bounded public CC0 Wikidata lookup; no name-only joins and no rank substitutions."""
+import datetime as dt,json,pathlib,re,runpy,time,urllib.parse,urllib.request,urllib.error
+from email.utils import parsedate_to_datetime
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+E=runpy.run_path(str(ROOT/'scripts/refresh-explorer-career-high.py'))
+ENDPOINT='https://query.wikidata.org/sparql'
+AGENT='RallybookTennis/1.0 (https://github.com/pirat038038-BOAT/rallybook)'
+def make_query(jobs):
+    # Values are escaped as JSON string literals, not interpolated as bare SPARQL syntax.
+    values=[]
+    for url,p,tour in jobs:
+        gender='wd:Q6581097' if tour=='men' else 'wd:Q6581072'
+        prop='wdt:P536' if tour=='men' else 'wdt:P597'
+        values.append('('+json.dumps(url)+' '+json.dumps(p['name'],ensure_ascii=False)+'@en "'+p['birthDate']+'T00:00:00Z"^^xsd:dateTime '+gender+' '+prop+')')
+    return """SELECT DISTINCT ?url ?person ?id ?kind ?amount ?unit WHERE {
+ VALUES (?url ?label ?birthday ?gender ?idProperty) { """+' '.join(values)+""" }
+ ?person rdfs:label ?label; wdt:P31 wd:Q5; wdt:P21 ?gender; ?idProperty ?id;
+ p:P569 ?birthStatement.
+ ?birthStatement a wikibase:BestRank; psv:P569 ?birthValue.
+ ?birthValue wikibase:timeValue ?birthday; wikibase:timePrecision 11.
+ OPTIONAL {
+  { ?person p:P2048 ?statement. ?statement a wikibase:BestRank; psv:P2048 ?measure. BIND("heightCm" AS ?kind) }
+  UNION
+  { ?person p:P2067 ?statement. ?statement a wikibase:BestRank; psv:P2067 ?measure. BIND("weightKg" AS ?kind) }
+  ?measure wikibase:quantityAmount ?amount; wikibase:quantityUnit ?unit.
+ }
+}"""
+def parse_results(rows,jobs):
+    expected={u:(p,t) for u,p,t in jobs};persons={};measurements={}
+    def val(r,k):return r.get(k,{}).get('value') if isinstance(r.get(k),dict) else None
+    for r in rows:
+        if not isinstance(r,dict):continue
+        url=val(r,'url');qid=val(r,'person');pid=val(r,'id')
+        if url not in expected or not isinstance(qid,str) or not re.fullmatch(r'https?://www\.wikidata\.org/entity/Q[1-9]\d*',qid) or not isinstance(pid,str) or not pid:continue
+        p,t=expected[url]
+        # Every WTA ID must match the independently retained native ID.
+        if t=='women' and pid!=str(p.get('id')):continue
+        if t=='men' and not re.fullmatch(r'[A-Za-z0-9]{4,8}',pid):continue
+        qid=qid.rsplit('/',1)[-1]
+        persons.setdefault(url,set()).add((qid,pid))
+        k=val(r,'kind');unit=val(r,'unit')
+        try:v=float(val(r,'amount'))
+        except (TypeError,ValueError):continue
+        if k=='heightCm' and unit in ('http://www.wikidata.org/entity/Q11573','https://www.wikidata.org/entity/Q11573'):v*=100
+        elif k=='weightKg' and unit in ('http://www.wikidata.org/entity/Q11570','https://www.wikidata.org/entity/Q11570'):pass
+        else:continue
+        if not (100<=v<=250 if k=='heightCm' else 25<=v<=200):continue
+        measurements.setdefault((url,qid,pid,k),set()).add(round(v,2))
+    qids={}
+    for url,pairs in persons.items():
+        for qid,pid in pairs:qids.setdefault(qid,set()).add(url)
+    output={}
+    for url,pairs in persons.items():
+        if len(pairs)!=1:continue
+        qid,pid=next(iter(pairs))
+        if len(qids[qid])!=1:continue
+        p,t=expected[url];fields={}
+        for k in ('heightCm','weightKg'):
+            values=measurements.get((url,qid,pid,k),set())
+            if len(values)==1:fields[k]=next(iter(values))
+        if fields:output[url]={'source':url,'name':p['name'],'birthDate':p['birthDate'],'tour':t,'qid':qid,'providerId':pid,'fields':fields,'license':'CC0','identityBasis':'exact English name, full birth date and tour-specific ID; WTA ID independently matched'}
+    return output
+def main():
+    if not E['OUT'].exists():return
+    data=json.loads(E['OUT'].read_text());state=data.setdefault('wikidataPhysical',{})
+    now=time.time()
+    if max(state.get('retryAfter',0),state.get('lastAttempt',0)+6*3600)>now:return
+    candidates=E['roster']()
+    # Reject duplicate local name/DOB identities; do not use a guessed ATP numeric ID.
+    keys={}
+    for u,(p,t) in candidates.items():
+        if t in ('men','women') and E['valid_date'](p.get('birthDate'),dt.date.today()) and E['name_key'](p.get('name','')):
+            keys.setdefault((tuple(E['name_key'](p['name'])),p['birthDate'],t),[]).append(u)
+    attempts=state.setdefault('attempts',{});groups={'men':[],'women':[]}
+    for key,urls in keys.items():
+        if len(urls)!=1:continue
+        u=urls[0];p,t=candidates[u]
+        if t=='women' and not str(p.get('id','')).isdigit():continue
+        if not isinstance(p.get('name'),str) or len(p['name'])>100 or now-attempts.get(u,0)<30*86400:continue
+        groups[t].append((u,p,t))
+    def priority(job):
+        u,p,t=job;rank=p.get('rank')
+        return (attempts.get(u,0),rank if type(rank) is int and rank>0 else 99999,u)
+    jobs=sorted(groups['men'],key=priority)[:15]+sorted(groups['women'],key=priority)[:15]
+    if not jobs:return
+    state['lastAttempt']=now;state['lastStatus']='attempted';E['save'](data)
+    try:
+        request=urllib.request.Request(ENDPOINT+'?'+urllib.parse.urlencode({'query':make_query(jobs),'format':'json'}),headers={'User-Agent':AGENT,'Accept':'application/sparql-results+json'})
+        with urllib.request.urlopen(request,timeout=15) as response:
+            if urllib.parse.urlsplit(response.geturl()).hostname!='query.wikidata.org':raise ValueError('Unexpected response host')
+            raw=response.read(2000001)
+        if len(raw)>2000000:raise ValueError('Oversized response')
+        rows=json.loads(raw)['results']['bindings']
+        if not isinstance(rows,list):raise ValueError('Invalid bindings')
+        records=parse_results(rows,jobs)
+        state.setdefault('records',{}).update(records)
+        for u,_,_ in jobs:attempts[u]=now
+        state.update(lastStatus='success',lastRows=len(rows),lastMatched=len(records),lastBatch=len(jobs))
+    except urllib.error.HTTPError as e:
+        state.update(lastStatus='http_error',httpStatus=e.code)
+        if e.code in (403,429):
+            delay=86400 if e.code==403 else 3600
+            raw=e.headers.get('Retry-After','')
+            try:delay=max(delay,int(raw) if raw.isdigit() else parsedate_to_datetime(raw).timestamp()-now)
+            except (ValueError,TypeError,OverflowError):pass
+            state['retryAfter']=now+delay
+    except (OSError,ValueError,KeyError,TypeError):state['lastStatus']='transport_or_parse_error'
+    E['save'](data)
+    print('WIKIDATA_PHYSICAL '+json.dumps({k:v for k,v in state.items() if k not in ('records','attempts')}),flush=True)
+if __name__=='__main__':main()
