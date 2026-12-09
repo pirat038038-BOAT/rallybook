@@ -26,6 +26,22 @@ def name(v):
     v=" ".join(unicodedata.normalize("NFC",v).casefold().split())
     return v if v and v not in {"unknown","n/a","-","tbd","none","null","ไม่ระบุ"} else None
 
+def spelling_key(v):
+    """Diagnostic-only spelling normalization; retain all letters and digits.
+
+    Never strip club, reserve, age, gender or geographic qualifiers.
+    A shared key is not identity evidence and is never accepted as a match.
+    """
+    v=name(v)
+    if v is None:return None
+    v=unicodedata.normalize("NFKD",v)
+    v="".join(c for c in v if unicodedata.category(c)[0] in ("L","N"))
+    return v if len(v)>=4 else None
+
+def spelling_pair(a,b):
+    a,b=spelling_key(a),spelling_key(b)
+    return tuple(sorted((a,b))) if a and b and a!=b else None
+
 def signature(a,b,kickoff):
     a,b=name(a),name(b)
     t=BASE["stamp"](kickoff)
@@ -57,7 +73,8 @@ def preview(native,doc,day,now):
     ids=Counter(r.get("id") for r in local if isinstance(r.get("id"),str))
     local_index=defaultdict(list);native_index=defaultdict(list)
     local_pairs=defaultdict(list);local_teams=set();local_times=defaultdict(set)
-    rejected=Counter();gap_counts=Counter()
+    rejected=Counter();gap_counts=Counter();spelling_counts=Counter()
+    spelling_index=defaultdict(list)
     for r in local:
         if not isinstance(r.get("id"),str) or not r["id"] or ids[r["id"]]!=1 or r.get("provider") not in ("Betapilive","Scores24","ESPN","VolleyballAPI"):
             continue
@@ -73,6 +90,8 @@ def preview(native,doc,day,now):
         local_index[sig].append(r)
         local_pairs[sig[:2]].append(sig[2])
         local_teams.update(sig[:2]);local_times[sig[2]].update(sig[:2])
+        key=spelling_pair(r["a"],r["b"])
+        if key is not None:spelling_index[key].append(sig)
     for r in native:
         sig=signature(r.get("home_team"),r.get("away_team"),r.get("scheduled_at"))
         if sig is None or sig[-1].astimezone(TZ).date().isoformat()!=day:
@@ -87,6 +106,14 @@ def preview(native,doc,day,now):
         if not rows:
             rejected["no_exact_team_time_candidate"]+=1
             gap_counts[gap_reason(sig,local_pairs,local_teams,local_times)]+=1
+            key=spelling_pair(*sig[:2])
+            alternatives=spelling_index.get(key,[]) if key is not None else []
+            # Separate spelling-only candidates from already identical pairs.
+            alternatives=[x for x in alternatives if x[:2]!=sig[:2]]
+            if not alternatives:spelling_counts["no_spelling_pair_candidate"]+=len(group)
+            elif len(alternatives)!=1:spelling_counts["ambiguous_spelling_pair"]+=len(group)
+            elif alternatives[0][2]==sig[2]:spelling_counts["unique_spelling_pair_exact_time"]+=len(group)
+            else:spelling_counts["unique_spelling_pair_other_time"]+=len(group)
             continue
         n,r=group[0],rows[0]
         league=name(n.get("competition"))
@@ -102,7 +129,7 @@ def preview(native,doc,day,now):
                 fields["missing_local_"+k]+=1
     return {"status":"ok","date":day,"nativeSampleFixtures":len(native),"localFixtures":len(local),
             "eligibleLocalFixtures":sum(map(len,local_index.values())),
-            "candidateCounts":dict(fields),"notCandidate":dict(rejected),"exactMatchGapReasons":dict(gap_counts),
+            "candidateCounts":dict(fields),"notCandidate":dict(rejected),"exactMatchGapReasons":dict(gap_counts),"spellingDiagnostic":dict(spelling_counts),
             "scope":"private_aggregate_only_unreviewed_identity_candidates_no_enrichment"}
 
 def live(day,key,fetch=None):
@@ -156,6 +183,19 @@ def self_test():
     assert x["exactMatchGapReasons"]=={"no_shared_team_names_or_exact_time":1}
     x=preview([n],doc([dict(r,b="Team C",start="2026-12-09T20:00:00+07:00"),dict(r,id="local2",a="Team D",start="2026-12-09T21:00:00+07:00")]),day,now)
     assert x["exactMatchGapReasons"]=={"both_names_seen_in_other_pairs":1}
+    # Names differing in accents/punctuation can be investigated, but do
+    # not change strict candidate acceptance or collapse reserve teams.
+    alias=dict(r,a="Équipe Alpha",b="Club-Beta")
+    n2=dict(n,home_team="Equipe Alpha",away_team="Club Beta")
+    x=preview([n2],doc([alias]),day,now)
+    assert not x["candidateCounts"] and x["spellingDiagnostic"]=={"unique_spelling_pair_exact_time":1}
+    x=preview([n2],doc([alias,dict(alias,id="local2")]),day,now)
+    assert x["spellingDiagnostic"]=={"ambiguous_spelling_pair":1}
+    x=preview([n2],doc([dict(alias,start="2026-12-09T19:10:00+07:00")]),day,now)
+    assert x["spellingDiagnostic"]=={"unique_spelling_pair_other_time":1}
+    for other in ("Équipe Alpha II","Équipe Alpha U19","Équipe Alpha Women"):
+        x=preview([n2],doc([dict(alias,a=other)]),day,now)
+        assert not x["candidateCounts"] and x["spellingDiagnostic"]=={"no_spelling_pair_candidate":1}
     assert live(day,"")["requests"]==0
     print("PASS private exact fixture candidate preview; no raw output or enrichment")
 
