@@ -13,6 +13,7 @@ W=runpy.run_path(str(ROOT/'badmintonstatistics-weekly-ranking-cycle.py'))
 S=runpy.run_path(str(ROOT/'badmintonstatistics-daily-reference-store.py'))
 R=runpy.run_path(str(ROOT/'badmintonstatistics-daily-reference-readiness.py'))
 M=runpy.run_path(str(ROOT/'badmintonstatistics-daily-map-builder.py'))
+J=runpy.run_path(str(ROOT/'badmintonstatistics-identity-priority.py'))
 P=W['P']
 UTC=dt.timezone.utc
 BKK=S['O']['BKK']
@@ -23,7 +24,7 @@ def distinct(paths):
             if x==y or (x.exists() and y.exists() and x.samefile(y)):
                 raise ValueError('distinct_paths_required')
 
-def cycle(db,ledger,destination,board,mapping,day,*,live=False,permission_confirmed=False,now=None,opener=None,registry=None):
+def cycle(db,ledger,destination,board,mapping,day,*,live=False,permission_confirmed=False,now=None,opener=None,registry=None,review_priority=False):
     clock=now or dt.datetime.now(UTC)
     if clock.tzinfo is None or clock.utcoffset() is None or type(day) is not dt.date:
         raise ValueError('invalid_clock_or_day')
@@ -33,6 +34,7 @@ def cycle(db,ledger,destination,board,mapping,day,*,live=False,permission_confir
     date=day.isoformat()
     if not isinstance(board,dict) or board.get('sport')!='badminton' or board.get('date')!=date or not isinstance(board.get('matches'),list):
         raise ValueError('invalid_board')
+    if review_priority and registry is None:raise ValueError('priority_requires_registry')
     mapping_report=None
     if registry is not None:
         if mapping is not None:raise ValueError('choose_map_or_registry')
@@ -52,7 +54,7 @@ def cycle(db,ledger,destination,board,mapping,day,*,live=False,permission_confir
     permitted=live and permission_confirmed
     historical=day<clock.astimezone(BKK).date()
     report=dict(date=date,status='dry_run_ready',rankingCycle=None,referenceStore=None,mappingReport=mapping_report,
-                referencePreview=None,readinessBefore=None,readinessAfter=None,referenceAction='not_run',requestsAttempted=0,publicationEnabled=False,
+                referencePreview=None,referenceGapReport=None,identityPriority=None,identityPriorityStatus='not_requested',readinessBefore=None,readinessAfter=None,referenceAction='not_run',requestsAttempted=0,publicationEnabled=False,
                 officialRankingVerified=False,automaticScheduleEnabled=False)
     ranking=W['cycle'](db,ledger,dict(profile=mapping['profile'],fixtures=[]),
         live=permitted and not historical,permission_confirmed=permission_confirmed,now=now,opener=opener)
@@ -98,6 +100,29 @@ def cycle(db,ledger,destination,board,mapping,day,*,live=False,permission_confir
                             report['referenceAction']='refreshed_revalidated'
                         else:report['status']='reference_readiness_failed'
             else:report['status']='reference_readiness_failed'
+    # Diagnostics use approved mappings only. The hypothetical review never
+    # modifies the registry or the map used by the storage/revalidation stage.
+    if db.exists() and (permitted or not live):
+        diagnostic_clock=now or dt.datetime.now(UTC)
+        try:
+            preview=report['referencePreview'] or S['O']['project'](db,board,mapping,day,diagnostic_clock)
+            report['referenceGapReport']=dict(status='observed_private_preview',
+                fixtureRows=preview['fixtureRows'],reviewedFixtureRows=preview['reviewedFixtureRows'],
+                fixtureMappingBlockers=preview['fixtureBlockers'],
+                sourceRankSideCoverage=preview['referenceReview']['sideCoverage'],
+                referenceCellOutcomes=preview['columns'],
+                denominators='fixture blockers count board rows; source rank coverage counts reviewed rows per side; cell outcomes count all board rows per column',
+                officialRankingVerified=False,publicationEnabled=False)
+        except (OSError,ValueError,TypeError,KeyError,sqlite3.Error,OverflowError):
+            report['referenceGapReport']=dict(status='diagnostic_unavailable')
+        if review_priority:
+            try:
+                report['identityPriority']=J['priority'](db,board,registry,day,diagnostic_clock)
+                report['identityPriorityStatus']='hypothetical_review_observed'
+            except (OSError,ValueError,TypeError,KeyError,sqlite3.Error,OverflowError):
+                report['identityPriorityStatus']='review_unavailable'
+    elif review_priority:
+        report['identityPriorityStatus']='permission_or_archive_unavailable'
     report['historicalNetworkRefreshSkipped']=historical
     # A successful private projection must not conceal a failed provider call.
     report['providerRefreshFailed']=ranking['status']=='ranking_refresh_stopped'
@@ -136,6 +161,7 @@ def self_test():
         r=cycle(*args,live=True,permission_confirmed=True,now=now,opener=fake)
         assert r['status']=='private_daily_reference_refreshed' and r['requestsAttempted']==1
         assert r['referenceStore']['storedCandidateCells']==2
+        assert r['referenceGapReport']['sourceRankSideCoverage']['B']['blockerCounts']=={'missing_from_selected_snapshot':1}
         assert r['referenceAction']=='refreshed_revalidated' and r['readinessAfter']['revalidatedCandidateCells']==2
         def binding(side,member):
             return dict(provider='Scores24',discipline='MS',sideId=side,sourceMemberIds=[member],
@@ -146,6 +172,16 @@ def self_test():
         missing=dict(registry,bindings=[binding('a','101')])
         r=cycle(db,ledger,dest,board,None,day,now=now,registry=missing,opener=fake)
         assert r['mappingReport']['sideReasons']['B']=={'unmapped_side':1}
+        assert r['referenceGapReport']['fixtureMappingBlockers']=={'mapping_missing':1}
+        assert r['referenceGapReport']['referenceCellOutcomes']['referenceRankA']['no_candidate']==1
+        assert r['identityPriorityStatus']=='not_requested'
+        r=cycle(db,ledger,dest,board,None,day,now=now,registry=missing,opener=fake,review_priority=True)
+        assert r['identityPriorityStatus']=='hypothetical_review_observed'
+        assert r['identityPriority']['hypotheticalOnly'] and r['identityPriority']['candidateCount']==0
+        assert r['requestsAttempted']==0 and len(calls)==1
+        try:cycle(*args,now=now,review_priority=True,opener=fake)
+        except ValueError:pass
+        else:raise AssertionError('priority without registry accepted')
         assert r['referenceAction']=='would_refresh' and r['referencePreview']['columns']['referenceRankA']['no_candidate']==1
         try:cycle(*args,now=now,registry=registry,opener=fake)
         except ValueError:pass
@@ -184,6 +220,7 @@ def main():
     group.add_argument('--fixture-map')
     group.add_argument('--registry')
     p.add_argument('--date',type=dt.date.fromisoformat,required=True)
+    p.add_argument('--review-priority',action='store_true',help='Optional hypothetical review; requires --registry')
     p.add_argument('--live',action='store_true')
     p.add_argument('--permission-confirmed',action='store_true')
     p.add_argument('--authorized-private-use',action='store_true',required=True)
@@ -196,7 +233,7 @@ def main():
         if len(raw)>P['LIMIT']:raise ValueError('input_limit')
         identity_input=json.loads(raw)
         r=cycle(*paths[:3],S['O']['Q']['read'](paths[3]),identity_input if a.fixture_map else None,a.date,
-            live=a.live,permission_confirmed=a.permission_confirmed,registry=identity_input if a.registry else None)
+            live=a.live,permission_confirmed=a.permission_confirmed,registry=identity_input if a.registry else None,review_priority=a.review_priority)
         print(json.dumps(r,sort_keys=True))
         return 0 if r['status'] in ('dry_run_ready','private_daily_reference_refreshed','private_daily_reference_reused') else 1
     except (OSError,ValueError,TypeError,KeyError,sqlite3.Error,OverflowError):
