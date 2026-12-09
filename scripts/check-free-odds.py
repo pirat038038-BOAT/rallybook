@@ -1588,7 +1588,7 @@ print('PASS fourteen retained Dec 5 football cases, reserve scope, competition g
 # team names, raw line values, provider IDs or source prices.
 line_shape=M['football_line_rejection_shape']
 line_q={'label':'Home FC -0.75','side':'H','n2':'1','line':'0,0.5','handicap':-0.75,'phase':'prematch'}
-assert line_shape(line_q,dc_match)=='match_or_absent|prematch|label=home_name_signed_negative|side=home_marker|n2=unsigned_number|line=split_line|handicap=signed_negative'
+assert line_shape(line_q,dc_match)=='match_or_absent|prematch|label=home_name_signed_negative|side=home_marker|n2=unsigned_number|line=split_line|handicap=signed_negative|line_relation=scalar_agreement_midpoint_disagreement'
 assert 'label=away_name_signed_positive' in line_shape({'label':'Away FC +0.75'},dc_match)
 assert 'label=over_unsigned_number' in line_shape({'label':'Over 2.75'},dc_match)
 assert 'label=under_split_line' in line_shape({'label':'Under 2/2.5'},dc_match)
