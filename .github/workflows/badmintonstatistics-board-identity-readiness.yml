@@ -4,6 +4,7 @@ on:
     paths:
       - 'scripts/badmintonstatistics-board-identity-readiness.py'
       - 'scripts/badmintonstatistics-category-recovery-preview.py'
+      - 'scripts/badmintonstatistics-category-history-review.py'
       - 'scripts/refresh-sports-daily.py'
       - '.github/workflows/badmintonstatistics-board-identity-readiness.yml'
   workflow_dispatch:
@@ -46,6 +47,19 @@ jobs:
           else
             python3 scripts/badmintonstatistics-category-recovery-preview.py | tee category-recovery.json
           fi
+      - name: Review retained category history
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          AUDIT_DATE: ${{ inputs.date }}
+        run: |
+          set -euo pipefail
+          python3 scripts/badmintonstatistics-category-history-review.py --self-test
+          if [ "$EVENT_NAME" = pull_request ]; then AUDIT_DATE=2026-12-09; fi
+          if [ -n "$AUDIT_DATE" ]; then
+            python3 scripts/badmintonstatistics-category-history-review.py --date "$AUDIT_DATE" | tee category-history.json
+          else
+            python3 scripts/badmintonstatistics-category-history-review.py | tee category-history.json
+          fi
       - name: Validate aggregate and summarize
         run: |
           python3 - <<'PY'
@@ -80,6 +94,11 @@ jobs:
           assert c['hypotheticalUnknownAfter']+c['hypotheticallyRecoveredCategories']==c['unknownCategoryBefore']
           lines += ['', '### Explicit title recovery preview', '', 'Recoverable full categories: '+str(c['hypotheticallyRecoveredCategories']), 'Remaining unknown: '+str(c['hypotheticalUnknownAfter'])]
           lines += [f"- {k}: {n}" for k,n in sorted(c['outcomes'].items())]
+          h=json.load(open('category-history.json',encoding='utf-8'))
+          assert h['status']=='stored_category_history_review' and h['sourceWrites']==0 and h['requestsAttempted']==0
+          assert sum(h['outcomes'].values())==h['unknownCategoryRows']==r['fixtureCategories']['unknown']
+          lines += ['', '### Retained category history review', '', 'Days inspected: '+str(h['retainedDaysInspected']), 'Review-only candidates: '+str(h['candidateRows'])]
+          lines += [f"- {k}: {n}" for k,n in sorted(h['outcomes'].items())]
           output='\n'.join(lines)+'\n'
           print(output)
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:f.write(output)
@@ -91,4 +110,5 @@ jobs:
           path: |
             identity-readiness.json
             category-recovery.json
+            category-history.json
           retention-days: 7
