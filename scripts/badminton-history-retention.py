@@ -207,6 +207,44 @@ def independent_kickoff_review(rows,valid_games,previews,evidence=None,include_r
         result['candidateOrientationCounts']=dict(sorted(orientations.items()))
     return result
 
+def corroboration_gap_review(rows,valid_games,previews,baseline_evidence):
+    """Diagnose why no ordered corroboration was found. No fuzzy binding or promotion."""
+    providers={'Scores24','Betapilive','AiScore','SportsAPI','Badminton API','BWF import'}
+    tz=dt.timezone(dt.timedelta(hours=7))
+    by_id=collections.defaultdict(list);by_date=collections.defaultdict(list)
+    for row in rows:
+        by_id[row['id']].append(row);by_date[row.get('date')].append(row)
+    reasons=collections.Counter();provider_counts=collections.Counter()
+    for mid,p in previews.items():
+        if mid in baseline_evidence:continue
+        target=by_id[mid][0];day=p['date']
+        others=[r for r in by_date[day] if isinstance(r.get('provider'),str) and r['provider'] in providers and r['provider']!=target.get('provider') and r['id']!=mid and r.get('source')!=target.get('source')]
+        for name in {r['provider'] for r in others}:provider_counts[name]+=1
+        # All stages use exact strings. Names alone are diagnostic, not identity proof.
+        names=[r for r in others if (r.get('a'),r.get('b')) in ((target.get('a'),target.get('b')),(target.get('b'),target.get('a')))]
+        category=[r for r in names if all(r.get(k)==target.get(k) for k in ('gender','discipline'))]
+        competition=[r for r in category if r.get('competition')==target.get('competition')]
+        finals=[r for r in competition if final_score(r) is not None]
+        games=[r for r in finals if valid_games(r)]
+        def admissible(r):
+            t=stamp(r.get('start'));checked=stamp(r.get('checkedAt'))
+            return (isinstance(r.get('source'),str) and r['source'].startswith('https://') and
+                    not any(r.get(k) for k in ('sourceConflicts','supplemental','periodScoreConflict')) and
+                    t is not None and checked is not None and checked>=t and t.astimezone(tz).date().isoformat()==day)
+        eligible=[r for r in games if admissible(r)]
+        if not others:reason='no_other_provider_same_date'
+        elif not names:reason='no_exact_participant_names'
+        elif not category:reason='category_mismatch_or_missing'
+        elif not competition:reason='competition_label_mismatch_or_missing'
+        elif not finals:reason='no_valid_final'
+        elif not games:reason='no_valid_game_series'
+        elif not eligible:reason='source_or_time_evidence_unconfirmed'
+        else:reason='further_identity_result_or_kickoff_review'
+        reasons[reason]+=1
+    return {'scope':'unresolved_ordered_corroboration_gap_review_only','targets':len(previews)-len(set(previews)&set(baseline_evidence)),
+            'reasons':dict(sorted(reasons.items())),'sameDateProviderPresence':dict(sorted(provider_counts.items())),
+            'requestsAttempted':0,'automaticCorrections':0,'confirmedResultsAdded':0}
+
 def select(rows):
     """Return one existing representative and review reason per ID.
 
@@ -339,5 +377,17 @@ def self_test():
     assert expanded(ext,dict(rev,id='reverse2',start=later_full['start']))['reasons']=={'independent_kickoffs_conflict':1}
     assert expanded(dict(rev,b='Other'))['reasons']=={'no_independent_exact_candidate':1}
     assert expanded(rev)['confirmedResultsAdded']==0
+    def gap(*others):
+        return corroboration_gap_review([full,later_full,*others],check_both,preview,{})
+    assert gap()['reasons']=={'no_other_provider_same_date':1}
+    assert gap(dict(ext,a='Other'))['reasons']=={'no_exact_participant_names':1}
+    assert gap(dict(ext,gender='women'))['reasons']=={'category_mismatch_or_missing':1}
+    assert gap(dict(ext,competition='Different'))['reasons']=={'competition_label_mismatch_or_missing':1}
+    assert gap(dict(ext,status='scheduled'))['reasons']=={'no_valid_final':1}
+    assert gap(dict(ext,periodScores=None))['reasons']=={'no_valid_game_series':1}
+    assert gap(dict(ext,checkedAt='bad'))['reasons']=={'source_or_time_evidence_unconfirmed':1}
+    assert gap(rev)['reasons']=={'further_identity_result_or_kickoff_review':1}
+    assert gap(rev)['sameDateProviderPresence']=={'AiScore':1}
+    assert corroboration_gap_review([full,later_full,ext],check_both,preview,evidence)['targets']==0
     print('PASS: same-ID final retention, cross-date quarantine, contradictory finals, no archive mutation')
 if __name__=='__main__':self_test()
