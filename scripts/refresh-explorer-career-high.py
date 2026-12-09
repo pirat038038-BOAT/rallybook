@@ -24,7 +24,7 @@ def name_key(value):
     normalized=unicodedata.normalize('NFKD',str(value).casefold())
     return sorted(re.findall(r'[^\W_]+',''.join(c for c in normalized if not unicodedata.combining(c))))
 
-def parse(body,player,tour,url):
+def parse_identity(body,player,tour,url):
     if not url_key(url) or url_key(player.get('explorerUrl') or player.get('profileUrl'))!=url:
         raise ValueError('Exact profile URL required')
     doc=html.fromstring(body)
@@ -43,6 +43,10 @@ def parse(body,player,tour,url):
     birth=re.search(r'\bAge:\s*\d+\s*\((\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\)',line)
     dob=dt.date(int(birth[3]),int(birth[2]),int(birth[1])).isoformat() if birth else None
     if player.get('birthDate') and player['birthDate']!=dob:raise ValueError('Birth date mismatch')
+    return {'provider':'TennisExplorer','source':url,'name':player['name'],'birthDate':dob,'tour':tour},line
+
+def parse(body,player,tour,url,allow_empty=False):
+    identity,line=parse_identity(body,player,tour,url)
     records={}
     for kind in ('singles','doubles'):
         matches=re.findall(r'Current\s*/\s*Highest\s+rank\s*-\s*'+kind+r'\s*:\s*(\d+\.?|-)\s*/\s*(\d+\.?|-)',line,re.I)
@@ -53,8 +57,8 @@ def parse(body,player,tour,url):
         if not 1<=rank<=100000:continue
         if current!='-' and not rank<=int(current.rstrip('.')):continue
         records[kind]={'rank':rank,'date':None,'dateBasis':'not provided by TennisExplorer profile'}
-    if not records:raise ValueError('No explicit career high')
-    return {'provider':'TennisExplorer','source':url,'name':player['name'],'birthDate':dob,'tour':tour,'records':records}
+    if not records and not allow_empty:raise ValueError('No explicit career high')
+    return {**identity,'records':records}
 
 def roster():
     candidates={}
@@ -93,6 +97,32 @@ def validated_record(record,player,tour,url):
     rows=record.get('records')
     if not isinstance(rows,dict):return {}
     return {k:v for k,v in rows.items() if k in ('singles','doubles') and isinstance(v,dict) and type(v.get('rank')) is int and 1<=v['rank']<=100000}
+
+def verified_profile_identity(record,player,tour,url):
+    if not isinstance(record,dict) or record.get('source')!=url or record.get('provider')!='TennisExplorer':return False
+    if record.get('tour') not in ('men','women') or (tour and record['tour']!=tour):return False
+    if not name_key(player.get('name','')) or name_key(record.get('name',''))!=name_key(player['name']):return False
+    return not player.get('birthDate') or player['birthDate']==record.get('birthDate')
+
+def recover_identities(candidates,identities,records):
+    """Only explicit profile identity evidence may resolve an unconfirmed roster entry."""
+    stats={'unconfirmedBefore':0,'resolvedMen':0,'resolvedWomen':0,'unconfirmedAfter':0,'conflicts':0}
+    resolved={}
+    for url,(player,tour) in candidates.items():
+        if tour is None:stats['unconfirmedBefore']+=1
+        eligible=[r for r in (identities.get(url),records.get(url)) if verified_profile_identity(r,player,tour,url)]
+        tours={r['tour'] for r in eligible}
+        births={r['birthDate'] for r in eligible if r.get('birthDate')}
+        if len(tours)>1 or len(births)>1:
+            stats['conflicts']+=1
+        elif eligible:
+            if tour is None:
+                tour=eligible[0]['tour']
+                stats['resolvedMen' if tour=='men' else 'resolvedWomen']+=1
+            if not player.get('birthDate') and births:player={**player,'birthDate':next(iter(births))}
+        if tour is None:stats['unconfirmedAfter']+=1
+        resolved[url]=(player,tour)
+    return resolved,stats
 
 def coverage_report(candidates,records,attempts):
     coverage={}
@@ -459,9 +489,11 @@ def main():
         print('TennisExplorer career-high pause active; running offline evidence only')
         paused=True
     records=data.setdefault('explorerPlayers',{})
+    identities=data.setdefault('explorerIdentities',{})
     attempts=data.setdefault('explorerAttempts',{})
     outcomes=data.setdefault('explorerAttemptOutcomes',{})
-    candidates=roster()
+    base_candidates=roster()
+    candidates,_=recover_identities(base_candidates,identities,records)
     verified={u:validated_record(records.get(u),p,t,u) for u,(p,t) in candidates.items()}
     pending=atp_pending_urls(candidates,verified,ROOT/'data/atp-career-high-evidence.json',dt.datetime.now(dt.timezone.utc).date())
     jobs=select_jobs(candidates,verified,attempts,outcomes,now,pending=pending)
@@ -474,8 +506,11 @@ def main():
                 if url_key(response.geturl())!=url:raise ValueError('Redirected profile')
                 body=response.read(3000001)
             if len(body)>3000000:raise ValueError('Oversized profile')
-            record=parse(body,p,tour,url)
+            record=parse(body,p,tour,url,allow_empty=True)
             record['checkedAt']=dt.datetime.now(dt.timezone.utc).isoformat()
+            identities[url]={k:v for k,v in record.items() if k!='records'}
+            if not record['records']:
+                raise ValueError('No explicit career high')
             previous=records.get(url,{})
             if previous.get('tour')==record['tour'] and name_key(previous.get('name'))==name_key(p['name']) and previous.get('birthDate')==record.get('birthDate'):
                 record['records']={**previous.get('records',{}),**record['records']}
@@ -497,6 +532,8 @@ def main():
             failures+=1
             outcomes[url]={'reason':attempt_reason(e),'attemptedAt':attempts[url]}
         save(data)
+    candidates,identity_stats=recover_identities(base_candidates,identities,records)
+    data['explorerIdentityCoverage']=identity_stats
     today=dt.datetime.now(dt.timezone.utc).date()
     atp_audit={}
     atp=merge_atp_evidence(atp_seed_records(candidates,today),import_atp_evidence(candidates,ROOT/'data/atp-career-high-evidence.json',today,records,atp_audit))
