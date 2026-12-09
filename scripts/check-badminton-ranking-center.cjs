@@ -161,3 +161,16 @@ assert(M.datedReferenceEvidenceHtml(datedEvidence,datedAt-86400000).includes('�
 assert(M.rankingHealthHtml(null,{},datedAt).includes('100 / 500'));
 assert(M.rankingHealthHtml(health,idx,datedAt).includes('100 / 500'));
 console.log('PASS: dated ranking reference coverage, source-local identity gaps, stale date and separate official rank status');
+
+const tokEvidence={schema:1,scope:'third_party_reference_only',checkedAt:'2026-12-08T15:51:36.607501+00:00',displayedDate:'2026-12-01',officialBwfVerified:false,participantBindingVerified:false,publicationEnabled:false,runId:48098704399,categories:{MS:[50,50,50],WS:[50,50,50],MD:[50,50,0],WD:[50,49,0],XD:[50,50,0]}};
+const tokAt=Date.parse('2026-12-09T01:51:00Z');
+const tokHtml=M.badmintokEvidenceHtml(tokEvidence,tokAt);
+assert(tokHtml.includes('250 / 250')&&tokHtml.includes('249 / 250')&&tokHtml.includes('100 / 100')&&tokHtml.includes('48098704399')&&tokHtml.includes('ข้อมูลเก่าเกิน 7 วัน'));
+assert(tokHtml.includes('ไม่ใช่อันดับ BWF ทางการ')&&tokHtml.includes('ลิงก์สมาชิกประเภทคู่ไม่ใช่รหัสคู่'));
+assert(M.badmintokEvidenceHtml({...tokEvidence,categories:{...tokEvidence.categories,WD:[50,49,1]}},tokAt).includes('ยังไม่มีหลักฐาน'));
+assert(M.badmintokEvidenceHtml({...tokEvidence,displayedDate:'2026-12-09'},tokAt).includes('ยังไม่มีหลักฐาน'));
+assert(M.badmintokEvidenceHtml({...tokEvidence,publicationEnabled:true},tokAt).includes('ยังไม่มีหลักฐาน'));
+assert(M.badmintokEvidenceHtml(tokEvidence,tokAt-86400000).includes('ยังไม่มีหลักฐาน'));
+assert(M.rankingHealthHtml(null,{},tokAt).includes('250 / 250'));
+assert(M.rankingHealthHtml(health,idx,tokAt).includes('249 / 250'));
+console.log('PASS: measured Badmintok five-category reference, separate dates and no doubles identity inference');
