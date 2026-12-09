@@ -219,6 +219,33 @@ def publication_readback_hashes(files, paths, plan):
  result.update({p:entry[0] for p,entry in plan['multipartReadback'].items()})
  return result
 
+def football_required_assets(today):
+ return {f'sports-detail/football/history.json.gz',f'sports-detail/football/form/{today}.json.gz','football.js','odds-history.js'}
+
+def football_detail_readback(files,hashes,today):
+ """Require public byte verification for the current football detail route."""
+ required=football_required_assets(today)
+ if any(p not in files or hashes.get(p)!=files[p][0] for p in required):
+  raise RuntimeError('Football detail or history reader not checksum verified')
+ board_path=f'sports-daily/football/{today}.json.gz'
+ if board_path not in files or hashes.get(board_path)!=files[board_path][0]:
+  raise RuntimeError('Football daily board not checksum verified')
+ def read(p):return json.loads(gzip.decompress(files[p][2].read_bytes()))
+ board=read(board_path);history=read('sports-detail/football/history.json.gz');form=read(f'sports-detail/football/form/{today}.json.gz')
+ if board.get('sport')!='football' or board.get('date')!=today or history.get('sport')!='football':
+  raise RuntimeError('Football detail document identity mismatch')
+ rows=board['matches'];lookup=history['lookup'];forms=form['matches']
+ if not isinstance(rows,list) or not isinstance(lookup,dict) or not isinstance(forms,dict):
+  raise RuntimeError('Invalid football detail document shape')
+ ids=[r['id'] for r in rows]
+ if len(ids)!=len(set(ids)) or any(r.get('date')!=today for r in rows):
+  raise RuntimeError('Invalid football daily identity')
+ routes=sum(mid in lookup for mid in ids)
+ bound=sum(isinstance(forms.get(r['id']),dict) and forms[r['id']].get('ids')==[r.get('aId'),r.get('bId')] and forms[r['id']].get('start')==r.get('start') for r in rows)
+ # Coverage gaps are not structural failures. Missing routes/bindings are
+ # explicitly reported without falsely describing the browser as verified.
+ return {'date':today,'fixtures':len(rows),'detailLookupPresent':routes,'exactFormBindingPresent':bound,'structuralConsistencyVerified':routes==bound==len(rows),'assetReadbackVerified':True,'assetHashes':{p:hashes[p] for p in sorted(required|{board_path})},'browserRenderingVerified':False}
+
 def sports_daily_layout_readback(files, hashes, pending_html):
  """Verify published reader bytes independently of optional data providers."""
  path='sports-daily.js'
@@ -297,6 +324,7 @@ def publish(staging):
  mandatory.update({'odds-history/update-health.json','markets/index.json','odds-history/free-quota-plan.json'})
  mandatory.update(p for p in [f'markets/dates/{today}.json.gz',*[f'odds-history/{sport}/{today}.json.gz' for sport in ('tennis',*sports)]] if p in files)
 
+ mandatory.update(football_required_assets(today))
  mandatory.add('sports-daily.js')
  if 'sportapi-ai-football-board.json' in files:mandatory.add('sportapi-ai-football-board.json')
  if not mandatory<=files.keys():raise RuntimeError('Missing mandatory public sports assets: '+str(sorted(mandatory-files.keys())))
@@ -351,6 +379,7 @@ def publish(staging):
    'sha256':files[f'sports-daily/{sport}/{today}.json.gz'][0],'readbackVerified':True}
  summary['sportsIndexUpdatedAt']=board.get('updatedAt')
  summary['sportsDailyLayout']=sports_daily_layout_readback(files,hashes,pending_html)
+ summary['footballDetailReadback']=football_detail_readback(files,hashes,today)
  sportapi=sportapi_board_readback(files,hashes,today)
  if sportapi is not None:summary['sportApiAiFootballBoard']=sportapi
  summary['oddsFreshness']=json.loads((ROOT/'dist/odds-history/update-health.json').read_text())
