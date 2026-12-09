@@ -670,3 +670,20 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  assert(api.tennisGroupCoverageControl(rows,'supplemental','level').includes('value="supplemental" selected'));
  console.log('PASS: family/tier coverage, distinct canonical and supplemental scopes, conflict quarantine and weighted target gaps');
 }
+
+{
+ const row=(id,prices)=>({id,event:{level:'ITF W15',url:'https://example.test/w15'},prices});
+ const rows=[row('te-101',[1.5,2]),row('te-102',[1.5,null]),row('te-103',[null,2]),row('te-104',[]),row('te-105',[1,Infinity])];
+ const g=api.tennisGroupCoverageComparison(rows).total;
+ assert.equal(g.matches,5);assert.equal(g.priced,1);assert.equal(g.partial,2);assert.equal(g.noPrice,2);
+ assert.equal(g.missingA,3);assert.equal(g.missingB,3);assert.equal(g.missingValues,6);
+ assert.equal(g.coverageA,40);assert.equal(g.coverageB,40);assert.equal(g.coverage,20);
+ assert.equal(g.missingValues,g.partial+2*g.noPrice);
+ const asymmetric=api.tennisGroupCoverageComparison([row('te-106',[1.5,null])]).total;
+ assert.equal(asymmetric.coverageA,100);assert.equal(asymmetric.coverageB,0);
+ const empty=api.tennisGroupCoverageComparison([]).total;
+ assert.equal(empty.coverageA,null);assert.equal(empty.coverageB,null);assert.equal(empty.missingValues,0);
+ const html=api.tennisGroupCoverageHTML(rows);
+ assert(html.includes('Coverage A')&&html.includes('Coverage B')&&html.includes('3 / 40.00%')&&html.includes('จำนวนค่าราคาที่ขาดทั้งหมด 6'));
+ console.log('PASS: per-side coverage, invalid values, asymmetric gaps and empty scope');
+}
