@@ -1,0 +1,26 @@
+name: Football V10.2 recovery preview
+on:
+  pull_request:
+    paths:
+      - 'scripts/football-v102-recovery-preview.py'
+      - 'scripts/check-football-v102-recovery-preview.py'
+      - 'scripts/football-daily-field-recovery.py'
+      - 'scripts/football-v100-column-priorities.py'
+      - 'scripts/football-v913-column-audit.py'
+      - '.github/workflows/football-v102-recovery-preview.yml'
+permissions:
+  contents: read
+jobs:
+  recovery-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/check-football-v102-recovery-preview.py
+      - run: python scripts/football-v102-recovery-preview.py --date 2026-12-09 > /tmp/football-recovery-preview.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-recovery-preview
+          path: /tmp/football-recovery-preview.json
