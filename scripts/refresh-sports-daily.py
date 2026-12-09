@@ -317,6 +317,7 @@ def badminton_field_fill(target,source):
   if not isinstance(target.get('fieldEvidence'),dict):target['fieldEvidence']={}
   target['fieldEvidence'][field]=proof
  for field in ('country','round','gender','discipline'):
+  if field in ('gender','discipline') and any(str(r.get('categoryBasis','')).startswith('conflicting_native_') for r in (target,source)):continue
   if not present(target.get(field)) and present(source.get(field)):
    proof=field_proof(field)
    if proof is None:continue
@@ -449,6 +450,8 @@ def badminton_category_recovery(rows,now):
    audit[field+'Filled']+=1
  return audit
 def badminton_exact_association(a,b):
+ # Do not associate a quarantined native category with another fixture.
+ if any(str(r.get('categoryBasis','')).startswith('conflicting_native_') for r in (a,b)):return False
  # Names, complete kickoff, competition and known category must agree.
  # No fuzzy matching or name-only binding. Unknown fields may be filled.
  if a.get('date')!=b.get('date') or not a.get('start') or not b.get('start'):return False
