@@ -3,7 +3,7 @@
   "date": "2026-12-09",
   "season": "2027",
   "gender": "men",
-  "policy": "Eight exact reviewed provider bindings; additional official CEV Cup fixtures are unbound candidates only until retained provider identity is reviewed. No automatic import for unbound candidates.",
+  "policy": "Twelve match-specific reviewed ordered aliases. Four additional CEV Cup bindings verified against official men's 2027 schedule and linked match pages, with retained provider identity from CI 48240721154. Unbound fixture excluded. Only missing gender and round.",
   "fixtures": [
     {
       "officialMatchId": "87370",
@@ -243,7 +243,19 @@
       "roundSource": "https://www-old.cev.eu/Competition-Area/CompetitionView.aspx?ID=1949",
       "reviewedDate": "2026-12-09",
       "venueLocalStart": "2026-12-08T19:30:00",
-      "venueTimeZone": "Asia/Nicosia"
+      "venueTimeZone": "Asia/Nicosia",
+      "reviewedBinding": {
+        "id": "betapilive-volleyball-6b0e30cfcdd963bcfc45f757",
+        "a": "Pafiakos Paphos",
+        "b": "Knack Randstad Roeselare",
+        "aId": "5abfe634494765f3ca3cb85e",
+        "bId": "5ab2b74a494765f3ca38cb3d",
+        "provider": "Betapilive",
+        "country": "Europe",
+        "discipline": "teams",
+        "competition": "CEV Cup",
+        "source": "https://stats.betapilive.com/volleyball/match/pafiakos-paphos-knack-randstad-roeselare-6b0e30cfcdd963bcfc45f757"
+      }
     },
     {
       "officialMatchId": "87555",
@@ -259,7 +271,19 @@
       "roundSource": "https://www-old.cev.eu/Competition-Area/CompetitionView.aspx?ID=1949",
       "reviewedDate": "2026-12-09",
       "venueLocalStart": "2026-12-08T19:30:00",
-      "venueTimeZone": "Europe/Sofia"
+      "venueTimeZone": "Europe/Sofia",
+      "reviewedBinding": {
+        "id": "betapilive-volleyball-6b0e30cfcdd963bcfc45f75f",
+        "a": "Levski Sofia",
+        "b": "Schonenwerd",
+        "aId": "5abd07d7494765f3cae0935d",
+        "bId": "5ab2842e494765f3ca3576ca",
+        "provider": "Betapilive",
+        "country": "Europe",
+        "discipline": "teams",
+        "competition": "CEV Cup",
+        "source": "https://stats.betapilive.com/volleyball/match/levski-sofia-schonenwerd-6b0e30cfcdd963bcfc45f75f"
+      }
     },
     {
       "officialMatchId": "87546",
@@ -275,7 +299,19 @@
       "roundSource": "https://www-old.cev.eu/Competition-Area/CompetitionView.aspx?ID=1949",
       "reviewedDate": "2026-12-09",
       "venueLocalStart": "2026-12-09T18:00:00",
-      "venueTimeZone": "Europe/Bucharest"
+      "venueTimeZone": "Europe/Bucharest",
+      "reviewedBinding": {
+        "id": "betapilive-volleyball-6b0f7bcacdd963bcfc47fe51",
+        "a": "Arcada Galati",
+        "b": "P.A.O.K. Thessaloniki",
+        "aId": "5ab11e91494765f3ca236ebe",
+        "bId": "5ab12886494765f3ca246471",
+        "provider": "Betapilive",
+        "country": "Europe",
+        "discipline": "teams",
+        "competition": "CEV Cup",
+        "source": "https://stats.betapilive.com/volleyball/match/arcada-galati-p-a-o-k-thessaloniki-6b0f7bcacdd963bcfc47fe51"
+      }
     },
     {
       "officialMatchId": "87553",
@@ -291,7 +327,19 @@
       "roundSource": "https://www-old.cev.eu/Competition-Area/CompetitionView.aspx?ID=1949",
       "reviewedDate": "2026-12-09",
       "venueLocalStart": "2026-12-09T18:00:00",
-      "venueTimeZone": "Asia/Baku"
+      "venueTimeZone": "Asia/Baku",
+      "reviewedBinding": {
+        "id": "betapilive-volleyball-6b0e30cfcdd963bcfc45f754",
+        "a": "Xilasedici",
+        "b": "OK Crvena Zvezda",
+        "aId": "69091c966d807ed026d22082",
+        "bId": "5ab11ead494765f3ca237968",
+        "provider": "Betapilive",
+        "country": "Europe",
+        "discipline": "teams",
+        "competition": "CEV Cup",
+        "source": "https://stats.betapilive.com/volleyball/match/xilasedici-ok-crvena-zvezda-6b0e30cfcdd963bcfc45f754"
+      }
     }
   ]
 }

@@ -173,6 +173,10 @@ CEV_DEC9_APPROVED={
     '88276':('1951','CHCM 65','16th Finals'),
     '88265':('1951','CHCM 43','16th Finals'),
     '88274':('1951','CHCM 61','16th Finals'),
+    '87552':('1949','CCM 25','16th Finals'),
+    '87555':('1949','CCM 31','16th Finals'),
+    '87546':('1949','CCM 13','16th Finals'),
+    '87553':('1949','CCM 27','16th Finals'),
 }
 def recover_cev_dec9(doc,now,manifest=None):
     """Replay exact reviewed identities, fill only missing gender/round."""
@@ -212,11 +216,18 @@ def recover_cev_dec9(doc,now,manifest=None):
         r=index.get(b['id'])
         if r is None or any(r.get(k)!=b[k] for k in fields) or r.get('date')!=day or r.get('sourceConflicts') or r.get('status') not in ('scheduled','live','completed') or r.get('kickoffConfirmed') is False or r.get('timeValid') is False:continue
         start=timestamp(f.get('startUtc'));observed=timestamp(r.get('checkedAt'))
-        if fid in ('88265','88274'):
-            # Explicit venue timezone guards for the added Baltic fixtures.
-            zone='Europe/Tallinn' if fid=='88265' else 'Europe/Riga'
-            if f.get('venueTimeZone')!=zone or f.get('venueLocalStart')!='2026-12-08T19:00:00':continue
-            local=dt.datetime.fromisoformat(f['venueLocalStart']).replace(tzinfo=ZoneInfo(zone))
+        venue_times={
+            '88265':('Europe/Tallinn','2026-12-08T19:00:00'),
+            '88274':('Europe/Riga','2026-12-08T19:00:00'),
+            '87552':('Asia/Nicosia','2026-12-08T19:30:00'),
+            '87555':('Europe/Sofia','2026-12-08T19:30:00'),
+            '87546':('Europe/Bucharest','2026-12-09T18:00:00'),
+            '87553':('Asia/Baku','2026-12-09T18:00:00'),
+        }
+        if fid in venue_times:
+            zone,local_time=venue_times[fid]
+            if (f.get('venueTimeZone'),f.get('venueLocalStart'))!=(zone,local_time):continue
+            local=dt.datetime.fromisoformat(local_time).replace(tzinfo=ZoneInfo(zone))
             if local!=start:continue
         if not start or timestamp(r.get('start'))!=start or start.astimezone(TZ).date().isoformat()!=day or not observed or observed>now:continue
         values={'gender':'men','round':round_name}
