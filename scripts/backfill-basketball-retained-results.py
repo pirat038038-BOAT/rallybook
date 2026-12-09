@@ -174,17 +174,32 @@ def historical_date(now):
     offset=31+block%60 if slot==3 else 3+(block*3+slot)%28
     return (local.date()-dt.timedelta(days=offset)).isoformat()
 
+def available_history_slot(dist,now):
+    """Use one existing source/canonical pair in the planned offset band.
+    The scheduled date wins when present; otherwise rotate forward in the
+    same band, checking paths only. No API calls or extra archive reads."""
+    planned=historical_date(now)
+    today=now.astimezone(ZoneInfo('Asia/Bangkok')).date()
+    offset=(today-dt.date.fromisoformat(planned)).days
+    lo,hi=(3,30) if offset<=30 else (31,90)
+    for i in range(hi-lo+1):
+        n=lo+(offset-lo+i)%(hi-lo+1)
+        day=(today-dt.timedelta(days=n)).isoformat()
+        if (dist/'basketball-api'/(day+'.json.gz')).is_file() and (dist/'sports-daily'/'basketball'/(day+'.json.gz')).is_file():
+            return planned,day
+    return planned,None
+
 def run_rolling(dist,apply=False,now=None):
     now=now if now is not None else dt.datetime.now(dt.timezone.utc)
     results=run_recent(dist,apply,now)
-    day=historical_date(now)
-    # Absent archives are not proof of missing matches. Do not create boards.
-    if not (dist/'basketball-api'/(day+'.json.gz')).exists() or not (dist/'sports-daily'/'basketball'/(day+'.json.gz')).exists():
-        results.append({'date':day,'status':'no_retained_snapshot','dryRun':not apply,'saved':False,'historicalSlot':True})
+    planned,day=available_history_slot(dist,now)
+    # Absence is not proof of missing matches. Do not create boards.
+    if day is None:
+        result={'date':planned,'status':'no_retained_snapshot','dryRun':not apply,'saved':False}
     else:
         result=run(day,dist,apply,now)
-        result['historicalSlot']=True
-        results.append(result)
+    result.update(historicalSlot=True,plannedHistoricalDate=planned,historicalFallbackUsed=day is not None and day!=planned)
+    results.append(result)
     return results
 
 if __name__=='__main__':
