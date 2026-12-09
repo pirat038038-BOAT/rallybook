@@ -3,6 +3,9 @@
   "reservedAt": "2026-12-09T05:14:15.264038+00:00",
   "reservedHour": "2026-12-09T05",
   "reserved": 2,
-  "status": "reserved_not_confirmed",
-  "recordedAt": "2026-12-09T05:14:15.264965+00:00"
+  "status": "collector_returned",
+  "recordedAt": "2026-12-09T05:14:17.980257+00:00",
+  "collectorStatus": "stopped",
+  "requests": 1,
+  "reason": "provider_error_or_invalid_schema"
 }
