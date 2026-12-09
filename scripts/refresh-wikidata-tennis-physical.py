@@ -133,6 +133,37 @@ def select_jobs(candidates,state,now,today,prior=None,identities=None,records=No
         return (u in attempts,attempts.get(u,0),-physical,-missing,rank if type(rank) is int and rank>0 else 99999,u)
     return sorted(groups['men'],key=priority)[:15]+sorted(groups['women'],key=priority)[:15]
 
+def reconcile_batch(candidates,state,jobs,rows,now):
+    """Keep validated old evidence on a no-binding response, never on conflicting bindings."""
+    fresh=parse_results(rows,jobs)
+    retained=state.setdefault('records',{})
+    previous=E['wikidata_measurements'](candidates,state)
+    attempts=state.setdefault('attempts',{})
+    # A malformed row could conceal a conflicting identity: do not treat it as absence.
+    observed=set()
+    well_formed=True
+    expected={u for u,_,_ in jobs}
+    for row in rows:
+        value=row.get('url',{}) if isinstance(row,dict) else {}
+        u=value.get('value') if isinstance(value,dict) else None
+        if not isinstance(u,str) or u not in expected:well_formed=False
+        else:observed.add(u)
+    preserved=[];removed=[]
+    for u,_,_ in jobs:
+        attempts[u]=now
+        if u in fresh:retained[u]=fresh[u]
+        elif well_formed and u not in observed and u in previous:
+            preserved.append(u)
+        elif u in retained:
+            retained.pop(u);removed.append(u)
+    # Recheck cross-batch ID collisions after inserting current evidence.
+    validated=E['wikidata_measurements'](candidates,state)
+    invalidated=0
+    for u in preserved:
+        if u not in validated:
+            retained.pop(u,None);invalidated+=1
+    return {'lastRows':len(rows),'lastMatched':len(fresh),'lastBatch':len(jobs),'lastPreservedNoBinding':len(preserved)-invalidated,'lastRemovedUnverified':len(removed)+invalidated,'lastMalformedBindings':not well_formed}
+
 def main():
     if not E['OUT'].exists():return
     data=json.loads(E['OUT'].read_text());state=data.setdefault('wikidataPhysical',{})
@@ -150,14 +181,8 @@ def main():
     state['lastAttempt']=now;state['lastStatus']='attempted';E['save'](data)
     try:
         rows=fetch_bindings(jobs)
-        records=parse_results(rows,jobs)
-        retained=state.setdefault('records',{})
-        # A successful recheck supersedes the previous batch evidence, including ambiguity.
-        attempts=state.setdefault('attempts',{})
-        for u,_,_ in jobs:
-            attempts[u]=now;retained.pop(u,None)
-        retained.update(records)
-        state.update(lastStatus='success',lastRows=len(rows),lastMatched=len(records),lastBatch=len(jobs))
+        audit=reconcile_batch(candidates,state,jobs,rows,now)
+        state.update(lastStatus='success',**audit)
     except urllib.error.HTTPError as e:
         state.update(lastStatus='http_error',httpStatus=e.code)
         if e.code in (403,429):
