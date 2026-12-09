@@ -299,6 +299,22 @@ def competition_level(value,gender):
     if v in ('UTR','UTR SERIES','UTR PRO','UTR PRO TENNIS SERIES'):return 'utr'
     return None
 
+DETAIL_LEVELS={
+    'atpTour':('ATP 250','ATP 500','ATP 1000','ATP FINALS'),
+    'wtaTour':('WTA 250','WTA 500','WTA 1000','WTA FINALS'),
+    'challenger':tuple('ATP CHALLENGER '+str(n) for n in (50,75,80,90,100,110,125,150,175)),
+    'itfMen':tuple('ITF M'+str(n) for n in (15,25,40,50,60,75,80,100,125)),
+    'itfWomen':tuple('ITF W'+str(n) for n in (15,25,35,40,50,60,75,80,100,125)),
+}
+def detail_key(value):return 'detail_'+value.lower().replace(' ','_')
+DETAIL_GROUPS=tuple(detail_key(v) for values in DETAIL_LEVELS.values() for v in values)
+def competition_labels(value,gender):
+    parent=competition_level(value,gender)
+    if not parent:return set()
+    normalized=re.sub(r'[ _-]+',' ',value.strip().upper())
+    if normalized.startswith('CHALLENGER '):normalized='ATP '+normalized
+    return {parent,detail_key(normalized)} if normalized in DETAIL_LEVELS.get(parent,()) else {parent}
+
 def observed_levels(candidates,folder,today):
     """Read local ledger evidence; groups overlap, but each player counts once per group."""
     import hashlib
@@ -333,10 +349,10 @@ def observed_levels(candidates,folder,today):
                 event=events.get(row.get('event'),{})
                 if not isinstance(event,dict):continue
                 audit['eligibleRows']+=1
-                level=competition_level(event.get('level'),gender)
-                if not level:
+                labels=competition_labels(event.get('level'),gender)
+                if not labels:
                     audit['unclassifiedRows']+=1;continue
-                memberships.setdefault(url,set()).add(level)
+                memberships.setdefault(url,set()).update(labels)
     return memberships,audit
 
 def profile_coverage(base,candidates,supplements,combined,today,cohorts=None,levels=None):
@@ -351,7 +367,7 @@ def profile_coverage(base,candidates,supplements,combined,today,cohorts=None,lev
     def empty():
         return {'profiles':0,'allFiveAvailable':0,'fields':{k:{'original':0,'recovered':0,'supplemented':0,'available':0,'missing':0} for k in fields}}
     groups={};segments={k:empty() for k in ('singlesDirectory','doublesOnly','careerOnly','unclassified')}
-    level_groups={k:empty() for k in LEVEL_GROUPS}
+    level_groups={k:empty() for k in (*LEVEL_GROUPS,*DETAIL_GROUPS)}
     for url,(p,tour) in candidates.items():
         original=base.get(url,(p,tour))[0]
         group=groups.setdefault(tour or 'unconfirmed',empty())
@@ -365,7 +381,7 @@ def profile_coverage(base,candidates,supplements,combined,today,cohorts=None,lev
             elif valid(k,p.get(k)):outcomes[k]='recovered'
             elif valid(k,supplied.get(k,{}).get('value')):outcomes[k]='supplemented'
             else:outcomes[k]='missing'
-        labels=set((levels or {}).get(url,())) & (set(LEVEL_GROUPS)-{'noConfirmedLevel'})
+        labels=set((levels or {}).get(url,())) & (set(level_groups)-{'noConfirmedLevel'})
         for bucket in (group,segment,*(level_groups[k] for k in (labels or {'noConfirmedLevel'}))):
             bucket['profiles']+=1
             bucket['allFiveAvailable']+=int('missing' not in outcomes.values())
@@ -379,7 +395,7 @@ def profile_coverage(base,candidates,supplements,combined,today,cohorts=None,lev
         for row in g['fields'].values():row['coveragePct']=round(100*row['available']/g['profiles'],2) if g['profiles'] else None
     rank_keys=('singlesRank','doublesRank','singlesOfficialDate','doublesOfficialDate','singlesArchiveRankOnly','doublesArchiveRankOnly','singlesArchiveDateOnly','doublesArchiveDateOnly','singlesMissingRank','doublesMissingRank','singlesMissingDate','doublesMissingDate','allFourOfficialFields','allFourIncludingArchiveFallback')
     ranks={k:sum(g.get(k,0) for g in combined.values()) for k in rank_keys}
-    return {'scope':'exact URL-bound roster; available fields, not independent official verification; missing is not evidence of absence','total':total,'byTour':groups,'byRosterSource':segments,'byCompetitionLevel':level_groups if levels is not None else {},'competitionLevelScope':'observed completed matches in local annual archive; overlapping groups, not career classification; noConfirmedLevel means no classified evidence in retained data','rosterSourceScope':'exclusive directory membership: singles first, doubles index only, career archive only; not competition level or discipline','careerHigh':ranks,'careerHighProfiles':sum(g.get('eligibleProfiles',0) for g in combined.values())}
+    return {'scope':'exact URL-bound roster; available fields, not independent official verification; missing is not evidence of absence','total':total,'byTour':groups,'byRosterSource':segments,'byCompetitionLevel':{k:level_groups[k] for k in LEVEL_GROUPS} if levels is not None else {},'byCompetitionDetail':{k:level_groups[k] for k in DETAIL_GROUPS} if levels is not None else {},'competitionLevelScope':'observed completed matches in local annual archive; overlapping groups, not career classification; noConfirmedLevel means no classified evidence in retained data','rosterSourceScope':'exclusive directory membership: singles first, doubles index only, career archive only; not competition level or discipline','careerHigh':ranks,'careerHighProfiles':sum(g.get('eligibleProfiles',0) for g in combined.values())}
 
 def competition_evidence(candidates,folder,today):
     """Use played, non-mixed annual ledger entries as category evidence, not profile identity."""

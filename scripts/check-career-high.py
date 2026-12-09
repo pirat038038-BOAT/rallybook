@@ -596,7 +596,7 @@ with tempfile.TemporaryDirectory() as temp:
  row={'event':'a','discipline':'singles','gender':'men','finished':1,'last':'2026-10-01'}
  gzwrite(year/(pid[:2]+'.json.gz'),{pid:[row,row,{**row,'event':'b'},{**row,'event':'c'},{**row,'event':'d','finished':0},{**row,'event':'e'}]})
  memberships,audit=E['observed_levels']({url:(p,'men')},folder,today)
- assert memberships=={url:{'challenger','itfMen'}}
+ assert memberships=={url:{'challenger','itfMen','detail_atp_challenger_125','detail_itf_m15'}}
  assert audit['eligibleRows']==5 and audit['unclassifiedRows']==2
  assert E['observed_levels']({url:({'name':'Wrong Person'},'men')},folder,today)[0]=={}
  coverage=E['profile_coverage']({url:(p,'men')},{url:(p,'men')},{},{},today,levels=memberships)
@@ -611,3 +611,22 @@ level_report=E['profile_coverage'](actual_roster,real_recovered,actual_supplemen
 assert level_report['total']['profiles']==len(actual_roster)
 assert level_report['byCompetitionLevel']['noConfirmedLevel']['profiles']==len(actual_roster)-len(actual_levels)
 print('TENNIS_COMPETITION_LEVEL_AUDIT '+json.dumps({'audit':level_audit,'groups':level_report['byCompetitionLevel']},sort_keys=True),flush=True)
+
+# V90: sublevels do not increase unique totals or count unspecified parent labels as detailed.
+assert E['competition_labels']('ITF_W25','women')=={'itfWomen','detail_itf_w25'}
+assert E['competition_labels']('Challenger 75','men')=={'challenger','detail_atp_challenger_75'}
+assert E['competition_labels']('ATP Challenger','men')=={'challenger'}
+assert E['competition_labels']('ITF M100','women')==set()
+assert E['competition_labels']('ITF','men')=={'itfUnspecified'}
+assert E['competition_labels']('WTA 125','women')=={'wta125'}
+assert coverage['byCompetitionDetail']['detail_atp_challenger_125']['profiles']==1
+assert coverage['byCompetitionDetail']['detail_itf_m15']['profiles']==1
+assert coverage['byCompetitionDetail']['detail_itf_w25']['profiles']==0
+assert coverage['byCompetitionDetail']['detail_itf_w25']['fields']['birthDate']['coveragePct'] is None
+for parent,labels in E['DETAIL_LEVELS'].items():
+ for label in labels:
+  detail=level_report['byCompetitionDetail'][E['detail_key'](label)]
+  assert detail['profiles']<=level_report['byCompetitionLevel'][parent]['profiles']
+  for field in detail['fields'].values():
+   assert field['available']+field['missing']==detail['profiles']
+print('TENNIS_COMPETITION_DETAIL_AUDIT '+json.dumps(level_report['byCompetitionDetail'],sort_keys=True),flush=True)
