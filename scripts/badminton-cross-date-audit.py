@@ -138,6 +138,38 @@ def stored_report(directory,now,days=7):
         return dict(schema=1,status='archive_unavailable_or_invalid',checkedAt=now.isoformat(),asOf=today.isoformat(),requestedDays=days,requestsAttempted=0,automaticCorrections=0)
     return dict(result,schema=1,status='observed' if result['observedDays']==days else 'partial_archive',checkedAt=now.isoformat(),asOf=today.isoformat())
 
+TREND_FIELDS=('storedRows','crossDateSourceIdGroups','affectedStoredRows','groupsWithCompletedRow','cancellationScopeGroups')
+def trend_point(value):
+    if not isinstance(value,dict) or value.get('schema')!=1 or value.get('status')!='observed' or value.get('scope')!='stored_cross_date_source_id_review_only':return None
+    if type(value.get('requestedDays')) is not int or value['requestedDays']!=7 or value.get('observedDays')!=7 or value.get('missingDates')!=[]:return None
+    if type(value.get('requestsAttempted')) is not int or value['requestsAttempted']!=0 or type(value.get('automaticCorrections')) is not int or value['automaticCorrections']!=0:return None
+    t=aware(value.get('checkedAt'))
+    if t is None or value.get('asOf')!=t.astimezone(BKK).date().isoformat():return None
+    if any(type(value.get(k)) is not int or value[k]<0 for k in TREND_FIELDS):return None
+    if value['affectedStoredRows']>value['storedRows'] or any(value[k]>value['crossDateSourceIdGroups'] for k in ('groupsWithCompletedRow','cancellationScopeGroups')):return None
+    return {k:value[k] for k in ('schema','status','scope','checkedAt','asOf','requestedDays','observedDays','missingDates','requestsAttempted','automaticCorrections',*TREND_FIELDS)}
+
+def review_trend(current,previous=None):
+    # Retain actual complete observations only. A partial/missing archive is
+    # never converted to a zero; one sample per UTC hour, bounded to 7 days.
+    now=aware(current.get('checkedAt')) if isinstance(current,dict) else None
+    if now is None:return []
+    buckets={}
+    def add(value):
+        point=trend_point(value)
+        if point is None:return
+        t=aware(point['checkedAt'])
+        if t>now or now-t>=dt.timedelta(days=7):return
+        hour=t.astimezone(dt.timezone.utc).replace(minute=0,second=0,microsecond=0)
+        if hour not in buckets or t>=buckets[hour][0]:buckets[hour]=(t,point)
+    if isinstance(previous,dict) and previous.get('schema')==1:
+        saved=previous.get('crossDateTrend')
+        if isinstance(saved,list):
+            for value in saved[-168:]:add(value)
+        add(previous.get('crossDateReview'))
+    add(current)
+    return [p for _,p in sorted(buckets.values(),key=lambda pair:pair[0])][-168:]
+
 def self_test():
     d1,d2='2026-12-08','2026-12-09'
     def row(day,mid='scores24-badminton-123',**kw):
@@ -200,6 +232,16 @@ def self_test():
         (directory/(d2+'.json.gz')).write_bytes(b'broken')
         report=stored_report(directory,now,2)
         assert report['status']=='archive_unavailable_or_invalid' and 'storedRows' not in report
+    complete=dict(r,schema=1,status='observed',requestedDays=7,observedDays=7,missingDates=[],asOf=d2,checkedAt=d2+'T10:00:00+07:00')
+    newer=dict(complete,checkedAt=d2+'T10:30:00+07:00')
+    previous={'schema':1,'crossDateReview':complete,'crossDateTrend':[dict(complete,checkedAt=d2+'T09:00:00+07:00'),dict(complete,checkedAt=d2+'T11:00:00+07:00'),dict(complete,affectedStoredRows=999)]}
+    history=review_trend(newer,previous)
+    assert len(history)==2 and history[-1]['checkedAt']==newer['checkedAt']
+    assert 'groupsByProvider' not in history[-1]
+    partial=dict(newer,status='partial_archive',observedDays=6,missingDates=[d1],checkedAt=d2+'T12:00:00+07:00')
+    assert review_trend(partial,{'schema':1,'crossDateTrend':history})==history
+    assert review_trend(dict(newer,checkedAt='2026-12-17T10:00:00+07:00',asOf='2026-12-17'),{'schema':1,'crossDateTrend':history})[-1]['asOf']=='2026-12-17'
+    assert len(review_trend(dict(newer,checkedAt='2026-12-17T10:00:00+07:00',asOf='2026-12-17'),{'schema':1,'crossDateTrend':history}))==1
     print('PASS: cross-date primary and alias ID audit, no deletion, no raw IDs, no network')
 def main():
     p=argparse.ArgumentParser()

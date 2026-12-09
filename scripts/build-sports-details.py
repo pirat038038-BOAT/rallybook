@@ -203,6 +203,7 @@ def build():
    quality_doc['calendarAudit']=calendar_audit
    cross_date=runpy.run_path(str(ROOT/'scripts/badminton-cross-date-audit.py'))
    quality_doc['crossDateReview']=cross_date['stored_report'](ROOT/'dist/sports-daily/badminton',dt.datetime.fromisoformat(now))
+   quality_doc['crossDateTrend']=cross_date['review_trend'](quality_doc['crossDateReview'],previous_quality)
    try:source_index=json.loads((ROOT/'dist/sports-daily/index.json').read_text(encoding='utf-8'))
    except (OSError,ValueError,TypeError):source_index=None
    quality_doc['sourcePerformance']=quality['source_performance'](source_index,now,previous_quality)
