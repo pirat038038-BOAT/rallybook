@@ -25,7 +25,7 @@ def present(row,field):
     if field=='completeScore':return complete_score(value)
     return isinstance(value,str) and bool(value.strip())
 
-def preview(db,target,now=None):
+def preview(db,target,now=None,*,collect=None):
     now=now or dt.datetime.now(UTC)
     if type(target) is not dt.date or now.tzinfo is None or now.utcoffset() is None:raise ValueError('invalid_scope')
     db=S['private_path'](db)
@@ -52,7 +52,7 @@ def preview(db,target,now=None):
                 for mid,match_code,category,a,b,score,round_text in con.execute("""SELECT match_id,match_code,discipline,player_a,player_b,score_text,round_text
                          FROM match_candidate_rows WHERE tournament_code=? AND requested_date=? AND observed_at=?""",(code,target.isoformat(),stamp)):
                     if mid in current or not a or not b or a==b:raise ValueError('invalid_candidate_identity')
-                    row=dict(matchCode=match_code,discipline=category,participants=(a,b),completeScore=score,round=round_text)
+                    row=dict(matchCode=match_code,discipline=category,participants=(a,b),completeScore=score,round=round_text,observedAt=stamp)
                     current[mid]=row
                     history[mid].append(row)
                 if len(current)!=count:raise ValueError('snapshot_count_mismatch')
@@ -83,6 +83,9 @@ def preview(db,target,now=None):
                         m['historicalConflictBlocked']+=1
                     elif len(values)==1 and any(present(p,field) for p in earlier):
                         m['recoverableMissing']+=1
+                        if collect is not None:
+                            prior=next(p for p in reversed(earlier) if present(p,field))
+                            collect.append((code,target.isoformat(),mid,row['observedAt'],field,prior['observedAt'],prior[field]))
                     else:
                         m['noUsableHistory']+=1
         out={}
@@ -132,6 +135,11 @@ def self_test():
         assert result['fields']['completeScore']['coverageBeforePct']==25.0
         assert result['fields']['completeScore']['hypotheticalCoverageAfterPct']==50.0
         assert db.read_bytes()==before and 'Synthetic A' not in json.dumps(result)
+        records=[]
+        assert preview(db,target,final,collect=records)==result
+        assert len(records)==3 and {r[4] for r in records}==set(FIELDS)
+        assert all(r[2]=='1' and r[3]>r[5] for r in records)
+        assert db.read_bytes()==before
     print('PASS: historical retention preview, exact ordered identities, conflict quarantine, no writes')
 
 def main():
