@@ -1929,6 +1929,13 @@ r=partial_listing();retain(r,('2026-12-03',prior))
 assert r[8]==[1.8,2.2] and r[16]['freshPrices']==[1.8,None]
 assert r[16]['retainedListingPricesFrom']==prior[16]['checkedAt']
 assert r[16]['retainedListingPricesReason']=='compatible_partial_listing_whole_prior_pair'
+
+retained_once=copy.deepcopy(r)
+r=partial_listing();r[16]['checkedAt']='2026-12-03T10:00:00+07:00'
+retain(r,('2026-12-03',retained_once))
+assert r[8]==[1.8,2.2] and r[16]['retainedListingPricesFrom']==prior[16]['checkedAt']
+assert r[16]['retainedListingPairEvidence']==retained_once[16]['retainedListingPairEvidence']
+
 r=partial_listing();r[3:5]=list(reversed(r[3:5]));r[8]=[None,1.8]
 r[16].update(participantKeys=r[3:5],freshPrices=[None,1.8])
 retain(r,('2026-12-03',prior));assert r[8]==[2.2,1.8]
