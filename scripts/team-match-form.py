@@ -57,6 +57,13 @@ def same_previous_league(keys):
     slug=PRIOR_LEAGUE_SLUGS.get(feed)
     return bool(slug and set(keys)=={espn[0],'Scores24|football|'+slug})
 
+def basketball_unique_previous_rank(ranks):
+    """Equivalent duplicate rank/scope rows are one piece of evidence.
+    Never choose a rank from competing groups, even if numbers agree."""
+    if not isinstance(ranks,list) or not ranks:return None
+    if any(not isinstance(r,list) or len(r)!=2 or type(r[0]) is not int or r[0]<1 or not isinstance(r[1],str) or not r[1].strip() for r in ranks):return None
+    return ranks[0] if all(r==ranks[0] for r in ranks) else None
+
 def basketball_previous_from_standings(row,previous):
     """Reuse a bound ESPN pair or a single exact current team identity."""
     empty=[None,None]
@@ -134,9 +141,9 @@ def basketball_previous_from_standings(row,previous):
     result=[]
     for team in ids:
         if team is None:result.append(None);continue
-        ranks=table['teams'].get(team,[])
-        if not isinstance(ranks,list) or len(ranks)!=1 or not isinstance(ranks[0],list) or len(ranks[0])!=2 or type(ranks[0][0]) is not int or ranks[0][0]<1 or not ranks[0][1]:result.append(None);continue
-        result.append(dict(rank=ranks[0][0],scope=ranks[0][1],season=table['season'],source=table['source'],basis='verified_current_espn_single_team' if single else 'verified_current_espn_team_pair'))
+        rank=basketball_unique_previous_rank(table['teams'].get(team,[]))
+        if rank is None:result.append(None);continue
+        result.append(dict(rank=rank[0],scope=rank[1],season=table['season'],source=table['source'],basis='verified_current_espn_single_team' if single else 'verified_current_espn_team_pair'))
     return result
 
 def volleyball_previous_from_standings(row,previous):
@@ -284,7 +291,8 @@ def football_previous_from_standings(row,previous,now=None):
 
 def previous_ranks(row, previous):
     volleyball='-volleyball-' in str(row.get('id',''))
-    if (volleyball or '-football-' in str(row.get('id',''))) and row.get('sourceConflicts'):return [None,None]
+    basketball='-basketball-' in str(row.get('id',''))
+    if (volleyball or basketball or '-football-' in str(row.get('id',''))) and row.get('sourceConflicts'):return [None,None]
     result = [None, None]
     options = [[], []]
     option_keys=[[],[]]
@@ -304,6 +312,9 @@ def previous_ranks(row, previous):
         for side, team in enumerate((ctx.get('teamIds') or [])[:2]):
             ranks = table['teams'].get(str(team), [])
             if volleyball and str(ctx.get('tableKey','')).startswith('ESPN|volleyball/') and (not isinstance(ranks,list) or len(ranks)!=1 or not isinstance(ranks[0],list) or len(ranks[0])!=2 or type(ranks[0][0]) is not int or ranks[0][0]<1 or not isinstance(ranks[0][1],str) or not ranks[0][1].strip()):continue
+            if basketball:
+                rank=basketball_unique_previous_rank(ranks)
+                ranks=[rank] if rank is not None else []
             if len(ranks) == 1:
                 option_keys[side].append(ctx['tableKey'])
                 options[side].append(dict(rank=ranks[0][0], scope=ranks[0][1], season=table['season'], source=table['source']))
