@@ -3298,6 +3298,31 @@ with tempfile.TemporaryDirectory() as tmp:
  outcome=M['import_collected_board']({'matches':[source]},'basketball',stamp,dist)
  assert outcome['status']=='ok' and outcome['imported'] is True and outcome['sourceMatches']==1
 print('PASS basketball MoviOdds empty/invalid/duplicate board protection and next valid reserved intake')
+# Retained ESPN aliases are team-ID scoped, never learned from similarity.
+stamp=M['instant']('2026-12-09T01:53:00Z')
+feed='basketball/mens-college-basketball';key='ESPN|'+feed+'|2027'
+url='https://site.api.espn.com/apis/v2/sports/'+feed+'/standings?season=2027&groups=50&limit=1000'
+league="NCAA Men's Basketball"
+row={'id':'espn-basketball-123','provider':'ESPN','competition':league,'gender':'men','a':'Alpha Wildcats','b':'Beta Eagles','aId':'10','bId':'20','start':'2026-12-09T02:00:00Z','sourceContexts':[{'provider':'ESPN','feed':feed,'leagueSlug':'mens-college-basketball','tableKey':key,'leagueName':league,'seasonYear':2027,'teamIds':['10','20']}]}
+def team(tid,name,alias):
+ return {'teamId':tid,'name':name,'aliases':[alias,name],'provider':'ESPN','source':url,'seasonYear':2027,'gender':'men','basis':'latest_verified_table','checkedAt':'2026-12-09T00:00:00Z'}
+t={'sport':'basketball','provider':'ESPN','source':url,'gender':'men','rows':[team('10','Alpha Wildcats','Alpha'),team('20','Beta Eagles','Beta')]}
+source={'id':'fixture','home':'Alpha','away':'Beta','league':'NCAAB','kickoff_utc':'2026-12-09T02:00:01Z'}
+def bind_alias(rows,tables,m=source):
+ enriched=M['basketball_espn_alias_rows'](rows,tables,stamp)
+ return M['smart_bind'](m,M['mapping_index'](enriched,'basketball'),'basketball')
+r=bind_alias([row],{key:t})
+assert r and r['id']==row['id'] and r['_movioddsMappingMode']=='verified_espn_team_alias' and r['_movioddsReversed'] is False
+assert bind_alias([row],{key:t},{**source,'home':'Beta','away':'Alpha'})['_movioddsReversed'] is True
+for patch in ({'gender':'women'},{'aId':'99'},{'sourceConflicts':True},{'sourceContexts':[]},{'kickoffConfirmed':False}):
+ assert not bind_alias([{**row,**patch}],{key:t}),patch
+for patch in ({'league':'WNCAAB'},{'kickoff_utc':'2026-12-09T02:10:00Z'},{'sourceConflicts':True}):
+ assert not bind_alias([row],{key:t},{**source,**patch}),patch
+assert not bind_alias([row],{key:{**t,'rows':t['rows']+[team('30','Other Alpha','Alpha')]}})
+assert not bind_alias([row,{**row,'id':'espn-basketball-124'}],{key:t})
+assert not bind_alias([row],{key:{**t,'rows':[{**x,'checkedAt':'2026-11-01T00:00:00Z'} for x in t['rows']]}})
+print('PASS basketball official ESPN NCAA aliases, unique team ID, reversal, strict kickoff and scope; no fuzzy automatic matching')
+
 
 
 # A corrupt primary date must not abort the next normal football intake.
