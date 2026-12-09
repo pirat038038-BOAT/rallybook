@@ -604,6 +604,16 @@ assert stats['updated']==1 and stats['filledOrCompleted']==1
 assert row['prices']==[2.1,3.0] and row['priceInfo']['draw']==3.2
 assert row['priceInfo']['checkedAt']=='2026-11-30T11:45:00+00:00'
 assert bridge_run(qs,row)[0]['updated']==0
+assert row['priceInfo']['stage']=='prematch' and row['priceInfo']['period']=='match'
+# A complete-looking, newer but inconsistent daily quote cannot block an
+# independently verified archive observation. Preserve the original clock.
+for bad in ({'prices':[9.0,9.0]},{'priceInfo':{**row['priceInfo'],'stage':'inplay'}},{'priceInfo':{**row['priceInfo'],'period':'half-1'}},{'priceInfo':{**row['priceInfo'],'rowBinding':{'id':'wrong'}}}):
+    stats,repaired=bridge_run(qs,{**row,**bad})
+    assert stats['updated']==1 and repaired['prices']==[2.1,3.0]
+    assert repaired['priceInfo']['checkedAt']=='2026-11-30T11:45:00+00:00'
+for patch in ({'source':'https://example.test/'},{'sourceMatchId':None},{'sourceMatchId':'invalid'},{'stage':'inplay'},{'phase':'current'}):
+    assert bridge_run([bridge_quote(k,**patch) for k in ('A','X','B')])[0]['updated']==0
+assert bridge_run(qs,{**bridge_fixture(),'kickoffConfirmed':False})[0]['updated']==0
 for invalid in [qs[:2],qs+[bridge_quote('A',price=2.2)], [*qs[:2],bridge_quote('B',bookmaker='Other')],[*qs[:2],bridge_quote('B',a='Beta',b='Alpha')],[*qs[:2],bridge_quote('B',checkedAt='2026-11-30T11:46:00Z')],[*qs[:2],bridge_quote('B',observationBasis='last_price_change')],[bridge_quote(k,checkedAt='2026-11-30T10:00:00Z') for k in ('A','X','B')],[bridge_quote(k,phase='live') for k in ('A','X','B')]]:
  assert bridge_run(invalid)[0]['updated']==0
 for status in ('completed','live','cancelled'):
