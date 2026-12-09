@@ -254,8 +254,52 @@ def recover_cev_dec9(doc,now,manifest=None):
             r['fieldEvidence'].setdefault(k,dict(proof))
     return dict(counts)
 
+# Israeli Volleyball Association, men's Premier League, season 2026/27,
+# round 10, 8 Dec 2026 at 19:00 Israel time (9 Dec 00:00 Bangkok).
+# Exact retained identities reviewed in CI 48245254261.
+ISRAEL_ROUND10_SOURCE='https://www.iva.org.il/league/?LeagueId=eaOcdd&cYear=2027&group=579&stage=264'
+ISRAEL_ROUND10={
+ '6afc6a66cdd963bcfc27ce41':('Maccabi Tel Aviv','Hapoel Lions Jerusalem','5ab1283a494765f3ca2448bc','5abfe616494765f3ca3c85b8','maccabi-tel-aviv-hapoel-lions-jerusalem'),
+ '6b0e3103cdd963bcfc45f7ba':('Maccabi Ashdod','Eilabun','5d81f3b8dc49007c51ef0d9b','5ab1283a494765f3ca2448ae','maccabi-ashdod-eilabun'),
+ '6b0e3103cdd963bcfc45f7bb':('Menashe Hadera Hefer','Hapoel Kfar Saba Yoav','5ab1283a494765f3ca2448b1','5ab1283a494765f3ca2448b6','menashe-hadera-hefer-hapoel-kfar-saba-yoav'),
+ '6b0e3103cdd963bcfc45f7be':('Hapoel Mate Asher','Hapoel Ironi Kiryat Ata','5ab1283a494765f3ca2448b7','5abfe618494765f3ca3c89b6','hapoel-mate-asher-hapoel-ironi-kiryat-ata'),
+ '6b0e3103cdd963bcfc45f7c1':('Maccabi Hod Hasharon','Maccabi SVA Rehovot','5ab1283a494765f3ca2448b5','61651d5df75a663f6915cb0f','maccabi-hod-hasharon-maccabi-sva-rehovot'),
+}
+def recover_israel_round10(doc,now):
+    day='2026-12-09'
+    if not isinstance(now,dt.datetime) or now.utcoffset() is None or now.astimezone(TZ).date().isoformat()<day or doc.get('sport')!='volleyball' or doc.get('date')!=day:return {}
+    rows=doc.get('matches',[])
+    ids=Counter(r.get('id') for r in rows)
+    counts=Counter()
+    start=dt.datetime(2026,12,8,19,tzinfo=ZoneInfo('Asia/Jerusalem'))
+    for r in rows:
+        mid=r.get('id','')
+        if not isinstance(mid,str) or not mid.startswith('betapilive-volleyball-') or ids[mid]!=1:continue
+        key=mid.removeprefix('betapilive-volleyball-')
+        binding=ISRAEL_ROUND10.get(key)
+        if not binding:continue
+        a,b,aid,bid,slug=binding
+        if (r.get('provider'),r.get('country'),r.get('competition'),r.get('discipline'),r.get('countryBasis'),r.get('date'))!=('Betapilive','Israel','Israel. Premier League','teams','league',day):continue
+        if (r.get('a'),r.get('b'),r.get('aId'),r.get('bId'))!=(a,b,aid,bid):continue
+        if r.get('source')!='https://stats.betapilive.com/volleyball/match/'+slug+'-'+key:continue
+        if r.get('sourceConflicts') or r.get('kickoffConfirmed') is False or r.get('timeValid') is False or r.get('status') not in ('scheduled','live','completed'):continue
+        at=timestamp(r.get('checkedAt'))
+        if timestamp(r.get('start'))!=start or not at or at>now:continue
+        values={'gender':'men','round':'Round 10'}
+        evidence=r.get('fieldEvidence')
+        if evidence is not None and not isinstance(evidence,dict):continue
+        if any(not missing(r.get(k)) and r[k]!=v for k,v in values.items()):continue
+        if any(missing(r.get(k)) and k in (evidence or {}) for k in values):continue
+        proof={'provider':'Israel Volleyball Association','source':ISRAEL_ROUND10_SOURCE,'season':'2026/27','verifiedDate':day,'officialStart':start.isoformat(),'identityBasis':'exact_reviewed_israel_round10_provider_fixture','sourceMatchId':mid}
+        for k,v in values.items():
+            if missing(r.get(k)):
+                r[k]=v;counts[k]+=1
+                if r.get('fieldEvidence') is None:r['fieldEvidence']={}
+                r['fieldEvidence'][k]=dict(proof)
+    return dict(counts)
+
 def recover(doc,now):
-    counts=Counter(recover_cev_dec9(doc,now));rows=doc['matches'];ids=Counter(r['id'] for r in rows)
+    counts=Counter(recover_cev_dec9(doc,now));counts.update(recover_israel_round10(doc,now));rows=doc['matches'];ids=Counter(r['id'] for r in rows)
     for r in rows:
         if ids[r['id']]!=1 or r.get('sourceConflicts'):continue
         if r.get('status')=='postponed':
