@@ -5,6 +5,7 @@ on:
       - 'scripts/build-sports-details.py'
       - 'scripts/badminton-history-retention.py'
       - 'scripts/badminton-targeted-history-probe.py'
+      - 'scripts/badminton-private-history-evaluation.py'
       - 'scripts/team-match-form.py'
       - 'scripts/football-published-standings.py'
       - 'scripts/refresh-football-summaries.py'
@@ -26,4 +27,5 @@ jobs:
       - run: pip install lxml
       - run: python scripts/badminton-history-retention.py
       - run: python scripts/badminton-targeted-history-probe.py --self-test
+      - run: python scripts/badminton-private-history-evaluation.py --self-test
       - run: python scripts/check-retained-detail-build.py

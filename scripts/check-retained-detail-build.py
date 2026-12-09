@@ -99,6 +99,21 @@ def main():
     assert plan['selected']==(plan['eligibleDates'][0] if plan['eligibleDates'] else None)
     assert plan['maxProviderRequests']==4 and plan['publicationEnabled'] is False
     print('BADMINTON_TARGETED_HISTORY_PLAN '+json.dumps(plan,sort_keys=True),flush=True)
+    evaluator=runpy.run_path(str(ROOT/'scripts/badminton-private-history-evaluation.py'))
+    valid_games=runpy.run_path(str(ROOT/'scripts/badminton-data-quality.py'))['valid_games']
+    now=dt.datetime.now(ZoneInfo('Asia/Bangkok'))
+    simulations=[]
+    for entry in plan['eligibleDates']:
+        day=entry['date']
+        empty={'scope':'historical_review_only','publicationEnabled':False,'date':day,'observedAt':now.isoformat(),'rows':[],
+               'reports':[{'provider':'SportsAPI','date':day,'status':'deferred','matches':0}]}
+        review=evaluator['evaluate'](detail,empty,now,valid_games)
+        assert sum(review['reasons'].values())==review['retainedUnresolvedPreviewTargets']
+        assert review['confirmedResultsAdded']==review['verifiedKickoffsAdded']==review['requestsAttempted']==0
+        assert review['publicationEnabled'] is False and review['capturedRows']==0
+        assert review['reasons'].get('exact_result_candidate_time_requires_review',0)==0
+        simulations.append(review)
+    print('BADMINTON_PRIVATE_CAPTURE_UNAVAILABLE_SIMULATION '+json.dumps(simulations,sort_keys=True),flush=True)
     planner=runpy.run_path(str(ROOT/'scripts/badminton-targeted-history-probe.py'))['plan']
     now=dt.datetime.now(ZoneInfo('Asia/Bangkok'))
     initial=planner(quality,now)
