@@ -151,7 +151,7 @@ def audit(dist,stamp,days=None):
     return {'scope':'retained_canonical_completed_results','checkedAt':stamp.isoformat(),
             'measuredDays':len(measured),'requestedDays':len(rows),
             'completedRows':n if measured else None,'completeRows':c if measured else None,
-            'completePct':round(100*c/n,2) if n else None,'providerPriority':provider_priority(measured),'betaBoardBlockers':beta_board_blockers(dist,stamp,days),'fixtureCalendar':fixture_calendar(dist,stamp),'days':rows}
+            'completePct':round(100*c/n,2) if n else None,'providerPriority':provider_priority(measured),'betaBoardBlockers':beta_board_blockers(dist,stamp,days),'fixtureCalendar':fixture_calendar(dist,stamp),'apiLeagueCoverage':runpy.run_path(str(ROOT/'scripts/api-basketball-league-capabilities.py'))['observed_scope_coverage'](dist,stamp,days),'days':rows}
 
 if __name__=='__main__':
     print('BASKETBALL_CANONICAL_COVERAGE '+json.dumps(audit(ROOT/'dist',dt.datetime.now(dt.timezone.utc)),ensure_ascii=True))
