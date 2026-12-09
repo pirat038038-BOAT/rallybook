@@ -52,7 +52,9 @@ clock=dt.datetime(2026,11,17,1,tzinfo=dt.timezone.utc)
 valid={'market':'match_winner','source':'https://scores24.live/','identityVerified':True,'phase':'source_display','checkedAt':'2026-11-17T00:30:00Z','sides':[{'price':1.8,'bookmaker':'Book A'},{'price':2.1,'bookmaker':'book a'}]}
 gap=P['winner_coverage_gap']
 def withq(q):return {**row,'priceQuotes':[q]}
-assert gap(withq(valid),'basketball',clock)==0
+def basketball_q(q):return dict(withq(q),start='2026-11-17T02:00:00Z')
+assert gap(withq(valid),'basketball',clock)==2  # scheduled kickoff already passed
+assert gap(dict(withq(valid),start='2026-11-17T02:00:00Z'),'basketball',clock)==0
 assert gap(withq(valid),'football',clock)==2
 football={**valid,'draw':3.4,'drawBookmaker':'Book A'}
 assert gap(withq(football),'football',clock)==0
@@ -60,30 +62,51 @@ assert gap(withq({**football,'drawBookmaker':'Other'}),'football',clock)==2
 assert gap(dict(withq({**valid,'checkedAt':'2026-11-16T23:59:59Z'}),start='2026-11-17T02:00:00Z'),'volleyball',clock)==1
 assert gap(dict(withq({**valid,'checkedAt':'2026-11-17T00:00:00Z'}),start='2026-11-17T02:00:00Z'),'badminton',clock)==0
 assert gap(withq(valid),'badminton',clock)==2  # scheduled kickoff already passed
-assert gap(withq({**valid,'checkedAt':'2026-11-17T01:00:01Z'}),'basketball',clock)==2
-assert gap(withq({**valid,'checkedAt':'2026-11-17T00:30:00'}),'basketball',clock)==2
-assert gap(withq({**valid,'phase':'opening'}),'basketball',clock)==2
-assert gap(withq({**valid,'observationBasis':'last_price_change'}),'basketball',clock)==2
-assert gap(withq({**valid,'identityVerified':False}),'basketball',clock)==2
-assert gap(withq({**valid,'sides':[{'price':1.8,'bookmaker':'Unknown'},{'price':2.1,'bookmaker':'Unknown'}]}),'basketball',clock)==2
-assert gap(withq({**valid,'sides':[{'price':1.8,'bookmaker':'A'},{'price':2.1,'bookmaker':'B'}]}),'basketball',clock)==2
+assert gap(basketball_q({**valid,'checkedAt':'2026-11-17T01:00:01Z'}),'basketball',clock)==2
+assert gap(basketball_q({**valid,'checkedAt':'2026-11-17T00:30:00'}),'basketball',clock)==2
+assert gap(basketball_q({**valid,'phase':'opening'}),'basketball',clock)==2
+assert gap(basketball_q({**valid,'observationBasis':'last_price_change'}),'basketball',clock)==2
+assert gap(basketball_q({**valid,'identityVerified':False}),'basketball',clock)==2
+assert gap(basketball_q({**valid,'sides':[{'price':1.8,'bookmaker':'Unknown'},{'price':2.1,'bookmaker':'Unknown'}]}),'basketball',clock)==2
+assert gap(basketball_q({**valid,'sides':[{'price':1.8,'bookmaker':'A'},{'price':2.1,'bookmaker':'B'}]}),'basketball',clock)==2
 assert gap({**row,'priceInfo':{'checkedAt':stamp}},'basketball',clock)==2
 def entry(mid,quote=None,**kw):
  r={**row,'id':mid,**kw}
  if quote:r['priceQuotes']=[quote]
  return [(r,ctx)]
 strict={'gap1':entry('gap1'),'gap2':entry('gap2'),'gap3':entry('gap3'),'fresh1':entry('fresh1',valid),'fresh2':entry('fresh2',valid),'terminal':entry('terminal',status='completed'),'future':entry('future',date='2026-11-18')}
+strict={slug:[(dict(r,start=r['date']+'T02:00:00Z'),c) for r,c in entries] for slug,entries in strict.items()}
 ordered=P['ordered_recovery_slugs'](strict,today,{'marketChecks':{'gap1':{'attemptedAt':stamp}}},'basketball',clock)
 assert ordered==['gap2','gap3','fresh1','gap1','fresh2','future','terminal']
 assert set(ordered)==set(strict) and len(ordered)==len(strict)
 print('PASS: strict same-bookmaker complete fresh winner gap, timestamps, missing draw, unknown books, stale evidence and bounded 2:1 recovery fairness.')
 
 # Keep gap eligibility consistent with GoldEdge for explicit bookmaker rejection.
-assert gap(withq({**valid,'sameBookmaker':False}),'basketball',clock)==2
-assert gap(withq({**valid,'observationBasis':' last_price_change '}),'basketball',clock)==2
+assert gap(basketball_q({**valid,'sameBookmaker':False}),'basketball',clock)==2
+assert gap(basketball_q({**valid,'observationBasis':' last_price_change '}),'basketball',clock)==2
 for placeholder in ('not_disclosed','n/a','-',' '):
- assert gap(withq({**valid,'sides':[{'price':1.8,'bookmaker':placeholder},{'price':2.1,'bookmaker':placeholder}]}),'basketball',clock)==2
+ assert gap(basketball_q({**valid,'sides':[{'price':1.8,'bookmaker':placeholder},{'price':2.1,'bookmaker':placeholder}]}),'basketball',clock)==2
 print('PASS: explicit bookmaker rejection, placeholder names and normalized observation basis.')
+# Basketball recovery must not skip an actual gap because a stale, wrong
+# fixture, or incompatible-phase observation happens to carry two prices.
+future_row=dict(withq(valid),start='2026-11-17T02:00:00Z',aId='team-a',bId='team-b')
+assert gap(future_row,'basketball',clock)==0
+for patch in ({'sourceConflicts':True},{'kickoffConfirmed':False},{'status':'completed'},{'start':'2026-11-17T01:00:00Z'},{'start':'invalid'}):
+ assert gap({**future_row,**patch},'basketball',clock)==2,patch
+for patch in ({'conflict':True},{'sourceConflicts':True},{'bookmakerStatus':'not_disclosed'},{'period':'quarter-1'},{'phase':'historical'},{'phase':'live'},{'stage':'live','inPlay':False},{'rowBinding':{'id':'wrong'}},{'period':'match-inplay'}):
+ assert gap({**future_row,'priceQuotes':[{**valid,**patch}]},'basketball',clock)==2,patch
+binding={k:future_row[k] for k in ('id','aId','bId','start')}
+assert gap({**future_row,'priceQuotes':[{**valid,'rowBinding':binding}]},'basketball',clock)==0
+assert gap({**future_row,'priceQuotes':[{**valid,'rowBinding':{**binding,'aId':'other'}}]},'basketball',clock)==2
+live_row={**future_row,'status':'live','start':'2026-11-17T00:20:00Z'}
+assert gap(live_row,'basketball',clock)==2
+assert gap({**live_row,'priceQuotes':[{**valid,'phase':'live'}]},'basketball',clock)==0
+assert gap({**live_row,'start':'2026-11-17T00:40:00Z','priceQuotes':[{**valid,'phase':'live'}]},'basketball',clock)==2
+for placeholder in ('none','null','tbd','undefined','ไม่ระบุ','ไม่มีข้อมูล'):
+ q={**valid,'sides':[{'price':1.8,'bookmaker':placeholder},{'price':2.1,'bookmaker':placeholder}]}
+ assert gap({**future_row,'priceQuotes':[q]},'basketball',clock)==2,placeholder
+print('PASS basketball recovery priority checks phase, kickoff, binding and conflicting evidence without changing quota')
+
 
 # Badminton: new next-day schedules outrank terminal/historical records.
 future_queue={'today-gap':entry('today-gap'),'today-fresh':entry('today-fresh',valid),'tomorrow-gap':entry('tomorrow-gap',date='2026-11-18'),'tomorrow-fresh':entry('tomorrow-fresh',valid,date='2026-11-18'),'day2-gap':entry('day2-gap',date='2026-11-19'),'terminal':entry('terminal',status='completed'),'yesterday':entry('yesterday',date='2026-11-16',status='completed')}

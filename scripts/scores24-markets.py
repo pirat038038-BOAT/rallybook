@@ -145,14 +145,15 @@ def winner_coverage_gap(row,sport,now,fresh_seconds=3600):
    if status=='fresh' and (now-stamp).total_seconds()<=fresh_seconds:return 0
    if status in ('fresh','stale'):stale=True
   return 1 if stale else 2
- if sport=='volleyball' and row.get('sourceConflicts'):return 2
+ if sport in ('volleyball','basketball') and row.get('sourceConflicts'):return 2
+ if sport=='basketball' and row.get('kickoffConfirmed') is False:return 2
  raw_offers=row.get('priceQuotes')
- offers=list(raw_offers or []) if sport!='volleyball' or isinstance(raw_offers,list) else []
+ offers=list(raw_offers or []) if sport not in ('volleyball','basketball') or isinstance(raw_offers,list) else []
  if isinstance(row.get('priceInfo'),dict):offers.append(row['priceInfo'])
  stale=False
  for q in offers:
   if not isinstance(q,dict) or q.get('market')!='match_winner' or q.get('identityVerified') is False or q.get('sameBookmaker') is False:continue
-  if sport=='volleyball':
+  if sport in ('volleyball','basketball'):
    if q.get('sourceConflicts') or q.get('conflict') or q.get('bookmakerStatus')=='not_disclosed':continue
    if q.get('period') not in (None,'match','match-inplay'):continue
    if 'rowBinding' in q:
@@ -174,12 +175,13 @@ def winner_coverage_gap(row,sport,now,fresh_seconds=3600):
   if not isinstance(sides,list) or len(sides)!=2 or not all(isinstance(s,dict) and price(s.get('price')) for s in sides):continue
   name=book(sides[0].get('bookmaker'))
   if not name or book(sides[1].get('bookmaker'))!=name:continue
-  if sport=='volleyball' and norm(' '.join(name.split())) in ('','_','—','unknown','n/a','not_disclosed','none','null','tbd','undefined','ไม่ระบุ_bookmaker','ไม่ระบุ','ไม่มีข้อมูล'):continue
+  if sport in ('volleyball','basketball') and norm(' '.join(name.split())) in ('','_','—','unknown','n/a','not_disclosed','none','null','tbd','undefined','ไม่ระบุ_bookmaker','ไม่ระบุ','ไม่มีข้อมูล'):continue
   if sport=='football' and (not price(q.get('draw')) or book(q.get('drawBookmaker'))!=name):continue
   try:t=dt.datetime.fromisoformat(q['checkedAt'].replace('Z','+00:00'))
   except (KeyError,TypeError,ValueError,AttributeError):continue
   if t.tzinfo is None or t>now:continue
-  if sport=='volleyball' and row.get('status')=='live' and t<kickoff:continue
+  if sport in ('volleyball','basketball') and row.get('status')=='live' and t<kickoff:continue
+  if sport=='basketball' and row.get('status')=='scheduled' and t>=kickoff:continue
   if (now-t).total_seconds()<=fresh_seconds:return 0
   stale=True
  return 1 if stale else 2
