@@ -14,6 +14,7 @@ S=runpy.run_path(str(ROOT/'badmintonstatistics-daily-reference-store.py'))
 R=runpy.run_path(str(ROOT/'badmintonstatistics-daily-reference-readiness.py'))
 M=runpy.run_path(str(ROOT/'badmintonstatistics-daily-map-builder.py'))
 J=runpy.run_path(str(ROOT/'badmintonstatistics-identity-priority.py'))
+PART=runpy.run_path(str(ROOT/'badmintonstatistics-partial-ranking-preview.py'))
 P=W['P']
 UTC=dt.timezone.utc
 BKK=S['O']['BKK']
@@ -24,7 +25,7 @@ def distinct(paths):
             if x==y or (x.exists() and y.exists() and x.samefile(y)):
                 raise ValueError('distinct_paths_required')
 
-def cycle(db,ledger,destination,board,mapping,day,*,live=False,permission_confirmed=False,now=None,opener=None,registry=None,review_priority=False):
+def cycle(db,ledger,destination,board,mapping,day,*,live=False,permission_confirmed=False,now=None,opener=None,registry=None,review_priority=False,review_partial=False):
     clock=now or dt.datetime.now(UTC)
     if clock.tzinfo is None or clock.utcoffset() is None or type(day) is not dt.date:
         raise ValueError('invalid_clock_or_day')
@@ -35,6 +36,7 @@ def cycle(db,ledger,destination,board,mapping,day,*,live=False,permission_confir
     if not isinstance(board,dict) or board.get('sport')!='badminton' or board.get('date')!=date or not isinstance(board.get('matches'),list):
         raise ValueError('invalid_board')
     if review_priority and registry is None:raise ValueError('priority_requires_registry')
+    if review_partial and registry is None:raise ValueError('partial_requires_registry')
     mapping_report=None
     if registry is not None:
         if mapping is not None:raise ValueError('choose_map_or_registry')
@@ -56,6 +58,10 @@ def cycle(db,ledger,destination,board,mapping,day,*,live=False,permission_confir
     report=dict(date=date,status='dry_run_ready',rankingCycle=None,referenceStore=None,mappingReport=mapping_report,
                 referencePreview=None,referenceGapReport=None,identityPriority=None,identityPriorityStatus='not_requested',readinessBefore=None,readinessAfter=None,referenceAction='not_run',requestsAttempted=0,publicationEnabled=False,
                 officialRankingVerified=False,automaticScheduleEnabled=False)
+    if review_partial:
+        report['partialReferencePreview']=None
+        report['partialReferenceStatus']='permission_or_archive_unavailable'
+        report['combinedReferencePotential']=None
     ranking=W['cycle'](db,ledger,dict(profile=mapping['profile'],fixtures=[]),
         live=permitted and not historical,permission_confirmed=permission_confirmed,now=now,opener=opener)
     report['rankingCycle']=ranking
@@ -115,6 +121,32 @@ def cycle(db,ledger,destination,board,mapping,day,*,live=False,permission_confir
                 officialRankingVerified=False,publicationEnabled=False)
         except (OSError,ValueError,TypeError,KeyError,sqlite3.Error,OverflowError):
             report['referenceGapReport']=dict(status='diagnostic_unavailable')
+        if review_partial:
+            try:
+                partial=PART['preview'](db,board,registry,day,diagnostic_clock)
+                report['partialReferencePreview']=partial
+                report['partialReferenceStatus']='private_preview_observed'
+                full=report['referenceGapReport']
+                if full['status']=='observed_private_preview':
+                    # The full and partial fixture sets are disjoint by construction.
+                    # Both diagnostics use the same clock, but separate archive reads.
+                    columns={}
+                    for name,counts in full['referenceCellOutcomes'].items():
+                        one=partial['columns'][name]
+                        n=counts.get('eligible',0)
+                        if n!=one['eligible']:raise ValueError('denominator_mismatch')
+                        a,b=counts.get('fillable',0),one.get('fillable',0)
+                        if a+b>n:raise ValueError('potential_exceeds_denominator')
+                        columns[name]=dict(eligible=n,fullMapFillable=a,partialMapFillable=b,
+                            potentialNewReferenceCells=a+b,potentialNewCellPct=round(100*(a+b)/n,2) if n else None)
+                    report['combinedReferencePotential']=dict(columns=columns,
+                        potentialNewReferenceCells=sum(c['potentialNewReferenceCells'] for c in columns.values()),
+                        previewOnly=True,officialRankingVerified=False,publicationEnabled=False,
+                        archiveReadsAtomic=False)
+            except (OSError,ValueError,TypeError,KeyError,sqlite3.Error,OverflowError):
+                report['partialReferenceStatus']='preview_unavailable'
+                report['partialReferencePreview']=None
+                report['combinedReferencePotential']=None
         if review_priority:
             try:
                 report['identityPriority']=J['priority'](db,board,registry,day,diagnostic_clock)
@@ -175,6 +207,23 @@ def self_test():
         assert r['referenceGapReport']['fixtureMappingBlockers']=={'mapping_missing':1}
         assert r['referenceGapReport']['referenceCellOutcomes']['referenceRankA']['no_candidate']==1
         assert r['identityPriorityStatus']=='not_requested'
+        private_before=[p.read_bytes() for p in (db,ledger,dest)]
+        partial=cycle(db,ledger,dest,board,None,day,now=now,registry=missing,opener=fake,review_partial=True)
+        assert partial['partialReferenceStatus']=='private_preview_observed'
+        assert partial['partialReferencePreview']['potentialAdditionalCells']==2
+        assert partial['combinedReferencePotential']['potentialNewReferenceCells']==2
+        assert partial['combinedReferencePotential']['columns']['referenceRankA']==dict(eligible=1,fullMapFillable=0,partialMapFillable=1,potentialNewReferenceCells=1,potentialNewCellPct=100.0)
+        assert partial['combinedReferencePotential']['columns']['referenceRankB']['potentialNewReferenceCells']==0
+        assert partial['requestsAttempted']==0 and [p.read_bytes() for p in (db,ledger,dest)]==private_before
+        complete=cycle(db,ledger,dest,board,None,day,now=now,registry=registry,opener=fake,review_partial=True)
+        assert complete['partialReferencePreview']['partialReviewedFixtures']==0
+        assert complete['combinedReferencePotential']['potentialNewReferenceCells']==2
+        blocked=cycle(db,ledger,dest,board,None,day,now=now,registry=missing,opener=fake,review_partial=True,live=True)
+        assert blocked['status']=='permission_confirmation_required' and blocked['partialReferencePreview'] is None
+        try:cycle(*args,now=now,review_partial=True,opener=fake)
+        except ValueError:pass
+        else:raise AssertionError('partial review without registry accepted')
+        assert [p.read_bytes() for p in (db,ledger,dest)]==private_before and len(calls)==1
         r=cycle(db,ledger,dest,board,None,day,now=now,registry=missing,opener=fake,review_priority=True)
         assert r['identityPriorityStatus']=='hypothetical_review_observed'
         assert r['identityPriority']['hypotheticalOnly'] and r['identityPriority']['candidateCount']==0
@@ -221,6 +270,7 @@ def main():
     group.add_argument('--registry')
     p.add_argument('--date',type=dt.date.fromisoformat,required=True)
     p.add_argument('--review-priority',action='store_true',help='Optional hypothetical review; requires --registry')
+    p.add_argument('--review-partial',action='store_true',help='Optional one-sided reference preview; requires --registry')
     p.add_argument('--live',action='store_true')
     p.add_argument('--permission-confirmed',action='store_true')
     p.add_argument('--authorized-private-use',action='store_true',required=True)
@@ -233,7 +283,7 @@ def main():
         if len(raw)>P['LIMIT']:raise ValueError('input_limit')
         identity_input=json.loads(raw)
         r=cycle(*paths[:3],S['O']['Q']['read'](paths[3]),identity_input if a.fixture_map else None,a.date,
-            live=a.live,permission_confirmed=a.permission_confirmed,registry=identity_input if a.registry else None,review_priority=a.review_priority)
+            live=a.live,permission_confirmed=a.permission_confirmed,registry=identity_input if a.registry else None,review_priority=a.review_priority,review_partial=a.review_partial)
         print(json.dumps(r,sort_keys=True))
         return 0 if r['status'] in ('dry_run_ready','private_daily_reference_refreshed','private_daily_reference_reused') else 1
     except (OSError,ValueError,TypeError,KeyError,sqlite3.Error,OverflowError):
