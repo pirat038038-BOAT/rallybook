@@ -56,7 +56,8 @@ async function readBoundedBody(req){
 const reply=(status,data,extra={})=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...extra}});
 async function handleResearchRequest(req,env,readBody=readBoundedBody){
  const path=new URL(req.url).pathname;
- if(path!=='/api/research/workspace')return reply(404,{error:'NOT_FOUND'});
+ const historyPath=path==='/api/research/workspace/history',historyMatch=path.match(/^\/api\/research\/workspace\/history\/([1-9]\d{0,14})$/);
+ if(path!=='/api/research/workspace'&&!historyPath&&!historyMatch)return reply(404,{error:'NOT_FOUND'});
  if(env.RESEARCH_API_ENABLED!=='1')return reply(404,{error:'NOT_FOUND'});
  if(new URL(req.url).protocol!=='https:')return reply(403,{error:'HTTPS_REQUIRED'});
  if(!authorized(req.headers.get('Authorization'),env.RESEARCH_API_TOKEN))return reply(401,{error:'UNAUTHORIZED'},{'WWW-Authenticate':'Bearer'});
@@ -64,6 +65,18 @@ async function handleResearchRequest(req,env,readBody=readBoundedBody){
  // No CORS headers; authenticated same-origin or direct API clients only.
  try{
   const db=env.RESEARCH_DB;
+  if(historyPath||historyMatch){
+   if(req.method!=='GET')return reply(405,{error:'METHOD_NOT_ALLOWED'},{Allow:'GET'});
+   if(historyPath){
+    const res=await db.prepare('SELECT revision, updated_at, archived_at FROM research_workspace_history ORDER BY revision DESC LIMIT 10').all();
+    if(!Array.isArray(res?.results))return reply(503,{error:'STORAGE_UNAVAILABLE'});
+    return reply(200,{history:res.results.map(r=>({revision:r.revision,updatedAt:r.updated_at,archivedAt:r.archived_at})),retention:10});
+   }
+   const row=await db.prepare('SELECT revision, payload, updated_at, archived_at FROM research_workspace_history WHERE revision = ?').bind(Number(historyMatch[1])).first();
+   if(!row)return reply(404,{error:'REVISION_NOT_FOUND'});
+   return reply(200,{revision:row.revision,updatedAt:row.updated_at,archivedAt:row.archived_at,workspace:JSON.parse(normalizePayload(row.payload))});
+  }
+
   if(req.method==='GET'){
    const row=await db.prepare('SELECT revision, payload, updated_at FROM research_workspace WHERE id = 1').first();
    if(!row)return reply(200,{revision:0,workspace:null});
