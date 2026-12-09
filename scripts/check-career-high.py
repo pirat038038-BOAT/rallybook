@@ -468,3 +468,15 @@ assert supp[wdurl]['fields']['weightKg']['value']==70
 supp,stats=E['supplement_profile_fields'](wc,{},{},{},{},today,{wdurl:{'heightCm':{'value':181,'source':'verified WTA profile'}}},matched)
 assert stats['conflicts']['heightCm']==1 and 'heightCm' not in supp[wdurl]['fields']
 print('TENNIS_WIKIDATA_PHYSICAL_REGRESSION exact WTA ID, date, units, conflicting QIDs and source conflict passed',flush=True)
+
+# Real source supports centimetres as well as metres; equivalent units agree.
+cm=wdrow('heightCm',180,'Q174728')
+assert WD['parse_results']([cm,weight],wdjobs)[wdurl]['fields']=={'heightCm':180.0,'weightKg':70.0}
+assert WD['parse_results']([height,cm],wdjobs)[wdurl]['fields']=={'heightCm':180.0}
+assert WD['parse_results']([height,wdrow('heightCm',181,'Q174728')],wdjobs)=={}
+# Probe uses fetch only and must not save production data.
+from unittest.mock import patch
+live_job=WD['smoke'].__globals__
+with patch.dict(live_job,{'fetch_bindings':lambda jobs:[{k:{'value':v} for k,v in {'url':jobs[0][0],'person':'http://www.wikidata.org/entity/Q13534','id':'H808','kind':'heightCm','amount':'188','unit':'http://www.wikidata.org/entity/Q174728'}.items()}]}):
+ assert WD['smoke']()['status']=='matched'
+print('Wikidata centimetre normalization and read-only probe regression passed',flush=True)
