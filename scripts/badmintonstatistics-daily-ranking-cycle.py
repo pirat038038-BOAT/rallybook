@@ -12,6 +12,7 @@ ROOT=pathlib.Path(__file__).resolve().parent
 W=runpy.run_path(str(ROOT/'badmintonstatistics-weekly-ranking-cycle.py'))
 S=runpy.run_path(str(ROOT/'badmintonstatistics-daily-reference-store.py'))
 R=runpy.run_path(str(ROOT/'badmintonstatistics-daily-reference-readiness.py'))
+M=runpy.run_path(str(ROOT/'badmintonstatistics-daily-map-builder.py'))
 P=W['P']
 UTC=dt.timezone.utc
 BKK=S['O']['BKK']
@@ -22,7 +23,7 @@ def distinct(paths):
             if x==y or (x.exists() and y.exists() and x.samefile(y)):
                 raise ValueError('distinct_paths_required')
 
-def cycle(db,ledger,destination,board,mapping,day,*,live=False,permission_confirmed=False,now=None,opener=None):
+def cycle(db,ledger,destination,board,mapping,day,*,live=False,permission_confirmed=False,now=None,opener=None,registry=None):
     clock=now or dt.datetime.now(UTC)
     if clock.tzinfo is None or clock.utcoffset() is None or type(day) is not dt.date:
         raise ValueError('invalid_clock_or_day')
@@ -32,6 +33,10 @@ def cycle(db,ledger,destination,board,mapping,day,*,live=False,permission_confir
     date=day.isoformat()
     if not isinstance(board,dict) or board.get('sport')!='badminton' or board.get('date')!=date or not isinstance(board.get('matches'),list):
         raise ValueError('invalid_board')
+    mapping_report=None
+    if registry is not None:
+        if mapping is not None:raise ValueError('choose_map_or_registry')
+        mapping_report,mapping=M['build'](board,registry,day,clock)
     if not isinstance(mapping,dict) or mapping.get('date')!=date or mapping.get('profile')!='reviewed-bstats-member-map-v1' or not isinstance(mapping.get('fixtures'),list):
         raise ValueError('invalid_mapping')
     seen=set()
@@ -46,7 +51,7 @@ def cycle(db,ledger,destination,board,mapping,day,*,live=False,permission_confir
     # fixtures cannot benefit from a capture made today.
     permitted=live and permission_confirmed
     historical=day<clock.astimezone(BKK).date()
-    report=dict(date=date,status='dry_run_ready',rankingCycle=None,referenceStore=None,
+    report=dict(date=date,status='dry_run_ready',rankingCycle=None,referenceStore=None,mappingReport=mapping_report,
                 referencePreview=None,readinessBefore=None,readinessAfter=None,referenceAction='not_run',requestsAttempted=0,publicationEnabled=False,
                 officialRankingVerified=False,automaticScheduleEnabled=False)
     ranking=W['cycle'](db,ledger,dict(profile=mapping['profile'],fixtures=[]),
@@ -132,6 +137,19 @@ def self_test():
         assert r['status']=='private_daily_reference_refreshed' and r['requestsAttempted']==1
         assert r['referenceStore']['storedCandidateCells']==2
         assert r['referenceAction']=='refreshed_revalidated' and r['readinessAfter']['revalidatedCandidateCells']==2
+        def binding(side,member):
+            return dict(provider='Scores24',discipline='MS',sideId=side,sourceMemberIds=[member],
+                        approved=True,reviewedAt=now.isoformat(),evidence='synthetic review')
+        registry=dict(profile='reviewed-bstats-side-registry-v1',bindings=[binding('a','101'),binding('b','202')])
+        r=cycle(db,ledger,dest,board,None,day,now=now,registry=registry,opener=fake)
+        assert r['mappingReport']['mappedFixtureRows']==1 and r['referenceAction']=='would_reuse'
+        missing=dict(registry,bindings=[binding('a','101')])
+        r=cycle(db,ledger,dest,board,None,day,now=now,registry=missing,opener=fake)
+        assert r['mappingReport']['sideReasons']['B']=={'unmapped_side':1}
+        assert r['referenceAction']=='would_refresh' and r['referencePreview']['columns']['referenceRankA']['no_candidate']==1
+        try:cycle(*args,now=now,registry=registry,opener=fake)
+        except ValueError:pass
+        else:raise AssertionError('ambiguous mapping inputs accepted')
         before=[p.read_bytes() for p in (db,ledger,dest)]
         r=cycle(*args,now=now,opener=fake)
         assert r['referencePreview']['columns']['referenceRankA']['fillable']==1 and r['referenceAction']=='would_reuse'
@@ -161,7 +179,10 @@ def self_test():
 
 def main():
     p=argparse.ArgumentParser()
-    for key in ('db','ledger','reference-db','board','fixture-map'):p.add_argument('--'+key,required=True)
+    for key in ('db','ledger','reference-db','board'):p.add_argument('--'+key,required=True)
+    group=p.add_mutually_exclusive_group(required=True)
+    group.add_argument('--fixture-map')
+    group.add_argument('--registry')
     p.add_argument('--date',type=dt.date.fromisoformat,required=True)
     p.add_argument('--live',action='store_true')
     p.add_argument('--permission-confirmed',action='store_true')
@@ -169,12 +190,13 @@ def main():
     a=p.parse_args()
     try:
         paths=[P['private_path'](a.db),P['private_path'](a.ledger),P['private_path'](a.reference_db),
-               pathlib.Path(a.board).resolve(),P['private_path'](a.fixture_map)]
+               pathlib.Path(a.board).resolve(),P['private_path'](a.fixture_map or a.registry)]
         distinct(paths)
         with paths[4].open('rb') as f:raw=f.read(P['LIMIT']+1)
         if len(raw)>P['LIMIT']:raise ValueError('input_limit')
-        r=cycle(*paths[:3],S['O']['Q']['read'](paths[3]),json.loads(raw),a.date,
-            live=a.live,permission_confirmed=a.permission_confirmed)
+        identity_input=json.loads(raw)
+        r=cycle(*paths[:3],S['O']['Q']['read'](paths[3]),identity_input if a.fixture_map else None,a.date,
+            live=a.live,permission_confirmed=a.permission_confirmed,registry=identity_input if a.registry else None)
         print(json.dumps(r,sort_keys=True))
         return 0 if r['status'] in ('dry_run_ready','private_daily_reference_refreshed','private_daily_reference_reused') else 1
     except (OSError,ValueError,TypeError,KeyError,sqlite3.Error,OverflowError):
