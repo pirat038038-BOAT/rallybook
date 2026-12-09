@@ -170,3 +170,29 @@ with tempfile.TemporaryDirectory() as temp:
  assert E['observed_high_dates']({url:(p,None)},{},folder,dt.date(2026,12,9),archive)=={}
  assert E['archive_best_ranks']({url:(p,'women')},folder,dt.date(2026,12,9))=={}
 print('Bulk archive best ranks require complete publications and exact identity, and never imply career highs')
+
+# Separate verified career highs from provisional archive fallback and count actual missing cells.
+today=dt.date(2026,12,9)
+audit=E['combined_coverage']({url:(p,None)},{},{},today,archive)['men']
+assert audit['eligibleProfiles']==1
+assert audit['singlesRank']==0 and audit['doublesRank']==0
+assert audit['singlesArchiveRankOnly']==1 and audit['doublesArchiveRankOnly']==1
+assert audit['singlesMissingDate']==0 and audit['doublesMissingRank']==0
+assert audit['allFourIncludingArchiveFallback']==1 and audit['allFourOfficialFields']==0
+audit=E['combined_coverage']({url:(p,'men')},{url:result},{},today,archive)['men']
+assert audit['singlesRank']==1 and audit['singlesArchiveDateOnly']==1
+assert audit['doublesRank']==1 and audit['doublesArchiveDateOnly']==0
+assert audit['doublesMissingDate']==1
+assert audit['allFourIncludingArchiveFallback']==0
+# Audit the real retained repository data without network access or mutation.
+root=E['D']
+actual_roster=E['roster']()
+actual=json.loads((root/'career-high.json').read_text())
+actual_archive=E['archive_best_ranks'](actual_roster,root/'daily/rankings',dt.datetime.now(dt.timezone.utc).date())
+actual_coverage=E['combined_coverage'](actual_roster,actual.get('explorerPlayers',{}),actual.get('players',{}),dt.datetime.now(dt.timezone.utc).date(),actual_archive)
+assert sum(r['eligibleProfiles'] for r in actual_coverage.values())==len(actual_roster)
+for row in actual_coverage.values():
+ for k in ('singles','doubles'):
+  assert row[k+'Rank']+row[k+'ArchiveRankOnly']+row[k+'MissingRank']==row['eligibleProfiles']
+  assert row[k+'OfficialDate']+row[k+'ArchiveDateOnly']+row[k+'ArchiveRankOnly']+row[k+'MissingDate']==row['eligibleProfiles']
+print('CAREER_HIGH_REAL_ARCHIVE_AUDIT '+json.dumps({'archiveProfiles':len(actual_archive),'byTour':actual_coverage},sort_keys=True),flush=True)
