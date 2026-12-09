@@ -2136,3 +2136,29 @@ assert fields['weekly_itf_review_queue'](fixture,reviewed)['affectedMatches']==0
 assert fields['apply_reviewed_metadata'](fixture,[x for x in reviewed if x['officialId']!='M-ITF-USA-2026-055'])==1
 assert 'catalogueMetadata' not in r[16]
 print('PASS: San Diego current-week official ID 055, prior-week 054 isolation and research queue closure.')
+
+# Time-only quarantine may clear after an independently matched newer source
+# observation, but an edition change or stale observation may not clear it.
+fixture=copy.deepcopy(reviewed_fixture)
+fixture['date']='2026-12-09'
+r=fixture['matches'][0];r[12]='2026-12-09';r[1]='08:00';r[11]='Thailand';r[15]='men';r[16]={}
+original=dict(entry,league='M15 San Diego',kickoffUtc='2026-12-09T01:00:00Z')
+cat=dict(catalogue,checkedAt='2026-12-08T18:00:00+07:00',sourceCatalog=[original])
+assert fields['apply_catalogue'](fixture,cat)==1
+r[1]='09:00'
+quarantine=dict(cat,checkedAt='2026-12-09T06:00:00+07:00')
+assert fields['apply_catalogue'](fixture,quarantine)==1
+assert 'catalogueTournamentConflict' in r[16]
+updated=dict(original,kickoffUtc='2026-12-09T02:00:00Z')
+newer=dict(cat,checkedAt='2026-12-09T07:00:00+07:00',sourceCatalog=[updated])
+assert fields['apply_catalogue'](fixture,dict(newer,checkedAt=quarantine['checkedAt']))==0
+assert fields['apply_catalogue'](fixture,dict(newer,sourceCatalog=[dict(updated,league='M15 Other')]))==0
+assert fields['apply_catalogue'](fixture,dict(newer,sourceCatalog=[dict(updated,sourceMatchId='999')]))==0
+assert fields['apply_catalogue'](fixture,newer)==1
+assert r[16]['catalogueTournament']['time']=='09:00'
+assert 'catalogueTournamentConflict' not in r[16]
+assert r[16]['catalogueTournamentRebind']['previousConflict']['previous']['time']=='08:00'
+assert fields['apply_catalogue'](fixture,newer)==0
+assert fields['apply_reviewed_metadata'](fixture,reviewed)==1
+assert r[16]['catalogueMetadata']['officialId']=='M-ITF-USA-2026-055'
+print('PASS: exact newer same-edition reschedule rebind, stale and changed ID/edition quarantine, idempotence.')
