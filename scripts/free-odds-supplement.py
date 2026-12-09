@@ -959,6 +959,11 @@ for _scope,_groups in {
 }.items():
  TEAM_ALIASES['football'].setdefault(_scope,[]).extend(_groups)
 
+# The European BCL is also called FIBA Champions League by the fixture feed.
+# Confirmed competition and participating clubs: https://about.fiba.basketball/en/news/basketball-champions-league-season-11-lineup-announced
+# Keep Asia, Americas, women, youth and qualifying labels distinct.
+SPORT_LEAGUE_ALIASES['basketball'].update({'fibachampionsleague':'basketballchampionsleague'})
+
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.
@@ -1647,7 +1652,7 @@ def resolve_board(matches,rows,sport,approvals):
   sid=str(m['id'])
   if source_counts[sid]!=1:reasons[sid]='duplicate_source_id';continue
   auto=smart_bind(m,index,sport);reviewed=approved_bind(m,rows,approvals,sport)
-  if sport in ('badminton','volleyball') and isinstance(approvals,dict) and sid in approvals and not reviewed:
+  if sport in ('badminton','volleyball','basketball') and isinstance(approvals,dict) and sid in approvals and not reviewed:
    reasons[sid]='reviewed_link_invalid';continue
   if auto and reviewed and (auto['id'],auto['_movioddsReversed'])!=(reviewed['id'],reviewed['_movioddsReversed']):
    reasons[sid]='approval_conflicts_with_automatic';continue
@@ -1656,9 +1661,9 @@ def resolve_board(matches,rows,sport,approvals):
    # Explicitly unconfirmed kickoff is unsafe regardless of provider.
    if sport=='football' and (PENDING_ESPN(result) or result.get('kickoffConfirmed') is False or m.get('kickoffConfirmed') is False):
     reasons[sid]='unconfirmed_participants_or_kickoff';continue
-   if sport in ('football','volleyball','badminton') and (row_counts[result['id']]!=1 or result.get('sourceConflicts') or m.get('sourceConflicts')):
+   if sport in ('football','volleyball','badminton','basketball') and (row_counts[result['id']]!=1 or result.get('sourceConflicts') or m.get('sourceConflicts')):
     reasons[sid]='conflicting_canonical_identity';continue
-   if sport=='badminton' and (result.get('kickoffConfirmed') is False or m.get('kickoffConfirmed') is False):
+   if sport in ('badminton','basketball') and (result.get('kickoffConfirmed') is False or m.get('kickoffConfirmed') is False):
     reasons[sid]='unconfirmed_participants_or_kickoff';continue
    links[sid]=result
  targets=Counter(r['id'] for r in links.values())
