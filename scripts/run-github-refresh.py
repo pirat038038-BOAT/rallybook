@@ -180,7 +180,7 @@ guarded_run([sys.executable,'scripts/project-sportapi-ai-board.py'],cwd=ROOT,che
 # Respect the same publication approval as the existing basketball collector.
 if os.environ.get('API_BASKETBALL_FREE_AND_PUBLICATION_APPROVED')=='yes':
  try:
-  guarded_run([sys.executable,'scripts/backfill-basketball-retained-results.py','--recent','--apply'],cwd=ROOT,check=True,timeout=45)
+  guarded_run([sys.executable,'scripts/backfill-basketball-retained-results.py','--rolling','--apply'],cwd=ROOT,check=True,timeout=45)
  except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
   print('Optional retained basketball result backfill incomplete:',type(e).__name__,flush=True)
 # Optional OpenFootball CC0 staging only; daily Bangkok gate inside importer.
