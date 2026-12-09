@@ -2135,7 +2135,7 @@ def doubles_source_review_queue(doc,catalogue,profile_catalog=None,ranking_names
 def read_daily_recovery_archive(path,day):
     """Validate the archive before enrichment; do not replace an unreadable file."""
     try:
-        with gzip.open(path,'rb') as stream:
+        with (gzip.open(path,'rb') if path.suffix=='.gz' else path.open('rb')) as stream:
             doc=json.load(stream)
     except FileNotFoundError:
         return None,'missing'
@@ -2151,6 +2151,43 @@ def read_daily_recovery_archive(path,day):
         try:dt.date.fromisoformat(row[12])
         except ValueError:return None,'invalid_fixture_date'
     return doc,'ready'
+
+
+def verified_plain_recovery_candidate(path,day,quality_path):
+    """Use an existing same-day mirror only when retained report agrees."""
+    doc,state=read_daily_recovery_archive(path.with_suffix(''),day)
+    if state!='ready':return None,'mirror_'+state
+    try:
+        report=json.loads(quality_path.read_bytes())
+    except (OSError,ValueError):
+        return None,'mirror_report_unavailable'
+    if not isinstance(report,dict) or report.get('date')!=day or report.get('snapshotUpdatedAt')!=doc['updatedAt']:
+        return None,'mirror_snapshot_mismatch'
+    if report.get('dailyColumnCoverage')!=daily_column_coverage(doc):
+        return None,'mirror_coverage_mismatch'
+    # Independently compare retained canonical source IDs; coverage alone
+    # cannot identify two entirely different but equally complete archives.
+    audit=report.get('providerEvidenceAudit')
+    if not isinstance(audit,dict):return None,'mirror_identity_unverified'
+    current=provider_evidence_audit(doc)
+    if (audit.get('fixtures')!=current['fixtures'] or
+        audit.get('conflictingMatchIds')!=current['conflictingMatchIds'] or
+        (audit.get('providers') or {}).get('TennisExplorer listing',{}).get('fixture')!=current['providers']['TennisExplorer listing']['fixture']):
+        return None,'mirror_identity_mismatch'
+    return doc,'verified_mirror'
+
+
+def restore_missing_daily_archive(path,candidate):
+    """Atomically publish a validated mirror only when the gzip is absent."""
+    import tempfile
+    try:
+        with tempfile.TemporaryDirectory(dir=path.parent) as folder:
+            tmp=pathlib.Path(folder)/path.name
+            save(tmp,candidate)
+            path.hardlink_to(tmp)
+    except FileExistsError:return 'concurrent_archive_available'
+    except OSError:return 'mirror_restore_failed'
+    return 'restored_missing_gzip'
 
 
 def update(today, cache, daily=DAILY):
@@ -2174,8 +2211,21 @@ def update(today, cache, daily=DAILY):
         day=(today+dt.timedelta(days=offset)).isoformat()
         path=daily/'dates'/(day+'.json.gz')
         doc,state=read_daily_recovery_archive(path,day)
+        fallback=None
+        if state in ('missing','unreadable'):
+            candidate,fallback=verified_plain_recovery_candidate(path,day,daily/'quality'/(day+'.json'))
+            if candidate is not None and state=='missing':
+                # Do not overwrite a file created by another worker between checks.
+                # A hard link from a temporary sibling publishes atomically only if absent.
+                fallback=restore_missing_daily_archive(path,candidate)
+                if fallback!='mirror_restore_failed':
+                    doc,state=read_daily_recovery_archive(path,day)
+            elif candidate is not None:
+                # Do not silently overwrite unreadable bytes; report a verified
+                # recovery candidate and preserve the original for investigation.
+                fallback='verified_mirror_requires_corrupt_archive_review'
         if state!='ready':
-            archive_health.append({'date':day,'state':state})
+            archive_health.append({'date':day,'state':state,**({'fallback':fallback} if fallback else {})})
             if state!='missing':
                 print('::warning::Tennis recovery skipped '+day+' ('+state+'); retained archive and reports unchanged',flush=True)
             continue
@@ -2237,13 +2287,13 @@ def update(today, cache, daily=DAILY):
                                             'basis':'Source catalogue batch, not daily fixture coverage; candidates are not confirmed matches.'}
             report['catalogueDrawAudit']={'byDraw':catalogue_draw_audit(catalogue),'conflictingSourceIds':sorted(catalogue_conflicting_ids(catalogue)),'checkedAt':catalogue.get('checkedAt'),'basis':'Explicit MD/WD/XD source labels, not total worldwide draws.'}
             save(daily/'tennis-match-quality.json',report)
-        archive_health.append({'date':day,'state':'processed','snapshotUpdatedAt':doc.get('updatedAt')})
+        archive_health.append({'date':day,'state':'processed','snapshotUpdatedAt':doc.get('updatedAt'),**({'fallback':fallback} if fallback else {})})
         print('Tennis match detail fields',day,dict(counts),flush=True)
     states=collections.Counter(item['state'] for item in archive_health)
     save(daily/'tennis-recovery-health.json',{'generatedAt':dt.datetime.now(TZ).isoformat(),
         'date':today.isoformat(),'days':archive_health,'byState':dict(states),
         'degraded':any(item['state'] not in ('processed','missing') or (item['date']==today.isoformat() and item['state']!='processed') for item in archive_health),
-        'basis':'Local archive validation/enrichment only; missing dates are not provider outages. A skipped archive and its previous reports are retained. Processed is not proof of a fresh source update.'})
+        'basis':'Local archive validation/enrichment only. A missing gzip may be restored from a same-snapshot mirror matching retained quality and fixture evidence; unreadable archives are preserved. Missing dates are not provider outages. Processed is not proof of a fresh source update.'})
 
 
 if __name__=='__main__':

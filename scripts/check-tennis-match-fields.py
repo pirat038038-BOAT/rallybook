@@ -1868,3 +1868,47 @@ with tempfile.TemporaryDirectory() as tmp:
     fields['save'](path,{**sample,'matches':[]})
     assert read(path,'2026-12-03')[1]=='ready'
 print('PASS: local archive preflight, missing vs unreadable, exact date, timestamp, fixture structure and byte retention.')
+
+# A mirror is eligible only when its day, timestamp, coverage and canonical IDs
+# agree with the retained report. Candidate validation does not write either file.
+with tempfile.TemporaryDirectory() as tmp:
+    folder=pathlib.Path(tmp);path=folder/'2026-12-03.json.gz'
+    plain=path.with_suffix('');quality_path=folder/'quality.json'
+    sample={'date':'2026-12-03','updatedAt':'2026-12-03T10:00:00+07:00',
+            'matches':[copy.deepcopy(cache_row)],'events':{'same':{}},'players':cache_players}
+    candidate=fields['verified_plain_recovery_candidate']
+    assert candidate(path,sample['date'],quality_path)==(None,'mirror_missing')
+    fields['save'](plain,sample)
+    assert candidate(path,sample['date'],quality_path)==(None,'mirror_report_unavailable')
+    report={'date':sample['date'],'snapshotUpdatedAt':sample['updatedAt'],
+            'dailyColumnCoverage':fields['daily_column_coverage'](sample),
+            'providerEvidenceAudit':fields['provider_evidence_audit'](sample)}
+    fields['save'](quality_path,report)
+    assert candidate(path,sample['date'],quality_path)==(sample,'verified_mirror')
+    assert not path.exists()
+    changed=copy.deepcopy(sample);changed['updatedAt']='2026-12-03T11:00:00+07:00'
+    fields['save'](plain,changed)
+    assert candidate(path,sample['date'],quality_path)==(None,'mirror_snapshot_mismatch')
+    changed=copy.deepcopy(sample);changed['matches'][0][8]=[None,None]
+    fields['save'](plain,changed)
+    assert candidate(path,sample['date'],quality_path)==(None,'mirror_coverage_mismatch')
+    changed=copy.deepcopy(sample);changed['matches'][0][0]='te-987654'
+    fields['save'](plain,changed)
+    # A fully populated fixture can still have a different ID even if coverage agrees.
+    changed_report=dict(report,dailyColumnCoverage=fields['daily_column_coverage'](changed))
+    fields['save'](quality_path,changed_report)
+    assert candidate(path,sample['date'],quality_path)==(None,'mirror_identity_mismatch')
+    fields['save'](plain,sample);fields['save'](quality_path,report)
+    path.write_bytes(b'corrupt gzip')
+    assert candidate(path,sample['date'],quality_path)==(sample,'verified_mirror')
+    assert path.read_bytes()==b'corrupt gzip'
+    restore=fields['restore_missing_daily_archive']
+    assert restore(path,sample)=='concurrent_archive_available'
+    assert path.read_bytes()==b'corrupt gzip'
+    path.unlink()
+    assert restore(path,sample)=='restored_missing_gzip'
+    assert fields['read_daily_recovery_archive'](path,sample['date'])==(sample,'ready')
+    assert restore(path,changed)=='concurrent_archive_available'
+    assert fields['read_daily_recovery_archive'](path,sample['date'])==(sample,'ready')
+    assert restore(folder/'missing-parent'/'day.json.gz',sample)=='mirror_restore_failed'
+print('PASS: verified plain mirror candidate, stale snapshot, changed coverage/ID, missing reports and corrupt original retention.')
