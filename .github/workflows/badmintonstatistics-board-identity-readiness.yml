@@ -41,6 +41,10 @@ jobs:
           assert sum(r['distinctKeysByCategory'].values())==r['distinctProviderCategorySideKeys']
           assert all(sum(v.values())==r['fixtureRows'] for v in r['sideOutcomes'].values())
           assert r['actualApprovedMappingCoveragePct'] is None
+          assert sum(r['fixtureCategories'].values())==r['fixtureRows']
+          assert sum(r['unknownCategoryReasons'].values())==r['fixtureCategories']['unknown']
+          for field,total in [('fixtureRows',r['fixtureRows']),('unknownCategoryRows',r['fixtureCategories']['unknown']),('distinctEligibleKeys',r['distinctProviderCategorySideKeys']),('eligibleSideOccurrences',r['eligibleSideOccurrences'])]:
+              assert sum(p[field] for p in r['providers'])==total
           lines=['## Stored board structural identity readiness: '+r['date'],
                  'Rows: '+str(r['fixtureRows'])+' | Distinct eligible provider/category/side keys: '+str(r['distinctProviderCategorySideKeys']),
                  'Eligible side occurrences: '+str(r['eligibleSideOccurrences'])+'/'+str(2*r['fixtureRows']),
@@ -50,6 +54,10 @@ jobs:
           lines += ['', '| Side | Structural outcome | Occurrences |','|---|---|---:|']
           lines += [f'| {s} | {k} | {n} |' for s,v in r['sideOutcomes'].items() for k,n in sorted(v.items())]
           lines += ['', 'Empty registry simulation only. Actual approved mapping and source coverage unknown. No network requests.']
+          lines += ['', '### Category gap reasons', '', '| Reason | Rows |','|---|---:|']
+          lines += [f'| {k} | {n} |' for k,n in sorted(r['unknownCategoryReasons'].items())]
+          lines += ['', '### Provider identity readiness', '', '| Provider | Rows | Unknown category | Distinct keys | Eligible sides |','|---|---:|---:|---:|---:|']
+          lines += [f"| {p['provider']} | {p['fixtureRows']} | {p['unknownCategoryRows']} | {p['distinctEligibleKeys']} | {p['eligibleSideOccurrences']} |" for p in r['providers']]
           output='\n'.join(lines)+'\n'
           print(output)
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:f.write(output)
