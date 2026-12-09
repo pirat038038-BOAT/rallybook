@@ -19,7 +19,17 @@
       const source=validOfficial?official:validExplorer;
       const r=source?.records?.[kind];
       cell.textContent='ยังไม่มีข้อมูลยืนยัน';
-      if(!Number.isInteger(r?.rank)||r.rank<=0)return;
+      if(!Number.isInteger(r?.rank)||r.rank<=0){
+        const archive=data.archiveBestPlayers?.[url];
+        const nameKey=x=>String(x||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().match(/[\p{L}\p{N}]+/gu)?.sort().join(' ')||'';
+        const best=archive?.source===url&&archive.tour===tour&&nameKey(current.name)&&nameKey(current.name)===nameKey(archive.name)?archive.records?.[kind]:null;
+        if(Number.isInteger(best?.rank)&&best.rank>0){
+          if(field==='rank')cell.textContent='#'+best.rank+' (ดีที่สุดในคลัง)';
+          else if(/^\d{4}-\d{2}-\d{2}$/.test(best.date||'')){const date=new Date(best.date+'T00:00:00Z');if(Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===best.date)cell.textContent=formatter.format(date)+' (พบในคลัง)';}
+          cell.title='อันดับดีที่สุดที่พบในคลังย้อนหลังเท่านั้น ไม่ยืนยันอันดับสูงสุดตลอดอาชีพหรือวันแรก';
+        }
+        return;
+      }
       if(field==='date'){
         if(!/^\d{4}-\d{2}-\d{2}$/.test(r.date||'')){const observed=r.observedHigh|| (validExplorer?.records?.[kind]?.rank===r.rank?validExplorer.records[kind].observedHigh:null);if(observed?.rank===r.rank&&/^\d{4}-\d{2}-\d{2}$/.test(observed.date||'')){const date=new Date(observed.date+'T00:00:00Z');if(Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===observed.date){cell.textContent=formatter.format(date)+' (พบในคลัง)';cell.title='วันที่พบอันดับสูงสุดในคลัง ไม่ยืนยันวันแรกตลอดอาชีพ';return;}}cell.textContent='ต้นทางไม่ระบุวันที่';return;}
         const date=new Date(r.date+'T00:00:00Z');
