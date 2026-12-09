@@ -587,6 +587,30 @@ def listing_transitions(old,fresh):
    if isinstance(v,list):v.sort()
  return {'basis':'Compared re-observed exact match IDs and participant sets only; listing A/B is not a verified current bookmaker market','dates':report}
 
+def compatible_previous_listing_pair(row,prior,order):
+ # Retain a whole earlier observation, never construct a pair out of two
+ # different observations. The current single observed side must agree.
+ current=row[8];old=prior[8]
+ valid=lambda v:type(v) in (int,float) and 1<v<100000
+ if not isinstance(current,list) or len(current)!=2 or sum(valid(v) for v in current)!=1 or sum(v is None for v in current)!=1:return None
+ if not isinstance(old,list) or len(old)!=2 or not all(valid(v) for v in old):return None
+ if row[1]!=prior[1] or row[11]!=prior[11] or row[11]!='Thailand':return None
+ proof=prior[16] if len(prior)>16 and isinstance(prior[16],dict) else {}
+ fresh=row[16]
+ if proof.get('participantKeys')!=prior[3:5] or fresh.get('participantKeys')!=row[3:5] or proof.get('matchLocalDate')!=fresh.get('matchLocalDate'):return None
+ if proof.get('freshPrices')!=old or fresh.get('freshPrices')!=current:return None
+ try:
+  date=dt.date.fromisoformat(row[12])
+  source=BASE+'/matches/?type=all&year='+str(date.year)+'&month='+str(date.month)+'&day='+str(date.day)
+  if proof.get('source')!=source or fresh.get('source')!=source:return None
+  older=dt.datetime.fromisoformat(proof['checkedAt']);newer=dt.datetime.fromisoformat(fresh['checkedAt'])
+  if not older.tzinfo or not newer.tzinfo or older>=newer:return None
+ except (KeyError,TypeError,ValueError):return None
+ aligned=[old[j] for j in order]
+ if any(v is not None and v!=aligned[i] for i,v in enumerate(current)):return None
+ return aligned,proof['checkedAt']
+
+
 def retain_match_metadata(row,previous):
  # Match-date rankings and listing quotes must not be reused after a
  # reschedule. Retain historical display prices only for the exact fixture
@@ -596,14 +620,19 @@ def retain_match_metadata(row,previous):
  if len(prior)<16 or len(row)<17 or row[0]!=prior[0] or row[2]!=prior[2] or row[10]!=prior[10] or len(set(row[3:5]))!=2 or set(row[3:5])!=set(prior[3:5]):return
  order=[prior[3:5].index(k) for k in row[3:5]]
  # A partial source pair must not be combined with a different observation
- # into a synthetic complete A/B pair. Keep an old pair only if both new
- # prices are absent, and mark it explicitly as retained.
+ # into a synthetic complete A/B pair. Keep old observations as a whole,
+ # marking their timestamp separately from the current listing.
  same_dates=previous_day==row[16].get('matchLocalDate') and row[12]==prior[12]
  if same_dates and isinstance(row[8],list) and len(row[8])==2 and all(v is None for v in row[8]) and isinstance(prior[8],list) and len(prior[8])==2 and all(v is None or (type(v) in (int,float) and 1<v<100000) for v in prior[8]):
   row[8]=[prior[8][j] for j in order]
   if any(v is not None for v in row[8]):
    proof=prior[16] if len(prior)>16 and isinstance(prior[16],dict) else {}
    row[16]['retainedListingPricesFrom']=proof.get('retainedListingPricesFrom') or proof.get('checkedAt')
+ elif same_dates:
+  retained=compatible_previous_listing_pair(row,prior,order)
+  if retained:
+   row[8],row[16]['retainedListingPricesFrom']=retained
+   row[16]['retainedListingPricesReason']='compatible_partial_listing_whole_prior_pair'
  # A listing placeholder is not a new round observation. Keep a recovered
  # edition round only within the dates and exact identity of its evidence.
  prior_proof=prior[16] if len(prior)>16 and isinstance(prior[16],dict) else {}
