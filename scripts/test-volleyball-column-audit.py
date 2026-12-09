@@ -266,5 +266,23 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(mod["competition_breakdown"](audit({"matches":[]},{})),[])
         self.assertEqual(mod["competition_breakdown"]({}),[])
 
+    def test_metadata_provenance_reconciles_available_columns(self):
+        cev={"provider":"CEV","identityBasis":"exact_reviewed_cev_dec9_provider_fixture"}
+        pvl={"provider":"Betapilive","basis":"reviewed_exact_pvl_postponed_gender_only"}
+        rows=[self.row(id="a",gender="men",round="Pool C",fieldEvidence={"gender":cev,"round":cev}),
+              self.row(id="b",gender="men",fieldEvidence={"gender":pvl}),
+              self.row(id="c",gender="women",round="Final",fieldEvidence={"gender":{"provider":"Scores24"}}),
+              self.row(id="d",gender="",fieldEvidence={"gender":cev}),
+              self.row(id="e",gender="men",fieldEvidence=True)]
+        raw=audit({"matches":rows},{})
+        self.assertEqual(raw["metadataProvenance"]["gender"],{"CEV reviewed fixture":1,"PVL reviewed league":1,"Scores24":1,"no field-level provenance":1})
+        self.assertEqual(raw["metadataProvenance"]["round"],{"CEV reviewed fixture":1,"no field-level provenance":1})
+        for k,groups in raw["metadataProvenance"].items():
+            self.assertEqual(sum(groups.values()),raw["columns"][k]["available"])
+        from datetime import datetime,timezone
+        mod=runpy.run_path(str(Path(__file__).with_name("volleyball-all-column-recovery.py")))
+        report=mod["report"]({"2026-11-30":{"audit":raw,"recovered":{},"formStatus":"missing","archiveStatus":"missing"}},datetime.now(timezone.utc))
+        self.assertEqual(report["dates"]["2026-11-30"]["metadataProvenance"],raw["metadataProvenance"])
+
 if __name__=="__main__":
     unittest.main()
