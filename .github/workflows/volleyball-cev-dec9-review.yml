@@ -1,0 +1,16 @@
+name: Volleyball CEV December 9 metadata review
+on:
+  pull_request:
+    paths:
+      - 'data/volleyball-cev-men-20261209-review.json'
+      - 'scripts/review-cev-dec9-metadata.py'
+      - '.github/workflows/volleyball-cev-dec9-review.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/review-cev-dec9-metadata.py
