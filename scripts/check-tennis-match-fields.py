@@ -1393,6 +1393,26 @@ assert ca['columns']['priceB']['known']==0
 assert 'dailyColumnCoverage' in fields['quality'](column_doc)
 print('PASS: individual daily columns, explicit unranked information, partial prices, result applicability and conflicting duplicates.')
 
+# Per-column targets use exact integer counts, not rounded coverage or one common denominator.
+target_audit=fields['column_target_audit']
+targets=target_audit({'columns':{'priceA':{'eligible':443,'known':397},'priceB':{'eligible':443,'known':398},
+                                 'prize':{'eligible':443,'known':281},'winner':{'eligible':89,'known':89},
+                                 'setScore':{'eligible':0,'known':0},'rankA':{'eligible':1,'known':2}}})
+by_col={item['column']:item for item in targets['columns']}
+assert len(by_col)==19
+assert targets['columns'][0]['column']=='prize'
+assert by_col['prize']['additionalKnownNeeded']==118
+assert by_col['priceA']['targetKnown']==399 and by_col['priceA']['additionalKnownNeeded']==2
+assert by_col['priceB']['additionalKnownNeeded']==1
+assert by_col['winner']['state']=='met' and by_col['winner']['targetKnown']==89
+assert by_col['setScore']['state']=='not_applicable' and by_col['setScore']['coveragePct'] is None
+assert by_col['rankA']['state']=='unavailable' and by_col['rankB']['state']=='unavailable'
+assert targets['additionalCellsNeeded']==121 and targets['eligibleCells']==1418
+assert targets['knownCells']==1165 and targets['weightedCoveragePct']==round(1165*100/1418,2)
+assert target_audit({'columns':{}})['weightedCoveragePct'] is None
+print('PASS: per-column target gap priority, exact threshold, weighted cells, inapplicable and invalid denominators.')
+
+
 # Archived year-specific ranking publications are equivalent only with exact date/draw.
 with tempfile.TemporaryDirectory() as tmp:
     directory=pathlib.Path(tmp)

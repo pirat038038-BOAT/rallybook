@@ -1476,6 +1476,33 @@ def daily_column_coverage(doc, include_eligible_ids=False):
             'basis':'Canonical daily IDs; conflicting duplicates excluded from known counts. Rank zero means recorded unranked, not a numeric ranking. Prices are archived listing values, not necessarily fresh bookmaker pairs. Winner and set score measured for completed fixtures only. AI analysis is derived, not a source-data field.'}
 
 
+def column_target_audit(coverage):
+    """Read-only target gaps using each field's applicable denominator."""
+    targets={'date':100,'startTime':95,'tournament':100,'country':95,'level':100,
+             'competitionType':100,'round':95,'prize':90,'surface':95,
+             'playerA':100,'rankA':90,'playerB':100,'rankB':90,'priceA':90,
+             'priceB':90,'status':99,'winner':99,'setScore':99,'source':100}
+    rows=[]
+    for field,target in targets.items():
+        item=coverage.get('columns',{}).get(field,{})
+        n=item.get('eligible');k=item.get('known')
+        valid=type(n) is int and type(k) is int and 0<=k<=n
+        required=(n*target+99)//100 if valid and n else None
+        gap=max(0,required-k) if required is not None else None
+        rows.append({'column':field,'targetPct':target,'eligible':n if valid else None,
+                     'known':k if valid else None,'coveragePct':round(100*k/n,2) if valid and n else None,
+                     'targetKnown':required,'additionalKnownNeeded':gap,
+                     'state':'unavailable' if not valid else 'not_applicable' if not n else 'met' if gap==0 else 'below_target'})
+    rows.sort(key=lambda r:(r['state']!='below_target',-(r['additionalKnownNeeded'] or 0),r['column']))
+    counts=collections.Counter(r['state'] for r in rows)
+    eligible=sum(r['eligible'] or 0 for r in rows)
+    known=sum(r['known'] or 0 for r in rows)
+    return {'columns':rows,'byState':dict(counts),'eligibleCells':eligible,'knownCells':known,
+            'weightedCoveragePct':round(100*known/eligible,2) if eligible else None,
+            'additionalCellsNeeded':sum(r['additionalKnownNeeded'] or 0 for r in rows),
+            'basis':'Planning targets, not provider guarantees. Each column uses its own eligible denominator. Target gaps are integer cells, not distinct matches; A/B pair coverage is reported separately. Unavailable and inapplicable columns are not zero coverage.'}
+
+
 def column_recovery_audit(before,after,operations=None):
     """Compare only IDs eligible both before and after local enrichment."""
     cols={};pending={}
@@ -2145,6 +2172,7 @@ def update(today, cache, daily=DAILY):
         report['providerEvidenceAudit']=provider_evidence_audit(doc,reviewed)
         after_columns=daily_column_coverage(doc,include_eligible_ids=True)
         report['columnRecoveryAudit']=column_recovery_audit(before_columns,after_columns,counts)
+        report['columnTargetAudit']=column_target_audit(after_columns)
         report['recoveryMonitor']=recovery_monitor(before_columns,after_columns)
         report['tournamentRecoveryPriority']=tournament_recovery_priority(doc,report['columnRecoveryAudit'])
         report['matchRankGapAudit']=match_rank_gap_audit(doc,daily/'rankings',today)
