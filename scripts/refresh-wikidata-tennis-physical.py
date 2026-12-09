@@ -11,30 +11,24 @@ def name_variants(name):
     return sorted({v for n in (clean,plain) for v in (n,' '.join(reversed(n.split()))) if v})
 
 def make_query(jobs):
-    # WTA uses the independently retained native ID. ATP uses exact English labels/aliases.
-    values=[]
+    # Each UNION branch carries its own VALUES to avoid unbound outer FILTER variables.
+    male=[];female=[]
     for url,p,tour in jobs:
-        gender='wd:Q6581097' if tour=='men' else 'wd:Q6581072'
-        prop='wdt:P536' if tour=='men' else 'wdt:P597'
-        native=json.dumps(str(p['id'])) if tour=='women' and str(p.get('id','')).isdigit() else 'UNDEF'
-        for label in name_variants(p['name']):
-            values.append('('+json.dumps(url)+' '+json.dumps(label,ensure_ascii=False)+'@en "'+p['birthDate']+'T00:00:00Z"^^xsd:dateTime '+gender+' '+prop+' '+native+')')
+        day='"'+p['birthDate']+'T00:00:00Z"^^xsd:dateTime'
+        if tour=='women' and str(p.get('id','')).isdigit():
+            female.append('('+json.dumps(url)+' '+json.dumps(str(p['id']))+' '+day+')')
+        elif tour=='men':
+            for label in name_variants(p['name']):
+                male.append('('+json.dumps(url)+' '+json.dumps(label,ensure_ascii=False)+'@en '+day+')')
+    branches=[]
+    if female:
+        branches.append('{ VALUES (?url ?id ?birthday) { '+' '.join(female)+' } ?person wdt:P597 ?id; wdt:P21 wd:Q6581072; (rdfs:label|skos:altLabel) ?matchedName. FILTER(LANG(?matchedName)="en") }')
+    if male:
+        branches.append('{ VALUES (?url ?matchedName ?birthday) { '+' '.join(male)+' } ?person (rdfs:label|skos:altLabel) ?matchedName; wdt:P536 ?id; wdt:P21 wd:Q6581097. }')
+    if not branches:raise ValueError('No valid Wikidata lookup jobs')
     return """SELECT DISTINCT ?url ?person ?id ?kind ?amount ?unit ?hand ?sportCountry ?itfId ?matchedName ?birthTime WHERE {
- VALUES (?url ?label ?birthday ?gender ?idProperty ?nativeId) { """+' '.join(values)+""" }
- {
-   ?person wdt:P597 ?nativeId.
-   FILTER(BOUND(?nativeId) && ?idProperty=wdt:P597)
-   BIND(?nativeId AS ?id)
-   ?person (rdfs:label|skos:altLabel) ?matchedName.
-   FILTER(LANG(?matchedName)="en")
- }
- UNION
- {
-   FILTER(?idProperty=wdt:P536)
-   ?person (rdfs:label|skos:altLabel) ?label; wdt:P536 ?id.
-   BIND(?label AS ?matchedName)
- }
- ?person wdt:P31 wd:Q5; wdt:P21 ?gender; p:P569 ?birthStatement.
+ """+' UNION '.join(branches)+"""
+ ?person wdt:P31 wd:Q5; p:P569 ?birthStatement.
  ?birthStatement a wikibase:BestRank; psv:P569 ?birthValue.
  ?birthValue wikibase:timeValue ?birthTime; wikibase:timePrecision 11.
  FILTER(YEAR(?birthTime)=YEAR(?birthday) && MONTH(?birthTime)=MONTH(?birthday) && DAY(?birthTime)=DAY(?birthday))
