@@ -48,6 +48,14 @@ class Monitor(unittest.TestCase):
         self.assertEqual(r['evaluatedRows'],0)
         self.assertEqual(r['issues']['excludedRows'],2)
         self.assertIsNone(r['columns']['rankA']['storedPct'])
+    def test_fallback_summary(self):
+        health={'latestCheck':{'checkedAt':self.now.isoformat(),'rawTargetMissingFields':10,
+            'targetMissingFields':4,'retainedFirstRouting':{'removedMissingFields':6}}}
+        r=M['fallback_summary'](health,self.now)
+        self.assertEqual(r['removedMissingFields'],6)
+        self.assertFalse(r['olderThanHour'])
+        health['latestCheck']['targetMissingFields']=5
+        self.assertEqual(M['fallback_summary'](health,self.now)['status'],'unavailable_or_inconsistent')
     def test_hourly_retention(self):
         r=self.report()
         history=[]
