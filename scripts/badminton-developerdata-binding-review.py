@@ -1,0 +1,116 @@
+"""Offline aggregate exact-ID binding review. No network, archive writes, or public import."""
+import argparse
+import collections
+import datetime as dt
+import json
+import pathlib
+import runpy
+import tempfile
+
+ROOT=pathlib.Path(__file__).resolve().parent
+D=runpy.run_path(str(ROOT/'badminton-developerdata-free-probe.py'))
+G=D['G']
+MAX_BYTES=4_000_000
+UTC=dt.timezone.utc
+
+def private_path(value):
+    return G['private_path'](value)
+
+def read(path):
+    with private_path(path).open('rb') as f:raw=f.read(MAX_BYTES+1)
+    if len(raw)>MAX_BYTES:raise ValueError('input_limit')
+    return json.loads(raw)
+
+def review(payload,bindings,target):
+    if type(target) is not dt.date:raise ValueError('invalid_target')
+    diagnostic=D['inspect'](payload,target)
+    if not isinstance(bindings,dict) or bindings.get('profile')!='explicit-reviewed-source-id-v1' or bindings.get('requestedUTCDate')!=target.isoformat() or not isinstance(bindings.get('fixtures'),list):
+        raise ValueError('invalid_binding_scope')
+    # A supplied mapping is a review assertion, not independent proof.
+    by_event=collections.defaultdict(list)
+    canonical=collections.Counter()
+    for b in bindings['fixtures']:
+        if not isinstance(b,dict) or not D['stable_id'](b.get('eventId'),'ev') or not isinstance(b.get('fixtureId'),str) or not b['fixtureId'].strip():
+            raise ValueError('invalid_binding_row')
+        by_event[b['eventId']].append(b)
+        canonical[b['fixtureId']]+=1
+    ids=collections.Counter(r.get('id') for r in payload['data'] if isinstance(r,dict) and isinstance(r.get('id'),str))
+    counts=collections.Counter()
+    for r in payload['data']:
+        if not isinstance(r,dict) or not D['stable_id'](r.get('id'),'ev') or ids[r['id']]!=1:continue
+        entries=by_event[r['id']]
+        if not entries:counts['mapping_missing']+=1;continue
+        if len(entries)!=1 or canonical[entries[0]['fixtureId']]!=1:
+            counts['mapping_ambiguous']+=1;continue
+        b=entries[0]
+        category=r.get('discipline')
+        expected=1 if category in ('MS','WS') else 2 if category in ('MD','WD','XD') else 0
+        a=D['side_ids'](r.get('side1'),expected) if expected else None
+        z=D['side_ids'](r.get('side2'),expected) if expected else None
+        ba=D['side_ids']({'players':b.get('sideAPlayerIds')},expected) if expected else None
+        bz=D['side_ids']({'players':b.get('sideBPlayerIds')},expected) if expected else None
+        if not all(x is not None for x in (a,z,ba,bz)) or not a.isdisjoint(z) or not ba.isdisjoint(bz):
+            counts['player_identity_invalid']+=1;continue
+        tournament=r.get('tournament')
+        if category!=b.get('discipline') or not isinstance(tournament,dict) or not D['stable_id'](tournament.get('id'),'tr') or tournament['id']!=b.get('tournamentId') or not D['stable_id'](r.get('match'),'mt') or r['match']!=b.get('drawMatchId'):
+            counts['competition_identity_mismatch']+=1;continue
+        date_evidence,day=D['start_evidence'](r.get('start'),target)
+        if date_evidence!='aware_in_requested_day' or day.isoformat()!=b.get('bangkokDate'):
+            counts['date_mismatch_or_unverified']+=1;continue
+        forward=a==ba and z==bz
+        reverse=a==bz and z==ba
+        if not (forward or reverse):counts['player_mapping_mismatch']+=1;continue
+        # Reuse the existing strict game/winner/set checks, not a new parser.
+        one=D['inspect']({'data':[r],'meta':{}},target)
+        if one['jointCandidateReadiness']['structurallyReadyRows']!=1:
+            counts['score_or_structure_unready']+=1;continue
+        counts['aligned_reverse' if reverse else 'aligned_forward']+=1
+    n=diagnostic['uniqueEventRows']
+    if sum(counts.values())!=n:raise ValueError('review_count_mismatch')
+    aligned=counts['aligned_forward']+counts['aligned_reverse']
+    return dict(status='offline_binding_review',eligibleRows=n,alignedCandidateRows=aligned,
+                blockedRows=n-aligned,coveragePct=round(100*aligned/n,2) if n else None,
+                reasonCounts=dict(counts),requestsAttempted=0,sourceWrites=0,
+                mappingIndependentlyVerified=False,approvedForImport=False,publicationEnabled=False)
+
+def self_test():
+    target=dt.date(2026,12,8)
+    r=dict(id='ev_test',discipline='XD',tournament={'id':'tr_test'},match='mt_test',
+           start='2026-12-08T23:00:00Z',side1={'players':['pl_a','pl_b']},
+           side2={'players':['pl_c','pl_d']},games=[[21,10],[21,15]],sets=[2,0],winner=1)
+    b=dict(eventId='ev_test',fixtureId='fixture-test',discipline='XD',tournamentId='tr_test',
+           drawMatchId='mt_test',bangkokDate='2026-12-09',sideAPlayerIds=['pl_b','pl_a'],sideBPlayerIds=['pl_c','pl_d'])
+    payload=dict(data=[r],meta={})
+    mappings=dict(profile='explicit-reviewed-source-id-v1',requestedUTCDate=target.isoformat(),fixtures=[b])
+    assert review(payload,mappings,target)['reasonCounts']=={'aligned_forward':1}
+    reversed_b=dict(b,sideAPlayerIds=b['sideBPlayerIds'],sideBPlayerIds=b['sideAPlayerIds'])
+    assert review(payload,dict(mappings,fixtures=[reversed_b]),target)['reasonCounts']=={'aligned_reverse':1}
+    for entries,reason in (([],'mapping_missing'),([b,b],'mapping_ambiguous'),
+                           ([dict(b,bangkokDate='2026-12-08')],'date_mismatch_or_unverified'),
+                           ([dict(b,tournamentId='tr_other')],'competition_identity_mismatch'),
+                           ([dict(b,sideAPlayerIds=['pl_a','pl_e'])],'player_mapping_mismatch')):
+        assert review(payload,dict(mappings,fixtures=entries),target)['reasonCounts']=={reason:1}
+    assert review(dict(payload,data=[dict(r,winner=2)]),mappings,target)['reasonCounts']=={'score_or_structure_unready':1}
+    result=review(payload,mappings,target)
+    assert 'pl_a' not in json.dumps(result) and 'fixture-test' not in json.dumps(result)
+    assert not result['approvedForImport'] and result['requestsAttempted']==0
+    print('PASS: exact reviewed IDs, doubles sets, Bangkok rollover, reverse alignment and aggregate-only output')
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument('--input',required=True)
+    p.add_argument('--bindings',required=True)
+    p.add_argument('--utc-date',type=dt.date.fromisoformat,required=True)
+    p.add_argument('--authorized-private-use',action='store_true',required=True)
+    a=p.parse_args()
+    try:
+        print(json.dumps(review(read(a.input),read(a.bindings),a.utc_date),sort_keys=True))
+        return 0
+    except (OSError,ValueError,TypeError,KeyError,RecursionError):
+        print('Private binding review unavailable or invalid')
+        return 1
+
+if __name__=='__main__':
+    import sys
+    if sys.argv[1:]==['--self-test']:self_test()
+    else:sys.exit(main())
