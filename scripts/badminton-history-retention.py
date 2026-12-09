@@ -72,7 +72,7 @@ def kickoff_review(rows):
             'timeDifferenceBuckets':dict(sorted(gaps.items())),'validFinalByReason':dict(sorted(completed.items())),
             'automaticCorrections':0}
 
-def result_recovery_review(rows,valid_games):
+def result_recovery_review(rows,valid_games,preview=None):
     """Evaluate result evidence separately from disputed kickoff; never publish it."""
     grouped=collections.defaultdict(list)
     for row in rows:grouped[row['id']].append(row)
@@ -111,7 +111,21 @@ def result_recovery_review(rows,valid_games):
         games=[r for r in finals if valid_games(r)]
         if not games:game_evidence['no_valid_game_series']+=1
         elif len({tuple(tuple(map(int,s)) for s in r['periodScores']) for r in games})>1:game_evidence['conflicting_valid_game_series']+=1
-        else:game_evidence['consistent_valid_game_series_candidate']+=1
+        else:
+            game_evidence['consistent_valid_game_series_candidate']+=1
+            # Separate same-day result evidence from confirmed match fields.
+            # No cross-day preview: even the result date remains disputed.
+            if preview is not None and reason=='same_day_consistent_final_candidate':
+                starts=[stamp(r.get('start')) for r in batch]
+                checks=[stamp(r.get('checkedAt')) for r in finals]
+                day=batch[0].get('date')
+                tz=dt.timezone(dt.timedelta(hours=7))
+                if all(t is not None and t.astimezone(tz).date().isoformat()==day for t in starts) and all(t is not None for t in checks):
+                    totals,winner=final_score(finals[0])
+                    preview[batch[0]['id']]={'scope':'same_day_source_result_review_only','date':day,
+                        'score':list(totals),'winner':winner,'periodScores':[[int(v) for v in s] for s in games[0]['periodScores']],
+                        'sourceObservations':len(finals),'checkedAt':max(checks).isoformat(),
+                        'kickoffVerified':False,'confirmedResult':False}
     return {'groups':scope['groups'],'groupsWithValidFinal':scope['groupsWithValidFinal'],
             'reasons':dict(sorted(reasons.items())),'candidateGameEvidence':dict(sorted(game_evidence.items())),
             'automaticCorrections':0,'publicationEnabled':False}
@@ -207,5 +221,14 @@ def self_test():
     assert recovery(full,dict(later_full,periodScoreConflict=True))['reasons']=={'existing_conflict':1}
     assert recovery(full,dict(later_full,score=[None,None]))['reasons']=={'unvalidated_completed_observation':1}
     assert recovery(full,dict(later_full,date='2026-12-09',start='2026-12-09T11:00:00+07:00'))['reasons']=={'cross_day_consistent_final_candidate':1}
+    preview={}
+    result_recovery_review([full,later_full],check,preview)
+    assert preview['one']['score']==[2,0] and preview['one']['periodScores']==[[21,21],[17,18]]
+    assert preview['one']['confirmedResult'] is False and preview['one']['kickoffVerified'] is False
+    assert preview['one']['date']==a['date']
+    for other in (dict(later_full,date='2026-12-09',start='2026-12-09T11:00:00+07:00'),dict(later_full,start='2026-12-08T11:00:00'),dict(later_full,checkedAt='bad')):
+        isolated={}
+        result_recovery_review([full,other],check,isolated)
+        assert not isolated
     print('PASS: same-ID final retention, cross-date quarantine, contradictory finals, no archive mutation')
 if __name__=='__main__':self_test()
