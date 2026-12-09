@@ -225,7 +225,7 @@ refresh_sports_details()
 # Read-only basketball measurement after canonical recovery and detail/form
 # rebuild, with the same UI eligibility rules as the CI audit.
 try:
- guarded_run(['node','scripts/basketball-daily-column-audit.cjs','--hourly-check'],cwd=ROOT,check=True,timeout=30)
+ guarded_run(['node','scripts/basketball-daily-column-audit.cjs','--hourly-check','--publish-history'],cwd=ROOT,check=True,timeout=30)
 except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Final basketball column audit unavailable:',type(e).__name__,flush=True)
 # Measure actual final columns after the optional standing/result recovery
