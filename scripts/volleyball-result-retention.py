@@ -149,6 +149,16 @@ def official_metadata_proof(row,field,value,proof,checked):
         candidate.pop("fieldEvidence",None)
         recover({"sport":"volleyball","date":row.get("date"),"matches":[candidate]},checked)
         return candidate.get(field)==value and candidate.get("fieldEvidence",{}).get(field)==proof
+    if provider=="Israel Volleyball Association" and proof.get("identityBasis")=="exact_reviewed_israel_round10_provider_fixture":
+        if field not in ("gender","round"):return False
+        import runpy
+        recovery=runpy.run_path(str(Path(__file__).with_name("volleyball-all-column-recovery.py")))
+        candidate=deepcopy(row)
+        if not recovery["missing"](candidate.get(field)) and candidate.get(field)!=value:return False
+        candidate[field]=""
+        candidate.pop("fieldEvidence",None)
+        recovery["recover_israel_round10"]({"sport":"volleyball","date":row.get("date"),"matches":[candidate]},checked)
+        return candidate.get(field)==value and candidate.get("fieldEvidence",{}).get(field)==proof
     if proof.get("identityBasis")!="exact_reviewed_provider_fixture":return False
     if provider=="Czech Volleyball Federation" and field in ("gender","round"):
         candidate=deepcopy(row)
@@ -280,7 +290,7 @@ def retain_metadata(row,prior):
                 continue
             # Keep provenance for an agreeing current observation, but never
             # count it as a newly filled field or replace existing evidence.
-            if (row[field]==value and proof.get("provider") in ("CEV","Lega Pallavolo Serie A","Turkish Volleyball Federation","Czech Volleyball Federation")
+            if (row[field]==value and proof.get("provider") in ("CEV","Israel Volleyball Association","Lega Pallavolo Serie A","Turkish Volleyball Federation","Czech Volleyball Federation")
                     and row.get("status") in ("scheduled","live","completed")
                     and prior.get("status") in ("scheduled","live","completed")
                     and official_metadata_proof(row,field,value,proof,checked)):

@@ -398,5 +398,36 @@ class CvfMetadataTests(unittest.TestCase):
             for proof in forged["fieldEvidence"].values():proof["officialMatchId"]="999"
             self.assertEqual(M["retain_metadata"](deepcopy(fresh),forged),0)
 
+    def test_israel_round10_retains_original_verified_metadata(self):
+        from copy import deepcopy
+        recovery=runpy.run_path(str(Path(__file__).with_name("volleyball-all-column-recovery.py")))
+        for key,(a,b,aid,bid,slug) in recovery["ISRAEL_ROUND10"].items():
+            base=dict(id="betapilive-volleyball-"+key,a=a,b=b,aId=aid,bId=bid,
+                      provider="Betapilive",country="Israel",competition="Israel. Premier League",
+                      discipline="teams",countryBasis="league",date="2026-12-09",
+                      start="2026-12-09T00:00:00+07:00",checkedAt="2026-12-09T03:00:00Z",
+                      status="scheduled",source="https://stats.betapilive.com/volleyball/match/"+slug+"-"+key,
+                      gender="",round=None)
+            prior=deepcopy(base)
+            doc={"sport":"volleyball","date":base["date"],"matches":[prior]}
+            self.assertEqual(recovery["recover_israel_round10"](doc,M["instant"](base["checkedAt"])),{"gender":1,"round":1})
+            fresh=dict(base,checkedAt="2026-12-09T04:00:00Z")
+            sample=deepcopy(fresh)
+            self.assertEqual(M["retain_metadata"](sample,prior),2)
+            self.assertEqual((sample["gender"],sample["round"]),("men","Round 10"))
+            self.assertEqual(sample["fieldEvidence"],prior["fieldEvidence"])
+            self.assertEqual({k:v for k,v in sample.items() if k not in ("gender","round","fieldEvidence")},{k:v for k,v in fresh.items() if k not in ("gender","round")})
+            self.assertEqual(M["retain_metadata"](sample,prior),0)
+            agreeing=dict(fresh,gender="men",round="Round 10")
+            self.assertEqual(M["retain_metadata"](agreeing,prior),0)
+            self.assertEqual(agreeing["fieldEvidence"],prior["fieldEvidence"])
+            for patch in (dict(aId="other"),dict(countryBasis="venue"),dict(source="https://example.org"),dict(gender="women"),dict(round="Round 9"),dict(status="postponed"),dict(timeValid=False),dict(sourceConflicts=["conflict"]),dict(checkedAt="2026-12-08T12:00:00Z")):
+                sample=dict(fresh,**patch);before=deepcopy(sample)
+                self.assertEqual(M["retain_metadata"](sample,prior),0,patch)
+                self.assertEqual(sample,before)
+            forged=deepcopy(prior)
+            for proof in forged["fieldEvidence"].values():proof["source"]="https://example.org"
+            self.assertEqual(M["retain_metadata"](deepcopy(fresh),forged),0)
+
 if __name__=="__main__":
     unittest.main()
