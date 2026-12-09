@@ -1,0 +1,18 @@
+const assert=require('node:assert/strict');
+const F=require('../dist/football.js');
+const key='ESPN|football|men||11',other='ESPN|football|men||22';
+const now=Date.parse('2026-12-09T04:00:00Z');
+const r={id:'espn-football-42',provider:'ESPN',gender:'men',status:'completed',winner:1,score:['2','1'],date:'2026-12-08',start:'2026-12-08T12:00:00Z',aId:'11',bId:'22',aKey:key,bKey:other,tableKeys:['ESPN|soccer/eng.1|2026'],matchMetadata:{provider:'ESPN',eventId:'42',start:'2026-12-08T12:00:00Z',teamIds:['11','22'],homeAwayVerified:true,neutralSite:false}};
+const build=rows=>F.footballClubSeasonHistory(rows,key,now);
+let x=build([r])[0];
+assert.equal(x.season,'2026');assert.equal(x.overall.played,1);assert.equal(x.home.gf,2);assert.equal(x.home.w,1);assert.equal(x.away.played,0);
+x=build([{...r,matchMetadata:{...r.matchMetadata,neutralSite:true}}])[0];assert.equal(x.neutral.played,1);
+x=build([{...r,matchMetadata:null}])[0];assert.equal(x.unknown.played,1);
+for(const patch of [{winner:2},{tableKeys:['ESPN|soccer/all|2026']},{tableKeys:['ESPN|soccer/eng.1|2026','ESPN|soccer/eng.2|2026']},{aId:'99'},{kickoffConfirmed:false},{sourceConflicts:true}])assert.equal(build([{...r,...patch}]).length,0);
+assert.equal(build([r,r]).length,0);
+assert.equal(build([r,{...r,id:'espn-football-43',status:'scheduled'}]).length,0);
+const previous={...r,id:'espn-football-43',date:'2025-12-08',start:'2025-12-08T12:00:00Z',tableKeys:['ESPN|soccer/eng.1|2025'],matchMetadata:null};
+assert.deepEqual(build([r,previous]).map(x=>x.season),['2026','2025']);
+assert.equal(build([r,{...previous,aliasIds:[r.id]}]).length,0);
+assert.match(F.footballClubSeasonHistoryHtml(build([r]),String),/ไม่ใช่ตารางคะแนนทางการ/);
+console.log('PASS explicit team season scope, verified venues, duplicate and conflicting archive exclusion');
