@@ -1,0 +1,37 @@
+name: Football V9.45 quality monitor
+on:
+  pull_request:
+    paths:
+      - 'scripts/football-v945-quality-monitor.py'
+      - 'scripts/check-football-v945-quality-monitor.py'
+      - '.github/workflows/football-v945-quality-monitor.yml'
+  schedule:
+    - cron: '20 * * * *'
+permissions:
+  contents: read
+concurrency:
+  group: football-v945-quality-monitor
+  cancel-in-progress: true
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/check-football-v945-quality-monitor.py
+      - name: Audit retained snapshots
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            python scripts/football-v945-quality-monitor.py --snapshot-time
+          else
+            python scripts/football-v945-quality-monitor.py > football-health.json
+            cat football-health.json
+            python - <<'PY'
+          import json
+          data=json.load(open('football-health.json'))
+          for item in data['issues']:
+              print('::warning::Football quality '+item['code']+' '+item.get('field',''))
+          PY
+          fi
