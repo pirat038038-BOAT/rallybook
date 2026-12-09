@@ -1074,7 +1074,10 @@ def reviewed_catalogue_metadata(doc,row,event,records):
     candidates=[r for r in records if all(r.get(k)==p.get(k) for k in ('title','level','gender')) and r['startDate']<=row[12]<=r['endDate'] and r['startDate']<=doc['date']<=r['endDate']]
     if len(candidates)!=1:return {}
     r=candidates[0]
-    if not EDITIONS['valid_prize'](r) or r.get('surface') not in (None,*COURTS.values()) or r.get('venue') not in (None,'I','O') or not r.get('source','').startswith('https://www.world.tennis/en/tournament/'):
+    prize_valid=EDITIONS['valid_prize'](r)
+    if (not prize_valid and (r.get('prize') is not None or r.get('currency') is not None)) or r.get('surface') not in (None,*COURTS.values()) or r.get('venue') not in (None,'I','O') or not r.get('source','').startswith('https://www.world.tennis/en/tournament/'):
+        return {}
+    if not prize_valid and r.get('surface') is None and r.get('venue') is None:
         return {}
     official_id=r.get('officialId')
     official_url=re.fullmatch(r'https://www\.world\.tennis/en/tournament/[a-z0-9-]+/([a-z]{3})/(20[0-9]{2})/([mw]-itf-[a-z]{3}-20[0-9]{2}-[0-9]{3})/',r['source'])
@@ -1085,7 +1088,8 @@ def reviewed_catalogue_metadata(doc,row,event,records):
         return {}
     # A verified prize does not require an official court or venue observation.
     # Omitted court fields remain missing; invalid or contradictory facts reject the record.
-    facts={k:v for k,v in r.items() if k not in ('surface','venue','surfaceSource','venueSource')}
+    facts={k:v for k,v in r.items() if k not in ('surface','venue','surfaceSource','venueSource','prize','currency','prizeSource')}
+    if prize_valid:facts.update(prize=r['prize'],currency=r['currency'],prizeSource=r['source'])
     for key in ('surface','venue'):
         if r.get(key) is not None:
             facts[key]=r[key];facts[key+'Source']=r['source']
@@ -1094,7 +1098,7 @@ def reviewed_catalogue_metadata(doc,row,event,records):
     host={'usa':'US','gre':'GR','dom':'DO','tur':'TR','egy':'EG','pak':'PK','tun':'TN','esp':'ES','bra':'BR','per':'PE','bol':'BO'}.get(official_url[1])
     facts.pop('hostCountry',None);facts.pop('hostCountrySource',None)
     if host:facts.update(hostCountry=host,hostCountrySource=r['source'])
-    return {**facts,'prizeSource':r['source'],
+    return {**facts,
             'matchId':row[0],'participants':row[3:5],'sourceMatchId':p['sourceMatchId'],
             'localDate':doc['date'],'time':row[1],'discipline':row[10],
             'basis':'Reviewed official tournament label/date crosswalk; match linkage from exact MoviOdds fixture proof, not an official draw verification.'}
