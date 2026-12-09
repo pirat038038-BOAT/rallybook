@@ -109,21 +109,12 @@ def coverage_report(candidates,records,attempts):
         row['missingBothRanks']+=int(not verified)
     return coverage
 
-def observed_high_dates(candidates,records,folder,today):
-    """Find exact dated observations of an independently verified career-high rank.
-    Earliest archived occurrence is not necessarily the first career occurrence.
-    """
-    targets={}
-    for url,(player,tour) in candidates.items():
-        record=records.get(url,{})
-        for kind,r in validated_record(record,player,tour,url).items():
-            targets.setdefault((record['tour'],kind),{})[url]=r['rank']
-    found={};conflicts=set()
+def archive_publications(folder,today):
+    """Yield only complete, explicitly dated ranking publications."""
     for file in sorted(folder.glob('*.json.gz')):
         match=re.fullmatch(r'(\d{4}-\d{2}-\d{2})-(men|women)-(singles|doubles)\.json\.gz',file.name)
         if not match:continue
         day,tour,kind=match.groups()
-        if not targets.get((tour,kind)):continue
         try:
             if dt.date.fromisoformat(day)>today:continue
             pub=json.loads(gzip.decompress(file.read_bytes()))
@@ -134,20 +125,43 @@ def observed_high_dates(candidates,records,folder,today):
         suffix='?date='+day+'&t='+kind
         if pub.get('source') not in (base+suffix,base+day[:4]+'/'+suffix):continue
         rows=pub.get('players')
-        if not isinstance(rows,dict) or len(rows)<100 or not all(isinstance(x,dict) and type(x.get('rank')) is int and x['rank']>0 and url_key(u)==u for u,x in rows.items()) or min(x['rank'] for x in rows.values())!=1:continue
-        relevant=targets.get((tour,kind),{})
-        for url in rows.keys() & relevant.keys():
-            high=relevant[url];row=rows[url]
-            player=candidates[url][0]
-            if not name_key(row.get('name','')) or name_key(row['name'])!=name_key(player['name']):continue
-            key=(url,kind)
-            if row['rank']<high:conflicts.add(key)
-            if row['rank']==high and (key not in found or day<found[key]['date']):
-                found[key]={'date':day,'rank':high,'source':pub['source'],'basis':'earliest matching archived publication; not first career date'}
-    return {key:proof for key,proof in found.items() if key not in conflicts}
+        if not isinstance(rows,dict) or len(rows)<100 or not all(isinstance(x,dict) and type(x.get('rank')) is int and 0<x['rank']<=100000 and url_key(u)==u for u,x in rows.items()) or min(x['rank'] for x in rows.values())!=1:continue
+        yield day,tour,kind,pub['source'],rows
 
-def apply_observed_dates(candidates,records,folder,today):
-    found=observed_high_dates(candidates,records,folder,today)
+def archive_best_ranks(candidates,folder,today):
+    """Best observed ranking in retained publications, NOT an all-time career high."""
+    names={url:name_key(p.get('name','')) for url,(p,_) in candidates.items()}
+    found={};conflicts=set()
+    for day,tour,kind,source,rows in archive_publications(folder,today):
+        for url in rows.keys() & names.keys():
+            p,known=candidates[url]
+            row=rows[url]
+            if not names[url] or names[url]!=name_key(row.get('name','')):continue
+            if known and known!=tour:continue
+            record=found.setdefault(url,{'name':p['name'],'tour':tour,'source':url,'provider':'TennisExplorer ranking archive','records':{}})
+            if record['tour']!=tour:
+                conflicts.add(url);continue
+            prior=record['records'].get(kind)
+            if not prior or (row['rank'],day)<(prior['rank'],prior['date']):
+                record['records'][kind]={'rank':row['rank'],'date':day,'source':source,'basis':'best observed in retained complete publications; not confirmed career high'}
+    return {url:r for url,r in found.items() if url not in conflicts}
+
+def observed_high_dates(candidates,records,folder,today,archive=None):
+    """Match independent career highs to the best archived observation."""
+    if archive is None:archive=archive_best_ranks(candidates,folder,today)
+    found={}
+    for url,(player,tour) in candidates.items():
+        record=records.get(url,{})
+        history=archive.get(url,{})
+        if history.get('tour')!=record.get('tour'):continue
+        for kind,r in validated_record(record,player,tour,url).items():
+            proof=history.get('records',{}).get(kind,{})
+            if proof.get('rank')==r['rank']:
+                found[(url,kind)]={**proof,'basis':'earliest matching archived publication; not first career date'}
+    return found
+
+def apply_observed_dates(candidates,records,folder,today,archive=None):
+    found=observed_high_dates(candidates,records,folder,today,archive)
     count=0
     for url,record in records.items():
         if not isinstance(record,dict) or not isinstance(record.get('records'),dict):continue
@@ -309,7 +323,11 @@ def main():
             failures+=1
             outcomes[url]={'reason':attempt_reason(e),'attemptedAt':attempts[url]}
         save(data)
-    observed=apply_observed_dates(candidates,records,D/'daily/rankings',dt.datetime.now(dt.timezone.utc).date())
+    today=dt.datetime.now(dt.timezone.utc).date()
+    archive=archive_best_ranks(candidates,D/'daily/rankings',today)
+    data['archiveBestPlayers']=archive
+    data['archiveBestCoverage']={'profiles':len(archive),'singles':sum('singles' in p['records'] for p in archive.values()),'doubles':sum('doubles' in p['records'] for p in archive.values()),'scope':'best observed rank in retained complete ranking publications; not all-time career high'}
+    observed=apply_observed_dates(candidates,records,D/'daily/rankings',today,archive)
     coverage=coverage_report(candidates,records,attempts)
     data['explorerCoverage']={'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'scope':'exact URL-bound current and historical local roster; rank fields only; unknown or never ranked not counted','byTour':coverage,'archiveObservedDateFields':observed,'sourcePaused':paused}
     data['explorerAttemptCoverage']={'scope':'latest attempt only; prior verified ranks retained independently; legacy attempts have no recorded reason','byTour':summarize_attempts(candidates,attempts,outcomes),'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat()}
