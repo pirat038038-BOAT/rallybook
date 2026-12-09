@@ -180,5 +180,33 @@
     "surface": "HARD",
     "venue": "O",
     "reviewedOn": "2026-12-05"
+  },
+  {
+    "title": "M15 Monastir",
+    "level": "ITF M15",
+    "gender": "men",
+    "startDate": "2026-12-07",
+    "endDate": "2026-12-13",
+    "officialId": "M-ITF-TUN-2026-051",
+    "source": "https://www.world.tennis/en/tournament/m15-monastir/tun/2026/m-itf-tun-2026-051/",
+    "prize": 15000,
+    "currency": "USD",
+    "surface": "HARD",
+    "venue": "O",
+    "reviewedOn": "2026-12-09"
+  },
+  {
+    "title": "M25 Islamabad",
+    "level": "ITF M25",
+    "gender": "men",
+    "startDate": "2026-12-07",
+    "endDate": "2026-12-13",
+    "officialId": "M-ITF-PAK-2026-004",
+    "source": "https://www.world.tennis/en/tournament/m25-islamabad/pak/2026/m-itf-pak-2026-004/",
+    "prize": 30000,
+    "currency": "USD",
+    "surface": "HARD",
+    "venue": "O",
+    "reviewedOn": "2026-12-09"
   }
 ]
