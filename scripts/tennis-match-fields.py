@@ -1095,7 +1095,7 @@ def reviewed_catalogue_metadata(doc,row,event,records):
             facts[key]=r[key];facts[key+'Source']=r['source']
     # Country codes are from the already validated ITF fact-sheet identifier,
     # not player nationality or a guessed city. Only mapped codes are accepted.
-    host={'usa':'US','gre':'GR','dom':'DO','tur':'TR','egy':'EG','pak':'PK','tun':'TN','esp':'ES','bra':'BR','per':'PE','bol':'BO'}.get(official_url[1])
+    host={'usa':'US','gre':'GR','dom':'DO','tur':'TR','egy':'EG','pak':'PK','tun':'TN','esp':'ES','bra':'BR','per':'PE','bol':'BO','nzl':'NZ','chi':'CL','sgp':'SG'}.get(official_url[1])
     facts.pop('hostCountry',None);facts.pop('hostCountrySource',None)
     if host:facts.update(hostCountry=host,hostCountrySource=r['source'])
     return {**facts,
