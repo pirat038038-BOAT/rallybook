@@ -229,6 +229,36 @@ def save(data):
     tmp.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':')))
     tmp.replace(OUT)
 
+def select_jobs(candidates,verified,attempts,outcomes,now,limit=8):
+    """Prefer first attempts, then retry due gaps; balance new male/female/archive queues."""
+    groups={}
+    retry=[]
+    for url,(p,tour) in candidates.items():
+        reason=outcomes.get(url,{}).get('reason')
+        delay=7*86400 if len(verified[url])==2 else 86400
+        if reason in ('profile_not_found','no_verified_high','name_mismatch','birth_date_mismatch','tour_mismatch','redirected_profile'):
+            delay=max(delay,7*86400)
+        if url in attempts and now-attempts[url]<delay:continue
+        job=(url,p,tour)
+        if url not in attempts:groups.setdefault(tour or 'unconfirmed',[]).append(job)
+        else:retry.append(job)
+    def priority(job):
+        url,p,_=job
+        rank=p.get('rank')
+        return (len(verified[url]),rank if type(rank) is int and rank>0 else 99999,url)
+    from collections import deque
+    queues={k:deque(sorted(v,key=priority)) for k,v in groups.items()}
+    order=['men','women','unconfirmed']
+    # Rotate first slot between cycles based on total prior attempts.
+    offset=len(attempts)%len(order)
+    order=order[offset:]+order[:offset]
+    selected=[]
+    while len(selected)<limit and any(queues.values()):
+        for group in order:
+            if queues.get(group) and len(selected)<limit:selected.append(queues[group].popleft())
+    retry.sort(key=lambda job:(len(verified[job[0]]),attempts[job[0]],priority(job)))
+    return selected+retry[:max(0,limit-len(selected))]
+
 def main():
     data=json.loads(OUT.read_text()) if OUT.exists() else {'players':{}}
     now=time.time()
@@ -244,13 +274,9 @@ def main():
     records=data.setdefault('explorerPlayers',{})
     attempts=data.setdefault('explorerAttempts',{})
     outcomes=data.setdefault('explorerAttemptOutcomes',{})
-    jobs=[]
     candidates=roster()
     verified={u:validated_record(records.get(u),p,t,u) for u,(p,t) in candidates.items()}
-    for url,(p,tour) in candidates.items():
-        if now-attempts.get(url,0)<(7*86400 if len(verified[url])==2 else 86400):continue
-        jobs.append((url,p,tour))
-    jobs.sort(key=lambda x:(x[0] in attempts, len(verified[x[0]]), attempts.get(x[0],0),x[1].get('rank') or 99999,x[0]))
+    jobs=select_jobs(candidates,verified,attempts,outcomes,now)
     start=time.monotonic();success=0;failures=0
     for url,p,tour in ([] if paused else jobs[:8]):
         if time.monotonic()-start>35:break
