@@ -150,6 +150,7 @@ def build():
      if best.get('matchMetadata'):record['matchMetadata']=best['matchMetadata']
      enriched=summary['enrich'](record,summary_entries)
      if enriched:record['matchMetadata']=enriched
+     if (record.get('matchMetadata') or {}).get('regulationHalvesConflict'):record['periodScoreConflict']=True
      if record.get('periodScoreConflict') and record.get('matchMetadata'):
       record['matchMetadata']={k:v for k,v in record['matchMetadata'].items() if k not in ('regulationHalves','regulationHalvesSource','regulationHalvesCheckedAt')}
     priced=[r for r in batch if r.get('priceInfo')and len(r.get('prices',[]))==2 and all(isinstance(p,(int,float))and p>1 for p in r['prices'])]
