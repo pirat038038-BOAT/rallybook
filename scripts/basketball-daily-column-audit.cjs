@@ -249,6 +249,32 @@ function hourlyCheck(now=Date.now(),reader=read){
  // zero values. Full league detail remains available in --system-check.
  return {status:r.status,scope:r.scope,checkedAt:r.checkedAt,requestedDays:r.requestedDays,measuredDays:r.measuredDays,fixtureDateRows:r.fixtureDateRows,columnSummary:r.columnSummary,columns:r.columns,qualityTargets:r.qualityTargets,days:r.days,leagueGroups:r.leagueCoverage.length,topLeagueGaps:r.leagueCoverage.slice(0,10).map(({columns,...g})=>g),requestsAttempted:0,worldwideCoveragePct:null};
 }
+function columnHistory(existing,report,now){
+ const scope='rolling_three_bangkok_dates_eligible_cells';
+ const points=new Map(),cutoff=bangkokDate(now-30*86400000);
+ function accept(p){
+  const at=Date.parse(p?.observedAt),n=p?.eligibleCells,c=p?.availableCells;
+  if(!Number.isFinite(at)||at>now||bangkokDate(at)<cutoff||p.date!==bangkokDate(at))return;
+  if(!Number.isSafeInteger(n)||!Number.isSafeInteger(c)||n<0||c<0||c>n)return;
+  const hour=Math.floor(at/3600000),prior=points.get(hour);
+  if(!prior||at>Date.parse(prior.observedAt))points.set(hour,{date:p.date,observedAt:new Date(at).toISOString(),eligibleCells:n,availableCells:c});
+ }
+ if(existing?.schema===1&&existing.sport==='basketball'&&existing.scope===scope&&Array.isArray(existing.points)&&existing.points.length<=744)for(const p of existing.points)accept(p);
+ const at=Date.parse(report?.checkedAt),c=report?.columnSummary;
+ if(report?.status==='measured'&&report.measuredDays===3&&at===now&&c)accept({date:bangkokDate(now),observedAt:report.checkedAt,eligibleCells:c.eligibleCells,availableCells:c.availableCells});
+ return {schema:1,sport:'basketball',scope,checkedAt:new Date(now).toISOString(),points:[...points.values()].sort((a,b)=>a.observedAt.localeCompare(b.observedAt))};
+}
+function publishColumnHistory(report,now,root=ROOT){
+ const file=path.join(root,'dist/basketball-api/column-coverage-history.json.gz');
+ let prior=null;
+ if(fs.existsSync(file))prior=JSON.parse(zlib.gunzipSync(fs.readFileSync(file),{maxOutputLength:2000000}));
+ if(prior&&(prior.schema!==1||prior.sport!=='basketball'||prior.scope!=='rolling_three_bangkok_dates_eligible_cells'||!Array.isArray(prior.points)||prior.points.length>744||!Number.isFinite(Date.parse(prior.checkedAt))||Date.parse(prior.checkedAt)>now))throw Error('invalid retained column history');
+ const doc=columnHistory(prior,report,now);
+ if(report.status!=='measured'||!doc.points.some(p=>p.observedAt===report.checkedAt))return false;
+ fs.mkdirSync(path.dirname(file),{recursive:true});
+ const tmp=file+'.tmp';fs.writeFileSync(tmp,zlib.gzipSync(JSON.stringify(doc)));fs.renameSync(tmp,file);
+ return true;
+}
 function checkpointComparison(now,baselineReader,currentReader=read){
  // Same audit rules and observation clock for both stored snapshots.
  // Different fixture populations may still exist; no causal recovery claim.
@@ -406,6 +432,19 @@ function selfTest(){
  assert.equal(hourly.status,'measured');assert.deepEqual(hourly.columnSummary,system.columnSummary);
  assert.equal(hourly.requestsAttempted,0);assert.equal(hourly.leagueGroups,1);
  assert(!Object.hasOwn(hourly.topLeagueGaps[0],'columns'));
+ const history=columnHistory(null,hourly,now);
+ assert.equal(history.points.length,1);assert.equal(history.points[0].availableCells,hourly.columnSummary.availableCells);
+ const later=now+60000,updated=columnHistory(history,{...hourly,checkedAt:new Date(later).toISOString()},later);
+ assert.equal(updated.points.length,1);assert.equal(updated.points[0].observedAt,new Date(later).toISOString());
+ assert.equal(columnHistory(updated,{...hourly,status:'partial',checkedAt:new Date(later+3600000).toISOString()},later+3600000).points.length,1);
+ assert.equal(columnHistory(history,null,now+32*86400000).points.length,0);
+ const historyRoot=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'basketball-history-'));
+ try{
+  assert(publishColumnHistory(hourly,now,historyRoot));
+  const p=path.join(historyRoot,'dist/basketball-api/column-coverage-history.json.gz'),before=fs.readFileSync(p);
+  assert(!publishColumnHistory({...hourly,status:'partial'},now,historyRoot));
+  assert.deepEqual(fs.readFileSync(p),before);
+ }finally{fs.rmSync(historyRoot,{recursive:true,force:true});}
  const unavailableHourly=hourlyCheck(now,()=>{throw Error('missing');});
  assert.equal(unavailableHourly.status,'current_board_unavailable');assert.equal(unavailableHourly.columnSummary.eligibleCells,null);
  assert.deepEqual(unavailableHourly.topLeagueGaps,[]);
@@ -424,8 +463,8 @@ function selfTest(){
  assert.throws(()=>gitBaselineReader('not-a-sha'));
  console.log('PASS basketball stored column audit: provider totals, verified quarter/half eligibility, null scores, duplicates, cross-date cell reconciliation and no writes');
 }
-module.exports={audit,read,auditRange,compareDays,bangkokDate,systemCheck,aggregateLeagueCoverage,hourlyCheck,checkpointComparison,gitBaselineReader,selfTest};
+module.exports={audit,read,auditRange,compareDays,bangkokDate,systemCheck,aggregateLeagueCoverage,hourlyCheck,columnHistory,publishColumnHistory,checkpointComparison,gitBaselineReader,selfTest};
 if(require.main===module){
- try{if(process.argv[2]==='--self-test')selfTest();else if(process.argv[2]==='--system-check')console.log('BASKETBALL_SYSTEM_COVERAGE '+JSON.stringify(systemCheck()));else if(process.argv[2]==='--hourly-check')console.log('BASKETBALL_HOURLY_FINAL_COVERAGE '+JSON.stringify(hourlyCheck()));else if(process.argv[2]==='--compare-baseline')console.log('BASKETBALL_CHECKPOINT_COMPARISON '+JSON.stringify({baselineSha:process.argv[3],...checkpointComparison(Date.now(),gitBaselineReader(process.argv[3]))}));else if(process.argv[2]==='--range')console.log(JSON.stringify(auditRange(process.argv.slice(3))));else console.log(JSON.stringify(read(process.argv[2]||bangkokDate(Date.now()))));}
+ try{if(process.argv[2]==='--self-test')selfTest();else if(process.argv[2]==='--system-check')console.log('BASKETBALL_SYSTEM_COVERAGE '+JSON.stringify(systemCheck()));else if(process.argv[2]==='--hourly-check'){const now=Date.now(),r=hourlyCheck(now);console.log('BASKETBALL_HOURLY_FINAL_COVERAGE '+JSON.stringify(r));if(process.argv[3]==='--publish-history')console.log('BASKETBALL_COLUMN_HISTORY_SAVED '+publishColumnHistory(r,now));}else if(process.argv[2]==='--compare-baseline')console.log('BASKETBALL_CHECKPOINT_COMPARISON '+JSON.stringify({baselineSha:process.argv[3],...checkpointComparison(Date.now(),gitBaselineReader(process.argv[3]))}));else if(process.argv[2]==='--range')console.log(JSON.stringify(auditRange(process.argv.slice(3))));else console.log(JSON.stringify(read(process.argv[2]||bangkokDate(Date.now()))));}
  catch(e){console.error('Basketball audit failed: '+e.message);process.exitCode=1;}
 }
