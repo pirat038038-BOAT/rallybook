@@ -13,7 +13,7 @@ P=O['P']
 T=O['A']['T']
 UTC=dt.timezone.utc
 
-def build(board,registry,day,now=None,*,collect_unmapped=None):
+def build(board,registry,day,now=None,*,collect_unmapped=None,collect_partial=None):
     now=now or dt.datetime.now(UTC)
     if now.tzinfo is None or now.utcoffset() is None or type(day) is not dt.date:raise ValueError('invalid_scope')
     date=day.isoformat()
@@ -46,7 +46,7 @@ def build(board,registry,day,now=None,*,collect_unmapped=None):
         cat=O['Q']['Q']['game_category'](row)
         category_ok=cat in T['CATS']
         reason=None
-        if row.get('sourceConflicts') or row.get('supplemental'):reason='fixture_conflict_or_supplemental'
+        if row.get('sourceConflicts') or row.get('supplemental') or str(row.get('categoryBasis','')).startswith('conflicting_native_'):reason='fixture_conflict_or_supplemental'
         elif not category_ok:reason='unknown_category'
         elif not all(k in row for k in O['FIELDS']):reason='missing_binding_fields'
         elif not valid_id(row.get('provider')):reason='invalid_provider'
@@ -78,6 +78,14 @@ def build(board,registry,day,now=None,*,collect_unmapped=None):
             if why in ('unmapped_side','ambiguous_side_mapping','ambiguous_reverse_mapping'):
                 unresolved[(row['provider'],cat,row[field],why)]+=1
         if causes!=[None,None]:
+            # Only an entirely unmapped opposite side is eligible for the
+            # separate one-sided review; ambiguous or overlapping bindings
+            # remain blocked. Never emit partial entries into the full map.
+            if collect_partial is not None and causes.count(None)==1 and causes.count('unmapped_side')==1 and row['aId']!=row['bId']:
+                collect_partial.append(dict(fixtureId=row['id'],discipline=cat,
+                    sourceMemberIdsA=list(keys[0]) if causes[0] is None else None,
+                    sourceMemberIdsB=list(keys[1]) if causes[1] is None else None,
+                    kickoff=row['start'],binding={k:row[k] for k in O['FIELDS']}))
             blockers['both_sides_unusable' if all(causes) else 'one_side_unusable']+=1
             continue
         fixtures.append(dict(fixtureId=row['id'],discipline=cat,sourceMemberIdsA=list(keys[0]),sourceMemberIdsB=list(keys[1]),
@@ -111,7 +119,10 @@ def self_test():
     assert r['fixtureMappingPct']==100 and m['fixtures'][0]['sourceMemberIdsA']==['1','2']
     assert r['mappedByCategory']['MD']==1
     missing=[]
-    partial,_=build(board,registry(a),day,now,collect_unmapped=missing)
+    one_side=[]
+    partial,_=build(board,registry(a),day,now,collect_unmapped=missing,collect_partial=one_side)
+    assert len(one_side)==1 and one_side[0]['sourceMemberIdsA']==['1','2'] and one_side[0]['sourceMemberIdsB'] is None
+    assert partial['mappedFixtureRows']==0
     assert partial['sideReasons']['B']=={'unmapped_side':1}
     assert partial['unresolvedDistinctKeys']==1 and partial['unresolvedSideOccurrences']==1
     assert missing==[dict(provider='Scores24',discipline='MD',sideId='side-b',reason='unmapped_side',affectedSideOccurrences=1)]
