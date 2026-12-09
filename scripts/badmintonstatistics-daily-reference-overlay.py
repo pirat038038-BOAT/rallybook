@@ -71,6 +71,8 @@ def project(db,board,mapping,day,now=None,*,collect=None):
                 # Do not mix fields from unrelated observations.
                 if prior and any(prior.get(k)!=c[k] for k in ('source','observedAt','rankingType')):
                     m['provenance_conflict']+=1;continue
+                if prior and any(prior.get(k) is not None and (type(prior[k]) is not int or prior[k]!=c[k]) for k in ('referenceRank','referencePoints')):
+                    m['existing_value_conflict']+=1;continue
                 m['fillable']+=1
                 patch[field]=c[field]
             if patch and collect is not None:
@@ -110,6 +112,9 @@ def self_test():
         assert result['columns']['referenceRankA']['preserved_non_null']==1
         assert result['columns']['referencePointsA']['provenance_conflict']==1
         assert result['columns']['referenceRankB']['fillable']==1
+        conflicting=dict(records[0],referenceRank=99,referencePoints=None)
+        result=project(db,dict(board,matches=[dict(r,bstatsReferenceRanks=[conflicting,None])]),mapping,day,now)
+        assert result['columns']['referencePointsA']['existing_value_conflict']==1
     print('PASS: daily fixture binding, missing-only reference cells, official rank isolation, no writes')
 
 def main():
