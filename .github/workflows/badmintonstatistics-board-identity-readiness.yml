@@ -6,6 +6,7 @@ on:
       - 'scripts/badmintonstatistics-category-recovery-preview.py'
       - 'scripts/badmintonstatistics-category-history-review.py'
       - 'scripts/refresh-sports-daily.py'
+      - 'scripts/badminton-category-transition.py'
       - '.github/workflows/badmintonstatistics-board-identity-readiness.yml'
   workflow_dispatch:
     inputs:
@@ -22,6 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 scripts/badmintonstatistics-board-identity-readiness.py --self-test
+      - run: python3 scripts/badminton-category-transition.py
       - name: Audit stored board
         env:
           EVENT_NAME: ${{ github.event_name }}
