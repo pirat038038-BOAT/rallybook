@@ -344,5 +344,29 @@ class CvfMetadataTests(unittest.TestCase):
         forged=deepcopy(prior);forged["fieldEvidence"]["gender"]["reviewedCompetitionSource"]="https://example.org"
         self.assertEqual(M["retain_metadata"](deepcopy(newer),forged),0)
 
+    def test_postponed_pvl_gender_retains_original_evidence_only(self):
+        from copy import deepcopy
+        recovery=runpy.run_path(str(Path(__file__).with_name("volleyball-all-column-recovery.py")))
+        base=row(id="betapilive-volleyball-pvl-test",provider="Betapilive",source="https://stats.betapilive.com/volleyball/match/pvl-test",a="Goa Guardians",b="Telugu Black Hawks",aId="1",bId="2",competition="Indian Championship. Prime league",country="India",countryBasis="league",discipline="teams",gender="",date="2026-12-08",start="2026-12-08T10:00:00Z",checkedAt="2026-12-08T12:00:00Z",status="postponed",timeValid=False,kickoffConfirmed=False,time=None,score=None,winner=None)
+        prior=deepcopy(base)
+        self.assertEqual(recovery["recover"]({"date":base["date"],"matches":[prior]},M["instant"](base["checkedAt"])),{"gender":1})
+        newer=dict(base,checkedAt="2026-12-08T13:00:00Z")
+        r=deepcopy(newer)
+        self.assertEqual(M["retain_metadata"](r,prior),1)
+        self.assertEqual(r["gender"],"men")
+        self.assertEqual(r["fieldEvidence"],prior["fieldEvidence"])
+        self.assertEqual({k:v for k,v in r.items() if k not in ("gender","fieldEvidence")},{k:v for k,v in newer.items() if k!="gender"})
+        self.assertEqual(M["retain_metadata"](r,prior),0)
+        agreeing=dict(newer,gender="men")
+        self.assertEqual(M["retain_metadata"](agreeing,prior),0)
+        self.assertEqual(agreeing["fieldEvidence"],prior["fieldEvidence"])
+        for patch in (dict(status="scheduled"),dict(status="cancelled"),dict(aId="3"),dict(b="Mumbai Meteors"),dict(start="2026-12-08T11:00:00Z"),dict(sourceConflicts=["conflict"]),dict(gender="women"),dict(checkedAt="2026-12-08T11:00:00Z"),dict(fieldEvidence={"gender":{"provider":"other"}})):
+            sample=dict(newer,**patch);before=deepcopy(sample)
+            self.assertEqual(M["retain_metadata"](sample,prior),0,patch)
+            self.assertEqual(sample,before)
+        forged=deepcopy(prior)
+        forged["fieldEvidence"]["gender"]["identityBasis"]="confirmed_kickoff"
+        self.assertEqual(M["retain_metadata"](deepcopy(newer),forged),0)
+
 if __name__=="__main__":
     unittest.main()
