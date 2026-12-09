@@ -32,13 +32,32 @@ def signature(a,b,kickoff):
     if not a or not b or a==b or t is None:return None
     return tuple(sorted((a,b)))+(t.astimezone(dt.timezone.utc),)
 
+def gap_reason(sig,local_pairs,local_teams,local_times):
+    """Diagnostic only. Time proximity or a shared name never permits a join."""
+    pair=sig[:2];kickoff=sig[2]
+    alternatives=local_pairs.get(pair,[])
+    if alternatives:
+        minutes=min(abs((t-kickoff).total_seconds())/60 for t in alternatives)
+        if minutes<=5:return "same_pair_time_gap_le5m"
+        if minutes<=30:return "same_pair_time_gap_le30m"
+        if minutes<=120:return "same_pair_time_gap_le120m"
+        return "same_pair_time_gap_gt120m"
+    same_time=local_times.get(kickoff,set())
+    if any(x in same_time for x in pair):return "one_shared_team_at_exact_time"
+    overlap=sum(x in local_teams for x in pair)
+    if overlap==2:return "both_names_seen_in_other_pairs"
+    if overlap==1:return "one_team_name_seen"
+    if same_time:return "same_time_no_shared_team_names"
+    return "no_shared_team_names_or_exact_time"
+
 def preview(native,doc,day,now):
     if not isinstance(doc,dict) or doc.get("date")!=day or not isinstance(doc.get("matches"),list) or not all(isinstance(r,dict) for r in doc["matches"]):
         raise ValueError("Invalid local daily document")
     local=doc["matches"]
     ids=Counter(r.get("id") for r in local if isinstance(r.get("id"),str))
     local_index=defaultdict(list);native_index=defaultdict(list)
-    rejected=Counter()
+    local_pairs=defaultdict(list);local_teams=set();local_times=defaultdict(set)
+    rejected=Counter();gap_counts=Counter()
     for r in local:
         if not isinstance(r.get("id"),str) or not r["id"] or ids[r["id"]]!=1 or r.get("provider") not in ("Betapilive","Scores24","ESPN","VolleyballAPI"):
             continue
@@ -52,6 +71,8 @@ def preview(native,doc,day,now):
         sig=signature(r.get("a"),r.get("b"),r.get("start"))
         if sig is None or sig[-1].astimezone(TZ).date().isoformat()!=day:continue
         local_index[sig].append(r)
+        local_pairs[sig[:2]].append(sig[2])
+        local_teams.update(sig[:2]);local_times[sig[2]].update(sig[:2])
     for r in native:
         sig=signature(r.get("home_team"),r.get("away_team"),r.get("scheduled_at"))
         if sig is None or sig[-1].astimezone(TZ).date().isoformat()!=day:
@@ -64,7 +85,9 @@ def preview(native,doc,day,now):
         if len(group)!=1 or len(rows)>1:
             rejected["ambiguous_identity"]+=len(group);continue
         if not rows:
-            rejected["no_exact_team_time_candidate"]+=1;continue
+            rejected["no_exact_team_time_candidate"]+=1
+            gap_counts[gap_reason(sig,local_pairs,local_teams,local_times)]+=1
+            continue
         n,r=group[0],rows[0]
         league=name(n.get("competition"))
         if not league or league!=name(r.get("competition")):
@@ -79,7 +102,7 @@ def preview(native,doc,day,now):
                 fields["missing_local_"+k]+=1
     return {"status":"ok","date":day,"nativeSampleFixtures":len(native),"localFixtures":len(local),
             "eligibleLocalFixtures":sum(map(len,local_index.values())),
-            "candidateCounts":dict(fields),"notCandidate":dict(rejected),
+            "candidateCounts":dict(fields),"notCandidate":dict(rejected),"exactMatchGapReasons":dict(gap_counts),
             "scope":"private_aggregate_only_unreviewed_identity_candidates_no_enrichment"}
 
 def live(day,key,fetch=None):
@@ -121,6 +144,18 @@ def self_test():
     for patch in ({"status":"postponed"},{"sourceConflicts":["conflict"]},{"timeValid":False},{"start":"2026-12-09T19:01:00+07:00"},{"discipline":"beach"},{"checkedAt":"2026-12-10T00:00:00Z"}):
         assert not preview([n],doc([dict(r,**patch)]),day,now)["candidateCounts"]
     assert not preview([dict(n,home_team="Team A II")],doc([r]),day,now)["candidateCounts"]
+    for delta,reason in ((1,"same_pair_time_gap_le5m"),(10,"same_pair_time_gap_le30m"),(60,"same_pair_time_gap_le120m"),(180,"same_pair_time_gap_gt120m")):
+        start=(dt.datetime.fromisoformat(r["start"])+dt.timedelta(minutes=delta)).isoformat()
+        x=preview([n],doc([dict(r,start=start)]),day,now)
+        assert not x["candidateCounts"] and x["exactMatchGapReasons"]=={reason:1}
+    x=preview([n],doc([dict(r,b="Team C")]),day,now)
+    assert x["exactMatchGapReasons"]=={"one_shared_team_at_exact_time":1}
+    x=preview([n],doc([dict(r,a="Team C",b="Team D")]),day,now)
+    assert x["exactMatchGapReasons"]=={"same_time_no_shared_team_names":1}
+    x=preview([n],doc([dict(r,a="Team C",b="Team D",start="2026-12-09T20:00:00+07:00")]),day,now)
+    assert x["exactMatchGapReasons"]=={"no_shared_team_names_or_exact_time":1}
+    x=preview([n],doc([dict(r,b="Team C",start="2026-12-09T20:00:00+07:00"),dict(r,id="local2",a="Team D",start="2026-12-09T21:00:00+07:00")]),day,now)
+    assert x["exactMatchGapReasons"]=={"both_names_seen_in_other_pairs":1}
     assert live(day,"")["requests"]==0
     print("PASS private exact fixture candidate preview; no raw output or enrichment")
 
