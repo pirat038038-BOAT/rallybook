@@ -76,6 +76,12 @@ def grades(rows,records,day,now):
 def weights(rows,records,day,now):
     return {mid:sum(v.values()) for mid,v in grades(rows,records,day,now).items()}
 
+def recovery_weights(graded):
+    """Give missing/stale winner pairs more weight than secondary markets.
+    Keep raw grades and coverage counts separate from this selection policy.
+    Each fixture remains eligible until all four markets are fresh."""
+    return {mid:4*v['moneyline']+sum(v[m] for m in EXPECTED if m!='moneyline') for mid,v in graded.items()}
+
 def summarize(graded):
     return {m:{'missing':sum(v[m]==2 for v in graded.values()),'stale':sum(v[m]==1 for v in graded.values()),'fresh':sum(v[m]==0 for v in graded.values())} for m in EXPECTED}
 
