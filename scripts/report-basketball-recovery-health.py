@@ -52,6 +52,19 @@ def retained_preview(dist,day,stamp,completeness,runner):
         return {'status':'review_unavailable','additionalCompleteRows':None}
     return {'status':'preview_verified','additionalCompleteRows':extra}
 
+def board_freshness(board,status,day,stamp):
+    """Canonical refresh attempt age, not proof all underlying prices are fresh.
+    Historical boards do not have a one-hour SLA."""
+    if day!=stamp.astimezone(TZ).date().isoformat():
+        return {'state':'not_applicable','attemptedAt':None,'ageMinutes':None}
+    if status!='ok':
+        return {'state':'board_unavailable','attemptedAt':None,'ageMinutes':None}
+    at=F['instant'](board.get('attemptedAt'))
+    if not at or at>stamp:
+        return {'state':'unknown' if board.get('attemptedAt') is None else 'invalid_timestamp','attemptedAt':None,'ageMinutes':None}
+    age=(stamp-at).total_seconds()
+    return {'state':'over_one_hour' if age>3600 else 'within_one_hour','attemptedAt':at.isoformat(),'ageMinutes':round(age/60,2)}
+
 def public_summary(result):
     """Allowlist aggregate metrics only; no IDs, source payloads or receipts."""
     days=[]
@@ -60,7 +73,7 @@ def public_summary(result):
         days.append({'date':day,'canonicalStatus':row['canonicalStatus'],
                      'completedRows':c['completedRows'],'completeRows':c['completeRows'],
                      'completePct':c['completePct'],'gapCounts':gap_counts(c),'retainedPreview':row['retainedPreview'],'trackedFields':row['trackedFields'],
-                     'reviewFields':row['reviewFields'],'conflictCount':row['conflictCount']})
+                     'reviewFields':row['reviewFields'],'conflictCount':row['conflictCount'],'boardFreshness':row['boardFreshness']})
     return {'schema':1,'sport':'basketball','checkedAt':result['checkedAt'],
             'lastStoredSourceObservationAt':result['lastStoredSourceObservationAt'],
             'activeAlertCount':len(result['activeAlerts']),'newAlertCount':len(result['newAlertKeys']),
@@ -111,6 +124,10 @@ def build(root=ROOT,stamp=None,emit=True):
         completeness=B['result_completeness'](board['matches'],day) if cs=='ok' else {'status':'canonical_unavailable','completePct':None}
         daily[day]={'canonicalStatus':cs,'resultCompleteness':{k:completeness.get(k) for k in ('status','completedRows','completeRows','completePct','counts')},'trackedFields':integrity.get('trackedFields'),'reviewFields':integrity.get('reviewFields'),'conflictCount':len(queue) if qs in ('ok','missing') else None}
         daily[day]['retainedPreview']=retained_preview(dist,day,stamp,completeness,preview_runner)
+        freshness=board_freshness(board,cs,day,stamp)
+        daily[day]['boardFreshness']=freshness
+        if freshness['state']=='over_one_hour':alert('canonical_board_refresh_over_1h',day)
+        elif freshness['state']=='invalid_timestamp':alert('canonical_board_timestamp_invalid',day)
         if rs not in ('ok','missing'):alert('receipt_state_unavailable',day)
         if qs not in ('ok','missing'):alert('conflict_state_unavailable',day)
         if cs!='ok' and (receipts or queue or cs not in ('missing','ok')):alert('canonical_board_unavailable',day)
