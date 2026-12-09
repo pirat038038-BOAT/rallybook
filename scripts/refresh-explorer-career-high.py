@@ -350,10 +350,29 @@ def save(data):
     tmp.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':')))
     tmp.replace(OUT)
 
-def select_jobs(candidates,verified,attempts,outcomes,now,limit=8):
+def atp_pending_urls(candidates,verified,filename,today):
+    """Select roster-bound non-No.1 ATP evidence still awaiting corroboration."""
+    try:rows=json.loads(filename.read_text())
+    except (OSError,ValueError):return set()
+    if not isinstance(rows,list):return set()
+    pending=set()
+    for row in rows:
+        if not isinstance(row,dict):continue
+        url=url_key(row.get('explorerUrl'))
+        if url not in candidates:continue
+        p,tour=candidates[url]
+        kind=row.get('discipline');rank=row.get('rank')
+        if tour!='men' or not p.get('birthDate') or p['birthDate']!=row.get('birthDate') or not name_key(p.get('name','')) or name_key(p['name'])!=name_key(row.get('name','')):continue
+        if kind not in ('singles','doubles') or type(rank) is not int or not 2<=rank<=100000 or not valid_date(row.get('date'),today):continue
+        if not verified.get(url,{}).get(kind):pending.add(url)
+    return pending
+
+def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None):
     """Prefer first attempts, then retry due gaps; balance new male/female/archive queues."""
     groups={}
     retry=[]
+    priority_jobs=[]
+    pending=pending or set()
     for url,(p,tour) in candidates.items():
         reason=outcomes.get(url,{}).get('reason')
         delay=7*86400 if len(verified[url])==2 else 86400
@@ -361,6 +380,7 @@ def select_jobs(candidates,verified,attempts,outcomes,now,limit=8):
             delay=max(delay,7*86400)
         if url in attempts and now-attempts[url]<delay:continue
         job=(url,p,tour)
+        if url in pending:priority_jobs.append(job)
         if url not in attempts:groups.setdefault(tour or 'unconfirmed',[]).append(job)
         else:retry.append(job)
     def priority(job):
@@ -374,6 +394,12 @@ def select_jobs(candidates,verified,attempts,outcomes,now,limit=8):
     offset=len(attempts)%len(order)
     order=order[offset:]+order[:offset]
     selected=[]
+    # Reserve at most one existing slot for corroboration, never increase the cap.
+    if priority_jobs and limit>=4:
+        job=min(priority_jobs,key=lambda j:(attempts.get(j[0],0),priority(j)))
+        selected.append(job)
+        if job[0] in attempts:retry.remove(job)
+        else:queues[job[2] or 'unconfirmed'].remove(job)
     while len(selected)<limit and any(queues.values()):
         for group in order:
             if queues.get(group) and len(selected)<limit:selected.append(queues[group].popleft())
@@ -397,7 +423,8 @@ def main():
     outcomes=data.setdefault('explorerAttemptOutcomes',{})
     candidates=roster()
     verified={u:validated_record(records.get(u),p,t,u) for u,(p,t) in candidates.items()}
-    jobs=select_jobs(candidates,verified,attempts,outcomes,now)
+    pending=atp_pending_urls(candidates,verified,ROOT/'data/atp-career-high-evidence.json',dt.datetime.now(dt.timezone.utc).date())
+    jobs=select_jobs(candidates,verified,attempts,outcomes,now,pending=pending)
     start=time.monotonic();success=0;failures=0
     for url,p,tour in ([] if paused else jobs[:8]):
         if time.monotonic()-start>35:break
