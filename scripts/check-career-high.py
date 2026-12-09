@@ -196,3 +196,15 @@ for row in actual_coverage.values():
   assert row[k+'Rank']+row[k+'ArchiveRankOnly']+row[k+'MissingRank']==row['eligibleProfiles']
   assert row[k+'OfficialDate']+row[k+'ArchiveDateOnly']+row[k+'ArchiveRankOnly']+row[k+'MissingDate']==row['eligibleProfiles']
 print('CAREER_HIGH_REAL_ARCHIVE_AUDIT '+json.dumps({'archiveProfiles':len(actual_archive),'byTour':actual_coverage},sort_keys=True),flush=True)
+
+# ATP rank-one milestones are strictly URL/name/tour bound, and counted once.
+seeds=E['atp_seed_records'](actual_roster,dt.date(2026,12,9))
+assert len(seeds)>=3
+assert all(r['provider']=='ATP' and r['tour']=='men' for r in seeds.values())
+assert all(v['rank']==1 and v['source'].startswith('https://www.atptour.com/') for r in seeds.values() for v in r['records'].values())
+assert not E['atp_seed_records']({url:(p,'women')},dt.date(2026,12,9))
+assert not E['atp_seed_records']({url:({'name':'Wrong Player'},'men')},dt.date(2026,12,9))
+assert not E['atp_seed_records']({url:(p,'men')},dt.date(2026,6,7))
+audit=E['combined_coverage'](actual_roster,actual.get('explorerPlayers',{}),actual.get('players',{}),dt.date(2026,12,9),actual_archive,seeds)
+assert audit['men']['singlesOfficialDate']>=3
+print('ATP_OFFICIAL_SEED_AUDIT '+json.dumps({'profiles':len(seeds),'byTour':audit},sort_keys=True))
