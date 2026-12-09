@@ -47,3 +47,11 @@ assert(!M.validResult(protectedRow)&&protectedRow.score.every(v=>v===null)&&prot
 assert(review.resultReviewPreview.score[0]===2);
 assert(code.includes('badmintonReviewHtml(archivedMatch,row,date,id)')&&code.includes('if(historyDisputed)match=badmintonDisputedDisplay(match)'));
 console.log('PASS: exact badminton match review binding, valid game sequence, escaping and disputed display protection');
+
+const kickoffCandidate={scope:'cross_provider_kickoff_candidate_only',date:review.date,candidateStart:'2026-11-14T10:00:00Z',providers:['SportsAPI'],distinctSourceIds:1,checkedAt:'2026-11-16T00:00:00Z',kickoffVerified:false,confirmedResult:false,upstreamIndependenceVerified:false};
+const corroborated={...review,kickoffReviewPreview:kickoffCandidate};
+const candidateHtml=M.badmintonReviewHtml(corroborated,null,review.date,review.id);
+assert(candidateHtml.includes('SportsAPI')&&candidateHtml.includes('เวลาเสนอให้ตรวจสอบ')&&candidateHtml.includes('ยังไม่ยืนยันเวลาแข่งขัน'));
+for(const patch of [{kickoffVerified:true},{confirmedResult:true},{upstreamIndependenceVerified:true},{providers:['Scores24']},{providers:['<unsafe>']},{providers:['SportsAPI','SportsAPI']},{candidateStart:'2026-11-15T10:00:00Z'},{checkedAt:'2026-11-13T00:00:00Z'},{distinctSourceIds:0}])assert(!M.badmintonReviewHtml({...corroborated,kickoffReviewPreview:{...kickoffCandidate,...patch}},null,review.date,review.id).includes('เวลาเสนอให้ตรวจสอบ'));
+assert.equal(M.badmintonReviewHtml(corroborated,null,'2026-11-15',review.id),'');
+console.log('PASS: cross-provider kickoff preview remains separate from verified match time and result');

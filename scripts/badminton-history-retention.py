@@ -130,7 +130,7 @@ def result_recovery_review(rows,valid_games,preview=None):
             'reasons':dict(sorted(reasons.items())),'candidateGameEvidence':dict(sorted(game_evidence.items())),
             'automaticCorrections':0,'publicationEnabled':False}
 
-def independent_kickoff_review(rows,valid_games,previews):
+def independent_kickoff_review(rows,valid_games,previews,evidence=None):
     """Review existing independent-source final observations; never select a corrected time."""
     providers={'Scores24','Betapilive','AiScore','SportsAPI','Badminton API','BWF import'}
     tz=dt.timezone(dt.timedelta(hours=7))
@@ -176,8 +176,17 @@ def independent_kickoff_review(rows,valid_games,previews):
             reasons['independent_kickoffs_conflict']+=1;continue
         if not instants<=target_starts:
             reasons['independent_kickoff_not_observed_in_target']+=1;continue
+        # A separate review record, never a corrected kickoff or confirmed score.
+        # A source label alone is not verified upstream independence.
         reasons['independent_exact_kickoff_candidate']+=1
-        for provider in {r['provider'] for r in candidates}:source_counts[provider]+=1
+        names=sorted({r['provider'] for r in candidates})
+        for provider in names:source_counts[provider]+=1
+        if evidence is not None:
+            evidence[mid]={'scope':'cross_provider_kickoff_candidate_only','date':preview['date'],
+                'candidateStart':next(iter(instants)).astimezone(tz).isoformat(),
+                'providers':names,'distinctSourceIds':len({(r['provider'],r['id']) for r in candidates}),
+                'checkedAt':max(stamp(r['checkedAt']) for r in candidates).isoformat(),
+                'kickoffVerified':False,'confirmedResult':False,'upstreamIndependenceVerified':False}
     return {'scope':'retained_same_day_independent_source_review_only','eligibleTargets':len(previews),
             'reasons':dict(sorted(reasons.items())),'candidateProviderCounts':dict(sorted(source_counts.items())),
             'automaticCorrections':0,'confirmedResultsAdded':0,'requestsAttempted':0}
@@ -293,5 +302,14 @@ def self_test():
     assert independent(ext,dict(ext,status='scheduled'))['reasons']=={'independent_observations_conflict':1}
     assert independent(ext,dict(ext,id='another',start=later_full['start']))['reasons']=={'independent_kickoffs_conflict':1}
     assert independent(ext)['confirmedResultsAdded']==0
+    evidence={}
+    independent_kickoff_review([full,later_full,ext],check,preview,evidence)
+    assert evidence['one']['candidateStart']==full['start']
+    assert evidence['one']['providers']==['AiScore'] and evidence['one']['distinctSourceIds']==1
+    assert evidence['one']['kickoffVerified'] is False and evidence['one']['confirmedResult'] is False and evidence['one']['upstreamIndependenceVerified'] is False
+    assert 'external' not in str(evidence['one']) and 'example.invalid' not in str(evidence['one'])
+    rejected={}
+    independent_kickoff_review([full,later_full,dict(ext,start='2026-12-08T10:30:00+07:00')],check,preview,rejected)
+    assert not rejected
     print('PASS: same-ID final retention, cross-date quarantine, contradictory finals, no archive mutation')
 if __name__=='__main__':self_test()

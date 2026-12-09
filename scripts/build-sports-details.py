@@ -124,7 +124,9 @@ def build():
    history_result_preview={}
    history_preview_attached=0
    history_result_review=retention['result_recovery_review'](rows,history_game_quality['valid_games'],history_result_preview)
-   independent_kickoff=retention['independent_kickoff_review'](rows,history_game_quality['valid_games'],history_result_preview)
+   independent_evidence={}
+   independent_attached=0
+   independent_kickoff=retention['independent_kickoff_review'](rows,history_game_quality['valid_games'],history_result_preview,independent_evidence)
   else:
    by_id={}
    for row in rows:
@@ -191,6 +193,9 @@ def build():
       if len(batch)==1 and record.get('sourceConflicts') and record['status']=='unconfirmed' and best['id'] in history_result_preview:
        record['resultReviewPreview']=history_result_preview[best['id']]
        history_preview_attached+=1
+       if best['id'] in independent_evidence:
+        record['kickoffReviewPreview']=independent_evidence[best['id']]
+        independent_attached+=1
      if best.get('fieldEvidence') and not record.get('sourceConflicts'):record['fieldEvidence']=best['fieldEvidence']
      record['bwfRanks']=ranks['match_ranks'](rank_index,record,dt.datetime.now(TZ).date())
     for r in batch:
@@ -223,7 +228,7 @@ def build():
    cross_date=runpy.run_path(str(ROOT/'scripts/badminton-cross-date-audit.py'))
    quality_doc['crossDateReview']=cross_date['stored_report'](ROOT/'dist/sports-daily/badminton',dt.datetime.fromisoformat(now))
    quality_doc['crossDateTrend']=cross_date['review_trend'](quality_doc['crossDateReview'],previous_quality)
-   quality_doc['historyRetentionReview']={'scope':'same_source_id_history_projection','counts':history_review,'conflictDiagnostics':history_conflict_diagnostics,'kickoffReview':history_kickoff_review,'resultRecoveryReview':history_result_review,'independentKickoffReview':independent_kickoff,'resultPreviewCounts':{'eligible':len(history_result_preview),'attached':history_preview_attached,'excludedByCanonicalBinding':len(history_result_preview)-history_preview_attached,'confirmedResultsAdded':0},'checkedAt':now,'canonicalInputsChanged':False,'requestsAttempted':0}
+   quality_doc['historyRetentionReview']={'scope':'same_source_id_history_projection','counts':history_review,'conflictDiagnostics':history_conflict_diagnostics,'kickoffReview':history_kickoff_review,'resultRecoveryReview':history_result_review,'independentKickoffReview':independent_kickoff,'kickoffPreviewCounts':{'eligible':len(independent_evidence),'attached':independent_attached,'excludedByCanonicalBinding':len(independent_evidence)-independent_attached,'verifiedKickoffsAdded':0},'resultPreviewCounts':{'eligible':len(history_result_preview),'attached':history_preview_attached,'excludedByCanonicalBinding':len(history_result_preview)-history_preview_attached,'confirmedResultsAdded':0},'checkedAt':now,'canonicalInputsChanged':False,'requestsAttempted':0}
    report[sport]['historyRetentionReview']=quality_doc['historyRetentionReview']
    try:source_index=json.loads((ROOT/'dist/sports-daily/index.json').read_text(encoding='utf-8'))
    except (OSError,ValueError,TypeError):source_index=None

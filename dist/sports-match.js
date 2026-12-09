@@ -44,6 +44,16 @@ function footballMatchMetadataHtml(row){
  const officials=Array.isArray(m.officials)?m.officials.filter(o=>o&&typeof o.name==='string'&&o.name.trim()):[];
  return head+'<p>แหล่งข้อมูล ESPN · ตรวจ '+esc(m.checkedAt)+'</p><dl>'+fields.map(([k,val])=>'<dt>'+esc(k)+'</dt><dd>'+esc(val==null||val===''?'ยังไม่มีข้อมูล':val)+'</dd>').join('')+'</dl><h4>ผู้ตัดสินและเจ้าหน้าที่</h4>'+(officials.length?'<ul>'+officials.map(o=>'<li>'+esc(o.name)+' · '+esc(o.role||'ไม่ระบุตำแหน่ง')+'</li>').join('')+'</ul>':'<p>ยังไม่มีรายชื่อที่ยืนยันได้</p>') +footballMatchEventsHtml(row,m)+(m.lineupSource?'<p>รายชื่อจาก ESPN Match Summary · ตรวจ '+esc(m.lineupCheckedAt)+'</p>':'')+footballMatchLineupsHtml(row,m)+'<p>สภาพอากาศยังรอข้อมูลต้นทาง</p>';
 }
+function badmintonKickoffReviewHtml(archived,day){
+ const p=archived?.kickoffReviewPreview;
+ if(!p||p.scope!=='cross_provider_kickoff_candidate_only'||p.date!==day||p.kickoffVerified!==false||p.confirmedResult!==false||p.upstreamIndependenceVerified!==false)return '';
+ const allowed=['Scores24','Betapilive','AiScore','SportsAPI','Badminton API','BWF import'];
+ if(!Array.isArray(p.providers)||!p.providers.length||new Set(p.providers).size!==p.providers.length||p.providers.some(x=>!allowed.includes(x)||x===archived.provider)||!Number.isSafeInteger(p.distinctSourceIds)||p.distinctSourceIds<p.providers.length)return '';
+ const timestamp=v=>typeof v==='string'&&/(?:Z|[+-]\d{2}:\d{2})$/.test(v)?Date.parse(v):NaN;
+ const start=timestamp(p.candidateStart),checked=timestamp(p.checkedAt);
+ if(!Number.isFinite(start)||!Number.isFinite(checked)||checked<start||checked>Date.now()||new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date(start))!==day)return '';
+ return '<div class="match-note"><h4>หลักฐานเวลาแข่งขันจากผู้ให้ข้อมูลรายอื่น</h4><p>เวลาเสนอให้ตรวจสอบ '+esc(new Date(start).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+' เวลาไทย · '+esc(p.providers.join(', '))+' · รหัสต้นทาง '+p.distinctSourceIds+' · ตรวจ '+esc(p.checkedAt)+'</p><p>ยังไม่ยืนยันเวลาแข่งขันหรือความเป็นอิสระของต้นทาง · ไม่แก้ไขเวลาเดิมและไม่นำผลเข้าสถิติที่ยืนยัน</p></div>';
+}
 function badmintonReviewHtml(archived,daily,day,id){
  const p=archived?.resultReviewPreview;
  if(!archived?.sourceConflicts||archived.status!=='unconfirmed'||archived.winner!==null||!Array.isArray(archived.historyIdentityReview)||!archived.historyIdentityReview.includes('same_id_identity_conflict')||archived.id!==id||archived.date!==day||!Array.isArray(archived.aliasIds)||archived.aliasIds.length!==1||archived.aliasIds[0]!==id)return '';
@@ -61,7 +71,7 @@ function badmintonReviewHtml(archived,daily,day,id){
   wins[a>b?0:1]++;
  }
  if(wins.some((v,i)=>v!==s[i]))return '';
- return '<section class="box"><h3>หลักฐานผลการแข่งขันที่ยังไม่ยืนยัน / Result Review</h3><p>เวลาแข่งขันขัดแย้ง · ไม่ใช่ผลยืนยันและไม่นำเข้าประวัติชนะ/แพ้ อันดับ หรือราคา</p><p>วันที่ตามแหล่งข้อมูล '+esc(day)+' · '+esc(archived.provider)+' · ข้อมูลผลจบ '+p.sourceObservations+' บันทึก · ตรวจ '+esc(p.checkedAt)+'</p><p>ผลที่ต้นทางรายงาน '+s.join(' : ')+' · ฝ่าย '+(w===1?'A':'B')+'</p><table class="detail-table"><thead><tr><th>ผู้เล่น</th>'+g[0].map((_,i)=>'<th>Game '+(i+1)+'</th>').join('')+'</tr></thead><tbody>'+g.map((side,i)=>'<tr><td>'+esc(i===0?archived.a:archived.b)+'</td>'+side.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></section>';
+ return '<section class="box"><h3>หลักฐานผลการแข่งขันที่ยังไม่ยืนยัน / Result Review</h3><p>เวลาแข่งขันขัดแย้ง · ไม่ใช่ผลยืนยันและไม่นำเข้าประวัติชนะ/แพ้ อันดับ หรือราคา</p><p>วันที่ตามแหล่งข้อมูล '+esc(day)+' · '+esc(archived.provider)+' · ข้อมูลผลจบ '+p.sourceObservations+' บันทึก · ตรวจ '+esc(p.checkedAt)+'</p><p>ผลที่ต้นทางรายงาน '+s.join(' : ')+' · ฝ่าย '+(w===1?'A':'B')+'</p><table class="detail-table"><thead><tr><th>ผู้เล่น</th>'+g[0].map((_,i)=>'<th>Game '+(i+1)+'</th>').join('')+'</tr></thead><tbody>'+g.map((side,i)=>'<tr><td>'+esc(i===0?archived.a:archived.b)+'</td>'+side.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table>'+badmintonKickoffReviewHtml(archived,day)+'</section>';
 }
 function badmintonDisputedDisplay(row){
  return {...row,status:'unconfirmed',winner:null,score:[null,null],periodScores:null,sourceConflicts:true,bwfRanks:[null,null],standings:null,rankChecks:null,prices:[null,null],priceInfo:null,priceQuotes:[],priceCheck:null};
