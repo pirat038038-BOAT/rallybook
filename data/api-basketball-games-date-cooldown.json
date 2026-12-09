@@ -1,10 +1,7 @@
 {
   "2026-12-09": {
     "reason": "provider_error_or_invalid_schema",
-    "checkedAt": "2026-12-08T13:07:51.768682+00:00"
-  },
-  "2026-12-08": {
-    "reason": "provider_error_or_invalid_schema",
-    "checkedAt": "2026-12-08T14:12:00.120536+00:00"
+    "checkedAt": "2026-12-09T02:06:12.266620+00:00",
+    "issue": "provider_error_multiple_or_unknown"
   }
 }
