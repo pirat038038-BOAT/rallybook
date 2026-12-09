@@ -1045,6 +1045,47 @@ def tennis_double_keys(home,away):
  if len(set(sides[0]+sides[1]))!=4:return None
  return tuple('doubletokens:'+ ';'.join(sorted(keys)) for keys in sides)
 
+def basketball_espn_alias_rows(rows,tables,stamp):
+ # Only retained official ESPN aliases tied to native team IDs; no fuzzy learning.
+ out=[];cache={}
+ for row in rows:
+  scope={"NCAA Men's Basketball":('ncaab','mens-college-basketball','men'),"NCAA Women's Basketball":('wncaab','womens-college-basketball','women')}.get(row.get('competition'))
+  start=instant(row.get('start'))
+  if not scope or not start or row.get('provider')!='ESPN' or not str(row.get('id','')).startswith('espn-basketball-') or row.get('gender')!=scope[2] or row.get('sourceConflicts') or row.get('kickoffConfirmed') is False:
+   out.append(row);continue
+  day=start.astimezone(TZ).date();year=day.year+(day.month>=7);feed='basketball/'+scope[1];key=f'ESPN|{feed}|{year}'
+  url=f'https://site.api.espn.com/apis/v2/sports/{feed}/standings?season={year}&groups=50&limit=1000'
+  ids=[str(row.get(k)) for k in ('aId','bId')]
+  contexts=[c for c in row.get('sourceContexts',[]) if isinstance(c,dict) and c.get('provider')=='ESPN']
+  if len(contexts)!=1 or any(not re.fullmatch(r'[1-9][0-9]*',v) for v in ids) or ids[0]==ids[1]:
+   out.append(row);continue
+  c=contexts[0]
+  if c.get('tableKey')!=key or c.get('feed')!=feed or c.get('leagueSlug')!=scope[1] or c.get('leagueName')!=row['competition'] or c.get('seasonYear')!=year or c.get('teamIds')!=ids or c.get('tableEligible') is False:
+   out.append(row);continue
+  if key not in cache:
+   table=tables.get(key,{})
+   teams=defaultdict(list);owners=defaultdict(set);valid=True
+   if not isinstance(table,dict) or table.get('sport')!='basketball' or table.get('provider')!='ESPN' or table.get('source')!=url or table.get('gender')!=scope[2] or not isinstance(table.get('rows'),list):valid=False
+   if valid:
+    for r in table['rows']:
+     if not isinstance(r,dict):valid=False;break
+     tid=r.get('teamId');at=instant(r.get('checkedAt'));aliases=r.get('aliases')
+     if not isinstance(tid,str) or not re.fullmatch(r'[1-9][0-9]*',tid) or r.get('provider')!='ESPN' or r.get('source')!=url or r.get('seasonYear')!=year or r.get('gender')!=scope[2] or r.get('basis')!='latest_verified_table' or not at or not 0<=(stamp-at).total_seconds()<=7*86400 or not isinstance(aliases,list) or not isinstance(r.get('name'),str):valid=False;break
+     names={textkey(v) for v in [r['name'],*aliases] if isinstance(v,str) and textkey(v)}
+     teams[tid].append((textkey(r['name']),names))
+     for n in names:owners[n].add(tid)
+   cache[key]=(teams,owners) if valid else None
+  if cache[key] is None:out.append(row);continue
+  teams,owners=cache[key];sides=[]
+  for tid,name in zip(ids,(row.get('a'),row.get('b'))):
+   observations=teams.get(tid,[])
+   if not observations or any(n!=textkey(name) for n,_ in observations):break
+   aliases=set.intersection(*(ns for _,ns in observations))
+   sides.append(sorted(n for n in aliases if owners[n]=={tid}))
+  if len(sides)==2 and all(sides):out.append({**row,'_basketballEspnAliases':{scope[0]:sides}})
+  else:out.append(row)
+ return out
+
 def mapping_index(rows,sport):
  out=defaultdict(list)
  for r in rows:
@@ -1053,6 +1094,14 @@ def mapping_index(rows,sport):
   for league in league_keys(r,sport):
    a,b=(team_key(r.get(k),sport,league) for k in ('a','b'))
    if a and b and a!=b:out[(league,tuple(sorted((a,b))))].append(r)
+   if sport=='basketball':
+    sides=r.get('_basketballEspnAliases',{}).get(league)
+    if sides:
+     for x in sides[0]:
+      for y in sides[1]:
+       if x!=y:
+        bucket=out[(league,tuple(sorted((x,y))))]
+        if not any(v is r for v in bucket):bucket.append(r)
    full=r.get('_tennisFullDoubles') if sport=='tennis' else None
    if sport=='badminton' and badminton_category(r) in ('MD','WD','XD'):full=badminton_full_doubles_keys(r.get('a'),r.get('b'))
    if full:out[(league,tuple(sorted(full)))].append(r)
@@ -1152,6 +1201,12 @@ def smart_bind(m,index,sport):
  if delta>=60:return None
  ak=team_key(r['a'],sport,league);bk=team_key(r['b'],sport,league)
  if (h,a) not in ((ak,bk),(bk,ak)):
+  if sport=='basketball':
+   sides=r.get('_basketballEspnAliases',{}).get(league)
+   if sides and not r.get('sourceConflicts') and not m.get('sourceConflicts') and r.get('kickoffConfirmed') is not False and m.get('kickoffConfirmed') is not False:
+    direct=h in sides[0] and a in sides[1];reverse=h in sides[1] and a in sides[0]
+    if direct!=reverse:return {**r,'_movioddsReversed':reverse,'_movioddsMappingMode':'verified_espn_team_alias'}
+   return None
   bound=r.get('_tennisFullDoubles')
   if sport=='badminton':bound=badminton_full_doubles_keys(r.get('a'),r.get('b')) if badminton_category(r)==badminton_category(m,source=True) else None
   if not full or not bound or full not in (tuple(bound),tuple(reversed(bound))):return None
@@ -2312,6 +2367,11 @@ def import_board(payload,sport,stamp,dist=D):
  if sport=='football':
   excluded=[{'sourceMatchId':str(m.get('id','')),**source_signature(m)} for m in source_matches if isinstance(m,dict) and simulated_football(m.get('league'))]
   source_matches=[m for m in source_matches if not isinstance(m,dict) or not simulated_football(m.get('league'))]
+ if sport=='basketball' and dist==D:
+  try:
+   context=read(ROOT/'data'/'sports-context.json.gz',{})
+   if isinstance(context,dict) and isinstance(context.get('tables'),dict):all_rows=basketball_espn_alias_rows(all_rows,context['tables'],stamp)
+  except (OSError,EOFError,ValueError,TypeError,KeyError,AttributeError):pass
  valid,links,link_errors=resolve_board(source_matches,all_rows,sport,approvals)
  # A damaged local date is not evidence that a source fixture is missing.
  # Withhold new links and overlays on affected adjacent dates, where an
