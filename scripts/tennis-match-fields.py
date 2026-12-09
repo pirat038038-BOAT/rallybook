@@ -2202,6 +2202,19 @@ def restore_missing_daily_archive(path,candidate):
     return 'restored_missing_gzip'
 
 
+def historical_recovery_offset(today,stamp,daily):
+    """Rotate one existing historical day within the previous 30 days, no network."""
+    if stamp.tzinfo is None:return None
+    # An hourly rotation makes the work bounded and repeatable within one run.
+    slot=int(stamp.timestamp()//3600)
+    offsets=list(range(-30,-2))
+    pivot=slot%len(offsets)
+    for offset in offsets[pivot:]+offsets[:pivot]:
+        day=(today+dt.timedelta(days=offset)).isoformat()
+        if (daily/'dates'/(day+'.json.gz')).is_file():return offset
+    return None
+
+
 def update(today, cache, daily=DAILY):
     catalogue_path=ROOT/'data/moviodds-mapping/tennis.json'
     try:
@@ -2219,7 +2232,9 @@ def update(today, cache, daily=DAILY):
     reviewed=json.loads((ROOT/'scripts/reviewed-tennis-catalogue-metadata.json').read_bytes())
     ranking_cache={}
     archive_health=[]
-    for offset in range(-2,4):
+    historical=historical_recovery_offset(today,dt.datetime.now(TZ),daily)
+    offsets=list(range(-2,4))+([historical] if historical is not None else [])
+    for offset in offsets:
         day=(today+dt.timedelta(days=offset)).isoformat()
         path=daily/'dates'/(day+'.json.gz')
         doc,state=read_daily_recovery_archive(path,day)
@@ -2244,8 +2259,9 @@ def update(today, cache, daily=DAILY):
         before_columns=daily_column_coverage(doc,include_eligible_ids=True)
         counts=recover(doc,cache)
         ranking_names=ranking_profile_names(daily/'rankings',day,today,ranking_cache)
-        counts['catalogueTitles']=apply_catalogue(doc,catalogue,profile_catalog,ranking_names)
-        counts['utrLocations']=apply_utr_locations(doc,catalogue,profile_catalog,ranking_names)
+        # Never rebind old fixtures against a current provider board.
+        counts['catalogueTitles']=0 if offset<-2 else apply_catalogue(doc,catalogue,profile_catalog,ranking_names)
+        counts['utrLocations']=0 if offset<-2 else apply_utr_locations(doc,catalogue,profile_catalog,ranking_names)
         counts['reviewedMetadata']=apply_reviewed_metadata(doc,reviewed)
         # Revalidate draw evidence before assigning same-week ranks. Newly
         # resolved classifications become eligible in this run, not next hour.
@@ -2302,11 +2318,13 @@ def update(today, cache, daily=DAILY):
                                             'basis':'Source catalogue batch, not daily fixture coverage; candidates are not confirmed matches.'}
             report['catalogueDrawAudit']={'byDraw':catalogue_draw_audit(catalogue),'conflictingSourceIds':sorted(catalogue_conflicting_ids(catalogue)),'checkedAt':catalogue.get('checkedAt'),'basis':'Explicit MD/WD/XD source labels, not total worldwide draws.'}
             save(daily/'tennis-match-quality.json',report)
-        archive_health.append({'date':day,'state':'processed','snapshotUpdatedAt':doc.get('updatedAt'),**({'fallback':fallback} if fallback else {})})
+        archive_health.append({'date':day,'state':'processed','snapshotUpdatedAt':doc.get('updatedAt'),'lane':'historical_local' if offset<-2 else 'daily',**({'fallback':fallback} if fallback else {})})
         print('Tennis match detail fields',day,dict(counts),flush=True)
     states=collections.Counter(item['state'] for item in archive_health)
     save(daily/'tennis-recovery-health.json',{'generatedAt':dt.datetime.now(TZ).isoformat(),
         'date':today.isoformat(),'days':archive_health,'byState':dict(states),
+        'historicalLocalDate':(today+dt.timedelta(days=historical)).isoformat() if historical is not None else None,
+        'historicalLocalBudget':1,
         'degraded':any(item['state'] not in ('processed','missing') or (item['date']==today.isoformat() and item['state']!='processed') for item in archive_health),
         'basis':'Local archive validation/enrichment only. A missing gzip may be restored from a same-snapshot mirror matching retained quality and fixture evidence; unreadable archives are preserved. Missing dates are not provider outages. Processed is not proof of a fresh source update.'})
 
