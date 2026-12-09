@@ -17,7 +17,12 @@ def complete_existing(row,sport,now):
     if not t or t>now or R['historical'](q) or not R['observation_is_current'](q) or R['quote_stage'](q)=='inplay' or q.get('market')!='match_winner' or q.get('identityVerified') is False or len(s)!=2 or not all(isinstance(x,dict) and valid_price(x.get('price')) for x in s):return None
     name=R['named_book'](s[0])
     if not name or R['named_book'](s[1])!=name or q.get('sameBookmaker') is False:return None
-    if sport=='football' and (not valid_price(q.get('draw')) or R['named_book']({'bookmaker':q.get('drawBookmaker')})!=name):return None
+    if sport=='football':
+        if not valid_price(q.get('draw')) or R['named_book']({'bookmaker':q.get('drawBookmaker')})!=name or R['conflicting_phase'](q) or q.get('conflict') or [x['price'] for x in s]!=row.get('prices'):return None
+        kick=R['instant'](row.get('start'))
+        if not kick or t>=kick or q.get('period') not in (None,'','match'):return None
+        binding=q.get('rowBinding')
+        if binding is not None and (not isinstance(binding,dict) or any(binding.get(k)!=row.get(k) for k in ('id','aId','bId','start'))):return None
     return t
 FOOTBALL_MARKETS = {
     'doubleChance': ('doubleChanceQuote', ('1X', '12', 'X2')),
@@ -171,6 +176,14 @@ def bridge(doc,archive,sport,day,now):
         t=R['instant'](q.get('checkedAt'));book=R['named_book'](q);source=q.get('source')
         if not t or not 0<=(now-t).total_seconds()<=3600 or not book or not isinstance(source,str) or not source.startswith('https://') or R['historical'](q) or not R['observation_is_current'](q) or R['quote_stage'](q)=='inplay' or q.get('identityVerified') is False:continue
         if q.get('observationBasis') not in ('market_polled_at','provider_snapshot_update'):continue
+        if sport=='football':
+            # Full-time archive records from the approved adapters have
+            # explicit period and basis; legacy 1X2 may omit stage.
+            if (source,q.get('observationBasis'))!=FOOTBALL_QUOTE_SOURCES[q['provider']] or not R['valid_id'](q.get('sourceMatchId')) or q.get('phase')!='source_display' or R['conflicting_phase'](q) or q.get('stage') not in (None,'','prematch') or row.get('kickoffConfirmed') is False or row.get('supplemental'):
+                continue
+            if q['provider']=='API-Football' and not str(q.get('sourceMatchId')).isdecimal():continue
+            kick=R['instant'](row['start'])
+            if not kick or t>=kick:continue
         if q['provider'] in ('API-Basketball','API-Volleyball'):
             # Only the existing, opt-in, publication-approved archive adapter.
             if source!='https://api-sports.io/sports/'+sport or q.get('observationBasis')!='provider_snapshot_update' or not R['valid_id'](q.get('sourceMatchId')):continue
@@ -186,7 +199,7 @@ def bridge(doc,archive,sport,day,now):
         info={'market':'match_winner','sides':[{'price':one[k]['price'],'bookmaker':one[k]['bookmaker']} for k in ('A','B')],'sameBookmaker':True,'provider':provider,'source':source,'checkedAt':t.isoformat(),'phase':phase or 'source_display','observationBasis':basis,'dailyArchiveBridge':True}
         if stage:info['stage']=stage
         if source_id is not None:info['sourceMatchId']=source_id
-        if sport=='football':info.update(draw=one['X']['price'],drawBookmaker=one['X']['bookmaker'])
+        if sport=='football':info.update(draw=one['X']['price'],drawBookmaker=one['X']['bookmaker'],stage='prematch',period='match',identityVerified=True)
         best[mid]=((t,provider,book,source),info)
     result['candidateMatches']=len(best)
     for mid,(order,info) in best.items():
