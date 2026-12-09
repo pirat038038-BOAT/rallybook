@@ -102,6 +102,19 @@ assert recover({**row,'gender':'women'},cache,[None,None])==[None,None]
 assert recover({**row,'competition':'Friendly'},cache,[None,None])==[None,None]
 assert recover({**row,'sourceConflicts':[{}]},cache,[None,None])==[None,None]
 assert recover({**row,'provider':'ESPN'},cache,[None,None])==[None,None]
+# Native ESPN fixture aliases may restore one side only with the exact
+# ordered official context and unique alias owner, not a foreign team ID.
+native={**row,'id':'espn-basketball-123','provider':'ESPN','a':'Alpha','b':'Unknown Club','aId':'101','bId':'102','sourceContexts':[{'provider':'ESPN','tableKey':key,'feed':'basketball/nba','leagueSlug':'nba','seasonYear':2027,'leagueName':'NBA','teamIds':['101','102']}]}
+assert recover(native,cache,[None,None])==[a,None]
+for patch in ({'provider':'Scores24'},{'id':'scores24-basketball-123'},{'aId':'999'},{'sourceContexts':[]},{'sourceConflicts':True}):
+ assert recover({**native,**patch},cache,[None,None])==[None,None],patch
+for patch in ({'teamIds':['102','101']},{'seasonYear':2026},{'tableEligible':False},{'feed':'basketball/wnba'},{'leagueSlug':'wnba'},{'leagueName':'WNBA'}):
+ assert recover({**native,'sourceContexts':[{**native['sourceContexts'][0],**patch}]},cache,[None,None])==[None,None],patch
+assert recover(native,{'tables':{key:{**table,'rows':[a,{**b,'aliases':['Alpha']}]}}},[None,None])==[None,None]
+assert recover(native,{'tables':{key:{**table,'rows':[a,{**a,'rank':8},b]}}},[None,None])==[None,None]
+assert recover(native,cache,[None,a])==[None,a]
+print('PASS basketball native ESPN single-side alias recovery and strict identity, season and ambiguity gates')
+
 assert recover(row,{'tables':{key:{**table,'rows':[a,{**a,'rank':4}]}}},[None,None])==[None,None]
 assert recover(row,cache,[None,a])==[None,a]
 assert recover(row,cache,[b,None])==[b,None]

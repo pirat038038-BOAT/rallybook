@@ -425,7 +425,18 @@ def basketball_single_team_standing(row,state,ranks):
  proposed=list(ranks);source_rows=table.get('rows',[])
  for i,name in enumerate(names):
   old=proposed[i]
-  matches=[s for s in source_rows if full_name(s.get('name'))==name]
+  matches=[s for s in source_rows if isinstance(s,dict) and full_name(s.get('name'))==name]
+  if not matches and row.get('provider')=='ESPN':
+   # A short display name can be recovered from the same native ESPN team
+   # ID only when the event's ordered context proves the exact season/feed.
+   # Never use this path for a cross-provider name-only join.
+   contexts=[c for c in row.get('sourceContexts',[]) if isinstance(c,dict) and c.get('provider')=='ESPN' and c.get('tableKey')==key and c.get('feed')==feed and c.get('leagueSlug')==scope[0] and c.get('seasonYear')==year and c.get('teamIds')==[str(v) for v in ids] and c.get('tableEligible') is not False and league(c.get('leagueName'))==league(row.get('competition'))]
+   if len(contexts)==1 and str(row.get('id','')).startswith('espn-basketball-') and all(re.fullmatch(r'[1-9][0-9]*',str(v)) for v in ids):
+    native=[v for v in source_rows if isinstance(v,dict) and v.get('teamId')==str(ids[i])]
+    owners={v.get('teamId') for v in source_rows if isinstance(v,dict) and (full_name(v.get('name'))==name or any(full_name(n)==name for n in (v.get('aliases') if isinstance(v.get('aliases'),list) else [])))}
+    if owners=={str(ids[i])} and native and all(any(full_name(n)==name for n in (v.get('aliases') if isinstance(v.get('aliases'),list) else [])) for v in native):
+     verified=basketball_unique_standing(native)
+     if verified:matches=[verified]
   if len(matches)!=1:continue
   s=matches[0];tid=s.get('teamId');rank=s.get('rank')
   if not isinstance(tid,str) or not tid.isdigit() or int(tid)<=0:continue
