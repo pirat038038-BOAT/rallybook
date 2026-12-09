@@ -128,6 +128,16 @@ def read(path):
     with gzip.open(path,'rb') as f:raw=f.read(32_000_001)
     if len(raw)>32_000_000:raise ValueError('archive_size_limit')
     return json.loads(raw)
+def stored_report(directory,now,days=7):
+    if not isinstance(now,dt.datetime) or now.utcoffset() is None or type(days) is not int or not 2<=days<=14:raise ValueError('invalid_review_scope')
+    today=now.astimezone(BKK).date()
+    dates=[(today-dt.timedelta(days=i)).isoformat() for i in range(days)]
+    try:
+        result=audit({d:read(directory/(d+'.json.gz')) for d in dates})
+    except (OSError,ValueError,TypeError,KeyError,OverflowError):
+        return dict(schema=1,status='archive_unavailable_or_invalid',checkedAt=now.isoformat(),asOf=today.isoformat(),requestedDays=days,requestsAttempted=0,automaticCorrections=0)
+    return dict(result,schema=1,status='observed' if result['observedDays']==days else 'partial_archive',checkedAt=now.isoformat(),asOf=today.isoformat())
+
 def self_test():
     d1,d2='2026-12-08','2026-12-09'
     def row(day,mid='scores24-badminton-123',**kw):
@@ -179,6 +189,17 @@ def self_test():
     assert cancellation_case(first,dict(terminal,aId='other'))=={'identity_unconfirmed':1}
     assert cancellation_case(first,dict(terminal,start=first['start']))=={'kickoff_unconfirmed':1}
     assert cancellation_case(first,dict(terminal,sourceConflicts=[{}]))=={'existing_conflict':1}
+    with tempfile.TemporaryDirectory() as td:
+        directory=pathlib.Path(td);now=dt.datetime(2026,12,9,12,tzinfo=BKK)
+        (directory/(d1+'.json.gz')).write_bytes(gzip.compress(json.dumps(boards[d1]).encode()))
+        report=stored_report(directory,now,2)
+        assert report['status']=='partial_archive' and report['observedDays']==1 and report['missingDates']==[d2]
+        (directory/(d2+'.json.gz')).write_bytes(gzip.compress(json.dumps(boards[d2]).encode()))
+        report=stored_report(directory,now,2)
+        assert report['status']=='observed' and report['crossDateSourceIdGroups']==2
+        (directory/(d2+'.json.gz')).write_bytes(b'broken')
+        report=stored_report(directory,now,2)
+        assert report['status']=='archive_unavailable_or_invalid' and 'storedRows' not in report
     print('PASS: cross-date primary and alias ID audit, no deletion, no raw IDs, no network')
 def main():
     p=argparse.ArgumentParser()
