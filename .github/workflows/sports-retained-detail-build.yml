@@ -4,6 +4,7 @@ on:
     paths:
       - 'scripts/build-sports-details.py'
       - 'scripts/badminton-history-retention.py'
+      - 'scripts/badminton-targeted-history-probe.py'
       - 'scripts/team-match-form.py'
       - 'scripts/football-published-standings.py'
       - 'scripts/refresh-football-summaries.py'
@@ -24,4 +25,5 @@ jobs:
           python-version: '3.11'
       - run: pip install lxml
       - run: python scripts/badminton-history-retention.py
+      - run: python scripts/badminton-targeted-history-probe.py --self-test
       - run: python scripts/check-retained-detail-build.py
