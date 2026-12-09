@@ -2207,16 +2207,25 @@ def supplemental_price(row,records,sport):
   if r.get('market')!=market or r.get('period')!='match' or r.get('phase')!='source_display':continue
   sel={'1':'A','2':'B'}.get(r['selection'],r['selection'])
   key=(r['checkedAt'],r['bookmaker'],r.get('unit'),str(r.get('line') or ''))
+  if sport=='basketball':
+   # Do not combine market polling with mere price-change timestamps,
+   # different source events, or an unverified source identity.
+   basis=r.get('observationBasis');source_id=r.get('sourceMatchId');source=r.get('source')
+   if basis not in ('market_polled_at','last_price_change') or not isinstance(source_id,str) or not source_id or source_id!=str(row.get('sourceMatchId')) or source!=row.get('source') or r.get('matchId')!=row.get('id') or r.get('provider')!='MoviOdds' or r.get('identityVerified') is False or r.get('a')!=row.get('a') or r.get('b')!=row.get('b'):continue
+   if r.get('unit')!='winner' or r.get('line') not in (None,'') or sel not in ('A','B') or not instant(r.get('checkedAt')) or not number(r.get('price')) or not 1<number(r['price'])<100000 or not isinstance(r.get('bookmaker'),str) or r['bookmaker'].strip().casefold()!='bet365':continue
+   key+=(basis,source_id,source)
   prev=groups[key].get(sel)
   if sel in groups[key] and (not prev or prev['price']!=r['price']):groups[key][sel]=None
   else:groups[key][sel]=r
  required={'A','B','X'} if sport=='football' else {'A','B'}
  choices=[(key,qs) for key,qs in groups.items() if all(qs.get(sel) for sel in required)]
  if not choices:return
- key,qs=max(choices,key=lambda x:x[0][0]);a,b=qs['A'],qs['B']
+ key,qs=max(choices,key=lambda x:(x[0][4]=='market_polled_at',instant(x[0][0])) if sport=='basketball' else x[0][0]);a,b=qs['A'],qs['B']
  price=dict(market='match_winner',provider='MoviOdds',source=row['source'],checkedAt=key[0],
   quotedAt=a.get('quotedAt') if a.get('quotedAt')==b.get('quotedAt') else None,
   phase='source_display',sameBookmaker=True,sides=[{'price':a['price'],'bookmaker':a['bookmaker']},{'price':b['price'],'bookmaker':b['bookmaker']}])
+ if sport=='basketball':
+  price.update(observationBasis=key[4],sourceMatchId=key[5])
  if sport=='football':price.update(draw=qs['X']['price'],drawBookmaker=qs['X']['bookmaker'])
  row['prices']=[a['price'],b['price']];row['priceInfo']=price;row['priceQuotes']=[price]
 def bridge_supplemental_history(records,source_id,supplemental_mid,row,football_source=None):
