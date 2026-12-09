@@ -6,7 +6,51 @@
     "discipline": "singles",
     "rank": 1,
     "date": "2022-02-28",
-    "source": "https://www.atptour.com/en/news/medvedev-number-one-profile",
+    "source": "https://www.atptour.com/en/news/medvedev-on-this-day-no-1-club",
+    "reviewedAt": "2026-12-09",
+    "basis": "explicit ATP career high and first attainment"
+  },
+  {
+    "name": "Taylor Fritz",
+    "explorerUrl": "https://www.tennisexplorer.com/player/fritz-f1aa7/",
+    "birthDate": "1997-10-28",
+    "discipline": "singles",
+    "rank": 4,
+    "date": "2024-11-18",
+    "source": "https://www.atptour.com/en/players/taylor-harry-fritz/fb98/overview",
+    "reviewedAt": "2026-12-09",
+    "basis": "explicit ATP career high and first attainment"
+  },
+  {
+    "name": "Casper Ruud",
+    "explorerUrl": "https://www.tennisexplorer.com/player/ruud-dfb38/",
+    "birthDate": "1998-12-22",
+    "discipline": "singles",
+    "rank": 2,
+    "date": "2022-09-12",
+    "source": "https://www.atptour.com/en/players/casper-/rh16/overview",
+    "reviewedAt": "2026-12-09",
+    "basis": "explicit ATP career high and first attainment"
+  },
+  {
+    "name": "Andrey Rublev",
+    "explorerUrl": "https://www.tennisexplorer.com/player/rublev/",
+    "birthDate": "1997-10-20",
+    "discipline": "singles",
+    "rank": 5,
+    "date": "2021-09-13",
+    "source": "https://www.atptour.com/en/players/dewiki/RE44/overview",
+    "reviewedAt": "2026-12-09",
+    "basis": "explicit ATP career high and first attainment"
+  },
+  {
+    "name": "Alexander Zverev",
+    "explorerUrl": "https://www.tennisexplorer.com/player/zverev-6f768/",
+    "birthDate": "1997-04-20",
+    "discipline": "singles",
+    "rank": 2,
+    "date": "2022-06-13",
+    "source": "https://www.atptour.com/en/players/alexanderzverev/z355/overview",
     "reviewedAt": "2026-12-09",
     "basis": "explicit ATP career high and first attainment"
   }
