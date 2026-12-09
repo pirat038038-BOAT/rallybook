@@ -1328,6 +1328,31 @@ class SourceBoard(unittest.TestCase):
     self.assertIsNone(choose(d,DAY,local.replace(hour=hour)))
    self.assertEqual(set(record({'2026-10-31':local.isoformat()},'2026-11-01',local)),{'2026-11-01'})
    self.assertEqual(B['reserved_calendar_date'](d,DAY,local.replace(hour=3)),'2026-11-30')
+ def test_spare_history_discovery_priority(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp)/'dist';local=dt.datetime.fromisoformat(DAY+'T05:00:00+07:00')
+   choose=B['spare_history_date'];save=B['M']['save']
+   large='2026-11-28';small='2026-11-27'
+   def seed(day,n):
+    rows=[{'id':f'betapilive-basketball-{i+1}','provider':'Betapilive','source':f'https://stats.betapilive.com/basketball/{i+1}','date':day,'start':day+'T10:00:00+07:00','checkedAt':day+'T13:00:00+07:00','a':'Alpha','b':'Beta','competition':'League','status':'completed','score':['80','60'],'winner':1,'periodScores':[[],[]]} for i in range(n)]
+    save(d/'sports-daily'/'basketball'/(day+'.json.gz'),{'sport':'basketball','date':day,'matches':rows})
+   seed(large,3);seed(small,1);seed('2026-11-20',10)
+   before={p:p.read_bytes() for p in d.rglob('*.gz')}
+   self.assertEqual(choose(d,DAY,local),large)
+   self.assertEqual(choose(d,DAY,local,{large:local.isoformat()}),small)
+   self.assertEqual(choose(d,DAY,local,{large:(local-dt.timedelta(hours=7)).isoformat()}),small)
+   self.assertEqual(choose(d,DAY,local,blocked={large}),small)
+   self.assertEqual(choose(d,DAY,local,blocked={large,small}),'2026-11-24')
+   self.assertEqual(choose(d,DAY,local.replace(hour=13)),'2026-11-20')
+   self.assertIsNone(choose(d,large,local))
+   self.assertEqual({p:p.read_bytes() for p in d.rglob('*.gz')},before)
+   # A known lifecycle retry outranks discovery even with fewer gaps.
+   day='2026-11-29';start=day+'T10:00:00+07:00';stamp=day+'T08:00:00+07:00'
+   f={'id':'api-basketball-10','sourceMatchId':'10','canonicalId':'m1','date':day,'provider':'API-Basketball','source':B['G']['SOURCE'],'checkedAt':stamp,'start':start,'sourceStatus':'NS','status':'scheduled'}
+   c={'id':'m1','date':day,'start':start,'status':'completed','score':['80','60'],'winner':1}
+   save(d/'basketball-api'/(day+'.json.gz'),{'sport':'basketball','date':day,'provider':'API-Basketball','source':B['G']['SOURCE'],'sourceOnly':True,'checkedAt':stamp,'matches':[f]})
+   save(d/'sports-daily'/'basketball'/(day+'.json.gz'),{'sport':'basketball','date':day,'matches':[c]})
+   self.assertEqual(choose(d,DAY,local),day)
  def test_spare_history_evidence_priority(self):
   with tempfile.TemporaryDirectory() as tmp:
    d=pathlib.Path(tmp)/'dist';d.mkdir();local=dt.datetime.fromisoformat(DAY+'T05:00:00+07:00')
