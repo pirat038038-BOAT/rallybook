@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { runScheduledResearchBackup, BACKUP_CRON } from './backup.mjs';
+const event={cron:BACKUP_CRON,scheduledTime:Date.parse('2026-12-09T20:15:00Z')};
+const row={revision:7,payload:'{"name":"ข้อมูลทดสอบ"}',updated_at:'2026-12-09T11:00:00Z'};
+const normalize=s=>JSON.stringify(JSON.parse(s));
+test('private backup, real SHA-256, idempotent retry, corrupt readback',async()=>{
+ const objects=new Map();
+ const bucket={async put(k,v,opts){assert.equal(opts.onlyIf.etagDoesNotMatch,'*');if(objects.has(k))return null;objects.set(k,v);return {}},async get(k){return objects.has(k)?{size:Buffer.byteLength(objects.get(k)),text:async()=>objects.get(k)}:null}};
+ const env={RESEARCH_BACKUP_ENABLED:'1',RESEARCH_BACKUP_BUCKET:bucket,RESEARCH_DB:{prepare:()=>({first:async()=>row})}};
+ assert.equal((await runScheduledResearchBackup(event,{},normalize)).status,'DISABLED');
+ assert.equal((await runScheduledResearchBackup(event,env,normalize)).status,'CREATED_VERIFIED');
+ assert.equal((await runScheduledResearchBackup(event,env,normalize)).status,'EXISTING_VERIFIED');
+ const key='research-workspace/v1/2026-12-09/r7.json',doc=JSON.parse(objects.get(key));
+ assert.equal(doc.sha256,createHash('sha256').update(row.payload,'utf8').digest('hex'));
+ objects.set(key,JSON.stringify({...doc,workspace:{name:'tampered'}}));
+ await assert.rejects(runScheduledResearchBackup(event,env,normalize),/BACKUP_INTEGRITY_FAILED/);
+ assert.equal(objects.size,1);
+});
