@@ -928,9 +928,29 @@ def catalogue_batch_timestamp(catalogue):
     return ODDS['instant'](checked)
 
 
+def catalogue_time_only_conflict(doc,row,old,catalogue,profile_catalog=None,ranking_names=None):
+    """Recognize a stale kickoff observation, not a change of draw or identity."""
+    if old.get('localDate')!=doc['date'] or old.get('discipline')!=row[10] or old.get('participants') not in (row[3:5],row[3:5][::-1]):
+        return False
+    before=ODDS['instant'](old.get('kickoffUtc'))
+    if not before or before.astimezone(TZ).strftime('%Y-%m-%d %H:%M')!=doc['date']+' '+str(old.get('time')) or old.get('time')==row[1]:
+        return False
+    sid=old.get('sourceMatchId')
+    if not sid or sid in catalogue_conflicting_ids(catalogue):
+        return False
+    matches=[m for m in catalogue_fixture_rows(doc,profile_catalog,ranking_names) if m['id']==row[0]]
+    if len(matches)!=1:return False
+    pair=catalogue_pair_signature(matches[0]['a'],matches[0]['b'])
+    observations=[item for item in catalogue['sourceCatalog'] if item.get('sourceMatchId')==sid]
+    return bool(pair and observations and all(
+        item.get('league')==old.get('title') and ODDS['instant'](item.get('kickoffUtc'))==before
+        and catalogue_pair_signature(item.get('home'),item.get('away'))==pair
+        and item.get('matchId') in (None,row[0]) for item in observations))
+
+
 def rescheduled_catalogue_rebind(doc,row,proof,conflict):
     """Resolve a quarantined time change only with a newer exact same-edition link."""
-    if not isinstance(conflict,dict) or not isinstance(proof,dict):return False
+    if not isinstance(conflict,dict) or not isinstance(proof,dict) or conflict.get('reason')!='time_only':return False
     old=conflict.get('previous')
     if not isinstance(old,dict):return False
     prior=ODDS['instant'](old.get('checkedAt'));quarantined=ODDS['instant'](conflict.get('checkedAt'))
@@ -967,8 +987,9 @@ def apply_catalogue(doc, catalogue,profile_catalog=None,ranking_names=None):
             if previous is None or previous > checked:
                 continue
             if (proof and any(proof[k]!=old.get(k) for k in ('sourceMatchId','title','level','gender'))) or (not proof and old['sourceMatchId'] in observed_ids):
+                reason='time_only' if not proof and catalogue_time_only_conflict(doc,row,old,catalogue,profile_catalog,ranking_names) else 'identity_or_ambiguous'
                 row[16]['catalogueTournamentConflict']={'previous':row[16].pop('catalogueTournament'),
-                                                       'checkedAt':catalogue['checkedAt']}
+                                                       'checkedAt':catalogue['checkedAt'],'reason':reason}
                 changed+=1
                 continue
         conflict=row[16].get('catalogueTournamentConflict')
