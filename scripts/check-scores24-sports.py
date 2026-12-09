@@ -129,6 +129,22 @@ target={**copy.deepcopy(prior),'halfScores':[[45,41],[39,45]],'fieldEvidence':{}
 assert not F['retained_scores24_halves'](target,prior)
 assert target['halfScores']==[[45,41],[39,45]]
 print('PASS: retain original Scores24 half evidence across exact refreshes without overwriting conflicting values')
+# Recover a missing half value only from retained native regulation proof.
+native_restore=F['native_scores24_regulation_halves']
+now=F['instant']('2026-11-17T00:00:00+07:00')
+lost={**copy.deepcopy(prior),'halfScores':None}
+before=copy.deepcopy(lost)
+assert native_restore(lost,now)
+assert lost['halfScores']==prior['halfScores'] and lost['fieldEvidence']==before['fieldEvidence']
+assert not native_restore(lost,now)
+for change in ({'sourceConflicts':True},{'halfScoreConflict':True},{'periodScoreConflict':True},{'sourceContexts':[]},{'competition':'NCAA Men'},{'fieldEvidence':{}},{'halfScoreBasis':'reported_halves'},{'checkedAt':'2026-12-01T00:00:00Z'},{'score':['85','86']}):
+ candidate={**copy.deepcopy(before),**change}
+ old=copy.deepcopy(candidate)
+ assert not native_restore(candidate,now),change
+ assert candidate==old
+candidate=copy.deepcopy(before);candidate['fieldEvidence']['halfScores']['basis']='explicit_numbered_slots_and_final'
+assert not native_restore(candidate,now)
+print('PASS: exact native Scores24 retained regulation proof restores missing halves without a new request')
 
 
 # Same-source cached statuses must not regress a newer exact observation.
