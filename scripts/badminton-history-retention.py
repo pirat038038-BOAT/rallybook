@@ -130,6 +130,58 @@ def result_recovery_review(rows,valid_games,preview=None):
             'reasons':dict(sorted(reasons.items())),'candidateGameEvidence':dict(sorted(game_evidence.items())),
             'automaticCorrections':0,'publicationEnabled':False}
 
+def independent_kickoff_review(rows,valid_games,previews):
+    """Review existing independent-source final observations; never select a corrected time."""
+    providers={'Scores24','Betapilive','AiScore','SportsAPI','Badminton API','BWF import'}
+    tz=dt.timezone(dt.timedelta(hours=7))
+    def binding(r):
+        keys=('a','b','competition','gender','discipline')
+        if any(not isinstance(r.get(k),str) or not r[k].strip() for k in keys):return None
+        if r['a']==r['b'] or (r['gender'],r['discipline']) not in {('men','singles'),('women','singles'),('men','doubles'),('women','doubles'),('mixed','doubles')}:return None
+        return tuple(r[k] for k in keys)
+    def series(r):
+        if final_score(r) is None or not valid_games(r):return None
+        return tuple(tuple(map(int,s)) for s in r['periodScores'])
+    def admissible(r):
+        t=stamp(r.get('start'));checked=stamp(r.get('checkedAt'))
+        return (r.get('provider') in providers and isinstance(r.get('id'),str) and bool(r['id']) and
+                isinstance(r.get('source'),str) and r['source'].startswith('https://') and
+                not any(r.get(k) for k in ('sourceConflicts','supplemental','periodScoreConflict')) and
+                t is not None and checked is not None and checked>=t and t.astimezone(tz).date().isoformat()==r.get('date'))
+    by_id=collections.defaultdict(list);index=collections.defaultdict(list)
+    for r in rows:
+        by_id[r['id']].append(r)
+        key=binding(r)
+        if key and admissible(r) and series(r) is not None:index[(r['date'],key)].append(r)
+    reasons=collections.Counter();source_counts=collections.Counter()
+    for mid,preview in previews.items():
+        batch=by_id[mid];first=batch[0];key=binding(first)
+        if key is None or first.get('provider') not in providers:
+            reasons['target_binding_unconfirmed']+=1;continue
+        target_starts={stamp(r.get('start')) for r in batch}
+        if None in target_starts or len(target_starts)<2:
+            reasons['target_kickoff_unconfirmed']+=1;continue
+        target_result=(tuple(preview['score']),preview['winner'])
+        target_games=tuple(tuple(s) for s in preview['periodScores'])
+        candidates=[r for r in index.get((preview['date'],key),[]) if r['provider']!=first['provider'] and r['source']!=first.get('source') and r['id']!=mid]
+        if not candidates:
+            reasons['no_independent_exact_candidate']+=1;continue
+        # Exclude independent IDs with conflicting observations anywhere in the input.
+        if any(conflict_fields(by_id[r['id']]) or any(x.get('sourceConflicts') or x.get('periodScoreConflict') or x.get('supplemental') or x.get('status')!='completed' or final_score(x)!=target_result or series(x)!=target_games for x in by_id[r['id']]) for r in candidates):
+            reasons['independent_observations_conflict']+=1;continue
+        if any(final_score(r)!=target_result or series(r)!=target_games for r in candidates):
+            reasons['independent_result_conflict']+=1;continue
+        instants={stamp(r['start']) for r in candidates}
+        if len(instants)!=1:
+            reasons['independent_kickoffs_conflict']+=1;continue
+        if not instants<=target_starts:
+            reasons['independent_kickoff_not_observed_in_target']+=1;continue
+        reasons['independent_exact_kickoff_candidate']+=1
+        for provider in {r['provider'] for r in candidates}:source_counts[provider]+=1
+    return {'scope':'retained_same_day_independent_source_review_only','eligibleTargets':len(previews),
+            'reasons':dict(sorted(reasons.items())),'candidateProviderCounts':dict(sorted(source_counts.items())),
+            'automaticCorrections':0,'confirmedResultsAdded':0,'requestsAttempted':0}
+
 def select(rows):
     """Return one existing representative and review reason per ID.
 
@@ -230,5 +282,16 @@ def self_test():
         isolated={}
         result_recovery_review([full,other],check,isolated)
         assert not isolated
+    ext=dict(full,id='external',provider='AiScore',source='https://example.invalid/independent')
+    def independent(*others):
+        return independent_kickoff_review([full,later_full,*others],check,preview)
+    assert independent()['reasons']=={'no_independent_exact_candidate':1}
+    assert independent(ext)['reasons']=={'independent_exact_kickoff_candidate':1}
+    assert independent(ext)['candidateProviderCounts']=={'AiScore':1}
+    assert independent(dict(ext,start='2026-12-08T10:30:00+07:00'))['reasons']=={'independent_kickoff_not_observed_in_target':1}
+    assert independent(dict(ext,b='Other'))['reasons']=={'no_independent_exact_candidate':1}
+    assert independent(ext,dict(ext,status='scheduled'))['reasons']=={'independent_observations_conflict':1}
+    assert independent(ext,dict(ext,id='another',start=later_full['start']))['reasons']=={'independent_kickoffs_conflict':1}
+    assert independent(ext)['confirmedResultsAdded']==0
     print('PASS: same-ID final retention, cross-date quarantine, contradictory finals, no archive mutation')
 if __name__=='__main__':self_test()
