@@ -28,10 +28,15 @@ jobs:
           now=dt.datetime.fromisoformat(report['generatedAt'])
           fn=module['recover']; env=fn.__globals__; reviewed=env['reviewed_india_gender']
           results=[]
+          india_candidates=[]
           for day in sorted(report['dates']):
               path=root/'dist/sports-daily/volleyball'/(day+'.json.gz')
               if not path.exists():continue
               doc=json.loads(gzip.decompress(path.read_bytes()))
+              for row in doc['matches']:
+                  if row.get('country')=='India' and row.get('competition')=='Indian Championship. Prime league' and module['missing'](row.get('gender')):
+                      start=module['timestamp'](row.get('start'))
+                      india_candidates.append({'date':day,'provider':row.get('provider'),'countryBasis':row.get('countryBasis'),'discipline':row.get('discipline'),'teamA':row.get('a'),'teamB':row.get('b'),'status':row.get('status'),'timeValid':row.get('timeValid'),'kickoffConfirmed':row.get('kickoffConfirmed'),'conflicting':bool(row.get('sourceConflicts')),'sourcePrefixValid':str(row.get('source','')).startswith('https://stats.betapilive.com/volleyball/match/'),'reviewedScopeMatches':bool(start and reviewed(row,start))})
               old=copy.deepcopy(doc);new=copy.deepcopy(doc)
               env['reviewed_india_gender']=lambda row,start:None
               fn(old,now)
@@ -42,6 +47,7 @@ jobs:
               assert all(module['missing'](a.get('gender')) or a['gender']==r.get('gender') for a,r in zip(old['matches'],new['matches']))
               results.append({'date':day,'matches':len(doc['matches']),'additionalGender':len(added)})
           print('VOLLEYBALL_INDIA_GENDER_PREVIEW '+json.dumps(results))
+          print('VOLLEYBALL_INDIA_SCOPE_DIAGNOSTIC '+json.dumps(india_candidates[:50],ensure_ascii=False))
           PY
       - name: Actual daily competition gap preview
         run: |
