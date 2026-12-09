@@ -5,6 +5,24 @@ B=runpy.run_path(str(ROOT/'scripts/api-basketball-source-board.py'))
 G=runpy.run_path(str(ROOT/'scripts/check-api-basketball-games-recovery.py'))
 DAY=G['DAY'];STAMP=G['STAMP']
 class SourceBoard(unittest.TestCase):
+ def test_equivalent_previous_rank_evidence(self):
+  F=runpy.run_path(str(ROOT/'scripts/team-match-form.py'))
+  key='ESPN|basketball/nba|2027'
+  url='https://site.api.espn.com/apis/v2/sports/basketball/nba/standings?season=2027&groups=50&limit=1000'
+  a={'teamId':'1','name':'Alpha','provider':'ESPN','source':url,'seasonYear':2027,'gender':'men','basis':'latest_verified_table','scope':'East','checkedAt':'2026-12-01T00:00:00Z'}
+  b={**a,'teamId':'2','name':'Beta'}
+  row={'id':'espn-basketball-123','provider':'ESPN','date':'2026-12-02','competition':'NBA','gender':'men','a':'Alpha','b':'Beta','aId':'1','bId':'2','standings':[a,b]}
+  table={'source':url.replace('2027&','2026&'),'season':'2025-26','end':'2026-06-30','checkedAt':'2026-07-01T00:00:00Z','teams':{'1':[[2,'East'],[2,'East']],'2':[[4,'West']]}}
+  prior={key:table};before=copy.deepcopy(prior)
+  for fixture in (row,{**row,'standings':[],'sourceContexts':[{'tableKey':key,'teamIds':['1','2']}]}):
+   result=F['previous_ranks'](fixture,prior)
+   self.assertEqual([r['rank'] for r in result],[2,4])
+   self.assertEqual(F['previous_ranks']({**fixture,'sourceConflicts':True},prior),[None,None])
+   for bad in ([[2,'East'],[2,'West']],[[2,'East'],[3,'East']],[[0,'East']],[[True,'East']],[[2,'']]):
+    changed={key:{**table,'teams':{'1':bad,'2':[[4,'West']]}}}
+    result=F['previous_ranks'](fixture,changed)
+    self.assertIsNone(result[0]);self.assertEqual(result[1]['rank'],4)
+  self.assertEqual(prior,before)
  def test_canonical_standing_preview(self):
   S=runpy.run_path(str(ROOT/'scripts/api-basketball-standings.py'))
   with tempfile.TemporaryDirectory() as tmp:
