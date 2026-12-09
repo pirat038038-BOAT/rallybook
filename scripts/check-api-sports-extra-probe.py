@@ -659,6 +659,25 @@ with _patch.dict(cg,{'now':lambda:t,'fetch':catalogue_fetch}):
  assert catalogue_calls==[('basketball','/leagues',{})]
  assert not M['basketball_cooldown_catalogue'](blocked,{'requests':0},t.date().isoformat(),{**catalogue,'due':lambda d,stamp:False})
 assert M['CAP']==2 and M['PUBLIC_DAY_CAP']==48
+# The first failed /games call may leave one independently usable
+# reserved request. Only a verified parameter/date error can use it.
+failure={'date':today,'reason':M['GAMES_DATE_ERROR'],'until':(t+dt.timedelta(hours=3)).isoformat()}
+base_report={'mode':'approved_supplement','requests':1,'remaining':99,'targetDate':today,'gamesDateFailure':failure,'gamesResponseIssue':'provider_error_date','quotaChecks':[{'endpoint':'/games','limit':'free_100','remaining':'valid'}]}
+blocked={today:{**entry,'issue':'provider_error_date'}}
+catalogue_calls.clear()
+with _patch.dict(cg,{'now':lambda:t,'fetch':catalogue_fetch,'read_games_date_backoff':lambda stamp:blocked}):
+ import copy
+ for patch in ({'mode':'private_probe'},{'requests':2},{'remaining':10},{'remaining':None},{'quotaChecks':[]},{'gamesResponseIssue':'provider_error_server'},{'gamesDateFailure':None},{'targetDate':tomorrow}):
+  report={**copy.deepcopy(base_report),**patch}
+  assert not M['basketball_failed_games_catalogue'](report,t.date().isoformat(),catalogue,M['GAMES_DATE_ERROR']),patch
+ assert not M['basketball_failed_games_catalogue'](copy.deepcopy(base_report),t.date().isoformat(),catalogue,'provider_plan_restricted')
+ assert not M['basketball_failed_games_catalogue'](copy.deepcopy(base_report),t.date().isoformat(),{**catalogue,'due':lambda *a:False},M['GAMES_DATE_ERROR'])
+ assert not catalogue_calls
+ report=copy.deepcopy(base_report)
+ assert M['basketball_failed_games_catalogue'](report,t.date().isoformat(),catalogue,M['GAMES_DATE_ERROR'])
+ assert report['requests']==2 and report['status']=='league_catalogue_after_games_date_error'
+ assert catalogue_calls==[('basketball','/leagues',{})]
+ assert report['gamesDateFailure']==failure
 print('PASS basketball date-scoped invalid games backoff, alternate date selection, midnight expiry and quota isolation')
 
 # Distinguish the actual upstream failure shape without recording provider text,
