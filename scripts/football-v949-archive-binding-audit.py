@@ -44,7 +44,7 @@ def main():
     if board.get('sport')!='football' or board.get('date')!=day:raise ValueError('invalid board')
     # Catalog is optional: absence never authorizes a binding.
     catalog=[]
-    pth=ROOT/'dist/odds-history/moviodds-football-mapping.json'
+    pth=ROOT/'data/moviodds-mapping/football.json'
     if pth.exists():
         doc=json.loads(pth.read_text())
         if doc.get('sport')=='football' and isinstance(doc.get('sourceCatalog'),list):catalog=doc['sourceCatalog']
