@@ -669,6 +669,7 @@ def preview_canonical_standings(dist,board,doc,now,blocked_source_ids=()):
     ids=Counter(r['id'] for r in rows)
     canonical={r['id']:r for r in rows if ids[r['id']]==1}
     project=runpy.run_path(str(ROOT/'scripts/api-basketball-standings.py'))['project_fixture_standings']
+    standings_cache={}
     verified=runpy.run_path(str(ROOT/'scripts/sports-statistics.py'))['basketball_verified_record']
     for sid,f in by_id.items():
         if f.get('sourceStatus')!='NS' or f.get('status')!='scheduled' or F['instant'](f['start'])<=now:continue
@@ -679,7 +680,7 @@ def preview_canonical_standings(dist,board,doc,now,blocked_source_ids=()):
         row=canonical.get(bound['id'])
         if not row or row.get('date')!=day or row.get('status')!='scheduled' or row.get('sourceConflicts') or type(bound.get('_movioddsReversed')) is not bool or F['instant'](row.get('start'))!=F['instant'](f['start']) or f.get('canonicalId') not in (None,row['id']):counts['identity_review']+=1;continue
         counts['matchedScheduledRows']+=1
-        pair=project(dist,f,now)
+        pair=project(dist,f,now,standings_cache)
         if bound['_movioddsReversed']:pair=pair[::-1]
         old=row.get('standings') or [None,None]
         if not isinstance(old,list) or len(old)!=2:counts['invalid_canonical_standings']+=1;continue
@@ -931,8 +932,9 @@ def publish(dist,games,day,stamp):
     # Expose independent source standings, never canonical match-time ranks.
     standings=runpy.run_path(str(ROOT/'scripts/api-basketball-standings.py'))['project_fixture_standings']
     ranked=records=0
+    standings_cache={}
     for fixture in doc['matches']:
-        pair=standings(dist,fixture,stamp)
+        pair=standings(dist,fixture,stamp,standings_cache)
         if any(pair):fixture['sourceStandings']=pair
         ranked+=sum(bool(r and r.get('rank')) for r in pair)
         records+=sum(bool(r and r.get('winPct') is not None) for r in pair)
