@@ -441,3 +441,30 @@ actual_wta,wta_stats=E['wta_physical_evidence'](real_recovered,actual.get('playe
 assert wta_stats['profilesWithMeasurements']==len(actual_wta)
 assert wta_stats['matchedProfiles']>0
 print('TENNIS_WTA_PHYSICAL_EVIDENCE_AUDIT '+json.dumps(wta_stats,sort_keys=True),flush=True)
+
+# Wikidata CC0 physical measurements: exact profile join, explicit units and conflicts.
+WD=runpy.run_path(str(E['ROOT']/'scripts/refresh-wikidata-tennis-physical.py'))
+wdurl='https://www.tennisexplorer.com/player/example-wd/'
+wdp={'name':'Example Woman','birthDate':'1998-02-03','id':123}
+wdjobs=[(wdurl,wdp,'women')]
+query=WD['make_query'](wdjobs)
+assert 'wdt:P597' in query and 'wikibase:timePrecision 11' in query and 'Example Woman' in query
+def wdrow(kind,amount,unit,person='Q12345',pid='123'):
+ return {k:{'value':v} for k,v in {'url':wdurl,'person':'http://www.wikidata.org/entity/'+person,'id':pid,'kind':kind,'amount':str(amount),'unit':'http://www.wikidata.org/entity/'+unit}.items()}
+height=wdrow('heightCm',1.8,'Q11573')
+weight=wdrow('weightKg',70,'Q11570')
+parsed=WD['parse_results']([height,weight],wdjobs)
+assert parsed[wdurl]['fields']=={'heightCm':180.0,'weightKg':70.0}
+assert WD['parse_results']([wdrow('heightCm',180,'Q11570')],wdjobs)=={}
+assert WD['parse_results']([wdrow('heightCm',1.8,'Q11573',pid='999')],wdjobs)=={}
+assert WD['parse_results']([height,wdrow('heightCm',1.81,'Q11573')],wdjobs)=={}
+assert WD['parse_results']([height,wdrow('heightCm',1.8,'Q11573',person='Q99999')],wdjobs)=={}
+wc={wdurl:(wdp,'women')}
+matched=E['wikidata_measurements'](wc,{'records':parsed})
+assert matched[wdurl]['heightCm']['source']=='matched Wikidata CC0'
+assert E['wikidata_measurements']({wdurl:({**wdp,'birthDate':'1999-02-03'},'women')},{'records':parsed})=={}
+supp,stats=E['supplement_profile_fields'](wc,{},{},{},{},today,{},matched)
+assert supp[wdurl]['fields']['weightKg']['value']==70
+supp,stats=E['supplement_profile_fields'](wc,{},{},{},{},today,{wdurl:{'heightCm':{'value':181,'source':'verified WTA profile'}}},matched)
+assert stats['conflicts']['heightCm']==1 and 'heightCm' not in supp[wdurl]['fields']
+print('TENNIS_WIKIDATA_PHYSICAL_REGRESSION exact WTA ID, date, units, conflicting QIDs and source conflict passed',flush=True)
