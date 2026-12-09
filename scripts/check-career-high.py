@@ -527,3 +527,30 @@ cross=WD['parse_results']([cross1,cross2],crossjobs)
 assert len(cross)==2
 assert len(E['wikidata_measurements']({wdurl:(mp,'men'),wdurl2:(crosswomen,'women')},{'records':cross}))==2
 print('TENNIS_WIKIDATA_NATIVE_ID_REGRESSION duplicate IDs, cross-batch collisions, case normalization and independent tour namespaces passed',flush=True)
+
+# V87: recovered identities can enter the bounded Wikidata queue without a guessed WTA ID.
+queue_now=40*86400
+qurl='https://www.tennisexplorer.com/player/example-queue/'
+qplayer={'name':'Example Queue','rank':1000}
+qidentity={'source':qurl,'provider':'TennisExplorer','tour':'men','name':'Example Queue','birthDate':'1999-01-02'}
+qbase={qurl:(qplayer,None)}
+assert WD['select_jobs'](qbase,{},queue_now,today)==[]
+qresolved,_=E['recover_identities'](qbase,{qurl:qidentity},{})
+assert WD['select_jobs'](qresolved,{},queue_now,today)[0][0]==qurl
+assert WD['select_jobs']({qurl:(qresolved[qurl][0],'women')},{},queue_now,today)==[]
+qcomplete='https://www.tennisexplorer.com/player/example-complete/'
+qcompletep={'name':'Example Complete','birthDate':'1998-01-02','rank':1,'country':'US','hand':'right','heightCm':180,'weightKg':70}
+qboth={**qresolved,qcomplete:(qcompletep,'men')}
+assert [j[0] for j in WD['select_jobs'](qboth,{},queue_now,today)]==[qurl,qcomplete]
+assert [j[0] for j in WD['select_jobs'](qboth,{'attempts':{qurl:1}},queue_now,today)]==[qcomplete,qurl]
+assert [j[0] for j in WD['select_jobs'](qboth,{'attempts':{qurl:queue_now-3600}},queue_now,today)]==[qcomplete]
+duplicate='https://www.tennisexplorer.com/player/example-queue-copy/'
+assert WD['select_jobs']({**qresolved,duplicate:qresolved[qurl]}, {},queue_now,today)==[]
+large={}
+for tour in ('men','women'):
+ for i in range(25):
+  u=f'https://www.tennisexplorer.com/player/queue-{tour}-{i}/'
+  large[u]=({'name':f'Queue {tour} {i}','birthDate':'1999-01-02','rank':i+1,'id':1000+i},tour)
+qjobs=WD['select_jobs'](large,{},queue_now,today)
+assert len(qjobs)==30 and sum(j[2]=='women' for j in qjobs)==15
+print('TENNIS_WIKIDATA_QUEUE_REGRESSION verified recovered identities, gap priority, cooldown, fairness and batch limits passed',flush=True)
