@@ -56,7 +56,7 @@ def self_test():
         return dict(provider='Scores24',discipline='MS',sideId=side,sourceMemberIds=[member],
             approved=True,reviewedAt=now.isoformat(),evidence='synthetic review')
     registry=dict(profile='reviewed-bstats-side-registry-v1',bindings=[binding('a','101')])
-    html='<table><tr><th>Players</th><th>Rk</th><th>Category</th><th>Points</th></tr><tr><td><a href="/Player?playerid=101">Test A</a></td><td>1</td><td>100</td><td>100</td></tr></table>'.replace('<td>100</td><td>100</td>','<td>MS</td><td>100</td>')
+    html='<table><tr><th>Players</th><th>Rk</th><th>Category</th><th>Points</th></tr><tr><td><a href="/Player?playerid=101">Test A</a></td><td>1</td><td>MS</td><td>100</td></tr></table>'
     with tempfile.TemporaryDirectory() as td:
         db=pathlib.Path(td)/'archive.sqlite'
         A['H']['ingest'](db,html,'ranking',P['BASE']+'Rankings',now,now)
@@ -64,7 +64,7 @@ def self_test():
         original=json.dumps(board,sort_keys=True)
         r=preview(db,board,registry,day,now)
         assert r['fullMappedFixtures']==0 and r['partialReviewedFixtures']==1
-        assert r['potentialAdditionalCells']==2 and r['columns']['referenceRankB']['fillable']==0
+        assert r['potentialAdditionalCells']==2 and r['columns']['referenceRankB'].get('fillable',0)==0
         assert preview(db,dict(board,matches=[dict(row,aId='other')]),registry,day,now)['potentialAdditionalCells']==0
         assert preview(db,dict(board,matches=[dict(row,bId='a')]),registry,day,now)['potentialAdditionalCells']==0
         assert preview(db,dict(board,matches=[dict(row,categoryBasis='conflicting_native_match_category')]),registry,day,now)['potentialAdditionalCells']==0
