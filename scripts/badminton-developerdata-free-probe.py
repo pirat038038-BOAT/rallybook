@@ -57,6 +57,15 @@ def side_ids(value,expected):
         ids.append(ident)
     return set(ids) if len(set(ids))==expected else None
 
+def record_readiness(group,gaps,overall,by_group,blockers,by_blocker):
+    # Counts are row-level intersections, not products of marginal percentages.
+    bucket='structurally_ready' if not gaps else 'blocked'
+    overall[bucket]+=1
+    by_group[group][bucket]+=1
+    for reason in gaps:
+        blockers[reason]+=1
+        by_blocker[group][reason]+=1
+
 def inspect(payload,target=None):
     if not isinstance(payload,dict) or 'error' in payload or not isinstance(payload.get('data'),list) or not isinstance(payload.get('meta'),dict):
         raise ValueError('invalid_envelope')
@@ -70,6 +79,10 @@ def inspect(payload,target=None):
     binding=dict.fromkeys(('tournamentStableId','drawMatchStableId','side1StablePlayerIds','side2StablePlayerIds','disjointStablePlayerSides','completeGameSeriesWithConsistentResult'),0)
     date_counts=dict.fromkeys(('date_only_in_requested_day','date_only_unverified','timezone_missing','missing_or_invalid','aware_in_requested_day','aware_outside_requested_day','aware_unscoped'),0)
     thai_days={}
+    readiness=collections.Counter()
+    readiness_by_discipline={d:collections.Counter() for d in (*CATEGORIES,'unknown')}
+    blockers=collections.Counter()
+    blocked_by_discipline={d:collections.Counter() for d in (*CATEGORIES,'unknown')}
     for r in rows:
         if not isinstance(r,dict) or not isinstance(r.get('id'),str) or not re.fullmatch(r'ev_[A-Za-z0-9_-]{1,100}',r['id']) or ids[r['id']]!=1:
             rejected+=1
@@ -104,14 +117,25 @@ def inspect(payload,target=None):
         counts['round']+=int(isinstance(r.get('round'),str) and bool(r['round'].strip()))
         duration=r.get('duration_min')
         counts['duration']+=int(type(duration) is int and duration>=0)
+        group=category if isinstance(category,str) and category in CATEGORIES else 'unknown'
+        gaps=[]
+        if group=='unknown':gaps.append('unknown_discipline')
+        if not all(x is not None for x in sides) or not sides[0].isdisjoint(sides[1]):gaps.append('player_identity_incomplete_or_overlapping')
+        if not isinstance(tournament,dict) or not stable_id(tournament.get('id'),'tr'):gaps.append('tournament_identity_unconfirmed')
+        if evidence!='aware_in_requested_day':gaps.append('requested_day_not_verified')
+        if not stable_id(r.get('match'),'mt'):gaps.append('draw_match_identity_unconfirmed')
         games=r.get('games')
         if not isinstance(games,list) or not 1<=len(games)<=3 or not all(isinstance(g,list) and len(g)==2 and all(type(v) is int and 0<=v<=99 for v in g) for g in games):
+            gaps.append('invalid_or_missing_games')
+            record_readiness(group,gaps,readiness,readiness_by_discipline,blockers,blocked_by_discipline)
             continue
         status,parsed=G['parse_score'](' '.join(f'{a}-{b}' for a,b in games))
         wins=[0,0]
         for a,b,complete in parsed:
             if complete:wins[int(b>a)]+=1
         if status!='parsed_candidate' or max(wins)!=2 or not all(g[2] for g in parsed):
+            gaps.append('incomplete_or_unsupported_game_series')
+            record_readiness(group,gaps,readiness,readiness_by_discipline,blockers,blocked_by_discipline)
             continue
         counts['completeGameSeries']+=1
         winner=r.get('winner')
@@ -119,7 +143,10 @@ def inspect(payload,target=None):
         sets=r.get('sets')
         sets_ok=isinstance(sets,list) and len(sets)==2 and all(type(v) is int for v in sets) and sets==wins
         counts['setsConsistent']+=int(sets_ok)
-        binding['completeGameSeriesWithConsistentResult']+=int(sets_ok and type(winner) is int and winner==wins.index(2)+1)
+        consistent=sets_ok and type(winner) is int and winner==wins.index(2)+1
+        binding['completeGameSeriesWithConsistentResult']+=int(consistent)
+        if not consistent:gaps.append('winner_or_sets_inconsistent')
+        record_readiness(group,gaps,readiness,readiness_by_discipline,blockers,blocked_by_discipline)
     n=counts['eventId']
     total=meta.get('total')
     page_complete=(type(meta.get('count')) is int and meta['count']==len(rows) and type(total) is int and total==len(rows)
@@ -130,6 +157,11 @@ def inspect(payload,target=None):
                 fields={k:dict(present=v,eligible=n,coveragePct=round(100*v/n,2) if n else None) for k,v in counts.items()},
                 fieldShapes={k:dict(v) for k,v in shapes.items()},
                 identityEvidence={k:dict(present=v,eligible=n,coveragePct=round(100*v/n,2) if n else None) for k,v in binding.items()},
+                jointCandidateReadiness=dict(structurallyReadyRows=readiness['structurally_ready'],blockedRows=readiness['blocked'],
+                    eligibleRows=n,coveragePct=round(100*readiness['structurally_ready']/n,2) if n else None,
+                    blockerCounts=dict(blockers),byDiscipline={d:dict(structurallyReadyRows=readiness_by_discipline[d]['structurally_ready'],
+                    blockedRows=readiness_by_discipline[d]['blocked'],blockerCounts=dict(blocked_by_discipline[d])) for d in groups},
+                    crossProviderIdentityVerified=False,approvedForImport=False),
                 responseMetaPresence={k:value_shape(meta[k]) if k in meta else 'absent' for k in ('count','total','page','total_pages','next_cursor','as_of','note')},
                 worldwideCoveragePct=None,fixtureBindingVerified=False,publicationEnabled=False)
 
@@ -186,6 +218,16 @@ def self_test():
     assert partial['identityEvidence']['completeGameSeriesWithConsistentResult']['present']==0
     assert partial['responseMetaPresence']['total']=='absent' and not partial['responsePageComplete']
     assert 'pl_a' not in json.dumps(measured) and 'mt_test' not in json.dumps(measured)
+    qualified=dict(shaped,start='2026-12-08T10:00:00Z')
+    target_day=dt.date(2026,12,8)
+    joint=inspect(dict(data,data=[qualified,dict(qualified,id='ev_bad',winner=2),dict(qualified,id='ev_missing',games=None)]),target_day)['jointCandidateReadiness']
+    assert joint['structurallyReadyRows']==1 and joint['blockedRows']==2 and joint['eligibleRows']==3
+    assert joint['blockerCounts']=={'winner_or_sets_inconsistent':1,'invalid_or_missing_games':1}
+    assert joint['byDiscipline']['MS']['blockedRows']==2 and not joint['approvedForImport']
+    # Individually present fields can belong to different rows.
+    mixed=inspect(dict(data,data=[dict(qualified,tournament=None),dict(qualified,id='ev_other',match=None)]),target_day)['jointCandidateReadiness']
+    assert mixed['structurallyReadyRows']==0 and mixed['blockedRows']==2
+    assert sum(g['structurallyReadyRows']+g['blockedRows'] for g in mixed['byDiscipline'].values())==2
     bad=inspect(dict(data,data=[row,row]))
     assert bad['rejectedRows']==2 and bad['uniqueEventRows']==0
     bad=inspect(dict(data,data=[dict(row,games=[[21,17],[21,18],[21,15]])]))
