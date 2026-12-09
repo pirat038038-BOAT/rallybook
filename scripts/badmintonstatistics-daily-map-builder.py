@@ -13,7 +13,7 @@ P=O['P']
 T=O['A']['T']
 UTC=dt.timezone.utc
 
-def build(board,registry,day,now=None):
+def build(board,registry,day,now=None,*,collect_unmapped=None):
     now=now or dt.datetime.now(UTC)
     if now.tzinfo is None or now.utcoffset() is None or type(day) is not dt.date:raise ValueError('invalid_scope')
     date=day.isoformat()
@@ -38,6 +38,7 @@ def build(board,registry,day,now=None):
     blockers=collections.Counter()
     sides={s:collections.Counter() for s in ('A','B')}
     categories=collections.Counter()
+    unresolved=collections.Counter()
     for row in board['matches']:
         if not isinstance(row,dict) or row.get('date')!=date or not valid_id(row.get('id')) or row['id'] in seen:
             raise ValueError('invalid_board_row')
@@ -72,20 +73,26 @@ def build(board,registry,day,now=None):
             keys.append(members);causes.append(why)
         if causes==[None,None] and not set(keys[0]).isdisjoint(keys[1]):
             causes=['overlapping_members','overlapping_members']
-        for side,why in zip(('A','B'),causes):
+        for side,why,field in zip(('A','B'),causes,('aId','bId')):
             sides[side][why or 'mapped']+=1
+            if why in ('unmapped_side','ambiguous_side_mapping','ambiguous_reverse_mapping'):
+                unresolved[(row['provider'],cat,row[field],why)]+=1
         if causes!=[None,None]:
             blockers['both_sides_unusable' if all(causes) else 'one_side_unusable']+=1
             continue
         fixtures.append(dict(fixtureId=row['id'],discipline=cat,sourceMemberIdsA=list(keys[0]),sourceMemberIdsB=list(keys[1]),
             kickoff=row['start'],binding={k:row[k] for k in O['FIELDS']}))
         categories[cat]+=1
+    if collect_unmapped is not None:
+        collect_unmapped.extend(dict(provider=p,discipline=c,sideId=i,reason=r,affectedSideOccurrences=n)
+            for (p,c,i,r),n in sorted(unresolved.items()))
     n=len(seen)
     report=dict(status='private_daily_map_preview',date=date,fixtureRows=n,mappedFixtureRows=len(fixtures),
                 fixtureMappingPct=round(100*len(fixtures)/n,2) if n else None,
                 sideReasons={k:dict(v) for k,v in sides.items()},fixtureBlockers=dict(blockers),
                 mappedByCategory={c:categories[c] for c in sorted(T['CATS'])},
-                registryBindings=len(registry['bindings']),requestsAttempted=0,publicationEnabled=False,
+                registryBindings=len(registry['bindings']),unresolvedDistinctKeys=len(unresolved),
+                unresolvedSideOccurrences=sum(unresolved.values()),requestsAttempted=0,publicationEnabled=False,
                 mappingIndependentlyVerified=False)
     return report,dict(profile='reviewed-bstats-member-map-v1',date=date,fixtures=fixtures)
 
@@ -103,7 +110,11 @@ def self_test():
     r,m=build(board,registry(a,b),day,now)
     assert r['fixtureMappingPct']==100 and m['fixtures'][0]['sourceMemberIdsA']==['1','2']
     assert r['mappedByCategory']['MD']==1
-    assert build(board,registry(a),day,now)[0]['sideReasons']['B']=={'unmapped_side':1}
+    missing=[]
+    partial,_=build(board,registry(a),day,now,collect_unmapped=missing)
+    assert partial['sideReasons']['B']=={'unmapped_side':1}
+    assert partial['unresolvedDistinctKeys']==1 and partial['unresolvedSideOccurrences']==1
+    assert missing==[dict(provider='Scores24',discipline='MD',sideId='side-b',reason='unmapped_side',affectedSideOccurrences=1)]
     assert build(board,registry(a,b,binding('side-a',['5','6'])),day,now)[0]['sideReasons']['A']=={'ambiguous_side_mapping':1}
     assert build(board,registry(a,b,binding('alias',['1','2'])),day,now)[0]['sideReasons']['A']=={'ambiguous_reverse_mapping':1}
     assert build(board,registry(a,binding('side-b',['2','3'])),day,now)[0]['sideReasons']['A']=={'overlapping_members':1}
@@ -117,17 +128,24 @@ def main():
     p.add_argument('--registry',required=True)
     p.add_argument('--date',type=dt.date.fromisoformat,required=True)
     p.add_argument('--output-map',help='Optional new private file; default aggregate-only preview')
+    p.add_argument('--output-unmapped',help='Optional new private unresolved-side review file')
     p.add_argument('--authorized-private-use',action='store_true',required=True)
     a=p.parse_args()
     try:
         path=P['private_path'](a.registry)
         with path.open('rb') as f:raw=f.read(P['LIMIT']+1)
         if len(raw)>P['LIMIT']:raise ValueError('input_limit')
-        report,mapping=build(O['Q']['read'](pathlib.Path(a.board)),json.loads(raw),a.date)
+        unresolved=[]
+        report,mapping=build(O['Q']['read'](pathlib.Path(a.board)),json.loads(raw),a.date,collect_unmapped=unresolved)
+        outputs=[P['private_path'](x) for x in (a.output_map,a.output_unmapped) if x]
+        if len(set(outputs))!=len(outputs) or any(x.exists() for x in outputs):raise ValueError('new_distinct_outputs_required')
         if a.output_map:
             out=P['private_path'](a.output_map)
             # Exclusive creation prevents overwriting registry or other input files.
             with out.open('x',encoding='utf-8') as f:json.dump(mapping,f,ensure_ascii=False,sort_keys=True)
+        if a.output_unmapped:
+            with P['private_path'](a.output_unmapped).open('x',encoding='utf-8') as f:
+                json.dump(dict(profile='bstats-unresolved-side-review-v1',date=a.date.isoformat(),sides=unresolved),f,ensure_ascii=False,sort_keys=True)
         print(json.dumps(report,sort_keys=True))
         return 0
     except (OSError,ValueError,TypeError,KeyError,OverflowError):
