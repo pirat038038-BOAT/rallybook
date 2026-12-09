@@ -106,6 +106,39 @@ def retained_api_halves(target,source):
     target['fieldEvidence']['halfScores']=copy.deepcopy(proof)
     return True
 
+def native_scores24_regulation_halves(row,now):
+    """Recover regulation halves only when native retained quarter evidence
+    explicitly verifies the regulation format and agrees with the final.
+    A generic numbered-slots proof alone does not establish that format.
+    """
+    if row.get('provider')!='Scores24' or any(row.get(k) for k in ('sourceConflicts','periodScoreConflict','halfScoreConflict')):return False
+    if row.get('halfScores') not in (None,[],[[],[]]) or row.get('halfScoreBasis') not in (None,'','verified_quarter_sum'):return False
+    if re.search(r'ncaa|ncaam|college',str(row.get('competition','')),re.I):return False
+    if row.get('discipline')=='ebasketball':return False
+    mid=row.get('id');url=row.get('source')
+    if not isinstance(mid,str) or not re.fullmatch(r'scores24-basketball-[A-Za-z0-9_-]{1,120}',mid) or not isinstance(url,str) or not re.fullmatch(r'https://scores24\.live/en/basketball/m-[A-Za-z0-9-]+',url):return False
+    total=final(row);p=periods(row,total)
+    if not p or len(p[0])!=4:return False
+    fields=row.get('fieldEvidence')
+    if not isinstance(fields,dict):return False
+    proof=fields.get('halfScores')
+    if not isinstance(proof,dict) or proof.get('provider')!='Scores24' or proof.get('basis')!='explicit_numbered_regulation_and_final' or proof.get('sourceMatchId')!=mid or proof.get('source')!=url or proof.get('sourceSidesReversed') is True:return False
+    at=instant(proof.get('checkedAt'));checked=instant(row.get('checkedAt'));kickoff=instant(row.get('start'))
+    if not at or not checked or not kickoff or not kickoff<=at<=checked<=now:return False
+    ids=[row.get('aId'),row.get('bId')]
+    if any(not isinstance(v,str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,120}',v) or v.lower() in ('0','none','null','unknown','undefined','-1','-2') for v in ids) or ids[0]==ids[1]:return False
+    ctx=row.get('sourceContexts')
+    if not isinstance(ctx,list):return False
+    own=[c for c in ctx if isinstance(c,dict) and c.get('provider')=='Scores24' and c.get('providerMatchId')==mid.removeprefix('scores24-basketball-')]
+    if len(own)!=1:return False
+    c=own[0];slug=c.get('leagueSlug')
+    if not isinstance(slug,str) or not re.fullmatch(r'[A-Za-z0-9-]+',slug) or re.search(r'ncaa|ncaam|college',slug,re.I) or c.get('tableKey')!='Scores24|basketball|'+slug or c.get('teamIds')!=ids or c.get('sourceTeamIds')!=ids or c.get('source')!=url or c.get('leagueName')!=row.get('competition'):return False
+    # Restore only from the original regulation proof, not from a new
+    # observation. Preserve the evidence and original timestamp unchanged.
+    row['halfScores']=[[sum(side[:2]) for side in p],[sum(side[2:]) for side in p]]
+    row['halfScoreBasis']='verified_quarter_sum'
+    return True
+
 def retained_scores24_halves(target,source):
     """Carry native Scores24 proof across exact refreshes; never invent halves."""
     if not exact(target,source) or any(r.get(k) for r in (target,source) for k in ('sourceConflicts','periodScoreConflict','halfScoreConflict')):return False
