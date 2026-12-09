@@ -1,0 +1,29 @@
+name: Football V10.9.6 recovery monitor
+on:
+  pull_request:
+    paths:
+      - 'scripts/football-v1096-recovery-monitor.py'
+      - 'scripts/check-football-v1096-recovery-monitor.py'
+      - 'scripts/run-github-refresh.py'
+      - 'scripts/football-v1093-rank-recovery.py'
+      - 'scripts/football-v1094-stat-recovery.py'
+      - '.github/workflows/football-v1096-recovery-monitor.yml'
+permissions:
+  contents: read
+jobs:
+  recovery-monitor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m py_compile scripts/run-github-refresh.py scripts/football-v1096-recovery-monitor.py
+      - run: python scripts/check-football-v1096-recovery-monitor.py
+      - run: python scripts/check-football-v1093-rank-recovery.py
+      - run: python scripts/check-football-v1094-stat-recovery.py
+      - run: python scripts/football-v1096-recovery-monitor.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-recovery-monitor
+          path: dist/sports-detail/football/recovery-monitor.json
