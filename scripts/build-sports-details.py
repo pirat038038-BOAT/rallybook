@@ -119,6 +119,7 @@ def build():
    retention=runpy.run_path(str(ROOT/'scripts/badminton-history-retention.py'))
    by_id,history_review=retention['select'](rows)
    history_conflict_diagnostics=retention['conflict_diagnostics'](rows)
+   history_kickoff_review=retention['kickoff_review'](rows)
   else:
    by_id={}
    for row in rows:
@@ -214,7 +215,7 @@ def build():
    cross_date=runpy.run_path(str(ROOT/'scripts/badminton-cross-date-audit.py'))
    quality_doc['crossDateReview']=cross_date['stored_report'](ROOT/'dist/sports-daily/badminton',dt.datetime.fromisoformat(now))
    quality_doc['crossDateTrend']=cross_date['review_trend'](quality_doc['crossDateReview'],previous_quality)
-   quality_doc['historyRetentionReview']={'scope':'same_source_id_history_projection','counts':history_review,'conflictDiagnostics':history_conflict_diagnostics,'checkedAt':now,'canonicalInputsChanged':False,'requestsAttempted':0}
+   quality_doc['historyRetentionReview']={'scope':'same_source_id_history_projection','counts':history_review,'conflictDiagnostics':history_conflict_diagnostics,'kickoffReview':history_kickoff_review,'checkedAt':now,'canonicalInputsChanged':False,'requestsAttempted':0}
    report[sport]['historyRetentionReview']=quality_doc['historyRetentionReview']
    try:source_index=json.loads((ROOT/'dist/sports-daily/index.json').read_text(encoding='utf-8'))
    except (OSError,ValueError,TypeError):source_index=None
