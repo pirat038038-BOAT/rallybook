@@ -1,4 +1,5 @@
 """Offline football recovery monitor. Stored availability and verified overlays are distinct."""
+import argparse
 import collections
 import datetime as dt
 import json
@@ -87,16 +88,36 @@ def append(history,report,now):
     old={x['hour']:x for x in history if isinstance(x,dict) and isinstance(x.get('hour'),str) and x['hour']<=hour}
     old[hour]=dict(hour=hour,date=report['date'],checkedAt=report['checkedAt'],
         evaluatedRows=report['evaluatedRows'],columns=report['columns'],freshness=report['freshness'],
-        issues=report['issues'],recordedMetadataStages=report['recordedMetadataStages'])
+        issues=report['issues'],recordedMetadataStages=report['recordedMetadataStages'],
+        fallbackRouting=report.get('fallbackRouting',{}))
     cutoff=(now-dt.timedelta(hours=167)).astimezone(dt.timezone.utc).strftime('%Y-%m-%dT%H:00Z')
     return [old[k] for k in sorted(old) if cutoff<=k<=hour][-168:]
 
+def fallback_summary(health,now):
+    check=A['obj'](health.get('latestCheck'));t=A['stamp'](check.get('checkedAt'))
+    route=A['obj'](check.get('retainedFirstRouting'))
+    raw=check.get('rawTargetMissingFields');remaining=check.get('targetMissingFields')
+    removed=route.get('removedMissingFields')
+    if not t or t>now or not all(type(v) is int and v>=0 for v in (raw,remaining,removed)) or raw!=remaining+removed:
+        return {'status':'unavailable_or_inconsistent'}
+    return {'status':'recorded','checkedAt':check['checkedAt'],
+        'olderThanHour':now-t>dt.timedelta(hours=1),'rawMissingFields':raw,
+        'remainingMissingFields':remaining,'removedMissingFields':removed,
+        'basis':'Existing fallback demand counters, not measured API credit savings'}
+
 def main():
-    now=dt.datetime.now(dt.timezone.utc);day=now.astimezone(A['TZ']).date().isoformat()
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--date')
+    args=p.parse_args()
+    now=dt.datetime.now(dt.timezone.utc)
+    day=dt.date.fromisoformat(args.date).isoformat() if args.date else now.astimezone(A['TZ']).date().isoformat()
     board=A['read'](ROOT/'dist/sports-daily/football'/(day+'.json.gz'))
     formpath=ROOT/'dist/sports-detail/football/form'/(day+'.json.gz')
     form=A['read'](formpath) if formpath.exists() else {}
     report=measure(board,form,day,now)
+    try:health=json.loads((ROOT/'data/football-data-recovery-health.json').read_text())
+    except (OSError,ValueError):health={}
+    report['fallbackRouting']=fallback_summary(A['obj'](health),now)
     path=ROOT/'dist/sports-detail/football/recovery-monitor.json'
     try:previous=json.loads(path.read_text())
     except (OSError,ValueError):previous={}
