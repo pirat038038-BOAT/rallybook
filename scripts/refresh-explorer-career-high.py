@@ -84,6 +84,31 @@ def roster():
                 candidates.setdefault(url,({'name':p['name'],'explorerUrl':url,'birthDate':p.get('birthDate')},tour if tour in ('men','women') else None))
     return candidates
 
+def validated_record(record,player,tour,url):
+    """Count only retained evidence still bound to the current roster identity."""
+    if not isinstance(record,dict) or record.get('source')!=url or record.get('provider')!='TennisExplorer':return {}
+    if record.get('tour') not in ('men','women') or (tour and record['tour']!=tour):return {}
+    if not name_key(player.get('name','')) or name_key(record.get('name',''))!=name_key(player['name']):return {}
+    if player.get('birthDate') and record.get('birthDate')!=player['birthDate']:return {}
+    rows=record.get('records')
+    if not isinstance(rows,dict):return {}
+    return {k:v for k,v in rows.items() if k in ('singles','doubles') and isinstance(v,dict) and type(v.get('rank')) is int and 1<=v['rank']<=100000}
+
+def coverage_report(candidates,records,attempts):
+    coverage={}
+    for url,(player,tour) in candidates.items():
+        record=records.get(url,{})
+        verified=validated_record(record,player,tour,url)
+        group=tour or (record['tour'] if verified else 'unconfirmed')
+        row=coverage.setdefault(group,{'eligibleProfiles':0,'attemptedProfiles':0,'rankFields':{'singles':0,'doubles':0},'bothRanks':0,'atLeastOneRank':0,'missingBothRanks':0})
+        row['eligibleProfiles']+=1
+        row['attemptedProfiles']+=int(url in attempts)
+        for kind in verified:row['rankFields'][kind]+=1
+        row['bothRanks']+=int(len(verified)==2)
+        row['atLeastOneRank']+=int(bool(verified))
+        row['missingBothRanks']+=int(not verified)
+    return coverage
+
 def save(data):
     tmp=OUT.with_suffix('.tmp')
     tmp.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':')))
@@ -102,10 +127,11 @@ def main():
     attempts=data.setdefault('explorerAttempts',{})
     jobs=[]
     candidates=roster()
+    verified={u:validated_record(records.get(u),p,t,u) for u,(p,t) in candidates.items()}
     for url,(p,tour) in candidates.items():
-        if now-attempts.get(url,0)<(7*86400 if url in records else 86400):continue
+        if now-attempts.get(url,0)<(7*86400 if len(verified[url])==2 else 86400):continue
         jobs.append((url,p,tour))
-    jobs.sort(key=lambda x:(x[0] in records,attempts.get(x[0],0),x[1].get('rank') or 99999,x[0]))
+    jobs.sort(key=lambda x:(x[0] in attempts, len(verified[x[0]]), attempts.get(x[0],0),x[1].get('rank') or 99999,x[0]))
     start=time.monotonic();success=0;failures=0
     for url,p,tour in jobs[:8]:
         if time.monotonic()-start>35:break
@@ -133,11 +159,7 @@ def main():
                 save(data);break
         except (OSError,ValueError):failures+=1
         save(data)
-    coverage={}
-    for tour in ('men','women',None):
-        urls=[u for u,(_,t) in candidates.items() if (t or records.get(u,{}).get('tour'))==tour]
-        counts={k:sum(bool(records.get(u,{}).get('records',{}).get(k,{}).get('rank')) for u in urls) for k in ('singles','doubles')}
-        coverage[tour or 'unconfirmed']={'eligibleProfiles':len(urls),'attemptedProfiles':sum(u in attempts for u in urls),'rankFields':counts,'bothRanks':sum(all(records.get(u,{}).get('records',{}).get(k,{}).get('rank') for k in ('singles','doubles')) for u in urls)}
+    coverage=coverage_report(candidates,records,attempts)
     data['explorerCoverage']={'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'scope':'exact URL-bound current and historical local roster; rank fields only; unknown or never ranked not counted','byTour':coverage}
     save(data)
     print(json.dumps({'source':'TennisExplorer','successful':success,'failed':failures,'retained':len(records),'datesInferred':0,'coverage':coverage}))
