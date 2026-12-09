@@ -160,6 +160,20 @@ def fill(target,source):
     if retained_api_halves(target,source) or retained_scores24_halves(target,source):changed.append('halfScores')
     return changed
 
+def verified_scores24_period_proof(source):
+    # Numbered source slots reconcile to the reported final; this proves
+    # the scores, not quarter/half/overtime labels or competition format.
+    fields=source.get('fieldEvidence')
+    if not isinstance(fields,dict):return False
+    score=final(source)
+    if not periods(source,score) or source.get('periodScoreConflict') or source.get('halfScoreConflict'):return False
+    at=instant(source.get('checkedAt'));start=instant(source.get('start'))
+    if not at or not start or at<start:return False
+    for key,basis in (('periodScores','explicit_numbered_slots_and_final'),('halfScores','explicit_numbered_regulation_and_final')):
+        p=fields.get(key)
+        if isinstance(p,dict) and p.get('provider')=='Scores24' and p.get('basis')==basis and p.get('sourceMatchId')==source.get('id') and p.get('source')==source.get('source') and p.get('checkedAt')==source.get('checkedAt'):return True
+    return False
+
 def scores24_native_board_fields(target,source,now):
     """Reuse a later native Scores24 observation of the same basketball event.
     No new fixture, no cross-provider name-only association, no fabricated score.
@@ -199,7 +213,8 @@ def scores24_native_board_fields(target,source,now):
     incoming=copy.deepcopy(source)
     hp=(incoming.get('fieldEvidence') or {}).get('halfScores')
     if not isinstance(hp,dict) or hp.get('basis')!='explicit_numbered_regulation_and_final' or hp.get('provider')!='Scores24' or hp.get('sourceMatchId')!=mid or hp.get('source')!=url or hp.get('checkedAt')!=source['checkedAt']:
-        incoming['periodScores']=[[],[]];incoming['halfScores']=None
+        incoming['halfScores']=None
+        if not verified_scores24_period_proof(incoming):incoming['periodScores']=[[],[]]
     changed.extend(fill(target,incoming))
     return changed
 
