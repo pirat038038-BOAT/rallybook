@@ -3382,6 +3382,29 @@ assert not memory({'teamAliasMemory':one},[],{},{},stamp+dt.timedelta(days=31))[
 conflicted=memory({'teamAliasMemory':one},[source2],{source2['id']:{**row2,'aId':'30'}},{},stamp+dt.timedelta(days=1))
 assert conflicted['stateCounts']['ambiguous']==2
 print('PASS basketball persistent scoped alias evidence, repeated distinct fixtures, reverse mapping, ambiguity and expiry')
+# Retained alias memory can improve the review inbox but never auto-bind.
+review_idx=M['basketball_memory_review_index']
+review_match=M['basketball_memory_review']
+current={**source,'id':'alias-event-3','kickoff_utc':'2026-12-11T03:00:00Z'}
+fixture={**row,'id':'espn-basketball-103','start':current['kickoff_utc']}
+clock=stamp+dt.timedelta(days=2)
+index=review_idx([fixture],{'teamAliasMemory':three},clock)
+suggestions=review_match(current,index)
+assert len(suggestions)==1 and suggestions[0]['matchId']==fixture['id'] and suggestions[0]['reviewOnly'] is True
+assert suggestions[0]['reviewBasis']=='repeated_verified_team_alias_evidence'
+assert review_match({**current,'home':'Beta','away':'Alpha'},index)[0]['reversed'] is True
+assert review_match({**current,'kickoff_utc':'2026-12-11T03:01:00Z'},index)==[]
+assert not review_match({**current,'gender':'women'},index)
+assert not review_match({**current,'league':'WNCAAB'},index)
+assert not review_match({**current,'sourceConflicts':True},index)
+assert not review_match(current,review_idx([fixture],{'teamAliasMemory':one},clock))
+assert not review_match(current,review_idx([fixture],{'teamAliasMemory':conflicted},clock))
+assert not review_match(current,review_idx([fixture,{**fixture,'id':'duplicate'}],{'teamAliasMemory':three},clock))
+assert not review_match(current,review_idx([{**fixture,'aId':'999'}],{'teamAliasMemory':three},clock))
+assert not review_match(current,review_idx([fixture],{'teamAliasMemory':three},clock+dt.timedelta(days=31)))
+assert M['smart_bind'](current,M['mapping_index']([fixture],'basketball'),'basketball') is None
+print('PASS basketball review-only alias memory replay, no automatic link, strict time and scope, repeated evidence and ambiguity rejection')
+
 
 
 
