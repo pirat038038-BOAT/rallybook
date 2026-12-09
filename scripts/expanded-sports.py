@@ -183,6 +183,20 @@ def beta_normalize(game,stage,sport,checked):
    gender_words.add({'mens':'men','male':'men','womens':'women','female':'women'}.get(label.casefold(),label.casefold()))
   for code in codes:
    g,d=code_map[code];gender_words.add(g);disciplines.add(d)
+  # Exact textual fields on the native match/stage, when present, can
+  # supplement labels. Numeric enums and generic type fields are not decoded.
+  native_claims=0
+  for obj in (game,stage,game.get('stage')):
+   if not isinstance(obj,dict):continue
+   for field,allowed,target in (('discipline',{'singles':'singles','doubles':'doubles'},disciplines),
+     ('gender',{'men':'men','women':'women','mixed':'mixed','male':'men','female':'women'},gender_words)):
+    value=obj.get(field)
+    value=allowed.get(value.strip().casefold()) if isinstance(value,str) else None
+    if value:target.add(value);native_claims+=1
+   value=obj.get('category')
+   code=value.strip().upper() if isinstance(value,str) else ''
+   if code in code_map:
+    g,d=code_map[code];gender_words.add(g);disciplines.add(d);native_claims+=1
   inner=game.get('stage')
   stage_conflict=isinstance(inner,dict) and bool(inner.get('title')) and inner['title']!=league
   if len(gender_words)>1 or len(disciplines)>1 or stage_conflict or (gender_words=={'mixed'} and disciplines=={'singles'}):
@@ -191,7 +205,7 @@ def beta_normalize(game,stage,sport,checked):
   else:
    row['gender']=next(iter(gender_words),'')
    row['discipline']=next(iter(disciplines),'')
-   if row['gender'] or row['discipline']:row['categoryBasis']='explicit_native_stage_category'
+   if row['gender'] or row['discipline']:row['categoryBasis']='explicit_native_match_or_stage_fields' if native_claims else 'explicit_native_stage_category'
    # Both participants must explicitly agree; only supplement gender for
    # an independently identified singles event. Never infer a pair's gender.
    if row['discipline']=='singles':
@@ -352,7 +366,7 @@ def beta_fetch(sport,day,deadline=None,previous=None):
    key=(row.get('gender'),row.get('discipline'))
    code={('men','singles'):'MS',('women','singles'):'WS',('men','doubles'):'MD',('women','doubles'):'WD',('mixed','doubles'):'XD'}.get(key,'unknown')
    category_counts[code]=category_counts.get(code,0)+1
-  report['categoryEvidence']={'categories':category_counts,'participantGenderRecovered':sum(r.get('genderBasis')=='both_explicit_native_participant_gender_fields' for r in rows.values()),'categoryConflicts':sum(str(r.get('categoryBasis','')).startswith('conflicting_') for r in rows.values()),'scope':'accepted_provider_rows_only'}
+  report['categoryEvidence']={'categories':category_counts,'explicitMatchOrStageFieldRows':sum(r.get('categoryBasis')=='explicit_native_match_or_stage_fields' for r in rows.values()),'participantGenderRecovered':sum(r.get('genderBasis')=='both_explicit_native_participant_gender_fields' for r in rows.values()),'categoryConflicts':sum(str(r.get('categoryBasis','')).startswith('conflicting_') for r in rows.values()),'scope':'accepted_provider_rows_only'}
  if sport=='basketball':report['periodEvidence']=beta_basketball_period_evidence(basketball_observations)
  if sport=='volleyball':report['periodEvidence']=beta_volleyball_period_evidence(volleyball_observations)
  if sport in ('volleyball','basketball'):report['conflictingSourceIds']=len(conflicts)

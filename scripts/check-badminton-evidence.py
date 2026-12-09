@@ -641,6 +641,15 @@ row=B(native,stage,'badminton',stamp1)
 assert row['categoryBasis']=='conflicting_native_participant_gender' and not row['gender'] and not row['discipline']
 row=B(dict(game,stage={'title':'Other event'}),stage,'badminton',stamp1)
 assert row['categoryBasis']=='conflicting_native_stage_category'
+generic=dict(stage,title='Synthetic Open')
+row=B(dict(game,category='WD'),generic,'badminton',stamp1)
+assert (row['gender'],row['discipline'])==('women','doubles') and row['categoryBasis']=='explicit_native_match_or_stage_fields'
+row=B(dict(game,discipline='singles'),dict(generic,gender='female'),'badminton',stamp1)
+assert (row['gender'],row['discipline'])==('women','singles')
+row=B(dict(game,category='MD'),dict(generic,discipline='singles'),'badminton',stamp1)
+assert not row['gender'] and not row['discipline'] and row['categoryBasis']=='conflicting_native_stage_category'
+row=B(dict(game,category=1,gender=2,type='singles'),generic,'badminton',stamp1)
+assert not row['gender'] and not row['discipline']
 print('PASS: explicit Betapilive badminton category parsing and native singles gender agreement')
 for bad in (dict(game,scoreHome=3),dict(game,scoreAway=True),dict(game,winner=True)):
  assert B(bad,stage,'badminton',stamp1)['status']=='unconfirmed'
