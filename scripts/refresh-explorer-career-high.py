@@ -109,6 +109,54 @@ def coverage_report(candidates,records,attempts):
         row['missingBothRanks']+=int(not verified)
     return coverage
 
+def observed_high_dates(candidates,records,folder,today):
+    """Find exact dated observations of an independently verified career-high rank.
+    Earliest archived occurrence is not necessarily the first career occurrence.
+    """
+    targets={}
+    for url,(player,tour) in candidates.items():
+        record=records.get(url,{})
+        for kind,r in validated_record(record,player,tour,url).items():
+            targets.setdefault((record['tour'],kind),{})[url]=r['rank']
+    found={};conflicts=set()
+    for file in sorted(folder.glob('*.json.gz')):
+        match=re.fullmatch(r'(\d{4}-\d{2}-\d{2})-(men|women)-(singles|doubles)\.json\.gz',file.name)
+        if not match:continue
+        day,tour,kind=match.groups()
+        try:
+            if dt.date.fromisoformat(day)>today:continue
+            pub=json.loads(gzip.decompress(file.read_bytes()))
+        except (OSError,ValueError,EOFError):continue
+        if not isinstance(pub,dict) or (pub.get('date'),pub.get('gender'),pub.get('discipline'))!=(day,tour,kind) or pub.get('complete') is not True:continue
+        route='atp-men' if tour=='men' else 'wta-women'
+        base='https://www.tennisexplorer.com/ranking/'+route+'/'
+        suffix='?date='+day+'&t='+kind
+        if pub.get('source') not in (base+suffix,base+day[:4]+'/'+suffix):continue
+        rows=pub.get('players')
+        if not isinstance(rows,dict) or len(rows)<100 or not all(isinstance(x,dict) and type(x.get('rank')) is int and x['rank']>0 and url_key(u)==u for u,x in rows.items()) or min(x['rank'] for x in rows.values())!=1:continue
+        for url,high in targets.get((tour,kind),{}).items():
+            row=rows.get(url)
+            if not row:continue
+            player=candidates[url][0]
+            if not name_key(row.get('name','')) or name_key(row['name'])!=name_key(player['name']):continue
+            key=(url,kind)
+            if row['rank']<high:conflicts.add(key)
+            if row['rank']==high and (key not in found or day<found[key]['date']):
+                found[key]={'date':day,'rank':high,'source':pub['source'],'basis':'earliest matching archived publication; not first career date'}
+    return {key:proof for key,proof in found.items() if key not in conflicts}
+
+def apply_observed_dates(candidates,records,folder,today):
+    found=observed_high_dates(candidates,records,folder,today)
+    count=0
+    for url,record in records.items():
+        if not isinstance(record,dict) or not isinstance(record.get('records'),dict):continue
+        for kind,r in record['records'].items():
+            if not isinstance(r,dict):continue
+            r.pop('observedHigh',None)
+            proof=found.get((url,kind))
+            if proof:r['observedHigh']=proof;count+=1
+    return count
+
 def save(data):
     tmp=OUT.with_suffix('.tmp')
     tmp.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':')))
@@ -159,8 +207,9 @@ def main():
                 save(data);break
         except (OSError,ValueError):failures+=1
         save(data)
+    observed=apply_observed_dates(candidates,records,D/'daily/rankings',dt.datetime.now(dt.timezone.utc).date())
     coverage=coverage_report(candidates,records,attempts)
-    data['explorerCoverage']={'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'scope':'exact URL-bound current and historical local roster; rank fields only; unknown or never ranked not counted','byTour':coverage}
+    data['explorerCoverage']={'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'scope':'exact URL-bound current and historical local roster; rank fields only; unknown or never ranked not counted','byTour':coverage,'archiveObservedDateFields':observed}
     save(data)
     print(json.dumps({'source':'TennisExplorer','successful':success,'failed':failures,'retained':len(records),'datesInferred':0,'coverage':coverage}))
 
