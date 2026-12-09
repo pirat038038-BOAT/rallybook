@@ -51,6 +51,13 @@ def main():
         assert sum(v.get(reason,0) for v in kickoff['byProvider'].values())==n
         assert 0<=kickoff['validFinalByReason'].get(reason,0)<=n
     print('BADMINTON_KICKOFF_EVIDENCE '+json.dumps(kickoff,sort_keys=True),flush=True)
+    recovery=retention['resultRecoveryReview']
+    assert recovery['groups']==kickoff['groups']==sum(recovery['reasons'].values())
+    assert recovery['groupsWithValidFinal']==sum(kickoff['validFinalByReason'].values())
+    assert recovery['groups']-recovery['reasons'].get('no_valid_final',0)==recovery['groupsWithValidFinal']
+    assert sum(recovery['candidateGameEvidence'].values())==sum(recovery['reasons'].get(k,0) for k in ('same_day_consistent_final_candidate','cross_day_consistent_final_candidate'))
+    assert recovery['automaticCorrections']==0 and recovery['publicationEnabled'] is False
+    print('BADMINTON_RESULT_RECOVERY_EVIDENCE '+json.dumps(recovery,sort_keys=True),flush=True)
     detail=read(ROOT/'dist/sports-detail/badminton/history.json.gz')
     reviewed=[r for r in detail['matches'] if r.get('historyIdentityReview')]
     for row in reviewed:
