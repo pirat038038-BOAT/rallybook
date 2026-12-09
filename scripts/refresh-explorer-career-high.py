@@ -180,7 +180,7 @@ def valid_date(value,today):
 # Explicit rank-one milestones from ATP official publications reviewed 2026-12-09.
 # Rank one cannot be surpassed; dates here refer to the first attainment.
 ATP_SEEDS=[
- ('https://www.tennisexplorer.com/player/alcaraz-5ab70/','Carlos Alcaraz','singles','2022-09-12','https://www.atptour.com/en/news/alcaraz-number-one-profile'),
+ ('https://www.tennisexplorer.com/player/alcaraz-5ab70/','Carlos Alcaraz','singles','2022-09-12','https://www.atptour.com/en/news/alcaraz-number-one-club-rise'),
  ('https://www.tennisexplorer.com/player/sinner-8b8e8/','Jannik Sinner','singles','2024-06-10','https://www.atptour.com/en/news/jannik-sinner-world-no-1-press-release'),
  ('https://www.tennisexplorer.com/player/djokovic/','Novak Djokovic','singles','2011-07-04','https://www.atptour.com/en/news/djokovic-number-one-profile'),
  ('https://www.tennisexplorer.com/player/heliovaara/','Harri Heliovaara','doubles','2026-06-08','https://www.atptour.com/en/news/heliovaara-patten-doubles-world-no-1-2026'),
@@ -196,6 +196,26 @@ def atp_seed_records(candidates,today):
         entry=output.setdefault(url,{'provider':'ATP','source':url,'name':p['name'],'tour':'men','birthDate':p.get('birthDate'),'checkedAt':'2026-12-09','records':{}})
         entry['records'][kind]={'rank':1,'date':day,'source':source,'dateBasis':'ATP official first world No. 1 date'}
     return output
+
+def parse_atp_overview(body,player):
+    """Read an explicit singles career-high statement and independently verify DOB/name.
+    Ambiguous discipline blocks are rejected; doubles requires a separate verified source.
+    """
+    doc=html.fromstring(body)
+    for node in doc.xpath('//script|//style|//noscript'):node.drop_tree()
+    text=' '.join(' '.join(doc.itertext()).split())
+    wanted=name_key(player.get('name',''))
+    names=[name_key(x.text_content()) for x in doc.xpath('//h1|//h2|//title')]
+    # The page title may carry the ATP suffix, so only an exact heading qualifies.
+    if not wanted or wanted not in names:raise ValueError('ATP name mismatch')
+    birth=player.get('birthDate')
+    if not birth or not re.search(r'\b'+re.escape(birth.replace('-','/'))+r'\b',text):raise ValueError('ATP birth date mismatch')
+    blocks=re.findall(r'\b(\d+)\s+Career High Rank\s*\((\d{4}\.\d{2}\.\d{2})\)',text,re.I)
+    # Require a unique rank/date pair and the default Singles/Doubles selector.
+    if not re.search(r'\bSingles\s+Doubles\b',text,re.I) or len(set(blocks))!=1:raise ValueError('ATP ambiguous career high')
+    rank,day=next(iter(set(blocks)));rank=int(rank);day=day.replace('.','-')
+    if not 1<=rank<=100000 or not valid_date(day,dt.date.today()) or day<birth:raise ValueError('ATP invalid rank/date')
+    return {'rank':rank,'date':day}
 
 def import_atp_evidence(candidates,filename,today,explorer,audit=None):
     """Import reviewed ATP records; non-No.1 evidence needs current profile corroboration."""
