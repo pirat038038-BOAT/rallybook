@@ -35,3 +35,7 @@ For separately authorized private data only, `python scripts/badminton-developer
 ## V8.8 reconciliation
 
 Supersedes PR 1411 without overwriting V9.8. The binding reviewer inherits explicit finished individual-event requirements from the current probe. Synthetic regression cases now reject live events and true or missing team-event flags even when IDs, scores and dates otherwise align. No new authenticated requests or live import.
+
+## V8.9 missing-game fill preview
+
+The offline binding reviewer optionally accepts `existingGames` as exactly three positional A/B game-score slots (each either null or a complete two-integer game score), `existingWinner` as 1 or 2, and `existingSets` as two A/B set totals. Missing optional final-result values may be null. Compare scores only after exact candidate binding and orient the source scores to existing A/B, including reverse matches. Report aggregate classifications: missing-game candidate, already complete and agreeing, conflicting existing score or final result, invalid existing scores, or unavailable existing score evidence. A two-game match has no required third game. Partial scores are conservatively rejected, not overwritten. A candidate is not an approved update; the mapping and existing results are supplied assertions, not independently verified live database records. No scores are written or exported; no network call, scheduled job or production import is enabled. The data permission requirement remains unchanged.
