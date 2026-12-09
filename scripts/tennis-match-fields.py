@@ -2177,6 +2177,19 @@ def verified_plain_recovery_candidate(path,day,quality_path):
     return doc,'verified_mirror'
 
 
+def restore_missing_daily_archive(path,candidate):
+    """Atomically publish a validated mirror only when the gzip is absent."""
+    import tempfile
+    try:
+        with tempfile.TemporaryDirectory(dir=path.parent) as folder:
+            tmp=pathlib.Path(folder)/path.name
+            save(tmp,candidate)
+            path.hardlink_to(tmp)
+    except FileExistsError:return 'concurrent_archive_available'
+    except OSError:return 'mirror_restore_failed'
+    return 'restored_missing_gzip'
+
+
 def update(today, cache, daily=DAILY):
     catalogue_path=ROOT/'data/moviodds-mapping/tennis.json'
     try:
@@ -2204,14 +2217,9 @@ def update(today, cache, daily=DAILY):
             if candidate is not None and state=='missing':
                 # Do not overwrite a file created by another worker between checks.
                 # A hard link from a temporary sibling publishes atomically only if absent.
-                import tempfile
-                with tempfile.TemporaryDirectory(dir=path.parent) as folder:
-                    tmp=pathlib.Path(folder)/path.name
-                    save(tmp,candidate)
-                    try:path.hardlink_to(tmp)
-                    except FileExistsError:pass
-                doc,state=read_daily_recovery_archive(path,day)
-                if state=='ready':fallback='restored_missing_gzip' if doc==candidate else 'concurrent_archive_available'
+                fallback=restore_missing_daily_archive(path,candidate)
+                if fallback!='mirror_restore_failed':
+                    doc,state=read_daily_recovery_archive(path,day)
             elif candidate is not None:
                 # Do not silently overwrite unreadable bytes; report a verified
                 # recovery candidate and preserve the original for investigation.
