@@ -80,6 +80,12 @@ def main():
     assert sum(expanded['candidateOrientationCounts'].values())==expanded['reasons'].get('independent_exact_kickoff_candidate',0)
     assert expanded['automaticCorrections']==expanded['confirmedResultsAdded']==expanded['requestsAttempted']==0
     print('BADMINTON_EXPANDED_KICKOFF_REVIEW '+json.dumps(expanded,sort_keys=True),flush=True)
+    gap=retention['corroborationGapReview']
+    assert gap['scope']=='unresolved_ordered_corroboration_gap_review_only'
+    assert gap['targets']==independent['eligibleTargets']-independent['reasons'].get('independent_exact_kickoff_candidate',0)==sum(gap['reasons'].values())
+    assert all(0<n<=gap['targets'] for n in gap['sameDateProviderPresence'].values())
+    assert gap['requestsAttempted']==gap['automaticCorrections']==gap['confirmedResultsAdded']==0
+    print('BADMINTON_CORROBORATION_GAPS '+json.dumps(gap,sort_keys=True),flush=True)
     assert preview_counts['eligible']<=recovery['reasons'].get('same_day_consistent_final_candidate',0)
     for row in previews:
         p=row['resultReviewPreview']
