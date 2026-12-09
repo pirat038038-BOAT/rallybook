@@ -1,0 +1,19 @@
+name: Football V9.52 player appearance evidence
+on:
+  pull_request:
+    paths:
+      - 'dist/football.js'
+      - 'scripts/check-football-v952-player-appearances.cjs'
+      - '.github/workflows/football-v952-player-appearances.yml'
+permissions:
+  contents: read
+jobs:
+  player-profile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check dist/football.js
+      - run: node scripts/check-football-v952-player-appearances.cjs
