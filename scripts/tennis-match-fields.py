@@ -1089,6 +1089,11 @@ def reviewed_catalogue_metadata(doc,row,event,records):
     for key in ('surface','venue'):
         if r.get(key) is not None:
             facts[key]=r[key];facts[key+'Source']=r['source']
+    # Country codes are from the already validated ITF fact-sheet identifier,
+    # not player nationality or a guessed city. Only mapped codes are accepted.
+    host={'usa':'US','gre':'GR','dom':'DO','tur':'TR','egy':'EG','pak':'PK','tun':'TN','esp':'ES','bra':'BR','per':'PE','bol':'BO'}.get(official_url[1])
+    facts.pop('hostCountry',None);facts.pop('hostCountrySource',None)
+    if host:facts.update(hostCountry=host,hostCountrySource=r['source'])
     return {**facts,'prizeSource':r['source'],
             'matchId':row[0],'participants':row[3:5],'sourceMatchId':p['sourceMatchId'],
             'localDate':doc['date'],'time':row[1],'discipline':row[10],
@@ -1419,7 +1424,7 @@ def daily_column_coverage(doc, include_eligible_ids=False):
         values={'date':present(doc.get('date')),
                 'startTime':row[11]=='Thailand' and isinstance(row[1],str) and bool(re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',row[1])),
                 'tournament':present(external.get('title') or e.get('title') or e.get('name')) and not (e.get('eventIdentity')=='unlinked_source_group' and not external),
-                'country':present(e.get('country') or e.get('hostName')),
+                'country':present(e.get('country') or e.get('hostName')) or bool(not proof.get('catalogueTournamentConflict') and metadata.get('hostCountry') and metadata.get('hostCountrySource')==metadata.get('source')),
                 'level':present(external.get('level') or e.get('level')),
                 'competitionType':(gender,row[10]) in {('men','singles'),('women','singles'),('men','doubles'),('women','doubles'),('mixed','doubles')},
                 'round':present(row[9]) or present(detail.get('round')),
@@ -1779,7 +1784,7 @@ def quality(doc):
                           ('mixed','doubles'):'XD'}.get((gender,row[10]),'unknown')
         stats['competitionType']=int(competition_type!='unknown')
         counts.update(stats)
-        for key,value in zip(groups,(external.get('title') or row[2],external.get('level') or event.get('level'),event.get('country') or event.get('hostName'),gender,row[10],'TennisExplorer + MoviOdds' if external else 'TennisExplorer',competition_type)):
+        for key,value in zip(groups,(external.get('title') or row[2],external.get('level') or event.get('level'),event.get('country') or event.get('hostName') or (metadata.get('hostCountry') if not proof.get('catalogueTournamentConflict') and metadata.get('hostCountrySource')==metadata.get('source') else None),gender,row[10],'TennisExplorer + MoviOdds' if external else 'TennisExplorer',competition_type)):
             groups[key].setdefault(value or 'unknown',collections.Counter()).update(stats)
     def metrics(totals):
         result={}
