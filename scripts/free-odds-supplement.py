@@ -2553,10 +2553,26 @@ def football_collection_readiness(payload):
  state='ready' if usable else 'empty_board' if not rows else 'no_usable_real_fixtures'
  return {'state':state,'rawRows':len(rows),'usableRows':usable,'simulatedRows':simulated,'invalidRows':invalid}
 
+def basketball_collection_readiness(payload,stamp):
+ # A successful HTTP response is not necessarily a usable board. Require
+ # at least one unique, valid fixture inside the existing import window.
+ # No network calls, no inferred identities, no timestamp refresh on failure.
+ if not isinstance(payload,dict) or not isinstance(payload.get('matches'),list):
+  return {'state':'invalid_schema','rawRows':0,'usableRows':0}
+ rows=payload['matches'];ids=Counter(str(m['id']) for m in rows if isinstance(m,dict) and type(m.get('id')) in (str,int) and m.get('sport',SPORTS['basketball'])==SPORTS['basketball'])
+ usable=0;invalid=0;duplicate=0
+ for m in rows:
+  if not isinstance(m,dict) or type(m.get('id')) not in (str,int) or m.get('sport',SPORTS['basketball'])!=SPORTS['basketball'] or m.get('sourceConflicts') or m.get('kickoffConfirmed') is False:
+   invalid+=1;continue
+  if ids[str(m['id'])]!=1:duplicate+=1;continue
+  if not valid_supplemental(m,'basketball',stamp):invalid+=1;continue
+  usable+=1
+ return {'state':'ready' if usable else 'empty_board' if not rows else 'no_usable_fixtures','rawRows':len(rows),'usableRows':usable,'invalidRows':invalid,'duplicateRows':duplicate}
+
 def import_collected_board(payload,sport,stamp,dist=D):
  # Run only after the existing authenticated collection and quota gates.
  # Keep direct import_board behavior for historical/offline fixtures.
- readiness=football_collection_readiness(payload) if sport=='football' else None
+ readiness=football_collection_readiness(payload) if sport=='football' else basketball_collection_readiness(payload,stamp) if sport=='basketball' else None
  if readiness is not None and readiness['state']!='ready':
   return {'status':'retained_previous_board','collectionReadiness':readiness,'imported':False}
  result=import_board(payload,sport,stamp,dist)
