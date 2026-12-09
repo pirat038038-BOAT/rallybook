@@ -33,6 +33,27 @@ def refresh_sports_details():
  except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:print('Optional football summary enrichment failed safely:',type(e).__name__,flush=True)
  guarded_run([sys.executable,'scripts/build-sports-details.py'],cwd=ROOT,check=True,timeout=120)
 
+def verify_basketball_detail_targets(daily,detail):
+ # A lookup key alone is insufficient: the target must exist exactly once
+ # in the rebuilt basketball archive. Cross-provider aliases may reverse
+ # orientation or differ in start time, so do not guess equivalence here.
+ if detail.get('sport')!='basketball' or not isinstance(detail.get('matches'),list) or not isinstance(detail.get('lookup'),dict):
+  raise RuntimeError('Invalid basketball detail archive scope')
+ targets={}
+ for row in detail['matches']:
+  if not isinstance(row,dict) or not isinstance(row.get('id'),str) or not row['id']:
+   raise RuntimeError('Invalid basketball detail target identity')
+  mid=row['id']
+  if mid in targets:raise RuntimeError('Duplicate basketball detail target')
+  targets[mid]=row
+ for row in daily['matches']:
+  mid=row['id'];target=detail['lookup'].get(mid)
+  if not isinstance(target,str) or target not in targets:
+   raise RuntimeError('Unresolved basketball detail target')
+  if target==mid and targets[target].get('date')!=row['date']:
+   raise RuntimeError('Basketball direct detail date mismatch')
+ return len(daily['matches'])
+
 def verify_sports_today():
  base=ROOT/'dist/sports-daily'
  board=json.loads((base/'index.json').read_text())
@@ -49,6 +70,7 @@ def verify_sports_today():
   detail=json.loads(gzip.decompress((ROOT/'dist/sports-detail'/sport/'history.json.gz').read_bytes()))
   if any(mid not in detail['lookup'] for mid in ids):
    raise RuntimeError('Missing sports detail route: '+sport)
+  verified_targets=verify_basketball_detail_targets(doc,detail) if sport=='basketball' else None
   attempted=doc.get('attemptedAt')
   if not attempted or dt.datetime.fromisoformat(attempted).astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()!=today:
    raise RuntimeError('No current-day sports refresh attempt: '+sport)
@@ -58,6 +80,7 @@ def verify_sports_today():
    'connectionStatus':doc.get('connectionStatus'),'datedSourcesOk':sum(x.get('status')=='ok' for x in current),
    'datedSourcesPartial':sum(x.get('status')=='partial' for x in current),
    'datedSourcesFailed':sum(x.get('status')=='failed' for x in current)}
+  if sport=='basketball':summary[sport]['verifiedDetailTargets']=verified_targets
  print('Sports snapshots:',json.dumps(summary,ensure_ascii=False),flush=True)
  return summary
 # Report configuration in private Actions logs/summary, never reveal key values or
