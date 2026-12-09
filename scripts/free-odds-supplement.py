@@ -1515,6 +1515,10 @@ def football_date_coverage(catalog,stamp):
 # are also seen in real football and are not evidence of simulation.
 SIMULATED_FOOTBALL = re.compile(r'\b(?:e[\s-]?(?:soccer|football)|virtual (?:soccer|football)|simulated reality league)\b', re.I)
 
+def simulated_basketball(league):
+ # Explicit source competition label, not a guess based on team names.
+ return bool(re.fullmatch(r'e[\s-]*basketball h2h gg league(?:\s*-\s*\d+x\d+\s*mins)?',str(league or '').strip(),re.I))
+
 def simulated_football(league):
  return bool(SIMULATED_FOOTBALL.search(str(league or '')))
 
@@ -2150,6 +2154,7 @@ def supplemental_id(sport,m):
 def valid_supplemental(m,sport,stamp):
  # Explicit source conflicts cannot become independent football overlays.
  if sport=='football' and (m.get('kickoffConfirmed') is False or m.get('sourceConflicts')):return None
+ if sport=='basketball' and (simulated_basketball(m.get('league')) or m.get('kickoffConfirmed') is False or m.get('sourceConflicts')):return None
  mid=supplemental_id(sport,m);t=instant(m.get('kickoff_utc'))
  if not mid or not t:return None
  day=t.astimezone(TZ).date();today=stamp.astimezone(TZ).date()
@@ -2278,7 +2283,7 @@ def reconcile_overlays(dist,stamp):
    guard=duplicate_guard(primary,sport);kept=[]
    for original in doc['matches']:
     r=dict(original)
-    if sport=='football' and simulated_football(r.get('competition')):continue
+    if (sport=='football' and simulated_football(r.get('competition'))) or (sport=='basketball' and simulated_basketball(r.get('competition'))):continue
     if possible_duplicate(r,guard,sport):continue
     t=instant(r.get('start'))
     if not t or t<=stamp:r['status']='unconfirmed'
@@ -2534,6 +2539,9 @@ def import_board(payload,sport,stamp,dist=D):
  if sport=='football':
   excluded=[{'sourceMatchId':str(m.get('id','')),**source_signature(m)} for m in source_matches if isinstance(m,dict) and simulated_football(m.get('league'))]
   source_matches=[m for m in source_matches if not isinstance(m,dict) or not simulated_football(m.get('league'))]
+ if sport=='basketball':
+  excluded=[{'sourceMatchId':str(m.get('id','')),**source_signature(m)} for m in source_matches if isinstance(m,dict) and simulated_basketball(m.get('league'))]
+  source_matches=[m for m in source_matches if not isinstance(m,dict) or not simulated_basketball(m.get('league'))]
  if sport=='basketball' and dist==D:
   try:
    context=read(ROOT/'data'/'sports-context.json.gz',{})
@@ -2709,7 +2717,7 @@ def import_board(payload,sport,stamp,dist=D):
   old=read(dist/'moviodds-daily'/sport/(date+'.json.gz'),{'matches':[]})
   fresh=overlay_dates[date];fresh_by_id={r['id']:r for r in fresh}
   for r in old['matches']:
-   if sport=='football' and simulated_football(r.get('competition')):continue
+   if (sport=='football' and simulated_football(r.get('competition'))) or (sport=='basketball' and simulated_basketball(r.get('competition'))):continue
    if r['id'] in fresh_by_id:
     # A temporary absence of a complete price must not erase verified odds.
     newer=fresh_by_id[r['id']]
@@ -2752,6 +2760,11 @@ def import_board(payload,sport,stamp,dist=D):
   if sport=='basketball':
    try:previous=read(ROOT/'data'/'moviodds-mapping'/'basketball.json',{})
    except (OSError,EOFError,ValueError,TypeError):previous={}
+   mapping_doc['excludedSimulated']=excluded
+   leagues=defaultdict(Counter)
+   for entry in catalog:
+    if entry.get('league'):leagues[entry['league']][entry['state']]+=1
+   mapping_doc['leagueCoverage']=[{'league':name,'sourceMatches':sum(states.values()),'states':dict(states)} for name,states in sorted(leagues.items(),key=lambda p:(-sum(p[1].values()),p[0]))]
    mapping_doc['teamAliasMemory']=basketball_alias_memory(previous,valid,links,link_errors,stamp)
    counts['teamAliasEvidenceEntries']=len(mapping_doc['teamAliasMemory']['entries'])
   save(ROOT/'data'/'moviodds-mapping'/(sport+'.json'),mapping_doc)
@@ -2760,6 +2773,10 @@ def import_board(payload,sport,stamp,dist=D):
   counts['excludedSimulated']=len(excluded)
   counts['failedPrimaryDateFiles']=len(failed_primary_dates)
   counts['primaryUnavailableRows']=sum(v=='primary_board_unavailable' for v in link_errors.values())
+ if sport=='basketball':
+  counts['rawSourceMatches']=len(payload['matches'])
+  counts['excludedSimulated']=len(excluded)
+  counts['realLeagueCount']=len({e['league'] for e in catalog if e.get('league')})
  quote_audits=Counter(e['quoteAudit']['state'] for e in catalog if 'quoteAudit' in e)
  shape_counts=Counter()
  for e in catalog:shape_counts.update(e.get('quoteAudit',{}).get('rejectedMarketShapes',{}))
@@ -2801,14 +2818,15 @@ def basketball_collection_readiness(payload,stamp):
  if not isinstance(payload,dict) or not isinstance(payload.get('matches'),list):
   return {'state':'invalid_schema','rawRows':0,'usableRows':0}
  rows=payload['matches'];ids=Counter(str(m['id']) for m in rows if isinstance(m,dict) and type(m.get('id')) in (str,int) and m.get('sport',SPORTS['basketball'])==SPORTS['basketball'])
- usable=0;invalid=0;duplicate=0
+ usable=0;invalid=0;duplicate=0;simulated=0
  for m in rows:
+  if isinstance(m,dict) and simulated_basketball(m.get('league')):simulated+=1;continue
   if not isinstance(m,dict) or type(m.get('id')) not in (str,int) or m.get('sport',SPORTS['basketball'])!=SPORTS['basketball'] or m.get('sourceConflicts') or m.get('kickoffConfirmed') is False:
    invalid+=1;continue
   if ids[str(m['id'])]!=1:duplicate+=1;continue
   if not valid_supplemental(m,'basketball',stamp):invalid+=1;continue
   usable+=1
- return {'state':'ready' if usable else 'empty_board' if not rows else 'no_usable_fixtures','rawRows':len(rows),'usableRows':usable,'invalidRows':invalid,'duplicateRows':duplicate}
+ return {'state':'ready' if usable else 'empty_board' if not rows else 'no_usable_fixtures','rawRows':len(rows),'usableRows':usable,'invalidRows':invalid,'duplicateRows':duplicate,'simulatedRows':simulated}
 
 def import_collected_board(payload,sport,stamp,dist=D):
  # Run only after the existing authenticated collection and quota gates.

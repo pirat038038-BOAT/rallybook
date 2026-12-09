@@ -3331,6 +3331,32 @@ with tempfile.TemporaryDirectory() as tmp:
  outcome=M['import_collected_board']({'matches':[source]},'basketball',stamp,dist)
  assert outcome['status']=='ok' and outcome['imported'] is True and outcome['sourceMatches']==1
 print('PASS basketball MoviOdds empty/invalid/duplicate board protection and next valid reserved intake')
+# Retained source catalog explicitly identifies e-basketball H2H GG League.
+# Keep its existing history but exclude it from real competition coverage.
+with tempfile.TemporaryDirectory() as tmp:
+ dist=pathlib.Path(tmp);stamp=M['instant']('2026-12-09T01:00:00Z');day='2026-12-09'
+ real=dict(id='real-basketball',sport=M['SPORTS']['basketball'],home='Alpha Club',away='Beta Club',league='Japan B League One',kickoff_utc=day+'T12:00:00Z',in_play=False)
+ simulated={**real,'id':'simulated-basketball','league':'Ebasketball H2H GG League - 4x5mins','home':'ORL Magic (GRAVITY)','away':'DAL Mavericks (DOMAIN)'}
+ assert M['simulated_basketball'](simulated['league'])
+ for name in ('Japan B League One','NBA','China NBL','Australia. NBL','FIBA Europe Cup','WNCAAB','Hungary NB 1.A U21'):
+  assert not M['simulated_basketball'](name)
+ assert M['valid_supplemental'](simulated,'basketball',stamp) is None
+ overlay=dist/'moviodds-daily'/'basketball'/(day+'.json.gz')
+ h=dist/'odds-history'/'basketball'/(day+'.json.gz')
+ prior=M['valid_supplemental'](real,'basketball',stamp)
+ old_sim={**prior,'id':'old-ebasketball','competition':simulated['league'],'sourceMatchId':'simulated-basketball'}
+ M['save'](overlay,dict(sport='basketball',date=day,matches=[prior,old_sim]))
+ M['save'](h,dict(sport='basketball',date=day,records=[]))
+ original=(overlay.read_bytes(),h.read_bytes())
+ result=M['import_collected_board']({'matches':[simulated]},'basketball',stamp,dist)
+ assert result['status']=='retained_previous_board' and result['collectionReadiness']['simulatedRows']==1
+ assert (overlay.read_bytes(),h.read_bytes())==original
+ result=M['import_collected_board']({'matches':[simulated,real]},'basketball',stamp,dist)
+ assert result['status']=='ok' and result['sourceMatches']==1 and result['rawSourceMatches']==2 and result['excludedSimulated']==1 and result['realLeagueCount']==1
+ assert all(r['competition']==real['league'] for r in M['read'](overlay,{})['matches'])
+ assert h.read_bytes()==original[1]
+print('PASS basketball real competition scope, simulated-only intake retention, mixed-board exclusion and archive preservation')
+
 # Retained ESPN aliases are team-ID scoped, never learned from similarity.
 stamp=M['instant']('2026-12-09T01:53:00Z')
 feed='basketball/mens-college-basketball';key='ESPN|'+feed+'|2027'
