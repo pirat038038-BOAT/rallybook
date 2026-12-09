@@ -55,7 +55,7 @@ def paced_fetch(fetch=request, *, monotonic=time.monotonic, sleep=time.sleep):
 def rows(doc,limit):
     if not isinstance(doc,dict) or not isinstance(doc.get("data"),list) or len(doc["data"])>limit or not all(isinstance(r,dict) for r in doc["data"]):raise ValueError("Unexpected response schema")
     return doc["data"]
-def matches(doc,day,*,detail_candidates=None):
+def matches(doc,day,*,detail_candidates=None,season_fixtures=None):
     data=rows(doc,LIMIT)
     ids=Counter(r.get("id") for r in data if ident(r.get("id")))
     good=[]
@@ -80,6 +80,8 @@ def matches(doc,day,*,detail_candidates=None):
     # A season observed with conflicting competition IDs is not eligible.
     seasons=sorted((k for k,v in scoped.items() if len({r["competition_id"] for r in v})==1),key=lambda k:(-len(scoped[k]),k))
     result["eligibleSeasons"]=len(seasons)
+    if season_fixtures is not None:
+        season_fixtures.update({k:scoped[k] for k in seasons})
     return result,seasons
 def regulation_total(r):
     a,b=r.get("home_score"),r.get("away_score")
@@ -108,7 +110,7 @@ def detail_summary(doc,expected):
         wins[0 if a>b else 1]+=1
     return {"status":"ok","regularPeriods":len(regular),"goldenSetPresent":bool(golden),"completeRegulationSets":valid and wins==[r["home_score"],r["away_score"]]}
 
-def standings(doc):
+def standings(doc,fixtures=()):
     data=rows(doc,5000)
     counts=Counter((r.get("group"),r["team_id"]) for r in data if ident(r.get("team_id")) and (r.get("group") is None or isinstance(r.get("group"),str)))
     good=[]
@@ -119,8 +121,32 @@ def standings(doc):
         if any(v is not None and (type(v) is not int or v<0 or v>100000) for v in values):continue
         rank,points,played,won,lost=values
         if rank==0 or played is not None and (any(v is not None and v>played for v in (won,lost)) or won is not None and lost is not None and won+lost!=played):continue
+        if not any(v is not None for v in values):continue
         good.append(r)
-    return {"status":"ok","rows":len(data),"validatedRows":len(good),"fieldPresence":{k:sum(r.get(k) is not None for r in good) for k in ("rank","points","played","won","lost")},"scope":"one_sample_season_not_verified_cross_provider"}
+    # A team in multiple groups cannot be matched to a fixture without a
+    # reviewed stage/group binding. Do not silently choose the first group.
+    by_team={}
+    raw_counts=Counter(r["team_id"] for r in data if ident(r.get("team_id")))
+    for r in good:by_team.setdefault(r["team_id"],[]).append(r)
+    metrics=("rank","points","played","won","lost")
+    coverage=Counter();side_states=Counter();complete=0;both=0
+    for fixture in fixtures:
+        matched=0
+        for side in ("home","away"):
+            team=fixture.get(side+"_team_id")
+            entries=by_team.get(team,[])
+            if raw_counts[team]>1:
+                side_states["ambiguous"]+=1;continue
+            if len(entries)!=1:
+                side_states["unavailable"]+=1;continue
+            side_states["matched"]+=1;matched+=1
+            entry=entries[0]
+            for k in metrics:
+                if entry.get(k) is not None:coverage[k+("A" if side=="home" else "B")]+=1
+            if all(entry.get(k) is not None for k in metrics):complete+=1
+        both+=matched==2
+    return {"status":"ok","rows":len(data),"validatedRows":len(good),"fieldPresence":{k:sum(r.get(k) is not None for r in good) for k in metrics},"scope":"one_sample_season_not_verified_cross_provider",
+        "sampleFixtureJoin":{"fixtures":len(fixtures),"eligibleSides":2*len(fixtures),"matchedSides":side_states["matched"],"ambiguousSides":side_states["ambiguous"],"unavailableSides":side_states["unavailable"],"completeMetricSides":complete,"bothSidesMatchedFixtures":both,"fieldPresence":dict(coverage),"basis":"same_provider_season_team_only_not_prematch_or_cross_provider"}}
 def probe(day,key,fetch=request,*,mode="standings"):
     if mode not in ("standings","detail"):raise ValueError("Unsupported probe mode")
     d=dt.date.fromisoformat(day)
@@ -133,8 +159,8 @@ def probe(day,key,fetch=request,*,mode="standings"):
     status,doc=fetch("/v1/matches",{"sport":"volleyball","from":start.isoformat(),"to":end.isoformat(),"official":"true","limit":LIMIT},key)
     report["requests"]=1
     if status!="ok":return {**report,"status":status}
-    candidates=[]
-    try:report["matches"],seasons=matches(doc,day,detail_candidates=candidates)
+    candidates=[];season_fixtures={}
+    try:report["matches"],seasons=matches(doc,day,detail_candidates=candidates,season_fixtures=season_fixtures)
     except ValueError:return {**report,"status":"unexpected_match_schema"}
     report["status"]="ok"
     if mode=="detail":
@@ -149,12 +175,17 @@ def probe(day,key,fetch=request,*,mode="standings"):
     for season in seasons[:MAX_STANDINGS_SEASONS]:
         status,doc=fetch("/v1/standings",{"season":season},key)
         report["requests"]+=1
-        try:summary=standings(doc) if status=="ok" else {"status":status}
+        try:summary=standings(doc,season_fixtures[season]) if status=="ok" else {"status":status}
         except ValueError:summary={"status":"unexpected_standings_schema"}
         summaries.append(summary)
         # Any access, quota, transport or schema error stops further requests.
         if summary["status"]!="ok":break
-    report["standings"]={"status":"ok" if all(x["status"]=="ok" for x in summaries) else "partial_or_failed",
+    joins=[x["sampleFixtureJoin"] for x in summaries if "sampleFixtureJoin" in x]
+    join_keys=("fixtures","eligibleSides","matchedSides","ambiguousSides","unavailableSides","completeMetricSides","bothSidesMatchedFixtures")
+    combined={k:sum(x[k] for x in joins) for k in join_keys}
+    combined["fieldPresence"]={k+side:sum(x["fieldPresence"].get(k+side,0) for x in joins) for k in ("rank","points","played","won","lost") for side in "AB"}
+    combined["basis"]="same_provider_season_team_only_not_prematch_or_cross_provider"
+    report["standings"]={"sampleFixtureJoin":combined,"status":"ok" if all(x["status"]=="ok" for x in summaries) else "partial_or_failed",
         "sampledSeasons":len(summaries),"nonemptySeasons":sum(x.get("validatedRows",0)>0 for x in summaries),
         "validatedRows":sum(x.get("validatedRows",0) for x in summaries),
         "fieldPresence":{k:sum(x.get("fieldPresence",{}).get(k,0) for x in summaries) for k in ("rank","points","played","won","lost")},
@@ -216,7 +247,17 @@ def self_test():
     result=probe(day,"synthetic",detail_fetch,mode="detail")
     assert result["requests"]==2 and result["detail"]["completeRegulationSets"]
     assert uid(1) not in json.dumps(result)
-    print("PASS Nidromo bounded private match, standings and detail probe")
+    table=[{"team_id":uid(2),"group":"A","rank":1,"points":6,"played":2,"won":2,"lost":0},{"team_id":uid(3),"group":"A","rank":2,"points":0,"played":2,"won":0,"lost":2}]
+    joined=standings({"data":table},[r])["sampleFixtureJoin"]
+    assert joined["matchedSides"]==2 and joined["completeMetricSides"]==2 and joined["bothSidesMatchedFixtures"]==1 and joined["fieldPresence"]["pointsB"]==1
+    ambiguous=standings({"data":table+[dict(table[0],group="B")]},[r])["sampleFixtureJoin"]
+    assert ambiguous["ambiguousSides"]==1 and ambiguous["matchedSides"]==1 and ambiguous["bothSidesMatchedFixtures"]==0
+    invalid_duplicate=standings({"data":table+[dict(table[0],rank=0)]},[r])["sampleFixtureJoin"]
+    assert invalid_duplicate["ambiguousSides"]==1
+    missing=standings({"data":[]},[r])["sampleFixtureJoin"]
+    assert missing["unavailableSides"]==2 and missing["matchedSides"]==0
+    assert standings({"data":[{"team_id":uid(2)}]})["validatedRows"]==0
+    print("PASS Nidromo bounded private match, standings, fixture join and detail probe")
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("--self-test",action="store_true")
