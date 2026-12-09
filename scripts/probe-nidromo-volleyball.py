@@ -15,7 +15,7 @@ BASE="https://api.nidromo.io"
 MAX_BYTES=1024*1024
 LIMIT=10
 TZ=ZoneInfo("Asia/Bangkok")
-FIELDS=("id","scheduled_at","time_tbd","status","matchday","home_team_id","home_team","away_team_id","away_team","home_score","away_score","season_id","competition_id","competition","official")
+FIELDS=("id","updated_at","result_received_at","season","scheduled_at","time_tbd","status","matchday","home_team_id","home_team","away_team_id","away_team","home_score","away_score","season_id","competition_id","competition","official")
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):return None
 def ident(v):
@@ -49,6 +49,8 @@ def matches(doc,day):
         start=stamp(r.get("scheduled_at"))
         if r.get("time_tbd") is not False or not start or start.astimezone(TZ).date().isoformat()!=day:continue
         if r.get("official") is not True or not all(ident(r.get(k)) for k in ("home_team_id","away_team_id")) or r["home_team_id"]==r["away_team_id"]:continue
+        if r.get("carried_over_from") is not None:continue
+        if r.get("status") not in ("scheduled","live","finished"):continue
         good.append(r)
     meta=doc.get("meta",{})
     result={"status":"ok","rows":len(data),"verifiedSampleIdentities":len(good),"fieldPresence":{k:sum(r.get(k) is not None and r.get(k)!="" for r in good) for k in FIELDS},"hasMore":bool(meta.get("next")) if isinstance(meta,dict) else None}
@@ -91,7 +93,7 @@ def probe(day,key,fetch=request):
 def self_test():
     day="2026-12-09"
     uid=lambda i:str(uuid.UUID(int=i))
-    r={"id":uid(1),"sport":"volleyball","scheduled_at":"2026-12-08T18:00:00Z","time_tbd":False,"official":True,"home_team_id":uid(2),"away_team_id":uid(3),"season_id":uid(4),"competition_id":uid(5),"home_team":"Private A","home_score":0}
+    r={"id":uid(1),"status":"scheduled","sport":"volleyball","scheduled_at":"2026-12-08T18:00:00Z","time_tbd":False,"official":True,"home_team_id":uid(2),"away_team_id":uid(3),"season_id":uid(4),"competition_id":uid(5),"home_team":"Private A","home_score":0}
     calls=[]
     def fetch(path,params,key):
         calls.append(path)
@@ -105,6 +107,8 @@ def self_test():
     assert probe(day,"synthetic",lambda *a:("http_429",None))["requests"]==1
     assert matches({"data":[r,r]},day)[0]["verifiedSampleIdentities"]==0
     assert matches({"data":[dict(r,time_tbd=True)]},day)[0]["verifiedSampleIdentities"]==0
+    for patch in ({"status":"awarded"},{"status":"annulled"},{"status":"postponed"},{"carried_over_from":uid(9)}):
+        assert matches({"data":[dict(r,**patch)]},day)[0]["verifiedSampleIdentities"]==0
     assert standings({"data":[{"team_id":uid(2),"played":2,"won":2,"lost":1}]})["validatedRows"]==0
     print("PASS Nidromo bounded private match and standings probe")
 if __name__=="__main__":
