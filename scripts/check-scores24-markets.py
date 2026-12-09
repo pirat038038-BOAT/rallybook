@@ -52,6 +52,7 @@ clock=dt.datetime(2026,11,17,1,tzinfo=dt.timezone.utc)
 valid={'market':'match_winner','source':'https://scores24.live/','identityVerified':True,'phase':'source_display','checkedAt':'2026-11-17T00:30:00Z','sides':[{'price':1.8,'bookmaker':'Book A'},{'price':2.1,'bookmaker':'book a'}]}
 gap=P['winner_coverage_gap']
 def withq(q):return {**row,'priceQuotes':[q]}
+def basketball_q(q):return dict(withq(q),start='2026-11-17T02:00:00Z')
 assert gap(withq(valid),'basketball',clock)==2  # scheduled kickoff already passed
 assert gap(dict(withq(valid),start='2026-11-17T02:00:00Z'),'basketball',clock)==0
 assert gap(withq(valid),'football',clock)==2
@@ -61,13 +62,13 @@ assert gap(withq({**football,'drawBookmaker':'Other'}),'football',clock)==2
 assert gap(dict(withq({**valid,'checkedAt':'2026-11-16T23:59:59Z'}),start='2026-11-17T02:00:00Z'),'volleyball',clock)==1
 assert gap(dict(withq({**valid,'checkedAt':'2026-11-17T00:00:00Z'}),start='2026-11-17T02:00:00Z'),'badminton',clock)==0
 assert gap(withq(valid),'badminton',clock)==2  # scheduled kickoff already passed
-assert gap(withq({**valid,'checkedAt':'2026-11-17T01:00:01Z'}),'basketball',clock)==2
-assert gap(withq({**valid,'checkedAt':'2026-11-17T00:30:00'}),'basketball',clock)==2
-assert gap(withq({**valid,'phase':'opening'}),'basketball',clock)==2
-assert gap(withq({**valid,'observationBasis':'last_price_change'}),'basketball',clock)==2
-assert gap(withq({**valid,'identityVerified':False}),'basketball',clock)==2
-assert gap(withq({**valid,'sides':[{'price':1.8,'bookmaker':'Unknown'},{'price':2.1,'bookmaker':'Unknown'}]}),'basketball',clock)==2
-assert gap(withq({**valid,'sides':[{'price':1.8,'bookmaker':'A'},{'price':2.1,'bookmaker':'B'}]}),'basketball',clock)==2
+assert gap(basketball_q({**valid,'checkedAt':'2026-11-17T01:00:01Z'}),'basketball',clock)==2
+assert gap(basketball_q({**valid,'checkedAt':'2026-11-17T00:30:00'}),'basketball',clock)==2
+assert gap(basketball_q({**valid,'phase':'opening'}),'basketball',clock)==2
+assert gap(basketball_q({**valid,'observationBasis':'last_price_change'}),'basketball',clock)==2
+assert gap(basketball_q({**valid,'identityVerified':False}),'basketball',clock)==2
+assert gap(basketball_q({**valid,'sides':[{'price':1.8,'bookmaker':'Unknown'},{'price':2.1,'bookmaker':'Unknown'}]}),'basketball',clock)==2
+assert gap(basketball_q({**valid,'sides':[{'price':1.8,'bookmaker':'A'},{'price':2.1,'bookmaker':'B'}]}),'basketball',clock)==2
 assert gap({**row,'priceInfo':{'checkedAt':stamp}},'basketball',clock)==2
 def entry(mid,quote=None,**kw):
  r={**row,'id':mid,**kw}
@@ -81,10 +82,10 @@ assert set(ordered)==set(strict) and len(ordered)==len(strict)
 print('PASS: strict same-bookmaker complete fresh winner gap, timestamps, missing draw, unknown books, stale evidence and bounded 2:1 recovery fairness.')
 
 # Keep gap eligibility consistent with GoldEdge for explicit bookmaker rejection.
-assert gap(withq({**valid,'sameBookmaker':False}),'basketball',clock)==2
-assert gap(withq({**valid,'observationBasis':' last_price_change '}),'basketball',clock)==2
+assert gap(basketball_q({**valid,'sameBookmaker':False}),'basketball',clock)==2
+assert gap(basketball_q({**valid,'observationBasis':' last_price_change '}),'basketball',clock)==2
 for placeholder in ('not_disclosed','n/a','-',' '):
- assert gap(withq({**valid,'sides':[{'price':1.8,'bookmaker':placeholder},{'price':2.1,'bookmaker':placeholder}]}),'basketball',clock)==2
+ assert gap(basketball_q({**valid,'sides':[{'price':1.8,'bookmaker':placeholder},{'price':2.1,'bookmaker':placeholder}]}),'basketball',clock)==2
 print('PASS: explicit bookmaker rejection, placeholder names and normalized observation basis.')
 # Basketball recovery must not skip an actual gap because a stale, wrong
 # fixture, or incompatible-phase observation happens to carry two prices.
