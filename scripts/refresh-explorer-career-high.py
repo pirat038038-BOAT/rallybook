@@ -582,12 +582,48 @@ def atp_pending_urls(candidates,verified,filename,today):
         if not verified.get(url,{}).get(kind):pending.add(url)
     return pending
 
-def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None):
+def missing_profile_fields(candidates,supplements,identities,records,today):
+    """Find gaps in existing local evidence; this score controls priority only."""
+    def valid(k,v):
+        if k=='birthDate':return isinstance(v,str) and v>='1900-01-01' and valid_date(v,today)
+        if k=='country':return isinstance(v,str) and bool(re.fullmatch(r'[A-Z]{2,3}',v))
+        if k=='hand':return v in ('left','right')
+        if k=='heightCm':return type(v) in (int,float) and 100<=v<=250
+        if k=='weightKg':return type(v) in (int,float) and 25<=v<=200
+        return False
+    result={}
+    for url,(p,tour) in candidates.items():
+        item=supplements.get(url,{})
+        supplied=item.get('fields',{}) if isinstance(item,dict) and item.get('source')==url and name_key(item.get('name',''))==name_key(p.get('name','')) else {}
+        verified=[r for r in (identities.get(url),records.get(url)) if verified_profile_identity(r,p,tour,url)]
+        missing=[]
+        for k in ('birthDate','country','heightCm','weightKg','hand'):
+            if valid(k,p.get(k)):continue
+            evidence=supplied.get(k,{})
+            if isinstance(evidence,dict) and evidence.get('source') in ('verified TennisExplorer profile','retained profile catalog','retained URL-bound physical profile') and valid(k,evidence.get('value')):continue
+            if any(valid(k,r.get(k) if k=='birthDate' else (r.get('physical') or {}).get(k)) for r in verified):continue
+            missing.append(k)
+        result[url]=missing
+    return result
+
+def recovery_queue_report(jobs,gaps,verified,attempts):
+    counts={'selected':len(jobs),'firstAttempts':0,'retryAttempts':0,'byTour':{},'missingFields':{k:0 for k in ('birthDate','country','heightCm','weightKg','hand','singlesRank','doublesRank')}}
+    for url,p,tour in jobs:
+        counts['firstAttempts' if url not in attempts else 'retryAttempts']+=1
+        group=tour or 'unconfirmed'
+        counts['byTour'][group]=counts['byTour'].get(group,0)+1
+        for k in gaps.get(url,[]):counts['missingFields'][k]+=1
+        for kind in ('singles','doubles'):
+            if kind not in verified.get(url,{}):counts['missingFields'][kind+'Rank']+=1
+    return counts
+
+def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,gaps=None):
     """Prefer first attempts, then retry due gaps; balance new male/female/archive queues."""
     groups={}
     retry=[]
     priority_jobs=[]
     pending=pending or set()
+    gaps=gaps or {}
     for url,(p,tour) in candidates.items():
         reason=outcomes.get(url,{}).get('reason')
         delay=7*86400 if len(verified[url])==2 else 86400
@@ -601,7 +637,9 @@ def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None):
     def priority(job):
         url,p,_=job
         rank=p.get('rank')
-        return (len(verified[url]),rank if type(rank) is int and rank>0 else 99999,url)
+        # Keep ranked players ahead of unknown ranks while prioritizing richer gaps within each band.
+        band=0 if type(rank) is int and 0<rank<=250 else 1 if type(rank) is int and 0<rank<=1800 else 2
+        return (len(verified[url]),band,-len(gaps.get(url,[])),rank if type(rank) is int and rank>0 else 99999,url)
     from collections import deque
     queues={k:deque(sorted(v,key=priority)) for k,v in groups.items()}
     order=['men','women','unconfirmed']
@@ -615,6 +653,13 @@ def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None):
         selected.append(job)
         if job[0] in attempts:retry.remove(job)
         else:queues[job[2] or 'unconfirmed'].remove(job)
+    # Reserve at most one slot for a due transient retry with missing biography fields.
+    # Do not repeatedly retry permanent identity failures or profiles with no explicit rank.
+    if gaps and limit>=6:
+        due=[j for j in retry if gaps.get(j[0]) and outcomes.get(j[0],{}).get('reason') in ('timeout','transport_error','http_error','rate_limited','access_denied')]
+        if due:
+            job=min(due,key=lambda j:(attempts[j[0]],priority(j)))
+            selected.append(job);retry.remove(job)
     while len(selected)<limit and any(queues.values()):
         for group in order:
             if queues.get(group) and len(selected)<limit:selected.append(queues[group].popleft())
@@ -641,7 +686,13 @@ def main():
     candidates,_=recover_identities(base_candidates,identities,records)
     verified={u:validated_record(records.get(u),p,t,u) for u,(p,t) in candidates.items()}
     pending=atp_pending_urls(candidates,verified,ROOT/'data/atp-career-high-evidence.json',dt.datetime.now(dt.timezone.utc).date())
-    jobs=select_jobs(candidates,verified,attempts,outcomes,now,pending=pending)
+    legacy,catalog=local_profile_sources()
+    prior_supplements,_=supplement_profile_fields(candidates,identities,records,legacy,catalog,dt.datetime.now(dt.timezone.utc).date())
+    gaps=missing_profile_fields(candidates,prior_supplements,identities,records,dt.datetime.now(dt.timezone.utc).date())
+    jobs=select_jobs(candidates,verified,attempts,outcomes,now,pending=pending,gaps=gaps)
+    data['profileRecoveryQueue']=recovery_queue_report([] if paused else jobs,gaps,verified,attempts)
+    data['profileRecoveryQueue']['sourcePaused']=paused
+    data['profileRecoveryQueue']['plannedAt']=dt.datetime.now(dt.timezone.utc).isoformat()
     start=time.monotonic();success=0;failures=0
     for url,p,tour in ([] if paused else jobs[:8]):
         if time.monotonic()-start>35:break
@@ -682,7 +733,6 @@ def main():
     category_evidence,category_stats=competition_evidence(candidates,D/'careers',dt.datetime.now(dt.timezone.utc).date())
     data['competitionCategoryEvidence']=category_evidence
     data['competitionCategoryCoverage']=category_stats
-    legacy,catalog=local_profile_sources()
     supplements,profile_stats=supplement_profile_fields(candidates,identities,records,legacy,catalog,dt.datetime.now(dt.timezone.utc).date())
     data['profileFieldSupplement']=supplements
     data['profileFieldCoverage']=profile_stats
