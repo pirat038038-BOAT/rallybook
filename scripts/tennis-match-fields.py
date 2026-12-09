@@ -266,9 +266,14 @@ def apply_singles_rankings(doc, directory, today):
         return 0
     publications = {}
     changed = 0
+    fixtures=collections.defaultdict(list)
+    for row in doc['matches']:
+        if isinstance(row,list) and row and isinstance(row[0],str):fixtures[row[0]].append(row)
+    conflicted={mid for mid,rows in fixtures.items() if any(other!=rows[0] for other in rows)}
     for row in doc['matches']:
         if len(row)<17 or row[10]!='singles' or not isinstance(row[16],dict):
             continue
+        if row[0] in conflicted:continue
         day = RANKS['match_rank_day'](doc['date'],row[1] if row[11]=='Thailand' else None,row[12])
         date = dt.date.fromisoformat(day)
         week = (date-dt.timedelta(days=date.weekday())).isoformat()
@@ -302,16 +307,21 @@ def apply_singles_rankings(doc, directory, today):
         if len(genders)!=1 or (declared in ('men','women') and declared not in genders):
             continue
         values=list(row[13]) if isinstance(row[13],list) and len(row[13])==2 else [None,None]
-        evidence=dict(row[16].get('singlesRankingEvidence') or {})
+        retained=row[16].get('singlesRankingEvidence')
+        if retained is not None and not isinstance(retained,dict):continue
+        evidence=dict(retained or {})
         for side,hits in enumerate(matched):
             if len(hits)!=1:
                 continue
             gender,entry=hits[0]
             rank=entry.get('rank')
-            if type(rank) is not int or rank<=0 or values[side] not in (None,rank):
+            if 'url' in entry and canonical_profile_url(entry['url'])!=urls[side]:continue
+            if type(rank) is not int or rank<=0 or (values[side] is not None and (type(values[side]) is not int or values[side]!=rank)):
                 continue
             key=row[3+side]
             observation={'rank':rank,'date':week,'source':tables[gender]['source']}
+            previous=evidence.get(key)
+            if previous is not None and (not isinstance(previous,dict) or any(previous.get(k) not in (None,'',v) for k,v in observation.items())):continue
             if evidence.get(key)!=observation or values[side]!=rank:
                 values[side]=rank
                 evidence[key]=observation
