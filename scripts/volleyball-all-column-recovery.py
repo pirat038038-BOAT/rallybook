@@ -177,6 +177,9 @@ CEV_DEC9_APPROVED={
     '87555':('1949','CCM 31','16th Finals'),
     '87546':('1949','CCM 13','16th Finals'),
     '87553':('1949','CCM 27','16th Finals'),
+    '88277':('1951','CHCM 67','16th Finals'),
+    '87400':('1947','CLVM 34','Pool B'),
+    '88413':('1951','CHCM 69','16th Finals'),
 }
 def recover_cev_dec9(doc,now,manifest=None):
     """Replay exact reviewed identities, fill only missing gender/round."""
@@ -208,6 +211,8 @@ def recover_cev_dec9(doc,now,manifest=None):
         url=f.get('officialSource')
         if not isinstance(url,str) or not re.fullmatch(r'https://www-old\.cev\.eu/Competition-Area/MatchPage\.aspx\?CID=[0-9]+&ID='+cid+r'&PID=[0-9]+&mID='+fid,url):continue
         if f.get('roundSource')!='https://www-old.cev.eu/Competition-Area/CompetitionView.aspx?ID='+cid:continue
+        if fid=='88413' and f.get('aliasSource')!='https://www-old.cev.eu/TeamDetails.aspx?TeamID=8094':continue
+        if fid=='87400' and f.get('poolSource')!='https://www-old.cev.eu/Competition-Area/MatchStatistics.aspx?ID=87400&setN=0':continue
         b=f.get('reviewedBinding')
         if not isinstance(b,dict) or any(not isinstance(b.get(k),str) or not b[k] for k in fields):continue
         if bindings[b['id']]!=1 or (b['provider'],b['country'],b['discipline'],b['competition'])!=('Betapilive','Europe','teams',competitions[cid]):continue
@@ -223,6 +228,9 @@ def recover_cev_dec9(doc,now,manifest=None):
             '87555':('Europe/Sofia','2026-12-08T19:30:00'),
             '87546':('Europe/Bucharest','2026-12-09T18:00:00'),
             '87553':('Asia/Baku','2026-12-09T18:00:00'),
+            '88277':('Asia/Baku','2026-12-09T19:00:00'),
+            '87400':('Europe/Istanbul','2026-12-09T19:00:00'),
+            '88413':('Europe/Helsinki','2026-12-09T18:30:00'),
         }
         if fid in venue_times:
             zone,local_time=venue_times[fid]
