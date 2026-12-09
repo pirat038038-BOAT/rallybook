@@ -431,6 +431,23 @@ s24=runpy.run_path(str(root/'scripts/scores24-sports.py'))
 fixture24={'id':101,'slug':'test-match','teams':[{'id':1,'name':'Alpha Test'},{'id':2,'name':'Beta Test'}],'matchDate':'2026-12-01T02:00:00Z','status':{'name':'finished'},'isFinished':True,'resultScore':'2:0','winner':1,'resultScores':[{'type':1,'value':'21:15'},{'type':2,'value':'21:17'}]}
 league24={'name':'Test Men Singles','slug':'test','country':{'name':'Thailand'}}
 assert s24['normalize'](fixture24,league24,'badminton','stamp')['status']=='completed'
+for code,pair in {'MS':('men','singles'),'WS':('women','singles'),'MD':('men','doubles'),'WD':('women','doubles'),'XD':('mixed','doubles')}.items():
+ row=s24['normalize'](fixture24,dict(league24,name='Synthetic Open, '+code),'badminton','stamp')
+ assert (row['gender'],row['discipline'])==pair
+native24=dict(fixture24,type='singles',teams=[dict(t,gender='female') for t in fixture24['teams']])
+row=s24['normalize'](native24,dict(league24,name='Synthetic Open'),'badminton','stamp')
+assert (row['gender'],row['discipline'])==('women','singles')
+assert row['fieldEvidence']['gender']['sourceTeamIds']==['1','2']
+row=s24['normalize'](dict(native24,type='doubles'),dict(league24,name='Synthetic Open'),'badminton','stamp')
+assert row['gender']=='' and row['discipline']=='doubles'
+for match,league in ((dict(fixture24,type='doubles'),league24),
+                     (dict(fixture24,uniqueTournamentName='Synthetic Open, WS'),league24),
+                     (fixture24,dict(league24,name='Synthetic Open Mixed Singles')),
+                     (native24,league24)):
+ row=s24['normalize'](match,league,'badminton','stamp')
+ assert not row['gender'] and not row['discipline'] and row['categoryBasis'].startswith('conflicting_native_')
+assert s24['normalize'](fixture24,dict(league24,name='Synthetic Open'),'badminton','stamp')['discipline']==''
+print('PASS: Scores24 explicit category evidence, native match type and participant conflict guards')
 assert s24['normalize'](dict(fixture24,winner=True),league24,'badminton','stamp')['status']=='unconfirmed'
 for bad in (dict(fixture24,matchDate='2026-12-01T02:00:00'),dict(fixture24,teams=[{'id':1,'name':'TBD'},{'id':2,'name':'Beta Test'}]),dict(fixture24,teams=[{'id':1,'name':'Alpha Test'},{'id':'1','name':'Beta Test'}])):
  try:s24['normalize'](bad,league24,'badminton','stamp')
@@ -442,6 +459,7 @@ with mock.patch('urllib.request.urlopen') as net:
  net.return_value.__enter__.return_value.read.return_value=body24.encode()
  rows,report=s24['fetch']('badminton','2026-12-01','stamp')
  assert net.call_count==1 and {r['id'] for r in rows}=={'scores24-badminton-101','scores24-badminton-103'} and report['status']=='partial' and len(report['rejected'])==2
+assert report['categoryEvidence']['categories']=={'MS':2} and report['categoryEvidence']['categoryConflicts']==0
 print('PASS: Scores24 badminton identity, timezone, duplicate quarantine and independent row recovery')
 
 # A source correction must not overwrite a disputed previously confirmed final.
