@@ -2270,7 +2270,9 @@ def update(today, cache, daily=DAILY):
         report['doublesSourceReviewQueue']=doubles_source_review_queue(doc,catalogue,profile_catalog,ranking_names)
         report['profileIdentityHealth']=profile_identity_health(doc,profile_catalog,ranking_names)
         report['snapshotUpdatedAt']=doc.get('updatedAt')
-        report['archiveFingerprint']=daily_archive_fingerprint(doc)
+        try:report['archiveFingerprint']=daily_archive_fingerprint(doc)
+        except (TypeError,ValueError,UnicodeError):
+            report['archiveFingerprint']={'algorithm':'sha256-canonical-json-v1','state':'invalid_content'}
         report['untimedCatalogueReview']=untimed_catalogue_review(doc,catalogue,profile_catalog,ranking_names)
         report['catalogueIdentityAudit']=catalogue_identity_audit(doc,catalogue,profile_catalog,ranking_names)
         report['catalogueIdentityAudit']['batchValid']=catalogue_valid
