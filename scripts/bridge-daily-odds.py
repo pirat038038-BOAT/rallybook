@@ -130,6 +130,26 @@ def football_market_quotes(rows, records, now, audit=None):
     return dict(changed)
 
 
+def compatible_retained_basketball_pair(row,info):
+    """Complete a partial price only from the identical retained observation.
+    Never combine bookmaker legs, change the known price, or advance its clock."""
+    prices=row.get('prices');old=row.get('priceInfo')
+    if prices in (None,[],[None,None]) and not old:return True
+    if not isinstance(prices,list) or len(prices)!=2 or sum(valid_price(v) for v in prices)!=1 or any(v is not None and not valid_price(v) for v in prices):return False
+    if not isinstance(old,dict) or old.get('identityVerified') is not True or old.get('conflict') or R['conflicting_phase'](old) or R['historical'](old) or R['quote_stage'](old)!='prematch':return False
+    if old.get('sameBookmaker') is not True or old.get('market')!='match_winner' or old.get('period')!='match':return False
+    if any(old.get(k)!=info.get(k) for k in ('provider','source','sourceMatchId','observationBasis')) or R['instant'](old.get('checkedAt'))!=R['instant'](info.get('checkedAt')):return False
+    binding=old.get('rowBinding')
+    if binding is not None and (not isinstance(binding,dict) or any(binding.get(k)!=row.get(k) for k in ('id','aId','bId','start'))):return False
+    sides=old.get('sides')
+    if not isinstance(sides,list) or len(sides)!=2:return False
+    for i,v in enumerate(prices):
+        side=sides[i];candidate=info['sides'][i]
+        if v is None:
+            if side is not None and (not isinstance(side,dict) or side.get('price') is not None or (side.get('bookmaker') is not None and R['named_book'](side)!=R['named_book'](candidate))):return False
+        elif not isinstance(side,dict) or side.get('price')!=v or candidate['price']!=v or not R['named_book'](side) or R['named_book'](side)!=R['named_book'](candidate):return False
+    return True
+
 def bridge(doc,archive,sport,day,now):
     rows=doc.get('matches',[]);counts=collections.Counter(r.get('id') for r in rows)
     result={'fixtures':len(rows),'eligibleScheduled':0,'updated':0,'filledOrCompleted':0,'refreshed':0,'archiveAvailable':False,'completeRecentBefore':None,'completeRecentAfter':None,'eligibleWithoutRecentPrice':None,'candidateMatches':0,'updatedByProvider':{}}
@@ -174,6 +194,7 @@ def bridge(doc,archive,sport,day,now):
     # without claiming current freshness. Never apply them to a live/final
     # fixture or replace a nonempty price observation.
     result['retainedPrematchFilled']=0
+    if sport=='basketball':result['retainedPartialPairsCompleted']=0
     for q in archive['records']:
         if not isinstance(q,dict) or q.get('matchId') not in eligible or not isinstance(q.get('provider'),str) or q.get('provider') not in PROVIDERS.get(sport,set()):continue
         row=eligible[q['matchId']]
@@ -189,7 +210,7 @@ def bridge(doc,archive,sport,day,now):
             kick=R['instant'](row['start'])
             if not kick or t>=kick or row.get('kickoffConfirmed') is False or row.get('discipline')=='ebasketball' or R['conflicting_phase'](q) or q.get('phase') not in ('source_display','prematch','pre_match','current') or q.get('stage') not in (None,'','prematch','pre_match') or not R['valid_id'](q.get('sourceMatchId')):continue
             if q['provider']=='MoviOdds' and (q.get('observationBasis')!='market_polled_at' or source!='https://moviodds.com/odds?sport=basketball'):continue
-            if age>3600 and (row.get('prices') not in (None,[],[None,None]) or row.get('priceInfo') or R['quote_stage'](q)!='prematch'):continue
+            if age>3600 and R['quote_stage'](q)!='prematch':continue
         if sport=='football':
             # Full-time archive records from the approved adapters have
             # explicit period and basis; legacy 1X2 may omit stage.
@@ -215,13 +236,15 @@ def bridge(doc,archive,sport,day,now):
         if source_id is not None:info['sourceMatchId']=source_id
         if sport=='basketball':info.update(period='match',stage='prematch',identityVerified=True)
         if sport=='football':info.update(draw=one['X']['price'],drawBookmaker=one['X']['bookmaker'],stage='prematch',period='match',identityVerified=True)
+        if sport=='basketball' and (now-t).total_seconds()>3600 and not compatible_retained_basketball_pair(eligible[mid],info):continue
         best[mid]=((t,provider,book,source),info)
     result['candidateMatches']=len(best)
     for mid,(order,info) in best.items():
         row=eligible[mid];old=complete_existing(row,sport,now);t=order[0]
         if old and old>=t:continue
         if sport=='basketball' and (now-t).total_seconds()>3600:
-            if old or row.get('prices') not in (None,[],[None,None]) or row.get('priceInfo'):continue
+            if old or not compatible_retained_basketball_pair(row,info):continue
+            if isinstance(row.get('prices'),list) and any(valid_price(v) for v in row['prices']):result['retainedPartialPairsCompleted']+=1
             result['retainedPrematchFilled']+=1
         row['priceInfo']=info;row['prices']=[x['price'] for x in info['sides']]
         quotes=row.get('priceQuotes') or []
