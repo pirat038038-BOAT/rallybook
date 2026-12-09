@@ -306,5 +306,19 @@
     "surface": "HARD",
     "venue": "I",
     "reviewedOn": "2026-12-09"
+  },
+  {
+    "title": "M15 San Diego",
+    "level": "ITF M15",
+    "gender": "men",
+    "startDate": "2026-12-07",
+    "endDate": "2026-12-13",
+    "officialId": "M-ITF-USA-2026-055",
+    "source": "https://www.world.tennis/en/tournament/m15-san-diego-ca/usa/2026/m-itf-usa-2026-055/",
+    "prize": 15000,
+    "currency": "USD",
+    "surface": "HARD",
+    "venue": "O",
+    "reviewedOn": "2026-12-09"
   }
 ]
