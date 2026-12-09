@@ -25,10 +25,10 @@ jobs:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
     needs: offline
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Check authenticated sample (maximum four requests; aggregate only)
+      - name: Check authenticated sample (maximum four paced requests; aggregate only)
         env:
           NIDROMO_API_KEY: ${{ secrets.NIDROMO_API_KEY }}
         run: python3 scripts/probe-nidromo-volleyball.py
