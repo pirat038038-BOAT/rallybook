@@ -14,6 +14,7 @@ W=P['W']
 C=runpy.run_path(str(ROOT/'badminton-parse-daily-coverage.py'))
 A=runpy.run_path(str(ROOT/'badminton-parse-match-health.py'))
 R=runpy.run_path(str(ROOT/'badminton-parse-retained-fields.py'))
+T=runpy.run_path(str(ROOT/'badminton-parse-retention-store.py'))
 UTC=dt.timezone.utc
 BKK=dt.timezone(dt.timedelta(hours=7))
 
@@ -63,7 +64,7 @@ def snapshot_regression(before,after):
     return result
 
 def batch(calendar_db,ledger_db,match_db,target,*,limit=2,live=False,key='',now=None,
-          detail=None,checkpoint=None,metadata_db=None,game_db=None,repair_core_fields=False):
+          detail=None,checkpoint=None,metadata_db=None,game_db=None,repair_core_fields=False,retention_db=None):
     if type(limit) is not int or not 1<=limit<=4:
         raise ValueError('invalid_batch_limit')
     if metadata_db is not None:
@@ -77,6 +78,11 @@ def batch(calendar_db,ledger_db,match_db,target,*,limit=2,live=False,key='',now=
         if metadata_db is not None:others.append(metadata_db)
         if not game_db.parent.is_dir() or game_db in others or any(game_db.exists() and x.exists() and game_db.samefile(x) for x in others):
             raise ValueError('distinct_game_database_required')
+    if retention_db is not None:
+        retention_db=W['private_path'](retention_db)
+        others=[pathlib.Path(x).resolve() for x in (calendar_db,ledger_db,match_db,metadata_db,game_db) if x is not None]
+        if not retention_db.parent.is_dir() or retention_db in others or any(retention_db.exists() and x.exists() and retention_db.samefile(x) for x in others):
+            raise ValueError('distinct_retention_database_required')
     clock=now or dt.datetime.now(UTC)
     plan,tasks=P['plan'](calendar_db,ledger_db,target,clock,limit,
                          match_db=match_db,missing_only=True,metadata_db=metadata_db,repair_core_fields=repair_core_fields)
@@ -113,6 +119,8 @@ def batch(calendar_db,ledger_db,match_db,target,*,limit=2,live=False,key='',now=
                           incompleteFinalScoreScopesAfter=None,incompleteFinalScoreRowsAfter=None)
     if game_db is not None:
         report['gameProjection']={'status':'not_run','requestsAttempted':0,'inserted':0}
+    if retention_db is not None:
+        report['retentionStore']={'status':'not_run','requestsAttempted':0,'sourceWrites':0,'sidecarRefreshed':False}
     def measure(when,stamp):
         try:
             result=A['archive_health'](match_db,target.isoformat(),stamp)
@@ -156,6 +164,12 @@ def batch(calendar_db,ledger_db,match_db,target,*,limit=2,live=False,key='',now=
             if report['status']=='batch_completed':
                 if report['snapshotRegressionStatus']!='observed':report['status']='snapshot_regression_check_failed'
                 elif report['snapshotRegression']['regressionObserved']:report['status']='snapshot_regression_observed'
+        if retention_db is not None and live:
+            try:
+                report['retentionStore']=T['refresh'](match_db,retention_db,target,now or dt.datetime.now(UTC))
+            except (OSError,ValueError,TypeError,KeyError,sqlite3.Error,OverflowError):
+                report['retentionStore']={'status':'retention_store_failed','requestsAttempted':0,'sourceWrites':0,'sidecarRefreshed':False}
+                if report['status']=='batch_completed':report['status']='retention_store_failed'
         # Projection is local and independently reported, even if live
         # collection was skipped, blocked, or partly unsuccessful.
         if game_db is not None and live:
@@ -277,13 +291,15 @@ def self_test():
         assert empty['retentionPreviewAfterStatus']=='not_run'
         matchstage['stage'](match,payload,rows[0]['tournament_code'],target.isoformat(),now,now)
         games=pathlib.Path(td)/'games.sqlite'
+        retention=pathlib.Path(td)/'retention.sqlite'
         before=(cal.read_bytes(),ledger.read_bytes(),match.read_bytes())
         calls=[]
         def fake(key,operation,code,date):
             calls.append(code)
             saved=matchstage['stage'](match,payload,code,date,now,now)
             return dict(status='candidate_shape_observed',requestsAttempted=1,privateStaging=saved)
-        r=batch(cal,ledger,match,target,now=now,detail=fake,game_db=games)
+        r=batch(cal,ledger,match,target,now=now,detail=fake,game_db=games,retention_db=retention)
+        assert not retention.exists() and r['retentionStore']['status']=='not_run'
         assert not games.exists() and r['gameProjection']['status']=='not_run'
         assert r['matchColumnHealthBefore']['latestCandidateRows']==1
         assert r['matchColumnHealthBefore']['columnCoverage']['playerA']['coveragePct']==100.0
@@ -296,7 +312,9 @@ def self_test():
         assert r['missingCoreRoundRows']==1 and r['partialCoreScopesAfter'] is None and not calls
         checkpoints=[]
         r=batch(cal,ledger,match,target,live=True,key='synthetic-key',now=now,limit=1,
-                detail=fake,checkpoint=lambda value:checkpoints.append(value['status']),game_db=games)
+                detail=fake,checkpoint=lambda value:checkpoints.append(value['status']),game_db=games,retention_db=retention)
+        assert r['retentionStore']['status']=='private_retention_candidates_refreshed'
+        assert r['retentionStore']['requestsAttempted']==0 and retention.exists()
         assert r['status']=='batch_completed' and r['stagedScopes']==1 and r['reservedCredits']==1
         assert r['snapshotRegressionStatus']=='observed' and not r['snapshotRegression']['regressionObserved']
         assert r['retentionPreviewBefore']['latestRows']==1
@@ -317,12 +335,16 @@ def self_test():
             return dict(status='rate_or_quota_limited',requestsAttempted=1)
         r=batch(cal,ledger,match,target,live=True,key='synthetic-key',now=now,detail=blocked)
         assert r['status']=='batch_stopped' and r['requestsAttempted']==1
-        r=batch(cal,ledger,match,target,live=True,key='synthetic-key',now=now,detail=fake,game_db=games)
+        r=batch(cal,ledger,match,target,live=True,key='synthetic-key',now=now,detail=fake,game_db=games,retention_db=retention)
+        assert r['retentionStore']['sidecarRefreshed'] and r['retentionStore']['sourceWrites']==0
         assert r['gameProjection']['alreadyProjected']==2
         assert r['matchColumnHealthBefore']==r['matchColumnHealthAfter']
         assert r['retentionPreviewBefore']==r['retentionPreviewAfter']
         assert r['status']=='provider_or_request_guard_active' and r['requestsAttempted']==0
         assert len(calls)==2
+        try:batch(cal,ledger,match,target,now=now,retention_db=match)
+        except ValueError:pass
+        else:raise AssertionError('retention archive path collision accepted')
         try:batch(cal,ledger,match,target,now=now,game_db=match)
         except ValueError:pass
         else:raise AssertionError('game archive path collision accepted')
@@ -381,6 +403,7 @@ def main():
     p.add_argument('--match-db',required=True)
     p.add_argument('--report',required=True)
     p.add_argument('--metadata-db',help='Optional distinct private raw metadata archive')
+    p.add_argument('--retention-db',help='Optional distinct authorized private retention sidecar (live only)')
     p.add_argument('--project-games',help='Optional distinct private Game 1–3 projection database (live mode only)')
     p.add_argument('--repair-core-fields',action='store_true',help='Also recover archived scopes with missing category or round (within existing due slots)')
     p.add_argument('--date',type=dt.date.fromisoformat)
@@ -392,7 +415,8 @@ def main():
         paths=list(map(W['private_path'],(a.calendar_db,a.ledger_db,a.match_db,a.report)))
         metadata=W['private_path'](a.metadata_db) if a.metadata_db else None
         games=W['private_path'](a.project_games) if a.project_games else None
-        paths.extend(p for p in (metadata,games) if p is not None)
+        retention=W['private_path'](a.retention_db) if a.retention_db else None
+        paths.extend(p for p in (metadata,games,retention) if p is not None)
         if len(set(paths))!=len(paths) or not paths[3].parent.is_dir():
             raise ValueError('distinct_private_paths_required')
         for i,x in enumerate(paths):
@@ -402,7 +426,7 @@ def main():
         cal,ledger,match,out=paths[:4]
         r=batch(cal,ledger,match,a.date or dt.datetime.now(BKK).date(),limit=a.limit,
                 live=a.live,key=os.environ.get('PARSE_API_KEY',''),
-                checkpoint=lambda value:W['save_report'](out,value),metadata_db=metadata,game_db=games,repair_core_fields=a.repair_core_fields)
+                checkpoint=lambda value:W['save_report'](out,value),metadata_db=metadata,game_db=games,repair_core_fields=a.repair_core_fields,retention_db=retention)
         print(json.dumps(r,sort_keys=True))
         return 0 if r['status'] in ('dry_run_ready','batch_completed') else 1
     except (OSError,ValueError,TypeError,KeyError,sqlite3.Error):
