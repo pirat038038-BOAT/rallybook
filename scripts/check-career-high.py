@@ -224,3 +224,24 @@ with tempfile.TemporaryDirectory() as temp:
 actual_import=E['import_atp_evidence'](actual_roster,E['ROOT']/'data/atp-career-high-evidence.json',today,actual.get('explorerPlayers',{}))
 assert len(actual_import)>=1
 print('ATP_REVIEWED_IMPORT_AUDIT '+json.dumps({'profiles':len(actual_import),'fields':sum(len(v['records']) for v in actual_import.values())}))
+
+# Keep review-pending and conflicting evidence visible, never count it as published.
+with tempfile.TemporaryDirectory() as temp:
+ path=pathlib.Path(temp)/'atp.json'
+ path.write_text(json.dumps([row]))
+ pending={}
+ assert E['import_atp_evidence']({url:(p,'men')},path,today,{},pending)=={}
+ assert pending['outcomes']=={'awaiting_profile_corroboration':1}
+ assert pending['acceptedFields']==0
+ conflicting={**result,'records':{'singles':{'rank':193}}}
+ audit={}
+ assert E['import_atp_evidence']({url:(p,'men')},path,today,{url:conflicting},audit)=={}
+ assert audit['outcomes']=={'rank_conflict':1}
+ audit={}
+ assert E['import_atp_evidence']({url:(p,'men')},path,today,{url:result},audit)[url]['records']['singles']['rank']==194
+ assert audit['acceptedFields']==1
+atp_audit={}
+actual_import=E['import_atp_evidence'](actual_roster,E['ROOT']/'data/atp-career-high-evidence.json',today,actual.get('explorerPlayers',{}),atp_audit)
+assert atp_audit['inputRows']==5
+assert atp_audit['acceptedFields']>=1
+print('ATP_EVIDENCE_REVIEW_AUDIT '+json.dumps(atp_audit,sort_keys=True))
