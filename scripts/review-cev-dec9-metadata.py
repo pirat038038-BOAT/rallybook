@@ -36,6 +36,13 @@ def preview(doc,manifest,now):
         scope=SCOPES.get(competition)
         if not scope or official[fid]!=1 or not re.fullmatch(r"[0-9]+",fid) or not re.fullmatch(r"https://www-old\.cev\.eu/Competition-Area/MatchPage\.aspx\?CID=[0-9]+&ID="+scope[0]+r"&PID=[0-9]+&mID="+fid,f["officialSource"]) or not re.fullmatch(scope[1]+r" [0-9]+",f["officialMatchCode"]) or not start or start.astimezone(TZ).date().isoformat()!=DAY:
             raise ValueError("Invalid reviewed fixture")
+        if "venueLocalStart" in f or "venueTimeZone" in f:
+            try:
+                venue=dt.datetime.fromisoformat(f["venueLocalStart"])
+                if venue.tzinfo is not None or venue.replace(tzinfo=ZoneInfo(f["venueTimeZone"])).astimezone(dt.timezone.utc)!=start:
+                    raise ValueError("Inconsistent reviewed venue timezone")
+            except (KeyError,ValueError,TypeError) as exc:
+                raise ValueError("Invalid reviewed venue time") from exc
         if len(f["teams"])!=2 or not all(norm(t) for t in f["teams"]) or norm(f["teams"][0])==norm(f["teams"][1]):raise ValueError("Invalid reviewed teams")
         accepted=[];candidates=[]
         for r in rows:
@@ -64,7 +71,16 @@ def preview(doc,manifest,now):
         r=matched[0]
         if r.get("round") not in (None,"","unknown",f["round"]):continue
         ready.append({"officialMatchId":f["officialMatchId"],"id":b["id"],"genderMissing":r.get("gender") in (None,"","unknown"),"roundMissing":r.get("round") in (None,"","unknown")})
-    return {"date":DAY,"officialFixtures":len(result),"uniqueExactNameCandidates":sum(x["uniqueExactNameCandidate"] is not None for x in result),"reviewedBindingMatches":len(ready),"potentialGender":sum(x["genderMissing"] for x in ready),"potentialRound":sum(x["roundMissing"] for x in ready),"reviewedReady":ready,"review":result,"scope":"offline_review_only_no_enrichment"}
+    bound_ids={f["reviewedBinding"]["id"] for f in fixtures if isinstance(f.get("reviewedBinding"),dict)}
+    # List remaining metadata gaps independently from time-match candidates.
+    # In particular, a disagreement in kickoff time must not hide a row
+    # that needs a subsequent identity review.
+    unbound=[]
+    for r in rows:
+        if r.get("provider")!="Betapilive" or r.get("competition") not in SCOPES or r.get("country")!="Europe" or r.get("id") in bound_ids:continue
+        if r.get("gender") not in (None,"","unknown") and r.get("round") not in (None,"","unknown"):continue
+        unbound.append({k:r.get(k) for k in ("id","a","b","aId","bId","date","start","competition","gender","round","source","status","timeValid","kickoffConfirmed","sourceConflicts")})
+    return {"unboundMetadataGaps":unbound,"date":DAY,"officialFixtures":len(result),"uniqueExactNameCandidates":sum(x["uniqueExactNameCandidate"] is not None for x in result),"reviewedBindingMatches":len(ready),"potentialGender":sum(x["genderMissing"] for x in ready),"potentialRound":sum(x["roundMissing"] for x in ready),"reviewedReady":ready,"review":result,"scope":"offline_review_only_no_enrichment"}
 
 def self_test(manifest):
     f=manifest["fixtures"][0]
@@ -75,6 +91,16 @@ def self_test(manifest):
     assert run([r,dict(r,id="duplicate")])["uniqueExactNameCandidates"]==0
     for patch in ({"a":"Other"},{"gender":"women"},{"sourceConflicts":["conflict"]},{"status":"postponed"},{"start":"2026-12-08T17:01:00Z"},{"aId":"2"}):
         assert run([dict(r,**patch)])["uniqueExactNameCandidates"]==0
+    sample=dict(r,competition="CEV Cup",a="Unbound A",b="Unbound B")
+    assert run([sample])["unboundMetadataGaps"][0]["id"]=="sample"
+    assert run([dict(sample,gender="men",round="16th Finals")])["unboundMetadataGaps"]==[]
+    import copy
+    broken=copy.deepcopy(manifest)
+    fixture=next(f for f in broken["fixtures"] if "venueLocalStart" in f)
+    fixture["venueLocalStart"]="2026-12-08T00:00:00"
+    try:preview({"sport":"volleyball","date":DAY,"matches":[]},broken,now)
+    except ValueError:pass
+    else:raise AssertionError("Inconsistent venue time accepted")
     print("PASS CEV reviewed fixture preview guards")
 
 if __name__=="__main__":
