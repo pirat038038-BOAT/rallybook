@@ -79,7 +79,7 @@ for full in (False,True):
     assert order.index('volleyball-api-standing-recovery.py')<order.index('refresh-football-summaries.py')<order.index('build-sports-details.py')
     for collector in ('free-odds-supplement.py','api-football-supplement.py'):
         assert calls.index((collector,'--reserve'))<calls.index((collector,'--collect'))<order.index('bridge-daily-odds.py')
-    assert calls.count(('backfill-basketball-retained-results.py','--recent','--apply'))==1
+    assert calls.count(('backfill-basketball-retained-results.py','--rolling','--apply'))==1
     assert order.index('bridge-daily-odds.py')<order.index('backfill-basketball-retained-results.py')<order.index('build-sports-details.py')
     denied,error=exercise(full,approved=False)
     assert error is None and 'backfill-basketball-retained-results.py' not in names(denied)
