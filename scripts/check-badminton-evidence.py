@@ -1045,7 +1045,7 @@ from zoneinfo import ZoneInfo
 nodes=[n for n in ast.parse((root/'scripts/expanded-sports.py').read_text()).body if isinstance(n,ast.FunctionDef) and n.name in ('source_state','save_source_state','public_retry_deadline','request')]
 retry_scope={'dt':dt,'email':email,'math':math,'json':_json,'time':time,'threading':threading,
  'hashlib':hashlib,'gzip':gzip,'urllib':urllib,'re':__import__('re'),'TZ':ZoneInfo('Asia/Bangkok'),
- 'SOURCE_LOCK':threading.Lock(),'HTTP_LIMIT':threading.BoundedSemaphore(8),'SOURCE_ERRORS':{},
+ 'SOURCE_LOCK':threading.Lock(),'BETA_WIRE_LOCK':threading.Lock(),'HTTP_LIMIT':threading.BoundedSemaphore(8),'SOURCE_ERRORS':{},
  'BETA':'https://stats.betapilive.com'}
 exec(compile(ast.Module(body=nodes,type_ignores=[]),'public-retry','exec'),retry_scope)
 retry=retry_scope['public_retry_deadline']
@@ -1071,6 +1071,22 @@ with tempfile.TemporaryDirectory() as td:
   except TimeoutError as e:assert 'retry after' in str(e)
   else:raise AssertionError('Expected persisted cooldown')
   assert net.call_count==1
+# Two sports competing for the shared host must not reserve a second
+# wire call before the first HTTP 429 has persisted its pause.
+with tempfile.TemporaryDirectory() as td:
+ retry_scope.update(CACHE=Path(td),SOURCE_STATE=Path(td)/'source-state.json',SOURCE_ERRORS={})
+ barrier=threading.Barrier(2)
+ def concurrent_beta(url):
+  barrier.wait(timeout=5)
+  try:retry_scope['request'](url)
+  except TimeoutError as e:return str(e)
+  raise AssertionError('Expected rate-limited request')
+ urls=['https://stats.betapilive.com/badminton/2026-12-02','https://stats.betapilive.com/volleyball/2026-12-02']
+ with mock.patch('urllib.request.urlopen',side_effect=urllib.error.HTTPError(urls[0],429,'Too Many Requests',{'Retry-After':'3600'},None)) as net:
+  with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+   failures=list(pool.map(concurrent_beta,urls))
+  assert net.call_count==1 and sum('HTTP 429' in e for e in failures)==1 and sum('retry after' in e for e in failures)==1
+  assert retry_scope['source_state']()['stats.betapilive.com']['requests']==1
 print('PASS: malformed Retry-After falls back safely, concurrent pauses cannot shrink, and repeated requests remain blocked')
 
 # Equal displayed odds are not equivalent evidence. In the production
