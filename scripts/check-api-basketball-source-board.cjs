@@ -71,7 +71,17 @@ assert(previewHtml.includes('ไม่มีข้อมูลต้นทาง
 const badPreview={...previewDoc,days:[{...previewDoc.days[0],retainedPreview:{status:'preview_verified',additionalCompleteRows:3}},...previewDoc.days.slice(1)]};
 assert(!recoveryHealth(badPreview,date,now).includes('110.00%'));
 assert(recoveryHealth(badPreview,date,now).includes('<td>2026-11-29</td><td>—</td><td>ยังไม่วัด</td>'));
-console.log('PASS: basketball recovery dashboard, validated denominators, unknown and stale states');
+const diagnostics={...health,collectorEfficiency:{provider:'API-Basketball',scope:'latest_approved_attempt',state:'recent',attemptedAt:'2026-12-01T03:00:00Z',requests:2,sourceRows:12,matchedRows:9,verifiedRecoveredFields:3,newOddsArchiveRecords:8},days:[{...health.days[0],fieldIntegrity:{state:'ok',trackedFields:4,retainedFields:2,missingFields:1,reviewFields:1,unverifiedFields:0}},health.days[1],{...health.days[2],boardFreshness:{state:'over_one_hour',attemptedAt:'2026-12-01T02:00:00Z'},fieldIntegrity:{state:'canonical_unavailable',trackedFields:4,missingFields:null,unverifiedFields:4}}]};
+const diag=recoveryHealth(diagnostics,date,now);
+assert(diag.includes('ความสดใหม่และข้อมูลที่เคยกู้คืน'));
+assert(diag.includes('<td>120.00</td><td>เกิน 1 ชั่วโมง</td>'));
+assert(diag.includes('<td>4</td><td>2</td><td>1</td><td>1</td><td>0</td>'));
+assert(diag.includes('ประวัติราคาต่อ Request 4.00'));
+assert(diag.includes('Request 2'));
+assert(!recoveryHealth({...diagnostics,collectorEfficiency:{...diagnostics.collectorEfficiency,requests:3}},date,now).includes('ประสิทธิภาพ API-Basketball รอบล่าสุด'));
+const inconsistent={...diagnostics,days:[{...diagnostics.days[0],fieldIntegrity:{...diagnostics.days[0].fieldIntegrity,missingFields:9}},...diagnostics.days.slice(1)]};
+assert(!recoveryHealth(inconsistent,date,now).includes('<td>9</td>'));
+console.log('PASS: basketball recovery dashboard, validated denominators, unknown and stale states, additive integrity and efficiency diagnostics');
 
 const trend=c.window.RallybookSports.apiBasketballCoverageTrend;
 const trendDoc={schema:1,sport:'basketball',scope:'same_day_completed_result_fields',checkedAt:'2026-12-01T04:00:00Z',points:[
