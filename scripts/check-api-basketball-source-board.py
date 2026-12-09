@@ -371,6 +371,30 @@ class SourceBoard(unittest.TestCase):
    self.assertEqual(src.read_bytes(),source_before)
    self.assertEqual(B['M']['read'](can,{})['matches'][0]['halfScores'],[[40,30],[40,30]])
    self.assertFalse(backfill['run_recent'](d,True,STAMP)[-1]['saved'])
+ def test_rolling_history_backfill(self):
+  backfill=runpy.run_path(str(ROOT/'scripts/backfill-basketball-retained-results.py'))
+  now=STAMP+dt.timedelta(days=10)
+  tz=dt.timezone(dt.timedelta(hours=7))
+  offsets={(t.astimezone(tz).date()-dt.date.fromisoformat(backfill['historical_date'](t))).days for t in (now+dt.timedelta(hours=i) for i in range(28))}
+  self.assertEqual(offsets,set(range(3,31)))
+  # Choose the hour that revisits the synthetic retained fixture date.
+  now=next(t for t in (STAMP+dt.timedelta(days=3,hours=i) for i in range(27*24)) if backfill['historical_date'](t)==DAY)
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp)/'dist';d.mkdir()
+   out=backfill['run_rolling'](d,False,now)
+   self.assertEqual(len(out),4);self.assertEqual(out[-1]['status'],'no_retained_snapshot')
+   self.assertFalse(out[-1]['saved']);self.assertEqual(out[-1]['date'],DAY)
+   g=G['game']();g['teams']['home']['id']=1;g['teams']['away']['id']=2
+   board=G['board']();doc=B['snapshot']([g],board['matches'],DAY,STAMP)
+   can=d/'sports-daily'/'basketball'/(DAY+'.json.gz');src=d/'basketball-api'/(DAY+'.json.gz')
+   B['M']['save'](can,board);B['M']['save'](src,doc)
+   original=can.read_bytes();source=src.read_bytes()
+   preview=backfill['run_rolling'](d,False,now)[-1]
+   self.assertTrue(preview['historicalSlot']);self.assertEqual(preview['changedFixtures'],1)
+   self.assertEqual(can.read_bytes(),original)
+   self.assertTrue(backfill['run_rolling'](d,True,now)[-1]['saved'])
+   self.assertEqual(src.read_bytes(),source)
+   self.assertFalse(backfill['run_rolling'](d,True,now)[-1]['saved'])
  def test_retained_result_reversal(self):
   g=G['game']();g['teams']['home']['id']=1;g['teams']['away']['id']=2
   b=G['board']();r=b['matches'][0]
