@@ -222,6 +222,11 @@ try:
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Optional OpenFootball staging refresh incomplete:',type(e).__name__,flush=True)
 refresh_sports_details()
+# Measure retained football recovery only after the final detail rebuild.
+try:
+ guarded_run([sys.executable,'scripts/football-v1096-recovery-monitor.py'],cwd=ROOT,check=True,timeout=30)
+except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
+ print('Football recovery monitor unavailable:',type(e).__name__,flush=True)
 # Read-only basketball measurement after canonical recovery and detail/form
 # rebuild, with the same UI eligibility rules as the CI audit.
 try:
