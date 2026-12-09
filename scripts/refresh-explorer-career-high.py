@@ -180,9 +180,9 @@ def valid_date(value,today):
 # Explicit rank-one milestones from ATP official publications reviewed 2026-12-09.
 # Rank one cannot be surpassed; dates here refer to the first attainment.
 ATP_SEEDS=[
- ('https://www.tennisexplorer.com/player/alcaraz-5ab70/','Carlos Alcaraz','singles','2022-09-12','https://www.atptour.com/en/news/alcaraz-number-one'),
+ ('https://www.tennisexplorer.com/player/alcaraz-5ab70/','Carlos Alcaraz','singles','2022-09-12','https://www.atptour.com/en/news/alcaraz-number-one-profile'),
  ('https://www.tennisexplorer.com/player/sinner-8b8e8/','Jannik Sinner','singles','2024-06-10','https://www.atptour.com/en/news/jannik-sinner-world-no-1-press-release'),
- ('https://www.tennisexplorer.com/player/djokovic/','Novak Djokovic','singles','2011-07-04','https://www.atptour.com/en/news/djokovic-on-this-day-july-2025'),
+ ('https://www.tennisexplorer.com/player/djokovic/','Novak Djokovic','singles','2011-07-04','https://www.atptour.com/en/news/djokovic-number-one-profile'),
  ('https://www.tennisexplorer.com/player/heliovaara/','Harri Heliovaara','doubles','2026-06-08','https://www.atptour.com/en/news/heliovaara-patten-doubles-world-no-1-2026'),
  ('https://www.tennisexplorer.com/player/patten-204b5/','Henry Patten','doubles','2026-06-08','https://www.atptour.com/en/news/heliovaara-patten-doubles-world-no-1-2026'),
 ]
