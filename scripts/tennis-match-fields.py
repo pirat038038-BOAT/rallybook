@@ -341,9 +341,19 @@ def apply_doubles_rankings(doc,directory,today):
     """Fill missing team-member ranks from exact dated doubles publications only."""
     if doc['date']>today.isoformat():return 0
     uses=collections.defaultdict(set);blocked=set();candidates=[];cache={}
+    fixtures=collections.defaultdict(list)
     for row in doc['matches']:
-        if row[10]!='doubles':continue
+        if isinstance(row,list) and row and isinstance(row[0],str):fixtures[row[0]].append(row)
+    # Team ranks live in the shared player registry. A disputed fixture
+    # must block its teams even when another fixture would otherwise qualify.
+    conflicted={mid for mid,rows in fixtures.items() if any(other!=rows[0] for other in rows)}
+    for mid in conflicted:
+        for row in fixtures[mid]:
+            if len(row)>10 and row[10]=='doubles':blocked.update(row[3:5])
+    for row in doc['matches']:
+        if not isinstance(row,list) or len(row)<16 or row[10]!='doubles':continue
         keys=row[3:5]
+        if row[0] in conflicted:continue
         day=dt.date.fromisoformat(RANKS['match_rank_day'](doc['date'],row[1] if row[11]=='Thailand' else None,row[12]))
         week=(day-dt.timedelta(days=day.weekday())).isoformat()
         for key in keys:uses[key].add(week)
