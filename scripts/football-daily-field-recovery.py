@@ -46,13 +46,24 @@ def valid_evidence(e):
 
 def compatible(a,b):
     return not any(a.get(k) and b.get(k) and a[k]!=b[k] for k in ('gender','discipline'))
+def quarantine_round(row):
+    row['roundConflict']=True
+    row.pop('round',None);row.pop('roundBasis',None)
+    if isinstance(row.get('fieldEvidence'),dict):row['fieldEvidence'].pop('round',None)
+
+def round_disagreement(a,b):
+    if a.get('roundConflict') or b.get('roundConflict'):return True
+    av,bv=field_value(a,'round'),field_value(b,'round')
+    return bool(av and bv and identity(av)!=identity(bv))
+
 def fill_prior(row,prior,now=None):
     now=now or dt.datetime.now(dt.timezone.utc)
     ids=[str(row.get(k)) for k in ('aId','bId')]
     if ids[0]==ids[1] or any(v.strip().lower() in ('','none','null','unknown','undefined','0','-1','-2') for v in ids) or ids!=[str(prior.get(k)) for k in ('aId','bId')]:return
     if not eligible(row) or not eligible(prior) or key(row)!=key(prior) or row['id']!=prior['id'] or row['provider']!=prior['provider'] or not compatible(row,prior):return
+    if instant(prior.get('checkedAt')) and instant(prior['checkedAt'])<=now and instant(row.get('checkedAt')) and instant(row['checkedAt'])<=now and round_disagreement(row,prior):quarantine_round(row)
     for k in FIELDS:
-        if k=='round' and (row.get('roundConflict') or prior.get('roundConflict')):continue
+        if k=='round' and row.get('roundConflict'):continue
         v=field_value(prior,k)
         if row.get(k) or not v:continue
         evidence=(prior.get('fieldEvidence') or {}).get(k) or proof(prior,k)
@@ -74,6 +85,12 @@ def recover(rows,now=None):
         if len(providers)<2 or max(providers.values())>1:continue
         originals=[r for _,r in group]
         if any(not compatible(a,b) for a in originals for b in originals):continue
+        # Conflicting explicit round observations remain quarantined across
+        # hourly refreshes. Do not infer a resolution from a missing value.
+        observed=[r for r in originals if instant(r.get('checkedAt')) and instant(r['checkedAt'])<=now]
+        if any(round_disagreement(a,b) for a in observed for b in observed):
+            for i,target in group:
+                quarantine_round(rows[i]);quarantine_round(target)
         for i,target in group:
             for k in FIELDS:
                 if k=='round' and target.get('roundConflict'):continue
