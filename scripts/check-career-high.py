@@ -245,3 +245,11 @@ actual_import=E['import_atp_evidence'](actual_roster,E['ROOT']/'data/atp-career-
 assert atp_audit['inputRows']==5
 assert atp_audit['acceptedFields']>=1
 print('ATP_EVIDENCE_REVIEW_AUDIT '+json.dumps(atp_audit,sort_keys=True))
+
+# ATP explicit overview parser: matching heading and DOB, unique career rank/date.
+fixture_html='<html><h1>Harri Heliovaara</h1><div>Singles Doubles</div><div>194 Career High Rank (2011.12.05)</div><div>Age 37 (1989/06/04)</div></html>'
+assert E['parse_atp_overview'](fixture_html,p)=={'rank':194,'date':'2011-12-05'}
+for bad in [fixture_html.replace('Harri Heliovaara','Wrong Player'),fixture_html.replace('1989/06/04','1990/06/04'),fixture_html.replace('Singles Doubles','Doubles'),fixture_html.replace('</html>','<div>1 Career High Rank (2026.01.01)</div></html>')]:
+ try:E['parse_atp_overview'](bad,p);raise AssertionError('Invalid ATP overview accepted')
+ except ValueError:pass
+print('ATP explicit overview parser: identity, birth date and unique discipline statement passed')
