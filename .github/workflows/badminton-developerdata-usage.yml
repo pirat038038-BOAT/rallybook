@@ -1,0 +1,31 @@
+name: Badminton DeveloperData entitlement
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'scripts/badminton-developerdata-usage.py'
+      - '.github/workflows/badminton-developerdata-usage.yml'
+  workflow_dispatch:
+    inputs:
+      live:
+        description: 'Check new key via non-metered usage endpoint only'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+      - run: python3 scripts/badminton-developerdata-usage.py --self-test
+      - name: One entitlement check
+        if: (github.event_name == 'workflow_dispatch' && inputs.live == true) || (github.event_name == 'pull_request' && github.event.action == 'opened' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'badminton-v94-developerdata-usage' && github.run_attempt == 1)
+        env:
+          DEVELOPERDATA_BADMINTON_API_KEY: ${{ secrets.DEVELOPERDATA_BADMINTON_API_KEY }}
+          BADMINTONAPI_FREE_KEY: ${{ secrets.BADMINTONAPI_FREE_KEY }}
+        run: python3 scripts/badminton-developerdata-usage.py --live
