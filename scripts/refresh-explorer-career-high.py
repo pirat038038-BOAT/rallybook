@@ -781,6 +781,24 @@ def missing_profile_fields(candidates,supplements,identities,records,today):
         result[url]=missing
     return result
 
+def profile_gap_changes(before,after):
+    """Compare exact player/field availability in two snapshots of the same refresh."""
+    fields=('birthDate','heightCm','weightKg','hand','country')
+    common=before.keys() & after.keys()
+    changes={k:{'missingBefore':0,'missingAfter':0,'newlyAvailable':0,'newlyMissing':0,'netAvailable':0} for k in fields}
+    improved=regressed=0
+    for u in common:
+        old=set(before[u]);new=set(after[u])
+        improved+=int(bool((old-new)&set(fields)))
+        regressed+=int(bool((new-old)&set(fields)))
+        for k,row in changes.items():
+            row['missingBefore']+=int(k in old)
+            row['missingAfter']+=int(k in new)
+            row['newlyAvailable']+=int(k in old and k not in new)
+            row['newlyMissing']+=int(k in new and k not in old)
+    for row in changes.values():row['netAvailable']=row['newlyAvailable']-row['newlyMissing']
+    return {'comparedProfiles':len(common),'addedProfiles':len(after.keys()-before.keys()),'removedProfiles':len(before.keys()-after.keys()),'profilesImproved':improved,'profilesRegressed':regressed,'fields':changes,'scope':'operational biography gaps on the same player URLs before and after this TennisExplorer refresh; not new matches or lifetime coverage; changes can include local evidence'}
+
 def recovery_queue_report(jobs,gaps,verified,attempts):
     counts={'selected':len(jobs),'firstAttempts':0,'retryAttempts':0,'byTour':{},'missingFields':{k:0 for k in ('birthDate','country','heightCm','weightKg','hand','singlesRank','doublesRank')}}
     for url,p,tour in jobs:
@@ -933,6 +951,11 @@ def main():
     data['playerProfileCoverage']=profile_coverage(base_candidates,candidates,supplements,data['combinedCoverage']['byTour'],today,cohorts,levels if level_audit['indexAvailable'] and level_audit['shardsRead'] else None)
     data['playerProfileCoverage']['competitionLevelAudit']=level_audit
     data['playerProfileCoverage']['checkedAt']=dt.datetime.now(dt.timezone.utc).isoformat()
+    final_gaps=missing_profile_fields(candidates,supplements,identities,records,today)
+    delta=profile_gap_changes(gaps,final_gaps)
+    delta.update(checkedAt=data['playerProfileCoverage']['checkedAt'],sourcePaused=paused,rankLookupSuccesses=success,rankLookupFailures=failures)
+    data['profileRefreshAudit']=delta
+    print('TENNIS_PROFILE_REFRESH_AUDIT '+json.dumps(delta,sort_keys=True),flush=True)
     save(data)
     print(json.dumps({'source':'TennisExplorer','successful':success,'failed':failures,'retained':len(records),'datesInferred':0,'archiveObservedDateFields':observed,'sourcePaused':paused,'coverage':coverage}))
 
