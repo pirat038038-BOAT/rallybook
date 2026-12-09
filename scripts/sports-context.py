@@ -467,6 +467,12 @@ def basketball_single_team_standing(row,state,ranks):
     if owners=={str(ids[i])} and native and all(any(full_name(n)==name for n in (v.get('aliases') if isinstance(v.get('aliases'),list) else [])) for v in native):
      verified=basketball_unique_standing(native)
      if verified:matches=[verified]
+  # Equivalent repeated full-name records are one observation of the
+  # same standing identity, not ambiguous teams. Apply the same complete
+  # evidence check used for native aliases; reject contradictory duplicates.
+  if len(matches)>1:
+   verified=basketball_unique_standing(matches)
+   if verified:matches=[verified]
   if len(matches)!=1:continue
   s=matches[0];tid=s.get('teamId');rank=s.get('rank')
   if not isinstance(tid,str) or not tid.isdigit() or int(tid)<=0:continue
