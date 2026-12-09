@@ -69,3 +69,41 @@ def coverage(dist,league,year,stamp):
     if not t or t>stamp or (stamp-t).total_seconds()>7*86400:return {}
     rows=[s for r in doc.get('leagues',[]) if r.get('leagueId')==str(league) for s in r.get('seasons',[]) if s.get('season')==str(year)]
     return {k:boolean(v) for k,v in rows[0]['coverage'].items()} if len(rows)==1 else {}
+
+def observed_scope_coverage(dist,stamp,days):
+    """Compare retained source league/season observations with the catalogue.
+    Neither catalogue entries nor observed fixtures establish worldwide
+    fixture coverage, free-plan entitlement, or canonical completeness.
+    """
+    doc=catalogue(dist);at=M['instant'](doc.get('checkedAt')) if doc else None
+    fresh=bool(at and 0<=(stamp-at).total_seconds()<=7*86400 and doc.get('source')==SOURCE and doc.get('coverageIsEntitlement') is False)
+    known={}
+    if fresh:
+        for league in doc['leagues']:
+            lid=league['leagueId']
+            for entry in league['seasons']:
+                key=(lid,season(entry['season']))
+                known[key]=entry['coverage'] if key not in known else None
+    scopes={};measured=0;invalid=0;observed_rows=0
+    for day in sorted(set(days)):
+        if date(day)!=day:raise ValueError('invalid date')
+        board=safe_read(dist/'basketball-api'/(day+'.json.gz'))
+        checked=M['instant'](board.get('checkedAt'))
+        rows=board.get('matches')
+        if board.get('sport')!='basketball' or board.get('date')!=day or board.get('provider')!='API-Basketball' or board.get('source')!=SOURCE or board.get('sourceOnly') is not True or not checked or checked>stamp or not isinstance(rows,list):continue
+        measured+=1
+        ids=Counter(r.get('sourceMatchId') for r in rows if isinstance(r,dict) and isinstance(r.get('sourceMatchId'),str))
+        for r in rows:
+            if not isinstance(r,dict):invalid+=1;continue
+            sid=r.get('sourceMatchId');lid=r.get('leagueId');year=season(r.get('season'))
+            if not isinstance(sid,str) or not re.fullmatch(r'[1-9][0-9]*',sid) or ids[sid]!=1 or r.get('id')!='api-basketball-'+sid or r.get('date')!=day or r.get('provider')!='API-Basketball' or r.get('source')!=SOURCE or M['instant'](r.get('checkedAt'))!=checked or not isinstance(lid,str) or not re.fullmatch(r'[1-9][0-9]*',lid) or not year:
+                invalid+=1;continue
+            key=(lid,year);entry=scopes.setdefault(key,{'leagueId':lid,'season':year,'fixtureDateRows':0,'dates':set()})
+            entry['fixtureDateRows']+=1;entry['dates'].add(day);observed_rows+=1
+    out=[]
+    for key,entry in scopes.items():
+        flags=known.get(key)
+        out.append({**entry,'dates':sorted(entry['dates']),'catalogueStatus':'matched' if isinstance(flags,dict) else 'not_in_verified_catalogue' if fresh else 'catalogue_unavailable','standings':boolean(flags.get('standings')) if isinstance(flags,dict) else None,'odds':boolean(flags.get('odds')) if isinstance(flags,dict) else None})
+    out.sort(key=lambda e:(-e['fixtureDateRows'],e['leagueId'],e['season']))
+    matched=sum(r['catalogueStatus']=='matched' for r in out)
+    return {'scope':'retained_api_source_league_seasons_not_worldwide_or_entitlement','catalogueStatus':'fresh' if fresh else 'unavailable_or_stale','requestedDays':len(set(days)),'measuredDays':measured,'observedFixtureDateRows':observed_rows if measured else None,'invalidRows':invalid if measured else None,'observedScopes':len(out) if measured else None,'matchedScopes':matched if fresh and measured else None,'unmatchedScopes':len(out)-matched if fresh and measured else None,'scopes':out,'requestsAttempted':0}

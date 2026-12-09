@@ -40,4 +40,21 @@ class Catalogue(unittest.TestCase):
    self.assertEqual(L['coverage'](p,'12','2026-2027',T+dt.timedelta(days=8)),{})
    self.assertFalse(L['publish'](p,[],T)['saved'])
    self.assertFalse(L['due'](p,T))
+ def test_observed_scope_coverage(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   p=pathlib.Path(tmp);day='2026-12-01';source=L['SOURCE']
+   L['publish'](p,[league()],T)
+   r={'sourceMatchId':'1','id':'api-basketball-1','leagueId':'12','season':'2026-2027','date':day,'provider':'API-Basketball','source':source,'checkedAt':T.isoformat()}
+   other={**r,'sourceMatchId':'2','id':'api-basketball-2','leagueId':'99'}
+   bad={**r,'sourceMatchId':'3','id':'wrong'}
+   board={'sport':'basketball','date':day,'provider':'API-Basketball','source':source,'sourceOnly':True,'checkedAt':T.isoformat(),'matches':[r,other,bad]}
+   bp=p/'basketball-api'/(day+'.json.gz');L['M']['save'](bp,board);before=bp.read_bytes()
+   report=L['observed_scope_coverage'](p,T,[day,'2026-12-02'])
+   self.assertEqual((report['measuredDays'],report['observedFixtureDateRows'],report['invalidRows'],report['observedScopes'],report['matchedScopes'],report['unmatchedScopes']),(1,2,1,2,1,1))
+   self.assertEqual(report['scopes'][0]['standings'],True);self.assertEqual(report['scopes'][0]['odds'],False)
+   self.assertIsNone(report['scopes'][1]['standings'])
+   stale=L['observed_scope_coverage'](p,T+dt.timedelta(days=8),[day])
+   self.assertIsNone(stale['matchedScopes']);self.assertEqual(stale['observedScopes'],2)
+   self.assertIsNone(L['observed_scope_coverage'](p,T,['2026-12-02'])['observedScopes'])
+   self.assertEqual(bp.read_bytes(),before)
 if __name__=='__main__':unittest.main(verbosity=2)
