@@ -1,0 +1,24 @@
+name: Football V10 column priorities
+on:
+  pull_request:
+    paths:
+      - 'scripts/football-v100-column-priorities.py'
+      - 'scripts/check-football-v100-column-priorities.py'
+      - 'scripts/football-v913-column-audit.py'
+      - '.github/workflows/football-v100-column-priorities.yml'
+permissions:
+  contents: read
+jobs:
+  column-priorities:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/check-football-v100-column-priorities.py
+      - run: python scripts/football-v100-column-priorities.py --date 2026-12-09 > /tmp/football-priorities.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-column-priorities
+          path: /tmp/football-priorities.json
