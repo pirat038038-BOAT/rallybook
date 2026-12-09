@@ -10,6 +10,7 @@ BWF_IMPORT=runpy.run_path(str(ROOT/'scripts/badminton-order-of-play.py'))
 SPORTSAPI=runpy.run_path(str(ROOT/'scripts/badminton-sportsapi.py'))
 BADMINTONAPI=runpy.run_path(str(ROOT/'scripts/badminton-yesterday-results.py'))
 VOLLEYBALL_RETAIN=runpy.run_path(str(ROOT/'scripts/volleyball-result-retention.py'))
+BADMINTON_CATEGORY_TRANSITION=runpy.run_path(str(ROOT/'scripts/badminton-category-transition.py'))
 FEEDS={'football':[('soccer/all','ฟุตบอลใน scoreboard รวม ESPN')],'basketball':[('basketball/nba','NBA'),('basketball/wnba','WNBA'),('basketball/mens-college-basketball','NCAA ชาย'),('basketball/womens-college-basketball','NCAA หญิง')],'volleyball':[('volleyball/womens-college-volleyball','NCAA หญิง'),('volleyball/mens-college-volleyball','NCAA ชาย')],'badminton':[]}
 def read(p):return json.loads(gzip.decompress(p.read_bytes()) if p.suffix=='.gz' else p.read_bytes())
 def save(p,d):
@@ -1449,6 +1450,10 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
     doc['connectionStatus'],doc['errors'],doc['sourceHealth']=basketball_day_health(day.isoformat(),reports[sport],results[sport])
    if sport=='badminton':
     doc['categoryRecovery']=badminton_category_recovery(clean,dt.datetime.now(dt.timezone.utc))
+    try:
+     doc['categoryTransition']=BADMINTON_CATEGORY_TRANSITION['compare'](previous['matches'],clean,day.isoformat(),dt.datetime.now(dt.timezone.utc))
+    except (ValueError,TypeError,KeyError,OverflowError):
+     doc['categoryTransition']={'status':'comparison_unavailable','requestsAttempted':0}
     doc['tournamentCalendarCoverage']=BADMINTONAPI['enrich_fixture_calendar'](clean,badminton_calendar,dt.datetime.now(dt.timezone.utc))
     doc['duplicateReview']=badminton_duplicate_review(clean)
     doc['initialAliasReview']=badminton_initial_review(clean)
@@ -1470,6 +1475,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
     available[day.isoformat()]['doublesOrderReviewPairs']=doc['doublesOrderReview']['uniqueReviewPairs']
     available[day.isoformat()]['tournamentCalendarCoverage']=doc['tournamentCalendarCoverage']
     available[day.isoformat()]['categoryRecovery']=doc['categoryRecovery']
+    available[day.isoformat()]['categoryTransition']=doc['categoryTransition']
   state['sports'][sport]={'dates':available,'coverage':doc['coverage'],'connectionStatus':doc['connectionStatus'],'sources':reports[sport],'lastAttemptAt':checked}
   if sport=='football':
    state['sports'][sport]['connectionStatus']=available.get(today.isoformat(),{}).get('connectionStatus','unavailable')
