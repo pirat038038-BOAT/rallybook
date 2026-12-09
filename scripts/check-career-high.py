@@ -42,3 +42,63 @@ assert report['women']['missingBothRanks']==1 and report['women']['attemptedProf
 assert report['unconfirmed']['eligibleProfiles']==1
 assert E['validated_record']({**result,'records':{'singles':{'rank':True},'doubles':{'rank':0}}},p,'men',url)=={}
 print('Verified all-roster coverage and rejection of invalid retained records passed')
+
+# Date evidence is an observed archived date, not a first career achievement.
+import tempfile,gzip,datetime as dt
+with tempfile.TemporaryDirectory() as folder:
+ folder=pathlib.Path(folder)
+ candidates={url:(p,'men')}
+ records={url:result}
+ def publication(day,rank,kind='singles',complete=True,name=p['name']):
+  players={'https://www.tennisexplorer.com/player/sample-'+str(i)+'/':{'rank':i+1,'name':'Sample '+str(i)} for i in range(100)}
+  players[url]={'rank':rank,'name':name}
+  pub={'date':day,'gender':'men','discipline':kind,'complete':complete,'source':'https://www.tennisexplorer.com/ranking/atp-men/?date='+day+'&t='+kind,'players':players}
+  (folder/(day+'-men-'+kind+'.json.gz')).write_bytes(gzip.compress(json.dumps(pub).encode()))
+ publication('2026-01-05',194)
+ publication('2026-02-02',194)
+ publication('2025-12-01',194,complete=False)
+ publication('2025-11-03',194,name='Different Name')
+ publication('2026-03-02',1,'doubles')
+ publication('2027-01-04',194)
+ assert E['apply_observed_dates'](candidates,records,folder,dt.date(2026,12,9))==2
+ assert result['records']['singles']['observedHigh']['date']=='2026-01-05'
+ assert result['records']['singles']['date'] is None
+ assert result['records']['doubles']['observedHigh']['date']=='2026-03-02'
+ publication('2026-04-06',100)
+ assert E['apply_observed_dates'](candidates,records,folder,dt.date(2026,12,9))==1
+ assert 'observedHigh' not in result['records']['singles']
+print('Archived career-high date observations: exact match, earliest retained, partial/future exclusion, conflicting better rank exclusion passed')
+
+# A provider pause must prohibit network requests but not block local recovery.
+from unittest.mock import patch
+with tempfile.TemporaryDirectory() as temp:
+ root=pathlib.Path(temp)
+ folder=root/'daily'/'rankings';folder.mkdir(parents=True)
+ publication('2026-01-05',194)
+ out=root/'career-high.json'
+ out.write_text(json.dumps({'players':{},'explorerPlayers':{url:result},'explorerAttempts':{},'explorerRetryAfter':10**12}))
+ main=E['main']
+ with patch.dict(main.__globals__,{'D':root,'OUT':out,'MARKET':root/'missing.json.gz','roster':lambda:{url:(p,'men')}}), patch('urllib.request.urlopen',side_effect=AssertionError('Network call during pause')):
+  main()
+ saved=json.loads(out.read_text())
+ assert saved['explorerCoverage']['sourcePaused'] is True
+ assert saved['explorerCoverage']['archiveObservedDateFields']==1
+ assert saved['explorerPlayers'][url]['records']['singles']['observedHigh']['date']=='2026-01-05'
+ assert saved['explorerAttempts']=={}
+print('Provider cooldown still permits verified local date enrichment without network calls')
+
+# Distinguish verified official first dates from an archive observation and avoid double counting.
+wurl='https://www.tennisexplorer.com/player/sample-woman/'
+wp={'id':42,'name':'Sample Woman','birthDate':'1995-01-01'}
+wr={'provider':'WTA','explorerUrl':wurl,'name':'Sample Woman','birthDate':'1995-01-01','records':{'singles':{'rank':5,'date':'2020-01-06'},'doubles':{'rank':10,'date':None}}}
+we={'provider':'TennisExplorer','source':wurl,'tour':'women','name':'Sample Woman','birthDate':'1995-01-01','records':{'singles':{'rank':5},'doubles':{'rank':10,'observedHigh':{'rank':10,'date':'2022-03-07'}}}}
+cov=E['combined_coverage']({wurl:(wp,'women')},{wurl:we},{'women:42':wr},dt.date(2026,12,9))['women']
+assert cov['eligibleProfiles']==1 and cov['singlesRank']==1 and cov['doublesRank']==1
+assert cov['singlesOfficialDate']==1 and cov['doublesArchiveDateOnly']==1
+assert cov['allFourOfficialFields']==0 and cov['allFourIncludingArchiveDates']==1
+cov=E['combined_coverage']({wurl:(wp,'women')},{wurl:we},{'women:99':wr},dt.date(2026,12,9))['women']
+assert cov['singlesOfficialDate']==0 and cov['allFourIncludingArchiveDates']==0
+wr['records']['doubles']={'rank':9,'date':None}
+cov=E['combined_coverage']({wurl:(wp,'women')},{wurl:we},{'women:42':wr},dt.date(2026,12,9))['women']
+assert cov['rankConflicts']==1 and cov['doublesArchiveDateOnly']==0
+print('Combined career-high coverage separates official and observed dates, excludes wrong IDs and flags rank conflicts')
