@@ -730,7 +730,7 @@ class SourceBoard(unittest.TestCase):
    public=B['M']['read'](d/'basketball-api'/'recovery-health.json.gz',{})
    self.assertEqual(public['activeAlertCount'],3)
    self.assertEqual(public['days'][-1]['reviewFields'],1)
-   self.assertEqual(set(public),{'schema','sport','checkedAt','lastStoredSourceObservationAt','activeAlertCount','newAlertCount','days','scope'})
+   self.assertEqual(set(public),{'schema','sport','checkedAt','lastStoredSourceObservationAt','activeAlertCount','newAlertCount','days','scope','collectorEfficiency'})
    self.assertNotIn('canonicalId',str(public))
    self.assertNotIn('sourceMatchId',str(public))
    self.assertNotIn('collector_failed',str(public))
@@ -774,6 +774,31 @@ class SourceBoard(unittest.TestCase):
    self.assertNotIn(key,mod['build'](root,later+dt.timedelta(minutes=2),False)['activeAlerts'])
    board['attemptedAt']='bad';B['M']['save'](p,board)
    self.assertIn('canonical_board_timestamp_invalid|'+DAY,mod['build'](root,later+dt.timedelta(minutes=3),False)['activeAlerts'])
+ def test_collector_efficiency(self):
+  mod=runpy.run_path(str(ROOT/'scripts/report-basketball-recovery-health.py'))
+  measure=mod['collector_efficiency']
+  report={'mode':'approved_supplement','attemptedAt':STAMP.isoformat(),'requests':2,'status':'ok',
+          'counts':{'accepted':20,'newRecords':8},
+          'sourceBoard':{'normalized':12,'matched':9,'recoveryVerification':{'status':'verified','canonicalSaved':True,'readbackVerified':True},'crossRunIntegrity':{'newReceiptFields':3}}}
+  now=STAMP+dt.timedelta(hours=1)
+  out=measure(report,now)
+  self.assertEqual(out['state'],'recent');self.assertEqual(out['sourceRows'],12);self.assertEqual(out['matchedRows'],9)
+  self.assertEqual(out['verifiedRecoveredFields'],3);self.assertEqual(out['newOddsRecordsPerRequest'],4)
+  self.assertEqual(measure(report,now+dt.timedelta(hours=3))['state'],'stale')
+  self.assertEqual(measure({**report,'mode':'private_probe'},now)['state'],'unavailable')
+  self.assertIsNone(measure({**report,'requests':True},now)['requests'])
+  self.assertIsNone(measure(report,STAMP-dt.timedelta(seconds=1))['requests'])
+  self.assertIsNone(measure({**report,'counts':{'accepted':1,'newRecords':2}},now)['newOddsRecordsPerRequest'])
+  self.assertIsNone(measure({**report,'status':'failed'},now)['newOddsArchiveRecords'])
+  bad=copy.deepcopy(report);bad['sourceBoard']['recoveryVerification']['readbackVerified']=False
+  self.assertIsNone(measure(bad,now)['verifiedRecoveredFields'])
+  self.assertEqual(measure({**report,'counts':{}},now)['newOddsArchiveRecords'],0)
+  with tempfile.TemporaryDirectory() as tmp:
+   root=pathlib.Path(tmp)
+   B['M']['save'](root/'data'/'api-sports-extra-probe-report.json',{'sports':{'basketball':report}})
+   mod['build'](root,now,False)
+   public=B['M']['read'](root/'dist'/'basketball-api'/'recovery-health.json.gz',{})
+   self.assertEqual(public['collectorEfficiency'],out)
  def test_field_loss_diagnostics(self):
   mod=runpy.run_path(str(ROOT/'scripts/report-basketball-recovery-health.py'))
   with tempfile.TemporaryDirectory() as tmp:

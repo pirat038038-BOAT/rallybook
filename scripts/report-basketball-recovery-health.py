@@ -86,6 +86,33 @@ def integrity_breakdown(receipts,receipt_status,canonical_status,audit):
                reviewFields=total-retained-missing,unverifiedFields=0,counts=counts)
     return out
 
+def collector_efficiency(collector,stamp):
+    """Last approved API-Basketball attempt only, not monthly quota usage.
+    New odds archive records are not necessarily new complete A/B pairs."""
+    out={'provider':'API-Basketball','scope':'latest_approved_attempt','state':'unavailable','attemptedAt':None,'requests':None,'sourceRows':None,'matchedRows':None,'verifiedRecoveredFields':None,'newOddsArchiveRecords':None,'newOddsRecordsPerRequest':None}
+    if not isinstance(collector,dict) or collector.get('mode')!='approved_supplement':return out
+    at=F['instant'](collector.get('attemptedAt'));n=collector.get('requests')
+    if not at or at>stamp or type(n) is not int or not 0<=n<=2:return out
+    out.update(state='recent' if (stamp-at).total_seconds()<=10800 else 'stale',attemptedAt=at.isoformat(),requests=n)
+    def count(v):return v if type(v) is int and v>=0 else None
+    board=collector.get('sourceBoard')
+    if isinstance(board,dict):
+        source=count(board.get('normalized'));matched=count(board.get('matched'))
+        if source is not None and matched is not None and matched<=source:
+            out.update(sourceRows=source,matchedRows=matched)
+        verification=board.get('recoveryVerification')
+        integrity=board.get('crossRunIntegrity')
+        if isinstance(verification,dict) and isinstance(integrity,dict) and verification.get('status')=='verified' and verification.get('canonicalSaved') is True and verification.get('readbackVerified') is True:
+            out['verifiedRecoveredFields']=count(integrity.get('newReceiptFields'))
+        elif isinstance(verification,dict) and verification.get('status')=='no_change':
+            out['verifiedRecoveredFields']=0
+    counts=collector.get('counts')
+    if collector.get('status')=='ok' and isinstance(counts,dict):
+        accepted=count(counts.get('accepted',0));added=count(counts.get('newRecords',0))
+        if n>0 and accepted is not None and added is not None and added<=accepted:
+            out.update(newOddsArchiveRecords=added,newOddsRecordsPerRequest=round(added/n,2))
+    return out
+
 def public_summary(result):
     """Allowlist aggregate metrics only; no IDs, source payloads or receipts."""
     days=[]
@@ -98,6 +125,7 @@ def public_summary(result):
     return {'schema':1,'sport':'basketball','checkedAt':result['checkedAt'],
             'lastStoredSourceObservationAt':result['lastStoredSourceObservationAt'],
             'activeAlertCount':len(result['activeAlerts']),'newAlertCount':len(result['newAlertKeys']),
+            'collectorEfficiency':result['collectorEfficiency'],
             'days':days,'scope':'three_bangkok_dates_completed_result_fields'}
 
 def coverage_history(existing,summary,stamp):
@@ -210,7 +238,7 @@ def build(root=ROOT,stamp=None,emit=True):
     # Do not replay the same warning every hour; all active conditions remain
     # visible in the saved report. Expiring scope is not a verified resolution.
     new_keys=sorted(set(alerts)-set(previous_alerts or {}))
-    result={'version':1,'checkedAt':stamp.isoformat(),'scopeDays':days,'lastStoredSourceObservationAt':last.isoformat() if last else None,'collectorAttemptAt':at.isoformat() if recent_attempt else None,'days':daily,'activeAlerts':alerts,'newAlertKeys':new_keys,'previousStateStatus':ps}
+    result={'version':1,'checkedAt':stamp.isoformat(),'scopeDays':days,'lastStoredSourceObservationAt':last.isoformat() if last else None,'collectorAttemptAt':at.isoformat() if recent_attempt else None,'collectorEfficiency':collector_efficiency(collector,stamp),'days':daily,'activeAlerts':alerts,'newAlertKeys':new_keys,'previousStateStatus':ps}
     if ps in ('ok','missing'):M['save'](path,result)
     summary=public_summary(result)
     M['save'](dist/'basketball-api'/'recovery-health.json.gz',summary)
