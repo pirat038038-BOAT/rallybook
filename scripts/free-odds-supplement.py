@@ -2760,6 +2760,11 @@ def import_board(payload,sport,stamp,dist=D):
   if sport=='basketball':
    try:previous=read(ROOT/'data'/'moviodds-mapping'/'basketball.json',{})
    except (OSError,EOFError,ValueError,TypeError):previous={}
+   mapping_doc['excludedSimulated']=excluded
+   leagues=defaultdict(Counter)
+   for entry in catalog:
+    if entry.get('league'):leagues[entry['league']][entry['state']]+=1
+   mapping_doc['leagueCoverage']=[{'league':name,'sourceMatches':sum(states.values()),'states':dict(states)} for name,states in sorted(leagues.items(),key=lambda p:(-sum(p[1].values()),p[0]))]
    mapping_doc['teamAliasMemory']=basketball_alias_memory(previous,valid,links,link_errors,stamp)
    counts['teamAliasEvidenceEntries']=len(mapping_doc['teamAliasMemory']['entries'])
   save(ROOT/'data'/'moviodds-mapping'/(sport+'.json'),mapping_doc)
@@ -2768,6 +2773,10 @@ def import_board(payload,sport,stamp,dist=D):
   counts['excludedSimulated']=len(excluded)
   counts['failedPrimaryDateFiles']=len(failed_primary_dates)
   counts['primaryUnavailableRows']=sum(v=='primary_board_unavailable' for v in link_errors.values())
+ if sport=='basketball':
+  counts['rawSourceMatches']=len(payload['matches'])
+  counts['excludedSimulated']=len(excluded)
+  counts['realLeagueCount']=len({e['league'] for e in catalog if e.get('league')})
  quote_audits=Counter(e['quoteAudit']['state'] for e in catalog if 'quoteAudit' in e)
  shape_counts=Counter()
  for e in catalog:shape_counts.update(e.get('quoteAudit',{}).get('rejectedMarketShapes',{}))
