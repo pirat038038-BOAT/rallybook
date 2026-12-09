@@ -57,6 +57,25 @@ console.log('PASS: nine odds-market chart panels, five sports, exact lines/perio
 
 const conflictSvg=H.trendSVG(conflict.series);assert.equal((conflictSvg.match(/class="odds-point-label"/g)||[]).length,1);assert(conflictSvg.includes('>1.80</text>'));
 console.log('PASS: price label above each valid point, two decimals, all five sports, conflicted data omitted.');
+{
+ const t='2026-11-27T01:00:00Z',rec=(phase,price,stage)=>({...base,phase,stage,price,quotedAt:t,checkedAt:t});
+ const sample=[rec('open',1.5),rec('opening',1.5),rec('close',2.1),rec('previous',1.7),rec('source_display',1.8,'prematch'),rec('source_display',1.9,'inplay')];
+ const quoted=H.trendSeries(sample,'quoted');
+ assert.equal(quoted.series.length,5);
+ assert.equal(quoted.series.find(s=>s.phase==='opening').points.length,1);
+ assert.equal(quoted.series.find(s=>s.phase==='closing').points[0].price,2.1);
+ assert.equal(quoted.series.filter(s=>s.phase==='source_display').length,2);
+ const observed=H.trendSeries(sample,'observed');
+ assert.equal(observed.series.length,2);assert.equal(observed.excluded,4);
+ assert(observed.series.every(s=>s.phase==='source_display'));
+ const pairs=[...['Over','Under'].map(selection=>({...rec('closing',9),selection})),...['Over','Under'].map(selection=>({...rec('source_display',2,'prematch'),selection}))];
+ const g=H.trendGroups(pairs)[0],overview=H.overviewSeries(pairs,'totals',g,'quoted');
+ assert.equal(overview.data.length,1);assert.equal(overview.data[0].prices.Over.price,2);
+ const split=[{...rec('source_display',1.8,'prematch'),selection:'Over',sourceMatchId:'one'},{...rec('source_display',2.1,'prematch'),selection:'Under',sourceMatchId:'two'}];
+ assert.equal(H.overviewSeries(split,'totals',H.trendGroups(split)[0],'quoted').data.length,0);
+}
+console.log('PASS: explicit historical price type isolation on both time axes; no opening/closing average or mixed source-match sets.');
+
 
 async function matchPageChecks(){
  const context={window:{},document:{getElementById:()=>null},Intl,Date,Set,Map,Math,Number};

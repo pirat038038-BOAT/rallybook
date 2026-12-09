@@ -21,7 +21,10 @@ function exactTime(value){
  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/i.test(value))return null;
  const t=Date.parse(value);return Number.isFinite(t)?t:null;
 }
-const seriesKey=(r,basis)=>JSON.stringify([r.bookmaker||'ไม่ระบุ Bookmaker',r.provider||'',r.selection||'',basis==='observed'?(r.phase||'source_display'):'']);
+// Keep historical price labels and explicit stage on both time axes.
+const chartPhase=r=>({open:'opening',close:'closing'}[quotePhaseToken(r.phase)]||quotePhaseToken(r.phase)||'source_display');
+const historicalChartRow=r=>[chartPhase(r),quotePhaseToken(r.stage)].some(p=>['opening','open','previous','closing','close','final'].includes(p));
+const seriesKey=r=>JSON.stringify([r.bookmaker||'ไม่ระบุ Bookmaker',r.provider||'',r.selection||'',chartPhase(r),explicitQuoteStage(r)]);
 function trendSeries(rows,basis='observed',selection='',books=null){
  const map=new Map();let excluded=0,unknownBooks=0;
  for(const r of rows){
@@ -30,12 +33,13 @@ function trendSeries(rows,basis='observed',selection='',books=null){
   if(books&&!books.has(book))continue;
   if(!Number.isFinite(r.price)||r.price<=1)continue;
   if(!r.bookmaker||r.bookmaker==='ไม่ระบุ Bookmaker'){unknownBooks++;continue}
-  const phase=r.phase||'source_display';
-  // Opening/previous historical labels are not new current observations.
-  const t=basis==='quoted'?exactTime(r.quotedAt):['opening','previous'].includes(phase)?null:exactTime(r.checkedAt);
+  const phase=chartPhase(r),stage=explicitQuoteStage(r);
+  // Historical prices are not contemporaneous observations. They can
+  // appear separately only with an explicit source price timestamp.
+  const t=basis==='quoted'?exactTime(r.quotedAt):historicalChartRow(r)?null:exactTime(r.checkedAt);
   if(t===null){excluded++;continue}
-  const key=seriesKey(r,basis);
-  if(!map.has(key))map.set(key,{key,book,provider:r.provider||'',selection:r.selection||'',phase:basis==='observed'?phase:'',points:new Map()});
+  const key=seriesKey(r);
+  if(!map.has(key))map.set(key,{key,book,provider:r.provider||'',selection:r.selection||'',phase,stage,points:new Map()});
   const points=map.get(key).points,old=points.get(t);
   if(old&&old.price!==r.price){
    // Conflicting quotes at an identical instant are not resolved by row order.
@@ -50,13 +54,13 @@ const trendPalette=['#136f63','#b84d2f','#315eb5','#8754a2','#997019','#c03971',
 function trendColor(series,index){return series.color||trendPalette[index%trendPalette.length]||'#136f63'}
 function colorSeries(series){
  const keys=new Map();return series.map(s=>{
-  const key=s.key.startsWith('overview:')?s.key:JSON.stringify([s.book,s.provider,s.phase]);
+  const key=s.key.startsWith('overview:')?s.key:JSON.stringify([s.book,s.provider,s.phase,s.stage]);
   if(!keys.has(key))keys.set(key,keys.size);
   const i=keys.get(key);return {...s,color:s.color||(i<trendPalette.length?trendPalette[i]:'hsl('+Math.round((i*137.508)%360)+' 68% 38%)')};
  });
 }
 const phaseLabel=p=>({source_display:'ราคาที่พบ',open:'ราคาเปิด',close:'ราคาปิด',opening:'ราคาเปิด',previous:'ราคาก่อนหน้า'}[p]||p);
-const seriesLabel=s=>[s.book,s.selection,s.provider,s.phase?phaseLabel(s.phase):''].filter(Boolean).join(' · ');
+const seriesLabel=s=>[s.book,s.selection,s.provider,s.phase?phaseLabel(s.phase):'',({pre:'ก่อนแข่ง',live:'In-Play'})[s.stage]||''].filter(Boolean).join(' · ');
 const trendStamp=t=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(new Date(t));
 const fmtPrice=v=>Number(v).toFixed(2);
 function trendStats(s){
@@ -93,11 +97,11 @@ function overviewSeries(rows,market,group,basis='observed',mode='fixed',bucketMi
  for(const r of rows){
   if(r.market!==market||(r.period||'')!==group.period||(r.unit||'')!==group.unit||(!moving&&lineKey(r.line)!==group.line))continue;
   if(!Number.isFinite(r.price)||r.price<=1||!r.bookmaker||r.bookmaker==='ไม่ระบุ Bookmaker')continue;
-  if(basis==='observed'&&!['source_display','current','live'].includes(r.phase||'source_display'))continue;
+  if(historicalChartRow(r)||!['source_display','current','live','prematch','inplay','in_play'].includes(chartPhase(r)))continue;
   const t=exactTime(basis==='quoted'?r.quotedAt:r.checkedAt);if(t===null)continue;
   const sel=outcomeKey(market,r.selection),line=lineKey(r.line),book=String(r.bookmaker).trim().toLowerCase();
   if(!outcomes.includes(sel)||(moving&&(line===''||!Number.isFinite(Number(line)))))continue;
-  const key=JSON.stringify([t,line,book,r.provider||'',r.phase||'source_display']);
+  const key=JSON.stringify([t,line,book,r.provider||'',chartPhase(r),explicitQuoteStage(r),r.sourceMatchId??'',r.source??'']);
   if(!slices.has(key))slices.set(key,{t,line,book,prices:new Map()});
   const snap=slices.get(key),old=snap.prices.get(sel);
   if(old!==undefined&&old!==r.price)snap.prices.set(sel,null);else if(old===undefined)snap.prices.set(sel,r.price);
