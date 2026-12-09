@@ -1,0 +1,28 @@
+name: Football V10.9.5 fallback routing
+on:
+  pull_request:
+    paths:
+      - 'scripts/football-v1095-fallback-routing.py'
+      - 'scripts/check-football-v1095-fallback-routing.py'
+      - 'scripts/football-data-free-recovery.py'
+      - 'scripts/football-v1093-rank-recovery.py'
+      - 'scripts/football-v105-stat-preview.py'
+      - 'scripts/football-published-standings.py'
+      - 'scripts/football-v932-projected-coverage.py'
+      - 'scripts/api-lifecycle.py'
+      - '.github/workflows/football-v1095-fallback-routing.yml'
+permissions:
+  contents: read
+jobs:
+  fallback-routing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m py_compile scripts/football-data-free-recovery.py scripts/football-v1095-fallback-routing.py
+      - run: python scripts/check-football-v1095-fallback-routing.py
+      - run: python scripts/check-football-v108-fallback-plan.py
+      - run: python scripts/check-football-v1094-stat-recovery.py
+      - run: python scripts/check-api-lifecycle.py
