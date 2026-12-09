@@ -1993,3 +1993,27 @@ for title,oid,prize,surface,venue,host in week54:
     assert (meta['officialId'],meta['prize'],meta['surface'],meta['venue'],meta['hostCountry'])==(oid,prize,surface,venue,host)
     assert fields['apply_reviewed_metadata'](fixture,reviewed)==0
 print('PASS: seven current-week ITF fact sheets and three additional host-country codes.')
+
+# Supplemental provider diagnostics distinguish overlap, incremental coverage
+# and absence, without issuing network requests or changing reservation policy.
+efficiency=prices['tennis_supplement_efficiency']
+sample={'tennis':{'matches':443,'marketCoverage':{
+    'moneyline':{'measurement':'complete_named_bookmaker_set','recordedFullMatchCount':398},
+    'totals':{'measurement':'complete_named_bookmaker_set','recordedFullMatchCount':196},
+    'oddEven':{'measurement':'complete_named_bookmaker_set','recordedFullMatchCount':0},
+    'correctScore':{'measurement':'presence_only','recordedFullMatchCount':171},
+    'invalid':{'measurement':'complete_named_bookmaker_set','recordedFullMatchCount':3}},
+    'providerFullMatchContributions':{'MoviOdds':{
+        'moneyline':{'completeOrPresenceMatches':78,'exclusiveMatchesAmongNamedProviders':0,'freshCompleteOrPresenceMatches':46},
+        'totals':{'completeOrPresenceMatches':9,'exclusiveMatchesAmongNamedProviders':2,'freshCompleteOrPresenceMatches':1},
+        'invalid':{'completeOrPresenceMatches':4,'exclusiveMatchesAmongNamedProviders':0,'freshCompleteOrPresenceMatches':0}}}}}
+before=copy.deepcopy(sample)
+report=efficiency(sample);by_market={r['market']:r for r in report['markets']}
+assert list(by_market)==['oddEven','totals','moneyline']
+assert by_market['moneyline']['diagnostic']=='overlap_only' and by_market['moneyline']['overlapMatches']==78
+assert by_market['moneyline']['gapTo90']==1
+assert by_market['totals']['diagnostic']=='incremental_coverage' and by_market['totals']['exclusiveSharePct']==22.22
+assert by_market['oddEven']['diagnostic']=='no_observed_supplement' and by_market['oddEven']['exclusiveSharePct'] is None
+assert report['networkRequests']==0 and not report['allocationChanged'] and sample==before
+assert efficiency({})['state']=='unavailable'
+print('PASS: supplemental overlap, exclusive coverage, absent markets, invalid counts and zero extra quota.')
