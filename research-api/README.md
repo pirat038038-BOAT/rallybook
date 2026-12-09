@@ -23,7 +23,7 @@ Run real D1 migration, worker integration, streaming and byte-limit tests, simul
 
 ## Optional cloud workspace console
 
-The standalone Worker console at /research-workspace is disabled by default. After provisioning the isolated database and completing security tests, set RESEARCH_CONSOLE_ENABLED=1 in the Worker environment to serve it over HTTPS. Bundle worker.mjs together with console.mjs. The console contains no saved data or embedded credential; the password input keeps the entered token only in the current page. The same-origin API still requires bearer authentication on every request. No CORS, third-party scripts, local storage, or automatic retries are used. The restrictive CSP prevents framing and external connections. Restrict public access and apply rate limits before enabling the service.
+The standalone Worker console at /research-workspace is disabled by default. After provisioning the isolated database and completing security tests, set both RESEARCH_API_ENABLED=1 and RESEARCH_CONSOLE_ENABLED=1 in the Worker environment to serve it over HTTPS. Bundle worker.mjs together with console.mjs. The console contains no saved data or embedded credential; the password input keeps the entered token only in the current page. The same-origin API still requires bearer authentication on every request. No CORS, third-party scripts, local storage, or automatic retries are used. The restrictive CSP prevents framing and external connections. Restrict public access and apply rate limits before enabling the service.
 
 1. In Sports Research section 39, export Unified Workspace JSON.
 2. Open the console at the separately deployed Worker origin, enter the research API token and choose Cloud Load.
@@ -32,3 +32,9 @@ The standalone Worker console at /research-workspace is disabled by default. Aft
 5. Load again to confirm the updated revision. For another device, load and download cloud JSON, then restore it in section 39.
 
 A stale revision or uncertain write outcome requires a fresh GET before retrying. Lock clears the page credentials and data but cannot revoke an already submitted request; token rotation is a separate administrative action. This is a manual file-based transfer workflow, not automatic sync or user login. The console is not deployed or linked to the public site. Browser integration, actual HTTPS/D1 and access tests are still outstanding.
+
+## Deployment configuration and repeatable tests
+
+Use wrangler.example.toml as a reviewed template, not an active deployment configuration. Both API and console are now disabled unless explicitly enabled. Both require HTTPS. The template disables workers.dev and preview URLs and contains no route or real database ID. Create a separate research-only D1 database, replace the placeholder ID locally, apply schema.sql to that database, and configure the token as a Worker secret. Do not store real tokens in source or commit a local secret file. Configure a protected custom route and rate limits before enabling access. Do not reuse any existing site or finance/project database.
+
+For the local regression harness, use Node 22+ with node:sqlite support: from research-api, run node --test integration.test.mjs. The harness uses in-memory SQLite and native HTTP request/response objects, not D1. No live resources or secrets are required. The harness is supplied for reproducible execution; the full Node harness has not yet been executed in the repository environment. Separate local SQLite checks and mocked Worker checks passed. A real D1 staging deployment, migration, browser integration and security review remain prerequisites for production. No deployment is triggered by this change.
