@@ -3278,6 +3278,28 @@ with tempfile.TemporaryDirectory() as tmp:
  assert result['status']=='ok' and result['imported'] is True and result['sourceMatches']==1
 print('PASS automatic football collection retains last-good state for unusable provider snapshots')
 
+# Basketball provider transport may return HTTP success with no usable
+# fixtures. Preserve the previous overlay and archive, then accept the
+# next normal reserved response without an extra request.
+with tempfile.TemporaryDirectory() as tmp:
+ dist=pathlib.Path(tmp);stamp=M['instant']('2026-12-09T01:00:00Z');day='2026-12-09'
+ source=dict(id='basketball-intake',sport=M['SPORTS']['basketball'],home='Alpha Club',away='Beta Club',league='Test League',kickoff_utc=day+'T12:00:00Z',in_play=False)
+ overlay=dist/'moviodds-daily'/'basketball'/(day+'.json.gz')
+ h=dist/'odds-history'/'basketball'/(day+'.json.gz')
+ M['save'](overlay,dict(sport='basketball',date=day,matches=[M['valid_supplemental'](source,'basketball',stamp)]))
+ M['save'](h,dict(sport='basketball',date=day,records=[]))
+ before=(overlay.read_bytes(),h.read_bytes())
+ for payload,state in [(None,'invalid_schema'),({'matches':{}},'invalid_schema'),({'matches':[]},'empty_board'),({'matches':[None,{},dict(source,kickoff_utc='invalid'),dict(source,away='Alpha Club'),dict(source,sport='tennis')]},'no_usable_fixtures'),({'matches':[source,source]},'no_usable_fixtures'),({'matches':[dict(source,kickoffConfirmed=False),dict(source,id='other',sourceConflicts=True)]},'no_usable_fixtures')]:
+  outcome=M['import_collected_board'](payload,'basketball',stamp,dist)
+  assert outcome['status']=='retained_previous_board' and outcome['imported'] is False
+  assert outcome['collectionReadiness']['state']==state
+  assert (overlay.read_bytes(),h.read_bytes())==before
+ assert M['basketball_collection_readiness']({'matches':[source,None]},stamp)['usableRows']==1
+ outcome=M['import_collected_board']({'matches':[source]},'basketball',stamp,dist)
+ assert outcome['status']=='ok' and outcome['imported'] is True and outcome['sourceMatches']==1
+print('PASS basketball MoviOdds empty/invalid/duplicate board protection and next valid reserved intake')
+
+
 # A corrupt primary date must not abort the next normal football intake.
 # Preserve affected overlays and archive bytes while processing healthy dates.
 with tempfile.TemporaryDirectory() as tmp:
