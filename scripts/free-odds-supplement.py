@@ -3559,6 +3559,33 @@ def football_auto_retained_bridge(doc,dist,stamp,publication_approved):
  result['status']='completed';result['skipped']=dict(skipped)
  return result
 
+def tennis_supplement_efficiency(coverage_report):
+ # Read-only diagnostics: do not turn zero exclusive coverage into
+ # automatic provider suspension. Overlap can still support cross-checks.
+ tennis=coverage_report.get('tennis',{})
+ total=tennis.get('matches')
+ if type(total) is not int or total<=0:
+  return {'state':'unavailable','networkRequests':0,'allocationChanged':False}
+ providers=tennis.get('providerFullMatchContributions',{})
+ movi=providers.get('MoviOdds',{})
+ rows=[]
+ for market,item in tennis.get('marketCoverage',{}).items():
+  if item.get('measurement')!='complete_named_bookmaker_set':continue
+  provider=movi.get(market,{})
+  observed=provider.get('completeOrPresenceMatches',0)
+  exclusive=provider.get('exclusiveMatchesAmongNamedProviders',0)
+  fresh=provider.get('freshCompleteOrPresenceMatches',0)
+  covered=item.get('recordedFullMatchCount')
+  if not all(type(v) is int for v in (observed,exclusive,fresh,covered)) or not (0<=exclusive<=observed<=covered<=total and 0<=fresh<=observed):continue
+  rows.append({'market':market,'canonicalMatches':total,'completeMatches':covered,
+   'supplementComplete':observed,'supplementExclusive':exclusive,'supplementFresh':fresh,
+   'overlapMatches':observed-exclusive,'exclusiveSharePct':round(100*exclusive/observed,2) if observed else None,
+   'gapTo90':max(0,(90*total+99)//100-covered),
+   'diagnostic':'no_observed_supplement' if not observed else 'overlap_only' if not exclusive else 'incremental_coverage'})
+ rows.sort(key=lambda r:(-r['gapTo90'],r['market']))
+ return {'state':'measured' if rows else 'unavailable','markets':rows,'networkRequests':0,'allocationChanged':False,
+  'basis':'Retained canonical full-match coverage; 90% planning threshold. Exclusive means absent from other named providers, not per-request yield. Overlap may still have value. Correct Score presence excluded. No quota or schedule changes.'}
+
 def report_plan():
  t=now();ledger=report_ledger();month=slot(t)[:7]
  audit=read(D/'odds-history/update-health.json',{})
@@ -3588,7 +3615,7 @@ def report_plan():
  return {'generatedAt':t.isoformat(),'coverageDate':audit.get('date'),'footballHistoricalRecovery':history_health,'footballMapping':mapping,'footballRetainedReplay':replay,'footballAutomaticRecovery':auto_bridge,'footballIdentityEvidence':football_identity_evidence_summary(retained_mapping),'footballIdentityReuseAudit':football_identity_reuse_audit(retained_mapping,t),'footballProviderMatchEvidence':football_provider_match_summary(retained_mapping),'footballRecoveryMemoryHealth':football_recovery_memory_health(retained_mapping),'footballRecoveryPriority':football_recovery_priority(retained_mapping,t),'footballApiReadiness':football_api_readiness(read(ROOT/'data/api-football-last-attempt.json',{}),read(ROOT/'data/api-football-quota.json',{}),t,bool(os.environ.get('API_SPORTS_FREE_KEY')),os.environ.get('API_FOOTBALL_FREE_AND_PUBLICATION_APPROVED')=='yes'),'footballSourceFreshness':football_source_freshness(mapping,t),'quotaSlotStatus':quota_slot_status(ledger,t,read(ROOT/'data/free-odds-last-attempt.json',{}),enabled()),'targetPctEachMarket':80,'tennisChanged':True,'tennisMode':'supplement_only','tennisPrimary':'TennisExplorer',
  'moviOdds':{'freePlanAssumption':5000,'internalMonthlyCap':MONTH_CAP,'internalDailyCap':DAY_CAP,'plannedPerHour':5,'reservedThisMonth':sum(len(v) for k,v in ledger['slots'].items() if k.startswith(month)),'enabled':enabled(),'bookmaker':'bet365','scope':'main lines, provider availability'},
  'apiSportsDesignOnly':{'dailyCapPerSport':90,'monthlyMaxPerSport31Days':2790,'reservePerDay':10,'football':'3-4 calls/hour rotating date pages; 2 fixture discovery calls and up to 88 odds pages/day; one or more partial sweeps, not full-market hourly','basketball':'daily league/season batches, source refresh daily','volleyball':'verify league/season endpoint and account limits before activation'},
- 'coverage':cov,'supplementalDaily':{'mode':'separate_overlay','additionalRequests':0,'status':overlay_status,'counts':overlay_counts,'primaryCoverageUnchanged':True},'recoveryPlanning':{'mode':'read_only_no_extra_requests','status':recovery_status,'sports':{k:{x:y for x,y in v.items() if x!='fixtures'} for k,v in recovery.items()}}}
+ 'coverage':cov,'tennisSupplementEfficiency':tennis_supplement_efficiency(cov),'supplementalDaily':{'mode':'separate_overlay','additionalRequests':0,'status':overlay_status,'counts':overlay_counts,'primaryCoverageUnchanged':True},'recoveryPlanning':{'mode':'read_only_no_extra_requests','status':recovery_status,'sports':{k:{x:y for x,y in v.items() if x!='fixtures'} for k,v in recovery.items()}}}
 if __name__=='__main__':
  import sys
  if '--reserve' in sys.argv:
