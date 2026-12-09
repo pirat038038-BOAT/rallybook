@@ -32,6 +32,9 @@ jobs:
           assert sum(r['reviewReasonCounts'].values())==r['crossDateSourceIdGroups']
           assert sum(r['reviewActionCounts'].values())==r['crossDateSourceIdGroups']
           assert sum(r['groupStatusPatterns'].values())==r['crossDateSourceIdGroups']
+          assert sum(r['cancellationEvidenceCounts'].values())==r['cancellationScopeGroups']==r['groupStatusPatterns'].get('cancelled+scheduled',0)
+          for reason,n in r['cancellationEvidenceCounts'].items():
+              assert sum(v.get(reason,0) for v in r['cancellationEvidenceByProvider'].values())==n
           for day,n in r['affectedRowsByDate'].items():
               assert sum(r['affectedStatusByDate'][day].values())==n
               assert sum(r['affectedSourceStatusByDate'][day].values())==n
@@ -48,5 +51,7 @@ jobs:
                   f.write('- Action: '+action+': '+str(n)+'\n')
               for day,counts in sorted(r['affectedStatusByDate'].items()):
                   f.write('- '+day+': '+str(counts)+'\n')
+              for reason,n in sorted(r['cancellationEvidenceCounts'].items()):
+                  f.write('- Cancellation evidence: '+reason+': '+str(n)+'\n')
               f.write('\nReview candidates only. No automatic corrections, no provider calls.\n')
           PY
