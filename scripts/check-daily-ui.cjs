@@ -709,4 +709,16 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  fixture[16].catalogueMetadata={...meta,surface:'HARD'};
  assert.equal(api.unpack(fixture,date,registry).event.prize,undefined);
  console.log('PASS: reviewed prize-only metadata displayed with independent court proof, explicit conflict rejected');
+ delete fixture[16].matchFields;
+ const courtOnly={...binding,source,startDate:meta.startDate,endDate:meta.endDate,surface:'HARD',surfaceSource:source,venue:'I'};
+ fixture[16].catalogueMetadata=courtOnly;
+ const courtEvent=api.unpack(fixture,date,registry).event;
+ assert.equal(courtEvent.surface,'HARD');assert.equal(courtEvent.venue,'I');assert.equal(courtEvent.surfaceSource,source);assert.equal(courtEvent.prize,undefined);
+ registry.events.e.prize=25000;registry.events.e.currency='USD';registry.events.e.prizeSource='https://example.test/edition';
+ const retained=api.unpack(fixture,date,registry).event;
+ assert.equal(retained.prize,25000);assert.equal(retained.prizeSource,'https://example.test/edition');
+ fixture[16].catalogueMetadata={...courtOnly,surface:undefined,venue:'I'};
+ assert.equal(api.unpack(fixture,date,registry).event.surface,undefined);
+ console.log('PASS: court-only metadata, independent archived prize and venue-only no surface inference');
+
 }
