@@ -86,6 +86,14 @@ def main():
     assert all(0<n<=gap['targets'] for n in gap['sameDateProviderPresence'].values())
     assert gap['requestsAttempted']==gap['automaticCorrections']==gap['confirmedResultsAdded']==0
     print('BADMINTON_CORROBORATION_GAPS '+json.dumps(gap,sort_keys=True),flush=True)
+    category=retention['categoryRecoveryReview']
+    assert category['scope']=='unresolved_category_and_date_recovery_review_only'
+    assert category['categoryTargets']==gap['reasons'].get('category_mismatch_or_missing',0)==sum(category['categoryReasons'].values())
+    assert category['noOtherProviderTargets']==gap['reasons'].get('no_other_provider_same_date',0)==sum(category['noOtherProviderTargetsByDate'].values())
+    assert all(0<n<=category['categoryTargets'] for n in category['categoryProviderPresence'].values())
+    assert all(dt.date.fromisoformat(day).isoformat()==day for day in category['noOtherProviderTargetsByDate'])
+    assert category['requestsAttempted']==category['automaticCorrections']==category['confirmedResultsAdded']==0
+    print('BADMINTON_CATEGORY_RECOVERY '+json.dumps(category,sort_keys=True),flush=True)
     assert preview_counts['eligible']<=recovery['reasons'].get('same_day_consistent_final_candidate',0)
     for row in previews:
         p=row['resultReviewPreview']

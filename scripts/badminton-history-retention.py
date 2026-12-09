@@ -245,6 +245,62 @@ def corroboration_gap_review(rows,valid_games,previews,baseline_evidence):
             'reasons':dict(sorted(reasons.items())),'sameDateProviderPresence':dict(sorted(provider_counts.items())),
             'requestsAttempted':0,'automaticCorrections':0,'confirmedResultsAdded':0}
 
+def category_recovery_review(rows,valid_games,previews,baseline_evidence):
+    """Identify missing-category review candidates without filling a category.
+    
+    Known contradictory category values are blockers. An exact match of names,
+    competition, final scores and kickoff is still not a verified identity.
+    """
+    providers={'Scores24','Betapilive','AiScore','SportsAPI','Badminton API','BWF import'}
+    tz=dt.timezone(dt.timedelta(hours=7))
+    by_id=collections.defaultdict(list);by_date=collections.defaultdict(list)
+    for row in rows:
+        by_id[row['id']].append(row);by_date[row.get('date')].append(row)
+    reasons=collections.Counter();dates=collections.Counter();provider_counts=collections.Counter()
+    def missing(v):return v is None or isinstance(v,str) and v.strip().lower() in ('','unknown','unconfirmed')
+    def aligned(r,t):
+        f=final_score(r)
+        if f is None or not valid_games(r):return None
+        g=tuple(tuple(map(int,s)) for s in r['periodScores'])
+        if (r.get('a'),r.get('b'))==(t['a'],t['b']):return f,g
+        if (r.get('a'),r.get('b'))==(t['b'],t['a']):return (f[0][::-1],3-f[1]),g[::-1]
+        return None
+    for mid,p in previews.items():
+        if mid in baseline_evidence:continue
+        batch=by_id[mid];t=batch[0];day=p['date']
+        others=[r for r in by_date[day] if isinstance(r.get('provider'),str) and r['provider'] in providers and r['provider']!=t.get('provider') and r['id']!=mid and r.get('source')!=t.get('source')]
+        if not others:
+            dates[day]+=1
+            continue
+        names=[r for r in others if (r.get('a'),r.get('b')) in ((t.get('a'),t.get('b')),(t.get('b'),t.get('a')))]
+        if not names or any(all(r.get(k)==t.get(k) for k in ('gender','discipline')) for r in names):continue
+        # Same population as the category blocker in corroboration_gap_review.
+        for provider in {r['provider'] for r in names}:provider_counts[provider]+=1
+        if (t.get('gender'),t.get('discipline')) not in {('men','singles'),('women','singles'),('men','doubles'),('women','doubles'),('mixed','doubles')}:
+            reasons['target_category_unconfirmed']+=1;continue
+        if any(any(not missing(r.get(k)) and r.get(k)!=t.get(k) for k in ('gender','discipline')) for r in names):
+            reasons['known_category_conflict']+=1;continue
+        compatible=[r for r in names if all(missing(r.get(k)) or r.get(k)==t.get(k) for k in ('gender','discipline')) and any(missing(r.get(k)) for k in ('gender','discipline'))]
+        same_comp=[r for r in compatible if r.get('competition')==t.get('competition')]
+        if not same_comp:
+            reasons['competition_not_exact']+=1;continue
+        target_result=((tuple(p['score']),p['winner']),tuple(tuple(s) for s in p['periodScores']))
+        starts={stamp(r.get('start')) for r in batch}
+        def admissible(r):
+            start=stamp(r.get('start'));checked=stamp(r.get('checkedAt'))
+            return (isinstance(r.get('source'),str) and r['source'].startswith('https://') and
+                    start is not None and checked is not None and checked>=start and start.astimezone(tz).date().isoformat()==day and start in starts and
+                    not any(r.get(k) for k in ('sourceConflicts','supplemental','periodScoreConflict')))
+        if any(conflict_fields(by_id[r['id']]) or any(not admissible(x) or aligned(x,t)!=target_result or x.get('competition')!=t.get('competition') for x in by_id[r['id']]) for r in same_comp):
+            reasons['result_identity_or_time_unconfirmed']+=1;continue
+        if len({stamp(r['start']) for r in same_comp})!=1:
+            reasons['kickoff_conflict']+=1;continue
+        reasons['missing_category_review_candidate']+=1
+    return {'scope':'unresolved_category_and_date_recovery_review_only','categoryTargets':sum(reasons.values()),
+            'categoryReasons':dict(sorted(reasons.items())),'categoryProviderPresence':dict(sorted(provider_counts.items())),
+            'noOtherProviderTargetsByDate':dict(sorted(dates.items())),'noOtherProviderTargets':sum(dates.values()),
+            'requestsAttempted':0,'automaticCorrections':0,'confirmedResultsAdded':0}
+
 def select(rows):
     """Return one existing representative and review reason per ID.
 
@@ -389,5 +445,17 @@ def self_test():
     assert gap(rev)['reasons']=={'further_identity_result_or_kickoff_review':1}
     assert gap(rev)['sameDateProviderPresence']=={'AiScore':1}
     assert corroboration_gap_review([full,later_full,ext],check_both,preview,evidence)['targets']==0
+    def cat(*others):
+        return category_recovery_review([full,later_full,*others],check_both,preview,{})
+    assert cat()['noOtherProviderTargetsByDate']=={full['date']:1}
+    assert cat(dict(ext,gender='women'))['categoryReasons']=={'known_category_conflict':1}
+    assert cat(dict(ext,gender=None))['categoryReasons']=={'missing_category_review_candidate':1}
+    assert cat(dict(rev,discipline='unknown'))['categoryReasons']=={'missing_category_review_candidate':1}
+    assert cat(dict(ext,gender=None,competition='Other'))['categoryReasons']=={'competition_not_exact':1}
+    assert cat(dict(ext,gender=None,checkedAt='bad'))['categoryReasons']=={'result_identity_or_time_unconfirmed':1}
+    assert cat(dict(ext,gender=None),dict(ext,id='another',gender='women'))['categoryReasons']=={'known_category_conflict':1}
+    assert cat(dict(ext,gender=None),dict(ext,id='another',gender=None,start=later_full['start']))['categoryReasons']=={'kickoff_conflict':1}
+    assert cat(ext)['categoryTargets']==0
+    assert cat(dict(ext,gender=None))['confirmedResultsAdded']==0
     print('PASS: same-ID final retention, cross-date quarantine, contradictory finals, no archive mutation')
 if __name__=='__main__':self_test()
