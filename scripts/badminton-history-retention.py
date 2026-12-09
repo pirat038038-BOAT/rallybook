@@ -40,6 +40,38 @@ def conflict_diagnostics(rows):
             'groupsWithValidFinal':counts['groupsWithValidFinal'],'fieldCounts':dict(sorted(field_counts.items())),
             'fieldPatterns':dict(sorted(patterns.items()))}
 
+def kickoff_review(rows):
+    """Partition timestamp disagreements by evidence, not inferred correction."""
+    groups=collections.defaultdict(list)
+    for row in rows:groups[row['id']].append(row)
+    reasons=collections.Counter();by_provider=collections.defaultdict(collections.Counter)
+    gaps=collections.Counter();completed=collections.Counter()
+    providers={'Scores24','Betapilive','AiScore','SportsAPI','Badminton API','BWF import'}
+    for batch in groups.values():
+        fields=conflict_fields(batch)
+        if 'start' not in fields:continue
+        starts=[stamp(r.get('start')) for r in batch]
+        days={r.get('date') for r in batch}
+        p={r.get('provider') for r in batch}
+        provider=next(iter(p)) if len(p)==1 and next(iter(p)) in providers else 'other'
+        if any(t is None for t in starts):reason='timestamp_unconfirmed'
+        elif any(t.astimezone(dt.timezone(dt.timedelta(hours=7))).date().isoformat()!=r.get('date') for t,r in zip(starts,batch)):reason='bangkok_date_mismatch'
+        elif set(fields)-{'date','start'}:reason='additional_identity_conflict'
+        elif len(set(starts))==1:reason='equivalent_timestamp_representation'
+        elif len(days)>1:reason='different_bangkok_dates'
+        else:reason='different_instants_same_date'
+        reasons[reason]+=1;by_provider[provider][reason]+=1
+        if all(t is not None for t in starts):
+            seconds=(max(starts)-min(starts)).total_seconds()
+            bucket='zero' if seconds==0 else 'up_to_5_min' if seconds<=300 else 'up_to_1_hour' if seconds<=3600 else 'up_to_6_hours' if seconds<=21600 else 'up_to_24_hours' if seconds<=86400 else 'over_24_hours'
+        else:bucket='unknown'
+        gaps[bucket]+=1
+        if any(final_score(r) is not None for r in batch):completed[reason]+=1
+    return {'groups':sum(reasons.values()),'reasons':dict(sorted(reasons.items())),
+            'byProvider':{k:dict(sorted(v.items())) for k,v in sorted(by_provider.items())},
+            'timeDifferenceBuckets':dict(sorted(gaps.items())),'validFinalByReason':dict(sorted(completed.items())),
+            'automaticCorrections':0}
+
 def select(rows):
     """Return one existing representative and review reason per ID.
 
@@ -106,5 +138,18 @@ def self_test():
     assert d['fieldPatterns']=={'date+start':1,'gender+existingConflict':1}
     assert select([a,c])[0]['one']['historyConflictFields']==['date','start']
     assert conflict_diagnostics([a,b])['groups']==0
+    equivalent=dict(a,start='2026-12-08T03:00:00Z')
+    later=dict(a,start='2026-12-08T10:05:00+07:00')
+    def k(x,y):return kickoff_review([x,y])
+    assert k(a,equivalent)['reasons']=={'equivalent_timestamp_representation':1}
+    assert k(a,equivalent)['timeDifferenceBuckets']=={'zero':1}
+    assert k(a,later)['reasons']=={'different_instants_same_date':1}
+    assert k(a,later)['timeDifferenceBuckets']=={'up_to_5_min':1}
+    assert k(a,c)['reasons']=={'different_bangkok_dates':1}
+    assert k(a,dict(later,aId='other'))['reasons']=={'additional_identity_conflict':1}
+    assert k(a,dict(later,start='2026-12-08T10:05:00'))['reasons']=={'timestamp_unconfirmed':1}
+    assert k(a,dict(later,date='2026-12-09'))['reasons']=={'bangkok_date_mismatch':1}
+    assert k(a,later)['validFinalByReason']=={'different_instants_same_date':1}
+    assert k(a,b)['groups']==0
     print('PASS: same-ID final retention, cross-date quarantine, contradictory finals, no archive mutation')
 if __name__=='__main__':self_test()
