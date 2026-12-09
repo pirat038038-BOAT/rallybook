@@ -40,6 +40,7 @@ def parse_results(rows,jobs):
         # Every WTA ID must match the independently retained native ID.
         if t=='women' and pid!=str(p.get('id')):continue
         if t=='men' and not re.fullmatch(r'[A-Za-z0-9]{4,8}',pid):continue
+        if t=='men':pid=pid.upper()
         qid=qid.rsplit('/',1)[-1]
         persons.setdefault(url,set()).add((qid,pid))
         for kind,field in [('hand','hand'),('country','sportCountry')]:
@@ -60,15 +61,19 @@ def parse_results(rows,jobs):
         else:continue
         if not (100<=v<=250 if k=='heightCm' else 25<=v<=200):continue
         measurements.setdefault((url,qid,pid,k),set()).add(round(v,2))
-    qids={}
+    qids={};provider_ids={}
     for url,pairs in persons.items():
-        for qid,pid in pairs:qids.setdefault(qid,set()).add(url)
+        tour=expected[url][1]
+        for qid,pid in pairs:
+            qids.setdefault(qid,set()).add(url)
+            provider_ids.setdefault((tour,pid),set()).add(url)
     output={}
     for url,pairs in persons.items():
         if len(pairs)!=1:continue
         qid,pid=next(iter(pairs))
-        if len(qids[qid])!=1:continue
-        p,t=expected[url];fields={}
+        p,t=expected[url]
+        if len(qids[qid])!=1 or len(provider_ids[(t,pid)])!=1:continue
+        fields={}
         for k in ('heightCm','weightKg','hand','country'):
             values=measurements.get((url,qid,pid,k),set())
             if len(values)==1:fields[k]=next(iter(values))
