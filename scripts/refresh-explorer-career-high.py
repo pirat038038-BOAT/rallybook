@@ -36,8 +36,10 @@ def parse(body,player,tour,url):
         raise ValueError('Player name mismatch')
     line=' '.join(' '.join(box.itertext()).split())
     sex=re.search(r'\bSex:\s*(man|woman)\b',line,re.I)
-    if not sex or sex[1].lower()!=('woman' if tour=='women' else 'man'):
-        raise ValueError('Player tour mismatch')
+    if not sex:raise ValueError('Player tour missing')
+    observed_tour='women' if sex[1].lower()=='woman' else 'men'
+    if tour is not None and tour!=observed_tour:raise ValueError('Player tour mismatch')
+    tour=observed_tour
     birth=re.search(r'\bAge:\s*\d+\s*\((\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\)',line)
     dob=dt.date(int(birth[3]),int(birth[2]),int(birth[1])).isoformat() if birth else None
     if player.get('birthDate') and player['birthDate']!=dob:raise ValueError('Birth date mismatch')
@@ -69,8 +71,8 @@ def roster():
     if idx.exists():
         for p in json.loads(gzip.decompress(idx.read_bytes()))['players'].values():
             url=url_key(p.get('url'))
-            if url and p.get('gender') in ('men','women'):
-                candidates.setdefault(url,({'name':p['name'],'explorerUrl':url,'birthDate':p.get('birthDate'),'rank':(p.get('ranking') or {}).get('rank')},p['gender']))
+            if url and p.get('name'):
+                candidates.setdefault(url,({'name':p['name'],'explorerUrl':url,'birthDate':p.get('birthDate'),'rank':(p.get('ranking') or {}).get('rank')},p.get('gender') if p.get('gender') in ('men','women') else None))
     # The career archive also contains historical and unranked players missing
     # from both current singles and doubles directories.
     idx=D/'careers/index.json.gz'
@@ -78,8 +80,8 @@ def roster():
         for p in json.loads(gzip.decompress(idx.read_bytes()))['players'].values():
             url=url_key(p.get('url'))
             tour=(p.get('native') or {}).get('gender') or p.get('gender')
-            if url and tour in ('men','women') and p.get('name'):
-                candidates.setdefault(url,({'name':p['name'],'explorerUrl':url,'birthDate':p.get('birthDate')},tour))
+            if url and p.get('name'):
+                candidates.setdefault(url,({'name':p['name'],'explorerUrl':url,'birthDate':p.get('birthDate')},tour if tour in ('men','women') else None))
     return candidates
 
 def save(data):
@@ -116,7 +118,7 @@ def main():
             record=parse(body,p,tour,url)
             record['checkedAt']=dt.datetime.now(dt.timezone.utc).isoformat()
             previous=records.get(url,{})
-            if previous.get('tour')==tour and name_key(previous.get('name'))==name_key(p['name']) and previous.get('birthDate')==record.get('birthDate'):
+            if previous.get('tour')==record['tour'] and name_key(previous.get('name'))==name_key(p['name']) and previous.get('birthDate')==record.get('birthDate'):
                 record['records']={**previous.get('records',{}),**record['records']}
             records[url]=record;success+=1
         except urllib.error.HTTPError as e:
@@ -132,10 +134,10 @@ def main():
         except (OSError,ValueError):failures+=1
         save(data)
     coverage={}
-    for tour in ('men','women'):
-        urls=[u for u,(_,t) in candidates.items() if t==tour]
+    for tour in ('men','women',None):
+        urls=[u for u,(_,t) in candidates.items() if (t or records.get(u,{}).get('tour'))==tour]
         counts={k:sum(bool(records.get(u,{}).get('records',{}).get(k,{}).get('rank')) for u in urls) for k in ('singles','doubles')}
-        coverage[tour]={'eligibleProfiles':len(urls),'attemptedProfiles':sum(u in attempts for u in urls),'rankFields':counts,'bothRanks':sum(all(records.get(u,{}).get('records',{}).get(k,{}).get('rank') for k in ('singles','doubles')) for u in urls)}
+        coverage[tour or 'unconfirmed']={'eligibleProfiles':len(urls),'attemptedProfiles':sum(u in attempts for u in urls),'rankFields':counts,'bothRanks':sum(all(records.get(u,{}).get('records',{}).get(k,{}).get('rank') for k in ('singles','doubles')) for u in urls)}
     data['explorerCoverage']={'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'scope':'exact URL-bound current and historical local roster; rank fields only; unknown or never ranked not counted','byTour':coverage}
     save(data)
     print(json.dumps({'source':'TennisExplorer','successful':success,'failed':failures,'retained':len(records),'datesInferred':0,'coverage':coverage}))
