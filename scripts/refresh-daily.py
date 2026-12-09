@@ -598,17 +598,28 @@ def compatible_previous_listing_pair(row,prior,order):
  proof=prior[16] if len(prior)>16 and isinstance(prior[16],dict) else {}
  fresh=row[16]
  if proof.get('participantKeys')!=prior[3:5] or fresh.get('participantKeys')!=row[3:5] or proof.get('matchLocalDate')!=fresh.get('matchLocalDate'):return None
- if proof.get('freshPrices')!=old or fresh.get('freshPrices')!=current:return None
+ if fresh.get('freshPrices')!=current:return None
+ retained=proof.get('retainedListingPairEvidence')
+ if proof.get('freshPrices')==old:
+  observation={'matchId':prior[0],'participants':prior[3:5],'localDate':proof['matchLocalDate'],
+               'sourceDate':prior[12],'time':prior[1],'discipline':prior[10],
+               'prices':old,'source':proof.get('source'),'checkedAt':proof.get('checkedAt')}
+ elif isinstance(retained,dict) and all(retained.get(k)==v for k,v in (
+     ('matchId',prior[0]),('participants',prior[3:5]),('localDate',proof['matchLocalDate']),
+     ('sourceDate',prior[12]),('time',prior[1]),('discipline',prior[10]),('prices',old),
+     ('source',proof.get('source')),('checkedAt',proof.get('retainedListingPricesFrom')))):
+  observation=retained
+ else:return None
  try:
   date=dt.date.fromisoformat(row[12])
   source=BASE+'/matches/?type=all&year='+str(date.year)+'&month='+str(date.month)+'&day='+str(date.day)
   if proof.get('source')!=source or fresh.get('source')!=source:return None
-  older=dt.datetime.fromisoformat(proof['checkedAt']);newer=dt.datetime.fromisoformat(fresh['checkedAt'])
-  if not older.tzinfo or not newer.tzinfo or older>=newer:return None
+  older=dt.datetime.fromisoformat(observation['checkedAt']);latest=dt.datetime.fromisoformat(proof['checkedAt']);newer=dt.datetime.fromisoformat(fresh['checkedAt'])
+  if not older.tzinfo or not latest.tzinfo or not newer.tzinfo or not older<=latest<newer:return None
  except (KeyError,TypeError,ValueError):return None
  aligned=[old[j] for j in order]
  if any(v is not None and v!=aligned[i] for i,v in enumerate(current)):return None
- return aligned,proof['checkedAt']
+ return aligned,observation['checkedAt'],{**observation,'participants':row[3:5],'prices':aligned}
 
 
 def retain_match_metadata(row,previous):
@@ -631,7 +642,7 @@ def retain_match_metadata(row,previous):
  elif same_dates:
   retained=compatible_previous_listing_pair(row,prior,order)
   if retained:
-   row[8],row[16]['retainedListingPricesFrom']=retained
+   row[8],row[16]['retainedListingPricesFrom'],row[16]['retainedListingPairEvidence']=retained
    row[16]['retainedListingPricesReason']='compatible_partial_listing_whole_prior_pair'
  # A listing placeholder is not a new round observation. Keep a recovered
  # edition round only within the dates and exact identity of its evidence.
