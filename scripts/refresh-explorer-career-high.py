@@ -158,6 +158,51 @@ def apply_observed_dates(candidates,records,folder,today):
             if proof:r['observedHigh']=proof;count+=1
     return count
 
+def valid_date(value,today):
+    if not isinstance(value,str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}',value):return False
+    try:return dt.date.fromisoformat(value)<=today
+    except ValueError:return False
+
+def combined_coverage(candidates,explorer,official,today):
+    """Count distinct roster players; first dates and archived observations stay separate."""
+    official_by_url={}
+    for key,record in official.items():
+        if not isinstance(record,dict) or record.get('provider')!='WTA':continue
+        url=url_key(record.get('explorerUrl'))
+        if url not in candidates:continue
+        p,tour=candidates[url]
+        if tour!='women' or str(p.get('id'))!=key.removeprefix('women:') or not key.startswith('women:'):continue
+        if not name_key(p.get('name','')) or name_key(p['name'])!=name_key(record.get('name','')):continue
+        if p.get('birthDate') and p['birthDate']!=record.get('birthDate'):continue
+        official_by_url[url]=record
+    groups={}
+    for url,(p,tour) in candidates.items():
+        e=validated_record(explorer.get(url),p,tour,url)
+        o=official_by_url.get(url,{}).get('records',{})
+        if not isinstance(o,dict):o={}
+        group=tour or (explorer[url]['tour'] if e else 'unconfirmed')
+        row=groups.setdefault(group,{'eligibleProfiles':0,'singlesRank':0,'singlesOfficialDate':0,'singlesArchiveDateOnly':0,'doublesRank':0,'doublesOfficialDate':0,'doublesArchiveDateOnly':0,'allFourOfficialFields':0,'allFourIncludingArchiveDates':0,'rankConflicts':0})
+        row['eligibleProfiles']+=1
+        full=observed_full=True
+        for kind in ('singles','doubles'):
+            r=o.get(kind,{})
+            if not isinstance(r,dict) or type(r.get('rank')) is not int or not 1<=r['rank']<=100000:r={}
+            other=e.get(kind,{})
+            if r and other and r['rank']!=other['rank']:row['rankConflicts']+=1
+            selected=r or other
+            rank=bool(selected)
+            exact=bool(r and valid_date(r.get('date'),today))
+            proof=other.get('observedHigh',{})
+            observed=bool(not exact and rank and isinstance(proof,dict) and proof.get('rank')==selected['rank'] and valid_date(proof.get('date'),today))
+            row[kind+'Rank']+=int(rank)
+            row[kind+'OfficialDate']+=int(exact)
+            row[kind+'ArchiveDateOnly']+=int(observed)
+            full=full and rank and exact
+            observed_full=observed_full and rank and (exact or observed)
+        row['allFourOfficialFields']+=int(full)
+        row['allFourIncludingArchiveDates']+=int(observed_full)
+    return groups
+
 def save(data):
     tmp=OUT.with_suffix('.tmp')
     tmp.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':')))
@@ -214,6 +259,7 @@ def main():
     observed=apply_observed_dates(candidates,records,D/'daily/rankings',dt.datetime.now(dt.timezone.utc).date())
     coverage=coverage_report(candidates,records,attempts)
     data['explorerCoverage']={'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'scope':'exact URL-bound current and historical local roster; rank fields only; unknown or never ranked not counted','byTour':coverage,'archiveObservedDateFields':observed,'sourcePaused':paused}
+    data['combinedCoverage']={'scope':'verified exact roster identities; WTA official dates and archive-only observations counted separately','byTour':combined_coverage(candidates,records,data.get('players',{}),dt.datetime.now(dt.timezone.utc).date()),'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat()}
     save(data)
     print(json.dumps({'source':'TennisExplorer','successful':success,'failed':failures,'retained':len(records),'datesInferred':0,'archiveObservedDateFields':observed,'sourcePaused':paused,'coverage':coverage}))
 
