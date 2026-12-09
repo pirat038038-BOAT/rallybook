@@ -93,7 +93,25 @@ def basketball_previous_from_standings(row,previous):
         if single:
             # One-side fallback must be stricter than a paired alias match.
             # Never use a short location alias or an unbound ESPN ID.
-            if not norm(name) or alias(name)!=alias(s.get('name')) or not s.get('scope'):return empty
+            if not norm(name) or not s.get('scope'):return empty
+            if alias(name)!=alias(s.get('name')):
+                # Only the exact native ESPN identity can justify a short
+                # official alias for one side. Keep cross-provider full-name
+                # recovery unchanged and reject conflicting context evidence.
+                if row.get('provider')!='ESPN' or not re.fullmatch(r'espn-basketball-[1-9][0-9]*',str(row.get('id',''))):return empty
+                team_ids=[str(row.get(k)) for k in ('aId','bId')]
+                if any(not re.fullmatch(r'[1-9][0-9]*',v) for v in team_ids) or team_ids[0]==team_ids[1] or team_ids[i]!=str(s['teamId']):return empty
+                key=f'ESPN|{feed}|{year}'
+                contexts=[c for c in row.get('sourceContexts',[]) if isinstance(c,dict) and c.get('provider')=='ESPN']
+                if len(contexts)!=1:return empty
+                c=contexts[0]
+                if c.get('tableKey')!=key or c.get('feed')!=feed or c.get('leagueSlug')!=scope[0] or c.get('seasonYear')!=year or c.get('teamIds')!=team_ids or c.get('tableEligible') is False or leagues.get(norm(c.get('leagueName')))!=scope:return empty
+                if row.get('kickoffConfirmed') is False:return empty
+                try:
+                    kickoff=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00'))
+                    from zoneinfo import ZoneInfo
+                    if kickoff.tzinfo is None or kickoff.astimezone(ZoneInfo('Asia/Bangkok')).date()!=day:return empty
+                except (KeyError,ValueError,TypeError,AttributeError):return empty
             if alias(row.get('a'))==alias(row.get('b')) or not alias(row.get('a')) or not alias(row.get('b')):return empty
             if row.get('provider') not in ('ESPN','Scores24','Betapilive','AiScore'):return empty
             team_ids=[row.get('aId'),row.get('bId')]
@@ -110,7 +128,7 @@ def basketball_previous_from_standings(row,previous):
     if table.get('source')!=url.replace(f'season={year}&',f'season={year-1}&'):return empty
     try:
         end=dt.date.fromisoformat(table['end'][:10]);at=dt.datetime.fromisoformat(table['checkedAt'].replace('Z','+00:00'))
-        if end>=day or at.tzinfo is None or at.date()<=end:return empty
+        if end>=day or at.tzinfo is None or at.date()<=end or at>dt.datetime.now(dt.timezone.utc):return empty
     except (KeyError,TypeError,ValueError,AttributeError):return empty
     if not isinstance(table.get('teams'),dict) or not isinstance(table.get('season'),str) or not table['season']:return empty
     result=[]

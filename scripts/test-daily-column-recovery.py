@@ -212,6 +212,28 @@ class Tests(unittest.TestCase):
         for changes in ({'a':'Alpha'},{'aId':'0'},{'bId':'10'},{'b':'Alpha Club'},{'gender':'women'},{'competition':'Friendly'},{'provider':'ESPN'},{'sourceConflicts':True},{'standings':[{**a,'checkedAt':'2099-01-01T00:00:00Z'},None]}):
             self.assertEqual(F['previous_ranks']({**row,**changes},old),[None,None])
         self.assertEqual(F['previous_ranks'](row,{key:{**table,'teams':{'1':[[2,'East'],[4,'Other']]}}}),[None,None])
+    def test_basketball_native_previous_single_alias(self):
+        F=runpy.run_path(str(Path(__file__).with_name('team-match-form.py')))
+        key='ESPN|basketball/nba|2027'
+        url='https://site.api.espn.com/apis/v2/sports/basketball/nba/standings?season=2027&groups=50&limit=1000'
+        s={'teamId':'1','name':'Alpha Club','aliases':['Alpha'],'provider':'ESPN','source':url,'gender':'men','seasonYear':2027,'basis':'latest_verified_table','scope':'East','checkedAt':'2026-12-08T09:00:00Z'}
+        ctx={'provider':'ESPN','tableKey':key,'feed':'basketball/nba','leagueSlug':'nba','leagueName':'NBA','seasonYear':2027,'teamIds':['1','2']}
+        row={'id':'espn-basketball-123','provider':'ESPN','date':'2026-12-08','start':'2026-12-08T13:00:00Z','competition':'NBA','gender':'men','a':'Alpha','b':'Beta','aId':'1','bId':'2','standings':[s,None],'sourceContexts':[ctx]}
+        table={'source':url.replace('2027&','2026&'),'end':'2026-06-30','checkedAt':'2026-07-02T12:00:00Z','season':'2025-26','teams':{'1':[[2,'East']]}}
+        recover=F['basketball_previous_from_standings']
+        prev={key:table}
+        result=recover(row,prev)
+        self.assertEqual(result[0]['rank'],2)
+        self.assertIsNone(result[1])
+        reverse={**row,'a':'Beta','b':'Alpha','aId':'2','bId':'1','standings':[None,s],'sourceContexts':[{**ctx,'teamIds':['2','1']}]}
+        self.assertEqual(recover(reverse,prev),[None,result[0]])
+        for patch in ({'provider':'Scores24'},{'id':'scores24-basketball-123'},{'aId':'99'},{'bId':'1'},{'sourceContexts':[]},{'sourceContexts':[ctx,ctx]},{'kickoffConfirmed':False},{'start':'2026-12-09T13:00:00Z'},{'sourceConflicts':True},{'a':'Unknown'}):
+            self.assertEqual(recover({**row,**patch},prev),[None,None],patch)
+        for patch in ({'teamIds':['2','1']},{'seasonYear':2026},{'leagueSlug':'wnba'},{'feed':'basketball/wnba'},{'leagueName':'WNBA'},{'tableEligible':False}):
+            self.assertEqual(recover({**row,'sourceContexts':[{**ctx,**patch}]},prev),[None,None],patch)
+        self.assertEqual(recover(row,{key:{**table,'checkedAt':'2099-01-01T00:00:00Z'}}),[None,None])
+        self.assertEqual(recover(row,{key:{**table,'teams':{'1':[[2,'East'],[3,'Other']]}}}),[None,None])
+
     def test_wncaa_previous_rank_scope(self):
         F=runpy.run_path(str(Path(__file__).with_name('team-match-form.py')))
         url='https://site.api.espn.com/apis/v2/sports/basketball/womens-college-basketball/standings?season=2027&groups=50&limit=1000'
