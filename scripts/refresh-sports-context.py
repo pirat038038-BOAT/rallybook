@@ -211,8 +211,7 @@ def basketball_bound_result_fields(row,m,reverse,now):
  stamp=BASKETBALL_FILL['instant'](source.get('checkedAt'));start=BASKETBALL_FILL['instant'](source.get('start'))
  if not stamp or not start or not start<=stamp<=now:return []
  if BASKETBALL_FILL['final'](row) is None or BASKETBALL_FILL['final'](row)!=BASKETBALL_FILL['final'](source):return []
- proof=(source.get('fieldEvidence') or {}).get('halfScores')
- if not isinstance(proof,dict) or proof.get('basis')!='explicit_numbered_regulation_and_final' or proof.get('provider')!='Scores24' or proof.get('sourceMatchId')!=m.get('id') or proof.get('source')!=m.get('source') or proof.get('checkedAt')!=m.get('checkedAt'):return []
+ if not BASKETBALL_FILL['verified_scores24_period_proof'](source):return []
  trial=copy.deepcopy(row)
  changed=BASKETBALL_FILL['fill'](trial,source)
  fields=[k for k in ('periodScores','halfScores') if k in changed]
