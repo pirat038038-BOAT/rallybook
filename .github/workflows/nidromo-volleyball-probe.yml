@@ -9,6 +9,12 @@ on:
     paths:
       - '.github/workflows/nidromo-volleyball-probe.yml'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "Private capability sample"
+        type: choice
+        options: [standings, detail]
+        default: standings
 permissions:
   contents: read
 concurrency:
@@ -31,4 +37,5 @@ jobs:
       - name: Check authenticated sample (maximum four paced requests; aggregate only)
         env:
           NIDROMO_API_KEY: ${{ secrets.NIDROMO_API_KEY }}
-        run: python3 scripts/probe-nidromo-volleyball.py
+          NIDROMO_PROBE_MODE: ${{ inputs.mode || 'detail' }}
+        run: python3 scripts/probe-nidromo-volleyball.py --mode "$NIDROMO_PROBE_MODE"
