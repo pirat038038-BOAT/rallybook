@@ -780,6 +780,23 @@ assert not fields['valid_daily_price'](True)
 assert fields['daily_price_recovery_queue']({'matches':[]})['pct'] is None
 print('Passed archived daily price gap queue, strict finite values, duplicate protection and target count.')
 
+side=audit['sideCoverage']
+assert side['total']==6 and side['complete']==1 and side['B_missing']==1
+assert side['A_missing']==0 and side['both_missing']==1 and side['unavailable_shape']==2 and side['disputed']==1
+assert side['A_known']==2 and side['B_known']==1 and side['missingCellsOnValidShape']==3
+assert side['A_pct']==33.33 and side['B_pct']==16.67
+assert sum(v['total'] for v in audit['sideCoverageByEvent'].values())==6
+assert sum(v['total'] for v in audit['sideCoverageByStatus'].values())==6
+assert audit['sideCoverageByStatus']['scheduled']['B_missing']==1
+assert audit['sideCoverageByStatus']['unknown']['disputed']==1
+empty=fields['daily_price_recovery_queue']({'matches':[]})['sideCoverage']
+assert empty['total']==0 and empty['A_pct'] is None and empty['B_pct'] is None
+single=copy.deepcopy(row);single[8]=[None,2.1]
+asymmetric=fields['daily_price_recovery_queue']({'matches':[single]})['sideCoverage']
+assert asymmetric['A_missing']==1 and asymmetric['A_pct']==0 and asymmetric['B_pct']==100
+print('PASS: per-side price coverage, status/event reconciliation, malformed shapes and disputed fixture separation.')
+
+
 
 # Complete but different quote pairs, swapped participant IDs and changed
 # fixture times are conflicts, never new verified prices.

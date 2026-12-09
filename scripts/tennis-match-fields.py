@@ -1281,13 +1281,21 @@ def daily_price_recovery_queue(doc):
     by_reason=collections.Counter()
     groups={}
     known=0
+    side_gaps=collections.Counter()
+    side_by_status=collections.defaultdict(collections.Counter)
+    side_by_event=collections.defaultdict(collections.Counter)
     for match_id, records in sorted(observations.items()):
         if len(records)!=1:
             status,event,reason='unknown','unknown','conflicting_duplicate'
             lane='conflicting_duplicate'
+            side='disputed'
         else:
-            status,event,reason,_,_,clock,_,_,basis,_,_=next(iter(records))
+            status,event,reason,_,_,clock,_,signature,basis,_,_=next(iter(records))
+            side=('unavailable_shape' if len(signature)!=2 else 'both_missing' if signature==(None,None) else 'A_missing' if signature[0] is None else 'B_missing' if signature[1] is None else 'complete')
             lane='confirmed_start' if basis=='Thailand' and isinstance(clock,str) and re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',clock) else 'unverified_start'
+        side_gaps[side]+=1
+        side_by_status[status][side]+=1
+        side_by_event[event][side]+=1
         tally=by_status.setdefault(status,{'total':0,'known':0,'missing':0})
         tally['total']+=1
         time_tally=by_start.setdefault(lane,{'total':0,'known':0,'missing':0})
@@ -1307,6 +1315,16 @@ def daily_price_recovery_queue(doc):
     target=(9*total+9)//10
     for tally in [*by_status.values(),*by_start.values()]:
         tally['pct']=round(100*tally['known']/tally['total'],2)
+    def summarize_side(counter):
+        categories=('complete','A_missing','B_missing','both_missing','unavailable_shape','disputed')
+        out={k:counter[k] for k in categories}
+        out['total']=sum(out.values())
+        out['A_known']=out['complete']+out['B_missing']
+        out['B_known']=out['complete']+out['A_missing']
+        out['A_pct']=round(100*out['A_known']/out['total'],2) if out['total'] else None
+        out['B_pct']=round(100*out['B_known']/out['total'],2) if out['total'] else None
+        out['missingCellsOnValidShape']=out['A_missing']+out['B_missing']+2*out['both_missing']
+        return out
     active=by_status.get('scheduled',{'total':0,'known':0,'missing':0,'pct':None})
     timed_missing=by_start.get('confirmed_start',{}).get('missing',0)
     return {'basis':'Unique daily fixture IDs; archived A/B values only, not verified fresh bookmaker odds. Conflicting duplicate fixture identities or valid price values are not counted as complete.',
@@ -1317,6 +1335,10 @@ def daily_price_recovery_queue(doc):
             'minimumAdditionalPairsOutsideConfirmedStart':max(0,target-known-timed_missing),
             'timeScenarioBasis':'Arithmetic upper bound if every missing confirmed-start fixture gains a valid pair; not a forecast or guarantee.',
             'byStatus':by_status,'scheduledFixtures':dict(active),'byReason':dict(by_reason),
+            'sideCoverage':summarize_side(side_gaps),
+            'sideCoverageByStatus':{k:summarize_side(v) for k,v in sorted(side_by_status.items())},
+            'sideCoverageByEvent':{k:summarize_side(v) for k,v in sorted(side_by_event.items())},
+            'sideCoverageBasis':'Archived values on unique undisputed fixtures; missing cells counted only on valid two-element shapes. Malformed shapes and disputed IDs stay in both coverage denominators, but are separate diagnostic categories. No quote imputation or freshness claim.',
             'listingEvidence':listing_price_evidence_audit(doc),
             'listingEvidenceBasis':'Last recorded source listing A/B, not a verified current bookmaker quote; separate from retained display prices. Conflicting duplicates stay in the denominator.',
             'groups':sorted(groups.values(),key=lambda g:(-len(g['matchIds']),g['status'],g['event'],g['reason']))}
