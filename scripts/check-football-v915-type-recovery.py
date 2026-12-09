@@ -45,4 +45,21 @@ class Recovery(unittest.TestCase):
             r={**copy.deepcopy(base),**patch}
             M['recover_verified_competition_type'](r,self.now)
             self.assertNotIn('gender',r,patch)
+    def test_v959_new_scopes(self):
+        for country,league,code in (('Turkey','Turkey. Super Lig','tur.1'),('Poland','Poland. Ekstraklasa','pol.1'),('Scotland','Scotland. Championship','sco.2'),('Brazil','Brazil. Serie A','bra.1'),('Japan','Japan. J-League 2','jpn.2')):
+            r={**self.row,'country':country,'competition':league}
+            self.assertEqual(M['recover_verified_competition_type'](r,self.now),2)
+            self.assertEqual(r['fieldEvidence']['gender']['leagueCode'],code)
+            for patch in ({'country':'Other'},{'competition':league+' Women'},{'b':'Team U21'},{'countryBasis':'venue'}):
+                bad={**self.row,'country':country,'competition':league,**patch}
+                M['recover_verified_competition_type'](bad,self.now)
+                self.assertNotIn('gender',bad,patch)
+        source='https://www.espn.com/soccer/match/_/gameId/42'
+        ctx={'provider':'ESPN','leagueSlug':'tur.1','feed':'soccer/tur.1','seasonYear':2026,'tableKey':'ESPN|soccer/tur.1|2026','teamIds':['11','22'],'source':source}
+        r={**self.row,'provider':'ESPN','id':'espn-football-42','source':source,'competition':'Turkish Super Lig','sourceContexts':[ctx]}
+        self.assertEqual(M['recover_verified_competition_type'](r,self.now),2)
+        self.assertEqual(r['gender'],'men')
+        bad={**self.row,'provider':'ESPN','id':'espn-football-42','source':source,'competition':'Super Lig','sourceContexts':[ctx]}
+        M['recover_verified_competition_type'](bad,self.now)
+        self.assertNotIn('gender',bad)
 if __name__=="__main__":unittest.main()

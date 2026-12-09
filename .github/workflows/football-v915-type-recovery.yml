@@ -5,6 +5,7 @@ on:
       - 'scripts/football-daily-field-recovery.py'
       - 'scripts/refresh-sports-daily.py'
       - 'scripts/check-football-v915-type-recovery.py'
+      - 'scripts/football-v959-type-coverage.py'
       - '.github/workflows/football-v915-type-recovery.yml'
 permissions:
   contents: read
@@ -17,3 +18,4 @@ jobs:
         with:
           python-version: '3.11'
       - run: python scripts/check-football-v915-type-recovery.py
+      - run: python scripts/football-v959-type-coverage.py --date 2026-12-09
