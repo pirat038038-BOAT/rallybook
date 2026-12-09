@@ -8,3 +8,17 @@ for args in [(body(1,4,'28 Oct 24'),2),(body(1,0,'28 Oct 24'),1)]:
  try:M['parse'](*args);raise AssertionError('Invalid identity/rank accepted')
  except ValueError:pass
 print('Career highs: official identity, discipline, date, unknown and zero-rank checks passed')
+
+E=runpy.run_path(str(pathlib.Path(__file__).with_name('refresh-explorer-career-high.py')))
+url='https://www.tennisexplorer.com/player/heliovaara/'
+p={'name':'Harri Heliövaara','explorerUrl':url,'birthDate':'1989-06-04'}
+sample='<table class="plDetail"><tr><td><h3>Heliövaara Harri</h3>Age: 37 (4. 6. 1989)Current/Highest rank - singles: - / 194.Current/Highest rank - doubles: 1. / 1.Sex: man</td></tr></table>'
+result=E['parse'](sample,p,'men',url)
+assert result['records']['singles']['rank']==194 and result['records']['doubles']['rank']==1
+assert result['records']['singles']['date'] is None and result['records']['doubles']['date'] is None
+for bad,person,tour,source in [(sample,{**p,'name':'Wrong Player'},'men',url),(sample,p,'women',url),(sample,{**p,'birthDate':'1990-06-04'},'men',url),(sample,p,'men','https://www.tennisexplorer.com/player/other/'),('<p>Access denied</p>',p,'men',url)]:
+ try:E['parse'](bad,person,tour,source);raise AssertionError('Invalid profile accepted')
+ except ValueError:pass
+assert E['parse'](sample.replace('- / 194.','- / -'),p,'men',url)['records'].keys()=={'doubles'}
+assert E['parse'](sample.replace('1. / 1.','1. / 9.'),p,'men',url)['records'].keys()=={'singles'}
+print('TennisExplorer exact identity, two disciplines, unranked current, absent dates and invalid source checks passed')
