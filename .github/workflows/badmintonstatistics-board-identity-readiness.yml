@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'scripts/badmintonstatistics-board-identity-readiness.py'
+      - 'scripts/badmintonstatistics-category-recovery-preview.py'
+      - 'scripts/refresh-sports-daily.py'
       - '.github/workflows/badmintonstatistics-board-identity-readiness.yml'
   workflow_dispatch:
     inputs:
@@ -31,6 +33,19 @@ jobs:
           else
             python3 scripts/badmintonstatistics-board-identity-readiness.py | tee identity-readiness.json
           fi
+      - name: Preview explicit category recovery on stored board
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          AUDIT_DATE: ${{ inputs.date }}
+        run: |
+          set -euo pipefail
+          python3 scripts/badmintonstatistics-category-recovery-preview.py --self-test
+          if [ "$EVENT_NAME" = pull_request ]; then AUDIT_DATE=2026-12-09; fi
+          if [ -n "$AUDIT_DATE" ]; then
+            python3 scripts/badmintonstatistics-category-recovery-preview.py --date "$AUDIT_DATE" | tee category-recovery.json
+          else
+            python3 scripts/badmintonstatistics-category-recovery-preview.py | tee category-recovery.json
+          fi
       - name: Validate aggregate and summarize
         run: |
           python3 - <<'PY'
@@ -58,6 +73,13 @@ jobs:
           lines += [f'| {k} | {n} |' for k,n in sorted(r['unknownCategoryReasons'].items())]
           lines += ['', '### Provider identity readiness', '', '| Provider | Rows | Unknown category | Distinct keys | Eligible sides |','|---|---:|---:|---:|---:|']
           lines += [f"| {p['provider']} | {p['fixtureRows']} | {p['unknownCategoryRows']} | {p['distinctEligibleKeys']} | {p['eligibleSideOccurrences']} |" for p in r['providers']]
+          c=json.load(open('category-recovery.json',encoding='utf-8'))
+          assert c['status']=='stored_category_recovery_preview' and c['sourceWrites']==0 and c['requestsAttempted']==0
+          assert sum(c['outcomes'].values())==c['unknownCategoryBefore']
+          assert c['unknownCategoryBefore']==r['fixtureCategories']['unknown']
+          assert c['hypotheticalUnknownAfter']+c['hypotheticallyRecoveredCategories']==c['unknownCategoryBefore']
+          lines += ['', '### Explicit title recovery preview', '', 'Recoverable full categories: '+str(c['hypotheticallyRecoveredCategories']), 'Remaining unknown: '+str(c['hypotheticalUnknownAfter'])]
+          lines += [f"- {k}: {n}" for k,n in sorted(c['outcomes'].items())]
           output='\n'.join(lines)+'\n'
           print(output)
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:f.write(output)
@@ -66,5 +88,7 @@ jobs:
         if: always()
         with:
           name: badminton-stored-identity-readiness
-          path: identity-readiness.json
+          path: |
+            identity-readiness.json
+            category-recovery.json
           retention-days: 7
