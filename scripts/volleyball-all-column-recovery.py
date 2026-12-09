@@ -178,7 +178,7 @@ def recover_cev_dec9(doc,now,manifest=None):
     from pathlib import Path
     counts=Counter()
     day='2026-12-09'
-    if doc.get('date')!=day or doc.get('sport')!='volleyball' or now.astimezone(TZ).date().isoformat()<day:return {}
+    if not isinstance(now,dt.datetime) or now.utcoffset() is None or not isinstance(doc,dict) or doc.get('date')!=day or doc.get('sport')!='volleyball' or now.astimezone(TZ).date().isoformat()<day:return {}
     if manifest is None:
         try:manifest=json.loads((Path(__file__).resolve().parents[1]/'data/volleyball-cev-men-20261209-review.json').read_text())
         except (OSError,ValueError):return {}
@@ -187,7 +187,10 @@ def recover_cev_dec9(doc,now,manifest=None):
     if not isinstance(fixtures,list) or any(not isinstance(f,dict) for f in fixtures):return {}
     ids=Counter(f.get('officialMatchId') for f in fixtures if isinstance(f.get('officialMatchId'),str))
     bindings=Counter(f['reviewedBinding'].get('id') for f in fixtures if isinstance(f.get('reviewedBinding'),dict) and isinstance(f['reviewedBinding'].get('id'),str))
-    rows=doc['matches'];row_ids=Counter(r.get('id') for r in rows)
+    rows=doc.get('matches')
+    if not isinstance(rows,list):return {}
+    rows=[r for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str) and r['id']]
+    row_ids=Counter(r['id'] for r in rows)
     index={r['id']:r for r in rows if row_ids[r['id']]==1}
     competitions={'1947':'CEV Champions League','1949':'CEV Cup','1951':'CEV Challenge Cup'}
     fields=('id','a','b','aId','bId','provider','country','discipline','competition','source')
@@ -214,11 +217,14 @@ def recover_cev_dec9(doc,now,manifest=None):
         if any(not missing(r.get(k)) and r[k]!=v for k,v in values.items()):continue
         if any(missing(r.get(k)) and k in (evidence or {}) for k in values):continue
         proof={'provider':'CEV','source':url,'roundSource':f['roundSource'],'officialMatchId':fid,'officialMatchCode':code,'season':'2027','verifiedDate':day,'officialStart':f['startUtc'],'identityBasis':'exact_reviewed_cev_dec9_provider_fixture'}
+        # Attach reviewed provenance to agreeing observations as well.
+        # Never replace an independently sourced existing proof or count
+        # evidence-only changes as newly available columns.
         for k,v in values.items():
             if missing(r.get(k)):
-                r[k]=v
-                if r.get('fieldEvidence') is None:r['fieldEvidence']={}
-                r['fieldEvidence'][k]=dict(proof);counts[k]+=1
+                r[k]=v;counts[k]+=1
+            if r.get('fieldEvidence') is None:r['fieldEvidence']={}
+            r['fieldEvidence'].setdefault(k,dict(proof))
     return dict(counts)
 
 def recover(doc,now):
