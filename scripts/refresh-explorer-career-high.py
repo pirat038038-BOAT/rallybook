@@ -124,6 +124,53 @@ def recover_identities(candidates,identities,records):
         resolved[url]=(player,tour)
     return resolved,stats
 
+def competition_evidence(candidates,folder,today):
+    """Use played, non-mixed annual ledger entries as category evidence, not profile identity."""
+    import hashlib
+    stats={'unconfirmedProfiles':0,'matchedMen':0,'matchedWomen':0,'conflicts':0,'insufficient':0,'shardsRead':0}
+    targets={hashlib.sha256(url.encode()).hexdigest()[:20]:url for url,(_,tour) in candidates.items() if tour is None}
+    stats['unconfirmedProfiles']=len(targets)
+    try:index=json.loads(gzip.decompress((folder/'index.json.gz').read_bytes()))
+    except (OSError,EOFError,ValueError):return {},stats
+    if not isinstance(index,dict) or not isinstance(index.get('players'),dict) or not isinstance(index.get('events'),dict):return {},stats
+    events=index['events']; observations={}; conflicts=set()
+    targets={pid:url for pid,url in targets.items() if isinstance(index['players'].get(pid),dict) and index['players'][pid].get('url')==url and name_key(index['players'][pid].get('name',''))==name_key(candidates[url][0].get('name',''))}
+    for shard in sorted(folder.glob('[0-9][0-9][0-9][0-9]/*.json.gz')):
+        if not re.fullmatch(r'[a-f0-9]{2}\.json\.gz',shard.name) or int(shard.parent.name)>today.year:continue
+        try:rows=json.loads(gzip.decompress(shard.read_bytes()))
+        except (OSError,EOFError,ValueError):continue
+        if not isinstance(rows,dict):continue
+        stats['shardsRead']+=1
+        for pid in rows.keys() & targets.keys():
+            if not pid.startswith(shard.name[:2]) or not isinstance(rows[pid],list):continue
+            for row in rows[pid]:
+                if not isinstance(row,dict) or row.get('warning') or row.get('discipline') not in ('singles','doubles') or row.get('gender') not in ('men','women') or type(row.get('finished')) is not int or row['finished']<1:continue
+                day=row.get('last')
+                if not valid_date(day,today) or day[:4]!=shard.parent.name:continue
+                event=events.get(row.get('event'),{})
+                if not isinstance(event,dict):continue
+                source=event.get('url','')
+                if not isinstance(source,str) or not source.startswith('https://www.tennisexplorer.com/') or '/mix/' in source or 'type=mixed' in source:continue
+                # Do not trust a default match gender without an explicit provider route.
+                route=re.match(r'https://www\.tennisexplorer\.com/(atp-men|wta-women)/',source)
+                if not route:continue
+                tour='men' if route[1]=='atp-men' else 'women'
+                if tour!=row['gender']:
+                    conflicts.add(pid);continue
+                observed=observations.setdefault(pid,{'men':{},'women':{}})
+                observed[tour][row['event']]=day
+    output={}
+    for pid,url in targets.items():
+        evidence=observations.get(pid,{'men':{},'women':{}})
+        if pid in conflicts or (evidence['men'] and evidence['women']):
+            stats['conflicts']+=1;continue
+        tour='men' if evidence['men'] else 'women'
+        if len(evidence[tour])<2:continue
+        stats['matchedMen' if tour=='men' else 'matchedWomen']+=1
+        output[url]={'name':candidates[url][0]['name'],'source':url,'category':tour,'distinctEvents':len(evidence[tour]),'lastObserved':max(evidence[tour].values()),'basis':'played matches in at least two distinct explicitly classified events; not verified profile identity'}
+    stats['insufficient']=stats['unconfirmedProfiles']-stats['matchedMen']-stats['matchedWomen']-stats['conflicts']
+    return output,stats
+
 def coverage_report(candidates,records,attempts):
     coverage={}
     for url,(player,tour) in candidates.items():
@@ -534,6 +581,9 @@ def main():
         save(data)
     candidates,identity_stats=recover_identities(base_candidates,identities,records)
     data['explorerIdentityCoverage']=identity_stats
+    category_evidence,category_stats=competition_evidence(candidates,D/'careers',dt.datetime.now(dt.timezone.utc).date())
+    data['competitionCategoryEvidence']=category_evidence
+    data['competitionCategoryCoverage']=category_stats
     today=dt.datetime.now(dt.timezone.utc).date()
     atp_audit={}
     atp=merge_atp_evidence(atp_seed_records(candidates,today),import_atp_evidence(candidates,ROOT/'data/atp-career-high-evidence.json',today,records,atp_audit))

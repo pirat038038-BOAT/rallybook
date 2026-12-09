@@ -321,3 +321,31 @@ real_recovered,real_identity_stats=E['recover_identities'](actual_roster,actual.
 assert len(real_recovered)==len(actual_roster)
 assert real_identity_stats['unconfirmedBefore']==real_identity_stats['resolvedMen']+real_identity_stats['resolvedWomen']+real_identity_stats['unconfirmedAfter']
 print('TENNIS_PROFILE_IDENTITY_AUDIT '+json.dumps(real_identity_stats,sort_keys=True),flush=True)
+
+# Match category is separate from verified player identity; require played events and exact URL/name.
+import hashlib
+with tempfile.TemporaryDirectory() as temp:
+ folder=pathlib.Path(temp);year=folder/'2026';year.mkdir()
+ pid=hashlib.sha256(url.encode()).hexdigest()[:20]
+ def gzwrite(path,value):path.write_bytes(gzip.compress(json.dumps(value).encode()))
+ events={'a':{'url':'https://www.tennisexplorer.com/atp-men/example-a/'},'b':{'url':'https://www.tennisexplorer.com/atp-men/example-b/'},'c':{'url':'https://www.tennisexplorer.com/wta-women/example-c/'},'d':{'url':'https://www.tennisexplorer.com/mix/example/'}}
+ gzwrite(folder/'index.json.gz',{'players':{pid:{'url':url,'name':p['name']}},'events':events})
+ row={'event':'a','discipline':'singles','gender':'men','finished':1,'last':'2026-10-01'}
+ rows=[row,{**row,'event':'b'},{**row,'event':'d','gender':'mixed'}]
+ shard=year/(pid[:2]+'.json.gz')
+ gzwrite(shard,{pid:rows})
+ observed,stats=E['competition_evidence'](unclassified,folder,today)
+ assert observed[url]['category']=='men' and observed[url]['distinctEvents']==2
+ assert stats['matchedMen']==1 and stats['insufficient']==0
+ gzwrite(shard,{pid:rows+[{**row,'event':'c','gender':'women'}]})
+ observed,stats=E['competition_evidence'](unclassified,folder,today)
+ assert not observed and stats['conflicts']==1
+ gzwrite(shard,{pid:[row,{**row,'event':'b','finished':0}]})
+ assert E['competition_evidence'](unclassified,folder,today)[0]=={}
+ gzwrite(shard,{pid:rows})
+ assert E['competition_evidence']({url:({'name':'Wrong Person'},None)},folder,today)[0]=={}
+ assert E['competition_evidence']({url:(p,'men')},folder,today)[0]=={}
+actual_categories,category_stats=E['competition_evidence'](real_recovered,root/'careers',today)
+assert category_stats['unconfirmedProfiles']==category_stats['matchedMen']+category_stats['matchedWomen']+category_stats['conflicts']+category_stats['insufficient']
+assert all(real_recovered[u][1] is None for u in actual_categories)
+print('TENNIS_COMPETITION_CATEGORY_AUDIT '+json.dumps(category_stats,sort_keys=True),flush=True)
