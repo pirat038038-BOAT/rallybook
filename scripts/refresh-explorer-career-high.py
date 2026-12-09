@@ -71,8 +71,9 @@ def parse(body,player,tour,url,allow_empty=False):
     if not records and not allow_empty:raise ValueError('No explicit career high')
     return {**identity,'records':records,'physical':profile_fields(line)}
 
-def roster():
+def roster(cohorts=None):
     candidates={}
+    if cohorts is None:cohorts={}
     for filename,var,tour in [('players.js','players','women'),('male-data.js','malePlayers','men')]:
         raw=(D/filename).read_text()
         for suffix in ('','25'):
@@ -80,13 +81,16 @@ def roster():
             if not found:continue
             for p in json.loads(found[1]):
                 url=url_key(p.get('explorerUrl') or p.get('profileUrl'))
-                if url:candidates.setdefault(url,(p,tour))
+                if url:
+                    candidates.setdefault(url,(p,tour))
+                    cohorts.setdefault(url,'singlesDirectory')
     # Include separately indexed doubles specialists where an exact URL exists.
     idx=D/'doubles-data/index.json.gz'
     if idx.exists():
         for p in json.loads(gzip.decompress(idx.read_bytes()))['players'].values():
             url=url_key(p.get('url'))
             if url and p.get('name'):
+                cohorts.setdefault(url,'doublesOnly')
                 candidates.setdefault(url,({'name':p['name'],'explorerUrl':url,'birthDate':p.get('birthDate'),'rank':(p.get('ranking') or {}).get('rank')},p.get('gender') if p.get('gender') in ('men','women') else None))
     # The career archive also contains historical and unranked players missing
     # from both current singles and doubles directories.
@@ -96,6 +100,7 @@ def roster():
             url=url_key(p.get('url'))
             tour=(p.get('native') or {}).get('gender') or p.get('gender')
             if url and p.get('name'):
+                cohorts.setdefault(url,'careerOnly')
                 candidates.setdefault(url,({'name':p['name'],'explorerUrl':url,'birthDate':p.get('birthDate')},tour if tour in ('men','women') else None))
     return candidates
 
@@ -278,7 +283,7 @@ def local_profile_sources():
     except (OSError,ValueError,KeyError,TypeError):pass
     return legacy if isinstance(legacy,dict) else {},catalog if isinstance(catalog,dict) else {}
 
-def profile_coverage(base,candidates,supplements,combined,today):
+def profile_coverage(base,candidates,supplements,combined,today,cohorts=None):
     """Report distinct roster coverage; supplements never count twice."""
     fields=('birthDate','heightCm','weightKg','hand','country')
     def valid(k,v):
@@ -287,32 +292,36 @@ def profile_coverage(base,candidates,supplements,combined,today):
         if k=='weightKg':return type(v) in (int,float) and 25<=v<=200
         if k=='hand':return v in ('left','right')
         return isinstance(v,str) and bool(re.fullmatch(r'[A-Z]{2,3}',v))
-    groups={}
+    def empty():
+        return {'profiles':0,'allFiveAvailable':0,'fields':{k:{'original':0,'recovered':0,'supplemented':0,'available':0,'missing':0} for k in fields}}
+    groups={};segments={k:empty() for k in ('singlesDirectory','doublesOnly','careerOnly','unclassified')}
     for url,(p,tour) in candidates.items():
         original=base.get(url,(p,tour))[0]
-        group=groups.setdefault(tour or 'unconfirmed',{'profiles':0,'allFiveAvailable':0,'fields':{k:{'original':0,'recovered':0,'supplemented':0,'available':0,'missing':0} for k in fields}})
-        group['profiles']+=1
+        group=groups.setdefault(tour or 'unconfirmed',empty())
+        key=(cohorts or {}).get(url,'unclassified')
+        segment=segments.get(key,segments['unclassified'])
         item=supplements.get(url,{})
         supplied=item.get('fields',{}) if item.get('source')==url and name_key(item.get('name',''))==name_key(p.get('name','')) else {}
-        complete=True
+        outcomes={}
         for k in fields:
-            row=group['fields'][k]
-            if valid(k,original.get(k)):row['original']+=1
-            elif valid(k,p.get(k)):row['recovered']+=1
-            elif valid(k,supplied.get(k,{}).get('value')):row['supplemented']+=1
-            else:
-                row['missing']+=1;complete=False;continue
-            row['available']+=1
-        group['allFiveAvailable']+=int(complete)
+            if valid(k,original.get(k)):outcomes[k]='original'
+            elif valid(k,p.get(k)):outcomes[k]='recovered'
+            elif valid(k,supplied.get(k,{}).get('value')):outcomes[k]='supplemented'
+            else:outcomes[k]='missing'
+        for bucket in (group,segment):
+            bucket['profiles']+=1
+            bucket['allFiveAvailable']+=int('missing' not in outcomes.values())
+            for k,status in outcomes.items():
+                row=bucket['fields'][k];row[status]+=1
+                row['available']+=int(status!='missing')
     total={'profiles':sum(g['profiles'] for g in groups.values()),'allFiveAvailable':sum(g['allFiveAvailable'] for g in groups.values()),'fields':{}}
     for k in fields:
         total['fields'][k]={key:sum(g['fields'][k][key] for g in groups.values()) for key in ('original','recovered','supplemented','available','missing')}
-        total['fields'][k]['coveragePct']=round(100*total['fields'][k]['available']/max(1,total['profiles']),2)
-    for g in groups.values():
-        for row in g['fields'].values():row['coveragePct']=round(100*row['available']/max(1,g['profiles']),2)
+    for g in (total,*groups.values(),*segments.values()):
+        for row in g['fields'].values():row['coveragePct']=round(100*row['available']/g['profiles'],2) if g['profiles'] else None
     rank_keys=('singlesRank','doublesRank','singlesOfficialDate','doublesOfficialDate','singlesArchiveRankOnly','doublesArchiveRankOnly','singlesArchiveDateOnly','doublesArchiveDateOnly','singlesMissingRank','doublesMissingRank','singlesMissingDate','doublesMissingDate','allFourOfficialFields','allFourIncludingArchiveFallback')
     ranks={k:sum(g.get(k,0) for g in combined.values()) for k in rank_keys}
-    return {'scope':'exact URL-bound roster; available fields, not independent official verification; missing is not evidence of absence','total':total,'byTour':groups,'careerHigh':ranks,'careerHighProfiles':sum(g.get('eligibleProfiles',0) for g in combined.values())}
+    return {'scope':'exact URL-bound roster; available fields, not independent official verification; missing is not evidence of absence','total':total,'byTour':groups,'byRosterSource':segments,'rosterSourceScope':'exclusive directory membership: singles first, doubles index only, career archive only; not competition level or discipline','careerHigh':ranks,'careerHighProfiles':sum(g.get('eligibleProfiles',0) for g in combined.values())}
 
 def competition_evidence(candidates,folder,today):
     """Use played, non-mixed annual ledger entries as category evidence, not profile identity."""
@@ -774,7 +783,8 @@ def main():
     identities=data.setdefault('explorerIdentities',{})
     attempts=data.setdefault('explorerAttempts',{})
     outcomes=data.setdefault('explorerAttemptOutcomes',{})
-    base_candidates=roster()
+    cohorts={}
+    base_candidates=roster(cohorts)
     candidates,_=recover_identities(base_candidates,identities,records)
     verified={u:validated_record(records.get(u),p,t,u) for u,(p,t) in candidates.items()}
     pending=atp_pending_urls(candidates,verified,ROOT/'data/atp-career-high-evidence.json',dt.datetime.now(dt.timezone.utc).date())
@@ -845,7 +855,7 @@ def main():
     data['explorerCoverage']={'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'scope':'exact URL-bound current and historical local roster; rank fields only; unknown or never ranked not counted','byTour':coverage,'archiveObservedDateFields':observed,'sourcePaused':paused}
     data['explorerAttemptCoverage']={'scope':'latest attempt only; prior verified ranks retained independently; legacy attempts have no recorded reason','byTour':summarize_attempts(candidates,attempts,outcomes),'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat()}
     data['combinedCoverage']={'scope':'verified exact roster identities; WTA/ATP official dates and archive-only observations counted separately','byTour':combined_coverage(candidates,records,data.get('players',{}),today,archive,atp),'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat()}
-    data['playerProfileCoverage']=profile_coverage(base_candidates,candidates,supplements,data['combinedCoverage']['byTour'],today)
+    data['playerProfileCoverage']=profile_coverage(base_candidates,candidates,supplements,data['combinedCoverage']['byTour'],today,cohorts)
     data['playerProfileCoverage']['checkedAt']=dt.datetime.now(dt.timezone.utc).isoformat()
     save(data)
     print(json.dumps({'source':'TennisExplorer','successful':success,'failed':failures,'retained':len(records),'datesInferred':0,'archiveObservedDateFields':observed,'sourcePaused':paused,'coverage':coverage}))

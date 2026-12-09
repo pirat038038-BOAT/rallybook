@@ -78,13 +78,15 @@ with tempfile.TemporaryDirectory() as temp:
  out=root/'career-high.json'
  out.write_text(json.dumps({'players':{},'explorerPlayers':{url:result},'explorerAttempts':{},'explorerRetryAfter':10**12}))
  main=E['main']
- with patch.dict(main.__globals__,{'D':root,'OUT':out,'MARKET':root/'missing.json.gz','roster':lambda:{url:(p,'men')}}), patch('urllib.request.urlopen',side_effect=AssertionError('Network call during pause')):
+ with patch.dict(main.__globals__,{'D':root,'OUT':out,'MARKET':root/'missing.json.gz','roster':lambda cohorts=None:{url:(p,'men')}}), patch('urllib.request.urlopen',side_effect=AssertionError('Network call during pause')):
   main()
  saved=json.loads(out.read_text())
  assert saved['explorerCoverage']['sourcePaused'] is True
  assert saved['explorerCoverage']['archiveObservedDateFields']==1
  assert saved['explorerPlayers'][url]['records']['singles']['observedHigh']['date']=='2026-01-05'
  assert saved['explorerAttempts']=={}
+ assert saved['playerProfileCoverage']['byRosterSource']['unclassified']['profiles']==1
+ assert saved['playerProfileCoverage']['byRosterSource']['careerOnly']['fields']['birthDate']['coveragePct'] is None
 print('Provider cooldown still permits verified local date enrichment without network calls')
 
 # Distinguish verified official first dates from an archive observation and avoid double counting.
@@ -120,7 +122,7 @@ with tempfile.TemporaryDirectory() as temp:
  root=pathlib.Path(temp);out=root/'career-high.json'
  out.write_text(json.dumps({'players':{},'explorerPlayers':{url:result},'explorerAttempts':{url:__import__('time').time()}}))
  main=E['main']
- with patch.dict(main.__globals__,{'D':root,'OUT':out,'MARKET':root/'missing.json.gz','roster':lambda:{url:(p,'men'),other:({'name':'Other','explorerUrl':other},'women')}}),patch('urllib.request.urlopen',side_effect=urllib.error.HTTPError(url,429,'Rate limited',{'Retry-After':'7200'},None)) as mock:
+ with patch.dict(main.__globals__,{'D':root,'OUT':out,'MARKET':root/'missing.json.gz','roster':lambda cohorts=None:{url:(p,'men'),other:({'name':'Other','explorerUrl':other},'women')}}),patch('urllib.request.urlopen',side_effect=urllib.error.HTTPError(url,429,'Rate limited',{'Retry-After':'7200'},None)) as mock:
   main()
  saved=json.loads(out.read_text())
  assert mock.call_count==1
@@ -391,6 +393,28 @@ for group in [report['total'],*report['byTour'].values()]:
   assert x['available']+x['missing']==group['profiles']
   assert 0<=x['coveragePct']<=100
 print('TENNIS_PROFILE_COVERAGE_AUDIT '+json.dumps(report,sort_keys=True),flush=True)
+
+# V88: exclusive roster provenance, including historical and doubles-index players.
+source_groups={}
+assert E['roster'](source_groups)==actual_roster
+assert set(source_groups)==set(actual_roster)
+assert set(source_groups.values())<= {'singlesDirectory','doublesOnly','careerOnly'}
+source_report=E['profile_coverage'](actual_roster,real_recovered,actual_supplements,combined_real,today,source_groups)
+segments=source_report['byRosterSource']
+assert sum(g['profiles'] for g in segments.values())==len(actual_roster)
+for key in ('birthDate','heightCm','weightKg','hand','country'):
+ for count in ('original','recovered','supplemented','available','missing'):
+  assert sum(g['fields'][key][count] for g in segments.values())==source_report['total']['fields'][key][count]
+ for g in segments.values():
+  row=g['fields'][key]
+  assert row['available']+row['missing']==g['profiles']
+  assert row['coveragePct'] is None if not g['profiles'] else 0<=row['coveragePct']<=100
+assert segments['unclassified']['profiles']==0
+sample=E['profile_coverage'](base,recovered,extra,{},today,{url:'doublesOnly'})
+assert sample['byRosterSource']['doublesOnly']['fields']['heightCm']['supplemented']==1
+assert sample['byRosterSource']['careerOnly']['fields']['heightCm']['coveragePct'] is None
+print('TENNIS_ROSTER_SOURCE_COVERAGE '+json.dumps(segments,sort_keys=True),flush=True)
+
 
 # Missing field priority respects the request cap and the same provider cooldown.
 gaps=E['missing_profile_fields']({url:(p,'men')},{},{},{url:physical_record},today)
