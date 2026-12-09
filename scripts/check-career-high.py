@@ -370,3 +370,24 @@ actual_supplements,profile_stats=E['supplement_profile_fields'](real_recovered,a
 assert profile_stats['profiles']==len(actual_supplements)
 assert all(u in real_recovered for u in actual_supplements)
 print('TENNIS_PROFILE_FIELD_AUDIT '+json.dumps(profile_stats,sort_keys=True),flush=True)
+
+# Field availability is a partition: original, recovered, supplemented, or missing.
+base={url:({'name':p['name'],'country':'FI'},None)}
+recovered={url:({'name':p['name'],'country':'FI','birthDate':p['birthDate']},'men')}
+extra={url:{'source':url,'name':p['name'],'fields':{'birthDate':{'value':p['birthDate']},'heightCm':{'value':188},'hand':{'value':'right'}}}}
+report=E['profile_coverage'](base,recovered,extra,{},today)
+assert report['total']['profiles']==1 and report['byTour']['men']['profiles']==1
+assert report['total']['fields']['birthDate']['recovered']==1 and report['total']['fields']['birthDate']['supplemented']==0
+assert report['total']['fields']['heightCm']['supplemented']==1
+assert report['total']['fields']['country']['original']==1
+assert report['total']['fields']['weightKg']['missing']==1
+assert report['total']['allFiveAvailable']==0
+combined_real=E['combined_coverage'](real_recovered,actual.get('explorerPlayers',{}),actual.get('players',{}),today,actual_archive,seeds)
+report=E['profile_coverage'](actual_roster,real_recovered,actual_supplements,combined_real,today)
+assert report['total']['profiles']==len(actual_roster)==report['careerHighProfiles']
+for group in [report['total'],*report['byTour'].values()]:
+ for x in group['fields'].values():
+  assert x['original']+x['recovered']+x['supplemented']==x['available']
+  assert x['available']+x['missing']==group['profiles']
+  assert 0<=x['coveragePct']<=100
+print('TENNIS_PROFILE_COVERAGE_AUDIT '+json.dumps(report,sort_keys=True),flush=True)
