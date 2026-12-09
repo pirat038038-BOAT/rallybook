@@ -477,7 +477,7 @@ assert WD['parse_results']([height,wdrow('heightCm',181,'Q174728')],wdjobs)=={}
 # Probe uses fetch only and must not save production data.
 from unittest.mock import patch
 live_job=WD['smoke'].__globals__
-with patch.dict(live_job,{'fetch_bindings':lambda jobs:[{k:{'value':v} for k,v in {'url':jobs[0][0],'person':'http://www.wikidata.org/entity/Q13534','id':'H808','kind':'heightCm','amount':'188','unit':'http://www.wikidata.org/entity/Q174728'}.items()}]}):
+with patch.dict(live_job,{'fetch_bindings':lambda jobs:[{k:{'value':v} for k,v in {'url':jobs[0][0],'person':'http://www.wikidata.org/entity/Q13534','id':'H808','kind':'heightCm','amount':'188','unit':'http://www.wikidata.org/entity/Q174728','matchedName':jobs[0][1]['name'],'birthTime':jobs[0][1]['birthDate']+'T00:00:00Z'}.items()}]}):
  assert WD['smoke']()['status']=='matched'
 print('Wikidata centimetre normalization and read-only probe regression passed',flush=True)
 
@@ -497,3 +497,17 @@ supp,stats=E['supplement_profile_fields'](wc,{},{},{},{},today,{},matched)
 assert supp[wdurl]['fields']['hand']['source']=='matched Wikidata CC0'
 assert supp[wdurl]['fields']['country']['value']=='FI'
 print('TENNIS_WIKIDATA_EXTENDED_PROFILE_REGRESSION sports-specific hand, country, ITF ID and conflicting observations passed',flush=True)
+
+# Improved lookup: independently bound WTA ID, exact normalized English names, full DOB.
+assert 'VALUES (?url ?id ?birthday)' in WD['make_query'](wdjobs)
+assert '"123"' in WD['make_query'](wdjobs)
+menjobs=[(url,p,'men')]
+query=WD['make_query'](menjobs+wdjobs)
+assert 'VALUES (?url ?matchedName ?birthday)' in query and 'UNION' in query
+assert 'Harri Heliovaara' in query and 'Heliövaara Harri' in query
+assert WD['parse_results']([height],wdjobs,require_identity=True)=={}
+live_row={**height,'matchedName':{'value':'Woman Example'},'birthTime':{'value':'1998-02-03T00:00:00Z'}}
+assert WD['parse_results']([live_row],wdjobs,require_identity=True)[wdurl]['fields']['heightCm']==180
+assert WD['parse_results']([{**live_row,'matchedName':{'value':'Different Woman'}}],wdjobs,require_identity=True)=={}
+assert WD['parse_results']([{**live_row,'birthTime':{'value':'1998-02-04T00:00:00Z'}}],wdjobs,require_identity=True)=={}
+print('TENNIS_WIKIDATA_ID_LOOKUP_REGRESSION branch-local IDs, exact aliases, required returned identity passed',flush=True)

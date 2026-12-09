@@ -1,21 +1,34 @@
 """Bounded public CC0 Wikidata lookup; no name-only joins and no rank substitutions."""
-import datetime as dt,json,pathlib,re,runpy,time,urllib.parse,urllib.request,urllib.error
+import datetime as dt,json,pathlib,re,runpy,time,unicodedata,urllib.parse,urllib.request,urllib.error
 from email.utils import parsedate_to_datetime
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 E=runpy.run_path(str(ROOT/'scripts/refresh-explorer-career-high.py'))
 ENDPOINT='https://query.wikidata.org/sparql'
 AGENT='RallybookTennis/1.0 (https://github.com/pirat038038-BOAT/rallybook)'
+def name_variants(name):
+    clean=' '.join(name.split())
+    plain=''.join(c for c in unicodedata.normalize('NFKD',clean) if not unicodedata.combining(c))
+    return sorted({v for n in (clean,plain) for v in (n,' '.join(reversed(n.split()))) if v})
+
 def make_query(jobs):
-    # Values are escaped as JSON string literals, not interpolated as bare SPARQL syntax.
-    values=[]
+    # Each UNION branch carries its own VALUES to avoid unbound outer FILTER variables.
+    male=[];female=[]
     for url,p,tour in jobs:
-        gender='wd:Q6581097' if tour=='men' else 'wd:Q6581072'
-        prop='wdt:P536' if tour=='men' else 'wdt:P597'
-        values.append('('+json.dumps(url)+' '+json.dumps(p['name'],ensure_ascii=False)+'@en "'+p['birthDate']+'T00:00:00Z"^^xsd:dateTime '+gender+' '+prop+')')
-    return """SELECT DISTINCT ?url ?person ?id ?kind ?amount ?unit ?hand ?sportCountry ?itfId WHERE {
- VALUES (?url ?label ?birthday ?gender ?idProperty) { """+' '.join(values)+""" }
- ?person rdfs:label ?label; wdt:P31 wd:Q5; wdt:P21 ?gender; ?idProperty ?id;
- p:P569 ?birthStatement.
+        day='"'+p['birthDate']+'T00:00:00Z"^^xsd:dateTime'
+        if tour=='women' and str(p.get('id','')).isdigit():
+            female.append('('+json.dumps(url)+' '+json.dumps(str(p['id']))+' '+day+')')
+        elif tour=='men':
+            for label in name_variants(p['name']):
+                male.append('('+json.dumps(url)+' '+json.dumps(label,ensure_ascii=False)+'@en '+day+')')
+    branches=[]
+    if female:
+        branches.append('{ VALUES (?url ?id ?birthday) { '+' '.join(female)+' } ?person wdt:P597 ?id; wdt:P21 wd:Q6581072; (rdfs:label|skos:altLabel) ?matchedName. FILTER(LANG(?matchedName)="en") }')
+    if male:
+        branches.append('{ VALUES (?url ?matchedName ?birthday) { '+' '.join(male)+' } ?person (rdfs:label|skos:altLabel) ?matchedName; wdt:P536 ?id; wdt:P21 wd:Q6581097. }')
+    if not branches:raise ValueError('No valid Wikidata lookup jobs')
+    return """SELECT DISTINCT ?url ?person ?id ?kind ?amount ?unit ?hand ?sportCountry ?itfId ?matchedName ?birthTime WHERE {
+ """+' UNION '.join(branches)+"""
+ ?person wdt:P31 wd:Q5; p:P569 ?birthStatement.
  ?birthStatement a wikibase:BestRank; psv:P569 ?birthValue.
  ?birthValue wikibase:timeValue ?birthTime; wikibase:timePrecision 11.
  FILTER(YEAR(?birthTime)=YEAR(?birthday) && MONTH(?birthTime)=MONTH(?birthday) && DAY(?birthTime)=DAY(?birthday))
@@ -29,7 +42,7 @@ def make_query(jobs):
   ?measure wikibase:quantityAmount ?amount; wikibase:quantityUnit ?unit.
  }
 }"""
-def parse_results(rows,jobs):
+def parse_results(rows,jobs,require_identity=False):
     expected={u:(p,t) for u,p,t in jobs};persons={};measurements={};external_ids={}
     def val(r,k):return r.get(k,{}).get('value') if isinstance(r.get(k),dict) else None
     for r in rows:
@@ -37,6 +50,11 @@ def parse_results(rows,jobs):
         url=val(r,'url');qid=val(r,'person');pid=val(r,'id')
         if url not in expected or not isinstance(qid,str) or not re.fullmatch(r'https?://www\.wikidata\.org/entity/Q[1-9]\d*',qid) or not isinstance(pid,str) or not pid:continue
         p,t=expected[url]
+        # Legacy fixture rows without identity fields are supported only by explicit test calls.
+        matched=val(r,'matchedName');birth=val(r,'birthTime')
+        if require_identity and (not isinstance(matched,str) or not isinstance(birth,str)):continue
+        if matched is not None and E['name_key'](matched)!=E['name_key'](p['name']):continue
+        if birth is not None and (not isinstance(birth,str) or birth[:10]!=p['birthDate']):continue
         # Every WTA ID must match the independently retained native ID.
         if t=='women' and pid!=str(p.get('id')):continue
         if t=='men' and not re.fullmatch(r'[A-Za-z0-9]{4,8}',pid):continue
@@ -72,7 +90,7 @@ def parse_results(rows,jobs):
         for k in ('heightCm','weightKg','hand','country'):
             values=measurements.get((url,qid,pid,k),set())
             if len(values)==1:fields[k]=next(iter(values))
-        if fields or external_ids.get((url,qid,pid)):output[url]={'source':url,'name':p['name'],'birthDate':p['birthDate'],'tour':t,'qid':qid,'providerId':pid,'fields':fields,'externalIds':{'itf':next(iter(external_ids[(url,qid,pid)]))} if len(external_ids.get((url,qid,pid),set()))==1 else {},'license':'CC0','identityBasis':'exact English name, full birth date and tour-specific ID; WTA ID independently matched'}
+        if fields or external_ids.get((url,qid,pid)):output[url]={'source':url,'name':p['name'],'birthDate':p['birthDate'],'tour':t,'qid':qid,'providerId':pid,'fields':fields,'externalIds':{'itf':next(iter(external_ids[(url,qid,pid)]))} if len(external_ids.get((url,qid,pid),set()))==1 else {},'license':'CC0','identityBasis':'normalized English name or alias, full birth date and tour-specific ID; WTA ID independently matched'}
     return output
 def fetch_bindings(jobs):
     request=urllib.request.Request(ENDPOINT+'?'+urllib.parse.urlencode({'query':make_query(jobs),'format':'json'}),headers={'User-Agent':AGENT,'Accept':'application/sparql-results+json'})
@@ -91,7 +109,7 @@ def smoke():
     report={'mode':'read_only','source':ENDPOINT,'expectedQid':'Q13534','checkedAt':dt.datetime.now(dt.timezone.utc).isoformat()}
     try:
         rows=fetch_bindings(jobs)
-        r=parse_results(rows,jobs).get(url,{})
+        r=parse_results(rows,jobs,require_identity=True).get(url,{})
         report.update(rows=len(rows),status='matched' if r.get('qid')=='Q13534' and r.get('providerId','').upper()=='H808' and r.get('fields') else 'no_verified_measurement',fields=r.get('fields',{}))
     except urllib.error.HTTPError as e:report.update(status='http_error',httpStatus=e.code)
     except (OSError,ValueError,KeyError,TypeError) as e:report.update(status='transport_or_parse_error',errorType=type(e).__name__)
@@ -109,6 +127,11 @@ def main():
     for u,(p,t) in candidates.items():
         if t in ('men','women') and E['valid_date'](p.get('birthDate'),dt.date.today()) and E['name_key'](p.get('name','')):
             keys.setdefault((tuple(E['name_key'](p['name'])),p['birthDate'],t),[]).append(u)
+    # Allow one fresh attempt under the improved lookup after prior zero-result batches.
+    if state.get('lookupVersion')!=2:
+        previous=state.setdefault('attempts',{}); retained=state.get('records',{})
+        state['attempts']={u:stamp for u,stamp in previous.items() if u in retained}
+        state['lookupVersion']=2
     attempts=state.setdefault('attempts',{});groups={'men':[],'women':[]}
     for key,urls in keys.items():
         if len(urls)!=1:continue
@@ -124,7 +147,7 @@ def main():
     state['lastAttempt']=now;state['lastStatus']='attempted';E['save'](data)
     try:
         rows=fetch_bindings(jobs)
-        records=parse_results(rows,jobs)
+        records=parse_results(rows,jobs,require_identity=True)
         retained=state.setdefault('records',{})
         # A successful recheck supersedes the previous batch evidence, including ambiguity.
         for u,_,_ in jobs:
