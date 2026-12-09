@@ -630,3 +630,21 @@ for parent,labels in E['DETAIL_LEVELS'].items():
   for field in detail['fields'].values():
    assert field['available']+field['missing']==detail['profiles']
 print('TENNIS_COMPETITION_DETAIL_AUDIT '+json.dumps(level_report['byCompetitionDetail'],sort_keys=True),flush=True)
+
+# V91: prioritize physical gaps using existing verified evidence, without changing request caps.
+gap_url='https://www.tennisexplorer.com/player/physical-gap-test/'
+complete_url='https://www.tennisexplorer.com/player/physical-complete-test/'
+p1={'name':'Physical Complete Test','birthDate':'1990-01-01','rank':1}
+p2={'name':'Physical Gap Test','birthDate':'1991-02-02','rank':100,'country':'US','hand':'right'}
+physical_candidates={complete_url:(p1,'men'),gap_url:(p2,'men')}
+physical_complete={complete_url:{'source':complete_url,'name':p1['name'],'fields':{
+ 'heightCm':{'value':188,'source':'verified TennisExplorer profile'},
+ 'weightKg':{'value':82,'source':'verified TennisExplorer profile'}}}}
+now=40*86400
+assert WD['select_jobs'](physical_candidates,{},now,today)[0][0]==complete_url
+assert WD['select_jobs'](physical_candidates,{},now,today,physical_complete)[0][0]==gap_url
+wrong={complete_url:{**physical_complete[complete_url],'name':'Wrong Person'}}
+assert WD['select_jobs'](physical_candidates,{},now,today,wrong)[0][0]==complete_url
+assert WD['select_jobs'](physical_candidates,{'attempts':{gap_url:1}},now,today,physical_complete)[0][0]==complete_url
+assert len(WD['select_jobs'](large,{},now,today,{}))==30
+print('TENNIS_PHYSICAL_PRIORITY_REGRESSION passed',flush=True)
