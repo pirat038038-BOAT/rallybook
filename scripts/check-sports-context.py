@@ -277,11 +277,12 @@ for change in ({'teamId':'999'},{'season':'2025/26'},{'scope':'Playoffs'},{'gend
  assert not keep(full,{**partial,**change})
 vbkey='Scores24|volleyball|example'
 vbother={**full,'teamId':'102','name':'Beta Club','rank':3}
-vbtable={'sport':'volleyball','provider':'Scores24','gender':'women','leagueName':'Example League','source':vs,'checkedAt':partial['checkedAt'],'rows':[partial,vbother]}
+vbother_new={**vbother,'checkedAt':partial['checkedAt']}
+vbtable={'sport':'volleyball','provider':'Scores24','gender':'women','leagueName':'Example League','source':vs,'checkedAt':partial['checkedAt'],'rows':[partial,vbother_new]}
 vbrow={**base,'id':'scores24-volleyball-test','provider':'Scores24','competition':'Example League','gender':'women','a':'Alpha Club','b':'Beta Club','aId':'101','bId':'102','standings':[full,None],'sourceContexts':[{'provider':'Scores24','tableKey':vbkey,'teamIds':['101','102'],'leagueName':'Example League'}]}
-assert C['apply'](copy.deepcopy(vbrow),{'tables':{vbkey:copy.deepcopy(vbtable)}},'volleyball')['standings']==[full,vbother]
+assert C['apply'](copy.deepcopy(vbrow),{'tables':{vbkey:copy.deepcopy(vbtable)}},'volleyball')['standings']==[full,vbother_new]
 aliasrow={**vbrow,'provider':'Betapilive','sourceContexts':[]}
-assert C['apply'](copy.deepcopy(aliasrow),{'tables':{vbkey:copy.deepcopy(vbtable)}},'volleyball')['standings']==[full,vbother]
+assert C['apply'](copy.deepcopy(aliasrow),{'tables':{vbkey:copy.deepcopy(vbtable)}},'volleyball')['standings']==[full,vbother_new]
 new={**full,'points':3,'checkedAt':partial['checkedAt']}
 assert C['apply'](copy.deepcopy(vbrow),{'tables':{vbkey:{**vbtable,'rows':[new,vbother]}}},'volleyball')['standings'][0]==new
 print('PASS: volleyball same-scope partial refresh preserves verified rank, points and win/loss fields')
