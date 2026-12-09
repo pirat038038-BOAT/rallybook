@@ -774,6 +774,43 @@ class SourceBoard(unittest.TestCase):
    self.assertNotIn(key,mod['build'](root,later+dt.timedelta(minutes=2),False)['activeAlerts'])
    board['attemptedAt']='bad';B['M']['save'](p,board)
    self.assertIn('canonical_board_timestamp_invalid|'+DAY,mod['build'](root,later+dt.timedelta(minutes=3),False)['activeAlerts'])
+ def test_field_loss_diagnostics(self):
+  mod=runpy.run_path(str(ROOT/'scripts/report-basketball-recovery-health.py'))
+  with tempfile.TemporaryDirectory() as tmp:
+   root=pathlib.Path(tmp);d=root/'dist';p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   g=G['game']();g['teams']['home']['id']=1;g['teams']['away']['id']=2
+   B['M']['save'](p,G['board']())
+   B['publish'](d,[g],DAY,STAMP)
+   now=STAMP+dt.timedelta(minutes=10)
+   def measured():
+    out=mod['build'](root,now,False)
+    private=out['days'][DAY]['fieldIntegrity']
+    public=B['M']['read'](d/'basketball-api'/'recovery-health.json.gz',{})['days'][-1]['fieldIntegrity']
+    self.assertEqual(public,private)
+    self.assertNotIn('canonicalId',str(public))
+    return private
+   full=measured()
+   self.assertEqual((full['trackedFields'],full['retainedFields'],full['missingFields'],full['reviewFields']),(4,4,0,0))
+   board=B['M']['read'](p,{});row=board['matches'][0]
+   row.pop('halfScores');row['fieldEvidence'].pop('country')
+   B['M']['save'](p,board);before=p.read_bytes()
+   damaged=measured()
+   self.assertEqual((damaged['missingFields'],damaged['reviewFields'],damaged['retainedFields']),(1,1,2))
+   self.assertEqual(damaged['counts']['field_missing'],1)
+   self.assertEqual(damaged['counts']['provenance_changed_review'],1)
+   self.assertEqual(p.read_bytes(),before)
+   board['matches']=[];B['M']['save'](p,board)
+   self.assertEqual(measured()['counts']['fixture_missing'],4)
+   p.unlink()
+   unknown=measured()
+   self.assertEqual(unknown['state'],'canonical_unavailable')
+   self.assertEqual(unknown['unverifiedFields'],4)
+   self.assertIsNone(unknown['missingFields'])
+   B['recovery_receipt_path'](d,DAY).write_text('{bad')
+   invalid=measured()
+   self.assertEqual(invalid['state'],'receipt_unavailable')
+   self.assertIsNone(invalid['trackedFields'])
+   self.assertIsNone(invalid['missingFields'])
  def test_recovery_gap_count_reconciliation(self):
   mod=runpy.run_path(str(ROOT/'scripts/report-basketball-recovery-health.py'))
   gaps=mod['gap_counts'];reasons=mod['GAP_REASONS']

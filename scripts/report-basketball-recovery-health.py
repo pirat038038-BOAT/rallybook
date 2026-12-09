@@ -65,6 +65,27 @@ def board_freshness(board,status,day,stamp):
     age=(stamp-at).total_seconds()
     return {'state':'over_one_hour' if age>3600 else 'within_one_hour','attemptedAt':at.isoformat(),'ageMinutes':round(age/60,2)}
 
+INTEGRITY_REASONS=('retained','fixture_missing','field_missing','field_changed_review','provenance_changed_review','identity_or_result_review','duplicate_fixture_review','future_receipt_review')
+
+def integrity_breakdown(receipts,receipt_status,canonical_status,audit):
+    """Count tracked fields, not fixtures. Unreadable input is not evidence
+    of data loss, and changed values/provenance are separate review reasons."""
+    out={'state':'receipt_unavailable','trackedFields':None,'missingFields':None,
+         'reviewFields':None,'retainedFields':None,'unverifiedFields':None,'counts':None}
+    if receipt_status not in ('ok','missing'):return out
+    total=sum(len(e['fields']) for e in receipts.values())
+    out.update(trackedFields=total,unverifiedFields=total,state='canonical_unavailable')
+    if canonical_status!='ok':return out
+    counts=audit.get('counts')
+    out['state']='audit_unavailable'
+    if audit.get('status')!='ok' or audit.get('countsReconciled') is not True or audit.get('trackedFields')!=total or not isinstance(counts,dict) or set(counts)-set(INTEGRITY_REASONS) or any(type(v) is not int or v<0 for v in counts.values()) or sum(counts.values())!=total:return out
+    counts={k:counts.get(k,0) for k in INTEGRITY_REASONS}
+    missing=counts['fixture_missing']+counts['field_missing']
+    retained=counts['retained']
+    out.update(state='ok',missingFields=missing,retainedFields=retained,
+               reviewFields=total-retained-missing,unverifiedFields=0,counts=counts)
+    return out
+
 def public_summary(result):
     """Allowlist aggregate metrics only; no IDs, source payloads or receipts."""
     days=[]
@@ -73,7 +94,7 @@ def public_summary(result):
         days.append({'date':day,'canonicalStatus':row['canonicalStatus'],
                      'completedRows':c['completedRows'],'completeRows':c['completeRows'],
                      'completePct':c['completePct'],'gapCounts':gap_counts(c),'retainedPreview':row['retainedPreview'],'trackedFields':row['trackedFields'],
-                     'reviewFields':row['reviewFields'],'conflictCount':row['conflictCount'],'boardFreshness':row['boardFreshness']})
+                     'reviewFields':row['reviewFields'],'conflictCount':row['conflictCount'],'boardFreshness':row['boardFreshness'],'fieldIntegrity':row['fieldIntegrity']})
     return {'schema':1,'sport':'basketball','checkedAt':result['checkedAt'],
             'lastStoredSourceObservationAt':result['lastStoredSourceObservationAt'],
             'activeAlertCount':len(result['activeAlerts']),'newAlertCount':len(result['newAlertKeys']),
@@ -123,6 +144,7 @@ def build(root=ROOT,stamp=None,emit=True):
         integrity=B['audit_recovery_receipts'](receipts,rs,board.get('matches',[]),stamp) if cs=='ok' else {'status':'canonical_unavailable','trackedFields':None}
         completeness=B['result_completeness'](board['matches'],day) if cs=='ok' else {'status':'canonical_unavailable','completePct':None}
         daily[day]={'canonicalStatus':cs,'resultCompleteness':{k:completeness.get(k) for k in ('status','completedRows','completeRows','completePct','counts')},'trackedFields':integrity.get('trackedFields'),'reviewFields':integrity.get('reviewFields'),'conflictCount':len(queue) if qs in ('ok','missing') else None}
+        daily[day]['fieldIntegrity']=integrity_breakdown(receipts,rs,cs,integrity)
         daily[day]['retainedPreview']=retained_preview(dist,day,stamp,completeness,preview_runner)
         freshness=board_freshness(board,cs,day,stamp)
         daily[day]['boardFreshness']=freshness
