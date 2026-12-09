@@ -31,3 +31,19 @@ const official={status:'completed',cevResult:{officialMatchId:'88229',source:'ht
 assert(M.cevResultHtml(official).includes('15 – 11') && M.cevResultHtml(official).includes('&lt;Arena&gt;'));
 assert.equal(M.cevResultHtml({...official,status:'scheduled'}),'');
 assert.equal(M.cevResultHtml({...official,cevResult:{...official.cevResult,source:'https://invalid.example/'}}),'');
+
+const review={...base,id:'scores24-badminton-1',provider:'Scores24',aId:'11',bId:'12',a:'<Alpha>',b:'Beta',gender:'men',discipline:'singles',status:'unconfirmed',winner:null,sourceConflicts:true,aliasIds:['scores24-badminton-1'],historyIdentityReview:['same_id_identity_conflict'],resultReviewPreview:{scope:'same_day_source_result_review_only',date:base.date,score:[2,1],winner:1,periodScores:[[21,18,21],[17,21,19]],sourceObservations:2,checkedAt:'2026-11-16T00:00:00Z',confirmedResult:false,kickoffVerified:false}};
+const previewHtml=M.badmintonReviewHtml(review,null,review.date,review.id);
+assert(previewHtml.includes('ยังไม่ยืนยัน')&&previewHtml.includes('Game 3')&&previewHtml.includes('&lt;Alpha&gt;'));
+assert(M.badmintonReviewHtml(review,{...review,start:'2026-11-14T11:00:00Z'},review.date,review.id).includes('Game 3'));
+for(const daily of [{...review,bId:'other'},{...review,a:'Other'},{...review,provider:'Other'},{...review,date:'2026-11-15'}])assert.equal(M.badmintonReviewHtml(review,daily,review.date,review.id),'');
+assert.equal(M.badmintonReviewHtml(review,null,'2026-11-15',review.id),'');
+assert.equal(M.badmintonReviewHtml(review,null,review.date,'other'),'');
+assert.equal(M.badmintonReviewHtml({...review,aliasIds:[review.id,'other']},null,review.date,review.id),'');
+assert.equal(M.badmintonReviewHtml({...review,resultReviewPreview:{...review.resultReviewPreview,confirmedResult:true}},null,review.date,review.id),'');
+assert.equal(M.badmintonReviewHtml({...review,resultReviewPreview:{...review.resultReviewPreview,periodScores:[[21,18,21],[20,21,19]]}},null,review.date,review.id),'');
+const protectedRow=M.badmintonDisputedDisplay({...review,status:'completed',winner:1,score:['2','1'],prices:[1.5,2.5],priceInfo:{},priceQuotes:[{}],standings:[{}],bwfRanks:[{}]});
+assert(!M.validResult(protectedRow)&&protectedRow.score.every(v=>v===null)&&protectedRow.prices.every(v=>v===null)&&protectedRow.bwfRanks.every(v=>v===null)&&protectedRow.priceQuotes.length===0);
+assert(review.resultReviewPreview.score[0]===2);
+assert(code.includes('badmintonReviewHtml(archivedMatch,row,date,id)')&&code.includes('if(historyDisputed)match=badmintonDisputedDisplay(match)'));
+console.log('PASS: exact badminton match review binding, valid game sequence, escaping and disputed display protection');
