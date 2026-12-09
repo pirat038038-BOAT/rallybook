@@ -409,7 +409,9 @@ def football_daily_halves(row,history,now):
     try:
         at=dt.datetime.fromisoformat(checked)
     except (ValueError,TypeError):return None
-    if at.utcoffset() is None or at>now:return None
+    try:kickoff=dt.datetime.fromisoformat(row['start'])
+    except (ValueError,TypeError,KeyError):return None
+    if at.utcoffset() is None or kickoff.utcoffset() is None or not kickoff<=at<=now or m.get('regulationHalvesConflict'):return None
     return {**h,'source':source,'checkedAt':checked,'id':mid,'teamIds':ids,'start':row['start'],'final':score}
 
 def build(sport, matches, daily_rows, keys, save, football_tables=None, basketball_tables=None):
