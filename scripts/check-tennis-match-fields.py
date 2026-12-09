@@ -949,7 +949,20 @@ with tempfile.TemporaryDirectory() as tmp:
     fixture['matches'].append(another)
     assert recover()==0
     fixture['matches']=[r]
-    assert recover()==4
+    # Conflicting duplicate fixture must not populate shared member ranks.
+    conflicting=copy.deepcopy(r);conflicting[7]='6-4 6-4'
+    if conflicting[7]==r[7]:conflicting[7]='7-5 7-5'
+    fixture['matches'].append(conflicting)
+    assert recover()==0
+    # Another independently eligible match cannot bypass a disputed team's guard.
+    independent=copy.deepcopy(r);independent[0]='te-987654'
+    fixture['matches'].append(independent)
+    assert recover()==0
+    assert all('matchRank' not in p for key in r[3:5] for p in fixture['players'][key]['members'])
+    # Identical repeated observations remain eligible and idempotent.
+    fixture['matches']=[r,copy.deepcopy(r)]
+    assert recover()==4 and recover()==0
+    fixture['matches']=[r]
     assert fields['quality'](fixture)['metrics']['rankAB']['known']==1
     assert r[13]==[None,None] and recover()==0
     assert fixture['players'][r[3]]['members'][0]['matchRankDate']==week
