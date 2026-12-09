@@ -208,3 +208,19 @@ assert not E['atp_seed_records']({url:(p,'men')},dt.date(2026,6,7))
 audit=E['combined_coverage'](actual_roster,actual.get('explorerPlayers',{}),actual.get('players',{}),dt.date(2026,12,9),actual_archive,seeds)
 assert audit['men']['singlesOfficialDate']>=3
 print('ATP_OFFICIAL_SEED_AUDIT '+json.dumps({'profiles':len(seeds),'byTour':audit},sort_keys=True))
+
+# Reviewed ATP evidence: exact URL, independently matching birth date, explicit discipline.
+with tempfile.TemporaryDirectory() as temp:
+ path=pathlib.Path(temp)/'atp.json'
+ row={'name':p['name'],'explorerUrl':url,'birthDate':p['birthDate'],'discipline':'singles','rank':194,'date':'2011-12-05','reviewedAt':'2026-12-09','source':'https://www.atptour.com/en/players/harri-heliovaara/h808/overview','basis':'explicit ATP career high and first attainment'}
+ path.write_text(json.dumps([row]))
+ assert E['import_atp_evidence']({url:(p,'men')},path,today,{})=={}
+ imported=E['import_atp_evidence']({url:(p,'men')},path,today,{url:result})
+ assert imported[url]['records']['singles']['rank']==194
+ path.write_text(json.dumps([row,{**row,'date':'2011-12-12'}]))
+ assert E['import_atp_evidence']({url:(p,'men')},path,today,{url:result})=={}
+ path.write_text(json.dumps([{**row,'birthDate':'1990-01-01'},{**row,'source':'https://untrusted.example/atp'}]))
+ assert E['import_atp_evidence']({url:(p,'men')},path,today,{url:result})=={}
+actual_import=E['import_atp_evidence'](actual_roster,E['ROOT']/'data/atp-career-high-evidence.json',today,actual.get('explorerPlayers',{}))
+assert len(actual_import)>=1
+print('ATP_REVIEWED_IMPORT_AUDIT '+json.dumps({'profiles':len(actual_import),'fields':sum(len(v['records']) for v in actual_import.values())}))
