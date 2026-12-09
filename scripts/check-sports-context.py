@@ -67,6 +67,25 @@ ranked=copy.deepcopy(bk);ranked['tables'][0]['items'][0]['positionTotal']=2
 assert bk_rows(ranked)[0]['rank']==2
 ranked['tables'][0]['items'][0]['matchesTotal']=11
 assert bk_rows(ranked)[0]['rank']==2 and not C['basketball_verified_record'](bk_rows(ranked)[0])
+# Recover the complement only with an explicit played total and zero draws
+# from the same Scores24 record. Keep rank independent of W/L.
+def recovered_record(patch):
+ payload=copy.deepcopy(bk)
+ payload['tables'][0]['items'][0].update(patch)
+ rows=bk_rows(payload)
+ return rows[0] if rows else None
+for patch in ({'lossTotal':None,'drawTotal':0},{'winTotal':None,'drawTotal':0}):
+ r=recovered_record(patch)
+ assert C['basketball_verified_record'](r) and (r['wins'],r['losses'])==(6,4)
+ assert r['views']['overall']['recordRecoveryBasis']=='explicit_played_and_zero_draws'
+for patch in ({'lossTotal':None},{'lossTotal':None,'drawTotal':1},{'lossTotal':None,'drawTotal':False},{'lossTotal':None,'drawTotal':0,'matchesTotal':5},{'lossTotal':None,'drawTotal':0,'matchesTotal':None},{'winTotal':None,'lossTotal':None,'drawTotal':0},{'lossTotal':None,'drawTotal':0,'winTotal':True}):
+ assert recovered_record(patch) is None,patch
+r=recovered_record({'winTotal':None,'drawTotal':0,'lossTotal':10})
+assert r['wins']==0 and r['losses']==10
+r=recovered_record({'lossTotal':None,'drawTotal':0,'winHome':3,'lossHome':None,'drawHome':0,'matchesHome':5})
+assert r['views']['home']['losses']==2 and r['views']['away']['losses'] is None
+print('PASS basketball explicit same-scope played/W/L complement recovery with zero-draw and contradiction guards')
+
 
 base={'id':'one','date':'2026-11-16','time':'12:00','start':'2026-11-16T05:00Z','competition':'NBA','a':'Alpha','b':'Beta','aId':'1','bId':'2','provider':'ESPN','source':source,'checkedAt':stamp,'status':'completed','score':['100','90'],'winner':1,'gender':'men'}
 other={**base,'id':'two','provider':'Scores24','source':'https://scores24.live/','a':'Beta','b':'Alpha','score':['90','100'],'winner':2,'sourceContexts':[{'tableKey':'t','teamIds':['b','a']}],'priceQuotes':[{**q,'sides':[{'price':3,'bookmaker':'Two'},{'price':1.5,'bookmaker':'One'}]}],'standings':[{'rank':8},{'rank':2}]}

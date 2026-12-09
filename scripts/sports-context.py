@@ -229,7 +229,17 @@ def score24_standings(payload,sport,slug,source,checked):
       normalized[key]=volleyball_table_count(entry.get(raw_key+suffix))
      w,l,d,p=(normalized[k] for k in ('wins','losses','draws','played'))
      invalid=any(entry.get(raw+suffix) is not None and normalized[k] is None for k,raw in [('wins','win'),('losses','loss'),('draws','draw'),('played','matches')])
-     if invalid or (d is not None and d!=0) or (w is not None and l is not None and p is not None and p!=w+l):
+     # Recover a missing W/L count only from an explicit zero-draw
+     # record and the same source's played count in this very table scope.
+     # No deduction from percentages, rankings or other observations.
+     if not invalid and d==0 and p is not None and 0<p<=1000000 and (w is None)!=(l is None):
+      known=w if w is not None else l
+      if 0<=known<=p:
+       w=p-l if w is None else w
+       l=p-w if l is None else l
+       normalized.update(wins=w,losses=l,recordRecoveryBasis='explicit_played_and_zero_draws')
+      else:invalid=True
+     if invalid or (d is not None and d!=0) or (w is not None and l is not None and (w+l>1000000 or p is not None and p!=w+l)):
       normalized.update(wins=None,losses=None,draws=None,played=None)
      elif w is not None and l is not None:
       normalized.update(draws=0,played=w+l if p is None else p)
