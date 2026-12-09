@@ -65,6 +65,28 @@ class Standings(unittest.TestCase):
    # No modification to the fixture, or fabricated historical rank.
    self.assertEqual(fixture,before)
    self.assertEqual(shared[0]['basis'],'latest_source_only_table_not_at_kickoff')
+ def test_batch_projection_cache(self):
+  from unittest.mock import patch
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp);a=row();b=copy.deepcopy(a);b['team']={'id':138,'name':'Other'}
+   S['store'](d,P,[[a,b]],T)
+   fixture={'provider':'API-Basketball','source':S['SOURCE'],'leagueId':'12','season':'2026-2027','aId':137,'bId':138,'a':'Example','b':'Other'}
+   project=S['project_fixture_standings'];expected=project(d,fixture,T)
+   before=S['path'](d,'12','2026-2027').read_bytes()
+   actual=S['T']['scoped_cache'];cache={}
+   with patch.dict(S['T'],{'scoped_cache':lambda *args:actual(*args)}) :
+    # Count the actual cache reads with a wrapper, including missing scopes.
+    calls=[]
+    def read(*args):
+     calls.append(args[0]);return actual(*args)
+    with patch.dict(S['T'],{'scoped_cache':read}):
+     for _ in range(50):self.assertEqual(project(d,fixture,T,cache),expected)
+     for _ in range(10):self.assertEqual(project(d,{**fixture,'leagueId':'14'},T,cache),[None,None])
+     self.assertEqual(len(calls),2)
+     self.assertIsNone(project(d,{**fixture,'a':'Wrong'},T,cache)[0])
+     self.assertEqual(len(calls),2)
+   self.assertEqual(S['path'](d,'12','2026-2027').read_bytes(),before)
+   self.assertEqual(project(d,fixture,T+dt.timedelta(days=8),{}),[None,None])
  def test_rejections(self):
   a=row()
   self.assertEqual(S['normalize']([[a,a]],P),[])
