@@ -103,28 +103,36 @@ def smoke():
     print('TENNIS_WIKIDATA_LIVE_SMOKE '+json.dumps(report,sort_keys=True),flush=True)
     return report
 
+def select_jobs(candidates,state,now,today):
+    """Prefer unattempted and incomplete biographies; keep fixed per-tour budgets."""
+    keys={}
+    for u,(p,t) in candidates.items():
+        if t in ('men','women') and E['valid_date'](p.get('birthDate'),today) and p['birthDate']>='1900-01-01' and E['name_key'](p.get('name','')):
+            keys.setdefault((tuple(E['name_key'](p['name'])),p['birthDate'],t),[]).append(u)
+    attempts=state.get('attempts',{});groups={'men':[],'women':[]}
+    supplements=E['wikidata_measurements'](candidates,state)
+    wrapped={u:{'source':u,'name':candidates[u][0]['name'],'fields':v} for u,v in supplements.items()}
+    gaps=E['missing_profile_fields'](candidates,wrapped,{},{},today)
+    for urls in keys.values():
+        if len(urls)!=1:continue
+        u=urls[0];p,t=candidates[u]
+        if t=='women' and not str(p.get('id','')).isdigit():continue
+        if not isinstance(p.get('name'),str) or len(p['name'])>100 or (u in attempts and now-attempts[u]<30*86400):continue
+        groups[t].append((u,p,t))
+    def priority(job):
+        u,p,t=job;rank=p.get('rank')
+        # Never let a previously attempted profile jump ahead of an unattempted one.
+        missing=sum(k in ('heightCm','weightKg','hand','country') for k in gaps.get(u,[]))
+        return (u in attempts,attempts.get(u,0),-missing,rank if type(rank) is int and rank>0 else 99999,u)
+    return sorted(groups['men'],key=priority)[:15]+sorted(groups['women'],key=priority)[:15]
+
 def main():
     if not E['OUT'].exists():return
     data=json.loads(E['OUT'].read_text());state=data.setdefault('wikidataPhysical',{})
     now=time.time()
     if max(state.get('retryAfter',0),state.get('lastAttempt',0)+6*3600)>now:return
-    candidates=E['roster']()
-    # Reject duplicate local name/DOB identities; do not use a guessed ATP numeric ID.
-    keys={}
-    for u,(p,t) in candidates.items():
-        if t in ('men','women') and E['valid_date'](p.get('birthDate'),dt.date.today()) and E['name_key'](p.get('name','')):
-            keys.setdefault((tuple(E['name_key'](p['name'])),p['birthDate'],t),[]).append(u)
-    attempts=state.setdefault('attempts',{});groups={'men':[],'women':[]}
-    for key,urls in keys.items():
-        if len(urls)!=1:continue
-        u=urls[0];p,t=candidates[u]
-        if t=='women' and not str(p.get('id','')).isdigit():continue
-        if not isinstance(p.get('name'),str) or len(p['name'])>100 or now-attempts.get(u,0)<30*86400:continue
-        groups[t].append((u,p,t))
-    def priority(job):
-        u,p,t=job;rank=p.get('rank')
-        return (attempts.get(u,0),rank if type(rank) is int and rank>0 else 99999,u)
-    jobs=sorted(groups['men'],key=priority)[:15]+sorted(groups['women'],key=priority)[:15]
+    candidates,_=E['recover_identities'](E['roster'](),data.get('explorerIdentities',{}),data.get('explorerPlayers',{}))
+    jobs=select_jobs(candidates,state,now,dt.datetime.now(dt.timezone.utc).date())
     if not jobs:return
     state['lastAttempt']=now;state['lastStatus']='attempted';E['save'](data)
     try:
@@ -132,6 +140,7 @@ def main():
         records=parse_results(rows,jobs)
         retained=state.setdefault('records',{})
         # A successful recheck supersedes the previous batch evidence, including ambiguity.
+        attempts=state.setdefault('attempts',{})
         for u,_,_ in jobs:
             attempts[u]=now;retained.pop(u,None)
         retained.update(records)
