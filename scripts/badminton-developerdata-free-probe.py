@@ -1,0 +1,135 @@
+"""One opt-in DeveloperData badminton free-results diagnostic; no raw export."""
+import argparse
+import collections
+import datetime as dt
+import io
+import json
+import os
+import pathlib
+import re
+import runpy
+import urllib.error
+import urllib.request
+
+ROOT=pathlib.Path(__file__).resolve().parent
+G=runpy.run_path(str(ROOT/'badminton-parse-game-score.py'))
+BASE='https://api.badmintonapi.com/v1/results/yesterday'
+CATEGORIES=('MS','WS','MD','WD','XD')
+MAX_BYTES=4_000_000
+UTC=dt.timezone.utc
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs):return None
+
+def inspect(payload):
+    if not isinstance(payload,dict) or 'error' in payload or not isinstance(payload.get('data'),list) or not isinstance(payload.get('meta'),dict):
+        raise ValueError('invalid_envelope')
+    rows=payload['data']
+    meta=payload['meta']
+    ids=collections.Counter(r.get('id') for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str))
+    counts=dict.fromkeys(('eventId','tournament','discipline','start','side1','side2','round','duration','completeGameSeries','winnerConsistent','setsConsistent'),0)
+    groups=dict.fromkeys((*CATEGORIES,'unknown'),0)
+    rejected=0
+    for r in rows:
+        if not isinstance(r,dict) or not isinstance(r.get('id'),str) or not re.fullmatch(r'ev_[A-Za-z0-9_-]{1,100}',r['id']) or ids[r['id']]!=1:
+            rejected+=1
+            continue
+        counts['eventId']+=1
+        category=r.get('discipline')
+        groups[category if isinstance(category,str) and category in CATEGORIES else 'unknown']+=1
+        counts['discipline']+=int(isinstance(category,str) and category in CATEGORIES)
+        tournament=r.get('tournament')
+        counts['tournament']+=int(isinstance(tournament,dict) and isinstance(tournament.get('id'),str) and bool(tournament['id'].strip()))
+        start=r.get('start')
+        try:
+            if not isinstance(start,str):raise ValueError()
+            parsed=dt.datetime.fromisoformat(start.replace('Z','+00:00'))
+            counts['start']+=1
+        except ValueError:pass
+        for side in ('side1','side2'):
+            value=r.get(side)
+            counts[side]+=int(isinstance(value,dict) and isinstance(value.get('players'),list) and bool(value['players']))
+        counts['round']+=int(isinstance(r.get('round'),str) and bool(r['round'].strip()))
+        duration=r.get('duration_min')
+        counts['duration']+=int(type(duration) is int and duration>=0)
+        games=r.get('games')
+        if not isinstance(games,list) or not 1<=len(games)<=3 or not all(isinstance(g,list) and len(g)==2 and all(type(v) is int and 0<=v<=99 for v in g) for g in games):
+            continue
+        status,parsed=G['parse_score'](' '.join(f'{a}-{b}' for a,b in games))
+        wins=[0,0]
+        for a,b,complete in parsed:
+            if complete:wins[int(b>a)]+=1
+        if status!='parsed_candidate' or max(wins)!=2 or not all(g[2] for g in parsed):
+            continue
+        counts['completeGameSeries']+=1
+        winner=r.get('winner')
+        counts['winnerConsistent']+=int(type(winner) is int and winner==wins.index(2)+1)
+        sets=r.get('sets')
+        counts['setsConsistent']+=int(isinstance(sets,list) and len(sets)==2 and all(type(v) is int for v in sets) and sets==wins)
+    n=counts['eventId']
+    total=meta.get('total')
+    page_complete=(type(meta.get('count')) is int and meta['count']==len(rows) and type(total) is int and total==len(rows)
+                   and meta.get('next_cursor') is None and type(meta.get('total_pages')) is int and meta['total_pages'] in (0,1)
+                   and meta.get('page')==1)
+    return dict(receivedRows=len(rows),uniqueEventRows=n,rejectedRows=rejected,disciplineCounts=groups,
+                responsePageComplete=page_complete,reportedTotal=total if type(total) is int and total>=0 else None,
+                fields={k:dict(present=v,eligible=n,coveragePct=round(100*v/n,2) if n else None) for k,v in counts.items()},
+                worldwideCoveragePct=None,fixtureBindingVerified=False,publicationEnabled=False)
+
+def probe(key,opener=None,now=None):
+    now=now or dt.datetime.now(UTC)
+    if now.tzinfo is None:raise ValueError('timezone_required')
+    report=dict(provider='DeveloperData Badminton API',endpoint='results/yesterday',
+                requestedUTCDate=(now.astimezone(UTC).date()-dt.timedelta(days=1)).isoformat(),
+                requestsAttempted=0,maximumRequests=1,publicationEnabled=False,
+                officialDataImported=False)
+    if not isinstance(key,str) or not key.strip():return dict(report,status='missing_credential')
+    try:
+        req=urllib.request.Request(BASE,headers={'Authorization':'Bearer '+key.strip(),'Accept':'application/json'})
+        report['requestsAttempted']=1
+        with (opener or urllib.request.build_opener(NoRedirect()).open)(req,timeout=25) as res:
+            if res.status!=200:return dict(report,status='http_error',httpStatus=res.status)
+            raw=res.read(MAX_BYTES+1)
+            if len(raw)>MAX_BYTES:return dict(report,status='response_too_large')
+        data=inspect(json.loads(raw))
+        return dict(report,status='candidate_rows_observed' if data['uniqueEventRows'] else 'no_candidate_rows',diagnostic=data)
+    except urllib.error.HTTPError as exc:
+        return dict(report,status={401:'authentication_failed',403:'access_denied',429:'rate_limited'}.get(exc.code,'http_error'),httpStatus=exc.code)
+    except (OSError,ValueError,TypeError,RecursionError):
+        return dict(report,status='request_or_validation_failed')
+
+def self_test():
+    row=dict(id='ev_synthetic',tournament={'id':'tr_test'},discipline='MS',start='2026-12-08T09:00:00Z',
+             side1={'players':['Synthetic A']},side2={'players':['Synthetic B']},games=[[21,17],[19,21],[21,15]],sets=[2,1],winner=1)
+    data=dict(data=[row],meta=dict(count=1,total=1,page=1,total_pages=1,next_cursor=None))
+    class Response(io.BytesIO):status=200
+    calls=[]
+    def mock(req,timeout):
+        calls.append(req.full_url)
+        assert req.full_url==BASE and req.get_header('Authorization')=='Bearer synthetic-key' and timeout==25
+        return Response(json.dumps(data).encode())
+    assert probe('',mock)['requestsAttempted']==0 and not calls
+    r=probe('synthetic-key',mock,dt.datetime(2026,12,9,tzinfo=UTC))
+    assert r['requestedUTCDate']=='2026-12-08' and r['requestsAttempted']==1 and calls==[BASE]
+    assert r['diagnostic']['responsePageComplete'] and r['diagnostic']['fields']['winnerConsistent']['present']==1
+    assert 'Synthetic A' not in json.dumps(r) and 'synthetic-key' not in json.dumps(r)
+    bad=inspect(dict(data,data=[row,row]))
+    assert bad['rejectedRows']==2 and bad['uniqueEventRows']==0
+    bad=inspect(dict(data,data=[dict(row,games=[[21,17],[21,18],[21,15]])]))
+    assert bad['fields']['completeGameSeries']['present']==0
+    def blocked(req,timeout):raise urllib.error.HTTPError(req.full_url,429,'private',{},None)
+    assert probe('synthetic-key',blocked)['status']=='rate_limited'
+    print('PASS: free endpoint, one request, validated aggregate score evidence, no private data output')
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument('--live',action='store_true',required=True)
+    a=p.parse_args()
+    report=probe(os.environ.get('DEVELOPERDATA_BADMINTON_API_KEY',''))
+    print(json.dumps(report,sort_keys=True))
+    return 0 if report['status'] in ('candidate_rows_observed','no_candidate_rows') else 1
+
+if __name__=='__main__':
+    import sys
+    if sys.argv[1:]==['--self-test']:self_test()
+    else:sys.exit(main())
