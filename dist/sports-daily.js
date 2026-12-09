@@ -763,6 +763,29 @@ function footballProviderStandings(row,doc){
  if(!q||row.sourceConflicts||!Array.isArray(q.standings)||q.standings.length!==2)return row;
  const keys=['provider','sourceMatchId','aId','bId','a','b','start','competition'];
  if(q.binding?.length!==keys.length||!keys.every((k,i)=>(row[k]??null)===q.binding[i]))return row;
+ const stats=doc?.statRecovery?.[row.id];
+ if(stats){
+  const before=[0,1].map(i=>Array.isArray(row.standings)&&row.standings.length===2&&row.standings[i]&&typeof row.standings[i]==='object'&&!Array.isArray(row.standings[i])?row.standings[i]:{});
+  const fields=['provider','source','scope','season','checkedAt'], allowed=['points','played','wins','draws','losses'];
+  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  if(row.supplemental||row.kickoffConfirmed===false||stats.basis!=='validated_missing_league_statistics'||stats.date!==row.date||
+     !same(stats.binding,q.binding)||!same(stats.before,before)||!Array.isArray(stats.changes)||stats.changes.length!==2||
+     !Array.isArray(stats.evidence)||stats.evidence.length!==2||
+     !q.standings.every((t,i)=>t?.provider==='SportAPI.ai'&&t.source==='https://sportapi.ai/'&&fields.every(k=>t[k]===stats.evidence[i]?.[k]))||
+     !stats.changes.every((c,i)=>c&&typeof c==='object'&&!Array.isArray(c)&&Object.entries(c).every(([k,v])=>allowed.includes(k)&&Number.isSafeInteger(v)&&(k==='points'||v>=0)&&before[i][k]==null&&before[i].views?.overall?.[k]==null&&q.standings[i][k]===v))||
+     !stats.changes.some(c=>Object.keys(c).length))return row;
+  const ranks=doc?.rankRecovery?.[row.id];
+  if(ranks&&(!same(ranks.binding,q.binding)||!same(ranks.before,before)||!same(ranks.evidence,stats.evidence)||ranks.date!==row.date||
+     ranks.basis!=='validated_missing_rank_only'||!Array.isArray(ranks.ranks)||ranks.ranks.length!==2||
+     !ranks.ranks.every((v,i)=>v===null||(Number.isSafeInteger(v)&&v>0&&before[i].rank==null&&q.standings[i].rank===v))))return row;
+  return {...row,standings:before.map((st,i)=>{
+   const c=stats.changes[i],rank=ranks?.ranks[i],changed=Object.keys(c).length>0||rank!=null;
+   if(!changed)return row.standings?.[i]??null;
+   const meta=Object.fromEntries(fields.map(k=>[k,stats.evidence[i][k]]));
+   return {...meta,...st,...c,...(rank!=null?{rank}:{}),
+    ...(st.views?.overall?{views:{...st.views,overall:{...st.views.overall,...c}}}:{})};
+  })};
+ }
  const recovered=doc?.rankRecovery?.[row.id];
  if(recovered){
   const before=[0,1].map(i=>Array.isArray(row.standings)&&row.standings.length===2&&row.standings[i]&&typeof row.standings[i]==='object'&&!Array.isArray(row.standings[i])?row.standings[i]:{});

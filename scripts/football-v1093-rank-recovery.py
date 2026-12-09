@@ -11,7 +11,7 @@ A=S['A']
 FIELDS=('rank','played','wins','draws','losses','points')
 CONTEXT=('provider','source','scope','season','checkedAt')
 
-def build(rows,bound,day,now):
+def validated_pairs(rows,bound,day,now):
     ids=collections.Counter(r['id'] for r in rows if isinstance(r,dict)
         and A['text'](r.get('id')))
     eligible=[r for r in rows if isinstance(r,dict) and A['text'](r.get('id'))
@@ -20,7 +20,6 @@ def build(rows,bound,day,now):
         and r.get('gender') in ('men','',None)]
     probes=[{**r,'standings':[None,None]} for r in eligible]
     projected,_=P['project'](probes,{'providerStandings':bound},day,now)
-    out={}
     for old,new in zip(eligible,projected):
         ids2=[old.get(k) for k in ('aId','bId')]
         if any(type(v) not in (str,int) or str(v).strip().lower() in
@@ -34,6 +33,11 @@ def build(rows,bound,day,now):
             and all(s.get(k) is None or s[k]==c.get(k) for k in FIELDS)
             for s,c in zip(sides,pair)):
             continue
+        yield old,sides,pair
+
+def build(rows,bound,day,now):
+    out={}
+    for old,sides,pair in validated_pairs(rows,bound,day,now):
         ranks=[c['rank'] if s.get('rank') is None and S['value'](s,'rank') is None else None
                for s,c in zip(sides,pair)]
         if not any(v is not None for v in ranks):

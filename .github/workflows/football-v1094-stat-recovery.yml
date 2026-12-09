@@ -1,0 +1,34 @@
+name: Football V10.9.4 statistics recovery
+on:
+  pull_request:
+    paths:
+      - 'scripts/football-v1094-stat-recovery.py'
+      - 'scripts/check-football-v1094-stat-recovery.py'
+      - 'scripts/check-football-v1094-stat-ui.cjs'
+      - 'scripts/football-v1093-rank-recovery.py'
+      - 'scripts/team-match-form.py'
+      - 'scripts/football-v105-stat-preview.py'
+      - 'scripts/football-v932-projected-coverage.py'
+      - 'scripts/football-published-standings.py'
+      - 'dist/sports-daily.js'
+      - '.github/workflows/football-v1094-stat-recovery.yml'
+permissions:
+  contents: read
+jobs:
+  stat-recovery:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m py_compile scripts/team-match-form.py scripts/football-v1093-rank-recovery.py scripts/football-v1094-stat-recovery.py
+      - run: python scripts/check-football-v1094-stat-recovery.py
+      - run: python scripts/check-football-v1093-rank-recovery.py
+      - run: python scripts/check-football-v105-stat-preview.py
+      - run: node --check dist/sports-daily.js
+      - run: node scripts/check-football-v1094-stat-ui.cjs
+      - run: node scripts/check-football-v1093-rank-ui.cjs

@@ -1,0 +1,37 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const src=fs.readFileSync(path.join(__dirname,'../dist/sports-daily.js'),'utf8');
+const start=src.indexOf('function footballProviderStandings(row,doc){');
+const end=src.indexOf('function basketballOverlayStandings',start);
+assert.ok(start>=0&&end>start);
+const project=Function(src.slice(start,end)+'\nreturn footballProviderStandings;')();
+const row={id:'betapilive-football-42',provider:'Betapilive',date:'2026-12-09',aId:'11',bId:'22',a:'A',b:'B',start:'2026-12-09T23:00:00+07:00',competition:'England. Premier League',standings:[{points:-1,note:'keep',views:{overall:{wins:0},home:{wins:0}}},{rank:2}]};
+const binding=['provider','sourceMatchId','aId','bId','a','b','start','competition'].map(k=>row[k]??null);
+const evidence={provider:'SportAPI.ai',source:'https://sportapi.ai/',scope:'English Premier League',season:'2026/27',checkedAt:'2026-12-09T21:00:00+07:00'};
+const tables=[1,2].map(rank=>({...evidence,rank,points:-1,played:10,wins:0,draws:2,losses:8}));
+const common={binding,date:row.date,before:structuredClone(row.standings),evidence:[evidence,evidence]};
+const doc={providerStandings:{[row.id]:{binding,standings:tables}},rankRecovery:{[row.id]:{...common,basis:'validated_missing_rank_only',ranks:[1,null]}},statRecovery:{[row.id]:{...common,basis:'validated_missing_league_statistics',changes:[{played:10,draws:2,losses:8},{points:-1,played:10,wins:0,draws:2,losses:8}]}}};
+const before=structuredClone(row);
+const r=project(row,doc);
+assert.equal(r.standings[0].rank,1);
+assert.equal(r.standings[0].points,-1);
+assert.equal(r.standings[0].views.overall.wins,0);
+assert.equal(r.standings[0].views.overall.played,10);
+assert.equal(r.standings[0].views.home.wins,0);
+assert.equal(r.standings[0].note,'keep');
+assert.equal(r.standings[1].rank,2);
+assert.equal(r.standings[1].wins,0);
+assert.equal(r.standings[1].points,-1);
+assert.deepEqual(row,before);
+for(const patch of [{wins:1},{points:-1},{goalsFor:10},{played:11}]){
+ const bad=structuredClone(doc);
+ Object.assign(bad.statRecovery[row.id].changes[0],patch);
+ assert.equal(project(row,bad),row);
+}
+const changed={...row,standings:[{points:10},{rank:2}]};
+assert.equal(project(changed,doc),changed);
+const badRank=structuredClone(doc);
+badRank.rankRecovery[row.id].ranks=[2,null];
+assert.equal(project(row,badRank),row);
+console.log('Football V10.9.4 statistics overlay UI passed');
