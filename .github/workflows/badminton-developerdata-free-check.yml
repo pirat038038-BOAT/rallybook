@@ -1,0 +1,39 @@
+name: Badminton DeveloperData free results diagnostic
+on:
+  pull_request:
+    paths:
+      - 'scripts/badminton-developerdata-free-probe.py'
+      - 'scripts/badminton-parse-game-score.py'
+      - '.github/workflows/badminton-developerdata-free-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/badminton-developerdata-free-probe.py --self-test
+  live:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: offline
+    concurrency:
+      group: badminton-developerdata-manual-diagnostic
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: One explicitly requested free results call
+        env:
+          DEVELOPERDATA_BADMINTON_API_KEY: ${{ secrets.DEVELOPERDATA_BADMINTON_API_KEY }}
+        run: python3 scripts/badminton-developerdata-free-probe.py --live > developerdata-badminton-report.json
+      - name: Save aggregate diagnostic
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: developerdata-badminton-report
+          path: developerdata-badminton-report.json
+          retention-days: 7
+          if-no-files-found: ignore
