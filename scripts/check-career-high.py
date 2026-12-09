@@ -480,3 +480,20 @@ live_job=WD['smoke'].__globals__
 with patch.dict(live_job,{'fetch_bindings':lambda jobs:[{k:{'value':v} for k,v in {'url':jobs[0][0],'person':'http://www.wikidata.org/entity/Q13534','id':'H808','kind':'heightCm','amount':'188','unit':'http://www.wikidata.org/entity/Q174728'}.items()}]}):
  assert WD['smoke']()['status']=='matched'
 print('Wikidata centimetre normalization and read-only probe regression passed',flush=True)
+
+# Playing hand uses sports-specific P741 only; two-handed backhand is not left/right.
+assert 'wdt:P741' in WD['make_query'](wdjobs) and 'wdt:P1532' in WD['make_query'](wdjobs)
+assert 'wdt:P8618' in WD['make_query'](wdjobs)
+extra={**height,'hand':{'value':'http://www.wikidata.org/entity/Q3039938'},'sportCountry':{'value':'FI'},'itfId':{'value':'example-woman/123456789/fin'}}
+new=WD['parse_results']([extra,weight],wdjobs)
+assert new[wdurl]['fields']=={'heightCm':180.0,'weightKg':70.0,'hand':'right','country':'FI'}
+assert new[wdurl]['externalIds']['itf']=='example-woman/123456789/fin'
+assert WD['parse_results']([extra,{**height,'hand':{'value':'http://www.wikidata.org/entity/Q789447'}}],wdjobs)[wdurl]['fields'].get('hand') is None
+assert WD['parse_results']([extra,{**height,'sportCountry':{'value':'US'}}],wdjobs)[wdurl]['fields'].get('country') is None
+assert WD['parse_results']([{**height,'hand':{'value':'http://www.wikidata.org/entity/Q14420068'}}],wdjobs)[wdurl]['fields'].get('hand') is None
+matched=E['wikidata_measurements'](wc,{'records':new})
+assert matched[wdurl]['hand']['value']=='right' and matched[wdurl]['country']['value']=='FI'
+supp,stats=E['supplement_profile_fields'](wc,{},{},{},{},today,{},matched)
+assert supp[wdurl]['fields']['hand']['source']=='matched Wikidata CC0'
+assert supp[wdurl]['fields']['country']['value']=='FI'
+print('TENNIS_WIKIDATA_EXTENDED_PROFILE_REGRESSION sports-specific hand, country, ITF ID and conflicting observations passed',flush=True)

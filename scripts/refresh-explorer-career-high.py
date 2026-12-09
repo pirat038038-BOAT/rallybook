@@ -203,7 +203,13 @@ def wikidata_measurements(candidates,state):
         if not isinstance(fields,dict):continue
         values={}
         for k,v in fields.items():
-            if k not in ('heightCm','weightKg') or type(v) not in (int,float) or not (100<=v<=250 if k=='heightCm' else 25<=v<=200):continue
+            if k in ('heightCm','weightKg'):
+                if type(v) not in (int,float) or not (100<=v<=250 if k=='heightCm' else 25<=v<=200):continue
+            elif k=='hand':
+                if v not in ('left','right'):continue
+            elif k=='country':
+                if not isinstance(v,str) or not re.fullmatch(r'[A-Z]{2}',v):continue
+            else:continue
             values[k]={'value':v,'source':'matched Wikidata CC0'}
         if values:output[url]=values
     return output
@@ -242,7 +248,7 @@ def supplement_profile_fields(candidates,identities,records,legacy,catalog,today
                     if valid(k,v):choices[k].append((v,'retained URL-bound physical profile'))
         for collection in (wta,wikidata):
             for k,evidence in collection.get(url,{}).items():
-                if k in ('heightCm','weightKg') and isinstance(evidence,dict) and valid(k,evidence.get('value')):choices[k].append((evidence['value'],evidence['source']))
+                if k in ('heightCm','weightKg','hand','country') and isinstance(evidence,dict) and valid(k,evidence.get('value')):choices[k].append((evidence['value'],evidence['source']))
         entry={}
         for k,values in choices.items():
             distinct={v for v,_ in values}
