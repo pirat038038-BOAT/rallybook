@@ -1912,3 +1912,33 @@ with tempfile.TemporaryDirectory() as tmp:
     assert fields['read_daily_recovery_archive'](path,sample['date'])==(sample,'ready')
     assert restore(folder/'missing-parent'/'day.json.gz',sample)=='mirror_restore_failed'
 print('PASS: verified plain mirror candidate, stale snapshot, changed coverage/ID, missing reports and corrupt original retention.')
+
+# A partial listing may retain a complete earlier observation only when
+# identity, kickoff, dates, provenance and overlapping price all agree.
+prior=copy.deepcopy(cache_row)
+prior[1]='08:00';prior[11]='Thailand';prior[12]='2026-12-03';prior[8]=[1.8,2.2]
+source=refresh['BASE']+'/matches/?type=all&year=2026&month=12&day=3'
+prior[16]={'participantKeys':prior[3:5],'freshPrices':[1.8,2.2],
+           'matchLocalDate':'2026-12-03','source':source,'checkedAt':'2026-12-03T08:00:00+07:00'}
+def partial_listing():
+    r=copy.deepcopy(prior);r[8]=[1.8,None]
+    r[16].update(freshPrices=[1.8,None],checkedAt='2026-12-03T09:00:00+07:00')
+    return r
+retain=refresh['retain_match_metadata']
+r=partial_listing();retain(r,('2026-12-03',prior))
+assert r[8]==[1.8,2.2] and r[16]['freshPrices']==[1.8,None]
+assert r[16]['retainedListingPricesFrom']==prior[16]['checkedAt']
+assert r[16]['retainedListingPricesReason']=='compatible_partial_listing_whole_prior_pair'
+r=partial_listing();r[3:5]=list(reversed(r[3:5]));r[8]=[None,1.8]
+r[16].update(participantKeys=r[3:5],freshPrices=[None,1.8])
+retain(r,('2026-12-03',prior));assert r[8]==[2.2,1.8]
+for field,value in ((1,'08:01'),(12,'2026-12-04'),(8,[1.9,None]),(8,[True,None])):
+    r=partial_listing();r[field]=value
+    if field==8:r[16]['freshPrices']=value
+    retain(r,('2026-12-03',prior));assert r[8]!=[1.8,2.2]
+for field,value in (('source','https://example.invalid/'),('checkedAt','2026-12-03T07:59:00+07:00'),('participantKeys',['wrong','other'])):
+    r=partial_listing();r[16][field]=value
+    retain(r,('2026-12-03',prior));assert r[8]==[1.8,None]
+r=partial_listing();old=copy.deepcopy(prior);old[16]['freshPrices']=[1.8,None]
+retain(r,('2026-12-03',old));assert r[8]==[1.8,None]
+print('PASS: complete prior listing retention with compatible partial observation, reversed sides, source/time/date/identity guards and preserved fresh evidence.')
