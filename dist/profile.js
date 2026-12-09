@@ -12,7 +12,10 @@
       const current=roster.find(p=>p.id===player.id)||player;
       const raw=current.explorerUrl||player.explorerUrl||current.profileUrl||player.profileUrl||'';
       const url=raw.split('?')[0].replace(/\/?$/,'/');
-      const official=data.players?.[tour+':'+player.id];
+      const atp=data.atpPlayers?.[url];
+      const atpKey=x=>String(x||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().match(/[\p{L}\p{N}]+/gu)?.sort().join(' ')||'';
+      const atpVerified=tour==='men'&&atp?.provider==='ATP'&&atp.source===url&&atp.tour==='men'&&atpKey(current.name)&&atpKey(current.name)===atpKey(atp.name)&&(!current.birthDate||current.birthDate===atp.birthDate);
+      const official=atpVerified?atp:data.players?.[tour+':'+player.id];
       const explorer=data.explorerPlayers?.[url];
       const validExplorer=explorer?.source===url&&explorer.tour===tour&&(!current.birthDate||current.birthDate===explorer.birthDate)?explorer:null;
       const validOfficial=official?.records?.[kind];
