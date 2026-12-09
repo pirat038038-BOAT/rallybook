@@ -43,11 +43,12 @@ def choose(dist,games,stamp):
         # already eligible scopes. Preserve unexplored/entitlement priority
         # and every existing cooldown; never treat latest ranks as historical.
         gaps=0
+        cache={(lid,s):prepare_projection(doc,stamp)}
         for pair in fixtures[(lid,s)].values():
             if pair is None:continue
             ids,names=pair
             fixture={'provider':'API-Basketball','source':SOURCE,'leagueId':lid,'season':s,'aId':ids[0],'bId':ids[1],'a':names[0],'b':names[1]}
-            for side in project_fixture_standings(dist,fixture,stamp):
+            for side in project_fixture_standings(dist,fixture,stamp,cache):
                 gaps+=int(not side or side.get('rank') is None)
                 gaps+=int(not side or side.get('winPct') is None)
         choices.append((t is not None,coverage is not True,-gaps,t.timestamp() if t else 0,-n,lid,s))
@@ -83,7 +84,18 @@ def normalize(rows,params):
         if any(v!=1 for v in ids.values()):continue
         result.append({'stage':stage,'group':group,'rows':sorted(items,key=lambda r:(r['rank'] is None,r['rank'] or 0,r['teamId']))})
     return result
-def project_fixture_standings(dist,fixture,stamp):
+def prepare_projection(doc,stamp):
+    """One validated observation and ID index per scope in a single pass."""
+    if not doc or doc.get('source')!=SOURCE:return None
+    observed=M['instant'](doc.get('checkedAt'));attempted=M['instant'](doc.get('attemptedAt'))
+    if not observed or not attempted or not observed<=attempted<=stamp or (stamp-observed).total_seconds()>7*86400:return None
+    index=defaultdict(list)
+    tables=doc['tables']
+    for i,table in enumerate(tables):
+        for r in table['rows']:index[r['teamId']].append((i,table,r))
+    return observed,tables,index,Counter((t['stage'],t['group']) for t in tables)
+
+def project_fixture_standings(dist,fixture,stamp,cache=None):
     """Exact source-only ID lookup; latest table, not rank at kickoff.
     Resolve a multi-table team only when both exact fixture teams share
     exactly one unambiguous table. Otherwise retain the unique-side rule.
@@ -94,22 +106,25 @@ def project_fixture_standings(dist,fixture,stamp):
     if not T['valid_scope'](lid,s):return empty
     ids=[fixture.get('aId'),fixture.get('bId')]
     if any(type(v) is not int or v<=0 for v in ids) or ids[0]==ids[1]:return empty
-    doc=T['scoped_cache'](path(dist,lid,s),lid,s,'tables')
-    if not doc or doc.get('source')!=SOURCE:return empty
-    observed=M['instant'](doc.get('checkedAt'));attempted=M['instant'](doc.get('attemptedAt'))
-    if not observed or not attempted or not observed<=attempted<=stamp or (stamp-observed).total_seconds()>7*86400:return empty
+    # Cache is local to one read-only batch at a fixed dist/stamp; never
+    # reuse it across store calls or refresh runs, including missing scopes.
+    key=(lid,s)
+    if cache is None:cache={}
+    if key not in cache:cache[key]=prepare_projection(T['scoped_cache'](path(dist,lid,s),lid,s,'tables'),stamp)
+    prepared=cache[key]
+    if prepared is None:return empty
+    observed,tables,index,scopes=prepared
     names=(fixture.get('a'),fixture.get('b'))
-    candidates=[[ (i,table,r) for i,table in enumerate(doc['tables']) for r in table['rows'] if r.get('teamId')==str(tid)] for tid in ids]
+    candidates=[index.get(str(tid),[]) for tid in ids]
     def exact(items,name):
         return isinstance(name,str) and bool(name.strip()) and all(r['name'].strip().casefold()==name.strip().casefold() for _,_,r in items)
     valid=[bool(items) and exact(items,name) for items,name in zip(candidates,names)]
     # The same table must contain both unique IDs with exact names.
     # Duplicate scope labels are not independent evidence of a shared group.
-    scopes=Counter((t['stage'],t['group']) for t in doc['tables'])
     common=set(i for i,_,_ in candidates[0])&set(i for i,_,_ in candidates[1]) if all(valid) else set()
     if len(common)==1:
         idx=next(iter(common))
-        table=doc['tables'][idx]
+        table=tables[idx]
         narrowed=[[item for item in items if item[0]==idx] for items in candidates]
         if scopes[(table['stage'],table['group'])]==1 and all(len(items)==1 for items in narrowed):
             candidates=narrowed
