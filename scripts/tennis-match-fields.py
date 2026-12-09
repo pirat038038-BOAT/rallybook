@@ -190,7 +190,13 @@ def recover(doc, cache):
         merged=merge_match_fields(old,valid[0])
         if merged is None:
             counts['retainedEvidenceProtected']+=1
-            continue
+            # A newer retained observation can still have omissions. Use the
+            # cached pages only when strictly older and identity-compatible.
+            retained=ODDS['instant'](old.get('checkedAt')) if isinstance(old,dict) else None
+            cached=ODDS['instant'](valid[0].get('checkedAt'))
+            if not retained or not cached or cached>=retained:continue
+            merged=old
+            older=[valid[0],*older]
         # Older exact-match evidence can fill omissions, never replace a retained
         # or newer value. A contradiction blocks all additions from that page.
         keys=('surface','venue','round')
@@ -205,9 +211,13 @@ def recover(doc, cache):
             newest=ODDS['instant'](merged.get('checkedAt'))
             prior=ODDS['instant'](candidate.get('checkedAt'))
             if not newest or not prior or prior>=newest:continue
-            stamps=dict(merged.get('fieldObservedAt') or {})
+            retained_stamps=merged.get('fieldObservedAt')
+            stamps={}
             for k in (*keys,'startCandidateUtc'):
-                if k in merged and k not in stamps:stamps[k]=merged['checkedAt']
+                if k not in merged:continue
+                stamp=retained_stamps.get(k) if isinstance(retained_stamps,dict) else None
+                observed=ODDS['instant'](stamp)
+                stamps[k]=stamp if observed and observed<=newest else merged['checkedAt']
             merged={**merged,**{k:candidate[k] for k in missing}}
             stamps.update({k:candidate['checkedAt'] for k in missing})
             merged['fieldObservedAt']=stamps
