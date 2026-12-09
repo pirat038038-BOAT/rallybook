@@ -1902,4 +1902,13 @@ with tempfile.TemporaryDirectory() as tmp:
     path.write_bytes(b'corrupt gzip')
     assert candidate(path,sample['date'],quality_path)==(sample,'verified_mirror')
     assert path.read_bytes()==b'corrupt gzip'
+    restore=fields['restore_missing_daily_archive']
+    assert restore(path,sample)=='concurrent_archive_available'
+    assert path.read_bytes()==b'corrupt gzip'
+    path.unlink()
+    assert restore(path,sample)=='restored_missing_gzip'
+    assert fields['read_daily_recovery_archive'](path,sample['date'])==(sample,'ready')
+    assert restore(path,changed)=='concurrent_archive_available'
+    assert fields['read_daily_recovery_archive'](path,sample['date'])==(sample,'ready')
+    assert restore(folder/'missing-parent'/'day.json.gz',sample)=='mirror_restore_failed'
 print('PASS: verified plain mirror candidate, stale snapshot, changed coverage/ID, missing reports and corrupt original retention.')
