@@ -928,6 +928,26 @@ def catalogue_batch_timestamp(catalogue):
     return ODDS['instant'](checked)
 
 
+def rescheduled_catalogue_rebind(doc,row,proof,conflict):
+    """Resolve a quarantined time change only with a newer exact same-edition link."""
+    if not isinstance(conflict,dict) or not isinstance(proof,dict):return False
+    old=conflict.get('previous')
+    if not isinstance(old,dict):return False
+    prior=ODDS['instant'](old.get('checkedAt'));quarantined=ODDS['instant'](conflict.get('checkedAt'))
+    checked=ODDS['instant'](proof.get('checkedAt'))
+    if not prior or not quarantined or not checked or not prior<=quarantined<checked:return False
+    keys=('sourceMatchId','title','level','gender','source','matchId')
+    if any(not old.get(k) or old[k]!=proof.get(k) for k in keys):return False
+    if old['source']!='https://moviodds.com/odds?sport=tennis' or old['matchId']!=row[0]:return False
+    if old.get('localDate')!=doc['date'] or old.get('discipline')!=row[10] or old.get('participants') not in (row[3:5],row[3:5][::-1]):return False
+    if row[11]!='Thailand' or row[15] not in ('','unconfirmed',None,proof['gender']):return False
+    before=ODDS['instant'](old.get('kickoffUtc'));after=ODDS['instant'](proof.get('kickoffUtc'))
+    if not before or not after or before==after or abs((after-before).total_seconds())>6*3600:return False
+    if before.astimezone(TZ).strftime('%Y-%m-%d %H:%M')!=doc['date']+' '+str(old.get('time')):return False
+    if after.astimezone(TZ).strftime('%Y-%m-%d %H:%M')!=doc['date']+' '+str(row[1]):return False
+    return True
+
+
 def apply_catalogue(doc, catalogue,profile_catalog=None,ranking_names=None):
     checked = catalogue_batch_timestamp(catalogue)
     if checked is None:
@@ -951,8 +971,13 @@ def apply_catalogue(doc, catalogue,profile_catalog=None,ranking_names=None):
                                                        'checkedAt':catalogue['checkedAt']}
                 changed+=1
                 continue
-        if not proof or row[16].get('catalogueTournamentConflict'):
-            continue
+        conflict=row[16].get('catalogueTournamentConflict')
+        if conflict:
+            if not rescheduled_catalogue_rebind(doc,row,proof,conflict):continue
+            row[16]['catalogueTournamentRebind']={'previousConflict':conflict,'checkedAt':proof['checkedAt'],
+                'basis':'Newer exact same-day source ID, participants, edition and rescheduled kickoff; metadata identity only.'}
+            row[16].pop('catalogueTournamentConflict')
+        if not proof:continue
         proof = {**proof,'participants':row[3:5],'localDate':doc['date'],'time':row[1],'discipline':row[10]}
         if old!=proof:
             row[16]['catalogueTournament'] = proof
