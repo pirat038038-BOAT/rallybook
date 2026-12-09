@@ -46,3 +46,7 @@ References:
 
 Counts are structural checks only, not verified public data rights or evidence
 of actual provider coverage. No extra request or data publication is enabled.
+
+### Result type and deleted records
+
+The official ResultType enumeration distinguishes normal completion (0) from forfeits (1–3). Require explicit normal completion before counting final set totals or regulation set scores. Deleted matches are excluded from the confirmed-day count. The official match guide specifies that unplayed sets have no value, so a zero in an unplayed set is not accepted as complete evidence. Real zero points in played sets remain valid. See https://www.fivb.org/VisSDK/VisWebService/VolleyMatchResultType.html and https://www.fivb.org/VisSDK/VisWebService/VolleyMatch.html .
