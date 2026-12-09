@@ -1,0 +1,36 @@
+name: Badminton cross-date archive review
+on:
+  pull_request:
+    paths:
+      - 'scripts/badminton-cross-date-audit.py'
+      - '.github/workflows/badminton-cross-date-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            dist/sports-daily/badminton
+      - run: python3 scripts/badminton-cross-date-audit.py --self-test
+      - name: Measure seven stored Bangkok dates
+        run: |
+          set -euo pipefail
+          python3 scripts/badminton-cross-date-audit.py --days 7 | tee cross-date-report.json
+          python3 - <<'PY'
+          import json, os
+          r=json.load(open('cross-date-report.json'))
+          assert r['requestsAttempted']==r['automaticCorrections']==0
+          assert sum(r['groupsByProvider'].values())==r['crossDateSourceIdGroups']
+          assert sum(r['affectedRowsByDate'].values())==r['affectedStoredRows']
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+              f.write('## Stored badminton cross-date review\n\n')
+              f.write('Stored rows: '+str(r['storedRows'])+'; cross-date groups: '+str(r['crossDateSourceIdGroups'])+'; affected rows: '+str(r['affectedStoredRows'])+'\n\n')
+              f.write('Review candidates only. No automatic corrections, no provider calls.\n')
+          PY
