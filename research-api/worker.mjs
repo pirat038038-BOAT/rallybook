@@ -1,3 +1,4 @@
+import {runScheduledResearchBackup} from './backup.mjs';
 import {consoleHTML,consoleJS} from './console.mjs';
 // Independent research-only API prototype. Not mounted in the existing public website.
 // Single-owner bearer authentication; never embed the token in static HTML.
@@ -112,5 +113,5 @@ function serveResearchConsole(req,env){
  'X-Frame-Options':'DENY','Permissions-Policy':'camera=(), microphone=(), geolocation=()'
  }});
 }
-export default {fetch(request,env){return serveResearchConsole(request,env)||handleResearchRequest(request,env)}};
+export default {fetch(request,env){return serveResearchConsole(request,env)||handleResearchRequest(request,env)},async scheduled(event,env){await runScheduledResearchBackup(event,env,normalizePayload)}};
 
