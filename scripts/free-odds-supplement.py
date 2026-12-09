@@ -1716,7 +1716,21 @@ def football_line_rejection_shape(q,m):
   return 'other'
  period='match_or_absent' if q.get('period') in (None,'','match') else 'other_period'
  phase=q.get('phase');phase=phase if phase in ('prematch','inplay') else 'unspecified'
- return '|'.join([period,phase]+[k+'='+kind(q.get(k)) for k in ('label','side','n2','line','handicap')])
+ shape=[period,phase]+[k+'='+kind(q.get(k)) for k in ('label','side','n2','line','handicap')]
+ # Distinguish real numerical disagreement from unsupported split syntax.
+ # The audit reports categories only; it cannot authorize a new mapping.
+ for field in ('label','line'):
+  if kind(q.get(field))!='split_line':continue
+  midpoint=football_split_midpoint(q.get(field))
+  if midpoint is None:relation='invalid_adjacent_components'
+  else:
+   scalars=[number(q.get(k)) for k in ('line','handicap') if k!=field]
+   if any(v is None for v in scalars):relation='missing_scalar_confirmation'
+   elif all(v==midpoint for v in scalars):relation='midpoint_agreement'
+   elif all(v==scalars[0] for v in scalars):relation='scalar_agreement_midpoint_disagreement'
+   else:relation='scalar_disagreement'
+  shape.append(field+'_relation='+relation)
+ return '|'.join(shape)
 
 def football_split_midpoint(value):
  # Strict adjacent half-goal components. Never infer a missing sign,
