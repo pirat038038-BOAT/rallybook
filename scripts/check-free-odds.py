@@ -3338,6 +3338,25 @@ assert not resolve_bcl([fixture],{**bcl,'gender':'women'})[0]
 assert not resolve_bcl([fixture],approvals={bcl['id']:{'status':'invalid'}})[0]
 assert M['league_key']('FIBA Champions League','football')!='basketballchampionsleague'
 print('PASS basketball European BCL exact competition alias, timezone conversion, no ambiguous or contradicted fixture bindings')
+# Exact scoped identities with shifted kickoffs remain review-only.
+review=M['basketball_kickoff_review']
+m={'id':'nba-time-example','home':'Atlanta Hawks','away':'Boston Celtics','league':'NBA','kickoff_utc':'2026-12-09T00:10:00Z'}
+r={'id':'espn-basketball-time-example','provider':'ESPN','a':'Atlanta Hawks','b':'Boston Celtics','competition':'National Basketball Association','start':'2026-12-09T07:00:00+07:00','gender':'men'}
+assert review(m,r)=={'sourceMinusCanonicalSeconds':600.0,'sameLeague':True,'participantEvidence':'scoped_exact','reason':'kickoff_review_required','reviewOnly':True}
+assert M['smart_bind'](m,M['mapping_index']([r],'basketball'),'basketball') is None
+assert review({**m,'kickoff_utc':'2026-12-08T23:50:00Z'},r)['sourceMinusCanonicalSeconds']==-600
+assert review({**m,'kickoff_utc':'2026-12-09T00:00:00Z'},r)['reason']=='within_existing_time_gate'
+assert review({**m,'kickoff_utc':'2026-12-09T02:00:00Z'},r) is None
+assert review(m,{**r,'a':'Other Team'})['reason']=='participant_review_required'
+assert review(m,{**r,'competition':'Other League'})['reason']=='league_review_required'
+assert review(m,{**r,'sourceConflicts':True})['reason']=='source_conflict'
+assert review(m,{**r,'kickoffConfirmed':False})['reason']=='unconfirmed_kickoff'
+assert review({**m,'gender':'women'},r)['reason']=='context_conflict'
+candidates=M['review_candidates'](m,[r],'basketball')
+assert len(candidates)==1 and candidates[0]['kickoffReview']==review(m,r)
+assert 'kickoffReview' not in M['review_candidates'](m,[r],'football')[0]
+print('PASS basketball signed UTC kickoff review evidence; existing automatic time gate remains unchanged')
+
 
 
 

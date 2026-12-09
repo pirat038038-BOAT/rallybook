@@ -1591,6 +1591,33 @@ def football_mapping_audit(catalog):
   ranked.append({'league':league,'total':n,'matched':c['matched'],'supplemental':c['supplemental'],'reviewOnly':c['review_only'],'unmatched':c['unmatched'],'canonicalPct':pct(c['matched'],n)})
  ranked.sort(key=lambda r:(-r['unmatched']-r['reviewOnly'],-r['total'],r['league']))
  return {'total':total,'states':dict(states),'canonicalPct':pct(states['matched'],total),'canonicalOrSupplementalPct':pct(states['matched']+states['supplemental'],total),'targetCanonicalCount':(4*total+4)//5,'gapTo80Pct':max(0,(4*total+4)//5-states['matched']),'unresolvedReasons':dict(reasons),'recoveryPartition':football_recovery_partition(catalog),'leagues':ranked}
+def basketball_kickoff_review(m,r):
+ # Review evidence only: never authorize shifted kickoffs or fuzzy matches.
+ # Record direction explicitly (source minus canonical) using UTC instants.
+ source=instant(m.get('kickoff_utc'));target=instant(r.get('start'))
+ if not source or not target:return None
+ seconds=(source-target).total_seconds()
+ if abs(seconds)>3600:return None
+ league=league_key(m.get('league'),'basketball')
+ same_league=bool(league and league in league_keys(r,'basketball'))
+ h,a=(team_key(m.get(k),'basketball',league) for k in ('home','away'))
+ x,y=(team_key(r.get(k),'basketball',league) for k in ('a','b'))
+ exact=bool(h and a and h!=a and ((h,a)==(x,y) or (h,a)==(y,x)))
+ sides=r.get('_basketballEspnAliases',{}).get(league)
+ alias=False
+ if sides and len(sides)==2 and h and a and h!=a:
+  direct=h in sides[0] and a in sides[1];reverse=h in sides[1] and a in sides[0]
+  alias=direct!=reverse
+ reason=('source_conflict' if m.get('sourceConflicts') or r.get('sourceConflicts') else
+         'unconfirmed_kickoff' if m.get('kickoffConfirmed') is False or r.get('kickoffConfirmed') is False else
+         'context_conflict' if not compatible_context(m,r) else
+         'league_review_required' if not same_league else
+         'participant_review_required' if not (exact or alias) else
+         'kickoff_review_required' if abs(seconds)>=60 else 'within_existing_time_gate')
+ return {'sourceMinusCanonicalSeconds':seconds,'sameLeague':same_league,
+         'participantEvidence':'scoped_exact' if exact else 'verified_espn_alias' if alias else 'unverified',
+         'reason':reason,'reviewOnly':True}
+
 def review_candidates(m,rows,sport):
  # Suggestions only. Limit output and do not publish provider raw payloads.
  start=instant(m.get('kickoff_utc'))
@@ -1607,7 +1634,9 @@ def review_candidates(m,rows,sport):
   def sim(p,q):return SequenceMatcher(None,p,q,autojunk=False).ratio()
   score=max(min(sim(h,x),sim(a,y)),min(sim(h,y),sim(a,x)))
   if score>=0.6:
-   ranked.append((score,{'matchId':r['id'],'a':r['a'],'b':r['b'],'competition':r.get('competition'),'start':r.get('start'),'nameSimilarity':round(score,3),'sameLeague':league_key(m.get('league'),sport) in league_keys(r,sport)}))
+   candidate={'matchId':r['id'],'a':r['a'],'b':r['b'],'competition':r.get('competition'),'start':r.get('start'),'nameSimilarity':round(score,3),'sameLeague':league_key(m.get('league'),sport) in league_keys(r,sport)}
+   if sport=='basketball':candidate['kickoffReview']=basketball_kickoff_review(m,r)
+   ranked.append((score,candidate))
  ranked.sort(key=lambda p:(-p[0],p[1]['matchId']))
  return [p[1] for p in ranked[:3]]
 def source_signature(m):
