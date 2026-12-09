@@ -186,19 +186,27 @@ def wta_physical_evidence(candidates,official,folder,today):
 def wikidata_measurements(candidates,state):
     records=state.get('records',{}) if isinstance(state,dict) else {}
     if not isinstance(records,dict):return {}
-    by_qid={}
+    by_qid={};by_provider={}
     for url,r in records.items():
-        if isinstance(r,dict):by_qid.setdefault(str(r.get('qid')),set()).add(url)
+        if url not in candidates or not isinstance(r,dict):continue
+        p,t=candidates[url]
+        qid=r.get('qid');pid=r.get('providerId')
+        if t not in ('men','women') or r.get('tour')!=t or not isinstance(qid,str) or not re.fullmatch(r'Q[1-9]\d*',qid):continue
+        if t=='women' and (not str(p.get('id','')).isdigit() or pid!=str(p['id'])):continue
+        if t=='men' and (not isinstance(pid,str) or not re.fullmatch(r'[A-Za-z0-9]{4,8}',pid)):continue
+        by_qid.setdefault(qid,set()).add(url)
+        by_provider.setdefault((t,pid.upper()),set()).add(url)
     output={}
     for url,r in records.items():
         if url not in candidates or not isinstance(r,dict):continue
         p,t=candidates[url]
         qid=r.get('qid')
-        if not isinstance(qid,str) or not re.fullmatch(r'Q[1-9]\d*',qid) or len(by_qid[qid])!=1:continue
+        if not isinstance(qid,str) or not re.fullmatch(r'Q[1-9]\d*',qid) or len(by_qid.get(qid,()))!=1:continue
         if t not in ('men','women') or r.get('source')!=url or r.get('tour')!=t or r.get('license')!='CC0' or not p.get('birthDate') or p['birthDate']!=r.get('birthDate') or not name_key(p.get('name','')) or name_key(p['name'])!=name_key(r.get('name','')):continue
         pid=r.get('providerId')
         if t=='women' and (not str(p.get('id','')).isdigit() or pid!=str(p['id'])):continue
         if t=='men' and (not isinstance(pid,str) or not re.fullmatch(r'[A-Za-z0-9]{4,8}',pid)):continue
+        if len(by_provider.get((t,pid.upper()),()))!=1:continue
         fields=r.get('fields')
         if not isinstance(fields,dict):continue
         values={}
