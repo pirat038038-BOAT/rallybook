@@ -123,6 +123,7 @@ def observed_high_dates(candidates,records,folder,today):
         match=re.fullmatch(r'(\d{4}-\d{2}-\d{2})-(men|women)-(singles|doubles)\.json\.gz',file.name)
         if not match:continue
         day,tour,kind=match.groups()
+        if not targets.get((tour,kind)):continue
         try:
             if dt.date.fromisoformat(day)>today:continue
             pub=json.loads(gzip.decompress(file.read_bytes()))
@@ -134,9 +135,9 @@ def observed_high_dates(candidates,records,folder,today):
         if pub.get('source') not in (base+suffix,base+day[:4]+'/'+suffix):continue
         rows=pub.get('players')
         if not isinstance(rows,dict) or len(rows)<100 or not all(isinstance(x,dict) and type(x.get('rank')) is int and x['rank']>0 and url_key(u)==u for u,x in rows.items()) or min(x['rank'] for x in rows.values())!=1:continue
-        for url,high in targets.get((tour,kind),{}).items():
-            row=rows.get(url)
-            if not row:continue
+        relevant=targets.get((tour,kind),{})
+        for url in rows.keys() & relevant.keys():
+            high=relevant[url];row=rows[url]
             player=candidates[url][0]
             if not name_key(row.get('name','')) or name_key(row['name'])!=name_key(player['name']):continue
             key=(url,kind)
@@ -165,12 +166,15 @@ def save(data):
 def main():
     data=json.loads(OUT.read_text()) if OUT.exists() else {'players':{}}
     now=time.time()
+    paused=False
     if MARKET.exists():
         state=json.loads(gzip.decompress(MARKET.read_bytes()))
         if state.get('sourceBackoffUntil',0)>now:
-            print('TennisExplorer source pause active; career highs retained');return
+            print('TennisExplorer source pause active; running offline evidence only')
+            paused=True
     if data.get('explorerRetryAfter',0)>now:
-        print('TennisExplorer career-high pause active');return
+        print('TennisExplorer career-high pause active; running offline evidence only')
+        paused=True
     records=data.setdefault('explorerPlayers',{})
     attempts=data.setdefault('explorerAttempts',{})
     jobs=[]
@@ -181,7 +185,7 @@ def main():
         jobs.append((url,p,tour))
     jobs.sort(key=lambda x:(x[0] in attempts, len(verified[x[0]]), attempts.get(x[0],0),x[1].get('rank') or 99999,x[0]))
     start=time.monotonic();success=0;failures=0
-    for url,p,tour in jobs[:8]:
+    for url,p,tour in ([] if paused else jobs[:8]):
         if time.monotonic()-start>35:break
         attempts[url]=time.time()
         try:
@@ -209,8 +213,8 @@ def main():
         save(data)
     observed=apply_observed_dates(candidates,records,D/'daily/rankings',dt.datetime.now(dt.timezone.utc).date())
     coverage=coverage_report(candidates,records,attempts)
-    data['explorerCoverage']={'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'scope':'exact URL-bound current and historical local roster; rank fields only; unknown or never ranked not counted','byTour':coverage,'archiveObservedDateFields':observed}
+    data['explorerCoverage']={'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'scope':'exact URL-bound current and historical local roster; rank fields only; unknown or never ranked not counted','byTour':coverage,'archiveObservedDateFields':observed,'sourcePaused':paused}
     save(data)
-    print(json.dumps({'source':'TennisExplorer','successful':success,'failed':failures,'retained':len(records),'datesInferred':0,'coverage':coverage}))
+    print(json.dumps({'source':'TennisExplorer','successful':success,'failed':failures,'retained':len(records),'datesInferred':0,'archiveObservedDateFields':observed,'sourcePaused':paused,'coverage':coverage}))
 
 if __name__=='__main__':main()
