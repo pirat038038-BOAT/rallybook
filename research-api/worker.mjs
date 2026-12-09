@@ -57,6 +57,8 @@ const reply=(status,data,extra={})=>new Response(JSON.stringify(data),{status,he
 async function handleResearchRequest(req,env,readBody=readBoundedBody){
  const path=new URL(req.url).pathname;
  if(path!=='/api/research/workspace')return reply(404,{error:'NOT_FOUND'});
+ if(env.RESEARCH_API_ENABLED!=='1')return reply(404,{error:'NOT_FOUND'});
+ if(new URL(req.url).protocol!=='https:')return reply(403,{error:'HTTPS_REQUIRED'});
  if(!authorized(req.headers.get('Authorization'),env.RESEARCH_API_TOKEN))return reply(401,{error:'UNAUTHORIZED'},{'WWW-Authenticate':'Bearer'});
  if(!env.RESEARCH_DB)return reply(503,{error:'STORAGE_UNAVAILABLE'});
  // No CORS headers; authenticated same-origin or direct API clients only.
@@ -86,7 +88,7 @@ async function handleResearchRequest(req,env,readBody=readBoundedBody){
 function serveResearchConsole(req,env){
  const url=new URL(req.url),path=url.pathname;
  if(!['/research-workspace','/research-workspace/client.js'].includes(path))return null;
- if(env.RESEARCH_CONSOLE_ENABLED!=='1')return reply(404,{error:'NOT_FOUND'});
+ if(env.RESEARCH_API_ENABLED!=='1'||env.RESEARCH_CONSOLE_ENABLED!=='1')return reply(404,{error:'NOT_FOUND'});
  if(url.protocol!=='https:')return reply(403,{error:'HTTPS_REQUIRED'});
  if(req.method!=='GET'&&req.method!=='HEAD')return reply(405,{error:'METHOD_NOT_ALLOWED'},{Allow:'GET, HEAD'});
  const script=path.endsWith('/client.js'),body=script?consoleJS:consoleHTML;
