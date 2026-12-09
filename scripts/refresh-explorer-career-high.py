@@ -146,6 +146,46 @@ def archive_best_ranks(candidates,folder,today):
                 record['records'][kind]={'rank':row['rank'],'date':day,'source':source,'basis':'best observed in retained complete publications; not confirmed career high'}
     return {url:r for url,r in found.items() if url not in conflicts}
 
+def add_wta_doubles_archive(candidates,archive,folder,today):
+    """Supplement observed ranks from retained exact WTA positive rows; no absence inference."""
+    stats={'publications':0,'matchedProfiles':0,'addedProfiles':0,'addedFields':0,'improvedFields':0,'sameDateConflicts':0}
+    best={};disputed=set()
+    for file in sorted(folder.glob('*.json.gz')):
+        day=file.name.removesuffix('.json.gz')
+        if not valid_date(day,today):continue
+        try:pub=json.loads(gzip.decompress(file.read_bytes()))
+        except (OSError,EOFError,ValueError):continue
+        if not isinstance(pub,dict) or pub.get('date')!=day or not isinstance(pub.get('players'),dict):continue
+        stats['publications']+=1
+        for url,r in pub['players'].items():
+            if url not in candidates or url_key(url)!=url or not isinstance(r,dict):continue
+            p,tour=candidates[url]
+            if tour!='women' or not name_key(p.get('name','')) or name_key(p['name'])!=name_key(r.get('name','')):continue
+            if not p.get('birthDate') or p['birthDate']!=r.get('birthDate'):continue
+            if not str(r.get('officialId','')).isdigit() or (p.get('id') and str(p['id'])!=str(r['officialId'])):continue
+            rank=r.get('rank')
+            if r.get('provider')!='WTA Official' or r.get('source')!='https://www.wtatennis.com/rankings/doubles' or r.get('publicationSource')!='https://api.wtatennis.com/tennis/players/ranked?pageSize=100&type=rankDoubles&metric=DOUBLES&sort=asc' or r.get('date')!=day or type(rank) is not int or not 1<=rank<=100000:continue
+            prior=best.get(url)
+            if prior and prior['date']==day and prior['rank']!=rank:disputed.add(url)
+            if not prior or (rank,day)<(prior['rank'],prior['date']):
+                best[url]={'rank':rank,'date':day,'source':r['publicationSource'],'provider':'WTA Official','basis':'best observed in retained ranking publications; not confirmed career high'}
+    for url,r in best.items():
+        if url in disputed:continue
+        stats['matchedProfiles']+=1
+        entry=archive.get(url)
+        if entry and entry['tour']!='women':continue
+        if not entry:
+            entry={'name':candidates[url][0]['name'],'tour':'women','source':url,'provider':'Retained ranking archive','records':{}}
+            archive[url]=entry;stats['addedProfiles']+=1
+        prior=entry['records'].get('doubles')
+        if prior and prior['date']==r['date'] and prior['rank']!=r['rank']:
+            stats['sameDateConflicts']+=1;continue
+        if not prior:
+            entry['records']['doubles']=r;stats['addedFields']+=1
+        elif (r['rank'],r['date'])<(prior['rank'],prior['date']):
+            entry['records']['doubles']=r;stats['improvedFields']+=1
+    return stats
+
 def observed_high_dates(candidates,records,folder,today,archive=None):
     """Match independent career highs to the best archived observation."""
     if archive is None:archive=archive_best_ranks(candidates,folder,today)
@@ -463,8 +503,9 @@ def main():
     data['atpEvidenceAudit']=atp_audit
     data['atpPlayers']=atp
     archive=archive_best_ranks(candidates,D/'daily/rankings',today)
+    data['wtaArchiveSupplement']=add_wta_doubles_archive(candidates,archive,D/'doubles-data/official-rankings',today)
     data['archiveBestPlayers']=archive
-    data['archiveBestCoverage']={'profiles':len(archive),'singles':sum('singles' in p['records'] for p in archive.values()),'doubles':sum('doubles' in p['records'] for p in archive.values()),'scope':'best observed rank in retained complete ranking publications; not all-time career high'}
+    data['archiveBestCoverage']={'profiles':len(archive),'singles':sum('singles' in p['records'] for p in archive.values()),'doubles':sum('doubles' in p['records'] for p in archive.values()),'scope':'best observed rank in retained complete TennisExplorer publications and exact WTA positive rows; not all-time career high'}
     observed=apply_observed_dates(candidates,records,D/'daily/rankings',today,archive)
     coverage=coverage_report(candidates,records,attempts)
     data['explorerCoverage']={'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'scope':'exact URL-bound current and historical local roster; rank fields only; unknown or never ranked not counted','byTour':coverage,'archiveObservedDateFields':observed,'sourcePaused':paused}
