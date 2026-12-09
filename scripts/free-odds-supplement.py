@@ -1638,6 +1638,50 @@ def basketball_alias_memory(previous,valid,links,errors,stamp):
   v['state']='ambiguous' if len(owners[group])>1 else 'repeated_evidence' if len(v['fixtureEvidence'])>=2 else 'single_fixture'
  return {'version':1,'checkedAt':stamp.isoformat(),'retentionDays':30,'maxEntries':2000,'entries':kept,'stateCounts':dict(Counter(v['state'] for v in kept)),'automaticAliasPromotion':False}
 
+def basketball_memory_review_index(rows,previous,stamp):
+ # Read-only candidate index: prior evidence never authorizes an automatic link.
+ memory=basketball_alias_memory(previous,[],{},{},stamp)
+ names=defaultdict(set)
+ for v in memory['entries']:
+  if v['state']!='repeated_evidence':continue
+  scope=(v['league'],v['gender'],v['seasonYear'],v['provider'],v['teamId'],textkey(v['canonicalName']))
+  names[scope].add(textkey(v['sourceName']))
+ index=defaultdict(list)
+ for row in rows:
+  start=instant(row.get('start'))
+  if not start or row.get('sourceConflicts') or row.get('kickoffConfirmed') is False or row.get('gender') not in ('men','women') or row.get('provider') not in ('ESPN','Scores24','Betapilive','AiScore'):continue
+  ids=[str(row.get(k) or '') for k in ('aId','bId')]
+  if not all(ids) or ids[0]==ids[1]:continue
+  for league in league_keys(row,'basketball'):
+   year=start.astimezone(TZ).year+(start.astimezone(TZ).month>=7 and league!='wnba')
+   sides=[]
+   for i,k in enumerate(('a','b')):
+    name=textkey(row.get(k))
+    scope=(league,row['gender'],year,row['provider'],ids[i],name)
+    sides.append(names.get(scope,set())|({name} if name else set()))
+   if not all(sides):continue
+   for x in sides[0]:
+    for y in sides[1]:
+     if x==y:continue
+     bucket=index[(league,tuple(sorted((x,y))))]
+     if not any(v[0] is row for v in bucket):bucket.append((row,sides))
+ return index
+
+def basketball_memory_review(m,index):
+ league=league_key(m.get('league'),'basketball');start=instant(m.get('kickoff_utc'))
+ h,a=(textkey(m.get(k)) for k in ('home','away'))
+ if not league or not start or not h or not a or h==a or m.get('sourceConflicts') or m.get('kickoffConfirmed') is False:return []
+ pool=[]
+ for row,sides in index.get((league,tuple(sorted((h,a)))),[]):
+  target=instant(row.get('start'))
+  if not target or abs((target-start).total_seconds())>=60 or not compatible_context(m,row):continue
+  direct=h in sides[0] and a in sides[1];reverse=h in sides[1] and a in sides[0]
+  if direct==reverse:continue
+  if (h,a) in ((textkey(row.get('a')),textkey(row.get('b'))),(textkey(row.get('b')),textkey(row.get('a')))):continue
+  pool.append({'matchId':row['id'],'a':row['a'],'b':row['b'],'competition':row.get('competition'),'start':row.get('start'),'sameLeague':True,'reviewBasis':'repeated_verified_team_alias_evidence','sourceMinusCanonicalSeconds':(start-target).total_seconds(),'reversed':reverse,'reviewOnly':True})
+ # Do not rank ambiguous matches by similarity or time distance.
+ return pool if len(pool)==1 else []
+
 def basketball_kickoff_review(m,r):
  # Review evidence only: never authorize shifted kickoffs or fuzzy matches.
  # Record direction explicitly (source minus canonical) using UTC instants.
@@ -2480,6 +2524,10 @@ def import_board(payload,sport,stamp,dist=D):
    if kick and affected_date(kick.astimezone(TZ).date().isoformat()):
     sid=str(m['id']);links.pop(sid,None);link_errors.setdefault(sid,'primary_board_unavailable')
  scoped_index=mapping_index(all_rows,sport);mapping_diagnostics=Counter();today_diagnostics=Counter()
+ memory_index={}
+ if sport=='basketball' and dist==D:
+  try:memory_index=basketball_memory_review_index(all_rows,read(ROOT/'data'/'moviodds-mapping'/'basketball.json',{}),stamp)
+  except (OSError,EOFError,ValueError,TypeError,KeyError,AttributeError):pass
  day_mapping=board_day_metrics(valid,links,rows_by_id,day)
  # Spend the bounded manual-review budget on today's nearest fixtures first.
  valid=sorted(valid,key=lambda m:review_order(m,stamp))
@@ -2526,6 +2574,11 @@ def import_board(payload,sport,stamp,dist=D):
     nearby=[r for h in (bucket-1,bucket,bucket+1) for r in time_buckets[h]]
     if nearby:review_scans+=1
     suggestions=review_candidates(m,nearby,sport) if nearby else []
+    if sport=='basketball':
+     remembered=basketball_memory_review(m,memory_index)
+     if remembered:
+      suggestions=(remembered+[v for v in suggestions if v['matchId']!=remembered[0]['matchId']])[:3]
+      counts['teamAliasMemoryReviewCandidates']+=1
     if suggestions:entry['state']='review_only';review.append({'sourceMatchId':str(m['id']),'home':str(m.get('home',''))[:160],'away':str(m.get('away',''))[:160],'league':str(m.get('league',''))[:160],'kickoff':str(m.get('kickoff_utc',''))[:50],'candidates':suggestions,'status':'review_only'})
    candidate=overlay_candidates.get(sid)
    if candidate and entry['state']!='review_only' and not possible_duplicate(candidate,primary_guard,sport) and not possible_duplicate(candidate,board_guard,sport):
