@@ -49,7 +49,7 @@ def select_jobs(rows,cache,now,limit=LIMIT):
             if not isinstance(h,dict) or h.get('provider')!='ESPN' or h.get('eventId')!=mid.removeprefix('espn-football-') or h.get('teamIds')!=bound['teamIds'] or h.get('start')!=bound['start'] or h.get('homeAwayVerified') is not True:return False
             source=h.get('regulationHalvesSource',h.get('source'));at=timestamp(h.get('regulationHalvesCheckedAt',h.get('checkedAt')))
             return isinstance(source,str) and source.startswith(('https://www.espn.com/','https://site.api.espn.com/')) and at is not None and start<=at<=now.timestamp() and valid_halves(h.get('regulationHalves'),bound['score'])
-        conflicted=bool(row.get('periodScoreConflict'))
+        conflicted=bool(row.get('periodScoreConflict') or metadata.get('regulationHalvesConflict') or (exact and old.get('regulationHalvesConflict')))
         has_halves=not conflicted and (proven(metadata) or proven(candidate))
         if complete_details and (has_halves or conflicted):continue
         if last is not None and now.timestamp()-last<7*86400:continue
@@ -146,7 +146,7 @@ def enrich(row,entries):
     half_source=item.get('regulationHalvesSource',item.get('source'))
     half_checked=item.get('regulationHalvesCheckedAt',item.get('checkedAt'))
     half_ok=not row.get('periodScoreConflict') and valid_halves(halves,bound['score']) and item.get('feed')==feed_for(row) and isinstance(half_source,str) and half_source=='https://site.api.espn.com/apis/site/v2/sports/'+str(item.get('feed'))+'/summary?event='+bound['id'].removeprefix('espn-football-') and timestamp(half_checked) is not None
-    if not (item.get('lineups') or item.get('teamStats') or half_ok):return None
+    if not (item.get('lineups') or item.get('teamStats') or half_ok or item.get('regulationHalvesConflict')):return None
     # Preserve separate source timestamps; never modify score, kickoff or odds.
     m=row.get('matchMetadata') or {}
     if m and (m.get('eventId')!=bound['id'].removeprefix('espn-football-') or m.get('teamIds')!=bound['teamIds'] or m.get('start')!=bound['start']):return None
