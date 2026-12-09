@@ -21,7 +21,21 @@ UTC=dt.timezone.utc
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):return None
 
-def inspect(payload):
+ICT=dt.timezone(dt.timedelta(hours=7))
+def start_evidence(value,target):
+    if not isinstance(value,str):return 'missing_or_invalid',None
+    if re.fullmatch(r'\d{4}-\d{2}-\d{2}',value):
+        try:day=dt.date.fromisoformat(value)
+        except ValueError:return 'missing_or_invalid',None
+        return ('date_only_in_requested_day' if target is not None and day==target else 'date_only_unverified'),None
+    try:
+        stamp=dt.datetime.fromisoformat(value.replace('Z','+00:00'))
+        if stamp.tzinfo is None or stamp.utcoffset() is None:return 'timezone_missing',None
+        utcday=stamp.astimezone(UTC).date()
+        return ('aware_in_requested_day' if target is not None and utcday==target else 'aware_outside_requested_day' if target is not None else 'aware_unscoped'),stamp.astimezone(ICT).date()
+    except (ValueError,OverflowError):return 'missing_or_invalid',None
+
+def inspect(payload,target=None):
     if not isinstance(payload,dict) or 'error' in payload or not isinstance(payload.get('data'),list) or not isinstance(payload.get('meta'),dict):
         raise ValueError('invalid_envelope')
     rows=payload['data']
@@ -30,6 +44,8 @@ def inspect(payload):
     counts=dict.fromkeys(('eventId','tournament','discipline','start','side1','side2','round','duration','completeGameSeries','winnerConsistent','setsConsistent'),0)
     groups=dict.fromkeys((*CATEGORIES,'unknown'),0)
     rejected=0
+    date_counts=dict.fromkeys(('date_only_in_requested_day','date_only_unverified','timezone_missing','missing_or_invalid','aware_in_requested_day','aware_outside_requested_day','aware_unscoped'),0)
+    thai_days={}
     for r in rows:
         if not isinstance(r,dict) or not isinstance(r.get('id'),str) or not re.fullmatch(r'ev_[A-Za-z0-9_-]{1,100}',r['id']) or ids[r['id']]!=1:
             rejected+=1
@@ -40,12 +56,12 @@ def inspect(payload):
         counts['discipline']+=int(isinstance(category,str) and category in CATEGORIES)
         tournament=r.get('tournament')
         counts['tournament']+=int(isinstance(tournament,dict) and isinstance(tournament.get('id'),str) and bool(tournament['id'].strip()))
-        start=r.get('start')
-        try:
-            if not isinstance(start,str):raise ValueError()
-            parsed=dt.datetime.fromisoformat(start.replace('Z','+00:00'))
-            counts['start']+=1
-        except ValueError:pass
+        evidence,thai_day=start_evidence(r.get('start'),target)
+        date_counts[evidence]+=1
+        counts['start']+=int(evidence.startswith('aware_'))
+        if evidence=='aware_in_requested_day':
+            day=thai_day.isoformat()
+            thai_days[day]=thai_days.get(day,0)+1
         for side in ('side1','side2'):
             value=r.get(side)
             counts[side]+=int(isinstance(value,dict) and isinstance(value.get('players'),list) and bool(value['players']))
@@ -72,7 +88,7 @@ def inspect(payload):
                    and meta.get('next_cursor') is None and type(meta.get('total_pages')) is int and meta['total_pages'] in (0,1)
                    and meta.get('page')==1)
     return dict(receivedRows=len(rows),uniqueEventRows=n,rejectedRows=rejected,disciplineCounts=groups,
-                responsePageComplete=page_complete,reportedTotal=total if type(total) is int and total>=0 else None,
+                responsePageComplete=page_complete,startDateEvidence=date_counts,bangkokDateCountsForRequestedUTCDate=thai_days,requestedUTCDateVerified=bool(n and target is not None and date_counts['aware_in_requested_day']==n),reportedTotal=total if type(total) is int and total>=0 else None,
                 fields={k:dict(present=v,eligible=n,coveragePct=round(100*v/n,2) if n else None) for k,v in counts.items()},
                 worldwideCoveragePct=None,fixtureBindingVerified=False,publicationEnabled=False)
 
@@ -91,7 +107,7 @@ def probe(key,opener=None,now=None):
             if res.status!=200:return dict(report,status='http_error',httpStatus=res.status)
             raw=res.read(MAX_BYTES+1)
             if len(raw)>MAX_BYTES:return dict(report,status='response_too_large')
-        data=inspect(json.loads(raw))
+        data=inspect(json.loads(raw),dt.date.fromisoformat(report['requestedUTCDate']))
         return dict(report,status='candidate_rows_observed' if data['uniqueEventRows'] else 'no_candidate_rows',diagnostic=data)
     except urllib.error.HTTPError as exc:
         return dict(report,status={401:'authentication_failed',403:'access_denied',429:'rate_limited'}.get(exc.code,'http_error'),httpStatus=exc.code)
@@ -119,6 +135,18 @@ def self_test():
     assert bad['fields']['completeGameSeries']['present']==0
     def blocked(req,timeout):raise urllib.error.HTTPError(req.full_url,429,'private',{},None)
     assert probe('synthetic-key',blocked)['status']=='rate_limited'
+    target=dt.date(2026,12,8)
+    cases=[dict(row,id='ev_'+str(i),start=s) for i,s in enumerate(('2026-12-08T23:00:00Z','2026-12-08','2026-12-08T12:00:00','2026-12-09T00:00:00Z','invalid','2026-12-08T06:00:00+07:00'))]
+    evidence=inspect(dict(data,data=cases),target)
+    assert evidence['fields']['start']['present']==3
+    assert evidence['startDateEvidence']['aware_in_requested_day']==1
+    assert evidence['startDateEvidence']['aware_outside_requested_day']==2
+    assert evidence['startDateEvidence']['date_only_in_requested_day']==1
+    assert evidence['startDateEvidence']['timezone_missing']==1
+    assert evidence['bangkokDateCountsForRequestedUTCDate']=={'2026-12-09':1}
+    assert not evidence['requestedUTCDateVerified']
+    assert r['diagnostic']['requestedUTCDateVerified']
+    assert sum(evidence['startDateEvidence'].values())==evidence['uniqueEventRows']
     print('PASS: free endpoint, one request, validated aggregate score evidence, no private data output')
 
 def main():
