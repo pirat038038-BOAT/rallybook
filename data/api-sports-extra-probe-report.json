@@ -1,45 +1,45 @@
 {
   "sports": {
     "basketball": {
-      "attemptedAt": "2026-12-09T07:07:20.014341+00:00",
-      "reservedHour": "2026-12-09T07",
-      "requests": 0,
+      "attemptedAt": "2026-12-09T08:39:41.251336+00:00",
+      "reservedHour": "2026-12-09T08",
+      "requests": 1,
       "reserved": 2,
       "mode": "approved_supplement",
       "status": "stopped",
       "marketGaps": {
         "2026-12-09": {
           "moneyline": {
-            "missing": 14,
+            "missing": 13,
             "stale": 0,
             "fresh": 2
           },
           "handicap": {
-            "missing": 14,
+            "missing": 13,
             "stale": 0,
             "fresh": 2
           },
           "totals": {
-            "missing": 16,
+            "missing": 15,
             "stale": 0,
             "fresh": 0
           },
           "oddEven": {
-            "missing": 16,
+            "missing": 15,
             "stale": 0,
             "fresh": 0
           }
         },
         "2026-12-10": {
           "moneyline": {
-            "missing": 97,
+            "missing": 94,
             "stale": 1,
-            "fresh": 32
+            "fresh": 35
           },
           "handicap": {
-            "missing": 95,
+            "missing": 92,
             "stale": 0,
-            "fresh": 35
+            "fresh": 38
           },
           "totals": {
             "missing": 130,
@@ -65,18 +65,30 @@
         }
       },
       "gamesDateBackoff": {
-        "2026-12-09": {
-          "reason": "provider_error_or_invalid_schema",
-          "checkedAt": "2026-12-09T05:14:17.591929+00:00",
-          "issue": "provider_error_multiple_or_unknown"
-        },
         "2026-12-10": {
           "reason": "provider_error_or_invalid_schema",
           "checkedAt": "2026-12-09T06:17:53.799285+00:00",
           "issue": "provider_error_multiple_or_unknown"
         }
       },
-      "reason": "games_dates_in_cooldown"
+      "targetDate": "2026-12-09",
+      "upcomingCanonical": 15,
+      "missingOrStaleMarketWeight": 198,
+      "quotaChecks": [
+        {
+          "endpoint": "/games",
+          "limit": "free_100",
+          "remaining": "valid"
+        }
+      ],
+      "remaining": 99,
+      "gamesResponseIssue": "provider_error_multiple_or_unknown",
+      "gamesDateFailure": {
+        "date": "2026-12-09",
+        "reason": "provider_error_or_invalid_schema",
+        "until": "2026-12-09T11:39:43.417123+00:00"
+      },
+      "reason": "provider_error_or_invalid_schema"
     }
   }
 }
