@@ -1,0 +1,177 @@
+{
+  "sport": "volleyball",
+  "date": "2026-12-09",
+  "season": "2027",
+  "gender": "men",
+  "policy": "Six match-specific reviewed ordered aliases checked against CEV match pages and competition schedules and retained snapshot CI 48231930343. No production import; unbound seventh fixture excluded from enrichment.",
+  "fixtures": [
+    {
+      "officialMatchId": "87370",
+      "officialMatchCode": "CLVM 22",
+      "competition": "CEV Champions League",
+      "startUtc": "2026-12-08T17:00:00Z",
+      "teams": [
+        "Galatasaray Madeş ISTANBUL",
+        "Panathinaikos ATHENS"
+      ],
+      "round": "Pool A",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchPage.aspx?CID=13330&ID=1947&PID=3536&mID=87370"
+    },
+    {
+      "officialMatchId": "87441",
+      "officialMatchCode": "CLVM 45",
+      "competition": "CEV Champions League",
+      "startUtc": "2026-12-08T17:00:00Z",
+      "teams": [
+        "Aluron CMC Warta ZAWIERCIE",
+        "Guaguas LAS PALMAS"
+      ],
+      "round": "Pool C",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchPage.aspx?CID=13335&ID=1947&PID=3536&mID=87441",
+      "reviewedBinding": {
+        "id": "betapilive-volleyball-6b0e30bfcdd963bcfc45f724",
+        "a": "Aluron Warta Zawiercie",
+        "b": "Guaguas",
+        "aId": "5ab11e21494765f3ca234beb",
+        "bId": "5f22e308b1b47b36c050b0c8",
+        "provider": "Betapilive",
+        "country": "Europe",
+        "discipline": "teams",
+        "competition": "CEV Champions League",
+        "source": "https://stats.betapilive.com/volleyball/match/aluron-warta-zawiercie-guaguas-6b0e30bfcdd963bcfc45f724"
+      },
+      "roundSource": "https://www-old.cev.eu/Competition-Area/CompetitionView.aspx?ID=1947",
+      "reviewedDate": "2026-12-09"
+    },
+    {
+      "officialMatchId": "87459",
+      "officialMatchCode": "CLVM 57",
+      "competition": "CEV Champions League",
+      "startUtc": "2026-12-08T19:30:00Z",
+      "teams": [
+        "Lube J.P. Mynè CIVITANOVA",
+        "TRENTINO Itas"
+      ],
+      "round": "Pool D",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchPage.aspx?CID=13337&ID=1947&PID=3536&mID=87459",
+      "reviewedBinding": {
+        "id": "betapilive-volleyball-6b0e30bfcdd963bcfc45f720",
+        "a": "Cucine Lube Civitanova",
+        "b": "Trentino",
+        "aId": "5ab12771494765f3ca242615",
+        "bId": "5ab12771494765f3ca242663",
+        "provider": "Betapilive",
+        "country": "Europe",
+        "discipline": "teams",
+        "competition": "CEV Champions League",
+        "source": "https://stats.betapilive.com/volleyball/match/cucine-lube-civitanova-trentino-6b0e30bfcdd963bcfc45f720"
+      },
+      "roundSource": "https://www-old.cev.eu/Competition-Area/CompetitionView.aspx?ID=1947",
+      "reviewedDate": "2026-12-09"
+    },
+    {
+      "officialMatchId": "87545",
+      "officialMatchCode": "CCM 11",
+      "competition": "CEV Cup",
+      "startUtc": "2026-12-08T17:00:00Z",
+      "teams": [
+        "TSV Raiffeisen HARTBERG",
+        "Sport LISBOA e Benfica"
+      ],
+      "round": "16th Finals",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchPage.aspx?CID=13348&ID=1949&PID=3546&mID=87545",
+      "reviewedBinding": {
+        "id": "betapilive-volleyball-6b0e30cfcdd963bcfc45f75d",
+        "a": "TSV Hartberg",
+        "b": "S.L. Benfica",
+        "aId": "5ab27eb4494765f3ca350c9b",
+        "bId": "5abbb2af494765f3caa7b80c",
+        "provider": "Betapilive",
+        "country": "Europe",
+        "discipline": "teams",
+        "competition": "CEV Cup",
+        "source": "https://stats.betapilive.com/volleyball/match/tsv-hartberg-s-l-benfica-6b0e30cfcdd963bcfc45f75d"
+      },
+      "roundSource": "https://www-old.cev.eu/Competition-Area/CompetitionView.aspx?ID=1949",
+      "reviewedDate": "2026-12-09"
+    },
+    {
+      "officialMatchId": "87550",
+      "officialMatchCode": "CCM 21",
+      "competition": "CEV Cup",
+      "startUtc": "2026-12-08T19:00:00Z",
+      "teams": [
+        "PARIS Volley",
+        "PGE GiEK Skra BEŁCHATÓW"
+      ],
+      "round": "16th Finals",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchPage.aspx?CID=13348&ID=1949&PID=3546&mID=87550",
+      "reviewedBinding": {
+        "id": "betapilive-volleyball-6b0e30cfcdd963bcfc45f75e",
+        "a": "Paris",
+        "b": "Skra Belchatow",
+        "aId": "5ab2acf4494765f3ca382c1e",
+        "bId": "5ab12771494765f3ca24262f",
+        "provider": "Betapilive",
+        "country": "Europe",
+        "discipline": "teams",
+        "competition": "CEV Cup",
+        "source": "https://stats.betapilive.com/volleyball/match/paris-skra-belchatow-6b0e30cfcdd963bcfc45f75e"
+      },
+      "roundSource": "https://www-old.cev.eu/Competition-Area/CompetitionView.aspx?ID=1949",
+      "reviewedDate": "2026-12-09"
+    },
+    {
+      "officialMatchId": "88270",
+      "officialMatchCode": "CHCM 53",
+      "competition": "CEV Challenge Cup",
+      "startUtc": "2026-12-08T17:00:00Z",
+      "teams": [
+        "Buducnost PODGORICA",
+        "Dukla LIBEREC"
+      ],
+      "round": "16th Finals",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchPage.aspx?CID=13389&ID=1951&PID=3556&mID=88270",
+      "reviewedBinding": {
+        "id": "betapilive-volleyball-6b0e30edcdd963bcfc45f790",
+        "a": "Buducnost Podgorica",
+        "b": "Dukla",
+        "aId": "5abfe71c494765f3ca3ee999",
+        "bId": "5ab11e6d494765f3ca2364be",
+        "provider": "Betapilive",
+        "country": "Europe",
+        "discipline": "teams",
+        "competition": "CEV Challenge Cup",
+        "source": "https://stats.betapilive.com/volleyball/match/buducnost-podgorica-dukla-6b0e30edcdd963bcfc45f790"
+      },
+      "roundSource": "https://www-old.cev.eu/Competition-Area/CompetitionView.aspx?ID=1951",
+      "reviewedDate": "2026-12-09"
+    },
+    {
+      "officialMatchId": "88276",
+      "officialMatchCode": "CHCM 65",
+      "competition": "CEV Challenge Cup",
+      "startUtc": "2026-12-08T17:00:00Z",
+      "teams": [
+        "Volejbal BRNO",
+        "Tectum ACHEL"
+      ],
+      "round": "16th Finals",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchPage.aspx?CID=13389&ID=1951&PID=3556&mID=88276",
+      "reviewedBinding": {
+        "id": "betapilive-volleyball-6b0e30eecdd963bcfc45f79f",
+        "a": "Brno",
+        "b": "Tectum Achel",
+        "aId": "5ab11e6d494765f3ca2364bd",
+        "bId": "5bbe208bb3cf6d8f7f998b93",
+        "provider": "Betapilive",
+        "country": "Europe",
+        "discipline": "teams",
+        "competition": "CEV Challenge Cup",
+        "source": "https://stats.betapilive.com/volleyball/match/brno-tectum-achel-6b0e30eecdd963bcfc45f79f"
+      },
+      "roundSource": "https://www-old.cev.eu/Competition-Area/CompetitionView.aspx?ID=1951",
+      "reviewedDate": "2026-12-09"
+    }
+  ]
+}
