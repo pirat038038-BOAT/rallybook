@@ -60,7 +60,7 @@ def measure(rows,forms,day,now):
         add("date",r.get("date")==day)
         add("time",not conflict and r.get("kickoffConfirmed") is not False and local and local.date().isoformat()==day and r.get("time")==local.strftime("%H:%M"))
         for k in ("country","competition","round","a","b"):
-            add(k,not conflict and text(r.get(k)))
+            add(k,not conflict and not (k=="round" and r.get("roundConflict")) and text(r.get(k)))
         add("gender",not conflict and r.get("gender") in ("men","women","mixed"))
         add("discipline",not conflict and r.get("discipline")=="teams")
         add("status",r.get("status") in ("scheduled","live","completed","postponed","cancelled","abandoned"))
@@ -73,7 +73,7 @@ def measure(rows,forms,day,now):
         if r.get("status")=="completed":
             add("winner",not conflict and type(r.get("winner")) in (int,str) and r.get("winner") in (1,2,"draw") and pair(r.get("score")))
             h=obj(f.get("footballHalves"))
-            valid=not conflict and not r.get("periodScoreConflict") and r.get("provider")=="ESPN" and r.get("kickoffConfirmed") is not False and h.get("id")==r["id"] and h.get("teamIds")==[str(x) for x in team_ids] and h.get("start")==r.get("start") and h.get("basis")=="ESPN explicit period IDs, regulation final" and h.get("periods")==[1,2] and str(h.get("source","")).startswith(("https://site.api.espn.com/","https://www.espn.com/")) and stamp(h.get("checkedAt")) and stamp(h.get("checkedAt"))<=now and isinstance(h.get("scores"),list) and len(h["scores"])==2 and all(isinstance(p,list) and len(p)==2 and all(type(x) is int and 0<=x<=100 for x in p) for p in h["scores"]) and pair(r.get("score")) and pair(h.get("final")) and [sum(p) for p in h["scores"]]==list(map(int,r["score"]))==list(map(int,h["final"]))
+            valid=not conflict and not r.get("periodScoreConflict") and r.get("provider")=="ESPN" and r.get("kickoffConfirmed") is not False and h.get("id")==r["id"] and h.get("teamIds")==[str(x) for x in team_ids] and h.get("start")==r.get("start") and h.get("basis")=="ESPN explicit period IDs, regulation final" and h.get("periods")==[1,2] and str(h.get("source","")).startswith(("https://site.api.espn.com/","https://www.espn.com/")) and stamp(h.get("checkedAt")) and start and start<=stamp(h.get("checkedAt"))<=now and isinstance(h.get("scores"),list) and len(h["scores"])==2 and all(isinstance(p,list) and len(p)==2 and all(type(x) is int and 0<=x<=100 for x in p) for p in h["scores"]) and pair(r.get("score")) and pair(h.get("final")) and [sum(p) for p in h["scores"]]==list(map(int,r["score"]))==list(map(int,h["final"]))
             add("verifiedFirstHalf",valid);add("verifiedSecondHalf",valid)
 
         for i,side in enumerate(("A","B")):
