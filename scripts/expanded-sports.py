@@ -171,6 +171,37 @@ def beta_normalize(game,stage,sport,checked):
  if sport=='badminton' and status=='completed' and (not all(type(v) is int for v in scores) or sorted(scores) not in ([0,2],[1,2]) or isinstance(game.get('winner'),bool)):
   status='unconfirmed';winner=None
  row={'id':'betapilive-'+sport+'-'+game['id'],'date':start.date().isoformat(),'time':start.strftime('%H:%M'),'start':start.isoformat(),'a':a['title'],'b':b['title'],'aId':a['id'],'bId':b['id'],'competition':league,'country':stage.get('tournament',{}).get('country',{}).get('title',''),'countryBasis':'league','gender':gender(league),'discipline':disc,'status':status,'statusDetail':raw,'score':[str(v) if v is not None else None for v in scores],'winner':winner,'periodScores':[[],[]],'prices':[None,None],'source':BETA+'/'+sport+'/match/'+game['slug']+'-'+game['id'],'provider':'Betapilive','checkedAt':checked}
+ if sport=='badminton':
+  # Native explicit category labels only. Do not infer singles from a
+  # participant's display name, or doubles from the word "mixed" alone.
+  words=set(re.findall(r'\b(?:singles|doubles)\b',league,re.I))
+  disciplines={v.casefold() for v in words}
+  codes=set(v.upper() for v in re.findall(r'\b(?:MS|WS|MD|WD|XD)\b',league,re.I))
+  code_map={'MS':('men','singles'),'WS':('women','singles'),'MD':('men','doubles'),'WD':('women','doubles'),'XD':('mixed','doubles')}
+  gender_words=set()
+  for label in re.findall(r'\b(?:men|mens|male|women|womens|female|mixed)\b',league,re.I):
+   gender_words.add({'mens':'men','male':'men','womens':'women','female':'women'}.get(label.casefold(),label.casefold()))
+  for code in codes:
+   g,d=code_map[code];gender_words.add(g);disciplines.add(d)
+  inner=game.get('stage')
+  stage_conflict=isinstance(inner,dict) and bool(inner.get('title')) and inner['title']!=league
+  if len(gender_words)>1 or len(disciplines)>1 or stage_conflict or (gender_words=={'mixed'} and disciplines=={'singles'}):
+   # Keep the fixture but quarantine category evidence.
+   row['gender']='';row['discipline']='';row['categoryBasis']='conflicting_native_stage_category'
+  else:
+   row['gender']=next(iter(gender_words),'')
+   row['discipline']=next(iter(disciplines),'')
+   if row['gender'] or row['discipline']:row['categoryBasis']='explicit_native_stage_category'
+   # Both participants must explicitly agree; only supplement gender for
+   # an independently identified singles event. Never infer a pair's gender.
+   if row['discipline']=='singles':
+    decode=lambda v: {'male':'men','female':'women','m':'men','f':'women','men':'men','women':'women'}.get(v.strip().casefold()) if isinstance(v,str) else None
+    ga,gb=decode(a.get('gender')),decode(b.get('gender'))
+    if ga and gb:
+     if ga!=gb or row['gender'] not in ('',ga):
+      row['gender']='';row['discipline']='';row['categoryBasis']='conflicting_native_participant_gender'
+     elif not row['gender']:
+      row['gender']=ga;row['genderBasis']='both_explicit_native_participant_gender_fields'
  if sport=='volleyball' and not row['gender']:
   explicit=beta_volleyball_native_gender(a,b,league)
   if explicit:
@@ -315,6 +346,13 @@ def beta_fetch(sport,day,deadline=None,previous=None):
   report['advertisedRowShortfall']=max(0,advertised-len(rows)) if type(advertised) is int and advertised>=0 else None
   report['pageCoveragePolicy']='loaded_pages_not_worldwide_fixture_coverage'
   report['followupPageOrder']=order
+ if sport=='badminton':
+  category_counts={}
+  for row in rows.values():
+   key=(row.get('gender'),row.get('discipline'))
+   code={('men','singles'):'MS',('women','singles'):'WS',('men','doubles'):'MD',('women','doubles'):'WD',('mixed','doubles'):'XD'}.get(key,'unknown')
+   category_counts[code]=category_counts.get(code,0)+1
+  report['categoryEvidence']={'categories':category_counts,'participantGenderRecovered':sum(r.get('genderBasis')=='both_explicit_native_participant_gender_fields' for r in rows.values()),'categoryConflicts':sum(str(r.get('categoryBasis','')).startswith('conflicting_') for r in rows.values()),'scope':'accepted_provider_rows_only'}
  if sport=='basketball':report['periodEvidence']=beta_basketball_period_evidence(basketball_observations)
  if sport=='volleyball':report['periodEvidence']=beta_volleyball_period_evidence(volleyball_observations)
  if sport in ('volleyball','basketball'):report['conflictingSourceIds']=len(conflicts)

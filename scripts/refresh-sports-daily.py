@@ -423,6 +423,8 @@ def badminton_category_recovery(rows,now):
  audit={'genderFilled':0,'disciplineFilled':0,'conflictingRows':0,'unverifiedRows':0}
  missing=lambda v:v is None or isinstance(v,str) and v.strip().casefold() in ('','unknown','n/a','-','tbd','tba','none','null','ไม่ระบุ','ไม่มีข้อมูล')
  for row in rows:
+  if str(row.get('categoryBasis','')).startswith('conflicting_native_'):
+   audit['conflictingRows']+=1;continue
   key,gender,discipline=badminton_competition_key(row.get('competition'),with_category=True)
   claims={'gender':gender,'discipline':discipline}
   if not key or not any(claims.values()):continue
