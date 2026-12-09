@@ -152,12 +152,12 @@ offer={'market':'match_winner','sides':[{'price':1.8,'bookmaker':'Example'},{'pr
 for sport in sports:
  for status in ('scheduled','live'):
   fixture={'status':status,'priceInfo':offer}
-  if sport=='volleyball':
+  if sport in ('football','volleyball'):
    kickoff=now+dt.timedelta(hours=2) if status=='scheduled' else now-dt.timedelta(hours=3)
    offer={**offer,'phase':'prematch' if status=='scheduled' else 'live'}
    fixture={'status':status,'start':kickoff.isoformat(),'priceInfo':offer}
   assert winner(fixture,sport,now)==0
-  assert winner({'status':status},sport,now)==2
+  assert winner({'status':status},sport,now)==(0 if sport=='football' else 2)
   assert winner({**fixture,'priceInfo':{**offer,'checkedAt':old_stamp}},sport,now)==1
   assert winner({**fixture,'priceInfo':{**offer,'checkedAt':future_stamp}},sport,now)==2
   assert winner({**fixture,'priceInfo':{**offer,'checkedAt':'2026-11-27T11:55:00'}},sport,now)==2
@@ -176,6 +176,19 @@ for sport in sports:
    assert winner({**fixture,'priceInfo':{**offer,'sides':[{'price':1.8,'bookmaker':placeholder},{'price':2.1,'bookmaker':placeholder}]}},sport,now)==2
  for status in ('completed','cancelled','unknown',''):
   assert winner({'status':status},sport,now)==0
+# Football fallback recovery is stage-bound and not triggered by stale fixture status.
+for status in ('scheduled','live'):
+ kickoff=now+dt.timedelta(hours=1) if status=='scheduled' else now-dt.timedelta(hours=3)
+ row={'id':'f','aId':'a','bId':'b','status':status,'start':kickoff.isoformat()}
+ q={**offer,'phase':'prematch' if status=='scheduled' else 'live','stage':'prematch' if status=='scheduled' else 'inplay','period':'match' if status=='scheduled' else 'match-inplay','checkedAt':fresh_stamp,'rowBinding':{k:row[k] for k in ('id','aId','bId','start')}}
+ assert winner(dict(row,priceInfo=q),'football',now)==0
+ for patch in (dict(phase='live' if status=='scheduled' else 'prematch'),dict(period='half-1'),dict(conflict=True),dict(rowBinding=dict(q['rowBinding'],bId='wrong'))):
+  assert winner(dict(row,priceInfo=dict(q,**patch)),'football',now)==2,patch
+ assert winner(dict(row,priceInfo=dict(q,checkedAt=(kickoff-dt.timedelta(minutes=1)).isoformat())),'football',now)==(2 if status=='live' else 2)
+ assert winner(dict(row,sourceConflicts=True,priceInfo=q),'football',now)==0
+ assert winner(dict(row,start=(now-dt.timedelta(hours=5)).isoformat()),'football',now)==0
+ assert winner(dict(row,kickoffConfirmed=False),'football',now)==0
+print('PASS football fallback rejects incompatible stage, disputed fixtures and overdue status')
 # The fallback must not mark volleyball healthy from an invalid current offer.
 for status in ('scheduled','live'):
  kickoff=now+dt.timedelta(hours=1) if status=='scheduled' else now-dt.timedelta(minutes=30)
