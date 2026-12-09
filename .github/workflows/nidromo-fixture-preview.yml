@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v4
-      - name: Private fixture spelling diagnostic (one request; aggregate only)
+      - name: Private fixture competition overlap diagnostic (one request; aggregate only)
         env:
           NIDROMO_API_KEY: ${{ secrets.NIDROMO_API_KEY }}
         run: python3 scripts/probe-nidromo-fixture-preview.py
