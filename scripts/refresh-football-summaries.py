@@ -153,8 +153,23 @@ def enrich(row,entries):
     out={**m,'provider':'ESPN','eventId':bound['id'].removeprefix('espn-football-'),'teamIds':bound['teamIds'],'start':bound['start'],'homeAwayVerified':True,'checkedAt':m.get('checkedAt') or item['checkedAt']}
     if item.get('lineups'):out.update(lineups=item['lineups'],lineupSource=item.get('lineupSource',item['source']),lineupCheckedAt=item.get('lineupCheckedAt',item['checkedAt']))
     if item.get('teamStats'):out.update(teamStats=item['teamStats'],teamStatsSource=item.get('teamStatsSource',item['source']),teamStatsCheckedAt=item.get('teamStatsCheckedAt',item['checkedAt']))
-    if half_ok and not m.get('regulationHalves'):
+    # A malformed or unproven native period score must not mask a verified
+    # cached summary. Contradictory valid observations must not be published.
+    native=m.get('regulationHalves')
+    native_source=m.get('regulationHalvesSource',m.get('source'))
+    native_at=timestamp(m.get('regulationHalvesCheckedAt',m.get('checkedAt')))
+    kickoff=timestamp(bound['start'])
+    now=dt.datetime.now(dt.timezone.utc).timestamp()
+    native_ok=valid_halves(native,bound['score']) and isinstance(native_source,str) and native_source.startswith(('https://www.espn.com/','https://site.api.espn.com/')) and native_at is not None and kickoff<=native_at<=now
+    cached_at=timestamp(half_checked)
+    half_ok=half_ok and cached_at is not None and kickoff<=cached_at<=now
+    if row.get('periodScoreConflict') or m.get('regulationHalvesConflict') or item.get('regulationHalvesConflict') or (native_ok and half_ok and native!=halves):
+        out['regulationHalvesConflict']=True
+        for k in ('regulationHalves','regulationHalvesSource','regulationHalvesCheckedAt'):out.pop(k,None)
+    elif half_ok and not native_ok:
         out.update(regulationHalves=halves,regulationHalvesSource=half_source,regulationHalvesCheckedAt=half_checked)
+    elif not native_ok:
+        for k in ('regulationHalves','regulationHalvesSource','regulationHalvesCheckedAt'):out.pop(k,None)
     return out
 def retain_sections(old,new):
     # A partial retry cannot erase a previously validated section of the same match.
@@ -165,6 +180,9 @@ def retain_sections(old,new):
             result[section]=old[section]
             result[prefix+'Source']=old.get(prefix+'Source',old['source'])
             result[prefix+'CheckedAt']=old.get(prefix+'CheckedAt',old['checkedAt'])
+    if old.get('regulationHalvesConflict') or new.get('regulationHalvesConflict') or (valid_halves(old.get('regulationHalves'),new['binding']['score']) and valid_halves(new.get('regulationHalves'),new['binding']['score']) and old['regulationHalves']!=new['regulationHalves']):
+        result['regulationHalvesConflict']=True
+        for k in ('regulationHalves','regulationHalvesSource','regulationHalvesCheckedAt'):result.pop(k,None)
     return result
 def refresh():
     parser=runpy.run_path(str(ROOT/'scripts/refresh-sports-daily.py'))['football_match_lineups']
