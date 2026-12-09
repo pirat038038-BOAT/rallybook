@@ -78,7 +78,7 @@ with tempfile.TemporaryDirectory() as temp:
  out=root/'career-high.json'
  out.write_text(json.dumps({'players':{},'explorerPlayers':{url:result},'explorerAttempts':{},'explorerRetryAfter':10**12}))
  main=E['main']
- with patch.dict(main.__globals__,{'D':root,'OUT':out,'MARKET':root/'missing.json.gz','roster':lambda:{url:(p,'men')}}), patch('urllib.request.urlopen',side_effect=AssertionError('Network call during pause')):
+ with patch.dict(main.__globals__,{'D':root,'OUT':out,'MARKET':root/'missing.json.gz','roster':lambda cohorts=None:{url:(p,'men')}}), patch('urllib.request.urlopen',side_effect=AssertionError('Network call during pause')):
   main()
  saved=json.loads(out.read_text())
  assert saved['explorerCoverage']['sourcePaused'] is True
@@ -120,7 +120,7 @@ with tempfile.TemporaryDirectory() as temp:
  root=pathlib.Path(temp);out=root/'career-high.json'
  out.write_text(json.dumps({'players':{},'explorerPlayers':{url:result},'explorerAttempts':{url:__import__('time').time()}}))
  main=E['main']
- with patch.dict(main.__globals__,{'D':root,'OUT':out,'MARKET':root/'missing.json.gz','roster':lambda:{url:(p,'men'),other:({'name':'Other','explorerUrl':other},'women')}}),patch('urllib.request.urlopen',side_effect=urllib.error.HTTPError(url,429,'Rate limited',{'Retry-After':'7200'},None)) as mock:
+ with patch.dict(main.__globals__,{'D':root,'OUT':out,'MARKET':root/'missing.json.gz','roster':lambda cohorts=None:{url:(p,'men'),other:({'name':'Other','explorerUrl':other},'women')}}),patch('urllib.request.urlopen',side_effect=urllib.error.HTTPError(url,429,'Rate limited',{'Retry-After':'7200'},None)) as mock:
   main()
  saved=json.loads(out.read_text())
  assert mock.call_count==1
