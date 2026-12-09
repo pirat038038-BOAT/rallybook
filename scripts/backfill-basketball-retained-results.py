@@ -165,10 +165,13 @@ def run_recent(dist,apply=False,now=None):
     return results
 
 def historical_date(now):
-    """Rotate one additional date through D-3..D-30 using Bangkok hours.
-    Bounded work, no cursor or network; every offset gets a slot in 28 hours."""
+    """One historical slot per hour. Three of four slots cycle D-3..D-30;
+    the fourth cycles D-31..D-90. Use sequential band-local counters so
+    modulo arithmetic does not permanently skip offsets."""
     local=now.astimezone(ZoneInfo('Asia/Bangkok'))
-    offset=3+(local.date().toordinal()*24+local.hour)%28
+    hour=local.date().toordinal()*24+local.hour
+    block,slot=divmod(hour,4)
+    offset=31+block%60 if slot==3 else 3+(block*3+slot)%28
     return (local.date()-dt.timedelta(days=offset)).isoformat()
 
 def run_rolling(dist,apply=False,now=None):
@@ -189,7 +192,7 @@ if __name__=='__main__':
     selection=parser.add_mutually_exclusive_group(required=True)
     selection.add_argument('--date',action='append',help='Explicit YYYY-MM-DD, repeat for more dates')
     selection.add_argument('--recent',action='store_true',help='Today and the two previous Bangkok dates')
-    selection.add_argument('--rolling',action='store_true',help='Recent three dates plus one retained historical date D-3..D-30')
+    selection.add_argument('--rolling',action='store_true',help='Recent three dates plus one retained historical date D-3..D-90')
     parser.add_argument('--apply',action='store_true',help='Write eligible missing canonical fields in a sequential maintenance step')
     args=parser.parse_args()
     if args.rolling:results=run_rolling(ROOT/'dist',args.apply)
