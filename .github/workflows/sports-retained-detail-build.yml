@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'scripts/build-sports-details.py'
+      - 'scripts/badminton-history-retention.py'
       - 'scripts/team-match-form.py'
       - 'scripts/football-published-standings.py'
       - 'scripts/refresh-football-summaries.py'
@@ -22,4 +23,5 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install lxml
+      - run: python scripts/badminton-history-retention.py
       - run: python scripts/check-retained-detail-build.py
