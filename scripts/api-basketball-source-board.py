@@ -91,8 +91,9 @@ def spare_history_date(dist,first,local_now,attempts=None,blocked=None):
     window=windows.get(local_now.hour)
     if not window:return None
     # Reuse only this existing spare slot and its original date window.
-    # Prefer a date with confirmed refresh evidence; otherwise retain rotation.
-    candidates=[]
+    # Prefer independently mapped retries, then missing-source dates with
+    # verified result gaps, then the existing calendar rotation.
+    candidates=[];discovery=[]
     blocked=blocked or ()
     eligible=[]
     for delta in window:
@@ -105,8 +106,17 @@ def spare_history_date(dist,first,local_now,attempts=None,blocked=None):
             # Use max rather than sum: a quarantined fixture can overlap the
             # existing lifecycle/completeness evidence.
             count=max(count,conflict_retry_count(dist,day,local_now))
+            if not count:
+                gaps=missing_snapshot_result_gap_count(dist,day,local_now)
+                if gaps:
+                    valid=attempted if attempted and attempted<=local_now else None
+                    # Prefer never attempted, then oldest attempt to avoid
+                    # starving a smaller gap; gap size breaks ties.
+                    discovery.append((valid is None,-valid.timestamp() if valid else 0,gaps,day))
         if count:candidates.append((count,day))
-    return max(candidates)[1] if candidates else calendar_choice(dist,first,local_now,attempts,eligible)
+    if candidates:return max(candidates)[1]
+    if discovery:return max(discovery)[-1]
+    return calendar_choice(dist,first,local_now,attempts,eligible)
 
 def missing_snapshot_result_gap_count(dist,day,now):
     """A missing source date may deserve a spare discovery request.
