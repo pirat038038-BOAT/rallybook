@@ -68,3 +68,21 @@ with tempfile.TemporaryDirectory() as folder:
  assert E['apply_observed_dates'](candidates,records,folder,dt.date(2026,12,9))==1
  assert 'observedHigh' not in result['records']['singles']
 print('Archived career-high date observations: exact match, earliest retained, partial/future exclusion, conflicting better rank exclusion passed')
+
+# A provider pause must prohibit network requests but not block local recovery.
+from unittest.mock import patch
+with tempfile.TemporaryDirectory() as temp:
+ root=pathlib.Path(temp)
+ folder=root/'daily'/'rankings';folder.mkdir(parents=True)
+ publication('2026-01-05',194)
+ out=root/'career-high.json'
+ out.write_text(json.dumps({'players':{},'explorerPlayers':{url:result},'explorerAttempts':{},'explorerRetryAfter':10**12}))
+ main=E['main']
+ with patch.dict(main.__globals__,{'D':root,'OUT':out,'MARKET':root/'missing.json.gz','roster':lambda:{url:(p,'men')}}), patch('urllib.request.urlopen',side_effect=AssertionError('Network call during pause')):
+  main()
+ saved=json.loads(out.read_text())
+ assert saved['explorerCoverage']['sourcePaused'] is True
+ assert saved['explorerCoverage']['archiveObservedDateFields']==1
+ assert saved['explorerPlayers'][url]['records']['singles']['observedHigh']['date']=='2026-01-05'
+ assert saved['explorerAttempts']=={}
+print('Provider cooldown still permits verified local date enrichment without network calls')
