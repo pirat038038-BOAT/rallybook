@@ -1842,3 +1842,29 @@ print('PASS: newest local cache, corrupted/wrong-ID fallback, tied evidence conf
 print('PASS: compatible older missing-field recovery, individual observation timestamps, idempotence and contradiction guard.')
 
 print('PASS: retained newer partial proof, conflict rejection, identity and observation timestamp guards.')
+
+# Invalid daily archives are never substituted with another date or overwritten.
+with tempfile.TemporaryDirectory() as tmp:
+    folder=pathlib.Path(tmp);path=folder/'2026-12-03.json.gz'
+    read=fields['read_daily_recovery_archive']
+    assert read(path,'2026-12-03')==(None,'missing')
+    path.write_bytes(b'not gzip')
+    assert read(path,'2026-12-03')==(None,'unreadable')
+    assert path.read_bytes()==b'not gzip'
+    sample={'date':'2026-12-03','updatedAt':'2026-12-03T10:00:00+07:00',
+            'matches':[['te-123','08:00','e','a','b','scheduled',None,'',[],None,'singles','Thailand','2026-12-03',[],[],'men',{}]],
+            'events':{},'players':{}}
+    fields['save'](path,sample)
+    assert read(path,'2026-12-03')==(sample,'ready')
+    assert read(path,'2026-12-04')==(None,'invalid_schema_or_date')
+    for change,state in (({'matches':None},'invalid_schema_or_date'),
+                         ({'updatedAt':'invalid'},'invalid_snapshot_timestamp'),
+                         ({'matches':[['te-123']]},'invalid_fixture_shape'),
+                         ({'matches':[sample['matches'][0][:12]+['not-a-date']+sample['matches'][0][13:]]},'invalid_fixture_date')):
+        fields['save'](path,{**sample,**change})
+        original=path.read_bytes()
+        assert read(path,'2026-12-03')==(None,state)
+        assert path.read_bytes()==original
+    fields['save'](path,{**sample,'matches':[]})
+    assert read(path,'2026-12-03')[1]=='ready'
+print('PASS: local archive preflight, missing vs unreadable, exact date, timestamp, fixture structure and byte retention.')
