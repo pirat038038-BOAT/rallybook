@@ -3,7 +3,7 @@
   "date": "2026-12-09",
   "season": "2027",
   "gender": "men",
-  "policy": "Eight match-specific reviewed ordered aliases, official match pages and schedules checked against retained snapshot CI 48231930343. One unbound fixture excluded. Exact missing gender/round recovery only.",
+  "policy": "Eight exact reviewed provider bindings; additional official CEV Cup fixtures are unbound candidates only until retained provider identity is reviewed. No automatic import for unbound candidates.",
   "fixtures": [
     {
       "officialMatchId": "87370",
@@ -228,6 +228,70 @@
       "reviewedDate": "2026-12-09",
       "venueLocalStart": "2026-12-08T19:00:00",
       "venueTimeZone": "Europe/Riga"
+    },
+    {
+      "officialMatchId": "87552",
+      "officialMatchCode": "CCM 25",
+      "competition": "CEV Cup",
+      "startUtc": "2026-12-08T17:30:00Z",
+      "teams": [
+        "Kuutio Homes Pafiakos PAFOS",
+        "Knack ROESELARE"
+      ],
+      "round": "16th Finals",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchPage.aspx?CID=13348&ID=1949&PID=3546&mID=87552",
+      "roundSource": "https://www-old.cev.eu/Competition-Area/CompetitionView.aspx?ID=1949",
+      "reviewedDate": "2026-12-09",
+      "venueLocalStart": "2026-12-08T19:30:00",
+      "venueTimeZone": "Asia/Nicosia"
+    },
+    {
+      "officialMatchId": "87555",
+      "officialMatchCode": "CCM 31",
+      "competition": "CEV Cup",
+      "startUtc": "2026-12-08T17:30:00Z",
+      "teams": [
+        "Levski SOFIA",
+        "Volley SCHÖNENWERD"
+      ],
+      "round": "16th Finals",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchPage.aspx?CID=13348&ID=1949&PID=3546&mID=87555",
+      "roundSource": "https://www-old.cev.eu/Competition-Area/CompetitionView.aspx?ID=1949",
+      "reviewedDate": "2026-12-09",
+      "venueLocalStart": "2026-12-08T19:30:00",
+      "venueTimeZone": "Europe/Sofia"
+    },
+    {
+      "officialMatchId": "87546",
+      "officialMatchCode": "CCM 13",
+      "competition": "CEV Cup",
+      "startUtc": "2026-12-09T16:00:00Z",
+      "teams": [
+        "C.S. Arcada GALATI",
+        "PAOK THESSALONIKI"
+      ],
+      "round": "16th Finals",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchPage.aspx?CID=13348&ID=1949&PID=3546&mID=87546",
+      "roundSource": "https://www-old.cev.eu/Competition-Area/CompetitionView.aspx?ID=1949",
+      "reviewedDate": "2026-12-09",
+      "venueLocalStart": "2026-12-09T18:00:00",
+      "venueTimeZone": "Europe/Bucharest"
+    },
+    {
+      "officialMatchId": "87553",
+      "officialMatchCode": "CCM 27",
+      "competition": "CEV Cup",
+      "startUtc": "2026-12-09T14:00:00Z",
+      "teams": [
+        "Khilasedichi BAKU",
+        "Crvena Zvezda BEOGRAD"
+      ],
+      "round": "16th Finals",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchPage.aspx?CID=13348&ID=1949&PID=3546&mID=87553",
+      "roundSource": "https://www-old.cev.eu/Competition-Area/CompetitionView.aspx?ID=1949",
+      "reviewedDate": "2026-12-09",
+      "venueLocalStart": "2026-12-09T18:00:00",
+      "venueTimeZone": "Asia/Baku"
     }
   ]
 }
