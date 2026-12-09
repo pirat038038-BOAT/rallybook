@@ -88,6 +88,22 @@ with tempfile.TemporaryDirectory() as temp:
  assert saved['playerProfileCoverage']['byRosterSource']['unclassified']['profiles']==1
  assert saved['playerProfileCoverage']['byRosterSource']['careerOnly']['fields']['birthDate']['coveragePct'] is None
 print('Provider cooldown still permits verified local date enrichment without network calls')
+# V92: count exact field transitions without counting new roster entries as recoveries.
+assert saved['profileRefreshAudit']['sourcePaused'] is True
+assert saved['profileRefreshAudit']['comparedProfiles']==1
+assert saved['profileRefreshAudit']['rankLookupSuccesses']==0
+delta=E['profile_gap_changes']({'a':['birthDate','heightCm'],'b':['country'],'removed':['weightKg']},{'a':['weightKg'],'b':['country'],'added':[]})
+assert delta['comparedProfiles']==2 and delta['addedProfiles']==1 and delta['removedProfiles']==1
+assert delta['profilesImproved']==1 and delta['profilesRegressed']==1
+assert delta['fields']['birthDate']['newlyAvailable']==1
+assert delta['fields']['weightKg']['newlyMissing']==1
+assert delta['fields']['country']['missingAfter']==1
+assert delta['fields']['heightCm']['netAvailable']==1
+for field in delta['fields'].values():
+ assert field['missingBefore']-field['missingAfter']==field['netAvailable']
+assert E['profile_gap_changes']({}, {})['comparedProfiles']==0
+print('TENNIS_PROFILE_REFRESH_DELTA_REGRESSION passed',flush=True)
+
 
 # Distinguish verified official first dates from an archive observation and avoid double counting.
 wurl='https://www.tennisexplorer.com/player/sample-woman/'
