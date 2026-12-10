@@ -1,3 +1,4 @@
+import {IDENTITY_BUDGET_CRON,runScheduledBudgetAlerts} from './identity-budget-alert.mjs';
 import {getCachedIdentityInventory} from './identity-inventory-cache.mjs';
 import {runMeteredIdentityBatch,readIdentityOperationUsage} from './identity-operation-usage.mjs';
 import {verifyIdentityBatch} from './identity-integrity-batch.mjs';
@@ -267,5 +268,5 @@ function serveResearchConsole(req,env){
  'X-Frame-Options':'DENY','Permissions-Policy':'camera=(), microphone=(), geolocation=()'
  }});
 }
-export default {fetch(request,env){return serveResearchConsole(request,env)||handleResearchRequest(request,env)},async scheduled(event,env){if(event.cron===IDENTITY_HEALTH_CRON){await runAuditedIdentityHealth(event,env);return}if(event.cron===IDENTITY_INTEGRITY_CRON){await runIdentityWithNotice(event,env,'integrity',{run:(e,v)=>runAuditedIdentityJob(e,v,'integrity',{run:runScheduledIdentityIntegrity}),notify:sendAuditedIdentityNotice});return}if(event.cron===IDENTITY_BACKUP_CRON){await runIdentityWithNotice(event,env,'backup',{run:(e,v)=>runAuditedIdentityJob(e,v,'backup',{run:runScheduledIdentityBackup}),notify:sendAuditedIdentityNotice});return}if(event.cron===INTEGRITY_CRON){await runScheduledIntegrityAudit(event,env,normalizePayload);return}await runBackupWithFailureNotice(event,env,normalizePayload,{run:runAuditedBackup})}};
+export default {fetch(request,env){return serveResearchConsole(request,env)||handleResearchRequest(request,env)},async scheduled(event,env){if(event.cron===IDENTITY_BUDGET_CRON){await runScheduledBudgetAlerts(event,env);return}if(event.cron===IDENTITY_HEALTH_CRON){await runAuditedIdentityHealth(event,env);return}if(event.cron===IDENTITY_INTEGRITY_CRON){await runIdentityWithNotice(event,env,'integrity',{run:(e,v)=>runAuditedIdentityJob(e,v,'integrity',{run:runScheduledIdentityIntegrity}),notify:sendAuditedIdentityNotice});return}if(event.cron===IDENTITY_BACKUP_CRON){await runIdentityWithNotice(event,env,'backup',{run:(e,v)=>runAuditedIdentityJob(e,v,'backup',{run:runScheduledIdentityBackup}),notify:sendAuditedIdentityNotice});return}if(event.cron===INTEGRITY_CRON){await runScheduledIntegrityAudit(event,env,normalizePayload);return}await runBackupWithFailureNotice(event,env,normalizePayload,{run:runAuditedBackup})}};
 
