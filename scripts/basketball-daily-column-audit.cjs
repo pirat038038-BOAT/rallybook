@@ -20,6 +20,9 @@ const QUALITY_TARGETS=[
  ['winnerPrices',90,['ราคา A','ราคา B']],
  ['priceFreshness',90,['ราคา A ตรวจภายใน 1 ชม.','ราคา B ตรวจภายใน 1 ชม.']],
  ['finalScore',100,['สกอร์']],
+ ['quarterScores',95,['Q1','Q2','Q3','Q4']],
+ ['reportedHalfScores',95,['H1','H2']],
+ ['observedOvertimeScores',95,['คะแนน OT (มีช่วงต่อเวลาจากต้นทาง)']],
  ['periodReconciliation',95,['คะแนนรายช่วงตรงกับผลจบ']],
  ['periodFormat',95,['รูปแบบช่วงคะแนนที่ยืนยันแล้ว']],
  ['periodIntegrity',100,['คะแนนรายช่วงไม่มีข้อมูลขัดแย้ง']]
@@ -395,6 +398,11 @@ function selfTest(){
  const otReport=audit({...board,matches:[r,ot,incomplete]},date,now);
  const otCol=otReport.columns.find(f=>f.name==='คะแนน OT (มีช่วงต่อเวลาจากต้นทาง)');
  assert.equal(otCol.eligible,2);assert.equal(otCol.available,1);
+ const qTarget=report.qualitySummary.groups.find(g=>g.group==='quarterScores');
+ assert.equal(qTarget.status,'below_target');assert.equal(qTarget.fields.find(f=>f.name==='Q3').additionalCellsToTarget,1);
+ assert.equal(report.qualitySummary.groups.find(g=>g.group==='reportedHalfScores').status,'met');
+ assert.equal(otReport.qualitySummary.groups.find(g=>g.group==='observedOvertimeScores').additionalCellsToTarget,1);
+ assert.equal(report.qualitySummary.groups.find(g=>g.group==='observedOvertimeScores').status,'not_measured');
  const split=audit({...board,matches:[{...r,country:'US',competition:'League',gender:'men'},{...half,country:'US',competition:'League',gender:'men'},{...unknown,country:'CA',competition:'League',gender:'men'},{...scheduled,country:'US',competition:'League',gender:'women'},{...bad,country:'US',competition:'League',gender:'men'}]},date,now);
  assert.equal(split.leagueGaps.length,4);
  assert.equal(split.leagueGaps.reduce((n,g)=>n+g.rows,0),5);
