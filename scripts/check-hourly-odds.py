@@ -622,6 +622,28 @@ assert bridge_run(qs,{**bridge_fixture(),'start':'2026-11-30T11:00:00Z'})[0]['up
 assert bridge_run(qs,{**bridge_fixture(),'sourceConflicts':True})[0]['updated']==0
 assert bridge_run([bridge_quote(k,market='moneyline',provider='MoviOdds',observationBasis='market_polled_at') for k in ('A','B')],sport='volleyball')[0]['updated']==1
 print('PASS: exact archive-to-daily odds bridge, full 1X2, paired moneyline, freshness and no terminal edits.')
+# Explicit, independently bound retained football sets fill empty cells only.
+def retained_football(**patch):
+ return [bridge_quote(k,**{**{'checkedAt':'2026-11-30T09:00:00Z','stage':'prematch','identityVerified':True},**patch}) for k in ('A','X','B')]
+retained=retained_football()
+stats,retained_row=bridge_run(retained)
+assert stats['updated']==1 and stats['retainedPrematchFilled']==1
+assert stats['completeRecentAfter']==0 and stats['eligibleWithoutRecentPrice']==1
+assert retained_row['priceInfo']['retainedPrematch'] is True
+assert retained_row['priceInfo']['checkedAt']=='2026-11-30T09:00:00+00:00'
+assert retained_row['priceCheck']['status']=='retained_prematch'
+assert bridge_run(retained,retained_row)[0]['updated']==0
+for patch in ({'prices':[2.1,None]},{'priceInfo':{'draw':3.2}},{'priceQuotes':[{'draw':3.2}]},{'status':'live'},{'status':'completed'},{'supplemental':True},{'kickoffConfirmed':False},{'sourceConflicts':True}):
+ assert bridge_run(retained,{**bridge_fixture(),**patch})[0]['updated']==0
+for patch in ({'checkedAt':'2026-11-29T11:59:00Z'},{'stage':None},{'identityVerified':False},{'identityVerified':None}):
+ assert bridge_run(retained_football(**patch))[0]['updated']==0
+for bad in (retained[:2],retained+[bridge_quote('A',checkedAt='2026-11-30T09:00:00Z',stage='prematch',identityVerified=True,price=2.2)],retained+retained_football(sourceMatchId='102')):
+ assert bridge_run(bad)[0]['updated']==0
+stats,latest=bridge_run(qs,retained_row)
+assert stats['completeRecentAfter']==1 and stats['refreshed']==1
+assert not latest['priceInfo'].get('retainedPrematch')
+print('PASS football retained prematch 1X2: blank-only, exact set, original timestamps, unchanged fresh coverage')
+
 # A verified retained pre-match basketball pair may populate blank cells,
 # but the timestamp is unchanged and it does not increase fresh coverage.
 def basketball_pair(**patch):
