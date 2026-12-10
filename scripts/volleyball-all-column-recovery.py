@@ -545,6 +545,8 @@ def recover_domestic_dec10(doc,now):
         if evidence is not None and not isinstance(evidence,dict):continue
         if any(not missing(r.get(k)) and r[k]!=v for k,v in values.items()) or any(missing(r.get(k)) and k in (evidence or {}) for k in values):continue
         proof={'provider':provider,'source':official_source,'corroboration':corroboration,'season':'2026/27','verifiedDate':day,'officialStart':local.astimezone(dt.timezone.utc).isoformat(),'venueTimeZone':zone,'venueLocalStart':local.isoformat(),'identityBasis':'exact_reviewed_domestic_dec10_provider_fixture'}
+        if country=='Bosnia and Herzegovina':
+            proof['corroborationScope']='ordered_teams_and_round_only; kickoff from SportDC individual schedule'
         if code:proof['officialMatchCode']=code
         for k,v in values.items():
             if missing(r.get(k)):
