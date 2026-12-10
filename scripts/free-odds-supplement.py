@@ -1956,7 +1956,7 @@ def football_asian_line(q, team):
  if not -100000<line<100000:return None
  return selection,(-line if selection=='B' else line)
 
-def football_double_chance_identity(m,row,q,record):
+def football_bound_market_identity(m,row,q,record):
  # Call only for a unique canonical link returned by resolve_board.
  # The provider's source team names and kickoff must agree exactly;
  # scoped aliases/reviewed links remain legacy until independently proven.
@@ -1976,12 +1976,12 @@ def football_double_chance_identity(m,row,q,record):
  sid=str(m.get('id') or '')
  if not sid or str(q.get('fixture_id') or '')!=sid or record.get('sourceMatchId')!=sid:return {}
  if q.get('identityVerified') is False or q.get('conflict') or q.get('sourceConflicts') or q.get('sameBookmaker') is False:return {}
- if record.get('market')!='doubleChance' or record.get('observationBasis')!='market_polled_at' or record.get('sourceMarketName')!='double chance':return {}
+ if record.get('observationBasis')!='market_polled_at':return {}
  group_id=q.get('group_id')
  if type(group_id) not in (str,int) or str(group_id).strip().casefold() in ('','0','none','null','undefined'):return {}
  selection_id=q.get('sel_id')
  if type(selection_id) not in (str,int) or not str(selection_id).strip() or str(selection_id).strip().casefold() in ('0','none','null','undefined') or record.get('sourceSelectionId')!=str(selection_id):return {}
- if q.get('period') not in (None,'','match') or any(q.get(k) not in (None,'') for k in ('side','line','handicap')):return {}
+ if q.get('period') not in (None,'','match'):return {}
  t=instant(record.get('checkedAt'))
  if not t or (record.get('a'),record.get('b'))!=(row.get('a'),row.get('b')):return {}
  if record.get('stage')=='prematch':
@@ -1993,6 +1993,29 @@ def football_double_chance_identity(m,row,q,record):
   'sourceIdentityBasis':'unique_exact_league_team_kickoff',
   'sourceReversed':row['_movioddsReversed'],
   'sourceMarketGroupId':str(q['group_id'])}
+
+def football_double_chance_identity(m,row,q,record):
+ if record.get('market')!='doubleChance' or record.get('sourceMarketName')!='double chance' or any(q.get(k) not in (None,'') for k in ('side','line','handicap')):return {}
+ return football_bound_market_identity(m,row,q,record)
+
+def football_asian_identity(m,row,q,record):
+ if record.get('market')!='handicap' or record.get('unit')!='goals' or record.get('sourceMarketName')!='asian handicap':return {}
+ if str(q.get('group_name','')).strip().casefold() not in ('asian handicap','alternative asian handicap'):return {}
+ proof=football_bound_market_identity(m,row,q,record)
+ if not proof:return {}
+ # Reparse the actual source side and line independently of the stored row.
+ def source_team(v):
+  k=textkey(v)
+  if k in ('h','home',textkey(m['home'])):return 'A'
+  if k in ('a','away',textkey(m['away'])):return 'B'
+  return None
+ parsed=football_asian_line(q,source_team)
+ if not parsed:return {}
+ side,line=parsed
+ canonical_side=('B' if side=='A' else 'A') if proof['sourceReversed'] else side
+ canonical_line=-line if proof['sourceReversed'] else line
+ if not -100<=line<=100 or line*4!=round(line*4) or (record.get('selection'),record.get('line'))!=(canonical_side,canonical_line):return {}
+ return {**proof,'sourceHandicapSide':side,'sourceHandicapLine':line if side=='A' else -line}
 
 def market_row(q,m,row,sport,stamp,reasons=None):
  def reject(reason):
@@ -2719,6 +2742,10 @@ def import_board(payload,sport,stamp,dist=D):
      proof=football_double_chance_identity(m,row,q,record)
      if proof:
       record.update(proof);counts['doubleChanceIdentityLegs']+=1
+    elif sport=='football' and record.get('market')=='handicap':
+     proof=football_asian_identity(m,row,q,record)
+     if proof:
+      record.update(proof);counts['asianHandicapIdentityLegs']+=1
     added[rows_by_id[row['id']]].append(record);counts['quotesAccepted']+=1;accepted.append(record)
    else:
     unknown[str(q.get('group_name','unmapped'))[:100]]+=1
