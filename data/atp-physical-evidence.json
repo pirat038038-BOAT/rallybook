@@ -1,0 +1,61 @@
+[
+  {
+    "name": "Taylor Fritz",
+    "explorerUrl": "https://www.tennisexplorer.com/player/fritz-f1aa7/",
+    "birthDate": "1997-10-28",
+    "atpId": "FB98",
+    "source": "https://www.atptour.com/en/players/taylor-harry-fritz/fb98/overview",
+    "reviewedAt": "2026-12-10",
+    "basis": "explicit ATP personal details, retained page excerpt",
+    "fields": {
+      "heightCm": 196,
+      "weightKg": 86,
+      "hand": "right",
+      "country": "US"
+    }
+  },
+  {
+    "name": "Casper Ruud",
+    "explorerUrl": "https://www.tennisexplorer.com/player/ruud-dfb38/",
+    "birthDate": "1998-12-22",
+    "atpId": "RH16",
+    "source": "https://www.atptour.com/en/players/casper-/rh16/overview",
+    "reviewedAt": "2026-12-10",
+    "basis": "explicit ATP personal details, retained page excerpt",
+    "fields": {
+      "heightCm": 183,
+      "weightKg": 81,
+      "hand": "right",
+      "country": "NO"
+    }
+  },
+  {
+    "name": "Andrey Rublev",
+    "explorerUrl": "https://www.tennisexplorer.com/player/rublev/",
+    "birthDate": "1997-10-20",
+    "atpId": "RE44",
+    "source": "https://www.atptour.com/en/players/Andrey-Rublev/RE44/overview",
+    "reviewedAt": "2026-12-10",
+    "basis": "explicit ATP personal details, retained page excerpt",
+    "fields": {
+      "heightCm": 188,
+      "weightKg": 75,
+      "hand": "right"
+    }
+  },
+  {
+    "name": "Alexander Zverev",
+    "explorerUrl": "https://www.tennisexplorer.com/player/zverev-6f768/",
+    "birthDate": "1997-04-20",
+    "atpId": "Z355",
+    "source": "https://www.atptour.com/en/players/alexanderzverev/z355/overview",
+    "reviewedAt": "2026-12-10",
+    "basis": "explicit ATP personal details, retained page excerpt",
+    "fields": {
+      "heightCm": 198,
+      "weightKg": 90,
+      "hand": "right",
+      "country": "DE"
+    }
+  }
+]
