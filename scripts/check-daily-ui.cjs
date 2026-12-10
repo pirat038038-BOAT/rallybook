@@ -912,3 +912,26 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  assert.deepEqual(supplementalOnly,[true]);
  console.log('PASS progressive primary paint, completed overlay, date switch isolation, supplemental-only date');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+(async()=>{
+ const day='2026-12-10',path='daily/dates/'+day+'.json.gz',calls=[];
+ let releaseRegistry,releaseSurface,releaseDay;
+ const data={date:day,matches:[],events:{},players:{}};
+ const slow={...context,TextEncoder,window:{addEventListener(){}},document:{hidden:false,getElementById:id=>id==='section-select'?{value:'history'}:null},fetch:async url=>{
+  calls.push(url);
+  if(url==='daily/index.json')return {ok:true,json:async()=>({dates:{[day]:{matches:1}}})};
+  if(url==='daily/upcoming-registry.json')return new Promise(resolve=>{releaseRegistry=()=>resolve({ok:true,json:async()=>({events:[]})})});
+  if(url==='daily/edition-surfaces.json')return new Promise(resolve=>{releaseSurface=()=>resolve({ok:true,json:async()=>({})})});
+  if(url===path)return new Promise(resolve=>{releaseDay=()=>resolve({ok:true,arrayBuffer:async()=>new TextEncoder().encode(JSON.stringify(data)).buffer})});
+  throw Error('unexpected '+url);
+ }};
+ vm.createContext(slow);vm.runInContext(source,slow);
+ const R=slow.window.dailyTest;
+ const init=R.ensure(day);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert(calls.includes(path),'Date shard must start while registry and surfaces are still pending');
+ releaseDay();releaseRegistry();releaseSurface();await init;
+ const [doc]=await R.fetchDailyInputs(day,true);
+ assert.equal(doc.date,day);assert.equal(calls.filter(x=>x===path).length,1);
+ console.log('PASS initial exact-date prefetch: overlaps metadata and reuses one shard transfer');
+})().catch(e=>{console.error(e);process.exitCode=1});

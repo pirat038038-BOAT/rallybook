@@ -62,11 +62,18 @@ function refreshCareerHigh(now=Date.now()){
  });
  return highRequest;
 }
-function ensure(){if(!ready){
+function ensure(prefetchDate){if(!ready){
+ // Start the exact-date shard once the small verified index arrives, without waiting for metadata.
  // Fixtures and normal A/B ranks never wait on saved player profiles.
- refreshCareerHigh();
- ready=Promise.all([...['upcoming-registry','index'].map(x=>get('daily/'+x+'.json')),get('daily/edition-surfaces.json').catch(()=>({}))]).then(([r,i,surfaces])=>{
+ const indexed=get('daily/index.json').then(i=>{
+  if(typeof prefetchDate==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(prefetchDate)&&i?.dates&&Object.prototype.hasOwnProperty.call(i.dates,prefetchDate)){
+   dailyPrimaryRequest(prefetchDate).catch(()=>{}); // speculative failure can be retried by the normal loader
+  }
+  return i;
+ });
+ ready=Promise.all([get('daily/upcoming-registry.json'),indexed,get('daily/edition-surfaces.json').catch(()=>({}))]).then(([r,i,surfaces])=>{
  editionSurfaces=surfaces;registry=r;index=i;return true}).catch(e=>{ready=null;throw e});
+ refreshCareerHigh();
  }return ready}
 // Large future-player and tournament calendar files are independent of daily fixtures.
 function ensureUpcoming(){
@@ -87,14 +94,18 @@ async function showCalendar(){
   if(value('section-select')==='tournaments')$('calendar-counts').textContent='โหลดปฏิทินไม่สำเร็จ · เปลี่ยนหน้าแล้วกลับมาเพื่อทดลองใหม่';
  }
 }
-function dailyInputRequests(date,hasPrimary){
- // Parallelize supplemental and exact-day reads; neither starts after the other.
- const overlay=Promise.resolve().then(()=>window.RallybookHubCore?.get('moviodds-daily/tennis/'+date+'.json.gz')).catch(()=>null);
- if(hasPrimary&&!cachedDays.has(date)){
+function dailyPrimaryRequest(date){
+ if(!cachedDays.has(date)){
   const request=get('daily/dates/'+date+'.json').catch(e=>{if(cachedDays.get(date)===request)cachedDays.delete(date);throw e});
   cachedDays.set(date,request);
  }
- return {primary:hasPrimary?cachedDays.get(date):Promise.resolve({matches:[]}),overlay};
+ return cachedDays.get(date);
+}
+function dailyInputRequests(date,hasPrimary){
+ // Reuse the in-flight prefetched shard rather than transferring the same file twice.
+ const primary=hasPrimary?dailyPrimaryRequest(date):Promise.resolve({matches:[]});
+ const overlay=Promise.resolve().then(()=>window.RallybookHubCore?.get('moviodds-daily/tennis/'+date+'.json.gz')).catch(()=>null);
+ return {primary,overlay};
 }
 function fetchDailyInputs(date,hasPrimary){const {primary,overlay}=dailyInputRequests(date,hasPrimary);return Promise.all([primary,overlay])}
 function dailySupplementRows(overlay,date){
@@ -1369,7 +1380,7 @@ function renderCalendar(){
  }).join('')+'</tbody></table></div>':'<p class="empty-state">ยังไม่พบรายการตามตัวเลือกในชุดข้อมูล</p>';
 }
 function freshnessLabel(i,now=Date.now()){const stamp=i.lastSuccessAt||i.updatedAt,age=now-Date.parse(stamp||''),today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date(now)),stale=!Number.isFinite(age)||age>7200000||(i.verifiedThrough||i.asOf||'')<today;return 'ข้อมูลที่ดึงได้ '+Object.keys(i.dates||{}).length+' วัน · ตรวจข้อมูลต้นทางสำเร็จล่าสุด '+(stamp?new Date(stamp).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}):'ยังไม่ยืนยัน')+' น. เวลาไทย · ครอบคลุมวันที่ '+(i.verifiedThrough||i.asOf||'ยังไม่ยืนยัน')+(stale?' · ⚠ ข้อมูลเกินรอบอัปเดตหรือยังไม่ครอบคลุมวันนี้ กรุณาดูสถานะอัปเดต':' · ตรวจผลตามหลักฐานต้นทาง')}
-async function init(){if(initialized)return;initialized=true;try{await ensure();const broad=['UTR Series','Grand Slam','ATP Challenger','WTA Challenger','ITF','Junior','College','Team competition','Olympics','Exhibition','Wheelchair'];const tiers=['ATP 250','ATP 500','ATP 1000','ATP Finals','WTA 250','WTA 500','WTA 1000','WTA Finals','WTA 125'];const knownLevels=Object.values(registry.events||{}).map(dailyLevel);addLevelOptions($('daily-level'),[...broad,...tiers,...knownLevels]);addLevelOptions($('calendar-level'),[...broad,...tiers]);$('daily-date').value=new URLSearchParams(location.search).get('day')||TODAY;$('calendar-from').value=TODAY;$('daily-range').textContent=freshnessLabel(index);const query=new URLSearchParams(location.search);$('daily-status').add(new Option('สถานะอื่น ๆ (ถอนตัว / เลื่อน / ยกเลิก)','other'));$('daily-search').value=query.get('daily_q')||'';for(const k of ['gender','level','discipline','status','surface','sort']){const v=query.get('daily_'+k);if(v&&[...$('daily-'+k).options].some(o=>o.value===v))$('daily-'+k).value=v}const dates=Object.keys(index.dates);$('daily-date').min=dates[0];$('daily-date').onchange=renderDaily;for(const key of ['gender','level','discipline','status','surface','sort'])$('daily-'+key).onchange=drawDaily;$('daily-search').oninput=drawDaily;
+async function init(){if(initialized)return;initialized=true;try{await ensure(value('section-select')==='daily'?(new URLSearchParams(location.search).get('day')||TODAY):undefined);const broad=['UTR Series','Grand Slam','ATP Challenger','WTA Challenger','ITF','Junior','College','Team competition','Olympics','Exhibition','Wheelchair'];const tiers=['ATP 250','ATP 500','ATP 1000','ATP Finals','WTA 250','WTA 500','WTA 1000','WTA Finals','WTA 125'];const knownLevels=Object.values(registry.events||{}).map(dailyLevel);addLevelOptions($('daily-level'),[...broad,...tiers,...knownLevels]);addLevelOptions($('calendar-level'),[...broad,...tiers]);$('daily-date').value=new URLSearchParams(location.search).get('day')||TODAY;$('calendar-from').value=TODAY;$('daily-range').textContent=freshnessLabel(index);const query=new URLSearchParams(location.search);$('daily-status').add(new Option('สถานะอื่น ๆ (ถอนตัว / เลื่อน / ยกเลิก)','other'));$('daily-search').value=query.get('daily_q')||'';for(const k of ['gender','level','discipline','status','surface','sort']){const v=query.get('daily_'+k);if(v&&[...$('daily-'+k).options].some(o=>o.value===v))$('daily-'+k).value=v}const dates=Object.keys(index.dates);$('daily-date').min=dates[0];$('daily-date').onchange=renderDaily;for(const key of ['gender','level','discipline','status','surface','sort'])$('daily-'+key).onchange=drawDaily;$('daily-search').oninput=drawDaily;
 
  $('events-all').onclick=()=>{selectedEvents=null;eventOptions();drawDaily()};
  $('events-none').onclick=()=>{selectedEvents=new Set();eventOptions();drawDaily()};for(const key of ['gender','level','from'])$('calendar-'+key).onchange=renderCalendar;$('calendar-search').oninput=renderCalendar;for(const [id,offset] of [['daily-prev',-1],['daily-next',1]])$(id).onclick=()=>{const d=new Date(value('daily-date')+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+offset);$('daily-date').value=d.toISOString().slice(0,10);renderDaily()};$('daily-today').onclick=()=>{$('daily-date').value=TODAY;renderDaily()};if(value('section-select')==='daily')renderDaily();else if(value('section-select')==='tournaments')showCalendar()}catch{initialized=false;$('daily-results').textContent='โหลดข้อมูลรายวันไม่สำเร็จ โปรดโหลดหน้าใหม่'}}
