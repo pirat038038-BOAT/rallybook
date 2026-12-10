@@ -3,14 +3,29 @@
     day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC'
   });
 
+  // Native HTML may still be from an earlier deployment; this optional module must not block fixtures.
+function ensureCareerHighResolver(){
+ if(window.RallybookCareerHigh?.resolve)return Promise.resolve(window.RallybookCareerHigh);
+ if(window.RallybookCareerHighLoading)return window.RallybookCareerHighLoading;
+ const request=new Promise(resolve=>{
+  if(!document.head?.appendChild||!document.createElement){resolve(null);return}
+  const script=document.createElement('script');script.src='/api/data/career-high-resolver.js?v=20261210-v144';
+  let timer,finished=false;
+  const done=()=>{if(finished)return;finished=true;if(timer)window.clearTimeout?.(timer);resolve(window.RallybookCareerHigh?.resolve?window.RallybookCareerHigh:null)};
+  script.onload=done;script.onerror=done;
+  timer=window.setTimeout?.(done,10000);
+  try{document.head.appendChild(script)}catch{done()}
+ }).finally(()=>{if(window.RallybookCareerHighLoading===request)delete window.RallybookCareerHighLoading});
+ window.RallybookCareerHighLoading=request;return request;
+}
   let highData;
   function careerHigh(player,tour,kind,field){
     const cell=document.createElement('span');cell.textContent='กำลังตรวจอันดับสูงสุด…';
     if(!highData)highData=fetch('career-high.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error(r.status);return r.json()}).catch(e=>{highData=null;throw e});
-    highData.then(data=>{
+    Promise.all([highData,ensureCareerHighResolver()]).then(([data,resolver])=>{
       const roster=tour==='women'?players:malePlayers;
       const current=roster.find(p=>p.id===player.id)||player;
-      const r=window.RallybookCareerHigh.resolve({...current,url:current.explorerUrl||player.explorerUrl||current.profileUrl||player.profileUrl||current.url,gender:tour},kind,data);
+      const r=resolver?.resolve({...current,url:current.explorerUrl||player.explorerUrl||current.profileUrl||player.profileUrl||current.url,gender:tour},kind,data);
       cell.textContent='ยังไม่มีข้อมูลยืนยัน';
       if(!r)return;
       if(field==='rank')cell.textContent='#'+r.rank+(r.confirmed?'':' (ดีที่สุดในคลัง)');

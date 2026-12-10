@@ -1,7 +1,7 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const elements={'section-select':{value:'history'},'daily-range':{textContent:''}};
 const mainTournamentTable=html=>{const start=html.indexOf('<table data-level-tournament-table');assert(start>=0);return html.slice(start,html.indexOf('</table>',start)+8)};
-const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={tennisGroupCoverageComparison,tennisGroupCoverageHTML,tennisGroupCoverageControl,providerHistoryDay,providerHistoryLoad,providerHistoryHTML,providerEvidenceModel,providerEvidenceHTML,providerEvidenceFields,levelTournamentPriorYearEnd,levelTournamentYearComparison,levelTournamentYearComparisonHTML,levelTournamentHistoryExportSheets,levelTournamentCourtHistoryDay,levelTournamentHistorySurfaceKey,levelTournamentLevelHistoryDay,levelTournamentCountryHistoryDay,levelTournamentGapDashboard,levelTournamentGapDashboardHTML,levelTournamentPrizeBands,levelTournamentPrizeBandsHTML,levelTournamentQualityRows,levelTournamentQualityHTML,levelTournamentHistoryPeriods,levelTournamentHistoryChart,levelTournamentHistoryEdition,levelTournamentHistoryDates,levelTournamentHistoryDay,levelTournamentHistoryHTML,levelTournamentSurfaceStats,levelTournamentSurfaceStatsHTML,levelTournamentCountryStats,levelTournamentCountryStatsHTML,levelTournamentDashboard,levelTournamentDashboardHTML,levelTournamentCoverage,levelTournamentExportSheets,levelTournamentSelection,levelTournamentDetails,levelTournamentDetailsHTML,renderLevelSummary,verifiedStatus,linkPlayer,age,rank,filterRows,levelMatches,dailyLevel,dailyLevelSummary,tournamentGroups,tournamentListHTML,tournamentSearch,tournamentTotals,tournamentSelection,unpack,refreshDailyAssets,supplementalTennisRow,supplementalTennisCells,table,dailyCareerHigh,buildCareerHighWtaIndex,dailyCareerHighCoverage,dailyCareerHighCoverageHTML,profileRankHTML};window.addEventListener('rallybook:view'");
+const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={tennisGroupCoverageComparison,tennisGroupCoverageHTML,tennisGroupCoverageControl,providerHistoryDay,providerHistoryLoad,providerHistoryHTML,providerEvidenceModel,providerEvidenceHTML,providerEvidenceFields,levelTournamentPriorYearEnd,levelTournamentYearComparison,levelTournamentYearComparisonHTML,levelTournamentHistoryExportSheets,levelTournamentCourtHistoryDay,levelTournamentHistorySurfaceKey,levelTournamentLevelHistoryDay,levelTournamentCountryHistoryDay,levelTournamentGapDashboard,levelTournamentGapDashboardHTML,levelTournamentPrizeBands,levelTournamentPrizeBandsHTML,levelTournamentQualityRows,levelTournamentQualityHTML,levelTournamentHistoryPeriods,levelTournamentHistoryChart,levelTournamentHistoryEdition,levelTournamentHistoryDates,levelTournamentHistoryDay,levelTournamentHistoryHTML,levelTournamentSurfaceStats,levelTournamentSurfaceStatsHTML,levelTournamentCountryStats,levelTournamentCountryStatsHTML,levelTournamentDashboard,levelTournamentDashboardHTML,levelTournamentCoverage,levelTournamentExportSheets,levelTournamentSelection,levelTournamentDetails,levelTournamentDetailsHTML,renderLevelSummary,verifiedStatus,linkPlayer,age,rank,filterRows,levelMatches,dailyLevel,dailyLevelSummary,tournamentGroups,tournamentListHTML,tournamentSearch,tournamentTotals,tournamentSelection,unpack,refreshDailyAssets,supplementalTennisRow,supplementalTennisCells,table,dailyCareerHigh,buildCareerHighWtaIndex,dailyCareerHighCoverage,dailyCareerHighCoverageHTML,ensure,refreshCareerHigh};window.addEventListener('rallybook:view'");
 const context={window:{addEventListener(){}},document:{hidden:false,getElementById:id=>elements[id]},location:{search:''},URLSearchParams,Intl,Date,Response,Blob,TextDecoder,Uint8Array,DecompressionStream,setInterval(){},RallybookPlayerLinks:{resolve:(g,y,id)=>id===42?{id}:null},fetch:async()=>{throw Error('offline')}};
 vm.createContext(context);vm.runInContext(fs.readFileSync('dist/career-high-resolver.js','utf8'),context);vm.runInContext(source,context);
 const api=context.window.dailyTest;
@@ -159,8 +159,8 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  const html=api.table([regular]),rc=cells(html);
  assert.deepEqual(head(html),headers);assert.equal(rc.length,15);
  assert(rc[4].includes('ฮาร์ดคอร์ต')&&rc[4].includes('ในร่ม'));
- assert(rc[5].includes('Alpha Player'));assert(rc[6].includes('ยังไม่พบอันดับในประวัตินักกีฬา')&&!rc[6].includes('#31'));assert(rc[7].includes('Bravo Player'));assert(rc[8].includes('ยังไม่พบอันดับในประวัตินักกีฬา')&&!rc[8].includes('#47'));assert(rc[9].includes('1.80'));assert(rc[10].includes('ยังไม่มีราคายืนยัน'));
- const rev=cells(api.table([regular],2));assert(rev[4].includes('ฮาร์ดคอร์ต'));assert(rev[5].includes('Bravo Player'));assert(rev[6].includes('ยังไม่พบอันดับในประวัตินักกีฬา'));assert(rev[7].includes('Alpha Player'));assert(rev[10].includes('1.80'));
+ assert(rc[5].includes('Alpha Player'));assert(rc[6].includes('#31')&&rc[6].includes('อันดับช่วงแข่งขัน'));assert(rc[7].includes('Bravo Player'));assert(rc[8].includes('#47'));assert(rc[9].includes('1.80'));assert(rc[10].includes('ยังไม่มีราคายืนยัน'));
+ const rev=cells(api.table([regular],2));assert(rev[4].includes('ฮาร์ดคอร์ต'));assert(rev[5].includes('Bravo Player'));assert(rev[6].includes('#47'));assert(rev[7].includes('Alpha Player'));assert(rev[10].includes('1.80'));
  const root=require('path').join(__dirname,'../dist');
  for(const css of ['style.css','hub.css'])assert(fs.readFileSync(require('path').join(root,css),'utf8').includes('.daily-compact-table td:nth-child(6)'));
  assert(fs.readFileSync(require('path').join(root,'mobile-tools.js'),'utf8').includes('?[4,7,9,14]'));
@@ -766,17 +766,20 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
 
 }
 
-{
- const R=context.window.RallybookCareerHigh;
- const player={url:highUrl,name:'Test Player',gender:'women',birthDate:'1998-01-02'};
- const idx=R.buildProfileRanks(null,{tour:'women',rankDate:'2026-12-07',players:[{...player,rank:37}]},{players:{x:{...player,ranking:{rank:21,date:'2026-12-07'}}}});
- assert.equal(R.profileRank(player,'singles',idx).rank,37);
- assert.equal(R.profileRank(player,'doubles',idx).rank,21);
- assert.equal(R.profileRank({...player,name:'Other'},'singles',idx),null);
- assert.equal(R.profileRank({...player,gender:'men'},'singles',idx),null);
- assert.equal(R.profileRank({...player,birthDate:'1999-01-02'},'singles',idx),null);
- assert(api.profileRankHTML(player,'singles','women',idx).includes('#37'));
- assert(api.profileRankHTML(player,'doubles','women',idx).includes('#21'));
- assert(api.profileRankHTML({...player,url:'https://example.com/no-profile'},'singles','women',idx).includes('ยังไม่พบอันดับในประวัตินักกีฬา'));
- console.log('TENNIS_DAILY_PROFILE_RANK_REGRESSION passed');
-}
+// Simulate native HTML without the new resolver and a stalled career-high download.
+(async()=>{
+ const calls=[],corePaths=['daily/upcoming-registry.json','daily/index.json','daily/upcoming.json','daily/tournaments.json','daily/edition-surfaces.json'];
+ const mockFetch=async path=>{calls.push(path);if(path==='career-high.json')return new Promise(()=>{});if(!corePaths.includes(path))throw Error('Unexpected profile download '+path);return {ok:true,json:async()=>({dates:{},events:[]})}};
+ const legacy={...context,window:{addEventListener(){}},document:{hidden:false,getElementById:id=>elements[id]},fetch:mockFetch};
+ vm.createContext(legacy);vm.runInContext(source,legacy);
+ assert.equal(await legacy.window.dailyTest.ensure(),true);
+ assert.equal(legacy.window.dailyTest.dailyCareerHigh(highPlayer,'singles',highData,{}),null);
+ assert.equal(legacy.window.dailyTest.rank({},'2026-12-08',31).includes('#31'),true);
+ assert.deepEqual(calls.sort(),corePaths.slice().sort());
+ const stalled={...context,window:{addEventListener(){},RallybookCareerHigh:context.window.RallybookCareerHigh},fetch:mockFetch};
+ vm.createContext(stalled);vm.runInContext(source,stalled);
+ assert.equal(await stalled.window.dailyTest.ensure(),true);
+ assert(calls.includes('career-high.json'));
+ assert(!calls.some(p=>p.startsWith('singles-data/')||p.startsWith('doubles-data/')));
+ console.log('TENNIS_DAILY_LEGACY_HTML_AND_NONBLOCKING_PROFILE_REGRESSION passed');
+})().catch(e=>{console.error(e);process.exitCode=1});
