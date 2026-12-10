@@ -523,6 +523,29 @@ assert not invalid.get('periodScoreConflict')
 # removing the independently agreed match winner.
 assert merge([{'aKey':'A','status':'completed','periodScores':first['periodScores'],'periodScoreConflict':True}],{'aKey':'A'})['periodScoreConflict']
 print('PASS: conflicting complete game scores persist without invalidating agreeing match totals')
+# Preserve explicit indexed holes; a later complete series may fill
+# null cells, but must agree with every retained non-null cell.
+for partial in ([[None,'21'],['15',None]], [[21,None],[15,17]], [[],[15,None]], [[None,None],[None,None]]):
+ t=dict(completed,periodScores=copy.deepcopy(partial))
+ scope['badminton_field_fill'](t,valid)
+ assert t['periodScores']==valid['periodScores']
+ assert t['fieldEvidence']['periodScores']['checkedAt']==valid['checkedAt']
+ assert t['winner']==completed['winner'] and t['score']==completed['score']
+for partial in ([[None,'20'],['15',None]], [[True,None],[15,17]], [['',None],[15,17]], [[None,None,None],[None,None]], [[-1],[15]]):
+ t=dict(completed,periodScores=copy.deepcopy(partial))
+ scope['badminton_field_fill'](t,valid)
+ assert t['periodScores']==partial
+for patch in (dict(periodScoreConflict=True),dict(statusDetail='retired'),dict(winner=2)):
+ t=dict(completed,periodScores=[[None,'21'],['15',None]],**{k:v for k,v in patch.items() if k!='winner'})
+ if 'winner' in patch:t['winner']=patch['winner']
+ scope['badminton_field_fill'](t,valid)
+ assert t['periodScores']==[[None,'21'],['15',None]]
+t=dict(completed,score=['2','1'],winner=1,periodScores=[[21,None,30],[19,21,None]])
+three=dict(valid,score=['2','1'],winner=1,periodScores=[[21,18,30],[19,21,29]])
+scope['badminton_field_fill'](t,three)
+assert t['periodScores']==three['periodScores'] and t['winner']==1
+print('PASS: exact-index null game score recovery, two/three games, deuce, incompatible cells and existing conflicts')
+
 
 # Rotate the existing D+2 public slot; never add a call or change other jobs.
 node=next(n for n in ast.parse((root/'scripts/refresh-sports-daily.py').read_text()).body if isinstance(n,ast.FunctionDef) and n.name=='badminton_upcoming_jobs')

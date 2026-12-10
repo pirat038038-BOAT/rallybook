@@ -367,7 +367,14 @@ def badminton_field_fill(target,source,now=None):
    if field_proof('periodScores') is not None:
     target['periodScoreConflict']=True
    return
-  if good and not current and isinstance(old,list) and len(old)==2 and all(isinstance(x,list) and len(x)<=len(y) and [str(v) for v in x]==[str(v) for v in y[:len(x)]] for x,y in zip(old,good)):
+  # Explicit null cells retain their game index. Allow them to be
+  # recovered from a complete agreeing series, but never shift a score
+  # into another game or overwrite any conflicting non-null cell.
+  def compatible_cells(part,full):
+   return isinstance(part,list) and len(part)<=len(full) and all(
+    v is None or re.fullmatch(r'[0-9]{1,2}',str(v)) and int(v)==int(full[i])
+    for i,v in enumerate(part))
+  if good and not current and isinstance(old,list) and len(old)==2 and all(compatible_cells(x,y) for x,y in zip(old,good)):
    proof=field_proof('periodScores')
    if proof is not None:
     target['periodScores']=copy.deepcopy(good);save_proof('periodScores',proof)
