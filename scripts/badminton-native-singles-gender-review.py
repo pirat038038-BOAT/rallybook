@@ -17,6 +17,8 @@ def review(board,history,day,now=None,*,window=7,collect=None):
     now=now or dt.datetime.now(BKK)
     current=N['I']['audit'](board,day,now)
     index=collections.defaultdict(list)
+    name_index=collections.defaultdict(list)
+    all_native_ids=collections.defaultdict(list)
     dates=set()
     for old in history:
         d=dt.date.fromisoformat(old['date'])
@@ -25,14 +27,19 @@ def review(board,history,day,now=None,*,window=7,collect=None):
         for row in old['matches']:
             cat=Q['Q']['game_category'](row)
             ident=N['identity'](row,d,now)
-            if cat not in ('MS','WS') or not ident or row.get('categoryBasis') not in NATIVE:continue
+            if not ident:continue
             keys,start,checked=ident
             for p,comp,pid,name in keys:
+                all_native_ids[p,pid].append((name,cat,row['id'],checked))
+                if cat not in ('MS','WS') or row.get('categoryBasis') not in NATIVE:continue
                 index[p,pid].append((name,cat,row['id'],checked,comp))
+                name_index[name].append((p,pid,cat,row['id'],checked))
     outcomes=collections.Counter()
     groups=collections.defaultdict(collections.Counter)
     proposals=collections.Counter()
     coverage=collections.Counter()
+    identity_gaps=collections.Counter()
+    identity_gaps_by_provider=collections.defaultdict(collections.Counter)
     historical_rows=sum(len(old['matches']) for old in history)
     for row in board['matches']:
         if Q['Q']['game_category'](row)!='unknown':continue
@@ -47,6 +54,22 @@ def review(board,history,day,now=None,*,window=7,collect=None):
                 keys,start,checked=ident
                 sides=[[v for v in index.get((p,pid),[]) if v[3]<min(start,checked) and v[2]!=row['id']] for p,comp,pid,name in keys]
                 coverage[str(sum(bool(v) for v in sides))+'_sides_with_prior_native_history']+=1
+                for k,items in zip(keys,sides):
+                    if items:continue
+                    p,comp,pid,name=k
+                    cutoff=min(start,checked)
+                    prior=[v for v in all_native_ids.get((p,pid),[]) if v[3]<cutoff and v[2]!=row['id']]
+                    names=[v for v in name_index.get(name,[]) if v[4]<cutoff and v[3]!=row['id']]
+                    same_provider={v[1] for v in names if v[0]==p and v[1]!=pid}
+                    other_provider={(v[0],v[1]) for v in names if v[0]!=p}
+                    if prior and any(v[0]!=name for v in prior):gap='native_id_label_conflict'
+                    elif prior:gap='native_id_seen_without_explicit_singles_category'
+                    elif same_provider and other_provider:gap='name_only_matches_multiple_provider_scopes'
+                    elif same_provider:gap='same_provider_name_different_id'
+                    elif other_provider:gap='other_provider_name_only'
+                    else:gap='no_prior_id_or_explicit_singles_name'
+                    identity_gaps[gap]+=1
+                    identity_gaps_by_provider[provider][gap]+=1
                 if not all(sides):reason='missing_one_or_both_native_histories'
                 elif any(any(v[0]!=k[3] for v in items) for k,items in zip(keys,sides)):reason='historical_side_name_conflict'
                 else:
@@ -59,12 +82,17 @@ def review(board,history,day,now=None,*,window=7,collect=None):
                         proposals[cat]+=1
                         if collect is not None:collect[row['id']]=cat
         outcomes[reason]+=1;groups[provider][reason]+=1
+    if sum(identity_gaps.values())!=2*coverage['0_sides_with_prior_native_history']+coverage['1_sides_with_prior_native_history']:raise ValueError('side_gap_partition_mismatch')
     unknown=current['fixtureCategories']['unknown']
     if sum(outcomes.values())!=unknown:raise ValueError('denominator_mismatch')
     return dict(status='stored_native_singles_gender_review',date=day.isoformat(),boardAttemptedAt=current['boardAttemptedAt'],
         fixtureRows=current['fixtureRows'],unknownCategoryRows=unknown,retainedDaysInspected=len(dates),
         historyWindowDays=window,retainedHistoryRowsInspected=historical_rows,distinctNativeParticipantKeys=len(index),
         singlesHistorySideCoverage=dict(coverage),
+        missingNativeSideHistoryReasons=dict(identity_gaps),
+        missingNativeSideHistoryOccurrences=sum(identity_gaps.values()),
+        missingNativeSideHistoryByProvider={p:dict(v) for p,v in sorted(identity_gaps_by_provider.items())},
+        nameOnlyMatchesAreNotIdentityBindings=True,
         outcomes=dict(outcomes),providers=[dict(provider=p,outcomes=dict(v)) for p,v in sorted(groups.items())],
         reviewCandidates=outcomes['two_native_singles_histories_agree'],proposedCategories=dict(proposals),
         overlappingExistingHistoryCandidatesUnknown=True,automaticCategoryAssignment=False,
@@ -121,6 +149,17 @@ def self_test():
     assert compare_windows(board,[old,contradictory],day,now)['candidatePartitions']=={'short_candidate_not_retained':1}
     assert compare_windows(board,[old],day,now)['candidatePartitions']=={'same_candidate':1}
     assert 'Test Alpha' not in json.dumps(extra)
+    only_a=review(board,[dict(old,matches=[a])],day,now)
+    assert only_a['missingNativeSideHistoryReasons']=={'no_prior_id_or_explicit_singles_name':1}
+    alias=dict(b,bId='changed-id')
+    assert review(board,[dict(old,matches=[a,alias])],day,now)['missingNativeSideHistoryReasons']=={'same_provider_name_different_id':1}
+    cross=dict(b,provider='Betapilive')
+    assert review(board,[dict(old,matches=[a,cross])],day,now)['missingNativeSideHistoryReasons']=={'other_provider_name_only':1}
+    no_cat=dict(b,gender=None,categoryBasis='')
+    assert review(board,[dict(old,matches=[a,no_cat])],day,now)['missingNativeSideHistoryReasons']=={'native_id_seen_without_explicit_singles_category':1}
+    assert review(board,[dict(old,matches=[a,dict(no_cat,b='Different Name')])],day,now)['missingNativeSideHistoryReasons']=={'native_id_label_conflict':1}
+    assert review(board,[dict(old,matches=[a,alias,cross|{'id':'cross'}])],day,now)['missingNativeSideHistoryReasons']=={'name_only_matches_multiple_provider_scopes':1}
+    assert review(board,[dict(old,matches=[a,alias])],day,now)['reviewCandidates']==0
     print('PASS: exact provider singles participant history, native category, independent matches and conflict guards')
 
 def main():
