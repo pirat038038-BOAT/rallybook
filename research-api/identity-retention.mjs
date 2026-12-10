@@ -1,6 +1,6 @@
 // Read-only identity backup retention plan. Never delete or change R2 objects.
 import {identitySports} from './identity.mjs';
-const PREFIX='research-identity/v1/',MAX_SIZE=2200000,MAX_SCAN=5000,MIN_KEEP=10;
+const PREFIX='research-identity/v1/',MAX_SIZE=2200000,MAX_SCAN=5000,MIN_KEEP=10,PAGE_LIMIT=1000,MAX_LIST_CALLS=20;
 const validDay=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
 export function planIdentityRetention(items,keepDays,now){
  if(![30,60,90,180,365].includes(keepDays)||!Number.isFinite(now)||!Array.isArray(items)||items.length>MAX_SCAN)throw Error('INVALID_IDENTITY_RETENTION_POLICY');
@@ -31,10 +31,12 @@ export function planIdentityRetention(items,keepDays,now){
 }
 export async function previewIdentityRetention(bucket,keepDays=90,now=Date.now()){
  if(![30,60,90,180,365].includes(keepDays)||!Number.isFinite(now))throw Error('INVALID_IDENTITY_RETENTION_POLICY');
- const items=[],seenCursors=new Set();let cursor;
+ const items=[],seenCursors=new Set();let cursor,listCalls=0;
  do{
-  const page=await bucket.list({prefix:PREFIX,limit:100,...(cursor?{cursor}:{})});
-  if(!Array.isArray(page?.objects)||page.objects.length>100||typeof page.truncated!=='boolean')throw Error('IDENTITY_RETENTION_LIST_FAILED');
+  if(listCalls>=MAX_LIST_CALLS)throw Error('IDENTITY_RETENTION_LIST_BUDGET');
+  listCalls++;
+  const page=await bucket.list({prefix:PREFIX,limit:Math.min(PAGE_LIMIT,MAX_SCAN-items.length),...(cursor?{cursor}:{})});
+  if(!Array.isArray(page?.objects)||page.objects.length>Math.min(PAGE_LIMIT,MAX_SCAN-items.length)||typeof page.truncated!=='boolean')throw Error('IDENTITY_RETENTION_LIST_FAILED');
   items.push(...page.objects.map(o=>({key:o?.key,size:o?.size})));
   if(items.length>MAX_SCAN)throw Error('IDENTITY_RETENTION_SCAN_LIMIT');
   if(!page.truncated)break;
@@ -42,5 +44,5 @@ export async function previewIdentityRetention(bucket,keepDays=90,now=Date.now()
   if(typeof page.cursor!=='string'||!page.cursor||seenCursors.has(page.cursor)||!page.objects.length)throw Error('IDENTITY_RETENTION_LIST_FAILED');
   cursor=page.cursor;seenCursors.add(cursor);
  }while(true);
- return planIdentityRetention(items,keepDays,now);
+ return {...planIdentityRetention(items,keepDays,now),listCalls,listCallBudget:MAX_LIST_CALLS,pageLimit:PAGE_LIMIT};
 }
