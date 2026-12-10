@@ -16,7 +16,47 @@ P=runpy.run_path(str(ROOT/'badmintonstatistics-category-recovery-preview.py'))
 Q=P['Q']
 BKK=P['BKK']
 CAP=4_000_000
-CATS={'MS','WS','MD','WD','XD'}
+CATEGORY_FIELDS={'MS':('men','singles'),'WS':('women','singles'),'MD':('men','doubles'),'WD':('women','doubles'),'XD':('mixed','doubles')}
+CATS=set(CATEGORY_FIELDS)
+# Fixed field names only: count presence/shape, never expose raw values or
+# interpret numeric enums, nested IDs, or arbitrary labels as categories.
+MATCH_FIELDS=('type','category','discipline','gender','uniqueTournamentName','league','tournament','leagueSlug','sport','sportSlug')
+TEAM_FIELDS=('gender','type','members','players')
+
+def field_shape(value):
+    if value is None:return 'null'
+    if isinstance(value,str):return 'text' if value.strip() else 'empty_text'
+    if isinstance(value,dict):return 'object'
+    if isinstance(value,list):return 'list'
+    if type(value) in (int,float):return 'number'
+    return 'other'
+
+def native_category(obj,normalized):
+    genders={normalized['gender']} if normalized.get('gender') else set()
+    disciplines={normalized['discipline']} if normalized.get('discipline') else set()
+    direct=0
+    for key,mapping,values in (
+        ('gender',{'men':'men','male':'men','women':'women','female':'women','mixed':'mixed'},genders),
+        ('discipline',{'singles':'singles','doubles':'doubles'},disciplines)):
+        raw=obj.get(key)
+        value=mapping.get(raw.strip().casefold()) if isinstance(raw,str) else None
+        if value:values.add(value);direct+=1
+    raw=obj.get('category')
+    cat=raw.strip().upper() if isinstance(raw,str) else ''
+    if cat in CATEGORY_FIELDS:
+        g,d=CATEGORY_FIELDS[cat];genders.add(g);disciplines.add(d);direct+=1
+    if len(genders)>1 or len(disciplines)>1 or (genders=={'mixed'} and disciplines=={'singles'}):
+        return None,'native_category_conflict',direct
+    # Both participant gender fields can supplement independently explicit
+    # singles discipline, never a doubles or unknown discipline.
+    if disciplines=={'singles'}:
+        decode=lambda v: {'male':'men','female':'women','m':'men','f':'women','men':'men','women':'women'}.get(v.strip().casefold()) if isinstance(v,str) else None
+        ga,gb=[decode(t.get('gender')) for t in obj['teams']]
+        if ga and gb:
+            if ga!=gb or genders and genders!={ga}:return None,'native_category_conflict',direct
+            if not genders:genders.add(ga)
+    cat=next((k for k,(g,d) in CATEGORY_FIELDS.items() if genders=={g} and disciplines=={d}),None)
+    return cat,'explicit_category_candidate' if cat else 'category_incomplete',direct
 
 def stamp(value):
     t=dt.datetime.fromisoformat(value.replace('Z','+00:00'))
@@ -69,8 +109,15 @@ def review(html,row,day,now):
             exact.append(obj)
     if not exact:return dict(status='detail_identity_not_confirmed',exactIdentityObjects=0,categoryCandidate=None)
     outcomes=collections.Counter();categories=set()
+    shapes=collections.defaultdict(collections.Counter)
+    direct_objects=0
     base=P['D']['badminton_competition_key'](row['competition'])
     for obj in exact:
+        for k in MATCH_FIELDS:
+            if k in obj:shapes['match.'+k][field_shape(obj[k])]+=1
+        for team in obj['teams']:
+            for k in TEAM_FIELDS:
+                if k in team:shapes['participant.'+k][field_shape(team[k])]+=1
         title=obj.get('uniqueTournamentName')
         if not isinstance(title,str) or not base or P['D']['badminton_competition_key'](title)!=base:
             outcomes['tournament_label_unconfirmed']+=1;continue
@@ -79,16 +126,20 @@ def review(html,row,day,now):
             outcomes['detail_shape_unconfirmed']+=1;continue
         if str(normalized.get('categoryBasis','')).startswith('conflicting_native_'):
             outcomes['native_category_conflict']+=1;continue
-        cat=Q['Q']['game_category'](normalized)
-        if cat not in CATS:outcomes['category_incomplete']+=1;continue
-        if any(row.get(k) not in (None,'','unknown','n/a','-','tbd','tba','none','null','ไม่ระบุ','ไม่มีข้อมูล',normalized[k]) for k in ('gender','discipline')):
+        cat,reason,direct=native_category(obj,normalized)
+        direct_objects+=int(direct>0)
+        if cat not in CATS:outcomes[reason]+=1;continue
+        expected=dict(zip(('gender','discipline'),CATEGORY_FIELDS[cat]))
+        if any(row.get(k) not in (None,'','unknown','n/a','-','tbd','tba','none','null','ไม่ระบุ','ไม่มีข้อมูล',expected[k]) for k in ('gender','discipline')):
             outcomes['current_category_conflict']+=1;continue
         categories.add(cat);outcomes['explicit_category_candidate']+=1
     # A contradictory or incomplete duplicate cannot silently confirm the
     # category. Source evidence remains a review candidate, not a write.
     candidate=next(iter(categories)) if len(categories)==1 and outcomes['explicit_category_candidate']==len(exact) else None
     return dict(status='detail_category_review_candidate' if candidate else 'detail_category_unconfirmed',
-        exactIdentityObjects=len(exact),outcomes=dict(outcomes),categoryCandidate=candidate)
+        exactIdentityObjects=len(exact),outcomes=dict(outcomes),categoryCandidate=candidate,
+        directNativeCategoryFieldObjects=direct_objects,fieldShapes={k:dict(v) for k,v in sorted(shapes.items())},
+        fieldShapeScope='exact_identity_objects_only_no_raw_values')
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):return None
@@ -118,6 +169,16 @@ def self_test():
     assert review(html(dict(obj,uniqueTournamentName='Synthetic Open 2025, WS')),row,day,now)['categoryCandidate'] is None
     assert review(html(obj,dict(obj,uniqueTournamentName='Synthetic Open 2026, MS')),row,day,now)['categoryCandidate'] is None
     assert review(html(obj,dict(obj,uniqueTournamentName='Synthetic Open 2026')),row,day,now)['categoryCandidate'] is None
+    partial=dict(obj,uniqueTournamentName='Synthetic Open 2026')
+    r=review(html(dict(partial,category='WS')),row,day,now)
+    assert r['categoryCandidate']=='WS' and r['directNativeCategoryFieldObjects']==1
+    assert r['fieldShapes']['match.category']=={'text':1}
+    assert review(html(dict(partial,gender='women',discipline='singles')),row,day,now)['categoryCandidate']=='WS'
+    assert review(html(dict(obj,category='MS')),row,day,now)['categoryCandidate'] is None
+    assert review(html(dict(partial,category=2,gender=1)),row,day,now)['categoryCandidate'] is None
+    assert review(html(dict(partial,category={'code':'WS'})),row,day,now)['categoryCandidate'] is None
+    assert review(html(dict(partial,category='WD')),row,day,now)['categoryCandidate'] is None
+    assert review(html(dict(partial,category='WS',teams=[dict(id='a',name='Test A',gender='male'),dict(id='b',name='Test B',gender='male')])),row,day,now)['categoryCandidate'] is None
     assert not eligible(dict(row,source='https://example.invalid/en/badminton/m-test'),day,now)
     print('PASS: exact native match detail binding, explicit category, conflict and same-origin URL guards')
 
