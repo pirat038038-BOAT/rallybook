@@ -104,22 +104,25 @@ def smoke():
     print('TENNIS_WIKIDATA_LIVE_SMOKE '+json.dumps(report,sort_keys=True),flush=True)
     return report
 
-def select_jobs(candidates,state,now,today,prior=None,identities=None,records=None):
+def select_jobs(candidates,state,now,today,prior=None,identities=None,records=None,validated_prior=False):
     """Prefer unattempted and incomplete biographies; keep fixed per-tour budgets."""
     keys={}
     for u,(p,t) in candidates.items():
         if t in ('men','women') and E['valid_date'](p.get('birthDate'),today) and p['birthDate']>='1900-01-01' and E['name_key'](p.get('name','')):
             keys.setdefault((tuple(E['name_key'](p['name'])),p['birthDate'],t),[]).append(u)
     attempts=state.get('attempts',{});groups={'men':[],'women':[]}
-    supplements=E['wikidata_measurements'](candidates,state)
-    wrapped={u:{'source':u,'name':candidates[u][0]['name'],'fields':v} for u,v in supplements.items()}
-    for u,item in (prior or {}).items():
-        if u not in candidates or not isinstance(item,dict) or item.get('source')!=u or E['name_key'](item.get('name',''))!=E['name_key'](candidates[u][0].get('name','')):continue
-        fields=item.get('fields',{})
-        if not isinstance(fields,dict):continue
-        target=wrapped.setdefault(u,{'source':u,'name':candidates[u][0]['name'],'fields':{}})
-        target['fields']={**fields,**target['fields']}
-    gaps=E['missing_profile_fields'](candidates,wrapped,identities or {},records or {},today)
+    if validated_prior:
+        wrapped=prior or {}
+    else:
+        supplements=E['wikidata_measurements'](candidates,state)
+        wrapped={u:{'source':u,'name':candidates[u][0]['name'],'fields':v} for u,v in supplements.items()}
+        for u,item in (prior or {}).items():
+            if u not in candidates or not isinstance(item,dict) or item.get('source')!=u or E['name_key'](item.get('name',''))!=E['name_key'](candidates[u][0].get('name','')):continue
+            fields=item.get('fields',{})
+            if not isinstance(fields,dict):continue
+            target=wrapped.setdefault(u,{'source':u,'name':candidates[u][0]['name'],'fields':{}})
+            target['fields']={**fields,**target['fields']}
+    gaps=E['missing_profile_fields'](candidates,wrapped,identities or {},records or {},today,validated_supplements=validated_prior)
     for urls in keys.values():
         if len(urls)!=1:continue
         u=urls[0];p,t=candidates[u]
@@ -197,7 +200,7 @@ def main():
     doubles=E['doubles_country_evidence'](candidates,ROOT/'dist/doubles-data/index.json.gz',today)
     atp,_=E['combined_atp_physical'](candidates,data,today)
     prior,_=E['supplement_profile_fields'](candidates,identities,records,legacy,catalog,today,wta,E['wikidata_measurements'](candidates,state),doubles,atp)
-    jobs=select_jobs(candidates,state,now,today,prior,identities,records)
+    jobs=select_jobs(candidates,state,now,today,prior,identities,records,validated_prior=True)
     if not jobs:return
     state['lastAttempt']=now;state['lastStatus']='attempted';E['save'](data)
     try:
