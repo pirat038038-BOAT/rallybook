@@ -843,3 +843,25 @@ with tempfile.TemporaryDirectory() as temp:
 actual_doubles_country=E['doubles_country_evidence'](real_recovered,root/'doubles-data/index.json.gz',today)
 actual_with_doubles,doubles_stats=E['supplement_profile_fields'](real_recovered,actual.get('explorerIdentities',{}),actual.get('explorerPlayers',{}),legacy_profiles,profile_catalog,today,doubles=actual_doubles_country)
 print('TENNIS_DOUBLES_COUNTRY_AUDIT '+json.dumps({'eligibleProfiles':len(actual_doubles_country),'source':doubles_stats['bySource'].get('retained doubles player index',{})},sort_keys=True),flush=True)
+
+# V103: distinguish equivalent country-code aliases from real conflicts.
+alias_url='https://www.tennisexplorer.com/player/alias-country-test/'
+alias_p={'name':'Alias Country Test','birthDate':'1998-01-02'}
+alias_candidates={alias_url:(alias_p,'women')}
+alias_catalog={alias_url:{'name':alias_p['name'],'gender':'women','birthDate':alias_p['birthDate'],'country':'USA'}}
+alias_doubles={alias_url:{'country':{'value':'US','source':'retained doubles player index'}}}
+alias_result,alias_stats=E['supplement_profile_fields'](alias_candidates,{},{},{},alias_catalog,today,doubles=alias_doubles)
+assert alias_result[alias_url]['fields']['country']['value']=='USA'
+assert alias_stats['countryAliasMatches']==1 and alias_stats['conflicts']['country']==0
+assert alias_stats['bySource']['retained doubles player index']['fields']['country']['corroborated']==1
+existing={alias_url:({**alias_p,'country':'US'},'women')}
+alias_result,alias_stats=E['supplement_profile_fields'](existing,{},{},{},alias_catalog,today,doubles=alias_doubles)
+assert not alias_result and alias_stats['countryAliasMatches']==1 and alias_stats['conflicts']['country']==0
+assert alias_stats['bySource']['retained profile catalog']['fields']['country']['alreadyPresent']==1
+wrong={alias_url:{'country':{'value':'FI','source':'retained doubles player index'}}}
+alias_result,alias_stats=E['supplement_profile_fields'](alias_candidates,{},{},{},alias_catalog,today,doubles=wrong)
+assert not alias_result and alias_stats['countryAliasMatches']==0 and alias_stats['conflicts']['country']==1
+assert E['country_comparison_key']('ZZZ',{})=='ZZZ'
+assert E['country_comparison_key']('USA',{'usa':'bad'})=='USA'
+print('TENNIS_COUNTRY_ALIAS_REGRESSION passed',flush=True)
+print('TENNIS_COUNTRY_ALIAS_AUDIT '+json.dumps({'equivalentAliasProfiles':doubles_stats['countryAliasMatches'],'countryConflicts':doubles_stats['conflicts']['country'],'source':doubles_stats['bySource'].get('retained doubles player index',{})},sort_keys=True),flush=True)
