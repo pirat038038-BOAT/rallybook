@@ -90,7 +90,7 @@ def main():
  raw=(D/'players.js').read_text()
  ps=[]
  for var in ('players','players25'):
-  found=re.search(r'const '+var+r'=(.*?);\\n',raw)
+  found=re.search(r'const '+var+r'=(.*?);\n',raw)
   if found:ps.extend(json.loads(found[1]))
  for d in json.loads(gzip.decompress((D/'doubles-data/index.json.gz').read_bytes()))['players'].values():
   ranking=d.get('ranking') or {};rid=ranking.get('officialId')
