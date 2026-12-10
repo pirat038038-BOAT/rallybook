@@ -136,6 +136,25 @@ class Standings(unittest.TestCase):
    self.assertEqual({p:p.read_bytes() for p in d.rglob('*.json.gz')},before)
    # Duplicate IDs do not increase missing-cell priority.
    self.assertEqual(S['choose'](d,games+[game(6,14)],T+dt.timedelta(hours=6)),P)
+ def test_scope_gap_weights_and_global_duplicate_ids(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp);q={'league':'14','season':'2026-2027'}
+   a=row();b=copy.deepcopy(a);b['team']={'id':138,'name':'Other'}
+   # Scope 12 lacks ranks; scope 14 lacks coherent season records.
+   a['position']=None;b['position']=None
+   S['store'](d,P,[[a,b]],T)
+   c=row();e=copy.deepcopy(c);e['team']={'id':138,'name':'Other'}
+   for v in (c,e):v['league']['id']=14;v['games']={}
+   S['store'](d,q,[[c,e]],T)
+   def game(i,lid):
+    return {'id':i,'league':{'id':lid,'season':'2026-2027'},'teams':{'home':{'id':137,'name':'Example'},'away':{'id':138,'name':'Other'}}}
+   games=[game(1,12),game(2,12),game(3,14)]
+   later=T+dt.timedelta(hours=6)
+   self.assertEqual(S['choose'](d,games,later),q)
+   self.assertEqual(S['choose'](d,games+[game(3,12)],later),P)
+   self.assertEqual(S['choose'](d,games+[{'id':3}],later),P)
+   self.assertIsNone(S['choose'](d,[game(3,12),game(3,14)],later))
+   self.assertIsNone(S['choose'](d,games,T+dt.timedelta(hours=5)))
  def test_partial_retention(self):
   a=row();b=copy.deepcopy(a);b['team']={'id':138,'name':'Other'};b['position']=2
   games=[{'league':{'id':12,'season':'2026-2027'}}]
