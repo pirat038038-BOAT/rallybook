@@ -1503,3 +1503,22 @@ for stamp,status in (((clock-dt.timedelta(hours=2)).isoformat(),'ok'),('bad','ok
 assert fallback(work,day,clock,None,{})[0]==work
 assert not fallback([j for j in work if j!=today_job],day,clock,blocked,{})[1]['active']
 print('PASS: existing badminton board priority, tomorrow freshness and unchanged request inventory')
+# Beta-only fallback must require exact, recent deferral evidence.
+beta_key='Betapilive|'+day.isoformat()+'|board'
+beta=dict(provider='Betapilive',date=day.isoformat(),scope='board',status='deferred',
+          attemptedAt=(clock-dt.timedelta(minutes=30)).isoformat(),
+          lastUsableAt=(clock-dt.timedelta(hours=3)).isoformat(),lastUsableStatus='ok')
+ordered,audit=fallback(work,day,clock,None,{beta_key:beta})
+assert audit['active'] and audit['reason']=='recent_beta_failure_or_deferral_with_stale_board'
+assert ordered[7:10]==[independent[-1],today_job,tomorrow_job]
+assert sorted(map(str,ordered))==sorted(map(str,work))
+assert [j for j in ordered if j[1]!='badminton']==[j for j in work if j[1]!='badminton']
+for patch in (dict(lastUsableAt=clock.isoformat()),dict(attemptedAt='bad'),
+              dict(attemptedAt=(clock-dt.timedelta(hours=4)).isoformat()),
+              dict(attemptedAt=(clock+dt.timedelta(hours=1)).isoformat()),
+              dict(date=next_day.isoformat()),dict(scope='exact_fixture_detail'),dict(status='ok')):
+ assert not fallback(work,day,clock,None,{beta_key:dict(beta,**patch)})[1]['active']
+assert fallback(work,day,clock,None,{beta_key:dict(beta,status='failed')})[1]['active']
+assert fallback(work,day,clock,blocked,{beta_key:beta})[1]['reason']=='aiscore_access_denied'
+print('PASS: stale Beta fallback preserves all original jobs, AiScore priority and other sports')
+
