@@ -1007,3 +1007,21 @@ with patch('urllib.request.urlopen',return_value=response):
  assert 'heightCm' not in state['records'][atp_u]['fields']
  assert state['records'][atp_u]['source']==atp_url
 print('TENNIS_ATP_PROBE_AND_OMISSION_REGRESSION passed',flush=True)
+
+# V111: identity-only ATP evidence must not require or invent rank data.
+with tempfile.TemporaryDirectory() as temp:
+ af=pathlib.Path(temp)/'identity.json';u='https://www.tennisexplorer.com/player/identity-catalog-test/'
+ p={'name':'Identity Catalog Test','birthDate':'1998-01-02','id':456}
+ row={'explorerUrl':u,'name':p['name'],'birthDate':p['birthDate'],'atpId':'AB12','source':'https://www.atptour.com/en/players/test/ab12/overview','reviewedAt':'2026-12-10','basis':'reviewed ATP profile identity'}
+ af.write_text(json.dumps([row]))
+ got,audit=E['recover_atp_catalog_ids']({u:(p,'men')},af,dt.date(2026,12,10))
+ assert got[u][0]['atpId']=='AB12' and got[u][0]['id']==456 and 'rank' not in got[u][0] and audit['addedIds']==1
+ assert 'atpId' not in p
+ for bad in ({**row,'birthDate':'1999-01-02'},{**row,'source':'https://other.example/en/players/test/ab12/overview'},{**row,'source':'https://www.atptour.com/en/players/test/zz99/overview'},{**row,'reviewedAt':'2026-12-11'}):
+  af.write_text(json.dumps([bad]))
+  assert E['recover_atp_catalog_ids']({u:(p,'men')},af,dt.date(2026,12,10))[1]['addedIds']==0
+ af.write_text(json.dumps([row]))
+ assert E['recover_atp_catalog_ids']({u:(p,'women')},af,dt.date(2026,12,10))[1]['addedIds']==0
+ assert E['recover_atp_catalog_ids']({u:(p,'men'),'https://www.tennisexplorer.com/player/other/':({'atpId':'ab12'},'men')},af,dt.date(2026,12,10))[1]['ambiguousProfiles']==1
+ assert E['recover_atp_catalog_ids']({u:({**p,'atpId':'ZZ99'},'men')},af,dt.date(2026,12,10))[1]['ambiguousProfiles']==1
+print('TENNIS_ATP_IDENTITY_CATALOG_REGRESSION passed',flush=True)
