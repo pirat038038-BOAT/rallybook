@@ -1,3 +1,4 @@
+import {runMeteredIdentityBatch,readIdentityOperationUsage} from './identity-operation-usage.mjs';
 import {verifyIdentityBatch} from './identity-integrity-batch.mjs';
 import {reviewIdentityRetentionIntegrity} from './identity-retention-check.mjs';
 import {previewIdentityRetention} from './identity-retention.mjs';
@@ -68,6 +69,7 @@ async function readBoundedBody(req){
 const reply=(status,data,extra={})=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...extra}});
 async function handleResearchRequest(req,env,readBody=readBoundedBody){
  const path=new URL(req.url).pathname;
+ const identityOperationUsagePath=path==='/api/research/identity-backups/operation-usage';
  const identityIntegrityBatchPath=path==='/api/research/identity-backups/integrity-batch';
  const identityRetentionCheckPath=path==='/api/research/identity-backups/retention-check';
  const identityRetentionPath=path==='/api/research/identity-backups/retention';
@@ -81,20 +83,33 @@ async function handleResearchRequest(req,env,readBody=readBoundedBody){
  const historyPath=path==='/api/research/workspace/history',historyMatch=path.match(/^\/api\/research\/workspace\/history\/([1-9]\d{0,14})$/);
  const backupMatch=path.match(/^\/api\/research\/backups\/(\d{4}-\d{2}-\d{2})(?:\/([1-9]\d{0,14}))?$/);
  const backupReview=path==='/api/research/backups/review',backupRuns=path==='/api/research/backups/runs',backupRetention=path==='/api/research/backups/retention',backupIntegrity=path==='/api/research/backups/integrity',integrityRuns=path==='/api/research/backups/integrity-runs';
- if(path!=='/api/research/workspace'&&!identityMatch&&!identityBackupMatch&&!identityIntegrityPath&&!identityJobRunsPath&&!identityNoticeRunsPath&&!identityHealthPath&&!identityHealthRunsPath&&!identityRetentionPath&&!identityRetentionCheckPath&&!identityIntegrityBatchPath&&!historyPath&&!historyMatch&&!backupMatch&&!backupReview&&!backupRuns&&!backupRetention&&!backupIntegrity&&!integrityRuns)return reply(404,{error:'NOT_FOUND'});
+ if(path!=='/api/research/workspace'&&!identityMatch&&!identityBackupMatch&&!identityIntegrityPath&&!identityJobRunsPath&&!identityNoticeRunsPath&&!identityHealthPath&&!identityHealthRunsPath&&!identityRetentionPath&&!identityRetentionCheckPath&&!identityIntegrityBatchPath&&!identityOperationUsagePath&&!historyPath&&!historyMatch&&!backupMatch&&!backupReview&&!backupRuns&&!backupRetention&&!backupIntegrity&&!integrityRuns)return reply(404,{error:'NOT_FOUND'});
  if(env.RESEARCH_API_ENABLED!=='1')return reply(404,{error:'NOT_FOUND'});
  if(new URL(req.url).protocol!=='https:')return reply(403,{error:'HTTPS_REQUIRED'});
  const authHeader=req.headers.get('Authorization');
  // Optional dedicated read-only monitor credential. Never grant access to other routes.
  const monitorAuthorized=identityHealthPath&&req.method==='GET'&&env.RESEARCH_IDENTITY_MONITOR_TOKEN!==env.RESEARCH_API_TOKEN&&authorized(authHeader,env.RESEARCH_IDENTITY_MONITOR_TOKEN);
  if(!authorized(authHeader,env.RESEARCH_API_TOKEN)&&!monitorAuthorized)return reply(401,{error:'UNAUTHORIZED'},{'WWW-Authenticate':'Bearer'});
+ if(identityOperationUsagePath){
+  if(env.RESEARCH_IDENTITY_ENABLED!=='1'||env.RESEARCH_IDENTITY_BACKUP_ENABLED!=='1'||env.RESEARCH_IDENTITY_OPERATION_USAGE_ENABLED!=='1')return reply(404,{error:'NOT_FOUND'});
+  if(req.method!=='GET')return reply(405,{error:'METHOD_NOT_ALLOWED'},{Allow:'GET'});
+  const days=new URL(req.url).searchParams.get('days')??'30';
+  if(!['7','30','90'].includes(days))return reply(400,{error:'INVALID_OPERATION_USAGE_SCOPE'});
+  if(!env.RESEARCH_DB)return reply(503,{error:'OPERATION_USAGE_STORAGE_REQUIRED'});
+  try{return reply(200,await readIdentityOperationUsage(env.RESEARCH_DB,Number(days)))}catch{return reply(503,{error:'OPERATION_USAGE_READ_FAILED'})}
+ }
  if(identityIntegrityBatchPath){
   if(env.RESEARCH_IDENTITY_ENABLED!=='1'||env.RESEARCH_IDENTITY_BACKUP_ENABLED!=='1')return reply(404,{error:'NOT_FOUND'});
   if(req.method!=='GET')return reply(405,{error:'METHOD_NOT_ALLOWED'},{Allow:'GET'});
   const params=new URL(req.url).searchParams,sport=params.get('sport'),days=params.get('keepDays')??'90',offset=params.get('offset')??'0',inventoryId=params.get('inventoryId');
   if(!['football','tennis','basketball','volleyball','badminton'].includes(sport)||!['30','60','90','180','365'].includes(days)||!/^(0|[1-9][0-9]{0,3})$/.test(offset)||Number(offset)>5000||Number(offset)%10!==0||(offset==='0'?inventoryId!==null:!inventoryId||!/^[a-f0-9]{64}$/.test(inventoryId)))return reply(400,{error:'INVALID_INTEGRITY_BATCH_SCOPE'});
   if(!env.RESEARCH_IDENTITY_BACKUP_BUCKET)return reply(503,{error:'IDENTITY_BACKUP_BINDINGS_REQUIRED'});
-  try{return reply(200,await verifyIdentityBatch(env.RESEARCH_IDENTITY_BACKUP_BUCKET,sport,Number(days),Number(offset),inventoryId))}catch(e){
+  if(env.RESEARCH_IDENTITY_OPERATION_USAGE_ENABLED==='1'&&!env.RESEARCH_DB)return reply(503,{error:'OPERATION_USAGE_STORAGE_REQUIRED'});
+  try{
+   const run=bucket=>verifyIdentityBatch(bucket,sport,Number(days),Number(offset),inventoryId);
+   const result=env.RESEARCH_IDENTITY_OPERATION_USAGE_ENABLED==='1'?await runMeteredIdentityBatch(env.RESEARCH_IDENTITY_BACKUP_BUCKET,env.RESEARCH_DB,sport,run):{...await run(env.RESEARCH_IDENTITY_BACKUP_BUCKET),usageHistory:'DISABLED'};
+   return reply(200,result);
+  }catch(e){
    if(e?.message==='INVENTORY_CHANGED')return reply(409,{error:'INVENTORY_CHANGED'});
    if(e?.message==='INVALID_INTEGRITY_BATCH_SCOPE')return reply(400,{error:'INVALID_INTEGRITY_BATCH_SCOPE'});
    return reply(503,{error:['IDENTITY_RETENTION_SCAN_LIMIT','IDENTITY_RETENTION_LIST_BUDGET'].includes(e?.message)?e.message:'INTEGRITY_BATCH_FAILED'});
