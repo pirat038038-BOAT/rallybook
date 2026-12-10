@@ -582,6 +582,7 @@ def report(dates,now):
                                'reviewedCevDuplicates':audit.get('reviewedCevDuplicates',{}),
                                'reviewedFinalCandidates':audit.get('reviewedFinalCandidates',{'count':0,'fixtures':[]}),
                                'overdueStatusReview':audit.get('overdueStatusReview',{'count':0,'fixtures':[]}),
+                               'effectiveResultView':audit.get('effectiveResultView',{}),
                                'recoveredFields':entry['recovered'],'formStatus':entry['formStatus'],'archiveStatus':entry['archiveStatus']}
     return result
 

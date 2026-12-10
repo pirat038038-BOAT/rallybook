@@ -48,6 +48,18 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(candidate["targetMatchId"],old["id"])
         self.assertEqual(candidate["resultSource"],final["source"])
         self.assertEqual(rows,before)
+        view=mod["effective_result_view"]({"matches":rows},now)
+        self.assertEqual((view["sourceRows"],view["analysisRows"]),(2,1))
+        self.assertEqual(view["matches"][0]["id"],final["id"])
+        self.assertEqual(view["matches"][0]["analysisAliasReview"]["matchId"],old["id"])
+        self.assertEqual(view["resolvedAliases"][0]["retainedMatchId"],final["id"])
+        view["matches"][0]["score"][0]=99
+        self.assertEqual(rows,before)
+        for patch in (dict(aId="wrong"),dict(status="live"),dict(score=[0,0]),dict(checkedAt="2026-12-10T04:00:00Z")):
+            self.assertEqual(mod["effective_result_view"]({"matches":[final,dict(old,**patch)]},now)["analysisRows"],2)
+        self.assertEqual(mod["effective_result_view"]({"matches":[final,old,old]},now)["analysisRows"],0)
+        self.assertEqual(raw["effectiveResultView"]["analysisRows"],1)
+        self.assertNotIn("matches",raw["effectiveResultView"])
         for patch in (dict(aId="bad"),dict(source="https://example.org"),dict(checkedAt="2026-12-09T16:00:00Z"),dict(checkedAt="2026-12-11T00:00:00Z"),dict(winner=2),dict(periodScores=[[25,25,25,25],[22,21,25,19]]),dict(score=[3,0])):
             self.assertEqual(audit({"matches":[dict(final,**patch),old]},{},now)["reviewedFinalCandidates"]["count"],0,patch)
         for patch in (dict(b="Wrong"),dict(score=[0,0]),dict(winner=1),dict(status="live"),dict(checkedAt="2026-12-10T04:00:00Z")):
