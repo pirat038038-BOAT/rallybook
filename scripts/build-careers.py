@@ -133,6 +133,46 @@ def recover_event_country(events,codes):
   report['byLevel'][level]=report['byLevel'].get(level,0)+1
  return report
 
+def recover_calendar_dates(events,calendar):
+ """Recover explicit calendar dates by exact event URL; never use last played match as end date."""
+ report={'eligibleEvents':0,'recoveredEvents':0,'fields':{'startDate':0,'endDate':0},'conflictingEvents':0}
+ def valid(v):
+  if not isinstance(v,str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}',v):return False
+  try:datetime.date.fromisoformat(v);return True
+  except ValueError:return False
+ observations={}
+ for row in calendar:
+  if not isinstance(row,dict) or row.get('status')!='calendar' or row.get('origin')=='entry_snapshot':continue
+  u=canon(row.get('url'))
+  if u not in events or not re.fullmatch(r'https://www\.tennisexplorer\.com/[^/]+/\d{4}/(?:atp-men|wta-women)/',u):continue
+  start,end=row.get('startDate'),row.get('endDate')
+  if not valid(start) or start[:4]!=u.split('/')[-3]:continue
+  if row.get('dateBasis') not in ('calendar','official_calendar'):continue
+  if end not in (None,'') and (not valid(end) or end<start):continue
+  values={'startDate':start}
+  if valid(end) and row.get('endDateBasis')=='official_calendar':values['endDate']=end
+  if 'endDate' in values and not str(row.get('metadataSource','')).startswith('https://api.wtatennis.com/tennis/tournaments?'):values.pop('endDate')
+  observations.setdefault(u,[]).append(values)
+ for u,rows in observations.items():
+  e=events[u]
+  if canon(e.get('url'))!=u:continue
+  report['eligibleEvents']+=1
+  combined={k:{r[k] for r in rows if k in r} for k in ('startDate','endDate')}
+  if any(len(v)>1 for v in combined.values()):report['conflictingEvents']+=1;continue
+  values={k:next(iter(v)) for k,v in combined.items() if v}
+  if any(e.get(k) not in (None,'',v) for k,v in values.items()):report['conflictingEvents']+=1;continue
+  start=e.get('startDate') or values.get('startDate');end=e.get('endDate') or values.get('endDate')
+  if end not in (None,'') and (not valid(end) or not valid(start) or end<start):report['conflictingEvents']+=1;continue
+  changed=False
+  for k,v in values.items():
+   if e.get(k) in (None,''):
+    e[k]=v;changed=True;report['fields'][k]+=1
+    e.setdefault('recoveredMetadataFields',{})[k]={'source':u,'basis':'exact retained calendar event'}
+    if k=='endDate':e['endDateBasis']='official_calendar'
+    elif k=='startDate':e['dateBasis']='calendar'
+  report['recoveredEvents']+=int(changed)
+ return report
+
 def build():
  people={};events={};seen_records={};groups=collections.defaultdict(dict);match_events={};match_days={};match_people={};cross=collections.defaultdict(list);cal=json.loads((D/'daily/tournaments.json').read_text())
  for e in cal['events']:
@@ -228,9 +268,10 @@ def build():
  except (OSError,ValueError):codes={}
  country_normalization=normalize_event_country(events,codes if isinstance(codes,dict) else {})
  country_recovery=recover_event_country(events,codes if isinstance(codes,dict) else {})
+ calendar_recovery=recover_calendar_dates(events,cal['events'])
  retention=retain_event_metadata(events,previous)
- metadata={ident(u):{k:v for k,v in e.items() if k in ['title','url','country','host','hostName','level','prize','currency','surface','venue','startDate','endDate','dateBasis','metadataSource','scope','retainedMetadataFields','recoveredMetadataFields']} for u,e in events.items()}
+ metadata={ident(u):{k:v for k,v in e.items() if k in ['title','url','country','host','hostName','level','prize','currency','surface','venue','startDate','endDate','dateBasis','endDateBasis','metadataSource','scope','retainedMetadataFields','recoveredMetadataFields']} for u,e in events.items()}
  for p in people.values():p['years']=sorted(p['years'],reverse=True)
- save(OUT/'index.json.gz',{'builtAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),'sourceUpdatedAt':json.loads((D/'daily/index.json').read_text()).get('updatedAt'),'players':people,'events':metadata,'eventMetadataCoverage':event_metadata_coverage(events),'eventMetadataRetention':retention,'eventCountryRecovery':country_recovery,'eventCountryNormalization':country_normalization,'years':sorted({year for _,year in groups},reverse=True),'participations':n,'coverage':{y:[min(g['first'] for (pid,year),v in groups.items() if year==y for g in v.values()),max(g['last'] for (pid,year),v in groups.items() if year==y for g in v.values())] for y in {year for _,year in groups}}})
+ save(OUT/'index.json.gz',{'builtAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),'sourceUpdatedAt':json.loads((D/'daily/index.json').read_text()).get('updatedAt'),'players':people,'events':metadata,'eventMetadataCoverage':event_metadata_coverage(events),'eventMetadataRetention':retention,'eventCountryRecovery':country_recovery,'eventCountryNormalization':country_normalization,'eventCalendarRecovery':calendar_recovery,'years':sorted({year for _,year in groups},reverse=True),'participations':n,'coverage':{y:[min(g['first'] for (pid,year),v in groups.items() if year==y for g in v.values()),max(g['last'] for (pid,year),v in groups.items() if year==y for g in v.values())] for y in {year for _,year in groups}}})
  print(json.dumps({'players':len(people),'participations':n,'shards':len(shards)}),flush=True)
 if __name__=='__main__':build()
