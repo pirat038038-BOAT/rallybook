@@ -246,5 +246,11 @@ jobs:
               bindings=mod['CEV_DEC10_CHALLENGE']
               expected=[r for r in before['matches'] if r['id'].removeprefix('betapilive-volleyball-') in bindings and not r.get('gender') and not r.get('round') and r.get('status') in ('scheduled','live','completed') and not r.get('sourceConflicts')]
               assert all(r['id'] in changed for r in expected),{'expected':[r['id'] for r in expected],'changed':changed}
-              print('VOLLEYBALL_CEV_CHALLENGE_DEC10_PREVIEW '+json.dumps({'matches':len(before['matches']),'recovered':counts,'changedRows':changed}))
+              conflicts=mod['CEV_DEC10_CHALLENGE_TIME_CONFLICTS']
+              quarantined=[]
+              for old,new in zip(before['matches'],after['matches']):
+                  if old['id'] in conflicts:
+                      assert old==new
+                      quarantined.append({'id':old['id'],**conflicts[old['id']]})
+              print('VOLLEYBALL_CEV_CHALLENGE_DEC10_PREVIEW '+json.dumps({'matches':len(before['matches']),'recovered':counts,'changedRows':changed,'quarantined':quarantined}))
           PY
