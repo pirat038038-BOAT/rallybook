@@ -51,11 +51,11 @@ export async function runScheduledBudgetAlerts(event,env,{read=readIdentityOpera
  if(!Number.isFinite(now)||!Number.isFinite(scheduled)||scheduled>now||now-scheduled>3600000||new Date(now).toISOString().slice(0,10)!==new Date(scheduled).toISOString().slice(0,10))return {status:'STALE_SLOT'};
  if(!env.RESEARCH_DB)throw Error('BUDGET_ALERT_STORAGE_REQUIRED');
  const policy=readBudgetAlertPolicy(env),report=await read(env.RESEARCH_DB,90,now),notices=buildBudgetNotices(report,policy,new Date(scheduled).toISOString());
- let accepted=0,failed=0;
+ let accepted=0,failed=0,skipped=0;
  for(const notice of notices){
-  try{const result=await send(notice,env);if(result?.status!=='ACCEPTED')throw Error('BUDGET_ALERT_DELIVERY_FAILED');accepted++}
+  try{const result=await send(notice,env);if(result?.status==='SKIPPED_CLAIM')skipped++;else if(result?.status==='ACCEPTED')accepted++;else throw Error('BUDGET_ALERT_DELIVERY_FAILED')}
   catch{failed++;log('RESEARCH_BUDGET_ALERT_DELIVERY_FAILED')}
  }
  if(failed)throw Error('BUDGET_ALERT_DELIVERY_FAILED');
- return {status:notices.length?'ACCEPTED':'NO_WARNING_RECORDED',accepted,failed};
+ return {status:accepted?'ACCEPTED':skipped?'SKIPPED_CLAIMS':'NO_WARNING_RECORDED',accepted,failed,skipped};
 }
