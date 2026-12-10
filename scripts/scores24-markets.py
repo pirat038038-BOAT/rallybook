@@ -49,6 +49,34 @@ def badminton_named_pair(markets):
   if len(ids)>1:continue
   pairs.append(selected)
  return pairs[0] if len(pairs)==1 else None
+def football_named_triplet(markets):
+ # Only explicit pre-match, full-match 1X2 selections from one named
+ # bookmaker. Preserve source stage; do not derive it from fixture status.
+ if not isinstance(markets,list):return None
+ groups=defaultdict(lambda:defaultdict(list))
+ for m in markets:
+  if not isinstance(m,dict) or m.get('name') not in ('w1','x','w2'):continue
+  b=m.get('bookmaker')
+  if not isinstance(b,dict):continue
+  key=BADMINTON_QUALITY['bookmaker_key'](b.get('name'))
+  if not key or key in ('undefined','none','null','tbd'):continue
+  if m not in groups[key][m['name']]:groups[key][m['name']].append(m)
+ complete=[]
+ for key,group in groups.items():
+  if set(group)!= {'w1','x','w2'} or any(len(v)!=1 for v in group.values()):continue
+  selected={k:v[0] for k,v in group.items()}
+  values=list(selected.values())
+  issue,live=badminton_selection_issue(values)
+  if issue or live:continue
+  if any(m.get('bookmakerStatus')=='not_disclosed' or type(m.get('value')) not in (int,float) or not 1<m['value']<100000 or m.get('period')!='match' or m.get('unit')!='winner' or m.get('line') not in (None,'') for m in values):continue
+  # Explicit source phase and observation semantics must agree on all legs.
+  if any(m.get('stage')!='prematch' or m.get('phase') not in ('source_display','current','prematch') or m.get('observationBasis')!='market_polled_at' for m in values):continue
+  ids=[m['bookmaker'].get('id') for m in values]
+  if any(type(v) not in (str,int) or not str(v).strip() for v in ids) or len({str(v) for v in ids})!=1:continue
+  complete.append(selected)
+ # Prefer no candidate to selecting between multiple complete groups.
+ return complete[0] if len(complete)==1 else None
+
 def quote(raw,sport,ctx,checked):
  slug=ctx['source'].rstrip('/').split('/m-',1)[-1]
  if raw.get('sport_slug')!=SLUG[sport] or raw.get('slug')!=slug or str(raw.get('id'))!=ctx.get('providerMatchId'):raise ValueError('Public quote event/sport/slug identity mismatch')
@@ -56,6 +84,8 @@ def quote(raw,sport,ctx,checked):
  if len(original or [])!=2 or len(set(original))!=2 or sorted(original)!=sorted(ordered or []):raise ValueError('Unconfirmed price A/B orientation')
  markets={};sides=[]
  inputs=raw.get('markets',[])
+ football_triplet=football_named_triplet(inputs) if sport=='football' else None
+ if football_triplet:inputs=list(football_triplet.values())
  if sport=='badminton' and isinstance(inputs,list):
   # Keep the ordinary single-pair path, including unattributed quotes.
   # Only resolve duplicates when exactly one named group is complete.
@@ -94,6 +124,9 @@ def quote(raw,sport,ctx,checked):
  drawbook=markets.get('x',{}).get('bookmaker');drawname=drawbook.get('name') if isinstance(drawbook,dict) else None
  out={'sides':sides,'draw':draw,'drawBookmaker':drawname.strip() if draw and isinstance(drawname,str) and drawname.strip() else None,'market':'match_winner','phase':'source_display','sameBookmaker':same,'bookmakerStatus':'confirmed'if known else 'not_disclosed','provider':'Scores24','source':ctx['source'],'checkedAt':checked,'identityVerified':True,'sourceMatchId':str(raw['id']),'teamIds':list(ordered),'sourceTeamIds':list(original)}
  if sport=='badminton' and live:out.update(phase='live',stage='live',inPlay=True)
+ if football_triplet:
+  out.update(stage='prematch',period='match',observationBasis='market_polled_at',sameBookmaker=True,bookmakerStatus='confirmed',verifiedFootballTriplet=True)
+
  return out
 
 def market_priority(entries,today,state):
