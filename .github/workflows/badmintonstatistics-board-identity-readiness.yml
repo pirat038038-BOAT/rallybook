@@ -7,6 +7,7 @@ on:
       - 'scripts/badmintonstatistics-category-history-review.py'
       - 'scripts/badminton-category-side-evidence.py'
       - 'scripts/badminton-category-evidence-reconcile.py'
+      - 'scripts/badminton-category-confirmation-preview.py'
       - 'scripts/refresh-sports-daily.py'
       - 'scripts/badminton-category-transition.py'
       - 'scripts/badminton-daily-column-check.py'
@@ -28,6 +29,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 scripts/badmintonstatistics-board-identity-readiness.py --self-test
       - run: python3 scripts/badminton-category-transition.py
+      - run: python3 scripts/badminton-category-confirmation-preview.py --self-test
       - run: python3 scripts/badminton-daily-column-check.py --self-test
       - name: Resolve one Bangkok board date
         env:
