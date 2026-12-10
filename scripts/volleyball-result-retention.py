@@ -234,6 +234,7 @@ def reviewed_gender_proof(row,prior,proof,checked):
         "reviewed_exact_italian_superlega_competition_scope",
         "reviewed_exact_polish_mens_league_scope",
         "reviewed_exact_german_mens_league_scope",
+        "reviewed_exact_russian_mens_superliga_scope",
         "reviewed_exact_india_prime_mens_league_scope",
         "reviewed_exact_pvl_postponed_gender_only"):return False
     if any(row.get(k)!=prior.get(k) for k in ("provider","source","date","country","countryBasis","discipline")):return False
