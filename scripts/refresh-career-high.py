@@ -52,17 +52,51 @@ def retain_physical(record,previous,player):
   if type(v) in (int,float) and (100<=v<=250 if k=='heightCm' else 25<=v<=200):
    physical[k]=v;count+=1
  return count
+def select_profile_jobs(players,old,now,limit=24):
+ """Deduplicate official IDs and URLs; preserve oldest-first fairness and daily success cooldown."""
+ ids={};urls={}
+ for p in players:
+  if not isinstance(p,dict):continue
+  pid=str(p.get('id',''));url=p.get('explorerUrl');name=name_key(p.get('name',''))
+  if not re.fullmatch(r'[1-9][0-9]*',pid) or not isinstance(url,str) or not re.fullmatch(r'https://www\.tennisexplorer\.com/player/[a-z0-9-]+/',url) or not name:continue
+  ids.setdefault(pid,[]).append(p);urls.setdefault(url,set()).add(pid)
+ jobs=[];ambiguous=0
+ for pid,rows in ids.items():
+  identities={(r['explorerUrl'],tuple(name_key(r['name']))) for r in rows}
+  births={r.get('birthDate') for r in rows if r.get('birthDate')}
+  if len(identities)!=1 or len(births)>1 or len(urls[rows[0]['explorerUrl']])!=1:
+   ambiguous+=1;continue
+  p=dict(rows[0]);p['id']=int(pid)
+  if births:p['birthDate']=next(iter(births))
+  r=old.get('players',{}).get('women:'+pid,{})
+  if not isinstance(r,dict):r={}
+  if str(r.get('checkedAt','')).startswith(now[:10]):continue
+  jobs.append(p)
+ def priority(p):
+  pid=str(p['id']);r=old.get('players',{}).get('women:'+pid,{})
+  physical=r.get('physical',{}) if isinstance(r,dict) else {}
+  if not isinstance(physical,dict):physical={}
+  gaps=sum(not (type(physical.get(k)) in (int,float) and lo<=physical[k]<=hi) for k,lo,hi in [('heightCm',100,250),('weightKg',25,200)])
+  rank=p.get('rank');rank=rank if type(rank) is int and rank>0 else 99999
+  return (old.get('attempts',{}).get(pid,'') or '',-gaps,rank,pid)
+ jobs.sort(key=priority)
+ return jobs[:limit],{'eligible':len(jobs),'ambiguousIds':ambiguous,'selected':min(limit,len(jobs))}
+
 def main():
  old=json.loads(OUT.read_text()) if OUT.exists() else {'players':{},'attempts':{}}
  if old.get('retryAfter',0)>time.time():print('WTA Retry-After active; retaining verified career highs');return
  stopped=threading.Event()
  start=time.monotonic();now=datetime.datetime.now(datetime.timezone.utc).isoformat()
- ps=json.loads(re.search(r'const players=(.*?);\n',(D/'players.js').read_text())[1]);
+ raw=(D/'players.js').read_text()
+ ps=[]
+ for var in ('players','players25'):
+  found=re.search(r'const '+var+r'=(.*?);\n',raw)
+  if found:ps.extend(json.loads(found[1]))
  for d in json.loads(gzip.decompress((D/'doubles-data/index.json.gz').read_bytes()))['players'].values():
-  rid=d.get('ranking',{}).get('officialId')
-  if d.get('gender')=='women' and rid and not any(p['id']==rid for p in ps):ps.append({'id':rid,'name':d['name'],'explorerUrl':d['url'],'birthDate':d.get('birthDate'),'rank':d.get('ranking',{}).get('rank',9999)})
- ps=[p for p in ps if not old.get('players',{}).get('women:'+str(p['id']),{}).get('checkedAt','').startswith(now[:10])]
- ps.sort(key=lambda p:(0 if p['id'] in [319280,330375] else 1,old.get('attempts',{}).get(str(p['id']),''),p.get('rank') or 99999));jobs=ps[:24];success=0;errors=[];retained_physical=0
+  ranking=d.get('ranking') or {};rid=ranking.get('officialId')
+  if d.get('gender')=='women' and rid and ranking.get('provider')=='WTA Official' and ranking.get('source')=='https://www.wtatennis.com/rankings/doubles':
+   ps.append({'id':rid,'name':d['name'],'explorerUrl':d['url'],'birthDate':d.get('birthDate'),'rank':ranking.get('rank',9999)})
+ jobs,queue_audit=select_profile_jobs(ps,old,now);success=0;errors=[];retained_physical=0
  def fetch(p):
   if stopped.is_set() or time.monotonic()-start>90:return p,None,'deferred budget'
   url='https://www.wtatennis.com/players/'+str(p['id'])+'/name/stats'
@@ -84,6 +118,6 @@ def main():
     retained_physical+=retain_physical(r,old['players'].get(key),p)
     old['players'][key]=r;success+=1
    else:errors.append({'id':p['id'],'error':e})
- old.update(attemptedAt=now,errors=errors,wtaPhysicalRetention={'checkedAt':now,'fieldsCarriedForward':retained_physical,'scope':'same WTA ID, name, full birth date and Explorer URL; omitted or explicitly blank fields only'});OUT.write_text(json.dumps(old,ensure_ascii=False,separators=(',',':')))
+ old.update(attemptedAt=now,errors=errors,wtaProfileQueue=queue_audit,wtaPhysicalRetention={'checkedAt':now,'fieldsCarriedForward':retained_physical,'scope':'same WTA ID, name, full birth date and Explorer URL; omitted or explicitly blank fields only'});OUT.write_text(json.dumps(old,ensure_ascii=False,separators=(',',':')))
  print(json.dumps({'success':success,'retained':len(old['players']),'errors':len(errors)}),flush=True)
 if __name__=='__main__':main()
