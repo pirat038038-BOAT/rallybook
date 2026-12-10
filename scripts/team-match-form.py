@@ -463,6 +463,7 @@ def build(sport, matches, daily_rows, keys, save, football_tables=None, basketba
         if usable(match):
             finals_by_date[match['date']].append(match)
     history_windows=runpy.run_path(str(ROOT/'scripts/football-history-windows.py'))['Archive'](matches) if sport=='football' else None
+    history_goals=runpy.run_path(str(ROOT/'scripts/football-v10105-history-goals.py'))['Goals'](matches,history_windows) if history_windows is not None else None
     verified = 0
     history_by_id={}
     if sport=='football':
@@ -479,6 +480,8 @@ def build(sport, matches, daily_rows, keys, save, football_tables=None, basketba
             if history_windows is not None and not row.get('sourceConflicts') and row.get('kickoffConfirmed') is not False:
                 windows=history_windows.project(pair,date)
                 if windows is not None:records[row['id']]['footballHistoryWindows']=windows
+                goals=history_goals.project(row,records[row['id']],date)
+                if goals is not None:records[row['id']]['footballHistoryGoals']=goals
             if sport=='football':
                 halves=football_daily_halves(row,history_by_id.get(row['id']),now)
                 if halves:records[row['id']]['footballHalves']=halves
