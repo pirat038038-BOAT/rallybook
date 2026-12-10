@@ -125,6 +125,13 @@ def archive_queue_candidates(players,old,today,explorer=None):
   added+=1
  return combined,{'archiveRecoveredIds':audit['addedIds'],'archiveAmbiguousProfiles':audit['ambiguousProfiles'],'additionalCandidates':added,'blockedUrls':len(blocked)}
 
+def queue_outcome_audit(queue,success,errors,deferred,physical_only,retained_ranks,now):
+ """Keep selected, attempted, successful, failed and deferred counts distinct."""
+ selected=queue['selected']
+ attempted=success+len(errors)
+ if selected!=attempted+deferred:raise ValueError('WTA queue accounting mismatch')
+ return {**queue,'checkedAt':now,'attempted':attempted,'accepted':success,'failed':len(errors),'deferred':deferred,'physicalOnlyResponses':physical_only,'rankFieldsCarriedForward':retained_ranks,'acceptancePct':round(100*success/attempted,2) if attempted else None}
+
 def main():
  old=json.loads(OUT.read_text()) if OUT.exists() else {'players':{},'attempts':{}}
  if old.get('retryAfter',0)>time.time():print('WTA Retry-After active; retaining verified career highs');return
@@ -140,7 +147,7 @@ def main():
   if d.get('gender')=='women' and rid and ranking.get('provider')=='WTA Official' and ranking.get('source')=='https://www.wtatennis.com/rankings/doubles':
    ps.append({'id':rid,'name':d['name'],'explorerUrl':d['url'],'birthDate':d.get('birthDate'),'rank':ranking.get('rank',9999)})
  ps,archive_audit=archive_queue_candidates(ps,old,datetime.datetime.now(datetime.timezone.utc).date())
- jobs,queue_audit=select_profile_jobs(ps,old,now);queue_audit.update(archive_audit);success=0;errors=[];retained_physical=0;physical_only=0;retained_ranks=0
+ jobs,queue_audit=select_profile_jobs(ps,old,now);queue_audit.update(archive_audit);success=0;errors=[];retained_physical=0;physical_only=0;retained_ranks=0;deferred=0
  def fetch(p):
   if stopped.is_set() or time.monotonic()-start>90:return p,None,'deferred budget'
   url='https://www.wtatennis.com/players/'+str(p['id'])+'/name/stats'
@@ -156,7 +163,7 @@ def main():
   except Exception as e:return p,None,str(e)
  with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
   for p,r,e in pool.map(fetch,jobs):
-   if e=='deferred budget':continue
+   if e=='deferred budget':deferred+=1;continue
    old.setdefault('attempts',{})[str(p['id'])]=now
    if r:
     key='women:'+str(p['id'])
@@ -165,7 +172,7 @@ def main():
     retained_ranks+=retain_missing_ranks(r,old['players'].get(key),p)
     old['players'][key]=r;success+=1
    else:errors.append({'id':p['id'],'error':e})
- queue_audit.update(physicalOnlyResponses=physical_only,rankFieldsCarriedForward=retained_ranks)
+ queue_audit=queue_outcome_audit(queue_audit,success,errors,deferred,physical_only,retained_ranks,now)
  old.update(attemptedAt=now,errors=errors,wtaProfileQueue=queue_audit,wtaPhysicalRetention={'checkedAt':now,'fieldsCarriedForward':retained_physical,'scope':'same WTA ID, name, full birth date and Explorer URL; omitted or explicitly blank fields only'});OUT.write_text(json.dumps(old,ensure_ascii=False,separators=(',',':')))
  print(json.dumps({'success':success,'retained':len(old['players']),'errors':len(errors)}),flush=True)
 if __name__=='__main__':main()
