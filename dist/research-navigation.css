@@ -25,3 +25,15 @@ main:has(.research-launch){max-width:1440px}
 @media(max-width:650px){.research-sport-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.research-menu-grid{grid-template-columns:1fr}.research-sport{padding:10px;min-height:80px}.research-sport strong{font-size:16px}.research-shortcuts a{flex:1 1 auto}}
 
 .research-panel-links{display:flex;gap:14px;flex-wrap:wrap;margin:-4px 0 12px;font-size:13px}.research-panel-links a{color:#17644c;text-decoration:underline;text-underline-offset:3px}
+
+.research-finder{margin:18px 0;padding:16px;background:#f7faf8;border:1px solid #d3e0d8;border-radius:10px}.research-finder h3{margin-top:0;color:#174a39}
+.research-finder-controls{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px;align-items:end}
+.research-favorite-filter{grid-column:1/-1;flex-direction:row;align-items:center;font-size:14px}
+.research-favorite-filter input{width:20px;min-height:20px;accent-color:#17644c}
+.research-find-results{max-height:300px;overflow:auto;overscroll-behavior:contain;background:white;border:1px solid #d3e0d8;border-radius:8px}
+.research-find-row{display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid #e3ebe6}
+.research-find-row>div{flex:1;min-width:0}.research-find-row a{font-weight:650;overflow-wrap:anywhere}.research-find-row small{display:block;color:#536e60;font-size:12px}
+.research-finder button.research-fav-button{width:44px;flex:0 0 44px;background:white;color:#795200;border-color:#d6c6a7;font-size:21px;padding:4px}
+.research-finder button[aria-pressed=true]{background:#fff3d5}.research-finder button.research-small-button{width:auto;background:white;color:#174a39}
+.research-finder button:focus-visible{outline:3px solid #2563eb;outline-offset:2px}.research-find-results>p{padding:10px}
+@media(max-width:650px){.research-finder-controls{grid-template-columns:1fr}.research-finder{padding:12px}}
