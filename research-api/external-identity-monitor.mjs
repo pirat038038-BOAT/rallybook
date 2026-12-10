@@ -2,6 +2,7 @@
 // Node.js 22+. No dependency on D1 or Cloudflare bindings.
 import {pathToFileURL} from 'node:url';
 import {runExternalHealthNotice} from './external-health-alert.mjs';
+import {runExternalHistorySave} from './external-health-history.mjs';
 const kinds=['backup','integrity'],times={backup:'20:30',integrity:'21:00'};
 const states=['VERIFIED','NO_MAPPING','REVIEW_REQUIRED','FAILED','AWAITING_COMPLETION','NO_COMPLETION_RECORDED','DISABLED'];
 const validTime=s=>typeof s==='string'&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString()===s;
@@ -53,18 +54,22 @@ export async function runExternalMonitor(env,{fetcher=fetch,clock=Date.now,timeo
  if(!response.ok)return {status:'CHECK_FAILED',errorCode:'MONITOR_HTTP_FAILURE',httpStatus:response.status};
  try{return evaluateHealth(await read(response),clock(),config)}catch(e){return {status:'CHECK_FAILED',errorCode:e.message==='MONITOR_RESPONSE_TOO_LARGE'?e.message:'MONITOR_INVALID_OR_STALE_REPORT'}}
 }
-export async function runMonitorAndAlert(env,{monitor=runExternalMonitor,notify=runExternalHealthNotice}={}){
+export async function runMonitorAndAlert(env,{monitor=runExternalMonitor,notify=runExternalHealthNotice,saveHistory=runExternalHistorySave,clock=Date.now}={}){
+ const started=clock();
  let result;
  try{result=await monitor(env)}catch{result={status:'CHECK_FAILED',errorCode:'MONITOR_UNEXPECTED_FAILURE'}}
  let notice;
  try{notice=await notify(result,env)}catch{notice={status:'FAILED',errorCode:'ALERT_DELIVERY_FAILED'}}
- // Preserve the monitor outcome and exit code even if notification fails.
- return {result,notice,exitCode:result.status==='CHECK_FAILED'?2:result.status==='REVIEW_REQUIRED'?1:0};
+ let history;
+ try{history=await saveHistory(env,result,notice,started,clock())}catch{history={status:'FAILED',errorCode:'HISTORY_WRITE_FAILED'}}
+ // Preserve existing check/review exit codes; flag lost history on otherwise normal checks.
+ const exitCode=result.status==='CHECK_FAILED'?2:result.status==='REVIEW_REQUIRED'?1:history.status==='FAILED'?2:0;
+ return {result,notice,history,exitCode};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{
-  const {result,notice,exitCode}=await runMonitorAndAlert(process.env);
-  console.log(JSON.stringify({result,notice}));
+  const {result,notice,history,exitCode}=await runMonitorAndAlert(process.env);
+  console.log(JSON.stringify({result,notice,history}));
   process.exitCode=exitCode;
  }catch{console.error('MONITOR_UNEXPECTED_FAILURE');process.exitCode=2}
 }
