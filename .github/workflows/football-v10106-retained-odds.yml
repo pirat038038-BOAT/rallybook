@@ -1,0 +1,45 @@
+name: Football V10.10.6 retained odds
+on:
+  pull_request:
+    paths:
+      - 'scripts/bridge-daily-odds.py'
+      - 'scripts/check-hourly-odds.py'
+      - 'dist/sports-daily.js'
+      - '.github/workflows/football-v10106-retained-odds.yml'
+permissions:
+  contents: read
+jobs:
+  retained-odds:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install --disable-pip-version-check lxml
+      - run: python -m py_compile scripts/bridge-daily-odds.py
+      - run: python scripts/check-hourly-odds.py
+      - run: node --check dist/sports-daily.js
+      - run: |
+          python - <<'PY'
+          import datetime as dt, json, pathlib, runpy
+          from zoneinfo import ZoneInfo
+          B=runpy.run_path('scripts/bridge-daily-odds.py')
+          now=dt.datetime.now(dt.timezone.utc)
+          day=now.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()
+          root=pathlib.Path('dist')
+          reports=[]
+          for offset in range(3):
+              d=(dt.date.fromisoformat(day)+dt.timedelta(days=offset)).isoformat()
+              board=B['read'](root/'sports-daily/football'/(d+'.json.gz'))
+              archive=B['read'](root/'odds-history/football'/(d+'.json.gz'))
+              if not board:
+                  reports.append({'date':d,'status':'board_missing'})
+                  continue
+              result=B['bridge'](board,archive,'football',d,now)
+              reports.append({'date':d,'status':'preview_only',**result})
+          print('RETAINED_ODDS_PREVIEW '+json.dumps(reports))
+          PY
