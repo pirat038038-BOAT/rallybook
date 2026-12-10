@@ -159,3 +159,26 @@ jobs:
                   assert {k:v for k,v in a.items() if k not in ('gender','round','fieldEvidence')}=={k:v for k,v in b.items() if k not in ('gender','round','fieldEvidence')}
               print('VOLLEYBALL_ISRAEL_ROUND10_RECOVERY '+json.dumps({'matches':len(before['matches']),'filled':result}))
           PY
+      - name: Preview NCAA association recovery on December 10 retained fixtures
+        run: |
+          python3 - <<'PY'
+          import copy, datetime as dt, gzip, json, pathlib, runpy
+          root=pathlib.Path.cwd()
+          p=root/'dist/sports-daily/volleyball/2026-12-10.json.gz'
+          if p.exists():
+              before=json.loads(gzip.decompress(p.read_bytes()))
+              after=copy.deepcopy(before)
+              mod=runpy.run_path(str(root/'scripts/volleyball-all-column-recovery.py'))
+              now=dt.datetime.now(dt.timezone.utc)
+              mod['recover'](after,now)
+              recovered=[]
+              for old,new in zip(before['matches'],after['matches']):
+                  proof=new.get('fieldEvidence',{}).get('country',{})
+                  if old.get('country')==new.get('country') or proof.get('basis')!='explicit_espn_ncaa_bracket_association_not_venue_or_team':continue
+                  assert new['country']=='USA' and new['countryBasis']=='league'
+                  assert (new['aId'],new['bId'])==('-1','-2')
+                  assert {k:v for k,v in old.items() if k not in ('country','countryBasis','fieldEvidence','time')}=={k:v for k,v in new.items() if k not in ('country','countryBasis','fieldEvidence','time')}
+                  recovered.append(new['id'])
+              assert mod['recover'](after,now)=={}
+              print('VOLLEYBALL_NCAA_BRACKET_ASSOCIATION_PREVIEW '+json.dumps({'matches':len(before['matches']),'recoveredCountry':len(recovered),'ids':recovered}))
+          PY
