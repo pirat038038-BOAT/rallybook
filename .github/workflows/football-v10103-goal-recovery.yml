@@ -1,4 +1,4 @@
-name: Football V10.10.3 goal recovery
+name: Football V10.10.4 goal recovery and coverage
 on:
   pull_request:
     paths:
@@ -27,3 +27,12 @@ jobs:
       - run: node --check dist/sports-daily.js
       - run: node scripts/check-football-v10103-goal-ui.cjs
       - run: node scripts/check-football-v1094-stat-ui.cjs
+      - run: python scripts/check-football-v10102-data-loss-audit.py
+      - run: python scripts/check-football-v10101-coverage-readback.py
+      - run: |
+          python scripts/football-v10101-coverage-readback.py --date 2026-12-09 > football-goal-coverage.json
+          python -c "import json; r=json.load(open('football-goal-coverage.json')); print('STORED_GOAL_COVERAGE '+json.dumps(r['storedGoalColumns']))"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-goal-coverage
+          path: football-goal-coverage.json

@@ -20,6 +20,13 @@ class Digest(unittest.TestCase):
         self.assertEqual(out['directDateMismatchReview'][0]['review'],'possible_reschedule_requires_evidence')
         self.assertFalse(out['structuralPass'])
         self.assertEqual(out['markets'],{})
+        row['standings']=[{'goalsFor':0,'goalsAgainst':5,'goalDifference':-5},
+                          {'goalsFor':10,'goalsAgainst':5,'goalDifference':4}]
+        r=D['V']['validate'](b,{},h,None,day,now)
+        g=D['digest'](r,b,h)['storedGoalColumns']
+        self.assertEqual(g['goalsForA']['stored'],1)
+        self.assertEqual(g['goalDifferenceA']['stored'],1)
+        self.assertEqual(g['goalDifferenceB']['stored'],0)
         h['matches'][0]['aId']='3'
         self.assertEqual(D['digest'](r,b,h)['directDateMismatchReview'][0]['review'],'date_identity_requires_review')
         b['matches']=[];h['matches']=[];h['lookup']={}
@@ -27,4 +34,5 @@ class Digest(unittest.TestCase):
         out=D['digest'](r,b,h)
         self.assertIsNone(out['recovery16']['storedPct'])
         self.assertEqual(out['directDateMismatchReview'],[])
+        self.assertIsNone(out['storedGoalColumns']['goalDifferenceA']['storedPct'])
 if __name__=='__main__':unittest.main()

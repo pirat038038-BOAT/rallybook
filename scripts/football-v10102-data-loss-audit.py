@@ -8,7 +8,8 @@ import runpy
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 R=runpy.run_path(str(ROOT/'scripts/football-v1096-recovery-monitor.py'))
 A=R['A']
-COLS=R['COLS']+('score','winner')
+G=runpy.run_path(str(ROOT/'scripts/football-v10103-goal-recovery.py'))
+COLS=R['COLS']+tuple(f+s for f in G['CHECK_FIELDS'] for s in ('A','B'))+('score','winner')
 
 def identity(row):
     ids=[row.get(k) for k in ('aId','bId')]
@@ -31,6 +32,7 @@ def available(row):
             v=st.get(f) if f=='rank' else R['R']['S']['value'](st,f)
             if (A['count'](v) and v>0 if f=='rank' else R['R']['S']['valid'](v,f)):
                 out.add(f+side)
+        out.update(f+side for f in G['stored_values'](st))
     if row.get('status') in ('live','completed') and A['pair'](row.get('score')):
         out.add('score')
         if row.get('status')=='completed' and type(row.get('winner')) in (int,str) and row['winner'] in (1,2,'draw'):

@@ -9,6 +9,7 @@ import runpy
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 V=runpy.run_path(str(ROOT/'scripts/football-v1010-system-validation.py'))
 A=V['A']
+G=runpy.run_path(str(ROOT/'scripts/football-v10103-goal-recovery.py'))
 
 def digest(report,board,history):
     if report['date']!=board.get('date'):
@@ -34,6 +35,19 @@ def digest(report,board,history):
             review='possible_reschedule_requires_evidence' if same_teams and x and y and x!=y and a and b and b>a else 'date_identity_requires_review'))
     if len(mismatches)!=report['structuralIssues'].get('directDetailDateMismatch',0):
         raise ValueError('Mismatch diagnostics do not reconcile')
+    # Keep the historical 16-column baseline comparable. Goals are measured separately.
+    goal_cols={f+side:dict(eligible=0,stored=0) for f in G['CHECK_FIELDS'] for side in ('A','B')}
+    for row in board['matches']:
+        if not isinstance(row,dict) or not A['text'](row.get('id')) or ids[row['id']]!=1 or row.get('date')!=report['date'] or row.get('supplemental'):
+            continue
+        for i,side in enumerate(('A','B')):
+            values={} if row.get('sourceConflicts') else G['stored_values'](A['getside'](row.get('standings'),i))
+            for f in G['CHECK_FIELDS']:
+                goal_cols[f+side]['eligible']+=1
+                goal_cols[f+side]['stored']+=int(f in values)
+    for v in goal_cols.values():
+        v['missing']=v['eligible']-v['stored']
+        v['storedPct']=round(100*v['stored']/v['eligible'],2) if v['eligible'] else None
     cols=report['recovery']['columns']
     def totals(values):
         n=sum(v['eligible'] for v in values);stored=sum(v['stored'] for v in values);overlay=sum(v['verifiedOverlay'] for v in values)
@@ -54,6 +68,7 @@ def digest(report,board,history):
         exactFormBindings=report['exactFormBindings'],structuralPass=report['structuralPass'],
         structuralIssues=report['structuralIssues'],directDateMismatchReview=mismatches,
         recovery16=totals(list(cols.values())),recoveryColumns=cols,
+        storedGoalColumns=goal_cols,
         byFixtureProvider={p:totals(list(v.values())) for p,v in report['recovery']['byFixtureProvider'].items()},
         storedColumnGaps=sorted((dict(column=k,**v) for k,v in report['storedColumns'].items() if v['missing']),key=lambda x:(-x['missing'],x['column'])),
         marketStatus=report['marketStatus'],markets=markets,networkRequests=0,

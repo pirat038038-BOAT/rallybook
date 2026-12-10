@@ -19,4 +19,21 @@ for(const patch of [g=>g.tables[0].goalDifference=0,g=>g.changes[0].goalsFor=0,g
 }
 assert.equal(recover({...row,gender:'women'},doc,now),null);
 assert.equal(recover({...row,aId:'33'},doc,now),null);
-console.log('Football V10.10.3 GF/GA UI tests passed');
+const modern=structuredClone(doc),g=modern.goalRecovery[row.id];
+g.basis='verified_overall_league_goals_and_difference_missing_only';
+g.changes[0].goalDifference=-12;g.changes[1].goalDifference=-12;
+assert.equal(recover(row,modern,now)[0].goalDifference,-12);
+assert.equal(recover(row,doc,now)[0].goalDifference,undefined);
+for(const difference of [3,0,-12]){
+ const test=structuredClone(modern),p=test.goalRecovery[row.id];
+ p.tables[1].goalsFor=12+difference;p.tables[1].goalDifference=difference;
+ p.changes[1].goalsFor=12+difference;p.changes[1].goalDifference=difference;
+ assert.equal(recover(row,test,now)[1].goalDifference,difference);
+ p.changes[1].goalDifference=difference+1;
+ assert.equal(recover(row,test,now),null);
+}
+const cell=Function('esc','sourceLink',src.slice(start,end)+'\nreturn footballGoalCell;')(String,()=>'<a>source</a>');
+assert.match(cell({footballGoalStats:[{goalsFor:15,goalsAgainst:12,goalDifference:3}]},0),/GD \+3/);
+assert.match(cell({footballGoalStats:[{goalsFor:0,goalsAgainst:12,goalDifference:-12}]},0),/GD -12/);
+assert.match(cell({footballGoalStats:[{goalsFor:12,goalsAgainst:12,goalDifference:0}]},0),/GD 0/);
+console.log('Football V10.10.4 GF/GA/GD UI tests passed');

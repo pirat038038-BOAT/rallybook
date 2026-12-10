@@ -23,7 +23,7 @@ class Goals(unittest.TestCase):
         self.row['standings'][0]['views']={'home':{'goalsFor':3},'overall':{'goalsFor':0}}
         before=copy.deepcopy(self.row)
         g=self.build()[self.row['id']]
-        self.assertEqual(g['changes'],[{'goalsAgainst':12},{'goalsFor':0,'goalsAgainst':12}])
+        self.assertEqual(g['changes'],[{'goalsAgainst':12,'goalDifference':-12},{'goalsFor':0,'goalsAgainst':12,'goalDifference':-12}])
         self.assertEqual(self.row,before)
     def test_reject(self):
         for rows in ([self.row,self.row],[dict(self.row,gender='women')],
@@ -32,6 +32,18 @@ class Goals(unittest.TestCase):
             self.assertEqual(self.build(rows),{})
         self.board['days'][self.day]['matches'][0]['standings']['a']['goalDifference']=1
         self.assertEqual(self.build(),{})
+    def test_signed_difference_only(self):
+        for gf,ga in ((15,12),(12,12),(0,12)):
+            source=self.board['days'][self.day]['matches'][0]['standings']
+            for side in ('a','b'):
+                source[side].update(goalsFor=gf,goalsAgainst=ga,goalDifference=gf-ga)
+            self.row['standings']=[dict(rank=i,goalsFor=gf,goalsAgainst=ga) for i in (1,2)]
+            g=self.build()[self.row['id']]
+            self.assertEqual(g['changes'],[{'goalDifference':gf-ga},{'goalDifference':gf-ga}])
+            self.row['standings'][0]['goalDifference']=gf-ga
+            self.assertEqual(self.build()[self.row['id']]['changes'][0],{})
+            self.row['standings'][0]['goalDifference']=gf-ga+1
+            self.assertEqual(self.build(),{})
     def test_disabled(self):
         self.board['enabled']=False
         self.assertEqual(self.build(),{})
