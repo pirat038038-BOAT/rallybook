@@ -275,6 +275,26 @@ def retain_metadata(row,prior):
     if checked is None:return 0
     changed=0
     gender_proof=evidence.get("gender")
+    if isinstance(gender_proof,dict) and gender_proof.get("identityBasis")=="exact_reviewed_lebanon_postponed_gender_only":
+        # Reconstruct the identical gender-only proof for both observations.
+        # A postponed slot is not evidence of a confirmed kickoff or result.
+        import runpy
+        from pathlib import Path
+        prior_at=instant(prior.get("checkedAt"))
+        if not prior_at or prior_at>checked or prior.get("gender")!="men":return 0
+        if not missing(row.get("gender")) and row["gender"]!="men":return 0
+        if current and "gender" in current:return 0
+        recover=runpy.run_path(str(Path(__file__).with_name("volleyball-all-column-recovery.py")))["recover_postponed_lebanon_gender"]
+        for observed,stamp in ((prior,prior_at),(row,checked)):
+            candidate=deepcopy(observed)
+            candidate["gender"]=""
+            candidate.pop("fieldEvidence",None)
+            if not recover(candidate,candidate.get("date"),stamp) or candidate.get("fieldEvidence",{}).get("gender")!=gender_proof:return 0
+        changed=int(missing(row.get("gender")))
+        if changed:row["gender"]="men"
+        if row.get("fieldEvidence") is None:row["fieldEvidence"]={}
+        row["fieldEvidence"]["gender"]=deepcopy(gender_proof)
+        return changed
     postponed_pvl=isinstance(gender_proof,dict) and gender_proof.get("basis")=="reviewed_exact_pvl_postponed_gender_only"
     # This specific recovery route authorizes gender only, never other
     # metadata from the postponed fixture's previous snapshot.
