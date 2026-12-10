@@ -926,7 +926,13 @@ class SourceBoard(unittest.TestCase):
    self.assertEqual(public['activeAlertCount'],4)
    self.assertEqual(first['days'][DAY]['resultCompleteness']['completePct'],0)
    self.assertEqual(public['days'][-1]['reviewFields'],1)
-   self.assertEqual(set(public),{'schema','sport','checkedAt','lastStoredSourceObservationAt','activeAlertCount','newAlertCount','days','scope','collectorEfficiency'})
+   # Main also publishes the allowlisted aggregate period priority report.
+   expected_public={'schema','sport','checkedAt','lastStoredSourceObservationAt','activeAlertCount','newAlertCount','days','scope','collectorEfficiency'}
+   report_module=runpy.run_path(str(ROOT/'scripts/report-basketball-recovery-health.py'))
+   if 'period_recovery_priority' in report_module:
+    expected_public.add('periodRecoveryPriority')
+    self.assertEqual(public['periodRecoveryPriority'],report_module['period_recovery_priority'](public['days']))
+   self.assertEqual(set(public),expected_public)
    self.assertNotIn('canonicalId',str(public))
    self.assertNotIn('sourceMatchId',str(public))
    self.assertNotIn('collector_failed',str(public))
