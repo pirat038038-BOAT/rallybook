@@ -111,10 +111,35 @@ def basketball_previous_cache_decision(key,old,new,now):
         if any(team not in incoming or incoming[team][1]!=scope for team,(_,scope) in prior.items()):return 'partial_retained'
     return 'replace'
 
+def basketball_espn_retry_key(keys,cache,now):
+    """At most one existing closed-season ESPN basketball table per refresh.
+    Retry after seven days, including failed attempts; never advance checkedAt
+    simply because a refresh was attempted."""
+    candidates=[]
+    for key in keys:
+        if not re.fullmatch(r'ESPN\|basketball/[a-z0-9.-]+\|\d{4}',key):continue
+        doc=cache.get(key)
+        if not isinstance(doc,dict):continue
+        times=[]
+        for field in ('checkedAt','basketballRetryAttemptedAt'):
+            try:
+                at=dt.datetime.fromisoformat(doc[field].replace('Z','+00:00'))
+                if at.tzinfo is not None and at<=now:times.append(at)
+            except (KeyError,ValueError,TypeError,AttributeError):pass
+        last=max(times) if times else dt.datetime.min.replace(tzinfo=dt.timezone.utc)
+        if now-last>=dt.timedelta(days=7):candidates.append((last,key))
+    return min(candidates)[1] if candidates else None
+
 def refresh():
     cache = json.loads(gzip.decompress(CACHE.read_bytes())) if CACHE.exists() else {}
     tables = context['C']['read_state']()['tables']
     keys = sorted(k for k in tables if re.fullmatch(r'ESPN\|[a-z0-9.-]+/[a-z0-9.-]+\|\d{4}', k) and k not in cache)
+    now=dt.datetime.now(dt.timezone.utc)
+    # Do not add a refresh request when new ESPN scopes already need work.
+    retry=basketball_espn_retry_key(tables,cache,now) if not keys else None
+    if retry:
+        keys.append(retry)
+        cache[retry]['basketballRetryAttemptedAt']=now.isoformat()
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         tasks = {pool.submit(fetch_previous, k): k for k in keys}
         for key, table in tables.items():
