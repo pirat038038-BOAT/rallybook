@@ -1,5 +1,5 @@
 {
-  "verifiedDailyMatches": 292180,
+  "verifiedDailyMatches": 292181,
   "days": 723,
   "pricedHistoryRows": 231264,
   "addedPriceRows": 0,
@@ -379,7 +379,7 @@
       ],
       "daily": [
         2.4,
-        1.46
+        1.47
       ]
     },
     {
@@ -434,7 +434,7 @@
         2.35
       ],
       "daily": [
-        1.46,
+        1.47,
         2.4
       ]
     },
