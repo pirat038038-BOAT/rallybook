@@ -24,7 +24,26 @@ function aggregate(root,id,start,end,period,metric){
  if(cursor.toISOString().slice(0,10)<=end)throw Error('เลือกช่วงไม่เกิน 3,660 วัน');
  return [...groups.values()].map(g=>({...g,value:g.known?g.sum:null}));
 }
-if(typeof module!=='undefined'&&module.exports){module.exports={summarize,pathFor,aggregate};return}
+function detailSummary(doc,id){
+ if(!Array.isArray(doc?.matches))throw Error('รูปแบบข้อมูลการแข่งขันไม่ถูกต้อง');
+ const tennis=id==='tennis',seen=new Set(),participants=new Set(),events=new Set();
+ const out={rows:doc.matches.length,scheduled:0,live:0,completed:0,other:0,duplicateIds:0,missingIds:0,missingSides:0,missingEvents:0};
+ const clean=v=>typeof v==='string'?v.trim():typeof v==='number'&&Number.isFinite(v)?String(v):'';
+ for(const m of doc.matches){
+  if(tennis?(!Array.isArray(m)||m.length<6):(!m||typeof m!=='object'||Array.isArray(m)))throw Error('พบแถวการแข่งขันที่ไม่ถูกต้อง');
+  const key=clean(tennis?m[0]:m.id),state=tennis?m[5]:m.status;
+  if(!key)out.missingIds++;else if(seen.has(key))out.duplicateIds++;else seen.add(key);
+  out[['scheduled','live','completed'].includes(state)?state:'other']++;
+  const sides=tennis?[m[3],m[4]]:[m.a,m.b];let absent=false;
+  for(const v of sides){const name=clean(v);if(!name||name==='ไม่ระบุชื่อ')absent=true;else participants.add(name)}
+  if(absent)out.missingSides++;
+  const event=tennis?clean(m[2]):clean(m.competition);
+  if(event)events.add(tennis?event:JSON.stringify([clean(m.country),event]));else out.missingEvents++;
+ }
+ return {...out,participantKeys:participants.size,eventKeys:events.size};
+}
+function detailPath(id,day){if(!validDay(day)||!pathFor(id))return null;return id==='tennis'?'daily/dates/'+day+'.json.gz':(core.has(id)?'sports-daily':'sports-extra')+'/'+id+'/'+day+'.json.gz'}
+if(typeof module!=='undefined'&&module.exports){module.exports={summarize,pathFor,aggregate,detailSummary,detailPath};return}
 const id=new URLSearchParams(location.search).get('sport'),section=document.getElementById(id||'');if(!section?.classList.contains('center'))return;
 const path=pathFor(id),today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const panel=document.createElement('section');panel.className='sc-dashboard';panel.setAttribute('aria-label','Dashboard ภาพรวมกีฬา');panel.innerHTML='<h2>Dashboard · ภาพรวมข้อมูล</h2><p role="status"></p><div class="sc-metrics"></div><p class="sc-note">ยอดตามดัชนีหลักที่บันทึกไว้ ไม่รวมข้อมูลเสริม MoviOdds และไม่ใช่จำนวนทั่วโลก · — คือไม่ทราบ</p>';
@@ -53,11 +72,25 @@ function chart(root){
  }
  q('[data-apply]').onclick=render;render();
 }
+function detailPanel(root){
+ const box=document.createElement('section');box.className='sc-chart';
+ box.innerHTML='<h2>ตรวจฐานข้อมูลการแข่งขันรายวัน</h2><div class="sc-chart-controls"><label>วันที่ <input type="date" data-detail-day></label><button type="button" data-detail-load>โหลดรายละเอียด</button></div><p role="status">เลือกวันที่แล้วกดโหลด เพื่อตรวจจำนวนจริงจากไฟล์รายละเอียด</p><div class="sc-metrics"></div><p class="sc-note">นับแถว snapshot หลัก รวมแถวซ้ำถ้ามี · จำนวนฝ่ายแข่งขันคือรหัสหรือชื่อที่ไม่ซ้ำในวันเดียว ไม่ใช่จำนวนผู้เล่นรายบุคคลหรือทะเบียนทีมทั้งหมด · ไม่รวม MoviOdds</p><a data-detail-link>เปิดตารางการแข่งขัน</a>';
+ panel.append(box);const q=sel=>box.querySelector(sel),date=q('[data-detail-day]'),button=q('[data-detail-load]'),status=q('[role=status]'),grid=q('.sc-metrics'),link=q('[data-detail-link]');date.value=today;link.href=daily(today);
+ let epoch=0;
+ date.onchange=()=>{epoch++;button.disabled=false;grid.replaceChildren();status.textContent='กดโหลดรายละเอียดของวันที่เลือก';if(validDay(date.value)){link.href=daily(date.value);link.hidden=false}else link.hidden=true};
+ button.onclick=async()=>{const day=date.value,path=detailPath(id,day);if(!path){status.textContent='วันที่ไม่ถูกต้อง';return}const n=++epoch;button.disabled=true;grid.replaceChildren();status.textContent='กำลังโหลดรายละเอียด…';
+ try{const response=await fetch(path,{cache:'no-store'});if(!response.ok)throw Error('HTTP '+response.status);const bytes=await response.arrayBuffer(),head=new Uint8Array(bytes,0,Math.min(2,bytes.byteLength));const doc=head[0]===31&&head[1]===139?await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json():JSON.parse(new TextDecoder().decode(bytes));
+ if(n!==epoch)return;if(doc.date&&doc.date!==day)throw Error('วันที่ snapshot ไม่ตรง');if(doc.sport&&doc.sport!==id)throw Error('ชนิดกีฬาไม่ตรง');
+ const m=detailSummary(doc,id),indexed=count((id==='tennis'?root:root?.sports?.[id])?.dates?.[day]?.matches);
+ for(const [label,value] of [['แถวการแข่งขัน',m.rows],['รอแข่งขัน',m.scheduled],['กำลังแข่ง ณ snapshot',m.live],['จบการแข่งขัน',m.completed],['สถานะอื่น',m.other],['ฝ่ายแข่งขันไม่ซ้ำ',m.participantKeys],['รหัส/ชื่อรายการไม่ซ้ำ',m.eventKeys],['ID ซ้ำ',m.duplicateIds],['ไม่มี ID',m.missingIds],['ขาดฝ่ายแข่งขัน',m.missingSides],['ขาดรายการ',m.missingEvents],['ผลต่างจากดัชนี',indexed===null?null:m.rows-indexed]]){const card=document.createElement('div'),small=document.createElement('small'),strong=document.createElement('strong');small.textContent=label;strong.textContent=fmt(value);card.append(small,strong);grid.append(card)}
+ status.textContent='โหลด snapshot '+day+' สำเร็จ · '+(indexed===null?'ไม่มีจำนวนดัชนีสำหรับเปรียบเทียบ':indexed===m.rows?'จำนวนตรงกับดัชนี':'จำนวนไม่ตรงกับดัชนี');
+ }catch(e){if(n===epoch)status.textContent='ยังตรวจรายละเอียดไม่ได้ · '+e.message}finally{if(n===epoch)button.disabled=false}};
+}
 async function load(){status.textContent='กำลังโหลดดัชนี…';metrics.replaceChildren();try{const response=await fetch(path,{cache:'no-store'});if(!response.ok)throw Error('HTTP '+response.status);const root=await response.json(),m=summarize(root,id,today);
 card('แมตช์วันนี้',fmt(m.matches),daily(today));card('รายการวันนี้',fmt(m.tournaments),overview);card('แมตช์ย้อนหลังในดัชนี',fmt(m.previous.matches),overview);card('แมตช์ล่วงหน้าในดัชนี',fmt(m.future.matches),overview);card('วันที่ย้อนหลังที่มีจำนวน',fmt(m.previous.days));card('วันที่ล่วงหน้าที่มีจำนวน',fmt(m.future.days));
 const stamp=Number.isFinite(Date.parse(m.stamp||''))?new Date(m.stamp).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}):'ไม่ระบุ';
 status.textContent='วันที่ '+today+' · ตรวจข้อมูลล่าสุด '+stamp+(m.stale?' · เวลาเกิน 1 ชม. / ไม่ยืนยัน':'')+(m.status==='partial'?' · ข้อมูลบางส่วน':m.status==='unavailable'?' · แหล่งข้อมูลไม่พร้อม':'')+(m.matches===null?' · ยังไม่ทราบจำนวนวันนี้':'')+' · ช่วงดัชนี '+(m.first||'—')+' ถึง '+(m.last||'—');
-chart(root);
+chart(root);detailPanel(root);
 }catch(e){status.textContent='โหลดดัชนีไม่สำเร็จ · '+e.message;const retry=document.createElement('button');retry.textContent='ลองใหม่';retry.type='button';retry.onclick=load;metrics.append(retry)}}
 load();
 })();
