@@ -1145,3 +1145,44 @@ assert a118['bySource']['verified ATP online profile']['fields']['heightCm']['co
 assert a118['conflicts']['heightCm']==0
 assert E['supplement_profile_fields'](c118,{},{},{},{},today,atp_physical=review118)[0][au118]['fields']['heightCm']['value']==180
 print('TENNIS_ATP_PROVENANCE_CONFLICT_REGRESSION passed',flush=True)
+
+# V119: explicit profile country labels, including aliases, never event locations.
+country_fixture_url='https://www.tennisexplorer.com/player/country-recovery-test/'
+country_fixture_player={'name':'Country Recovery Test','explorerUrl':country_fixture_url,'birthDate':'1998-01-02'}
+country_fixture_html='<table class="plDetail"><tr><td><h3>Country Recovery Test</h3>Age: 28 (2. 1. 1998) Current/Highest rank - singles: - / 194. Sex: man</td></tr></table>'
+country_sample=country_fixture_html.replace('Age:','Country: Finland Age:')
+country_record=E['parse'](country_sample,country_fixture_player,'men',country_fixture_url,allow_empty=True)
+assert country_record['physical']['country']=='FI'
+assert E['parse'](country_sample.replace('Finland','USA'),country_fixture_player,'men',country_fixture_url)['physical']['country']=='US'
+assert E['parse'](country_sample.replace('Finland','Unknown place'),country_fixture_player,'men',country_fixture_url)['physical'].get('country') is None
+assert E['parse'](country_sample.replace('Finland','Finland Country: Sweden'),country_fixture_player,'men',country_fixture_url)['physical'].get('country') is None
+for label in ('Country: - ',''):
+ fresh=E['parse'](country_fixture_html.replace('Age:',label+'Age:'),country_fixture_player,'men',country_fixture_url,allow_empty=True)
+ assert E['retain_partial_physical'](fresh,country_record,None,country_fixture_player,'men',country_fixture_url)==1 and fresh['physical']['country']=='FI'
+fresh=E['parse'](country_sample.replace('Finland','Unknown place'),country_fixture_player,'men',country_fixture_url,allow_empty=True)
+assert E['retain_partial_physical'](fresh,country_record,None,country_fixture_player,'men',country_fixture_url)==0 and 'country' not in fresh['physical']
+fresh=E['parse'](country_sample.replace('Finland','Sweden'),country_fixture_player,'men',country_fixture_url,allow_empty=True)
+assert E['retain_partial_physical'](fresh,country_record,None,country_fixture_player,'men',country_fixture_url)==0 and fresh['physical']['country']=='SE'
+supp,stats=E['supplement_profile_fields']({country_fixture_url:(country_fixture_player,'men')},{country_fixture_url:country_record},{},{},{},today)
+assert supp[country_fixture_url]['fields']['country']=={'value':'FI','source':'verified TennisExplorer profile'}
+print('TENNIS_EXPLORER_COUNTRY_RECOVERY_REGRESSION passed',flush=True)
+
+# V120: one valid label alongside an invalid duplicate is still ambiguous.
+assert E['profile_fields']('Height / Weight: 180 cm / 70 kg Height / Weight: unknown Plays: right Plays: unknown')=={}
+assert E['profile_fields']('Height / Weight: 180 cm / 70 kg Plays: right')=={'heightCm':180,'weightKg':70.0,'hand':'right'}
+for bad in (country_fixture_html.replace('Sex: man','Sex: man Sex: woman'),country_fixture_html.replace('Sex: man','Sex: man Sex: unknown'),country_fixture_html.replace('Age: 28','Age: unknown Age: 28'),country_fixture_html.replace('1998','2099'),country_fixture_html.replace('1998','1899')):
+ try:E['parse'](bad,{'name':country_fixture_player['name'],'explorerUrl':country_fixture_url},None,country_fixture_url,allow_empty=True)
+ except ValueError:pass
+ else:raise AssertionError('Ambiguous or invalid profile identity accepted')
+print('TENNIS_EXPLORER_LABEL_UNIQUENESS_REGRESSION passed',flush=True)
+
+# V121: identity-only responses are useful biography successes, not rank successes.
+eo=E['explorer_queue_outcomes'](8,['a','b','c','d'],['a','b','c'],2,True)
+assert eo=={'attempted':4,'identityAccepted':3,'rankAccepted':2,'identityOnly':1,'identityFailed':1,'deferred':4,'sourcePausedAfter':True,'identityAcceptancePct':75.0}
+assert E['explorer_queue_outcomes'](0,[],[],0,True)['identityAcceptancePct'] is None
+assert E['explorer_queue_outcomes'](8,['a'],[],0,False)['deferred']==7
+for args in ((1,['a','b'],[],0,False),(1,['a'],['b'],0,False),(1,['a'],['a'],2,False)):
+ try:E['explorer_queue_outcomes'](*args)
+ except ValueError:pass
+ else:raise AssertionError('Invalid explorer queue outcome accepted')
+print('TENNIS_EXPLORER_QUEUE_OUTCOME_REGRESSION passed',flush=True)

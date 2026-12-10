@@ -35,15 +35,32 @@ def parse_identity(body,player,tour,url):
     if len(names)!=1 or not name_key(player.get('name','')) or name_key(names[0].text_content())!=name_key(player.get('name','')):
         raise ValueError('Player name mismatch')
     line=' '.join(' '.join(box.itertext()).split())
-    sex=re.search(r'\bSex:\s*(man|woman)\b',line,re.I)
-    if not sex:raise ValueError('Player tour missing')
-    observed_tour='women' if sex[1].lower()=='woman' else 'men'
+    sexes=re.findall(r'\bSex:\s*(man|woman)\b',line,re.I)
+    if len(re.findall(r'\bSex\s*:',line,re.I))!=1 or len(sexes)!=1:raise ValueError('Player tour missing or ambiguous')
+    observed_tour='women' if sexes[0].lower()=='woman' else 'men'
     if tour is not None and tour!=observed_tour:raise ValueError('Player tour mismatch')
     tour=observed_tour
-    birth=re.search(r'\bAge:\s*\d+\s*\((\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\)',line)
-    dob=dt.date(int(birth[3]),int(birth[2]),int(birth[1])).isoformat() if birth else None
+    births=re.findall(r'\bAge:\s*\d+\s*\((\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\)',line)
+    if len(re.findall(r'\bAge\s*:',line,re.I))>1 or len(births)>1:raise ValueError('Ambiguous birth date')
+    dob=None
+    if births:
+        day,month,year=map(int,births[0])
+        born=dt.date(year,month,day)
+        if not dt.date(1900,1,1)<=born<=dt.datetime.now(dt.timezone.utc).date():raise ValueError('Invalid birth date')
+        dob=born.isoformat()
     if player.get('birthDate') and player['birthDate']!=dob:raise ValueError('Birth date mismatch')
     return {'provider':'TennisExplorer','source':url,'name':player['name'],'birthDate':dob,'tour':tour},line
+
+def profile_country(line,codes):
+    """Use only a single explicit Country label in the verified profile block."""
+    if len(re.findall(r'\bCountry\s*:',line,re.I))!=1:return None
+    found=re.search(r'\bCountry\s*:\s*(.*?)\s*(?=Height\s*/\s*Weight\s*:|Age\s*:|Current\s*/\s*Highest\s+rank\s*-|Sex\s*:|Plays\s*:|$)',line,re.I)
+    if not found:return None
+    raw=found[1].strip()
+    if not raw or not re.fullmatch(r"[A-Za-zÀ-ÖØ-öø-ÿ .’'-]+",raw):return None
+    key=re.sub(r'[^a-z]','',''.join(ch for ch in unicodedata.normalize('NFKD',raw.casefold()) if not unicodedata.combining(ch)))
+    code=codes.get(key)
+    return code if isinstance(code,str) and re.fullmatch(r'[A-Z]{2}',code) else None
 
 def profile_fields(line):
     """Explicit physical values only; never infer from rankings or names."""
@@ -51,9 +68,10 @@ def profile_fields(line):
     h=re.findall(r'Height\s*/\s*Weight:\s*(\d{2,3})\s*cm\b',line,re.I)
     w=re.findall(r'Height\s*/\s*Weight:\s*(?:\d{2,3}\s*cm|-)\s*/\s*(\d{2,3}(?:\.\d+)?)\s*kg\b',line,re.I)
     hand=re.findall(r'\bPlays:\s*(left|right)\b',line,re.I)
-    if len(h)==1 and 100<=int(h[0])<=250:out['heightCm']=int(h[0])
-    if len(w)==1 and 25<=float(w[0])<=200:out['weightKg']=float(w[0])
-    if len(hand)==1:out['hand']=hand[0].lower()
+    if len(re.findall(r'Height\s*/\s*Weight\s*:',line,re.I))==1:
+        if len(h)==1 and 100<=int(h[0])<=250:out['heightCm']=int(h[0])
+        if len(w)==1 and 25<=float(w[0])<=200:out['weightKg']=float(w[0])
+    if len(re.findall(r'\bPlays\s*:',line,re.I))==1 and len(hand)==1:out['hand']=hand[0].lower()
     return out
 
 def parse(body,player,tour,url,allow_empty=False):
@@ -70,6 +88,10 @@ def parse(body,player,tour,url,allow_empty=False):
         records[kind]={'rank':rank,'date':None,'dateBasis':'not provided by TennisExplorer profile'}
     if not records and not allow_empty:raise ValueError('No explicit career high')
     physical=profile_fields(line)
+    try:codes=json.loads((ROOT/'scripts/data/country-codes.json').read_text())
+    except (OSError,ValueError):codes={}
+    country=profile_country(line,codes if isinstance(codes,dict) else {})
+    if country:physical['country']=country
     result={**identity,'records':records,'physical':physical}
     # Distinguish omission/explicit blank from a present but unparseable or ambiguous field.
     if allow_empty:
@@ -80,6 +102,7 @@ def parse(body,player,tour,url,allow_empty=False):
             if re.search(r'Height\s*/\s*Weight:\s*-\s*/',line,re.I):absent.append('heightCm')
             if re.search(r'Height\s*/\s*Weight:\s*(?:\d{2,3}\s*cm|-)\s*/\s*-(?=\s|$)',line,re.I):absent.append('weightKg')
         if not re.search(r'\bPlays\s*:',line,re.I) or (len(re.findall(r'\bPlays\s*:',line,re.I))==1 and re.search(r'\bPlays:\s*-(?=\s|$)',line,re.I)):absent.append('hand')
+        if not re.search(r'\bCountry\s*:',line,re.I) or (len(re.findall(r'\bCountry\s*:',line,re.I))==1 and re.search(r'\bCountry:\s*-(?=\s|$)',line,re.I)):absent.append('country')
         result['_absentPhysical']=absent
     return result
 
@@ -134,13 +157,13 @@ def retain_partial_physical(record,previous_identity,previous_rank,player,tour,u
     if not isinstance(physical,dict):return retained
     prior=[r for r in (previous_identity,previous_rank) if verified_profile_identity(r,player,tour,url) and r.get('birthDate')==record['birthDate'] and r.get('tour')==record['tour']]
     for k in record.pop('_absentPhysical',[]):
-        if k in physical or k not in ('heightCm','weightKg','hand'):continue
+        if k in physical or k not in ('heightCm','weightKg','hand','country'):continue
         values=set()
         for r in prior:
             fields=r.get('physical',{})
             if not isinstance(fields,dict):continue
             v=fields.get(k)
-            valid=v in ('left','right') if k=='hand' else type(v) in (int,float) and (100<=v<=250 if k=='heightCm' else 25<=v<=200)
+            valid=v in ('left','right') if k=='hand' else isinstance(v,str) and bool(re.fullmatch(r'[A-Z]{2}',v)) if k=='country' else type(v) in (int,float) and (100<=v<=250 if k=='heightCm' else 25<=v<=200)
             if valid:values.add(v)
         if len(values)==1:
             physical[k]=next(iter(values));retained+=1
@@ -1252,6 +1275,16 @@ def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,g
     retry.sort(key=lambda job:(len(verified[job[0]]),attempts[job[0]],priority(job)))
     return selected+retry[:max(0,limit-len(selected))]
 
+def explorer_queue_outcomes(selected,attempted_urls,identity_urls,rank_successes,paused):
+    """Separate identity acceptance from rank retrieval and unattempted jobs."""
+    attempted=set(attempted_urls);accepted=set(identity_urls)
+    if not accepted<=attempted or not 0<=rank_successes<=len(accepted)<=len(attempted)<=selected:
+        raise ValueError('Inconsistent TennisExplorer queue outcome')
+    return {'attempted':len(attempted),'identityAccepted':len(accepted),'rankAccepted':rank_successes,
+            'identityOnly':len(accepted)-rank_successes,'identityFailed':len(attempted)-len(accepted),
+            'deferred':selected-len(attempted),'sourcePausedAfter':bool(paused),
+            'identityAcceptancePct':round(100*len(accepted)/len(attempted),2) if attempted else None}
+
 def main():
     data=json.loads(OUT.read_text()) if OUT.exists() else {'players':{}}
     now=time.time()
@@ -1291,9 +1324,10 @@ def main():
     data['profileRecoveryQueue']['sourcePaused']=paused
     data['profileRecoveryQueue']['plannedAt']=dt.datetime.now(dt.timezone.utc).isoformat()
     start=time.monotonic();success=0;failures=0;retained_physical=0
+    attempted_urls=[];identity_urls=[]
     for url,p,tour in ([] if paused else jobs[:8]):
         if time.monotonic()-start>35:break
-        attempts[url]=time.time()
+        attempts[url]=time.time();attempted_urls.append(url)
         try:
             with urllib.request.urlopen(url,timeout=8) as response:
                 if url_key(response.geturl())!=url:raise ValueError('Redirected profile')
@@ -1304,6 +1338,7 @@ def main():
             retained_physical+=retain_partial_physical(record,identities.get(url),records.get(url),p,tour,url)
             record.pop('_absentPhysical',None)
             identities[url]={k:v for k,v in record.items() if k!='records'}
+            identity_urls.append(url)
             if not record['records']:
                 raise ValueError('No explicit career high')
             previous=records.get(url,{})
@@ -1327,6 +1362,7 @@ def main():
             failures+=1
             outcomes[url]={'reason':attempt_reason(e),'attemptedAt':attempts[url]}
         save(data)
+    data['profileRecoveryQueue'].update(explorer_queue_outcomes(data['profileRecoveryQueue']['selected'],attempted_urls,identity_urls,success,paused))
     candidates,identity_stats=recover_identities(base_candidates,identities,records)
     candidates,wta_id_stats=recover_wta_archive_ids(candidates,D/'doubles-data/official-rankings',dt.datetime.now(dt.timezone.utc).date())
     candidates,atp_identity_audit=reconcile_atp_ids(candidates,ROOT/'data/atp-career-high-evidence.json',ROOT/'data/atp-identity-catalog.json',dt.datetime.now(dt.timezone.utc).date())
