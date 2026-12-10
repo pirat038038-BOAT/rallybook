@@ -1,7 +1,7 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const elements={'section-select':{value:'history'},'daily-range':{textContent:''}};
 const mainTournamentTable=html=>{const start=html.indexOf('<table data-level-tournament-table');assert(start>=0);return html.slice(start,html.indexOf('</table>',start)+8)};
-const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={tennisGroupCoverageComparison,tennisGroupCoverageHTML,tennisGroupCoverageControl,providerHistoryDay,providerHistoryLoad,providerHistoryHTML,providerEvidenceModel,providerEvidenceHTML,providerEvidenceFields,levelTournamentPriorYearEnd,levelTournamentYearComparison,levelTournamentYearComparisonHTML,levelTournamentHistoryExportSheets,levelTournamentCourtHistoryDay,levelTournamentHistorySurfaceKey,levelTournamentLevelHistoryDay,levelTournamentCountryHistoryDay,levelTournamentGapDashboard,levelTournamentGapDashboardHTML,levelTournamentPrizeBands,levelTournamentPrizeBandsHTML,levelTournamentQualityRows,levelTournamentQualityHTML,levelTournamentHistoryPeriods,levelTournamentHistoryChart,levelTournamentHistoryEdition,levelTournamentHistoryDates,levelTournamentHistoryDay,levelTournamentHistoryHTML,levelTournamentSurfaceStats,levelTournamentSurfaceStatsHTML,levelTournamentCountryStats,levelTournamentCountryStatsHTML,levelTournamentDashboard,levelTournamentDashboardHTML,levelTournamentCoverage,levelTournamentExportSheets,levelTournamentSelection,levelTournamentDetails,levelTournamentDetailsHTML,renderLevelSummary,verifiedStatus,linkPlayer,age,rank,filterRows,levelMatches,dailyLevel,dailyLevelSummary,tournamentGroups,tournamentListHTML,tournamentSearch,tournamentTotals,tournamentSelection,unpack,refreshDailyAssets,supplementalTennisRow,supplementalTennisCells,table,dailyCareerHigh,buildCareerHighWtaIndex,dailyCareerHighCoverage,dailyCareerHighCoverageHTML,ensure,refreshCareerHigh};window.addEventListener('rallybook:view'");
+const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={tennisGroupCoverageComparison,tennisGroupCoverageHTML,tennisGroupCoverageControl,providerHistoryDay,providerHistoryLoad,providerHistoryHTML,providerEvidenceModel,providerEvidenceHTML,providerEvidenceFields,levelTournamentPriorYearEnd,levelTournamentYearComparison,levelTournamentYearComparisonHTML,levelTournamentHistoryExportSheets,levelTournamentCourtHistoryDay,levelTournamentHistorySurfaceKey,levelTournamentLevelHistoryDay,levelTournamentCountryHistoryDay,levelTournamentGapDashboard,levelTournamentGapDashboardHTML,levelTournamentPrizeBands,levelTournamentPrizeBandsHTML,levelTournamentQualityRows,levelTournamentQualityHTML,levelTournamentHistoryPeriods,levelTournamentHistoryChart,levelTournamentHistoryEdition,levelTournamentHistoryDates,levelTournamentHistoryDay,levelTournamentHistoryHTML,levelTournamentSurfaceStats,levelTournamentSurfaceStatsHTML,levelTournamentCountryStats,levelTournamentCountryStatsHTML,levelTournamentDashboard,levelTournamentDashboardHTML,levelTournamentCoverage,levelTournamentExportSheets,levelTournamentSelection,levelTournamentDetails,levelTournamentDetailsHTML,renderLevelSummary,verifiedStatus,linkPlayer,age,rank,filterRows,levelMatches,dailyLevel,dailyLevelSummary,tournamentGroups,tournamentListHTML,tournamentSearch,tournamentTotals,tournamentSelection,unpack,refreshDailyAssets,supplementalTennisRow,supplementalTennisCells,table,dailyCareerHigh,buildCareerHighWtaIndex,dailyCareerHighCoverage,dailyCareerHighCoverageHTML,careerHighStatusHTML,ensure,refreshCareerHigh};window.addEventListener('rallybook:view'");
 const context={window:{addEventListener(){}},document:{hidden:false,getElementById:id=>elements[id]},location:{search:''},URLSearchParams,Intl,Date,Response,Blob,TextDecoder,Uint8Array,DecompressionStream,setInterval(){},RallybookPlayerLinks:{resolve:(g,y,id)=>id===42?{id}:null},fetch:async()=>{throw Error('offline')}};
 vm.createContext(context);vm.runInContext(fs.readFileSync('dist/career-high-resolver.js','utf8'),context);vm.runInContext(source,context);
 const api=context.window.dailyTest;
@@ -825,6 +825,18 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  assert.equal(await R.refreshCareerHigh(1120001),true);
  assert.equal(R.dailyCareerHigh(highPlayer,'singles').rank,9);
  assert.deepEqual(calls,['career-high.json.gz','career-high.json.gz']);
+ fail=false;
+ assert.equal(await R.refreshCareerHigh(1120002,true),true);
+ assert.deepEqual(calls,['career-high.json.gz','career-high.json.gz','career-high.json.gz']);
  assert(R.rank({},'2026-12-08',31).includes('#31'));
  console.log('PASS actual gzip Career High decode, no stale JSON downgrade, retained rank, original match rank');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+{
+ const report=api.dailyCareerHighCoverage([]);
+ assert(api.careerHighStatusHTML(report,'unavailable','resolver').includes('โมดูลอ่านข้อมูล'));
+ assert(api.careerHighStatusHTML(report,'retained').includes('โหลดสำเร็จครั้งก่อน'));
+ assert(api.careerHighStatusHTML(report,'loading').includes('disabled'));
+ assert(api.careerHighStatusHTML(report,'ready').includes('โหลดอันดับสูงสุดอีกครั้ง'));
+ console.log('PASS career-high status distinguishes network/module failure, retained data, and manual retry');
+}
