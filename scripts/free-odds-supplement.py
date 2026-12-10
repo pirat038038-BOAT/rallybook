@@ -2017,6 +2017,20 @@ def football_asian_identity(m,row,q,record):
  if not -100<=line<=100 or line*4!=round(line*4) or (record.get('selection'),record.get('line'))!=(canonical_side,canonical_line):return {}
  return {**proof,'sourceHandicapSide':side,'sourceHandicapLine':line if side=='A' else -line}
 
+def football_total_identity(m,row,q,record):
+ # Only explicit full-match goals markets, not generic/team/half totals.
+ if record.get('market')!='totals' or record.get('unit')!='goals':return {}
+ name=str(q.get('group_name','')).strip().casefold()
+ if name not in ('alternative total goals','goals over/under','goal line','alternative goal line','match goals'):return {}
+ if str(q.get('group_id','')) in ('40','1777'):return {}
+ proof=football_bound_market_identity(m,row,q,record)
+ if not proof:return {}
+ parsed=football_goal_line(q)
+ if not parsed:return {}
+ side,line=parsed
+ if not 0<=line<=100 or line*4!=round(line*4) or (record.get('selection'),record.get('line'))!=(side,line):return {}
+ return {**proof,'sourceMarketName':name,'sourceTotalSide':side,'sourceTotalLine':line}
+
 def market_row(q,m,row,sport,stamp,reasons=None):
  def reject(reason):
   if reasons is not None:reasons[reason]+=1
@@ -2746,6 +2760,10 @@ def import_board(payload,sport,stamp,dist=D):
      proof=football_asian_identity(m,row,q,record)
      if proof:
       record.update(proof);counts['asianHandicapIdentityLegs']+=1
+    elif sport=='football' and record.get('market')=='totals':
+     proof=football_total_identity(m,row,q,record)
+     if proof:
+      record.update(proof);counts['goalsTotalIdentityLegs']+=1
     added[rows_by_id[row['id']]].append(record);counts['quotesAccepted']+=1;accepted.append(record)
    else:
     unknown[str(q.get('group_name','unmapped'))[:100]]+=1
