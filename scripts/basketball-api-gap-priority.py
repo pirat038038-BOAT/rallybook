@@ -5,6 +5,7 @@ every market. Missing full-match markets outrank stale complete observations.
 """
 import datetime as dt
 import zlib
+import re
 from collections import Counter,defaultdict
 
 EXPECTED={'moneyline':{'A','B'},'handicap':{'A','B'},'totals':{'Over','Under'},'oddEven':{'Odd','Even'}}
@@ -38,6 +39,20 @@ def upcoming(rows,day,now):
     counts=Counter(r.get('id') for r in rows)
     return {r['id']:r for r in rows if r.get('id') and counts[r['id']]==1 and r.get('date')==day and r.get('status')=='scheduled' and not r.get('sourceConflicts') and r.get('a') and r.get('b') and r['a']!=r['b'] and (t:=instant(r.get('start'))) and t>now}
 
+def api_handicap_binding(q,line):
+    """API importer stores a canonical A-oriented line and the raw signed
+    Home/Away selection in sourceSelectionId. Require both to agree.
+    Pair only one native market ID and one consistent source orientation.
+    """
+    raw=q.get('sourceSelectionId')
+    if not isinstance(raw,str):return None
+    m=re.fullmatch(r'([^:]+):(Home|Away)\s+([+-]?\d+(?:\.\d+)?)',raw,re.I)
+    if not m or not m[1].strip():return None
+    signed=float(m[3])
+    side=q['selection']
+    if (signed if side=='A' else -signed)!=line:return None
+    return (m[1].strip(),(side=='A')==(m[2].casefold()=='home'))
+
 def grades(rows,records,day,now):
     fixtures=upcoming(rows,day,now)
     groups=defaultdict(lambda:defaultdict(set))
@@ -63,11 +78,15 @@ def grades(rows,records,day,now):
         if type(p) not in (int,float) or not 1<p<100000 or not t or t>now or t>=instant(r['start']):continue
         if not isinstance(book,str) or book.strip().casefold() in ('','unknown','not disclosed','not_disclosed','n/a','-','ไม่ระบุ bookmaker'):continue
         if not isinstance(provider,str) or not provider.strip() or not isinstance(source,str) or not source.startswith('https://'):continue
-        key=(q['matchId'],market,line,provider,book.strip().casefold(),source,t,q.get('phase'),q.get('stage'),q.get('sourceMatchId'),q.get('observationBasis'))
+        binding=None
+        if market=='handicap' and provider=='API-Basketball':
+            binding=api_handicap_binding(q,line)
+            if binding is None:continue
+        key=(q['matchId'],market,line,provider,book.strip().casefold(),source,t,q.get('phase'),q.get('stage'),q.get('sourceMatchId'),q.get('observationBasis'),binding)
         groups[key][q['selection']].add(p)
     coverage={}
     for key,legs in groups.items():
-        mid,market,_,_,_,_,t,_,_,_,basis=key
+        mid,market,_,_,_,_,t,_,_,_,basis,_=key
         if set(legs)!=EXPECTED[market] or any(len(v)!=1 for v in legs.values()):continue
         grade=0 if basis in ('market_polled_at','provider_snapshot_update') and (now-t).total_seconds()<=3600 else 1
         coverage[(mid,market)]=min(grade,coverage.get((mid,market),2))
