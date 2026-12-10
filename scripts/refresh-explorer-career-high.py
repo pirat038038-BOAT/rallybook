@@ -288,11 +288,92 @@ def country_comparison_key(value,codes):
     canonical=codes.get(value.lower())
     return canonical if isinstance(canonical,str) and re.fullmatch(r'[A-Z]{2}',canonical) else value
 
-def atp_physical_evidence(candidates,filename,today):
+def parse_atp_overview(body,player,url,source,today,country_codes):
+    """Only explicit Personal details, exact profile title, full DOB and native ID."""
+    pid=player.get('atpId')
+    if not isinstance(pid,str) or not re.fullmatch(r'[A-Za-z0-9]{4,8}',pid) or not re.fullmatch(r'https://www\.atptour\.com/(?:en/)?players/[a-z0-9-]+/'+re.escape(pid)+r'/overview/?',source,re.I):raise ValueError('ATP source identity mismatch')
+    doc=html.fromstring(body)
+    titles=doc.xpath('//title/text()')
+    if len(titles)!=1 or name_key(titles[0].split('|')[0])!=name_key(player['name']):raise ValueError('ATP title mismatch')
+    headings=[e for e in doc.xpath('//h1|//h2|//h3|//h4|//h5|//h6') if ' '.join(e.text_content().split()).casefold()=='personal details']
+    if len(headings)!=1:raise ValueError('ATP personal details not unique')
+    # Restrict to the nearest containing section with the explicit date and measurements.
+    block=None
+    for parent in headings[0].iterancestors():
+        if parent.tag in ('body','html'):break
+        line=' '.join(' '.join(parent.itertext()).split())
+        if len(line)>3000:break
+        if re.search(r'\bAge\s+\d+\s*\(\d{4}/\d{2}/\d{2}\)',line) and re.search(r'\b(?:Height|Weight|Plays)\b',line):
+            block=line;break
+    if not block:raise ValueError('ATP details unavailable')
+    dates=re.findall(r'\bAge\s+\d+\s*\((\d{4}/\d{2}/\d{2})\)',block)
+    if len(dates)!=1 or dates[0].replace('/','-')!=player.get('birthDate'):raise ValueError('ATP birth date mismatch')
+    fields={}
+    for k,label,unit,lo,hi in [('heightCm','Height','cm',100,250),('weightKg','Weight','kg',25,200)]:
+        values=re.findall(r'\b'+label+r'\s+[^()]{0,40}\(\s*(\d+(?:\.\d+)?)\s*'+unit+r'\s*\)',block,re.I)
+        if len(values)==1 and lo<=float(values[0])<=hi:fields[k]=float(values[0])
+    hands=re.findall(r'\bPlays\s+(Right|Left)[ -]Handed\b',block,re.I)
+    if len(hands)==1:fields['hand']=hands[0].lower()
+    countries=re.findall(r'\bCountry\s+([A-Za-z .\'-]+?)\s+(?=Birthplace\b|Plays\b|Coach\b|Height\b|Weight\b|Turned pro\b)',block)
+    if len(countries)==1:
+        code=country_codes.get(re.sub('[^a-z]','',countries[0].lower()))
+        if isinstance(code,str) and re.fullmatch(r'[A-Z]{2}',code):fields['country']=code
+    if not fields:raise ValueError('No explicit ATP details')
+    return {'explorerUrl':url,'name':player['name'],'birthDate':player['birthDate'],'atpId':pid.upper(),'source':'https://www.atptour.com/en/players/-/'+pid.upper()+'/overview','reviewedAt':today.isoformat(),'basis':'explicit ATP personal details, retained page excerpt','fields':fields}
+
+def refresh_atp_online(candidates,state,now,today,paused=False):
+    """At most two independently identified ATP players per day; never bypass a block."""
+    if paused or now<max(state.get('retryAfter',0),state.get('lastAttempt',0)+86400):return
+    attempts=state.setdefault('attempts',{});records=state.setdefault('records',{})
+    owners={}
+    for url,(p,tour) in candidates.items():
+        pid=p.get('atpId')
+        if tour=='men' and isinstance(pid,str) and re.fullmatch(r'[A-Za-z0-9]{4,8}',pid):owners.setdefault(pid.upper(),set()).add(url)
+    jobs=[]
+    for url,(p,tour) in candidates.items():
+        pid=p.get('atpId')
+        if tour!='men' or not isinstance(pid,str) or owners.get(pid.upper())!={url} or not valid_date(p.get('birthDate'),today) or not name_key(p.get('name','')):continue
+        if url in attempts and now-attempts[url]<30*86400:continue
+        jobs.append((url,p))
+    jobs.sort(key=lambda j:(attempts.get(j[0],0),j[0]))
+    if not jobs:return
+    try:codes=json.loads((ROOT/'scripts/data/country-codes.json').read_text())
+    except (OSError,ValueError):codes={}
+    state.update(lastAttempt=now,lastStatus='attempted',lastRequested=0,lastAccepted=0,lastErrors=0)
+    for url,p in jobs[:2]:
+        attempts[url]=now;state['lastRequested']+=1
+        source='https://www.atptour.com/en/players/-/'+p['atpId'].upper()+'/overview'
+        try:
+            req=urllib.request.Request(source,headers={'User-Agent':'RallybookTennis/1.0 (https://github.com/pirat038038-BOAT/rallybook)'})
+            with urllib.request.urlopen(req,timeout=10) as response:
+                actual=response.geturl()
+                body=response.read(2000001)
+            if len(body)>2000000:raise ValueError('Oversized ATP response')
+            record=parse_atp_overview(body,p,url,actual,today,codes)
+            previous=records.get(url)
+            if isinstance(previous,dict) and all(previous.get(k)==record.get(k) for k in ('explorerUrl','name','birthDate','atpId','source')):
+                # Fresh explicit values supersede retained observations; do not invent missing fields.
+                record['fields']={**previous.get('fields',{}),**record['fields']}
+            records[url]=record;state['lastAccepted']+=1
+        except urllib.error.HTTPError as e:
+            state['lastErrors']+=1
+            if e.code in (403,429):
+                from email.utils import parsedate_to_datetime
+                delay=86400
+                raw=e.headers.get('Retry-After','') if e.headers else ''
+                try:delay=max(delay,int(raw) if raw.isdigit() else parsedate_to_datetime(raw).timestamp()-now)
+                except (ValueError,TypeError,OverflowError):pass
+                state.update(retryAfter=now+delay,lastStatus='http_backoff',httpStatus=e.code);return
+        except (OSError,ValueError,TypeError,KeyError):state['lastErrors']+=1
+    state['lastStatus']='completed'
+
+def atp_physical_evidence(candidates,filename,today,rows_override=None,source_label='reviewed ATP profile'):
     """Import reviewed official profile details, independent of career-high rank availability."""
     stats={'eligibleProfiles':0,'fields':0,'conflictingFields':0}
-    try:rows=json.loads(filename.read_text())
-    except (OSError,ValueError):return {},stats
+    if rows_override is None:
+        try:rows=json.loads(filename.read_text())
+        except (OSError,ValueError):return {},stats
+    else:rows=rows_override
     if not isinstance(rows,list):return {},stats
     owners={}
     for url,(p,tour) in candidates.items():
@@ -316,10 +397,17 @@ def atp_physical_evidence(candidates,filename,today):
     for url,fields in observed.items():
         for k,values in fields.items():
             if len(values)!=1:stats['conflictingFields']+=1;continue
-            output.setdefault(url,{})[k]={'value':next(iter(values)),'source':'reviewed ATP profile'}
+            output.setdefault(url,{})[k]={'value':next(iter(values)),'source':source_label}
             stats['fields']+=1
     stats['eligibleProfiles']=len(output)
     return output,stats
+
+def combined_atp_physical(candidates,data,today):
+    reviewed,stats=atp_physical_evidence(candidates,ROOT/'data/atp-physical-evidence.json',today)
+    online,_=atp_physical_evidence(candidates,None,today,list(data.get('atpOnlinePhysical',{}).get('records',{}).values()),'verified ATP online profile')
+    for url,fields in online.items():
+        reviewed.setdefault(url,{}).update(fields)
+    return reviewed,stats
 
 def supplement_profile_fields(candidates,identities,records,legacy,catalog,today,wta=None,wikidata=None,doubles=None,atp_physical=None):
     """Fill only missing fields from retained, URL-bound sources with explicit provenance."""
@@ -957,7 +1045,7 @@ def missing_profile_fields(candidates,supplements,identities,records,today):
         for k in ('birthDate','country','heightCm','weightKg','hand'):
             if valid(k,p.get(k)):continue
             evidence=supplied.get(k,{})
-            if isinstance(evidence,dict) and evidence.get('source') in ('verified TennisExplorer profile','retained profile catalog','retained URL-bound physical profile','verified WTA profile','retained WTA ranking feed','matched Wikidata CC0','retained doubles player index','reviewed ATP profile') and valid(k,evidence.get('value')):continue
+            if isinstance(evidence,dict) and evidence.get('source') in ('verified TennisExplorer profile','retained profile catalog','retained URL-bound physical profile','verified WTA profile','retained WTA ranking feed','matched Wikidata CC0','retained doubles player index','reviewed ATP profile','verified ATP online profile') and valid(k,evidence.get('value')):continue
             if any(valid(k,r.get(k) if k=='birthDate' else (r.get('physical') or {}).get(k)) for r in verified):continue
             missing.append(k)
         result[url]=missing
@@ -1117,11 +1205,13 @@ def main():
     candidates,_=recover_identities(base_candidates,identities,records)
     candidates,_=recover_wta_archive_ids(candidates,D/'doubles-data/official-rankings',dt.datetime.now(dt.timezone.utc).date())
     candidates,_=recover_atp_reviewed_ids(candidates,ROOT/'data/atp-career-high-evidence.json',dt.datetime.now(dt.timezone.utc).date())
+    refresh_atp_online(candidates,data.setdefault('atpOnlinePhysical',{}),now,dt.datetime.now(dt.timezone.utc).date(),paused)
+    save(data)
     verified={u:validated_record(records.get(u),p,t,u) for u,(p,t) in candidates.items()}
     pending=atp_pending_urls(candidates,verified,ROOT/'data/atp-career-high-evidence.json',dt.datetime.now(dt.timezone.utc).date())
     legacy,catalog=local_profile_sources()
     wta_physical,wta_stats=wta_physical_evidence(candidates,data.get('players',{}),ROOT/'data/wta-ranking-feeds',dt.datetime.now(dt.timezone.utc).date())
-    prior_supplements,_=supplement_profile_fields(candidates,identities,records,legacy,catalog,dt.datetime.now(dt.timezone.utc).date(),wta_physical,wikidata_measurements(candidates,data.get('wikidataPhysical',{})),doubles_country_evidence(candidates,D/'doubles-data/index.json.gz',dt.datetime.now(dt.timezone.utc).date()),atp_physical_evidence(candidates,ROOT/'data/atp-physical-evidence.json',dt.datetime.now(dt.timezone.utc).date())[0])
+    prior_supplements,_=supplement_profile_fields(candidates,identities,records,legacy,catalog,dt.datetime.now(dt.timezone.utc).date(),wta_physical,wikidata_measurements(candidates,data.get('wikidataPhysical',{})),doubles_country_evidence(candidates,D/'doubles-data/index.json.gz',dt.datetime.now(dt.timezone.utc).date()),combined_atp_physical(candidates,data,dt.datetime.now(dt.timezone.utc).date())[0])
     gaps=missing_profile_fields(candidates,prior_supplements,identities,records,dt.datetime.now(dt.timezone.utc).date())
     queue_candidates=candidates
     queue_today=dt.datetime.now(dt.timezone.utc).date()
@@ -1181,7 +1271,7 @@ def main():
     data['competitionCategoryCoverage']=category_stats
     wta_physical,wta_stats=wta_physical_evidence(candidates,data.get('players',{}),ROOT/'data/wta-ranking-feeds',dt.datetime.now(dt.timezone.utc).date())
     data['wtaPhysicalEvidenceCoverage']=wta_stats
-    supplements,profile_stats=supplement_profile_fields(candidates,identities,records,legacy,catalog,dt.datetime.now(dt.timezone.utc).date(),wta_physical,wikidata_measurements(candidates,data.get('wikidataPhysical',{})),doubles_country_evidence(candidates,D/'doubles-data/index.json.gz',dt.datetime.now(dt.timezone.utc).date()),atp_physical_evidence(candidates,ROOT/'data/atp-physical-evidence.json',dt.datetime.now(dt.timezone.utc).date())[0])
+    supplements,profile_stats=supplement_profile_fields(candidates,identities,records,legacy,catalog,dt.datetime.now(dt.timezone.utc).date(),wta_physical,wikidata_measurements(candidates,data.get('wikidataPhysical',{})),doubles_country_evidence(candidates,D/'doubles-data/index.json.gz',dt.datetime.now(dt.timezone.utc).date()),combined_atp_physical(candidates,data,dt.datetime.now(dt.timezone.utc).date())[0])
     data['profileFieldSupplement']=supplements
     data['profileFieldCoverage']=profile_stats
     _,data['atpPhysicalEvidenceCoverage']=atp_physical_evidence(candidates,ROOT/'data/atp-physical-evidence.json',dt.datetime.now(dt.timezone.utc).date())
