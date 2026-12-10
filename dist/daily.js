@@ -1396,7 +1396,41 @@ async function init(){if(initialized)return;initialized=true;try{await ensure(va
 
  $('events-all').onclick=()=>{selectedEvents=null;eventOptions();drawDaily()};
  $('events-none').onclick=()=>{selectedEvents=new Set();eventOptions();drawDaily()};for(const key of ['gender','level','from'])$('calendar-'+key).onchange=renderCalendar;$('calendar-search').oninput=renderCalendar;for(const [id,offset] of [['daily-prev',-1],['daily-next',1]])$(id).onclick=()=>{const d=new Date(value('daily-date')+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+offset);$('daily-date').value=d.toISOString().slice(0,10);renderDaily()};$('daily-today').onclick=()=>{$('daily-date').value=TODAY;renderDaily()};if(value('section-select')==='daily')renderDaily();else if(value('section-select')==='tournaments')showCalendar()}catch{initialized=false;$('daily-results').textContent='โหลดข้อมูลรายวันไม่สำเร็จ โปรดโหลดหน้าใหม่'}}
-let refreshingDaily=false;async function refreshDailyAssets(){if(document.hidden||value('section-select')!=='daily'||refreshingDaily)return;refreshingDaily=true;try{ready=null;registryReady=null;upcomingReady=null;calendarReady=null;await ensure();cachedDays.clear();$('daily-range').textContent=freshnessLabel(index);await renderDaily()}catch{$('daily-range').textContent='ตรวจอัปเดตไม่สำเร็จ · กำลังแสดงข้อมูลล่าสุดที่โหลดไว้ ระบบจะลองใหม่อัตโนมัติ'}finally{refreshingDaily=false}}setInterval(refreshDailyAssets,120000);window.addEventListener('focus',refreshDailyAssets);
+// Avoid full-board refresh storms when switching browser tabs or returning focus.
+const DAILY_AUTO_REFRESH_MS=120000;
+let refreshingDaily=false,lastDailyAutoCheck=null;
+function dailyAutoRefreshDue(now,last){return last===null||now<last||now-last>=DAILY_AUTO_REFRESH_MS}
+async function refreshDailyAssets(now=Date.now()){
+ if(document.hidden||value('section-select')!=='daily'||refreshingDaily||!dailyAutoRefreshDue(now,lastDailyAutoCheck))return;
+ // Never replace an in-flight initial/date selection load with a competing background render.
+ if($('daily-results')?.dataset.dailyLoadComplete==='false')return;
+ refreshingDaily=true;lastDailyAutoCheck=now;
+ try{
+  const previousIndex=index,latest=await get('daily/index.json');
+  if(!latest?.dates||typeof latest.updatedAt!=='string'||!Number.isFinite(Date.parse(latest.updatedAt)))throw Error('Invalid daily index');
+  // An unchanged index alone cannot prove independent odds/profile assets are unchanged.
+  // Retain the board, but still check both supplement and profile on the normal refresh cycle.
+  if(previousIndex&&previousIndex.updatedAt===latest.updatedAt&&previousIndex.lastSuccessAt===latest.lastSuccessAt){
+   index=latest;refreshCareerHigh();$('daily-range').textContent=freshnessLabel(index);
+   await refreshDailySupplement();return;
+  }
+  ready=null;registryReady=null;upcomingReady=null;calendarReady=null;await ensure();cachedDays.clear();$('daily-range').textContent=freshnessLabel(index);await renderDaily();
+ }catch{$('daily-range').textContent='ตรวจอัปเดตไม่สำเร็จ · กำลังแสดงข้อมูลล่าสุดที่โหลดไว้ ระบบจะลองใหม่อัตโนมัติ'}finally{refreshingDaily=false}
+}
+setInterval(()=>refreshDailyAssets(),DAILY_AUTO_REFRESH_MS);window.addEventListener('focus',()=>refreshDailyAssets());
+function dailySupplementSignature(rows){
+ return JSON.stringify(rows.filter(r=>r.supplemental).map(r=>[r.id,r.date,r.time,r.event,r.a,r.b,r.status,r.prices,r.priceInfo,r.verification]));
+}
+async function refreshDailySupplement(){
+ const date=value('daily-date'),seq=renderSeq;
+ if(lastLoadedDailyDate!==date)return;
+ const overlay=await Promise.resolve().then(()=>window.RallybookHubCore?.get('moviodds-daily/tennis/'+date+'.json.gz')).catch(()=>null);
+ if(seq!==renderSeq||date!==value('daily-date')||overlay?.sport!=='tennis'||overlay.date!==date||!Array.isArray(overlay.matches))return;
+ const extras=dailySupplementRows(overlay,date);
+ if(dailySupplementSignature(lastRows)===dailySupplementSignature(extras))return;
+ lastRows=[...lastRows.filter(r=>!r.supplemental),...extras];
+ eventOptions();drawDaily();
+}
 function onDailyView(){const section=value('section-select');if(!['daily','tournaments'].includes(section))return;if(!initialized){init();return}if(section==='tournaments')showCalendar();else if(lastLoadedDailyDate!==value('daily-date'))renderDaily()}
 window.addEventListener('rallybook:view',onDailyView);onDailyView();
 })();
