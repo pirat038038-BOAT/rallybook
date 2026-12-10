@@ -195,3 +195,18 @@ CREATE TABLE IF NOT EXISTS research_budget_delivery_state (
  next_attempt_at INTEGER NOT NULL CHECK (next_attempt_at>=0),
  updated_at INTEGER NOT NULL CHECK (updated_at>=0)
 );
+
+-- Successful batch responses only; separate from overall usage (which includes failed requests).
+CREATE TABLE IF NOT EXISTS research_identity_cache_daily (
+ day_utc TEXT NOT NULL CHECK (length(day_utc)=10),
+ sport TEXT NOT NULL CHECK (sport IN ('football','tennis','basketball','volleyball','badminton')),
+ fresh_batches INTEGER NOT NULL CHECK (fresh_batches>=0),
+ cached_batches INTEGER NOT NULL CHECK (cached_batches>=0),
+ fresh_list_calls INTEGER NOT NULL CHECK (fresh_list_calls>=0),
+ cached_rows INTEGER NOT NULL CHECK (cached_rows>=0),
+ updated_at TEXT NOT NULL,
+ PRIMARY KEY(day_utc,sport),
+ CHECK (fresh_batches+cached_batches>=1),
+ CHECK (fresh_list_calls>=fresh_batches AND fresh_list_calls<=20*fresh_batches),
+ CHECK (cached_rows<=10*cached_batches)
+);
