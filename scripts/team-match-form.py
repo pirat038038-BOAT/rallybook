@@ -482,15 +482,58 @@ def basketball_home_away(row):
     if not native or any(c.get('teamIds')!=ids or not str(c.get('feed') or '').startswith('basketball/') for c in native):return (None,None)
     return ('home','away')
 
+def basketball_history_periods(row):
+    """Use only verified regulation formats whose period sums equal FT."""
+    if not basketball_final_usable(row) or row.get('periodScoreConflict') or row.get('halfScoreConflict') or row.get('periodScoreBasis')=='provider_slots_unverified_format':return (None,None)
+    regular={'verified_quarter_sum':4,'reported_halves':2}.get(row.get('halfScoreBasis'))
+    p=row.get('periodScores')
+    if not regular or not isinstance(p,list) or len(p)!=2 or not all(isinstance(v,list) for v in p) or len(p[0])!=len(p[1]) or len(p[0])<regular:return (None,None)
+    def point(v):
+        if type(v) is int and 0<=v<=10000:return v
+        if isinstance(v,str) and re.fullmatch(r'[0-9]{1,5}',v) and int(v)<=10000:return int(v)
+        return None
+    p=[[point(v) for v in side] for side in p]
+    if any(v is None for side in p for v in side) or [sum(side) for side in p]!=list(map(int,row['score'])):return (None,None)
+    # Every extra period must begin after a tied cumulative score.
+    if any(sum(p[0][:end])!=sum(p[1][:end]) for end in range(regular,len(p[0]))):return (None,None)
+    half=regular//2
+    expected=[[sum(side[:half]) for side in p],[sum(side[half:regular]) for side in p]]
+    if row.get('halfScores')!=expected:return (None,None)
+    result=[]
+    for a,b in (p,p[::-1]):
+        values={f'Q{i+1}':(a[i],b[i]) for i in range(4)} if regular==4 else {}
+        values.update(H1=(sum(a[:half]),sum(b[:half])),H2=(sum(a[half:regular]),sum(b[half:regular])))
+        if len(a)>regular:values['OT']=(sum(a[regular:]),sum(b[regular:]))
+        result.append(values)
+    return tuple(result)
+
+def basketball_period_summary(rows):
+    """Per-field observed sample size; absent periods are never zero scores."""
+    names=('Q1','Q2','Q3','Q4','H1','H2','OT')
+    samples={k:[] for k in names}
+    for r in rows:
+        if len(r)>4 and isinstance(r[4],dict):
+            for k,v in r[4].items():
+                if k in samples:samples[k].append(v)
+    result={}
+    for k,values in samples.items():
+        n=len(values)
+        wins=sum(a>b for a,b in values)
+        result[k]={'observedMatches':n,'windowMatches':len(rows),
+                   'averagePointsFor':round(sum(a for a,b in values)/n,2) if n else None,
+                   'averagePointsAgainst':round(sum(b for a,b in values)/n,2) if n else None,
+                   'winPct':round(100*wins/n,2) if n else None}
+    return result
+
 def basketball_history_windows(history,pair):
     """Earlier Bangkok dates only; observed archive, not full league coverage."""
     def summarize(rows,limit):
         selected=list(rows) if limit is None else list(rows)[-limit:]
         n=len(selected)
-        if not n:return {'matches':0,'requested':limit,'completeWindow':False if limit is not None else None,'wins':None,'losses':None,'draws':None,'winPct':None,'averagePointsFor':None,'averagePointsAgainst':None,'averagePointDifference':None}
+        if not n:return {'periods':basketball_period_summary(selected),'matches':0,'requested':limit,'completeWindow':False if limit is not None else None,'wins':None,'losses':None,'draws':None,'winPct':None,'averagePointsFor':None,'averagePointsAgainst':None,'averagePointDifference':None}
         w=sum(r[0]>r[1] for r in selected);l=sum(r[0]<r[1] for r in selected)
         pf=sum(r[0] for r in selected);pa=sum(r[1] for r in selected)
-        return {'matches':n,'requested':limit,'completeWindow':n==limit if limit is not None else None,'wins':w,'losses':l,'draws':n-w-l,'winPct':round(100*w/n,2),'averagePointsFor':round(pf/n,2),'averagePointsAgainst':round(pa/n,2),'averagePointDifference':round((pf-pa)/n,2)}
+        return {'periods':basketball_period_summary(selected),'matches':n,'requested':limit,'completeWindow':n==limit if limit is not None else None,'wins':w,'losses':l,'draws':n-w-l,'winPct':round(100*w/n,2),'averagePointsFor':round(pf/n,2),'averagePointsAgainst':round(pa/n,2),'averagePointDifference':round((pf-pa)/n,2)}
     result=[]
     for team,opponent in (pair,pair[::-1]):
         rows=history.get(team,())
@@ -589,6 +632,7 @@ def build(sport, matches, daily_rows, keys, save, football_tables=None, basketba
                 if basketball_history is not None and basketball_history_start(match) is not None:
                     x,y=map(int,match['score'])
                     home,away=basketball_home_away(match)
-                    basketball_history[a].append((x,y,b,home))
-                    basketball_history[b].append((y,x,a,away))
+                    pa,pb=basketball_history_periods(match)
+                    basketball_history[a].append((x,y,b,home,pa))
+                    basketball_history[b].append((y,x,a,away,pb))
     print(sport,'verified fixture identities',verified,'/',len(daily_rows),flush=True)
