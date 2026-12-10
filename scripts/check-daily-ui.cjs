@@ -782,5 +782,18 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  assert.equal(await stalled.window.dailyTest.ensure(),true);
  assert(calls.includes('career-high.json'));
  assert(!calls.some(p=>p.startsWith('singles-data/')||p.startsWith('doubles-data/')));
+ // Successful saved profile data must survive a later failed refresh.
+ let failures=false;
+ const retry={...context,window:{addEventListener(){},RallybookCareerHigh:context.window.RallybookCareerHigh},document:legacyDoc,fetch:async path=>{
+  if(path==='career-high.json'){if(failures)throw Error('offline');return {ok:true,json:async()=>highData}}
+  return {ok:true,json:async()=>({dates:{},events:[]})};
+ }};
+ vm.createContext(retry);vm.runInContext(source,retry);
+ const R=retry.window.dailyTest;
+ assert.equal(await R.refreshCareerHigh(1000000),true);
+ assert.equal(R.dailyCareerHigh(highPlayer,'singles').rank,12);
+ failures=true;
+ assert.equal(await R.refreshCareerHigh(1120001),true);
+ assert.equal(R.dailyCareerHigh(highPlayer,'singles').rank,12);
  console.log('TENNIS_DAILY_LEGACY_HTML_AND_NONBLOCKING_PROFILE_REGRESSION passed');
 })().catch(e=>{console.error(e);process.exitCode=1});
