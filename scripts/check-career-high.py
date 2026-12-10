@@ -769,3 +769,29 @@ state={'records':copy.deepcopy(retained_record)}
 audit=WD['reconcile_batch']({wdurl:(wdp,'women'),wdurl2:(other_candidate,'women')},state,wdjobs+other_jobs,[second],128)
 assert wdurl not in state['records'] and audit['lastPreservedNoBinding']==0
 print('TENNIS_WIKIDATA_RETENTION_GUARD_REGRESSION passed',flush=True)
+
+# V99: WTA physical fields retain only verified, genuinely missing measurements.
+wta_url='https://www.tennisexplorer.com/player/test-wta-retention/'
+wta_player={'id':123,'name':'WTA Test','birthDate':'1998-01-02','explorerUrl':wta_url}
+def wta_retention_record(person_fields):
+ person={'@type':'Person','@id':'https://www.wtatennis.com/players/123/test','url':'https://www.wtatennis.com/players/123/test','name':wta_player['name'],'birthDate':wta_player['birthDate'],**person_fields}
+ stats={'career':{'singles':{'rank':12,'highRankDate':'28 Oct 24'}}}
+ html='<script type="application/ld+json">'+json.dumps(person)+'</script><div data-player-stats=\''+json.dumps(stats)+'\'></div>'
+ r=M['parse'](html,123)
+ r['explorerUrl']=wta_url
+ return r
+wta_prior=wta_retention_record({'height':'180 cm','weight':'70 kg'})
+wta_blank=wta_retention_record({})
+assert M['retain_physical'](wta_blank,wta_prior,wta_player)==2
+assert wta_blank['physical']=={'heightCm':180,'weightKg':70} and '_absentPhysical' not in wta_blank
+wta_partial=wta_retention_record({'height':'181 cm','weight':None})
+assert M['retain_physical'](wta_partial,wta_prior,wta_player)==1
+assert wta_partial['physical']=={'heightCm':181,'weightKg':70}
+wta_bad=wta_retention_record({'height':'181 inches','weight':{'value':71,'unitCode':'LBR'}})
+assert M['retain_physical'](wta_bad,wta_prior,wta_player)==0 and wta_bad['physical']=={}
+for bad in ({**wta_prior,'birthDate':'1999-01-02'},{**wta_prior,'explorerUrl':'https://www.tennisexplorer.com/player/other/'},{**wta_prior,'source':'https://www.wtatennis.com/players/124/test/stats'},{**wta_prior,'name':'Different Person'}):
+ r=wta_retention_record({})
+ assert M['retain_physical'](r,bad,wta_player)==0 and r['physical']=={}
+r=wta_retention_record({})
+assert M['retain_physical'](r,wta_prior,{**wta_player,'birthDate':None})==0
+print('TENNIS_WTA_PHYSICAL_RETENTION_REGRESSION passed',flush=True)
