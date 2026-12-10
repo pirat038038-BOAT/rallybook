@@ -1,0 +1,39 @@
+/* Isolated styling for the public research dashboard. */
+main:has(.research-launch){max-width:1440px}
+.research-launch{background:#fff;border:1px solid #d3e0d8;border-radius:14px;margin:18px 0;padding:clamp(14px,2.4vw,26px)}
+.research-launch h2{font-size:clamp(21px,2.2vw,28px)}
+.research-sport-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px;margin:14px 0}
+.research-sport{display:flex;flex-direction:column;gap:6px;padding:14px;border:1px solid #b9d2c5;border-radius:10px;text-decoration:none;background:#f5faf7;color:#174a39;min-height:90px}
+.research-sport strong{font-size:19px}.research-sport span{font-size:13px}
+.research-sport[aria-current=true]{background:#174a39;color:white;border-color:#174a39}
+.research-context{display:flex;gap:8px 18px;align-items:center;flex-wrap:wrap;background:#e9f3ed;border-left:4px solid #17644c;padding:12px;margin:12px 0}
+.research-context span{font-size:14px}.research-shortcuts{display:flex;gap:8px;flex-wrap:wrap}
+.research-shortcuts a,.research-menu-head a{display:inline-block;padding:8px 12px;border-radius:7px;background:#edf5f0;border:1px solid #c5d8ce;text-decoration:none;font-size:14px;font-weight:650}
+.research-menu{border-top:1px solid #d3e0d8;margin-top:16px;padding-top:14px}.research-menu-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.research-menu-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:10px;align-items:start}
+.research-menu details{border:1px solid #d3e0d8;border-radius:9px;background:#f8fbf9;margin:0;padding:0}
+.research-menu summary{padding:12px;cursor:pointer;font-weight:700;color:#174a39}
+.research-menu summary span{font-size:12px;color:#536e60;font-weight:500}.research-menu summary small{display:block;font-weight:500;color:#536e60;margin-left:14px}
+.research-menu .research-active-menu{border:2px solid #17644c}.research-menu ul{list-style:none;padding:0 8px 8px;margin:0}
+.research-menu li a{display:block;padding:7px 10px;border-radius:5px;text-decoration:none;font-size:14px;color:#174a39}
+.research-menu li a:hover,.research-menu li a[aria-current=location]{background:#dcebe4;color:#123b2e}
+.research-view{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;border-top:1px solid #d3e0d8;padding-top:14px;margin-top:14px}
+.research-view span{font-size:13px;color:#536e60}
+[data-research-group][hidden]{display:none!important}
+[data-research-group]{scroll-margin-top:16px}
+.research-launch a:focus-visible,.research-menu summary:focus-visible{outline:3px solid #2563eb;outline-offset:3px}
+@media(max-width:650px){.research-sport-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.research-menu-grid{grid-template-columns:1fr}.research-sport{padding:10px;min-height:80px}.research-sport strong{font-size:16px}.research-shortcuts a{flex:1 1 auto}}
+
+.research-panel-links{display:flex;gap:14px;flex-wrap:wrap;margin:-4px 0 12px;font-size:13px}.research-panel-links a{color:#17644c;text-decoration:underline;text-underline-offset:3px}
+
+.research-finder{margin:18px 0;padding:16px;background:#f7faf8;border:1px solid #d3e0d8;border-radius:10px}.research-finder h3{margin-top:0;color:#174a39}
+.research-finder-controls{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px;align-items:end}
+.research-favorite-filter{grid-column:1/-1;flex-direction:row;align-items:center;font-size:14px}
+.research-favorite-filter input{width:20px;min-height:20px;accent-color:#17644c}
+.research-find-results{max-height:300px;overflow:auto;overscroll-behavior:contain;background:white;border:1px solid #d3e0d8;border-radius:8px}
+.research-find-row{display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid #e3ebe6}
+.research-find-row>div{flex:1;min-width:0}.research-find-row a{font-weight:650;overflow-wrap:anywhere}.research-find-row small{display:block;color:#536e60;font-size:12px}
+.research-finder button.research-fav-button{width:44px;flex:0 0 44px;background:white;color:#795200;border-color:#d6c6a7;font-size:21px;padding:4px}
+.research-finder button[aria-pressed=true]{background:#fff3d5}.research-finder button.research-small-button{width:auto;background:white;color:#174a39}
+.research-finder button:focus-visible{outline:3px solid #2563eb;outline-offset:2px}.research-find-results>p{padding:10px}
+@media(max-width:650px){.research-finder-controls{grid-template-columns:1fr}.research-finder{padding:12px}}

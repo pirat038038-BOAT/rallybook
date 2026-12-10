@@ -31,6 +31,7 @@ jobs:
           node scripts/check-runtime-data.cjs
           node scripts/check-independent.mjs
           node scripts/check-research-online.cjs
+          node --test scripts/check-research-navigation.test.mjs
           python scripts/check-independent.py
       - uses: ./.github/actions/deploy-independent
         with:
