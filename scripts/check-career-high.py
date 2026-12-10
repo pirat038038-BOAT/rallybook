@@ -1117,3 +1117,13 @@ real_queue,real_queue_audit=M['archive_queue_candidates']([],actual,today,E)
 assert real_queue_audit['archiveRecoveredIds']>=0
 assert len(M['select_profile_jobs'](real_queue,{},'2026-12-10T05:00:00Z')[0])<=24
 print('TENNIS_WTA_ARCHIVE_QUEUE_AUDIT '+json.dumps(real_queue_audit,sort_keys=True),flush=True)
+
+# V117: planned queue and actual request outcomes must reconcile.
+qa=M['queue_outcome_audit']({'selected':24,'eligible':100},12,[{'id':1},{'id':2}],10,3,4,'2026-12-10T05:00:00Z')
+assert qa['attempted']==14 and qa['accepted']==12 and qa['failed']==2 and qa['deferred']==10
+assert qa['acceptancePct']==85.71 and qa['physicalOnlyResponses']==3 and qa['rankFieldsCarriedForward']==4
+assert M['queue_outcome_audit']({'selected':2},0,[],2,0,0,'2026-12-10')['acceptancePct'] is None
+try:M['queue_outcome_audit']({'selected':2},1,[],0,0,0,'2026-12-10')
+except ValueError:pass
+else:raise AssertionError('Inconsistent WTA queue audit accepted')
+print('TENNIS_WTA_QUEUE_OUTCOME_REGRESSION passed',flush=True)
