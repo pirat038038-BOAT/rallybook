@@ -470,21 +470,37 @@ def basketball_history_start(row):
         return at.astimezone(dt.timezone.utc)
     except (KeyError,ValueError,TypeError,AttributeError,OverflowError):return None
 
+def basketball_home_away(row):
+    """Native ESPN normalization orders designated home then away.
+    Do not infer venue or orientation for other providers or aliases."""
+    if row.get('provider')!='ESPN' or row.get('sourceConflicts') or not re.fullmatch(r'espn-basketball-[1-9][0-9]*',str(row.get('id',''))):return (None,None)
+    ids=[str(row.get(k)) for k in ('aId','bId')]
+    if not all(re.fullmatch(r'[1-9][0-9]*',v) for v in ids) or ids[0]==ids[1]:return (None,None)
+    contexts=row.get('sourceContexts')
+    if not isinstance(contexts,list):return (None,None)
+    native=[c for c in contexts if isinstance(c,dict) and c.get('provider')=='ESPN']
+    if not native or any(c.get('teamIds')!=ids or not str(c.get('feed') or '').startswith('basketball/') for c in native):return (None,None)
+    return ('home','away')
+
 def basketball_history_windows(history,pair):
     """Earlier Bangkok dates only; observed archive, not full league coverage."""
     def summarize(rows,limit):
         selected=list(rows) if limit is None else list(rows)[-limit:]
         n=len(selected)
         if not n:return {'matches':0,'requested':limit,'completeWindow':False if limit is not None else None,'wins':None,'losses':None,'draws':None,'winPct':None,'averagePointsFor':None,'averagePointsAgainst':None,'averagePointDifference':None}
-        w=sum(a>b for a,b,_ in selected);l=sum(a<b for a,b,_ in selected)
-        pf=sum(a for a,b,_ in selected);pa=sum(b for a,b,_ in selected)
+        w=sum(r[0]>r[1] for r in selected);l=sum(r[0]<r[1] for r in selected)
+        pf=sum(r[0] for r in selected);pa=sum(r[1] for r in selected)
         return {'matches':n,'requested':limit,'completeWindow':n==limit if limit is not None else None,'wins':w,'losses':l,'draws':n-w-l,'winPct':round(100*w/n,2),'averagePointsFor':round(pf/n,2),'averagePointsAgainst':round(pa/n,2),'averagePointDifference':round((pf-pa)/n,2)}
     result=[]
     for team,opponent in (pair,pair[::-1]):
         rows=history.get(team,())
         head=[r for r in rows if r[2]==opponent]
-        result.append({'overall':{str(n):summarize(rows,n) for n in (5,10,15,20,25)},
-                       'h2h':{**{str(n):summarize(head,n) for n in (5,10,15,20,25)},'all':summarize(head,None)}})
+        def windows(items):
+            return {**{str(n):summarize(items,n) for n in (5,10,15,20,25)},'all':summarize(items,None)}
+        home=[r for r in rows if len(r)>3 and r[3]=='home']
+        away=[r for r in rows if len(r)>3 and r[3]=='away']
+        result.append({'overall':windows(rows),'h2h':windows(head),'home':windows(home),'away':windows(away),
+                       'orientationKnownMatches':len(home)+len(away),'orientationUnknownMatches':len(rows)-len(home)-len(away)})
     return {'basis':'retained_completed_matches_before_fixture_bangkok_date','teams':result}
 
 def build(sport, matches, daily_rows, keys, save, football_tables=None, basketball_tables=None):
@@ -572,6 +588,7 @@ def build(sport, matches, daily_rows, keys, save, football_tables=None, basketba
                 teams[b][2-outcome] += 1
                 if basketball_history is not None and basketball_history_start(match) is not None:
                     x,y=map(int,match['score'])
-                    basketball_history[a].append((x,y,b))
-                    basketball_history[b].append((y,x,a))
+                    home,away=basketball_home_away(match)
+                    basketball_history[a].append((x,y,b,home))
+                    basketball_history[b].append((y,x,a,away))
     print(sport,'verified fixture identities',verified,'/',len(daily_rows),flush=True)
