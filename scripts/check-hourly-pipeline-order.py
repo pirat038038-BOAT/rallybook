@@ -92,7 +92,7 @@ for full in (False,True):
     assert error is None
     assert ('refresh-sports-daily.py' in order)==(not full)
     assert order.count('build-sports-details.py')==1
-    assert calls.count(('basketball-daily-column-audit.cjs','--hourly-check'))==1
+    assert calls.count(('basketball-daily-column-audit.cjs','--hourly-check','--publish-history'))==1
     assert order.index('build-sports-details.py')<order.index('basketball-daily-column-audit.cjs')<order.index('report-odds-freshness.py')
     assert order.index('bridge-daily-odds.py')<order.index('sync-volleyball-daily-odds.py')<order.index('build-sports-details.py')<order.index('report-odds-freshness.py')
     assert calls.count(('sync-volleyball-daily-odds.py',))==1
