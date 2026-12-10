@@ -1,0 +1,46 @@
+name: Badminton same-board rank readiness audit
+on:
+  pull_request:
+    paths:
+      - 'scripts/badminton-rank-readiness-funnel.py'
+      - 'scripts/badminton-daily-column-check.py'
+      - 'scripts/badmintonstatistics-board-identity-readiness.py'
+      - 'scripts/badmintonstatistics-daily-map-builder.py'
+      - '.github/workflows/badminton-rank-readiness-funnel.yml'
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 'Stored Bangkok date (blank = today)'
+        required: false
+        type: string
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            dist/sports-daily/badminton
+            dist/sports-detail/badminton/ranks
+      - run: python3 scripts/badminton-rank-readiness-funnel.py --self-test
+      - name: Audit actual same-day board and rank sidecar
+        env:
+          AUDIT_DATE: ${{ inputs.date }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = pull_request ]; then AUDIT_DATE=2026-12-10; fi
+          if [ -z "$AUDIT_DATE" ]; then AUDIT_DATE="$(TZ=Asia/Bangkok date +%F)"; fi
+          python3 scripts/badminton-rank-readiness-funnel.py --date "$AUDIT_DATE" | tee rank-readiness.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: badminton-rank-readiness
+          path: rank-readiness.json
+          if-no-files-found: ignore
+          retention-days: 7
