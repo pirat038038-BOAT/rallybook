@@ -1,0 +1,48 @@
+name: BadmintonPeople daily board reference review
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'scripts/badmintonpeople-board-ranking-review.py'
+      - 'scripts/badmintonpeople-ranking-probe.py'
+      - '.github/workflows/badmintonpeople-board-ranking-review.yml'
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 'Stored Bangkok board date YYYY-MM-DD'
+        required: true
+        type: string
+      live:
+        description: 'One aggregate-only public page diagnostic'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            dist/sports-daily/badminton
+      - run: python3 scripts/badmintonpeople-board-ranking-review.py --self-test
+      - name: One current ranking source review
+        if: (github.event_name == 'workflow_dispatch' && inputs.live == true) || (github.event_name == 'pull_request' && github.event.action == 'opened' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'badminton/current-ranking-board-v845' && github.run_attempt == 1)
+        env:
+          AUDIT_DATE: ${{ inputs.date }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = pull_request ]; then AUDIT_DATE=2026-12-10; fi
+          python3 scripts/badmintonpeople-board-ranking-review.py --date "$AUDIT_DATE" --live | tee ranking-board-review.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: badmintonpeople-board-ranking-review
+          path: ranking-board-review.json
+          if-no-files-found: ignore
+          retention-days: 7
