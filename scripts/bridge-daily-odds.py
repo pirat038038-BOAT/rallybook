@@ -199,7 +199,7 @@ def bridge(doc,archive,sport,day,now):
     # without claiming current freshness. Never apply them to a live/final
     # fixture or replace a nonempty price observation.
     result['retainedPrematchFilled']=0
-    if sport=='basketball':result['retainedPartialPairsCompleted']=0
+    if sport=='basketball':result.update(retainedPartialPairsCompleted=0,ambiguousObservationGroups=0)
     for q in archive['records']:
         if not isinstance(q,dict) or q.get('matchId') not in eligible or not isinstance(q.get('provider'),str) or q.get('provider') not in PROVIDERS.get(sport,set()):continue
         row=eligible[q['matchId']]
@@ -238,10 +238,19 @@ def bridge(doc,archive,sport,day,now):
             mid,provider,book,source,t,phase,stage,source_id,basis=key
             if (now-t).total_seconds()>3600 and set(legs)==required and all(len({q['price'] for q in qs})==1 for qs in legs.values()):
                 retained_identities[(mid,t,provider)].add(str(source_id))
+    # At one provider/book/time, competing native IDs or phases are not
+    # resolved by archive iteration order. Include incomplete groups in
+    # the veto, since even one conflicting leg is meaningful evidence.
+    basketball_identities=collections.defaultdict(set)
+    if sport=='basketball':
+        for mid,provider,book,source,t,phase,stage,sid,basis in groups:
+            basketball_identities[(mid,provider,book,source,t)].add((str(sid),phase,stage,basis))
+        result['ambiguousObservationGroups']=sum(len(v)>1 for v in basketball_identities.values())
     for key,legs in groups.items():
         if set(legs)!=required or any(len({q['price'] for q in qs})!=1 for qs in legs.values()):continue
         mid,provider,book,source,t,phase,stage,source_id,basis=key
         if sport=='football' and (now-t).total_seconds()>3600 and len(retained_identities[(mid,t,provider)])!=1:continue
+        if sport=='basketball' and len(basketball_identities[(mid,provider,book,source,t)])!=1:continue
         if mid in best and best[mid][0]>= (t,provider,book,source):continue
         one={k:v[0] for k,v in legs.items()}
         info={'market':'match_winner','sides':[{'price':one[k]['price'],'bookmaker':one[k]['bookmaker']} for k in ('A','B')],'sameBookmaker':True,'provider':provider,'source':source,'checkedAt':t.isoformat(),'phase':phase or 'source_display','observationBasis':basis,'dailyArchiveBridge':True}
@@ -258,6 +267,10 @@ def bridge(doc,archive,sport,day,now):
         if sport=='basketball' and (now-t).total_seconds()>3600:
             if old or not compatible_retained_basketball_pair(row,info):continue
             if isinstance(row.get('prices'),list) and any(valid_price(v) for v in row['prices']):result['retainedPartialPairsCompleted']+=1
+            # Retain the exact validated binding on partial completion.
+            old_binding=(row.get('priceInfo') or {}).get('rowBinding')
+            if old_binding is not None:info['rowBinding']=dict(old_binding)
+            info['retainedPrematch']=True
             result['retainedPrematchFilled']+=1
         if sport=='football' and (now-t).total_seconds()>3600:
             if old or not empty_football_price(row):continue
