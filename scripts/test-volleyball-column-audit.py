@@ -319,6 +319,27 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(recover(doc([copy.deepcopy(original),copy.deepcopy(original)]),now),{})
         self.assertEqual(recover(dict(doc([original]),date="2026-12-09"),now),{})
 
+    def test_cev_dec10_cup_exact_recovery(self):
+        import copy
+        from datetime import datetime,timezone
+        mod=runpy.run_path(str(Path(__file__).with_name("volleyball-all-column-recovery.py")))
+        now=datetime(2026,12,10,4,tzinfo=timezone.utc)
+        rows=[]
+        for native,(a,b,clock,code,slug) in mod["CEV_DEC10_CUP"].items():
+            rows.append(dict(id="betapilive-volleyball-"+native,provider="Betapilive",competition="CEV Cup",country="Europe",discipline="teams",a=a,b=b,aId="a"*24,bId="b"*24,date="2026-12-10",start="2026-12-09T"+clock+":00Z",checkedAt="2026-12-10T03:00:00Z",status="scheduled",source="https://stats.betapilive.com/volleyball/match/example/"+native))
+        def doc(rows):
+            return {"sport":"volleyball","date":"2026-12-10","matches":rows}
+        original=copy.deepcopy(rows)
+        recover=mod["recover_cev_dec10_cup"]
+        self.assertEqual(recover(doc(rows),now),{"gender":7,"round":7})
+        for before,after in zip(original,rows):
+            self.assertEqual((after["gender"],after["round"]),("men","16th Finals"))
+            self.assertEqual({k:v for k,v in after.items() if k not in ("gender","round","fieldEvidence")},before)
+        self.assertEqual(recover(doc(rows),now),{})
+        for patch in (dict(a="Wrong"),dict(bId="a"*24),dict(competition="CEV Cup Women"),dict(start="2026-12-09T17:00:00Z"),dict(gender="women"),dict(round="Final"),dict(sourceConflicts=["dispute"]),dict(status="postponed"),dict(checkedAt="2099-01-01T00:00:00Z")):
+            self.assertEqual(recover(doc([dict(original[0],**patch)]),now),{},patch)
+        self.assertEqual(recover(doc([copy.deepcopy(original[0]),copy.deepcopy(original[0])]),now),{})
+
     def test_archive_gap_partition(self):
         from datetime import datetime, timezone
         now=datetime(2026,12,7,5,tzinfo=timezone.utc)
