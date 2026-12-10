@@ -8,7 +8,9 @@ export function describeBudgetDelivery(row,now){
  const day=period==='DAILY'?periodKey:periodKey+'-01';
  if(periodKey.length!==(period==='DAILY'?10:7)||!Number.isFinite(Date.parse(day))||new Date(day).toISOString().slice(0,10)!==day||budget>1000000000||!['ACCEPTED','FAILED','IN_FLIGHT'].includes(row.status)||!Number.isSafeInteger(row.attempts)||row.attempts<1||row.attempts>3||![row.lease_until,row.next_attempt_at,row.updated_at].every(time))throw Error('BUDGET_DELIVERY_REPORT_INVALID');
  if(row.status==='ACCEPTED'&&(row.lease_until!==0||row.next_attempt_at!==0)||row.status==='FAILED'&&(row.lease_until!==0||row.next_attempt_at!==row.updated_at+3600000)||row.status==='IN_FLIGHT'&&(row.next_attempt_at!==0||row.lease_until!==row.updated_at+120000))throw Error('BUDGET_DELIVERY_REPORT_INVALID');
- const current=periodKey===new Date(now).toISOString().slice(0,period==='DAILY'?10:7);
+ const currentKey=new Date(now).toISOString().slice(0,period==='DAILY'?10:7);
+ if(periodKey>currentKey||row.updated_at>now||row.updated_at<Date.parse(day+'T00:00:00Z'))throw Error('BUDGET_DELIVERY_REPORT_INVALID');
+ const current=periodKey===currentKey;
  let eligibility;
  if(row.status==='ACCEPTED')eligibility='ACCEPTED';
  else if(!current)eligibility='PERIOD_CLOSED';
