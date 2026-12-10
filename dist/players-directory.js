@@ -8,29 +8,10 @@ function sort(rows,o={}){const key=fields[o.sort]?o.sort:'rank',second=fields[o.
 function movementHTML(p){const m=p.movement||{};if(m.kind==='up'||m.kind==='down')return '<b class="rank-'+m.kind+'">'+(m.delta>0?'↑ +':'↓ −')+Math.abs(m.delta)+'</b>'+(m.previousRank!=null?'<small>ก่อนหน้า #'+esc(m.previousRank)+'</small>':m.basis==='provider_reported'?'<small>การเปลี่ยนแปลงตาม WTA</small>':'');return m.kind==='same'?'<span class="rank-same">↔ 0</span>':m.kind==='new'?'<span>เข้าอันดับใหม่</span>':m.kind==='out'?'<span>ออกจากประกาศนี้</span><small>ก่อนหน้า #'+esc(m.previousRank)+'</small>':m.kind==='absent'?'<span class="rank-unknown">— ไม่มีในทั้งสองประกาศ</span>':'<span class="rank-unknown">ยังเปรียบเทียบไม่ได้</span>'}
 function cell(p,key){if(key==='rank')return (p.rank!=null?'#'+p.rank:p.rankUnknown?'ยังไม่ยืนยันอันดับ':'ไม่มีในประกาศนี้')+(p.rankDate?'<small>'+(p.rankSource?'<a href="'+esc(p.rankSource)+'" target="_blank" rel="noopener">':'')+'ประกาศ '+esc(p.rankDate)+(p.rankSource?'</a>':'')+'</small>':'');if(key==='movement')return movementHTML(p);if(key==='name')return '<img src="'+esc(p.photo||'portraits/unknown.svg')+'" alt="'+esc(p.photo?'รูป '+p.name:'ยังไม่มีรูปถ่ายที่ยืนยันของ '+p.name)+'" title="'+esc(p.photo?p.name:'ยังไม่มีรูปถ่ายที่ยืนยัน')+'" loading="lazy">'+'<a href="player.html?'+new URLSearchParams({tour:p.tour,player:p.id})+'"><b>'+esc(p.name)+'</b></a>';if(key==='hand')return hand(p.hand);const v=value(p,key);if(v==null||v==='')return unknown;return esc(numeric(v)?v.toLocaleString('en-US',{maximumFractionDigits:1}):v)+(key==='winRate'?'%':'')+(key==='averageOpponentRank'?' ('+esc(p.stats?.rankedOpponentMatches??0)+')':'')}
 function careerHighBio(data,p,tour){
- const url=String(p.url||'').split('?')[0].replace(/\/?$/,'/');
- const atp=data?.atpPlayers?.[url];
- const atpKey=x=>String(x||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().match(/[\p{L}\p{N}]+/gu)?.sort().join(' ')||'';
- const atpVerified=tour==='men'&&atp?.provider==='ATP'&&atp.source===url&&atp.tour==='men'&&atpKey(p.name)&&atpKey(p.name)===atpKey(atp.name)&&(!p.birthDate||p.birthDate===atp.birthDate);
- const official=atpVerified?atp:data?.players?.[tour+':'+p.nativeId];
- const candidate=data?.explorerPlayers?.[url];
- const explorer=candidate?.source===url&&['men','women'].includes(candidate.tour)&&(!tour||candidate.tour===tour)&&(!p.birthDate||p.birthDate===candidate.birthDate)?candidate:null;
  const result=[];
  for(const [kind,label] of [['singles','เดี่ยว'],['doubles','คู่']]){
-  const r=official?.records?.[kind]||explorer?.records?.[kind];
-  const valid=Number.isInteger(r?.rank)&&r.rank>0;
-  if(!valid){
-   const archive=data?.archiveBestPlayers?.[url];
-   const nameKey=x=>String(x||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().match(/[\p{L}\p{N}]+/gu)?.sort().join(' ')||'';
-   const best=archive?.source===url&&['men','women'].includes(archive.tour)&&(!tour||archive.tour===tour)&&nameKey(p.name)&&nameKey(p.name)===nameKey(archive.name)?archive.records?.[kind]:null;
-   if(Number.isInteger(best?.rank)&&best.rank>0){
-    const d=/^\d{4}-\d{2}-\d{2}$/.test(best.date||'')?new Date(best.date+'T00:00:00Z'):null;
-    result.push(['อันดับสูงสุดตลอดอาชีพ · '+label,'#'+best.rank+' (ดีที่สุดในคลัง ไม่ยืนยันตลอดอาชีพ)'],['วันที่ได้รับอันดับสูงสุด · '+label,d&&Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===best.date?best.date+' (พบในคลัง ไม่ยืนยันวันแรก)':'ยังไม่มีข้อมูลยืนยัน']);continue;
-   }
-  }
-  const date=valid&&/^\d{4}-\d{2}-\d{2}$/.test(r.date||'')?new Date(r.date+'T00:00:00Z'):null;
-  const validDate=date&&Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===r.date;
-  const history=data?.archiveBestPlayers?.[url];const key=x=>String(x||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().match(/[\p{L}\p{N}]+/gu)?.sort().join(' ')||'';const archiveProof=history?.source===url&&['men','women'].includes(history.tour)&&(!tour||history.tour===tour)&&(!explorer||explorer.tour===history.tour)&&key(p.name)&&key(p.name)===key(history.name)?history.records?.[kind]:null;const observed=archiveProof?.rank===r?.rank?archiveProof:archiveProof?.rank<r?.rank?null:r?.observedHigh||(explorer?.records?.[kind]?.rank===r?.rank?explorer?.records?.[kind]?.observedHigh:null);const observedDate=valid&&observed?.rank===r.rank&&/^\d{4}-\d{2}-\d{2}$/.test(observed.date||'')?new Date(observed.date+'T00:00:00Z'):null;const verifiedObserved=observedDate&&Number.isFinite(observedDate.getTime())&&observedDate.toISOString().slice(0,10)===observed.date;result.push(['อันดับสูงสุดตลอดอาชีพ · '+label,valid?'#'+r.rank:'ยังไม่มีข้อมูลยืนยัน'],['วันที่ได้รับอันดับสูงสุด · '+label,validDate?r.date:verifiedObserved?observed.date+' (พบในคลัง ไม่ยืนยันวันแรก)':valid?'ต้นทางไม่ระบุวันที่':'ยังไม่มีข้อมูลยืนยัน']);
+  const r=window.RallybookCareerHigh.resolve({...p,gender:tour||p.gender},kind,data);
+  result.push(['อันดับสูงสุดตลอดอาชีพ · '+label,r?'#'+r.rank+(r.confirmed?'':' (ดีที่สุดในคลัง ไม่ยืนยันตลอดอาชีพ)'):'ยังไม่มีข้อมูลยืนยัน'],['วันที่ได้รับอันดับสูงสุด · '+label,r?.date?r.date+(r.dateObserved?' (พบในคลัง ไม่ยืนยันวันแรก)':''):r?.confirmed?'ต้นทางไม่ระบุวันที่':'ยังไม่มีข้อมูลยืนยัน']);
  }
  return result;
 }

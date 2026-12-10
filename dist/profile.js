@@ -10,36 +10,13 @@
     highData.then(data=>{
       const roster=tour==='women'?players:malePlayers;
       const current=roster.find(p=>p.id===player.id)||player;
-      const raw=current.explorerUrl||player.explorerUrl||current.profileUrl||player.profileUrl||'';
-      const url=raw.split('?')[0].replace(/\/?$/,'/');
-      const atp=data.atpPlayers?.[url];
-      const atpKey=x=>String(x||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().match(/[\p{L}\p{N}]+/gu)?.sort().join(' ')||'';
-      const atpVerified=tour==='men'&&atp?.provider==='ATP'&&atp.source===url&&atp.tour==='men'&&atpKey(current.name)&&atpKey(current.name)===atpKey(atp.name)&&(!current.birthDate||current.birthDate===atp.birthDate);
-      const official=atpVerified?atp:data.players?.[tour+':'+player.id];
-      const explorer=data.explorerPlayers?.[url];
-      const validExplorer=explorer?.source===url&&explorer.tour===tour&&(!current.birthDate||current.birthDate===explorer.birthDate)?explorer:null;
-      const validOfficial=official?.records?.[kind];
-      const source=validOfficial?official:validExplorer;
-      const r=source?.records?.[kind];
+      const r=window.RallybookCareerHigh.resolve({...current,url:current.explorerUrl||player.explorerUrl||current.profileUrl||player.profileUrl||current.url,gender:tour},kind,data);
       cell.textContent='ยังไม่มีข้อมูลยืนยัน';
-      if(!Number.isInteger(r?.rank)||r.rank<=0){
-        const archive=data.archiveBestPlayers?.[url];
-        const nameKey=x=>String(x||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().match(/[\p{L}\p{N}]+/gu)?.sort().join(' ')||'';
-        const best=archive?.source===url&&archive.tour===tour&&nameKey(current.name)&&nameKey(current.name)===nameKey(archive.name)?archive.records?.[kind]:null;
-        if(Number.isInteger(best?.rank)&&best.rank>0){
-          if(field==='rank')cell.textContent='#'+best.rank+' (ดีที่สุดในคลัง)';
-          else if(/^\d{4}-\d{2}-\d{2}$/.test(best.date||'')){const date=new Date(best.date+'T00:00:00Z');if(Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===best.date)cell.textContent=formatter.format(date)+' (พบในคลัง)';}
-          cell.title='อันดับดีที่สุดที่พบในคลังย้อนหลังเท่านั้น ไม่ยืนยันอันดับสูงสุดตลอดอาชีพหรือวันแรก';
-        }
-        return;
-      }
-      if(field==='date'){
-        if(!/^\d{4}-\d{2}-\d{2}$/.test(r.date||'')){const history=data.archiveBestPlayers?.[url];const key=x=>String(x||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().match(/[\p{L}\p{N}]+/gu)?.sort().join(' ')||'';const archiveProof=history?.source===url&&history.tour===tour&&key(current.name)&&key(current.name)===key(history.name)?history.records?.[kind]:null;const observed=archiveProof?.rank===r.rank?archiveProof:archiveProof?.rank<r.rank?null:r.observedHigh||(validExplorer?.records?.[kind]?.rank===r.rank?validExplorer.records[kind].observedHigh:null);if(observed?.rank===r.rank&&/^\d{4}-\d{2}-\d{2}$/.test(observed.date||'')){const date=new Date(observed.date+'T00:00:00Z');if(Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===observed.date){cell.textContent=formatter.format(date)+' (พบในคลัง)';cell.title='วันที่พบอันดับสูงสุดในคลัง ไม่ยืนยันวันแรกตลอดอาชีพ';return;}}cell.textContent='ต้นทางไม่ระบุวันที่';return;}
-        const date=new Date(r.date+'T00:00:00Z');
-        if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==r.date)return;
-        cell.textContent=formatter.format(date);
-      }else cell.textContent='#'+r.rank;
-      cell.title='อันดับสูงสุดตาม '+source.provider+' · ตรวจ '+source.checkedAt;
+      if(!r)return;
+      if(field==='rank')cell.textContent='#'+r.rank+(r.confirmed?'':' (ดีที่สุดในคลัง)');
+      else if(r.date)cell.textContent=formatter.format(new Date(r.date+'T00:00:00Z'))+(r.dateObserved?' (พบในคลัง)':'');
+      else if(r.confirmed)cell.textContent='ต้นทางไม่ระบุวันที่';
+      cell.title=!r.confirmed?'อันดับดีที่สุดที่พบในคลังย้อนหลังเท่านั้น ไม่ยืนยันอันดับสูงสุดตลอดอาชีพหรือวันแรก':field==='date'&&r.dateObserved?'วันที่พบอันดับสูงสุดในคลัง ไม่ยืนยันวันแรกตลอดอาชีพ':'อันดับสูงสุดตาม '+r.source+' · ตรวจ '+(r.checkedAt||'ไม่ระบุ');
     }).catch(()=>{cell.textContent='โหลดข้อมูลอันดับสูงสุดไม่สำเร็จ'});return cell;
   }
 
