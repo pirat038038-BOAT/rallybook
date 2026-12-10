@@ -287,7 +287,10 @@ def build():
   doc=json.loads(gzip.decompress(file.read_bytes()));day=doc['date']
   for row in doc['matches']:
    e=doc['events'][row[2]];discipline=row[10];gender=row[15] if len(row)>15 else e.get('gender');source='https://www.tennisexplorer.com/match-detail/?id='+row[0].removeprefix('te-');match_events[row[0]]=e['url'];match_days[row[0]]=day;match_people[row[0]]={ident(m['url']) for k in row[3:5] for m in doc['players'][k].get('members',[doc['players'][k]]) if m.get('url')}
-   if row[5] in ('completed','retired') and row[6] in (1,2) and row[7]:played_matches[row[0]]=(canon(e['url']),day)
+   if row[5] in ('completed','retired') and row[6] in (1,2) and row[7]:
+    observation=(canon(e['url']),day)
+    if row[0] not in played_matches:played_matches[row[0]]=observation
+    elif played_matches[row[0]]!=observation:played_matches[row[0]]=None
    for side,pkey in enumerate(row[3:5]):
     p=doc['players'][pkey];members=p.get('members',[]) if discipline=='doubles' else [p]
     for member in members:
