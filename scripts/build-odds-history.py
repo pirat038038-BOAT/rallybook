@@ -50,6 +50,16 @@ def badminton_archive_evidence(row,quote):
  if row.get('sourceConflicts') or quote.get('sourceConflicts') or quote.get('conflict') or quote.get('sameBookmaker') is False:proof['identityVerified']=False
  return proof
 
+def football_archive_evidence(row,quote):
+ # Preserve only evidence already carried by the observation. Legacy
+ # records without source IDs, stage or verification remain unverified.
+ proof=badminton_archive_evidence(row,quote)
+ for field in ('teamIds','sourceTeamIds'):
+  ids=quote.get(field)
+  if isinstance(ids,list) and len(ids)==2 and all(isinstance(v,str) and v.strip() for v in ids) and ids[0]!=ids[1]:
+   proof[field]=list(ids)
+ return proof
+
 def badminton_archive_quotes(row,now,quality):
  # Preserve the previous archive fallback and include independent selected
  # observations even when a nonempty offers list exists. Do not invent or
@@ -142,6 +152,7 @@ def build():
      if type(evidence.get('inPlay')) is bool:r['inPlay']=evidence['inPlay']
      if isinstance(evidence.get('observationBasis'),str) and evidence['observationBasis'].strip():r['observationBasis']=evidence['observationBasis']
     if sport=='badminton' and evidence is not None:r.update(badminton_archive_evidence(m,evidence))
+    if sport=='football' and evidence is not None and evidence.get('provider') in ('ESPN','Scores24'):r.update(football_archive_evidence(m,evidence))
     key=record_key(r)
     pending.setdefault(key,r)
    if sport=='tennis':
@@ -166,6 +177,7 @@ def build():
       if sport=='badminton' and not isinstance(q,dict):continue
       # A daily projection is a view of existing archive records, not a new observation.
       if q.get('observationBasis')=='archive_verified_pair':continue
+      if sport=='football' and q.get('dailyArchiveBridge') is True:continue
       if q.get('market') in ('handicap','totals','setHandicap','gameHandicap'):
        selections=['Over','Under'] if q['market']=='totals' else ['A','B']
        if q.get('line') is None or not q.get('unit') or not q.get('period'):continue
