@@ -423,6 +423,24 @@ t=dict(completed);scope['badminton_field_fill'](t,dict(valid,fieldEvidence={'per
 assert t['periodScores']==valid['periodScores'] and t['fieldEvidence']['periodScores']==prior_game_proof
 boolwin=dict(completed,winner=True);scope['badminton_field_fill'](boolwin,dict(valid,winner=True));assert boolwin['periodScores']==[[],[]]
 print('PASS: guarded recovery, malformed field evidence isolation and original game provenance')
+# Current-hour guard must not reuse future observations or supplemental rows.
+clock=dt.datetime.fromisoformat('2026-12-01T02:00:00+00:00')
+for patch in (dict(checkedAt='2026-12-01T03:00:00Z'),dict(supplemental=True)):
+ t=dict(base,country='',round='')
+ scope['badminton_field_fill'](t,dict(other,country='THA',round='Final',**patch),now=clock)
+ assert t['country']=='' and t['round']==''
+t=dict(base,country='',round='')
+src=dict(other,country='THA',round='Final',fieldEvidence={'country':dict(provider=other['provider'],source=other['source'],checkedAt='2026-12-01T03:00:00Z')})
+scope['badminton_field_fill'](t,src,now=clock)
+assert t['country']=='' and t['round']=='Final'
+t=dict(base,gender='',discipline='singles')
+scope['badminton_field_fill'](t,dict(other,gender='mixed'),now=clock)
+assert t['gender']==''
+t=dict(base,gender='',discipline='')
+scope['badminton_field_fill'](t,dict(other,gender='unsupported',discipline='team'),now=clock)
+assert t['gender']=='' and t['discipline']==''
+print('PASS: hourly field recovery rejects future source/field timestamps, supplemental rows and unsupported categories')
+
 
 # Scores24 dated board: isolate malformed rows and conflicting source IDs.
 import unittest.mock as mock
