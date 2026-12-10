@@ -30,7 +30,8 @@ function resolve(p,discipline,data,wtaIndex=indexFor(data)){
  if(explorer?.provider==='TennisExplorer'&&explorer.source===url&&['men','women'].includes(explorer.tour)&&matches(explorer,explorer.tour)&&valid(explorer.records?.[kind]))evidence.push({record:explorer,tour:explorer.tour,source:'TennisExplorer',rank:explorer.records[kind],confirmed:true});
  if(archive?.source===url&&['men','women'].includes(archive.tour)&&matches(archive,archive.tour)&&valid(archive.records?.[kind]))evidence.push({record:archive,tour:archive.tour,source:'คลังอันดับ',rank:archive.records[kind],confirmed:false});
  if(!evidence.length||new Set(evidence.map(e=>e.tour)).size!==1)return null;
- const best=evidence[0];
+ const confirmed=evidence.filter(e=>e.confirmed);
+ const best=confirmed.length?confirmed.reduce((a,b)=>b.rank.rank<a.rank.rank?b:a):evidence[0];
  const dateValid=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T00:00:00Z'))&&new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d&&d<=TODAY;
  const archiveEvidence=evidence.find(e=>!e.confirmed);
  const observed=archiveEvidence?.rank.rank===best.rank.rank?archiveEvidence.rank:
@@ -38,7 +39,7 @@ function resolve(p,discipline,data,wtaIndex=indexFor(data)){
    best.rank.observedHigh||(explorer?.records?.[kind]?.rank===best.rank.rank&&matches(explorer,explorer.tour)&&explorer.source===url?explorer.records[kind].observedHigh:null);
  const observedDate=observed?.rank===best.rank.rank&&dateValid(observed.date)?observed.date:null;
  const date=dateValid(best.rank.date)?best.rank.date:observedDate;
- return {rank:best.rank.rank,source:best.source,confirmed:best.confirmed,date,dateObserved:!best.confirmed||!dateValid(best.rank.date)&&!!observedDate,checkedAt:best.record.checkedAt||null};
+ return {rank:best.rank.rank,source:best.source,confirmed:best.confirmed,date,dateObserved:!best.confirmed||!dateValid(best.rank.date)&&!!observedDate,checkedAt:best.rank.checkedAt||best.record.checkedAt||null};
 }
 
 // Latest ranks from the same directory records that populate the player profile.

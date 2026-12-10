@@ -1421,6 +1421,13 @@ def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,g
             selected.append(job)
             if job[0] in attempts:retry.remove(job)
             else:queues[job[2] or 'unconfirmed'].remove(job)
+    # Reserve one existing slot for already verified profiles due for periodic recheck.
+    # Otherwise a large first-attempt queue can starve past successes forever.
+    if limit>=8 and len(selected)<limit:
+        due=[j for j in retry if verified[j[0]] and now-attempts[j[0]]>=7*86400 and outcomes.get(j[0],{}).get('reason') not in ('name_mismatch','birth_date_mismatch','tour_mismatch','redirected_profile','profile_not_found')]
+        if due:
+            job=min(due,key=lambda j:(attempts[j[0]],priority(j)))
+            selected.append(job);retry.remove(job)
     while len(selected)<limit and any(queues.values()):
         for group in order:
             if queues.get(group) and len(selected)<limit:selected.append(queues[group].popleft())
@@ -1436,6 +1443,27 @@ def explorer_queue_outcomes(selected,attempted_urls,identity_urls,rank_successes
             'identityOnly':len(accepted)-rank_successes,'identityFailed':len(attempted)-len(accepted),
             'deferred':selected-len(attempted),'sourcePausedAfter':bool(paused),
             'identityAcceptancePct':round(100*len(accepted)/len(attempted),2) if attempted else None}
+
+def merge_verified_rank_observations(record,previous,player,tour,url):
+    """Same identity only; preserve a better historical high and each field's observation date."""
+    fresh=record.get('records',{})
+    valid=validated_record(previous,player,tour,url)
+    same=bool(valid and previous.get('birthDate') and previous.get('birthDate')==record.get('birthDate') and previous.get('tour')==record.get('tour'))
+    out={}
+    for kind in ('singles','doubles'):
+        prior=valid.get(kind) if same else None
+        new=fresh.get(kind)
+        if new:
+            new={**new,'checkedAt':record['checkedAt']}
+        if prior and (not new or prior['rank']<new['rank']):
+            out[kind]={**prior}
+            if previous.get('checkedAt'):out[kind].setdefault('checkedAt',previous['checkedAt'])
+        elif new:
+            if prior and prior['rank']==new['rank'] and not new.get('date') and prior.get('date'):
+                new['date']=prior['date']
+                if prior.get('dateBasis'):new['dateBasis']=prior['dateBasis']
+            out[kind]=new
+    return out
 
 def main():
     data=json.loads(OUT.read_text()) if OUT.exists() else {'players':{}}
@@ -1480,6 +1508,7 @@ def main():
     data['profileRecoveryQueue']['biographyGapByObservedLevel']=level_queue_coverage(candidates,gaps,queue_levels,[] if paused else jobs) if queue_level_audit['indexAvailable'] and queue_level_audit['shardsRead'] else {}
     data['profileRecoveryQueue']['levelPriorityPolicy']={'cycle':level_cycle,'mode':'rotation' if level_cycle%3==2 else 'five_field_coverage','order':list(level_priority_order(candidates,gaps,queue_levels,level_cycle))}
     data['profileRecoveryQueue']['levelScope']='explicit retained completed-event levels; overlapping groups; selected jobs, not completed requests'
+    data['profileRecoveryQueue']['periodicRankRechecksSelected']=sum(bool(verified[u]) and u in attempts and now-attempts[u]>=7*86400 for u,_,_ in ([] if paused else jobs))
     data['profileRecoveryQueue']['sourcePaused']=paused
     data['profileRecoveryQueue']['dailyCareerHighPriority']={**daily_stats,'day':daily_day.isoformat(),'selectedProfiles':sum(u in daily_gaps for u,_,_ in ([] if paused else jobs)),'scope':'today and tomorrow Bangkok; retained exact roster identities; missing confirmed ranks only'}
     data['profileRecoveryQueue']['plannedAt']=dt.datetime.now(dt.timezone.utc).isoformat()
@@ -1502,8 +1531,7 @@ def main():
             if not record['records']:
                 raise ValueError('No explicit career high')
             previous=records.get(url,{})
-            if previous.get('tour')==record['tour'] and name_key(previous.get('name'))==name_key(p['name']) and previous.get('birthDate')==record.get('birthDate'):
-                record['records']={**previous.get('records',{}),**record['records']}
+            record['records']=merge_verified_rank_observations(record,previous,p,tour,url)
             records[url]=record;success+=1
             outcomes[url]={'reason':'verified_both' if len(record['records'])==2 else 'verified_partial','attemptedAt':attempts[url]}
         except urllib.error.HTTPError as e:

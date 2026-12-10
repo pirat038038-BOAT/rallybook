@@ -152,9 +152,7 @@ except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:print('Opt
 # Public CC0 physical measurements: one bounded batch per six hours.
 try:guarded_run([sys.executable,'scripts/refresh-wikidata-tennis-physical.py'],cwd=ROOT,check=True,timeout=25)
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:print('Optional Wikidata tennis profile batch incomplete:',type(e).__name__,flush=True)
-# Small resumable career-high pass; the source's existing market cooldown is respected.
-try:guarded_run([sys.executable,'scripts/refresh-explorer-career-high.py'],cwd=ROOT,check=True,timeout=55)
-except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:print('Optional TennisExplorer career-high enrichment incomplete:',type(e).__name__,flush=True)
+# Career-high collection runs once in the independent pre-fixture workflow step.
 # The archive grows with observations. Keep the fail-closed writer and
 # bounded job; allow headroom after the optimized exact archive merge.
 guarded_run([sys.executable,'scripts/build-odds-history.py'],cwd=ROOT,check=True,timeout=600)

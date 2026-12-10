@@ -828,3 +828,12 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  assert(R.rank({},'2026-12-08',31).includes('#31'));
  console.log('PASS actual gzip Career High decode, no stale JSON downgrade, retained rank, original match rank');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+{
+ const improved={...highData,explorerPlayers:{[highUrl]:{...highData.explorerPlayers[highUrl],records:{singles:{rank:9,checkedAt:'2026-12-10'}}}}};
+ const r=context.window.RallybookCareerHigh.resolve(highPlayer,'singles',improved);
+ assert.equal(r.rank,9);assert.equal(r.checkedAt,'2026-12-10');
+ assert.equal(api.rank({},'2026-12-08',31).includes('#31'),true);
+ assert(source.includes('class="daily-career-high-number" style="color:#1555b6'));
+ console.log('PASS blue career-high styling and improved verified profile rank without normal A/B changes');
+}
