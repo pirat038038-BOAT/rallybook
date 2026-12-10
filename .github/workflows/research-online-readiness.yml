@@ -1,0 +1,28 @@
+name: Sports Research online readiness
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'research-api/**'
+      - 'dist/sports-research.html'
+      - 'dist/research-source-center.html'
+      - 'scripts/check-research-online.cjs'
+      - 'scripts/*independent*'
+      - '.github/workflows/research-online-readiness.yml'
+permissions:
+  contents: read
+jobs:
+  readiness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: node scripts/check-research-online.cjs
+      - run: python scripts/check-independent.py
+      - run: node --test research-api/*.test.mjs

@@ -18,3 +18,21 @@ with tempfile.TemporaryDirectory() as d:
  try:inventory(root,paths[:-1]);raise AssertionError('Missing core asset accepted')
  except ValueError:pass
 print('PASS independent origin restriction, public staging, hidden file exclusion and required assets.')
+
+# Verify direct browser routes as well as the data API.
+import hashlib,json
+v=runpy.run_path('scripts/verify-independent.py')['verify']
+pages=('sports-research.html','research-source-center.html','rallybook-systems.html')
+assert set(pages)<=required
+plan={'origin':'https://rallybook-sports.example.workers.dev','commit':'a'*40,'runId':'123','samples':{p:hashlib.sha256(p.encode()).hexdigest() for p in pages}}
+seen=[]
+def mock_fetch(origin,route):
+ assert origin==plan['origin']
+ p=route.split('?')[0];seen.append(p)
+ if p=='/api/updates/status':
+  return json.dumps({'commit':plan['commit'],'runId':'123','site':origin,'workRequired':False}).encode()
+ return p.rsplit('/',1)[-1].encode()
+v.__globals__['fetch']=mock_fetch
+v(plan)
+assert all('/'+p in seen for p in pages)
+print('PASS research direct browser route verification.')
