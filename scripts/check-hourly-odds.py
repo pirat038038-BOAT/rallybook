@@ -683,8 +683,8 @@ assert stats['retainedPartialPairsCompleted']==1 and filled['priceInfo']['checke
 # Competing native IDs at one observation cannot win by insertion order.
 for stamp in ('2026-11-30T09:00:00Z','2026-11-30T11:55:00Z'):
  clean=basketball_pair(checkedAt=stamp)
- other=basketball_pair(checkedAt=stamp,sourceMatchId='999')
- for records in (clean+other,other+clean,clean+other[:1]):
+ conflicting_pair=basketball_pair(checkedAt=stamp,sourceMatchId='999')
+ for records in (clean+conflicting_pair,conflicting_pair+clean,clean+conflicting_pair[:1]):
   stats,empty=bridge_run(records,sport='basketball')
   assert stats['ambiguousObservationGroups']==1 and stats['updated']==0
   assert empty['prices']==[None,None]
