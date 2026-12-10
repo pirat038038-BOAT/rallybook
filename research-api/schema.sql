@@ -86,3 +86,24 @@ BEGIN
   SELECT revision FROM research_identity_history WHERE sport=OLD.sport ORDER BY revision DESC LIMIT 10
  );
 END;
+
+-- Identity job execution history, not mapping contents or notification credentials.
+CREATE TABLE IF NOT EXISTS research_identity_job_runs (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ kind TEXT NOT NULL CHECK (kind IN ('backup','integrity')),
+ scheduled_at TEXT NOT NULL,
+ finished_at TEXT NOT NULL,
+ status TEXT NOT NULL CHECK (status IN ('VERIFIED','NO_MAPPING','REVIEW_REQUIRED','FAILED')),
+ summary TEXT CHECK (summary IS NULL OR length(summary)<=12000),
+ error_code TEXT CHECK (error_code IS NULL OR error_code IN ('IDENTITY_BACKUP_BINDINGS_REQUIRED','IDENTITY_BACKUP_READ_FAILED','IDENTITY_BACKUP_FAILED','IDENTITY_INTEGRITY_FAILED','IDENTITY_RESULT_INVALID')),
+ CHECK ((kind='backup' AND status!='REVIEW_REQUIRED') OR (kind='integrity' AND status!='NO_MAPPING')),
+ CHECK ((status='FAILED' AND error_code IS NOT NULL) OR (status!='FAILED' AND error_code IS NULL AND summary IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS research_identity_job_runs_kind_id ON research_identity_job_runs(kind,id DESC);
+CREATE TRIGGER IF NOT EXISTS research_identity_job_runs_retention
+AFTER INSERT ON research_identity_job_runs
+BEGIN
+ DELETE FROM research_identity_job_runs WHERE kind=NEW.kind AND id NOT IN (
+ SELECT id FROM research_identity_job_runs WHERE kind=NEW.kind ORDER BY id DESC LIMIT 100
+ );
+END;
