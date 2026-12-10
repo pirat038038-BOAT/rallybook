@@ -150,6 +150,11 @@ def compatible_retained_basketball_pair(row,info):
         elif not isinstance(side,dict) or side.get('price')!=v or candidate['price']!=v or not R['named_book'](side) or R['named_book'](side)!=R['named_book'](candidate):return False
     return True
 
+def empty_football_price(row):
+    # Older observations may fill genuinely empty cells only. A partial,
+    # conflicting or otherwise existing quote is not an empty price cell.
+    return row.get('prices') in (None,[],[None,None]) and not row.get('priceInfo') and not row.get('priceQuotes') and not row.get('sourceConflicts')
+
 def bridge(doc,archive,sport,day,now):
     rows=doc.get('matches',[]);counts=collections.Counter(r.get('id') for r in rows)
     result={'fixtures':len(rows),'eligibleScheduled':0,'updated':0,'filledOrCompleted':0,'refreshed':0,'archiveAvailable':False,'completeRecentBefore':None,'completeRecentAfter':None,'eligibleWithoutRecentPrice':None,'candidateMatches':0,'updatedByProvider':{}}
@@ -203,7 +208,7 @@ def bridge(doc,archive,sport,day,now):
         if q.get('a')!=row['a'] or q.get('b')!=row['b'] or q.get('market')!=market or q.get('period')!='match' or q.get('unit')!='winner' or q.get('line') not in (None,'') or q.get('selection') not in required or not valid_price(q.get('price')):continue
         t=R['instant'](q.get('checkedAt'));book=R['named_book'](q);source=q.get('source')
         age=(now-t).total_seconds() if t else -1
-        max_age=86400 if sport=='basketball' else 3600
+        max_age=86400 if sport in ('basketball','football') else 3600
         if not t or not 0<=age<=max_age or not book or not isinstance(source,str) or not source.startswith('https://') or R['historical'](q) or not R['observation_is_current'](q) or R['quote_stage'](q)=='inplay' or q.get('identityVerified') is False:continue
         if q.get('observationBasis') not in ('market_polled_at','provider_snapshot_update'):continue
         if sport=='basketball':
@@ -219,6 +224,7 @@ def bridge(doc,archive,sport,day,now):
             if q['provider']=='API-Football' and not str(q.get('sourceMatchId')).isdecimal():continue
             kick=R['instant'](row['start'])
             if not kick or t>=kick:continue
+            if age>3600 and (q.get('stage')!='prematch' or q.get('identityVerified') is not True or not empty_football_price(row)):continue
         if q['provider'] in ('API-Basketball','API-Volleyball'):
             # Only the existing, opt-in, publication-approved archive adapter.
             if source!='https://api-sports.io/sports/'+sport or q.get('observationBasis')!='provider_snapshot_update' or not R['valid_id'](q.get('sourceMatchId')):continue
@@ -246,11 +252,15 @@ def bridge(doc,archive,sport,day,now):
             if old or not compatible_retained_basketball_pair(row,info):continue
             if isinstance(row.get('prices'),list) and any(valid_price(v) for v in row['prices']):result['retainedPartialPairsCompleted']+=1
             result['retainedPrematchFilled']+=1
+        if sport=='football' and (now-t).total_seconds()>3600:
+            if old or not empty_football_price(row):continue
+            info['retainedPrematch']=True
+            result['retainedPrematchFilled']+=1
         row['priceInfo']=info;row['prices']=[x['price'] for x in info['sides']]
         quotes=row.get('priceQuotes') or []
         # Keep only the latest bridged observation per provider/book; history stays in the archive.
         row['priceQuotes']=[q for q in quotes if not (q.get('dailyArchiveBridge') is True and q.get('provider')==info['provider'] and (q.get('sides') or [{}])[0].get('bookmaker')==info['sides'][0]['bookmaker'])]+[info]
-        row['priceCheck']={'status':'ok','source':info['source'],'checkedAt':info['checkedAt']}
+        row['priceCheck']={'status':'retained_prematch' if info.get('retainedPrematch') else 'ok','source':info['source'],'checkedAt':info['checkedAt']}
         result['updated']+=1;result['refreshed' if old else 'filledOrCompleted']+=1
         provider=info['provider'];result['updatedByProvider'][provider]=result['updatedByProvider'].get(provider,0)+1
     result['completeRecentAfter']=sum(recent(r) for r in eligible.values())
