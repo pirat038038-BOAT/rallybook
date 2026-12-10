@@ -375,6 +375,13 @@ def beta_fetch(sport,day,deadline=None,previous=None):
    code={('men','singles'):'MS',('women','singles'):'WS',('men','doubles'):'MD',('women','doubles'):'WD',('mixed','doubles'):'XD'}.get(key,'unknown')
    category_counts[code]=category_counts.get(code,0)+1
   report['categoryEvidence']={'categories':category_counts,'explicitMatchOrStageFieldRows':sum(r.get('categoryBasis')=='explicit_native_match_or_stage_fields' for r in rows.values()),'participantGenderRecovered':sum(r.get('genderBasis')=='both_explicit_native_participant_gender_fields' for r in rows.values()),'categoryConflicts':sum(str(r.get('categoryBasis','')).startswith('conflicting_') for r in rows.values()),'scope':'accepted_provider_rows_only'}
+  # Inspect the already decoded pages; never issue an additional request.
+  # Optional diagnostics cannot prevent the existing board from refreshing.
+  try:
+   evidence=runpy.run_path(str(ROOT/'scripts/badminton-beta-refresh-evidence.py'))
+   report['tournamentCategoryEvidence']=evidence['summarize'](rows,loaded,day,report['retainedPages'])
+  except Exception:
+   report['tournamentCategoryEvidence']={'status':'review_unavailable','requestsAttempted':0,'actualCategoriesWritten':0}
  if sport=='basketball':report['periodEvidence']=beta_basketball_period_evidence(basketball_observations)
  if sport=='volleyball':report['periodEvidence']=beta_volleyball_period_evidence(volleyball_observations)
  if sport in ('volleyball','basketball'):report['conflictingSourceIds']=len(conflicts)
