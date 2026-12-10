@@ -1,1 +1,14 @@
 #rb-global-nav{box-sizing:border-box;background:#eaf3ee;color:#17362e;border-bottom:1px solid #c5d8ce;padding:10px clamp(12px,3vw,36px);font:15px/1.5 system-ui,sans-serif;position:relative;z-index:30}#rb-global-nav nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#rb-global-nav a,#rb-global-nav summary{color:#164c3c;text-decoration:none;padding:8px 12px;border-radius:7px;display:block;font-weight:650}#rb-global-nav nav>a,#rb-global-nav summary{background:white;border:1px solid #c5d8ce;cursor:pointer}#rb-global-nav details{position:relative;margin:0;padding:0;border:0;background:none}#rb-global-nav .rb-nav-menu{position:absolute;top:100%;left:0;min-width:200px;max-width:90vw;padding:6px;background:white;border:1px solid #c5d8ce;border-radius:8px;box-shadow:0 8px 24px #123f3126;z-index:40}#rb-global-nav a:hover,#rb-global-nav a[aria-current=page]{background:#d5e9fa;color:#174c91}#rb-global-nav :focus-visible{outline:3px solid #2563eb;outline-offset:2px}#rb-global-nav .rb-nav-trail{display:flex;flex-wrap:wrap;align-items:center;margin-top:6px;font-size:13px}#rb-global-nav .rb-nav-trail a{padding:3px 5px}@media(max-width:650px){#rb-global-nav nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}#rb-global-nav .rb-nav-menu{position:static;min-width:0;box-shadow:none}#rb-global-nav summary{overflow-wrap:anywhere}}
+/* Keep existing main and table DOM intact; reserve a separate sidebar column. */
+#rb-global-nav .rb-side-toggle{font:inherit;font-weight:650;color:#164c3c;background:white;border:1px solid #c5d8ce;border-radius:7px;padding:8px 12px;cursor:pointer;margin-top:8px}
+#rb-sidebar{box-sizing:border-box;width:228px;float:left;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;background:#f4f8f5;border:1px solid #c5d8ce;border-radius:10px;margin:12px 0 12px 12px;padding:10px;font:14px/1.5 system-ui,sans-serif;color:#17362e}
+#rb-sidebar[hidden]{display:none!important}
+#rb-sidebar nav{display:block}
+#rb-sidebar a,#rb-sidebar summary{display:block;padding:9px;color:#164c3c;border-radius:6px;text-decoration:none;overflow-wrap:anywhere}
+#rb-sidebar summary{font-weight:700;cursor:pointer;background:#e1eee7;margin:5px 0}
+#rb-sidebar details{border:0;margin:0;padding:0;background:none}
+#rb-sidebar details>div{padding-left:8px}
+#rb-sidebar a:hover,#rb-sidebar a[aria-current=page]{background:#d5e9fa;color:#174c91}
+#rb-sidebar :focus-visible{outline:3px solid #2563eb;outline-offset:2px}
+@media(min-width:901px){body.rb-sidebar-open>main{margin-left:252px!important;max-width:calc(100% - 264px)!important;min-width:0;box-sizing:border-box}body.rb-sidebar-open>footer{clear:both}}
+@media(max-width:900px){#rb-sidebar{float:none;position:static;width:auto;max-height:55vh;margin:10px 12px} }
