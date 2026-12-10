@@ -66,7 +66,7 @@ export async function runMonitorAndAlert(env,{monitor=runExternalMonitor,notify=
  let history;
  try{history=await saveHistory(env,result,notice,started,clock())}catch{history={status:'FAILED',errorCode:'HISTORY_WRITE_FAILED'}}
  // Preserve existing check/review exit codes; flag lost history on otherwise normal checks.
- const exitCode=result.status==='CHECK_FAILED'?2:result.status==='REVIEW_REQUIRED'?1:(history.status==='FAILED'||recovery.status==='FAILED')?2:0;
+ const exitCode=result.status==='CHECK_FAILED'?2:result.status==='REVIEW_REQUIRED'?1:(history.status==='FAILED'||recovery.status==='FAILED'||recovery.journalStatus==='FAILED')?2:0;
  return {result,notice,recovery,history,exitCode};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
