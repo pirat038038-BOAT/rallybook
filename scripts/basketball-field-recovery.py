@@ -235,6 +235,8 @@ def retained_beta_espn_halves(target,source,now=None):
 def fill(target,source):
     if not exact(target,source) or target.get('sourceConflicts') or source.get('sourceConflicts'):return []
     if source.get('provider') not in ('ESPN','Scores24','AiScore','Betapilive') or not isinstance(source.get('source'),str) or not source['source'].startswith('https://') or not instant(source.get('checkedAt')) or not source.get('id'):return []
+    # Reject malformed evidence before attempting any fallback mutation.
+    if any(row.get('fieldEvidence') is not None and not isinstance(row.get('fieldEvidence'),dict) for row in (target,source)):return []
     changed=[]
     proof={k:source[k] for k in ('provider','source','checkedAt')};proof['sourceMatchId']=source['id']
     def put(k,v):
@@ -248,6 +250,7 @@ def fill(target,source):
             evidence=prior
         elif isinstance(prior,dict) and prior.get('provider') in ('ESPN','Scores24','AiScore','Betapilive') and isinstance(prior.get('source'),str) and prior['source'].startswith('https://') and instant(prior.get('checkedAt')) and prior.get('sourceMatchId'):
             evidence=prior
+        if target.get('fieldEvidence') is None:target['fieldEvidence']={}
         target[k]=copy.deepcopy(v);target.setdefault('fieldEvidence',{})[k]=copy.deepcopy(evidence);changed.append(k)
     for k in ('time','country','gender','discipline','round'):
         if not target.get(k) and isinstance(source.get(k),str) and source[k].strip():
