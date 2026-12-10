@@ -837,3 +837,20 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  assert(source.includes('class="daily-career-high-number" style="color:#1555b6'));
  console.log('PASS blue career-high styling and improved verified profile rank without normal A/B changes');
 }
+
+{
+ const report=api.dailyCareerHighCoverage(covRows,highData,highIndex);
+ assert.equal(report.total.targetSlots,8);
+ assert.equal(report.total.confirmedShortfall,5);
+ assert.equal(report.total.availableShortfall,5);
+ assert.equal(report.byDiscipline.find(x=>x.label==='doubles').targetSlots,4);
+ const archive=api.dailyCareerHighCoverage([covRows[1]],archiveOnly,{});
+ assert.equal(archive.total.confirmedShortfall,4);
+ assert.equal(archive.total.availableShortfall,2);
+ const empty=api.dailyCareerHighCoverage([],highData,highIndex).total;
+ assert.equal(empty.targetSlots,0);assert.equal(empty.confirmedShortfall,0);
+ const html=api.dailyCareerHighCoverageHTML(report);
+ assert(html.includes('ขาดอีก 5 ช่องเพื่อถึง 90% ที่ยืนยัน'));
+ assert(html.includes('ขาดจากเป้าหมายรวมคลัง'));
+ console.log('PASS distinct confirmed and available 90% target shortfalls');
+}

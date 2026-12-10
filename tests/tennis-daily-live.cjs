@@ -38,6 +38,7 @@ async function run(){
   result.careerHighVerified=true;
   const styled=await table.locator('tbody .daily-career-high-number').evaluateAll(nodes=>nodes.map(el=>({color:getComputedStyle(el).color,weight:Number(getComputedStyle(el).fontWeight),size:parseFloat(getComputedStyle(el).fontSize)})));
   result.blueCareerHighNumbers=styled.filter(v=>v.color==='rgb(21, 85, 182)'&&v.weight>=700&&v.size>=18).length;
+  result.visibleCareerHighAvailablePct=result.careerHighCells?Number((100*result.availableCareerHighCells/result.careerHighCells).toFixed(2)):null;
   result.careerHighStyleVerified=styled.length>0&&result.blueCareerHighNumbers===styled.length&&styled.length===result.availableCareerHighCells;
   assert(result.careerHighStyleVerified,'Career high rank color/size/weight is not fully published');
  }catch(e){result.failure=String(e).slice(0,800);throw e}
