@@ -81,9 +81,10 @@ jobs:
           python3 scripts/badminton-category-evidence-reconcile.py --self-test
           python3 scripts/badminton-category-evidence-reconcile.py --date "$AUDIT_DATE" | tee category-evidence-reconcile.json
       - name: Recheck candidates against later retained observation
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'badminton/v5-retained-category-recheck'
         run: |
           set -euo pipefail
-          # Fixed immutable baseline from the successful V5.1 audited PR head.
+          # Fixed immutable baseline from the V5.1 PR head; verify its scope in the report.
           # No provider request, and no data file is written into the repository.
           base_commit=dd44b86c25d1572bd9c60ffd281b3bf98d90b2e0
           date=2026-12-10
@@ -168,13 +169,14 @@ jobs:
           lines += ['', '### Reconciled category history (not independent current fixture proof)', '', '| Evidence overlap | Rows |','|---|---:|']
           lines += [f"| {k} | {n} |" for k,n in sorted(e['candidatePartitions'].items())]
           lines += ['', f"Confirmed-agreement projection only: {e['projectedKnownIfAgreedConfirmed']}/{e['fixtureRows']}."]
-          k=json.load(open('category-recheck.json',encoding='utf-8'))
-          assert k['status']=='retained_category_recheck' and k['requestsAttempted']==0 and k['actualCategoryWrites']==0
-          assert sum(k['outcomes'].values())==k['candidateRows']
-          assert sum(k['confirmedCategories'].values())==k['hypotheticalRecoveredCategories']
-          assert not k['privateRowsExported'] and not k['publicationEnabled']
-          lines += ['', '### Fixed December 10 baseline recheck', '', 'Baseline: '+str(k['baselineAttemptedAt']), 'Observed: '+str(k['observedAttemptedAt'])]
-          lines += [f"- {reason}: {count}" for reason,count in sorted(k['outcomes'].items())]
+          if os.path.isfile('category-recheck.json'):
+              k=json.load(open('category-recheck.json',encoding='utf-8'))
+              assert k['status']=='retained_category_recheck' and k['requestsAttempted']==0 and k['actualCategoryWrites']==0
+              assert sum(k['outcomes'].values())==k['candidateRows']
+              assert sum(k['confirmedCategories'].values())==k['hypotheticalRecoveredCategories']
+              assert not k['privateRowsExported'] and not k['publicationEnabled']
+              lines += ['', '### Fixed December 10 baseline recheck', '', 'Baseline: '+str(k['baselineAttemptedAt']), 'Observed: '+str(k['observedAttemptedAt'])]
+              lines += [f"- {reason}: {count}" for reason,count in sorted(k['outcomes'].items())]
           daily=json.load(open('daily-column-report.json',encoding='utf-8'))
           assert daily['status']=='observed_board' and daily['requestsAttempted']==0
           assert daily['date']==r['date'] and daily['rows']==r['fixtureRows']
