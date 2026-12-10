@@ -12,14 +12,15 @@ Q=N['Q']
 BKK=N['BKK']
 NATIVE={'explicit_native_match_category','explicit_native_stage_category','explicit_native_match_or_stage_fields'}
 
-def review(board,history,day,now=None):
+def review(board,history,day,now=None,*,window=7,collect=None):
+    if type(window) is not int or not 1<=window<=30:raise ValueError('invalid_history_window')
     now=now or dt.datetime.now(BKK)
     current=N['I']['audit'](board,day,now)
     index=collections.defaultdict(list)
     dates=set()
     for old in history:
         d=dt.date.fromisoformat(old['date'])
-        if d>=day or (day-d).days>7 or d in dates:raise ValueError('invalid_history_scope')
+        if d>=day or (day-d).days>window or d in dates:raise ValueError('invalid_history_scope')
         N['I']['audit'](old,d,now);dates.add(d)
         for row in old['matches']:
             cat=Q['Q']['game_category'](row)
@@ -31,6 +32,8 @@ def review(board,history,day,now=None):
     outcomes=collections.Counter()
     groups=collections.defaultdict(collections.Counter)
     proposals=collections.Counter()
+    coverage=collections.Counter()
+    historical_rows=sum(len(old['matches']) for old in history)
     for row in board['matches']:
         if Q['Q']['game_category'](row)!='unknown':continue
         provider=row.get('provider')
@@ -43,6 +46,7 @@ def review(board,history,day,now=None):
             else:
                 keys,start,checked=ident
                 sides=[[v for v in index.get((p,pid),[]) if v[3]<min(start,checked) and v[2]!=row['id']] for p,comp,pid,name in keys]
+                coverage[str(sum(bool(v) for v in sides))+'_sides_with_prior_native_history']+=1
                 if not all(sides):reason='missing_one_or_both_native_histories'
                 elif any(any(v[0]!=k[3] for v in items) for k,items in zip(keys,sides)):reason='historical_side_name_conflict'
                 else:
@@ -51,16 +55,40 @@ def review(board,history,day,now=None):
                     elif not any(a[2]!=b[2] for a in sides[0] for b in sides[1]):reason='independent_history_unconfirmed'
                     else:
                         reason='two_native_singles_histories_agree'
-                        proposals[next(iter(cats[0]))]+=1
+                        cat=next(iter(cats[0]))
+                        proposals[cat]+=1
+                        if collect is not None:collect[row['id']]=cat
         outcomes[reason]+=1;groups[provider][reason]+=1
     unknown=current['fixtureCategories']['unknown']
     if sum(outcomes.values())!=unknown:raise ValueError('denominator_mismatch')
     return dict(status='stored_native_singles_gender_review',date=day.isoformat(),boardAttemptedAt=current['boardAttemptedAt'],
         fixtureRows=current['fixtureRows'],unknownCategoryRows=unknown,retainedDaysInspected=len(dates),
+        historyWindowDays=window,retainedHistoryRowsInspected=historical_rows,distinctNativeParticipantKeys=len(index),
+        singlesHistorySideCoverage=dict(coverage),
         outcomes=dict(outcomes),providers=[dict(provider=p,outcomes=dict(v)) for p,v in sorted(groups.items())],
         reviewCandidates=outcomes['two_native_singles_histories_agree'],proposedCategories=dict(proposals),
         overlappingExistingHistoryCandidatesUnknown=True,automaticCategoryAssignment=False,
         currentFixtureCategoryVerified=False,actualCategoryWrites=0,requestsAttempted=0,publicationEnabled=False)
+
+def compare_windows(board,history,day,now=None):
+    now=now or dt.datetime.now(BKK)
+    short_history=[old for old in history if 1<=(day-dt.date.fromisoformat(old['date'])).days<=7]
+    a={};b={}
+    short=review(board,short_history,day,now,window=7,collect=a)
+    long=review(board,history,day,now,window=30,collect=b)
+    partition=collections.Counter()
+    added=collections.Counter()
+    for mid in a.keys()|b.keys():
+        if mid not in a:partition['additional_long_window_candidate']+=1;added[b[mid]]+=1
+        elif mid not in b:partition['short_candidate_not_retained']+=1
+        elif a[mid]!=b[mid]:partition['proposed_category_changed']+=1
+        else:partition['same_candidate']+=1
+    if sum(partition.values())!=len(a.keys()|b.keys()):raise ValueError('candidate_partition_mismatch')
+    return dict(status='native_singles_history_window_comparison',date=day.isoformat(),fixtureRows=short['fixtureRows'],
+        unknownCategoryRows=short['unknownCategoryRows'],boardAttemptedAt=short['boardAttemptedAt'],
+        shortWindow=short,longWindow=long,distinctReviewCandidates=len(a.keys()|b.keys()),
+        candidatePartitions=dict(partition),additionalProposedCategories=dict(added),
+        actualCategoryWrites=0,requestsAttempted=0,automaticCategoryAssignment=False,publicationEnabled=False)
 
 def self_test():
     day=dt.date(2026,12,10);now=dt.datetime(2026,12,10,13,tzinfo=BKK)
@@ -83,19 +111,31 @@ def self_test():
     assert review(dict(board,matches=[dict(row,discipline='doubles')]),[old],day,now)['outcomes']=={'not_explicit_singles':1}
     assert review(board,[dict(old,matches=[dict(base,id='same-pair')])],day,now)['outcomes']=={'independent_history_unconfirmed':1}
     assert 'Test Alpha' not in json.dumps(r) and json.dumps([board,old],sort_keys=True)==before
+    older=dict(old,date='2026-11-25',matches=[dict(b,date='2026-11-25',start='2026-11-25T20:00:00+07:00',checkedAt='2026-11-25T21:00:00+07:00')])
+    extra=compare_windows(board,[dict(old,matches=[a]),older],day,now)
+    assert extra['shortWindow']['reviewCandidates']==0 and extra['longWindow']['reviewCandidates']==1
+    assert extra['candidatePartitions']=={'additional_long_window_candidate':1}
+    assert extra['additionalProposedCategories']=={'WS':1}
+    assert extra['shortWindow']['singlesHistorySideCoverage']=={'1_sides_with_prior_native_history':1}
+    contradictory=dict(older,matches=[dict(older['matches'][0],gender='men',id='older-conflict')])
+    assert compare_windows(board,[old,contradictory],day,now)['candidatePartitions']=={'short_candidate_not_retained':1}
+    assert compare_windows(board,[old],day,now)['candidatePartitions']=={'same_candidate':1}
+    assert 'Test Alpha' not in json.dumps(extra)
     print('PASS: exact provider singles participant history, native category, independent matches and conflict guards')
 
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('--date',type=dt.date.fromisoformat,required=True)
+    p.add_argument('--compare-windows',action='store_true')
     a=p.parse_args()
     root=ROOT/'dist/sports-daily/badminton'
     board=Q['read'](root/(a.date.isoformat()+'.json.gz'))
     history=[]
-    for i in range(1,8):
+    for i in range(1,31 if a.compare_windows else 8):
         path=root/((a.date-dt.timedelta(days=i)).isoformat()+'.json.gz')
         if path.exists():history.append(Q['read'](path))
-    print(json.dumps(review(board,history,a.date),sort_keys=True))
+    result=compare_windows(board,history,a.date) if a.compare_windows else review(board,history,a.date)
+    print(json.dumps(result,sort_keys=True))
 
 if __name__=='__main__':
     import sys
