@@ -341,9 +341,15 @@ function volleyballAnalysisSelection(doc,date,now=Date.now()){
  const index=new Map();for(const r of raw){if(!r||typeof r.id!=='string'||!r.id||index.has(r.id)||r.date!==date)return unavailable;index.set(r.id,r)}
  const keep=new Set(v.matchIds);if(keep.size!==v.matchIds.length||v.matchIds.some(id=>!index.has(id)))return unavailable;
  const omitted=new Set();
- for(const x of v.resolvedAliases){const old=index.get(x?.aliasMatchId),final=index.get(x?.retainedMatchId);if(!old||!final||omitted.has(old.id)||keep.has(old.id)||!keep.has(final.id)||old.status!=='scheduled'||final.status!=='completed'||old.sourceConflicts||final.sourceConflicts||!/^CLVM [0-9]+$/.test(x.officialMatchCode||'')||!Number.isFinite(Date.parse(old.start))||Date.parse(old.start)!==Date.parse(final.start))return unavailable;
+ for(const x of v.resolvedAliases){const old=index.get(x?.aliasMatchId),final=index.get(x?.retainedMatchId);if(!old||!final||omitted.has(old.id)||keep.has(old.id)||!keep.has(final.id)||old.status!=='scheduled'||final.status!=='completed'||!/^CLVM [0-9]+$/.test(x.officialMatchCode||'')||!Number.isFinite(Date.parse(old.start))||Date.parse(old.start)!==Date.parse(final.start))return unavailable;
   const proof=r=>r.fieldEvidence?.gender?.officialMatchCode===x.officialMatchCode&&r.fieldEvidence?.round?.officialMatchCode===x.officialMatchCode&&r.fieldEvidence?.gender?.identityBasis==='exact_reviewed_cev_dec10_cl_provider_fixture'&&r.fieldEvidence?.round?.identityBasis==='exact_reviewed_cev_dec10_cl_provider_fixture';
-  if(!proof(old)||!proof(final))return unavailable;omitted.add(old.id)
+  const hasConflict=r=>Array.isArray(r.sourceConflicts)?r.sourceConflicts.length>0:!!r.sourceConflicts;
+  const validId=v=>typeof v==='string'&&v.trim()===v&&!['','0','-1','-2','unknown','null','none','n/a','tbd','-'].includes(v.toLowerCase());
+  const knownScope=r=>r.gender==='men'&&typeof r.round==='string'&&/^Pool [A-E]$/.test(r.round)&&validId(r.aId)&&validId(r.bId)&&r.aId!==r.bId&&r.kickoffConfirmed!==false&&r.timeValid!==false&&!hasConflict(r);
+  const start=Date.parse(old.start),oldAt=Date.parse(old.checkedAt),finalAt=Date.parse(final.checkedAt);
+  if(!proof(old)||!proof(final)||!knownScope(old)||!knownScope(final)||old.round!==final.round||old.provider!=='Betapilive'||final.provider!=='Scores24'||!/^betapilive-volleyball-[0-9a-f]{24}$/.test(old.id)||!/^scores24-volleyball-[0-9]+$/.test(final.id)||!Number.isFinite(oldAt)||!Number.isFinite(finalAt)||!(oldAt<start&&start<=finalAt&&finalAt<=stamp))return unavailable;
+  if(!Array.isArray(final.score)||final.score.length!==2||!final.score.every(v=>(typeof v==='number'||typeof v==='string'&&/^\d+$/.test(v))&&Number.isInteger(Number(v))&&Number(v)>=0)||Math.max(...final.score.map(Number))!==3||Math.min(...final.score.map(Number))>=3)return unavailable;
+  omitted.add(old.id)
  }
  if(raw.length-keep.size!==omitted.size||raw.some(r=>!keep.has(r.id)&&!omitted.has(r.id)))return unavailable;
  return {valid:true,rows:raw.filter(r=>keep.has(r.id)),removed:omitted.size};
