@@ -436,6 +436,28 @@ assert.equal(S.rowCells({...dcRow,doubleChanceQuote:{...dcRow.doubleChanceQuote,
  assert(!S.columns('football').some(h=>/Odd|Even/.test(h)));
  console.log('PASS football league coverage identity scope, reconciliation, priorities and escaped rendering');
 }
+{
+ const now=Date.parse('2026-12-10T05:00:00Z');
+ const m={...dcRow,id:'class-1',competition:'Subsoccer',gender:'',status:'scheduled',start:'2026-12-10T08:00:00Z'};
+ const cases=[['Subsoccer','small_sided'],['Short Football 4x4','small_sided'],['Beach Soccer Cup','beach'],['Futsal League','futsal'],['11x11 Football','eleven_a_side'],['Esoccer Battle','simulated'],['Virtual Football 4x4','conflicting'],['Bundesliga','unknown'],['MLS+','unknown']];
+ for(const [competition,format] of cases)assert.equal(S.footballCompetitionClass({...m,competition}).format,format);
+ const c=S.footballCompetitionClass({...m,competition:'U19 Cup',gender:'women'});
+ assert.equal(c.age,'youth');assert.equal(c.event,'cup');assert.equal(c.gender,'women');
+ assert.equal(S.footballCompetitionClass({...m,competition:'Reserve League'}).age,'reserve');
+ assert.equal(S.footballCompetitionClass({...m,competition:'Club Friendly'}).event,'friendly');
+ assert.equal(S.footballCompetitionClass({...m,competition:'Women League'}).gender,'unknown');
+ assert.equal(S.footballCompetitionClass({...m,sourceConflicts:true}).format,'unknown');
+ const rows=[m,{...m,id:'class-2',competition:'Esoccer Battle'},{...m,id:'class-3',competition:'Bundesliga'},{...m,id:'class-dup'},{...m,id:'class-dup'},{...m,id:'class-sup',supplemental:true}];
+ const report=S.footballCompetitionCoverage(rows,now);
+ assert.equal(report.evaluatedRows,3);assert.equal(report.excluded,3);
+ assert.equal(report.categories.length,3);
+ const all=S.dailyMissingColumns(rows.slice(0,3),'football',now);
+ assert.equal(report.categories.reduce((n,c)=>n+c.eligible,0),all.reduce((n,f)=>n+f.eligible,0));
+ assert.equal(report.categories.reduce((n,c)=>n+c.missing,0),all.reduce((n,f)=>n+f.missing,0));
+ assert(S.footballCompetitionCoverageHtml(rows,now).includes('ฟุตบอลสนามเล็ก'));
+ assert(!S.columns('football').some(h=>/Odd|Even/.test(h)));
+ console.log('PASS football audit-only format, age, event and recorded-gender groups; explicit markers only');
+}
 assert(S.simulatedFootball({competition:'Esoccer Battle - 8 mins play'}));
 assert(!S.simulatedFootball({competition:'FIFA Intercontinental Cup'}));
 const fbCoverage=S.footballCoverageHtml({coverageDate:'2026-12-05',generatedAt:'08:00Z',footballMapping:{eligible:4,states:{matched:1,supplemental:2,unmatched:1},catalogued:5,excludedSimulated:1,sourceCheckedAt:'<time>'},coverage:{football:{matches:10,marketCoverage:{doubleChance:{recordedFullMatchCount:4,freshFullMatchCount:2}}}}});

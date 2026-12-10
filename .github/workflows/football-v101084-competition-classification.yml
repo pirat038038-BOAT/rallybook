@@ -1,0 +1,42 @@
+name: Football V10.10.8.4 competition classification
+on:
+  pull_request:
+    paths:
+      - 'dist/sports-daily.js'
+      - 'scripts/check-sports-daily.cjs'
+      - '.github/workflows/football-v101084-competition-classification.yml'
+permissions:
+  contents: read
+jobs:
+  classification:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check dist/sports-daily.js
+      - run: node scripts/check-sports-daily.cjs
+      - run: node scripts/check-daily-export.cjs
+      - run: |
+          node <<'JS'
+          const fs=require('fs'),vm=require('vm'),zlib=require('zlib'),assert=require('assert');
+          const c={window:{},Intl,Date,Set,URLSearchParams};vm.createContext(c);
+          for(const p of ['dist/hub-core.js','dist/sports-daily.js','dist/sports-country-codes.js'])vm.runInContext(fs.readFileSync(p,'utf8'),c);
+          const S=c.window.RallybookSports,now=Date.now();
+          for(let offset=0;offset<3;offset++){
+            const date=new Date(now+7*3600000+offset*86400000).toISOString().slice(0,10);
+            const p='dist/sports-daily/football/'+date+'.json.gz';
+            if(!fs.existsSync(p))continue;
+            const b=JSON.parse(zlib.gunzipSync(fs.readFileSync(p)));
+            assert.equal(b.date,date);assert.equal(b.sport,'football');
+            const report=S.footballCompetitionCoverage(b.matches,now);
+            const formats={},ages={},events={},genders={};
+            for(const g of report.categories){
+              assert.equal(g.available+g.missing,g.eligible);
+              for(const [key,obj] of [['format',formats],['age',ages],['event',events],['gender',genders]])obj[g[key]]=(obj[g[key]]||0)+g.fixtures;
+            }
+            for(const obj of [formats,ages,events,genders])assert.equal(Object.values(obj).reduce((a,b)=>a+b,0),report.evaluatedRows);
+            console.log('FOOTBALL_COMPETITION_CLASSIFICATION '+JSON.stringify({date,inputRows:report.inputRows,evaluatedRows:report.evaluatedRows,excluded:report.excluded,formats,ages,events,genders,networkRequests:0,canonicalWrites:0}));
+          }
+          JS
