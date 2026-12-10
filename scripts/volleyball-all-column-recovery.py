@@ -580,6 +580,7 @@ def report(dates,now):
                               'metadataProvenance':audit.get('metadataProvenance',{}),
                                'unresolvedTeams':audit.get('unresolvedTeams',{'matches':0,'sides':0,'fixtures':[]}),
                                'reviewedCevDuplicates':audit.get('reviewedCevDuplicates',{}),
+                               'reviewedFinalCandidates':audit.get('reviewedFinalCandidates',{'count':0,'fixtures':[]}),
                                'recoveredFields':entry['recovered'],'formStatus':entry['formStatus'],'archiveStatus':entry['archiveStatus']}
     return result
 

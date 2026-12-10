@@ -90,6 +90,55 @@ def kickoff_fields(row):
     except (KeyError,ValueError,TypeError,AttributeError):valid_time=False
     return valid_date,valid_time
 
+# Exact retained provider fingerprints for the four already reviewed
+# cross-provider CEV aliases. Never promote a fuzzy or changed identity.
+CEV_FINAL_REVIEW_BINDINGS={
+    "scores24-volleyball-77236466":("Berlin RV","Volley Ljubljana","23705","25986","https://scores24.live/en/volleyball/m-09-12-2026-berlin-rv-volley-ljubljana","CLVM 21","Pool A"),
+    "betapilive-volleyball-6b0f7ba3cdd963bcfc47fde5":("Berlin Recycling","ACH Volley Ljubljana","5ab12771494765f3ca242622","5ab29edc494765f3ca376105","https://stats.betapilive.com/volleyball/match/berlin-recycling-ach-volley-ljubljana-6b0f7ba3cdd963bcfc47fde5","CLVM 21","Pool A"),
+    "scores24-volleyball-76807122":("SVG Lüneburg","CEZ Karlovarsko","170854","161184","https://scores24.live/en/volleyball/m-09-12-2026-svg-luneburg-vk-cez-karlovarsko","CLVM 46","Pool C"),
+    "betapilive-volleyball-6b0f7ba3cdd963bcfc47fde6":("SVG Luneburg","Karlovarsko","5ab29e80494765f3ca375bd1","5ab11e6d494765f3ca2364c1","https://stats.betapilive.com/volleyball/match/svg-luneburg-karlovarsko-6b0f7ba3cdd963bcfc47fde6","CLVM 46","Pool C"),
+    "scores24-volleyball-76807096":("Perugia Umbria Volley","CS Dinamo Bucuresti","78583","43357","https://scores24.live/en/volleyball/m-09-12-2026-perugia-volley-cs-dinamo-bucuresti","CLVM 33","Pool B"),
+    "betapilive-volleyball-6b0f7ba3cdd963bcfc47fde8":("Sir Susa Scai Perugia","Dinamo Bucuresti","5ab12771494765f3ca242618","5ab11e94494765f3ca2370b5","https://stats.betapilive.com/volleyball/match/sir-susa-scai-perugia-dinamo-bucuresti-6b0f7ba3cdd963bcfc47fde8","CLVM 33","Pool B"),
+    "scores24-volleyball-76807206":("Verona Volley","Tours Volley-Ball","24223","38858","https://scores24.live/en/volleyball/m-09-12-2026-volley-verona-tours-volley-ball","CLVM 70","Pool E"),
+    "betapilive-volleyball-6b0f7ba3cdd963bcfc47fde7":("Verona","Tours","5ab12796494765f3ca242988","5ab2acf4494765f3ca382c15","https://stats.betapilive.com/volleyball/match/verona-tours-6b0f7ba3cdd963bcfc47fde7","CLVM 70","Pool E"),
+}
+
+def reviewed_final_candidates(rows,duplicate_review,now):
+    """Propose only, never copy a result or alter a provider observation."""
+    if not isinstance(now,datetime) or now.utcoffset() is None:return []
+    index={r['id']:r for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str)}
+    candidates=[]
+    def stamp(v):
+        try:
+            t=datetime.fromisoformat(v.replace('Z','+00:00'))
+            return t if t.utcoffset() is not None else None
+        except (ValueError,TypeError,AttributeError):return None
+    for pair in duplicate_review['fixtures']:
+        if pair['reason']!='status_mismatch':continue
+        group=[index[o['matchId']] for o in pair['observations']]
+        if any(CEV_FINAL_REVIEW_BINDINGS.get(r['id'])!=tuple(r.get(k) for k in ('a','b','aId','bId','source'))+(pair['officialMatchCode'],pair['round']) for r in group):continue
+        finals=[r for r in group if r.get('status')=='completed']
+        stale=[r for r in group if r.get('status')=='scheduled']
+        if len(finals)!=1 or len(stale)!=1:continue
+        final,old=finals[0],stale[0]
+        kickoff=stamp(final.get('start'));observed=stamp(final.get('checkedAt'));prior=stamp(old.get('checkedAt'))
+        if not kickoff or not observed or not prior or not prior<kickoff<=observed<=now:continue
+        if old.get('score') not in (None,[],[None,None]) or old.get('periodScores') not in (None,[],[[],[]]) or old.get('winner') is not None:continue
+        score=final.get('score');parts=final.get('periodScores')
+        if not isinstance(score,list) or len(score)!=2 or not all(score_value(v) for v in score):continue
+        score=list(map(int,score))
+        if max(score)!=3 or min(score)>=3 or not isinstance(parts,list) or len(parts)!=2 or not all(isinstance(p,list) and len(p)==sum(score) for p in parts):continue
+        wins=[0,0];valid=True
+        for i,(x,y) in enumerate(zip(*parts),1):
+            if not score_value(x) or not score_value(y):valid=False;break
+            x,y=int(x),int(y);target=15 if i==5 else 25
+            if max(wins)>=3 or max(x,y)<target or abs(x-y)<2 or (max(x,y)>target and abs(x-y)!=2):valid=False;break
+            wins[int(y>x)]+=1
+        winner=1 if score[0]>score[1] else 2
+        if not valid or wins!=score or final.get('winner') not in (None,winner) or isinstance(final.get('winner'),bool):continue
+        candidates.append({'officialMatchCode':pair['officialMatchCode'],'targetMatchId':old['id'],'resultMatchId':final['id'],'resultProvider':final['provider'],'resultSource':final['source'],'resultCheckedAt':final['checkedAt'],'priorCheckedAt':old['checkedAt'],'proposedScore':score,'proposedPeriodScores':[list(map(int,p)) for p in parts],'proposedWinner':winner,'policy':'review_only_no_result_transfer'})
+    return candidates
+
 def reviewed_cev_duplicate_groups(rows):
     """Diagnostic only: preserve every provider row and flag reviewed aliases.
     Require the two existing CEV metadata proofs to agree, not fuzzy names.
@@ -230,13 +279,16 @@ def audit(doc,form_doc,now=None):
         mark("source",bool(row.get("provider") and row.get("source") and row.get("checkedAt")))
         mark("prediction",False,False) # Not an upstream fact; requires a validated model.
         if missing:gaps.append({"matchId":row["id"],"competition":row.get("competition"),"missing":missing})
+    reviewed=reviewed_cev_duplicate_groups(doc['matches'])
+    final_candidates=reviewed_final_candidates(doc['matches'],reviewed,now)
     keys=sorted({k for k,_ in counts})
     return {"columns":{k:{s:counts[k,s] for s in ("available","missing","notApplicable")} for k in keys},
             "columnsByProvider":{p:{k:{s:c[k,s] for s in ("available","missing","notApplicable")} for k in keys} for p,c in sorted(by_provider.items())},
             "columnsByCompetition":[{"provider":scope[0],"country":scope[1],"competition":scope[2],"gender":scope[3],"matches":c["matches","count"],"columns":{k:{s:c[k,s] for s in ("available","missing","notApplicable")} for k in keys}} for scope,c in sorted(by_competition.items())],
             "metadataProvenance":{k:{source:n for (field,source),n in sorted(metadata_sources.items()) if field==k} for k in ("gender","round")},
             "gaps":gaps,"matches":len(doc["matches"]),
-            "reviewedCevDuplicates":reviewed_cev_duplicate_groups(doc["matches"]),
+            "reviewedCevDuplicates":reviewed,
+            "reviewedFinalCandidates":{"count":len(final_candidates),"fixtures":final_candidates},
             "unresolvedTeams":{"matches":len(unresolved_teams),"sides":sum(len(r["sides"]) for r in unresolved_teams),"fixtures":unresolved_teams},
             "sourceRoutes":{k:SOURCE_ROUTES.get(k, SOURCE_ROUTES.get(k[:-1],[])) for k in keys if counts[k,"missing"]},
             "checkedAt":now.isoformat()}

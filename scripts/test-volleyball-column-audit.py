@@ -29,6 +29,32 @@ class AuditTests(unittest.TestCase):
         report=mod["report"]({"2026-12-10":{"audit":raw,"recovered":{},"formStatus":"missing","archiveStatus":"missing"}},now)
         self.assertEqual(report["dates"]["2026-12-10"]["reviewedCevDuplicates"],raw["reviewedCevDuplicates"])
 
+    def test_reviewed_cev_final_candidate(self):
+        from copy import deepcopy
+        from datetime import datetime,timezone
+        now=datetime(2026,12,10,5,tzinfo=timezone.utc)
+        mod=runpy.run_path(str(Path(__file__).with_name("volleyball-column-audit.py")))
+        proof=dict(provider="CEV",identityBasis="exact_reviewed_cev_dec10_cl_provider_fixture",officialMatchCode="CLVM 21",season="2027",verifiedDate="2026-12-10",source="https://www-old.cev.eu/Competition-Area/CompetitionView.aspx?ID=1947",officialStart="2026-12-09T18:00:00+00:00")
+        def fixture(mid,provider,**kw):
+            a,b,aid,bid,source,code,round_name=mod["CEV_FINAL_REVIEW_BINDINGS"][mid]
+            return self.row(id=mid,provider=provider,a=a,b=b,aId=aid,bId=bid,source=source,date="2026-12-10",start="2026-12-09T18:00:00Z",gender="men",round=round_name,fieldEvidence={"gender":deepcopy(proof),"round":deepcopy(proof)},**kw)
+        final=fixture("scores24-volleyball-77236466","Scores24",status="completed",score=[3,1],periodScores=[[25,25,25,25],[22,21,27,19]],winner=1,checkedAt="2026-12-10T03:33:00Z")
+        old=fixture("betapilive-volleyball-6b0f7ba3cdd963bcfc47fde5","Betapilive",status="scheduled",score=[None,None],periodScores=[[],[]],checkedAt="2026-12-09T09:56:00Z")
+        rows=[final,old];before=deepcopy(rows)
+        raw=audit({"matches":rows},{},now)
+        self.assertEqual(raw["reviewedFinalCandidates"]["count"],1)
+        candidate=raw["reviewedFinalCandidates"]["fixtures"][0]
+        self.assertEqual(candidate["proposedScore"],[3,1])
+        self.assertEqual(candidate["targetMatchId"],old["id"])
+        self.assertEqual(candidate["resultSource"],final["source"])
+        self.assertEqual(rows,before)
+        for patch in (dict(aId="bad"),dict(source="https://example.org"),dict(checkedAt="2026-12-09T16:00:00Z"),dict(checkedAt="2026-12-11T00:00:00Z"),dict(winner=2),dict(periodScores=[[25,25,25,25],[22,21,25,19]]),dict(score=[3,0])):
+            self.assertEqual(audit({"matches":[dict(final,**patch),old]},{},now)["reviewedFinalCandidates"]["count"],0,patch)
+        for patch in (dict(b="Wrong"),dict(score=[0,0]),dict(winner=1),dict(status="live"),dict(checkedAt="2026-12-10T04:00:00Z")):
+            self.assertEqual(audit({"matches":[final,dict(old,**patch)]},{},now)["reviewedFinalCandidates"]["count"],0,patch)
+        report=runpy.run_path(str(Path(__file__).with_name("volleyball-all-column-recovery.py")))["report"]({"2026-12-10":{"audit":raw,"recovered":{},"formStatus":"missing","archiveStatus":"missing"}},now)
+        self.assertEqual(report["dates"]["2026-12-10"]["reviewedFinalCandidates"],raw["reviewedFinalCandidates"])
+
     def test_missing_and_not_applicable(self):
         a=audit({"matches":[self.row()]},{})["columns"]
         self.assertEqual(a["rankA"]["missing"],1)
