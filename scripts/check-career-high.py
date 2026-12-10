@@ -1099,3 +1099,21 @@ with tempfile.TemporaryDirectory() as temp:
  assert ga['ambiguousProfiles']==0 and not clear[wa][0].get('wtaIdentityConflict')
  assert WD['select_jobs'](clear,{},40*86400,today)[0][0]==wa
 print('TENNIS_WTA_IDENTITY_QUARANTINE_REGRESSION passed',flush=True)
+
+# V116: archive-backed WTA identities enter the official refresh queue without extra requests.
+wqa='https://www.tennisexplorer.com/player/wta-queue-archive/'
+wqb='https://www.tennisexplorer.com/player/wta-queue-blocked/'
+wqc='https://www.tennisexplorer.com/player/wta-queue-current/'
+wqroster={wqa:({'name':'Archive Queue','birthDate':'1998-02-01','id':400001},'women'),wqb:({'name':'Blocked Queue','birthDate':'1997-02-01','id':400002,'wtaIdentityConflict':True},'women'),wqc:({'name':'Current Queue','birthDate':'1999-02-01','id':400003},'women')}
+wqexplorer={'roster':lambda:wqroster,'recover_identities':lambda c,i,r:(c,{}),'recover_wta_archive_ids':lambda c,f,t:(c,{'addedIds':1,'ambiguousProfiles':1}),'valid_date':E['valid_date']}
+wqplayers=[{'id':400002,'name':'Blocked Queue','explorerUrl':wqb,'birthDate':'1997-02-01'},{'id':400003,'name':'Current Queue','explorerUrl':wqc,'birthDate':'1999-02-01'}]
+wqcombined,wqaudit=M['archive_queue_candidates'](wqplayers,{},today,wqexplorer)
+assert {p['id'] for p in wqcombined}=={400001,400003}
+assert wqaudit=={'archiveRecoveredIds':1,'archiveAmbiguousProfiles':1,'additionalCandidates':1,'blockedUrls':1}
+wqjobs,wqstats=M['select_profile_jobs'](wqcombined,{},'2026-12-10T05:00:00Z')
+assert len(wqjobs)==2 and wqstats['selected']==2
+# The actual retained archive supplies additional candidates using the same bounded queue.
+real_queue,real_queue_audit=M['archive_queue_candidates']([],actual,today,E)
+assert real_queue_audit['archiveRecoveredIds']>=0
+assert len(M['select_profile_jobs'](real_queue,{},'2026-12-10T05:00:00Z')[0])<=24
+print('TENNIS_WTA_ARCHIVE_QUEUE_AUDIT '+json.dumps(real_queue_audit,sort_keys=True),flush=True)

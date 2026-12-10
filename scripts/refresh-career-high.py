@@ -107,6 +107,24 @@ def select_profile_jobs(players,old,now,limit=24):
  jobs.sort(key=priority)
  return jobs[:limit],{'eligible':len(jobs),'ambiguousIds':ambiguous,'selected':min(limit,len(jobs))}
 
+def archive_queue_candidates(players,old,today,explorer=None):
+ """Add independently verified archive IDs, and suppress disputed WTA identities."""
+ E=explorer or runpy.run_path(str(ROOT/'scripts/refresh-explorer-career-high.py'))
+ candidates,_=E['recover_identities'](E['roster'](),old.get('explorerIdentities',{}),old.get('explorerPlayers',{}))
+ candidates,audit=E['recover_wta_archive_ids'](candidates,D/'doubles-data/official-rankings',today)
+ blocked={u for u,(p,t) in candidates.items() if t=='women' and p.get('wtaIdentityConflict')}
+ blocked_ids={str(p.get('id')) for u,(p,t) in candidates.items() if u in blocked and p.get('id')}
+ known={(str(p.get('id')),p.get('explorerUrl')) for p in players if isinstance(p,dict)}
+ combined=[p for p in players if isinstance(p,dict) and p.get('explorerUrl') not in blocked and str(p.get('id')) not in blocked_ids]
+ added=0
+ for url,(p,tour) in candidates.items():
+  pid=str(p.get('id',''))
+  if tour!='women' or url in blocked or pid in blocked_ids or not re.fullmatch(r'[1-9][0-9]*',pid) or not E['valid_date'](p.get('birthDate'),today):continue
+  if (pid,url) in known:continue
+  combined.append({**p,'id':int(pid),'explorerUrl':url})
+  added+=1
+ return combined,{'archiveRecoveredIds':audit['addedIds'],'archiveAmbiguousProfiles':audit['ambiguousProfiles'],'additionalCandidates':added,'blockedUrls':len(blocked)}
+
 def main():
  old=json.loads(OUT.read_text()) if OUT.exists() else {'players':{},'attempts':{}}
  if old.get('retryAfter',0)>time.time():print('WTA Retry-After active; retaining verified career highs');return
@@ -121,7 +139,8 @@ def main():
   ranking=d.get('ranking') or {};rid=ranking.get('officialId')
   if d.get('gender')=='women' and rid and ranking.get('provider')=='WTA Official' and ranking.get('source')=='https://www.wtatennis.com/rankings/doubles':
    ps.append({'id':rid,'name':d['name'],'explorerUrl':d['url'],'birthDate':d.get('birthDate'),'rank':ranking.get('rank',9999)})
- jobs,queue_audit=select_profile_jobs(ps,old,now);success=0;errors=[];retained_physical=0;physical_only=0;retained_ranks=0
+ ps,archive_audit=archive_queue_candidates(ps,old,datetime.datetime.now(datetime.timezone.utc).date())
+ jobs,queue_audit=select_profile_jobs(ps,old,now);queue_audit.update(archive_audit);success=0;errors=[];retained_physical=0;physical_only=0;retained_ranks=0
  def fetch(p):
   if stopped.is_set() or time.monotonic()-start>90:return p,None,'deferred budget'
   url='https://www.wtatennis.com/players/'+str(p['id'])+'/name/stats'
