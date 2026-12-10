@@ -1295,37 +1295,46 @@ def daily_rank_gaps(candidates,verified,data,folder,day):
             if not isinstance(row,list) or len(row)<11 or row[10] not in ('singles','doubles') or row[5] not in ('scheduled','live','unconfirmed','completed','retired'):continue
             if not isinstance(row[0],str) or not row[0].startswith('te-') or row[0] in seen:continue
             seen.add(row[0]);stats['matches']+=1;stats['expectedSlots']+=4 if row[10]=='doubles' else 2
-            kind=row[10];event=doc['events'].get(row[2],{})
+            kind=row[10]
+            event=doc['events'].get(row[2],{}) if isinstance(row[2],str) else {}
+            if not isinstance(event,dict):event={}
             gender=row[15] if len(row)>15 and row[15] in ('men','women','mixed') else event.get('gender')
+            # Keep the expected slot denominator even when a retained side is malformed.
+            match_members=[]
             for key in row[3:5]:
-                side=doc['players'].get(key,{})
+                side=doc['players'].get(key,{}) if isinstance(key,str) else {}
+                if not isinstance(side,dict):side={}
                 members=side.get('members',[]) if kind=='doubles' else [side]
                 if not isinstance(members,list):members=[]
-                members=members[:2] if kind=='doubles' else members
+                # An oversized team is ambiguous; do not guess which two played.
+                if kind=='doubles' and len(members)>2:members=[]
                 stats['unlinkedSlots']+=max(0,(2 if kind=='doubles' else 1)-len(members))
-                for member in members:
-                    if not isinstance(member,dict):stats['unlinkedSlots']+=1;continue
-                    u=url_key(member.get('url'));candidate=candidates.get(u)
-                    if not candidate:stats['unlinkedSlots']+=1;continue
-                    p,tour=candidate
-                    known=member.get('gender') or gender
-                    if not member.get('name') or name_key(member['name'])!=name_key(p.get('name','')) or (known in ('men','women') and tour and known!=tour) or (member.get('birthDate') and p.get('birthDate') and member['birthDate']!=p['birthDate']):
-                        stats['unlinkedSlots']+=1;continue
-                    if kind in verified.get(u,{}):
-                        stats['confirmedSlots']+=1;continue
-                    def usable(r,t):
-                        if not isinstance(r,dict) or not tour or tour!=t or name_key(r.get('name',''))!=name_key(p.get('name','')) or (p.get('birthDate') and p['birthDate']!=r.get('birthDate')):return False
-                        records=r.get('records')
-                        rec=records.get(kind,{}) if isinstance(records,dict) else {}
-                        return isinstance(rec,dict) and type(rec.get('rank')) is int and 1<=rec['rank']<=100000
-                    w=official.get(u);a=data.get('atpPlayers',{}).get(u)
-                    if not p.get('wtaIdentityConflict') and usable(w,'women'):
-                        stats['confirmedSlots']+=1;continue
-                    if not p.get('atpIdentityConflict') and isinstance(a,dict) and a.get('provider')=='ATP' and a.get('source')==u and a.get('tour')=='men' and usable(a,'men'):
-                        stats['confirmedSlots']+=1;continue
-                    stats['missingRankSlots']+=1
-                    item=result.setdefault(u,{'firstDay':date,'kinds':set(),'slots':0})
-                    item['kinds'].add(kind);item['slots']+=1
+                match_members.extend(members)
+            urls=[url_key(m.get('url')) if isinstance(m,dict) and isinstance(m.get('url'),str) else None for m in match_members]
+            for member,u in zip(match_members,urls):
+                # A player cannot occupy multiple participant slots in one match.
+                if not u or urls.count(u)>1:stats['unlinkedSlots']+=1;continue
+                candidate=candidates.get(u)
+                if not candidate:stats['unlinkedSlots']+=1;continue
+                p,tour=candidate
+                known=member.get('gender') or gender
+                if not member.get('name') or name_key(member['name'])!=name_key(p.get('name','')) or (known in ('men','women') and tour and known!=tour) or (member.get('birthDate') and p.get('birthDate') and member['birthDate']!=p['birthDate']):
+                    stats['unlinkedSlots']+=1;continue
+                if kind in verified.get(u,{}):
+                    stats['confirmedSlots']+=1;continue
+                def usable(r,t):
+                    if not isinstance(r,dict) or not tour or tour!=t or name_key(r.get('name',''))!=name_key(p.get('name','')) or (p.get('birthDate') and p['birthDate']!=r.get('birthDate')):return False
+                    records=r.get('records')
+                    rec=records.get(kind,{}) if isinstance(records,dict) else {}
+                    return isinstance(rec,dict) and type(rec.get('rank')) is int and 1<=rec['rank']<=100000
+                w=official.get(u);a=data.get('atpPlayers',{}).get(u)
+                if not p.get('wtaIdentityConflict') and usable(w,'women'):
+                    stats['confirmedSlots']+=1;continue
+                if not p.get('atpIdentityConflict') and isinstance(a,dict) and a.get('provider')=='ATP' and a.get('source')==u and a.get('tour')=='men' and usable(a,'men'):
+                    stats['confirmedSlots']+=1;continue
+                stats['missingRankSlots']+=1
+                item=result.setdefault(u,{'firstDay':date,'kinds':set(),'slots':0})
+                item['kinds'].add(kind);item['slots']+=1
     stats['profilesWithGaps']=len(result)
     n=stats['expectedSlots']
     stats['confirmedPct']=round(100*stats['confirmedSlots']/n,2) if n else None
