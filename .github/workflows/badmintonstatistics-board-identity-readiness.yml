@@ -14,6 +14,7 @@ on:
       - 'scripts/badminton-native-singles-inventory.py'
       - 'scripts/badminton-native-singles-alias-review.py'
       - 'scripts/badminton-fixture-backed-alias-review.py'
+      - 'scripts/badminton-native-doubles-inventory.py'
       - 'scripts/refresh-sports-daily.py'
       - 'scripts/badminton-category-transition.py'
       - 'scripts/badminton-daily-column-check.py'
@@ -132,6 +133,11 @@ jobs:
           set -euo pipefail
           python3 scripts/badminton-fixture-backed-alias-review.py --self-test
           python3 scripts/badminton-fixture-backed-alias-review.py --date "$AUDIT_DATE" | tee fixture-backed-alias-review.json
+      - name: Measure native doubles side inventory
+        run: |
+          set -euo pipefail
+          python3 scripts/badminton-native-doubles-inventory.py --self-test
+          python3 scripts/badminton-native-doubles-inventory.py --date "$AUDIT_DATE" | tee native-doubles-inventory.json
       - name: Measure actual daily display columns by provider
         run: |
           set -euo pipefail
@@ -288,6 +294,18 @@ jobs:
           lines += ['', '### Exact cross-provider fixture witnesses (review only)', '', '| Outcome | Candidate groups |','|---|---:|']
           lines += [f"| {state} | {count} |" for state,count in sorted(witness['candidateOutcomes'].items())]
           lines += ['', 'Matching fixture observations do not independently establish a global player identity.']
+          doubles=json.load(open('native-doubles-inventory.json',encoding='utf-8'))
+          assert doubles['status']=='native_doubles_side_inventory' and doubles['date']==r['date']
+          assert sum(doubles['pairEvidenceStates'].values())==doubles['distinctNativeDoublesSideKeys']
+          assert sum(sum(p['pairEvidenceStates'].values()) for p in doubles['providers'])==doubles['distinctNativeDoublesSideKeys']
+          assert sum(doubles['currentMissingSideStates'].values())+doubles['currentBlockedSideOccurrences']==doubles['currentUnknownCategoryDoublesSideOccurrences']
+          assert doubles['actualRankWrites']==doubles['actualCategoryWrites']==doubles['requestsAttempted']==0
+          assert not doubles['individualMemberIdsVerified'] and not doubles['globalPairIdentityVerified']
+          lines += ['', '### Native doubles side inventory (not individual player IDs)', '', '| Provider | Pair evidence state | Native keys |','|---|---|---:|']
+          for p in doubles['providers']:
+              for state,count in sorted(p['pairEvidenceStates'].items()):
+                  lines.append(f"| {p['provider']} | {state} | {count} |")
+          lines += ['', 'Explicit doubles labels do not establish individual member identities.']
           daily=json.load(open('daily-column-report.json',encoding='utf-8'))
           assert daily['status']=='observed_board' and daily['requestsAttempted']==0
           assert daily['date']==r['date'] and daily['rows']==r['fixtureRows']
@@ -361,5 +379,6 @@ jobs:
             native-singles-inventory.json
             native-singles-alias-review.json
             fixture-backed-alias-review.json
+            native-doubles-inventory.json
             daily-column-report.json
           retention-days: 7
