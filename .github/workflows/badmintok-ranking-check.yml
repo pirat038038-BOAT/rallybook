@@ -44,10 +44,17 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/badmintok-board-ranking-review.py --date 2026-12-10 --board-only | tee badmintok-board-review.json
+      - name: One initial-pair source diagnostic
+        if: github.event_name == 'pull_request' && github.event.action == 'opened' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'badminton/v4-pair-initial-review' && github.run_attempt == 1
+        run: |
+          set -euo pipefail
+          python3 scripts/badmintok-board-ranking-review.py --date 2026-12-10 --live | tee badmintok-initial-review.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: badmintok-board-review
-          path: badmintok-board-review.json
+          path: |
+            badmintok-board-review.json
+            badmintok-initial-review.json
           if-no-files-found: ignore
           retention-days: 7
