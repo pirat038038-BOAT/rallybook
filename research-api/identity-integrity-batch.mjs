@@ -24,6 +24,6 @@ export async function verifyIdentityBatch(bucket,sport,keepDays,offset,expected,
   counts[status]++;rows.push({sport,dayUTC:row.dayUTC,revision:row.revision,size:row.size,retentionStatus:row.status,status});
  }
  const nextOffset=offset+rows.length<all.length?offset+rows.length:null;
- const operations={listCalls:plan.listCalls,listCallBudget:plan.listCallBudget,pageLimit:plan.pageLimit,objectReadAttempts:rows.length};
+ const operations={listCalls:plan.listCalls,listCallBudget:plan.listCallBudget,pageLimit:plan.pageLimit,objectReadAttempts:rows.length,inventorySource:plan.inventorySource??'FRESH',inventoryAsOf:plan.inventoryAsOf??plan.asOf};
  return {schema:'rallybook-identity-integrity-batch-v1',mode:'READ_ONLY_BATCH',sport,keepDays,cutoffUTC:plan.cutoffUTC,asOf:plan.asOf,inventoryId,inventoryIgnored:plan.ignored,total:all.length,offset,limit:LIMIT,nextOffset,counts,operations,rows};
 }
