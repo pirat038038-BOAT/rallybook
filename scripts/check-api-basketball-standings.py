@@ -65,6 +65,22 @@ class Standings(unittest.TestCase):
    # No modification to the fixture, or fabricated historical rank.
    self.assertEqual(fixture,before)
    self.assertEqual(shared[0]['basis'],'latest_source_only_table_not_at_kickoff')
+ def test_duplicate_cached_scope_projection(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp);a=row();b=copy.deepcopy(a);b['team']={'id':138,'name':'Other'};b['position']=2
+   S['store'](d,P,[[a,b]],T)
+   fixture={'provider':'API-Basketball','source':S['SOURCE'],'leagueId':'12','season':'2026-2027','aId':137,'bId':138,'a':'Example','b':'Other'}
+   p=S['path'](d,'12','2026-2027');doc=S['M']['read'](p,{})
+   original=copy.deepcopy(doc)
+   table=doc['tables'][0];other=copy.deepcopy(table)
+   table['rows']=table['rows'][:1];other['rows']=other['rows'][1:]
+   doc['tables'].append(other)
+   S['M']['save'](p,doc)
+   before=p.read_bytes()
+   self.assertEqual(S['project_fixture_standings'](d,fixture,T),[None,None])
+   self.assertEqual(p.read_bytes(),before)
+   S['M']['save'](p,original)
+   self.assertEqual([v['rank'] for v in S['project_fixture_standings'](d,fixture,T)],[1,2])
  def test_batch_projection_cache(self):
   from unittest.mock import patch
   with tempfile.TemporaryDirectory() as tmp:
