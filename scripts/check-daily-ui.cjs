@@ -987,3 +987,33 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  assert(calls.some(x=>x.url==='career-high.json.gz'&&x.priority==='low'));
  console.log('PASS Daily priority transport: saved profile download waits for exact-day shard');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+(async()=>{
+ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const path='daily/dates/'+today+'.json.gz';
+ const calls=[];let releaseIndex,releaseDay;
+ const doc={date:today,matches:[],events:{},players:{}};
+ const env={...context,TextEncoder,window:{addEventListener(){}},document:{hidden:false,getElementById:id=>id==='section-select'?{value:'history'}:null},fetch:async url=>{
+  calls.push(url);
+  if(url==='daily/index.json')return new Promise(resolve=>{releaseIndex=listed=>resolve({ok:true,json:async()=>({dates:listed?{[today]:{matches:0}}:{}})})});
+  if(url===path)return new Promise(resolve=>{releaseDay=()=>resolve({ok:true,arrayBuffer:async()=>new TextEncoder().encode(JSON.stringify(doc)).buffer})});
+  if(url==='daily/edition-surfaces.json')return {ok:true,json:async()=>({})};
+  throw Error('unexpected '+url);
+ }};
+ vm.createContext(env);vm.runInContext(source,env);
+ const R=env.window.dailyTest,init=R.ensure(today);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert(calls.includes(path),'Today shard must begin before the index resolves');
+ releaseDay();releaseIndex(true);await init;
+ const [data]=await R.fetchDailyInputs(today,true);
+ assert.equal(data.date,today);assert.equal(calls.filter(x=>x===path).length,1);
+ // If today is absent from the authoritative index, the speculative shard is never used.
+ const env2={...env,window:{addEventListener(){}}};
+ vm.createContext(env2);vm.runInContext(source,env2);
+ const S=env2.window.dailyTest,missing=S.ensure(today);
+ await new Promise(resolve=>setImmediate(resolve));
+ releaseDay();releaseIndex(false);await missing;
+ const [empty]=await S.fetchDailyInputs(today,false);
+ assert.equal(empty.matches.length,0);assert.equal(empty.date,undefined);
+ console.log('PASS direct today shard fetch overlaps index; authoritative index gates display');
+})().catch(e=>{console.error(e);process.exitCode=1});

@@ -68,15 +68,22 @@ function refreshCareerHigh(now=Date.now()){
  return highRequest;
 }
 function ensure(prefetchDate){if(!ready){
- // Start the exact-date shard once the small verified index arrives, without waiting for metadata.
- // Fixtures and normal A/B ranks never wait on saved player profiles.
- const indexed=get('daily/index.json').then(i=>{
-  if(typeof prefetchDate==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(prefetchDate)&&i?.dates&&Object.prototype.hasOwnProperty.call(i.dates,prefetchDate)){
-   const primary=dailyPrimaryRequest(prefetchDate);
-   primary.catch(()=>{}); // speculative failure can be retried by the normal loader
-   return i;
+ // For the most common entry (today), start the shard and index in the same network round.
+ // The verified index remains authoritative; no unindexed speculative result may be displayed.
+ const indexRequest=get('daily/index.json');
+ const direct=prefetchDate===TODAY?dailyPrimaryRequest(prefetchDate):null;
+ if(direct)direct.catch(()=>{});
+ const indexed=indexRequest.then(i=>{
+  const listed=typeof prefetchDate==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(prefetchDate)&&i?.dates&&Object.prototype.hasOwnProperty.call(i.dates,prefetchDate);
+  if(listed){
+   dailyPrimaryRequest(prefetchDate).catch(()=>{}); // retry failed speculation after confirmation
+  }else if(direct&&cachedDays.get(prefetchDate)===direct){
+   cachedDays.delete(prefetchDate);
   }
   return i;
+ },e=>{
+  if(direct&&cachedDays.get(prefetchDate)===direct)cachedDays.delete(prefetchDate);
+  throw e;
  });
  ready=Promise.all([indexed,get('daily/edition-surfaces.json').catch(()=>({}))]).then(([i,surfaces])=>{
  editionSurfaces=surfaces;index=i;return true}).catch(e=>{ready=null;throw e});
