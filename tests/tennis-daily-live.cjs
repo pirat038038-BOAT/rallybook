@@ -25,6 +25,8 @@ async function run(){
   const table=page.locator('#daily-results table.daily-compact-table');
   await table.locator('tbody tr').first().waitFor({state:'visible',timeout:90000});
   result.firstVisibleMatchMs=Date.now()-navigationStarted;
+  await page.waitForFunction(()=>document.querySelector('#daily-results')?.dataset.dailyLoadComplete==='true',{},{timeout:90000});
+  result.fullDailyLoadMs=Date.now()-navigationStarted;
   assert.equal(await page.locator('#daily-date').inputValue(),today);
   const head=await table.locator('thead th').allTextContents();
   assert.equal(head[6],'อันดับ A');assert.equal(head[8],'อันดับ B');
