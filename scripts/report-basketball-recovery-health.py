@@ -217,6 +217,13 @@ def build(root=ROOT,stamp=None,emit=True):
         if rs not in ('ok','missing'):alert('receipt_state_unavailable',day)
         if qs not in ('ok','missing'):alert('conflict_state_unavailable',day)
         if cs!='ok' and (receipts or queue or cs not in ('missing','ok')):alert('canonical_board_unavailable',day)
+        # Missing verified receipt fields are distinct from changed values.
+        # Alert even when reviewFields is zero; absence must not look healthy.
+        field_state=daily[day]['fieldIntegrity']
+        if field_state['state']=='ok' and field_state['missingFields']:
+            alert('verified_recovered_fields_missing',day,field_state['missingFields'])
+        elif field_state['state']=='audit_unavailable' and field_state['trackedFields']:
+            alert('recovered_field_audit_unavailable',day,field_state['trackedFields'])
         if cs=='ok' and rs=='ok' and integrity.get('reviewFields',0):
             alert('recovered_field_integrity_review',day,integrity['reviewFields'])
         overdue=sum(1 for e in queue.values() if 21600<=(stamp-F['instant'](e['firstDetectedAt'])).total_seconds())
