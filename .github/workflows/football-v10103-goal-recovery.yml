@@ -1,0 +1,29 @@
+name: Football V10.10.3 goal recovery
+on:
+  pull_request:
+    paths:
+      - 'scripts/football-v10103-goal-recovery.py'
+      - 'scripts/check-football-v10103-goal-recovery.py'
+      - 'scripts/check-football-v10103-goal-ui.cjs'
+      - 'scripts/team-match-form.py'
+      - 'dist/sports-daily.js'
+      - '.github/workflows/football-v10103-goal-recovery.yml'
+permissions:
+  contents: read
+jobs:
+  goals:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m py_compile scripts/team-match-form.py scripts/football-v10103-goal-recovery.py
+      - run: python scripts/check-football-v10103-goal-recovery.py
+      - run: python scripts/check-football-v1094-stat-recovery.py
+      - run: node --check dist/sports-daily.js
+      - run: node scripts/check-football-v10103-goal-ui.cjs
+      - run: node scripts/check-football-v1094-stat-ui.cjs
