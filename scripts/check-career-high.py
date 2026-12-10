@@ -1025,3 +1025,6 @@ with tempfile.TemporaryDirectory() as temp:
  assert E['recover_atp_catalog_ids']({u:(p,'men'),'https://www.tennisexplorer.com/player/other/':({'atpId':'ab12'},'men')},af,dt.date(2026,12,10))[1]['ambiguousProfiles']==1
  assert E['recover_atp_catalog_ids']({u:({**p,'atpId':'ZZ99'},'men')},af,dt.date(2026,12,10))[1]['ambiguousProfiles']==1
 print('TENNIS_ATP_IDENTITY_CATALOG_REGRESSION passed',flush=True)
+actual_catalog_ids,actual_catalog_audit=E['recover_atp_catalog_ids'](actual_atp_ids,E['ROOT']/'data/atp-identity-catalog.json',dt.date(2026,12,10))
+assert len(actual_catalog_ids)==len(actual_atp_ids)
+print('TENNIS_ATP_IDENTITY_CATALOG_AUDIT '+json.dumps(actual_catalog_audit,sort_keys=True),flush=True)
