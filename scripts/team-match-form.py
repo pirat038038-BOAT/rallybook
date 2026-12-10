@@ -563,7 +563,21 @@ def basketball_recent_trend(rows):
     return {'currentStreak':{'result':current,'matches':length},'longestWinStreak':best['W'],
             'longestLossStreak':best['L'],'recentScores':recent,'seriesLimit':25}
 
-def basketball_history_windows(history,pair):
+def basketball_history_season(row):
+    """Use explicit native ESPN league and season evidence, not calendar guesses."""
+    if basketball_home_away(row)!=('home','away'):return None
+    contexts=[c for c in row.get('sourceContexts',[]) if isinstance(c,dict) and c.get('provider')=='ESPN']
+    scopes=set()
+    for c in contexts:
+        feed=c.get('feed');year=c.get('seasonYear')
+        if not isinstance(feed,str) or not re.fullmatch(r'basketball/[a-z0-9.-]+',feed):return None
+        if type(year) is not int or not 1900<=year<=2100:return None
+        key=f'ESPN|{feed}|{year}'
+        if c.get('tableKey')!=key or c.get('tableEligible') is False:return None
+        scopes.add((feed,year))
+    return next(iter(scopes)) if len(scopes)==1 else None
+
+def basketball_history_windows(history,pair,season=None):
     """Earlier Bangkok dates only; observed archive, not full league coverage."""
     def summarize(rows,limit):
         selected=list(rows) if limit is None else list(rows)[-limit:]
@@ -580,7 +594,16 @@ def basketball_history_windows(history,pair):
             return {**{str(n):summarize(items,n) for n in (5,10,15,20,25)},'all':summarize(items,None)}
         home=[r for r in rows if len(r)>3 and r[3]=='home']
         away=[r for r in rows if len(r)>3 and r[3]=='away']
-        result.append({'overall':windows(rows),'h2h':windows(head),'home':windows(home),'away':windows(away),
+        season_stats=None
+        if season is not None:
+            feed,year=season
+            def in_season(y):
+                return [r for r in rows if len(r)>5 and r[5]==(feed,y)]
+            current=in_season(year);prior=in_season(year-1)
+            season_stats={'feed':feed,'currentYear':year,'previousYear':year-1,
+                          'current':summarize(current,None),'previous':summarize(prior,None),
+                          'basis':'native_espn_same_league_observed_archive'}
+        result.append({'seasonComparison':season_stats,'overall':windows(rows),'h2h':windows(head),'home':windows(home),'away':windows(away),
                        'trends':{k:basketball_recent_trend(list(v)) for k,v in (('overall',rows),('h2h',head),('home',home),('away',away))},
                        'orientationKnownMatches':len(home)+len(away),'orientationUnknownMatches':len(rows)-len(home)-len(away)})
     return {'basis':'retained_completed_matches_before_fixture_bangkok_date','teams':result}
@@ -621,7 +644,7 @@ def build(sport, matches, daily_rows, keys, save, football_tables=None, basketba
             records[row['id']] = {'ids':[row['aId'],row['bId']], 'start':row['start'], 'keys':pair,
                                   'records':[teams[k].copy() for k in pair], 'previous':previous_ranks(row,previous)}
             if basketball_history is not None and not row.get('sourceConflicts') and row.get('kickoffConfirmed') is not False:
-                records[row['id']]['basketballHistoryWindows']=basketball_history_windows(basketball_history,pair)
+                records[row['id']]['basketballHistoryWindows']=basketball_history_windows(basketball_history,pair,basketball_history_season(row))
             if history_windows is not None and not row.get('sourceConflicts') and row.get('kickoffConfirmed') is not False:
                 windows=history_windows.project(pair,date)
                 if windows is not None:records[row['id']]['footballHistoryWindows']=windows
@@ -672,6 +695,7 @@ def build(sport, matches, daily_rows, keys, save, football_tables=None, basketba
                     x,y=map(int,match['score'])
                     home,away=basketball_home_away(match)
                     pa,pb=basketball_history_periods(match)
-                    basketball_history[a].append((x,y,b,home,pa))
-                    basketball_history[b].append((y,x,a,away,pb))
+                    season=basketball_history_season(match)
+                    basketball_history[a].append((x,y,b,home,pa,season))
+                    basketball_history[b].append((y,x,a,away,pb,season))
     print(sport,'verified fixture identities',verified,'/',len(daily_rows),flush=True)
