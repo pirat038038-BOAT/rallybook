@@ -1,3 +1,4 @@
+import {reviewIdentityRetentionIntegrity} from './identity-retention-check.mjs';
 import {previewIdentityRetention} from './identity-retention.mjs';
 import {runAuditedIdentityHealth,readIdentityHealthRuns} from './identity-health-history.mjs';
 import {IDENTITY_HEALTH_CRON,readIdentityCompletionHealth} from './identity-health.mjs';
@@ -66,6 +67,7 @@ async function readBoundedBody(req){
 const reply=(status,data,extra={})=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...extra}});
 async function handleResearchRequest(req,env,readBody=readBoundedBody){
  const path=new URL(req.url).pathname;
+ const identityRetentionCheckPath=path==='/api/research/identity-backups/retention-check';
  const identityRetentionPath=path==='/api/research/identity-backups/retention';
  const identityHealthRunsPath=path==='/api/research/identity-backups/health-runs';
  const identityHealthPath=path==='/api/research/identity-backups/health';
@@ -77,13 +79,21 @@ async function handleResearchRequest(req,env,readBody=readBoundedBody){
  const historyPath=path==='/api/research/workspace/history',historyMatch=path.match(/^\/api\/research\/workspace\/history\/([1-9]\d{0,14})$/);
  const backupMatch=path.match(/^\/api\/research\/backups\/(\d{4}-\d{2}-\d{2})(?:\/([1-9]\d{0,14}))?$/);
  const backupReview=path==='/api/research/backups/review',backupRuns=path==='/api/research/backups/runs',backupRetention=path==='/api/research/backups/retention',backupIntegrity=path==='/api/research/backups/integrity',integrityRuns=path==='/api/research/backups/integrity-runs';
- if(path!=='/api/research/workspace'&&!identityMatch&&!identityBackupMatch&&!identityIntegrityPath&&!identityJobRunsPath&&!identityNoticeRunsPath&&!identityHealthPath&&!identityHealthRunsPath&&!identityRetentionPath&&!historyPath&&!historyMatch&&!backupMatch&&!backupReview&&!backupRuns&&!backupRetention&&!backupIntegrity&&!integrityRuns)return reply(404,{error:'NOT_FOUND'});
+ if(path!=='/api/research/workspace'&&!identityMatch&&!identityBackupMatch&&!identityIntegrityPath&&!identityJobRunsPath&&!identityNoticeRunsPath&&!identityHealthPath&&!identityHealthRunsPath&&!identityRetentionPath&&!identityRetentionCheckPath&&!historyPath&&!historyMatch&&!backupMatch&&!backupReview&&!backupRuns&&!backupRetention&&!backupIntegrity&&!integrityRuns)return reply(404,{error:'NOT_FOUND'});
  if(env.RESEARCH_API_ENABLED!=='1')return reply(404,{error:'NOT_FOUND'});
  if(new URL(req.url).protocol!=='https:')return reply(403,{error:'HTTPS_REQUIRED'});
  const authHeader=req.headers.get('Authorization');
  // Optional dedicated read-only monitor credential. Never grant access to other routes.
  const monitorAuthorized=identityHealthPath&&req.method==='GET'&&env.RESEARCH_IDENTITY_MONITOR_TOKEN!==env.RESEARCH_API_TOKEN&&authorized(authHeader,env.RESEARCH_IDENTITY_MONITOR_TOKEN);
  if(!authorized(authHeader,env.RESEARCH_API_TOKEN)&&!monitorAuthorized)return reply(401,{error:'UNAUTHORIZED'},{'WWW-Authenticate':'Bearer'});
+ if(identityRetentionCheckPath){
+  if(env.RESEARCH_IDENTITY_ENABLED!=='1'||env.RESEARCH_IDENTITY_BACKUP_ENABLED!=='1')return reply(404,{error:'NOT_FOUND'});
+  if(req.method!=='GET')return reply(405,{error:'METHOD_NOT_ALLOWED'},{Allow:'GET'});
+  const params=new URL(req.url).searchParams,sport=params.get('sport'),days=params.get('keepDays')??'90';
+  if(!['football','tennis','basketball','volleyball','badminton'].includes(sport)||!['30','60','90','180','365'].includes(days))return reply(400,{error:'INVALID_RETENTION_CHECK_SCOPE'});
+  if(!env.RESEARCH_IDENTITY_BACKUP_BUCKET)return reply(503,{error:'IDENTITY_BACKUP_BINDINGS_REQUIRED'});
+  try{return reply(200,await reviewIdentityRetentionIntegrity(env.RESEARCH_IDENTITY_BACKUP_BUCKET,sport,Number(days)))}catch(e){return reply(503,{error:e?.message==='IDENTITY_RETENTION_SCAN_LIMIT'?'IDENTITY_RETENTION_SCAN_LIMIT':'IDENTITY_RETENTION_CHECK_FAILED'})}
+ }
  if(identityRetentionPath){
   if(env.RESEARCH_IDENTITY_ENABLED!=='1'||env.RESEARCH_IDENTITY_BACKUP_ENABLED!=='1')return reply(404,{error:'NOT_FOUND'});
   if(req.method!=='GET')return reply(405,{error:'METHOD_NOT_ALLOWED'},{Allow:'GET'});
