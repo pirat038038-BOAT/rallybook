@@ -714,12 +714,12 @@ def apply(row,state,sport=None):
  row['alsoReportedBy']=list(proofs.values());unique={}
  for q in newquotes:
   key=(q['source'],q.get('market'),q.get('period'),q.get('unit'),q.get('line'),q.get('phase'),q.get('draw'),q.get('drawBookmaker'),tuple((s.get('price'),s.get('bookmaker'))for s in q['sides']));old=unique.get(key)
-  if sport in ('badminton','basketball'):
+  if sport in ('badminton','basketball','volleyball'):
    # Identical displayed odds may carry different source identity, stage
    # or observation-time evidence. Never discard a verified observation
    # merely because a newer unverified quote has the same displayed prices.
    key+=(json.dumps({k:q.get(k) for k in ('provider','sourceMatchId','sourceMarketGroupId','identityVerified','sameBookmaker','rowBinding','teamIds','stage','inPlay','observationBasis')},sort_keys=True,ensure_ascii=False),)
-   if sport=='basketball':key+=(json.dumps({k:q.get(k) for k in ('sourceTeamIds','bookmakerStatus','conflict','sourceConflicts')},sort_keys=True,ensure_ascii=False),)
+   if sport in ('basketball','volleyball'):key+=(json.dumps({k:q.get(k) for k in ('sourceTeamIds','bookmakerStatus','conflict','sourceConflicts')},sort_keys=True,ensure_ascii=False),)
    old=unique.get(key)
   if old is None or dt.datetime.fromisoformat(q['checkedAt'].replace('Z','+00:00'))>=dt.datetime.fromisoformat(old['checkedAt'].replace('Z','+00:00')):unique[key]=q
  row['priceQuotes']=list(unique.values());return select_price(row)

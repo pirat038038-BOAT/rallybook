@@ -255,6 +255,23 @@ for changed in ({'sourceTeamIds':['102','101']},{'rowBinding':{**bound['rowBindi
 assert not C['volleyball_named_current']({**fixture,'status':'live'},bound,clock)
 print('PASS basketball verified price evidence retained independently and preferred over newer unverified observation')
 
+# Volleyball uses the same selection validator but needs its own evidence
+# key: same displayed prices can refer to different team IDs or checks.
+vfixture={**fixture,'id':'scores24-volleyball-quote-test'}
+vbound={**bound,'source':'https://scores24.live/en/volleyball/odds','rowBinding':{k:vfixture[k] for k in ('id','provider','aId','bId','start')}}
+assert C['volleyball_named_current'](vfixture,vbound,clock)
+for patch in ({'identityVerified':False},{'sourceTeamIds':['999','102']},{'bookmakerStatus':'not_disclosed'},{'conflict':True},{'sourceConflicts':['disputed']},{'rowBinding':{**vbound['rowBinding'],'aId':'999'}},{'stage':'opening'},{'observationBasis':'last_price_change'}):
+ newer={**vbound,**patch,'checkedAt':'2026-11-16T04:50:00Z'}
+ assert not C['volleyball_named_current'](vfixture,newer,clock),patch
+ result=C['apply'](copy.deepcopy({**vfixture,'priceQuotes':[vbound,newer]}),{},'volleyball')
+ assert len(result['priceQuotes'])==2,patch
+ assert C['select_price'](result,clock)['priceInfo']==vbound,patch
+same={**vbound,'checkedAt':'2026-11-16T04:45:00Z'}
+result=C['apply'](copy.deepcopy({**vfixture,'priceQuotes':[vbound,same]}),{},'volleyball')
+assert len(result['priceQuotes'])==1 and result['priceQuotes'][0]==same
+print('PASS volleyball distinct source identity and quality evidence survives identical price deduplication')
+
+
 
 # Betapilive's explicit WNCAA league label must not resolve to men's NCAA.
 assert C['league']('WNCAA')==C['league']("NCAA Women's Basketball")=='ncaaw'
