@@ -1,4 +1,4 @@
-import {runScheduledResearchBackup,listResearchBackups,loadResearchBackup} from './backup.mjs';
+import {runScheduledResearchBackup,listResearchBackups,loadResearchBackup,reviewBackupCoverage} from './backup.mjs';
 import {consoleHTML,consoleJS} from './console.mjs';
 // Independent research-only API prototype. Not mounted in the existing public website.
 // Single-owner bearer authentication; never embed the token in static HTML.
@@ -59,16 +59,18 @@ async function handleResearchRequest(req,env,readBody=readBoundedBody){
  const path=new URL(req.url).pathname;
  const historyPath=path==='/api/research/workspace/history',historyMatch=path.match(/^\/api\/research\/workspace\/history\/([1-9]\d{0,14})$/);
  const backupMatch=path.match(/^\/api\/research\/backups\/(\d{4}-\d{2}-\d{2})(?:\/([1-9]\d{0,14}))?$/);
- if(path!=='/api/research/workspace'&&!historyPath&&!historyMatch&&!backupMatch)return reply(404,{error:'NOT_FOUND'});
+ const backupReview=path==='/api/research/backups/review';
+ if(path!=='/api/research/workspace'&&!historyPath&&!historyMatch&&!backupMatch&&!backupReview)return reply(404,{error:'NOT_FOUND'});
  if(env.RESEARCH_API_ENABLED!=='1')return reply(404,{error:'NOT_FOUND'});
  if(new URL(req.url).protocol!=='https:')return reply(403,{error:'HTTPS_REQUIRED'});
  if(!authorized(req.headers.get('Authorization'),env.RESEARCH_API_TOKEN))return reply(401,{error:'UNAUTHORIZED'},{'WWW-Authenticate':'Bearer'});
- if(backupMatch){
+ if(backupMatch||backupReview){
   if(env.RESEARCH_BACKUP_ENABLED!=='1')return reply(404,{error:'NOT_FOUND'});
   if(req.method!=='GET')return reply(405,{error:'METHOD_NOT_ALLOWED'},{Allow:'GET'});
-  if(!validDate(backupMatch[1]))return reply(400,{error:'INVALID_BACKUP_DATE'});
+  if(backupMatch&&!validDate(backupMatch[1]))return reply(400,{error:'INVALID_BACKUP_DATE'});
   if(!env.RESEARCH_BACKUP_BUCKET)return reply(503,{error:'BACKUP_STORAGE_UNAVAILABLE'});
   try{
+   if(backupReview){const days=new URL(req.url).searchParams.get('days')??'7';if(!['7','14','30'].includes(days))return reply(400,{error:'INVALID_REVIEW_WINDOW'});return reply(200,await reviewBackupCoverage(env.RESEARCH_BACKUP_BUCKET,Number(days)))}
    if(!backupMatch[2])return reply(200,{dayUTC:backupMatch[1],backups:await listResearchBackups(env.RESEARCH_BACKUP_BUCKET,backupMatch[1])});
    const item=await loadResearchBackup(env.RESEARCH_BACKUP_BUCKET,backupMatch[1],Number(backupMatch[2]),normalizePayload);
    return item?reply(200,item):reply(404,{error:'BACKUP_NOT_FOUND'});
