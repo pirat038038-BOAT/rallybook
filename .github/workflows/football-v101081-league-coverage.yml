@@ -1,0 +1,47 @@
+name: Football V10.10.8.1 league column coverage
+on:
+  pull_request:
+    paths:
+      - 'dist/sports-daily.js'
+      - 'scripts/check-sports-daily.cjs'
+      - '.github/workflows/football-v101081-league-coverage.yml'
+permissions:
+  contents: read
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: node --check dist/sports-daily.js
+      - run: node scripts/check-sports-daily.cjs
+      - run: node scripts/check-daily-export.cjs
+      - run: |
+          python - <<'PY'
+          import collections,datetime as dt,json,runpy
+          P=runpy.run_path('scripts/football-v100-column-priorities.py')
+          A=P['A'];now=dt.datetime.now(A['TZ'])
+          columns={'gender','rankA','rankB','pointsA','pointsB','priceA','priceX','priceB','doubleChanceQuote','asianHandicapQuote','goalsTotalQuote'}
+          for offset in range(3):
+              day=(now.date()+dt.timedelta(days=offset)).isoformat()
+              d=A['ROOT']/'dist'
+              p=d/'sports-daily/football'/(day+'.json.gz')
+              if not p.exists():continue
+              b=A['read'](p)
+              if b.get('sport')!='football' or b.get('date')!=day:raise ValueError('wrong board')
+              fp=d/'sports-detail/football/form'/(day+'.json.gz')
+              forms=A['read'](fp).get('matches',{}) if fp.exists() else {}
+              report=P['report'](b['matches'],forms,day,now)
+              totals=collections.defaultdict(collections.Counter)
+              for g in report['gaps']:
+                  if g['column'] not in columns:continue
+                  key=(g['country'],g['competition'],g['gender'])
+                  totals[key][g['column']]+=g['missing']
+              top=[dict(country=k[0],competition=k[1],gender=k[2],missing=sum(v.values()),columns=dict(v)) for k,v in sorted(totals.items(),key=lambda x:(-sum(x[1].values()),x[0]))[:5]]
+              print('FOOTBALL_LEAGUE_GAPS '+json.dumps(dict(date=day,evaluatedRows=report['evaluatedRows'],scopes=report['scopes'],top=top,networkRequests=0,canonicalWrites=0)))
+          PY

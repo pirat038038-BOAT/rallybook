@@ -413,6 +413,29 @@ assert.equal(S.rowCells({...dcRow,doubleChanceQuote:{...dcRow.doubleChanceQuote,
  assert(S.dailyMissingColumnsHtml([m],'football').includes('ลำดับเติมข้อมูลคอลัมน์เดิม'));
  console.log('PASS football existing market coverage, current-stage freshness, target shortfalls and no new daily columns');
 }
+{
+ const now=Date.parse('2026-12-10T05:00:00Z');
+ const m={...dcRow,id:'a1',country:'Thailand',competition:'League <X>',gender:'men',discipline:'teams',status:'scheduled',start:'2026-12-10T08:00:00Z',doubleChanceQuote:null};
+ const rows=[m,{...m,id:'a2'},{...m,id:'b1',gender:'women'},{...m,id:'c1',country:'Japan'},{...m,id:'d1',discipline:'unknown'},{...m,id:'duplicate'},{...m,id:'duplicate',country:'Elsewhere'},{...m,id:'supplement',supplemental:true}];
+ const r=S.footballLeagueColumnCoverage(rows,now);
+ assert.equal(r.inputRows,8);assert.equal(r.excluded,3);assert.equal(r.evaluatedRows,5);
+ assert.equal(r.leagues.length,4);assert.equal(r.leagues[0].fixtures,2);
+ assert.equal(r.leagues.reduce((n,g)=>n+g.fixtures,0),5);
+ const full=S.dailyMissingColumns(rows.slice(0,5),'football',now);
+ assert.equal(r.leagues.reduce((n,g)=>n+g.eligible,0),full.reduce((n,f)=>n+f.eligible,0));
+ assert.equal(r.leagues.reduce((n,g)=>n+g.missing,0),full.reduce((n,f)=>n+f.missing,0));
+ for(const g of r.leagues){
+  assert.equal(g.available+g.missing,g.eligible);
+  assert.equal(g.shortfall,g.priority.reduce((n,f)=>n+f.shortfall,0));
+  assert(g.priority.some(f=>f.name==='Double Chance'));
+ }
+ const h=S.footballLeagueColumnCoverageHtml(rows,now);
+ assert(h.includes('League &lt;X&gt;')&&!h.includes('League <X>'));
+ assert(h.includes('ขาดถึงเป้าหมาย')&&h.includes('ไม่ระบุ'));
+ assert.equal(S.footballLeagueColumnCoverageHtml([]),'');
+ assert(!S.columns('football').some(h=>/Odd|Even/.test(h)));
+ console.log('PASS football league coverage identity scope, reconciliation, priorities and escaped rendering');
+}
 assert(S.simulatedFootball({competition:'Esoccer Battle - 8 mins play'}));
 assert(!S.simulatedFootball({competition:'FIFA Intercontinental Cup'}));
 const fbCoverage=S.footballCoverageHtml({coverageDate:'2026-12-05',generatedAt:'08:00Z',footballMapping:{eligible:4,states:{matched:1,supplemental:2,unmatched:1},catalogued:5,excludedSimulated:1,sourceCheckedAt:'<time>'},coverage:{football:{matches:10,marketCoverage:{doubleChance:{recordedFullMatchCount:4,freshFullMatchCount:2}}}}});
