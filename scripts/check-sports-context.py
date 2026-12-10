@@ -377,3 +377,12 @@ for patch in ({'aId':'999'},{'aId':'102','bId':'101'},{'sourceConflicts':['dispu
  assert C['apply'](copy.deepcopy({**clean,**patch}),{'tables':{vbkey:copy.deepcopy(coherent)}},'volleyball')['standings']==[None,None],patch
 assert C['apply'](copy.deepcopy(clean),{'tables':{vbkey:copy.deepcopy(coherent)}},'volleyball')['standings']==[full,same_stamp]
 print('PASS volleyball native table scope and alias identity rejection')
+
+# Do not report "team not in table" from a different league/provider or from
+# a replaced native team. The correct scope still supplies check evidence.
+for bad_ctx in ({**ctx,'leagueName':'Other League'},{**ctx,'teamIds':['999','102']},{**ctx,'provider':'Other'}):
+ checked=C['apply'](copy.deepcopy({**clean,'sourceContexts':[bad_ctx],'aId':'999'}),{'tables':{vbkey:copy.deepcopy(coherent)}},'volleyball')
+ assert checked['rankChecks']==[None,None],bad_ctx
+checked=C['apply'](copy.deepcopy(clean),{'tables':{vbkey:copy.deepcopy(coherent)}},'volleyball')
+assert all(c and c['source']==vs for c in checked['rankChecks'])
+print('PASS volleyball rank diagnostics require the same verified context as recovery')
