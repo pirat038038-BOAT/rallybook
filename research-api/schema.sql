@@ -126,3 +126,22 @@ BEGIN
  SELECT id FROM research_identity_notice_runs ORDER BY id DESC LIMIT 100
  );
 END;
+
+-- Scheduled health snapshots: metadata only, independent of mapping payloads.
+CREATE TABLE IF NOT EXISTS research_identity_health_runs (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ scheduled_at TEXT NOT NULL,
+ finished_at TEXT NOT NULL,
+ status TEXT NOT NULL CHECK (status IN ('NO_REVIEW_FLAGS','REVIEW_REQUIRED','FAILED')),
+ report TEXT CHECK (report IS NULL OR length(report)<=16000),
+ error_code TEXT CHECK (error_code IS NULL OR error_code IN ('HEALTH_STORAGE_UNAVAILABLE','HEALTH_CHECK_FAILED','HEALTH_REPORT_INVALID')),
+ CHECK ((status='FAILED' AND report IS NULL AND error_code IS NOT NULL) OR
+ (status!='FAILED' AND report IS NOT NULL AND error_code IS NULL))
+);
+CREATE TRIGGER IF NOT EXISTS research_identity_health_runs_retention
+AFTER INSERT ON research_identity_health_runs
+BEGIN
+ DELETE FROM research_identity_health_runs WHERE id NOT IN (
+ SELECT id FROM research_identity_health_runs ORDER BY id DESC LIMIT 100
+ );
+END;
