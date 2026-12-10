@@ -247,7 +247,7 @@ def summarize_round(results,stamp):
                 elif status=='ok' and r.get('saved') is False and impact.get('persistenceVerified') is False and impact.get('persistedCompleteRows')==a:
                     saved=0
         if status=='no_retained_snapshot':unavailable+=1
-        elif status!='ok' or (r.get('saved') is True and saved is None):failed+=1
+        elif status!='ok' or saved is None:failed+=1
         rows.append({'date':r['date'],'status':status,'historicalSlot':r.get('historicalSlot') is True,'proposedAdditionalCompleteRows':delta,'verifiedAdditionalCompleteRows':saved})
     return {'schema':1,'sport':'basketball','scope':'retained_result_recovery_round_not_total_coverage','checkedAt':stamp.isoformat(),'status':'partial' if failed or unavailable else 'ok','datesInspected':len(rows),'unavailableDates':unavailable,'failedDates':failed,'verifiedSavedDates':verified,'proposedAdditionalCompleteRows':proposed,'verifiedAdditionalCompleteRows':persisted,'requestsAttempted':0,'days':rows}
 
