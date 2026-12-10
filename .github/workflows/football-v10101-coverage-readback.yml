@@ -1,0 +1,28 @@
+name: Football V10.10.1 coverage readback
+on:
+  pull_request:
+    paths:
+      - 'scripts/football-v10101-coverage-readback.py'
+      - 'scripts/check-football-v10101-coverage-readback.py'
+      - 'scripts/football-v1010-system-validation.py'
+      - 'scripts/football-v1096-recovery-monitor.py'
+      - '.github/workflows/football-v10101-coverage-readback.yml'
+permissions:
+  contents: read
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/check-football-v10101-coverage-readback.py
+      - run: python scripts/check-football-v1010-system-validation.py
+      - run: |
+          python scripts/football-v10101-coverage-readback.py --date 2026-12-09 > football-coverage-readback.json
+          python -c "import json; r=json.load(open('football-coverage-readback.json')); print('COVERAGE_READBACK '+json.dumps({k:r[k] for k in ('date','canonicalRows','resolvedDetailTargets','exactFormBindings','structuralIssues','directDateMismatchReview','recovery16','recoveryColumns','byFixtureProvider','markets')},ensure_ascii=False))"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-coverage-readback
+          path: football-coverage-readback.json
