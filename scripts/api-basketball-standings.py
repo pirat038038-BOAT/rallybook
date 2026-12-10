@@ -16,12 +16,18 @@ def endpoint_pause(dist,stamp):
     return T['metadata_pause'](dist,'standings',stamp)
 def choose(dist,games,stamp):
     counts=Counter();fixtures=defaultdict(dict)
+    # Native game IDs are global to the response, not league-local.
+    # A malformed or cross-scope duplicate cannot inflate demand.
+    game_ids=Counter(g['id'] for g in games if isinstance(g,dict) and type(g.get('id')) is int and g['id']>0)
     for g in games:
         l=obj(obj(g).get('league'));lid=l.get('id');s=L['season'](l.get('season'))
         if type(lid) is not int or not s or not T['valid_scope'](str(lid),s):continue
         if lid<=0:continue
-        scope=(str(lid),s);counts[scope]+=1
-        gid=g.get('id');teams=obj(g.get('teams'))
+        scope=(str(lid),s)
+        gid=g.get('id')
+        if type(gid) is int and gid>0 and game_ids[gid]!=1:continue
+        counts[scope]+=1
+        teams=obj(g.get('teams'))
         sides=[obj(teams.get(k)) for k in ('home','away')]
         ids=[t.get('id') for t in sides];names=[L['text'](t.get('name')) for t in sides]
         if type(gid) is int and gid>0 and all(type(v) is int and v>0 for v in ids) and ids[0]!=ids[1] and all(names):
@@ -50,7 +56,8 @@ def choose(dist,games,stamp):
             fixture={'provider':'API-Basketball','source':SOURCE,'leagueId':lid,'season':s,'aId':ids[0],'bId':ids[1],'a':names[0],'b':names[1]}
             for side in project_fixture_standings(dist,fixture,stamp,cache):
                 gaps+=int(not side or side.get('rank') is None)
-                gaps+=int(not side or side.get('winPct') is None)
+                # A verified record supplies three displayed cells (W/L/Win%).
+                gaps+=3*int(not side or side.get('winPct') is None)
         choices.append((t is not None,coverage is not True,-gaps,t.timestamp() if t else 0,-n,lid,s))
     if not choices:return None
     *_,lid,s=min(choices)
