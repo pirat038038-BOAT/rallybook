@@ -461,5 +461,41 @@ class BrazilRoundRetentionTests(unittest.TestCase):
         forged["fieldEvidence"]["round"]["officialMatchCode"]="54"
         self.assertEqual(M["retain_metadata"](deepcopy(fresh),forged),0)
 
+class LebanonPostponedRetentionTests(unittest.TestCase):
+    def test_gender_only_survives_refresh(self):
+        from copy import deepcopy
+        recovery=runpy.run_path(str(Path(__file__).with_name("volleyball-all-column-recovery.py")))
+        for native,(a,b,aid,bid,slug,clock,fixture_slug) in recovery["LEBANON_DEC10_POSTPONED"].items():
+            with self.subTest(native=native):
+                base=dict(id="betapilive-volleyball-"+native,a=a,b=b,aId=aid,bId=bid,source="https://stats.betapilive.com/volleyball/match/"+slug+"-"+native,provider="Betapilive",country="Lebanon",competition="Lebanon. 1st Division",discipline="teams",date="2026-12-10",status="postponed",start="2026-12-09T"+clock+":00Z",checkedAt="2026-12-09T09:56:00Z",timeValid=False,kickoffConfirmed=False,gender="",round="",score=[None,None])
+                prior=deepcopy(base)
+                self.assertTrue(recovery["recover_postponed_lebanon_gender"](prior,base["date"],M["instant"](base["checkedAt"])))
+                fresh=dict(base,checkedAt="2026-12-10T08:00:00Z")
+                row=deepcopy(fresh)
+                self.assertEqual(M["retain_metadata"](row,prior),1)
+                self.assertEqual(row["gender"],"men")
+                self.assertEqual(row["fieldEvidence"],prior["fieldEvidence"])
+                self.assertEqual({k:v for k,v in row.items() if k not in ("gender","fieldEvidence")},{k:v for k,v in fresh.items() if k!="gender"})
+                self.assertEqual(M["retain_metadata"](row,prior),0)
+                agreeing=dict(fresh,gender="men")
+                self.assertEqual(M["retain_metadata"](agreeing,prior),0)
+                self.assertEqual(agreeing["fieldEvidence"],prior["fieldEvidence"])
+                for patch in (dict(aId="wrong"),dict(status="scheduled"),dict(status="completed"),dict(country="Other"),dict(source="https://example.org"),dict(gender="women"),dict(sourceConflicts=["conflict"]),dict(checkedAt="2026-12-08T00:00:00Z"),dict(fieldEvidence={"gender":{"provider":"Other"}})):
+                    r=dict(fresh,**patch);before=deepcopy(r)
+                    self.assertEqual(M["retain_metadata"](r,prior),0,patch)
+                    self.assertEqual(r,before)
+                forged=deepcopy(prior)
+                forged["fieldEvidence"]["gender"]["fixtureSource"]="https://example.org"
+                self.assertEqual(M["retain_metadata"](deepcopy(fresh),forged),0)
+                # No unrelated previous round may be copied even when a
+                # second proof looks like one of the accepted providers.
+                extra=deepcopy(prior)
+                extra["round"]="Final"
+                extra["fieldEvidence"]["round"]={"provider":"VolleyballAPI","source":"https://api.volleyballapi.com/v1/matches/mt_test","checkedAt":prior["checkedAt"]}
+                r=deepcopy(fresh)
+                self.assertEqual(M["retain_metadata"](r,extra),1)
+                self.assertEqual(r["round"],"")
+                self.assertNotIn("round",r["fieldEvidence"])
+
 if __name__=="__main__":
     unittest.main()
