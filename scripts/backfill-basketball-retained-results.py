@@ -212,6 +212,23 @@ def run_rolling(dist,apply=False,now=None,runner=None):
     results.append(result)
     return results
 
+def archive_inventory(dist,stamp):
+    """Inventory Bangkok historical dates D-1 through D-N, excluding today.
+    File presence is not proof of readable data or complete match coverage."""
+    today=stamp.astimezone(ZoneInfo('Asia/Bangkok')).date()
+    windows=[]
+    canonical=source=paired=0
+    for offset in range(1,91):
+        day=(today-dt.timedelta(days=offset)).isoformat()
+        c=(dist/'sports-daily'/'basketball'/(day+'.json.gz')).is_file()
+        s=(dist/'basketball-api'/(day+'.json.gz')).is_file()
+        canonical+=int(c);source+=int(s);paired+=int(c and s)
+        if offset in (7,15,30,60,90):
+            windows.append({'lookbackDays':offset,'canonicalDatesPresent':canonical,
+                            'sourceDatesPresent':source,'pairedDatesPresent':paired,
+                            'datesWithoutPair':offset-paired})
+    return {'scope':'file_presence_only_excludes_today','windows':windows}
+
 def summarize_round(results,stamp):
     """Count persisted, readback-verified recovery separately from proposals.
     A failed or missing date is not proof of zero recoverable fields.
@@ -257,6 +274,7 @@ if __name__=='__main__':
         # Report only allowlisted counts; no raw fixture IDs or source data.
         # The existing sequential writer owns publication of this report.
         summary=summarize_round(results,stamp)
+        summary['archiveInventory']=archive_inventory(ROOT/'dist',stamp)
         M['save'](ROOT/'dist'/'basketball-api'/'retained-recovery-round.json.gz',summary)
         print('BASKETBALL_RETAINED_RECOVERY_ROUND '+json.dumps(summary,ensure_ascii=True),flush=True)
     if failed:raise SystemExit(1)
