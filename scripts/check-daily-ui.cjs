@@ -1,7 +1,7 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const elements={'section-select':{value:'history'},'daily-range':{textContent:''}};
 const mainTournamentTable=html=>{const start=html.indexOf('<table data-level-tournament-table');assert(start>=0);return html.slice(start,html.indexOf('</table>',start)+8)};
-const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={tennisGroupCoverageComparison,tennisGroupCoverageHTML,tennisGroupCoverageControl,providerHistoryDay,providerHistoryLoad,providerHistoryHTML,providerEvidenceModel,providerEvidenceHTML,providerEvidenceFields,levelTournamentPriorYearEnd,levelTournamentYearComparison,levelTournamentYearComparisonHTML,levelTournamentHistoryExportSheets,levelTournamentCourtHistoryDay,levelTournamentHistorySurfaceKey,levelTournamentLevelHistoryDay,levelTournamentCountryHistoryDay,levelTournamentGapDashboard,levelTournamentGapDashboardHTML,levelTournamentPrizeBands,levelTournamentPrizeBandsHTML,levelTournamentQualityRows,levelTournamentQualityHTML,levelTournamentHistoryPeriods,levelTournamentHistoryChart,levelTournamentHistoryEdition,levelTournamentHistoryDates,levelTournamentHistoryDay,levelTournamentHistoryHTML,levelTournamentSurfaceStats,levelTournamentSurfaceStatsHTML,levelTournamentCountryStats,levelTournamentCountryStatsHTML,levelTournamentDashboard,levelTournamentDashboardHTML,levelTournamentCoverage,levelTournamentExportSheets,levelTournamentSelection,levelTournamentDetails,levelTournamentDetailsHTML,renderLevelSummary,verifiedStatus,linkPlayer,age,rank,filterRows,levelMatches,dailyLevel,dailyLevelSummary,tournamentGroups,tournamentListHTML,tournamentSearch,tournamentTotals,tournamentSelection,unpack,refreshDailyAssets,supplementalTennisRow,supplementalTennisCells,table,dailyCareerHigh,buildCareerHighWtaIndex,dailyCareerHighCoverage,dailyCareerHighCoverageHTML,profileRankHTML};window.addEventListener('rallybook:view'");
+const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={tennisGroupCoverageComparison,tennisGroupCoverageHTML,tennisGroupCoverageControl,providerHistoryDay,providerHistoryLoad,providerHistoryHTML,providerEvidenceModel,providerEvidenceHTML,providerEvidenceFields,levelTournamentPriorYearEnd,levelTournamentYearComparison,levelTournamentYearComparisonHTML,levelTournamentHistoryExportSheets,levelTournamentCourtHistoryDay,levelTournamentHistorySurfaceKey,levelTournamentLevelHistoryDay,levelTournamentCountryHistoryDay,levelTournamentGapDashboard,levelTournamentGapDashboardHTML,levelTournamentPrizeBands,levelTournamentPrizeBandsHTML,levelTournamentQualityRows,levelTournamentQualityHTML,levelTournamentHistoryPeriods,levelTournamentHistoryChart,levelTournamentHistoryEdition,levelTournamentHistoryDates,levelTournamentHistoryDay,levelTournamentHistoryHTML,levelTournamentSurfaceStats,levelTournamentSurfaceStatsHTML,levelTournamentCountryStats,levelTournamentCountryStatsHTML,levelTournamentDashboard,levelTournamentDashboardHTML,levelTournamentCoverage,levelTournamentExportSheets,levelTournamentSelection,levelTournamentDetails,levelTournamentDetailsHTML,renderLevelSummary,verifiedStatus,linkPlayer,age,rank,filterRows,levelMatches,dailyLevel,dailyLevelSummary,tournamentGroups,tournamentListHTML,tournamentSearch,tournamentTotals,tournamentSelection,unpack,refreshDailyAssets,supplementalTennisRow,supplementalTennisCells,table,dailyCareerHigh,buildCareerHighWtaIndex,dailyCareerHighCoverage,dailyCareerHighCoverageHTML,profileRankHTML,dailyProfileSlots};window.addEventListener('rallybook:view'");
 const context={window:{addEventListener(){}},document:{hidden:false,getElementById:id=>elements[id]},location:{search:''},URLSearchParams,Intl,Date,Response,Blob,TextDecoder,Uint8Array,DecompressionStream,setInterval(){},RallybookPlayerLinks:{resolve:(g,y,id)=>id===42?{id}:null},fetch:async()=>{throw Error('offline')}};
 vm.createContext(context);vm.runInContext(fs.readFileSync('dist/career-high-resolver.js','utf8'),context);vm.runInContext(source,context);
 const api=context.window.dailyTest;
@@ -30,12 +30,12 @@ assert.equal(shared.resolve({...highPlayer,birthDate:'1999-01-02'},'singles',hig
 console.log('TENNIS_DAILY_CAREER_HIGH_REGRESSION passed');
 const covRows=[{a:highPlayer,b:{name:'Unknown',url:'https://www.tennisexplorer.com/player/unknown/'},discipline:'singles',event:{level:'WTA 125',gender:'women'}},{a:{members:[highPlayer,highPlayer]},b:{members:[{name:'Unlinked'}]},discipline:'doubles',event:{level:'ITF W15',gender:'women'}},{a:{name:'A'},b:{name:'B'},supplemental:true,event:{level:'Unknown'}}];
 const cov=api.dailyCareerHighCoverage(covRows,highData,highIndex);
-assert.equal(cov.total.matches,3);assert.equal(cov.total.slots,8);assert.equal(cov.total.confirmed,3);assert.equal(cov.total.missing,1);assert.equal(cov.total.unlinked,4);assert.equal(cov.total.bothSidesConfirmed,0);assert.equal(cov.total.confirmedPct,37.5);
+assert.equal(cov.total.matches,3);assert.equal(cov.total.slots,8);assert.equal(cov.total.confirmed,1);assert.equal(cov.total.missing,1);assert.equal(cov.total.unlinked,6);assert.equal(cov.total.bothSidesConfirmed,0);assert.equal(cov.total.confirmedPct,12.5);
 assert.equal(cov.byDiscipline.find(r=>r.label==='doubles').slots,4);
 const archiveCoverage=api.dailyCareerHighCoverage([covRows[1]],archiveOnly,{});
-assert.equal(archiveCoverage.total.archiveOnly,2);assert.equal(archiveCoverage.total.confirmed,0);assert.equal(archiveCoverage.total.availablePct,50);
+assert.equal(archiveCoverage.total.archiveOnly,0);assert.equal(archiveCoverage.total.confirmed,0);assert.equal(archiveCoverage.total.availablePct,0);
 assert.equal(api.dailyCareerHighCoverage([],highData,highIndex).total.confirmedPct,null);
-assert(api.dailyCareerHighCoverageHTML(cov).includes('37.50%'));assert(api.dailyCareerHighCoverageHTML(cov).includes('ITF W15'));assert(api.dailyCareerHighCoverageHTML(cov).includes('ดีที่สุดในคลังเท่านั้น'));
+assert(api.dailyCareerHighCoverageHTML(cov).includes('12.50%'));assert(api.dailyCareerHighCoverageHTML(cov).includes('ITF W15'));assert(api.dailyCareerHighCoverageHTML(cov).includes('ดีที่สุดในคลังเท่านั้น'));
 console.log('TENNIS_DAILY_CAREER_HIGH_COVERAGE_REGRESSION passed');
 
 
@@ -779,4 +779,22 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  assert(api.profileRankHTML(player,'doubles','women',idx).includes('#21'));
  assert(api.profileRankHTML({...player,url:'https://example.com/no-profile'},'singles','women',idx).includes('ยังไม่พบอันดับในประวัตินักกีฬา'));
  console.log('TENNIS_DAILY_PROFILE_RANK_REGRESSION passed');
+}
+
+{
+ const R=context.window.RallybookCareerHigh;
+ const other={url:'https://www.tennisexplorer.com/player/test-rank-b/',name:'Player B',gender:'women'};
+ const idx=R.buildProfileRanks(null,{tour:'women',rankDate:'2026-12-07',players:[{...highPlayer,rank:37},{...other,rank:85}]},null);
+ const row={a:highPlayer,b:other,discipline:'singles',event:{gender:'women',level:'WTA 125'}};
+ const report=api.dailyCareerHighCoverage([row],highData,highIndex,idx);
+ assert.equal(report.total.latestRanked,2);assert.equal(report.total.latestPct,100);
+ assert.equal(report.total.confirmed,1);assert.equal(report.total.bothFields,1);assert.equal(report.total.bothFieldsPct,50);
+ assert.equal(report.total.bothSidesLatest,1);assert.equal(report.total.bothSidesBothFields,0);
+ assert.equal(report.total.latestRanked+report.total.latestMissing+report.total.latestUnlinked,report.total.slots);
+ assert(api.dailyCareerHighCoverageHTML(report).includes('100.00%'));
+ const invalid={...row,discipline:'doubles',a:{members:[highPlayer,highPlayer,other]},b:{members:[other]}};
+ const bad=api.dailyCareerHighCoverage([invalid],highData,highIndex,idx);
+ assert.equal(bad.total.slots,4);assert.equal(bad.total.unlinked,3);
+ assert.equal(api.dailyCareerHighCoverage([]).total.latestPct,null);
+ console.log('TENNIS_DAILY_PROFILE_RANK_COVERAGE_REGRESSION passed');
 }

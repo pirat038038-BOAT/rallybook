@@ -47,7 +47,7 @@ function buildProfileRanks(men,women,doubles){
  const insert=(map,p,t,rank,date,source)=>{
   const url=careerHighURL(p?.url),name=careerHighName(p?.name);
   if(!url||!name||!['men','women'].includes(t))return;
-  const entry={name,tour:t,birthDate:p.birthDate||null,rank:Number.isSafeInteger(rank)&&rank>0?rank:null,date:date||null,source:source||null};
+  const entry={name,tour:t,birthDate:p.birthDate||null,rank:Number.isSafeInteger(rank)&&rank>0&&rank<=100000?rank:null,date:date||null,source:source||null};
   if(map.has(url)){map.set(url,null);return}map.set(url,entry);
  };
  for(const [t,doc] of [['men',men],['women',women]]){
