@@ -1232,6 +1232,8 @@ v124_stats=E['level_physical_gaps'](v124_candidates,v124_gaps,v124_levels)
 assert v124_stats['itfWomen']=={'profiles':2,'missingPhysicalFields':1,'physicalCoveragePct':75.0}
 assert v124_stats['utr']['physicalCoveragePct']==0.0
 assert v124_stats['itfMen']['physicalCoveragePct'] is None
+# Isolate the physical-gap fixture from unrelated biography gaps.
+v124_gaps[v124_urls[0]]=[]
 v124_jobs=E['select_jobs'](v124_candidates,v124_verified,{},{},10**9,gaps=v124_gaps,levels=v124_levels)
 assert v124_jobs[0][0]==v124_urls[19] and len(v124_jobs)==8 and len({j[0] for j in v124_jobs})==8
 v124_cooling=E['select_jobs'](v124_candidates,v124_verified,{v124_urls[19]:10**9-100},{},10**9,gaps=v124_gaps,levels=v124_levels)
@@ -1251,3 +1253,19 @@ assert v125_r['detail_itf_w25']['allFieldCoveragePct'] is None
 assert v125_r['utr']['selected']==1 and v125_r['utr']['allFieldCoveragePct']==60.0
 assert 'atpTour' not in v125_r
 print('TENNIS_LEVEL_QUEUE_COVERAGE_REGRESSION passed',flush=True)
+
+# V126: all five fields determine priority; fair rounds rotate independently of roster growth.
+v126_c={u:({'name':f'Priority {i}','rank':i+1},'women' if i==18 else 'men') for i,u in enumerate(v124_urls)}
+v126_g={u:[] for u in v124_urls}
+v126_g[v124_urls[18]]=['birthDate','country','hand']
+v126_g[v124_urls[19]]=['heightCm','weightKg']
+v126_l={v124_urls[18]:{'itfWomen'},v124_urls[19]:{'itfMen'},v124_urls[0]:{'utr'}}
+assert E['level_priority_order'](v126_c,v126_g,v126_l,0)==('itfWomen','itfMen','utr')
+assert [E['level_priority_order'](v126_c,v126_g,v126_l,n)[0] for n in (2,5,8)]==['itfWomen','itfMen','utr']
+v126_jobs=E['select_jobs'](v126_c,v124_verified,{},{},10**9,gaps=v126_g,levels=v126_l,level_cycle=0)
+assert v126_jobs[0][0]==v124_urls[18] and len(v126_jobs)==8 and len({j[0] for j in v126_jobs})==8
+assert E['select_jobs'](v126_c,v124_verified,{},{},10**9,gaps=v126_g,levels=v126_l,level_cycle=5)[0][0]==v124_urls[19]
+v126_cooling=E['select_jobs'](v126_c,v124_verified,{v124_urls[18]:10**9-100},{},10**9,gaps=v126_g,levels=v126_l,level_cycle=0)
+assert v126_cooling[0][0]==v124_urls[19] and v124_urls[18] not in {j[0] for j in v126_cooling}
+assert E['level_priority_order'](v126_c,{},v126_l,0)==('itfWomen','itfMen','utr')
+print('TENNIS_FIVE_FIELD_PRIORITY_REGRESSION passed',flush=True)
