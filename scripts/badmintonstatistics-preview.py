@@ -52,6 +52,45 @@ class Tables(HTMLParser):
                 self.tables.append(self.table);self.table=None;self.row=None;self.cell=None
         if tag=='table' and self.depth:self.depth-=1
 
+class RankingScope(HTMLParser):
+    """Read actual selected filters, not all dropdown options as data."""
+    ids={'rankingPeriodType','rankingPeriodsSelect','categorySelect','countrySelection','pageSizeSelect'}
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.active=None;self.selected={};self.options={};self.totals=[];self.seen=set()
+    def handle_starttag(self,tag,attrs):
+        attrs=dict(attrs)
+        if tag=='select':
+            self.active=attrs.get('id') if attrs.get('id') in self.ids else None
+            if self.active:
+                if self.active in self.seen:raise ValueError('duplicate_ranking_filter')
+                self.seen.add(self.active)
+        elif tag=='option' and self.active:
+            value=attrs.get('value')
+            self.options.setdefault(self.active,[]).append(value)
+            if 'selected' in attrs:self.selected.setdefault(self.active,[]).append(value)
+        elif tag=='input' and attrs.get('id')=='rankinglist_totalRows':
+            self.totals.append(attrs.get('value'))
+    def handle_endtag(self,tag):
+        if tag=='select':self.active=None
+
+def ranking_page_scope(html):
+    if len(html.encode('utf-8'))>LIMIT:raise ValueError('size_limit')
+    p=RankingScope();p.feed(html);p.close()
+    if not p.seen and not p.totals:return None
+    if p.seen!=p.ids or len(p.totals)!=1 or any(len(p.selected.get(k,[]))!=1 for k in p.ids):raise ValueError('incomplete_ranking_scope')
+    selected={k:p.selected[k][0] for k in p.ids}
+    kind=selected['rankingPeriodType'];cat=selected['categorySelect'];country=selected['countrySelection']
+    period=dt.date.fromisoformat(selected['rankingPeriodsSelect'])
+    dates=[dt.date.fromisoformat(v) for v in p.options['rankingPeriodsSelect']]
+    size=integer(selected['pageSizeSelect'],1,100)
+    total=integer(p.totals[0])
+    if kind not in ('unified','rolling') or cat not in CATEGORIES or not country or size not in (25,50,100) or period not in dates:raise ValueError('invalid_ranking_scope')
+    return dict(rankingType=kind,rankingPeriod=period.isoformat(),category=cat,countryFilter=country,
+                pageSize=size,reportedTotalRows=total,selectablePeriods=len(set(dates)),
+                earliestSelectablePeriod=min(dates).isoformat(),latestSelectablePeriod=max(dates).isoformat(),
+                officialRankingVerified=False)
+
 def source_id(url,path,param):
     u=urlsplit(urljoin(BASE,url))
     if u.scheme!='https' or u.hostname not in HOSTS or u.username is not None or u.password is not None or u.port is not None or u.fragment or u.path.casefold()!=path.casefold():return None
@@ -168,8 +207,14 @@ def extract(html,kind,source):
 
 def preview(html,kind,source):
     rows,rejected,tables=extract(html,kind,source)
+    scope=ranking_page_scope(html) if kind=='ranking' else None
+    if scope is not None:
+        if any(r['category']!=scope['category'] for r in rows) or len(rows)>scope['pageSize'] or len(rows)>scope['reportedTotalRows']:raise ValueError('ranking_scope_row_mismatch')
+        scope.update(visibleAcceptedRows=len(rows),pageCoveragePct=round(100*len(rows)/scope['reportedTotalRows'],2) if scope['reportedTotalRows'] else None,
+                     singleCategoryPage=True,completeAllCategorySnapshot=False)
     return {'source':'BadmintonStatistics','kind':kind,'tables':tables,'candidateRows':len(rows),'rejectedRows':rejected,
             'categoryCounts':{c:sum(r.get('category')==c for r in rows) for c in sorted(CATEGORIES)},
+            'rankingPageScope':scope,
             'gameScoreCandidates':sum(r.get('gameScoreCandidate') is not None for r in rows) if kind=='matches' else None,
             'catalogFieldCounts':{k:sum(r.get(k) is not None for r in rows) for k in ('name','dateFrom','dateTo','place','grade')} if kind=='tournaments' else None,
             'officialRankingVerified':False,'matchDateVerified':False,'publicationEnabled':False,'requestsAttempted':0},rows
