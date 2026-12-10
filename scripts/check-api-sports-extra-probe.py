@@ -297,6 +297,28 @@ assert filter_vb({'good':(vb_source,vb_row)},day,stamp+dt.timedelta(hours=2),V['
 assert filter_vb({},day,stamp,V['valid_team_id'])==({}, {})
 print('PASS volleyball odds target preflight excludes overdue, ambiguous and invalid fixtures; no additional API calls')
 
+# A strictly bound selected quote from another provider can already meet
+# the active-price requirement. It should not consume the next odds slot.
+native_scope=M['volleyball_native_refresh_scope']
+validate=runpy.run_path(str(ROOT/'scripts/sports-context.py'))['volleyball_named_current']
+native_row=dict(vb_row,provider='Betapilive',id='betapilive-volleyball-native',prices=[1.8,2.0])
+binding={k:native_row[k] for k in ('id','provider','aId','bId','start')}
+native_quote={'provider':'MoviOdds','source':'https://example.org/odds','market':'match_winner','phase':'prematch','checkedAt':(stamp-dt.timedelta(seconds=2700)).isoformat(),'sameBookmaker':True,'identityVerified':True,'rowBinding':binding,'sides':[{'price':1.8,'bookmaker':'Book'},{'price':2.0,'bookmaker':'Book'}]}
+native_row['priceInfo']=native_quote
+assert native_scope({'native':(vb_source,native_row)},stamp,validate)==({native_row['id']},set())
+assert native_scope({'native':(vb_source,native_row)},stamp+dt.timedelta(seconds=1),validate)==(set(),{native_row['id']})
+assert native_scope({'native':(vb_source,native_row)},stamp+dt.timedelta(seconds=901),validate)==(set(),set())
+for patch in ({'rowBinding':None},{'identityVerified':False},{'sameBookmaker':False},{'bookmakerStatus':'not_disclosed'},{'conflict':True},{'phase':'opening'},{'checkedAt':(stamp+dt.timedelta(seconds=1)).isoformat()},{'sides':[None,None]}):
+ bad=dict(native_row,priceInfo=dict(native_quote,**patch))
+ assert native_scope({'bad':(vb_source,bad)},stamp,validate)==(set(),set()),patch
+assert native_scope({'bad':(vb_source,dict(native_row,prices=[2.0,1.8]))},stamp,validate)==(set(),set())
+assert native_scope({'bad':(vb_source,dict(native_row,status='live'))},stamp,validate)==(set(),set())
+both={'native':(vb_source,native_row),'missing':(vb_source,dict(vb_row,id='missing'))}
+covered,expiring=native_scope(both,stamp,validate)
+assert M['volleyball_retry_target'](both,{},day,covered)[0]==('missing',)
+print('PASS volleyball verified native price coverage preserves quota for uncovered mapped fixtures')
+
+
 
 
 # Distinguish missing and non-free quota headers without exposing arbitrary values.

@@ -214,6 +214,21 @@ def volleyball_archive_refresh_scope(pairs,stamp):
   elif 2700<age<=3600:expiring.add(mid)
  return covered,expiring
 
+def volleyball_native_refresh_scope(links,stamp,verified_pair):
+ # Avoid spending the limited odds request on an already fresh selected
+ # native pair. Require the same strict source identity as price selection,
+ # never count a legacy unbound quote or a mismatched displayed pair.
+ pairs={}
+ for source,row in links.values():
+  q=row.get('priceInfo')
+  if not isinstance(q,dict):continue
+  try:
+   if not verified_pair(row,q,stamp):continue
+   if row.get('prices')!=[v.get('price') for v in q['sides']]:continue
+  except (KeyError,TypeError,ValueError,AttributeError,OverflowError):continue
+  pairs[row['id']]=q
+ return volleyball_archive_refresh_scope(pairs,stamp)
+
 def volleyball_current_odds_links(links,day,stamp,valid_team_id):
  # Recheck canonical identity and actual clock before spending the single
  # reserved odds request. Retained scheduled rows may already have started.
@@ -563,6 +578,12 @@ def collect_import(sport,stamp):
    links,excluded=volleyball_current_odds_links(links,local,measured,audit['valid_team_id'])
    report['excludedVolleyballOddsTargets']=excluded
    covered,expiring=volleyball_archive_refresh_scope(sync['pairs'](primary,(archive or {}).get('records',[]),measured),measured)
+   native_validator=runpy.run_path(str(ROOT/'scripts/sports-context.py'))['volleyball_named_current']
+   native_covered,native_expiring=volleyball_native_refresh_scope(links,measured,native_validator)
+   report['nativeFreshMappedUpcoming']=sum(pair[1].get('id') in native_covered for pair in links.values())
+   report['nativeFreshWithoutArchive']=len(native_covered-covered)
+   covered|=native_covered
+   expiring=(expiring|native_expiring)-covered
    report['nearExpiryMappedUpcoming']=sum(pair[1].get('id') in expiring for pair in links.values())
    report['archiveRefreshPriorityMinutes']=45
    odds_state=read(VOLLEYBALL_ODDS_COOLDOWN,{})
