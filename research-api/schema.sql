@@ -22,3 +22,22 @@ BEGIN
  DELETE FROM research_workspace_history
  WHERE revision NOT IN (SELECT revision FROM research_workspace_history ORDER BY revision DESC LIMIT 10);
 END;
+
+-- Operational audit only; never store workspace contents, credentials or raw errors.
+CREATE TABLE IF NOT EXISTS research_backup_runs (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ scheduled_at TEXT NOT NULL,
+ finished_at TEXT NOT NULL,
+ status TEXT NOT NULL CHECK (status IN ('CREATED_VERIFIED','EXISTING_VERIFIED','NO_WORKSPACE','FAILED')),
+ revision INTEGER CHECK (revision IS NULL OR revision >= 1),
+ error_code TEXT CHECK (error_code IS NULL OR error_code IN ('BINDINGS_REQUIRED','INTEGRITY_FAILED','BACKUP_FAILED')),
+ CHECK ((status = 'FAILED' AND error_code IS NOT NULL AND revision IS NULL) OR
+        (status = 'NO_WORKSPACE' AND error_code IS NULL AND revision IS NULL) OR
+        (status IN ('CREATED_VERIFIED','EXISTING_VERIFIED') AND error_code IS NULL AND revision IS NOT NULL))
+);
+CREATE TRIGGER IF NOT EXISTS research_backup_runs_retention
+AFTER INSERT ON research_backup_runs
+BEGIN
+ DELETE FROM research_backup_runs
+ WHERE id NOT IN (SELECT id FROM research_backup_runs ORDER BY id DESC LIMIT 100);
+END;
