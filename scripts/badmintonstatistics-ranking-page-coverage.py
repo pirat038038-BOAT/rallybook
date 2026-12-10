@@ -70,6 +70,38 @@ def coverage(db,now=None):
             officialRankingVerified=False,publicationEnabled=False,sourceWrites=0,requestsAttempted=0)
     finally:con.close()
 
+def expansion_plan(report,period,now):
+    # Separate all-country ranking scopes from country-filtered subsets.
+    # The period selector is not proof of an observed ranking snapshot.
+    if type(period) is not dt.date or now.utcoffset() is None or period>now.date():raise ValueError('invalid_period')
+    if report.get('status')!='private_historical_page_coverage' or report.get('currentRankingEligible') is not False:raise ValueError('invalid_coverage_report')
+    groups=report['groups']
+    if not isinstance(groups,list):raise ValueError('invalid_groups')
+    rows=[]
+    for cat in ('MS','WS','MD','WD','XD'):
+        selected=[g for g in groups if g['rankingPeriod']==period.isoformat() and g['rankingType']=='unified' and g['category']==cat and g['countryFilter']=='%']
+        if len(selected)>1:raise ValueError('duplicate_scope')
+        row=dict(category=cat,status='not_observed',reportedTotalRows=None,consistentIdentities=None,
+                 targetCount=None,additionalIdentitiesRequired=None,minimumAdditionalFullPagesAt100=None,
+                 identityCoveragePct=None,archivedPages=0)
+        if selected:
+            g=selected[0]
+            row['archivedPages']=g['archivedPages']
+            total=g['reportedTotalRows'];available=g['consistentIdentities']
+            if g['status'] in ('reported_total_conflict','identity_count_exceeds_reported_total'):
+                row['status']='scope_conflict'
+            elif type(total) is int and type(available) is int and 0<=available<=total and total>0:
+                required=(9*total+9)//10;deficit=max(0,required-available)
+                row.update(status='target_met' if not deficit else 'below_target',reportedTotalRows=total,
+                    consistentIdentities=available,targetCount=required,additionalIdentitiesRequired=deficit,
+                    minimumAdditionalFullPagesAt100=(deficit+99)//100,identityCoveragePct=round(100*available/total,2))
+            else:raise ValueError('invalid_scope_counts')
+        rows.append(row)
+    return dict(status='private_ranking_expansion_plan',rankingPeriod=period.isoformat(),rankingType='unified',
+        countryFilter='%',targetPct=90,categories=rows,observedCategories=sum(r['status']!='not_observed' for r in rows),
+        minimumPagesAreTheoreticalNotRequestCounts=True,completeSnapshotVerified=False,
+        officialRankingVerified=False,currentRankingEligible=False,publicationEnabled=False,requestsAttempted=0,actualRankWrites=0)
+
 def self_test():
     now=dt.datetime(2026,12,10,3,tzinfo=dt.timezone.utc)
     def page(items,cat='MS',period='2025-05-05',total=3,country='%'):
@@ -88,12 +120,20 @@ def self_test():
         g=next(g for g in r['groups'] if g['category']=='MS' and g['rankingPeriod']=='2025-05-05')
         assert g['distinctIdentities']==3 and g['observedRows']==4 and g['identityCoveragePct']==100
         assert not g['completeSnapshotVerified'] and r['groupCount']==3 and db.read_bytes()==before
+        plan=expansion_plan(r,dt.date(2025,5,5),now)
+        assert plan['observedCategories']==2 and plan['categories'][0]['status']=='target_met'
+        assert plan['categories'][1]['additionalIdentitiesRequired']==2
+        assert plan['categories'][2]['reportedTotalRows'] is None
+        A['archive'](db,page([('1',1,100)],cat='MS',country='THA'),now)
+        assert expansion_plan(coverage(db,now),dt.date(2025,5,5),now)['categories'][0]==plan['categories'][0]
+
         A['archive'](db,page([('2',2,91)]),now)
         g=next(g for g in coverage(db,now)['groups'] if g['category']=='MS' and g['rankingPeriod']=='2025-05-05')
         assert g['conflictingIdentities']==1 and g['identityCoveragePct']==66.67
         A['archive'](db,page([('1',1,100)],total=4),now)
         g=next(g for g in coverage(db,now)['groups'] if g['category']=='MS' and g['rankingPeriod']=='2025-05-05')
         assert g['identityCoveragePct'] is None and g['status']=='reported_total_conflict'
+        assert expansion_plan(coverage(db,now),dt.date(2025,5,5),now)['categories'][0]['status']=='scope_conflict'
         with sqlite3.connect(db) as c:c.execute("UPDATE ranking_page_rows SET payload='{}' WHERE ordinal=0")
         try:coverage(db,now)
         except ValueError:pass
@@ -103,10 +143,13 @@ def self_test():
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('--db',required=True)
+    p.add_argument('--period',type=dt.date.fromisoformat,help='Optional 90% expansion plan for one observed unified period')
     p.add_argument('--authorized-private-use',action='store_true',required=True)
     a=p.parse_args()
     try:
-        print(json.dumps(coverage(a.db),sort_keys=True))
+        now=dt.datetime.now(dt.timezone.utc)
+        report=coverage(a.db,now)
+        print(json.dumps(expansion_plan(report,a.period,now) if a.period else report,sort_keys=True))
         return 0
     except (OSError,ValueError,TypeError,KeyError,sqlite3.Error,OverflowError):
         print('Private historical page coverage unavailable')
