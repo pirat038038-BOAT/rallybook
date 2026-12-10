@@ -194,7 +194,9 @@ def main():
     # Revalidate retained evidence before ranking gaps; no new network requests.
     legacy,catalog=E['local_profile_sources']()
     wta,_=E['wta_physical_evidence'](candidates,data.get('players',{}),ROOT/'data/wta-ranking-feeds',today)
-    prior,_=E['supplement_profile_fields'](candidates,identities,records,legacy,catalog,today,wta,E['wikidata_measurements'](candidates,state))
+    doubles=E['doubles_country_evidence'](candidates,ROOT/'dist/doubles-data/index.json.gz',today)
+    atp,_=E['combined_atp_physical'](candidates,data,today)
+    prior,_=E['supplement_profile_fields'](candidates,identities,records,legacy,catalog,today,wta,E['wikidata_measurements'](candidates,state),doubles,atp)
     jobs=select_jobs(candidates,state,now,today,prior,identities,records)
     if not jobs:return
     state['lastAttempt']=now;state['lastStatus']='attempted';E['save'](data)
