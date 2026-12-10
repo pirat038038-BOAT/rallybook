@@ -33,6 +33,11 @@ def eligible(row,day,now):
         return stamp(row['start']).astimezone(BKK).date()==day and stamp(row['checkedAt'])<=now
     except (ValueError,TypeError,KeyError,AttributeError):return False
 
+def gap_kind(row):
+    g=row.get('gender') in ('men','women','mixed')
+    d=row.get('discipline') in ('singles','doubles')
+    return 'both' if not g and not d else 'gender' if not g else 'discipline' if not d else 'unsupported_combination'
+
 def plan(board,day,now):
     Q['audit'](board,None,day,now)
     rows=[r for r in board['matches'] if eligible(r,day,now)]
@@ -40,6 +45,15 @@ def plan(board,day,now):
     # identity order. This is a single diagnostic, not a full crawl.
     rows.sort(key=lambda r:(not bool(r.get('gender') or r.get('discipline')),r['id']))
     return rows
+
+def plan_summary(rows):
+    groups=collections.defaultdict(set)
+    counts=collections.Counter()
+    for row in rows:
+        gap=gap_kind(row)
+        counts[gap]+=1
+        groups[gap].add(row['competition'])
+    return dict(targetsByGap=dict(counts),distinctCompetitionLabelsByGap={k:len(v) for k,v in sorted(groups.items())})
 
 def review(html,row,day,now):
     if not eligible(row,day,now):raise ValueError('ineligible_fixture')
@@ -68,7 +82,7 @@ def review(html,row,day,now):
             except (ValueError,TypeError,KeyError,AttributeError):continue
             exact.append(obj)
     if not exact:return dict(status='detail_identity_not_confirmed',exactIdentityObjects=0,categoryCandidate=None)
-    outcomes=collections.Counter();categories=set()
+    outcomes=collections.Counter();categories=set();signals=collections.Counter()
     base=P['D']['badminton_competition_key'](row['competition'])
     for obj in exact:
         title=obj.get('uniqueTournamentName')
@@ -79,6 +93,17 @@ def review(html,row,day,now):
             outcomes['detail_shape_unconfirmed']+=1;continue
         if str(normalized.get('categoryBasis','')).startswith('conflicting_native_'):
             outcomes['native_category_conflict']+=1;continue
+        # Report only aggregate shape counts from exact identity objects.
+        # Native type, explicit title and participant gender are independent
+        # observations; none implies category when the parser rejects it.
+        signals['objectsWithSupportedNativeType']+=int(obj.get('type') in ('singles','doubles'))
+        _,title_gender,title_discipline=P['D']['badminton_competition_key'](title,with_category=True)
+        signals['objectsWithTerminalTitleGender']+=int(bool(title_gender))
+        signals['objectsWithTerminalTitleDiscipline']+=int(bool(title_discipline))
+        genders=[t.get('gender') for t in obj['teams']]
+        signals['objectsWithBothExplicitParticipantGenderTokens']+=int(all(isinstance(v,str) and v.strip().casefold() in ('male','female','m','f','men','women') for v in genders))
+        signals['objectsWithNormalizedGender']+=int(normalized.get('gender') in ('men','women','mixed'))
+        signals['objectsWithNormalizedDiscipline']+=int(normalized.get('discipline') in ('singles','doubles'))
         cat=Q['Q']['game_category'](normalized)
         if cat not in CATS:outcomes['category_incomplete']+=1;continue
         if any(row.get(k) not in (None,'','unknown','n/a','-','tbd','tba','none','null','ไม่ระบุ','ไม่มีข้อมูล',normalized[k]) for k in ('gender','discipline')):
@@ -88,7 +113,7 @@ def review(html,row,day,now):
     # category. Source evidence remains a review candidate, not a write.
     candidate=next(iter(categories)) if len(categories)==1 and outcomes['explicit_category_candidate']==len(exact) else None
     return dict(status='detail_category_review_candidate' if candidate else 'detail_category_unconfirmed',
-        exactIdentityObjects=len(exact),outcomes=dict(outcomes),categoryCandidate=candidate)
+        exactIdentityObjects=len(exact),outcomes=dict(outcomes),categorySignals=dict(signals),categoryCandidate=candidate)
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):return None
@@ -119,19 +144,34 @@ def self_test():
     assert review(html(obj,dict(obj,uniqueTournamentName='Synthetic Open 2026, MS')),row,day,now)['categoryCandidate'] is None
     assert review(html(obj,dict(obj,uniqueTournamentName='Synthetic Open 2026')),row,day,now)['categoryCandidate'] is None
     assert not eligible(dict(row,source='https://example.invalid/en/badminton/m-test'),day,now)
+    assert plan_summary(plan(board,day,now))=={'targetsByGap':{'gender':1},'distinctCompetitionLabelsByGap':{'gender':1}}
+    missing=dict(row,discipline=None)
+    missing_obj=dict(obj,uniqueTournamentName='Synthetic Open 2026',type=None)
+    incomplete=review(html(missing_obj),missing,day,now)
+    assert incomplete['categoryCandidate'] is None
+    assert incomplete['categorySignals']['objectsWithSupportedNativeType']==0
+    assert incomplete['categorySignals']['objectsWithNormalizedGender']==0
+    assert incomplete['categorySignals']['objectsWithNormalizedDiscipline']==0
+    assert review(html(obj),row,day,now)['categorySignals']['objectsWithNormalizedDiscipline']==1
+    assert gap_kind(missing)=='both'
+    assert 'Test A' not in json.dumps(incomplete)
     print('PASS: exact native match detail binding, explicit category, conflict and same-origin URL guards')
 
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('--date',type=dt.date.fromisoformat,required=True)
     p.add_argument('--live',action='store_true')
+    p.add_argument('--gap',choices=('any','both','gender','discipline','unsupported_combination'),default='any')
     a=p.parse_args()
     now=dt.datetime.now(BKK)
     board=Q['read'](ROOT.parent/'dist/sports-daily/badminton'/f'{a.date}.json.gz')
     rows=plan(board,a.date,now)
     report=dict(status='detail_plan',date=a.date.isoformat(),fixtureRows=len(board['matches']),boardAttemptedAt=board.get('attemptedAt'),eligibleDetailTargets=len(rows),requestsAttempted=0,actualCategoriesWritten=0,publicationEnabled=False)
-    if a.live and rows:
-        report.update(detail=live(rows[0],a.date,now),requestsAttempted=1,status='detail_diagnostic_complete')
+    report.update(plan_summary(rows))
+    targets=[r for r in rows if a.gap=='any' or gap_kind(r)==a.gap]
+    report.update(selectedGap=a.gap,eligibleSelectedGapTargets=len(targets))
+    if a.live and targets:
+        report.update(detail=live(targets[0],a.date,now),requestsAttempted=1,status='detail_diagnostic_complete')
     print(json.dumps(report,sort_keys=True))
     return 0
 
