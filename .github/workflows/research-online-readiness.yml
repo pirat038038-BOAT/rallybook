@@ -7,6 +7,8 @@ on:
       - 'dist/sports-research.html'
       - 'dist/research-source-center.html'
       - 'scripts/check-research-online.cjs'
+      - 'scripts/check-research-navigation.test.mjs'
+      - 'dist/research-navigation.*'
       - 'scripts/*independent*'
       - '.github/workflows/research-online-readiness.yml'
 permissions:
@@ -24,5 +26,6 @@ jobs:
         with:
           python-version: '3.11'
       - run: node scripts/check-research-online.cjs
+      - run: node --test scripts/check-research-navigation.test.mjs
       - run: python scripts/check-independent.py
       - run: node --test research-api/*.test.mjs
