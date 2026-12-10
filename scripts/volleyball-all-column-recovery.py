@@ -413,10 +413,53 @@ def recover_cev_dec10_cup(doc,now):
             r['fieldEvidence'].setdefault(k,dict(proof))
     return dict(counts)
 
+# Official CEV 2027 men's Challenge Cup main phase, 16th Finals.
+# Exact retained native identities and venue-local start on 9 December.
+CEV_DEC10_CHALLENGE_SOURCE='https://www-old.cev.eu/Competition-Area/CompetitionView.aspx?ID=1951'
+CEV_DEC10_CHALLENGE_ROUND_SOURCE='https://www-old.cev.eu/Competition-Area/LiveScore.aspx?ID=1951'
+CEV_DEC10_CHALLENGE={
+    '6b0f7bd6cdd963bcfc47fe76':("Tromso","Corona Brasov","5abbbb78494765f3caa8ac9c","5ab11ea5494765f3ca2378c3","tromso-corona-brasov","Europe/Oslo","18:00","45","88266"),
+    '6b007b65cdd963bcfc2fd091':("Helios Grizzlys Giesen","Slepsk Suwalki","5ab2acf7494765f3ca382c6f","5abfe608494765f3ca3c5f17","helios-grizzlys-giesen-slepsk-suwalki","Europe/Berlin","19:00","57",""),
+    '6b0e30edcdd963bcfc45f78d':("Cisneros Alter","C.V. Melilla","64bbd1e594fca712b408f621","5ab292df494765f3ca369378","cisneros-alter-c-v-melilla","Atlantic/Canary","19:00","51",""),
+    '6b0f7bd6cdd963bcfc47fe78':("Zadruga Aich Dob","Olympiacos S.C.","5ab11e35494765f3ca23544d","5ab127b7494765f3ca243052","zadruga-aich-dob-olympiacos-s-c","Europe/Vienna","19:00","49",""),
+    '6b0f7bd6cdd963bcfc47fe77':("Lindemans Aalst","Fenerbahce","5ab3aa8b494765f3ca418329","5ab3d5fd494765f3ca4480eb","lindemans-aalst-fenerbahce","Europe/Brussels","20:30","73","88280"),
+}
+
+def recover_cev_dec10_challenge(doc,now):
+    day='2026-12-10'
+    if not isinstance(doc,dict) or doc.get('sport')!='volleyball' or doc.get('date')!=day:return {}
+    if not isinstance(now,dt.datetime) or now.utcoffset() is None or now.astimezone(TZ).date().isoformat()<day:return {}
+    rows=valid_rows(doc,now);ids=Counter(r['id'] for r in rows);counts=Counter()
+    for r in rows:
+        mid=r['id']
+        if not mid.startswith('betapilive-volleyball-') or ids[mid]!=1:continue
+        native=mid.removeprefix('betapilive-volleyball-')
+        binding=CEV_DEC10_CHALLENGE.get(native)
+        if not binding or r.get('sourceConflicts') or r.get('status') not in ('scheduled','live','completed') or r.get('kickoffConfirmed') is False or r.get('timeValid') is False:continue
+        a,b,aid,bid,slug,zone,clock,code,fid=binding
+        source='https://stats.betapilive.com/volleyball/match/'+slug+'-'+native
+        keys=('a','b','aId','bId','source','provider','competition','country','date','discipline')
+        if tuple(r.get(k) for k in keys)!=(a,b,aid,bid,source,'Betapilive','CEV Challenge Cup','Europe',day,'teams'):continue
+        local=dt.datetime.fromisoformat('2026-12-09T'+clock+':00').replace(tzinfo=ZoneInfo(zone))
+        observed=timestamp(r.get('checkedAt'))
+        if timestamp(r.get('start'))!=local or local.astimezone(TZ).date().isoformat()!=day or not observed or observed>now:continue
+        values={'gender':'men','round':'16th Finals'}
+        evidence=r.get('fieldEvidence')
+        if evidence is not None and not isinstance(evidence,dict):continue
+        if any(not missing(r.get(k)) and r[k]!=v for k,v in values.items()) or any(missing(r.get(k)) and k in (evidence or {}) for k in values):continue
+        official_source=('https://www-old.cev.eu/Competition-Area/MatchPage.aspx?CID=13389&ID=1951&PID=3556&mID='+fid) if fid else CEV_DEC10_CHALLENGE_SOURCE
+        proof={'provider':'CEV','source':official_source,'scheduleSource':CEV_DEC10_CHALLENGE_SOURCE,'roundSource':CEV_DEC10_CHALLENGE_ROUND_SOURCE,'officialMatchCode':'CHCM '+code,'officialStart':local.astimezone(dt.timezone.utc).isoformat(),'venueTimeZone':zone,'venueLocalStart':local.isoformat(),'season':'2027','verifiedDate':day,'identityBasis':'exact_reviewed_cev_dec10_challenge_provider_fixture'}
+        for k,v in values.items():
+            if missing(r.get(k)):
+                r[k]=v;counts[k]+=1
+            if r.get('fieldEvidence') is None:r['fieldEvidence']={}
+            r['fieldEvidence'].setdefault(k,dict(proof))
+    return dict(counts)
+
 def recover(doc,now):
     rows=valid_rows(doc,now)
     if not rows:return {}
-    counts=Counter(recover_cev_dec9(doc,now));counts.update(recover_israel_round10(doc,now));counts.update(recover_cev_dec10_cl(doc,now));counts.update(recover_cev_dec10_cup(doc,now));ids=Counter(r['id'] for r in rows)
+    counts=Counter(recover_cev_dec9(doc,now));counts.update(recover_israel_round10(doc,now));counts.update(recover_cev_dec10_cl(doc,now));counts.update(recover_cev_dec10_cup(doc,now));counts.update(recover_cev_dec10_challenge(doc,now));ids=Counter(r['id'] for r in rows)
     for r in rows:
         if ids[r['id']]!=1 or r.get('sourceConflicts'):continue
         if r.get('status')=='postponed':
