@@ -925,3 +925,23 @@ q,qa=M['select_profile_jobs']([qp(1,birthDate=None),qp(1),qp(2),qp(3)],{'players
 assert [p['id'] for p in q]==[3,1,2] and q[1]['birthDate']=='1998-01-02'
 assert M['select_profile_jobs']([qp(1),qp(1,birthDate='1999-01-02')],{},queue_now)[0]==[]
 print('TENNIS_WTA_PROFILE_QUEUE_REGRESSION passed',flush=True)
+
+# V108: ATP physical evidence uses a separately recovered native ID and exact full identity.
+with tempfile.TemporaryDirectory() as temp:
+ af=pathlib.Path(temp)/'physical.json';u='https://www.tennisexplorer.com/player/atp-physical-test/'
+ p1={'name':'ATP Physical Test','birthDate':'1998-01-02','atpId':'A123'}
+ c1={u:(p1,'men')}
+ ar={'explorerUrl':u,'name':p1['name'],'birthDate':p1['birthDate'],'atpId':'A123','source':'https://www.atptour.com/en/players/test/a123/overview','reviewedAt':'2026-12-10','basis':'explicit ATP personal details, retained page excerpt','fields':{'heightCm':180,'weightKg':70,'hand':'right','country':'US'}}
+ af.write_text(json.dumps([ar]))
+ evidence,audit=E['atp_physical_evidence'](c1,af,dt.date(2026,12,10))
+ assert audit['fields']==4 and evidence[u]['heightCm']['value']==180
+ sup,stats=E['supplement_profile_fields'](c1,{},{},{},{},dt.date(2026,12,10),atp_physical=evidence)
+ assert sup[u]['fields']['hand']['source']=='reviewed ATP profile'
+ for p2 in ({**p1,'atpId':'B123'},{**p1,'birthDate':'1999-01-02'},{**p1,'name':'Wrong Player'}):
+  assert E['atp_physical_evidence']({u:(p2,'men')},af,dt.date(2026,12,10))[0]=={}
+ af.write_text(json.dumps([ar,{**ar,'fields':{'heightCm':181}}]))
+ evidence,audit=E['atp_physical_evidence'](c1,af,dt.date(2026,12,10))
+ assert 'heightCm' not in evidence[u] and audit['conflictingFields']==1
+real_atp_ids,_=E['recover_atp_reviewed_ids'](real_recovered,pathlib.Path(__file__).resolve().parents[1]/'data/atp-career-high-evidence.json',dt.date(2026,12,10))
+real_atp_physical,real_atp_audit=E['atp_physical_evidence'](real_atp_ids,pathlib.Path(__file__).resolve().parents[1]/'data/atp-physical-evidence.json',dt.date(2026,12,10))
+print('TENNIS_ATP_PHYSICAL_EVIDENCE_AUDIT '+json.dumps(real_atp_audit,sort_keys=True),flush=True)
