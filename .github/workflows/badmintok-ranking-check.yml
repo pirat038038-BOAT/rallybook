@@ -39,8 +39,8 @@ jobs:
       - name: One five-category public-page diagnostic
         if: github.event_name == 'workflow_dispatch' && inputs.live == true
         run: python3 scripts/badmintok-ranking-probe.py --live
-      - name: One current-board diagnostic for V4.4
-        if: github.event_name == 'pull_request' && github.event.action == 'opened' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'badminton/v4-badmintok-board-review' && github.run_attempt == 1
+      - name: One current-board diagnostic for V4.6
+        if: github.event_name == 'pull_request' && github.event.action == 'opened' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'badminton/v4-doubles-name-review' && github.run_attempt == 1
         run: |
           set -euo pipefail
           python3 scripts/badmintok-board-ranking-review.py --date 2026-12-10 --live | tee badmintok-board-review.json
