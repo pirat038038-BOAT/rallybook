@@ -507,6 +507,23 @@ def basketball_history_periods(row):
         result.append(values)
     return tuple(result)
 
+def basketball_score_distribution(values):
+    """Population spread of observed scores, not a forecast or league estimate."""
+    import math
+    n=len(values)
+    if not n:return {'min':None,'max':None,'stdDev':None,'sampleSize':0}
+    mean=sum(values)/n
+    return {'min':min(values),'max':max(values),
+            'stdDev':round(math.sqrt(sum((v-mean)**2 for v in values)/n),2) if n>=2 else None,
+            'sampleSize':n}
+
+def basketball_scoring_profile(values):
+    """For/against and signed point difference use identical observed rows."""
+    pairs=list(values)
+    return {'pointsFor':basketball_score_distribution([a for a,b in pairs]),
+            'pointsAgainst':basketball_score_distribution([b for a,b in pairs]),
+            'pointDifference':basketball_score_distribution([a-b for a,b in pairs])}
+
 def basketball_period_summary(rows):
     """Per-field observed sample size; absent periods are never zero scores."""
     names=('Q1','Q2','Q3','Q4','H1','H2','OT')
@@ -519,7 +536,7 @@ def basketball_period_summary(rows):
     for k,values in samples.items():
         n=len(values)
         wins=sum(a>b for a,b in values)
-        result[k]={'observedMatches':n,'windowMatches':len(rows),
+        result[k]={'distribution':basketball_scoring_profile(values),'observedMatches':n,'windowMatches':len(rows),
                    'averagePointsFor':round(sum(a for a,b in values)/n,2) if n else None,
                    'averagePointsAgainst':round(sum(b for a,b in values)/n,2) if n else None,
                    'winPct':round(100*wins/n,2) if n else None}
@@ -530,10 +547,10 @@ def basketball_history_windows(history,pair):
     def summarize(rows,limit):
         selected=list(rows) if limit is None else list(rows)[-limit:]
         n=len(selected)
-        if not n:return {'periods':basketball_period_summary(selected),'matches':0,'requested':limit,'completeWindow':False if limit is not None else None,'wins':None,'losses':None,'draws':None,'winPct':None,'averagePointsFor':None,'averagePointsAgainst':None,'averagePointDifference':None}
+        if not n:return {'distribution':basketball_scoring_profile((r[0],r[1]) for r in selected),'periods':basketball_period_summary(selected),'matches':0,'requested':limit,'completeWindow':False if limit is not None else None,'wins':None,'losses':None,'draws':None,'winPct':None,'averagePointsFor':None,'averagePointsAgainst':None,'averagePointDifference':None}
         w=sum(r[0]>r[1] for r in selected);l=sum(r[0]<r[1] for r in selected)
         pf=sum(r[0] for r in selected);pa=sum(r[1] for r in selected)
-        return {'periods':basketball_period_summary(selected),'matches':n,'requested':limit,'completeWindow':n==limit if limit is not None else None,'wins':w,'losses':l,'draws':n-w-l,'winPct':round(100*w/n,2),'averagePointsFor':round(pf/n,2),'averagePointsAgainst':round(pa/n,2),'averagePointDifference':round((pf-pa)/n,2)}
+        return {'distribution':basketball_scoring_profile((r[0],r[1]) for r in selected),'periods':basketball_period_summary(selected),'matches':n,'requested':limit,'completeWindow':n==limit if limit is not None else None,'wins':w,'losses':l,'draws':n-w-l,'winPct':round(100*w/n,2),'averagePointsFor':round(pf/n,2),'averagePointsAgainst':round(pa/n,2),'averagePointDifference':round((pf-pa)/n,2)}
     result=[]
     for team,opponent in (pair,pair[::-1]):
         rows=history.get(team,())
