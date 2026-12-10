@@ -199,6 +199,34 @@ def volleyball_archive_refresh_scope(pairs,stamp):
   elif 2700<age<=3600:expiring.add(mid)
  return covered,expiring
 
+def volleyball_current_odds_links(links,day,stamp,valid_team_id):
+ # Recheck canonical identity and actual clock before spending the single
+ # reserved odds request. Retained scheduled rows may already have started.
+ out={};reasons={}
+ def reject(reason):reasons[reason]=reasons.get(reason,0)+1
+ for sid,pair in links.items():
+  source,row=pair
+  if row.get('sourceConflicts') or row.get('kickoffConfirmed') is False or row.get('timeValid') is False:
+   reject('unconfirmedFixture');continue
+  if not all(valid_team_id(row.get(k)) for k in ('aId','bId')) or str(row['aId'])==str(row['bId']):
+   reject('invalidTeamIdentity');continue
+  try:
+   start=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00'))
+   upstream=dt.datetime.fromisoformat(source['kickoff_utc'].replace('Z','+00:00'))
+   if start.utcoffset() is None or upstream.utcoffset() is None:raise ValueError('naive')
+  except (KeyError,TypeError,ValueError,AttributeError,OverflowError):
+   reject('invalidKickoff');continue
+  if row.get('date')!=day or start.astimezone(TZ).date().isoformat()!=day or upstream.astimezone(TZ).date().isoformat()!=day:
+   reject('dateMismatch');continue
+  if start.replace(second=0,microsecond=0)!=upstream.replace(second=0,microsecond=0):
+   reject('kickoffMismatch');continue
+  if min(start,upstream)<=stamp:
+   reject('pastKickoff');continue
+  if row.get('status')!='scheduled' or source.get('status')!='NS':
+   reject('notPrematch');continue
+  out[sid]=pair
+ return out,reasons
+
 def volleyball_retry_target(links,cursor,day,covered_ids):
  # Keep the existing free quota and rotation; prioritize verified kickoff.
  covered=set(covered_ids)
@@ -510,9 +538,16 @@ def collect_import(sport,stamp):
   covered=set()
   if sport=='volleyball':
    sync=runpy.run_path(str(ROOT/'scripts/sync-volleyball-daily-odds.py'))
-   archive=M['read'](D/'odds-history'/sport/(local+'.json.gz'),{'records':[]})
+   audit=runpy.run_path(str(ROOT/'scripts/volleyball-column-audit.py'))
+   archive,archive_status=sync['load_snapshot'](D/'odds-history'/sport/(local+'.json.gz'),'archive',local)
+   report['volleyballArchiveStatus']=archive_status
+   if archive_status not in ('ok','missing'):
+    report.update(status='stopped',reason='volleyball_archive_unavailable')
+    return report
    measured=now()
-   covered,expiring=volleyball_archive_refresh_scope(sync['pairs'](primary,archive['records'],measured),measured)
+   links,excluded=volleyball_current_odds_links(links,local,measured,audit['valid_team_id'])
+   report['excludedVolleyballOddsTargets']=excluded
+   covered,expiring=volleyball_archive_refresh_scope(sync['pairs'](primary,(archive or {}).get('records',[]),measured),measured)
    report['nearExpiryMappedUpcoming']=sum(pair[1].get('id') in expiring for pair in links.values())
    report['archiveRefreshPriorityMinutes']=45
    odds_state=read(VOLLEYBALL_ODDS_COOLDOWN,{})
