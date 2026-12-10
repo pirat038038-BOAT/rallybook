@@ -30,4 +30,16 @@ jobs:
           RESEARCH_EXTERNAL_HEALTH_ALERT_ENABLED: ${{ vars.RESEARCH_EXTERNAL_HEALTH_ALERT_ENABLED || '0' }}
           RESEARCH_EXTERNAL_HEALTH_ALERT_URL: ${{ secrets.RESEARCH_EXTERNAL_HEALTH_ALERT_URL }}
           RESEARCH_EXTERNAL_HEALTH_ALERT_TOKEN: ${{ secrets.RESEARCH_EXTERNAL_HEALTH_ALERT_TOKEN }}
+          # History artifacts may reveal operational metadata; private runner repository only.
+          RESEARCH_EXTERNAL_HISTORY_ENABLED: ${{ vars.RESEARCH_EXTERNAL_HISTORY_ENABLED == '1' && github.event.repository.private && '1' || '0' }}
+          RESEARCH_EXTERNAL_HISTORY_DIR: ${{ runner.temp }}/rallybook-external-health
         run: node research-api/external-identity-monitor.mjs
+
+      - name: Retain independent monitor history
+        if: ${{ always() && vars.RESEARCH_EXTERNAL_HISTORY_ENABLED == '1' && github.event.repository.private }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: rallybook-external-health-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/rallybook-external-health/*.json
+          if-no-files-found: error
+          retention-days: 30
