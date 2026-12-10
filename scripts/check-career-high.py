@@ -767,7 +767,9 @@ other_candidate={**wdp2,'id':123}
 other_jobs=[(wdurl2,other_candidate,'women')]
 state={'records':copy.deepcopy(retained_record)}
 audit=WD['reconcile_batch']({wdurl:(wdp,'women'),wdurl2:(other_candidate,'women')},state,wdjobs+other_jobs,[second],128)
-assert wdurl not in state['records'] and audit['lastPreservedNoBinding']==0
+assert set(state['records'])=={wdurl,wdurl2} and audit['lastPreservedNoBinding']==0
+assert audit['lastCollisionProfiles']==2 and audit['lastAcceptedFresh']==0
+assert E['wikidata_measurements']({wdurl:(wdp,'women'),wdurl2:(other_candidate,'women')},state)=={}
 print('TENNIS_WIKIDATA_RETENTION_GUARD_REGRESSION passed',flush=True)
 
 # V99: WTA physical fields retain only verified, genuinely missing measurements.
@@ -1057,3 +1059,20 @@ with tempfile.TemporaryDirectory() as temp:
  assert got[a][0]['atpId']=='AB12' and got[a][0]['atpIdentityConflict']
 real_reconciled,real_atp_reconciliation=E['reconcile_atp_ids'](real_recovered,E['ROOT']/'data/atp-career-high-evidence.json',E['ROOT']/'data/atp-identity-catalog.json',dt.date(2026,12,10))
 print('TENNIS_ATP_IDENTITY_RECONCILIATION_AUDIT '+json.dumps(real_atp_reconciliation,sort_keys=True),flush=True)
+
+# V113: a cross-batch conflict cannot be resolved just by deleting the retained claimant.
+cross_candidates={wdurl:(mp,'men'),wdurl2:(mp2,'men')}
+cross_state={'records':copy.deepcopy(mr1)}
+cross_audit=WD['reconcile_batch'](cross_candidates,cross_state,menjobs[1:],[m2],200)
+assert set(cross_state['records'])=={wdurl,wdurl2}
+assert cross_audit['lastCollisionProfiles']==2 and cross_audit['lastAcceptedFresh']==0
+assert E['wikidata_measurements'](cross_candidates,cross_state)=={}
+# Repeated no-binding response must not release a disputed identity.
+cross_audit=WD['reconcile_batch'](cross_candidates,cross_state,menjobs[:1],[],201)
+assert E['wikidata_measurements'](cross_candidates,cross_state)=={}
+# A genuinely new independent provider ID resolves the previous collision.
+fixed={**m2,'id':{'value':'CD34'}}
+cross_audit=WD['reconcile_batch'](cross_candidates,cross_state,menjobs[1:],[fixed],202)
+assert cross_audit['lastCollisionProfiles']==0
+assert len(E['wikidata_measurements'](cross_candidates,cross_state))==2
+print('TENNIS_WIKIDATA_COLLISION_QUARANTINE_REGRESSION passed',flush=True)
