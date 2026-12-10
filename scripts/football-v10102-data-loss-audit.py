@@ -17,7 +17,7 @@ def identity(row):
         or any(type(v) not in (str,int) or str(v).strip().casefold() in ('','0','-1','-2','none','null','unknown','undefined') for v in ids)
         or str(ids[0])==str(ids[1]) or row.get('kickoffConfirmed') is False or row.get('sourceConflicts')):
         return None
-    return (row['provider'],str(ids[0]),str(ids[1]),start.astimezone(dt.timezone.utc).isoformat(),row.get('competition'),row.get('gender'))
+    return (row['provider'],str(ids[0]),str(ids[1]),start.astimezone(dt.timezone.utc).isoformat(),row.get('competition'))
 
 def available(row):
     out=set()
@@ -87,7 +87,8 @@ def compare(before,after,started,finished):
             review.append(dict(matchId=mid,reason='date_changed_or_unbound',beforeDate=day,afterDate=nextday,beforeStart=r.get('start'),afterStart=q.get('start')))
             continue
         a,b=identity(r),identity(q)
-        if a is None or b is None or a!=b or r.get('supplemental') or q.get('supplemental'):
+        if (a is None or b is None or a!=b or r.get('supplemental') or q.get('supplemental')
+            or (r.get('gender') in ('men','women','mixed') and q.get('gender') in ('men','women','mixed') and r['gender']!=q['gender'])):
             counters['identityChangedOrUnverified']+=1;continue
         counters['comparableFixtures']+=1
         fields_before=available(r);fields_after=available(q)
