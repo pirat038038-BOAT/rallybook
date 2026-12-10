@@ -468,10 +468,51 @@ def recover_cev_dec10_challenge(doc,now):
             r['fieldEvidence'].setdefault(k,dict(proof))
     return dict(counts)
 
+# Exact reviewed national competition fixtures for 10 December Bangkok.
+# The Chinese schedule mirror preserves the official schedule match numbers;
+# the Finnish federation explicitly lists the men's quarter-final.
+NATIONAL_DEC10={
+ '6b029e40cdd963bcfc33f5a0':('Shanghai','Tianjin','5abca100494765f3cad78897','5abfea63494765f3ca445a4d','shanghai-tianjin','China','China. CVL - First Stage','Asia/Shanghai','19:00','Regular Season - Round 10','A38'),
+ '6b10d82acdd963bcfc4a4319':('Jiangsu','Hebei','5abfea5a494765f3ca444f99','5abfea5a494765f3ca444f9a','jiangsu-hebei','China','China. CVL - First Stage','Asia/Shanghai','19:00','Regular Season - Round 10','A37'),
+ '6b029e40cdd963bcfc33f5a5':('Guangdong','Fujian','5abfea5a494765f3ca444f9c','5abfea5a494765f3ca444f98','guangdong-taishan-heli-fujian','China','China. CVL - First Stage','Asia/Shanghai','19:30','Regular Season - Round 10','A40'),
+ '6b10d82acdd963bcfc4a431c':('Qingdao','Beijing Auto','5abfe634494765f3ca3cba7a','5abca100494765f3cad7889a','qingdao-beijing-auto','China','China. CVL - First Stage','Asia/Shanghai','20:00','Regular Season - Round 10','A39'),
+ '6b10d853cdd963bcfc4a437d':('AC Oulu','Raision Loimu','68b3e9999930a40b3c3aaaad','5ab3db67494765f3ca44df72','ac-oulu-raision-loimu','Finland','Finland Cup','Europe/Helsinki','18:30','Quarter-finals',None),
+}
+def recover_national_dec10(doc,now):
+    day='2026-12-10'
+    if not isinstance(doc,dict) or doc.get('sport')!='volleyball' or doc.get('date')!=day:return {}
+    if not isinstance(now,dt.datetime) or now.utcoffset() is None or now.astimezone(TZ).date().isoformat()<day:return {}
+    rows=valid_rows(doc,now);ids=Counter(r['id'] for r in rows);counts=Counter()
+    for r in rows:
+        mid=r['id']
+        if ids[mid]!=1 or not mid.startswith('betapilive-volleyball-'):continue
+        native=mid.removeprefix('betapilive-volleyball-');binding=NATIONAL_DEC10.get(native)
+        if not binding or r.get('sourceConflicts') or r.get('kickoffConfirmed') is False or r.get('timeValid') is False or r.get('status') not in ('scheduled','live','completed'):continue
+        a,b,aid,bid,slug,country,competition,zone,clock,round_name,code=binding
+        source='https://stats.betapilive.com/volleyball/match/'+slug+'-'+native
+        keys=('a','b','aId','bId','source','provider','competition','country','date','discipline')
+        if tuple(r.get(k) for k in keys)!=(a,b,aid,bid,source,'Betapilive',competition,country,day,'teams'):continue
+        local=dt.datetime.fromisoformat(day+'T'+clock+':00').replace(tzinfo=ZoneInfo(zone));observed=timestamp(r.get('checkedAt'))
+        if timestamp(r.get('start'))!=local or local.astimezone(TZ).date().isoformat()!=day or not observed or observed>now:continue
+        values={'gender':'men','round':round_name};evidence=r.get('fieldEvidence')
+        if evidence is not None and not isinstance(evidence,dict):continue
+        if any(not missing(r.get(k)) and r[k]!=v for k,v in values.items()) or any(missing(r.get(k)) and k in (evidence or {}) for k in values):continue
+        if country=='China':
+            proof={'provider':'Volley Ball Win','source':'https://volley-ball.win/zh/cvl/men/schedule/','officialScheduleSource':'https://league.volleyballchina.com/2026-2027/schedule','officialMatchCode':code,'season':'2026/27','division':'A','identityBasis':'exact_reviewed_cvl_dec10_provider_fixture'}
+        else:
+            proof={'provider':'Finnish Volleyball Federation','source':'https://www.lentopallo.fi/uutiset/suomen-cupin-valierapaikat-jaossa-torstaista-lauantaihin/','corroboration':'https://acovolley.fi/uutiset/raision-loimu-saapuu-ouluhalliin-suomen-cupin-puolivalieraan-10-joulukuuta/','season':'2026/27','identityBasis':'exact_reviewed_finland_cup_dec10_provider_fixture'}
+        proof.update(verifiedDate=day,officialStart=local.astimezone(dt.timezone.utc).isoformat(),venueTimeZone=zone,venueLocalStart=local.isoformat())
+        for k,v in values.items():
+            if missing(r.get(k)):
+                r[k]=v;counts[k]+=1
+            if r.get('fieldEvidence') is None:r['fieldEvidence']={}
+            r['fieldEvidence'].setdefault(k,dict(proof))
+    return dict(counts)
+
 def recover(doc,now):
     rows=valid_rows(doc,now)
     if not rows:return {}
-    counts=Counter(recover_cev_dec9(doc,now));counts.update(recover_israel_round10(doc,now));counts.update(recover_cev_dec10_cl(doc,now));counts.update(recover_cev_dec10_cup(doc,now));counts.update(recover_cev_dec10_challenge(doc,now));ids=Counter(r['id'] for r in rows)
+    counts=Counter(recover_cev_dec9(doc,now));counts.update(recover_israel_round10(doc,now));counts.update(recover_cev_dec10_cl(doc,now));counts.update(recover_cev_dec10_cup(doc,now));counts.update(recover_cev_dec10_challenge(doc,now));counts.update(recover_national_dec10(doc,now));ids=Counter(r['id'] for r in rows)
     for r in rows:
         if ids[r['id']]!=1 or r.get('sourceConflicts'):continue
         if r.get('status')=='postponed':
