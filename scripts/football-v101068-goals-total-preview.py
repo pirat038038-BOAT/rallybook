@@ -1,4 +1,4 @@
-"""Read-only full-match goal total proof preview; preserve every existing price."""
+"""Full-match goal total proof preview and conservative daily evidence projection."""
 import collections
 import datetime as dt
 import math
@@ -69,3 +69,46 @@ def preview(board,archive,day,now,include_candidates=False):
     result.update(verifiedFixtures=len(accepted),verifiedLines=len(lines),verifiedFreshMissing=sum(not fixtures[mid].get('goalsTotalQuote') for mid in accepted),reasons=dict(reasons))
     return result
 
+
+def apply(board,archive,day,now,prior=None):
+    """Promote only independently verified current pairs; leave the legacy path intact."""
+    prior=prior or {}
+    report=preview(board,archive,day,now,include_candidates=True)
+    candidates=collections.defaultdict(list)
+    for item in report.pop('candidates'):candidates[item['matchId']].append(item['quote'])
+    stats=dict(eligible=report['eligible'],verifiedFixtures=report['verifiedFixtures'],verifiedLines=report['verifiedLines'],
+               selected=0,filled=0,refreshed=0,evidenceAttached=0,blockedNewerOrDifferent=0,ambiguous=0)
+    fields=('prices','line','bookmaker','provider','sourceMatchId','period','stage')
+    def same(a,b):
+        return isinstance(a,dict) and all(k in a and a[k]==b[k] for k in fields) and R['instant'](a.get('checkedAt'))==R['instant'](b['checkedAt'])
+    def safe(old,q):
+        if old is None:return True
+        if not isinstance(old,dict) or not all(k in old for k in fields):return False
+        t=R['instant'](old.get('checkedAt'));new=R['instant'](q['checkedAt'])
+        return bool(t and (t<new or same(old,q)))
+    for row in board['matches']:
+        options=candidates.get(row.get('id'))
+        if not options:continue
+        old=row.get('goalsTotalQuote');previous=prior.get(row['id'])
+        latest=max(R['instant'](q['checkedAt']) for q in options)
+        pool=[q for q in options if R['instant'](q['checkedAt'])==latest]
+        # Keep the actual displayed line if it can be verified at that clock.
+        # Otherwise only select a unique most-balanced complete line.
+        matching=[q for q in pool if same(old,q) or same(previous,q)]
+        if matching:pool=matching
+        else:
+            rank=lambda q:abs(q['prices']['Over']-q['prices']['Under'])
+            best=min(rank(q) for q in pool)
+            pool=[q for q in pool if rank(q)==best]
+        if len(pool)!=1:
+            stats['ambiguous']+=1;continue
+        q=pool[0]
+        if not safe(old,q) or not safe(previous,q):
+            stats['blockedNewerOrDifferent']+=1;continue
+        stats['selected']+=1
+        if old==q:continue
+        if old is None:stats['filled']+=1
+        elif same(old,q):stats['evidenceAttached']+=1
+        else:stats['refreshed']+=1
+        row['goalsTotalQuote']=q
+    return stats

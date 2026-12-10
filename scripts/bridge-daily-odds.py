@@ -297,7 +297,13 @@ def bridge(doc,archive,sport,day,now):
         daily=[r for r in rows if r.get('date')==day]
         prior={r['id']:r.get('doubleChanceQuote') for r in daily if r.get('id')}
         asian_prior={r['id']:r.get('asianHandicapQuote') for r in daily if r.get('id')}
+        total_prior={r['id']:r.get('goalsTotalQuote') for r in daily if r.get('id')}
         changes=football_market_quotes(daily,archive['records'],now)
+        totals=runpy.run_path(str(ROOT/'scripts/football-v101068-goals-total-preview.py'))
+        result['verifiedGoalsTotal']=totals['apply'](dict(sport='football',date=day,matches=daily),archive,day,now,total_prior)
+        total_changed=sum(r.get('goalsTotalQuote')!=total_prior.get(r.get('id')) for r in daily)
+        if total_changed:changes['totals']=total_changed
+        else:changes.pop('totals',None)
         asian=runpy.run_path(str(ROOT/'scripts/football-v101067-asian-handicap-preview.py'))
         result['verifiedAsianHandicap']=asian['apply'](dict(sport='football',date=day,matches=daily),archive,day,now,asian_prior)
         ah_changed=sum(r.get('asianHandicapQuote')!=asian_prior.get(r.get('id')) for r in daily)
