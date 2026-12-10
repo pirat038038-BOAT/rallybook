@@ -107,6 +107,28 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(rows,before)
         self.assertEqual(raw["matches"],4)
 
+    def test_lebanon_postponed_gender_only(self):
+        from copy import deepcopy
+        from datetime import datetime,timezone
+        mod=runpy.run_path(str(Path(__file__).with_name("volleyball-all-column-recovery.py")))
+        now=datetime(2026,12,10,8,tzinfo=timezone.utc);day="2026-12-10"
+        rows=[]
+        for native,(a,b,aid,bid,slug,clock,fixture_slug) in mod["LEBANON_DEC10_POSTPONED"].items():
+            rows.append(dict(id="betapilive-volleyball-"+native,a=a,b=b,aId=aid,bId=bid,source="https://stats.betapilive.com/volleyball/match/"+slug+"-"+native,provider="Betapilive",country="Lebanon",competition="Lebanon. 1st Division",discipline="teams",date=day,status="postponed",start="2026-12-09T"+clock+":00Z",checkedAt="2026-12-09T09:56:00Z",timeValid=False,kickoffConfirmed=False,gender="",round="",score=[None,None]))
+        def doc(rows):return dict(sport="volleyball",date=day,matches=rows)
+        before=deepcopy(rows)
+        self.assertEqual(mod["recover"](doc(rows),now),{"gender":4})
+        for old,new in zip(before,rows):
+            self.assertEqual(new["gender"],"men")
+            self.assertEqual(new["fieldEvidence"]["gender"]["scope"],"gender_only_no_kickoff_or_result_confirmation")
+            self.assertEqual({k:v for k,v in new.items() if k not in ("gender","fieldEvidence")},{k:v for k,v in old.items() if k not in ("gender","fieldEvidence")})
+        self.assertEqual(mod["recover"](doc(rows),now),{})
+        for patch in (dict(aId="wrong"),dict(b="Other"),dict(status="scheduled"),dict(start="2026-12-09T17:31:00Z"),dict(sourceConflicts=["disputed"]),dict(checkedAt="2099-01-01T00:00:00Z"),dict(gender="women"),dict(fieldEvidence={"gender":{"provider":"Other"}})):
+            r=dict(before[0],**patch);old=deepcopy(r)
+            self.assertFalse(mod["recover_postponed_lebanon_gender"](r,day,now),patch)
+            self.assertEqual(r,old)
+        self.assertEqual(mod["recover"](doc([before[0],deepcopy(before[0])]),now),{})
+
     def test_domestic_dec10_exact_metadata(self):
         import copy
         from datetime import datetime,timezone
