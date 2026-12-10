@@ -362,3 +362,22 @@ jobs:
               assert mod['recover_national_dec10'](doc,now)=={}
               print('VOLLEYBALL_NATIONAL_DEC10_PREVIEW '+json.dumps({'matches':len(doc['matches']),'recovered':recovered,'changedRows':changed}))
           PY
+      - name: Preview reviewed domestic fixture metadata on retained board
+        run: |
+          python3 - <<'PY'
+          import copy, datetime as dt, gzip, json, pathlib, runpy
+          root=pathlib.Path.cwd()
+          p=root/'dist/sports-daily/volleyball/2026-12-10.json.gz'
+          if p.exists():
+              doc=json.loads(gzip.decompress(p.read_bytes()))
+              before=copy.deepcopy(doc)
+              now=dt.datetime.now(dt.timezone.utc)
+              mod=runpy.run_path(str(root/'scripts/volleyball-all-column-recovery.py'))
+              recovered=mod['recover_domestic_dec10'](doc,now)
+              changed=[]
+              for old,new in zip(before['matches'],doc['matches']):
+                  assert {k:v for k,v in old.items() if k not in ('gender','round','fieldEvidence')}=={k:v for k,v in new.items() if k not in ('gender','round','fieldEvidence')}
+                  if old!=new:changed.append(new['id'])
+              assert mod['recover_domestic_dec10'](doc,now)=={}
+              print('VOLLEYBALL_DOMESTIC_DEC10_PREVIEW '+json.dumps({'matches':len(doc['matches']),'recovered':recovered,'changedRows':changed}))
+          PY
