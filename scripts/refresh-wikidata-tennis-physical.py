@@ -154,7 +154,7 @@ def reconcile_batch(candidates,state,jobs,rows,now):
     for u,_,_ in jobs:
         attempts[u]=now
         if u in fresh:retained[u]=fresh[u]
-        elif well_formed and u not in observed and u in previous:
+        elif well_formed and u not in observed and (u in previous or (u in retained and u in E['wikidata_measurements'](candidates,{'records':{u:retained[u]}}))):
             preserved.append(u)
         elif u in retained:
             retained.pop(u);removed.append(u)
