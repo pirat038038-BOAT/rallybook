@@ -343,3 +343,22 @@ jobs:
               assert mod['apply'](doc,records,now)['changed']==0
               print('VOLLEYBALL_ARCHIVE_BINDING_PREVIEW '+json.dumps({'matches':len(doc['matches']),'archiveRecords':len(records['records']),'changed':changed,'diagnostics':result}))
           PY
+      - name: Preview reviewed China CVL and Finland Cup recovery on retained board
+        run: |
+          python3 - <<'PY'
+          import copy, datetime as dt, gzip, json, pathlib, runpy
+          root=pathlib.Path.cwd()
+          p=root/'dist/sports-daily/volleyball/2026-12-10.json.gz'
+          if p.exists():
+              doc=json.loads(gzip.decompress(p.read_bytes()))
+              before=copy.deepcopy(doc)
+              now=dt.datetime.now(dt.timezone.utc)
+              mod=runpy.run_path(str(root/'scripts/volleyball-all-column-recovery.py'))
+              recovered=mod['recover_national_dec10'](doc,now)
+              changed=[]
+              for old,new in zip(before['matches'],doc['matches']):
+                  assert {k:v for k,v in old.items() if k not in ('gender','round','fieldEvidence')}=={k:v for k,v in new.items() if k not in ('gender','round','fieldEvidence')}
+                  if old!=new:changed.append(new['id'])
+              assert mod['recover_national_dec10'](doc,now)=={}
+              print('VOLLEYBALL_NATIONAL_DEC10_PREVIEW '+json.dumps({'matches':len(doc['matches']),'recovered':recovered,'changedRows':changed}))
+          PY

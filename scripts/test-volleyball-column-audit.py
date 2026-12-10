@@ -107,6 +107,28 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(rows,before)
         self.assertEqual(raw["matches"],4)
 
+    def test_national_dec10_exact_metadata(self):
+        import copy
+        from datetime import datetime,timezone
+        from zoneinfo import ZoneInfo
+        mod=runpy.run_path(str(Path(__file__).with_name("volleyball-all-column-recovery.py")))
+        now=datetime(2026,12,10,7,tzinfo=timezone.utc)
+        day="2026-12-10";rows=[]
+        for native,(a,b,aid,bid,slug,country,competition,zone,clock,round_name,code) in mod["NATIONAL_DEC10"].items():
+            local=datetime.fromisoformat(day+"T"+clock+":00").replace(tzinfo=ZoneInfo(zone))
+            rows.append(dict(id="betapilive-volleyball-"+native,a=a,b=b,aId=aid,bId=bid,source="https://stats.betapilive.com/volleyball/match/"+slug+"-"+native,provider="Betapilive",competition=competition,country=country,date=day,discipline="teams",start=local.isoformat(),checkedAt="2026-12-10T06:21:00Z",status="scheduled",gender="",round=""))
+        doc=dict(sport="volleyball",date=day,matches=rows)
+        before=copy.deepcopy(doc)
+        self.assertEqual(mod["recover_national_dec10"](doc,now),{"gender":5,"round":5})
+        self.assertEqual(sum(r["round"]=="Regular Season - Round 10" for r in rows),4)
+        self.assertEqual(rows[-1]["round"],"Quarter-finals")
+        self.assertEqual(mod["recover_national_dec10"](doc,now),{})
+        for patch in (dict(aId="wrong"),dict(bId="wrong"),dict(start="2026-12-10T00:00:00Z"),dict(gender="women"),dict(round="Final"),dict(sourceConflicts=["conflict"]),dict(status="postponed"),dict(checkedAt="2099-01-01T00:00:00Z"),dict(source="https://example.org"),dict(fieldEvidence={"gender":{"provider":"Other"}})):
+            row=dict(before["matches"][0],**patch);original=copy.deepcopy(row)
+            self.assertEqual(mod["recover_national_dec10"](dict(before,matches=[row]),now),{})
+            self.assertEqual(row,original)
+        self.assertEqual(mod["recover_national_dec10"](dict(before,matches=[before["matches"][0],copy.deepcopy(before["matches"][0])]),now),{})
+
     def test_missing_and_not_applicable(self):
         a=audit({"matches":[self.row()]},{})["columns"]
         self.assertEqual(a["rankA"]["missing"],1)
