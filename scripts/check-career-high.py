@@ -1463,3 +1463,12 @@ assert merged['singles']['checkedAt']==merged['doubles']['checkedAt']=='2026-12-
 new['records']['singles']['rank']=180
 assert E['merge_verified_rank_observations'](new,prior,recheck_player,'men',recheck_url)['singles']['rank']==180
 print('PASS periodic verified rank rechecks and per-field historical retention')
+
+# Periodic audit distinguishes genuinely refreshed observations from preserved evidence.
+audit_start='2026-12-10T00:00:00+00:00'
+audit_old={'a':{'singles':{'rank':12},'doubles':{'rank':30}},'b':{'singles':{'rank':50}},'c':{'singles':{'rank':99}}}
+audit_new={'a':{'singles':{'rank':9,'checkedAt':audit_start},'doubles':{'rank':30,'checkedAt':'2026-12-01'}},'b':{'singles':{'rank':50,'checkedAt':audit_start},'doubles':{'rank':80,'checkedAt':audit_start}}}
+audit_fresh={'a':{'singles':{'rank':9},'doubles':{'rank':35}},'b':{'singles':{'rank':50},'doubles':{'rank':80}}}
+audit=E['rank_recheck_audit'](audit_old,audit_new,['a','b','c'],['a','a','b','other'],audit_fresh,audit_start)
+assert audit=={'selectedProfiles':3,'attemptedProfiles':2,'deferredProfiles':1,'freshRankFields':3,'improvedRankFields':1,'unchangedRankFields':1,'newRankFields':1,'retainedRankFields':1,'sourceWorseFields':1,'missingRankFields':0}
+print('PASS periodic career-high audit: fresh versus retained rank evidence, distinct disciplines and deferred jobs')
