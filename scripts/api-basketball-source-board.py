@@ -119,20 +119,29 @@ def spare_history_date(dist,first,local_now,attempts=None,blocked=None):
     return calendar_choice(dist,first,local_now,attempts,eligible)
 
 def missing_snapshot_result_gap_count(dist,day,now):
-    """A missing or old verified-empty source date may deserve spare discovery.
-    Count independently identified completed Betapilive or native Scores24
-    rows with period/half gaps. Not a confirmed API mapping or recovery candidate."""
+    """A missing or old source date may deserve spare discovery.
+    Count completed Betapilive or native Scores24 result gaps absent from
+    the retained observation's kickoff times and canonical links.
+    Not a confirmed API mapping or recovery candidate."""
     src,ss=P['read_input'](M['read'],dist/'basketball-api'/(day+'.json.gz'),day,'matches')
+    occupied=set();observed_starts=set()
     if ss!='missing':
-        # A genuine empty provider response is not proof that the date has
-        # no games. Revisit it only after six hours, with the same existing
-        # spare-slot scheduling and conflict guards. Never treat malformed
-        # or filtered nonempty responses as confirmed empty observations.
+        # A nonempty date can also omit fixtures. Only use a fully validated
+        # retained response older than six hours. Filtered or malformed
+        # snapshots cannot establish absence. Any same-kickoff source row
+        # vetoes discovery for that fixture; mapped retries are separate.
         at=F['instant'](src.get('checkedAt')) if ss=='ok' else None
         if not (ss=='ok' and src.get('provider')=='API-Basketball' and src.get('source')==G['SOURCE']
-                and src.get('sourceOnly') is True and src.get('matches')==[]
-                and type(src.get('sourceCount')) is int and src['sourceCount']==0
+                and src.get('sourceOnly') is True and isinstance(src.get('matches'),list)
+                and type(src.get('sourceCount')) is int and src['sourceCount']==len(src['matches'])
                 and at and (now-at).total_seconds()>=6*3600):return 0
+        seen=set()
+        for f in src['matches']:
+            if not isinstance(f,dict):return 0
+            sid=f.get('sourceMatchId');start=F['instant'](f.get('start'));mid=f.get('canonicalId')
+            if not isinstance(sid,str) or not re.fullmatch(r'[1-9][0-9]*',sid) or sid in seen or f.get('id')!='api-basketball-'+sid or f.get('provider')!='API-Basketball' or f.get('source')!=G['SOURCE'] or f.get('date')!=day or F['instant'](f.get('checkedAt'))!=at or not start or start.astimezone(TZ).date().isoformat()!=day or (mid is not None and (not isinstance(mid,str) or not mid.strip())):return 0
+            seen.add(sid);observed_starts.add(start)
+            if mid:occupied.add(mid)
     board,cs=P['read_input'](M['read'],dist/'sports-daily'/'basketball'/(day+'.json.gz'),day,'matches')
     if cs!='ok':return 0
     queue,qs=read_conflict_queue(dist,day)
@@ -161,6 +170,7 @@ def missing_snapshot_result_gap_count(dist,day,now):
         if not all(isinstance(r.get(k),str) and r[k].strip() for k in ('a','b','competition')) or M['textkey'](r['a'])==M['textkey'](r['b']):continue
         start=F['instant'](r.get('start'));at=F['instant'](r.get('checkedAt'))
         if not start or not at or not start<=at<=now or start.astimezone(TZ).date().isoformat()!=day:continue
+        if mid in occupied or start in observed_starts:continue
         eligible.append(r)
     counts=result_completeness(eligible,day)['counts']
     return counts.get('missing_or_invalid_periods',0)+counts.get('missing_halves',0)
