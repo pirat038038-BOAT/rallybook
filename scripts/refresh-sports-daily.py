@@ -1545,6 +1545,11 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    state['sports'][sport]['publicFallbackPriority']={**badminton_fallback,'checkedAt':checked}
    prior_hints=badminton_beta_page_history(old.get('betaPageHistory'),old.get('sources',[]),today,state.get('updatedAt') or checked)
    state['sports'][sport]['betaPageHistory']=badminton_beta_page_history(prior_hints,reports[sport],today,checked)
+   # Preserve actual aggregate evidence when the next budget-limited run
+   # cannot retrieve a board. Never present it as today's new observation.
+   evidence_history=runpy.run_path(str(ROOT/'scripts/badminton-beta-evidence-history.py'))
+   state['sports'][sport]['betaTournamentEvidenceHistory']=evidence_history['update'](old.get('betaTournamentEvidenceHistory'),reports[sport],today,checked)
+
   if sport=='badminton' and badminton_sample_day is not None:state['sports'][sport]['rotatingUpcomingBoard']={'date':badminton_sample_day.isoformat(),'horizonDays':14,'nearHorizonDays':7,'minimumDistantAttemptIntervalHours':6,'status':next((r.get('status') for r in reports[sport] if r.get('provider')=='Scores24' and r.get('date')==badminton_sample_day.isoformat()),'deferred'),'policy':'one_existing_public_board_slot'}
  state.update(updatedAt=checked,timezone='Asia/Bangkok');save(OUT/'index.json',state);print(json.dumps({s:{'matches':len({m['id'] for m in rows}),'errors':len([r for r in reports[s] if r['status']=='failed'])} for s,rows in results.items()}),flush=True)
 if __name__=='__main__':

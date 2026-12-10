@@ -4,6 +4,8 @@ on:
     paths:
       - 'scripts/badminton-beta-tournament-evidence.py'
       - 'scripts/badminton-beta-refresh-evidence.py'
+      - 'scripts/badminton-beta-evidence-history.py'
+      - 'scripts/refresh-sports-daily.py'
       - 'scripts/expanded-sports.py'
       - '.github/workflows/badminton-beta-tournament-evidence.yml'
   workflow_dispatch:
@@ -27,6 +29,7 @@ jobs:
             dist/sports-daily/badminton
       - run: python3 scripts/badminton-beta-tournament-evidence.py --self-test
       - run: python3 scripts/badminton-beta-refresh-evidence.py
+      - run: python3 scripts/badminton-beta-evidence-history.py
       - name: Inspect actual stored board targets
         env:
           AUDIT_DATE: ${{ inputs.date }}
