@@ -824,7 +824,13 @@ def volleyball_day_health(day,reports,rows):
     count=observed if provider=='AiScore' else r.get('accepted',r.get('matches',r.get('events')))
     if type(count) is not int or count<0:count=None
    if state in ('failed','partial','deferred'):errors.append(r)
-  health.append({'provider':provider,'feed':feed,'status':state,'reportedRows':count})
+  item={'provider':provider,'feed':feed,'status':state,'reportedRows':count}
+  if len(matches)==1 and isinstance(r.get('error'),str):
+   message=r['error']
+   if state=='deferred':item['reason']='request_budget_or_backoff'
+   elif state=='failed' and re.search(r'\bHTTP(?: Error)? 403\b',message):item['reason']='access_denied'
+   elif state=='failed':item['reason']='source_failure'
+  health.append(item)
  # This is source-attempt availability, not a statement that cached
  # responses are fresh or that all worldwide competitions are covered.
  status='unavailable' if not good else 'ok' if all(r['status']=='ok' for r in health) else 'partial'
