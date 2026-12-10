@@ -1,0 +1,116 @@
+"""Aggregate-only review of dated third-party rankings against stored daily fixtures."""
+import argparse
+import collections
+import datetime as dt
+import json
+import pathlib
+import runpy
+import unicodedata
+import urllib.error
+import urllib.request
+
+ROOT=pathlib.Path(__file__).resolve().parent
+P=runpy.run_path(str(ROOT/'badmintonpeople-ranking-probe.py'))
+Q=runpy.run_path(str(ROOT/'badminton-daily-column-check.py'))
+BKK=Q['BKK']
+
+def name_key(value):
+    if not isinstance(value,str) or len(value)>300:return None
+    return ' '.join(unicodedata.normalize('NFC',value).casefold().split()) or None
+
+def review(board,parsed,day,now):
+    Q['audit'](board,None,day,now)
+    dates={}
+    index=collections.defaultdict(list)
+    for cat,r in parsed['categories'].items():
+        date=dt.date.fromisoformat(r['displayedDate'])
+        if date>now.astimezone(BKK).date():raise ValueError('future_source_date')
+        dates[cat]=date
+    for r in parsed['rows']:
+        cat=r['discipline']
+        if cat not in dates or r['displayedDate']!=dates[cat].isoformat():raise ValueError('date_mismatch')
+        label=name_key(r['displayName'])
+        if label:index[(cat,label)].append(r)
+    # Detect competing board identities under the same exact name within
+    # provider/category; a name match is never an approved mapping.
+    keys=collections.defaultdict(set)
+    for r in board['matches']:
+        if r.get('sourceConflicts') or r.get('supplemental') or str(r.get('categoryBasis','')).startswith('conflicting_native_'):continue
+        cat=Q['Q']['game_category'](r)
+        for ident,label in (('aId','a'),('bId','b')):
+            k=name_key(r.get(label))
+            v=r.get(ident)
+            if k and isinstance(v,str) and v.strip():keys[(r.get('provider'),cat,k)].add(v)
+    metrics={s:collections.Counter() for s in ('A','B')}
+    by_cat=collections.defaultdict(collections.Counter)
+    for r in board['matches']:
+        cat=Q['Q']['game_category'](r)
+        for side,ident,label in (('A','aId','a'),('B','bId','b')):
+            k=name_key(r.get(label));v=r.get(ident)
+            if r.get('sourceConflicts') or r.get('supplemental') or str(r.get('categoryBasis','')).startswith('conflicting_native_'):why='fixture_conflict'
+            elif cat not in P['CATS'].values():why='unknown_category'
+            elif cat not in dates:why='category_not_observed'
+            elif dates[cat]>=day:why='source_date_not_before_fixture_day'
+            elif (day-dates[cat]).days>7:why='source_date_stale'
+            elif not isinstance(v,str) or not v.strip() or not k:why='missing_identity_or_name'
+            elif len(keys[(r.get('provider'),cat,k)])!=1:why='competing_board_identities'
+            else:
+                matches=index.get((cat,k),[])
+                if not matches:why='no_exact_name_match'
+                elif len(matches)!=1:why='ambiguous_name_match'
+                elif not matches[0]['sourceProfileKeys']:why='source_profile_key_unavailable'
+                else:why='unapproved_name_review_candidate'
+            metrics[side][why]+=1
+            by_cat[cat if cat in P['CATS'].values() else 'unknown'][why]+=1
+    return dict(status='stored_board_reference_review',date=day.isoformat(),fixtureRows=len(board['matches']),
+        boardAttemptedAt=board.get('attemptedAt'),sourceCategories=parsed['categories'],
+        sideOutcomes={s:dict(c) for s,c in metrics.items()},categoryOutcomes={c:dict(v) for c,v in sorted(by_cat.items())},
+        unapprovedSideCandidates=sum(c['unapproved_name_review_candidate'] for c in metrics.values()),
+        officialRankingVerified=False,participantBindingVerified=False,publicationEnabled=False,
+        actualRankCellsWritten=0,sourceWrites=0,requestsAttempted=0)
+
+def live(board,day,now):
+    report=dict(status='source_unavailable',date=day.isoformat(),requestsAttempted=1,actualRankCellsWritten=0,publicationEnabled=False)
+    try:
+        req=urllib.request.Request(P['SOURCE'],headers={'User-Agent':'Rallybook-source-diagnostic/1.0','Accept':'text/html'})
+        with urllib.request.build_opener(P['NoRedirect']()).open(req,timeout=20) as r:
+            if r.status!=200 or r.geturl()!=P['SOURCE'] or r.headers.get_content_type()!='text/html':return dict(report,reason='unexpected_response')
+            raw=r.read(P['CAP']+1)
+            if len(raw)>P['CAP']:return dict(report,reason='response_too_large')
+            encoding=r.headers.get_content_charset() or 'utf-8'
+        parsed=P['parse'](raw.decode(encoding),now.astimezone(BKK).date(),private_rows=True)
+        return dict(review(board,parsed,day,now),requestsAttempted=1)
+    except urllib.error.HTTPError as e:return dict(report,reason='http_error',httpStatus=e.code)
+    except (OSError,ValueError,TypeError,KeyError,LookupError):return dict(report,reason='fetch_or_validation_failed')
+
+def self_test():
+    day=dt.date(2026,12,10);now=dt.datetime(2026,12,10,10,tzinfo=BKK)
+    row=dict(id='one',date=day.isoformat(),provider='Scores24',aId='a',bId='b',a='Test A',b='Test B',
+        start='2026-12-10T20:00:00+07:00',gender='men',discipline='singles')
+    board=dict(sport='badminton',date=day.isoformat(),matches=[row])
+    html="<div>Men's Singles · Top 100 · Updated 8 December 2026</div><table><tr>"+''.join('<th>'+h+'</th>' for h in P['HEADER'])+'</tr><tr><td>1</td><td><a href="/test-player-a/">Test A</a></td><td>THA</td><td>20</td><td>100</td><td>—</td></tr></table>'
+    parsed=P['parse'](html,day,private_rows=True)
+    r=review(board,parsed,day,now)
+    assert r['unapprovedSideCandidates']==1 and r['actualRankCellsWritten']==0
+    assert r['sideOutcomes']['B']=={'no_exact_name_match':1}
+    assert 'Test A' not in json.dumps(r)
+    assert review(dict(board,matches=[row,dict(row,id='two',aId='other')]),parsed,day,now)['unapprovedSideCandidates']==0
+    assert review(board,P['parse'](html.replace('8 December','10 December'),day,private_rows=True),day,now)['sideOutcomes']['A']=={'source_date_not_before_fixture_day':1}
+    assert review(board,P['parse'](html.replace('8 December','1 December'),day,private_rows=True),day,now)['sideOutcomes']['A']=={'source_date_stale':1}
+    assert review(dict(board,matches=[dict(row,categoryBasis='conflicting_native_match_category')]),parsed,day,now)['unapprovedSideCandidates']==0
+    print('PASS: dated source, exact name candidate review, category and competing identity guards, aggregate-only output')
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument('--date',type=dt.date.fromisoformat,required=True)
+    p.add_argument('--live',action='store_true',required=True)
+    a=p.parse_args()
+    board=Q['read'](ROOT.parent/'dist/sports-daily/badminton'/f'{a.date}.json.gz')
+    r=live(board,a.date,dt.datetime.now(BKK))
+    print(json.dumps(r,sort_keys=True))
+    return 0 if r['status']=='stored_board_reference_review' else 1
+
+if __name__=='__main__':
+    import sys
+    if sys.argv[1:]==['--self-test']:self_test()
+    else:sys.exit(main())
