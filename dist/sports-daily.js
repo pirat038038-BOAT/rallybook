@@ -758,6 +758,33 @@ function seasonRecord(m, sport, side, which) {
   return '<b>' + archive[which] + ' (' + percentage(archive[which],n) + ')</b><small>' +
     formHistoryLink(m,sport,side,'all','ในคลังก่อนวันแข่ง · '+n+' นัด') + '</small>';
 }
+function footballGoalRecovery(row,doc,now=Date.now()){
+ const g=doc?.goalRecovery?.[row.id],keys=['provider','sourceMatchId','aId','bId','a','b','start','competition'];
+ const before=[0,1].map(i=>Array.isArray(row.standings)&&row.standings.length===2&&row.standings[i]&&typeof row.standings[i]==='object'&&!Array.isArray(row.standings[i])?row.standings[i]:{});
+ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ const pair=g?.tables,fields=['goalsFor','goalsAgainst'],context=['provider','source','scope','season','checkedAt'],kick=Date.parse(row.start);
+ if(!g||row.sourceConflicts||row.supplemental||row.kickoffConfirmed===false||!['men','',null,undefined].includes(row.gender)||
+    g.basis!=='verified_overall_league_goals_missing_only'||g.date!==row.date||!same(g.binding,keys.map(k=>row[k]??null))||!same(g.before,before)||
+    !Array.isArray(pair)||pair.length!==2||!Array.isArray(g.changes)||g.changes.length!==2||!Number.isFinite(kick))return null;
+ if(!pair.every((t,i)=>{
+  const st=before[i],at=Date.parse(t?.checkedAt);
+  return t?.provider==='SportAPI.ai'&&t.source==='https://sportapi.ai/'&&typeof t.scope==='string'&&!!t.scope&&typeof t.season==='string'&&!!t.season&&
+   Number.isFinite(at)&&at<=Math.min(kick,now)&&Number.isSafeInteger(t.rank)&&t.rank>0&&
+   ['played','wins','draws','losses',...fields].every(k=>Number.isSafeInteger(t[k])&&t[k]>=0)&&Number.isSafeInteger(t.points)&&Number.isSafeInteger(t.goalDifference)&&
+   t.played===t.wins+t.draws+t.losses&&t.goalDifference===t.goalsFor-t.goalsAgainst&&
+   context.every(k=>st[k]==null||st[k]===t[k])&&
+   ['rank','points','played','wins','draws','losses',...fields,'goalDifference'].every(k=>(st[k]==null||st[k]===t[k])&&(st.views?.overall?.[k]==null||st.views.overall[k]===t[k]));
+ })||pair[0].rank===pair[1].rank||!context.every(k=>pair[0][k]===pair[1][k]))return null;
+ if(!g.changes.every((c,i)=>c&&typeof c==='object'&&!Array.isArray(c)&&
+  same(Object.keys(c).sort(),fields.filter(k=>before[i][k]==null&&before[i].views?.overall?.[k]==null).sort())&&
+  Object.entries(c).every(([k,v])=>fields.includes(k)&&v===pair[i][k]))||!g.changes.some(c=>Object.keys(c).length))return null;
+ return pair.map((t,i)=>Object.keys(g.changes[i]).length?{goalsFor:t.goalsFor,goalsAgainst:t.goalsAgainst,season:t.season,scope:t.scope,source:t.source,checkedAt:t.checkedAt}:null);
+}
+function footballGoalCell(m,side){
+ const g=m.footballGoalStats?.[side];
+ if(!g)return '';
+ return '<small>GF '+esc(g.goalsFor)+' · GA '+esc(g.goalsAgainst)+' (รวมฤดูกาล)</small><small>'+esc(g.season)+' · '+sourceLink(g.source,'SportAPI.ai')+'</small>';
+}
 function footballProviderStandings(row,doc){
  const q=doc?.providerStandings?.[row.id];
  if(!q||row.sourceConflicts||!Array.isArray(q.standings)||q.standings.length!==2)return row;
@@ -925,7 +952,7 @@ function rowCells(m,sport,showDraw=sport==='football'||sport==='basketball') {
   const total='<b>'+score+'</b>'+(periods.length?'<details><summary>คะแนนรายช่วง</summary>'+(sport==='basketball'?basketballPeriods(m).map(esc).join('<br>'):periods.map((_,i)=>(i+1)+'. '+periodPair(m,i)).join('<br>'))+'</details>':'');
   const halves=sport==='football'?footballDailyHalves(m):null;
   const halfDetail=halves?'<small>ครึ่งแรก '+esc(halves.scores[0][0]+' : '+halves.scores[1][0])+' · ครึ่งหลัง '+esc(halves.scores[0][1]+' : '+halves.scores[1][1])+'</small>'+sourceLink(halves.source,'ESPN คะแนนรายครึ่ง'):'';
-  const sides=sport==='badminton'?[0,1].flatMap(i=>[bwfCell(m,i),bwfCell(m,i,true)]):[0,1].flatMap(side=>[standingCell(m,side),previousRank(m,side),...[0,1,2].map(k=>sport==='basketball'&&k===1?basketballWinRateCell(m,side):seasonRecord(m,sport,side,k))]);
+  const sides=sport==='badminton'?[0,1].flatMap(i=>[bwfCell(m,i),bwfCell(m,i,true)]):[0,1].flatMap(side=>[standingCell(m,side)+(sport==='football'?footballGoalCell(m,side):''),previousRank(m,side),...[0,1,2].map(k=>sport==='basketball'&&k===1?basketballWinRateCell(m,side):seasonRecord(m,sport,side,k))]);
   return ['<a href="'+link+'">'+esc(m.date)+'</a><small>'+esc(m.time||'รอประกาศเวลา')+'</small>',league,esc(type||'ยังไม่ยืนยัน'),team(m.a),team(m.b),state,total+halfDetail,
     ...sides, priceCell(m,0,sport), ...(showDraw?[m.priceInfo?.draw>1?'<b>'+Number(m.priceInfo.draw).toFixed(2)+'</b><small>ชุดราคาเดียวกับ A/B</small>':'—']:[]), priceCell(m,1,sport), ...(sport==='football'?['doubleChance','handicap','totals'].map(market=>footballMarketCell(m,market)):[]),
     window.RallybookHubCore?.pendingAnalysis?.() || 'รอวิเคราะห์',source];
@@ -1374,7 +1401,7 @@ async function load(){const n=++epoch,date=$('date').value;if(!date)return;if(sp
 const usableForm=form || (loadedDate===date ? lastForm : null);
 const roundBindings=sport==='football'?footballDataRoundBindings(doc.matches,fdMatches,date):new Map();
 const primaryIds=new Set(doc.matches.map(m=>m.id));rows=[...doc.matches,...supplemental.filter(m=>!primaryIds.has(m.id))].filter(m=>sport!=='football'||!simulatedFootball(m)).map(m=>{
-  if(sport==='football'){m=footballProviderStandings(m,usableForm);if(roundBindings.has(m.id))m={...m,...roundBindings.get(m.id)};}
+  if(sport==='football'){const goals=footballGoalRecovery(m,usableForm);m=footballProviderStandings(m,usableForm);if(goals)m={...m,footballGoalStats:goals};if(roundBindings.has(m.id))m={...m,...roundBindings.get(m.id)};}
   if(sport==='basketball'&&m.supplemental){
    m=basketballSupplementalMetadata(m,date);
    const projected=basketballOverlayStandings(m,usableForm);
