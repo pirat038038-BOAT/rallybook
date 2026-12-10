@@ -600,8 +600,15 @@ def basketball_history_windows(history,pair,season=None):
             def in_season(y):
                 return [r for r in rows if len(r)>5 and r[5]==(feed,y)]
             current=in_season(year);prior=in_season(year-1)
+            def season_split(items):
+                result={}
+                for side in ('home','away'):
+                    result[side]=summarize([r for r in items if len(r)>3 and r[3]==side],None)
+                result['orientationUnknownMatches']=len(items)-result['home']['matches']-result['away']['matches']
+                return result
             season_stats={'feed':feed,'currentYear':year,'previousYear':year-1,
                           'current':summarize(current,None),'previous':summarize(prior,None),
+                          'currentSplit':season_split(current),'previousSplit':season_split(prior),
                           'basis':'native_espn_same_league_observed_archive'}
         result.append({'seasonComparison':season_stats,'overall':windows(rows),'h2h':windows(head),'home':windows(home),'away':windows(away),
                        'trends':{k:basketball_recent_trend(list(v)) for k,v in (('overall',rows),('h2h',head),('home',home),('away',away))},
