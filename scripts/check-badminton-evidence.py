@@ -690,6 +690,29 @@ assert not row['gender'] and not row['discipline'] and row['categoryBasis']=='co
 row=B(dict(game,category=1,gender=2,type='singles'),generic,'badminton',stamp1)
 assert not row['gender'] and not row['discipline']
 print('PASS: explicit Betapilive badminton category parsing and native singles gender agreement')
+# Round fields are separate from category, title and stage identity.
+for raw,expected in [('Round of 32','Round of 32'),({'name':'Quarterfinals'},'Quarter-final'),
+                     ('Qualifying round 2','Qualification round 2'),('Final','Final')]:
+ row=B(dict(game,round=raw),stage,'badminton',stamp1)
+ assert row['round']==expected and row['fieldEvidence']['round']['checkedAt']==stamp1
+ assert row['fieldEvidence']['round']['sourceMatchId']==row['id']
+assert B(dict(game,round='Semi-final'),dict(stage,roundName='Semifinals'),'badminton',stamp1)['round']=='Semi-final'
+row=B(dict(game,round='Final'),dict(stage,roundName='Round of 16'),'badminton',stamp1)
+assert not row.get('round') and row['roundBasis']=='conflicting_native_round_fields'
+for raw in (2,True,'2026','Game 1','Super 300','Round of 8',{'id':4}):
+ assert not B(dict(game,round=raw),stage,'badminton',stamp1).get('round')
+assert not B(dict(game,round='Final',roundName=2),stage,'badminton',stamp1).get('round')
+assert not B(game,dict(stage,title='Test Men Singles - Final'),'badminton',stamp1).get('round')
+assert not B(dict(game,round='Final',stage={'title':'Other event'}),stage,'badminton',stamp1).get('round')
+for patch in (dict(roundBasis='conflicting_native_round_fields'),):
+ t=dict(base,round='',**patch)
+ scope['badminton_field_fill'](t,dict(other,round='Final'))
+ assert t['round']==''
+ t=dict(base,round='')
+ scope['badminton_field_fill'](t,dict(other,round='Final',**patch))
+ assert t['round']==''
+print('PASS: exact native round fields, provenance, unsupported and contradictory labels, retained recovery quarantine')
+
 for bad in (dict(game,scoreHome=3),dict(game,scoreAway=True),dict(game,winner=True)):
  assert B(bad,stage,'badminton',stamp1)['status']=='unconfirmed'
 for bad in (dict(game,home={'id':'1','title':'TBD'}),dict(game,away={'id':1,'title':'Beta'}),dict(game,startsAt=True)):
