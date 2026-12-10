@@ -198,6 +198,40 @@ def beta_espn_regulation_halves(target,source,now=None):
     target.setdefault('fieldEvidence',{})['halfScores']=copy.deepcopy(proof)
     return True
 
+def retained_beta_espn_halves(target,source,now=None):
+    """Preserve verified ESPN-derived halves across an exact Beta refresh."""
+    if any(r.get('provider')!='Betapilive' for r in (target,source)) or not exact(target,source):return False
+    if any(r.get(k) for r in (target,source) for k in ('sourceConflicts','periodScoreConflict','halfScoreConflict')):return False
+    if any(not target.get(k) or target.get(k)!=source.get(k) for k in ('id','source','aId','bId','gender','competition')):return False
+    if not re.fullmatch(r'betapilive-basketball-[A-Za-z0-9_-]+',str(target['id'])) or not isinstance(target['source'],str) or not target['source'].startswith('https://stats.betapilive.com/basketball/'):return False
+    ids=[target['aId'],target['bId']]
+    if any(type(v) not in (int,str) or str(v).strip().casefold() in ('','0','-1','-2','none','null','unknown','undefined') for v in ids) or str(ids[0])==str(ids[1]):return False
+    if target.get('halfScores') not in (None,[],[[],[]]) or target.get('halfScoreBasis') not in (None,'','verified_quarter_sum') or source.get('halfScoreBasis')!='verified_quarter_sum':return False
+    if any(r.get('discipline')=='ebasketball' or r.get('periodScoreBasis')=='provider_slots_unverified_format' for r in (target,source)):return False
+    if any(not isinstance(r.get('fieldEvidence',{}),dict) for r in (target,source)):return False
+    if target.get('fieldEvidence',{}).get('halfScores'):return False
+    proof=source.get('fieldEvidence',{}).get('halfScores')
+    if not isinstance(proof,dict) or proof.get('provider')!='ESPN' or proof.get('periodBasis')!='verified_quarter_sum' or proof.get('overtimeExcluded') is not True:return False
+    sid=proof.get('sourceMatchId');url=proof.get('source')
+    if not isinstance(sid,str) or not re.fullmatch(r'[0-9]+',sid) or not isinstance(url,str):return False
+    match=re.fullmatch(r'https://www\.espn\.com/(nba|wnba|womens-college-basketball)/game/_/gameId/'+sid+r'(?:/[^?#]*)?',url)
+    if not match:return False
+    scope={'nba':({'nba','nationalbasketballassociation'},'men'),'wnba':({'wnba','womensnationalbasketballassociation'},'women'),'womens-college-basketball':({'ncaaw','wncaa','ncaawomensbasketball','womensncaabasketball','nationalcollegiateathleticassociationwomen'},'women')}[match[1]]
+    if identity(target['competition']) not in scope[0] or target['gender']!=scope[1]:return False
+    start=instant(target.get('start'));at=instant(proof.get('checkedAt'));old=instant(source.get('checkedAt'));new=instant(target.get('checkedAt'))
+    now=now or dt.datetime.now(dt.timezone.utc)
+    if not all((start,at,old,new)) or not start<=at<=now or not start<=old<=new<=now:return False
+    total=final(target)
+    if total is None or total!=final(source):return False
+    breakdown=periods(source,total)
+    if not breakdown or len(breakdown[0]) not in (4,5) or periods(target,total)!=breakdown:return False
+    if len(breakdown[0])==5 and sum(breakdown[0][:4])!=sum(breakdown[1][:4]):return False
+    halves=[[sum(side[:2]) for side in breakdown],[sum(side[2:4]) for side in breakdown]]
+    if source.get('halfScores')!=halves:return False
+    target['halfScores']=copy.deepcopy(halves);target['halfScoreBasis']='verified_quarter_sum'
+    target.setdefault('fieldEvidence',{})['halfScores']=copy.deepcopy(proof)
+    return True
+
 def fill(target,source):
     if not exact(target,source) or target.get('sourceConflicts') or source.get('sourceConflicts'):return []
     if source.get('provider') not in ('ESPN','Scores24','AiScore','Betapilive') or not isinstance(source.get('source'),str) or not source['source'].startswith('https://') or not instant(source.get('checkedAt')) or not source.get('id'):return []
@@ -224,7 +258,7 @@ def fill(target,source):
         good=periods(source,new);before=target.get('periodScores') or [[],[]]
         if good and not periods(target,old) and isinstance(before,list) and len(before)==2 and all(isinstance(x,list) and len(x)<=len(y) and all(points(v)==z for v,z in zip(x,y)) for x,y in zip(before,good)):
             put('periodScores',[[str(x) for x in side] for side in good])
-    if retained_api_halves(target,source) or retained_scores24_halves(target,source) or beta_espn_regulation_halves(target,source):changed.append('halfScores')
+    if retained_api_halves(target,source) or retained_scores24_halves(target,source) or beta_espn_regulation_halves(target,source) or retained_beta_espn_halves(target,source):changed.append('halfScores')
     return changed
 
 def verified_scores24_period_proof(source):
