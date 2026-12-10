@@ -171,7 +171,22 @@ def choose_target(links,sport,cursor,day,covered_ids=(),gap_weights=None):
  if gap_weights is None:
   key=min(choices,key=lambda k:(-sum(links[sid][1].get('id') not in covered for sid in groups[k]),-len(groups[k]),k))
  else:
-  key=min(choices,key=lambda k:(-sum(gap_weights.get(links[sid][1].get('id'),0) for sid in groups[k]),-len(groups[k]),k))
+  def priority_key(k):
+   weighted=sum(gap_weights.get(links[sid][1].get('id'),0) for sid in groups[k])
+   # Equal weighted scopes: favor the earliest remaining fixture rather
+   # than the alphabetic league ID. Only valid aware kickoff times count.
+   if sport=='basketball':
+    times=[]
+    for sid in groups[k]:
+     row=links[sid][1]
+     if gap_weights.get(row.get('id'),0)<=0:continue
+     try:
+      start=dt.datetime.fromisoformat(row.get('start','').replace('Z','+00:00'))
+      if start.tzinfo is not None:times.append(start.timestamp())
+     except (AttributeError,TypeError,ValueError,OverflowError,OSError):pass
+    return (-weighted,min(times,default=float('inf')),-len(groups[k]),k)
+   return (-weighted,-len(groups[k]),k)
+  key=min(choices,key=priority_key)
  params={'league':key[0],'season':key[1]} if len(key)==2 else {'game':key[0]}
  return key,params,seen
 
@@ -501,7 +516,7 @@ def collect_import(sport,stamp):
     gaps[date]=priority['deadline_weights'](grades,rows,date,local_now)
     market_gaps[date]=priority['summarize'](grades)
    report['marketGaps']=market_gaps
-   report['marketPriorityPolicy']='winner_pair_weight_4_secondary_weight_1_deadline_bonus_1h_4_3h_2'
+   report['marketPriorityPolicy']='winner_pair_weight_4_secondary_weight_1_deadline_bonus_1h_4_3h_2_earliest_scope_tiebreak'
    report['basketballInputHealth']=input_health
    blocked=read_games_date_backoff(local_now)
    if blocked:report['gamesDateBackoff']={d:{k:e[k] for k in ('reason','checkedAt','issue') if k in e} for d,e in blocked.items()}
