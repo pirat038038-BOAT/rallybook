@@ -93,7 +93,7 @@ merged=M['deduplicate']([base,other])[0];assert merged['prices']==[1.5,3] and me
 # Synthetic women's NCAA alias fixture must carry the corresponding
 # season and source envelope, not reuse the men's NBA source or native IDs.
 ncaa_source='https://site.api.espn.com/apis/v2/sports/basketball/womens-college-basketball/standings?season=2027&groups=50&limit=1000'
-ncaa_record={**r,'source':ncaa_source,'seasonYear':2027,'season':'2026-27','gender':'women','league':"Women's NCAA Basketball"}
+ncaa_record={'provider':'ESPN','source':ncaa_source,'seasonYear':2027,'season':'2026-27','gender':'women','league':"Women's NCAA Basketball",'scope':'Conference','basis':'latest_verified_table','checkedAt':stamp,'wins':6,'losses':4,'played':10}
 state={'tables':{'t':{'sport':'basketball','leagueName':"Women's NCAA Basketball",'gender':'women','provider':'ESPN','source':ncaa_source,'rows':[{**ncaa_record,'teamId':'101','name':'Samford','aliases':['Samford'],'rank':8},{**ncaa_record,'teamId':'102','name':'Purdue','aliases':['Purdue'],'rank':5}]}}}
 sample={**base,'id':'alias','provider':'Betapilive','a':'Samford Women','b':'Purdue Women','gender':'women','competition':'National Collegiate Athletic Association Women'}
 a=C['apply'](copy.deepcopy(sample),copy.deepcopy(state),'basketball');assert [r['rank']for r in a['standings']]==[8,5]
