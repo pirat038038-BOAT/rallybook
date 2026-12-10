@@ -1465,6 +1465,32 @@ def merge_verified_rank_observations(record,previous,player,tour,url):
             out[kind]=new
     return out
 
+def rank_recheck_audit(before,after,selected,attempted,fresh,cycle_start):
+    """Count each discipline separately; retained evidence is not a new observation."""
+    selected=set(selected);attempted=set(attempted)&selected
+    out={'selectedProfiles':len(selected),'attemptedProfiles':len(attempted),'deferredProfiles':len(selected-attempted),'freshRankFields':0,'improvedRankFields':0,'unchangedRankFields':0,'newRankFields':0,'retainedRankFields':0,'sourceWorseFields':0,'missingRankFields':0}
+    for url in attempted:
+        old=before.get(url,{})
+        latest=fresh.get(url,{})
+        stored=after.get(url,{})
+        for kind in ('singles','doubles'):
+            previous=old.get(kind)
+            observation=latest.get(kind)
+            kept=stored.get(kind)
+            if observation:
+                if previous and observation['rank']>previous['rank']:
+                    out['sourceWorseFields']+=1
+                if kept and kept['rank']==observation['rank'] and kept.get('checkedAt') and kept['checkedAt']>=cycle_start:
+                    out['freshRankFields']+=1
+                    key='newRankFields' if not previous else 'improvedRankFields' if observation['rank']<previous['rank'] else 'unchangedRankFields'
+                    out[key]+=1
+                    continue
+            if previous and kept and previous['rank']==kept['rank']:
+                out['retainedRankFields']+=1
+            elif not kept:
+                out['missingRankFields']+=1
+    return out
+
 def main():
     data=json.loads(OUT.read_text()) if OUT.exists() else {'players':{}}
     now=time.time()
@@ -1514,6 +1540,10 @@ def main():
     data['profileRecoveryQueue']['plannedAt']=dt.datetime.now(dt.timezone.utc).isoformat()
     start=time.monotonic();success=0;failures=0;retained_physical=0
     attempted_urls=[];identity_urls=[]
+    cycle_start=dt.datetime.now(dt.timezone.utc).isoformat()
+    recheck_urls={u for u,_,_ in ([] if paused else jobs) if verified[u] and u in attempts and now-attempts[u]>=7*86400}
+    recheck_before={u:dict(verified[u]) for u in recheck_urls}
+    fresh_observations={}
     for url,p,tour in ([] if paused else jobs[:8]):
         if time.monotonic()-start>35:break
         attempts[url]=time.time();attempted_urls.append(url)
@@ -1531,6 +1561,7 @@ def main():
             if not record['records']:
                 raise ValueError('No explicit career high')
             previous=records.get(url,{})
+            fresh_observations[url]=dict(record['records'])
             record['records']=merge_verified_rank_observations(record,previous,p,tour,url)
             records[url]=record;success+=1
             outcomes[url]={'reason':'verified_both' if len(record['records'])==2 else 'verified_partial','attemptedAt':attempts[url]}
@@ -1550,6 +1581,8 @@ def main():
             failures+=1
             outcomes[url]={'reason':attempt_reason(e),'attemptedAt':attempts[url]}
         save(data)
+    recheck_after={u:validated_record(records.get(u),candidates[u][0],candidates[u][1],u) for u in recheck_urls}
+    data['profileRecoveryQueue']['periodicRankRecheckAudit']=rank_recheck_audit(recheck_before,recheck_after,recheck_urls,attempted_urls,fresh_observations,cycle_start)
     data['profileRecoveryQueue']['dailyCareerHighPriority']['attemptedProfiles']=sum(u in daily_gaps for u in attempted_urls)
     # Measure the requested discipline, not just whether any rank was returned.
     daily_outcome=daily_priority_outcome(daily_gaps,attempted_urls,records,candidates)
