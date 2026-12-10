@@ -7,7 +7,7 @@ M=runpy.run_path(str(Path(__file__).with_name("sync-volleyball-daily-odds.py")))
 NOW=dt.datetime(2026,11,30,15,0,tzinfo=dt.timezone.utc)
 
 def fixture(**kw):
-    return dict(dict(id="v1",a="Alpha",b="Beta",status="scheduled",start="2026-11-30T16:00:00Z",prices=[None,None]),**kw)
+    return dict(dict(id="v1",a="Alpha",b="Beta",aId="team-alpha",bId="team-beta",provider="Scores24",status="scheduled",start="2026-11-30T16:00:00Z",prices=[None,None]),**kw)
 def quote(side,**kw):
     return dict(dict(matchId="v1",a="Alpha",b="Beta",market="moneyline",period="match",unit="winner",line="",bookmaker="Book",selection=side,price=1.9,checkedAt="2026-11-30T14:30:00Z",phase="prematch",source="https://example.invalid/odds",provider="Example"),**kw)
 def apply(rows,records):
@@ -20,6 +20,19 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(apply([m],[quote("A"),quote("B",price=2.1)])["changed"],1)
         self.assertEqual(m["prices"],[1.9,2.1])
         self.assertEqual(m["priceInfo"]["checkedAt"],"2026-11-30T14:30:00+00:00")
+    def test_archive_binding_requires_real_distinct_team_ids(self):
+        m=fixture()
+        self.assertEqual(apply([m],[quote("A"),quote("B")])["changed"],1)
+        self.assertEqual(m["priceInfo"]["rowBinding"],{k:m[k] for k in ("id","aId","bId","start","provider")})
+        for patch in (dict(aId=None),dict(aId="-1"),dict(bId="team-alpha"),dict(bId=0)):
+            m=fixture(**patch)
+            result=apply([m],[quote("A"),quote("B")])
+            self.assertEqual(result["changed"],0)
+            self.assertEqual(result["activeArchiveRejectionDetails"]["recordsByFirstRejectedGate"],{"invalidFixtureTeamIds":2})
+        m=fixture()
+        del m["aId"]
+        self.assertEqual(apply([m],[quote("A"),quote("B")])["changed"],0)
+        self.assertEqual(m["prices"],[None,None])
     def test_never_mix(self):
         for kw in (dict(bookmaker="Other"),dict(checkedAt="2026-11-30T14:31:00Z"),dict(provider="Other"),dict(b="Other"),dict(phase="live")):
             self.assertEqual(apply([fixture()],[quote("A"),quote("B",**kw)])["changed"],0)
