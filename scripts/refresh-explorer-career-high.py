@@ -565,6 +565,37 @@ def archive_best_ranks(candidates,folder,today):
                 record['records'][kind]={'rank':row['rank'],'date':day,'source':source,'basis':'best observed in retained complete publications; not confirmed career high'}
     return {url:r for url,r in found.items() if url not in conflicts}
 
+def recover_wta_archive_ids(candidates,folder,today):
+    """Attach a missing WTA ID only from exact, independently retained official doubles rows."""
+    stats={'publications':0,'eligibleProfiles':0,'addedIds':0,'ambiguousProfiles':0}
+    observations={};owners={}
+    for url,(p,tour) in candidates.items():
+        if tour=='women' and str(p.get('id','')).isdigit():owners.setdefault(str(p['id']),set()).add(url)
+    for file in sorted(folder.glob('*.json.gz')):
+        day=file.name.removesuffix('.json.gz')
+        if not valid_date(day,today):continue
+        try:pub=json.loads(gzip.decompress(file.read_bytes()))
+        except (OSError,EOFError,ValueError):continue
+        if not isinstance(pub,dict) or pub.get('date')!=day or not isinstance(pub.get('players'),dict):continue
+        stats['publications']+=1
+        for url,r in pub['players'].items():
+            if url not in candidates or url_key(url)!=url or not isinstance(r,dict):continue
+            p,tour=candidates[url]
+            if tour!='women' or not valid_date(p.get('birthDate'),today) or p['birthDate']!=r.get('birthDate') or not name_key(p.get('name','')) or name_key(p['name'])!=name_key(r.get('name','')):continue
+            pid=str(r.get('officialId',''));rank=r.get('rank')
+            if not re.fullmatch(r'[1-9][0-9]*',pid) or type(rank) is not int or not 1<=rank<=100000:continue
+            if r.get('provider')!='WTA Official' or r.get('source')!='https://www.wtatennis.com/rankings/doubles' or r.get('publicationSource')!='https://api.wtatennis.com/tennis/players/ranked?pageSize=100&type=rankDoubles&metric=DOUBLES&sort=asc' or r.get('date')!=day:continue
+            observations.setdefault(url,set()).add(pid);owners.setdefault(pid,set()).add(url)
+    result=dict(candidates)
+    stats['eligibleProfiles']=len(observations)
+    for url,ids in observations.items():
+        p,tour=candidates[url]
+        if len(ids)!=1 or any(len(owners[pid])!=1 for pid in ids) or (p.get('id') and str(p['id']) not in ids):
+            stats['ambiguousProfiles']+=1;continue
+        if not p.get('id'):
+            result[url]=({**p,'id':int(next(iter(ids)))},tour);stats['addedIds']+=1
+    return result,stats
+
 def add_wta_doubles_archive(candidates,archive,folder,today):
     """Supplement observed ranks from retained exact WTA positive rows; no absence inference."""
     stats={'publications':0,'matchedProfiles':0,'addedProfiles':0,'addedFields':0,'improvedFields':0,'sameDateConflicts':0}
@@ -1002,6 +1033,7 @@ def main():
     cohorts={}
     base_candidates=roster(cohorts)
     candidates,_=recover_identities(base_candidates,identities,records)
+    candidates,_=recover_wta_archive_ids(candidates,D/'doubles-data/official-rankings',dt.datetime.now(dt.timezone.utc).date())
     verified={u:validated_record(records.get(u),p,t,u) for u,(p,t) in candidates.items()}
     pending=atp_pending_urls(candidates,verified,ROOT/'data/atp-career-high-evidence.json',dt.datetime.now(dt.timezone.utc).date())
     legacy,catalog=local_profile_sources()
@@ -1055,6 +1087,8 @@ def main():
             outcomes[url]={'reason':attempt_reason(e),'attemptedAt':attempts[url]}
         save(data)
     candidates,identity_stats=recover_identities(base_candidates,identities,records)
+    candidates,wta_id_stats=recover_wta_archive_ids(candidates,D/'doubles-data/official-rankings',dt.datetime.now(dt.timezone.utc).date())
+    data['wtaArchiveIdentityCoverage']=wta_id_stats
     data['explorerIdentityCoverage']=identity_stats
     data['explorerPhysicalRetention']={'fieldsCarriedForward':retained_physical,'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'scope':'same verified full-date identity; explicit blank or absent field only; not new source observations'}
     category_evidence,category_stats=competition_evidence(candidates,D/'careers',dt.datetime.now(dt.timezone.utc).date())
