@@ -1,7 +1,7 @@
 const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
 function load(path,name){
  const c={window:{addEventListener(){}},document:{getElementById(id){return id==='section-select'?{value:'history'}:null}},location:{search:''},URLSearchParams,Intl,Date,setInterval(){}};
- vm.createContext(c);vm.runInContext(fs.readFileSync(path,'utf8'),c);return c.window[name];
+ vm.createContext(c);vm.runInContext(fs.readFileSync('dist/career-high-resolver.js','utf8'),c);vm.runInContext(fs.readFileSync(path,'utf8'),c);return c.window[name];
 }
 const tennis=load('dist/daily.js','RallybookDaily'),sports=load('dist/sports-daily.js','RallybookSports');
 for(const sport of ['tennis','football','basketball','volleyball','badminton','baseball','hockey','americanfootball','futsal','beachvolleyball','snooker','tabletennis']){

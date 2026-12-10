@@ -3,7 +3,7 @@ const elements={'section-select':{value:'history'},'daily-range':{textContent:''
 const mainTournamentTable=html=>{const start=html.indexOf('<table data-level-tournament-table');assert(start>=0);return html.slice(start,html.indexOf('</table>',start)+8)};
 const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={tennisGroupCoverageComparison,tennisGroupCoverageHTML,tennisGroupCoverageControl,providerHistoryDay,providerHistoryLoad,providerHistoryHTML,providerEvidenceModel,providerEvidenceHTML,providerEvidenceFields,levelTournamentPriorYearEnd,levelTournamentYearComparison,levelTournamentYearComparisonHTML,levelTournamentHistoryExportSheets,levelTournamentCourtHistoryDay,levelTournamentHistorySurfaceKey,levelTournamentLevelHistoryDay,levelTournamentCountryHistoryDay,levelTournamentGapDashboard,levelTournamentGapDashboardHTML,levelTournamentPrizeBands,levelTournamentPrizeBandsHTML,levelTournamentQualityRows,levelTournamentQualityHTML,levelTournamentHistoryPeriods,levelTournamentHistoryChart,levelTournamentHistoryEdition,levelTournamentHistoryDates,levelTournamentHistoryDay,levelTournamentHistoryHTML,levelTournamentSurfaceStats,levelTournamentSurfaceStatsHTML,levelTournamentCountryStats,levelTournamentCountryStatsHTML,levelTournamentDashboard,levelTournamentDashboardHTML,levelTournamentCoverage,levelTournamentExportSheets,levelTournamentSelection,levelTournamentDetails,levelTournamentDetailsHTML,renderLevelSummary,verifiedStatus,linkPlayer,age,rank,filterRows,levelMatches,dailyLevel,dailyLevelSummary,tournamentGroups,tournamentListHTML,tournamentSearch,tournamentTotals,tournamentSelection,unpack,refreshDailyAssets,supplementalTennisRow,supplementalTennisCells,table,dailyCareerHigh,buildCareerHighWtaIndex,dailyCareerHighCoverage,dailyCareerHighCoverageHTML};window.addEventListener('rallybook:view'");
 const context={window:{addEventListener(){}},document:{hidden:false,getElementById:id=>elements[id]},location:{search:''},URLSearchParams,Intl,Date,Response,Blob,TextDecoder,Uint8Array,DecompressionStream,setInterval(){},RallybookPlayerLinks:{resolve:(g,y,id)=>id===42?{id}:null},fetch:async()=>{throw Error('offline')}};
-vm.createContext(context);vm.runInContext(source,context);
+vm.createContext(context);vm.runInContext(fs.readFileSync('dist/career-high-resolver.js','utf8'),context);vm.runInContext(source,context);
 const api=context.window.dailyTest;
 const highUrl='https://www.tennisexplorer.com/player/test-high/';
 const highPlayer={url:highUrl,name:'Test Player',gender:'women',birthDate:'1998-01-02'};
@@ -19,6 +19,14 @@ assert.equal(api.dailyCareerHigh(highPlayer,'doubles',archiveOnly,{}).confirmed,
 const atpOnly={atpPlayers:{[highUrl]:{source:highUrl,provider:'ATP',tour:'men',name:'Test Player',birthDate:'1998-01-02',records:{singles:{rank:3,date:'2025-01-01'}}}}};
 assert.equal(api.dailyCareerHigh({...highPlayer,gender:'men'},'singles',atpOnly,{}).rank,3);
 assert.equal(api.dailyCareerHigh(highPlayer,'singles',{...highData,players:{}},{}),null);
+const shared=context.window.RallybookCareerHigh;
+for(const kind of ['singles','doubles']){
+ const daily=api.dailyCareerHigh(highPlayer,kind,highData,highIndex);
+ const profile=shared.resolve({...highPlayer,url:undefined,explorerUrl:highUrl},kind,highData);
+ assert.deepStrictEqual(daily,profile);
+}
+assert.equal(shared.resolve(highPlayer,'unknown',highData),null);
+assert.equal(shared.resolve({...highPlayer,birthDate:'1999-01-02'},'singles',highData),null);
 console.log('TENNIS_DAILY_CAREER_HIGH_REGRESSION passed');
 const covRows=[{a:highPlayer,b:{name:'Unknown',url:'https://www.tennisexplorer.com/player/unknown/'},discipline:'singles',event:{level:'WTA 125',gender:'women'}},{a:{members:[highPlayer,highPlayer]},b:{members:[{name:'Unlinked'}]},discipline:'doubles',event:{level:'ITF W15',gender:'women'}},{a:{name:'A'},b:{name:'B'},supplemental:true,event:{level:'Unknown'}}];
 const cov=api.dailyCareerHighCoverage(covRows,highData,highIndex);

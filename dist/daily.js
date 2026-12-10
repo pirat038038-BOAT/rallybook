@@ -17,37 +17,9 @@ const get=path=>fetch(path.startsWith('daily/dates/')?path+'.gz':path,{cache:'no
 });
 function ensure(){if(!ready)ready=Promise.all([...['upcoming-registry','index','upcoming','tournaments'].map(x=>get('daily/'+x+'.json')),get('career-high.json').catch(()=>null),get('daily/edition-surfaces.json').catch(()=>({}))]).then(([r,i,u,c,h,surfaces])=>{editionSurfaces=surfaces;if(h&&typeof h==='object'&&!Array.isArray(h)){careerHighData=h;careerHighWtaByURL=buildCareerHighWtaIndex(h)}registry=r;index=i;upcoming=u;calendar=c;return true}).catch(e=>{ready=null;throw e});return ready}
 function linkPlayer(p,date){p=p||{};if(p.members?.length)return p.members.map(m=>linkPlayer({...m,gender:m.gender||p.gender},date)).join('<br>')+'<small><a href="'+esc(p.url)+'" target="_blank" rel="noopener">โปรไฟล์ทีม ↗</a></small>';const name=String(p.name||'').trim()||'รอตรวจสอบชื่อผู้เล่น';const year=Number(String(date).slice(0,4)),gender=p.gender==='men'?'men':'women',known=[2025,2026].includes(year)&&p.id&&RallybookPlayerLinks.resolve(gender,year,p.id,p.name,p.url);const local=!known&&/^https:\/\/www\.tennisexplorer\.com\/player\/[^/]+\/?$/.test(p.url||'');const href=known?'?'+new URLSearchParams({tour:p.gender==='men'?'men':'women',section:'history',...(p.gender==='men'?{myear:year,mmode:'single',ma:known.id}:{year,mode:'single',a:known.id})}):local?'player.html?'+new URLSearchParams({source:p.url,year,...(['men','women'].includes(p.gender)?{tour:p.gender}:{})}):p.url;return '<a href="'+esc(href)+'"'+(known||local?'':' target="_blank" rel="noopener"')+'><strong class="daily-player-name">'+esc(name)+'</strong></a><small>'+esc(country(p.country))+'</small>'}
-function careerHighURL(value){const u=String(value||'').split('?')[0].replace(/\/?$/,'/');return /^https:\/\/www\.tennisexplorer\.com\/player\/[^/#]+\/$/.test(u)?u:''}
-function careerHighName(value){return (String(value||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[]).sort().join(' ')}
-function buildCareerHighWtaIndex(data){
- const result=Object.create(null);
- for(const [key,r] of Object.entries(data?.players||{})){
-  const url=careerHighURL(r?.explorerUrl),id=key.match(/^women:(\d+)$/)?.[1];
-  if(!url||!id||r.provider!=='WTA'||!new RegExp('^https://www\\.wtatennis\\.com/players/'+id+'/[^/?#]+/stats$').test(r.source||''))continue;
-  if(Object.prototype.hasOwnProperty.call(result,url))result[url]=null;
-  else result[url]=r;
- }
- return result;
-}
-function dailyCareerHigh(p,discipline,data=careerHighData,wtaIndex=careerHighWtaByURL){
- const url=careerHighURL(p?.url),name=careerHighName(p?.name),kind=discipline==='doubles'?'doubles':'singles';
- if(!url||!name)return null;
- const gender=['men','women'].includes(p.gender)?p.gender:null;
- const matches=(r,t)=>r&&careerHighName(r.name)===name&&(!gender||t===gender)&&(!p.birthDate||!r.birthDate||p.birthDate===r.birthDate);
- const valid=r=>Number.isSafeInteger(r?.rank)&&r.rank>=1&&r.rank<=100000;
- const officialWta=wtaIndex[url],atp=data?.atpPlayers?.[url],explorer=data?.explorerPlayers?.[url],archive=data?.archiveBestPlayers?.[url];
- const evidence=[];
- if(matches(officialWta,'women')&&careerHighURL(officialWta.explorerUrl)===url&&valid(officialWta.records?.[kind]))evidence.push({record:officialWta,tour:'women',source:'WTA Official',rank:officialWta.records[kind],confirmed:true});
- if(atp?.provider==='ATP'&&atp.source===url&&atp.tour==='men'&&matches(atp,'men')&&valid(atp.records?.[kind]))evidence.push({record:atp,tour:'men',source:'ATP Official',rank:atp.records[kind],confirmed:true});
- if(explorer?.provider==='TennisExplorer'&&explorer.source===url&&['men','women'].includes(explorer.tour)&&matches(explorer,explorer.tour)&&valid(explorer.records?.[kind]))evidence.push({record:explorer,tour:explorer.tour,source:'TennisExplorer',rank:explorer.records[kind],confirmed:true});
- if(archive?.source===url&&['men','women'].includes(archive.tour)&&matches(archive,archive.tour)&&valid(archive.records?.[kind]))evidence.push({record:archive,tour:archive.tour,source:'คลังอันดับ',rank:archive.records[kind],confirmed:false});
- if(!evidence.length||new Set(evidence.map(e=>e.tour)).size!==1)return null;
- const best=evidence[0];
- const dateValid=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T00:00:00Z'))&&new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d&&d<=TODAY;
- const observed=evidence.find(e=>!e.confirmed&&e.rank.rank===best.rank.rank&&dateValid(e.rank.date));
- const date=dateValid(best.rank.date)?best.rank.date:observed?.rank.date||null;
- return {rank:best.rank.rank,source:best.source,confirmed:best.confirmed,date,dateObserved:!best.confirmed||!dateValid(best.rank.date)&&!!observed};
-}
+function careerHighURL(value){return window.RallybookCareerHigh.url(value)}
+function buildCareerHighWtaIndex(data){return window.RallybookCareerHigh.buildCareerHighWtaIndex(data)}
+function dailyCareerHigh(p,discipline,data=careerHighData,wtaIndex=careerHighWtaByURL){return window.RallybookCareerHigh.resolve(p,discipline,data,wtaIndex)}
 function dailyCareerHighCoverage(rows,data=careerHighData,wtaIndex=careerHighWtaByURL){
  const empty=()=>({matches:0,slots:0,confirmed:0,archiveOnly:0,missing:0,unlinked:0,bothSidesConfirmed:0,bothSidesAvailable:0});
  const total=empty(),byLevel=new Map(),byDiscipline=new Map();
@@ -87,7 +59,7 @@ function highestRank(p,discipline,gender){
  if(p?.members?.length)return p.members.map(m=>'<span class="team-member">'+esc(m.name)+'<br>'+highestRank(m,'doubles',gender)+'</span>').join('<br>');
  const r=dailyCareerHigh({...p,gender:p.gender||gender},discipline);
  if(!r)return '<span class="daily-career-high">สูงสุด: ยังไม่มีข้อมูลยืนยัน</span>';
- return '<span class="daily-career-high">สูงสุด '+dailyRankNumber(r.rank)+'<small>'+esc(r.confirmed?'ตลอดอาชีพ · '+r.source:'ดีที่สุดที่พบในคลัง (ไม่ยืนยันตลอดอาชีพ)')+'</small><small>'+esc(r.date?(r.dateObserved?'พบในคลัง ':'')+r.date:'วันที่ยังไม่ยืนยัน')+'</small></span>';
+ return '<span class="daily-career-high">สูงสุด '+dailyRankNumber(r.rank)+'<small>'+esc(r.confirmed?'ตลอดอาชีพ · ประวัตินักกีฬา · '+r.source:'ดีที่สุดที่พบในคลัง (ไม่ยืนยันตลอดอาชีพ)')+'</small><small>'+esc(r.date?(r.dateObserved?'พบในคลัง ':'')+r.date:'วันที่ยังไม่ยืนยัน')+'</small></span>';
 }
 function memberCountries(p){return p.members?.length?p.members.map(m=>'<span class="team-member">'+esc(m.name)+'<br>'+esc(country(m.country))+'</span>').join('<br>'):esc(country(p.country))}
 function surfaceLink(p,date){if(p.members?.length)return p.members.map(m=>surfaceLink(m,date)).join('<br>');if(!/^https:\/\/www\.tennisexplorer\.com\/player\/[^/]+\/?$/.test(p.url||''))return '';return '<small><a href="surface-stats.html?'+esc(new URLSearchParams({source:p.url,year:String(date).slice(0,4)}).toString())+'">'+esc(p.name)+' · สถิติคอร์ต / ระดับ / ประวัติ</a></small>'}
