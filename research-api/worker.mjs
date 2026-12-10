@@ -1,5 +1,5 @@
 import {runBackupWithFailureNotice} from './backup-alert.mjs';
-import {runAuditedBackup,readBackupRuns,listResearchBackups,loadResearchBackup,reviewBackupCoverage,previewBackupRetention,auditBackupIntegrity} from './backup.mjs';
+import {runAuditedBackup,readBackupRuns,listResearchBackups,loadResearchBackup,reviewBackupCoverage,previewBackupRetention,auditBackupIntegrity,INTEGRITY_CRON,runScheduledIntegrityAudit,readIntegrityRuns} from './backup.mjs';
 import {consoleHTML,consoleJS} from './console.mjs';
 // Independent research-only API prototype. Not mounted in the existing public website.
 // Single-owner bearer authentication; never embed the token in static HTML.
@@ -60,11 +60,19 @@ async function handleResearchRequest(req,env,readBody=readBoundedBody){
  const path=new URL(req.url).pathname;
  const historyPath=path==='/api/research/workspace/history',historyMatch=path.match(/^\/api\/research\/workspace\/history\/([1-9]\d{0,14})$/);
  const backupMatch=path.match(/^\/api\/research\/backups\/(\d{4}-\d{2}-\d{2})(?:\/([1-9]\d{0,14}))?$/);
- const backupReview=path==='/api/research/backups/review',backupRuns=path==='/api/research/backups/runs',backupRetention=path==='/api/research/backups/retention',backupIntegrity=path==='/api/research/backups/integrity';
- if(path!=='/api/research/workspace'&&!historyPath&&!historyMatch&&!backupMatch&&!backupReview&&!backupRuns&&!backupRetention&&!backupIntegrity)return reply(404,{error:'NOT_FOUND'});
+ const backupReview=path==='/api/research/backups/review',backupRuns=path==='/api/research/backups/runs',backupRetention=path==='/api/research/backups/retention',backupIntegrity=path==='/api/research/backups/integrity',integrityRuns=path==='/api/research/backups/integrity-runs';
+ if(path!=='/api/research/workspace'&&!historyPath&&!historyMatch&&!backupMatch&&!backupReview&&!backupRuns&&!backupRetention&&!backupIntegrity&&!integrityRuns)return reply(404,{error:'NOT_FOUND'});
  if(env.RESEARCH_API_ENABLED!=='1')return reply(404,{error:'NOT_FOUND'});
  if(new URL(req.url).protocol!=='https:')return reply(403,{error:'HTTPS_REQUIRED'});
  if(!authorized(req.headers.get('Authorization'),env.RESEARCH_API_TOKEN))return reply(401,{error:'UNAUTHORIZED'},{'WWW-Authenticate':'Bearer'});
+ if(integrityRuns){
+  if(env.RESEARCH_BACKUP_ENABLED!=='1'||env.RESEARCH_INTEGRITY_AUDIT_ENABLED!=='1')return reply(404,{error:'NOT_FOUND'});
+  if(req.method!=='GET')return reply(405,{error:'METHOD_NOT_ALLOWED'},{Allow:'GET'});
+  if(!env.RESEARCH_DB)return reply(503,{error:'AUDIT_STORAGE_UNAVAILABLE'});
+  const limit=new URL(req.url).searchParams.get('limit')??'30';
+  if(!['10','30','60'].includes(limit))return reply(400,{error:'INVALID_INTEGRITY_LIMIT'});
+  try{return reply(200,await readIntegrityRuns(env.RESEARCH_DB,Number(limit)))}catch{return reply(503,{error:'AUDIT_STORAGE_UNAVAILABLE'})}
+ }
  if(backupRuns){
   if(env.RESEARCH_BACKUP_ENABLED!=='1')return reply(404,{error:'NOT_FOUND'});
   if(req.method!=='GET')return reply(405,{error:'METHOD_NOT_ALLOWED'},{Allow:'GET'});
@@ -138,5 +146,5 @@ function serveResearchConsole(req,env){
  'X-Frame-Options':'DENY','Permissions-Policy':'camera=(), microphone=(), geolocation=()'
  }});
 }
-export default {fetch(request,env){return serveResearchConsole(request,env)||handleResearchRequest(request,env)},async scheduled(event,env){await runBackupWithFailureNotice(event,env,normalizePayload,{run:runAuditedBackup})}};
+export default {fetch(request,env){return serveResearchConsole(request,env)||handleResearchRequest(request,env)},async scheduled(event,env){if(event.cron===INTEGRITY_CRON){await runScheduledIntegrityAudit(event,env,normalizePayload);return}await runBackupWithFailureNotice(event,env,normalizePayload,{run:runAuditedBackup})}};
 
