@@ -145,3 +145,16 @@ BEGIN
  SELECT id FROM research_identity_health_runs ORDER BY id DESC LIMIT 100
  );
 END;
+
+-- Daily application-level operation totals for the owner integrity-batch route.
+-- Count attempted R2 calls, including failed calls; not provider billing data.
+CREATE TABLE IF NOT EXISTS research_identity_operation_daily (
+ day_utc TEXT NOT NULL CHECK (length(day_utc)=10),
+ sport TEXT NOT NULL CHECK (sport IN ('football','tennis','basketball','volleyball','badminton')),
+ requests INTEGER NOT NULL CHECK (requests>=1),
+ successful_requests INTEGER NOT NULL CHECK (successful_requests>=0 AND successful_requests<=requests),
+ list_attempts INTEGER NOT NULL CHECK (list_attempts>=0),
+ read_attempts INTEGER NOT NULL CHECK (read_attempts>=0),
+ updated_at TEXT NOT NULL,
+ PRIMARY KEY(day_utc,sport)
+);
