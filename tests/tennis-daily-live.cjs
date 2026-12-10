@@ -67,6 +67,12 @@ async function run(){
   assert.equal(result.coverageByDiscipline.reduce((n,r)=>n+r.slots,0),result.coverageTotal.slots);
   assert.equal(result.coverageByDiscipline.reduce((n,r)=>n+r.confirmed,0),result.coverageTotal.confirmed);
   result.careerHighCoverageVerified=true;
+  // Separate actual network waits from frontend work instead of guessing at a speedup.
+  result.dailyResourceTiming=await page.evaluate(()=>performance.getEntriesByType('resource').map(e=>{
+   const path=new URL(e.name,location.href).pathname;
+   return {path,startMs:Math.round(e.startTime),durationMs:Math.round(e.duration),responseEndMs:Math.round(e.responseEnd),transferBytes:e.transferSize,encodedBytes:e.encodedBodySize,decodedBytes:e.decodedBodySize};
+  }).filter(e=>/\/(?:daily\.js|runtime-data\.js|daily\/index\.json|daily\/edition-surfaces\.json|daily\/dates\/[^/]+\.json\.gz|career-high(?:-resolver\.js|\.json(?:\.gz)?)|moviodds-daily\/tennis\/[^/]+\.json\.gz)$/.test(e.path)));
+  result.navigationTiming=await page.evaluate(()=>{const n=performance.getEntriesByType('navigation')[0];return n?{responseStartMs:Math.round(n.responseStart),domContentLoadedMs:Math.round(n.domContentLoadedEventEnd)}:null});
  }catch(e){result.failure=String(e).slice(0,800);throw e}
  finally{
   fs.writeFileSync(dir+'/result.json',JSON.stringify(result,null,2)+'\n');
