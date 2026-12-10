@@ -63,7 +63,25 @@ def exercise(full=False,fail=(),approved=True):
         fake=SimpleNamespace(run=fake_run,TimeoutExpired=subprocess.TimeoutExpired,CalledProcessError=subprocess.CalledProcessError)
         env=SimpleNamespace(environ={'API_BASKETBALL_FREE_AND_PUBLICATION_APPROVED':'yes' if approved else 'no'})
         _,initial=lifecycle['apply'](env.environ,dt.datetime.now(dt.timezone.utc))
-        try:exec(plan,{'ROOT':root,'full':full,'subprocess':fake,'sys':sys,'dt':dt,'json':json,'os':env,'lifecycle':lifecycle,'lifecycle_rows':initial})
+        # This sliced plan starts after the real pre-refresh capture. Supply
+        # its captured state and exercise the post-refresh audit with the
+        # real offline helper rooted at the isolated test directory.
+        loss=runpy.run_path(str(ROOT/'scripts/football-v10102-data-loss-audit.py'))
+        days=['2026-12-09']
+        started=dt.datetime.now(dt.timezone.utc)
+        before=loss['capture'](days,root)
+        def audit_capture(selected):
+            assert selected==days
+            assert any(c[0]=='build-sports-details.py' for c in calls)
+            return loss['capture'](selected,root)
+        def audit_write(report):
+            loss['write'](report,root)
+        audit={**loss,'capture':audit_capture,'write':audit_write}
+        try:
+            exec(plan,{'ROOT':root,'full':full,'subprocess':fake,'sys':sys,'dt':dt,'json':json,'os':env,'lifecycle':lifecycle,'lifecycle_rows':initial,
+                'football_before':before,'football_loss_audit':audit,'football_audit_days':days,'football_audit_started':started})
+            result=json.loads((root/'dist/sports-detail/football/data-loss-audit.json').read_text())
+            assert result['missingPreviouslyAvailableCells']==0 and result['networkRequests']==0
         except subprocess.CalledProcessError as e:error=pathlib.Path(e.cmd[1]).name
     return calls,error
 
