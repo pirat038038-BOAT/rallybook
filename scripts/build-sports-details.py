@@ -228,6 +228,9 @@ def build():
    quality_doc['dailyRankCoverage']=quality['daily_rank_coverage'](raw_bad_daily,rank_days,quality_doc['asOf'])
    quality_doc['coverageTrend']=quality['coverage_trend'](quality_doc,previous_quality)
    quality_doc['calendarAudit']=calendar_audit
+   historical_calendar=runpy.run_path(str(ROOT/'scripts/badminton-historical-calendar-evidence-coverage.py'))
+   quality_doc['historicalCalendarEvidence']=historical_calendar['stored_report'](ROOT/'dist/sports-daily/badminton',dt.datetime.fromisoformat(now))
+
    cross_date=runpy.run_path(str(ROOT/'scripts/badminton-cross-date-audit.py'))
    quality_doc['crossDateReview']=cross_date['stored_report'](ROOT/'dist/sports-daily/badminton',dt.datetime.fromisoformat(now))
    quality_doc['crossDateTrend']=cross_date['review_trend'](quality_doc['crossDateReview'],previous_quality)
