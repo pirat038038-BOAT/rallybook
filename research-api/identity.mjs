@@ -15,12 +15,24 @@ export function normalizeIdentityMapping(raw,sport){
  }
  return JSON.stringify({schema:d.schema,sport,entries});
 }
-export async function handleIdentityRequest(req,env,sport,{reply,readBody,expectedRevision}){
+export async function handleIdentityRequest(req,env,sport,{reply,readBody,expectedRevision},history=null){
  if(env.RESEARCH_IDENTITY_ENABLED!=='1')return reply(404,{error:'NOT_FOUND'});
  if(!identitySports.includes(sport))return reply(404,{error:'NOT_FOUND'});
  if(!env.RESEARCH_DB)return reply(503,{error:'STORAGE_UNAVAILABLE'});
  const db=env.RESEARCH_DB;
  try{
+  if(history!==null){
+   if(req.method!=='GET')return reply(405,{error:'METHOD_NOT_ALLOWED'},{Allow:'GET'});
+   if(history==='list'){
+    const res=await db.prepare('SELECT revision,updated_at,archived_at FROM research_identity_history WHERE sport=? ORDER BY revision DESC LIMIT 10').bind(sport).all();
+    if(!Array.isArray(res?.results))return reply(503,{error:'STORAGE_UNAVAILABLE'});
+    return reply(200,{sport,retention:10,history:res.results.map(r=>({revision:r.revision,updatedAt:r.updated_at,archivedAt:r.archived_at}))});
+   }
+   if(typeof history!=='string'||!/^[1-9]\d{0,14}$/.test(history))return reply(400,{error:'INVALID_REVISION'});
+   const row=await db.prepare('SELECT revision,payload,updated_at,archived_at FROM research_identity_history WHERE sport=? AND revision=?').bind(sport,Number(history)).first();
+   if(!row)return reply(404,{error:'REVISION_NOT_FOUND'});
+   return reply(200,{sport,revision:row.revision,updatedAt:row.updated_at,archivedAt:row.archived_at,mapping:JSON.parse(normalizeIdentityMapping(row.payload,sport))});
+  }
   if(req.method==='GET'){
    const row=await db.prepare('SELECT revision,payload,updated_at FROM research_identity_mapping WHERE sport=?').bind(sport).first();
    return row?reply(200,{sport,revision:row.revision,updatedAt:row.updated_at,mapping:JSON.parse(normalizeIdentityMapping(row.payload,sport))}):reply(200,{sport,revision:0,mapping:null});
@@ -28,6 +40,7 @@ export async function handleIdentityRequest(req,env,sport,{reply,readBody,expect
   if(req.method!=='PUT')return reply(405,{error:'METHOD_NOT_ALLOWED'},{Allow:'GET, PUT'});
   if(!/^application\/json(?:\s*;|$)/i.test(req.headers.get('Content-Type')||''))return reply(415,{error:'JSON_REQUIRED'});
   const expected=expectedRevision(req.headers.get('X-Research-Revision'));if(expected===null)return reply(428,{error:'REVISION_REQUIRED'});
+  if(expected>=999999999999999)return reply(409,{error:'REVISION_LIMIT'});
   let payload;
   try{payload=normalizeIdentityMapping(await readBody(req),sport)}catch(e){return reply(e.message==='BODY_TOO_LARGE'?413:400,{error:e.message==='BODY_TOO_LARGE'?'BODY_TOO_LARGE':'INVALID_MAPPING'})}
   if(new TextEncoder().encode(payload).length>1000000)return reply(413,{error:'BODY_TOO_LARGE'});
