@@ -1294,3 +1294,21 @@ v130_actual={e['url']:e for key,e in v130_index['events'].items() if isinstance(
 v130_real=v130_module['event_metadata_coverage'](v130_actual)
 print('TENNIS_EVENT_METADATA_COVERAGE_AUDIT '+json.dumps(v130_real['total'],sort_keys=True),flush=True)
 print('TENNIS_EVENT_METADATA_RETENTION_REGRESSION passed',flush=True)
+
+# V131: normalize explicit event-country labels, with exact source identity.
+v131_codes=json.loads((pathlib.Path(__file__).parent/'data/country-codes.json').read_text())
+v131_u='https://www.tennisexplorer.com/country-test/2026/atp-men/'
+def v131_event(**kw):return {'url':v131_u,'metadataSource':v131_u,'level':'ITF M15',**kw}
+for host,code in [('Thailand','TH'),('USA','US'),('Côte d’Ivoire','CI')]:
+ v131_e=v131_event(hostName=host)
+ assert v130_module['recover_event_country']({v131_u:v131_e},v131_codes)['recovered']==1,(host,v131_e)
+ assert v131_e['country']==code and v131_e['recoveredMetadataFields']['country']['source']==v131_u
+for extra in ({'hostName':'Thailand','country':'JP'},{'hostName':'Bangkok'},{'hostName':'Thailand','metadataSource':'https://example.com/calendar'},{'title':'Thailand ITF'},{'hostName':'Thailand / Japan'}):
+ v131_e=v131_event(**extra) if 'metadataSource' not in extra else {**v131_event(),**extra}
+ assert v130_module['recover_event_country']({v131_u:v131_e},v131_codes)['recovered']==0
+v131_events={u:dict(e) for u,e in v130_actual.items()}
+v131_report=v130_module['recover_event_country'](v131_events,v131_codes)
+v131_after=v130_module['event_metadata_coverage'](v131_events)
+assert v131_after['total']['available']['country']-v130_real['total']['available']['country']==v131_report['recovered']
+print('TENNIS_EVENT_COUNTRY_RECOVERY_AUDIT '+json.dumps(v131_report,sort_keys=True),flush=True)
+print('TENNIS_EVENT_COUNTRY_RECOVERY_REGRESSION passed',flush=True)
