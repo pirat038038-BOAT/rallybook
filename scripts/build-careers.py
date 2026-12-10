@@ -83,27 +83,48 @@ def retain_event_metadata(events,previous):
    for k in carried:counts[k]+=1;origins[k]=u
  return {'events':profiles,'fields':counts,'scope':'omitted fields from exact prior event URL and hash with event-page source; prize and currency paired'}
 
+def event_country_code(v,codes):
+ if not isinstance(v,str) or not re.fullmatch(r"[\w .’'-]+",v.strip(),re.UNICODE) or any(ch.isdigit() for ch in v):return None
+ key=''.join(ch for ch in unicodedata.normalize('NFKD',v).lower() if ch.isascii() and ch.isalpha())
+ # Older retained mapping keys may have removed accented letters instead of transliterating them.
+ legacy=''.join(ch for ch in v.lower() if ch.isascii() and ch.isalpha())
+ options={codes[k] for k in (key,legacy) if isinstance(codes.get(k),str)}
+ code=next(iter(options)) if len(options)==1 else None
+ return code if isinstance(code,str) and re.fullmatch(r'[A-Z]{2}',code) else None
+
+def normalize_event_country(events,codes):
+ """Normalize explicit retained country values; conflicting host labels block changes."""
+ report={'eligibleEvents':0,'normalized':0,'conflicting':0,'unmapped':0,'byLevel':{}}
+ for u,e in events.items():
+  if not re.fullmatch(r'https://www\.tennisexplorer\.com/[^/]+/\d{4}/(?:atp-men|wta-women)/',u) or canon(e.get('url'))!=u:continue
+  raw=e.get('country')
+  if not isinstance(raw,str) or not raw.strip():continue
+  report['eligibleEvents']+=1
+  code=event_country_code(raw,codes)
+  if not code:report['unmapped']+=1;continue
+  hosts={v for k in ('host','hostName') if (v:=event_country_code(e.get(k),codes))}
+  if hosts-{code}:report['conflicting']+=1;continue
+  if raw==code:continue
+  e['country']=code
+  e.setdefault('recoveredMetadataFields',{})['country']={'source':u,'basis':'normalized explicit retained country field','original':raw}
+  report['normalized']+=1
+  level=e.get('level') or 'Unknown'
+  report['byLevel'][level]=report['byLevel'].get(level,0)+1
+ return report
+
 def recover_event_country(events,codes):
  """Normalize an explicitly recorded host country, never infer it from the event title."""
  report={'eligibleEvents':0,'recovered':0,'conflicting':0,'unmapped':0,'byLevel':{}}
- def lookup(v):
-  if not isinstance(v,str) or not re.fullmatch(r"[\w .’'-]+",v.strip(),re.UNICODE) or any(ch.isdigit() for ch in v):return None
-  key=''.join(ch for ch in unicodedata.normalize('NFKD',v).lower() if ch.isascii() and ch.isalpha())
-  # Older retained mapping keys may have removed accented letters instead of transliterating them.
-  legacy=''.join(ch for ch in v.lower() if ch.isascii() and ch.isalpha())
-  options={codes[k] for k in (key,legacy) if isinstance(codes.get(k),str)}
-  code=next(iter(options)) if len(options)==1 else None
-  return code if isinstance(code,str) and re.fullmatch(r'[A-Z]{2}',code) else None
  for u,e in events.items():
   if not re.fullmatch(r'https://www\.tennisexplorer\.com/[^/]+/\d{4}/(?:atp-men|wta-women)/',u) or canon(e.get('url'))!=u or canon(e.get('metadataSource'))!=u:continue
   host=e.get('hostName')
   if not isinstance(host,str) or not host.strip():continue
   report['eligibleEvents']+=1
-  code=lookup(host)
+  code=event_country_code(host,codes)
   if not code:report['unmapped']+=1;continue
   country=e.get('country')
   if country not in (None,''):
-   if lookup(country)!=code:report['conflicting']+=1
+   if event_country_code(country,codes)!=code:report['conflicting']+=1
    continue
   e['country']=code
   e.setdefault('recoveredMetadataFields',{})['country']={'source':u,'basis':'explicit hostName mapped to country code'}
@@ -205,10 +226,11 @@ def build():
  except (OSError,EOFError,ValueError):pass
  try:codes=json.loads((ROOT/'scripts/data/country-codes.json').read_text())
  except (OSError,ValueError):codes={}
+ country_normalization=normalize_event_country(events,codes if isinstance(codes,dict) else {})
  country_recovery=recover_event_country(events,codes if isinstance(codes,dict) else {})
  retention=retain_event_metadata(events,previous)
  metadata={ident(u):{k:v for k,v in e.items() if k in ['title','url','country','host','hostName','level','prize','currency','surface','venue','startDate','endDate','dateBasis','metadataSource','scope','retainedMetadataFields','recoveredMetadataFields']} for u,e in events.items()}
  for p in people.values():p['years']=sorted(p['years'],reverse=True)
- save(OUT/'index.json.gz',{'builtAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),'sourceUpdatedAt':json.loads((D/'daily/index.json').read_text()).get('updatedAt'),'players':people,'events':metadata,'eventMetadataCoverage':event_metadata_coverage(events),'eventMetadataRetention':retention,'eventCountryRecovery':country_recovery,'years':sorted({year for _,year in groups},reverse=True),'participations':n,'coverage':{y:[min(g['first'] for (pid,year),v in groups.items() if year==y for g in v.values()),max(g['last'] for (pid,year),v in groups.items() if year==y for g in v.values())] for y in {year for _,year in groups}}})
+ save(OUT/'index.json.gz',{'builtAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),'sourceUpdatedAt':json.loads((D/'daily/index.json').read_text()).get('updatedAt'),'players':people,'events':metadata,'eventMetadataCoverage':event_metadata_coverage(events),'eventMetadataRetention':retention,'eventCountryRecovery':country_recovery,'eventCountryNormalization':country_normalization,'years':sorted({year for _,year in groups},reverse=True),'participations':n,'coverage':{y:[min(g['first'] for (pid,year),v in groups.items() if year==y for g in v.values()),max(g['last'] for (pid,year),v in groups.items() if year==y for g in v.values())] for y in {year for _,year in groups}}})
  print(json.dumps({'players':len(people),'participations':n,'shards':len(shards)}),flush=True)
 if __name__=='__main__':build()
