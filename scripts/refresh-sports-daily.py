@@ -1189,30 +1189,41 @@ def basketball_page_demand(previous,reports,today,now):
 
 
 def badminton_fallback_order(jobs,today,now,cooldown,history):
- # During a confirmed AiScore denial, bring the existing Scores24
- # current board into the independent first wave instead of letting the
- # deferred AiScore placeholder occupy a worker. Never add a job.
- if not cooldown:return jobs,{'active':False,'prioritizedDates':[]}
+ # Prioritize existing independent Scores24 boards when AiScore is denied,
+ # or Betapilive's current-day board is explicitly deferred/failed and
+ # its last usable full observation is stale or absent. No extra jobs.
  anchor=('ai','badminton',None,None,None)
  current=('scores24','badminton',None,None,today)
- if anchor not in jobs or current not in jobs:return jobs,{'active':False,'prioritizedDates':[]}
- # Always prioritize today; tomorrow gets the next existing place if
- # its last usable exact board is missing or older than two hours.
+ inactive={'active':False,'prioritizedDates':[]}
+ if anchor not in jobs or current not in jobs:return jobs,inactive
+ history=history if isinstance(history,dict) else {}
+ def fresh(entry):
+  try:
+   stamp=dt.datetime.fromisoformat(entry['lastUsableAt'].replace('Z','+00:00'))
+   return stamp.utcoffset() is not None and dt.timedelta(0)<=now-stamp<dt.timedelta(hours=2) and entry.get('lastUsableStatus')=='ok'
+  except (KeyError,TypeError,ValueError,AttributeError,OverflowError):return False
+ def exact_entry(provider,day):
+  entry=history.get(provider+'|'+day.isoformat()+'|board')
+  if not isinstance(entry,dict) or any(entry.get(k)!=v for k,v in (('provider',provider),('date',day.isoformat()),('scope','board'))):return {}
+  return entry
+ beta=exact_entry('Betapilive',today)
+ beta_blocked=False
+ if beta.get('status') in ('failed','deferred') and not fresh(beta):
+  try:
+   attempt=dt.datetime.fromisoformat(beta['attemptedAt'].replace('Z','+00:00'))
+   beta_blocked=attempt.utcoffset() is not None and dt.timedelta(0)<=now-attempt<=dt.timedelta(hours=3)
+  except (KeyError,TypeError,ValueError,AttributeError,OverflowError):pass
+ if not cooldown and not beta_blocked:return jobs,inactive
+ # Do not displace a usable AiScore request on Beta-only deferral; insert
+ # directly after its existing slot. Keep all other sports in original order.
  tomorrow=today+dt.timedelta(days=1)
  next_job=('scores24','badminton',None,None,tomorrow)
- history=history if isinstance(history,dict) else {}
- fresh=False
- try:
-  entry=history['Scores24|'+tomorrow.isoformat()+'|board']
-  stamp=dt.datetime.fromisoformat(entry['lastUsableAt'].replace('Z','+00:00'))
-  fresh=(stamp.tzinfo is not None and dt.timedelta(0)<=now-stamp<dt.timedelta(hours=2) and entry.get('lastUsableStatus')=='ok')
- except (KeyError,TypeError,ValueError,AttributeError):pass
  promote=[current]
- if not fresh and next_job in jobs:promote.append(next_job)
+ if not fresh(history.get('Scores24|'+tomorrow.isoformat()+'|board',{})) and next_job in jobs:promote.append(next_job)
  ordered=[j for j in jobs if j not in promote]
- pos=ordered.index(anchor)
+ pos=ordered.index(anchor)+(0 if cooldown else 1)
  ordered[pos:pos]=promote
- return ordered,{'active':True,'reason':'aiscore_access_denied','prioritizedDates':[j[4].isoformat() for j in promote],'policy':'reorder_existing_scores24_boards_only'}
+ return ordered,{'active':True,'reason':'aiscore_access_denied' if cooldown else 'recent_beta_failure_or_deferral_with_stale_board','prioritizedDates':[j[4].isoformat() for j in promote],'policy':'reorder_existing_scores24_boards_only'}
 
 def basketball_beta_history_priority(jobs,today,folder,stamp=None,page_hints=None):
  # Reorder only existing basketball historical Betapilive slots within
