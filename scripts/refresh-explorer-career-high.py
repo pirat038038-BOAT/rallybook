@@ -288,7 +288,40 @@ def country_comparison_key(value,codes):
     canonical=codes.get(value.lower())
     return canonical if isinstance(canonical,str) and re.fullmatch(r'[A-Z]{2}',canonical) else value
 
-def supplement_profile_fields(candidates,identities,records,legacy,catalog,today,wta=None,wikidata=None,doubles=None):
+def atp_physical_evidence(candidates,filename,today):
+    """Import reviewed official profile details, independent of career-high rank availability."""
+    stats={'eligibleProfiles':0,'fields':0,'conflictingFields':0}
+    try:rows=json.loads(filename.read_text())
+    except (OSError,ValueError):return {},stats
+    if not isinstance(rows,list):return {},stats
+    owners={}
+    for url,(p,tour) in candidates.items():
+        pid=p.get('atpId')
+        if tour=='men' and isinstance(pid,str) and re.fullmatch(r'[A-Za-z0-9]{4,8}',pid):owners.setdefault(pid.upper(),set()).add(url)
+    observed={}
+    for r in rows:
+        if not isinstance(r,dict):continue
+        url=r.get('explorerUrl')
+        if not isinstance(url,str) or url not in candidates or url_key(url)!=url:continue
+        p,tour=candidates[url];pid=p.get('atpId');dob=p.get('birthDate')
+        if tour!='men' or not isinstance(pid,str) or not re.fullmatch(r'[A-Za-z0-9]{4,8}',pid) or owners.get(pid.upper())!={url}:continue
+        if str(r.get('atpId','')).upper()!=pid.upper() or not valid_date(dob,today) or dob!=r.get('birthDate') or not name_key(p.get('name','')) or name_key(p['name'])!=name_key(r.get('name','')):continue
+        source=r.get('source')
+        if not isinstance(source,str) or not re.fullmatch(r'https://www\.atptour\.com/en/players/[a-z0-9-]+/'+re.escape(pid)+r'/overview',source,re.I):continue
+        if r.get('basis')!='explicit ATP personal details, retained page excerpt' or not valid_date(r.get('reviewedAt'),today) or r['reviewedAt']<dob or not isinstance(r.get('fields'),dict):continue
+        for k,v in r['fields'].items():
+            valid=(type(v) in (int,float) and 100<=v<=250) if k=='heightCm' else (type(v) in (int,float) and 25<=v<=200) if k=='weightKg' else v in ('left','right') if k=='hand' else isinstance(v,str) and bool(re.fullmatch(r'[A-Z]{2}',v)) if k=='country' else False
+            if valid:observed.setdefault(url,{}).setdefault(k,set()).add(v)
+    output={}
+    for url,fields in observed.items():
+        for k,values in fields.items():
+            if len(values)!=1:stats['conflictingFields']+=1;continue
+            output.setdefault(url,{})[k]={'value':next(iter(values)),'source':'reviewed ATP profile'}
+            stats['fields']+=1
+    stats['eligibleProfiles']=len(output)
+    return output,stats
+
+def supplement_profile_fields(candidates,identities,records,legacy,catalog,today,wta=None,wikidata=None,doubles=None,atp_physical=None):
     """Fill only missing fields from retained, URL-bound sources with explicit provenance."""
     fields=('birthDate','heightCm','weightKg','hand','country')
     counts={k:0 for k in fields}; conflicts={k:0 for k in fields}; result={}
@@ -301,6 +334,7 @@ def supplement_profile_fields(candidates,identities,records,legacy,catalog,today
     wta=wta or {}
     wikidata=wikidata or {}
     doubles=doubles or {}
+    atp_physical=atp_physical or {}
     def valid(k,v):
         if k=='birthDate':return valid_date(v,today) and v>='1900-01-01'
         if k=='heightCm':return type(v) in (int,float) and 100<=v<=250
@@ -327,7 +361,7 @@ def supplement_profile_fields(candidates,identities,records,legacy,catalog,today
                 for k in ('heightCm','weightKg','hand'):
                     v=physical.get(k)
                     if valid(k,v):choices[k].append((v,'retained URL-bound physical profile'))
-        for collection in (wta,wikidata,doubles):
+        for collection in (wta,wikidata,doubles,atp_physical):
             for k,evidence in collection.get(url,{}).items():
                 if k in ('heightCm','weightKg','hand','country') and isinstance(evidence,dict) and valid(k,evidence.get('value')):choices[k].append((evidence['value'],evidence['source']))
         entry={};observed_sources=set();selected_sources=set()
@@ -923,7 +957,7 @@ def missing_profile_fields(candidates,supplements,identities,records,today):
         for k in ('birthDate','country','heightCm','weightKg','hand'):
             if valid(k,p.get(k)):continue
             evidence=supplied.get(k,{})
-            if isinstance(evidence,dict) and evidence.get('source') in ('verified TennisExplorer profile','retained profile catalog','retained URL-bound physical profile','verified WTA profile','retained WTA ranking feed','matched Wikidata CC0','retained doubles player index') and valid(k,evidence.get('value')):continue
+            if isinstance(evidence,dict) and evidence.get('source') in ('verified TennisExplorer profile','retained profile catalog','retained URL-bound physical profile','verified WTA profile','retained WTA ranking feed','matched Wikidata CC0','retained doubles player index','reviewed ATP profile') and valid(k,evidence.get('value')):continue
             if any(valid(k,r.get(k) if k=='birthDate' else (r.get('physical') or {}).get(k)) for r in verified):continue
             missing.append(k)
         result[url]=missing
@@ -1087,7 +1121,7 @@ def main():
     pending=atp_pending_urls(candidates,verified,ROOT/'data/atp-career-high-evidence.json',dt.datetime.now(dt.timezone.utc).date())
     legacy,catalog=local_profile_sources()
     wta_physical,wta_stats=wta_physical_evidence(candidates,data.get('players',{}),ROOT/'data/wta-ranking-feeds',dt.datetime.now(dt.timezone.utc).date())
-    prior_supplements,_=supplement_profile_fields(candidates,identities,records,legacy,catalog,dt.datetime.now(dt.timezone.utc).date(),wta_physical,wikidata_measurements(candidates,data.get('wikidataPhysical',{})),doubles_country_evidence(candidates,D/'doubles-data/index.json.gz',dt.datetime.now(dt.timezone.utc).date()))
+    prior_supplements,_=supplement_profile_fields(candidates,identities,records,legacy,catalog,dt.datetime.now(dt.timezone.utc).date(),wta_physical,wikidata_measurements(candidates,data.get('wikidataPhysical',{})),doubles_country_evidence(candidates,D/'doubles-data/index.json.gz',dt.datetime.now(dt.timezone.utc).date()),atp_physical_evidence(candidates,ROOT/'data/atp-physical-evidence.json',dt.datetime.now(dt.timezone.utc).date())[0])
     gaps=missing_profile_fields(candidates,prior_supplements,identities,records,dt.datetime.now(dt.timezone.utc).date())
     queue_candidates=candidates
     queue_today=dt.datetime.now(dt.timezone.utc).date()
@@ -1147,9 +1181,10 @@ def main():
     data['competitionCategoryCoverage']=category_stats
     wta_physical,wta_stats=wta_physical_evidence(candidates,data.get('players',{}),ROOT/'data/wta-ranking-feeds',dt.datetime.now(dt.timezone.utc).date())
     data['wtaPhysicalEvidenceCoverage']=wta_stats
-    supplements,profile_stats=supplement_profile_fields(candidates,identities,records,legacy,catalog,dt.datetime.now(dt.timezone.utc).date(),wta_physical,wikidata_measurements(candidates,data.get('wikidataPhysical',{})),doubles_country_evidence(candidates,D/'doubles-data/index.json.gz',dt.datetime.now(dt.timezone.utc).date()))
+    supplements,profile_stats=supplement_profile_fields(candidates,identities,records,legacy,catalog,dt.datetime.now(dt.timezone.utc).date(),wta_physical,wikidata_measurements(candidates,data.get('wikidataPhysical',{})),doubles_country_evidence(candidates,D/'doubles-data/index.json.gz',dt.datetime.now(dt.timezone.utc).date()),atp_physical_evidence(candidates,ROOT/'data/atp-physical-evidence.json',dt.datetime.now(dt.timezone.utc).date())[0])
     data['profileFieldSupplement']=supplements
     data['profileFieldCoverage']=profile_stats
+    _,data['atpPhysicalEvidenceCoverage']=atp_physical_evidence(candidates,ROOT/'data/atp-physical-evidence.json',dt.datetime.now(dt.timezone.utc).date())
     today=dt.datetime.now(dt.timezone.utc).date()
     atp_audit={}
     atp=merge_atp_evidence(atp_seed_records(candidates,today),import_atp_evidence(candidates,ROOT/'data/atp-career-high-evidence.json',today,records,atp_audit))
