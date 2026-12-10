@@ -139,6 +139,9 @@ def project_fixture_standings(dist,fixture,stamp,cache=None):
     for tid,items,ok in zip(ids,candidates,valid):
         if not ok or len(items)!=1:out.append(None);continue
         _,table,r=items[0]
+        # A unique team row is insufficient when its stage/group label is
+        # duplicated in the retained cache. Never project an ambiguous table.
+        if scopes[(table['stage'],table['group'])]!=1:out.append(None);continue
         rank=count(r.get('rank'));rank=rank if rank else None
         w,l,p=(count(r.get(k)) for k in ('wins','losses','played'))
         verified=p is not None and p>0 and w is not None and l is not None and w+l==p
