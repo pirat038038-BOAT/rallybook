@@ -211,6 +211,23 @@ for change in ({'wins':99},{'seasonYear':2026},{'seasonId':'other'},{'provider':
  aliasfixture={**fixture,'provider':'Betapilive','sourceContexts':[]}
  assert C['apply'](copy.deepcopy(aliasfixture),{'tables':{testkey:copy.deepcopy(t)}},'basketball')['standings'][0] is None,change
 print('PASS: basketball conflicting same-team standings rejected in native and alias paths')
+# International tables may have official names omitted from alias lists.
+# Exact full names recover the pair without fabricating team identities.
+x={**full,'provider':'Scores24','source':'https://scores24.live/en/basketball/l-example/standings','league':'Example League','aliases':['Short A']}
+y={**x,'teamId':'102','name':'Beta Club','aliases':['Short B'],'rank':5}
+testkey='Scores24|basketball|example'
+t={'sport':'basketball','provider':'Scores24','leagueName':'Example League','gender':'men','source':x['source'],'checkedAt':x['checkedAt'],'rows':[x,y]}
+fixture={**direct,'provider':'Betapilive','competition':'Example League','standings':[None,None],'sourceContexts':[]}
+def project(rows,patch=None):
+ return C['apply'](copy.deepcopy({**fixture,**(patch or {})}),{'tables':{testkey:{**t,'rows':copy.deepcopy(rows)}}},'basketball')['standings']
+assert project([x,y])==[x,y]
+assert project([{**x,'aliases':None},y])[0]['teamId']=='101'
+for change in ({'season':'2025-26'},{'seasonYear':2026},{'provider':'AiScore'},{'source':'https://example.org/'},{'gender':'women'},{'basis':'unverified'}):
+ assert project([x,{**y,**change}])==[None,None],change
+assert project([x,y],{'sourceConflicts':[{}]})==[None,None]
+assert project([x,y],{'provider':'Scores24','aId':'999'})==[None,None]
+assert project([x,y,{**x,'teamId':'999'}])==[None,None]
+print('PASS basketball official full-name index, incomplete aliases and scope/identity checks')
 # A malformed retained table must not crash or manufacture a rank-check timestamp.
 malformed={'tables':{key:{**table,'leagueName':'NBA','rows':[full,b]}}}
 checked=C['apply'](copy.deepcopy(direct),copy.deepcopy(malformed),'basketball')
