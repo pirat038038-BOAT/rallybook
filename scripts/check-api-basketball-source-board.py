@@ -518,7 +518,7 @@ class SourceBoard(unittest.TestCase):
    def runner(day,dist,apply,stamp):
     calls.append(day)
     if day in (days[0],planned):raise OSError('private path')
-    return {'date':day,'status':'ok','saved':False}
+    return {'date':day,'status':'ok','saved':False,'coverageImpact':{'completedRows':1,'beforeCompleteRows':1,'proposedCompleteRows':1,'additionalCompleteRows':0,'persistedCompleteRows':1,'persistenceVerified':False}}
    before={p:p.read_bytes() for p in d.rglob('*.gz')}
    out=R['run_rolling'](d,True,now,runner)
    self.assertEqual(calls,days+[planned])
@@ -528,6 +528,10 @@ class SourceBoard(unittest.TestCase):
    self.assertNotIn('private path',str(out))
    summary=R['summarize_round'](out,now)
    self.assertEqual(summary['failedDates'],2);self.assertEqual(summary['verifiedAdditionalCompleteRows'],0)
+   self.assertEqual([r['verifiedAdditionalCompleteRows'] for r in summary['days']],[None,0,0,None])
+   incomplete=R['summarize_round']([{'date':days[1],'status':'ok','saved':False}],now)
+   self.assertEqual(incomplete['failedDates'],1)
+   self.assertIsNone(incomplete['days'][0]['verifiedAdditionalCompleteRows'])
    self.assertEqual({p:p.read_bytes() for p in d.rglob('*.gz')},before)
    self.assertFalse(R['run_isolated'](planned,d,False,now,runner)['saved'])
  def test_available_historical_slot(self):
