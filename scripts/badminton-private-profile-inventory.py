@@ -48,7 +48,9 @@ def review(records,registry,captures,now):
         bwf,q=capture['bwfId'],capture['wikidataId']
         profile=W['profile'](capture['entityData'],bwf,q,checked.astimezone(BKK).date())
         indexed[bwf,q].append((checked,profile))
-    outcomes=collections.Counter();fields=collections.Counter();output=[];seen=set()
+    outcomes=collections.Counter();fields=collections.Counter();missing_fields=collections.Counter();output=[];seen=set()
+    # Distinguish missing profile attributes from missing identity/capture
+    # evidence. Coverage counts alone do not authorize additional lookups.
     for record in records:
         p,i=record['provider'],record['nativeSideId']
         if (p,i) in seen:raise ValueError('duplicate_native_key')
@@ -74,13 +76,16 @@ def review(records,registry,captures,now):
                         profile=versions[0]
                         for f in FIELDS:
                             if profile.get(f) is not None and profile[f]!=[]:fields[f]+=1
+                            else:missing_fields[f]+=1
                         output.append(dict(provider=p,sideId=i,category=c,checkedAt=latest.isoformat(),
                             profile={k:profile[k] for k in (*FIELDS,'wikidataId','bwfIdCandidate','source','sourceRevision','license','asOf')},
                             independentlyVerified=False))
         outcomes[why]+=1
     assert sum(outcomes.values())==len(records)
     return dict(status='private_singles_profile_review',nativeSinglesKeys=len(records),outcomes=dict(outcomes),
-        profileCandidates=len(output),fieldCoverageCounts=dict(fields),officialIdentityVerified=False,
+        profileCandidates=len(output),fieldCoverageCounts=dict(fields),
+        fieldRecoveryNeeds={f:dict(eligibleCandidates=len(output),available=fields[f],missing=missing_fields[f]) for f in FIELDS},
+        officialIdentityVerified=False,
         imageReuseEnabled=False,requestsAttempted=0,productionWrites=0,publicationEnabled=False),output
 
 def self_test():
@@ -96,6 +101,9 @@ def self_test():
     capture=dict(checkedAt=now.isoformat(),bwfId='100',wikidataId='Q10',entityData={'entities':{'Q10':e}})
     report,rows=review([r],registry,[capture],now)
     assert report['profileCandidates']==1 and rows[0]['profile']['name']=='Test Alpha'
+    assert report['fieldRecoveryNeeds']['name']==dict(eligibleCandidates=1,available=1,missing=0)
+    assert report['fieldRecoveryNeeds']['heightCm']==dict(eligibleCandidates=1,available=0,missing=1)
+    assert all(v['available']+v['missing']==v['eligibleCandidates'] for v in report['fieldRecoveryNeeds'].values())
     assert 'commonsFileCandidate' not in rows[0]['profile'] and 'Test Alpha' not in json.dumps(report)
     assert review([r],dict(registry,bindings=[]),[capture],now)[0]['outcomes']=={'approved_binding_missing':1}
     assert review([r],registry,[capture],now+dt.timedelta(days=31))[0]['outcomes']=={'profile_capture_stale':1}
