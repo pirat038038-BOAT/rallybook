@@ -80,3 +80,22 @@ export async function loadResearchBackup(bucket,dayUTC,revision,normalize,deps={
  await verifyBackup(raw,{...meta,updatedAt:d.updatedAt,sha256:d.sha256},normalize,deps);
  return {dayUTC,revision,updatedAt:d.updatedAt,sha256:d.sha256,workspace:JSON.parse(normalize(JSON.stringify(d.workspace))),integrity:'VERIFIED'};
 }
+
+// Read-only coverage review. Counts object metadata, not verified contents.
+export async function reviewBackupCoverage(bucket,days,now=Date.now(),list=listResearchBackups){
+ if(![7,14,30].includes(days)||!Number.isFinite(now))throw Error('INVALID_REVIEW_WINDOW');
+ const today=new Date(now).toISOString().slice(0,10),start=Date.parse(today+'T00:00:00Z'),out=[];
+ for(let i=0;i<days;i++){
+  const dayUTC=new Date(start-i*86400000).toISOString().slice(0,10);
+  const dueAt=Date.parse(dayUTC+'T20:15:00Z'),due=now>=dueAt;
+  try{
+   const items=await list(bucket,dayUTC);
+   const bytes=items.reduce((sum,v)=>sum+v.size,0);
+   out.push({dayUTC,due,count:items.length,bytes,latestRevision:items[0]?.revision??null,status:items.length?'PRESENT_UNVERIFIED':due?'NO_BACKUP_FOUND':'NOT_DUE'});
+  }catch{out.push({dayUTC,due,count:null,bytes:null,latestRevision:null,status:'LIST_FAILED'})}
+ }
+ const sum=field=>out.reduce((s,v)=>s+(v[field]??0),0);
+ const failed=out.filter(v=>v.status==='LIST_FAILED').length;
+ const dueDays=out.filter(v=>v.due).length,presentDue=out.filter(v=>v.due&&v.status==='PRESENT_UNVERIFIED').length,missingDue=out.filter(v=>v.due&&v.status==='NO_BACKUP_FOUND').length,unknownDue=out.filter(v=>v.due&&v.status==='LIST_FAILED').length;
+ return {asOf:new Date(now).toISOString(),days,scheduledUTC:'20:15',dueDays,presentDue,missingDue,unknownDue,failedDays:failed,listedBytes:sum('bytes'),listedObjects:sum('count'),complete:failed===0,rows:out};
+}
