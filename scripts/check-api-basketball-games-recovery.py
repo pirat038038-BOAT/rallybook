@@ -77,6 +77,27 @@ class Recovery(unittest.TestCase):
    b=board();r=b['matches'][0];r.update(periodScores=values,halfScoreBasis='verified_quarter_sum',**extra)
    self.assertNotIn('periodScores',F['apply'](b,[game()],STAMP))
    self.assertEqual(r['periodScores'],values)
+ def test_explicit_period_format_guard(self):
+  # Numerical agreement alone cannot establish an explicitly disputed format.
+  for slots in ([[],[]],[['20'],['15']],[['20']*4,['15']*4]):
+   for extra in ({'periodScoreBasis':'provider_slots_unverified_format'},
+                 {'halfScoreBasis':'reported_halves'},{'discipline':'ebasketball'}):
+    b=board();r=b['matches'][0];r.update(periodScores=copy.deepcopy(slots),**extra)
+    before=copy.deepcopy(r)
+    c=F['apply'](b,[game()],STAMP)
+    self.assertNotIn('periodScores',c)
+    self.assertNotIn('halfScores',c)
+    self.assertEqual(r['periodScores'],before['periodScores'])
+    self.assertNotIn('halfScores',r)
+    self.assertEqual(r['score'],before['score'])
+ def test_result_observation_after_kickoff(self):
+  recover=F['recover_result_fields']
+  for at in ('2026-11-30T16:59:59Z','2026-11-30T17:00:00Z','invalid',None):
+   row=board()['matches'][0];before=copy.deepcopy(row)
+   self.assertEqual(recover(row,'10',[80,60],[[20]*4,[15]*4],'FT',{'checkedAt':at},'provider_reported'),{})
+   self.assertEqual(row,before)
+  row=board()['matches'][0]
+  self.assertEqual(recover(row,'10',[80,60],[[20]*4,[15]*4],'FT',{'checkedAt':STAMP.isoformat()},'provider_reported'),{'periodScores':1,'halfScores':1})
  def test_reverse(self):
   b=board();r=b['matches'][0];r.update(a='Beta',b='Alpha',score=['60','80'],winner=2)
   self.assertEqual(F['apply'](b,[game()],STAMP)['periodScores'],1)
