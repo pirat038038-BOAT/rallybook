@@ -288,7 +288,7 @@ def country_comparison_key(value,codes):
     canonical=codes.get(value.lower())
     return canonical if isinstance(canonical,str) and re.fullmatch(r'[A-Z]{2}',canonical) else value
 
-def parse_atp_overview(body,player,url,source,today,country_codes):
+def parse_atp_physical_overview(body,player,url,source,today,country_codes):
     """Only explicit Personal details, exact profile title, full DOB and native ID."""
     pid=player.get('atpId')
     if not isinstance(pid,str) or not re.fullmatch(r'[A-Za-z0-9]{4,8}',pid) or not re.fullmatch(r'https://www\.atptour\.com/(?:en/)?players/[a-z0-9-]+/'+re.escape(pid)+r'/overview/?',source,re.I):raise ValueError('ATP source identity mismatch')
@@ -349,7 +349,7 @@ def refresh_atp_online(candidates,state,now,today,paused=False):
                 actual=response.geturl()
                 body=response.read(2000001)
             if len(body)>2000000:raise ValueError('Oversized ATP response')
-            record=parse_atp_overview(body,p,url,actual,today,codes)
+            record=parse_atp_physical_overview(body,p,url,actual,today,codes)
             previous=records.get(url)
             if isinstance(previous,dict) and all(previous.get(k)==record.get(k) for k in ('explorerUrl','name','birthDate','atpId','source')):
                 # Fresh explicit values supersede retained observations; do not invent missing fields.
