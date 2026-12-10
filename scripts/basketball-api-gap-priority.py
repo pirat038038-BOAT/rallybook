@@ -53,6 +53,18 @@ def api_handicap_binding(q,line):
     if (signed if side=='A' else -signed)!=line:return None
     return (m[1].strip(),(side=='A')==(m[2].casefold()=='home'))
 
+def api_totals_binding(q,line):
+    """Check the explicit provider selection, threshold and native market ID.
+    Unlike spreads, both total selections use the same unsigned threshold.
+    Never infer Over/Under from the price or mix separate native markets.
+    """
+    raw=q.get('sourceSelectionId')
+    if not isinstance(raw,str):return None
+    m=re.fullmatch(r'([^:]+):(Over|Under)\s+(\d+(?:\.\d+)?)',raw,re.I)
+    if not m or not m[1].strip() or m[2].casefold()!=q['selection'].casefold():return None
+    if float(m[3])!=line:return None
+    return m[1].strip()
+
 def grades(rows,records,day,now):
     fixtures=upcoming(rows,day,now)
     groups=defaultdict(lambda:defaultdict(set))
@@ -81,6 +93,9 @@ def grades(rows,records,day,now):
         binding=None
         if market=='handicap' and provider=='API-Basketball':
             binding=api_handicap_binding(q,line)
+            if binding is None:continue
+        elif market=='totals' and provider=='API-Basketball':
+            binding=api_totals_binding(q,line)
             if binding is None:continue
         key=(q['matchId'],market,line,provider,book.strip().casefold(),source,t,q.get('phase'),q.get('stage'),q.get('sourceMatchId'),q.get('observationBasis'),binding)
         groups[key][q['selection']].add(p)
