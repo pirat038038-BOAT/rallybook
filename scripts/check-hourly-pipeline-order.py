@@ -30,6 +30,8 @@ assert all((n.lineno>detail_line)==audit_only(n) for n in sync)
 assert all(n.lineno>max(x.lineno for x in sync) for n in script_calls(body,'report-odds-freshness.py'))
 bb_audit=script_calls(body,'basketball-daily-column-audit.cjs')
 assert len(bb_audit)==1 and detail_line<bb_audit[0].lineno<min(n.lineno for n in script_calls(body,'report-odds-freshness.py'))
+bb_health=script_calls(body,'report-basketball-recovery-health.py')
+assert len(bb_health)==1 and detail_line<bb_health[0].lineno<bb_audit[0].lineno
 print('PASS: supplemental daily prices precede the single match detail rebuild and freshness report')
 
 # Exercise the actual orchestration statements with a fake subprocess runner.
@@ -93,6 +95,8 @@ for full in (False,True):
     assert ('refresh-sports-daily.py' in order)==(not full)
     assert order.count('build-sports-details.py')==1
     assert calls.count(('basketball-daily-column-audit.cjs','--hourly-check','--publish-history'))==1
+    assert calls.count(('report-basketball-recovery-health.py',))==1
+    assert order.index('build-sports-details.py')<order.index('report-basketball-recovery-health.py')<order.index('basketball-daily-column-audit.cjs')
     assert order.index('build-sports-details.py')<order.index('basketball-daily-column-audit.cjs')<order.index('report-odds-freshness.py')
     assert order.index('bridge-daily-odds.py')<order.index('sync-volleyball-daily-odds.py')<order.index('build-sports-details.py')<order.index('report-odds-freshness.py')
     assert calls.count(('sync-volleyball-daily-odds.py',))==1
@@ -106,7 +110,8 @@ for full in (False,True):
     denied,error=exercise(full,approved=False)
     assert error is None and 'backfill-basketball-retained-results.py' not in names(denied)
     assert names(denied).count('build-sports-details.py')==1
-for optional in ('basketball-daily-column-audit.cjs','backfill-basketball-retained-results.py','free-odds-supplement.py','api-football-supplement.py','api-sports-extra-probe.py','sync-volleyball-daily-odds.py','volleyball-api-standing-recovery.py','refresh-football-summaries.py'):
+    assert 'report-basketball-recovery-health.py' not in names(denied)
+for optional in ('report-basketball-recovery-health.py','basketball-daily-column-audit.cjs','backfill-basketball-retained-results.py','free-odds-supplement.py','api-football-supplement.py','api-sports-extra-probe.py','sync-volleyball-daily-odds.py','volleyball-api-standing-recovery.py','refresh-football-summaries.py'):
     calls,error=exercise(fail=(optional,))
     assert error is None and names(calls)[-1]=='report-odds-freshness.py'
     if optional in ('free-odds-supplement.py','api-football-supplement.py'):assert (optional,'--collect') not in calls

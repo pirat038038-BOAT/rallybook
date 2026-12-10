@@ -246,6 +246,13 @@ try:
  guarded_run([sys.executable,'scripts/football-v1096-recovery-monitor.py'],cwd=ROOT,check=True,timeout=30)
 except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Football recovery monitor unavailable:',type(e).__name__,flush=True)
+# Measure recovered fields against the final stored boards, not the
+# intermediate collector state. This monitor has no provider calls.
+if os.environ.get('API_BASKETBALL_FREE_AND_PUBLICATION_APPROVED')=='yes':
+ try:
+  guarded_run([sys.executable,'scripts/report-basketball-recovery-health.py'],cwd=ROOT,check=True,timeout=30)
+ except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
+  print('Final basketball recovery health unavailable:',type(e).__name__,flush=True)
 # Read-only basketball measurement after canonical recovery and detail/form
 # rebuild, with the same UI eligibility rules as the CI audit.
 try:
