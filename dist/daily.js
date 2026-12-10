@@ -53,7 +53,10 @@ function refreshCareerHigh(now=Date.now()){
    const controller=typeof AbortController==='function'?new AbortController():null;
    const timer=controller&&window.setTimeout?.(()=>controller.abort(),15000);
    let h;
-   try{h=await (resolver.readProfileData?resolver.readProfileData(path=>get(path,controller?.signal)):get('career-high.json',controller?.signal))}finally{if(timer)window.clearTimeout?.(timer)}
+   try{
+    const read=path=>get(path,controller?.signal);
+    h=await (resolver.readSharedProfileData?resolver.readSharedProfileData(read,window,now):resolver.readProfileData?resolver.readProfileData(read):read('career-high.json'));
+   }finally{if(timer)window.clearTimeout?.(timer)}
    if(!h||typeof h!=='object'||!['players','atpPlayers','explorerPlayers','archiveBestPlayers'].some(k=>h[k]&&typeof h[k]==='object'&&Object.keys(h[k]).length))throw Error('invalid saved career-high dataset');
    const nextIndex=resolver.buildCareerHighWtaIndex(h);
    careerHighData=h;careerHighWtaByURL=nextIndex;highLoaded=true;highState='ready';
