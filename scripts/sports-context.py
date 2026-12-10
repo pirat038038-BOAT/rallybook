@@ -249,6 +249,12 @@ def espn_standings(doc,sport,source,checked):
     # cannot resurrect a rejected or contradictory view.
     record=rows[-1];overall=record['views']['overall']
     for k in ('wins','losses','draws','played'):record[k]=overall[k]
+   if sport=='football':
+    # All legacy daily columns use the same validated overall observation.
+    record=rows[-1];overall=record['views']['overall']
+    for k in ('rank','points','wins','draws','losses','played','record'):record[k]=overall[k]
+    for k,source_key in (('goalsFor','for'),('goalsAgainst','against'),('goalDifference','difference')):record[k]=overall[source_key]
+    record['unit']='points' if record['points'] is not None else 'season_record'
   for child in node.get('children',[]):walk(child)
  walk(doc);return rows
 
