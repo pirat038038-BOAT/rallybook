@@ -7,7 +7,7 @@ export function summarizeCacheBatch(result,sport){
  const o=result?.operations;
  if(!identitySports.includes(sport)||result?.sport!==sport||!iso(result.asOf)||!Array.isArray(result.rows)||result.rows.length>10||!o||!iso(o.inventoryAsOf)||!['CACHE','FRESH'].includes(o.inventorySource)||!Number.isSafeInteger(o.listCalls)||o.objectReadAttempts!==result.rows.length)throw Error('CACHE_PERFORMANCE_INVALID');
  const age=Date.parse(result.asOf)-Date.parse(o.inventoryAsOf),cached=o.inventorySource==='CACHE';
- if(cached?(age<0||age>=30000||o.listCalls!==0||result.offset===0||result.nextOffset===null||result.rows.length!==10):(age!==0||o.listCalls<1||o.listCalls>20))throw Error('CACHE_PERFORMANCE_INVALID');
+ if(cached?(age<0||age>=30000||o.listCalls!==0||o.inventoryAsOf.slice(0,10)!==result.asOf.slice(0,10)||!Number.isSafeInteger(result.offset)||result.offset<10||result.offset%10!==0||result.nextOffset!==result.offset+10||result.rows.length!==10):(age!==0||o.listCalls<1||o.listCalls>20))throw Error('CACHE_PERFORMANCE_INVALID');
  return {dayUTC:result.asOf.slice(0,10),sport,freshBatches:cached?0:1,cachedBatches:cached?1:0,freshListCalls:o.listCalls,cachedRows:cached?result.rows.length:0};
 }
 export async function recordCachePerformance(result,env,sport,{clock=Date.now,log=code=>console.error(code)}={}){
@@ -29,7 +29,7 @@ export async function readCachePerformance(db,days=30,now=Date.now()){
  const rows=q.results.map(r=>{
   if(!r||!day(r.day_utc)||r.day_utc<fromUTC||r.day_utc>toUTC||!identitySports.includes(r.sport)||!iso(r.updated_at)||r.updated_at.slice(0,10)<r.day_utc)throw Error('CACHE_PERFORMANCE_READ_FAILED');
   const row={dayUTC:r.day_utc,sport:r.sport,freshBatches:r.fresh_batches,cachedBatches:r.cached_batches,freshListCalls:r.fresh_list_calls,cachedRows:r.cached_rows,updatedAt:r.updated_at};
-  if(!fields.every(k=>Number.isSafeInteger(row[k])&&row[k]>=0)||!Number.isSafeInteger(row.freshBatches+row.cachedBatches)||row.freshBatches+row.cachedBatches<1||row.freshListCalls<row.freshBatches||row.freshListCalls/20>row.freshBatches||row.cachedRows/10>row.cachedBatches)throw Error('CACHE_PERFORMANCE_READ_FAILED');
+  if(!fields.every(k=>Number.isSafeInteger(row[k])&&row[k]>=0)||!Number.isSafeInteger(row.freshBatches+row.cachedBatches)||row.freshBatches+row.cachedBatches<1||row.freshListCalls<row.freshBatches||row.freshListCalls/20>row.freshBatches||row.cachedRows!==10*row.cachedBatches)throw Error('CACHE_PERFORMANCE_READ_FAILED');
   const key=row.dayUTC+'/'+row.sport;if(seen.has(key))throw Error('CACHE_PERFORMANCE_READ_FAILED');seen.add(key);
   for(const k of fields){totals[k]+=row[k];if(!Number.isSafeInteger(totals[k]))throw Error('CACHE_PERFORMANCE_READ_FAILED')}
   return row;
