@@ -360,6 +360,7 @@ def recover_cev_dec10_cl(doc,now):
 CEV_DEC10_CUP_SOURCE='https://cev.eu/match-centres/2027-european-cups/cev-volleyball-cup-2027-men/'
 CEV_DEC10_CUP_ROUND_SOURCE='https://www-old.cev.eu/Competition-Area/CompetitionView.aspx?CID=13350&ID=1949&PID=3546&type=LegList'
 CEV_DEC10_CUP={
+ '6b0f7bcacdd963bcfc47fe52':('Ceske Budejovice','Spor Toto','17:00','35','jihostroj-ceske-budejovice-v-sk-ankara'),
  '6afddef4cdd963bcfc2aa490':('TV Amriswil','Lvi Praha','18:00','33','volley-amriswil-v-vk-lvi-praha'),
  '6b0f7bcacdd963bcfc47fe53':('Menen','Manacor','19:30','07','decospan-vt-menen-v-conectabalear-cv-manacor'),
  '6b0f7bcacdd963bcfc47fe5d':('Draisma Dynamo Apeldoorn','Neftohimic 2010 Burgas','18:30','19','draisma-dynamo-apeldoorn-v-neftohimik-2010-burgas'),
@@ -371,6 +372,7 @@ CEV_DEC10_CUP={
 
 # Exact retained native team IDs and provider URL slugs; official venue time.
 CEV_DEC10_CUP_BINDINGS={
+    '6b0f7bcacdd963bcfc47fe52':('5ab11e6d494765f3ca2364c0','5ab127b7494765f3ca243057','ceske-budejovice-spor-toto','Europe/Prague','18:00'),
     '6afddef4cdd963bcfc2aa490':('5ab2842e494765f3ca3576c8','5ab3db52494765f3ca44dd57','tv-amriswil-lvi-praha','Europe/Zurich','19:00'),
     '6b0f7bcacdd963bcfc47fe53':('5ab2b74a494765f3ca38cb3f','5b55dc0ab3cf6d8f7f984c22','menen-manacor','Europe/Brussels','20:30'),
     '6b0f7bcacdd963bcfc47fe5d':('5ab2ad5f494765f3ca3832c8','5ab1287d494765f3ca246120','draisma-dynamo-apeldoorn-neftohimic-2010-burgas','Europe/Amsterdam','19:30'),
@@ -406,6 +408,9 @@ def recover_cev_dec10_cup(doc,now):
         if evidence is not None and not isinstance(evidence,dict):continue
         if any(not missing(r.get(k)) and r[k]!=v for k,v in values.items()) or any(missing(r.get(k)) and k in (evidence or {}) for k in values):continue
         proof={'provider':'CEV','source':CEV_DEC10_CUP_SOURCE+'ccm-'+code+'-'+slug+'/','roundSource':CEV_DEC10_CUP_ROUND_SOURCE,'officialMatchCode':'CCM '+code,'officialStart':official.isoformat(),'venueTimeZone':zone,'venueLocalStart':venue_start.isoformat(),'season':'2027','verifiedDate':day,'identityBasis':'exact_reviewed_cev_dec10_cup_provider_fixture'}
+        if native=='6b0f7bcacdd963bcfc47fe52':
+            proof['teamAliasSource']='https://www.volejbalcb.cz/article/2504'
+            proof['corroboration']='https://sportotosk.org.tr/haberler/cev-kupasi-sinavi-icin-cekya-dayiz'
         for k,v in values.items():
             if missing(r.get(k)):
                 r[k]=v;counts[k]+=1
