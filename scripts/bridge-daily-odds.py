@@ -232,9 +232,16 @@ def bridge(doc,archive,sport,day,now):
         key=(q['matchId'],q['provider'],book,source,t,q.get('phase'),q.get('stage'),q.get('sourceMatchId'),q.get('observationBasis'))
         groups.setdefault(key,{}).setdefault(q['selection'],[]).append(q)
     best={}
+    retained_identities=collections.defaultdict(set)
+    if sport=='football':
+        for key,legs in groups.items():
+            mid,provider,book,source,t,phase,stage,source_id,basis=key
+            if (now-t).total_seconds()>3600 and set(legs)==required and all(len({q['price'] for q in qs})==1 for qs in legs.values()):
+                retained_identities[(mid,t,provider)].add(str(source_id))
     for key,legs in groups.items():
         if set(legs)!=required or any(len({q['price'] for q in qs})!=1 for qs in legs.values()):continue
         mid,provider,book,source,t,phase,stage,source_id,basis=key
+        if sport=='football' and (now-t).total_seconds()>3600 and len(retained_identities[(mid,t,provider)])!=1:continue
         if mid in best and best[mid][0]>= (t,provider,book,source):continue
         one={k:v[0] for k,v in legs.items()}
         info={'market':'match_winner','sides':[{'price':one[k]['price'],'bookmaker':one[k]['bookmaker']} for k in ('A','B')],'sameBookmaker':True,'provider':provider,'source':source,'checkedAt':t.isoformat(),'phase':phase or 'source_display','observationBasis':basis,'dailyArchiveBridge':True}
