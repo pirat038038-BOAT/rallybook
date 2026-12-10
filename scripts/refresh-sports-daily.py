@@ -289,14 +289,17 @@ def normalize(event,sport,label,checked,feed=None,league_meta=None):
  return volleyball_espn_feed_metadata(row,feed,league_meta or {}) if sport=='volleyball' else row
 
 def identity(name):return ''.join(c for c in unicodedata.normalize('NFKD',name).casefold() if c.isalnum() and not unicodedata.combining(c))
-def badminton_field_fill(target,source):
+def badminton_field_fill(target,source,now=None):
  # Called only after an unambiguous exact fixture association. Require
  # independent evidence for each newly recovered field, not a guessed value.
- if target.get('sourceConflicts') or source.get('sourceConflicts'):return
+ if any(r.get('sourceConflicts') or r.get('supplemental') for r in (target,source)):return
  if not all(isinstance(source.get(k),str) and source[k].strip() for k in ('provider','source','checkedAt')):return
+ now=now or dt.datetime.now(dt.timezone.utc)
  def valid_stamp(v):
-  try:return dt.datetime.fromisoformat(v.replace('Z','+00:00')).tzinfo is not None
-  except (ValueError,TypeError,AttributeError):return False
+  try:
+   t=dt.datetime.fromisoformat(v.replace('Z','+00:00'))
+   return t.utcoffset() is not None and t<=now
+  except (ValueError,TypeError,AttributeError,OverflowError):return False
  if not valid_stamp(source['checkedAt']):return
  evidence={k:source[k] for k in ('provider','source','checkedAt')}
  evidence['sourceMatchId']=source.get('id')
@@ -321,6 +324,13 @@ def badminton_field_fill(target,source):
  for field in ('country','round','gender','discipline'):
   if field in ('gender','discipline') and any(str(r.get('categoryBasis','')).startswith('conflicting_native_') for r in (target,source)):continue
   if not present(target.get(field)) and present(source.get(field)):
+   if field in ('gender','discipline'):
+    candidate=source[field].strip().casefold()
+    allowed=('men','women','mixed') if field=='gender' else ('singles','doubles')
+    if candidate not in allowed:continue
+    other='discipline' if field=='gender' else 'gender'
+    companion=target.get(other) or source.get(other)
+    if isinstance(companion,str) and {candidate,companion.strip().casefold()}=={'mixed','singles'}:continue
    proof=field_proof(field)
    if proof is None:continue
    target[field]=source[field].strip()
