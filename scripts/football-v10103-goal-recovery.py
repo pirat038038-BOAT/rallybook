@@ -9,6 +9,21 @@ A=R['A']; S=R['S']; B=R['P']['B']
 FIELDS=('goalsFor','goalsAgainst')
 CHECK_FIELDS=FIELDS+('goalDifference',)
 
+def stored_values(standing):
+    """Count only exact integer overall values, never inferred or contradictory."""
+    overall=A['obj'](A['obj'](standing.get('views')).get('overall'))
+    out={}
+    for field in CHECK_FIELDS:
+        direct=standing.get(field);nested=overall.get(field)
+        if direct is not None and nested is not None and (type(direct) is not type(nested) or direct!=nested):
+            continue
+        value=nested if nested is not None else direct
+        if type(value) is int and (field=='goalDifference' or value>=0):
+            out[field]=value
+    if all(f in out for f in CHECK_FIELDS) and out['goalDifference']!=out['goalsFor']-out['goalsAgainst']:
+        out.pop('goalDifference')
+    return out
+
 def build(rows,board,day,now,supplemental=()):
     # Build independent pairs even when rank and WDL are already complete.
     # Preserve collisions with any supplementary fixtures in the source matcher.
