@@ -215,6 +215,26 @@ class AuditTests(unittest.TestCase):
         a=audit({"matches":[r]}, {})["columns"]
         self.assertEqual(a["periodScores"]["missing"],1)
 
+    def test_russian_superliga_reviewed_scope(self):
+        from copy import deepcopy
+        from datetime import datetime,timezone
+        mod=runpy.run_path(str(Path(__file__).with_name("volleyball-all-column-recovery.py")))
+        now=datetime(2026,12,10,8,tzinfo=timezone.utc);day="2026-12-10"
+        source="https://scores24.live/en/volleyball/m-10-12-2026-alpha-beta"
+        ctx=dict(provider="Scores24",providerMatchId="123",leagueSlug="russia-superliga",leagueName="Superliga",tableKey="Scores24|volleyball|russia-superliga",sourceTeamIds=["101","102"],teamIds=["101","102"],source=source)
+        row=dict(id="scores24-volleyball-123",provider="Scores24",source=source,country="Russia",countryBasis="league",competition="Superliga",discipline="teams",date=day,status="scheduled",start="2026-12-10T16:00:00Z",time="23:00",checkedAt="2026-12-10T07:00:00Z",aId="101",bId="102",a="Zenit Kazan",b="Dinamo Moscow",gender="",sourceContexts=[ctx])
+        def doc(r):return dict(sport="volleyball",date=day,matches=[r])
+        sample=deepcopy(row)
+        self.assertEqual(mod["recover"](doc(sample),now),{"gender":1})
+        self.assertEqual(sample["gender"],"men")
+        self.assertEqual(sample["fieldEvidence"]["gender"]["basis"],"reviewed_exact_russian_mens_superliga_scope")
+        self.assertEqual(mod["recover"](doc(sample),now),{})
+        for patch in (dict(a="Zenit Kazan (Women)"),dict(competition="Superliga, women"),dict(countryBasis="venue"),dict(sourceContexts=[dict(ctx,leagueSlug="russia-superliga-women")]),dict(sourceContexts=[dict(ctx,teamIds=["102","101"])]),dict(sourceContexts=[dict(ctx,tableEligible=False)]),dict(sourceContexts=[ctx,ctx]),dict(aId="-3"),dict(sourceConflicts=["conflict"]),dict(checkedAt="2026-12-10T08:01:00Z"),dict(kickoffConfirmed=False),dict(status="postponed")):
+            r=dict(row,**patch);before=deepcopy(r)
+            self.assertEqual(mod["recover"](doc(r),now),{},patch)
+            self.assertEqual(r,before)
+        self.assertIsNone(mod["reviewed_russia_gender"](row,datetime(2027,1,1,tzinfo=timezone.utc)))
+
     def test_current_price_gap_reasons(self):
         from copy import deepcopy
         from datetime import datetime,timezone
