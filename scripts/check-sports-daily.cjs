@@ -391,6 +391,28 @@ assert.equal(S.rowCells({...dcRow,doubleChanceQuote:{...dcRow.doubleChanceQuote,
  assert(!S.columns('volleyball').includes('Asian Handicap'));
  console.log('PASS football totals, signed spread, freshness boundary, future and completed guards');
 }
+{
+ const now=Date.parse('2026-12-10T05:00:00Z'),stamp=new Date(now-3600000).toISOString();
+ const q={provider:'MoviOdds',bookmaker:'bet365',checkedAt:stamp,stage:'prematch',period:'match'};
+ const m={...dcRow,status:'scheduled',start:'2026-12-10T08:00:00Z',doubleChanceQuote:{...q,prices:{'1X':1.3,'12':1.4,'X2':1.6}},asianHandicapQuote:{...q,line:-.25,prices:{A:1.9,B:1.9}},goalsTotalQuote:{...q,line:2.5,prices:{Over:1.9,Under:1.9}}};
+ const field=(rows,name,at=now)=>S.dailyMissingColumns(rows,'football',at).find(f=>f.name===name);
+ for(const name of ['Double Chance','Asian Handicap','Over/Under (ประตู)']){
+  assert.equal(field([m],name).missing,0);
+  assert.equal(field([m],name+' ตรวจภายใน 1 ชม.').missing,0);
+  assert.equal(field([m],name+' ตรวจภายใน 1 ชม.',now+1).missing,1);
+  assert.equal(field([{...m,status:'live'}],name+' ตรวจภายใน 1 ชม.').missing,1);
+  assert.equal(field([{...m,sourceConflicts:true}],name).missing,1);
+  assert.equal(field([{...m,status:'cancelled'}],name),undefined);
+  assert.equal(field([{...m,status:'completed'}],name+' ตรวจภายใน 1 ชม.'),undefined);
+  assert(!S.dailyMissingColumns([m],'basketball',now).some(f=>f.name===name));
+ }
+ assert.equal(field([{...m,goalsTotalQuote:{...m.goalsTotalQuote,prices:{Over:1.9}}}],'Over/Under (ประตู)').missing,1);
+ const p=S.footballColumnPriorities([{name:'วันแข่งขัน',eligible:20,missing:1},{name:'เวลาแข่งขัน',eligible:20,missing:2},{name:'Double Chance',eligible:20,missing:8},{name:'Asian Handicap',eligible:20,missing:2}]);
+ assert.deepEqual(Array.from(p,x=>[x.name,x.target,x.shortfall]),[['Double Chance',90,6],['เวลาแข่งขัน',95,1],['วันแข่งขัน',100,1]].sort((a,b)=>b[2]-a[2]||({'Double Chance':8,'เวลาแข่งขัน':2,'วันแข่งขัน':1}[b[0]]-{'Double Chance':8,'เวลาแข่งขัน':2,'วันแข่งขัน':1}[a[0]])));
+ assert(!S.columns('football').some(h=>/Odd|Even/.test(h)));
+ assert(S.dailyMissingColumnsHtml([m],'football').includes('ลำดับเติมข้อมูลคอลัมน์เดิม'));
+ console.log('PASS football existing market coverage, current-stage freshness, target shortfalls and no new daily columns');
+}
 assert(S.simulatedFootball({competition:'Esoccer Battle - 8 mins play'}));
 assert(!S.simulatedFootball({competition:'FIFA Intercontinental Cup'}));
 const fbCoverage=S.footballCoverageHtml({coverageDate:'2026-12-05',generatedAt:'08:00Z',footballMapping:{eligible:4,states:{matched:1,supplemental:2,unmatched:1},catalogued:5,excludedSimulated:1,sourceCheckedAt:'<time>'},coverage:{football:{matches:10,marketCoverage:{doubleChance:{recordedFullMatchCount:4,freshFullMatchCount:2}}}}});
