@@ -1219,3 +1219,21 @@ assert v123['utr']['comparedProfiles']==2 and v123['utr']['profilesImproved']==2
 assert v123['noConfirmedLevel']['removedProfiles']==1
 assert 'grandSlam' not in v123
 print('TENNIS_PROFILE_LEVEL_RECOVERY_REGRESSION passed',flush=True)
+
+# V124: allocate the existing reserved slot by measured physical-field gap rate.
+v124_candidates={f'https://www.tennisexplorer.com/player/v124-{i}/':({'name':f'V124 {i}','rank':i+1},'men') for i in range(20)}
+v124_urls=list(v124_candidates)
+v124_verified={u:{} for u in v124_urls}
+v124_gaps={u:['birthDate','country','hand'] for u in v124_urls}
+v124_gaps[v124_urls[18]]=['heightCm']
+v124_gaps[v124_urls[19]]=['heightCm','weightKg']
+v124_levels={v124_urls[0]:{'itfWomen'},v124_urls[18]:{'itfWomen'},v124_urls[19]:{'utr'}}
+v124_stats=E['level_physical_gaps'](v124_candidates,v124_gaps,v124_levels)
+assert v124_stats['itfWomen']=={'profiles':2,'missingPhysicalFields':1,'physicalCoveragePct':75.0}
+assert v124_stats['utr']['physicalCoveragePct']==0.0
+assert v124_stats['itfMen']['physicalCoveragePct'] is None
+v124_jobs=E['select_jobs'](v124_candidates,v124_verified,{},{},10**9,gaps=v124_gaps,levels=v124_levels)
+assert v124_jobs[0][0]==v124_urls[19] and len(v124_jobs)==8 and len({j[0] for j in v124_jobs})==8
+v124_cooling=E['select_jobs'](v124_candidates,v124_verified,{v124_urls[19]:10**9-100},{},10**9,gaps=v124_gaps,levels=v124_levels)
+assert v124_cooling[0][0]==v124_urls[18] and v124_urls[19] not in {j[0] for j in v124_cooling}
+print('TENNIS_LOW_COVERAGE_PRIORITY_REGRESSION passed',flush=True)

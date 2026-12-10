@@ -1228,6 +1228,16 @@ def recovery_queue_report(jobs,gaps,verified,attempts):
             if kind not in verified.get(url,{}):counts['missingFields'][kind+'Rank']+=1
     return counts
 
+def level_physical_gaps(candidates,gaps,levels):
+    """Count missing physical cells against each group's own roster denominator."""
+    report={}
+    for group in ('itfWomen','itfMen','utr'):
+        members=[u for u in candidates if group in levels.get(u,())]
+        missing=sum(len({'heightCm','weightKg'}&set(gaps.get(u,()))) for u in members)
+        cells=2*len(members)
+        report[group]={'profiles':len(members),'missingPhysicalFields':missing,'physicalCoveragePct':round(100*(cells-missing)/cells,2) if cells else None}
+    return report
+
 def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,gaps=None,levels=None):
     """Prefer first attempts, then retry due gaps; balance new male/female/archive queues."""
     groups={}
@@ -1277,6 +1287,11 @@ def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,g
         target_groups=('itfWomen','itfMen','utr')
         rotation=len(attempts)%len(target_groups)
         target_groups=target_groups[rotation:]+target_groups[:rotation]
+        # Prefer the lowest measured physical-field coverage; rotation breaks ties.
+        # Small groups cannot monopolize the slot: every third rotation retains the original order.
+        if len(attempts)%3!=2:
+            group_stats=level_physical_gaps(candidates,gaps,levels)
+            target_groups=tuple(sorted(target_groups,key=lambda k:group_stats[k]['physicalCoveragePct'] if group_stats[k]['physicalCoveragePct'] is not None else 101))
         for group in target_groups:
             eligible=[j for q in queues.values() for j in q if group in levels.get(j[0],set()) and {'heightCm','weightKg'}&set(gaps.get(j[0],[]))]
             if not eligible:continue
@@ -1334,6 +1349,7 @@ def main():
     jobs=select_jobs(candidates,verified,attempts,outcomes,now,pending=pending,gaps=gaps,levels=queue_levels)
     data['profileRecoveryQueue']=recovery_queue_report([] if paused else jobs,gaps,verified,attempts)
     data['profileRecoveryQueue']['selectedByObservedLevel']={k:sum(k in queue_levels.get(u,set()) for u,_,_ in ([] if paused else jobs)) for k in ('itfWomen','itfMen','utr')}
+    data['profileRecoveryQueue']['physicalGapByObservedLevel']=level_physical_gaps(candidates,gaps,queue_levels) if queue_level_audit['indexAvailable'] and queue_level_audit['shardsRead'] else {}
     data['profileRecoveryQueue']['levelScope']='explicit retained completed-event levels; overlapping groups; selected jobs, not completed requests'
     data['profileRecoveryQueue']['sourcePaused']=paused
     data['profileRecoveryQueue']['plannedAt']=dt.datetime.now(dt.timezone.utc).isoformat()
