@@ -1,3 +1,4 @@
+import {IDENTITY_BACKUP_CRON,runScheduledIdentityBackup,loadIdentityBackup} from './identity-backup.mjs';
 import {handleIdentityRequest} from './identity.mjs';
 import {runBackupWithFailureNotice} from './backup-alert.mjs';
 import {runAuditedBackup,readBackupRuns,listResearchBackups,loadResearchBackup,reviewBackupCoverage,previewBackupRetention,auditBackupIntegrity,INTEGRITY_CRON,runScheduledIntegrityAudit,readIntegrityRuns} from './backup.mjs';
@@ -59,14 +60,25 @@ async function readBoundedBody(req){
 const reply=(status,data,extra={})=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...extra}});
 async function handleResearchRequest(req,env,readBody=readBoundedBody){
  const path=new URL(req.url).pathname;
+ const identityBackupMatch=path.match(/^\/api\/research\/identity-backups\/(football|tennis|basketball|volleyball|badminton)\/(\d{4}-\d{2}-\d{2})\/([1-9]\d{0,14})$/);
  const identityMatch=path.match(/^\/api\/research\/identity-mapping\/(football|tennis|basketball|volleyball|badminton)(?:\/(history)(?:\/([1-9]\d{0,14}))?)?$/);
  const historyPath=path==='/api/research/workspace/history',historyMatch=path.match(/^\/api\/research\/workspace\/history\/([1-9]\d{0,14})$/);
  const backupMatch=path.match(/^\/api\/research\/backups\/(\d{4}-\d{2}-\d{2})(?:\/([1-9]\d{0,14}))?$/);
  const backupReview=path==='/api/research/backups/review',backupRuns=path==='/api/research/backups/runs',backupRetention=path==='/api/research/backups/retention',backupIntegrity=path==='/api/research/backups/integrity',integrityRuns=path==='/api/research/backups/integrity-runs';
- if(path!=='/api/research/workspace'&&!identityMatch&&!historyPath&&!historyMatch&&!backupMatch&&!backupReview&&!backupRuns&&!backupRetention&&!backupIntegrity&&!integrityRuns)return reply(404,{error:'NOT_FOUND'});
+ if(path!=='/api/research/workspace'&&!identityMatch&&!identityBackupMatch&&!historyPath&&!historyMatch&&!backupMatch&&!backupReview&&!backupRuns&&!backupRetention&&!backupIntegrity&&!integrityRuns)return reply(404,{error:'NOT_FOUND'});
  if(env.RESEARCH_API_ENABLED!=='1')return reply(404,{error:'NOT_FOUND'});
  if(new URL(req.url).protocol!=='https:')return reply(403,{error:'HTTPS_REQUIRED'});
  if(!authorized(req.headers.get('Authorization'),env.RESEARCH_API_TOKEN))return reply(401,{error:'UNAUTHORIZED'},{'WWW-Authenticate':'Bearer'});
+ if(identityBackupMatch){
+  if(env.RESEARCH_IDENTITY_ENABLED!=='1'||env.RESEARCH_IDENTITY_BACKUP_ENABLED!=='1')return reply(404,{error:'NOT_FOUND'});
+  if(req.method!=='GET')return reply(405,{error:'METHOD_NOT_ALLOWED'},{Allow:'GET'});
+  if(!validDate(identityBackupMatch[2]))return reply(400,{error:'INVALID_BACKUP_DATE'});
+  if(!env.RESEARCH_IDENTITY_BACKUP_BUCKET)return reply(503,{error:'BACKUP_STORAGE_UNAVAILABLE'});
+  try{
+   const data=await loadIdentityBackup(env.RESEARCH_IDENTITY_BACKUP_BUCKET,identityBackupMatch[1],identityBackupMatch[2],Number(identityBackupMatch[3]));
+   return data?reply(200,data):reply(404,{error:'BACKUP_NOT_FOUND'});
+  }catch{return reply(503,{error:'BACKUP_UNAVAILABLE_OR_INVALID'})}
+ }
  if(identityMatch)return handleIdentityRequest(req,env,identityMatch[1],{reply,readBody,expectedRevision},identityMatch[2]?(identityMatch[3]??'list'):null);
  if(integrityRuns){
   if(env.RESEARCH_BACKUP_ENABLED!=='1'||env.RESEARCH_INTEGRITY_AUDIT_ENABLED!=='1')return reply(404,{error:'NOT_FOUND'});
@@ -149,5 +161,5 @@ function serveResearchConsole(req,env){
  'X-Frame-Options':'DENY','Permissions-Policy':'camera=(), microphone=(), geolocation=()'
  }});
 }
-export default {fetch(request,env){return serveResearchConsole(request,env)||handleResearchRequest(request,env)},async scheduled(event,env){if(event.cron===INTEGRITY_CRON){await runScheduledIntegrityAudit(event,env,normalizePayload);return}await runBackupWithFailureNotice(event,env,normalizePayload,{run:runAuditedBackup})}};
+export default {fetch(request,env){return serveResearchConsole(request,env)||handleResearchRequest(request,env)},async scheduled(event,env){if(event.cron===IDENTITY_BACKUP_CRON){const result=await runScheduledIdentityBackup(event,env);if(result.status==='FAILED')throw Error('IDENTITY_BACKUP_FAILED');return}if(event.cron===INTEGRITY_CRON){await runScheduledIntegrityAudit(event,env,normalizePayload);return}await runBackupWithFailureNotice(event,env,normalizePayload,{run:runAuditedBackup})}};
 
