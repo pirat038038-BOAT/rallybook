@@ -45,6 +45,17 @@ def parse_identity(body,player,tour,url):
     if player.get('birthDate') and player['birthDate']!=dob:raise ValueError('Birth date mismatch')
     return {'provider':'TennisExplorer','source':url,'name':player['name'],'birthDate':dob,'tour':tour},line
 
+def profile_country(line,codes):
+    """Use only a single explicit Country label in the verified profile block."""
+    if len(re.findall(r'\bCountry\s*:',line,re.I))!=1:return None
+    found=re.search(r'\bCountry\s*:\s*(.*?)\s*(?=Height\s*/\s*Weight\s*:|Age\s*:|Current\s*/\s*Highest\s+rank\s*-|Sex\s*:|Plays\s*:|$)',line,re.I)
+    if not found:return None
+    raw=found[1].strip()
+    if not raw or not re.fullmatch(r"[A-Za-zÀ-ÖØ-öø-ÿ .’'-]+",raw):return None
+    key=re.sub(r'[^a-z]','',''.join(ch for ch in unicodedata.normalize('NFKD',raw.casefold()) if not unicodedata.combining(ch)))
+    code=codes.get(key)
+    return code if isinstance(code,str) and re.fullmatch(r'[A-Z]{2}',code) else None
+
 def profile_fields(line):
     """Explicit physical values only; never infer from rankings or names."""
     out={}
@@ -70,6 +81,10 @@ def parse(body,player,tour,url,allow_empty=False):
         records[kind]={'rank':rank,'date':None,'dateBasis':'not provided by TennisExplorer profile'}
     if not records and not allow_empty:raise ValueError('No explicit career high')
     physical=profile_fields(line)
+    try:codes=json.loads((ROOT/'scripts/data/country-codes.json').read_text())
+    except (OSError,ValueError):codes={}
+    country=profile_country(line,codes if isinstance(codes,dict) else {})
+    if country:physical['country']=country
     result={**identity,'records':records,'physical':physical}
     # Distinguish omission/explicit blank from a present but unparseable or ambiguous field.
     if allow_empty:
@@ -80,6 +95,7 @@ def parse(body,player,tour,url,allow_empty=False):
             if re.search(r'Height\s*/\s*Weight:\s*-\s*/',line,re.I):absent.append('heightCm')
             if re.search(r'Height\s*/\s*Weight:\s*(?:\d{2,3}\s*cm|-)\s*/\s*-(?=\s|$)',line,re.I):absent.append('weightKg')
         if not re.search(r'\bPlays\s*:',line,re.I) or (len(re.findall(r'\bPlays\s*:',line,re.I))==1 and re.search(r'\bPlays:\s*-(?=\s|$)',line,re.I)):absent.append('hand')
+        if not re.search(r'\bCountry\s*:',line,re.I) or (len(re.findall(r'\bCountry\s*:',line,re.I))==1 and re.search(r'\bCountry:\s*-(?=\s|$)',line,re.I)):absent.append('country')
         result['_absentPhysical']=absent
     return result
 
@@ -134,13 +150,13 @@ def retain_partial_physical(record,previous_identity,previous_rank,player,tour,u
     if not isinstance(physical,dict):return retained
     prior=[r for r in (previous_identity,previous_rank) if verified_profile_identity(r,player,tour,url) and r.get('birthDate')==record['birthDate'] and r.get('tour')==record['tour']]
     for k in record.pop('_absentPhysical',[]):
-        if k in physical or k not in ('heightCm','weightKg','hand'):continue
+        if k in physical or k not in ('heightCm','weightKg','hand','country'):continue
         values=set()
         for r in prior:
             fields=r.get('physical',{})
             if not isinstance(fields,dict):continue
             v=fields.get(k)
-            valid=v in ('left','right') if k=='hand' else type(v) in (int,float) and (100<=v<=250 if k=='heightCm' else 25<=v<=200)
+            valid=v in ('left','right') if k=='hand' else isinstance(v,str) and bool(re.fullmatch(r'[A-Z]{2}',v)) if k=='country' else type(v) in (int,float) and (100<=v<=250 if k=='heightCm' else 25<=v<=200)
             if valid:values.add(v)
         if len(values)==1:
             physical[k]=next(iter(values));retained+=1
