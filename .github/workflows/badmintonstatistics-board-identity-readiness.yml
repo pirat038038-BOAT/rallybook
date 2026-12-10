@@ -116,10 +116,18 @@ jobs:
           assert secondary['reviewedRows']==h['outcomes'].get('no_exact_historical_pair',0)
           assert sum(secondary['outcomes'].values())==secondary['reviewedRows']
           assert secondary['candidateRows']==secondary['outcomes'].get('both_sides_agree_review_candidate',0)
+          assert set(secondary['candidateCategories'])<={'MS','WS','MD','WD','XD'}
+          assert sum(secondary['candidateCategories'].values())==secondary['candidateRows']
+          assert 'privateQueueWritten' not in h
           assert not secondary['automaticCategoryAssignment'] and not secondary['includedInExactPairCandidateRows']
           assert sum(sum(p['outcomes'].values()) for p in secondary['providers'])==secondary['reviewedRows']
           lines += ['', '### Separate same-edition side history review', '', 'Additional review-only candidates: '+str(secondary['candidateRows'])]
           lines += [f"- {k}: {n}" for k,n in sorted(secondary['outcomes'].items())]
+          lines += ['', '| Proposed category (review only) | Rows |','|---|---:|']
+          lines += [f"| {k} | {n} |" for k,n in sorted(secondary['candidateCategories'].items())]
+          known=r['fixtureRows']-h['unknownCategoryRows']
+          projected=known+secondary['candidateRows']
+          lines += ['', f'If all secondary candidates are independently confirmed: {projected}/{r["fixtureRows"]} known (projection only; no board writes).']
           daily=json.load(open('daily-column-report.json',encoding='utf-8'))
           assert daily['status']=='observed_board' and daily['requestsAttempted']==0
           assert daily['date']==r['date'] and daily['rows']==r['fixtureRows']

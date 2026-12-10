@@ -3,6 +3,9 @@ import argparse
 import collections
 import datetime as dt
 import json
+import hashlib
+import os
+import tempfile
 import pathlib
 import runpy
 
@@ -12,7 +15,7 @@ Q=I['Q']
 BKK=I['BKK']
 CATS={'MS','WS','MD','WD','XD'}
 
-def review(board,history,day,now=None):
+def review(board,history,day,now=None,*,collect=None):
     now=now or dt.datetime.now(BKK)
     initial=I['audit'](board,day,now)
     def label(v):
@@ -25,6 +28,8 @@ def review(board,history,day,now=None):
     index=collections.defaultdict(lambda:collections.defaultdict(set))
     scopes=set()
     side_index=collections.defaultdict(lambda:collections.defaultdict(set))
+    evidence_rows={}
+    candidate_categories=collections.Counter()
     for old in history:
         date=dt.date.fromisoformat(old['date'])
         if date>=day or (day-date).days>7 or date in scopes:raise ValueError('invalid_history_scope')
@@ -39,11 +44,14 @@ def review(board,history,day,now=None):
                 start=dt.datetime.fromisoformat(r['start'].replace('Z','+00:00'))
                 if t.utcoffset() is None or start.utcoffset() is None or t>now or start.astimezone(BKK).date()!=date:continue
             except (ValueError,TypeError,KeyError,AttributeError):continue
-            index[key][cat].add(r['id'])
+            evidence_id=(date.isoformat(),r['id'])
+            evidence_rows[evidence_id]=dict(date=date.isoformat(),fixtureId=r['id'],source=r['source'],
+                checkedAt=t.isoformat(),category=cat,aId=r['aId'],bId=r['bId'],a=r['a'],b=r['b'])
+            index[key][cat].add(evidence_id)
             # Different opponents are allowed only in this secondary review.
             # Preserve the exact provider, tournament edition, ID and label.
             for ident,name in key[2]:
-                side_index[(key[0],key[1],ident,name)][cat].add(r['id'])
+                side_index[(key[0],key[1],ident,name)][cat].add(evidence_id)
     reasons=collections.Counter()
     groups=collections.defaultdict(collections.Counter)
     secondary=collections.Counter()
@@ -68,7 +76,20 @@ def review(board,history,day,now=None):
                         outcome='current_category_conflict'
                     elif not (evidence[0][cat]-evidence[1][cat] and evidence[1][cat]-evidence[0][cat]):
                         outcome='independent_prior_fixtures_unconfirmed'
-                    else:outcome='both_sides_agree_review_candidate'
+                    else:
+                        outcome='both_sides_agree_review_candidate'
+                        candidate_categories[cat]+=1
+                        if collect is not None:
+                            support=[]
+                            for (ident,name),e in zip(key[2],evidence):
+                                support.append(dict(sideId=ident,normalizedName=name,
+                                    observations=[evidence_rows[x] for x in sorted(e[cat])]))
+                            collect.append(dict(fixtureId=r['id'],date=day.isoformat(),provider=r['provider'],
+                                competition=r['competition'],source=r['source'],start=r.get('start'),
+                                aId=r['aId'],bId=r['bId'],a=r['a'],b=r['b'],
+                                currentGender=r.get('gender'),currentDiscipline=r.get('discipline'),
+                                suggestedCategory=cat,suggestedGender=g,suggestedDiscipline=d,
+                                evidence=support,approved=False,requiresIndependentReview=True))
                 secondary[outcome]+=1
                 secondary_providers[key[0]][outcome]+=1
             elif len(possible)>1:reason='historical_category_conflict'
@@ -88,10 +109,26 @@ def review(board,history,day,now=None):
         candidateRows=reasons['consistent_history_review_candidate'],
         secondarySideHistory=dict(reviewedRows=sum(secondary.values()),outcomes=dict(secondary),
             providers=[dict(provider=p,outcomes=dict(v)) for p,v in sorted(secondary_providers.items())],
-            candidateRows=secondary['both_sides_agree_review_candidate'],
+            candidateRows=secondary['both_sides_agree_review_candidate'],candidateCategories=dict(sorted(candidate_categories.items())),
             includedInExactPairCandidateRows=False,automaticCategoryAssignment=False),
         automaticCategoryAssignment=False,
         actualCoverageIncrease=None,sourceWrites=0,requestsAttempted=0,publicationEnabled=False)
+
+def private_queue(path,board,report,candidates):
+    path=pathlib.Path(path).expanduser().resolve()
+    if path==ROOT or ROOT in path.parents:raise ValueError('private_output_must_be_outside_repository')
+    if len(candidates)!=report['secondarySideHistory']['candidateRows']:raise ValueError('candidate_count_mismatch')
+    digest=hashlib.sha256(json.dumps(board,sort_keys=True,separators=(',',':'),ensure_ascii=False).encode('utf-8')).hexdigest()
+    payload=dict(profile='badminton-category-history-unapproved-review-v1',date=report['date'],
+        boardAttemptedAt=report['boardAttemptedAt'],boardSha256=digest,
+        approved=False,requiresIndependentReview=True,automaticCategoryAssignment=False,
+        publicationEnabled=False,candidates=candidates)
+    fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+    try:
+        with os.fdopen(fd,'w',encoding='utf-8') as f:json.dump(payload,f,sort_keys=True,ensure_ascii=False)
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
 
 def self_test():
     now=dt.datetime(2026,12,9,13,tzinfo=BKK)
@@ -124,12 +161,34 @@ def self_test():
     assert review(dict(board,matches=[dict(row,discipline='doubles')]),[two],day,now)['secondarySideHistory']['outcomes']=={'current_category_conflict':1}
     assert review(dict(board,matches=[dict(row,a='Changed Name')]),[two],day,now)['secondarySideHistory']['candidateRows']==0
     assert review(board,[history],day,now)['secondarySideHistory']['reviewedRows']==0
+    records=[]
+    v=review(board,[two],day,now,collect=records)
+    assert v['secondarySideHistory']['candidateCategories']=={'WS':1}
+    assert len(records)==1 and records[0]['suggestedCategory']=='WS' and records[0]['approved'] is False
+    assert {p['observations'][0]['fixtureId'] for p in records[0]['evidence']}=={'left','right'}
+    assert 'Test A' not in json.dumps(v)
+    with tempfile.TemporaryDirectory() as td:
+        output=pathlib.Path(td)/'review.json'
+        private_queue(output,board,v,records)
+        original=output.read_bytes()
+        assert json.loads(original)['candidates']==records
+        assert len(json.loads(original)['boardSha256'])==64
+        try:private_queue(output,board,v,records)
+        except FileExistsError:pass
+        else:raise AssertionError('existing output overwritten')
+        assert output.read_bytes()==original
+    try:private_queue(ROOT/'invalid.json',board,v,records)
+    except ValueError:pass
+    else:raise AssertionError('repo output permitted')
     print('PASS: exact provider-side pair and edition history, conflicts, no category assignment')
 
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('--date',type=dt.date.fromisoformat,default=dt.datetime.now(BKK).date())
+    p.add_argument('--output-review',help='New private candidate JSON outside the repository')
+    p.add_argument('--authorized-private-use',action='store_true')
     a=p.parse_args()
+    if bool(a.output_review)!=a.authorized_private_use:p.error('private output requires explicit authorization')
     base=ROOT/'dist/sports-daily/badminton'
     try:
         board=Q['read'](base/(a.date.isoformat()+'.json.gz'))
@@ -137,7 +196,12 @@ def main():
         for offset in range(1,8):
             path=base/((a.date-dt.timedelta(days=offset)).isoformat()+'.json.gz')
             if path.exists():history.append(Q['read'](path))
-        print(json.dumps(review(board,history,a.date),sort_keys=True))
+        candidates=[]
+        report=review(board,history,a.date,collect=candidates if a.output_review else None)
+        if a.output_review:
+            private_queue(a.output_review,board,report,candidates)
+            report['privateQueueWritten']=True
+        print(json.dumps(report,sort_keys=True))
         return 0
     except (OSError,ValueError,TypeError,KeyError,OverflowError):
         print(json.dumps(dict(status='stored_history_review_unavailable',date=a.date.isoformat(),requestsAttempted=0)))
