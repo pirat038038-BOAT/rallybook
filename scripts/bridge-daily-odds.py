@@ -72,7 +72,19 @@ def native_football_leg(row,q,now):
         and q.get('stage')=='prematch' and q.get('observationBasis')=='market_polled_at' and R['quote_stage'](q)=='prematch'
         and not R['historical'](q) and not R['conflicting_phase'](q) and not q.get('conflict') and not q.get('sourceConflicts'))
 
-def football_market_quotes(rows, records, now, audit=None):
+def active_double_chance_leg(row,q,now):
+    """Strict current-stage evidence; retain up to 24h only before kickoff."""
+    if row.get('supplemental') or row.get('kickoffConfirmed') is False or row.get('sourceConflicts') or q.get('identityVerified') is not True or q.get('conflict') or q.get('sourceConflicts'):return False
+    kick=R['instant'](row.get('start'));stamp=R['instant'](q.get('checkedAt'))
+    if not kick or not stamp or stamp>now or not R['observation_is_current'](q):return False
+    if row.get('status')=='scheduled':
+        return kick>now and stamp<kick and now-stamp<=dt.timedelta(hours=24) and q.get('stage')=='prematch' and q.get('period')=='match' and R['quote_stage'](q)=='prematch'
+    if row.get('status')=='live':
+        return dt.timedelta(0)<=now-kick<=dt.timedelta(hours=4) and kick<=stamp and now-stamp<=dt.timedelta(hours=1) and q.get('period')=='match-inplay' and R['quote_stage'](q)=='inplay'
+    return False
+
+
+def football_market_quotes(rows, records, now, audit=None, strict_active_double_chance=False):
     """Project one complete observed line per market. The archive retains every line."""
     counts = collections.Counter(row.get('id') for row in rows)
     fixtures = {r['id']: r for r in rows if r.get('id') and counts[r['id']] == 1 and not r.get('sourceConflicts') and not PENDING_ESPN(r)}
@@ -95,6 +107,8 @@ def football_market_quotes(rows, records, now, audit=None):
         row = fixtures.get(q.get('matchId'))
         if not row or not row.get('a') or not row.get('b') or row['a'] == row['b'] or (q.get('a'), q.get('b')) != (row['a'], row['b']):
             reject('fixture_identity');continue
+        if strict_active_double_chance and market=='doubleChance' and row.get('status') in ('scheduled','live') and not active_double_chance_leg(row,q,now):
+            continue
         _, selections = FOOTBALL_MARKETS[market]
         choice, period, line = q.get('selection'), q.get('period'), q.get('line')
         if choice not in selections or period not in ('match', 'match-inplay'):
@@ -125,7 +139,13 @@ def football_market_quotes(rows, records, now, audit=None):
     # evenly priced complete line. Conflicting IDs or stages at that observation
     # cannot be resolved by selecting a more attractive line.
     latest = {}
+    active_ids={r['id'] for r in fixtures.values() if r.get('status') in ('scheduled','live')} if strict_active_double_chance else set()
+    dc_identities=collections.defaultdict(set)
+    for mid,market,stamp,book,provider,sid,period,stage,line in groups:
+        if market=='doubleChance' and mid in active_ids:
+            dc_identities[(mid,stamp,book,provider)].add((sid,period,stage))
     for (mid, market, stamp, book, provider, sid, period, stage, line), legs in groups.items():
+        if market=='doubleChance' and mid in active_ids and len(dc_identities[(mid,stamp,book,provider)])!=1:continue
         _, selections = FOOTBALL_MARKETS[market]
         if set(legs) != set(selections) or any(len(v) != 1 for v in legs.values()):
             if audit is not None and market=='handicap':audit['incompleteOrConflictingSets'] += 1
@@ -202,7 +222,7 @@ def bridge(doc,archive,sport,day,now):
     if not isinstance(archive,dict) or archive.get('sport')!=sport or archive.get('date')!=day or not isinstance(archive.get('records'),list):return result
     result['archiveAvailable']=True
     if sport=='football':
-        changes=football_market_quotes([r for r in rows if r.get('date')==day],archive['records'],now)
+        changes=football_market_quotes([r for r in rows if r.get('date')==day],archive['records'],now,strict_active_double_chance=True)
         result['doubleChanceChanged']=changes.get('doubleChance',0)
         result['footballMarketChanges']=changes
         result['footballMarketCoverage']={}
