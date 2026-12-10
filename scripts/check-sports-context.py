@@ -90,8 +90,12 @@ print('PASS basketball explicit same-scope played/W/L complement recovery with z
 base={'id':'one','date':'2026-11-16','time':'12:00','start':'2026-11-16T05:00Z','competition':'NBA','a':'Alpha','b':'Beta','aId':'1','bId':'2','provider':'ESPN','source':source,'checkedAt':stamp,'status':'completed','score':['100','90'],'winner':1,'gender':'men'}
 other={**base,'id':'two','provider':'Scores24','source':'https://scores24.live/','a':'Beta','b':'Alpha','score':['90','100'],'winner':2,'sourceContexts':[{'tableKey':'t','teamIds':['b','a']}],'priceQuotes':[{**q,'sides':[{'price':3,'bookmaker':'Two'},{'price':1.5,'bookmaker':'One'}]}],'standings':[{'rank':8},{'rank':2}]}
 merged=M['deduplicate']([base,other])[0];assert merged['prices']==[1.5,3] and merged['sourceContexts'][0]['teamIds']==['a','b'] and merged['standings'][0]['rank']==2
-state={'tables':{'t':{'sport':'basketball','leagueName':"Women's NCAA Basketball",'gender':'women','provider':'ESPN','rows':[{**r,'teamId':'sam','name':'Samford','aliases':['Samford'],'gender':'women','rank':8},{**r,'teamId':'pur','name':'Purdue','aliases':['Purdue'],'gender':'women','rank':5}]}}}
-sample={**base,'id':'alias','a':'Samford Women','b':'Purdue Women','gender':'women','competition':'National Collegiate Athletic Association Women'}
+# Synthetic women's NCAA alias fixture must carry the corresponding
+# season and source envelope, not reuse the men's NBA source or native IDs.
+ncaa_source='https://site.api.espn.com/apis/v2/sports/basketball/womens-college-basketball/standings?season=2027&groups=50&limit=1000'
+ncaa_record={**r,'source':ncaa_source,'seasonYear':2027,'season':'2026-27','gender':'women','league':"Women's NCAA Basketball"}
+state={'tables':{'t':{'sport':'basketball','leagueName':"Women's NCAA Basketball",'gender':'women','provider':'ESPN','source':ncaa_source,'rows':[{**ncaa_record,'teamId':'101','name':'Samford','aliases':['Samford'],'rank':8},{**ncaa_record,'teamId':'102','name':'Purdue','aliases':['Purdue'],'rank':5}]}}}
+sample={**base,'id':'alias','provider':'Betapilive','a':'Samford Women','b':'Purdue Women','gender':'women','competition':'National Collegiate Athletic Association Women'}
 a=C['apply'](copy.deepcopy(sample),copy.deepcopy(state),'basketball');assert [r['rank']for r in a['standings']]==[8,5]
 assert C['apply'](copy.deepcopy(sample),copy.deepcopy(state),'football')['standings']==[None,None]
 assert C['apply']({**copy.deepcopy(sample),'gender':'men'},copy.deepcopy(state),'basketball')['standings']==[None,None]
