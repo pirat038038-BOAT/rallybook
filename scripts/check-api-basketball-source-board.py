@@ -919,11 +919,12 @@ class SourceBoard(unittest.TestCase):
    report={'sports':{'basketball':{'mode':'approved_supplement','attemptedAt':now.isoformat(),'status':'failed','sourceBoard':{'recoveryVerification':{'status':'canonical_readback_failed'}}}}}
    B['M']['save'](root/'data'/'api-sports-extra-probe-report.json',report)
    first=monitor(root,now,False)
-   expected={'recovered_field_integrity_review|'+DAY,'collector_failed|collector','canonical_readback_failed|collector:sourceBoard'}
+   expected={'recovered_field_integrity_review|'+DAY,'completed_result_coverage_below_95pct|'+DAY,'collector_failed|collector','canonical_readback_failed|collector:sourceBoard'}
    self.assertEqual(set(first['newAlertKeys']),expected)
    self.assertEqual(set(first['activeAlerts']),expected)
    public=B['M']['read'](d/'basketball-api'/'recovery-health.json.gz',{})
-   self.assertEqual(public['activeAlertCount'],3)
+   self.assertEqual(public['activeAlertCount'],4)
+   self.assertEqual(first['days'][DAY]['resultCompleteness']['completePct'],0)
    self.assertEqual(public['days'][-1]['reviewFields'],1)
    self.assertEqual(set(public),{'schema','sport','checkedAt','lastStoredSourceObservationAt','activeAlertCount','newAlertCount','days','scope','collectorEfficiency'})
    self.assertNotIn('canonicalId',str(public))
@@ -934,7 +935,7 @@ class SourceBoard(unittest.TestCase):
    # A private probe never produces a provider failure warning.
    report['sports']['basketball']['mode']='private_probe'
    B['M']['save'](root/'data'/'api-sports-extra-probe-report.json',report)
-   self.assertEqual(set(monitor(root,now,False)['activeAlerts']),{'recovered_field_integrity_review|'+DAY})
+   self.assertEqual(set(monitor(root,now,False)['activeAlerts']),{'recovered_field_integrity_review|'+DAY,'completed_result_coverage_below_95pct|'+DAY})
    # Malformed state is retained for inspection.
    state=root/'data'/'basketball-recovery-health.json';state.write_text('{bad')
    out=monitor(root,now,False)
