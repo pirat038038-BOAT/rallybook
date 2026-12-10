@@ -803,7 +803,7 @@ level_memberships={}
 for i in range(18):
  u=f'https://www.tennisexplorer.com/player/level-priority-{i}/'
  level_candidates[u]=({'name':f'Level Priority {i}','rank':i+1},'men')
- level_gaps[u]=['country']
+ level_gaps[u]=['country','birthDate','hand']
 target='https://www.tennisexplorer.com/player/level-priority-17/'
 level_gaps[target]=['heightCm','weightKg']
 level_memberships[target]={'itfMen','detail_itf_m15','utr'}
