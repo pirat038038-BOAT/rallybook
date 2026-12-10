@@ -20,13 +20,14 @@ export function describeBudgetDelivery(row,now){
  else eligibility='ELIGIBLE_IF_APPLICABLE';
  return {period,periodKey,operation,severity,budget,threshold,status:row.status,attempts:row.attempts,maxAttempts:3,eligibility,updatedAt:new Date(row.updated_at).toISOString(),leaseUntil:row.lease_until?new Date(row.lease_until).toISOString():null,nextAttemptAt:row.next_attempt_at?new Date(row.next_attempt_at).toISOString():null};
 }
-export async function readBudgetDeliveryMonitor(db,limit=100,now=Date.now()){
- if(!db||![30,100,500].includes(limit)||!time(now))throw Error('INVALID_BUDGET_DELIVERY_SCOPE');
+export async function readBudgetDeliveryMonitor(db,limit=100,now=null){
+ if(!db||![30,100,500].includes(limit)||(now!==null&&!time(now)))throw Error('INVALID_BUDGET_DELIVERY_SCOPE');
  const q=await db.prepare('SELECT event_key,status,attempts,lease_until,next_attempt_at,updated_at FROM research_budget_delivery_state ORDER BY updated_at DESC,event_key ASC LIMIT ?').bind(limit+1).all();
  if(!Array.isArray(q?.results)||q.results.length>limit+1)throw Error('BUDGET_DELIVERY_REPORT_INVALID');
+ const asOf=now??Date.now();
  const seen=new Set(),rows=q.results.slice(0,limit).map(r=>{
   if(seen.has(r?.event_key))throw Error('BUDGET_DELIVERY_REPORT_INVALID');seen.add(r?.event_key);
-  return describeBudgetDelivery(r,now);
+  return describeBudgetDelivery(r,asOf);
  });
- return {schema:'rallybook-budget-delivery-monitor-v1',mode:'READ_ONLY_LATEST_STATES',asOf:new Date(now).toISOString(),limit,truncated:q.results.length>limit,rows};
+ return {schema:'rallybook-budget-delivery-monitor-v1',mode:'READ_ONLY_LATEST_STATES',asOf:new Date(asOf).toISOString(),limit,truncated:q.results.length>limit,rows};
 }
