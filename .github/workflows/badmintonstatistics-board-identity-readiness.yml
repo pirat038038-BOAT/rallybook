@@ -23,6 +23,7 @@ on:
       - 'scripts/badminton-coverage-target-plan.py'
       - 'scripts/badminton-unified-private-inventory.py'
       - 'scripts/badminton-private-ranking-refresh-runner.py'
+      - 'scripts/badminton-private-profile-inventory.py'
       - 'scripts/refresh-sports-daily.py'
       - 'scripts/badminton-category-transition.py'
       - 'scripts/badminton-daily-column-check.py'
@@ -168,6 +169,8 @@ jobs:
           python3 scripts/badminton-unified-private-inventory.py --date "$AUDIT_DATE" | tee unified-private-inventory.json
       - name: Test guarded private ranking refresh runner
         run: python3 scripts/badminton-private-ranking-refresh-runner.py --self-test
+      - name: Test private player profile inventory linkage
+        run: python3 scripts/badminton-private-profile-inventory.py --self-test
       - name: Measure actual daily display columns by provider
         run: |
           set -euo pipefail
