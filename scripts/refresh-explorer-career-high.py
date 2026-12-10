@@ -1205,6 +1205,18 @@ def profile_gap_changes(before,after):
     for row in changes.values():row['netAvailable']=row['newlyAvailable']-row['newlyMissing']
     return {'comparedProfiles':len(common),'addedProfiles':len(after.keys()-before.keys()),'removedProfiles':len(before.keys()-after.keys()),'profilesImproved':improved,'profilesRegressed':regressed,'fields':changes,'scope':'operational biography gaps on the same player URLs before and after this TennisExplorer refresh; not new matches or lifetime coverage; changes can include local evidence'}
 
+def grouped_gap_changes(before,after,levels):
+    """Measure the same retained player URLs within explicit, overlapping event groups."""
+    groups={}
+    for group in (*LEVEL_GROUPS,*DETAIL_GROUPS):
+        if group=='noConfirmedLevel':
+            members={u for u in before.keys()|after.keys() if not levels.get(u)}
+        else:
+            members={u for u,labels in levels.items() if group in labels}
+        if not members:continue
+        groups[group]=profile_gap_changes({u:v for u,v in before.items() if u in members},{u:v for u,v in after.items() if u in members})
+    return groups
+
 def recovery_queue_report(jobs,gaps,verified,attempts):
     counts={'selected':len(jobs),'firstAttempts':0,'retryAttempts':0,'byTour':{},'missingFields':{k:0 for k in ('birthDate','country','heightCm','weightKg','hand','singlesRank','doublesRank')}}
     for url,p,tour in jobs:
@@ -1407,6 +1419,7 @@ def main():
     delta=profile_gap_changes(gaps,final_gaps)
     delta.update(checkedAt=data['playerProfileCoverage']['checkedAt'],sourcePaused=paused,rankLookupSuccesses=success,rankLookupFailures=failures)
     data['profileRefreshAudit']=delta
+    data['profileRefreshLevelAudit']={'checkedAt':delta['checkedAt'],'scope':'same player URLs grouped by explicit retained event level at the end of this refresh; groups overlap; not additive','byLevel':grouped_gap_changes(gaps,final_gaps,queue_levels)}
     data['profileCoverageHistory']=profile_coverage_history(data.get('profileCoverageHistory',[]),data['playerProfileCoverage'])
     data['profileCoverageGroupHistory']=grouped_profile_history(data.get('profileCoverageGroupHistory',{}),data['playerProfileCoverage'])
     print('TENNIS_PROFILE_REFRESH_AUDIT '+json.dumps(delta,sort_keys=True),flush=True)
