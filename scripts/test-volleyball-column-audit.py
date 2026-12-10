@@ -55,6 +55,26 @@ class AuditTests(unittest.TestCase):
         report=runpy.run_path(str(Path(__file__).with_name("volleyball-all-column-recovery.py")))["report"]({"2026-12-10":{"audit":raw,"recovered":{},"formStatus":"missing","archiveStatus":"missing"}},now)
         self.assertEqual(report["dates"]["2026-12-10"]["reviewedFinalCandidates"],raw["reviewedFinalCandidates"])
 
+    def test_overdue_status_review(self):
+        from copy import deepcopy
+        from datetime import datetime,timezone
+        now=datetime(2026,12,10,5,tzinfo=timezone.utc)
+        mod=runpy.run_path(str(Path(__file__).with_name("volleyball-column-audit.py")))
+        def row(mid,**kw):
+            return self.row(**dict(dict(id=mid,date="2026-12-10",start="2026-12-10T01:00:00Z",checkedAt="2026-12-09T23:00:00Z",provider="Betapilive"),**kw))
+        rows=[row("candidate"),row("old"),row("fresh",checkedAt="2026-12-10T04:00:00Z"),row("invalid",checkedAt="2026-12-11T00:00:00Z"),row("boundary",start="2026-12-10T03:00:00Z"),row("grace",start="2026-12-10T03:01:00Z"),row("final",status="completed"),row("postponed",status="postponed"),row("unconfirmed",kickoffConfirmed=False),row("conflict",sourceConflicts=["dispute"]),row("naive",start="2026-12-10T01:00:00"),row("wrongday",date="2026-12-11"),row("duplicate"),row("duplicate")]
+        original=deepcopy(rows)
+        result=mod["overdue_status_review"](rows,[{"targetMatchId":"candidate","resultMatchId":"confirmed"}],now)
+        self.assertEqual(result["count"],5)
+        self.assertEqual(result["byReason"],{"validated_final_candidate":1,"last_observation_before_kickoff":2,"scheduled_after_kickoff":1,"invalid_observation_time":1})
+        self.assertEqual(result["byProvider"],{"Betapilive":5})
+        self.assertEqual(result["fixtures"][0]["resultMatchId"],"confirmed")
+        self.assertEqual(rows,original)
+        raw=audit({"matches":rows},{},now)
+        self.assertEqual(raw["overdueStatusReview"]["count"],5)
+        summary=runpy.run_path(str(Path(__file__).with_name("volleyball-all-column-recovery.py")))["report"]({"2026-12-10":{"audit":raw,"recovered":{},"formStatus":"missing","archiveStatus":"missing"}},now)
+        self.assertEqual(summary["dates"]["2026-12-10"]["overdueStatusReview"],raw["overdueStatusReview"])
+
     def test_missing_and_not_applicable(self):
         a=audit({"matches":[self.row()]},{})["columns"]
         self.assertEqual(a["rankA"]["missing"],1)
