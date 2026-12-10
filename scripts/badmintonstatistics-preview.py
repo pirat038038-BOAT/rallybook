@@ -212,12 +212,13 @@ def preview(html,kind,source):
         if any(r['category']!=scope['category'] for r in rows) or len(rows)>scope['pageSize'] or len(rows)>scope['reportedTotalRows']:raise ValueError('ranking_scope_row_mismatch')
         scope.update(visibleAcceptedRows=len(rows),pageCoveragePct=round(100*len(rows)/scope['reportedTotalRows'],2) if scope['reportedTotalRows'] else None,
                      singleCategoryPage=True,completeAllCategorySnapshot=False)
-    return {'source':'BadmintonStatistics','kind':kind,'tables':tables,'candidateRows':len(rows),'rejectedRows':rejected,
+    report={'source':'BadmintonStatistics','kind':kind,'tables':tables,'candidateRows':len(rows),'rejectedRows':rejected,
             'categoryCounts':{c:sum(r.get('category')==c for r in rows) for c in sorted(CATEGORIES)},
-            'rankingPageScope':scope,
             'gameScoreCandidates':sum(r.get('gameScoreCandidate') is not None for r in rows) if kind=='matches' else None,
             'catalogFieldCounts':{k:sum(r.get(k) is not None for r in rows) for k in ('name','dateFrom','dateTo','place','grade')} if kind=='tournaments' else None,
-            'officialRankingVerified':False,'matchDateVerified':False,'publicationEnabled':False,'requestsAttempted':0},rows
+            'officialRankingVerified':False,'matchDateVerified':False,'publicationEnabled':False,'requestsAttempted':0}
+    if scope is not None:report['rankingPageScope']=scope
+    return report,rows
 
 def private_path(value):
     p=pathlib.Path(value).expanduser().resolve()
