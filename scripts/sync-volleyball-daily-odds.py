@@ -34,6 +34,7 @@ def stage(r):
     return "conflict" if live and pre else "live" if live else "prematch" if pre else "unknown"
 
 def pairs(matches,records,now,diagnostics=None,rejection_details=None,segments=None):
+    valid_team_id=runpy.run_path(str(ROOT/"scripts/volleyball-column-audit.py"))["valid_team_id"]
     counts=Counter(m["id"] for m in matches)
     index={m["id"]:m for m in matches if counts[m["id"]]==1 and m.get("status") in ("scheduled","live") and not m.get("sourceConflicts")}
     groups=defaultdict(lambda:defaultdict(set))
@@ -60,6 +61,10 @@ def pairs(matches,records,now,diagnostics=None,rejection_details=None,segments=N
             reject(r,"fixtureSidesMismatch");continue
         if m.get("kickoffConfirmed") is False or m.get("timeValid") is False:
             reject(r,"unconfirmedKickoff");continue
+        if not all(valid_team_id(m.get(k)) for k in ("aId","bId")) or str(m["aId"])==str(m["bId"]):
+            reject(r,"invalidFixtureTeamIds");continue
+        if "start" in r and (not instant(r["start"]) or instant(r["start"])!=instant(m.get("start"))):
+            reject(r,"archiveKickoffMismatch");continue
         # If the archive includes a team identity, it must agree exactly.
         # Legacy observations without team IDs still require exact ordered names.
         if any(k in r and (type(r[k]) is not type(m.get(k)) or r[k]!=m.get(k)) for k in ("aId","bId")):
@@ -118,6 +123,9 @@ def pairs(matches,records,now,diagnostics=None,rejection_details=None,segments=N
         q=dict(market="match_winner",period=period,phase=st,checkedAt=t.isoformat(),provider=provider,source=source,
                sameBookmaker=True,sides=[dict(bookmaker=label,price=next(iter(sides[s]))) for s in ("A","B")],
                observationBasis="archive_verified_pair")
+        fixture=index[mid]
+        q["rowBinding"]={k:fixture[k] for k in ("id","aId","bId","start")}
+        if isinstance(fixture.get("provider"),str) and fixture["provider"].strip():q["rowBinding"]["provider"]=fixture["provider"]
         if sid:q["sourceMatchId"]=sid
         if basis:q["archiveObservationBasis"]=basis
         if mid not in best or t>instant(best[mid]["checkedAt"]): best[mid]=q
