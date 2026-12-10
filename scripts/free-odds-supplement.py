@@ -1956,6 +1956,39 @@ def football_asian_line(q, team):
  if not -100000<line<100000:return None
  return selection,(-line if selection=='B' else line)
 
+def football_double_chance_identity(m,row,q,record):
+ # Call only for a unique canonical link returned by resolve_board.
+ # The provider's source team names and kickoff must agree exactly;
+ # scoped aliases/reviewed links remain legacy until independently proven.
+ if row.get('_movioddsMappingMode')!='exact' or type(row.get('_movioddsReversed')) is not bool:return {}
+ if row.get('supplemental') or row.get('sourceConflicts') or m.get('sourceConflicts') or row.get('kickoffConfirmed') is False or m.get('kickoffConfirmed') is False or PENDING_ESPN(row):return {}
+ keys=('id','provider','aId','bId','start')
+ if any(not isinstance(row.get(k),str) or not row[k].strip() for k in keys) or row['aId']==row['bId']:return {}
+ if any(row[k].strip().casefold() in ('0','-1','none','null','unknown','undefined','tbd') for k in ('aId','bId')):return {}
+ kick=instant(row.get('start'));source_kick=instant(m.get('kickoff_utc'))
+ if not kick or kick!=source_kick or row.get('date')!=kick.astimezone(TZ).date().isoformat():return {}
+ if not compatible_context(m,row) or not football_qualifier_context(m,row,'football'):return {}
+ scope=league_key(m.get('league'),'football')
+ if not scope or scope not in league_keys(row,'football'):return {}
+ source_names=[textkey(m.get(k)) for k in ('home','away')]
+ names=[textkey(row.get(k)) for k in ('a','b')]
+ if not all(names) or names[0]==names[1] or source_names!=(names[::-1] if row['_movioddsReversed'] else names):return {}
+ sid=str(m.get('id') or '')
+ if not sid or str(q.get('fixture_id') or '')!=sid or record.get('sourceMatchId')!=sid:return {}
+ if q.get('identityVerified') is False or q.get('conflict') or q.get('sourceConflicts') or q.get('sameBookmaker') is False:return {}
+ if record.get('market')!='doubleChance' or record.get('observationBasis')!='market_polled_at' or not record.get('sourceSelectionId') or not record.get('sourceMarketName')=='double chance':return {}
+ if q.get('period') not in (None,'','match') or any(q.get(k) not in (None,'') for k in ('side','line','handicap')):return {}
+ t=instant(record.get('checkedAt'))
+ if not t or (record.get('a'),record.get('b'))!=(row.get('a'),row.get('b')):return {}
+ if record.get('stage')=='prematch':
+  if m.get('in_play') is not False or t>=kick or row.get('status')!='scheduled':return {}
+ elif record.get('stage')=='inplay':
+  if m.get('in_play') is not True or t<kick or row.get('status')!='live':return {}
+ else:return {}
+ return {'identityVerified':True,'dailyBinding':{k:row[k] for k in keys},
+  'sourceIdentityBasis':'unique_exact_league_team_kickoff',
+  'sourceReversed':row['_movioddsReversed']}
+
 def market_row(q,m,row,sport,stamp,reasons=None):
  def reject(reason):
   if reasons is not None:reasons[reason]+=1
@@ -2675,7 +2708,13 @@ def import_board(payload,sport,stamp,dist=D):
    else:
     if sport=='football' and str(q.get('group_name','')).strip().casefold()=='double chance/goals range':dc_source['combined']+=1
     record=market_row(q,m,row,sport,stamp,local_rejects)
-   if record:added[rows_by_id[row['id']]].append(record);counts['quotesAccepted']+=1;accepted.append(record)
+   if record:
+    if sport=='football' and record.get('market')=='doubleChance':
+     record['sourceMarketName']='double chance'
+     proof=football_double_chance_identity(m,row,q,record)
+     if proof:
+      record.update(proof);counts['doubleChanceIdentityLegs']+=1
+    added[rows_by_id[row['id']]].append(record);counts['quotesAccepted']+=1;accepted.append(record)
    else:
     unknown[str(q.get('group_name','unmapped'))[:100]]+=1
     if sport=='volleyball':rejected_shapes[volleyball_rejected_shape(q,m)]+=1
