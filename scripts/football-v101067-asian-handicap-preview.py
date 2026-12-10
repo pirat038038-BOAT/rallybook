@@ -31,13 +31,14 @@ def leg(row,q,now):
     return bool(stamp and dt.timedelta(0)<=now-stamp<=dt.timedelta(hours=1) and B['active_double_chance_leg'](row,q,now)
         and q.get('phase')==('source_display' if row['status']=='scheduled' else 'live') and not R['historical'](q) and not R['conflicting_phase'](q)
         and B['valid_price'](q.get('price')) and R['named_book'](q))
-def preview(board,archive,day,now):
+def preview(board,archive,day,now,include_candidates=False):
     if not isinstance(board,dict) or board.get('sport')!='football' or board.get('date')!=day or not isinstance(board.get('matches'),list):raise ValueError('invalid board')
     rows=[r for r in board['matches'] if isinstance(r,dict)]
     counts=collections.Counter(r.get('id') for r in rows)
     fixtures={r['id']:r for r in rows if token(r.get('id')) and counts[r['id']]==1 and r.get('date')==day and eligible(r,now)}
     result=dict(date=day,eligible=len(fixtures),stored=sum(bool(r.get('asianHandicapQuote')) for r in fixtures.values()),archiveAvailable=False,
         verifiedFixtures=0,verifiedLines=0,verifiedFreshMissing=0,reasons={},networkRequests=0,canonicalWrites=0)
+    if include_candidates:result['candidates']=[]
     if not isinstance(archive,dict) or archive.get('sport')!='football' or archive.get('date')!=day or not isinstance(archive.get('records'),list):return result
     result['archiveAvailable']=True
     groups=collections.defaultdict(list);observed=collections.defaultdict(list);reasons=collections.Counter()
@@ -60,8 +61,57 @@ def preview(board,archive,day,now):
         values={k:next(iter(v)) for k,v in sides.items()}
         if values['A'][1]==values['B'][1]:
             reasons['duplicate_selection_id']+=1;continue
-        if any(str(q.get('sourceMatchId'))!=sid or q.get('period')!=period or q.get('stage')!=stage or q.get('price')!=values[q['selection']][0] or q.get('sourceMarketGroupId') not in (None,'',gid) or q.get('sourceSelectionId') not in (None,'',values[q['selection']][1]) or q.get('identityVerified') is False or q.get('conflict') or q.get('sourceConflicts') for q in observed[key[:4]]):
+        if any(str(q.get('sourceMatchId'))!=sid or q.get('period')!=period or q.get('stage')!=stage or q.get('price')!=values[q['selection']][0] or q.get('sourceMarketGroupId') not in (None,'',gid) or q.get('sourceSelectionId') not in (None,'',values[q['selection']][1]) or ('sourceReversed' in q and q['sourceReversed']!=rev) or ('dailyBinding' in q and q['dailyBinding']!=qs[0]['dailyBinding']) or q.get('identityVerified') is False or q.get('conflict') or q.get('sourceConflicts') for q in observed[key[:4]]):
             reasons['conflicting_observation']+=1;continue
         accepted.add(mid);lines.add((mid,line))
+        if include_candidates:
+            result['candidates'].append(dict(matchId=mid,quote=dict(prices={k:v[0] for k,v in values.items()},line=line,
+                checkedAt=t.isoformat(),bookmaker=book,provider='MoviOdds',sourceMatchId=sid,period=period,stage=stage,
+                identityVerified=True,dailyBinding=dict(qs[0]['dailyBinding']),sourceIdentityBasis='unique_exact_league_team_kickoff',
+                sourceMarketName='asian handicap',sourceReversed=rev,sourceMarketGroupId=gid,
+                sourceSelectionIds={k:v[1] for k,v in values.items()},observationBasis='market_polled_at',source=qs[0]['source'])))
     result.update(verifiedFixtures=len(accepted),verifiedLines=len(lines),verifiedFreshMissing=sum(not fixtures[mid].get('asianHandicapQuote') for mid in accepted),reasons=dict(reasons))
     return result
+
+def apply(board,archive,day,now,prior=None):
+    """Promote only independently verified current pairs; leave the legacy path intact."""
+    prior=prior or {}
+    report=preview(board,archive,day,now,include_candidates=True)
+    candidates=collections.defaultdict(list)
+    for item in report.pop('candidates'):candidates[item['matchId']].append(item['quote'])
+    stats=dict(eligible=report['eligible'],verifiedFixtures=report['verifiedFixtures'],verifiedLines=report['verifiedLines'],
+               selected=0,filled=0,refreshed=0,evidenceAttached=0,blockedNewerOrDifferent=0,ambiguous=0)
+    fields=('prices','line','bookmaker','provider','sourceMatchId','period','stage')
+    def same(a,b):
+        return isinstance(a,dict) and all(k in a and a[k]==b[k] for k in fields) and R['instant'](a.get('checkedAt'))==R['instant'](b['checkedAt'])
+    def safe(old,q):
+        if old is None:return True
+        if not isinstance(old,dict) or not all(k in old for k in fields):return False
+        t=R['instant'](old.get('checkedAt'));new=R['instant'](q['checkedAt'])
+        return bool(t and (t<new or same(old,q)))
+    for row in board['matches']:
+        options=candidates.get(row.get('id'))
+        if not options:continue
+        old=row.get('asianHandicapQuote');previous=prior.get(row['id'])
+        latest=max(R['instant'](q['checkedAt']) for q in options)
+        pool=[q for q in options if R['instant'](q['checkedAt'])==latest]
+        # Keep the actual displayed line if it can be verified at that clock.
+        # Otherwise only select a unique most-balanced complete line.
+        matching=[q for q in pool if same(old,q) or same(previous,q)]
+        if matching:pool=matching
+        else:
+            rank=lambda q:abs(q['prices']['A']-q['prices']['B'])
+            best=min(rank(q) for q in pool)
+            pool=[q for q in pool if rank(q)==best]
+        if len(pool)!=1:
+            stats['ambiguous']+=1;continue
+        q=pool[0]
+        if not safe(old,q) or not safe(previous,q):
+            stats['blockedNewerOrDifferent']+=1;continue
+        stats['selected']+=1
+        if old==q:continue
+        if old is None:stats['filled']+=1
+        elif same(old,q):stats['evidenceAttached']+=1
+        else:stats['refreshed']+=1
+        row['asianHandicapQuote']=q
+    return stats
