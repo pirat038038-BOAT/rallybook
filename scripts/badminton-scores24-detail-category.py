@@ -55,6 +55,18 @@ def plan_summary(rows):
         groups[gap].add(row['competition'])
     return dict(targetsByGap=dict(counts),distinctCompetitionLabelsByGap={k:len(v) for k,v in sorted(groups.items())})
 
+def select_target(rows,gap,competition_index=0):
+    # Select at most one row from a deterministic competition-label stratum.
+    # Separate strata avoid repeatedly probing the first fixture of one event.
+    groups=collections.defaultdict(list)
+    for row in rows:
+        if gap=='any' or gap_kind(row)==gap:
+            groups[row['competition']].append(row)
+    labels=sorted(groups)
+    if type(competition_index) is not int or competition_index<0:raise ValueError('invalid_competition_index')
+    if competition_index>=len(labels):return None,len(labels)
+    return sorted(groups[labels[competition_index]],key=lambda r:r['id'])[0],len(labels)
+
 def review(html,row,day,now):
     if not eligible(row,day,now):raise ValueError('ineligible_fixture')
     if len(html.encode('utf-8'))>CAP:raise ValueError('size_limit')
@@ -154,6 +166,12 @@ def self_test():
     assert incomplete['categorySignals']['objectsWithNormalizedDiscipline']==0
     assert review(html(obj),row,day,now)['categorySignals']['objectsWithNormalizedDiscipline']==1
     assert gap_kind(missing)=='both'
+    other=dict(row,id='scores24-badminton-456',competition='Z Synthetic Open')
+    duplicate=dict(row,id='scores24-badminton-789')
+    assert select_target([other,duplicate,row],'gender',0)==(row,2)
+    assert select_target([other,duplicate,row],'gender',1)==(other,2)
+    assert select_target([other,duplicate,row],'gender',2)==(None,2)
+    assert select_target([row],'both',0)==(None,0)
     assert 'Test A' not in json.dumps(incomplete)
     print('PASS: exact native match detail binding, explicit category, conflict and same-origin URL guards')
 
@@ -162,16 +180,20 @@ def main():
     p.add_argument('--date',type=dt.date.fromisoformat,required=True)
     p.add_argument('--live',action='store_true')
     p.add_argument('--gap',choices=('any','both','gender','discipline','unsupported_combination'),default='any')
+    p.add_argument('--competition-index',type=int,default=0)
     a=p.parse_args()
+    if a.competition_index<0:p.error('competition index must be nonnegative')
     now=dt.datetime.now(BKK)
     board=Q['read'](ROOT.parent/'dist/sports-daily/badminton'/f'{a.date}.json.gz')
     rows=plan(board,a.date,now)
     report=dict(status='detail_plan',date=a.date.isoformat(),fixtureRows=len(board['matches']),boardAttemptedAt=board.get('attemptedAt'),eligibleDetailTargets=len(rows),requestsAttempted=0,actualCategoriesWritten=0,publicationEnabled=False)
     report.update(plan_summary(rows))
     targets=[r for r in rows if a.gap=='any' or gap_kind(r)==a.gap]
-    report.update(selectedGap=a.gap,eligibleSelectedGapTargets=len(targets))
-    if a.live and targets:
-        report.update(detail=live(targets[0],a.date,now),requestsAttempted=1,status='detail_diagnostic_complete')
+    target,strata=select_target(rows,a.gap,a.competition_index)
+    report.update(selectedGap=a.gap,eligibleSelectedGapTargets=len(targets),
+        eligibleCompetitionStrata=strata,selectedCompetitionIndex=a.competition_index,selectedTargetAvailable=target is not None)
+    if a.live and target is not None:
+        report.update(detail=live(target,a.date,now),requestsAttempted=1,status='detail_diagnostic_complete')
     print(json.dumps(report,sort_keys=True))
     return 0
 
