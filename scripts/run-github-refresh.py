@@ -246,6 +246,11 @@ try:
  guarded_run([sys.executable,'scripts/football-v1096-recovery-monitor.py'],cwd=ROOT,check=True,timeout=30)
 except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Football recovery monitor unavailable:',type(e).__name__,flush=True)
+# Derived football review only: no fixture mutations, network calls or scheduling changes.
+try:
+ guarded_run([sys.executable,'scripts/football-v10109-final-quality-validation.py','--publish-report'],cwd=ROOT,check=True,timeout=30)
+except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
+ print('Final football quality validation unavailable:',type(e).__name__,flush=True)
 # Measure recovered fields against the final stored boards, not the
 # intermediate collector state. This monitor has no provider calls.
 if os.environ.get('API_BASKETBALL_FREE_AND_PUBLICATION_APPROVED')=='yes':
