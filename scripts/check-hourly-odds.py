@@ -680,6 +680,23 @@ for bad in (basketball_pair(bookmaker='Other'),basketball_pair(checkedAt='2026-1
 # A newer incompatible stale candidate must not hide a matching older pair.
 stats,filled=bridge_run(retained+basketball_pair(checkedAt='2026-11-30T09:05:00Z'),copy.deepcopy(partial),'basketball')
 assert stats['retainedPartialPairsCompleted']==1 and filled['priceInfo']['checkedAt']==partial['priceInfo']['checkedAt']
+# Competing native IDs at one observation cannot win by insertion order.
+for stamp in ('2026-11-30T09:00:00Z','2026-11-30T11:55:00Z'):
+ clean=basketball_pair(checkedAt=stamp)
+ other=basketball_pair(checkedAt=stamp,sourceMatchId='999')
+ for records in (clean+other,other+clean,clean+other[:1]):
+  stats,empty=bridge_run(records,sport='basketball')
+  assert stats['ambiguousObservationGroups']==1 and stats['updated']==0
+  assert empty['prices']==[None,None]
+stats,filled=bridge_run(retained+basketball_pair(checkedAt='2026-11-30T11:55:00Z')+basketball_pair(checkedAt='2026-11-30T11:55:00Z',sourceMatchId='999'),sport='basketball')
+assert stats['updated']==1 and stats['completeRecentAfter']==0
+assert filled['priceInfo']['checkedAt']=='2026-11-30T09:00:00+00:00'
+bound=copy.deepcopy(partial)
+binding={k:bound.get(k) for k in ('id','aId','bId','start')}
+bound['priceInfo']['rowBinding']=binding
+stats,filled=bridge_run(retained,bound,'basketball')
+assert stats['retainedPartialPairsCompleted']==1 and filled['priceInfo']['rowBinding']==binding
+assert filled['priceCheck']['status']=='retained_prematch'
 print('PASS basketball missing-only retained pre-match pairs, original timestamps, unchanged fresh coverage and terminal guards')
 
 assert row['priceCheck']['status']=='ok'
