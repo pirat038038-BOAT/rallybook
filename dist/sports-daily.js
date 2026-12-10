@@ -333,12 +333,30 @@ function basketballLeagueRecoveryHtml(rows,now=Date.now()){
  }).filter(g=>g.eligible>0).sort((a,b)=>b.shortfall-a.shortfall||b.missing-a.missing||JSON.stringify(a.identity).localeCompare(JSON.stringify(b.identity)));
  return '<details><summary>Basketball · ลำดับเติมข้อมูลรายลีก ('+ranked.length+' กลุ่ม)</summary><p>เกณฑ์อ้างอิง 95% ต่อคอลัมน์ · เรียงตามจำนวนช่องที่ต้องเติม · แยกประเทศ ลีก เพศ และประเภทการแข่งขัน</p><div class="sports-scroll"><table class="sports-table"><thead><tr>'+['ลำดับ','ประเทศ','ลีก','เพศ','ประเภท','รายการ','ช่องที่ตรวจ','ช่องขาด','Coverage','ต้องเติมถึง 95%','3 คอลัมน์ที่ขาดมากที่สุด'].map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+ranked.map((g,i)=>'<tr>'+[i+1,...g.identity,g.rows.length,g.eligible,g.missing,((g.eligible-g.missing)*100/g.eligible).toFixed(2)+'%',g.shortfall,g.top||'—'].map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div><small>นับช่องข้อมูลในรายการที่โหลด ไม่ใช่จำนวนแมตช์ที่ต้องกู้คืนหรือความครอบคลุมทั่วโลก · ไม่เปลี่ยนลำดับการเรียก API</small></details>';
 }
+function basketballCountryCoverageHtml(rows,now=Date.now()){
+ const groups=new Map(),label=v=>typeof v==='string'&&v.trim()?v.trim():null;
+ for(const row of rows){
+  const country=label(row.country);
+  if(!groups.has(country))groups.set(country,{rows:[],leagues:new Set(),unknownLeagueRows:0});
+  const g=groups.get(country);g.rows.push(row);
+  const league=label(row.competition);
+  if(league)g.leagues.add(JSON.stringify([league,label(row.gender),label(row.discipline)]));else g.unknownLeagueRows++;
+ }
+ const ranked=[...groups.entries()].map(([country,g])=>{
+  const fields=dailyMissingColumns(g.rows,'basketball',now);
+  const eligible=fields.reduce((n,f)=>n+f.eligible,0),missing=fields.reduce((n,f)=>n+f.missing,0);
+  const shortfall=fields.reduce((n,f)=>n+Math.max(0,Math.ceil(f.eligible*95/100)-(f.eligible-f.missing)),0);
+  return {country,rows:g.rows.length,leagues:g.leagues.size,unknownLeagueRows:g.unknownLeagueRows,eligible,missing,shortfall};
+ }).sort((a,b)=>b.shortfall-a.shortfall||b.missing-a.missing||(a.country??'').localeCompare(b.country??''));
+ if(!ranked.length)return '';
+ return '<details><summary>Basketball · Coverage รายประเทศ ('+ranked.filter(g=>g.country!==null).length+' ประเทศ)</summary><p>คำนวณจากจำนวนช่องข้อมูลที่เข้าเงื่อนไขจริงของแต่ละประเทศ ไม่ใช่ค่าเฉลี่ยเปอร์เซ็นต์รายลีก · เกณฑ์อ้างอิง 95% ต่อคอลัมน์</p><div class="sports-scroll"><table class="sports-table"><thead><tr>'+['ลำดับ','ประเทศ','กลุ่มลีกที่ระบุได้','รายการ','รายการไม่ระบุลีก','ช่องที่ตรวจ','ช่องครบ','ช่องขาด','Coverage','ต้องเติมถึง 95%'].map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+ranked.map((g,i)=>'<tr>'+[i+1,g.country??'ไม่ระบุประเทศ',g.leagues,g.rows,g.unknownLeagueRows,g.eligible,g.eligible-g.missing,g.missing,g.eligible?((g.eligible-g.missing)*100/g.eligible).toFixed(2)+'%':'—',g.shortfall].map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div><small>กลุ่มลีกแยกตามชื่อลีก เพศ และประเภท · ประเทศไม่ระบุแยกต่างหาก · จำนวนรายการและช่องจากข้อมูลที่โหลด ไม่ใช่ความครอบคลุมทั่วโลก</small></details>';
+}
 function dailyMissingColumnsHtml(rows,sport){
  const fields=dailyMissingColumns(rows,sport);if(!fields.length)return '';
  const basketballPriority=sport==='basketball'?fields.filter(f=>f.eligible>0&&f.missing>0).map(f=>({...f,shortfall:Math.max(0,Math.ceil(f.eligible*95/100)-(f.eligible-f.missing))})).filter(f=>f.shortfall>0).sort((a,b)=>b.shortfall-a.shortfall||b.missing-a.missing||a.name.localeCompare(b.name)):[];
  const priorityHtml=sport==='basketball'?'<h4>ลำดับการเติมข้อมูลรายคอลัมน์ (เกณฑ์อ้างอิง 95%)</h4>'+(basketballPriority.length?'<div class="sports-scroll"><table class="sports-table"><thead><tr><th>ลำดับ</th><th>คอลัมน์</th><th>ขาดทั้งหมด (ช่อง)</th><th>Coverage</th><th>ต้องเติมถึง 95% (ช่อง)</th></tr></thead><tbody>'+basketballPriority.map((f,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(f.name)+'</td><td>'+f.missing+'</td><td>'+((f.eligible-f.missing)*100/f.eligible).toFixed(2)+'%</td><td>'+f.shortfall+'</td></tr>').join('')+'</tbody></table></div>':'<p>ไม่พบคอลัมน์ที่วัดได้และต่ำกว่า 95%</p>')+'<small>คำนวณจากแถวที่ส่งเข้ารายงานเท่านั้น · เกณฑ์อ้างอิงสำหรับจัดลำดับ ไม่เปลี่ยนเป้าหมาย Audit เดิม · จำนวนช่องไม่ใช่จำนวนแมตช์</small>':'';
 
- return '<details><summary>ตรวจสอบคอลัมน์ที่ข้อมูลไม่ครบ</summary><p>นับเฉพาะช่องที่ใช้ได้กับกีฬานี้ · สกอร์ก่อนแข่งและ AI ที่ยังไม่เปิดใช้ไม่ถูกนับเป็นข้อมูลขาด · ตรวจตามข้อมูลที่โหลดมา ไม่รับประกันว่าต้นทางมีข้อมูลทุกช่อง'+(sport==='basketball'?' · Win % ต้องมีชนะ/แพ้ที่สอดคล้องกันและไม่มีผลเสมอ · ราคาตรวจภายใน 1 ชม. เฉพาะคู่รอแข่ง/Live ไม่ใช่การรับรองราคาสด':'')+'</p><div class="sports-scroll"><table><thead><tr><th>คอลัมน์</th><th>มีข้อมูล</th><th>ขาดข้อมูล</th><th>Coverage</th></tr></thead><tbody>'+fields.map(f=>'<tr><td>'+esc(f.name)+'</td><td>'+(f.eligible-f.missing)+' / '+f.eligible+'</td><td>'+f.missing+'</td><td>'+(f.eligible?((f.eligible-f.missing)*100/f.eligible).toFixed(2)+'%':'—')+'</td></tr>').join('')+'</tbody></table></div>'+priorityHtml+'</details>'+(sport==='basketball'?basketballLeagueRecoveryHtml(rows):'');
+ return '<details><summary>ตรวจสอบคอลัมน์ที่ข้อมูลไม่ครบ</summary><p>นับเฉพาะช่องที่ใช้ได้กับกีฬานี้ · สกอร์ก่อนแข่งและ AI ที่ยังไม่เปิดใช้ไม่ถูกนับเป็นข้อมูลขาด · ตรวจตามข้อมูลที่โหลดมา ไม่รับประกันว่าต้นทางมีข้อมูลทุกช่อง'+(sport==='basketball'?' · Win % ต้องมีชนะ/แพ้ที่สอดคล้องกันและไม่มีผลเสมอ · ราคาตรวจภายใน 1 ชม. เฉพาะคู่รอแข่ง/Live ไม่ใช่การรับรองราคาสด':'')+'</p><div class="sports-scroll"><table><thead><tr><th>คอลัมน์</th><th>มีข้อมูล</th><th>ขาดข้อมูล</th><th>Coverage</th></tr></thead><tbody>'+fields.map(f=>'<tr><td>'+esc(f.name)+'</td><td>'+(f.eligible-f.missing)+' / '+f.eligible+'</td><td>'+f.missing+'</td><td>'+(f.eligible?((f.eligible-f.missing)*100/f.eligible).toFixed(2)+'%':'—')+'</td></tr>').join('')+'</tbody></table></div>'+priorityHtml+'</details>'+(sport==='basketball'?basketballLeagueRecoveryHtml(rows)+basketballCountryCoverageHtml(rows):'');
 }
 function volleyballLeagueCoverageHtml(report,date){
  const a=report?.sports?.volleyball?.archiveGapAudit,groups=a?.byCompetition;
