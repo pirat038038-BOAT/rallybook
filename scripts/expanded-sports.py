@@ -224,6 +224,39 @@ def beta_normalize(game,stage,sport,checked):
       row['gender']='';row['discipline']='';row['categoryBasis']='conflicting_native_participant_gender'
      elif not row['gender']:
       row['gender']=ga;row['genderBasis']='both_explicit_native_participant_gender_fields'
+ if sport=='badminton':
+  # Only explicit textual round fields from the exact native match/stage.
+  # Never decode numeric round IDs, infer bracket size or parse event titles.
+  def round_label(value):
+   if isinstance(value,dict):value=value.get('name')
+   if not isinstance(value,str) or len(value)>80:return None
+   v=' '.join(value.strip().casefold().split())
+   aliases={'final':'Final','quarter-final':'Quarter-final','quarter-finals':'Quarter-final',
+    'quarterfinal':'Quarter-final','quarterfinals':'Quarter-final','semi-final':'Semi-final',
+    'semi-finals':'Semi-final','semifinal':'Semi-final','semifinals':'Semi-final',
+    'qualification':'Qualification','qualifying':'Qualification','group stage':'Group stage'}
+   if v in aliases:return aliases[v]
+   m=re.fullmatch(r'round of (16|32|64|128)',v)
+   if m:return 'Round of '+m[1]
+   m=re.fullmatch(r'(round|qualification round|qualifying round) ([1-9][0-9]?)',v)
+   if m:return ('Round' if m[1]=='round' else 'Qualification round')+' '+m[2]
+   return None
+  claims=[];unsupported=False
+  if not stage_conflict and not str(row.get('categoryBasis','')).startswith('conflicting_native_'):
+   for obj in (game,stage,inner):
+    if not isinstance(obj,dict):continue
+    for field in ('round','roundName'):
+     value=obj.get(field)
+     if value is None or value=='':continue
+     label=round_label(value)
+     if label is None:unsupported=True
+     else:claims.append(label)
+   if len(set(claims))>1:
+    row['roundBasis']='conflicting_native_round_fields'
+   elif claims and not unsupported:
+    row['round']=claims[0];row['roundBasis']='explicit_native_round_fields'
+    row.setdefault('fieldEvidence',{})['round']={'provider':'Betapilive','source':row['source'],
+      'checkedAt':checked,'sourceMatchId':row['id'],'basis':row['roundBasis']}
  if sport=='volleyball' and not row['gender']:
   explicit=beta_volleyball_native_gender(a,b,league)
   if explicit:

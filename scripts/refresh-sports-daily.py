@@ -322,6 +322,7 @@ def badminton_field_fill(target,source,now=None):
   if not isinstance(target.get('fieldEvidence'),dict):target['fieldEvidence']={}
   target['fieldEvidence'][field]=proof
  for field in ('country','round','gender','discipline'):
+  if field=='round' and any(str(r.get('roundBasis','')).startswith('conflicting_native_') for r in (target,source)):continue
   if field in ('gender','discipline') and any(str(r.get('categoryBasis','')).startswith('conflicting_native_') for r in (target,source)):continue
   if not present(target.get(field)) and present(source.get(field)):
    if field in ('gender','discipline'):
