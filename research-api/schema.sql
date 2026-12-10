@@ -57,3 +57,11 @@ BEGIN
  DELETE FROM research_integrity_runs
  WHERE id NOT IN (SELECT id FROM research_integrity_runs ORDER BY id DESC LIMIT 60);
 END;
+
+-- Separate identity mapping per sport. Workspace revision and backup are independent.
+CREATE TABLE IF NOT EXISTS research_identity_mapping (
+ sport TEXT PRIMARY KEY NOT NULL CHECK (sport IN ('football','tennis','basketball','volleyball','badminton')),
+ revision INTEGER NOT NULL CHECK (revision >= 1),
+ payload TEXT NOT NULL CHECK (length(payload) <= 1000000),
+ updated_at TEXT NOT NULL
+);
