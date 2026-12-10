@@ -29,34 +29,42 @@ def named_book(value):
 def valid_team_id(v):
     return (type(v) is int and v>0) or (isinstance(v,str) and v.strip()==v and present(v) and v not in ('0','-1','-2'))
 
-def fresh_pair(row, now):
-    if row.get('sourceConflicts') or row.get('kickoffConfirmed') is False or row.get('timeValid') is False:return False
+def fresh_pair_reason(row,now):
+    # Keep the exact availability predicate and expose one actionable reason
+    # for each rejected observation. This does not make a new price quote.
+    if row.get('sourceConflicts') or row.get('kickoffConfirmed') is False or row.get('timeValid') is False:return 'fixture_conflict_or_unconfirmed'
     try:start=datetime.fromisoformat(row['start'].replace('Z','+00:00'))
-    except (KeyError,TypeError,ValueError,AttributeError):return False
-    if not start.tzinfo:return False
+    except (KeyError,TypeError,ValueError,AttributeError):return 'invalid_kickoff'
+    if not start.tzinfo:return 'invalid_kickoff'
     q=row.get('priceInfo'); prices=row.get('prices')
-    if not isinstance(q,dict) or not isinstance(prices,list):return False
-    if q.get('market') not in (None,'match_winner') or q.get('period') not in (None,'match','match-inplay') or q.get('bookmakerStatus')=='not_disclosed':return False
+    if not isinstance(q,dict) or not q or not isinstance(prices,list):return 'no_selected_quote'
+    if q.get('market') not in (None,'match_winner') or q.get('period') not in (None,'match','match-inplay'):return 'wrong_market'
+    if q.get('bookmakerStatus')=='not_disclosed':return 'bookmaker_not_disclosed'
     if 'rowBinding' in q:
         binding=q['rowBinding'];keys={'id','aId','bId','start'}
-        if not isinstance(binding,dict) or set(binding) not in (keys,keys|{'provider'}):return False
-        if any(type(row.get(k)) is not type(v) or row.get(k)!=v for k,v in binding.items()):return False
-        if not all(valid_team_id(row.get(k)) for k in ('aId','bId')) or str(row['aId'])==str(row['bId']):return False
-        if not all(present(row.get(k)) for k in binding if k not in ('aId','bId')):return False
+        if not isinstance(binding,dict) or set(binding) not in (keys,keys|{'provider'}):return 'identity_mismatch'
+        if any(type(row.get(k)) is not type(v) or row.get(k)!=v for k,v in binding.items()):return 'identity_mismatch'
+        if not all(valid_team_id(row.get(k)) for k in ('aId','bId')) or str(row['aId'])==str(row['bId']):return 'identity_mismatch'
+        if not all(present(row.get(k)) for k in binding if k not in ('aId','bId')):return 'identity_mismatch'
     sides=q.get('sides')
-    if not isinstance(sides,list) or len(prices)!=2 or not all(numeric(v) and 1<v<100000 for v in prices) or len(sides)!=2 or not all(isinstance(s,dict) for s in sides):return False
+    if not isinstance(sides,list) or len(prices)!=2 or not all(numeric(v) and 1<v<100000 for v in prices) or len(sides)!=2 or not all(isinstance(s,dict) for s in sides):return 'invalid_price_pair'
     book=sides[0].get('bookmaker')
-    if not named_book(book) or book!=sides[1].get('bookmaker') or q.get('sameBookmaker') is False:return False
-    if q.get('identityVerified') is False or q.get('sourceConflicts') or q.get('conflict') or [s.get('price') for s in sides]!=prices:return False
+    if not named_book(book) or book!=sides[1].get('bookmaker') or q.get('sameBookmaker') is False:return 'unnamed_or_mixed_bookmaker'
+    if q.get('identityVerified') is False or q.get('sourceConflicts') or q.get('conflict') or [s.get('price') for s in sides]!=prices:return 'unverified_or_conflicting_quote'
     try:t=datetime.fromisoformat(q['checkedAt'].replace('Z','+00:00'))
-    except (KeyError,TypeError,ValueError,AttributeError):return False
-    if not t.tzinfo or not 0<=(now-t).total_seconds()<=3600:return False
+    except (KeyError,TypeError,ValueError,AttributeError):return 'invalid_observation_time'
+    if not t.tzinfo or t>now:return 'invalid_observation_time'
+    if (now-t).total_seconds()>3600:return 'expired_quote'
     phase=normalized_token(q.get('phase')); stage=normalized_token(q.get('stage'))
-    if {phase,stage}&{'open','opening','close','closing','previous','final','historical','history'} or normalized_token(q.get('observationBasis'))=='last_price_change':return False
+    if {phase,stage}&{'open','opening','close','closing','previous','final','historical','history'} or normalized_token(q.get('observationBasis'))=='last_price_change':return 'historical_quote'
     live=bool({phase,stage}&{'live','inplay','in_play'}) or q.get('inPlay') is True
     pre=bool({phase,stage}&{'prematch','pre_match','pregame','pre_game'}) or q.get('inPlay') is False
-    if q.get('period')=='match-inplay' and not live:return False
-    return not (live and pre) and ((row.get('status')=='live' and live and start<=t) or (row.get('status')=='scheduled' and not live and now<start))
+    if q.get('period')=='match-inplay' and not live:return 'phase_mismatch'
+    if not (live and pre) and ((row.get('status')=='live' and live and start<=t) or (row.get('status')=='scheduled' and not live and now<start)):return None
+    return 'phase_mismatch'
+
+def fresh_pair(row,now):
+    return fresh_pair_reason(row,now) is None
 
 def numeric(v):
     return type(v) in (int,float) and 0<=v<float("inf")
@@ -322,6 +330,7 @@ def audit(doc,form_doc,now=None):
     gaps=[]
     unresolved_teams=[]
     set_gaps=[]
+    price_gaps=[]
     # Attribution of already populated metadata, separate from candidate
     # routes. A recovery count is not the same as a new available field.
     metadata_sources=Counter()
@@ -421,7 +430,10 @@ def audit(doc,form_doc,now=None):
             info=row.get("priceInfo")
             mark("price"+side,isinstance(info,dict) and bool(info) and isinstance(prices,list) and len(prices)>i and numeric(prices[i]) and 1<prices[i]<100000)
         active=row.get("status") in ("scheduled","live")
-        mark("freshPrice",active and not unresolved and fresh_pair(row,now),active)
+        price_reason=('unresolved_team' if unresolved else fresh_pair_reason(row,now)) if active else None
+        mark("freshPrice",active and price_reason is None,active)
+        if active and price_reason is not None:
+            price_gaps.append({"matchId":row["id"],"provider":provider,"competition":row.get("competition"),"status":row.get("status"),"reason":price_reason})
         mark("source",bool(row.get("provider") and row.get("source") and row.get("checkedAt")))
         mark("prediction",False,False) # Not an upstream fact; requires a validated model.
         if missing:gaps.append({"matchId":row["id"],"competition":row.get("competition"),"missing":missing})
@@ -433,6 +445,7 @@ def audit(doc,form_doc,now=None):
             "columnsByCompetition":[{"provider":scope[0],"country":scope[1],"competition":scope[2],"gender":scope[3],"matches":c["matches","count"],"columns":{k:{s:c[k,s] for s in ("available","missing","notApplicable")} for k in keys}} for scope,c in sorted(by_competition.items())],
             "metadataProvenance":{k:{source:n for (field,source),n in sorted(metadata_sources.items()) if field==k} for k in ("gender","round")},
             "gaps":gaps,"matches":len(doc["matches"]),
+            "freshPriceGaps":{"count":len(price_gaps),"byReason":dict(sorted(Counter(r["reason"] for r in price_gaps).items())),"byProvider":dict(sorted(Counter(r["provider"] for r in price_gaps).items())),"fixtures":price_gaps},
             "setRecoveryPriority":set_recovery_priority(doc["matches"],set_gaps,now),
             "setScoreGaps":{"count":len(set_gaps),"byReason":dict(sorted(Counter(r["reason"] for r in set_gaps).items())),"byProvider":dict(sorted(Counter(r["provider"] for r in set_gaps).items())),"fixtures":set_gaps},
             "reviewedCevDuplicates":reviewed,

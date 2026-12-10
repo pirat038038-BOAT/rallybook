@@ -186,6 +186,49 @@ class AuditTests(unittest.TestCase):
         a=audit({"matches":[r]}, {})["columns"]
         self.assertEqual(a["periodScores"]["missing"],1)
 
+    def test_current_price_gap_reasons(self):
+        from copy import deepcopy
+        from datetime import datetime,timezone
+        now=datetime(2026,11,30,12,tzinfo=timezone.utc)
+        mod=runpy.run_path(str(Path(__file__).with_name("volleyball-column-audit.py")))
+        quote=dict(checkedAt="2026-11-30T11:30:00Z",phase="prematch",sameBookmaker=True,sides=[dict(bookmaker="Book",price=1.8),dict(bookmaker="Book",price=2.0)])
+        base=self.row(provider="Scores24",competition="League",prices=[1.8,2.0],priceInfo=quote)
+        cases=[
+            ("no_selected_quote",{"priceInfo":None},{}),
+            ("fixture_conflict_or_unconfirmed",{"sourceConflicts":["disputed"]},{}),
+            ("invalid_kickoff",{"start":"bad"},{}),
+            ("wrong_market",{},{"market":"total"}),
+            ("bookmaker_not_disclosed",{},{"bookmakerStatus":"not_disclosed"}),
+            ("identity_mismatch",{},{"rowBinding":{"id":"wrong"}}),
+            ("invalid_price_pair",{"prices":[1.8,None]},{}),
+            ("unnamed_or_mixed_bookmaker",{},{"sameBookmaker":False}),
+            ("unverified_or_conflicting_quote",{},{"identityVerified":False}),
+            ("invalid_observation_time",{},{"checkedAt":"2026-11-30T12:01:00Z"}),
+            ("expired_quote",{},{"checkedAt":"2026-11-30T10:59:59Z"}),
+            ("historical_quote",{},{"phase":"opening"}),
+            ("phase_mismatch",{},{"phase":"live"}),
+        ]
+        rows=[base]
+        for reason,patch,qpatch in cases:
+            r=dict(base,id=reason,priceInfo=dict(quote,**qpatch))
+            r.update(patch)
+            self.assertEqual(mod["fresh_pair_reason"](r,now),reason)
+            self.assertFalse(mod["fresh_pair"](r,now))
+            rows.append(r)
+        rows.append(dict(base,id="espn-volleyball-123",provider="ESPN",aId="-1"))
+        rows.append(dict(base,id="finished",status="completed",priceInfo=None))
+        before=deepcopy(rows)
+        result=audit({"matches":rows},{},now)
+        gaps=result["freshPriceGaps"]
+        self.assertEqual(gaps["count"],len(cases)+1)
+        self.assertEqual(gaps["count"],result["columns"]["freshPrice"]["missing"])
+        self.assertEqual(gaps["byReason"],{**{reason:1 for reason,_,_ in cases},"unresolved_team":1})
+        self.assertEqual(gaps["byProvider"],{"Scores24":len(cases),"ESPN":1})
+        self.assertEqual(result["columns"]["freshPrice"]["available"],1)
+        self.assertEqual(rows,before)
+        report=runpy.run_path(str(Path(__file__).with_name("volleyball-all-column-recovery.py")))["report"]({"2026-11-30":{"audit":result,"recovered":{},"formStatus":"missing","archiveStatus":"missing"}},now)
+        self.assertEqual(report["dates"]["2026-11-30"]["freshPriceGaps"],gaps)
+
     def test_fresh_price_not_same_as_recorded(self):
         from datetime import datetime, timezone
         now=datetime(2026,11,30,12,tzinfo=timezone.utc)

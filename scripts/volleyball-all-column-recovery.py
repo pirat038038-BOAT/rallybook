@@ -708,6 +708,7 @@ def report(dates,now):
                                'overdueStatusReview':audit.get('overdueStatusReview',{'count':0,'fixtures':[]}),
                                'effectiveResultView':audit.get('effectiveResultView',{}),
                                'setScoreGaps':audit.get('setScoreGaps',{'count':0,'byReason':{},'byProvider':{},'fixtures':[]}),
+                               'freshPriceGaps':audit.get('freshPriceGaps',{'count':0,'byReason':{},'byProvider':{},'fixtures':[]}),
                                'setRecoveryPriority':audit.get('setRecoveryPriority',{'count':0,'byPriority':{},'fixtures':[],'policy':'review_only_no_automatic_result'}),
                                'recoveredFields':entry['recovered'],'formStatus':entry['formStatus'],'archiveStatus':entry['archiveStatus']}
     return result
