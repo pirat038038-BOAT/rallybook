@@ -18,7 +18,7 @@ def name_key(value):
     if not isinstance(value,str) or len(value)>300:return None
     return ' '.join(unicodedata.normalize('NFC',value).casefold().split()) or None
 
-def review(board,parsed,day,now):
+def review(board,parsed,day,now,*,collect=None):
     Q['audit'](board,None,day,now)
     dates={}
     index=collections.defaultdict(list)
@@ -66,7 +66,12 @@ def review(board,parsed,day,now):
                 if not matches:why='no_exact_name_match'
                 elif len(matches)!=1:why='ambiguous_name_match'
                 elif not matches[0]['sourceProfileKeys']:why='source_profile_key_unavailable'
-                else:why='unapproved_name_review_candidate'
+                else:
+                    why='unapproved_name_review_candidate'
+                    if collect is not None:
+                        hit=matches[0]
+                        collect.append(dict(fixtureId=r['id'],side=side,category=cat,displayedDate=hit['displayedDate'],
+                            referenceRank=hit['referenceRank'],referencePoints=hit['referencePoints']))
             metrics[side][why]+=1
             by_cat[cat if cat in P['CATS'].values() else 'unknown'][why]+=1
     totals=collections.Counter()
