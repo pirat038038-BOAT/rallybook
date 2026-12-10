@@ -11,6 +11,13 @@ RESEARCH_IDENTITY_ENABLED = "0"
 RESEARCH_IDENTITY_BACKUP_ENABLED = "0"
 RESEARCH_IDENTITY_OPERATION_USAGE_ENABLED = "0"
 RESEARCH_IDENTITY_INVENTORY_CACHE_ENABLED = "0"
+RESEARCH_BUDGET_ALERT_ENABLED = "0"
+# Optional advisory policy; leave budgets empty until explicitly configured.
+RESEARCH_BUDGET_DAILY_LIST = ""
+RESEARCH_BUDGET_DAILY_READ = ""
+RESEARCH_BUDGET_MONTHLY_LIST = ""
+RESEARCH_BUDGET_MONTHLY_READ = ""
+RESEARCH_BUDGET_WARNING_THRESHOLD = "80"
 RESEARCH_IDENTITY_INTEGRITY_ENABLED = "0"
 RESEARCH_IDENTITY_HEALTH_ENABLED = "0"
 RESEARCH_IDENTITY_ALERT_ENABLED = "0"
@@ -49,3 +56,9 @@ database_id = "REPLACE_WITH_DEDICATED_RESEARCH_D1_ID"
 
 # Optional identity alert receiver: configure RESEARCH_IDENTITY_ALERT_URL and
 # RESEARCH_IDENTITY_ALERT_TOKEN as separate Worker secrets. Do not reuse other tokens.
+
+# Optional hourly budget alert cron: "50 * * * *" (minute 50, UTC and Thailand).
+# Add to the existing crons array only after staging and configuring the policy.
+# Set RESEARCH_BUDGET_ALERT_URL and RESEARCH_BUDGET_ALERT_TOKEN as separate
+# Worker secrets; never commit the receiver URL or token. Receiver must
+# enforce Idempotency-Key deduplication for repeated period/severity notices.
