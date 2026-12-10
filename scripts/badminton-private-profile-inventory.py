@@ -25,13 +25,22 @@ def timestamp(s):
 def review(records,registry,captures,now):
     if registry.get('profile')!='reviewed-native-bwf-singles-v1' or not isinstance(registry.get('bindings'),list):raise ValueError('invalid_profile_registry')
     if not isinstance(captures,list):raise ValueError('invalid_captures')
+    if now.utcoffset() is None:raise ValueError('timezone_required')
     binding=collections.defaultdict(set);reverse=collections.defaultdict(set)
+    # BWF and Wikidata IDs must have a one-to-one relationship across
+    # the entire reviewed registry, even across providers/categories.
+    bwf_to_q=collections.defaultdict(set);q_to_bwf=collections.defaultdict(set)
+    native_claims=collections.defaultdict(set)
+    provider_bwf=collections.defaultdict(set);provider_q=collections.defaultdict(set)
     for b in registry['bindings']:
         p,i,c,bwf,q=(b[k] for k in ('provider','sideId','category','bwfId','wikidataId'))
         if not all(isinstance(v,str) and v.strip()==v and v for v in (p,i,bwf)) or c not in ('MS','WS'):raise ValueError('invalid_binding')
         W['W']['query']([bwf]);W['qid'](q)
         if b.get('approved') is not True or timestamp(b['reviewedAt'])>now or not isinstance(b.get('evidence'),str) or not b['evidence'].strip():raise ValueError('invalid_review')
         binding[p,i,c].add((bwf,q));reverse[p,c,bwf,q].add(i)
+        bwf_to_q[bwf].add(q);q_to_bwf[q].add(bwf)
+        native_claims[p,i].add((c,bwf,q))
+        provider_bwf[p,bwf].add(i);provider_q[p,q].add(i)
     indexed=collections.defaultdict(list)
     for capture in captures:
         checked=timestamp(capture['checkedAt'])
@@ -39,7 +48,9 @@ def review(records,registry,captures,now):
         bwf,q=capture['bwfId'],capture['wikidataId']
         profile=W['profile'](capture['entityData'],bwf,q,checked.astimezone(BKK).date())
         indexed[bwf,q].append((checked,profile))
-    outcomes=collections.Counter();fields=collections.Counter();output=[];seen=set()
+    outcomes=collections.Counter();fields=collections.Counter();missing_fields=collections.Counter();output=[];seen=set()
+    # Distinguish missing profile attributes from missing identity/capture
+    # evidence. Coverage counts alone do not authorize additional lookups.
     for record in records:
         p,i=record['provider'],record['nativeSideId']
         if (p,i) in seen:raise ValueError('duplicate_native_key')
@@ -52,7 +63,8 @@ def review(records,registry,captures,now):
             elif len(matches)!=1:why='ambiguous_binding'
             else:
                 bwf,q=next(iter(matches))
-                if len(reverse[p,c,bwf,q])!=1:why='competing_native_ids'
+                if len(bwf_to_q[bwf])!=1 or len(q_to_bwf[q])!=1 or len(native_claims[p,i])!=1:why='conflicting_registry_identity'
+                elif len(reverse[p,c,bwf,q])!=1 or len(provider_bwf[p,bwf])!=1 or len(provider_q[p,q])!=1:why='competing_native_ids'
                 elif not indexed[bwf,q]:why='profile_capture_missing'
                 else:
                     latest=max(t for t,_ in indexed[bwf,q])
@@ -64,13 +76,16 @@ def review(records,registry,captures,now):
                         profile=versions[0]
                         for f in FIELDS:
                             if profile.get(f) is not None and profile[f]!=[]:fields[f]+=1
+                            else:missing_fields[f]+=1
                         output.append(dict(provider=p,sideId=i,category=c,checkedAt=latest.isoformat(),
                             profile={k:profile[k] for k in (*FIELDS,'wikidataId','bwfIdCandidate','source','sourceRevision','license','asOf')},
                             independentlyVerified=False))
         outcomes[why]+=1
     assert sum(outcomes.values())==len(records)
     return dict(status='private_singles_profile_review',nativeSinglesKeys=len(records),outcomes=dict(outcomes),
-        profileCandidates=len(output),fieldCoverageCounts=dict(fields),officialIdentityVerified=False,
+        profileCandidates=len(output),fieldCoverageCounts=dict(fields),
+        fieldRecoveryNeeds={f:dict(eligibleCandidates=len(output),available=fields[f],missing=missing_fields[f]) for f in FIELDS},
+        officialIdentityVerified=False,
         imageReuseEnabled=False,requestsAttempted=0,productionWrites=0,publicationEnabled=False),output
 
 def self_test():
@@ -86,11 +101,25 @@ def self_test():
     capture=dict(checkedAt=now.isoformat(),bwfId='100',wikidataId='Q10',entityData={'entities':{'Q10':e}})
     report,rows=review([r],registry,[capture],now)
     assert report['profileCandidates']==1 and rows[0]['profile']['name']=='Test Alpha'
+    assert report['fieldRecoveryNeeds']['name']==dict(eligibleCandidates=1,available=1,missing=0)
+    assert report['fieldRecoveryNeeds']['heightCm']==dict(eligibleCandidates=1,available=0,missing=1)
+    assert all(v['available']+v['missing']==v['eligibleCandidates'] for v in report['fieldRecoveryNeeds'].values())
     assert 'commonsFileCandidate' not in rows[0]['profile'] and 'Test Alpha' not in json.dumps(report)
     assert review([r],dict(registry,bindings=[]),[capture],now)[0]['outcomes']=={'approved_binding_missing':1}
     assert review([r],registry,[capture],now+dt.timedelta(days=31))[0]['outcomes']=={'profile_capture_stale':1}
     assert review([r],dict(registry,bindings=[b,dict(b,sideId='b')]),[capture],now)[0]['outcomes']=={'competing_native_ids':1}
     assert review([dict(r,observedNativeCategories=[])],registry,[capture],now)[0]['profileCandidates']==0
+    # A conflicting ID must block even when the competing registry
+    # entry is not in the requested provider inventory or has no capture.
+    for conflict in (dict(b,provider='Betapilive',sideId='other',wikidataId='Q11'),
+                     dict(b,provider='Betapilive',sideId='other',bwfId='200'),
+                     dict(b,category='WS')):
+        blocked,output=review([r],dict(registry,bindings=[b,conflict]),[capture],now)
+        assert blocked['outcomes']=={'conflicting_registry_identity':1} and not output
+    assert review([r],dict(registry,bindings=[b,dict(b,sideId='other',category='WS')]),[capture],now)[0]['outcomes']=={'competing_native_ids':1}
+    assert review([r],dict(registry,bindings=[b,dict(b,provider='Betapilive',sideId='other')]),[capture],now)[0]['profileCandidates']==1
+    assert review([r],dict(registry,bindings=[b,b]),[capture],now)[0]['profileCandidates']==1
+
     print('PASS: approved native singles BWF links, exact Wikidata entity validation, stale and competing identity guards')
 
 def main():
