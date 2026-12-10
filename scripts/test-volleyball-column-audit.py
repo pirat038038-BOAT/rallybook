@@ -326,7 +326,8 @@ class AuditTests(unittest.TestCase):
         now=datetime(2026,12,10,4,tzinfo=timezone.utc)
         rows=[]
         for native,(a,b,clock,code,slug) in mod["CEV_DEC10_CUP"].items():
-            rows.append(dict(id="betapilive-volleyball-"+native,provider="Betapilive",competition="CEV Cup",country="Europe",discipline="teams",a=a,b=b,aId="a"*24,bId="b"*24,date="2026-12-10",start="2026-12-09T"+clock+":00Z",checkedAt="2026-12-10T03:00:00Z",status="scheduled",source="https://stats.betapilive.com/volleyball/match/example/"+native))
+            aid,bid,provider_slug,zone,local_clock=mod["CEV_DEC10_CUP_BINDINGS"][native]
+            rows.append(dict(id="betapilive-volleyball-"+native,provider="Betapilive",competition="CEV Cup",country="Europe",discipline="teams",a=a,b=b,aId=aid,bId=bid,date="2026-12-10",start="2026-12-09T"+clock+":00Z",checkedAt="2026-12-10T03:00:00Z",status="scheduled",source="https://stats.betapilive.com/volleyball/match/"+provider_slug+"-"+native))
         def doc(rows):
             return {"sport":"volleyball","date":"2026-12-10","matches":rows}
         original=copy.deepcopy(rows)
@@ -336,7 +337,7 @@ class AuditTests(unittest.TestCase):
             self.assertEqual((after["gender"],after["round"]),("men","16th Finals"))
             self.assertEqual({k:v for k,v in after.items() if k not in ("gender","round","fieldEvidence")},before)
         self.assertEqual(recover(doc(rows),now),{})
-        for patch in (dict(a="Wrong"),dict(bId="a"*24),dict(competition="CEV Cup Women"),dict(start="2026-12-09T17:00:00Z"),dict(gender="women"),dict(round="Final"),dict(sourceConflicts=["dispute"]),dict(status="postponed"),dict(checkedAt="2099-01-01T00:00:00Z")):
+        for patch in (dict(a="Wrong"),dict(bId="a"*24),dict(aId="c"*24),dict(source=original[0]["source"].replace("-"+original[0]["id"].removeprefix("betapilive-volleyball-"),"/"+original[0]["id"].removeprefix("betapilive-volleyball-"))),dict(competition="CEV Cup Women"),dict(start="2026-12-09T17:00:00Z"),dict(gender="women"),dict(round="Final"),dict(sourceConflicts=["dispute"]),dict(status="postponed"),dict(checkedAt="2099-01-01T00:00:00Z")):
             self.assertEqual(recover(doc([dict(original[0],**patch)]),now),{},patch)
         self.assertEqual(recover(doc([copy.deepcopy(original[0]),copy.deepcopy(original[0])]),now),{})
 
