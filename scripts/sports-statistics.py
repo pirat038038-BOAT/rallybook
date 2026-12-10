@@ -60,9 +60,63 @@ def basketball_espn_record(entry,prefix,record):
   return dict(wins=None,losses=None,draws=None,played=None)
  return dict(wins=w,losses=l,draws=0,played=w+l)
 
+def football_espn_view(entry,prefix,record):
+ """Use explicit integer source values and display counts, rejecting conflicts.
+ Scope is the provider's own overall/home/away record; no cross-scope inference.
+ """
+ stats=[s for s in entry.get('stats',[]) if isinstance(s,dict) and isinstance(s.get('type'),str)]
+ def integer(v,signed=False):
+  if type(v) in (int,float) and math.isfinite(v) and int(v)==v and abs(v)<=1000000 and (signed or v>=0):return int(v)
+  if isinstance(v,str) and re.fullmatch(r'[+-]?[0-9]{1,7}' if signed else r'[0-9]{1,7}',v.strip()):
+   n=int(v);return n if abs(n)<=1000000 else None
+  return None
+ def read(keys,signed=False):
+  values=set();invalid=False
+  for s in stats:
+   if s['type'].lower() not in {prefix+k for k in keys}:continue
+   for k in ('value','displayValue'):
+    raw=s.get(k)
+    if raw is None or raw=='':continue
+    v=integer(raw,signed)
+    if v is None:invalid=True
+    else:values.add(v)
+  return (next(iter(values)) if len(values)==1 and not invalid else None,invalid or len(values)>1)
+ rank,rank_bad=read(('rank','playoffseed'))
+ pts,pts_bad=read(('points',),True)
+ w,wbad=read(('wins',));d,dbad=read(('ties','draws'));l,lbad=read(('losses',));p,pbad=read(('gamesplayed','games'))
+ bad=wbad or dbad or lbad or pbad
+ triples=set()
+ for s in stats:
+  if s['type'].lower() not in ({record,'overall'} if record=='total' else {record}):continue
+  raw=s.get('displayValue')
+  if raw is None or raw=='':continue
+  v=counts(raw,'football')
+  if not v or any(n>1000000 for n in v.values()):bad=True;continue
+  triples.add((v['wins'],v['draws'],v['losses']))
+ if len(triples)>1:bad=True
+ if len(triples)==1:
+  tw,td,tl=next(iter(triples))
+  if any(a is not None and a!=b for a,b in zip((w,d,l),(tw,td,tl))):bad=True
+  w=tw if w is None else w;d=td if d is None else d;l=tl if l is None else l
+ if all(v is not None for v in (w,d,l)):
+  n=w+d+l
+  if n>1000000 or p not in (None,n):bad=True
+  elif p is None:p=n
+ elif p is not None and sum(v for v in (w,d,l) if v is not None)>p:bad=True
+ if bad:w=d=l=p=None
+ gf,gfbad=read(('goalsfor','pointsfor'));ga,gabad=read(('goalsagainst','pointsagainst'))
+ gd,gdbad=read(('goaldifference','goaldifferential','pointdifferential'),True)
+ if gfbad or gabad or gdbad or (gf is not None and ga is not None and gd is not None and gd!=gf-ga):
+  gf=ga=gd=None
+ elif gf is not None and ga is not None and gd is None:gd=gf-ga
+ return {'rank':rank if rank and not rank_bad else None,'played':p,'wins':w,'draws':d,'losses':l,'for':gf,'against':ga,'difference':gd,'points':pts if not pts_bad else None,
+         'record':'-'.join(map(str,(w,d,l))) if all(v is not None for v in (w,d,l)) else None}
+
 def espn(entry,sport):
  raw={s['type'].lower():s for s in entry.get('stats',[])if s.get('type')};views={}
  for name,prefix,record in [('overall','','total'),('home','home_','home'),('away','road_','road')]:
+  if sport=='football':
+   views[name]=football_espn_view(entry,prefix,record);continue
   def val(*keys):return next((num(raw[prefix+k].get('value'))for k in keys if num(raw.get(prefix+k,{}).get('value'))is not None),None)
   text=raw.get(record,raw.get('overall',{})if name=='overall'else {}).get('displayValue');fallback=counts(text,sport)
   view={'rank':val('rank','playoffseed'),'played':val('gamesplayed','games'),'wins':val('wins'),'draws':val('ties','draws'),'losses':val('losses'),'for':val('pointsfor','goalsfor'),'against':val('pointsagainst','goalsagainst'),'difference':val('pointdifferential'),'points':val('points')if sport in ['football','volleyball']else None,'record':text}
