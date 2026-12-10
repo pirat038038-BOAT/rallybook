@@ -271,6 +271,26 @@ result=C['apply'](copy.deepcopy({**vfixture,'priceQuotes':[vbound,same]}),{},'vo
 assert len(result['priceQuotes'])==1 and result['priceQuotes'][0]==same
 print('PASS volleyball distinct source identity and quality evidence survives identical price deduplication')
 
+# The archive writer may project priceInfo separately from priceQuotes.
+# A later incomplete provider refresh must not replace the verified pair.
+selected=copy.deepcopy({**vfixture,'prices':[1.8,2.1],'priceInfo':vbound})
+unnamed={**vbound,'bookmakerStatus':'not_disclosed','identityVerified':False,'checkedAt':'2026-11-16T04:50:00Z'}
+for quotes in ([],[unnamed],[None,{},unnamed],None):
+ r=C['select_price'](copy.deepcopy({**selected,'priceQuotes':quotes}),clock)
+ assert r['priceInfo']==vbound and r['prices']==[1.8,2.1]
+ assert r['priceQuotes'].count(vbound)==1
+ assert C['select_price'](r,clock)['priceQuotes'].count(vbound)==1
+for patch in ({'rowBinding':{**vbound['rowBinding'],'aId':'999'}},{'checkedAt':'2026-11-16T03:59:59Z'},{'identityVerified':False},{'phase':'opening'},{'conflict':True}):
+ r=C['select_price'](copy.deepcopy({**selected,'priceInfo':{**vbound,**patch},'priceQuotes':[unnamed]}),clock)
+ assert r['priceInfo']==unnamed and len(r['priceQuotes'])==1,patch
+r=C['select_price'](copy.deepcopy({**selected,'prices':[2.1,1.8],'priceQuotes':[unnamed]}),clock)
+assert r['priceInfo']==unnamed and len(r['priceQuotes'])==1
+newer={**vbound,'checkedAt':'2026-11-16T04:55:00Z'}
+r=C['select_price'](copy.deepcopy({**selected,'priceQuotes':[newer]}),clock)
+assert r['priceInfo']==newer and vbound in r['priceQuotes']
+print('PASS volleyball selected archive price remains available across incomplete refresh and rejects expired or mismatched selected evidence')
+
+
 
 
 # Betapilive's explicit WNCAA league label must not resolve to men's NCAA.
