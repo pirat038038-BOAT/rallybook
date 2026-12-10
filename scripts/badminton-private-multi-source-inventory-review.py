@@ -43,6 +43,7 @@ def review(records,people,tok,day,now):
     # Enforce unique labels within a native provider/category before
     # reviewing source identity. Never combine the source profile keys.
     labels=collections.defaultdict(set)
+    blocked_names=set()
     valid={}
     ids=set()
     for r in records:
@@ -51,8 +52,11 @@ def review(records,people,tok,day,now):
         ids.add(ident)
         names={A['key'](v) for v in r['observedLabels']}
         cats=r['observedNativeCategories']
-        if r['identityState']!='single_observed_native_category' or len(cats)!=1 or cats[0] not in ('MS','WS'):continue
-        if len(names)!=1 or None in names:continue
+        if r['identityState']!='single_observed_native_category' or len(cats)!=1 or cats[0] not in ('MS','WS') or len(names)!=1 or None in names:
+            # An unresolved third identity cannot make a name unique just
+            # because it was excluded from the eligible candidate index.
+            blocked_names.update(v for v in names if v is not None)
+            continue
         cat=cats[0];label=next(iter(names))
         valid[ident]=(cat,label)
         labels[ident[0],cat,label].add(ident[1])
@@ -68,7 +72,8 @@ def review(records,people,tok,day,now):
             else:
                 cat,label=valid[ident]
                 meta=availability[name].get(cat)
-                if len(labels[ident[0],cat,label])!=1:why='competing_native_ids'
+                if label in blocked_names:why='native_label_conflict_quarantine'
+                elif len(labels[ident[0],cat,label])!=1:why='competing_native_ids'
                 elif meta is None:why='category_not_observed'
                 elif not meta['eligibleDate']:why='source_date_outside_window'
                 elif not meta['sourceRows']:why='source_category_empty'
@@ -114,6 +119,13 @@ def self_test():
     changed=K['T']['parse'](html.replace('100 pts','101 pts'),day,private_rows=True)
     assert review([row],people,changed,day,now)['overlapOutcomes']=={'same_date_values_disagree':1}
     assert review([row,dict(row,nativeSideId='other')],people,tok,day,now)['distinctUnapprovedNativeKeys']==0
+    for third in (dict(row,nativeSideId='other',identityState='native_id_label_conflict'),
+                  dict(row,provider='Other',observedNativeCategories=[]),
+                  dict(row,provider='Other',observedLabels=['Test Alpha','A. Test'])):
+        blocked=review([row,third],people,tok,day,now)
+        assert blocked['distinctUnapprovedNativeKeys']==0
+        assert all(v.get('native_label_conflict_quarantine')==1 for v in blocked['sourceOutcomes'].values())
+
     assert review([dict(row,observedNativeCategories=[])],people,tok,day,now)['distinctUnapprovedNativeKeys']==0
     assert review([row],people,tok,day+dt.timedelta(days=8),now+dt.timedelta(days=8))['distinctUnapprovedNativeKeys']==0
     assert 'Test Alpha' not in json.dumps(result) and not result['independentIdentityVerified']
