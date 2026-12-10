@@ -36,6 +36,30 @@ async function run(){
   result.compressedProfileReceived=result.assetResponses.some(r=>r.path.endsWith('/career-high.json.gz')&&r.status===200);
   assert(result.compressedProfileReceived,'No successful compressed profile request observed');
   result.careerHighVerified=true;
+  // Distinguish a rank confirmed by saved profile evidence from archive-only best.
+  result.rankAudit=await table.locator('tbody tr').evaluateAll(rows=>{
+   const wanted=new Set(['Darwin Blanch','Federico Cina','Martin Landaluce','Joel Schwaerzler','Rei Sakamoto','Pierluigi Basile','Moise Kouame','Jan Kumstat']);
+   const audit={confirmed:0,archiveOnly:0,unavailable:0,missing:0,screenshotPlayers:[]};
+   for(const row of rows){
+    for(const i of [6,8]){
+     const cell=row.cells[i],playerCell=row.cells[i-1];if(!cell||!playerCell)continue;
+     for(const item of cell.querySelectorAll('.daily-career-high')){
+      const text=item.textContent||'';
+      const rank=Number(text.match(/สูงสุด\s*#(\d+)/)?.[1])||null;
+      const state=rank?(text.includes('ตลอดอาชีพ · ประวัตินักกีฬา')?'confirmed':'archiveOnly'):text.includes('โหลดประวัติไม่สำเร็จ')||text.includes('กำลังโหลด')?'unavailable':'missing';
+      audit[state]++;
+      const name=playerCell.querySelector('.daily-player-name')?.textContent?.trim();
+      if(wanted.has(name)&&playerCell.querySelectorAll('.daily-player-name').length===1){
+       const current=Array.from(cell.querySelectorAll('.daily-rank-number')).find(el=>!el.closest('.daily-career-high'))?.textContent||null;
+       audit.screenshotPlayers.push({name,side:i===6?'A':'B',current,careerHigh:rank,state,evidence:text.slice(0,220)});
+      }
+     }
+    }
+   }
+   return audit;
+  });
+  assert.equal(result.rankAudit.unavailable,0,'Some career-high cells still show loading failure after successful profile request');
+  console.log('Screenshot player audit: '+JSON.stringify(result.rankAudit.screenshotPlayers));
  }catch(e){result.failure=String(e).slice(0,800);throw e}
  finally{
   fs.writeFileSync(dir+'/result.json',JSON.stringify(result,null,2)+'\n');

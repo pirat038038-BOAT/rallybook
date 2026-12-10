@@ -8,7 +8,7 @@ for(const [name,code] of Object.entries({'turkey':'TR','czech republic':'CZ','gr
 const ioc={"ABW":"AW","AFG":"AF","AGO":"AO","AIA":"AI","ALA":"AX","ALB":"AL","AND":"AD","ARE":"AE","ARG":"AR","ARM":"AM","ASM":"AS","ATA":"AQ","ATF":"TF","ATG":"AG","AUS":"AU","AUT":"AT","AZE":"AZ","BDI":"BI","BEL":"BE","BEN":"BJ","BES":"BQ","BFA":"BF","BGD":"BD","BGR":"BG","BHR":"BH","BHS":"BS","BIH":"BA","BLM":"BL","BLR":"BY","BLZ":"BZ","BMU":"BM","BOL":"BO","BRA":"BR","BRB":"BB","BRN":"BN","BTN":"BT","BVT":"BV","BWA":"BW","CAF":"CF","CAN":"CA","CCK":"CC","CHE":"CH","CHL":"CL","CHN":"CN","CIV":"CI","CMR":"CM","COD":"CD","COG":"CG","COK":"CK","COL":"CO","COM":"KM","CPV":"CV","CRI":"CR","CUB":"CU","CUW":"CW","CXR":"CX","CYM":"KY","CYP":"CY","CZE":"CZ","DEU":"DE","DJI":"DJ","DMA":"DM","DNK":"DK","DOM":"DO","DZA":"DZ","ECU":"EC","EGY":"EG","ERI":"ER","ESH":"EH","ESP":"ES","EST":"EE","ETH":"ET","FIN":"FI","FJI":"FJ","FLK":"FK","FRA":"FR","FRO":"FO","FSM":"FM","GAB":"GA","GBR":"GB","GEO":"GE","GGY":"GG","GHA":"GH","GIB":"GI","GIN":"GN","GLP":"GP","GMB":"GM","GNB":"GW","GNQ":"GQ","GRC":"GR","GRD":"GD","GRL":"GL","GTM":"GT","GUF":"GF","GUM":"GU","GUY":"GY","HKG":"HK","HMD":"HM","HND":"HN","HRV":"HR","HTI":"HT","HUN":"HU","IDN":"ID","IMN":"IM","IND":"IN","IOT":"IO","IRL":"IE","IRN":"IR","IRQ":"IQ","ISL":"IS","ISR":"IL","ITA":"IT","JAM":"JM","JEY":"JE","JOR":"JO","JPN":"JP","KAZ":"KZ","KEN":"KE","KGZ":"KG","KHM":"KH","KIR":"KI","KNA":"KN","KOR":"KR","KWT":"KW","LAO":"LA","LBN":"LB","LBR":"LR","LBY":"LY","LCA":"LC","LIE":"LI","LKA":"LK","LSO":"LS","LTU":"LT","LUX":"LU","LVA":"LV","MAC":"MO","MAF":"MF","MAR":"MA","MCO":"MC","MDA":"MD","MDG":"MG","MDV":"MV","MEX":"MX","MHL":"MH","MKD":"MK","MLI":"ML","MLT":"MT","MMR":"MM","MNE":"ME","MNG":"MN","MNP":"MP","MOZ":"MZ","MRT":"MR","MSR":"MS","MTQ":"MQ","MUS":"MU","MWI":"MW","MYS":"MY","MYT":"YT","NAM":"NA","NCL":"NC","NER":"NE","NFK":"NF","NGA":"NG","NIC":"NI","NIU":"NU","NLD":"NL","NOR":"NO","NPL":"NP","NRU":"NR","NZL":"NZ","OMN":"OM","PAK":"PK","PAN":"PA","PCN":"PN","PER":"PE","PHL":"PH","PLW":"PW","PNG":"PG","POL":"PL","PRI":"PR","PRK":"KP","PRT":"PT","PRY":"PY","PSE":"PS","PYF":"PF","QAT":"QA","REU":"RE","ROU":"RO","RUS":"RU","RWA":"RW","SAU":"SA","SDN":"SD","SEN":"SN","SGP":"SG","SGS":"GS","SHN":"SH","SJM":"SJ","SLB":"SB","SLE":"SL","SLV":"SV","SMR":"SM","SOM":"SO","SPM":"PM","SRB":"RS","SSD":"SS","STP":"ST","SUR":"SR","SVK":"SK","SVN":"SI","SWE":"SE","SWZ":"SZ","SXM":"SX","SYC":"SC","SYR":"SY","TCA":"TC","TCD":"TD","TGO":"TG","THA":"TH","TJK":"TJ","TKL":"TK","TKM":"TM","TLS":"TL","TON":"TO","TTO":"TT","TUN":"TN","TUR":"TR","TUV":"TV","TWN":"TW","TZA":"TZ","UGA":"UG","UKR":"UA","UMI":"UM","URY":"UY","USA":"US","UZB":"UZ","VAT":"VA","VCT":"VC","VEN":"VE","VGB":"VG","VIR":"VI","VNM":"VN","VUT":"VU","WLF":"WF","WSM":"WS","YEM":"YE","ZAF":"ZA","ZMB":"ZM","ZWE":"ZW","GER":"DE","SUI":"CH","NED":"NL","CRO":"HR","DEN":"DK","GRE":"GR","LAT":"LV","MON":"MC","POR":"PT","RSA":"ZA","SLO":"SI","TPE":"TW","BUL":"BG","CHI":"CL","INA":"ID","PAR":"PY","PHI":"PH","ZIM":"ZW"};
 function country(value){if(!value)return 'ไม่ระบุประเทศ';const code=ioc[value]||(/^[A-Z]{2}$/.test(value)?value:countryMap.get(String(value).toLowerCase()));return code?countries.of(code):value}
 let registry,index,upcoming,calendar,ready,careerHighData={},careerHighWtaByURL={},editionSurfaces={};
-let highRequest=null,highAttempt=null,highLoaded=false,highState='idle';
+let highRequest=null,highAttempt=null,highLoaded=false,highState='idle',highError=null;
 const get=(path,signal)=>fetch(path.startsWith('daily/dates/')?path+'.gz':path,{cache:'no-store',...(signal?{signal}:{})}).then(async r=>{
  if(!r.ok)throw Error('HTTP '+r.status);
  if(!path.startsWith('daily/dates/')&&!path.endsWith('.gz'))return r.json();
@@ -31,21 +31,22 @@ function ensureCareerHighResolver(){
  }).finally(()=>{if(window.RallybookCareerHighLoading===request)delete window.RallybookCareerHighLoading});
  window.RallybookCareerHighLoading=request;return request;
 }
-function refreshCareerHigh(now=Date.now()){
+function refreshCareerHigh(now=Date.now(),force=false){
  if(highRequest)return highRequest;
- if(highAttempt!==null&&now>=highAttempt&&now-highAttempt<120000)return Promise.resolve(highLoaded);
- highAttempt=now;highState='loading';
+ if(!force&&highAttempt!==null&&now>=highAttempt&&now-highAttempt<120000)return Promise.resolve(highLoaded);
+ highAttempt=now;highState='loading';highError=null;
  highRequest=(async()=>{
   try{
    const resolver=await ensureCareerHighResolver();
-   if(!resolver)throw Error('career high resolver unavailable');
+   if(!resolver){highError='resolver';throw Error('career high resolver unavailable')}
+   highError='data';
    const controller=typeof AbortController==='function'?new AbortController():null;
    const timer=controller&&window.setTimeout?.(()=>controller.abort(),15000);
    let h;
    try{h=await (resolver.readProfileData?resolver.readProfileData(path=>get(path,controller?.signal)):get('career-high.json',controller?.signal))}finally{if(timer)window.clearTimeout?.(timer)}
    if(!h||typeof h!=='object'||!['players','atpPlayers','explorerPlayers','archiveBestPlayers'].some(k=>h[k]&&typeof h[k]==='object'&&Object.keys(h[k]).length))throw Error('invalid saved career-high dataset');
    const nextIndex=resolver.buildCareerHighWtaIndex(h);
-   careerHighData=h;careerHighWtaByURL=nextIndex;highLoaded=true;highState='ready';
+   careerHighData=h;careerHighWtaByURL=nextIndex;highLoaded=true;highState='ready';highError=null;
   }catch{highState=highLoaded?'retained':'unavailable'}
   return highLoaded;
  })().finally(()=>{
@@ -100,6 +101,15 @@ function dailyCareerHighCoverageHTML(report){
  const row=(label,r)=>'<tr><td>'+esc(label)+'</td><td>'+r.matches+'</td><td>'+r.slots+'</td><td>'+r.confirmed+'</td><td>'+r.archiveOnly+'</td><td>'+r.missing+'</td><td>'+r.unlinked+'</td><td>'+pct(r.confirmedPct)+'</td><td>'+pct(r.availablePct)+'</td><td>'+r.bothSidesConfirmed+'</td></tr>';
  const types={singles:'เดี่ยว',doubles:'คู่',unknown:'ยังไม่ยืนยันประเภท'};
  return '<details class="box"><summary>Career High Ranking · ยืนยัน '+t.confirmed+'/'+t.slots+' ช่อง ('+pct(t.confirmedPct)+') · A/B ครบ '+t.bothSidesConfirmed+'/'+t.matches+' แมตช์</summary><div class="scroll"><table class="daily-table"><thead><tr><th>กลุ่ม</th><th>แมตช์</th><th>ช่องนักกีฬา</th><th>ยืนยันตลอดอาชีพ</th><th>ดีที่สุดในคลังเท่านั้น</th><th>ยังขาด</th><th>ยังไม่เชื่อมตัวตน/ประเภท</th><th>Coverage ยืนยัน</th><th>รวมหลักฐานในคลัง</th><th>A/B ยืนยันครบ (แมตช์)</th></tr></thead><tbody>'+row('ทั้งหมด',t)+report.byDiscipline.map(r=>row(types[r.label]||r.label,r)).join('')+report.byLevel.map(r=>row(r.label,r)).join('')+'</tbody></table></div><small>ตามวันที่และตัวกรองที่เลือก · นับช่องนักกีฬาต่อแมตช์ (เดี่ยว 2 คู่ 4) ไม่ใช่จำนวนคนไม่ซ้ำ · รวมคลังย้อนหลังไม่ใช่อันดับสูงสุดตลอดอาชีพที่ยืนยัน</small></details>';
+}
+function careerHighStatusHTML(report,state=highState,error=highError){
+ const t=report.total,available=t.confirmed+t.archiveOnly;
+ const label=state==='ready'?'โหลดฐานข้อมูลประวัตินักกีฬาแล้ว':state==='retained'?'โหลดรอบใหม่ไม่สำเร็จ · แสดงข้อมูลประวัติที่โหลดสำเร็จครั้งก่อน':state==='unavailable'?'โหลดประวัติไม่สำเร็จ'+(error==='resolver'?' (โมดูลอ่านข้อมูล)':' (ไฟล์ข้อมูล)'):'กำลังโหลดประวัตินักกีฬาแยกจากตารางแข่งขัน';
+ return '<div id="daily-career-high-status" class="box" role="status" aria-live="polite"><strong>Career High:</strong> '+esc(label)+' · ยืนยันตลอดอาชีพ '+t.confirmed+'/'+t.slots+' ช่อง · มีหลักฐานรวม '+available+'/'+t.slots+' ช่อง · ไม่พบข้อมูลหรือยังไม่เชื่อม '+(t.slots-available)+' ช่อง <button type="button" id="daily-career-high-retry"'+(state==='loading'?' disabled':'')+'>โหลดอันดับสูงสุดอีกครั้ง</button><small>เฉพาะอันดับสูงสุดจากประวัตินักกีฬา · อันดับ A/B ตามข้อมูลเดิม · ไม่ต้องโหลดตารางใหม่</small></div>';
+}
+function bindCareerHighRetry(){
+ const button=$('daily-career-high-retry');if(!button)return;
+ button.onclick=()=>{button.disabled=true;button.textContent='กำลังโหลดอันดับสูงสุด…';refreshCareerHigh(Date.now(),true)};
 }
 function highestRank(p,discipline,gender){
  if(p?.members?.length)return p.members.map(m=>'<span class="team-member">'+esc(m.name)+'<br>'+highestRank(m,'doubles',gender)+'</span>').join('<br>');
@@ -1286,7 +1296,7 @@ function providerEvidencePanel(date,data,seq){
  providerHistoryControl(host,date,data,seq);
  host.ontoggle=load;if(host.open)load();
 }
-function drawDaily(){renderLevelSummary();const shown=sortDaily(filterRows(lastRows),value('daily-sort'));$('daily-counts').innerHTML='<strong>'+shown.length.toLocaleString()+' แมตช์</strong> · '+new Set(shown.map(r=>r.event.groupKey||r.event.url)).size+' ทัวร์นาเมนต์ · มีราคาสองฝั่ง '+shown.filter(r=>r.prices?.every(x=>x>1)).length+' แมตช์ · จาก '+lastRows.length+' แมตช์ในวันที่เลือก'+(lastRows.some(r=>r.supplemental)?' · MoviOdds เสริม '+lastRows.filter(r=>r.supplemental).length+' แมตช์':'')+(value('daily-date')===TODAY?' · <a href="/api/data/daily/tennis-match-quality.json" target="_blank" rel="noopener">คุณภาพข้อมูลทุกแมตช์วันนี้</a>':'');$('daily-results').innerHTML=table(shown)+dailyCareerHighCoverageHTML(dailyCareerHighCoverage(shown));dailyMonitor($('daily-counts'),shown,{date:value('daily-date'),freshness:true,fixtureCheckedAt:r=>r.verification?.checkedAt,providerLabel:r=>r.supplemental?'MoviOdds':'TennisExplorer',priceSupported:true,priceState:r=>tournamentPriceState(r,true,false),groupLabel:r=>r.event?.title,groupKey:r=>r.event?.url});sync()}
+function drawDaily(){renderLevelSummary();const shown=sortDaily(filterRows(lastRows),value('daily-sort'));$('daily-counts').innerHTML='<strong>'+shown.length.toLocaleString()+' แมตช์</strong> · '+new Set(shown.map(r=>r.event.groupKey||r.event.url)).size+' ทัวร์นาเมนต์ · มีราคาสองฝั่ง '+shown.filter(r=>r.prices?.every(x=>x>1)).length+' แมตช์ · จาก '+lastRows.length+' แมตช์ในวันที่เลือก'+(lastRows.some(r=>r.supplemental)?' · MoviOdds เสริม '+lastRows.filter(r=>r.supplemental).length+' แมตช์':'')+(value('daily-date')===TODAY?' · <a href="/api/data/daily/tennis-match-quality.json" target="_blank" rel="noopener">คุณภาพข้อมูลทุกแมตช์วันนี้</a>':'');const highCoverage=dailyCareerHighCoverage(shown);$('daily-results').innerHTML=careerHighStatusHTML(highCoverage)+table(shown)+dailyCareerHighCoverageHTML(highCoverage);bindCareerHighRetry();dailyMonitor($('daily-counts'),shown,{date:value('daily-date'),freshness:true,fixtureCheckedAt:r=>r.verification?.checkedAt,providerLabel:r=>r.supplemental?'MoviOdds':'TennisExplorer',priceSupported:true,priceState:r=>tournamentPriceState(r,true,false),groupLabel:r=>r.event?.title,groupKey:r=>r.event?.url});sync()}
 function calendarMissing(e){return ['startDate','endDate','surface','venue','prize','currency','gender'].filter(k=>!e[k]).concat(e.hostName||e.country?[]:['hostName']).concat(e.locationBasis==='historical_location'?['countryVerification']:[])}
 function renderCalendar(){
  const g=value('calendar-gender'),level=value('calendar-level'),q=searchKey(value('calendar-search')),start=value('calendar-from')||TODAY;
