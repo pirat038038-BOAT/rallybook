@@ -22,7 +22,13 @@ function ensureCareerHighResolver(){
   function careerHigh(player,tour,kind,field){
     const cell=document.createElement('span');cell.textContent='กำลังตรวจอันดับสูงสุด…';
     if(!highData)highData=ensureCareerHighResolver().then(resolver=>{
-      const read=path=>window.RallybookHubCore?.get?window.RallybookHubCore.get(path):fetch(path,{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error(r.status);return r.json()});
+      const read=path=>window.RallybookHubCore?.get?window.RallybookHubCore.get(path):fetch(path,{cache:'no-cache'}).then(async r=>{
+        if(!r.ok)throw Error(r.status);
+        if(!path.endsWith('.gz'))return r.json();
+        const bytes=await r.arrayBuffer(),header=new Uint8Array(bytes,0,Math.min(2,bytes.byteLength));
+        if(header[0]===31&&header[1]===139)return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+        return JSON.parse(new TextDecoder().decode(bytes));
+      });
       return resolver?.readProfileData?resolver.readProfileData(read):read('career-high.json');
     }).catch(e=>{highData=null;throw e});
     Promise.all([highData,ensureCareerHighResolver()]).then(([data,resolver])=>{
