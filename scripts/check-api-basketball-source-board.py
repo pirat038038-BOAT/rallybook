@@ -941,6 +941,9 @@ class SourceBoard(unittest.TestCase):
    expected_public.add('publicationHealth')
    self.assertEqual(public['publicationHealth']['state'],'within_two_hours')
    self.assertEqual(public['publicationHealth']['publishedRows'],1)
+   if 'upcoming_market_coverage' in report_module:
+    expected_public.add('upcomingMarketCoverage')
+    self.assertEqual(public['upcomingMarketCoverage'],report_module['upcoming_market_coverage'](d,now))
    self.assertEqual(set(public),expected_public)
    self.assertNotIn('canonicalId',str(public))
    self.assertNotIn('sourceMatchId',str(public))
