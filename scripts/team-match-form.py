@@ -15,6 +15,23 @@ def usable(row):
             and row.get('winner') in OUTCOMES and len(row.get('score') or []) == 2
             and all(s is not None for s in row['score']))
 
+def basketball_final_usable(row):
+    """Reject invalid or contradictory final scores before counting team form."""
+    if not isinstance(row,dict) or row.get('status')!='completed' or row.get('sourceConflicts'):return False
+    score=row.get('score')
+    if not isinstance(score,list) or len(score)!=2:return False
+    def points(v):
+        if type(v) is int:return v if 0<=v<=10000 else None
+        if isinstance(v,str) and re.fullmatch(r'[0-9]{1,5}',v):
+            n=int(v)
+            return n if n<=10000 else None
+        return None
+    a,b=map(points,score)
+    if a is None or b is None:return False
+    winner=row.get('winner')
+    if type(winner) not in (int,str):return False
+    return winner==(1 if a>b else 2 if b>a else 'draw')
+
 def known(key):
     return bool(key and key.split('|')[-1] not in ('None', '', 'null', 'undefined', '-1', '-2', '0'))
 
@@ -460,7 +477,7 @@ def build(sport, matches, daily_rows, keys, save, football_tables=None, basketba
     for row in daily_rows.values():
         fixtures_by_date[row['date']].append(row)
     for match in matches:
-        if usable(match):
+        if basketball_final_usable(match) if sport=='basketball' else usable(match):
             finals_by_date[match['date']].append(match)
     history_windows=runpy.run_path(str(ROOT/'scripts/football-history-windows.py'))['Archive'](matches) if sport=='football' else None
     history_goals=runpy.run_path(str(ROOT/'scripts/football-v10105-history-goals.py'))['Goals'](matches,history_windows) if history_windows is not None else None
