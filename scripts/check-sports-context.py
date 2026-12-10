@@ -423,3 +423,16 @@ for bad_ctx in ({**ctx,'leagueName':'Other League'},{**ctx,'teamIds':['999','102
 checked=C['apply'](copy.deepcopy(clean),{'tables':{vbkey:copy.deepcopy(coherent)}},'volleyball')
 assert all(c and c['source']==vs for c in checked['rankChecks'])
 print('PASS volleyball rank diagnostics require the same verified context as recovery')
+
+# Basketball form counts only coherent completed scores and winner evidence.
+basketball_final_usable=runpy.run_path(str(ROOT/'scripts/team-match-form.py'))['basketball_final_usable']
+final={'status':'completed','score':['80','72'],'winner':1}
+assert basketball_final_usable(final)
+assert basketball_final_usable({**final,'score':[72,80],'winner':2})
+assert basketball_final_usable({**final,'score':[80,80],'winner':'draw'})
+for patch in ({'winner':True},{'winner':2},{'score':[None,72]},{'score':[False,72]},
+              {'score':['-80','72']},{'score':['80.5','72']},{'score':'80'},
+              {'score':[80,80]},{'status':'scheduled'},{'sourceConflicts':True}):
+ assert not basketball_final_usable({**final,**patch}),patch
+print('PASS basketball form final score and winner consistency')
+
