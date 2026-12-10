@@ -10,6 +10,7 @@ RESEARCH_API_ENABLED = "0"
 RESEARCH_IDENTITY_ENABLED = "0"
 RESEARCH_IDENTITY_BACKUP_ENABLED = "0"
 RESEARCH_IDENTITY_INTEGRITY_ENABLED = "0"
+RESEARCH_IDENTITY_HEALTH_ENABLED = "0"
 RESEARCH_IDENTITY_ALERT_ENABLED = "0"
 RESEARCH_CONSOLE_ENABLED = "0"
 RESEARCH_BACKUP_ENABLED = "0"
@@ -29,11 +30,12 @@ database_id = "REPLACE_WITH_DEDICATED_RESEARCH_D1_ID"
 # binding = "RESEARCH_BACKUP_BUCKET"
 # bucket_name = "rallybook-research-backups"
 # [triggers]
-# crons = ["15 20 * * *", "30 20 * * *", "45 20 * * *", "0 21 * * *"]
+# crons = ["15 20 * * *", "30 20 * * *", "45 20 * * *", "0 21 * * *", "35 21 * * *"]
 # 20:15 UTC = 03:15 following day in Thailand (backup).
 # 20:30 UTC = 03:30 following day in Thailand (identity backup).
 # 20:45 UTC = 03:45 following day in Thailand (integrity audit).
 # 21:00 UTC = 04:00 following day in Thailand (identity integrity audit).
+# 21:35 UTC = 04:35 following day in Thailand (identity completion health).
 
 # Optional alert receiver: configure RESEARCH_BACKUP_ALERT_URL and
 # RESEARCH_BACKUP_ALERT_TOKEN as Worker secrets; never commit their values.
