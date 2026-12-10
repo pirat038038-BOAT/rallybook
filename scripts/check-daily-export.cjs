@@ -116,3 +116,18 @@ context.getComputedStyle=()=>({display:'table'});
 context.location={href:'https://example.test/?section=daily'};
 const selectedSheet=E.collect('#daily-results')[0];
 assert.equal(selectedSheet.rows.find(r=>r[0]==='ทัวร์นาเมนต์ที่เลือก')[1],'ITF W35\nWTA 125');
+
+{
+ const t=table('sports-table',['ราคา Odd','ราคา Even'],[
+ [cell('1.90\nรายละเอียด',{exportParityPrice:'1.9',exportParityBookmaker:'bet365',exportParityProvider:'MoviOdds',exportParityStage:'prematch',exportParityCheckedAt:'2026-12-10T03:00:00Z'}),cell('2.05',{exportParityPrice:'2.05'})],
+ [cell('—',{exportParityPrice:'',exportParityBookmaker:'should not appear'}),cell('—')]]
+ );
+ const headers=['ราคา Odd','Odd/Even Bookmaker','Odd/Even Provider','Odd/Even Stage','Odd/Even Checked At','ราคา Even'];
+ const r=E.fromTable(t,0).rows;
+ assert.deepEqual(list(r[0]),headers);
+ assert.deepEqual(list(r[1]),[1.9,'bet365','MoviOdds','prematch','2026-12-10T03:00:00Z',2.05]);
+ assert.deepEqual(list(r[2]),['','','','','','']);
+ assert.equal(E.dailyCSV([t]).slice(1).split('\r\n')[1],'"1.9","bet365","MoviOdds","prematch","2026-12-10T03:00:00Z","2.05"');
+ assert.equal(E.dailyCSV([t]).slice(1).split('\r\n')[2],'"","","","","",""');
+ console.log('PASS football parity numeric CSV and Excel, metadata and blank cells');
+}
