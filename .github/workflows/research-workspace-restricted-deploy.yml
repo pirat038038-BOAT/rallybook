@@ -1,0 +1,55 @@
+name: Research workspace restricted deployment
+on:
+  workflow_dispatch:
+    inputs:
+      deploy_disabled:
+        description: 'Deploy Worker with all research endpoints and public routes disabled'
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: rallybook-research-private
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run local research API tests
+        run: node --test research-api/*.test.mjs
+      - name: Generate disabled deployment configuration
+        env:
+          RESEARCH_D1_DATABASE_ID: ${{ vars.RESEARCH_D1_DATABASE_ID }}
+        run: |
+          python - <<'PY'
+          import os, pathlib, uuid, tomllib
+          root = pathlib.Path("research-api")
+          raw = os.environ["RESEARCH_D1_DATABASE_ID"]
+          db = str(uuid.UUID(raw))
+          template = (root / "wrangler.example.toml").read_text()
+          config = template.replace("REPLACE_WITH_DEDICATED_RESEARCH_D1_ID", db)
+          parsed = tomllib.loads(config)
+          assert parsed["name"] == "rallybook-research-workspace"
+          assert parsed["main"] == "worker.mjs"
+          assert parsed["workers_dev"] is False and parsed["preview_urls"] is False
+          assert "routes" not in parsed and "triggers" not in parsed and "r2_buckets" not in parsed
+          assert parsed["d1_databases"] == [{"binding":"RESEARCH_DB","database_name":"rallybook-research-workspace","database_id":db}]
+          assert all(v == "0" for k,v in parsed["vars"].items() if k.endswith("_ENABLED"))
+          (root / "wrangler.generated.toml").write_text(config)
+          PY
+      - name: Build Worker without deployment
+        run: npx --yes wrangler@4.34.0 deploy --config research-api/wrangler.generated.toml --dry-run --outdir "${RUNNER_TEMP}/research-worker"
+      - name: Deploy disabled Worker only
+        if: inputs.deploy_disabled == true
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: npx --yes wrangler@4.34.0 deploy --config research-api/wrangler.generated.toml
