@@ -1424,3 +1424,22 @@ assert E['daily_priority_outcome'](v139_g,[],v139_records,v138_c)['resolutionPct
 assert v138_live_audit['expectedSlots']==sum(v138_live_audit[k] for k in ('confirmedSlots','missingRankSlots','unlinkedSlots'))
 print('TENNIS_DAILY_CAREER_HIGH_COVERAGE_AUDIT '+json.dumps(v138_live_audit,sort_keys=True),flush=True)
 print('TENNIS_DAILY_CAREER_HIGH_OUTCOME_REGRESSION passed',flush=True)
+
+# V140: reserve more existing slots for large daily backlogs without starving other queues.
+assert E['daily_priority_budget']({})==0
+assert E['daily_priority_budget']({str(i):{} for i in range(24)})==1
+assert E['daily_priority_budget']({str(i):{} for i in range(25)})==2
+assert E['daily_priority_budget']({str(i):{} for i in range(100)})==3
+assert E['daily_priority_budget']({str(i):{} for i in range(100)},6)==0
+v140_daily={f'https://www.tennisexplorer.com/player/v140-daily-{i}/':({'name':f'Daily {i}','rank':2000+i},'women') for i in range(100)}
+v140_c={**v126_c,**v140_daily}
+v140_v={u:{} for u in v140_c}
+v140_g={u:{'firstDay':'2026-12-10','kinds':{'singles'},'slots':1} for u in v140_daily}
+v140_jobs=E['select_jobs'](v140_c,v140_v,{},{},10**9,daily_gaps=v140_g)
+assert len(v140_jobs)==8 and len({j[0] for j in v140_jobs})==8
+assert all(j[0] in v140_g for j in v140_jobs[:3])
+assert sum(j[0] not in v140_g for j in v140_jobs)>=2
+v140_cool=v140_jobs[0][0]
+v140_next=E['select_jobs'](v140_c,v140_v,{v140_cool:10**9-100},{},10**9,daily_gaps=v140_g)
+assert v140_cool not in {j[0] for j in v140_next}
+print('TENNIS_DAILY_CAREER_HIGH_ADAPTIVE_PRIORITY_REGRESSION passed',flush=True)
