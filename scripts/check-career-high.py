@@ -1328,3 +1328,26 @@ v132_recovery=v130_module['recover_event_country'](v132_events,v131_codes)
 v132_report=v130_module['event_metadata_coverage'](v132_events)
 print('TENNIS_EVENT_COUNTRY_NORMALIZATION_AUDIT '+json.dumps({'normalization':v132_normalization,'recovery':v132_recovery,'coverage':v132_report['total']},sort_keys=True),flush=True)
 print('TENNIS_EVENT_COUNTRY_NORMALIZATION_REGRESSION passed',flush=True)
+
+# V133: exact event calendar dates, never dates inferred from match activity.
+v133_u='https://www.tennisexplorer.com/calendar-test/2026/wta-women/'
+v133_row={'url':v133_u,'status':'calendar','dateBasis':'calendar','startDate':'2026-10-26','endDate':'2026-11-01','endDateBasis':'official_calendar','metadataSource':'https://api.wtatennis.com/tennis/tournaments?from=2026-11-01'}
+v133_e={'url':v133_u}
+v133_r=v130_module['recover_calendar_dates']({v133_u:v133_e},[v133_row])
+assert v133_r['fields']=={'startDate':1,'endDate':1}
+assert v133_e['endDate']=='2026-11-01' and v133_e['endDateBasis']=='official_calendar'
+for row in ({**v133_row,'endDateBasis':'observed_matches'},{**v133_row,'metadataSource':'https://example.com/calendar'}):
+ e={'url':v133_u}
+ assert v130_module['recover_calendar_dates']({v133_u:e},[row])['fields']['endDate']==0
+ assert 'endDate' not in e
+for rows in ([v133_row,{**v133_row,'endDate':'2026-11-02'}],[{**v133_row,'origin':'entry_snapshot'}],[{**v133_row,'startDate':'2025-10-26'}]):
+ e={'url':v133_u}
+ assert v130_module['recover_calendar_dates']({v133_u:e},rows)['recoveredEvents']==0
+e={'url':v133_u,'startDate':'2026-10-25'}
+assert v130_module['recover_calendar_dates']({v133_u:e},[v133_row])['conflictingEvents']==1
+assert 'endDate' not in e
+v133_calendar=json.loads((pathlib.Path(__file__).resolve().parents[1]/'dist/daily/tournaments.json').read_text())['events']
+v133_events={u:dict(e) for u,e in v130_actual.items()}
+v133_audit=v130_module['recover_calendar_dates'](v133_events,v133_calendar)
+print('TENNIS_EVENT_CALENDAR_RECOVERY_AUDIT '+json.dumps(v133_audit,sort_keys=True),flush=True)
+print('TENNIS_EVENT_CALENDAR_RECOVERY_REGRESSION passed',flush=True)
