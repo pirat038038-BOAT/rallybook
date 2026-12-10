@@ -843,3 +843,26 @@ with tempfile.TemporaryDirectory() as temp:
 actual_doubles_country=E['doubles_country_evidence'](real_recovered,root/'doubles-data/index.json.gz',today)
 actual_with_doubles,doubles_stats=E['supplement_profile_fields'](real_recovered,actual.get('explorerIdentities',{}),actual.get('explorerPlayers',{}),legacy_profiles,profile_catalog,today,doubles=actual_doubles_country)
 print('TENNIS_DOUBLES_COUNTRY_AUDIT '+json.dumps({'eligibleProfiles':len(actual_doubles_country),'source':doubles_stats['bySource'].get('retained doubles player index',{})},sort_keys=True),flush=True)
+
+# V104: independently recover WTA IDs from retained official doubles archive.
+with tempfile.TemporaryDirectory() as temp:
+ folder=pathlib.Path(temp)
+ au='https://www.tennisexplorer.com/player/archive-id-test/'
+ ap={'name':'Archive ID Test','birthDate':'1998-01-02'}
+ ac={au:(ap,'women')}
+ day='2026-12-09'
+ ar={'name':ap['name'],'birthDate':ap['birthDate'],'officialId':123,'rank':99,'provider':'WTA Official','source':'https://www.wtatennis.com/rankings/doubles','publicationSource':'https://api.wtatennis.com/tennis/players/ranked?pageSize=100&type=rankDoubles&metric=DOUBLES&sort=asc','date':day}
+ gzwrite(folder/(day+'.json.gz'),{'date':day,'players':{au:ar}})
+ recovered,audit=E['recover_wta_archive_ids'](ac,folder,today)
+ assert recovered[au][0]['id']==123 and audit['addedIds']==1 and 'id' not in ap
+ assert WD['select_jobs'](recovered,{},40*86400,today)[0][0]==au
+ assert E['recover_wta_archive_ids']({au:({**ap,'birthDate':'1999-01-02'},'women')},folder,today)[1]['addedIds']==0
+ assert E['recover_wta_archive_ids']({au:({**ap,'id':456},'women')},folder,today)[1]['ambiguousProfiles']==1
+ other='https://www.tennisexplorer.com/player/archive-id-other/'
+ assert E['recover_wta_archive_ids']({**ac,other:({'name':'Other','id':123},'women')},folder,today)[1]['addedIds']==0
+ day2='2026-12-08'
+ gzwrite(folder/(day2+'.json.gz'),{'date':day2,'players':{au:{**ar,'date':day2,'officialId':456}}})
+ assert E['recover_wta_archive_ids'](ac,folder,today)[1]['ambiguousProfiles']==1
+actual_ids,actual_id_audit=E['recover_wta_archive_ids'](real_recovered,root/'doubles-data/official-rankings',today)
+assert len(actual_ids)==len(real_recovered)
+print('TENNIS_WTA_ARCHIVE_ID_AUDIT '+json.dumps(actual_id_audit,sort_keys=True),flush=True)
