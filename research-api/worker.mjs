@@ -1,3 +1,4 @@
+import {runBackupWithFailureNotice} from './backup-alert.mjs';
 import {runAuditedBackup,readBackupRuns,listResearchBackups,loadResearchBackup,reviewBackupCoverage} from './backup.mjs';
 import {consoleHTML,consoleJS} from './console.mjs';
 // Independent research-only API prototype. Not mounted in the existing public website.
@@ -135,5 +136,5 @@ function serveResearchConsole(req,env){
  'X-Frame-Options':'DENY','Permissions-Policy':'camera=(), microphone=(), geolocation=()'
  }});
 }
-export default {fetch(request,env){return serveResearchConsole(request,env)||handleResearchRequest(request,env)},async scheduled(event,env){await runAuditedBackup(event,env,normalizePayload)}};
+export default {fetch(request,env){return serveResearchConsole(request,env)||handleResearchRequest(request,env)},async scheduled(event,env){await runBackupWithFailureNotice(event,env,normalizePayload,{run:runAuditedBackup})}};
 
