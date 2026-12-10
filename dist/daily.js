@@ -11,7 +11,7 @@ let registry,index,upcoming,calendar,ready,careerHighData={},careerHighWtaByURL=
 let highRequest=null,highAttempt=null,highLoaded=false,highState='idle';
 const get=(path,signal)=>fetch(path.startsWith('daily/dates/')?path+'.gz':path,{cache:'no-store',...(signal?{signal}:{})}).then(async r=>{
  if(!r.ok)throw Error('HTTP '+r.status);
- if(!path.startsWith('daily/dates/'))return r.json();
+ if(!path.startsWith('daily/dates/')&&!path.endsWith('.gz'))return r.json();
  const bytes=await r.arrayBuffer(),header=new Uint8Array(bytes,0,Math.min(2,bytes.byteLength));
  if(header[0]===31&&header[1]===139)return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
  return JSON.parse(new TextDecoder().decode(bytes));
@@ -42,7 +42,7 @@ function refreshCareerHigh(now=Date.now()){
    const controller=typeof AbortController==='function'?new AbortController():null;
    const timer=controller&&window.setTimeout?.(()=>controller.abort(),15000);
    let h;
-   try{h=await get('career-high.json',controller?.signal)}finally{if(timer)window.clearTimeout?.(timer)}
+   try{h=await (resolver.readProfileData?resolver.readProfileData(path=>get(path,controller?.signal)):get('career-high.json',controller?.signal))}finally{if(timer)window.clearTimeout?.(timer)}
    if(!h||typeof h!=='object'||!['players','atpPlayers','explorerPlayers','archiveBestPlayers'].some(k=>h[k]&&typeof h[k]==='object'&&Object.keys(h[k]).length))throw Error('invalid saved career-high dataset');
    const nextIndex=resolver.buildCareerHighWtaIndex(h);
    careerHighData=h;careerHighWtaByURL=nextIndex;highLoaded=true;highState='ready';
