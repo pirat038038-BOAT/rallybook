@@ -65,13 +65,15 @@ def retain_event_metadata(events,previous):
   old=previous.get(ident(u),{})
   if not isinstance(old,dict) or canon(old.get('url'))!=u:continue
   # Require the prior value to be attributable to the exact event page.
-  if canon(old.get('metadataSource'))!=u:continue
+  sources=old.get('retainedMetadataFields') or {}
+  if not isinstance(sources,dict):sources={}
+  def proven(k):return canon(sources.get(k) or old.get('metadataSource'))==u
   carried=[]
   for k in ('surface','country','venue'):
-   if blank(e.get(k)) and valid(k,old.get(k)):
+   if blank(e.get(k)) and proven(k) and valid(k,old.get(k)):
     e[k]=old[k];carried.append(k)
   # Prize amount and currency are a single observation: do not combine mismatched values.
-  if valid('prize',old.get('prize')) and valid('currency',old.get('currency')):
+  if proven('prize') and proven('currency') and valid('prize',old.get('prize')) and valid('currency',old.get('currency')):
    if all(blank(e.get(k)) or e.get(k)==old[k] for k in ('prize','currency')):
     for k in ('prize','currency'):
      if blank(e.get(k)):e[k]=old[k];carried.append(k)
