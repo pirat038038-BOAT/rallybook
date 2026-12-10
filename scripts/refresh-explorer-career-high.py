@@ -35,13 +35,19 @@ def parse_identity(body,player,tour,url):
     if len(names)!=1 or not name_key(player.get('name','')) or name_key(names[0].text_content())!=name_key(player.get('name','')):
         raise ValueError('Player name mismatch')
     line=' '.join(' '.join(box.itertext()).split())
-    sex=re.search(r'\bSex:\s*(man|woman)\b',line,re.I)
-    if not sex:raise ValueError('Player tour missing')
-    observed_tour='women' if sex[1].lower()=='woman' else 'men'
+    sexes=re.findall(r'\bSex:\s*(man|woman)\b',line,re.I)
+    if len(re.findall(r'\bSex\s*:',line,re.I))!=1 or len(sexes)!=1:raise ValueError('Player tour missing or ambiguous')
+    observed_tour='women' if sexes[0].lower()=='woman' else 'men'
     if tour is not None and tour!=observed_tour:raise ValueError('Player tour mismatch')
     tour=observed_tour
-    birth=re.search(r'\bAge:\s*\d+\s*\((\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\)',line)
-    dob=dt.date(int(birth[3]),int(birth[2]),int(birth[1])).isoformat() if birth else None
+    births=re.findall(r'\bAge:\s*\d+\s*\((\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\)',line)
+    if len(re.findall(r'\bAge\s*:',line,re.I))>1 or len(births)>1:raise ValueError('Ambiguous birth date')
+    dob=None
+    if births:
+        day,month,year=map(int,births[0])
+        born=dt.date(year,month,day)
+        if not dt.date(1900,1,1)<=born<=dt.datetime.now(dt.timezone.utc).date():raise ValueError('Invalid birth date')
+        dob=born.isoformat()
     if player.get('birthDate') and player['birthDate']!=dob:raise ValueError('Birth date mismatch')
     return {'provider':'TennisExplorer','source':url,'name':player['name'],'birthDate':dob,'tour':tour},line
 
@@ -62,9 +68,10 @@ def profile_fields(line):
     h=re.findall(r'Height\s*/\s*Weight:\s*(\d{2,3})\s*cm\b',line,re.I)
     w=re.findall(r'Height\s*/\s*Weight:\s*(?:\d{2,3}\s*cm|-)\s*/\s*(\d{2,3}(?:\.\d+)?)\s*kg\b',line,re.I)
     hand=re.findall(r'\bPlays:\s*(left|right)\b',line,re.I)
-    if len(h)==1 and 100<=int(h[0])<=250:out['heightCm']=int(h[0])
-    if len(w)==1 and 25<=float(w[0])<=200:out['weightKg']=float(w[0])
-    if len(hand)==1:out['hand']=hand[0].lower()
+    if len(re.findall(r'Height\s*/\s*Weight\s*:',line,re.I))==1:
+        if len(h)==1 and 100<=int(h[0])<=250:out['heightCm']=int(h[0])
+        if len(w)==1 and 25<=float(w[0])<=200:out['weightKg']=float(w[0])
+    if len(re.findall(r'\bPlays\s*:',line,re.I))==1 and len(hand)==1:out['hand']=hand[0].lower()
     return out
 
 def parse(body,player,tour,url,allow_empty=False):
