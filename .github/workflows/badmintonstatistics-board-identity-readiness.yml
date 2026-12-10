@@ -9,6 +9,7 @@ on:
       - 'scripts/badminton-category-evidence-reconcile.py'
       - 'scripts/badminton-category-confirmation-preview.py'
       - 'scripts/badminton-retained-category-recheck.py'
+      - 'scripts/badminton-category-freshness-audit.py'
       - 'scripts/refresh-sports-daily.py'
       - 'scripts/badminton-category-transition.py'
       - 'scripts/badminton-daily-column-check.py'
@@ -101,6 +102,11 @@ jobs:
             fi
           done
           python3 scripts/badminton-retained-category-recheck.py --date "$date" --baseline "$dir/baseline.json.gz" --observed "dist/sports-daily/badminton/$date.json.gz" --history-dir "$dir/history" | tee category-recheck.json
+      - name: Audit unknown-category observation freshness
+        run: |
+          set -euo pipefail
+          python3 scripts/badminton-category-freshness-audit.py --self-test
+          python3 scripts/badminton-category-freshness-audit.py --date "$AUDIT_DATE" | tee category-freshness.json
       - name: Measure actual daily display columns by provider
         run: |
           set -euo pipefail
@@ -177,6 +183,18 @@ jobs:
               assert not k['privateRowsExported'] and not k['publicationEnabled']
               lines += ['', '### Fixed December 10 baseline recheck', '', 'Baseline: '+str(k['baselineAttemptedAt']), 'Observed: '+str(k['observedAttemptedAt'])]
               lines += [f"- {reason}: {count}" for reason,count in sorted(k['outcomes'].items())]
+          f=json.load(open('category-freshness.json',encoding='utf-8'))
+          assert f['status']=='stored_category_freshness_audit' and f['date']==r['date']
+          assert f['fixtureRows']==r['fixtureRows'] and f['unknownCategoryRows']==r['fixtureCategories']['unknown']
+          assert sum(p['rows'] for p in f['gapPartitions'])==f['unknownCategoryRows']
+          assert sum(p['unknownRows'] for p in f['providers'])==f['unknownCategoryRows']
+          assert sum(p['knownRows'] for p in f['providers'])==f['knownCategoryRows']
+          assert f['requestsAttempted']==0 and f['actualCategoryWrites']==0
+          lines += ['', '### Unknown-category observation freshness', '', '| Provider | Source status | Row age relative to stored board attempt | Rows |','|---|---|---|---:|']
+          for p in f['providers']:
+              for row in p['gapPartitions']:
+                  lines.append(f"| {p['provider']} | {row['sourceStatus']} | {row['rowObservationAge']} | {row['rows']} |")
+          lines += ['', 'Source status and row timestamps are not proof of individual fixture recapture or category validity.']
           daily=json.load(open('daily-column-report.json',encoding='utf-8'))
           assert daily['status']=='observed_board' and daily['requestsAttempted']==0
           assert daily['date']==r['date'] and daily['rows']==r['fixtureRows']
@@ -244,5 +262,6 @@ jobs:
             category-history.json
             category-evidence-reconcile.json
             category-recheck.json
+            category-freshness.json
             daily-column-report.json
           retention-days: 7
