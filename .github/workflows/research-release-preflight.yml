@@ -1,0 +1,36 @@
+name: Research release guard (read only)
+on:
+  pull_request:
+    paths:
+      - 'scripts/research-release-preflight*.mjs'
+      - '.github/workflows/research-release-preflight.yml'
+  workflow_dispatch:
+    inputs:
+      candidate_version:
+        description: 'Optional uploaded candidate version UUID (read-only comparison)'
+        required: false
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: rallybook-research-private
+  cancel-in-progress: false
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Offline guard tests
+        run: node --test scripts/research-release-preflight.test.mjs
+      - name: Read production and optional candidate configuration
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          RESEARCH_D1_DATABASE_ID: ${{ vars.RESEARCH_D1_DATABASE_ID }}
+          RESEARCH_CANDIDATE_VERSION_ID: ${{ inputs.candidate_version }}
+        run: node scripts/research-release-preflight.mjs
