@@ -145,6 +145,7 @@ def official_metadata_proof(row,field,value,proof,checked):
         "exact_reviewed_cvl_dec10_provider_fixture":"recover_national_dec10",
         "exact_reviewed_finland_cup_dec10_provider_fixture":"recover_national_dec10",
         "exact_reviewed_domestic_dec10_provider_fixture":"recover_domestic_dec10",
+        "exact_reviewed_brazil_dec10_round_provider_fixture":"recover_brazil_dec10_round",
     }
     route=reviewed_routes.get(proof.get("identityBasis"))
     if route:
@@ -287,7 +288,8 @@ def retain_metadata(row,prior):
             "exact_reviewed_cev_dec9_provider_fixture","exact_reviewed_israel_round10_provider_fixture",
             "exact_reviewed_cev_dec10_cl_provider_fixture","exact_reviewed_cev_dec10_cup_provider_fixture",
             "exact_reviewed_cev_dec10_challenge_provider_fixture","exact_reviewed_cvl_dec10_provider_fixture",
-            "exact_reviewed_finland_cup_dec10_provider_fixture","exact_reviewed_domestic_dec10_provider_fixture"):
+            "exact_reviewed_finland_cup_dec10_provider_fixture","exact_reviewed_domestic_dec10_provider_fixture",
+            "exact_reviewed_brazil_dec10_round_provider_fixture"):
             prior_at=instant(prior.get("checkedAt"))
             if not prior_at or prior_at>checked or not official_metadata_proof(prior,field,value,proof,prior_at):continue
         reviewed=(field=="gender" and reviewed_gender_proof(row,prior,proof,checked))
