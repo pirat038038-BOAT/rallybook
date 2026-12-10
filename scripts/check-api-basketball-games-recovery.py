@@ -183,4 +183,28 @@ class Recovery(unittest.TestCase):
   r.update(halfScores=None,periodScores=[[19,11,17,18,10],[20,15,14,16,7]],source=url,
      sourceContexts=[{'provider':'ESPN','feed':'basketball/'+slug,'leagueSlug':slug,'source':url,'teamIds':['1','2']}])
   self.assertTrue(recover(r));self.assertEqual(r['halfScores'],[[30,35],[35,30]])
+ def test_beta_espn_quarter_halves(self):
+  recover=F['F']['beta_espn_regulation_halves']
+  url='https://www.espn.com/nba/game/_/gameId/77'
+  start=STAMP-dt.timedelta(hours=4)
+  base={'date':start.astimezone(dt.timezone(dt.timedelta(hours=7))).date().isoformat(),'start':start.isoformat(),'a':'Alpha','b':'Beta','gender':'men','competition':'NBA','status':'completed','score':['80','60'],'winner':1,'checkedAt':STAMP.isoformat(),'periodScores':[['20']*4,['15']*4]}
+  source={**base,'id':'espn-basketball-77','provider':'ESPN','source':url,'statusDetail':'Final','aId':'1','bId':'2','sourceContexts':[{'provider':'ESPN','source':url,'leagueSlug':'nba','feed':'basketball/nba','teamIds':['1','2']}]}
+  beta={**base,'id':'betapilive-basketball-123','provider':'Betapilive','source':'https://stats.betapilive.com/basketball/match/alpha-beta-123','aId':'A','bId':'B'}
+  target=copy.deepcopy(beta)
+  self.assertTrue(recover(target,source,STAMP))
+  self.assertEqual(target['halfScores'],[[40,30],[40,30]])
+  self.assertEqual(target['fieldEvidence']['halfScores']['sourceMatchId'],'77')
+  self.assertEqual(target['fieldEvidence']['halfScores']['provider'],'ESPN')
+  self.assertEqual(target['fieldEvidence']['halfScores']['checkedAt'],source['checkedAt'])
+  self.assertFalse(recover(target,source,STAMP))
+  target={**copy.deepcopy(beta),'periodScores':[[],[]]}
+  self.assertIn('halfScores',F['F']['fill'](target,source))
+  self.assertEqual(target['periodScores'],base['periodScores'])
+  self.assertEqual(target['score'],beta['score'])
+  for change in ({'sourceConflicts':True},{'halfScoreConflict':True},{'periodScoreConflict':True},{'aId':'B'},{'periodScoreBasis':'provider_slots_unverified_format'},{'halfScores':[[41,30],[39,30]]},{'periodScores':[['21','19','20','20'],['15']*4]},{'checkedAt':(STAMP+dt.timedelta(hours=1)).isoformat()}):
+   target={**copy.deepcopy(beta),**change};before=copy.deepcopy(target)
+   self.assertFalse(recover(target,source,STAMP),change);self.assertEqual(target,before)
+  for change in ({'sourceContexts':[]},{'statusDetail':'Final/OT'},{'fieldEvidence':{'periodScores':{'provider':'Other'}}},{'gender':'women'},{'halfScores':[[41,30],[39,30]]}):
+   target=copy.deepcopy(beta)
+   self.assertFalse(recover(target,{**source,**change},STAMP),change);self.assertEqual(target,beta)
 if __name__=='__main__':unittest.main(verbosity=2)
