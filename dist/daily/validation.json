@@ -1,5 +1,5 @@
 {
-  "verifiedDailyMatches": 292179,
+  "verifiedDailyMatches": 292180,
   "days": 723,
   "pricedHistoryRows": 231264,
   "addedPriceRows": 0,
@@ -29,9 +29,37 @@
       "resultRows": 66090
     }
   },
-  "upcomingPlayers": 352,
+  "upcomingPlayers": 348,
   "allChecks": "passed_structural_checks_with_price_snapshots_to_review",
   "priceSnapshotDifferences": [
+    {
+      "gender": "men",
+      "year": 2026,
+      "playerId": "210595",
+      "matchId": "te-3390285",
+      "stored": [
+        1.01,
+        14.88
+      ],
+      "daily": [
+        1.01,
+        14.94
+      ]
+    },
+    {
+      "gender": "men",
+      "year": 2026,
+      "playerId": "214327",
+      "matchId": "te-3396876",
+      "stored": [
+        4.19,
+        1.19
+      ],
+      "daily": [
+        4.01,
+        1.2
+      ]
+    },
     {
       "gender": "men",
       "year": 2026,
@@ -63,34 +91,6 @@
     {
       "gender": "men",
       "year": 2026,
-      "playerId": "214327",
-      "matchId": "te-3396876",
-      "stored": [
-        4.19,
-        1.19
-      ],
-      "daily": [
-        4.01,
-        1.2
-      ]
-    },
-    {
-      "gender": "men",
-      "year": 2026,
-      "playerId": "210595",
-      "matchId": "te-3390285",
-      "stored": [
-        1.01,
-        14.88
-      ],
-      "daily": [
-        1.01,
-        14.94
-      ]
-    },
-    {
-      "gender": "men",
-      "year": 2026,
       "playerId": "212241",
       "matchId": "te-3379009",
       "stored": [
@@ -100,62 +100,6 @@
       "daily": [
         1.01,
         32.35
-      ]
-    },
-    {
-      "gender": "men",
-      "year": 2026,
-      "playerId": "1578199148773",
-      "matchId": "te-3396498",
-      "stored": [
-        1.02,
-        11.67
-      ],
-      "daily": [
-        1.02,
-        11.98
-      ]
-    },
-    {
-      "gender": "men",
-      "year": 2026,
-      "playerId": "1187658842340",
-      "matchId": "te-3380039",
-      "stored": [
-        1.54,
-        2.32
-      ],
-      "daily": [
-        1.52,
-        2.36
-      ]
-    },
-    {
-      "gender": "men",
-      "year": 2026,
-      "playerId": "206916",
-      "matchId": "te-3390307",
-      "stored": [
-        1.6,
-        6.79
-      ],
-      "daily": [
-        1.37,
-        15.51
-      ]
-    },
-    {
-      "gender": "men",
-      "year": 2026,
-      "playerId": "207682",
-      "matchId": "te-3396786",
-      "stored": [
-        1.02,
-        13.96
-      ],
-      "daily": [
-        1.02,
-        13.6
       ]
     },
     {
@@ -217,6 +161,132 @@
     {
       "gender": "men",
       "year": 2026,
+      "playerId": "210223",
+      "matchId": "te-3365351",
+      "stored": [
+        1.02,
+        15.54
+      ],
+      "daily": [
+        1.02,
+        14.02
+      ]
+    },
+    {
+      "gender": "men",
+      "year": 2026,
+      "playerId": "144907",
+      "matchId": "te-3385416",
+      "stored": [
+        1.03,
+        10.61
+      ],
+      "daily": [
+        1.03,
+        12.03
+      ]
+    },
+    {
+      "gender": "men",
+      "year": 2026,
+      "playerId": "212788",
+      "matchId": "te-3396486",
+      "stored": [
+        1.19,
+        4.11
+      ],
+      "daily": [
+        1.2,
+        4.08
+      ]
+    },
+    {
+      "gender": "men",
+      "year": 2026,
+      "playerId": "212831",
+      "matchId": "te-3380039",
+      "stored": [
+        2.32,
+        1.54
+      ],
+      "daily": [
+        2.36,
+        1.52
+      ]
+    },
+    {
+      "gender": "men",
+      "year": 2026,
+      "playerId": "1578199148773",
+      "matchId": "te-3396498",
+      "stored": [
+        1.02,
+        11.67
+      ],
+      "daily": [
+        1.02,
+        11.98
+      ]
+    },
+    {
+      "gender": "men",
+      "year": 2026,
+      "playerId": "1187658842340",
+      "matchId": "te-3380039",
+      "stored": [
+        1.54,
+        2.32
+      ],
+      "daily": [
+        1.52,
+        2.36
+      ]
+    },
+    {
+      "gender": "men",
+      "year": 2026,
+      "playerId": "202398",
+      "matchId": "te-3390393",
+      "stored": [
+        1.04,
+        9.53
+      ],
+      "daily": [
+        1.04,
+        10.01
+      ]
+    },
+    {
+      "gender": "men",
+      "year": 2026,
+      "playerId": "206916",
+      "matchId": "te-3390307",
+      "stored": [
+        1.6,
+        6.79
+      ],
+      "daily": [
+        1.37,
+        15.51
+      ]
+    },
+    {
+      "gender": "men",
+      "year": 2026,
+      "playerId": "207682",
+      "matchId": "te-3396786",
+      "stored": [
+        1.02,
+        13.96
+      ],
+      "daily": [
+        1.02,
+        13.6
+      ]
+    },
+    {
+      "gender": "men",
+      "year": 2026,
       "playerId": "210339",
       "matchId": "te-3385424",
       "stored": [
@@ -257,146 +327,6 @@
       ]
     },
     {
-      "gender": "men",
-      "year": 2026,
-      "playerId": "212788",
-      "matchId": "te-3396486",
-      "stored": [
-        1.19,
-        4.11
-      ],
-      "daily": [
-        1.2,
-        4.08
-      ]
-    },
-    {
-      "gender": "men",
-      "year": 2026,
-      "playerId": "212831",
-      "matchId": "te-3380039",
-      "stored": [
-        2.32,
-        1.54
-      ],
-      "daily": [
-        2.36,
-        1.52
-      ]
-    },
-    {
-      "gender": "men",
-      "year": 2026,
-      "playerId": "210223",
-      "matchId": "te-3365351",
-      "stored": [
-        1.02,
-        15.54
-      ],
-      "daily": [
-        1.02,
-        14.02
-      ]
-    },
-    {
-      "gender": "men",
-      "year": 2026,
-      "playerId": "144907",
-      "matchId": "te-3385416",
-      "stored": [
-        1.03,
-        10.61
-      ],
-      "daily": [
-        1.03,
-        12.03
-      ]
-    },
-    {
-      "gender": "men",
-      "year": 2026,
-      "playerId": "202398",
-      "matchId": "te-3390393",
-      "stored": [
-        1.04,
-        9.53
-      ],
-      "daily": [
-        1.04,
-        10.01
-      ]
-    },
-    {
-      "gender": "women",
-      "year": 2026,
-      "playerId": "324203",
-      "matchId": "te-3386122",
-      "stored": [
-        1.01,
-        19.29
-      ],
-      "daily": [
-        1.01,
-        19.08
-      ]
-    },
-    {
-      "gender": "women",
-      "year": 2026,
-      "playerId": "325798",
-      "matchId": "te-3393689",
-      "stored": [
-        2.34,
-        7.61
-      ],
-      "daily": [
-        1.69,
-        8.39
-      ]
-    },
-    {
-      "gender": "women",
-      "year": 2026,
-      "playerId": "313968",
-      "matchId": "te-3365515",
-      "stored": [
-        1.01,
-        16.56
-      ],
-      "daily": [
-        1.01,
-        25.28
-      ]
-    },
-    {
-      "gender": "women",
-      "year": 2026,
-      "playerId": "334992",
-      "matchId": "te-3398326",
-      "stored": [
-        1.16,
-        4.51
-      ],
-      "daily": [
-        1.15,
-        4.67
-      ]
-    },
-    {
-      "gender": "women",
-      "year": 2026,
-      "playerId": "332271",
-      "matchId": "te-3393695",
-      "stored": [
-        1.24,
-        3.61
-      ],
-      "daily": [
-        1.23,
-        3.52
-      ]
-    },
-    {
       "gender": "women",
       "year": 2026,
       "playerId": "332288",
@@ -427,34 +357,6 @@
     {
       "gender": "women",
       "year": 2026,
-      "playerId": "330956",
-      "matchId": "te-3399064",
-      "stored": [
-        1.52,
-        2.35
-      ],
-      "daily": [
-        1.46,
-        2.4
-      ]
-    },
-    {
-      "gender": "women",
-      "year": 2026,
-      "playerId": "315294",
-      "matchId": "te-3373153",
-      "stored": [
-        1.03,
-        9.35
-      ],
-      "daily": [
-        1.03,
-        26.49
-      ]
-    },
-    {
-      "gender": "women",
-      "year": 2026,
       "playerId": "316266",
       "matchId": "te-3379533",
       "stored": [
@@ -469,20 +371,6 @@
     {
       "gender": "women",
       "year": 2026,
-      "playerId": "332725",
-      "matchId": "te-3386126",
-      "stored": [
-        1.02,
-        13.42
-      ],
-      "daily": [
-        1.02,
-        13.89
-      ]
-    },
-    {
-      "gender": "women",
-      "year": 2026,
       "playerId": "330274",
       "matchId": "te-3398322",
       "stored": [
@@ -492,6 +380,20 @@
       "daily": [
         1.03,
         9.76
+      ]
+    },
+    {
+      "gender": "women",
+      "year": 2026,
+      "playerId": "332271",
+      "matchId": "te-3393695",
+      "stored": [
+        1.24,
+        3.61
+      ],
+      "daily": [
+        1.23,
+        3.52
       ]
     },
     {
@@ -525,6 +427,48 @@
     {
       "gender": "women",
       "year": 2026,
+      "playerId": "334992",
+      "matchId": "te-3398326",
+      "stored": [
+        1.16,
+        4.51
+      ],
+      "daily": [
+        1.15,
+        4.67
+      ]
+    },
+    {
+      "gender": "women",
+      "year": 2026,
+      "playerId": "332577",
+      "matchId": "te-3388445",
+      "stored": [
+        1.05,
+        8.58
+      ],
+      "daily": [
+        1.05,
+        8.38
+      ]
+    },
+    {
+      "gender": "women",
+      "year": 2026,
+      "playerId": "332725",
+      "matchId": "te-3386126",
+      "stored": [
+        1.02,
+        13.42
+      ],
+      "daily": [
+        1.02,
+        13.89
+      ]
+    },
+    {
+      "gender": "women",
+      "year": 2026,
       "playerId": "330743",
       "matchId": "te-3386124",
       "stored": [
@@ -553,15 +497,71 @@
     {
       "gender": "women",
       "year": 2026,
-      "playerId": "332577",
-      "matchId": "te-3388445",
+      "playerId": "315294",
+      "matchId": "te-3373153",
       "stored": [
-        1.05,
-        8.58
+        1.03,
+        9.35
       ],
       "daily": [
-        1.05,
-        8.38
+        1.03,
+        26.49
+      ]
+    },
+    {
+      "gender": "women",
+      "year": 2026,
+      "playerId": "330956",
+      "matchId": "te-3399064",
+      "stored": [
+        1.52,
+        2.35
+      ],
+      "daily": [
+        1.46,
+        2.4
+      ]
+    },
+    {
+      "gender": "women",
+      "year": 2026,
+      "playerId": "313968",
+      "matchId": "te-3365515",
+      "stored": [
+        1.01,
+        16.56
+      ],
+      "daily": [
+        1.01,
+        25.28
+      ]
+    },
+    {
+      "gender": "women",
+      "year": 2026,
+      "playerId": "324203",
+      "matchId": "te-3386122",
+      "stored": [
+        1.01,
+        19.29
+      ],
+      "daily": [
+        1.01,
+        19.08
+      ]
+    },
+    {
+      "gender": "women",
+      "year": 2026,
+      "playerId": "325798",
+      "matchId": "te-3393689",
+      "stored": [
+        2.34,
+        7.61
+      ],
+      "daily": [
+        1.69,
+        8.39
       ]
     }
   ]
