@@ -27,56 +27,52 @@ jobs:
       - run: python3 scripts/badmintonstatistics-board-identity-readiness.py --self-test
       - run: python3 scripts/badminton-category-transition.py
       - run: python3 scripts/badminton-daily-column-check.py --self-test
-      - name: Audit stored board
+      - name: Resolve one Bangkok board date
         env:
           EVENT_NAME: ${{ github.event_name }}
-          AUDIT_DATE: ${{ inputs.date }}
+          REQUESTED_DATE: ${{ inputs.date }}
+        run: |
+          python3 - <<'PY'
+          import datetime as dt, os, pathlib, re
+          today=dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()
+          requested=os.environ.get('REQUESTED_DATE') or today.isoformat()
+          day=dt.date.fromisoformat(requested)
+          if day.isoformat()!=requested:raise ValueError('noncanonical requested date')
+          root=pathlib.Path('dist/sports-daily/badminton')
+          if os.environ['EVENT_NAME']=='pull_request':
+              dates=[]
+              for p in root.glob('*.json.gz'):
+                  label=p.name[:-8]
+                  if not re.fullmatch(r'\d{4}-\d{2}-\d{2}',label):continue
+                  try:d=dt.date.fromisoformat(label)
+                  except ValueError:continue
+                  if d<=today:dates.append(d)
+              if not dates:raise ValueError('no retained nonfuture Bangkok board')
+              day=max(dates)
+          if not (root/(day.isoformat()+'.json.gz')).is_file():raise ValueError('requested board unavailable')
+          with open(os.environ['GITHUB_ENV'],'a',encoding='utf-8') as f:
+              f.write('AUDIT_DATE='+day.isoformat()+'\n')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:
+              f.write(f'Requested Bangkok date: {requested}; audited stored board: {day.isoformat()} (not a live fetch).\n')
+          PY
+      - name: Audit stored board
         run: |
           set -euo pipefail
-          if [ "$EVENT_NAME" = pull_request ]; then AUDIT_DATE=2026-12-09; fi
-          if [ -n "$AUDIT_DATE" ]; then
-            python3 scripts/badmintonstatistics-board-identity-readiness.py --date "$AUDIT_DATE" | tee identity-readiness.json
-          else
-            python3 scripts/badmintonstatistics-board-identity-readiness.py | tee identity-readiness.json
-          fi
+          python3 scripts/badmintonstatistics-board-identity-readiness.py --date "$AUDIT_DATE" | tee identity-readiness.json
       - name: Preview explicit category recovery on stored board
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          AUDIT_DATE: ${{ inputs.date }}
         run: |
           set -euo pipefail
           python3 scripts/badmintonstatistics-category-recovery-preview.py --self-test
-          if [ "$EVENT_NAME" = pull_request ]; then AUDIT_DATE=2026-12-09; fi
-          if [ -n "$AUDIT_DATE" ]; then
-            python3 scripts/badmintonstatistics-category-recovery-preview.py --date "$AUDIT_DATE" | tee category-recovery.json
-          else
-            python3 scripts/badmintonstatistics-category-recovery-preview.py | tee category-recovery.json
-          fi
+          python3 scripts/badmintonstatistics-category-recovery-preview.py --date "$AUDIT_DATE" | tee category-recovery.json
       - name: Review retained category history
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          AUDIT_DATE: ${{ inputs.date }}
         run: |
           set -euo pipefail
           python3 scripts/badmintonstatistics-category-history-review.py --self-test
-          if [ "$EVENT_NAME" = pull_request ]; then AUDIT_DATE=2026-12-09; fi
-          if [ -n "$AUDIT_DATE" ]; then
-            python3 scripts/badmintonstatistics-category-history-review.py --date "$AUDIT_DATE" | tee category-history.json
-          else
-            python3 scripts/badmintonstatistics-category-history-review.py | tee category-history.json
-          fi
-      - name: Measure actual daily display columns
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          AUDIT_DATE: ${{ inputs.date }}
+          python3 scripts/badmintonstatistics-category-history-review.py --date "$AUDIT_DATE" | tee category-history.json
+      - name: Measure actual daily display columns by provider
         run: |
           set -euo pipefail
-          if [ "$EVENT_NAME" = pull_request ]; then AUDIT_DATE=2026-12-09; fi
-          if [ -n "$AUDIT_DATE" ]; then
-            python3 scripts/badminton-daily-column-check.py --date "$AUDIT_DATE" --summary-only | tee daily-column-report.json
-          else
-            python3 scripts/badminton-daily-column-check.py --summary-only | tee daily-column-report.json
-          fi
+          python3 scripts/badminton-daily-column-check.py --date "$AUDIT_DATE" | tee daily-column-report.json
       - name: Validate aggregate and summarize
         run: |
           python3 - <<'PY'
@@ -143,6 +139,31 @@ jobs:
               assert 0<=counts['missingCells']<=counts['eligibleCells']
               assert counts['rowsAffected']<=counts['missingCells']
               lines.append(f"| {task} | {counts['rowsAffected']} | {counts['missingCells']} | {counts['eligibleCells']} |")
+          providers=daily['providers']
+          assert sum(p['rows'] for p in providers)==daily['rows']
+          assert len({p['provider'] for p in providers})==len(providers)
+          partitions=[{c['column']:c for c in p['columns']} for p in providers]
+          assert all(set(part)==set(columns) for part in partitions)
+          for k,col in columns.items():
+              for field in ('available','eligible','missing'):
+                  assert sum(part[k][field] for part in partitions)==col[field]
+          for task,counts in daily['taskGapCounts'].items():
+              for field,n in counts.items():
+                  assert sum(p['taskGapCounts'][task][field] for p in providers)==n
+          for side in ('A','B'):
+              causes=daily['rankGapReasons'][side]
+              assert set(causes)=={k for p in providers for k in p['rankGapReasons'][side]}
+              assert all(sum(p['rankGapReasons'][side].values())==p['rows'] for p in providers)
+              assert all(sum(p['rankGapReasons'][side].get(k,0) for p in providers)==n for k,n in causes.items())
+          lines += ['', '### Provider-specific recovery priorities', '', '| Provider | Stored rows | Family | Affected rows | Missing cells | Eligible cells |','|---|---:|---|---:|---:|---:|']
+          priorities=[(p['provider'],p['rows'],task,c) for p in providers for task,c in p['taskGapCounts'].items() if c['missingCells']]
+          for provider,rows,task,c in sorted(priorities,key=lambda item:(-item[3]['rowsAffected'],-item[3]['missingCells'],item[0],item[2])):
+              lines.append(f"| {provider} | {rows} | {task} | {c['rowsAffected']} | {c['missingCells']} | {c['eligibleCells']} |")
+          lines += ['', '### Missing ranking sides by provider', '', '| Provider | Side | Reason | Occurrences |','|---|---|---|---:|']
+          for p in providers:
+              for side in ('A','B'):
+                  for cause,n in sorted(p['rankGapReasons'][side].items(),key=lambda item:(-item[1],item[0])):
+                      lines.append(f"| {p['provider']} | {side} | {cause} | {n} |")
           lines += ['', 'Official rank sidecar counts are not BadmintonStatistics reference ranking coverage. No private registry or archive was inspected; this report does not fill any missing fields.']
           output='\n'.join(lines)+'\n'
           print(output)
