@@ -136,17 +136,28 @@ def official_metadata_proof(row,field,value,proof,checked):
     from pathlib import Path
     from zoneinfo import ZoneInfo
     provider=proof.get("provider")
-    if provider=="CEV" and proof.get("identityBasis")=="exact_reviewed_cev_dec9_provider_fixture":
+    reviewed_routes={
+        "exact_reviewed_cev_dec9_provider_fixture":"recover_cev_dec9",
+        "exact_reviewed_israel_round10_provider_fixture":"recover_israel_round10",
+        "exact_reviewed_cev_dec10_cl_provider_fixture":"recover_cev_dec10_cl",
+        "exact_reviewed_cev_dec10_cup_provider_fixture":"recover_cev_dec10_cup",
+        "exact_reviewed_cev_dec10_challenge_provider_fixture":"recover_cev_dec10_challenge",
+        "exact_reviewed_cvl_dec10_provider_fixture":"recover_national_dec10",
+        "exact_reviewed_finland_cup_dec10_provider_fixture":"recover_national_dec10",
+        "exact_reviewed_domestic_dec10_provider_fixture":"recover_domestic_dec10",
+    }
+    route=reviewed_routes.get(proof.get("identityBasis"))
+    if route:
         if field not in ("gender","round"):return False
-        # Recreate the exact proof from the committed reviewed binding.
-        # Preserve any conflicting live value: only missing or agreeing
-        # fields can be cleared in this isolated validation copy.
+        # Recreate the exact evidence in an isolated copy of the current
+        # fixture. Keep other live fields, including conflicting metadata.
+        # Never extend a reviewed binding to a different provider or date.
         import runpy
-        recover=runpy.run_path(str(Path(__file__).with_name("volleyball-all-column-recovery.py")))["recover_cev_dec9"]
         candidate=deepcopy(row)
         if candidate.get(field) not in (None,"","-","—","unknown","n/a","tbd","none","null","undefined","ไม่ระบุ","ยังไม่ยืนยัน","ไม่มีข้อมูล",value):return False
         candidate[field]=""
         candidate.pop("fieldEvidence",None)
+        recover=runpy.run_path(str(Path(__file__).with_name("volleyball-all-column-recovery.py")))[route]
         recover({"sport":"volleyball","date":row.get("date"),"matches":[candidate]},checked)
         return candidate.get(field)==value and candidate.get("fieldEvidence",{}).get(field)==proof
     if proof.get("identityBasis")!="exact_reviewed_provider_fixture":return False
@@ -272,6 +283,13 @@ def retain_metadata(row,prior):
         if missing(value) or not isinstance(value,str) or len(value)>200 or re.search(r"[\x00-\x1f<>]",value):continue
         if current and field in current:continue
         if not isinstance(proof,dict):continue
+        if proof.get("identityBasis") in (
+            "exact_reviewed_cev_dec9_provider_fixture","exact_reviewed_israel_round10_provider_fixture",
+            "exact_reviewed_cev_dec10_cl_provider_fixture","exact_reviewed_cev_dec10_cup_provider_fixture",
+            "exact_reviewed_cev_dec10_challenge_provider_fixture","exact_reviewed_cvl_dec10_provider_fixture",
+            "exact_reviewed_finland_cup_dec10_provider_fixture","exact_reviewed_domestic_dec10_provider_fixture"):
+            prior_at=instant(prior.get("checkedAt"))
+            if not prior_at or prior_at>checked or not official_metadata_proof(prior,field,value,proof,prior_at):continue
         reviewed=(field=="gender" and reviewed_gender_proof(row,prior,proof,checked))
         if not missing(row.get(field)):
             if reviewed and row[field]==value:
@@ -280,7 +298,7 @@ def retain_metadata(row,prior):
                 continue
             # Keep provenance for an agreeing current observation, but never
             # count it as a newly filled field or replace existing evidence.
-            if (row[field]==value and proof.get("provider") in ("CEV","Lega Pallavolo Serie A","Turkish Volleyball Federation","Czech Volleyball Federation")
+            if (row[field]==value
                     and row.get("status") in ("scheduled","live","completed")
                     and prior.get("status") in ("scheduled","live","completed")
                     and official_metadata_proof(row,field,value,proof,checked)):

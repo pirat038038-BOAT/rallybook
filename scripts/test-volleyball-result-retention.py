@@ -398,5 +398,39 @@ class CvfMetadataTests(unittest.TestCase):
             for proof in forged["fieldEvidence"].values():proof["officialMatchId"]="999"
             self.assertEqual(M["retain_metadata"](deepcopy(fresh),forged),0)
 
+class Dec10ReviewedRetentionTests(unittest.TestCase):
+    def test_national_and_domestic_metadata_survives_refresh(self):
+        from copy import deepcopy
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        recovery=runpy.run_path(str(Path(__file__).with_name("volleyball-all-column-recovery.py")))
+        cases=[]
+        for native,(a,b,aid,bid,slug,country,competition,zone,clock,round_name,code) in recovery["NATIONAL_DEC10"].items():
+            cases.append((native,a,b,aid,bid,slug,country,competition,zone,"2026-12-10T"+clock+":00",round_name,"recover_national_dec10"))
+        for native,(a,b,aid,bid,slug,country,competition,zone,start,round_name,provider,source,corroboration,code) in recovery["DOMESTIC_DEC10"].items():
+            cases.append((native,a,b,aid,bid,slug,country,competition,zone,start,round_name,"recover_domestic_dec10"))
+        for native,a,b,aid,bid,slug,country,competition,zone,start,round_name,route in cases:
+            with self.subTest(native=native):
+                base=dict(id="betapilive-volleyball-"+native,a=a,b=b,aId=aid,bId=bid,source="https://stats.betapilive.com/volleyball/match/"+slug+"-"+native,provider="Betapilive",competition=competition,country=country,date="2026-12-10",discipline="teams",start=datetime.fromisoformat(start).replace(tzinfo=ZoneInfo(zone)).isoformat(),checkedAt="2026-12-10T06:21:00Z",status="scheduled",gender="",round="")
+                prior=deepcopy(base)
+                expected={"gender":1}
+                if round_name:expected["round"]=1
+                self.assertEqual(recovery[route]({"sport":"volleyball","date":base["date"],"matches":[prior]},M["instant"](base["checkedAt"])),expected)
+                fresh=dict(base,checkedAt="2026-12-10T08:00:00Z")
+                actual=deepcopy(fresh)
+                self.assertEqual(M["retain_metadata"](actual,prior),sum(expected.values()))
+                self.assertEqual(actual["fieldEvidence"],prior["fieldEvidence"])
+                self.assertEqual(M["retain_metadata"](actual,prior),0)
+                agreeing=dict(fresh,gender="men",round=round_name or "")
+                self.assertEqual(M["retain_metadata"](agreeing,prior),0)
+                self.assertEqual(agreeing["fieldEvidence"],prior["fieldEvidence"])
+                for patch in (dict(aId="wrong"),dict(source="https://example.org"),dict(status="postponed"),dict(gender="women"),dict(sourceConflicts=["conflict"]),dict(timeValid=False),dict(checkedAt="2026-12-10T05:00:00Z")):
+                    sample=dict(fresh,**patch);before=deepcopy(sample)
+                    self.assertEqual(M["retain_metadata"](sample,prior),0,patch)
+                    self.assertEqual(sample,before)
+                forged=deepcopy(prior)
+                for proof in forged["fieldEvidence"].values():proof["source"]="https://example.org"
+                self.assertEqual(M["retain_metadata"](deepcopy(fresh),forged),0)
+
 if __name__=="__main__":
     unittest.main()
