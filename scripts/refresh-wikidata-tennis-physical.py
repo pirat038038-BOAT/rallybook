@@ -154,17 +154,32 @@ def reconcile_batch(candidates,state,jobs,rows,now):
     for u,_,_ in jobs:
         attempts[u]=now
         if u in fresh:retained[u]=fresh[u]
-        elif well_formed and u not in observed and u in previous:
+        elif well_formed and u not in observed and (u in previous or (u in retained and u in E['wikidata_measurements'](candidates,{'records':{u:retained[u]}}))):
             preserved.append(u)
         elif u in retained:
             retained.pop(u);removed.append(u)
-    # Recheck cross-batch ID collisions after inserting current evidence.
+    # Detect collisions before deleting any record; removing only one side can
+    # accidentally make a disputed fresh identity appear uniquely verified.
+    qids={};provider_ids={}
+    for u,r in retained.items():
+        if u not in candidates or not isinstance(r,dict):continue
+        p,t=candidates[u];qid=r.get('qid');pid=r.get('providerId')
+        if t not in ('men','women') or r.get('tour')!=t or not isinstance(qid,str) or not re.fullmatch(r'Q[1-9]\d*',qid):continue
+        if t=='women' and (not str(p.get('id','')).isdigit() or pid!=str(p['id'])):continue
+        if t=='men' and (not isinstance(pid,str) or not re.fullmatch(r'[A-Za-z0-9]{4,8}',pid) or p.get('atpIdentityConflict') or (p.get('atpId') and pid.upper()!=str(p['atpId']).upper())):continue
+        qids.setdefault(qid,set()).add(u)
+        provider_ids.setdefault((t,pid.upper()),set()).add(u)
+    disputed=set().union(*(v for v in (*qids.values(),*provider_ids.values()) if len(v)>1))
+    # Keep collision evidence in the retained store rather than erasing one
+    # claimant. The shared measurement validator suppresses every claimant.
+    # If the next verified batch resolves the collision, valid evidence can
+    # become available again without reconstructing the archived record.
     validated=E['wikidata_measurements'](candidates,state)
     invalidated=0
     for u in preserved:
-        if u not in validated:
+        if u not in validated and u not in disputed:
             retained.pop(u,None);invalidated+=1
-    return {'lastRows':len(rows),'lastMatched':len(fresh),'lastBatch':len(jobs),'lastPreservedNoBinding':len(preserved)-invalidated,'lastRemovedUnverified':len(removed)+invalidated,'lastMalformedBindings':not well_formed}
+    return {'lastRows':len(rows),'lastMatched':len(fresh),'lastBatch':len(jobs),'lastPreservedNoBinding':sum(u in validated for u in preserved),'lastRemovedUnverified':len(removed)+invalidated,'lastMalformedBindings':not well_formed,'lastCollisionProfiles':len(disputed),'lastAcceptedFresh':sum(u in validated for u in fresh)}
 
 def main():
     if not E['OUT'].exists():return
@@ -179,7 +194,9 @@ def main():
     # Revalidate retained evidence before ranking gaps; no new network requests.
     legacy,catalog=E['local_profile_sources']()
     wta,_=E['wta_physical_evidence'](candidates,data.get('players',{}),ROOT/'data/wta-ranking-feeds',today)
-    prior,_=E['supplement_profile_fields'](candidates,identities,records,legacy,catalog,today,wta,E['wikidata_measurements'](candidates,state))
+    doubles=E['doubles_country_evidence'](candidates,ROOT/'dist/doubles-data/index.json.gz',today)
+    atp,_=E['combined_atp_physical'](candidates,data,today)
+    prior,_=E['supplement_profile_fields'](candidates,identities,records,legacy,catalog,today,wta,E['wikidata_measurements'](candidates,state),doubles,atp)
     jobs=select_jobs(candidates,state,now,today,prior,identities,records)
     if not jobs:return
     state['lastAttempt']=now;state['lastStatus']='attempted';E['save'](data)
