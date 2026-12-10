@@ -501,7 +501,44 @@ def recover_national_dec10(doc,now):
             proof={'provider':'Volley Ball Win','source':'https://volley-ball.win/zh/cvl/men/schedule/','officialScheduleSource':'https://league.volleyballchina.com/2026-2027/schedule','officialMatchCode':code,'season':'2026/27','division':'A','identityBasis':'exact_reviewed_cvl_dec10_provider_fixture'}
         else:
             proof={'provider':'Finnish Volleyball Federation','source':'https://www.lentopallo.fi/uutiset/suomen-cupin-valierapaikat-jaossa-torstaista-lauantaihin/','corroboration':'https://acovolley.fi/uutiset/raision-loimu-saapuu-ouluhalliin-suomen-cupin-puolivalieraan-10-joulukuuta/','season':'2026/27','identityBasis':'exact_reviewed_finland_cup_dec10_provider_fixture'}
+        if code=='A37':proof['corroboration']='https://volleybox.net/jiangsu-hebei-c426587'
         proof.update(verifiedDate=day,officialStart=local.astimezone(dt.timezone.utc).isoformat(),venueTimeZone=zone,venueLocalStart=local.isoformat())
+        for k,v in values.items():
+            if missing(r.get(k)):
+                r[k]=v;counts[k]+=1
+            if r.get('fieldEvidence') is None:r['fieldEvidence']={}
+            r['fieldEvidence'].setdefault(k,dict(proof))
+    return dict(counts)
+
+# Explicitly reviewed domestic fixtures, not a general league gender guess.
+DOMESTIC_DEC10={
+ '6b0f7b85cdd963bcfc47fdb1':('Warnemunde','Netzhoppers KW','5ab299d1494765f3ca3711a0','5ab29e80494765f3ca375bdd','warnemunde-netzhoppers-kw','Germany','Germany. Bundesliga','Europe/Berlin','2026-12-09T19:00:00',None,'Volleyball Bundesliga','https://www.volleyball-bundesliga.de/cms/home/1_bundesliga_maenner/news/news.xhtml?component_56784876.page=0&component_56784876.showArticle=788617572','https://volley.de/halle/erg/qp/orga-1/saison-2026/bereich-1000/wid-12648/wsid-0/sid-754086/',None),
+ '6b0f7c32cdd963bcfc47ffba':('Anioly Torun','Avia Swidnik','65a55ac20d8c0bfbf10b2514','5b9e0047b3cf6d8f7f4eb94e','anioly-torun-avia-swidnik','Poland','Poland Cup','Europe/Warsaw','2026-12-09T19:00:00','Round 5','PZPS','https://sedziowie.pzps.pl/system/mecze-puchar-polski-mezczyzn/','https://avia-swidnik.pl/siatkowka/zapowiedzi/kto-odleci-do-cwiercfinalu-avia-zmierzy-sie-z-aniolami-w-pucharze-polski/','30'),
+ '6afd75e7cdd963bcfc29d340':('Incheon KAL Jumbos','Seoul Woori Card','5ab12849494765f3ca244a74','5ab37e35494765f3ca3ee1bc','incheon-kal-jumbos-seoul-woori-card','South Korea','South Korea Championship','Asia/Seoul','2026-12-10T19:00:00','Regular Season - Round 2','Volleyball Insight','https://bkvolley.kr/matches/2026271068','https://www.sofascore.com/volleyball/match/seoul-woori-card-wibee-incheon-korean-air-jumbos/lrIbsnrIb',None),
+}
+def recover_domestic_dec10(doc,now):
+    day='2026-12-10'
+    if not isinstance(doc,dict) or doc.get('sport')!='volleyball' or doc.get('date')!=day:return {}
+    if not isinstance(now,dt.datetime) or now.utcoffset() is None or now.astimezone(TZ).date().isoformat()<day:return {}
+    rows=valid_rows(doc,now);ids=Counter(r['id'] for r in rows);counts=Counter()
+    for r in rows:
+        mid=r['id']
+        if ids[mid]!=1 or not mid.startswith('betapilive-volleyball-'):continue
+        native=mid.removeprefix('betapilive-volleyball-');binding=DOMESTIC_DEC10.get(native)
+        if not binding or r.get('sourceConflicts') or r.get('kickoffConfirmed') is False or r.get('timeValid') is False or r.get('status') not in ('scheduled','live','completed'):continue
+        a,b,aid,bid,slug,country,competition,zone,local_start,round_name,provider,official_source,corroboration,code=binding
+        source='https://stats.betapilive.com/volleyball/match/'+slug+'-'+native
+        keys=('a','b','aId','bId','source','provider','competition','country','date','discipline')
+        if tuple(r.get(k) for k in keys)!=(a,b,aid,bid,source,'Betapilive',competition,country,day,'teams'):continue
+        local=dt.datetime.fromisoformat(local_start).replace(tzinfo=ZoneInfo(zone));observed=timestamp(r.get('checkedAt'))
+        if timestamp(r.get('start'))!=local or local.astimezone(TZ).date().isoformat()!=day or not observed or observed>now:continue
+        values={'gender':'men'}
+        if round_name:values['round']=round_name
+        evidence=r.get('fieldEvidence')
+        if evidence is not None and not isinstance(evidence,dict):continue
+        if any(not missing(r.get(k)) and r[k]!=v for k,v in values.items()) or any(missing(r.get(k)) and k in (evidence or {}) for k in values):continue
+        proof={'provider':provider,'source':official_source,'corroboration':corroboration,'season':'2026/27','verifiedDate':day,'officialStart':local.astimezone(dt.timezone.utc).isoformat(),'venueTimeZone':zone,'venueLocalStart':local.isoformat(),'identityBasis':'exact_reviewed_domestic_dec10_provider_fixture'}
+        if code:proof['officialMatchCode']=code
         for k,v in values.items():
             if missing(r.get(k)):
                 r[k]=v;counts[k]+=1
@@ -512,7 +549,7 @@ def recover_national_dec10(doc,now):
 def recover(doc,now):
     rows=valid_rows(doc,now)
     if not rows:return {}
-    counts=Counter(recover_cev_dec9(doc,now));counts.update(recover_israel_round10(doc,now));counts.update(recover_cev_dec10_cl(doc,now));counts.update(recover_cev_dec10_cup(doc,now));counts.update(recover_cev_dec10_challenge(doc,now));counts.update(recover_national_dec10(doc,now));ids=Counter(r['id'] for r in rows)
+    counts=Counter(recover_cev_dec9(doc,now));counts.update(recover_israel_round10(doc,now));counts.update(recover_cev_dec10_cl(doc,now));counts.update(recover_cev_dec10_cup(doc,now));counts.update(recover_cev_dec10_challenge(doc,now));counts.update(recover_national_dec10(doc,now));counts.update(recover_domestic_dec10(doc,now));ids=Counter(r['id'] for r in rows)
     for r in rows:
         if ids[r['id']]!=1 or r.get('sourceConflicts'):continue
         if r.get('status')=='postponed':
