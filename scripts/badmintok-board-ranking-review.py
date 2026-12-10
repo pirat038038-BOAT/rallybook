@@ -1,4 +1,4 @@
-"""Read-only Badmintok dated singles ranking review against stored fixture sides."""
+"""Read-only Badmintok dated singles and explicit doubles name review."""
 import argparse
 import collections
 import datetime as dt
@@ -44,12 +44,82 @@ def adapt(parsed):
     if sum(outcomes.values())!=parsed['accepted']:raise ValueError('source_count_mismatch')
     return dict(categories=cats,rows=rows),dict(outcomes)
 
+def pair_name_key(value):
+    # Preserve both complete member labels. A single player link, initials,
+    # an unseparated label or a repeated member cannot establish a pair.
+    if not isinstance(value,str) or len(value)>300:return None
+    parts=re.split(r'\s*/\s*',value)
+    if len(parts)!=2:return None
+    names=[R['name_key'](p) for p in parts]
+    if not all(names) or names[0]==names[1]:return None
+    if any(not 2<=len(n.split())<=6 or any(len(t)<2 or not t.isalpha() for t in n.split()) for n in names):return None
+    return tuple(sorted(names))
+
+def doubles_review(board,parsed,day,now):
+    cats=('MD','WD','XD')
+    index=collections.defaultdict(list)
+    src=collections.Counter()
+    source_day=dt.date.fromisoformat(parsed['displayedDate'])
+    if source_day>now.astimezone(BKK).date():raise ValueError('future_source_date')
+    for row in parsed['rows']:
+        cat=row['discipline']
+        if cat not in cats:continue
+        if row['displayedDate']!=source_day.isoformat():raise ValueError('source_date_mismatch')
+        m=re.fullmatch(r'([1-9][0-9]?)\s+(.+?)\s+([A-Z]{3})\s*·\s*([0-9,]+)\s*pts\s*(?:[–—-]|[▲▼]\s*\d+)?',row['sourceRowLabel'])
+        pair=pair_name_key(m[2]) if m and int(m[1])==row['referenceRank'] and int(m[4].replace(',',''))==row['referencePoints'] else None
+        src['explicit_pair_names' if pair else 'pair_name_boundary_unconfirmed']+=1
+        if pair:index[(cat,pair)].append(row)
+    if sum(src.values())!=sum(parsed['categories'].get(c,{}).get('accepted',0) for c in cats):
+        raise ValueError('doubles_source_count_mismatch')
+    keys=collections.defaultdict(set)
+    identity_names=collections.defaultdict(set)
+    def conflict(row):
+        return bool(row.get('sourceConflicts') or row.get('supplemental') or str(row.get('categoryBasis','')).startswith('conflicting_native_'))
+    def valid_identity(row,ident):
+        return isinstance(row.get('provider'),str) and bool(row['provider'].strip()) and isinstance(ident,str) and bool(ident.strip()) and row.get('aId')!=row.get('bId')
+    for row in board['matches']:
+        cat=Q['Q']['game_category'](row)
+        if cat not in cats or conflict(row):continue
+        for side in ('a','b'):
+            pair=pair_name_key(row.get(side));ident=row.get(side+'Id')
+            if pair and valid_identity(row,ident):
+                keys[(row['provider'],cat,pair)].add(ident)
+                identity_names[(row['provider'],cat,ident)].add(pair)
+    outcomes=collections.Counter()
+    by_cat=collections.defaultdict(collections.Counter)
+    distinct=set()
+    for row in board['matches']:
+        cat=Q['Q']['game_category'](row)
+        if cat not in cats:continue
+        for side in ('a','b'):
+            pair=pair_name_key(row.get(side));ident=row.get(side+'Id')
+            if conflict(row):reason='fixture_conflict'
+            elif cat not in parsed['categories']:reason='category_not_observed'
+            elif source_day>=day or (day-source_day).days>7:reason='source_date_outside_review_window'
+            elif not valid_identity(row,ident):reason='missing_or_conflicting_board_identity'
+            elif not pair:reason='board_pair_name_boundary_unconfirmed'
+            elif len(keys[(row['provider'],cat,pair)])!=1 or len(identity_names[(row['provider'],cat,ident)])!=1:
+                reason='competing_board_pair_identity'
+            elif not index.get((cat,pair)):reason='no_exact_pair_names'
+            elif len(index[(cat,pair)])!=1:reason='ambiguous_source_pair_names'
+            else:
+                reason='unapproved_pair_name_candidate'
+                distinct.add((row['provider'],cat,ident))
+            outcomes[reason]+=1
+            by_cat[cat][reason]+=1
+    return dict(sourceRowOutcomes=dict(src),sideOccurrences=sum(outcomes.values()),sideOutcomes=dict(outcomes),
+        categoryOutcomes={c:dict(v) for c,v in sorted(by_cat.items())},
+        distinctUnapprovedPairSideKeys=len(distinct),participantBindingVerified=False,
+        pairIdentityVerified=False,automaticApprovalEnabled=False,includedInSinglesCandidateCount=False,
+        actualRankCellsWritten=0,publicationEnabled=False)
+
 def review(board,parsed,day,now):
     adapted,counts=adapt(parsed)
     report=R['review'](board,adapted,day,now)
     report.update(source='Badmintok',sourceDisplayedDate=parsed['displayedDate'],
         rawSourceCategories=parsed['categories'],sourceRowOutcomes=counts,
-        doublesPairIdentitySupported=False,sourceCoverageScope='dated_top50_singles_only_review_not_official_ranks')
+        doublesPairIdentitySupported=False,doublesNameReview=doubles_review(board,parsed,day,now),
+        sourceCoverageScope='dated_top50_singles_and_unapproved_pair_name_review_not_official_ranks')
     return report
 
 def live(board,day,now):
@@ -90,8 +160,24 @@ def self_test():
     assert reordered['unapprovedSideCandidates']==0
     assert reordered['nameOrderReview']['outcomes']['unapproved_name_order_candidate']==1
     assert reordered['nameOrderReview']['distinctUnapprovedSideKeys']==1
+    assert report['doublesNameReview']['sourceRowOutcomes']=={'explicit_pair_names':1}
+    assert report['doublesNameReview']['sideOutcomes']=={'board_pair_name_boundary_unconfirmed':2}
+    pair_board=dict(board,matches=[dict(row,gender='mixed',discipline='doubles',
+        a='Test E / Test D',b='Other One / Other Two')])
+    pairs=review(pair_board,parsed,day,now)
+    assert pairs['doublesNameReview']['sideOutcomes']=={'unapproved_pair_name_candidate':1,'no_exact_pair_names':1}
+    assert pairs['doublesNameReview']['distinctUnapprovedPairSideKeys']==1
+    assert pairs['unapprovedSideCandidates']==0 and not pairs['doublesNameReview']['pairIdentityVerified']
+    assert 'Test E' not in json.dumps(pairs)
+    duplicated=dict(pair_board['matches'][0],id='duplicate',aId='other')
+    assert review(dict(pair_board,matches=pair_board['matches']+[duplicated]),parsed,day,now)['doublesNameReview']['distinctUnapprovedPairSideKeys']==0
+    ambiguous=T['parse'](html+"<a href='/player/test-e'>2 Test E / Test D THA · 600 pts–</a>",day,private_rows=True)
+    assert review(pair_board,ambiguous,day,now)['doublesNameReview']['sideOutcomes']['ambiguous_source_pair_names']==1
+    assert pair_name_key('Test D / Test D') is None and pair_name_key('T D / Test E') is None
+    assert pair_name_key('Test D Test E') is None
     stale=T['parse'](html.replace('8 Dec','1 Dec'),day,private_rows=True)
     assert review(board,stale,day,now)['unapprovedSideCandidates']==0
+    assert review(pair_board,stale,day,now)['doublesNameReview']['sideOutcomes']=={'source_date_outside_review_window':2}
     print('PASS: Badmintok singles name boundary, unique link, date and pair exclusion, aggregate-only review')
 
 def main():
