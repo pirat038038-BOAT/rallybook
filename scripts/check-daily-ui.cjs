@@ -768,7 +768,7 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
 
 // Simulate native HTML without the new resolver and a stalled career-high download.
 (async()=>{
- const calls=[],corePaths=['daily/upcoming-registry.json','daily/index.json','daily/edition-surfaces.json'];
+ const calls=[],corePaths=['daily/index.json','daily/edition-surfaces.json'];
  const mockFetch=async path=>{calls.push(path);if(path==='career-high.json'||path==='career-high.json.gz')return new Promise(()=>{});if(!corePaths.includes(path))throw Error('Unexpected profile download '+path);return {ok:true,json:async()=>({dates:{},events:[]})}};
  const legacyDoc={hidden:false,getElementById:id=>id==='section-select'?{value:'history'}:null};
  const legacy={...context,window:{addEventListener(){}},document:legacyDoc,fetch:mockFetch};
@@ -915,12 +915,12 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
 
 (async()=>{
  const day='2026-12-10',path='daily/dates/'+day+'.json.gz',calls=[];
- let releaseRegistry,releaseSurface,releaseDay;
+ let releaseSurface,releaseDay;
  const data={date:day,matches:[],events:{},players:{}};
  const slow={...context,TextEncoder,window:{addEventListener(){}},document:{hidden:false,getElementById:id=>id==='section-select'?{value:'history'}:null},fetch:async url=>{
   calls.push(url);
   if(url==='daily/index.json')return {ok:true,json:async()=>({dates:{[day]:{matches:1}}})};
-  if(url==='daily/upcoming-registry.json')return new Promise(resolve=>{releaseRegistry=()=>resolve({ok:true,json:async()=>({events:[]})})});
+  if(url==='daily/upcoming-registry.json')throw Error('Registry must not block Daily');
   if(url==='daily/edition-surfaces.json')return new Promise(resolve=>{releaseSurface=()=>resolve({ok:true,json:async()=>({})})});
   if(url===path)return new Promise(resolve=>{releaseDay=()=>resolve({ok:true,arrayBuffer:async()=>new TextEncoder().encode(JSON.stringify(data)).buffer})});
   throw Error('unexpected '+url);
@@ -929,8 +929,9 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  const R=slow.window.dailyTest;
  const init=R.ensure(day);
  await new Promise(resolve=>setImmediate(resolve));
- assert(calls.includes(path),'Date shard must start while registry and surfaces are still pending');
- releaseDay();releaseRegistry();releaseSurface();await init;
+ assert(calls.includes(path),'Date shard must start while surfaces are still pending');
+ assert(!calls.includes('daily/upcoming-registry.json'));
+ releaseDay();releaseSurface();await init;
  const [doc]=await R.fetchDailyInputs(day,true);
  assert.equal(doc.date,day);assert.equal(calls.filter(x=>x===path).length,1);
  console.log('PASS initial exact-date prefetch: overlaps metadata and reuses one shard transfer');
