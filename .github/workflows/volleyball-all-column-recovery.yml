@@ -468,3 +468,30 @@ jobs:
                   assert {k:v for k,v in old.items() if k not in ('gender','fieldEvidence')}=={k:v for k,v in new.items() if k not in ('gender','fieldEvidence')}
               print('VOLLEYBALL_LEBANON_POSTPONED_PREVIEW '+json.dumps({'matches':len(doc['matches']),'recoveredGender':counts,'changedRows':changed}))
           PY
+      - name: Preview Russian Superliga scope recovery across retained dates
+        run: |
+          python3 - <<'PY'
+          import copy, datetime as dt, gzip, json, pathlib, runpy
+          root=pathlib.Path.cwd()
+          saved=json.loads((root/'data/volleyball-column-coverage.json').read_text())
+          now=dt.datetime.now(dt.timezone.utc)
+          mod=runpy.run_path(str(root/'scripts/volleyball-all-column-recovery.py'))
+          fn=mod['recover']; env=fn.__globals__; route=env['reviewed_russia_gender']
+          result=[]
+          for day in sorted(saved['dates']):
+              p=root/'dist/sports-daily/volleyball'/(day+'.json.gz')
+              if not p.exists():continue
+              original=json.loads(gzip.decompress(p.read_bytes()))
+              a=copy.deepcopy(original);b=copy.deepcopy(original)
+              env['reviewed_russia_gender']=lambda r,t:None
+              fn(a,now)
+              env['reviewed_russia_gender']=route
+              fn(b,now)
+              changes=[(x,y) for x,y in zip(a['matches'],b['matches']) if x!=y]
+              for x,y in changes:
+                  assert mod['missing'](x.get('gender')) and y['gender']=='men'
+                  assert y['fieldEvidence']['gender']['basis']=='reviewed_exact_russian_mens_superliga_scope'
+                  assert {k:v for k,v in x.items() if k not in ('gender','fieldEvidence')}=={k:v for k,v in y.items() if k not in ('gender','fieldEvidence')}
+              result.append({'date':day,'matches':len(a['matches']),'additionalGender':len(changes)})
+          print('VOLLEYBALL_RUSSIA_SCOPE_PREVIEW '+json.dumps({'dates':result,'additionalGender':sum(x['additionalGender'] for x in result)}))
+          PY
