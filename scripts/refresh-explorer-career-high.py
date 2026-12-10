@@ -1273,7 +1273,59 @@ def level_priority_order(candidates,gaps,levels,cycle):
         return value if value is not None else 101
     return tuple(sorted(groups,key=score))
 
-def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,gaps=None,levels=None,level_cycle=None):
+def daily_rank_gaps(candidates,verified,data,folder,day):
+    """Read today's and tomorrow's retained Bangkok fixtures; exact roster identity only."""
+    result={}
+    stats={'daysRead':0,'matches':0,'unlinkedSlots':0,'missingRankSlots':0,'profilesWithGaps':0}
+    official={}
+    for key,r in data.get('players',{}).items():
+        if not isinstance(r,dict) or r.get('provider')!='WTA' or not re.fullmatch(r'women:\\d+',key):continue
+        url=url_key(r.get('explorerUrl'));pid=key.split(':')[1]
+        if not url or not re.fullmatch(r'https://www\\.wtatennis\\.com/players/'+pid+r'/[^/?#]+/stats',str(r.get('source',''))):continue
+        if url in official:official[url]=None
+        else:official[url]=r
+    seen=set()
+    for offset in (0,1):
+        date=(day+dt.timedelta(days=offset)).isoformat()
+        try:doc=json.loads(gzip.decompress((folder/(date+'.json.gz')).read_bytes()))
+        except (OSError,EOFError,ValueError):continue
+        if not isinstance(doc,dict) or doc.get('date')!=date or not isinstance(doc.get('players'),dict) or not isinstance(doc.get('events'),dict) or not isinstance(doc.get('matches'),list):continue
+        stats['daysRead']+=1
+        for row in doc['matches']:
+            if not isinstance(row,list) or len(row)<11 or row[10] not in ('singles','doubles') or row[5] not in ('scheduled','live','unconfirmed','completed','retired'):continue
+            if not isinstance(row[0],str) or not row[0].startswith('te-') or row[0] in seen:continue
+            seen.add(row[0]);stats['matches']+=1
+            kind=row[10];event=doc['events'].get(row[2],{})
+            gender=row[15] if len(row)>15 else event.get('gender')
+            for key in row[3:5]:
+                side=doc['players'].get(key,{})
+                members=side.get('members',[]) if kind=='doubles' else [side]
+                if not isinstance(members,list):members=[]
+                members=members[:2] if kind=='doubles' else members
+                stats['unlinkedSlots']+=max(0,(2 if kind=='doubles' else 1)-len(members))
+                for member in members:
+                    if not isinstance(member,dict):stats['unlinkedSlots']+=1;continue
+                    u=url_key(member.get('url'));candidate=candidates.get(u)
+                    if not candidate:stats['unlinkedSlots']+=1;continue
+                    p,tour=candidate
+                    known=member.get('gender') or gender
+                    if not name_key(member.get('name','')) or name_key(member['name'])!=name_key(p.get('name','')) or (known in ('men','women') and tour and known!=tour) or (member.get('birthDate') and p.get('birthDate') and member['birthDate']!=p['birthDate']):
+                        stats['unlinkedSlots']+=1;continue
+                    if kind in verified.get(u,{}):continue
+                    def usable(r,t):
+                        if not isinstance(r,dict) or not tour or tour!=t or name_key(r.get('name',''))!=name_key(p.get('name','')) or (p.get('birthDate') and p['birthDate']!=r.get('birthDate')):return False
+                        rec=r.get('records',{}).get(kind,{})
+                        return isinstance(rec,dict) and type(rec.get('rank')) is int and 1<=rec['rank']<=100000
+                    w=official.get(u);a=data.get('atpPlayers',{}).get(u)
+                    if not p.get('wtaIdentityConflict') and usable(w,'women'):continue
+                    if not p.get('atpIdentityConflict') and isinstance(a,dict) and a.get('provider')=='ATP' and a.get('source')==u and a.get('tour')=='men' and usable(a,'men'):continue
+                    stats['missingRankSlots']+=1
+                    item=result.setdefault(u,{'firstDay':date,'kinds':set(),'slots':0})
+                    item['kinds'].add(kind);item['slots']+=1
+    stats['profilesWithGaps']=len(result)
+    return result,stats
+
+def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,gaps=None,levels=None,level_cycle=None,daily_gaps=None):
     """Prefer first attempts, then retry due gaps; balance new male/female/archive queues."""
     groups={}
     retry=[]
@@ -1328,6 +1380,15 @@ def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,g
             job=min(eligible,key=lambda j:(-len(biography&set(gaps.get(j[0],[]))),-len(physical&set(gaps.get(j[0],[]))),priority(j)))
             selected.append(job);queues[job[2] or 'unconfirmed'].remove(job)
             break
+    # One existing slot for missing career highs of today's/tomorrow's players.
+    # Existing cooldown, corroboration, transient retry and ITF/UTR slots remain intact.
+    if daily_gaps and limit>=8 and len(selected)<limit:
+        eligible=[j for q in queues.values() for j in q if j[0] in daily_gaps]+[j for j in retry if j[0] in daily_gaps]
+        if eligible:
+            job=min(eligible,key=lambda j:(daily_gaps[j[0]]['firstDay'], -len(daily_gaps[j[0]]['kinds']), -daily_gaps[j[0]]['slots'], attempts.get(j[0],0),priority(j)))
+            selected.append(job)
+            if job[0] in attempts:retry.remove(job)
+            else:queues[job[2] or 'unconfirmed'].remove(job)
     while len(selected)<limit and any(queues.values()):
         for group in order:
             if queues.get(group) and len(selected)<limit:selected.append(queues[group].popleft())
@@ -1378,7 +1439,9 @@ def main():
     queue_levels,queue_level_audit=observed_levels(candidates,D/'careers',queue_today)
     level_cycle=data.get('levelPriorityCycle',0)
     if type(level_cycle) is not int or level_cycle<0:level_cycle=0
-    jobs=select_jobs(candidates,verified,attempts,outcomes,now,pending=pending,gaps=gaps,levels=queue_levels,level_cycle=level_cycle)
+    daily_day=dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()
+    daily_gaps,daily_stats=daily_rank_gaps(candidates,verified,data,D/'daily/dates',daily_day)
+    jobs=select_jobs(candidates,verified,attempts,outcomes,now,pending=pending,gaps=gaps,levels=queue_levels,level_cycle=level_cycle,daily_gaps=daily_gaps)
     data['profileRecoveryQueue']=recovery_queue_report([] if paused else jobs,gaps,verified,attempts)
     data['profileRecoveryQueue']['selectedByObservedLevel']={k:sum(k in queue_levels.get(u,set()) for u,_,_ in ([] if paused else jobs)) for k in ('itfWomen','itfMen','utr')}
     data['profileRecoveryQueue']['physicalGapByObservedLevel']=level_physical_gaps(candidates,gaps,queue_levels) if queue_level_audit['indexAvailable'] and queue_level_audit['shardsRead'] else {}
@@ -1386,6 +1449,7 @@ def main():
     data['profileRecoveryQueue']['levelPriorityPolicy']={'cycle':level_cycle,'mode':'rotation' if level_cycle%3==2 else 'five_field_coverage','order':list(level_priority_order(candidates,gaps,queue_levels,level_cycle))}
     data['profileRecoveryQueue']['levelScope']='explicit retained completed-event levels; overlapping groups; selected jobs, not completed requests'
     data['profileRecoveryQueue']['sourcePaused']=paused
+    data['profileRecoveryQueue']['dailyCareerHighPriority']={**daily_stats,'day':daily_day.isoformat(),'selectedProfiles':sum(u in daily_gaps for u,_,_ in ([] if paused else jobs)),'scope':'today and tomorrow Bangkok; retained exact roster identities; missing confirmed ranks only'}
     data['profileRecoveryQueue']['plannedAt']=dt.datetime.now(dt.timezone.utc).isoformat()
     start=time.monotonic();success=0;failures=0;retained_physical=0
     attempted_urls=[];identity_urls=[]
@@ -1426,6 +1490,7 @@ def main():
             failures+=1
             outcomes[url]={'reason':attempt_reason(e),'attemptedAt':attempts[url]}
         save(data)
+    data['profileRecoveryQueue']['dailyCareerHighPriority']['attemptedProfiles']=sum(u in daily_gaps for u in attempted_urls)
     if attempted_urls and queue_levels:data['levelPriorityCycle']=level_cycle+1
     data['profileRecoveryQueue'].update(explorer_queue_outcomes(data['profileRecoveryQueue']['selected'],attempted_urls,identity_urls,success,paused))
     candidates,identity_stats=recover_identities(base_candidates,identities,records)
