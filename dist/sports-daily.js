@@ -1283,6 +1283,29 @@ function mountApiBasketballCatalogue(host){
   finally{loading=false}
  });
 }
+function basketballUpcomingMarketCoverageHtml(report,at,now){
+ const names=[['moneyline','Moneyline A/B'],['handicap','Handicap A/B'],['totals','Over/Under'],['oddEven','Odd/Even']];
+ const integer=v=>Number.isSafeInteger(v)&&v>=0;
+ const local=t=>new Date(t+7*3600000).toISOString().slice(0,10);
+ const unknown='<details><summary>Basketball · Odds Coverage</summary><p>ยังไม่มีรายงานคู่ราคาที่ตรวจสอบได้</p></details>';
+ if(report?.scope!=='eligible_upcoming_full_match_pairs'||report.freshnessMinutes!==60||report.targetPct!==95||!Array.isArray(report.days)||report.days.length!==2||!Number.isFinite(at)||at>now)return unknown;
+ const expected=[local(at),local(at+86400000)],seen=new Set();
+ if(report.days.some(d=>!d||!expected.includes(d.date)||seen.has(d.date)||(seen.add(d.date),false)))return unknown;
+ const rows=[];
+ for(const d of report.days.slice().sort((a,b)=>a.date.localeCompare(b.date))){
+  const n=d.canonicalStatus==='ok'&&integer(d.eligibleFixtures)?d.eligibleFixtures:null;
+  for(const [key,label] of names){
+   const m=d.markets?.[key];
+   const valid=n!==null&&d.archiveStatus==='ok'&&m&&[m.fresh,m.stale,m.missing].every(integer)&&m.fresh+m.stale+m.missing===n;
+   const p=valid&&n>0?100*m.fresh/n:null;
+   const needed=p===null?null:Math.max(0,Math.ceil(n*95/100)-m.fresh);
+   const chart=p===null?'ยังไม่วัด':'<div role="img" aria-label="'+esc('Fresh '+m.fresh+' / Stale '+m.stale+' / Missing '+m.missing)+'" style="position:relative;display:flex;height:18px;min-width:160px;background:#e5e7eb;border:1px solid #9ca3af">'+[[m.fresh,'#157a55'],[m.stale,'#a16207'],[m.missing,'#b54742']].map(([v,color])=>'<span style="width:'+100*v/n+'%;background:'+color+'"></span>').join('')+'<span style="position:absolute;left:95%;top:-3px;bottom:-3px;border-left:2px dashed #172033"></span></div> '+p.toFixed(2)+'%';
+   const values=[d.date,label,n,valid?m.fresh:null,valid?m.stale:null,valid?m.missing:null];
+   rows.push('<tr>'+values.map(v=>'<td>'+esc(v??'—')+'</td>').join('')+'<td>'+chart+'</td><td>'+esc(needed??'—')+'</td></tr>');
+  }
+ }
+ return '<details><summary>Basketball · Odds Coverage (วันนี้และวันพรุ่งนี้ ณ รอบตรวจ)</summary><p>ตรวจวัด '+esc(new Date(at).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+(now-at>3600000?' · รายงานเกิน 1 ชั่วโมง':'')+'</p><p><span style="color:#157a55">■</span> Fresh · <span style="color:#a16207">■</span> Stale/ยังไม่ยืนยันเวลา · <span style="color:#b54742">■</span> Missing · เส้นประเป้าหมาย Fresh 95%</p><div class="sports-scroll"><table class="sports-table"><thead><tr>'+['วันที่','ตลาด','คู่ที่เข้าเงื่อนไข','Fresh','Stale','Missing','Coverage / Target','ต้องเติมถึง 95%'].map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div><small>นับคู่ราคาตลาดเต็มเกมที่ผ่านการตรวจสอบจากข้อมูลที่จัดเก็บ ณ รอบตรวจ · Stale รวมคู่ที่ยังไม่ยืนยันเวลาสังเกตราคา · ไม่ใช่ราคาสดหรือความครอบคลุมทุกการแข่งขัน · ไม่รวมยอดข้ามตลาด · ไม่พบไฟล์หรือไม่มีคู่เข้าเงื่อนไขจะแสดงว่ายังไม่วัด</small></details>';
+}
 function apiBasketballRecoveryHealth(doc,date,now=Date.now()){
  const num=v=>Number.isSafeInteger(v)&&v>=0?v:null;
  const at=Date.parse(doc?.checkedAt);
@@ -1338,7 +1361,7 @@ function apiBasketballRecoveryHealth(doc,date,now=Date.now()){
  const unknownDates=rows.filter(r=>!r.gap).length;
  const periodPriority='<details open><summary>ลำดับการเติมคะแนนรายช่วง</summary>'+ (priorityRows.length?'<div class="sports-scroll"><table class="sports-table"><thead><tr><th>ลำดับ</th><th>วันที่</th><th>คะแนนช่วงขาด/ผิด (นัด)</th><th>ต้องเติมถึง 95%</th></tr></thead><tbody>'+priorityRows.map((r,i)=>'<tr><td>'+esc(i+1)+'</td><td>'+esc(r.date)+'</td><td>'+format(r.gap.missing_or_invalid_periods)+'</td><td>'+format(r.targetNeeded)+'</td></tr>').join('')+'</tbody></table></div>':'<p>ไม่มีรายการที่ยืนยันว่าขาดคะแนนรายช่วงในรายงานนี้</p>')+'<small>วันที่ยังประเมินสาเหตุไม่ได้ '+format(unknownDates)+' · ลำดับตามจำนวนคู่ที่ขาดคะแนนรายช่วง ไม่ใช่จำนวนคู่ที่กู้คืนสำเร็จ</small></details>';
  const breakdown='<details><summary>รายละเอียดสาเหตุข้อมูลขาด (ผลการแข่งขัน)</summary><div class="sports-scroll"><table class="sports-table"><thead><tr><th>วันที่</th>'+reasons.map(([,label])=>'<th>'+esc(label)+'</th>').join('')+'</tr></thead><tbody>'+rows.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(r=>'<tr><td>'+esc(r.date)+'</td>'+reasons.map(([k])=>'<td>'+format(r.gap?r.gap[k]:null)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div><small>แต่ละนัดนับเพียงสาเหตุแรกตามลำดับการตรวจสอบ · ไม่ใช่จำนวนฟิลด์ที่ขาดทั้งหมด</small></details>';
- return '<h3>Basketball · Self-Healing Dashboard</h3><p>ตรวจล่าสุด '+esc(new Date(at).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+(stale?' · ข้อมูลตรวจสอบเก่าเกิน 3 ชั่วโมง':'')+' · ข้อมูลต้นทางที่จัดเก็บล่าสุด '+esc(last)+'</p><p>แจ้งเตือนค้าง '+format(num(doc.activeAlertCount))+' · แจ้งเตือนใหม่ '+format(num(doc.newAlertCount))+'</p><div class="sports-scroll"><table class="sports-table"><thead><tr>'+['วันที่','จบแล้ว','ครบ','ขาด','ความครบถ้วน','ต้องเติมถึง 95%','ฟิลด์ที่ติดตาม','ฟิลด์รอตรวจสอบ','Conflict'].map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+rows.sort((a,b)=>a.date.localeCompare(b.date)).map(r=>'<tr'+(r.date===date?' aria-current="date"':'')+'><td>'+esc(r.date)+'</td><td>'+format(r.n)+'</td><td>'+format(r.c)+'</td><td>'+format(r.n===null?null:r.n-r.c)+'</td><td>'+(r.pct===null?'': '<progress max="100" value="'+r.pct.toFixed(2)+'" aria-label="ความครบถ้วน"></progress> ')+pct(r.pct)+'</td><td>'+format(r.targetNeeded)+'</td><td>'+format(r.tracked)+'</td><td>'+format(r.review)+'</td><td>'+format(r.conflicts)+'</td></tr>').join('')+'</tbody></table></div><small>ข้อมูลผลการแข่งขันที่จบแล้วใน 3 วันตามเวลาไทย · ไม่ใช่ความครอบคลุมทั่วโลกหรือราคา · ขีด (—) หมายถึงยังไม่ยืนยัน</small>'+periodPriority+breakdown+retained+integrity+efficiency+publicationHtml;
+ return '<h3>Basketball · Self-Healing Dashboard</h3><p>ตรวจล่าสุด '+esc(new Date(at).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+(stale?' · ข้อมูลตรวจสอบเก่าเกิน 3 ชั่วโมง':'')+' · ข้อมูลต้นทางที่จัดเก็บล่าสุด '+esc(last)+'</p><p>แจ้งเตือนค้าง '+format(num(doc.activeAlertCount))+' · แจ้งเตือนใหม่ '+format(num(doc.newAlertCount))+'</p><div class="sports-scroll"><table class="sports-table"><thead><tr>'+['วันที่','จบแล้ว','ครบ','ขาด','ความครบถ้วน','ต้องเติมถึง 95%','ฟิลด์ที่ติดตาม','ฟิลด์รอตรวจสอบ','Conflict'].map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+rows.sort((a,b)=>a.date.localeCompare(b.date)).map(r=>'<tr'+(r.date===date?' aria-current="date"':'')+'><td>'+esc(r.date)+'</td><td>'+format(r.n)+'</td><td>'+format(r.c)+'</td><td>'+format(r.n===null?null:r.n-r.c)+'</td><td>'+(r.pct===null?'': '<progress max="100" value="'+r.pct.toFixed(2)+'" aria-label="ความครบถ้วน"></progress> ')+pct(r.pct)+'</td><td>'+format(r.targetNeeded)+'</td><td>'+format(r.tracked)+'</td><td>'+format(r.review)+'</td><td>'+format(r.conflicts)+'</td></tr>').join('')+'</tbody></table></div><small>ข้อมูลผลการแข่งขันที่จบแล้วใน 3 วันตามเวลาไทย · ไม่ใช่ความครอบคลุมทั่วโลกหรือราคา · ขีด (—) หมายถึงยังไม่ยืนยัน</small>'+periodPriority+breakdown+retained+integrity+efficiency+publicationHtml+basketballUpcomingMarketCoverageHtml(doc.upcomingMarketCoverage,at,now);
 }
 function apiBasketballCoverageTrend(doc,mode='hourly',now=Date.now()){
  const at=Date.parse(doc?.checkedAt);
