@@ -1166,3 +1166,12 @@ assert E['retain_partial_physical'](fresh,country_record,None,country_fixture_pl
 supp,stats=E['supplement_profile_fields']({country_fixture_url:(country_fixture_player,'men')},{country_fixture_url:country_record},{},{},{},today)
 assert supp[country_fixture_url]['fields']['country']=={'value':'FI','source':'verified TennisExplorer profile'}
 print('TENNIS_EXPLORER_COUNTRY_RECOVERY_REGRESSION passed',flush=True)
+
+# V120: one valid label alongside an invalid duplicate is still ambiguous.
+assert E['profile_fields']('Height / Weight: 180 cm / 70 kg Height / Weight: unknown Plays: right Plays: unknown')=={}
+assert E['profile_fields']('Height / Weight: 180 cm / 70 kg Plays: right')=={'heightCm':180,'weightKg':70.0,'hand':'right'}
+for bad in (country_fixture_html.replace('Sex: man','Sex: man Sex: woman'),country_fixture_html.replace('Sex: man','Sex: man Sex: unknown'),country_fixture_html.replace('Age: 28','Age: unknown Age: 28'),country_fixture_html.replace('1998','2099'),country_fixture_html.replace('1998','1899')):
+ try:E['parse'](bad,{'name':country_fixture_player['name'],'explorerUrl':country_fixture_url},None,country_fixture_url,allow_empty=True)
+ except ValueError:pass
+ else:raise AssertionError('Ambiguous or invalid profile identity accepted')
+print('TENNIS_EXPLORER_LABEL_UNIQUENESS_REGRESSION passed',flush=True)
