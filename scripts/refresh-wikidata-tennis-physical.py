@@ -171,6 +171,7 @@ def main():
     if max(state.get('retryAfter',0),state.get('lastAttempt',0)+6*3600)>now:return
     candidates,_=E['recover_identities'](E['roster'](),data.get('explorerIdentities',{}),data.get('explorerPlayers',{}))
     today=dt.datetime.now(dt.timezone.utc).date()
+    candidates,_=E['recover_wta_archive_ids'](candidates,ROOT/'dist/doubles-data/official-rankings',today)
     identities=data.get('explorerIdentities',{});records=data.get('explorerPlayers',{})
     # Revalidate retained evidence before ranking gaps; no new network requests.
     legacy,catalog=E['local_profile_sources']()
