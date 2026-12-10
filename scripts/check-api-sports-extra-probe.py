@@ -116,6 +116,24 @@ assert spread_grade([dict(q,checkedAt=d+'T08:30:00+07:00') for q in (ha,hb)])==1
 assert spread_grade([bq(sel,market='handicap',unit='points',line=-5.5) for sel in ('A','B')])==0
 print('PASS API basketball signed handicap pairing, reversal, market identity, source time and conflicting price rejection')
 
+# Totals require the exact same unsigned point line and native market ID.
+def api_total(sel,label,**kw):
+ return bq(sel,**dict({'market':'totals','unit':'points','line':155.5,'provider':'API-Basketball','source':'https://api-sports.io/sports/basketball','sourceMatchId':'1','sourceSelectionId':label,'observationBasis':'provider_snapshot_update'},**kw))
+def total_grade(records):
+ return P['grades'](b,records,d,t)['one']['totals']
+over=api_total('Over','15:Over 155.5')
+under=api_total('Under','15:Under 155.5')
+assert total_grade([over,under])==0
+for raw in ('15:Under 156.5','15:Over 155.5','16:Under 155.5','15:Under -155.5','15:Under','',None):
+ assert total_grade([over,dict(under,sourceSelectionId=raw)])==2
+for patch in ({'line':156.5},{'unit':'sets'},{'bookmaker':'Other'},{'period':'quarter-1'},{'checkedAt':d+'T09:46:00+07:00'},{'sourceMatchId':'2'}):
+ assert total_grade([over,dict(under,**patch)])==2
+assert total_grade([over,under,dict(over,price=2.1)])==2
+assert total_grade([dict(q,checkedAt=d+'T08:30:00+07:00') for q in (over,under)])==1
+assert total_grade([bq(sel,market='totals',unit='points',line=155.5) for sel in ('Over','Under')])==0
+print('PASS API basketball native totals pairing, threshold and selection binding, scope and conflicting price rejection')
+
+
 assert P['weights'](b,[],d,t)=={'one':8,'two':8}
 assert P['weights'](b,pair,d,t)=={'one':6,'two':8}
 assert P['weights'](b,pair+[bq('A',price=2.1)],d,t)['one']==8
