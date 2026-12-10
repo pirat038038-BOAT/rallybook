@@ -1376,6 +1376,40 @@ function apiBasketballCoverageTrend(doc,mode='hourly',now=Date.now()){
   return '<tr><td>'+esc(r.label)+(r.scopeDays?' · '+r.measuredDays+'/'+r.scopeDays+' วัน':'')+'</td><td>'+(valid?r.c+' / '+r.n:'—')+'</td><td>'+(p===null?'ยังไม่วัด':'<progress max="100" value="'+p+'" aria-label="ความครบถ้วน"></progress> '+p+'%')+'</td></tr>';
  }).join('')+'</tbody></table></div><small>เฉพาะผลการแข่งขันของวันนั้น ณ เวลาที่ตรวจจริง · รายวันใช้จุดล่าสุดของวัน · สัปดาห์/เดือนรวมจำนวนจากวันไม่ซ้ำในช่วงที่มีข้อมูล 31 วัน · ไม่ใช่ผลสรุปย้อนหลังที่ปิดวันแล้ว</small>';
 }
+function basketballCoverageCombinedChart(display){
+ if(!display.some(r=>r.p&&r.p.n>0))return '<p>ยังไม่มีข้อมูลที่วัดได้สำหรับกราฟ</p>';
+ const left=90,right=80,top=55,bottom=300,step=144,width=left+right+step*display.length,height=370;
+ const max=Math.max(1,...display.map(r=>r.p?Math.max(r.p.c,r.p.n-r.p.c):0));
+ const scale=Math.pow(10,Math.floor(Math.log10(max))),axisMax=Math.ceil(max/scale)*scale;
+ const x=i=>left+step*(i+0.5),yc=v=>bottom-(bottom-top)*v/axisMax,yp=v=>bottom-(bottom-top)*v/100;
+ const parts=['<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="กราฟจำนวนช่องข้อมูลครบและขาด และ Coverage เปรียบเทียบเป้าหมาย 95%" viewBox="0 0 '+width+' '+height+'" width="'+width+'" height="'+height+'" style="display:block;background:#fff;color:#172033;font-family:system-ui,sans-serif;font-size:12px">'];
+ const text=(x,y,v,extra='')=>'<text x="'+x+'" y="'+y+'" fill="#172033" text-anchor="middle" '+extra+'>'+esc(v)+'</text>';
+ const line=(x1,y1,x2,y2,color,extra='')=>'<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="'+color+'" '+extra+'/>';
+ parts.push(text(left,16,'จำนวนช่อง'),text(width-right,16,'Coverage (%)'));
+ for(let i=0;i<=5;i++){
+  const v=20*i,y=yp(v);
+  parts.push(line(left,y,width-right,y,'#dce2ea'),text(left-10,y+4,Number((axisMax*i/5).toPrecision(6)).toLocaleString('en-US'),'font-size="11"'),text(width-right+32,y+4,v+'%'));
+ }
+ parts.push(line(left,top,left,bottom,'#8390a0'),line(width-right,top,width-right,bottom,'#8390a0'),line(left,yp(95),width-right,yp(95),'#b45309','stroke-dasharray="7 5" stroke-width="2"'),text(width-right-40,yp(95)-5,'Target 95%'));
+ const lineSegments=[];let segment=[];
+ function flush(){if(segment.length>1)lineSegments.push('<polyline points="'+segment.join(' ')+'" fill="none" stroke="#3349a1" stroke-width="2.5"/>');segment=[];}
+ const markers=[];
+ display.forEach(({label,p},i)=>{
+  const cx=x(i);parts.push(text(cx,bottom+28,label));
+  if(!p||p.n===0){flush();parts.push(text(cx,bottom-12,p?'ไม่มีช่อง':'ยังไม่วัด'));return;}
+  for(const [value,offset,color] of [[p.c,-48,'#157a55'],[p.n-p.c,6,'#b54742']]){
+   const bx=cx+offset,y=yc(value),h=bottom-y;
+   parts.push('<rect x="'+bx+'" y="'+y+'" width="42" height="'+h+'" fill="'+color+'" rx="2"/>');
+   const ty=h>=18?y+h/2+4:y-4;
+   parts.push('<text x="'+(bx+21)+'" y="'+ty+'" text-anchor="middle" font-weight="600" fill="'+(h>=18?'#fff':'#172033')+'">'+value+'</text>');
+  }
+  const pct=100*p.c/p.n,y=yp(pct);
+  segment.push(cx+','+y);
+  markers.push('<circle cx="'+cx+'" cy="'+y+'" r="4" fill="#3349a1" stroke="#fff" stroke-width="1.5"/>',text(cx,y-9,pct.toFixed(2)+'%','font-weight="700" paint-order="stroke" stroke="#fff" stroke-width="3"'));
+ });
+ flush();parts.push(...lineSegments,...markers,'</svg>');
+ return '<p><span style="color:#157a55">■</span> ช่องครบ &nbsp; <span style="color:#b54742">■</span> ช่องขาด &nbsp; <span style="color:#3349a1">●</span> Coverage &nbsp; <span style="color:#b45309">┄</span> เป้าหมาย 95%</p><div class="sports-scroll" style="overflow-x:auto"><div style="min-width:'+width+'px">'+parts.join('')+'</div></div><small>กราฟแท่งใช้แกนซ้าย เส้น Coverage ใช้แกนขวา · ค่าที่ไม่ตรวจวัดเว้นช่องและไม่เชื่อมเส้นข้ามช่วง · แท่งสั้นแสดงตัวเลขเหนือแท่งเพื่อให้อ่านได้</small>';
+}
 function apiBasketballColumnTrend(doc,mode='hourly',now=Date.now()){
  const at=Date.parse(doc?.checkedAt);
  if(doc?.schema!==1||doc.sport!=='basketball'||doc.scope!=='rolling_three_bangkok_dates_eligible_cells'||!Number.isFinite(at)||at>now||!Array.isArray(doc.points)||doc.points.length>744||!['hourly','daily','weekly','monthly'].includes(mode))return '';
@@ -1409,7 +1443,7 @@ function apiBasketballColumnTrend(doc,mode='hourly',now=Date.now()){
   const shortfall=p&&p.n>0?Math.max(0,Math.ceil(p.n*95/100)-p.c):null;
   rows.push('<tr><td>'+esc(label)+(scopeDays?' · '+measuredDays+'/'+scopeDays+' วัน':'')+'</td><td>'+(p?esc(local(p.t).slice(0,16).replace('T',' ')):'—')+'</td><td>'+(p?p.c+' / '+p.n:'—')+'</td><td>'+(p?p.n-p.c:'—')+'</td><td>'+(pct===null?'ยังไม่วัด':'<progress max="100" value="'+pct+'" aria-label="Coverage ทุกคอลัมน์"></progress> '+pct+'%')+'</td><td>'+(shortfall===null?'—':shortfall)+'</td></tr>');
  }
- return '<p>ตรวจล่าสุด '+esc(new Date(at).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+(now-at>3*3600000?' · รายงานเก่าเกิน 3 ชั่วโมง':'')+'</p><div class="sports-scroll"><table class="sports-table"><thead><tr><th>ช่วงเวลา (ไทย)</th><th>เวลาที่วัดจริง (ไทย)</th><th>ช่องที่มี / ช่องเข้าเงื่อนไข</th><th>ช่องขาด</th><th>Overall Coverage</th><th>ขาดถึง 95% (รวมช่อง)</th></tr></thead><tbody>'+rows.join('')+'</tbody></table></div><small>แต่ละจุดวัดจากฐานข้อมูล 3 วันล่าสุดที่ตรวจได้ครบ · รายวัน/สัปดาห์/เดือนใช้จุดล่าสุดที่ตรวจได้ของช่วงนั้น (สัปดาห์เริ่มวันจันทร์) · แสดงจำนวนวันที่มีจุดวัดเทียบกับวันที่อยู่ในหน้าต่าง 31 วัน · ไม่รวมยอดระหว่างจุดที่มีช่วงวันซ้อนกัน · เป้าหมาย 95% ของช่องรวม ไม่ใช่เป้าหมายรายคอลัมน์ · ไม่ใช่ความครอบคลุมทุกลีกทั่วโลก</small>';
+ return '<p>ตรวจล่าสุด '+esc(new Date(at).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+(now-at>3*3600000?' · รายงานเก่าเกิน 3 ชั่วโมง':'')+'</p>'+basketballCoverageCombinedChart(display)+'<div class="sports-scroll"><table class="sports-table"><thead><tr><th>ช่วงเวลา (ไทย)</th><th>เวลาที่วัดจริง (ไทย)</th><th>ช่องที่มี / ช่องเข้าเงื่อนไข</th><th>ช่องขาด</th><th>Overall Coverage</th><th>ขาดถึง 95% (รวมช่อง)</th></tr></thead><tbody>'+rows.join('')+'</tbody></table></div><small>แต่ละจุดวัดจากฐานข้อมูล 3 วันล่าสุดที่ตรวจได้ครบ · รายวัน/สัปดาห์/เดือนใช้จุดล่าสุดที่ตรวจได้ของช่วงนั้น (สัปดาห์เริ่มวันจันทร์) · แสดงจำนวนวันที่มีจุดวัดเทียบกับวันที่อยู่ในหน้าต่าง 31 วัน · ไม่รวมยอดระหว่างจุดที่มีช่วงวันซ้อนกัน · เป้าหมาย 95% ของช่องรวม ไม่ใช่เป้าหมายรายคอลัมน์ · ไม่ใช่ความครอบคลุมทุกลีกทั่วโลก</small>';
 }
 function mountBasketballColumnTrend(panel,isCurrent){
  const title='แนวโน้ม Overall Coverage ทุกคอลัมน์ (31 วัน)';
