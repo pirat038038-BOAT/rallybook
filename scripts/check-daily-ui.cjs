@@ -770,13 +770,14 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
 (async()=>{
  const calls=[],corePaths=['daily/upcoming-registry.json','daily/index.json','daily/upcoming.json','daily/tournaments.json','daily/edition-surfaces.json'];
  const mockFetch=async path=>{calls.push(path);if(path==='career-high.json')return new Promise(()=>{});if(!corePaths.includes(path))throw Error('Unexpected profile download '+path);return {ok:true,json:async()=>({dates:{},events:[]})}};
- const legacy={...context,window:{addEventListener(){}},document:{hidden:false,getElementById:id=>elements[id]},fetch:mockFetch};
+ const legacyDoc={hidden:false,getElementById:id=>id==='section-select'?{value:'history'}:null};
+ const legacy={...context,window:{addEventListener(){}},document:legacyDoc,fetch:mockFetch};
  vm.createContext(legacy);vm.runInContext(source,legacy);
  assert.equal(await legacy.window.dailyTest.ensure(),true);
  assert.equal(legacy.window.dailyTest.dailyCareerHigh(highPlayer,'singles',highData,{}),null);
  assert.equal(legacy.window.dailyTest.rank({},'2026-12-08',31).includes('#31'),true);
  assert.deepEqual(calls.sort(),corePaths.slice().sort());
- const stalled={...context,window:{addEventListener(){},RallybookCareerHigh:context.window.RallybookCareerHigh},fetch:mockFetch};
+ const stalled={...context,window:{addEventListener(){},RallybookCareerHigh:context.window.RallybookCareerHigh},document:legacyDoc,fetch:mockFetch};
  vm.createContext(stalled);vm.runInContext(source,stalled);
  assert.equal(await stalled.window.dailyTest.ensure(),true);
  assert(calls.includes('career-high.json'));
