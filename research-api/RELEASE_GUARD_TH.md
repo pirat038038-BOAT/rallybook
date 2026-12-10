@@ -26,3 +26,15 @@ PASS เป็นผลตรวจแบบอ่านอย่างเดี
 
 **ห้ามใช้ restricted deployment แบบ disabled template สำหรับการอัปเดต production ที่เปิดใช้งานอยู่** เพราะจะปิด endpoint และอาจเขียนทับ binding/trigger configuration
 เอกสาร: https://developers.cloudflare.com/workers/versions-and-deployments/ และ https://developers.cloudflare.com/workers/wrangler/configuration/
+
+
+## Candidate staging (ไม่ Deploy)
+หลัง merge โค้ดที่ต้องการและ workflow เข้า main แล้ว เลือก Actions > Research candidate staging (no deployment) > Run workflow > main โดยค่า upload_candidate เป็น false ในรอบแรก
+- PLAN_ONLY: อ่าน configuration, สร้างแผนและ SHA-256 ของ bundle เท่านั้น
+- เมื่อผลผ่านและตรวจ Access/R2 ด้วยตนเองแล้ว ผู้ดูแลจึงเลือก upload_candidate=true เพื่อสร้าง Worker version ที่ไม่รับ production traffic ด้วย deploy:false
+- API รุ่น Workers/versions inherit ทุก binding จาก UUID ของ active version โดยตรง ไม่คัดลอกค่า Secret ลงไฟล์
+- ตรวจ Release Guard อีกครั้งหลังสร้าง version รวมถึง active version ต้องยังเป็นตัวเดิม
+- กรณี network error ห้ามกดซ้ำทันที ให้ตรวจ Versions ก่อน เพราะอาจสร้าง version สำเร็จแล้ว
+- ไม่รองรับการเปลี่ยน assets, Durable Objects, migrations หรือ binding ชนิดใหม่ในเฟสนี้
+- ยังไม่มี Deploy หรือ rollback อัตโนมัติ และยังไม่ได้ทดสอบ API รุ่นใหม่กับบัญชีจริง
+อ้างอิง https://developers.cloudflare.com/api/workers/versions/methods/create/
