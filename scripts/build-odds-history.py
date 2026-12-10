@@ -152,7 +152,7 @@ def build():
      if type(evidence.get('inPlay')) is bool:r['inPlay']=evidence['inPlay']
      if isinstance(evidence.get('observationBasis'),str) and evidence['observationBasis'].strip():r['observationBasis']=evidence['observationBasis']
     if sport=='badminton' and evidence is not None:r.update(badminton_archive_evidence(m,evidence))
-    if sport=='football' and evidence is not None:r.update(football_archive_evidence(m,evidence))
+    if sport=='football' and evidence is not None and evidence.get('provider') in ('ESPN','Scores24'):r.update(football_archive_evidence(m,evidence))
     key=record_key(r)
     pending.setdefault(key,r)
    if sport=='tennis':
