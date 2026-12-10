@@ -460,6 +460,23 @@ def football_daily_halves(row,history,now):
     if at.utcoffset() is None or kickoff.utcoffset() is None or not kickoff<=at<=now or m.get('regulationHalvesConflict'):return None
     return {**h,'source':source,'checkedAt':checked,'id':mid,'teamIds':ids,'start':row['start'],'final':score}
 
+def basketball_history_windows(history,pair):
+    """Earlier Bangkok dates only; observed archive, not full league coverage."""
+    def summarize(rows,limit):
+        selected=list(rows)[-limit:]
+        n=len(selected)
+        if not n:return {'matches':0,'requested':limit,'completeWindow':False,'wins':None,'losses':None,'draws':None,'winPct':None,'averagePointsFor':None,'averagePointsAgainst':None,'averagePointDifference':None}
+        w=sum(a>b for a,b,_ in selected);l=sum(a<b for a,b,_ in selected)
+        pf=sum(a for a,b,_ in selected);pa=sum(b for a,b,_ in selected)
+        return {'matches':n,'requested':limit,'completeWindow':n==limit,'wins':w,'losses':l,'draws':n-w-l,'winPct':round(100*w/n,2),'averagePointsFor':round(pf/n,2),'averagePointsAgainst':round(pa/n,2),'averagePointDifference':round((pf-pa)/n,2)}
+    result=[]
+    for team,opponent in (pair,pair[::-1]):
+        rows=history.get(team,())
+        head=[r for r in rows if r[2]==opponent]
+        result.append({'overall':{str(n):summarize(rows,n) for n in (5,10,15,20,25)},
+                       'h2h':{str(n):summarize(head,n) for n in (5,10,15,20,25)}})
+    return {'basis':'retained_completed_matches_before_fixture_bangkok_date','teams':result}
+
 def build(sport, matches, daily_rows, keys, save, football_tables=None, basketball_tables=None):
     cache = ROOT / 'data/previous-league-tables.json.gz'
     previous = json.loads(gzip.decompress(cache.read_bytes())) if cache.exists() else {}
@@ -472,6 +489,7 @@ def build(sport, matches, daily_rows, keys, save, football_tables=None, basketba
     goal_recovery=runpy.run_path(str(ROOT/'scripts/football-v10103-goal-recovery.py')) if rank_recovery is not None else None
     now=dt.datetime.now(dt.timezone.utc)
     teams = collections.defaultdict(lambda: [0, 0, 0])
+    basketball_history=collections.defaultdict(list) if sport=='basketball' else None
     fixtures_by_date = collections.defaultdict(list)
     finals_by_date = collections.defaultdict(list)
     for row in daily_rows.values():
@@ -494,6 +512,8 @@ def build(sport, matches, daily_rows, keys, save, football_tables=None, basketba
                 continue
             records[row['id']] = {'ids':[row['aId'],row['bId']], 'start':row['start'], 'keys':pair,
                                   'records':[teams[k].copy() for k in pair], 'previous':previous_ranks(row,previous)}
+            if basketball_history is not None and not row.get('sourceConflicts') and row.get('kickoffConfirmed') is not False:
+                records[row['id']]['basketballHistoryWindows']=basketball_history_windows(basketball_history,pair)
             if history_windows is not None and not row.get('sourceConflicts') and row.get('kickoffConfirmed') is not False:
                 windows=history_windows.project(pair,date)
                 if windows is not None:records[row['id']]['footballHistoryWindows']=windows
@@ -534,10 +554,14 @@ def build(sport, matches, daily_rows, keys, save, football_tables=None, basketba
                     if projected:doc['basketballSupplementalStandings']=projected
             save(out,doc)
             verified += len(records)
-        for match in finals_by_date.get(date, []):
+        for match in sorted(finals_by_date.get(date, []),key=lambda m:(m.get('start') or '',str(m.get('id','')))) if sport=='basketball' else finals_by_date.get(date, []):
             a,b = match['aKey'],match['bKey']
             if a!=b and known(a) and known(b):
                 outcome = OUTCOMES.index(match['winner'])
                 teams[a][outcome] += 1
                 teams[b][2-outcome] += 1
+                if basketball_history is not None:
+                    x,y=map(int,match['score'])
+                    basketball_history[a].append((x,y,b))
+                    basketball_history[b].append((y,x,a))
     print(sport,'verified fixture identities',verified,'/',len(daily_rows),flush=True)
