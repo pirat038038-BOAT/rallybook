@@ -355,10 +355,55 @@ def recover_cev_dec10_cl(doc,now):
             r['fieldEvidence'].setdefault(k,dict(proof))
     return dict(counts)
 
+# CEV men's Cup 16th finals, official Dec 9 local schedule and match centre.
+# Do not bind Spor Toto to SK Ankara until that alias is independently verified.
+CEV_DEC10_CUP_SOURCE='https://cev.eu/match-centres/2027-european-cups/cev-volleyball-cup-2027-men/'
+CEV_DEC10_CUP_ROUND_SOURCE='https://www-old.cev.eu/Competition-Area/competition.aspx?ID=1949&PID=3547'
+CEV_DEC10_CUP={
+ '6afddef4cdd963bcfc2aa490':('TV Amriswil','Lvi Praha','18:00','33','volley-amriswil-v-vk-lvi-praha'),
+ '6b0f7bcacdd963bcfc47fe53':('Menen','Manacor','19:30','07','decospan-vt-menen-v-conectabalear-cv-manacor'),
+ '6b0f7bcacdd963bcfc47fe5d':('Draisma Dynamo Apeldoorn','Neftohimic 2010 Burgas','18:30','19','draisma-dynamo-apeldoorn-v-neftohimik-2010-burgas'),
+ '6b0f7bcacdd963bcfc47fe5c':('UGD Stip','Gas Sales Piacenza','18:00','29','ugd-stip-stip-v-gas-sales-bluenergy-piacenza'),
+ '6b0f7bcacdd963bcfc47fe5e':('AONS Milon','Stade Poitevin Poitiers','17:30','09','aons-milon-athens-v-alterna-spvb-poitiers'),
+ '6b0f7bcacdd963bcfc47fe5a':('Sporting CP','VfB Friedrichshafen','19:30','23','sporting-cp-lisboa-v-vfb-friedrichshafen'),
+ '6b0f7bcacdd963bcfc47fe5f':('Modena','Halkbank Ankara','19:00','37','modena-volley-v-halkbank-ankara'),
+}
+
+def recover_cev_dec10_cup(doc,now):
+    day='2026-12-10'
+    if not isinstance(doc,dict) or doc.get('sport')!='volleyball' or doc.get('date')!=day:return {}
+    if not isinstance(now,dt.datetime) or now.utcoffset() is None or now.astimezone(TZ).date().isoformat()<day:return {}
+    rows=valid_rows(doc,now);ids=Counter(r['id'] for r in rows);counts=Counter()
+    for r in rows:
+        mid=r['id']
+        if not mid.startswith('betapilive-volleyball-') or ids[mid]!=1:continue
+        native=mid.removeprefix('betapilive-volleyball-')
+        binding=CEV_DEC10_CUP.get(native)
+        if not binding or r.get('sourceConflicts') or r.get('status') not in ('scheduled','live','completed') or r.get('kickoffConfirmed') is False or r.get('timeValid') is False:continue
+        a,b,clock,code,slug=binding
+        if (r.get('a'),r.get('b'),r.get('provider'),r.get('competition'),r.get('country'),r.get('date'),r.get('discipline'))!=(a,b,'Betapilive','CEV Cup','Europe',day,'teams'):continue
+        if not all(isinstance(r.get(k),str) and re.fullmatch(r'[0-9a-f]{24}',r[k]) for k in ('aId','bId')) or r['aId']==r['bId']:continue
+        source=r.get('source')
+        if not isinstance(source,str) or not source.startswith('https://stats.betapilive.com/volleyball/match/') or not source.endswith('/'+native):continue
+        official=timestamp('2026-12-09T'+clock+':00Z')
+        observed=timestamp(r.get('checkedAt'))
+        if timestamp(r.get('start'))!=official or not observed or observed>now:continue
+        values={'gender':'men','round':'16th Finals'}
+        evidence=r.get('fieldEvidence')
+        if evidence is not None and not isinstance(evidence,dict):continue
+        if any(not missing(r.get(k)) and r[k]!=v for k,v in values.items()) or any(missing(r.get(k)) and k in (evidence or {}) for k in values):continue
+        proof={'provider':'CEV','source':CEV_DEC10_CUP_SOURCE+'ccm-'+code+'-'+slug+'/','roundSource':CEV_DEC10_CUP_ROUND_SOURCE,'officialMatchCode':'CCM '+code,'officialStart':official.isoformat(),'season':'2027','verifiedDate':day,'identityBasis':'exact_reviewed_cev_dec10_cup_provider_fixture'}
+        for k,v in values.items():
+            if missing(r.get(k)):
+                r[k]=v;counts[k]+=1
+            if r.get('fieldEvidence') is None:r['fieldEvidence']={}
+            r['fieldEvidence'].setdefault(k,dict(proof))
+    return dict(counts)
+
 def recover(doc,now):
     rows=valid_rows(doc,now)
     if not rows:return {}
-    counts=Counter(recover_cev_dec9(doc,now));counts.update(recover_israel_round10(doc,now));counts.update(recover_cev_dec10_cl(doc,now));ids=Counter(r['id'] for r in rows)
+    counts=Counter(recover_cev_dec9(doc,now));counts.update(recover_israel_round10(doc,now));counts.update(recover_cev_dec10_cl(doc,now));counts.update(recover_cev_dec10_cup(doc,now));ids=Counter(r['id'] for r in rows)
     for r in rows:
         if ids[r['id']]!=1 or r.get('sourceConflicts'):continue
         if r.get('status')=='postponed':
