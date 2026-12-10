@@ -282,6 +282,7 @@ def audit(doc,form_doc,now=None):
     by_competition={}
     gaps=[]
     unresolved_teams=[]
+    set_gaps=[]
     # Attribution of already populated metadata, separate from candidate
     # routes. A recovery count is not the same as a new available field.
     metadata_sources=Counter()
@@ -351,6 +352,16 @@ def audit(doc,form_doc,now=None):
                 if parts_known:
                     parts_known=(pairs[-1][0]>pairs[-1][1])==(int(score[0])>int(score[1]))
         mark("periodScores",not row.get("sourceConflicts") and parts_known,row.get("status") in ("live","completed"))
+        if row.get("status") in ("live","completed") and (row.get("sourceConflicts") or not parts_known):
+            if row.get("sourceConflicts"):reason="source_conflict"
+            elif not score_known and completed:reason="invalid_final_score"
+            elif not isinstance(parts,list) or len(parts)!=2 or not all(isinstance(p,list) for p in parts):reason="invalid_set_structure"
+            elif not any(parts):reason="no_set_scores"
+            elif len(parts[0])!=len(parts[1]):reason="unequal_side_lengths"
+            elif not all(score_value(v) for p in parts for v in p):reason="invalid_set_score"
+            elif completed and len(parts[0])!=sum(map(int,score)):reason="set_count_mismatch"
+            else:reason="set_sequence_mismatch"
+            set_gaps.append({"matchId":row["id"],"provider":provider,"competition":row.get("competition"),"status":row.get("status"),"reason":reason})
         for i,side in enumerate(("A","B")):
             s=side_value(row.get("standings"),i,dict) if valid_ids and not row.get("sourceConflicts") else {}
             p=side_value(f.get("previous"),i,dict)
@@ -383,6 +394,7 @@ def audit(doc,form_doc,now=None):
             "columnsByCompetition":[{"provider":scope[0],"country":scope[1],"competition":scope[2],"gender":scope[3],"matches":c["matches","count"],"columns":{k:{s:c[k,s] for s in ("available","missing","notApplicable")} for k in keys}} for scope,c in sorted(by_competition.items())],
             "metadataProvenance":{k:{source:n for (field,source),n in sorted(metadata_sources.items()) if field==k} for k in ("gender","round")},
             "gaps":gaps,"matches":len(doc["matches"]),
+            "setScoreGaps":{"count":len(set_gaps),"byReason":dict(sorted(Counter(r["reason"] for r in set_gaps).items())),"byProvider":dict(sorted(Counter(r["provider"] for r in set_gaps).items())),"fixtures":set_gaps},
             "reviewedCevDuplicates":reviewed,
             "reviewedFinalCandidates":{"count":len(final_candidates),"fixtures":final_candidates},
             "overdueStatusReview":overdue_status_review(doc["matches"],final_candidates,now),
