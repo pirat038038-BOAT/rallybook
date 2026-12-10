@@ -170,6 +170,16 @@ def volleyball_named_current(row,q,now):
 
 def select_price(row,now=None):
  offers=row.get('priceQuotes',[])
+ if '-volleyball-' in str(row.get('id','')):
+  clock=now or dt.datetime.now(dt.timezone.utc)
+  offers=list(offers) if isinstance(offers,list) else []
+  q=row.get('priceInfo')
+  if row.get('status') in ('scheduled','live') and volleyball_named_current(row,q,clock) and row.get('prices')==[v.get('price') for v in q['sides']] and q not in offers:
+   # Archive projection can set priceInfo independently of the offer list.
+   # Preserve its original binding and timestamp before choosing a quote.
+   offers.append(q)
+   row['priceQuotes']=offers
+
  if '-badminton-' in str(row.get('id','')):
   clock=now or dt.datetime.now(dt.timezone.utc)
   offers=list(offers) if isinstance(offers,list) else []
@@ -187,7 +197,10 @@ def select_price(row,now=None):
    row['prices']=[None,None];row.pop('priceInfo',None)
    return row
  else:
-  good=[o for o in offers if o.get('market')=='match_winner' and len(o.get('sides',[]))==2 and all(isinstance(s.get('price'),(int,float)) and s['price']>1 for s in o['sides'])]
+  if '-volleyball-' in str(row.get('id','')):
+   good=[o for o in offers if isinstance(o,dict) and o.get('market')=='match_winner' and isinstance(o.get('sides'),list) and len(o['sides'])==2 and all(isinstance(v,dict) and type(v.get('price')) in (int,float) and 1<v['price']<100000 for v in o['sides'])]
+  else:
+   good=[o for o in offers if o.get('market')=='match_winner' and len(o.get('sides',[]))==2 and all(isinstance(s.get('price'),(int,float)) and s['price']>1 for s in o['sides'])]
  if good:
   def quote_time(o):
    try:return dt.datetime.fromisoformat(o.get('checkedAt','').replace('Z','+00:00')).timestamp()
