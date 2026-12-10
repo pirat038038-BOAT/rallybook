@@ -317,3 +317,29 @@ jobs:
               assert set(v['matchIds'])=={r['id'] for r in doc['matches']}-{r['aliasMatchId'] for r in v['resolvedAliases']}
               print('VOLLEYBALL_ANALYSIS_BOARD_PREVIEW '+json.dumps({'sourceRows':v['sourceRows'],'analysisRows':v['analysisRows'],'statuses':v['statuses'],'leagues':len(v['byLeague']),'timeZone':v['timeZone']}))
           PY
+      - name: Compare archive projection against retained volleyball snapshot
+        run: |
+          python3 - <<'PY'
+          import copy, datetime as dt, gzip, json, pathlib, runpy
+          root=pathlib.Path.cwd()
+          day='2026-12-10'
+          daily=root/'dist/sports-daily/volleyball'/(day+'.json.gz')
+          archive=root/'dist/odds-history/volleyball'/(day+'.json.gz')
+          if daily.exists() and archive.exists():
+              doc=json.loads(gzip.decompress(daily.read_bytes()))
+              records=json.loads(gzip.decompress(archive.read_bytes()))
+              before=copy.deepcopy(doc)
+              now=dt.datetime.now(dt.timezone.utc)
+              mod=runpy.run_path(str(root/'scripts/sync-volleyball-daily-odds.py'))
+              result=mod['apply'](doc,records,now)
+              changed=[]
+              for old,new in zip(before['matches'],doc['matches']):
+                  assert {k:v for k,v in old.items() if k not in ('prices','priceInfo')}=={k:v for k,v in new.items() if k not in ('prices','priceInfo')}
+                  if old.get('priceInfo')!=new.get('priceInfo') or old.get('prices')!=new.get('prices'):
+                      b=new['priceInfo']['rowBinding']
+                      assert all(type(new[k]) is type(v) and new[k]==v for k,v in b.items())
+                      changed.append(new['id'])
+              assert len(changed)==result['changed']
+              assert mod['apply'](doc,records,now)['changed']==0
+              print('VOLLEYBALL_ARCHIVE_BINDING_PREVIEW '+json.dumps({'matches':len(doc['matches']),'archiveRecords':len(records['records']),'changed':changed,'diagnostics':result}))
+          PY
