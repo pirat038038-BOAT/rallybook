@@ -1260,7 +1260,20 @@ def level_queue_coverage(candidates,gaps,levels,jobs):
         report[k]=row
     return report
 
-def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,gaps=None,levels=None):
+def level_priority_order(candidates,gaps,levels,cycle):
+    """Two coverage-first rounds, then a fair rotating first choice."""
+    groups=('itfWomen','itfMen','utr')
+    rotation=(cycle//3)%len(groups)
+    groups=groups[rotation:]+groups[:rotation]
+    if cycle%3==2:return groups
+    report=level_queue_coverage(candidates,gaps,levels,[])
+    def score(k):
+        row=report.get(k,{})
+        value=row.get('allFieldCoveragePct')
+        return value if value is not None else 101
+    return tuple(sorted(groups,key=score))
+
+def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,gaps=None,levels=None,level_cycle=None):
     """Prefer first attempts, then retry due gaps; balance new male/female/archive queues."""
     groups={}
     retry=[]
@@ -1303,21 +1316,16 @@ def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,g
         if due:
             job=min(due,key=lambda j:(attempts[j[0]],priority(j)))
             selected.append(job);retry.remove(job)
-    # Reserve one existing slot for a first-attempt ITF/UTR physical gap, based only on verified local event labels.
-    # Leave at least five slots for the normal balanced queues when using the standard limit.
+    # Reserve one existing slot for a first-attempt biography gap in ITF/UTR.
     if levels and limit>=8 and len(selected)<limit:
-        target_groups=('itfWomen','itfMen','utr')
-        rotation=len(attempts)%len(target_groups)
-        target_groups=target_groups[rotation:]+target_groups[:rotation]
-        # Prefer the lowest measured physical-field coverage; rotation breaks ties.
-        # Small groups cannot monopolize the slot: every third rotation retains the original order.
-        if len(attempts)%3!=2:
-            group_stats=level_physical_gaps(candidates,gaps,levels)
-            target_groups=tuple(sorted(target_groups,key=lambda k:group_stats[k]['physicalCoveragePct'] if group_stats[k]['physicalCoveragePct'] is not None else 101))
+        cycle=level_cycle if type(level_cycle) is int and level_cycle>=0 else len(attempts)
+        target_groups=level_priority_order(candidates,gaps,levels,cycle)
+        biography={'birthDate','heightCm','weightKg','hand','country'}
+        physical={'heightCm','weightKg'}
         for group in target_groups:
-            eligible=[j for q in queues.values() for j in q if group in levels.get(j[0],set()) and {'heightCm','weightKg'}&set(gaps.get(j[0],[]))]
+            eligible=[j for q in queues.values() for j in q if group in levels.get(j[0],set()) and biography&set(gaps.get(j[0],[]))]
             if not eligible:continue
-            job=min(eligible,key=lambda j:(-len({'heightCm','weightKg'}&set(gaps.get(j[0],[]))),priority(j)))
+            job=min(eligible,key=lambda j:(-len(biography&set(gaps.get(j[0],[]))),-len(physical&set(gaps.get(j[0],[]))),priority(j)))
             selected.append(job);queues[job[2] or 'unconfirmed'].remove(job)
             break
     while len(selected)<limit and any(queues.values()):
@@ -1368,11 +1376,14 @@ def main():
     queue_candidates=candidates
     queue_today=dt.datetime.now(dt.timezone.utc).date()
     queue_levels,queue_level_audit=observed_levels(candidates,D/'careers',queue_today)
-    jobs=select_jobs(candidates,verified,attempts,outcomes,now,pending=pending,gaps=gaps,levels=queue_levels)
+    level_cycle=data.get('levelPriorityCycle',0)
+    if type(level_cycle) is not int or level_cycle<0:level_cycle=0
+    jobs=select_jobs(candidates,verified,attempts,outcomes,now,pending=pending,gaps=gaps,levels=queue_levels,level_cycle=level_cycle)
     data['profileRecoveryQueue']=recovery_queue_report([] if paused else jobs,gaps,verified,attempts)
     data['profileRecoveryQueue']['selectedByObservedLevel']={k:sum(k in queue_levels.get(u,set()) for u,_,_ in ([] if paused else jobs)) for k in ('itfWomen','itfMen','utr')}
     data['profileRecoveryQueue']['physicalGapByObservedLevel']=level_physical_gaps(candidates,gaps,queue_levels) if queue_level_audit['indexAvailable'] and queue_level_audit['shardsRead'] else {}
     data['profileRecoveryQueue']['biographyGapByObservedLevel']=level_queue_coverage(candidates,gaps,queue_levels,[] if paused else jobs) if queue_level_audit['indexAvailable'] and queue_level_audit['shardsRead'] else {}
+    data['profileRecoveryQueue']['levelPriorityPolicy']={'cycle':level_cycle,'mode':'rotation' if level_cycle%3==2 else 'five_field_coverage','order':list(level_priority_order(candidates,gaps,queue_levels,level_cycle))}
     data['profileRecoveryQueue']['levelScope']='explicit retained completed-event levels; overlapping groups; selected jobs, not completed requests'
     data['profileRecoveryQueue']['sourcePaused']=paused
     data['profileRecoveryQueue']['plannedAt']=dt.datetime.now(dt.timezone.utc).isoformat()
@@ -1415,6 +1426,7 @@ def main():
             failures+=1
             outcomes[url]={'reason':attempt_reason(e),'attemptedAt':attempts[url]}
         save(data)
+    if attempted_urls and queue_levels:data['levelPriorityCycle']=level_cycle+1
     data['profileRecoveryQueue'].update(explorer_queue_outcomes(data['profileRecoveryQueue']['selected'],attempted_urls,identity_urls,success,paused))
     candidates,identity_stats=recover_identities(base_candidates,identities,records)
     candidates,wta_id_stats=recover_wta_archive_ids(candidates,D/'doubles-data/official-rankings',dt.datetime.now(dt.timezone.utc).date())
