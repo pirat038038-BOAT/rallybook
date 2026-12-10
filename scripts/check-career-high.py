@@ -372,6 +372,28 @@ print('TENNIS_COMPETITION_CATEGORY_AUDIT '+json.dumps(category_stats,sort_keys=T
 physical_sample=sample.replace('Sex: man','Sex: man Height / Weight: 188 cm / 82 kg Plays: right')
 physical_record=E['parse'](physical_sample,p,'men',url)
 assert physical_record['physical']=={'heightCm':188,'weightKg':82.0,'hand':'right'}
+
+# V98: carry only genuinely absent physical fields for the same full-date identity.
+blank=E['parse'](sample,p,'men',url,allow_empty=True)
+assert E['retain_partial_physical'](blank,physical_record,physical_record,p,'men',url)==3
+assert blank['physical']==physical_record['physical'] and '_absentPhysical' not in blank
+partial=E['parse'](sample.replace('Sex: man','Sex: man Height / Weight: 189 cm / - Plays: -'),p,'men',url,allow_empty=True)
+assert E['retain_partial_physical'](partial,physical_record,physical_record,p,'men',url)==2
+assert partial['physical']=={'heightCm':189,'weightKg':82.0,'hand':'right'}
+invalid=E['parse'](sample.replace('Sex: man','Sex: man Height / Weight: 20 cm / 5 kg Plays: unknown'),p,'men',url,allow_empty=True)
+assert E['retain_partial_physical'](invalid,physical_record,physical_record,p,'men',url)==0
+assert invalid['physical']=={}
+ambiguous=E['parse'](sample,p,'men',url,allow_empty=True)
+different={**physical_record,'physical':{'heightCm':190}}
+assert E['retain_partial_physical'](ambiguous,physical_record,different,p,'men',url)==2
+assert 'heightCm' not in ambiguous['physical']
+wrong_birth={**physical_record,'birthDate':'1990-06-04'}
+fresh=E['parse'](sample,p,'men',url,allow_empty=True)
+assert E['retain_partial_physical'](fresh,wrong_birth,None,p,'men',url)==0
+no_birth=E['parse'](sample.replace('Age: 37 (4. 6. 1989)','Age: 37'),{'name':p['name'],'explorerUrl':url},'men',url,allow_empty=True)
+assert E['retain_partial_physical'](no_birth,physical_record,None,{'name':p['name']},'men',url)==0
+print('TENNIS_EXPLORER_PHYSICAL_RETENTION_REGRESSION passed',flush=True)
+
 assert E['profile_fields']('Height / Weight: 20 cm / 5 kg Plays: unknown')=={}
 assert E['profile_fields']('Height / Weight: 188 cm / 82 kg Height / Weight: 190 cm / 84 kg Plays: left Plays: right')=={}
 candidates={url:(p,'men')}

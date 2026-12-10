@@ -69,7 +69,19 @@ def parse(body,player,tour,url,allow_empty=False):
         if current!='-' and not rank<=int(current.rstrip('.')):continue
         records[kind]={'rank':rank,'date':None,'dateBasis':'not provided by TennisExplorer profile'}
     if not records and not allow_empty:raise ValueError('No explicit career high')
-    return {**identity,'records':records,'physical':profile_fields(line)}
+    physical=profile_fields(line)
+    result={**identity,'records':records,'physical':physical}
+    # Distinguish omission/explicit blank from a present but unparseable or ambiguous field.
+    if allow_empty:
+        absent=[]
+        if not re.search(r'Height\s*/\s*Weight\s*:',line,re.I):
+            absent.extend(('heightCm','weightKg'))
+        elif len(re.findall(r'Height\s*/\s*Weight\s*:',line,re.I))==1:
+            if re.search(r'Height\s*/\s*Weight:\s*-\s*/',line,re.I):absent.append('heightCm')
+            if re.search(r'Height\s*/\s*Weight:\s*(?:\d{2,3}\s*cm|-)\s*/\s*-(?=\s|$)',line,re.I):absent.append('weightKg')
+        if not re.search(r'\bPlays\s*:',line,re.I) or (len(re.findall(r'\bPlays\s*:',line,re.I))==1 and re.search(r'\bPlays:\s*-(?=\s|$)',line,re.I)):absent.append('hand')
+        result['_absentPhysical']=absent
+    return result
 
 def roster(cohorts=None):
     candidates={}
@@ -113,6 +125,26 @@ def validated_record(record,player,tour,url):
     rows=record.get('records')
     if not isinstance(rows,dict):return {}
     return {k:v for k,v in rows.items() if k in ('singles','doubles') and isinstance(v,dict) and type(v.get('rank')) is int and 1<=v['rank']<=100000}
+
+def retain_partial_physical(record,previous_identity,previous_rank,player,tour,url):
+    """Carry missing fields only from the same verified full-date identity and unambiguous evidence."""
+    retained=0
+    if not verified_profile_identity(record,player,tour,url) or not record.get('birthDate'):return retained
+    physical=record.get('physical',{})
+    if not isinstance(physical,dict):return retained
+    prior=[r for r in (previous_identity,previous_rank) if verified_profile_identity(r,player,tour,url) and r.get('birthDate')==record['birthDate'] and r.get('tour')==record['tour']]
+    for k in record.pop('_absentPhysical',[]):
+        if k in physical or k not in ('heightCm','weightKg','hand'):continue
+        values=set()
+        for r in prior:
+            fields=r.get('physical',{})
+            if not isinstance(fields,dict):continue
+            v=fields.get(k)
+            valid=v in ('left','right') if k=='hand' else type(v) in (int,float) and (100<=v<=250 if k=='heightCm' else 25<=v<=200)
+            if valid:values.add(v)
+        if len(values)==1:
+            physical[k]=next(iter(values));retained+=1
+    return retained
 
 def verified_profile_identity(record,player,tour,url):
     if not isinstance(record,dict) or record.get('source')!=url or record.get('provider')!='TennisExplorer':return False
@@ -946,7 +978,7 @@ def main():
     data['profileRecoveryQueue']=recovery_queue_report([] if paused else jobs,gaps,verified,attempts)
     data['profileRecoveryQueue']['sourcePaused']=paused
     data['profileRecoveryQueue']['plannedAt']=dt.datetime.now(dt.timezone.utc).isoformat()
-    start=time.monotonic();success=0;failures=0
+    start=time.monotonic();success=0;failures=0;retained_physical=0
     for url,p,tour in ([] if paused else jobs[:8]):
         if time.monotonic()-start>35:break
         attempts[url]=time.time()
@@ -957,6 +989,8 @@ def main():
             if len(body)>3000000:raise ValueError('Oversized profile')
             record=parse(body,p,tour,url,allow_empty=True)
             record['checkedAt']=dt.datetime.now(dt.timezone.utc).isoformat()
+            retained_physical+=retain_partial_physical(record,identities.get(url),records.get(url),p,tour,url)
+            record.pop('_absentPhysical',None)
             identities[url]={k:v for k,v in record.items() if k!='records'}
             if not record['records']:
                 raise ValueError('No explicit career high')
@@ -983,6 +1017,7 @@ def main():
         save(data)
     candidates,identity_stats=recover_identities(base_candidates,identities,records)
     data['explorerIdentityCoverage']=identity_stats
+    data['explorerPhysicalRetention']={'fieldsCarriedForward':retained_physical,'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'scope':'same verified full-date identity; explicit blank or absent field only; not new source observations'}
     category_evidence,category_stats=competition_evidence(candidates,D/'careers',dt.datetime.now(dt.timezone.utc).date())
     data['competitionCategoryEvidence']=category_evidence
     data['competitionCategoryCoverage']=category_stats
