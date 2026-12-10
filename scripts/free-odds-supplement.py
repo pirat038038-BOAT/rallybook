@@ -2031,6 +2031,23 @@ def football_total_identity(m,row,q,record):
  if not 0<=line<=100 or line*4!=round(line*4) or (record.get('selection'),record.get('line'))!=(side,line):return {}
  return {**proof,'sourceMarketName':name,'sourceTotalSide':side,'sourceTotalLine':line}
 
+def football_odd_even_identity(m,row,q,record):
+ # Explicit goals-only scope: generic odd/even can refer to other counts.
+ name=str(q.get('group_name','')).strip().casefold()
+ if name not in ('goals odd/even','total goals odd/even') or record.get('market')!='oddEven':return {}
+ if str(q.get('group_id','')) in ('40','1777') or q.get('period') not in (None,'','match'):return {}
+ if any(q.get(k) not in (None,'') for k in ('line','handicap')):return {}
+ label=str(q.get('label','')).strip().casefold()
+ direction={'odd':'Odd','even':'Even'}
+ side=direction.get(label)
+ if not side or record.get('selection')!=side:return {}
+ # All supplied textual side markers must independently agree.
+ if q.get('side') not in (None,'') and direction.get(str(q['side']).strip().casefold())!=side:return {}
+ if q.get('n2') not in (None,'') and direction.get(str(q['n2']).strip().casefold())!=side:return {}
+ proof=football_bound_market_identity(m,row,q,record)
+ if not proof:return {}
+ return {**proof,'sourceMarketName':name,'sourceParitySide':side,'unit':'goals'}
+
 def market_row(q,m,row,sport,stamp,reasons=None):
  def reject(reason):
   if reasons is not None:reasons[reason]+=1
@@ -2160,7 +2177,7 @@ def market_row(q,m,row,sport,stamp,reasons=None):
   if team(side) and team(label) and team(side)!=team(label):return reject('basketball_winner_selection_conflict')
   if q.get('handicap') not in (None,'') or linekind not in ('','to win','winner'):return reject('basketball_winner_line_conflict')
  record=dict(matchId=row['id'],a=row.get('archiveA',row['a']),b=row.get('archiveB',row['b']),market=market,period='match' if phase=='prematch' else scope+'-inplay',unit=unit,line=linevalue,bookmaker='bet365',selection=sel,price=price,quotedAt=quoted.isoformat(),checkedAt=observed.isoformat(),downloadedAt=stamp.isoformat(),observationBasis='market_polled_at' if confirmed else 'last_price_change',timezone='UTC',phase='source_display' if phase=='prematch' else 'live',source='https://moviodds.com/odds?sport='+SPORTS[sport],provider='MoviOdds',sourceMatchId=str(m['id']),sourceSelectionId=str(q.get('sel_id','')))
- if sport=='football' and market in ('doubleChance','totals','handicap'):
+ if sport=='football' and (market in ('doubleChance','totals','handicap') or (market=='oddEven' and name in ('goals odd/even','total goals odd/even') and scope=='match')):
   record['stage']=phase
   if market=='handicap' and name=='asian handicap':
    record['sourceMarketName']=name
@@ -2764,6 +2781,10 @@ def import_board(payload,sport,stamp,dist=D):
      proof=football_total_identity(m,row,q,record)
      if proof:
       record.update(proof);counts['goalsTotalIdentityLegs']+=1
+    elif sport=='football' and record.get('market')=='oddEven':
+     proof=football_odd_even_identity(m,row,q,record)
+     if proof:
+      record.update(proof);counts['oddEvenIdentityLegs']+=1
     added[rows_by_id[row['id']]].append(record);counts['quotesAccepted']+=1;accepted.append(record)
    else:
     unknown[str(q.get('group_name','unmapped'))[:100]]+=1
