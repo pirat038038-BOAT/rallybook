@@ -24,6 +24,7 @@ on:
       - 'scripts/badminton-unified-private-inventory.py'
       - 'scripts/badminton-private-ranking-refresh-runner.py'
       - 'scripts/badminton-private-profile-inventory.py'
+      - 'scripts/badminton-retained-daily-quality-monitor.py'
       - 'scripts/refresh-sports-daily.py'
       - 'scripts/badminton-category-transition.py'
       - 'scripts/badminton-daily-column-check.py'
@@ -171,6 +172,11 @@ jobs:
         run: python3 scripts/badminton-private-ranking-refresh-runner.py --self-test
       - name: Test private player profile inventory linkage
         run: python3 scripts/badminton-private-profile-inventory.py --self-test
+      - name: Measure retained daily quality and freshness
+        run: |
+          set -euo pipefail
+          python3 scripts/badminton-retained-daily-quality-monitor.py --self-test
+          python3 scripts/badminton-retained-daily-quality-monitor.py --date "$AUDIT_DATE" | tee retained-daily-quality-monitor.json
       - name: Measure actual daily display columns by provider
         run: |
           set -euo pipefail
@@ -365,6 +371,17 @@ jobs:
               lines.append(f"| {name} | {unified[name]} |")
           lines += [f"- {reason}: {count}" for reason,count in sorted(unified['unlinkedSideReasons'].items())]
           lines += ['', 'No private database exported in CI; native links are not verified global player identities.']
+          monitor=json.load(open('retained-daily-quality-monitor.json',encoding='utf-8'))
+          assert monitor['status']=='retained_badminton_daily_quality_monitor' and monitor['date']==r['date']
+          assert monitor['observedDates']+sum(monitor['unavailableDates'].values())==monitor['requestedDates']
+          assert monitor['requestsAttempted']==monitor['productionWrites']==0
+          if monitor['current'] is not None:
+              assert monitor['current']['fixtureRows']==r['fixtureRows']
+          lines += ['', '### Retained daily quality monitor', '', f"Observed dates: {monitor['observedDates']}/{monitor['requestedDates']}.", '', '| Signal | Column | Detail |','|---|---|---|']
+          for flag in monitor['flags']:
+              detail=flag.get('additionalRequired',flag.get('differencePercentagePoints',flag.get('ageSeconds',flag.get('state',''))))
+              lines.append(f"| {flag['code']} | {flag.get('column','')} | {detail} |")
+          lines += ['', 'Prior-date comparisons are not same-fixture data-loss evidence.']
           daily=json.load(open('daily-column-report.json',encoding='utf-8'))
           assert daily['status']=='observed_board' and daily['requestsAttempted']==0
           assert daily['date']==r['date'] and daily['rows']==r['fixtureRows']
@@ -441,5 +458,6 @@ jobs:
             native-doubles-inventory.json
             coverage-target-plan.json
             unified-private-inventory.json
+            retained-daily-quality-monitor.json
             daily-column-report.json
           retention-days: 7

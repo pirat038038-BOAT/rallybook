@@ -1,0 +1,115 @@
+"""Daily quality monitor: retained date trends and current observation freshness, no writes."""
+import argparse
+import collections
+import datetime as dt
+import json
+import pathlib
+import runpy
+
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+Q=runpy.run_path(str(ROOT/'scripts/badminton-daily-column-check.py'))
+T=runpy.run_path(str(ROOT/'scripts/badminton-coverage-target-plan.py'))
+BKK=Q['BKK']
+FRESH=('priceA','priceB','freshVerifiedWinner')
+CORE=('category','round','rankA','rankB','rankPointsA','rankPointsB',
+      'prizeMoneyWithCurrency','verifiedKickoff','score','winner','gameScores')
+
+def stamp(value):
+    if not isinstance(value,str):return None
+    try:
+        t=dt.datetime.fromisoformat(value)
+        return t if t.utcoffset() is not None else None
+    except (ValueError,OverflowError):return None
+
+def monitor(boards,sidecars,day,now,days=7):
+    if type(day) is not dt.date or not 2<=days<=14 or now.utcoffset() is None or day>now.astimezone(BKK).date():raise ValueError('invalid_scope')
+    dates=[day-dt.timedelta(days=i) for i in range(days-1,-1,-1)]
+    if set(boards)-set(dates) or set(sidecars)-set(dates):raise ValueError('outside_scope')
+    daily=[];history=collections.defaultdict(lambda:collections.Counter())
+    unavailable=collections.Counter();current=None
+    for date in dates:
+        board=boards.get(date)
+        if board is None:
+            daily.append(dict(date=date.isoformat(),status='board_missing'))
+            unavailable['board_missing']+=1;continue
+        attempted=stamp(board.get('attemptedAt'))
+        # Historical prices are evaluated relative to the retained board's
+        # own attempt, not the current wall clock. Never invent a timestamp.
+        if attempted is None or attempted>now:
+            daily.append(dict(date=date.isoformat(),status='invalid_board_attempt_timestamp'))
+            unavailable['invalid_board_attempt_timestamp']+=1;continue
+        effective=now if date==day else attempted
+        report=Q['audit'](board,sidecars.get(date),date,effective)
+        cols={c['column']:T['target'](c['eligible'],c['available']) for c in report['columns']}
+        if date==day:
+            current=dict(boardAgeSeconds=int((now-attempted).total_seconds()),fixtureRows=report['rows'],
+                boardAttemptedAt=attempted.isoformat(),rankSidecar=report['rankSidecar'],
+                columns=cols,providers=[dict(provider=p['provider'],fixtureRows=p['rows'],
+                    columns={c['column']:T['target'](c['eligible'],c['available']) for c in p['columns']}) for p in report['providers']])
+        daily.append(dict(date=date.isoformat(),status='observed',fixtureRows=report['rows'],
+            boardAttemptedAt=attempted.isoformat(),evaluatedAt=effective.isoformat(),rankSidecar=report['rankSidecar'],
+            columns={k:cols[k] for k in (*CORE,*FRESH)}))
+        if date!=day:
+            for k in CORE:
+                history[k]['eligible']+=cols[k]['eligible'];history[k]['available']+=cols[k]['available']
+    baseline={k:T['target'](v['eligible'],v['available']) for k,v in history.items()}
+    flags=[]
+    if current is None:flags.append(dict(code='current_board_unavailable'))
+    else:
+        if current['boardAgeSeconds']>3600:flags.append(dict(code='board_attempt_older_than_one_hour',ageSeconds=current['boardAgeSeconds']))
+        if current['rankSidecar']!='observed':flags.append(dict(code='rank_sidecar_unavailable',state=current['rankSidecar']))
+        for name,col in current['columns'].items():
+            if col['targetMet'] is False:flags.append(dict(code='column_below_target',column=name,additionalRequired=col['additionalRequired']))
+            prior=baseline.get(name)
+            # Different dates have different populations, so this is a
+            # comparison signal only, not evidence of same-fixture data loss.
+            if prior and prior['eligible'] and col['eligible'] and prior['coveragePct']-col['coveragePct']>=10:
+                flags.append(dict(code='below_prior_date_weighted_coverage',column=name,
+                    differencePercentagePoints=round(col['coveragePct']-prior['coveragePct'],2)))
+    return dict(status='retained_badminton_daily_quality_monitor',date=day.isoformat(),checkedAt=now.isoformat(),
+        requestedDates=days,observedDates=sum(r['status']=='observed' for r in daily),unavailableDates=dict(unavailable),
+        current=current,priorDateWeightedCoverage=baseline,dateReports=daily,flags=flags,
+        historicalPricesExcludedFromWeightedBaseline=True,comparisonScope='different_retained_date_populations_not_same_fixture_regression',
+        boardAttemptFreshnessNotIndividualProviderFreshness=True,requestsAttempted=0,productionWrites=0,publicationEnabled=False)
+
+def self_test():
+    now=dt.datetime(2026,12,10,15,tzinfo=BKK);day=now.date();old=day-dt.timedelta(days=1)
+    def board(d,gender,attempt):
+        return dict(sport='badminton',date=d.isoformat(),attemptedAt=attempt.isoformat(),matches=[
+            dict(id='one',date=d.isoformat(),provider='Scores24',aId='a',bId='b',
+                a='Test Alpha',b='Test Beta',start=d.isoformat()+'T20:00:00+07:00',
+                gender=gender,discipline='singles')])
+    boards={day:board(day,None,now-dt.timedelta(hours=2)),old:board(old,'men',now-dt.timedelta(days=1))}
+    before=json.dumps(list(boards.values()),sort_keys=True)
+    r=monitor(boards,{},day,now,3)
+    assert r['observedDates']==2 and r['unavailableDates']=={'board_missing':1}
+    assert r['priorDateWeightedCoverage']['category']['coveragePct']==100
+    assert r['current']['columns']['category']['coveragePct']==0
+    assert any(f['code']=='board_attempt_older_than_one_hour' for f in r['flags'])
+    assert any(f['code']=='below_prior_date_weighted_coverage' and f['column']=='category' for f in r['flags'])
+    assert not set(FRESH)&set(r['priorDateWeightedCoverage'])
+    assert monitor({}, {},day,now,2)['flags']==[{'code':'current_board_unavailable'}]
+    assert monitor({day:board(day,'men',now+dt.timedelta(hours=1))},{},day,now,2)['unavailableDates']['invalid_board_attempt_timestamp']==1
+    assert json.dumps(list(boards.values()),sort_keys=True)==before and 'Test Alpha' not in json.dumps(r)
+    print('PASS: retained date coverage, missing dates, current freshness, weighted denominators and no writes')
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument('--date',type=dt.date.fromisoformat,required=True)
+    p.add_argument('--days',type=int,default=7)
+    a=p.parse_args()
+    if not 2<=a.days<=14:p.error('days must be 2–14')
+    boards={};sidecars={}
+    for i in range(a.days):
+        d=a.date-dt.timedelta(days=i)
+        name=d.isoformat()+'.json.gz'
+        bp=ROOT/'dist/sports-daily/badminton'/name
+        rp=ROOT/'dist/sports-detail/badminton/ranks'/name
+        if bp.exists():boards[d]=Q['read'](bp)
+        if rp.exists():sidecars[d]=Q['read'](rp)
+    print(json.dumps(monitor(boards,sidecars,a.date,dt.datetime.now(BKK),a.days),sort_keys=True))
+
+if __name__=='__main__':
+    import sys
+    if sys.argv[1:]==['--self-test']:self_test()
+    else:main()
