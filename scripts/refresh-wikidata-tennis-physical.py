@@ -174,6 +174,7 @@ def main():
     today=dt.datetime.now(dt.timezone.utc).date()
     candidates,_=E['recover_wta_archive_ids'](candidates,ROOT/'dist/doubles-data/official-rankings',today)
     candidates,_=E['recover_atp_reviewed_ids'](candidates,ROOT/'data/atp-career-high-evidence.json',today)
+    candidates,_=E['recover_atp_catalog_ids'](candidates,ROOT/'data/atp-identity-catalog.json',today)
     identities=data.get('explorerIdentities',{});records=data.get('explorerPlayers',{})
     # Revalidate retained evidence before ranking gaps; no new network requests.
     legacy,catalog=E['local_profile_sources']()
