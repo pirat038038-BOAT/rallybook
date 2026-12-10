@@ -174,3 +174,16 @@ assert(Q.resultRecoveryHtml({...recoveryReview,resultPreviewCounts:{...recoveryR
 assert(Q.resultRecoveryHtml({...recoveryReview,resultPreviewCounts:{...recoveryReview.resultPreviewCounts,confirmedResultsAdded:1}}).includes('ยังไม่มีรายงาน'));
 assert(Q.resultRecoveryHtml({...recoveryReview,resultRecoveryReview:{...recoveryReview.resultRecoveryReview,publicationEnabled:true}}).includes('ยังไม่มีรายงาน'));
 console.log('PASS: result recovery preview counters, unconfirmed status and count consistency');
+
+const calendarFields=['tournamentCalendarId','hostCountryCode','hostCity','tournamentLevel','tournamentSeries','venue','prizeMoneyAmount','prizeMoneyWithCurrency'];
+const calendarMetric={currentFresh:{available:1,eligible:10},validAtBoardAttempt:{available:3,eligible:10},retainedOnlyAvailable:3};
+const historicalCalendar={status:'historical_calendar_evidence_coverage',historicalEvidenceNotCurrentFreshness:true,productionWrites:0,requestsAttempted:0,publicationEnabled:false,checkedAt:'2026-12-10T09:00:00Z',requestedDates:30,observedDates:29,missingDates:['2026-11-10'],retainedFixtureOccurrences:10,columns:Object.fromEntries(calendarFields.map(k=>[k,calendarMetric]))};
+const calendarNow=Date.parse('2026-12-10T09:30:00Z');
+const historicalHtml=Q.historicalCalendarHtml(historicalCalendar,calendarNow);
+assert(historicalHtml.includes('29/30')&&historicalHtml.includes('30.00% (3/10)')&&historicalHtml.includes('10.00% (1/10)'));
+assert(Q.historicalCalendarHtml(historicalCalendar,calendarNow+3600000).includes('รายงานเกิน 1 ชั่วโมง'));
+assert(Q.historicalCalendarHtml({...historicalCalendar,productionWrites:1},calendarNow).includes('ยังไม่มีรายงาน'));
+assert(Q.historicalCalendarHtml({...historicalCalendar,observedDates:30},calendarNow).includes('ยังไม่มีรายงาน'));
+assert(Q.historicalCalendarHtml({...historicalCalendar,columns:{}},calendarNow).includes('ยังไม่มีรายงาน'));
+assert(Q.historicalCalendarHtml({status:'archive_unavailable_or_invalid'},calendarNow).includes('ไม่สำเร็จ'));
+console.log('PASS: historical calendar monitor separate freshness clocks, missing dates and invalid reports');
