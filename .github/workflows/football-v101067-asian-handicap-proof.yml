@@ -1,0 +1,41 @@
+name: Football V10.10.6.7 Asian Handicap proof
+on:
+  pull_request:
+    paths:
+      - 'scripts/free-odds-supplement.py'
+      - 'scripts/football-v101067-asian-handicap-preview.py'
+      - 'scripts/check-football-v101067-asian-handicap-preview.py'
+      - '.github/workflows/football-v101067-asian-handicap-proof.yml'
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check lxml
+      - run: python -m py_compile scripts/free-odds-supplement.py scripts/football-v101067-asian-handicap-preview.py
+      - run: python scripts/check-football-v101067-asian-handicap-preview.py
+      - run: python scripts/check-football-v1010662-moviodds-double-chance-proof.py
+      - run: python scripts/check-football-v1010663-verified-double-chance-projection.py
+      - run: python scripts/check-football-v947-odds-line-audit.py
+      - run: python scripts/check-free-odds.py
+      - run: |
+          python - <<'PY'
+          import datetime as dt,json,runpy
+          from zoneinfo import ZoneInfo
+          P=runpy.run_path('scripts/football-v101067-asian-handicap-preview.py')
+          B=P['B'];now=dt.datetime.now(dt.timezone.utc)
+          today=now.astimezone(ZoneInfo('Asia/Bangkok')).date()
+          for offset in range(3):
+              day=(today+dt.timedelta(days=offset)).isoformat()
+              board=B['read'](B['D']/'sports-daily/football'/(day+'.json.gz'))
+              archive=B['read'](B['D']/'odds-history/football'/(day+'.json.gz'))
+              if not board:
+                  print('ASIAN_PROOF_PREVIEW '+json.dumps(dict(date=day,status='missing_board')))
+                  continue
+              print('ASIAN_PROOF_PREVIEW '+json.dumps(P['preview'](board,archive,day,now)))
+          PY
