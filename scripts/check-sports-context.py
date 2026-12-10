@@ -529,6 +529,37 @@ assert trend([(80,70),(80,80)])['currentStreak']['result']=='D'
 assert BFORM['basketball_history_windows'](basket_history,['A','B'])['teams'][0]['trends']['home']['currentStreak']=={'result':'W','matches':1}
 print('PASS basketball streaks and chronological rolling score means')
 
+# Canonical detail rows must preserve the evidence required by historical windows.
+canonical=runpy.run_path(str(ROOT/'scripts/build-sports-details.py'))['basketball_canonical_evidence']
+fields=runpy.run_path(str(ROOT/'scripts/basketball-field-recovery.py'))
+native={**q,**native_basket,'source':'https://www.espn.com/nba/game/_/gameId/123',
+        'checkedAt':stamp,'statusDetail':'Final/OT',
+        'sourceContexts':[{'provider':'ESPN','teamIds':['1','2'],'feed':'basketball/nba',
+                           'leagueSlug':'nba','seasonYear':2027,'tableKey':'ESPN|basketball/nba|2027',
+                           'source':'https://www.espn.com/nba/game/_/gameId/123'}]}
+record={k:v for k,v in native.items() if k not in ('sourceContexts','halfScores','halfScoreBasis')}
+canonical(record,native,[native],fields)
+assert BFORM['basketball_home_away'](record)==('home','away')
+assert BFORM['basketball_history_season'](record)==('basketball/nba',2027)
+assert periods(record)[0]['OT']==(5,2)
+disputed=copy.deepcopy(record)
+canonical(disputed,native,[native,{'halfScoreConflict':True}],fields)
+assert disputed['halfScoreConflict'] and 'halfScores' not in disputed
+assert periods(disputed)==(None,None)
+alias_only={k:v for k,v in native.items() if k!='sourceContexts'}
+canonical(alias_only,alias_only,[alias_only,native],fields)
+assert BFORM['basketball_home_away'](alias_only)==(None,None)
+season_rows={'A':[(85,82,'B','home',pa,('basketball/nba',2027)),
+                  (80,72,'C','away',ha,('basketball/nba',2026)),
+                  (99,90,'B','away',None,('basketball/wnba',2027))]}
+season=BFORM['basketball_history_windows'](season_rows,['A','B'],('basketball/nba',2027))['teams'][0]['seasonComparison']
+assert season['current']['matches']==1 and season['previous']['matches']==1
+assert season['currentSplit']['home']['matches']==1 and season['currentSplit']['away']['matches']==0
+assert season['previousSplit']['away']['matches']==1
+assert season['current']['periods']['Q1']['observedMatches']==1
+print('PASS basketball canonical evidence and same-league season splits')
+
+
 
 
 
