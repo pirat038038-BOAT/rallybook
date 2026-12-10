@@ -341,6 +341,42 @@ class AuditTests(unittest.TestCase):
             self.assertEqual(recover(doc([dict(original[0],**patch)]),now),{},patch)
         self.assertEqual(recover(doc([copy.deepcopy(original[0]),copy.deepcopy(original[0])]),now),{})
 
+    def test_cev_dec10_challenge_exact_recovery(self):
+        import copy
+        from datetime import datetime,timezone
+        from zoneinfo import ZoneInfo
+        mod=runpy.run_path(str(Path(__file__).with_name("volleyball-all-column-recovery.py")))
+        now=datetime(2026,12,10,4,tzinfo=timezone.utc)
+        rows=[]
+        for native,(a,b,aid,bid,slug,zone,clock,code,fid) in mod["CEV_DEC10_CHALLENGE"].items():
+            start=datetime.fromisoformat("2026-12-09T"+clock+":00").replace(tzinfo=ZoneInfo(zone)).astimezone(ZoneInfo("Asia/Bangkok"))
+            rows.append(dict(id="betapilive-volleyball-"+native,provider="Betapilive",competition="CEV Challenge Cup",country="Europe",discipline="teams",a=a,b=b,aId=aid,bId=bid,date="2026-12-10",start=start.isoformat(),checkedAt="2026-12-09T09:56:00Z",status="scheduled",source="https://stats.betapilive.com/volleyball/match/"+slug+"-"+native))
+        def doc(rows):
+            return {"sport":"volleyball","date":"2026-12-10","matches":rows}
+        original=copy.deepcopy(rows)
+        recover=mod["recover_cev_dec10_challenge"]
+        self.assertEqual(recover(doc(rows),now),{"gender":4,"round":4})
+        for before,after in zip(original,rows):
+            self.assertEqual((after["gender"],after["round"]),("men","16th Finals"))
+            self.assertEqual({k:v for k,v in after.items() if k not in ("gender","round","fieldEvidence")},before)
+        self.assertEqual(recover(doc(rows),now),{})
+        for patch in (dict(a="Wrong"),dict(aId="c"*24),dict(bId="d"*24),dict(source="https://example.org"),dict(competition="CEV Cup"),dict(start="2026-12-09T16:00:00Z"),dict(gender="women"),dict(round="Final"),dict(sourceConflicts=["dispute"]),dict(status="postponed"),dict(checkedAt="2099-01-01T00:00:00Z")):
+            self.assertEqual(recover(doc([dict(original[0],**patch)]),now),{},patch)
+        self.assertEqual(recover(doc([copy.deepcopy(original[0]),copy.deepcopy(original[0])]),now),{})
+
+    def test_cev_dec10_challenge_quarantined_kickoff(self):
+        import copy
+        from datetime import datetime,timezone
+        mod=runpy.run_path(str(Path(__file__).with_name("volleyball-all-column-recovery.py")))
+        mid="betapilive-volleyball-6b0e30edcdd963bcfc45f78d"
+        conflict=mod["CEV_DEC10_CHALLENGE_TIME_CONFLICTS"][mid]
+        row=dict(id=mid,provider="Betapilive",competition="CEV Challenge Cup",country="Europe",discipline="teams",a="Cisneros Alter",b="C.V. Melilla",aId="64bbd1e594fca712b408f621",bId="5ab292df494765f3ca369378",date="2026-12-10",start="2026-12-10T01:00:00+07:00",checkedAt="2026-12-09T09:56:00Z",status="scheduled",source="https://stats.betapilive.com/volleyball/match/cisneros-alter-c-v-melilla-"+mid.removeprefix("betapilive-volleyball-"))
+        before=copy.deepcopy(row)
+        self.assertEqual(mod["recover_cev_dec10_challenge"]({"sport":"volleyball","date":"2026-12-10","matches":[row]},datetime(2026,12,10,4,tzinfo=timezone.utc)),{})
+        self.assertEqual(row,before)
+        self.assertEqual(conflict["reason"],"kickoff_mismatch_3600_seconds")
+        self.assertEqual((mod["timestamp"](conflict["officialStart"])-mod["timestamp"](conflict["providerStart"])).total_seconds(),3600)
+
     def test_archive_gap_partition(self):
         from datetime import datetime, timezone
         now=datetime(2026,12,7,5,tzinfo=timezone.utc)
