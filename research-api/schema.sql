@@ -65,3 +65,24 @@ CREATE TABLE IF NOT EXISTS research_identity_mapping (
  payload TEXT NOT NULL CHECK (length(payload) <= 1000000),
  updated_at TEXT NOT NULL
 );
+
+-- Keep the last ten replaced identity revisions per sport; archive atomically.
+CREATE TABLE IF NOT EXISTS research_identity_history (
+ sport TEXT NOT NULL CHECK (sport IN ('football','tennis','basketball','volleyball','badminton')),
+ revision INTEGER NOT NULL CHECK (revision >= 1),
+ payload TEXT NOT NULL CHECK (length(payload) <= 1000000),
+ updated_at TEXT NOT NULL,
+ archived_at TEXT NOT NULL,
+ PRIMARY KEY (sport, revision)
+);
+CREATE TRIGGER IF NOT EXISTS research_identity_archive_before_update
+BEFORE UPDATE ON research_identity_mapping
+FOR EACH ROW
+BEGIN
+ INSERT INTO research_identity_history (sport,revision,payload,updated_at,archived_at)
+ VALUES (OLD.sport,OLD.revision,OLD.payload,OLD.updated_at,NEW.updated_at);
+ DELETE FROM research_identity_history
+ WHERE sport=OLD.sport AND revision NOT IN (
+  SELECT revision FROM research_identity_history WHERE sport=OLD.sport ORDER BY revision DESC LIMIT 10
+ );
+END;
