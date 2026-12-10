@@ -925,3 +925,20 @@ q,qa=M['select_profile_jobs']([qp(1,birthDate=None),qp(1),qp(2),qp(3)],{'players
 assert [p['id'] for p in q]==[3,1,2] and q[1]['birthDate']=='1998-01-02'
 assert M['select_profile_jobs']([qp(1),qp(1,birthDate='1999-01-02')],{},queue_now)[0]==[]
 print('TENNIS_WTA_PROFILE_QUEUE_REGRESSION passed',flush=True)
+
+# V107: profiles without career-high ranks can still provide explicit physical evidence.
+person={'@type':'Person','@id':'https://www.wtatennis.com/players/123/test','url':'https://www.wtatennis.com/players/123/test','name':'WTA Test','birthDate':'1998-01-02','height':'180 cm'}
+physical_only_html='<script type="application/ld+json">'+json.dumps(person)+'</script>'
+r=M['parse'](physical_only_html,123,allow_physical_only=True)
+assert r['records']=={} and r['physical']=={'heightCm':180}
+for bad in (physical_only_html.replace('www.wtatennis.com','other.example'),physical_only_html+physical_only_html,physical_only_html.replace('180 cm','180 inches')):
+ try:M['parse'](bad,123,allow_physical_only=True);raise AssertionError('Invalid physical-only response accepted')
+ except ValueError:pass
+try:M['parse'](physical_only_html,123);raise AssertionError('Strict rank parsing accepted rankless profile')
+except ValueError:pass
+r['explorerUrl']=wta_url
+assert M['retain_missing_ranks'](r,wta_prior,wta_player)==1 and r['records']['singles']['rank']==12
+r=M['parse'](physical_only_html,123,allow_physical_only=True);r['explorerUrl']=wta_url
+assert M['retain_missing_ranks'](r,{**wta_prior,'birthDate':'1999-01-02'},wta_player)==0
+assert r['records']=={}
+print('TENNIS_WTA_PHYSICAL_ONLY_REGRESSION passed',flush=True)
