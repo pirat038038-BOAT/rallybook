@@ -1373,3 +1373,16 @@ v134_after=v130_module['event_metadata_coverage'](v134_events)
 assert v134_after['total']['available']['country']-v132_report['total']['available']['country']==v134_audit['recovered']
 print('TENNIS_EVENT_COUNTRY_SUFFIX_AUDIT '+json.dumps({'recovery':v134_audit,'coverage':v134_after['total']},sort_keys=True),flush=True)
 print('TENNIS_EVENT_COUNTRY_SUFFIX_REGRESSION passed',flush=True)
+
+# V135: observed match activity must never be represented as calendar dates.
+v135_u='https://www.tennisexplorer.com/activity-test/2026/wta-women/'
+v135_e={v135_u:{'url':v135_u}}
+v135_id=v130_module['ident'](v135_u)
+v135_refs={'a':{v135_id+':singles:women':[['m1','2026-10-01'],['m2','2026-10-03'],['m3','2026-10-05'],['m4','2026-10-06'],['m5','2027-01-01'],{'id':'native','eventDate':'2026-10-01'}]},'b':{v135_id+':singles:women':[['m1','2026-10-01'],['m4','2026-10-07']]}}
+v135_played={'m1':(v135_u,'2026-10-01'),'m2':(v135_u,'2026-10-03'),'m4':(v135_u,'2026-10-06'),'m5':(v135_u,'2027-01-01')}
+v135_r=v130_module['attach_observed_event_dates'](v135_e,[v135_refs],v135_played,today)
+assert v135_r['eventsWithActivity']==1 and v135_r['uniqueMatchReferences']==2 and v135_r['conflictingReferences']==1
+assert v135_e[v135_u]['observedFirstMatchDate']=='2026-10-01' and v135_e[v135_u]['observedLastMatchDate']=='2026-10-03'
+assert 'startDate' not in v135_e[v135_u] and 'endDate' not in v135_e[v135_u]
+assert v130_module['event_metadata_coverage'](v135_e)['total']['available']['endDate']==0
+print('TENNIS_EVENT_OBSERVED_ACTIVITY_REGRESSION passed',flush=True)
