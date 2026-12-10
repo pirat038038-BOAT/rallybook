@@ -7,6 +7,28 @@ audit=runpy.run_path(str(Path(__file__).with_name("volleyball-column-audit.py"))
 class AuditTests(unittest.TestCase):
     def row(self,**kw):
         return dict(dict(id="m",aId="a",bId="b",start="2026-11-30T14:00:00Z",status="scheduled",date="2026-11-30",a="A",b="B"),**kw)
+    def test_reviewed_cev_alias_diagnostics(self):
+        from copy import deepcopy
+        from datetime import datetime,timezone
+        now=datetime(2026,12,10,4,tzinfo=timezone.utc)
+        proof=dict(provider="CEV",identityBasis="exact_reviewed_cev_dec10_cl_provider_fixture",officialMatchCode="CLVM 21",season="2027",verifiedDate="2026-12-10",source="https://www-old.cev.eu/Competition-Area/CompetitionView.aspx?ID=1947",officialStart="2026-12-09T18:00:00+00:00")
+        a=self.row(id="scores24-volleyball-77236466",provider="Scores24",date="2026-12-10",start="2026-12-09T18:00:00Z",gender="men",round="Pool A",status="completed",score=[3,0],fieldEvidence={"gender":deepcopy(proof),"round":deepcopy(proof)})
+        b=self.row(id="betapilive-volleyball-6b0f7ba3cdd963bcfc47fde5",provider="Betapilive",date="2026-12-10",start="2026-12-10T01:00:00+07:00",gender="men",round="Pool A",fieldEvidence={"gender":deepcopy(proof),"round":deepcopy(proof)})
+        rows=[a,b];original=deepcopy(rows)
+        raw=audit({"matches":rows},{},now)
+        self.assertEqual(raw["matches"],2)
+        self.assertEqual(raw["reviewedCevDuplicates"]["groups"],1)
+        self.assertEqual(raw["reviewedCevDuplicates"]["statusMismatches"],1)
+        self.assertEqual(rows,original)
+        result=audit({"matches":[a,dict(b,status="completed",score=[0,3])]}, {},now)["reviewedCevDuplicates"]
+        self.assertEqual(result["conflictingFinalScores"],1)
+        for patch in (dict(start="2026-12-10T02:00:00+07:00"),dict(sourceConflicts=["dispute"]),dict(aId="-1"),dict(round="Final"),dict(fieldEvidence={"gender":proof}),dict(provider="Scores24")):
+            self.assertEqual(audit({"matches":[a,dict(b,**patch)]},{},now)["reviewedCevDuplicates"]["groups"],0,patch)
+        self.assertEqual(audit({"matches":[a,b,dict(b,id="extra")]},{},now)["reviewedCevDuplicates"]["groups"],0)
+        mod=runpy.run_path(str(Path(__file__).with_name("volleyball-all-column-recovery.py")))
+        report=mod["report"]({"2026-12-10":{"audit":raw,"recovered":{},"formStatus":"missing","archiveStatus":"missing"}},now)
+        self.assertEqual(report["dates"]["2026-12-10"]["reviewedCevDuplicates"],raw["reviewedCevDuplicates"])
+
     def test_missing_and_not_applicable(self):
         a=audit({"matches":[self.row()]},{})["columns"]
         self.assertEqual(a["rankA"]["missing"],1)
