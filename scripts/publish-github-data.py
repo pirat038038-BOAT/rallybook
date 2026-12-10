@@ -187,8 +187,24 @@ def resolve_multipart_approval(mode, baseline, remote, files, *, verify, verify_
   return False,'reader_not_ready'
  return True,'verified_auto'
 
+def retain_oversized_profile(files, remote, *, verify):
+ """Allow sports publication to proceed while retaining verified old profile bytes.
+ Only the optional tennis profile index qualifies; never defer daily fixtures,
+ reader JS or missing/unverified remote copies. Local data remains untouched.
+ """
+ path='career-high.json'
+ local=files.get(path)
+ if not local or local[1]<=6*1024*1024:return files,[]
+ old=remote['files'].get(path)
+ if not isinstance(old,dict) or not remote.get('revision') or not re.fullmatch(r'[a-f0-9]{64}',str(old.get('sha256',''))) or type(old.get('size')) is not int or not 0<old['size']<=6*1024*1024:
+  raise RuntimeError('Oversized profile index has no verified-size remote copy: '+path)
+ verify(path,old['sha256'],remote['revision'])
+ kept={'path':path,'localSha256':local[0],'localBytes':local[1],'retainedSha256':old['sha256'],'retainedBytes':old['size']}
+ return {p:v for p,v in files.items() if p!=path},[kept]
+
 def select_publication_plan(baseline, remote, files, staging, *, today, approved, verify):
  """Default to the existing publisher. Opt-in requires a verified live reader."""
+ files,pending_profiles=retain_oversized_profile(files,remote,verify=verify)
  remote_files=remote['files']
  has_parts=any(re.fullmatch(r'odds-history/(tennis|football|basketball|volleyball|badminton)/\d{4}-\d{2}-\d{2}\.parts/manifest\.json',p) for p in set(remote_files)|set(baseline))
  if not approved:
@@ -196,13 +212,14 @@ def select_publication_plan(baseline, remote, files, staging, *, today, approved
    raise RuntimeError('Multipart archives already published; cannot revert to legacy uploader without a verified migration')
   deferred=[]
   changed,html=publication_plan(baseline,remote_files,files,today=today,deferred=deferred)
-  return {'changed':changed,'pendingNativeHtml':html,'pendingHistoricalAssets':deferred,'multipartArchives':{},'multipartReadback':{}}
+  return {'changed':changed,'pendingNativeHtml':html,'pendingHistoricalAssets':deferred,'pendingProfileAssets':pending_profiles,'multipartArchives':{},'multipartReadback':{}}
  reader=files.get('hub-core.js')
  if not reader or not remote.get('revision'):
   raise RuntimeError('Multipart rollout requires an existing verified browser reader')
  # Require the exact checked-out reader to be publicly readable BEFORE upload.
  verify('hub-core.js',reader[0],remote['revision'])
  plan=multipart_publication_plan(baseline,remote_files,files,staging,today=today)
+ plan['pendingProfileAssets']=pending_profiles
  # Reuse only publicly readable bytes, not just remote manifest claims.
  changed_paths={x[0] for x in plan['changed']}
  for key,(sha,_,_) in plan['multipartReadback'].items():
@@ -213,7 +230,7 @@ def select_publication_plan(baseline, remote, files, staging, *, today, approved
 def publication_readback_hashes(files, paths, plan):
  """Use generated parts instead of a stale logical gzip for multipart archives."""
  packed=plan['multipartArchives']
- retained={item['path']:item['retainedSha256'] for item in plan['pendingHistoricalAssets']}
+ retained={item['path']:item['retainedSha256'] for item in plan['pendingHistoricalAssets']+plan.get('pendingProfileAssets',[])}
  result={p:retained.get(p,files[p][0]) for p in paths if p in files and p not in packed and not native_asset(p)}
  result.update(retained)
  result.update({p:entry[0] for p,entry in plan['multipartReadback'].items()})
@@ -310,6 +327,9 @@ def publish(staging):
  for item in pending_history:
   verify_asset(item['path'],item['retainedSha256'],remote['revision'])
   print('Historical update deferred (full archive remains in GitHub): '+item['path'],flush=True)
+ pending_profiles=plan.get('pendingProfileAssets',[])
+ for item in pending_profiles:
+  print('Tennis profile update deferred; previous public checksum verified; full index remains in GitHub: '+item['path'],flush=True)
  if pending_html:print('Native HTML publication still required (not uploaded by data workflow): '+', '.join(pending_html),flush=True)
  commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
  start=request('/api/updates/start',{'parent':remote['revision'],'commit':commit},True)
@@ -338,7 +358,7 @@ def publish(staging):
   for _ in pool.map(verify,sorted(paths)):pass
  status=request('/api/updates/status')
  if status.get('revision')!=active['revision']:raise RuntimeError('Readback did not return the activated snapshot')
- summary={'site':ORIGIN,'revision':active['revision'],'commit':commit,'changedFiles':len(changed),'readbackFiles':len(paths),'verifiedThrough':proof['verifiedThrough'],'sourceUpdatedAt':proof['sourceUpdatedAt'],'activatedAt':active['activatedAt'],'workRequired':bool(pending_html),'dataPublicationVerified':not pending_history,'currentDayPublicationVerified':True,'pendingHistoricalAssets':pending_history,'pendingNativeHtml':pending_html}
+ summary={'site':ORIGIN,'revision':active['revision'],'commit':commit,'changedFiles':len(changed),'readbackFiles':len(paths),'verifiedThrough':proof['verifiedThrough'],'sourceUpdatedAt':proof['sourceUpdatedAt'],'activatedAt':active['activatedAt'],'workRequired':bool(pending_html),'dataPublicationVerified':not (pending_history or pending_profiles),'pendingProfileAssets':pending_profiles,'profilePublicationVerified':not pending_profiles,'currentDayPublicationVerified':True,'pendingHistoricalAssets':pending_history,'pendingNativeHtml':pending_html}
  summary['multipartArchives']=plan['multipartArchives']
  summary['multipartRolloutStatus']=rollout
  # These hashes were read through the existing Site, not merely from GitHub.
@@ -364,5 +384,5 @@ def publish(staging):
  subprocess.run(['python3','scripts/push-verified-main.py'],cwd=ROOT,check=True)
  print(json.dumps(summary,indent=2))
  if os.environ.get('GITHUB_STEP_SUMMARY'):
-  with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write('### Current Rallybook data updated and read back (pending historical assets and native HTML tracked separately)\n```json\n'+json.dumps(summary,indent=2)+'\n```\n')
+  with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write('### Current Rallybook data updated and read back (pending historical/profile assets and native HTML tracked separately)\n```json\n'+json.dumps(summary,indent=2)+'\n```\n')
 if __name__=='__main__':main()
