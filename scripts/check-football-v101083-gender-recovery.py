@@ -1,0 +1,43 @@
+import copy
+import datetime as dt
+import pathlib
+import runpy
+import unittest
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+M=runpy.run_path(str(ROOT/'scripts/football-v109-hourly-metadata.py'))
+S=runpy.run_path(str(ROOT/'scripts/scores24-sports.py'))
+class Recovery(unittest.TestCase):
+    def setUp(self):
+        self.day='2026-12-10'
+        self.now=dt.datetime.fromisoformat(self.day+'T12:00:00+07:00')
+    def row(self,country='Germany',title='Bundesliga'):
+        m=dict(id=123,slug='alpha-beta',matchDate=self.day+'T13:00:00+07:00',status={'name':'not started'},teams=[{'id':11,'name':'Alpha FC'},{'id':22,'name':'Beta FC'}])
+        return S['normalize'](m,dict(name=title,slug='example-league',country={'name':country}),'football',self.now.isoformat())
+    def apply(self,row):
+        return M['apply']([row],self.day,self.now)
+    def test_exact_scopes(self):
+        for (country,title),code in M['R']['GENDER_SCORES24_ADDITIONAL'].items():
+            r=self.row(country,title);self.assertFalse(r.get('gender'))
+            self.assertEqual(self.apply(r)['appliedByField'],{'gender':1})
+            self.assertEqual(r['gender'],'men')
+            self.assertEqual(r['fieldEvidence']['gender']['leagueCode'],code)
+            self.assertNotIn('standings',r)
+            self.assertEqual(self.apply(r)['appliedCells'],0)
+    def test_invalid_scope(self):
+        base=self.row();ctx=base['sourceContexts'][0]
+        for patch in ({'country':'Elsewhere'},{'competition':'Bundesliga Women'},{'a':'Alpha U19'},{'a':'Alpha 4x4'},{'countryBasis':'venue'},{'kickoffConfirmed':False},{'sourceConflicts':True},{'sourceContexts':[{**ctx,'providerMatchId':'456'}]},{'sourceContexts':[{**ctx,'sourceTeamIds':['22','11']}]},{'sourceContexts':[{**ctx,'leagueName':'Different league'}]},{'sourceContexts':[ctx,{**ctx,'leagueSlug':'other','tableKey':'Scores24|football|other'}]}):
+            r={**copy.deepcopy(base),**patch};self.assertEqual(self.apply(r)['appliedCells'],0,patch)
+            self.assertFalse(r.get('gender'),patch)
+    def test_saudi(self):
+        row={**self.row(),'provider':'Betapilive','id':'betapilive-football-xyz','source':'https://stats.betapilive.com/football/match/alpha-beta-xyz','country':'Saudi Arabia','competition':'Saudi Arabia. Saudi Professional League'}
+        bad={**row,'source':'https://example.com/football/match/alpha-beta-xyz'}
+        self.assertEqual(self.apply(bad)['appliedCells'],0)
+        self.assertEqual(self.apply(row)['appliedCells'],1)
+        self.assertEqual(row['gender'],'men')
+    def test_existing_and_duplicate(self):
+        r=self.row();r['gender']='women'
+        self.assertEqual(self.apply(r)['appliedCells'],0)
+        self.assertEqual(r['gender'],'women')
+        r=self.row()
+        self.assertEqual(M['apply']([r,copy.deepcopy(r)],self.day,self.now)['appliedCells'],0)
+if __name__=='__main__':unittest.main()
