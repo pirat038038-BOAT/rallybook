@@ -456,4 +456,33 @@ assert win[1]['home']['all']['matches']==0 and win[1]['home']['all']['winPct'] i
 assert win[0]['overall']['all']['completeWindow'] is None
 print('PASS basketball observed overall, H2H and designated home/away windows')
 
+# Verified regulation quarters, halves and OT remain independent samples.
+periods=BFORM['basketball_history_periods']
+q={'status':'completed','score':[85,82],'winner':1,
+   'periodScores':[[20,20,20,20,5],[20,20,20,20,2]],
+   'halfScoreBasis':'verified_quarter_sum','halfScores':[[40,40],[40,40]]}
+pa,pb=periods(q)
+assert pa['OT']==(5,2) and pb['OT']==(2,5)
+assert pa['Q4']==(20,20) and pa['H2']==(40,40)
+h={'status':'completed','score':[80,72],'winner':1,
+   'periodScores':[[40,40],[35,37]],'halfScoreBasis':'reported_halves',
+   'halfScores':[[40,35],[40,37]]}
+ha,hb=periods(h)
+assert 'Q1' not in ha and 'OT' not in ha and ha['H2']==(40,37)
+for change in ({'periodScoreConflict':True},{'halfScoreConflict':True},
+               {'halfScores':[[40,40],[45,42]]},
+               {'periodScoreBasis':'provider_slots_unverified_format'},
+               {'periodScores':[[21,19,20,20,5],[20,20,20,19,3]]},
+               {'periodScores':[[20,20,20,20,4],[20,20,20,20,2]]}):
+ assert periods({**q,**change})==(None,None),change
+history={'A':[(85,82,'B','home',pa),(80,72,'C','away',ha),(90,81,'B',None,None)]}
+windows=BFORM['basketball_history_windows'](history,['A','B'])['teams'][0]['overall']['5']
+stats=windows['periods']
+assert windows['matches']==3 and stats['Q1']['observedMatches']==1
+assert stats['H2']['observedMatches']==2 and stats['H2']['averagePointsAgainst']==38.5
+assert stats['OT']['observedMatches']==1 and stats['OT']['winPct']==100
+assert BFORM['basketball_period_summary']([])['Q1']['averagePointsFor'] is None
+print('PASS basketball period score reconciliation and observed sample denominators')
+
+
 
