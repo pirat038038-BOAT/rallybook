@@ -1424,3 +1424,20 @@ assert E['daily_priority_outcome'](v139_g,[],v139_records,v138_c)['resolutionPct
 assert v138_live_audit['expectedSlots']==sum(v138_live_audit[k] for k in ('confirmedSlots','missingRankSlots','unlinkedSlots'))
 print('TENNIS_DAILY_CAREER_HIGH_COVERAGE_AUDIT '+json.dumps(v138_live_audit,sort_keys=True),flush=True)
 print('TENNIS_DAILY_CAREER_HIGH_OUTCOME_REGRESSION passed',flush=True)
+
+# V140: malformed retained sides and duplicate player slots must not crash or inflate coverage.
+v140_member={'url':v138_v,'name':'Daily Verified'}
+v140_doc={'date':'2026-12-10','players':{'a':None,'b':v140_member,'team':{'members':[v140_member,v140_member]},'oversize':{'members':[v140_member,v140_member,v140_member]}},'events':{'e':None},'matches':[
+ ['te-v140-1','12:00','e','a','b','scheduled',None,'',[],None,'singles'],
+ ['te-v140-2','12:00',[],{},'b','scheduled',None,'',[],None,'singles'],
+ ['te-v140-3','12:00','e','b','b','scheduled',None,'',[],None,'singles'],
+ ['te-v140-4','12:00','e','team','oversize','scheduled',None,'',[],None,'doubles']]}
+with tempfile.TemporaryDirectory() as tmp:
+ folder=pathlib.Path(tmp)
+ (folder/'2026-12-10.json.gz').write_bytes(gzip.compress(json.dumps(v140_doc).encode()))
+ v140_g,v140_stats=E['daily_rank_gaps'](v138_c,v138_verified,v138_data,folder,dt.date(2026,12,10))
+ assert not v140_g
+ assert v140_stats['matches']==4 and v140_stats['expectedSlots']==10
+ assert v140_stats['confirmedSlots']==2 and v140_stats['unlinkedSlots']==8
+ assert v140_stats['missingRankSlots']==0 and v140_stats['confirmedPct']==20.0
+print('TENNIS_DAILY_CAREER_HIGH_INPUT_GUARD_REGRESSION passed',flush=True)
