@@ -222,7 +222,10 @@ def bridge(doc,archive,sport,day,now):
     if not isinstance(archive,dict) or archive.get('sport')!=sport or archive.get('date')!=day or not isinstance(archive.get('records'),list):return result
     result['archiveAvailable']=True
     if sport=='football':
-        changes=football_market_quotes([r for r in rows if r.get('date')==day],archive['records'],now,strict_active_double_chance=True)
+        # Strict Double Chance is an offline preview until the existing
+        # producer emits sufficient identity evidence. Do not discard the
+        # currently displayed legacy observations on an ordinary refresh.
+        changes=football_market_quotes([r for r in rows if r.get('date')==day],archive['records'],now)
         result['doubleChanceChanged']=changes.get('doubleChance',0)
         result['footballMarketChanges']=changes
         result['footballMarketCoverage']={}
