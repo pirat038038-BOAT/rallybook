@@ -2,6 +2,7 @@
 import {mkdir,open,readFile,writeFile,rename,unlink} from 'node:fs/promises';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
+import {appendRecoveryJournal} from './external-recovery-journal.mjs';
 const schema='rallybook-external-recovery-state-v1';
 const validTime=s=>typeof s==='string'&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString()===s;
 const validResponses=['NO_REVIEW_FLAGS','REVIEW_REQUIRED','AWAITING_COMPLETION'];
@@ -70,23 +71,42 @@ async function withPrivateState(dir,fn){
   try{await handle.close()}finally{await unlink(lock)}
  }
 }
-export async function runExternalRecovery(result,env,{clock=Date.now,withState=withPrivateState,send=sendRecoveryNotice,log=code=>console.error(code)}={}){
- if(env.RESEARCH_EXTERNAL_RECOVERY_ENABLED!=='1')return {status:'DISABLED'};
+export async function runExternalRecovery(result,env,{clock=Date.now,withState=withPrivateState,send=sendRecoveryNotice,journal=appendRecoveryJournal,log=code=>console.error(code)}={}){
+ if(env.RESEARCH_EXTERNAL_RECOVERY_ENABLED!=='1')return {status:'DISABLED',journalStatus:'DISABLED'};
+ const enabled=env.RESEARCH_EXTERNAL_RECOVERY_JOURNAL_ENABLED==='1';
+ let journalStatus=enabled?'NOT_REQUIRED':'DISABLED';
+ const record=async(dir,state,outcome)=>{
+  if(!enabled)return;
+  try{await journal(dir,state,outcome,clock());if(journalStatus!=='FAILED')journalStatus='SAVED'}
+  catch{journalStatus='FAILED';log('EXTERNAL_HEALTH_RECOVERY_JOURNAL_WRITE_FAILED')}
+ };
  try{
   const dir=env.RESEARCH_EXTERNAL_RECOVERY_DIR;
   if(env.RESEARCH_EXTERNAL_HEALTH_ALERT_ENABLED!=='1'||typeof dir!=='string'||!dir.trim()||dir.length>4096)throw Error('RECOVERY_CONFIG_INVALID');
-  return await withState(dir,async(previous,save)=>{
+  const output=await withState(dir,async(previous,save)=>{
    const next=advanceRecovery(previous,result,clock());
    await save(next);
-   if(next.phase!=='PENDING')return {status:next.phase==='FAILED'?'FAILURE_TRACKED':'NOT_REQUIRED'};
-   const delivery=await send(next,env);
-   if(delivery?.status!=='ACCEPTED')throw Error('RECOVERY_DELIVERY_FAILED');
-   await save({schema,phase:'IDLE',lastCheckAt:next.lastCheckAt});
+   // State and journal are not a transaction; audit failure must not prevent recovery delivery.
+   if(next.phase==='FAILED'){
+    if(previous?.phase==='PENDING')await record(dir,previous,'PENDING_SUPERSEDED');
+    await record(dir,next,'FAILURE_TRACKED');
+    return {status:'FAILURE_TRACKED'};
+   }
+   if(next.phase!=='PENDING')return {status:'NOT_REQUIRED'};
+   await record(dir,next,'RECOVERY_PENDING');
+   try{
+    const delivery=await send(next,env);
+    if(delivery?.status!=='ACCEPTED')throw Error('RECOVERY_DELIVERY_FAILED');
+   }catch(e){await record(dir,next,'DELIVERY_FAILED');throw e}
+   try{await save({schema,phase:'IDLE',lastCheckAt:next.lastCheckAt})}
+   catch(e){await record(dir,next,'ACCEPTED_CLEAR_FAILED');throw e}
+   await record(dir,next,'RECEIVER_ACCEPTED');
    return {status:'ACCEPTED',classification:next.classification};
   });
+  return {...output,journalStatus};
  }catch(e){
   const codes=['RECOVERY_CONFIG_INVALID','RECOVERY_STATE_INVALID','RECOVERY_CLOCK_REGRESSION','RECOVERY_LOCK_UNAVAILABLE','RECOVERY_STATE_READ_FAILED','RECOVERY_STATE_WRITE_FAILED','RECOVERY_DELIVERY_FAILED'];
   const errorCode=codes.includes(e?.message)?e.message:'RECOVERY_OPERATION_FAILED';
-  log('EXTERNAL_HEALTH_'+errorCode);return {status:'FAILED',errorCode};
+  log('EXTERNAL_HEALTH_'+errorCode);return {status:'FAILED',errorCode,journalStatus};
  }
 }
