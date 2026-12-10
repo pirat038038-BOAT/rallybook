@@ -29,12 +29,22 @@ def plan_slots(ledger,t,public):
  count=min(3 if public else max(0,1-used),max(0,CAP-used))
  if count:slots[key]=count
  return count
+def daily_quota_gate(t,public):
+ # Private diagnostic and lifecycle/permission policy remain unchanged.
+ if not public:return {'skip':False,'reason':'private_probe_unchanged'}
+ try:
+  gate=runpy.run_path(str(ROOT/'scripts/football-v101071-api-quota-gate.py'))
+  result=gate['for_date'](D,t)
+ except Exception:result={'skip':False,'reason':'gate_unavailable'}
+ print('API_FOOTBALL_DAILY_GATE '+json.dumps(result,sort_keys=True),flush=True)
+ return result
 def reserve():
  TICKET.unlink(missing_ok=True)
  if not LIFECYCLE['request_allowed']('api_sports',os.environ,now()):return
  if os.environ.get('GITHUB_ACTIONS')!='true' or os.environ.get('GITHUB_REF')!='refs/heads/main':return
  t=now();last=read(REPORT,{})
  if last.get('blockedDay')==day(t):return
+ if daily_quota_gate(t,approved())['skip']:return
  ledger=read(LEDGER,{'slots':{}})
  count=plan_slots(ledger,t,approved())
  if not count:return
@@ -160,6 +170,10 @@ def collect():
    # No names, fixture IDs, bookmaker quotes or raw payload saved in probe.
    report.update(status='ok',results=len(p['response']),pages=(p.get('paging') or {}).get('total'))
   else:
+   gate=daily_quota_gate(t,public)
+   if gate['skip']:
+    report.update(status='skipped',reason=gate['reason'],dailyCoverageGate=gate)
+    return
    cache=read(CACHE,{})
    at=instant(cache.get('checkedAt'))
    if cache.get('date')!=date or not at or (t-at).total_seconds()>10800:
