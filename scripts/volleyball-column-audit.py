@@ -139,6 +139,39 @@ def reviewed_final_candidates(rows,duplicate_review,now):
         candidates.append({'officialMatchCode':pair['officialMatchCode'],'targetMatchId':old['id'],'resultMatchId':final['id'],'resultProvider':final['provider'],'resultSource':final['source'],'resultCheckedAt':final['checkedAt'],'priorCheckedAt':old['checkedAt'],'proposedScore':score,'proposedPeriodScores':[list(map(int,p)) for p in parts],'proposedWinner':winner,'policy':'review_only_no_result_transfer'})
     return candidates
 
+def effective_result_view(doc,now):
+    """Read-only reconciled result view, preserving source fixture identities.
+    Suppress a reviewed stale alias only in the analysis view. Never use this
+    projection as a provider observation, odds binding or historical archive.
+    """
+    from copy import deepcopy
+    rows=doc.get('matches') if isinstance(doc,dict) else None
+    empty={'matches':[],'sourceRows':0,'analysisRows':0,'resolvedAliases':[],'policy':'analysis_only_keep_raw_source_rows'}
+    if not isinstance(rows,list) or any(not isinstance(r,dict) or not isinstance(r.get('id'),str) or not r['id'] for r in rows):return empty
+    if len({r['id'] for r in rows})!=len(rows):return empty
+    review=reviewed_cev_duplicate_groups(rows)
+    candidates=reviewed_final_candidates(rows,review,now)
+    suppressed={r['targetMatchId']:r for r in candidates}
+    by_result={r['resultMatchId']:r for r in candidates}
+    output=[]
+    for row in rows:
+        if row['id'] in suppressed:continue
+        record=deepcopy(row)
+        candidate=by_result.get(row['id'])
+        if candidate:
+            # Keep native final representation and source evidence; only
+            # add the explicit reviewed association for the analysis consumer.
+            record['analysisAliasReview']={
+                'matchId':candidate['targetMatchId'],
+                'officialMatchCode':candidate['officialMatchCode'],
+                'priorCheckedAt':candidate['priorCheckedAt'],
+                'basis':'reviewed_stale_scheduled_alias',
+            }
+        output.append(record)
+    return {'matches':output,'sourceRows':len(rows),'analysisRows':len(output),'resolvedAliases':[
+        {'aliasMatchId':r['targetMatchId'],'retainedMatchId':r['resultMatchId'],'officialMatchCode':r['officialMatchCode']}
+        for r in candidates],'policy':'analysis_only_keep_raw_source_rows'}
+
 def reviewed_cev_duplicate_groups(rows):
     """Diagnostic only: preserve every provider row and flag reviewed aliases.
     Require the two existing CEV metadata proofs to agree, not fuzzy names.
@@ -324,6 +357,7 @@ def audit(doc,form_doc,now=None):
             "reviewedCevDuplicates":reviewed,
             "reviewedFinalCandidates":{"count":len(final_candidates),"fixtures":final_candidates},
             "overdueStatusReview":overdue_status_review(doc["matches"],final_candidates,now),
+            "effectiveResultView":{k:v for k,v in effective_result_view(doc,now).items() if k!="matches"},
             "unresolvedTeams":{"matches":len(unresolved_teams),"sides":sum(len(r["sides"]) for r in unresolved_teams),"fixtures":unresolved_teams},
             "sourceRoutes":{k:SOURCE_ROUTES.get(k, SOURCE_ROUTES.get(k[:-1],[])) for k in keys if counts[k,"missing"]},
             "checkedAt":now.isoformat()}
