@@ -181,7 +181,9 @@ with tempfile.TemporaryDirectory() as tmp:
  h,n,path=packed[name];assert n<limit and hashlib.sha256(path.read_bytes()).hexdigest()==h
  assert gzip.decompress(path.read_bytes())==raw
  assert pack(original,folder)[name][0]==h
- result=select({},remote_manifest,packed,folder,today=today,approved=False,verify=verified)
+ packed_calls=[]
+ result=select({},remote_manifest,packed,folder,today=today,approved=False,verify=lambda *args:packed_calls.append(args))
+ assert packed_calls==[(profile,'a'*64,'test')]
  assert {x[0] for x in result['changed']}=={daily,name}
  assert hashes(packed,{daily,name},result)[name]==h
 print('PASS lossless profile gzip publication alongside verified retained legacy bytes')
