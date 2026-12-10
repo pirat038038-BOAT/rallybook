@@ -356,6 +356,19 @@ class AuditTests(unittest.TestCase):
         r,result=run(row,records)
         self.assertEqual(result["changed"],1)
         self.assertEqual(r["prices"],[1.8,2.0])
+        self.assertEqual(r["priceInfo"]["rowBinding"],{"id":"m","aId":11,"bId":12,"start":row["start"]})
+        for patch in (dict(aId=99),dict(bId=99),dict(start="2026-11-30T15:00:00Z"),dict(id="different")):
+            self.assertEqual(audit({"matches":[dict(r,**patch)]},{},now)["columns"]["freshPrice"]["missing"],1,patch)
+        for bad in (None,0,-1,"-2","unknown",12):
+            original=dict(row,aId=bad)
+            r2,res=run(original,[quote("A",aId=bad),quote("B",aId=bad)])
+            self.assertEqual(r2,original)
+            self.assertEqual(res["activeArchiveRejectionDetails"]["recordsByFirstRejectedGate"],{"invalidFixtureTeamIds":2})
+        for bad in ("2026-11-30T15:00:00Z","invalid",None):
+            r2,res=run(row,[quote("A",start=bad),quote("B",start=bad)])
+            self.assertEqual(r2,row)
+            self.assertEqual(res["activeArchiveRejectionDetails"]["recordsByFirstRejectedGate"],{"archiveKickoffMismatch":2})
+        self.assertEqual(run(row,[quote("A",start="2026-11-30T21:00:00+07:00"),quote("B",start="2026-11-30T21:00:00+07:00")])[1]["changed"],1)
         self.assertEqual(audit({"matches":[r]},{},now)["columns"]["freshPrice"]["available"],1)
         self.assertEqual(run(r,records)[1]["changed"],0)
         for patch in (dict(kickoffConfirmed=False),dict(timeValid=False)):
