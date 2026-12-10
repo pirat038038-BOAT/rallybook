@@ -89,5 +89,22 @@ async function readProfileData(read){
  if(!validProfileData(legacy))throw Error('Invalid legacy profile');
  return legacy;
 }
-window.RallybookCareerHigh={resolve,buildCareerHighWtaIndex,url:careerHighURL,buildProfileRanks,profileRank,loadSaved,readProfileData};
+// Daily and player-profile components can request the same half-megabyte snapshot
+// at nearly the same time. Share only within a single page; never mask failed refreshes.
+const sharedProfileReads=new WeakMap();
+function readSharedProfileData(read,scope=window,now=Date.now()){
+ const existing=sharedProfileReads.get(scope);
+ if(existing?.pending)return existing.pending;
+ if(existing?.data&&now>=existing.at&&now-existing.at<5000)return Promise.resolve(existing.data);
+ const entry={pending:null,data:null,at:now};
+ entry.pending=Promise.resolve().then(()=>readProfileData(read)).then(data=>{
+  entry.data=data;return data;
+ }).catch(e=>{
+  if(sharedProfileReads.get(scope)===entry)sharedProfileReads.delete(scope);
+  throw e;
+ }).finally(()=>{entry.pending=null});
+ sharedProfileReads.set(scope,entry);
+ return entry.pending;
+}
+window.RallybookCareerHigh={resolve,buildCareerHighWtaIndex,url:careerHighURL,buildProfileRanks,profileRank,loadSaved,readProfileData,readSharedProfileData};
 })();

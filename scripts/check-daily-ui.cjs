@@ -1017,3 +1017,27 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  assert.equal(empty.matches.length,0);assert.equal(empty.date,undefined);
  console.log('PASS direct today shard fetch overlaps index; authoritative index gates display');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+(async()=>{
+ // Fresh resolver realm isolates the compressed-route compatibility state.
+ const env={...context,window:{addEventListener(){}}};
+ vm.createContext(env);vm.runInContext(fs.readFileSync('dist/career-high-resolver.js','utf8'),env);
+ const R=env.window.RallybookCareerHigh,scope={},calls=[];
+ let release;
+ const read=path=>{calls.push(path);return new Promise(resolve=>{release=()=>resolve(highData)})};
+ const a=R.readSharedProfileData(read,scope,1000);
+ const b=R.readSharedProfileData(()=>{throw Error('duplicate request')},scope,1001);
+ assert.equal(a,b);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(calls,['career-high.json.gz']);release();
+ assert.equal(await a,highData);assert.equal(await b,highData);
+ assert.equal(await R.readSharedProfileData(()=>{throw Error('duplicate after completion')},scope,4999),highData);
+ let retries=0;
+ await assert.rejects(R.readSharedProfileData(async()=>{retries++;throw Error('unavailable')},scope,6001));
+ assert.equal(retries,1);
+ assert.equal(await R.readSharedProfileData(async()=>{retries++;return highData},scope,6002),highData);
+ assert.equal(retries,2);
+ const separate=await R.readSharedProfileData(async()=>{retries++;return highData},{},6002);
+ assert.equal(separate,highData);assert.equal(retries,3);
+ console.log('PASS shared Career High snapshot: concurrent and nearby reads deduplicated, errors retried, page scope isolated');
+})().catch(e=>{console.error(e);process.exitCode=1});

@@ -29,7 +29,7 @@ function ensureCareerHighResolver(){
         if(header[0]===31&&header[1]===139)return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
         return JSON.parse(new TextDecoder().decode(bytes));
       });
-      return resolver?.readProfileData?resolver.readProfileData(read):read('career-high.json');
+      return resolver?.readSharedProfileData?resolver.readSharedProfileData(read,window):resolver?.readProfileData?resolver.readProfileData(read):read('career-high.json');
     }).catch(e=>{highData=null;throw e});
     Promise.all([highData,ensureCareerHighResolver()]).then(([data,resolver])=>{
       const roster=tour==='women'?players:malePlayers;
