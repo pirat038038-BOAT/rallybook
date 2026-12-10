@@ -1,0 +1,20 @@
+name: Football V10.10.6.3 Scores24 triplets
+on:
+  pull_request:
+    paths:
+      - 'scripts/scores24-markets.py'
+      - 'scripts/check-scores24-markets.py'
+      - '.github/workflows/football-v101063-scores24-triplets.yml'
+permissions:
+  contents: read
+jobs:
+  exact-triplets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m py_compile scripts/scores24-markets.py
+      - run: python scripts/check-scores24-markets.py
+      - run: python scripts/check-football-v101062-native-odds-evidence.py
