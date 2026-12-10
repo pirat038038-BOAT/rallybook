@@ -26,8 +26,11 @@ assert.deepEqual(menuLinks.sort((a,b)=>a-b),sections.slice(1),'Every research mo
 assert.equal((html.match(/<details data-research-menu=/g)||[]).length,7);
 assert.deepEqual([...html.matchAll(/data-research-sport="([a-z]+)" href="sports-research\.html\?sport=\1#research-module-01"/g)].map(m=>m[1]),['football','tennis','basketball','volleyball','badminton']);
 assert.match(html,/href="https:\/\/rallybook-research-workspace\.pirat038038\.workers\.dev\/research-workspace" rel="noopener noreferrer"/);
-assert.match(html,/href="research-navigation\.css\?v=1"/);
+assert.match(html,/href="research-navigation\.css\?v=2"/);
 assert.ok(fs.existsSync('dist/research-navigation.css'));
 new vm.Script(fs.readFileSync('dist/research-navigation.js','utf8'));
 assert.match(fs.readFileSync('dist/research-navigation.css','utf8'),/\[data-research-group\]\[hidden\]/);
 console.log('PASS: five sport routes, seven category groups, 53 numbered panels, private workspace link and navigation syntax (static only).');
+
+for(const id of ['research-find-query','research-find-group','research-find-favorite','research-find-results','research-find-status','research-find-clear'])assert.ok(ids.includes(id),id);
+assert.match(html,/research-navigation\.js\?v=2/);
