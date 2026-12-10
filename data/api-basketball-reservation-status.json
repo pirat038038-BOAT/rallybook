@@ -1,11 +1,12 @@
 {
   "sport": "basketball",
-  "reservedAt": "2026-12-10T08:08:05.703718+00:00",
+  "reservedAt": "2026-12-10T08:37:50.994050+00:00",
   "reservedHour": "2026-12-10T08",
-  "reserved": 2,
-  "status": "collector_returned",
-  "recordedAt": "2026-12-10T08:08:07.444071+00:00",
-  "collectorStatus": "stopped",
+  "reserved": 0,
+  "status": "reservation_git_failed",
+  "recordedAt": "2026-12-10T08:37:50.994050+00:00",
   "requests": 0,
-  "reason": "games_dates_in_cooldown"
+  "failedStage": "preflight",
+  "planned": 2,
+  "preflightStage": "collector_unchanged"
 }
