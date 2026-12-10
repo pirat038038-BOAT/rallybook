@@ -41,6 +41,7 @@ def parse_results(rows,jobs):
         if t=='women' and pid!=str(p.get('id')):continue
         if t=='men' and not re.fullmatch(r'[A-Za-z0-9]{4,8}',pid):continue
         if t=='men':pid=pid.upper()
+        if t=='men' and p.get('atpId') and pid!=str(p['atpId']).upper():continue
         qid=qid.rsplit('/',1)[-1]
         persons.setdefault(url,set()).add((qid,pid))
         for kind,field in [('hand','hand'),('country','sportCountry')]:
@@ -171,6 +172,8 @@ def main():
     if max(state.get('retryAfter',0),state.get('lastAttempt',0)+6*3600)>now:return
     candidates,_=E['recover_identities'](E['roster'](),data.get('explorerIdentities',{}),data.get('explorerPlayers',{}))
     today=dt.datetime.now(dt.timezone.utc).date()
+    candidates,_=E['recover_wta_archive_ids'](candidates,ROOT/'dist/doubles-data/official-rankings',today)
+    candidates,_=E['recover_atp_reviewed_ids'](candidates,ROOT/'data/atp-career-high-evidence.json',today)
     identities=data.get('explorerIdentities',{});records=data.get('explorerPlayers',{})
     # Revalidate retained evidence before ranking gaps; no new network requests.
     legacy,catalog=E['local_profile_sources']()
