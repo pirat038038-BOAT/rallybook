@@ -484,5 +484,19 @@ assert stats['OT']['observedMatches']==1 and stats['OT']['winPct']==100
 assert BFORM['basketball_period_summary']([])['Q1']['averagePointsFor'] is None
 print('PASS basketball period score reconciliation and observed sample denominators')
 
+# Score spread uses only observed games and reports insufficient samples.
+distribution=BFORM['basketball_score_distribution']
+assert distribution([])=={'min':None,'max':None,'stdDev':None,'sampleSize':0}
+assert distribution([80])=={'min':80,'max':80,'stdDev':None,'sampleSize':1}
+assert distribution([80,100])=={'min':80,'max':100,'stdDev':10.0,'sampleSize':2}
+assert distribution([80,80])['stdDev']==0
+profile=BFORM['basketball_scoring_profile']([(80,90),(100,80)])
+assert profile['pointDifference']=={'min':-10,'max':20,'stdDev':15.0,'sampleSize':2}
+assert windows['distribution']['pointsFor']['sampleSize']==3
+assert stats['Q1']['distribution']['pointsFor']['sampleSize']==1
+assert stats['Q1']['distribution']['pointsFor']['stdDev'] is None
+print('PASS basketball scoring distribution and sample sizes')
+
+
 
 
