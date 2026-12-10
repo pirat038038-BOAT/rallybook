@@ -13,9 +13,10 @@ function buildCareerHighWtaIndex(data){
  return result;
 }
 const indexes=new WeakMap();
+const bangkokDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'});
 function indexFor(data){if(!data||typeof data!=='object')return {};if(!indexes.has(data))indexes.set(data,buildCareerHighWtaIndex(data));return indexes.get(data)}
 function resolve(p,discipline,data,wtaIndex=indexFor(data)){
- const TODAY=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const TODAY=bangkokDate.format(new Date());
  const url=careerHighURL(p?.url||p?.explorerUrl||p?.profileUrl),name=careerHighName(p?.name),kind=discipline;
  if(!['singles','doubles'].includes(kind))return null;
  if(!url||!name)return null;
