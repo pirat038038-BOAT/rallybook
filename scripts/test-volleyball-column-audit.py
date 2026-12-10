@@ -271,6 +271,27 @@ class AuditTests(unittest.TestCase):
         legacy=[{k:v for k,v in q.items() if k not in ("aId","bId")} for q in records]
         self.assertEqual(run(row,legacy)[1]["changed"],1)
 
+    def test_unresolved_espn_bracket_slots_are_not_available_team_names(self):
+        from datetime import datetime, timezone
+        now=datetime(2026,11,30,12,tzinfo=timezone.utc)
+        r=self.row(id="espn-volleyball-123",provider="ESPN",aId="-1",bId="-2",a="Winner Game 1",b="Winner Game 2",country="USA",gender="women",competition="NCAA Women's Volleyball")
+        raw=audit({"matches":[r]}, {},now)
+        self.assertEqual(raw["columns"]["a"]["missing"],1)
+        self.assertEqual(raw["columns"]["b"]["missing"],1)
+        self.assertEqual(raw["columns"]["country"]["available"],1)
+        self.assertEqual(raw["unresolvedTeams"],{"matches":1,"sides":2,"fixtures":[{"matchId":r["id"],"competition":r["competition"],"sides":["a","b"],"reason":"espn_unresolved_bracket_slot"}]})
+        mod=runpy.run_path(str(Path(__file__).with_name("volleyball-all-column-recovery.py")))
+        report=mod["report"]({"2026-11-30":{"audit":raw,"recovered":{},"formStatus":"missing","archiveStatus":"missing"}},now)
+        self.assertEqual(report["dates"]["2026-11-30"]["unresolvedTeams"],raw["unresolvedTeams"])
+        half=dict(r,aId="123",a="Actual Team")
+        raw=audit({"matches":[half]}, {},now)
+        self.assertEqual(raw["columns"]["a"]["available"],1)
+        self.assertEqual(raw["unresolvedTeams"]["sides"],1)
+        resolved=dict(half,bId="456",b="Opponent")
+        self.assertEqual(audit({"matches":[resolved]}, {},now)["unresolvedTeams"]["matches"],0)
+        self.assertEqual(audit({"matches":[dict(r,provider="Other")]}, {},now)["unresolvedTeams"]["matches"],0)
+        self.assertEqual(audit({"matches":[]},{},now)["unresolvedTeams"]["sides"],0)
+
     def test_archive_gap_partition(self):
         from datetime import datetime, timezone
         now=datetime(2026,12,7,5,tzinfo=timezone.utc)

@@ -416,6 +416,7 @@ def report(dates,now):
                                'byPrimaryProvider':provider_breakdown(audit),
                                'byCompetition':competition_breakdown(audit),
                               'metadataProvenance':audit.get('metadataProvenance',{}),
+                               'unresolvedTeams':audit.get('unresolvedTeams',{'matches':0,'sides':0,'fixtures':[]}),
                                'recoveredFields':entry['recovered'],'formStatus':entry['formStatus'],'archiveStatus':entry['archiveStatus']}
     return result
 

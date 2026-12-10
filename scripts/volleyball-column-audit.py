@@ -96,6 +96,7 @@ def audit(doc,form_doc,now=None):
     by_provider={}
     by_competition={}
     gaps=[]
+    unresolved_teams=[]
     # Attribution of already populated metadata, separate from candidate
     # routes. A recovery count is not the same as a new available field.
     metadata_sources=Counter()
@@ -121,8 +122,13 @@ def audit(doc,form_doc,now=None):
         valid_date,valid_time=kickoff_fields(row)
         mark("date",valid_date)
         mark("time",valid_time,row.get("status") not in ("postponed","cancelled","abandoned","walkover"))
+        # ESPN uses negative team IDs for unresolved bracket slots. Display
+        # labels may be nonempty but do not establish a real team identity.
+        unresolved=[side for side in ('a','b') if row.get('provider')=='ESPN' and isinstance(row.get('id'),str) and row['id'].startswith('espn-volleyball-') and str(row.get(side+'Id')) in ('-1','-2')]
+        if unresolved:
+            unresolved_teams.append({'matchId':row['id'],'competition':row.get('competition'),'sides':unresolved,'reason':'espn_unresolved_bracket_slot'})
         for k in ("competition","country","gender","discipline","round","a","b"):
-            mark(k,present(row.get(k)))
+            mark(k,present(row.get(k)) and k not in unresolved)
             if k in ("gender","round") and present(row.get(k)):
                 evidence=row.get("fieldEvidence")
                 proof=evidence.get(k) if isinstance(evidence,dict) else None
@@ -180,7 +186,7 @@ def audit(doc,form_doc,now=None):
             info=row.get("priceInfo")
             mark("price"+side,isinstance(info,dict) and bool(info) and isinstance(prices,list) and len(prices)>i and numeric(prices[i]) and 1<prices[i]<100000)
         active=row.get("status") in ("scheduled","live")
-        mark("freshPrice",active and fresh_pair(row,now),active)
+        mark("freshPrice",active and not unresolved and fresh_pair(row,now),active)
         mark("source",bool(row.get("provider") and row.get("source") and row.get("checkedAt")))
         mark("prediction",False,False) # Not an upstream fact; requires a validated model.
         if missing:gaps.append({"matchId":row["id"],"competition":row.get("competition"),"missing":missing})
@@ -190,5 +196,6 @@ def audit(doc,form_doc,now=None):
             "columnsByCompetition":[{"provider":scope[0],"country":scope[1],"competition":scope[2],"gender":scope[3],"matches":c["matches","count"],"columns":{k:{s:c[k,s] for s in ("available","missing","notApplicable")} for k in keys}} for scope,c in sorted(by_competition.items())],
             "metadataProvenance":{k:{source:n for (field,source),n in sorted(metadata_sources.items()) if field==k} for k in ("gender","round")},
             "gaps":gaps,"matches":len(doc["matches"]),
+            "unresolvedTeams":{"matches":len(unresolved_teams),"sides":sum(len(r["sides"]) for r in unresolved_teams),"fixtures":unresolved_teams},
             "sourceRoutes":{k:SOURCE_ROUTES.get(k, SOURCE_ROUTES.get(k[:-1],[])) for k in keys if counts[k,"missing"]},
             "checkedAt":now.isoformat()}
