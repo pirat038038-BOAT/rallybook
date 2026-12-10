@@ -469,6 +469,26 @@ class SourceBoard(unittest.TestCase):
     self.assertEqual(count(d,day,now),0,change)
    save(src,empty)
    self.assertEqual(count(d,day,now),1)
+ def test_stale_nonempty_snapshot_discovery(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp)/'dist';day='2026-11-30';now=dt.datetime.fromisoformat('2026-12-01T10:00:00+07:00')
+   start=day+'T10:00:00+07:00';at=(now-dt.timedelta(hours=6)).isoformat()
+   r={'id':'betapilive-basketball-123','provider':'Betapilive','source':'https://stats.betapilive.com/basketball/match/alpha-beta-123','date':day,'start':start,'checkedAt':day+'T13:00:00+07:00','a':'Alpha','b':'Beta','competition':'League','status':'completed','score':['80','60'],'winner':1,'periodScores':[[],[]]}
+   save=B['M']['save'];can=d/'sports-daily'/'basketball'/(day+'.json.gz');src=d/'basketball-api'/(day+'.json.gz')
+   save(can,{'sport':'basketball','date':day,'matches':[r]})
+   doc=B['snapshot']([],[],day,now-dt.timedelta(hours=6))
+   f={'id':'api-basketball-1','sourceMatchId':'1','provider':'API-Basketball','source':doc['source'],'date':day,'start':day+'T15:00:00+07:00','checkedAt':at,'canonicalId':None,'a':'Other A','b':'Other B','aId':1,'bId':2,'leagueId':'12','season':'2026','competition':'Other League','country':'US','sourceStatus':'FT','status':'completed','score':[85,80],'winner':1}
+   doc.update(sourceCount=1,matches=[f])
+   save(src,doc);before=src.read_bytes()
+   count=B['missing_snapshot_result_gap_count']
+   self.assertEqual(count(d,day,now),1)
+   self.assertEqual(B['recent_result_retry_date'](d,DAY,now),day)
+   self.assertIsNone(B['recent_result_retry_date'](d,DAY,now,{day:now.isoformat()}))
+   self.assertEqual(src.read_bytes(),before)
+   for patch in ({'start':start},{'canonicalId':r['id']},{'checkedAt':now.isoformat()},{'date':'2026-12-01'},{'sourceMatchId':'invalid'},{'source':'https://example.test/'},{'canonicalId':[]}):
+    save(src,{**doc,'matches':[{**f,**patch}]});self.assertEqual(count(d,day,now),0,patch)
+   save(src,{**doc,'sourceCount':2});self.assertEqual(count(d,day,now),0)
+   save(src,{**doc,'sourceCount':2,'matches':[f,f]});self.assertEqual(count(d,day,now),0)
  def test_rolling_isolates_date_errors(self):
   R=runpy.run_path(str(ROOT/'scripts/backfill-basketball-retained-results.py'))
   now=STAMP+dt.timedelta(days=10)
