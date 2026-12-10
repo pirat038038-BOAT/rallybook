@@ -41,5 +41,40 @@ function resolve(p,discipline,data,wtaIndex=indexFor(data)){
  return {rank:best.rank.rank,source:best.source,confirmed:best.confirmed,date,dateObserved:!best.confirmed||!dateValid(best.rank.date)&&!!observedDate,checkedAt:best.record.checkedAt||null};
 }
 
-window.RallybookCareerHigh={resolve,buildCareerHighWtaIndex,url:careerHighURL};
+// Latest ranks from the same directory records that populate the player profile.
+function buildProfileRanks(men,women,doubles){
+ const singles=new Map(),pairs=new Map();
+ const insert=(map,p,t,rank,date,source)=>{
+  const url=careerHighURL(p?.url),name=careerHighName(p?.name);
+  if(!url||!name||!['men','women'].includes(t))return;
+  const entry={name,tour:t,birthDate:p.birthDate||null,rank:Number.isSafeInteger(rank)&&rank>0?rank:null,date:date||null,source:source||null};
+  if(map.has(url)){map.set(url,null);return}map.set(url,entry);
+ };
+ for(const [t,doc] of [['men',men],['women',women]]){
+  if(doc?.tour!==t||!Array.isArray(doc.players))continue;
+  for(const p of doc.players)if(p)insert(singles,p,t,p.rank,p.rankDate||doc.rankDate,p.rankSource||doc.source);
+ }
+ for(const p of Object.values(doubles?.players||{}))if(p)insert(pairs,p,p.gender,p.ranking?.rank,p.ranking?.date,p.ranking?.source);
+ return {singles,doubles:pairs};
+}
+function profileRank(p,kind,index){
+ const url=careerHighURL(p?.url),name=careerHighName(p?.name);
+ if(!url||!name||!['singles','doubles'].includes(kind))return null;
+ const r=index?.[kind]?.get(url),gender=['men','women'].includes(p.gender)?p.gender:null;
+ if(!r||r.name!==name||(gender&&r.tour!==gender)||(p.birthDate&&r.birthDate&&p.birthDate!==r.birthDate)||!r.rank)return null;
+ const date=r.date;
+ if(typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date+'T00:00:00Z'))||new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date||date>bangkokDate.format(new Date()))return null;
+ return r;
+}
+// Reuse stored snapshots; never query external providers for table display.
+const snapshots=new Map(),pending=new Map(),lastAttempts=new Map();
+function loadSaved(key,fetcher,valid,now=Date.now()){
+ if(pending.has(key))return pending.get(key);
+ const old=snapshots.get(key);
+ if(lastAttempts.has(key)&&now-lastAttempts.get(key)>=0&&now-lastAttempts.get(key)<120000)return Promise.resolve(old||null);
+ lastAttempts.set(key,now);
+ const request=Promise.resolve().then(fetcher).then(data=>{if(!valid(data))throw Error('Invalid profile dataset');snapshots.set(key,data);return data}).catch(()=>old||null).finally(()=>pending.delete(key));
+ pending.set(key,request);return request;
+}
+window.RallybookCareerHigh={resolve,buildCareerHighWtaIndex,url:careerHighURL,buildProfileRanks,profileRank,loadSaved};
 })();
