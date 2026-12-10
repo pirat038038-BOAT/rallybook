@@ -75,6 +75,38 @@ def scores_previous(key, table):
         raise ValueError('No confirmed ranks for previous season')
     return dict(source=url, season=prior['name'], currentSeason=current[0]['year'], fixtureYears=years, teams=teams, checkedAt=checked)
 
+def basketball_previous_cache_decision(key,old,new,now):
+    """Protect closed-season rank evidence from a partial re-observation.
+    A real season rollover is a different scope; never merge old ranks
+    into the new season or advance the observation clock on retention."""
+    if not (key.startswith('ESPN|basketball/') or key.startswith('Scores24|basketball|')):return 'replace'
+    def stamp(doc):
+        try:
+            t=dt.datetime.fromisoformat(doc['checkedAt'].replace('Z','+00:00'))
+            return t if t.tzinfo is not None and t<=now else None
+        except (KeyError,ValueError,TypeError,AttributeError):return None
+    def ranks(doc):
+        out={}
+        if not isinstance(doc,dict) or not isinstance(doc.get('teams'),dict):return out
+        for team,rows in doc['teams'].items():
+            if not isinstance(team,str) or not team.strip() or not isinstance(rows,list) or not rows:continue
+            if any(not isinstance(r,list) or len(r)!=2 or type(r[0]) is not int or r[0]<1 or not isinstance(r[1],str) or not r[1].strip() for r in rows):continue
+            evidence={tuple(r) for r in rows}
+            if len(evidence)==1:out[team]=next(iter(evidence))
+        return out
+    new_at=stamp(new)
+    if not new_at or not isinstance(new,dict) or not isinstance(new.get('source'),str) or not isinstance(new.get('season'),str) or not new['season'].strip() or not isinstance(new.get('teams'),dict) or not new['teams']:return 'invalid_response'
+    old_at=stamp(old)
+    if not old_at:return 'replace'
+    if new_at<old_at:return 'newer_cache_retained'
+    same=all(old.get(k)==new.get(k) for k in ('source','season','end','currentSeason','fixtureYears'))
+    if same:
+        prior=ranks(old);incoming=ranks(new)
+        # A previous unique rank must remain independently identifiable.
+        # Explicit rank corrections within the same group are permitted.
+        if any(team not in incoming or incoming[team][1]!=scope for team,(_,scope) in prior.items()):return 'partial_retained'
+    return 'replace'
+
 def refresh():
     cache = json.loads(gzip.decompress(CACHE.read_bytes())) if CACHE.exists() else {}
     tables = context['C']['read_state']()['tables']
@@ -89,7 +121,10 @@ def refresh():
                 tasks[pool.submit(scores_previous,key,table)] = key
         for future in concurrent.futures.as_completed(tasks):
             try:
-                cache[tasks[future]] = future.result()
+                key=tasks[future];incoming=future.result()
+                decision=basketball_previous_cache_decision(key,cache.get(key),incoming,dt.datetime.now(dt.timezone.utc))
+                if decision=='replace':cache[key]=incoming
+                else:print(key,decision,flush=True)
             except (ValueError, OSError, KeyError, TypeError) as error:
                 print(tasks[future], str(error)[:100])
     tmp = CACHE.with_suffix('.tmp')
