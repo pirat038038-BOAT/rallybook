@@ -156,3 +156,28 @@ export async function previewBackupRetention(bucket,keepDays=90,now=Date.now()){
  const candidates=rows.filter(o=>o.status==='REVIEW_CANDIDATE'),sum=arr=>arr.reduce((s,o)=>s+o.size,0);
  return {mode:'PREVIEW_ONLY',asOf:new Date(now).toISOString(),keepDays,cutoffUTC:cutoff,minKeep:10,scanned,ignored,listedObjects:rows.length,listedBytes:sum(rows),candidateCount:candidates.length,candidateBytes:sum(candidates),rows};
 }
+
+// Bounded read-only audit: newest revision for each completed UTC schedule day.
+// A failed read is not necessarily corruption; no data is restored or deleted.
+export async function auditBackupIntegrity(bucket,days,normalize,now=Date.now(),{list=listResearchBackups,load=loadResearchBackup}={}){
+ if(![1,3,7].includes(days)||!Number.isFinite(now))throw Error('INVALID_INTEGRITY_WINDOW');
+ const day=new Date(now).toISOString().slice(0,10);
+ const start=Date.parse(day+'T00:00:00Z')-(now<Date.parse(day+'T20:15:00Z')?86400000:0);
+ const rows=[];
+ for(let i=0;i<days;i++){
+  const dayUTC=new Date(start-i*86400000).toISOString().slice(0,10);
+  let items;
+  try{items=await list(bucket,dayUTC)}catch{rows.push({dayUTC,revision:null,status:'LIST_FAILED'});continue}
+  if(!items.length){rows.push({dayUTC,revision:null,status:'NO_BACKUP_FOUND'});continue}
+  const revision=items[0].revision;
+  try{
+   const result=await load(bucket,dayUTC,revision,normalize);
+   rows.push({dayUTC,revision,status:result?.integrity==='VERIFIED'?'VERIFIED':result===null?'MISSING_ON_READ':'READ_FAILED'});
+  }catch(e){
+   const invalid=['BACKUP_INTEGRITY_FAILED','BACKUP_METADATA_MISMATCH','INVALID_BACKUP_METADATA','INVALID_BACKUP_SIZE'].includes(e?.message)||e instanceof SyntaxError;
+   rows.push({dayUTC,revision,status:invalid?'INVALID_BACKUP':'READ_FAILED'});
+  }
+ }
+ const counts={};for(const status of ['VERIFIED','NO_BACKUP_FOUND','LIST_FAILED','MISSING_ON_READ','INVALID_BACKUP','READ_FAILED'])counts[status]=rows.filter(r=>r.status===status).length;
+ return {mode:'LATEST_PER_DUE_DAY',asOf:new Date(now).toISOString(),days,counts,rows};
+}
