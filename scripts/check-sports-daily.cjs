@@ -754,3 +754,20 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  for(const patch of [{checkedAt:'2026-12-09T00:00:00Z'},{source:'https://example.org/'},{sourceMatchId:null}])assert.equal(bind([m],{...doc,matches:[q,{...q,sourceMatchId:100,...patch}]}).size,0);
  console.log('PASS: unique ordered football round binding, source attribution and rejection of ambiguous evidence');
 }
+
+{
+ const day='2026-12-10',now=Date.parse('2026-12-10T06:00:00Z'),proof={officialMatchCode:'CLVM 21',identityBasis:'exact_reviewed_cev_dec10_cl_provider_fixture'};
+ const old={...rows[0],id:'betapilive-volleyball-6b0f7ba3cdd963bcfc47fde5',date:day,provider:'Betapilive',start:'2026-12-10T01:00:00+07:00',checkedAt:'2026-12-09T16:56:00+07:00',gender:'men',round:'Pool A',aId:'abc',bId:'def',fieldEvidence:{gender:proof,round:proof}},final={...rows[1],id:'scores24-volleyball-77236466',date:day,provider:'Scores24',start:'2026-12-09T18:00:00Z',checkedAt:'2026-12-10T03:33:00Z',gender:'men',round:'Pool A',aId:'123',bId:'456',score:['3','1'],fieldEvidence:{gender:proof,round:proof}};
+ const audit={checkedAt:'2026-12-10T05:45:00Z',effectiveResultView:{policy:'analysis_only_keep_raw_source_rows',sourceRows:2,analysisRows:1,matchIds:[final.id],resolvedAliases:[{aliasMatchId:old.id,retainedMatchId:final.id,officialMatchCode:'CLVM 21'}]}};
+ const doc={sport:'volleyball',date:day,matches:[old,final],volleyballColumnAudit:audit},before=JSON.stringify(doc);
+ const view=S.volleyballAnalysisSelection(doc,day,now);assert(view.valid);assert.equal(view.rows.length,1);assert.equal(view.rows[0].id,final.id);assert.equal(view.removed,1);
+ assert(S.volleyballAnalysisHtml(doc,day,now).includes('1 / 2'));assert.equal(JSON.stringify(doc),before);
+ assert(!S.volleyballAnalysisSelection(doc,day,now+3600000).valid);
+ assert(!S.volleyballAnalysisSelection(doc,'2026-12-11',now).valid);
+ for(const patch of [{status:'live'},{sourceConflicts:[{}]},{start:'2026-12-10T02:00:00+07:00'},{fieldEvidence:{}},{provider:'Scores24'},{gender:'women'},{aId:'-1'},{bId:'abc'},{round:'Pool C'},{kickoffConfirmed:false},{checkedAt:'2026-12-10T04:00:00Z'}])assert(!S.volleyballAnalysisSelection({...doc,matches:[{...old,...patch},final]},day,now).valid);
+ for(const patch of [{matchIds:['missing']},{matchIds:[final.id,final.id],analysisRows:2},{resolvedAliases:[]},{sourceRows:3}])assert(!S.volleyballAnalysisSelection({...doc,volleyballColumnAudit:{...audit,effectiveResultView:{...audit.effectiveResultView,...patch}}},day,now).valid);
+ for(const patch of [{score:['2','1']},{score:[null,3]},{score:[3,3]},{checkedAt:'2026-12-10T06:01:00Z'},{provider:'Betapilive'},{timeValid:false}])assert(!S.volleyballAnalysisSelection({...doc,matches:[old,{...final,...patch}]},day,now).valid);
+ assert(S.volleyballAnalysisSelection({...doc,matches:[{...old,sourceConflicts:[]},{...final,sourceConflicts:[]}]},day,now).valid);
+ assert.equal(S.volleyballAnalysisHtml({...doc,sport:'football'},day,now),'');
+ console.log('PASS: volleyball analysis selection validates retained snapshot, fails closed, and leaves primary table unchanged');
+}
