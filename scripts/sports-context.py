@@ -77,6 +77,61 @@ def espn_quotes(comp,source,checked,sport=None):
    if all(v and v>1 for v in prices):result.append({'sides':[{'price':p,'bookmaker':name}for p in prices],'market':'match_winner','phase':'source_display','sameBookmaker':True,'provider':'ESPN','source':source,'checkedAt':checked})
  return result
 
+def bind_espn_football_current(row,event,competition):
+ # Upgrade evidence only while parsing the same native scoreboard response.
+ # A historical close/open or generic headline is never current evidence.
+ def positive(v):return isinstance(v,str) and re.fullmatch(r'[1-9][0-9]*',v) is not None
+ sid=event.get('id')
+ if not positive(sid) or row.get('id')!='espn-football-'+sid or row.get('provider')!='ESPN' or row.get('status')!='scheduled' or row.get('kickoffConfirmed') is False:return 0
+ if row.get('sourceConflicts') or row.get('supplemental') or event.get('competitions')!=[competition] or competition.get('id')!=sid:return 0
+ source=row.get('source')
+ if not isinstance(source,str) or not re.fullmatch(r'https://www\.espn\.com/[^\s#]*(?:gameId/|gameId=)'+sid+r'(?:[/&?][^\s#]*)?',source):return 0
+ status=nested(competition,'status','type')
+ if not isinstance(status,dict) or status.get('state')!='pre' or status.get('completed') is not False or any(x in str(status.get('name','')).upper() for x in ('CANCEL','POSTPON','SUSPEND')):return 0
+ if competition.get('timeValid') is not True:return 0
+ def instant(v):
+  try:
+   t=dt.datetime.fromisoformat(v.replace('Z','+00:00'))
+   return t if t.tzinfo is not None else None
+  except (ValueError,TypeError,AttributeError):return None
+ kick=instant(row.get('start'));checked=instant(row.get('checkedAt'))
+ if not kick or not checked or checked>=kick or instant(event.get('date'))!=kick or instant(competition.get('date'))!=kick:return 0
+ people=competition.get('competitors')
+ if not isinstance(people,list) or len(people)!=2 or not all(isinstance(p,dict) for p in people) or {p.get('homeAway') for p in people}!={'home','away'}:return 0
+ ordered=sorted(people,key=lambda p:p['homeAway']=='away')
+ ids=[p.get('id') for p in ordered]
+ if not all(positive(v) for v in ids) or ids[0]==ids[1] or ids!=[row.get('aId'),row.get('bId')] or any(nested(p,'team','id')!=p['id'] for p in ordered):return 0
+ if [nested(p,'team','displayName') for p in ordered]!=[row.get('a'),row.get('b')]:return 0
+ def named(v):
+  return BADMINTON_QUALITY['bookmaker_key'](v) if isinstance(v,str) else None
+ def american_leg(v):
+  return type(v) in (int,float,str) and number(v) is not None and abs(number(v))>=100 and american(v) is not None
+ groups={}
+ for b in competition.get('odds') or []:
+  if not isinstance(b,dict):continue
+  name=nested(b,'provider','displayName') or nested(b,'provider','name');key=named(name)
+  if not key or key in ('undefined','none','null','tbd'):continue
+  legs=[nested(b,'moneyline',k,'current') for k in ('home','draw','away')]
+  if not all(isinstance(v,dict) and american_leg(v.get('odds')) for v in legs):
+   groups.setdefault(key,[]).append(None);continue
+  if any(v.get('inPlay') is True or v.get('phase') not in (None,'','current','prematch') or v.get('stage') not in (None,'','prematch') or v.get('observationBasis') in ('last_price_change','historical') for v in [b,*legs]):
+   groups.setdefault(key,[]).append(None);continue
+  groups.setdefault(key,[]).append(tuple(american(v['odds']) for v in legs))
+ count=0
+ for q in row.get('priceQuotes',[]):
+  if not isinstance(q,dict) or q.get('provider')!='ESPN' or q.get('source')!=source or q.get('checkedAt')!=row.get('checkedAt') or q.get('market')!='match_winner' or q.get('phase')!='current' or q.get('sameBookmaker') is not True:continue
+  sides=q.get('sides')
+  if not isinstance(sides,list) or len(sides)!=2 or not all(isinstance(v,dict) for v in sides):continue
+  books=[named(sides[0].get('bookmaker')),named(q.get('drawBookmaker')),named(sides[1].get('bookmaker'))]
+  if not books[0] or len(set(books))!=1:continue
+  prices=(sides[0].get('price'),q.get('draw'),sides[1].get('price'))
+  candidates=groups.get(books[0],[])
+  if not candidates or any(v!=prices for v in candidates):continue
+  q.update(sourceMatchId=sid,identityVerified=True,stage='prematch',period='match',
+   observationBasis='market_polled_at',rowBinding={k:row[k] for k in ('id','provider','aId','bId','start')})
+  count+=1
+ return count
+
 def score24_quotes(raw,source,checked):
  sides={}
  for market in raw.get('markets',[]):
