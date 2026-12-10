@@ -1,0 +1,49 @@
+name: Football V10.10.6.6 Double Chance recovery
+on:
+  pull_request:
+    paths:
+      - 'scripts/bridge-daily-odds.py'
+      - 'scripts/check-football-v101066-double-chance-recovery.py'
+      - '.github/workflows/football-v101066-double-chance-recovery.yml'
+permissions:
+  contents: read
+jobs:
+  double-chance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check lxml
+      - run: python -m py_compile scripts/bridge-daily-odds.py
+      - run: python scripts/check-football-v101066-double-chance-recovery.py
+      - run: python scripts/check-football-v101065-native-archive-bridge.py
+      - run: python scripts/check-hourly-odds.py
+      - run: |
+          python - <<'PY'
+          import copy,datetime as dt,json,runpy,collections
+          from zoneinfo import ZoneInfo
+          B=runpy.run_path('scripts/bridge-daily-odds.py')
+          now=dt.datetime.now(dt.timezone.utc)
+          today=now.astimezone(ZoneInfo('Asia/Bangkok')).date()
+          for offset in range(3):
+              day=(today+dt.timedelta(days=offset)).isoformat()
+              board=B['read'](B['D']/'sports-daily/football'/(day+'.json.gz'))
+              archive=B['read'](B['D']/'odds-history/football'/(day+'.json.gz'))
+              if not board or not archive or any(d.get('date')!=day or d.get('sport')!='football' for d in (board,archive)):
+                  print('DOUBLE_CHANCE_PREVIEW '+json.dumps(dict(date=day,status='missing_or_invalid_snapshot')))
+                  continue
+              rows=board['matches']
+              ids=collections.Counter(r.get('id') for r in rows)
+              def active(r):
+                  k=B['R']['instant'](r.get('start'))
+                  return bool(r.get('id') and ids[r['id']]==1 and r.get('date')==day and k and not r.get('sourceConflicts') and not r.get('supplemental') and r.get('kickoffConfirmed') is not False and not B['PENDING_ESPN'](r) and (r.get('status')=='scheduled' and k>now or r.get('status')=='live' and dt.timedelta(0)<=now-k<=dt.timedelta(hours=4)))
+              def count(rs):
+                  active_rows=[r for r in rs if active(r)]
+                  q=[r['doubleChanceQuote'] for r in active_rows if isinstance(r.get('doubleChanceQuote'),dict)]
+                  return dict(eligible=len(active_rows),recorded=len(q),fresh=sum(bool((t:=B['R']['instant'](v.get('checkedAt'))) and dt.timedelta(0)<=now-t<=dt.timedelta(hours=1)) for v in q))
+              prior=copy.deepcopy(rows)
+              changes=B['football_market_quotes']([r for r in rows if r.get('date')==day],archive['records'],now,strict_active_double_chance=True)
+              print('DOUBLE_CHANCE_PREVIEW '+json.dumps(dict(date=day,status='preview_only',before=count(prior),after=count(rows),changed=changes.get('doubleChance',0))))
+          PY
