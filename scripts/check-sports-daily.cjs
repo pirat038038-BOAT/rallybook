@@ -754,3 +754,18 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  for(const patch of [{checkedAt:'2026-12-09T00:00:00Z'},{source:'https://example.org/'},{sourceMatchId:null}])assert.equal(bind([m],{...doc,matches:[q,{...q,sourceMatchId:100,...patch}]}).size,0);
  console.log('PASS: unique ordered football round binding, source attribution and rejection of ambiguous evidence');
 }
+
+{
+ const day='2026-12-10',now=Date.parse('2026-12-10T06:00:00Z'),proof={officialMatchCode:'CLVM 21',identityBasis:'exact_reviewed_cev_dec10_cl_provider_fixture'};
+ const old={...rows[0],id:'beta',date:day,provider:'Betapilive',start:'2026-12-10T01:00:00+07:00',fieldEvidence:{gender:proof,round:proof}},final={...rows[1],id:'scores',date:day,provider:'Scores24',start:'2026-12-09T18:00:00Z',fieldEvidence:{gender:proof,round:proof}};
+ const audit={checkedAt:'2026-12-10T05:45:00Z',effectiveResultView:{policy:'analysis_only_keep_raw_source_rows',sourceRows:2,analysisRows:1,matchIds:['scores'],resolvedAliases:[{aliasMatchId:'beta',retainedMatchId:'scores',officialMatchCode:'CLVM 21'}]}};
+ const doc={sport:'volleyball',date:day,matches:[old,final],volleyballColumnAudit:audit},before=JSON.stringify(doc);
+ const view=S.volleyballAnalysisSelection(doc,day,now);assert(view.valid);assert.equal(view.rows.length,1);assert.equal(view.rows[0].id,'scores');assert.equal(view.removed,1);
+ assert(S.volleyballAnalysisHtml(doc,day,now).includes('1 / 2'));assert.equal(JSON.stringify(doc),before);
+ assert(!S.volleyballAnalysisSelection(doc,day,now+3600000).valid);
+ assert(!S.volleyballAnalysisSelection(doc,'2026-12-11',now).valid);
+ for(const patch of [{status:'live'},{sourceConflicts:[{}]},{start:'2026-12-10T02:00:00+07:00'},{fieldEvidence:{}}])assert(!S.volleyballAnalysisSelection({...doc,matches:[{...old,...patch},final]},day,now).valid);
+ for(const patch of [{matchIds:['missing']},{matchIds:['scores','scores'],analysisRows:2},{resolvedAliases:[]},{sourceRows:3}])assert(!S.volleyballAnalysisSelection({...doc,volleyballColumnAudit:{...audit,effectiveResultView:{...audit.effectiveResultView,...patch}}},day,now).valid);
+ assert.equal(S.volleyballAnalysisHtml({...doc,sport:'football'},day,now),'');
+ console.log('PASS: volleyball analysis selection validates retained snapshot, fails closed, and leaves primary table unchanged');
+}
