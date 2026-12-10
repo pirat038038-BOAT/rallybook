@@ -49,6 +49,40 @@ def event_metadata_coverage(events):
   n=bucket['events'];bucket['missing']={k:n-v for k,v in bucket['available'].items()}
   bucket['coveragePct']={k:round(100*v/n,2) if n else None for k,v in bucket['available'].items()}
  return {'total':total,'byLevel':by_level,'excludedNonEventKeys':excluded,'scope':'distinct explicit TennisExplorer event-year-tour URLs in career metadata; not prize earnings or match coverage; unknown values excluded'}
+def retain_event_metadata(events,previous):
+ """Recover omitted metadata only from the exact prior event URL and hash."""
+ fields=('surface','country','venue','prize','currency')
+ counts=dict.fromkeys(fields,0);profiles=0
+ def blank(v):return v is None or v==''
+ def valid(k,v):
+  if k=='surface':return isinstance(v,str) and v.upper() in ('HARD','CLAY','GRASS','CARPET')
+  if k=='country':return isinstance(v,str) and bool(re.fullmatch(r'[A-Z]{2}',v))
+  if k=='venue':return v in ('I','O')
+  if k=='prize':return type(v) in (int,float) and 0<v<1e12
+  return isinstance(v,str) and bool(re.fullmatch(r'[A-Z]{3}',v))
+ for u,e in events.items():
+  if not re.fullmatch(r'https://www\.tennisexplorer\.com/[^/]+/\d{4}/(?:atp-men|wta-women)/',u) or canon(e.get('url'))!=u:continue
+  old=previous.get(ident(u),{})
+  if not isinstance(old,dict) or canon(old.get('url'))!=u:continue
+  # Require the prior value to be attributable to the exact event page.
+  sources=old.get('retainedMetadataFields') or {}
+  if not isinstance(sources,dict):sources={}
+  def proven(k):return canon(sources.get(k) or old.get('metadataSource'))==u
+  carried=[]
+  for k in ('surface','country','venue'):
+   if blank(e.get(k)) and proven(k) and valid(k,old.get(k)):
+    e[k]=old[k];carried.append(k)
+  # Prize amount and currency are a single observation: do not combine mismatched values.
+  if proven('prize') and proven('currency') and valid('prize',old.get('prize')) and valid('currency',old.get('currency')):
+   if all(blank(e.get(k)) or e.get(k)==old[k] for k in ('prize','currency')):
+    for k in ('prize','currency'):
+     if blank(e.get(k)):e[k]=old[k];carried.append(k)
+  if carried:
+   profiles+=1
+   origins=e.setdefault('retainedMetadataFields',{})
+   for k in carried:counts[k]+=1;origins[k]=u
+ return {'events':profiles,'fields':counts,'scope':'omitted fields from exact prior event URL and hash with event-page source; prize and currency paired'}
+
 def build():
  people={};events={};seen_records={};groups=collections.defaultdict(dict);match_events={};match_days={};match_people={};cross=collections.defaultdict(list);cal=json.loads((D/'daily/tournaments.json').read_text())
  for e in cal['events']:
@@ -135,8 +169,14 @@ def build():
   rows.sort(key=lambda g:(g['first'],g['event']),reverse=True);shards[(year,pid[:2])][pid]=rows;n+=len(rows)
  for (year,prefix),records in shards.items():save(OUT/year/(prefix+'.json.gz'),records)
  for (year,prefix),records in detailshards.items():save(OUT/'details'/year/(prefix+'.json.gz'),records)
- metadata={ident(u):{k:v for k,v in e.items() if k in ['title','url','country','host','hostName','level','prize','currency','surface','venue','startDate','endDate','dateBasis','metadataSource','scope']} for u,e in events.items()}
+ previous={}
+ try:
+  prior=json.loads(gzip.decompress((OUT/'index.json.gz').read_bytes()))
+  if isinstance(prior,dict) and isinstance(prior.get('events'),dict):previous=prior['events']
+ except (OSError,EOFError,ValueError):pass
+ retention=retain_event_metadata(events,previous)
+ metadata={ident(u):{k:v for k,v in e.items() if k in ['title','url','country','host','hostName','level','prize','currency','surface','venue','startDate','endDate','dateBasis','metadataSource','scope','retainedMetadataFields']} for u,e in events.items()}
  for p in people.values():p['years']=sorted(p['years'],reverse=True)
- save(OUT/'index.json.gz',{'builtAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),'sourceUpdatedAt':json.loads((D/'daily/index.json').read_text()).get('updatedAt'),'players':people,'events':metadata,'eventMetadataCoverage':event_metadata_coverage(events),'years':sorted({year for _,year in groups},reverse=True),'participations':n,'coverage':{y:[min(g['first'] for (pid,year),v in groups.items() if year==y for g in v.values()),max(g['last'] for (pid,year),v in groups.items() if year==y for g in v.values())] for y in {year for _,year in groups}}})
+ save(OUT/'index.json.gz',{'builtAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),'sourceUpdatedAt':json.loads((D/'daily/index.json').read_text()).get('updatedAt'),'players':people,'events':metadata,'eventMetadataCoverage':event_metadata_coverage(events),'eventMetadataRetention':retention,'years':sorted({year for _,year in groups},reverse=True),'participations':n,'coverage':{y:[min(g['first'] for (pid,year),v in groups.items() if year==y for g in v.values()),max(g['last'] for (pid,year),v in groups.items() if year==y for g in v.values())] for y in {year for _,year in groups}}})
  print(json.dumps({'players':len(people),'participations':n,'shards':len(shards)}),flush=True)
 if __name__=='__main__':build()
