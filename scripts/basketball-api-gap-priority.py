@@ -35,9 +35,20 @@ def instant(value):
     except (AttributeError,ValueError,TypeError):return None
 
 def upcoming(rows,day,now):
+    """Only unambiguous scheduled fixtures on the stated Bangkok date."""
     rows=[r for r in rows if isinstance(r,dict) and type(r.get('id')) in (str,int) and r['id']]
-    counts=Counter(r.get('id') for r in rows)
-    return {r['id']:r for r in rows if r.get('id') and counts[r['id']]==1 and r.get('date')==day and r.get('status')=='scheduled' and not r.get('sourceConflicts') and r.get('a') and r.get('b') and r['a']!=r['b'] and (t:=instant(r.get('start'))) and t>now}
+    # Numeric and textual variants of the same ID are ambiguous, not two games.
+    counts=Counter(str(r['id']).strip() for r in rows)
+    result={}
+    for r in rows:
+        key=str(r['id']).strip()
+        if not key or counts[key]!=1 or r.get('date')!=day or r.get('status')!='scheduled' or r.get('sourceConflicts'):continue
+        a,b=r.get('a'),r.get('b')
+        if not all(isinstance(v,str) and v.strip() for v in (a,b)) or a.strip().casefold()==b.strip().casefold():continue
+        t=instant(r.get('start'))
+        if not t or t<=now or t.astimezone(dt.timezone(dt.timedelta(hours=7))).date().isoformat()!=day:continue
+        result[r['id']]=r
+    return result
 
 def api_handicap_binding(q,line):
     """API importer stores a canonical A-oriented line and the raw signed
