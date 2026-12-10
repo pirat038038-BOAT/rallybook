@@ -35,7 +35,7 @@ def evidence(value):
     return dict(out,status='refresh_tournament_evidence_review',scope='accepted_provider_rows_only',
         automaticCategoryAssignment=False,actualCategoriesWritten=0,requestsAttempted=0,rawPayloadPersisted=False)
 
-def update(previous,reports,today,checked):
+def update(previous,reports,today,checked,*,prior_reports=None,prior_checked=None):
     limit=stamp(checked)+dt.timedelta(minutes=10)
     days={(today+dt.timedelta(days=i)).isoformat() for i in range(-7,8)}
     output={}
@@ -52,6 +52,20 @@ def update(previous,reports,today,checked):
                 entry['lastObservation']=dict(observedAt=obs['observedAt'],sourceStatus=obs['sourceStatus'],evidence=evidence(obs['evidence']))
             output[day]=entry
         except (ValueError,TypeError,KeyError,AttributeError,OverflowError):continue
+    # First rollout: retain a genuine previous index observation if the
+    # first run after deployment is deferred. Never restamp its evidence.
+    if isinstance(prior_reports,list) and prior_checked is not None:
+        try:
+            prior_time=stamp(prior_checked)
+            if prior_time<=stamp(checked):
+                seeded=update({},prior_reports,today,prior_checked)
+                for day,entry in seeded.items():
+                    obs=entry.get('lastObservation')
+                    if not obs:continue
+                    if day not in output:output[day]=entry
+                    elif 'lastObservation' not in output[day] and stamp(obs['observedAt'])<=stamp(output[day]['attemptedAt'])+dt.timedelta(minutes=10):
+                        output[day]['lastObservation']=obs
+        except (ValueError,TypeError,KeyError,AttributeError,OverflowError):pass
     for r in reports:
         if not isinstance(r,dict) or r.get('provider')!='Betapilive' or r.get('date') not in days or r.get('status') not in STATES:continue
         day=r['date'];status=r['status'];entry=output.setdefault(day,{})
@@ -104,6 +118,11 @@ def self_test():
     assert update({},[with_gaps],today,later)[day]['lastObservation']['evidence']['partialCategoryGaps']=={'missing_gender':7}
     invalid=dict(newer,tournamentCategoryEvidence=dict(r['tournamentCategoryEvidence'],partialCategoryGaps={'missing_gender':8}))
     assert 'lastObservation' not in update({},[invalid],today,later)[day]
+    seeded=update({},[dict(r,status='deferred')],today,later,prior_reports=[r],prior_checked=t)
+    assert seeded[day]['lastObservation']==obs and seeded[day]['status']=='deferred'
+    assert seeded[day]['attemptedAt']==later and seeded[day]['reviewStatus']=='no_current_review'
+    assert 'lastObservation' not in update({},[dict(r,status='deferred')],today,later,prior_reports=[r],prior_checked='2026-12-10T16:00:00+07:00')[day]
+    assert update(z,[dict(r,status='deferred')],today,later,prior_reports=[r],prior_checked=t)[day]['lastObservation']==z[day]['lastObservation']
     print('PASS: retain real aggregate evidence across deferral, stale/invalid observations and bounded date scope')
 
 if __name__=='__main__':self_test()
