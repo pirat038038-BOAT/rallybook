@@ -10,6 +10,7 @@ on:
       - 'scripts/badminton-category-confirmation-preview.py'
       - 'scripts/badminton-retained-category-recheck.py'
       - 'scripts/badminton-category-freshness-audit.py'
+      - 'scripts/badminton-native-singles-gender-review.py'
       - 'scripts/refresh-sports-daily.py'
       - 'scripts/badminton-category-transition.py'
       - 'scripts/badminton-daily-column-check.py'
@@ -107,6 +108,11 @@ jobs:
           set -euo pipefail
           python3 scripts/badminton-category-freshness-audit.py --self-test
           python3 scripts/badminton-category-freshness-audit.py --date "$AUDIT_DATE" | tee category-freshness.json
+      - name: Review native singles gender history
+        run: |
+          set -euo pipefail
+          python3 scripts/badminton-native-singles-gender-review.py --self-test
+          python3 scripts/badminton-native-singles-gender-review.py --date "$AUDIT_DATE" | tee native-singles-gender.json
       - name: Measure actual daily display columns by provider
         run: |
           set -euo pipefail
@@ -195,6 +201,16 @@ jobs:
               for row in p['gapPartitions']:
                   lines.append(f"| {p['provider']} | {row['sourceStatus']} | {row['rowObservationAge']} | {row['rows']} |")
           lines += ['', 'Source status and row timestamps are not proof of individual fixture recapture or category validity.']
+          g=json.load(open('native-singles-gender.json',encoding='utf-8'))
+          assert g['status']=='stored_native_singles_gender_review' and g['date']==r['date']
+          assert g['fixtureRows']==r['fixtureRows'] and g['unknownCategoryRows']==r['fixtureCategories']['unknown']
+          assert sum(g['outcomes'].values())==g['unknownCategoryRows']
+          assert sum(sum(p['outcomes'].values()) for p in g['providers'])==g['unknownCategoryRows']
+          assert sum(g['proposedCategories'].values())==g['reviewCandidates']
+          assert g['actualCategoryWrites']==0 and g['requestsAttempted']==0
+          lines += ['', '### Native singles gender history (review only)', '', 'Candidates: '+str(g['reviewCandidates'])]
+          lines += [f"- {reason}: {count}" for reason,count in sorted(g['outcomes'].items())]
+          lines += ['', 'Do not add these counts to other history candidates without reconciling fixture IDs. No category assignments.']
           daily=json.load(open('daily-column-report.json',encoding='utf-8'))
           assert daily['status']=='observed_board' and daily['requestsAttempted']==0
           assert daily['date']==r['date'] and daily['rows']==r['fixtureRows']
@@ -263,5 +279,6 @@ jobs:
             category-evidence-reconcile.json
             category-recheck.json
             category-freshness.json
+            native-singles-gender.json
             daily-column-report.json
           retention-days: 7
