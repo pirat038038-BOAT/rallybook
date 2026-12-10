@@ -144,7 +144,7 @@ def self_test():
     html='<p>The BWF world ranking in all five events, published 8 Dec 2026.</p>'
     html+="<h2>Men's singles · top 50</h2><a href='/player/test-a'>1 Test A THA · 1,000 pts–</a><a href='/player/test-b'>2 Test BTHA · 900 pts–</a>"
     html+="<h2>Women's singles · top 50</h2><a href='/player/test-c'>1 Test C JPN · 800 pts–</a>"
-    html+="<h2>Mixed doubles · top 50</h2><a href='/player/test-d'>1 Test D / Test E THA · 700 pts–</a>"
+    html+="<h2>Mixed doubles · top 50</h2><a href='/player/test-d'>1 Test Delta / Test Echo THA · 700 pts–</a>"
     parsed=T['parse'](html,day,private_rows=True)
     row=dict(id='one',date=day.isoformat(),provider='Scores24',aId='a',bId='b',a='Test A',b='Test B',
         start='2026-12-10T20:00:00+07:00',gender='men',discipline='singles')
@@ -163,18 +163,18 @@ def self_test():
     assert report['doublesNameReview']['sourceRowOutcomes']=={'explicit_pair_names':1}
     assert report['doublesNameReview']['sideOutcomes']=={'board_pair_name_boundary_unconfirmed':2}
     pair_board=dict(board,matches=[dict(row,gender='mixed',discipline='doubles',
-        a='Test E / Test D',b='Other One / Other Two')])
+        a='Test Echo / Test Delta',b='Other One / Other Two')])
     pairs=review(pair_board,parsed,day,now)
     assert pairs['doublesNameReview']['sideOutcomes']=={'unapproved_pair_name_candidate':1,'no_exact_pair_names':1}
     assert pairs['doublesNameReview']['distinctUnapprovedPairSideKeys']==1
     assert pairs['unapprovedSideCandidates']==0 and not pairs['doublesNameReview']['pairIdentityVerified']
-    assert 'Test E' not in json.dumps(pairs)
+    assert 'Test Echo' not in json.dumps(pairs)
     duplicated=dict(pair_board['matches'][0],id='duplicate',aId='other')
     assert review(dict(pair_board,matches=pair_board['matches']+[duplicated]),parsed,day,now)['doublesNameReview']['distinctUnapprovedPairSideKeys']==0
-    ambiguous=T['parse'](html+"<a href='/player/test-e'>2 Test E / Test D THA · 600 pts–</a>",day,private_rows=True)
+    ambiguous=T['parse'](html+"<a href='/player/test-e'>2 Test Echo / Test Delta THA · 600 pts–</a>",day,private_rows=True)
     assert review(pair_board,ambiguous,day,now)['doublesNameReview']['sideOutcomes']['ambiguous_source_pair_names']==1
-    assert pair_name_key('Test D / Test D') is None and pair_name_key('T D / Test E') is None
-    assert pair_name_key('Test D Test E') is None
+    assert pair_name_key('Test Delta / Test Delta') is None and pair_name_key('T D / Test Echo') is None
+    assert pair_name_key('Test Delta Test Echo') is None and pair_name_key('Test D / Test E') is None
     stale=T['parse'](html.replace('8 Dec','1 Dec'),day,private_rows=True)
     assert review(board,stale,day,now)['unapprovedSideCandidates']==0
     assert review(pair_board,stale,day,now)['doublesNameReview']['sideOutcomes']=={'source_date_outside_review_window':2}
