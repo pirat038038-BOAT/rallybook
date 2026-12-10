@@ -56,7 +56,9 @@ def batch(db,inputs,*,apply=False,now=None):
             unprocessedFiles=len(paths)-len(outcomes),rejectedFiles=rejected,storageFailures=failed,
             newPages=sum(r['status']=='private_scoped_page_archived' for r in outcomes),
             duplicatePages=sum(r['status']=='already_archived' for r in outcomes),
-            insertedRows=sum(r['inserted'] for r in outcomes),outcomes=outcomes,
+            insertedRows=sum(r['inserted'] for r in outcomes),
+            committedRows=sum(r['inserted'] for r in outcomes) if apply else 0,
+            projectedOnly=not apply,outcomes=outcomes,
             coverageBefore=before,coverageAfter=after,archiveWritesEnabled=apply,
             perPageTransactions=True,currentRankingEligible=False,officialRankingVerified=False,
             publicationEnabled=False,requestsAttempted=0)
@@ -84,9 +86,10 @@ def self_test():
         a.write_text(html('1',1));b.write_text(html('2',2));c.write_text(html('1',1));d.write_text('bad')
         r=batch(db,[a,b,c,d],now=now)
         assert not db.exists() and r['newPages']==2 and r['duplicatePages']==1 and r['rejectedFiles']==1
+        assert r['committedRows']==0 and r['projectedOnly']
         assert r['coverageAfter']['groups'][0]['identityCoveragePct']==100
         r=batch(db,[a,b,c,d],apply=True,now=now)
-        assert db.exists() and r['insertedRows']==2 and r['status']=='batch_completed_with_rejections'
+        assert db.exists() and r['insertedRows']==2 and r['committedRows']==2 and r['status']=='batch_completed_with_rejections'
         before=db.read_bytes()
         r=batch(db,[a,b],now=now)
         assert r['newPages']==0 and r['duplicatePages']==2 and db.read_bytes()==before
