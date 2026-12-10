@@ -122,3 +122,30 @@ with tempfile.TemporaryDirectory() as tmp:
  assert not proof['continuousTableCodePresent'] and not proof['legacyShellAdapterPresent']
  assert not proof['nativeHtmlPending']
 print('PASS daily table reader checksum evidence, stale reader detection and native shell distinction')
+
+
+# An oversized optional profile must not block verified daily sports updates.
+# Verify the retained profile before activation and include its OLD hash in readback.
+select=module['select_publication_plan'];hashes=module['publication_readback_hashes']
+profile='career-high.json';daily='sports-daily/basketball/2026-11-28.json.gz'
+profile_files={profile:new,daily:('c'*64,100,None)}
+remote_manifest={'revision':'test','files':{profile:remote}}
+calls=[]
+def verified(*args):calls.append(args)
+with tempfile.TemporaryDirectory() as tmp:
+ result=select({},remote_manifest,profile_files,pathlib.Path(tmp),today=today,approved=False,verify=verified)
+ assert [x[0] for x in result['changed']]==[daily]
+ assert calls==[(profile,'a'*64,'test')]
+ assert result['pendingProfileAssets'][0]['localBytes']==limit+1
+ assert not result['pendingHistoricalAssets']
+ assert hashes(profile_files,{daily},result)=={daily:'c'*64,profile:'a'*64}
+ assert profile in profile_files
+ for bad in [{'revision':'test','files':{}},{'revision':'test','files':{profile:{'sha256':'bad','size':100}}}]:
+  try:select({},bad,profile_files,pathlib.Path(tmp),today=today,approved=False,verify=verified);raise AssertionError('Unsafe profile deferral')
+  except RuntimeError as e:assert 'remote copy' in str(e)
+ def broken(*args):raise RuntimeError('readback mismatch')
+ try:select({},remote_manifest,profile_files,pathlib.Path(tmp),today=today,approved=False,verify=broken);raise AssertionError('Unverified profile retained')
+ except RuntimeError as e:assert 'readback mismatch' in str(e)
+ result=select({},remote_manifest,{profile:('b'*64,100,None),daily:('c'*64,100,None)},pathlib.Path(tmp),today=today,approved=False,verify=verified)
+ assert not result['pendingProfileAssets'] and {x[0] for x in result['changed']}=={profile,daily}
+print('PASS optional oversized profile deferral: verified prior bytes, strict rejection, daily sports independent, normal size resumes')
