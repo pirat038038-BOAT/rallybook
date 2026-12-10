@@ -158,3 +158,28 @@ CREATE TABLE IF NOT EXISTS research_identity_operation_daily (
  updated_at TEXT NOT NULL,
  PRIMARY KEY(day_utc,sport)
 );
+
+-- Budget webhook attempt history; acceptance means receiver HTTP success only.
+CREATE TABLE IF NOT EXISTS research_budget_notice_runs (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ period TEXT NOT NULL CHECK (period IN ('DAILY','MONTH_TO_DATE')),
+ period_key TEXT NOT NULL CHECK (length(period_key) IN (7,10)),
+ operation TEXT NOT NULL CHECK (operation IN ('LIST','READ')),
+ severity TEXT NOT NULL CHECK (severity IN ('WARNING','BUDGET_REACHED')),
+ recorded INTEGER NOT NULL CHECK (recorded>=0),
+ budget INTEGER NOT NULL CHECK (budget BETWEEN 1 AND 1000000000),
+ threshold INTEGER NOT NULL CHECK (threshold IN (70,80,90)),
+ scheduled_at TEXT NOT NULL,
+ attempted_at TEXT NOT NULL,
+ finished_at TEXT NOT NULL,
+ status TEXT NOT NULL CHECK (status IN ('ACCEPTED','FAILED')),
+ error_code TEXT CHECK (error_code IS NULL OR error_code IN ('BUDGET_ALERT_CONFIG_INVALID','BUDGET_ALERT_REPORT_INVALID','BUDGET_ALERT_DELIVERY_FAILED')),
+ CHECK ((status='ACCEPTED' AND error_code IS NULL) OR (status='FAILED' AND error_code IS NOT NULL))
+);
+CREATE TRIGGER IF NOT EXISTS research_budget_notice_runs_retention
+AFTER INSERT ON research_budget_notice_runs
+BEGIN
+ DELETE FROM research_budget_notice_runs WHERE id NOT IN (
+ SELECT id FROM research_budget_notice_runs ORDER BY id DESC LIMIT 500
+ );
+END;
