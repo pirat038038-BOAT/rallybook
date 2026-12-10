@@ -1,0 +1,42 @@
+name: Badminton Betapilive tournament evidence
+on:
+  pull_request:
+    paths:
+      - 'scripts/badminton-beta-tournament-evidence.py'
+      - '.github/workflows/badminton-beta-tournament-evidence.yml'
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 'Stored Bangkok board date (blank = today)'
+        type: string
+        required: false
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            dist/sports-daily/badminton
+      - run: python3 scripts/badminton-beta-tournament-evidence.py --self-test
+      - name: Inspect actual stored board targets
+        env:
+          AUDIT_DATE: ${{ inputs.date }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = pull_request ]; then AUDIT_DATE=2026-12-10; fi
+          if [ -z "$AUDIT_DATE" ]; then AUDIT_DATE="$(TZ=Asia/Bangkok date +%F)"; fi
+          python3 scripts/badminton-beta-tournament-evidence.py --date "$AUDIT_DATE" | tee beta-tournament-plan.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: badminton-beta-tournament-plan
+          path: beta-tournament-plan.json
+          if-no-files-found: ignore
+          retention-days: 7
