@@ -408,11 +408,11 @@ def atp_physical_evidence(candidates,filename,today,rows_override=None,source_la
     return output,stats
 
 def combined_atp_physical(candidates,data,today):
+    """Keep reviewed and online observations separate until the shared conflict check."""
     reviewed,stats=atp_physical_evidence(candidates,ROOT/'data/atp-physical-evidence.json',today)
-    online,_=atp_physical_evidence(candidates,None,today,list(data.get('atpOnlinePhysical',{}).get('records',{}).values()),'verified ATP online profile')
-    for url,fields in online.items():
-        reviewed.setdefault(url,{}).update(fields)
-    return reviewed,stats
+    online,online_stats=atp_physical_evidence(candidates,None,today,list(data.get('atpOnlinePhysical',{}).get('records',{}).values()),'verified ATP online profile')
+    # Use two collections so an online disagreement cannot silently override reviewed evidence.
+    return (reviewed,online),{'reviewed':stats,'online':online_stats}
 
 def supplement_profile_fields(candidates,identities,records,legacy,catalog,today,wta=None,wikidata=None,doubles=None,atp_physical=None):
     """Fill only missing fields from retained, URL-bound sources with explicit provenance."""
@@ -428,6 +428,7 @@ def supplement_profile_fields(candidates,identities,records,legacy,catalog,today
     wikidata=wikidata or {}
     doubles=doubles or {}
     atp_physical=atp_physical or {}
+    atp_collections=atp_physical if isinstance(atp_physical,tuple) else (atp_physical,)
     def valid(k,v):
         if k=='birthDate':return valid_date(v,today) and v>='1900-01-01'
         if k=='heightCm':return type(v) in (int,float) and 100<=v<=250
@@ -454,7 +455,7 @@ def supplement_profile_fields(candidates,identities,records,legacy,catalog,today
                 for k in ('heightCm','weightKg','hand'):
                     v=physical.get(k)
                     if valid(k,v):choices[k].append((v,'retained URL-bound physical profile'))
-        for collection in (wta,wikidata,doubles,atp_physical):
+        for collection in (wta,wikidata,doubles,*atp_collections):
             for k,evidence in collection.get(url,{}).items():
                 if k in ('heightCm','weightKg','hand','country') and isinstance(evidence,dict) and valid(k,evidence.get('value')):choices[k].append((evidence['value'],evidence['source']))
         entry={};observed_sources=set();selected_sources=set()
@@ -1343,7 +1344,9 @@ def main():
     supplements,profile_stats=supplement_profile_fields(candidates,identities,records,legacy,catalog,dt.datetime.now(dt.timezone.utc).date(),wta_physical,wikidata_measurements(candidates,data.get('wikidataPhysical',{})),doubles_country_evidence(candidates,D/'doubles-data/index.json.gz',dt.datetime.now(dt.timezone.utc).date()),combined_atp_physical(candidates,data,dt.datetime.now(dt.timezone.utc).date())[0])
     data['profileFieldSupplement']=supplements
     data['profileFieldCoverage']=profile_stats
-    _,data['atpPhysicalEvidenceCoverage']=atp_physical_evidence(candidates,ROOT/'data/atp-physical-evidence.json',dt.datetime.now(dt.timezone.utc).date())
+    _,atp_evidence_stats=combined_atp_physical(candidates,data,dt.datetime.now(dt.timezone.utc).date())
+    data['atpPhysicalEvidenceCoverage']=atp_evidence_stats['reviewed']
+    data['atpOnlineEvidenceCoverage']=atp_evidence_stats['online']
     today=dt.datetime.now(dt.timezone.utc).date()
     atp_audit={}
     atp=merge_atp_evidence(atp_seed_records(candidates,today),import_atp_evidence(candidates,ROOT/'data/atp-career-high-evidence.json',today,records,atp_audit))
