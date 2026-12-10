@@ -497,6 +497,25 @@ assert stats['Q1']['distribution']['pointsFor']['sampleSize']==1
 assert stats['Q1']['distribution']['pointsFor']['stdDev'] is None
 print('PASS basketball scoring distribution and sample sizes')
 
+# Chronological trends preserve draws as streak boundaries, not wins/losses.
+trend=BFORM['basketball_recent_trend']
+assert trend([])['currentStreak'] is None
+series=[(80,70),(90,80),(70,90),(80,80),(100,90),(110,90)]
+t=trend(series)
+assert t['currentStreak']=={'result':'W','matches':2}
+assert t['longestWinStreak']==2 and t['longestLossStreak']==1
+assert t['recentScores'][3]['movingAverage5For'] is None
+assert t['recentScores'][4]['movingAverage5For']==84.0
+assert t['recentScores'][5]['movingAverage5For']==90.0
+assert t['recentScores'][5]['pointDifference']==20
+long=trend([(90,80)]*30)
+assert long['currentStreak']['matches']==30 and len(long['recentScores'])==25
+assert long['recentScores'][0]['observedIndex']==6 and long['recentScores'][0]['movingAverage5For']==90
+assert trend([(80,70),(80,80)])['currentStreak']['result']=='D'
+assert BFORM['basketball_history_windows'](basket_history,['A','B'])['teams'][0]['trends']['home']['currentStreak']=={'result':'W','matches':1}
+print('PASS basketball streaks and chronological rolling score means')
+
+
 
 
 
