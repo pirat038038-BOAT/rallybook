@@ -1,0 +1,45 @@
+name: Football V10.10.6.2 native odds evidence
+on:
+  pull_request:
+    paths:
+      - 'scripts/football-v101062-native-odds-evidence.py'
+      - 'scripts/check-football-v101062-native-odds-evidence.py'
+      - 'scripts/build-odds-history.py'
+      - '.github/workflows/football-v101062-native-odds-evidence.yml'
+permissions:
+  contents: read
+jobs:
+  native-evidence:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m py_compile scripts/build-odds-history.py scripts/football-v101062-native-odds-evidence.py
+      - run: python scripts/check-football-v101062-native-odds-evidence.py
+      - run: python scripts/check-odds-history-build-performance.py
+      - run: python scripts/check-football-v101061-odds-gap-diagnostics.py
+      - run: |
+          python - <<'PY'
+          import datetime as dt,json,runpy
+          from zoneinfo import ZoneInfo
+          M=runpy.run_path('scripts/football-v101062-native-odds-evidence.py')
+          now=dt.datetime.now(dt.timezone.utc)
+          day=now.astimezone(ZoneInfo('Asia/Bangkok')).date()
+          out=[]
+          for offset in range(3):
+              d=(day+dt.timedelta(days=offset)).isoformat()
+              root=M['ROOT']/'dist'
+              board=M['B']['read'](root/'sports-daily/football'/(d+'.json.gz'))
+              archive=M['B']['read'](root/'odds-history/football'/(d+'.json.gz'))
+              if board is None:continue
+              r=M['audit'](board,archive,d,now)
+              out.append(r)
+              print('NATIVE_ODDS_EVIDENCE '+json.dumps({k:r[k] for k in ('date','missingDailyFresh','byProvider')}))
+          with open('football-native-odds-evidence.json','w') as f:json.dump(out,f,ensure_ascii=False)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-native-odds-evidence
+          path: football-native-odds-evidence.json
