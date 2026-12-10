@@ -1348,6 +1348,12 @@ def daily_priority_outcome(gaps,attempted,records,candidates):
             'unresolvedProfiles':len(attempted)-complete-partial,
             'resolutionPct':round(100*resolved/needed,2) if needed else None}
 
+def daily_priority_budget(daily_gaps,limit=8):
+    """Use up to three of the existing slots for a large daily backlog."""
+    if not daily_gaps or limit<8:return 0
+    n=len(daily_gaps)
+    return min(3 if n>=100 else 2 if n>=25 else 1,max(0,limit-5))
+
 def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,gaps=None,levels=None,level_cycle=None,daily_gaps=None):
     """Prefer first attempts, then retry due gaps; balance new male/female/archive queues."""
     groups={}
@@ -1403,15 +1409,17 @@ def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,g
             job=min(eligible,key=lambda j:(-len(biography&set(gaps.get(j[0],[]))),-len(physical&set(gaps.get(j[0],[]))),priority(j)))
             selected.append(job);queues[job[2] or 'unconfirmed'].remove(job)
             break
-    # One existing slot for missing career highs of today's/tomorrow's players.
-    # Existing cooldown, corroboration, transient retry and ITF/UTR slots remain intact.
-    if daily_gaps and limit>=8 and len(selected)<limit:
+    # Adaptive daily priority, preserving existing special slots and at least two
+    # ordinary queue positions when the standard eight-job budget is used.
+    daily_budget=daily_priority_budget(daily_gaps,limit)
+    for _ in range(daily_budget):
+        if len(selected)>=limit-2 or sum(j[0] in daily_gaps for j in selected)>=daily_budget:break
         eligible=[j for q in queues.values() for j in q if j[0] in daily_gaps]+[j for j in retry if j[0] in daily_gaps]
-        if eligible:
-            job=min(eligible,key=lambda j:(daily_gaps[j[0]]['firstDay'], -len(daily_gaps[j[0]]['kinds']), -daily_gaps[j[0]]['slots'], attempts.get(j[0],0),priority(j)))
-            selected.append(job)
-            if job[0] in attempts:retry.remove(job)
-            else:queues[job[2] or 'unconfirmed'].remove(job)
+        if not eligible:break
+        job=min(eligible,key=lambda j:(daily_gaps[j[0]]['firstDay'], -len(daily_gaps[j[0]]['kinds']), -daily_gaps[j[0]]['slots'], attempts.get(j[0],0),priority(j)))
+        selected.append(job)
+        if job[0] in attempts:retry.remove(job)
+        else:queues[job[2] or 'unconfirmed'].remove(job)
     while len(selected)<limit and any(queues.values()):
         for group in order:
             if queues.get(group) and len(selected)<limit:selected.append(queues[group].popleft())
@@ -1472,7 +1480,7 @@ def main():
     data['profileRecoveryQueue']['levelPriorityPolicy']={'cycle':level_cycle,'mode':'rotation' if level_cycle%3==2 else 'five_field_coverage','order':list(level_priority_order(candidates,gaps,queue_levels,level_cycle))}
     data['profileRecoveryQueue']['levelScope']='explicit retained completed-event levels; overlapping groups; selected jobs, not completed requests'
     data['profileRecoveryQueue']['sourcePaused']=paused
-    data['profileRecoveryQueue']['dailyCareerHighPriority']={**daily_stats,'day':daily_day.isoformat(),'selectedProfiles':sum(u in daily_gaps for u,_,_ in ([] if paused else jobs)),'scope':'today and tomorrow Bangkok; retained exact roster identities; missing confirmed ranks only'}
+    data['profileRecoveryQueue']['dailyCareerHighPriority']={**daily_stats,'day':daily_day.isoformat(),'priorityBudget':daily_priority_budget(daily_gaps),'selectedProfiles':sum(u in daily_gaps for u,_,_ in ([] if paused else jobs)),'scope':'today and tomorrow Bangkok; retained exact roster identities; missing confirmed ranks only'}
     data['profileRecoveryQueue']['plannedAt']=dt.datetime.now(dt.timezone.utc).isoformat()
     start=time.monotonic();success=0;failures=0;retained_physical=0
     attempted_urls=[];identity_urls=[]
