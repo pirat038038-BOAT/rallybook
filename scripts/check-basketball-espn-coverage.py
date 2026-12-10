@@ -126,7 +126,7 @@ print('PASS volleyball NCAA team discipline and gender scope, conflicting metada
 # successful observation from the surrounding refresh window.
 node=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='volleyball_day_health')
 vfeeds={'volleyball':[('volleyball/womens-college-volleyball','NCAA women'),('volleyball/mens-college-volleyball','NCAA men')]}
-health_scope={'FEEDS':vfeeds}
+health_scope={'FEEDS':vfeeds,'re':re}
 exec(compile(ast.Module(body=[node],type_ignores=[]),str(path),'exec'),health_scope)
 health=health_scope['volleyball_day_health']
 day='2026-12-10'
@@ -147,3 +147,9 @@ assert health(day,healthy,[{'provider':'AiScore','date':day}])[0]=='ok'
 failed=[{'provider':'Betapilive','date':day,'status':'failed','error':'HTTP 500'}]
 assert health(day,failed,[])[1][0]['status']=='failed'
 print('PASS volleyball exact-date health, quota deferral and empty board observations')
+
+assert next(x for x in sources if x['provider']=='Betapilive')['reason']=='request_budget_or_backoff'
+denied=[{'provider':'AiScore','date':None,'status':'failed','error':'HTTP Error 403: Forbidden'}]
+assert next(x for x in health(day,denied,[])[2] if x['provider']=='AiScore')['reason']=='access_denied'
+assert next(x for x in health(day,failed,[])[2] if x['provider']=='Betapilive')['reason']=='source_failure'
+print('PASS volleyball source health reason classification')
