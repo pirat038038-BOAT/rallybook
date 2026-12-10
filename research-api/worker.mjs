@@ -1,3 +1,4 @@
+import {runIdentityWithNotice} from './identity-alert.mjs';
 import {IDENTITY_BACKUP_CRON,runScheduledIdentityBackup,loadIdentityBackup,listIdentityBackups,IDENTITY_INTEGRITY_CRON,runScheduledIdentityIntegrity,auditIdentityBackups} from './identity-backup.mjs';
 import {handleIdentityRequest} from './identity.mjs';
 import {runBackupWithFailureNotice} from './backup-alert.mjs';
@@ -171,5 +172,5 @@ function serveResearchConsole(req,env){
  'X-Frame-Options':'DENY','Permissions-Policy':'camera=(), microphone=(), geolocation=()'
  }});
 }
-export default {fetch(request,env){return serveResearchConsole(request,env)||handleResearchRequest(request,env)},async scheduled(event,env){if(event.cron===IDENTITY_INTEGRITY_CRON){await runScheduledIdentityIntegrity(event,env);return}if(event.cron===IDENTITY_BACKUP_CRON){const result=await runScheduledIdentityBackup(event,env);if(result.status==='FAILED')throw Error('IDENTITY_BACKUP_FAILED');return}if(event.cron===INTEGRITY_CRON){await runScheduledIntegrityAudit(event,env,normalizePayload);return}await runBackupWithFailureNotice(event,env,normalizePayload,{run:runAuditedBackup})}};
+export default {fetch(request,env){return serveResearchConsole(request,env)||handleResearchRequest(request,env)},async scheduled(event,env){if(event.cron===IDENTITY_INTEGRITY_CRON){await runIdentityWithNotice(event,env,'integrity',{run:runScheduledIdentityIntegrity});return}if(event.cron===IDENTITY_BACKUP_CRON){await runIdentityWithNotice(event,env,'backup',{run:runScheduledIdentityBackup});return}if(event.cron===INTEGRITY_CRON){await runScheduledIntegrityAudit(event,env,normalizePayload);return}await runBackupWithFailureNotice(event,env,normalizePayload,{run:runAuditedBackup})}};
 
