@@ -1351,3 +1351,25 @@ v133_events={u:dict(e) for u,e in v130_actual.items()}
 v133_audit=v130_module['recover_calendar_dates'](v133_events,v133_calendar)
 print('TENNIS_EVENT_CALENDAR_RECOVERY_AUDIT '+json.dumps(v133_audit,sort_keys=True),flush=True)
 print('TENNIS_EVENT_CALENDAR_RECOVERY_REGRESSION passed',flush=True)
+
+# V134: explicitly delimited host country suffix, not a location guess.
+for raw,expected in [('CA, UNITED STATES','US'),('Doha, Qatar','QA'),('London, GBR','GB')]:
+ e=v131_event(country=raw)
+ report=v130_module['recover_country_from_host_suffix']({v131_u:e},v131_codes)
+ assert report['recovered']==1 and e['country']==expected,(raw,e,report)
+for raw in ('Bangkok','London, GB','Japan, Thailand','London, unknown','France / Germany'):
+ e=v131_event(country=raw)
+ assert v130_module['recover_country_from_host_suffix']({v131_u:e},v131_codes)['recovered']==0
+ assert e['country']==raw
+e=v131_event(country='CA, UNITED STATES',hostName='Japan')
+assert v130_module['recover_country_from_host_suffix']({v131_u:e},v131_codes)['conflicting']==1
+e=v131_event(host='Doha, Qatar',country='Unverified')
+assert v130_module['recover_country_from_host_suffix']({v131_u:e},v131_codes)['recovered']==0
+e=v131_event(host='Doha, Qatar')
+assert v130_module['recover_country_from_host_suffix']({v131_u:e},v131_codes)['recovered']==1 and e['country']=='QA'
+v134_events={u:dict(e) for u,e in v132_events.items()}
+v134_audit=v130_module['recover_country_from_host_suffix'](v134_events,v131_codes)
+v134_after=v130_module['event_metadata_coverage'](v134_events)
+assert v134_after['total']['available']['country']-v132_report['total']['available']['country']==v134_audit['recovered']
+print('TENNIS_EVENT_COUNTRY_SUFFIX_AUDIT '+json.dumps({'recovery':v134_audit,'coverage':v134_after['total']},sort_keys=True),flush=True)
+print('TENNIS_EVENT_COUNTRY_SUFFIX_REGRESSION passed',flush=True)
