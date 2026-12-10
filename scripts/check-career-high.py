@@ -989,3 +989,21 @@ with patch('urllib.request.urlopen',side_effect=urllib.error.HTTPError(atp_url,4
  E['refresh_atp_online']({atp_u:(atp_p,'men')},state,epoch+31*86400,atp_today)
  assert mock.call_count==1 and state['lastStatus']=='http_backoff' and atp_u in state['records']
 print('TENNIS_ATP_ONLINE_REGRESSION passed',flush=True)
+
+# V110: probe must not write production files; malformed visible fields are not retained.
+probe_url='https://www.atptour.com/en/players/taylor-harry-fritz/fb98/overview'
+probe_html=atp_html.replace(b'ATP Online Test',b'Taylor Fritz').replace(b'1998/01/02',b'1997/10/28')
+response.geturl.return_value=probe_url;response.read.return_value=probe_html
+with patch('urllib.request.urlopen',return_value=response) as mock,patch.dict(E['probe_atp_online'].__globals__,{'save':lambda *args: (_ for _ in ()).throw(AssertionError('Probe wrote production data'))}):
+ report=E['probe_atp_online']()
+ assert mock.call_count==1 and report['status']=='matched' and 'heightCm' in report['fields']
+with patch('urllib.request.urlopen',side_effect=urllib.error.HTTPError(probe_url,403,'Blocked',{},None)) as mock:
+ assert E['probe_atp_online']()['status']=='http_error' and mock.call_count==1
+response.geturl.return_value=atp_url
+response.read.return_value=atp_html.replace(b'Height 6ft (180cm)',b'Height unknown').replace(b'<li>Weight 154 lbs (70kg)</li>',b'')
+with patch('urllib.request.urlopen',return_value=response):
+ E['refresh_atp_online']({atp_u:(atp_p,'men')},state,epoch+63*86400,atp_today)
+ assert state['records'][atp_u]['fields']['weightKg']==70
+ assert 'heightCm' not in state['records'][atp_u]['fields']
+ assert state['records'][atp_u]['source']==atp_url
+print('TENNIS_ATP_PROBE_AND_OMISSION_REGRESSION passed',flush=True)
