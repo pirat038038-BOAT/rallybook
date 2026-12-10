@@ -1977,6 +1977,8 @@ def football_double_chance_identity(m,row,q,record):
  if not sid or str(q.get('fixture_id') or '')!=sid or record.get('sourceMatchId')!=sid:return {}
  if q.get('identityVerified') is False or q.get('conflict') or q.get('sourceConflicts') or q.get('sameBookmaker') is False:return {}
  if record.get('market')!='doubleChance' or record.get('observationBasis')!='market_polled_at' or record.get('sourceMarketName')!='double chance':return {}
+ group_id=q.get('group_id')
+ if type(group_id) not in (str,int) or str(group_id).strip().casefold() in ('','0','none','null','undefined'):return {}
  selection_id=q.get('sel_id')
  if type(selection_id) not in (str,int) or not str(selection_id).strip() or str(selection_id).strip().casefold() in ('0','none','null','undefined') or record.get('sourceSelectionId')!=str(selection_id):return {}
  if q.get('period') not in (None,'','match') or any(q.get(k) not in (None,'') for k in ('side','line','handicap')):return {}
@@ -1989,7 +1991,8 @@ def football_double_chance_identity(m,row,q,record):
  else:return {}
  return {'identityVerified':True,'dailyBinding':{k:row[k] for k in keys},
   'sourceIdentityBasis':'unique_exact_league_team_kickoff',
-  'sourceReversed':row['_movioddsReversed']}
+  'sourceReversed':row['_movioddsReversed'],
+  'sourceMarketGroupId':str(q['group_id'])}
 
 def market_row(q,m,row,sport,stamp,reasons=None):
  def reject(reason):

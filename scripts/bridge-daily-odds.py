@@ -84,6 +84,78 @@ def active_double_chance_leg(row,q,now):
     return False
 
 
+def verified_double_chance(rows,records,now,prior=None):
+    """Attach fresh, independently bound source proof without withdrawing legacy prices."""
+    prior=prior or {}
+    counts=collections.Counter(r.get('id') for r in rows)
+    fixtures={r['id']:r for r in rows if isinstance(r.get('id'),str) and counts[r['id']]==1 and not PENDING_ESPN(r) and r.get('status') in ('scheduled','live')}
+    groups=collections.defaultdict(list);observations=collections.defaultdict(list)
+    stats=collections.Counter(eligibleFixtures=0,verifiedCandidates=0,verifiedSelected=0,filled=0,refreshed=0,evidenceAttached=0,retainedNewerOrDifferent=0)
+    keys={'id','provider','aId','bId','start'}
+    required={'1X','12','X2'}
+    def token(v):
+        return isinstance(v,str) and v.strip() and v.strip().casefold() not in ('0','-1','none','null','undefined','unknown','tbd','n/a','-')
+    for r in fixtures.values():
+        kick=R['instant'](r.get('start'))
+        if kick and not r.get('sourceConflicts') and not r.get('supplemental') and r.get('kickoffConfirmed') is not False and (r['status']=='scheduled' and kick>now or r['status']=='live' and dt.timedelta(0)<=now-kick<=dt.timedelta(hours=4)):
+            stats['eligibleFixtures']+=1
+    for q in records:
+        if not isinstance(q,dict) or q.get('market')!='doubleChance' or q.get('provider')!='MoviOdds':continue
+        r=fixtures.get(q.get('matchId'))
+        if not r or (q.get('a'),q.get('b'))!=(r.get('a'),r.get('b')):continue
+        t=R['instant'](q.get('checkedAt'));book=R['named_book'](q)
+        if not t or not book or not dt.timedelta(0)<=now-t<=dt.timedelta(hours=1) or (q.get('source'),q.get('observationBasis'))!=FOOTBALL_QUOTE_SOURCES['MoviOdds']:continue
+        if q.get('period') not in ('match','match-inplay') or q.get('selection') not in required or not valid_price(q.get('price')) or q.get('unit')!='winner' or q.get('line') not in (None,''):continue
+        # Include otherwise usable legacy legs in the conflict veto.
+        obs=(r['id'],t,book)
+        observations[obs].append(q)
+        binding=q.get('dailyBinding')
+        if not active_double_chance_leg(r,q,now) or not isinstance(binding,dict) or set(binding)!=keys or any(not token(r.get(k)) or binding[k]!=r[k] for k in keys) or r['aId']==r['bId']:continue
+        if q.get('sourceIdentityBasis')!='unique_exact_league_team_kickoff' or q.get('sourceMarketName')!='double chance' or type(q.get('sourceReversed')) is not bool:continue
+        if not all(token(q.get(k)) for k in ('sourceMatchId','sourceSelectionId','sourceMarketGroupId')) or q.get('phase')!=('source_display' if r['status']=='scheduled' else 'live'):continue
+        if R['historical'](q) or R['conflicting_phase'](q):continue
+        groups[obs+(q['sourceMatchId'],q['sourceMarketGroupId'],q['sourceReversed'],q['period'],q['stage'])].append(q)
+    candidates=collections.defaultdict(list)
+    for key,legs in groups.items():
+        mid,t,book,sid,gid,rev,period,stage=key
+        by=collections.defaultdict(set)
+        for q in legs:by[q['selection']].add((q['price'],q['sourceSelectionId']))
+        if set(by)!=required or any(len(v)!=1 for v in by.values()):continue
+        values={k:next(iter(v)) for k,v in by.items()}
+        if len({v[1] for v in values.values()})!=3:continue
+        # Never select between conflicting same-book observations, including
+        # an incomplete legacy observation or a different source market group.
+        if any(str(q.get('sourceMatchId'))!=sid or q.get('period')!=period or q.get('stage')!=stage or q.get('price')!=values[q['selection']][0] or q.get('sourceSelectionId') not in (None,'',values[q['selection']][1]) or q.get('sourceMarketGroupId') not in (None,'',gid) or ('sourceReversed' in q and q['sourceReversed']!=rev) or q.get('identityVerified') is False or q.get('conflict') or q.get('sourceConflicts') for q in observations[key[:3]]):continue
+        quote=dict(prices={k:v[0] for k,v in values.items()},checkedAt=t.isoformat(),bookmaker=book,provider='MoviOdds',sourceMatchId=sid,period=period,stage=stage,
+                   identityVerified=True,sourceIdentityBasis='unique_exact_league_team_kickoff',dailyBinding=dict(legs[0]['dailyBinding']),sourceReversed=rev,sourceMarketGroupId=gid,
+                   sourceSelectionIds={k:v[1] for k,v in values.items()},observationBasis='market_polled_at',source=legs[0]['source'])
+        candidates[mid].append((t,book,quote))
+    def comparable(q):
+        return isinstance(q,dict) and all(k in q for k in ('prices','checkedAt','bookmaker','provider','sourceMatchId','period','stage'))
+    def same(a,b):
+        return comparable(a) and all(a[k]==b[k] for k in ('prices','bookmaker','provider','sourceMatchId','period','stage')) and R['instant'](a['checkedAt'])==R['instant'](b['checkedAt'])
+    for mid,options in candidates.items():
+        latest=max(t for t,_,_ in options)
+        pool=[q for t,_,q in options if t==latest]
+        if len(pool)!=1:continue
+        q=pool[0];r=fixtures[mid];stats['verifiedCandidates']+=1
+        old=r.get('doubleChanceQuote');previous=prior.get(mid)
+        def safe(v):
+            if v is None:return True
+            if not comparable(v):return False
+            t=R['instant'](v['checkedAt'])
+            return bool(t and (t<latest or same(v,q)))
+        if not safe(old) or not safe(previous):
+            stats['retainedNewerOrDifferent']+=1;continue
+        stats['verifiedSelected']+=1
+        if old==q:continue
+        if old is None:stats['filled']+=1
+        elif same(old,q):stats['evidenceAttached']+=1
+        else:stats['refreshed']+=1
+        r['doubleChanceQuote']=q
+    return dict(stats)
+
+
 def football_market_quotes(rows, records, now, audit=None, strict_active_double_chance=False):
     """Project one complete observed line per market. The archive retains every line."""
     counts = collections.Counter(row.get('id') for row in rows)
@@ -222,11 +294,14 @@ def bridge(doc,archive,sport,day,now):
     if not isinstance(archive,dict) or archive.get('sport')!=sport or archive.get('date')!=day or not isinstance(archive.get('records'),list):return result
     result['archiveAvailable']=True
     if sport=='football':
-        # Strict Double Chance is an offline preview until the existing
-        # producer emits sufficient identity evidence. Do not discard the
-        # currently displayed legacy observations on an ordinary refresh.
-        changes=football_market_quotes([r for r in rows if r.get('date')==day],archive['records'],now)
-        result['doubleChanceChanged']=changes.get('doubleChance',0)
+        daily=[r for r in rows if r.get('date')==day]
+        prior={r['id']:r.get('doubleChanceQuote') for r in daily if r.get('id')}
+        changes=football_market_quotes(daily,archive['records'],now)
+        result['verifiedDoubleChance']=verified_double_chance(daily,archive['records'],now,prior)
+        dc_changed=sum(r.get('doubleChanceQuote')!=prior.get(r.get('id')) for r in daily)
+        if dc_changed:changes['doubleChance']=dc_changed
+        else:changes.pop('doubleChance',None)
+        result['doubleChanceChanged']=dc_changed
         result['footballMarketChanges']=changes
         result['footballMarketCoverage']={}
         for market,(field,_) in FOOTBALL_MARKETS.items():
