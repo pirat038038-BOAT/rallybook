@@ -1472,3 +1472,19 @@ audit_fresh={'a':{'singles':{'rank':9},'doubles':{'rank':35}},'b':{'singles':{'r
 audit=E['rank_recheck_audit'](audit_old,audit_new,['a','b','c'],['a','a','b','other'],audit_fresh,audit_start)
 assert audit=={'selectedProfiles':3,'attemptedProfiles':2,'deferredProfiles':1,'freshRankFields':3,'improvedRankFields':1,'unchangedRankFields':1,'newRankFields':1,'retainedRankFields':1,'sourceWorseFields':1,'missingRankFields':0}
 print('PASS periodic career-high audit: fresh versus retained rank evidence, distinct disciplines and deferred jobs')
+
+# Twice-daily collection concentrates existing requests on upcoming missing ranks.
+q152_now=10**9
+q152_urls=['https://www.tennisexplorer.com/player/priority-152-'+str(i)+'/' for i in range(20)]
+q152_candidates={u:({'name':'Player '+str(i),'rank':i+1},'men' if i%2 else 'women') for i,u in enumerate(q152_urls)}
+q152_verified={u:{} for u in q152_urls}
+q152_verified[q152_urls[19]]={'singles':{'rank':9},'doubles':{'rank':21}}
+q152_gaps={u:{'firstDay':'2026-12-10','kinds':{'singles'},'slots':i+1} for i,u in enumerate(q152_urls[:6])}
+q152_attempts={q152_urls[19]:q152_now-8*86400,q152_urls[5]:q152_now-100}
+q152_jobs=E['select_jobs'](q152_candidates,q152_verified,q152_attempts,{},q152_now,daily_gaps=q152_gaps,daily_slots=3)
+q152_selected=[j[0] for j in q152_jobs]
+assert len(q152_selected)==len(set(q152_selected))==8
+assert q152_selected[:3]==[q152_urls[4],q152_urls[3],q152_urls[2]]
+assert q152_urls[19] in q152_selected and q152_urls[5] not in q152_selected
+assert len(E['select_jobs'](q152_candidates,q152_verified,q152_attempts,{},q152_now,daily_gaps=q152_gaps,daily_slots=99))==8
+print('PASS twice-daily priority: three existing daily gap slots, periodic recheck, cooldown and eight-request cap')
