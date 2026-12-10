@@ -1269,3 +1269,28 @@ v126_cooling=E['select_jobs'](v126_c,v124_verified,{v124_urls[18]:10**9-100},{},
 assert v126_cooling[0][0]==v124_urls[19] and v124_urls[18] not in {j[0] for j in v126_cooling}
 assert E['level_priority_order'](v126_c,{},v126_l,0)==('itfWomen','itfMen','utr')
 print('TENNIS_FIVE_FIELD_PRIORITY_REGRESSION passed',flush=True)
+
+# V130: CI-executed tournament metadata retention and V128 coverage regression.
+v130_module=runpy.run_path(str(pathlib.Path(__file__).with_name('build-careers.py')))
+v130_url='https://www.tennisexplorer.com/retention-test/2026/atp-men/'
+v130_key=v130_module['ident'](v130_url)
+v130_old={'url':v130_url,'metadataSource':v130_url,'surface':'HARD','country':'TH','venue':'O','prize':15000,'currency':'USD'}
+v130_current={v130_url:{'url':v130_url,'surface':'CLAY','level':'ITF M15'}}
+v130_audit=v130_module['retain_event_metadata'](v130_current,{v130_key:v130_old})
+assert v130_audit['events']==1 and v130_audit['fields']=={'surface':0,'country':1,'venue':1,'prize':1,'currency':1}
+assert v130_current[v130_url]['surface']=='CLAY' and v130_current[v130_url]['currency']=='USD'
+assert v130_current[v130_url]['retainedMetadataFields']['prize']==v130_url
+for fresh in ({'url':v130_url,'prize':16000},{'url':v130_url,'currency':'EUR'},{'url':v130_url,'prize':'unknown'}):
+ v130_module['retain_event_metadata']({v130_url:fresh},{v130_key:v130_old})
+ assert not ('prize' in fresh.get('retainedMetadataFields',{}) or 'currency' in fresh.get('retainedMetadataFields',{}))
+for old in ({**v130_old,'url':v130_url.replace('2026','2025')},{**v130_old,'metadataSource':'https://example.com/calendar'}):
+ assert v130_module['retain_event_metadata']({v130_url:{'url':v130_url}},{v130_key:old})['events']==0
+assert v130_module['retain_event_metadata']({v130_url:{'url':v130_url}},{v130_key:v130_current[v130_url]})['fields']['prize']==1
+v130_unknown={v130_url:{'url':v130_url,'surface':'MIXED','prize':10000}}
+v130_report=v130_module['event_metadata_coverage'](v130_unknown)
+assert v130_report['total']['available']['surface']==0 and v130_report['total']['available']['prizeWithCurrency']==0
+v130_index=json.loads(gzip.decompress((root/'careers/index.json.gz').read_bytes()))
+v130_actual={e['url']:e for key,e in v130_index['events'].items() if isinstance(e,dict) and isinstance(e.get('url'),str) and key==v130_module['ident'](e['url'])}
+v130_real=v130_module['event_metadata_coverage'](v130_actual)
+print('TENNIS_EVENT_METADATA_COVERAGE_AUDIT '+json.dumps(v130_real['total'],sort_keys=True),flush=True)
+print('TENNIS_EVENT_METADATA_RETENTION_REGRESSION passed',flush=True)
