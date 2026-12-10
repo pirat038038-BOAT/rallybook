@@ -18,6 +18,7 @@ import {handleIdentityRequest} from './identity.mjs';
 import {runBackupWithFailureNotice} from './backup-alert.mjs';
 import {runAuditedBackup,readBackupRuns,listResearchBackups,loadResearchBackup,reviewBackupCoverage,previewBackupRetention,auditBackupIntegrity,INTEGRITY_CRON,runScheduledIntegrityAudit,readIntegrityRuns} from './backup.mjs';
 import {consoleHTML,consoleJS} from './console.mjs';
+import {consoleCSS} from './console-style.mjs';
 // Independent research-only API prototype. Not mounted in the existing public website.
 // Single-owner bearer authentication; never embed the token in static HTML.
 // D1 binding RESEARCH_DB and secret RESEARCH_API_TOKEN required.
@@ -287,15 +288,15 @@ async function handleResearchRequest(req,env,readBody=readBoundedBody){
 
 function serveResearchConsole(req,env){
  const url=new URL(req.url),path=url.pathname;
- if(!['/research-workspace','/research-workspace/client.js'].includes(path))return null;
+ if(!['/research-workspace','/research-workspace/client.js','/research-workspace/style.css'].includes(path))return null;
  if(env.RESEARCH_API_ENABLED!=='1'||env.RESEARCH_CONSOLE_ENABLED!=='1')return reply(404,{error:'NOT_FOUND'});
  if(url.protocol!=='https:')return reply(403,{error:'HTTPS_REQUIRED'});
  if(req.method!=='GET'&&req.method!=='HEAD')return reply(405,{error:'METHOD_NOT_ALLOWED'},{Allow:'GET, HEAD'});
- const script=path.endsWith('/client.js'),body=script?consoleJS:consoleHTML;
+ const script=path.endsWith('/client.js'),style=path.endsWith('/style.css'),body=script?consoleJS:style?consoleCSS:consoleHTML;
  return new Response(req.method==='HEAD'?null:body,{status:200,headers:{
- 'Content-Type':script?'application/javascript; charset=utf-8':'text/html; charset=utf-8',
+ 'Content-Type':script?'application/javascript; charset=utf-8':style?'text/css; charset=utf-8':'text/html; charset=utf-8',
  'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
- 'Content-Security-Policy':"default-src 'none'; script-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+ 'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
  'X-Frame-Options':'DENY','Permissions-Policy':'camera=(), microphone=(), geolocation=()'
  }});
 }
