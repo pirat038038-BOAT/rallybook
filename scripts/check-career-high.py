@@ -1145,3 +1145,21 @@ assert a118['bySource']['verified ATP online profile']['fields']['heightCm']['co
 assert a118['conflicts']['heightCm']==0
 assert E['supplement_profile_fields'](c118,{},{},{},{},today,atp_physical=review118)[0][au118]['fields']['heightCm']['value']==180
 print('TENNIS_ATP_PROVENANCE_CONFLICT_REGRESSION passed',flush=True)
+
+# V119: explicit profile country labels, including aliases, never event locations.
+country_sample=sample.replace('Age:','Country: Finland Age:')
+country_record=E['parse'](country_sample,p,'men',url,allow_empty=True)
+assert country_record['physical']['country']=='FI'
+assert E['parse'](country_sample.replace('Finland','USA'),p,'men',url)['physical']['country']=='US'
+assert E['parse'](country_sample.replace('Finland','Unknown place'),p,'men',url)['physical'].get('country') is None
+assert E['parse'](country_sample.replace('Finland','Finland Country: Sweden'),p,'men',url)['physical'].get('country') is None
+for label in ('Country: - ',''):
+ fresh=E['parse'](sample.replace('Age:',label+'Age:'),p,'men',url,allow_empty=True)
+ assert E['retain_partial_physical'](fresh,country_record,None,p,'men',url)==1 and fresh['physical']['country']=='FI'
+fresh=E['parse'](country_sample.replace('Finland','Unknown place'),p,'men',url,allow_empty=True)
+assert E['retain_partial_physical'](fresh,country_record,None,p,'men',url)==0 and 'country' not in fresh['physical']
+fresh=E['parse'](country_sample.replace('Finland','Sweden'),p,'men',url,allow_empty=True)
+assert E['retain_partial_physical'](fresh,country_record,None,p,'men',url)==0 and fresh['physical']['country']=='SE'
+supp,stats=E['supplement_profile_fields']({url:(p,'men')},{url:country_record},{},{},{},today)
+assert supp[url]['fields']['country']=={'value':'FI','source':'verified TennisExplorer profile'}
+print('TENNIS_EXPLORER_COUNTRY_RECOVERY_REGRESSION passed',flush=True)
