@@ -359,3 +359,21 @@ assert C['apply'](copy.deepcopy(clean_alias),copy.deepcopy(cache),'volleyball')[
 native={**vbrow,'standings':[None,None]}
 assert C['apply'](copy.deepcopy(native),copy.deepcopy(cache),'volleyball')['standings']==[None,same_stamp]
 print('PASS volleyball malformed alias caches and invalid observation timestamps handled without fabricated ranks')
+
+# Native volleyball standings must bind to the original provider and league;
+# same-provider aliases cannot override a different native team identity.
+valid_native=C['volleyball_native_context_valid']
+ctx=vbrow['sourceContexts'][0]
+assert valid_native(vbrow,ctx,vbtable)
+for patch in ({'teamIds':['102','101']},{'teamIds':['101']},{'teamIds':['101','101']},{'teamIds':['101','-5']},{'provider':'Other'},{'leagueName':'Other League'}):
+ assert not valid_native(vbrow,{**ctx,**patch},vbtable),patch
+for patch in ({'provider':'Other'},{'sport':'basketball'},{'leagueName':'Other League'},{'gender':'men'}):
+ assert not valid_native(vbrow,ctx,{**vbtable,**patch}),patch
+for patch in ({'sourceConflicts':['disputed']},{'kickoffConfirmed':False},{'timeValid':False},{'aId':'-1'},{'bId':'101'}):
+ assert not valid_native({**vbrow,**patch},ctx,vbtable),patch
+clean={**vbrow,'standings':[None,None]}
+coherent={**vbtable,'rows':[full,same_stamp]}
+for patch in ({'aId':'999'},{'aId':'102','bId':'101'},{'sourceConflicts':['disputed']},{'kickoffConfirmed':False}):
+ assert C['apply'](copy.deepcopy({**clean,**patch}),{'tables':{vbkey:copy.deepcopy(coherent)}},'volleyball')['standings']==[None,None],patch
+assert C['apply'](copy.deepcopy(clean),{'tables':{vbkey:copy.deepcopy(coherent)}},'volleyball')['standings']==[full,same_stamp]
+print('PASS volleyball native table scope and alias identity rejection')
