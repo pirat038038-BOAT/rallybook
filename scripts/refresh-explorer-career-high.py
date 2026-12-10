@@ -1279,9 +1279,9 @@ def daily_rank_gaps(candidates,verified,data,folder,day):
     stats={'daysRead':0,'matches':0,'unlinkedSlots':0,'missingRankSlots':0,'profilesWithGaps':0}
     official={}
     for key,r in data.get('players',{}).items():
-        if not isinstance(r,dict) or r.get('provider')!='WTA' or not re.fullmatch(r'women:\\d+',key):continue
+        if not isinstance(r,dict) or r.get('provider')!='WTA' or not re.fullmatch(r'women:\d+',key):continue
         url=url_key(r.get('explorerUrl'));pid=key.split(':')[1]
-        if not url or not re.fullmatch(r'https://www\\.wtatennis\\.com/players/'+pid+r'/[^/?#]+/stats',str(r.get('source',''))):continue
+        if not url or not re.fullmatch(r'https://www\.wtatennis\.com/players/'+pid+r'/[^/?#]+/stats',str(r.get('source',''))):continue
         if url in official:official[url]=None
         else:official[url]=r
     seen=set()
@@ -1296,7 +1296,7 @@ def daily_rank_gaps(candidates,verified,data,folder,day):
             if not isinstance(row[0],str) or not row[0].startswith('te-') or row[0] in seen:continue
             seen.add(row[0]);stats['matches']+=1
             kind=row[10];event=doc['events'].get(row[2],{})
-            gender=row[15] if len(row)>15 else event.get('gender')
+            gender=row[15] if len(row)>15 and row[15] in ('men','women','mixed') else event.get('gender')
             for key in row[3:5]:
                 side=doc['players'].get(key,{})
                 members=side.get('members',[]) if kind=='doubles' else [side]
@@ -1309,12 +1309,13 @@ def daily_rank_gaps(candidates,verified,data,folder,day):
                     if not candidate:stats['unlinkedSlots']+=1;continue
                     p,tour=candidate
                     known=member.get('gender') or gender
-                    if not name_key(member.get('name','')) or name_key(member['name'])!=name_key(p.get('name','')) or (known in ('men','women') and tour and known!=tour) or (member.get('birthDate') and p.get('birthDate') and member['birthDate']!=p['birthDate']):
+                    if not member.get('name') or name_key(member['name'])!=name_key(p.get('name','')) or (known in ('men','women') and tour and known!=tour) or (member.get('birthDate') and p.get('birthDate') and member['birthDate']!=p['birthDate']):
                         stats['unlinkedSlots']+=1;continue
                     if kind in verified.get(u,{}):continue
                     def usable(r,t):
                         if not isinstance(r,dict) or not tour or tour!=t or name_key(r.get('name',''))!=name_key(p.get('name','')) or (p.get('birthDate') and p['birthDate']!=r.get('birthDate')):return False
-                        rec=r.get('records',{}).get(kind,{})
+                        records=r.get('records')
+                        rec=records.get(kind,{}) if isinstance(records,dict) else {}
                         return isinstance(rec,dict) and type(rec.get('rank')) is int and 1<=rec['rank']<=100000
                     w=official.get(u);a=data.get('atpPlayers',{}).get(u)
                     if not p.get('wtaIdentityConflict') and usable(w,'women'):continue
