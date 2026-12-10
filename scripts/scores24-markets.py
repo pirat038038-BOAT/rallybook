@@ -336,6 +336,17 @@ def badminton_market_gap(raw,q,ctx,sport='badminton'):
  if q.get('sameBookmaker') is not True:return 'different_bookmakers'
  return 'named_same_bookmaker_pair'
 
+def football_triplet_binding(row,q):
+ if q.get('verifiedFootballTriplet') is not True or row.get('provider')!='Scores24' or row.get('id')!='scores24-football-'+str(q.get('sourceMatchId')):return False
+ if row.get('status')!='scheduled' or row.get('sourceConflicts') or row.get('supplemental') or row.get('kickoffConfirmed') is False:return False
+ ids=[row.get('aId'),row.get('bId')]
+ if not all(isinstance(v,str) and v.isdecimal() and int(v)>0 for v in ids) or ids[0]==ids[1] or q.get('teamIds')!=ids:return False
+ if q.get('sourceTeamIds') not in (ids,ids[::-1]) or q.get('source')!=row.get('source'):return False
+ ctx=[c for c in row.get('sourceContexts',[]) or [] if isinstance(c,dict) and c.get('provider')=='Scores24' and str(c.get('providerMatchId'))==str(q.get('sourceMatchId'))]
+ if len(ctx)!=1 or any(ctx[0].get(k)!=q.get(k) for k in ('teamIds','sourceTeamIds','source')):return False
+ t=BADMINTON_QUALITY['timestamp'](q.get('checkedAt'));kick=BADMINTON_QUALITY['timestamp'](row.get('start'))
+ return bool(t and kick and t<kick)
+
 def resolve_batch(data,sport,slugs,targets,checked,conflicts=None):
  # Report an attempted response separately from a verified quote. Missing
  # rows are not successes, and conflicting duplicate payloads fail closed.
@@ -356,6 +367,10 @@ def resolve_batch(data,sport,slugs,targets,checked,conflicts=None):
    elif returned[slug]:
     try:
      q=quote(returned[slug][0],sport,ctx,checked)
+     if sport=='football' and q and q.get('verifiedFootballTriplet') is True:
+      if not football_triplet_binding(row,q):
+       q=None
+      else:q['rowBinding']={k:row[k] for k in ('id','provider','aId','bId','start')}
      check['status']='ok' if q else 'no_price'
      if sport=='badminton' and q and row.get('status') in ('scheduled','live') and not BADMINTON_QUALITY['phase_compatible'](row,q):
       q=None;check['status']='stage_mismatch'
