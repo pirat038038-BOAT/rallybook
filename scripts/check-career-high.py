@@ -817,3 +817,29 @@ assert target not in [j[0] for j in E['select_jobs'](level_candidates,level_veri
 assert E['select_jobs'](level_candidates,level_verified,{},{},10**9,gaps=level_gaps,levels={target:{'challenger'}})==baseline
 assert E['select_jobs'](level_candidates,level_verified,{},{},10**9,gaps=level_gaps,levels=level_memberships,limit=4)==E['select_jobs'](level_candidates,level_verified,{},{},10**9,gaps=level_gaps,limit=4)
 print('TENNIS_ITF_UTR_PRIORITY_REGRESSION passed',flush=True)
+
+# V102: explicit country evidence from an identity-bound doubles player index.
+with tempfile.TemporaryDirectory() as temp:
+ folder=pathlib.Path(temp);index=folder/'index.json.gz'
+ du='https://www.tennisexplorer.com/player/doubles-country-test/'
+ dp={'name':'Doubles Country Test','birthDate':'1998-01-02'}
+ dc={du:(dp,'women')}
+ did=hashlib.sha256(du.encode()).hexdigest()[:20]
+ dr={'id':did,'url':du,'name':dp['name'],'gender':'women','birthDate':dp['birthDate'],'countryCode':'TH'}
+ gzwrite(index,{'players':{did:dr}})
+ evidence=E['doubles_country_evidence'](dc,index,today)
+ assert evidence[du]['country']['value']=='TH'
+ supplement,stats=E['supplement_profile_fields'](dc,{},{},{},{},today,doubles=evidence)
+ assert supplement[du]['fields']['country']['source']=='retained doubles player index'
+ assert stats['bySource']['retained doubles player index']['fields']['country']['selected']==1
+ assert 'country' not in E['missing_profile_fields'](dc,supplement,{},{},today)[du]
+ conflict={du:{'country':{'value':'FI','source':'matched Wikidata CC0'}}}
+ supplement,stats=E['supplement_profile_fields'](dc,{},{},{},{},today,wikidata=conflict,doubles=evidence)
+ assert not supplement and stats['conflicts']['country']==1
+ for bad in ({**dr,'id':'wrong'},{**dr,'name':'Other Person'},{**dr,'birthDate':'1999-01-02'},{**dr,'gender':'men'},{**dr,'countryCode':'Thailand'},{**dr,'countryCode':None,'country':'Thailand'}):
+  gzwrite(index,{'players':{did:bad}})
+  assert not E['doubles_country_evidence'](dc,index,today)
+ assert not E['doubles_country_evidence'](dc,folder/'missing.gz',today)
+actual_doubles_country=E['doubles_country_evidence'](real_recovered,root/'doubles-data/index.json.gz',today)
+actual_with_doubles,doubles_stats=E['supplement_profile_fields'](real_recovered,actual.get('explorerIdentities',{}),actual.get('explorerPlayers',{}),legacy_profiles,profile_catalog,today,doubles=actual_doubles_country)
+print('TENNIS_DOUBLES_COUNTRY_AUDIT '+json.dumps({'eligibleProfiles':len(actual_doubles_country),'source':doubles_stats['bySource'].get('retained doubles player index',{})},sort_keys=True),flush=True)

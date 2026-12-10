@@ -259,7 +259,28 @@ def wikidata_measurements(candidates,state):
         if values:output[url]=values
     return output
 
-def supplement_profile_fields(candidates,identities,records,legacy,catalog,today,wta=None,wikidata=None):
+def doubles_country_evidence(candidates,index_path,today):
+    """Use explicit country codes from the local doubles index, never event hosts."""
+    import hashlib
+    try:index=json.loads(gzip.decompress(index_path.read_bytes()))
+    except (OSError,EOFError,ValueError):return {}
+    if not isinstance(index,dict) or not isinstance(index.get('players'),dict):return {}
+    result={}
+    for url,(p,tour) in candidates.items():
+        pid=hashlib.sha256(url.encode()).hexdigest()[:20]
+        r=index['players'].get(pid)
+        if not isinstance(r,dict) or r.get('url')!=url or r.get('id')!=pid:continue
+        if tour not in ('men','women') or r.get('gender')!=tour:continue
+        if not name_key(p.get('name','')) or name_key(r.get('name',''))!=name_key(p['name']):continue
+        # Require matching full DOB; an unconfirmed historical URL is insufficient.
+        dob=p.get('birthDate')
+        if not valid_date(dob,today) or dob!=r.get('birthDate'):continue
+        code=r.get('countryCode')
+        if not isinstance(code,str) or not re.fullmatch(r'[A-Z]{2}',code):continue
+        result[url]={'country':{'value':code,'source':'retained doubles player index'}}
+    return result
+
+def supplement_profile_fields(candidates,identities,records,legacy,catalog,today,wta=None,wikidata=None,doubles=None):
     """Fill only missing fields from retained, URL-bound sources with explicit provenance."""
     fields=('birthDate','heightCm','weightKg','hand','country')
     counts={k:0 for k in fields}; conflicts={k:0 for k in fields}; result={}
@@ -268,6 +289,7 @@ def supplement_profile_fields(candidates,identities,records,legacy,catalog,today
         return source_stats.setdefault(source,{'observedProfiles':0,'selectedProfiles':0,'fields':{k:{'observed':0,'selected':0,'conflicted':0,'alreadyPresent':0,'corroborated':0} for k in fields}})
     wta=wta or {}
     wikidata=wikidata or {}
+    doubles=doubles or {}
     def valid(k,v):
         if k=='birthDate':return valid_date(v,today) and v>='1900-01-01'
         if k=='heightCm':return type(v) in (int,float) and 100<=v<=250
@@ -294,7 +316,7 @@ def supplement_profile_fields(candidates,identities,records,legacy,catalog,today
                 for k in ('heightCm','weightKg','hand'):
                     v=physical.get(k)
                     if valid(k,v):choices[k].append((v,'retained URL-bound physical profile'))
-        for collection in (wta,wikidata):
+        for collection in (wta,wikidata,doubles):
             for k,evidence in collection.get(url,{}).items():
                 if k in ('heightCm','weightKg','hand','country') and isinstance(evidence,dict) and valid(k,evidence.get('value')):choices[k].append((evidence['value'],evidence['source']))
         entry={};observed_sources=set();selected_sources=set()
@@ -822,7 +844,7 @@ def missing_profile_fields(candidates,supplements,identities,records,today):
         for k in ('birthDate','country','heightCm','weightKg','hand'):
             if valid(k,p.get(k)):continue
             evidence=supplied.get(k,{})
-            if isinstance(evidence,dict) and evidence.get('source') in ('verified TennisExplorer profile','retained profile catalog','retained URL-bound physical profile','verified WTA profile','retained WTA ranking feed','matched Wikidata CC0') and valid(k,evidence.get('value')):continue
+            if isinstance(evidence,dict) and evidence.get('source') in ('verified TennisExplorer profile','retained profile catalog','retained URL-bound physical profile','verified WTA profile','retained WTA ranking feed','matched Wikidata CC0','retained doubles player index') and valid(k,evidence.get('value')):continue
             if any(valid(k,r.get(k) if k=='birthDate' else (r.get('physical') or {}).get(k)) for r in verified):continue
             missing.append(k)
         result[url]=missing
@@ -984,7 +1006,7 @@ def main():
     pending=atp_pending_urls(candidates,verified,ROOT/'data/atp-career-high-evidence.json',dt.datetime.now(dt.timezone.utc).date())
     legacy,catalog=local_profile_sources()
     wta_physical,wta_stats=wta_physical_evidence(candidates,data.get('players',{}),ROOT/'data/wta-ranking-feeds',dt.datetime.now(dt.timezone.utc).date())
-    prior_supplements,_=supplement_profile_fields(candidates,identities,records,legacy,catalog,dt.datetime.now(dt.timezone.utc).date(),wta_physical,wikidata_measurements(candidates,data.get('wikidataPhysical',{})))
+    prior_supplements,_=supplement_profile_fields(candidates,identities,records,legacy,catalog,dt.datetime.now(dt.timezone.utc).date(),wta_physical,wikidata_measurements(candidates,data.get('wikidataPhysical',{})),doubles_country_evidence(candidates,D/'doubles-data/index.json.gz',dt.datetime.now(dt.timezone.utc).date()))
     gaps=missing_profile_fields(candidates,prior_supplements,identities,records,dt.datetime.now(dt.timezone.utc).date())
     queue_candidates=candidates
     queue_today=dt.datetime.now(dt.timezone.utc).date()
@@ -1040,7 +1062,7 @@ def main():
     data['competitionCategoryCoverage']=category_stats
     wta_physical,wta_stats=wta_physical_evidence(candidates,data.get('players',{}),ROOT/'data/wta-ranking-feeds',dt.datetime.now(dt.timezone.utc).date())
     data['wtaPhysicalEvidenceCoverage']=wta_stats
-    supplements,profile_stats=supplement_profile_fields(candidates,identities,records,legacy,catalog,dt.datetime.now(dt.timezone.utc).date(),wta_physical,wikidata_measurements(candidates,data.get('wikidataPhysical',{})))
+    supplements,profile_stats=supplement_profile_fields(candidates,identities,records,legacy,catalog,dt.datetime.now(dt.timezone.utc).date(),wta_physical,wikidata_measurements(candidates,data.get('wikidataPhysical',{})),doubles_country_evidence(candidates,D/'doubles-data/index.json.gz',dt.datetime.now(dt.timezone.utc).date()))
     data['profileFieldSupplement']=supplements
     data['profileFieldCoverage']=profile_stats
     today=dt.datetime.now(dt.timezone.utc).date()
