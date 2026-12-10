@@ -168,6 +168,16 @@ weighted=P['recovery_weights'](graded)
 assert weighted=={'one':8,'two':6}
 assert M['choose_target'](weighted_links,'basketball',{},d,gap_weights=weighted)[0]==('8','2026')
 assert M['choose_target'](weighted_links,'basketball',{'date':d,'keys':['8|2026']},d,gap_weights=weighted)[0]==('9','2026')
+# Equal weighted basketball scopes select earliest remaining scope first.
+timed={sid:(src,{**row,'start':d+('T15:00:00+07:00' if sid=='1' else 'T11:00:00+07:00')}) for sid,(src,row) in weighted_links.items()}
+select=M['choose_target']
+assert select(timed,'basketball',{},d,gap_weights={'one':8,'two':8})[0]==('9','2026')
+assert select(timed,'basketball',{},d,gap_weights={'one':9,'two':8})[0]==('8','2026')
+assert select(timed,'basketball',{'date':d,'keys':['9|2026']},d,gap_weights={'one':8,'two':8})[0]==('8','2026')
+for invalid in ('invalid',d+'T09:00:00',None):
+ bad={**timed,'2':(timed['2'][0],{**timed['2'][1],'start':invalid})}
+ assert select(bad,'basketball',{},d,gap_weights={'one':8,'two':8})[0]==('8','2026')
+print('PASS basketball equal-weight earliest kickoff tie-break, existing priority and cursor preserved')
 assert P['recovery_weights']({'one':dict.fromkeys(P['EXPECTED'],0)})=={'one':0}
 assert P['recovery_weights']({'one':{'moneyline':1,'handicap':0,'totals':0,'oddEven':0}})=={'one':4}
 assert P['summarize'](graded)['moneyline']=={'missing':1,'stale':0,'fresh':1}
