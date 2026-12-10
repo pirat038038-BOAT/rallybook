@@ -209,8 +209,51 @@ def recover_calendar_dates(events,calendar):
   report['recoveredEvents']+=int(changed)
  return report
 
+def observed_event_activity(events,shards,today):
+ """Aggregate actual played-match dates from daily-linked references only.
+ Never reinterpret observed activity as official tournament start/end."""
+ from collections import defaultdict
+ event_keys={ident(u):u for u,e in events.items() if isinstance(e,dict) and canon(e.get('url'))==u and re.fullmatch(r'https://www\.tennisexplorer\.com/[^/]+/\d{4}/(?:atp-men|wta-women)/',u)}
+ seen=defaultdict(dict);conflicts=set()
+ for rows in shards:
+  if not isinstance(rows,dict):continue
+  for pid,groups in rows.items():
+   if not isinstance(groups,dict):continue
+   for key,refs in groups.items():
+    if not isinstance(key,str) or not isinstance(refs,list):continue
+    event_id=key.split(':',1)[0]
+    if event_id not in event_keys:continue
+    for ref in refs:
+     # Rich native references may use event dates rather than match dates.
+     if not isinstance(ref,list) or len(ref)!=2:continue
+     mid,day=ref
+     if not isinstance(mid,str) or not isinstance(day,str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}',day):continue
+     try:d=datetime.date.fromisoformat(day)
+     except ValueError:continue
+     if d>today:continue
+     # A daily reference alone is not proof of play; checked below using source matches.
+     prior=seen[event_id].get(mid)
+     if prior is not None and prior!=day:conflicts.add((event_id,mid))
+     seen[event_id][mid]=day
+ return event_keys,seen,conflicts
+
+def attach_observed_event_dates(events,detail_shards,played_matches,today):
+ """Count verified played daily references, deduplicated by match ID."""
+ event_keys,seen,conflicts=observed_event_activity(events,detail_shards,today)
+ report={'eligibleEvents':len(event_keys),'eventsWithActivity':0,'uniqueMatchReferences':0,'conflictingReferences':len(conflicts),'scope':'observed completed/retired daily-linked match dates; not official event dates'}
+ for eid,refs in seen.items():
+  u=event_keys[eid]
+  days=[day for mid,day in refs.items() if (eid,mid) not in conflicts and played_matches.get(mid)==(u,day)]
+  if not days:continue
+  events[u]['observedFirstMatchDate']=min(days)
+  events[u]['observedLastMatchDate']=max(days)
+  events[u]['observedPlayedMatches']=len(days)
+  report['eventsWithActivity']+=1
+  report['uniqueMatchReferences']+=len(days)
+ return report
+
 def build():
- people={};events={};seen_records={};groups=collections.defaultdict(dict);match_events={};match_days={};match_people={};cross=collections.defaultdict(list);cal=json.loads((D/'daily/tournaments.json').read_text())
+ people={};events={};seen_records={};groups=collections.defaultdict(dict);match_events={};match_days={};match_people={};cross=collections.defaultdict(list);played_matches={};cal=json.loads((D/'daily/tournaments.json').read_text())
  for e in cal['events']:
   u=canon(e['url'])
   if e.get('origin')=='entry_snapshot' or e.get('status')=='entry_list':continue
@@ -244,6 +287,7 @@ def build():
   doc=json.loads(gzip.decompress(file.read_bytes()));day=doc['date']
   for row in doc['matches']:
    e=doc['events'][row[2]];discipline=row[10];gender=row[15] if len(row)>15 else e.get('gender');source='https://www.tennisexplorer.com/match-detail/?id='+row[0].removeprefix('te-');match_events[row[0]]=e['url'];match_days[row[0]]=day;match_people[row[0]]={ident(m['url']) for k in row[3:5] for m in doc['players'][k].get('members',[doc['players'][k]]) if m.get('url')}
+   if row[5] in ('completed','retired') and row[6] in (1,2) and row[7]:played_matches[row[0]]=(canon(e['url']),day)
    for side,pkey in enumerate(row[3:5]):
     p=doc['players'][pkey];members=p.get('members',[]) if discipline=='doubles' else [p]
     for member in members:
@@ -307,8 +351,9 @@ def build():
  country_suffix_recovery=recover_country_from_host_suffix(events,codes if isinstance(codes,dict) else {})
  calendar_recovery=recover_calendar_dates(events,cal['events'])
  retention=retain_event_metadata(events,previous)
- metadata={ident(u):{k:v for k,v in e.items() if k in ['title','url','country','host','hostName','level','prize','currency','surface','venue','startDate','endDate','dateBasis','endDateBasis','metadataSource','scope','retainedMetadataFields','recoveredMetadataFields']} for u,e in events.items()}
+ observed_activity=attach_observed_event_dates(events,detailshards.values(),played_matches,datetime.datetime.now(datetime.timezone.utc).date())
+ metadata={ident(u):{k:v for k,v in e.items() if k in ['title','url','country','host','hostName','level','prize','currency','surface','venue','startDate','endDate','dateBasis','endDateBasis','metadataSource','scope','retainedMetadataFields','recoveredMetadataFields','observedFirstMatchDate','observedLastMatchDate','observedPlayedMatches']} for u,e in events.items()}
  for p in people.values():p['years']=sorted(p['years'],reverse=True)
- save(OUT/'index.json.gz',{'builtAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),'sourceUpdatedAt':json.loads((D/'daily/index.json').read_text()).get('updatedAt'),'players':people,'events':metadata,'eventMetadataCoverage':event_metadata_coverage(events),'eventMetadataRetention':retention,'eventCountryRecovery':country_recovery,'eventCountryNormalization':country_normalization,'eventCountrySuffixRecovery':country_suffix_recovery,'eventCalendarRecovery':calendar_recovery,'years':sorted({year for _,year in groups},reverse=True),'participations':n,'coverage':{y:[min(g['first'] for (pid,year),v in groups.items() if year==y for g in v.values()),max(g['last'] for (pid,year),v in groups.items() if year==y for g in v.values())] for y in {year for _,year in groups}}})
+ save(OUT/'index.json.gz',{'builtAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),'sourceUpdatedAt':json.loads((D/'daily/index.json').read_text()).get('updatedAt'),'players':people,'events':metadata,'eventMetadataCoverage':event_metadata_coverage(events),'eventMetadataRetention':retention,'eventCountryRecovery':country_recovery,'eventCountryNormalization':country_normalization,'eventCountrySuffixRecovery':country_suffix_recovery,'eventCalendarRecovery':calendar_recovery,'eventObservedActivity':observed_activity,'years':sorted({year for _,year in groups},reverse=True),'participations':n,'coverage':{y:[min(g['first'] for (pid,year),v in groups.items() if year==y for g in v.values()),max(g['last'] for (pid,year),v in groups.items() if year==y for g in v.values())] for y in {year for _,year in groups}}})
  print(json.dumps({'players':len(people),'participations':n,'shards':len(shards)}),flush=True)
 if __name__=='__main__':build()
