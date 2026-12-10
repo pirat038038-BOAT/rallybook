@@ -1238,6 +1238,28 @@ def level_physical_gaps(candidates,gaps,levels):
         report[group]={'profiles':len(members),'missingPhysicalFields':missing,'physicalCoveragePct':round(100*(cells-missing)/cells,2) if cells else None}
     return report
 
+def level_queue_coverage(candidates,gaps,levels,jobs):
+    """All five biography fields, per explicit event level; unknown gaps are not assumed complete."""
+    fields=('birthDate','heightCm','weightKg','hand','country')
+    groups={k:{'profiles':0,'measuredProfiles':0,'selected':0,'missing':dict.fromkeys(fields,0)} for k in (*LEVEL_GROUPS,*DETAIL_GROUPS) if k!='noConfirmedLevel'}
+    selected={u for u,_,_ in jobs}
+    for u in candidates:
+        for k in levels.get(u,()):
+            if k not in groups:continue
+            row=groups[k];row['profiles']+=1
+            row['selected']+=int(u in selected)
+            if u not in gaps:continue
+            row['measuredProfiles']+=1
+            for field in set(gaps[u])&set(fields):row['missing'][field]+=1
+    report={}
+    for k,row in groups.items():
+        if not row['profiles']:continue
+        n=row['measuredProfiles'];missing=sum(row['missing'].values())
+        row['coveragePct']={field:round(100*(n-row['missing'][field])/n,2) if n else None for field in fields}
+        row['allFieldCoveragePct']=round(100*(5*n-missing)/(5*n),2) if n else None
+        report[k]=row
+    return report
+
 def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,gaps=None,levels=None):
     """Prefer first attempts, then retry due gaps; balance new male/female/archive queues."""
     groups={}
@@ -1350,6 +1372,7 @@ def main():
     data['profileRecoveryQueue']=recovery_queue_report([] if paused else jobs,gaps,verified,attempts)
     data['profileRecoveryQueue']['selectedByObservedLevel']={k:sum(k in queue_levels.get(u,set()) for u,_,_ in ([] if paused else jobs)) for k in ('itfWomen','itfMen','utr')}
     data['profileRecoveryQueue']['physicalGapByObservedLevel']=level_physical_gaps(candidates,gaps,queue_levels) if queue_level_audit['indexAvailable'] and queue_level_audit['shardsRead'] else {}
+    data['profileRecoveryQueue']['biographyGapByObservedLevel']=level_queue_coverage(candidates,gaps,queue_levels,[] if paused else jobs) if queue_level_audit['indexAvailable'] and queue_level_audit['shardsRead'] else {}
     data['profileRecoveryQueue']['levelScope']='explicit retained completed-event levels; overlapping groups; selected jobs, not completed requests'
     data['profileRecoveryQueue']['sourcePaused']=paused
     data['profileRecoveryQueue']['plannedAt']=dt.datetime.now(dt.timezone.utc).isoformat()
