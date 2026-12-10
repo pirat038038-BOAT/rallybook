@@ -358,7 +358,7 @@ def recover_cev_dec10_cl(doc,now):
 # CEV men's Cup 16th finals, official Dec 9 local schedule and match centre.
 # Do not bind Spor Toto to SK Ankara until that alias is independently verified.
 CEV_DEC10_CUP_SOURCE='https://cev.eu/match-centres/2027-european-cups/cev-volleyball-cup-2027-men/'
-CEV_DEC10_CUP_ROUND_SOURCE='https://www-old.cev.eu/Competition-Area/competition.aspx?ID=1949&PID=3547'
+CEV_DEC10_CUP_ROUND_SOURCE='https://www-old.cev.eu/Competition-Area/CompetitionView.aspx?CID=13350&ID=1949&PID=3546&type=LegList'
 CEV_DEC10_CUP={
  '6afddef4cdd963bcfc2aa490':('TV Amriswil','Lvi Praha','18:00','33','volley-amriswil-v-vk-lvi-praha'),
  '6b0f7bcacdd963bcfc47fe53':('Menen','Manacor','19:30','07','decospan-vt-menen-v-conectabalear-cv-manacor'),
@@ -367,6 +367,17 @@ CEV_DEC10_CUP={
  '6b0f7bcacdd963bcfc47fe5e':('AONS Milon','Stade Poitevin Poitiers','17:30','09','aons-milon-athens-v-alterna-spvb-poitiers'),
  '6b0f7bcacdd963bcfc47fe5a':('Sporting CP','VfB Friedrichshafen','19:30','23','sporting-cp-lisboa-v-vfb-friedrichshafen'),
  '6b0f7bcacdd963bcfc47fe5f':('Modena','Halkbank Ankara','19:00','37','modena-volley-v-halkbank-ankara'),
+}
+
+# Exact retained native team IDs and provider URL slugs; official venue time.
+CEV_DEC10_CUP_BINDINGS={
+    '6afddef4cdd963bcfc2aa490':('5ab2842e494765f3ca3576c8','5ab3db52494765f3ca44dd57','tv-amriswil-lvi-praha','Europe/Zurich','19:00'),
+    '6b0f7bcacdd963bcfc47fe53':('5ab2b74a494765f3ca38cb3f','5b55dc0ab3cf6d8f7f984c22','menen-manacor','Europe/Brussels','20:30'),
+    '6b0f7bcacdd963bcfc47fe5d':('5ab2ad5f494765f3ca3832c8','5ab1287d494765f3ca246120','draisma-dynamo-apeldoorn-neftohimic-2010-burgas','Europe/Amsterdam','19:30'),
+    '6b0f7bcacdd963bcfc47fe5c':('69091c966d807ed026d2204f','5ab95894494765f3ca849945','ugd-stip-gas-sales-piacenza','Europe/Skopje','19:00'),
+    '6b0f7bcacdd963bcfc47fe5e':('5abfe673494765f3ca3d5363','5ab2acf4494765f3ca382c14','aons-milon-stade-poitevin-poitiers','Europe/Athens','19:30'),
+    '6b0f7bcacdd963bcfc47fe5a':('5ace14e8494765f3ca209771','5ab12771494765f3ca242617','sporting-cp-vfb-friedrichshafen','Europe/Lisbon','19:30'),
+    '6b0f7bcacdd963bcfc47fe5f':('5ab7ef39494765f3ca755643','5ab12771494765f3ca242621','modena-halkbank-ankara','Europe/Rome','20:00'),
 }
 
 def recover_cev_dec10_cup(doc,now):
@@ -383,16 +394,18 @@ def recover_cev_dec10_cup(doc,now):
         a,b,clock,code,slug=binding
         if (r.get('a'),r.get('b'),r.get('provider'),r.get('competition'),r.get('country'),r.get('date'),r.get('discipline'))!=(a,b,'Betapilive','CEV Cup','Europe',day,'teams'):continue
         if not all(isinstance(r.get(k),str) and re.fullmatch(r'[0-9a-f]{24}',r[k]) for k in ('aId','bId')) or r['aId']==r['bId']:continue
-        source=r.get('source')
-        if not isinstance(source,str) or not source.startswith('https://stats.betapilive.com/volleyball/match/') or not source.endswith('/'+native):continue
+        aid,bid,provider_slug,zone,local_clock=CEV_DEC10_CUP_BINDINGS[native]
+        if (r['aId'],r['bId'],r.get('source'))!=(aid,bid,'https://stats.betapilive.com/volleyball/match/'+provider_slug+'-'+native):continue
         official=timestamp('2026-12-09T'+clock+':00Z')
+        venue_start=dt.datetime.fromisoformat('2026-12-09T'+local_clock+':00').replace(tzinfo=ZoneInfo(zone))
+        if official!=venue_start:continue
         observed=timestamp(r.get('checkedAt'))
         if timestamp(r.get('start'))!=official or not observed or observed>now:continue
         values={'gender':'men','round':'16th Finals'}
         evidence=r.get('fieldEvidence')
         if evidence is not None and not isinstance(evidence,dict):continue
         if any(not missing(r.get(k)) and r[k]!=v for k,v in values.items()) or any(missing(r.get(k)) and k in (evidence or {}) for k in values):continue
-        proof={'provider':'CEV','source':CEV_DEC10_CUP_SOURCE+'ccm-'+code+'-'+slug+'/','roundSource':CEV_DEC10_CUP_ROUND_SOURCE,'officialMatchCode':'CCM '+code,'officialStart':official.isoformat(),'season':'2027','verifiedDate':day,'identityBasis':'exact_reviewed_cev_dec10_cup_provider_fixture'}
+        proof={'provider':'CEV','source':CEV_DEC10_CUP_SOURCE+'ccm-'+code+'-'+slug+'/','roundSource':CEV_DEC10_CUP_ROUND_SOURCE,'officialMatchCode':'CCM '+code,'officialStart':official.isoformat(),'venueTimeZone':zone,'venueLocalStart':venue_start.isoformat(),'season':'2027','verifiedDate':day,'identityBasis':'exact_reviewed_cev_dec10_cup_provider_fixture'}
         for k,v in values.items():
             if missing(r.get(k)):
                 r[k]=v;counts[k]+=1
