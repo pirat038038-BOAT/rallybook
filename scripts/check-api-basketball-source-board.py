@@ -23,6 +23,24 @@ class SourceBoard(unittest.TestCase):
     result=F['previous_ranks'](fixture,changed)
     self.assertIsNone(result[0]);self.assertEqual(result[1]['rank'],4)
   self.assertEqual(prior,before)
+ def test_basketball_previous_cache_retention(self):
+  import ast
+  p=ROOT/'scripts/previous-league-tables.py'
+  tree=ast.parse(p.read_text());node=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='basketball_previous_cache_decision')
+  ns={'dt':dt};exec(compile(ast.Module(body=[node],type_ignores=[]),str(p),'exec'),ns)
+  decide=ns['basketball_previous_cache_decision'];key='Scores24|basketball|example'
+  now=dt.datetime.fromisoformat('2026-12-10T00:00:00Z')
+  old={'source':'https://scores24.live/en/basketball/example?season=2025-26','season':'2025-26','currentSeason':'2026-27','fixtureYears':['2026','2027'],'checkedAt':'2026-12-01T00:00:00Z','teams':{'1':[[2,'East'],[2,'East']],'2':[[3,'West']]}}
+  fresh={**copy.deepcopy(old),'checkedAt':now.isoformat()};before=copy.deepcopy(old)
+  for teams in ({'1':[[2,'East']]},{'1':[[2,'East']],'2':[[3,'West'],[4,'West']]},{'1':[[2,'East']],'2':[[3,'Other']]}):
+   self.assertEqual(decide(key,old,{**fresh,'teams':teams},now),'partial_retained')
+  self.assertEqual(decide(key,old,{**fresh,'teams':{'1':[[4,'East']],'2':[[3,'West']],'3':[[1,'East']]}},now),'replace')
+  self.assertEqual(decide(key,old,{**fresh,'checkedAt':'2026-11-30T00:00:00Z'},now),'newer_cache_retained')
+  self.assertEqual(decide(key,old,{**fresh,'checkedAt':'2026-12-11T00:00:00Z'},now),'invalid_response')
+  rollover={**fresh,'source':'https://scores24.live/en/basketball/example?season=2026-27','season':'2026-27','currentSeason':'2027-28','fixtureYears':['2027','2028'],'teams':{'3':[[1,'East']]}}
+  self.assertEqual(decide(key,old,rollover,now),'replace')
+  self.assertEqual(decide('Scores24|football|example',old,{**fresh,'teams':{'1':[[2,'East']]}},now),'replace')
+  self.assertEqual(old,before)
  def test_canonical_standing_preview(self):
   S=runpy.run_path(str(ROOT/'scripts/api-basketball-standings.py'))
   with tempfile.TemporaryDirectory() as tmp:
