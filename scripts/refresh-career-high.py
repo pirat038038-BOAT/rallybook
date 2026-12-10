@@ -23,7 +23,35 @@ def parse(body,pid):
   if date and date>datetime.date.today().isoformat():date=None
   out[kind]={'rank':rank,'date':date,'dateBasis':'official career high date' if date else 'not provided'}
  if not out:raise ValueError('No explicit career high')
- return {'name':person['name'],'birthDate':person.get('birthDate'),'source':person['url']+'/stats','provider':'WTA','records':out,'physical':physical_fields(person)}
+ physical=physical_fields(person)
+ absent=[k for k,raw in (('heightCm','height'),('weightKg','weight')) if all(person.get(x) is None or (isinstance(person.get(x),str) and person[x].strip() in ('','-')) for x in (k,raw))]
+ return {'name':person['name'],'birthDate':person.get('birthDate'),'source':person['url']+'/stats','provider':'WTA','records':out,'physical':physical,'_absentPhysical':absent}
+
+def retain_physical(record,previous,player):
+ """Retain only omitted/blank measurements from the same independently verified WTA identity."""
+ absent=record.pop('_absentPhysical',[])
+ if not isinstance(previous,dict):return 0
+ pid=str(player.get('id',''))
+ if not pid.isdigit():return 0
+ birth=player.get('birthDate');url=player.get('explorerUrl')
+ if not isinstance(birth,str) or not isinstance(url,str) or not re.fullmatch(r'https://www\.tennisexplorer\.com/player/[^/?#]+/',url):return 0
+ try:
+  if datetime.date.fromisoformat(birth).isoformat()!=birth:return 0
+ except ValueError:return 0
+ name=name_key(player.get('name',''))
+ if not name:return 0
+ for r in (record,previous):
+  if r.get('provider')!='WTA' or r.get('birthDate')!=birth or r.get('explorerUrl')!=url or name_key(r.get('name',''))!=name:return 0
+  if not isinstance(r.get('source'),str) or not re.fullmatch(r'https://www\.wtatennis\.com/players/'+re.escape(pid)+r'/[^/?#]+/stats',r['source']):return 0
+ physical=record.get('physical');prior=previous.get('physical')
+ if not isinstance(physical,dict) or not isinstance(prior,dict):return 0
+ count=0
+ for k in absent:
+  if k in physical or k not in ('heightCm','weightKg'):continue
+  v=prior.get(k)
+  if type(v) in (int,float) and (100<=v<=250 if k=='heightCm' else 25<=v<=200):
+   physical[k]=v;count+=1
+ return count
 def main():
  old=json.loads(OUT.read_text()) if OUT.exists() else {'players':{},'attempts':{}}
  if old.get('retryAfter',0)>time.time():print('WTA Retry-After active; retaining verified career highs');return
@@ -34,7 +62,7 @@ def main():
   rid=d.get('ranking',{}).get('officialId')
   if d.get('gender')=='women' and rid and not any(p['id']==rid for p in ps):ps.append({'id':rid,'name':d['name'],'explorerUrl':d['url'],'birthDate':d.get('birthDate'),'rank':d.get('ranking',{}).get('rank',9999)})
  ps=[p for p in ps if not old.get('players',{}).get('women:'+str(p['id']),{}).get('checkedAt','').startswith(now[:10])]
- ps.sort(key=lambda p:(0 if p['id'] in [319280,330375] else 1,old.get('attempts',{}).get(str(p['id']),''),p.get('rank') or 99999));jobs=ps[:24];success=0;errors=[]
+ ps.sort(key=lambda p:(0 if p['id'] in [319280,330375] else 1,old.get('attempts',{}).get(str(p['id']),''),p.get('rank') or 99999));jobs=ps[:24];success=0;errors=[];retained_physical=0
  def fetch(p):
   if stopped.is_set() or time.monotonic()-start>90:return p,None,'deferred budget'
   url='https://www.wtatennis.com/players/'+str(p['id'])+'/name/stats'
@@ -51,8 +79,11 @@ def main():
   for p,r,e in pool.map(fetch,jobs):
    if e=='deferred budget':continue
    old.setdefault('attempts',{})[str(p['id'])]=now
-   if r:old['players']['women:'+str(p['id'])]=r;success+=1
+   if r:
+    key='women:'+str(p['id'])
+    retained_physical+=retain_physical(r,old['players'].get(key),p)
+    old['players'][key]=r;success+=1
    else:errors.append({'id':p['id'],'error':e})
- old.update(attemptedAt=now,errors=errors);OUT.write_text(json.dumps(old,ensure_ascii=False,separators=(',',':')))
+ old.update(attemptedAt=now,errors=errors,wtaPhysicalRetention={'checkedAt':now,'fieldsCarriedForward':retained_physical,'scope':'same WTA ID, name, full birth date and Explorer URL; omitted or explicitly blank fields only'});OUT.write_text(json.dumps(old,ensure_ascii=False,separators=(',',':')))
  print(json.dumps({'success':success,'retained':len(old['players']),'errors':len(errors)}),flush=True)
 if __name__=='__main__':main()
