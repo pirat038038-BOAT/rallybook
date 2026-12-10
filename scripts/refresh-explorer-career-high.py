@@ -179,7 +179,7 @@ def wta_physical_evidence(candidates,official,folder,today):
     ids={};ambiguous=set();output={};conflicts=set()
     stats={'publications':0,'matchedProfiles':0,'profilesWithMeasurements':0,'fields':{'heightCm':0,'weightKg':0},'conflicts':0}
     for url,(p,tour) in candidates.items():
-        if tour!='women' or not p.get('birthDate') or not valid_date(p['birthDate'],today) or not str(p.get('id','')).isdigit():continue
+        if tour!='women' or p.get('wtaIdentityConflict') or not p.get('birthDate') or not valid_date(p['birthDate'],today) or not str(p.get('id','')).isdigit():continue
         pid=str(p['id'])
         if pid in ids:ambiguous.add(pid)
         ids[pid]=(url,p)
@@ -229,7 +229,7 @@ def wikidata_measurements(candidates,state):
         p,t=candidates[url]
         qid=r.get('qid');pid=r.get('providerId')
         if t not in ('men','women') or r.get('tour')!=t or not isinstance(qid,str) or not re.fullmatch(r'Q[1-9]\d*',qid):continue
-        if t=='women' and (not str(p.get('id','')).isdigit() or pid!=str(p['id'])):continue
+        if t=='women' and (p.get('wtaIdentityConflict') or not str(p.get('id','')).isdigit() or pid!=str(p['id'])):continue
         if t=='men' and (not isinstance(pid,str) or not re.fullmatch(r'[A-Za-z0-9]{4,8}',pid)):continue
         if t=='men' and (p.get('atpIdentityConflict') or (p.get('atpId') and pid.upper()!=str(p['atpId']).upper())):continue
         by_qid.setdefault(qid,set()).add(url)
@@ -242,7 +242,7 @@ def wikidata_measurements(candidates,state):
         if not isinstance(qid,str) or not re.fullmatch(r'Q[1-9]\d*',qid) or len(by_qid.get(qid,()))!=1:continue
         if t not in ('men','women') or r.get('source')!=url or r.get('tour')!=t or r.get('license')!='CC0' or not p.get('birthDate') or p['birthDate']!=r.get('birthDate') or not name_key(p.get('name','')) or name_key(p['name'])!=name_key(r.get('name','')):continue
         pid=r.get('providerId')
-        if t=='women' and (not str(p.get('id','')).isdigit() or pid!=str(p['id'])):continue
+        if t=='women' and (p.get('wtaIdentityConflict') or not str(p.get('id','')).isdigit() or pid!=str(p['id'])):continue
         if t=='men' and (not isinstance(pid,str) or not re.fullmatch(r'[A-Za-z0-9]{4,8}',pid)):continue
         if t=='men' and (p.get('atpIdentityConflict') or (p.get('atpId') and pid.upper()!=str(p['atpId']).upper())):continue
         if len(by_provider.get((t,pid.upper()),()))!=1:continue
@@ -732,10 +732,17 @@ def recover_wta_archive_ids(candidates,folder,today):
             observations.setdefault(url,set()).add(pid);owners.setdefault(pid,set()).add(url)
     result=dict(candidates)
     stats['eligibleProfiles']=len(observations)
+    disputed=set().union(*(v for v in owners.values() if len(v)>1))
     for url,ids in observations.items():
         p,tour=candidates[url]
-        if len(ids)!=1 or any(len(owners[pid])!=1 for pid in ids) or (p.get('id') and str(p['id']) not in ids):
-            stats['ambiguousProfiles']+=1;continue
+        if len(ids)!=1 or (p.get('id') and str(p['id']) not in ids):disputed.add(url)
+    for url in disputed:
+        p,tour=candidates[url]
+        result[url]=({**p,'wtaIdentityConflict':True},tour)
+    stats['ambiguousProfiles']=len(disputed)
+    for url,ids in observations.items():
+        p,tour=candidates[url]
+        if url in disputed:continue
         if not p.get('id'):
             result[url]=({**p,'id':int(next(iter(ids)))},tour);stats['addedIds']+=1
     return result,stats
@@ -840,7 +847,7 @@ def add_wta_doubles_archive(candidates,archive,folder,today):
         for url,r in pub['players'].items():
             if url not in candidates or url_key(url)!=url or not isinstance(r,dict):continue
             p,tour=candidates[url]
-            if tour!='women' or not name_key(p.get('name','')) or name_key(p['name'])!=name_key(r.get('name','')):continue
+            if tour!='women' or p.get('wtaIdentityConflict') or not name_key(p.get('name','')) or name_key(p['name'])!=name_key(r.get('name','')):continue
             if not p.get('birthDate') or p['birthDate']!=r.get('birthDate'):continue
             if not str(r.get('officialId','')).isdigit() or (p.get('id') and str(p['id'])!=str(r['officialId'])):continue
             rank=r.get('rank')
@@ -999,7 +1006,7 @@ def combined_coverage(candidates,explorer,official,today,archive=None,atp=None):
         url=url_key(record.get('explorerUrl'))
         if url not in candidates:continue
         p,tour=candidates[url]
-        if tour!='women' or str(p.get('id'))!=key.removeprefix('women:') or not key.startswith('women:'):continue
+        if tour!='women' or p.get('wtaIdentityConflict') or str(p.get('id'))!=key.removeprefix('women:') or not key.startswith('women:'):continue
         if not name_key(p.get('name','')) or name_key(p['name'])!=name_key(record.get('name','')):continue
         if p.get('birthDate') and p['birthDate']!=record.get('birthDate'):continue
         official_by_url[url]=record
