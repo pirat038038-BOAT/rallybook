@@ -84,6 +84,97 @@ def pair_label_audit(board,day,now):
         categoryOutcomes={k:dict(v) for k,v in sorted(categories.items())},
         pairIdentityVerified=False,publicationEnabled=False,actualRankCellsWritten=0,requestsAttempted=0)
 
+def initial_pair_signature(value):
+    # Permit exactly one abbreviated given name plus an explicit surname,
+    # or complete given name + surname. Never infer surname order.
+    if not isinstance(value,str) or len(value)>300:return None
+    parts=re.split(r'\s*[/+]\s*',value)
+    if len(parts)!=2:return None
+    members=[]
+    abbreviated=False
+    for part in parts:
+        name=R['name_key'](part)
+        if not name:return None
+        tokens=name.split()
+        if len(tokens)!=2:return None
+        given,surname=tokens
+        if not surname.isalpha() or len(surname)<3:return None
+        if given.endswith('.'):
+            given=given[:-1]
+            if len(given)!=1:return None
+        if not given.isalpha():return None
+        abbreviated=abbreviated or len(given)==1
+        members.append((surname,given[0],given))
+    if members[0][:2]==members[1][:2]:return None
+    return tuple(sorted(members)),abbreviated
+
+def initial_pair_review(board,parsed,day,now):
+    # Secondary review only. Full source names must be explicit; neither
+    # initials nor the single linked member prove the pair identity.
+    cats=('MD','WD','XD')
+    source_day=dt.date.fromisoformat(parsed['displayedDate'])
+    if source_day>now.astimezone(BKK).date():raise ValueError('future_source_date')
+    source_index=collections.defaultdict(list)
+    for row in parsed['rows']:
+        cat=row['discipline']
+        if cat not in cats:continue
+        if row['displayedDate']!=source_day.isoformat():raise ValueError('source_date_mismatch')
+        m=re.fullmatch(r'([1-9][0-9]?)\s+(.+?)\s+([A-Z]{3})\s*·\s*([0-9,]+)\s*pts\s*(?:[–—-]|[▲▼]\s*\d+)?',row['sourceRowLabel'])
+        sig=initial_pair_signature(m[2]) if m and pair_name_key(m[2]) else None
+        if sig and not sig[1]:
+            key=tuple(x[:2] for x in sig[0])
+            source_index[cat,key].append(sig[0])
+    def conflict(r):
+        return bool(r.get('sourceConflicts') or r.get('supplemental') or str(r.get('categoryBasis','')).startswith('conflicting_native_'))
+    def valid(r,ident):
+        return isinstance(r.get('provider'),str) and bool(r['provider'].strip()) and isinstance(ident,str) and bool(ident.strip()) and r.get('aId')!=r.get('bId')
+    reverse=collections.defaultdict(set)
+    labels=collections.defaultdict(set)
+    for row in board['matches']:
+        cat=Q['Q']['game_category'](row)
+        if cat not in cats or conflict(row):continue
+        for side in ('a','b'):
+            ident=row.get(side+'Id')
+            if not valid(row,ident):continue
+            label=R['name_key'](row.get(side))
+            labels[row['provider'],cat,ident].add(label)
+            sig=initial_pair_signature(row.get(side))
+            if sig:reverse[row['provider'],cat,tuple(x[:2] for x in sig[0])].add(ident)
+    outcomes=collections.Counter()
+    by_cat=collections.defaultdict(collections.Counter)
+    candidates=set()
+    for row in board['matches']:
+        cat=Q['Q']['game_category'](row)
+        if cat not in cats:continue
+        for side in ('a','b'):
+            label=row.get(side)
+            # This diagnostic only addresses the short-token blocker.
+            if pair_shape(label)[0]!='initial_or_short_token':continue
+            ident=row.get(side+'Id')
+            sig=initial_pair_signature(label)
+            if conflict(row):reason='fixture_conflict'
+            elif cat not in parsed['categories']:reason='category_not_observed'
+            elif source_day>=day or (day-source_day).days>7:reason='source_date_outside_review_window'
+            elif not valid(row,ident):reason='missing_or_conflicting_board_identity'
+            elif not sig or not sig[1]:reason='unsupported_initial_pattern'
+            else:
+                key=tuple(x[:2] for x in sig[0])
+                if len(reverse[row['provider'],cat,key])!=1 or len(labels[row['provider'],cat,ident])!=1:
+                    reason='competing_board_pair_identity'
+                else:
+                    matches=[p for p in source_index.get((cat,key),[]) if all(len(x[2])==1 or x[2]==y[2] for x,y in zip(sig[0],p))]
+                    if not matches:reason='no_compatible_full_pair'
+                    elif len(matches)!=1:reason='ambiguous_full_pair'
+                    else:
+                        reason='unapproved_initial_pair_candidate'
+                        candidates.add((row['provider'],cat,ident))
+            outcomes[reason]+=1
+            by_cat[cat][reason]+=1
+    return dict(reviewedSideOccurrences=sum(outcomes.values()),outcomes=dict(outcomes),
+        categoryOutcomes={c:dict(v) for c,v in sorted(by_cat.items())},
+        distinctUnapprovedSideKeys=len(candidates),automaticApprovalEnabled=False,
+        pairIdentityVerified=False,actualRankCellsWritten=0,publicationEnabled=False)
+
 def doubles_review(board,parsed,day,now):
     cats=('MD','WD','XD')
     index=collections.defaultdict(list)
@@ -149,6 +240,7 @@ def review(board,parsed,day,now):
         rawSourceCategories=parsed['categories'],sourceRowOutcomes=counts,
         doublesPairIdentitySupported=False,doublesNameReview=doubles_review(board,parsed,day,now),
         doublesLabelAudit=pair_label_audit(board,day,now),
+        doublesInitialReview=initial_pair_review(board,parsed,day,now),
         sourceCoverageScope='dated_top50_singles_and_unapproved_pair_name_review_not_official_ranks')
     return report
 
@@ -214,6 +306,21 @@ def self_test():
     assert sum(shapes['providerOutcomes']['Scores24'].values())==shapes['doublesSideOccurrences']==2
     assert pair_shape('Alpha Beta / Gamma Delta + Echo Foxtrot')[0]=='invalid_member_count'
     assert pair_shape('Alpha Beta / Alpha Beta')[0]=='repeated_member_name'
+    initial_html=html.replace('Test Delta / Test Echo','Alex Delta / Morgan Echo')
+    initial_parsed=T['parse'](initial_html,day,private_rows=True)
+    initial_board=dict(pair_board,matches=[dict(pair_board['matches'][0],a='M. Echo / A Delta')])
+    ir=review(initial_board,initial_parsed,day,now)
+    assert ir['doublesInitialReview']['outcomes']=={'unapproved_initial_pair_candidate':1}
+    assert ir['doublesInitialReview']['distinctUnapprovedSideKeys']==1
+    assert ir['doublesNameReview']['distinctUnapprovedPairSideKeys']==0
+    assert ir['actualRankCellsWritten']==0 and 'Morgan Echo' not in json.dumps(ir)
+    ambiguous_initial=T['parse'](initial_html+"<a href='/player/test-e'>2 Andrew Delta / Morgan Echo THA · 600 pts–</a>",day,private_rows=True)
+    assert review(initial_board,ambiguous_initial,day,now)['doublesInitialReview']['outcomes']=={'ambiguous_full_pair':1}
+    wrong_full=dict(initial_board,matches=[dict(initial_board['matches'][0],a='M Echo / Andrew Delta')])
+    assert review(wrong_full,initial_parsed,day,now)['doublesInitialReview']['outcomes']=={'no_compatible_full_pair':1}
+    competing=dict(initial_board,matches=initial_board['matches']+[dict(initial_board['matches'][0],id='dup',aId='different')])
+    assert review(competing,initial_parsed,day,now)['doublesInitialReview']['outcomes']=={'competing_board_pair_identity':2}
+    assert initial_pair_signature('Delta A / Echo M') is None
     stale=T['parse'](html.replace('8 Dec','1 Dec'),day,private_rows=True)
     assert review(board,stale,day,now)['unapprovedSideCandidates']==0
     assert review(pair_board,stale,day,now)['doublesNameReview']['sideOutcomes']=={'source_date_outside_review_window':2}
