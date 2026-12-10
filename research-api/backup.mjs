@@ -130,3 +130,29 @@ export async function readBackupRuns(db,limit=30){
  const runs=res.results.map(r=>({id:r.id,scheduledAt:r.scheduled_at,finishedAt:r.finished_at,status:r.status,revision:r.revision,errorCode:r.error_code}));
  return {limit,retention:100,runs,failed:runs.filter(r=>r.status==='FAILED').length,verified:runs.filter(r=>['CREATED_VERIFIED','EXISTING_VERIFIED'].includes(r.status)).length,noWorkspace:runs.filter(r=>r.status==='NO_WORKSPACE').length};
 }
+
+// Advisory retention preview only. Never delete objects, even when all checks pass.
+export async function previewBackupRetention(bucket,keepDays=90,now=Date.now()){
+ if(![30,60,90,180].includes(keepDays)||!Number.isFinite(now))throw Error('INVALID_RETENTION_POLICY');
+ const cutoff=new Date(now-keepDays*86400000).toISOString().slice(0,10),items=[],seen=new Set();
+ let cursor,scanned=0,ignored=0;
+ do{
+  const page=await bucket.list({prefix:BACKUP_PREFIX,limit:100,...(cursor?{cursor}:{})});
+  if(!Array.isArray(page?.objects)||page.objects.length>100)throw Error('BACKUP_LIST_FAILED');
+  scanned+=page.objects.length;if(scanned>1000)throw Error('RETENTION_SCAN_LIMIT');
+  for(const o of page.objects){
+   if(!o||typeof o.key!=='string'||seen.has(o.key))throw Error('BACKUP_LIST_FAILED');
+   seen.add(o.key);const meta=parseBackupKey(o.key);
+   if(!meta||!Number.isSafeInteger(o.size)||o.size<1||o.size>MAX_ENVELOPE){ignored++;continue}
+   items.push({...meta,size:o.size});
+  }
+  if(!page.truncated)break;
+  if(scanned>=1000)throw Error('RETENTION_SCAN_LIMIT');
+  if(typeof page.cursor!=='string'||!page.cursor||page.cursor===cursor||!page.objects.length)throw Error('BACKUP_LIST_FAILED');
+  cursor=page.cursor;
+ }while(true);
+ items.sort((a,b)=>b.dayUTC.localeCompare(a.dayUTC)||b.revision-a.revision);
+ const rows=items.map((o,i)=>({...o,status:i<10?'KEEP_NEWEST_10':o.dayUTC>=cutoff?'KEEP_WITHIN_WINDOW':'REVIEW_CANDIDATE'}));
+ const candidates=rows.filter(o=>o.status==='REVIEW_CANDIDATE'),sum=arr=>arr.reduce((s,o)=>s+o.size,0);
+ return {mode:'PREVIEW_ONLY',asOf:new Date(now).toISOString(),keepDays,cutoffUTC:cutoff,minKeep:10,scanned,ignored,listedObjects:rows.length,listedBytes:sum(rows),candidateCount:candidates.length,candidateBytes:sum(candidates),rows};
+}
