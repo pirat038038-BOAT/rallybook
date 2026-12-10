@@ -133,6 +133,42 @@ def recover_event_country(events,codes):
   report['byLevel'][level]=report['byLevel'].get(level,0)+1
  return report
 
+def recover_country_from_host_suffix(events,codes):
+ """Use only explicitly delimited host-country suffixes, not tournament titles or city guesses."""
+ report={'eligibleEvents':0,'recovered':0,'conflicting':0,'unmapped':0,'byLevel':{}}
+ def suffix(v):
+  if not isinstance(v,str) or ',' not in v:return None
+  parts=[p.strip() for p in v.split(',')]
+  if not all(parts) or len(parts)>3:return None
+  # The retained host column may be "CA, UNITED STATES" or "Doha, Qatar".
+  # Require a full country name or three-letter code, never a two-letter region suffix.
+  last=parts[-1]
+  if len(last)<3:return None
+  code=event_country_code(last,codes)
+  if not code:return None
+  # Reject other independently recognizable full country names in the prefix.
+  if any(len(p)>2 and (other:=event_country_code(p,codes)) and other!=code for p in parts[:-1]):return None
+  return code
+ for u,e in events.items():
+  if not re.fullmatch(r'https://www\.tennisexplorer\.com/[^/]+/\d{4}/(?:atp-men|wta-women)/',u) or canon(e.get('url'))!=u:continue
+  raw=e.get('country')
+  if event_country_code(raw,codes):continue
+  fields={k:e.get(k) for k in ('country','host','hostName')}
+  if not any(isinstance(v,str) and ',' in v for v in fields.values()):continue
+  report['eligibleEvents']+=1
+  matches={k:code for k,v in fields.items() if (code:=suffix(v))}
+  if not matches:report['unmapped']+=1;continue
+  evidence=set(matches.values())|{code for v in fields.values() if (code:=event_country_code(v,codes))}
+  if len(evidence)!=1:report['conflicting']+=1;continue
+  # Do not replace an unrelated nonempty country value with a host suffix.
+  if raw not in (None,'') and 'country' not in matches:report['conflicting']+=1;continue
+  code=next(iter(evidence));e['country']=code
+  e.setdefault('recoveredMetadataFields',{})['country']={'source':u,'basis':'explicit delimited host-country suffix','original':raw,'evidence':{k:fields[k] for k in matches}}
+  report['recovered']+=1
+  level=e.get('level') or 'Unknown'
+  report['byLevel'][level]=report['byLevel'].get(level,0)+1
+ return report
+
 def recover_calendar_dates(events,calendar):
  """Recover explicit calendar dates by exact event URL; never use last played match as end date."""
  report={'eligibleEvents':0,'recoveredEvents':0,'fields':{'startDate':0,'endDate':0},'conflictingEvents':0}
@@ -268,10 +304,11 @@ def build():
  except (OSError,ValueError):codes={}
  country_normalization=normalize_event_country(events,codes if isinstance(codes,dict) else {})
  country_recovery=recover_event_country(events,codes if isinstance(codes,dict) else {})
+ country_suffix_recovery=recover_country_from_host_suffix(events,codes if isinstance(codes,dict) else {})
  calendar_recovery=recover_calendar_dates(events,cal['events'])
  retention=retain_event_metadata(events,previous)
  metadata={ident(u):{k:v for k,v in e.items() if k in ['title','url','country','host','hostName','level','prize','currency','surface','venue','startDate','endDate','dateBasis','endDateBasis','metadataSource','scope','retainedMetadataFields','recoveredMetadataFields']} for u,e in events.items()}
  for p in people.values():p['years']=sorted(p['years'],reverse=True)
- save(OUT/'index.json.gz',{'builtAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),'sourceUpdatedAt':json.loads((D/'daily/index.json').read_text()).get('updatedAt'),'players':people,'events':metadata,'eventMetadataCoverage':event_metadata_coverage(events),'eventMetadataRetention':retention,'eventCountryRecovery':country_recovery,'eventCountryNormalization':country_normalization,'eventCalendarRecovery':calendar_recovery,'years':sorted({year for _,year in groups},reverse=True),'participations':n,'coverage':{y:[min(g['first'] for (pid,year),v in groups.items() if year==y for g in v.values()),max(g['last'] for (pid,year),v in groups.items() if year==y for g in v.values())] for y in {year for _,year in groups}}})
+ save(OUT/'index.json.gz',{'builtAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),'sourceUpdatedAt':json.loads((D/'daily/index.json').read_text()).get('updatedAt'),'players':people,'events':metadata,'eventMetadataCoverage':event_metadata_coverage(events),'eventMetadataRetention':retention,'eventCountryRecovery':country_recovery,'eventCountryNormalization':country_normalization,'eventCountrySuffixRecovery':country_suffix_recovery,'eventCalendarRecovery':calendar_recovery,'years':sorted({year for _,year in groups},reverse=True),'participations':n,'coverage':{y:[min(g['first'] for (pid,year),v in groups.items() if year==y for g in v.values()),max(g['last'] for (pid,year),v in groups.items() if year==y for g in v.values())] for y in {year for _,year in groups}}})
  print(json.dumps({'players':len(people),'participations':n,'shards':len(shards)}),flush=True)
 if __name__=='__main__':build()
