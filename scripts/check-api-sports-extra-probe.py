@@ -214,6 +214,31 @@ assert refresh_scope(pairs,stamp+dt.timedelta(hours=1))==(set(),{'future'})
 assert refresh_scope(pairs,stamp+dt.timedelta(hours=1,seconds=2))==(set(),set())
 print('PASS volleyball API archive near-expiry priority, invalid timestamps, unchanged rotation and no additional quota')
 
+# Reject stale or unconfirmed canonical targets before a reserved odds call.
+V=runpy.run_path(str(ROOT/'scripts/volleyball-column-audit.py'))
+filter_vb=M['volleyball_current_odds_links']
+vb_source={'kickoff_utc':'2026-11-28T03:00:20Z','status':'NS'}
+vb_row={'id':'vb-1','aId':'1','bId':'2','date':day,'start':'2026-11-28T10:00:00+07:00','status':'scheduled'}
+vb_cases={'good':(vb_source,vb_row),
+ 'past':(dict(vb_source,kickoff_utc='2026-11-28T00:59:20Z'),dict(vb_row,start='2026-11-28T00:59:00Z')),
+ 'unconfirmed':(vb_source,dict(vb_row,kickoffConfirmed=False)),
+ 'conflict':(vb_source,dict(vb_row,sourceConflicts=['disputed'])),
+ 'placeholder':(vb_source,dict(vb_row,aId='-1')),
+ 'same':(vb_source,dict(vb_row,bId='1')),
+ 'naive':(vb_source,dict(vb_row,start='2026-11-28T03:00:00')),
+ 'wrongday':(vb_source,dict(vb_row,date='2026-11-29')),
+ 'wrongkickoff':(dict(vb_source,kickoff_utc='2026-11-28T03:01:00Z'),vb_row),
+ 'live':(vb_source,dict(vb_row,status='live')),
+ 'started':(dict(vb_source,status='FT'),vb_row)}
+valid,excluded=filter_vb(vb_cases,day,stamp,V['valid_team_id'])
+assert list(valid)==['good']
+assert excluded=={'pastKickoff':1,'unconfirmedFixture':2,'invalidTeamIdentity':2,'invalidKickoff':1,'dateMismatch':1,'kickoffMismatch':1,'notPrematch':2}
+assert M['volleyball_retry_target'](valid,{},day,set())[0]==('good',)
+assert filter_vb({'good':(vb_source,vb_row)},day,stamp+dt.timedelta(hours=2),V['valid_team_id'])==({}, {'pastKickoff':1})
+assert filter_vb({},day,stamp,V['valid_team_id'])==({}, {})
+print('PASS volleyball odds target preflight excludes overdue, ambiguous and invalid fixtures; no additional API calls')
+
+
 
 # Distinguish missing and non-free quota headers without exposing arbitrary values.
 for headers,reason,limit in [({},'free_plan_headers_unconfirmed','missing'),({'x-ratelimit-requests-limit':'999','x-ratelimit-requests-remaining':'93'},'free_plan_headers_unconfirmed','not_free_100'),({'x-ratelimit-requests-limit':'100','x-ratelimit-requests-remaining':'-1'},'invalid_quota_header','free_100')]:
