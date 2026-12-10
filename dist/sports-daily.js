@@ -730,6 +730,23 @@ function footballHistoryWindows(m){
  const valid=windows=>windows&&[5,10,15,20,25].every(n=>{const r=windows[n];return r&&[r.played,r.wins,r.draws,r.losses].every(v=>Number.isSafeInteger(v)&&v>=0)&&r.played<=n&&r.wins+r.draws+r.losses===r.played&&r.complete===(r.played===n)});
  return h.teams.every(t=>t&&['overall','home','away'].every(k=>valid(t[k])))&&valid(h.h2h)?h:null;
 }
+function footballHistoryGoalWindows(m){
+ const h=m.form?.footballHistoryGoals, w=footballHistoryWindows(m), keys=m.form?.keys;
+ if(!h||!w||m.kickoffConfirmed===false||h.basis!=='canonical_recorded_final_score_before_fixture_date'||h.cutoffDate!==m.date||
+    !Array.isArray(keys)||keys.length!==2||keys[0]===keys[1]||!Array.isArray(h.keys)||h.keys.length!==2||!h.keys.every((k,i)=>k===keys[i])||
+    !Array.isArray(h.teams)||h.teams.length!==2)return null;
+ const valid=(windows,wdl)=>windows&&[5,10,15,20,25].every(n=>{
+  const r=windows[n];if(!r||r.played!==wdl[n].played||!Number.isSafeInteger(r.scoreSamples)||r.scoreSamples<0||r.scoreSamples>r.played||r.complete!==(r.scoreSamples===n))return false;
+  return r.scoreSamples===0?[r.goalsFor,r.goalsAgainst,r.goalDifference].every(v=>v===null):
+   [r.goalsFor,r.goalsAgainst].every(v=>Number.isSafeInteger(v)&&v>=0&&v<=999*r.scoreSamples)&&Number.isSafeInteger(r.goalDifference)&&r.goalDifference===r.goalsFor-r.goalsAgainst;
+ });
+ return h.teams.every((t,i)=>t&&['overall','home','away'].every(k=>valid(t[k],w.teams[i][k])))&&valid(h.h2h,w.h2h)?h:null;
+}
+function footballHistoryGoalSummary(m){
+ const h=footballHistoryGoalWindows(m);if(!h)return '';
+ const lines=(label,windows)=>'<tr><th>'+esc(label)+'</th>'+[5,10,15,20,25].map(n=>{const r=windows[n];return '<td>'+(r.scoreSamples?esc(r.goalsFor+' / '+r.goalsAgainst+' / '+(r.goalDifference>0?'+'+r.goalDifference:r.goalDifference))+'<small>มีคะแนน '+r.scoreSamples+'/'+n+' นัด</small>':'—')+'</td>'}).join('')+'</tr>';
+ return '<details><summary>ประตูย้อนหลัง 5–25 นัด / H2H</summary><small>GF / GA / GD · จากคะแนนจบที่บันทึกไว้ก่อนวันแข่ง ไม่ใช่สถิติเฉพาะ 90 นาทีหรือตารางลีก · H2H มุมมองทีม A</small><table><thead><tr><th>ขอบเขต</th>'+[5,10,15,20,25].map(n=>'<th>'+n+'</th>').join('')+'</tr></thead><tbody>'+h.teams.map((t,i)=>['overall','home','away'].map((k,j)=>lines((i?'B':'A')+' '+['รวม','เหย้า','เยือน'][j],t[k])).join('')).join('')+lines('H2H A',h.h2h)+'</tbody></table></details>';
+}
 function footballHistorySummary(m){
  const h=footballHistoryWindows(m);if(!h)return '';
  const lines=(label,windows)=>'<tr><th>'+esc(label)+'</th>'+[5,10,15,20,25].map(n=>{const r=windows[n];return '<td>'+(r.played?esc(r.wins+' / '+r.draws+' / '+r.losses)+'<small>'+r.played+'/'+n+' นัด</small>':'—')+'</td>'}).join('')+'</tr>';
@@ -944,7 +961,7 @@ function rowCells(m,sport,showDraw=sport==='football'||sport==='basketball') {
   const link=matchLink(m,sport);
   const team=name=>'<a class="sports-match-link" href="'+link+'">'+esc(name)+'</a>';
   const source=(m.supplemental?'<small>MoviOdds · แมตช์เสริม · ยังไม่เชื่อมฐานหลัก</small>':'')+'<a href="'+link+'">'+(m.supplemental?'ราคา / ประวัติราคา':'รายละเอียด / ประวัติ')+'</a><small><a href="odds-history.html?sport='+encodeURIComponent(sport)+'&amp;date='+encodeURIComponent(m.date)+'&amp;id='+encodeURIComponent(m.id)+'">ประวัติราคา</a></small>'+
-    sourceEvidence(m)+(sport==='football'?footballHistorySummary(m):'');
+    sourceEvidence(m)+(sport==='football'?(footballHistorySummary(m)+footballHistoryGoalSummary(m)):'');
   const type=[{men:'ชาย',women:'หญิง',mixed:'ผสม'}[m.gender],{teams:'ทีม',singles:'เดี่ยว',doubles:'คู่',ebasketball:'eBasketball (เสมือน)'}[m.discipline]].filter(Boolean).join(' · ');
   const league='<a href="'+link+'#league-section">'+esc(m.competition)+'</a><small>'+[countryText(m.country),m.round].filter(Boolean).map(esc).join(' · ')+'</small>'+(sport==='football'&&m.roundEvidence?.provider==='Football-Data.org'?'<small>'+sourceLink(m.roundEvidence.source,'รอบ: Football-Data.org')+'</small>':'')+(sport==='badminton'?badmintonCalendarLine(m):'');
   const state='<span class="sports-state '+esc(m.status)+'">'+esc(statuses[m.status]||statuses.unconfirmed)+'</span>'+

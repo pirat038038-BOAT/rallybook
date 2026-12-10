@@ -1,0 +1,60 @@
+name: Football V10.10.5 history goals
+on:
+  pull_request:
+    paths:
+      - 'scripts/football-v10105-history-goals.py'
+      - 'scripts/check-football-v10105-history-goals.py'
+      - 'scripts/check-football-v10105-history-goals.cjs'
+      - 'scripts/team-match-form.py'
+      - 'dist/sports-daily.js'
+      - '.github/workflows/football-v10105-history-goals.yml'
+permissions:
+  contents: read
+jobs:
+  history-goals:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m py_compile scripts/team-match-form.py scripts/football-v10105-history-goals.py
+      - run: python scripts/check-football-v10105-history-goals.py
+      - run: python scripts/check-football-v99-history.py
+      - run: python scripts/check-football-v107-history-preview.py
+      - run: node --check dist/sports-daily.js
+      - run: node scripts/check-football-v10105-history-goals.cjs
+      - run: |
+          python - <<'PY'
+          import gzip,json,runpy,collections
+          def read(path):
+              with gzip.open(path,'rt',encoding='utf-8') as f:return json.load(f)
+          day='2026-12-09'
+          rows=read('dist/sports-daily/football/'+day+'.json.gz')['matches']
+          forms=read('dist/sports-detail/football/form/'+day+'.json.gz')['matches']
+          archive=read('dist/sports-detail/football/history.json.gz')['matches']
+          G=runpy.run_path('scripts/football-v10105-history-goals.py')['Goals'](archive)
+          counts=collections.Counter(r.get('id') for r in rows)
+          windows=collections.defaultdict(collections.Counter)
+          qualified=0
+          for row in rows:
+              if counts[row.get('id')]!=1:continue
+              g=G.project(row,forms.get(row.get('id'),{}),day)
+              if not g:continue
+              qualified+=1
+              for scope,group in [('A.'+k,v) for k,v in g['teams'][0].items()]+[('B.'+k,v) for k,v in g['teams'][1].items()]+[('H2H',g['h2h'])]:
+                  for n,w in group.items():
+                      c=windows[scope+'.'+n]
+                      c['eligible']+=1
+                      c['complete' if w['complete'] else 'partial' if w['scoreSamples'] else 'empty']+=1
+          report=dict(date=day,inputRows=len(rows),qualifiedFixtures=qualified,windows=dict(windows),networkRequests=0,basis='Offline recomputation from retained archive; not proof of published form or added historical fixtures')
+          print('HISTORICAL_GOALS_PREVIEW '+json.dumps(report))
+          with open('football-history-goals-preview.json','w') as f:json.dump(report,f)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-history-goals-preview
+          path: football-history-goals-preview.json
