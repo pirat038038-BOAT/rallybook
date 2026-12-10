@@ -419,10 +419,22 @@ CEV_DEC10_CHALLENGE_SOURCE='https://www-old.cev.eu/Competition-Area/CompetitionV
 CEV_DEC10_CHALLENGE_ROUND_SOURCE='https://www-old.cev.eu/Competition-Area/LiveScore.aspx?ID=1951'
 CEV_DEC10_CHALLENGE={
     '6b0f7bd6cdd963bcfc47fe76':("Tromso","Corona Brasov","5abbbb78494765f3caa8ac9c","5ab11ea5494765f3ca2378c3","tromso-corona-brasov","Europe/Oslo","18:00","45","88266"),
-    '6b007b65cdd963bcfc2fd091':("Helios Grizzlys Giesen","Slepsk Suwalki","5ab2acf7494765f3ca382c6f","5abfe608494765f3ca3c5f17","helios-grizzlys-giesen-slepsk-suwalki","Europe/Berlin","19:00","57",""),
-    '6b0e30edcdd963bcfc45f78d':("Cisneros Alter","C.V. Melilla","64bbd1e594fca712b408f621","5ab292df494765f3ca369378","cisneros-alter-c-v-melilla","Atlantic/Canary","19:00","51",""),
-    '6b0f7bd6cdd963bcfc47fe78':("Zadruga Aich Dob","Olympiacos S.C.","5ab11e35494765f3ca23544d","5ab127b7494765f3ca243052","zadruga-aich-dob-olympiacos-s-c","Europe/Vienna","19:00","49",""),
+    '6b007b65cdd963bcfc2fd091':("Helios Grizzlys Giesen","Slepsk Suwalki","5ab2acf7494765f3ca382c6f","5abfe608494765f3ca3c5f17","helios-grizzlys-giesen-slepsk-suwalki","Europe/Berlin","19:00","57","88272"),
+    '6b0f7bd6cdd963bcfc47fe78':("Zadruga Aich Dob","Olympiacos S.C.","5ab11e35494765f3ca23544d","5ab127b7494765f3ca243052","zadruga-aich-dob-olympiacos-s-c","Europe/Vienna","19:00","49","88412"),
     '6b0f7bd6cdd963bcfc47fe77':("Lindemans Aalst","Fenerbahce","5ab3aa8b494765f3ca418329","5ab3d5fd494765f3ca4480eb","lindemans-aalst-fenerbahce","Europe/Brussels","20:30","73","88280"),
+}
+
+# CHCM 51 is confirmed at 19:00 Tenerife (19:00 UTC), whereas the
+# retained provider kickoff is 18:00 UTC. Do not infer a time correction
+# or transfer metadata until a matching provider observation is available.
+CEV_DEC10_CHALLENGE_TIME_CONFLICTS={
+    'betapilive-volleyball-6b0e30edcdd963bcfc45f78d':{
+        'officialMatchId':'88269','officialMatchCode':'CHCM 51',
+        'source':'https://www-old.cev.eu/Competition-Area/MatchPage.aspx?CID=13389&ID=1951&PID=3556&mID=88269',
+        'corroboration':'https://meliya.com/noticias/melilla-ciudad-deporte-abre-eliminatoria-europea-tenerife-hhhtx',
+        'officialStart':'2026-12-09T19:00:00Z','providerStart':'2026-12-09T18:00:00Z',
+        'reason':'kickoff_mismatch_3600_seconds',
+    },
 }
 
 def recover_cev_dec10_challenge(doc,now):
