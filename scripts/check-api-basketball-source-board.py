@@ -389,6 +389,24 @@ class SourceBoard(unittest.TestCase):
    self.assertEqual(src.read_bytes(),source_before)
    self.assertEqual(B['M']['read'](can,{})['matches'][0]['halfScores'],[[40,30],[40,30]])
    self.assertFalse(backfill['run_recent'](d,True,STAMP)[-1]['saved'])
+ def test_retained_recovery_round_summary(self):
+  summarize=runpy.run_path(str(ROOT/'scripts/backfill-basketball-retained-results.py'))['summarize_round']
+  impact={'completedRows':10,'beforeCompleteRows':7,'proposedCompleteRows':9,'additionalCompleteRows':2,'persistedCompleteRows':9,'persistenceVerified':True}
+  saved={'date':DAY,'status':'ok','saved':True,'readbackVerified':True,'protectedFieldsVerified':True,'coverageImpact':impact,'changes':[{'canonicalId':'private-id'}]}
+  preview={**saved,'date':'2026-11-30','saved':False,'coverageImpact':{**impact,'persistedCompleteRows':7,'persistenceVerified':False}}
+  missing={'date':'2026-11-29','status':'no_retained_snapshot','saved':False}
+  bad={**saved,'date':'2026-11-28','readbackVerified':False,'historicalSlot':True}
+  report=summarize([saved,preview,missing,bad],STAMP)
+  self.assertEqual(report['status'],'partial')
+  self.assertEqual(report['proposedAdditionalCompleteRows'],6)
+  self.assertEqual(report['verifiedAdditionalCompleteRows'],2)
+  self.assertEqual(report['verifiedSavedDates'],1)
+  self.assertEqual(report['unavailableDates'],1)
+  self.assertEqual(report['failedDates'],1)
+  self.assertIsNone(report['days'][2]['verifiedAdditionalCompleteRows'])
+  self.assertIsNone(report['days'][3]['verifiedAdditionalCompleteRows'])
+  self.assertNotIn('private-id',str(report))
+  self.assertEqual(summarize([saved],STAMP)['status'],'ok')
  def test_rolling_history_backfill(self):
   backfill=runpy.run_path(str(ROOT/'scripts/backfill-basketball-retained-results.py'))
   now=STAMP+dt.timedelta(days=10)
