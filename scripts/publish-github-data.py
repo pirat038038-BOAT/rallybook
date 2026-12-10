@@ -248,6 +248,27 @@ def sports_daily_layout_readback(files, hashes, pending_html):
   'nativeHtmlPending':'sports.html' in pending_html,
   'browserRenderingVerified':False}
 
+BASKETBALL_DASHBOARD_ASSETS=(
+ 'basketball-api/recovery-health.json.gz',
+ 'basketball-api/recovery-coverage-history.json.gz',
+ 'basketball-api/column-coverage-history.json.gz',
+)
+
+def basketball_dashboard_readback(files, hashes):
+ """Evidence for the exact public dashboard assets, even when unchanged."""
+ reader='sports-daily.js'
+ present=[p for p in BASKETBALL_DASHBOARD_ASSETS if p in files]
+ missing=[p for p in BASKETBALL_DASHBOARD_ASSETS if p not in files]
+ required=[reader,*present]
+ if any(p not in files or hashes.get(p)!=files[p][0] for p in required):
+  raise RuntimeError('Basketball dashboard assets not checksum verified')
+ return {'scope':'public_asset_bytes_not_browser_rendering_or_data_freshness',
+         'readerSha256':hashes[reader],
+         'assetHashes':{p:hashes[p] for p in present},
+         'missingAssets':missing,
+         'allDashboardAssetsVerified':not missing,
+         'browserRenderingVerified':False}
+
 def sportapi_board_readback(files, hashes, today):
  """Report only checksum-verified assets, not browser rendering or unique matches."""
  path='sportapi-ai-football-board.json'
@@ -315,6 +336,7 @@ def publish(staging):
  mandatory.update(p for p in [f'markets/dates/{today}.json.gz',*[f'odds-history/{sport}/{today}.json.gz' for sport in ('tennis',*sports)]] if p in files)
 
  mandatory.add('sports-daily.js')
+ mandatory.update(p for p in BASKETBALL_DASHBOARD_ASSETS if p in files)
  if 'sportapi-ai-football-board.json' in files:mandatory.add('sportapi-ai-football-board.json')
  if not mandatory<=files.keys():raise RuntimeError('Missing mandatory public sports assets: '+str(sorted(mandatory-files.keys())))
  missing=set(baseline)-set(files)
@@ -371,6 +393,7 @@ def publish(staging):
    'sha256':files[f'sports-daily/{sport}/{today}.json.gz'][0],'readbackVerified':True}
  summary['sportsIndexUpdatedAt']=board.get('updatedAt')
  summary['sportsDailyLayout']=sports_daily_layout_readback(files,hashes,pending_html)
+ summary['basketballDashboard']=basketball_dashboard_readback(files,hashes)
  sportapi=sportapi_board_readback(files,hashes,today)
  if sportapi is not None:summary['sportApiAiFootballBoard']=sportapi
  summary['oddsFreshness']=json.loads((ROOT/'dist/odds-history/update-health.json').read_text())
