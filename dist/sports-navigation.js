@@ -8,6 +8,30 @@ const groups=[['กีฬาหลัก',sports.slice(0,5).map(([id,name])=>[ce
 const el=(tag,txt)=>{const n=document.createElement(tag);if(txt)n.textContent=txt;return n};
 function link(url,label){const n=el('a',label);n.href=url;const target=new URL(url,location.href);if(target.pathname===location.pathname&&target.search===location.search&&target.hash===location.hash)n.setAttribute('aria-current','page');return n}
 function mount(){if(document.getElementById('rb-global-nav'))return;const header=document.querySelector('body > header');if(!header)return;const shell=el('div');shell.id='rb-global-nav';const nav=el('nav');nav.setAttribute('aria-label','เมนูกลาง Rallybook Sports');nav.append(link('sports-home.html','หน้าแรกกีฬา'));const match=sports.find(([id])=>id===sport);if(match){const [id,name]=match;const items=[[center(id),'หน้าแรก'+name]];if(id!=='chess')items.push([daily(id),'การแข่งขัน / ผล / ส่งออก']);if(id==='tennis')items.push(['index.html?section=tournaments','ปฏิทินทัวร์นาเมนต์'],['players.html?tour=men','อันดับชาย'],['players.html?tour=women','อันดับหญิง'],['index.html?section=history','ประวัติ / เปรียบเทียบ'],['doubles.html','ประเภทคู่']);if(id==='football')items.push(['football.html','ศูนย์ข้อมูลฟุตบอล']);if(id==='badminton')items.push(['sports.html?sport=badminton&section=ranking','อันดับโลก BWF']);groups.unshift(['เมนู'+name,items]);}for(const [name,items] of groups){const d=el('details'),summary=el('summary',name),menu=el('div');menu.className='rb-nav-menu';for(const [url,label] of items)menu.append(link(url,label));d.append(summary,menu);nav.append(d);d.addEventListener('toggle',()=>{if(d.open)for(const other of nav.querySelectorAll('details[open]'))if(other!==d)other.open=false})}shell.append(nav);
+const search=el('section');search.className='rb-global-search';search.setAttribute('aria-label','ค้นหาเมนูเว็บไซต์');
+const label=el('label','ค้นหากีฬา / เมนู');label.htmlFor='rb-nav-search';
+const input=el('input');input.id='rb-nav-search';input.type='search';input.placeholder='เช่น Tennis, อันดับ, API';input.autocomplete='off';input.setAttribute('aria-controls','rb-nav-results');
+const result=el('div');result.id='rb-nav-results';result.hidden=true;
+const note=el('p');note.setAttribute('role','status');note.className='rb-search-note';
+const entries=new Map();
+function add(url,name,group,keywords=''){const prior=entries.get(url);if(prior){prior.keywords+=' '+name+' '+group+' '+keywords;return}entries.set(url,{url,name,group,keywords})}
+const english=['Football','Tennis','Basketball','Volleyball','Badminton','Beach Volleyball','Futsal','Baseball','Ice Hockey','American Football','Snooker','Table Tennis','Chess'];
+sports.forEach(([id,name],i)=>{add(center(id),'หน้าแรก '+name,'Sport Center',id+' '+english[i]);if(id!=='chess')add(daily(id),name+' · การแข่งขันประจำวัน','Match Center',id+' '+english[i]+' daily fixtures ผล ราคา export')});
+for(const [group,items] of groups)for(const [url,name] of items)add(url,name,group);
+add('players.html?tour=men','เทนนิส · อันดับชาย ATP','Ranking Center','tennis ranking player');
+add('players.html?tour=women','เทนนิส · อันดับหญิง WTA','Ranking Center','tennis ranking player');
+add('doubles.html','เทนนิส · ประเภทคู่','Ranking Center','tennis doubles');
+add('index.html?section=tournaments','เทนนิส · ปฏิทินทัวร์นาเมนต์','Tournament Center','tennis ATP WTA ITF');
+add('index.html?section=history','เทนนิส · ประวัติ / เปรียบเทียบ','Player Center','tennis player H2H');
+add('football.html','ศูนย์ข้อมูลฟุตบอล','Football Center','ฟุตบอล football team league');
+add('sports.html?sport=badminton&section=ranking','แบดมินตัน · อันดับโลก BWF','Ranking Center','badminton ranking');
+const normalize=v=>String(v).normalize('NFKC').toLocaleLowerCase().trim();
+function drawSearch(){const q=normalize(input.value);result.replaceChildren();result.hidden=!q;note.textContent='';if(!q)return;
+const words=q.split(/\s+/);const matches=[...entries.values()].filter(e=>words.every(w=>normalize(e.name+' '+e.group+' '+e.keywords).includes(w)));
+note.textContent='พบ '+matches.length+' เมนู'+(matches.length>12?' · แสดง 12 รายการแรก':'');for(const e of matches.slice(0,12)){const a=link(e.url,e.name);a.append(el('small',e.group));result.append(a)}if(!matches.length)result.append(el('p','ไม่พบเมนู ลองใช้ชื่อกีฬาหรือคำสั้น ๆ'))}
+input.addEventListener('input',drawSearch);input.addEventListener('keydown',e=>{if(e.key==='ArrowDown'&&result.querySelector('a')){e.preventDefault();result.querySelector('a').focus()}if(e.key==='Escape'){input.value='';drawSearch()}});
+search.append(label,input,note,result);shell.append(search);
+
 const trail=el('div');trail.className='rb-nav-trail';trail.setAttribute('aria-label','ตำแหน่งหน้า');trail.append(link('sports-home.html','Rallybook Sports'));if(match){trail.append(el('span',' / '),link(center(match[0]),match[1]));}trail.append(el('span',' / '+(file==='sports-home.html'?'หน้าแรก':document.title.split('·')[0].split('|')[0].trim())));shell.append(trail);header.after(shell);
 const main=document.querySelector('body > main');
 if(main){
