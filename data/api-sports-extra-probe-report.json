@@ -1,9 +1,9 @@
 {
   "sports": {
     "basketball": {
-      "attemptedAt": "2026-12-10T06:05:55.395797+00:00",
-      "reservedHour": "2026-12-10T06",
-      "requests": 1,
+      "attemptedAt": "2026-12-10T07:18:54.836381+00:00",
+      "reservedHour": "2026-12-10T07",
+      "requests": 0,
       "reserved": 2,
       "mode": "approved_supplement",
       "status": "stopped",
@@ -11,13 +11,13 @@
         "2026-12-10": {
           "moneyline": {
             "missing": 45,
-            "stale": 0,
-            "fresh": 1
+            "stale": 1,
+            "fresh": 0
           },
           "handicap": {
             "missing": 45,
-            "stale": 0,
-            "fresh": 1
+            "stale": 1,
+            "fresh": 0
           },
           "totals": {
             "missing": 46,
@@ -33,13 +33,13 @@
         "2026-12-11": {
           "moneyline": {
             "missing": 73,
-            "stale": 9,
-            "fresh": 16
+            "stale": 25,
+            "fresh": 0
           },
           "handicap": {
             "missing": 81,
-            "stale": 0,
-            "fresh": 17
+            "stale": 17,
+            "fresh": 0
           },
           "totals": {
             "missing": 98,
@@ -69,26 +69,14 @@
           "reason": "provider_error_or_invalid_schema",
           "checkedAt": "2026-12-10T05:18:06.429732+00:00",
           "issue": "provider_error_multiple_or_unknown"
+        },
+        "2026-12-10": {
+          "reason": "provider_error_or_invalid_schema",
+          "checkedAt": "2026-12-10T06:05:57.028982+00:00",
+          "issue": "provider_error_multiple_or_unknown"
         }
       },
-      "targetDate": "2026-12-10",
-      "upcomingCanonical": 46,
-      "missingOrStaleMarketWeight": 638,
-      "quotaChecks": [
-        {
-          "endpoint": "/games",
-          "limit": "free_100",
-          "remaining": "valid"
-        }
-      ],
-      "remaining": 99,
-      "gamesResponseIssue": "provider_error_multiple_or_unknown",
-      "gamesDateFailure": {
-        "date": "2026-12-10",
-        "reason": "provider_error_or_invalid_schema",
-        "until": "2026-12-10T09:05:57.028982+00:00"
-      },
-      "reason": "provider_error_or_invalid_schema"
+      "reason": "games_dates_in_cooldown"
     }
   }
 }
