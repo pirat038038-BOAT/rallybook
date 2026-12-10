@@ -174,6 +174,15 @@ def build(root=ROOT,stamp=None,emit=True):
         daily[day]={'canonicalStatus':cs,'resultCompleteness':{k:completeness.get(k) for k in ('status','completedRows','completeRows','completePct','counts')},'trackedFields':integrity.get('trackedFields'),'reviewFields':integrity.get('reviewFields'),'conflictCount':len(queue) if qs in ('ok','missing') else None}
         daily[day]['fieldIntegrity']=integrity_breakdown(receipts,rs,cs,integrity)
         daily[day]['retainedPreview']=retained_preview(dist,day,stamp,completeness,preview_runner)
+        # Flag verified incomplete results independently of API availability.
+        gaps=gap_counts(completeness)
+        if gaps is not None:
+            n=completeness['completedRows']
+            c=completeness['completeRows']
+            if n and c*100<n*95:
+                alert('completed_result_coverage_below_95pct',day,n-c)
+            if gaps['conflict_review']:
+                alert('completed_result_conflict_review',day,gaps['conflict_review'])
         freshness=board_freshness(board,cs,day,stamp)
         daily[day]['boardFreshness']=freshness
         if freshness['state']=='over_one_hour':alert('canonical_board_refresh_over_1h',day)
