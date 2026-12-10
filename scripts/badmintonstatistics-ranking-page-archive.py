@@ -18,7 +18,7 @@ def archive(db,html,now=None):
     if now.utcoffset() is None:raise ValueError('invalid_clock')
     db=P['private_path'](db)
     report,rows=P['preview'](html,'ranking',P['BASE']+'Rankings')
-    scope=report['rankingPageScope']
+    scope=report.get('rankingPageScope')
     if scope is None or not rows or report['rejectedRows'] or dt.date.fromisoformat(scope['rankingPeriod'])>now.date():raise ValueError('invalid_scoped_page')
     ids=set()
     for row in rows:
