@@ -202,6 +202,28 @@ def run_rolling(dist,apply=False,now=None):
     results.append(result)
     return results
 
+def summarize_round(results,stamp):
+    """Count persisted, readback-verified recovery separately from proposals.
+    A failed or missing date is not proof of zero recoverable fields.
+    """
+    rows=[];persisted=0;proposed=0;verified=0;unavailable=0;failed=0
+    for r in results:
+        status=r.get('status','input_unavailable')
+        impact=r.get('coverageImpact')
+        delta=None;saved=None
+        if isinstance(impact,dict):
+            n,a,b,d=(impact.get(k) for k in ('completedRows','beforeCompleteRows','proposedCompleteRows','additionalCompleteRows'))
+            if all(type(v) is int for v in (n,a,b,d)) and 0<=a<=b<=n and d==b-a:
+                delta=d;proposed+=d
+                if r.get('status')=='ok' and r.get('saved') is True and r.get('readbackVerified') is True and r.get('protectedFieldsVerified') is True and impact.get('persistenceVerified') is True and impact.get('persistedCompleteRows')==b:
+                    saved=d;persisted+=d;verified+=1
+                elif status=='ok' and r.get('saved') is False and impact.get('persistenceVerified') is False and impact.get('persistedCompleteRows')==a:
+                    saved=0
+        if status=='no_retained_snapshot':unavailable+=1
+        elif status!='ok' or (r.get('saved') is True and saved is None):failed+=1
+        rows.append({'date':r['date'],'status':status,'historicalSlot':r.get('historicalSlot') is True,'proposedAdditionalCompleteRows':delta,'verifiedAdditionalCompleteRows':saved})
+    return {'schema':1,'sport':'basketball','scope':'retained_result_recovery_round_not_total_coverage','checkedAt':stamp.isoformat(),'status':'partial' if failed or unavailable else 'ok','datesInspected':len(rows),'unavailableDates':unavailable,'failedDates':failed,'verifiedSavedDates':verified,'proposedAdditionalCompleteRows':proposed,'verifiedAdditionalCompleteRows':persisted,'requestsAttempted':0,'days':rows}
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     selection=parser.add_mutually_exclusive_group(required=True)
@@ -210,7 +232,8 @@ if __name__=='__main__':
     selection.add_argument('--rolling',action='store_true',help='Recent three dates plus one retained historical date D-3..D-90')
     parser.add_argument('--apply',action='store_true',help='Write eligible missing canonical fields in a sequential maintenance step')
     args=parser.parse_args()
-    if args.rolling:results=run_rolling(ROOT/'dist',args.apply)
+    stamp=dt.datetime.now(dt.timezone.utc)
+    if args.rolling:results=run_rolling(ROOT/'dist',args.apply,stamp)
     elif args.recent:results=run_recent(ROOT/'dist',args.apply)
     else:
         try:days=sorted(set(dt.date.fromisoformat(day).isoformat() for day in args.date))
@@ -220,4 +243,10 @@ if __name__=='__main__':
     for result in results:
         print('BASKETBALL_RETAINED_BACKFILL '+json.dumps(result,ensure_ascii=True),flush=True)
         failed=failed or result.get('status') not in ('ok','no_retained_snapshot')
+    if args.rolling and args.apply:
+        # Report only allowlisted counts; no raw fixture IDs or source data.
+        # The existing sequential writer owns publication of this report.
+        summary=summarize_round(results,stamp)
+        M['save'](ROOT/'dist'/'basketball-api'/'retained-recovery-round.json.gz',summary)
+        print('BASKETBALL_RETAINED_RECOVERY_ROUND '+json.dumps(summary,ensure_ascii=True),flush=True)
     if failed:raise SystemExit(1)
