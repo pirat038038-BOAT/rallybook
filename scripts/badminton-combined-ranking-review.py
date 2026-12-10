@@ -12,6 +12,39 @@ K=runpy.run_path(str(ROOT/'badmintok-board-ranking-review.py'))
 Q=R['Q']
 BKK=R['BKK']
 
+def token_order_key(name):
+    key=R['name_key'](name)
+    if not key:return None
+    tokens=key.split()
+    # Only full alphabetic tokens, no initials, punctuation or pair delimiters.
+    if not 2<=len(tokens)<=6 or any(len(t)<2 or not t.isalpha() for t in tokens):return None
+    return ' '.join(sorted(tokens))
+
+def order_preview(board,parsed,day,now,exact):
+    """Counterfactual singles review, not an automatic name alias or rank fill."""
+    import copy
+    b=copy.deepcopy(board)
+    p=copy.deepcopy(parsed)
+    # Keep exact labels intact when a name cannot safely be reordered.
+    # Exclude doubles from this preview entirely, not from the exact review.
+    b['matches']=[r for r in b['matches'] if Q['Q']['game_category'](r) in ('MS','WS')]
+    for r in b['matches']:
+        for field in ('a','b'):
+            if isinstance(r.get(field),str):
+                k=token_order_key(r[field])
+                r[field]=k if k else 'unsupported-board-name:'+r[field]
+    p['categories']={k:v for k,v in p['categories'].items() if k in ('MS','WS')}
+    p['rows']=[r for r in p['rows'] if r['discipline'] in ('MS','WS')]
+    for r in p['rows']:
+        k=token_order_key(r['displayName'])
+        r['displayName']=k if k else 'unsupported-source-name:'+r['displayName']
+    candidates=[]
+    R['review'](b,p,day,now,collect=candidates)
+    # The shared audit rejects competing provider identities and ambiguous
+    # source names after reordering. Never count an exact candidate again.
+    keys={(c['fixtureId'],c['side']) for c in candidates}
+    return keys-exact
+
 def combine(board,people,tok,day,now):
     a=[];b=[]
     ar=R['review'](board,people,day,now,collect=a)
@@ -36,7 +69,11 @@ def combine(board,people,tok,day,now):
         else:why='same_date_values_disagree'
         outcomes[why]+=1
     unique=ai.keys()|bi.keys()
-    if len(unique)>2*len(board['matches']):raise ValueError('denominator_mismatch')
+    adapted,_=K['adapt'](tok)
+    order_a=order_preview(board,people,day,now,set(unique))
+    order_b=order_preview(board,adapted,day,now,set(unique))
+    order_union=order_a|order_b
+    if len(unique|order_union)>2*len(board['matches']):raise ValueError('denominator_mismatch')
     return dict(status='combined_private_reference_review',date=day.isoformat(),fixtureRows=len(board['matches']),
         boardAttemptedAt=board.get('attemptedAt'),sideOccurrences=2*len(board['matches']),
         peopleCandidates=len(ai),badmintokCandidates=len(bi),
@@ -44,6 +81,11 @@ def combine(board,people,tok,day,now):
         overlappingSideOccurrences=len(common),overlapOutcomes=dict(outcomes),
         distinctUnapprovedSideOccurrences=len(unique),distinctCandidateFixtures=len({k[0] for k in unique}),
         sourceReports=dict(badmintonPeople=ar,badmintok=br),
+        singlesTokenOrderPreview=dict(peopleAdditionalSideOccurrences=len(order_a),
+            badmintokAdditionalSideOccurrences=len(order_b),distinctAdditionalSideOccurrences=len(order_union),
+            overlappingAdditionalSideOccurrences=len(order_a&order_b),
+            distinctAdditionalFixtures=len({k[0] for k in order_union}),previewOnly=True,
+            independentReviewRequired=True,automaticAliasEnabled=False),
         agreementVerifiesIdentity=False,officialRankingVerified=False,participantBindingVerified=False,
         actualRankCellsWritten=0,publicationEnabled=False,requestsAttempted=0,sourceWrites=0)
 
@@ -64,6 +106,16 @@ def self_test():
     assert go(tok.replace('8 Dec','7 Dec'))['overlapOutcomes']=={'different_source_dates':1}
     assert 'Test A' not in json.dumps(r) and '/player/test' not in json.dumps(r)
     assert r['actualRankCellsWritten']==0 and not r['agreementVerifiesIdentity']
+    variant=dict(board,matches=[dict(row,a='Aaa Test',b='Bee Test')])
+    people2=R['P']['parse'](html.replace('Test A','Test Aaa'),day,private_rows=True)
+    tok2=K['P']['parse'](tok.replace('Test A','Test Aaa').replace('Test B','Test Bee'),day,private_rows=True)
+    v=combine(variant,people2,tok2,day,now)
+    assert v['distinctUnapprovedSideOccurrences']==0
+    assert v['singlesTokenOrderPreview']['distinctAdditionalSideOccurrences']==2
+    assert v['singlesTokenOrderPreview']['overlappingAdditionalSideOccurrences']==1
+    collision=dict(variant,matches=[variant['matches'][0],dict(variant['matches'][0],id='two',aId='other')])
+    assert combine(collision,people2,tok2,day,now)['singlesTokenOrderPreview']['peopleAdditionalSideOccurrences']==0
+    assert token_order_key('A. Test') is None and token_order_key('Aaa / Bee') is None
     print('PASS: same-board two-source deduplication, date/value agreement buckets and aggregate isolation')
 
 def main():
