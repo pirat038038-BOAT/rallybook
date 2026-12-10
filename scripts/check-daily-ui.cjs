@@ -798,3 +798,33 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  assert.equal(R.dailyCareerHigh(highPlayer,'singles').rank,12);
  console.log('TENNIS_DAILY_LEGACY_HTML_AND_NONBLOCKING_PROFILE_REGRESSION passed');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+// Read actual gzip bytes, not just mocked parsed JSON. A failed newer refresh must
+// not silently downgrade to the retained old JSON once gzip has succeeded.
+(async()=>{
+ const {gzipSync}=require('node:zlib');
+ const calls=[],legacyDoc={hidden:false,getElementById:id=>id==='section-select'?{value:'history'}:null};
+ let fail=false;
+ const fresh=JSON.parse(JSON.stringify(highData));
+ fresh.players['women:123'].records.singles.rank=9;
+ const gz=gzipSync(JSON.stringify(fresh));
+ const env={...context,window:{addEventListener(){}},document:legacyDoc,fetch:async path=>{
+  calls.push(path);
+  if(path==='career-high.json.gz')return fail?new Response('unavailable',{status:503}):new Response(gz);
+  if(path==='career-high.json')return new Response(JSON.stringify(highData));
+  throw Error('Unexpected fixture request '+path);
+ }};
+ vm.createContext(env);
+ vm.runInContext(fs.readFileSync('dist/career-high-resolver.js','utf8'),env);
+ vm.runInContext(source,env);
+ const R=env.window.dailyTest;
+ assert.equal(await R.refreshCareerHigh(1000000),true);
+ assert.equal(R.dailyCareerHigh(highPlayer,'singles').rank,9);
+ assert.deepEqual(calls,['career-high.json.gz']);
+ fail=true;
+ assert.equal(await R.refreshCareerHigh(1120001),true);
+ assert.equal(R.dailyCareerHigh(highPlayer,'singles').rank,9);
+ assert.deepEqual(calls,['career-high.json.gz','career-high.json.gz']);
+ assert(R.rank({},'2026-12-08',31).includes('#31'));
+ console.log('PASS actual gzip Career High decode, no stale JSON downgrade, retained rank, original match rank');
+})().catch(e=>{console.error(e);process.exitCode=1});
