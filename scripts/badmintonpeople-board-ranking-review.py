@@ -3,6 +3,9 @@ import argparse
 import collections
 import datetime as dt
 import json
+import hashlib
+import os
+import tempfile
 import pathlib
 import runpy
 import unicodedata
@@ -18,7 +21,7 @@ def name_key(value):
     if not isinstance(value,str) or len(value)>300:return None
     return ' '.join(unicodedata.normalize('NFC',value).casefold().split()) or None
 
-def review(board,parsed,day,now):
+def review(board,parsed,day,now,*,collect=None):
     Q['audit'](board,None,day,now)
     dates={}
     index=collections.defaultdict(list)
@@ -66,7 +69,15 @@ def review(board,parsed,day,now):
                 if not matches:why='no_exact_name_match'
                 elif len(matches)!=1:why='ambiguous_name_match'
                 elif not matches[0]['sourceProfileKeys']:why='source_profile_key_unavailable'
-                else:why='unapproved_name_review_candidate'
+                else:
+                    why='unapproved_name_review_candidate'
+                    if collect is not None:
+                        match=matches[0]
+                        collect.append(dict(fixtureId=r['id'],side=side,provider=r.get('provider'),sideId=v,
+                            boardName=r.get(label),discipline=cat,source='BadmintonPeople',
+                            sourceProfileKeys=list(match['sourceProfileKeys']),sourceName=match['displayName'],
+                            sourceDisplayedDate=match['displayedDate'],referenceRank=match['referenceRank'],
+                            referencePoints=match['referencePoints'],approved=False,requiresIndependentReview=True))
             metrics[side][why]+=1
             by_cat[cat if cat in P['CATS'].values() else 'unknown'][why]+=1
     totals=collections.Counter()
@@ -98,6 +109,39 @@ def live(board,day,now):
     except urllib.error.HTTPError as e:return dict(report,reason='http_error',httpStatus=e.code)
     except (OSError,ValueError,TypeError,KeyError,LookupError):return dict(report,reason='fetch_or_validation_failed')
 
+def private_path(value):
+    path=pathlib.Path(value).expanduser().resolve()
+    if path==ROOT.parent or ROOT.parent in path.parents:
+        raise ValueError('private_path_must_be_outside_repository')
+    return path
+
+def saved_review(board,raw,day,observed,now,*,collect):
+    if observed.utcoffset() is None or now.utcoffset() is None or observed>now:
+        raise ValueError('invalid_observation_time')
+    if len(raw)>P['CAP']:raise ValueError('response_too_large')
+    parsed=P['parse'](raw.decode('utf-8-sig'),observed.astimezone(BKK).date(),private_rows=True)
+    report=review(board,parsed,day,now,collect=collect)
+    report['captureObservedAt']=observed.isoformat()
+    report['captureSha256']=hashlib.sha256(raw).hexdigest()
+    report['distinctCandidateSideKeys']=len({(x['provider'],x['discipline'],x['sideId']) for x in collect})
+    report['captureObservedBeforeFixtureDay']=observed.astimezone(BKK).date()<day
+    return report
+
+def write_private_queue(path,report,candidates):
+    path=private_path(path)
+    # Exclusive create, private POSIX permissions; never overwrite an existing file.
+    fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+    try:
+        with os.fdopen(fd,'w',encoding='utf-8') as f:
+            json.dump(dict(profile='badmintonpeople-unapproved-identity-review-v1',
+                date=report['date'],captureObservedAt=report['captureObservedAt'],
+                captureSha256=report['captureSha256'],approved=False,
+                requiresIndependentReview=True,officialRankingVerified=False,
+                publicationEnabled=False,candidates=candidates),f,sort_keys=True)
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+
 def self_test():
     day=dt.date(2026,12,10);now=dt.datetime(2026,12,10,10,tzinfo=BKK)
     row=dict(id='one',date=day.isoformat(),provider='Scores24',aId='a',bId='b',a='Test A',b='Test B',
@@ -126,15 +170,58 @@ def self_test():
     try:review(board,dict(both,rows=[]),day,now)
     except ValueError:pass
     else:raise AssertionError('inconsistent parsed count accepted')
+    candidates=[]
+    raw=html.encode()
+    capture=saved_review(board,raw,day,now,now,collect=candidates)
+    assert capture['distinctCandidateSideKeys']==1 and capture['captureObservedBeforeFixtureDay'] is False
+    assert len(candidates)==1 and candidates[0]['fixtureId']=='one' and candidates[0]['side']=='A'
+    assert candidates[0]['approved'] is False and candidates[0]['referenceRank']==1
+    assert capture['actualRankCellsWritten']==0 and 'Test A' not in json.dumps(capture)
+    with tempfile.TemporaryDirectory() as td:
+        out=pathlib.Path(td)/'queue.json'
+        write_private_queue(out,capture,candidates)
+        original=out.read_bytes()
+        assert json.loads(original)['candidates']==candidates
+        try:write_private_queue(out,capture,candidates)
+        except FileExistsError:pass
+        else:raise AssertionError('existing queue overwritten')
+        assert out.read_bytes()==original
+    try:private_path(ROOT/'invalid.json')
+    except ValueError:pass
+    else:raise AssertionError('repository path accepted')
+    try:saved_review(board,raw,day,now+dt.timedelta(seconds=1),now,collect=[])
+    except ValueError:pass
+    else:raise AssertionError('future capture accepted')
     print('PASS: dated source, exact name candidate review, category and competing identity guards, aggregate-only output')
 
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('--date',type=dt.date.fromisoformat,required=True)
-    p.add_argument('--live',action='store_true',required=True)
+    g=p.add_mutually_exclusive_group(required=True)
+    g.add_argument('--live',action='store_true')
+    g.add_argument('--saved-html')
+    p.add_argument('--observed-at')
+    p.add_argument('--output-review')
+    p.add_argument('--authorized-private-use',action='store_true')
     a=p.parse_args()
     board=Q['read'](ROOT.parent/'dist/sports-daily/badminton'/f'{a.date}.json.gz')
-    r=live(board,a.date,dt.datetime.now(BKK))
+    if a.live:
+        if a.observed_at or a.output_review or a.authorized_private_use:p.error('private options require saved HTML')
+        r=live(board,a.date,dt.datetime.now(BKK))
+    else:
+        if not (a.observed_at and a.output_review and a.authorized_private_use):p.error('saved HTML requires observed-at, output-review and authorization')
+        try:
+            src,out=map(private_path,(a.saved_html,a.output_review))
+            if src==out or out.exists():raise ValueError('new_private_output_required')
+            with src.open('rb') as f:raw=f.read(P['CAP']+1)
+            candidates=[]
+            r=saved_review(board,raw,a.date,dt.datetime.fromisoformat(a.observed_at.replace('Z','+00:00')),
+                dt.datetime.now(BKK),collect=candidates)
+            write_private_queue(out,r,candidates)
+            r['queueWritten']=True
+        except (OSError,ValueError,TypeError,KeyError,LookupError):
+            print('Private saved ranking review unavailable or invalid')
+            return 1
     print(json.dumps(r,sort_keys=True))
     return 0 if r['status']=='stored_board_reference_review' else 1
 
