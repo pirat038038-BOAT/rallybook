@@ -29,9 +29,13 @@ def score_parts(raw):
         if any(ot):
             for side,v in zip(periods,ot):side.append(v)
     sums=[sum(s) for s in periods]
-    if reported is not None:return (reported,periods) if sums==reported else (reported,None)
     status=raw.get('status')
     short=status.get('short') if isinstance(status,dict) else None
+    if reported is not None:
+        if sums!=reported:return reported,None
+        # A reported final must pass the same FT/AOT format checks as a derived total.
+        if short in ('FT','AOT') and half_scores(short,reported,periods) is None:return reported,None
+        return reported,periods
     if short not in ('FT','AOT'):return None,None
     if any(s.get('total') is not None and v is None for s,v in zip(sides,total)):return None,None
     if any(v is not None and v!=n for v,n in zip(total,sums)):return None,None
