@@ -1453,11 +1453,13 @@ recheck_jobs=E['select_jobs'](recheck_candidates,recheck_ranks,recheck_attempts,
 assert len(recheck_jobs)==8 and recheck_urls[-1] in {u for u,_,_ in recheck_jobs}
 assert recheck_urls[-1] not in {u for u,_,_ in E['select_jobs'](recheck_candidates,recheck_ranks,{recheck_urls[-1]:recheck_now-6*86400},{},recheck_now)}
 # Do not overwrite the best historical rank with a worse number or falsify its observation date.
-prior={**result,'checkedAt':'2026-12-01T00:00:00Z','records':{'singles':{'rank':194,'date':None},'doubles':{'rank':1,'date':None}}}
+recheck_url='https://www.tennisexplorer.com/player/recheck-verified/'
+recheck_player={'name':'Verified Player','birthDate':'1998-01-02','explorerUrl':recheck_url}
+prior={'provider':'TennisExplorer','source':recheck_url,'tour':'men','name':recheck_player['name'],'birthDate':recheck_player['birthDate'],'checkedAt':'2026-12-01T00:00:00Z','records':{'singles':{'rank':194,'date':None},'doubles':{'rank':1,'date':None}}}
 new={**prior,'checkedAt':'2026-12-10T00:00:00Z','records':{'singles':{'rank':200,'date':None}}}
-merged=E['merge_verified_rank_observations'](new,prior,p,'men',url)
+merged=E['merge_verified_rank_observations'](new,prior,recheck_player,'men',recheck_url)
 assert merged['singles']['rank']==194 and merged['doubles']['rank']==1
 assert merged['singles']['checkedAt']==merged['doubles']['checkedAt']=='2026-12-01T00:00:00Z'
 new['records']['singles']['rank']=180
-assert E['merge_verified_rank_observations'](new,prior,p,'men',url)['singles']['rank']==180
+assert E['merge_verified_rank_observations'](new,prior,recheck_player,'men',recheck_url)['singles']['rank']==180
 print('PASS periodic verified rank rechecks and per-field historical retention')
