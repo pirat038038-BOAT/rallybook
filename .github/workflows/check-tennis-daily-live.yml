@@ -1,0 +1,55 @@
+name: Tennis Daily live browser verification
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/check-tennis-daily-live.yml'
+      - 'tests/tennis-daily-live.cjs'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/check-tennis-daily-live.yml'
+      - 'tests/tennis-daily-live.cjs'
+  workflow_run:
+    workflows: ['Rallybook hourly five-sport data refresh']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tennis-daily-live-verification
+  cancel-in-progress: false
+jobs:
+  syntax:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tests
+      - run: node --check tests/tennis-daily-live.cjs
+  browser:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: tests
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --no-package-lock playwright@1.52.0
+      - run: npx playwright install --with-deps chromium
+      - name: Verify actual Daily rows and independent rank rendering
+        run: node tests/tennis-daily-live.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tennis-daily-live-evidence
+          path: tennis-daily-live-evidence/
+          if-no-files-found: ignore
+          retention-days: 7
