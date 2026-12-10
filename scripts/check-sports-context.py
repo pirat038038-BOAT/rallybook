@@ -415,6 +415,20 @@ for patch in ({'aId':'999'},{'aId':'102','bId':'101'},{'sourceConflicts':['dispu
 assert C['apply'](copy.deepcopy(clean),{'tables':{vbkey:copy.deepcopy(coherent)}},'volleyball')['standings']==[full,same_stamp]
 print('PASS volleyball native table scope and alias identity rejection')
 
+# Native ID alone is insufficient: each record must belong to this
+# table's actual source and provider. The other valid side still survives.
+native_record_guard=C['volleyball_native_standing_valid']
+assert native_record_guard(full,clean,coherent)
+for patch in ({'provider':'Other'},{'source':'https://example.org'},{'source':None},{'basis':'unverified'},{'scope':None},{'season':None},{'gender':'men'},{'gender':'mixed'}):
+ bad={**full,**patch}
+ assert not native_record_guard(bad,clean,coherent),patch
+ actual=C['apply'](copy.deepcopy(clean),{'tables':{vbkey:{**coherent,'rows':[bad,same_stamp]}}},'volleyball')['standings']
+ assert actual==[None,same_stamp],patch
+assert native_record_guard({**full,'gender':None},clean,coherent)
+assert C['apply'](copy.deepcopy(clean),{'tables':{vbkey:{**coherent,'rows':[{**full,'gender':None},same_stamp]}}},'volleyball')['standings']==[{**full,'gender':None},same_stamp]
+print('PASS volleyball native standings reject inconsistent row provenance independently for each side')
+
+
 # Do not report "team not in table" from a different league/provider or from
 # a replaced native team. The correct scope still supplies check evidence.
 for bad_ctx in ({**ctx,'leagueName':'Other League'},{**ctx,'teamIds':['999','102']},{**ctx,'provider':'Other'}):

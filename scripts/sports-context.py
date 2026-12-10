@@ -389,6 +389,16 @@ def volleyball_native_context_valid(row,ctx,table):
  if row.get('gender') and table.get('gender') and row['gender']!=table['gender']:return False
  return True
 
+def volleyball_native_standing_valid(record,row,table):
+ # A matching native team ID does not authorize a cached record whose
+ # provenance belongs to another provider, table or gender.
+ if not isinstance(record,dict) or record.get('provider')!=table.get('provider') or record.get('source')!=table.get('source'):return False
+ if not isinstance(record.get('source'),str) or not record['source'].startswith('https://') or record.get('basis')!='latest_verified_table':return False
+ if not record.get('scope') or not any(record.get(k) for k in ('season','seasonYear','seasonId')):return False
+ if record.get('gender') not in ('men','women',None):return False
+ if any(g and record.get('gender') and g!=record['gender'] for g in (row.get('gender'),table.get('gender'))):return False
+ return True
+
 def unique_record(rows,team_id,sport=None):
  records=[r for r in rows if isinstance(r,dict) and r.get('teamId')==str(team_id)]
  if not records:return None
@@ -622,6 +632,7 @@ def apply(row,state,sport=None):
   if ctx.get('provider')!=row.get('provider') and league(ctx.get('leagueName'))!=league(row.get('competition')):continue
   for i,team_id in enumerate(ctx.get('teamIds',[])):
    r=unique_record(table.get('rows',[]),team_id,sport)
+   if sport=='volleyball' and r and not volleyball_native_standing_valid(r,row,table):r=None
    if r and row.get('gender') and record_gender(r) and row['gender']!=record_gender(r):r=None
    if r and (not ranks[i] or r['checkedAt']>=ranks[i].get('checkedAt','')):
     if not (sport=='basketball' and basketball_preserve_complete_standing(ranks[i],r) or sport=='volleyball' and volleyball_preserve_complete_standing(ranks[i],r)):ranks[i]=r
