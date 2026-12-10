@@ -1,3 +1,4 @@
+import {getCachedIdentityInventory} from './identity-inventory-cache.mjs';
 import {runMeteredIdentityBatch,readIdentityOperationUsage} from './identity-operation-usage.mjs';
 import {verifyIdentityBatch} from './identity-integrity-batch.mjs';
 import {reviewIdentityRetentionIntegrity} from './identity-retention-check.mjs';
@@ -101,12 +102,13 @@ async function handleResearchRequest(req,env,readBody=readBoundedBody){
  if(identityIntegrityBatchPath){
   if(env.RESEARCH_IDENTITY_ENABLED!=='1'||env.RESEARCH_IDENTITY_BACKUP_ENABLED!=='1')return reply(404,{error:'NOT_FOUND'});
   if(req.method!=='GET')return reply(405,{error:'METHOD_NOT_ALLOWED'},{Allow:'GET'});
-  const params=new URL(req.url).searchParams,sport=params.get('sport'),days=params.get('keepDays')??'90',offset=params.get('offset')??'0',inventoryId=params.get('inventoryId');
-  if(!['football','tennis','basketball','volleyball','badminton'].includes(sport)||!['30','60','90','180','365'].includes(days)||!/^(0|[1-9][0-9]{0,3})$/.test(offset)||Number(offset)>5000||Number(offset)%10!==0||(offset==='0'?inventoryId!==null:!inventoryId||!/^[a-f0-9]{64}$/.test(inventoryId)))return reply(400,{error:'INVALID_INTEGRITY_BATCH_SCOPE'});
+  const params=new URL(req.url).searchParams,sport=params.get('sport'),days=params.get('keepDays')??'90',offset=params.get('offset')??'0',inventoryId=params.get('inventoryId'),cache=params.get('cache')??'0';
+  if(!['0','1'].includes(cache)||!['football','tennis','basketball','volleyball','badminton'].includes(sport)||!['30','60','90','180','365'].includes(days)||!/^(0|[1-9][0-9]{0,3})$/.test(offset)||Number(offset)>5000||Number(offset)%10!==0||(offset==='0'?inventoryId!==null:!inventoryId||!/^[a-f0-9]{64}$/.test(inventoryId)))return reply(400,{error:'INVALID_INTEGRITY_BATCH_SCOPE'});
   if(!env.RESEARCH_IDENTITY_BACKUP_BUCKET)return reply(503,{error:'IDENTITY_BACKUP_BINDINGS_REQUIRED'});
   if(env.RESEARCH_IDENTITY_OPERATION_USAGE_ENABLED==='1'&&!env.RESEARCH_DB)return reply(503,{error:'OPERATION_USAGE_STORAGE_REQUIRED'});
   try{
-   const run=bucket=>verifyIdentityBatch(bucket,sport,Number(days),Number(offset),inventoryId);
+   const useCache=cache==='1'&&env.RESEARCH_IDENTITY_INVENTORY_CACHE_ENABLED==='1';
+   const run=bucket=>verifyIdentityBatch(bucket,sport,Number(days),Number(offset),inventoryId,Date.now(),useCache?{preview:(binding,keepDays,now)=>getCachedIdentityInventory(env.RESEARCH_IDENTITY_BACKUP_BUCKET,binding,sport,keepDays,Number(offset),now,previewIdentityRetention)}:{});
    const result=env.RESEARCH_IDENTITY_OPERATION_USAGE_ENABLED==='1'?await runMeteredIdentityBatch(env.RESEARCH_IDENTITY_BACKUP_BUCKET,env.RESEARCH_DB,sport,run):{...await run(env.RESEARCH_IDENTITY_BACKUP_BUCKET),usageHistory:'DISABLED'};
    return reply(200,result);
   }catch(e){
