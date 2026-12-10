@@ -292,6 +292,33 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(audit({"matches":[dict(r,provider="Other")]}, {},now)["unresolvedTeams"]["matches"],0)
         self.assertEqual(audit({"matches":[]},{},now)["unresolvedTeams"]["sides"],0)
 
+    def test_cev_dec10_exact_fixture_metadata(self):
+        import copy
+        from datetime import datetime,timezone
+        mod=runpy.run_path(str(Path(__file__).with_name("volleyball-all-column-recovery.py")))
+        now=datetime(2026,12,10,4,tzinfo=timezone.utc)
+        def row(mid,binding):
+            a,b,clock,code,pool=binding
+            scores=mid.startswith("scores24-")
+            return dict(id=mid,provider="Scores24" if scores else "Betapilive",competition="Champions League" if scores else "CEV Champions League",country="World" if scores else "Europe",a=a,b=b,aId="123",bId="456",date="2026-12-10",start="2026-12-09T"+clock+":00Z",checkedAt="2026-12-10T03:00:00Z",status="completed" if scores else "scheduled",discipline="teams",source="https://scores24.live/en/volleyball/m-example" if scores else "https://stats.betapilive.com/volleyball/match/example/"+mid.removeprefix("betapilive-volleyball-"))
+        rows=[row(mid,binding) for mid,binding in mod["CEV_DEC10_CL"].items()]
+        def doc(rows):
+            return {"sport":"volleyball","date":"2026-12-10","matches":rows}
+        originals=copy.deepcopy(rows)
+        recover=mod["recover_cev_dec10_cl"]
+        self.assertEqual(recover(doc(rows),now),{"gender":9,"round":9})
+        for before,after in zip(originals,rows):
+            self.assertEqual(after["gender"],"men")
+            self.assertEqual(after["round"],"Pool "+mod["CEV_DEC10_CL"][before["id"]][-1])
+            self.assertEqual({k:v for k,v in after.items() if k not in ("gender","round","fieldEvidence")},before)
+        self.assertEqual(recover(doc(rows),now),{})
+        original=originals[0]
+        for patch in (dict(a="Wrong"),dict(bId="123"),dict(source="https://example.com/"),dict(start="2026-12-09T17:30:00Z"),dict(gender="women"),dict(round="Final"),dict(sourceConflicts=["dispute"]),dict(status="postponed"),dict(checkedAt="2099-01-01T00:00:00Z")):
+            changed=dict(original,**patch)
+            self.assertEqual(recover(doc([changed]),now),{},patch)
+        self.assertEqual(recover(doc([copy.deepcopy(original),copy.deepcopy(original)]),now),{})
+        self.assertEqual(recover(dict(doc([original]),date="2026-12-09"),now),{})
+
     def test_archive_gap_partition(self):
         from datetime import datetime, timezone
         now=datetime(2026,12,7,5,tzinfo=timezone.utc)
