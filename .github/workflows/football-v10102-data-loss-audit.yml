@@ -1,0 +1,35 @@
+name: Football V10.10.2 data loss audit
+on:
+  pull_request:
+    paths:
+      - 'scripts/football-v10102-data-loss-audit.py'
+      - 'scripts/check-football-v10102-data-loss-audit.py'
+      - 'scripts/run-github-refresh.py'
+      - 'scripts/football-v1096-recovery-monitor.py'
+      - '.github/workflows/football-v10102-data-loss-audit.yml'
+permissions:
+  contents: read
+jobs:
+  data-loss-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m py_compile scripts/run-github-refresh.py scripts/football-v10102-data-loss-audit.py
+      - run: python scripts/check-football-v10102-data-loss-audit.py
+      - run: python scripts/check-football-v1096-recovery-monitor.py
+      - run: |
+          python - <<'PY'
+          import datetime as dt, json, runpy
+          m=runpy.run_path('scripts/football-v10102-data-loss-audit.py')
+          days=['2026-12-08','2026-12-09','2026-12-10']
+          snapshots=m['capture'](days)
+          assert snapshots, 'Retained snapshots missing'
+          now=dt.datetime.now(dt.timezone.utc)
+          report=m['compare'](snapshots,snapshots,now,now)
+          assert report['missingPreviouslyAvailableCells']==0
+          assert report['newlyAvailableCells']==0
+          print(json.dumps(report,ensure_ascii=False))
+          PY
