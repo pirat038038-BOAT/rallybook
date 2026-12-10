@@ -96,7 +96,12 @@ def run(day,dist,apply=False,now=None):
     src,ss=P['read_input'](M['read'],src_path,day,'matches')
     can,cs=P['read_input'](M['read'],can_path,day,'matches')
     result={'date':day,'sourceInputStatus':ss,'canonicalInputStatus':cs,'dryRun':not apply,'saved':False}
-    if ss!='ok' or cs!='ok':return result
+    if ss!='ok' or cs!='ok':
+        if ss=='missing' and cs in ('missing','ok'):
+            result['status']='no_retained_snapshot'
+        else:
+            result['status']='input_unavailable'
+        return result
     queue,queue_status=B['read_conflict_queue'](dist,day)
     result['conflictQueue']=B['conflict_queue_summary'](queue,queue_status)
     if queue_status not in ('ok','missing'):
@@ -265,7 +270,7 @@ if __name__=='__main__':
     else:
         try:days=sorted(set(dt.date.fromisoformat(day).isoformat() for day in args.date))
         except ValueError:parser.error('Invalid date')
-        results=[run(day,ROOT/'dist',args.apply) for day in days]
+        results=[run_isolated(day,ROOT/'dist',args.apply,stamp) for day in days]
     failed=False
     for result in results:
         print('BASKETBALL_RETAINED_BACKFILL '+json.dumps(result,ensure_ascii=True),flush=True)
