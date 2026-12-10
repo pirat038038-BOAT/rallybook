@@ -211,15 +211,3 @@ CREATE TABLE IF NOT EXISTS research_identity_cache_daily (
  CHECK (cached_rows<=10*cached_batches)
 );
 
--- Successful verification responses with recorded inventory provenance only.
-CREATE TABLE IF NOT EXISTS research_identity_cache_daily (
- day_utc TEXT NOT NULL CHECK (length(day_utc)=10),
- sport TEXT NOT NULL CHECK (sport IN ('football','tennis','basketball','volleyball','badminton')),
- fresh_batches INTEGER NOT NULL CHECK (fresh_batches>=0),
- cached_batches INTEGER NOT NULL CHECK (cached_batches>=0),
- fresh_list_calls INTEGER NOT NULL CHECK (fresh_list_calls>=0),
- fresh_rows INTEGER NOT NULL CHECK (fresh_rows>=0),
- cached_rows INTEGER NOT NULL CHECK (cached_rows>=0),
- updated_at TEXT NOT NULL,
- PRIMARY KEY(day_utc,sport)
-);
