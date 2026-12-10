@@ -63,6 +63,20 @@ def audit(boards,day,now,days=30):
         freshnessPolicy='existing_calendar_proof_24h_at_each_evaluation_clock',
         historicalEvidenceNotCurrentFreshness=True,actualMetadataWrites=0,productionWrites=0,requestsAttempted=0,publicationEnabled=False)
 
+def stored_report(directory,now,days=30):
+    day=now.astimezone(BKK).date()
+    try:
+        boards={}
+        for i in range(1,days+1):
+            d=day-dt.timedelta(days=i)
+            path=directory/(d.isoformat()+'.json.gz')
+            if path.exists():boards[d]=Q['read'](path)
+        report=audit(boards,day,now,days)
+        return dict(report,checkedAt=now.isoformat())
+    except (OSError,ValueError,TypeError,KeyError,OverflowError,EOFError):
+        return dict(status='archive_unavailable_or_invalid',date=day.isoformat(),checkedAt=now.isoformat(),
+                    requestedDates=days,productionWrites=0,requestsAttempted=0,publicationEnabled=False)
+
 def self_test():
     day=dt.date(2026,12,10);now=dt.datetime(2026,12,10,15,tzinfo=BKK);d=day-dt.timedelta(days=3)
     attempted=dt.datetime.combine(d,dt.time(15),tzinfo=BKK)
