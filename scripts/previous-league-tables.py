@@ -96,12 +96,16 @@ def basketball_previous_cache_decision(key,old,new,now):
         return out
     new_at=stamp(new)
     if not new_at or not isinstance(new,dict) or not isinstance(new.get('source'),str) or not isinstance(new.get('season'),str) or not new['season'].strip() or not isinstance(new.get('teams'),dict) or not new['teams']:return 'invalid_response'
+    incoming=ranks(new)
+    if not incoming:return 'invalid_response'
     old_at=stamp(old)
     if not old_at:return 'replace'
     if new_at<old_at:return 'newer_cache_retained'
-    same=all(old.get(k)==new.get(k) for k in ('source','season','end','currentSeason','fixtureYears'))
+    # A corrected end date or season label metadata must not bypass retention
+    # for the same explicit season-specific source URL.
+    same=old.get('source')==new.get('source')
     if same:
-        prior=ranks(old);incoming=ranks(new)
+        prior=ranks(old)
         # A previous unique rank must remain independently identifiable.
         # Explicit rank corrections within the same group are permitted.
         if any(team not in incoming or incoming[team][1]!=scope for team,(_,scope) in prior.items()):return 'partial_retained'
