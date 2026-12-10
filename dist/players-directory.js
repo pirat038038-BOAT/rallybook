@@ -164,11 +164,11 @@ function tournamentMetadataCoverageHTML(report,group='all'){
  const rows=Object.entries(labels).map(([k,label])=>'<tr><td>'+label+'</td><td>'+fmt(r.available?.[k])+'</td><td>'+fmt(r.missing?.[k])+'</td><td>'+pct(r.coveragePct?.[k])+'</td></tr>').join('');
  return '<p>ทัวร์นาเมนต์ '+fmt(r.events)+' รายการ · ตัดคีย์ที่ไม่ใช่รายการแข่งขัน '+fmt(report.excludedNonEventKeys)+' คีย์ (ทั้งคลัง)</p><div class="scroll"><table class="players-table"><thead><tr><th>ข้อมูล</th><th>มีข้อมูล</th><th>ยังขาด</th><th>Coverage</th></tr></thead><tbody>'+rows+'</tbody></table></div><small>นับ URL รายการแข่งขันแยกตามปีและประเภททัวร์ ไม่ใช่จำนวนแมตช์หรือเงินรางวัลที่นักกีฬาได้รับ · ไม่ทราบข้อมูลไม่ใช่ศูนย์</small>';
 }
-function tournamentMetadataRecoveryHTML(retention,country){
- if(!retention&&!country)return '<p>ยังไม่มีผลการกู้คืนข้อมูลทัวร์นาเมนต์ที่บันทึกไว้</p>';
+function tournamentMetadataRecoveryHTML(retention,country,normalization){
+ if(!retention&&!country&&!normalization)return '<p>ยังไม่มีผลการกู้คืนข้อมูลทัวร์นาเมนต์ที่บันทึกไว้</p>';
  const fmt=n=>Number.isSafeInteger(n)&&n>=0?n.toLocaleString('en-US'):'—';
  const labels={surface:'ประเภทพื้นสนาม',country:'ประเทศเจ้าภาพ',venue:'Indoor / Outdoor',prize:'เงินรางวัล',currency:'สกุลเงิน'};
- return '<h3>ผลการเติมข้อมูลจากคลังเดิม (ทั้งคลัง)</h3><p>รายการแข่งขันที่กู้คืนช่องข้อมูลเดิม '+fmt(retention?.events)+' รายการ · ประเทศที่เติมจากชื่อเจ้าภาพ '+fmt(country?.recovered)+' รายการ · ข้อมูลประเทศขัดแย้ง '+fmt(country?.conflicting)+' รายการ · ชื่อประเทศไม่ตรงกับพจนานุกรม '+fmt(country?.unmapped)+' รายการ</p><div class="scroll"><table class="players-table"><thead><tr><th>ช่องข้อมูล</th><th>จำนวนที่รักษาไว้จากคลังเดิม</th></tr></thead><tbody>'+Object.entries(labels).map(([k,label])=>'<tr><td>'+label+'</td><td>'+fmt(retention?.fields?.[k])+'</td></tr>').join('')+'</tbody></table></div><small>รายงานการสร้างคลังรอบล่าสุด ไม่ใช่จำนวนข้อมูลใหม่จากอินเทอร์เน็ต · ไม่รวมยอดสองวิธีเป็นจำนวนรายการแข่งขัน</small>';
+ return '<h3>ผลการเติมข้อมูลจากคลังเดิม (ทั้งคลัง)</h3><p>รายการแข่งขันที่กู้คืนช่องข้อมูลเดิม '+fmt(retention?.events)+' รายการ · ประเทศที่เติมจากชื่อเจ้าภาพ '+fmt(country?.recovered)+' รายการ · ปรับรหัสประเทศเดิมเป็นมาตรฐาน '+fmt(normalization?.normalized)+' รายการ · ข้อมูลประเทศเดิมขัดแย้ง '+fmt(normalization?.conflicting)+' รายการ · ข้อมูลประเทศขัดแย้ง '+fmt(country?.conflicting)+' รายการ · ชื่อประเทศไม่ตรงกับพจนานุกรม '+fmt(country?.unmapped)+' รายการ</p><div class="scroll"><table class="players-table"><thead><tr><th>ช่องข้อมูล</th><th>จำนวนที่รักษาไว้จากคลังเดิม</th></tr></thead><tbody>'+Object.entries(labels).map(([k,label])=>'<tr><td>'+label+'</td><td>'+fmt(retention?.fields?.[k])+'</td></tr>').join('')+'</tbody></table></div><small>รายงานการสร้างคลังรอบล่าสุด ไม่ใช่จำนวนข้อมูลใหม่จากอินเทอร์เน็ต · ไม่รวมยอดสองวิธีเป็นจำนวนรายการแข่งขัน</small>';
 }
 async function mountTournamentMetadataCoverage(){
  const panel=document.getElementById('tournament-metadata-panel'),target=document.getElementById('tournament-metadata-result'),select=document.getElementById('tournament-metadata-group');
@@ -177,7 +177,7 @@ async function mountTournamentMetadataCoverage(){
  const load=async()=>{if(loaded||!panel.open)return;loaded=true;
  try{const data=await(window.RallybookCareer?.get||H.get)('careers/index.json.gz'),report=data?.eventMetadataCoverage;
  for(const group of Object.keys(report?.byLevel||{}).sort()){const option=document.createElement('option');option.value=group;option.textContent=group;select.appendChild(option)}
- const draw=()=>{target.innerHTML=tournamentMetadataCoverageHTML(report,select.value)+tournamentMetadataRecoveryHTML(data?.eventMetadataRetention,data?.eventCountryRecovery)};select.onchange=draw;draw();
+ const draw=()=>{target.innerHTML=tournamentMetadataCoverageHTML(report,select.value)+tournamentMetadataRecoveryHTML(data?.eventMetadataRetention,data?.eventCountryRecovery,data?.eventCountryNormalization)};select.onchange=draw;draw();
  }catch{target.textContent='โหลดรายงานทัวร์นาเมนต์ไม่สำเร็จ';loaded=false}};
  panel.addEventListener('toggle',load);void load();
 }
