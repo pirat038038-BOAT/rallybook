@@ -68,6 +68,7 @@ on:
       - "scripts/api-sports-extra-import.py"
       - "scripts/check-api-sports-extra-probe.py"
       - "scripts/publish-github-data.py"
+      - "scripts/publish-tennis-reader-recovery.py"
       - "scripts/push-verified-main.py"
       - "scripts/check-odds-trends.cjs"
   schedule:
@@ -112,6 +113,7 @@ jobs:
       # API quota is now reserved immediately before each optional collector
       # inside run-github-refresh.py, with the same authorized main-only checks.
       - name: Refresh all five sports (full historical enrichment once per Bangkok day)
+        id: provider_refresh
         env:
           PYTHONDONTWRITEBYTECODE: "1"
           TZ: Asia/Bangkok
@@ -188,3 +190,11 @@ jobs:
           # Auto checks the real public reader before migrating; an explicit false overrides.
           RALLYBOOK_MULTIPART_PUBLICATION_APPROVED: ${{ vars.RALLYBOOK_MULTIPART_PUBLICATION_APPROVED || 'auto' }}
         run: python scripts/publish-github-data.py
+      # Keep the verified fixture snapshot exactly as it was if providers failed.
+      - name: Recover tennis Daily reader and saved profile transport only
+        if: ${{ failure() && steps.provider_refresh.outcome == 'failure' }}
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          python scripts/publish-tennis-reader-recovery.py --self-test
+          python scripts/publish-tennis-reader-recovery.py

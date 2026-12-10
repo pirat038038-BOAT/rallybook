@@ -101,6 +101,7 @@ on:
       - "scripts/report-odds-freshness.py"
       - ".github/workflows/hourly-tennis-data.yml"
       - "scripts/publish-github-data.py"
+      - "scripts/publish-tennis-reader-recovery.py"
       - "scripts/check-public-readback.py"
       - "scripts/prepare-odds-archive-parts.py"
       - "scripts/check-odds-archive-parts.py"
@@ -188,6 +189,7 @@ jobs:
       - run: python scripts/check-hourly-odds.py
       - run: python scripts/check-tennis-attempt-retention.py
       - run: python scripts/check-public-readback.py
+      - run: python scripts/publish-tennis-reader-recovery.py --self-test
       - run: python scripts/check-odds-archive-parts.py
       - name: Verify Python archive parts with browser reader on real history
         run: node scripts/check-odds-archive-e2e.cjs
