@@ -20,7 +20,6 @@ def display(db,board,sidecar,registry,day,now=None):
     now=now or dt.datetime.now(BKK)
     audit=Q['audit'](board,sidecar,day,now)
     # Rebuild only from source board plus current archive and registry.
-    report,clone=F['materialize'](db,board,registry,day,now)
     # Do not display preexisting unverified reference values: rebuild from a
     # clean reference namespace, leaving all other source fields unchanged.
     clean=dict(board,matches=[{k:v for k,v in r.items() if k!='bstatsReferenceRanks'} for r in board['matches']])
@@ -51,7 +50,7 @@ def display(db,board,sidecar,registry,day,now=None):
     metrics={name:dict(eligible=len(rows),available=counts[name]) for name in COLS if name.startswith(('officialRank','officialPoints','referenceRank','referencePoints'))}
     return dict(status='private_daily_ranking_display_export',date=day.isoformat(),fixtureRows=len(rows),
         columns=metrics,referenceRanksAreOfficial=False,publicationEnabled=False,productionWrites=0,
-        requestsAttempted=0,archiveReadsAtomicAcrossProjections=False),rows
+        requestsAttempted=0,singleReferenceArchiveRead=True),rows
 
 def write_csv(path,rows):
     path=P['private_path'](path)
