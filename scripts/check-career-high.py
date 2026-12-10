@@ -1414,3 +1414,13 @@ v138_known={u:E['validated_record'](v138_retained.get('explorerPlayers',{}).get(
 _,v138_live_audit=E['daily_rank_gaps'](v138_actual,v138_known,v138_retained,root/'daily/dates',dt.date(2026,12,10))
 print('TENNIS_DAILY_CAREER_HIGH_PRIORITY_AUDIT '+json.dumps(v138_live_audit,sort_keys=True),flush=True)
 print('TENNIS_DAILY_CAREER_HIGH_PRIORITY_REGRESSION passed',flush=True)
+
+# V139: distinguish requested discipline recovery from any returned rank.
+v139_g={v138_u:{'kinds':{'singles','doubles'}},v138_v:{'kinds':{'singles'}}}
+v139_records={v138_u:{'source':v138_u,'provider':'TennisExplorer','tour':'women','name':'Daily Test','records':{'doubles':{'rank':77}}},v138_v:{'source':v138_v,'provider':'TennisExplorer','tour':'women','name':'Daily Verified','records':{'doubles':{'rank':8}}}}
+v139_out=E['daily_priority_outcome'](v139_g,[v138_u,v138_v,v138_u],v139_records,v138_c)
+assert v139_out=={'attemptedProfiles':2,'requestedRankFields':3,'resolvedRankFields':1,'fullyResolvedProfiles':0,'partiallyResolvedProfiles':1,'unresolvedProfiles':1,'resolutionPct':33.33}
+assert E['daily_priority_outcome'](v139_g,[],v139_records,v138_c)['resolutionPct'] is None
+assert v138_live_audit['expectedSlots']==sum(v138_live_audit[k] for k in ('confirmedSlots','missingRankSlots','unlinkedSlots'))
+print('TENNIS_DAILY_CAREER_HIGH_COVERAGE_AUDIT '+json.dumps(v138_live_audit,sort_keys=True),flush=True)
+print('TENNIS_DAILY_CAREER_HIGH_OUTCOME_REGRESSION passed',flush=True)
