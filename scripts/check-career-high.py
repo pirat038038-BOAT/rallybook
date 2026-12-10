@@ -1312,3 +1312,19 @@ v131_after=v130_module['event_metadata_coverage'](v131_events)
 assert v131_after['total']['available']['country']-v130_real['total']['available']['country']==v131_report['recovered']
 print('TENNIS_EVENT_COUNTRY_RECOVERY_AUDIT '+json.dumps(v131_report,sort_keys=True),flush=True)
 print('TENNIS_EVENT_COUNTRY_RECOVERY_REGRESSION passed',flush=True)
+
+# V132: historical explicit country strings may already carry the needed information.
+for raw,host,expected in [('THAILAND','Thailand','TH'),('USA','United States','US'),('GBR','Great Britain','GB'),('Côte d’Ivoire','CI','CI')]:
+ v132_e=v131_event(country=raw,hostName=host)
+ assert v130_module['normalize_event_country']({v131_u:v132_e},v131_codes)['normalized']==1,(raw,v132_e)
+ assert v132_e['country']==expected and v132_e['recoveredMetadataFields']['country']['original']==raw
+for raw,host in [('Thailand','Japan'),('Bangkok','Thailand'),('TH','Japan'),('Thailand / Japan','Thailand')]:
+ v132_e=v131_event(country=raw,hostName=host)
+ assert v130_module['normalize_event_country']({v131_u:v132_e},v131_codes)['normalized']==0
+ assert v132_e['country']==raw
+v132_events={u:dict(e) for u,e in v130_actual.items()}
+v132_normalization=v130_module['normalize_event_country'](v132_events,v131_codes)
+v132_recovery=v130_module['recover_event_country'](v132_events,v131_codes)
+v132_report=v130_module['event_metadata_coverage'](v132_events)
+print('TENNIS_EVENT_COUNTRY_NORMALIZATION_AUDIT '+json.dumps({'normalization':v132_normalization,'recovery':v132_recovery,'coverage':v132_report['total']},sort_keys=True),flush=True)
+print('TENNIS_EVENT_COUNTRY_NORMALIZATION_REGRESSION passed',flush=True)
