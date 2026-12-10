@@ -113,6 +113,19 @@ def collector_efficiency(collector,stamp):
             out.update(newOddsArchiveRecords=added,newOddsRecordsPerRequest=round(added/n,2))
     return out
 
+def recovery_target(completeness):
+    """Minimum additional complete results to reach 95%, using integer math.
+    Unknown inputs remain unknown; zero completed games has no coverage target."""
+    if gap_counts(completeness) is None:
+        return None
+    n= completeness['completedRows']
+    c= completeness['completeRows']
+    if not n:
+        return None
+    target=(95*n+99)//100
+    return {'targetPct':95,'targetCompleteRows':target,
+            'additionalCompleteRowsNeeded':max(0,target-c)}
+
 def public_summary(result):
     """Allowlist aggregate metrics only; no IDs, source payloads or receipts."""
     days=[]
@@ -120,7 +133,7 @@ def public_summary(result):
         row=result['days'][day];c=row['resultCompleteness']
         days.append({'date':day,'canonicalStatus':row['canonicalStatus'],
                      'completedRows':c['completedRows'],'completeRows':c['completeRows'],
-                     'completePct':c['completePct'],'gapCounts':gap_counts(c),'retainedPreview':row['retainedPreview'],'trackedFields':row['trackedFields'],
+                     'completePct':c['completePct'],'gapCounts':gap_counts(c),'recoveryTarget':recovery_target(c),'retainedPreview':row['retainedPreview'],'trackedFields':row['trackedFields'],
                      'reviewFields':row['reviewFields'],'conflictCount':row['conflictCount'],'boardFreshness':row['boardFreshness'],'fieldIntegrity':row['fieldIntegrity']})
     return {'schema':1,'sport':'basketball','checkedAt':result['checkedAt'],
             'lastStoredSourceObservationAt':result['lastStoredSourceObservationAt'],
