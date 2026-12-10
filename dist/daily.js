@@ -15,7 +15,12 @@ const ioc={"ABW":"AW","AFG":"AF","AGO":"AO","AIA":"AI","ALA":"AX","ALB":"AL","AN
 function country(value){if(!value)return 'ไม่ระบุประเทศ';const code=ioc[value]||(/^[A-Z]{2}$/.test(value)?value:countryMap.get(String(value).toLowerCase()));return code?countries.of(code):value}
 let registry,index,upcoming,calendar,ready,registryReady,upcomingReady,calendarReady,careerHighData={},careerHighWtaByURL={},editionSurfaces={};
 let highRequest=null,highAttempt=null,highLoaded=false,highState='idle';
-const get=(path,signal)=>fetch(path.startsWith('daily/dates/')?path+'.gz':path,{cache:'no-store',...(signal?{signal}:{})}).then(async r=>{
+function dailyFetchPriority(path){
+ if(path==='daily/index.json'||path.startsWith('daily/dates/'))return 'high';
+ if(path.startsWith('career-high.')||path==='daily/upcoming.json'||path==='daily/upcoming-registry.json'||path==='daily/tournaments.json')return 'low';
+ return 'auto';
+}
+const get=(path,signal)=>fetch(path.startsWith('daily/dates/')?path+'.gz':path,{cache:'no-store',priority:dailyFetchPriority(path),...(signal?{signal}:{})}).then(async r=>{
  if(!r.ok)throw Error('HTTP '+r.status);
  if(!path.startsWith('daily/dates/')&&!path.endsWith('.gz'))return r.json();
  const bytes=await r.arrayBuffer(),header=new Uint8Array(bytes,0,Math.min(2,bytes.byteLength));
@@ -28,7 +33,7 @@ function ensureCareerHighResolver(){
  if(window.RallybookCareerHighLoading)return window.RallybookCareerHighLoading;
  const request=new Promise(resolve=>{
   if(!document.head?.appendChild||!document.createElement){resolve(null);return}
-  const script=document.createElement('script');script.src='/api/data/career-high-resolver.js?v=20261210-v144';
+  const script=document.createElement('script');script.fetchPriority='low';script.src='/api/data/career-high-resolver.js?v=20261210-v144';
   let timer,finished=false;
   const done=()=>{if(finished)return;finished=true;if(timer)window.clearTimeout?.(timer);resolve(window.RallybookCareerHigh?.resolve?window.RallybookCareerHigh:null)};
   script.onload=done;script.onerror=done;
@@ -67,13 +72,20 @@ function ensure(prefetchDate){if(!ready){
  // Fixtures and normal A/B ranks never wait on saved player profiles.
  const indexed=get('daily/index.json').then(i=>{
   if(typeof prefetchDate==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(prefetchDate)&&i?.dates&&Object.prototype.hasOwnProperty.call(i.dates,prefetchDate)){
-   dailyPrimaryRequest(prefetchDate).catch(()=>{}); // speculative failure can be retried by the normal loader
+   const primary=dailyPrimaryRequest(prefetchDate);
+   primary.catch(()=>{}); // speculative failure can be retried by the normal loader
+   return i;
   }
   return i;
  });
  ready=Promise.all([indexed,get('daily/edition-surfaces.json').catch(()=>({}))]).then(([i,surfaces])=>{
  editionSurfaces=surfaces;index=i;return true}).catch(e=>{ready=null;throw e});
- refreshCareerHigh();
+ if(prefetchDate){
+  indexed.then(i=>{
+   const primary=i?.dates&&Object.prototype.hasOwnProperty.call(i.dates,prefetchDate)?cachedDays.get(prefetchDate):null;
+   return primary||null;
+  }).catch(()=>null).then(()=>refreshCareerHigh()).catch(()=>{});
+ }else refreshCareerHigh();
  }return ready}
 // Date shards contain their own players and events. Only player-history future fixtures need the global registry.
 function ensureRegistry(){
