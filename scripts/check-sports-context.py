@@ -90,8 +90,12 @@ print('PASS basketball explicit same-scope played/W/L complement recovery with z
 base={'id':'one','date':'2026-11-16','time':'12:00','start':'2026-11-16T05:00Z','competition':'NBA','a':'Alpha','b':'Beta','aId':'1','bId':'2','provider':'ESPN','source':source,'checkedAt':stamp,'status':'completed','score':['100','90'],'winner':1,'gender':'men'}
 other={**base,'id':'two','provider':'Scores24','source':'https://scores24.live/','a':'Beta','b':'Alpha','score':['90','100'],'winner':2,'sourceContexts':[{'tableKey':'t','teamIds':['b','a']}],'priceQuotes':[{**q,'sides':[{'price':3,'bookmaker':'Two'},{'price':1.5,'bookmaker':'One'}]}],'standings':[{'rank':8},{'rank':2}]}
 merged=M['deduplicate']([base,other])[0];assert merged['prices']==[1.5,3] and merged['sourceContexts'][0]['teamIds']==['a','b'] and merged['standings'][0]['rank']==2
-state={'tables':{'t':{'sport':'basketball','leagueName':"Women's NCAA Basketball",'gender':'women','provider':'ESPN','rows':[{**r,'teamId':'sam','name':'Samford','aliases':['Samford'],'gender':'women','rank':8},{**r,'teamId':'pur','name':'Purdue','aliases':['Purdue'],'gender':'women','rank':5}]}}}
-sample={**base,'id':'alias','a':'Samford Women','b':'Purdue Women','gender':'women','competition':'National Collegiate Athletic Association Women'}
+# Synthetic women's NCAA alias fixture must carry the corresponding
+# season and source envelope, not reuse the men's NBA source or native IDs.
+ncaa_source='https://site.api.espn.com/apis/v2/sports/basketball/womens-college-basketball/standings?season=2027&groups=50&limit=1000'
+ncaa_record={'provider':'ESPN','source':ncaa_source,'seasonYear':2027,'season':'2026-27','gender':'women','league':"Women's NCAA Basketball",'scope':'Conference','basis':'latest_verified_table','checkedAt':stamp,'wins':6,'losses':4,'played':10}
+state={'tables':{'t':{'sport':'basketball','leagueName':"Women's NCAA Basketball",'gender':'women','provider':'ESPN','source':ncaa_source,'rows':[{**ncaa_record,'teamId':'101','name':'Samford','aliases':['Samford'],'rank':8},{**ncaa_record,'teamId':'102','name':'Purdue','aliases':['Purdue'],'rank':5}]}}}
+sample={**base,'id':'alias','provider':'Betapilive','a':'Samford Women','b':'Purdue Women','gender':'women','competition':'National Collegiate Athletic Association Women'}
 a=C['apply'](copy.deepcopy(sample),copy.deepcopy(state),'basketball');assert [r['rank']for r in a['standings']]==[8,5]
 assert C['apply'](copy.deepcopy(sample),copy.deepcopy(state),'football')['standings']==[None,None]
 assert C['apply']({**copy.deepcopy(sample),'gender':'men'},copy.deepcopy(state),'basketball')['standings']==[None,None]
@@ -211,6 +215,23 @@ for change in ({'wins':99},{'seasonYear':2026},{'seasonId':'other'},{'provider':
  aliasfixture={**fixture,'provider':'Betapilive','sourceContexts':[]}
  assert C['apply'](copy.deepcopy(aliasfixture),{'tables':{testkey:copy.deepcopy(t)}},'basketball')['standings'][0] is None,change
 print('PASS: basketball conflicting same-team standings rejected in native and alias paths')
+# International tables may have official names omitted from alias lists.
+# Exact full names recover the pair without fabricating team identities.
+x={**full,'provider':'Scores24','source':'https://scores24.live/en/basketball/l-example/standings','league':'Example League','aliases':['Short A']}
+y={**x,'teamId':'102','name':'Beta Club','aliases':['Short B'],'rank':5}
+testkey='Scores24|basketball|example'
+t={'sport':'basketball','provider':'Scores24','leagueName':'Example League','gender':'men','source':x['source'],'checkedAt':x['checkedAt'],'rows':[x,y]}
+fixture={**direct,'provider':'Betapilive','competition':'Example League','standings':[None,None],'sourceContexts':[]}
+def project(rows,patch=None):
+ return C['apply'](copy.deepcopy({**fixture,**(patch or {})}),{'tables':{testkey:{**t,'rows':copy.deepcopy(rows)}}},'basketball')['standings']
+assert project([x,y])==[x,y]
+assert project([{**x,'aliases':None},y])[0]['teamId']=='101'
+for change in ({'season':'2025-26'},{'seasonYear':2026},{'provider':'AiScore'},{'source':'https://example.org/'},{'gender':'women'},{'basis':'unverified'}):
+ assert project([x,{**y,**change}])==[None,None],change
+assert project([x,y],{'sourceConflicts':[{}]})==[None,None]
+assert project([x,y],{'provider':'Scores24','aId':'999'})==[None,None]
+assert project([x,y,{**x,'teamId':'999'}])==[None,None]
+print('PASS basketball official full-name index, incomplete aliases and scope/identity checks')
 # A malformed retained table must not crash or manufacture a rank-check timestamp.
 malformed={'tables':{key:{**table,'leagueName':'NBA','rows':[full,b]}}}
 checked=C['apply'](copy.deepcopy(direct),copy.deepcopy(malformed),'basketball')

@@ -545,9 +545,9 @@ def apply(row,state,sport=None):
   if index_key not in indices:
    index={}
    for r in table.get('rows',[]):
-    if sport=='volleyball':
+    if sport in ('volleyball','basketball'):
      if not isinstance(r,dict):continue
-     # A malformed alias list must not suppress the official display name.
+     # A malformed or incomplete alias list must not suppress the official display name.
      names=[r.get('name')]
      if isinstance(r.get('aliases'),list):names+=r['aliases']
      for n in {alias(v) for v in names if isinstance(v,str) and v.strip()}-{''}:index.setdefault(n,[]).append(r)
@@ -564,6 +564,19 @@ def apply(row,state,sport=None):
    else:
     unique={(r['teamId'],r['rank'],r.get('scope'),r.get('season'))for r in choices};pair.append(choices[0] if len(unique)==1 else None)
   if all(pair) and pair[0]['teamId']!=pair[1]['teamId']:
+   if sport=='basketball':
+    # The full-name index is not permission to mix seasons, providers or
+    # table snapshots. Different conference groups may legitimately occur.
+    a,b=pair
+    if row.get('sourceConflicts') or any(a.get(k)!=b.get(k) for k in ('provider','source','season','seasonYear','seasonId','gender','basis')):continue
+    if a.get('provider')!=table.get('provider') or a.get('source')!=table.get('source') or a.get('basis')!='latest_verified_table' or not any(a.get(k) for k in ('season','seasonYear','seasonId')):continue
+    if a.get('gender') not in ('men','women') or row.get('gender')!=a['gender']:continue
+    if row.get('provider')==a.get('provider') and [str(row.get('aId')),str(row.get('bId'))]!=[a['teamId'],b['teamId']]:continue
+    if a.get('seasonYear') is not None and a.get('provider')=='ESPN':
+     try:day=dt.date.fromisoformat(row['date'])
+     except (KeyError,TypeError,ValueError):continue
+     year=day.year+('/wnba/' not in a['source'] and day.month>=7)
+     if type(a['seasonYear']) is not int or a['seasonYear']!=year:continue
    if sport=='volleyball' and not volleyball_pair_scope(pair,row):continue
    candidates.append((table.get('provider')!=row.get('provider'),table.get('provider')!='ESPN',pair))
  if candidates:
