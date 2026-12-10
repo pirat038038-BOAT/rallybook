@@ -398,3 +398,19 @@ jobs:
               assert doc==before
               print('VOLLEYBALL_SET_GAPS_PREVIEW '+json.dumps({'matches':len(doc['matches']),'gaps':gaps}))
           PY
+      - name: Preview prioritized set recovery queue on retained board
+        run: |
+          python3 - <<'PY'
+          import copy, datetime as dt, gzip, json, pathlib, runpy
+          root=pathlib.Path.cwd()
+          p=root/'dist/sports-daily/volleyball/2026-12-10.json.gz'
+          if p.exists():
+              doc=json.loads(gzip.decompress(p.read_bytes()))
+              before=copy.deepcopy(doc)
+              audit=runpy.run_path(str(root/'scripts/volleyball-column-audit.py'))['audit'](doc,{},dt.datetime.now(dt.timezone.utc))
+              queue=audit['setRecoveryPriority']
+              assert queue['count']==sum(queue['byPriority'].values())==len(queue['fixtures'])
+              assert queue['count']<=audit['setScoreGaps']['count']
+              assert doc==before
+              print('VOLLEYBALL_SET_RECOVERY_PRIORITY_PREVIEW '+json.dumps({'matches':len(doc['matches']),'queue':queue}))
+          PY

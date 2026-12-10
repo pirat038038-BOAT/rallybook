@@ -275,6 +275,45 @@ def overdue_status_review(rows, candidates, now):
     result['byReason']=dict(sorted(Counter(r['reason'] for r in result['fixtures']).items()))
     return result
 
+def set_recovery_priority(rows,gaps,now):
+    """Read-only work queue: prioritize independently verifiable completed sets.
+    Never mark a live score as a final or use a disputed fixture for recovery.
+    """
+    index={}
+    ids=Counter(r.get('id') for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str))
+    for r in rows:
+        if isinstance(r,dict) and isinstance(r.get('id'),str) and ids[r['id']]==1:index[r['id']]=r
+    def instant(v):
+        try:
+            t=datetime.fromisoformat(v.replace('Z','+00:00'))
+            return t if t.utcoffset() is not None else None
+        except (TypeError,ValueError,AttributeError,OverflowError):return None
+    result={'count':0,'byPriority':{},'fixtures':[],'policy':'review_only_no_automatic_result'}
+    if not isinstance(now,datetime) or now.utcoffset() is None:return result
+    for gap in gaps:
+        r=index.get(gap['matchId'])
+        if not r:continue
+        start,observed=instant(r.get('start')),instant(r.get('checkedAt'))
+        valid=(start is not None and observed is not None and start<=observed<=now
+               and start.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()==r.get('date')
+               and r.get('kickoffConfirmed') is not False and r.get('timeValid') is not False
+               and not r.get('sourceConflicts') and all(valid_team_id(r.get(k)) for k in ('aId','bId'))
+               and str(r.get('aId'))!=str(r.get('bId')) and all(present(r.get(k)) for k in ('a','b','provider','source','competition','country')))
+        score=r.get('score')
+        final=(isinstance(score,list) and len(score)==2 and all(score_value(v) for v in score)
+               and max(map(int,score)) in (2,3) and min(map(int,score))<max(map(int,score))
+               and type(r.get('winner')) is int and r['winner']==(1 if int(score[0])>int(score[1]) else 2))
+        if not valid or gap['reason']=='source_conflict':priority='identity_or_observation_review'
+        elif r.get('status')=='completed' and final:priority='completed_verified_total'
+        elif r.get('status')=='live':priority='live_observation_only'
+        else:priority='final_total_review'
+        result['fixtures'].append({**gap,'priority':priority,'a':r.get('a'),'b':r.get('b'),'start':r.get('start'),'checkedAt':r.get('checkedAt'),'finalScore':list(map(int,score)) if valid and final and r.get('status')=='completed' else None})
+    order={'completed_verified_total':0,'final_total_review':1,'live_observation_only':2,'identity_or_observation_review':3}
+    result['fixtures'].sort(key=lambda r:(order[r['priority']],r['matchId']))
+    result['count']=len(result['fixtures'])
+    result['byPriority']=dict(sorted(Counter(r['priority'] for r in result['fixtures']).items()))
+    return result
+
 def audit(doc,form_doc,now=None):
     now=now or datetime.now(timezone.utc)
     counts=Counter()
@@ -394,6 +433,7 @@ def audit(doc,form_doc,now=None):
             "columnsByCompetition":[{"provider":scope[0],"country":scope[1],"competition":scope[2],"gender":scope[3],"matches":c["matches","count"],"columns":{k:{s:c[k,s] for s in ("available","missing","notApplicable")} for k in keys}} for scope,c in sorted(by_competition.items())],
             "metadataProvenance":{k:{source:n for (field,source),n in sorted(metadata_sources.items()) if field==k} for k in ("gender","round")},
             "gaps":gaps,"matches":len(doc["matches"]),
+            "setRecoveryPriority":set_recovery_priority(doc["matches"],set_gaps,now),
             "setScoreGaps":{"count":len(set_gaps),"byReason":dict(sorted(Counter(r["reason"] for r in set_gaps).items())),"byProvider":dict(sorted(Counter(r["provider"] for r in set_gaps).items())),"fixtures":set_gaps},
             "reviewedCevDuplicates":reviewed,
             "reviewedFinalCandidates":{"count":len(final_candidates),"fixtures":final_candidates},

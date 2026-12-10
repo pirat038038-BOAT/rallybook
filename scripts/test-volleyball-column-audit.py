@@ -211,6 +211,25 @@ class AuditTests(unittest.TestCase):
     def test_finished_not_required_fresh(self):
         self.assertEqual(audit({"matches":[self.row(status="completed")]}, {})["columns"]["freshPrice"]["notApplicable"],1)
 
+    def test_set_recovery_priority(self):
+        from copy import deepcopy
+        from datetime import datetime,timezone
+        now=datetime(2026,12,10,7,tzinfo=timezone.utc)
+        def row(mid,**kw):
+            return self.row(**dict(dict(id=mid,provider="Betapilive",country="Brazil",competition="League",source="https://example.org/match/"+mid,date="2026-12-10",start="2026-12-10T01:00:00Z",checkedAt="2026-12-10T06:00:00Z",status="completed",score=[3,1],winner=1,periodScores=[[],[]]),**kw))
+        rows=[row("final"),row("live",status="live",score=[1,0],winner=None),row("bad-total",score=[2,2]),row("conflict",sourceConflicts=["conflict"]),row("future",checkedAt="2026-12-10T08:00:00Z"),row("duplicate"),row("duplicate"),row("complete",periodScores=[[25,25,20,25],[20,20,25,20]])]
+        before=deepcopy(rows)
+        result=audit({"matches":rows},{},now)
+        q=result["setRecoveryPriority"]
+        self.assertEqual(q["count"],5)
+        self.assertEqual(q["byPriority"],{"completed_verified_total":1,"final_total_review":1,"live_observation_only":1,"identity_or_observation_review":2})
+        self.assertEqual(q["fixtures"][0]["matchId"],"final")
+        self.assertEqual(q["fixtures"][0]["finalScore"],[3,1])
+        self.assertTrue(all(r["finalScore"] is None for r in q["fixtures"][1:]))
+        self.assertEqual(rows,before)
+        report=runpy.run_path(str(Path(__file__).with_name("volleyball-all-column-recovery.py")))["report"]({"2026-12-10":{"audit":result,"recovered":{},"formStatus":"missing","archiveStatus":"missing"}},now)
+        self.assertEqual(report["dates"]["2026-12-10"]["setRecoveryPriority"],q)
+
     def test_set_score_gap_diagnostics(self):
         import copy
         from datetime import datetime,timezone
