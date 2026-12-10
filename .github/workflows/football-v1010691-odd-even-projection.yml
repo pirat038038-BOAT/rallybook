@@ -1,0 +1,44 @@
+name: Football V10.10.6.9.1 Odd Even projection
+on:
+  pull_request:
+    paths:
+      - 'scripts/bridge-daily-odds.py'
+      - 'scripts/football-v101069-odd-even-preview.py'
+      - 'scripts/check-football-v1010691-odd-even-projection.py'
+      - '.github/workflows/football-v1010691-odd-even-projection.yml'
+permissions:
+  contents: read
+jobs:
+  projection:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check lxml
+      - run: python -m py_compile scripts/bridge-daily-odds.py scripts/football-v101069-odd-even-preview.py
+      - run: python scripts/check-football-v1010691-odd-even-projection.py
+      - run: python scripts/check-football-v1010681-goals-total-projection.py
+      - run: python scripts/check-football-v1010671-asian-handicap-projection.py
+      - run: python scripts/check-football-v1010663-verified-double-chance-projection.py
+      - run: python scripts/check-hourly-odds.py
+      - run: |
+          python - <<'PY'
+          import datetime as dt,json,runpy
+          from zoneinfo import ZoneInfo
+          B=runpy.run_path('scripts/bridge-daily-odds.py')
+          now=dt.datetime.now(dt.timezone.utc)
+          today=now.astimezone(ZoneInfo('Asia/Bangkok')).date()
+          for offset in range(3):
+              day=(today+dt.timedelta(days=offset)).isoformat()
+              board=B['read'](B['D']/'sports-daily/football'/(day+'.json.gz'))
+              archive=B['read'](B['D']/'odds-history/football'/(day+'.json.gz'))
+              if not board or not archive or any(d.get('date')!=day or d.get('sport')!='football' for d in (board,archive)):
+                  print('VERIFIED_PARITY_PREVIEW '+json.dumps(dict(date=day,status='missing_or_invalid_snapshot')))
+                  continue
+              before=sum(bool(r.get('goalsParityQuote')) for r in board['matches'])
+              result=B['bridge'](board,archive,'football',day,now)
+              after=sum(bool(r.get('goalsParityQuote')) for r in board['matches'])
+              print('VERIFIED_PARITY_PREVIEW '+json.dumps(dict(date=day,status='preview_only',recordedBefore=before,recordedAfter=after,**result['verifiedGoalsParity'])))
+          PY

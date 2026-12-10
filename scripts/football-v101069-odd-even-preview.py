@@ -1,4 +1,4 @@
-"""Read-only full-match goals parity proof preview."""
+"""Full-match goals parity preview and conservative daily recovery."""
 import collections
 import datetime as dt
 import pathlib
@@ -67,3 +67,36 @@ def preview(board,archive,day,now,include_candidates=False):
     return result
 
 
+
+def apply(board,archive,day,now):
+    """Add a verified full-match pair only; never erase a prior observation."""
+    report=preview(board,archive,day,now,include_candidates=True)
+    candidates=collections.defaultdict(list)
+    for item in report.pop('candidates'):candidates[item['matchId']].append(item['quote'])
+    stats=dict(eligible=report['eligible'],verifiedFixtures=report['verifiedFixtures'],verifiedPairs=report['verifiedPairs'],
+               selected=0,filled=0,refreshed=0,evidenceAttached=0,blockedNewerOrDifferent=0,ambiguous=0)
+    fields=('prices','bookmaker','provider','sourceMatchId','period','stage')
+    def same(a,b):
+        return isinstance(a,dict) and all(k in a and a[k]==b[k] for k in fields) and R['instant'](a.get('checkedAt'))==R['instant'](b['checkedAt'])
+    for row in board['matches']:
+        if not isinstance(row,dict):continue
+        options=candidates.get(row.get('id'))
+        if not options:continue
+        old=row.get('goalsParityQuote')
+        latest=max(R['instant'](q['checkedAt']) for q in options)
+        pool=[q for q in options if R['instant'](q['checkedAt'])==latest]
+        # No arbitrary bookmaker preference for simultaneous observations.
+        if len(pool)!=1:
+            stats['ambiguous']+=1;continue
+        q=pool[0]
+        if old is not None:
+            t=R['instant'](old.get('checkedAt')) if isinstance(old,dict) else None
+            if not t or not all(k in old for k in fields) or t>latest or (t==latest and not same(old,q)):
+                stats['blockedNewerOrDifferent']+=1;continue
+        stats['selected']+=1
+        if old==q:continue
+        if old is None:stats['filled']+=1
+        elif same(old,q):stats['evidenceAttached']+=1
+        else:stats['refreshed']+=1
+        row['goalsParityQuote']=q
+    return stats
