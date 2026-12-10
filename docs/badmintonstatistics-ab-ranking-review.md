@@ -133,3 +133,14 @@ V8.44 passed six observed workflows and merged (6aa2be9b6982684cdd5a2cb7f5bcc345
 ## V4.2 source coverage versus exact-name misses
 
 PR #1669 passed run 48477346222 and merged. Its actual December 10 stored audit had 145 fixtures, 55 known categories and 90 unknown: Betapilive 54/66 unknown and Scores24 36/79 unknown. All four official rank/points columns were empty (580 missing cells). The V8.45 live diagnostic run 48464661765 passed with one request: source date December 8, 100 accepted MS ranks, zero accepted WS/MD/WD/XD ranks. Four unapproved MS side occurrences matched by name, 12 MS sides did not, 94 known non-MS side occurrences belonged to empty source tables and 180 sides had unknown fixture categories. Thus 4/16 (25%) of actually searched side occurrences were unapproved candidates, not 4/110 across all known categories or verified rank fills. V4.2 distinguishes empty source tables from actual name misses, checks parsed category row counts, and reports searched-side denominator and candidate rate (null when no searches are possible). The breakdown above is calculated from the previous real diagnostic, not a fresh live fetch. New regression uses synthetic rows; subsequent live diagnostics remain opt-in, no new request schedule, automatic approvals or rank writes.
+
+
+### Historical ranking expansion targets (V8.5)
+
+For an authorized private historical page archive, run:
+
+```sh
+python3 scripts/badmintonstatistics-ranking-page-coverage.py --db /private/pages.sqlite --period 2025-05-05 --authorized-private-use
+```
+
+The report lists MS, WS, MD, WD and XD separately for the selected unified all-country period. It calculates the integer ceiling of 90% of the reported distinct identities, excludes conflicting identity values, and keeps missing categories unknown rather than zero. Country-filtered pages do not establish all-country coverage. The minimum number of additional 100-row pages assumes every added identity is new and consistent; it is a theoretical lower bound, not an API-call estimate or permission to fetch. No current or official rankings are inferred and no database changes are made by this report.
