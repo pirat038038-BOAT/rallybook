@@ -1419,7 +1419,7 @@ def main():
     delta=profile_gap_changes(gaps,final_gaps)
     delta.update(checkedAt=data['playerProfileCoverage']['checkedAt'],sourcePaused=paused,rankLookupSuccesses=success,rankLookupFailures=failures)
     data['profileRefreshAudit']=delta
-    data['profileRefreshLevelAudit']={'checkedAt':delta['checkedAt'],'scope':'same player URLs grouped by explicit retained event level at the end of this refresh; groups overlap; not additive','byLevel':grouped_gap_changes(gaps,final_gaps,queue_levels)}
+    data['profileRefreshLevelAudit']={'checkedAt':delta['checkedAt'],'scope':'same player URLs grouped by explicit retained event level at the end of this refresh; groups overlap; not additive','byLevel':grouped_gap_changes(gaps,final_gaps,levels) if level_audit['indexAvailable'] and level_audit['shardsRead'] else {}}
     data['profileCoverageHistory']=profile_coverage_history(data.get('profileCoverageHistory',[]),data['playerProfileCoverage'])
     data['profileCoverageGroupHistory']=grouped_profile_history(data.get('profileCoverageGroupHistory',{}),data['playerProfileCoverage'])
     print('TENNIS_PROFILE_REFRESH_AUDIT '+json.dumps(delta,sort_keys=True),flush=True)
