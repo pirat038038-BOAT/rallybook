@@ -113,6 +113,7 @@ jobs:
           set -euo pipefail
           python3 scripts/badminton-native-singles-gender-review.py --self-test
           python3 scripts/badminton-native-singles-gender-review.py --date "$AUDIT_DATE" | tee native-singles-gender.json
+          python3 scripts/badminton-native-singles-gender-review.py --date "$AUDIT_DATE" --compare-windows | tee native-singles-window-comparison.json
       - name: Measure actual daily display columns by provider
         run: |
           set -euo pipefail
@@ -211,6 +212,19 @@ jobs:
           lines += ['', '### Native singles gender history (review only)', '', 'Candidates: '+str(g['reviewCandidates'])]
           lines += [f"- {reason}: {count}" for reason,count in sorted(g['outcomes'].items())]
           lines += ['', 'Do not add these counts to other history candidates without reconciling fixture IDs. No category assignments.']
+          w=json.load(open('native-singles-window-comparison.json',encoding='utf-8'))
+          assert w['status']=='native_singles_history_window_comparison' and w['date']==r['date']
+          assert w['shortWindow']['reviewCandidates']==g['reviewCandidates']
+          assert w['shortWindow']['historyWindowDays']==7 and w['longWindow']['historyWindowDays']==30
+          assert w['shortWindow']['retainedDaysInspected']<=w['longWindow']['retainedDaysInspected']<=30
+          assert sum(w['candidatePartitions'].values())==w['distinctReviewCandidates']
+          assert sum(w['additionalProposedCategories'].values())==w['candidatePartitions'].get('additional_long_window_candidate',0)
+          assert w['actualCategoryWrites']==0 and w['requestsAttempted']==0
+          lines += ['', '### Native singles retained history window comparison', '', '| Window | Available dates | History rows inspected | Review candidates |','|---|---:|---:|---:|']
+          for v in (w['shortWindow'],w['longWindow']):
+              lines.append(f"| {v['historyWindowDays']} days | {v['retainedDaysInspected']} | {v['retainedHistoryRowsInspected']} | {v['reviewCandidates']} |")
+          lines += [f"- {reason}: {count}" for reason,count in sorted(w['candidatePartitions'].items())]
+          lines += ['', 'A longer window may invalidate a short-window candidate. Neither window confirms current category.']
           daily=json.load(open('daily-column-report.json',encoding='utf-8'))
           assert daily['status']=='observed_board' and daily['requestsAttempted']==0
           assert daily['date']==r['date'] and daily['rows']==r['fixtureRows']
@@ -280,5 +294,6 @@ jobs:
             category-recheck.json
             category-freshness.json
             native-singles-gender.json
+            native-singles-window-comparison.json
             daily-column-report.json
           retention-days: 7
