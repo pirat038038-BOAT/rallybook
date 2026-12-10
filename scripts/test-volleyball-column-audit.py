@@ -188,6 +188,24 @@ class AuditTests(unittest.TestCase):
     def test_finished_not_required_fresh(self):
         self.assertEqual(audit({"matches":[self.row(status="completed")]}, {})["columns"]["freshPrice"]["notApplicable"],1)
 
+    def test_set_score_gap_diagnostics(self):
+        import copy
+        from datetime import datetime,timezone
+        now=datetime(2026,12,10,7,tzinfo=timezone.utc)
+        def row(mid,**kw):
+            return self.row(**dict(dict(id=mid,provider="Scores24",status="completed",score=[3,0],periodScores=[[25,25,25],[20,20,20]]),**kw))
+        rows=[row("ok"),row("conflict",sourceConflicts=["disputed"]),row("bad-final",score=[2,2]),row("structure",periodScores={"a":[25]}),row("missing",periodScores=[[],[]]),row("unequal",periodScores=[[25,25],[20]]),row("bad-score",periodScores=[[25,25,25],[20,"x",20]]),row("truncated",periodScores=[[25],[20]]),row("sequence",periodScores=[[25,20,25],[20,25,20]]),row("live",provider="Betapilive",status="live",score=[0,0],periodScores=[[],[]]),row("scheduled",status="scheduled",periodScores=[[],[]])]
+        before=copy.deepcopy(rows)
+        raw=audit({"matches":rows},{},now)
+        gaps=raw["setScoreGaps"]
+        self.assertEqual(gaps["count"],raw["columns"]["periodScores"]["missing"])
+        self.assertEqual(gaps["count"],9)
+        self.assertEqual(gaps["byProvider"],{"Scores24":8,"Betapilive":1})
+        self.assertEqual(gaps["byReason"],{"source_conflict":1,"invalid_final_score":1,"invalid_set_structure":1,"no_set_scores":2,"unequal_side_lengths":1,"invalid_set_score":1,"set_count_mismatch":1,"set_sequence_mismatch":1})
+        self.assertEqual(rows,before)
+        mod=runpy.run_path(str(Path(__file__).with_name("volleyball-all-column-recovery.py")))
+        self.assertEqual(mod["report"]({"2026-12-10":{"audit":raw,"recovered":{},"formStatus":"missing","archiveStatus":"missing"}},now)["dates"]["2026-12-10"]["setScoreGaps"],gaps)
+
     def test_truncated_completed_sets(self):
         r=self.row(status="completed",score=["3","1"],periodScores=[["25"],["20"]])
         a=audit({"matches":[r]}, {})["columns"]
