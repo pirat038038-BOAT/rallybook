@@ -95,6 +95,27 @@ b=[bb('one',d),bb('two',d)]
 def bq(sel,**kw):
  return dict({'matchId':'one','a':'A','b':'B','market':'moneyline','period':'match','unit':'winner','line':'','selection':sel,'price':1.9,'provider':'MoviOdds','bookmaker':'Book','source':'https://moviodds.com/','phase':'source_display','checkedAt':d+'T09:45:00+07:00','observationBasis':'market_polled_at'},**kw)
 pair=[bq('A'),bq('B')]
+
+# API handicap stores the A-oriented line, with each original signed side.
+def api_spread(sel,label,**kw):
+ return bq(sel,**dict({'market':'handicap','unit':'points','line':-5.5,'provider':'API-Basketball','source':'https://api-sports.io/sports/basketball','sourceMatchId':'1','sourceSelectionId':label,'observationBasis':'provider_snapshot_update'},**kw))
+def spread_grade(records):
+ return P['grades'](b,records,d,t)['one']['handicap']
+ha=api_spread('A','12:Home -5.5')
+hb=api_spread('B','12:Away +5.5')
+assert spread_grade([ha,hb])==0
+assert spread_grade([api_spread('A','12:Away -5.5'),api_spread('B','12:Home +5.5')])==0
+for label in ('12:Away -5.5','12:Home +5.5','13:Away +5.5','12:Away +6.5','12:Away','',None):
+ assert spread_grade([ha,dict(hb,sourceSelectionId=label)])==2
+assert spread_grade([ha,dict(hb,bookmaker='Other')])==2
+assert spread_grade([ha,dict(hb,checkedAt=d+'T09:46:00+07:00')])==2
+assert spread_grade([ha,dict(hb,line=5.5)])==2
+assert spread_grade([ha,dict(hb,period='quarter-1')])==2
+assert spread_grade([ha,hb,dict(ha,price=2.1)])==2
+assert spread_grade([dict(q,checkedAt=d+'T08:30:00+07:00') for q in (ha,hb)])==1
+assert spread_grade([bq(sel,market='handicap',unit='points',line=-5.5) for sel in ('A','B')])==0
+print('PASS API basketball signed handicap pairing, reversal, market identity, source time and conflicting price rejection')
+
 assert P['weights'](b,[],d,t)=={'one':8,'two':8}
 assert P['weights'](b,pair,d,t)=={'one':6,'two':8}
 assert P['weights'](b,pair+[bq('A',price=2.1)],d,t)['one']==8
