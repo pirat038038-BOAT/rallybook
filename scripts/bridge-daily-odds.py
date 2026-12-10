@@ -314,9 +314,16 @@ def bridge(doc,archive,sport,day,now):
         if dc_changed:changes['doubleChance']=dc_changed
         else:changes.pop('doubleChance',None)
         result['doubleChanceChanged']=dc_changed
+        # Odd/Even has no legacy daily projector. Keep it outside
+        # FOOTBALL_MARKETS so historical replay cannot remove verified pairs.
+        parity=runpy.run_path(str(ROOT/'scripts/football-v101069-odd-even-preview.py'))
+        result['verifiedGoalsParity']=parity['apply'](dict(sport='football',date=day,matches=daily),archive,day,now)
+        parity_changed=sum(result['verifiedGoalsParity'][k] for k in ('filled','refreshed','evidenceAttached'))
+        if parity_changed:changes['oddEven']=parity_changed
         result['footballMarketChanges']=changes
         result['footballMarketCoverage']={}
-        for market,(field,_) in FOOTBALL_MARKETS.items():
+        daily_markets={**FOOTBALL_MARKETS,'oddEven':('goalsParityQuote',('Odd','Even'))}
+        for market,(field,_) in daily_markets.items():
             quotes=[r[field] for r in rows if r.get('date')==day and r.get(field)]
             fresh=sum(0 <= (now-R['instant'](q['checkedAt'])).total_seconds() <= 3600 for q in quotes if R['instant'](q.get('checkedAt')))
             result['footballMarketCoverage'][market]={'fixtures':len(rows),'complete':len(quotes),'observedWithinHour':fresh}
