@@ -122,6 +122,16 @@ def guarded_run(*args,**kwargs):
  env,_=lifecycle['stage_environment'](os.environ,lifecycle_rows,dt.datetime.now(dt.timezone.utc))
  return subprocess.run(*args,env=env,**kwargs)
 report_api_configuration()
+# Capture the same Bangkok date window before any refresh writer runs.
+football_loss_audit=None
+football_before=None
+football_audit_started=dt.datetime.now(dt.timezone.utc)
+football_audit_days=[(dt.date.fromisoformat(today)+dt.timedelta(days=n)).isoformat() for n in range(-2,3)]
+try:
+ football_loss_audit=runpy.run_path(str(ROOT/'scripts/football-v10102-data-loss-audit.py'))
+ football_before=football_loss_audit['capture'](football_audit_days)
+except (OSError,ValueError,TypeError,KeyError,EOFError) as e:
+ print('Football pre-refresh audit unavailable:',type(e).__name__,flush=True)
 guarded_run([sys.executable,'scripts/refresh-daily.py',*args],cwd=ROOT,check=True)
 if full:
  guarded_run([sys.executable, "scripts/build-daily-surfaces.py"], cwd=ROOT, check=True)
@@ -222,6 +232,15 @@ try:
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Optional OpenFootball staging refresh incomplete:',type(e).__name__,flush=True)
 refresh_sports_details()
+# Compare exactly the same retained dates, not aggregate counts from different days.
+if football_before is not None:
+ try:
+  football_after=football_loss_audit['capture'](football_audit_days)
+  football_loss_report=football_loss_audit['compare'](football_before,football_after,football_audit_started,dt.datetime.now(dt.timezone.utc))
+  football_loss_audit['write'](football_loss_report)
+  print('Football data loss audit:',json.dumps({'counts':football_loss_report['counts'],'missingByColumn':football_loss_report['missingByColumn']},ensure_ascii=False),flush=True)
+ except (OSError,ValueError,TypeError,KeyError,EOFError) as e:
+  print('Football post-refresh audit unavailable:',type(e).__name__,flush=True)
 # Measure retained football recovery only after the final detail rebuild.
 try:
  guarded_run([sys.executable,'scripts/football-v1096-recovery-monitor.py'],cwd=ROOT,check=True,timeout=30)
