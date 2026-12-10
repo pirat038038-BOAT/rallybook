@@ -624,6 +624,7 @@ def report(dates,now):
                                'reviewedFinalCandidates':audit.get('reviewedFinalCandidates',{'count':0,'fixtures':[]}),
                                'overdueStatusReview':audit.get('overdueStatusReview',{'count':0,'fixtures':[]}),
                                'effectiveResultView':audit.get('effectiveResultView',{}),
+                               'setScoreGaps':audit.get('setScoreGaps',{'count':0,'byReason':{},'byProvider':{},'fixtures':[]}),
                                'recoveredFields':entry['recovered'],'formStatus':entry['formStatus'],'archiveStatus':entry['archiveStatus']}
     return result
 
