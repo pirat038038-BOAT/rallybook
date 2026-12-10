@@ -578,9 +578,17 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(alias["fieldEvidence"]["gender"]["officialMatchCode"],"CCM 35")
         self.assertEqual(alias["fieldEvidence"]["round"]["teamAliasSource"],"https://www.volejbalcb.cz/article/2504")
         self.assertEqual(recover(doc(rows),now),{})
-        for patch in (dict(a="Wrong"),dict(bId="a"*24),dict(aId="c"*24),dict(source=original[0]["source"].replace("-"+original[0]["id"].removeprefix("betapilive-volleyball-"),"/"+original[0]["id"].removeprefix("betapilive-volleyball-"))),dict(competition="CEV Cup Women"),dict(start="2026-12-09T17:00:00Z"),dict(gender="women"),dict(round="Final"),dict(sourceConflicts=["dispute"]),dict(status="postponed"),dict(checkedAt="2099-01-01T00:00:00Z")):
+        for patch in (dict(a="Wrong"),dict(bId="a"*24),dict(aId="c"*24),dict(source=original[0]["source"].replace("-"+original[0]["id"].removeprefix("betapilive-volleyball-"),"/"+original[0]["id"].removeprefix("betapilive-volleyball-"))),dict(competition="CEV Cup Women"),dict(start="2026-12-09T17:01:00Z"),dict(gender="women"),dict(round="Final"),dict(sourceConflicts=["dispute"]),dict(status="postponed"),dict(checkedAt="2099-01-01T00:00:00Z")):
             self.assertEqual(recover(doc([dict(original[0],**patch)]),now),{},patch)
         self.assertEqual(recover(doc([copy.deepcopy(original[0]),copy.deepcopy(original[0])]),now),{})
+        # Verify every reviewed fixture rejects a shifted kickoff independently
+        # of insertion order or the actual official UTC time.
+        from datetime import timedelta
+        for r in original:
+            shifted=(datetime.fromisoformat(r["start"].replace("Z","+00:00"))+timedelta(minutes=1)).isoformat()
+            wrong=dict(r,start=shifted);before=copy.deepcopy(wrong)
+            self.assertEqual(recover(doc([wrong]),now),{},r["id"])
+            self.assertEqual(wrong,before)
 
     def test_cev_dec10_challenge_exact_recovery(self):
         import copy
