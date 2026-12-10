@@ -69,10 +69,17 @@ function dailySchema(table,headers){
   if(isSports&&h==='ลีก / ทัวร์นาเมนต์')return {i,headers:['ลีก / ทัวร์นาเมนต์','ประเทศ','รอบการแข่งขัน'],keys:['exportCompetition','exportCountry','exportRound']};
   if(isTennis&&h==='ประเภท / รอบ')return {i,headers:['เพศ','ประเภทการแข่งขัน','รอบการแข่งขัน'],keys:['exportGender','exportDiscipline','exportRound']};
   if(isSports&&h==='ประเภท')return {i,headers:['เพศ','ประเภทการแข่งขัน'],keys:['exportGender','exportDiscipline']};
+  if(isSports&&h==='ราคา Odd')return {i,headers:[h,'Odd/Even Bookmaker','Odd/Even Provider','Odd/Even Stage','Odd/Even Checked At'],keys:['exportParityPrice','exportParityBookmaker','exportParityProvider','exportParityStage','exportParityCheckedAt'],parity:true};
+  if(isSports&&h==='ราคา Even')return {i,headers:[h],keys:['exportParityPrice'],parity:true};
   return {i,headers:[h]};
  });
 }
 function fieldParts(spec,cell){
+ if(spec.parity){
+  const raw=cell?.dataset?.exportParityPrice;
+  const price=typeof raw==='string'&&/^\d+(?:\.\d+)?$/.test(raw)&&Number(raw)>1&&Number(raw)<100000?Number(raw):'';
+  return [price,...spec.keys.slice(1).map(k=>price===''?'':cell?.dataset?.[k]??'')];
+ }
  if(!cell)return spec.keys.map(()=>'');
  // Metadata is taken from the same original match record as the displayed cell.
  // Do not infer countries or rounds from words in a competition name.
