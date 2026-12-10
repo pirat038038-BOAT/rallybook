@@ -85,6 +85,11 @@ def self_test():
     assert report['categoryOutcomes']['XD']=={'category_not_observed':2}
     assert report['nameSearchSideOccurrences']==2 and not report['publicationEnabled']
     assert 'Test A' not in json.dumps(report) and '/player/test-a' not in json.dumps(report)
+    reordered=review(dict(board,matches=[dict(row,a='Alpha Beta',b='Gamma Delta')]),
+        T['parse'](html.replace('Test A THA','Beta Alpha THA'),day,private_rows=True),day,now)
+    assert reordered['unapprovedSideCandidates']==0
+    assert reordered['nameOrderReview']['outcomes']['unapproved_name_order_candidate']==1
+    assert reordered['nameOrderReview']['distinctUnapprovedSideKeys']==1
     stale=T['parse'](html.replace('8 Dec','1 Dec'),day,private_rows=True)
     assert review(board,stale,day,now)['unapprovedSideCandidates']==0
     print('PASS: Badmintok singles name boundary, unique link, date and pair exclusion, aggregate-only review')
