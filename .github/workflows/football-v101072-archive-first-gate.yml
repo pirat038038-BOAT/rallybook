@@ -1,0 +1,30 @@
+name: Football V10.10.7.2 archive-first fallback
+on:
+  pull_request:
+    paths:
+      - 'scripts/api-football-supplement.py'
+      - 'scripts/football-v101072-archive-first-gate.py'
+      - 'scripts/check-football-v101072-archive-first-gate.py'
+      - '.github/workflows/football-v101072-archive-first-gate.yml'
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check lxml
+      - run: python -m py_compile scripts/api-football-supplement.py scripts/football-v101072-archive-first-gate.py
+      - run: python scripts/check-football-v101072-archive-first-gate.py
+      - run: python scripts/check-football-v101071-api-quota-gate.py
+      - run: python scripts/check-api-football.py
+      - run: python scripts/check-api-lifecycle.py
+      - run: |
+          python - <<'PY'
+          import datetime as dt,json,runpy
+          A=runpy.run_path('scripts/football-v101072-archive-first-gate.py')
+          print('FOOTBALL_ARCHIVE_FIRST_PREVIEW '+json.dumps(A['for_date'](A['ROOT']/'dist',dt.datetime.now(dt.timezone.utc))))
+          PY

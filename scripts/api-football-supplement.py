@@ -33,7 +33,7 @@ def daily_quota_gate(t,public):
  # Private diagnostic and lifecycle/permission policy remain unchanged.
  if not public:return {'skip':False,'reason':'private_probe_unchanged'}
  try:
-  gate=runpy.run_path(str(ROOT/'scripts/football-v101071-api-quota-gate.py'))
+  gate=runpy.run_path(str(ROOT/'scripts/football-v101072-archive-first-gate.py'))
   result=gate['for_date'](D,t)
  except Exception:result={'skip':False,'reason':'gate_unavailable'}
  print('API_FOOTBALL_DAILY_GATE '+json.dumps(result,sort_keys=True),flush=True)
