@@ -13,6 +13,7 @@ on:
       - 'scripts/badminton-native-singles-gender-review.py'
       - 'scripts/badminton-native-singles-inventory.py'
       - 'scripts/badminton-native-singles-alias-review.py'
+      - 'scripts/badminton-fixture-backed-alias-review.py'
       - 'scripts/refresh-sports-daily.py'
       - 'scripts/badminton-category-transition.py'
       - 'scripts/badminton-daily-column-check.py'
@@ -126,6 +127,11 @@ jobs:
           set -euo pipefail
           python3 scripts/badminton-native-singles-alias-review.py --self-test
           python3 scripts/badminton-native-singles-alias-review.py --date "$AUDIT_DATE" | tee native-singles-alias-review.json
+      - name: Review exact cross-provider fixture witnesses
+        run: |
+          set -euo pipefail
+          python3 scripts/badminton-fixture-backed-alias-review.py --self-test
+          python3 scripts/badminton-fixture-backed-alias-review.py --date "$AUDIT_DATE" | tee fixture-backed-alias-review.json
       - name: Measure actual daily display columns by provider
         run: |
           set -euo pipefail
@@ -271,6 +277,17 @@ jobs:
           lines += ['', '### Native singles alias review (unapproved name-only candidates)', '', '| Outcome | Native keys |','|---|---:|']
           lines += [f"| {state} | {count} |" for state,count in sorted(aliases['nativeKeyOutcomes'].items())]
           lines += ['', 'Candidate groups: '+str(aliases['unapprovedCandidateGroups']), 'No independent identity confirmation or automatic alias assignments.']
+          witness=json.load(open('fixture-backed-alias-review.json',encoding='utf-8'))
+          assert witness['status']=='native_singles_fixture_backed_alias_review' and witness['date']==r['date']
+          assert witness['distinctNativeKeys']==inv['distinctNativeSinglesKeys']
+          assert witness['unapprovedCandidateGroups']==aliases['unapprovedCandidateGroups']
+          assert sum(witness['candidateOutcomes'].values())==witness['unapprovedCandidateGroups']
+          assert witness['missingSideOccurrencesWithTwoWitnesses']<=aliases['candidateMissingSideOccurrences']
+          assert witness['actualRankWrites']==witness['actualCategoryWrites']==witness['requestsAttempted']==0
+          assert not witness['automaticAliasEnabled']
+          lines += ['', '### Exact cross-provider fixture witnesses (review only)', '', '| Outcome | Candidate groups |','|---|---:|']
+          lines += [f"| {state} | {count} |" for state,count in sorted(witness['candidateOutcomes'].items())]
+          lines += ['', 'Matching fixture observations do not independently establish a global player identity.']
           daily=json.load(open('daily-column-report.json',encoding='utf-8'))
           assert daily['status']=='observed_board' and daily['requestsAttempted']==0
           assert daily['date']==r['date'] and daily['rows']==r['fixtureRows']
@@ -343,5 +360,6 @@ jobs:
             native-singles-window-comparison.json
             native-singles-inventory.json
             native-singles-alias-review.json
+            fixture-backed-alias-review.json
             daily-column-report.json
           retention-days: 7
