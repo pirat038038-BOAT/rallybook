@@ -1127,3 +1127,21 @@ try:M['queue_outcome_audit']({'selected':2},1,[],0,0,0,'2026-12-10')
 except ValueError:pass
 else:raise AssertionError('Inconsistent WTA queue audit accepted')
 print('TENNIS_WTA_QUEUE_OUTCOME_REGRESSION passed',flush=True)
+
+# V118: reviewed and online ATP evidence must independently participate in conflicts.
+au118='https://www.tennisexplorer.com/player/atp-evidence-v118/'
+p118={'name':'ATP Evidence Test','birthDate':'1998-01-02','atpId':'AB12'}
+c118={au118:(p118,'men')}
+review118={au118:{'heightCm':{'value':180,'source':'reviewed ATP profile'}}}
+online118={au118:{'heightCm':{'value':181,'source':'verified ATP online profile'},'weightKg':{'value':70,'source':'verified ATP online profile'}}}
+s118,a118=E['supplement_profile_fields'](c118,{},{},{},{},today,atp_physical=(review118,online118))
+assert 'heightCm' not in s118[au118]['fields'] and s118[au118]['fields']['weightKg']['value']==70
+assert a118['conflicts']['heightCm']==1
+assert all(a118['bySource'][k]['fields']['heightCm']['conflicted']==1 for k in ('reviewed ATP profile','verified ATP online profile'))
+online118[au118]['heightCm']['value']=180
+s118,a118=E['supplement_profile_fields'](c118,{},{},{},{},today,atp_physical=(review118,online118))
+assert s118[au118]['fields']['heightCm']['source']=='reviewed ATP profile'
+assert a118['bySource']['verified ATP online profile']['fields']['heightCm']['corroborated']==1
+assert a118['conflicts']['heightCm']==0
+assert E['supplement_profile_fields'](c118,{},{},{},{},today,atp_physical=review118)[0][au118]['fields']['heightCm']['value']==180
+print('TENNIS_ATP_PROVENANCE_CONFLICT_REGRESSION passed',flush=True)
