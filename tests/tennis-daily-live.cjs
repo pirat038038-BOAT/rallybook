@@ -18,11 +18,13 @@ async function run(){
   result.fixtureIndexCount=data.dates?.[today]?.matches??null;
   result.fixtureSourceUpdatedAt=data.lastSuccessAt||data.updatedAt||null;
   assert(Number.isSafeInteger(result.fixtureIndexCount)&&result.fixtureIndexCount>0,'No verified today fixtures in public index');
+  const navigationStarted=Date.now();
   const response=await page.goto(origin+'/index.html?section=daily&day='+today,{waitUntil:'domcontentloaded',timeout:60000});
   assert.equal(response.status(),200,'Daily HTML unavailable');
   assert.equal(new URL(page.url()).origin,origin);
   const table=page.locator('#daily-results table.daily-compact-table');
   await table.locator('tbody tr').first().waitFor({state:'visible',timeout:90000});
+  result.firstVisibleMatchMs=Date.now()-navigationStarted;
   assert.equal(await page.locator('#daily-date').inputValue(),today);
   const head=await table.locator('thead th').allTextContents();
   assert.equal(head[6],'อันดับ A');assert.equal(head[8],'อันดับ B');
