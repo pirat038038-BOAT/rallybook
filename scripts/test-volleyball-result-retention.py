@@ -432,5 +432,34 @@ class Dec10ReviewedRetentionTests(unittest.TestCase):
                 for proof in forged["fieldEvidence"].values():proof["source"]="https://example.org"
                 self.assertEqual(M["retain_metadata"](deepcopy(fresh),forged),0)
 
+class BrazilRoundRetentionTests(unittest.TestCase):
+    def test_cbv_round_recovery_and_retention(self):
+        from copy import deepcopy
+        recovery=runpy.run_path(str(Path(__file__).with_name("volleyball-all-column-recovery.py")))
+        base=dict(id="betapilive-volleyball-6afe1774cdd963bcfc2b1281",a="Paulistano Barueri (Women)",b="Fluminense (Women)",aId="5bace831b3cf6d8f7f939cf0",bId="5bace831b3cf6d8f7f939cee",source="https://stats.betapilive.com/volleyball/match/paulistano-barueri-women-fluminense-women-6afe1774cdd963bcfc2b1281",provider="Betapilive",competition="Brazil. SuperLiga. Women",country="Brazil",date="2026-12-10",discipline="teams",gender="women",round="",start="2026-12-10T07:00:00+07:00",checkedAt="2026-12-10T06:30:00Z",status="completed",score=[0,3],winner=2,periodScores=[[],[]])
+        now=M["instant"]("2026-12-10T08:00:00Z")
+        prior=deepcopy(base)
+        doc=dict(sport="volleyball",date=base["date"],matches=[prior])
+        self.assertEqual(recovery["recover_brazil_dec10_round"](doc,now),{"round":1})
+        self.assertEqual(prior["round"],"Round 9")
+        self.assertEqual(prior["periodScores"],[[],[]])
+        self.assertEqual(prior["score"],[0,3])
+        self.assertEqual(recovery["recover_brazil_dec10_round"](doc,now),{})
+        fresh=dict(base,checkedAt="2026-12-10T07:00:00Z")
+        r=deepcopy(fresh)
+        self.assertEqual(M["retain_metadata"](r,prior),1)
+        self.assertEqual(r["fieldEvidence"],prior["fieldEvidence"])
+        self.assertEqual(r["round"],"Round 9")
+        self.assertEqual(M["retain_metadata"](r,prior),0)
+        for patch in (dict(aId="wrong"),dict(gender="men"),dict(start="2026-12-10T07:30:00+07:00"),dict(sourceConflicts=["disputed"]),dict(round="Round 10"),dict(status="postponed"),dict(fieldEvidence={"round":{"provider":"other"}})):
+            r=dict(fresh,**patch);before=deepcopy(r)
+            self.assertEqual(recovery["recover_brazil_dec10_round"](dict(doc,matches=[r]),now),{})
+            self.assertEqual(r,before)
+            self.assertEqual(M["retain_metadata"](r,prior),0)
+            self.assertEqual(r,before)
+        forged=deepcopy(prior)
+        forged["fieldEvidence"]["round"]["officialMatchCode"]="54"
+        self.assertEqual(M["retain_metadata"](deepcopy(fresh),forged),0)
+
 if __name__=="__main__":
     unittest.main()
