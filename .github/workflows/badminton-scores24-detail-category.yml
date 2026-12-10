@@ -1,0 +1,57 @@
+name: Badminton Scores24 detail category evidence
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'scripts/badminton-scores24-detail-category.py'
+      - '.github/workflows/badminton-scores24-detail-category.yml'
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 'Stored Bangkok board date'
+        required: true
+        type: string
+      live:
+        description: 'One public match page diagnostic'
+        default: false
+        type: boolean
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            dist/sports-daily/badminton
+      - run: python3 scripts/badminton-scores24-detail-category.py --self-test
+      - name: Review stored targets
+        env:
+          AUDIT_DATE: ${{ inputs.date }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = pull_request ]; then AUDIT_DATE=2026-12-10; fi
+          python3 scripts/badminton-scores24-detail-category.py --date "$AUDIT_DATE" | tee detail-plan.json
+      - name: One bounded detail request
+        if: (github.event_name == 'workflow_dispatch' && inputs.live == true) || (github.event_name == 'pull_request' && github.event.action == 'opened' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'badminton/scores24-detail-category-v851' && github.run_attempt == 1)
+        env:
+          AUDIT_DATE: ${{ inputs.date }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = pull_request ]; then AUDIT_DATE=2026-12-10; fi
+          python3 scripts/badminton-scores24-detail-category.py --date "$AUDIT_DATE" --live | tee detail-review.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: badminton-scores24-detail-category
+          path: |
+            detail-plan.json
+            detail-review.json
+          if-no-files-found: ignore
+          retention-days: 7
