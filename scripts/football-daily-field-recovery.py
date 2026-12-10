@@ -219,7 +219,45 @@ ESPN_GENDER_TITLES={
     'sco.1':{'Scottish Premiership'},'sco.2':{'Scottish Championship'},
     'bra.1':{'Brazilian Serie A'},'jpn.1':{'Japanese J.League'},
 }
+# Additional exact senior men's competition identities. This registry is
+# classification-only: it never authorizes a standings or odds join.
+GENDER_BETA_ADDITIONAL={
+    ('Saudi Arabia','Saudi Arabia. Saudi Professional League'):'ksa.1',
+}
+GENDER_SCORES24_ADDITIONAL={
+    ('Germany','Bundesliga'):'ger.1',
+    ('Netherlands','Keuken Kampioen Divisie'):'ned.2',
+    ('Europe','UEFA Europa League - League stage'):'uefa.europa',
+    ('Europe','UEFA Conference League - League stage'):'uefa.europa.conf',
+}
+def additional_gender_scope(row,ids):
+    provider=row.get('provider');source=row.get('source','');mid=row.get('id','')
+    scope=(row.get('country'),row.get('competition'))
+    if row.get('countryBasis')!='league' or not isinstance(source,str):return None
+    if provider=='Betapilive':
+        code=GENDER_BETA_ADDITIONAL.get(scope)
+        if not code or not mid.startswith('betapilive-football-'):return None
+        sid=mid.removeprefix('betapilive-football-')
+        if not re.fullmatch(r'[A-Za-z0-9_-]{1,120}',sid) or not re.fullmatch(r'https://stats\.betapilive\.com/football/match/[A-Za-z0-9_-]+-'+re.escape(sid),source):return None
+        return code
+    if provider!='Scores24':return None
+    code=GENDER_SCORES24_ADDITIONAL.get(scope)
+    if not code or not re.fullmatch(r'scores24-football-[A-Za-z0-9_-]{1,120}',mid) or not re.fullmatch(r'https://scores24\.live/en/soccer/m-[A-Za-z0-9_-]+',source):return None
+    sid=mid.removeprefix('scores24-football-')
+    contexts=row.get('sourceContexts')
+    if not isinstance(contexts,list) or not contexts:return None
+    slugs=set()
+    for c in contexts:
+        if not isinstance(c,dict) or c.get('provider')!='Scores24' or c.get('tableEligible') is False:return None
+        slug=c.get('leagueSlug')
+        if not isinstance(slug,str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,160}',slug) or c.get('tableKey')!='Scores24|football|'+slug:return None
+        if c.get('providerMatchId')!=sid or c.get('source')!=source or c.get('leagueName')!=row.get('competition') or c.get('teamIds')!=[str(v) for v in ids] or c.get('sourceTeamIds')!=[str(v) for v in ids]:return None
+        slugs.add(slug)
+    return code if len(slugs)==1 else None
+
 def gender_scope(row,ids):
+    additional=additional_gender_scope(row,ids)
+    if additional:return additional
     if row.get('provider')=='Betapilive' and row.get('countryBasis')=='league':
         return GENDER_DOMESTIC.get((row.get('country'),row.get('competition')))
     if row.get('provider')!='ESPN' or not re.fullmatch(r'espn-football-[1-9][0-9]*',row['id']) or not str(row.get('source','')).startswith('https://www.espn.com/'):return None
@@ -257,7 +295,7 @@ def recover_verified_competition_type(row,now=None):
     if row.get('gender') or row.get('discipline')!='teams':return n
     code=gender_scope(row,ids)
     labels=' '.join(str(row.get(k) or '') for k in ('competition','a','b'))
-    if not code or re.search(r"\b(?:women(?:s)?|female|ladies|mixed|girls|u[ -]?\d{2}|youth|reserve(?:s)?)\b|\(w\)",labels,re.I):return n
+    if not code or re.search(r"\b(?:women(?:s)?|female|ladies|mixed|girls|u[ -]?\d{2}|youth|reserve(?:s)?|esoccer|efootball|simulated|subsoccer|short football)\b|\(w\)|\b(?:3x3|4x4|5x5|6x6|7x7)\b",labels,re.I):return n
     p=proof(row,'gender')
     if p:
         row['gender']='men'
