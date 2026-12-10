@@ -118,9 +118,16 @@ class AuditTests(unittest.TestCase):
             rows.append(dict(id="betapilive-volleyball-"+native,a=a,b=b,aId=aid,bId=bid,source="https://stats.betapilive.com/volleyball/match/"+slug+"-"+native,provider="Betapilive",competition=competition,country=country,date=day,discipline="teams",start=local.isoformat(),checkedAt="2026-12-09T09:56:00Z",status="scheduled",gender="",round=""))
         doc=dict(sport="volleyball",date=day,matches=rows)
         before=copy.deepcopy(doc)
-        self.assertEqual(mod["recover_domestic_dec10"](doc,now),{"gender":10,"round":9})
-        self.assertEqual([r["round"] for r in rows],["Round 11"]*5+["Quarter-finals","Round 7","","Round 5","Regular Season - Round 2"])
+        self.assertEqual(mod["recover_domestic_dec10"](doc,now),{"gender":11,"round":10})
+        self.assertEqual([r["round"] for r in rows],["Round 11"]*5+["Quarter-finals","Round 7","","Round 5","Regular Season - Round 2","Regular Season"])
+        island=rows[-1]
+        self.assertEqual(island["fieldEvidence"]["gender"]["venueTimeZone"],"Atlantic/Reykjavik")
+        self.assertEqual(island["fieldEvidence"]["round"]["source"],"https://bli-web.dataproject.com/CompetitionMatches.aspx?ID=142&PID=209")
         self.assertEqual(mod["recover_domestic_dec10"](doc,now),{})
+        for patch in (dict(aId="wrong"),dict(b="HK Women"),dict(start="2026-12-09T19:01:00Z"),dict(gender="women"),dict(sourceConflicts=["disputed"])):
+            row=dict(before["matches"][-1],**patch);original=copy.deepcopy(row)
+            self.assertEqual(mod["recover_domestic_dec10"](dict(before,matches=[row]),now),{},patch)
+            self.assertEqual(row,original)
         for patch in (dict(aId="wrong"),dict(bId="wrong"),dict(start="2026-12-10T00:00:00Z"),dict(gender="women"),dict(sourceConflicts=["conflict"]),dict(status="postponed"),dict(checkedAt="2099-01-01T00:00:00Z"),dict(source="https://example.org"),dict(fieldEvidence={"gender":{"provider":"Other"}})):
             row=dict(before["matches"][0],**patch);original=copy.deepcopy(row)
             self.assertEqual(mod["recover_domestic_dec10"](dict(before,matches=[row]),now),{})
