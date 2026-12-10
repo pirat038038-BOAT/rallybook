@@ -533,3 +533,50 @@ print('PASS basketball streaks and chronological rolling score means')
 
 
 
+
+
+# Exact reviewed CEV fixture identity, not fuzzy club or league alias.
+import datetime as _dt
+_cev_audit=runpy.run_path(str(ROOT/'scripts/volleyball-column-audit.py'))
+_cev_recovery=runpy.run_path(str(ROOT/'scripts/volleyball-all-column-recovery.py'))
+_cev_clock=_dt.datetime(2026,12,10,9,tzinfo=_dt.timezone.utc)
+_cev_key='Scores24|volleyball|international-champions-league'
+_cev_url='https://scores24.live/en/volleyball/l-international-champions-league/standings'
+_cev_fn=C['volleyball_reviewed_cev_standings']
+for mid,binding in _cev_audit['CEV_FINAL_REVIEW_BINDINGS'].items():
+ if not mid.startswith('betapilive-'):continue
+ target=next(v for k,v in _cev_audit['CEV_FINAL_REVIEW_BINDINGS'].items() if k.startswith('scores24-') and v[5:]==binding[5:])
+ a,b,aid,bid,source,code,pool=binding
+ time=_cev_recovery['CEV_DEC10_CL'][mid][2]
+ r={'id':mid,'provider':'Betapilive','competition':'CEV Champions League','country':'Europe','date':'2026-12-10','a':a,'b':b,'aId':aid,'bId':bid,'source':source,'discipline':'teams','gender':'men','round':pool,'status':'scheduled','start':'2026-12-09T'+time+':00Z','checkedAt':'2026-12-09T09:00:00Z'}
+ standings=[dict(full,teamId=tid,name=name,rank=i+1,points=i*3,provider='Scores24',source=_cev_url,scope=pool,season='Champions League 26/27',gender='men',checkedAt='2026-12-10T08:00:00Z') for i,(tid,name) in enumerate(zip(target[2:4],target[:2]))]
+ table={'sport':'volleyball','provider':'Scores24','leagueName':'Champions League','source':_cev_url,'rows':standings}
+ state={'tables':{_cev_key:table}}
+ out=copy.deepcopy(r)
+ assert _cev_fn(out,state,[None,None],_cev_clock)==standings,mid
+ assert out['volleyballStandingContext']['officialMatchCode']==code
+ assert {k:v for k,v in out.items() if k!='volleyballStandingContext'}==r
+ assert _cev_fn(copy.deepcopy(r),state,[standings[0],None],_cev_clock)==standings
+ assert _cev_fn(copy.deepcopy(r),state,[dict(standings[0],season='2025/26'),None],_cev_clock)[1] is None
+ for patch in ({'aId':'other'},{'a':'Other'},{'start':'2026-12-09T00:00:00Z'},{'gender':'women'},{'round':'Pool Z'},{'sourceConflicts':['disputed']},{'kickoffConfirmed':False},{'status':'postponed'},{'checkedAt':'2099-01-01T00:00:00Z'},{'fieldEvidence':{'round':{'identityBasis':'exact_reviewed_cev_dec10_cl_provider_fixture','officialMatchCode':code}}}):
+  bad={**r,**patch};before=copy.deepcopy(bad)
+  assert _cev_fn(bad,state,[None,None],_cev_clock)==[None,None],patch
+  assert bad==before
+ for patch in ({'season':'2025/26'},{'source':'https://example.org'},{'gender':'women'},{'scope':'Pool Z'},{'teamId':'invalid'},{'checkedAt':'2099-01-01T00:00:00Z'}):
+  bad_table={**table,'rows':[{**standings[0],**patch},standings[1]]}
+  assert _cev_fn(copy.deepcopy(r),{'tables':{_cev_key:bad_table}},[None,None],_cev_clock)==[None,None],patch
+# Read-only replay on the actual retained daily board and context cache.
+import gzip as _gzip,json as _json
+_cev_p=ROOT/'dist/sports-daily/volleyball/2026-12-10.json.gz'
+if _cev_p.exists():
+ doc=_json.loads(_gzip.decompress(_cev_p.read_bytes()))
+ state=C['read_state']()
+ results=[]
+ for r in doc.get('matches',[]):
+  if r.get('provider')!='Betapilive' or r.get('id') not in _cev_audit['CEV_FINAL_REVIEW_BINDINGS']:continue
+  original=copy.deepcopy(r);ranks=r.get('standings') or [None,None]
+  out=_cev_fn(r,state,ranks)
+  assert {k:v for k,v in r.items() if k!='volleyballStandingContext'}=={k:v for k,v in original.items() if k!='volleyballStandingContext'}
+  results.append({'id':r['id'],'additionalSides':sum(not a and bool(b) for a,b in zip(ranks,out)),'rank': [v.get('rank') if v else None for v in out],'points':[v.get('points') if v else None for v in out]})
+ print('VOLLEYBALL_CEV_STANDINGS_PREVIEW '+_json.dumps({'fixtures':results,'additionalSides':sum(v['additionalSides'] for v in results)}))
+print('PASS exact reviewed CEV current table identity and protected fixture fields')
