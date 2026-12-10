@@ -126,6 +126,20 @@ def recovery_target(completeness):
     return {'targetPct':95,'targetCompleteRows':target,
             'additionalCompleteRowsNeeded':max(0,target-c)}
 
+def period_recovery_priority(days):
+    """Rank dates by verified period-score gaps, not by unverified API yield.
+    Identity/conflict reviews remain separate and never authorize overwrites."""
+    candidates=[]
+    for row in days:
+        gaps=row.get('gapCounts')
+        if not isinstance(gaps,dict):
+            continue
+        missing=gaps['missing_or_invalid_periods']
+        if missing:
+            candidates.append({'date':row['date'],'periodGapRows':missing,
+                               'retainedPreview':row['retainedPreview']})
+    return sorted(candidates,key=lambda row:(-row['periodGapRows'],row['date']))
+
 def public_summary(result):
     """Allowlist aggregate metrics only; no IDs, source payloads or receipts."""
     days=[]
@@ -139,7 +153,7 @@ def public_summary(result):
             'lastStoredSourceObservationAt':result['lastStoredSourceObservationAt'],
             'activeAlertCount':len(result['activeAlerts']),'newAlertCount':len(result['newAlertKeys']),
             'collectorEfficiency':result['collectorEfficiency'],
-            'days':days,'scope':'three_bangkok_dates_completed_result_fields'}
+            'days':days,'periodRecoveryPriority':period_recovery_priority(days),'scope':'three_bangkok_dates_completed_result_fields'}
 
 def coverage_history(existing,summary,stamp):
     """One real observation per Bangkok hour, for that day's completed rows.
