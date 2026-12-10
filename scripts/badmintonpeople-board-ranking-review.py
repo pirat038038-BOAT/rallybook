@@ -21,10 +21,21 @@ def name_key(value):
     if not isinstance(value,str) or len(value)>300:return None
     return ' '.join(unicodedata.normalize('NFC',value).casefold().split()) or None
 
+def name_order_key(value):
+    # Only complete alphabetic name tokens; no initials, fuzzy edits, accent
+    # removal, punctuation stripping or doubled tokens. Review-only.
+    k=name_key(value)
+    if not k:return None
+    tokens=k.split()
+    if not 2<=len(tokens)<=6 or len(set(tokens))!=len(tokens):return None
+    if any(len(t)<2 or not t.isalpha() for t in tokens):return None
+    return tuple(sorted(tokens))
+
 def review(board,parsed,day,now,*,collect=None):
     Q['audit'](board,None,day,now)
     dates={}
     index=collections.defaultdict(list)
+    order_index=collections.defaultdict(list)
     for cat,r in parsed['categories'].items():
         date=dt.date.fromisoformat(r['displayedDate'])
         if date>now.astimezone(BKK).date():raise ValueError('future_source_date')
@@ -34,6 +45,8 @@ def review(board,parsed,day,now,*,collect=None):
         if cat not in dates or r['displayedDate']!=dates[cat].isoformat():raise ValueError('date_mismatch')
         label=name_key(r['displayName'])
         if label:index[(cat,label)].append(r)
+        order=name_order_key(r['displayName']) if cat in ('MS','WS') else None
+        if order:order_index[(cat,order)].append(r)
     # Empty dated tables do not establish absence of a particular athlete.
     # Separate missing source coverage from genuine name-search misses.
     row_counts=collections.Counter(r['discipline'] for r in parsed['rows'])
@@ -43,15 +56,23 @@ def review(board,parsed,day,now,*,collect=None):
     # Detect competing board identities under the same exact name within
     # provider/category; a name match is never an approved mapping.
     keys=collections.defaultdict(set)
+    order_keys=collections.defaultdict(set)
+    identity_names=collections.defaultdict(set)
     for r in board['matches']:
         if r.get('sourceConflicts') or r.get('supplemental') or str(r.get('categoryBasis','')).startswith('conflicting_native_'):continue
         cat=Q['Q']['game_category'](r)
         for ident,label in (('aId','a'),('bId','b')):
             k=name_key(r.get(label))
             v=r.get(ident)
-            if k and isinstance(v,str) and v.strip():keys[(r.get('provider'),cat,k)].add(v)
+            if k and isinstance(v,str) and v.strip():
+                keys[(r.get('provider'),cat,k)].add(v)
+                identity_names[(r.get('provider'),cat,v)].add(k)
+                order=name_order_key(k) if cat in ('MS','WS') else None
+                if order:order_keys[(r.get('provider'),cat,order)].add(v)
     metrics={s:collections.Counter() for s in ('A','B')}
     by_cat=collections.defaultdict(collections.Counter)
+    order_review=collections.Counter()
+    order_sides=set()
     for r in board['matches']:
         cat=Q['Q']['game_category'](r)
         for side,ident,label in (('A','aId','a'),('B','bId','b')):
@@ -66,7 +87,23 @@ def review(board,parsed,day,now,*,collect=None):
             elif not row_counts[cat]:why='source_category_empty'
             else:
                 matches=index.get((cat,k),[])
-                if not matches:why='no_exact_name_match'
+                if not matches:
+                    why='no_exact_name_match'
+                    if cat in ('MS','WS'):
+                        order=name_order_key(k)
+                        provider=r.get('provider')
+                        if not order:outcome='unsupported_name_tokens'
+                        elif len(order_keys[(provider,cat,order)])!=1 or len(identity_names[(provider,cat,v)])!=1:
+                            outcome='competing_board_identity_or_name'
+                        else:
+                            variants=order_index.get((cat,order),[])
+                            if not variants:outcome='no_same_tokens'
+                            elif len(variants)!=1:outcome='ambiguous_source_tokens'
+                            elif not variants[0]['sourceProfileKeys']:outcome='source_profile_key_unavailable'
+                            else:
+                                outcome='unapproved_name_order_candidate'
+                                order_sides.add((provider,cat,v))
+                        order_review[outcome]+=1
                 elif len(matches)!=1:why='ambiguous_name_match'
                 elif not matches[0]['sourceProfileKeys']:why='source_profile_key_unavailable'
                 else:
@@ -91,6 +128,9 @@ def review(board,parsed,day,now,*,collect=None):
         sideOccurrences=2*len(board['matches']),nameSearchSideOccurrences=examined,
         sourceEmptyCategorySideOccurrences=totals['source_category_empty'],
         unapprovedCandidatePctOfSearchedSides=round(100*candidates/examined,2) if examined else None,
+        nameOrderReview=dict(singlesExactMissesReviewed=sum(order_review.values()),outcomes=dict(order_review),
+            distinctUnapprovedSideKeys=len(order_sides),automaticApprovalEnabled=False,
+            includedInExactCandidateCount=False),
         sourceCoverageScope='parsed_dated_tables_only_not_full_world_rankings',
         officialRankingVerified=False,participantBindingVerified=False,publicationEnabled=False,
         actualRankCellsWritten=0,sourceWrites=0,requestsAttempted=0)
@@ -192,6 +232,26 @@ def self_test():
     try:saved_review(board,raw,day,now+dt.timedelta(seconds=1),now,collect=[])
     except ValueError:pass
     else:raise AssertionError('future capture accepted')
+    # Same tokens in another order are not an exact identity match.
+    order_html=html.replace('Test A</a>','Alex Taylor</a>')
+    order_parsed=P['parse'](order_html,day,private_rows=True)
+    reordered=dict(row,a='Taylor Alex',b='Other Player')
+    queue=[]
+    o=review(dict(board,matches=[reordered]),order_parsed,day,now,collect=queue)
+    assert o['unapprovedSideCandidates']==0 and not queue
+    assert o['nameOrderReview']['outcomes']=={'unapproved_name_order_candidate':1,'no_same_tokens':1}
+    assert o['nameOrderReview']['distinctUnapprovedSideKeys']==1
+    duplicate=dict(reordered,id='two',aId='other',a='Alex Taylor')
+    o=review(dict(board,matches=[reordered,duplicate]),order_parsed,day,now)
+    assert o['nameOrderReview']['outcomes']['competing_board_identity_or_name']==1
+    assert o['nameOrderReview']['distinctUnapprovedSideKeys']==0
+    ambiguous=order_html.replace('Alex Taylor</a>','Alex James Taylor</a>').replace('</table>','<tr><td>2</td><td><a href="/test-player-b/">Taylor James Alex</a></td><td>THA</td><td>20</td><td>90</td><td>—</td></tr></table>')
+    o=review(dict(board,matches=[dict(reordered,a='James Alex Taylor')]),P['parse'](ambiguous,day,private_rows=True),day,now)
+    assert o['unapprovedSideCandidates']==0 and o['nameOrderReview']['distinctUnapprovedSideKeys']==0
+    assert o['nameOrderReview']['outcomes']['ambiguous_source_tokens']==1
+    assert name_order_key('A Taylor') is None and name_order_key('Taylor-Tom Alex') is None
+    assert name_order_key('Taylor Taylor') is None
+    assert name_order_key('Taylor Alex')==name_order_key('Alex Taylor')
     print('PASS: dated source, exact name candidate review, category and competing identity guards, aggregate-only output')
 
 def main():
