@@ -524,6 +524,7 @@ def report(dates,now):
                                'byCompetition':competition_breakdown(audit),
                               'metadataProvenance':audit.get('metadataProvenance',{}),
                                'unresolvedTeams':audit.get('unresolvedTeams',{'matches':0,'sides':0,'fixtures':[]}),
+                               'reviewedCevDuplicates':audit.get('reviewedCevDuplicates',{}),
                                'recoveredFields':entry['recovered'],'formStatus':entry['formStatus'],'archiveStatus':entry['archiveStatus']}
     return result
 
