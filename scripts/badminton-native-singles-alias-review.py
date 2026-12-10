@@ -22,15 +22,17 @@ def key(label):
 def review(records,*,collect=None):
     groups=collections.defaultdict(list)
     outcomes=collections.Counter()
-    seen=set()
+    seen=set();blocked_labels=set()
     for r in records:
         ident=(r['provider'],r['nativeSideId'])
         if ident in seen:raise ValueError('duplicate_native_key')
         seen.add(ident)
         labels={key(v) for v in r['observedLabels']}
         if r['identityState'] in ('native_id_label_conflict','native_category_conflict'):
+            blocked_labels.update(v for v in labels if v is not None)
             outcomes['conflicting_native_record']+=1
         elif len(labels)!=1 or None in labels:
+            blocked_labels.update(v for v in labels if v is not None)
             outcomes['unsupported_full_name']+=1
         else:groups[next(iter(labels))].append(r)
     group_outcomes=collections.Counter()
@@ -38,7 +40,8 @@ def review(records,*,collect=None):
     for label,rows in groups.items():
         providers=collections.Counter(r['provider'] for r in rows)
         cats={c for r in rows for c in r['observedNativeCategories']}
-        if len(rows)==1:why='no_matching_native_label'
+        if label in blocked_labels:why='native_label_conflict_quarantine'
+        elif len(rows)==1:why='no_matching_native_label'
         elif any(n>1 for n in providers.values()):why='competing_ids_within_provider'
         elif len(cats)>1:why='native_category_disagreement'
         elif not cats:why='no_explicit_native_category'
@@ -79,6 +82,14 @@ def self_test():
     assert review([a,dict(b,observedNativeCategories=['WS'])])['labelGroupOutcomes']=={'native_category_disagreement':1}
     assert review([dict(a,observedNativeCategories=[]),b])['labelGroupOutcomes']=={'no_explicit_native_category':1}
     assert review([a,dict(b,identityState='native_id_label_conflict')])['unapprovedCandidateGroups']==0
+    # A discarded third record must not hide an identity collision.
+    for bad in (dict(row('Scores24','c','Test Alpha'),identityState='native_id_label_conflict'),
+                dict(row('Other','c','Test Alpha'),observedLabels=['Test Alpha','A. Test'])):
+        private=[]
+        blocked=review([a,b,bad],collect=private)
+        assert blocked['labelGroupOutcomes']=={'native_label_conflict_quarantine':1}
+        assert blocked['unapprovedCandidateNativeKeys']==0 and not private
+
     assert key('A. Smith') is None and key('Alpha / Beta') is None and key('José Test')!=key('Jose Test')
     assert review([])['distinctNativeKeys']==0
     print('PASS: full-name cross-provider review, same-provider collisions, category conflicts and no automatic alias')
