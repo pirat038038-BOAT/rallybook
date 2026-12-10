@@ -18,6 +18,7 @@ on:
       - 'scripts/badminton-historical-inventory-ranking-join.py'
       - 'scripts/badminton-private-multi-source-inventory-review.py'
       - 'scripts/badminton-private-reference-materialize.py'
+      - 'scripts/badminton-private-historical-reference-backfill.py'
       - 'scripts/refresh-sports-daily.py'
       - 'scripts/badminton-category-transition.py'
       - 'scripts/badminton-daily-column-check.py'
@@ -147,6 +148,8 @@ jobs:
         run: python3 scripts/badminton-private-multi-source-inventory-review.py --self-test
       - name: Test private full and partial reference rank materialization
         run: python3 scripts/badminton-private-reference-materialize.py --self-test
+      - name: Test private historical reference backfill
+        run: python3 scripts/badminton-private-historical-reference-backfill.py --self-test
       - name: Measure actual daily display columns by provider
         run: |
           set -euo pipefail
