@@ -555,10 +555,47 @@ def recover_domestic_dec10(doc,now):
             r['fieldEvidence'].setdefault(k,dict(proof))
     return dict(counts)
 
+# Reviewed official women's Superliga fixture. CBV's match 53 is round 9.
+# The official calendar confirms kickoff, not individual set scores.
+BRAZIL_DEC10_ROUNDS={
+ '6afe1774cdd963bcfc2b1281':(
+     'Paulistano Barueri (Women)','Fluminense (Women)',
+     '5bace831b3cf6d8f7f939cf0','5bace831b3cf6d8f7f939cee',
+     'paulistano-barueri-women-fluminense-women','2026-12-09T21:00:00',
+     'Round 9','53'),
+}
+def recover_brazil_dec10_round(doc,now):
+    day='2026-12-10'
+    if not isinstance(doc,dict) or doc.get('sport')!='volleyball' or doc.get('date')!=day:return {}
+    if not isinstance(now,dt.datetime) or now.utcoffset() is None or now.astimezone(TZ).date().isoformat()<day:return {}
+    rows=valid_rows(doc,now);ids=Counter(r['id'] for r in rows);counts=Counter()
+    for r in rows:
+        mid=r['id']
+        if ids[mid]!=1 or not mid.startswith('betapilive-volleyball-'):continue
+        native=mid.removeprefix('betapilive-volleyball-');binding=BRAZIL_DEC10_ROUNDS.get(native)
+        if not binding or r.get('sourceConflicts') or r.get('kickoffConfirmed') is False or r.get('timeValid') is False or r.get('status') not in ('scheduled','live','completed'):continue
+        a,b,aid,bid,slug,local_start,round_name,code=binding
+        source='https://stats.betapilive.com/volleyball/match/'+slug+'-'+native
+        keys=('a','b','aId','bId','source','provider','competition','country','date','discipline','gender')
+        if tuple(r.get(k) for k in keys)!=(a,b,aid,bid,source,'Betapilive','Brazil. SuperLiga. Women','Brazil',day,'teams','women'):continue
+        local=dt.datetime.fromisoformat(local_start).replace(tzinfo=ZoneInfo('America/Sao_Paulo'))
+        observed=timestamp(r.get('checkedAt'))
+        if timestamp(r.get('start'))!=local or local.astimezone(TZ).date().isoformat()!=day or not observed or observed>now:continue
+        evidence=r.get('fieldEvidence')
+        if evidence is not None and not isinstance(evidence,dict):continue
+        if not missing(r.get('round')) and r['round']!=round_name:continue
+        if missing(r.get('round')) and 'round' in (evidence or {}):continue
+        proof={'provider':'Brazilian Volleyball Confederation','source':'https://cbv.com.br/volei-de-quadra/superliga-a-feminina','corroboration':'https://portal.paulistano.org.br/eventos/volei-superliga-2026-27-paulistano-barueri-x-fluminense','season':'2026/27','verifiedDate':day,'officialStart':local.astimezone(dt.timezone.utc).isoformat(),'venueTimeZone':'America/Sao_Paulo','venueLocalStart':local.isoformat(),'officialMatchCode':code,'identityBasis':'exact_reviewed_brazil_dec10_round_provider_fixture'}
+        if missing(r.get('round')):
+            r['round']=round_name;counts['round']+=1
+        if r.get('fieldEvidence') is None:r['fieldEvidence']={}
+        r['fieldEvidence'].setdefault('round',proof)
+    return dict(counts)
+
 def recover(doc,now):
     rows=valid_rows(doc,now)
     if not rows:return {}
-    counts=Counter(recover_cev_dec9(doc,now));counts.update(recover_israel_round10(doc,now));counts.update(recover_cev_dec10_cl(doc,now));counts.update(recover_cev_dec10_cup(doc,now));counts.update(recover_cev_dec10_challenge(doc,now));counts.update(recover_national_dec10(doc,now));counts.update(recover_domestic_dec10(doc,now));ids=Counter(r['id'] for r in rows)
+    counts=Counter(recover_cev_dec9(doc,now));counts.update(recover_israel_round10(doc,now));counts.update(recover_cev_dec10_cl(doc,now));counts.update(recover_cev_dec10_cup(doc,now));counts.update(recover_cev_dec10_challenge(doc,now));counts.update(recover_national_dec10(doc,now));counts.update(recover_domestic_dec10(doc,now));counts.update(recover_brazil_dec10_round(doc,now));ids=Counter(r['id'] for r in rows)
     for r in rows:
         if ids[r['id']]!=1 or r.get('sourceConflicts'):continue
         if r.get('status')=='postponed':
