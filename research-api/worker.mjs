@@ -1,3 +1,4 @@
+import {sendAuditedBudgetNotice,readBudgetNoticeRuns} from './identity-budget-notice-history.mjs';
 import {IDENTITY_BUDGET_CRON,runScheduledBudgetAlerts} from './identity-budget-alert.mjs';
 import {getCachedIdentityInventory} from './identity-inventory-cache.mjs';
 import {runMeteredIdentityBatch,readIdentityOperationUsage} from './identity-operation-usage.mjs';
@@ -71,6 +72,7 @@ async function readBoundedBody(req){
 const reply=(status,data,extra={})=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...extra}});
 async function handleResearchRequest(req,env,readBody=readBoundedBody){
  const path=new URL(req.url).pathname;
+ const budgetNoticeRunsPath=path==='/api/research/identity-backups/budget-notice-runs';
  const identityOperationUsagePath=path==='/api/research/identity-backups/operation-usage';
  const identityIntegrityBatchPath=path==='/api/research/identity-backups/integrity-batch';
  const identityRetentionCheckPath=path==='/api/research/identity-backups/retention-check';
@@ -85,13 +87,21 @@ async function handleResearchRequest(req,env,readBody=readBoundedBody){
  const historyPath=path==='/api/research/workspace/history',historyMatch=path.match(/^\/api\/research\/workspace\/history\/([1-9]\d{0,14})$/);
  const backupMatch=path.match(/^\/api\/research\/backups\/(\d{4}-\d{2}-\d{2})(?:\/([1-9]\d{0,14}))?$/);
  const backupReview=path==='/api/research/backups/review',backupRuns=path==='/api/research/backups/runs',backupRetention=path==='/api/research/backups/retention',backupIntegrity=path==='/api/research/backups/integrity',integrityRuns=path==='/api/research/backups/integrity-runs';
- if(path!=='/api/research/workspace'&&!identityMatch&&!identityBackupMatch&&!identityIntegrityPath&&!identityJobRunsPath&&!identityNoticeRunsPath&&!identityHealthPath&&!identityHealthRunsPath&&!identityRetentionPath&&!identityRetentionCheckPath&&!identityIntegrityBatchPath&&!identityOperationUsagePath&&!historyPath&&!historyMatch&&!backupMatch&&!backupReview&&!backupRuns&&!backupRetention&&!backupIntegrity&&!integrityRuns)return reply(404,{error:'NOT_FOUND'});
+ if(path!=='/api/research/workspace'&&!identityMatch&&!identityBackupMatch&&!identityIntegrityPath&&!identityJobRunsPath&&!identityNoticeRunsPath&&!identityHealthPath&&!identityHealthRunsPath&&!identityRetentionPath&&!identityRetentionCheckPath&&!identityIntegrityBatchPath&&!identityOperationUsagePath&&!budgetNoticeRunsPath&&!historyPath&&!historyMatch&&!backupMatch&&!backupReview&&!backupRuns&&!backupRetention&&!backupIntegrity&&!integrityRuns)return reply(404,{error:'NOT_FOUND'});
  if(env.RESEARCH_API_ENABLED!=='1')return reply(404,{error:'NOT_FOUND'});
  if(new URL(req.url).protocol!=='https:')return reply(403,{error:'HTTPS_REQUIRED'});
  const authHeader=req.headers.get('Authorization');
  // Optional dedicated read-only monitor credential. Never grant access to other routes.
  const monitorAuthorized=identityHealthPath&&req.method==='GET'&&env.RESEARCH_IDENTITY_MONITOR_TOKEN!==env.RESEARCH_API_TOKEN&&authorized(authHeader,env.RESEARCH_IDENTITY_MONITOR_TOKEN);
  if(!authorized(authHeader,env.RESEARCH_API_TOKEN)&&!monitorAuthorized)return reply(401,{error:'UNAUTHORIZED'},{'WWW-Authenticate':'Bearer'});
+ if(budgetNoticeRunsPath){
+  if(['RESEARCH_IDENTITY_ENABLED','RESEARCH_IDENTITY_BACKUP_ENABLED','RESEARCH_IDENTITY_OPERATION_USAGE_ENABLED','RESEARCH_BUDGET_NOTICE_HISTORY_ENABLED'].some(k=>env[k]!=='1'))return reply(404,{error:'NOT_FOUND'});
+  if(req.method!=='GET')return reply(405,{error:'METHOD_NOT_ALLOWED'},{Allow:'GET'});
+  const limit=new URL(req.url).searchParams.get('limit')??'30';
+  if(!['10','30','100','500'].includes(limit))return reply(400,{error:'INVALID_BUDGET_NOTICE_LIMIT'});
+  if(!env.RESEARCH_DB)return reply(503,{error:'BUDGET_NOTICE_HISTORY_READ_FAILED'});
+  try{return reply(200,await readBudgetNoticeRuns(env.RESEARCH_DB,Number(limit)))}catch{return reply(503,{error:'BUDGET_NOTICE_HISTORY_READ_FAILED'})}
+ }
  if(identityOperationUsagePath){
   if(env.RESEARCH_IDENTITY_ENABLED!=='1'||env.RESEARCH_IDENTITY_BACKUP_ENABLED!=='1'||env.RESEARCH_IDENTITY_OPERATION_USAGE_ENABLED!=='1')return reply(404,{error:'NOT_FOUND'});
   if(req.method!=='GET')return reply(405,{error:'METHOD_NOT_ALLOWED'},{Allow:'GET'});
@@ -268,5 +278,5 @@ function serveResearchConsole(req,env){
  'X-Frame-Options':'DENY','Permissions-Policy':'camera=(), microphone=(), geolocation=()'
  }});
 }
-export default {fetch(request,env){return serveResearchConsole(request,env)||handleResearchRequest(request,env)},async scheduled(event,env){if(event.cron===IDENTITY_BUDGET_CRON){await runScheduledBudgetAlerts(event,env);return}if(event.cron===IDENTITY_HEALTH_CRON){await runAuditedIdentityHealth(event,env);return}if(event.cron===IDENTITY_INTEGRITY_CRON){await runIdentityWithNotice(event,env,'integrity',{run:(e,v)=>runAuditedIdentityJob(e,v,'integrity',{run:runScheduledIdentityIntegrity}),notify:sendAuditedIdentityNotice});return}if(event.cron===IDENTITY_BACKUP_CRON){await runIdentityWithNotice(event,env,'backup',{run:(e,v)=>runAuditedIdentityJob(e,v,'backup',{run:runScheduledIdentityBackup}),notify:sendAuditedIdentityNotice});return}if(event.cron===INTEGRITY_CRON){await runScheduledIntegrityAudit(event,env,normalizePayload);return}await runBackupWithFailureNotice(event,env,normalizePayload,{run:runAuditedBackup})}};
+export default {fetch(request,env){return serveResearchConsole(request,env)||handleResearchRequest(request,env)},async scheduled(event,env){if(event.cron===IDENTITY_BUDGET_CRON){await runScheduledBudgetAlerts(event,env,env.RESEARCH_BUDGET_NOTICE_HISTORY_ENABLED==='1'?{send:sendAuditedBudgetNotice}:{});return}if(event.cron===IDENTITY_HEALTH_CRON){await runAuditedIdentityHealth(event,env);return}if(event.cron===IDENTITY_INTEGRITY_CRON){await runIdentityWithNotice(event,env,'integrity',{run:(e,v)=>runAuditedIdentityJob(e,v,'integrity',{run:runScheduledIdentityIntegrity}),notify:sendAuditedIdentityNotice});return}if(event.cron===IDENTITY_BACKUP_CRON){await runIdentityWithNotice(event,env,'backup',{run:(e,v)=>runAuditedIdentityJob(e,v,'backup',{run:runScheduledIdentityBackup}),notify:sendAuditedIdentityNotice});return}if(event.cron===INTEGRITY_CRON){await runScheduledIntegrityAudit(event,env,normalizePayload);return}await runBackupWithFailureNotice(event,env,normalizePayload,{run:runAuditedBackup})}};
 
