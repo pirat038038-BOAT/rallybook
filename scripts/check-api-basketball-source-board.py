@@ -457,6 +457,18 @@ class SourceBoard(unittest.TestCase):
    save(p,board)
    src=d/'basketball-api'/(day+'.json.gz');src.parent.mkdir(parents=True,exist_ok=True);src.write_bytes(b'corrupt')
    self.assertEqual(count(d,day,now),0)
+   empty=B['snapshot']([],board['matches'],day,now-dt.timedelta(hours=6))
+   save(src,empty);original=src.read_bytes()
+   self.assertEqual(count(d,day,now),1)
+   self.assertEqual(choose(d,DAY,now),day)
+   self.assertIsNone(choose(d,DAY,now,{day:now.isoformat()}))
+   self.assertIsNone(choose(d,DAY,now,blocked={day}))
+   self.assertEqual(src.read_bytes(),original)
+   for change in ({'checkedAt':(now-dt.timedelta(hours=5,minutes=59)).isoformat()},{'checkedAt':(now+dt.timedelta(hours=1)).isoformat()},{'sourceCount':1},{'sourceCount':False},{'provider':'Other'},{'sourceOnly':False},{'source':'https://example.test/'}):
+    save(src,{**empty,**change})
+    self.assertEqual(count(d,day,now),0,change)
+   save(src,empty)
+   self.assertEqual(count(d,day,now),1)
  def test_rolling_isolates_date_errors(self):
   R=runpy.run_path(str(ROOT/'scripts/backfill-basketball-retained-results.py'))
   now=STAMP+dt.timedelta(days=10)

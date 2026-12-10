@@ -119,11 +119,20 @@ def spare_history_date(dist,first,local_now,attempts=None,blocked=None):
     return calendar_choice(dist,first,local_now,attempts,eligible)
 
 def missing_snapshot_result_gap_count(dist,day,now):
-    """A missing source date may deserve a spare discovery request.
+    """A missing or old verified-empty source date may deserve spare discovery.
     Count independently identified completed Betapilive or native Scores24
     rows with period/half gaps. Not a confirmed API mapping or recovery candidate."""
     src,ss=P['read_input'](M['read'],dist/'basketball-api'/(day+'.json.gz'),day,'matches')
-    if ss!='missing':return 0
+    if ss!='missing':
+        # A genuine empty provider response is not proof that the date has
+        # no games. Revisit it only after six hours, with the same existing
+        # spare-slot scheduling and conflict guards. Never treat malformed
+        # or filtered nonempty responses as confirmed empty observations.
+        at=F['instant'](src.get('checkedAt')) if ss=='ok' else None
+        if not (ss=='ok' and src.get('provider')=='API-Basketball' and src.get('source')==G['SOURCE']
+                and src.get('sourceOnly') is True and src.get('matches')==[]
+                and type(src.get('sourceCount')) is int and src['sourceCount']==0
+                and at and (now-at).total_seconds()>=6*3600):return 0
     board,cs=P['read_input'](M['read'],dist/'sports-daily'/'basketball'/(day+'.json.gz'),day,'matches')
     if cs!='ok':return 0
     queue,qs=read_conflict_queue(dist,day)
