@@ -414,3 +414,22 @@ jobs:
               assert doc==before
               print('VOLLEYBALL_SET_RECOVERY_PRIORITY_PREVIEW '+json.dumps({'matches':len(doc['matches']),'queue':queue}))
           PY
+      - name: Preview reviewed CBV round on retained board
+        run: |
+          python3 - <<'PY'
+          import copy, datetime as dt, gzip, json, pathlib, runpy
+          root=pathlib.Path.cwd()
+          p=root/'dist/sports-daily/volleyball/2026-12-10.json.gz'
+          if p.exists():
+              doc=json.loads(gzip.decompress(p.read_bytes()))
+              before=copy.deepcopy(doc)
+              mod=runpy.run_path(str(root/'scripts/volleyball-all-column-recovery.py'))
+              now=dt.datetime.now(dt.timezone.utc)
+              recovered=mod['recover_brazil_dec10_round'](doc,now)
+              changed=[]
+              for old,new in zip(before['matches'],doc['matches']):
+                  assert {k:v for k,v in old.items() if k not in ('round','fieldEvidence')}=={k:v for k,v in new.items() if k not in ('round','fieldEvidence')}
+                  if old!=new:changed.append(new['id'])
+              assert mod['recover_brazil_dec10_round'](doc,now)=={}
+              print('VOLLEYBALL_CBV_DEC10_PREVIEW '+json.dumps({'matches':len(doc['matches']),'recovered':recovered,'changedRows':changed}))
+          PY
