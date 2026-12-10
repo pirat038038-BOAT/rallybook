@@ -495,6 +495,33 @@ assert Y['enrich_fixture_calendar']([dict(fixtures[0])],ambiguous,calendar_now)[
 assert Y['enrich_fixture_calendar']([dict(fixtures[1],country='Malaysia')],calendar_cache,calendar_now)['countryConflict']==1
 assert Y['enrich_fixture_calendar']([dict(fixtures[1],sourceConflicts=[{}])],calendar_cache,calendar_now)['matched']==0
 print('PASS: exact calendar title/date metadata, country consistency, currency uncertainty and stale evidence removal')
+# Missing cache is not a new negative observation. Preserve a still-fresh
+# attached proof only when relevant season entries are wholly unavailable.
+retained=dict(fixtures[0])
+assert Y['enrich_fixture_calendar']([retained],calendar_cache,calendar_now)['matched']==1
+prior_proof=retained['tournamentCalendar'].copy()
+empty_cache={'schema':1,'seasons':{}}
+audit=Y['enrich_fixture_calendar']([retained],empty_cache,calendar_now)
+assert audit['retainedFreshProof']==audit['matched']==1
+assert retained['tournamentCalendar']==prior_proof
+for patch in (dict(competition='Different Open'),dict(competition='2025 Guwahati Masters'),dict(country='Malaysia'),
+              dict(supplemental=True),dict(sourceConflicts=[{}]),dict(alsoReportedBy=[{'mappingConflict':True}])):
+ row=dict(retained,**patch)
+ assert Y['enrich_fixture_calendar']([row],empty_cache,calendar_now)['retainedFreshProof']==0
+ assert 'tournamentCalendar' not in row
+stale=dict(retained)
+assert Y['enrich_fixture_calendar']([stale],empty_cache,calendar_now+dt.timedelta(days=2))['matched']==0
+assert 'tournamentCalendar' not in stale
+future=dict(retained,tournamentCalendar=dict(prior_proof,checkedAt=(calendar_now+dt.timedelta(hours=1)).isoformat()))
+assert Y['enrich_fixture_calendar']([future],empty_cache,calendar_now)['matched']==0
+# A present season record, including an explicit empty season, must not
+# silently restore old metadata in place of the current cache.
+for cache in (ambiguous,{'schema':1,'seasons':{'2026':{'events':[]}}}):
+ row=dict(retained)
+ assert Y['enrich_fixture_calendar']([row],cache,calendar_now)['retainedFreshProof']==0
+ assert 'tournamentCalendar' not in row
+print('PASS: fresh retained calendar proof survives absent cache, but not stale, conflicting or present negative evidence')
+
 # Retained Scores24 Odisha labels explicitly say 2024 while the calendar
 # names the 2026 edition. A date match must not overwrite that contradiction.
 odisha=dict(event,name='2026 Odisha Masters',**{'from':'2026-12-08','to':'2026-12-13'})
