@@ -494,6 +494,25 @@ def badminton_prior_compatible(row,prior):
   a,b=row.get(key),prior.get(key)
   if (a not in (None,'') or b not in (None,'')) and a!=b:return False
  return True
+def badminton_recover_retained_final(prior,row,now):
+ # A later incomplete-status observation may carry missing metadata for
+ # the exact same event. Keep the completed result and its observation
+ # time; recover only metadata with its own original source proof.
+ if prior.get('status')!='completed' or row.get('status') not in ('scheduled','unconfirmed','live'):return None
+ if any(r.get('supplemental') or r.get('sourceConflicts') for r in (prior,row)):return None
+ if not badminton_prior_compatible(prior,row):return None
+ try:
+  before,after=[dt.datetime.fromisoformat(r['checkedAt'].replace('Z','+00:00')) for r in (prior,row)]
+  if any(t.utcoffset() is None for t in (before,after,now)) or not before<after<=now:return None
+ except (KeyError,ValueError,TypeError,AttributeError,OverflowError):return None
+ saved=copy.deepcopy(prior)
+ # The shared field recovery cannot supply game scores from a nonfinal
+ # source. Do not revive a previously rejected metadata proof.
+ badminton_field_fill(saved,row,now=now)
+ metadata=('country','countryBasis','round','gender','discipline','fieldEvidence')
+ if any(saved.get(k)!=prior.get(k) for k in set(saved)|set(prior) if k not in metadata):return None
+ return saved if saved!=prior else None
+
 def badminton_merge_proofs(*rows):
  # Reconcile archive and current observations, even without cross-provider dedup.
  proofs={}
@@ -1465,7 +1484,11 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
       continue
     if prior and row.get('provider')=='BWF import' and BWF_IMPORT['stamp'](prior['checkedAt'])>=BWF_IMPORT['stamp'](row['checkedAt']):continue
     if sport=='basketball' and prior and BASKETBALL_FILL['stale_same_source_observation'](prior,row):continue
-    if prior and prior['status']=='completed' and row['status'] in ('scheduled','unconfirmed','live'):continue
+    if prior and prior['status']=='completed' and row['status'] in ('scheduled','unconfirmed','live'):
+     if sport=='badminton':
+      recovered=badminton_recover_retained_final(prior,row,dt.datetime.now(TZ))
+      if recovered is not None:matches[row['id']]=recovered
+     continue
     if prior and all(prior.get(k)==row.get(k)for k in ['start','a','b','aId','bId']) and (sport!='badminton' or badminton_prior_compatible(row,prior)):
      for field in ['sourceContexts','priceQuotes','alsoReportedBy']:
       if sport=='badminton' and field=='alsoReportedBy':row[field]=badminton_archive_links(row,prior)

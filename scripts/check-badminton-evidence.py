@@ -553,6 +553,27 @@ for changed in (dict(base,competition='Other Open'),dict(base,gender='women'),di
 assert compatible(dict(base,sourceTournamentId='tr_one'),dict(base,sourceTournamentId='tr_one'))
 assert not compatible(dict(base,sourceTournamentId='tr_one'),dict(base,sourceTournamentId='tr_two'))
 print('PASS: same-source retained metadata, alias and quote identity guard')
+# Retain completed results even when a later exact source observation
+# reports an incomplete status; only missing metadata is recoverable.
+node=next(n for n in ast.parse((root/'scripts/refresh-sports-daily.py').read_text()).body if isinstance(n,ast.FunctionDef) and n.name=='badminton_recover_retained_final')
+exec(compile(ast.Module(body=[node],type_ignores=[]),'recover-retained-final','exec'),scope)
+recover_final=scope['badminton_recover_retained_final']
+finished=dict(base,status='completed',winner=1,score=['2','0'],periodScores=[['21','21'],['15','17']],
+              checkedAt='2026-12-01T05:00:00Z',round='',country='THA',gender='',discipline='singles')
+later=dict(base,status='scheduled',checkedAt='2026-12-01T06:00:00Z',round='Final',country='Other')
+clock=dt.datetime.fromisoformat('2026-12-01T07:00:00+00:00')
+original=copy.deepcopy(finished)
+recovered=recover_final(finished,later,clock)
+assert recovered['round']=='Final' and recovered['gender']=='men' and recovered['country']=='THA'
+assert recovered['fieldEvidence']['round']['checkedAt']==later['checkedAt']
+assert all(recovered[k]==finished[k] for k in ('status','winner','score','periodScores','checkedAt','aId','bId'))
+assert finished==original and recover_final(recovered,later,clock) is None
+for patch in (dict(aId='changed'),dict(competition='Other Open'),dict(checkedAt='2026-12-01T08:00:00Z'),
+              dict(checkedAt='2026-12-01T04:00:00Z'),dict(supplemental=True),dict(sourceConflicts=[{}]),
+              dict(discipline='doubles'),dict(status='cancelled')):
+ assert recover_final(finished,dict(later,**patch),clock) is None
+print('PASS: retained final metadata recovery, exact binding, observation order, original result preserved')
+
 
 # Upcoming source observation history is independent of archive write time.
 node=next(n for n in ast.parse((root/'scripts/refresh-sports-daily.py').read_text()).body if isinstance(n,ast.FunctionDef) and n.name=='badminton_board_observations')
