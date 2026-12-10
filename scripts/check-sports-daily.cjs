@@ -391,6 +391,26 @@ assert.equal(S.rowCells({...dcRow,doubleChanceQuote:{...dcRow.doubleChanceQuote,
  assert(!S.columns('volleyball').includes('Asian Handicap'));
  console.log('PASS football totals, signed spread, freshness boundary, future and completed guards');
 }
+{
+ const now=Date.parse('2026-12-10T05:00:00Z'),m={...dcRow,id:'fixture',provider:'Betapilive',aId:'1',bId:'2',start:'2026-12-10T08:00:00Z',status:'scheduled'};
+ const q={prices:{Odd:1.9,Even:2.05},provider:'MoviOdds',bookmaker:'<book>',stage:'prematch',period:'match',checkedAt:'2026-12-10T04:30:00Z',
+ identityVerified:true,source:'https://moviodds.com/odds?sport=soccer',observationBasis:'market_polled_at',sourceIdentityBasis:'unique_exact_league_team_kickoff',sourceMarketName:'goals odd/even',sourceReversed:false,sourceMatchId:'101',sourceMarketGroupId:'50',sourceSelectionIds:{Odd:'51',Even:'52'},dailyBinding:Object.fromEntries(['id','provider','aId','bId','start'].map(k=>[k,m[k]]))};
+ m.goalsParityQuote=q;
+ assert.equal(S.footballParityQuote(m,now),q);
+ assert(S.footballParityCell(m,'Odd',now).includes('1.90')&&S.footballParityCell(m,'Odd',now).includes('&lt;book&gt;'));
+ assert(S.footballParityCell(m,'Even',now).includes('2.05'));
+ assert(S.footballParityCell(m,'Odd',now+3600000).includes('ราคาเก่า'));
+ for(const patch of [{identityVerified:false},{dailyBinding:{}},{sourceMarketName:'odd/even'},{sourceSelectionIds:{Odd:'51',Even:'51'}},{prices:{Odd:1.9}},{checkedAt:'2026-12-10T06:00:00Z'},{period:'half-1'},{bookmaker:'unknown'}])assert.equal(S.footballParityCell({...m,goalsParityQuote:{...q,...patch}},'Odd',now),'—');
+ assert.equal(S.footballParityCell({...m,start:'2026-12-10T09:00:00Z'},'Even',now),'—');
+ assert.equal(S.footballParityCell({...m,status:'cancelled'},'Even',now),'—');
+ const cols=S.columns('football');assert.equal(cols.indexOf('ราคา Even'),cols.indexOf('ราคา Odd')+1);
+ for(const sport of ['basketball','badminton','volleyball'])assert(!S.columns(sport).includes('ราคา Odd'));
+ assert.equal(S.rowCells(m,'football').length,cols.length);
+ assert(S.dailyMissingColumns([m],'football',now).some(f=>f.name==='ราคา Odd'&&f.missing===0));
+ assert(S.dailyMissingColumns([{...m,goalsParityQuote:null}],'football',now).some(f=>f.name==='ราคา Even'&&f.missing===1));
+ assert(S.table([m],'football').includes('data-export-parity-price='));
+ console.log('PASS football verified parity columns, evidence, freshness, blank and export attributes');
+}
 assert(S.simulatedFootball({competition:'Esoccer Battle - 8 mins play'}));
 assert(!S.simulatedFootball({competition:'FIFA Intercontinental Cup'}));
 const fbCoverage=S.footballCoverageHtml({coverageDate:'2026-12-05',generatedAt:'08:00Z',footballMapping:{eligible:4,states:{matched:1,supplemental:2,unmatched:1},catalogued:5,excludedSimulated:1,sourceCheckedAt:'<time>'},coverage:{football:{matches:10,marketCoverage:{doubleChance:{recordedFullMatchCount:4,freshFullMatchCount:2}}}}});
