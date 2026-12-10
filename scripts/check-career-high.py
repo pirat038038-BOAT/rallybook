@@ -970,10 +970,10 @@ atp_p={'name':'ATP Online Test','birthDate':'1998-01-02','atpId':'A123'}
 atp_url='https://www.atptour.com/en/players/test/a123/overview'
 atp_html=b'<html><head><title>ATP Online Test | Overview | ATP Tour | Tennis</title></head><body><section><h3>Personal details</h3><ul><li>Age 28 (1998/01/02)</li><li>Height 6ft (180cm)</li><li>Weight 154 lbs (70kg)</li><li>Country United States</li><li>Birthplace City</li><li>Plays Right-Handed, Two-Handed Backhand</li></ul></section></body></html>'
 atp_today=dt.date(2026,12,10)
-parsed=E['parse_atp_overview'](atp_html,atp_p,atp_u,atp_url,atp_today,{'unitedstates':'US'})
+parsed=E['parse_atp_physical_overview'](atp_html,atp_p,atp_u,atp_url,atp_today,{'unitedstates':'US'})
 assert parsed['fields']=={'heightCm':180,'weightKg':70,'hand':'right','country':'US'}
 for body,url in ((atp_html.replace(b'1998/01/02',b'1999/01/02'),atp_url),(atp_html,atp_url.replace('a123','b123')),(atp_html.replace(b'ATP Online Test',b'Other Player'),atp_url),(atp_html.replace(b'Personal details',b'Latest news'),atp_url)):
- try:E['parse_atp_overview'](body,atp_p,atp_u,url,atp_today,{})
+ try:E['parse_atp_physical_overview'](body,atp_p,atp_u,url,atp_today,{})
  except ValueError:pass
  else:raise AssertionError('Unverified ATP data accepted')
 state={};epoch=1796868000
