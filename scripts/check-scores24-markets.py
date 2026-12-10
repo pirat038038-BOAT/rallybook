@@ -390,3 +390,24 @@ fixed={'disputed':[(qrow,qctx)],'valid':qtargets['valid']}
 assert quarantine(fixed,['disputed','valid'],P['target_conflicts'](fixed))[0]==['disputed','valid']
 assert quarantine({},[],set())[2]['blockedSlugs']==0
 print('PASS: locally ambiguous badminton targets excluded, audit preserved and automatic re-entry after identity correction')
+
+# Football strict triplet proof: no cross-book, phase, or event inference.
+football_ctx=dict(provider='Scores24',providerMatchId='101',source='https://scores24.live/en/soccer/m-test-football',teamIds=['11','22'],sourceTeamIds=['11','22'])
+football_row=dict(id='scores24-football-101',provider='Scores24',date='2026-11-17',status='scheduled',start='2026-11-17T15:00:00+07:00',aId='11',bId='22',source=football_ctx['source'],sourceContexts=[football_ctx])
+legs=[dict(name=k,value=v,bookmaker={'name':'Book A','id':1},stage='prematch',phase='source_display',period='match',unit='winner',observationBasis='market_polled_at') for k,v in [('w1',2.1),('x',3.2),('w2',3.0)]]
+football_raw=dict(id=101,sport_slug='soccer',slug='test-football',markets=legs)
+other=[dict(m,bookmaker={'name':'Other','id':2}) for m in legs[:2]]
+def triplet(payload=football_raw,row=football_row):
+ return resolve([payload],'football',['test-football'],{'test-football':[(row,football_ctx)]},'2026-11-17T12:00:00+07:00')[0][2]
+q=triplet(dict(football_raw,markets=legs+other))
+assert q['verifiedFootballTriplet'] and q['stage']=='prematch' and q['draw']==3.2
+assert q['rowBinding']['start']==football_row['start']
+assert [x['price'] for x in q['sides']]==[2.1,3.0]
+for patch in ({'stage':None},{'phase':'opening'},{'period':'half-1'},{'observationBasis':'last_price_change'},{'bookmaker':{'name':'Book A','id':3}},{'value':True}):
+ bad=[dict(legs[0],**patch),*legs[1:]]
+ assert P['football_named_triplet'](bad) is None,patch
+assert P['football_named_triplet'](legs+[dict(legs[0],value=3.5)]) is None
+assert P['football_named_triplet'](legs+[dict(m,bookmaker={'name':'Other','id':2}) for m in legs]) is None
+for patch in ({'aId':'wrong'},{'sourceContexts':[]},{'status':'live'},{'start':'2026-11-17T11:00:00+07:00'},{'sourceConflicts':True}):
+ assert triplet(row=dict(football_row,**patch)) is None
+print('PASS football explicit full 1X2 triplet: source stage, named bookmaker ID, exact native orientation and clock')
