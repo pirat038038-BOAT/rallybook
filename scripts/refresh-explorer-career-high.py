@@ -1118,7 +1118,7 @@ def atp_pending_urls(candidates,verified,filename,today):
         if not verified.get(url,{}).get(kind):pending.add(url)
     return pending
 
-def missing_profile_fields(candidates,supplements,identities,records,today):
+def missing_profile_fields(candidates,supplements,identities,records,today,validated_supplements=False):
     """Find gaps in existing local evidence; this score controls priority only."""
     def valid(k,v):
         if k=='birthDate':return isinstance(v,str) and v>='1900-01-01' and valid_date(v,today)
@@ -1137,7 +1137,9 @@ def missing_profile_fields(candidates,supplements,identities,records,today):
             if valid(k,p.get(k)):continue
             evidence=supplied.get(k,{})
             if isinstance(evidence,dict) and evidence.get('source') in ('verified TennisExplorer profile','retained profile catalog','retained URL-bound physical profile','verified WTA profile','retained WTA ranking feed','matched Wikidata CC0','retained doubles player index','reviewed ATP profile','verified ATP online profile') and valid(k,evidence.get('value')):continue
-            if any(valid(k,r.get(k) if k=='birthDate' else (r.get('physical') or {}).get(k)) for r in verified):continue
+            # When the caller has already reconciled every source, an absent supplement
+            # can mean a conflict. Do not bypass that decision with raw profile evidence.
+            if not validated_supplements and any(valid(k,r.get(k) if k=='birthDate' else (r.get('physical') or {}).get(k)) for r in verified):continue
             missing.append(k)
         result[url]=missing
     return result
@@ -1202,6 +1204,18 @@ def profile_gap_changes(before,after):
             row['newlyMissing']+=int(k in new and k not in old)
     for row in changes.values():row['netAvailable']=row['newlyAvailable']-row['newlyMissing']
     return {'comparedProfiles':len(common),'addedProfiles':len(after.keys()-before.keys()),'removedProfiles':len(before.keys()-after.keys()),'profilesImproved':improved,'profilesRegressed':regressed,'fields':changes,'scope':'operational biography gaps on the same player URLs before and after this TennisExplorer refresh; not new matches or lifetime coverage; changes can include local evidence'}
+
+def grouped_gap_changes(before,after,levels):
+    """Measure the same retained player URLs within explicit, overlapping event groups."""
+    groups={}
+    for group in (*LEVEL_GROUPS,*DETAIL_GROUPS):
+        if group=='noConfirmedLevel':
+            members={u for u in before.keys()|after.keys() if not levels.get(u)}
+        else:
+            members={u for u,labels in levels.items() if group in labels}
+        if not members:continue
+        groups[group]=profile_gap_changes({u:v for u,v in before.items() if u in members},{u:v for u,v in after.items() if u in members})
+    return groups
 
 def recovery_queue_report(jobs,gaps,verified,attempts):
     counts={'selected':len(jobs),'firstAttempts':0,'retryAttempts':0,'byTour':{},'missingFields':{k:0 for k in ('birthDate','country','heightCm','weightKg','hand','singlesRank','doublesRank')}}
@@ -1313,7 +1327,7 @@ def main():
     legacy,catalog=local_profile_sources()
     wta_physical,wta_stats=wta_physical_evidence(candidates,data.get('players',{}),ROOT/'data/wta-ranking-feeds',dt.datetime.now(dt.timezone.utc).date())
     prior_supplements,_=supplement_profile_fields(candidates,identities,records,legacy,catalog,dt.datetime.now(dt.timezone.utc).date(),wta_physical,wikidata_measurements(candidates,data.get('wikidataPhysical',{})),doubles_country_evidence(candidates,D/'doubles-data/index.json.gz',dt.datetime.now(dt.timezone.utc).date()),combined_atp_physical(candidates,data,dt.datetime.now(dt.timezone.utc).date())[0])
-    gaps=missing_profile_fields(candidates,prior_supplements,identities,records,dt.datetime.now(dt.timezone.utc).date())
+    gaps=missing_profile_fields(candidates,prior_supplements,identities,records,dt.datetime.now(dt.timezone.utc).date(),validated_supplements=True)
     queue_candidates=candidates
     queue_today=dt.datetime.now(dt.timezone.utc).date()
     queue_levels,queue_level_audit=observed_levels(candidates,D/'careers',queue_today)
@@ -1401,10 +1415,11 @@ def main():
     data['playerProfileCoverage']=profile_coverage(base_candidates,candidates,supplements,data['combinedCoverage']['byTour'],today,cohorts,levels if level_audit['indexAvailable'] and level_audit['shardsRead'] else None)
     data['playerProfileCoverage']['competitionLevelAudit']=level_audit
     data['playerProfileCoverage']['checkedAt']=dt.datetime.now(dt.timezone.utc).isoformat()
-    final_gaps=missing_profile_fields(candidates,supplements,identities,records,today)
+    final_gaps=missing_profile_fields(candidates,supplements,identities,records,today,validated_supplements=True)
     delta=profile_gap_changes(gaps,final_gaps)
     delta.update(checkedAt=data['playerProfileCoverage']['checkedAt'],sourcePaused=paused,rankLookupSuccesses=success,rankLookupFailures=failures)
     data['profileRefreshAudit']=delta
+    data['profileRefreshLevelAudit']={'checkedAt':delta['checkedAt'],'scope':'same player URLs grouped by explicit retained event level at the end of this refresh; groups overlap; not additive','byLevel':grouped_gap_changes(gaps,final_gaps,levels) if level_audit['indexAvailable'] and level_audit['shardsRead'] else {}}
     data['profileCoverageHistory']=profile_coverage_history(data.get('profileCoverageHistory',[]),data['playerProfileCoverage'])
     data['profileCoverageGroupHistory']=grouped_profile_history(data.get('profileCoverageGroupHistory',{}),data['playerProfileCoverage'])
     print('TENNIS_PROFILE_REFRESH_AUDIT '+json.dumps(delta,sort_keys=True),flush=True)
