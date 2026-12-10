@@ -45,11 +45,14 @@ def safe_read(p):
 
 def catalogue(dist):
     doc=safe_read(path(dist))
-    if doc.get('provider')!='API-Basketball' or not isinstance(doc.get('leagues'),list) or not doc['leagues']:return {}
+    if doc.get('provider')!='API-Basketball' or doc.get('source')!=SOURCE or doc.get('coverageIsEntitlement') is not False or not isinstance(doc.get('leagues'),list) or not doc['leagues']:return {}
+    seen=set()
     for r in doc['leagues']:
-        if not isinstance(r,dict) or not isinstance(r.get('leagueId'),str) or not isinstance(r.get('seasons'),list):return {}
+        if not isinstance(r,dict) or not isinstance(r.get('leagueId'),str) or not re.fullmatch(r'[1-9][0-9]*',r['leagueId']) or r['leagueId'] in seen or not text(r.get('name')) or not isinstance(r.get('seasons'),list):return {}
+        seen.add(r['leagueId']);years=set()
         for s in r['seasons']:
-            if not isinstance(s,dict) or not season(s.get('season')) or not isinstance(s.get('coverage'),dict):return {}
+            if not isinstance(s,dict) or not isinstance(s.get('season'),str) or not season(s['season']) or s['season'] in years or not isinstance(s.get('coverage'),dict):return {}
+            years.add(s['season'])
     return doc
 
 def due(dist,stamp):
@@ -59,9 +62,21 @@ def due(dist,stamp):
 def publish(dist,rows,stamp):
     doc=normalize(rows,stamp)
     old=catalogue(dist);previous=M['instant'](old.get('checkedAt'))
-    saved=bool(doc['leagues']) and (not previous or previous<=stamp)
+    # A truncated catalogue must not erase previously observed league or
+    # season scopes. Keep the original observation clock; retry only through
+    # the existing due/collector gates, never invent new flags.
+    def scopes(d):
+        return {(r['leagueId'],s['season']):s for r in d.get('leagues',[]) for s in r['seasons']}
+    prior=scopes(old);incoming=scopes(doc)
+    prior_ids={r['leagueId'] for r in old.get('leagues',[])}
+    incoming_ids={r['leagueId'] for r in doc['leagues']}
+    lost_flags=any(boolean(v) is not None and boolean(incoming[key]['coverage'].get(k)) is None
+                   for key,entry in prior.items() if key in incoming for k,v in entry['coverage'].items())
+    partial=bool(old and (not prior_ids<=incoming_ids or not prior.keys()<=incoming.keys() or lost_flags))
+    saved=bool(doc['leagues']) and not partial and (not previous or previous<=stamp)
     if saved:M['save'](path(dist),doc)
-    return {'received':len(rows),'leagues':len(doc['leagues']),'seasons':doc['seasonCount'],'saved':saved}
+    return {'received':len(rows),'leagues':len(doc['leagues']),'seasons':doc['seasonCount'],'saved':saved,'priorCatalogueRetained':partial,
+            'missingPriorLeagues':len(prior_ids-incoming_ids),'missingPriorSeasons':len(prior.keys()-incoming.keys())}
 def coverage(dist,league,year,stamp):
     doc=catalogue(dist)
     if not doc:return {}
