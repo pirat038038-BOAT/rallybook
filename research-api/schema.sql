@@ -107,3 +107,22 @@ BEGIN
  SELECT id FROM research_identity_job_runs WHERE kind=NEW.kind ORDER BY id DESC LIMIT 100
  );
 END;
+
+-- Notification attempt history. No webhook URL, secret, payload or response body.
+CREATE TABLE IF NOT EXISTS research_identity_notice_runs (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ event_type TEXT NOT NULL CHECK (event_type IN ('IDENTITY_BACKUP_FAILED','IDENTITY_INTEGRITY_FAILED','IDENTITY_INTEGRITY_REVIEW_REQUIRED')),
+ scheduled_at TEXT NOT NULL,
+ attempted_at TEXT NOT NULL,
+ finished_at TEXT NOT NULL,
+ status TEXT NOT NULL CHECK (status IN ('ACCEPTED','FAILED')),
+ error_code TEXT CHECK (error_code IS NULL OR error_code IN ('ALERT_CONFIG_INVALID','ALERT_DELIVERY_FAILED','INVALID_NOTICE')),
+ CHECK ((status='ACCEPTED' AND error_code IS NULL) OR (status='FAILED' AND error_code IS NOT NULL))
+);
+CREATE TRIGGER IF NOT EXISTS research_identity_notice_runs_retention
+AFTER INSERT ON research_identity_notice_runs
+BEGIN
+ DELETE FROM research_identity_notice_runs WHERE id NOT IN (
+ SELECT id FROM research_identity_notice_runs ORDER BY id DESC LIMIT 100
+ );
+END;
