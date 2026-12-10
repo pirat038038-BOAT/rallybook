@@ -29,6 +29,9 @@ def evidence(value):
     out['outcomes']=counts(value['outcomes'],REASONS)
     out['candidateCategories']=counts(value['candidateCategories'],CATS)
     if sum(out['outcomes'].values())!=out['unknownCategoryRows'] or sum(out['candidateCategories'].values())!=out['candidateRows'] or out['outcomes'].get('tournament_category_review_candidate',0)!=out['candidateRows']:raise ValueError('denominator_mismatch')
+    if 'partialCategoryGaps' in value:
+        out['partialCategoryGaps']=counts(value['partialCategoryGaps'],{'missing_gender','missing_discipline','other_incomplete'})
+        if sum(out['partialCategoryGaps'].values())!=out['outcomes'].get('category_incomplete',0):raise ValueError('partial_gap_count_mismatch')
     return dict(out,status='refresh_tournament_evidence_review',scope='accepted_provider_rows_only',
         automaticCategoryAssignment=False,actualCategoriesWritten=0,requestsAttempted=0,rawPayloadPersisted=False)
 
@@ -97,6 +100,10 @@ def self_test():
     assert update(z,[r],today,later)[day]['reviewStatus']=='older_observation_ignored'
     assert update(z,[],today+dt.timedelta(days=8),later)=={}
     assert 'nativeTournamentShapeOccurrences' not in json.dumps(z)
+    with_gaps=dict(newer,tournamentCategoryEvidence=dict(r['tournamentCategoryEvidence'],partialCategoryGaps={'missing_gender':7}))
+    assert update({},[with_gaps],today,later)[day]['lastObservation']['evidence']['partialCategoryGaps']=={'missing_gender':7}
+    invalid=dict(newer,tournamentCategoryEvidence=dict(r['tournamentCategoryEvidence'],partialCategoryGaps={'missing_gender':8}))
+    assert 'lastObservation' not in update({},[invalid],today,later)[day]
     print('PASS: retain real aggregate evidence across deferral, stale/invalid observations and bounded date scope')
 
 if __name__=='__main__':self_test()
