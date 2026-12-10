@@ -40,6 +40,38 @@ FOOTBALL_QUOTE_SOURCES = {
 }
 
 
+NATIVE_FOOTBALL_PROVIDERS={'ESPN','Scores24'}
+
+def native_football_leg(row,q,now):
+    """Only fresh original native quote legs with exact persisted kickoff binding."""
+    p=q.get('provider');sid=q.get('sourceMatchId')
+    if p not in NATIVE_FOOTBALL_PROVIDERS or row.get('provider')!=p or q.get('identityVerified') is not True:return False
+    import re
+    if not isinstance(sid,str) or not re.fullmatch(r'[1-9][0-9]*',sid) or row.get('id')!=('espn' if p=='ESPN' else 'scores24')+'-football-'+sid:return False
+    binding=q.get('dailyBinding')
+    keys={'id','provider','aId','bId','start'}
+    if not isinstance(binding,dict) or set(binding)!=keys or any(not isinstance(row.get(k),str) or not row[k].strip() or binding[k]!=row[k] for k in keys):return False
+    ids=[row['aId'],row['bId']]
+    if ids[0]==ids[1] or not all(re.fullmatch(r'[1-9][0-9]*',x) for x in ids):return False
+    source=q.get('source')
+    if source!=row.get('source') or not isinstance(source,str):return False
+    if p=='ESPN':
+        if not re.fullmatch(r'https://www\.espn\.com/[^\s#]*(?:gameId/|gameId=)'+sid+r'(?:[/&?][^\s#]*)?',source) or q.get('phase')!='current':return False
+    else:
+        if not re.fullmatch(r'https://scores24\.live/en/soccer/m-[a-zA-Z0-9-]+',source) or q.get('phase')!='source_display':return False
+        original=q.get('sourceTeamIds')
+        if q.get('teamIds')!=ids or original not in (ids,ids[::-1]):return False
+        contexts=[c for c in row.get('sourceContexts',[]) or [] if isinstance(c,dict) and c.get('provider')==p and str(c.get('providerMatchId'))==sid]
+        if len(contexts)!=1 or any(contexts[0].get(k)!=q.get(k) for k in ('teamIds','sourceTeamIds','source')):return False
+    t=R['instant'](q.get('checkedAt'));kick=R['instant'](row.get('start'))
+    book=R['named_book'](q)
+    return bool(book and book not in ('none','null','undefined','tbd','—','ไม่ระบุ','ไม่มีข้อมูล') and t and kick and t<kick and dt.timedelta(0)<=now-t<=dt.timedelta(hours=1)
+        and row.get('status')=='scheduled' and kick>now and not row.get('sourceConflicts') and not row.get('supplemental') and row.get('kickoffConfirmed') is not False
+        and (q.get('a'),q.get('b'))==(row.get('a'),row.get('b')) and q.get('market')=='1x2' and q.get('period')=='match' and q.get('unit')=='winner'
+        and q.get('line') in (None,'') and q.get('selection') in ('A','X','B') and valid_price(q.get('price'))
+        and q.get('stage')=='prematch' and q.get('observationBasis')=='market_polled_at' and R['quote_stage'](q)=='prematch'
+        and not R['historical'](q) and not R['conflicting_phase'](q) and not q.get('conflict') and not q.get('sourceConflicts'))
+
 def football_market_quotes(rows, records, now, audit=None):
     """Project one complete observed line per market. The archive retains every line."""
     counts = collections.Counter(row.get('id') for row in rows)
@@ -201,7 +233,7 @@ def bridge(doc,archive,sport,day,now):
     result['retainedPrematchFilled']=0
     if sport=='basketball':result.update(retainedPartialPairsCompleted=0,ambiguousObservationGroups=0)
     for q in archive['records']:
-        if not isinstance(q,dict) or q.get('matchId') not in eligible or not isinstance(q.get('provider'),str) or q.get('provider') not in PROVIDERS.get(sport,set()):continue
+        if not isinstance(q,dict) or q.get('matchId') not in eligible or not isinstance(q.get('provider'),str) or q.get('provider') not in (PROVIDERS.get(sport,set()) | (NATIVE_FOOTBALL_PROVIDERS if sport=='football' else set())):continue
         row=eligible[q['matchId']]
         # Archive producers already bind fixture IDs and side orientation.
         # Also require exact ordered published names: no fuzzy or reverse join here.
@@ -216,7 +248,9 @@ def bridge(doc,archive,sport,day,now):
             if not kick or t>=kick or row.get('kickoffConfirmed') is False or row.get('discipline')=='ebasketball' or R['conflicting_phase'](q) or q.get('phase') not in ('source_display','prematch','pre_match','current') or q.get('stage') not in (None,'','prematch','pre_match') or not R['valid_id'](q.get('sourceMatchId')):continue
             if q['provider']=='MoviOdds' and (q.get('observationBasis')!='market_polled_at' or source!='https://moviodds.com/odds?sport=basketball'):continue
             if age>3600 and R['quote_stage'](q)!='prematch':continue
-        if sport=='football':
+        if sport=='football' and q['provider'] in NATIVE_FOOTBALL_PROVIDERS:
+            if not native_football_leg(row,q,now):continue
+        elif sport=='football':
             # Full-time archive records from the approved adapters have
             # explicit period and basis; legacy 1X2 may omit stage.
             if (source,q.get('observationBasis'))!=FOOTBALL_QUOTE_SOURCES[q['provider']] or not R['valid_id'](q.get('sourceMatchId')) or q.get('phase')!='source_display' or R['conflicting_phase'](q) or q.get('stage') not in (None,'','prematch') or row.get('kickoffConfirmed') is False or row.get('supplemental'):
@@ -258,6 +292,13 @@ def bridge(doc,archive,sport,day,now):
         if source_id is not None:info['sourceMatchId']=source_id
         if sport=='basketball':info.update(period='match',stage='prematch',identityVerified=True)
         if sport=='football':info.update(draw=one['X']['price'],drawBookmaker=one['X']['bookmaker'],stage='prematch',period='match',identityVerified=True)
+        if sport=='football' and provider in NATIVE_FOOTBALL_PROVIDERS:
+            # All three legs must carry identical source orientation and binding.
+            if any(q.get(k)!=one['A'].get(k) for qs in legs.values() for q in qs for k in ('dailyBinding','teamIds','sourceTeamIds')):continue
+            info['rowBinding']=dict(one['A']['dailyBinding'])
+            for k in ('teamIds','sourceTeamIds'):
+                if k in one['A']:info[k]=list(one['A'][k])
+
         if sport=='basketball' and (now-t).total_seconds()>3600 and not compatible_retained_basketball_pair(eligible[mid],info):continue
         best[mid]=((t,provider,book,source),info)
     result['candidateMatches']=len(best)

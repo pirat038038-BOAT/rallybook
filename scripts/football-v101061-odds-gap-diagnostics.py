@@ -31,6 +31,12 @@ def diagnose(board,archive,day,now):
         if not isinstance(p,str) or not p.strip():exclusions['unknown_provider']+=1;continue
         observed[mid].add(p)
         t=R['instant'](q.get('checkedAt'));book=R['named_book'](q)
+        if p in B['NATIVE_FOOTBALL_PROVIDERS']:
+            if not B['native_football_leg'](r,q,now):
+                exclusions['native_binding_or_freshness']+=1;continue
+            key=(p,book,t,q.get('phase'),q.get('stage'),str(q['sourceMatchId']))
+            groups[mid].setdefault(key,{}).setdefault(q['selection'],set()).add(q['price'])
+            continue
         if p not in B['FOOTBALL_QUOTE_SOURCES']:
             exclusions['provider_not_in_bridge']+=1;continue
         if (q.get('a'),q.get('b'))!=(r['a'],r['b']) or q.get('identityVerified') is False or not R['valid_id'](q.get('sourceMatchId')) or p=='API-Football' and not str(q.get('sourceMatchId')).isdecimal():
