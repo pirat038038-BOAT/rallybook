@@ -769,7 +769,7 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
 // Simulate native HTML without the new resolver and a stalled career-high download.
 (async()=>{
  const calls=[],corePaths=['daily/upcoming-registry.json','daily/index.json','daily/upcoming.json','daily/tournaments.json','daily/edition-surfaces.json'];
- const mockFetch=async path=>{calls.push(path);if(path==='career-high.json')return new Promise(()=>{});if(!corePaths.includes(path))throw Error('Unexpected profile download '+path);return {ok:true,json:async()=>({dates:{},events:[]})}};
+ const mockFetch=async path=>{calls.push(path);if(path==='career-high.json'||path==='career-high.json.gz')return new Promise(()=>{});if(!corePaths.includes(path))throw Error('Unexpected profile download '+path);return {ok:true,json:async()=>({dates:{},events:[]})}};
  const legacyDoc={hidden:false,getElementById:id=>id==='section-select'?{value:'history'}:null};
  const legacy={...context,window:{addEventListener(){}},document:legacyDoc,fetch:mockFetch};
  vm.createContext(legacy);vm.runInContext(source,legacy);
@@ -780,11 +780,12 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  const stalled={...context,window:{addEventListener(){},RallybookCareerHigh:context.window.RallybookCareerHigh},document:legacyDoc,fetch:mockFetch};
  vm.createContext(stalled);vm.runInContext(source,stalled);
  assert.equal(await stalled.window.dailyTest.ensure(),true);
- assert(calls.includes('career-high.json'));
+ assert(calls.includes('career-high.json.gz'));
  assert(!calls.some(p=>p.startsWith('singles-data/')||p.startsWith('doubles-data/')));
  // Successful saved profile data must survive a later failed refresh.
  let failures=false;
  const retry={...context,window:{addEventListener(){},RallybookCareerHigh:context.window.RallybookCareerHigh},document:legacyDoc,fetch:async path=>{
+  if(path==='career-high.json.gz')throw Error('compressed route not yet published');
   if(path==='career-high.json'){if(failures)throw Error('offline');return {ok:true,json:async()=>highData}}
   return {ok:true,json:async()=>({dates:{},events:[]})};
  }};

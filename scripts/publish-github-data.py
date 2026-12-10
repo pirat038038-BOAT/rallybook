@@ -187,6 +187,19 @@ def resolve_multipart_approval(mode, baseline, remote, files, *, verify, verify_
   return False,'reader_not_ready'
  return True,'verified_auto'
 
+PROFILE_GZIP='career-high.json.gz'
+def pack_profile_index(files, staging):
+ """Lossless transport of the same saved profile bytes; legacy JSON stays intact."""
+ source=files.get('career-high.json')
+ if not source:return files
+ raw=source[2].read_bytes()
+ if hashlib.sha256(raw).hexdigest()!=source[0] or len(raw)!=source[1]:raise RuntimeError('Career-high source changed during packing')
+ packed=gzip.compress(raw,compresslevel=9,mtime=0)
+ if len(packed)>6*1024*1024:raise RuntimeError('Compressed profile exceeds safe batch size')
+ path=staging/PROFILE_GZIP
+ path.write_bytes(packed)
+ return {**files,PROFILE_GZIP:(hashlib.sha256(packed).hexdigest(),len(packed),path)}
+
 def retain_oversized_profile(files, remote, *, verify):
  """Allow sports publication to proceed while retaining verified old profile bytes.
  Only the optional tennis profile index qualifies; never defer daily fixtures,
@@ -318,7 +331,7 @@ def publish(staging):
  confirmed=any(p.get('sourceDate')==today and not p.get('error') and p.get('matches',0)>0 for p in report.get('sourcePages',[]))
  if not confirmed or not report.get('freshMatches'):raise SystemExit('No verified current-day source evidence; published snapshot retained')
  proof={'verifiedThrough':index.get('verifiedThrough',index.get('asOf')),'sourceUpdatedAt':index.get('lastSuccessAt',index.get('updatedAt')),'freshMatches':report['freshMatches'],'sourceFailures':len(report.get('sourceFailures',[]))}
- baseline,files=inventory();remote=request('/api/updates/manifest')
+ baseline,files=inventory();files=pack_profile_index(files,staging);remote=request('/api/updates/manifest')
  sports=('football','basketball','volleyball','badminton')
  mandatory={'daily/index.json','daily/update-health.json',f'daily/dates/{today}.json.gz','sports-daily/index.json'}
  mandatory.update(f'sports-daily/{sport}/{today}.json.gz' for sport in sports)
@@ -336,6 +349,7 @@ def publish(staging):
  mandatory.update(p for p in [f'markets/dates/{today}.json.gz',*[f'odds-history/{sport}/{today}.json.gz' for sport in ('tennis',*sports)]] if p in files)
 
  mandatory.add('sports-daily.js')
+ mandatory.update(p for p in ('daily.js','career-high-resolver.js',PROFILE_GZIP) if p in files)
  mandatory.update(p for p in BASKETBALL_DASHBOARD_ASSETS if p in files)
  if 'sportapi-ai-football-board.json' in files:mandatory.add('sportapi-ai-football-board.json')
  if not mandatory<=files.keys():raise RuntimeError('Missing mandatory public sports assets: '+str(sorted(mandatory-files.keys())))
@@ -381,6 +395,12 @@ def publish(staging):
  status=request('/api/updates/status')
  if status.get('revision')!=active['revision']:raise RuntimeError('Readback did not return the activated snapshot')
  summary={'site':ORIGIN,'revision':active['revision'],'commit':commit,'changedFiles':len(changed),'readbackFiles':len(paths),'verifiedThrough':proof['verifiedThrough'],'sourceUpdatedAt':proof['sourceUpdatedAt'],'activatedAt':active['activatedAt'],'workRequired':bool(pending_html),'dataPublicationVerified':not (pending_history or pending_profiles),'pendingProfileAssets':pending_profiles,'profilePublicationVerified':not pending_profiles,'currentDayPublicationVerified':True,'pendingHistoricalAssets':pending_history,'pendingNativeHtml':pending_html}
+ if PROFILE_GZIP in files:
+  source=files['career-high.json']
+  compressed=files[PROFILE_GZIP]
+  summary['profileCompressedReadback']={'path':PROFILE_GZIP,'sourceSha256':source[0],'sourceBytes':source[1],'compressedSha256':compressed[0],'compressedBytes':compressed[1],'readbackVerified':hashes.get(PROFILE_GZIP)==compressed[0]}
+  summary['profilePublicationVerified']=summary['profileCompressedReadback']['readbackVerified']
+ summary['tennisDailyReaderReadback']={p:hashes.get(p)==files[p][0] for p in ('daily.js','career-high-resolver.js') if p in files}
  summary['multipartArchives']=plan['multipartArchives']
  summary['multipartRolloutStatus']=rollout
  # These hashes were read through the existing Site, not merely from GitHub.

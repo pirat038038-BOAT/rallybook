@@ -167,3 +167,21 @@ partial=dict(inventory);del partial[assets[0]]
 proof=dashboard(partial,verified)
 assert not proof['allDashboardAssetsVerified'] and proof['missingAssets']==[assets[0]]
 print('PASS basketball dashboard checksum evidence: all present assets verified, missing assets explicit, no browser claim')
+
+# The compressed profile transport is byte-for-byte reversible and independently verified.
+import gzip
+with tempfile.TemporaryDirectory() as tmp:
+ folder=pathlib.Path(tmp);source=folder/'career-high.json'
+ raw=json.dumps({'players':{'women:1':{'name':'Test Player','records':{'singles':{'rank':12}}}},'padding':'x'*(limit+1)}).encode()
+ source.write_bytes(raw);sha=hashlib.sha256(raw).hexdigest()
+ original={profile:(sha,len(raw),source),daily:('c'*64,100,None)}
+ pack=module['pack_profile_index']
+ packed=pack(original,folder);name=module['PROFILE_GZIP']
+ assert profile in packed and name not in original
+ h,n,path=packed[name];assert n<limit and hashlib.sha256(path.read_bytes()).hexdigest()==h
+ assert gzip.decompress(path.read_bytes())==raw
+ assert pack(original,folder)[name][0]==h
+ result=select({},remote_manifest,packed,folder,today=today,approved=False,verify=verified)
+ assert {x[0] for x in result['changed']}=={daily,name}
+ assert hashes(packed,{daily,name},result)[name]==h
+print('PASS lossless profile gzip publication alongside verified retained legacy bytes')

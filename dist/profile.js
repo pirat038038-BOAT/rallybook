@@ -21,7 +21,10 @@ function ensureCareerHighResolver(){
   let highData;
   function careerHigh(player,tour,kind,field){
     const cell=document.createElement('span');cell.textContent='กำลังตรวจอันดับสูงสุด…';
-    if(!highData)highData=fetch('career-high.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error(r.status);return r.json()}).catch(e=>{highData=null;throw e});
+    if(!highData)highData=ensureCareerHighResolver().then(resolver=>{
+      const read=path=>window.RallybookHubCore?.get?window.RallybookHubCore.get(path):fetch(path,{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error(r.status);return r.json()});
+      return resolver?.readProfileData?resolver.readProfileData(read):read('career-high.json');
+    }).catch(e=>{highData=null;throw e});
     Promise.all([highData,ensureCareerHighResolver()]).then(([data,resolver])=>{
       const roster=tour==='women'?players:malePlayers;
       const current=roster.find(p=>p.id===player.id)||player;

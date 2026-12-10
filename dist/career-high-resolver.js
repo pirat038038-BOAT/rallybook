@@ -76,5 +76,17 @@ function loadSaved(key,fetcher,valid,now=Date.now()){
  const request=Promise.resolve().then(fetcher).then(data=>{if(!valid(data))throw Error('Invalid profile dataset');snapshots.set(key,data);return data}).catch(()=>old||null).finally(()=>pending.delete(key));
  pending.set(key,request);return request;
 }
-window.RallybookCareerHigh={resolve,buildCareerHighWtaIndex,url:careerHighURL,buildProfileRanks,profileRank,loadSaved};
+function validProfileData(d){return !!(d&&typeof d==='object'&&['players','atpPlayers','explorerPlayers','archiveBestPlayers'].some(k=>d[k]&&typeof d[k]==='object'&&Object.keys(d[k]).length))}
+let compressedSeen=false;
+async function readProfileData(read){
+ try{
+  const data=await read('career-high.json.gz');
+  if(!validProfileData(data))throw Error('Invalid compressed profile');
+  compressedSeen=true;return data;
+ }catch(e){if(compressedSeen)throw e}
+ const legacy=await read('career-high.json');
+ if(!validProfileData(legacy))throw Error('Invalid legacy profile');
+ return legacy;
+}
+window.RallybookCareerHigh={resolve,buildCareerHighWtaIndex,url:careerHighURL,buildProfileRanks,profileRank,loadSaved,readProfileData};
 })();
