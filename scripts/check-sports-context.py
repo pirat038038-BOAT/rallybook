@@ -559,6 +559,33 @@ assert season['previousSplit']['away']['matches']==1
 assert season['current']['periods']['Q1']['observedMatches']==1
 print('PASS basketball canonical evidence and same-league season splits')
 
+# Readiness counts valid fixture bindings separately from actual sample coverage.
+readiness=runpy.run_path(str(ROOT/'scripts/audit-basketball-canonical-coverage.py'))['historical_analysis_readiness']
+day='2026-12-11'
+fixture={'id':'fixture-1','date':day,'start':day+'T12:00:00+07:00','aId':'1','bId':'2'}
+five={'matches':5,'completeWindow':True,'periods':{q:{'observedMatches':5} for q in ('Q1','Q2','Q3','Q4')}}
+season_sample={'basis':'native_espn_same_league_observed_archive','feed':'basketball/nba',
+               'currentYear':2027,'previousYear':2026,'current':{'matches':5},'previous':{'matches':5}}
+side={'overall':{'5':five},'seasonComparison':season_sample}
+entry={'ids':['1','2'],'keys':['A','B'],'start':fixture['start'],
+       'basketballHistoryWindows':{'basis':'retained_completed_matches_before_fixture_bangkok_date','teams':[side,side]}}
+board={'date':day,'matches':[fixture]}
+forms={'matches':{'fixture-1':entry}}
+counts=readiness(board,forms,day)
+assert counts['historyFixturePct']==100 and counts['bothTeamsFiveMatches']==1
+assert counts['bothTeamsQuarterCoverage']==1 and counts['bothTeamsSeasonComparison']==1
+assert readiness(board,None,day) is None
+assert readiness(board,{'matches':{}},day)['historyFixtures']==0
+assert readiness({'date':day,'matches':[fixture,fixture]},forms,day)['boundFixtures']==0
+assert readiness(board,{'matches':{'fixture-1':{**entry,'ids':['2','1']}}},day)['boundFixtures']==0
+assert readiness(board,{'matches':{'fixture-1':{**entry,'start':'wrong'}}},day)['boundFixtures']==0
+partial=copy.deepcopy(forms)
+partial['matches']['fixture-1']['basketballHistoryWindows']['teams'][0]['overall']['5']['periods']['Q4']['observedMatches']=4
+assert readiness(board,partial,day)['bothTeamsQuarterCoverage']==0
+assert readiness({'date':day,'matches':[]},forms,day)['historyFixturePct'] is None
+print('PASS basketball historical analysis readiness denominators')
+
+
 
 
 
