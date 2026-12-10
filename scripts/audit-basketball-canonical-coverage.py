@@ -151,6 +151,42 @@ def recovery_plan(rows):
                      'saved':False})
     return sorted(plan,key=lambda r:(-r['additionalCompleteRowsTo95'],r['date']))
 
+def historical_analysis_readiness(board,forms,day):
+    """Count exact fixture bindings and observed history, not world coverage."""
+    if not isinstance(board,dict) or board.get('date')!=day or not isinstance(board.get('matches'),list):
+        return None
+    if not isinstance(forms,dict) or not isinstance(forms.get('matches'),dict) or forms.get('date',day)!=day or forms.get('sport','basketball')!='basketball':
+        return None
+    counts={'fixtureRows':len(board['matches']),'boundFixtures':0,'historyFixtures':0,
+            'bothTeamsFiveMatches':0,'bothTeamsQuarterCoverage':0,'bothTeamsSeasonComparison':0}
+    ids={}
+    for r in board['matches']:
+        if isinstance(r,dict) and isinstance(r.get('id'),str):ids[r['id']]=ids.get(r['id'],0)+1
+    def known(v):
+        return type(v) in (str,int) and str(v).strip() not in ('','0','-1','-2','None')
+    for r in board['matches']:
+        if not isinstance(r,dict) or not isinstance(r.get('id'),str) or ids.get(r['id'])!=1 or r.get('date')!=day or r.get('sourceConflicts') or r.get('kickoffConfirmed') is False:continue
+        b=forms['matches'].get(r['id'])
+        if not isinstance(b,dict) or not isinstance(r.get('start'),str) or b.get('start')!=r['start']:continue
+        pair=[r.get('aId'),r.get('bId')];keys=b.get('keys')
+        if not all(known(v) for v in pair) or str(pair[0])==str(pair[1]) or b.get('ids')!=pair:continue
+        if not isinstance(keys,list) or len(keys)!=2 or not all(isinstance(k,str) and k.strip() for k in keys) or keys[0]==keys[1]:continue
+        counts['boundFixtures']+=1
+        h=b.get('basketballHistoryWindows')
+        teams=h.get('teams') if isinstance(h,dict) and h.get('basis')=='retained_completed_matches_before_fixture_bangkok_date' else None
+        if not isinstance(teams,list) or len(teams)!=2 or not all(isinstance(t,dict) for t in teams):continue
+        counts['historyFixtures']+=1
+        windows=[t.get('overall',{}).get('5') if isinstance(t.get('overall'),dict) else None for t in teams]
+        if all(isinstance(w,dict) and type(w.get('matches')) is int and w['matches']==5 and w.get('completeWindow') is True for w in windows):
+            counts['bothTeamsFiveMatches']+=1
+            if all(isinstance(w.get('periods'),dict) and all(isinstance(w['periods'].get(q),dict) and type(w['periods'][q].get('observedMatches')) is int and w['periods'][q]['observedMatches']==5 for q in ('Q1','Q2','Q3','Q4')) for w in windows):
+                counts['bothTeamsQuarterCoverage']+=1
+        seasons=[t.get('seasonComparison') for t in teams]
+        if all(isinstance(p,dict) and p.get('basis')=='native_espn_same_league_observed_archive' and isinstance(p.get('feed'),str) and p['feed'].startswith('basketball/') and type(p.get('currentYear')) is int and p.get('previousYear')==p['currentYear']-1 and all(isinstance(p.get(k),dict) and type(p[k].get('matches')) is int and p[k]['matches']>=5 for k in ('current','previous')) for p in seasons):
+            if (seasons[0]['feed'],seasons[0]['currentYear'])==(seasons[1]['feed'],seasons[1]['currentYear']):counts['bothTeamsSeasonComparison']+=1
+    counts['historyFixturePct']=round(100*counts['historyFixtures']/counts['fixtureRows'],2) if counts['fixtureRows'] else None
+    return counts
+
 def audit(dist,stamp,days=None):
     today=stamp.astimezone(TZ).date()
     if days is None:
@@ -164,7 +200,10 @@ def audit(dist,stamp,days=None):
             raise ValueError('invalid_date')
         board,status=P['read_input'](M['read'],dist/'sports-daily'/'basketball'/(day+'.json.gz'),day,'matches')
         c=B['result_completeness'](board['matches'],day) if status=='ok' else {}
-        rows.append({'date':day,'boardStatus':status,'completedRows':c.get('completedRows'),
+        forms,form_status=H['load'](dist/'sports-detail'/'basketball'/'form'/(day+'.json.gz'))
+        readiness=historical_analysis_readiness(board,forms,day) if status=='ok' and form_status=='ok' else None
+        rows.append({'date':day,'boardStatus':status,'historicalAnalysisStatus':form_status if readiness is None and form_status!='ok' else 'measured' if readiness is not None else 'unavailable',
+                     'historicalAnalysisReadiness':readiness,'completedRows':c.get('completedRows'),
                      'completeRows':c.get('completeRows'),'completePct':c.get('completePct'),
                      'gapCounts':H['gap_counts'](c),'providerGroups':c.get('providerGroups'),'retainedPreview':H['retained_preview'](dist,day,stamp,c,runner)})
     measured=[r for r in rows if r['boardStatus']=='ok' and type(r['completedRows']) is int and type(r['completeRows']) is int]
