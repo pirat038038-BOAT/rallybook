@@ -219,4 +219,10 @@ jobs:
                   if old.get('gender')!=new.get('gender') or old.get('round')!=new.get('round'):changed.append(new['id'])
               assert mod['recover_cev_dec10_cup'](after,now)=={}
               print('VOLLEYBALL_CEV_CUP_DEC10_PREVIEW '+json.dumps({'matches':len(before['matches']),'recovered':counts,'changedRows':changed}))
+              # If a retained candidate is still eligible and missing both
+              # fields, it must actually recover them, not silently pass.
+              bindings=mod['CEV_DEC10_CUP_BINDINGS']
+              expected=[r for r in before['matches'] if r['id'].removeprefix('betapilive-volleyball-') in bindings and not r.get('gender') and not r.get('round') and r.get('status') in ('scheduled','live','completed') and not r.get('sourceConflicts')]
+              assert all(r['id'] in changed for r in expected),{'expected':[r['id'] for r in expected],'changed':changed}
+
           PY
