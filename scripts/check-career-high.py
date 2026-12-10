@@ -1205,3 +1205,17 @@ assert v122_report['total']['fields']['heightCm']['missing']==1 and v122_report[
 v122_original={v122_url:({**v122_player,'heightCm':179},'men')}
 assert 'heightCm' not in E['missing_profile_fields'](v122_original,v122_supp,v122_identity,{},today,validated_supplements=True)[v122_url]
 print('TENNIS_PROFILE_COVERAGE_CONFLICT_CONSISTENCY_REGRESSION passed',flush=True)
+
+# V123: field recovery is measured independently for overlapping event groups.
+v123_before={'a':['heightCm','country'],'b':['weightKg'],'c':['hand'],'d':['birthDate']}
+v123_after={'a':['country'],'b':['weightKg','heightCm'],'c':[],'e':['hand']}
+v123_levels={'a':{'itfWomen','detail_itf_w25','utr'},'b':{'itfMen'},'c':{'utr'},'e':{'itfWomen'}}
+v123=E['grouped_gap_changes'](v123_before,v123_after,v123_levels)
+assert v123['itfWomen']['comparedProfiles']==1 and v123['itfWomen']['addedProfiles']==1
+assert v123['itfWomen']['fields']['heightCm']['newlyAvailable']==1
+assert v123['detail_itf_w25']['fields']['heightCm']['newlyAvailable']==1
+assert v123['itfMen']['fields']['heightCm']['newlyMissing']==1
+assert v123['utr']['comparedProfiles']==2 and v123['utr']['profilesImproved']==2
+assert v123['noConfirmedLevel']['removedProfiles']==1
+assert 'grandSlam' not in v123
+print('TENNIS_PROFILE_LEVEL_RECOVERY_REGRESSION passed',flush=True)
