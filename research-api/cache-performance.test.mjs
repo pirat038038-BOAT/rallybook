@@ -42,3 +42,14 @@ test('daily report validates totals, rejects duplicate rows',async()=>{
  await assert.rejects(()=>readCachePerformance(db([row,row]),7,now));
  await assert.rejects(()=>readCachePerformance(db([{...row,fresh_list_calls:41}]),7,now));
 });
+
+test('cache metrics reject a snapshot crossing UTC midnight or impossible offsets',()=>{
+ const b={...batch,asOf:'2026-12-10T00:00:10.000Z',operations:{...batch.operations,inventoryAsOf:'2026-12-09T23:59:59.000Z'}};
+ assert.throws(()=>summarizeCacheBatch(b,'tennis'));
+ for(const invalid of [{...batch,offset:-10},{...batch,offset:11,nextOffset:21},{...batch,nextOffset:30}])assert.throws(()=>summarizeCacheBatch(invalid,'tennis'));
+});
+test('daily cache aggregate rejects a partial cached batch count',async()=>{
+ const row={day_utc:'2026-12-10',sport:'tennis',fresh_batches:1,cached_batches:1,fresh_list_calls:1,cached_rows:9,updated_at:stamp};
+ const db={prepare:()=>({bind:()=>({all:async()=>({results:[row]})})})};
+ await assert.rejects(()=>readCachePerformance(db,7,now));
+});
