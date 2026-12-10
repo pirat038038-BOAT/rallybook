@@ -166,6 +166,31 @@ def publication_health(proof, stamp):
                publishedRows=n,dashboardAssetsVerified=verified if type(verified) is bool else None)
     return out
 
+def upcoming_market_coverage(dist,stamp):
+    """Read the same strict market grades used by the bounded API collector.
+    Missing or unreadable archives remain unknown rather than zero coverage.
+    Counts represent eligible upcoming fixtures, never individual price records.
+    """
+    today=stamp.astimezone(TZ).date()
+    results=[]
+    for offset in (0,1):
+        day=(today+dt.timedelta(days=offset)).isoformat()
+        board,bs=P['read_input'](M['read'],dist/'sports-daily'/'basketball'/(day+'.json.gz'),day,'matches')
+        archive,ars=P['read_input'](M['read'],dist/'odds-history'/'basketball'/(day+'.json.gz'),day,'records')
+        row={'date':day,'canonicalStatus':bs,'archiveStatus':ars,'eligibleFixtures':None,'markets':None}
+        if bs=='ok':
+            row['eligibleFixtures']=len(P['upcoming'](board['matches'],day,stamp))
+            if ars=='ok':
+                grades=P['grades'](board['matches'],archive['records'],day,stamp)
+                n=len(grades)
+                counts=P['summarize'](grades)
+                if n==row['eligibleFixtures'] and all(sum(v.values())==n for v in counts.values()):
+                    row['markets']={m:{**v,'freshPct':round(100*v['fresh']/n,2) if n else None,
+                        'additionalFreshPairsTo95':max(0,(95*n+99)//100-v['fresh']) if n else None}
+                        for m,v in counts.items()}
+        results.append(row)
+    return {'scope':'eligible_upcoming_full_match_pairs','freshnessMinutes':60,'targetPct':95,'days':results}
+
 def public_summary(result):
     """Allowlist aggregate metrics only; no IDs, source payloads or receipts."""
     days=[]
@@ -178,7 +203,7 @@ def public_summary(result):
     return {'schema':1,'sport':'basketball','checkedAt':result['checkedAt'],
             'lastStoredSourceObservationAt':result['lastStoredSourceObservationAt'],
             'activeAlertCount':len(result['activeAlerts']),'newAlertCount':len(result['newAlertKeys']),
-            'collectorEfficiency':result['collectorEfficiency'],'publicationHealth':result.get('publicationHealth'),
+            'collectorEfficiency':result['collectorEfficiency'],'publicationHealth':result.get('publicationHealth'),'upcomingMarketCoverage':result.get('upcomingMarketCoverage'),
             'days':days,'periodRecoveryPriority':period_recovery_priority(days),'scope':'three_bangkok_dates_completed_result_fields'}
 
 def coverage_history(existing,summary,stamp):
@@ -305,6 +330,7 @@ def build(root=ROOT,stamp=None,emit=True):
     if publication['state']=='over_two_hours':alert('previous_public_readback_over_2h','publication')
     elif publication['state']=='unverified':alert('previous_public_readback_unverified','publication')
     if publication['dashboardAssetsVerified'] is False:alert('previous_dashboard_assets_incomplete','publication')
+    market_coverage=upcoming_market_coverage(dist,stamp)
     previous,ps=load(path)
     previous_alerts=previous.get('activeAlerts') if previous and previous.get('version')==1 else None
     if ps=='ok' and (not isinstance(previous_alerts,dict) or not F['instant'](previous.get('checkedAt')) or F['instant'](previous['checkedAt'])>stamp):ps='invalid';previous_alerts=None
@@ -312,7 +338,7 @@ def build(root=ROOT,stamp=None,emit=True):
     # Do not replay the same warning every hour; all active conditions remain
     # visible in the saved report. Expiring scope is not a verified resolution.
     new_keys=sorted(set(alerts)-set(previous_alerts or {}))
-    result={'version':1,'checkedAt':stamp.isoformat(),'scopeDays':days,'lastStoredSourceObservationAt':last.isoformat() if last else None,'collectorAttemptAt':at.isoformat() if recent_attempt else None,'collectorEfficiency':collector_efficiency(collector,stamp),'publicationHealth':publication,'days':daily,'activeAlerts':alerts,'newAlertKeys':new_keys,'previousStateStatus':ps}
+    result={'version':1,'checkedAt':stamp.isoformat(),'scopeDays':days,'lastStoredSourceObservationAt':last.isoformat() if last else None,'collectorAttemptAt':at.isoformat() if recent_attempt else None,'collectorEfficiency':collector_efficiency(collector,stamp),'publicationHealth':publication,'upcomingMarketCoverage':market_coverage,'days':daily,'activeAlerts':alerts,'newAlertKeys':new_keys,'previousStateStatus':ps}
     if ps in ('ok','missing'):M['save'](path,result)
     summary=public_summary(result)
     M['save'](dist/'basketball-api'/'recovery-health.json.gz',summary)
