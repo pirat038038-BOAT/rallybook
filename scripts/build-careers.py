@@ -19,9 +19,42 @@ def totals(records):
  finished=[r for r in records if r['status'] in ['completed','retired'] and r['winner'] is not None and r['played']]
  wins=sum(r['winner'] is True for r in finished)
  return {'finished':len(finished),'wins':wins,'losses':len(finished)-wins,'walkovers':sum(r['status']=='walkover' for r in records),'unresolved':sum(r['status'] not in ['completed','retired','walkover','cancelled'] or r['status'] in ['completed','retired'] and (r['winner'] is None or not r['played']) for r in records)}
+def event_metadata_coverage(events):
+ """Count distinct event identities, not matches, players or entry-list URLs."""
+ fields=('level','surface','prize','currency','prizeWithCurrency','country','venue','startDate','endDate')
+ def valid_date(v):
+  if not isinstance(v,str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}',v):return False
+  try:datetime.date.fromisoformat(v);return True
+  except ValueError:return False
+ def valid(k,e):
+  v=e.get(k)
+  if k=='surface':return isinstance(v,str) and v.upper() in ('HARD','CLAY','GRASS','CARPET')
+  if k=='prize':return type(v) in (int,float) and 0<v<1e12
+  if k=='currency':return isinstance(v,str) and bool(re.fullmatch(r'[A-Z]{3}',v))
+  if k=='prizeWithCurrency':return valid('prize',e) and valid('currency',e)
+  if k=='country':return isinstance(v,str) and bool(re.fullmatch(r'[A-Z]{2}',v))
+  if k=='venue':return v in ('I','O')
+  if k in ('startDate','endDate'):return valid_date(v) and (k!='endDate' or not valid_date(e.get('startDate')) or e['startDate']<=v)
+  return isinstance(v,str) and bool(v.strip()) and v.strip().upper() not in ('UNKNOWN','MIXED','-','N/A')
+ def empty():return {'events':0,'available':dict.fromkeys(fields,0)}
+ total=empty();by_level={};excluded=0
+ for u,e in events.items():
+  if not isinstance(e,dict) or not re.fullmatch(r'https://www\.tennisexplorer\.com/[^/]+/\d{4}/(?:atp-men|wta-women)/',u):
+   excluded+=1;continue
+  group=e['level'] if valid('level',e) else 'Unknown'
+  for bucket in (total,by_level.setdefault(group,empty())):
+   bucket['events']+=1
+   for k in fields:bucket['available'][k]+=int(valid(k,e))
+ for bucket in (total,*by_level.values()):
+  n=bucket['events'];bucket['missing']={k:n-v for k,v in bucket['available'].items()}
+  bucket['coveragePct']={k:round(100*v/n,2) if n else None for k,v in bucket['available'].items()}
+ return {'total':total,'byLevel':by_level,'excludedNonEventKeys':excluded,'scope':'distinct explicit TennisExplorer event-year-tour URLs in career metadata; not prize earnings or match coverage; unknown values excluded'}
 def build():
  people={};events={};seen_records={};groups=collections.defaultdict(dict);match_events={};match_days={};match_people={};cross=collections.defaultdict(list);cal=json.loads((D/'daily/tournaments.json').read_text())
- for e in cal['events']:events[canon(e['url'])]=dict(e)
+ for e in cal['events']:
+  u=canon(e['url'])
+  if e.get('origin')=='entry_snapshot' or e.get('status')=='entry_list':continue
+  events[u]=dict(e)
  def person(p):
   url=canon(p.get('url') or p.get('explorerUrl') or p.get('profileUrl'))
   if not url.startswith('https://www.tennisexplorer.com/player/'):return None
@@ -104,6 +137,6 @@ def build():
  for (year,prefix),records in detailshards.items():save(OUT/'details'/year/(prefix+'.json.gz'),records)
  metadata={ident(u):{k:v for k,v in e.items() if k in ['title','url','country','host','hostName','level','prize','currency','surface','venue','startDate','endDate','dateBasis','metadataSource','scope']} for u,e in events.items()}
  for p in people.values():p['years']=sorted(p['years'],reverse=True)
- save(OUT/'index.json.gz',{'builtAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),'sourceUpdatedAt':json.loads((D/'daily/index.json').read_text()).get('updatedAt'),'players':people,'events':metadata,'years':sorted({year for _,year in groups},reverse=True),'participations':n,'coverage':{y:[min(g['first'] for (pid,year),v in groups.items() if year==y for g in v.values()),max(g['last'] for (pid,year),v in groups.items() if year==y for g in v.values())] for y in {year for _,year in groups}}})
+ save(OUT/'index.json.gz',{'builtAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),'sourceUpdatedAt':json.loads((D/'daily/index.json').read_text()).get('updatedAt'),'players':people,'events':metadata,'eventMetadataCoverage':event_metadata_coverage(events),'years':sorted({year for _,year in groups},reverse=True),'participations':n,'coverage':{y:[min(g['first'] for (pid,year),v in groups.items() if year==y for g in v.values()),max(g['last'] for (pid,year),v in groups.items() if year==y for g in v.values())] for y in {year for _,year in groups}}})
  print(json.dumps({'players':len(people),'participations':n,'shards':len(shards)}),flush=True)
 if __name__=='__main__':build()

@@ -31,3 +31,19 @@ portraits=json.loads((D/'doubles-data/portraits.json').read_text())['players']
 for slug in ['heliovaara','patten-204b5']:
  photo=portraits['https://www.tennisexplorer.com/player/'+slug+'/'];assert (D/photo['path']).is_file()
 print('Annual ledgers validated:',count,'rows; champion proof, unique discipline/event/year, date bounds, and exact-profile portraits passed')
+
+# V128: count only explicit event identities; distinguish prize amounts from currencies.
+fixture={'https://www.tennisexplorer.com/test-a/2026/atp-men/':{'level':'ITF M15','surface':'HARD','prize':15000,'currency':'USD','country':'TH','venue':'O','startDate':'2026-01-01','endDate':'2026-01-07'},
+ 'https://www.tennisexplorer.com/test-b/2026/wta-women/':{'level':'ITF W15','surface':'MIXED','prize':15000,'currency':'','startDate':'2026-02-01','endDate':'2026-01-01'},
+ 'https://entries.ticktocktennis.com/wta/':{'level':'WTA 250','prize':10000,'currency':'USD'},
+ 'urn:rallybook:men:test':{'surface':'CLAY'}}
+audit=module['event_metadata_coverage'](fixture)
+assert audit['total']['events']==2 and audit['excludedNonEventKeys']==2
+assert audit['total']['available']['prize']==2 and audit['total']['available']['prizeWithCurrency']==1
+assert audit['total']['coveragePct']['surface']==50.0 and audit['total']['available']['endDate']==1
+assert audit['byLevel']['ITF W15']['missing']['currency']==1
+assert module['event_metadata_coverage']({})['total']['coveragePct']['surface'] is None
+actual_events={e['url'].rstrip('/')+'/':e for e in index['events'].values() if isinstance(e,dict) and isinstance(e.get('url'),str)}
+actual_audit=module['event_metadata_coverage'](actual_events)
+print('TENNIS_EVENT_METADATA_COVERAGE_AUDIT '+json.dumps({'total':actual_audit['total'],'excludedNonEventKeys':actual_audit['excludedNonEventKeys']},sort_keys=True),flush=True)
+print('TENNIS_EVENT_METADATA_COVERAGE_REGRESSION passed',flush=True)
