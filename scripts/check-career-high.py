@@ -1237,3 +1237,17 @@ assert v124_jobs[0][0]==v124_urls[19] and len(v124_jobs)==8 and len({j[0] for j 
 v124_cooling=E['select_jobs'](v124_candidates,v124_verified,{v124_urls[19]:10**9-100},{},10**9,gaps=v124_gaps,levels=v124_levels)
 assert v124_cooling[0][0]==v124_urls[18] and v124_urls[19] not in {j[0] for j in v124_cooling}
 print('TENNIS_LOW_COVERAGE_PRIORITY_REGRESSION passed',flush=True)
+
+# V125: count five-field coverage by explicit overlapping detailed levels.
+v125_c={'a':({},'women'),'b':({},'women'),'c':({},'women')}
+v125_g={'a':['heightCm','country'],'b':[]}
+v125_l={'a':{'itfWomen','detail_itf_w15','utr'},'b':{'itfWomen','detail_itf_w15'},'c':{'itfWomen','detail_itf_w25'}}
+v125_r=E['level_queue_coverage'](v125_c,v125_g,v125_l,[('a',{},'women')])
+assert v125_r['itfWomen']['profiles']==3 and v125_r['itfWomen']['measuredProfiles']==2
+assert v125_r['itfWomen']['allFieldCoveragePct']==80.0 and v125_r['itfWomen']['selected']==1
+assert v125_r['detail_itf_w15']['coveragePct']['heightCm']==50.0
+assert v125_r['detail_itf_w25']['coveragePct']['heightCm'] is None
+assert v125_r['detail_itf_w25']['allFieldCoveragePct'] is None
+assert v125_r['utr']['selected']==1 and v125_r['utr']['allFieldCoveragePct']==60.0
+assert 'atpTour' not in v125_r
+print('TENNIS_LEVEL_QUEUE_COVERAGE_REGRESSION passed',flush=True)
