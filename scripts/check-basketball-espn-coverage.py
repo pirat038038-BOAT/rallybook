@@ -121,3 +121,29 @@ for gender,slug in [('women','womens-college-volleyball'),('men','mens-college-v
     else:raise AssertionError('Conflicting volleyball gender accepted')
 assert 'discipline' not in scope['normalize'](deepcopy(event),'basketball','NCAA women','stamp',feed,meta)
 print('PASS volleyball NCAA team discipline and gender scope, conflicting metadata rejected and no inferred venue')
+
+# Volleyball availability must describe the exact Bangkok date, not any
+# successful observation from the surrounding refresh window.
+node=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='volleyball_day_health')
+vfeeds={'volleyball':[('volleyball/womens-college-volleyball','NCAA women'),('volleyball/mens-college-volleyball','NCAA men')]}
+health_scope={'FEEDS':vfeeds}
+exec(compile(ast.Module(body=[node],type_ignores=[]),str(path),'exec'),health_scope)
+health=health_scope['volleyball_day_health']
+day='2026-12-10'
+reports=[{'provider':'Betapilive','date':day,'status':'failed','error':'Conservative source request budget reached; deferred to next hour'},
+         {'provider':'Scores24','date':day,'status':'ok','matches':7},
+         {'provider':'ESPN','date':day,'feed':vfeeds['volleyball'][0][0],'status':'ok','accepted':4},
+         {'provider':'ESPN','date':day,'feed':vfeeds['volleyball'][1][0],'status':'ok','accepted':0},
+         {'provider':'AiScore','date':None,'status':'ok','matches':10}]
+status,errors,sources=health(day,reports,[])
+assert status=='partial' and errors[0]['status']=='deferred'
+assert reports[0]['status']=='failed' # original source report preserved
+assert next(x for x in sources if x['provider']=='AiScore')['status']=='no_date_observation'
+assert next(x for x in sources if x['provider']=='Scores24')['reportedRows']==7
+assert health('2026-12-11',reports,[])[0]=='unavailable'
+assert health(day,reports,[{'provider':'AiScore','date':day}])[0]=='partial'
+healthy=[{**r,'status':'ok','matches':1} if r['provider']=='Betapilive' else r for r in reports]
+assert health(day,healthy,[{'provider':'AiScore','date':day}])[0]=='ok'
+failed=[{'provider':'Betapilive','date':day,'status':'failed','error':'HTTP 500'}]
+assert health(day,failed,[])[1][0]['status']=='failed'
+print('PASS volleyball exact-date health, quota deferral and empty board observations')
