@@ -1,0 +1,41 @@
+name: Football V10.10.8 daily column coverage
+on:
+  pull_request:
+    paths:
+      - 'dist/sports-daily.js'
+      - 'scripts/check-sports-daily.cjs'
+      - '.github/workflows/football-v10108-daily-column-coverage.yml'
+permissions:
+  contents: read
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: node --check dist/sports-daily.js
+      - run: node scripts/check-sports-daily.cjs
+      - run: node scripts/check-daily-export.cjs
+      - run: |
+          python - <<'PY'
+          import datetime as dt,json,runpy
+          A=runpy.run_path('scripts/football-v913-column-audit.py')
+          now=dt.datetime.now(A['TZ'])
+          for offset in range(3):
+              day=(now.date()+dt.timedelta(days=offset)).isoformat()
+              base=A['ROOT']/'dist'
+              path=base/'sports-daily/football'/(day+'.json.gz')
+              if not path.exists():continue
+              board=A['read'](path)
+              if board.get('sport')!='football' or board.get('date')!=day:raise ValueError('board mismatch')
+              fp=base/'sports-detail/football/form'/(day+'.json.gz')
+              form=A['read'](fp).get('matches',{}) if fp.exists() else {}
+              audit=A['measure'](board['matches'],form,day,now)
+              keys=('date','time','country','competition','gender','rankA','rankB','pointsA','pointsB','priceA','priceX','priceB','doubleChanceQuote','asianHandicapQuote','goalsTotalQuote','doubleChanceQuoteFresh','asianHandicapQuoteFresh','goalsTotalQuoteFresh')
+              print('FOOTBALL_COLUMN_COVERAGE '+json.dumps(dict(date=day,evaluatedRows=audit['evaluatedRows'],columns={k:audit['columns'].get(k) for k in keys},networkRequests=0,canonicalWrites=0)))
+          PY
