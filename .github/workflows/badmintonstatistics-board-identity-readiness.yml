@@ -8,6 +8,7 @@ on:
       - 'scripts/badminton-category-side-evidence.py'
       - 'scripts/badminton-category-evidence-reconcile.py'
       - 'scripts/badminton-category-confirmation-preview.py'
+      - 'scripts/badminton-retained-category-recheck.py'
       - 'scripts/refresh-sports-daily.py'
       - 'scripts/badminton-category-transition.py'
       - 'scripts/badminton-daily-column-check.py'
@@ -30,6 +31,7 @@ jobs:
       - run: python3 scripts/badmintonstatistics-board-identity-readiness.py --self-test
       - run: python3 scripts/badminton-category-transition.py
       - run: python3 scripts/badminton-category-confirmation-preview.py --self-test
+      - run: python3 scripts/badminton-retained-category-recheck.py --self-test
       - run: python3 scripts/badminton-daily-column-check.py --self-test
       - name: Resolve one Bangkok board date
         env:
@@ -78,6 +80,27 @@ jobs:
           set -euo pipefail
           python3 scripts/badminton-category-evidence-reconcile.py --self-test
           python3 scripts/badminton-category-evidence-reconcile.py --date "$AUDIT_DATE" | tee category-evidence-reconcile.json
+      - name: Recheck candidates against later retained observation
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'badminton/v5-retained-category-recheck'
+        run: |
+          set -euo pipefail
+          # Fixed immutable baseline from the V5.1 PR head; verify its scope in the report.
+          # No provider request, and no data file is written into the repository.
+          base_commit=dd44b86c25d1572bd9c60ffd281b3bf98d90b2e0
+          date=2026-12-10
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          git fetch --no-tags --depth=1 origin "$base_commit"
+          git show "$base_commit:dist/sports-daily/badminton/$date.json.gz" > "$dir/baseline.json.gz"
+          mkdir "$dir/history"
+          for offset in 1 2 3 4 5 6 7; do
+            prior="$(date -u -d "$date - $offset days" +%F)"
+            item="dist/sports-daily/badminton/$prior.json.gz"
+            if git cat-file -e "$base_commit:$item"; then
+              git show "$base_commit:$item" > "$dir/history/$prior.json.gz"
+            fi
+          done
+          python3 scripts/badminton-retained-category-recheck.py --date "$date" --baseline "$dir/baseline.json.gz" --observed "dist/sports-daily/badminton/$date.json.gz" --history-dir "$dir/history" | tee category-recheck.json
       - name: Measure actual daily display columns by provider
         run: |
           set -euo pipefail
@@ -146,6 +169,14 @@ jobs:
           lines += ['', '### Reconciled category history (not independent current fixture proof)', '', '| Evidence overlap | Rows |','|---|---:|']
           lines += [f"| {k} | {n} |" for k,n in sorted(e['candidatePartitions'].items())]
           lines += ['', f"Confirmed-agreement projection only: {e['projectedKnownIfAgreedConfirmed']}/{e['fixtureRows']}."]
+          if os.path.isfile('category-recheck.json'):
+              k=json.load(open('category-recheck.json',encoding='utf-8'))
+              assert k['status']=='retained_category_recheck' and k['requestsAttempted']==0 and k['actualCategoryWrites']==0
+              assert sum(k['outcomes'].values())==k['candidateRows']
+              assert sum(k['confirmedCategories'].values())==k['hypotheticalRecoveredCategories']
+              assert not k['privateRowsExported'] and not k['publicationEnabled']
+              lines += ['', '### Fixed December 10 baseline recheck', '', 'Baseline: '+str(k['baselineAttemptedAt']), 'Observed: '+str(k['observedAttemptedAt'])]
+              lines += [f"- {reason}: {count}" for reason,count in sorted(k['outcomes'].items())]
           daily=json.load(open('daily-column-report.json',encoding='utf-8'))
           assert daily['status']=='observed_board' and daily['requestsAttempted']==0
           assert daily['date']==r['date'] and daily['rows']==r['fixtureRows']
@@ -212,5 +243,6 @@ jobs:
             category-recovery.json
             category-history.json
             category-evidence-reconcile.json
+            category-recheck.json
             daily-column-report.json
           retention-days: 7
