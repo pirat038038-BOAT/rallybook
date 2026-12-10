@@ -80,6 +80,14 @@ def recover_result_fields(row,source_id,total,periods,short,proof,total_basis_va
     independent half evidence if it conflicts with the proposed periods.
     """
     if not source_id or row.get('status')!='completed' or row.get('sourceConflicts') or row.get('periodScoreConflict') or row.get('halfScoreConflict'):return {}
+    # Explicit format evidence overrides numerical coincidence. Do not
+    # interpret an unknown slot layout, two-half format or virtual game
+    # as four regulation quarters, even when existing slots sum to FT.
+    if row.get('periodScoreBasis')=='provider_slots_unverified_format' or row.get('halfScoreBasis')=='reported_halves' or row.get('discipline')=='ebasketball':return {}
+    if I['basketball_espn_ncaa_context'](row) and row.get('gender')=='men':return {}
+    kickoff=F['instant'](row.get('start'))
+    observed=F['instant'](proof.get('checkedAt')) if isinstance(proof,dict) else None
+    if not kickoff or not observed or observed<=kickoff:return {}
     if F['final'](row)!=total:return {}
     halves=half_scores(short,total,periods)
     if halves is None:return {}
@@ -90,9 +98,6 @@ def recover_result_fields(row,source_id,total,periods,short,proof,total_basis_va
     if existing is not None and existing!=periods:return {}
     if existing is None:
         if not compatible_period_prefix(row,periods):return {}
-        # An explicitly identified NCAA men's fixture must not receive
-        # four provider slots labeled as regulation quarters.
-        if I['basketball_espn_ncaa_context'](row) and row.get('gender')=='men':return {}
     if row.get('fieldEvidence') is not None and not isinstance(row.get('fieldEvidence'),dict):return {}
     changes={}
     def put(k,v,extra):
