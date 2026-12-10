@@ -423,7 +423,7 @@ function volleyballSetGapHtml(doc,date,now=Date.now()){
  if(!g||!Array.isArray(g.fixtures)||!Array.isArray(doc.matches)||!Number.isFinite(stamp)||stamp>now||now-stamp>3600000||g.count!==g.fixtures.length||g.count!==a.columns?.periodScores?.missing||a.matches!==doc.matches.length)return unavailable;
  const labels={source_conflict:'ข้อมูลต้นทางขัดแย้ง',invalid_final_score:'ผลรวมไม่ถูกต้อง',invalid_set_structure:'รูปแบบคะแนนไม่ถูกต้อง',no_set_scores:'ไม่มีคะแนนรายเซต',unequal_side_lengths:'จำนวนคะแนนสองฝ่ายไม่เท่ากัน',invalid_set_score:'คะแนนไม่ถูกต้อง',set_count_mismatch:'จำนวนเซตไม่ตรงผลรวม',set_sequence_mismatch:'ลำดับผลรายเซตไม่ตรง'};
  const index=new Map();for(const r of doc.matches){if(!r||typeof r.id!=='string'||!r.id||index.has(r.id)||r.date!==date)return unavailable;index.set(r.id,r)}
- const seen=new Set(),byReason={},byProvider={},rows=[];
+ const seen=new Set(),byReason=Object.create(null),byProvider=Object.create(null),rows=[];
  for(const x of g.fixtures){
   const r=index.get(x?.matchId);
   if(!r||seen.has(r.id)||!['live','completed'].includes(r.status)||r.status!==x.status||r.provider!==x.provider||r.competition!==x.competition||!Object.hasOwn(labels,x.reason))return unavailable;
