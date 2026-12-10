@@ -763,8 +763,10 @@ function footballGoalRecovery(row,doc,now=Date.now()){
  const before=[0,1].map(i=>Array.isArray(row.standings)&&row.standings.length===2&&row.standings[i]&&typeof row.standings[i]==='object'&&!Array.isArray(row.standings[i])?row.standings[i]:{});
  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
  const pair=g?.tables,fields=['goalsFor','goalsAgainst'],context=['provider','source','scope','season','checkedAt'],kick=Date.parse(row.start);
+ const legacy=g?.basis==='verified_overall_league_goals_missing_only',modern=g?.basis==='verified_overall_league_goals_and_difference_missing_only';
+ const allowed=legacy?fields:[...fields,'goalDifference'];
  if(!g||row.sourceConflicts||row.supplemental||row.kickoffConfirmed===false||!['men','',null,undefined].includes(row.gender)||
-    g.basis!=='verified_overall_league_goals_missing_only'||g.date!==row.date||!same(g.binding,keys.map(k=>row[k]??null))||!same(g.before,before)||
+    (!legacy&&!modern)||g.date!==row.date||!same(g.binding,keys.map(k=>row[k]??null))||!same(g.before,before)||
     !Array.isArray(pair)||pair.length!==2||!Array.isArray(g.changes)||g.changes.length!==2||!Number.isFinite(kick))return null;
  if(!pair.every((t,i)=>{
   const st=before[i],at=Date.parse(t?.checkedAt);
@@ -776,14 +778,14 @@ function footballGoalRecovery(row,doc,now=Date.now()){
    ['rank','points','played','wins','draws','losses',...fields,'goalDifference'].every(k=>(st[k]==null||st[k]===t[k])&&(st.views?.overall?.[k]==null||st.views.overall[k]===t[k]));
  })||pair[0].rank===pair[1].rank||!context.every(k=>pair[0][k]===pair[1][k]))return null;
  if(!g.changes.every((c,i)=>c&&typeof c==='object'&&!Array.isArray(c)&&
-  same(Object.keys(c).sort(),fields.filter(k=>before[i][k]==null&&before[i].views?.overall?.[k]==null).sort())&&
-  Object.entries(c).every(([k,v])=>fields.includes(k)&&v===pair[i][k]))||!g.changes.some(c=>Object.keys(c).length))return null;
- return pair.map((t,i)=>Object.keys(g.changes[i]).length?{goalsFor:t.goalsFor,goalsAgainst:t.goalsAgainst,season:t.season,scope:t.scope,source:t.source,checkedAt:t.checkedAt}:null);
+  same(Object.keys(c).sort(),allowed.filter(k=>before[i][k]==null&&before[i].views?.overall?.[k]==null).sort())&&
+  Object.entries(c).every(([k,v])=>allowed.includes(k)&&v===pair[i][k]))||!g.changes.some(c=>Object.keys(c).length))return null;
+ return pair.map((t,i)=>Object.keys(g.changes[i]).length?{goalsFor:t.goalsFor,goalsAgainst:t.goalsAgainst,...(modern?{goalDifference:t.goalDifference}:{}),season:t.season,scope:t.scope,source:t.source,checkedAt:t.checkedAt}:null);
 }
 function footballGoalCell(m,side){
  const g=m.footballGoalStats?.[side];
  if(!g)return '';
- return '<small>GF '+esc(g.goalsFor)+' · GA '+esc(g.goalsAgainst)+' (รวมฤดูกาล)</small><small>'+esc(g.season)+' · '+sourceLink(g.source,'SportAPI.ai')+'</small>';
+ return '<small>GF '+esc(g.goalsFor)+' · GA '+esc(g.goalsAgainst)+(Number.isSafeInteger(g.goalDifference)?' · GD '+esc(g.goalDifference>0?'+'+g.goalDifference:g.goalDifference):'')+' (รวมฤดูกาล)</small><small>'+esc(g.season)+' · '+sourceLink(g.source,'SportAPI.ai')+'</small>';
 }
 function footballProviderStandings(row,doc){
  const q=doc?.providerStandings?.[row.id];
