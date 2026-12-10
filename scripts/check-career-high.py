@@ -1386,3 +1386,31 @@ assert v135_e[v135_u]['observedFirstMatchDate']=='2026-10-01' and v135_e[v135_u]
 assert 'startDate' not in v135_e[v135_u] and 'endDate' not in v135_e[v135_u]
 assert v130_module['event_metadata_coverage'](v135_e)['total']['available']['endDate']==0
 print('TENNIS_EVENT_OBSERVED_ACTIVITY_REGRESSION passed',flush=True)
+
+# V138: prioritize exact daily participants with missing confirmed career highs.
+import tempfile
+v138_u='https://www.tennisexplorer.com/player/daily-test/'
+v138_v='https://www.tennisexplorer.com/player/daily-verified/'
+v138_c={v138_u:({'name':'Daily Test'},'women'),v138_v:({'name':'Daily Verified'},'women')}
+v138_verified={u:{} for u in v138_c}
+v138_doc={'date':'2026-12-10','players':{'a':{'url':v138_u,'name':'Daily Test'},'b':{'url':v138_v,'name':'Daily Verified'}},'events':{'e':{'gender':'women'}},'matches':[['te-1','12:00','e','a','b','scheduled',None,'',[],None,'singles']]}
+v138_data={'players':{'women:123':{'provider':'WTA','source':'https://www.wtatennis.com/players/123/daily-verified/stats','explorerUrl':v138_v,'name':'Daily Verified','records':{'singles':{'rank':12}}}}}
+with tempfile.TemporaryDirectory() as tmp:
+ folder=pathlib.Path(tmp)
+ (folder/'2026-12-10.json.gz').write_bytes(gzip.compress(json.dumps(v138_doc).encode()))
+ v138_g,v138_stats=E['daily_rank_gaps'](v138_c,v138_verified,v138_data,folder,dt.date(2026,12,10))
+ assert set(v138_g)=={v138_u} and v138_stats['missingRankSlots']==1
+ assert v138_stats['daysRead']==1 and v138_stats['matches']==1
+ v138_doc['players']['a']['name']='Wrong Player'
+ (folder/'2026-12-10.json.gz').write_bytes(gzip.compress(json.dumps(v138_doc).encode()))
+ assert not E['daily_rank_gaps'](v138_c,v138_verified,v138_data,folder,dt.date(2026,12,10))[0]
+v138_candidates={**v126_c,**v138_c};v138_ranks={**v124_verified,**v138_verified}
+v138_jobs=E['select_jobs'](v138_candidates,v138_ranks,{},{},10**9,daily_gaps=v138_g)
+assert v138_jobs[0][0]==v138_u and len(v138_jobs)==8
+assert v138_u not in {u for u,_,_ in E['select_jobs'](v138_candidates,v138_ranks,{v138_u:10**9-100},{},10**9,daily_gaps=v138_g)}
+v138_actual=E['roster']()
+v138_retained=json.loads((root/'career-high.json').read_text())
+v138_known={u:E['validated_record'](v138_retained.get('explorerPlayers',{}).get(u),p,t,u) for u,(p,t) in v138_actual.items()}
+_,v138_live_audit=E['daily_rank_gaps'](v138_actual,v138_known,v138_retained,root/'daily/dates',dt.date(2026,12,10))
+print('TENNIS_DAILY_CAREER_HIGH_PRIORITY_AUDIT '+json.dumps(v138_live_audit,sort_keys=True),flush=True)
+print('TENNIS_DAILY_CAREER_HIGH_PRIORITY_REGRESSION passed',flush=True)
