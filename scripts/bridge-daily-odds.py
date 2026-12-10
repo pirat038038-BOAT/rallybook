@@ -296,7 +296,13 @@ def bridge(doc,archive,sport,day,now):
     if sport=='football':
         daily=[r for r in rows if r.get('date')==day]
         prior={r['id']:r.get('doubleChanceQuote') for r in daily if r.get('id')}
+        asian_prior={r['id']:r.get('asianHandicapQuote') for r in daily if r.get('id')}
         changes=football_market_quotes(daily,archive['records'],now)
+        asian=runpy.run_path(str(ROOT/'scripts/football-v101067-asian-handicap-preview.py'))
+        result['verifiedAsianHandicap']=asian['apply'](dict(sport='football',date=day,matches=daily),archive,day,now,asian_prior)
+        ah_changed=sum(r.get('asianHandicapQuote')!=asian_prior.get(r.get('id')) for r in daily)
+        if ah_changed:changes['handicap']=ah_changed
+        else:changes.pop('handicap',None)
         result['verifiedDoubleChance']=verified_double_chance(daily,archive['records'],now,prior)
         dc_changed=sum(r.get('doubleChanceQuote')!=prior.get(r.get('id')) for r in daily)
         if dc_changed:changes['doubleChance']=dc_changed
