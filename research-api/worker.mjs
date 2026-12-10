@@ -97,7 +97,7 @@ async function handleResearchRequest(req,env,readBody=readBoundedBody){
   try{return reply(200,await verifyIdentityBatch(env.RESEARCH_IDENTITY_BACKUP_BUCKET,sport,Number(days),Number(offset),inventoryId))}catch(e){
    if(e?.message==='INVENTORY_CHANGED')return reply(409,{error:'INVENTORY_CHANGED'});
    if(e?.message==='INVALID_INTEGRITY_BATCH_SCOPE')return reply(400,{error:'INVALID_INTEGRITY_BATCH_SCOPE'});
-   return reply(503,{error:e?.message==='IDENTITY_RETENTION_SCAN_LIMIT'?'IDENTITY_RETENTION_SCAN_LIMIT':'INTEGRITY_BATCH_FAILED'});
+   return reply(503,{error:['IDENTITY_RETENTION_SCAN_LIMIT','IDENTITY_RETENTION_LIST_BUDGET'].includes(e?.message)?e.message:'INTEGRITY_BATCH_FAILED'});
   }
  }
  if(identityRetentionCheckPath){
@@ -106,7 +106,7 @@ async function handleResearchRequest(req,env,readBody=readBoundedBody){
   const params=new URL(req.url).searchParams,sport=params.get('sport'),days=params.get('keepDays')??'90';
   if(!['football','tennis','basketball','volleyball','badminton'].includes(sport)||!['30','60','90','180','365'].includes(days))return reply(400,{error:'INVALID_RETENTION_CHECK_SCOPE'});
   if(!env.RESEARCH_IDENTITY_BACKUP_BUCKET)return reply(503,{error:'IDENTITY_BACKUP_BINDINGS_REQUIRED'});
-  try{return reply(200,await reviewIdentityRetentionIntegrity(env.RESEARCH_IDENTITY_BACKUP_BUCKET,sport,Number(days)))}catch(e){return reply(503,{error:e?.message==='IDENTITY_RETENTION_SCAN_LIMIT'?'IDENTITY_RETENTION_SCAN_LIMIT':'IDENTITY_RETENTION_CHECK_FAILED'})}
+  try{return reply(200,await reviewIdentityRetentionIntegrity(env.RESEARCH_IDENTITY_BACKUP_BUCKET,sport,Number(days)))}catch(e){return reply(503,{error:['IDENTITY_RETENTION_SCAN_LIMIT','IDENTITY_RETENTION_LIST_BUDGET'].includes(e?.message)?e.message:'IDENTITY_RETENTION_CHECK_FAILED'})}
  }
  if(identityRetentionPath){
   if(env.RESEARCH_IDENTITY_ENABLED!=='1'||env.RESEARCH_IDENTITY_BACKUP_ENABLED!=='1')return reply(404,{error:'NOT_FOUND'});
@@ -114,7 +114,7 @@ async function handleResearchRequest(req,env,readBody=readBoundedBody){
   const days=new URL(req.url).searchParams.get('keepDays')??'90';
   if(!['30','60','90','180','365'].includes(days))return reply(400,{error:'INVALID_IDENTITY_RETENTION_POLICY'});
   if(!env.RESEARCH_IDENTITY_BACKUP_BUCKET)return reply(503,{error:'IDENTITY_BACKUP_BINDINGS_REQUIRED'});
-  try{return reply(200,await previewIdentityRetention(env.RESEARCH_IDENTITY_BACKUP_BUCKET,Number(days)))}catch(e){return reply(503,{error:e?.message==='IDENTITY_RETENTION_SCAN_LIMIT'?'IDENTITY_RETENTION_SCAN_LIMIT':'IDENTITY_RETENTION_LIST_FAILED'})}
+  try{return reply(200,await previewIdentityRetention(env.RESEARCH_IDENTITY_BACKUP_BUCKET,Number(days)))}catch(e){return reply(503,{error:['IDENTITY_RETENTION_SCAN_LIMIT','IDENTITY_RETENTION_LIST_BUDGET'].includes(e?.message)?e.message:'IDENTITY_RETENTION_LIST_FAILED'})}
  }
  if(identityHealthRunsPath){
   if(env.RESEARCH_IDENTITY_ENABLED!=='1'||env.RESEARCH_IDENTITY_BACKUP_ENABLED!=='1'||env.RESEARCH_IDENTITY_HEALTH_ENABLED!=='1')return reply(404,{error:'NOT_FOUND'});
