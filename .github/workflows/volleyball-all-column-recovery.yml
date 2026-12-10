@@ -433,3 +433,18 @@ jobs:
               assert mod['recover_brazil_dec10_round'](doc,now)=={}
               print('VOLLEYBALL_CBV_DEC10_PREVIEW '+json.dumps({'matches':len(doc['matches']),'recovered':recovered,'changedRows':changed}))
           PY
+      - name: Preview current-price gap reasons on retained board
+        run: |
+          python3 - <<'PY'
+          import copy, datetime as dt, gzip, json, pathlib, runpy
+          root=pathlib.Path.cwd()
+          p=root/'dist/sports-daily/volleyball/2026-12-10.json.gz'
+          if p.exists():
+              doc=json.loads(gzip.decompress(p.read_bytes()))
+              before=copy.deepcopy(doc)
+              raw=runpy.run_path(str(root/'scripts/volleyball-column-audit.py'))['audit'](doc,{},dt.datetime.now(dt.timezone.utc))
+              gaps=raw['freshPriceGaps']
+              assert gaps['count']==raw['columns']['freshPrice']['missing']==sum(gaps['byReason'].values())==sum(gaps['byProvider'].values())
+              assert doc==before
+              print('VOLLEYBALL_CURRENT_PRICE_GAPS_PREVIEW '+json.dumps({'matches':len(doc['matches']),'byReason':gaps['byReason'],'byProvider':gaps['byProvider'],'count':gaps['count']}))
+          PY
