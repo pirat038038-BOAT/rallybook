@@ -14,6 +14,7 @@ def summarize(rows,loaded,day,retained_pages=()):
     retained=set(retained_pages)
     observed=collections.defaultdict(list)
     shapes=collections.Counter()
+    partial=collections.defaultdict(list)
     for page,(data,stamp) in sorted(loaded.items()):
         for group in data['stages']:
             for game in group['games']:
@@ -39,8 +40,20 @@ def summarize(rows,loaded,day,retained_pages=()):
                         shapes[label+'TournamentObject']+=1
                         if type(obj.get('id')) in (str,int) and str(obj['id']).strip():shapes[label+'TournamentId']+=1
                         if any(T['claims'](obj)):shapes[label+'ExplicitCategoryClaim']+=1
-                observed[mid].append(T['tournament_review'](game,stage,row))
-    outcomes=collections.Counter();categories=collections.Counter()
+                result=T['tournament_review'](game,stage,row)
+                observed[mid].append(result)
+                if result[0]=='category_incomplete':
+                    # Reproduce the already validated linked claims, without
+                    # inferring missing fields from a player's name.
+                    genders=set();disciplines=set()
+                    for obj in (stage['tournament'],game['stage']['tournament'],game,stage,game['stage']):
+                        g,d=T['claims'](obj);genders.update(g);disciplines.update(d)
+                    if row.get('gender') not in T['MISSING']:genders.add(row['gender'])
+                    if row.get('discipline') not in T['MISSING']:disciplines.add(row['discipline'])
+                    kind=('missing_discipline' if len(genders)==1 and not disciplines else
+                        'missing_gender' if len(disciplines)==1 and not genders else 'other_incomplete')
+                    partial[mid].append(kind)
+    outcomes=collections.Counter();categories=collections.Counter();partial_gaps=collections.Counter()
     for mid in unknown:
         hits=observed[mid]
         if not hits:why='not_observed'
@@ -48,11 +61,15 @@ def summarize(rows,loaded,day,retained_pages=()):
         else:
             why,cat=hits[0]
             if cat:categories[cat]+=1
+            if why=='category_incomplete':
+                kinds=set(partial[mid])
+                partial_gaps[next(iter(kinds)) if len(kinds)==1 else 'other_incomplete']+=1
         outcomes[why]+=1
     return dict(status='refresh_tournament_evidence_review',scope='accepted_provider_rows_only',
         acceptedRows=len(rows),unknownCategoryRows=len(unknown),pagesInspected=len(loaded),
         retainedPagesExcluded=len(retained),outcomes=dict(outcomes),candidateCategories=dict(categories),
         candidateRows=sum(categories.values()),nativeTournamentShapeOccurrences=dict(shapes),
+        partialCategoryGaps=dict(partial_gaps),
         automaticCategoryAssignment=False,actualCategoriesWritten=0,requestsAttempted=0,
         rawPayloadPersisted=False)
 
@@ -73,6 +90,13 @@ def self_test():
     assert summarize(rows,{1:page(game,dict(game,category='MS'))},day)['outcomes']=={'inconsistent_observations':1}
     assert summarize(rows,{1:page(dict(game,stage=dict(stage,id='other')))},day)['candidateRows']==0
     assert summarize({}, {1:page(game)},day)['unknownCategoryRows']==0
+    for title,expected in [('Synthetic Open, women','missing_discipline'),('Synthetic Open, doubles','missing_gender')]:
+        partial_stage=dict(stage,tournament=dict(id='event',title=title))
+        partial_game=dict(game,stage=partial_stage)
+        loaded={1:(dict(stages=[dict(stage=partial_stage,games=[partial_game])]),stamp)}
+        result=summarize(rows,loaded,day)
+        assert result['partialCategoryGaps']=={expected:1}
+        assert result['outcomes']=={'category_incomplete':1} and result['candidateRows']==0
     assert row['gender']=='' and 'Test A' not in str(r)
     print('PASS: reuse decoded pages, exact accepted row binding, retained/contradictory exclusion, zero requests and writes')
 
