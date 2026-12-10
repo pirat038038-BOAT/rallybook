@@ -225,6 +225,17 @@ jobs:
               lines.append(f"| {v['historyWindowDays']} days | {v['retainedDaysInspected']} | {v['retainedHistoryRowsInspected']} | {v['reviewCandidates']} |")
           lines += [f"- {reason}: {count}" for reason,count in sorted(w['candidatePartitions'].items())]
           lines += ['', 'A longer window may invalidate a short-window candidate. Neither window confirms current category.']
+          for v in (w['shortWindow'],w['longWindow']):
+              side_coverage=v['singlesHistorySideCoverage']
+              missing=2*side_coverage.get('0_sides_with_prior_native_history',0)+side_coverage.get('1_sides_with_prior_native_history',0)
+              assert missing==v['missingNativeSideHistoryOccurrences']==sum(v['missingNativeSideHistoryReasons'].values())
+              assert sum(sum(p.values()) for p in v['missingNativeSideHistoryByProvider'].values())==missing
+              assert v['nameOnlyMatchesAreNotIdentityBindings']
+          lines += ['', '### Missing singles history identity evidence (30-day window)', '', '| Provider | Missing side evidence | Occurrences |','|---|---|---:|']
+          for provider,counts in w['longWindow']['missingNativeSideHistoryByProvider'].items():
+              for reason,count in sorted(counts.items()):
+                  lines.append(f"| {provider} | {reason} | {count} |")
+          lines += ['', 'Name-only matches are diagnostics, not cross-provider or changed-ID identity bindings.']
           daily=json.load(open('daily-column-report.json',encoding='utf-8'))
           assert daily['status']=='observed_board' and daily['requestsAttempted']==0
           assert daily['date']==r['date'] and daily['rows']==r['fixtureRows']
