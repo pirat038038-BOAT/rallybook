@@ -44,9 +44,11 @@ def adapt(parsed):
     if sum(outcomes.values())!=parsed['accepted']:raise ValueError('source_count_mismatch')
     return dict(categories=cats,rows=rows),dict(outcomes)
 
-def review(board,parsed,day,now):
+def review(board,parsed,day,now,*,collect=None):
     adapted,counts=adapt(parsed)
-    report=R['review'](board,adapted,day,now)
+    candidates=[] if collect is not None else None
+    report=R['review'](board,adapted,day,now,collect=candidates)
+    if collect is not None:collect.extend(dict(c,source='Badmintok') for c in candidates)
     report.update(source='Badmintok',sourceDisplayedDate=parsed['displayedDate'],
         rawSourceCategories=parsed['categories'],sourceRowOutcomes=counts,
         doublesPairIdentitySupported=False,sourceCoverageScope='dated_top50_singles_only_review_not_official_ranks')
