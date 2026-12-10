@@ -172,6 +172,36 @@ def recover_postponed_pvl_gender(row,day,now):
     row['fieldEvidence']=evidence;row['gender']='men'
     return True
 
+# December 9 local men's Division 1 fixtures, confirmed by the federation's
+# 2026/27 league directory and same-season ordered fixture list. A postponed
+# row may retain its original calendar slot, not an actual kickoff or result.
+LEBANON_DEC10_POSTPONED={
+    '6b15569acdd963bcfc536977':('Anwar','Machaal Kosba','5ab132e9494765f3ca25b64b','5abfe9a7494765f3ca4366de','anwar-machaal-kosba','17:30','anwar-v-machaal-kosba'),
+    '6b15569acdd963bcfc536978':('Blat','Speedball Chikka','5abfe9a5494765f3ca4364a4','5ab132e9494765f3ca25b64d','blat-speedball-chikka','17:30','blat-v-chikka'),
+    '6b15569acdd963bcfc53697a':('Kfar Abida','Noujoum Jounieh','6b111318cdd963bcfc4a93dd','6464c77d94fca712b44b202a','kfar-abida-noujoum-jounieh','19:00','kfarabida-v-noujoum-jounieh'),
+    '6b15569acdd963bcfc536979':('Andalos Okaibe','Chabeb Batroun','5abfe9af494765f3ca436f39','6464c77d94fca712b44b202c','andalos-okaibe-chabeb-batroun','19:30','andalos-okaibe-v-chabeb-batroun'),
+}
+def recover_postponed_lebanon_gender(row,day,now):
+    if day!='2026-12-10' or row.get('date')!=day or row.get('status')!='postponed' or row.get('sourceConflicts') or not missing(row.get('gender')):return False
+    if not isinstance(now,dt.datetime) or now.utcoffset() is None:return False
+    mid=row.get('id','')
+    if not isinstance(mid,str) or not mid.startswith('betapilive-volleyball-'):return False
+    native=mid.removeprefix('betapilive-volleyball-');binding=LEBANON_DEC10_POSTPONED.get(native)
+    if not binding:return False
+    a,b,aid,bid,slug,clock,fixture_slug=binding
+    source='https://stats.betapilive.com/volleyball/match/'+slug+'-'+native
+    keys=('a','b','aId','bId','source','provider','country','competition','discipline')
+    if tuple(row.get(k) for k in keys)!=(a,b,aid,bid,source,'Betapilive','Lebanon','Lebanon. 1st Division','teams'):return False
+    planned=timestamp('2026-12-09T'+clock+':00Z')
+    observed=timestamp(row.get('checkedAt'))
+    if timestamp(row.get('start'))!=planned or planned.astimezone(TZ).date().isoformat()!=day or not observed or observed>now:return False
+    evidence=row.get('fieldEvidence')
+    if evidence is None:evidence={}
+    if not isinstance(evidence,dict) or 'gender' in evidence:return False
+    evidence['gender']={'provider':'Lebanese Volleyball Federation','source':'https://volleylebanon.app/standings','genderScopeSource':'https://www.lebvolley.com/standing/889/','fixtureSource':'https://stadiro.com/matches/volleyball/lebanon/1st-division/2026-12-09/'+fixture_slug+'/','season':'2026/27','verifiedDate':day,'identityBasis':'exact_reviewed_lebanon_postponed_gender_only','sourceMatchId':mid,'plannedStart':planned.isoformat(),'scope':'gender_only_no_kickoff_or_result_confirmation'}
+    row['fieldEvidence']=evidence;row['gender']='men'
+    return True
+
 CEV_DEC9_APPROVED={
     '87441':('1947','CLVM 45','Pool C'),
     '87459':('1947','CLVM 57','Pool D'),
@@ -608,6 +638,7 @@ def recover(doc,now):
             # Gender is an intrinsic competition attribute, not time-sensitive.
             # Do not pass postponed records into any other recovery route.
             if recover_postponed_pvl_gender(r,doc.get('date'),now):counts['gender']+=1
+            elif recover_postponed_lebanon_gender(r,doc.get('date'),now):counts['gender']+=1
             continue
         if r.get('kickoffConfirmed') is False or r.get('timeValid') is False:continue
         start=timestamp(r.get('start'))
