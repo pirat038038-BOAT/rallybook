@@ -111,7 +111,21 @@ assert(columnTrend(columnDoc,'daily',now).includes('95.00%'));
 assert(!columnTrend(columnDoc,'daily',now).includes('80.00%'));
 assert(!columnTrend(columnDoc,'daily',now).includes('270 / 300'));
 assert(columnTrend(columnDoc,'daily',now).includes('ยังไม่วัด'));
-assert.equal(columnTrend(columnDoc,'weekly',now),'');
+for(const mode of ['weekly','monthly']){
+ const chart=columnTrend(columnDoc,mode,now);
+ assert(chart.includes('190 / 200')&&chart.includes('95.00%')&&chart.includes('<svg'));
+ assert(!chart.includes('270 / 300')&&!chart.includes('300 / 300'));
+ assert(chart.includes('Target 95%'));
+}
+const gapColumnDoc={...columnDoc,points:[{date:'2026-12-01',observedAt:'2026-12-01T01:00:00Z',eligibleCells:100,availableCells:80},columnDoc.points[2]]};
+const gapChart=columnTrend(gapColumnDoc,'hourly',now);
+assert(gapChart.includes('ยังไม่วัด')&&!gapChart.includes('<polyline'));
+assert(columnTrend(columnDoc,'hourly',now).includes('<polyline'));
+assert(!columnTrend({...columnDoc,points:[]},'monthly',now).includes('<svg'));
+assert(!/NaN|Infinity/.test(columnTrend(columnDoc,'daily',now)));
+assert(h.includes('ต้องเติมถึง 95%')&&h.includes('ลำดับการเติมคะแนนรายช่วง'));
+assert(gapHtml.includes('<td>1</td><td>2026-11-29</td><td>1</td><td>2</td>'));
+assert(recoveryHealth(invalidGaps,date,now).includes('ไม่มีรายการที่ยืนยันว่าขาดคะแนนรายช่วง'));
 assert.equal(columnTrend({...columnDoc,scope:'wrong'},'daily',now),'');
 assert.equal(columnTrend({...columnDoc,checkedAt:'2026-12-02T00:00:00Z'},'daily',now),'');
 assert(!columnTrend({...columnDoc,points:[{...columnDoc.points[2],availableCells:201}]},'daily',now).includes('100.50%'));
