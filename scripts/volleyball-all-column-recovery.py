@@ -93,6 +93,29 @@ def reviewed_germany_gender(row,start):
     if row['a'].strip().casefold()==row['b'].strip().casefold():return None
     return {'gender':'men','source':'https://www.volleyball-bundesliga.de/cms/home/die_liga/medien/pressemitteilungen.xhtml?component_754759703.page=0&component_754759703.showArticle=781918113','season':'2026/27','basis':'reviewed_exact_german_mens_league_scope','providerCompetitionSource':'https://scores24.live/en/volleyball/l-germany-1st-bundesliga/standings'}
 
+def reviewed_russia_gender(row,start):
+    # Reviewed 2026/27 men's ROLF Superliga: the federation labels the
+    # competition explicitly as men's, and Scores24 uses a separate women slug.
+    # Limit this reviewed scope to the observed season's current calendar window.
+    day=start.astimezone(TZ).date().isoformat()
+    if not '2026-10-16'<=day<='2026-12-31':return None
+    if row.get('provider')!='Scores24' or row.get('country')!='Russia' or row.get('countryBasis')!='league' or row.get('discipline') not in ('teams','indoor') or row.get('competition')!='Superliga':return None
+    source=row.get('source');mid=row.get('id')
+    if not isinstance(source,str) or not re.fullmatch(r'https://scores24\.live/en/volleyball/m-[A-Za-z0-9-]+',source) or not isinstance(mid,str) or not re.fullmatch(r'scores24-volleyball-[1-9][0-9]*',mid):return None
+    ids=[row.get(k) for k in ('aId','bId')]
+    if not all(isinstance(v,str) and re.fullmatch(r'[1-9][0-9]*',v) for v in ids) or ids[0]==ids[1]:return None
+    contexts=row.get('sourceContexts')
+    if not isinstance(contexts,list):return None
+    matches=[c for c in contexts if isinstance(c,dict) and c.get('provider')=='Scores24' and mid=='scores24-volleyball-'+str(c.get('providerMatchId'))]
+    if len(matches)!=1:return None
+    c=matches[0]
+    if c.get('leagueSlug')!='russia-superliga' or c.get('tableKey')!='Scores24|volleyball|russia-superliga' or c.get('leagueName')!=row['competition'] or c.get('source')!=source or c.get('sourceTeamIds')!=ids or c.get('teamIds')!=ids:return None
+    if c.get('tableEligible') is False:return None
+    for name in (row.get('a'),row.get('b')):
+        if not isinstance(name,str) or missing(name) or re.search(r'\b(?:women|womens|woman|female|ladies|mixed|girls|youth|junior|u[ -]?\d{2})\b|\([wk]\)|หญิง',name,re.I):return None
+    if row['a'].strip().casefold()==row['b'].strip().casefold():return None
+    return {'gender':'men','source':'https://vl-01.volley.ru/calendar/01KW9SZKA9FMZY1V2E57PF044W/current','season':'2026/27','basis':'reviewed_exact_russian_mens_superliga_scope','providerCompetitionSource':'https://scores24.live/en/volleyball/l-russia-superliga/standings'}
+
 def reviewed_league_gender(row,start):
     # Manually reviewed 2026/27 Italian SuperLega scope. Not a general
     # inference from a league lacking the word Women. Expire with the season.
@@ -688,7 +711,7 @@ def recover(doc,now):
             if words<=({'women','female'} if ga=='women' else {'men','male'}) and not ('หญิง' in league and ga!='women') and not ('ชาย' in league and ga!='men') and 'ผสม' not in league:
                 fill('gender',ga,'both_explicit_source_team_gender_suffixes')
         if missing(r.get('gender')):
-            reviewed=reviewed_league_gender(r,start) or reviewed_poland_gender(r,start) or reviewed_germany_gender(r,start) or reviewed_india_gender(r,start)
+            reviewed=reviewed_league_gender(r,start) or reviewed_poland_gender(r,start) or reviewed_germany_gender(r,start) or reviewed_russia_gender(r,start) or reviewed_india_gender(r,start)
             if reviewed and fill('gender',reviewed['gender'],reviewed['basis']):
                 r['fieldEvidence']['gender'].update(reviewedCompetitionSource=reviewed['source'],reviewedSeason=reviewed['season'])
                 if reviewed.get('providerCompetitionSource'):r['fieldEvidence']['gender']['providerCompetitionSource']=reviewed['providerCompetitionSource']
