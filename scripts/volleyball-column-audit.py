@@ -172,6 +172,35 @@ def effective_result_view(doc,now):
         {'aliasMatchId':r['targetMatchId'],'retainedMatchId':r['resultMatchId'],'officialMatchCode':r['officialMatchCode']}
         for r in candidates],'policy':'analysis_only_keep_raw_source_rows'}
 
+def analysis_board_summary(view):
+    """Expose an explicit analysis selection and league/status totals.
+    Consumers must join exact match IDs to the same raw daily snapshot.
+    """
+    from collections import Counter
+    rows=view['matches']
+    leagues={}
+    status_counts=Counter()
+    for row in rows:
+        status=row.get('status')
+        status=status.strip() if isinstance(status,str) and status.strip() else 'unknown'
+        status_counts[status]+=1
+        scope=tuple(row[k].strip() if isinstance(row.get(k),str) and row[k].strip() else 'unknown' for k in ('country','competition','gender'))
+        group=leagues.setdefault(scope,{'matches':0,'statuses':Counter(),'firstStart':None,'lastStart':None})
+        group['matches']+=1;group['statuses'][status]+=1
+        if row.get('kickoffConfirmed') is False or row.get('timeValid') is False or row.get('sourceConflicts') or status in ('postponed','cancelled','abandoned','walkover'):continue
+        try:
+            start=datetime.fromisoformat(row['start'].replace('Z','+00:00'))
+            if start.utcoffset() is None or start.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()!=row.get('date'):continue
+            start=start.astimezone(timezone.utc)
+        except (KeyError,ValueError,TypeError,AttributeError,OverflowError):continue
+        if group['firstStart'] is None or start<group['firstStart']:group['firstStart']=start
+        if group['lastStart'] is None or start>group['lastStart']:group['lastStart']=start
+    groups=[]
+    for (country,competition,gender),group in sorted(leagues.items()):
+        groups.append({'country':country,'competition':competition,'gender':gender,'matches':group['matches'],'statuses':dict(sorted(group['statuses'].items())),
+            **{k:group[k].astimezone(ZoneInfo('Asia/Bangkok')).isoformat() if group[k] is not None else None for k in ('firstStart','lastStart')}})
+    return {**{k:v for k,v in view.items() if k!='matches'},'matchIds':[r['id'] for r in rows],'statuses':dict(sorted(status_counts.items())),'byLeague':groups,'timeZone':'Asia/Bangkok'}
+
 def reviewed_cev_duplicate_groups(rows):
     """Diagnostic only: preserve every provider row and flag reviewed aliases.
     Require the two existing CEV metadata proofs to agree, not fuzzy names.
@@ -357,7 +386,7 @@ def audit(doc,form_doc,now=None):
             "reviewedCevDuplicates":reviewed,
             "reviewedFinalCandidates":{"count":len(final_candidates),"fixtures":final_candidates},
             "overdueStatusReview":overdue_status_review(doc["matches"],final_candidates,now),
-            "effectiveResultView":{k:v for k,v in effective_result_view(doc,now).items() if k!="matches"},
+            "effectiveResultView":analysis_board_summary(effective_result_view(doc,now)),
             "unresolvedTeams":{"matches":len(unresolved_teams),"sides":sum(len(r["sides"]) for r in unresolved_teams),"fixtures":unresolved_teams},
             "sourceRoutes":{k:SOURCE_ROUTES.get(k, SOURCE_ROUTES.get(k[:-1],[])) for k in keys if counts[k,"missing"]},
             "checkedAt":now.isoformat()}

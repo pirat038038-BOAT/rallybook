@@ -300,3 +300,20 @@ jobs:
               assert view['sourceRows']-view['analysisRows']==len(view['resolvedAliases'])
               print('VOLLEYBALL_EFFECTIVE_RESULT_VIEW '+json.dumps({k:v for k,v in view.items() if k!='matches'}))
           PY
+      - name: Verify reconciled league and status totals on retained daily data
+        run: |
+          python3 - <<'PY'
+          import copy, datetime as dt, gzip, json, pathlib, runpy
+          root=pathlib.Path.cwd()
+          p=root/'dist/sports-daily/volleyball/2026-12-10.json.gz'
+          if p.exists():
+              doc=json.loads(gzip.decompress(p.read_bytes()))
+              before=copy.deepcopy(doc)
+              audit=runpy.run_path(str(root/'scripts/volleyball-column-audit.py'))['audit'](doc,{},dt.datetime.now(dt.timezone.utc))
+              v=audit['effectiveResultView']
+              assert doc==before
+              assert v['sourceRows']==len(doc['matches'])
+              assert v['analysisRows']==len(set(v['matchIds']))==sum(v['statuses'].values())==sum(r['matches'] for r in v['byLeague'])
+              assert set(v['matchIds'])=={r['id'] for r in doc['matches']}-{r['aliasMatchId'] for r in v['resolvedAliases']}
+              print('VOLLEYBALL_ANALYSIS_BOARD_PREVIEW '+json.dumps({'sourceRows':v['sourceRows'],'analysisRows':v['analysisRows'],'statuses':v['statuses'],'leagues':len(v['byLeague']),'timeZone':v['timeZone']}))
+          PY
