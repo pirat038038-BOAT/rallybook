@@ -374,3 +374,18 @@ for games in ([vb,bad,independent],[bad,vb,independent],[vb,bad,vb,independent])
  assert report['conflictingSourceIds']==1 and report['status']=='partial'
  assert report['periodEvidence']['completedRows']==1 and report['periodEvidence']['candidateRows']==1
 print('PASS: malformed duplicate volleyball identity quarantine and independent fixture preservation')
+
+# Badminton category diagnostics must reuse the single existing page request.
+calls=[];G2['SOURCE_ERRORS']={}
+g={'id':'test-evidence','sportId':16,'slug':'test-match','home':{'id':'a','title':'Alpha'},'away':{'id':'b','title':'Beta'},
+   'startsAt':dt.datetime.fromisoformat('2026-11-16T20:00:00+07:00').timestamp(),'status':'scheduled'}
+stage={'id':'stage','title':'Example Open','tournament':{'id':'event','category':'WS'}}
+g['stage']=stage
+G2['request']=lambda url:(calls.append(url) or b'page','2026-11-16T12:00:00+07:00')
+G2['beta_extract']=lambda body,sport,day,page=1:{'pageCount':1,'gamesCount':1,'startIndex':0,'stages':[{'stage':stage,'games':[g]}]}
+rows,report=E['beta_fetch']('badminton','2026-11-16')
+assert len(calls)==1 and len(rows)==1
+assert report['tournamentCategoryEvidence']['candidateCategories']=={'WS':1}
+assert report['tournamentCategoryEvidence']['requestsAttempted']==0
+assert rows[0]['gender']=='' and rows[0]['discipline']==''
+print('PASS: automatic badminton refresh reuses one existing request for tournament review; no category writes')
