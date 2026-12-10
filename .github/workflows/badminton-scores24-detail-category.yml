@@ -38,14 +38,15 @@ jobs:
           if [ "$EVENT_NAME" = pull_request ]; then AUDIT_DATE=2026-12-10; fi
           python3 scripts/badminton-scores24-detail-category.py --date "$AUDIT_DATE" | tee detail-plan.json
       - name: One bounded detail request
-        if: (github.event_name == 'workflow_dispatch' && inputs.live == true) || (github.event_name == 'pull_request' && github.event.action == 'opened' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'badminton/scores24-detail-category-v851' && github.run_attempt == 1)
+        if: (github.event_name == 'workflow_dispatch' && inputs.live == true) || (github.event_name == 'pull_request' && github.event.action == 'opened' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'badminton/v5-scores24-detail-gap-evidence' && github.run_attempt == 1)
         env:
           AUDIT_DATE: ${{ inputs.date }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          if [ "$EVENT_NAME" = pull_request ]; then AUDIT_DATE=2026-12-10; fi
-          python3 scripts/badminton-scores24-detail-category.py --date "$AUDIT_DATE" --live | tee detail-review.json
+          GAP=any
+          if [ "$EVENT_NAME" = pull_request ]; then AUDIT_DATE=2026-12-10; GAP=both; fi
+          python3 scripts/badminton-scores24-detail-category.py --date "$AUDIT_DATE" --gap "$GAP" --live | tee detail-review.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
