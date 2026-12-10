@@ -900,7 +900,7 @@ def recovery_queue_report(jobs,gaps,verified,attempts):
             if kind not in verified.get(url,{}):counts['missingFields'][kind+'Rank']+=1
     return counts
 
-def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,gaps=None):
+def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,gaps=None,levels=None):
     """Prefer first attempts, then retry due gaps; balance new male/female/archive queues."""
     groups={}
     retry=[]
@@ -943,6 +943,18 @@ def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,g
         if due:
             job=min(due,key=lambda j:(attempts[j[0]],priority(j)))
             selected.append(job);retry.remove(job)
+    # Reserve one existing slot for a first-attempt ITF/UTR physical gap, based only on verified local event labels.
+    # Leave at least five slots for the normal balanced queues when using the standard limit.
+    if levels and limit>=8 and len(selected)<limit:
+        target_groups=('itfWomen','itfMen','utr')
+        rotation=len(attempts)%len(target_groups)
+        target_groups=target_groups[rotation:]+target_groups[:rotation]
+        for group in target_groups:
+            eligible=[j for q in queues.values() for j in q if group in levels.get(j[0],set()) and {'heightCm','weightKg'}&set(gaps.get(j[0],[]))]
+            if not eligible:continue
+            job=min(eligible,key=lambda j:(-len({'heightCm','weightKg'}&set(gaps.get(j[0],[]))),priority(j)))
+            selected.append(job);queues[job[2] or 'unconfirmed'].remove(job)
+            break
     while len(selected)<limit and any(queues.values()):
         for group in order:
             if queues.get(group) and len(selected)<limit:selected.append(queues[group].popleft())
@@ -974,8 +986,13 @@ def main():
     wta_physical,wta_stats=wta_physical_evidence(candidates,data.get('players',{}),ROOT/'data/wta-ranking-feeds',dt.datetime.now(dt.timezone.utc).date())
     prior_supplements,_=supplement_profile_fields(candidates,identities,records,legacy,catalog,dt.datetime.now(dt.timezone.utc).date(),wta_physical,wikidata_measurements(candidates,data.get('wikidataPhysical',{})))
     gaps=missing_profile_fields(candidates,prior_supplements,identities,records,dt.datetime.now(dt.timezone.utc).date())
-    jobs=select_jobs(candidates,verified,attempts,outcomes,now,pending=pending,gaps=gaps)
+    queue_candidates=candidates
+    queue_today=dt.datetime.now(dt.timezone.utc).date()
+    queue_levels,queue_level_audit=observed_levels(candidates,D/'careers',queue_today)
+    jobs=select_jobs(candidates,verified,attempts,outcomes,now,pending=pending,gaps=gaps,levels=queue_levels)
     data['profileRecoveryQueue']=recovery_queue_report([] if paused else jobs,gaps,verified,attempts)
+    data['profileRecoveryQueue']['selectedByObservedLevel']={k:sum(k in queue_levels.get(u,set()) for u,_,_ in ([] if paused else jobs)) for k in ('itfWomen','itfMen','utr')}
+    data['profileRecoveryQueue']['levelScope']='explicit retained completed-event levels; overlapping groups; selected jobs, not completed requests'
     data['profileRecoveryQueue']['sourcePaused']=paused
     data['profileRecoveryQueue']['plannedAt']=dt.datetime.now(dt.timezone.utc).isoformat()
     start=time.monotonic();success=0;failures=0;retained_physical=0
@@ -1040,7 +1057,7 @@ def main():
     data['explorerCoverage']={'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'scope':'exact URL-bound current and historical local roster; rank fields only; unknown or never ranked not counted','byTour':coverage,'archiveObservedDateFields':observed,'sourcePaused':paused}
     data['explorerAttemptCoverage']={'scope':'latest attempt only; prior verified ranks retained independently; legacy attempts have no recorded reason','byTour':summarize_attempts(candidates,attempts,outcomes),'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat()}
     data['combinedCoverage']={'scope':'verified exact roster identities; WTA/ATP official dates and archive-only observations counted separately','byTour':combined_coverage(candidates,records,data.get('players',{}),today,archive,atp),'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat()}
-    levels,level_audit=observed_levels(candidates,D/'careers',today)
+    levels,level_audit=(queue_levels,queue_level_audit) if candidates==queue_candidates and today==queue_today else observed_levels(candidates,D/'careers',today)
     data['playerProfileCoverage']=profile_coverage(base_candidates,candidates,supplements,data['combinedCoverage']['byTour'],today,cohorts,levels if level_audit['indexAvailable'] and level_audit['shardsRead'] else None)
     data['playerProfileCoverage']['competitionLevelAudit']=level_audit
     data['playerProfileCoverage']['checkedAt']=dt.datetime.now(dt.timezone.utc).isoformat()
