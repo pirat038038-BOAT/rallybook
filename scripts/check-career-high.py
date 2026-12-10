@@ -909,3 +909,19 @@ with tempfile.TemporaryDirectory() as temp:
  assert E['recover_atp_reviewed_ids'](ac,af,today)[1]['addedIds']==0
 actual_atp_ids,atp_id_audit=E['recover_atp_reviewed_ids'](real_recovered,pathlib.Path(__file__).resolve().parents[1]/'data/atp-career-high-evidence.json',today)
 print('TENNIS_ATP_REVIEWED_ID_AUDIT '+json.dumps(atp_id_audit,sort_keys=True),flush=True)
+
+# V106: WTA queue combines roster snapshots without duplicate or conflicting identity jobs.
+def qp(i,**kw):
+ return {'id':i,'name':f'Queue Player {i}','explorerUrl':f'https://www.tennisexplorer.com/player/queue-{i}/','birthDate':'1998-01-02','rank':i,**kw}
+queue_now='2026-12-10T02:50:00+00:00'
+queue_players=[qp(i) for i in range(1,32)]
+queue_old={'players':{'women:1':{'checkedAt':queue_now},'women:2':{'physical':{'heightCm':180,'weightKg':70}}},'attempts':{'3':'2026-12-09T00:00:00Z'}}
+queue_jobs,queue_audit=M['select_profile_jobs'](queue_players+[qp(4),qp(5,name='Wrong Person'),qp(6,explorerUrl=qp(7)['explorerUrl'])],queue_old,queue_now)
+assert len(queue_jobs)==24 and len({p['id'] for p in queue_jobs})==24
+assert not {1,5,6,7}&{p['id'] for p in queue_jobs}
+assert queue_audit['ambiguousIds']==3
+assert queue_jobs[0]['id']==4
+q,qa=M['select_profile_jobs']([qp(1,birthDate=None),qp(1),qp(2),qp(3)],{'players':{},'attempts':{'1':'2026-12-08','2':'2026-12-09'}},queue_now,limit=3)
+assert [p['id'] for p in q]==[3,1,2] and q[1]['birthDate']=='1998-01-02'
+assert M['select_profile_jobs']([qp(1),qp(1,birthDate='1999-01-02')],{},queue_now)[0]==[]
+print('TENNIS_WTA_PROFILE_QUEUE_REGRESSION passed',flush=True)
