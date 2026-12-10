@@ -90,6 +90,46 @@ def kickoff_fields(row):
     except (KeyError,ValueError,TypeError,AttributeError):valid_time=False
     return valid_date,valid_time
 
+def reviewed_cev_duplicate_groups(rows):
+    """Diagnostic only: preserve every provider row and flag reviewed aliases.
+    Require the two existing CEV metadata proofs to agree, not fuzzy names.
+    """
+    from collections import defaultdict
+    groups=defaultdict(list)
+    ids=Counter(r.get('id') for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str))
+    for row in rows:
+        if not isinstance(row,dict) or not isinstance(row.get('id'),str) or ids[row['id']]!=1 or row.get('sourceConflicts') or row.get('gender')!='men':continue
+        provider=row.get('provider')
+        if provider not in ('Scores24','Betapilive'):continue
+        if row.get('kickoffConfirmed') is False or row.get('timeValid') is False:continue
+        if not all(valid_team_id(row.get(k)) for k in ('aId','bId')) or str(row['aId'])==str(row['bId']):continue
+        proof=row.get('fieldEvidence')
+        if not isinstance(proof,dict):continue
+        a,b=proof.get('gender'),proof.get('round')
+        if not isinstance(a,dict) or a!=b or a.get('provider')!='CEV' or a.get('identityBasis')!='exact_reviewed_cev_dec10_cl_provider_fixture':continue
+        code=a.get('officialMatchCode')
+        if not isinstance(code,str) or not re.fullmatch(r'CLVM [0-9]+',code) or a.get('season')!='2027' or a.get('verifiedDate')!=row.get('date') or a.get('source')!='https://www-old.cev.eu/Competition-Area/CompetitionView.aspx?ID=1947':continue
+        try:
+            start=datetime.fromisoformat(row['start'].replace('Z','+00:00'))
+            official=datetime.fromisoformat(a['officialStart'].replace('Z','+00:00'))
+            if start.utcoffset() is None or official.utcoffset() is None or start!=official:continue
+            if start.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()!=row['date']:continue
+        except (KeyError,TypeError,ValueError,AttributeError):continue
+        if not isinstance(row.get('round'),str) or not re.fullmatch(r'Pool [A-E]',row['round']):continue
+        groups[(a['season'],code,start.isoformat() if start.utcoffset().total_seconds()==0 else start.astimezone(timezone.utc).isoformat(),row['round'])].append(row)
+    pairs=[]
+    for (season,code,start,round_name),group in sorted(groups.items()):
+        if len(group)!=2 or {r['provider'] for r in group}!={'Scores24','Betapilive'}:continue
+        observations=[]
+        for r in sorted(group,key=lambda r:r['provider']):
+            score=r.get('score')
+            final=r.get('status')=='completed' and isinstance(score,list) and len(score)==2 and all(score_value(v) for v in score)
+            observations.append({'matchId':r['id'],'provider':r['provider'],'status':r.get('status'),'finalScore':list(map(int,score)) if final else None})
+        finals=[r['finalScore'] for r in observations if r['finalScore'] is not None]
+        reason='conflicting_final_scores' if len(finals)==2 and finals[0]!=finals[1] else 'status_mismatch' if observations[0]['status']!=observations[1]['status'] else 'reviewed_alias_pair'
+        pairs.append({'season':season,'officialMatchCode':code,'start':start,'round':round_name,'observations':observations,'reason':reason})
+    return {'groups':len(pairs),'providerRows':2*len(pairs),'statusMismatches':sum(r['reason']=='status_mismatch' for r in pairs),'conflictingFinalScores':sum(r['reason']=='conflicting_final_scores' for r in pairs),'fixtures':pairs,'policy':'review_only_no_automatic_merge'}
+
 def audit(doc,form_doc,now=None):
     now=now or datetime.now(timezone.utc)
     counts=Counter()
@@ -196,6 +236,7 @@ def audit(doc,form_doc,now=None):
             "columnsByCompetition":[{"provider":scope[0],"country":scope[1],"competition":scope[2],"gender":scope[3],"matches":c["matches","count"],"columns":{k:{s:c[k,s] for s in ("available","missing","notApplicable")} for k in keys}} for scope,c in sorted(by_competition.items())],
             "metadataProvenance":{k:{source:n for (field,source),n in sorted(metadata_sources.items()) if field==k} for k in ("gender","round")},
             "gaps":gaps,"matches":len(doc["matches"]),
+            "reviewedCevDuplicates":reviewed_cev_duplicate_groups(doc["matches"]),
             "unresolvedTeams":{"matches":len(unresolved_teams),"sides":sum(len(r["sides"]) for r in unresolved_teams),"fixtures":unresolved_teams},
             "sourceRoutes":{k:SOURCE_ROUTES.get(k, SOURCE_ROUTES.get(k[:-1],[])) for k in keys if counts[k,"missing"]},
             "checkedAt":now.isoformat()}
