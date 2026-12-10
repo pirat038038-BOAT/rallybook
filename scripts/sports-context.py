@@ -431,6 +431,10 @@ def volleyball_reviewed_cev_standings(row,state,ranks,now=None):
  for v in pair:
   m=re.search(r'\b(?:pool|group)\s+([A-E])\b',str(v.get('scope','')),re.I)
   if m and m.group(1).upper()!=binding[6][-1]:return ranks
+ # Do not combine a previously populated side from a different league,
+ # group, season or source with the recovered pair.
+ for old,v in zip(ranks,pair):
+  if old and (not isinstance(old,dict) or any(old.get(k)!=v.get(k) for k in ('teamId','provider','source','scope','season','seasonYear','seasonId','gender','basis'))):return ranks
  out=list(ranks)
  for i,v in enumerate(pair):
   if not out[i]:out[i]=copy.deepcopy(v)
