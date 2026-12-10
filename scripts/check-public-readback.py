@@ -149,3 +149,21 @@ with tempfile.TemporaryDirectory() as tmp:
  result=select({},remote_manifest,{profile:('b'*64,100,None),daily:('c'*64,100,None)},pathlib.Path(tmp),today=today,approved=False,verify=verified)
  assert not result['pendingProfileAssets'] and {x[0] for x in result['changed']}=={profile,daily}
 print('PASS optional oversized profile deferral: verified prior bytes, strict rejection, daily sports independent, normal size resumes')
+
+
+# Dashboard readback must cover the reader and all locally present assets.
+dashboard=module['basketball_dashboard_readback']
+assets=module['BASKETBALL_DASHBOARD_ASSETS']
+inventory={p:('a'*64,100,None) for p in ('sports-daily.js',*assets)}
+verified={p:v[0] for p,v in inventory.items()}
+proof=dashboard(inventory,verified)
+assert proof['allDashboardAssetsVerified'] and not proof['browserRenderingVerified']
+assert set(proof['assetHashes'])==set(assets) and not proof['missingAssets']
+for path in inventory:
+ bad=dict(verified);bad[path]='b'*64
+ try:dashboard(inventory,bad);raise AssertionError('Unverified dashboard asset accepted')
+ except RuntimeError as e:assert 'not checksum verified' in str(e)
+partial=dict(inventory);del partial[assets[0]]
+proof=dashboard(partial,verified)
+assert not proof['allDashboardAssetsVerified'] and proof['missingAssets']==[assets[0]]
+print('PASS basketball dashboard checksum evidence: all present assets verified, missing assets explicit, no browser claim')
