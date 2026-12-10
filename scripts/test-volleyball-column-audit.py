@@ -570,14 +570,25 @@ class AuditTests(unittest.TestCase):
             return {"sport":"volleyball","date":"2026-12-10","matches":rows}
         original=copy.deepcopy(rows)
         recover=mod["recover_cev_dec10_cup"]
-        self.assertEqual(recover(doc(rows),now),{"gender":7,"round":7})
+        self.assertEqual(recover(doc(rows),now),{"gender":8,"round":8})
         for before,after in zip(original,rows):
             self.assertEqual((after["gender"],after["round"]),("men","16th Finals"))
             self.assertEqual({k:v for k,v in after.items() if k not in ("gender","round","fieldEvidence")},before)
+        alias=next(r for r in rows if r["id"]=="betapilive-volleyball-6b0f7bcacdd963bcfc47fe52")
+        self.assertEqual(alias["fieldEvidence"]["gender"]["officialMatchCode"],"CCM 35")
+        self.assertEqual(alias["fieldEvidence"]["round"]["teamAliasSource"],"https://www.volejbalcb.cz/article/2504")
         self.assertEqual(recover(doc(rows),now),{})
-        for patch in (dict(a="Wrong"),dict(bId="a"*24),dict(aId="c"*24),dict(source=original[0]["source"].replace("-"+original[0]["id"].removeprefix("betapilive-volleyball-"),"/"+original[0]["id"].removeprefix("betapilive-volleyball-"))),dict(competition="CEV Cup Women"),dict(start="2026-12-09T17:00:00Z"),dict(gender="women"),dict(round="Final"),dict(sourceConflicts=["dispute"]),dict(status="postponed"),dict(checkedAt="2099-01-01T00:00:00Z")):
+        for patch in (dict(a="Wrong"),dict(bId="a"*24),dict(aId="c"*24),dict(source=original[0]["source"].replace("-"+original[0]["id"].removeprefix("betapilive-volleyball-"),"/"+original[0]["id"].removeprefix("betapilive-volleyball-"))),dict(competition="CEV Cup Women"),dict(start="2026-12-09T17:01:00Z"),dict(gender="women"),dict(round="Final"),dict(sourceConflicts=["dispute"]),dict(status="postponed"),dict(checkedAt="2099-01-01T00:00:00Z")):
             self.assertEqual(recover(doc([dict(original[0],**patch)]),now),{},patch)
         self.assertEqual(recover(doc([copy.deepcopy(original[0]),copy.deepcopy(original[0])]),now),{})
+        # Verify every reviewed fixture rejects a shifted kickoff independently
+        # of insertion order or the actual official UTC time.
+        from datetime import timedelta
+        for r in original:
+            shifted=(datetime.fromisoformat(r["start"].replace("Z","+00:00"))+timedelta(minutes=1)).isoformat()
+            wrong=dict(r,start=shifted);before=copy.deepcopy(wrong)
+            self.assertEqual(recover(doc([wrong]),now),{},r["id"])
+            self.assertEqual(wrong,before)
 
     def test_cev_dec10_challenge_exact_recovery(self):
         import copy
