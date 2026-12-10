@@ -1275,6 +1275,16 @@ def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,g
     retry.sort(key=lambda job:(len(verified[job[0]]),attempts[job[0]],priority(job)))
     return selected+retry[:max(0,limit-len(selected))]
 
+def explorer_queue_outcomes(selected,attempted_urls,identity_urls,rank_successes,paused):
+    """Separate identity acceptance from rank retrieval and unattempted jobs."""
+    attempted=set(attempted_urls);accepted=set(identity_urls)
+    if not accepted<=attempted or not 0<=rank_successes<=len(accepted)<=len(attempted)<=selected:
+        raise ValueError('Inconsistent TennisExplorer queue outcome')
+    return {'attempted':len(attempted),'identityAccepted':len(accepted),'rankAccepted':rank_successes,
+            'identityOnly':len(accepted)-rank_successes,'identityFailed':len(attempted)-len(accepted),
+            'deferred':selected-len(attempted),'sourcePausedAfter':bool(paused),
+            'identityAcceptancePct':round(100*len(accepted)/len(attempted),2) if attempted else None}
+
 def main():
     data=json.loads(OUT.read_text()) if OUT.exists() else {'players':{}}
     now=time.time()
@@ -1314,9 +1324,10 @@ def main():
     data['profileRecoveryQueue']['sourcePaused']=paused
     data['profileRecoveryQueue']['plannedAt']=dt.datetime.now(dt.timezone.utc).isoformat()
     start=time.monotonic();success=0;failures=0;retained_physical=0
+    attempted_urls=[];identity_urls=[]
     for url,p,tour in ([] if paused else jobs[:8]):
         if time.monotonic()-start>35:break
-        attempts[url]=time.time()
+        attempts[url]=time.time();attempted_urls.append(url)
         try:
             with urllib.request.urlopen(url,timeout=8) as response:
                 if url_key(response.geturl())!=url:raise ValueError('Redirected profile')
@@ -1327,6 +1338,7 @@ def main():
             retained_physical+=retain_partial_physical(record,identities.get(url),records.get(url),p,tour,url)
             record.pop('_absentPhysical',None)
             identities[url]={k:v for k,v in record.items() if k!='records'}
+            identity_urls.append(url)
             if not record['records']:
                 raise ValueError('No explicit career high')
             previous=records.get(url,{})
@@ -1350,6 +1362,7 @@ def main():
             failures+=1
             outcomes[url]={'reason':attempt_reason(e),'attemptedAt':attempts[url]}
         save(data)
+    data['profileRecoveryQueue'].update(explorer_queue_outcomes(data['profileRecoveryQueue']['selected'],attempted_urls,identity_urls,success,paused))
     candidates,identity_stats=recover_identities(base_candidates,identities,records)
     candidates,wta_id_stats=recover_wta_archive_ids(candidates,D/'doubles-data/official-rankings',dt.datetime.now(dt.timezone.utc).date())
     candidates,atp_identity_audit=reconcile_atp_ids(candidates,ROOT/'data/atp-career-high-evidence.json',ROOT/'data/atp-identity-catalog.json',dt.datetime.now(dt.timezone.utc).date())
