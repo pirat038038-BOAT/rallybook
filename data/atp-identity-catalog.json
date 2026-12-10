@@ -1,0 +1,29 @@
+[
+  {
+    "name": "Carlos Alcaraz",
+    "explorerUrl": "https://www.tennisexplorer.com/player/alcaraz-5ab70/",
+    "birthDate": "2003-05-05",
+    "atpId": "A0E2",
+    "source": "https://www.atptour.com/en/players/carlos-alcaraz/a0e2/overview",
+    "reviewedAt": "2026-12-10",
+    "basis": "reviewed ATP profile identity"
+  },
+  {
+    "name": "Jannik Sinner",
+    "explorerUrl": "https://www.tennisexplorer.com/player/sinner-8b8e8/",
+    "birthDate": "2001-08-16",
+    "atpId": "S0AG",
+    "source": "https://www.atptour.com/en/players/jannik-sinner/s0ag/overview",
+    "reviewedAt": "2026-12-10",
+    "basis": "reviewed ATP profile identity"
+  },
+  {
+    "name": "Novak Djokovic",
+    "explorerUrl": "https://www.tennisexplorer.com/player/djokovic/",
+    "birthDate": "1987-05-22",
+    "atpId": "D643",
+    "source": "https://www.atptour.com/en/players/djokovic-novak/d643/overview",
+    "reviewedAt": "2026-12-10",
+    "basis": "reviewed ATP profile identity"
+  }
+]
