@@ -59,6 +59,8 @@ class AuditTests(unittest.TestCase):
             self.assertEqual(mod["effective_result_view"]({"matches":[final,dict(old,**patch)]},now)["analysisRows"],2)
         self.assertEqual(mod["effective_result_view"]({"matches":[final,old,old]},now)["analysisRows"],0)
         self.assertEqual(raw["effectiveResultView"]["analysisRows"],1)
+        self.assertEqual(raw["effectiveResultView"]["matchIds"],[final["id"]])
+        self.assertEqual(raw["effectiveResultView"]["statuses"],{"completed":1})
         self.assertNotIn("matches",raw["effectiveResultView"])
         for patch in (dict(aId="bad"),dict(source="https://example.org"),dict(checkedAt="2026-12-09T16:00:00Z"),dict(checkedAt="2026-12-11T00:00:00Z"),dict(winner=2),dict(periodScores=[[25,25,25,25],[22,21,25,19]]),dict(score=[3,0])):
             self.assertEqual(audit({"matches":[dict(final,**patch),old]},{},now)["reviewedFinalCandidates"]["count"],0,patch)
@@ -86,6 +88,24 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(raw["overdueStatusReview"]["count"],5)
         summary=runpy.run_path(str(Path(__file__).with_name("volleyball-all-column-recovery.py")))["report"]({"2026-12-10":{"audit":raw,"recovered":{},"formStatus":"missing","archiveStatus":"missing"}},now)
         self.assertEqual(summary["dates"]["2026-12-10"]["overdueStatusReview"],raw["overdueStatusReview"])
+
+    def test_analysis_board_summary(self):
+        from copy import deepcopy
+        from datetime import datetime,timezone
+        mod=runpy.run_path(str(Path(__file__).with_name("volleyball-column-audit.py")))
+        rows=[self.row(id="first",date="2026-12-10",country="Italy",competition="League",gender="men",start="2026-12-09T18:00:00Z",status="completed"),self.row(id="last",date="2026-12-10",country="Italy",competition="League",gender="men",start="2026-12-10T21:30:00+07:00"),self.row(id="postponed",date="2026-12-10",country="Italy",competition="League",gender="men",start="2026-12-10T23:30:00+07:00",status="postponed"),self.row(id="women",date="2026-12-10",country="Italy",competition="League",gender="women",start="2026-12-10T03:00:00Z",timeValid=False)]
+        before=deepcopy(rows)
+        raw=audit({"matches":rows},{},datetime(2026,12,10,5,tzinfo=timezone.utc))
+        view=raw["effectiveResultView"]
+        self.assertEqual(view["matchIds"],["first","last","postponed","women"])
+        self.assertEqual(view["statuses"],{"completed":1,"postponed":1,"scheduled":2})
+        self.assertEqual(view["analysisRows"],sum(x["matches"] for x in view["byLeague"]))
+        men,women=view["byLeague"]
+        self.assertEqual(men["firstStart"],"2026-12-10T01:00:00+07:00")
+        self.assertEqual(men["lastStart"],"2026-12-10T21:30:00+07:00")
+        self.assertIsNone(women["firstStart"])
+        self.assertEqual(rows,before)
+        self.assertEqual(raw["matches"],4)
 
     def test_missing_and_not_applicable(self):
         a=audit({"matches":[self.row()]},{})["columns"]
