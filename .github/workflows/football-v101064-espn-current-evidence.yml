@@ -16,6 +16,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check lxml
       - run: python -m py_compile scripts/sports-context.py scripts/refresh-sports-daily.py
       - run: python scripts/check-football-v101064-espn-current-evidence.py
       - run: python scripts/check-football-v101062-native-odds-evidence.py
