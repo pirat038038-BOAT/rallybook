@@ -1175,3 +1175,14 @@ for bad in (country_fixture_html.replace('Sex: man','Sex: man Sex: woman'),count
  except ValueError:pass
  else:raise AssertionError('Ambiguous or invalid profile identity accepted')
 print('TENNIS_EXPLORER_LABEL_UNIQUENESS_REGRESSION passed',flush=True)
+
+# V121: identity-only responses are useful biography successes, not rank successes.
+eo=E['explorer_queue_outcomes'](8,['a','b','c','d'],['a','b','c'],2,True)
+assert eo=={'attempted':4,'identityAccepted':3,'rankAccepted':2,'identityOnly':1,'identityFailed':1,'deferred':4,'sourcePausedAfter':True,'identityAcceptancePct':75.0}
+assert E['explorer_queue_outcomes'](0,[],[],0,True)['identityAcceptancePct'] is None
+assert E['explorer_queue_outcomes'](8,['a'],[],0,False)['deferred']==7
+for args in ((1,['a','b'],[],0,False),(1,['a'],['b'],0,False),(1,['a'],['a'],2,False)):
+ try:E['explorer_queue_outcomes'](*args)
+ except ValueError:pass
+ else:raise AssertionError('Invalid explorer queue outcome accepted')
+print('TENNIS_EXPLORER_QUEUE_OUTCOME_REGRESSION passed',flush=True)
