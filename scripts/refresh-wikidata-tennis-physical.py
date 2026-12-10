@@ -41,7 +41,7 @@ def parse_results(rows,jobs):
         if t=='women' and pid!=str(p.get('id')):continue
         if t=='men' and not re.fullmatch(r'[A-Za-z0-9]{4,8}',pid):continue
         if t=='men':pid=pid.upper()
-        if t=='men' and p.get('atpId') and pid!=str(p['atpId']).upper():continue
+        if t=='men' and (p.get('atpIdentityConflict') or (p.get('atpId') and pid!=str(p['atpId']).upper())):continue
         qid=qid.rsplit('/',1)[-1]
         persons.setdefault(url,set()).add((qid,pid))
         for kind,field in [('hand','hand'),('country','sportCountry')]:
@@ -124,6 +124,7 @@ def select_jobs(candidates,state,now,today,prior=None,identities=None,records=No
         if len(urls)!=1:continue
         u=urls[0];p,t=candidates[u]
         if t=='women' and not str(p.get('id','')).isdigit():continue
+        if t=='men' and p.get('atpIdentityConflict'):continue
         if not isinstance(p.get('name'),str) or len(p['name'])>100 or (u in attempts and now-attempts[u]<30*86400):continue
         groups[t].append((u,p,t))
     def priority(job):
@@ -173,8 +174,7 @@ def main():
     candidates,_=E['recover_identities'](E['roster'](),data.get('explorerIdentities',{}),data.get('explorerPlayers',{}))
     today=dt.datetime.now(dt.timezone.utc).date()
     candidates,_=E['recover_wta_archive_ids'](candidates,ROOT/'dist/doubles-data/official-rankings',today)
-    candidates,_=E['recover_atp_reviewed_ids'](candidates,ROOT/'data/atp-career-high-evidence.json',today)
-    candidates,_=E['recover_atp_catalog_ids'](candidates,ROOT/'data/atp-identity-catalog.json',today)
+    candidates,_=E['reconcile_atp_ids'](candidates,ROOT/'data/atp-career-high-evidence.json',ROOT/'data/atp-identity-catalog.json',today)
     identities=data.get('explorerIdentities',{});records=data.get('explorerPlayers',{})
     # Revalidate retained evidence before ranking gaps; no new network requests.
     legacy,catalog=E['local_profile_sources']()
