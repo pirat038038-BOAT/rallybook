@@ -1,4 +1,4 @@
-import {IDENTITY_BACKUP_CRON,runScheduledIdentityBackup,loadIdentityBackup} from './identity-backup.mjs';
+import {IDENTITY_BACKUP_CRON,runScheduledIdentityBackup,loadIdentityBackup,listIdentityBackups} from './identity-backup.mjs';
 import {handleIdentityRequest} from './identity.mjs';
 import {runBackupWithFailureNotice} from './backup-alert.mjs';
 import {runAuditedBackup,readBackupRuns,listResearchBackups,loadResearchBackup,reviewBackupCoverage,previewBackupRetention,auditBackupIntegrity,INTEGRITY_CRON,runScheduledIntegrityAudit,readIntegrityRuns} from './backup.mjs';
@@ -60,7 +60,7 @@ async function readBoundedBody(req){
 const reply=(status,data,extra={})=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...extra}});
 async function handleResearchRequest(req,env,readBody=readBoundedBody){
  const path=new URL(req.url).pathname;
- const identityBackupMatch=path.match(/^\/api\/research\/identity-backups\/(football|tennis|basketball|volleyball|badminton)\/(\d{4}-\d{2}-\d{2})\/([1-9]\d{0,14})$/);
+ const identityBackupMatch=path.match(/^\/api\/research\/identity-backups\/(football|tennis|basketball|volleyball|badminton)\/(\d{4}-\d{2}-\d{2})(?:\/([1-9]\d{0,14}))?$/);
  const identityMatch=path.match(/^\/api\/research\/identity-mapping\/(football|tennis|basketball|volleyball|badminton)(?:\/(history)(?:\/([1-9]\d{0,14}))?)?$/);
  const historyPath=path==='/api/research/workspace/history',historyMatch=path.match(/^\/api\/research\/workspace\/history\/([1-9]\d{0,14})$/);
  const backupMatch=path.match(/^\/api\/research\/backups\/(\d{4}-\d{2}-\d{2})(?:\/([1-9]\d{0,14}))?$/);
@@ -75,6 +75,7 @@ async function handleResearchRequest(req,env,readBody=readBoundedBody){
   if(!validDate(identityBackupMatch[2]))return reply(400,{error:'INVALID_BACKUP_DATE'});
   if(!env.RESEARCH_IDENTITY_BACKUP_BUCKET)return reply(503,{error:'BACKUP_STORAGE_UNAVAILABLE'});
   try{
+   if(!identityBackupMatch[3])return reply(200,await listIdentityBackups(env.RESEARCH_IDENTITY_BACKUP_BUCKET,identityBackupMatch[1],identityBackupMatch[2]));
    const data=await loadIdentityBackup(env.RESEARCH_IDENTITY_BACKUP_BUCKET,identityBackupMatch[1],identityBackupMatch[2],Number(identityBackupMatch[3]));
    return data?reply(200,data):reply(404,{error:'BACKUP_NOT_FOUND'});
   }catch{return reply(503,{error:'BACKUP_UNAVAILABLE_OR_INVALID'})}
