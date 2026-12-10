@@ -181,3 +181,50 @@ export async function auditBackupIntegrity(bucket,days,normalize,now=Date.now(),
  const counts={};for(const status of ['VERIFIED','NO_BACKUP_FOUND','LIST_FAILED','MISSING_ON_READ','INVALID_BACKUP','READ_FAILED'])counts[status]=rows.filter(r=>r.status===status).length;
  return {mode:'LATEST_PER_DUE_DAY',asOf:new Date(now).toISOString(),days,counts,rows};
 }
+
+export const INTEGRITY_CRON='45 20 * * *'; // 03:45 Thailand time
+const INTEGRITY_STATUSES=['VERIFIED','NO_BACKUP_FOUND','LIST_FAILED','MISSING_ON_READ','INVALID_BACKUP','READ_FAILED'];
+function normalizeIntegrityReport(d,scheduledTime){
+ if(!d||d.mode!=='LATEST_PER_DUE_DAY'||d.days!==3||!Array.isArray(d.rows)||d.rows.length!==3||d.asOf!==new Date(scheduledTime).toISOString())throw Error('INTEGRITY_REPORT_INVALID');
+ const day=backupDate(scheduledTime),start=Date.parse(day+'T00:00:00Z')-(scheduledTime<Date.parse(day+'T20:15:00Z')?86400000:0);
+ const counts=Object.fromEntries(INTEGRITY_STATUSES.map(s=>[s,0]));
+ const rows=d.rows.map((r,i)=>{
+  if(!r||r.dayUTC!==backupDate(start-i*86400000)||!INTEGRITY_STATUSES.includes(r.status))throw Error('INTEGRITY_REPORT_INVALID');
+  if(['NO_BACKUP_FOUND','LIST_FAILED'].includes(r.status)?r.revision!==null:!Number.isSafeInteger(r.revision)||r.revision<1||r.revision>999999999999999)throw Error('INTEGRITY_REPORT_INVALID');
+  counts[r.status]++;return {dayUTC:r.dayUTC,revision:r.revision,status:r.status};
+ });
+ if(INTEGRITY_STATUSES.some(s=>d.counts?.[s]!==counts[s]))throw Error('INTEGRITY_REPORT_INVALID');
+ return {mode:'LATEST_PER_DUE_DAY',asOf:d.asOf,days:3,counts,rows};
+}
+export async function runScheduledIntegrityAudit(event,env,normalize,{audit=auditBackupIntegrity,clock=Date.now}={}){
+ if(env.RESEARCH_BACKUP_ENABLED!=='1'||env.RESEARCH_INTEGRITY_AUDIT_ENABLED!=='1')return {status:'DISABLED'};
+ if(event.cron!==INTEGRITY_CRON)return {status:'IGNORED_CRON'};
+ const scheduledAt=new Date(event.scheduledTime).toISOString();
+ let status='FAILED',report=null;
+ try{
+  if(!env.RESEARCH_BACKUP_BUCKET)throw Error('MISSING_BUCKET');
+  report=normalizeIntegrityReport(await audit(env.RESEARCH_BACKUP_BUCKET,3,normalize,event.scheduledTime),event.scheduledTime);
+  status=report.counts.VERIFIED===3?'VERIFIED':'REVIEW_REQUIRED';
+ }catch{report=null;status='FAILED'}
+ try{
+  if(!env.RESEARCH_DB)throw Error('MISSING_DB');
+  const result=await env.RESEARCH_DB.prepare('INSERT INTO research_integrity_runs (scheduled_at,finished_at,status,report) VALUES (?,?,?,?)').bind(scheduledAt,new Date(clock()).toISOString(),status,report?JSON.stringify(report):null).run();
+  if(result?.meta?.changes!==1)throw Error('WRITE_FAILED');
+ }catch{throw Error('INTEGRITY_AUDIT_LOG_FAILED')}
+ if(status==='FAILED')throw Error('INTEGRITY_AUDIT_FAILED');
+ // A missing workspace can legitimately mean no backup. Record review, do not treat it as corruption.
+ return {status,report};
+}
+export async function readIntegrityRuns(db,limit=30){
+ if(![10,30,60].includes(limit))throw Error('INVALID_INTEGRITY_LIMIT');
+ const res=await db.prepare('SELECT id,scheduled_at,finished_at,status,report FROM research_integrity_runs ORDER BY id DESC LIMIT ?').bind(limit).all();
+ if(!Array.isArray(res?.results)||res.results.length>limit)throw Error('INTEGRITY_LOG_READ_FAILED');
+ const runs=res.results.map(r=>{
+  if(!Number.isSafeInteger(r.id)||r.id<1||!Number.isFinite(Date.parse(r.scheduled_at))||!Number.isFinite(Date.parse(r.finished_at)))throw Error('INTEGRITY_LOG_INVALID');
+  const report=r.report===null?null:normalizeIntegrityReport(JSON.parse(r.report),Date.parse(r.scheduled_at));
+  const status=report===null?'FAILED':report.counts.VERIFIED===3?'VERIFIED':'REVIEW_REQUIRED';
+  if(r.status!==status)throw Error('INTEGRITY_LOG_INVALID');
+  return {id:r.id,scheduledAt:r.scheduled_at,finishedAt:r.finished_at,status,report};
+ });
+ return {limit,retention:60,runs};
+}
