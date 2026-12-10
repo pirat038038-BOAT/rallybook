@@ -436,3 +436,24 @@ for patch in ({'winner':True},{'winner':2},{'score':[None,72]},{'score':[False,7
  assert not basketball_final_usable({**final,**patch}),patch
 print('PASS basketball form final score and winner consistency')
 
+# Designated home/away comes only from ordered native evidence.
+BFORM=runpy.run_path(str(ROOT/'scripts/team-match-form.py'))
+native_basket={'provider':'ESPN','id':'espn-basketball-123','aId':'1','bId':'2',
+               'sourceContexts':[{'provider':'ESPN','teamIds':['1','2'],'feed':'basketball/nba'}]}
+assert BFORM['basketball_home_away'](native_basket)==('home','away')
+for change in ({'provider':'Other'},{'sourceConflicts':True},{'bId':'1'},
+               {'sourceContexts':[]},{'sourceContexts':[{'provider':'ESPN','teamIds':['2','1'],'feed':'basketball/nba'}]}):
+ assert BFORM['basketball_home_away']({**native_basket,**change})==(None,None)
+basket_history={'A':[(80,70,'B','home'),(70,90,'C','away'),(99,90,'B',None)],
+                'B':[(70,80,'A','away'),(90,99,'A',None)]}
+win=BFORM['basketball_history_windows'](basket_history,['A','B'])['teams']
+assert win[0]['overall']['all']['matches']==3
+assert win[0]['h2h']['all']['matches']==2
+assert win[0]['home']['5']['wins']==1 and win[0]['away']['5']['losses']==1
+assert win[0]['home']['5']['completeWindow'] is False
+assert win[0]['orientationKnownMatches']==2 and win[0]['orientationUnknownMatches']==1
+assert win[1]['home']['all']['matches']==0 and win[1]['home']['all']['winPct'] is None
+assert win[0]['overall']['all']['completeWindow'] is None
+print('PASS basketball observed overall, H2H and designated home/away windows')
+
+
