@@ -183,3 +183,15 @@ BEGIN
  SELECT id FROM research_budget_notice_runs ORDER BY id DESC LIMIT 500
  );
 END;
+
+-- Per-event delivery claims, separate from the bounded attempt audit.
+-- Lease expiry permits retry after an ambiguous crash; receiver deduplication remains required.
+CREATE TABLE IF NOT EXISTS research_budget_delivery_state (
+ event_key TEXT PRIMARY KEY NOT NULL CHECK (length(event_key) BETWEEN 1 AND 200),
+ status TEXT NOT NULL CHECK (status IN ('IN_FLIGHT','FAILED','ACCEPTED')),
+ attempts INTEGER NOT NULL CHECK (attempts BETWEEN 1 AND 3),
+ claim_id TEXT NOT NULL CHECK (length(claim_id)=36),
+ lease_until INTEGER NOT NULL CHECK (lease_until>=0),
+ next_attempt_at INTEGER NOT NULL CHECK (next_attempt_at>=0),
+ updated_at INTEGER NOT NULL CHECK (updated_at>=0)
+);
