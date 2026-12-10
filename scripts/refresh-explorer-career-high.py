@@ -280,11 +280,20 @@ def doubles_country_evidence(candidates,index_path,today):
         result[url]={'country':{'value':code,'source':'retained doubles player index'}}
     return result
 
+def country_comparison_key(value,codes):
+    """Equate only explicitly mapped country codes; keep unknown codes distinct."""
+    if not isinstance(value,str) or not re.fullmatch(r'[A-Z]{2,3}',value):return value
+    canonical=codes.get(value.lower())
+    return canonical if isinstance(canonical,str) and re.fullmatch(r'[A-Z]{2}',canonical) else value
+
 def supplement_profile_fields(candidates,identities,records,legacy,catalog,today,wta=None,wikidata=None,doubles=None):
     """Fill only missing fields from retained, URL-bound sources with explicit provenance."""
     fields=('birthDate','heightCm','weightKg','hand','country')
     counts={k:0 for k in fields}; conflicts={k:0 for k in fields}; result={}
-    source_stats={}
+    source_stats={};country_alias_matches=0
+    try:country_codes=json.loads((ROOT/'scripts/data/country-codes.json').read_text())
+    except (OSError,ValueError):country_codes={}
+    if not isinstance(country_codes,dict):country_codes={}
     def source_row(source):
         return source_stats.setdefault(source,{'observedProfiles':0,'selectedProfiles':0,'fields':{k:{'observed':0,'selected':0,'conflicted':0,'alreadyPresent':0,'corroborated':0} for k in fields}})
     wta=wta or {}
@@ -321,11 +330,17 @@ def supplement_profile_fields(candidates,identities,records,legacy,catalog,today
                 if k in ('heightCm','weightKg','hand','country') and isinstance(evidence,dict) and valid(k,evidence.get('value')):choices[k].append((evidence['value'],evidence['source']))
         entry={};observed_sources=set();selected_sources=set()
         for k,values in choices.items():
-            distinct={v for v,_ in values}
+            raw_distinct={v for v,_ in values}
+            distinct={country_comparison_key(v,country_codes) for v in raw_distinct} if k=='country' else raw_distinct
+            original=p.get(k)
+            original_key=country_comparison_key(original,country_codes) if k=='country' else original
+            if k=='country' and raw_distinct:
+                observed_values=raw_distinct|({original} if valid(k,original) else set())
+                if len(observed_values)>1 and len({country_comparison_key(v,country_codes) for v in observed_values})==1:country_alias_matches+=1
             sources={source for _,source in values}
             observed_sources.update(sources)
             for source in sources:source_row(source)['fields'][k]['observed']+=1
-            if len(distinct)>1 or (valid(k,p.get(k)) and distinct and p[k] not in distinct):
+            if len(distinct)>1 or (valid(k,original) and distinct and original_key not in distinct):
                 conflicts[k]+=1
                 for source in sources:source_row(source)['fields'][k]['conflicted']+=1
                 continue
@@ -340,7 +355,7 @@ def supplement_profile_fields(candidates,identities,records,legacy,catalog,today
         for source in observed_sources:source_row(source)['observedProfiles']+=1
         for source in selected_sources:source_row(source)['selectedProfiles']+=1
         if entry:result[url]={'name':p['name'],'source':url,'fields':entry}
-    return result,{'profiles':len(result),'fields':counts,'conflicts':conflicts,'bySource':source_stats,'sourceAuditScope':'retained eligible profile-field evidence, not provider uptime or request success; observed counts can overlap; selected fields have one source'}
+    return result,{'profiles':len(result),'fields':counts,'conflicts':conflicts,'bySource':source_stats,'countryAliasMatches':country_alias_matches,'sourceAuditScope':'retained eligible profile-field evidence, not provider uptime or request success; observed counts can overlap; selected fields have one source'}
 
 def local_profile_sources():
     legacy={};catalog={}
