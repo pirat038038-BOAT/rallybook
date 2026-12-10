@@ -32,6 +32,14 @@ def evidence(value):
     if 'partialCategoryGaps' in value:
         out['partialCategoryGaps']=counts(value['partialCategoryGaps'],{'missing_gender','missing_discipline','other_incomplete'})
         if sum(out['partialCategoryGaps'].values())!=out['outcomes'].get('category_incomplete',0):raise ValueError('partial_gap_count_mismatch')
+    if 'participantComplementReview' in value:
+        p=value['participantComplementReview']
+        if not isinstance(p,dict) or p.get('includedInTournamentCandidates') is not False or p.get('automaticAssignment') is not False:raise ValueError('invalid_complement_scope')
+        reasons=counts(p['outcomes'],{'participant_complement_review_candidate','participant_discipline_conflict','participant_gender_conflict','participant_category_conflict','participant_evidence_incomplete','inconsistent_participant_evidence'})
+        cats=counts(p['candidateCategories'],CATS)
+        n=p['candidateRows']
+        if type(n) is not int or n<0 or sum(cats.values())!=n or reasons.get('participant_complement_review_candidate',0)!=n or sum(reasons.values())!=out['outcomes'].get('category_incomplete',0):raise ValueError('complement_count_mismatch')
+        out['participantComplementReview']=dict(outcomes=reasons,candidateCategories=cats,candidateRows=n,includedInTournamentCandidates=False,automaticAssignment=False)
     return dict(out,status='refresh_tournament_evidence_review',scope='accepted_provider_rows_only',
         automaticCategoryAssignment=False,actualCategoriesWritten=0,requestsAttempted=0,rawPayloadPersisted=False)
 
@@ -123,6 +131,12 @@ def self_test():
     assert seeded[day]['attemptedAt']==later and seeded[day]['reviewStatus']=='no_current_review'
     assert 'lastObservation' not in update({},[dict(r,status='deferred')],today,later,prior_reports=[r],prior_checked='2026-12-10T16:00:00+07:00')[day]
     assert update(z,[dict(r,status='deferred')],today,later,prior_reports=[r],prior_checked=t)[day]['lastObservation']==z[day]['lastObservation']
+    comp=dict(outcomes={'participant_complement_review_candidate':2,'participant_evidence_incomplete':5},candidateCategories={'WS':2},candidateRows=2,includedInTournamentCandidates=False,automaticAssignment=False)
+    report=dict(newer,tournamentCategoryEvidence=dict(r['tournamentCategoryEvidence'],participantComplementReview=comp))
+    retained=update({},[report],today,later)[day]['lastObservation']['evidence']
+    assert retained['candidateRows']==1 and retained['participantComplementReview']==comp
+    invalid=dict(report,tournamentCategoryEvidence=dict(report['tournamentCategoryEvidence'],participantComplementReview=dict(comp,candidateRows=3)))
+    assert 'lastObservation' not in update({},[invalid],today,later)[day]
     print('PASS: retain real aggregate evidence across deferral, stale/invalid observations and bounded date scope')
 
 if __name__=='__main__':self_test()
