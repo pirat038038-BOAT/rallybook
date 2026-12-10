@@ -1,0 +1,74 @@
+name: Volleyball V4 hourly archive monitor
+on:
+  schedule:
+    - cron: '43 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/volleyball-v4-hourly-monitor.yml'
+      - 'scripts/volleyball_daily_monitor_v4.py'
+      - 'scripts/test-volleyball-daily-monitor-v4.py'
+permissions:
+  contents: read
+concurrency:
+  group: volleyball-v4-hourly-monitor
+  cancel-in-progress: false
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate local database modules
+        run: |
+          python scripts/test-volleyball-quality-v2.py
+          python scripts/test-volleyball-archive-readiness.py
+          python -m py_compile scripts/volleyball_daily_monitor_v4.py
+      - name: Inspect retained Bangkok-day archive
+        run: |
+          set -euo pipefail
+          day=$(TZ=Asia/Bangkok date +%F)
+          archive="dist/sports-daily/volleyball/$day.json.gz"
+          if [ ! -s "$archive" ]; then
+            echo "::error::Current-day volleyball archive missing; previous data remains unchanged"
+            exit 1
+          fi
+          python scripts/volleyball_archive_readiness.py "$archive" > volleyball-monitor.json
+          python - <<'PY'
+          import json, gzip, os
+          from datetime import datetime, timezone
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+          now=datetime.now(timezone.utc)
+          day=now.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()
+          p=Path('volleyball-monitor.json')
+          report=json.loads(p.read_text())
+          doc=json.loads(gzip.decompress(Path(f'dist/sports-daily/volleyball/{day}.json.gz').read_bytes()))
+          fresh=0
+          for r in doc['matches']:
+              if not isinstance(r,dict) or r.get('sourceConflicts'): continue
+              try:
+                  t=datetime.fromisoformat(r['checkedAt'].replace('Z','+00:00'))
+                  if t.utcoffset() is not None and 0 <= (now-t).total_seconds() <= 3600:
+                      fresh+=1
+              except (KeyError,TypeError,ValueError,AttributeError): pass
+          report['checkedAt']=now.isoformat()
+          report['rowsObservedWithin60Minutes']=fresh
+          report['globalCoveragePercent']=None
+          p.write_text(json.dumps(report,ensure_ascii=False,indent=2))
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+              f.write(f"Bangkok date: {day} | Archive rows: {report['matches']} | Recently observed rows: {fresh}\n")
+          if not fresh:
+              raise SystemExit('No recent row observation; archive retained, provider uptime not established')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: volleyball-monitor
+          path: volleyball-monitor.json
+          if-no-files-found: ignore
+          retention-days: 7
