@@ -44,6 +44,24 @@ def badminton_game_evidence(batch,best):
   result.update(periodScores=None,periodScoreConflict=True)
  elif reports:result['periodScores']=[list(side)for side in reports[0]]
  return result
+def basketball_canonical_evidence(record,best,batch,fields):
+ """Preserve selected native identity/format evidence, never borrow it from aliases."""
+ for k in ('sourceContexts','kickoffConfirmed','periodScoreBasis','halfScoreBasis','halfScores'):
+  if k in best:record[k]=best[k]
+ evidence=best.get('fieldEvidence')
+ if isinstance(evidence,dict):
+  kept={k:evidence[k] for k in ('periodScores','halfScores') if isinstance(evidence.get(k),dict)}
+  if kept:record['fieldEvidence']=kept
+ for k in ('periodScoreConflict','halfScoreConflict'):
+  if any(r.get(k) for r in batch):record[k]=True
+ if any(r.get('kickoffConfirmed') is False for r in batch):record['kickoffConfirmed']=False
+ if record.get('sourceConflicts') or record.get('periodScoreConflict') or record.get('halfScoreConflict'):
+  record.pop('halfScoreBasis',None);record.pop('halfScores',None)
+  if isinstance(record.get('fieldEvidence'),dict):record['fieldEvidence'].pop('halfScores',None)
+  return
+ # Derive regulation halves only through the existing native ESPN validator.
+ if not record.get('halfScores'):fields['espn_regulation_halves'](record)
+
 def build():
  summary=runpy.run_path(str(ROOT/'scripts/refresh-football-summaries.py'));summary_entries=summary['read'](summary['CACHE'],{'entries':{}}).get('entries',{})
  ranks=runpy.run_path(str(ROOT/'scripts/badminton-ranking.py'));ranking_rows,rank_source=ranks['ingest_exports'](dt.datetime.now(TZ).date());rank_index=ranks['rank_index'](ranking_rows)
@@ -182,6 +200,7 @@ def build():
     if sport=='football':
      record['preKickoffRanks']=football_ranks['match_ranks'](football_rank_index,record)
     if sport=='basketball':
+     basketball_canonical_evidence(record,best,batch,basketball_fields)
      # Retained exact-ID daily evidence may be absent from the newer history
      # observation. Never project result fields across a different alias ID.
      daily=daily_rows.get((best['date'],best['id']))
