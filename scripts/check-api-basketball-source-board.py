@@ -911,6 +911,10 @@ class SourceBoard(unittest.TestCase):
    B['publish'](d,[g],DAY,STAMP)
    monitor=runpy.run_path(str(ROOT/'scripts/report-basketball-recovery-health.py'))['build']
    now=STAMP+dt.timedelta(hours=1)
+   # Synthetic successful public readback isolates the recovery alert test
+   # from the independent publication health monitor.
+   proof={'currentDayPublicationVerified':True,'readbackAt':now.isoformat(),'sportsDaily':{'basketball':{'date':now.astimezone(__import__('zoneinfo').ZoneInfo('Asia/Bangkok')).date().isoformat(),'matches':1,'readbackVerified':True}},'basketballDashboard':{'allDashboardAssetsVerified':True}}
+   B['M']['save'](root/'data'/'github-readback.json',proof)
    first=monitor(root,now,False)
    self.assertEqual(first['activeAlerts'],{})
    self.assertEqual(first['days'][DAY]['trackedFields'],4)
@@ -934,6 +938,12 @@ class SourceBoard(unittest.TestCase):
    if 'period_recovery_priority' in report_module:
     expected_public.add('periodRecoveryPriority')
     self.assertEqual(public['periodRecoveryPriority'],report_module['period_recovery_priority'](public['days']))
+   expected_public.add('publicationHealth')
+   self.assertEqual(public['publicationHealth']['state'],'within_two_hours')
+   self.assertEqual(public['publicationHealth']['publishedRows'],1)
+   if 'upcoming_market_coverage' in report_module:
+    expected_public.add('upcomingMarketCoverage')
+    self.assertEqual(public['upcomingMarketCoverage'],report_module['upcoming_market_coverage'](d,now))
    self.assertEqual(set(public),expected_public)
    self.assertNotIn('canonicalId',str(public))
    self.assertNotIn('sourceMatchId',str(public))
