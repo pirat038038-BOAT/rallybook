@@ -38,7 +38,7 @@ jobs:
           if [ "$EVENT_NAME" = pull_request ]; then AUDIT_DATE=2026-12-10; fi
           python3 scripts/badminton-scores24-detail-category.py --date "$AUDIT_DATE" | tee detail-plan.json
       - name: One bounded detail request
-        if: (github.event_name == 'workflow_dispatch' && inputs.live == true) || (github.event_name == 'pull_request' && github.event.action == 'opened' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'badminton/scores24-detail-category-v851' && github.run_attempt == 1)
+        if: (github.event_name == 'workflow_dispatch' && inputs.live == true) || (github.event_name == 'pull_request' && github.event.action == 'opened' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'badminton/scores24-detail-native-fields-v852' && github.run_attempt == 1)
         env:
           AUDIT_DATE: ${{ inputs.date }}
           EVENT_NAME: ${{ github.event_name }}
