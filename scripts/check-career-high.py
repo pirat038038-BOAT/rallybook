@@ -865,3 +865,47 @@ assert E['country_comparison_key']('ZZZ',{})=='ZZZ'
 assert E['country_comparison_key']('USA',{'usa':'bad'})=='USA'
 print('TENNIS_COUNTRY_ALIAS_REGRESSION passed',flush=True)
 print('TENNIS_COUNTRY_ALIAS_AUDIT '+json.dumps({'equivalentAliasProfiles':doubles_stats['countryAliasMatches'],'countryConflicts':doubles_stats['conflicts']['country'],'source':doubles_stats['bySource'].get('retained doubles player index',{})},sort_keys=True),flush=True)
+
+# V104: independently recover WTA IDs from retained official doubles archive.
+with tempfile.TemporaryDirectory() as temp:
+ folder=pathlib.Path(temp)
+ au='https://www.tennisexplorer.com/player/archive-id-test/'
+ ap={'name':'Archive ID Test','birthDate':'1998-01-02'}
+ ac={au:(ap,'women')}
+ day='2026-12-09'
+ ar={'name':ap['name'],'birthDate':ap['birthDate'],'officialId':123,'rank':99,'provider':'WTA Official','source':'https://www.wtatennis.com/rankings/doubles','publicationSource':'https://api.wtatennis.com/tennis/players/ranked?pageSize=100&type=rankDoubles&metric=DOUBLES&sort=asc','date':day}
+ gzwrite(folder/(day+'.json.gz'),{'date':day,'players':{au:ar}})
+ recovered,audit=E['recover_wta_archive_ids'](ac,folder,today)
+ assert recovered[au][0]['id']==123 and audit['addedIds']==1 and 'id' not in ap
+ assert WD['select_jobs'](recovered,{},40*86400,today)[0][0]==au
+ assert E['recover_wta_archive_ids']({au:({**ap,'birthDate':'1999-01-02'},'women')},folder,today)[1]['addedIds']==0
+ assert E['recover_wta_archive_ids']({au:({**ap,'id':456},'women')},folder,today)[1]['ambiguousProfiles']==1
+ other='https://www.tennisexplorer.com/player/archive-id-other/'
+ assert E['recover_wta_archive_ids']({**ac,other:({'name':'Other','id':123},'women')},folder,today)[1]['addedIds']==0
+ day2='2026-12-08'
+ gzwrite(folder/(day2+'.json.gz'),{'date':day2,'players':{au:{**ar,'date':day2,'officialId':456}}})
+ assert E['recover_wta_archive_ids'](ac,folder,today)[1]['ambiguousProfiles']==1
+actual_ids,actual_id_audit=E['recover_wta_archive_ids'](real_recovered,root/'doubles-data/official-rankings',today)
+assert len(actual_ids)==len(real_recovered)
+print('TENNIS_WTA_ARCHIVE_ID_AUDIT '+json.dumps(actual_id_audit,sort_keys=True),flush=True)
+
+# V105: reviewed ATP IDs use exact URL and full identity, not news articles or roster numeric IDs.
+with tempfile.TemporaryDirectory() as temp:
+ folder=pathlib.Path(temp);af=folder/'atp.json'
+ au='https://www.tennisexplorer.com/player/atp-id-test/'
+ ap={'name':'ATP ID Test','birthDate':'1998-01-02','id':345}
+ ac={au:(ap,'men')}
+ ar={'explorerUrl':au,'name':ap['name'],'birthDate':ap['birthDate'],'source':'https://www.atptour.com/en/players/atp-id-test/a123/overview','basis':'explicit ATP career high and first attainment','reviewedAt':'2026-12-09','date':'2024-01-01','discipline':'singles','rank':15}
+ af.write_text(json.dumps([ar]))
+ got,audit=E['recover_atp_reviewed_ids'](ac,af,today)
+ assert got[au][0]['atpId']=='A123' and got[au][0]['id']==345 and audit['addedIds']==1
+ assert E['recover_atp_reviewed_ids']({au:({**ap,'atpId':'B123'},'men')},af,today)[1]['ambiguousProfiles']==1
+ assert E['recover_atp_reviewed_ids']({**ac,'https://www.tennisexplorer.com/player/other-atp/':({'name':'Other ATP','atpId':'A123'},'men')},af,today)[1]['addedIds']==0
+ af.write_text(json.dumps([ar,{**ar,'source':'https://www.atptour.com/en/players/atp-id-test/b123/overview'}]))
+ assert E['recover_atp_reviewed_ids'](ac,af,today)[1]['ambiguousProfiles']==1
+ af.write_text(json.dumps([{**ar,'source':'https://www.atptour.com/en/news/atp-id-test'}]))
+ assert E['recover_atp_reviewed_ids'](ac,af,today)[1]['addedIds']==0
+ af.write_text(json.dumps([{**ar,'birthDate':'1999-01-02'}]))
+ assert E['recover_atp_reviewed_ids'](ac,af,today)[1]['addedIds']==0
+actual_atp_ids,atp_id_audit=E['recover_atp_reviewed_ids'](real_recovered,pathlib.Path(__file__).resolve().parents[1]/'data/atp-career-high-evidence.json',today)
+print('TENNIS_ATP_REVIEWED_ID_AUDIT '+json.dumps(atp_id_audit,sort_keys=True),flush=True)
