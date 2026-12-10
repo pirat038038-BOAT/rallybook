@@ -24,6 +24,7 @@ def review(board,history,day,now=None):
         return (r['provider'],r['competition'],tuple(sorted(((r['aId'],label(r['a'])),(r['bId'],label(r['b']))))))
     index=collections.defaultdict(lambda:collections.defaultdict(set))
     scopes=set()
+    side_index=collections.defaultdict(lambda:collections.defaultdict(set))
     for old in history:
         date=dt.date.fromisoformat(old['date'])
         if date>=day or (day-date).days>7 or date in scopes:raise ValueError('invalid_history_scope')
@@ -39,15 +40,37 @@ def review(board,history,day,now=None):
                 if t.utcoffset() is None or start.utcoffset() is None or t>now or start.astimezone(BKK).date()!=date:continue
             except (ValueError,TypeError,KeyError,AttributeError):continue
             index[key][cat].add(r['id'])
+            # Different opponents are allowed only in this secondary review.
+            # Preserve the exact provider, tournament edition, ID and label.
+            for ident,name in key[2]:
+                side_index[(key[0],key[1],ident,name)][cat].add(r['id'])
     reasons=collections.Counter()
     groups=collections.defaultdict(collections.Counter)
+    secondary=collections.Counter()
+    secondary_providers=collections.defaultdict(collections.Counter)
     for r in board['matches']:
         if Q['Q']['game_category'](r) in CATS:continue
         key=binding(r)
         if key is None:reason='binding_unusable'
         else:
             possible=index.get(key,{})
-            if not possible:reason='no_exact_historical_pair'
+            if not possible:
+                reason='no_exact_historical_pair'
+                evidence=[side_index.get((key[0],key[1],ident,name),{}) for ident,name in key[2]]
+                if not all(evidence):outcome='missing_one_or_both_side_histories'
+                elif any(len(e)!=1 for e in evidence):outcome='ambiguous_historical_side_category'
+                elif set(evidence[0])!=set(evidence[1]):outcome='historical_sides_disagree'
+                else:
+                    cat=next(iter(evidence[0]))
+                    g,d={'MS':('men','singles'),'WS':('women','singles'),'MD':('men','doubles'),'WD':('women','doubles'),'XD':('mixed','doubles')}[cat]
+                    missing=(None,'','unknown','n/a','-','tbd','tba','none','null','ไม่ระบุ','ไม่มีข้อมูล')
+                    if any(label(r.get(k)) not in missing+(v,) or (r.get(k) is not None and not isinstance(r[k],str)) for k,v in (('gender',g),('discipline',d))):
+                        outcome='current_category_conflict'
+                    elif not (evidence[0][cat]-evidence[1][cat] and evidence[1][cat]-evidence[0][cat]):
+                        outcome='independent_prior_fixtures_unconfirmed'
+                    else:outcome='both_sides_agree_review_candidate'
+                secondary[outcome]+=1
+                secondary_providers[key[0]][outcome]+=1
             elif len(possible)>1:reason='historical_category_conflict'
             else:
                 cat=next(iter(possible))
@@ -62,7 +85,12 @@ def review(board,history,day,now=None):
         fixtureRows=initial['fixtureRows'],unknownCategoryRows=initial['fixtureCategories']['unknown'],
         retainedDaysInspected=len(scopes),outcomes=dict(reasons),
         providers=[dict(provider=p,outcomes=dict(v)) for p,v in sorted(groups.items())],
-        candidateRows=reasons['consistent_history_review_candidate'],automaticCategoryAssignment=False,
+        candidateRows=reasons['consistent_history_review_candidate'],
+        secondarySideHistory=dict(reviewedRows=sum(secondary.values()),outcomes=dict(secondary),
+            providers=[dict(provider=p,outcomes=dict(v)) for p,v in sorted(secondary_providers.items())],
+            candidateRows=secondary['both_sides_agree_review_candidate'],
+            includedInExactPairCandidateRows=False,automaticCategoryAssignment=False),
+        automaticCategoryAssignment=False,
         actualCoverageIncrease=None,sourceWrites=0,requestsAttempted=0,publicationEnabled=False)
 
 def self_test():
@@ -83,6 +111,19 @@ def self_test():
     assert review(dict(board,matches=[dict(row,categoryBasis='conflicting_native_match_category')]),[history],day,now)['outcomes']=={'binding_unusable':1}
     assert review(board,[dict(history,matches=[prior,dict(prior,id='other',gender='men')])],day,now)['outcomes']=={'historical_category_conflict':1}
     assert json.dumps([board,history],sort_keys=True)==before
+    # Each side has separate same-edition prior evidence, but opponents differ.
+    left=dict(prior,id='left',bId='c',b='Test C')
+    right=dict(prior,id='right',aId='d',a='Test D')
+    two=dict(history,matches=[left,right])
+    v=review(board,[two],day,now)
+    assert v['candidateRows']==0 and v['secondarySideHistory']['candidateRows']==1
+    assert v['secondarySideHistory']['outcomes']=={'both_sides_agree_review_candidate':1}
+    assert review(board,[dict(two,matches=[left])],day,now)['secondarySideHistory']['outcomes']=={'missing_one_or_both_side_histories':1}
+    assert review(board,[dict(two,matches=[left,dict(right,gender='men')])],day,now)['secondarySideHistory']['outcomes']=={'historical_sides_disagree':1}
+    assert review(board,[dict(two,matches=[left,right,dict(left,id='conflict',gender='men')])],day,now)['secondarySideHistory']['outcomes']=={'ambiguous_historical_side_category':1}
+    assert review(dict(board,matches=[dict(row,discipline='doubles')]),[two],day,now)['secondarySideHistory']['outcomes']=={'current_category_conflict':1}
+    assert review(dict(board,matches=[dict(row,a='Changed Name')]),[two],day,now)['secondarySideHistory']['candidateRows']==0
+    assert review(board,[history],day,now)['secondarySideHistory']['reviewedRows']==0
     print('PASS: exact provider-side pair and edition history, conflicts, no category assignment')
 
 def main():
