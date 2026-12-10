@@ -542,6 +542,27 @@ def basketball_period_summary(rows):
                    'winPct':round(100*wins/n,2) if n else None}
     return result
 
+def basketball_recent_trend(rows):
+    """Chronological observed results; moving means require five observations."""
+    n=len(rows)
+    if not n:return {'currentStreak':None,'longestWinStreak':None,'longestLossStreak':None,'recentScores':[],'seriesLimit':25}
+    current=None;length=0;best={'W':0,'L':0}
+    for r in rows:
+        outcome='W' if r[0]>r[1] else 'L' if r[0]<r[1] else 'D'
+        length=length+1 if outcome==current else 1
+        current=outcome
+        if current in best:best[current]=max(best[current],length)
+    recent=[]
+    for i in range(max(0,n-25),n):
+        a,b=rows[i][:2]
+        sample=rows[max(0,i-4):i+1]
+        ma=lambda k:round(sum(v[k] for v in sample)/5,2) if len(sample)==5 else None
+        recent.append({'observedIndex':i+1,'pointsFor':a,'pointsAgainst':b,'pointDifference':a-b,
+                       'result':'W' if a>b else 'L' if a<b else 'D',
+                       'movingAverage5For':ma(0),'movingAverage5Against':ma(1)})
+    return {'currentStreak':{'result':current,'matches':length},'longestWinStreak':best['W'],
+            'longestLossStreak':best['L'],'recentScores':recent,'seriesLimit':25}
+
 def basketball_history_windows(history,pair):
     """Earlier Bangkok dates only; observed archive, not full league coverage."""
     def summarize(rows,limit):
@@ -560,6 +581,7 @@ def basketball_history_windows(history,pair):
         home=[r for r in rows if len(r)>3 and r[3]=='home']
         away=[r for r in rows if len(r)>3 and r[3]=='away']
         result.append({'overall':windows(rows),'h2h':windows(head),'home':windows(home),'away':windows(away),
+                       'trends':{k:basketball_recent_trend(list(v)) for k,v in (('overall',rows),('h2h',head),('home',home),('away',away))},
                        'orientationKnownMatches':len(home)+len(away),'orientationUnknownMatches':len(rows)-len(home)-len(away)})
     return {'basis':'retained_completed_matches_before_fixture_bangkok_date','teams':result}
 
