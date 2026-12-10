@@ -154,11 +154,21 @@ def recent_dates(now):
     today=now.astimezone(ZoneInfo('Asia/Bangkok')).date()
     return [(today-dt.timedelta(days=n)).isoformat() for n in (2,1,0)]
 
-def run_recent(dist,apply=False,now=None):
+def run_isolated(day,dist,apply,now,runner=None):
+    """Keep independent date recovery attempts running if one archive fails.
+    An exception after a write leaves persistence unverified, not false."""
+    runner=run if runner is None else runner
+    try:
+        return runner(day,dist,apply,now)
+    except (OSError,ValueError,TypeError,KeyError,AttributeError,EOFError) as e:
+        return {'date':day,'status':'recovery_attempt_failed','errorType':type(e).__name__,
+                'dryRun':not apply,'saved':None if apply else False}
+
+def run_recent(dist,apply=False,now=None,runner=None):
     now=now if now is not None else dt.datetime.now(dt.timezone.utc)
     results=[]
     for day in recent_dates(now):
-        result=run(day,dist,apply,now)
+        result=run_isolated(day,dist,apply,now,runner)
         if 'status' not in result and result['sourceInputStatus']=='missing' and result['canonicalInputStatus'] in ('missing','ok'):
             result['status']='no_retained_snapshot'
         results.append(result)
@@ -189,15 +199,15 @@ def available_history_slot(dist,now):
             return planned,day
     return planned,None
 
-def run_rolling(dist,apply=False,now=None):
+def run_rolling(dist,apply=False,now=None,runner=None):
     now=now if now is not None else dt.datetime.now(dt.timezone.utc)
-    results=run_recent(dist,apply,now)
+    results=run_recent(dist,apply,now,runner)
     planned,day=available_history_slot(dist,now)
     # Absence is not proof of missing matches. Do not create boards.
     if day is None:
         result={'date':planned,'status':'no_retained_snapshot','dryRun':not apply,'saved':False}
     else:
-        result=run(day,dist,apply,now)
+        result=run_isolated(day,dist,apply,now,runner)
     result.update(historicalSlot=True,plannedHistoricalDate=planned,historicalFallbackUsed=day is not None and day!=planned)
     results.append(result)
     return results

@@ -457,6 +457,29 @@ class SourceBoard(unittest.TestCase):
    save(p,board)
    src=d/'basketball-api'/(day+'.json.gz');src.parent.mkdir(parents=True,exist_ok=True);src.write_bytes(b'corrupt')
    self.assertEqual(count(d,day,now),0)
+ def test_rolling_isolates_date_errors(self):
+  R=runpy.run_path(str(ROOT/'scripts/backfill-basketball-retained-results.py'))
+  now=STAMP+dt.timedelta(days=10)
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp)/'dist';planned=R['historical_date'](now)
+   for p in (d/'basketball-api'/(planned+'.json.gz'),d/'sports-daily'/'basketball'/(planned+'.json.gz')):
+    p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(b'fixture marker')
+   days=R['recent_dates'](now);calls=[]
+   def runner(day,dist,apply,stamp):
+    calls.append(day)
+    if day in (days[0],planned):raise OSError('private path')
+    return {'date':day,'status':'ok','saved':False}
+   before={p:p.read_bytes() for p in d.rglob('*.gz')}
+   out=R['run_rolling'](d,True,now,runner)
+   self.assertEqual(calls,days+[planned])
+   self.assertEqual([r['status'] for r in out],['recovery_attempt_failed','ok','ok','recovery_attempt_failed'])
+   self.assertIsNone(out[0]['saved']);self.assertIsNone(out[-1]['saved'])
+   self.assertTrue(out[-1]['historicalSlot'])
+   self.assertNotIn('private path',str(out))
+   summary=R['summarize_round'](out,now)
+   self.assertEqual(summary['failedDates'],2);self.assertEqual(summary['verifiedAdditionalCompleteRows'],0)
+   self.assertEqual({p:p.read_bytes() for p in d.rglob('*.gz')},before)
+   self.assertFalse(R['run_isolated'](planned,d,False,now,runner)['saved'])
  def test_available_historical_slot(self):
   R=runpy.run_path(str(ROOT/'scripts/backfill-basketball-retained-results.py'))
   with tempfile.TemporaryDirectory() as tmp:
