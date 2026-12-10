@@ -28,6 +28,7 @@ on:
       - 'scripts/badminton-private-daily-ranking-export.py'
       - 'scripts/badminton-historical-coverage-priority.py'
       - 'scripts/badminton-historical-calendar-evidence-coverage.py'
+      - 'scripts/badminton-provider-board-health.py'
       - 'scripts/refresh-sports-daily.py'
       - 'scripts/badminton-category-transition.py'
       - 'scripts/badminton-daily-column-check.py'
@@ -192,6 +193,11 @@ jobs:
           set -euo pipefail
           python3 scripts/badminton-historical-calendar-evidence-coverage.py --self-test
           python3 scripts/badminton-historical-calendar-evidence-coverage.py --date "$AUDIT_DATE" > historical-calendar-evidence.json
+      - name: Check exact-day provider board health
+        run: |
+          set -euo pipefail
+          python3 scripts/badminton-provider-board-health.py --self-test
+          python3 scripts/badminton-provider-board-health.py | tee provider-board-health.json
       - name: Measure actual daily display columns by provider
         run: |
           set -euo pipefail
@@ -496,5 +502,6 @@ jobs:
             retained-daily-quality-monitor.json
             historical-coverage-priority.json
             historical-calendar-evidence.json
+            provider-board-health.json
             daily-column-report.json
           retention-days: 7

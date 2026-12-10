@@ -187,3 +187,12 @@ assert(Q.historicalCalendarHtml({...historicalCalendar,observedDates:30},calenda
 assert(Q.historicalCalendarHtml({...historicalCalendar,columns:{}},calendarNow).includes('ยังไม่มีรายงาน'));
 assert(Q.historicalCalendarHtml({status:'archive_unavailable_or_invalid'},calendarNow).includes('ไม่สำเร็จ'));
 console.log('PASS: historical calendar monitor separate freshness clocks, missing dates and invalid reports');
+
+const healthNow=Date.parse('2026-12-10T09:00:00Z');
+const boardHealth={status:'exact_day_provider_board_health',scope:'exact_bangkok_day_dated_board_only',date:'2026-12-10',checkedAt:'2026-12-10T09:00:00Z',sourceIndexAt:'2026-12-10T08:55:00Z',sourceIndexStale:false,requestsAttempted:0,fixtureFreshnessVerified:false,providers:[{provider:'Scores24',state:'recent_full_observation',attemptStatus:'deferred',lastUsableAt:'2026-12-10T08:30:00Z',ageSeconds:1800,lastUsableRows:0},{provider:'Betapilive',state:'no_usable_observation',attemptStatus:'failed',lastUsableAt:null,ageSeconds:null,lastUsableRows:null}]};
+const boardHealthHtml=Q.providerBoardHealthHtml(boardHealth,healthNow);
+assert(boardHealthHtml.includes('deferred')&&boardHealthHtml.includes('30 นาที')&&boardHealthHtml.includes('<td>0</td>')&&boardHealthHtml.includes('ไม่มีข้อมูลที่ใช้ได้'));
+assert(Q.providerBoardHealthHtml(boardHealth,healthNow+7200000).includes('รายงานเกิน 1 ชั่วโมง'));
+assert(Q.providerBoardHealthHtml({...boardHealth,fixtureFreshnessVerified:true},healthNow).includes('ยังไม่มีรายงาน'));
+assert(Q.providerBoardHealthHtml(boardHealth,healthNow-1000).includes('ยังไม่มีรายงาน'));
+console.log('PASS: exact-day provider board health, separate attempts and usable observations, valid zero rows and stale reports');
