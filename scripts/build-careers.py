@@ -89,7 +89,10 @@ def recover_event_country(events,codes):
  def lookup(v):
   if not isinstance(v,str) or not re.fullmatch(r"[\w .’'-]+",v.strip(),re.UNICODE) or any(ch.isdigit() for ch in v):return None
   key=''.join(ch for ch in unicodedata.normalize('NFKD',v).lower() if ch.isascii() and ch.isalpha())
-  code=codes.get(key)
+  # Older retained mapping keys may have removed accented letters instead of transliterating them.
+  legacy=''.join(ch for ch in v.lower() if ch.isascii() and ch.isalpha())
+  options={codes[k] for k in (key,legacy) if isinstance(codes.get(k),str)}
+  code=next(iter(options)) if len(options)==1 else None
   return code if isinstance(code,str) and re.fullmatch(r'[A-Z]{2}',code) else None
  for u,e in events.items():
   if not re.fullmatch(r'https://www\.tennisexplorer\.com/[^/]+/\d{4}/(?:atp-men|wta-women)/',u) or canon(e.get('url'))!=u or canon(e.get('metadataSource'))!=u:continue
