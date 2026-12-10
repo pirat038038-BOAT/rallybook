@@ -140,6 +140,32 @@ def period_recovery_priority(days):
                                'retainedPreview':row['retainedPreview']})
     return sorted(candidates,key=lambda row:(-row['periodGapRows'],row['date']))
 
+def publication_health(proof, stamp):
+    """Previous successful public readback only; never assume a run in progress failed.
+    Track publication age separately from local board freshness and source freshness.
+    """
+    out={'state':'unverified','lastReadbackAt':None,'ageMinutes':None,
+         'boardDate':None,'publishedRows':None,'dashboardAssetsVerified':None}
+    if not isinstance(proof,dict) or proof.get('currentDayPublicationVerified') is not True:
+        return out
+    at=F['instant'](proof.get('readbackAt'))
+    boards=proof.get('sportsDaily')
+    board=boards.get('basketball') if isinstance(boards,dict) else None
+    if not at or at>stamp or not isinstance(board,dict) or board.get('readbackVerified') is not True:
+        return out
+    date=board.get('date');n=board.get('matches')
+    try:
+        if dt.date.fromisoformat(date).isoformat()!=date or date!=at.astimezone(TZ).date().isoformat():return out
+    except (TypeError,ValueError):return out
+    if type(n) is not int or n<0:return out
+    age=(stamp-at).total_seconds()
+    dashboard=proof.get('basketballDashboard')
+    verified=dashboard.get('allDashboardAssetsVerified') if isinstance(dashboard,dict) else None
+    out.update(state='over_two_hours' if age>7200 else 'within_two_hours',
+               lastReadbackAt=at.isoformat(),ageMinutes=round(age/60,2),boardDate=date,
+               publishedRows=n,dashboardAssetsVerified=verified if type(verified) is bool else None)
+    return out
+
 def public_summary(result):
     """Allowlist aggregate metrics only; no IDs, source payloads or receipts."""
     days=[]
@@ -152,7 +178,7 @@ def public_summary(result):
     return {'schema':1,'sport':'basketball','checkedAt':result['checkedAt'],
             'lastStoredSourceObservationAt':result['lastStoredSourceObservationAt'],
             'activeAlertCount':len(result['activeAlerts']),'newAlertCount':len(result['newAlertKeys']),
-            'collectorEfficiency':result['collectorEfficiency'],
+            'collectorEfficiency':result['collectorEfficiency'],'publicationHealth':result.get('publicationHealth'),
             'days':days,'periodRecoveryPriority':period_recovery_priority(days),'scope':'three_bangkok_dates_completed_result_fields'}
 
 def coverage_history(existing,summary,stamp):
@@ -216,7 +242,7 @@ def build(root=ROOT,stamp=None,emit=True):
         elif freshness['state']=='invalid_timestamp':alert('canonical_board_timestamp_invalid',day)
         if rs not in ('ok','missing'):alert('receipt_state_unavailable',day)
         if qs not in ('ok','missing'):alert('conflict_state_unavailable',day)
-        if cs!='ok' and (receipts or queue or cs not in ('missing','ok')):alert('canonical_board_unavailable',day)
+        if cs!='ok' and (day==today.isoformat() or receipts or queue or cs not in ('missing','ok')):alert('canonical_board_unavailable',day)
         # Missing verified receipt fields are distinct from changed values.
         # Alert even when reviewFields is zero; absence must not look healthy.
         field_state=daily[day]['fieldIntegrity']
@@ -274,6 +300,11 @@ def build(root=ROOT,stamp=None,emit=True):
     recorded=F['instant'](reservation.get('recordedAt')) if reservation else None
     if recorded and 0<=(stamp-recorded).total_seconds()<=10800 and reservation.get('status') in ('reservation_git_failed','expired_before_collection'):
         alert(reservation['status'],'reservation')
+    proof,_=load(data/'github-readback.json')
+    publication=publication_health(proof,stamp)
+    if publication['state']=='over_two_hours':alert('previous_public_readback_over_2h','publication')
+    elif publication['state']=='unverified':alert('previous_public_readback_unverified','publication')
+    if publication['dashboardAssetsVerified'] is False:alert('previous_dashboard_assets_incomplete','publication')
     previous,ps=load(path)
     previous_alerts=previous.get('activeAlerts') if previous and previous.get('version')==1 else None
     if ps=='ok' and (not isinstance(previous_alerts,dict) or not F['instant'](previous.get('checkedAt')) or F['instant'](previous['checkedAt'])>stamp):ps='invalid';previous_alerts=None
@@ -281,7 +312,7 @@ def build(root=ROOT,stamp=None,emit=True):
     # Do not replay the same warning every hour; all active conditions remain
     # visible in the saved report. Expiring scope is not a verified resolution.
     new_keys=sorted(set(alerts)-set(previous_alerts or {}))
-    result={'version':1,'checkedAt':stamp.isoformat(),'scopeDays':days,'lastStoredSourceObservationAt':last.isoformat() if last else None,'collectorAttemptAt':at.isoformat() if recent_attempt else None,'collectorEfficiency':collector_efficiency(collector,stamp),'days':daily,'activeAlerts':alerts,'newAlertKeys':new_keys,'previousStateStatus':ps}
+    result={'version':1,'checkedAt':stamp.isoformat(),'scopeDays':days,'lastStoredSourceObservationAt':last.isoformat() if last else None,'collectorAttemptAt':at.isoformat() if recent_attempt else None,'collectorEfficiency':collector_efficiency(collector,stamp),'publicationHealth':publication,'days':daily,'activeAlerts':alerts,'newAlertKeys':new_keys,'previousStateStatus':ps}
     if ps in ('ok','missing'):M['save'](path,result)
     summary=public_summary(result)
     M['save'](dist/'basketball-api'/'recovery-health.json.gz',summary)
