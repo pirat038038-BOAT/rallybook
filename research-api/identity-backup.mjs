@@ -60,3 +60,27 @@ export async function loadIdentityBackup(bucket,sport,dayUTC,revision,deps={}){
  if(!d||typeof d.updatedAt!=='string'||!Number.isFinite(Date.parse(d.updatedAt))||typeof d.sha256!=='string'||!/^[a-f0-9]{64}$/.test(d.sha256))throw Error('INVALID_IDENTITY_BACKUP_METADATA');
  return verifyIdentityBackup(raw,{sport,dayUTC,revision,updatedAt:d.updatedAt,sha256:d.sha256},deps);
 }
+
+export async function listIdentityBackups(bucket,sport,dayUTC){
+ const prefix=identityKey(sport,dayUTC,1).replace(/r1\.json$/,'');
+ const backups=[],seen=new Set();let scanned=0,cursor=null;
+ do{
+  const page=await bucket.list({prefix,limit:100,...(cursor?{cursor}:{})});
+  if(!Array.isArray(page?.objects)||page.objects.length>100)throw Error('IDENTITY_BACKUP_LIST_FAILED');
+  scanned+=page.objects.length;if(scanned>500)throw Error('IDENTITY_BACKUP_LIST_LIMIT');
+  for(const o of page.objects){
+   if(!o||typeof o.key!=='string'||seen.has(o.key))throw Error('IDENTITY_BACKUP_LIST_FAILED');
+   seen.add(o.key);
+   if(!o.key.startsWith(prefix))continue;
+   const match=o.key.slice(prefix.length).match(/^r([1-9]\d{0,14})\.json$/);
+   if(!match||!Number.isSafeInteger(o.size)||o.size<1||o.size>MAX_ENVELOPE)continue;
+   const uploadedAt=o.uploaded instanceof Date&&Number.isFinite(o.uploaded.getTime())?o.uploaded.toISOString():null;
+   backups.push({revision:Number(match[1]),size:o.size,uploadedAt});
+  }
+  if(!page.truncated)break;
+  if(scanned>=500)throw Error('IDENTITY_BACKUP_LIST_LIMIT');
+  if(typeof page.cursor!=='string'||!page.cursor||page.cursor===cursor||!page.objects.length)throw Error('IDENTITY_BACKUP_LIST_FAILED');
+  cursor=page.cursor;
+ }while(true);
+ return {sport,dayUTC,backups:backups.sort((a,b)=>b.revision-a.revision),scanned,ignored:scanned-backups.length,integrity:'NOT_CHECKED'};
+}
