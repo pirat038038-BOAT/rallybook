@@ -1548,7 +1548,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    # Optional aggregate evidence retention must not interrupt board refresh.
    try:
     evidence_history=runpy.run_path(str(ROOT/'scripts/badminton-beta-evidence-history.py'))
-    state['sports'][sport]['betaTournamentEvidenceHistory']=evidence_history['update'](old.get('betaTournamentEvidenceHistory'),reports[sport],today,checked)
+    state['sports'][sport]['betaTournamentEvidenceHistory']=evidence_history['update'](old.get('betaTournamentEvidenceHistory'),reports[sport],today,checked,prior_reports=old.get('sources'),prior_checked=state.get('updatedAt'))
    except Exception:
     state['sports'][sport]['betaTournamentEvidenceHistoryStatus']='review_unavailable'
 
