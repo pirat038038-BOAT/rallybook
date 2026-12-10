@@ -104,7 +104,18 @@ def gender_team_keys(row):
     if not all((provider,country,competition,a,b,*names)) or a==b or names[0].casefold()==names[1].casefold():return None
     return [(provider,country.casefold(),competition.casefold(),tid,name.casefold()) for tid,name in zip((a,b),names)]
 
-def gender_evidence(snapshots,allowed):
+def observed_fixture(row,day,now):
+    # A donor must have an actual timezone-aware observation within the
+    # current measurement window and a kickoff belonging to its board.
+    # Do not count future observations or a row recycled from another date.
+    if row.get('date')!=day:return False
+    try:
+        start=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00'))
+        observed=dt.datetime.fromisoformat(row['checkedAt'].replace('Z','+00:00'))
+    except (KeyError,TypeError,ValueError,AttributeError,OverflowError):return False
+    return start.utcoffset() is not None and observed.utcoffset() is not None and observed<=now and start.astimezone(TH).date().isoformat()==day
+
+def gender_evidence(snapshots,allowed,now):
     evidence={}
     for date,doc in snapshots.items():
         if date not in allowed or not isinstance(doc,dict) or doc.get('sport')!='volleyball' or doc.get('date')!=date or not isinstance(doc.get('matches'),list):continue
@@ -113,7 +124,7 @@ def gender_evidence(snapshots,allowed):
         for row in rows:
             if not isinstance(row,dict) or not identifier(row.get('id')) or counts[row['id']]!=1:continue
             keys=gender_team_keys(row)
-            if not keys:continue
+            if not keys or not observed_fixture(row,date,now):continue
             gender=label(row.get('gender'))
             markers={explicit_gender(row.get(k)) for k in ('competition','a','b')}-{None}
             if gender:markers.add(gender.casefold())
@@ -185,7 +196,7 @@ def build(snapshots,now):
     gender_gaps=Counter();gender_gap_leagues={}
     today=now.astimezone(TH).date()
     allowed={(today+dt.timedelta(days=n)).isoformat() for n in range(-2,8)}
-    evidence=scope_evidence(snapshots,allowed);gender_history=gender_evidence(snapshots,allowed);recovered=Counter();recovered_rows=0
+    evidence=scope_evidence(snapshots,allowed);gender_history=gender_evidence(snapshots,allowed,now);recovered=Counter();recovered_rows=0
     for date,doc in sorted(snapshots.items()):
         if date not in allowed or not isinstance(doc,dict) or doc.get('sport')!='volleyball' or doc.get('date')!=date or not isinstance(doc.get('matches'),list):
             rejected['invalid_snapshot']+=1;continue
@@ -272,7 +283,7 @@ def save(path,report):
 
 def self_test():
     now=dt.datetime(2026,12,8,7,tzinfo=dt.timezone.utc);day='2026-12-08';tomorrow='2026-12-09'
-    row={'id':'m','provider':'Source A','country':'Finland','gender':'women','competition':'League','aId':'1','bId':'2','a':'Team One','b':'Team Two'}
+    row={'id':'m','provider':'Source A','country':'Finland','gender':'women','competition':'League','aId':'1','bId':'2','a':'Team One','b':'Team Two','date':day,'start':'2026-12-08T09:00:00Z','checkedAt':now.isoformat()}
     def board(day,rows):return {'sport':'volleyball','date':day,'matches':rows}
     docs={day:board(day,[row,dict(row,id='n',provider='Source B'),dict(row,id='conflict',sourceConflicts=['disputed']),dict(row,id='dup'),dict(row,id='dup'),dict(row,id='no-scope',gender='unknown')]),
           tomorrow:board(tomorrow,[dict(row,id='new',a='Team One Club'),dict(row,id='men',gender='men')])}
@@ -319,6 +330,10 @@ def self_test():
     assert recover([row,dict(row,id='donor2',competition='Other'),missing])['recoveredAcceptedRows']==0
     assert recover([row,dict(row,id='donor2'),dict(row,id='contradiction',gender='men'),missing])['recoveredAcceptedRows']==0
     assert recover([row,row,missing])['recoveredAcceptedRows']==0
+    for patch in ({'checkedAt':None},{'checkedAt':'2026-12-08T07:00:01Z'},{'checkedAt':'2026-12-08T06:59:00'},{'start':'2026-12-09T09:00:00Z'},{'date':tomorrow}):
+        assert recover([row,dict(row,id='donor2',**patch),missing])['recoveredAcceptedRows']==0,patch
+    assert recover([row,dict(row,id='donor2',checkedAt='2026-12-08T06:59:00Z'),missing])['recoveredAcceptedRows']==1
+
     named=dict(missing,a='Team One (Women)',b='Team Two (Women)')
     assert recover([named])['recoveryReasons']=={'gender_from_both_explicit_team_labels':1}
     assert recover([dict(named,b='Team Two')])['recoveredAcceptedRows']==0
