@@ -41,3 +41,19 @@ BEGIN
  DELETE FROM research_backup_runs
  WHERE id NOT IN (SELECT id FROM research_backup_runs ORDER BY id DESC LIMIT 100);
 END;
+
+-- Daily independent integrity review: metadata only, not workspace content.
+CREATE TABLE IF NOT EXISTS research_integrity_runs (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ scheduled_at TEXT NOT NULL,
+ finished_at TEXT NOT NULL,
+ status TEXT NOT NULL CHECK (status IN ('VERIFIED','REVIEW_REQUIRED','FAILED')),
+ report TEXT CHECK (report IS NULL OR length(report) <= 12000),
+ CHECK ((status='FAILED' AND report IS NULL) OR (status!='FAILED' AND report IS NOT NULL))
+);
+CREATE TRIGGER IF NOT EXISTS research_integrity_runs_retention
+AFTER INSERT ON research_integrity_runs
+BEGIN
+ DELETE FROM research_integrity_runs
+ WHERE id NOT IN (SELECT id FROM research_integrity_runs ORDER BY id DESC LIMIT 60);
+END;
