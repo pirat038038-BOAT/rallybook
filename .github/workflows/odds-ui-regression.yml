@@ -36,6 +36,7 @@ on:
       - "scripts/refresh-explorer-career-high.py"
       - "scripts/refresh-wikidata-tennis-physical.py"
       - "scripts/check-career-high.py"
+      - "scripts/career-high-cadence.py"
       - "scripts/check-career-high-ui.cjs"
       - "scripts/check-career-ui.cjs"
       - "scripts/check-career-matches.cjs"
@@ -174,6 +175,7 @@ jobs:
       - run: python scripts/test-volleyball-result-retention.py
       - run: python scripts/test-volleyball-metadata-recovery.py
       - run: python -m pip install --disable-pip-version-check lxml
+      - run: python scripts/career-high-cadence.py --self-test
       - run: python scripts/check-career-high.py
       - name: Read-only Wikidata tennis live smoke (provider health, not a merge gate)
         if: contains(github.event.pull_request.head.ref, 'tennis-v84-wikidata-live-smoke')

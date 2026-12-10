@@ -70,6 +70,7 @@ on:
       - "scripts/publish-github-data.py"
       - "scripts/publish-tennis-reader-recovery.py"
       - "scripts/refresh-explorer-career-high.py"
+      - "scripts/career-high-cadence.py"
       - "scripts/check-career-high.py"
       - "scripts/push-verified-main.py"
       - "scripts/check-odds-trends.cjs"
@@ -119,6 +120,24 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Reserve before contacting providers; timeout/failure does not reset the interval.
+          set +e
+          python scripts/career-high-cadence.py --reserve
+          cadence=$?
+          set -e
+          if [ "$cadence" = 3 ]; then
+            echo "Career-high profile collection not due; fixture updates continue"
+            exit 0
+          fi
+          if [ "$cadence" != 0 ]; then
+            echo "Career-high reservation invalid; no provider requests"
+            exit 0
+          fi
+          git config user.name "rallybook-hourly-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/tennis-career-high-cadence.json
+          git commit -m "Reserve twelve-hour tennis career-high collection"
+          python scripts/push-verified-main.py
           if timeout 150s python scripts/refresh-explorer-career-high.py; then
             python scripts/check-career-high.py
             git config user.name "rallybook-hourly-bot"
