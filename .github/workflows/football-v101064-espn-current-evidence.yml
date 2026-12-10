@@ -1,0 +1,22 @@
+name: Football V10.10.6.4 ESPN current evidence
+on:
+  pull_request:
+    paths:
+      - 'scripts/sports-context.py'
+      - 'scripts/refresh-sports-daily.py'
+      - 'scripts/check-football-v101064-espn-current-evidence.py'
+      - '.github/workflows/football-v101064-espn-current-evidence.yml'
+permissions:
+  contents: read
+jobs:
+  espn-evidence:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m py_compile scripts/sports-context.py scripts/refresh-sports-daily.py
+      - run: python scripts/check-football-v101064-espn-current-evidence.py
+      - run: python scripts/check-football-v101062-native-odds-evidence.py
+      - run: python scripts/check-sports-context.py
