@@ -22,7 +22,7 @@ print('PASS independent origin restriction, public staging, hidden file exclusio
 # Verify direct browser routes as well as the data API.
 import hashlib,json
 v=runpy.run_path('scripts/verify-independent.py')['verify']
-pages=('sports-research.html','research-source-center.html','rallybook-systems.html')
+pages=('sports-research.html','research-source-center.html','rallybook-systems.html','research-navigation.js','research-navigation.css')
 assert set(pages)<=required
 plan={'origin':'https://rallybook-sports.example.workers.dev','commit':'a'*40,'runId':'123','samples':{p:hashlib.sha256(p.encode()).hexdigest() for p in pages}}
 seen=[]
