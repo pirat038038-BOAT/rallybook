@@ -1,4 +1,4 @@
-"""Build separate, missing-only overall GF/GA evidence; never infer home/away splits."""
+"""Build separate, missing-only overall GF/GA/GD evidence; never infer home/away splits."""
 import copy
 import pathlib
 import runpy
@@ -25,10 +25,10 @@ def build(rows,board,day,now,supplemental=()):
             and all(s.get(f) is None or s[f]==c[f] for f in CHECK_FIELDS)
             for s,c in zip(sides,pair)):
             continue
-        changes=[{f:c[f] for f in FIELDS if S['value'](s,f) is None and s.get(f) is None}
+        changes=[{f:c[f] for f in CHECK_FIELDS if S['value'](s,f) is None and s.get(f) is None}
                  for s,c in zip(sides,pair)]
         if not any(changes):continue
         result[row['id']]=dict(binding=B['binding'](row),date=day,
             before=copy.deepcopy(sides),changes=changes,tables=copy.deepcopy(pair),
-            basis='verified_overall_league_goals_missing_only')
+            basis='verified_overall_league_goals_and_difference_missing_only')
     return result
