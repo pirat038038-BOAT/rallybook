@@ -1,0 +1,30 @@
+# TEMPLATE ONLY: copy to .github/workflows/identity-external-monitor.yml
+# after the dedicated Worker health route is deployed and verified.
+name: Independent Research Identity Health Monitor
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '45 * * * *'
+permissions:
+  contents: read
+concurrency:
+  group: research-identity-external-monitor
+  cancel-in-progress: false
+jobs:
+  probe:
+    if: ${{ vars.RESEARCH_EXTERNAL_MONITOR_ENABLED == '1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check independent identity health
+        env:
+          RESEARCH_MONITOR_ORIGIN: ${{ vars.RESEARCH_MONITOR_ORIGIN }}
+          RESEARCH_IDENTITY_MONITOR_TOKEN: ${{ secrets.RESEARCH_IDENTITY_MONITOR_TOKEN }}
+          RESEARCH_MONITOR_EXPECT_INTEGRITY: ${{ vars.RESEARCH_MONITOR_EXPECT_INTEGRITY || '1' }}
+        run: node research-api/external-identity-monitor.mjs
