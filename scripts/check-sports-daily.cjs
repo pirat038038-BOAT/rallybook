@@ -771,3 +771,23 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  assert.equal(S.volleyballAnalysisHtml({...doc,sport:'football'},day,now),'');
  console.log('PASS: volleyball analysis selection validates retained snapshot, fails closed, and leaves primary table unchanged');
 }
+
+{
+ const day='2026-12-10',now=Date.parse('2026-12-10T06:00:00Z');
+ const r={id:'v1',date:day,provider:'Betapilive',competition:'Test <league>',a:'A <script>',b:'B',status:'completed',start:'2026-12-10T01:00:00+07:00'};
+ const gap={matchId:r.id,provider:r.provider,competition:r.competition,status:r.status,reason:'no_set_scores'};
+ const g={count:1,byReason:{no_set_scores:1},byProvider:{Betapilive:1},fixtures:[gap]};
+ const audit={checkedAt:'2026-12-10T05:45:00Z',matches:1,columns:{periodScores:{missing:1}},setScoreGaps:g};
+ const doc={sport:'volleyball',date:day,matches:[r],volleyballColumnAudit:audit},before=JSON.stringify(doc);
+ const html=S.volleyballSetGapHtml(doc,day,now);
+ assert(html.includes('1 คู่')&&html.includes('01:00')&&html.includes('ไม่มีคะแนนรายเซต')&&html.includes('A &lt;script&gt;'));
+ assert(!html.includes('<script>'));assert.equal(JSON.stringify(doc),before);
+ assert(S.volleyballSetGapHtml(doc,day,now+3600000).includes('ยังไม่มีรายงาน'));
+ assert.equal(S.volleyballSetGapHtml(doc,'2026-12-11',now),'');
+ assert.equal(S.volleyballSetGapHtml({...doc,sport:'football'},day,now),'');
+ for(const patch of [{count:2},{fixtures:[{...gap,matchId:'bad'}]},{fixtures:[{...gap,status:'live'}]},{fixtures:[{...gap,provider:'Other'}]},{fixtures:[{...gap,reason:'unknown'}]},{byReason:{no_set_scores:2}},{byProvider:{Other:1}}])
+   assert(S.volleyballSetGapHtml({...doc,volleyballColumnAudit:{...audit,setScoreGaps:{...g,...patch}}},day,now).includes('ยังไม่มีรายงาน'));
+ assert(S.volleyballSetGapHtml({...doc,volleyballColumnAudit:{...audit,columns:{periodScores:{missing:0}}}},day,now).includes('ยังไม่มีรายงาน'));
+ assert(S.volleyballSetGapHtml({...doc,volleyballColumnAudit:{...audit,columns:{periodScores:{missing:0}},setScoreGaps:{count:0,byReason:{},byProvider:{},fixtures:[]}}},day,now).includes('ไม่พบช่องที่ขาด'));
+ console.log('PASS volleyball set gap panel exact snapshot binding, escaped labels, stale report rejection and read-only rendering');
+}
