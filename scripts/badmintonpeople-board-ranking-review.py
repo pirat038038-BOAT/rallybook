@@ -245,9 +245,10 @@ def self_test():
     o=review(dict(board,matches=[reordered,duplicate]),order_parsed,day,now)
     assert o['nameOrderReview']['outcomes']['competing_board_identity_or_name']==1
     assert o['nameOrderReview']['distinctUnapprovedSideKeys']==0
-    ambiguous=order_html.replace('</table>','<tr><td>2</td><td><a href="/test-player-b/">Taylor Alex</a></td><td>THA</td><td>20</td><td>90</td><td>—</td></tr></table>')
-    o=review(dict(board,matches=[dict(reordered,a='Alex Taylor')]),P['parse'](ambiguous,day,private_rows=True),day,now)
-    assert o['unapprovedSideCandidates']==1 and o['nameOrderReview']['distinctUnapprovedSideKeys']==0
+    ambiguous=order_html.replace('Alex Taylor</a>','Alex James Taylor</a>').replace('</table>','<tr><td>2</td><td><a href="/test-player-b/">Taylor James Alex</a></td><td>THA</td><td>20</td><td>90</td><td>—</td></tr></table>')
+    o=review(dict(board,matches=[dict(reordered,a='James Alex Taylor')]),P['parse'](ambiguous,day,private_rows=True),day,now)
+    assert o['unapprovedSideCandidates']==0 and o['nameOrderReview']['distinctUnapprovedSideKeys']==0
+    assert o['nameOrderReview']['outcomes']['ambiguous_source_tokens']==1
     assert name_order_key('A Taylor') is None and name_order_key('Taylor-Tom Alex') is None
     assert name_order_key('Taylor Taylor') is None
     assert name_order_key('Taylor Alex')==name_order_key('Alex Taylor')
