@@ -1186,3 +1186,22 @@ for args in ((1,['a','b'],[],0,False),(1,['a'],['b'],0,False),(1,['a'],['a'],2,F
  except ValueError:pass
  else:raise AssertionError('Invalid explorer queue outcome accepted')
 print('TENNIS_EXPLORER_QUEUE_OUTCOME_REGRESSION passed',flush=True)
+
+# V122: queue and coverage must agree when valid raw observations conflict.
+v122_url='https://www.tennisexplorer.com/player/coverage-conflict-test/'
+v122_player={'name':'Coverage Conflict Test','birthDate':'1998-01-02'}
+v122_candidates={v122_url:(v122_player,'men')}
+v122_identity={v122_url:{'name':v122_player['name'],'birthDate':v122_player['birthDate'],'tour':'men','source':v122_url,'provider':'TennisExplorer','physical':{'heightCm':180,'weightKg':70}}}
+v122_wd={v122_url:{'heightCm':{'value':181,'source':'matched Wikidata CC0'}}}
+v122_supp,v122_audit=E['supplement_profile_fields'](v122_candidates,v122_identity,{},{},{},today,wikidata=v122_wd)
+assert v122_audit['conflicts']['heightCm']==1
+assert 'heightCm' not in v122_supp[v122_url]['fields']
+assert 'heightCm' not in E['missing_profile_fields'](v122_candidates,v122_supp,v122_identity,{},today)[v122_url]
+v122_gaps=E['missing_profile_fields'](v122_candidates,v122_supp,v122_identity,{},today,validated_supplements=True)
+assert 'heightCm' in v122_gaps[v122_url] and 'weightKg' not in v122_gaps[v122_url]
+v122_report=E['profile_coverage'](v122_candidates,v122_candidates,v122_supp,{},today)
+assert v122_report['total']['fields']['heightCm']['missing']==1 and v122_report['total']['fields']['weightKg']['available']==1
+# Original roster values remain visible even if a supplemental source disagrees.
+v122_original={v122_url:({**v122_player,'heightCm':179},'men')}
+assert 'heightCm' not in E['missing_profile_fields'](v122_original,v122_supp,v122_identity,{},today,validated_supplements=True)[v122_url]
+print('TENNIS_PROFILE_COVERAGE_CONFLICT_CONSISTENCY_REGRESSION passed',flush=True)
