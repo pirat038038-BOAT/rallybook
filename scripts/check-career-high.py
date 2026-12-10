@@ -962,3 +962,30 @@ with tempfile.TemporaryDirectory() as temp:
 real_atp_ids,_=E['recover_atp_reviewed_ids'](real_recovered,pathlib.Path(__file__).resolve().parents[1]/'data/atp-career-high-evidence.json',dt.date(2026,12,10))
 real_atp_physical,real_atp_audit=E['atp_physical_evidence'](real_atp_ids,pathlib.Path(__file__).resolve().parents[1]/'data/atp-physical-evidence.json',dt.date(2026,12,10))
 print('TENNIS_ATP_PHYSICAL_EVIDENCE_AUDIT '+json.dumps(real_atp_audit,sort_keys=True),flush=True)
+
+# V109: conservative ATP parser and bounded network refresh (offline fixtures).
+from unittest.mock import patch,MagicMock
+atp_u='https://www.tennisexplorer.com/player/atp-online-test/'
+atp_p={'name':'ATP Online Test','birthDate':'1998-01-02','atpId':'A123'}
+atp_url='https://www.atptour.com/en/players/test/a123/overview'
+atp_html=b'<html><head><title>ATP Online Test | Overview | ATP Tour | Tennis</title></head><body><section><h3>Personal details</h3><ul><li>Age 28 (1998/01/02)</li><li>Height 6ft (180cm)</li><li>Weight 154 lbs (70kg)</li><li>Country United States</li><li>Birthplace City</li><li>Plays Right-Handed, Two-Handed Backhand</li></ul></section></body></html>'
+atp_today=dt.date(2026,12,10)
+parsed=E['parse_atp_overview'](atp_html,atp_p,atp_u,atp_url,atp_today,{'unitedstates':'US'})
+assert parsed['fields']=={'heightCm':180,'weightKg':70,'hand':'right','country':'US'}
+for body,url in ((atp_html.replace(b'1998/01/02',b'1999/01/02'),atp_url),(atp_html,atp_url.replace('a123','b123')),(atp_html.replace(b'ATP Online Test',b'Other Player'),atp_url),(atp_html.replace(b'Personal details',b'Latest news'),atp_url)):
+ try:E['parse_atp_overview'](body,atp_p,atp_u,url,atp_today,{})
+ except ValueError:pass
+ else:raise AssertionError('Unverified ATP data accepted')
+state={};epoch=1796868000
+response=MagicMock();response.__enter__.return_value=response;response.geturl.return_value=atp_url;response.read.return_value=atp_html
+with patch('urllib.request.urlopen',return_value=response) as mock:
+ E['refresh_atp_online']({atp_u:(atp_p,'men')},state,epoch,atp_today)
+ assert mock.call_count==1 and state['lastAccepted']==1
+ E['refresh_atp_online']({atp_u:(atp_p,'men')},state,epoch+3600,atp_today)
+ assert mock.call_count==1
+online,_=E['atp_physical_evidence']({atp_u:(atp_p,'men')},None,atp_today,list(state['records'].values()),'verified ATP online profile')
+assert online[atp_u]['heightCm']['source']=='verified ATP online profile'
+with patch('urllib.request.urlopen',side_effect=urllib.error.HTTPError(atp_url,429,'Rate limited',{'Retry-After':'3600'},None)) as mock:
+ E['refresh_atp_online']({atp_u:(atp_p,'men')},state,epoch+31*86400,atp_today)
+ assert mock.call_count==1 and state['lastStatus']=='http_backoff' and atp_u in state['records']
+print('TENNIS_ATP_ONLINE_REGRESSION passed',flush=True)
