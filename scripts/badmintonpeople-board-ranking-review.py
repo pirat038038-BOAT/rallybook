@@ -31,6 +31,12 @@ def review(board,parsed,day,now):
         if cat not in dates or r['displayedDate']!=dates[cat].isoformat():raise ValueError('date_mismatch')
         label=name_key(r['displayName'])
         if label:index[(cat,label)].append(r)
+    # Empty dated tables do not establish absence of a particular athlete.
+    # Separate missing source coverage from genuine name-search misses.
+    row_counts=collections.Counter(r['discipline'] for r in parsed['rows'])
+    for cat,meta in parsed['categories'].items():
+        if type(meta.get('accepted')) is not int or meta['accepted']!=row_counts[cat]:
+            raise ValueError('source_category_count_mismatch')
     # Detect competing board identities under the same exact name within
     # provider/category; a name match is never an approved mapping.
     keys=collections.defaultdict(set)
@@ -54,6 +60,7 @@ def review(board,parsed,day,now):
             elif (day-dates[cat]).days>7:why='source_date_stale'
             elif not isinstance(v,str) or not v.strip() or not k:why='missing_identity_or_name'
             elif len(keys[(r.get('provider'),cat,k)])!=1:why='competing_board_identities'
+            elif not row_counts[cat]:why='source_category_empty'
             else:
                 matches=index.get((cat,k),[])
                 if not matches:why='no_exact_name_match'
@@ -62,10 +69,18 @@ def review(board,parsed,day,now):
                 else:why='unapproved_name_review_candidate'
             metrics[side][why]+=1
             by_cat[cat if cat in P['CATS'].values() else 'unknown'][why]+=1
+    totals=collections.Counter()
+    for c in metrics.values():totals.update(c)
+    examined=sum(totals[k] for k in ('no_exact_name_match','ambiguous_name_match','source_profile_key_unavailable','unapproved_name_review_candidate'))
+    candidates=totals['unapproved_name_review_candidate']
     return dict(status='stored_board_reference_review',date=day.isoformat(),fixtureRows=len(board['matches']),
         boardAttemptedAt=board.get('attemptedAt'),sourceCategories=parsed['categories'],
         sideOutcomes={s:dict(c) for s,c in metrics.items()},categoryOutcomes={c:dict(v) for c,v in sorted(by_cat.items())},
-        unapprovedSideCandidates=sum(c['unapproved_name_review_candidate'] for c in metrics.values()),
+        unapprovedSideCandidates=candidates,
+        sideOccurrences=2*len(board['matches']),nameSearchSideOccurrences=examined,
+        sourceEmptyCategorySideOccurrences=totals['source_category_empty'],
+        unapprovedCandidatePctOfSearchedSides=round(100*candidates/examined,2) if examined else None,
+        sourceCoverageScope='parsed_dated_tables_only_not_full_world_rankings',
         officialRankingVerified=False,participantBindingVerified=False,publicationEnabled=False,
         actualRankCellsWritten=0,sourceWrites=0,requestsAttempted=0)
 
@@ -98,6 +113,19 @@ def self_test():
     assert review(board,P['parse'](html.replace('8 December','10 December'),day,private_rows=True),day,now)['sideOutcomes']['A']=={'source_date_not_before_fixture_day':1}
     assert review(board,P['parse'](html.replace('8 December','1 December'),day,private_rows=True),day,now)['sideOutcomes']['A']=={'source_date_stale':1}
     assert review(dict(board,matches=[dict(row,categoryBasis='conflicting_native_match_category')]),parsed,day,now)['unapprovedSideCandidates']==0
+    empty_html="<div>Women's Singles · Top 100 · Updated 8 December 2026</div><table><tr>"+''.join('<th>'+h+'</th>' for h in P['HEADER'])+'</tr></table>'
+    both=P['parse'](html+empty_html,day,private_rows=True)
+    women=dict(row,id='women',gender='women')
+    combined=review(dict(board,matches=[row,women]),both,day,now)
+    assert combined['sideOccurrences']==4 and combined['nameSearchSideOccurrences']==2
+    assert combined['sourceEmptyCategorySideOccurrences']==2
+    assert combined['unapprovedCandidatePctOfSearchedSides']==50.0
+    assert combined['categoryOutcomes']['WS']=={'source_category_empty':2}
+    assert combined['categoryOutcomes']['MS']=={'unapproved_name_review_candidate':1,'no_exact_name_match':1}
+    assert review(dict(board,matches=[women]),both,day,now)['unapprovedCandidatePctOfSearchedSides'] is None
+    try:review(board,dict(both,rows=[]),day,now)
+    except ValueError:pass
+    else:raise AssertionError('inconsistent parsed count accepted')
     print('PASS: dated source, exact name candidate review, category and competing identity guards, aggregate-only output')
 
 def main():
