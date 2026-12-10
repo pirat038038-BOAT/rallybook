@@ -686,6 +686,7 @@ def apply(row,state,sport=None):
    if ctx.get('provider')!=row.get('provider') and league(ctx.get('leagueName'))!=league(row.get('competition')):continue
    table=state.get('tables',{}).get(ctx.get('tableKey'),{});check=state.get('tableChecks',{}).get(ctx.get('tableKey'));team_ids=ctx.get('teamIds',[])
    if len(team_ids)!=2:continue
+   if sport=='volleyball' and not volleyball_native_context_valid(row,ctx,table):continue
    if table.get('rows'):
     matches=[r for r in table['rows']if isinstance(r,dict) and r.get('teamId')==str(team_ids[i])]
     # A malformed cached table is not evidence of a completed rank check.
