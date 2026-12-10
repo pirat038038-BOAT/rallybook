@@ -26,6 +26,11 @@ def ingest(db,html,kind,source,observed,now=None):
         raise ValueError('invalid_observation_time')
     report,rows=P['preview'](html,kind,source)
     report.update(inserted=0,officialDataImported=False)
+    # A filtered ranking page is not an all-category observation. In
+    # particular a newly saved historical page must not acquire a current
+    # rank merely from its capture timestamp. Use the separate page archive.
+    if kind=='ranking' and report.get('rankingPageScope') is not None:
+        return dict(report,status='scoped_ranking_page_requires_separate_archive')
     if not rows:return dict(report,status='no_usable_candidates')
     # Keep all observed match rows: no fabricated match ID or name-based merge.
     # Rank rows from the same snapshot must agree on exact category/member set.
