@@ -61,4 +61,15 @@ class DoubleChance(unittest.TestCase):
         # Historical replay retains its original behavior.
         self.project(self.quotes(),False)
         self.assertIn('doubleChanceQuote',self.row)
+    def test_production_keeps_legacy_pending_source_evidence(self):
+        qs=self.quotes()
+        for q in qs:q.pop('identityVerified')
+        board=dict(sport='football',date=self.day,matches=[self.row])
+        archive=dict(sport='football',date=self.day,records=qs)
+        B['bridge'](board,archive,'football',self.day,self.now)
+        self.assertEqual(self.row['doubleChanceQuote']['prices'],{'1X':1.4,'12':1.5,'X2':1.6})
+        preview=copy.deepcopy(self.row)
+        B['football_market_quotes']([preview],qs,self.now,strict_active_double_chance=True)
+        self.assertNotIn('doubleChanceQuote',preview)
+        self.assertIn('doubleChanceQuote',self.row)
 if __name__=='__main__':unittest.main()
