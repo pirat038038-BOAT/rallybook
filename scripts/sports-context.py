@@ -277,7 +277,15 @@ def volleyball_unique_standing(records):
   return {k:v for k,v in r.items() if k not in ('aliases','name')}
  first=evidence(records[0])
  if any(evidence(r)!=first for r in records[1:]):return None
- return records[0]
+ r=records[0]
+ # A retained record is not evidence if its observation is malformed or
+ # from the future. Do not manufacture a new observation timestamp.
+ try:
+  observed=dt.datetime.fromisoformat(r['checkedAt'].replace('Z','+00:00'))
+  if observed.utcoffset() is None or observed>dt.datetime.now(dt.timezone.utc):return None
+ except (KeyError,TypeError,ValueError,AttributeError):return None
+ if not isinstance(r.get('teamId'),str) or not r['teamId'].strip() or r['teamId'].strip().casefold() in ('0','-1','-2','none','null','unknown','undefined'):return None
+ return r
 
 def volleyball_pair_scope(pair,row):
  # Alias lookup must not mix groups, seasons or gender just because the
@@ -537,7 +545,14 @@ def apply(row,state,sport=None):
   if index_key not in indices:
    index={}
    for r in table.get('rows',[]):
-    for n in {alias(v) for v in r.get('aliases',[r['name']]) if isinstance(v,str)}:index.setdefault(n,[]).append(r)
+    if sport=='volleyball':
+     if not isinstance(r,dict):continue
+     # A malformed alias list must not suppress the official display name.
+     names=[r.get('name')]
+     if isinstance(r.get('aliases'),list):names+=r['aliases']
+     for n in {alias(v) for v in names if isinstance(v,str) and v.strip()}-{''}:index.setdefault(n,[]).append(r)
+    else:
+     for n in {alias(v) for v in r.get('aliases',[r['name']]) if isinstance(v,str)}:index.setdefault(n,[]).append(r)
    indices[index_key]=index
   pair=[]
   for name in [row['a'],row['b']]:
@@ -582,7 +597,7 @@ def apply(row,state,sport=None):
    table=state.get('tables',{}).get(ctx.get('tableKey'),{});check=state.get('tableChecks',{}).get(ctx.get('tableKey'));team_ids=ctx.get('teamIds',[])
    if len(team_ids)!=2:continue
    if table.get('rows'):
-    matches=[r for r in table['rows']if r['teamId']==str(team_ids[i])]
+    matches=[r for r in table['rows']if isinstance(r,dict) and r.get('teamId')==str(team_ids[i])]
     # A malformed cached table is not evidence of a completed rank check.
     if not table.get('source') or not table.get('checkedAt'):
      if check:fallback=check
