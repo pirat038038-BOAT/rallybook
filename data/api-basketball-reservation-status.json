@@ -3,6 +3,9 @@
   "reservedAt": "2026-12-10T08:08:05.703718+00:00",
   "reservedHour": "2026-12-10T08",
   "reserved": 2,
-  "status": "reserved_not_confirmed",
-  "recordedAt": "2026-12-10T08:08:05.704728+00:00"
+  "status": "collector_returned",
+  "recordedAt": "2026-12-10T08:08:07.444071+00:00",
+  "collectorStatus": "stopped",
+  "requests": 0,
+  "reason": "games_dates_in_cooldown"
 }

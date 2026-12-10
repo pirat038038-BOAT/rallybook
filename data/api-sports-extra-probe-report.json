@@ -1,8 +1,8 @@
 {
   "sports": {
     "basketball": {
-      "attemptedAt": "2026-12-10T07:18:54.836381+00:00",
-      "reservedHour": "2026-12-10T07",
+      "attemptedAt": "2026-12-10T08:08:05.703718+00:00",
+      "reservedHour": "2026-12-10T08",
       "requests": 0,
       "reserved": 2,
       "mode": "approved_supplement",
@@ -11,13 +11,13 @@
         "2026-12-10": {
           "moneyline": {
             "missing": 45,
-            "stale": 1,
-            "fresh": 0
+            "stale": 0,
+            "fresh": 1
           },
           "handicap": {
             "missing": 45,
-            "stale": 1,
-            "fresh": 0
+            "stale": 0,
+            "fresh": 1
           },
           "totals": {
             "missing": 46,
@@ -33,13 +33,13 @@
         "2026-12-11": {
           "moneyline": {
             "missing": 73,
-            "stale": 25,
-            "fresh": 0
+            "stale": 9,
+            "fresh": 16
           },
           "handicap": {
             "missing": 81,
-            "stale": 17,
-            "fresh": 0
+            "stale": 0,
+            "fresh": 17
           },
           "totals": {
             "missing": 98,
@@ -53,7 +53,7 @@
           }
         }
       },
-      "marketPriorityPolicy": "winner_pair_weight_4_secondary_weight_1_deadline_bonus_1h_4_3h_2",
+      "marketPriorityPolicy": "winner_pair_weight_4_secondary_weight_1_deadline_bonus_1h_4_3h_2_earliest_scope_tiebreak",
       "basketballInputHealth": {
         "2026-12-10": {
           "canonical": "ok",
