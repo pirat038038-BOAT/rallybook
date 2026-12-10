@@ -201,6 +201,23 @@ class Recovery(unittest.TestCase):
   self.assertIn('halfScores',F['F']['fill'](target,source))
   self.assertEqual(target['periodScores'],base['periodScores'])
   self.assertEqual(target['score'],beta['score'])
+  prior=copy.deepcopy(target);proof=copy.deepcopy(prior['fieldEvidence']['halfScores'])
+  later=STAMP+dt.timedelta(minutes=30)
+  fresh={**copy.deepcopy(beta),'checkedAt':later.isoformat(),'periodScores':[[],[]]}
+  self.assertIn('halfScores',F['F']['fill'](fresh,prior))
+  self.assertEqual(fresh['halfScores'],prior['halfScores'])
+  self.assertEqual(fresh['fieldEvidence']['halfScores'],proof)
+  self.assertEqual(fresh['score'],beta['score'])
+  self.assertEqual(F['F']['fill'](fresh,prior),[])
+  retain=F['F']['retained_beta_espn_halves']
+  for change in ({'aId':'wrong'},{'sourceConflicts':True},{'periodScoreConflict':True},{'halfScoreConflict':True},{'halfScores':[[41,30],[39,30]]},{'periodScores':[['21','19','20','20'],['15']*4]},{'checkedAt':(STAMP-dt.timedelta(minutes=1)).isoformat()},{'periodScoreBasis':'provider_slots_unverified_format'}):
+   candidate={**copy.deepcopy(beta),'checkedAt':later.isoformat(),**change};before=copy.deepcopy(candidate)
+   self.assertFalse(retain(candidate,prior,later),change);self.assertEqual(candidate,before)
+  for change in ({'provider':'Other'},{'periodBasis':'reported_halves'},{'sourceMatchId':'999'},{'checkedAt':(later+dt.timedelta(hours=1)).isoformat()},{'overtimeExcluded':False}):
+   bad=copy.deepcopy(prior);bad['fieldEvidence']['halfScores'].update(change)
+   candidate={**copy.deepcopy(beta),'checkedAt':later.isoformat()}
+   self.assertFalse(retain(candidate,bad,later),change)
+   self.assertNotIn('halfScores',candidate)
   for change in ({'sourceConflicts':True},{'halfScoreConflict':True},{'periodScoreConflict':True},{'aId':'B'},{'periodScoreBasis':'provider_slots_unverified_format'},{'halfScores':[[41,30],[39,30]]},{'periodScores':[['21','19','20','20'],['15']*4]},{'checkedAt':(STAMP+dt.timedelta(hours=1)).isoformat()}):
    target={**copy.deepcopy(beta),**change};before=copy.deepcopy(target)
    self.assertFalse(recover(target,source,STAMP),change);self.assertEqual(target,before)
