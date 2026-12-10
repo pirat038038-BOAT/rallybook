@@ -1028,3 +1028,32 @@ print('TENNIS_ATP_IDENTITY_CATALOG_REGRESSION passed',flush=True)
 actual_catalog_ids,actual_catalog_audit=E['recover_atp_catalog_ids'](actual_atp_ids,E['ROOT']/'data/atp-identity-catalog.json',dt.date(2026,12,10))
 assert len(actual_catalog_ids)==len(actual_atp_ids)
 print('TENNIS_ATP_IDENTITY_CATALOG_AUDIT '+json.dumps(actual_catalog_audit,sort_keys=True),flush=True)
+
+# V112: cross-catalog disagreements and cross-player collisions must block identity use.
+with tempfile.TemporaryDirectory() as temp:
+ folder=pathlib.Path(temp);career_file=folder/'career.json';catalog_file=folder/'catalog.json'
+ a='https://www.tennisexplorer.com/player/cross-atp-a/'
+ b='https://www.tennisexplorer.com/player/cross-atp-b/'
+ pa={'name':'Cross ATP Alpha','birthDate':'1998-01-02'}
+ pb={'name':'Cross ATP Beta','birthDate':'1999-01-02'}
+ ca={a:(pa,'men'),b:(pb,'men')}
+ def ci(u,p,pid):
+  return {'explorerUrl':u,'name':p['name'],'birthDate':p['birthDate'],'atpId':pid,'source':'https://www.atptour.com/en/players/test/'+pid.lower()+'/overview','reviewedAt':'2026-12-10','basis':'reviewed ATP profile identity'}
+ def cr(u,p,pid):
+  return {**ci(u,p,pid),'basis':'explicit ATP career high and first attainment','discipline':'singles','rank':20,'date':'2025-01-01'}
+ career_file.write_text(json.dumps([cr(a,pa,'AB12')]))
+ catalog_file.write_text(json.dumps([ci(a,pa,'AB12'),ci(b,pb,'CD34')]))
+ got,audit=E['reconcile_atp_ids'](ca,career_file,catalog_file,dt.date(2026,12,10))
+ assert audit['addedIds']==2 and audit['ambiguousProfiles']==0 and got[a][0]['atpId']=='AB12'
+ catalog_file.write_text(json.dumps([ci(a,pa,'CD34'),ci(b,pb,'AB12')]))
+ got,audit=E['reconcile_atp_ids'](ca,career_file,catalog_file,dt.date(2026,12,10))
+ assert audit['addedIds']==0 and audit['ambiguousProfiles']==2
+ assert all(p.get('atpIdentityConflict') and not p.get('atpId') for p,t in got.values())
+ assert WD['select_jobs'](got,{},40*86400,dt.date(2026,12,10))==[]
+ with patch('urllib.request.urlopen',side_effect=AssertionError('Disputed ATP identity requested')):
+  E['refresh_atp_online'](got,{},40*86400,dt.date(2026,12,10))
+ catalog_file.write_text(json.dumps([ci(a,pa,'CD34')]))
+ got,audit=E['reconcile_atp_ids']({a:({**pa,'atpId':'AB12'},'men')},career_file,catalog_file,dt.date(2026,12,10))
+ assert got[a][0]['atpId']=='AB12' and got[a][0]['atpIdentityConflict']
+real_reconciled,real_atp_reconciliation=E['reconcile_atp_ids'](real_recovered,E['ROOT']/'data/atp-career-high-evidence.json',E['ROOT']/'data/atp-identity-catalog.json',dt.date(2026,12,10))
+print('TENNIS_ATP_IDENTITY_RECONCILIATION_AUDIT '+json.dumps(real_atp_reconciliation,sort_keys=True),flush=True)
