@@ -1378,7 +1378,7 @@ function apiBasketballCoverageTrend(doc,mode='hourly',now=Date.now()){
 }
 function apiBasketballColumnTrend(doc,mode='hourly',now=Date.now()){
  const at=Date.parse(doc?.checkedAt);
- if(doc?.schema!==1||doc.sport!=='basketball'||doc.scope!=='rolling_three_bangkok_dates_eligible_cells'||!Number.isFinite(at)||at>now||!Array.isArray(doc.points)||doc.points.length>744||!['hourly','daily'].includes(mode))return '';
+ if(doc?.schema!==1||doc.sport!=='basketball'||doc.scope!=='rolling_three_bangkok_dates_eligible_cells'||!Number.isFinite(at)||at>now||!Array.isArray(doc.points)||doc.points.length>744||!['hourly','daily','weekly','monthly'].includes(mode))return '';
  const local=t=>new Date(t+7*3600000).toISOString(),lastHour=Math.floor(at/3600000)*3600000;
  const cutoff=local(lastHour-30*86400000).slice(0,10),points=new Map();
  const key=t=>mode==='hourly'?Math.floor(t/3600000)*3600000:local(t).slice(0,10);
@@ -1387,14 +1387,29 @@ function apiBasketballColumnTrend(doc,mode='hourly',now=Date.now()){
   if(!Number.isFinite(t)||t>at||p.date!==local(t).slice(0,10)||p.date<cutoff||!Number.isSafeInteger(n)||!Number.isSafeInteger(c)||n<0||c<0||c>n)continue;
   const k=key(t);if(!points.has(k)||points.get(k).t<t)points.set(k,{t,n,c});
  }
- const rows=[];
- for(let i=(mode==='hourly'?23:30);i>=0;i--){
+ const rows=[],display=[];
+ if(mode==='weekly'||mode==='monthly'){
+  const groups=new Map();
+  for(let i=30;i>=0;i--){
+   const t=lastHour-i*86400000,date=local(t).slice(0,10);
+   const day=new Date(date+'T00:00:00Z'),monday=new Date(day.getTime()-((day.getUTCDay()+6)%7)*86400000).toISOString().slice(0,10);
+   const label=mode==='weekly'?monday:date.slice(0,7);
+   if(!groups.has(label))groups.set(label,{label,scopeDays:0,measuredDays:0,p:null});
+   const g=groups.get(label),p=points.get(key(t));g.scopeDays++;
+   if(p){g.measuredDays++;if(!g.p||p.t>g.p.t)g.p=p}
+  }
+  display.push(...groups.values());
+ }else for(let i=(mode==='hourly'?23:30);i>=0;i--){
   const t=lastHour-i*(mode==='hourly'?3600000:86400000),p=points.get(key(t));
   const label=mode==='hourly'?local(t).slice(5,16).replace('T',' '):local(t).slice(0,10);
-  const pct=p&&p.n>0?(100*p.c/p.n).toFixed(2):null;
-  rows.push('<tr><td>'+esc(label)+'</td><td>'+(p?p.c+' / '+p.n:'—')+'</td><td>'+(pct===null?'ยังไม่วัด':'<progress max="100" value="'+pct+'" aria-label="Coverage ทุกคอลัมน์"></progress> '+pct+'%')+'</td></tr>');
+  display.push({label,p});
  }
- return '<p>ตรวจล่าสุด '+esc(new Date(at).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+(now-at>3*3600000?' · รายงานเก่าเกิน 3 ชั่วโมง':'')+'</p><div class="sports-scroll"><table class="sports-table"><thead><tr><th>ช่วงเวลา (ไทย)</th><th>ช่องที่มี / ช่องเข้าเงื่อนไข</th><th>Overall Coverage</th></tr></thead><tbody>'+rows.join('')+'</tbody></table></div><small>แต่ละจุดวัดจากฐานข้อมูล 3 วันล่าสุดที่ตรวจได้ครบ · รายวันใช้จุดล่าสุดของวัน · ไม่รวมยอดระหว่างจุดที่มีช่วงวันซ้อนกัน · ไม่ใช่ความครอบคลุมทุกลีกทั่วโลก</small>';
+ for(const {label,p,scopeDays,measuredDays} of display){
+  const pct=p&&p.n>0?(100*p.c/p.n).toFixed(2):null;
+  const shortfall=p&&p.n>0?Math.max(0,Math.ceil(p.n*95/100)-p.c):null;
+  rows.push('<tr><td>'+esc(label)+(scopeDays?' · '+measuredDays+'/'+scopeDays+' วัน':'')+'</td><td>'+(p?esc(local(p.t).slice(0,16).replace('T',' ')):'—')+'</td><td>'+(p?p.c+' / '+p.n:'—')+'</td><td>'+(p?p.n-p.c:'—')+'</td><td>'+(pct===null?'ยังไม่วัด':'<progress max="100" value="'+pct+'" aria-label="Coverage ทุกคอลัมน์"></progress> '+pct+'%')+'</td><td>'+(shortfall===null?'—':shortfall)+'</td></tr>');
+ }
+ return '<p>ตรวจล่าสุด '+esc(new Date(at).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+(now-at>3*3600000?' · รายงานเก่าเกิน 3 ชั่วโมง':'')+'</p><div class="sports-scroll"><table class="sports-table"><thead><tr><th>ช่วงเวลา (ไทย)</th><th>เวลาที่วัดจริง (ไทย)</th><th>ช่องที่มี / ช่องเข้าเงื่อนไข</th><th>ช่องขาด</th><th>Overall Coverage</th><th>ขาดถึง 95% (รวมช่อง)</th></tr></thead><tbody>'+rows.join('')+'</tbody></table></div><small>แต่ละจุดวัดจากฐานข้อมูล 3 วันล่าสุดที่ตรวจได้ครบ · รายวัน/สัปดาห์/เดือนใช้จุดล่าสุดที่ตรวจได้ของช่วงนั้น (สัปดาห์เริ่มวันจันทร์) · แสดงจำนวนวันที่มีจุดวัดเทียบกับวันที่อยู่ในหน้าต่าง 31 วัน · ไม่รวมยอดระหว่างจุดที่มีช่วงวันซ้อนกัน · เป้าหมาย 95% ของช่องรวม ไม่ใช่เป้าหมายรายคอลัมน์ · ไม่ใช่ความครอบคลุมทุกลีกทั่วโลก</small>';
 }
 function mountBasketballColumnTrend(panel,isCurrent){
  const title='แนวโน้ม Overall Coverage ทุกคอลัมน์ (31 วัน)';
@@ -1407,7 +1422,7 @@ function mountBasketballColumnTrend(panel,isCurrent){
    if(!isCurrent())return;
    const html=apiBasketballColumnTrend(doc);
    if(!html)throw Error('invalid column coverage history');
-   box.innerHTML='<summary>'+title+'</summary><label>ช่วงเวลา <select data-column-trend-mode><option value="hourly">รายชั่วโมง (24 ชม.)</option><option value="daily">รายวัน (31 วัน)</option></select></label><div data-column-trend-chart>'+html+'</div>';
+   box.innerHTML='<summary>'+title+'</summary><label>ช่วงเวลา <select data-column-trend-mode><option value="hourly">รายชั่วโมง (24 ชม.)</option><option value="daily">รายวัน (31 วัน)</option><option value="weekly">รายสัปดาห์ (จุดล่าสุด)</option><option value="monthly">รายเดือน (จุดล่าสุด)</option></select></label><div data-column-trend-chart>'+html+'</div>';
    box.querySelector('[data-column-trend-mode]').onchange=e=>{box.querySelector('[data-column-trend-chart]').innerHTML=apiBasketballColumnTrend(doc,e.target.value)};
    box.dataset.loaded='1';
   }catch(e){if(isCurrent())box.innerHTML='<summary>'+title+'</summary><p>ยังไม่มีประวัติ Coverage ทุกคอลัมน์ที่ยืนยันได้ · ปิดแล้วเปิดใหม่เพื่อทดลองอีกครั้ง</p>'}
