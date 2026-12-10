@@ -23,3 +23,5 @@ main:has(.research-launch){max-width:1440px}
 [data-research-group]{scroll-margin-top:16px}
 .research-launch a:focus-visible,.research-menu summary:focus-visible{outline:3px solid #2563eb;outline-offset:3px}
 @media(max-width:650px){.research-sport-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.research-menu-grid{grid-template-columns:1fr}.research-sport{padding:10px;min-height:80px}.research-sport strong{font-size:16px}.research-shortcuts a{flex:1 1 auto}}
+
+.research-panel-links{display:flex;gap:14px;flex-wrap:wrap;margin:-4px 0 12px;font-size:13px}.research-panel-links a{color:#17644c;text-decoration:underline;text-underline-offset:3px}
