@@ -705,6 +705,11 @@ def enrich_fixture_calendar(rows,cache,now):
  # currency inference, or change to the canonical fixture's source IDs.
  result={'matched':0,'venue':0,'prizeMoney':0,'hostCountry':0,'ambiguous':0,'countryConflict':0,'staleOrUnverified':0,'unmatched':0,'editionYearConflict':0,'nativeIdDisambiguated':0,'countryFilled':0}
  reviews={};disputed=[]
+ result['retainedFreshProof']=0
+ # An unavailable cache is not a contradictory calendar observation.
+ # Reuse only a still-fresh, independently revalidated attached proof
+ # when neither relevant season has any cache entry at all.
+ quality=runpy.run_path(str(pathlib.Path(__file__).with_name('badminton-data-quality.py')))
  cache=cache if isinstance(cache,dict) and cache.get('schema')==1 else {}
  seasons=cache.get('seasons',{})
  seasons=seasons if isinstance(seasons,dict) else {}
@@ -720,11 +725,28 @@ def enrich_fixture_calendar(rows,cache,now):
  except (KeyError,TypeError,ValueError,AttributeError):country_names={}
  for row in rows:
   # Re-evaluate previously attached calendar evidence on every refresh.
-  row.pop('tournamentCalendar',None)
+  previous=row.pop('tournamentCalendar',None)
   if row.get('sourceConflicts') or any(isinstance(p,dict) and p.get('mappingConflict') for p in row.get('alsoReportedBy',[]) or []):
    result['staleOrUnverified']+=1;continue
   try:day=calendar_date(row['date'])
   except (KeyError,TypeError,ValueError):result['unmatched']+=1;continue
+  if previous and not row.get('supplemental') and not any(str(y) in seasons for y in (day.year-1,day.year)):
+   verified=quality['calendar_proof'](dict(row,tournamentCalendar=previous),now)
+   # Preserve original observation time and only the known calendar
+   # schema. In particular never infer a prize currency.
+   if verified and isinstance(verified,dict):
+    saved={k:verified[k] for k in ('id','name','from','to','provider','source','checkedAt','associationBasis') if k in verified}
+    for k in ('city','venue','series','level','hostCountry'):
+     if isinstance(verified.get(k),str) and verified[k].strip():saved[k]=verified[k]
+    code=verified.get('hostCountryCode')
+    if isinstance(code,str) and re.fullmatch(r'[A-Z]{3}',code) and code not in ('UNK','TBD','NIL'):
+     saved['hostCountryCode']=code;result['hostCountry']+=1
+    amount=verified.get('prizeMoney')
+    if isinstance(amount,dict) and type(amount.get('amount')) is int and amount['amount']>=0 and amount.get('currency') is None:
+     saved['prizeMoney']={'amount':amount['amount'],'currency':None};result['prizeMoney']+=1
+    if saved.get('venue'):result['venue']+=1
+    row['tournamentCalendar']=saved;result['matched']+=1;result['retainedFreshProof']+=1
+    continue
   title=calendar_title(row.get('competition'),day.year)
   candidates=[];edition_conflict=False;edition_evidence=[]
   base_title,explicit_year=calendar_edition_parts(row.get('competition'))
