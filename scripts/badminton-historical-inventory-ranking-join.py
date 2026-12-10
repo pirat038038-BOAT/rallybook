@@ -27,22 +27,25 @@ def join(db,singles,doubles,period,now):
         for digest,raw,count in con.execute('SELECT digest,scope,row_count FROM ranking_pages'):
             scope=json.loads(raw)
             if scope.get('rankingPeriod')!=period.isoformat():continue
-            cat=scope.get('category')
+            if scope.get('rankingType')!='unified':continue
+            scope_cat=scope.get('category')
             # Restrict to unified ranking scopes. Validate exact archived page
             # checksum, row count and identity before comparing names.
             stored=list(con.execute('SELECT ordinal,payload FROM ranking_page_rows WHERE digest=? ORDER BY ordinal',(digest,)))
             rows=[json.loads(v) for _,v in stored]
             if type(count) is not int or count!=len(rows) or [i for i,_ in stored]!=list(range(count)):raise ValueError('page_count_mismatch')
             if hashlib.sha256(H['encode']([scope,rows]).encode()).hexdigest()!=digest:raise ValueError('page_digest_mismatch')
+            if scope.get('visibleAcceptedRows')!=count or count>scope['pageSize'] or count>scope['reportedTotalRows']:raise ValueError('scope_count_mismatch')
             pages+=1
             for r in rows:
                 cat=r['category']
-                if cat not in ('MS','WS','MD','WD','XD'):raise ValueError('invalid_category')
+                if cat!=scope_cat or cat not in ('MS','WS','MD','WD','XD'):raise ValueError('invalid_category')
                 ids=r['sourceMemberIds']
                 if not isinstance(ids,list) or len(ids)!=(1 if cat in ('MS','WS') else 2) or len(set(ids))!=len(ids) or not all(isinstance(i,str) and i for i in ids):raise ValueError('invalid_member_identity')
                 ids=tuple(sorted(ids))
                 rank,points=r['rank'],r['points']
                 if type(rank) is not int or rank<1 or type(points) is not int or points<0:raise ValueError('invalid_rank')
+                if r.get('rankingType')!='unified_or_unspecified' or r.get('publishedDate') is not None:raise ValueError('unexpected_rank_type')
                 name=r.get('name')
                 label=A['key'](name) if cat in ('MS','WS') else D['P']['pair_name_key'](name)
                 observed_cats.add(cat);rows_seen+=1
