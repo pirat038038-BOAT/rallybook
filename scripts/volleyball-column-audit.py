@@ -179,6 +179,40 @@ def reviewed_cev_duplicate_groups(rows):
         pairs.append({'season':season,'officialMatchCode':code,'start':start,'round':round_name,'observations':observations,'reason':reason})
     return {'groups':len(pairs),'providerRows':2*len(pairs),'statusMismatches':sum(r['reason']=='status_mismatch' for r in pairs),'conflictingFinalScores':sum(r['reason']=='conflicting_final_scores' for r in pairs),'fixtures':pairs,'policy':'review_only_no_automatic_merge'}
 
+def overdue_status_review(rows, candidates, now):
+    """Identify stale scheduled observations without declaring a result."""
+    from collections import Counter
+    from datetime import timedelta
+    result={'count':0,'byProvider':{},'byReason':{},'fixtures':[],'graceMinutes':120,'policy':'review_only_no_automatic_result'}
+    if not isinstance(now,datetime) or now.utcoffset() is None:return result
+    ids=Counter(r['id'] for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str))
+    proposed={r['targetMatchId']:r for r in candidates}
+    def stamp(value):
+        try:
+            t=datetime.fromisoformat(value.replace('Z','+00:00'))
+            return t if t.utcoffset() is not None else None
+        except (ValueError,TypeError,AttributeError,OverflowError):return None
+    for row in rows:
+        if not isinstance(row,dict) or not isinstance(row.get('id'),str) or ids[row['id']]!=1 or row.get('status')!='scheduled':continue
+        if row.get('sourceConflicts') or row.get('kickoffConfirmed') is False or row.get('timeValid') is False:continue
+        start=stamp(row.get('start')); checked=stamp(row.get('checkedAt'))
+        if start is None or now-start<timedelta(minutes=120):continue
+        if start.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()!=row.get('date'):continue
+        if checked is None or checked>now:reason='invalid_observation_time'
+        elif row['id'] in proposed:reason='validated_final_candidate'
+        elif checked<start:reason='last_observation_before_kickoff'
+        else:reason='scheduled_after_kickoff'
+        candidate=proposed.get(row['id'])
+        record={'matchId':row['id'],'provider':row.get('provider') if present(row.get('provider')) else 'unknown','competition':row.get('competition'),'start':row['start'],'checkedAt':row.get('checkedAt'),'minutesSinceKickoff':int((now-start).total_seconds()//60),'reason':reason}
+        if candidate and reason=='validated_final_candidate':record['resultMatchId']=candidate['resultMatchId']
+        result['fixtures'].append(record)
+    priority={'validated_final_candidate':0,'last_observation_before_kickoff':1,'scheduled_after_kickoff':2,'invalid_observation_time':3}
+    result['fixtures'].sort(key=lambda r:(priority[r['reason']],-r['minutesSinceKickoff'],r['matchId']))
+    result['count']=len(result['fixtures'])
+    result['byProvider']=dict(sorted(Counter(r['provider'] for r in result['fixtures']).items()))
+    result['byReason']=dict(sorted(Counter(r['reason'] for r in result['fixtures']).items()))
+    return result
+
 def audit(doc,form_doc,now=None):
     now=now or datetime.now(timezone.utc)
     counts=Counter()
@@ -289,6 +323,7 @@ def audit(doc,form_doc,now=None):
             "gaps":gaps,"matches":len(doc["matches"]),
             "reviewedCevDuplicates":reviewed,
             "reviewedFinalCandidates":{"count":len(final_candidates),"fixtures":final_candidates},
+            "overdueStatusReview":overdue_status_review(doc["matches"],final_candidates,now),
             "unresolvedTeams":{"matches":len(unresolved_teams),"sides":sum(len(r["sides"]) for r in unresolved_teams),"fixtures":unresolved_teams},
             "sourceRoutes":{k:SOURCE_ROUTES.get(k, SOURCE_ROUTES.get(k[:-1],[])) for k in keys if counts[k,"missing"]},
             "checkedAt":now.isoformat()}

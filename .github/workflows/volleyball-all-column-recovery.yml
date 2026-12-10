@@ -268,3 +268,18 @@ jobs:
               assert doc==before
               print('VOLLEYBALL_CEV_FINAL_CANDIDATES '+json.dumps({'matches':len(doc['matches']),'duplicateGroups':result['reviewedCevDuplicates']['groups'],'candidates':result['reviewedFinalCandidates']}))
           PY
+      - name: Preview overdue scheduled observations on real volleyball board
+        run: |
+          python3 - <<'PY'
+          import copy, datetime as dt, gzip, json, pathlib, runpy
+          root=pathlib.Path.cwd()
+          p=root/'dist/sports-daily/volleyball/2026-12-10.json.gz'
+          if p.exists():
+              doc=json.loads(gzip.decompress(p.read_bytes()))
+              before=copy.deepcopy(doc)
+              mod=runpy.run_path(str(root/'scripts/volleyball-column-audit.py'))
+              review=mod['audit'](doc,{},dt.datetime.now(dt.timezone.utc))['overdueStatusReview']
+              assert doc==before
+              assert review['count']==sum(review['byProvider'].values())==sum(review['byReason'].values())
+              print('VOLLEYBALL_OVERDUE_STATUS_PREVIEW '+json.dumps({k:v for k,v in review.items() if k!='fixtures'}))
+          PY
