@@ -15,7 +15,7 @@ const get=path=>fetch(path.startsWith('daily/dates/')?path+'.gz':path,{cache:'no
  if(header[0]===31&&header[1]===139)return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
  return JSON.parse(new TextDecoder().decode(bytes));
 });
-function ensure(){if(!ready)ready=Promise.all([...['upcoming-registry','index','upcoming','tournaments'].map(x=>get('daily/'+x+'.json')),get('career-high.json').catch(()=>({players:{}})),get('daily/edition-surfaces.json').catch(()=>({}))]).then(([r,i,u,c,h,surfaces])=>{editionSurfaces=surfaces;careerHighData=h;careerHighWtaByURL=buildCareerHighWtaIndex(h);registry=r;index=i;upcoming=u;calendar=c;return true}).catch(e=>{ready=null;throw e});return ready}
+function ensure(){if(!ready)ready=Promise.all([...['upcoming-registry','index','upcoming','tournaments'].map(x=>get('daily/'+x+'.json')),get('career-high.json').catch(()=>null),get('daily/edition-surfaces.json').catch(()=>({}))]).then(([r,i,u,c,h,surfaces])=>{editionSurfaces=surfaces;if(h&&typeof h==='object'&&!Array.isArray(h)){careerHighData=h;careerHighWtaByURL=buildCareerHighWtaIndex(h)}registry=r;index=i;upcoming=u;calendar=c;return true}).catch(e=>{ready=null;throw e});return ready}
 function linkPlayer(p,date){p=p||{};if(p.members?.length)return p.members.map(m=>linkPlayer({...m,gender:m.gender||p.gender},date)).join('<br>')+'<small><a href="'+esc(p.url)+'" target="_blank" rel="noopener">โปรไฟล์ทีม ↗</a></small>';const name=String(p.name||'').trim()||'รอตรวจสอบชื่อผู้เล่น';const year=Number(String(date).slice(0,4)),gender=p.gender==='men'?'men':'women',known=[2025,2026].includes(year)&&p.id&&RallybookPlayerLinks.resolve(gender,year,p.id,p.name,p.url);const local=!known&&/^https:\/\/www\.tennisexplorer\.com\/player\/[^/]+\/?$/.test(p.url||'');const href=known?'?'+new URLSearchParams({tour:p.gender==='men'?'men':'women',section:'history',...(p.gender==='men'?{myear:year,mmode:'single',ma:known.id}:{year,mode:'single',a:known.id})}):local?'player.html?'+new URLSearchParams({source:p.url,year,...(['men','women'].includes(p.gender)?{tour:p.gender}:{})}):p.url;return '<a href="'+esc(href)+'"'+(known||local?'':' target="_blank" rel="noopener"')+'><strong class="daily-player-name">'+esc(name)+'</strong></a><small>'+esc(country(p.country))+'</small>'}
 function careerHighURL(value){const u=String(value||'').split('?')[0].replace(/\/?$/,'/');return /^https:\/\/www\.tennisexplorer\.com\/player\/[^/#]+\/$/.test(u)?u:''}
 function careerHighName(value){return (String(value||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[]).sort().join(' ')}
@@ -48,9 +48,9 @@ function dailyCareerHigh(p,discipline,data=careerHighData,wtaIndex=careerHighWta
  const date=dateValid(best.rank.date)?best.rank.date:observed?.rank.date||null;
  return {rank:best.rank.rank,source:best.source,confirmed:best.confirmed,date,dateObserved:!best.confirmed||!dateValid(best.rank.date)&&!!observed};
 }
-function highestRank(p,discipline){
- if(p?.members?.length)return p.members.map(m=>'<span class="team-member">'+esc(m.name)+'<br>'+highestRank(m,'doubles')+'</span>').join('<br>');
- const r=dailyCareerHigh(p,discipline);
+function highestRank(p,discipline,gender){
+ if(p?.members?.length)return p.members.map(m=>'<span class="team-member">'+esc(m.name)+'<br>'+highestRank(m,'doubles',gender)+'</span>').join('<br>');
+ const r=dailyCareerHigh({...p,gender:p.gender||gender},discipline);
  if(!r)return '<span class="daily-career-high">สูงสุด: ยังไม่มีข้อมูลยืนยัน</span>';
  return '<span class="daily-career-high">สูงสุด '+dailyRankNumber(r.rank)+'<small>'+esc(r.confirmed?'ตลอดอาชีพ · '+r.source:'ดีที่สุดที่พบในคลัง (ไม่ยืนยันตลอดอาชีพ)')+'</small><small>'+esc(r.date?(r.dateObserved?'พบในคลัง ':'')+r.date:'วันที่ยังไม่ยืนยัน')+'</small></span>';
 }
@@ -181,7 +181,7 @@ const ranksCell=(p,atMatch)=>{
  const proof=r.verification?.singlesRankingEvidence?.[key];
  const publication=proof && proof.rank===atMatch && proof.date<=r.date && /^https:\/\/www\.tennisexplorer\.com\/ranking\//.test(proof.source)?
   '<small><a href="'+esc(proof.source)+'" target="_blank" rel="noopener">ประกาศ '+esc(proof.date)+'</a></small>':'';
- return rank(p,r.date,atMatch)+publication+highestRank(p,r.discipline);
+ return rank(p,r.date,atMatch)+publication+highestRank(p,r.discipline,r.event.gender);
 };
 const court=surfaceNames[e.surface]?(esc(e.surface==='HARD'?'ฮาร์ดคอร์ต (พื้นแข็ง)':e.surface==='MIXED'?'รายการใช้หลายพื้นสนาม · ยังไม่ยืนยันคอร์ตของแมตช์':surfaceNames[e.surface])+(e.venue==='I'?' · ในร่ม':e.venue==='O'?' · กลางแจ้ง':'')+(e.surfaceSource?'<small><a href="'+esc(e.surfaceSource)+'" target="_blank" rel="noopener">ข้อมูลสนาม</a></small>':'')):esc(e.venue==='I'?'ในร่ม · ยังไม่ยืนยันพื้นสนาม':e.venue==='O'?'กลางแจ้ง · ยังไม่ยืนยันพื้นสนาม':'ยังไม่ยืนยันพื้นสนาม');
 const category=({mixed:'ผสม',men:'ชาย',women:'หญิง'}[e.gender]||'ยังไม่ยืนยันเพศ')+' · '+(r.discipline==='doubles'?'คู่':'เดี่ยว');
