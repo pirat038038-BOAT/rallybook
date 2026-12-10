@@ -352,6 +352,24 @@ def volleyball_pair_scope(pair,row):
  if a.get('gender') not in ('men','women') or row.get('gender')!=a['gender']:return False
  return True
 
+def volleyball_native_context_valid(row,ctx,table):
+ # Native IDs are authoritative only in the matching provider/league scope.
+ # Cross-provider contexts must have two verified, distinct source IDs and
+ # explicitly name the same league. Never infer a context from a stale row ID.
+ if row.get('sourceConflicts') or row.get('kickoffConfirmed') is False or row.get('timeValid') is False:return False
+ def valid_id(v):
+  return (type(v) is int and v>0) or (isinstance(v,str) and v.strip()==v and v.casefold() not in ('','0','-1','-2','unknown','none','null','undefined','n/a','tbd','-','—') and not re.fullmatch(r'-[0-9]+',v))
+ ids=ctx.get('teamIds')
+ if not isinstance(ids,list) or len(ids)!=2 or not all(valid_id(v) for v in ids) or str(ids[0])==str(ids[1]):return False
+ if not all(valid_id(row.get(k)) for k in ('aId','bId')) or str(row['aId'])==str(row['bId']):return False
+ provider=ctx.get('provider')
+ if not provider or provider!=table.get('provider') or table.get('sport')!='volleyball':return False
+ name=league(row.get('competition'))
+ if not name or league(ctx.get('leagueName'))!=name or league(table.get('leagueName'))!=name:return False
+ if provider==row.get('provider') and [str(v) for v in ids]!=[str(row['aId']),str(row['bId'])]:return False
+ if row.get('gender') and table.get('gender') and row['gender']!=table['gender']:return False
+ return True
+
 def unique_record(rows,team_id,sport=None):
  records=[r for r in rows if isinstance(r,dict) and r.get('teamId')==str(team_id)]
  if not records:return None
@@ -580,6 +598,7 @@ def apply(row,state,sport=None):
  for ctx in contexts:
   if ctx.get('tableEligible')is False:continue
   key=ctx.get('tableKey');table=state.get('tables',{}).get(key,{})
+  if sport=='volleyball' and not volleyball_native_context_valid(row,ctx,table):continue
   if table.get('notApplicable'):row['standingsNote']='รายการนี้ไม่มีตารางอันดับลีกจากต้นทาง'
   if ctx.get('provider')!=row.get('provider') and league(ctx.get('leagueName'))!=league(row.get('competition')):continue
   for i,team_id in enumerate(ctx.get('teamIds',[])):
@@ -632,7 +651,10 @@ def apply(row,state,sport=None):
      except (KeyError,TypeError,ValueError):continue
      year=day.year+('/wnba/' not in a['source'] and day.month>=7)
      if type(a['seasonYear']) is not int or a['seasonYear']!=year:continue
-   if sport=='volleyball' and not volleyball_pair_scope(pair,row):continue
+   if sport=='volleyball':
+    if row.get('sourceConflicts') or row.get('kickoffConfirmed') is False or row.get('timeValid') is False or not volleyball_pair_scope(pair,row):continue
+    if any(r.get('provider')!=table.get('provider') or r.get('source')!=table.get('source') for r in pair):continue
+    if row.get('provider')==pair[0]['provider'] and [str(row.get('aId')),str(row.get('bId'))]!=[r['teamId'] for r in pair]:continue
    candidates.append((table.get('provider')!=row.get('provider'),table.get('provider')!='ESPN',pair))
  if candidates:
   pair=sorted(candidates,key=lambda c:c[:2])[0][2]
