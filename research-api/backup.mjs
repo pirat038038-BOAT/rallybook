@@ -99,3 +99,34 @@ export async function reviewBackupCoverage(bucket,days,now=Date.now(),list=listR
  const dueDays=out.filter(v=>v.due).length,presentDue=out.filter(v=>v.due&&v.status==='PRESENT_UNVERIFIED').length,missingDue=out.filter(v=>v.due&&v.status==='NO_BACKUP_FOUND').length,unknownDue=out.filter(v=>v.due&&v.status==='LIST_FAILED').length;
  return {asOf:new Date(now).toISOString(),days,scheduledUTC:'20:15',dueDays,presentDue,missingDue,unknownDue,failedDays:failed,listedBytes:sum('bytes'),listedObjects:sum('count'),complete:failed===0,rows:out};
 }
+
+function safeBackupError(error){
+ const m=error?.message;
+ if(m==='BACKUP_BINDINGS_REQUIRED')return 'BINDINGS_REQUIRED';
+ if(['BACKUP_INTEGRITY_FAILED','BACKUP_METADATA_MISMATCH','INVALID_CHECKSUM','BACKUP_READBACK_FAILED'].includes(m))return 'INTEGRITY_FAILED';
+ return 'BACKUP_FAILED';
+}
+export async function runAuditedBackup(event,env,normalize,{run=runScheduledResearchBackup,clock=Date.now}={}){
+ if(env.RESEARCH_BACKUP_ENABLED!=='1'||event.cron!==BACKUP_CRON)return {status:env.RESEARCH_BACKUP_ENABLED!=='1'?'DISABLED':'IGNORED_CRON'};
+ const scheduledAt=new Date(event.scheduledTime).toISOString();
+ let result,errorCode=null;
+ try{result=await run(event,env,normalize)}catch(e){errorCode=safeBackupError(e);result={status:'FAILED'}}
+ if(!['CREATED_VERIFIED','EXISTING_VERIFIED','NO_WORKSPACE','FAILED'].includes(result?.status))throw Error('BACKUP_RESULT_INVALID');
+ const revision=result.status==='CREATED_VERIFIED'||result.status==='EXISTING_VERIFIED'?result.revision:null;
+ if(revision!==null&&(!Number.isSafeInteger(revision)||revision<1||revision>999999999999999))throw Error('BACKUP_RESULT_INVALID');
+ // If D1 is unavailable the audit cannot be persisted. Fail visibly, never claim success.
+ try{
+  if(!env.RESEARCH_DB)throw Error('NO_DB');
+  const saved=await env.RESEARCH_DB.prepare('INSERT INTO research_backup_runs (scheduled_at,finished_at,status,revision,error_code) VALUES (?,?,?,?,?)').bind(scheduledAt,new Date(clock()).toISOString(),result.status,revision,errorCode).run();
+  if(saved?.meta?.changes!==1)throw Error('AUDIT_WRITE_FAILED');
+ }catch{throw Error(errorCode?'BACKUP_AND_AUDIT_FAILED':'BACKUP_AUDIT_FAILED')}
+ if(errorCode)throw Error(errorCode);
+ return result;
+}
+export async function readBackupRuns(db,limit=30){
+ if(![10,30,100].includes(limit))throw Error('INVALID_RUN_LIMIT');
+ const res=await db.prepare('SELECT id,scheduled_at,finished_at,status,revision,error_code FROM research_backup_runs ORDER BY id DESC LIMIT ?').bind(limit).all();
+ if(!Array.isArray(res?.results)||res.results.length>limit)throw Error('AUDIT_READ_FAILED');
+ const runs=res.results.map(r=>({id:r.id,scheduledAt:r.scheduled_at,finishedAt:r.finished_at,status:r.status,revision:r.revision,errorCode:r.error_code}));
+ return {limit,retention:100,runs,failed:runs.filter(r=>r.status==='FAILED').length,verified:runs.filter(r=>['CREATED_VERIFIED','EXISTING_VERIFIED'].includes(r.status)).length,noWorkspace:runs.filter(r=>r.status==='NO_WORKSPACE').length};
+}
