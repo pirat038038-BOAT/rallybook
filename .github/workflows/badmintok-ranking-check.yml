@@ -4,6 +4,8 @@ on:
     types: [opened, synchronize, reopened]
     paths:
       - 'scripts/badmintok-ranking-probe.py'
+      - 'scripts/badmintok-board-ranking-review.py'
+      - 'scripts/badmintonpeople-board-ranking-review.py'
       - 'scripts/badmintok-profile-probe.py'
       - 'scripts/badmintok-season-archive.py'
       - 'scripts/badmintok-match-archive.py'
@@ -24,9 +26,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: scripts
+          sparse-checkout: |
+            scripts
+            dist/sports-daily/badminton
           persist-credentials: false
       - run: python3 scripts/badmintok-ranking-probe.py --self-test
+      - run: python3 scripts/badmintok-board-ranking-review.py --self-test
       - run: python3 scripts/badmintok-ranking-archive.py --self-test
       - run: python3 scripts/badmintok-profile-probe.py --self-test
       - run: python3 scripts/badmintok-season-archive.py --self-test
@@ -34,3 +39,15 @@ jobs:
       - name: One five-category public-page diagnostic
         if: github.event_name == 'workflow_dispatch' && inputs.live == true
         run: python3 scripts/badmintok-ranking-probe.py --live
+      - name: One current-board diagnostic for V4.4
+        if: github.event_name == 'pull_request' && github.event.action == 'opened' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'badminton/v4-badmintok-board-review' && github.run_attempt == 1
+        run: |
+          set -euo pipefail
+          python3 scripts/badmintok-board-ranking-review.py --date 2026-12-10 --live | tee badmintok-board-review.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: badmintok-board-review
+          path: badmintok-board-review.json
+          if-no-files-found: ignore
+          retention-days: 7
