@@ -41,6 +41,28 @@ async function run(){
   result.visibleCareerHighAvailablePct=result.careerHighCells?Number((100*result.availableCareerHighCells/result.careerHighCells).toFixed(2)):null;
   result.careerHighStyleVerified=styled.length>0&&result.blueCareerHighNumbers===styled.length&&styled.length===result.availableCareerHighCells;
   assert(result.careerHighStyleVerified,'Career high rank color/size/weight is not fully published');
+  const coverage=page.locator('#daily-career-high-coverage');
+  await coverage.waitFor({state:'attached',timeout:90000});
+  const summary=await coverage.locator('summary').innerText();
+  assert(summary.includes('90%'),'New career-high coverage target absent');
+  const all=await coverage.locator('tbody tr').evaluateAll(rows=>rows.map(row=>Array.from(row.cells,c=>c.textContent.trim())));
+  assert(all.length>=1&&all[0][0]==='ทั้งหมด','Missing coverage total');
+  const parse=(row)=>{
+   const n=i=>{assert(/^\d+$/.test(row[i]),'Invalid count '+row[i]);return Number(row[i])};
+   const [matches,slots,confirmed,archiveOnly,missing,unlinked]=[1,2,3,4,5,6].map(n);
+   const target=n(10),confirmedShortfall=n(11),availableShortfall=n(12);
+   assert.equal(confirmed+archiveOnly+missing+unlinked,slots,'Coverage denominator mismatch');
+   assert.equal(target,Math.ceil(slots*.9));
+   assert.equal(confirmedShortfall,Math.max(0,target-confirmed));
+   assert.equal(availableShortfall,Math.max(0,target-confirmed-archiveOnly));
+   return {group:row[0],matches,slots,confirmed,archiveOnly,missing,unlinked,target,confirmedShortfall,availableShortfall,confirmedPct:slots?Number((100*confirmed/slots).toFixed(2)):null};
+  };
+  result.coverageTotal=parse(all[0]);
+  result.coverageByDiscipline=all.slice(1).filter(r=>['เดี่ยว','คู่','ยังไม่ยืนยันประเภท'].includes(r[0])).map(parse);
+  assert.equal(result.coverageTotal.matches,result.renderedRows);
+  assert.equal(result.coverageByDiscipline.reduce((n,r)=>n+r.slots,0),result.coverageTotal.slots);
+  assert.equal(result.coverageByDiscipline.reduce((n,r)=>n+r.confirmed,0),result.coverageTotal.confirmed);
+  result.careerHighCoverageVerified=true;
  }catch(e){result.failure=String(e).slice(0,800);throw e}
  finally{
   fs.writeFileSync(dir+'/result.json',JSON.stringify(result,null,2)+'\n');
