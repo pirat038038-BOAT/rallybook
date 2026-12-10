@@ -141,6 +141,16 @@ assert P['weights'](b,[dict(x,observationBasis='last_price_change') for x in pai
 assert P['weights'](b,[dict(x,period='quarter-1') for x in pair],d,t)['one']==8
 assert P['weights'](b,[dict(x,inPlay=True) for x in pair],d,t)['one']==8
 assert P['weights'](b+[b[0]],pair,d,t)=={'two':8}
+# An exact local date and unambiguous team/fixture identity are prerequisites.
+wrong_bangkok_day={**b[0],'start':d2+'T00:01:00+07:00'}
+assert set(P['upcoming']([wrong_bangkok_day,b[1]],d,t))=={'two'}
+utc_same_day={**b[0],'start':d+'T11:00:00Z'}
+assert set(P['upcoming']([utc_same_day,b[1]],d,t))=={'one','two'}
+for malformed in ({'a':'  '},{'a':['A']},{'b':' a '}):
+ assert set(P['upcoming']([{**b[0],**malformed},b[1]],d,t))=={'two'}
+assert not P['upcoming']([{**b[0],'id':123},{**b[1],'id':'123'}],d,t)
+assert not P['upcoming']([{**b[0],'id':'  ' }],d,t)
+
 boards={d:b,d2:[bb('three',d2)]}
 assert P['choose_date'](boards,t)==d
 assert P['choose_date'](boards,t.replace(hour=11))==d2
