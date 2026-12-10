@@ -1076,3 +1076,26 @@ cross_audit=WD['reconcile_batch'](cross_candidates,cross_state,menjobs[1:],[fixe
 assert cross_audit['lastCollisionProfiles']==0
 assert len(E['wikidata_measurements'](cross_candidates,cross_state))==2
 print('TENNIS_WIKIDATA_COLLISION_QUARANTINE_REGRESSION passed',flush=True)
+
+# V115: a conflicting WTA archive identity is not eligible for official supplements.
+with tempfile.TemporaryDirectory() as temp:
+ folder=pathlib.Path(temp)
+ wa='https://www.tennisexplorer.com/player/wta-guard-a/'
+ wb='https://www.tennisexplorer.com/player/wta-guard-b/'
+ pa={'name':'WTA Guard Alpha','birthDate':'1998-01-02','id':123}
+ pb={'name':'WTA Guard Beta','birthDate':'1999-01-02','id':123}
+ day='2026-12-09'
+ row={'name':pa['name'],'birthDate':pa['birthDate'],'officialId':123,'rank':99,'provider':'WTA Official','source':'https://www.wtatennis.com/rankings/doubles','publicationSource':'https://api.wtatennis.com/tennis/players/ranked?pageSize=100&type=rankDoubles&metric=DOUBLES&sort=asc','date':day}
+ gzwrite(folder/(day+'.json.gz'),{'date':day,'players':{wa:row}})
+ guarded,guard_audit=E['recover_wta_archive_ids']({wa:(pa,'women'),wb:(pb,'women')},folder,today)
+ assert guard_audit['ambiguousProfiles']==2 and all(p.get('wtaIdentityConflict') for p,t in guarded.values())
+ assert guarded[wa][0]['id']==123 and guarded[wb][0]['id']==123
+ assert WD['select_jobs'](guarded,{},40*86400,today)==[]
+ assert E['add_wta_doubles_archive'](guarded,{},folder,today)['matchedProfiles']==0
+ single,ga=E['recover_wta_archive_ids']({wa:({**pa,'id':456},'women')},folder,today)
+ assert ga['ambiguousProfiles']==1 and single[wa][0]['wtaIdentityConflict']
+ assert WD['select_jobs'](single,{},40*86400,today)==[]
+ clear,ga=E['recover_wta_archive_ids']({wa:(pa,'women')},folder,today)
+ assert ga['ambiguousProfiles']==0 and not clear[wa][0].get('wtaIdentityConflict')
+ assert WD['select_jobs'](clear,{},40*86400,today)[0][0]==wa
+print('TENNIS_WTA_IDENTITY_QUARANTINE_REGRESSION passed',flush=True)

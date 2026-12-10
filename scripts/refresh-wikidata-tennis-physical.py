@@ -38,7 +38,7 @@ def parse_results(rows,jobs):
         if url not in expected or not isinstance(qid,str) or not re.fullmatch(r'https?://www\.wikidata\.org/entity/Q[1-9]\d*',qid) or not isinstance(pid,str) or not pid:continue
         p,t=expected[url]
         # Every WTA ID must match the independently retained native ID.
-        if t=='women' and pid!=str(p.get('id')):continue
+        if t=='women' and (p.get('wtaIdentityConflict') or pid!=str(p.get('id'))):continue
         if t=='men' and not re.fullmatch(r'[A-Za-z0-9]{4,8}',pid):continue
         if t=='men':pid=pid.upper()
         if t=='men' and (p.get('atpIdentityConflict') or (p.get('atpId') and pid!=str(p['atpId']).upper())):continue
@@ -123,7 +123,7 @@ def select_jobs(candidates,state,now,today,prior=None,identities=None,records=No
     for urls in keys.values():
         if len(urls)!=1:continue
         u=urls[0];p,t=candidates[u]
-        if t=='women' and not str(p.get('id','')).isdigit():continue
+        if t=='women' and (p.get('wtaIdentityConflict') or not str(p.get('id','')).isdigit()):continue
         if t=='men' and p.get('atpIdentityConflict'):continue
         if not isinstance(p.get('name'),str) or len(p['name'])>100 or (u in attempts and now-attempts[u]<30*86400):continue
         groups[t].append((u,p,t))
@@ -165,7 +165,7 @@ def reconcile_batch(candidates,state,jobs,rows,now):
         if u not in candidates or not isinstance(r,dict):continue
         p,t=candidates[u];qid=r.get('qid');pid=r.get('providerId')
         if t not in ('men','women') or r.get('tour')!=t or not isinstance(qid,str) or not re.fullmatch(r'Q[1-9]\d*',qid):continue
-        if t=='women' and (not str(p.get('id','')).isdigit() or pid!=str(p['id'])):continue
+        if t=='women' and (p.get('wtaIdentityConflict') or not str(p.get('id','')).isdigit() or pid!=str(p['id'])):continue
         if t=='men' and (not isinstance(pid,str) or not re.fullmatch(r'[A-Za-z0-9]{4,8}',pid) or p.get('atpIdentityConflict') or (p.get('atpId') and pid.upper()!=str(p['atpId']).upper())):continue
         qids.setdefault(qid,set()).add(u)
         provider_ids.setdefault((t,pid.upper()),set()).add(u)
