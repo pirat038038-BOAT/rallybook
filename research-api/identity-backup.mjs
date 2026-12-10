@@ -84,3 +84,46 @@ export async function listIdentityBackups(bucket,sport,dayUTC){
  }while(true);
  return {sport,dayUTC,backups:backups.sort((a,b)=>b.revision-a.revision),scanned,ignored:scanned-backups.length,integrity:'NOT_CHECKED'};
 }
+
+// Read-only integrity audit: latest listed revision for each sport and due UTC day.
+// Missing files may mean there was no mapping at backup time, not a confirmed failure.
+export const IDENTITY_INTEGRITY_CRON='0 21 * * *'; // 04:00 Thailand time
+export async function auditIdentityBackups(bucket,days=3,now=Date.now(),{list=listIdentityBackups,load=loadIdentityBackup}={}){
+ if(![1,3,7].includes(days)||!Number.isFinite(now))throw Error('INVALID_IDENTITY_AUDIT_WINDOW');
+ const today=new Date(now).toISOString().slice(0,10),start=Date.parse(today+'T00:00:00Z')-(now<Date.parse(today+'T20:30:00Z')?86400000:0);
+ const statuses=['VERIFIED','NO_BACKUP_FOUND','LIST_FAILED','MISSING_ON_READ','READ_OR_VALIDATION_FAILED','INVALID_OBJECTS_FOUND'];
+ const counts=Object.fromEntries(statuses.map(s=>[s,0])),rows=[];
+ for(let i=0;i<days;i++){
+  const dayUTC=new Date(start-i*86400000).toISOString().slice(0,10);
+  for(const sport of identitySports){
+   let revision=null,ignored=null,status;
+   try{
+    const inventory=await list(bucket,sport,dayUTC);
+    if(!inventory||inventory.sport!==sport||inventory.dayUTC!==dayUTC||!Array.isArray(inventory.backups)||!Number.isSafeInteger(inventory.ignored)||inventory.ignored<0)throw Error('INVALID_INVENTORY');
+    ignored=inventory.ignored;revision=inventory.backups[0]?.revision??null;
+   }catch{status='LIST_FAILED'}
+   if(!status){
+    if(revision===null)status=ignored?'INVALID_OBJECTS_FOUND':'NO_BACKUP_FOUND';
+    else{
+     try{
+      const d=await load(bucket,sport,dayUTC,revision);
+      status=d===null?'MISSING_ON_READ':d.integrity==='VERIFIED'&&d.sport===sport&&d.dayUTC===dayUTC&&d.revision===revision?(ignored?'INVALID_OBJECTS_FOUND':'VERIFIED'):'READ_OR_VALIDATION_FAILED';
+     }catch{status='READ_OR_VALIDATION_FAILED'}
+    }
+   }
+   counts[status]++;rows.push({sport,dayUTC,revision,ignored,status});
+  }
+ }
+ return {schema:'rallybook-identity-integrity-v1',asOf:new Date(now).toISOString(),days,mode:'LATEST_PER_SPORT_DUE_DAY',counts,rows};
+}
+export async function runScheduledIdentityIntegrity(event,env,{audit=auditIdentityBackups}={}){
+ if(env.RESEARCH_IDENTITY_ENABLED!=='1'||env.RESEARCH_IDENTITY_BACKUP_ENABLED!=='1'||env.RESEARCH_IDENTITY_INTEGRITY_ENABLED!=='1')return {status:'DISABLED'};
+ if(event.cron!==IDENTITY_INTEGRITY_CRON)return {status:'IGNORED_CRON'};
+ if(!env.RESEARCH_IDENTITY_BACKUP_BUCKET)throw Error('IDENTITY_BACKUP_BINDINGS_REQUIRED');
+ const report=await audit(env.RESEARCH_IDENTITY_BACKUP_BUCKET,3,event.scheduledTime);
+ // Missing files are an attention state, not proof of corruption.
+ const status=report.counts.VERIFIED===report.rows.length?'VERIFIED':'REVIEW_REQUIRED';
+ // Fixed diagnostic only; no mappings, tokens or raw errors are logged.
+ console.log('IDENTITY_INTEGRITY_'+status);
+ return {status,report};
+}
