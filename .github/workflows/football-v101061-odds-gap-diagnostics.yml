@@ -1,0 +1,46 @@
+name: Football V10.10.6.1 odds gap diagnostics
+on:
+  pull_request:
+    paths:
+      - 'scripts/football-v101061-odds-gap-diagnostics.py'
+      - 'scripts/check-football-v101061-odds-gap-diagnostics.py'
+      - 'scripts/bridge-daily-odds.py'
+      - '.github/workflows/football-v101061-odds-gap-diagnostics.yml'
+permissions:
+  contents: read
+jobs:
+  gap-diagnostics:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m py_compile scripts/football-v101061-odds-gap-diagnostics.py
+      - run: python scripts/check-football-v101061-odds-gap-diagnostics.py
+      - run: |
+          python - <<'PY'
+          import datetime as dt,json,runpy
+          from zoneinfo import ZoneInfo
+          M=runpy.run_path('scripts/football-v101061-odds-gap-diagnostics.py')
+          now=dt.datetime.now(dt.timezone.utc)
+          today=now.astimezone(ZoneInfo('Asia/Bangkok')).date()
+          reports=[]
+          for offset in range(3):
+              day=(today+dt.timedelta(days=offset)).isoformat()
+              root=M['ROOT']/'dist'
+              board=M['B']['read'](root/'sports-daily/football'/(day+'.json.gz'))
+              archive=M['B']['read'](root/'odds-history/football'/(day+'.json.gz'))
+              if board is None:
+                  reports.append(dict(date=day,status='board_missing'))
+                  continue
+              r=M['diagnose'](board,archive,day,now)
+              reports.append(r)
+              print('FOOTBALL_ODDS_GAPS '+json.dumps({k:r[k] for k in ('date','inputRows','overall','byQuoteProvider','excludedQuoteLegs')}))
+              print('FOOTBALL_ODDS_TOP_SCOPES '+json.dumps({'date':day,'scopes':r['byScope'][:10]}))
+          with open('football-odds-gaps.json','w') as f:json.dump(reports,f,ensure_ascii=False)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-odds-gaps
+          path: football-odds-gaps.json
