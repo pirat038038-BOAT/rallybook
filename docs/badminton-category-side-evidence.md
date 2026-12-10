@@ -1,0 +1,9 @@
+# V8.49: retained category evidence by both native sides
+
+V8.48 passed its observed CI workflow 48481633726, but PR #1683 was not merged: parallel work changed the Badmintok adapter on main. V8.49 preserves that newer singles-only adapter and candidate schema, exposes internal opt-in collection with correct source labeling, and carries forward combined source reconciliation and singles name-order preview. The previous PR is superseded; no independent approval or rank publication is introduced.
+
+The actual December 10 2026 index at 12:42:40 ICT recorded 145 fixtures, 55 known categories (37.93%), 90 unknown (Betapilive 54/66 and Scores24 36/79), zero same-binding category fills, one changed or unverified binding. This is stored-board coverage, not worldwide coverage.
+
+The new read-only category review examines up to seven prior stored dates. It requires exact provider, full competition label, native string side ID and normalized full side label; both sides must have separate prior matches with explicit native category evidence and agreeing category, observed before the current fixture kickoff and current observation. It excludes the exact prior pair (already handled by the separate existing history review), ambiguous or conflicting categories, unsupported binding shapes and unverified timestamps. It produces aggregate candidate counts for review, not new category assignments. A literal competition label is not proof of edition identity, and historical side participation does not prove the current event category. Integer-only IDs are not accepted in this conservative review.
+
+Run `python3 scripts/badminton-category-side-evidence.py --date 2026-12-10` to measure stored-board candidates. The new offline workflow tests all relevant scripts and runs the real retained-board audit. Actual candidate counts and CI results are not yet verified. No added API requests, auto-update changes, source writes, or publication.

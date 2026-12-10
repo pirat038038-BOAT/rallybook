@@ -1,0 +1,48 @@
+name: Badminton category side evidence and combined reference review
+on:
+  pull_request:
+    paths:
+      - 'scripts/badminton-category-side-evidence.py'
+      - 'scripts/badminton-combined-ranking-review.py'
+      - 'scripts/badmintok-board-ranking-review.py'
+      - 'scripts/badmintonpeople-board-ranking-review.py'
+      - '.github/workflows/badminton-category-side-evidence.yml'
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 'Bangkok date of stored board (blank = today)'
+        type: string
+        required: false
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            dist/sports-daily/badminton
+      - run: python3 scripts/badmintonpeople-board-ranking-review.py --self-test
+      - run: python3 scripts/badmintok-board-ranking-review.py --self-test
+      - run: python3 scripts/badminton-combined-ranking-review.py --self-test
+      - run: python3 scripts/badminton-category-side-evidence.py --self-test
+      - name: Review actual retained categories
+        env:
+          AUDIT_DATE: ${{ inputs.date }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = pull_request ]; then AUDIT_DATE=2026-12-10; fi
+          if [ -z "$AUDIT_DATE" ]; then AUDIT_DATE="$(TZ=Asia/Bangkok date +%F)"; fi
+          python3 scripts/badminton-category-side-evidence.py --date "$AUDIT_DATE" | tee category-side-evidence.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: badminton-category-side-evidence
+          path: category-side-evidence.json
+          if-no-files-found: ignore
+          retention-days: 7
