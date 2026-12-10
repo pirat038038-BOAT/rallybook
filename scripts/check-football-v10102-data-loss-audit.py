@@ -49,6 +49,14 @@ class LossAudit(unittest.TestCase):
             r=self.compare(self.docs([q]))
             self.assertEqual(r['counts']['identityChangedOrUnverified'],1)
             self.assertEqual(r['missingPreviouslyAvailableCells'],0)
+    def test_goal_fields(self):
+        self.row['standings'][0].update(goalsFor=0,goalsAgainst=5,goalDifference=-5)
+        q=copy.deepcopy(self.row)
+        q['standings'][0].pop('goalsFor')
+        q['standings'][0]['goalDifference']=False
+        r=self.compare(self.docs([q]))
+        self.assertEqual(r['missingByColumn'],{'goalDifferenceA':1,'goalsForA':1})
+        self.assertEqual(len(M['COLS']),24)
     def test_same_snapshot(self):
         r=self.compare(self.docs([self.row]))
         self.assertEqual(r['missingPreviouslyAvailableCells'],0)
