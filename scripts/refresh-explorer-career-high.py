@@ -319,7 +319,10 @@ def parse_atp_physical_overview(body,player,url,source,today,country_codes):
         code=country_codes.get(re.sub('[^a-z]','',countries[0].lower()))
         if isinstance(code,str) and re.fullmatch(r'[A-Z]{2}',code):fields['country']=code
     if not fields:raise ValueError('No explicit ATP details')
-    return {'explorerUrl':url,'name':player['name'],'birthDate':player['birthDate'],'atpId':pid.upper(),'source':'https://www.atptour.com/en/players/-/'+pid.upper()+'/overview','reviewedAt':today.isoformat(),'basis':'explicit ATP personal details, retained page excerpt','fields':fields}
+    canonical=source.rstrip('/')
+    if '/en/players/' not in canonical:canonical=canonical.replace('/players/','/en/players/',1)
+    absent=[k for k,label in [('heightCm','Height'),('weightKg','Weight'),('hand','Plays'),('country','Country')] if not re.search(r'\b'+label+r'\b',block,re.I)]
+    return {'explorerUrl':url,'name':player['name'],'birthDate':player['birthDate'],'atpId':pid.upper(),'source':canonical,'reviewedAt':today.isoformat(),'basis':'explicit ATP personal details, retained page excerpt','fields':fields,'_absentFields':absent}
 
 def refresh_atp_online(candidates,state,now,today,paused=False):
     """At most two independently identified ATP players per day; never bypass a block."""
@@ -335,7 +338,7 @@ def refresh_atp_online(candidates,state,now,today,paused=False):
         if tour!='men' or not isinstance(pid,str) or owners.get(pid.upper())!={url} or not valid_date(p.get('birthDate'),today) or not name_key(p.get('name','')):continue
         if url in attempts and now-attempts[url]<30*86400:continue
         jobs.append((url,p))
-    jobs.sort(key=lambda j:(attempts.get(j[0],0),j[0]))
+    jobs.sort(key=lambda j:(attempts.get(j[0],0),-sum(k not in (records.get(j[0],{}).get('fields') or {}) for k in ('heightCm','weightKg','hand','country')),j[0]))
     if not jobs:return
     try:codes=json.loads((ROOT/'scripts/data/country-codes.json').read_text())
     except (OSError,ValueError):codes={}
@@ -350,10 +353,12 @@ def refresh_atp_online(candidates,state,now,today,paused=False):
                 body=response.read(2000001)
             if len(body)>2000000:raise ValueError('Oversized ATP response')
             record=parse_atp_physical_overview(body,p,url,actual,today,codes)
-            previous=records.get(url)
-            if isinstance(previous,dict) and all(previous.get(k)==record.get(k) for k in ('explorerUrl','name','birthDate','atpId','source')):
-                # Fresh explicit values supersede retained observations; do not invent missing fields.
-                record['fields']={**previous.get('fields',{}),**record['fields']}
+            previous=records.get(url);absent=record.pop('_absentFields',[])
+            if isinstance(previous,dict) and all(previous.get(k)==record.get(k) for k in ('explorerUrl','name','birthDate','atpId')) and isinstance(previous.get('fields'),dict):
+                # Only absent labels qualify; a visible but invalid/conflicting field is not absence.
+                for k in absent:
+                    if k not in record['fields'] and k in previous['fields']:
+                        record['fields'][k]=previous['fields'][k]
             records[url]=record;state['lastAccepted']+=1
         except urllib.error.HTTPError as e:
             state['lastErrors']+=1
@@ -1303,4 +1308,26 @@ def main():
     save(data)
     print(json.dumps({'source':'TennisExplorer','successful':success,'failed':failures,'retained':len(records),'datesInferred':0,'archiveObservedDateFields':observed,'sourcePaused':paused,'coverage':coverage}))
 
-if __name__=='__main__':main()
+def probe_atp_online():
+    """One read-only connection test; no writes, no retries, no authentication."""
+    player={'name':'Taylor Fritz','birthDate':'1997-10-28','atpId':'FB98'}
+    url='https://www.tennisexplorer.com/player/fritz-f1aa7/'
+    source='https://www.atptour.com/en/players/taylor-harry-fritz/fb98/overview'
+    report={'source':source,'mode':'read_only','checkedAt':dt.datetime.now(dt.timezone.utc).isoformat()}
+    try:
+        request=urllib.request.Request(source,headers={'User-Agent':'RallybookTennis/1.0 (https://github.com/pirat038038-BOAT/rallybook)'})
+        with urllib.request.urlopen(request,timeout=10) as response:
+            actual=response.geturl();body=response.read(2000001)
+        if len(body)>2000000:raise ValueError('Oversized ATP response')
+        codes=json.loads((ROOT/'scripts/data/country-codes.json').read_text())
+        record=parse_atp_physical_overview(body,player,url,actual,dt.datetime.now(dt.timezone.utc).date(),codes)
+        report.update(status='matched',fields=sorted(record['fields']))
+    except urllib.error.HTTPError as e:report.update(status='http_error',httpStatus=e.code)
+    except (OSError,ValueError,TypeError,KeyError) as e:report.update(status='transport_or_parse_error',errorType=type(e).__name__)
+    print('TENNIS_ATP_LIVE_PROBE '+json.dumps(report,sort_keys=True),flush=True)
+    return report
+
+if __name__=='__main__':
+    import sys
+    if '--probe-atp-only' in sys.argv:probe_atp_online()
+    else:main()
