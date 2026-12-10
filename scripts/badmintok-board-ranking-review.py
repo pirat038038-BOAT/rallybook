@@ -44,16 +44,45 @@ def adapt(parsed):
     if sum(outcomes.values())!=parsed['accepted']:raise ValueError('source_count_mismatch')
     return dict(categories=cats,rows=rows),dict(outcomes)
 
-def pair_name_key(value):
-    # Preserve both complete member labels. A single player link, initials,
-    # an unseparated label or a repeated member cannot establish a pair.
-    if not isinstance(value,str) or len(value)>300:return None
-    parts=re.split(r'\s*/\s*',value)
-    if len(parts)!=2:return None
+def pair_shape(value):
+    # The existing daily duplicate review recognizes slash and plus. Preserve
+    # the same explicit delimiters, without guessing missing name boundaries.
+    if not isinstance(value,str) or not value.strip() or len(value)>300:return 'missing_or_invalid_label',None
+    if not re.search(r'[/+]',value):return 'no_supported_separator',None
+    parts=re.split(r'\s*[/+]\s*',value)
+    if len(parts)!=2 or any(not p.strip() for p in parts):return 'invalid_member_count',None
     names=[R['name_key'](p) for p in parts]
-    if not all(names) or names[0]==names[1]:return None
-    if any(not 2<=len(n.split())<=6 or any(len(t)<2 or not t.isalpha() for t in n.split()) for n in names):return None
-    return tuple(sorted(names))
+    if not all(names):return 'missing_member_name',None
+    if names[0]==names[1]:return 'repeated_member_name',None
+    if any(not 2<=len(n.split())<=6 for n in names):return 'incomplete_member_name',None
+    if any(any(len(t)<2 for t in n.split()) for n in names):return 'initial_or_short_token',None
+    if any(any(not t.isalpha() for t in n.split()) for n in names):return 'unsupported_name_characters',None
+    return ('explicit_plus_pair' if '+' in value else 'explicit_slash_pair'),tuple(sorted(names))
+
+def pair_name_key(value):
+    return pair_shape(value)[1]
+
+def pair_label_audit(board,day,now):
+    Q['audit'](board,None,day,now)
+    counts=collections.Counter()
+    providers=collections.defaultdict(collections.Counter)
+    categories=collections.defaultdict(collections.Counter)
+    for row in board['matches']:
+        cat=Q['Q']['game_category'](row)
+        if cat not in ('MD','WD','XD'):continue
+        provider=row.get('provider')
+        if provider not in ('Scores24','Betapilive','AiScore','SportsAPI','Badminton API','BWF import'):provider='other'
+        for side in ('a','b'):
+            reason,_=pair_shape(row.get(side))
+            counts[reason]+=1
+            providers[provider][reason]+=1
+            categories[cat][reason]+=1
+    return dict(status='observed_doubles_label_shape',date=day.isoformat(),boardAttemptedAt=board.get('attemptedAt'),
+        fixtureRows=len(board['matches']),doublesSideOccurrences=sum(counts.values()),
+        explicitPairSideOccurrences=counts['explicit_slash_pair']+counts['explicit_plus_pair'],
+        outcomes=dict(counts),providerOutcomes={k:dict(v) for k,v in sorted(providers.items())},
+        categoryOutcomes={k:dict(v) for k,v in sorted(categories.items())},
+        pairIdentityVerified=False,publicationEnabled=False,actualRankCellsWritten=0,requestsAttempted=0)
 
 def doubles_review(board,parsed,day,now):
     cats=('MD','WD','XD')
@@ -119,6 +148,7 @@ def review(board,parsed,day,now):
     report.update(source='Badmintok',sourceDisplayedDate=parsed['displayedDate'],
         rawSourceCategories=parsed['categories'],sourceRowOutcomes=counts,
         doublesPairIdentitySupported=False,doublesNameReview=doubles_review(board,parsed,day,now),
+        doublesLabelAudit=pair_label_audit(board,day,now),
         sourceCoverageScope='dated_top50_singles_and_unapproved_pair_name_review_not_official_ranks')
     return report
 
@@ -175,6 +205,15 @@ def self_test():
     assert review(pair_board,ambiguous,day,now)['doublesNameReview']['sideOutcomes']['ambiguous_source_pair_names']==1
     assert pair_name_key('Test Delta / Test Delta') is None and pair_name_key('T D / Test Echo') is None
     assert pair_name_key('Test Delta Test Echo') is None and pair_name_key('Test D / Test E') is None
+    plus_board=dict(pair_board,matches=[dict(pair_board['matches'][0],a='Test Echo + Test Delta')])
+    plus=review(plus_board,parsed,day,now)
+    assert plus['doublesNameReview']['distinctUnapprovedPairSideKeys']==1
+    assert plus['doublesLabelAudit']['outcomes']=={'explicit_plus_pair':1,'explicit_slash_pair':1}
+    shapes=pair_label_audit(dict(pair_board,matches=[dict(pair_board['matches'][0],a='Test D / Test E',b='Single Name')]),day,now)
+    assert shapes['outcomes']=={'initial_or_short_token':1,'no_supported_separator':1}
+    assert sum(shapes['providerOutcomes']['Scores24'].values())==shapes['doublesSideOccurrences']==2
+    assert pair_shape('Alpha Beta / Gamma Delta + Echo Foxtrot')[0]=='invalid_member_count'
+    assert pair_shape('Alpha Beta / Alpha Beta')[0]=='repeated_member_name'
     stale=T['parse'](html.replace('8 Dec','1 Dec'),day,private_rows=True)
     assert review(board,stale,day,now)['unapprovedSideCandidates']==0
     assert review(pair_board,stale,day,now)['doublesNameReview']['sideOutcomes']=={'source_date_outside_review_window':2}
@@ -183,12 +222,15 @@ def self_test():
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('--date',type=dt.date.fromisoformat,required=True)
-    p.add_argument('--live',action='store_true',required=True)
+    g=p.add_mutually_exclusive_group(required=True)
+    g.add_argument('--live',action='store_true')
+    g.add_argument('--board-only',action='store_true')
     a=p.parse_args()
     board=Q['read'](ROOT.parent/'dist/sports-daily/badminton'/f'{a.date}.json.gz')
-    report=live(board,a.date,dt.datetime.now(BKK))
+    now=dt.datetime.now(BKK)
+    report=pair_label_audit(board,a.date,now) if a.board_only else live(board,a.date,now)
     print(json.dumps(report,sort_keys=True))
-    return 0 if report['status']=='stored_board_reference_review' else 1
+    return 0 if report['status'] in ('stored_board_reference_review','observed_doubles_label_shape') else 1
 
 if __name__=='__main__':
     import sys
