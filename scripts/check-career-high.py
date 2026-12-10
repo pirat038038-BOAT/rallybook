@@ -795,3 +795,25 @@ for bad in ({**wta_prior,'birthDate':'1999-01-02'},{**wta_prior,'explorerUrl':'h
 r=wta_retention_record({})
 assert M['retain_physical'](r,wta_prior,{**wta_player,'birthDate':None})==0
 print('TENNIS_WTA_PHYSICAL_RETENTION_REGRESSION passed',flush=True)
+
+# V101: an explicit ITF/UTR physical-gap reservation uses an existing slot, not extra requests.
+level_candidates={}
+level_gaps={}
+level_memberships={}
+for i in range(18):
+ u=f'https://www.tennisexplorer.com/player/level-priority-{i}/'
+ level_candidates[u]=({'name':f'Level Priority {i}','rank':i+1},'men')
+ level_gaps[u]=['country']
+target='https://www.tennisexplorer.com/player/level-priority-17/'
+level_gaps[target]=['heightCm','weightKg']
+level_memberships[target]={'itfMen','detail_itf_m15','utr'}
+level_verified={u:{} for u in level_candidates}
+baseline=E['select_jobs'](level_candidates,level_verified,{},{},10**9,gaps=level_gaps)
+assert target not in [j[0] for j in baseline]
+prioritized=E['select_jobs'](level_candidates,level_verified,{},{},10**9,gaps=level_gaps,levels=level_memberships)
+assert prioritized[0][0]==target
+assert len(prioritized)==8 and len({j[0] for j in prioritized})==8
+assert target not in [j[0] for j in E['select_jobs'](level_candidates,level_verified,{target:10**9-100},{},10**9,gaps=level_gaps,levels=level_memberships)]
+assert E['select_jobs'](level_candidates,level_verified,{},{},10**9,gaps=level_gaps,levels={target:{'challenger'}})==baseline
+assert E['select_jobs'](level_candidates,level_verified,{},{},10**9,gaps=level_gaps,levels=level_memberships,limit=4)==E['select_jobs'](level_candidates,level_verified,{},{},10**9,gaps=level_gaps,limit=4)
+print('TENNIS_ITF_UTR_PRIORITY_REGRESSION passed',flush=True)
