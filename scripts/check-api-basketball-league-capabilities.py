@@ -40,6 +40,26 @@ class Catalogue(unittest.TestCase):
    self.assertEqual(L['coverage'](p,'12','2026-2027',T+dt.timedelta(days=8)),{})
    self.assertFalse(L['publish'](p,[],T)['saved'])
    self.assertFalse(L['due'](p,T))
+ def test_partial_catalogue_retention(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   p=pathlib.Path(tmp);a=league();b=copy.deepcopy(a);b['id']=14;b['name']='Other League'
+   self.assertTrue(L['publish'](p,[a,b],T)['saved'])
+   original=L['path'](p).read_bytes();later=T+dt.timedelta(days=7)
+   for rows in ([a],[a,dict(b,seasons=[])],[a,dict(b,seasons=b['seasons'][:1])]):
+    result=L['publish'](p,rows,later)
+    self.assertFalse(result['saved']);self.assertTrue(result['priorCatalogueRetained'])
+    self.assertEqual(L['path'](p).read_bytes(),original)
+   c=copy.deepcopy(b);c['seasons'][0]['coverage']['odds']=None
+   self.assertFalse(L['publish'](p,[a,c],later)['saved'])
+   self.assertTrue(L['due'](p,later))
+   c=copy.deepcopy(b);c['seasons'][0]['coverage']['odds']=True
+   self.assertTrue(L['publish'](p,[a,c],later)['saved'])
+   self.assertTrue(L['coverage'](p,'14','2026-2027',later)['odds'])
+   self.assertEqual(L['catalogue'](p)['checkedAt'],later.isoformat())
+   bad=L['catalogue'](p);bad['leagues'].append(copy.deepcopy(bad['leagues'][0]))
+   L['M']['save'](L['path'](p),bad)
+   self.assertEqual(L['catalogue'](p),{})
+   self.assertTrue(L['due'](p,later))
  def test_observed_scope_coverage(self):
   with tempfile.TemporaryDirectory() as tmp:
    p=pathlib.Path(tmp);day='2026-12-01';source=L['SOURCE']
