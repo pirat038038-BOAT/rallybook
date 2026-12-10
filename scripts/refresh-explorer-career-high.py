@@ -231,7 +231,7 @@ def wikidata_measurements(candidates,state):
         if t not in ('men','women') or r.get('tour')!=t or not isinstance(qid,str) or not re.fullmatch(r'Q[1-9]\d*',qid):continue
         if t=='women' and (not str(p.get('id','')).isdigit() or pid!=str(p['id'])):continue
         if t=='men' and (not isinstance(pid,str) or not re.fullmatch(r'[A-Za-z0-9]{4,8}',pid)):continue
-        if t=='men' and p.get('atpId') and pid.upper()!=str(p['atpId']).upper():continue
+        if t=='men' and (p.get('atpIdentityConflict') or (p.get('atpId') and pid.upper()!=str(p['atpId']).upper())):continue
         by_qid.setdefault(qid,set()).add(url)
         by_provider.setdefault((t,pid.upper()),set()).add(url)
     output={}
@@ -244,7 +244,7 @@ def wikidata_measurements(candidates,state):
         pid=r.get('providerId')
         if t=='women' and (not str(p.get('id','')).isdigit() or pid!=str(p['id'])):continue
         if t=='men' and (not isinstance(pid,str) or not re.fullmatch(r'[A-Za-z0-9]{4,8}',pid)):continue
-        if t=='men' and p.get('atpId') and pid.upper()!=str(p['atpId']).upper():continue
+        if t=='men' and (p.get('atpIdentityConflict') or (p.get('atpId') and pid.upper()!=str(p['atpId']).upper())):continue
         if len(by_provider.get((t,pid.upper()),()))!=1:continue
         fields=r.get('fields')
         if not isinstance(fields,dict):continue
@@ -335,7 +335,7 @@ def refresh_atp_online(candidates,state,now,today,paused=False):
     jobs=[]
     for url,(p,tour) in candidates.items():
         pid=p.get('atpId')
-        if tour!='men' or not isinstance(pid,str) or owners.get(pid.upper())!={url} or not valid_date(p.get('birthDate'),today) or not name_key(p.get('name','')):continue
+        if tour!='men' or p.get('atpIdentityConflict') or not isinstance(pid,str) or owners.get(pid.upper())!={url} or not valid_date(p.get('birthDate'),today) or not name_key(p.get('name','')):continue
         if url in attempts and now-attempts[url]<30*86400:continue
         jobs.append((url,p))
     jobs.sort(key=lambda j:(attempts.get(j[0],0),-sum(k not in (records.get(j[0],{}).get('fields') or {}) for k in ('heightCm','weightKg','hand','country')),j[0]))
@@ -390,7 +390,7 @@ def atp_physical_evidence(candidates,filename,today,rows_override=None,source_la
         url=r.get('explorerUrl')
         if not isinstance(url,str) or url not in candidates or url_key(url)!=url:continue
         p,tour=candidates[url];pid=p.get('atpId');dob=p.get('birthDate')
-        if tour!='men' or not isinstance(pid,str) or not re.fullmatch(r'[A-Za-z0-9]{4,8}',pid) or owners.get(pid.upper())!={url}:continue
+        if tour!='men' or p.get('atpIdentityConflict') or not isinstance(pid,str) or not re.fullmatch(r'[A-Za-z0-9]{4,8}',pid) or owners.get(pid.upper())!={url}:continue
         if str(r.get('atpId','')).upper()!=pid.upper() or not valid_date(dob,today) or dob!=r.get('birthDate') or not name_key(p.get('name','')) or name_key(p['name'])!=name_key(r.get('name','')):continue
         source=r.get('source')
         if not isinstance(source,str) or not re.fullmatch(r'https://www\.atptour\.com/en/players/[a-z0-9-]+/'+re.escape(pid)+r'/overview',source,re.I):continue
@@ -740,7 +740,7 @@ def recover_wta_archive_ids(candidates,folder,today):
             result[url]=({**p,'id':int(next(iter(ids)))},tour);stats['addedIds']+=1
     return result,stats
 
-def recover_atp_catalog_ids(candidates,filename,today):
+def recover_atp_catalog_ids(candidates,filename,today,evidence=None):
     """Independently reviewed ATP identity-only records; do not infer a career high."""
     stats={'eligibleProfiles':0,'addedIds':0,'ambiguousProfiles':0}
     try:rows=json.loads(filename.read_text())
@@ -760,6 +760,8 @@ def recover_atp_catalog_ids(candidates,filename,today):
         if not isinstance(source,str) or not re.fullmatch(r'https://www\.atptour\.com/en/players/[a-z0-9-]+/'+re.escape(pid)+r'/overview',source,re.I):continue
         if row.get('basis')!='reviewed ATP profile identity' or not valid_date(row.get('reviewedAt'),today) or row['reviewedAt']<dob:continue
         pid=pid.upper();observations.setdefault(url,set()).add(pid);owners.setdefault(pid,set()).add(url)
+    if evidence is not None:
+        for url,ids in observations.items():evidence.setdefault(url,set()).update(ids)
     result=dict(candidates);stats['eligibleProfiles']=len(observations)
     for url,ids in observations.items():
         p,tour=candidates[url]
@@ -769,7 +771,7 @@ def recover_atp_catalog_ids(candidates,filename,today):
             result[url]=({**p,'atpId':next(iter(ids))},tour);stats['addedIds']+=1
     return result,stats
 
-def recover_atp_reviewed_ids(candidates,filename,today):
+def recover_atp_reviewed_ids(candidates,filename,today,evidence=None):
     """Use only independently reviewed official ATP profile links with matching identity."""
     stats={'eligibleProfiles':0,'addedIds':0,'ambiguousProfiles':0}
     try:rows=json.loads(filename.read_text())
@@ -791,6 +793,8 @@ def recover_atp_reviewed_ids(candidates,filename,today):
         m=re.fullmatch(r'https://www\.atptour\.com/en/players/[a-z0-9-]+/([a-z0-9]{4,8})/(?:overview|rankings-history)',source,re.I) if isinstance(source,str) else None
         if not m:continue
         pid=m[1].upper();observations.setdefault(url,set()).add(pid);owners.setdefault(pid,set()).add(url)
+    if evidence is not None:
+        for url,ids in observations.items():evidence.setdefault(url,set()).update(ids)
     result=dict(candidates);stats['eligibleProfiles']=len(observations)
     for url,ids in observations.items():
         p,tour=candidates[url]
@@ -799,6 +803,28 @@ def recover_atp_reviewed_ids(candidates,filename,today):
         if not p.get('atpId'):
             result[url]=({**p,'atpId':next(iter(ids))},tour);stats['addedIds']+=1
     return result,stats
+
+def reconcile_atp_ids(candidates,career_file,catalog_file,today):
+    """Reconcile all independently validated claims before selecting any derived ID."""
+    observations={}
+    _,career=recover_atp_reviewed_ids(candidates,career_file,today,evidence=observations)
+    _,catalog=recover_atp_catalog_ids(candidates,catalog_file,today,evidence=observations)
+    owners={}
+    for url,(p,tour) in candidates.items():
+        if tour!='men':continue
+        pid=p.get('atpId')
+        if isinstance(pid,str) and re.fullmatch(r'[A-Za-z0-9]{4,8}',pid):
+            observations.setdefault(url,set()).add(pid.upper())
+    for url,ids in observations.items():
+        for pid in ids:owners.setdefault(pid,set()).add(url)
+    result=dict(candidates);added=0;ambiguous=0
+    for url,ids in observations.items():
+        p,tour=candidates[url]
+        if len(ids)!=1 or any(len(owners[pid])!=1 for pid in ids):
+            result[url]=({**p,'atpIdentityConflict':True},tour);ambiguous+=1;continue
+        if not p.get('atpId'):
+            result[url]=({**p,'atpId':next(iter(ids))},tour);added+=1
+    return result,{'eligibleProfiles':len(observations),'addedIds':added,'ambiguousProfiles':ambiguous,'careerEvidence':career,'catalogEvidence':catalog}
 
 def add_wta_doubles_archive(candidates,archive,folder,today):
     """Supplement observed ranks from retained exact WTA positive rows; no absence inference."""
@@ -1238,8 +1264,7 @@ def main():
     base_candidates=roster(cohorts)
     candidates,_=recover_identities(base_candidates,identities,records)
     candidates,_=recover_wta_archive_ids(candidates,D/'doubles-data/official-rankings',dt.datetime.now(dt.timezone.utc).date())
-    candidates,_=recover_atp_reviewed_ids(candidates,ROOT/'data/atp-career-high-evidence.json',dt.datetime.now(dt.timezone.utc).date())
-    candidates,_=recover_atp_catalog_ids(candidates,ROOT/'data/atp-identity-catalog.json',dt.datetime.now(dt.timezone.utc).date())
+    candidates,_=reconcile_atp_ids(candidates,ROOT/'data/atp-career-high-evidence.json',ROOT/'data/atp-identity-catalog.json',dt.datetime.now(dt.timezone.utc).date())
     refresh_atp_online(candidates,data.setdefault('atpOnlinePhysical',{}),now,dt.datetime.now(dt.timezone.utc).date(),paused)
     save(data)
     verified={u:validated_record(records.get(u),p,t,u) for u,(p,t) in candidates.items()}
@@ -1296,11 +1321,11 @@ def main():
         save(data)
     candidates,identity_stats=recover_identities(base_candidates,identities,records)
     candidates,wta_id_stats=recover_wta_archive_ids(candidates,D/'doubles-data/official-rankings',dt.datetime.now(dt.timezone.utc).date())
-    candidates,atp_id_stats=recover_atp_reviewed_ids(candidates,ROOT/'data/atp-career-high-evidence.json',dt.datetime.now(dt.timezone.utc).date())
-    candidates,atp_catalog_stats=recover_atp_catalog_ids(candidates,ROOT/'data/atp-identity-catalog.json',dt.datetime.now(dt.timezone.utc).date())
-    data['atpIdentityCatalogCoverage']=atp_catalog_stats
+    candidates,atp_identity_audit=reconcile_atp_ids(candidates,ROOT/'data/atp-career-high-evidence.json',ROOT/'data/atp-identity-catalog.json',dt.datetime.now(dt.timezone.utc).date())
+    data['atpIdentityReconciliation']=atp_identity_audit
+    data['atpIdentityCatalogCoverage']=atp_identity_audit['catalogEvidence']
     data['wtaArchiveIdentityCoverage']=wta_id_stats
-    data['atpReviewedIdentityCoverage']=atp_id_stats
+    data['atpReviewedIdentityCoverage']=atp_identity_audit['careerEvidence']
     data['explorerIdentityCoverage']=identity_stats
     data['explorerPhysicalRetention']={'fieldsCarriedForward':retained_physical,'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'scope':'same verified full-date identity; explicit blank or absent field only; not new source observations'}
     category_evidence,category_stats=competition_evidence(candidates,D/'careers',dt.datetime.now(dt.timezone.utc).date())
