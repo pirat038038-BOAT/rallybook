@@ -107,6 +107,29 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(rows,before)
         self.assertEqual(raw["matches"],4)
 
+    def test_domestic_dec10_exact_metadata(self):
+        import copy
+        from datetime import datetime,timezone
+        from zoneinfo import ZoneInfo
+        mod=runpy.run_path(str(Path(__file__).with_name("volleyball-all-column-recovery.py")))
+        now=datetime(2026,12,10,8,tzinfo=timezone.utc);day="2026-12-10";rows=[]
+        for native,(a,b,aid,bid,slug,country,competition,zone,start,round_name,provider,source,corroboration,code) in mod["DOMESTIC_DEC10"].items():
+            local=datetime.fromisoformat(start).replace(tzinfo=ZoneInfo(zone))
+            rows.append(dict(id="betapilive-volleyball-"+native,a=a,b=b,aId=aid,bId=bid,source="https://stats.betapilive.com/volleyball/match/"+slug+"-"+native,provider="Betapilive",competition=competition,country=country,date=day,discipline="teams",start=local.isoformat(),checkedAt="2026-12-09T09:56:00Z",status="scheduled",gender="",round=""))
+        doc=dict(sport="volleyball",date=day,matches=rows)
+        before=copy.deepcopy(doc)
+        self.assertEqual(mod["recover_domestic_dec10"](doc,now),{"gender":3,"round":2})
+        self.assertEqual([r["round"] for r in rows],["","Round 5","Regular Season - Round 2"])
+        self.assertEqual(mod["recover_domestic_dec10"](doc,now),{})
+        for patch in (dict(aId="wrong"),dict(bId="wrong"),dict(start="2026-12-10T00:00:00Z"),dict(gender="women"),dict(sourceConflicts=["conflict"]),dict(status="postponed"),dict(checkedAt="2099-01-01T00:00:00Z"),dict(source="https://example.org"),dict(fieldEvidence={"gender":{"provider":"Other"}})):
+            row=dict(before["matches"][0],**patch);original=copy.deepcopy(row)
+            self.assertEqual(mod["recover_domestic_dec10"](dict(before,matches=[row]),now),{})
+            self.assertEqual(row,original)
+        self.assertEqual(mod["recover_domestic_dec10"](dict(before,matches=[before["matches"][0],copy.deepcopy(before["matches"][0])]),now),{})
+        row=dict(before["matches"][1],round="Final");original=copy.deepcopy(row)
+        self.assertEqual(mod["recover_domestic_dec10"](dict(before,matches=[row]),now),{})
+        self.assertEqual(row,original)
+
     def test_national_dec10_exact_metadata(self):
         import copy
         from datetime import datetime,timezone
