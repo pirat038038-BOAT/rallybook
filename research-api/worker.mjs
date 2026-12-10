@@ -1,3 +1,4 @@
+import {handleIdentityRequest} from './identity.mjs';
 import {runBackupWithFailureNotice} from './backup-alert.mjs';
 import {runAuditedBackup,readBackupRuns,listResearchBackups,loadResearchBackup,reviewBackupCoverage,previewBackupRetention,auditBackupIntegrity,INTEGRITY_CRON,runScheduledIntegrityAudit,readIntegrityRuns} from './backup.mjs';
 import {consoleHTML,consoleJS} from './console.mjs';
@@ -58,13 +59,15 @@ async function readBoundedBody(req){
 const reply=(status,data,extra={})=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...extra}});
 async function handleResearchRequest(req,env,readBody=readBoundedBody){
  const path=new URL(req.url).pathname;
+ const identityMatch=path.match(/^\/api\/research\/identity-mapping\/(football|tennis|basketball|volleyball|badminton)$/);
  const historyPath=path==='/api/research/workspace/history',historyMatch=path.match(/^\/api\/research\/workspace\/history\/([1-9]\d{0,14})$/);
  const backupMatch=path.match(/^\/api\/research\/backups\/(\d{4}-\d{2}-\d{2})(?:\/([1-9]\d{0,14}))?$/);
  const backupReview=path==='/api/research/backups/review',backupRuns=path==='/api/research/backups/runs',backupRetention=path==='/api/research/backups/retention',backupIntegrity=path==='/api/research/backups/integrity',integrityRuns=path==='/api/research/backups/integrity-runs';
- if(path!=='/api/research/workspace'&&!historyPath&&!historyMatch&&!backupMatch&&!backupReview&&!backupRuns&&!backupRetention&&!backupIntegrity&&!integrityRuns)return reply(404,{error:'NOT_FOUND'});
+ if(path!=='/api/research/workspace'&&!identityMatch&&!historyPath&&!historyMatch&&!backupMatch&&!backupReview&&!backupRuns&&!backupRetention&&!backupIntegrity&&!integrityRuns)return reply(404,{error:'NOT_FOUND'});
  if(env.RESEARCH_API_ENABLED!=='1')return reply(404,{error:'NOT_FOUND'});
  if(new URL(req.url).protocol!=='https:')return reply(403,{error:'HTTPS_REQUIRED'});
  if(!authorized(req.headers.get('Authorization'),env.RESEARCH_API_TOKEN))return reply(401,{error:'UNAUTHORIZED'},{'WWW-Authenticate':'Bearer'});
+ if(identityMatch)return handleIdentityRequest(req,env,identityMatch[1],{reply,readBody,expectedRevision});
  if(integrityRuns){
   if(env.RESEARCH_BACKUP_ENABLED!=='1'||env.RESEARCH_INTEGRITY_AUDIT_ENABLED!=='1')return reply(404,{error:'NOT_FOUND'});
   if(req.method!=='GET')return reply(405,{error:'METHOD_NOT_ALLOWED'},{Allow:'GET'});
