@@ -1,0 +1,113 @@
+"""Build a private daily display export: official and reference ranks remain separate."""
+import argparse
+import collections
+import csv
+import datetime as dt
+import json
+import os
+import pathlib
+import runpy
+import tempfile
+
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+F=runpy.run_path(str(ROOT/'scripts/badminton-private-reference-materialize.py'))
+Q=F['Q'];P=F['P'];BKK=F['BKK'];A=F['A']
+COLS=('date','fixtureId','kickoff','competition','category','provider','playerA','playerB',
+      'officialRankA','officialRankB','officialPointsA','officialPointsB',
+      'referenceRankA','referenceRankB','referencePointsA','referencePointsB',
+      'referenceSourceA','referenceSourceB','referenceObservedAtA','referenceObservedAtB')
+def display(db,board,sidecar,registry,day,now=None):
+    now=now or dt.datetime.now(BKK)
+    audit=Q['audit'](board,sidecar,day,now)
+    # Rebuild only from source board plus current archive and registry.
+    # Do not display preexisting unverified reference values: rebuild from a
+    # clean reference namespace, leaving all other source fields unchanged.
+    clean=dict(board,matches=[{k:v for k,v in r.items() if k!='bstatsReferenceRanks'} for r in board['matches']])
+    _,fresh=F['materialize'](db,clean,registry,day,now)
+    refs={r['id']:r.get('bstatsReferenceRanks',[None,None]) for r in fresh['matches']}
+    official=sidecar['matches'] if audit['rankSidecar']=='observed' else {}
+    counts=collections.Counter();rows=[]
+    for r in board['matches']:
+        row=dict(date=r['date'],fixtureId=r['id'],kickoff=r.get('start'),competition=r.get('competition'),
+            category=Q['Q']['game_category'](r),provider=r.get('provider'),playerA=r.get('a'),playerB=r.get('b'))
+        # Reuse exact per-row audit to keep the official publication/identity
+        # contract identical to the existing daily display column monitor.
+        one=Q['audit'](dict(board,matches=[r]),sidecar,day,now)
+        entry=official.get(r['id'])
+        for i,side in enumerate(('A','B')):
+            available=one['rankGapReasons'][side].get('available',0)==1
+            o=entry['ranks'][i] if available else None
+            ref=refs[r['id']][i]
+            row['officialRank'+side]=o['rank'] if o else None
+            row['officialPoints'+side]=o['points'] if o else None
+            row['referenceRank'+side]=ref['referenceRank'] if ref else None
+            row['referencePoints'+side]=ref['referencePoints'] if ref else None
+            row['referenceSource'+side]=ref['source'] if ref else None
+            row['referenceObservedAt'+side]=ref['observedAt'] if ref else None
+            for name in ('officialRank','officialPoints','referenceRank','referencePoints'):
+                counts[name+side]+=int(row[name+side] is not None)
+        rows.append(row)
+    metrics={name:dict(eligible=len(rows),available=counts[name]) for name in COLS if name.startswith(('officialRank','officialPoints','referenceRank','referencePoints'))}
+    return dict(status='private_daily_ranking_display_export',date=day.isoformat(),fixtureRows=len(rows),
+        columns=metrics,referenceRanksAreOfficial=False,publicationEnabled=False,productionWrites=0,
+        requestsAttempted=0,singleReferenceArchiveRead=True),rows
+
+def write_csv(path,rows):
+    path=P['private_path'](path)
+    fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+    try:
+        with os.fdopen(fd,'w',encoding='utf-8-sig',newline='') as f:
+            writer=csv.DictWriter(f,fieldnames=COLS);writer.writeheader()
+            for row in rows:
+                # Protect spreadsheet imports from formula injection in labels.
+                writer.writerow({k:("'"+v if isinstance(v,str) and v.lstrip().startswith(('=','+','-','@')) else v) for k,v in row.items()})
+    except BaseException:
+        path.unlink(missing_ok=True);raise
+
+def self_test():
+    now=dt.datetime(2026,12,10,8,tzinfo=dt.timezone.utc);day=now.astimezone(BKK).date()
+    row=dict(id='fixture',date=day.isoformat(),provider='Scores24',aId='a',bId='b',a='=Test Alpha',b='Test Beta',
+        start='2026-12-10T20:00:00+07:00',gender='men',discipline='singles',
+        bstatsReferenceRanks=[None,{'referenceRank':999}])
+    board=dict(sport='badminton',date=day.isoformat(),matches=[row])
+    registry=dict(profile='reviewed-bstats-side-registry-v1',bindings=[dict(provider='Scores24',
+        discipline='MS',sideId='a',sourceMemberIds=['101'],approved=True,reviewedAt=now.isoformat(),evidence='synthetic review')])
+    rank=dict(rank=9,points=50,publishedDate='2026-12-09',source='https://example.invalid/ranking')
+    sidecar=dict(sport='badminton',date=day.isoformat(),matches={'fixture':dict(binding={k:row[k] for k in Q['FIELDS']},ranks=[None,rank])})
+    html='<table><tr><th>Players</th><th>Rk</th><th>Category</th><th>Points</th></tr><tr><td><a href="/Player?playerid=101">Test Alpha</a></td><td>1</td><td>MS</td><td>0</td></tr></table>'
+    with tempfile.TemporaryDirectory() as td:
+        db=pathlib.Path(td)/'archive.sqlite'
+        A['H']['ingest'](db,html,'ranking',P['BASE']+'Rankings',now,now)
+        before=db.read_bytes();original=json.dumps(board,sort_keys=True)
+        report,rows=display(db,board,sidecar,registry,day,now)
+        r=rows[0]
+        assert r['officialRankA'] is None and r['officialRankB']==9
+        assert r['referenceRankA']==1 and r['referencePointsA']==0 and r['referenceRankB'] is None
+        assert report['columns']['officialRankA']['available']==0
+        assert display(db,board,sidecar,dict(registry,bindings=[]),day,now)[1][0]['referenceRankA'] is None
+        out=pathlib.Path(td)/'daily.csv';write_csv(out,rows)
+        with out.open(encoding='utf-8-sig',newline='') as f:
+            saved=next(csv.DictReader(f));assert saved['playerA']=="'=Test Alpha" and saved['referencePointsA']=='0'
+        assert db.read_bytes()==before and json.dumps(board,sort_keys=True)==original
+    print('PASS: separate official/reference daily export, stale existing reference excluded, zero points, CSV injection protection')
+
+def main():
+    p=argparse.ArgumentParser()
+    for k in ('db','registry'):p.add_argument('--'+k,required=True)
+    p.add_argument('--date',type=dt.date.fromisoformat,required=True)
+    p.add_argument('--output-private')
+    p.add_argument('--authorized-private-use',action='store_true',required=True)
+    a=p.parse_args()
+    with P['private_path'](a.registry).open('rb') as f:raw=f.read(P['LIMIT']+1)
+    if len(raw)>P['LIMIT']:raise ValueError('input_limit')
+    name=a.date.isoformat()+'.json.gz'
+    board=Q['read'](ROOT/'dist/sports-daily/badminton'/name)
+    rank=ROOT/'dist/sports-detail/badminton/ranks'/name
+    report,rows=display(a.db,board,Q['read'](rank) if rank.exists() else None,json.loads(raw),a.date)
+    if a.output_private:write_csv(a.output_private,rows)
+    print(json.dumps(dict(report,privateCsvWritten=bool(a.output_private)),sort_keys=True))
+
+if __name__=='__main__':
+    import sys
+    if sys.argv[1:]==['--self-test']:self_test()
+    else:main()
