@@ -130,6 +130,27 @@ def fixture_calendar(dist,stamp,days=None):
         result.append(row)
     return {'scope':'retained_daily_fixture_archive_not_worldwide_coverage','days':result}
 
+def recovery_plan(rows):
+    """Prioritize verified result gaps without authorizing provider requests."""
+    plan=[]
+    for row in rows:
+        n,c=row.get('completedRows'),row.get('completeRows')
+        if row.get('boardStatus')!='ok' or type(n) is not int or type(c) is not int or not 0<=c<=n or not n:
+            continue
+        needed=max(0,(95*n+99)//100-c)
+        if not needed:
+            continue
+        preview=row.get('retainedPreview')
+        extra=preview.get('additionalCompleteRows') if isinstance(preview,dict) and preview.get('status')=='preview_verified' else None
+        if type(extra) is not int or not 0<=extra<=n-c:
+            extra=None
+        plan.append({'date':row['date'],'additionalCompleteRowsTo95':needed,
+                     'verifiedPreviewRows':extra,
+                     'remainingAfterPreview':max(0,needed-extra) if extra is not None else None,
+                     'nextStep':'review_retained_preview' if extra else 'review_source_gaps',
+                     'saved':False})
+    return sorted(plan,key=lambda r:(-r['additionalCompleteRowsTo95'],r['date']))
+
 def audit(dist,stamp,days=None):
     today=stamp.astimezone(TZ).date()
     if days is None:
@@ -151,7 +172,7 @@ def audit(dist,stamp,days=None):
     return {'scope':'retained_canonical_completed_results','checkedAt':stamp.isoformat(),
             'measuredDays':len(measured),'requestedDays':len(rows),
             'completedRows':n if measured else None,'completeRows':c if measured else None,
-            'completePct':round(100*c/n,2) if n else None,'providerPriority':provider_priority(measured),'betaBoardBlockers':beta_board_blockers(dist,stamp,days),'fixtureCalendar':fixture_calendar(dist,stamp),'apiLeagueCoverage':runpy.run_path(str(ROOT/'scripts/api-basketball-league-capabilities.py'))['observed_scope_coverage'](dist,stamp,days),'days':rows}
+            'completePct':round(100*c/n,2) if n else None,'providerPriority':provider_priority(measured),'betaBoardBlockers':beta_board_blockers(dist,stamp,days),'fixtureCalendar':fixture_calendar(dist,stamp),'apiLeagueCoverage':runpy.run_path(str(ROOT/'scripts/api-basketball-league-capabilities.py'))['observed_scope_coverage'](dist,stamp,days),'days':rows,'recoveryPlan':recovery_plan(rows)}
 
 if __name__=='__main__':
     print('BASKETBALL_CANONICAL_COVERAGE '+json.dumps(audit(ROOT/'dist',dt.datetime.now(dt.timezone.utc)),ensure_ascii=True))
