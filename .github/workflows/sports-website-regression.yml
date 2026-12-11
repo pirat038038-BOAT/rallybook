@@ -5,6 +5,8 @@ on:
     paths:
       - 'dist/index.html'
       - 'dist/sports-home.html'
+      - 'dist/sports-home-dashboard.js'
+      - 'dist/daily-overview.html'
       - 'dist/sport-center.html'
       - 'dist/sports-navigation.*'
       - 'dist/sport-center-dashboard.js'
@@ -14,6 +16,8 @@ on:
     paths:
       - 'dist/index.html'
       - 'dist/sports-home.html'
+      - 'dist/sports-home-dashboard.js'
+      - 'dist/daily-overview.html'
       - 'dist/sport-center.html'
       - 'dist/sports-navigation.*'
       - 'dist/sport-center-dashboard.js'
@@ -30,6 +34,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: node --check dist/sports-home-dashboard.js
       - run: node --check dist/sports-navigation.js
       - run: node --check dist/sport-center-dashboard.js
       - run: node scripts/check-sports-navigation.cjs
