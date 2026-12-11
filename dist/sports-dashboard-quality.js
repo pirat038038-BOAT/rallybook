@@ -15,9 +15,26 @@ function summarize(doc,id){
  }
  const sort=map=>[...map].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
  const eligible=prices.both+prices.partial+prices.none+prices.unverified;
- return {rows:doc.matches.length,states,prices,gender,eligible,coverage:eligible?100*prices.both/eligible:null,countries:sort(countries),events:sort(events).map(([key,n])=>[JSON.parse(key).join(' · '),n])};
+ return {rows:doc.matches.length,states,prices,gender,eligible,coverage:eligible?100*prices.both/eligible:null,countries:sort(countries),events:sort(events).map(([key,n])=>[JSON.parse(key).join(' · '),n]),eventGroups:sort(events).map(([key,matches])=>{const [country,title]=JSON.parse(key);return {country,title,matches}})};
 }
 function combine(items){const out={rows:0,eligible:0,prices:{both:0,partial:0,none:0,unverified:0,unsupported:0},states:{scheduled:0,live:0,completed:0,other:0},gender:{men:0,women:0,mixed:0,unknown:0}};for(const m of items){out.rows+=m.rows;out.eligible+=m.eligible;for(const k of ['prices','states','gender'])for(const key of Object.keys(out[k]))out[k][key]+=m[k][key]}return {...out,coverage:out.eligible?100*out.prices.both/out.eligible:null}}
+function breakdown(items,options={}){
+ const {sport='',country='',query='',mode='league'}=options;
+ if(!['league','country'].includes(mode))throw Error('invalid breakdown mode');
+ const groups=new Map(),q=String(query).trim().toLowerCase();
+ for(const item of items){
+  if(!item?.value||!supported.includes(item.id)||sport&&item.id!==sport)continue;
+  for(const e of item.value.eventGroups||[]){
+   if(country&&e.country!==country)continue;
+   if(q&&![e.country,e.title,item.id].some(v=>v.toLowerCase().includes(q)))continue;
+   const key=JSON.stringify(mode==='country'?[e.country]:[item.id,e.country,e.title]);
+   let g=groups.get(key);
+   if(!g){g={sport:mode==='country'?'':item.id,country:e.country,title:mode==='country'?'':e.title,matches:0,sports:new Set()};groups.set(key,g)}
+   g.matches+=e.matches;g.sports.add(item.id);
+  }
+ }
+ return [...groups.values()].map(g=>({...g,sports:[...g.sports].sort()})).sort((a,b)=>b.matches-a.matches||a.country.localeCompare(b.country)||a.title.localeCompare(b.title)||a.sport.localeCompare(b.sport));
+}
 async function readSnapshot(id,date){const path=snapshotPath(id,date);if(!path)throw Error('ไม่รองรับกีฬา / วันที่');const r=await fetch(path,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const bytes=await r.arrayBuffer(),head=new Uint8Array(bytes,0,Math.min(2,bytes.byteLength));const doc=head[0]===31&&head[1]===139?await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json():JSON.parse(new TextDecoder().decode(bytes));if(doc.date&&doc.date!==date)throw Error('วันที่ไม่ตรง');if(doc.sport&&doc.sport!==id)throw Error('กีฬาไม่ตรง');return summarize(doc,id)}
-const api={supported,snapshotPath,summarize,combine,readSnapshot};if(typeof module!=='undefined'&&module.exports)module.exports=api;else window.RallybookDashboardQuality=api;
+const api={supported,snapshotPath,summarize,combine,breakdown,readSnapshot};if(typeof module!=='undefined'&&module.exports)module.exports=api;else window.RallybookDashboardQuality=api;
 })();
