@@ -303,6 +303,31 @@ function compactTennisEvidence(r,source,now=Date.now()){
  const provider=r.supplemental?'MoviOdds':'TennisExplorer';
  return '<details class="source-evidence-compact"><summary style="cursor:pointer;line-height:1.45"><b>ยืนยันข้อมูล (1)</b><br><small style="margin:0;white-space:nowrap">ล่าสุด '+esc(time)+'</small>'+(old?'<small style="margin:0;color:#9b531d">เก่า &gt;1 ชม.</small>':'')+'</summary><div style="margin-top:6px"><small>'+( /^https?:\/\//i.test(source||'')?'<a href="'+esc(source)+'" target="_blank" rel="noopener">'+provider+' · ต้นทาง</a>':provider)+'</small><small>ยืนยันข้อมูลแมตช์: '+dateText(stamp)+'</small>'+(old?'<small style="color:#9b531d">ข้อมูลเดิม · เกิน 1 ชม. · ยังไม่ยืนยันรอบใหม่</small>':'')+(!valid&&r.updatedAt?'<small>เวลาชุดข้อมูล (ไม่ใช่เวลายืนยันแมตช์): '+dateText(r.updatedAt)+'</small>':'')+(r.priceInfo?.checkedAt?'<small>ยืนยันราคา: '+dateText(r.priceInfo.checkedAt)+'</small>':'')+'</div></details>';
 }
+// Coverage counts matches with recorded metadata, not unique events or independently verified records.
+function dailyPrizeCourtCoverage(rows){
+ const out={matches:rows.length,prize:0,court:0,venue:0,both:0,mixed:0};
+ for(const r of rows){
+  if(r.supplemental)continue;
+  const e=r.event||{},known=typeof mensTournamentPrizes==='undefined'?null:mensTournamentPrizes[(e.url||'').split('?')[0]];
+  const valid=(p,c)=>typeof p==='number'&&Number.isFinite(p)&&p>0&&typeof c==='string'&&c.length>0;
+  const prize=known?valid(known[0],known[1]):valid(e.prize,e.currency);
+  const surface=e.surface==='HARD'&&e.venue==='I'&&!e.surfaceSource?null:e.surface;
+  const court=['HARD','CLAY','GRASS','CARPET'].includes(surface);
+  if(prize)out.prize++;
+  if(court)out.court++;
+  if(surface==='MIXED')out.mixed++;
+  if(e.venue==='I'||e.venue==='O')out.venue++;
+  if(prize&&court)out.both++;
+ }
+ return out;
+}
+function dailyPrizeCourtCoverageHTML(rows){
+ const x=dailyPrizeCourtCoverage(rows);
+ if(!x.matches)return '';
+ const pct=n=>(100*n/x.matches).toFixed(2)+'%';
+ const metric=(label,n)=>label+' '+n+'/'+x.matches+' ('+pct(n)+')';
+ return '<small id="daily-prize-court-coverage" style="display:block;margin-top:6px;letter-spacing:normal" title="นับจากแมตช์ตามตัวกรอง ไม่ใช่จำนวนรายการไม่ซ้ำ; พื้นสนามหลายชนิดไม่นับเป็นคอร์ตแมตช์ที่ทราบ; ไม่เดาจากในร่ม/กลางแจ้ง">ข้อมูลเงินรางวัล / สนาม · '+[metric('เงินรางวัล',x.prize),metric('ชนิดคอร์ต',x.court),metric('ในร่ม/กลางแจ้ง',x.venue),metric('เงินรางวัลและชนิดคอร์ตครบ',x.both)].join(' · ')+(x.mixed?' · หลายคอร์ต '+x.mixed+' แมตช์':'')+'</small>';
+}
 function prizeCourtHTML(prize,court){return '<div class="daily-prize-court"><div class="daily-prize-value">'+prize+'</div><div class="daily-court-value">'+court+'</div></div>'}
 function supplementalTennisCells(r){
  const e=r.event,url='odds-history.html?'+new URLSearchParams({sport:'tennis',date:r.date,id:r.id}),unknown='ยังไม่ยืนยัน';
@@ -1432,7 +1457,7 @@ function refreshRenderedCareerHigh(){
  return true;
 }
 function needsDailySummary(previous,rows,panel){return previous!==rows||!panel}
-function drawDaily(){if(needsDailySummary(dailySummaryRows,lastRows,$('daily-level-summary'))){renderLevelSummary();dailySummaryRows=lastRows}const shown=sortDaily(filterRows(lastRows),value('daily-sort'));$('daily-counts').innerHTML='<strong>'+shown.length.toLocaleString()+' แมตช์</strong> · '+new Set(shown.map(r=>r.event.groupKey||r.event.url)).size+' ทัวร์นาเมนต์ · มีราคาสองฝั่ง '+shown.filter(r=>r.prices?.every(x=>x>1)).length+' แมตช์ · จาก '+lastRows.length+' แมตช์ในวันที่เลือก'+(lastRows.some(r=>r.supplemental)?' · MoviOdds เสริม '+lastRows.filter(r=>r.supplemental).length+' แมตช์':'')+(value('daily-date')===TODAY?' · <a href="/api/data/daily/tennis-match-quality.json" target="_blank" rel="noopener">คุณภาพข้อมูลทุกแมตช์วันนี้</a>':'');$('daily-results').innerHTML=($('daily-results').dataset.dailyLoadComplete==='false'?'<p id="daily-overlay-loading" class="hint">กำลังตรวจข้อมูลแมตช์เสริม · แสดงข้อมูลที่โหลดได้ก่อน</p>':'')+table(shown,null,true)+dailyCareerHighCoverageHTML(dailyCareerHighCoverage(shown));dailyRenderedRows=shown;dailyMonitor($('daily-counts'),shown,{date:value('daily-date'),freshness:true,fixtureCheckedAt:r=>r.verification?.checkedAt,providerLabel:r=>r.supplemental?'MoviOdds':'TennisExplorer',priceSupported:true,priceState:r=>tournamentPriceState(r,true,false),groupLabel:r=>r.event?.title,groupKey:r=>r.event?.url});sync()}
+function drawDaily(){if(needsDailySummary(dailySummaryRows,lastRows,$('daily-level-summary'))){renderLevelSummary();dailySummaryRows=lastRows}const shown=sortDaily(filterRows(lastRows),value('daily-sort'));$('daily-counts').innerHTML='<strong>'+shown.length.toLocaleString()+' แมตช์</strong> · '+new Set(shown.map(r=>r.event.groupKey||r.event.url)).size+' ทัวร์นาเมนต์ · มีราคาสองฝั่ง '+shown.filter(r=>r.prices?.every(x=>x>1)).length+' แมตช์ · จาก '+lastRows.length+' แมตช์ในวันที่เลือก'+(lastRows.some(r=>r.supplemental)?' · MoviOdds เสริม '+lastRows.filter(r=>r.supplemental).length+' แมตช์':'')+(value('daily-date')===TODAY?' · <a href="/api/data/daily/tennis-match-quality.json" target="_blank" rel="noopener">คุณภาพข้อมูลทุกแมตช์วันนี้</a>':'')+dailyPrizeCourtCoverageHTML(shown);$('daily-results').innerHTML=($('daily-results').dataset.dailyLoadComplete==='false'?'<p id="daily-overlay-loading" class="hint">กำลังตรวจข้อมูลแมตช์เสริม · แสดงข้อมูลที่โหลดได้ก่อน</p>':'')+table(shown,null,true)+dailyCareerHighCoverageHTML(dailyCareerHighCoverage(shown));dailyRenderedRows=shown;dailyMonitor($('daily-counts'),shown,{date:value('daily-date'),freshness:true,fixtureCheckedAt:r=>r.verification?.checkedAt,providerLabel:r=>r.supplemental?'MoviOdds':'TennisExplorer',priceSupported:true,priceState:r=>tournamentPriceState(r,true,false),groupLabel:r=>r.event?.title,groupKey:r=>r.event?.url});sync()}
 function calendarMissing(e){return ['startDate','endDate','surface','venue','prize','currency','gender'].filter(k=>!e[k]).concat(e.hostName||e.country?[]:['hostName']).concat(e.locationBasis==='historical_location'?['countryVerification']:[])}
 function renderCalendar(){
  if(!calendar){showCalendar();return}
