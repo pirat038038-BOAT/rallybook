@@ -12,7 +12,7 @@ const checked=new Set();
 function check(raw,source){
  const url=new URL(raw.replace(/&amp;/g,'&'),'https://test.invalid/'+source);
  if(url.origin!=='https://test.invalid')return;
- const file=url.pathname.slice(1);
+ const file=url.pathname.startsWith('/api/data/')?url.pathname.slice('/api/data/'.length):url.pathname.slice(1);
  assert(fs.existsSync(path.join(root,file)),source+' -> '+raw+' missing file');
  if(url.hash){const anchor=decodeURIComponent(url.hash.slice(1));assert(read(file).includes('id="'+anchor+'"'),source+' -> '+raw+' missing anchor')}
  if(file==='sport-center.html')assert(ids.includes(url.searchParams.get('sport')),raw+' invalid sport');
