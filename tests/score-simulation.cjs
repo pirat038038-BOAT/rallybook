@@ -90,17 +90,18 @@ assert.throws(()=>a.actualRecordValid({...bound,fixture:{...binding,conflict:tru
 const wrongSport=a.defaults();wrongSport.config[0]="Tennis";assert.throws(()=>a.actualRecordValid({...bound,data:wrongSport}));
 const tennis=a.normalizeFixtures({players:{p:{name:"Player A"},q:{name:"Player B"}},events:{e:{title:"Event"}},matches:[["te-123","12:00","e","p","q","completed",1,"2:0"]]},"tennis",fixtureDay);
 assert.equal(tennis.rows[0].a,"Player A");assert.equal(tennis.rows[0].competition,"Event");
-const zlib=require("node:zlib");
+const localMemory={value:JSON.stringify(sportKeys.map(sport=>({sport,date:fixtureDay,id:"synthetic-1",a:"Example A",b:"Example B",competition:"Synthetic",status:"completed",score:"1:0",provider:"Synthetic"}))),getItem(){return this.value;}};
+const localSandbox={window:{},document:{addEventListener(){}},localStorage:localMemory};
+vm.createContext(localSandbox);vm.runInContext(fs.readFileSync(path.join(__dirname,"../dist/local-fixtures.js"),"utf8"),localSandbox);
+const local=localSandbox.window.ScoreLocalFixtures;
 for(const sport of sportKeys){
- const root=path.join(__dirname,"../dist");
- const idx=JSON.parse(fs.readFileSync(path.join(root,a.fixtureIndexPath(sport)),"utf8"));
- const info=a.fixtureDayInfo(idx,sport,fixtureDay);assert.ok(info?.matches>0,sport+" indexed fixtures");
- const filename=path.join(root,a.fixturePath(sport,fixtureDay)),bytes=fs.readFileSync(filename);
- const doc=JSON.parse((bytes[0]===31?zlib.gunzipSync(bytes):bytes).toString("utf8"));
- const result=a.normalizeFixtures(doc,sport,fixtureDay);assert.ok(result.rows.length>0,sport+" real archived fixture mapping");
- assert.equal(new Set(result.rows.map(x=>x.matchId)).size,result.rows.length);
- console.log(sport+": "+result.rows.length+" accepted / "+result.rejected+" excluded from checked-in archive");
+ const idx=local.get(a.fixtureIndexPath(sport)),info=a.fixtureDayInfo(idx,sport,fixtureDay);assert.ok(info,sport+" indexed local fixture");
+ const doc=local.get(a.fixturePath(sport,fixtureDay)),result=a.normalizeFixtures(doc,sport,fixtureDay);
+ assert.equal(result.rows.length,1);assert.equal(result.rows[0].a,"Example A");assert.equal(result.rejected,0);
 }
+assert.throws(()=>local.validate([{sport:"football"}]));
+const duplicate=JSON.parse(localMemory.value)[0];assert.throws(()=>local.validate([duplicate,duplicate]));
+assert.throws(()=>local.validate([{...duplicate,date:"2026-02-30"}]));
 console.log("Five-sport fixture archive and binding checks: PASS");
 
 // Multi-match review: 1–10 independent library snapshots, exact scenario-ID alignment.
@@ -418,13 +419,12 @@ const restoredBound=a.parsePeriodTemplate(JSON.stringify(boundTemplate));assert.
 assert.equal(restoredBound.history[0].clock,"60");assert.equal(a.parsePeriodTemplate(JSON.stringify(template)).fixture,null);
 assert.throws(()=>a.parsePeriodTemplate(JSON.stringify({...boundTemplate,fixture:{...periodBound,conflict:true}})));
 for(const sport of sportKeys){
- const bytes=fs.readFileSync(path.join(__dirname,"../dist",a.fixturePath(sport,fixtureDay)));
- const doc=JSON.parse((bytes[0]===31?zlib.gunzipSync(bytes):bytes).toString("utf8"));
+ const doc=local.get(a.fixturePath(sport,fixtureDay));
  const candidate=a.normalizeFixtures(doc,sport,fixtureDay).rows.find(r=>!r.conflict);
  const c=a.periodConfig({football:"Football",tennis:"Tennis",basketball:"Basketball",volleyball:"Volleyball",badminton:"Badminton"}[sport],1,"Points");
  assert.ok(candidate);assert.equal(a.periodFixtureIdentity(c,candidate).matchId,candidate.matchId);
 }
-console.log("Multi-period archive identity: five checked-in sports, template roundtrip, conflict and mismatch rejection: PASS");
+console.log("Multi-period archive identity: five synthetic local sports, template roundtrip, conflict and mismatch rejection: PASS");
 
 const reviewV4=a.periodActualReview(boundTemplate,[1,0,1,0],true);
 assert.equal(reviewV4.actual.total,"2:0");assert.equal(reviewV4.comparisons.length,30);assert.ok(Math.abs(reviewV4.actual.net-180)<1e-7);

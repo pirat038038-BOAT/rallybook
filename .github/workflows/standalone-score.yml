@@ -14,8 +14,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --check dist/score-simulation.js && node --check dist/local-fixtures.js && node tests/score-simulation.cjs
-      - run: python3 -m py_compile serve.py
+      - run: node --check dist/score-simulation.js && node --check dist/local-fixtures.js && node --check dist/disk-storage.js && node tests/score-simulation.cjs
+      - run: python3 -m py_compile serve.py workspace_db.py && python3 -m unittest test_workspace_db.py
       - run: npm install --prefix "$RUNNER_TEMP/score-browser" --no-audit --no-fund --no-package-lock playwright@1.58.2
       - run: node "$RUNNER_TEMP/score-browser/node_modules/playwright/cli.js" install --with-deps chromium
       - run: NODE_PATH="$RUNNER_TEMP/score-browser/node_modules" node tests/score-simulation-browser.cjs
