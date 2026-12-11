@@ -1,12 +1,19 @@
 name: Sports Research online readiness
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'dist/sports-research.html'
+      - 'tests/tennis-research-archive.cjs'
+      - '.github/workflows/research-online-readiness.yml'
   pull_request:
     paths:
       - 'research-api/**'
       - 'dist/sports-research.html'
       - 'dist/research-source-center.html'
       - 'scripts/check-research-online.cjs'
+      - 'tests/tennis-research-archive.cjs'
       - 'scripts/*independent*'
       - '.github/workflows/research-online-readiness.yml'
 permissions:
@@ -26,3 +33,26 @@ jobs:
       - run: node scripts/check-research-online.cjs
       - run: python scripts/check-independent.py
       - run: node --test research-api/*.test.mjs
+  tennis-archive-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            dist
+            tests
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --no-package-lock playwright@1.52.0
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/tennis-research-archive.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tennis-research-archive-evidence
+          path: tennis-research-evidence/
+          if-no-files-found: ignore
+          retention-days: 7
