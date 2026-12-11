@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict');
+const q=require('../dist/sports-dashboard-quality.js');
+const a=q.summarize({matches:[{gender:'men',status:'completed',prices:[1.5,2.1],priceInfo:{},country:'TH',competition:'L'},{gender:'women',prices:[2,2],country:'TH',competition:'L'}]},'football');
+assert.equal(a.coverage,50);assert.equal(a.prices.unverified,1);assert.equal(a.states.completed,1);assert.equal(a.gender.women,1);assert.deepEqual(a.countries,[['TH',2]]);
+const b=q.summarize({matches:[{prices:[2,2]}]},'snooker');
+assert.equal(b.coverage,null);assert.equal(b.prices.unsupported,1);
+const t=q.combine([a,b]);assert.equal(t.rows,3);assert.equal(t.coverage,50);assert.equal(t.eligible,2);
+const tennis=q.summarize({events:{e:{title:'T',country:'TH',gender:'women'}},matches:[['id','10:00','e','a','b','scheduled',null,null,[1.7,2.2]]]},'tennis');
+assert.equal(tennis.coverage,100);assert.equal(tennis.gender.women,1);assert.equal(tennis.states.scheduled,1);
+assert.equal(q.snapshotPath('chess','2026-12-11'),null);assert.equal(q.snapshotPath('tennis','2026-02-30'),null);assert.equal(q.summarize({matches:[]},'football').coverage,null);assert.throws(()=>q.summarize({matches:[null]},'football'));
+console.log('PASS: snapshot coverage, status, gender, country, supported sports and empty data');
