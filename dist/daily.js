@@ -775,7 +775,7 @@ function levelTournamentPrizeSort(groups,order){
 function levelTournamentCountryKey(value){
  const raw=String(value||'').trim();
  if(!raw||['unknown','unconfirmed','n/a','none','-','—'].includes(raw.toLowerCase()))return '';
- return ioc[raw]||(/^[A-Za-z]{2}$/.test(raw)?raw.toUpperCase():countryMap.get(raw.toLowerCase()))||raw.toLowerCase();
+ return ioc[raw]||(/^[A-Za-z]{2}$/.test(raw)?raw.toUpperCase():dailyCountryMap().get(raw.toLowerCase()))||raw.toLowerCase();
 }
 function levelTournamentCountryGroups(groups,selected){
  if(!selected)return groups;
