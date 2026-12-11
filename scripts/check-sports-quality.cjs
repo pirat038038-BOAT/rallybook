@@ -9,3 +9,12 @@ const tennis=q.summarize({events:{e:{title:'T',country:'TH',gender:'women'}},mat
 assert.equal(tennis.coverage,100);assert.equal(tennis.gender.women,1);assert.equal(tennis.states.scheduled,1);
 assert.equal(q.snapshotPath('chess','2026-12-11'),null);assert.equal(q.snapshotPath('tennis','2026-02-30'),null);assert.equal(q.summarize({matches:[]},'football').coverage,null);assert.throws(()=>q.summarize({matches:[null]},'football'));
 console.log('PASS: snapshot coverage, status, gender, country, supported sports and empty data');
+
+const groups=[{id:'football',value:q.summarize({matches:[{country:'TH',competition:'Open'},{country:'TH',competition:'Open'},{country:'JP',competition:'Open'}]},'football')},{id:'basketball',value:q.summarize({matches:[{country:'TH',competition:'Open'},{competition:'Unknown'}]},'basketball')},{id:'tennis',error:'HTTP 404'}];
+const countries=q.breakdown(groups,{mode:'country'});
+assert.equal(countries[0].matches,3);assert.deepEqual(countries[0].sports,['basketball','football']);
+assert.equal(countries.reduce((n,g)=>n+g.matches,0),5);
+assert.equal(q.breakdown(groups,{country:'TH'}).length,2);
+assert.equal(q.breakdown(groups,{sport:'basketball',query:'unknown'})[0].matches,1);
+assert.equal(q.breakdown(groups,{sport:'tennis'}).length,0);
+console.log('PASS: country totals, separate league identities, filtering and missing feed exclusion');
