@@ -26,7 +26,19 @@ function trend(feeds,start,end,period,metric,scope='all'){
  if(cursor.toISOString().slice(0,10)<=end)throw Error('ช่วงวันที่เกิน 3,660 วัน');
  return [...groups.values()].map(g=>({...g,value:g.known?g.sum:null,coverage:g.expected?100*g.known/g.expected:null}));
 }
-if(typeof module!=='undefined'&&module.exports){module.exports={rows,totals,validDay,trend};return}
+function compareSports(feeds,start,end,metric,scope='all'){
+ if(!validDay(start)||!validDay(end)||start>end||!['matches','tournaments'].includes(metric)||!['all','main','extra'].includes(scope))return [];
+ const days=Math.round((Date.parse(end+'T00:00:00Z')-Date.parse(start+'T00:00:00Z'))/86400000)+1;
+ if(days>3660)throw Error('ช่วงวันที่เกิน 3,660 วัน');
+ const result=sports.filter(([, ,kind])=>kind&&(scope==='all'||(scope==='main'?kind!=='extra':kind==='extra'))).map(([id,name,kind])=>{
+  const root=feeds[kind],dates=(kind==='tennis'?root:root?.sports?.[id])?.dates;let known=0,sum=0;
+  for(const [date,row] of Object.entries(dates||{})){if(!validDay(date)||date<start||date>end)continue;const n=count(row?.[metric]);if(n!==null){known++;sum+=n}}
+  return {id,name,known,days,value:known?sum:null,coverage:100*known/days};
+ });
+ const total=result.reduce((n,r)=>n+(r.value??0),0);
+ return result.map(r=>({...r,share:r.value!==null&&total>0?100*r.value/total:null})).sort((a,b)=>(b.value??-1)-(a.value??-1)||a.name.localeCompare(b.name,'th'));
+}
+if(typeof module!=='undefined'&&module.exports){module.exports={rows,totals,validDay,trend,compareSports};return}
 const panel=document.getElementById('home-dashboard');if(!panel)return;
 const q=s=>panel.querySelector(s),date=q('input'),refresh=q('button'),status=q('[role=status]'),body=q('tbody'),metrics=q('.home-metrics'),today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const query=new URLSearchParams(location.search);date.value=validDay(query.get('date'))?query.get('date'):today();let feeds={},loaded=false,epoch=0;
@@ -42,12 +54,28 @@ panel.append(trendBox);
 const tq=s=>trendBox.querySelector(s);
 for(const [id,name,kind] of sports)if(kind){const o=el('option',name);o.value=id;tq('[data-scope]').append(o)}
 for(const sel of trendBox.querySelectorAll('select'))sel.addEventListener('change',drawTrend);
-function drawTrend(){if(!loaded||!validDay(date.value))return;const end=date.value,d=new Date(end+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-Number(tq('[data-days]').value)+1);const scope=tq('[data-scope]').value,period=tq('[data-period]').value,metric=tq('[data-metric]').value,barBox=tq('[data-bars]'),note=tq('[data-trend-note]');barBox.replaceChildren();
+function drawTrend(){if(!loaded||!validDay(date.value))return;const end=date.value,d=new Date(end+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-Number(tq('[data-days]').value)+1);const scope=tq('[data-scope]').value,period=tq('[data-period]').value,metric=tq('[data-metric]').value,barBox=tq('[data-bars]'),note=tq('[data-trend-note]');barBox.replaceChildren();drawComparison();
  const data=trend(feeds,d.toISOString().slice(0,10),end,period,metric,scope);
  if(data.length>366){note.textContent='เลือกช่วงรายสัปดาห์ เดือน หรือปี เพื่อลดจำนวนจุด';return}
  const known=data.reduce((n,g)=>n+g.known,0),expected=data.reduce((n,g)=>n+g.expected,0),sum=data.reduce((n,g)=>n+g.sum,0),max=Math.max(1,...data.map(g=>g.value??0));note.textContent='ยอดในช่วง '+fmt(known?sum:null)+' · Coverage '+(expected?(100*known/expected).toFixed(2)+'%':'—')+' ('+known+'/'+expected+')';
  const fragment=document.createDocumentFragment();
  for(const g of data){const row=el('div','');row.className='hd-bar-row';const a=el('a',g.key);a.href='daily-overview.html?date='+g.first+(scope==='all'||scope==='main'||scope==='extra'?'&sports='+sports.filter(([id,,kind])=>kind&&(scope==='all'||(scope==='main'?kind!=='extra':kind==='extra'))).map(([id])=>id).join(','):'&sports='+scope);const track=el('div','');track.className='hd-bar-track';const fill=el('span','');fill.style.width=100*(g.value??0)/max+'%';track.append(fill);const val=el('strong',fmt(g.value)),coverage=el('small',g.coverage===null?'—':g.coverage.toFixed(1)+'%');row.append(a,track,val,coverage);fragment.append(row)}barBox.append(fragment);
+}
+const compareBox=document.createElement('section');compareBox.className='hd-trend';compareBox.innerHTML='<h3>เปรียบเทียบจำนวนการแข่งขันระหว่างกีฬา</h3><div class="home-controls"><label>กลุ่มเปรียบเทียบ <select data-compare-scope><option value="all">ทุกกีฬาที่เชื่อมข้อมูล</option><option value="main">5 กีฬาหลัก</option><option value="extra">7 กีฬาเพิ่มเติม</option></select></label></div><p data-compare-note></p><div class="home-table"><table><thead><tr><th scope="col">กีฬา</th><th scope="col">จำนวน</th><th scope="col">สัดส่วนยอดที่ทราบ</th><th scope="col">วันที่มีข้อมูล</th><th scope="col">Coverage วัน</th></tr></thead><tbody data-compare-rows></tbody></table></div><p><small>ใช้วันสิ้นสุด ช่วงย้อนหลัง และตัวชี้วัดเดียวกับกราฟด้านบน · สัดส่วนคำนวณจากยอดที่ทราบเท่านั้น · — คือไม่ทราบ ไม่ใช่ 0 · หมากรุกยังไม่เชื่อมข้อมูล</small></p>';
+panel.append(compareBox);
+compareBox.querySelector('select').addEventListener('change',drawComparison);
+function drawComparison(){
+ if(!loaded||!validDay(date.value))return;
+ const end=date.value,d=new Date(end+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-Number(tq('[data-days]').value)+1);
+ const start=d.toISOString().slice(0,10),metric=tq('[data-metric]').value,scope=compareBox.querySelector('select').value;
+ const data=compareSports(feeds,start,end,metric,scope),tbody=compareBox.querySelector('tbody');tbody.replaceChildren();
+ const sum=data.reduce((n,r)=>n+(r.value??0),0),known=data.filter(r=>r.value!==null).length;
+ compareBox.querySelector('[data-compare-note]').textContent=start+' ถึง '+end+' · '+(metric==='matches'?'จำนวนแมตช์':'จำนวนรายการ-วัน')+' ที่ทราบ '+fmt(known?sum:null)+' · '+known+'/'+data.length+' กีฬา';
+ const frag=document.createDocumentFragment();
+ for(const r of data){const row=el('tr',''),name=el('th',''),a=el('a',r.name);name.scope='row';a.href='sport-center.html?sport='+r.id+'&date='+end;name.append(a);
+ const cell=el('td',''),track=el('div',''),fill=el('span','');track.className='hd-bar-track';fill.style.width=(r.share??0)+'%';track.append(fill);cell.append(el('strong',r.share===null?'—':r.share.toFixed(2)+'%'),track);
+ row.append(name,el('td',fmt(r.value)),cell,el('td',r.known+'/'+r.days),el('td',r.coverage.toFixed(2)+'%'));frag.append(row)}
+ tbody.append(frag);
 }
 function mountQuality(){
  const api=window.RallybookDashboardQuality;if(!api)return;
