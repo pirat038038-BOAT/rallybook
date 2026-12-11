@@ -1303,6 +1303,84 @@ function providerCounts(rows){const counts={};for(const row of rows){const names
 function metrics(rows){const counts={all:rows.length,live:0,scheduled:0,completed:0,other:0};for(const r of rows){if(['live','scheduled','completed'].includes(r.status))counts[r.status]++;else counts.other++;}return counts}
 function dateStrip(meta,selected){return Object.keys(meta.dates).sort().filter(d=>Math.abs(Date.parse(d)-Date.parse(selected))<=5*86400000).map(d=>'<button type="button" data-sports-day="'+d+'"'+(d===selected?' aria-current="date"':'')+'>'+esc(new Intl.DateTimeFormat('th-TH',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(d+'T00:00:00Z')))+'<b>'+Number(meta.dates[d].matches).toLocaleString()+' คู่</b></button>').join('')}
 function csv(rows){const cells=v=>'"'+String(v??'').replace(/^[=+@-]/,"'$&").replace(/"/g,'""')+'"';return '\uFEFF'+[['date','time_thailand','competition','country','A','B','status','score_A','score_B','result','provider','checkedAt','source'],...rows.map(m=>[m.date,m.time,m.competition,m.country,m.a,m.b,m.status,...(m.score||['','']),result(m),m.provider,m.checkedAt,m.source])].map(row=>row.map(cells).join(',')).join('\r\n')}
+// Historical result monitoring: read only the stored primary daily snapshots.
+// Keep historical selection separate from the daily table and its refresh cycle.
+function monitorHistoryDates(start,end){
+ const valid=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d;
+ if(!valid(start)||!valid(end)||start>end)throw Error('กรุณาเลือกช่วงวันที่ที่ถูกต้อง');
+ const count=(Date.parse(end)-Date.parse(start))/86400000+1;
+ if(count>90)throw Error('เลือกได้สูงสุด 90 วันต่อครั้ง');
+ return Array.from({length:count},(_,i)=>shift(start,i));
+}
+async function monitorHistoryRead(sport,dates,get,progress=()=>{},cancelled=()=>false){
+ const index=await get('sports-daily/index.json'),known=index?.sports?.[sport]?.dates;
+ if(!known||typeof known!=='object')throw Error('ไม่พบสารบัญข้อมูลกีฬานี้');
+ const out=new Array(dates.length);let next=0,done=0;
+ async function worker(){
+  while(next<dates.length&&!cancelled()){
+   const i=next++,date=dates[i];
+   if(!Object.hasOwn(known,date))out[i]={date,state:'missing',rows:[]};
+   else try{
+    const doc=await get('sports-daily/'+sport+'/'+date+'.json.gz');
+    if(!Array.isArray(doc?.matches)||(doc.sport&&doc.sport!==sport)||(doc.date&&doc.date!==date))throw Error('snapshot mismatch');
+    const ids=new Set();
+    const rows=doc.matches.filter(m=>m&&m.date===date&&typeof m.id==='string'&&m.id.trim()&&(sport!=='football'||!simulatedFootball(m))&&!ids.has(m.id)&&ids.add(m.id));
+    out[i]={date,state:['partial','unavailable'].includes(doc.connectionStatus)?'partial':'loaded',rows};
+   }catch{out[i]={date,state:'failed',rows:[]}}
+   progress(++done,dates.length);
+  }
+ }
+ await Promise.all(Array.from({length:Math.min(4,dates.length)},worker));
+ return out.filter(Boolean);
+}
+function mountMonitorHistory(host,options,api){
+ const id='rallybook-monitor-history',old=document.getElementById(id),key=options.sport+'|'+options.date;
+ if(old?.historyKey===key)return;
+ old?.remove();
+ const panel=document.createElement('details');panel.id=id;panel.className='box';panel.historyKey=key;
+ panel.innerHTML='<summary>วิเคราะห์ย้อนหลัง · ประเทศ / ลีก (คลังข้อมูลหลัก)</summary><p>เลือกช่วงวันที่สูงสุด 90 วัน · ไม่รวมแมตช์เสริม MoviOdds หรือข้อมูลจากหน้า API แยก · ไม่ใช้ตัวกรองตารางรายวัน และไม่เรียก API กีฬาภายนอกเพิ่ม</p><label>ย้อนหลัง <select data-history-window><option value="7">7 วัน</option><option value="15">15 วัน</option><option value="30">30 วัน</option><option value="60">60 วัน</option><option value="90">90 วัน</option><option value="custom">กำหนดเอง</option></select></label> <label>เริ่ม <input type="date" data-history-start></label> <label>ถึง <input type="date" data-history-end></label> <button type="button" data-history-load>โหลดสถิติ</button><p role="status" data-history-status></p><div data-history-filters hidden><label>ประเทศ <select data-history-country></select></label> <label>ลีก <select data-history-league></select></label></div><div data-history-result></div>';
+ host.insertAdjacentElement('afterend',panel);
+ const q=k=>panel.querySelector('[data-history-'+k+']'),preset=q('window'),start=q('start'),end=q('end'),load=q('load'),status=q('status'),filters=q('filters'),c=q('country'),l=q('league'),result=q('result');
+ end.value=options.date;start.value=shift(options.date,-6);
+ preset.addEventListener('change',()=>{if(preset.value!=='custom'){end.value=options.date;start.value=shift(options.date,1-Number(preset.value))}});
+ for(const el of [start,end])el.addEventListener('change',()=>{preset.value='custom'});
+ let records=[],scope='',token=0;
+ const countryKey=r=>String(r.country||'').trim(),label=r=>countryText(countryKey(r))||'ไม่ระบุประเทศ',allRows=()=>records.flatMap(d=>d.rows);
+ const fill=(el,entries,all)=>{el.replaceChildren();const o=document.createElement('option');o.value='';o.textContent=all;el.append(o);for(const [key,name] of entries.sort((a,b)=>a[1].localeCompare(b[1],'th'))){const opt=document.createElement('option');opt.value=key;opt.textContent=name;el.append(opt)}};
+ const ck=r=>JSON.stringify(countryKey(r));
+ const leagues=()=>fill(l,[...new Map(allRows().filter(r=>!c.value||ck(r)===c.value).map(r=>[tournamentKey(r),(r.competition||'ไม่ระบุลีก')+' · '+label(r)]))],'ทุกลีก');
+ const render=()=>{
+  const selected=r=>(!c.value||ck(r)===c.value)&&(!l.value||tournamentKey(r)===l.value);
+  const model=rs=>api.dailyModel(rs,{priceSupported:false});
+  const daily=records.map(d=>({...d,model:model(d.rows.filter(selected))}));
+  const total=model(allRows().filter(selected)),keys=['a','b','draw','unconfirmed'],labels=['A ชนะ','B ชนะ','เสมอ','ผลไม่ยืนยัน'],colors=['#1767c5','#c53030','#8b9199','#b98219'];
+  const pct=(m,k)=>m.counts.completed?(100*m.outcomes[k]/m.counts.completed).toFixed(1)+'%':'—';
+  const stateLabels={loaded:'โหลดได้',partial:'โหลดได้บางส่วน / ต้นทางไม่พร้อม',missing:'ไม่มี snapshot ในสารบัญ',failed:'โหลดไม่สำเร็จ'};
+  const known=d=>['loaded','partial'].includes(d.state);
+  const outcomeCells=m=>keys.map(k=>m.outcomes[k]+' · '+pct(m,k));
+  const bars=daily.filter(known).map(d=>{const m=d.model;return '<div style="display:grid;grid-template-columns:105px minmax(0,1fr) 65px;align-items:center;gap:8px;margin:6px 0"><span>'+esc(d.date)+'</span>'+(m.counts.completed?'<div role="img" aria-label="'+esc(outcomeCells(m).join(' / '))+'" style="display:flex;height:12px;background:#e4e7e9;overflow:hidden">'+keys.map((k,i)=>'<span title="'+esc(labels[i]+' '+pct(m,k))+'" style="background:'+colors[i]+';width:'+100*m.outcomes[k]/m.counts.completed+'%"></span>').join('')+'</div>':'<span>—</span>')+'<small>'+m.counts.completed+' นัดจบ</small></div>'}).join('');
+  const table=(headers,rows)=>'<div style="overflow-x:auto"><table class="sports-table"><thead><tr>'+headers.map(v=>'<th>'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+  const groups=new Map();
+  for(const r of allRows().filter(selected)){const k=tournamentKey(r);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)}
+  const leagueRows=[...groups.values()].map(rs=>({r:rs[0],m:model(rs)})).sort((a,b)=>b.m.total-a.m.total).map(({r,m})=>[label(r),r.competition||'ไม่ระบุลีก',m.total,m.counts.completed,...outcomeCells(m)]);
+  result.innerHTML='<h4>สรุปช่วง '+esc(scope)+'</h4><p>ทั้งหมด '+total.total+' นัด · จบ '+total.counts.completed+' นัด · '+keys.map((k,i)=>labels[i]+' '+total.outcomes[k]+' ('+pct(total,k)+')').join(' · ')+'</p><p>สัดส่วนใช้แมตช์จบทั้งหมดเป็นฐาน รวมผลไม่ยืนยัน · วันที่ข้อมูลหายไม่ถือเป็นศูนย์ · จำนวนนี้นับแมตช์ตามวันใน snapshot</p><h4>แนวโน้มผลการแข่งขันรายวัน</h4><p>'+labels.map((v,i)=>'<span style="color:'+colors[i]+'">■</span> '+v).join(' · ')+'</p>'+bars+table(['วันที่','สถานะคลัง','ทั้งหมด','จบแล้ว',...labels],daily.map(d=>[d.date,stateLabels[d.state],...(known(d)?[d.model.total,d.model.counts.completed,...outcomeCells(d.model)]:Array(6).fill('—'))]))+'<h4>สรุปรายประเทศและลีก</h4>'+table(['ประเทศ','ลีก','ทั้งหมด','จบแล้ว',...labels],leagueRows)+(leagueRows.length?'':'<p>ไม่มีแมตช์ตามตัวกรองในคลังที่โหลดได้</p>');
+ };
+ c.addEventListener('change',()=>{leagues();render()});l.addEventListener('change',render);
+ load.addEventListener('click',async()=>{
+  let dates;try{dates=monitorHistoryDates(start.value,end.value)}catch(e){status.textContent=e.message;return}
+  const n=++token,active=()=>panel.isConnected&&n===token;
+  load.disabled=true;filters.hidden=true;result.textContent='';status.textContent='กำลังตรวจสารบัญ…';
+  try{
+   const loaded=await monitorHistoryRead(options.sport,dates,p=>window.RallybookHubCore.get(p),(done,total)=>{if(active())status.textContent='โหลด '+done+' / '+total+' วัน'},()=>!active());
+   if(!active())return;
+   records=loaded;scope=dates[0]+' ถึง '+dates[dates.length-1];
+   const count=k=>records.filter(d=>d.state===k).length;
+   status.textContent='โหลดได้ '+count('loaded')+' วัน · บางส่วน '+count('partial')+' วัน · ไม่มี snapshot '+count('missing')+' วัน · โหลดไม่สำเร็จ '+count('failed')+' วัน';
+   fill(c,[...new Map(allRows().map(r=>[ck(r),label(r)]))],'ทุกประเทศ');leagues();filters.hidden=false;render();
+  }catch(e){if(active())status.textContent='โหลดไม่สำเร็จ · '+e.message}
+  finally{if(active())load.disabled=false}
+ });
+}
 // Load the shared chart module without requiring a native HTML deployment.
 let dailyMonitorPromise=null,dailyMonitorSequence=0;
 function dailyMonitor(anchor,rows,options){
@@ -1310,7 +1388,7 @@ function dailyMonitor(anchor,rows,options){
  if(!anchor||!anchor.insertAdjacentElement||typeof document==='undefined'||!document.createElement)return;
  let host=document.getElementById('rallybook-daily-monitor');
  if(!host){host=document.createElement('section');host.id='rallybook-daily-monitor';host.className='box';host.setAttribute('aria-live','polite');anchor.insertAdjacentElement('afterend',host)}
- if(rows===null){host.textContent='กราฟ: กำลังโหลดข้อมูลวันที่เลือก…';return}
+ if(rows===null){document.getElementById('rallybook-monitor-history')?.remove();host.textContent='กราฟ: กำลังโหลดข้อมูลวันที่เลือก…';return}
  const draw=api=>{
   if(seq!==dailyMonitorSequence)return;
   if(!options.groupFilter){host.innerHTML=api.dailyHtml(api.dailyModel(rows,options),options.date);return}
@@ -1359,7 +1437,7 @@ function dailyMonitor(anchor,rows,options){
   };
   mode.addEventListener('change',compare);order.addEventListener('change',compare);
   const render=()=>{const cs=selectedValues(c),ls=selectedValues(l),subset=rows.filter(r=>(!cs.size||cs.has(countryKey(r)))&&(!ls.size||ls.has(leagueKey(r))));host.monitorFilter={date:options.date,country:cs,league:ls,mode:mode.value,order:order.value};currentSubset=subset;const model=api.dailyModel(subset,options);out.innerHTML=api.dailyHtml(model,options.date);compare();if(cs.size||ls.size){const p=document.createElement('p');p.textContent='ขอบเขตกราฟ: '+subset.length+' / '+rows.length+' แมตช์จากตาราง';out.prepend(p);const description=out.querySelector('h3 + p');if(subset.length&&description)description.textContent='ตามตัวกรองกราฟและตาราง · '+subset.length+' แมตช์ · '+model.tournamentCount+' รายการ · ข้อมูลเฉพาะที่โหลดได้'}};
-  fill(c,[...countries],previous.country);refreshLeagues(previous.league);c.addEventListener('change',()=>{refreshLeagues(selectedValues(l));render()});l.addEventListener('change',render);host.querySelector('[data-monitor-reset]').addEventListener('click',()=>{for(const o of c.options)o.selected=false;refreshLeagues(null);render()});render();
+  fill(c,[...countries],previous.country);refreshLeagues(previous.league);c.addEventListener('change',()=>{refreshLeagues(selectedValues(l));render()});l.addEventListener('change',render);host.querySelector('[data-monitor-reset]').addEventListener('click',()=>{for(const o of c.options)o.selected=false;refreshLeagues(null);render()});render();mountMonitorHistory(host,options,api);
  };
  if(window.RallybookMonitorCharts){draw(window.RallybookMonitorCharts);return}
  host.textContent='กำลังโหลดกราฟติดตาม…';
