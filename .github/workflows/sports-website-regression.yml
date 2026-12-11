@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
   push:
     paths:
+      - 'dist/index.html'
       - 'dist/sports-home.html'
       - 'dist/sport-center.html'
       - 'dist/sports-navigation.*'
@@ -11,6 +12,7 @@ on:
       - '.github/workflows/sports-website-regression.yml'
   pull_request:
     paths:
+      - 'dist/index.html'
       - 'dist/sports-home.html'
       - 'dist/sport-center.html'
       - 'dist/sports-navigation.*'
