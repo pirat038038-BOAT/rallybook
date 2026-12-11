@@ -52,7 +52,10 @@ async function main() {
     await page.goto(origin+'/account-database.html');
     assert.equal(await loc('workspace').isVisible(),false);
     await unlock();
-    assert.equal(await loc('uxNavList').locator('button').count(),34);
+    assert.equal(await loc('financeExchange').isVisible(),false);
+    assert.equal(await page.locator('#uxNavList button').filter({hasText:'Finance Exchange'}).count(),0);
+    assert.equal(await page.evaluate(()=>uaRoutes.length),0);
+    assert.equal(await loc('uxNavList').locator('button').count(),33);
     assert.equal(await loc('uxSearchPanel').isVisible(),false);
     const missingTargets = await page.evaluate(()=>Array.from(document.querySelectorAll('#uxFavorite option')).filter(o=>o.value&&!document.getElementById(o.value)).length);
     assert.equal(missingTargets,0);
@@ -64,7 +67,7 @@ async function main() {
     await loc('uxCategory').selectOption('personal');
     assert.equal(await loc('uxNavList').locator('button').count(),3);
     await loc('uxCategory').selectOption('');
-    console.log('PASS navigation, 34 targets, search and group filter');
+    console.log('PASS navigation, 33 targets, search and group filter');
     let previous=await envelope();
     await click('uxTheme');
     await saved(previous);

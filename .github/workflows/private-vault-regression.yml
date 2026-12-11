@@ -1,17 +1,15 @@
-name: Private vault regression
+name: Standalone private vault regression
 on:
+  push:
+    branches: [standalone-private-account-database, main]
   pull_request:
-    paths:
-      - 'dist/account-database.html'
-      - 'scripts/*vault*.cjs'
-      - 'scripts/test-account-database.cjs'
-      - '.github/workflows/private-vault-regression.yml'
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  vault:
-    runs-on: ubuntu-latest
+  logic-crypto-http:
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -20,18 +18,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Vault logic
-        run: node scripts/test-account-database.cjs
-      - name: WebCrypto round trip and tamper rejection
-        if: ${{ !cancelled() }}
-        run: node scripts/test-private-vault-crypto.cjs
-      - name: Local gate HTTP
-        if: ${{ !cancelled() }}
-        run: node scripts/test-local-vault-gate.cjs
-
-  browser-uat:
+      - run: npm test
+  browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,11 +29,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Install isolated browser test dependency
-        run: |
+      - run: |
           npm install --prefix "$RUNNER_TEMP/private-vault-uat" --no-package-lock --no-audit --no-fund playwright@1.56.1
           "$RUNNER_TEMP/private-vault-uat/node_modules/.bin/playwright" install --with-deps chromium
-      - name: Synthetic Chromium UAT
-        run: |
+      - run: |
           export NODE_PATH="$RUNNER_TEMP/private-vault-uat/node_modules"
           node scripts/test-private-vault-browser.cjs

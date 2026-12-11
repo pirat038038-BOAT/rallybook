@@ -1,0 +1,13 @@
+{
+  "name": "rallybook-private-account-database",
+  "version": "1.10.0",
+  "private": true,
+  "description": "Standalone offline encrypted local vault; experimental",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node scripts/local-vault-gate.cjs",
+    "test": "node scripts/test-account-database.cjs && node scripts/test-private-vault-crypto.cjs && node scripts/test-local-vault-gate.cjs && node scripts/test-standalone.cjs"
+  }
+}
