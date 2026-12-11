@@ -14,7 +14,7 @@ def verify(plan):
    if status.get('commit')!=plan['commit'] or status.get('runId')!=plan['runId'] or status.get('site')!=origin or status.get('workRequired') is not False:raise RuntimeError('Release identity mismatch')
    for name,sha in plan['samples'].items():
     if hashlib.sha256(fetch(origin,'/api/data/'+urllib.parse.quote(name)+'?run='+plan['runId'])).hexdigest()!=sha:raise RuntimeError('Readback bytes differ: '+name)
-   for name in ('sports-research.html','research-source-center.html','rallybook-systems.html','sports-home.html','sport-center.html'):
+   for name in ('index.html','style.css','hub.css','sports-research.html','research-source-center.html','rallybook-systems.html','sports-home.html','sport-center.html'):
     expected=plan['samples'].get(name)
     if not expected:raise RuntimeError('Missing required page readback: '+name)
     if hashlib.sha256(fetch(origin,'/'+name+'?run='+plan['runId'])).hexdigest()!=expected:raise RuntimeError('Browser page readback differs: '+name)

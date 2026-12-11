@@ -1,17 +1,23 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {chromium}=require('playwright');
-const origin='https://rallybook-wta-th.primebead25.chatgpt.site';
+const origin=new URL(process.env.RALLYBOOK_SITE_URL||'https://rallybook-sports.pirat038038.workers.dev').origin;
 const dir='tennis-daily-live-evidence';
 const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date());
 async function run(){
  fs.mkdirSync(dir,{recursive:true});
  const browser=await chromium.launch();
  const page=await browser.newPage({timezoneId:'Asia/Bangkok',viewport:{width:1600,height:900}});
- const result={date:today,browserRenderingVerified:false,careerHighVerified:false,fixtureIndexCount:null,renderedRows:null,errors:[],assetResponses:[]};
+ const result={origin,date:today,releaseCommit:null,releaseRunId:null,browserRenderingVerified:false,careerHighVerified:false,fixtureIndexCount:null,renderedRows:null,errors:[],assetResponses:[]};
  page.on('pageerror',e=>result.errors.push(String(e).slice(0,300)));
  page.on('response',r=>{const u=new URL(r.url());if(u.origin===origin&&/\/(daily\.js|career-high-resolver\.js|career-high\.json(?:\.gz)?|daily\/index\.json|daily\/dates\/[^/]+\.json\.gz)$/.test(u.pathname))result.assetResponses.push({path:u.pathname,status:r.status()})});
  try{
+  const release=await page.request.get(origin+'/api/updates/status?verify='+Date.now(),{timeout:30000,headers:{'Cache-Control':'no-cache'}});
+  assert.equal(release.status(),200,'Published release status unavailable');
+  const published=await release.json();
+  assert.equal(published.site,origin,'Wrong site release identity');
+  assert(/^[0-9a-f]{40}$/.test(published.commit||''),'Missing published commit');
+  result.releaseCommit=published.commit;result.releaseRunId=published.runId;
   const idx=await page.request.get(origin+'/api/data/daily/index.json',{timeout:30000});
   assert.equal(idx.status(),200,'Fixture index unavailable');
   const data=await idx.json();
@@ -28,12 +34,22 @@ async function run(){
   await page.waitForFunction(()=>document.querySelector('#daily-results')?.dataset.dailyLoadComplete==='true',{},{timeout:90000});
   result.fullDailyLoadMs=Date.now()-navigationStarted;
   assert.equal(await page.locator('#daily-date').inputValue(),today);
+  const dailyScript=await page.locator('script[src*="/api/data/daily.js"]').getAttribute('src');
+  result.dailyScript=dailyScript;
+  const scriptResponse=await page.request.get(new URL(dailyScript,origin).href,{timeout:30000,headers:{'Cache-Control':'no-cache'}});
+  assert.equal(scriptResponse.status(),200,'Daily JavaScript unavailable');
+  const scriptText=await scriptResponse.text();
+  assert(scriptText.includes('daily-prize-value')&&scriptText.includes('daily-court-value'),'Published script predates merged column styling');
   const head=await table.locator('thead th').allTextContents();
   assert.equal(head.length,14);assert.equal(head[3],'เงินรางวัลรวม / พื้นสนามแข่งขัน');assert.equal(head[5],'อันดับ A');assert.equal(head[7],'อันดับ B');
   assert.equal(await table.locator('tbody tr').first().locator('td').count(),14);
   result.renderedRows=await table.locator('tbody tr').count();
   const mergedRows=await table.locator('tbody tr').evaluateAll(rows=>rows.filter(row=>row.cells.length===14&&row.cells[3].querySelector('.daily-prize-value')?.textContent.trim()&&row.cells[3].querySelector('.daily-court-value')?.textContent.trim()).length);
   result.prizeCourtRows=mergedRows;
+  const prizeStyle=await table.locator('tbody .daily-prize-value').first().evaluate(el=>({color:getComputedStyle(el).color,weight:Number(getComputedStyle(el).fontWeight)}));
+  result.prizeStyle=prizeStyle;
+  assert.equal(prizeStyle.color,'rgb(25, 62, 107)','Prize color not published');
+  assert(prizeStyle.weight>=700,'Prize text not bold');
   assert.equal(mergedRows,result.renderedRows,'Missing combined prize/court data or shifted columns');
   assert(result.renderedRows>=result.fixtureIndexCount,'Rendered table has fewer rows than verified public index');
   result.browserRenderingVerified=true;

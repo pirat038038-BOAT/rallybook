@@ -10,7 +10,7 @@ on:
       - '.github/workflows/check-tennis-daily-live.yml'
       - 'tests/tennis-daily-live.cjs'
   workflow_run:
-    workflows: ['Rallybook hourly five-sport data refresh']
+    workflows: ['Rallybook independent website deploy', 'Rallybook hourly five-sport data refresh']
     types: [completed]
     branches: [main]
   workflow_dispatch:
@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   syntax:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -30,7 +30,7 @@ jobs:
           sparse-checkout: tests
       - run: node --check tests/tennis-daily-live.cjs
   browser:
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -45,6 +45,8 @@ jobs:
       - run: npm install --no-save --no-package-lock playwright@1.52.0
       - run: npx playwright install --with-deps chromium
       - name: Verify actual Daily rows and independent rank rendering
+        env:
+          RALLYBOOK_SITE_URL: ${{ vars.RALLYBOOK_SITE_URL }}
         run: node tests/tennis-daily-live.cjs
       - uses: actions/upload-artifact@v4
         if: always()
