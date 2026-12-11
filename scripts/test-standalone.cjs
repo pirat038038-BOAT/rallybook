@@ -17,3 +17,18 @@ assert.match(html,/rallybook-private-accounts-v1/);
 const pkg=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8'));assert.equal(pkg.private,true);assert.equal(pkg.dependencies,undefined);
 assert.equal(fs.existsSync(path.join(root,'START_WINDOWS.bat')),true);
 console.log('Standalone source isolation checks passed');
+
+const code=html.split('<script>')[1].split('</script>')[0];
+new Function(code);
+const core=code.slice(code.indexOf('const $='),code.indexOf('async function change(')).replace(/const permitted=.*?;\n/,'const permitted=true;\n');
+new Function('assert',core+`
+const d=fresh();validate(d);
+assert.equal(uaRoutes.length,0);
+assert.equal(uxModules.length,33);
+assert.equal(uxModules.some(x=>x[0]==='financeExchange'),false);
+d.uiPrefs.favorites=['financeExchange','websiteCenter'];validate(d);
+assert.deepEqual(d.uiPrefs.favorites,['websiteCenter']);
+assert.ok(d.financeBridge);
+assert.ok(d.uiPrefs.recent);
+`)(assert);
+console.log('Standalone migration and legacy data retention checks passed');
