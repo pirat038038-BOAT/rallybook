@@ -1333,18 +1333,49 @@ async function monitorHistoryRead(sport,dates,get,progress=()=>{},cancelled=()=>
  await Promise.all(Array.from({length:Math.min(4,dates.length)},worker));
  return out.filter(Boolean);
 }
+// Calendar periods use UTC date-only arithmetic; weeks start on Monday.
+function monitorHistoryPeriods(records,mode,selected,model){
+ const groups=new Map();
+ for(const d of records){
+  const key=mode==='month'?d.date.slice(0,7):mode==='week'?shift(d.date,-((new Date(d.date+'T00:00:00Z').getUTCDay()+6)%7)):d.date;
+  if(!groups.has(key))groups.set(key,{key,start:d.date,end:d.date,days:0,loaded:0,partial:0,missing:0,failed:0,rows:[]});
+  const g=groups.get(key);g.end=d.date;g.days++;g[d.state]++;
+  if(d.state==='loaded'||d.state==='partial')for(const row of d.rows)if(selected(row))g.rows.push(row);
+ }
+ return [...groups.values()].map(({rows,...g})=>({...g,model:model(rows)}));
+}
+function monitorHistoryTrend(periods,keys,labels,colors){
+ const W=760,H=230,left=48,right=20,top=16,bottom=36,w=W-left-right,h=H-top-bottom;
+ const x=i=>left+(periods.length===1?w/2:i*w/Math.max(1,periods.length-1)),y=v=>top+h*(1-v);
+ const grid=[0,.25,.5,.75,1].map(v=>'<line x1="'+left+'" y1="'+y(v)+'" x2="'+(W-right)+'" y2="'+y(v)+'" stroke="currentColor" opacity=".16"/><text x="'+(left-5)+'" y="'+(y(v)+4)+'" fill="currentColor" text-anchor="end" font-size="11">'+v*100+'%</text>').join('');
+ const step=Math.max(1,Math.ceil(periods.length/7));
+ const ticks=periods.map((p,i)=>i%step===0||i===periods.length-1?'<text x="'+x(i)+'" y="'+(H-10)+'" fill="currentColor" text-anchor="'+(i===0?'start':i===periods.length-1?'end':'middle')+'" font-size="10">'+esc(p.key)+'</text>':'').join('');
+ const series=keys.map((k,j)=>{
+  let prev=null,parts=[];
+  periods.forEach((p,i)=>{
+   const m=p.model;
+   if(!m.counts.completed||!(p.loaded+p.partial)){prev=null;return}
+   const rate=m.outcomes[k]/m.counts.completed,px=x(i),py=y(rate);
+   if(prev)parts.push('<line x1="'+prev[0]+'" y1="'+prev[1]+'" x2="'+px+'" y2="'+py+'" stroke="'+colors[j]+'" stroke-width="2"'+(p.partial||p.missing||p.failed||prev[2]?' stroke-dasharray="4 3"':'')+'/>');
+   parts.push('<circle cx="'+px+'" cy="'+py+'" r="3" fill="'+colors[j]+'"><title>'+esc(p.start+' ถึง '+p.end+' · '+labels[j]+' '+(100*rate).toFixed(1)+'% · '+m.counts.completed+' นัดจบ')+'</title></circle>');
+   prev=[px,py,!!(p.partial||p.missing||p.failed)];
+  });
+  return parts.join('');
+ }).join('');
+ return '<svg role="img" aria-label="แนวโน้มสัดส่วนผลการแข่งขันตามช่วงเวลา" viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto">'+grid+ticks+series+'</svg>';
+}
 function mountMonitorHistory(host,options,api){
  const id='rallybook-monitor-history',old=document.getElementById(id),key=options.sport+'|'+options.date;
  if(old?.historyKey===key)return;
  old?.remove();
  const panel=document.createElement('details');panel.id=id;panel.className='box';panel.historyKey=key;
- panel.innerHTML='<summary>วิเคราะห์ย้อนหลัง · ประเทศ / ลีก (คลังข้อมูลหลัก)</summary><p>เลือกช่วงวันที่สูงสุด 90 วัน · ไม่รวมแมตช์เสริม MoviOdds หรือข้อมูลจากหน้า API แยก · ไม่ใช้ตัวกรองตารางรายวัน และไม่เรียก API กีฬาภายนอกเพิ่ม</p><label>ย้อนหลัง <select data-history-window><option value="7">7 วัน</option><option value="15">15 วัน</option><option value="30">30 วัน</option><option value="60">60 วัน</option><option value="90">90 วัน</option><option value="custom">กำหนดเอง</option></select></label> <label>เริ่ม <input type="date" data-history-start></label> <label>ถึง <input type="date" data-history-end></label> <button type="button" data-history-load>โหลดสถิติ</button><p role="status" data-history-status></p><div data-history-filters hidden><label>ประเทศ <select data-history-country></select></label> <label>ลีก <select data-history-league></select></label></div><div data-history-result></div>';
+ panel.innerHTML='<summary>วิเคราะห์ย้อนหลัง · ประเทศ / ลีก (คลังข้อมูลหลัก)</summary><p>เลือกช่วงวันที่สูงสุด 90 วัน · ไม่รวมแมตช์เสริม MoviOdds หรือข้อมูลจากหน้า API แยก · ไม่ใช้ตัวกรองตารางรายวัน และไม่เรียก API กีฬาภายนอกเพิ่ม</p><label>ย้อนหลัง <select data-history-window><option value="7">7 วัน</option><option value="15">15 วัน</option><option value="30">30 วัน</option><option value="60">60 วัน</option><option value="90">90 วัน</option><option value="custom">กำหนดเอง</option></select></label> <label>เริ่ม <input type="date" data-history-start></label> <label>ถึง <input type="date" data-history-end></label> <button type="button" data-history-load>โหลดสถิติ</button><p role="status" data-history-status></p><div data-history-filters hidden><label>ประเทศ <select data-history-country></select></label> <label>ลีก <select data-history-league></select></label> <label>สรุปตาม <select data-history-period><option value="day">รายวัน</option><option value="week">รายสัปดาห์ (จันทร์–อาทิตย์)</option><option value="month">รายเดือน</option></select></label> <button type="button" data-history-export>Export CSV สถิติช่วงเวลา</button></div><div data-history-result></div>';
  host.insertAdjacentElement('afterend',panel);
- const q=k=>panel.querySelector('[data-history-'+k+']'),preset=q('window'),start=q('start'),end=q('end'),load=q('load'),status=q('status'),filters=q('filters'),c=q('country'),l=q('league'),result=q('result');
+ const q=k=>panel.querySelector('[data-history-'+k+']'),preset=q('window'),start=q('start'),end=q('end'),load=q('load'),status=q('status'),filters=q('filters'),c=q('country'),l=q('league'),period=q('period'),exportButton=q('export'),result=q('result');
  end.value=options.date;start.value=shift(options.date,-6);
  preset.addEventListener('change',()=>{if(preset.value!=='custom'){end.value=options.date;start.value=shift(options.date,1-Number(preset.value))}});
  for(const el of [start,end])el.addEventListener('change',()=>{preset.value='custom'});
- let records=[],scope='',token=0;
+ let records=[],scope='',token=0,exportPeriods=[];
  const countryKey=r=>String(r.country||'').trim(),label=r=>countryText(countryKey(r))||'ไม่ระบุประเทศ',allRows=()=>records.flatMap(d=>d.rows);
  const fill=(el,entries,all)=>{el.replaceChildren();const o=document.createElement('option');o.value='';o.textContent=all;el.append(o);for(const [key,name] of entries.sort((a,b)=>a[1].localeCompare(b[1],'th'))){const opt=document.createElement('option');opt.value=key;opt.textContent=name;el.append(opt)}};
  const ck=r=>JSON.stringify(countryKey(r));
@@ -1358,14 +1389,25 @@ function mountMonitorHistory(host,options,api){
   const stateLabels={loaded:'โหลดได้',partial:'โหลดได้บางส่วน / ต้นทางไม่พร้อม',missing:'ไม่มี snapshot ในสารบัญ',failed:'โหลดไม่สำเร็จ'};
   const known=d=>['loaded','partial'].includes(d.state);
   const outcomeCells=m=>keys.map(k=>m.outcomes[k]+' · '+pct(m,k));
+  const periods=monitorHistoryPeriods(records,period.value,selected,model);
+  exportPeriods=periods;exportButton.disabled=!periods.length;
+  const periodLabel=p=>p.start===p.end?p.start:p.start+' ถึง '+p.end;
+  const periodRows=periods.map(p=>[periodLabel(p),p.days,p.loaded,p.partial,p.missing,p.failed,...(p.loaded+p.partial?[p.model.total,p.model.counts.completed,...outcomeCells(p.model)]:Array(6).fill('—'))]);
   const bars=daily.filter(known).map(d=>{const m=d.model;return '<div style="display:grid;grid-template-columns:105px minmax(0,1fr) 65px;align-items:center;gap:8px;margin:6px 0"><span>'+esc(d.date)+'</span>'+(m.counts.completed?'<div role="img" aria-label="'+esc(outcomeCells(m).join(' / '))+'" style="display:flex;height:12px;background:#e4e7e9;overflow:hidden">'+keys.map((k,i)=>'<span title="'+esc(labels[i]+' '+pct(m,k))+'" style="background:'+colors[i]+';width:'+100*m.outcomes[k]/m.counts.completed+'%"></span>').join('')+'</div>':'<span>—</span>')+'<small>'+m.counts.completed+' นัดจบ</small></div>'}).join('');
   const table=(headers,rows)=>'<div style="overflow-x:auto"><table class="sports-table"><thead><tr>'+headers.map(v=>'<th>'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
   const groups=new Map();
   for(const r of allRows().filter(selected)){const k=tournamentKey(r);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)}
   const leagueRows=[...groups.values()].map(rs=>({r:rs[0],m:model(rs)})).sort((a,b)=>b.m.total-a.m.total).map(({r,m})=>[label(r),r.competition||'ไม่ระบุลีก',m.total,m.counts.completed,...outcomeCells(m)]);
-  result.innerHTML='<h4>สรุปช่วง '+esc(scope)+'</h4><p>ทั้งหมด '+total.total+' นัด · จบ '+total.counts.completed+' นัด · '+keys.map((k,i)=>labels[i]+' '+total.outcomes[k]+' ('+pct(total,k)+')').join(' · ')+'</p><p>สัดส่วนใช้แมตช์จบทั้งหมดเป็นฐาน รวมผลไม่ยืนยัน · วันที่ข้อมูลหายไม่ถือเป็นศูนย์ · จำนวนนี้นับแมตช์ตามวันใน snapshot</p><h4>แนวโน้มผลการแข่งขันรายวัน</h4><p>'+labels.map((v,i)=>'<span style="color:'+colors[i]+'">■</span> '+v).join(' · ')+'</p>'+bars+table(['วันที่','สถานะคลัง','ทั้งหมด','จบแล้ว',...labels],daily.map(d=>[d.date,stateLabels[d.state],...(known(d)?[d.model.total,d.model.counts.completed,...outcomeCells(d.model)]:Array(6).fill('—'))]))+'<h4>สรุปรายประเทศและลีก</h4>'+table(['ประเทศ','ลีก','ทั้งหมด','จบแล้ว',...labels],leagueRows)+(leagueRows.length?'':'<p>ไม่มีแมตช์ตามตัวกรองในคลังที่โหลดได้</p>');
+  result.innerHTML='<h4>สรุปช่วง '+esc(scope)+'</h4><p>ทั้งหมด '+total.total+' นัด · จบ '+total.counts.completed+' นัด · '+keys.map((k,i)=>labels[i]+' '+total.outcomes[k]+' ('+pct(total,k)+')').join(' · ')+'</p><p>สัดส่วนใช้แมตช์จบทั้งหมดเป็นฐาน รวมผลไม่ยืนยัน · วันที่ข้อมูลหายไม่ถือเป็นศูนย์ · จำนวนนี้นับแมตช์ตามวันใน snapshot</p><h4>แนวโน้มผลการแข่งขันตามช่วงเวลา</h4><p>'+labels.map((v,i)=>'<span style="color:'+colors[i]+'">■</span> '+v).join(' · ')+'</p>'+monitorHistoryTrend(periods,keys,labels,colors)+'<p>เส้นประ = ช่วงที่ข้อมูลไม่ครบ · ไม่มีแมตช์จบหรือไม่พบข้อมูลจะเว้นช่อง · สัปดาห์/เดือนแรกและสุดท้ายอาจไม่เต็มช่วง</p>'+table(['ช่วงเวลา','วันในช่วง','โหลดได้','บางส่วน','ไม่มี snapshot','โหลดไม่สำเร็จ','ทั้งหมด','จบแล้ว',...labels],periodRows)+'<details><summary>รายละเอียดรายวัน (กราฟและตาราง)</summary>'+bars+table(['วันที่','สถานะคลัง','ทั้งหมด','จบแล้ว',...labels],daily.map(d=>[d.date,stateLabels[d.state],...(known(d)?[d.model.total,d.model.counts.completed,...outcomeCells(d.model)]:Array(6).fill('—'))]))+'</details><h4>สรุปรายประเทศและลีก</h4>'+table(['ประเทศ','ลีก','ทั้งหมด','จบแล้ว',...labels],leagueRows)+(leagueRows.length?'':'<p>ไม่มีแมตช์ตามตัวกรองในคลังที่โหลดได้</p>');
  };
- c.addEventListener('change',()=>{leagues();render()});l.addEventListener('change',render);
+ c.addEventListener('change',()=>{leagues();render()});l.addEventListener('change',render);period.addEventListener('change',render);
+ exportButton.addEventListener('click',()=>{
+  const keys=['a','b','draw','unconfirmed'];
+  const cell=v=>{let t=String(v??'');if(/^[\s\uFEFF]*[=+@-]/.test(t)||/^[\t\r\n]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'};
+  const country=c.selectedOptions[0]?.textContent||'',league=l.selectedOptions[0]?.textContent||'';
+  const rows=[['sport','country','league','period_type','start','end','days','loaded','partial','missing','failed','matches','completed',...keys.flatMap(k=>[k+'_count',k+'_pct'])],...exportPeriods.map(p=>{const m=p.model,has=p.loaded+p.partial;return [options.sport,country,league,period.value,p.start,p.end,p.days,p.loaded,p.partial,p.missing,p.failed,...(has?[m.total,m.counts.completed,...keys.flatMap(k=>[m.outcomes[k],m.counts.completed?(100*m.outcomes[k]/m.counts.completed).toFixed(2):''])]:Array(10).fill(''))]})];
+  const url=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(r=>r.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='rallybook-history-'+options.sport+'-'+period.value+'-'+exportPeriods[0].start+'-'+exportPeriods[exportPeriods.length-1].end+'.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ });
  load.addEventListener('click',async()=>{
   let dates;try{dates=monitorHistoryDates(start.value,end.value)}catch(e){status.textContent=e.message;return}
   const n=++token,active=()=>panel.isConnected&&n===token;
