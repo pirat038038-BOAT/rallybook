@@ -55,7 +55,7 @@ elements['section-select'].value='daily';
 (async()=>{await api.refreshDailyAssets();assert(elements['daily-range'].textContent.includes('ตรวจอัปเดตไม่สำเร็จ'));await api.refreshDailyAssets();console.log('Historical links, unknown-player fallback, archive isolation, and failed refresh recovery passed')})().catch(e=>{console.error(e);process.exitCode=1});
 
 const mo=api.supplementalTennisRow({id:'mo-tennis-test-abc',time:'12:00',start:'2026-11-27T05:00:00Z',competition:'Example ITF',a:'Player <A>',b:'Player B',status:'unconfirmed',prices:[1.9,2.1],checkedAt:'2026-11-27T01:00:00Z'},'2026-11-27');
-const mc=api.supplementalTennisCells(mo);assert.equal((mc.match(/<td(?: | >|>)/g)||[]).length,15);assert(mc.includes('MoviOdds')&&mc.includes('odds-history.html')&&mc.includes('&lt;A&gt;'));assert(!mc.includes('tennisexplorer.com')&&!mc.includes('match.html?'));assert.equal(mo.winner,null);
+const mc=api.supplementalTennisCells(mo);assert.equal((mc.match(/<td(?: | >|>)/g)||[]).length,14);assert(mc.includes('MoviOdds')&&mc.includes('odds-history.html')&&mc.includes('&lt;A&gt;'));assert(!mc.includes('tennisexplorer.com')&&!mc.includes('match.html?'));assert.equal(mo.winner,null);
 console.log('PASS: supplemental tennis rows retain schema and avoid invented profiles or results');
 assert.equal(api.dailyLevel({title:'UTR Pro Tennis Series 5',url:'https://www.tennisexplorer.com/utr-pro-tennis-series-5/2026/wta-women/',level:'WTA'}),'UTR Series');
 assert.equal(api.dailyLevel({title:'Wimbledon Juniors',level:'ATP'}),'Junior');
@@ -147,24 +147,24 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
 }
 
 {
- const headers=['วัน / เวลาไทย','รายการ / ประเทศ / ระดับ','ประเภท / รอบ','เงินรางวัลรวม','พื้นสนามแข่งขัน','ผู้เล่น / ทีม A','อันดับ A','ผู้เล่น / ทีม B','อันดับ B','ราคา A','ราคา B','สถานะ / ผล','สกอร์รายเซต (A–B)','AI วิเคราะห์','รายละเอียด / ที่มา'];
+ const headers=['วัน / เวลาไทย','รายการ / ประเทศ / ระดับ','ประเภท / รอบ','เงินรางวัลรวม / พื้นสนามแข่งขัน','ผู้เล่น / ทีม A','อันดับ A','ผู้เล่น / ทีม B','อันดับ B','ราคา A','ราคา B','สถานะ / ผล','สกอร์รายเซต (A–B)','AI วิเคราะห์','รายละเอียด / ที่มา'];
  const head=html=>[...html.matchAll(/<th scope="col">([^<]*)<\/th>/g)].map(m=>m[1]);
  const cells=html=>[...html.matchAll(/<td(?:\s[^>]*)?>([\s\S]*?)<\/td>/g)].map(m=>m[1]);
  const supplement=api.table([mo]);
  assert.deepEqual(head(supplement),headers);
  const sc=cells(supplement);
- assert.equal(sc.length,15);assert.equal(sc[4],'ยังไม่ยืนยัน');assert(sc[5].includes('Player &lt;A&gt;'));assert(sc[7].includes('Player B'));
+ assert.equal(sc.length,14);assert(sc[3].includes('ยังไม่พบยอดยืนยัน')&&sc[3].includes('ยังไม่ยืนยันพื้นสนาม'));assert(sc[4].includes('Player &lt;A&gt;'));assert(sc[6].includes('Player B'));
  context.mensTournamentPrizes={};
- const regular={id:'te-123',date:'2026-12-08',time:'10:00',sourceDate:'2026-12-08',event:{title:'Test Open',gender:'men',level:'ATP 250',surface:'HARD',venue:'I',url:'https://example.test/open'},discipline:'singles',status:'scheduled',round:'1R',a:{id:1,name:'Alpha Player',gender:'men',url:'https://example.test/alpha'},b:{id:2,name:'Bravo Player',gender:'men',url:'https://example.test/bravo'},ranks:[31,47],ages:[24,25],prices:[1.8,null],score:'',winner:null};
+ const regular={id:'te-123',date:'2026-12-08',time:'10:00',sourceDate:'2026-12-08',event:{title:'Test Open',gender:'men',level:'ATP 250',surface:'HARD',venue:'I',prize:2000000,currency:'USD',prizeSource:'https://example.test/prize',surfaceSource:'https://example.test/court',url:'https://example.test/open'},discipline:'singles',status:'scheduled',round:'1R',a:{id:1,name:'Alpha Player',gender:'men',url:'https://example.test/alpha'},b:{id:2,name:'Bravo Player',gender:'men',url:'https://example.test/bravo'},ranks:[31,47],ages:[24,25],prices:[1.8,null],score:'',winner:null};
  const html=api.table([regular]),rc=cells(html);
- assert.deepEqual(head(html),headers);assert.equal(rc.length,15);
- assert(rc[4].includes('ฮาร์ดคอร์ต')&&rc[4].includes('ในร่ม'));
- assert(rc[5].includes('Alpha Player'));assert(rc[6].includes('#31')&&rc[6].includes('อันดับช่วงแข่งขัน'));assert(rc[7].includes('Bravo Player'));assert(rc[8].includes('#47'));assert(rc[9].includes('1.80'));assert(rc[10].includes('ยังไม่มีราคายืนยัน'));
- const rev=cells(api.table([regular],2));assert(rev[4].includes('ฮาร์ดคอร์ต'));assert(rev[5].includes('Bravo Player'));assert(rev[6].includes('#47'));assert(rev[7].includes('Alpha Player'));assert(rev[10].includes('1.80'));
+ assert.deepEqual(head(html),headers);assert.equal(rc.length,14);
+ assert(rc[3].includes('ฮาร์ดคอร์ต')&&rc[3].includes('ในร่ม')&&rc[3].includes('$2M')&&rc[3].includes('https://example.test/prize')&&rc[3].includes('https://example.test/court'));
+ assert(rc[4].includes('Alpha Player'));assert(rc[5].includes('#31')&&rc[5].includes('อันดับช่วงแข่งขัน'));assert(rc[6].includes('Bravo Player'));assert(rc[7].includes('#47'));assert(rc[8].includes('1.80'));assert(rc[9].includes('ยังไม่มีราคายืนยัน'));
+ const rev=cells(api.table([regular],2));assert(rev[3].includes('ฮาร์ดคอร์ต'));assert(rev[4].includes('Bravo Player'));assert(rev[5].includes('#47'));assert(rev[6].includes('Alpha Player'));assert(rev[9].includes('1.80'));
  const root=require('path').join(__dirname,'../dist');
- for(const css of ['style.css','hub.css'])assert(fs.readFileSync(require('path').join(root,css),'utf8').includes('.daily-compact-table td:nth-child(6)'));
- assert(fs.readFileSync(require('path').join(root,'mobile-tools.js'),'utf8').includes('?[4,7,9,14]'));
- console.log('PASS: surface before A for canonical and supplemental rows, reversed player view, unchanged odds and responsive column positions');
+ for(const css of ['style.css','hub.css'])assert(fs.readFileSync(require('path').join(root,css),'utf8').includes('.daily-compact-table td:nth-child(5)'));
+ assert(fs.readFileSync(require('path').join(root,'mobile-tools.js'),'utf8').includes('?[6,8,13]'));
+ console.log('PASS: merged prize/court before A for canonical and supplemental rows, reversed player view, unchanged odds and responsive column positions');
 }
 
 {

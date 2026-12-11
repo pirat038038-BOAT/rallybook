@@ -29,7 +29,8 @@ async function run(){
   result.fullDailyLoadMs=Date.now()-navigationStarted;
   assert.equal(await page.locator('#daily-date').inputValue(),today);
   const head=await table.locator('thead th').allTextContents();
-  assert.equal(head[6],'อันดับ A');assert.equal(head[8],'อันดับ B');
+  assert.equal(head.length,14);assert.equal(head[3],'เงินรางวัลรวม / พื้นสนามแข่งขัน');assert.equal(head[5],'อันดับ A');assert.equal(head[7],'อันดับ B');
+  assert.equal(await table.locator('tbody tr').first().locator('td').count(),14);
   result.renderedRows=await table.locator('tbody tr').count();
   assert(result.renderedRows>=result.fixtureIndexCount,'Rendered table has fewer rows than verified public index');
   result.browserRenderingVerified=true;
