@@ -155,6 +155,8 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  const sc=cells(supplement);
  assert.equal(sc.length,14);assert(sc[3].includes('ยังไม่พบยอดยืนยัน')&&sc[3].includes('ยังไม่ยืนยันพื้นสนาม'));assert(sc[4].includes('Player &lt;A&gt;'));assert(sc[6].includes('Player B'));
  context.mensTournamentPrizes={};
+ // The daily renderer uses the shared prize formatter, not loaded by this isolated VM fixture.
+ context.compactPrize=(amount,currency)=>currency==='USD'?'$'+(amount/1000000)+'M':String(amount);
  const regular={id:'te-123',date:'2026-12-08',time:'10:00',sourceDate:'2026-12-08',event:{title:'Test Open',gender:'men',level:'ATP 250',surface:'HARD',venue:'I',prize:2000000,currency:'USD',prizeSource:'https://example.test/prize',surfaceSource:'https://example.test/court',url:'https://example.test/open'},discipline:'singles',status:'scheduled',round:'1R',a:{id:1,name:'Alpha Player',gender:'men',url:'https://example.test/alpha'},b:{id:2,name:'Bravo Player',gender:'men',url:'https://example.test/bravo'},ranks:[31,47],ages:[24,25],prices:[1.8,null],score:'',winner:null};
  const html=api.table([regular]),rc=cells(html);
  assert.deepEqual(head(html),headers);assert.equal(rc.length,14);
