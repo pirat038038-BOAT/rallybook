@@ -6,6 +6,7 @@ on:
       - 'dist/index.html'
       - 'dist/sports-home.html'
       - 'dist/sports-home-dashboard.js'
+      - 'dist/sports-dashboard-quality.js'
       - 'dist/daily-overview.html'
       - 'dist/sport-center.html'
       - 'dist/sports-navigation.*'
@@ -17,6 +18,7 @@ on:
       - 'dist/index.html'
       - 'dist/sports-home.html'
       - 'dist/sports-home-dashboard.js'
+      - 'dist/sports-dashboard-quality.js'
       - 'dist/daily-overview.html'
       - 'dist/sport-center.html'
       - 'dist/sports-navigation.*'
@@ -34,8 +36,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: node --check dist/sports-dashboard-quality.js
       - run: node --check dist/sports-home-dashboard.js
       - run: node --check dist/sports-navigation.js
       - run: node --check dist/sport-center-dashboard.js
       - run: node scripts/check-sports-navigation.cjs
       - run: node scripts/check-sports-dashboard.cjs
+      - run: node scripts/check-sports-quality.cjs
