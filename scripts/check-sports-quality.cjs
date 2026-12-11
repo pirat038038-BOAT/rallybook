@@ -28,3 +28,12 @@ assert.equal(q.combine([results,tResult]).resultMetrics.confirmed,4);
 assert.equal(q.combine([results,tResult]).resultMetrics.completed,7);
 assert.equal(q.combine([]).resultMetrics.coverage,null);
 console.log('PASS: explicit completed results, conflicts, unknown winners, weighted coverage and empty scope');
+
+const priceSample=q.summarize({matches:[{prices:[1.1,1.15],priceInfo:{}},{prices:[1.16,3.01],priceInfo:{}},{prices:[1.3,2]},{prices:[1,2],priceInfo:{}},{prices:[null,null]}]},'football');
+const priceExtra=q.summarize({matches:[{prices:[2,2]}]},'snooker'),priceTotal=q.combine([priceSample,priceExtra]).priceRanges;
+assert.equal(priceTotal.a.valid,2);assert.equal(priceTotal.b.valid,3);
+assert.equal(priceTotal.a.unverified,1);assert.equal(priceTotal.a.missing,2);assert.equal(priceTotal.a.unsupported,1);
+for(const side of [priceTotal.a,priceTotal.b]){assert.equal(side.bands.reduce((n,x)=>n+x,0),side.valid);assert.equal(side.valid+side.missing+side.unverified+side.unsupported,6)}
+assert.equal(q.priceBand(1.15),1);assert.equal(q.priceBand(1.15001),2);assert.equal(q.priceBand(1),-1);assert.equal(q.priceBand(Infinity),-1);
+assert.equal(q.rangeRows(priceTotal)[0].aPct,50);assert.equal(q.rangeRows(q.combine([]).priceRanges)[0].aPct,null);
+console.log('PASS: price band boundaries, A/B denominators, missing/unverified/unsupported audit and reconciliation');
