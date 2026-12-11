@@ -1,6 +1,20 @@
 name: Rallybook independent website deploy
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'dist/*.html'
+      - 'dist/*.js'
+      - 'dist/*.css'
+      - 'worker/independent.mjs'
+      - 'wrangler.independent.json'
+      - 'scripts/prepare-independent.py'
+      - 'scripts/verify-independent.py'
+      - 'scripts/check-*.cjs'
+      - 'scripts/check-independent.*'
+      - '.github/actions/deploy-independent/**'
+      - '.github/workflows/deploy-independent.yml'
 permissions:
   contents: read
 concurrency:
@@ -8,7 +22,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -29,6 +43,9 @@ jobs:
           node scripts/check-daily-tournaments.cjs
           node scripts/check-odds-trends.cjs
           node scripts/check-runtime-data.cjs
+          node scripts/check-sports-navigation.cjs
+          node scripts/check-sports-dashboard.cjs
+          node scripts/check-sports-quality.cjs
           node scripts/check-independent.mjs
           node scripts/check-research-online.cjs
           python scripts/check-independent.py
