@@ -1,30 +1,16 @@
-# rallybook
-Tennis Statistics Website
+# Rallybook Score Simulation — Standalone Offline V1.0 RC
+Isolated source snapshot from PR #557, commit 09732748de05077258796c281f29b1d2a662a331. Original 22 sections retained; local match archive replaces shared sports archive access. No finance/betting studio/sports module or remote API required. Source-only branch staging; not a private repository yet. Do not merge this tree into main.
 
-เว็บไซต์: https://rallybook-wta-th.primebead25.chatgpt.site
+## Windows
+1. Download this branch ZIP or copy the standalone repository after migration. Extract to a normal folder.
+2. Install Python 3.10+ once (while online); use current Edge or Chrome.
+3. Double-click START_OFFLINE.bat; browser opens http://127.0.0.1:8768/score-simulation.html. Keep terminal open; Ctrl+C stops server.
+4. Internet is not required after installation. No pip dependencies. Use same browser profile and exact origin/port each time.
+5. Use Library Save, Formula Template Save, Score Real History Save, and Private Backup to save files to computer; local match archive separately exports JSON. Current unsaved edits can be lost on reload. Do not use incognito or clear site data without backups.
+6. Local storage and IndexedDB are not encrypted. Encrypted backup covers original five collections, not local match archive. Export local archive separately; JSON not encrypted. Do not commit personal data.
 
-Repository นี้เก็บโค้ดและข้อมูลของ Rallybook จาก Sites ณ วันที่ 9 พฤศจิกายน 2026
-อ้างอิง source commit: `a27b47bea00ec1305897742f99086f2746fab56f`
+## Match archive
+Manual entry or import a JSON array. Example `[{"sport":"football","date":"2026-12-02","id":"example-1","a":"Example A","b":"Example B","competition":"Example","status":"completed","score":"1:0","provider":"Manual record"}]`. Max 5000, 5 MiB input. Import replaces archive after confirmation. IDs unique within sport/date. No live feed or actual-result verification. Tennis archive is mapped to legacy internal format; source is local, not TennisExplorer. Original scope and settlement limitations remain.
 
-## โครงสร้าง
-
-- `dist/` — เว็บไซต์ HTML, CSS, JavaScript และข้อมูล พร้อมให้บริการแบบ static
-- `scripts/` — สคริปต์อัปเดตและตรวจสอบข้อมูลเทนนิส
-- `.openai/hosting.json` — การตั้งค่าเว็บไซต์เดิมบน Sites
-
-## เปิดเว็บในเครื่อง
-
-ใช้ Python 3 จากโฟลเดอร์ repository:
-
-```sh
-python3 -m http.server 8000 --directory dist
-```
-
-จากนั้นเปิด http://localhost:8000
-
-## การอัปเดต
-
-สามารถแก้ไขและเก็บเวอร์ชันโค้ดผ่าน GitHub ได้ เว็บจริงยังเผยแพร่ผ่าน Sites
-การ push เข้า repository นี้ยังไม่ทำให้เว็บจริงอัปเดตอัตโนมัติ
-เมื่อต้องการเผยแพร่ ให้ใช้ขั้นตอนเผยแพร่ Sites กับ project เดิมใน `.openai/hosting.json`
-และซิงก์การแก้ไขระหว่าง GitHub กับ source repository ของ Sites ก่อนเผยแพร่
+## Tests
+`node tests/score-simulation.cjs` (Node 22). Browser test requires Playwright + Chromium, install separately while online. Tests are not required for offline use. This extraction has not yet been verified on the user's Windows PC; database remains browser-based; SQLite/automatic saving not implemented. No prediction or financial guarantee.

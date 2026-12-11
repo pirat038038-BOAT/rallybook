@@ -1,0 +1,21 @@
+name: Standalone Score Simulation regression
+on:
+  push:
+    branches: [standalone-score-simulation-offline, main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check dist/score-simulation.js && node --check dist/local-fixtures.js && node tests/score-simulation.cjs
+      - run: python3 -m py_compile serve.py
+      - run: npm install --prefix "$RUNNER_TEMP/score-browser" --no-audit --no-fund --no-package-lock playwright@1.58.2
+      - run: node "$RUNNER_TEMP/score-browser/node_modules/playwright/cli.js" install --with-deps chromium
+      - run: NODE_PATH="$RUNNER_TEMP/score-browser/node_modules" node tests/score-simulation-browser.cjs

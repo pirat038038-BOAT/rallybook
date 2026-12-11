@@ -368,7 +368,7 @@ function normalizeFixtures(doc,sport,date){
   if(sport==="tennis"){
    if(!Array.isArray(item)||item.length<8){rejected++;continue;}
    const [id,time,eventKey,a,b,status,winner,score,,,discipline,,,,,,verification]=item;
-   raw={id,time,a:doc.players?.[a]?.name,b:doc.players?.[b]?.name,competition:doc.events?.[eventKey]?.title,status,score,discipline,checkedAt:verification?.checkedAt??doc.updatedAt??null,provider:"TennisExplorer daily archive"};
+   raw={id,time,a:doc.players?.[a]?.name,b:doc.players?.[b]?.name,competition:doc.events?.[eventKey]?.title,status,score,discipline,checkedAt:verification?.checkedAt??doc.updatedAt??null,provider:doc.provider??"TennisExplorer daily archive"};
   }else{
    if(!item||typeof item!=="object"||Array.isArray(item)||item.date!==date){rejected++;continue;}
    raw={...item,checkedAt:item.checkedAt??doc.checkedAt??doc.updatedAt??null};
@@ -401,11 +401,11 @@ function renderFixtureRows(){
 }
 async function loadFixtures(){
  const token=++fixtureEpoch,sport=$("fixtureSport").value,date=$("fixtureDate").value;
- fixtureRows=[];renderFixtureRows();fixtureNotice("กำลังอ่านคลังรายวันของ Rallybook…");
+ fixtureRows=[];renderFixtureRows();fixtureNotice("กำลังอ่านคลังภายในเครื่อง…");
  try{
- const path=fixturePath(sport,date),index=await window.RallybookHubCore.get(fixtureIndexPath(sport));if(token!==fixtureEpoch)return;
+ const path=fixturePath(sport,date),index=await window.ScoreLocalFixtures.get(fixtureIndexPath(sport));if(token!==fixtureEpoch)return;
  const info=fixtureDayInfo(index,sport,date);if(!info){fixtureNotice("ไม่พบวันที่นี้ในดัชนี ไม่ได้หมายความว่าไม่มีการแข่งขัน");return;}
- const doc=await window.RallybookHubCore.get(path);if(token!==fixtureEpoch)return;
+ const doc=await window.ScoreLocalFixtures.get(path);if(token!==fixtureEpoch)return;
  const result=normalizeFixtures(doc,sport,date);fixtureRows=result.rows;renderFixtureRows();
  fixtureNotice("อ่านข้อมูล "+fixtureRows.length+" รายการ · ตัดข้อมูลผิดรูป/ID ซ้ำ "+result.rejected+" · ดัชนี "+(info.checkedAt||index.updatedAt||index.asOf||"ไม่ระบุเวลา")+" · "+(info.connectionStatus||"ไม่ระบุความครบถ้วน")+" · สถานะเป็นข้อมูลในคลัง ไม่ใช่สถานะสด");
  }catch(e){if(token===fixtureEpoch)fixtureNotice("โหลดคลังไม่ได้: "+e.message);}
@@ -418,7 +418,7 @@ function chooseFixture(row){
  if(!window.confirm("แทนข้อมูลคู่แข่งขันเดิมด้วยรายการนี้? คะแนนรายช่วงที่กรอกไว้จะถูกล้าง"))return;
  invalidateActual();clearFixtureBinding();
  $("actualMatchId").value=row.matchId;$("actualDate").value=row.date;$("actualTeamA").value=row.a;$("actualTeamB").value=row.b;
- $("actualEvidence").value="Rallybook archive: "+row.provider+" | "+row.competition+" | "+(row.checkedAt||"ไม่ระบุเวลาตรวจ");
+ $("actualEvidence").value="Local archive: "+row.provider+" | "+row.competition+" | "+(row.checkedAt||"ไม่ระบุเวลาตรวจ");
  for(let i=0;i<actualSource.data.config[3]*2;i++)$("actualScore"+i).value="";
  $("actualConfirm").checked=false;fixtureBinding=cloneData(row);
  $("fixtureBinding").textContent="ผูก ID: "+row.matchId+" · "+row.competition+" · "+row.provider+" (เฉพาะตัวตนแมตช์)";
@@ -1718,9 +1718,9 @@ async function mpLoadFixtures(){
  const token=++mpFixtureEpoch,sport=mpConfig.sport.toLowerCase(),date=$("mpFixtureDate").value;
  mpFixtureRows=[];mpRenderFixtureRows();mpFixtureStatus("กำลังอ่านคลังรายวัน");
  try{
- const path=fixturePath(sport,date),index=await window.RallybookHubCore.get(fixtureIndexPath(sport));if(token!==mpFixtureEpoch)return;
+ const path=fixturePath(sport,date),index=await window.ScoreLocalFixtures.get(fixtureIndexPath(sport));if(token!==mpFixtureEpoch)return;
  const day=fixtureDayInfo(index,sport,date);if(!day){mpFixtureStatus("ไม่พบวันที่ในดัชนี ไม่ได้หมายความว่าไม่มีการแข่งขัน");return;}
- const doc=await window.RallybookHubCore.get(path);if(token!==mpFixtureEpoch)return;
+ const doc=await window.ScoreLocalFixtures.get(path);if(token!==mpFixtureEpoch)return;
  const result=normalizeFixtures(doc,sport,date);mpFixtureRows=result.rows;mpRenderFixtureRows();
  mpFixtureStatus("อ่านคลัง "+result.rows.length+" รายการ · ตัดข้อมูลผิดรูป/ซ้ำ "+result.rejected+" · "+(day.checkedAt||index.updatedAt||index.asOf||"ไม่ระบุเวลา")+" · ไม่ใช่ Live API");
  }catch(e){if(token===mpFixtureEpoch)mpFixtureStatus("โหลดไม่ได้: "+e.message);}

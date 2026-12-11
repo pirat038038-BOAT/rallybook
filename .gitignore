@@ -1,12 +1,6 @@
-
 __pycache__/
-*.py[cod]
-
-.env
-.env.*
-!.env.example
-node_modules/
-.outputs/
-
-/.rallybook-deploy/
-/.wrangler/
+*.sqlite*
+backups/
+*.xlsx
+*.csv
+*.json

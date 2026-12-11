@@ -42,9 +42,12 @@ const server=http.createServer((req,res)=>{
  assert.equal(await page.locator("#actualChart .actual-chart-column").count(),30);
  assert.equal(await page.locator("#actualChart .actual-chart-bar").count(),60);
  await page.locator("#actualSave").click();assert.equal(await page.locator("#actualHistory tbody tr").count(),1);
- // Existing same-origin archived data, not a new provider call.
+ // Standalone local archive: import one synthetic match; no external requests.
+ await page.locator("#localFixtureFile").setInputFiles({name:"matches.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify([{sport:"football",date:"2026-12-02",id:"synthetic-1",a:"Example A",b:"Example B",status:"completed",score:"1:0",competition:"Synthetic test",provider:"Synthetic"}]))});
+ await page.locator("#localFixtureImport").click();
+ await page.waitForFunction(()=>document.getElementById("localFixtureStatus").textContent.includes("Local matches: 1"));
  await page.locator("#fixtureDate").fill("2026-12-02");await page.locator("#fixtureLoad").click();
- await page.waitForFunction(()=>document.querySelectorAll("#fixtureGrid tbody tr").length===225);
+ await page.waitForFunction(()=>document.querySelectorAll("#fixtureGrid tbody tr").length===1);
  // Combine two saved snapshots and verify backup/restore.
  await page.locator("#multiCount").selectOption("2");
  const rows=page.locator("#multiInputs .multi-row");
