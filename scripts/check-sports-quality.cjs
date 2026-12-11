@@ -18,3 +18,13 @@ assert.equal(q.breakdown(groups,{country:'TH'}).length,2);
 assert.equal(q.breakdown(groups,{sport:'basketball',query:'unknown'})[0].matches,1);
 assert.equal(q.breakdown(groups,{sport:'tennis'}).length,0);
 console.log('PASS: country totals, separate league identities, filtering and missing feed exclusion');
+
+const results=q.summarize({matches:[{status:'completed',winner:1},{status:'completed',winner:2},{status:'completed',winner:'draw'},{status:'completed',winner:1,sourceConflicts:['conflict']},{status:'completed',score:[2,1]},{status:'live',winner:1}]},'football');
+assert.equal(results.resultMetrics.coverage,60);
+assert.deepEqual(results.results,{a:1,b:1,draw:1,unknown:1,conflict:1,notCompleted:1});
+const tResult=q.summarize({matches:[['m','10:00','e','a','b','completed',2],['n','12:00','e','a','b','completed','draw']]},'tennis');
+assert.equal(tResult.results.b,1);assert.equal(tResult.results.unknown,1);
+assert.equal(q.combine([results,tResult]).resultMetrics.confirmed,4);
+assert.equal(q.combine([results,tResult]).resultMetrics.completed,7);
+assert.equal(q.combine([]).resultMetrics.coverage,null);
+console.log('PASS: explicit completed results, conflicts, unknown winners, weighted coverage and empty scope');
