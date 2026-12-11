@@ -2746,6 +2746,7 @@ $('rxExport').onclick=()=>{
  const url=URL.createObjectURL(new Blob(['\uFEFF',data],{type:'text/csv;charset=utf-8'})),link=el('a');link.href=url;link.download='rallybook-research-filtered-'+loaded+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
 
+const tennisAuditLabels={OUTPUT_PRESENT:'มีผลลัพธ์แสดง',ACTION_REQUIRED:'มีเงื่อนไขเบื้องต้น · ต้องรัน/ตรวจ',PREREQUISITE_MISSING:'ยังขาดเงื่อนไข',EXTERNAL_REQUIRED:'ต้องใช้หลักฐาน/ไฟล์เพิ่มเติม',NOT_LOADED:'ยังไม่โหลด'};
 drawAutoImport();
 
 
@@ -2824,7 +2825,7 @@ function tennisAuditState(loaded,prereq,output,external=false){
  if(!prereq)return 'PREREQUISITE_MISSING';
  return output?'OUTPUT_PRESENT':'ACTION_REQUIRED';
 }
-const tennisAuditLabels={OUTPUT_PRESENT:'มีผลลัพธ์แสดง',ACTION_REQUIRED:'มีเงื่อนไขเบื้องต้น · ต้องรัน/ตรวจ',PREREQUISITE_MISSING:'ยังขาดเงื่อนไข',EXTERNAL_REQUIRED:'ต้องใช้หลักฐาน/ไฟล์เพิ่มเติม',NOT_LOADED:'ยังไม่โหลด'};
+
 function tennisAuditData(){
  const active=loaded==='tennis'&&rows.length>0,matching=active&&autoImportSnapshot?.sport==='tennis'&&[autoImportSnapshot.sport,autoImportSnapshot.from,autoImportSnapshot.to].join('|')===autoScope();
  const base=active?scopeRows:[],q=tennisAuditFields(base),closed=closedRows(base),cq=tennisAuditFields(closed),a=$('a').value,b=$('b').value,pair=!!a&&!!b&&a!==b,one=!!(a||b);
