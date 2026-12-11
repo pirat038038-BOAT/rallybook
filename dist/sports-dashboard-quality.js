@@ -1,0 +1,23 @@
+(()=>{'use strict';
+const supported=['football','tennis','basketball','volleyball','badminton','beachvolleyball','futsal','baseball','hockey','americanfootball','snooker','tabletennis'];
+const core=new Set(supported.slice(0,5)),validDay=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T00:00:00Z'))&&new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d;
+function snapshotPath(id,date){return !supported.includes(id)||!validDay(date)?null:id==='tennis'?'daily/dates/'+date+'.json.gz':(core.has(id)?'sports-daily':'sports-extra')+'/'+id+'/'+date+'.json.gz'}
+function priceState(id,m){if(!core.has(id))return 'unsupported';const prices=id==='tennis'?m[8]:m.prices;const n=(Array.isArray(prices)?prices.slice(0,2):[]).filter(v=>typeof v==='number'&&Number.isFinite(v)&&v>1).length;if(id!=='tennis'&&n&&(!m.priceInfo||typeof m.priceInfo!=='object'||Array.isArray(m.priceInfo)))return 'unverified';return n===2?'both':n===1?'partial':'none'}
+function summarize(doc,id){
+ if(!supported.includes(id)||!Array.isArray(doc?.matches))throw Error('รูปแบบ snapshot ไม่ถูกต้อง');
+ const tennis=id==='tennis',states={scheduled:0,live:0,completed:0,other:0},prices={both:0,partial:0,none:0,unverified:0,unsupported:0},gender={men:0,women:0,mixed:0,unknown:0},countries=new Map(),events=new Map();
+ const clean=v=>typeof v==='string'&&v.trim()?v.trim():'ไม่ระบุ';
+ const bump=(map,key)=>map.set(key,(map.get(key)||0)+1);
+ for(const m of doc.matches){if(tennis?(!Array.isArray(m)||m.length<6):(!m||typeof m!=='object'||Array.isArray(m)))throw Error('แถวการแข่งขันไม่ถูกต้อง');
+ const event=tennis?doc.events?.[m[2]]||{}:m,st=tennis?m[5]:m.status,g=tennis?(m[15]||event.gender):m.gender;
+ states[['scheduled','live','completed'].includes(st)?st:'other']++;prices[priceState(id,m)]++;gender[['men','women','mixed'].includes(g)?g:'unknown']++;
+ const country=clean(tennis?(event.country||event.hostName):m.country),title=clean(tennis?event.title:m.competition);bump(countries,country);bump(events,JSON.stringify([country,title]));
+ }
+ const sort=map=>[...map].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+ const eligible=prices.both+prices.partial+prices.none+prices.unverified;
+ return {rows:doc.matches.length,states,prices,gender,eligible,coverage:eligible?100*prices.both/eligible:null,countries:sort(countries),events:sort(events).map(([key,n])=>[JSON.parse(key).join(' · '),n])};
+}
+function combine(items){const out={rows:0,eligible:0,prices:{both:0,partial:0,none:0,unverified:0,unsupported:0},states:{scheduled:0,live:0,completed:0,other:0},gender:{men:0,women:0,mixed:0,unknown:0}};for(const m of items){out.rows+=m.rows;out.eligible+=m.eligible;for(const k of ['prices','states','gender'])for(const key of Object.keys(out[k]))out[k][key]+=m[k][key]}return {...out,coverage:out.eligible?100*out.prices.both/out.eligible:null}}
+async function readSnapshot(id,date){const path=snapshotPath(id,date);if(!path)throw Error('ไม่รองรับกีฬา / วันที่');const r=await fetch(path,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const bytes=await r.arrayBuffer(),head=new Uint8Array(bytes,0,Math.min(2,bytes.byteLength));const doc=head[0]===31&&head[1]===139?await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json():JSON.parse(new TextDecoder().decode(bytes));if(doc.date&&doc.date!==date)throw Error('วันที่ไม่ตรง');if(doc.sport&&doc.sport!==id)throw Error('กีฬาไม่ตรง');return summarize(doc,id)}
+const api={supported,snapshotPath,summarize,combine,readSnapshot};if(typeof module!=='undefined'&&module.exports)module.exports=api;else window.RallybookDashboardQuality=api;
+})();
