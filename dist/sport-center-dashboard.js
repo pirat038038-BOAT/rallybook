@@ -43,7 +43,21 @@ function detailSummary(doc,id){
  return {...out,participantKeys:participants.size,eventKeys:events.size};
 }
 function detailPath(id,day){if(!validDay(day)||!pathFor(id))return null;return id==='tennis'?'daily/dates/'+day+'.json.gz':(core.has(id)?'sports-daily':'sports-extra')+'/'+id+'/'+day+'.json.gz'}
-if(typeof module!=='undefined'&&module.exports){module.exports={summarize,pathFor,aggregate,detailSummary,detailPath};return}
+// Session-local bounded cache; only validated summaries are retained, never raw match arrays.
+function makeSummaryCache(limit=8,ttl=120000,clock=Date.now){
+ const items=new Map(),pending=new Map();
+ return {get(key,loader,force=false){
+  const now=clock(),item=items.get(key);
+  if(pending.has(key))return pending.get(key);
+  if(!force&&item&&now>=item.at&&now-item.at<ttl){items.delete(key);items.set(key,item);return Promise.resolve({value:item.value,cached:true,at:item.at})}
+  const request=Promise.resolve().then(loader).then(value=>{
+   const at=clock();items.delete(key);items.set(key,{value,at});while(items.size>limit)items.delete(items.keys().next().value);
+   return {value,cached:false,at};
+  }).finally(()=>{if(pending.get(key)===request)pending.delete(key)});
+  pending.set(key,request);return request;
+ }};
+}
+if(typeof module!=='undefined'&&module.exports){module.exports={summarize,pathFor,aggregate,detailSummary,detailPath,makeSummaryCache};return}
 const id=new URLSearchParams(location.search).get('sport'),section=document.getElementById(id||'');if(!section?.classList.contains('center'))return;
 const path=pathFor(id),today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const panel=document.createElement('section');panel.className='sc-dashboard';panel.setAttribute('aria-label','Dashboard ภาพรวมกีฬา');panel.innerHTML='<h2>Dashboard · ภาพรวมข้อมูล</h2><p role="status"></p><div class="sc-metrics"></div><p class="sc-note">ยอดตามดัชนีหลักที่บันทึกไว้ ไม่รวมข้อมูลเสริม MoviOdds และไม่ใช่จำนวนทั่วโลก · — คือไม่ทราบ</p>';
@@ -67,24 +81,26 @@ function chart(root){
   if(!rows.length){notice.textContent='กรุณาเลือกช่วงวันที่ถูกต้อง';return}
   if(rows.length>366){notice.textContent='ช่วงกราฟยาวเกินไป กรุณาเลือกช่วงรายสัปดาห์ เดือน หรือปี';return}
   const max=Math.max(1,...rows.map(g=>g.value??0));notice.textContent='แสดง '+rows.length+' ช่วง · วันที่มีข้อมูล '+rows.reduce((n,g)=>n+g.known,0)+' / '+rows.reduce((n,g)=>n+g.days,0);
-  for(const g of rows){const row=document.createElement('div');row.className='sc-bar-row';const a=document.createElement('a');a.href=g.first===g.last?daily(g.first):'daily-overview.html?sports='+id+'&date='+g.first;a.textContent=g.key;const track=document.createElement('div');track.className='sc-bar-track';const bar=document.createElement('span');bar.className='sc-bar-fill';bar.style.width=(100*(g.value??0)/max)+'%';track.append(bar);const val=document.createElement('strong');val.textContent=fmt(g.value)+(g.known<g.days?' *':'');val.title=g.known+' / '+g.days+' วันที่มีข้อมูล';row.append(a,track,val);bars.append(row)}
+  const fragment=document.createDocumentFragment();for(const g of rows){const row=document.createElement('div');row.className='sc-bar-row';const a=document.createElement('a');a.href=g.first===g.last?daily(g.first):'daily-overview.html?sports='+id+'&date='+g.first;a.textContent=g.key;const track=document.createElement('div');track.className='sc-bar-track';const bar=document.createElement('span');bar.className='sc-bar-fill';bar.style.width=(100*(g.value??0)/max)+'%';track.append(bar);const val=document.createElement('strong');val.textContent=fmt(g.value)+(g.known<g.days?' *':'');val.title=g.known+' / '+g.days+' วันที่มีข้อมูล';row.append(a,track,val);fragment.append(row)}bars.append(fragment);
   }catch(e){notice.textContent=e.message}
  }
  q('[data-apply]').onclick=render;render();
 }
+const detailCache=makeSummaryCache();
 function detailPanel(root){
  const box=document.createElement('section');box.className='sc-chart';
- box.innerHTML='<h2>ตรวจฐานข้อมูลการแข่งขันรายวัน</h2><div class="sc-chart-controls"><label>วันที่ <input type="date" data-detail-day></label><button type="button" data-detail-load>โหลดรายละเอียด</button></div><p role="status">เลือกวันที่แล้วกดโหลด เพื่อตรวจจำนวนจริงจากไฟล์รายละเอียด</p><div class="sc-metrics"></div><p class="sc-note">นับแถว snapshot หลัก รวมแถวซ้ำถ้ามี · จำนวนฝ่ายแข่งขันคือรหัสหรือชื่อที่ไม่ซ้ำในวันเดียว ไม่ใช่จำนวนผู้เล่นรายบุคคลหรือทะเบียนทีมทั้งหมด · ไม่รวม MoviOdds</p><a data-detail-link>เปิดตารางการแข่งขัน</a>';
+ box.innerHTML='<h2>ตรวจฐานข้อมูลการแข่งขันรายวัน</h2><div class="sc-chart-controls"><label>วันที่ <input type="date" data-detail-day></label><button type="button" data-detail-load>โหลดรายละเอียด</button><button type="button" data-detail-force>โหลดใหม่จากแหล่งข้อมูล</button></div><p role="status">เลือกวันที่แล้วกดโหลด เพื่อตรวจจำนวนจริงจากไฟล์รายละเอียด</p><div class="sc-metrics"></div><p class="sc-note">นับแถว snapshot หลัก รวมแถวซ้ำถ้ามี · จำนวนฝ่ายแข่งขันคือรหัสหรือชื่อที่ไม่ซ้ำในวันเดียว ไม่ใช่จำนวนผู้เล่นรายบุคคลหรือทะเบียนทีมทั้งหมด · ไม่รวม MoviOdds</p><a data-detail-link>เปิดตารางการแข่งขัน</a>';
  panel.append(box);const q=sel=>box.querySelector(sel),date=q('[data-detail-day]'),button=q('[data-detail-load]'),status=q('[role=status]'),grid=q('.sc-metrics'),link=q('[data-detail-link]');date.value=today;link.href=daily(today);
- let epoch=0;
- date.onchange=()=>{epoch++;button.disabled=false;grid.replaceChildren();status.textContent='กดโหลดรายละเอียดของวันที่เลือก';if(validDay(date.value)){link.href=daily(date.value);link.hidden=false}else link.hidden=true};
- button.onclick=async()=>{const day=date.value,path=detailPath(id,day);if(!path){status.textContent='วันที่ไม่ถูกต้อง';return}const n=++epoch;button.disabled=true;grid.replaceChildren();status.textContent='กำลังโหลดรายละเอียด…';
- try{const response=await fetch(path,{cache:'no-store'});if(!response.ok)throw Error('HTTP '+response.status);const bytes=await response.arrayBuffer(),head=new Uint8Array(bytes,0,Math.min(2,bytes.byteLength));const doc=head[0]===31&&head[1]===139?await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json():JSON.parse(new TextDecoder().decode(bytes));
- if(n!==epoch)return;if(doc.date&&doc.date!==day)throw Error('วันที่ snapshot ไม่ตรง');if(doc.sport&&doc.sport!==id)throw Error('ชนิดกีฬาไม่ตรง');
- const m=detailSummary(doc,id),indexed=count((id==='tennis'?root:root?.sports?.[id])?.dates?.[day]?.matches);
+ let epoch=0;const force=q('[data-detail-force]');
+ date.onchange=()=>{epoch++;button.disabled=force.disabled=false;grid.replaceChildren();status.textContent='กดโหลดรายละเอียดของวันที่เลือก';if(validDay(date.value)){link.href=daily(date.value);link.hidden=false}else link.hidden=true};
+ async function readDetail(forceRefresh=false){const day=date.value,path=detailPath(id,day);if(!path){status.textContent='วันที่ไม่ถูกต้อง';return}const n=++epoch;button.disabled=force.disabled=true;grid.replaceChildren();status.textContent='กำลังโหลดรายละเอียด…';
+ try{const entry=await detailCache.get(path,async()=>{const response=await fetch(path,{cache:'no-store'});if(!response.ok)throw Error('HTTP '+response.status);const bytes=await response.arrayBuffer(),head=new Uint8Array(bytes,0,Math.min(2,bytes.byteLength));const doc=head[0]===31&&head[1]===139?await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json():JSON.parse(new TextDecoder().decode(bytes));
+ if(doc.date&&doc.date!==day)throw Error('วันที่ snapshot ไม่ตรง');if(doc.sport&&doc.sport!==id)throw Error('ชนิดกีฬาไม่ตรง');
+ return detailSummary(doc,id)},forceRefresh);if(n!==epoch)return;const m=entry.value,indexed=count((id==='tennis'?root:root?.sports?.[id])?.dates?.[day]?.matches);
  for(const [label,value] of [['แถวการแข่งขัน',m.rows],['รอแข่งขัน',m.scheduled],['กำลังแข่ง ณ snapshot',m.live],['จบการแข่งขัน',m.completed],['สถานะอื่น',m.other],['ฝ่ายแข่งขันไม่ซ้ำ',m.participantKeys],['รหัส/ชื่อรายการไม่ซ้ำ',m.eventKeys],['ID ซ้ำ',m.duplicateIds],['ไม่มี ID',m.missingIds],['ขาดฝ่ายแข่งขัน',m.missingSides],['ขาดรายการ',m.missingEvents],['ผลต่างจากดัชนี',indexed===null?null:m.rows-indexed]]){const card=document.createElement('div'),small=document.createElement('small'),strong=document.createElement('strong');small.textContent=label;strong.textContent=fmt(value);card.append(small,strong);grid.append(card)}
- status.textContent='โหลด snapshot '+day+' สำเร็จ · '+(indexed===null?'ไม่มีจำนวนดัชนีสำหรับเปรียบเทียบ':indexed===m.rows?'จำนวนตรงกับดัชนี':'จำนวนไม่ตรงกับดัชนี');
- }catch(e){if(n===epoch)status.textContent='ยังตรวจรายละเอียดไม่ได้ · '+e.message}finally{if(n===epoch)button.disabled=false}};
+ status.textContent='โหลด snapshot '+day+' สำเร็จ · '+(entry.cached?'ใช้ผลตรวจในหน้านี้เมื่อ '+new Date(entry.at).toLocaleTimeString('th-TH',{timeZone:'Asia/Bangkok'})+' · ':'')+(indexed===null?'ไม่มีจำนวนดัชนีสำหรับเปรียบเทียบ':indexed===m.rows?'จำนวนตรงกับดัชนี':'จำนวนไม่ตรงกับดัชนี');
+ }catch(e){if(n===epoch)status.textContent='ยังตรวจรายละเอียดไม่ได้ · '+e.message}finally{if(n===epoch)button.disabled=force.disabled=false}}
+ button.onclick=()=>readDetail(false);force.onclick=()=>readDetail(true);
 }
 async function load(){status.textContent='กำลังโหลดดัชนี…';metrics.replaceChildren();try{const response=await fetch(path,{cache:'no-store'});if(!response.ok)throw Error('HTTP '+response.status);const root=await response.json(),m=summarize(root,id,today);
 card('แมตช์วันนี้',fmt(m.matches),daily(today));card('รายการวันนี้',fmt(m.tournaments),overview);card('แมตช์ย้อนหลังในดัชนี',fmt(m.previous.matches),overview);card('แมตช์ล่วงหน้าในดัชนี',fmt(m.future.matches),overview);card('วันที่ย้อนหลังที่มีจำนวน',fmt(m.previous.days));card('วันที่ล่วงหน้าที่มีจำนวน',fmt(m.future.days));
