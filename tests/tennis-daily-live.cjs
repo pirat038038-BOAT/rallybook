@@ -32,6 +32,9 @@ async function run(){
   assert.equal(head.length,14);assert.equal(head[3],'เงินรางวัลรวม / พื้นสนามแข่งขัน');assert.equal(head[5],'อันดับ A');assert.equal(head[7],'อันดับ B');
   assert.equal(await table.locator('tbody tr').first().locator('td').count(),14);
   result.renderedRows=await table.locator('tbody tr').count();
+  const mergedRows=await table.locator('tbody tr').evaluateAll(rows=>rows.filter(row=>row.cells.length===14&&row.cells[3].querySelector('.daily-prize-value')?.textContent.trim()&&row.cells[3].querySelector('.daily-court-value')?.textContent.trim()).length);
+  result.prizeCourtRows=mergedRows;
+  assert.equal(mergedRows,result.renderedRows,'Missing combined prize/court data or shifted columns');
   assert(result.renderedRows>=result.fixtureIndexCount,'Rendered table has fewer rows than verified public index');
   result.browserRenderingVerified=true;
   // Verify career-high separately so fixture rendering success is reported even if enrichment fails.

@@ -116,3 +116,20 @@ context.getComputedStyle=()=>({display:'table'});
 context.location={href:'https://example.test/?section=daily'};
 const selectedSheet=E.collect('#daily-results')[0];
 assert.equal(selectedSheet.rows.find(r=>r[0]==='ทัวร์นาเมนต์ที่เลือก')[1],'ITF W35\nWTA 125');
+
+{
+ const header='เงินรางวัลรวม / พื้นสนามแข่งขัน';
+ const prize='$2M\nในร่ม · ยังไม่ยืนยันพื้นสนาม';
+ const refs=[{href:'https://example.test/prize'},{href:'https://example.test/court'}];
+ const t=table('daily-table',[header,'ผู้เล่น / ทีม A','ราคา A'],[[cell(prize,{},refs),cell('Alpha'),cell('1.85')],[cell('ยังไม่พบยอดยืนยัน\nยังไม่ยืนยันพื้นสนาม'),cell('Beta'),cell('2.00')]]);
+ const sheet=E.fromTable(t,0),r=sheet.rows;
+ assert.deepEqual(list(r[0]),[header,'ผู้เล่น / ทีม A','ราคา A',header+' · ลิงก์อ้างอิง']);
+ assert.equal(r[1][0].value,prize);assert.equal(r[1][1].value,'Alpha');assert.equal(r[1][2].value,1.85);
+ assert.equal(r[1][3],refs.map(v=>v.href).join('\n'));
+ assert.equal(r[2][0].value,'ยังไม่พบยอดยืนยัน\nยังไม่ยืนยันพื้นสนาม');
+ const csv=E.dailyCSV([t]);
+ assert(csv.includes('"'+header+'","ผู้เล่น / ทีม A","ราคา A"'));
+ assert(csv.includes('"'+prize+'","Alpha","1.85"'));
+ assert(!r[0].includes('เงินรางวัลรวม')&&!r[0].includes('พื้นสนามแข่งขัน'));
+ console.log('PASS: Tennis combined prize/court single-column Excel/CSV data, unknown values, both source links, player and price alignment');
+}

@@ -303,7 +303,7 @@ function compactTennisEvidence(r,source,now=Date.now()){
  const provider=r.supplemental?'MoviOdds':'TennisExplorer';
  return '<details class="source-evidence-compact"><summary style="cursor:pointer;line-height:1.45"><b>ยืนยันข้อมูล (1)</b><br><small style="margin:0;white-space:nowrap">ล่าสุด '+esc(time)+'</small>'+(old?'<small style="margin:0;color:#9b531d">เก่า &gt;1 ชม.</small>':'')+'</summary><div style="margin-top:6px"><small>'+( /^https?:\/\//i.test(source||'')?'<a href="'+esc(source)+'" target="_blank" rel="noopener">'+provider+' · ต้นทาง</a>':provider)+'</small><small>ยืนยันข้อมูลแมตช์: '+dateText(stamp)+'</small>'+(old?'<small style="color:#9b531d">ข้อมูลเดิม · เกิน 1 ชม. · ยังไม่ยืนยันรอบใหม่</small>':'')+(!valid&&r.updatedAt?'<small>เวลาชุดข้อมูล (ไม่ใช่เวลายืนยันแมตช์): '+dateText(r.updatedAt)+'</small>':'')+(r.priceInfo?.checkedAt?'<small>ยืนยันราคา: '+dateText(r.priceInfo.checkedAt)+'</small>':'')+'</div></details>';
 }
-function prizeCourtHTML(prize,court){return '<div class="daily-prize-court"><div>'+prize+'</div><div style="margin-top:6px">'+court+'</div></div>'}
+function prizeCourtHTML(prize,court){return '<div class="daily-prize-court"><div class="daily-prize-value">'+prize+'</div><div class="daily-court-value">'+court+'</div></div>'}
 function supplementalTennisCells(r){
  const e=r.event,url='odds-history.html?'+new URLSearchParams({sport:'tennis',date:r.date,id:r.id}),unknown='ยังไม่ยืนยัน';
  const cell=x=>'<td>'+x+'</td>';

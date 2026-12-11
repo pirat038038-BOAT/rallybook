@@ -75,3 +75,12 @@ td.odds{text-align:center;vertical-align:middle}
 .daily-excel-table th:nth-child(5),.daily-excel-table td:nth-child(5),.daily-excel-table th:nth-child(8),.daily-excel-table td:nth-child(8){position:static;width:auto;max-width:none;min-width:100px;box-shadow:none}.daily-excel-table th:nth-child(14),.daily-excel-table td:nth-child(14),.daily-excel-table th:nth-child(15),.daily-excel-table td:nth-child(15){position:sticky;min-width:180px;width:180px;max-width:180px;background:#fff;z-index:3;box-shadow:2px 0 3px #0001}.daily-excel-table th:nth-child(14),.daily-excel-table td:nth-child(14){left:0}.daily-excel-table th:nth-child(15),.daily-excel-table td:nth-child(15){left:180px}.daily-excel-table thead th:nth-child(14),.daily-excel-table thead th:nth-child(15){z-index:5}.daily-excel-table th:nth-child(n+31),.daily-excel-table td:nth-child(n+31){min-width:190px}@media(max-width:650px){.daily-excel-table th:nth-child(14),.daily-excel-table td:nth-child(14),.daily-excel-table th:nth-child(15),.daily-excel-table td:nth-child(15){min-width:125px;width:125px;max-width:125px}.daily-excel-table th:nth-child(15),.daily-excel-table td:nth-child(15){left:125px}}
 
 .daily-compact-table td:nth-child(8){min-width:100px}.daily-prize-court{white-space:normal;overflow-wrap:anywhere}.daily-prize-court small{letter-spacing:normal}
+
+/* Tennis Daily only: compact combined prize / court column; keep both values readable. */
+.daily-compact-table thead th:nth-child(4),.daily-compact-table tbody td:nth-child(4){width:175px;min-width:150px;max-width:195px;white-space:normal;overflow-wrap:anywhere}
+.daily-compact-table .daily-prize-court{line-height:1.4}
+.daily-compact-table .daily-prize-value{font-weight:700;font-size:1rem;color:#193e6b}
+.daily-compact-table .daily-prize-value small{font-weight:400;font-size:.75rem}
+.daily-compact-table .daily-court-value{margin-top:7px;padding-top:6px;border-top:1px solid #dce2eb;font-size:.875rem}
+.daily-compact-table .daily-prize-court a{text-underline-offset:2px}
+@media(max-width:650px){.daily-compact-table thead th:nth-child(4),.daily-compact-table tbody td:nth-child(4){width:150px;min-width:135px;max-width:170px}}
