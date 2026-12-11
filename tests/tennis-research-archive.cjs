@@ -33,7 +33,7 @@ const server=http.createServer((req,res)=>{
   page.on('pageerror',e=>errors.push(e.message));
   page.on('dialog',d=>d.accept());
   await page.goto('http://127.0.0.1:'+server.address().port+'/sports-research.html?sport=tennis#research-module-1',{waitUntil:'domcontentloaded'});
-  const ready=()=>page.waitForFunction(()=>!document.getElementById('load').disabled,{timeout:120000});
+  const ready=()=>page.waitForFunction(()=>!document.getElementById('load').disabled,undefined,{timeout:120000});
   await ready();
   await page.locator('#from').fill(from);await page.locator('#to').fill(to);
   await page.locator('#from').dispatchEvent('change');await page.locator('#to').dispatchEvent('change');
