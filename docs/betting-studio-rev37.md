@@ -148,3 +148,27 @@ Integrated Money Flow now separates original recorded profit/loss from signed re
 This separate local-vault center compares manually supplied end-of-day statement balances (or counted cash) against accepted recorded ledger movements through the selected day. It does not require a simulation-account link. Opening balances are assumed to predate all recorded movements. Undated accepted transactions or rejected POSTED rows affecting the selected account on/before the closing date block comparable closing balance; the accepted subtotal remains visible. Evidence checkpoints retain account ID, currency, date, observed balance, reference and calculated balance at recording, in the existing encrypted workspace audit log. History recomputes the comparable ledger balance and displays historical drift and observed-minus-ledger difference, never treating unknown as zero. The history view is capped at 1,000 checkpoints, within the shared 20,000-event log; not independent permanent retention. No account balance is changed by a checkpoint.
 
 Transaction matching accepts normalized CSV with exactly TX ID,Date,Net movement (signed account-side movement including applicable fees), a selected account and inclusive date range. Matches are exact normalized TX IDs, then date and amount; duplicate statement IDs, statement-only rows, ledger-only rows and discrepancies are flagged. Distinct bank IDs, split/combined statement entries and differing provider reference formats require manual normalization; no fuzzy matching or automatic correction. CSV is temporary in the unlocked browser; export requires confirmation and is plaintext. The review cannot verify bank or bookmaker authenticity and does not execute payments. Finance regression passed 187 assertions in isolated JS, including blocking comparison for a rejected posting and historical drift. UI syntax checked; latest browser/CI and live deployment not yet verified.
+
+
+## Standalone offline Windows installation
+
+The offline installer packages only the ten existing Betting Studio HTML/JS assets into a separate destination. It removes shared system navigation, hard-blocks the shared sports/odds source adapter, serves only the allowlisted assets on 127.0.0.1:8768, and sends a CSP with connect-src 'none'. Other modules, shared login, API sync, external data sources and private data files are not installed. All local input schemas, record editors, manual import/export, report, QA and vault code are carried forward. Existing source-monitor UI is still visible but reads explicitly fail without modifying data. No private user files are committed. Python 3.8+ standard library and a modern Edge/Chrome browser are required; no pip or npm dependencies for normal use.
+
+### ติดตั้ง Windows ครั้งแรก (ขณะต่ออินเทอร์เน็ต)
+
+ติดตั้ง Git for Windows และ Python ก่อน จากนั้นเปิด PowerShell ในโฟลเดอร์ที่ต้องการเก็บซอร์ส:
+
+```powershell
+git clone --filter=blob:none --sparse --single-branch --branch feat/betting-studio-rev37-import https://github.com/pirat038038-BOAT/rallybook.git BettingStudioSource
+cd BettingStudioSource
+git sparse-checkout set --no-cone "/dist/betting-studio*" "/scripts/betting-studio-offline.py"
+py -3 scripts/betting-studio-offline.py --install "$env:USERPROFILE\RallybookBettingStudio"
+```
+
+เมื่อสร้างโฟลเดอร์สำเร็จ ให้เปิด START_BETTING_STUDIO.cmd ใน RallybookBettingStudio โดยไม่ต้องเปิดอินเทอร์เน็ต เครื่องจะเปิด http://127.0.0.1:8768/betting-studio.html เก็บ Console ไว้ระหว่างใช้งาน
+
+สร้างคลังเข้ารหัสด้วยรหัสผ่านเฉพาะ ตรวจสอบ Saved ก่อนปิด และใช้ปุ่มส่งออก encrypted backup (.rbvault) เพื่อบันทึกไฟล์ใน Backups หรือโฟลเดอร์ส่วนตัวของคุณ การบันทึกอัตโนมัติเป็น IndexedDB ของเบราว์เซอร์ ไม่ใช่ไฟล์ backup บนดิสก์โดยตรง ต้องส่งออกเอง คลังเก่าที่ 8767 ไม่ย้ายอัตโนมัติ ให้ส่งออกไฟล์เข้ารหัสจากระบบเก่าและ Restore ที่ 8768 ด้วยรหัสผ่านเดิม อย่าใช้โหมด Incognito และอย่าล้าง site data หากยังไม่ได้สำรองข้อมูล
+
+การอัปเดตซอร์สครั้งต่อไป: ส่งออก encrypted backup ก่อน จากนั้นต่อเน็ต เปิด BettingStudioSource แล้ว git pull --ff-only และรันคำสั่ง install ไปยังโฟลเดอร์ใหม่ เช่น RallybookBettingStudio-v2 ไม่เขียนทับโฟลเดอร์เดิม เปิด launcher ใหม่บนพอร์ต 8768 และ browser profile เดิม เพื่อใช้คลังเดิม ห้ามรันสอง launcher พร้อมกัน
+
+Installer self-test: `python3 scripts/betting-studio-offline.py --self-test`. CI additionally checks standalone browser save, backup export, reload and network blocking. Windows execution, latest CI and full module parity must still be verified. The source remains on the existing Betting Studio draft PR branch; a separate GitHub repository has not been created. This is a local browser application, not a native SQLite desktop app.
