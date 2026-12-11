@@ -23,3 +23,14 @@ for(const [file,html] of [['sports-home.html',home],['sport-center.html',center]
 for(const m of nav.matchAll(/['"]([a-z][a-z0-9-]*\.html(?:[?#][^'"]*)?)['"]/g)){if(m[1].endsWith('=')||m[1]==='sport-center.html')continue;check(m[1],'sports-home.html')}
 for(const id of ids)check('sport-center.html?sport='+id,'sports-home.html');
 console.log('PASS: '+ids.length+' sport centers; '+checked.size+' static navigation references');
+
+const entry=read('index.html').match(/<script id="rb-root-home">([\s\S]*?)<\/script>/);
+assert(entry,'Missing default homepage route guard');
+for(const [pathname,search,hash,expected] of [
+ ['/','','','/sports-home.html'],['/','?section=daily','',null],['/','','#history',null],
+ ['/index.html','','',null],['/index.html','?section=daily','',null],['/sports-home.html','','',null],['/season-2025/','','',null]
+]){
+ let target=null;new Function('location',entry[1])({pathname,search,hash,replace:v=>target=v});
+ assert.equal(target,expected,'Root route '+pathname+search+hash);
+}
+console.log('PASS: 7 homepage routing cases');
