@@ -74,6 +74,26 @@ const server=http.createServer((req,res)=>{
   assert.equal(errors.length,0,errors.join('\n'));
   await page.evaluate(()=>{location.hash='research-module-1'});
   await page.screenshot({path:path.join(evidence,'tennis-module-center.png'),fullPage:true});
+  await page.waitForFunction(()=>document.querySelector('#research-module-1').closest('section').classList.contains('research-view-active-v37'));
+  const expectedStart=n=>new Date(Date.parse(to)-(n-1)*86400000).toISOString().slice(0,10);
+  for(const n of [30,60,90,180,365]){
+   await page.locator('#tennisHistoryRange').selectOption(String(n));
+   assert.equal(await page.locator('#from').inputValue(),expectedStart(n),'Incorrect range '+n);
+  }
+  const yearly=Object.entries(index.dates).filter(([d])=>d>=expectedStart(365)&&d<=to);
+  const yearlyEstimate=yearly.reduce((sum,[,v])=>sum+v.matches,0);
+  assert(yearlyEstimate>0&&yearlyEstimate<=200000,'Yearly source rows exceed configured limit');
+  await page.locator('#load').click();
+  await page.waitForFunction(()=>!document.getElementById('load').disabled,undefined,{timeout:300000});
+  const yearlyStatus=await page.locator('#status').innerText();
+  assert.match(yearlyStatus,/Rallybook Tennis/);assert(!yearlyStatus.startsWith('โหลดไม่ได้'),yearlyStatus);
+  assert.match(yearlyStatus,/\/ 365 วัน/);
+  assert(await page.locator('#autoCoverageTable tbody tr').count()>0,'Yearly coverage report missing');
+  assert(await page.locator('#autoStatsTable tbody tr').count()>0,'Yearly statistical report missing');
+  assert(await page.locator('#tennisModuleReadiness tbody tr').count()===53,'Yearly module inventory missing');
+  checks.push({check:'365-day real archive',from:expectedStart(365),to,indexDays:yearly.length,indexRows:yearlyEstimate,status:yearlyStatus});
+  assert.equal(errors.length,0,errors.join('\n'));
+  await page.screenshot({path:path.join(evidence,'tennis-yearly-history.png'),fullPage:true});
  }catch(e){checks.push({check:'failure',error:e.stack});if(page)await page.screenshot({path:path.join(evidence,'failure.png'),fullPage:true}).catch(()=>{});throw e}
  finally{
   fs.writeFileSync(path.join(evidence,'report.json'),JSON.stringify({basis:'real checkout archive; module navigation is not full functional certification',from,to,checks,errors,requests:[...requests]},null,2));
