@@ -1480,6 +1480,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  except (OSError,ValueError):badminton_calendar={}
  for sport in FEEDS:
   old=state['sports'].get(sport,{});available=dict(old.get('dates',{}));errors=[x for x in reports[sport] if x['status'] in ['failed','partial']]
+  if sport=='badminton':title_level=runpy.run_path(str(ROOT/'scripts/badminton-title-level.py'))
   for day in sorted(badminton_days) if sport=='badminton' else sorted(set(days)|football_extra) if sport=='football' else days:
    path=OUT/sport/(day.isoformat()+'.json.gz');previous=read(path) if path.exists() else {'matches':[]};matches={m['id']:m for m in previous['matches']}
    for row in results[sport]:
@@ -1556,6 +1557,8 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
     except (ValueError,TypeError,KeyError,OverflowError):
      doc['categoryTransition']={'status':'comparison_unavailable','requestsAttempted':0}
     doc['tournamentCalendarCoverage']=BADMINTONAPI['enrich_fixture_calendar'](clean,badminton_calendar,dt.datetime.now(dt.timezone.utc))
+    level_now=dt.datetime.now(dt.timezone.utc)
+    doc['titleLevelRecovery']={'added':sum(title_level['attach'](r,r,level_now) for r in clean),'requestsAttempted':0}
     doc['duplicateReview']=badminton_duplicate_review(clean)
     doc['initialAliasReview']=badminton_initial_review(clean)
     doc['doublesOrderReview']=badminton_doubles_order_review(clean)

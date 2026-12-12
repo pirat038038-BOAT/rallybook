@@ -1,5 +1,7 @@
 """Build badminton tournament calendar and measurable archive quality (no global coverage claim)."""
 import collections,datetime as dt,math,re
+import pathlib,runpy
+TITLE_LEVEL=runpy.run_path(str(pathlib.Path(__file__).with_name('badminton-title-level.py')))
 def valid_price(v):
  return isinstance(v,(int,float)) and not isinstance(v,bool) and math.isfinite(v) and v>1
 def priced(r):
@@ -255,7 +257,7 @@ def column_gaps(rows,generated_at):
  ('tournamentCalendarId',rows,lambda r:calendar_text(r,'id'),['Badminton API calendar']),
  ('hostCountryCode',rows,lambda r:calendar_text(r,'hostCountryCode'),['Badminton API calendar']),
  ('hostCity',rows,lambda r:calendar_text(r,'city'),['Badminton API calendar']),
- ('tournamentLevel',rows,lambda r:calendar_text(r,'level'),['Badminton API calendar']),
+ ('tournamentLevel',rows,lambda r:calendar_text(r,'level') or bool(TITLE_LEVEL['retained_level'](r,now)),['Badminton API calendar','Scores24 native title']),
  ('tournamentSeries',rows,lambda r:calendar_text(r,'series'),['Badminton API calendar']),
  ('venue',rows,lambda r:calendar_text(r,'venue'),['Badminton API calendar']),
  ('prizeMoneyAmount',rows,lambda r:prize(r),['Badminton API calendar']),

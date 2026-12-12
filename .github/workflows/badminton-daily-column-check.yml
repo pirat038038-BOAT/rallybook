@@ -10,6 +10,8 @@ on:
     paths:
       - 'scripts/badminton-daily-column-check.py'
       - 'scripts/badminton-data-quality.py'
+      - 'scripts/badminton-title-level.py'
+      - 'scripts/check-badminton-title-level.py'
       - '.github/workflows/badminton-daily-column-check.yml'
 permissions:
   contents: read
@@ -20,6 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 scripts/badminton-daily-column-check.py --self-test
+      - run: python3 scripts/check-badminton-title-level.py
       - name: Audit stored daily snapshot (no network requests)
         env:
           AUDIT_DATE: ${{ inputs.date }}

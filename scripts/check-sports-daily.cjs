@@ -858,3 +858,18 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  assert(S.volleyballSetGapHtml({...doc,volleyballColumnAudit:{...audit,columns:{periodScores:{missing:0}},setScoreGaps:{count:0,byReason:{},byProvider:{},fixtures:[]}}},day,now).includes('ไม่พบช่องที่ขาด'));
  console.log('PASS volleyball set gap panel exact snapshot binding, escaped labels, stale report rejection and read-only rendering');
 }
+
+{
+ const now=Date.parse('2026-12-12T08:00:00Z');
+ const source='https://scores24.live/en/badminton/m-10-12-2026-first-second';
+ const m={id:'scores24-badminton-123',provider:'Scores24',source,competition:'Slovenia Future Series, MD',
+  aId:'1',bId:'2',start:'2026-12-10T08:00:00Z',checkedAt:'2026-12-10T07:00:00Z'};
+ m.tournamentTitleLevel={level:'Future Series',provider:m.provider,source,competition:m.competition,
+  sourceMatchId:m.id,teamIds:['1','2'],start:m.start,checkedAt:m.checkedAt,basis:'literal_native_scores24_tournament_level'};
+ assert.match(S.badmintonCalendarLine(m,now),/Future Series/);
+ assert.match(S.badmintonCalendarLine(m,now),/Scores24/);
+ assert.equal(S.badmintonCalendarLine({...m,bId:'3'},now),'');
+ assert.equal(S.badmintonCalendarLine({...m,sourceConflicts:true},now),'');
+ assert.equal(S.badmintonCalendarLine({...m,alsoReportedBy:[{mappingConflict:true}]},now),'');
+ console.log('PASS badminton title level uses exact fixture binding and its own source link');
+}

@@ -134,6 +134,8 @@ def build():
     for key in group[1:]:graph.join(group[0],key)
   history_review={}
   if sport=='badminton':
+   title_level=runpy.run_path(str(ROOT/'scripts/badminton-title-level.py'))
+   level_now=dt.datetime.now(TZ)
    retention=runpy.run_path(str(ROOT/'scripts/badminton-history-retention.py'))
    by_id,history_review=retention['select'](rows)
    history_conflict_diagnostics=retention['conflict_diagnostics'](rows)
@@ -219,6 +221,7 @@ def build():
         record['kickoffReviewPreview']=independent_evidence[best['id']]
         independent_attached+=1
      if best.get('fieldEvidence') and not record.get('sourceConflicts'):record['fieldEvidence']=best['fieldEvidence']
+     title_level['attach'](record,best,level_now)
      record['bwfRanks']=ranks['match_ranks'](rank_index,record,dt.datetime.now(TZ).date())
     for r in batch:
      lookup[r['id']]=record['id']
