@@ -21,17 +21,67 @@ const footballCoverageCenter = (() => {
   const dayString = new Intl.DateTimeFormat('sv-SE', {timeZone: 'Asia/Bangkok'});
   const bounds = (from, to, dates) => dates.filter(d => from <= d && d <= to);
 
+  const categories = {
+    gender: ['men', 'women', 'mixed'],
+    age: ['senior','youth','u17','u18','u19','u20','u21','u23','reserve'],
+    event: ['league','cup','friendly','qualification','playoff'],
+    format: ['eleven_a_side','small_sided','futsal','beach','simulated'],
+  };
+  function classify(row) {
+    const result = {gender:'unknown',age:'unknown',event:'unknown',format:'unknown'};
+    if (!row || row.sourceConflicts || row.supplemental) return result;
+    // Competition labels may contain explicit qualifiers. Team names, country,
+    // season and the mere presence of standings do not establish a category.
+    const title = typeof row.competition === 'string' ? row.competition.normalize('NFKC') : '';
+    const found = {gender:[],age:[],event:[],format:[]};
+    const test = (dimension,key,regex) => { if (regex.test(title)) found[dimension].push(key); };
+    test('gender','women',/\b(?:women(?:'s|s)?|ladies|female|girls)\b|\(w\)/i);
+    test('gender','men',/\b(?:men(?:'s|s)?|male|boys)\b|\(m\)/i);
+    test('gender','mixed',/\bmixed(?:[ -]gender)?\b/i);
+    test('age','senior',/\bseniors?\b/i);
+    test('age','youth',/\b(?:youth|juniors?)\b/i);
+    test('age','reserve',/\breserves?\b/i);
+    for (const age of [17,18,19,20,21,23]) {
+      test('age','u'+age,new RegExp('\\b(?:u|under)[ -]?'+age+'\\b','i'));
+    }
+    if (found.age.some(key=>key.startsWith('u') && key !== 'youth')) {
+      found.age = found.age.filter(key=>key !== 'youth');
+    }
+    test('event','friendly',/\bfriendl(?:y|ies)\b/i);
+    test('event','qualification',/\b(?:qualifiers?|qualifying|qualification)\b/i);
+    test('event','playoff',/\bplay[ -]?offs?\b/i);
+    if (!found.event.length) {
+      test('event','cup',/\b(?:cup|beker|pokal|coupe|copa)\b/i);
+      if (!found.event.length) test('event','league',/\b(?:league|liga|bundesliga|divisie|division|serie [ab])\b/i);
+    }
+    test('format','futsal',/\bfutsal\b/i);
+    test('format','beach',/\bbeach (?:soccer|football)\b/i);
+    test('format','simulated',/\b(?:e-soccer|esoccer|efootball|virtual (?:football|soccer)|simulated (?:football|soccer))\b/i);
+    test('format','small_sided',/\b(?:subsoccer|short football|small[ -]sided|[2-9]\s*[x×]\s*[2-9])\b/i);
+    test('format','eleven_a_side',/\b(?:11[ -]a[ -]side|11\s*[x×]\s*11)\b/i);
+    const values = {gender:row.gender,age:row.teamCategory,event:row.competitionType,format:row.footballFormat};
+    for (const cat of Object.keys(found)) {
+      if (categories[cat].includes(values[cat])) found[cat].push(values[cat]);
+      // Simulated 3x3 is a virtual competition regardless of advertised size.
+      if (cat === 'format' && found.format.includes('simulated')) {
+        result.format = 'simulated';
+        continue;
+      }
+      const distinct = [...new Set(found[cat])];
+      if (distinct.length === 1) result[cat] = distinct[0];
+    }
+    return result;
+  }
+
   function describe(row, form, now) {
     const at = timestamp(row.checkedAt), kickoff = timestamp(row.start);
     const timings = Number.isFinite(kickoff) && row.kickoffConfirmed !== false
       && dayString.format(kickoff) === row.date && localTime.format(kickoff) === row.time;
-    const gender = ['men', 'women', 'mixed'].includes(row.gender) ? row.gender : 'unknown';
+    const {gender,age,event,format} = classify(row);
     const context = Array.isArray(row.sourceContexts) ? row.sourceContexts.find(c =>
       c?.provider === row.provider && c.teamIds?.length === 2 &&
       String(row.aId) === String(c.teamIds[0]) && String(row.bId) === String(c.teamIds[1]) && c.source === row.source) : null;
     const season = known(row.season) ? row.season : Number.isInteger(context?.seasonYear) ? String(context.seasonYear) : 'unknown';
-    const explicitFormat = ['eleven_a_side', 'small_sided', 'futsal', 'beach', 'simulated'].includes(row.footballFormat)
-      ? row.footballFormat : 'unknown';
     const formBound = form?.start === row.start && Array.isArray(form.ids) && form.ids.length === 2
       && form.ids[0] === row.aId && form.ids[1] === row.bId;
     const rowHasStanding = side => {
@@ -65,7 +115,7 @@ const footballCoverageCenter = (() => {
     return {
       date: row.date, country: known(row.country) ? row.country : 'unknown',
       league: known(row.competition) ? row.competition : 'unknown',
-      season, provider: row.provider || 'unknown', gender, format: explicitFormat,
+      season, provider: row.provider || 'unknown', gender, age, event, format,
       status: row.status || 'unknown', freshness: !Number.isFinite(at) || at > now ? 'unknown' : now-at <= 3600000 ? 'fresh' : 'old',
       quality, freshMarkets, active: ['scheduled', 'live'].includes(row.status),
     };
@@ -98,8 +148,11 @@ const footballCoverageCenter = (() => {
   function group(rows, dimension, ceiling) {
     const clusters = new Map();
     for (const r of rows) {
-      if (!clusters.has(r[dimension])) clusters.set(r[dimension], []);
-      clusters.get(r[dimension]).push(r);
+      const label = dimension === 'league'
+        ? [r.league, r.gender, r.age, r.event, r.format].map(safeText).join(' · ')
+        : r[dimension];
+      if (!clusters.has(label)) clusters.set(label, []);
+      clusters.get(label).push(r);
     }
     return [...clusters].map(([key, rs]) => [key, summarize(rs)])
       .filter(([, c]) => ceiling === '' || c.percent !== null && c.percent <= Number(ceiling))
@@ -110,7 +163,9 @@ const footballCoverageCenter = (() => {
     const dictionary = {unknown: 'ยังไม่ยืนยัน', men: 'ชาย', women: 'หญิง', mixed: 'ผสม',
       scheduled: 'รอแข่งขัน', live: 'กำลังแข่ง', completed: 'จบแล้ว', postponed: 'เลื่อน',
       cancelled: 'ยกเลิก', old: 'เกินหนึ่งชั่วโมง', fresh: 'ภายในหนึ่งชั่วโมง',
-      eleven_a_side: '11 คน', small_sided: 'สนามเล็ก', futsal: 'ฟุตซอล', beach: 'ชายหาด', simulated: 'ฟุตบอลจำลอง'};
+      senior: 'ชุดใหญ่', youth: 'เยาวชน', reserve: 'ทีมสำรอง', u17: 'U17', u18: 'U18',
+      u19: 'U19', u20: 'U20', u21: 'U21', u23: 'U23', league: 'ลีก', cup: 'ถ้วย', friendly: 'กระชับมิตร',
+      qualification: 'รอบคัดเลือก', playoff: 'เพลย์ออฟ', eleven_a_side: '11 คน', small_sided: 'สนามเล็ก', futsal: 'ฟุตซอล', beach: 'ชายหาด', simulated: 'ฟุตบอลจำลอง'};
     return Object.hasOwn(dictionary, value) ? dictionary[value] : value;
   }
 
@@ -285,7 +340,7 @@ const footballCoverageCenter = (() => {
     if (section.open) initialize();
   }
 
-  return {describe, collect, counts, summarize, group, bounds, start};
+  return {classify, describe, collect, counts, summarize, group, bounds, start};
 })();
 if (typeof module !== 'undefined') module.exports = footballCoverageCenter;
 if (typeof document !== 'undefined') {
