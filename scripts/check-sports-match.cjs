@@ -55,3 +55,23 @@ assert(candidateHtml.includes('SportsAPI')&&candidateHtml.includes('เวลา
 for(const patch of [{kickoffVerified:true},{confirmedResult:true},{upstreamIndependenceVerified:true},{providers:['Scores24']},{providers:['<unsafe>']},{providers:['SportsAPI','SportsAPI']},{candidateStart:'2026-11-15T10:00:00Z'},{checkedAt:'2026-11-13T00:00:00Z'},{distinctSourceIds:0}])assert(!M.badmintonReviewHtml({...corroborated,kickoffReviewPreview:{...kickoffCandidate,...patch}},null,review.date,review.id).includes('เวลาเสนอให้ตรวจสอบ'));
 assert.equal(M.badmintonReviewHtml(corroborated,null,'2026-11-15',review.id),'');
 console.log('PASS: cross-provider kickoff preview remains separate from verified match time and result');
+
+const boxDate='2026-11-13',boxId='espn-basketball-401909977';
+const readBoxFixture=path=>JSON.parse(zlib.gunzipSync(fs.readFileSync('dist/'+path)));
+const boxBoard=readBoxFixture('sports-daily/basketball/'+boxDate+'.json.gz');
+const boxDoc=readBoxFixture('sports-detail/basketball/boxscores/'+boxDate+'.json.gz');
+const boxRow=boxBoard.matches.find(r=>r.id===boxId);
+const boxEntry=M.basketballBoxscoreEntry(boxDoc,boxRow,boxDate);
+assert(boxEntry);
+const renderedBox=M.basketballBoxscoreHtml(boxEntry,{...boxRow,a:'<unsafe>'});
+assert(renderedBox.includes('ESPN Summary')&&renderedBox.includes('eFG%')&&renderedBox.includes('TS%')&&renderedBox.includes('<th scope="row">FGA</th><td>102</td><td>99</td>')&&renderedBox.includes('&lt;unsafe&gt;'));
+assert(!renderedBox.includes('Pace'));
+for(const patch of [{sourceConflicts:true},{kickoffConfirmed:false},{status:'scheduled'},{supplemental:true},
+ {sourceContexts:[]},{sourceContexts:[{...boxRow.sourceContexts[0],seasonYear:2026}]},{score:['144','140'],winner:1},
+ {aId:boxRow.bId,bId:boxRow.aId}])assert.equal(M.basketballBoxscoreEntry(boxDoc,{...boxRow,...patch},boxDate),null);
+for(const patch of [{source:'https://example.com/'},{checkedAt:'2026-11-01T00:00:00Z'},
+ {checkedAt:'2026-12-12T00:00:00'},{teamIds:[...boxEntry.boxscore.teamIds].reverse()}]){
+ const invalid={...boxEntry,boxscore:{...boxEntry.boxscore,...patch}};
+ assert.equal(M.basketballBoxscoreEntry({...boxDoc,matches:{[boxId]:invalid}},boxRow,boxDate),null);
+}
+console.log('PASS: verified basketball box score binding, finite metrics, source and orientation guards');

@@ -373,6 +373,79 @@ function basketballHistoryHtml(data,match,scope='overall',size='10'){
  }
  return html+'</tbody></table></div>'+basketballPeriodComparisonHtml(teams,match)+basketballScoreBalanceHtml(teams,match)+basketballDistributionHtml(teams,match)+basketballQuarterProfileHtml(teams,match)+basketballSeasonComparisonHtml(data,match)+basketballTrendHtml(data,match,scope,size);
 }
+const basketballBoxscoreFeeds=new Set(['basketball/nba','basketball/wnba','basketball/mens-college-basketball','basketball/womens-college-basketball']);
+const basketballZonedTime=value=>typeof value==='string'&&/T.*(?:Z|[+-]\d{2}:\d{2})$/.test(value)?Date.parse(value):NaN;
+function basketballBoxscoreBinding(row,date){
+ const id=typeof row?.id==='string'&&/^espn-basketball-([1-9][0-9]*)$/.exec(row.id);
+ if(!id||row.provider!=='ESPN'||row.status!=='completed'||row.date!==date||row.kickoffConfirmed===false||row.sourceConflicts||row.supplemental)return null;
+ const teamIds=[String(row.aId),String(row.bId)];
+ if(teamIds[0]===teamIds[1]||teamIds.some(v=>!(/^[1-9][0-9]*$/).test(v)))return null;
+ if(!Array.isArray(row.score)||row.score.length!==2||row.score.some(v=>!(typeof v==='number'||typeof v==='string')||!/^\d{1,5}$/.test(String(v))||Number(v)>10000))return null;
+ const score=row.score.map(Number);
+ if(score[0]===score[1]||row.winner!==(score[0]>score[1]?1:2)||!Number.isFinite(basketballZonedTime(row.start)))return null;
+ const contexts=Array.isArray(row.sourceContexts)?row.sourceContexts:[];
+ const scopes=new Set(contexts.filter(c=>c?.provider==='ESPN'&&basketballBoxscoreFeeds.has(c.feed)&&
+  Number.isInteger(c.seasonYear)&&c.seasonYear>=1900&&c.seasonYear<=2100&&
+  Array.isArray(c.teamIds)&&c.teamIds.length===2&&c.teamIds[0]===teamIds[0]&&c.teamIds[1]===teamIds[1]).map(c=>c.feed+'|'+c.seasonYear));
+ if(scopes.size!==1)return null;
+ const [feed,year]=scopes.values().next().value.split('|');
+ return {eventId:id[1],teamIds,score,start:row.start,feed,seasonYear:Number(year)};
+}
+function basketballBoxscoreEntry(doc,row,date,now=Date.now()){
+ const binding=basketballBoxscoreBinding(row,date);
+ if(!binding||doc?.schema!==1||doc.date!==date||doc.sport!=='basketball')return null;
+ const entry=doc.matches?.[row.id],box=entry?.boxscore,efficiency=entry?.efficiency;
+ if(entry?.provider!=='ESPN'||entry.feed!==binding.feed||entry.seasonYear!==binding.seasonYear||
+  box?.basis!=='exact_final_espn_boxscore'||box.eventId!==binding.eventId||box.start!==binding.start||
+  box.source!=='https://site.api.espn.com/apis/site/v2/sports/'+binding.feed+'/summary?event='+binding.eventId||
+  JSON.stringify(box.teamIds)!==JSON.stringify(binding.teamIds)||JSON.stringify(box.score)!==JSON.stringify(binding.score))return null;
+ const checked=basketballZonedTime(box.checkedAt);
+ if(!(checked>=basketballZonedTime(binding.start)&&checked<=now)||efficiency?.ratingBasis!=='estimated_team_possessions_0.44_fta'||
+  !Array.isArray(efficiency.teams)||efficiency.teams.length!==2||
+  efficiency.teams.some(team=>!team?.stats||typeof team.stats!=='object'||Array.isArray(team.stats)))return null;
+ return entry;
+}
+function basketballBoxscoreHtml(entry,row){
+ const {boxscore,efficiency}=entry;
+ const rows=(labels,get,suffix='')=>labels.map(([label,key])=>'<tr><th scope="row">'+esc(label)+'</th>'+efficiency.teams.map(team=>{
+  const value=get(team,key);
+  return '<td>'+(Number.isFinite(value)?number(value)+suffix:missing)+'</td>';
+ }).join('')+'</tr>').join('');
+ const counts=['FGM','FGA','3PM','3PA','FTM','FTA','ORB','DRB','REB','AST','TOV','STL','BLK','PF'];
+ const percentages=[['FG%','fgPct'],['3PT%','threePointPct'],['FT%','ftPct'],['eFG%','effectiveFgPct'],['TS%','trueShootingPct']];
+ const estimates=[['จำนวนการครองบอลโดยประมาณ','estimatedPossessions'],['Offensive Rating โดยประมาณ','offensiveRating'],
+  ['Defensive Rating โดยประมาณ','defensiveRating'],['Net Rating โดยประมาณ','netRating'],['AST/TOV','assistTurnoverRatio']];
+ return '<p class="match-note"><a href="'+esc(boxscore.source)+'" target="_blank" rel="noopener">ESPN Summary ↗</a> · ตรวจ '+
+  esc(new Date(boxscore.checkedAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+' เวลาไทย · เรตติงต่อการครองบอลโดยประมาณ 100 ครั้งของแต่ละทีม</p>'+
+  '<div style="overflow-x:auto"><table><thead><tr><th scope="col">สถิติ</th><th scope="col">'+esc(row.a)+'</th><th scope="col">'+esc(row.b)+'</th></tr></thead><tbody>'+
+  rows(counts.map(key=>[key,key]),(team,key)=>team.stats[key])+rows(percentages,(team,key)=>team[key],'%')+
+  rows(estimates,(team,key)=>team[key])+'</tbody></table></div>';
+}
+function mountBasketballBoxscore(anchor,row,date){
+ const saved=document.getElementById('basketball-match-boxscore'),binding=basketballBoxscoreBinding(row,date);
+ if(!binding){saved?.remove();return}
+ const signature=JSON.stringify(binding);
+ if(saved?.dataset.binding===signature)return;
+ saved?.remove();
+ const host=document.createElement('details');
+ host.id='basketball-match-boxscore';host.className='box';host.dataset.binding=signature;
+ host.innerHTML='<summary>Box Score และ Shooting Efficiency</summary><div aria-live="polite"></div>';
+ anchor.insertAdjacentElement('afterend',host);
+ const body=host.querySelector('div');
+ host.ontoggle=async()=>{
+  if(!host.open||body.dataset.loaded)return;
+  body.dataset.loaded='true';body.textContent='กำลังโหลด Box Score…';
+  try{
+   const doc=await window.RallybookHubCore.get('sports-detail/basketball/boxscores/'+date+'.json.gz');
+   const entry=basketballBoxscoreEntry(doc,row,date);
+   if(entry)body.innerHTML=basketballBoxscoreHtml(entry,row);
+   else body.textContent='ยังไม่พบ Box Score ที่ยืนยันแล้วสำหรับแมตช์นี้';
+  }catch(error){
+   body.textContent=/\(404\)$/.test(error.message)?'ยังไม่พบ Box Score ที่ยืนยันแล้วสำหรับแมตช์นี้':'โหลด Box Score ไม่สำเร็จ ลองเปิดส่วนนี้อีกครั้ง';
+   delete body.dataset.loaded;
+  }
+ };
+}
 function mountBasketballHistory(host,data,match,state){
  host.innerHTML='<h3>วิเคราะห์บาสเกตบอลย้อนหลัง</h3><label>ประเภท <select data-basket-scope><option value="overall">Overall</option><option value="home">Home</option><option value="away">Away</option><option value="h2h">H2H</option></select></label> <label>ช่วง <select data-basket-size>'+['5','10','15','20','25','all'].map(v=>'<option value="'+v+'">'+(v==='all'?'All':v+' นัด')+'</option>').join('')+'</select></label> <button type="button" data-basket-export>Export CSV</button><div data-basket-history aria-live="polite"></div>';
  const scope=host.querySelector('[data-basket-scope]'),size=host.querySelector('[data-basket-size]'),body=host.querySelector('[data-basket-history]');
@@ -433,8 +506,8 @@ async function load(){if(loading)return;loading=true;try{const [daily,hist,leagu
  if(binding && binding.start===row.start && binding.ids[0]===row.aId && binding.ids[1]===row.bId)
    [match.aKey,match.bKey]=binding.keys;
  if(!knownTeam(row.aId) || !knownTeam(row.bId))match={...match,aKey:null,bKey:null,...(sport==='badminton'?{bwfRanks:null}:{})};
-}if(historyDisputed)match=badmintonDisputedDisplay(match);records=hist.matches;const sourceRow=historyDisputed?badmintonDisputedDisplay(row||match):(row||match),states={completed:'จบการแข่งขัน',live:'กำลังแข่งขัน ณ เวลาตรวจ',scheduled:'รอการแข่งขัน',unconfirmed:'ยังไม่ยืนยันผล',cancelled:'ยกเลิก',postponed:'เลื่อน'};document.title=match.a+' – '+match.b+' · '+sports[sport]+' · Rallybook';$('status').textContent=sports[sport]+' · '+match.competition+' · '+match.date+' '+(match.time||'')+' เวลาไทย'+(daily.loadError?' · แสดงบันทึกจากคลังประวัติ (snapshot รายวันยังโหลดไม่ได้)':'');$('hero').innerHTML='<div class="match-scoreboard"><div class="match-side"><small>ฝ่าย A</small><h2>'+esc(match.a)+'</h2>'+window.RallybookSports.standingCell(sourceRow,0)+'<div class="match-header-prices"><b>อัตราต่อรอง A</b>'+window.RallybookSports.priceCell(sourceRow,0)+'</div></div><div class="match-score-center"><small>'+esc(states[match.status]||match.status)+'</small><strong>'+esc(match.score?.every(s=>s!=null)?match.score.join(' : '):'—')+'</strong><small>'+esc(window.RallybookSports.result(match))+'</small></div><div class="match-side b"><small>ฝ่าย B</small><h2>'+esc(match.b)+'</h2>'+window.RallybookSports.standingCell(sourceRow,1)+'<div class="match-header-prices"><b>อัตราต่อรอง B</b>'+window.RallybookSports.priceCell(sourceRow,1)+'</div></div></div>';$('hero').innerHTML+='<p><a href="odds-history.html?'+new URLSearchParams({sport,date,id})+'">ทุกตลาด / ประวัติ Bookmaker / Export CSV และ Excel</a></p><details class="box"><summary>เปรียบเทียบราคาแยก Bookmaker</summary>'+window.RallybookSports.priceComparison(sourceRow,sport)+'</details>';if(sport==='football'){const archived=hist.matches.find(r=>r.id===sourceRow.id),same=archived&&archived.provider===sourceRow.provider&&archived.start===sourceRow.start&&String(archived.aId)===String(sourceRow.aId)&&String(archived.bId)===String(sourceRow.bId)&&archived.status===sourceRow.status&&!archived.sourceConflicts&&!sourceRow.sourceConflicts&&JSON.stringify(archived.score?.map(String))===JSON.stringify(sourceRow.score?.map(String));const detailRow=same&&archived.matchMetadata?.lineupSource?{...sourceRow,matchMetadata:archived.matchMetadata}:sourceRow;$('hero').innerHTML+='<section class="box">'+footballMatchMetadataHtml(detailRow)+'</section>'+footballMarketSummary(sourceRow,match)};if(sport==='volleyball')$('hero').insertAdjacentHTML('beforeend',cevResultHtml(sourceRow));if(sport==='badminton'&&historyDisputed)$('hero').insertAdjacentHTML('beforeend','<p class="match-note">ประวัติแมตช์มีข้อมูลขัดแย้ง · ระงับผลยืนยัน อันดับ และราคาบนสรุปนี้</p>'+badmintonReviewHtml(archivedMatch,row,date,id));const periodRoot=document.createElement('section');periodRoot.className='box';$('hero').append(periodRoot);drawPeriodChart(periodRoot,{...sourceRow,sourceConflicts:match.sourceConflicts||sourceRow.sourceConflicts},sport);if(sport==='basketball'){const panel=document.createElement('section');panel.className='box';$('hero').append(panel);mountBasketballHistory(panel,basketballHistoryBinding(forms?.matches?.[row?.id],row,match),match,basketballHistoryState)}const trendRoot=document.createElement('section');trendRoot.className='box';trendRoot.id='match-odds-trends';trendRoot.textContent='กำลังโหลดกราฟประวัติราคา…';$('hero').append(trendRoot);
+}if(historyDisputed)match=badmintonDisputedDisplay(match);records=hist.matches;const sourceRow=historyDisputed?badmintonDisputedDisplay(row||match):(row||match),states={completed:'จบการแข่งขัน',live:'กำลังแข่งขัน ณ เวลาตรวจ',scheduled:'รอการแข่งขัน',unconfirmed:'ยังไม่ยืนยันผล',cancelled:'ยกเลิก',postponed:'เลื่อน'};document.title=match.a+' – '+match.b+' · '+sports[sport]+' · Rallybook';$('status').textContent=sports[sport]+' · '+match.competition+' · '+match.date+' '+(match.time||'')+' เวลาไทย'+(daily.loadError?' · แสดงบันทึกจากคลังประวัติ (snapshot รายวันยังโหลดไม่ได้)':'');$('hero').innerHTML='<div class="match-scoreboard"><div class="match-side"><small>ฝ่าย A</small><h2>'+esc(match.a)+'</h2>'+window.RallybookSports.standingCell(sourceRow,0)+'<div class="match-header-prices"><b>อัตราต่อรอง A</b>'+window.RallybookSports.priceCell(sourceRow,0)+'</div></div><div class="match-score-center"><small>'+esc(states[match.status]||match.status)+'</small><strong>'+esc(match.score?.every(s=>s!=null)?match.score.join(' : '):'—')+'</strong><small>'+esc(window.RallybookSports.result(match))+'</small></div><div class="match-side b"><small>ฝ่าย B</small><h2>'+esc(match.b)+'</h2>'+window.RallybookSports.standingCell(sourceRow,1)+'<div class="match-header-prices"><b>อัตราต่อรอง B</b>'+window.RallybookSports.priceCell(sourceRow,1)+'</div></div></div>';$('hero').innerHTML+='<p><a href="odds-history.html?'+new URLSearchParams({sport,date,id})+'">ทุกตลาด / ประวัติ Bookmaker / Export CSV และ Excel</a></p><details class="box"><summary>เปรียบเทียบราคาแยก Bookmaker</summary>'+window.RallybookSports.priceComparison(sourceRow,sport)+'</details>';if(sport==='football'){const archived=hist.matches.find(r=>r.id===sourceRow.id),same=archived&&archived.provider===sourceRow.provider&&archived.start===sourceRow.start&&String(archived.aId)===String(sourceRow.aId)&&String(archived.bId)===String(sourceRow.bId)&&archived.status===sourceRow.status&&!archived.sourceConflicts&&!sourceRow.sourceConflicts&&JSON.stringify(archived.score?.map(String))===JSON.stringify(sourceRow.score?.map(String));const detailRow=same&&archived.matchMetadata?.lineupSource?{...sourceRow,matchMetadata:archived.matchMetadata}:sourceRow;$('hero').innerHTML+='<section class="box">'+footballMatchMetadataHtml(detailRow)+'</section>'+footballMarketSummary(sourceRow,match)};if(sport==='volleyball')$('hero').insertAdjacentHTML('beforeend',cevResultHtml(sourceRow));if(sport==='badminton'&&historyDisputed)$('hero').insertAdjacentHTML('beforeend','<p class="match-note">ประวัติแมตช์มีข้อมูลขัดแย้ง · ระงับผลยืนยัน อันดับ และราคาบนสรุปนี้</p>'+badmintonReviewHtml(archivedMatch,row,date,id));const periodRoot=document.createElement('section');periodRoot.className='box';$('hero').append(periodRoot);drawPeriodChart(periodRoot,{...sourceRow,sourceConflicts:match.sourceConflicts||sourceRow.sourceConflicts},sport);if(sport==='basketball'){mountBasketballBoxscore($('hero'),daily.matches.filter(r=>r.id===id).length===1?row:null,date);const panel=document.createElement('section');panel.className='box';$('hero').append(panel);mountBasketballHistory(panel,basketballHistoryBinding(forms?.matches?.[row?.id],row,match),match,basketballHistoryState)}const trendRoot=document.createElement('section');trendRoot.className='box';trendRoot.id='match-odds-trends';trendRoot.textContent='กำลังโหลดกราฟประวัติราคา…';$('hero').append(trendRoot);
  (async()=>{try{const H=await loadTrendModule(),history=await H.matchHistory(window.RallybookHubCore.get,sport,date,id,H.sportsMatchRows(row,id));if(trendRoot.isConnected){const liveRoot=document.createElement('section');liveRoot.className='box';trendRoot.parentElement.insertBefore(liveRoot,trendRoot);const fixtures=H.inplayFixtures({matches:[sourceRow]},sport,date);H.mountInplayMatch(liveRoot,H.inplayModel(fixtures[0],history.rows,history.archiveError?'unavailable':'loaded'));H.mountMatchGrid(trendRoot,history.rows,id,trendState,history.archiveError)}}catch(e){if(trendRoot.isConnected)trendRoot.textContent='โหลดกราฟไม่สำเร็จ · '+e.message}})();
  $('coverage').textContent=hist.coverage.note+' · ช่วงข้อมูล '+(hist.coverage.from||'—')+' ถึง '+(hist.coverage.to||'—')+' · '+hist.coverage.records.toLocaleString()+' บันทึก · สถิติประวัติเป็นเฉพาะข้อมูลในคลัง ส่วนตารางลีกเป็นยอดฤดูกาลจากต้นทาง';const keys=new Set(sourceRow.sourceContexts?.map(c=>c.tableKey)||sourceRow.tableKeys||[]),eligible=league.tables.filter(t=>t.rows.some(r=>r.teamKey===match.aKey||r.teamKey===match.bKey));tables=eligible.sort((a,b)=>Number(keys.has(b.key))-Number(keys.has(a.key)));const old=$('league').value;$('league').innerHTML=tables.length?tables.map(t=>'<option value="'+esc(t.key)+'">'+esc(t.leagueName)+' · '+esc(t.rows[0]?.season||'')+' · '+esc(t.provider)+'</option>').join(''):'<option value="">ยังไม่มีตารางลีกยืนยัน</option>';if(tables.some(t=>t.key===old))$('league').value=old;const year=$('year').value;$('year').innerHTML='<option value="">ทุกปีในคลัง</option>'+[...new Set(records.map(r=>r.date.slice(0,4)))].sort().reverse().map(y=>'<option>'+y+'</option>').join('');$('year').value=year;groups();drawHistory()}catch(e){$('status').textContent='โหลดไม่สำเร็จ · '+e.message}finally{loading=false}}
 $('league').onchange=groups;for(const control of ['group','table-sort','table-direction'])$(control).onchange=drawLeague;$('splits').querySelectorAll('button').forEach(b=>b.onclick=()=>{split=b.dataset.split;$('splits').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b?'true':'false'));drawLeague()});$('history-modes').querySelectorAll('button').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;page=0;drawHistory()});for(const control of ['year','history-sort','history-direction','cutoff'])$(control).onchange=()=>{if(control==='cutoff')releaseWindow();page=0;drawHistory()};$('search').oninput=()=>{page=0;drawHistory()};$('prev').onclick=()=>{page--;drawHistory()};$('next').onclick=()=>{page++;drawHistory()};await load();setInterval(()=>{if(!document.hidden)load()},120000)}
-window.RallybookSportsMatch={basketballHistoryBinding,basketballHistoryHtml,basketballTrendHtml,basketballPeriodComparisonHtml,basketballScoreBalanceHtml,basketballDistributionHtml,basketballAnalysisCsv,basketballQuarterProfile,basketballQuarterProfileHtml,basketballSeasonComparisonHtml,basketballSeasonChangeHtml,basketballSeasonSplitHtml,basketballSeasonPeriodsHtml,validResult,outcome,before,summary,sort,pills,leagueTable,historyTable,footballMatchMetadataHtml,cevResultHtml,badmintonReviewHtml,badmintonDisputedDisplay};if(typeof document!=='undefined')start().catch(e=>{const el=document.getElementById('match-status');if(el)el.textContent=e.message});})();
+window.RallybookSportsMatch={basketballBoxscoreEntry,basketballBoxscoreHtml,basketballHistoryBinding,basketballHistoryHtml,basketballTrendHtml,basketballPeriodComparisonHtml,basketballScoreBalanceHtml,basketballDistributionHtml,basketballAnalysisCsv,basketballQuarterProfile,basketballQuarterProfileHtml,basketballSeasonComparisonHtml,basketballSeasonChangeHtml,basketballSeasonSplitHtml,basketballSeasonPeriodsHtml,validResult,outcome,before,summary,sort,pills,leagueTable,historyTable,footballMatchMetadataHtml,cevResultHtml,badmintonReviewHtml,badmintonDisputedDisplay};if(typeof document!=='undefined')start().catch(e=>{const el=document.getElementById('match-status');if(el)el.textContent=e.message});})();
