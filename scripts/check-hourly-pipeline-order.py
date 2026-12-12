@@ -13,6 +13,10 @@ body=[n for n in hourly_tree.body if not isinstance(n,ast.FunctionDef)]
 details_fn=next(n for n in hourly_tree.body if isinstance(n,ast.FunctionDef) and n.name=='refresh_sports_details')
 assert len(script_calls(hourly_tree.body,'build-sports-details.py'))==1
 assert len(script_calls(details_fn.body,'build-sports-details.py'))==1
+season_recovery=script_calls(details_fn.body,'football-v101101-season-recovery.py')
+assert len(season_recovery)==1
+assert any(isinstance(node,ast.Constant) and node.value=='--apply' for node in ast.walk(season_recovery[0]))
+assert season_recovery[0].lineno < script_calls(details_fn.body,'build-sports-details.py')[0].lineno
 details_calls=[n for n in hourly_calls(body) if isinstance(n.func,ast.Name) and n.func.id=='refresh_sports_details']
 assert len(details_calls)==1
 detail_line=details_calls[0].lineno
