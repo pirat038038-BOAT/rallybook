@@ -44,13 +44,13 @@ def volleyball_today_priority(docs,today):
     if not item:return scores
     doc=item[1]
     rows=doc.get('matches',[])
-    ids=collections.Counter(r.get('id') for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str))
+    fixture_counts=collections.Counter(r.get('id') for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str))
     for row in rows:
         if not isinstance(row,dict) or row.get('status') not in ('scheduled','live','completed') or row.get('sourceConflicts'):continue
         # Completed fixtures must carry a unique same-day identity and
         # confirmed kickoff before they compete for current-table recovery.
         if row.get('status')=='completed':
-            if not isinstance(row.get('id'),str) or ids[row['id']]!=1 or row.get('date')!=today.isoformat() or row.get('kickoffConfirmed') is False:continue
+            if not isinstance(row.get('id'),str) or fixture_counts[row['id']]!=1 or row.get('date')!=today.isoformat() or row.get('kickoffConfirmed') is False:continue
             try:
                 from zoneinfo import ZoneInfo
                 start=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00'))

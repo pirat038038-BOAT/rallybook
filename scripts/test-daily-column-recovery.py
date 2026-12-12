@@ -48,6 +48,9 @@ class Tests(unittest.TestCase):
         def priority(rows):
             return M['volleyball_today_priority']({('volleyball',day):(None,{'matches':rows})},today)
         self.assertEqual(priority([row]),{key:8})
+        scheduled = dict(row,id='scores24-volleyball-2',status='scheduled')
+        self.assertEqual(priority([scheduled,row]),{key:16})
+        self.assertEqual(priority([scheduled,row,row]),{key:8})
         side={'rank':2,'points':0,'wins':0,'losses':0}
         self.assertEqual(priority([dict(row,standings=[side,None])]),{key:4})
         self.assertEqual(priority([dict(row,standings=[side,side])]),{})
