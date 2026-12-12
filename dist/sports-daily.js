@@ -1139,9 +1139,20 @@ function badmintonCalendarFields(m,now=Date.now()){
  if(Number.isSafeInteger(p.prizeMoney?.amount)&&p.prizeMoney.amount>=0)result.prizeMoney={amount:p.prizeMoney.amount,currency:null};
  return result;
 }
+function badmintonTitleLevel(m,now){
+ const p=m.tournamentTitleLevel;
+ if(!p||m.provider!=='Scores24'||m.sourceConflicts||m.historyIdentityReview||m.supplemental||m.kickoffConfirmed===false||p.basis!=='literal_native_scores24_tournament_level')return '';
+ if(m.alsoReportedBy!==undefined&&(!Array.isArray(m.alsoReportedBy)||m.alsoReportedBy.some(x=>!x||x.mappingConflict)))return '';
+ if(p.provider!==m.provider||p.source!==m.source||p.sourceMatchId!==m.id||p.competition!==m.competition||p.start!==m.start||p.checkedAt!==m.checkedAt)return '';
+ if(!/^https:\/\/scores24\.live\/en\/badminton\/m-[A-Za-z0-9_-]+$/.test(p.source)||!Array.isArray(p.teamIds)||p.teamIds.length!==2||p.teamIds[0]!==m.aId||p.teamIds[1]!==m.bId)return '';
+ const at=Date.parse(p.checkedAt);
+ return typeof p.checkedAt==='string'&&/(?:Z|[+-]\d{2}:\d{2})$/i.test(p.checkedAt)&&Number.isFinite(at)&&at<=now&&['Super 100','Super 300','Super 500','Super 750','Super 1000','World Tour Finals','International Challenge','International Series','Future Series'].includes(p.level)?p.level:'';
+}
 function badmintonCalendarLine(m,now=Date.now()){
  const p=badmintonCalendarFields(m,now),parts=[p.level&&'ระดับ '+p.level,p.series&&'ซีรีส์ '+p.series,p.city&&'เมือง '+p.city,p.venue&&'สนาม '+p.venue,p.prizeMoney&&'เงินรางวัล '+p.prizeMoney.amount.toLocaleString('en-US')+' (ต้นทางไม่ระบุสกุลเงิน)'].filter(Boolean);
- return parts.length?'<small>'+parts.map(esc).join(' · ')+'</small><small>'+sourceLink(m.tournamentCalendar.source,'Badminton API calendar')+'</small>':'';
+ const calendar=parts.length?'<small>'+parts.map(esc).join(' · ')+'</small><small>'+sourceLink(m.tournamentCalendar.source,'Badminton API calendar')+'</small>':'';
+ const native=p.level?'':badmintonTitleLevel(m,now);
+ return calendar+(native?'<small>ระดับ '+esc(native)+' · '+sourceLink(m.source,'Scores24')+'</small>':'');
 }
 function rowCells(m,sport,showDraw=sport==='football'||sport==='basketball') {
   if(extraSports.has(sport)){
