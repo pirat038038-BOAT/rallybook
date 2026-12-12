@@ -855,6 +855,28 @@ for sid,h,a,league,rid,home,away,competition,kickoff in (
 assert M['team_key']('Hvidovre VK Women','volleyball','unrelated')!=M['team_key']('Hvidovre Women','volleyball','unrelated')
 print('PASS five scoped Czech, Swedish and Danish volleyball club mappings')
 
+# Observed Romanian men's A1 pairs with exact kickoff and league.
+for sid,h,a,rid,home,away in (
+ ('205550478','Universitatea Cluj','Rapid Bucuresti','betapilive-volleyball-6afb1953cdd963bcfc2578a3','University Cluj','Rapid Bucuresti'),
+ ('205550480','Unirea Dej','SCM Craiova','betapilive-volleyball-6b0065c3cdd963bcfc2f9fc5','CS Unirea Dej','SCMU Craiova'),
+):
+ kickoff='2026-12-05T16:00:00Z'
+ source=dict(id=sid,home=h,away=a,league='Romania A1',kickoff_utc=kickoff,gender='men')
+ canonical=dict(id=rid,a=home,b=away,competition='Romania. Divizia A1',start=kickoff,gender='men')
+ def lookup(m,rows):return M['resolve_board']([m],rows,'volleyball',{})[1].get(m['id'])
+ assert lookup(source,[canonical])['id']==rid
+ assert lookup(dict(source,home=a,away=h),[canonical])['_movioddsReversed']
+ assert lookup(source,[canonical,dict(canonical,id='duplicate')]) is None
+ assert lookup(source,[dict(canonical,gender='women')]) is None
+ assert lookup(source,[dict(canonical,sourceConflicts=['disputed'])]) is None
+ assert lookup(source,[dict(canonical,start=(M['instant'](kickoff)+dt.timedelta(minutes=5)).isoformat())]) is None
+ assert lookup(source,[dict(canonical,a=home+' II')]) is None
+ assert lookup(source,[dict(canonical,competition='Romania. Divizia A2')]) is None
+assert M['team_key']('Unirea Dej','volleyball','romaniaa1women')!=M['team_key']('CS Unirea Dej','volleyball','romaniaa1women')
+assert M['team_key']('CSM Bucuresti','volleyball','romaniaa1')!=M['team_key']('Bucuresti','volleyball','romaniaa1')
+print('PASS Romanian volleyball exact scoped club variants')
+
+
 
 
 

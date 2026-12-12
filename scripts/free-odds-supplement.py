@@ -300,6 +300,12 @@ TEAM_ALIASES['volleyball'].setdefault('swedenelitserienwomen',[]).extend([
  ('Linkopings VC Women','Linkopings Women')])
 TEAM_ALIASES['volleyball'].setdefault('denmarkvolleyligaenwomen',[]).append(
  ('Hvidovre VK Women','Hvidovre Women'))
+# December 5 exact-time Romanian A1 review candidates. Full club variants
+# only; do not globally strip club prefixes or map generic city names.
+TEAM_ALIASES['volleyball'].setdefault('romaniaa1',[]).extend([
+ ('Universitatea Cluj','University Cluj'),
+ ('Unirea Dej','CS Unirea Dej'),
+ ('SCM Craiova','SCMU Craiova')])
 # Same-time fixture candidates in the 2026-11-29 MoviOdds review.
 # Scope explicit spelling variants to the exact sport and competition.
 SPORT_LEAGUE_ALIASES['football'].update({
