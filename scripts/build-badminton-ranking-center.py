@@ -3,6 +3,10 @@ import bisect,collections,datetime as dt,gzip,json,pathlib,runpy
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 R=runpy.run_path(str(ROOT/'scripts/badminton-ranking.py'))
 OUT=ROOT/'dist/badminton-ranking'
+
+def monday(day):
+ return day-dt.timedelta(days=day.weekday())
+
 def atomic(path,doc,compressed=False):
  path.parent.mkdir(parents=True,exist_ok=True)
  raw=json.dumps(doc,ensure_ascii=False,separators=(',',':')).encode()
@@ -77,7 +81,10 @@ def build(rows,out=OUT,today=None,matches=(),canonical=None):
    # Weekly movement needs a real prior-week observation. A 1-day
    # correction or 14-day gap is not the previous week's ranking.
    previous=reference(1,14)
-   week,month=reference(6,8),reference(28,42)
+   last_week=monday(date)-dt.timedelta(days=7)
+   week=next((p for p in reversed(days[max(0,i-8):i]) if
+              6<=(date-R['date'](p)).days<=8 and monday(R['date'](p))==last_week),None)
+   month=reference(28,42)
    rows_out=[]
    for ident,r in sorted(snaps[day].items(),key=lambda kv:(kv[1]['rank'],kv[0])):
     row={k:r[k]for k in ('bwfId','rank','points','source','name','country')}

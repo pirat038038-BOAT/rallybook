@@ -1,4 +1,5 @@
 (()=>{'use strict';
+const PAGE_SIZE=100,DAY=86400000;
 const categories={MS:'ชายเดี่ยว',WS:'หญิงเดี่ยว',MD:'ชายคู่',WD:'หญิงคู่',XD:'คู่ผสม'};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fold=s=>String(s??'').normalize('NFKC').toLowerCase().trim();
@@ -276,27 +277,137 @@ function historyCoverageHtml(index,today,weeks){
  const count=h.summary.reduce((n,r)=>n+r.present,0);
  return '<p><strong>'+count+' / '+(h.weeks*5)+' ประเภท-สัปดาห์ที่มีข้อมูลในคลัง · '+(100*count/(h.weeks*5)).toFixed(2)+'%</strong></p><p>ครบทั้ง 5 ประเภทในสัปดาห์เดียวกัน '+h.allFiveWeeks+' / '+h.weeks+' · มีวันประกาศตรงกันทั้ง 5 ประเภท '+h.sameDateWeeks+' / '+h.weeks+'</p><p>นับเฉพาะสัปดาห์ปฏิทินที่จบแล้ว (จันทร์–อาทิตย์ เวลาไทย) · ไม่ใช่จำนวนประกาศที่ BWF ต้องออกจริงหรือ Coverage API · 0 คือไม่มีรายการในดัชนีที่โหลด ไม่ใช่ไม่มีประกาศจากต้นทาง</p><div style="overflow-x:auto"><table class="detail-table"><thead><tr><th>ประเภท</th><th>สัปดาห์มีข้อมูล</th><th>สัปดาห์ไม่พบในคลัง</th><th>จำนวนอันดับสะสม</th><th>%</th></tr></thead><tbody>'+h.summary.map(r=>'<tr><td>'+esc(r.discipline+' · '+categories[r.discipline])+'</td><td>'+r.present+'</td><td>'+r.missing+'</td><td>'+r.observations+'</td><td>'+r.pct.toFixed(2)+'%</td></tr>').join('')+'</tbody></table></div><h4>รายละเอียดตามสัปดาห์ · ใหม่ไปเก่า</h4><div style="overflow-x:auto"><table class="detail-table"><thead><tr><th>ช่วงวันที่</th>'+Object.keys(categories).map(k=>'<th>'+k+'</th>').join('')+'<th>วันประกาศตรงกัน 5 ประเภท</th></tr></thead><tbody>'+[...h.periods].reverse().map(p=>'<tr><td>'+p.start+' – '+p.end+'</td>'+Object.keys(categories).map(k=>{const c=p.cells[k];return '<td>'+ (c.publications?c.observations+' รายการ / '+c.publications+' วัน<br><small>'+c.dates.join(', ')+'</small>':'—')+'</td>'}).join('')+'<td>'+(p.sameDate?'มี':'ไม่พบ')+'</td></tr>').join('')+'</tbody></table></div><p>ใช้รายการสัปดาห์ที่ไม่พบในคลังเพื่อวางแผนขอไฟล์ย้อนหลังที่ได้รับอนุญาตเท่านั้น ไม่สร้างวันที่หรืออันดับทดแทน</p>';
 }
+function rankingWeek(value){
+ if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return null;
+ const date=new Date(value+'T00:00:00Z');
+ if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==value)return null;
+ return new Date(date.getTime()-((date.getUTCDay()+6)%7)*DAY).toISOString().slice(0,10);
+}
+function rankingWeeks(index,today){
+ const datesByWeek=new Map();
+ for(const category of Object.keys(categories)){
+  const entries=index?.categories?.[category]?.dates;
+  if(!Array.isArray(entries))continue;
+  for(const entry of entries){
+   const week=rankingWeek(entry?.date);
+   if(!week||entry.date>today||!Number.isSafeInteger(entry.count)||entry.count<1)continue;
+   if(!datesByWeek.has(week))datesByWeek.set(week,{});
+   const dates=datesByWeek.get(week)[category]??=new Set();
+   dates.add(entry.date);
+  }
+ }
+ return [...datesByWeek].sort(([a],[b])=>b.localeCompare(a)).map(([start,dates])=>({
+  start,end:new Date(Date.parse(start)+6*DAY).toISOString().slice(0,10),
+  dates:Object.fromEntries(Object.entries(dates).map(([category,values])=>[category,[...values].sort().reverse()]))
+ }));
+}
+function rankingPage(rows,page){
+ const pages=Math.max(1,Math.ceil(rows.length/PAGE_SIZE));
+ const index=Math.min(Math.max(page,0),pages-1);
+ return {index,pages,rows:rows.slice(index*PAGE_SIZE,(index+1)*PAGE_SIZE)};
+}
 function mount(anchor,get,options={}){
  if(!anchor||typeof document==='undefined'||document.getElementById('badminton-ranking-center'))return;
  const host=document.createElement('details');host.className='box';host.id='badminton-ranking-center';host.open=options.standalone===true;
- host.innerHTML='<summary>🏸 BWF World Ranking Center · อันดับโลก / Rising Stars</summary><div data-k="weekly"></div><details><summary>Ranking History Coverage · ข้อมูลย้อนหลังรายสัปดาห์</summary><label>ช่วงสัปดาห์ที่จบแล้ว<select data-k="coverage-weeks"><option>12</option><option selected>26</option><option>52</option><option>104</option></select></label><div data-k="history-coverage"></div></details><p role="status" data-k="status">เปิดเพื่อโหลดอันดับที่นำเข้าและตรวจสอบแล้ว</p><details open><summary>สถานะแหล่งข้อมูล BWF ทั้ง 5 ประเภท</summary><div data-k="source-health"></div></details>'+sportradarCatalogPanel()+'<div class="sports-filters"><label>ประเภท<select data-k="category">'+Object.entries(categories).map(([k,v])=>'<option value="'+k+'">'+k+' · '+v+'</option>').join('')+'</select></label><label>วันที่ประกาศ<select data-k="date"></select></label><label>ค้นหา<input data-k="query" type="search" placeholder="ชื่อ / ID / ประเทศ"></label><label>ประเทศ<select data-k="country"></select></label><label>อันดับสูงสุด<select data-k="top"><option value="0">ทั้งหมด</option>'+[10,25,50,100,200,500,1000,1800].map(n=>'<option>'+n+'</option>').join('')+'</select></label><label>เรียง<select data-k="sort"><option value="rank">อันดับ</option><option value="points">คะแนน</option><option value="weekChange">อันดับเพิ่มล่าสุด</option><option value="monthChange">อันดับเพิ่มเดือน</option><option value="weekPoints">คะแนนเพิ่มล่าสุด</option><option value="monthPoints">คะแนนเพิ่มเดือน</option><option value="name">ชื่อ</option><option value="country">ประเทศ</option><option value="matches">แข่งในคลัง</option><option value="wins">ชนะ</option><option value="losses">แพ้</option><option value="winPct">ชนะ (%)</option><option value="opponentRankAvg">อันดับคู่แข่งเฉลี่ย</option><option value="pricedMatches">แมตช์ที่มีราคา</option></select></label></div><p data-k="count"></p><button type="button" data-k="csv">Export CSV</button> <button type="button" data-k="xlsx">Export Excel</button> <button type="button" data-k="retry">โหลดใหม่</button><div style="overflow-x:auto" data-k="table"></div><details><summary>Data Completeness · ความครบถ้วนรายคอลัมน์</summary><div data-k="completeness"></div></details><div data-k="charts"></div><details data-k="history-panel"><summary>ประวัติอันดับและคะแนนรายนักกีฬา / คู่</summary><label>เลือกจากผลค้นหา<select data-k="participant"></select></label><label>จำนวนประกาศ<select data-k="history-limit"><option>12</option><option>26</option><option selected>52</option><option>104</option></select></label><p data-k="history-status" role="status"></p><div data-k="history-chart"></div></details>';
+ host.innerHTML='<summary>🏸 BWF World Ranking Center · อันดับโลก / Rising Stars</summary><div data-k="weekly"></div><div class="sports-filters"><label>ประเภท<select data-k="category">'+Object.entries(categories).map(([k,v])=>'<option value="'+k+'">'+k+' · '+v+'</option>').join('')+'</select></label><label>สัปดาห์ (เวลาไทย)<select data-k="week"></select></label><label>วันที่ประกาศ<select data-k="date"></select></label><label>ค้นหา<input data-k="query" type="search" placeholder="ชื่อ / ID / ประเทศ"></label><label>ประเทศ<select data-k="country"></select></label><label>อันดับสูงสุด<select data-k="top"><option value="0">ทั้งหมด</option>'+[10,25,50,100,200,500,1000,1800].map(n=>'<option'+(n===500?' selected':'')+'>'+n+'</option>').join('')+'</select></label><label>เรียง<select data-k="sort"><option value="rank">อันดับ</option><option value="points">คะแนน</option><option value="weekChange">อันดับเพิ่มล่าสุด</option><option value="monthChange">อันดับเพิ่มเดือน</option><option value="weekPoints">คะแนนเพิ่มล่าสุด</option><option value="monthPoints">คะแนนเพิ่มเดือน</option><option value="name">ชื่อ</option><option value="country">ประเทศ</option><option value="matches">แข่งในคลัง</option><option value="wins">ชนะ</option><option value="losses">แพ้</option><option value="winPct">ชนะ (%)</option><option value="opponentRankAvg">อันดับคู่แข่งเฉลี่ย</option><option value="pricedMatches">แมตช์ที่มีราคา</option></select></label></div><div class="sports-toolbar" aria-label="เลือกสัปดาห์"><button type="button" data-k="week-older">← สัปดาห์ก่อน</button><button type="button" data-k="week-newer">สัปดาห์ถัดไป →</button></div><p role="status" data-k="status">เปิดเพื่อโหลดอันดับที่นำเข้าและตรวจสอบแล้ว</p><p data-k="count" aria-live="polite"></p><p><small>↑ อันดับดีขึ้น · ↓ อันดับลดลง · ↔ 0 คงเดิม · — ยังเทียบไม่ได้</small></p><button type="button" data-k="csv">Export CSV</button> <button type="button" data-k="xlsx">Export Excel</button> <button type="button" data-k="retry">โหลดใหม่</button><div class="sports-toolbar" aria-label="แบ่งหน้าตาราง"><button type="button" data-k="page-prev">← หน้าก่อน</button><span data-k="page-count" aria-live="polite"></span><button type="button" data-k="page-next">หน้าถัดไป →</button></div><div style="overflow-x:auto" role="region" aria-label="ตารางอันดับแบดมินตัน" tabindex="0" data-k="table"></div><p><small>สถิติในคลังนับผลที่ยืนยันตั้งแต่ต้นปีถึงก่อนวันประกาศ</small></p><details><summary>Data Completeness · ความครบถ้วนรายคอลัมน์</summary><div data-k="completeness"></div></details><details><summary>การเปลี่ยนอันดับและสรุปตามประเทศ</summary><div data-k="charts"></div></details><details data-k="history-panel"><summary>ประวัติอันดับและคะแนนรายนักกีฬา / คู่</summary><label>เลือกจากผลค้นหา<select data-k="participant"></select></label><label>จำนวนประกาศ<select data-k="history-limit"><option>12</option><option>26</option><option selected>52</option><option>104</option></select></label><p data-k="history-status" role="status"></p><div data-k="history-chart"></div></details><details><summary>สถานะแหล่งข้อมูล BWF ทั้ง 5 ประเภท</summary><div data-k="source-health"></div></details><details><summary>ข้อมูลย้อนหลังรายสัปดาห์</summary><label>ช่วงสัปดาห์ที่จบแล้ว<select data-k="coverage-weeks"><option>12</option><option selected>26</option><option>52</option><option>104</option></select></label><div data-k="history-coverage"></div></details>'+sportradarCatalogPanel();
  anchor.insertAdjacentElement('afterend',host);const q=k=>host.querySelector('[data-k="'+k+'"]');
  q('sr-catalog').onchange=()=>{q('sr-catalog-result').innerHTML=sportradarCatalogHtml(q('sr-catalog').value)};
  const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date());
  if(Object.hasOwn(categories,options.category))q('category').value=options.category;
  function coverage(){q('history-coverage').innerHTML=historyCoverageHtml(index,today(),Number(q('coverage-weeks').value))}
- function weekly(){coverage();q('weekly').innerHTML=weeklyHtml(index,today(),q('category').value);q('weekly').querySelectorAll('[data-ranking-category]').forEach(b=>b.onclick=()=>{q('category').value=b.dataset.rankingCategory;dates()})}
- let index=null,doc=null,shown=[],loaded=false,epoch=0,historyEpoch=0,direction=null;const historyCache=new Map();
+ function weekly(){coverage();q('weekly').innerHTML=weeklyHtml(index,today(),q('category').value);q('weekly').querySelectorAll('[data-ranking-category]').forEach(b=>b.onclick=()=>{q('category').value=b.dataset.rankingCategory;categoryChanged()})}
+ let index=null,doc=null,shown=[],loaded=false,indexEpoch=0,epoch=0,historyEpoch=0,direction=null,page=0,weeks=[];
+ const historyCache=new Map();
  async function drawHistory(){const n=++historyEpoch,d=doc?.discipline,day=doc?.date,id=q('participant').value;q('history-chart').innerHTML='';q('history-status').textContent='';if(!q('history-panel').open||!d||!id)return;try{q('history-status').textContent='กำลังโหลดประวัติ…';let h=historyCache.get(d);if(!h){h=await get('badminton-ranking/'+d+'/history.json.gz');if(h.schema!==1||h.discipline!==d||!h.participants||!Array.isArray(h.dates))throw Error('ข้อมูลประวัติไม่ตรงประเภท');historyCache.set(d,h)}if(n!==historyEpoch)return;const rows=historyRows(h,id,day,Number(q('history-limit').value));q('history-status').textContent='แสดงเฉพาะประกาศถึง '+day+' · ไม่ใช่ประวัติอาชีพทั้งหมด';q('history-chart').innerHTML=historyChart(rows,'rank','อันดับย้อนหลัง')+historyChart(rows,'points','คะแนนสะสมย้อนหลัง')}catch(e){if(n===historyEpoch)q('history-status').textContent='โหลดประวัติไม่สำเร็จ · '+e.message}}
  function participantOptions(){const old=q('participant').value;q('participant').innerHTML=shown.map(r=>'<option value="'+esc(r.bwfId)+'">#'+esc(r.rank)+' · '+esc(r.name||r.bwfId)+'</option>').join('');if(shown.some(r=>String(r.bwfId)===old))q('participant').value=old;drawHistory()}
- function draw(){shown=doc?selectRows(doc.rows,{query:q('query').value,country:q('country').value,top:Number(q('top').value),sort:q('sort').value,direction}):[];q('count').textContent=doc?'แสดง '+shown.length+' / '+doc.rows.length+' รายการ · เทียบสัปดาห์ '+(Object.hasOwn(doc,'weeklyDate')?doc.weeklyDate||'—':doc.previousDate||'—')+' · เทียบเดือน '+(doc.monthlyDate||'—'):'ยังไม่มีข้อมูลอันดับ';q('table').innerHTML=table(shown,doc||{discipline:q('category').value},q('sort').value,direction||(['rank','name','country'].includes(q('sort').value)?'asc':'desc'))+(shown.length?'':'<p>ไม่พบข้อมูลอันดับที่ยืนยันตามตัวกรอง</p>')+'<p>สถิติในคลัง: ผลยืนยันตั้งแต่ต้นปีถึงก่อนวันประกาศ · ไม่ใช่ประวัติอาชีพทั้งหมด · ขีด (—) คือไม่มีหลักฐานเพียงพอ · รูปและข้อมูลร่างกายยังไม่ยืนยัน</p>';q('table').querySelectorAll('[data-rank-sort]').forEach(b=>b.onclick=()=>{const k=b.dataset.rankSort,defaultDir=['rank','name','country'].includes(k)?'asc':'desc';direction=q('sort').value===k?((direction||defaultDir)==='asc'?'desc':'asc'):defaultDir;q('sort').value=k;draw()});q('table').querySelectorAll('[data-rank-participant]').forEach(b=>b.onclick=()=>{q('participant').value=b.dataset.rankParticipant;q('history-panel').open=true;drawHistory();q('history-panel').scrollIntoView?.({block:'start',behavior:'smooth'})});q('charts').innerHTML=doc?movementChart(rising(shown,'weekChange'),'weekChange','อันดับเพิ่มมากที่สุดจากสัปดาห์ก่อน')+movementChart(rising(shown),'monthChange','Rising Stars · อันดับเพิ่มมากที่สุดในช่วงเดือน')+movementChart(falling(shown,'weekChange'),'weekChange','อันดับลดมากที่สุดจากสัปดาห์ก่อน')+movementChart(falling(shown),'monthChange','อันดับลดมากที่สุดในช่วงเดือน')+countryHtml(shown)+'<p>วัดจากรายการที่มีรหัสตรงกันในประกาศอ้างอิง ไม่ใช่การจัดอันดับดาวรุ่งตามอายุ</p>':'';q('completeness').innerHTML=completenessHtml(shown,doc);q('csv').disabled=q('xlsx').disabled=!shown.length;participantOptions()}
- async function snapshot(){const n=++epoch,d=q('category').value,day=q('date').value;doc=null;draw();if(!day){q('status').textContent='ยังไม่มีอันดับจริงที่นำเข้าสำหรับ '+d;return}q('status').textContent='กำลังโหลดอันดับ…';try{const v=await get('badminton-ranking/'+d+'/'+day+'.json.gz');if(n!==epoch)return;if(v.schema!==1||v.discipline!==d||v.date!==day||!Array.isArray(v.rows))throw Error('ข้อมูลไม่ตรงกับประกาศ');doc=v;q('country').innerHTML='<option value="">ทั้งหมด</option>'+[...new Set(v.rows.map(r=>r.country).filter(Boolean))].sort().map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('');const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date());const age=(Date.parse(today)-Date.parse(day))/86400000;q('status').textContent='ประกาศ '+day+' · '+v.rows.length+' รายการจากข้อมูลนำเข้า'+(age>14?' · ข้อมูลเก่ากว่า 14 วัน':'')+' · ไม่ยืนยันว่าครบทุกอันดับ';draw()}catch(e){if(n===epoch)q('status').textContent='โหลดอันดับไม่สำเร็จ · '+e.message}}
- function dates(){weekly();if(options.standalone){const u=new URL(location.href);u.searchParams.set('category',q('category').value);history.replaceState(null,'',u)}const dates=index?.categories?.[q('category').value]?.dates||[];q('date').innerHTML=dates.map(v=>'<option value="'+esc(v.date)+'">'+esc(v.date)+' ('+v.count+')</option>').join('');snapshot()}
- async function load(){historyCache.clear();index=null;coverage();const n=++epoch;q('status').textContent='กำลังตรวจชุดข้อมูลอันดับ';doc=null;draw();try{const v=await get('badminton-ranking/index.json');if(n!==epoch)return;if(v.schema!==1||!v.categories)throw Error('ไม่รู้จักรูปแบบดัชนี');index=v;loaded=true;dates();q('source-health').innerHTML='<p>กำลังตรวจรายงานแหล่งข้อมูล…</p>';try{const health=await get('badminton-ranking/source-health.json');if(index===v)q('source-health').innerHTML=rankingHealthHtml(health,v)}catch{if(index===v)q('source-health').innerHTML=rankingHealthHtml(null,v)}}catch(e){if(n===epoch)q('status').textContent='ยังไม่มีดัชนีอันดับที่เผยแพร่ หรือโหลดไม่สำเร็จ · '+e.message}}
+ function drawPage(){
+  const p=rankingPage(shown,page),key=q('sort').value;
+  page=p.index;
+  q('page-prev').disabled=page===0;
+  q('page-next').disabled=page===p.pages-1;
+  q('page-count').textContent=shown.length?'หน้า '+(page+1)+' / '+p.pages:'';
+  q('table').innerHTML=table(p.rows,doc||{discipline:q('category').value},key,direction||(['rank','name','country'].includes(key)?'asc':'desc'))+
+   (shown.length?'':'<p>ไม่พบข้อมูลอันดับที่ยืนยันตามตัวกรอง</p>');
+  q('table').querySelectorAll('[data-rank-sort]').forEach(b=>b.onclick=()=>{
+   const k=b.dataset.rankSort,defaultDir=['rank','name','country'].includes(k)?'asc':'desc';
+   direction=q('sort').value===k?((direction||defaultDir)==='asc'?'desc':'asc'):defaultDir;
+   q('sort').value=k;draw();
+  });
+  q('table').querySelectorAll('[data-rank-participant]').forEach(b=>b.onclick=()=>{
+   q('participant').value=b.dataset.rankParticipant;
+   q('history-panel').open=true;drawHistory();
+   q('history-panel').scrollIntoView?.({block:'start',behavior:'smooth'});
+  });
+ }
+ function draw(){
+  page=0;
+  shown=doc?selectRows(doc.rows,{query:q('query').value,country:q('country').value,top:Number(q('top').value),sort:q('sort').value,direction}):[];
+  const covered=doc?new Set(doc.rows.filter(r=>Number.isInteger(r.rank)&&r.rank>=1&&r.rank<=500).map(r=>r.rank)).size:0;
+  q('count').textContent=doc?'พบ '+shown.length+' รายการหลังกรอง · มีข้อมูล '+covered+' / 500 ตำแหน่ง · เทียบกับประกาศ '+(doc.weeklyDate||'ยังไม่มีข้อมูลเทียบสัปดาห์ก่อน'):'';
+  drawPage();
+  q('charts').innerHTML=doc?movementChart(rising(shown,'weekChange'),'weekChange','อันดับเพิ่มมากที่สุดจากสัปดาห์ก่อน')+
+   movementChart(rising(shown),'monthChange','Rising Stars · อันดับเพิ่มมากที่สุดในช่วงเดือน')+
+   movementChart(falling(shown,'weekChange'),'weekChange','อันดับลดมากที่สุดจากสัปดาห์ก่อน')+
+   movementChart(falling(shown),'monthChange','อันดับลดมากที่สุดในช่วงเดือน')+countryHtml(shown):'';
+  q('completeness').innerHTML=completenessHtml(shown,doc);
+  q('csv').disabled=q('xlsx').disabled=!shown.length;
+  participantOptions();
+ }
+ async function snapshot(){
+  const n=++epoch,d=q('category').value,day=q('date').value;
+  doc=null;draw();
+  if(!day){
+   q('status').textContent=q('week').value?'สัปดาห์ที่เลือกยังไม่มีอันดับที่ยืนยันสำหรับ'+categories[d]:'รอชุดอันดับรายสัปดาห์ที่ได้รับอนุญาตสำหรับ'+categories[d];
+   return;
+  }
+  q('status').textContent='กำลังโหลดอันดับ…';
+  try{
+   const v=await get('badminton-ranking/'+d+'/'+day+'.json.gz');
+   if(n!==epoch)return;
+   if(v.schema!==1||v.discipline!==d||v.date!==day||!Array.isArray(v.rows))throw Error('ข้อมูลไม่ตรงกับประกาศ');
+   doc=v;
+   const country=q('country').value;
+   q('country').innerHTML='<option value="">ทั้งหมด</option>'+[...new Set(v.rows.map(r=>r.country).filter(Boolean))].sort().map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('');
+   if([...q('country').options].some(o=>o.value===country))q('country').value=country;
+   q('status').textContent='ประกาศ '+day+' · '+v.rows.length+' รายการจากชุดอันดับ'+((Date.parse(today())-Date.parse(day))/DAY>14?' · ข้อมูลเก่ากว่า 14 วัน':'');
+   draw();
+  }catch(e){if(n===epoch)q('status').textContent='โหลดอันดับไม่สำเร็จ · '+e.message}
+ }
+ function dates(){
+  const week=weeks.find(v=>v.start===q('week').value),category=q('category').value;
+  const choices=week?.dates[category]||[];
+  q('date').innerHTML=choices.map(day=>'<option value="'+day+'">'+day+'</option>').join('');
+  q('date').disabled=choices.length<2;
+  q('week').disabled=!weeks.length;
+  const i=weeks.indexOf(week);
+  q('week-older').disabled=i<0||i===weeks.length-1;
+  q('week-newer').disabled=i<=0;
+  if(options.standalone&&index){
+   const url=new URL(location.href);
+   url.searchParams.set('category',category);
+   if(week)url.searchParams.set('week',week.start);
+   else url.searchParams.delete('week');
+   history.replaceState(null,'',url);
+  }
+  snapshot();
+ }
+ function categoryChanged(){weekly();q('country').value='';if(index)dates()}
+ function weekOptions(){
+  const selected=q('week').value||(options.standalone?new URL(location.href).searchParams.get('week'):null);
+  weeks=rankingWeeks(index,today());
+  q('week').innerHTML=weeks.length?weeks.map(w=>'<option value="'+w.start+'">'+w.start+' ถึง '+w.end+'</option>').join(''):'<option value="">ยังไม่มีสัปดาห์ที่เผยแพร่</option>';
+  if(weeks.some(w=>w.start===selected))q('week').value=selected;
+  dates();
+ }
+ function moveWeek(delta){
+  const w=weeks[weeks.findIndex(w=>w.start===q('week').value)+delta];
+  if(w){q('week').value=w.start;dates()}
+ }
+ async function load(){historyCache.clear();index=null;coverage();++epoch;const n=++indexEpoch;q('status').textContent='กำลังตรวจชุดข้อมูลอันดับ';doc=null;draw();try{const v=await get('badminton-ranking/index.json');if(n!==indexEpoch)return;if(v.schema!==1||!v.categories)throw Error('ไม่รู้จักรูปแบบดัชนี');index=v;loaded=true;weekly();weekOptions();q('source-health').innerHTML='<p>กำลังตรวจรายงานแหล่งข้อมูล…</p>';try{const health=await get('badminton-ranking/source-health.json');if(index===v)q('source-health').innerHTML=rankingHealthHtml(health,v)}catch{if(index===v)q('source-health').innerHTML=rankingHealthHtml(null,v)}}catch(e){if(n===indexEpoch)q('status').textContent='ยังไม่มีดัชนีอันดับที่เผยแพร่ หรือโหลดไม่สำเร็จ · '+e.message}}
  q('coverage-weeks').onchange=coverage;
  q('history-panel').addEventListener('toggle',drawHistory);q('participant').onchange=q('history-limit').onchange=drawHistory;
- host.addEventListener('toggle',()=>{if(host.open&&!loaded&&!options.standalone)load()});q('category').onchange=dates;q('date').onchange=snapshot;q('retry').onclick=load;for(const k of ['query','country','top','sort'])q(k).addEventListener(k==='query'?'input':'change',()=>{if(k==='sort')direction=null;draw()});
- for(const f of ['csv','xlsx'])q(f).onclick=()=>{try{if(!doc||!shown.length)return;const X=window.RallybookExcel,parts=sheets(doc,shown),bytes=f==='xlsx'?X.workbook(parts):X.sheetsCSV(parts);const url=URL.createObjectURL(new Blob([bytes],{type:f==='xlsx'?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='bwf-'+doc.discipline+'-'+doc.date+'.'+f;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){q('status').textContent='Export ไม่สำเร็จ · '+e.message}};draw();weekly();if(options.standalone)load()
+ host.addEventListener('toggle',()=>{if(host.open&&!loaded&&!options.standalone)load()});q('category').onchange=categoryChanged;q('week').onchange=dates;q('date').onchange=snapshot;q('week-older').onclick=()=>moveWeek(1);q('week-newer').onclick=()=>moveWeek(-1);q('page-prev').onclick=()=>{page--;drawPage()};q('page-next').onclick=()=>{page++;drawPage()};q('retry').onclick=load;for(const k of ['query','country','top','sort'])q(k).addEventListener(k==='query'?'input':'change',()=>{if(k==='sort')direction=null;draw()});
+ for(const f of ['csv','xlsx'])q(f).onclick=()=>{try{if(!doc||!shown.length)return;const X=window.RallybookExcel,parts=sheets(doc,shown),bytes=f==='xlsx'?X.workbook(parts):X.sheetsCSV(parts);const url=URL.createObjectURL(new Blob([bytes],{type:f==='xlsx'?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='bwf-'+doc.discipline+'-'+doc.date+'.'+f;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){q('status').textContent='Export ไม่สำเร็จ · '+e.message}};draw();weekly();weekOptions();if(options.standalone)load()
 }
-const api={selectRows,rising,falling,countryStats,historyRows,historyChart,sheets,table,movementChart,rankingHealthHtml,weeklyStatus,weeklyHtml,sportradarCatalogHtml,sportradarCatalogPanel,columnCompleteness,completenessHtml,importGuideHtml,historyCoverage,historyCoverageHtml,incrementalHealth,incrementalHealthHtml,freeSourceEvidenceHtml,unifiedSourceEvidenceHtml,datedReferenceEvidenceHtml,badmintokEvidenceHtml,mount};if(typeof module!=='undefined'&&module.exports)module.exports=api;else window.RallybookBadmintonRanking=api;
+const api={selectRows,rising,falling,countryStats,historyRows,historyChart,sheets,table,movementChart,rankingHealthHtml,weeklyStatus,weeklyHtml,sportradarCatalogHtml,sportradarCatalogPanel,columnCompleteness,completenessHtml,importGuideHtml,historyCoverage,historyCoverageHtml,incrementalHealth,incrementalHealthHtml,freeSourceEvidenceHtml,unifiedSourceEvidenceHtml,datedReferenceEvidenceHtml,badmintokEvidenceHtml,rankingWeeks,rankingPage,mount};if(typeof module!=='undefined'&&module.exports)module.exports=api;else window.RallybookBadmintonRanking=api;
 })();
