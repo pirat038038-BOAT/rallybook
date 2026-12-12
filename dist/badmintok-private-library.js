@@ -245,8 +245,116 @@ function csvText(headers, rows) {
   return '\ufeff' + [headers, ...rows].map(row => row.map(cell).join(',')).join('\r\n') + '\r\n';
 }
 
+function csvRows(text) {
+  const source = text.replace(/^\ufeff/, '');
+  const rows = [];
+  let row = [], value = '', quoted = false, closed = false;
+  function appendValue() {
+    row.push(value);
+    value = '';
+    closed = false;
+  }
+  function appendRow() {
+    appendValue();
+    if (row.some(cell => cell.trim())) rows.push(row);
+    row = [];
+    if (rows.length > 10001) throw new Error('ไฟล์มีมากกว่า 10,000 รายชื่อ');
+  }
+  for (let i = 0; i < source.length; i++) {
+    const char = source[i];
+    if (quoted) {
+      if (char === '"' && source[i + 1] === '"') { value += '"'; i++; }
+      else if (char === '"') { quoted = false; closed = true; }
+      else value += char;
+    } else if (char === ',') {
+      appendValue();
+    } else if (char === '\r' || char === '\n') {
+      if (char === '\r' && source[i + 1] === '\n') i++;
+      appendRow();
+    } else if (closed) {
+      throw new Error('พบอักขระหลังเครื่องหมายคำพูดในไฟล์ CSV');
+    } else if (char === '"') {
+      if (value) throw new Error('รูปแบบเครื่องหมายคำพูดในไฟล์ CSV ไม่ถูกต้อง');
+      quoted = true;
+    } else {
+      value += char;
+    }
+  }
+  if (quoted) throw new Error('เครื่องหมายคำพูดในไฟล์ CSV ปิดไม่ครบ');
+  if (row.length || value || closed) appendRow();
+  return rows;
+}
+
+const orderKey = (category, date) => category + '|' + date;
+const orderColumns = ['Category', 'Date', 'Rank', 'Name', 'Player ID'];
+
+function personalEntries(csv, rows) {
+  const normalize = v => String(v ?? '').normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
+  const [first, ...lines] = csvRows(csv);
+  if (!first || !lines.length || lines.length > rows.length) throw new Error('จำนวนรายการในไฟล์ไม่ตรงกับขอบเขตอันดับที่เลือก');
+  const columns = first.map(normalize);
+  if (new Set(columns).size !== columns.length) throw new Error('พบชื่อคอลัมน์ซ้ำ');
+  const at = key => columns.indexOf(key);
+  const rankAt = at('rank'), idAt = at('player id'), nameAt = Math.max(at('name'), at('player or pair'));
+  if (rankAt < 0 || (nameAt < 0 && idAt < 0)) throw new Error('ต้องมีคอลัมน์ Rank และ Name หรือ Player ID');
+  const seen = new Set();
+  return lines.map((line, i) => {
+    const ordinal = i + 1, category = line[at('category')]?.trim(), date = line[at('date')]?.trim();
+    if (line.length !== columns.length || (category && category.toUpperCase() !== rows[0]?.category) || (date && date !== rows[0]?.date)) {
+      throw new Error('ตรวจประเภท วันที่ และคอลัมน์ที่รายการ ' + ordinal);
+    }
+    const label = normalize(line[nameAt]), id = line[idAt]?.trim(), raw = line[rankAt].trim();
+    const rank = Number(raw);
+    if (!/^\d{1,6}$/.test(raw) || rank < 1) throw new Error('อันดับต้องเป็นจำนวนเต็มบวกที่รายการ ' + ordinal);
+    const matches = rows.filter(row => id ? rankKey(row) === id : !!label && normalize(row.name) === label);
+    if (matches.length !== 1 || (label && normalize(matches[0].name) !== label)) {
+      throw new Error('จับคู่นักกีฬาหรือคู่แข่งขันที่รายการ ' + ordinal + ' ไม่ได้');
+    }
+    const r = matches[0];
+    if (seen.has(r.rank)) throw new Error('พบนักกีฬาหรือคู่แข่งขันซ้ำที่รายการ ' + ordinal);
+    seen.add(r.rank);
+    return {name: r.name, sourceRank: r.rank, rank};
+  });
+}
+
+function validatePersonalOrders(lists, ranks) {
+  if (!Array.isArray(lists) || lists.length > 300) throw new Error('รูปแบบอันดับส่วนตัวในไฟล์ไม่ถูกต้อง');
+  const scopes = new Set();
+  const catalog = new Map(ranks.map(r => [[r.category, r.date, r.rank].join('|'), r.name]));
+  return lists.map(list => {
+    const key = orderKey(list?.category, list?.date);
+    if (!list || !Object.hasOwn(categories, list.category) || !isoDay(list.date) || scopes.has(key) ||
+        typeof list.enabled !== 'boolean' || !Array.isArray(list.entries) || !list.entries.length || list.entries.length > 50) {
+      throw new Error('วันที่ ประเภท หรือจำนวนของอันดับส่วนตัวไม่ถูกต้อง');
+    }
+    const found = new Set();
+    for (const e of list.entries) {
+      if (!e || !numeric(e.rank, 1, 999999) || !numeric(e.sourceRank, 1, 50) || found.has(e.sourceRank) ||
+          !text(e.name) || catalog.get(key + '|' + e.sourceRank) !== e.name) {
+        throw new Error('ข้อมูลอันดับส่วนตัวไม่ตรงกับประกาศในไฟล์');
+      }
+      found.add(e.sourceRank);
+    }
+    scopes.add(key);
+    return list;
+  });
+}
+
+function personalBoard(rows, list) {
+  if (!list?.enabled) return rows;
+  const ranks = new Map(rows.map(row => [row.rank, row]));
+  return list.entries.flatMap(entry => {
+    const sourceRow = ranks.get(entry.sourceRank);
+    return sourceRow?.name === entry.name ? [{...sourceRow, rank: entry.rank}] : [];
+  });
+}
+
 function exportCsv(filename, headers, rows) {
-  const object = URL.createObjectURL(new Blob([csvText(headers, rows)], {type: 'text/csv;charset=utf-8'}));
+  download(filename, csvText(headers, rows), 'text/csv;charset=utf-8');
+}
+
+function download(filename, body, type) {
+  const object = URL.createObjectURL(new Blob([body], {type}));
   const anchor = document.createElement('a');
   anchor.href = object;
   anchor.download = filename;
@@ -376,6 +484,13 @@ const styles = `
 .rbp-library .rbp-note{max-width:75ch}
 `;
 
+const profileCsvFields = ['Player ID', 'Name', 'Country', 'Birth date', 'Age', 'Verified match records', 'Profile source', 'Photo credit source'];
+
+function profileCsvData(p, today = new Date().toISOString().slice(0, 10)) {
+  return [p.id, p.name, p.country, p.birthDate, ageOn(p.birthDate, today), p.matches.length,
+    base + p.id, p.photo?.source ?? null];
+}
+
 function mount(host, seed) {
   const statusMessage = message => { q('status').textContent = message; };
   const style = document.createElement('style');
@@ -386,7 +501,9 @@ function mount(host, seed) {
   content.innerHTML = '<h2>คลังอันดับและโปรไฟล์นักแบดมินตัน</h2>' +
     '<p class="rbp-note">อันดับอ้างอิงจาก ' + checkedLink(source, 'Badmintok') +
     ' · เก็บไฟล์นำเข้าไว้ในเบราว์เซอร์เครื่องนี้</p>' +
-    '<div class="rbp-controls"><label>นำเข้าคลังส่วนตัว (JSON)<input type="file" accept=".json,application/json" data-rbp="file"></label>' +
+    '<div class="rbp-controls"><label>Import รายชื่อและประวัติ (JSON)<input type="file" accept=".json,application/json" data-rbp="file"></label>' +
+    '<button type="button" data-rbp="backup" hidden>Export ทั้งคลัง (JSON)</button>' +
+    '<button type="button" data-rbp="people-export" hidden>Export รายชื่อนักกีฬา (CSV)</button>' +
     '<button type="button" data-rbp="clear" hidden>ล้างคลังในเบราว์เซอร์</button></div>' +
     '<p role="status" data-rbp="status"></p><div data-rbp="board" hidden>' +
     '<div class="rbp-controls"><label>ประเภท<select data-rbp="category">' +
@@ -396,6 +513,11 @@ function mount(host, seed) {
     '<label>ค้นหานักกีฬา<input type="search" data-rbp="search" maxlength="100"></label>' +
     '<label class="rbp-check"><input type="checkbox" data-rbp="favorites">เฉพาะรายการโปรด</label>' +
     '<button type="button" data-rbp="rank-export">Export CSV อันดับ</button></div>' +
+    '<details><summary>อันดับที่นำเข้าเอง</summary><div class="rbp-controls">' +
+    '<label>Import อันดับ (CSV)<input type="file" accept=".csv,text/csv" data-rbp="personal-file"></label>' +
+    '<button type="button" data-rbp="personal-template">ดาวน์โหลด CSV สำหรับแก้อันดับ</button>' +
+    '<label class="rbp-check"><input type="checkbox" data-rbp="personal-enable" disabled>ใช้อันดับจากไฟล์ของฉัน</label></div>' +
+    '<p data-rbp="personal-status" role="status">เลือกประเภทและวันที่ประกาศ แล้วนำเข้าไฟล์ที่แก้คอลัมน์ Rank</p></details>' +
     '<p data-rbp="count" aria-live="polite"></p><div data-rbp="ranking-table"></div></div>' +
     '<article data-rbp="detail" tabindex="-1" hidden></article>';
   host.append(content);
@@ -406,7 +528,13 @@ function mount(host, seed) {
     const stored = JSON.parse(localStorage.getItem(favoritesKey) || '[]');
     if (Array.isArray(stored)) favorites = new Set(stored.filter(id => playerPath.test(id)));
   } catch {}
+  const personalStorage = 'rallybook-badmintok-personal-ranks';
+  let personal = new Map(), sourceRows = [], personalActive = false;
   let doc, profiles = new Map(), activePlayer, currentRows = [], dates = [], matchRows = [], page = 0;
+
+  function savePersonal() {
+    try { localStorage.setItem(personalStorage, JSON.stringify([...personal.values()])); } catch {}
+  }
 
   function drawBoard() {
     const category = q('category').value;
@@ -418,18 +546,23 @@ function mount(host, seed) {
     q('older').disabled = index < 0 || index >= dates.length - 1;
     q('newer').disabled = index < 1;
     const search = q('search').value.trim().toLowerCase(), onlyFavorites = q('favorites').checked;
-    const all = doc.rankings.filter(r => r.category === category && r.date === date);
+    sourceRows = doc.rankings.filter(r => r.category === category && r.date === date);
+    const order = personal.get(orderKey(category, date));
+    personalActive = !!order?.enabled;
+    q('personal-enable').checked = personalActive;
+    q('personal-enable').disabled = !order;
+    const all = personalBoard(sourceRows, order);
     const prior = doc.rankings.filter(r => r.category === category && Date.parse(date) - Date.parse(r.date) === 7 * dayMs);
     currentRows = all.filter(r =>
       (!search || [r.name, r.country, ...r.members.map(m => profiles.get(m.profile)?.name)].join(' ').toLowerCase().includes(search)) &&
       (!onlyFavorites || r.members.some(m => favorites.has(m.profile)))).sort((a, b) => a.rank - b.rank);
-    q('count').textContent = currentRows.length + ' / ' + all.length + ' อันดับ · ประกาศ ' + date +
-      (prior.length ? '' : ' · ยังไม่มีประกาศสัปดาห์ก่อนในคลังสำหรับเปรียบเทียบ');
+    q('count').textContent = currentRows.length + ' / ' + all.length + (personalActive ? ' อันดับส่วนตัว · อ้างอิงรายชื่อ ' : ' อันดับ · ประกาศ ') + date +
+      (personalActive || prior.length ? '' : ' · ยังไม่มีประกาศสัปดาห์ก่อนในคลังสำหรับเปรียบเทียบ');
     q('rank-export').disabled = !currentRows.length;
     q('ranking-table').innerHTML = currentRows.length ? table(
-      ['อันดับ', 'เปลี่ยนจากสัปดาห์ก่อน', 'นักกีฬา / คู่', 'ประเทศ', 'คะแนน', 'วันที่ประกาศ'],
+      [personalActive ? 'อันดับส่วนตัว' : 'อันดับ', 'เปลี่ยนจากสัปดาห์ก่อน', 'นักกีฬา / คู่', 'ประเทศ', 'คะแนน', 'วันที่ประกาศ'],
       currentRows.map(r => [
-        '<strong>#' + r.rank + '</strong>', rankingChange(r, prior),
+        '<strong>#' + r.rank + '</strong>', personalActive ? missing : rankingChange(r, prior),
         r.members.map(m => m.profile ? '<button class="rbp-link" type="button" data-player="' + escape(m.profile) +
           '">' + escape(m.name) + '</button>' : escape(m.name) + ' <small>(ยังไม่มีโปรไฟล์ยืนยัน)</small>').join(' / '),
         escape(r.country), r.points.toLocaleString('th-TH'), r.date
@@ -473,6 +606,7 @@ function mount(host, seed) {
     const matchCategories = [...new Set(p.matches.map(m => m.category))];
     const detail = q('detail');
     detail.innerHTML = '<div class="rbp-controls"><button type="button" data-rbp="back">← กลับตารางอันดับ</button>' +
+      '<button type="button" data-rbp="profile-export">Export ข้อมูลส่วนตัว (CSV)</button>' +
       '<a href="#rbp-rank-graphs">กราฟอันดับ</a><a href="#' + rankTableId + '">ตารางอันดับย้อนหลัง</a>' +
       '<a href="#rbp-match-history">ประวัติการแข่งขัน</a>' +
       '<button type="button" data-rbp="favorite" aria-pressed="' + favorites.has(player) + '">' +
@@ -610,6 +744,8 @@ function mount(host, seed) {
     q('board').hidden = false;
     q('detail').hidden = true;
     q('clear').hidden = !!seed;
+    q('backup').hidden = false;
+    q('people-export').hidden = false;
     statusMessage('มี ' + data.rankings.length + ' ตำแหน่ง · ' + data.profiles.length + ' โปรไฟล์');
     drawBoard();
   }
@@ -627,7 +763,41 @@ function mount(host, seed) {
   q('favorites').onchange = drawBoard;
   q('older').onclick = () => moveWeek(1);
   q('newer').onclick = () => moveWeek(-1);
+  function exportOrder(rows) {
+    exportCsv('badmintok-' + q('category').value + '-' + q('week').value + '-rank-order.csv', orderColumns,
+      rows.map(r => [r.category, r.date, r.rank, r.name, rankKey(r)]));
+  }
+  q('personal-template').onclick = () => exportOrder(sourceRows.slice().sort((a, b) => a.rank - b.rank));
+  q('personal-enable').onchange = () => {
+    const key = orderKey(q('category').value, q('week').value);
+    const order = personal.get(key);
+    if (!order) return;
+    order.enabled = q('personal-enable').checked;
+    savePersonal();
+    drawBoard();
+  };
+  q('personal-file').onchange = async () => {
+    const input = q('personal-file'), selected = input.files[0];
+    if (!selected) return;
+    const category = q('category').value, date = q('week').value, rows = sourceRows;
+    input.disabled = true;
+    try {
+      if (selected.size > 256 * 1024) throw new Error('ไฟล์อันดับมีขนาดเกิน 256 KB');
+      const entries = personalEntries(await selected.text(), rows);
+      if (!doc?.rankings.some(r => r.date === date && r.category === category)) return;
+      personal.set(orderKey(category, date), {category, date, enabled: true, entries});
+      savePersonal();
+      q('personal-status').textContent = 'จัดอันดับจากไฟล์แล้ว ' + entries.length + ' รายการ · ' + categories[category] + ' · ' + date;
+      drawBoard();
+    } catch (error) {
+      q('personal-status').textContent = 'นำเข้าอันดับไม่ได้ · ' + error.message;
+    } finally {
+      input.value = '';
+      input.disabled = false;
+    }
+  };
   q('rank-export').onclick = () => {
+    if (personalActive) { exportOrder(currentRows); return; }
     const previous = doc.rankings.filter(r => r.category === q('category').value &&
       Date.parse(q('week').value) - Date.parse(r.date) === 7 * dayMs);
     exportCsv('badmintok-' + q('category').value + '-' + q('week').value + '.csv',
@@ -635,6 +805,15 @@ function mount(host, seed) {
       currentRows.map(r => [r.date, r.category, r.rank, movement(r, previous), r.sourceChange, r.name, r.country, r.points,
         r.members.filter(m => m.profile).map(m => base + m.profile).join(' | '), source]));
   };
+  q('backup').onclick = () => download('rallybook-badmintok-library.json',
+    JSON.stringify({...doc, personalRankings: [...personal.values()]}), 'application/json;charset=utf-8');
+  q('people-export').onclick = () => exportCsv('badmintok-player-profiles.csv', profileCsvFields,
+    [...profiles.values()].sort((a, b) => a.name.localeCompare(b.name)).map(p => profileCsvData(p)));
+  content.addEventListener('click', event => {
+    if (event.target.closest('[data-rbp="profile-export"]') && activePlayer) {
+      exportCsv('badmintok-' + activePlayer.id.split('/').at(-1) + '-profile.csv', profileCsvFields, [profileCsvData(activePlayer)]);
+    }
+  });
   q('file').onchange = async () => {
     const file = q('file').files[0];
     if (!file) return;
@@ -642,8 +821,12 @@ function mount(host, seed) {
     q('clear').disabled = true;
     try {
       if (file.size > maxBytes) throw new Error('ไฟล์มีขนาดเกิน 24 MB');
-      const fileData = validate(JSON.parse(await file.text()));
+      const {personalRankings = [], ...library} = JSON.parse(await file.text());
+      const fileData = validate(library);
+      const orders = validatePersonalOrders(personalRankings, fileData.rankings);
       const packageData = seed ? merge(doc, fileData) : await privateStorage('merge', fileData);
+      for (const order of orders) personal.set(orderKey(order.category, order.date), order);
+      savePersonal();
       show(packageData);
       if (!seed) refreshWeekly();
     } catch (e) {
@@ -663,21 +846,36 @@ function mount(host, seed) {
       profiles.clear();
       currentRows = [];
       matchRows = [];
+      personal.clear();
+      savePersonal();
       q('ranking-table').replaceChildren();
       q('detail').replaceChildren();
       q('board').hidden = true;
       q('detail').hidden = true;
       q('clear').hidden = true;
+      q('backup').hidden = true;
+      q('people-export').hidden = true;
       statusMessage('ล้างคลังในเบราว์เซอร์แล้ว');
     } catch {
       statusMessage('ล้างคลังในเบราว์เซอร์ไม่สำเร็จ');
     }
   };
-  if (seed) show(validate(seed));
+  function loadPersonal(data) {
+    try {
+      const orders = JSON.parse(localStorage.getItem(personalStorage) || '[]');
+      const knownScopes = new Set(data.rankings.map(r => orderKey(r.category, r.date)));
+      const applicable = orders.filter(order => knownScopes.has(orderKey(order?.category, order?.date)));
+      for (const accepted of validatePersonalOrders(applicable, data.rankings)) {
+        personal.set(orderKey(accepted.category, accepted.date), accepted);
+      }
+    } catch {}
+    show(data);
+  }
+  if (seed) loadPersonal(validate(seed));
   else {
     q('file').disabled = true;
     privateStorage('get').then(existing => {
-      if (existing) { show(validate(existing)); refreshWeekly(); }
+      if (existing) { loadPersonal(validate(existing)); refreshWeekly(); }
       else statusMessage('เลือกไฟล์คลังส่วนตัวเพื่อเปิดอันดับและประวัตินักกีฬา');
     }).catch(() => statusMessage('เบราว์เซอร์นี้เปิดคลังส่วนตัวไม่ได้')).finally(() => { q('file').disabled = false; });
   }
@@ -712,7 +910,7 @@ function mount(host, seed) {
   }
 }
 
-const api = {mount, validate, merge, movement, timeline, csvText, weeklyRankingDocument};
+const api = {mount, validate, merge, movement, timeline, csvText, weeklyRankingDocument, personalEntries, personalBoard, validatePersonalOrders};
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else window.RallybookBadmintokPrivate = api;
 })();

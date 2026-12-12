@@ -81,3 +81,25 @@ assert.equal(library.weeklyRankingDocument('', current, clock, sourceDocument('6
 assert.throws(() => library.weeklyRankingDocument('', current, clock, sourceDocument('31 Feb 2025')), /วันที่/);
 assert.throws(() => library.weeklyRankingDocument('', current, clock, sourceDocument('13 Jan 2026', true)), /ไม่ครบ/);
 console.log('PASS: direct weekly source validation, five full categories, known linked identity and empty unresolved profiles');
+
+const otherMember = {name: 'Example, Two', profile: opponent};
+const otherRank = {...rank, rank: 1, name: otherMember.name, members: [otherMember]};
+const sourceRanks = [rank, otherRank];
+const manualCsv = '\ufeffCategory,Date,Rank,Name,Player ID\r\nMS,2026-01-06,3,Example One,/players/example-1\r\nMS,2026-01-06,1,"Example, Two",/players/example-2\r\n';
+const manual = library.personalEntries(manualCsv, sourceRanks);
+assert.deepEqual(manual, [
+  {name: 'Example One', sourceRank: 12, rank: 3},
+  {name: 'Example, Two', sourceRank: 1, rank: 1}
+]);
+const order = {category: 'MS', date: firstDate, entries: manual, enabled: true};
+assert.deepEqual(library.personalBoard(sourceRanks, order).sort((a,b) => a.rank - b.rank).map(r => [r.rank, r.name]),
+  [[1, 'Example, Two'], [3, 'Example One']]);
+assert.equal(rank.rank, 12);
+assert.deepEqual(library.validatePersonalOrders([order], sourceRanks), [order]);
+assert.equal(library.personalBoard(sourceRanks, {...order, enabled: false}), sourceRanks);
+assert.throws(() => library.validatePersonalOrders([order], [rank]), /ไม่ตรง/);
+assert.throws(() => library.personalEntries(manualCsv.replace('MS,2026','WS,2026'), sourceRanks), /ประเภท/);
+assert.throws(() => library.personalEntries(manualCsv.replace('1,"Example, Two"','0,"Example, Two"'), sourceRanks), /จำนวนเต็มบวก/);
+assert.throws(() => library.personalEntries(manualCsv.replace('/players/example-1','/players/example-2'), sourceRanks), /จับคู่/);
+assert.throws(() => library.personalEntries('Rank,Name\n2,Example One\n4,Example One\n', sourceRanks), /ซ้ำ/);
+console.log('PASS: imported rankings reorder the matching local table and remain portable without altering source snapshots');
