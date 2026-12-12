@@ -1546,6 +1546,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    if not any(r['status'] in ('ok','partial') and (r['provider']!='BWF import' or any(m.get('provider')=='BWF import' and m['date']==day.isoformat() for m in bwf)) and (r['provider']!='SportsAPI' or r.get('date')==day.isoformat() and r.get('scope')!='exact_fixture_detail') and (r['provider']!='Badminton API' or any(m.get('provider')=='Badminton API' and m['date']==day.isoformat() for m in results[sport])) for r in reports[sport]):doc['connectionStatus']='unavailable'
    if sport=='basketball':
     doc['connectionStatus'],doc['errors'],doc['sourceHealth']=basketball_day_health(day.isoformat(),reports[sport],results[sport])
+    if previous.get('supersededFixtures'):doc['supersededFixtures']=previous['supersededFixtures']
    if sport=='volleyball':
     doc['connectionStatus'],doc['errors'],doc['sourceHealth']=volleyball_day_health(day.isoformat(),reports[sport],results[sport])
    if sport=='badminton':

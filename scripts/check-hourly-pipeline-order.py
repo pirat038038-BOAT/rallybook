@@ -182,3 +182,39 @@ for stage in ('reserve','collect'):
             assert updated['latestSkippedAt']
             assert calls==(['--reserve'] if stage=='reserve' else ['--reserve','--collect'])
 print('PASS: MoviOdds reserve/collect exit and timeout diagnostics; previous data preserved and no retries')
+
+# A stale ESPN fixture on its former Bangkok date must not survive as an
+# active route to next day's detail. Keep the original observation intact.
+from copy import deepcopy
+reconcile_dates=runpy.run_path(str(ROOT/'scripts/reconcile-basketball-fixture-dates.py'))['reconcile']
+old_day,new_day='2026-12-12','2026-12-13'
+old=dict(id='espn-basketball-401922266',provider='ESPN',
+         source='https://www.espn.com/mens-college-basketball/game/_/gameId/401922266/idaho-s-dakota-st',
+         date=old_day,start='2026-12-12T05:00Z',checkedAt='2026-12-07T02:16:05+07:00',
+         competition="NCAA Men's Basketball",gender='men',aId='2571',bId='70',a='Alpha',b='Beta',
+         status='scheduled',score=[None,None],winner=None,periodScores=[[],[]])
+new=dict(old,date=new_day,start='2026-12-12T22:30Z',checkedAt='2026-12-10T06:26:08+07:00')
+clock=dt.datetime.fromisoformat('2026-12-12T10:00:00+07:00')
+def date_boards(older,newer):
+    return {old_day:dict(sport='basketball',date=old_day,matches=older,providerCounts={'ESPN':len(older)}),
+            new_day:dict(sport='basketball',date=new_day,matches=newer,providerCounts={'ESPN':len(newer)})}
+sample=date_boards([old],[new])
+baseline=deepcopy(sample)
+changes=reconcile_dates(sample,clock)
+assert sample==baseline
+assert set(changes)=={old_day}
+assert changes[old_day]['matches']==[] and changes[old_day]['providerCounts']=={'ESPN':0}
+assert changes[old_day]['supersededFixtures'][0]['previous']==old
+assert changes[old_day]['supersededFixtures'][0]['rescheduledTo']==new_day
+assert reconcile_dates({**sample,**changes},clock)=={}
+assert reconcile_dates(date_boards([old],[new,new]),clock)=={}
+for wrong in (dict(new,aId='123'),dict(new,gender='women'),dict(new,sourceConflicts=True),
+              dict(new,checkedAt=old['checkedAt']),dict(new,kickoffConfirmed=False),
+              dict(new,start=old['start']),dict(new,source='https://example.test/401922266')):
+    assert reconcile_dates(date_boards([old],[wrong]),clock)=={},wrong
+assert reconcile_dates(date_boards([dict(old,status='completed',score=[71,53],winner=1)],[new]),clock)=={}
+assert reconcile_dates(date_boards([dict(old,score=[0,0])],[new]),clock)=={}
+assert len(script_calls(details_fn.body,'reconcile-basketball-fixture-dates.py'))==1
+assert (script_calls(details_fn.body,'reconcile-basketball-fixture-dates.py')[0].lineno
+        <script_calls(details_fn.body,'build-sports-details.py')[0].lineno)
+print('PASS: strict ESPN Bangkok date move, retained old observation and unchanged publication guard')
