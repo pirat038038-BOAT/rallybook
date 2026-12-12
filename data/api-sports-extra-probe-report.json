@@ -1,8 +1,8 @@
 {
   "sports": {
     "basketball": {
-      "attemptedAt": "2026-12-12T05:22:24.339174+00:00",
-      "reservedHour": "2026-12-12T05",
+      "attemptedAt": "2026-12-12T06:01:25.677345+00:00",
+      "reservedHour": "2026-12-12T06",
       "requests": 0,
       "reserved": 2,
       "mode": "approved_supplement",
@@ -10,44 +10,44 @@
       "marketGaps": {
         "2026-12-12": {
           "moneyline": {
-            "missing": 0,
+            "missing": 101,
             "stale": 0,
-            "fresh": 0
+            "fresh": 13
           },
           "handicap": {
-            "missing": 0,
+            "missing": 101,
             "stale": 0,
-            "fresh": 0
+            "fresh": 13
           },
           "totals": {
-            "missing": 0,
+            "missing": 114,
             "stale": 0,
             "fresh": 0
           },
           "oddEven": {
-            "missing": 0,
+            "missing": 114,
             "stale": 0,
             "fresh": 0
           }
         },
         "2026-12-13": {
           "moneyline": {
-            "missing": 130,
+            "missing": 218,
             "stale": 1,
-            "fresh": 68
+            "fresh": 78
           },
           "handicap": {
-            "missing": 126,
+            "missing": 214,
             "stale": 0,
-            "fresh": 73
+            "fresh": 83
           },
           "totals": {
-            "missing": 199,
+            "missing": 297,
             "stale": 0,
             "fresh": 0
           },
           "oddEven": {
-            "missing": 199,
+            "missing": 297,
             "stale": 0,
             "fresh": 0
           }
