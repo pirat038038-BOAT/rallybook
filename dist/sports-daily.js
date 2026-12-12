@@ -2006,12 +2006,12 @@ async function start(){syncContinuousDailyShell(document);const $=id=>document.g
  document.querySelector('[data-sport="'+sport+'"]')?.setAttribute('aria-current','page');
  if(sport==='badminton'&&nav){
   const ranking=q.get('section')==='ranking';
-  const link=document.createElement('a');link.id='sports-badminton-ranking-link';link.href='sports.html?sport=badminton&section=ranking';link.textContent='อันดับโลก BWF · 5 ประเภท';if(ranking)link.setAttribute('aria-current','page');nav.append(link);
+  const link=document.createElement('a');link.id='sports-badminton-ranking-link';link.href='sports.html?sport=badminton&section=ranking';link.textContent='อันดับแบดมินตัน · 5 ประเภท';if(ranking)link.setAttribute('aria-current','page');nav.append(link);
   if(ranking){
    document.querySelector('[data-sport="badminton"]')?.removeAttribute('aria-current');
    document.title='อันดับโลกแบดมินตัน · Rallybook';
    const main=document.querySelector('main'),hero=main?.querySelector('.hero');
-   if(hero){hero.innerHTML='<small>BADMINTON / WORLD RANKING</small><h1>อันดับโลก <em>BWF</em></h1><p>ชายเดี่ยว · หญิงเดี่ยว · ชายคู่ · หญิงคู่ · คู่ผสม | อัปเดตตามประกาศรายสัปดาห์</p>'}
+   if(hero){hero.innerHTML='<small>BADMINTON / WORLD RANKING</small><h1>อันดับ <em>แบดมินตัน</em></h1><p>ชายเดี่ยว · หญิงเดี่ยว · ชายคู่ · หญิงคู่ · คู่ผสม</p>'}
    if(main)for(const child of main.children)if(child!==hero&&child!==nav){child.hidden=true;child.style.display='none'}
    const script=document.createElement('script');script.src='/api/data/badminton-ranking-center.js';script.onload=()=>window.RallybookBadmintonRanking?.mount(nav,path=>window.RallybookHubCore.get(path),{standalone:true,category:q.get('category')});script.onerror=()=>{const p=document.createElement('p');p.textContent='โหลด Ranking Center ไม่สำเร็จ กรุณาโหลดหน้าใหม่';nav.insertAdjacentElement('afterend',p)};document.head.appendChild(script);return
   }
