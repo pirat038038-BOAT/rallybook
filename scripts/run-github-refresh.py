@@ -240,13 +240,16 @@ if football_before is not None:
   print('Football data loss audit:',json.dumps({'counts':football_loss_report['counts'],'missingByColumn':football_loss_report['missingByColumn']},ensure_ascii=False),flush=True)
  except (OSError,ValueError,TypeError,KeyError,EOFError) as e:
   print('Football post-refresh audit unavailable:',type(e).__name__,flush=True)
+football_recovery_plan=None
+football_recovery_rejections=None
 # The archive recovery plan is audited on actual before/after boards. Keep the
 # first hourly release read-only so its candidate evidence can be reviewed.
 if football_after is not None:
  try:
   recovery=runpy.run_path(str(ROOT/'scripts/football-v101091-auto-recovery.py'))
   recovery_now=dt.datetime.now(dt.timezone.utc)
-  _,report=recovery['recover'](football_before,football_after,recovery_now)
+  football_recovery_plan,report=recovery['recover'](football_before,football_after,recovery_now)
+  football_recovery_rejections=report['rejectedCandidates']
   report.update(mode='dry_run',canonicalBoardsWritten=0,checkedAt=recovery_now.isoformat(),dates=football_audit_days)
   recovery['replace'](ROOT/'dist/sports-detail/football/automatic-recovery-preview.json',
       (json.dumps(report,ensure_ascii=False,separators=(',',':'))+'\n').encode())
@@ -263,6 +266,16 @@ if football_after is not None:
   print('Football provider health: '+str(len(report['providers']))+' providers from retained receipts',flush=True)
  except (OSError,ValueError,TypeError,KeyError,EOFError) as e:
   print('Football provider health unavailable:',type(e).__name__,flush=True)
+if football_after is not None:
+ try:
+  verification=runpy.run_path(str(ROOT/'scripts/football-v101093-recovery-verification.py'))
+  report=verification['verified_cells'](football_before,football_after,dt.datetime.now(dt.timezone.utc),
+      football_recovery_plan,football_recovery_rejections)
+  verification['R']['replace'](ROOT/'dist/sports-detail/football/recovery-verification.json',
+      (json.dumps(report,ensure_ascii=False,separators=(',',':'))+'\n').encode())
+  print('Football recovery verification:',json.dumps(report['counts'],ensure_ascii=False),flush=True)
+ except (OSError,ValueError,TypeError,KeyError,EOFError) as e:
+  print('Football recovery verification unavailable:',type(e).__name__,flush=True)
 # Measure retained football recovery only after the final detail rebuild.
 try:
  guarded_run([sys.executable,'scripts/football-v1096-recovery-monitor.py'],cwd=ROOT,check=True,timeout=30)

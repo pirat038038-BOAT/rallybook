@@ -87,6 +87,10 @@ def exercise(full=False,fail=(),approved=True):
             assert result['missingPreviouslyAvailableCells']==0 and result['networkRequests']==0
             preview=json.loads((root/'dist/sports-detail/football/automatic-recovery-preview.json').read_text())
             assert preview['mode']=='dry_run' and preview['canonicalBoardsWritten']==0 and preview['networkRequests']==0
+            health=json.loads((root/'dist/sports-detail/football/provider-health.json').read_text())
+            assert len(health['providers'])==8 and health['networkRequests']==0
+            verified=json.loads((root/'dist/sports-detail/football/recovery-verification.json').read_text())
+            assert verified['verifiedRecoveredCells']==0 and verified['networkRequests']==0
         except subprocess.CalledProcessError as e:error=pathlib.Path(e.cmd[1]).name
     return calls,error
 
