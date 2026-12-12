@@ -1085,16 +1085,27 @@ function verifiedDailyRanks(m,doc,date,now=new Date()){
  const f=doc.matches?.[m.id];if(!f||!Array.isArray(f.ranks)||f.ranks.length!==2)return [null,null];
  if(!['provider','aId','bId','start','gender','discipline'].every(k=>f.binding?.[k]===m[k]))return [null,null];
  return f.ranks.map(q=>{
-  if(!q||!Number.isSafeInteger(q.rank)||q.rank<1||!Number.isSafeInteger(q.points)||q.points<0||typeof q.publishedDate!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(q.publishedDate)||!/^https:\/\//.test(q.source||''))return null;
+  if(!q||!Number.isSafeInteger(q.rank)||q.rank<1||!Number.isSafeInteger(q.points)||q.points<0||typeof q.publishedDate!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(q.publishedDate)||!badmintonBwfSource(q.source))return null;
   const age=(Date.parse(date)-Date.parse(q.publishedDate))/86400000;
   if(!Number.isFinite(age)||age<=0||age>14||q.publishedDate>localDate)return null;
   return q;
  });
 }
+function badmintonBwfSource(source){
+ try{
+  const url=new URL(source);
+  return url.protocol==='https:'&&!url.username&&!url.password&&!url.search&&!url.hash&&
+   ['bwfbadminton.com','www.bwfbadminton.com','system.bwfbadminton.com','bwf.tournamentsoftware.com','extranet-api.bwf.sport','bwf.sport'].includes(url.hostname);
+ }catch{return false}
+}
 function bwfCell(m,side,points=false){
  const q=m.bwfRanks?.[side];
- if(!q)return '<span class="sports-unknown">ยังไม่พบข้อมูล BWF ที่ยืนยันได้</span>';
- return '<b>'+esc(points?q.points.toLocaleString('en-US'):'#'+q.rank)+'</b><small>'+esc(q.publishedDate)+'</small>'+sourceLink(q.source,'BWF');
+ if(!q||!badmintonBwfSource(q.source)){
+  if(points)return '<span class="sports-unknown">—</span>';
+  return '<span class="sports-unknown">ยังไม่ยืนยันอันดับ</span><details class="source-evidence-compact"><summary>แหล่งอันดับ</summary><small>'+
+   sourceLink('https://bwfbadminton.com/rankings/','ประกาศ BWF')+'</small><small><a href="sports.html?sport=badminton&amp;section=ranking&amp;source=badmintok">ดูอันดับอ้างอิง Badmintok</a></small></details>';
+ }
+ return '<b>'+esc(points?q.points.toLocaleString('en-US'):'#'+q.rank)+'</b><small>ประกาศ '+esc(q.publishedDate)+'</small><small>'+sourceLink(q.source,'แหล่งอันดับ BWF')+'</small>';
 }
 function simulatedFootball(row){
  return /\b(?:e[\s-]?(?:soccer|football)|virtual (?:soccer|football)|simulated reality league)\b/i.test(row.competition||'');

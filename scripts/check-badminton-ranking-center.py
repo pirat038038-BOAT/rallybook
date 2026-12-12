@@ -106,7 +106,7 @@ with tempfile.TemporaryDirectory() as tmp:
  assert len(observations)==5010 and health['acceptedFiles']==2
  index=B['build'](observations,root/'published',today)
  for category,info in index['categories'].items():
-  assert info['latest']=='2027-01-04'
+  assert info['latest']=='2027-01-04' and info['dates'][0]['top200']==200
   doc=json.loads(gzip.decompress((root/'published'/category/'2027-01-04.json.gz').read_bytes()))
   assert doc['weeklyDate']=='2026-12-28'
   assert len({r['rank'] for r in doc['rows'] if r['rank']<=500})==500

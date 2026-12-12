@@ -72,7 +72,7 @@ def build(rows,out=OUT,today=None,matches=(),canonical=None):
   for day in days:
    for ident,r in snaps[day].items():history.setdefault(ident,[]).append([day,r['rank'],r['points']])
   atomic(out/d/'history.json.gz',{'schema':1,'discipline':d,'dates':days,'participants':history},True)
-  index['categories'][d]={'dates':[{'date':day,'count':len(snaps[day])}for day in reversed(days)],'latest':days[-1]if days else None,'participants':len(history),'observations':sum(len(v)for v in history.values())}
+  index['categories'][d]={'dates':[{'date':day,'count':len(snaps[day]),'top200':len({r['rank'] for r in snaps[day].values() if 1<=r['rank']<=200})}for day in reversed(days)],'latest':days[-1]if days else None,'participants':len(history),'observations':sum(len(v)for v in history.values())}
   for i,day in enumerate(days):
    date=R['date'](day)
    def reference(min_age,max_age):

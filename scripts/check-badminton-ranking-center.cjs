@@ -31,15 +31,15 @@ assert(M.rankingHealthHtml(health,idx,Date.parse('2026-12-01T14:00:00Z')).includ
 assert(M.rankingHealthHtml(null,idx).includes('ยังไม่มีรายงาน'));
 console.log('PASS: ranking source status, category coverage, freshness and mismatch warning');
 
-const weeklyIndex={categories:{MS:{latest:'2026-12-01',dates:[{date:'2026-12-01',count:180}]},WS:{latest:'2026-11-24',dates:[{date:'2026-11-24',count:150}]},MD:{latest:'2026-12-08'},WD:{latest:'2026-02-31'},XD:{latest:null}}};
+const weeklyIndex={categories:{MS:{latest:'2026-12-01',dates:[{date:'2026-12-01',count:180,top200:174}]},WS:{latest:'2026-11-24',dates:[{date:'2026-11-24',count:150}]},MD:{latest:'2026-12-08'},WD:{latest:'2026-02-31'},XD:{latest:null}}};
 const weekly=M.weeklyStatus(weeklyIndex,'2026-12-05');
 assert.deepEqual(weekly.map(x=>x.discipline),['MS','WS','MD','WD','XD']);
 assert.deepEqual(weekly.map(x=>x.status),['current','overdue','invalid','missing','missing']);
-assert.equal(weekly[0].count,180);assert.equal(weekly[0].ageDays,4);
+assert.equal(weekly[0].count,180);assert.equal(weekly[0].topPositions,174);assert.equal(weekly[1].topPositions,null);assert.equal(weekly[0].ageDays,4);
 assert.equal(M.weeklyStatus(weeklyIndex,'2026-12-08')[0].status,'current');
 assert.equal(M.weeklyStatus(weeklyIndex,'2026-12-09')[0].status,'overdue');
 const wh=M.weeklyHtml(weeklyIndex,'2026-12-05','MD');
-assert(wh.includes('1/5')&&wh.includes('data-ranking-category="MD" aria-pressed="true"'));
+assert(wh.includes('174 / 200')&&wh.includes('1/5')&&wh.includes('data-ranking-category="MD" aria-pressed="true"'));
 assert.equal(M.weeklyStatus(null,'2026-12-05').filter(x=>x.status==='missing').length,5);
 const dailySrc=require('node:fs').readFileSync('dist/sports-daily.js','utf8');
 assert(dailySrc.includes('sports.html?sport=badminton&section=ranking'));
@@ -184,25 +184,26 @@ assert.deepEqual(weeks.map(w=>w.start),['2027-01-04','2026-12-28','2026-12-21'])
 assert.deepEqual(weeks[1],{start:'2026-12-28',end:'2027-01-03',dates:{MS:['2027-01-03','2026-12-29']}});
 assert.equal(weeks[0].dates.MS,undefined);
 assert.deepEqual(M.rankingWeeks(null,'2027-01-05'),[]);
-const ranks=Array.from({length:105},(_,i)=>({bwfId:String(i+1),rank:i+1,weekChange:i===99?11:0}));
-ranks.push({bwfId:'invalid',rank:0},{bwfId:'tie-at-100',rank:100});
-const top100=M.selectRows(ranks,{top:500,sort:'rank',direction:'desc'});
-assert.equal(top100.length,101); // Both entries tied for rank 100 are in scope.
-assert.equal(M.selectRows(ranks).at(-1).rank,100);
+const ranks=Array.from({length:205},(_,i)=>({bwfId:String(i+1),rank:i+1,weekChange:i===199?11:0}));
+ranks.push({bwfId:'invalid',rank:0},{bwfId:'tie-at-200',rank:200});
+const top200=M.selectRows(ranks,{top:500,sort:'rank',direction:'desc'});
+assert.equal(top200.length,201); // Both entries tied for rank 200 are in scope.
+assert.equal(M.selectRows(ranks).at(-1).rank,200);
 assert.equal(M.selectRows(ranks,{top:50}).length,50);
-assert.equal(M.rankingPage(top100,0).rows[0].rank,100);
-assert.equal(M.rankingPage(top100,0).rows.length,100);
-const last=M.rankingPage(top100,10);
-assert.deepEqual([last.index,last.pages,last.rows.at(-1).rank],[1,2,1]);
-const sheets=M.sheets({discipline:'WS',date:'2027-01-04'},top100)[0].rows;
-assert.equal(sheets.length,102);
-assert.equal(sheets.find(row=>row[2]==='100')[8],11);
-assert(!sheets.some(row=>row[2]==='101'));
+assert.equal(M.rankingPage(top200,0).rows[0].rank,200);
+assert.equal(M.rankingPage(top200,0).rows.length,100);
+const last=M.rankingPage(top200,10);
+assert.deepEqual([last.index,last.pages,last.rows.at(-1).rank],[2,3,1]);
+const sheets=M.sheets({discipline:'WS',date:'2027-01-04'},top200)[0].rows;
+assert.equal(sheets.length,202);
+assert.equal(sheets.find(row=>row[2]==='200')[8],11);
+assert(!sheets.some(row=>row[2]==='201'));
 assert(M.table([{rank:1,bwfId:'1',weekChange:4},{rank:2,bwfId:'2',weekChange:-1},{rank:3,bwfId:'3',weekChange:0}]).includes('↑ +4'));
-console.log('PASS: observed week selection across years, missing categories, Top 100 scope, ties, movement and export');
+console.log('PASS: observed week selection across years, missing categories, Top 200 scope, ties, movement and export');
 
 const route='https://example.invalid/sports.html?sport=badminton&section=ranking';
-const topView=M.rankingSourceView(route);
+assert(M.rankingSourceView(route).official && M.rankingSourceView(route).html.includes('1–200'));
+const topView=M.rankingSourceView(route+'&source=badmintok');
 assert(!topView.official && topView.html.includes('src="https://badmintok.my/rankings"'));
 assert(topView.html.includes('Badmintok · อันดับ 1–50') && topView.html.includes('sandbox="allow-scripts allow-same-origin"'));
 assert(topView.html.includes('source=bwf'));
