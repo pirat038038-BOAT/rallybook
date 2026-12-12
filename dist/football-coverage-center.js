@@ -218,42 +218,52 @@ const footballCoverageCenter = (() => {
       const overview = summarize(rows);
       const [providers, recovery, quality, final] = reports;
       const blocks = [];
-      const add = (title, headers, data) => {
+      const open = new Set([...panels.querySelectorAll('details[open]')].map(detail => detail.dataset.coveragePanel));
+      const add = (title, headers, dataset) => {
         const detail = document.createElement('details');
         const summary = document.createElement('summary');
+        detail.dataset.coveragePanel = title;
         summary.textContent = title;
-        detail.append(summary, table(headers, data));
+        detail.append(summary);
+        const show = () => {
+          if (!detail.open || detail.querySelector('[data-panel-report]')) return;
+          const report = table(headers, dataset());
+          report.dataset.panelReport = '';
+          detail.append(report);
+        };
+        detail.open = title === 'ภาพรวม' || open.has(title);
+        show();
+        detail.addEventListener('toggle', show);
         blocks.push(detail);
       };
-      add('ภาพรวม', columns, [line('แมตช์ตามตัวกรอง', overview),
+      add('ภาพรวม', columns, () => [line('แมตช์ตามตัวกรอง', overview),
         ...Object.keys(labels).map(k => line(labels[k], summarize(rows, k)))]);
       for (const [title, key] of [['รายวัน','date'], ['ประเทศ','country'], ['ลีก','league']]) {
-        add(title, columns, group(rows, key, ceiling).map(([k, c]) => line(k, c)));
+        add(title, columns, () => group(rows, key, ceiling).map(([k, c]) => line(k, c)));
       }
-      add('สถิติทีม', columns, [line(labels.standings, summarize(rows, 'standings'))]);
-      add('ประวัติผลการแข่งขัน', columns, [line(labels.results, summarize(rows, 'results'))]);
+      add('สถิติทีม', columns, () => [line(labels.standings, summarize(rows, 'standings'))]);
+      add('ประวัติผลการแข่งขัน', columns, () => [line(labels.results, summarize(rows, 'results'))]);
       add('ตลาดราคา', [...columns, 'สดตามเกณฑ์ / คู่ที่รอหรือแข่ง'],
-        Object.keys(markets).map(k => [...line(labels[k], summarize(rows, k)),
+        () => Object.keys(markets).map(k => [...line(labels[k], summarize(rows, k)),
           rows.filter(r => r.freshMarkets[k]).length + ' / ' + rows.filter(r => r.active).length]));
       add('ข้อมูลผู้ให้บริการ', ['แหล่ง', 'คู่ในตัวกรอง', 'สถานะหลักฐานล่าสุด', 'สำเร็จล่าสุด', 'ล้มเหลวล่าสุด'],
-        group(rows, 'provider', ceiling).map(([p, c]) => {
+        () => group(rows, 'provider', ceiling).map(([p, c]) => {
           const h = providers?.providers?.[p];
           return [safeText(p), c.eligible, h?.responseStatus, h?.lastSuccessAt, h?.lastFailureAt];
         }));
       add('การกู้คืน · รอบรวม', ['ตรวจเมื่อ', 'คู่ที่มีข้อเสนอ', 'ช่องที่มีข้อเสนอ', 'ยืนยันว่าเขียนสำเร็จ'],
-        recovery ? [[recovery.checkedAt, recovery.recoveredFixtures, recovery.verifiedRecoveredCells,
+        () => recovery ? [[recovery.checkedAt, recovery.recoveredFixtures, recovery.verifiedRecoveredCells,
           quality?.verifiedRecoveredCells]] : []);
       add('คุณภาพข้อมูล · รอบรวม', ['ตรวจเมื่อ', 'คู่เทียบได้', 'ช่องขาดก่อน', 'ช่องขาดหลัง', 'ID ซ้ำ'],
-        quality ? [[quality.checkedAt, quality.counts?.comparedFixtures, quality.counts?.missingBefore,
+        () => quality ? [[quality.checkedAt, quality.counts?.comparedFixtures, quality.counts?.missingBefore,
           quality.counts?.missingAfter, quality.counts?.duplicateMatchIds]] : []);
       add('การใช้ API · หลักฐานล่าสุด', ['แหล่ง', 'โควตาวัน', 'โควตาเดือน', 'โควตาที่รายงาน', 'ตรวจเมื่อ'],
-        Object.entries(providers?.providers || {}).filter(([,v]) => v.remainingCreditsAtReceipt).map(([k,v]) => {
+        () => Object.entries(providers?.providers || {}).filter(([,v]) => v.remainingCreditsAtReceipt).map(([k,v]) => {
           const q = v.remainingCreditsAtReceipt;
           return [k, q.dailyRemaining, q.monthlyRemaining, q.remaining, q.observedAt];
         }));
       add('ประวัติการตรวจ · รายวัน', ['วันที่', 'ตรวจต้นทางล่าสุด', 'รอบตรวจคุณภาพ'],
-        selected.map(d => [d, dates[d]?.checkedAt, final?.days?.find(v => v.date === d) ? final.checkedAt : null]));
-      blocks[0].open = true;
+        () => selected.map(d => [d, dates[d]?.checkedAt, final?.days?.find(v => v.date === d) ? final.checkedAt : null]));
       if (overview.percent !== null) {
         const meter = document.createElement('meter');
         meter.min = 0;
@@ -322,15 +332,17 @@ const footballCoverageCenter = (() => {
       if (started) return;
       started = true;
       try {
-        const [index, receipts] = await Promise.all([get('sports-daily/index.json'), readReports()]);
+        const receipts = readReports();
+        const index = await get('sports-daily/index.json');
         dates = index?.sports?.football?.dates || {};
-        reports = receipts;
         const today = dayString.format(new Date());
         const last = Object.keys(dates).filter(d => d <= today).sort().at(-1);
         filter.elements.from.value = last || today;
         filter.elements.to.value = last || today;
         filter.hidden = false;
         await load();
+        reports = await receipts;
+        if (panels.childElementCount) display();
       } catch {
         started = false;
         status.textContent = 'อ่านดัชนีฟุตบอลไม่ได้ ปิดและเปิดหัวข้อนี้อีกครั้งเพื่อลองใหม่';
