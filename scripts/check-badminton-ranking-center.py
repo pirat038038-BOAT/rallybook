@@ -85,3 +85,43 @@ with tempfile.TemporaryDirectory() as tmp:
  assert B['publish_refresh']([],{'storedObservations':0},out=out,today=dt.date(2026,12,7))['status']=='rebuilt'
  assert json.loads((out/'index.json').read_text())['categories']['MS']['latest'] is None
 print('PASS: retain published center on failed archive read, resume when readable, distinguish genuine empty archive')
+
+# Read two weekly files through the real inbox and preserve exact pair identities.
+with tempfile.TemporaryDirectory() as tmp:
+ root=pathlib.Path(tmp)
+ inbox=root/'inbox';inbox.mkdir()
+ archive=root/'ranking.json'
+ today=dt.date(2027,1,5)
+ ranking=B['R']
+ for day in ('2026-12-28','2027-01-04'):
+  approved=[]
+  for category in sorted(ranking['DISCIPLINES']):
+   for position in range(1,502):
+    ident=str(position) if category.endswith('S') else str(position)+'+'+str(position+1000)
+    rank=position if position>2 or day=='2026-12-28' else 3-position
+    approved.append(dict(base,discipline=category,bwfId=ident,rank=rank,points=502-rank,
+                         source='https://bwfbadminton.com/rankings/',publishedDate=day))
+  (inbox/(day+'.json')).write_text(json.dumps({'schema':1,'authorized':True,'rows':approved}))
+ observations,health=ranking['ingest_exports'](today,inbox,archive)
+ assert len(observations)==5010 and health['acceptedFiles']==2
+ index=B['build'](observations,root/'published',today)
+ for category,info in index['categories'].items():
+  assert info['latest']=='2027-01-04'
+  doc=json.loads(gzip.decompress((root/'published'/category/'2027-01-04.json.gz').read_bytes()))
+  assert doc['weeklyDate']=='2026-12-28'
+  assert len({r['rank'] for r in doc['rows'] if r['rank']<=500})==500
+  assert [(r['rank'],r['weekChange']) for r in doc['rows'][:3]]==[(1,1),(2,-1),(3,0)]
+print('PASS: automatic inbox ingestion of two 500-rank weeks, singles and pairs, and exact week-over-week movement')
+
+with tempfile.TemporaryDirectory() as tmp:
+ out=pathlib.Path(tmp)
+ B['build']([dict(base,publishedDate=day,rank=rank,points=100) for day,rank in
+             [('2026-12-21',10),('2026-12-29',9),('2027-01-04',8)]],out,dt.date(2027,1,5))
+ first=json.loads(gzip.decompress((out/'MS/2026-12-29.json.gz').read_bytes()))
+ second=json.loads(gzip.decompress((out/'MS/2027-01-04.json.gz').read_bytes()))
+ assert first['weeklyDate']=='2026-12-21' and second['weeklyDate']=='2026-12-29'
+ B['build']([dict(base,publishedDate='2026-12-27',rank=10,points=100),
+             dict(base,publishedDate='2027-01-04',rank=8,points=100)],out,dt.date(2027,1,5))
+ doc=json.loads(gzip.decompress((out/'MS/2027-01-04.json.gz').read_bytes()))
+ assert doc['weeklyDate'] is None and doc['rows'][0]['weekChange'] is None
+print('PASS: real prior calendar week across New Year and skipped weeks remain unknown')

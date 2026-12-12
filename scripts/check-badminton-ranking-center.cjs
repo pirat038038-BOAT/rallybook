@@ -174,3 +174,21 @@ assert(M.badmintokEvidenceHtml(tokEvidence,tokAt-86400000).includes('ยัง�
 assert(M.rankingHealthHtml(null,{},tokAt).includes('250 / 250'));
 assert(M.rankingHealthHtml(health,idx,tokAt).includes('249 / 250'));
 console.log('PASS: measured Badmintok five-category reference, separate dates and no doubles identity inference');
+
+const weekIndex={categories:{
+ MS:{dates:[{date:'2027-01-10',count:10},{date:'2027-01-03',count:500},{date:'2026-12-29',count:499},{date:'2026-12-29',count:499}]},
+ WS:{dates:[{date:'2027-01-04',count:500},{date:'2026-12-22',count:500},{date:'2026-02-31',count:5}]}
+}};
+const weeks=M.rankingWeeks(weekIndex,'2027-01-05');
+assert.deepEqual(weeks.map(w=>w.start),['2027-01-04','2026-12-28','2026-12-21']);
+assert.deepEqual(weeks[1],{start:'2026-12-28',end:'2027-01-03',dates:{MS:['2027-01-03','2026-12-29']}});
+assert.equal(weeks[0].dates.MS,undefined);
+assert.deepEqual(M.rankingWeeks(null,'2027-01-05'),[]);
+const top500=M.selectRows(Array.from({length:501},(_,i)=>({bwfId:String(i+1),rank:i+1})),{top:500,sort:'rank',direction:'desc'});
+assert.equal(M.rankingPage(top500,0).rows[0].rank,500);
+assert.equal(M.rankingPage(top500,0).rows.length,100);
+const last=M.rankingPage(top500,10);
+assert.deepEqual([last.index,last.pages,last.rows.at(-1).rank],[4,5,1]);
+assert.equal(M.sheets({discipline:'WS',date:'2027-01-04'},top500)[0].rows.length,501);
+assert(M.table([{rank:1,bwfId:'1',weekChange:4},{rank:2,bwfId:'2',weekChange:-1},{rank:3,bwfId:'3',weekChange:0}]).includes('↑ +4'));
+console.log('PASS: observed week selection across years, missing categories, 500 ranks, pagination and full export');
