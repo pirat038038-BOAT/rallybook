@@ -184,11 +184,19 @@ assert.deepEqual(weeks.map(w=>w.start),['2027-01-04','2026-12-28','2026-12-21'])
 assert.deepEqual(weeks[1],{start:'2026-12-28',end:'2027-01-03',dates:{MS:['2027-01-03','2026-12-29']}});
 assert.equal(weeks[0].dates.MS,undefined);
 assert.deepEqual(M.rankingWeeks(null,'2027-01-05'),[]);
-const top500=M.selectRows(Array.from({length:501},(_,i)=>({bwfId:String(i+1),rank:i+1})),{top:500,sort:'rank',direction:'desc'});
-assert.equal(M.rankingPage(top500,0).rows[0].rank,500);
-assert.equal(M.rankingPage(top500,0).rows.length,100);
-const last=M.rankingPage(top500,10);
-assert.deepEqual([last.index,last.pages,last.rows.at(-1).rank],[4,5,1]);
-assert.equal(M.sheets({discipline:'WS',date:'2027-01-04'},top500)[0].rows.length,501);
+const ranks=Array.from({length:105},(_,i)=>({bwfId:String(i+1),rank:i+1,weekChange:i===99?11:0}));
+ranks.push({bwfId:'invalid',rank:0},{bwfId:'tie-at-100',rank:100});
+const top100=M.selectRows(ranks,{top:500,sort:'rank',direction:'desc'});
+assert.equal(top100.length,101); // Both entries tied for rank 100 are in scope.
+assert.equal(M.selectRows(ranks).at(-1).rank,100);
+assert.equal(M.selectRows(ranks,{top:50}).length,50);
+assert.equal(M.rankingPage(top100,0).rows[0].rank,100);
+assert.equal(M.rankingPage(top100,0).rows.length,100);
+const last=M.rankingPage(top100,10);
+assert.deepEqual([last.index,last.pages,last.rows.at(-1).rank],[1,2,1]);
+const sheets=M.sheets({discipline:'WS',date:'2027-01-04'},top100)[0].rows;
+assert.equal(sheets.length,102);
+assert.equal(sheets.find(row=>row[2]==='100')[8],11);
+assert(!sheets.some(row=>row[2]==='101'));
 assert(M.table([{rank:1,bwfId:'1',weekChange:4},{rank:2,bwfId:'2',weekChange:-1},{rank:3,bwfId:'3',weekChange:0}]).includes('↑ +4'));
-console.log('PASS: observed week selection across years, missing categories, 500 ranks, pagination and full export');
+console.log('PASS: observed week selection across years, missing categories, Top 100 scope, ties, movement and export');
