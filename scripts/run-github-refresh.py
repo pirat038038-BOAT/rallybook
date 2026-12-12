@@ -31,6 +31,8 @@ def refresh_sports_details():
  except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:print('Optional volleyball standing recovery failed safely:',type(e).__name__,flush=True)
  try:guarded_run([sys.executable,'scripts/refresh-football-summaries.py'],cwd=ROOT,check=True,timeout=55)
  except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:print('Optional football summary enrichment failed safely:',type(e).__name__,flush=True)
+ # Fill only explicitly evidenced Scores24 season membership before the audit.
+ guarded_run([sys.executable,'scripts/football-v101101-season-recovery.py','--apply'],cwd=ROOT,check=True,timeout=25)
  # Retain superseded ESPN schedules before rebuilding basketball detail IDs.
  guarded_run([sys.executable,'scripts/reconcile-basketball-fixture-dates.py','--apply'],cwd=ROOT,check=True,timeout=25)
  guarded_run([sys.executable,'scripts/build-sports-details.py'],cwd=ROOT,check=True,timeout=120)
