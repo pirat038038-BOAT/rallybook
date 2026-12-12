@@ -1,0 +1,21 @@
+name: Football V10.10.9 final quality validation
+on:
+  pull_request:
+    paths:
+      - 'scripts/football-v10109-final-quality-validation.py'
+      - 'scripts/check-football-v10109-final-quality-validation.py'
+      - 'scripts/run-github-refresh.py'
+      - '.github/workflows/football-v10109-final-quality-validation.yml'
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m py_compile scripts/football-v10109-final-quality-validation.py scripts/run-github-refresh.py
+      - run: python scripts/check-football-v10109-final-quality-validation.py
+      - run: python scripts/football-v10109-final-quality-validation.py
