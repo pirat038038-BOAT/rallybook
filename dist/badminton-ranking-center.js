@@ -313,21 +313,26 @@ function rankingPage(rows,page){
 function rankingSourceView(locationUrl){
  const url=new URL(locationUrl);
  const source=url.searchParams.get('source');
- const official=source!=='badmintok';
- const bwf=new URL(url),badmintok=new URL(url);
+ const privateLibrary=source==='private';
+ const official=source!=='badmintok'&&!privateLibrary;
+ const bwf=new URL(url),badmintok=new URL(url),local=new URL(url);
  bwf.searchParams.set('source','bwf');
  badmintok.searchParams.set('source','badmintok');
  badmintok.searchParams.delete('category');
  badmintok.searchParams.delete('week');
+ local.searchParams.set('source','private');
+ local.searchParams.delete('category');
+ local.searchParams.delete('week');
  const path=u=>esc(u.pathname+u.search);
  const link=(u,label,active)=>'<a href="'+path(u)+'"'+(active?' aria-current="page"':'')+'>'+label+'</a>';
  const top50='https://badmintok.my/rankings';
  return {
-  official,
+  official,privateLibrary,
   html:'<nav class="sport-tabs" aria-label="แหล่งอันดับแบดมินตัน">'+
-   link(badmintok,'Badmintok · อันดับ 1–50',!official)+
-   link(bwf,'อันดับ BWF · 1–'+TOP_RANK,official)+'</nav>'+
-   (official?'':'<p>อันดับอ้างอิง 5 ประเภทจาก Badmintok · <a href="'+top50+'" target="_blank" rel="noopener noreferrer">เปิดต้นทาง ↗</a></p>'+
+   link(badmintok,'Badmintok · อันดับ 1–50',source==='badmintok')+
+   link(bwf,'อันดับ BWF · 1–'+TOP_RANK,official)+
+   link(local,'คลังส่วนตัว · โปรไฟล์นักกีฬา',privateLibrary)+'</nav>'+
+   (source!=='badmintok'?'':'<p>อันดับอ้างอิง 5 ประเภทจาก Badmintok · <a href="'+top50+'" target="_blank" rel="noopener noreferrer">เปิดต้นทาง ↗</a></p>'+
     '<iframe title="อันดับแบดมินตัน 1–50 จาก Badmintok" src="'+top50+'" loading="lazy" referrerpolicy="no-referrer" '+
     'sandbox="allow-scripts allow-same-origin" style="display:block;width:100%;height:clamp(620px,82vh,960px);border:1px solid #dfe7de;border-radius:8px"></iframe>')
  };
@@ -340,6 +345,15 @@ function mount(anchor,get,options={}){
   sources.className='box';
   sources.innerHTML=view.html;
   anchor.insertAdjacentElement('afterend',sources);
+  if(view.privateLibrary){
+   const library=document.createElement('div'),script=document.createElement('script');
+   library.textContent='กำลังเปิดคลังส่วนตัว…';
+   sources.insertAdjacentElement('afterend',library);
+   script.src='/api/data/badmintok-private-library.js';
+   script.onerror=()=>{library.textContent='เปิดคลังส่วนตัวไม่สำเร็จ กรุณาโหลดหน้าใหม่'};
+   script.onload=()=>{library.replaceChildren();window.RallybookBadmintokPrivate.mount(library)};
+   document.head.append(script);
+  }
   if(!view.official)return;
   anchor=sources;
  }

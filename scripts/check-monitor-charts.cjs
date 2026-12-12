@@ -211,7 +211,7 @@ assert.equal(aligned[0][2].value,null);assert.equal(aligned[1][2].value,20);
 const moveHTML=RH.movementHtml([{name:'<Player A>'}],[rankRows]);
 assert(moveHTML.includes('&lt;Player A&gt;')&&moveHTML.includes('+5')&&moveHTML.includes('-4')&&moveHTML.includes('คงประกาศเดิม')&&moveHTML.includes('3 / 9'));
 assert(RH.movementHtml([{name:'A'}],[[rankRows[0]]]).includes('ยังไม่มีคู่ประกาศใหม่'));
-assert(fs.readFileSync('dist/rank-history-charts.js','utf8').includes('movementHtml(config.players,rows)'));
+assert.match(fs.readFileSync('dist/rank-history-charts.js','utf8'), /body\.innerHTML\s*=\s*combinedHtml\(config\.players,\s*rows,\s*labels\.checked\)/);
 console.log('PASS: tennis rank movement, held publication, unknown and unranked gaps, same-date conflict, calendar alignment and escaping');
 
 const freshnessNow=Date.parse('2026-11-29T13:00:00Z');

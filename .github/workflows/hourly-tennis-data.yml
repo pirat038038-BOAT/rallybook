@@ -27,6 +27,7 @@ on:
       - "scripts/check-tennis-match-fields.py"
       - "dist/sports-daily.js"
       - "dist/badminton-ranking-center.js"
+      - "dist/badmintok-private-library.js"
       - "scripts/check-daily-export.cjs"
       - "dist/odds-history.js"
       - "dist/match-markets.js"
