@@ -55,7 +55,7 @@ def status(receipt):
     if reason in ('quota_exhausted', 'provider_month_block') or receipt.get('remaining') == 0 and raw == 'stopped':
         return 'quota_exhausted', code
     if raw == 'ok':
-        count = receipt.get('matches', receipt.get('results'))
+        count = receipt.get('matches', receipt.get('events', receipt.get('results')))
         return ('no_data_published' if type(count) is int and count == 0 else 'success'), code
     if raw in ('partial', 'reserved', 'started'):
         return raw, code
@@ -125,6 +125,13 @@ def report(root, boards, now, env=None):
         for error in A['seq'](doc.get('errors')):
             if isinstance(error, dict) and error.get('provider') in PRIMARY and error.get('date') in (None, day):
                 event(error['provider'], doc.get('attemptedAt'), error, 'fixture')
+
+    daily_index = read(root / 'dist/sports-daily/index.json')
+    fixture_index = A['obj'](A['obj'](daily_index.get('sports')).get('football'))
+    for entry in A['seq'](fixture_index.get('sources')):
+        if not isinstance(entry, dict) or entry.get('provider') not in PRIMARY:
+            continue
+        event(entry['provider'], fixture_index.get('lastAttemptAt'), entry, 'fixtureIndex')
 
     for provider, filename in RECEIPTS.items():
         receipt = read(root / filename)

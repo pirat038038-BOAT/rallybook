@@ -75,6 +75,15 @@ class ProviderHealthTests(unittest.TestCase):
         self.assertEqual(providers['Football-Data.org']['responseStatus'], 'no_data_published')
         self.assertEqual(providers['Football-Data.org']['observationAge'], 'unknown')
 
+    def test_successful_board_receipt_is_read_from_the_existing_index(self):
+        self.write('dist/sports-daily/index.json', {'sports': {'football': {
+            'lastAttemptAt': NOW.isoformat(),
+            'sources': [{'provider': 'ESPN', 'status': 'ok', 'events': 16}]}}})
+        espn = self.report()['providers']['ESPN']
+        self.assertEqual(espn['lastSuccessAt'], NOW.astimezone(dt.timezone.utc).isoformat())
+        self.assertEqual(espn['storedFixtures'], 0)
+        self.assertEqual(espn['observationAge'], 'unknown')
+
     def test_http_and_scheduling_are_distinct(self):
         for receipt, expected in (
             ({'httpStatus': 503}, 'provider_unavailable'),
