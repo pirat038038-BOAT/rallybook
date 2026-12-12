@@ -55,6 +55,7 @@ on:
       - "scripts/check-badminton-config.py"
       - "scripts/badminton-ranking.py"
       - "scripts/build-badminton-ranking-center.py"
+      - "scripts/fetch-badminton-ranking-feed.py"
       - "data/badminton-ranking-inbox/*.json"
       - "scripts/refresh-extra-sports.py"
       - "scripts/check-extra-sports.py"
@@ -153,6 +154,12 @@ jobs:
             echo "Profile refresh incomplete; retaining prior committed data"
             git restore -- dist/career-high.json
           fi
+      - name: Stage authorized Badminton ranking feed
+        if: github.ref == 'refs/heads/main' && vars.RALLYBOOK_BWF_RANKING_FEED_APPROVED == 'yes' && vars.RALLYBOOK_BWF_RANKING_FEED_URL != ''
+        env:
+          RALLYBOOK_BWF_RANKING_FEED_APPROVED: ${{ vars.RALLYBOOK_BWF_RANKING_FEED_APPROVED }}
+          RALLYBOOK_BWF_RANKING_FEED_URL: ${{ vars.RALLYBOOK_BWF_RANKING_FEED_URL }}
+        run: python scripts/fetch-badminton-ranking-feed.py
       # API quota is now reserved immediately before each optional collector
       # inside run-github-refresh.py, with the same authorized main-only checks.
       - name: Refresh all five sports (full historical enrichment once per Bangkok day)
