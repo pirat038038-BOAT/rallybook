@@ -1,0 +1,529 @@
+"""Verified field recovery from public ESPN events and retained volleyball boards."""
+from collections import Counter, defaultdict
+from copy import deepcopy
+from datetime import datetime, timedelta
+import re
+from urllib.parse import parse_qs, urlsplit
+from zoneinfo import ZoneInfo
+
+from volleyball_archive_import_v3 import verified_sets
+
+TH = ZoneInfo("Asia/Bangkok")
+ESPN = "https://site.api.espn.com"
+NCAA = {
+    "volleyball/womens-college-volleyball": ("women", "NCAA Women's Volleyball"),
+    "volleyball/mens-college-volleyball": ("men", "NCAA Men's Volleyball"),
+}
+ROUNDS = {"first round", "second round", "regional semifinal", "regional final", "national semifinal", "national final"}
+EMPTY = {"", "-", "—", "n/a", "none", "unknown", "tbd", "ไม่ระบุ", "ยังไม่ยืนยัน"}
+
+
+def time(value):
+    try:
+        value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return value if value.utcoffset() is not None else None
+    except (TypeError, ValueError, AttributeError, OverflowError):
+        return None
+
+
+def present(value):
+    return isinstance(value, str) and value.strip().casefold() not in EMPTY
+
+
+def team_id(value):
+    return (type(value) is int and value > 0) or (
+        isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}", value)
+        and value.casefold() not in EMPTY | {"0", "undefined", "null"}
+    )
+
+
+def ids(row):
+    return row.get("aId"), row.get("bId")
+
+
+def valid_pair(row):
+    a, b = ids(row)
+    return all(map(team_id, (a, b))) and str(a) != str(b)
+
+
+def source_url(url, host=None):
+    try:
+        parsed = urlsplit(url if isinstance(url, str) else "")
+    except ValueError:
+        return False
+    return (parsed.scheme == "https" and parsed.hostname and (host is None or parsed.hostname == host)
+            and not parsed.username and not parsed.password)
+
+
+def scoped_context(row):
+    if row.get("provider") != "ESPN" or row.get("sourceConflicts"):
+        return None
+    candidates = set()
+    for c in row.get("sourceContexts") or []:
+        if not isinstance(c, dict) or c.get("provider") != "ESPN" or c.get("tableEligible") is False:
+            continue
+        feed, season = c.get("feed"), c.get("seasonYear")
+        if feed not in NCAA or type(season) is not int or not 1900 <= season <= 2100:
+            continue
+        gender, league = NCAA[feed]
+        if (c.get("teamIds") != list(map(str, ids(row))) or c.get("leagueName") != league or
+            row.get("competition") != league or row.get("gender") != gender or row.get("discipline") != "teams" or
+            c.get("tableKey") != f"ESPN|{feed}|{season}"):
+            continue
+        candidates.add((feed, season))
+    return next(iter(candidates)) if len(candidates) == 1 else None
+
+
+def scoreboard_url(feed, query_day):
+    return f"{ESPN}/apis/site/v2/sports/{feed}/scoreboard?dates={query_day}&limit=1000"
+
+
+def espn_fields(row, event, source, observed):
+    """Project only explicit venue, season or round fields on a native ESPN match."""
+    context = scoped_context(row)
+    if not context or not valid_pair(row) or not isinstance(event, dict) or not time(observed):
+        return None
+    feed, season = context
+    native = event.get("id")
+    if not isinstance(native, str) or not re.fullmatch(r"[1-9][0-9]+", native) or row.get("id") != "espn-volleyball-" + native:
+        return None
+    parsed = urlsplit(source)
+    if not source_url(source, "site.api.espn.com") or parsed.path != f"/apis/site/v2/sports/{feed}/scoreboard":
+        return None
+    date_query = parse_qs(parsed.query).get("dates", [])
+    if len(date_query) != 1 or not re.fullmatch(r"20[0-9]{6}", date_query[0]):
+        return None
+    competitions = event.get("competitions")
+    if not isinstance(competitions, list) or len(competitions) != 1 or not isinstance(competitions[0], dict):
+        return None
+    comp = competitions[0]
+    start = time(row.get("start"))
+    if not start or time(event.get("date")) != start or time(comp.get("date")) != start or comp.get("id") != native:
+        return None
+    if start.astimezone(TH).date().isoformat() != row.get("date") or comp.get("timeValid") is False:
+        return None
+    competitors = comp.get("competitors")
+    if not isinstance(competitors, list) or len(competitors) != 2 or not all(isinstance(c, dict) for c in competitors):
+        return None
+    ordered = {c.get("homeAway"): c for c in competitors}
+    if set(ordered) != {"home", "away"}:
+        return None
+    aligned = tuple(ordered[side] for side in ("home", "away"))
+    if tuple(c.get("id") for c in aligned) != tuple(map(str, ids(row))) or any(
+        not isinstance(c.get("team"), dict) or c["team"].get("id") != c.get("id") for c in aligned
+    ):
+        return None
+    edition = event.get("season")
+    if not isinstance(edition, dict) or edition.get("year") != season:
+        return None
+    values = {"season": str(season)}
+    venue = comp.get("venue")
+    if isinstance(venue, dict) and team_id(venue.get("id")) and present(venue.get("fullName")):
+        values["venue"] = venue["fullName"].strip()[:180]
+    notes = comp.get("notes")
+    rounds = set()
+    if isinstance(notes, list):
+        for note in notes:
+            headline = note.get("headline") if isinstance(note, dict) else None
+            if present(headline) and note.get("type") == "event" and " - " in headline:
+                suffix = headline.rsplit(" - ", 1)[1].strip()
+                if suffix.casefold() in ROUNDS:
+                    rounds.add(suffix)
+    if len(rounds) == 1:
+        values["round"] = next(iter(rounds))
+    return {"provider": "ESPN", "id": row["id"], "start": row["start"], "date": row["date"],
+            "teamIds": list(ids(row)), "feed": feed, "seasonYear": season,
+            "source": source, "checkedAt": observed, "values": values}
+
+
+def fill_missing(row, field, value, proof):
+    if value is None or present(row.get(field)) or row.get(field) not in (None, "", [], [[], []], "—", "-", "unknown"):
+        return False
+    evidence = row.get("fieldEvidence")
+    if evidence is not None and not isinstance(evidence, dict):
+        return False
+    if evidence is not None and field in evidence:
+        return False
+    row[field] = deepcopy(value)
+    row.setdefault("fieldEvidence", {})[field] = deepcopy(proof)
+    return True
+
+
+def fill_espn(row, observation, now):
+    if not observation or not isinstance(observation, dict) or not valid_pair(row):
+        return []
+    context = scoped_context(row)
+    observed = time(observation.get("checkedAt"))
+    start = time(row.get("start"))
+    if (not context or context != (observation.get("feed"), observation.get("seasonYear")) or not observed or observed > now
+        or observation.get("provider") != "ESPN" or not source_url(observation.get("source"), "site.api.espn.com")
+        or not start or time(observation.get("start")) != start or observation.get("date") != row.get("date")
+        or observation.get("id") != row.get("id") or observation.get("teamIds") != list(ids(row))):
+        return []
+    values = observation.get("values")
+    if not isinstance(values, dict) or values.get("season") != str(context[1]):
+        return []
+    recovered = []
+    for k, v in values.items():
+        if k not in ("season", "round", "venue") or not present(v) or len(v) > 180:
+            continue
+        if k == "round" and v.casefold() not in ROUNDS:
+            continue
+        proof = {"provider": "ESPN", "source": observation["source"], "checkedAt": observation["checkedAt"],
+                 "sourceMatchId": row["id"], "teamIds": list(ids(row)), "season": str(context[1]),
+                 "basis": "exact_espn_native_scoreboard_event"}
+        if fill_missing(row, k, v, proof):
+            recovered.append(k)
+    return recovered
+
+
+def retain_espn_fields(row, prior, now):
+    context = scoped_context(row)
+    if not context or context != scoped_context(prior) or any(
+        row.get(k) != prior.get(k) for k in ("id", "date", "aId", "bId", "a", "b", "start")
+    ):
+        return
+    for field in ("season", "venue", "round"):
+        proof = (prior.get("fieldEvidence") or {}).get(field)
+        if not isinstance(proof, dict) or proof.get("basis") != "exact_espn_native_scoreboard_event":
+            continue
+        observed = time(proof.get("checkedAt"))
+        if (proof.get("provider") == "ESPN" and source_url(proof.get("source"), "site.api.espn.com") and
+            proof.get("sourceMatchId") == row["id"] and proof.get("teamIds") == list(ids(row)) and
+            proof.get("season") == str(context[1]) and observed and observed <= now and present(prior.get(field))):
+            fill_missing(row, field, prior[field], proof)
+
+
+def fixture_scope(row):
+    if not all(present(row.get(k)) for k in ("provider", "competition", "country", "discipline")):
+        return None
+    return tuple(row[k] for k in ("provider", "country", "competition", "discipline"))
+
+
+def known_identity(row):
+    return (valid_pair(row) and fixture_scope(row) is not None and not row.get("sourceConflicts")
+            and present(row.get("id")) and all(present(row.get(side)) for side in ("a", "b")))
+
+
+def gender_index(rows, now):
+    candidates = defaultdict(list)
+    for row in rows:
+        scope = fixture_scope(row)
+        observed = time(row.get("checkedAt"))
+        if (not known_identity(row) or not observed or observed > now or row.get("status") != "completed" or
+            row.get("gender") not in ("men", "women") or not source_url(row.get("source"))):
+            continue
+        # Only retain native observations here. Derived labels cannot reinforce themselves.
+        if (row.get("fieldEvidence") or {}).get("gender"):
+            continue
+        for side in ("a", "b"):
+            candidates[(*scope, str(row[side + "Id"]), row[side])].append(row)
+    return candidates
+
+
+def fill_gender(row, index, now):
+    cutoff = time(row.get("start"))
+    if (present(row.get("gender")) or not known_identity(row) or not cutoff or
+        row.get("status") not in ("scheduled", "live", "completed")):
+        return False
+    limit = min(cutoff, now)
+    scope = fixture_scope(row)
+    evidence = []
+    for side in ("a", "b"):
+        matches = [prior for prior in index.get((*scope, str(row[side + "Id"]), row[side]), [])
+                   if limit - timedelta(days=35) <= time(prior["checkedAt"]) <= limit and
+                   prior["id"] != row["id"] and time(prior.get("start")) and time(prior["start"]) <= time(prior["checkedAt"])]
+        genders = {m["gender"] for m in matches}
+        if len(genders) != 1:
+            return False
+        evidence.append(max(matches, key=lambda m: time(m["checkedAt"])))
+    if evidence[0]["gender"] != evidence[1]["gender"]:
+        return False
+    latest = max(evidence, key=lambda m: time(m["checkedAt"]))
+    return fill_missing(row, "gender", latest["gender"],
+        {"provider": latest["provider"], "source": latest["source"], "checkedAt": latest["checkedAt"],
+         "sourceMatchId": latest["id"], "basis": "retained_exact_two_native_team_identities",
+         "teamIds": list(ids(row)), "competition": row["competition"],
+         "observations": [{k: r[k] for k in ("id", "source", "checkedAt")} for r in evidence]})
+
+
+def safe_final(row):
+    if (not known_identity(row) or row.get("status") != "completed" or row.get("discipline") not in ("teams", "beach")
+        or any(token in str(row.get("statusDetail", "")).casefold()
+               for token in ("walkover", "walk-over", "awarded", "abandon", "forfeit", "retired"))):
+        return None
+    score = row.get("score")
+    if not isinstance(score, list) or len(score) != 2 or any(str(s) not in ("0", "1", "2", "3") for s in score):
+        return None
+    a, b = map(int, score)
+    target = 2 if row["discipline"] == "beach" else 3
+    winner = 1 if a > b else 2
+    if max(a, b) != target or min(a, b) >= target or type(row.get("winner")) is not int or row["winner"] != winner:
+        return None
+    start, checked = time(row.get("start")), time(row.get("checkedAt"))
+    if not start or not checked or checked < start or row.get("date") != start.astimezone(TH).date().isoformat():
+        return None
+    return a, b
+
+
+def retain_result_sets(row, candidates, now):
+    prior_result = safe_final(row)
+    if not prior_result or row.get("periodScoreConflict"):
+        return False
+    existing = row.get("periodScores")
+    if existing in (None, []):
+        existing = [[], []]
+    if not isinstance(existing, list) or len(existing) != 2 or not all(isinstance(side, list) for side in existing):
+        return False
+    if any(len(side) > sum(prior_result) for side in existing):
+        return False
+    matches = []
+    keys = ("id", "provider", "date", "aId", "bId", "a", "b", "competition", "country", "gender", "discipline")
+    for candidate in candidates:
+        if (any(row.get(k) != candidate.get(k) for k in keys) or safe_final(candidate) != prior_result or
+            candidate.get("periodScoreConflict") or time(candidate.get("start")) != time(row.get("start")) or
+            time(candidate["checkedAt"]) > now or not source_url(candidate.get("source"))):
+            continue
+        try:
+            parts = verified_sets(candidate.get("periodScores"), *prior_result, "beach" if row["discipline"] == "beach" else "indoor")
+        except ValueError:
+            continue
+        if parts:
+            matches.append((tuple(parts), candidate))
+    if len({seq for seq, _ in matches}) != 1:
+        return False
+    sequence, chosen = min(matches, key=lambda pair: time(pair[1]["checkedAt"]))
+    sets = [side.copy() for side in existing]
+    filled = []
+    for i, side in enumerate(sets):
+        for j, result in enumerate(sequence):
+            n = result[i + 1]
+            if j == len(side):
+                side.append(str(n))
+                filled.append([i, j + 1])
+            elif side[j] in (None, ""):
+                side[j] = str(n)
+                filled.append([i, j + 1])
+            elif str(side[j]) != str(n):
+                return False
+    evidence = row.get("fieldEvidence", {})
+    if not filled or not isinstance(evidence, dict) or "periodScores" in evidence:
+        return False
+    row["periodScores"] = sets
+    row.setdefault("fieldEvidence", {})["periodScores"] = {
+        "provider": chosen["provider"], "source": chosen["source"], "checkedAt": chosen["checkedAt"],
+        "sourceMatchId": chosen["id"], "teamIds": list(ids(row)), "basis": "retained_exact_ordered_regulation_sets",
+        "filledSlots": filled,
+    }
+    return True
+
+
+def reconcile_placeholders(docs, now):
+    """Retire only unresolved ESPN slots superseded by an unambiguous confirmed slot."""
+    by_id = defaultdict(list)
+    for day, doc in docs.items():
+        for row in doc["matches"]:
+            if isinstance(row.get("id"), str) and row["id"].startswith("espn-volleyball-"):
+                by_id[row["id"]].append((day, row))
+    retired = []
+    for rows in by_id.values():
+        if len(rows) != 2:
+            continue
+        placeholders = [(day, row) for day, row in rows if ids(row) == ("-1", "-2") and
+                        row.get("status") == "scheduled" and "TBD" in str(row.get("statusDetail", "")).upper()]
+        assigned = [(day, row) for day, row in rows if valid_pair(row) and row.get("status") == "scheduled"]
+        if len(placeholders) != 1 or len(assigned) != 1:
+            continue
+        old_day, old = placeholders[0]
+        new_day, new = assigned[0]
+        old_seen, new_seen, old_start, new_start = (time(r.get(k)) for r, k in
+            ((old, "checkedAt"), (new, "checkedAt"), (old, "start"), (new, "start")))
+        if (old_day == new_day or not all((old_seen, new_seen, old_start, new_start)) or not old_seen < new_seen <= now or
+            old_start.astimezone(TH).date().isoformat() != old_day or new_start.astimezone(TH).date().isoformat() != new_day or
+            old.get("date") != old_day or new.get("date") != new_day or not scoped_context(old) or
+            abs(new_start - old_start) > timedelta(days=2) or scoped_context(old) != scoped_context(new) or
+            any(old.get(k) for k in ("winner", "priceInfo")) or any(old.get("score") or []) or
+            any(old.get("periodScores") or []) or new.get("kickoffConfirmed") is False or
+            not source_url(new.get("source"), "www.espn.com")):
+            continue
+        evidence = {"id": new["id"], "original": old, "currentDate": new_day, "currentStart": new["start"],
+                    "teamIds": list(ids(new)), "provider": "ESPN", "source": new["source"], "checkedAt": new["checkedAt"]}
+        docs[old_day].setdefault("supersededBracketSlots", {})[old["id"]] = evidence
+        docs[old_day]["matches"].remove(old)
+        retired.append(evidence)
+    return retired
+
+
+def normalized_standing(standing, context, expected_id, now):
+    if not isinstance(standing, dict) or standing.get("provider") != "ESPN" or standing.get("teamId") != expected_id:
+        return None
+    feed, season = context
+    source = standing.get("source")
+    if not source_url(source, "site.api.espn.com"):
+        return None
+    url = urlsplit(source)
+    gender, league = NCAA[feed]
+    checked = time(standing.get("checkedAt"))
+    if (url.path != f"/apis/v2/sports/{feed}/standings" or parse_qs(url.query).get("season") != [str(season)] or
+        not checked or checked > now or standing.get("seasonYear") != season or standing.get("league") != league or
+        standing.get("gender") != gender or not present(standing.get("scope"))):
+        return None
+    result = {k: standing.get(k) for k in ("teamId", "name", "scope", "season", "seasonYear", "league", "provider", "source", "checkedAt", "gender")}
+    fields = ("rank", "points", "wins", "losses")
+    for field in fields:
+        n = standing.get(field)
+        if type(n) in (int, float) and 0 <= n < 1_000_000 and int(n) == n and (field != "rank" or n > 0):
+            result[field] = int(n)
+    views = standing.get("views")
+    overall = views.get("overall") if isinstance(views, dict) else None
+    if isinstance(overall, dict) and "wins" in result and "losses" in result:
+        played = overall.get("played")
+        if type(played) in (int, float) and played == result["wins"] + result["losses"]:
+            result["views"] = {"overall": {"played": int(played), "wins": result["wins"], "losses": result["losses"]}}
+    if not any(k in result for k in fields):
+        return None
+    result.update(tableKey=f"ESPN|{feed}|{season}", discipline="teams")
+    return result
+
+
+def standings_index(rows, now, retained=()):
+    snapshots = {}
+    conflicts = set()
+
+    def add(s):
+        if s:
+            key = (s["tableKey"], s["scope"], s["teamId"], time(s["checkedAt"]))
+            if snapshots.setdefault(key, s) != s:
+                conflicts.add(key)
+
+    for group in retained:
+        parts = group["tableKey"].split("|")
+        if len(parts) == 3 and parts[0] == "ESPN" and parts[1] in NCAA and parts[2].isdigit():
+            for record in group["observations"]:
+                add(normalized_standing(record, (parts[1], int(parts[2])), group["teamId"], now))
+    for row in rows:
+        context = scoped_context(row)
+        standings = row.get("standings")
+        if not context or not valid_pair(row) or not isinstance(standings, list) or len(standings) != 2:
+            continue
+        for side, standing in enumerate(standings):
+            add(normalized_standing(standing, context, str(ids(row)[side]), now))
+    index = defaultdict(list)
+    for key, value in snapshots.items():
+        if key not in conflicts:
+            index[(key[0], key[2])].append(value)
+    return index, len(conflicts)
+
+
+def before_kickoff_table(row, index, now):
+    context = scoped_context(row)
+    cutoff = time(row.get("start"))
+    if not known_identity(row) or not context or not cutoff or row.get("status") not in ("scheduled", "live", "completed"):
+        return None
+    feed, season = context
+    key = f"ESPN|{feed}|{season}"
+    sides = []
+    for identity in ids(row):
+        scopes = {}
+        for s in index.get((key, str(identity)), []):
+            seen = time(s["checkedAt"])
+            if seen >= cutoff or seen > now:
+                continue
+            scopes[(s["scope"], seen)] = s
+        sides.append(scopes)
+    common = sides[0].keys() & sides[1].keys()
+    if len({scope for scope, _ in common}) != 1:
+        return None
+    snapshot = max(common, key=lambda item: item[1])
+    return [dict(side[snapshot], basis="retained_pre_kickoff_native_table") for side in sides]
+
+
+def previous_table(row, current, tables, now):
+    context = scoped_context(row)
+    if not context or not current:
+        return None
+    feed, year = context
+    first, _ = current
+    table = tables.get(first["tableKey"], {})
+    kickoff, observed, end = (time(v) for v in (row.get("start"), table.get("checkedAt"), table.get("end")))
+    source = table.get("source")
+    # ESPN's explicit season ID can end on Jan 1 UTC of the next year.
+    if (not all((kickoff, observed, end)) or not end < observed < min(kickoff, now) or table.get("currentSeason") or
+        table.get("season") != str(year - 1) or end.year not in (year - 1, year) or
+        not source_url(source, "site.api.espn.com")):
+        return None
+    url = urlsplit(source)
+    if url.path != f"/apis/v2/sports/{feed}/standings" or parse_qs(url.query).get("season") != [str(year - 1)]:
+        return None
+    positions = table.get("teams")
+    if not isinstance(positions, dict):
+        return None
+    picked = []
+    for identity in map(str, ids(row)):
+        found = positions.get(identity)
+        if not isinstance(found, list) or len(found) != 1 or not isinstance(found[0], list) or len(found[0]) != 2:
+            picked.append(None)
+            continue
+        rank, scope = found[0]
+        if type(rank) is not int or rank < 1 or scope != first["scope"]:
+            picked.append(None)
+            continue
+        picked.append(dict(teamId=identity, rank=rank, scope=scope, season=table["season"], seasonYear=year-1,
+                           checkedAt=table["checkedAt"], effectiveEnd=table["end"], provider="ESPN", source=source,
+                           tableKey=first["tableKey"], basis="retained_pre_kickoff_previous_season"))
+    return picked if any(picked) else None
+
+
+def result_index(rows, now):
+    fixtures = defaultdict(list)
+    blocked = set()
+    for row in rows:
+        observed = time(row.get("checkedAt"))
+        if row.get("sourceConflicts"):
+            blocked.add((row.get("provider"), row.get("id")))
+        if (row.get("gender") in ("men", "women") and observed and observed <= now and safe_final(row)
+            and source_url(row.get("source")) and not (row.get("fieldEvidence") or {}).get("gender")):
+            fixtures[(row["provider"], row["id"])].append(row)
+    teams = defaultdict(list)
+    for key, candidates in fixtures.items():
+        signatures = {(fixture_scope(r), ids(r), time(r["start"]), r["gender"], safe_final(r)) for r in candidates}
+        if key in blocked or len(signatures) != 1:
+            continue
+        best = min(candidates, key=lambda r: time(r["checkedAt"]))
+        for side in ("a", "b"):
+            teams[(*fixture_scope(best), best["gender"],
+                   str(best[side+"Id"]), best[side])].append((best, side))
+    return teams
+
+
+def team_form(row, index, now):
+    cutoff = time(row.get("start"))
+    if (not known_identity(row) or not cutoff or row.get("kickoffConfirmed") is False or
+        row.get("status") not in ("scheduled", "live", "completed") or row.get("gender") not in ("men", "women")):
+        return None
+    recovered = []
+    for side in ("a", "b"):
+        rows = index.get((*fixture_scope(row), row["gender"],
+                          str(row[side+"Id"]), row[side]), [])
+        rows = sorted(((r, s) for r, s in rows if r["id"] != row["id"] and time(r["start"]) < cutoff
+                       and time(r["checkedAt"]) < cutoff and time(r["checkedAt"]) <= now),
+                      key=lambda item: (time(item[0]["start"]), item[0]["id"]), reverse=True)
+        # Native orientation in a neutral tournament is not a home/away result.
+        scopes = {"overall": rows, "home": [item for item in rows if item[0].get("neutralSite") is False and item[1] == "a"],
+                  "away": [item for item in rows if item[0].get("neutralSite") is False and item[1] == "b"], "competition": rows}
+        if present(row.get("season")):
+            scopes["season"] = [item for item in scopes["competition"] if item[0].get("season") == row["season"]]
+        reports = {}
+        for scope, items in scopes.items():
+            values = []
+            for r, s in items[:25]:
+                own, opp = safe_final(r)
+                if s == "b":
+                    own, opp = opp, own
+                values.append({"id": r["id"], "won": own > opp, "setsWon": own, "setsLost": opp,
+                               "checkedAt": r["checkedAt"], "source": r["source"]})
+            reports[scope] = {str(n): {"played": len(values[:n]), "wins": sum(p["won"] for p in values[:n]),
+                 "losses": sum(not p["won"] for p in values[:n]), "setsWon": sum(p["setsWon"] for p in values[:n]),
+                 "setsLost": sum(p["setsLost"] for p in values[:n])} for n in (5, 10, 15, 20, 25)}
+        recovered.append({"scopes": reports, "observations": [dict(id=r["id"], checkedAt=r["checkedAt"], source=r["source"]) for r, _ in rows[:25]]})
+    return recovered if any(side["scopes"]["overall"]["25"]["played"] for side in recovered) else None

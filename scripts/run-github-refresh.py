@@ -29,6 +29,7 @@ def refresh_sports_details():
  # Build after all daily price projections, retaining optional source recovery.
  try:guarded_run([sys.executable,'scripts/volleyball-api-standing-recovery.py'],cwd=ROOT,check=True,timeout=60)
  except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:print('Optional volleyball standing recovery failed safely:',type(e).__name__,flush=True)
+ guarded_run([sys.executable,'scripts/recover-volleyball-daily-v411.py','--apply'],cwd=ROOT,check=True,timeout=50)
  try:guarded_run([sys.executable,'scripts/refresh-football-summaries.py'],cwd=ROOT,check=True,timeout=55)
  except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:print('Optional football summary enrichment failed safely:',type(e).__name__,flush=True)
  # Retain superseded ESPN schedules before rebuilding basketball detail IDs.

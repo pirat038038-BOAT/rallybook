@@ -66,7 +66,13 @@ function dailySchema(table,headers){
  return headers.map((h,i)=>{
   if(i===date)return {i,headers:['วันที่','เวลาไทย'],date:true};
   if(isTennis&&h==='รายการ / ประเทศ / ระดับ')return {i,headers:['ทัวร์นาเมนต์','ประเทศ','ระดับทัวร์นาเมนต์'],keys:['exportCompetition','exportCountry','exportLevel']};
-  if(isSports&&h==='ลีก / ทัวร์นาเมนต์')return {i,headers:['ลีก / ทัวร์นาเมนต์','ประเทศ','รอบการแข่งขัน'],keys:['exportCompetition','exportCountry','exportRound']};
+  if(isSports&&h==='ลีก / ทัวร์นาเมนต์'){
+   const entry={i,headers:['ลีก / ทัวร์นาเมนต์','ประเทศ','รอบการแข่งขัน'],keys:['exportCompetition','exportCountry','exportRound']};
+   if(table.dataset?.exportSport==='volleyball'){
+    entry.headers.push('ฤดูกาล','สนาม');entry.keys.push('exportSeason','exportVenue');
+   }
+   return entry;
+  }
   if(isTennis&&h==='ประเภท / รอบ')return {i,headers:['เพศ','ประเภทการแข่งขัน','รอบการแข่งขัน'],keys:['exportGender','exportDiscipline','exportRound']};
   if(isSports&&h==='ประเภท')return {i,headers:['เพศ','ประเภทการแข่งขัน'],keys:['exportGender','exportDiscipline']};
   return {i,headers:[h]};
@@ -81,7 +87,8 @@ function fieldParts(spec,cell){
  if(spec.keys[0]==='exportCompetition'){
   const label=cell.querySelector('a'),detail=cell.querySelector('small');
   const parts=detail?text(detail).split(' · '):[];
-  return [label?text(label):text(cell),parts[0]||'',parts.slice(1).join(' · ')];
+  const values=[label?text(label):text(cell),parts[0]||'',parts.slice(1).join(' · ')];
+  return spec.keys.map((_,i)=>values[i]||'');
  }
  const detail=cell.querySelector('small'),full=text(cell);
  const main=detail?full.slice(0,Math.max(0,full.lastIndexOf(text(detail)))).trim():full;
