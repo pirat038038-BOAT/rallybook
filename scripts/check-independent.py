@@ -36,3 +36,20 @@ v.__globals__['fetch']=mock_fetch
 v(plan)
 assert all('/'+p in seen for p in pages)
 print('PASS research and sports dashboards direct browser route verification.')
+
+# Generated profile gzip must preserve the exact saved source bytes and reject invalid data.
+import gzip
+with tempfile.TemporaryDirectory() as d:
+ public=pathlib.Path(d)
+ raw=b'{"players":{"women:1":{"records":{"singles":{"rank":12}}}}}'
+ (public/'career-high.json').write_bytes(raw)
+ m['stage_profile'](public)
+ packed=(public/'career-high.json.gz').read_bytes()
+ assert gzip.decompress(packed)==raw
+ m['stage_profile'](public)
+ assert (public/'career-high.json.gz').read_bytes()==packed
+ (public/'career-high.json').write_text('{}')
+ try:m['stage_profile'](public)
+ except ValueError:pass
+ else:raise AssertionError('Invalid career-high snapshot accepted')
+print('PASS compressed career-high staging, lossless bytes, determinism and invalid dataset rejection.')
