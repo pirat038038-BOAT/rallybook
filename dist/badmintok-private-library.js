@@ -61,6 +61,7 @@ function validate(doc) {
   for (const r of doc.rankings) {
     const key = r && [r.date, r.category, r.rank].join('|');
     if (!r || !listedRank(r, 50) || r.points === null || !text(r.name) || !/^[A-Z]{3}$/.test(r.country) ||
+        (r.sourceChange != null && !numeric(r.sourceChange, -5000, 5000)) ||
         positions.has(key) || !Array.isArray(r.members) ||
         r.members.length !== (['MS', 'WS'].includes(r.category) ? 1 : 2) ||
         r.members.some(m => !m || !text(m.name) || (m.profile !== null && !ids.has(m.profile))) ||
@@ -83,7 +84,7 @@ function merge(current, incoming) {
       throw new Error('พบข้อมูลขัดแย้งในประกาศวันเดียวกัน คลังเดิมยังพร้อมใช้');
     }
     const members = r.members.map((m, i) => m.profile ? m : (old?.members[i] ?? m));
-    ranks.set(key(r), {...r, members});
+    ranks.set(key(r), {...r, members, sourceChange: r.sourceChange ?? old?.sourceChange ?? null});
   }
   const profiles = new Map(current.profiles.map(p => [p.id, p]));
   for (const p of incoming.profiles) {
@@ -140,6 +141,12 @@ function movement(r, prior) {
 function movementText(number) {
   if (number === null) return missing;
   return number > 0 ? '↑ +' + number : number < 0 ? '↓ ' + number : '↔ 0';
+}
+
+function rankingChange(row, prior) {
+  const verified = movement(row, prior);
+  if (verified !== null) return movementText(verified);
+  return row.sourceChange == null ? missing : movementText(row.sourceChange) + ' <small>(ต้นทางรายงาน)</small>';
 }
 
 function isoWeek(day) {
@@ -361,7 +368,7 @@ function mount(host, seed) {
     q('ranking-table').innerHTML = currentRows.length ? table(
       ['อันดับ', 'เปลี่ยนจากสัปดาห์ก่อน', 'นักกีฬา / คู่', 'ประเทศ', 'คะแนน', 'วันที่ประกาศ'],
       currentRows.map(r => [
-        '<strong>#' + r.rank + '</strong>', movementText(movement(r, prior)),
+        '<strong>#' + r.rank + '</strong>', rankingChange(r, prior),
         r.members.map(m => m.profile ? '<button class="rbp-link" type="button" data-player="' + escape(m.profile) +
           '">' + escape(m.name) + '</button>' : escape(m.name) + ' <small>(ยังไม่มีโปรไฟล์ยืนยัน)</small>').join(' / '),
         escape(r.country), r.points.toLocaleString('th-TH'), r.date
@@ -398,6 +405,7 @@ function mount(host, seed) {
       ['ประเทศผู้เล่น', mark(p.country)], ['วันเดือนปีเกิด (ค.ศ.)', mark(p.birthDate)],
       ['อายุ', mark(ageOn(p.birthDate, today), ' ปี')], ['ส่วนสูง', missing], ['น้ำหนัก', missing],
       ['มือถนัด', missing], ['อันดับดีที่สุดในช่วงที่ต้นทางรายงาน', best.length ? escape(best.join(' · ')) : missing],
+      ['ความครบถ้วนข้อมูลพื้นฐาน', (1 + Number(Boolean(p.birthDate))) + ' / 5 ช่อง'],
       ['แหล่งข้อมูล', profileSource + ' · ' + checkedLink('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0')]
     ];
     const rankedCategories = [...new Set([...ranked, ...p.rankHistory].map(r => r.category))];
@@ -562,8 +570,8 @@ function mount(host, seed) {
     const previous = doc.rankings.filter(r => r.category === q('category').value &&
       Date.parse(q('week').value) - Date.parse(r.date) === 7 * dayMs);
     exportCsv('badmintok-' + q('category').value + '-' + q('week').value + '.csv',
-      ['Date', 'Category', 'Rank', 'Week change', 'Player or pair', 'Country', 'Points', 'Player sources', 'Ranking source'],
-      currentRows.map(r => [r.date, r.category, r.rank, movement(r, previous), r.name, r.country, r.points,
+      ['Date', 'Category', 'Rank', 'Verified week change', 'Source-reported change', 'Player or pair', 'Country', 'Points', 'Player sources', 'Ranking source'],
+      currentRows.map(r => [r.date, r.category, r.rank, movement(r, previous), r.sourceChange, r.name, r.country, r.points,
         r.members.filter(m => m.profile).map(m => base + m.profile).join(' | '), source]));
   };
   q('file').onchange = async () => {
