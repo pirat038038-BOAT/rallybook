@@ -1,8 +1,8 @@
 {
   "sports": {
     "basketball": {
-      "attemptedAt": "2026-12-12T03:03:27.237569+00:00",
-      "reservedHour": "2026-12-12T03",
+      "attemptedAt": "2026-12-12T04:27:36.062404+00:00",
+      "reservedHour": "2026-12-12T04",
       "requests": 1,
       "reserved": 2,
       "mode": "approved_supplement",
@@ -32,22 +32,22 @@
         },
         "2026-12-13": {
           "moneyline": {
-            "missing": 116,
-            "stale": 0,
-            "fresh": 53
+            "missing": 130,
+            "stale": 1,
+            "fresh": 68
           },
           "handicap": {
-            "missing": 114,
+            "missing": 127,
             "stale": 0,
-            "fresh": 55
+            "fresh": 72
           },
           "totals": {
-            "missing": 169,
+            "missing": 199,
             "stale": 0,
             "fresh": 0
           },
           "oddEven": {
-            "missing": 169,
+            "missing": 199,
             "stale": 0,
             "fresh": 0
           }
@@ -64,9 +64,16 @@
           "oddsArchive": "ok"
         }
       },
-      "targetDate": "2026-12-13",
-      "upcomingCanonical": 169,
-      "missingOrStaleMarketWeight": 1832,
+      "gamesDateBackoff": {
+        "2026-12-13": {
+          "reason": "provider_error_or_invalid_schema",
+          "checkedAt": "2026-12-12T03:03:28.896594+00:00",
+          "issue": "provider_error_multiple_or_unknown"
+        }
+      },
+      "targetDate": "2026-12-12",
+      "upcomingCanonical": 0,
+      "missingOrStaleMarketWeight": 0,
       "quotaChecks": [
         {
           "endpoint": "/games",
@@ -77,9 +84,9 @@
       "remaining": 99,
       "gamesResponseIssue": "provider_error_multiple_or_unknown",
       "gamesDateFailure": {
-        "date": "2026-12-13",
+        "date": "2026-12-12",
         "reason": "provider_error_or_invalid_schema",
-        "until": "2026-12-12T06:03:28.896594+00:00"
+        "until": "2026-12-12T07:27:37.622938+00:00"
       },
       "reason": "provider_error_or_invalid_schema"
     }

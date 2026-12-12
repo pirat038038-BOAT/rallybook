@@ -3,5 +3,10 @@
     "reason": "provider_error_or_invalid_schema",
     "checkedAt": "2026-12-12T03:03:28.896594+00:00",
     "issue": "provider_error_multiple_or_unknown"
+  },
+  "2026-12-12": {
+    "reason": "provider_error_or_invalid_schema",
+    "checkedAt": "2026-12-12T04:27:37.622938+00:00",
+    "issue": "provider_error_multiple_or_unknown"
   }
 }
