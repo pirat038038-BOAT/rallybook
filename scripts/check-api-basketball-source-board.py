@@ -409,18 +409,23 @@ class SourceBoard(unittest.TestCase):
   duplicate=sports_fixture(104)
   existing=sports_fixture(105,halfScores=[[35,32],[30,33]],halfScoreBasis='reported_halves')
   unresolved=sports_fixture(106,aId='-1')
-  rows=[first,future,wrong_day,not_tied,duplicate,copy.deepcopy(duplicate),existing,unresolved]
+  retained=sports_fixture(107);unrelated=sports_fixture(108)
+  old_proof={'provider':'ESPN','source':retained['source'],'sourceMatchId':retained['id'],'checkedAt':'2026-11-30T21:00:00Z'}
+  retained['fieldEvidence']['periodScores']=old_proof
+  unrelated['fieldEvidence']['periodScores']=old_proof
+  rows=[first,future,wrong_day,not_tied,duplicate,copy.deepcopy(duplicate),existing,unresolved,retained,unrelated]
   board={'sport':'basketball','date':DAY,'matches':rows}
   with tempfile.TemporaryDirectory() as tmp:
    dist=pathlib.Path(tmp);path=dist/'sports-daily'/'basketball'/(DAY+'.json.gz')
    B['M']['save'](path,board);raw=path.read_bytes()
    preview=recover(DAY,dist,now=stamp)
-   self.assertEqual((preview['proposedHalves'],preview['verifiedSavedHalves']),(1,0))
+   self.assertEqual((preview['proposedHalves'],preview['verifiedSavedHalves']),(2,0))
    self.assertEqual(path.read_bytes(),raw)
    applied=recover(DAY,dist,True,stamp)
-   self.assertEqual(applied['verifiedSavedHalves'],1)
+   self.assertEqual(applied['verifiedSavedHalves'],2)
    saved=B['M']['read'](path,{})
-   self.assertEqual(saved['matches'][1:],rows[1:])
+   self.assertEqual(saved['matches'][1:-2],rows[1:-2])
+   self.assertEqual(saved['matches'][-1],unrelated)
    recovered=saved['matches'][0]
    self.assertEqual(recovered['halfScores'],[[35,32],[30,33]])
    self.assertEqual(recovered['score'],[78,75])
@@ -429,6 +434,10 @@ class SourceBoard(unittest.TestCase):
    self.assertEqual(recovered['fieldEvidence']['halfScores']['checkedAt'],first['checkedAt'])
    self.assertTrue(recovered['fieldEvidence']['halfScores']['overtimeExcluded'])
    self.assertEqual(recovered['fieldEvidence']['country'],first['fieldEvidence']['country'])
+   retained_row=saved['matches'][-2]
+   self.assertEqual(retained_row['halfScores'],[[35,32],[30,33]])
+   self.assertEqual(retained_row['fieldEvidence']['periodScores'],old_proof)
+   self.assertEqual(retained_row['fieldEvidence']['halfScores']['checkedAt'],old_proof['checkedAt'])
    stored_bytes=path.read_bytes()
    self.assertEqual(recover(DAY,dist,True,stamp)['proposedHalves'],0)
    self.assertEqual(path.read_bytes(),stored_bytes)

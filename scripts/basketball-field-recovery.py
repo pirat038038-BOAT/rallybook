@@ -483,8 +483,19 @@ def espn_regulation_halves(row):
         return False
     if ctx.get('source')!=row.get('source') or not re.fullmatch(r'https://www\.espn\.com/'+league+'/game/_/gameId/'+game[1]+r'(?:/[^?#]*)?',str(ctx.get('source'))):
         return False
-    if (row.get('fieldEvidence') or {}).get('periodScores'):
-        return False
+    checked_at=row['checkedAt']
+    proof=(row.get('fieldEvidence') or {}).get('periodScores')
+    if proof is not None:
+        # A retained period observation can be used only when it belongs to
+        # this exact native event. Keep the timestamp of the actual scores.
+        ids=[row.get('aId'),row.get('bId')]
+        if (not isinstance(proof,dict) or proof.get('provider')!='ESPN' or proof.get('source')!=row.get('source') or
+            proof.get('sourceMatchId') not in (game[1], row['id']) or proof.get('sourceSidesReversed') is True or
+            proof.get('teamIds') not in (None,ids) or proof.get('sourceTeamIds') not in (None,ids)):
+            return False
+        start=instant(row.get('start'));observed=instant(proof.get('checkedAt'))
+        if not start or not observed or not start<=observed<=instant(checked_at):return False
+        checked_at=proof['checkedAt']
     breakdown=periods(row,total)
     if not breakdown or len(breakdown[0])<regular:
         return False
@@ -499,5 +510,5 @@ def espn_regulation_halves(row):
     row['halfScores']=[[sum(side[:half]) for side in breakdown],[sum(side[half:regular]) for side in breakdown]]
     row['halfScoreBasis']='reported_halves' if regular==2 else 'verified_quarter_sum'
     row.setdefault('fieldEvidence',{})['halfScores']={'provider':'ESPN','source':ctx['source'],'sourceMatchId':game[1],
-        'checkedAt':row['checkedAt'],'periodBasis':'reported_halves' if regular==2 else 'verified_quarter_sum','overtimeExcluded':True}
+        'checkedAt':checked_at,'periodBasis':'reported_halves' if regular==2 else 'verified_quarter_sum','overtimeExcluded':True}
     return True
