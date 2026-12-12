@@ -253,6 +253,16 @@ if football_after is not None:
   print('Football retained recovery preview:',json.dumps(report,ensure_ascii=False),flush=True)
  except (OSError,ValueError,TypeError,KeyError,EOFError) as e:
   print('Football retained recovery preview unavailable:',type(e).__name__,flush=True)
+if football_after is not None:
+ try:
+  provider_health=runpy.run_path(str(ROOT/'scripts/football-v101092-provider-health.py'))
+  policy_env,_=lifecycle['stage_environment'](os.environ,lifecycle_rows,dt.datetime.now(dt.timezone.utc))
+  report=provider_health['report'](ROOT,football_after,dt.datetime.now(dt.timezone.utc),policy_env)
+  provider_health['R']['replace'](ROOT/'dist/sports-detail/football/provider-health.json',
+      (json.dumps(report,ensure_ascii=False,separators=(',',':'))+'\n').encode())
+  print('Football provider health: '+str(len(report['providers']))+' providers from retained receipts',flush=True)
+ except (OSError,ValueError,TypeError,KeyError,EOFError) as e:
+  print('Football provider health unavailable:',type(e).__name__,flush=True)
 # Measure retained football recovery only after the final detail rebuild.
 try:
  guarded_run([sys.executable,'scripts/football-v1096-recovery-monitor.py'],cwd=ROOT,check=True,timeout=30)
