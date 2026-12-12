@@ -317,6 +317,11 @@ try:
  guarded_run([sys.executable,'scripts/refresh-extra-sports.py'],cwd=ROOT,check=True,timeout=125)
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Optional extra daily sports failed safely:',type(e).__name__,flush=True)
+# Derive analytics from retained public archives after the existing providers finish.
+try:
+ guarded_run([sys.executable,'scripts/build-volleyball-set-analysis.py'],cwd=ROOT,check=True,timeout=45)
+except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
+ print('Volleyball set analytics retained:',type(e).__name__,flush=True)
 sports_summary=verify_sports_today()
 # Refresh the status data without inventing a source refresh for unchanged sports.
 p=ROOT/'dist/daily/index.json';index=json.loads(p.read_text());report=json.loads((p.parent/'reconciliation-report.json').read_text())

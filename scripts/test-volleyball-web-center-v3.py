@@ -40,5 +40,23 @@ class WebCenterTest(unittest.TestCase):
         self.assertIsNone(render(self.db,"/detail",{"kind":"match","id":"999"}))
         self.assertIsNone(render(self.db,"/not-found",{}))
 
+    def test_ranking_trend_uses_only_requested_snapshot_dates(self):
+        self.db.execute("PRAGMA query_only=OFF")
+        self.db.executescript("""
+          INSERT INTO vb2_sources VALUES(1,'Synthetic','https://example.invalid','owned','Test only');
+          INSERT INTO vb2_rank_series VALUES(1,1,'club','Test ranking','team','W','indoor','club');
+          INSERT INTO vb2_rank_snapshots VALUES(1,1,'2026-12-01','https://example.invalid/r1');
+          INSERT INTO vb2_rank_snapshots VALUES(2,1,'2026-12-08','https://example.invalid/r2');
+          INSERT INTO vb2_rank_entries VALUES(1,1,4,99);
+          INSERT INTO vb2_rank_entries VALUES(2,1,1,120);
+        """)
+        self.db.execute("PRAGMA query_only=ON")
+        params = {"entity":"ranking-center", "series_id":"1", "entity_id":"1", "as_of":"2026-12-07"}
+        h = render(self.db,"/browse",params)
+        self.assertIn('aria-label="Ranking trend"',h)
+        self.assertIn('#4',h)
+        self.assertNotIn('#1</text>',h)
+        self.assertNotIn('2026-12-08</title>',h)
+
 if __name__=="__main__":
     unittest.main()

@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 from volleyball_database_center import VIEWS, search, inventory, match_detail
 from volleyball_profiles_v2 import player_profile, team_profile
 from volleyball_season_center_v2 import competition_profile, season_center
-from volleyball_ranking_center_v2 import list_series, leaderboard
+from volleyball_ranking_center_v2 import history as ranking_history, list_series, leaderboard
 from volleyball_quality_v2 import quality_report
 from volleyball_player_statistics_v2 import player_statistics
 
@@ -77,6 +77,30 @@ def pagination(path,params,page,total,size):
         if n>=1 and (n-1)*size<total:
             links.append('<a class="button" href="'+link(path,**{**params,"page":n})+'">'+label+'</a>')
     return "<p>Page "+e(page)+" · "+e(total)+" records</p>"+" ".join(links)
+
+def ranking_trend(rows):
+    window = rows[-36:]
+    ranks = [row["rank"] for row in window if row["rank"] is not None]
+    if not ranks:
+        return "<p>ไม่มีอันดับที่ยืนยันในช่วงนี้ / No recorded rank in this period</p>"
+    lo, hi = min(ranks), max(ranks)
+    width = max(420, len(window) * 65)
+    step = (width - 84) / max(1, len(window) - 1)
+    out = [f'<div class="scroll"><svg role="img" aria-label="Ranking trend" width="{width}" height="148" viewBox="0 0 {width} 148">']
+    prior = None
+    for i, row in enumerate(window):
+        if row["rank"] is None:
+            prior = None
+            continue
+        x, y = 42 + i * step, 30 + 88 * (row["rank"] - lo) / max(1, hi - lo)
+        if prior:
+            out.append(f'<line x1="{prior[0]:.2f}" y1="{prior[1]:.2f}" x2="{x:.2f}" y2="{y:.2f}" stroke="#176852"/>')
+        out.append(f'<circle cx="{x:.2f}" cy="{y:.2f}" r="4" fill="#176852"><title>{e(row["period"])}</title></circle>')
+        out.append(f'<text x="{x:.2f}" y="{y-9:.2f}" text-anchor="middle">#{e(row["rank"])}</text>')
+        out.append(f'<text x="{x:.2f}" y="140" text-anchor="middle" font-size="9">{e(row["period"])}</text>')
+        prior = (x, y)
+    return "".join(out) + "</svg></div>"
+
 def browse(conn,p):
     entity=p.get("entity","teams")
     if entity=="quality":
@@ -88,10 +112,15 @@ def browse(conn,p):
         if series:
             sid=integer(p,"series_id",series[0]["id"])
             options=''.join('<option value="'+e(s["id"])+'"'+(" selected" if s["id"]==sid else "")+'>'+e(s["title"])+'</option>' for s in series)
-            body+='<form><input type="hidden" name="entity" value="ranking-center"><label>Series<select name="series_id">'+options+'</select></label><label>As of<input type="date" name="as_of" value="'+e(p.get("as_of",""))+'"></label><button>แสดง</button></form>'
+            freq = p.get("frequency", "all")
+            periods = ''.join('<option value="'+v+'"'+(' selected' if v==freq else '')+'>'+v+'</option>' for v in ('all','weekly','monthly','yearly'))
+            body+='<form><input type="hidden" name="entity" value="ranking-center"><label>Series<select name="series_id">'+options+'</select></label><label>As of<input type="date" name="as_of" value="'+e(p.get("as_of",""))+'"></label><label>Entity ID<input type="number" min="1" name="entity_id" value="'+e(p.get('entity_id',''))+'"></label><label>Frequency<select name="frequency">'+periods+'</select></label><button>แสดง</button></form>'
             page=integer(p,"page",1)
             r=leaderboard(conn,sid,p.get("as_of") or None,page,50)
             body+=section("Leaderboard",table(r["rows"]))+pagination("/browse",p,page,r["total"],50)
+            if p.get("entity_id"):
+                rows=ranking_history(conn,sid,integer(p,"entity_id"),freq,date_to=p.get("as_of") or None)
+                body+=section("Ranking trend",ranking_trend(rows)+table(rows[-36:]))
         return page_html(TABS[entity],body)
     if entity not in VIEWS:
         raise ValueError("Unknown view")

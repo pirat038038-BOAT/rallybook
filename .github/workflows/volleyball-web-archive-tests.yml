@@ -9,6 +9,9 @@ on:
       - 'scripts/volleyball_archive_readiness.py'
       - 'scripts/test-volleyball-archive-readiness.py'
       - 'scripts/test-volleyball-*-v3.py'
+      - 'scripts/*volleyball*set*'
+      - 'dist/volleyball-analysis.js'
+      - 'dist/sports-daily.js'
       - '.github/workflows/volleyball-web-archive-tests.yml'
 permissions:
   contents: read
@@ -24,6 +27,8 @@ jobs:
           python3 scripts/test-volleyball-backup-v3.py
           python3 scripts/test-volleyball-alerts-v3.py
           python3 scripts/test-volleyball-archive-readiness.py
+          python3 scripts/test-volleyball-set-statistics-v47.py
+          node scripts/check-volleyball-set-analysis.cjs
       - name: Preview retained daily archive (no import)
         run: |
           day=$(TZ=Asia/Bangkok date +%F)
