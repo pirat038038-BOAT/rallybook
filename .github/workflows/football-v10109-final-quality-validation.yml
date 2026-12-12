@@ -8,6 +8,8 @@ on:
       - 'scripts/check-football-v101091-auto-recovery.py'
       - 'scripts/football-v101092-provider-health.py'
       - 'scripts/check-football-v101092-provider-health.py'
+      - 'scripts/football-v101093-recovery-verification.py'
+      - 'scripts/check-football-v101093-recovery-verification.py'
       - 'scripts/run-github-refresh.py'
       - '.github/workflows/football-v10109-final-quality-validation.yml'
 permissions:
@@ -27,3 +29,5 @@ jobs:
       - run: python scripts/check-football-v101091-auto-recovery.py
       - run: python -m py_compile scripts/football-v101092-provider-health.py scripts/check-football-v101092-provider-health.py
       - run: python scripts/check-football-v101092-provider-health.py
+      - run: python -m py_compile scripts/football-v101093-recovery-verification.py scripts/check-football-v101093-recovery-verification.py
+      - run: python scripts/check-football-v101093-recovery-verification.py
