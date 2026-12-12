@@ -81,9 +81,12 @@ def exercise(full=False,fail=(),approved=True):
         audit={**loss,'capture':audit_capture,'write':audit_write}
         try:
             exec(plan,{'ROOT':root,'full':full,'subprocess':fake,'sys':sys,'dt':dt,'json':json,'os':env,'lifecycle':lifecycle,'lifecycle_rows':initial,
+                'runpy':SimpleNamespace(run_path=lambda p: runpy.run_path(str(ROOT/'scripts'/pathlib.Path(p).name))),
                 'football_before':before,'football_loss_audit':audit,'football_audit_days':days,'football_audit_started':started})
             result=json.loads((root/'dist/sports-detail/football/data-loss-audit.json').read_text())
             assert result['missingPreviouslyAvailableCells']==0 and result['networkRequests']==0
+            preview=json.loads((root/'dist/sports-detail/football/automatic-recovery-preview.json').read_text())
+            assert preview['mode']=='dry_run' and preview['canonicalBoardsWritten']==0 and preview['networkRequests']==0
         except subprocess.CalledProcessError as e:error=pathlib.Path(e.cmd[1]).name
     return calls,error
 
