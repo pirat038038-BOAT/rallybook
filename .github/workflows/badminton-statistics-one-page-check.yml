@@ -1,0 +1,33 @@
+name: Badminton Statistics first public-page verification
+on:
+  pull_request:
+    types: [opened]
+    paths:
+      - '.github/workflows/badminton-statistics-one-page-check.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'badminton-v66-source-first-live-check' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+      - run: python3 scripts/badminton-statistics-ranking-probe.py --self-test
+      - name: Observe one public page without storing ranking rows
+        run: |
+          set +e
+          python3 scripts/badminton-statistics-ranking-probe.py --live > diagnostic.json
+          rc=$?
+          cat diagnostic.json
+          {
+            echo '### One public page diagnostic (not official BWF data)'
+            echo 'Raw HTML parser diagnostic exit code:' "$rc"
+            echo '~~~json'
+            cat diagnostic.json
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
