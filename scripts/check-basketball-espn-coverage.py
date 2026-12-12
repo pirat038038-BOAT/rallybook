@@ -23,7 +23,7 @@ print('PASS explicit NCAA Division I group for both genders, unchanged NBA/WNBA 
 # Test the NCAA-only board parser with explicit synthetic event normalization.
 import collections,re
 board_fn=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='ncaa_scoreboard_rows')
-def normalize(event,sport,label,checked,feed,meta):
+def normalize(event,sport,label,checked,feed,meta,source_board=None):
  if event.get('malformed'):raise AttributeError('bad nested field')
  return {'id':'espn-basketball-'+event['id'],'gender':event.get('gender',''),'aId':'1','bId':'1' if event.get('sameTeam') else '2'}
 scope={'collections':collections,'re':re,'normalize':normalize,'ncaa_event_identity':lambda event:None,'ncaa_final_consistent':lambda event,row:None}
@@ -98,6 +98,33 @@ assert rows[0]['score']==['75','62'] and rows[0]['winner']==1
 assert rows[1]['winner'] is None
 assert [r['error'] for r in rejected]==['final_winner_conflict','final_winner_conflict','invalid_final_score','invalid_final_score']
 print('PASS NCAA normalizer integration: Bangkok date, side ordering, season/gender, valid final and quarantine conflicting or invalid final')
+
+# A league-table lookup year is weaker evidence than a season on the fixture.
+import runpy
+scope['BASKETBALL_FILL']=runpy.run_path(str(path.with_name('basketball-field-recovery.py')))
+scoreboard=ns['espn_scoreboard_url'](feed,dt.date(2026,12,2))
+observed='2026-12-02T19:30:00Z'
+explicit=deepcopy(event)
+explicit['season']={'year':2027,'slug':'regular-season'}
+explicit['competitions'][0]['id']=explicit['id']
+meta['season']['displayName']='2026-27'
+no_event_season=deepcopy(explicit);no_event_season.pop('season')
+events,rejected=scope['ncaa_scoreboard_rows']({'leagues':[meta],'events':[explicit]},feed,'NCAA women',observed,scoreboard)
+assert not rejected and len(events)==1
+verified=events[0]
+assert verified['espnSeason']=={'year':2027,'phase':'regular-season','displayName':'2026-27'}
+proof=verified['fieldEvidence']['espnSeason']
+assert proof['source']==scoreboard and proof['sourceMatchId']=='100' and proof['teamIds']==['1','2'] and proof['checkedAt']==observed
+latest=scope['normalize'](no_event_season,'basketball',meta['name'],'2026-12-02T20:00:00Z',feed,meta,scoreboard)
+assert 'espnSeason' not in latest and latest['sourceContexts'][0]['seasonYear']==2027
+wrong_season=scope['normalize'](no_event_season,'basketball',meta['name'],'2026-12-02T20:00:00Z',feed,{**meta,'season':{'year':2026}},scoreboard)
+retain=scope['BASKETBALL_FILL']['retain_espn_event_season']
+retain(wrong_season,verified);assert 'espnSeason' not in wrong_season
+retain(latest,verified);assert latest['espnSeason']==verified['espnSeason'] and latest['fieldEvidence']['espnSeason']==proof
+assert 'displayName' not in scope['normalize'](explicit,'basketball',meta['name'],observed,feed,{**meta,'season':{'year':2026,'displayName':'2025-26'}},scoreboard)['espnSeason']
+bad_team=deepcopy(explicit);bad_team['competitions'][0]['competitors'][0]['team']['id']='11'
+assert 'espnSeason' not in scope['normalize'](bad_team,'basketball',meta['name'],observed,feed,meta,scoreboard)
+print('PASS explicit ESPN basketball event season, exact native IDs, retained provenance and conflicting lookup seasons')
 
 # Volleyball NCAA scope: independent of free-text tournament title; no venue inference.
 node=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='volleyball_espn_feed_metadata')

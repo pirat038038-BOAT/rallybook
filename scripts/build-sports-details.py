@@ -46,11 +46,11 @@ def badminton_game_evidence(batch,best):
  return result
 def basketball_canonical_evidence(record,best,batch,fields):
  """Preserve selected native identity/format evidence, never borrow it from aliases."""
- for k in ('sourceContexts','kickoffConfirmed','periodScoreBasis','halfScoreBasis','halfScores'):
+ for k in ('sourceContexts','kickoffConfirmed','periodScoreBasis','halfScoreBasis','halfScores','espnSeason'):
   if k in best:record[k]=best[k]
  evidence=best.get('fieldEvidence')
  if isinstance(evidence,dict):
-  kept={k:evidence[k] for k in ('periodScores','halfScores') if isinstance(evidence.get(k),dict)}
+  kept={k:evidence[k] for k in ('periodScores','halfScores','espnSeason') if isinstance(evidence.get(k),dict)}
   if kept:record['fieldEvidence']=kept
  for k in ('periodScoreConflict','halfScoreConflict'):
   if any(r.get(k) for r in batch):record[k]=True

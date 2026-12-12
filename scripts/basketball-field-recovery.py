@@ -410,6 +410,63 @@ def ncaa_league_country(row,now=None):
     return True
 
 
+def attach_espn_event_season(row,event,feed,league_meta,source_board):
+    """Store only a season explicitly named on an ordered ESPN fixture."""
+    s=event.get('season')
+    if not isinstance(s,dict) or type(s.get('year')) is not int or not 1900<=s['year']<=2100:return False
+    native=re.fullmatch(r'basketball/(nba|wnba|mens-college-basketball|womens-college-basketball)',str(feed or ''))
+    if not native or not re.fullmatch(r'https://site\.api\.espn\.com/apis/site/v2/sports/'+feed+r'/scoreboard\?dates=[0-9]{8}&limit=1000(?:&groups=50)?',str(source_board or '')):return False
+    eid=event.get('id');team_ids=[str(row.get(k)) for k in ('aId','bId')]
+    if (not isinstance(eid,str) or not re.fullmatch(r'[1-9][0-9]*',eid) or
+        row.get('id')!='espn-basketball-'+eid or row.get('provider')!='ESPN' or not instant(row.get('checkedAt')) or
+        not all(re.fullmatch(r'[1-9][0-9]*',i) for i in team_ids) or team_ids[0]==team_ids[1]):return False
+    events=event.get('competitions')
+    if not isinstance(events,list) or len(events)!=1 or not isinstance(events[0],dict) or events[0].get('id')!=eid:return False
+    competitors=events[0].get('competitors')
+    if not isinstance(competitors,list) or len(competitors)!=2 or not all(isinstance(t,dict) for t in competitors):return False
+    ordered={t.get('homeAway'):t for t in competitors}
+    if set(ordered)!={'home','away'}:return False
+    for side,tid in zip(('home','away'),team_ids):
+        t=ordered[side];team=t.get('team')
+        if str(t.get('id'))!=tid or not isinstance(team,dict) or str(team.get('id'))!=tid:return False
+    expected_key=f"ESPN|{feed}|{s['year']}"
+    contexts=row.get('sourceContexts',[])
+    if (len(contexts)!=1 or contexts[0].get('provider')!='ESPN' or contexts[0].get('feed')!=feed or
+        contexts[0].get('teamIds')!=team_ids or contexts[0].get('tableKey')!=expected_key):return False
+    values={'year':s['year']}
+    phase=s.get('slug')
+    if isinstance(phase,str) and re.fullmatch(r'[a-z0-9-]{1,50}',phase):values['phase']=phase
+    season_meta=league_meta.get('season')
+    if isinstance(season_meta,dict) and season_meta.get('year')==s['year']:
+        label=season_meta.get('displayName')
+        if isinstance(label,str) and re.fullmatch(r'[0-9]{4}(?:-[0-9]{2,4})?',label):values['displayName']=label
+    row['espnSeason']=values
+    row.setdefault('fieldEvidence',{})['espnSeason']={'provider':'ESPN','basis':'explicit_espn_event_season',
+        'source':source_board,'sourceMatchId':eid,'teamIds':team_ids,'feed':feed,'checkedAt':row['checkedAt'],
+        'verificationStatus':'verified'}
+    return True
+
+
+def retain_espn_event_season(row,prior):
+    """Carry an explicit observation through a same-fixture partial refresh."""
+    if row.get('espnSeason') or not prior.get('espnSeason') or not exact(row,prior):return
+    if row.get('provider')!='ESPN' or any(row.get(k)!=prior.get(k) for k in ('id','provider','aId','bId')):return
+    if row.get('sourceConflicts') or prior.get('sourceConflicts'):return
+    prior_evidence=prior.get('fieldEvidence');current_evidence=row.get('fieldEvidence',{})
+    if not isinstance(prior_evidence,dict) or not isinstance(current_evidence,dict) or not isinstance(prior['espnSeason'],dict):return
+    proof=prior_evidence.get('espnSeason')
+    if not isinstance(proof,dict) or proof.get('provider')!='ESPN' or proof.get('basis')!='explicit_espn_event_season' or proof.get('verificationStatus')!='verified':return
+    team_ids=[str(row.get(k)) for k in ('aId','bId')]
+    if proof.get('teamIds')!=team_ids or ('espn-basketball-'+str(proof.get('sourceMatchId')))!=row.get('id'):return
+    contexts=row.get('sourceContexts')
+    if not isinstance(contexts,list) or not any(isinstance(c,dict) and c.get('provider')=='ESPN' and c.get('feed')==proof.get('feed') and
+               c.get('teamIds')==team_ids and c.get('seasonYear')==prior['espnSeason'].get('year') for c in contexts):return
+    original=instant(proof.get('checkedAt'));current=instant(row.get('checkedAt'))
+    if not original or not current or original>current:return
+    row['espnSeason']=copy.deepcopy(prior['espnSeason'])
+    row.setdefault('fieldEvidence',{})['espnSeason']=copy.deepcopy(proof)
+
+
 def espn_regulation_halves(row):
     """Use the documented competition format and reconcile each OT to the final."""
     total=final(row)

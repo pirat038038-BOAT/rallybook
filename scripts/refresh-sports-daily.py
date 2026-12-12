@@ -62,7 +62,7 @@ def ncaa_final_consistent(event,row):
  reported=[1 if p['homeAway']=='home' else 2 for p in people if p.get('winner') is True]
  if len(reported)>1 or (reported and reported[0]!=winner) or row.get('winner') not in (None,winner):
   raise ValueError('final_winner_conflict')
-def ncaa_scoreboard_rows(doc,feed,label,checked):
+def ncaa_scoreboard_rows(doc,feed,label,checked,source_board=None):
  # A malformed or duplicate event must not invalidate other valid fixtures.
  events=doc.get('events')
  if not isinstance(events,list):raise ValueError('Invalid ESPN events')
@@ -83,7 +83,7 @@ def ncaa_scoreboard_rows(doc,feed,label,checked):
    rejected.append({'id':eid,'error':'duplicate_event_id'});continue
   try:
    ncaa_event_identity(event)
-   row=normalize(event,'basketball',league_meta.get('name') or label,checked,feed,league_meta)
+   row=normalize(event,'basketball',league_meta.get('name') or label,checked,feed,league_meta,source_board)
    if row.get('gender') not in ('',None,expected):raise ValueError('feed_gender_conflict')
    # altGameNote may replace a gendered league label; feed provides explicit gender.
    row['gender']=expected
@@ -287,6 +287,8 @@ def normalize(event,sport,label,checked,feed=None,league_meta=None,source_board=
  if sport=='football' and type(competition.get('timeValid')) is bool:details['kickoffConfirmed']=competition['timeValid']
  row={**details,'id':'espn-'+sport+'-'+event['id'],'date':start.date().isoformat(),'time':start.strftime('%H:%M') if competition.get('timeValid',True) else None,'start':stamp,'a':home['team']['displayName'],'b':away['team']['displayName'],'aId':home['id'],'bId':away['id'],'competition':league,'countryBasis':'venue','country':competition.get('venue',{}).get('address',{}).get('country') or event.get('venue',{}).get('address',{}).get('country') or '', 'gender':'women' if re.search(r'women|NCAAW|หญิง|Liga F|Vrouwen|Première Ligue',league,re.I) else 'men' if re.search(r"men['’]s|NCAAM|ชาย|National Basketball Association",league,re.I) else '', 'status':status,'statusDetail':competition.get('status',{}).get('type',{}).get('detail',''),'score':scores,'winner':winner,'periodScores':[[p.get('displayValue',p.get('value')) for p in team.get('linescores',[])] for team in (home,away)],'prices':[None,None],'source':next((l['href'] for l in event.get('links',[]) if l.get('href','').startswith('https://www.espn.com/')),'https://www.espn.com/'),'provider':'ESPN','checkedAt':checked,'sourceContexts':contexts,'priceQuotes':CONTEXT['espn_quotes'](competition,source,checked,sport)}
  if sport=='football':CONTEXT['bind_espn_football_current'](row,event,competition)
+ if sport=='basketball' and source_board:
+  BASKETBALL_FILL['attach_espn_event_season'](row,event,feed,league_meta or {},source_board)
  if sport=='volleyball':
   volleyball_espn_feed_metadata(row,feed,league_meta or {})
   if source_board:
@@ -1385,7 +1387,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
     url=espn_scoreboard_url(feed,day);doc=get(url);events=doc.get('events')
     if not isinstance(events,list):raise ValueError('Invalid ESPN events')
     if feed in ('basketball/mens-college-basketball','basketball/womens-college-basketball'):
-     rows,rejected=ncaa_scoreboard_rows(doc,feed,label,checked)
+     rows,rejected=ncaa_scoreboard_rows(doc,feed,label,checked,source_board=url)
     else:
      rows=[];rejected=[]
      for event in events:
@@ -1514,6 +1516,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
       FOOTBALL_FILL['retain_regulation_halves'](row,prior)
      if sport=='basketball':
       BASKETBALL_FILL['fill'](row,prior)
+      BASKETBALL_FILL['retain_espn_event_season'](row,prior)
       for field,proof in prior.get('fieldEvidence',{}).items():
        # API evidence must pass the strict fill path; never reattach rejected
        # evidence to a newly observed value just because it happens to agree.

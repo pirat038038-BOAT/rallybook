@@ -8,6 +8,16 @@ const html=render(doc,date);
 assert(html.includes('2 นัด'));assert(html.includes('ตรงกับตารางหลัก 1 นัด'));assert(html.includes('ยังไม่ยืนยันการจับคู่ 1 นัด'));assert(html.includes('&lt;Alpha&gt;'));assert(html.includes('80 : 60'));assert(html.includes('Q4 20:15'));assert(!html.includes('<Alpha>'));assert.equal(render(doc,'2026-12-02'),'');assert.equal(render({...doc,sourceOnly:false},date),'');
 console.log('PASS: separate API source board, unique IDs, cross-source counts, escaped team names, periods and date binding');
 
+const canonicalSeason={...row,id:'espn-basketball-10',provider:'ESPN',competition:'NBA',aId:'1',bId:'2',
+  espnSeason:{year:2027,displayName:'2026-27'},fieldEvidence:{espnSeason:{provider:'ESPN',basis:'explicit_espn_event_season',verificationStatus:'verified',
+    sourceMatchId:'10',teamIds:['1','2'],source:'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261201&limit=1000'}}};
+const daily=c.window.RallybookSports;
+assert(daily.rowCells(canonicalSeason,'basketball')[1].includes('ฤดูกาล 2026-27'));
+assert(!daily.rowCells({...canonicalSeason,bId:'3'},'basketball')[1].includes('ฤดูกาล 2026-27'));
+assert(!daily.rowCells({...canonicalSeason,sourceConflicts:true},'basketball')[1].includes('ฤดูกาล 2026-27'));
+assert(!daily.rowCells(canonicalSeason,'volleyball')[1].includes('ฤดูกาล 2026-27'));
+console.log('PASS: Basketball Daily shows an explicit season for its ordered ESPN fixture only');
+
 const tableEvidence={provider:'API-Basketball',source:'https://api-sports.io/sports/basketball',basis:'latest_source_only_table_not_at_kickoff',leagueId:'12',season:'2026-2027',teamId:'137',stage:'Regular',group:'East',checkedAt:'2026-12-01T02:00:00Z',rank:3,played:10,wins:6,losses:4,winPct:99};
 const linked={...row,aId:137,bId:138,leagueId:'12',season:'2026-2027',sourceStandings:[tableEvidence,{...tableEvidence,teamId:'138',rank:null,wins:4,losses:6}]};
 const standingsHtml=render({...doc,matches:[linked]},date);
