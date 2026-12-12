@@ -715,9 +715,8 @@ def deduplicate(rows):
    if old is not None:
     # Check original observations in both providers, not just preceding rows.
     if any(r['id'] not in (old['id'],m['id']) and r.get('provider') in (old['provider'],m['provider']) and (badminton_exact_association(r,m) or badminton_exact_association(r,old)) for r in rows):old=None
-  elif '-football-' in m['id'] and ('time' in m.get('fieldEvidence',{}) or any('time' in x.get('fieldEvidence',{}) for x in choices)):
-   candidates=[x for x in choices if x['provider']!=m['provider'] and FOOTBALL_FILL['key'](m) is not None and FOOTBALL_FILL['key'](m)==FOOTBALL_FILL['key'](x) and FOOTBALL_FILL['compatible'](m,x)]
-   old=candidates[0] if len(candidates)==1 else None
+  elif '-football-' in m['id']:
+   old=FOOTBALL_FILL['reconciliation_candidate'](m,choices,rows)
   else:
    old=next((x for x in choices if x['provider']!=m['provider'] and not (x.get('gender') and m.get('gender') and x['gender']!=m['gender'])),None)
   if old:

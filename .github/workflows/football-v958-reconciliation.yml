@@ -1,0 +1,21 @@
+name: Football V9.58 reconciliation evidence
+on:
+  pull_request:
+    paths:
+      - 'scripts/football-daily-field-recovery.py'
+      - 'scripts/refresh-sports-daily.py'
+      - 'scripts/check-football-v958-reconciliation.py'
+      - '.github/workflows/football-v958-reconciliation.yml'
+permissions:
+  contents: read
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/check-football-v958-reconciliation.py
+      - run: python scripts/check-football-v924-recovery-evidence.py
+      - run: python -m py_compile scripts/refresh-sports-daily.py
