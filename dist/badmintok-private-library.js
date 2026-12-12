@@ -149,6 +149,65 @@ function rankingChange(row, prior) {
   return row.sourceChange == null ? missing : movementText(row.sourceChange) + ' <small>(ต้นทางรายงาน)</small>';
 }
 
+function weeklyRankingDocument(raw, current, now, owner) {
+  const template = owner.createElement('template');
+  template.innerHTML = raw;
+  const root = template.content;
+  const match = Array.from(root.querySelectorAll('p'), item => item.textContent.match(
+    /The BWF world ranking in all five events\s*,\s*published (\d{1,2} [A-Za-z]{3} \d{4})\s*\./i)).filter(Boolean);
+  const evidence = [...new Set(match.map(item => item[1]))];
+  if (evidence.length !== 1) throw new Error('ยืนยันวันที่ชุดอันดับต้นทางไม่ได้');
+  const published = new Date(evidence[0] + ' 00:00:00 UTC');
+  if (!Number.isFinite(+published) || +published > now.getTime() || +evidence[0].split(' ')[0] !== published.getUTCDate()) {
+    throw new Error('วันที่ชุดอันดับไม่ถูกต้อง');
+  }
+  const date = published.toISOString().slice(0, 10);
+  const priorDate = current.rankings.reduce((last, row) => last > row.date ? last : row.date, '');
+  if (date <= priorDate) return null;
+  const labels = ["Men's singles", "Women's singles", "Men's doubles", "Women's doubles", 'Mixed doubles'];
+  const headings = [...root.querySelectorAll('section h2')];
+  const prior = new Map(current.rankings.filter(row => row.date === priorDate)
+    .map(row => [[row.category, row.country, row.name].join('|'), row]));
+  const rows = [];
+  const profiles = new Map(current.profiles.map(p => [p.id, p]));
+  for (const [i, category] of Object.keys(categories).entries()) {
+    const heads = headings.filter(h => h.textContent.trim() === labels[i] + ' · top 50');
+    if (heads.length !== 1) throw new Error('ชุดอันดับต้นทางไม่ครบทั้ง 5 ประเภท');
+    const items = heads[0].closest('section').querySelectorAll('ol.rows > li > .row');
+    if (items.length !== 50) throw new Error('ชุดอันดับต้นทางไม่ครบ 50 ตำแหน่ง');
+    for (const item of items) {
+      const title = item.querySelector('.main .t');
+      const rawName = [...(title?.childNodes ?? [])].filter(n => n.nodeType === 3).map(n => n.textContent).join(' ');
+      const name = rawName.trim().replace(/\s+/g, ' ');
+      const stat = title?.querySelector('.sub')?.textContent.match(/^\s*([A-Z]{3})\s*·\s*([0-9,]+)\s+pts\s*$/);
+      if (!name || !stat) throw new Error('รูปแบบอันดับต้นทางเปลี่ยนไป');
+      const country = stat[1], points = Number(stat[2].replaceAll(',', ''));
+      const rank = Number(item.querySelector('.main .pos')?.textContent.trim());
+      const previous = prior.get([category, country, name].join('|'));
+      let linked;
+      const href = item.getAttribute('href');
+      if (href?.startsWith('/players/')) linked = new URL(href, base).pathname;
+      const reported = item.querySelector('.mv')?.textContent.trim().match(/^([▲▼])\s*(\d+)$/);
+      const normalized = s => s.normalize('NFD').toLowerCase().replace(/\p{M}/gu, '').split(/[^\p{L}]+/u).filter(Boolean).sort().join(' ');
+      const linkedProfile = profiles.get(linked);
+      // Reuse a pair only when the listed name, country and primary member
+      // link identify the same pair as the previous captured announcement.
+      const knownPair = previous?.members.length === 2 && linked && previous.members.some(m => m.profile === linked);
+      const members = name.split(' / ').map((m, j) => {
+        const existing = knownPair ? previous.members[j] : null;
+        if (existing?.profile) return existing;
+        if (linkedProfile?.country === country && normalized(linkedProfile.name) === normalized(m)) {
+          return {name: m, profile: linked, evidence: 'ranking_link'};
+        }
+        return {name: m, profile: null, evidence: null};
+      });
+      rows.push({date, category, rank, name, country, points, members,
+        sourceChange: reported ? (reported[1] === '▲' ? 1 : -1) * Number(reported[2]) : null});
+    }
+  }
+  return validate({...current, capturedAt: now.toISOString(), rankings: rows});
+}
+
 function isoWeek(day) {
   const date = new Date(day);
   date.setUTCDate(date.getUTCDate() + 4 - (date.getUTCDay() || 7));
@@ -209,9 +268,11 @@ function privateStorage(action, data) {
       let outcome, error;
       task.onsuccess = () => {
         outcome = task.result;
-        if (action === 'merge') {
+        if (action === 'merge' || action === 'ranks') {
           try {
-            outcome = merge(outcome ? validate(outcome) : null, data);
+            if (action === 'ranks' && !outcome) throw new Error('คลังส่วนตัวถูกล้างแล้ว');
+            const incoming = action === 'ranks' ? {...data, profiles: []} : data;
+            outcome = merge(outcome ? validate(outcome) : null, incoming);
             store.put(outcome, 'current');
           } catch (e) {
             error = e;
@@ -584,6 +645,7 @@ function mount(host, seed) {
       const fileData = validate(JSON.parse(await file.text()));
       const packageData = seed ? merge(doc, fileData) : await privateStorage('merge', fileData);
       show(packageData);
+      if (!seed) refreshWeekly();
     } catch (e) {
       statusMessage('นำเข้าไม่ได้ · ' + e.message);
     } finally {
@@ -615,13 +677,42 @@ function mount(host, seed) {
   else {
     q('file').disabled = true;
     privateStorage('get').then(existing => {
-      if (existing) show(validate(existing));
+      if (existing) { show(validate(existing)); refreshWeekly(); }
       else statusMessage('เลือกไฟล์คลังส่วนตัวเพื่อเปิดอันดับและประวัตินักกีฬา');
     }).catch(() => statusMessage('เบราว์เซอร์นี้เปิดคลังส่วนตัวไม่ได้')).finally(() => { q('file').disabled = false; });
   }
+
+  async function refreshWeekly() {
+    const latest = doc?.rankings.reduce((last, r) => last > r.date ? last : r.date, '');
+    const now = new Date();
+    if (!latest || now - Date.parse(latest) < 7 * dayMs) return;
+    const attemptKey = 'rallybook-badmintok-private-ranked-attempt';
+    const snapshot = doc;
+    try {
+      if (now - Number(localStorage.getItem(attemptKey) || 0) < dayMs) return;
+      localStorage.setItem(attemptKey, String(+now));
+      const response = await fetch(source, {credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
+        signal: AbortSignal.timeout(12000)});
+      if (!response.ok || !response.headers.get('Content-Type')?.includes('text/html')) throw new Error('source error');
+      const raw = await response.text();
+      if (raw.length > 4000000) throw new Error('source size');
+      if (doc !== snapshot) return;
+      const incoming = weeklyRankingDocument(raw, snapshot, now, document);
+      if (!incoming) return;
+      const updated = await privateStorage('ranks', incoming);
+      if (doc !== snapshot) return;
+      const profileWasOpen = !q('detail').hidden;
+      doc = updated;
+      drawBoard();
+      if (!profileWasOpen) { q('week').value = dates[0]; drawBoard(); }
+      statusMessage('บันทึกประกาศ Badmintok ล่าสุด ' + dates[0] + ' ในเบราว์เซอร์แล้ว');
+    } catch {
+      if (doc === snapshot) statusMessage('ยังตรวจอันดับ Badmintok รอบใหม่ไม่ได้ · ใช้ประกาศที่เก็บไว้ ' + latest);
+    }
+  }
 }
 
-const api = {mount, validate, merge, movement, timeline, csvText};
+const api = {mount, validate, merge, movement, timeline, csvText, weeklyRankingDocument};
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else window.RallybookBadmintokPrivate = api;
 })();

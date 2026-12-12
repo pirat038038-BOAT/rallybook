@@ -49,3 +49,35 @@ assert.equal(library.timeline([{...rank, date: '2026-01-01'}], 2026, 'week')[0].
 assert.equal(library.csvText(['ชื่อ', 'เปลี่ยน'], [['=1+1', -3], ['A, "B"', ' +1']]),
   '\ufeff"ชื่อ","เปลี่ยน"\r\n"\'=1+1","-3"\r\n"A, ""B""","\' +1"\r\n');
 console.log('PASS: private imports, distinct identities, preserved match history, weekly movement, timeline gaps and safe CSV');
+
+function sourceDocument(published, shorter = false) {
+  const categories = ["Men's singles", "Women's singles", "Men's doubles", "Women's doubles", 'Mixed doubles'];
+  const heads = categories.map((category, index) => ({
+    textContent: category + ' · top 50',
+    closest: () => ({
+      querySelectorAll: () => Array.from({length: shorter ? 49 : 50}, (_, i) => ({
+        getAttribute: () => i === 0 && index === 0 ? id : null,
+        querySelector: selector => ({
+          '.main .pos': {textContent: String(i + 1)},
+          '.mv': {textContent: i === 0 ? '▲ 3' : '–'},
+          '.main .t': {
+            childNodes: [{nodeType: 3, textContent: index < 2 ? 'Example One' : 'Example One / Example Two'}],
+            querySelector: () => ({textContent: 'THA · 8,000 pts'})
+          }
+        })[selector]
+      }))
+    })
+  }));
+  return {createElement: () => ({content: {querySelectorAll: selector => selector === 'p' ?
+    [{textContent: 'The BWF world ranking in all five events, published ' + published + '.'}] : heads}})};
+}
+const clock = new Date('2026-01-15T12:00:00Z');
+const replacement = library.weeklyRankingDocument('', current, clock, sourceDocument('13 Jan 2026'));
+assert.equal(replacement.rankings.length, 250);
+assert.deepEqual(replacement.rankings[0].members, [{name: member.name, profile: id, evidence: 'ranking_link'}]);
+assert.equal(replacement.rankings[0].sourceChange, 3);
+assert.equal(replacement.rankings[50].members[0].profile, null);
+assert.equal(library.weeklyRankingDocument('', current, clock, sourceDocument('6 Jan 2026')), null);
+assert.throws(() => library.weeklyRankingDocument('', current, clock, sourceDocument('31 Feb 2025')), /วันที่/);
+assert.throws(() => library.weeklyRankingDocument('', current, clock, sourceDocument('13 Jan 2026', true)), /ไม่ครบ/);
+console.log('PASS: direct weekly source validation, five full categories, known linked identity and empty unresolved profiles');
