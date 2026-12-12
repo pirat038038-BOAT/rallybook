@@ -1,7 +1,7 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const elements={'section-select':{value:'history'},'daily-range':{textContent:''}};
 const mainTournamentTable=html=>{const start=html.indexOf('<table data-level-tournament-table');assert(start>=0);return html.slice(start,html.indexOf('</table>',start)+8)};
-const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={tennisGroupCoverageComparison,tennisGroupCoverageHTML,tennisGroupCoverageControl,providerHistoryDay,providerHistoryLoad,providerHistoryHTML,providerEvidenceModel,providerEvidenceHTML,providerEvidenceFields,levelTournamentPriorYearEnd,levelTournamentYearComparison,levelTournamentYearComparisonHTML,levelTournamentHistoryExportSheets,levelTournamentCourtHistoryDay,levelTournamentHistorySurfaceKey,levelTournamentLevelHistoryDay,levelTournamentCountryHistoryDay,levelTournamentGapDashboard,levelTournamentGapDashboardHTML,levelTournamentPrizeBands,levelTournamentPrizeBandsHTML,levelTournamentQualityRows,levelTournamentQualityHTML,levelTournamentHistoryPeriods,levelTournamentHistoryChart,levelTournamentHistoryEdition,levelTournamentHistoryDates,levelTournamentHistoryDay,levelTournamentHistoryHTML,levelTournamentSurfaceStats,levelTournamentSurfaceStatsHTML,levelTournamentCountryStats,levelTournamentCountryStatsHTML,levelTournamentDashboard,levelTournamentDashboardHTML,levelTournamentCoverage,levelTournamentExportSheets,levelTournamentSelection,levelTournamentDetails,levelTournamentDetailsHTML,renderLevelSummary,verifiedStatus,linkPlayer,age,rank,filterRows,levelMatches,dailyLevel,dailyLevelSummary,tournamentGroups,tournamentListHTML,tournamentSearch,tournamentTotals,tournamentSelection,unpack,refreshDailyAssets,supplementalTennisRow,supplementalTennisCells,table,dailyPrizeCourtCoverage,dailyPrizeCourtCoverageHTML,dailyCareerHigh,buildCareerHighWtaIndex,dailyCareerHighCoverage,dailyCareerHighCoverageHTML,ensure,ensureUpcoming,ensureCalendar,fetchDailyInputs,progressivelyLoadDaily,needsDailySummary,sortDaily,dailyAutoRefreshDue,dailySupplementSignature,careerHighPatchPlan,dailyFetchPriority,refreshCareerHigh};window.addEventListener('rallybook:view'");
+const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={tennisGroupCoverageComparison,tennisGroupCoverageHTML,tennisGroupCoverageControl,providerHistoryDay,providerHistoryLoad,providerHistoryHTML,providerEvidenceModel,providerEvidenceHTML,providerEvidenceFields,levelTournamentPriorYearEnd,levelTournamentYearComparison,levelTournamentYearComparisonHTML,levelTournamentHistoryExportSheets,levelTournamentCourtHistoryDay,levelTournamentHistorySurfaceKey,levelTournamentLevelHistoryDay,levelTournamentCountryHistoryDay,levelTournamentGapDashboard,levelTournamentGapDashboardHTML,levelTournamentPrizeBands,levelTournamentPrizeBandsHTML,levelTournamentQualityRows,levelTournamentQualityHTML,levelTournamentHistoryPeriods,levelTournamentHistoryChart,levelTournamentHistoryEdition,levelTournamentHistoryDates,levelTournamentHistoryDay,levelTournamentHistoryHTML,levelTournamentSurfaceStats,levelTournamentSurfaceStatsHTML,levelTournamentCountryStats,levelTournamentCountryStatsHTML,levelTournamentDashboard,levelTournamentDashboardHTML,levelTournamentCoverage,levelTournamentExportSheets,levelTournamentSelection,levelTournamentDetails,levelTournamentDetailsHTML,renderLevelSummary,verifiedStatus,linkPlayer,age,rank,filterRows,levelMatches,dailyLevel,dailyLevelSummary,tennisLevelGroups,levelLabel,tournamentGroups,tournamentListHTML,tournamentSearch,tournamentTotals,tournamentSelection,unpack,refreshDailyAssets,supplementalTennisRow,supplementalTennisCells,table,dailyPrizeCourtCoverage,dailyPrizeCourtCoverageHTML,dailyCareerHigh,buildCareerHighWtaIndex,dailyCareerHighCoverage,dailyCareerHighCoverageHTML,ensure,ensureUpcoming,ensureCalendar,fetchDailyInputs,progressivelyLoadDaily,needsDailySummary,sortDaily,dailyAutoRefreshDue,dailySupplementSignature,careerHighPatchPlan,dailyFetchPriority,refreshCareerHigh};window.addEventListener('rallybook:view'");
 const context={window:{addEventListener(){}},document:{hidden:false,getElementById:id=>elements[id]},location:{search:''},URLSearchParams,Intl,Date,Response,Blob,TextDecoder,Uint8Array,DecompressionStream,setInterval(){},RallybookPlayerLinks:{resolve:(g,y,id)=>id===42?{id}:null},fetch:async()=>{throw Error('offline')}};
 vm.createContext(context);vm.runInContext(fs.readFileSync('dist/career-high-resolver.js','utf8'),context);vm.runInContext(source,context);
 const api=context.window.dailyTest;
@@ -1026,3 +1026,39 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  assert.equal(empty.matches.length,0);assert.equal(empty.date,undefined);
  console.log('PASS direct today shard fetch overlaps index; authoritative index gates display');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+{
+ const mk=(id,level,key,title)=>({id,event:{level,groupKey:key,title,gender:level.includes(' W')?'women':'men'},prices:[1.5,2],status:'scheduled',a:{name:'A'},b:{name:'B'}});
+ const rows=[mk('te-10001','ITF M25','a','M25 Alpha'),mk('te-10002','ITF M25','a','M25 Alpha'),mk('te-10003','ITF M25','b','M25 Beta'),mk('te-10004','ITF M15','c','M15 Gamma'),mk('te-10005','ITF W15','d','W15 Delta'),mk('te-10006','ATP 250','e','ATP Epsilon')];
+ const counts=Object.fromEntries(api.dailyLevelSummary(rows));
+ assert.equal(counts['ITF M25'].tournaments,2);assert.equal(counts['ITF M25'].matches,3);
+ assert.equal(counts['ITF M15'].tournaments,1);assert.equal(api.levelTournamentDetails(rows,'ITF M25').length,2);
+ assert.equal(Object.fromEntries(api.dailyLevelSummary([mk('te-10007','ITF M25','new','New day')]))['ITF M25'].tournaments,1);
+ let html='',buttons=[],detailRows=[],viewButtons=[],familyButtons=[],tournamentButtons=[],itfButtons=[],drawCount=0,scrollCount=0;
+ const select={options:[],value:'',add(o){this.options.push(o)}};
+ const panel={get innerHTML(){return html},set innerHTML(v){
+  html=v;buttons=[...v.matchAll(/<button type="button" data-level="([^"]+)"/g)].map(m=>({dataset:{level:m[1]},setAttribute(){}}));
+  detailRows=[...v.matchAll(/<tr data-summary-level="([^"]+)" ([^>]*)>/g)].map(m=>({dataset:{summaryLevel:m[1]},hidden:m[2].includes('hidden'),style:{}}));
+  viewButtons=[...v.matchAll(/data-level-view="([^"]+)"/g)].map(m=>({dataset:{levelView:m[1]}}));
+  familyButtons=[...v.matchAll(/data-family-view="([^"]+)"/g)].map(m=>({dataset:{familyView:m[1]}}));
+  tournamentButtons=[...v.matchAll(/<button type="button" data-level-tournament="([^"]+)" data-tournament-level="([^"]+)"/g)].map(m=>({dataset:{levelTournament:m[1],tournamentLevel:m[2]}}));
+  itfButtons=v.includes('data-itf-view')?[{}]:[];
+ },querySelector(q){return q==='[data-level-clear]'?{}:null},querySelectorAll(q){
+  return q==='[data-level]'?buttons:q==='[data-summary-level]'?detailRows:q==='[data-summary-level]:not([hidden])'?detailRows.filter(x=>!x.hidden):q==='[data-level-view]'?viewButtons:q==='[data-family-view]'?familyButtons:q==='[data-level-tournament]'?tournamentButtons:q==='[data-itf-view]'?itfButtons:[];
+ }};
+ const el=id=>id==='daily-level-summary'?panel:id==='daily-level'?select:id==='daily-counts'||id==='daily-results'?{scrollIntoView(){scrollCount++}}:null;
+ const harness=new Function('$','value','lastRows','dailyLevelSummary','tennisLevelGroups','levelLabel','levelMatches','levelTournamentDetailsHTML','tennisGroupCoverageControl','esc','eventOptions','drawDaily','Option',
+  'let selectedEvents=null,levelTournamentDraftDate="",levelTournamentDrafts=new Map();'+api.renderLevelSummary.toString()+';return {render:renderLevelSummary,selection:()=>selectedEvents,setRows:r=>{lastRows=r}};'
+ )(el,()=> '2026-12-12',rows,api.dailyLevelSummary,api.tennisLevelGroups,api.levelLabel,api.levelMatches,api.levelTournamentDetailsHTML,()=>'',String,()=>{},()=>{drawCount++},function(label,value){this.value=value});
+ harness.render();assert(html.includes('<th>ทัวร์นาเมนต์</th>'));assert(html.includes('4 ทัวร์นาเมนต์ · 5 Match'));assert(!html.includes('M25 Alpha'));
+ buttons.find(b=>b.dataset.level==='ITF M25').onclick();
+ assert(html.includes('M25 Alpha')&&html.includes('M25 Beta'),'opening a collapsed tier must render tournament names immediately even with cached daily summary');
+ assert.equal(select.value,'exact:ITF M25');assert.equal(drawCount,1);
+ tournamentButtons.find(b=>b.dataset.levelTournament==='b').onclick();assert.equal(select.value,'exact:ITF M25');assert(harness.selection().has('b'));
+ viewButtons.find(b=>b.dataset.levelView==='ITF M15').onclick();assert.equal(select.value,'exact:ITF M15');assert.equal(harness.selection(),null);
+ familyButtons.find(b=>b.dataset.familyView==='ITF ชาย').onclick();assert.equal(select.value,'family:ITF ชาย');
+ itfButtons[0].onclick();assert.equal(select.value,'ITF');assert.equal(harness.selection(),null);assert(scrollCount>=3);
+ assert.equal(rows.filter(r=>api.levelMatches(r.event.level,select.value)).length,5);
+ harness.setRows([mk('te-10007','ITF M25','new','New day')]);harness.render();assert(html.includes('1 ทัวร์นาเมนต์ · 1 Match'));assert(!html.includes('M25 Alpha'));
+ console.log('PASS: tier tournament counts, lazy expansion with cached summary, tournament/tier/family/ITF match buttons, new-day counts');
+}
