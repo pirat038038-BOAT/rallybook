@@ -2,3 +2,17 @@ const fs=require('fs'),vm=require('vm'),z=require('zlib'),assert=require('assert
 let count=0;for(const gender of ['men','women'])for(const discipline of ['singles','doubles']){const doc=JSON.parse(z.gunzipSync(fs.readFileSync(`dist/rank-chart-history/${gender}-${discipline}.json.gz`)));const url=Object.keys(doc.players)[0];for(const period of ['week','month']){const row=R.series(doc,url,'2026',period);const jan=new Date('2026-01-01T00:00:00Z'),first=+jan-((jan.getUTCDay()+6)%7)*86400000,expectedWeeks=Math.floor((Date.parse(doc.today+'T00:00:00Z')-first)/(7*86400000))+1;assert.equal(row.length,period==='week'?expectedWeeks:Number(doc.today.slice(5,7)));for(const p of row){if(p.value>0){const i=doc.publications.findIndex(d=>d[0]===p.publication);assert.equal(new Map(doc.players[url]).get(i),p.value);assert(p.publication<=p.end);count++}}const html=R.chart([{name:'Test & Player'}],[row],true);assert(!html.includes('NaN'));assert(html.includes('Test &amp; Player'));assert(html.includes('tabindex="0"'));assert.equal((html.match(/<circle /g)||[]).length,row.filter(p=>p.value>0).length);assert.equal((R.chart([{name:'Test'}],[row],false).match(/fill="white"/g)||[]).length,0)}}
 const fixture={today:'2026-02-15',calendarVerified:true,expected:['2026-01-05','2026-01-19','2026-02-02'],publications:[['2026-01-05','https://example.test',true],['2026-02-02','https://example.test',false]],players:{'https://example.test/p/':[[0,10]]}};const weeks=R.series(fixture,'https://example.test/p/?t=doubles','2026','week');assert.equal(weeks.find(p=>p.start==='2026-01-12').value,10);assert.equal(weeks.find(p=>p.start==='2026-01-19').value,null);assert.equal(weeks.find(p=>p.start==='2026-02-02').value,null);assert.equal(R.series(fixture,'https://example.test/p/','2026','month')[0].value,null);assert.equal(R.periods('2025','month','2026-11-15').length,12);assert.equal(R.periods('2027','month','2026-11-15').length,0);
 console.log('PASS: four categories; weekly/monthly exact publication ranks; gaps, held publications, positive-only unknowns, escaped names, point labels and keyboard targets;',count,'verified plotted periods');
+
+const make=(value,i,pub=i)=>({value,status:value===null?'unknown':'ranked',label:'P'+i,start:'2026-01-'+String(i+1).padStart(2,'0'),end:'2026-01-'+String(i+1).padStart(2,'0'),publication:value===null?null:'2026-01-'+String(pub+1).padStart(2,'0')});
+const comboRow=[make(100,0),make(90,1),make(92,2),make(92,3),make(92,4,3),make(null,5),make(80,6)];
+const combo=R.combinedHtml([{name:'A & B'}],[comboRow],true);
+assert.equal((combo.match(/data-rh-combined/g)||[]).length,1);
+assert.equal((combo.match(/data-rh-bar="/g)||[]).length,3);
+assert.equal((combo.match(/data-rh-bar-label="/g)||[]).length,3);
+assert.equal((combo.match(/data-rh-rank-label="/g)||[]).length,6);
+assert(combo.includes('A &amp; B')&&combo.includes('คงเดิม')&&combo.includes('แกนขวา'));
+assert(!combo.includes('NaN')&&!combo.includes('Infinity'));
+assert.equal((combo.match(/data-rh-rank-line d="([^"]+)"/)[1].match(/M/g)||[]).length,2);
+assert.equal((R.combinedChart({name:'A'},comboRow,false).match(/data-rh-rank-label="/g)||[]).length,0);
+assert(R.combinedChart({name:'A'},[make(null,0)]).includes('ยังไม่มีอันดับ'));
+console.log('PASS: dual axes, one shared calendar, centered bar indicators, rank point labels, held publication and gap handling');
