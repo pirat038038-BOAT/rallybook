@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const {describe, collect, counts, summarize, group, bounds} = require('../dist/football-coverage-center.js');
+const {classify, describe, collect, counts, summarize, group, bounds} = require('../dist/football-coverage-center.js');
 const day = '2026-12-12';
 const now = Date.parse(day + 'T17:45:00+07:00');
 const sample = {
@@ -34,3 +34,20 @@ assert.match(html, /href="#football-coverage-center"/);
 assert.match(html, /id="football-coverage-center"/);
 assert.match(html, /src="\/api\/data\/football-coverage-center\.js"/);
 console.log('PASS football coverage: exact days and forms, duplicate quarantine, stored vs fresh odds, eligibility and date filters');
+
+assert.deepEqual(classify({competition: 'A Name Only'}), {gender:'unknown',age:'unknown',event:'unknown',format:'unknown'});
+assert.deepEqual(classify({competition: "U-19 Women's Futsal Cup Qualifiers"}),
+  {gender:'women',age:'u19',event:'qualification',format:'futsal'});
+assert.deepEqual(classify({competition: 'Mixed Beach Soccer Reserve Friendly'}),
+  {gender:'mixed',age:'reserve',event:'friendly',format:'beach'});
+assert.equal(classify({competition: "Women's First League", gender:'men'}).gender,'unknown');
+assert.equal(classify({competition: 'Futsal 11x11'}).format,'unknown');
+assert.equal(classify({competition: 'Premier League'}).format,'unknown');
+assert.equal(classify({competition: 'Premier League U-23 Play-off'}).event,'playoff');
+assert.equal(classify({competition: 'Youth U20 Cup'}).age,'u20');
+assert.equal(classify({competition: 'Senior League', sourceConflicts:['review']}).age,'unknown');
+assert.equal(classify({competition: 'Virtual Football 3x3'}).format,'simulated');
+assert.equal(classify({competition: 'Virtual Football'}).format,'simulated');
+const women = {...sample,id:'espn-football-456',gender:'women'};
+assert.equal(group(collect(docs([sample,women]),now),'league','').length,2);
+console.log('PASS football classification: explicit scope, conflicts, precise age groups and separate league statistics');
