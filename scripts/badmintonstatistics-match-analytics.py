@@ -95,7 +95,7 @@ def rank_relation(own,other):
     if own is None or other is None:return 'unknown'
     return 'higher_ranked' if other<own else 'lower_ranked' if other>own else 'same_rank'
 
-def report(db,category,member_ids,opponent_ids=None,now=None):
+def report(db,category,member_ids,opponent_ids=None,now=None,*,include_matches=False):
     target=T['identity'](category,member_ids)[1]
     opponent=T['identity'](category,opponent_ids)[1] if opponent_ids is not None else None
     if opponent is not None and set(target)&set(opponent):raise ValueError('overlapping_members')
@@ -135,6 +135,7 @@ def report(db,category,member_ids,opponent_ids=None,now=None):
         by_rank_band={k:counts() for k in RANK_BANDS}
         by_rank_relation={k:counts() for k in RANK_RELATIONS}
         matched_scopes=0
+        matches=[]
         for scope,(stamp,kind) in sorted(latest.items()):
             if kind!='matches':continue
             native=scope.removeprefix('matches:')
@@ -173,7 +174,13 @@ def report(db,category,member_ids,opponent_ids=None,now=None):
                 opp=candidate_rank(r.get('rankTextB' if first else 'rankTextA'))
                 buckets.extend((by_rank_band[rank_band(opp)],by_rank_relation[rank_relation(own,opp)]))
                 for c in buckets:add(c,result)
-        return dict(status='private_match_candidate_analytics',category=category,
+                if include_matches:
+                    event=catalog.get(native,{})
+                    matches.append(dict(tournamentSourceId=native,tournament=event.get('name'),
+                        tournamentDateFrom=event.get('dateFrom'),tournamentDateTo=event.get('dateTo'),
+                        observedAt=stamp,round=r['round'],playerA=r['playerA'],playerB=r['playerB'],
+                        selectedSide='A' if first else 'B',scoreText=r['scoreText']))
+        data=dict(status='private_match_candidate_analytics',category=category,
                     basis='latest_snapshot_per_native_tournament_source_order_only',
                     tournamentScopesExamined=sum(k=='matches' for _,k in latest.values()),
                     matchedTournamentScopes=matched_scopes,
@@ -188,6 +195,8 @@ def report(db,category,member_ids,opponent_ids=None,now=None):
                     rankGroupingExcludesAmbiguousRows=True,
                     officialResultsVerified=False,scoreOrientationVerified=False,matchDateVerified=False,
                     careerCoverageVerified=False,publicationEnabled=False,requestsAttempted=0)
+        if include_matches:data['matches']=matches
+        return data
     finally:con.close()
 
 def self_test():

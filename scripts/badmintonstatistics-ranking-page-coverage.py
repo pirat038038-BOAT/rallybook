@@ -14,7 +14,7 @@ A=runpy.run_path(str(ROOT/'badmintonstatistics-ranking-page-archive.py'))
 P=A['P']
 encode=A['encode']
 
-def coverage(db,now=None):
+def coverage(db,now=None,*,member_key=None):
     now=now or dt.datetime.now(dt.timezone.utc)
     if now.utcoffset() is None:raise ValueError('invalid_clock')
     db=P['private_path'](db)
@@ -65,6 +65,12 @@ def coverage(db,now=None):
                 missingIdentityCount=total-usable if valid else None,
                 identityCoveragePct=round(100*usable/total,2) if valid else None,status=status,
                 completeSnapshotVerified=False))
+            if member_key is not None and (cat,typ,country)==(member_key[0],'unified','%'):
+                values=g['identities'].get(member_key[1],set())
+                reports[-1]['memberConflict']=len(values)>1 or not valid
+                if len(values)==1 and valid:
+                    rank,points,name=next(iter(values))
+                    reports[-1]['memberRanking']=dict(rank=rank,points=points,name=name)
         return dict(status='private_historical_page_coverage',groups=reports,groupCount=len(reports),
             archivedPages=sum(g['archivedPages'] for g in reports),currentRankingEligible=False,
             officialRankingVerified=False,publicationEnabled=False,sourceWrites=0,requestsAttempted=0)
