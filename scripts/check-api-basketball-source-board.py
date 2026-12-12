@@ -388,6 +388,59 @@ class SourceBoard(unittest.TestCase):
   self.assertFalse(check(before,after,[]))
   self.assertFalse(check(before,after,result['changes']*2))
   self.assertTrue(check(before,copy.deepcopy(before),[]))
+ def test_native_espn_archive_recovers_regulation_halves_without_api_snapshot(self):
+  backfill=runpy.run_path(str(ROOT/'scripts/backfill-basketball-retained-results.py'))
+  recover=backfill['recover_native_espn_halves']
+  stamp=dt.datetime(2026,12,1,5,tzinfo=dt.timezone.utc)
+  fixture={'id':'espn-basketball-100','provider':'ESPN','date':DAY,'start':'2026-11-30T18:00:00Z',
+           'checkedAt':'2026-11-30T22:00:00Z','aId':'11','bId':'22','status':'completed','statusDetail':'Final/2OT',
+           'score':[78,75],'winner':1,'periodScores':[[35,30,5,8],[32,33,5,5]],'prices':[1.8,2.0],
+           'halfScores':None,'fieldEvidence':{'country':{'provider':'ESPN'}}}
+  def sports_fixture(mid, **updates):
+   f={**copy.deepcopy(fixture),**updates,'id':f'espn-basketball-{mid}'}
+   feed='mens-college-basketball'
+   f['source']=f'https://www.espn.com/{feed}/game/_/gameId/{mid}'
+   f['sourceContexts']=[{'provider':'ESPN','leagueSlug':feed,'feed':f'basketball/{feed}','source':f['source'],'teamIds':[f['aId'],f['bId']]}]
+   return f
+  first=sports_fixture(100)
+  future=sports_fixture(101,checkedAt='2026-12-02T00:00:00Z')
+  wrong_day=sports_fixture(102,start='2026-11-30T16:59:00Z')
+  not_tied=sports_fixture(103,periodScores=[[35,31,4,8],[32,33,5,5]])
+  duplicate=sports_fixture(104)
+  existing=sports_fixture(105,halfScores=[[35,32],[30,33]],halfScoreBasis='reported_halves')
+  unresolved=sports_fixture(106,aId='-1')
+  retained=sports_fixture(107);unrelated=sports_fixture(108)
+  old_proof={'provider':'ESPN','source':retained['source'],'sourceMatchId':retained['id'],'checkedAt':'2026-11-30T21:00:00Z'}
+  retained['fieldEvidence']['periodScores']=old_proof
+  unrelated['fieldEvidence']['periodScores']=old_proof
+  rows=[first,future,wrong_day,not_tied,duplicate,copy.deepcopy(duplicate),existing,unresolved,retained,unrelated]
+  board={'sport':'basketball','date':DAY,'matches':rows}
+  with tempfile.TemporaryDirectory() as tmp:
+   dist=pathlib.Path(tmp);path=dist/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   B['M']['save'](path,board);raw=path.read_bytes()
+   preview=recover(DAY,dist,now=stamp)
+   self.assertEqual((preview['proposedHalves'],preview['verifiedSavedHalves']),(2,0))
+   self.assertEqual(path.read_bytes(),raw)
+   applied=recover(DAY,dist,True,stamp)
+   self.assertEqual(applied['verifiedSavedHalves'],2)
+   saved=B['M']['read'](path,{})
+   self.assertEqual(saved['matches'][1:-2],rows[1:-2])
+   self.assertEqual(saved['matches'][-1],unrelated)
+   recovered=saved['matches'][0]
+   self.assertEqual(recovered['halfScores'],[[35,32],[30,33]])
+   self.assertEqual(recovered['score'],[78,75])
+   self.assertEqual(recovered['prices'],first['prices'])
+   self.assertEqual(recovered['halfScoreBasis'],'reported_halves')
+   self.assertEqual(recovered['fieldEvidence']['halfScores']['checkedAt'],first['checkedAt'])
+   self.assertTrue(recovered['fieldEvidence']['halfScores']['overtimeExcluded'])
+   self.assertEqual(recovered['fieldEvidence']['country'],first['fieldEvidence']['country'])
+   retained_row=saved['matches'][-2]
+   self.assertEqual(retained_row['halfScores'],[[35,32],[30,33]])
+   self.assertEqual(retained_row['fieldEvidence']['periodScores'],old_proof)
+   self.assertEqual(retained_row['fieldEvidence']['halfScores']['checkedAt'],old_proof['checkedAt'])
+   stored_bytes=path.read_bytes()
+   self.assertEqual(recover(DAY,dist,True,stamp)['proposedHalves'],0)
+   self.assertEqual(path.read_bytes(),stored_bytes)
  def test_recent_retained_backfill(self):
   backfill=runpy.run_path(str(ROOT/'scripts/backfill-basketball-retained-results.py'))
   self.assertEqual(backfill['recent_dates'](dt.datetime(2026,11,30,17,tzinfo=dt.timezone.utc)),['2026-11-29','2026-11-30',DAY])
@@ -549,6 +602,10 @@ class SourceBoard(unittest.TestCase):
     for p in paths(day)[:2 if both else 1]:
      p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(b'fixture marker')
    seed(deep);seed(alternate,False)
+   self.assertEqual(R['available_history_slot'](d,now),(planned,None))
+   canonical=paths(planned)[1]
+   canonical.parent.mkdir(parents=True,exist_ok=True);canonical.write_bytes(b'fixture marker')
+   self.assertEqual(R['available_history_slot'](d,now,require_source=False),(planned,planned))
    self.assertEqual(R['available_history_slot'](d,now),(planned,None))
    seed(alternate)
    self.assertEqual(R['available_history_slot'](d,now),(planned,alternate))

@@ -9,11 +9,13 @@ import datetime as dt
 import json
 import pathlib
 import runpy
+from collections import Counter
 from zoneinfo import ZoneInfo
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 B=runpy.run_path(str(ROOT/'scripts/api-basketball-source-board.py'))
 M=B['M'];P=B['P']
+F=B['F']
 
 def verified_delta(before,after,changes):
     """Only the declared recovered fields and their evidence may differ.
@@ -189,10 +191,10 @@ def historical_date(now):
     offset=31+block%60 if slot==3 else 3+(block*3+slot)%28
     return (local.date()-dt.timedelta(days=offset)).isoformat()
 
-def available_history_slot(dist,now):
-    """Use one existing source/canonical pair in the planned offset band.
+def available_history_slot(dist,now,require_source=True):
+    """Use one existing canonical date in the planned offset band.
     The scheduled date wins when present; otherwise rotate forward in the
-    same band, checking paths only. No API calls or extra archive reads."""
+    same band. Require an API snapshot only for API-Basketball recovery."""
     planned=historical_date(now)
     today=now.astimezone(ZoneInfo('Asia/Bangkok')).date()
     offset=(today-dt.date.fromisoformat(planned)).days
@@ -200,7 +202,7 @@ def available_history_slot(dist,now):
     for i in range(hi-lo+1):
         n=lo+(offset-lo+i)%(hi-lo+1)
         day=(today-dt.timedelta(days=n)).isoformat()
-        if (dist/'basketball-api'/(day+'.json.gz')).is_file() and (dist/'sports-daily'/'basketball'/(day+'.json.gz')).is_file():
+        if (not require_source or (dist/'basketball-api'/(day+'.json.gz')).is_file()) and (dist/'sports-daily'/'basketball'/(day+'.json.gz')).is_file():
             return planned,day
     return planned,None
 
@@ -216,6 +218,47 @@ def run_rolling(dist,apply=False,now=None,runner=None):
     result.update(historicalSlot=True,plannedHistoricalDate=planned,historicalFallbackUsed=day is not None and day!=planned)
     results.append(result)
     return results
+
+
+def recover_native_espn_halves(day,dist,apply=False,now=None):
+    """Reconcile retained ESPN period scores to regulation halves, offline."""
+    path=dist/'sports-daily'/'basketball'/(day+'.json.gz')
+    board,status=P['read_input'](M['read'],path,day,'matches')
+    result={'date':day,'status':status,'completedRows':0,'beforeRowsWithHalves':0,
+            'proposedHalves':0,'verifiedSavedHalves':0,'requestsAttempted':0}
+    if status!='ok':return result
+    now=now if now is not None else dt.datetime.now(dt.timezone.utc)
+    bangkok=ZoneInfo('Asia/Bangkok')
+    rows=board['matches']
+    occurrences=Counter(r.get('id') for r in rows if isinstance(r.get('id'),str))
+    for row in rows:
+        if row.get('provider')!='ESPN' or F['final'](row) is None:continue
+        result['completedRows']+=1
+        if row.get('halfScores') not in (None,[],[[],[]]):
+            result['beforeRowsWithHalves']+=1
+            continue
+        start=F['instant'](row.get('start'));observed=F['instant'](row.get('checkedAt'))
+        evidence=row.get('fieldEvidence',{})
+        team_ids=[str(row.get(side)) for side in ('aId','bId')]
+        if (not isinstance(row.get('id'),str) or occurrences[row['id']]!=1 or row.get('date')!=day or
+            not start or not observed or not start<=observed<=now or start.astimezone(bangkok).date().isoformat()!=day or
+            not all(i.isascii() and i.isdecimal() and not i.startswith('0') for i in team_ids) or team_ids[0]==team_ids[1] or
+            row.get('kickoffConfirmed') is False or row.get('discipline')=='ebasketball' or
+            row.get('periodScoreBasis')=='provider_slots_unverified_format' or
+            row.get('halfScoreBasis') not in (None,'') or not isinstance(evidence,dict) or 'halfScores' in evidence or
+            not isinstance(row.get('sourceContexts'),list)):
+            continue
+        # The same normalizer validates ordered native IDs, format, final score,
+        # and the tie before every overtime. Preserve its observation timestamp.
+        if F['espn_regulation_halves'](row):
+            result['proposedHalves']+=1
+    if apply and result['proposedHalves']:
+        M['save'](path,board)
+        saved,saved_status=P['read_input'](M['read'],path,day,'matches')
+        if saved_status!='ok' or saved!=board:result['status']='canonical_readback_failed'
+        else:result['verifiedSavedHalves']=result['proposedHalves']
+    return result
+
 
 def archive_inventory(dist,stamp):
     """Inventory Bangkok historical dates D-1 through D-N, excluding today.
@@ -261,17 +304,29 @@ if __name__=='__main__':
     selection=parser.add_mutually_exclusive_group(required=True)
     selection.add_argument('--date',action='append',help='Explicit YYYY-MM-DD, repeat for more dates')
     selection.add_argument('--recent',action='store_true',help='Today and the two previous Bangkok dates')
-    selection.add_argument('--rolling',action='store_true',help='Recent three dates plus one retained historical date D-3..D-90')
+    selection.add_argument('--rolling',action='store_true',help='Recent three dates plus a retained historical slot per source')
     parser.add_argument('--apply',action='store_true',help='Write eligible missing canonical fields in a sequential maintenance step')
     args=parser.parse_args()
     stamp=dt.datetime.now(dt.timezone.utc)
-    if args.rolling:results=run_rolling(ROOT/'dist',args.apply,stamp)
-    elif args.recent:results=run_recent(ROOT/'dist',args.apply)
+    if args.rolling:
+        days=recent_dates(stamp)
+        _,native_history=available_history_slot(ROOT/'dist',stamp,require_source=False)
+        if native_history:days.append(native_history)
+    elif args.recent:
+        days=recent_dates(stamp)
     else:
         try:days=sorted(set(dt.date.fromisoformat(day).isoformat() for day in args.date))
         except ValueError:parser.error('Invalid date')
-        results=[run_isolated(day,ROOT/'dist',args.apply,stamp) for day in days]
     failed=False
+    native=[]
+    for day in days:
+        result=run_isolated(day,ROOT/'dist',args.apply,stamp,recover_native_espn_halves)
+        native.append(result)
+        print('BASKETBALL_NATIVE_ESPN_HALVES '+json.dumps(result,ensure_ascii=True),flush=True)
+        failed=failed or result.get('status') not in ('ok','missing')
+    if args.rolling:results=run_rolling(ROOT/'dist',args.apply,stamp)
+    elif args.recent:results=run_recent(ROOT/'dist',args.apply,stamp)
+    else:results=[run_isolated(day,ROOT/'dist',args.apply,stamp) for day in days]
     for result in results:
         print('BASKETBALL_RETAINED_BACKFILL '+json.dumps(result,ensure_ascii=True),flush=True)
         failed=failed or result.get('status') not in ('ok','no_retained_snapshot')
@@ -280,6 +335,7 @@ if __name__=='__main__':
         # The existing sequential writer owns publication of this report.
         summary=summarize_round(results,stamp)
         summary['archiveInventory']=archive_inventory(ROOT/'dist',stamp)
+        summary['nativeEspnHalves']=native
         M['save'](ROOT/'dist'/'basketball-api'/'retained-recovery-round.json.gz',summary)
         print('BASKETBALL_RETAINED_RECOVERY_ROUND '+json.dumps(summary,ensure_ascii=True),flush=True)
     if failed:raise SystemExit(1)
