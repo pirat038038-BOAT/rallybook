@@ -8,9 +8,16 @@ on:
   workflow_dispatch:
     inputs:
       live:
-        description: 'Check new key via non-metered usage endpoint only'
+        description: 'Check the selected key via the non-metered usage endpoint'
         type: boolean
         default: false
+      credential:
+        description: 'Registered BadmintonAPI credential to check'
+        type: choice
+        options:
+          - new
+          - existing
+        default: new
 permissions:
   contents: read
 jobs:
@@ -24,14 +31,14 @@ jobs:
           persist-credentials: false
       - run: python3 scripts/badminton-developerdata-usage.py --self-test
       - name: Explicit new-key entitlement check
-        if: github.event_name == 'workflow_dispatch' && inputs.live == true
+        if: github.event_name == 'workflow_dispatch' && inputs.live == true && inputs.credential == 'new'
         env:
           DEVELOPERDATA_BADMINTON_API_KEY: ${{ secrets.DEVELOPERDATA_BADMINTON_API_KEY }}
           BADMINTONAPI_FREE_KEY: ${{ secrets.BADMINTONAPI_FREE_KEY }}
         run: python3 scripts/badminton-developerdata-usage.py --live
-      - name: One existing-key baseline (no retry of rejected new key)
-        if: github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.event.before == '0db4f465cb4395048f22596aca3b7b5ff7a02cb8' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'badminton-v94-developerdata-usage' && github.run_attempt == 1
+      - name: Existing-key entitlement check
+        if: github.event_name == 'workflow_dispatch' && inputs.live == true && inputs.credential == 'existing' && github.ref == 'refs/heads/main'
         env:
           DEVELOPERDATA_BADMINTON_API_KEY: ${{ secrets.DEVELOPERDATA_BADMINTON_API_KEY }}
-          BADMINTONAPI_FREE_KEY: ${{ secrets.BADMINTONAPI_FREE_KEY }}
+          BADMINTONAPI_FREE_KEY: ${{ secrets.BADMINTONAPI_FREE_KEY || secrets.BADMINTONAPI }}
         run: python3 scripts/badminton-developerdata-usage.py --live-existing
