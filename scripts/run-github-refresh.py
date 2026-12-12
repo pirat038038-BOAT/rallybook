@@ -231,6 +231,7 @@ except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Optional OpenFootball staging refresh incomplete:',type(e).__name__,flush=True)
 refresh_sports_details()
 # Compare exactly the same retained dates, not aggregate counts from different days.
+football_after=None
 if football_before is not None:
  try:
   football_after=football_loss_audit['capture'](football_audit_days)
@@ -239,6 +240,19 @@ if football_before is not None:
   print('Football data loss audit:',json.dumps({'counts':football_loss_report['counts'],'missingByColumn':football_loss_report['missingByColumn']},ensure_ascii=False),flush=True)
  except (OSError,ValueError,TypeError,KeyError,EOFError) as e:
   print('Football post-refresh audit unavailable:',type(e).__name__,flush=True)
+# The archive recovery plan is audited on actual before/after boards. Keep the
+# first hourly release read-only so its candidate evidence can be reviewed.
+if football_after is not None:
+ try:
+  recovery=runpy.run_path(str(ROOT/'scripts/football-v101091-auto-recovery.py'))
+  recovery_now=dt.datetime.now(dt.timezone.utc)
+  _,report=recovery['recover'](football_before,football_after,recovery_now)
+  report.update(mode='dry_run',canonicalBoardsWritten=0,checkedAt=recovery_now.isoformat(),dates=football_audit_days)
+  recovery['replace'](ROOT/'dist/sports-detail/football/automatic-recovery-preview.json',
+      (json.dumps(report,ensure_ascii=False,separators=(',',':'))+'\n').encode())
+  print('Football retained recovery preview:',json.dumps(report,ensure_ascii=False),flush=True)
+ except (OSError,ValueError,TypeError,KeyError,EOFError) as e:
+  print('Football retained recovery preview unavailable:',type(e).__name__,flush=True)
 # Measure retained football recovery only after the final detail rebuild.
 try:
  guarded_run([sys.executable,'scripts/football-v1096-recovery-monitor.py'],cwd=ROOT,check=True,timeout=30)

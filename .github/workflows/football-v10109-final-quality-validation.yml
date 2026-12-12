@@ -4,6 +4,8 @@ on:
     paths:
       - 'scripts/football-v10109-final-quality-validation.py'
       - 'scripts/check-football-v10109-final-quality-validation.py'
+      - 'scripts/football-v101091-auto-recovery.py'
+      - 'scripts/check-football-v101091-auto-recovery.py'
       - 'scripts/run-github-refresh.py'
       - '.github/workflows/football-v10109-final-quality-validation.yml'
 permissions:
@@ -19,3 +21,5 @@ jobs:
       - run: python -m py_compile scripts/football-v10109-final-quality-validation.py scripts/run-github-refresh.py
       - run: python scripts/check-football-v10109-final-quality-validation.py
       - run: python scripts/football-v10109-final-quality-validation.py
+      - run: python -m py_compile scripts/football-v101091-auto-recovery.py scripts/check-football-v101091-auto-recovery.py
+      - run: python scripts/check-football-v101091-auto-recovery.py
