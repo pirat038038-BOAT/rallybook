@@ -213,4 +213,8 @@ for(const deepLink of ['&category=WS','&week=2026-12-07','&source=bwf']){
  assert(view.html.includes('source=badmintok'));
 }
 assert(!M.rankingSourceView(route+'&category=MS&source=badmintok').official);
+const privateView=M.rankingSourceView(route+'&source=private');
+assert(privateView.privateLibrary && !privateView.official && !privateView.html.includes('<iframe'));
+assert(privateView.html.includes('source=badmintok') && privateView.html.includes('source=bwf'));
+assert(privateView.html.includes('source=private" aria-current="page"'));
 console.log('PASS: Badmintok Top 50 source, direct browser frame and preserved BWF deep links');
