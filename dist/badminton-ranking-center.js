@@ -308,8 +308,39 @@ function rankingPage(rows,page){
  const index=Math.min(Math.max(page,0),pages-1);
  return {index,pages,rows:rows.slice(index*PAGE_SIZE,(index+1)*PAGE_SIZE)};
 }
+function rankingSourceView(locationUrl){
+ const url=new URL(locationUrl);
+ const source=url.searchParams.get('source');
+ const official=source==='bwf'||(!source&&(url.searchParams.has('category')||url.searchParams.has('week')));
+ const bwf=new URL(url),badmintok=new URL(url);
+ bwf.searchParams.set('source','bwf');
+ badmintok.searchParams.set('source','badmintok');
+ badmintok.searchParams.delete('category');
+ badmintok.searchParams.delete('week');
+ const path=u=>esc(u.pathname+u.search);
+ const link=(u,label,active)=>'<a href="'+path(u)+'"'+(active?' aria-current="page"':'')+'>'+label+'</a>';
+ const top50='https://badmintok.my/rankings';
+ return {
+  official,
+  html:'<nav class="sport-tabs" aria-label="แหล่งอันดับแบดมินตัน">'+
+   link(badmintok,'Badmintok · อันดับ 1–50',!official)+
+   link(bwf,'คลังอันดับ BWF · 1–100',official)+'</nav>'+
+   (official?'':'<p>อันดับอ้างอิง 5 ประเภทจาก Badmintok · <a href="'+top50+'" target="_blank" rel="noopener noreferrer">เปิดต้นทาง ↗</a></p>'+
+    '<iframe title="อันดับแบดมินตัน 1–50 จาก Badmintok" src="'+top50+'" loading="lazy" referrerpolicy="no-referrer" '+
+    'sandbox="allow-scripts allow-same-origin" style="display:block;width:100%;height:clamp(620px,82vh,960px);border:1px solid #dfe7de;border-radius:8px"></iframe>')
+ };
+}
 function mount(anchor,get,options={}){
- if(!anchor||typeof document==='undefined'||document.getElementById('badminton-ranking-center'))return;
+ if(!anchor||typeof document==='undefined'||document.getElementById('badminton-ranking-center')||document.getElementById('badminton-ranking-sources'))return;
+ if(options.standalone){
+  const view=rankingSourceView(location.href),sources=document.createElement('section');
+  sources.id='badminton-ranking-sources';
+  sources.className='box';
+  sources.innerHTML=view.html;
+  anchor.insertAdjacentElement('afterend',sources);
+  if(!view.official)return;
+  anchor=sources;
+ }
  const host=document.createElement('details');host.className='box';host.id='badminton-ranking-center';host.open=options.standalone===true;
  host.innerHTML='<summary>🏸 อันดับโลก BWF 1–'+TOP_RANK+' · 5 ประเภท</summary><div data-k="weekly"></div><div class="sports-filters"><label>ประเภท<select data-k="category">'+Object.entries(categories).map(([k,v])=>'<option value="'+k+'">'+k+' · '+v+'</option>').join('')+'</select></label><label>สัปดาห์ (เวลาไทย)<select data-k="week"></select></label><label>วันที่ประกาศ<select data-k="date"></select></label><label>ค้นหา<input data-k="query" type="search" placeholder="ชื่อ / ID / ประเทศ"></label><label>ประเทศ<select data-k="country"></select></label><label>อันดับสูงสุด<select data-k="top">'+[10,25,50,TOP_RANK].map(n=>'<option'+(n===TOP_RANK?' selected':'')+'>'+n+'</option>').join('')+'</select></label><label>เรียง<select data-k="sort"><option value="rank">อันดับ</option><option value="points">คะแนน</option><option value="weekChange">อันดับเพิ่มล่าสุด</option><option value="monthChange">อันดับเพิ่มเดือน</option><option value="weekPoints">คะแนนเพิ่มล่าสุด</option><option value="monthPoints">คะแนนเพิ่มเดือน</option><option value="name">ชื่อ</option><option value="country">ประเทศ</option><option value="matches">แข่งในคลัง</option><option value="wins">ชนะ</option><option value="losses">แพ้</option><option value="winPct">ชนะ (%)</option><option value="opponentRankAvg">อันดับคู่แข่งเฉลี่ย</option><option value="pricedMatches">แมตช์ที่มีราคา</option></select></label></div><div class="sports-toolbar" aria-label="เลือกสัปดาห์"><button type="button" data-k="week-older">← สัปดาห์ก่อน</button><button type="button" data-k="week-newer">สัปดาห์ถัดไป →</button></div><p role="status" data-k="status">เปิดเพื่อโหลดอันดับที่นำเข้าและตรวจสอบแล้ว</p><p data-k="count" aria-live="polite"></p><p><small>↑ อันดับดีขึ้น · ↓ อันดับลดลง · ↔ 0 คงเดิม · — ยังเทียบไม่ได้</small></p><button type="button" data-k="csv">Export CSV</button> <button type="button" data-k="xlsx">Export Excel</button> <button type="button" data-k="retry">โหลดใหม่</button><div class="sports-toolbar" aria-label="แบ่งหน้าตาราง"><button type="button" data-k="page-prev">← หน้าก่อน</button><span data-k="page-count" aria-live="polite"></span><button type="button" data-k="page-next">หน้าถัดไป →</button></div><div style="overflow-x:auto" role="region" aria-label="ตารางอันดับแบดมินตัน" tabindex="0" data-k="table"></div><p><small>สถิติในคลังนับผลที่ยืนยันตั้งแต่ต้นปีถึงก่อนวันประกาศ</small></p><details><summary>Data Completeness · ความครบถ้วนรายคอลัมน์</summary><div data-k="completeness"></div></details><details><summary>การเปลี่ยนอันดับและสรุปตามประเทศ</summary><div data-k="charts"></div></details><details data-k="history-panel"><summary>ประวัติอันดับและคะแนนรายนักกีฬา / คู่</summary><label>เลือกจากผลค้นหา<select data-k="participant"></select></label><label>จำนวนประกาศ<select data-k="history-limit"><option>12</option><option>26</option><option selected>52</option><option>104</option></select></label><p data-k="history-status" role="status"></p><div data-k="history-chart"></div></details><details><summary>สถานะแหล่งข้อมูล BWF ทั้ง 5 ประเภท</summary><div data-k="source-health"></div></details><details><summary>ข้อมูลย้อนหลังรายสัปดาห์</summary><label>ช่วงสัปดาห์ที่จบแล้ว<select data-k="coverage-weeks"><option>12</option><option selected>26</option><option>52</option><option>104</option></select></label><div data-k="history-coverage"></div></details>'+sportradarCatalogPanel();
  anchor.insertAdjacentElement('afterend',host);const q=k=>host.querySelector('[data-k="'+k+'"]');
@@ -412,5 +443,5 @@ function mount(anchor,get,options={}){
  host.addEventListener('toggle',()=>{if(host.open&&!loaded&&!options.standalone)load()});q('category').onchange=categoryChanged;q('week').onchange=dates;q('date').onchange=snapshot;q('week-older').onclick=()=>moveWeek(1);q('week-newer').onclick=()=>moveWeek(-1);q('page-prev').onclick=()=>{page--;drawPage()};q('page-next').onclick=()=>{page++;drawPage()};q('retry').onclick=load;for(const k of ['query','country','top','sort'])q(k).addEventListener(k==='query'?'input':'change',()=>{if(k==='sort')direction=null;draw()});
  for(const f of ['csv','xlsx'])q(f).onclick=()=>{try{if(!doc||!shown.length)return;const X=window.RallybookExcel,parts=sheets(doc,shown),bytes=f==='xlsx'?X.workbook(parts):X.sheetsCSV(parts);const url=URL.createObjectURL(new Blob([bytes],{type:f==='xlsx'?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='bwf-'+doc.discipline+'-'+doc.date+'.'+f;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){q('status').textContent='Export ไม่สำเร็จ · '+e.message}};draw();weekly();weekOptions();if(options.standalone)load()
 }
-const api={selectRows,rising,falling,countryStats,historyRows,historyChart,sheets,table,movementChart,rankingHealthHtml,weeklyStatus,weeklyHtml,sportradarCatalogHtml,sportradarCatalogPanel,columnCompleteness,completenessHtml,importGuideHtml,historyCoverage,historyCoverageHtml,incrementalHealth,incrementalHealthHtml,freeSourceEvidenceHtml,unifiedSourceEvidenceHtml,datedReferenceEvidenceHtml,badmintokEvidenceHtml,rankingWeeks,rankingPage,mount};if(typeof module!=='undefined'&&module.exports)module.exports=api;else window.RallybookBadmintonRanking=api;
+const api={selectRows,rising,falling,countryStats,historyRows,historyChart,sheets,table,movementChart,rankingHealthHtml,weeklyStatus,weeklyHtml,sportradarCatalogHtml,sportradarCatalogPanel,columnCompleteness,completenessHtml,importGuideHtml,historyCoverage,historyCoverageHtml,incrementalHealth,incrementalHealthHtml,freeSourceEvidenceHtml,unifiedSourceEvidenceHtml,datedReferenceEvidenceHtml,badmintokEvidenceHtml,rankingWeeks,rankingPage,rankingSourceView,mount};if(typeof module!=='undefined'&&module.exports)module.exports=api;else window.RallybookBadmintonRanking=api;
 })();

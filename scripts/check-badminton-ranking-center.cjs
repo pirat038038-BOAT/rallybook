@@ -200,3 +200,16 @@ assert.equal(sheets.find(row=>row[2]==='100')[8],11);
 assert(!sheets.some(row=>row[2]==='101'));
 assert(M.table([{rank:1,bwfId:'1',weekChange:4},{rank:2,bwfId:'2',weekChange:-1},{rank:3,bwfId:'3',weekChange:0}]).includes('↑ +4'));
 console.log('PASS: observed week selection across years, missing categories, Top 100 scope, ties, movement and export');
+
+const route='https://example.invalid/sports.html?sport=badminton&section=ranking';
+const topView=M.rankingSourceView(route);
+assert(!topView.official && topView.html.includes('src="https://badmintok.my/rankings"'));
+assert(topView.html.includes('Badmintok · อันดับ 1–50') && topView.html.includes('sandbox="allow-scripts allow-same-origin"'));
+assert(topView.html.includes('source=bwf'));
+for(const deepLink of ['&category=WS','&week=2026-12-07','&source=bwf']){
+ const view=M.rankingSourceView(route+deepLink);
+ assert(view.official && !view.html.includes('<iframe'));
+ assert(view.html.includes('source=badmintok'));
+}
+assert(!M.rankingSourceView(route+'&category=MS&source=badmintok').official);
+console.log('PASS: Badmintok Top 50 source, direct browser frame and preserved BWF deep links');
