@@ -1,0 +1,294 @@
+'use strict';
+const footballCoverageCenter = (() => {
+  const markets = {
+    priceInfo: ['A', 'X', 'B'],
+    doubleChanceQuote: ['1X', '12', 'X2'],
+    asianHandicapQuote: ['A', 'B'],
+    goalsTotalQuote: ['Over', 'Under'],
+  };
+  const labels = {
+    metadata: 'ข้อมูลแมตช์', standings: 'สถิติทีม', results: 'ผลจบ',
+    priceInfo: '1X2', doubleChanceQuote: 'Double Chance',
+    asianHandicapQuote: 'Asian Handicap', goalsTotalQuote: 'Over/Under',
+  };
+  const terminalNoOdds = new Set(['cancelled', 'postponed', 'abandoned', 'walkover']);
+  const number = v => typeof v === 'number' && Number.isFinite(v);
+  const price = v => number(v) && v > 1;
+  const known = v => typeof v === 'string' && !!v.trim() && !/^(unknown|tbd|tba|none|—|-)$/i.test(v.trim());
+  const timestamp = v => typeof v === 'string' && /(?:Z|[+-]\d{2}:\d{2})$/.test(v) ? Date.parse(v) : NaN;
+  const score = v => Array.isArray(v) && v.length === 2 && v.every(x => /^\d+$/.test(String(x)));
+  const localTime = new Intl.DateTimeFormat('en-GB', {timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
+  const dayString = new Intl.DateTimeFormat('sv-SE', {timeZone: 'Asia/Bangkok'});
+  const bounds = (from, to, dates) => dates.filter(d => from <= d && d <= to);
+
+  function describe(row, form, now) {
+    const at = timestamp(row.checkedAt), kickoff = timestamp(row.start);
+    const timings = Number.isFinite(kickoff) && row.kickoffConfirmed !== false
+      && dayString.format(kickoff) === row.date && localTime.format(kickoff) === row.time;
+    const gender = ['men', 'women', 'mixed'].includes(row.gender) ? row.gender : 'unknown';
+    const context = Array.isArray(row.sourceContexts) ? row.sourceContexts.find(c =>
+      c?.provider === row.provider && c.teamIds?.length === 2 &&
+      String(row.aId) === String(c.teamIds[0]) && String(row.bId) === String(c.teamIds[1]) && c.source === row.source) : null;
+    const season = known(row.season) ? row.season : Number.isInteger(context?.seasonYear) ? String(context.seasonYear) : 'unknown';
+    const explicitFormat = ['eleven_a_side', 'small_sided', 'futsal', 'beach', 'simulated'].includes(row.footballFormat)
+      ? row.footballFormat : 'unknown';
+    const formBound = form?.start === row.start && Array.isArray(form.ids) && form.ids.length === 2
+      && form.ids[0] === row.aId && form.ids[1] === row.bId;
+    const rowHasStanding = side => {
+      const s = row.standings?.[side];
+      const o = s?.views?.overall || {};
+      const current = ['rank', 'played', 'wins', 'draws', 'losses', 'points'].map(k => o[k] ?? s?.[k]);
+      if (!current.every(number) || current[0] < 1 || current[1] !== current[2] + current[3] + current[4]) return false;
+      const prior = formBound ? form.previous?.[side] : null;
+      return number(prior?.rank) && prior.rank >= 1 && known(prior.season) && /^https:\/\//.test(prior.source || '');
+    };
+    const quality = {
+      metadata: timings && [row.a, row.b, row.country, row.competition].every(known),
+      standings: rowHasStanding(0) && rowHasStanding(1),
+      results: row.status === 'completed' ? score(row.score) : null,
+    };
+    const freshMarkets = {};
+    for (const [market, selections] of Object.entries(markets)) {
+      const q = row[market];
+      quality[market] = terminalNoOdds.has(row.status) ? null : market === 'priceInfo'
+        ? !!q && Array.isArray(row.prices) && row.prices.length === 2 && [...row.prices, q.draw].every(price)
+        : selections.every(k => price(q?.prices?.[k])) &&
+          (market === 'doubleChanceQuote' || number(q?.line) && (market !== 'goalsTotalQuote' || q.line >= 0));
+      const stamp = timestamp(q?.quotedAt ?? q?.checkedAt);
+      freshMarkets[market] = quality[market] === true && ['scheduled', 'live'].includes(row.status) &&
+        q?.stage === (row.status === 'live' ? 'inplay' : 'prematch') && q?.period === (row.status === 'live' ? 'match-inplay' : 'match') &&
+        now-stamp >= 0 && now-stamp <= 3600000 && !q.retainedPrematch &&
+        !['open', 'opening', 'close', 'closing', 'previous', 'final'].includes(q.phase) && q.observationBasis !== 'last_price_change' &&
+        (market !== 'priceInfo' ? !row.retainedRecovery?.[market]
+          : !['priceA', 'priceX', 'priceB'].some(k => row.retainedRecovery?.[k]));
+    }
+    return {
+      date: row.date, country: known(row.country) ? row.country : 'unknown',
+      league: known(row.competition) ? row.competition : 'unknown',
+      season, provider: row.provider || 'unknown', gender, format: explicitFormat,
+      status: row.status || 'unknown', freshness: !Number.isFinite(at) || at > now ? 'unknown' : now-at <= 3600000 ? 'fresh' : 'old',
+      quality, freshMarkets, active: ['scheduled', 'live'].includes(row.status),
+    };
+  }
+
+  function collect(docs, now) {
+    const ids = new Map(), rows = [];
+    for (const {board, form, date} of docs) {
+      if (board?.sport !== 'football' || board.date !== date || !Array.isArray(board.matches)) continue;
+      for (const r of board.matches) {
+        if (!known(r?.id)) continue;
+        ids.set(r.id, (ids.get(r.id) || 0) + 1);
+        rows.push([r, form?.matches?.[r.id], date]);
+      }
+    }
+    return rows.filter(([r, , d]) => ids.get(r.id) === 1 && r.date === d && !r.supplemental && !r.sourceConflicts)
+      .map(([r, form]) => describe(r, form, now));
+  }
+
+  function counts(eligible, complete) {
+    return {eligible, complete, missing: eligible-complete, percent: eligible ? 100*complete/eligible : null};
+  }
+
+  function summarize(rows, metric = null) {
+    const subset = row => metric ? [row.quality[metric]] : Object.values(row.quality);
+    const eligible = rows.filter(r => subset(r).some(v => v !== null));
+    return counts(eligible.length, eligible.filter(r => subset(r).every(v => v === true || v === null)).length);
+  }
+
+  function group(rows, dimension, ceiling) {
+    const clusters = new Map();
+    for (const r of rows) {
+      if (!clusters.has(r[dimension])) clusters.set(r[dimension], []);
+      clusters.get(r[dimension]).push(r);
+    }
+    return [...clusters].map(([key, rs]) => [key, summarize(rs)])
+      .filter(([, c]) => ceiling === '' || c.percent !== null && c.percent <= Number(ceiling))
+      .sort((a, b) => b[1].eligible - a[1].eligible || a[0].localeCompare(b[0]));
+  }
+
+  function safeText(value) {
+    const dictionary = {unknown: 'ยังไม่ยืนยัน', men: 'ชาย', women: 'หญิง', mixed: 'ผสม',
+      scheduled: 'รอแข่งขัน', live: 'กำลังแข่ง', completed: 'จบแล้ว', postponed: 'เลื่อน',
+      cancelled: 'ยกเลิก', old: 'เกินหนึ่งชั่วโมง', fresh: 'ภายในหนึ่งชั่วโมง',
+      eleven_a_side: '11 คน', small_sided: 'สนามเล็ก', futsal: 'ฟุตซอล', beach: 'ชายหาด', simulated: 'ฟุตบอลจำลอง'};
+    return Object.hasOwn(dictionary, value) ? dictionary[value] : value;
+  }
+
+  function table(headers, rows) {
+    if (!rows.length) {
+      const p = document.createElement('p');
+      p.textContent = 'ไม่มีข้อมูลในช่วงหรือเงื่อนไขที่เลือก';
+      return p;
+    }
+    const shell = document.createElement('div');
+    shell.className = 'scroll';
+    const t = document.createElement('table');
+    const head = t.createTHead().insertRow();
+    for (const value of headers) {
+      const th = document.createElement('th');
+      th.scope = 'col';
+      th.textContent = value;
+      head.append(th);
+    }
+    const body = t.createTBody();
+    for (const values of rows) {
+      const tr = body.insertRow();
+      for (const value of values) tr.insertCell().textContent = value ?? '—';
+    }
+    shell.append(t);
+    return shell;
+  }
+
+  const pct = value => value === null ? '—' : value.toFixed(1) + '%';
+  const gap = (r, goal) => r.eligible ? Math.max(0, Math.ceil(r.eligible * goal / 100) - r.complete) : null;
+  const columns = ['กลุ่ม', 'เข้าเกณฑ์', 'ครบ', 'ขาด', 'Coverage', 'ขาดถึง 90%', 'ขาดถึง 95%', 'ขาดถึง 100%'];
+  const line = (key, c) => [safeText(key), c.eligible, c.complete, c.missing, pct(c.percent), ...[90, 95, 100].map(p => gap(c, p))];
+
+  async function start(section) {
+    const filter = section.querySelector('form'), status = section.querySelector('[role=status]');
+    const panels = section.querySelector('[data-panels]');
+    const fields = [...filter.querySelectorAll('[data-dimension]')];
+    const get = path => window.RallybookHubCore.get(path);
+    const cache = new Map();
+    const pageSize = 14;
+    const reportPaths = ['provider-health', 'automatic-recovery-preview', 'recovery-verification', 'final-quality-validation'];
+    const readReports = () => Promise.all(reportPaths.map(key =>
+      get('sports-detail/football/' + key + '.json').catch(() => null)));
+    let dates = [], current = [], page = 0, epoch = 0, reports = [], failed = 0, started = false, selected = [];
+
+    const display = () => {
+      const conditions = fields.filter(el => el.value).map(el => [el.dataset.dimension, el.value]);
+      const rows = current.filter(r => conditions.every(([key,v]) => r[key] === v));
+      const ceiling = filter.elements.coverage.value;
+      const overview = summarize(rows);
+      const [providers, recovery, quality, final] = reports;
+      const blocks = [];
+      const add = (title, headers, data) => {
+        const detail = document.createElement('details');
+        const summary = document.createElement('summary');
+        summary.textContent = title;
+        detail.append(summary, table(headers, data));
+        blocks.push(detail);
+      };
+      add('ภาพรวม', columns, [line('แมตช์ตามตัวกรอง', overview),
+        ...Object.keys(labels).map(k => line(labels[k], summarize(rows, k)))]);
+      for (const [title, key] of [['รายวัน','date'], ['ประเทศ','country'], ['ลีก','league']]) {
+        add(title, columns, group(rows, key, ceiling).map(([k, c]) => line(k, c)));
+      }
+      add('สถิติทีม', columns, [line(labels.standings, summarize(rows, 'standings'))]);
+      add('ประวัติผลการแข่งขัน', columns, [line(labels.results, summarize(rows, 'results'))]);
+      add('ตลาดราคา', [...columns, 'สดตามเกณฑ์ / คู่ที่รอหรือแข่ง'],
+        Object.keys(markets).map(k => [...line(labels[k], summarize(rows, k)),
+          rows.filter(r => r.freshMarkets[k]).length + ' / ' + rows.filter(r => r.active).length]));
+      add('ข้อมูลผู้ให้บริการ', ['แหล่ง', 'คู่ในตัวกรอง', 'สถานะหลักฐานล่าสุด', 'สำเร็จล่าสุด', 'ล้มเหลวล่าสุด'],
+        group(rows, 'provider', ceiling).map(([p, c]) => {
+          const h = providers?.providers?.[p];
+          return [safeText(p), c.eligible, h?.responseStatus, h?.lastSuccessAt, h?.lastFailureAt];
+        }));
+      add('การกู้คืน · รอบรวม', ['ตรวจเมื่อ', 'คู่ที่มีข้อเสนอ', 'ช่องที่มีข้อเสนอ', 'ยืนยันว่าเขียนสำเร็จ'],
+        recovery ? [[recovery.checkedAt, recovery.recoveredFixtures, recovery.verifiedRecoveredCells,
+          quality?.verifiedRecoveredCells]] : []);
+      add('คุณภาพข้อมูล · รอบรวม', ['ตรวจเมื่อ', 'คู่เทียบได้', 'ช่องขาดก่อน', 'ช่องขาดหลัง', 'ID ซ้ำ'],
+        quality ? [[quality.checkedAt, quality.counts?.comparedFixtures, quality.counts?.missingBefore,
+          quality.counts?.missingAfter, quality.counts?.duplicateMatchIds]] : []);
+      add('การใช้ API · หลักฐานล่าสุด', ['แหล่ง', 'โควตาวัน', 'โควตาเดือน', 'โควตาที่รายงาน', 'ตรวจเมื่อ'],
+        Object.entries(providers?.providers || {}).filter(([,v]) => v.remainingCreditsAtReceipt).map(([k,v]) => {
+          const q = v.remainingCreditsAtReceipt;
+          return [k, q.dailyRemaining, q.monthlyRemaining, q.remaining, q.observedAt];
+        }));
+      add('ประวัติการตรวจ · รายวัน', ['วันที่', 'ตรวจต้นทางล่าสุด', 'รอบตรวจคุณภาพ'],
+        selected.map(d => [d, dates[d]?.checkedAt, final?.days?.find(v => v.date === d) ? final.checkedAt : null]));
+      blocks[0].open = true;
+      if (overview.percent !== null) {
+        const meter = document.createElement('meter');
+        meter.min = 0;
+        meter.max = 100;
+        meter.value = overview.percent;
+        meter.setAttribute('aria-label', 'เปอร์เซ็นต์แมตช์ที่ข้อมูลครบ');
+        const caption = document.createElement('p');
+        caption.append(meter, ' ' + pct(overview.percent));
+        blocks[0].insertBefore(caption, blocks[0].lastChild);
+      }
+      panels.replaceChildren(...blocks);
+      status.textContent = rows.length.toLocaleString('th-TH') + ' แมตช์ตามตัวกรอง · '
+        + (selected.length ? selected[0] + ' ถึง ' + selected.at(-1) + ' · ' : '')
+        + (failed ? 'อ่านไม่ได้ ' + failed + ' วัน · ' : '') + 'หน้า ' + (page+1) + ' ของ ' + Math.max(1, Math.ceil(bounds(filter.elements.from.value, filter.elements.to.value, Object.keys(dates)).length/pageSize));
+    };
+
+    const readDay = date => {
+      if (!cache.has(date)) {
+        if (cache.size >= pageSize*2) cache.delete(cache.keys().next().value);
+        cache.set(date, Promise.all([
+          get('sports-daily/football/' + date + '.json.gz'),
+          get('sports-detail/football/form/' + date + '.json.gz').catch(() => null),
+        ]).then(([board, form]) => {
+          if (board?.sport !== 'football' || board.date !== date || !Array.isArray(board.matches)) throw Error('invalid board');
+          return {board, form, date};
+        }).catch(error => { cache.delete(date); throw error; }));
+      }
+      return cache.get(date);
+    };
+
+    async function load() {
+      const version = ++epoch;
+      const from = filter.elements.from.value, to = filter.elements.to.value;
+      if (!from || !to || from > to) {
+        status.textContent = 'เลือกวันเริ่มและวันสิ้นสุดให้ถูกต้อง';
+        return;
+      }
+      const range = bounds(from, to, Object.keys(dates).sort());
+      page = Math.max(0, Math.min(page, Math.ceil(range.length/pageSize)-1));
+      selected = range.slice(page*pageSize, (page+1)*pageSize);
+      status.textContent = 'กำลังโหลดข้อมูลฟุตบอลในคลัง…';
+      panels.textContent = '';
+      const batch = [];
+      for (let i=0; i<selected.length; i+=4) {
+        batch.push(...await Promise.allSettled(selected.slice(i,i+4).map(readDay)));
+        if (epoch !== version) return;
+      }
+      failed = batch.filter(v => v.status === 'rejected').length;
+      current = collect(batch.filter(v => v.status === 'fulfilled').map(v => v.value), Date.now());
+      for (const el of fields) {
+        const selectedValue = el.value;
+        const options = [...new Set(current.map(r => r[el.dataset.dimension]))].sort();
+        el.replaceChildren(new Option('ทั้งหมด',''), ...options.map(v => new Option(safeText(v),v)));
+        if (options.includes(selectedValue)) el.value = selectedValue;
+      }
+      filter.querySelector('[data-prev]').disabled = page === 0;
+      filter.querySelector('[data-next]').disabled = (page+1)*pageSize >= range.length;
+      display();
+    }
+
+    filter.addEventListener('submit', e => {e.preventDefault(); page = 0; load();});
+    for (const field of [...fields, filter.elements.coverage]) field.addEventListener('change', display);
+    filter.querySelector('[data-prev]').onclick = () => {page--; load();};
+    filter.querySelector('[data-next]').onclick = () => {page++; load();};
+    const initialize = async () => {
+      if (started) return;
+      started = true;
+      try {
+        const [index, receipts] = await Promise.all([get('sports-daily/index.json'), readReports()]);
+        dates = index?.sports?.football?.dates || {};
+        reports = receipts;
+        const today = dayString.format(new Date());
+        const last = Object.keys(dates).filter(d => d <= today).sort().at(-1);
+        filter.elements.from.value = last || today;
+        filter.elements.to.value = last || today;
+        filter.hidden = false;
+        await load();
+      } catch {
+        started = false;
+        status.textContent = 'อ่านดัชนีฟุตบอลไม่ได้ ปิดและเปิดหัวข้อนี้อีกครั้งเพื่อลองใหม่';
+      }
+    };
+    section.addEventListener('toggle', () => {if (section.open) initialize();});
+    if (section.open) initialize();
+  }
+
+  return {describe, collect, counts, summarize, group, bounds, start};
+})();
+if (typeof module !== 'undefined') module.exports = footballCoverageCenter;
+if (typeof document !== 'undefined') {
+  const section = document.getElementById('football-coverage-center');
+  if (section) footballCoverageCenter.start(section);
+}
