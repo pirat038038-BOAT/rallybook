@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-12T02:44:05.397398+00:00",
+  "generatedAt": "2026-12-12T03:05:11.133817+00:00",
   "accounts": [
     {
       "id": "sportradar_badminton",
@@ -56,8 +56,8 @@
       "localQuota": {
         "scope": "UTC day",
         "limit": 45,
-        "used": 2,
-        "remaining": 43
+        "used": 4,
+        "remaining": 41
       }
     },
     {
@@ -153,14 +153,14 @@
         {
           "scope": "UTC day reservations",
           "limit": 120,
-          "used": 10,
-          "remaining": 110
+          "used": 15,
+          "remaining": 105
         },
         {
           "scope": "UTC month reservations",
           "limit": 4000,
-          "used": 650,
-          "remaining": 3350
+          "used": 655,
+          "remaining": 3345
         },
         {
           "scope": "UTC hour reservations",
@@ -203,8 +203,8 @@
         {
           "scope": "UTC hour reservations",
           "limit": 4,
-          "used": 4,
-          "remaining": 0
+          "used": 0,
+          "remaining": 4
         }
       ]
     }
@@ -223,7 +223,7 @@
           ]
         }
       ],
-      "sourceSnapshotAt": "2026-12-12T09:37:02.700502+07:00"
+      "sourceSnapshotAt": "2026-12-12T10:00:34.972889+07:00"
     },
     "football": {
       "fallbackCandidates": [
@@ -253,7 +253,7 @@
           ]
         }
       ],
-      "sourceSnapshotAt": "2026-12-12T09:38:21.192311+07:00"
+      "sourceSnapshotAt": "2026-12-12T10:01:38.323689+07:00"
     },
     "basketball": {
       "fallbackCandidates": [
@@ -283,7 +283,7 @@
           ]
         }
       ],
-      "sourceSnapshotAt": "2026-12-12T09:38:21.192311+07:00"
+      "sourceSnapshotAt": "2026-12-12T10:01:38.323689+07:00"
     },
     "volleyball": {
       "fallbackCandidates": [
@@ -309,11 +309,11 @@
         {
           "name": "Betapilive",
           "states": [
-            "partial"
+            "failed"
           ]
         }
       ],
-      "sourceSnapshotAt": "2026-12-12T09:38:21.192311+07:00"
+      "sourceSnapshotAt": "2026-12-12T10:01:38.323689+07:00"
     },
     "badminton": {
       "fallbackCandidates": [
@@ -340,15 +340,128 @@
         {
           "name": "SportsAPI",
           "states": [
-            "failed"
+            "deferred"
           ]
         }
       ],
-      "sourceSnapshotAt": "2026-12-12T09:38:21.192311+07:00"
+      "sourceSnapshotAt": "2026-12-12T10:01:38.323689+07:00"
     }
   },
   "policy": "Existing independent collectors continue under their own permissions and quota limits; no automatic paid upgrade. Dates must be confirmed by administrator.",
   "sourceHistory": [
+    {
+      "sport": "volleyball",
+      "sourceSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
+      "boardDate": "2026-12-12",
+      "todaySourceReports": [
+        {
+          "name": "Betapilive",
+          "states": [
+            "failed"
+          ]
+        },
+        {
+          "name": "ESPN",
+          "states": [
+            "ok"
+          ]
+        },
+        {
+          "name": "Scores24",
+          "states": [
+            "ok"
+          ]
+        }
+      ]
+    },
+    {
+      "sport": "football",
+      "sourceSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
+      "boardDate": "2026-12-12",
+      "todaySourceReports": [
+        {
+          "name": "Betapilive",
+          "states": [
+            "failed"
+          ]
+        },
+        {
+          "name": "ESPN",
+          "states": [
+            "ok"
+          ]
+        },
+        {
+          "name": "Scores24",
+          "states": [
+            "ok"
+          ]
+        }
+      ]
+    },
+    {
+      "sport": "basketball",
+      "sourceSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
+      "boardDate": "2026-12-12",
+      "todaySourceReports": [
+        {
+          "name": "Betapilive",
+          "states": [
+            "failed"
+          ]
+        },
+        {
+          "name": "ESPN",
+          "states": [
+            "ok"
+          ]
+        },
+        {
+          "name": "Scores24",
+          "states": [
+            "ok"
+          ]
+        }
+      ]
+    },
+    {
+      "sport": "badminton",
+      "sourceSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
+      "boardDate": "2026-12-12",
+      "todaySourceReports": [
+        {
+          "name": "Betapilive",
+          "states": [
+            "deferred"
+          ]
+        },
+        {
+          "name": "Scores24",
+          "states": [
+            "ok"
+          ]
+        },
+        {
+          "name": "SportsAPI",
+          "states": [
+            "deferred"
+          ]
+        }
+      ]
+    },
+    {
+      "sport": "tennis",
+      "sourceSnapshotAt": "2026-12-12T03:00:34.972889+00:00",
+      "boardDate": "2026-12-12",
+      "todaySourceReports": [
+        {
+          "name": "TennisExplorer listing",
+          "states": [
+            "ok"
+          ]
+        }
+      ]
+    },
     {
       "sport": "volleyball",
       "sourceSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
@@ -15370,12 +15483,12 @@
     {
       "sport": "badminton",
       "provider": "Betapilive",
-      "snapshots": 133,
+      "snapshots": 134,
       "okOnly": 28,
       "partialOrMixed": 9,
       "failedOnly": 0,
-      "deferredOrUnconfigured": 96,
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "deferredOrUnconfigured": 97,
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
         "deferred"
       ]
@@ -15383,12 +15496,12 @@
     {
       "sport": "badminton",
       "provider": "Scores24",
-      "snapshots": 133,
-      "okOnly": 133,
+      "snapshots": 134,
+      "okOnly": 134,
       "partialOrMixed": 0,
       "failedOnly": 0,
       "deferredOrUnconfigured": 0,
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
         "ok"
       ]
@@ -15396,25 +15509,25 @@
     {
       "sport": "badminton",
       "provider": "SportsAPI",
-      "snapshots": 133,
+      "snapshots": 134,
       "okOnly": 0,
       "partialOrMixed": 0,
       "failedOnly": 7,
-      "deferredOrUnconfigured": 126,
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "deferredOrUnconfigured": 127,
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
-        "failed"
+        "deferred"
       ]
     },
     {
       "sport": "basketball",
       "provider": "Betapilive",
-      "snapshots": 133,
+      "snapshots": 134,
       "okOnly": 1,
       "partialOrMixed": 32,
-      "failedOnly": 100,
+      "failedOnly": 101,
       "deferredOrUnconfigured": 0,
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
         "failed"
       ]
@@ -15422,12 +15535,12 @@
     {
       "sport": "basketball",
       "provider": "ESPN",
-      "snapshots": 133,
-      "okOnly": 133,
+      "snapshots": 134,
+      "okOnly": 134,
       "partialOrMixed": 0,
       "failedOnly": 0,
       "deferredOrUnconfigured": 0,
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
         "ok"
       ]
@@ -15435,12 +15548,12 @@
     {
       "sport": "basketball",
       "provider": "Scores24",
-      "snapshots": 133,
-      "okOnly": 133,
+      "snapshots": 134,
+      "okOnly": 134,
       "partialOrMixed": 0,
       "failedOnly": 0,
       "deferredOrUnconfigured": 0,
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
         "ok"
       ]
@@ -15448,12 +15561,12 @@
     {
       "sport": "football",
       "provider": "Betapilive",
-      "snapshots": 133,
+      "snapshots": 134,
       "okOnly": 1,
       "partialOrMixed": 35,
-      "failedOnly": 97,
+      "failedOnly": 98,
       "deferredOrUnconfigured": 0,
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
         "failed"
       ]
@@ -15461,12 +15574,12 @@
     {
       "sport": "football",
       "provider": "ESPN",
-      "snapshots": 133,
-      "okOnly": 133,
+      "snapshots": 134,
+      "okOnly": 134,
       "partialOrMixed": 0,
       "failedOnly": 0,
       "deferredOrUnconfigured": 0,
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
         "ok"
       ]
@@ -15474,12 +15587,12 @@
     {
       "sport": "football",
       "provider": "Scores24",
-      "snapshots": 133,
-      "okOnly": 133,
+      "snapshots": 134,
+      "okOnly": 134,
       "partialOrMixed": 0,
       "failedOnly": 0,
       "deferredOrUnconfigured": 0,
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
         "ok"
       ]
@@ -15487,12 +15600,12 @@
     {
       "sport": "tennis",
       "provider": "TennisExplorer listing",
-      "snapshots": 132,
-      "okOnly": 132,
+      "snapshots": 133,
+      "okOnly": 133,
       "partialOrMixed": 0,
       "failedOnly": 0,
       "deferredOrUnconfigured": 0,
-      "lastSnapshotAt": "2026-12-12T02:37:02.700502+00:00",
+      "lastSnapshotAt": "2026-12-12T03:00:34.972889+00:00",
       "lastStates": [
         "ok"
       ]
@@ -15500,25 +15613,25 @@
     {
       "sport": "volleyball",
       "provider": "Betapilive",
-      "snapshots": 133,
+      "snapshots": 134,
       "okOnly": 14,
       "partialOrMixed": 19,
-      "failedOnly": 100,
+      "failedOnly": 101,
       "deferredOrUnconfigured": 0,
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
-        "partial"
+        "failed"
       ]
     },
     {
       "sport": "volleyball",
       "provider": "ESPN",
-      "snapshots": 133,
-      "okOnly": 133,
+      "snapshots": 134,
+      "okOnly": 134,
       "partialOrMixed": 0,
       "failedOnly": 0,
       "deferredOrUnconfigured": 0,
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
         "ok"
       ]
@@ -15526,12 +15639,12 @@
     {
       "sport": "volleyball",
       "provider": "Scores24",
-      "snapshots": 133,
-      "okOnly": 133,
+      "snapshots": 134,
+      "okOnly": 134,
       "partialOrMixed": 0,
       "failedOnly": 0,
       "deferredOrUnconfigured": 0,
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
         "ok"
       ]
@@ -15548,11 +15661,11 @@
       "lastRecoveryAt": null,
       "failureEpisodeStartedAt": "2026-12-07T02:26:24.964942+00:00",
       "lastSuccessfulAt": null,
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
-        "failed"
+        "deferred"
       ],
-      "snapshotAgeMinutes": 5,
+      "snapshotAgeMinutes": 3,
       "stale": false,
       "monitorStatus": "recovery_unconfirmed"
     },
@@ -15562,15 +15675,15 @@
       "failureEpisodes": 2,
       "observedRecoveries": 1,
       "openFailure": true,
-      "lastFailureAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastFailureAt": "2026-12-12T03:01:38.323689+00:00",
       "lastRecoveryAt": "2026-12-10T05:13:08.989105+00:00",
       "failureEpisodeStartedAt": "2026-12-10T05:42:40.478291+00:00",
       "lastSuccessfulAt": "2026-12-10T05:13:08.989105+00:00",
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
         "failed"
       ],
-      "snapshotAgeMinutes": 5,
+      "snapshotAgeMinutes": 3,
       "stale": false,
       "monitorStatus": "recovery_unconfirmed"
     },
@@ -15580,15 +15693,15 @@
       "failureEpisodes": 2,
       "observedRecoveries": 1,
       "openFailure": true,
-      "lastFailureAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastFailureAt": "2026-12-12T03:01:38.323689+00:00",
       "lastRecoveryAt": "2026-12-09T23:26:08.602442+00:00",
       "failureEpisodeStartedAt": "2026-12-10T03:03:21.159889+00:00",
       "lastSuccessfulAt": "2026-12-09T23:26:08.602442+00:00",
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
         "failed"
       ],
-      "snapshotAgeMinutes": 5,
+      "snapshotAgeMinutes": 3,
       "stale": false,
       "monitorStatus": "recovery_unconfirmed"
     },
@@ -15598,15 +15711,15 @@
       "failureEpisodes": 13,
       "observedRecoveries": 12,
       "openFailure": true,
-      "lastFailureAt": "2026-12-10T09:31:51.477903+00:00",
+      "lastFailureAt": "2026-12-12T03:01:38.323689+00:00",
       "lastRecoveryAt": "2026-12-10T06:21:50.122371+00:00",
       "failureEpisodeStartedAt": "2026-12-10T06:38:48.532274+00:00",
       "lastSuccessfulAt": "2026-12-10T06:30:27.572543+00:00",
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
-        "partial"
+        "failed"
       ],
-      "snapshotAgeMinutes": 5,
+      "snapshotAgeMinutes": 3,
       "stale": false,
       "monitorStatus": "recovery_unconfirmed"
     },
@@ -15620,11 +15733,11 @@
       "lastRecoveryAt": null,
       "failureEpisodeStartedAt": null,
       "lastSuccessfulAt": "2026-12-10T07:45:36.887386+00:00",
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
         "deferred"
       ],
-      "snapshotAgeMinutes": 5,
+      "snapshotAgeMinutes": 3,
       "stale": false,
       "monitorStatus": "not_fully_verified"
     },
@@ -15637,12 +15750,12 @@
       "lastFailureAt": null,
       "lastRecoveryAt": null,
       "failureEpisodeStartedAt": null,
-      "lastSuccessfulAt": "2026-12-12T02:38:21.192311+00:00",
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSuccessfulAt": "2026-12-12T03:01:38.323689+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
         "ok"
       ],
-      "snapshotAgeMinutes": 5,
+      "snapshotAgeMinutes": 3,
       "stale": false,
       "monitorStatus": "observed_ok"
     },
@@ -15655,12 +15768,12 @@
       "lastFailureAt": null,
       "lastRecoveryAt": null,
       "failureEpisodeStartedAt": null,
-      "lastSuccessfulAt": "2026-12-12T02:38:21.192311+00:00",
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSuccessfulAt": "2026-12-12T03:01:38.323689+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
         "ok"
       ],
-      "snapshotAgeMinutes": 5,
+      "snapshotAgeMinutes": 3,
       "stale": false,
       "monitorStatus": "observed_ok"
     },
@@ -15673,12 +15786,12 @@
       "lastFailureAt": null,
       "lastRecoveryAt": null,
       "failureEpisodeStartedAt": null,
-      "lastSuccessfulAt": "2026-12-12T02:38:21.192311+00:00",
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSuccessfulAt": "2026-12-12T03:01:38.323689+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
         "ok"
       ],
-      "snapshotAgeMinutes": 5,
+      "snapshotAgeMinutes": 3,
       "stale": false,
       "monitorStatus": "observed_ok"
     },
@@ -15691,12 +15804,12 @@
       "lastFailureAt": null,
       "lastRecoveryAt": null,
       "failureEpisodeStartedAt": null,
-      "lastSuccessfulAt": "2026-12-12T02:38:21.192311+00:00",
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSuccessfulAt": "2026-12-12T03:01:38.323689+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
         "ok"
       ],
-      "snapshotAgeMinutes": 5,
+      "snapshotAgeMinutes": 3,
       "stale": false,
       "monitorStatus": "observed_ok"
     },
@@ -15709,12 +15822,12 @@
       "lastFailureAt": null,
       "lastRecoveryAt": null,
       "failureEpisodeStartedAt": null,
-      "lastSuccessfulAt": "2026-12-12T02:38:21.192311+00:00",
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSuccessfulAt": "2026-12-12T03:01:38.323689+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
         "ok"
       ],
-      "snapshotAgeMinutes": 5,
+      "snapshotAgeMinutes": 3,
       "stale": false,
       "monitorStatus": "observed_ok"
     },
@@ -15727,12 +15840,12 @@
       "lastFailureAt": null,
       "lastRecoveryAt": null,
       "failureEpisodeStartedAt": null,
-      "lastSuccessfulAt": "2026-12-12T02:37:02.700502+00:00",
-      "lastSnapshotAt": "2026-12-12T02:37:02.700502+00:00",
+      "lastSuccessfulAt": "2026-12-12T03:00:34.972889+00:00",
+      "lastSnapshotAt": "2026-12-12T03:00:34.972889+00:00",
       "lastStates": [
         "ok"
       ],
-      "snapshotAgeMinutes": 7,
+      "snapshotAgeMinutes": 4,
       "stale": false,
       "monitorStatus": "observed_ok"
     },
@@ -15745,12 +15858,12 @@
       "lastFailureAt": null,
       "lastRecoveryAt": null,
       "failureEpisodeStartedAt": null,
-      "lastSuccessfulAt": "2026-12-12T02:38:21.192311+00:00",
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSuccessfulAt": "2026-12-12T03:01:38.323689+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
         "ok"
       ],
-      "snapshotAgeMinutes": 5,
+      "snapshotAgeMinutes": 3,
       "stale": false,
       "monitorStatus": "observed_ok"
     },
@@ -15763,12 +15876,12 @@
       "lastFailureAt": null,
       "lastRecoveryAt": null,
       "failureEpisodeStartedAt": null,
-      "lastSuccessfulAt": "2026-12-12T02:38:21.192311+00:00",
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSuccessfulAt": "2026-12-12T03:01:38.323689+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
         "ok"
       ],
-      "snapshotAgeMinutes": 5,
+      "snapshotAgeMinutes": 3,
       "stale": false,
       "monitorStatus": "observed_ok"
     }
@@ -15818,11 +15931,11 @@
       "sport": "badminton",
       "provider": "Betapilive",
       "date": "2026-12-12",
-      "snapshots": 1,
+      "snapshots": 2,
       "okOnly": 0,
       "partialOrMixed": 0,
       "failedOnly": 0,
-      "deferredOrUnconfigured": 1
+      "deferredOrUnconfigured": 2
     },
     {
       "sport": "badminton",
@@ -15868,8 +15981,8 @@
       "sport": "badminton",
       "provider": "Scores24",
       "date": "2026-12-12",
-      "snapshots": 1,
-      "okOnly": 1,
+      "snapshots": 2,
+      "okOnly": 2,
       "partialOrMixed": 0,
       "failedOnly": 0,
       "deferredOrUnconfigured": 0
@@ -15918,11 +16031,11 @@
       "sport": "badminton",
       "provider": "SportsAPI",
       "date": "2026-12-12",
-      "snapshots": 1,
+      "snapshots": 2,
       "okOnly": 0,
       "partialOrMixed": 0,
       "failedOnly": 1,
-      "deferredOrUnconfigured": 0
+      "deferredOrUnconfigured": 1
     },
     {
       "sport": "basketball",
@@ -15968,10 +16081,10 @@
       "sport": "basketball",
       "provider": "Betapilive",
       "date": "2026-12-12",
-      "snapshots": 1,
+      "snapshots": 2,
       "okOnly": 0,
       "partialOrMixed": 0,
-      "failedOnly": 1,
+      "failedOnly": 2,
       "deferredOrUnconfigured": 0
     },
     {
@@ -16018,8 +16131,8 @@
       "sport": "basketball",
       "provider": "ESPN",
       "date": "2026-12-12",
-      "snapshots": 1,
-      "okOnly": 1,
+      "snapshots": 2,
+      "okOnly": 2,
       "partialOrMixed": 0,
       "failedOnly": 0,
       "deferredOrUnconfigured": 0
@@ -16068,8 +16181,8 @@
       "sport": "basketball",
       "provider": "Scores24",
       "date": "2026-12-12",
-      "snapshots": 1,
-      "okOnly": 1,
+      "snapshots": 2,
+      "okOnly": 2,
       "partialOrMixed": 0,
       "failedOnly": 0,
       "deferredOrUnconfigured": 0
@@ -16118,10 +16231,10 @@
       "sport": "football",
       "provider": "Betapilive",
       "date": "2026-12-12",
-      "snapshots": 1,
+      "snapshots": 2,
       "okOnly": 0,
       "partialOrMixed": 0,
-      "failedOnly": 1,
+      "failedOnly": 2,
       "deferredOrUnconfigured": 0
     },
     {
@@ -16168,8 +16281,8 @@
       "sport": "football",
       "provider": "ESPN",
       "date": "2026-12-12",
-      "snapshots": 1,
-      "okOnly": 1,
+      "snapshots": 2,
+      "okOnly": 2,
       "partialOrMixed": 0,
       "failedOnly": 0,
       "deferredOrUnconfigured": 0
@@ -16218,8 +16331,8 @@
       "sport": "football",
       "provider": "Scores24",
       "date": "2026-12-12",
-      "snapshots": 1,
-      "okOnly": 1,
+      "snapshots": 2,
+      "okOnly": 2,
       "partialOrMixed": 0,
       "failedOnly": 0,
       "deferredOrUnconfigured": 0
@@ -16268,8 +16381,8 @@
       "sport": "tennis",
       "provider": "TennisExplorer listing",
       "date": "2026-12-12",
-      "snapshots": 1,
-      "okOnly": 1,
+      "snapshots": 2,
+      "okOnly": 2,
       "partialOrMixed": 0,
       "failedOnly": 0,
       "deferredOrUnconfigured": 0
@@ -16318,10 +16431,10 @@
       "sport": "volleyball",
       "provider": "Betapilive",
       "date": "2026-12-12",
-      "snapshots": 1,
+      "snapshots": 2,
       "okOnly": 0,
       "partialOrMixed": 1,
-      "failedOnly": 0,
+      "failedOnly": 1,
       "deferredOrUnconfigured": 0
     },
     {
@@ -16368,8 +16481,8 @@
       "sport": "volleyball",
       "provider": "ESPN",
       "date": "2026-12-12",
-      "snapshots": 1,
-      "okOnly": 1,
+      "snapshots": 2,
+      "okOnly": 2,
       "partialOrMixed": 0,
       "failedOnly": 0,
       "deferredOrUnconfigured": 0
@@ -16418,8 +16531,8 @@
       "sport": "volleyball",
       "provider": "Scores24",
       "date": "2026-12-12",
-      "snapshots": 1,
-      "okOnly": 1,
+      "snapshots": 2,
+      "okOnly": 2,
       "partialOrMixed": 0,
       "failedOnly": 0,
       "deferredOrUnconfigured": 0
@@ -16431,7 +16544,7 @@
       "provider": "TennisExplorer listing",
       "scope": "source_date_listing",
       "date": "2026-12-12",
-      "snapshotAt": "2026-12-12T09:37:02.700502+07:00",
+      "snapshotAt": "2026-12-12T10:00:34.972889+07:00",
       "status": "ok",
       "acceptedRows": 149,
       "observedRawRows": 149,
@@ -16442,7 +16555,7 @@
       "provider": "Betapilive",
       "scope": "dated_board",
       "date": "2026-12-12",
-      "snapshotAt": "2026-12-12T09:38:21.192311+07:00",
+      "snapshotAt": "2026-12-12T10:01:38.323689+07:00",
       "status": "failed",
       "acceptedRows": null,
       "observedRawRows": null,
@@ -16453,7 +16566,7 @@
       "provider": "ESPN",
       "scope": "soccer/all",
       "date": "2026-12-12",
-      "snapshotAt": "2026-12-12T09:38:21.192311+07:00",
+      "snapshotAt": "2026-12-12T10:01:38.323689+07:00",
       "status": "ok",
       "acceptedRows": 143,
       "observedRawRows": 143,
@@ -16464,7 +16577,7 @@
       "provider": "Scores24",
       "scope": "dated_board",
       "date": "2026-12-12",
-      "snapshotAt": "2026-12-12T09:38:21.192311+07:00",
+      "snapshotAt": "2026-12-12T10:01:38.323689+07:00",
       "status": "ok",
       "acceptedRows": 32,
       "observedRawRows": null,
@@ -16475,7 +16588,7 @@
       "provider": "Betapilive",
       "scope": "dated_board",
       "date": "2026-12-12",
-      "snapshotAt": "2026-12-12T09:38:21.192311+07:00",
+      "snapshotAt": "2026-12-12T10:01:38.323689+07:00",
       "status": "failed",
       "acceptedRows": null,
       "observedRawRows": null,
@@ -16486,7 +16599,7 @@
       "provider": "ESPN",
       "scope": "basketball/mens-college-basketball",
       "date": "2026-12-12",
-      "snapshotAt": "2026-12-12T09:38:21.192311+07:00",
+      "snapshotAt": "2026-12-12T10:01:38.323689+07:00",
       "status": "ok",
       "acceptedRows": 102,
       "observedRawRows": 102,
@@ -16497,7 +16610,7 @@
       "provider": "ESPN",
       "scope": "basketball/nba",
       "date": "2026-12-12",
-      "snapshotAt": "2026-12-12T09:38:21.192311+07:00",
+      "snapshotAt": "2026-12-12T10:01:38.323689+07:00",
       "status": "ok",
       "acceptedRows": 8,
       "observedRawRows": 8,
@@ -16508,7 +16621,7 @@
       "provider": "ESPN",
       "scope": "basketball/wnba",
       "date": "2026-12-12",
-      "snapshotAt": "2026-12-12T09:38:21.192311+07:00",
+      "snapshotAt": "2026-12-12T10:01:38.323689+07:00",
       "status": "ok",
       "acceptedRows": 0,
       "observedRawRows": 0,
@@ -16519,7 +16632,7 @@
       "provider": "ESPN",
       "scope": "basketball/womens-college-basketball",
       "date": "2026-12-12",
-      "snapshotAt": "2026-12-12T09:38:21.192311+07:00",
+      "snapshotAt": "2026-12-12T10:01:38.323689+07:00",
       "status": "ok",
       "acceptedRows": 50,
       "observedRawRows": 50,
@@ -16530,7 +16643,7 @@
       "provider": "Scores24",
       "scope": "dated_board",
       "date": "2026-12-12",
-      "snapshotAt": "2026-12-12T09:38:21.192311+07:00",
+      "snapshotAt": "2026-12-12T10:01:38.323689+07:00",
       "status": "ok",
       "acceptedRows": 3,
       "observedRawRows": null,
@@ -16541,9 +16654,9 @@
       "provider": "Betapilive",
       "scope": "dated_board",
       "date": "2026-12-12",
-      "snapshotAt": "2026-12-12T09:38:21.192311+07:00",
-      "status": "partial",
-      "acceptedRows": 259,
+      "snapshotAt": "2026-12-12T10:01:38.323689+07:00",
+      "status": "failed",
+      "acceptedRows": null,
       "observedRawRows": null,
       "acceptedPercent": null
     },
@@ -16552,7 +16665,7 @@
       "provider": "ESPN",
       "scope": "volleyball/mens-college-volleyball",
       "date": "2026-12-12",
-      "snapshotAt": "2026-12-12T09:38:21.192311+07:00",
+      "snapshotAt": "2026-12-12T10:01:38.323689+07:00",
       "status": "ok",
       "acceptedRows": 0,
       "observedRawRows": 0,
@@ -16563,7 +16676,7 @@
       "provider": "ESPN",
       "scope": "volleyball/womens-college-volleyball",
       "date": "2026-12-12",
-      "snapshotAt": "2026-12-12T09:38:21.192311+07:00",
+      "snapshotAt": "2026-12-12T10:01:38.323689+07:00",
       "status": "ok",
       "acceptedRows": 2,
       "observedRawRows": 2,
@@ -16574,7 +16687,7 @@
       "provider": "Scores24",
       "scope": "dated_board",
       "date": "2026-12-12",
-      "snapshotAt": "2026-12-12T09:38:21.192311+07:00",
+      "snapshotAt": "2026-12-12T10:01:38.323689+07:00",
       "status": "ok",
       "acceptedRows": 22,
       "observedRawRows": null,
@@ -16585,7 +16698,7 @@
       "provider": "Betapilive",
       "scope": "dated_board",
       "date": "2026-12-12",
-      "snapshotAt": "2026-12-12T09:38:21.192311+07:00",
+      "snapshotAt": "2026-12-12T10:01:38.323689+07:00",
       "status": "deferred",
       "acceptedRows": null,
       "observedRawRows": null,
@@ -16596,7 +16709,7 @@
       "provider": "Scores24",
       "scope": "dated_board",
       "date": "2026-12-12",
-      "snapshotAt": "2026-12-12T09:38:21.192311+07:00",
+      "snapshotAt": "2026-12-12T10:01:38.323689+07:00",
       "status": "ok",
       "acceptedRows": 6,
       "observedRawRows": null,
@@ -16607,8 +16720,8 @@
       "provider": "SportsAPI",
       "scope": "dated_board",
       "date": "2026-12-12",
-      "snapshotAt": "2026-12-12T09:38:21.192311+07:00",
-      "status": "failed",
+      "snapshotAt": "2026-12-12T10:01:38.323689+07:00",
+      "status": "deferred",
       "acceptedRows": null,
       "observedRawRows": null,
       "acceptedPercent": null
@@ -16620,12 +16733,12 @@
       "month": "2026-12",
       "resetAt": "2027-01-01T00:00:00+00:00",
       "monthlyLimit": 4000,
-      "monthlyReserved": 650,
+      "monthlyReserved": 655,
       "dailyLimit": 120,
-      "remainingDays": 19.886,
-      "monthlyRemaining": 3350,
-      "remainingPerDay": 168.46,
-      "linearScenario": 1813.0,
+      "remainingDays": 19.871,
+      "monthlyRemaining": 3345,
+      "remainingPerDay": 168.33,
+      "linearScenario": 1824.6,
       "maxCapScenario": 3040,
       "status": "within_scenario"
     },
@@ -16636,10 +16749,10 @@
       "monthlyLimit": 3600,
       "monthlyReserved": 485,
       "dailyLimit": 120,
-      "remainingDays": 19.886,
+      "remainingDays": 19.871,
       "monthlyRemaining": 3115,
-      "remainingPerDay": 156.64,
-      "linearScenario": 1352.8,
+      "remainingPerDay": 156.76,
+      "linearScenario": 1351.0,
       "maxCapScenario": 2877,
       "status": "within_scenario"
     }
@@ -16664,7 +16777,7 @@
       ],
       "provider": "Betapilive",
       "lastSuccessfulAt": "2026-12-10T05:13:08.989105+00:00",
-      "observedAt": "2026-12-12T02:38:21.192311+00:00"
+      "observedAt": "2026-12-12T03:01:38.323689+00:00"
     },
     {
       "id": "football:Betapilive:recovery",
@@ -16675,7 +16788,7 @@
       ],
       "provider": "Betapilive",
       "lastSuccessfulAt": "2026-12-09T23:26:08.602442+00:00",
-      "observedAt": "2026-12-12T02:38:21.192311+00:00"
+      "observedAt": "2026-12-12T03:01:38.323689+00:00"
     },
     {
       "id": "sportradar_badminton:policy",
@@ -16695,20 +16808,20 @@
       ],
       "provider": "Betapilive",
       "lastSuccessfulAt": "2026-12-10T06:30:27.572543+00:00",
-      "observedAt": "2026-12-12T02:38:21.192311+00:00"
+      "observedAt": "2026-12-12T03:01:38.323689+00:00"
     }
   ],
   "sourceHealthScores": [
     {
       "sport": "badminton",
       "provider": "Betapilive",
-      "observations": 133,
+      "observations": 134,
       "evaluated": 37,
       "allOk": 28,
-      "excluded": 96,
+      "excluded": 97,
       "evaluatedDays": 4,
       "score": 75.68,
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
         "deferred"
       ],
@@ -16717,13 +16830,13 @@
     {
       "sport": "badminton",
       "provider": "Scores24",
-      "observations": 133,
-      "evaluated": 133,
-      "allOk": 133,
+      "observations": 134,
+      "evaluated": 134,
+      "allOk": 134,
       "excluded": 0,
       "evaluatedDays": 5,
       "score": 100.0,
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
         "ok"
       ],
@@ -16732,28 +16845,28 @@
     {
       "sport": "badminton",
       "provider": "SportsAPI",
-      "observations": 133,
+      "observations": 134,
       "evaluated": 7,
       "allOk": 0,
-      "excluded": 126,
+      "excluded": 127,
       "evaluatedDays": 5,
       "score": 0.0,
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
-        "failed"
+        "deferred"
       ],
       "evidenceStatus": "account_restricted"
     },
     {
       "sport": "basketball",
       "provider": "Betapilive",
-      "observations": 133,
-      "evaluated": 133,
+      "observations": 134,
+      "evaluated": 134,
       "allOk": 1,
       "excluded": 0,
       "evaluatedDays": 5,
       "score": 0.75,
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
         "failed"
       ],
@@ -16762,13 +16875,13 @@
     {
       "sport": "basketball",
       "provider": "ESPN",
-      "observations": 133,
-      "evaluated": 133,
-      "allOk": 133,
+      "observations": 134,
+      "evaluated": 134,
+      "allOk": 134,
       "excluded": 0,
       "evaluatedDays": 5,
       "score": 100.0,
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
         "ok"
       ],
@@ -16777,13 +16890,13 @@
     {
       "sport": "basketball",
       "provider": "Scores24",
-      "observations": 133,
-      "evaluated": 133,
-      "allOk": 133,
+      "observations": 134,
+      "evaluated": 134,
+      "allOk": 134,
       "excluded": 0,
       "evaluatedDays": 5,
       "score": 100.0,
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
         "ok"
       ],
@@ -16792,13 +16905,13 @@
     {
       "sport": "football",
       "provider": "Betapilive",
-      "observations": 133,
-      "evaluated": 133,
+      "observations": 134,
+      "evaluated": 134,
       "allOk": 1,
       "excluded": 0,
       "evaluatedDays": 5,
       "score": 0.75,
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
         "failed"
       ],
@@ -16807,13 +16920,13 @@
     {
       "sport": "football",
       "provider": "ESPN",
-      "observations": 133,
-      "evaluated": 133,
-      "allOk": 133,
+      "observations": 134,
+      "evaluated": 134,
+      "allOk": 134,
       "excluded": 0,
       "evaluatedDays": 5,
       "score": 100.0,
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
         "ok"
       ],
@@ -16822,13 +16935,13 @@
     {
       "sport": "football",
       "provider": "Scores24",
-      "observations": 133,
-      "evaluated": 133,
-      "allOk": 133,
+      "observations": 134,
+      "evaluated": 134,
+      "allOk": 134,
       "excluded": 0,
       "evaluatedDays": 5,
       "score": 100.0,
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
         "ok"
       ],
@@ -16837,13 +16950,13 @@
     {
       "sport": "tennis",
       "provider": "TennisExplorer listing",
-      "observations": 132,
-      "evaluated": 132,
-      "allOk": 132,
+      "observations": 133,
+      "evaluated": 133,
+      "allOk": 133,
       "excluded": 0,
       "evaluatedDays": 5,
       "score": 100.0,
-      "lastSnapshotAt": "2026-12-12T02:37:02.700502+00:00",
+      "lastSnapshotAt": "2026-12-12T03:00:34.972889+00:00",
       "lastStates": [
         "ok"
       ],
@@ -16852,28 +16965,28 @@
     {
       "sport": "volleyball",
       "provider": "Betapilive",
-      "observations": 133,
-      "evaluated": 133,
+      "observations": 134,
+      "evaluated": 134,
       "allOk": 14,
       "excluded": 0,
       "evaluatedDays": 5,
-      "score": 10.53,
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "score": 10.45,
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
-        "partial"
+        "failed"
       ],
       "evidenceStatus": "unresolved_failure"
     },
     {
       "sport": "volleyball",
       "provider": "ESPN",
-      "observations": 133,
-      "evaluated": 133,
-      "allOk": 133,
+      "observations": 134,
+      "evaluated": 134,
+      "allOk": 134,
       "excluded": 0,
       "evaluatedDays": 5,
       "score": 100.0,
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
         "ok"
       ],
@@ -16882,13 +16995,13 @@
     {
       "sport": "volleyball",
       "provider": "Scores24",
-      "observations": 133,
-      "evaluated": 133,
-      "allOk": 133,
+      "observations": 134,
+      "evaluated": 134,
+      "allOk": 134,
       "excluded": 0,
       "evaluatedDays": 5,
       "score": 100.0,
-      "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00",
+      "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00",
       "lastStates": [
         "ok"
       ],
@@ -16907,7 +17020,7 @@
           "emptyScopes": 0,
           "unknownScopes": 0,
           "healthScore": 100.0,
-          "lastSnapshotAt": "2026-12-12T02:37:02.700502+00:00"
+          "lastSnapshotAt": "2026-12-12T03:00:34.972889+00:00"
         }
       ],
       "nonemptyObservedCount": 1
@@ -16923,7 +17036,7 @@
           "emptyScopes": 0,
           "unknownScopes": 0,
           "healthScore": 100.0,
-          "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00"
+          "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00"
         },
         {
           "provider": "Scores24",
@@ -16932,7 +17045,7 @@
           "emptyScopes": 0,
           "unknownScopes": 0,
           "healthScore": 100.0,
-          "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00"
+          "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00"
         },
         {
           "provider": "Betapilive",
@@ -16941,7 +17054,7 @@
           "emptyScopes": 0,
           "unknownScopes": 1,
           "healthScore": 0.75,
-          "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00"
+          "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00"
         }
       ],
       "nonemptyObservedCount": 2
@@ -16957,7 +17070,7 @@
           "emptyScopes": 1,
           "unknownScopes": 0,
           "healthScore": 100.0,
-          "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00"
+          "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00"
         },
         {
           "provider": "Scores24",
@@ -16966,7 +17079,7 @@
           "emptyScopes": 0,
           "unknownScopes": 0,
           "healthScore": 100.0,
-          "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00"
+          "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00"
         },
         {
           "provider": "Betapilive",
@@ -16975,7 +17088,7 @@
           "emptyScopes": 0,
           "unknownScopes": 1,
           "healthScore": 0.75,
-          "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00"
+          "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00"
         }
       ],
       "nonemptyObservedCount": 2
@@ -16991,7 +17104,7 @@
           "emptyScopes": 1,
           "unknownScopes": 0,
           "healthScore": 100.0,
-          "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00"
+          "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00"
         },
         {
           "provider": "Scores24",
@@ -17000,16 +17113,16 @@
           "emptyScopes": 0,
           "unknownScopes": 0,
           "healthScore": 100.0,
-          "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00"
+          "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00"
         },
         {
           "provider": "Betapilive",
           "state": "failure_unresolved",
-          "positiveScopes": 1,
+          "positiveScopes": 0,
           "emptyScopes": 0,
-          "unknownScopes": 0,
-          "healthScore": 10.53,
-          "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00"
+          "unknownScopes": 1,
+          "healthScore": 10.45,
+          "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00"
         }
       ],
       "nonemptyObservedCount": 2
@@ -17025,7 +17138,7 @@
           "emptyScopes": 0,
           "unknownScopes": 0,
           "healthScore": 100.0,
-          "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00"
+          "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00"
         },
         {
           "provider": "Betapilive",
@@ -17034,7 +17147,7 @@
           "emptyScopes": 0,
           "unknownScopes": 1,
           "healthScore": 75.68,
-          "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00"
+          "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00"
         },
         {
           "provider": "Badminton API",
@@ -17061,7 +17174,7 @@
           "emptyScopes": 0,
           "unknownScopes": 1,
           "healthScore": 0.0,
-          "lastSnapshotAt": "2026-12-12T02:38:21.192311+00:00"
+          "lastSnapshotAt": "2026-12-12T03:01:38.323689+00:00"
         }
       ],
       "nonemptyObservedCount": 1
