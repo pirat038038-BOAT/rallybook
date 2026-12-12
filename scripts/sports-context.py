@@ -399,6 +399,49 @@ def volleyball_native_standing_valid(record,row,table):
  if any(g and record.get('gender') and g!=record['gender'] for g in (row.get('gender'),table.get('gender'))):return False
  return True
 
+def volleyball_reviewed_cev_standings(row,state,ranks,now=None):
+ # Four exact reviewed CEV fixture aliases already have authoritative
+ # ordered Scores24 team IDs. Reuse only the current competition table,
+ # not a domestic league or a result/odds transfer.
+ if row.get('provider')!='Betapilive' or row.get('competition')!='CEV Champions League' or row.get('date')!='2026-12-10':return ranks
+ if all(ranks):return ranks
+ audit=runpy.run_path(str(ROOT/'scripts/volleyball-column-audit.py'))
+ binding=audit['CEV_FINAL_REVIEW_BINDINGS'].get(row.get('id'))
+ if not binding or tuple(row.get(k) for k in ('a','b','aId','bId','source'))!=binding[:5]:return ranks
+ matches=[v for k,v in audit['CEV_FINAL_REVIEW_BINDINGS'].items() if k.startswith('scores24-volleyball-') and v[5:]==binding[5:]]
+ if len(matches)!=1:return ranks
+ target=matches[0];clock=now or dt.datetime.now(dt.timezone.utc)
+ candidate=copy.deepcopy(row)
+ recover=runpy.run_path(str(ROOT/'scripts/volleyball-all-column-recovery.py'))['recover_cev_dec10_cl']
+ recover({'sport':'volleyball','date':row['date'],'matches':[candidate]},clock)
+ proof=candidate.get('fieldEvidence',{}).get('round') if isinstance(candidate.get('fieldEvidence'),dict) else None
+ if not isinstance(proof,dict) or proof.get('identityBasis')!='exact_reviewed_cev_dec10_cl_provider_fixture' or proof.get('officialMatchCode')!=binding[5] or candidate.get('gender')!='men' or candidate.get('round')!=binding[6]:return ranks
+ # Rebuild on a blank proof copy to ensure an existing forged fieldEvidence
+ # cannot bypass the exact official kickoff/competition binding.
+ check=copy.deepcopy(row);check['gender']='';check['round']='';check.pop('fieldEvidence',None)
+ if recover({'sport':'volleyball','date':row['date'],'matches':[check]},clock)!={'gender':1,'round':1} or check.get('fieldEvidence',{}).get('round')!=proof:return ranks
+ key='Scores24|volleyball|international-champions-league'
+ table=state.get('tables',{}).get(key,{})
+ if table.get('sport')!='volleyball' or table.get('provider')!='Scores24' or table.get('leagueName')!='Champions League' or table.get('source')!='https://scores24.live/en/volleyball/l-international-champions-league/standings' or table.get('gender') not in (None,'men'):return ranks
+ pair=[unique_record(table.get('rows',[]),tid,'volleyball') for tid in target[2:4]]
+ if not all(pair) or not volleyball_pair_scope(pair,candidate):return ranks
+ if any(not volleyball_native_standing_valid(v,candidate,table) or v.get('season')!='Champions League 26/27' or identity(v.get('name'))!=identity(name) for v,name in zip(pair,target[:2])):return ranks
+ # Refuse a conflicting explicit group; a competition-wide scope is
+ # allowed only as its original labelled table, not a pool-specific rank.
+ for v in pair:
+  m=re.search(r'\b(?:pool|group)\s+([A-E])\b',str(v.get('scope','')),re.I)
+  if m and m.group(1).upper()!=binding[6][-1]:return ranks
+ # Do not combine a previously populated side from a different league,
+ # group, season or source with the recovered pair.
+ for old,v in zip(ranks,pair):
+  if old and (not isinstance(old,dict) or any(old.get(k)!=v.get(k) for k in ('teamId','provider','source','scope','season','seasonYear','seasonId','gender','basis'))):return ranks
+ out=list(ranks)
+ for i,v in enumerate(pair):
+  if not out[i]:out[i]=copy.deepcopy(v)
+ if out!=ranks:
+  row['volleyballStandingContext']={'basis':'reviewed_exact_cev_fixture_table_identity','officialMatchCode':binding[5],'officialSource':proof['source'],'tableKey':key,'teamIds':list(target[2:4]),'checkedAt':pair[0]['checkedAt'],'rankBasis':'latest_verified_table_not_historical_rank'}
+ return out
+
 def unique_record(rows,team_id,sport=None):
  records=[r for r in rows if isinstance(r,dict) and r.get('teamId')==str(team_id)]
  if not records:return None
@@ -692,6 +735,7 @@ def apply(row,state,sport=None):
    old=ranks[i]
    if not old or (old.get('source')==r.get('source') and r['checkedAt']>old.get('checkedAt','')):
     if not (sport=='basketball' and basketball_preserve_complete_standing(old,r) or sport=='volleyball' and volleyball_preserve_complete_standing(old,r)):ranks[i]=r
+ if sport=='volleyball':ranks=volleyball_reviewed_cev_standings(row,state,ranks)
  if sport=='basketball':ranks=basketball_single_team_standing(row,state,ranks)
  for extra in state.get('offers',{}).get(row['id'],[]):
   # A recycled event id or replaced opponent must not inherit another pairing's quote.
