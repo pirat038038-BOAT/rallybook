@@ -10,6 +10,7 @@ BWF_IMPORT=runpy.run_path(str(ROOT/'scripts/badminton-order-of-play.py'))
 SPORTSAPI=runpy.run_path(str(ROOT/'scripts/badminton-sportsapi.py'))
 BADMINTONAPI=runpy.run_path(str(ROOT/'scripts/badminton-yesterday-results.py'))
 VOLLEYBALL_RETAIN=runpy.run_path(str(ROOT/'scripts/volleyball-result-retention.py'))
+VOLLEYBALL_DAILY_RECOVERY=runpy.run_path(str(ROOT/'scripts/volleyball_daily_recovery_v411.py'))
 BADMINTON_CATEGORY_TRANSITION=runpy.run_path(str(ROOT/'scripts/badminton-category-transition.py'))
 FEEDS={'football':[('soccer/all','ฟุตบอลใน scoreboard รวม ESPN')],'basketball':[('basketball/nba','NBA'),('basketball/wnba','WNBA'),('basketball/mens-college-basketball','NCAA ชาย'),('basketball/womens-college-basketball','NCAA หญิง')],'volleyball':[('volleyball/womens-college-volleyball','NCAA หญิง'),('volleyball/mens-college-volleyball','NCAA ชาย')],'badminton':[]}
 def read(p):return json.loads(gzip.decompress(p.read_bytes()) if p.suffix=='.gz' else p.read_bytes())
@@ -251,7 +252,7 @@ def volleyball_espn_feed_metadata(row,feed,league_meta):
  row['gender']=expected;row['discipline']='teams'
  return row
 
-def normalize(event,sport,label,checked,feed=None,league_meta=None):
+def normalize(event,sport,label,checked,feed=None,league_meta=None,source_board=None):
  competition=event['competitions'][0];people=competition.get('competitors',[]);home=next((p for p in people if p.get('homeAway')=='home'),None);away=next((p for p in people if p.get('homeAway')=='away'),None)
  if not home or not away:raise ValueError('Missing ordered home/away identity')
  stamp=event.get('date');start=dt.datetime.fromisoformat(stamp.replace('Z','+00:00')).astimezone(TZ);t=competition.get('status',event.get('status',{})).get('type',{});name=t.get('name','');state=t.get('state');status='postponed' if 'POSTPON' in name else 'cancelled' if 'CANCEL' in name else 'completed' if t.get('completed') else 'live' if state=='in' else 'scheduled' if state=='pre' else 'unconfirmed';known=status in ('completed','live');scores=[str(p.get('score','')) if known else None for p in (home,away)];winner=None
@@ -286,7 +287,12 @@ def normalize(event,sport,label,checked,feed=None,league_meta=None):
  if sport=='football' and type(competition.get('timeValid')) is bool:details['kickoffConfirmed']=competition['timeValid']
  row={**details,'id':'espn-'+sport+'-'+event['id'],'date':start.date().isoformat(),'time':start.strftime('%H:%M') if competition.get('timeValid',True) else None,'start':stamp,'a':home['team']['displayName'],'b':away['team']['displayName'],'aId':home['id'],'bId':away['id'],'competition':league,'countryBasis':'venue','country':competition.get('venue',{}).get('address',{}).get('country') or event.get('venue',{}).get('address',{}).get('country') or '', 'gender':'women' if re.search(r'women|NCAAW|หญิง|Liga F|Vrouwen|Première Ligue',league,re.I) else 'men' if re.search(r"men['’]s|NCAAM|ชาย|National Basketball Association",league,re.I) else '', 'status':status,'statusDetail':competition.get('status',{}).get('type',{}).get('detail',''),'score':scores,'winner':winner,'periodScores':[[p.get('displayValue',p.get('value')) for p in team.get('linescores',[])] for team in (home,away)],'prices':[None,None],'source':next((l['href'] for l in event.get('links',[]) if l.get('href','').startswith('https://www.espn.com/')),'https://www.espn.com/'),'provider':'ESPN','checkedAt':checked,'sourceContexts':contexts,'priceQuotes':CONTEXT['espn_quotes'](competition,source,checked,sport)}
  if sport=='football':CONTEXT['bind_espn_football_current'](row,event,competition)
- return volleyball_espn_feed_metadata(row,feed,league_meta or {}) if sport=='volleyball' else row
+ if sport=='volleyball':
+  volleyball_espn_feed_metadata(row,feed,league_meta or {})
+  if source_board:
+   observation=VOLLEYBALL_DAILY_RECOVERY['espn_fields'](row,event,source_board,checked)
+   VOLLEYBALL_DAILY_RECOVERY['fill_espn'](row,observation,dt.datetime.fromisoformat(checked.replace('Z','+00:00')))
+ return row
 
 def identity(name):return ''.join(c for c in unicodedata.normalize('NFKD',name).casefold() if c.isalnum() and not unicodedata.combining(c))
 def badminton_field_fill(target,source,now=None):
@@ -1383,7 +1389,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
     else:
      rows=[];rejected=[]
      for event in events:
-      try:rows.append(normalize(event,sport,(doc.get('leagues') or [{}])[0].get('name') or label,checked,feed,(doc.get('leagues') or [{}])[0]))
+      try:rows.append(normalize(event,sport,(doc.get('leagues') or [{}])[0].get('name') or label,checked,feed,(doc.get('leagues') or [{}])[0],source_board=url))
       except (KeyError,TypeError,ValueError,IndexError)as e:rejected.append({'id':str(event.get('id','')),'error':str(e)})
     report={'provider':'ESPN','feed':feed,'date':day.isoformat(),'status':'partial'if rejected else 'ok','events':len(events),'accepted':len(rows),'rejected':rejected,'source':url}
     if feed in ('basketball/mens-college-basketball','basketball/womens-college-basketball'):
@@ -1524,6 +1530,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
       if sport=='basketball' and isinstance(prior.get('fieldEvidence',{}).get(field),dict) and prior['fieldEvidence'][field].get('provider')=='API-Basketball':continue
       if not row.get(field) and prior.get(field):row[field]=prior[field]
      if sport=='volleyball':
+      VOLLEYBALL_DAILY_RECOVERY['retain_espn_fields'](row,prior,now)
       old_proofs=prior.get('fieldEvidence')
       old_proofs=old_proofs if isinstance(old_proofs,dict) else {}
       pool_proof=old_proofs.get('pool')
@@ -1550,6 +1557,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
     if previous.get('supersededFixtures'):doc['supersededFixtures']=previous['supersededFixtures']
    if sport=='volleyball':
     doc['connectionStatus'],doc['errors'],doc['sourceHealth']=volleyball_day_health(day.isoformat(),reports[sport],results[sport])
+    if previous.get('supersededBracketSlots'):doc['supersededBracketSlots']=previous['supersededBracketSlots']
    if sport=='badminton':
     doc['categoryRecovery']=badminton_category_recovery(clean,dt.datetime.now(dt.timezone.utc))
     try:
