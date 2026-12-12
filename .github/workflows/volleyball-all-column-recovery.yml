@@ -10,6 +10,7 @@ on:
       - 'dist/sports-daily.js'
       - 'dist/excel-export.js'
       - 'data/volleyball-v411-reviewed-espn-fields.json'
+      - 'data/volleyball-v411-reviewed-cbv-final.json'
       - '.github/workflows/volleyball-all-column-recovery.yml'
 permissions:
   contents: read

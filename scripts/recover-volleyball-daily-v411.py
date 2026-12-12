@@ -9,7 +9,7 @@ import os
 import tempfile
 
 from volleyball_daily_recovery_v411 import (
-    TH, before_kickoff_table, fill_espn, fill_gender, gender_index, ids, known_identity,
+    TH, before_kickoff_table, fill_cbv_final, fill_espn, fill_gender, gender_index, ids, known_identity,
     previous_table, reconcile_placeholders, result_index, retain_result_sets, standings_index, team_form, time,
 )
 
@@ -71,7 +71,8 @@ def recovery(docs, history, observations, days, now, saved_tables=(), previous_t
                 continue
             native = evidence.get(row["id"], [])
             if len(native) == 1:
-                counts.update(fill_espn(row, native[0], now))
+                fill = fill_cbv_final if native[0].get("provider") == "CBV" else fill_espn
+                counts.update(fill(row, native[0], now))
             if fill_gender(row, gender, now):
                 counts["gender"] += 1
             if retain_result_sets(row, retained.get(row["id"], []), now):
@@ -151,8 +152,9 @@ def run(root, now, apply=False, out=None):
     today = now.astimezone(TH).date()
     days = [(today + timedelta(days=n)).isoformat() for n in (-2, -1, 0, 1, 2)]
     before = {day: encoded(docs[day]) for day in days if day in docs}
-    manifest = root / "data" / EVIDENCE.name
-    observations = read(manifest).get("records", []) if manifest.exists() else []
+    manifests = (EVIDENCE.name, "volleyball-v411-reviewed-cbv-final.json")
+    observations = [record for name in manifests if (manifest := root / "data" / name).exists()
+                    for record in read(manifest).get("records", [])]
     history_path = root / "data/sports-history.json.gz"
     history = read(history_path).get("matches", {}).get("volleyball", {}) if history_path.exists() else {}
     snapshot_path = root / "data/volleyball-v411-standings.json.gz"

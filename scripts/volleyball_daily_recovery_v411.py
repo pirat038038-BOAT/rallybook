@@ -10,6 +10,7 @@ from volleyball_archive_import_v3 import verified_sets
 
 TH = ZoneInfo("Asia/Bangkok")
 ESPN = "https://site.api.espn.com"
+CBV_SUPERLIGA = "https://cbv.com.br/volei-de-quadra/superliga-a-masculina"
 NCAA = {
     "volleyball/womens-college-volleyball": ("women", "NCAA Women's Volleyball"),
     "volleyball/mens-college-volleyball": ("men", "NCAA Men's Volleyball"),
@@ -264,6 +265,75 @@ def safe_final(row):
     if not start or not checked or checked < start or row.get("date") != start.astimezone(TH).date().isoformat():
         return None
     return a, b
+
+
+def fill_cbv_final(row, reviewed, now):
+    """Apply a reviewed official men's Superliga final to one ordered fixture."""
+    binding = reviewed.get("binding") or {}
+    keys = ("provider", "country", "competition", "discipline", "a", "b", "aId", "bId")
+    start, effective, checked = (time(reviewed.get(k)) for k in ("start", "effectiveAt", "checkedAt"))
+    native = time(row.get("checkedAt"))
+    retained_proofs = row.get("fieldEvidence", {})
+    if (reviewed.get("provider") != "CBV" or reviewed.get("source") != CBV_SUPERLIGA or
+        reviewed.get("officialCompetitionId") != 6979 or reviewed.get("season") != "2026/27" or
+        reviewed.get("gender") != "men" or row.get("gender") not in (None, "", "men") or
+        not re.fullmatch(r"[0-9a-f]{64}", str(reviewed.get("sourceSha256"))) or
+        not all((start, effective, checked, native)) or not start < effective <= checked <= now or
+        native > now or time(row.get("start")) != start or row.get("kickoffConfirmed") is False or
+        start.astimezone(TH).date().isoformat() != row.get("date") or row.get("date") != reviewed.get("date") or
+        row.get("id") != reviewed.get("id") or set(binding) != set(keys) or not known_identity(row) or
+        any(binding[k] != row.get(k) for k in keys) or row.get("status") != "completed" or
+        row.get("periodScoreConflict") or not isinstance(retained_proofs, dict)):
+        return []
+    score = reviewed.get("score")
+    parts = reviewed.get("periodScores")
+    if not isinstance(score, list) or len(score) != 2 or any(type(n) is not int or not 0 <= n <= 3 for n in score):
+        return []
+    try:
+        if not verified_sets(parts, *score, "indoor") or max(score) != 3 or min(score) == 3:
+            return []
+    except ValueError:
+        return []
+    official_ids = reviewed.get("officialTeamIds")
+    if (not isinstance(official_ids, list) or len(official_ids) != 2 or not all(map(team_id, official_ids)) or
+        official_ids[0] == official_ids[1] or not team_id(reviewed.get("officialMatchId"))):
+        return []
+    winner = 1 if score[0] > score[1] else 2
+    previous_score = row.get("score")
+    previous_sets = row.get("periodScores")
+    if not isinstance(previous_score, list) or len(previous_score) != 2 or any(str(v) not in ("0", "1", "2", "3") for v in previous_score):
+        return []
+    previous = list(map(int, previous_score))
+    # A non-regulation 2–0 cannot be a completed men's Superliga match.
+    # A repeat poll of the stale provider cannot turn the 2–0 into a valid final.
+    supersedes = (previous != score and previous[winner-1] == 2 and score[winner-1] == 3 and
+                  previous[2-winner] == score[2-winner] == 0 and "score" not in retained_proofs)
+    if row.get("winner") != winner or (previous != score and not supersedes):
+        return []
+    if previous_sets not in (None, [], [[], []]) and (
+        not isinstance(previous_sets, list) or len(previous_sets) != 2 or
+        any(not isinstance(side,list) or len(side)>len(accepted) or any(v not in (None, "") and str(v)!=str(n) for v,n in zip(side, accepted))
+            for side, accepted in zip(previous_sets,parts))):
+        return []
+    proof = {k: deepcopy(reviewed[k]) for k in ("provider", "source", "checkedAt", "effectiveAt", "sourceSha256", "officialMatchId", "officialCompetitionId", "officialTeamIds")}
+    proof["basis"] = "reviewed_official_cbv_regulation_final"
+    result = []
+    if supersedes:
+        row.setdefault("supersededResult", {k: deepcopy(row.get(k)) for k in ("score", "winner", "periodScores", "status", "source", "provider", "checkedAt")})
+        row["score"] = score.copy()
+        row.setdefault("fieldEvidence", {})["score"] = deepcopy(proof)
+        result.append("score")
+    if "periodScores" not in retained_proofs and previous_sets != parts and not (isinstance(previous_sets,list) and len(previous_sets)==2 and
+        all(isinstance(a,list) and list(map(str,a))==list(map(str,b)) for a,b in zip(previous_sets,parts))):
+        row["periodScores"] = deepcopy(parts)
+        row.setdefault("fieldEvidence", {})["periodScores"] = deepcopy(proof)
+        result.append("periodScores")
+    for key in ("season", "round", "venue", "gender"):
+        if fill_missing(row, key, reviewed.get(key), proof):
+            result.append(key)
+    if result and not any(s.get("source") == CBV_SUPERLIGA for s in row.get("alsoReportedBy", [])):
+        row.setdefault("alsoReportedBy", []).append({k: proof[k] for k in ("provider", "source", "checkedAt")})
+    return result
 
 
 def retain_result_sets(row, candidates, now):

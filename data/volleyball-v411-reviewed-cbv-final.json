@@ -1,0 +1,54 @@
+{
+  "records": [
+    {
+      "id": "betapilive-volleyball-6b137118cdd963bcfc502dc1",
+      "provider": "CBV",
+      "source": "https://cbv.com.br/volei-de-quadra/superliga-a-masculina",
+      "checkedAt": "2026-12-12T08:41:17.152035+00:00",
+      "effectiveAt": "2026-12-12T04:27:13.290960+01:00",
+      "sourceSha256": "1ade58ac16f888e35516f71fb2dc5d0bcf66d69df7ea33ed9c48c028e937475a",
+      "officialMatchId": 2584913,
+      "officialCompetitionId": 6979,
+      "officialTeamIds": [
+        2253020,
+        2253025
+      ],
+      "officialTeams": [
+        "SUZANO VOLEI",
+        "NORDE VÔLEI"
+      ],
+      "start": "2026-12-12T01:00:00+01:00",
+      "date": "2026-12-12",
+      "binding": {
+        "provider": "Betapilive",
+        "country": "Brazil",
+        "competition": "Brazil. SuperLiga",
+        "discipline": "teams",
+        "a": "Suzano Esporte",
+        "b": "Norde Volei",
+        "aId": "633d995cf75a663f69a46028",
+        "bId": "6ad297ac7762417de88abf02"
+      },
+      "season": "2026/27",
+      "round": "Rodada 9",
+      "venue": "PORTELÃO",
+      "gender": "men",
+      "score": [
+        3,
+        0
+      ],
+      "periodScores": [
+        [
+          25,
+          25,
+          25
+        ],
+        [
+          16,
+          17,
+          17
+        ]
+      ]
+    }
+  ]
+}

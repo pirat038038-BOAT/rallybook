@@ -1531,6 +1531,8 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
       if not row.get(field) and prior.get(field):row[field]=prior[field]
      if sport=='volleyball':
       VOLLEYBALL_DAILY_RECOVERY['retain_espn_fields'](row,prior,now)
+      if prior.get('supersededResult') and all(row.get(k)==prior.get(k) for k in ('id','date','country','competition','provider','discipline')):
+       row['supersededResult']=prior['supersededResult']
       old_proofs=prior.get('fieldEvidence')
       old_proofs=old_proofs if isinstance(old_proofs,dict) else {}
       pool_proof=old_proofs.get('pool')
