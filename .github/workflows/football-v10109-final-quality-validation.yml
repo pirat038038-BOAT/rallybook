@@ -10,6 +10,9 @@ on:
       - 'scripts/check-football-v101092-provider-health.py'
       - 'scripts/football-v101093-recovery-verification.py'
       - 'scripts/check-football-v101093-recovery-verification.py'
+      - 'dist/football.html'
+      - 'dist/football-coverage-center.js'
+      - 'scripts/check-football-coverage-center.cjs'
       - 'scripts/run-github-refresh.py'
       - '.github/workflows/football-v10109-final-quality-validation.yml'
 permissions:
@@ -31,3 +34,7 @@ jobs:
       - run: python scripts/check-football-v101092-provider-health.py
       - run: python -m py_compile scripts/football-v101093-recovery-verification.py scripts/check-football-v101093-recovery-verification.py
       - run: python scripts/check-football-v101093-recovery-verification.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check dist/football-coverage-center.js && node scripts/check-football-coverage-center.cjs
