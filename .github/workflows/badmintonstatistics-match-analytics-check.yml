@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'scripts/badmintonstatistics-*.py'
+      - 'scripts/check-badmintonstatistics-player-report.py'
       - '.github/workflows/badmintonstatistics-match-analytics-check.yml'
 permissions:
   contents: read
@@ -13,3 +14,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 scripts/badmintonstatistics-match-analytics.py --self-test
+      - run: python3 scripts/check-badmintonstatistics-player-report.py
