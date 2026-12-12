@@ -10,6 +10,8 @@ on:
       - 'scripts/test-volleyball-archive-readiness.py'
       - 'scripts/test-volleyball-*-v3.py'
       - 'scripts/*volleyball*set*'
+      - 'scripts/volleyball_daily_monitor_v4.py'
+      - 'scripts/test-volleyball-daily-monitor-v4.py'
       - 'dist/volleyball-analysis.js'
       - 'dist/sports-daily.js'
       - '.github/workflows/volleyball-web-archive-tests.yml'
@@ -28,6 +30,7 @@ jobs:
           python3 scripts/test-volleyball-alerts-v3.py
           python3 scripts/test-volleyball-archive-readiness.py
           python3 scripts/test-volleyball-set-statistics-v47.py
+          python3 scripts/test-volleyball-daily-monitor-v4.py
           node scripts/check-volleyball-set-analysis.cjs
       - name: Preview retained daily archive (no import)
         run: |
