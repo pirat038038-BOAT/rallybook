@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const {classify, describe, collect, counts, summarize, group, bounds} = require('../dist/football-coverage-center.js');
+const {mount, classify, describe, collect, counts, summarize, group, bounds} = require('../dist/football-coverage-center.js');
 const day = '2026-12-12';
 const now = Date.parse(day + 'T17:45:00+07:00');
 const sample = {
@@ -51,3 +51,25 @@ assert.equal(classify({competition: 'Virtual Football'}).format,'simulated');
 const women = {...sample,id:'espn-football-456',gender:'women'};
 assert.equal(group(collect(docs([sample,women]),now),'league','').length,2);
 console.log('PASS football classification: explicit scope, conflicts, precise age groups and separate league statistics');
+
+const legacyDocument = {
+  node: null,
+  link: null,
+  defaultView: {location: {hash: '#football-coverage-center'}},
+  head: {append() {}},
+  getElementById(id) { return this.node?.id === id ? this.node : null; },
+  createElement() { return {dataset: {}}; },
+  querySelector() {
+    return {
+      after: node => {this.node = node;},
+      prepend: link => {this.link = link;},
+      querySelector: () => this.link,
+    };
+  },
+};
+const panel = mount(legacyDocument);
+assert(panel.open);
+assert.match(panel.innerHTML,/data-dimension="provider"/);
+assert.equal(legacyDocument.link.href,'#football-coverage-center');
+assert.equal(mount(legacyDocument),null);
+console.log('PASS football coverage mounts once on the existing Site shell and opens a direct link');

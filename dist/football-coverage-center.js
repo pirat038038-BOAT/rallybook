@@ -352,10 +352,67 @@ const footballCoverageCenter = (() => {
     if (section.open) initialize();
   }
 
-  return {classify, describe, collect, counts, summarize, group, bounds, start};
+  function mount(doc) {
+    const nav = doc.querySelector('main nav');
+    let section = doc.getElementById('football-coverage-center');
+    if (!section && !nav) return null;
+    if (section?.dataset.coverageMounted === 'true') return null;
+    if (!section) {
+      section = doc.createElement('details');
+      section.id = 'football-coverage-center';
+      section.className = 'notice';
+      nav.after(section);
+    }
+    const stylesheet = doc.createElement('style');
+    stylesheet.textContent = '#football-coverage-center .filters[hidden]{display:none}'
+      + '#football-coverage-center summary{cursor:pointer;padding-block:6px}'
+      + '#football-coverage-center .filters label{min-width:0}'
+      + '#football-coverage-center select{max-width:100%}';
+    doc.head.append(stylesheet);
+    section.innerHTML = `<summary><strong>ความครอบคลุมข้อมูลฟุตบอล</strong></summary>
+  <p>นับจากคู่ในคลังรายวันและหลักฐานที่เปิดอ่านได้ ตั้งเป้าอ้างอิงที่ 90%, 95% และ 100% ตามจำนวนคู่ที่เข้าเกณฑ์ของแต่ละหัวข้อ</p>
+  <form class="filters" hidden>
+    <label>ตั้งแต่ <input type="date" name="from" required></label>
+    <label>ถึง <input type="date" name="to" required></label>
+    <button type="submit">ดูช่วงวันที่</button>
+    <label>ประเทศ <select data-dimension="country"></select></label>
+    <label>ลีก <select data-dimension="league"></select></label>
+    <label>ฤดูกาล <select data-dimension="season"></select></label>
+    <label>ผู้ให้บริการ <select data-dimension="provider"></select></label>
+    <label>เพศ <select data-dimension="gender"></select></label>
+    <label>กลุ่มอายุ / ทีม <select data-dimension="age"></select></label>
+    <label>ประเภทการแข่งขัน <select data-dimension="event"></select></label>
+    <label>รูปแบบการแข่งขัน <select data-dimension="format"></select></label>
+    <label>สถานะแมตช์ <select data-dimension="status"></select></label>
+    <label>ความสดของแมตช์ <select data-dimension="freshness"></select></label>
+    <label>Coverage ของกลุ่มไม่เกิน
+      <select name="coverage">
+        <option value="">ทั้งหมด</option>
+        <option value="90">90%</option>
+        <option value="95">95%</option>
+        <option value="100">100%</option>
+      </select>
+    </label>
+    <button type="button" data-prev>ช่วงก่อนหน้า</button>
+    <button type="button" data-next>ช่วงถัดไป</button>
+  </form>
+  <p role="status">กำลังเตรียมข้อมูล…</p>
+  <div data-panels></div>`;
+    section.dataset.coverageMounted = 'true';
+    if (nav && !nav.querySelector('a[href="#football-coverage-center"]')) {
+      const link = doc.createElement('a');
+      link.href = '#football-coverage-center';
+      link.textContent = 'ความครอบคลุมข้อมูล';
+      nav.prepend(link);
+    }
+    if (doc.defaultView?.location.hash === '#football-coverage-center') section.open = true;
+    return section;
+  }
+
+  return {classify, describe, collect, counts, summarize, group, bounds, mount, start};
 })();
 if (typeof module !== 'undefined') module.exports = footballCoverageCenter;
 if (typeof document !== 'undefined') {
-  const section = document.getElementById('football-coverage-center');
+  const section = footballCoverageCenter.mount(document);
   if (section) footballCoverageCenter.start(section);
 }
