@@ -6,6 +6,8 @@ from contextlib import closing
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
+from volleyball_archive_import_v3 import read_archive
+from volleyball_archive_readiness import report as archive_readiness
 from volleyball_quality_v2 import quality_report
 from volleyball_source_integration_v2 import _stamp
 
@@ -44,12 +46,54 @@ def daily_monitor(conn, now):
         "fresh_sources":fresh,"sources":sources,"local_quality":report["totals"],
         "global_coverage_percent":None,"note":"Stored rows only; zero does not prove no scheduled matches."}
 
+
+def archive_monitor(folder, now):
+    """Read the exact Bangkok-day archive and report freshness without fetching."""
+    clock = _stamp(now)
+    day = clock.astimezone(ZoneInfo("Asia/Bangkok")).date().isoformat()
+    report = {"date": day, "checkedAt": clock.isoformat(), "archiveState": "missing",
+              "matches": None, "rowsObservedWithin60Minutes": None, "globalCoveragePercent": None}
+    try:
+        doc = read_archive(Path(folder) / (day + ".json.gz"))
+        if doc.get("date") != day:
+            raise ValueError("Incorrect Bangkok day")
+        report.update(archive_readiness(doc, now))
+    except FileNotFoundError:
+        return report
+    except (OSError, TypeError, ValueError, EOFError):
+        report["archiveState"] = "invalid"
+        return report
+    fresh = 0
+    for row in doc["matches"]:
+        if not isinstance(row, dict) or row.get("date") != day or row.get("sourceConflicts") or not row.get("provider"):
+            continue
+        try:
+            elapsed = clock - _stamp(row.get("checkedAt"))
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if timedelta(0) <= elapsed <= timedelta(hours=1):
+            fresh += 1
+    report.update(archiveState="fresh" if fresh else "stale" if doc["matches"] else "empty",
+                  rowsObservedWithin60Minutes=fresh)
+    return report
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("database",type=Path)
+    parser.add_argument("database",type=Path,nargs="?")
+    parser.add_argument("--archive-root",type=Path)
+    parser.add_argument("--require-fresh",action="store_true")
     args=parser.parse_args()
+    if bool(args.database) == bool(args.archive_root) or (args.require_fresh and not args.archive_root):
+        parser.error("Select either a database or an archive root; --require-fresh is for archive monitoring")
+    now = datetime.now(timezone.utc).isoformat()
+    if args.archive_root:
+        report = archive_monitor(args.archive_root, now)
+        print(json.dumps(report,ensure_ascii=False,indent=2))
+        if args.require_fresh and report["archiveState"] != "fresh":
+            raise SystemExit(1)
+        return
     with closing(sqlite3.connect(args.database.resolve().as_uri()+"?mode=ro",uri=True)) as conn:
-        print(json.dumps(daily_monitor(conn,datetime.now(timezone.utc).isoformat()),ensure_ascii=False,indent=2))
+        print(json.dumps(daily_monitor(conn,now),ensure_ascii=False,indent=2))
 
 if __name__=="__main__":
     main()
