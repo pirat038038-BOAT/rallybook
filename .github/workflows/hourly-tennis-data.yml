@@ -43,6 +43,7 @@ on:
       - "scripts/recover-volleyball-daily-v411.py"
       - "scripts/volleyball_daily_recovery_v411.py"
       - "data/volleyball-v411-reviewed-espn-fields.json"
+      - "data/volleyball-v411-reviewed-cbv-final.json"
       - "scripts/volleyballapi-connection-check.py"
       - "scripts/football-data-free-recovery.py"
       - "scripts/sportapi-ai-private-fixtures.py"

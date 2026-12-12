@@ -1,4 +1,5 @@
 import copy
+import json
 from datetime import datetime, timezone
 from pathlib import Path
 from runpy import run_path
@@ -37,6 +38,25 @@ def standings(team, timestamp='2026-12-10T08:00Z', scope='NCAA Division I'):
 
 
 class RecoveryTests(unittest.TestCase):
+    def test_reviewed_cbv_final_recovers_sets_and_preserves_incomplete_result(self):
+        evidence = json.loads((ROOT/'data/volleyball-v411-reviewed-cbv-final.json').read_text())['records'][0]
+        sample = {**evidence['binding'], 'id':evidence['id'], 'start':evidence['start'], 'date':evidence['date'],
+                  'status':'completed', 'score':['2','0'], 'periodScores':[[],[]], 'winner':1,
+                  'checkedAt':'2026-12-12T02:38:23Z', 'source':'https://stats.betapilive.com/volleyball/match/suzano'}
+        original = copy.deepcopy(sample)
+        fields = recovery.fill_cbv_final(sample,evidence,NOW)
+        self.assertEqual(set(fields),{'score','periodScores','season','round','venue','gender'})
+        self.assertEqual(sample['score'],[3,0])
+        self.assertEqual(sample['periodScores'],[[25,25,25],[16,17,17]])
+        self.assertEqual(sample['supersededResult']['score'],['2','0'])
+        self.assertEqual(sample['supersededResult']['checkedAt'],original['checkedAt'])
+        self.assertEqual(recovery.fill_cbv_final(sample,evidence,NOW),[])
+        for patch in ({'score':['3','1']},{'bId':'wrong'},{'start':'2026-12-12T00:15Z'},
+                      {'periodScores':[[24],[15]]},{'gender':'women'},{'periodScoreConflict':True}):
+            rejected = {**original,**patch}
+            self.assertEqual(recovery.fill_cbv_final(rejected,evidence,NOW),[])
+            self.assertNotIn('supersededResult', rejected)
+
     def test_native_identity_and_evidence(self):
         fixture = row()
         match = event()
