@@ -1,7 +1,7 @@
 """Synthetic data only; run with python scripts/test-volleyball-team-form-v67.py."""
 import sqlite3
 import unittest
-from volleyball_refresh_v2 import migrate
+from volleyball_historical_results_v6 import migrate
 from volleyball_source_integration_v2 import bind_reviewed_batch
 from volleyball_team_form_v4 import team_form
 
@@ -37,6 +37,28 @@ class TeamFormTest(unittest.TestCase):
         self.assertFalse(overall['full_window'])
         self.assertEqual(result['windows']['home']['all']['played'],1)
         self.assertEqual(result['windows']['away']['all']['losses'],1)
+
+    def test_advanced_form_and_set_evidence(self):
+        c=self.conn
+        for no,h,a in [(1,25,20),(2,20,25),(3,25,19),(4,25,22)]:
+            c.execute("INSERT INTO vb6_set_score_observations VALUES(1,1,?,'https://example.invalid/test',?,?,?)",
+                ('2026-01-01T12:00:00+00:00',no,h,a))
+        for no,h,a in [(1,25,20),(2,25,19),(3,20,25),(4,20,25),(5,15,12)]:
+            c.execute("INSERT INTO vb6_set_score_observations VALUES(1,2,?,'https://example.invalid/test',?,?,?)",
+                ('2026-01-06T00:00:00+00:00',no,h,a))
+        result=team_form(c,1,'2026-01-05T00:00:00+00:00',season_id=1,require_observation=True)['windows']['overall']['5']
+        self.assertEqual(result['score_distribution']['3:1'],1)
+        self.assertEqual(result['score_distribution']['2:3'],1)
+        self.assertEqual(result['current_streak'],{'result':'L','length':1})
+        self.assertEqual(result['longest_win_streak'],1)
+        self.assertEqual(result['deciding_set_matches'],1)
+        self.assertEqual(result['deciding_set_wins'],0)
+        sets=result['set_analysis']
+        self.assertEqual(sets['verified_matches'],1)
+        self.assertEqual(sets['coverage_percent'],50.0)
+        self.assertEqual(sets['sets']['1']['wins'],1)
+        self.assertEqual(sets['sets']['2']['losses'],1)
+        self.assertIsNone(sets['sets']['5']['win_rate_percent'])
 
     def test_permission_revoked(self):
         self.conn.execute("UPDATE vb2_sources SET import_permission='display_only' WHERE id=1")
