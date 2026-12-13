@@ -25,7 +25,7 @@ def choose(dist,now,attempts):
             continue
         for mid,(row,feed,year) in fixtures.items():
             old=entries.get(mid)
-            if old is not None and (not BOX['retained_for'](old,row,feed,year,now) or old.get('playerBoxscore')):continue
+            if old is not None and (not BOX['retained_for'](old,row,feed,year,now) or not BOX['PLAYERS']['missing_shooting'](old.get('playerBoxscore'))):continue
             attempt=BOX['BOX']['instant'](attempts.get(mid,{}).get('at'))
             if attempt and (now-attempt).total_seconds() < (7*86400 if old else 86400):continue
             # Prefer new matches; within each tier rotate by least recently attempted feed.
