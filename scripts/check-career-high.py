@@ -1488,3 +1488,32 @@ assert q152_selected[:3]==[q152_urls[4],q152_urls[3],q152_urls[2]]
 assert q152_urls[19] in q152_selected and q152_urls[5] not in q152_selected
 assert len(E['select_jobs'](q152_candidates,q152_verified,q152_attempts,{},q152_now,daily_gaps=q152_gaps,daily_slots=99))==8
 print('PASS twice-daily priority: three existing daily gap slots, periodic recheck, cooldown and eight-request cap')
+
+# Daily-only profiles must be exact fixture-bound lookup candidates, never inferred ranks.
+admit=E['daily_roster_candidates']
+u='https://www.tennisexplorer.com/player/new-alpha/'
+v='https://www.tennisexplorer.com/player/new-beta/'
+fixture_day='2026-12-13'
+sample={'date':fixture_day,'events':{'e':{'gender':'women'}},
+        'players':{'player/new-alpha':{'url':u,'name':'Alice Alpha','gender':'women'},
+                   'player/new-beta':{'url':v,'name':'Betty Beta','gender':'women'}},
+        'matches':[['te-123','12:00','e','player/new-alpha','player/new-beta','scheduled',None,'',[None,None],None,'singles','Thailand',fixture_day,[],[],'women',
+                    {'participantKeys':['player/new-alpha','player/new-beta'],'matchLocalDate':fixture_day}]]}
+with tempfile.TemporaryDirectory() as tmp:
+    folder=pathlib.Path(tmp)
+    path=folder/(fixture_day+'.json.gz')
+    path.write_bytes(gzip.compress(json.dumps(sample).encode()))
+    cohort={}
+    added,stats=admit({},folder,dt.date.fromisoformat(fixture_day),cohort)
+    assert set(added)=={u,v} and stats['addedProfiles']==2 and cohort[u]=='dailyOnly'
+    assert E['validated_record'](None,*added[u],u)=={}
+    original={u:({'name':'Directory Alpha'},'women')}
+    merged,_=admit(original,folder,dt.date.fromisoformat(fixture_day))
+    assert merged[u]==original[u]
+    sample['players']['player/new-alpha']['name']='A. Alpha'
+    path.write_bytes(gzip.compress(json.dumps(sample).encode()))
+    assert set(admit({},folder,dt.date.fromisoformat(fixture_day))[0])=={v}
+    sample['matches'][0][16]['participantKeys']=['player/new-beta','player/new-alpha']
+    path.write_bytes(gzip.compress(json.dumps(sample).encode()))
+    assert not admit({},folder,dt.date.fromisoformat(fixture_day))[0]
+print('PASS: exact daily-only profile admission, directory protection, no inferred rank and reversed participant rejection.')
