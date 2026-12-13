@@ -46,3 +46,13 @@ assert.throws(()=>R.selectRankDates(dateRows,'2026-03-31','2026-01-01'));
 assert(R.rankRangeOptions('week').some(([key])=>key==='custom'));
 assert(R.rankRangeOptions('month').some(([key])=>key==='custom'));
 console.log('PASS: custom period-end date ranges, inclusive boundaries, invalid dates and no future observations');
+
+const exportPlayers=[{name:'=unsafe',gender:'men',url:'https://example.test/p/'},{name:'B',gender:'women'}];
+const exportSheets=R.rankExportSheets(exportPlayers,[comboRow,[make(7,0),make(9,1)]],{year:'2026',period:'week',kind:'doubles'});
+assert.equal(exportSheets.length,2);assert.equal(exportSheets[0].rows.length,10);
+assert.equal(exportSheets[0].rows[2][9],10);assert.equal(exportSheets[0].rows[3][9],-2);assert.equal(exportSheets[0].rows[4][9],0);
+assert.equal(exportSheets[0].rows[5][9],null);assert.equal(exportSheets[0].rows[6][8],null);
+assert.equal(exportSheets[1].rows[1][8],80);assert.equal(exportSheets[1].rows[2][8],7);
+const exportCSV=R.rankCSV(exportSheets[0]);assert(exportCSV.startsWith('\uFEFF'));assert(exportCSV.includes('"-2"'));assert(exportCSV.includes('"\'=unsafe"'));
+assert.equal(R.rankExportSheets(exportPlayers.slice(0,1),[comboRow.slice(-3)],{period:'month'})[0].rows.length,4);
+console.log('PASS: ranking export scope, summary/detail reconciliation, numeric deltas, missing values and safe UTF-8 CSV');
