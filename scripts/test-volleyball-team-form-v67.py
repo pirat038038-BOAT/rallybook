@@ -1,0 +1,47 @@
+"""Synthetic data only; run with python scripts/test-volleyball-team-form-v67.py."""
+import sqlite3
+import unittest
+from volleyball_refresh_v2 import migrate
+from volleyball_source_integration_v2 import bind_reviewed_batch
+from volleyball_team_form_v4 import team_form
+
+class TeamFormTest(unittest.TestCase):
+    def setUp(self):
+        c=self.conn=sqlite3.connect(":memory:")
+        self.addCleanup(c.close)
+        migrate(c)
+        c.execute("INSERT INTO vb2_sources VALUES(1,'Test','https://example.invalid','owned','Synthetic only')")
+        c.execute("INSERT INTO vb2_competitions VALUES(1,'League','Italy','M','indoor','1')")
+        c.execute("INSERT INTO vb2_seasons VALUES(1,1,'Test')")
+        c.executemany("INSERT INTO vb2_teams VALUES(?,?,'Italy','M','indoor','club')",[(1,'A'),(2,'B')])
+        c.executemany("INSERT INTO vb2_matches VALUES(?,1,?,?,?,?,?,?)",[
+            (1,1,2,'2026-01-01T10:00:00+00:00','completed',3,1),
+            (2,2,1,'2026-01-02T10:00:00+00:00','completed',3,2),
+            (3,1,2,'2026-01-03T10:00:00+00:00','completed',3,0),
+            (4,1,2,'2026-01-04T10:00:00+00:00','completed',3,0)])
+        bind_reviewed_batch(c,1,[dict(entity_type='match',external_id=str(i),canonical_id=i,source_url='https://example.invalid/test',observed_at='2025-12-01T00:00:00+00:00') for i in range(1,5)],reviewer='test',review_note='synthetic',reviewed_at='2025-12-02T00:00:00+00:00')
+        c.executemany("INSERT INTO vb2_result_observations VALUES(1,?,?,'https://example.invalid/test',?,?)",[
+            (1,'2026-01-01T12:00:00+00:00',3,1),
+            (2,'2026-01-02T12:00:00+00:00',3,2),
+            (3,'2026-01-06T00:00:00+00:00',3,0),
+            (4,'2026-01-04T12:00:00+00:00',3,1)])
+        c.commit()
+
+    def test_strict_cutoff_and_scope(self):
+        result=team_form(self.conn,1,'2026-01-05T00:00:00+00:00',season_id=1,opponent_id=2,require_observation=True)
+        self.assertEqual(result['missing_result_evidence'],2)
+        overall=result['windows']['overall']['5']
+        self.assertEqual((overall['played'],overall['wins'],overall['losses'],overall['sets_difference']),(2,1,1,1))
+        self.assertEqual(overall['form'],['L','W'])
+        self.assertEqual(overall['average_sets_for'],2.5)
+        self.assertFalse(overall['full_window'])
+        self.assertEqual(result['windows']['home']['all']['played'],1)
+        self.assertEqual(result['windows']['away']['all']['losses'],1)
+
+    def test_permission_revoked(self):
+        self.conn.execute("UPDATE vb2_sources SET import_permission='display_only' WHERE id=1")
+        result=team_form(self.conn,1,'2026-01-05T00:00:00+00:00',require_observation=True)
+        self.assertEqual(result['eligible_matches'],0)
+        self.assertIsNone(result['windows']['overall']['5']['win_rate_percent'])
+
+if __name__=='__main__':unittest.main()
