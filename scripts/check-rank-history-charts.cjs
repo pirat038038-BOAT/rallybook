@@ -203,3 +203,17 @@ assert.equal((R.rankImageSVG({name:'A'},viewRow).match(/data-rh-rank-label="/g)|
 assert.equal(R.rankExportSheets([{name:'A'}],[viewRow])[0].rows.length,13);
 assert(R.combinedHtml([{name:'A'}],[viewRow]).includes('data-rh-view-panel'));
 console.log('PASS: V13 viewport zoom, pan, boundaries, first visible delta preserved, full scope summary and exports');
+
+const comparePlayers=[{name:'A & B',gender:'men'},{name:'C',gender:'men'},{name:'D',gender:'women'}];
+const compareRows=[[make(10,0),make(20,1),make(20,2,1),make(null,3),make(30,4)],[make(15,0),make(15,1),make(15,2,1),make(10,3),make(30,4)],[make(1,0)]];
+const pairStats=R.rankComparisonPairs(comparePlayers,compareRows);
+assert.equal(pairStats[0].comparable,3);assert.equal(pairStats[0].aheadA,1);assert.equal(pairStats[0].aheadB,1);assert.equal(pairStats[0].ties,1);
+assert.equal(pairStats[0].latest.gap,0);assert.equal(pairStats[1].sameList,false);assert.equal(pairStats[1].comparable,0);
+assert.equal(R.rankComparisonPairs(comparePlayers.slice(0,2),[[make(10,1,0)],[make(15,1)]])[0].comparable,0);
+const comparisonHtml=R.rankComparisonHtml(comparePlayers,compareRows);
+assert(comparisonHtml.includes('A &amp; B')&&comparisonHtml.includes('data-rh-compare-chart'));
+assert.equal((comparisonHtml.match(/data-rh-compare-toggle=/g)||[]).length,3);
+assert.equal((R.rankComparisonChart(comparePlayers,compareRows,true,[1]).match(/data-rh-compare-line=/g)||[]).length,1);
+assert.equal((comparisonHtml.match(/data-rh-compare-line="0" d="([^"]+)"/)[1].match(/M/g)||[]).length,2);
+assert.equal(R.rankComparisonHtml(comparePlayers.slice(0,1),compareRows.slice(0,1)),'');
+console.log('PASS: V14 shared axes, selected series, same-publication comparison, held-date deduplication, cross-list exclusion and gaps');
