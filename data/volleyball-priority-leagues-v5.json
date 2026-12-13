@@ -1,0 +1,359 @@
+{
+  "schema": 1,
+  "scope": "priority domestic indoor league discovery; labels are candidates, not provider bindings",
+  "targets": [
+    {
+      "key": "US-M",
+      "countryCode": "US",
+      "country": "USA",
+      "gender": "M",
+      "discipline": "indoor",
+      "candidateLeague": "NCAA men / professional league (review)",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "US-W",
+      "countryCode": "US",
+      "country": "USA",
+      "gender": "W",
+      "discipline": "indoor",
+      "candidateLeague": "Major League Volleyball / LOVB / NCAA",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "BR-M",
+      "countryCode": "BR",
+      "country": "Brazil",
+      "gender": "M",
+      "discipline": "indoor",
+      "candidateLeague": "Superliga",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "BR-W",
+      "countryCode": "BR",
+      "country": "Brazil",
+      "gender": "W",
+      "discipline": "indoor",
+      "candidateLeague": "Superliga Women",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "JP-M",
+      "countryCode": "JP",
+      "country": "Japan",
+      "gender": "M",
+      "discipline": "indoor",
+      "candidateLeague": "SV.League",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "JP-W",
+      "countryCode": "JP",
+      "country": "Japan",
+      "gender": "W",
+      "discipline": "indoor",
+      "candidateLeague": "SV.League Women",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "IT-M",
+      "countryCode": "IT",
+      "country": "Italy",
+      "gender": "M",
+      "discipline": "indoor",
+      "candidateLeague": "SuperLega",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "IT-W",
+      "countryCode": "IT",
+      "country": "Italy",
+      "gender": "W",
+      "discipline": "indoor",
+      "candidateLeague": "Serie A1 Women",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "TR-M",
+      "countryCode": "TR",
+      "country": "Turkey",
+      "gender": "M",
+      "discipline": "indoor",
+      "candidateLeague": "Efeler Ligi",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "TR-W",
+      "countryCode": "TR",
+      "country": "Turkey",
+      "gender": "W",
+      "discipline": "indoor",
+      "candidateLeague": "Sultanlar Ligi",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "TH-M",
+      "countryCode": "TH",
+      "country": "Thailand",
+      "gender": "M",
+      "discipline": "indoor",
+      "candidateLeague": "Thailand League",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "TH-W",
+      "countryCode": "TH",
+      "country": "Thailand",
+      "gender": "W",
+      "discipline": "indoor",
+      "candidateLeague": "Thailand League Women",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "CN-M",
+      "countryCode": "CN",
+      "country": "China",
+      "gender": "M",
+      "discipline": "indoor",
+      "candidateLeague": "Chinese Volleyball Super League",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "CN-W",
+      "countryCode": "CN",
+      "country": "China",
+      "gender": "W",
+      "discipline": "indoor",
+      "candidateLeague": "Chinese Volleyball Super League Women",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "KR-M",
+      "countryCode": "KR",
+      "country": "South Korea",
+      "gender": "M",
+      "discipline": "indoor",
+      "candidateLeague": "V-League",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "KR-W",
+      "countryCode": "KR",
+      "country": "South Korea",
+      "gender": "W",
+      "discipline": "indoor",
+      "candidateLeague": "V-League Women",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "PL-M",
+      "countryCode": "PL",
+      "country": "Poland",
+      "gender": "M",
+      "discipline": "indoor",
+      "candidateLeague": "PlusLiga",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "PL-W",
+      "countryCode": "PL",
+      "country": "Poland",
+      "gender": "W",
+      "discipline": "indoor",
+      "candidateLeague": "Tauron Liga",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "DE-M",
+      "countryCode": "DE",
+      "country": "Germany",
+      "gender": "M",
+      "discipline": "indoor",
+      "candidateLeague": "Bundesliga",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "DE-W",
+      "countryCode": "DE",
+      "country": "Germany",
+      "gender": "W",
+      "discipline": "indoor",
+      "candidateLeague": "Bundesliga Women",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "FR-M",
+      "countryCode": "FR",
+      "country": "France",
+      "gender": "M",
+      "discipline": "indoor",
+      "candidateLeague": "Ligue A / Marmara SpikeLigue",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "FR-W",
+      "countryCode": "FR",
+      "country": "France",
+      "gender": "W",
+      "discipline": "indoor",
+      "candidateLeague": "Ligue A Women",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "GR-M",
+      "countryCode": "GR",
+      "country": "Greece",
+      "gender": "M",
+      "discipline": "indoor",
+      "candidateLeague": "Volley League",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "GR-W",
+      "countryCode": "GR",
+      "country": "Greece",
+      "gender": "W",
+      "discipline": "indoor",
+      "candidateLeague": "Volley League Women",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "BE-M",
+      "countryCode": "BE",
+      "country": "Belgium",
+      "gender": "M",
+      "discipline": "indoor",
+      "candidateLeague": "Liga A",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "BE-W",
+      "countryCode": "BE",
+      "country": "Belgium",
+      "gender": "W",
+      "discipline": "indoor",
+      "candidateLeague": "Liga A Women",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "ES-M",
+      "countryCode": "ES",
+      "country": "Spain",
+      "gender": "M",
+      "discipline": "indoor",
+      "candidateLeague": "Superliga",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "ES-W",
+      "countryCode": "ES",
+      "country": "Spain",
+      "gender": "W",
+      "discipline": "indoor",
+      "candidateLeague": "Superliga Women",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VN-M",
+      "countryCode": "VN",
+      "country": "Vietnam",
+      "gender": "M",
+      "discipline": "indoor",
+      "candidateLeague": "National Championship",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VN-W",
+      "countryCode": "VN",
+      "country": "Vietnam",
+      "gender": "W",
+      "discipline": "indoor",
+      "candidateLeague": "National Championship Women",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "PH-M",
+      "countryCode": "PH",
+      "country": "Philippines",
+      "gender": "M",
+      "discipline": "indoor",
+      "candidateLeague": "Spikers' Turf",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "PH-W",
+      "countryCode": "PH",
+      "country": "Philippines",
+      "gender": "W",
+      "discipline": "indoor",
+      "candidateLeague": "Premier Volleyball League",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "ID-M",
+      "countryCode": "ID",
+      "country": "Indonesia",
+      "gender": "M",
+      "discipline": "indoor",
+      "candidateLeague": "Proliga",
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "ID-W",
+      "countryCode": "ID",
+      "country": "Indonesia",
+      "gender": "W",
+      "discipline": "indoor",
+      "candidateLeague": "Proliga Women",
+      "providerBindings": [],
+      "status": "review_required"
+    }
+  ],
+  "windows": [
+    5,
+    10,
+    15,
+    20
+  ],
+  "views": [
+    "overall",
+    "home",
+    "away"
+  ],
+  "timezone": "Asia/Bangkok",
+  "targetCoverage": 90
+}
