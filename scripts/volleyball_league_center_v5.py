@@ -3,6 +3,7 @@ from datetime import datetime, timezone, timedelta
 from volleyball_team_form_v4 import team_form
 from volleyball_season_center_v2 import season_center
 from volleyball_season_round_v6 import latest_round
+from volleyball_official_standings_v6 import standings
 
 WINDOWS=(5,10,15,20,25)
 TH=timezone(timedelta(hours=7))
@@ -14,7 +15,7 @@ def stamp(v):
     except (TypeError,ValueError,AttributeError,OverflowError):
         return None
 
-def league_center(conn, season_id, now, *, window=5, side="overall", page=1, page_size=100):
+def league_center(conn, season_id, now, *, window=5, side="overall", page=1, page_size=100, standing_source_id=None, phase=None, pool=None):
     clock=stamp(now)
     if not clock or type(season_id) is not int or season_id<1 or window not in WINDOWS or side not in ("overall","home","away"):
         raise ValueError("Invalid league query")
@@ -50,10 +51,15 @@ def league_center(conn, season_id, now, *, window=5, side="overall", page=1, pag
         if data:
             summary=data["windows"][side][str(window)]
             form.append({"team_id":t["team_id"],"team":t["name"],**summary})
-    return {"version":"5.0","season":season["season"],"as_of":clock.isoformat(),
+    official=None
+    if standing_source_id is not None:
+        if phase is None or pool is None:
+            raise ValueError("Explicit standings phase and pool required")
+        official=standings(conn,season_id,standing_source_id,scope=side,phase=phase,pool=pool,cutoff=now)
+    return {"version":"6.6","season":season["season"],"as_of":clock.isoformat(),
             "fixtures":paged(fixtures),"results":paged(results),"review":paged(review),
             "form":{"window":window,"side":side,"rows":form,"official_rank":None},
-            "official_standings":None,"note":"Form uses stored regulation results, not official league rank. Historical result observation timestamps are not enforced by VB2 match schema."}
+            "official_standings":official,"note":"Form uses stored regulation results, not official league rank. Historical result observation timestamps are not enforced by VB2 match schema."}
 
 def h2h(conn, team_a_id, team_b_id, now, *, season_id=None, competition_id=None):
     if type(team_a_id) is not int or type(team_b_id) is not int or min(team_a_id,team_b_id)<1 or team_a_id==team_b_id:
