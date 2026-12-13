@@ -1,0 +1,62 @@
+"""One bounded public ESPN summary attempt per existing hourly refresh.
+Use shared cache/backoff, exact existing fixture scope and durable retry state.
+"""
+import datetime as dt
+import json
+import pathlib
+import runpy
+from zoneinfo import ZoneInfo
+
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+TZ=ZoneInfo('Asia/Bangkok')
+BOX=runpy.run_path(str(ROOT/'scripts/refresh-basketball-boxscores.py'))
+
+def choose(dist,now,attempts):
+    jobs=[]
+    today=now.astimezone(TZ).date()
+    for offset in range(8):
+        day=(today-dt.timedelta(days=offset)).isoformat()
+        try:
+            board=BOX['read'](dist/'sports-daily'/'basketball'/(day+'.json.gz'))
+            fixtures=BOX['canonical_rows'](board,day,now)
+            file=dist/'sports-detail'/'basketball'/'boxscores'/(day+'.json.gz')
+            entries=BOX['read'](file)['matches'] if file.exists() else {}
+        except (OSError,ValueError,KeyError,TypeError):
+            continue
+        for mid,(row,feed,year) in fixtures.items():
+            old=entries.get(mid)
+            if old is not None and (not BOX['retained_for'](old,row,feed,year,now) or old.get('playerBoxscore')):continue
+            attempt=BOX['BOX']['instant'](attempts.get(mid,{}).get('at'))
+            if attempt and (now-attempt).total_seconds() < (7*86400 if old else 86400):continue
+            # Prefer new matches; within each tier rotate by least recently attempted feed.
+            feed_last=max((str(x.get('at','')) for x in attempts.values() if x.get('feed')==feed),default='')
+            jobs.append((old is not None,feed_last,-BOX['BOX']['instant'](row['start']).timestamp(),mid,day,feed))
+    return min(jobs)[3:] if jobs else None
+
+def main():
+    now=dt.datetime.now(dt.timezone.utc)
+    statefile=ROOT/'data'/'basketball-center-summary-attempts.json'
+    try: attempts=json.loads(statefile.read_text())
+    except FileNotFoundError:attempts={}
+    if not isinstance(attempts,dict) or any(not isinstance(v,dict) for v in attempts.values()):raise ValueError('Invalid summary attempt state')
+    attempts={k:v for k,v in attempts.items() if (stamp:=BOX['BOX']['instant'](v.get('at'))) and 0<=(now-stamp).total_seconds()<=14*86400}
+    job=choose(ROOT/'dist',now,attempts)
+    if not job:
+        print('BASKETBALL_CENTER_SUMMARY '+json.dumps({'status':'no_eligible_job','requests':0}))
+        return
+    mid,day,feed=job
+    shared=runpy.run_path(str(ROOT/'scripts/refresh-sports-context.py'))
+    def fetch(url,clock):
+        body,stamp=shared['fetch'](url,86400)
+        doc=json.loads(body)
+        if not isinstance(doc,dict):raise ValueError('Invalid summary')
+        return {**doc,'source':url,'checkedAt':stamp}
+    with BOX['EXCLUSIVE']('basketball-boxscores-'+day) as locked:
+        if not locked:return
+        attempts[mid]={'at':now.isoformat(),'feed':feed}
+        statefile.parent.mkdir(parents=True,exist_ok=True)
+        tmp=statefile.with_suffix('.tmp')
+        tmp.write_text(json.dumps(attempts,separators=(',',':')),encoding='utf-8');tmp.replace(statefile)
+        report=BOX['collect'](ROOT/'dist',day,[],[mid],apply=True,fetch=fetch,refresh_missing_players=True)
+        print('BASKETBALL_CENTER_SUMMARY '+json.dumps(report))
+if __name__=='__main__':main()
