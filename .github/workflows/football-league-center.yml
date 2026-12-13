@@ -8,6 +8,7 @@ on:
       - 'scripts/check-football-league-standings.cjs'
       - 'scripts/check-football-league-form.cjs'
       - 'scripts/check-football-league-h2h.cjs'
+      - 'scripts/check-football-league-players.cjs'
       - 'scripts/*football-priority-a-source-audit.cjs'
       - 'scripts/*football-priority-a-fixture-stage.py'
       - '.github/workflows/football-league-center.yml'
@@ -33,3 +34,4 @@ jobs:
       - run: node scripts/check-football-league-standings.cjs
       - run: node scripts/check-football-league-form.cjs
       - run: node scripts/check-football-league-h2h.cjs
+      - run: node scripts/check-football-league-players.cjs
