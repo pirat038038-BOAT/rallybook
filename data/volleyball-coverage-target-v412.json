@@ -1,0 +1,874 @@
+{
+  "version": "4.12",
+  "generatedAt": "2026-12-13T05:36:20.831663+00:00",
+  "sourceGeneratedAt": "2026-12-13T05:36:20.324808+00:00",
+  "targetPct": 90,
+  "days": {
+    "2026-12-13": {
+      "state": "below_target",
+      "matches": 175,
+      "columns": {
+        "a": {
+          "applicable": 175,
+          "available": 175,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "b": {
+          "applicable": 175,
+          "available": 175,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "competition": {
+          "applicable": 175,
+          "available": 175,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "country": {
+          "applicable": 175,
+          "available": 175,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "date": {
+          "applicable": 175,
+          "available": 175,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "discipline": {
+          "applicable": 175,
+          "available": 175,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "drawsA": {
+          "applicable": 0,
+          "available": 0,
+          "coveragePct": null,
+          "additionalNeeded": 0,
+          "state": "not_applicable",
+          "sourceRoutes": []
+        },
+        "drawsB": {
+          "applicable": 0,
+          "available": 0,
+          "coveragePct": null,
+          "additionalNeeded": 0,
+          "state": "not_applicable",
+          "sourceRoutes": []
+        },
+        "freshPrice": {
+          "applicable": 146,
+          "available": 8,
+          "coveragePct": 5.48,
+          "additionalNeeded": 124,
+          "state": "below_target",
+          "sourceRoutes": [
+            "Scores24",
+            "MoviOdds",
+            "API-Sports"
+          ]
+        },
+        "gender": {
+          "applicable": 175,
+          "available": 98,
+          "coveragePct": 56.0,
+          "additionalNeeded": 60,
+          "state": "below_target",
+          "sourceRoutes": [
+            "Scores24",
+            "ESPN",
+            "VolleyballAPI"
+          ]
+        },
+        "lossesA": {
+          "applicable": 175,
+          "available": 67,
+          "coveragePct": 38.29,
+          "additionalNeeded": 91,
+          "state": "below_target",
+          "sourceRoutes": [
+            "league table",
+            "verified match archive"
+          ]
+        },
+        "lossesB": {
+          "applicable": 175,
+          "available": 70,
+          "coveragePct": 40.0,
+          "additionalNeeded": 88,
+          "state": "below_target",
+          "sourceRoutes": [
+            "league table",
+            "verified match archive"
+          ]
+        },
+        "periodScores": {
+          "applicable": 12,
+          "available": 12,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "pointsA": {
+          "applicable": 175,
+          "available": 31,
+          "coveragePct": 17.71,
+          "additionalNeeded": 127,
+          "state": "below_target",
+          "sourceRoutes": [
+            "Scores24",
+            "ESPN",
+            "AiScore",
+            "VolleyballAPI"
+          ]
+        },
+        "pointsB": {
+          "applicable": 175,
+          "available": 31,
+          "coveragePct": 17.71,
+          "additionalNeeded": 127,
+          "state": "below_target",
+          "sourceRoutes": [
+            "Scores24",
+            "ESPN",
+            "AiScore",
+            "VolleyballAPI"
+          ]
+        },
+        "prediction": {
+          "applicable": 0,
+          "available": 0,
+          "coveragePct": null,
+          "additionalNeeded": 0,
+          "state": "not_applicable",
+          "sourceRoutes": []
+        },
+        "previousRankA": {
+          "applicable": 175,
+          "available": 21,
+          "coveragePct": 12.0,
+          "additionalNeeded": 137,
+          "state": "below_target",
+          "sourceRoutes": [
+            "ESPN",
+            "previous league table archive"
+          ]
+        },
+        "previousRankB": {
+          "applicable": 175,
+          "available": 21,
+          "coveragePct": 12.0,
+          "additionalNeeded": 137,
+          "state": "below_target",
+          "sourceRoutes": [
+            "ESPN",
+            "previous league table archive"
+          ]
+        },
+        "priceA": {
+          "applicable": 175,
+          "available": 34,
+          "coveragePct": 19.43,
+          "additionalNeeded": 124,
+          "state": "below_target",
+          "sourceRoutes": [
+            "Scores24",
+            "MoviOdds",
+            "API-Sports"
+          ]
+        },
+        "priceB": {
+          "applicable": 175,
+          "available": 34,
+          "coveragePct": 19.43,
+          "additionalNeeded": 124,
+          "state": "below_target",
+          "sourceRoutes": [
+            "Scores24",
+            "MoviOdds",
+            "API-Sports"
+          ]
+        },
+        "rankA": {
+          "applicable": 175,
+          "available": 31,
+          "coveragePct": 17.71,
+          "additionalNeeded": 127,
+          "state": "below_target",
+          "sourceRoutes": [
+            "Scores24",
+            "ESPN",
+            "AiScore",
+            "VolleyballAPI"
+          ]
+        },
+        "rankB": {
+          "applicable": 175,
+          "available": 31,
+          "coveragePct": 17.71,
+          "additionalNeeded": 127,
+          "state": "below_target",
+          "sourceRoutes": [
+            "Scores24",
+            "ESPN",
+            "AiScore",
+            "VolleyballAPI"
+          ]
+        },
+        "round": {
+          "applicable": 175,
+          "available": 2,
+          "coveragePct": 1.14,
+          "additionalNeeded": 156,
+          "state": "below_target",
+          "sourceRoutes": [
+            "Scores24",
+            "VolleyballAPI"
+          ]
+        },
+        "score": {
+          "applicable": 12,
+          "available": 12,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "source": {
+          "applicable": 175,
+          "available": 175,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "status": {
+          "applicable": 175,
+          "available": 175,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "time": {
+          "applicable": 158,
+          "available": 158,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "winsA": {
+          "applicable": 175,
+          "available": 67,
+          "coveragePct": 38.29,
+          "additionalNeeded": 91,
+          "state": "below_target",
+          "sourceRoutes": [
+            "league table",
+            "verified match archive"
+          ]
+        },
+        "winsB": {
+          "applicable": 175,
+          "available": 70,
+          "coveragePct": 40.0,
+          "additionalNeeded": 88,
+          "state": "below_target",
+          "sourceRoutes": [
+            "league table",
+            "verified match archive"
+          ]
+        }
+      },
+      "priority": [
+        "round",
+        "previousRankA",
+        "previousRankB",
+        "pointsA",
+        "pointsB",
+        "rankA",
+        "rankB",
+        "freshPrice",
+        "priceA",
+        "priceB",
+        "lossesA",
+        "winsA",
+        "lossesB",
+        "winsB",
+        "gender"
+      ]
+    },
+    "2026-12-14": {
+      "state": "below_target",
+      "matches": 12,
+      "columns": {
+        "a": {
+          "applicable": 12,
+          "available": 12,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "b": {
+          "applicable": 12,
+          "available": 12,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "competition": {
+          "applicable": 12,
+          "available": 12,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "country": {
+          "applicable": 12,
+          "available": 12,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "date": {
+          "applicable": 12,
+          "available": 12,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "discipline": {
+          "applicable": 12,
+          "available": 12,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "drawsA": {
+          "applicable": 0,
+          "available": 0,
+          "coveragePct": null,
+          "additionalNeeded": 0,
+          "state": "not_applicable",
+          "sourceRoutes": []
+        },
+        "drawsB": {
+          "applicable": 0,
+          "available": 0,
+          "coveragePct": null,
+          "additionalNeeded": 0,
+          "state": "not_applicable",
+          "sourceRoutes": []
+        },
+        "freshPrice": {
+          "applicable": 12,
+          "available": 5,
+          "coveragePct": 41.67,
+          "additionalNeeded": 6,
+          "state": "below_target",
+          "sourceRoutes": [
+            "Scores24",
+            "MoviOdds",
+            "API-Sports"
+          ]
+        },
+        "gender": {
+          "applicable": 12,
+          "available": 11,
+          "coveragePct": 91.67,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": [
+            "Scores24",
+            "ESPN",
+            "VolleyballAPI"
+          ]
+        },
+        "lossesA": {
+          "applicable": 12,
+          "available": 12,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "lossesB": {
+          "applicable": 12,
+          "available": 12,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "periodScores": {
+          "applicable": 0,
+          "available": 0,
+          "coveragePct": null,
+          "additionalNeeded": 0,
+          "state": "not_applicable",
+          "sourceRoutes": []
+        },
+        "pointsA": {
+          "applicable": 12,
+          "available": 11,
+          "coveragePct": 91.67,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": [
+            "Scores24",
+            "ESPN",
+            "AiScore",
+            "VolleyballAPI"
+          ]
+        },
+        "pointsB": {
+          "applicable": 12,
+          "available": 11,
+          "coveragePct": 91.67,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": [
+            "Scores24",
+            "ESPN",
+            "AiScore",
+            "VolleyballAPI"
+          ]
+        },
+        "prediction": {
+          "applicable": 0,
+          "available": 0,
+          "coveragePct": null,
+          "additionalNeeded": 0,
+          "state": "not_applicable",
+          "sourceRoutes": []
+        },
+        "previousRankA": {
+          "applicable": 12,
+          "available": 6,
+          "coveragePct": 50.0,
+          "additionalNeeded": 5,
+          "state": "below_target",
+          "sourceRoutes": [
+            "ESPN",
+            "previous league table archive"
+          ]
+        },
+        "previousRankB": {
+          "applicable": 12,
+          "available": 7,
+          "coveragePct": 58.33,
+          "additionalNeeded": 4,
+          "state": "below_target",
+          "sourceRoutes": [
+            "ESPN",
+            "previous league table archive"
+          ]
+        },
+        "priceA": {
+          "applicable": 12,
+          "available": 8,
+          "coveragePct": 66.67,
+          "additionalNeeded": 3,
+          "state": "below_target",
+          "sourceRoutes": [
+            "Scores24",
+            "MoviOdds",
+            "API-Sports"
+          ]
+        },
+        "priceB": {
+          "applicable": 12,
+          "available": 8,
+          "coveragePct": 66.67,
+          "additionalNeeded": 3,
+          "state": "below_target",
+          "sourceRoutes": [
+            "Scores24",
+            "MoviOdds",
+            "API-Sports"
+          ]
+        },
+        "rankA": {
+          "applicable": 12,
+          "available": 12,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "rankB": {
+          "applicable": 12,
+          "available": 12,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "round": {
+          "applicable": 12,
+          "available": 2,
+          "coveragePct": 16.67,
+          "additionalNeeded": 9,
+          "state": "below_target",
+          "sourceRoutes": [
+            "Scores24",
+            "VolleyballAPI"
+          ]
+        },
+        "score": {
+          "applicable": 0,
+          "available": 0,
+          "coveragePct": null,
+          "additionalNeeded": 0,
+          "state": "not_applicable",
+          "sourceRoutes": []
+        },
+        "source": {
+          "applicable": 12,
+          "available": 12,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "status": {
+          "applicable": 12,
+          "available": 12,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "time": {
+          "applicable": 12,
+          "available": 12,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "winsA": {
+          "applicable": 12,
+          "available": 12,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "winsB": {
+          "applicable": 12,
+          "available": 12,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        }
+      },
+      "priority": [
+        "round",
+        "freshPrice",
+        "previousRankA",
+        "previousRankB",
+        "priceA",
+        "priceB"
+      ]
+    },
+    "2026-12-15": {
+      "state": "below_target",
+      "matches": 8,
+      "columns": {
+        "a": {
+          "applicable": 8,
+          "available": 8,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "b": {
+          "applicable": 8,
+          "available": 8,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "competition": {
+          "applicable": 8,
+          "available": 8,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "country": {
+          "applicable": 8,
+          "available": 8,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "date": {
+          "applicable": 8,
+          "available": 8,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "discipline": {
+          "applicable": 8,
+          "available": 8,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "drawsA": {
+          "applicable": 0,
+          "available": 0,
+          "coveragePct": null,
+          "additionalNeeded": 0,
+          "state": "not_applicable",
+          "sourceRoutes": []
+        },
+        "drawsB": {
+          "applicable": 0,
+          "available": 0,
+          "coveragePct": null,
+          "additionalNeeded": 0,
+          "state": "not_applicable",
+          "sourceRoutes": []
+        },
+        "freshPrice": {
+          "applicable": 8,
+          "available": 2,
+          "coveragePct": 25.0,
+          "additionalNeeded": 6,
+          "state": "below_target",
+          "sourceRoutes": [
+            "Scores24",
+            "MoviOdds",
+            "API-Sports"
+          ]
+        },
+        "gender": {
+          "applicable": 8,
+          "available": 6,
+          "coveragePct": 75.0,
+          "additionalNeeded": 2,
+          "state": "below_target",
+          "sourceRoutes": [
+            "Scores24",
+            "ESPN",
+            "VolleyballAPI"
+          ]
+        },
+        "lossesA": {
+          "applicable": 8,
+          "available": 8,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "lossesB": {
+          "applicable": 8,
+          "available": 8,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "periodScores": {
+          "applicable": 0,
+          "available": 0,
+          "coveragePct": null,
+          "additionalNeeded": 0,
+          "state": "not_applicable",
+          "sourceRoutes": []
+        },
+        "pointsA": {
+          "applicable": 8,
+          "available": 8,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "pointsB": {
+          "applicable": 8,
+          "available": 8,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "prediction": {
+          "applicable": 0,
+          "available": 0,
+          "coveragePct": null,
+          "additionalNeeded": 0,
+          "state": "not_applicable",
+          "sourceRoutes": []
+        },
+        "previousRankA": {
+          "applicable": 8,
+          "available": 6,
+          "coveragePct": 75.0,
+          "additionalNeeded": 2,
+          "state": "below_target",
+          "sourceRoutes": [
+            "ESPN",
+            "previous league table archive"
+          ]
+        },
+        "previousRankB": {
+          "applicable": 8,
+          "available": 4,
+          "coveragePct": 50.0,
+          "additionalNeeded": 4,
+          "state": "below_target",
+          "sourceRoutes": [
+            "ESPN",
+            "previous league table archive"
+          ]
+        },
+        "priceA": {
+          "applicable": 8,
+          "available": 2,
+          "coveragePct": 25.0,
+          "additionalNeeded": 6,
+          "state": "below_target",
+          "sourceRoutes": [
+            "Scores24",
+            "MoviOdds",
+            "API-Sports"
+          ]
+        },
+        "priceB": {
+          "applicable": 8,
+          "available": 2,
+          "coveragePct": 25.0,
+          "additionalNeeded": 6,
+          "state": "below_target",
+          "sourceRoutes": [
+            "Scores24",
+            "MoviOdds",
+            "API-Sports"
+          ]
+        },
+        "rankA": {
+          "applicable": 8,
+          "available": 8,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "rankB": {
+          "applicable": 8,
+          "available": 8,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "round": {
+          "applicable": 8,
+          "available": 0,
+          "coveragePct": 0.0,
+          "additionalNeeded": 8,
+          "state": "below_target",
+          "sourceRoutes": [
+            "Scores24",
+            "VolleyballAPI"
+          ]
+        },
+        "score": {
+          "applicable": 0,
+          "available": 0,
+          "coveragePct": null,
+          "additionalNeeded": 0,
+          "state": "not_applicable",
+          "sourceRoutes": []
+        },
+        "source": {
+          "applicable": 8,
+          "available": 8,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "status": {
+          "applicable": 8,
+          "available": 8,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "time": {
+          "applicable": 8,
+          "available": 8,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "winsA": {
+          "applicable": 8,
+          "available": 8,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "winsB": {
+          "applicable": 8,
+          "available": 8,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        }
+      },
+      "priority": [
+        "round",
+        "freshPrice",
+        "priceA",
+        "priceB",
+        "previousRankB",
+        "gender",
+        "previousRankA"
+      ]
+    }
+  },
+  "basis": "Per-column applicable counts from existing audit; not worldwide coverage."
+}
