@@ -1,0 +1,21 @@
+name: Football League Center validation
+on:
+  pull_request:
+    paths:
+      - 'dist/football-league-center.*'
+      - 'dist/football-league-master.json'
+      - 'scripts/check-football-league-center.cjs'
+      - '.github/workflows/football-league-center.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check dist/football-league-center.js
+      - run: node scripts/check-football-league-center.cjs
