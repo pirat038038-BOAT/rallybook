@@ -14,8 +14,27 @@ def count(v):
 def obj(v):return v if isinstance(v,dict) else {}
 def endpoint_pause(dist,stamp):
     return T['metadata_pause'](dist,'standings',stamp)
+def priority_scopes(dist):
+    """Prefer reviewed Priority A scopes only when a native game matches
+    exact provider country, competition name and type. No guessed aliases."""
+    import json
+    try:
+        master=json.loads((dist/'basketball-api'/'league-master-priority-a.json').read_text())
+    except (OSError,ValueError,TypeError):
+        return {}
+    if not isinstance(master,dict) or master.get('sport')!='basketball' or not isinstance(master.get('leagues'),list):return {}
+    scopes=defaultdict(list)
+    for l in master['leagues']:
+        if not isinstance(l,dict) or l.get('priority')!='A':continue
+        b=l.get('binding')
+        if not isinstance(b,dict) or b.get('provider')!='API-Basketball':continue
+        lid=b.get('leagueId');country=b.get('sourceCountry');names=b.get('sourceNames');kind=b.get('competitionType','League')
+        if not isinstance(lid,str) or not lid.isdigit() or not isinstance(country,str) or not isinstance(names,list) or not names or not all(isinstance(n,str) and n for n in names) or kind not in ('League','cup'):continue
+        scopes[lid].append((country,tuple(names),kind))
+    return {k:v[0] for k,v in scopes.items() if len(v)==1}
+
 def choose(dist,games,stamp):
-    counts=Counter();fixtures=defaultdict(dict)
+    counts=Counter();fixtures=defaultdict(dict);priority=priority_scopes(dist);reviewed=set()
     # Native game IDs are global to the response, not league-local.
     # A malformed or cross-scope duplicate cannot inflate demand.
     game_ids=Counter(g['id'] for g in games if isinstance(g,dict) and type(g.get('id')) is int and g['id']>0)
@@ -25,8 +44,10 @@ def choose(dist,games,stamp):
         if lid<=0:continue
         scope=(str(lid),s)
         gid=g.get('id')
-        if type(gid) is int and gid>0 and game_ids[gid]!=1:continue
+        if type(gid) is not int or gid<=0 or game_ids[gid]!=1:continue
         counts[scope]+=1
+        expected=priority.get(str(lid))
+        if expected and obj(g.get('country')).get('name')==expected[0] and l.get('name') in expected[1] and l.get('type')==expected[2]:reviewed.add(scope)
         teams=obj(g.get('teams'))
         sides=[obj(teams.get(k)) for k in ('home','away')]
         ids=[t.get('id') for t in sides];names=[L['text'](t.get('name')) for t in sides]
@@ -58,7 +79,7 @@ def choose(dist,games,stamp):
                 gaps+=int(not side or side.get('rank') is None)
                 # A verified record supplies three displayed cells (W/L/Win%).
                 gaps+=3*int(not side or side.get('winPct') is None)
-        choices.append((t is not None,coverage is not True,-gaps,t.timestamp() if t else 0,-n,lid,s))
+        choices.append((coverage is not True,(lid,s) not in reviewed,t is not None,-gaps,t.timestamp() if t else 0,-n,lid,s))
     if not choices:return None
     *_,lid,s=min(choices)
     return {'league':lid,'season':s}
