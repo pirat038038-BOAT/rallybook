@@ -5,6 +5,8 @@ import argparse
 import csv
 import datetime as dt
 import json
+import os
+import tempfile
 import pathlib
 import runpy
 import sys
@@ -62,13 +64,52 @@ def main():
     p.add_argument("--tour",choices=["all","men","women","unconfirmed"],default="all")
     p.add_argument("--discipline",choices=["all","singles","doubles"],default="all")
     p.add_argument("--format",choices=["json","csv"],default="json")
+    p.add_argument("--publish",action="store_true",help="Atomically publish the complete JSON report to dist")
     args=p.parse_args()
+    if args.publish and (args.tour!="all" or args.discipline!="all" or args.format!="json"):
+        p.error("--publish requires unfiltered JSON")
     engine=runpy.run_path(str(ROOT/"scripts/refresh-explorer-career-high.py"))
     data=json.loads(args.input.read_text())
     rows=build(data,engine,dt.datetime.now(dt.timezone.utc).date())
     rows=[r for r in rows if (args.tour=="all" or r["tour"]==args.tour) and (args.discipline=="all" or r["discipline"]==args.discipline)]
     if args.format=="json":
-        print(json.dumps({"reportCheckedAt":data.get("combinedCoverage",{}).get("checkedAt"),"scope":"Roster discipline gaps; absence of verified career high is not proof of a missing or existing ranking","gapRows":len(rows),"distinctProfiles":len({r["profileUrl"] for r in rows}),"rows":rows},ensure_ascii=False))
+        report={"reportCheckedAt":data.get("combinedCoverage",{}).get("checkedAt"),"generatedAt":dt.datetime.now(dt.timezone.utc).isoformat(),"scope":"Roster discipline gaps; absence of verified career high is not proof of a missing or existing ranking","gapRows":len(rows),"distinctProfiles":len({r["profileUrl"] for r in rows}),"rows":rows}
+        if args.publish:
+            # Reconcile the reconstructed roster against the collector's saved totals.
+            expected=data["combinedCoverage"]["byTour"]
+            actual={}
+            for r in rows:
+                k=(r["tour"],r["discipline"],r["reason"])
+                actual[k]=actual.get(k,0)+1
+            wanted={}
+            for tour,counts in expected.items():
+                for kind in ("singles","doubles"):
+                    for reason,suffix in (("archive_only","ArchiveRankOnly"),("missing_verified_rank","MissingRank")):
+                        count=counts[kind+suffix]
+                        if type(count) is not int or count<0:
+                            raise ValueError("Invalid published count")
+                        if count:
+                            wanted[(tour,kind,reason)]=count
+            if actual!=wanted:
+                raise ValueError("Gap inventory differs from published coverage; retain previous report")
+            target=D/"tennis11-career-high-gaps.json"
+            with tempfile.NamedTemporaryFile(mode="w",encoding="utf-8",dir=D,delete=False) as temp:
+                name=temp.name
+                try:
+                    json.dump(report,temp,ensure_ascii=False,separators=(",",":"))
+                    temp.flush()
+                    os.fsync(temp.fileno())
+                except BaseException:
+                    temp.close()
+                    pathlib.Path(name).unlink(missing_ok=True)
+                    raise
+            try:
+                os.replace(name,target)
+            finally:
+                pathlib.Path(name).unlink(missing_ok=True)
+            print("Published gap report:",len(rows),"rows")
+        else:
+            print(json.dumps(report,ensure_ascii=False))
     else:
         fields=["name","tour","discipline","profileUrl","cohort","reason"]
         writer=csv.DictWriter(sys.stdout,fieldnames=fields)
