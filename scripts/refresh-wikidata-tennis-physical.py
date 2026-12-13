@@ -125,7 +125,7 @@ def exception_batch_report(jobs,exceptions,before,after,accepted=None):
         return {'eligibleProfiles':len(group),'selectedProfiles':len(selected),
                 'acceptedMeasurementProfiles':sum(bool(set(accepted.get(u,{}))&set(fields)) for u in selected) if after is not None else None,
                 'newlyAvailableFields':gained}
-    return {**report(set(exceptions)), 'byDiscipline':{k:report({u for u,e in exceptions.items() if k in e.get('types',[])}) for k in ('men-singles','women-singles','men-doubles','women-doubles','mixed')},'reservedSlotsPerTour':5,'batchCap':30,'scope':'overlapping disciplines; validated new fields, not request success'}
+    return {**report(set(exceptions)), 'byDiscipline':{k:report({u for u,e in exceptions.items() if k in e.get('types',[])}) for k in ('men-singles','women-singles','men-doubles','women-doubles','mixed')},'reservedSlotsPerTour':5,'batchCap':30,'scope':'overlapping disciplines; eligibleProfiles counts ranking gaps before provider identity/retry gates; selected profiles pass those gates; validated new fields, not request success'}
 
 def select_jobs(candidates,state,now,today,prior=None,identities=None,records=None,validated_prior=False,ranking_exceptions=None):
     """Prefer unattempted and incomplete biographies; keep fixed per-tour budgets."""
