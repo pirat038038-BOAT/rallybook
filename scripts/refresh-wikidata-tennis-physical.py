@@ -104,7 +104,30 @@ def smoke():
     print('TENNIS_WIKIDATA_LIVE_SMOKE '+json.dumps(report,sort_keys=True),flush=True)
     return report
 
-def select_jobs(candidates,state,now,today,prior=None,identities=None,records=None,validated_prior=False):
+def prioritize_tour(jobs, priority, gaps, attempts, exceptions, limit=15, reserved=5):
+    """Reserve slots only for eligible first attempts, never bypass identity or retry gates."""
+    ordered=sorted(jobs,key=priority)
+    if not exceptions:return ordered[:limit]
+    physical={'heightCm','weightKg'}
+    eligible=[j for j in ordered if j[0] not in attempts and j[0] in exceptions and physical.intersection(gaps.get(j[0],[]))]
+    chosen=sorted(eligible,key=lambda j:(not exceptions[j[0]].get('dropout'),priority(j)))[:min(reserved,limit)]
+    used={j[0] for j in chosen}
+    return chosen+[j for j in ordered if j[0] not in used][:max(0,limit-len(chosen))]
+
+def exception_batch_report(jobs,exceptions,before,after,accepted=None):
+    """Count only newly available validated measurement fields, not mere HTTP success."""
+    fields=('heightCm','weightKg')
+    accepted=accepted or {}
+    urls={u for u,_,_ in jobs if u in exceptions}
+    def report(group):
+        selected=urls & group
+        gained={k:sum(k in before.get(u,[]) and k not in after.get(u,[]) for u in selected if u in after) for k in fields} if after is not None else None
+        return {'eligibleProfiles':len(group),'selectedProfiles':len(selected),
+                'acceptedMeasurementProfiles':sum(bool(set(accepted.get(u,{}))&set(fields)) for u in selected) if after is not None else None,
+                'newlyAvailableFields':gained}
+    return {**report(set(exceptions)), 'byDiscipline':{k:report({u for u,e in exceptions.items() if k in e.get('types',[])}) for k in ('men-singles','women-singles','men-doubles','women-doubles','mixed')},'reservedSlotsPerTour':5,'batchCap':30,'scope':'overlapping disciplines; eligibleProfiles counts ranking gaps before provider identity/retry gates; selected profiles pass those gates; validated new fields, not request success'}
+
+def select_jobs(candidates,state,now,today,prior=None,identities=None,records=None,validated_prior=False,ranking_exceptions=None):
     """Prefer unattempted and incomplete biographies; keep fixed per-tour budgets."""
     keys={}
     for u,(p,t) in candidates.items():
@@ -136,7 +159,7 @@ def select_jobs(candidates,state,now,today,prior=None,identities=None,records=No
         missing=sum(k in ('heightCm','weightKg','hand','country') for k in gaps.get(u,[]))
         physical=sum(k in ('heightCm','weightKg') for k in gaps.get(u,[]))
         return (u in attempts,attempts.get(u,0),-physical,-missing,rank if type(rank) is int and rank>0 else 99999,u)
-    return sorted(groups['men'],key=priority)[:15]+sorted(groups['women'],key=priority)[:15]
+    return prioritize_tour(groups['men'],priority,gaps,attempts,ranking_exceptions)+prioritize_tour(groups['women'],priority,gaps,attempts,ranking_exceptions)
 
 def reconcile_batch(candidates,state,jobs,rows,now):
     """Keep validated old evidence on a no-binding response, never on conflicting bindings."""
@@ -189,7 +212,9 @@ def main():
     data=json.loads(E['OUT'].read_text());state=data.setdefault('wikidataPhysical',{})
     now=time.time()
     if max(state.get('retryAfter',0),state.get('lastAttempt',0)+6*3600)>now:return
-    candidates,_=E['recover_identities'](E['roster'](),data.get('explorerIdentities',{}),data.get('explorerPlayers',{}))
+    base=E['roster']()
+    archive_admitted=E['ranking_exception_roster'](base,{},ROOT/'dist')
+    candidates,_=E['recover_identities'](base,data.get('explorerIdentities',{}),data.get('explorerPlayers',{}))
     today=dt.datetime.now(dt.timezone.utc).date()
     candidates,_=E['recover_wta_archive_ids'](candidates,ROOT/'dist/doubles-data/official-rankings',today)
     candidates,_=E['reconcile_atp_ids'](candidates,ROOT/'data/atp-career-high-evidence.json',ROOT/'data/atp-identity-catalog.json',today)
@@ -200,13 +225,22 @@ def main():
     doubles=E['doubles_country_evidence'](candidates,ROOT/'dist/doubles-data/index.json.gz',today)
     atp,_=E['combined_atp_physical'](candidates,data,today)
     prior,_=E['supplement_profile_fields'](candidates,identities,records,legacy,catalog,today,wta,E['wikidata_measurements'](candidates,state),doubles,atp)
-    jobs=select_jobs(candidates,state,now,today,prior,identities,records,validated_prior=True)
+    before=E['missing_profile_fields'](candidates,prior,identities,records,today,validated_supplements=True)
+    bangkok_day=dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()
+    exceptions=E['ranking_exception_priority'](ROOT/'dist',candidates,before,bangkok_day)
+    jobs=select_jobs(candidates,state,now,today,prior,identities,records,validated_prior=True,ranking_exceptions=exceptions)
+    state['rankingExceptionBatch']={**exception_batch_report(jobs,exceptions,before,None),'archiveOnlyAdmitted':archive_admitted,'day':bangkok_day.isoformat()}
     if not jobs:return
     state['lastAttempt']=now;state['lastStatus']='attempted';E['save'](data)
     try:
         rows=fetch_bindings(jobs)
         audit=reconcile_batch(candidates,state,jobs,rows,now)
         state.update(lastStatus='success',**audit)
+        # Reconcile all sources again, including conflict suppression, before claiming gains.
+        accepted=E['wikidata_measurements'](candidates,state)
+        supplements,_=E['supplement_profile_fields'](candidates,identities,records,legacy,catalog,today,wta,accepted,doubles,atp)
+        after=E['missing_profile_fields'](candidates,supplements,identities,records,today,validated_supplements=True)
+        state['rankingExceptionBatch']={**exception_batch_report(jobs,exceptions,before,after,accepted),'archiveOnlyAdmitted':archive_admitted,'day':bangkok_day.isoformat()}
     except urllib.error.HTTPError as e:
         state.update(lastStatus='http_error',httpStatus=e.code)
         if e.code in (403,429):
