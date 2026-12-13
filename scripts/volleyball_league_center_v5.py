@@ -2,6 +2,7 @@
 from datetime import datetime, timezone, timedelta
 from volleyball_team_form_v4 import team_form
 from volleyball_season_center_v2 import season_center
+from volleyball_season_round_v6 import latest_round
 
 WINDOWS=(5,10,15,20,25)
 TH=timezone(timedelta(hours=7))
@@ -28,8 +29,8 @@ def league_center(conn, season_id, now, *, window=5, side="overall", page=1, pag
     for mid,start,status,hid,aid,h,a,hs,aws in conn.execute(query,(season_id,)):
         instant=stamp(start)
         r=dict(match_id=mid,start_bangkok=instant.astimezone(TH).isoformat() if instant else None,
-               status=status,team_a_id=hid,team_b_id=aid,team_a=a,team_b=a,
-               final_score=[hs,aws] if status=="completed" else None,round=None)
+               status=status,team_a_id=hid,team_b_id=aid,team_a=h,team_b=a,
+               final_score=[hs,aws] if status=="completed" else None,round=latest_round(conn,mid,now))
         if not instant:
             review.append(r)
         elif status=="scheduled" and instant>=clock:
