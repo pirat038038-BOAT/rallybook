@@ -1,0 +1,16 @@
+const assert=require('node:assert/strict');
+const {audit,feedOf}=require('./football-priority-a-source-audit.cjs');
+const {competitions}=require('../dist/football-league-master.json');
+const l=competitions.find(x=>x.id==='FB0001');
+const row=(id)=>({id:'espn-football-'+id,provider:'ESPN',country:'England',competition:'English Premier League',gender:'men',date:'2026-01-01',start:'2026-01-01T12:00:00Z',status:'completed',score:[2,1],winner:1,aId:'1',bId:'2',sourceContexts:[{provider:'ESPN',feed:'soccer/eng.1',seasonYear:2025,tableKey:'ESPN|soccer/eng.1|2025',teamIds:['1','2']}],tableKeys:['ESPN|soccer/eng.1|2025']});
+const r=row(123),s=row(124),now=Date.parse('2026-01-02T00:00:00Z');
+assert.equal(feedOf(r),'soccer/eng.1');
+assert.equal(feedOf({...r,tableKeys:['ESPN|soccer/eng.2|2025']}),null);
+assert.equal(feedOf({...r,sourceContexts:[{...r.sourceContexts[0],teamIds:['2','1']}]}),null);
+assert.equal(audit([l],[r],[],now).leagues[0].mappingState,'singleObservation');
+assert.equal(audit([l],[r,s],[],now).leagues[0].mappingState,'reviewCandidate');
+assert.equal(audit([l],[r,r],[],now).leagues[0].mappingState,'noEvidence');
+assert.equal(audit([l],[],[],now).leagues[0].mappingState,'noEvidence');
+assert.equal(audit([l],[{...r,gender:'women'}],[],now).leagues[0].history,0);
+assert.equal(audit(competitions,[],[],now).total,300);
+console.log('Priority A source audit assertions passed');
