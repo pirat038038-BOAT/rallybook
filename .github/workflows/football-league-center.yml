@@ -5,6 +5,7 @@ on:
       - 'dist/football-league-center.*'
       - 'dist/football-league-master.json'
       - 'scripts/check-football-league-center.cjs'
+      - 'scripts/check-football-league-standings.cjs'
       - 'scripts/*football-priority-a-source-audit.cjs'
       - 'scripts/*football-priority-a-fixture-stage.py'
       - '.github/workflows/football-league-center.yml'
@@ -27,3 +28,4 @@ jobs:
           python-version: '3.11'
       - run: python scripts/check-football-priority-a-fixture-stage.py
       - run: python scripts/football-priority-a-fixture-stage.py --days 14 --max-requests 2
+      - run: node scripts/check-football-league-standings.cjs
