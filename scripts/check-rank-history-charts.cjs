@@ -118,3 +118,17 @@ const bestSheets=R.rankExportSheets([{name:'A'}],[cross],{year:'2025–2026',ann
 assert.equal(bestSheets.length,4);assert.equal(bestSheets[3].rows[2][3],60);
 assert(R.annualBestHtml([{name:'A & B'}],[bestEvidence]).includes('A &amp; B'));
 console.log('PASS: annual best archived rank, first/latest dates, repeated rank, missing publications, duplicate-date conflict, exact date cutoff and Excel evidence');
+
+const dashboardEvidence=[{year:'2024',best:120,firstDate:'2024-05-01'},{year:'2025',best:null},{year:'2026',best:60,firstDate:'2026-05-01'}];
+const dashboardChart=R.annualBestChart({name:'A & B'},dashboardEvidence);
+assert.equal((dashboardChart.match(/data-rh-annual-point/g)||[]).length,2);
+assert.equal((dashboardChart.match(/data-rh-annual-line d="([^"]+)"/)[1].match(/M/g)||[]).length,2);
+assert(dashboardChart.includes('A &amp; B')&&!dashboardChart.includes('NaN'));
+assert(R.annualBestChart({name:'A'},[{year:'2025',best:null}]).includes('ไม่มีอันดับ'));
+const dashboard=R.rankDashboardOverview([{name:'A & B'}],[comboRow],[dashboardEvidence],{year:'2024–2026',kind:'singles',period:'month'});
+assert.equal((dashboard.match(/data-rh-jump=/g)||[]).length,5);
+assert(dashboard.includes('A &amp; B')&&dashboard.includes('2026-05-01')&&dashboard.includes('ดีที่สุดจากทุกประกาศในช่วง'));
+assert(!dashboard.includes('undefined')&&!dashboard.includes('NaN'));
+assert(R.combinedHtml([{name:'A'}],[comboRow]).includes('data-rh-main-chart'));
+assert(R.annualBestHtml([{name:'A'}],[bestEvidence]).includes('data-rh-annual-chart'));
+console.log('PASS: V10 integrated dashboard, actual annual chart, missing-year breaks, quick navigation, distinct archive/sample rank KPIs');
