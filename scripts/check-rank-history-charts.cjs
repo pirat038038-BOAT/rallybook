@@ -36,3 +36,13 @@ assert.equal(R.selectRankRange([comboRow],'last4','month')[0].length,7);
 assert(R.rankRangeOptions('week').some(([v])=>v==='last12'));assert(!R.rankRangeOptions('month').some(([v])=>v==='last12'));
 assert(R.combinedChart({name:'A'},comboRow).includes('data-rh-bar-label="1"><title>'));
 console.log('PASS: range filters, aligned periods, first-period no invented delta and clickable center labels');
+
+const dateRows=[[{end:'2026-01-31'},{end:'2026-02-28'},{end:'2026-03-31'}]];
+assert.equal(R.selectRankDates(dateRows,'2026-01-15','2026-03-15')[0].length,2);
+assert.equal(R.selectRankDates(dateRows,'2026-03-01','2026-03-15')[0].length,0);
+assert.equal(R.selectRankDates(dateRows,'2026-02-28','2026-02-28')[0].length,1);
+assert.throws(()=>R.selectRankDates(dateRows,'2026-02-30','2026-03-31'));
+assert.throws(()=>R.selectRankDates(dateRows,'2026-03-31','2026-01-01'));
+assert(R.rankRangeOptions('week').some(([key])=>key==='custom'));
+assert(R.rankRangeOptions('month').some(([key])=>key==='custom'));
+console.log('PASS: custom period-end date ranges, inclusive boundaries, invalid dates and no future observations');
