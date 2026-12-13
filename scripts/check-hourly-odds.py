@@ -1874,3 +1874,20 @@ assert detail_priority({},detail_row,{},now.date(),now.date(),now)==0
 detail_row[16]['matchFields']['matchId']='te-999'
 assert detail_priority({},detail_row,{},now.date(),now.date(),now)==6
 print('PASS: missing match detail fields receive bounded priority without bypassing eligibility or exact identity.')
+
+# Daily coverage bonus is bounded and applies to tomorrow's eligible fixtures.
+daily_priority=M['daily_column_gap_priority']
+gap_row=['te-123','12:30','event','player/a','player/b','scheduled',None,'',[None,None],None,'singles','Thailand',now.date().isoformat(),[],[],'men',{}]
+assert daily_priority({},gap_row,{},now.date(),now.date(),now)==12
+assert daily_priority({},gap_row,{},now.date()+dt.timedelta(days=1),now.date(),now)==12
+assert daily_priority({},gap_row,{},now.date()+dt.timedelta(days=4),now.date(),now)==0
+assert daily_priority({'lastAttemptAt':fresh_stamp},gap_row,{},now.date(),now.date(),now)==0
+assert daily_priority({'lastError':'network'},gap_row,{},now.date(),now.date(),now)==0
+assert daily_priority({'winnerComplete':True},gap_row,{},now.date(),now.date(),now)==0
+gap_row[9]='QF'
+assert daily_priority({},gap_row,{'surface':'CLAY','venue':'O'},now.date(),now.date(),now)==8
+gap_row[8]=[1.5,2.5]
+assert daily_priority({},gap_row,{},now.date(),now.date(),now)==0
+gap_row[8]=[None,None];gap_row[5]='completed'
+assert daily_priority({},gap_row,{},now.date(),now.date(),now)==0
+print('PASS: bounded daily A/B gap priority, future dates, completed match and cooldown protection.')
