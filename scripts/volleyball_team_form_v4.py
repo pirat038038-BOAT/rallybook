@@ -60,6 +60,35 @@ def team_form(conn, team_id, now, *, season_id=None, competition_id=None, oppone
             "season_id":sid,"competition_id":cid,"competition":name,"sets_for":f,"sets_against":b,"win":f>b}))
     rows.sort(key=lambda r:(r[0],r[1]),reverse=True)
     history=[r[2] for r in rows]
+    def advanced(selected):
+        # Input is newest first. Streaks are within the observed sample,
+        # not claims about intervening matches missing from the database.
+        distribution={f"{x}:{y}":0 for x,y in ((3,0),(3,1),(3,2),(0,3),(1,3),(2,3))} if team[2]=="indoor" else {f"{x}:{y}":0 for x,y in ((2,0),(2,1),(0,2),(1,2))}
+        current=longest_win=longest_loss=run=0
+        last=None
+        for r in selected:
+            key=f'{r["sets_for"]}:{r["sets_against"]}'
+            distribution[key]+=1
+            win=r["win"]
+            run=run+1 if win==last else 1
+            last=win
+            if win:longest_win=max(longest_win,run)
+            else:longest_loss=max(longest_loss,run)
+        if selected:
+            first=selected[0]["win"]
+            for r in selected:
+                if r["win"]!=first:break
+                current+=1
+        total=len(selected)
+        deciding=sum(r["sets_for"]+r["sets_against"]==(5 if team[2]=="indoor" else 3) for r in selected)
+        return {"score_distribution":distribution,
+                "score_distribution_percent":{k:round(100*v/total,2) if total else None for k,v in distribution.items()},
+                "current_streak":{"result":("W" if selected[0]["win"] else "L") if selected else None,"length":current},
+                "longest_win_streak":longest_win if total else None,
+                "longest_loss_streak":longest_loss if total else None,
+                "deciding_set_matches":deciding,
+                "deciding_set_wins":sum(r["win"] and r["sets_for"]+r["sets_against"]==(5 if team[2]=="indoor" else 3) for r in selected),
+                "streak_basis":"eligible_observed_matches_only"}
     def summarize(items,n):
         selected=items[:n]
         played=len(selected);wins=sum(r["win"] for r in selected)
@@ -70,10 +99,10 @@ def team_form(conn, team_id, now, *, season_id=None, competition_id=None, oppone
             "average_sets_for":round(sum(r["sets_for"] for r in selected)/played,2) if played else None,
             "average_sets_against":round(sum(r["sets_against"] for r in selected)/played,2) if played else None,
             "form":["W" if r["win"] else "L" for r in selected[:25]],
-            "full_window":played==n,"match_ids":[r["match_id"] for r in selected]}
+            **advanced(selected),"full_window":played==n,"match_ids":[r["match_id"] for r in selected]}
     groups={"overall":history,"home":[r for r in history if r["venue_side"]=="home"],
             "away":[r for r in history if r["venue_side"]=="away"]}
-    return {"version":"6.7","team_id":team_id,"team":team[0],"as_of":clock.isoformat(),
+    return {"version":"6.8","team_id":team_id,"team":team[0],"as_of":clock.isoformat(),
         "season_id":season_id,"competition_id":competition_id,"opponent_id":opponent_id,
         "excluded_completed":excluded,"eligible_matches":len(history),
         "missing_result_evidence":missing_evidence,"require_observation":require_observation,
