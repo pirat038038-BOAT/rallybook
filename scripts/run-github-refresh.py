@@ -245,6 +245,12 @@ try:
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Optional OpenFootball staging refresh incomplete:',type(e).__name__,flush=True)
 refresh_sports_details()
+# Optional Basketball Center detail expansion: one exact ESPN summary job,
+# shared provider cache/backoff, no new paid API or schedule.
+try:
+ guarded_run([sys.executable,'scripts/refresh-basketball-center-details.py'],cwd=ROOT,check=True,timeout=35)
+except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
+ print('Optional basketball center detail refresh unavailable:',type(e).__name__,flush=True)
 # Compare exactly the same retained dates, not aggregate counts from different days.
 football_after=None
 if football_before is not None:
