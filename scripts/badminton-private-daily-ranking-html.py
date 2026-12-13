@@ -12,6 +12,32 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]
 E=runpy.run_path(str(ROOT/'scripts/badminton-private-daily-ranking-export.py'))
 P=E['P']; Q=E['Q']; BKK=E['BKK']
 
+def coverage_metrics(report,rows,now):
+    columns={}
+    for k in ('referenceRankA','referenceRankB','referencePointsA','referencePointsB'):
+        m=report['columns'][k];n=m['eligible'];a=m['available']
+        columns[k]=dict(eligible=n,available=a,coveragePct=round(100*a/n,2) if n else None,
+            additionalTo90=max(0,(9*n+9)//10-a),targetMet=(10*a>=9*n) if n else None)
+    freshness={}
+    for side in ('A','B'):
+        counts=dict(within7Days=0,olderThan7Days=0,unknown=0)
+        for row in rows:
+            try:
+                stamp=dt.datetime.fromisoformat(row['referenceObservedAt'+side].replace('Z','+00:00'))
+                age=now-stamp
+                if age<dt.timedelta(0):raise ValueError('future')
+                counts['within7Days' if age<=dt.timedelta(days=7) else 'olderThan7Days']+=1
+            except (KeyError,TypeError,ValueError,AttributeError,OverflowError):counts['unknown']+=1
+        freshness[side]=counts
+    return dict(columns=columns,observationFreshness=freshness,checkedAt=now.isoformat())
+
+def atomic_text(dest,content):
+    fd,tmp=tempfile.mkstemp(prefix='.badminton-',suffix='.tmp',dir=dest.parent)
+    try:
+        with os.fdopen(fd,'w',encoding='utf-8') as f:f.write(content)
+        os.replace(tmp,dest)
+    finally:pathlib.Path(tmp).unlink(missing_ok=True)
+
 def render(report,rows):
     def esc(v):return html.escape('—' if v is None else str(v),quote=True)
     cols=('kickoff','competition','category','playerA','referenceRankA','referencePointsA','playerB','referenceRankB','referencePointsB','referenceObservedAtA','referenceObservedAtB')
@@ -19,7 +45,7 @@ def render(report,rows):
     metrics=[]
     for k in ('referenceRankA','referenceRankB','referencePointsA','referencePointsB'):
         m=report['columns'][k];n=m['eligible'];a=m['available']
-        metrics.append(esc(k)+': '+str(a)+'/'+str(n)+' ('+(f'{100*a/n:.2f}%' if n else 'N/A')+')')
+        metrics.append(esc(k)+': '+str(a)+'/'+str(n)+' ('+(f'{100*a/n:.2f}%' if n else 'N/A')+') · ขาดถึง 90%: '+str(max(0,(9*n+9)//10-a)))
     body=''.join('<tr>'+''.join('<td'+(' class="rank"' if k in ('referenceRankA','referenceRankB') else '')+'>'+esc(r.get(k))+'</td>' for k in cols)+'</tr>' for r in rows)
     return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rallybook Private Badminton Daily</title><style>body{font:15px system-ui;margin:24px;color:#172536}table{border-collapse:collapse;white-space:nowrap}td,th{padding:9px;border:1px solid #d8e0e8}th{background:#edf2f7}.rank{font-weight:bold;font-size:20px;color:#1559ad}.scroll{overflow:auto}</style><h1>Rallybook Private Badminton Daily</h1><p>'+esc(report['date'])+' · อันดับอ้างอิงจากฐานข้อมูลภายใน ไม่ใช่อันดับ BWF ที่รับรอง</p><p>'+ ' | '.join(metrics)+'</p><div class="scroll"><table><thead><tr>'+''.join('<th>'+esc(x)+'</th>' for x in labels)+'</tr></thead><tbody>'+body+'</tbody></table></div></html>'
 
@@ -34,6 +60,11 @@ def self_test():
     assert '100.00%' in page
     empty=render(dict(report,columns={k:dict(eligible=0,available=0) for k in metrics}),[])
     assert 'N/A' in empty
+    now=dt.datetime(2026,12,13,tzinfo=BKK)
+    stats=coverage_metrics(dict(report,columns={k:dict(eligible=11,available=9) for k in metrics}),[dict(referenceObservedAtA=(now-dt.timedelta(days=8)).isoformat(),referenceObservedAtB=now.isoformat())],now)
+    assert stats['columns']['referenceRankA']['additionalTo90']==1
+    assert stats['observationFreshness']['A']['olderThan7Days']==1
+    assert stats['observationFreshness']['B']['within7Days']==1
     print('PASS: private HTML escaping, zero points, missing ranks and empty coverage')
 
 def main():
@@ -48,6 +79,8 @@ def main():
     registry=json.loads(raw)
     now=dt.datetime.now(BKK)
     results=[]
+    health=out/'badminton-ranking-health.json'
+    atomic_text(health,json.dumps(dict(status='running',startedAt=now.isoformat(),publicationEnabled=False),sort_keys=True))
     for offset in (-1,0,1,2):
         day=now.date()+dt.timedelta(days=offset)
         name=day.isoformat()+'.json.gz'
@@ -59,14 +92,12 @@ def main():
         content=render(report,rows)
         # Atomic replacement of dedicated generated HTML only.
         dest=out/('badminton-daily-'+day.isoformat()+'.html')
-        fd,tmp=tempfile.mkstemp(prefix='.badminton-',suffix='.tmp',dir=out)
-        try:
-            with os.fdopen(fd,'w',encoding='utf-8') as f:f.write(content)
-            os.replace(tmp,dest)
-        finally:
-            pathlib.Path(tmp).unlink(missing_ok=True)
-        results.append(dict(date=day.isoformat(),status='private_html_written',columns=report['columns']))
-    print(json.dumps(dict(results=results,requestsAttempted=0,publicationEnabled=False),sort_keys=True))
+        atomic_text(dest,content)
+        results.append(dict(date=day.isoformat(),status='private_html_written',**coverage_metrics(report,rows,now)))
+    summary=dict(status='completed' if all(r['status']=='private_html_written' for r in results if r['date']==now.date().isoformat()) else 'today_unavailable',
+        startedAt=now.isoformat(),completedAt=dt.datetime.now(BKK).isoformat(),results=results,requestsAttempted=0,publicationEnabled=False)
+    atomic_text(health,json.dumps(summary,ensure_ascii=False,sort_keys=True))
+    print(json.dumps(summary,sort_keys=True))
 
 if __name__=='__main__':
     import sys
