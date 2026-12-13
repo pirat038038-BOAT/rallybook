@@ -24,7 +24,17 @@ def build(data, engine, today, cohorts=None):
     candidates, _ = engine["recover_identities"](candidates, data.get("explorerIdentities", {}), records)
     candidates, _ = engine["recover_wta_archive_ids"](candidates, D/"doubles-data/official-rankings", today)
     candidates, _ = engine["reconcile_atp_ids"](candidates, ROOT/"data/atp-career-high-evidence.json", ROOT/"data/atp-identity-catalog.json", today)
-    return inventory(candidates, data, engine["combined_coverage"], today, cohorts)
+    verified={u:engine["validated_record"](records.get(u),p,t,u) for u,(p,t) in candidates.items()}
+    daily,stats=engine["daily_rank_gaps"](candidates,verified,data,D/"daily/dates",bangkok_day)
+    rows=inventory(candidates,data,engine["combined_coverage"],today,cohorts)
+    for r in rows:
+        item=daily.get(r["profileUrl"],{})
+        required=r["discipline"] in item.get("kinds",())
+        r["priority"]="daily" if required else "standard"
+        # Dates belong to the profile across required disciplines, not an exact match schedule.
+        r["firstPriorityDay"]=item.get("firstDay","") if required else ""
+    rows.sort(key=lambda r:(r["priority"]!="daily",r["firstPriorityDay"],r["tour"],r["discipline"],r["name"].casefold(),r["profileUrl"]))
+    return rows
 
 def inventory(candidates, data, coverage, today, cohorts):
     rows = []
@@ -111,7 +121,7 @@ def main():
         else:
             print(json.dumps(report,ensure_ascii=False))
     else:
-        fields=["name","tour","discipline","profileUrl","cohort","reason"]
+        fields=["name","tour","discipline","profileUrl","cohort","reason","priority","firstPriorityDay"]
         writer=csv.DictWriter(sys.stdout,fieldnames=fields)
         writer.writeheader()
         writer.writerows({k:safe(v) for k,v in r.items()} for r in rows)
