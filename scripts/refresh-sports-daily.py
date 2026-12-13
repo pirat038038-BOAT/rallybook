@@ -1268,6 +1268,31 @@ def badminton_fallback_order(jobs,today,now,cooldown,history):
  ordered[pos:pos]=promote
  return ordered,{'active':True,'reason':'aiscore_access_denied' if cooldown else 'recent_beta_failure_or_deferral_with_stale_board','prioritizedDates':[j[4].isoformat() for j in promote],'policy':'reorder_existing_scores24_boards_only'}
 
+def badminton_column_recovery_order(jobs,today,folder,now):
+ # Reorder only existing Scores24 badminton slots for nearby dates.
+ # Preserve today's/tomorrow's slots, other sports, quotas and job count.
+ slots=[i for i,j in enumerate(jobs) if j[0]=='scores24' and j[1]=='badminton'
+        and j[4] is not None and -3<=(j[4]-today).days<=7 and j[4] not in (today,today+dt.timedelta(days=1))]
+ if len(slots)<2:return jobs,{'active':False,'prioritizedDates':[]}
+ try:
+  audit=runpy.run_path(str(ROOT/'scripts/badminton-daily-column-check.py'))['audit']
+  demand={}
+  for i in slots:
+   day=jobs[i][4];path=folder/(day.isoformat()+'.json.gz')
+   if not path.exists():continue
+   try:
+    report=audit(read(path),None,day,now)
+    # Rankings are sourced from the private internal archive, not Scores24.
+    fields=[c for c in report['columns'] if c['column'] in ('category','round','gameScores','game1','game2','game3')]
+    demand[day]=sum(max(0,(9*c['eligible']+9)//10-c['available']) for c in fields)
+   except (OSError,ValueError,TypeError,KeyError,OverflowError):continue
+  ordered=list(jobs)
+  selected=sorted((jobs[i] for i in slots),key=lambda j:-demand.get(j[4],0))
+  for i,j in zip(slots,selected):ordered[i]=j
+  return ordered,{'active':ordered!=jobs,'prioritizedDates':[j[4].isoformat() for j in selected if demand.get(j[4],0)>0],'policy':'existing_scores24_slots_only','targetPct':90}
+ except (OSError,ValueError,TypeError,KeyError,OverflowError):
+  return jobs,{'active':False,'prioritizedDates':[],'status':'audit_unavailable'}
+
 def basketball_beta_history_priority(jobs,today,folder,stamp=None,page_hints=None):
  # Reorder only existing basketball historical Betapilive slots within
  # the recent two-day recovery window. Prioritize overdue scheduled
@@ -1360,6 +1385,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  previous_bad=state['sports'].get('badminton',{})
  ai_cooldown=badminton_public_cooldown(previous_bad.get('publicAiScoreCooldown'),now)
  jobs,badminton_fallback=badminton_fallback_order(jobs,today,now,ai_cooldown,previous_bad.get('sourceObservationHistory'))
+ jobs,badminton_column_priority=badminton_column_recovery_order(jobs,today,OUT/'badminton',now)
  for date,hint in badminton_beta_page_history(previous_bad.get('betaPageHistory'),previous_bad.get('sources',[]),today,state.get('updatedAt') or checked).items():
   beta_prior[('badminton',date)]=hint
  volleyball_old=state['sports'].get('volleyball',{})
@@ -1609,6 +1635,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    state['sports'][sport]['sourceObservationHistory']=badminton_source_history(old.get('sourceObservationHistory'),reports[sport],today,checked)
    state['sports'][sport]['publicAiScoreCooldown']=badminton_public_cooldown_update(old.get('publicAiScoreCooldown'),reports[sport],now)
    state['sports'][sport]['publicFallbackPriority']={**badminton_fallback,'checkedAt':checked}
+   state['sports'][sport]['columnRecoveryPriority']={**badminton_column_priority,'checkedAt':checked}
    prior_hints=badminton_beta_page_history(old.get('betaPageHistory'),old.get('sources',[]),today,state.get('updatedAt') or checked)
    state['sports'][sport]['betaPageHistory']=badminton_beta_page_history(prior_hints,reports[sport],today,checked)
    # Optional aggregate evidence retention must not interrupt board refresh.
