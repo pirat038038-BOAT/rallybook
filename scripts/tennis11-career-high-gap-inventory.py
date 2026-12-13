@@ -27,7 +27,10 @@ def build(data, engine, today, cohorts=None):
     verified={u:engine["validated_record"](records.get(u),p,t,u) for u,(p,t) in candidates.items()}
     daily,stats=engine["daily_rank_gaps"](candidates,verified,data,D/"daily/dates",bangkok_day)
     rows=inventory(candidates,data,engine["combined_coverage"],today,cohorts)
+    levels,level_audit=engine["observed_levels"](candidates,D/"careers",today)
+    level_available=bool(level_audit["indexAvailable"] and level_audit["shardsRead"])
     for r in rows:
+        r["observedLevels"]=sorted(levels.get(r["profileUrl"],())) if level_available else None
         item=daily.get(r["profileUrl"],{})
         required=r["discipline"] in item.get("kinds",())
         r["priority"]="daily" if required else "standard"
@@ -121,10 +124,10 @@ def main():
         else:
             print(json.dumps(report,ensure_ascii=False))
     else:
-        fields=["name","tour","discipline","profileUrl","cohort","reason","priority","firstPriorityDay"]
+        fields=["name","tour","discipline","profileUrl","cohort","reason","priority","firstPriorityDay","observedLevels"]
         writer=csv.DictWriter(sys.stdout,fieldnames=fields)
         writer.writeheader()
-        writer.writerows({k:safe(v) for k,v in r.items()} for r in rows)
+        writer.writerows({k:safe("|".join(v) if isinstance(v,list) else "" if v is None else v) for k,v in r.items()} for r in rows)
 
 if __name__=="__main__":
     main()
