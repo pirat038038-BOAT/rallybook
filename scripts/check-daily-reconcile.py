@@ -1360,3 +1360,27 @@ assert len(report['attempts'])==8
 assert any(v['edition']==round_url for v in report['attempts'])
 assert fixture['events']['full']['venue']=='I'
 print('PASS: upcoming venue recovery slot within existing eight-request budget.')
+
+# Reuse already downloaded match detail evidence without additional requests.
+record=pending_result()
+record['id']='te-123'
+record['sourceDate']='2026-12-13'
+record['date']='2026-12-13'
+record['dateBasis']='Thailand'
+stamp='2026-12-13T13:00:00+07:00'
+body=b'<meta property="og:url" content="https://www.tennisexplorer.com/match-detail/?id=123"><div id="center"><h1>Alpha - Beta</h1><div>13.12.2026, 07:00, Test Open, round of 16, clay outdoors</div></div>'+mock_detail('2:0 (6-4, 6-3)')
+R['capture_detail_fields'](record,body,stamp)
+facts=record['_freshDetailFields']
+assert (facts['surface'],facts['venue'],facts['round'])==('CLAY','O','R16')
+ks=[R['key'](p['url']) for p in record['players']]
+row=['te-123','13:00','event',*ks,'scheduled',None,'',[None,None],None,record['discipline'],'Thailand',record['sourceDate'],[],[],'women',{}]
+assert R['apply_fresh_detail_fields'](row,record)
+assert row[16]['matchFields']==facts and row[8]==[None,None] and row[5]=='scheduled'
+assert not R['apply_fresh_detail_fields'](row,record)
+wrong=copy.deepcopy(record);wrong['_freshDetailFields']['surface']='GRASS'
+assert not R['apply_fresh_detail_fields'](row,wrong)
+assert row[16]['matchFields']['surface']=='CLAY'
+wrong=copy.deepcopy(record);wrong.pop('_freshDetailFields')
+R['capture_detail_fields'](wrong,body.replace(b'13.12.2026',b'12.12.2026'),stamp)
+assert '_freshDetailFields' not in wrong
+print('PASS: reuse verified match detail metadata, wrong-date rejection and retained field protection.')
