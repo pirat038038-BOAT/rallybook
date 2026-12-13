@@ -289,6 +289,8 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
     report={'before':metadata_coverage(documents),'limit':limit,'attempts':[],'filledFields':0,'cooldown':0,'deferred':0}
     groups={};weights={};recent=set();today=now.date().isoformat();cutoff=(now.date()-dt.timedelta(days=7)).isoformat()
     today_docs=[d for d in documents if d.get('date')==today]
+    future_limit=(now.date()+dt.timedelta(days=3)).isoformat()
+    upcoming_docs=[d for d in documents if today<d.get('date','')<=future_limit]
     report['todayBefore']=metadata_coverage(today_docs)
     report['venueBefore']=venue_coverage(documents)
     report['todayVenueBefore']=venue_coverage(today_docs)
@@ -334,7 +336,12 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
             if not re.fullmatch(r'te-\d+',str(row[0])):continue
             round_gaps.setdefault(edition,set()).add(row[0])
             if doc.get('date')==today:today_round_gaps.setdefault(edition,set()).add(row[0])
-    today_venue_gaps={};today_provenance_gaps={}
+    today_venue_gaps={};today_provenance_gaps={};future_venue_gaps={}
+    for doc in upcoming_docs:
+        for row in doc.get('matches',[]):
+            e=doc.get('events',{}).get(row[2],{});u=exact_edition(e)
+            if u and '/utr-' not in u and e.get('venue') not in ('I','O'):
+                future_venue_gaps[u]=future_venue_gaps.get(u,0)+1
     for doc in today_docs:
         for row in doc.get('matches',[]):
             e=doc.get('events',{}).get(row[2],{});u=exact_edition(e)
@@ -359,7 +366,7 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
             report['filledFields']+=n
         round_only=all(verified_surface(e) and valid_prize(e) for e in records)
         venue_only=round_only and not round_gaps.get(u)
-        has_venue_gap=bool(today_venue_gaps.get(u) and any(e.get('venue') not in ('I','O') for e in records))
+        has_venue_gap=bool((today_venue_gaps.get(u) or future_venue_gaps.get(u)) and any(e.get('venue') not in ('I','O') for e in records))
         has_provenance_gap=bool(today_provenance_gaps.get(u) and any((verified_surface(e) and not e.get('surfaceSource')) or (valid_prize(e) and not e.get('prizeSource')) for e in records))
         if venue_only and not (has_venue_gap or has_provenance_gap):continue
         times=[]
@@ -381,7 +388,11 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
     # Reserve at most one slot from a normal batch (>=4), and only if a
     # current-day round is missing. Preserve small-batch and historical lanes.
     round_reserved=next((v for v in round_ready if today_round_gaps.get(v[2])),None) if limit>=4 and len(ready)>=limit else None
-    metadata_limit=limit-int(round_reserved is not None)
+    # Reserve one existing slot for a venue-only gap affecting several near-term
+    # fixtures; never increase the request cap or bypass the six-hour cooldown.
+    venue_ready.sort(key=lambda v:(not bool(today_venue_gaps.get(v[2])),v[0],-today_venue_gaps.get(v[2],0),-future_venue_gaps.get(v[2],0),v[2]))
+    venue_reserved=next((v for v in venue_ready if today_venue_gaps.get(v[2],0)+future_venue_gaps.get(v[2],0)>=2),None) if limit>=8 else None
+    metadata_limit=limit-int(round_reserved is not None)-int(venue_reserved is not None)
     ready.sort();report['deferred']=max(0,len(ready)-metadata_limit)
     # Reserve two of eight requests for historical editions; unused slots
     # transfer to the other queue. Current fixtures retain priority.
@@ -398,11 +409,12 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
     # spare slots; prefer today's gaps among equally old candidates.
     round_ready.sort(key=lambda v:(v[0],-len(today_round_gaps.get(v[2],())), -len(round_gaps[v[2]]),v[2]))
     spare=[round_reserved] if round_reserved is not None else []
-    spare += [v for v in round_ready if v!=round_reserved][:max(0,limit-len(chosen)-len(spare))]
+    spare += [v for v in round_ready if v!=round_reserved][:max(0,limit-len(chosen)-len(spare)-int(venue_reserved is not None))]
     chosen+=spare
-    # Only unused slots; do not displace core metadata or round recovery.
-    venue_ready.sort(key=lambda v:(v[0],-today_venue_gaps[v[2]],v[2]))
-    venue_selected=venue_ready[:max(0,limit-len(chosen))]
+    # At most one reserved venue slot; use spare capacity for other due editions.
+    venue_selected=[venue_reserved] if venue_reserved is not None else []
+    venue_selected += [v for v in venue_ready if v!=venue_reserved][:max(0,limit-len(chosen)-len(venue_selected))]
+    report['venueOnlyReserved']=int(venue_reserved is not None)
     chosen+=venue_selected
     # Only remaining slots are used to verify stored values lacking a source.
     # A different fetched value does not overwrite an existing verified one.
