@@ -110,6 +110,40 @@ def basketball_today_priority(docs,today):
         for key in keys:scores[key]+=gap
     return scores
 
+def basketball_board_recovery_order(jobs,docs,today,state,now,winner_gap):
+    """Prioritize existing board jobs by current/forward gaps and real attempt age."""
+    original=sorted(set(jobs),key=lambda j:(abs((dt.date.fromisoformat(j[1])-today).days),j))
+    weights=collections.Counter()
+    from zoneinfo import ZoneInfo
+    tz=ZoneInfo('Asia/Bangkok')
+    for (sport,day),(_,doc) in docs.items():
+        if sport!='basketball' or not today.isoformat()<=day<=(today+dt.timedelta(days=2)).isoformat():continue
+        rows=doc.get('matches',[])
+        counts=collections.Counter(r.get('id') for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str))
+        for row in rows:
+            if not isinstance(row,dict) or not isinstance(row.get('id'),str) or counts[row['id']]!=1 or row.get('date')!=day or row.get('status') not in ('scheduled','live') or row.get('sourceConflicts') or row.get('kickoffConfirmed') is False:continue
+            try:
+                start=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00'))
+                if start.tzinfo is None or start.astimezone(tz).date().isoformat()!=day or (row['status']=='scheduled' and start<=now) or (row['status']=='live' and (start>now or day!=today.isoformat())):continue
+            except (KeyError,ValueError,TypeError,AttributeError):continue
+            gap=winner_gap(row,'basketball',now)
+            if gap not in (1,2):continue
+            # The source board can use the preceding date for early Bangkok games.
+            for source_day in (day,(dt.date.fromisoformat(day)-dt.timedelta(days=1)).isoformat()):
+                weights[source_day]+=gap*(3 if day==today.isoformat() else 1)
+    def priority(job):
+        day=job[1];check=state.get('oddsChecks',{}).get('basketball|'+day,{})
+        at=check.get('attemptedAt') or check.get('checkedAt') or ''
+        if check.get('status')=='deferred' and not check.get('attemptedAt'):at=''
+        try:
+            stamp=dt.datetime.fromisoformat(at.replace('Z','+00:00'))
+            age=stamp.timestamp() if stamp.tzinfo is not None and stamp<=now else 0
+        except (ValueError,TypeError,AttributeError,OverflowError):age=0
+        return (-int(weights[day]>0),age,-weights[day],abs((dt.date.fromisoformat(day)-today).days),day)
+    # Reorder only basketball slots; other sports retain their exact order.
+    ranked=iter(sorted((j for j in original if j[0]=='basketball'),key=priority))
+    return [next(ranked) if j[0]=='basketball' else j for j in original]
+
 def basketball_forward_priority(docs,today):
     """Keep a current-day priority lane while preparing tomorrow and day +2."""
     scores=collections.Counter()
