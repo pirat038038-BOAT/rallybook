@@ -3,7 +3,8 @@ Historical/cache states are never proof of a fresh result. lxml is required.
 """
 import concurrent.futures,datetime as dt,gzip,hashlib,json,os,pathlib,re,runpy,subprocess,sys,urllib.request
 from zoneinfo import ZoneInfo
-from lxml import html
+from functools import lru_cache
+from lxml import html,etree
 ROOT=pathlib.Path(__file__).resolve().parents[1];OUT=ROOT/'dist/daily';TZ=ZoneInfo('Asia/Bangkok')
 S=runpy.run_path(str(ROOT/'scripts/explorer-data.py'));BASE=S['BASE'];NOW=dt.datetime.now(TZ);TODAY=NOW.date();STAMP=NOW.isoformat()
 def encode(v):return json.dumps(v,ensure_ascii=False,separators=(',',':')).encode()
@@ -410,12 +411,42 @@ def event_only_attempt_record(record,original_event,recovered,error,reason):
          'outcome':'failed' if error is not None else 'recovered' if recovered else 'unresolved',
          'reason':reason,'recoveredEditionUrl':record['tournament']['url'] if recovered and error is None else None}
 
+@lru_cache(maxsize=1)
+def match_field_parser():
+ return runpy.run_path(str(ROOT/'scripts/tennis-match-fields.py'))
+
+def capture_detail_fields(record,body,observed):
+ # Use the same strict identity/date parser as the existing odds-cache lane.
+ # This is optional enrichment: a valid result need not include court fields.
+ try:
+  ks=[key(p['url']) for p in record['players']]
+  row=[record['id'],record.get('time'),key(record['tournament']['url']),*ks,
+       record['status'],record['winner'],record['score'],record['prices'],record.get('round'),
+       record['discipline'],record['dateBasis'],record['sourceDate'],[],[],record['tournament'].get('gender'),{}]
+  facts=match_field_parser()['parse_fields'](body,row,dict(zip(ks,record['players'])),observed)
+  if facts:record['_freshDetailFields']=facts
+ except (KeyError,ValueError,TypeError,IndexError,etree.ParserError):
+  pass
+
+def apply_fresh_detail_fields(row,record):
+ facts=record.get('_freshDetailFields')
+ if not facts:return False
+ if facts.get('matchId')!=row[0] or facts.get('participants')!=row[3:5] or facts.get('sourceDate')!=row[12] or facts.get('discipline')!=row[10]:return False
+ old=row[16].get('matchFields') or {}
+ # Do not overwrite any retained contradictory field using this extra lane.
+ if any(k in old and k in facts and old[k]!=facts[k] for k in ('surface','venue','round','startCandidateUtc')):return False
+ merged=match_field_parser()['merge_match_fields'](old,facts)
+ if merged is None or merged==old:return False
+ row[16]['matchFields']=merged
+ return True
+
 def event_only_detail(record,diagnostic=None):
  # Verify participants exactly as in result recovery, but never alter
  # scores, winner, status, names or prices for an event-only lookup.
- doc=html.fromstring(fetch(record['source']))
+ body=fetch(record['source']);observed=dt.datetime.now(TZ).isoformat();doc=html.fromstring(body)
  parser=runpy.run_path(str(ROOT/'scripts/market-parser.py'))
  parser['sides'](doc,record['players'])
+ capture_detail_fields(record,body,observed)
  return recover_unlinked_event(record,doc,diagnostic)
 
 def verified_detail_score(cell,order,record):
@@ -448,10 +479,11 @@ def explicit_detail_winner(table,cell,order):
 
 def detail(record):
  """Re-read match detail, with strict ordered participant identity validation."""
- body=fetch(record['source']);doc=html.fromstring(body);table=doc.xpath('//table[contains(concat(" ",normalize-space(@class)," ")," gDetail ")]')
+ body=fetch(record['source']);observed=dt.datetime.now(TZ).isoformat();doc=html.fromstring(body);table=doc.xpath('//table[contains(concat(" ",normalize-space(@class)," ")," gDetail ")]')
  if not table:raise ValueError('No match detail scoreboard')
  parser=runpy.run_path(str(ROOT/'scripts/market-parser.py'))
  order,groups=parser['sides'](doc,record['players'])
+ capture_detail_fields(record,body,observed)
  if record['tournament'].get('eventIdentity')=='unlinked_source_group':
   diagnostic={}
   recover_unlinked_event(record,doc,diagnostic)
@@ -796,6 +828,7 @@ def refresh():
   correction['evidence'].update(statusCode='RETIRED',primarySource='https://www.tenniscanada.com/news/pro-tennis/2026/shapovalov-retires-in-paris-masters-opener',primaryVerifiedOn='2026-11-09',reason='Tennis Canada confirms Shapovalov retired and Khachanov advanced; partial score is not the winner evidence')
  # Remove only source-confirmed moved IDs from the old day; never delete match history.
  for doc in docs.values():doc['matches']=[r for r in doc['matches'] if r[0] not in fresh]
+ report['detailFieldReuse']={'observations':sum(bool(r.get('_freshDetailFields')) for r in fresh.values()),'mergedMatches':0,'additionalFields':0}
  for r in fresh.values():
   date=r['date'];doc=docs.setdefault(date,{'date':date,'matches':[],'events':{},'players':{}});event=r['tournament'];ek=key(event['url']);doc['events'][ek]=retain_dated_event_metadata(event,doc['events'].get(ek),events.get(ek))
   ks=[key(p['url']) for p in r['players']];prior=old.get(r['id'],(None,None))[1]
@@ -810,6 +843,10 @@ def refresh():
   evidence=dict(r['evidence']);evidence['participantKeys']=ks;evidence['freshPrices']=list(r['prices']);evidence['matchLocalDate']=date
   row=[r['id'],r['time'],ek,*ks,r['status'],r['winner'],r['score'],r['prices'],r['round'],r['discipline'],r['dateBasis'],r['sourceDate'],[],[],event['gender'],evidence]
   retain_match_metadata(row,old.get(r['id']))
+  prior_fields=set((row[16].get('matchFields') or {}).keys())
+  if apply_fresh_detail_fields(row,r):
+   report['detailFieldReuse']['mergedMatches']+=1
+   report['detailFieldReuse']['additionalFields']+=len((set(row[16]['matchFields'])-prior_fields)&{'surface','venue','round','startCandidateUtc'})
   if row[5] in ('scheduled','live','unconfirmed') and overdue(date,row[1]):row[5]='unconfirmed';row[6]=None;row[16]['reason']='Start passed by more than 6 hours; fresh source/detail did not verify final state';row[16]['statusCode']='UNCONFIRMED'
   doc['matches'].append(row)
  # Repair archive names from exact saved profile identities only, and flag every old pending state.
