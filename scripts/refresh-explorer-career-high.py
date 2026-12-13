@@ -1451,6 +1451,8 @@ def ranking_exception_priority(folder,candidates,gaps,today):
                 s=json.loads(gzip.decompress(path.read_bytes()))
                 if s.get('date')!=date or not s.get('complete') or s.get('positiveOnly'):return None
                 if not isinstance(s.get('players'),dict):return None
+                if type(entry.get('count')) is int and len(s['players'])!=entry['count']:return None
+                if any(not isinstance(row,dict) or not (type(row.get('rank')) is int and row['rank']>=0 or 'rank' in row and row['rank'] is None) for row in s['players'].values()):return None
                 return s
             except (OSError,ValueError,KeyError):return None
         current=snapshot(cutoff,monday)
@@ -1465,6 +1467,12 @@ def ranking_exception_priority(folder,candidates,gaps,today):
             item=result.setdefault(u,{'dropout':False,'types':[]})
             item['dropout']|=dropout;item['types'].append(key)
     return result
+
+def ranking_exception_job_priority(job,exceptions,gaps,attempts):
+    """Use the existing exception slot for due profiles missing physical fields."""
+    url=job[0]; missing=set(gaps.get(url,[])); physical={'heightCm','weightKg'}
+    return (not exceptions[url]['dropout'], -len(physical & missing), attempts.get(url,0), -len(missing), url)
+
 
 def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,gaps=None,levels=None,level_cycle=None,daily_gaps=None,daily_slots=1,ranking_exceptions=None):
     """Prefer first attempts, then retry due gaps; balance new male/female/archive queues."""
@@ -1525,7 +1533,7 @@ def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,g
     if ranking_exceptions and limit>=8 and len(selected)<limit-1:
         eligible=[j for q in queues.values() for j in q if j[0] in ranking_exceptions]+[j for j in retry if j[0] in ranking_exceptions]
         if eligible:
-            job=min(eligible,key=lambda j:(not ranking_exceptions[j[0]]['dropout'],attempts.get(j[0],0),-len(gaps.get(j[0],[])),j[0]))
+            job=min(eligible,key=lambda j:ranking_exception_job_priority(j,ranking_exceptions,gaps,attempts))
             selected.append(job)
             if job[0] in attempts:retry.remove(job)
             else:queues[job[2] or 'unconfirmed'].remove(job)
@@ -1731,6 +1739,8 @@ def main():
     data['wtaPhysicalEvidenceCoverage']=wta_stats
     supplements,profile_stats=supplement_profile_fields(candidates,identities,records,legacy,catalog,dt.datetime.now(dt.timezone.utc).date(),wta_physical,wikidata_measurements(candidates,data.get('wikidataPhysical',{})),doubles_country_evidence(candidates,D/'doubles-data/index.json.gz',dt.datetime.now(dt.timezone.utc).date()),combined_atp_physical(candidates,data,dt.datetime.now(dt.timezone.utc).date())[0])
     data['profileRecoveryQueue']['rankingExceptionPriority']['attemptedProfiles']=sum(u in ranking_exceptions for u in attempted_urls)
+    data['profileRecoveryQueue']['rankingExceptionPriority']['physicalGapEligibleProfiles']=sum(bool({'heightCm','weightKg'} & set(gaps.get(u,[]))) for u in ranking_exceptions)
+    data['profileRecoveryQueue']['rankingExceptionPriority']['physicalGapAttemptedProfiles']=sum(u in ranking_exceptions and bool({'heightCm','weightKg'} & set(gaps.get(u,[]))) for u in attempted_urls)
     data['profileRecoveryQueue']['rankingExceptionPriority']['identityAccepted']=sum(u in ranking_exceptions for u in identity_urls)
     data['profileFieldSupplement']=supplements
     data['profileFieldCoverage']=profile_stats
