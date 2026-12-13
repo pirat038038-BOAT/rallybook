@@ -308,6 +308,11 @@ try:
  guarded_run([sys.executable,'scripts/sync-volleyball-daily-odds.py','--audit-only'],cwd=ROOT,check=True,timeout=45)
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Final volleyball column audit failed safely:',type(e).__name__,flush=True)
+# Report rolling per-column volleyball targets without blocking other sports.
+try:
+ guarded_run([sys.executable,'scripts/volleyball_coverage_target_v412.py'],cwd=ROOT,check=True,timeout=30)
+except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
+ print('Volleyball rolling target report unavailable:',type(e).__name__,flush=True)
 guarded_run([sys.executable,'scripts/report-odds-freshness.py'],cwd=ROOT,check=True,timeout=90)
 guarded_run([sys.executable,'scripts/free-odds-supplement.py'],cwd=ROOT,check=True,timeout=90)
 try:
