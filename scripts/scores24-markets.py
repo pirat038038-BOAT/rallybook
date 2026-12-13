@@ -178,7 +178,8 @@ def winner_coverage_gap(row,sport,now,fresh_seconds=3600):
    if status=='fresh' and (now-stamp).total_seconds()<=fresh_seconds:return 0
    if status in ('fresh','stale'):stale=True
   return 1 if stale else 2
- if sport in ('volleyball','basketball') and row.get('sourceConflicts'):return 2
+ if sport in ('volleyball','basketball','football') and row.get('sourceConflicts'):return 2
+ if sport=='football' and (row.get('kickoffConfirmed') is False or row.get('supplemental')):return 2
  if sport=='basketball' and row.get('kickoffConfirmed') is False:return 2
  raw_offers=row.get('priceQuotes')
  offers=list(raw_offers or []) if sport not in ('volleyball','basketball') or isinstance(raw_offers,list) else []
@@ -209,12 +210,20 @@ def winner_coverage_gap(row,sport,now,fresh_seconds=3600):
   name=book(sides[0].get('bookmaker'))
   if not name or book(sides[1].get('bookmaker'))!=name:continue
   if sport in ('volleyball','basketball') and norm(' '.join(name.split())) in ('','_','—','unknown','n/a','not_disclosed','none','null','tbd','undefined','ไม่ระบุ_bookmaker','ไม่ระบุ','ไม่มีข้อมูล'):continue
-  if sport=='football' and (not price(q.get('draw')) or book(q.get('drawBookmaker'))!=name):continue
+  if sport=='football':
+   if not price(q.get('draw')) or book(q.get('drawBookmaker'))!=name or q.get('conflict') or q.get('sourceConflicts') or q.get('sameBookmaker') is not True or q.get('period') not in (None,'','match','match-inplay'):continue
+   binding=q.get('rowBinding')
+   if binding is not None and (not isinstance(binding,dict) or any(binding.get(k)!=row.get(k) for k in ('id','aId','bId','start')) or ('provider' in binding and binding['provider']!=row.get('provider'))):continue
+   phase=str(q.get('phase') or '').casefold();stage=str(q.get('stage') or '').casefold()
+   live=phase in ('live','inplay','in_play') or stage in ('live','inplay','in_play') or q.get('inPlay') is True
+   kickoff=BADMINTON_QUALITY['timestamp'](row.get('start'))
+   if not kickoff or row.get('status') not in ('scheduled','live') or (row['status']=='scheduled' and (now>=kickoff or live or q.get('period')=='match-inplay')) or (row['status']=='live' and (not live or now<kickoff)):continue
   try:t=dt.datetime.fromisoformat(q['checkedAt'].replace('Z','+00:00'))
   except (KeyError,TypeError,ValueError,AttributeError):continue
   if t.tzinfo is None or t>now:continue
   if sport in ('volleyball','basketball') and row.get('status')=='live' and t<kickoff:continue
-  if sport=='basketball' and row.get('status')=='scheduled' and t>=kickoff:continue
+  if sport in ('basketball','football') and row.get('status')=='scheduled' and t>=kickoff:continue
+  if sport=='football' and row.get('status')=='live' and t<kickoff:continue
   if (now-t).total_seconds()<=fresh_seconds:return 0
   stale=True
  return 1 if stale else 2
@@ -240,16 +249,16 @@ def ordered_recovery_slugs(targets,today,state,sport,now):
    attempted=check.get('attemptedAt') or check.get('checkedAt') or ''
    # Older volleyball deferrals recorded the skip time as a request attempt.
    # Only new, explicitly separated deferrals carry valid preserved timestamps.
-   if sport in ('badminton','volleyball','basketball') and check.get('status')=='deferred' and not check.get('deferredAt'):attempted=''
+   if sport in ('badminton','volleyball','basketball','football') and check.get('status')=='deferred' and not check.get('deferredAt'):attempted=''
    active=str(row.get('status') or '').strip().casefold() in ('scheduled','live','upcoming','not_started')
    gap=winner_coverage_gap(row,sport,now)
    # A price about to expire should enter the current-day recovery lane
    # before the next hourly run. Keep the published 60-minute rule intact.
-   if sport in ('badminton','volleyball','basketball') and day==today and active and gap==0 and winner_coverage_gap(row,sport,now,fresh_seconds=2700)==1:
+   if sport in ('badminton','volleyball','basketball','football') and day==today and active and gap==0 and winner_coverage_gap(row,sport,now,fresh_seconds=2700)==1:
     gap=1
    # For badminton, tomorrow's scheduled price gaps are more useful than
    # terminal matches. Keep current-day recovery first and a regular refresh lane.
-   if sport in ('badminton','volleyball','basketball'):
+   if sport in ('badminton','volleyball','basketball','football'):
     lane=0 if day==today and active and gap else 1 if day==today and active else 2 if today<day<=today+dt.timedelta(days=2) and active and gap else 3 if today<day<=today+dt.timedelta(days=2) and active else 4 if day==today else 5
    else:lane=0 if day==today and active and gap else 1 if day==today and active else 2 if day==today else 3
    keys.append((lane,abs((day-today).days),attempted,-gap))
@@ -263,7 +272,7 @@ def ordered_recovery_slugs(targets,today,state,sport,now):
  for i in range(max((len(recovery)+1)//2,len(regular))):
   out.extend(recovery[2*i:2*i+2])
   if i<len(regular):out.append(regular[i])
- if sport in ('badminton','volleyball','basketball'):
+ if sport in ('badminton','volleyball','basketball','football'):
   # Reserve one of nine ordering positions for near-future active gaps
   # when today's queue is large. No extra requests or time-budget change.
   # Recompute against Bangkok today on every run, including date rollover.
