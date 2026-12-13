@@ -13,6 +13,50 @@ def minutes(v):
         return m*60+s
     # Do not infer seconds from a source's rounded integer minutes.
     return None
+SHOOTING_PAIRS={'FG':('FGM','FGA'),'3PT':('3PM','3PA'),'FT':('FTM','FTA')}
+SHOOTING_KEYS={k for pair in SHOOTING_PAIRS.values() for k in pair}
+def shooting(labels,values,points):
+    """Keep only complete made-attempted pairs. Missing is not zero."""
+    result={}
+    for label,(made,attempted) in SHOOTING_PAIRS.items():
+        if label not in labels:continue
+        v=values[labels.index(label)]
+        if not isinstance(v,str):continue
+        m=re.fullmatch(r'([0-9]{1,4})-([0-9]{1,4})',v.strip())
+        if not m:continue
+        a,b=map(int,m.groups())
+        if a<=b:result.update({made:a,attempted:b})
+    if all(k in result for k in ('FGM','FGA','3PM','3PA')):
+        if (result['3PM']>result['FGM'] or result['3PA']>result['FGA'] or
+            result['3PA']-result['3PM']>result['FGA']-result['FGM']):return {}
+    if SHOOTING_KEYS<=result.keys() and 2*result['FGM']+result['3PM']+result['FTM']!=points:return {}
+    return result
+
+def missing_shooting(player_box):
+    if not isinstance(player_box,dict):return True
+    teams=player_box.get('teams')
+    if not isinstance(teams,list) or not teams:return True
+    return any(not SHOOTING_KEYS<=p.get('stats',{}).keys()
+               for t in teams for p in t.get('players',[]) if not p.get('didNotPlay'))
+
+def shooting_extension(old,new):
+    """Only a strict shooting-field superset of the same player evidence."""
+    if not isinstance(old,dict) or not isinstance(new,dict):return False
+    if {k:v for k,v in old.items() if k not in ('teams','checkedAt')}!={k:v for k,v in new.items() if k not in ('teams','checkedAt')}:return False
+    a,b=old.get('teams'),new.get('teams')
+    if not isinstance(a,list) or not isinstance(b,list) or len(a)!=2 or len(b)!=2:return False
+    added=False
+    for x,y in zip(a,b):
+        if x.get('teamId')!=y.get('teamId') or len(x.get('players',[]))!=len(y.get('players',[])):return False
+        for p,q in zip(x['players'],y['players']):
+            if {k:v for k,v in p.items() if k!='stats'}!={k:v for k,v in q.items() if k!='stats'}:return False
+            prior,fresh=p.get('stats',{}),q.get('stats',{})
+            if any(k not in fresh or fresh[k]!=v for k,v in prior.items()):return False
+            extra=fresh.keys()-prior.keys()
+            if not extra<=SHOOTING_KEYS or p.get('didNotPlay') and extra:return False
+            added=added or bool(extra)
+    return added
+
 def parse_players(doc,box):
     if not isinstance(box,dict) or box.get('basis')!='exact_final_espn_boxscore':return None
     ids=box.get('teamIds');score=box.get('score')
@@ -41,6 +85,7 @@ def parse_players(doc,box):
                 if not isinstance(values,list) or len(values)!=len(labels):return None
                 parsed={k:integer(v) for k,v in zip(labels,values) if k in LABELS and k!='MIN'}
                 if parsed.get('PTS') is None:return None
+                parsed.update(shooting(labels,values,parsed['PTS']))
                 if 'MIN' in labels:parsed['MIN']=values[labels.index('MIN')] if isinstance(values[labels.index('MIN')],str) and re.fullmatch(r'\d{1,3}(?::[0-5]\d)?',values[labels.index('MIN')]) else None
                 if 'MIN' in parsed:parsed['seconds']=minutes(parsed['MIN'])
             players.append({'playerId':pid,'name':name,'starter':starter,'didNotPlay':dnp,'stats':parsed})
