@@ -28,8 +28,10 @@ async function load(get,params){const [manifest,bios]=await Promise.all([get('ra
     if(!pending.size)break;
     let pub;try{pub=await getPub(set.m.publications[d])}catch{for(const p of pending.values())p.entryHistoryIncomplete=true;continue}
     if(!pub||!pub.players||(pub.provider||'TennisExplorer')!==(set.current?.provider||'TennisExplorer')){for(const p of pending.values())p.entryHistoryIncomplete=true;continue}
-    if(publicationStatus(set.m.publications[d],pub,d)!=='complete')for(const p of pending.values())p.entryHistoryIncomplete=true;
-    for(const [url,p] of pending){const rank=pub.players?.[url]?.rank;if(Number.isInteger(rank)&&rank>0){p.entryStatus='returned';p.lastPriorRank=rank;p.lastPriorRankDate=d;pending.delete(url)}}
+    const status=publicationStatus(set.m.publications[d],pub,d);
+    if(status!=='complete')for(const p of pending.values())p.entryHistoryIncomplete=true;
+    if(status==='invalid')continue;
+    for(const [url,p] of pending){const rank=pub.players?.[url]?.rank;if(positiveRank(pub.players?.[url])){p.entryStatus='returned';p.lastPriorRank=rank;p.lastPriorRankDate=d;pending.delete(url)}}
    }
    for(const p of pending.values())if(p.entryHistoryIncomplete)p.entryStatus='history-incomplete';
   }
