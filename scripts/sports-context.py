@@ -180,6 +180,7 @@ def football_bound_prematch_triplet(row,q,now):
  p=q.get('provider');sid=q.get('sourceMatchId');source=q.get('source')
  if p not in ('ESPN','Scores24') or p!=row.get('provider') or not isinstance(sid,str) or not re.fullmatch(r'[1-9][0-9]*',sid) or row.get('id')!=('espn' if p=='ESPN' else 'scores24')+'-football-'+sid or source!=row.get('source'):return False
  binding=q.get('rowBinding');keys={'id','provider','aId','bId','start'}
+ if not isinstance(binding,dict) or set(binding)!=keys or any(binding[k]!=row.get(k) for k in keys):return False
  if p=='ESPN':
   if not isinstance(source,str) or not re.fullmatch(r'https://www\.espn\.com/[^\s#]*(?:gameId/|gameId=)'+sid+r'(?:[/&?][^\s#]*)?',source) or q.get('phase')!='current':return False
   if not isinstance(binding,dict) or set(binding)!=keys or any(binding[k]!=row.get(k) for k in keys):return False
@@ -268,6 +269,9 @@ def select_price(row,now=None):
    # legacy set solely because it has less binding evidence.
    verified=[q for q in good if football_bound_prematch_triplet(row,q,clock)]
    def complete_legacy(q):
+    binding=q.get('rowBinding')
+    if binding is not None and (not isinstance(binding,dict) or any(binding.get(k)!=row.get(k) for k in ('id','aId','bId','start')) or ('provider' in binding and binding['provider']!=row.get('provider'))):return False
+    if q.get('period') not in (None,'','match'):return False
     t=FOOTBALL['instant'](q.get('checkedAt'));kick=FOOTBALL['instant'](row.get('start'))
     if not t or not kick or not t<=clock<kick or q.get('identityVerified') is False or q.get('sameBookmaker') is not True or q.get('conflict') or q.get('sourceConflicts') or q.get('phase') not in ('current','source_display','prematch') or q.get('stage') not in (None,'','prematch') or q.get('inPlay') is True or q.get('observationBasis')=='last_price_change':return False
     draw=q.get('draw')
