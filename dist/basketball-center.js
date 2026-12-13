@@ -475,6 +475,17 @@ function showHistorical(team,opponent,scope,size,cutoff){
  for(const [label,data] of [[a.name,report.a],[b.name,report.b]])for(const [period,p] of Object.entries(data.periods))periodRows.push('<tr>'+[label,period,p.observed+'/'+data.sample.matches,p.wins,p.losses,p.ties,fmt(p.winPct),fmt(p.pointsFor),fmt(p.pointsAgainst)].map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>');
  $('bc-data').innerHTML='<h3>'+esc(a.name+' vs '+b.name)+'</h3><p>Scope '+esc(scope)+' · ก่อน '+esc(cutoff)+' เวลาไทย · ฤดูกาล '+esc($('bc-season').value||'ทั้งหมดที่โหลด')+' · '+(scope==='h2h'?'แมตช์ร่วมกัน มุมมองแต่ละทีม':'เปรียบเทียบแต่ละทีมในขอบเขตเดียวกัน')+'</p><h4>Form comparison — 5 / 10 / 15 / 20 / 25</h4>'+table(['Team','Window','Observed','W','L','D','Win %','PF avg','PA avg','Margin avg'],summary)+'<h4>Score & margin trends — '+size+' นัด</h4>'+historicalTrend(report.a.trend,a.name)+historicalTrend(report.b.trend,b.name)+'<h4>Quarter / Half / OT — '+size+' นัด</h4><p class="muted">เฉพาะคะแนนรายช่วงที่ยืนยันรูปแบบและรวมตรงกับผลจบ · OT นับเฉพาะแมตช์ที่มีช่วงต่อเวลาจริง · ไม่รวม OT ใน H2 · จำนวนตัวอย่างอาจน้อยกว่าประวัติผลจบ</p>'+table(['Team','Period','Observed / matches','W','L','Tie','Win %','PF avg','PA avg'],periodRows)+'<h4>Match History — '+esc(a.name)+'</h4>'+matchTable(report.a.sample.rows)+'<h4>Match History — '+esc(b.name)+'</h4>'+matchTable(report.b.sample.rows);
 }
+function showCoverage(){
+ const report=readiness,c=report?.coverage;
+ if(!c||c.basis!=='retained_observations_with_explicit_unsupported_scope'){$('bc-data').textContent='ยังไม่มีรายงาน Coverage V12 ที่ผ่านการวัดจากคลังจริง กรุณาตรวจรอบอัปเดตล่าสุด';return;}
+ const age=Date.now()-Date.parse(report.checkedAt),fresh=Number.isFinite(age)&&age>=0&&age<=2*3600000;
+ const pct=v=>Number.isFinite(v)?fmt(v)+'%':'—';
+ const labels={period:'Quarter / Half / OT',boxscore:'Team Box Score',players:'Player Stats / Lineups',shooting:'Shooting Stats',events:'Play-by-Play'};
+ const rows=Object.entries(labels).map(([k,label])=>{const g=c.groups?.[k];return '<tr>'+[label,g?.observedCompleted,g?.eligible,g?.available,g?.missing,g?.unsupportedCompleted,g?.unmeasuredCompleted,pct(g?.pct),pct(g?.observedLowerBoundPct),g?.additionalTo90,g?.status].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>';});
+ const providers=Object.entries(c.byProvider||{}).map(([k,p])=>'<tr>'+[k,p.leagues,p.observedLeagues,p.matches,p.completed,p.upcoming].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>');
+ const arch=Object.entries(c.archive||{}).map(([k,p])=>'<tr>'+[k,p.available,p.eligible,p.missing,pct(p.pct)].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>');
+ $('bc-data').innerHTML='<h3>Priority A — Coverage Verification</h3><p>ช่วง '+esc(report.from)+' – '+esc(report.to)+' · วัดเมื่อ '+esc(report.checkedAt)+' · '+(fresh?'รายงานไม่เกิน 2 ชั่วโมง':'รายงานเก่า: ห้ามใช้ยืนยันสถานะปัจจุบัน')+'</p><p><b>เป้าหมายทั่วโลก 90%: ยังยืนยันไม่ได้</b> · ไม่มีบัญชีรายการแข่งขันอิสระสำหรับตัวหารทั้งหมด</p><p>เชื่อมรหัส '+esc(c.mapping?.available)+' / '+esc(c.mapping?.eligible)+' ลีก ('+esc(pct(c.mapping?.pct))+') · พบการแข่งขัน '+esc(c.observedLeagueShare?.available)+' ลีก · ต้องเชื่อมรหัสเพิ่ม '+esc(c.mapping?.additionalTo90)+' ลีกเพื่อถึง 90% ของรายการลีก (ไม่ใช่ Coverage แมตช์)</p><h4>Provider inventory</h4>'+table(['Provider','Mapped / total','Observed leagues','Matches','Completed','Upcoming'],providers)+'<h4>Archive dates</h4>'+table(['Archive','Valid days','Expected days','Missing / invalid','File availability'],arch)+'<h4>Verified detail groups</h4>'+table(['Group','Observed finals','Eligible','Verified','Missing','Unsupported','Unmeasured','Eligible coverage','Verified / all observed finals','To 90% eligible','Status'],rows)+'<p class="muted">Unsupported และ Unmeasured ไม่ถูกซ่อนในตัวหารรวมที่สังเกตได้ · To 90% ใช้เฉพาะขอบเขตที่รองรับ · ตัวเลขทั้งหมดไม่ใช่ Coverage ทั่วโลก</p>';
+}
 function showRecovery(){
  const measured=readinessById.get(selected?.id),detail=measured?.detailCoverage;
  if(!detail){$('bc-data').textContent='ยังไม่มีรายงาน Recovery V11 ที่วัดจากคลังจริง';return;}
@@ -489,6 +500,7 @@ function render(){
  $('bc-readiness').textContent=measured?('รายงาน '+readiness.from+' – '+readiness.to+' · '+(measured.matches===null?'ยังวัดไม่ได้':measured.matches+' นัด · จบ '+measured.completed+' · นัดล่วงหน้า '+measured.upcoming)+' · วันที่มีไฟล์ตรวจได้ '+measured.boardDays):'ยังไม่มีรายงานวัดผลของลีกนี้';
  $('bc-title').textContent=selected?selected.name+' · '+selected.id:'เลือกลีก Priority A';
  $('bc-scope').textContent=sourceScope(selected)?'ข้อมูล native '+selected.binding.provider+' ตามรหัสลีกที่ตรวจสอบ · โหลด '+loaded+' / '+(loaded+failed)+' วัน (ช่วงที่เลือก) · ไม่มีไฟล์/โหลดไม่ได้ '+failed+' วัน':'ยังไม่ยืนยัน Source Mapping ของลีกนี้ จึงไม่จับคู่จากชื่อหรือสร้างข้อมูลขึ้นเอง';
+ if(view==='coverage'){showCoverage();return;}
  if(view==='recovery'){showRecovery();return;}
  if(!sourceScope(selected)){$('bc-data').textContent='เลือกรายการที่รองรับ หรือรอการตรวจสอบแหล่งข้อมูลของลีกนี้';return}
  const cutoff=$('bc-cutoff').value,size=Number($('bc-window').value),team=$('bc-team').value,opponent=$('bc-opponent').value,scope=$('bc-split').value;
