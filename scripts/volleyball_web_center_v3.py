@@ -16,6 +16,7 @@ from volleyball_ranking_center_v2 import list_series, leaderboard
 from volleyball_quality_v2 import quality_report
 from volleyball_player_statistics_v2 import player_statistics
 from volleyball_player_directory_v6 import profile_observations, roster_at
+from volleyball_player_stats_v6 import player_form
 
 TABS={"teams":"ทีม","people":"นักกีฬา / บุคลากร","competitions":"ลีก",
       "seasons":"ฤดูกาล","matches":"การแข่งขัน","transfers":"การย้ายทีม",
@@ -160,13 +161,44 @@ def detail(conn,p):
         body+=section("Player profile – verified source observations",table([{k:r[k] for k in public_fields} for r in observations]))
         # Photo URL retained in DB only. Local preview CSP deliberately disallows external images.
         total=max(data["roster_history"]["total"],data["transfer_history"]["total"])
-        sources=conn.execute("SELECT DISTINCT p.source_id,s.name FROM vb2_player_match_stats p JOIN vb2_sources s ON s.id=p.source_id WHERE p.person_id=? ORDER BY s.name",(ident,)).fetchall()
+        sources=[]
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='vb2_player_match_stats'").fetchone():
+            sources=conn.execute("""SELECT DISTINCT p.source_id,s.name FROM vb2_player_match_stats p JOIN vb2_sources s ON s.id=p.source_id WHERE p.person_id=?
+                AND s.import_permission IN ('owned','licensed','open_license') AND trim(s.permission_note)<>'' ORDER BY s.name""",(ident,)).fetchall()
         if sources:
             sid=integer(p,"source_id",sources[0][0])
-            if sid not in {s[0] for s in sources}:raise ValueError("Unknown player statistics source")
-            stats=player_statistics(conn,ident,sid)
-            options=" ".join('<a class="button" href="'+link("/detail",kind=kind,id=ident,source_id=s[0])+'">'+e(s[1])+'</a>' for s in sources)
-            body+=section("สถิติการลงแข่งขัน (แยกแหล่งข้อมูล)",options+cards({"Appearances":stats["observed_appearances"],"Points/match":stats["points_per_observed_match"],"Points/set":stats["points_per_set"]})+table([{"metric":k,**v} for k,v in stats["metrics"].items()]))
+            if sid not in {v[0] for v in sources}:raise ValueError("Unknown player statistics source")
+            filters=conn.execute("""SELECT DISTINCT c.id,c.name,c.country,c.gender,m.season_id,s.label,p.team_id,t.name
+                FROM vb2_player_match_stats p JOIN vb2_matches m ON m.id=p.match_id
+                JOIN vb2_seasons s ON s.id=m.season_id JOIN vb2_competitions c ON c.id=s.competition_id
+                JOIN vb2_teams t ON t.id=p.team_id WHERE p.person_id=? AND p.source_id=? ORDER BY c.name,s.label,t.name""",(ident,sid)).fetchall()
+            def pick(key,options):
+                return integer(p,key,0) or None
+            def select(name,options,current,all_label=None):
+                choices=[(0,all_label)]+list(options) if all_label else list(options)
+                return '<label>'+e(name)+' <select name="'+e(name)+'">'+''.join('<option value="'+e(v)+'"'+(' selected' if str(v)==str(current or 0) else '')+'>'+e(label)+'</option>' for v,label in choices)+'</select></label>'
+            competition=pick("competition_id",filters)
+            season=pick("season_id",filters)
+            team=pick("team_id",filters)
+            scope=p.get("side","overall")
+            raw_window=p.get("window","10")
+            window="all" if raw_window=="all" else integer(p,"window",10)
+            set_no=pick("set_no",filters)
+            form='<form action="/detail"><input type="hidden" name="kind" value="player"><input type="hidden" name="id" value="'+e(ident)+'">'
+            form+=select("source_id",sources,sid)
+            form+=select("competition_id",sorted({(r[0],str(r[2])+" · "+str(r[1])+" · "+str(r[3])) for r in filters}),competition,"All leagues")
+            form+=select("season_id",sorted({(r[4],str(r[1])+" · "+str(r[5])) for r in filters}),season,"All seasons")
+            form+=select("team_id",sorted({(r[6],r[7]) for r in filters}),team,"All teams")
+            form+=select("side",[(v,v.title()) for v in ("overall","home","away")],scope)
+            form+=select("window",[(v,str(v)) for v in (5,10,15,20,25,"all")],window)
+            form+=select("set_no",[(v,"Set "+str(v)) for v in range(1,6)],set_no,"All sets")
+            form+='<button type="submit">Filter statistics</button></form>'
+            stats=player_form(conn,ident,sid,datetime.now(timezone.utc).isoformat(),competition_id=competition,season_id=season,team_id=team,window=window,side=scope,set_no=set_no)
+            summary=stats["match_summary"]
+            body+=section("Player statistics",form+cards({"Observed appearances":summary["rows"],"Points/match":summary["metrics"]["total_points"]["average"],"Points/set":summary["points_per_set"],"Attack efficiency %":summary["attack_efficiency"]["percent"],"Positive reception %":summary["positive_reception"]["percent"]})+table([{"metric":k,**v} for k,v in summary["metrics"].items()]))
+            body+=section("Set analysis",table([{"set":n,"observed_rows":v["rows"],"points":v["metrics"]["total_points"]["sum"],"attack_efficiency_percent":v["attack_efficiency"]["percent"],"reception_percent":v["positive_reception"]["percent"]} for n,v in stats["set_analysis"].items()]))
+            history_fields=("match_id","start_utc","team","season_id","sets_played","total_points","attack_points","block_points","serve_aces")
+            body+=section("Player match history (latest 200)",table([{k:r[k] for k in history_fields} for r in stats["match_history"]])+"<p>"+e(stats["note"])+"</p>")
         else:body+=section("สถิติการลงแข่งขัน","<p>ยังไม่มีข้อมูลที่มีหลักฐานรองรับ</p>")
     elif kind=="team":
         data=team_profile(conn,ident,page,50)
