@@ -103,6 +103,38 @@ def check_collection():
         assert output.read_bytes() == extended_bytes
 
 
+
+def check_player_projection():
+    doc=deepcopy(SUMMARY)
+    def team(tid,total,first):
+        return {'team':{'id':tid},'statistics':[{'labels':['MIN','PTS','REB','AST','STL','BLK'],'athletes':[
+            {'athlete':{'id':str(first+i),'displayName':'Player '+str(first+i)},'starter':True,'didNotPlay':False,
+             'stats':['20:00',str(total//5+(total%5 if i==0 else 0)),'2','1','0','0']} for i in range(5)
+        ]}]}
+    doc['boxscore']['players']=[team('7',92,20),team('4',101,10)]
+    entry=MODULE['normalize_summary'](doc,ROW,FEED,2027,NOW)
+    assert entry['playerBoxscore']['teams'][0]['teamId']=='4'
+    assert len(entry['playerBoxscore']['teams'][0]['players'])==5
+    assert entry['playerBoxscore']['teams'][0]['players'][0]['stats']['seconds']==1200
+    for mutate in ('wrong_points','duplicate_player','missing_starter'):
+        bad=deepcopy(doc)
+        p=bad['boxscore']['players'][0]['statistics'][0]['athletes']
+        if mutate=='wrong_points':p[0]['stats'][1]='999'
+        elif mutate=='duplicate_player':p[1]['athlete']['id']=p[0]['athlete']['id']
+        else:del p[0]['starter']
+        assert 'playerBoxscore' not in MODULE['normalize_summary'](bad,ROW,FEED,2027,NOW),mutate
+    with TemporaryDirectory() as directory:
+        dist=Path(directory)
+        write(dist/'sports-daily'/'basketball'/(DAY+'.json.gz'),{'sport':'basketball','date':DAY,'matches':[ROW]})
+        assert MODULE['collect'](dist,DAY,[SUMMARY],apply=True,now=lambda:NOW)['written']
+        doc['checkedAt']='2026-11-13T05:00:00Z'
+        assert MODULE['collect'](dist,DAY,[doc],apply=True,now=lambda:NOW)['written']
+        saved=MODULE['read'](dist/'sports-detail'/'basketball'/'boxscores'/(DAY+'.json.gz'))
+        assert 'playerBoxscore' in saved['matches'][MID]
+        assert not MODULE['collect'](dist,DAY,[SUMMARY],apply=True,now=lambda:NOW)['written']
+    print('PASS player stats, source-reported starters and retained player extension')
+
+
 def check_published_assets():
     folder = ROOT / 'dist' / 'sports-detail' / 'basketball' / 'boxscores'
     files = sorted(folder.glob('*.json.gz'))
@@ -122,4 +154,5 @@ def check_published_assets():
 if __name__ == '__main__':
     check_collection()
     print('PASS: dry-run, exact orientation and season, conflicts, duplicate prevention, rate-limit stop and retained readback')
+    check_player_projection()
     check_published_assets()
