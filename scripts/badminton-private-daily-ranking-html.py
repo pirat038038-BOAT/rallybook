@@ -7,6 +7,7 @@ import os
 import pathlib
 import runpy
 import tempfile
+import sqlite3
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 E=runpy.run_path(str(ROOT/'scripts/badminton-private-daily-ranking-export.py'))
@@ -85,21 +86,31 @@ def main():
         day=now.date()+dt.timedelta(days=offset)
         name=day.isoformat()+'.json.gz'
         path=ROOT/'dist/sports-daily/badminton'/name
-        if not path.is_file():
-            results.append(dict(date=day.isoformat(),status='snapshot_unavailable'));continue
-        board=Q['read'](path)
-        report,rows=E['display'](db,board,None,registry,day,now)
-        content=render(report,rows)
-        # Atomic replacement of dedicated generated HTML only.
         dest=out/('badminton-daily-'+day.isoformat()+'.html')
-        atomic_text(dest,content)
-        results.append(dict(date=day.isoformat(),status='private_html_written',**coverage_metrics(report,rows,now)))
-    summary=dict(status='completed' if all(r['status']=='private_html_written' for r in results if r['date']==now.date().isoformat()) else 'today_unavailable',
+        if not path.is_file():
+            results.append(dict(date=day.isoformat(),status='snapshot_unavailable',previousPageRetained=dest.exists()))
+            continue
+        try:
+            # display() rebuilds reference ranks from the current archive and
+            # reviewed registry. No need for a second materialization or copy.
+            board=Q['read'](path)
+            report,rows=E['display'](db,board,None,registry,day,now)
+            metrics=coverage_metrics(report,rows,now)
+            content=render(report,rows)
+            atomic_text(dest,content)
+            results.append(dict(date=day.isoformat(),status='private_html_written',**metrics))
+        except (OSError,ValueError,TypeError,KeyError,OverflowError,sqlite3.Error,EOFError):
+            results.append(dict(date=day.isoformat(),status='processing_failed',previousPageRetained=dest.exists()))
+    today_ok=any(r['date']==now.date().isoformat() and r['status']=='private_html_written' for r in results)
+    failed=any(r['status']=='processing_failed' for r in results)
+    summary=dict(status='today_unavailable' if not today_ok else 'partial_failure' if failed else 'completed',
         startedAt=now.isoformat(),completedAt=dt.datetime.now(BKK).isoformat(),results=results,requestsAttempted=0,publicationEnabled=False)
     atomic_text(health,json.dumps(summary,ensure_ascii=False,sort_keys=True))
     print(json.dumps(summary,sort_keys=True))
+    return int(not today_ok or failed)
+
 
 if __name__=='__main__':
     import sys
     if sys.argv[1:]==['--self-test']:self_test()
-    else:main()
+    else:sys.exit(main())
