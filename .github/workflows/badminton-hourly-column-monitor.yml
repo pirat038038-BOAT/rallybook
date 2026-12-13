@@ -1,0 +1,63 @@
+name: Badminton hourly column coverage 90
+on:
+  schedule:
+    - cron: '47 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: badminton-hourly-column-monitor
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check audit regression
+        run: python3 scripts/badminton-daily-column-check.py --self-test
+      - name: Audit Bangkok today and yesterday without provider requests
+        run: |
+          python3 - <<'PY'
+          import datetime as dt, json, subprocess, os, pathlib, math
+          today=dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()
+          out=[]
+          failed=False
+          lines=['## Badminton daily coverage target: 90% per eligible column']
+          for day in (today,today-dt.timedelta(days=1)):
+              proc=subprocess.run(['python3','scripts/badminton-daily-column-check.py','--date',day.isoformat()],capture_output=True,text=True)
+              try:
+                  report=json.loads(proc.stdout)
+              except ValueError:
+                  report={'status':'audit_failed'}
+              lines += ['', '### '+day.isoformat()]
+              if proc.returncode or report.get('status')!='observed_board':
+                  failed=True
+                  lines += ['Stored snapshot unavailable; coverage unknown.']
+                  out.append({'date':day.isoformat(),'status':'unavailable'})
+                  continue
+              lines += ['Stored rows: '+str(report['rows']), '| Column | Available | Eligible | Coverage | Additional to 90% |','|---|---:|---:|---:|---:|']
+              gaps=[]
+              for c in report['columns']:
+                  n,a=c['eligible'],c['available']
+                  needed=max(0,math.ceil(n*0.9)-a)
+                  pct=f'{100*a/n:.2f}%' if n else 'N/A'
+                  lines.append(f"| {c['column']} | {a} | {n} | {pct} | {needed} |")
+                  if needed:
+                      gaps.append({'column':c['column'],'additionalRequired':needed})
+              if gaps or not report['rows']:
+                  failed=True
+              out.append({'date':day.isoformat(),'report':report,'belowTarget':gaps,'status':'empty_board' if not report['rows'] else 'below_target' if gaps else 'met'})
+          lines += ['', 'Stored-board audit only. Official rank sidecar is distinct from private Rallybook reference rankings. No provider calls, recovery writes or publication.']
+          pathlib.Path('badminton-hourly-coverage.json').write_text(json.dumps(out,ensure_ascii=False),encoding='utf-8')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:
+              f.write('\n'.join(lines)+'\n')
+          if failed:
+              raise SystemExit('Coverage below target or unavailable; inspect summary')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: badminton-hourly-coverage
+          path: badminton-hourly-coverage.json
+          retention-days: 14
