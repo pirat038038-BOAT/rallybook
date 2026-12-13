@@ -130,7 +130,42 @@ function playerSummary(rows){
  return {listed:rows.length,starts:rows.filter(r=>r.role==='starter').length,bench:rows.filter(r=>r.role==='bench').length,unknownRole:rows.filter(r=>r.role==='unknown').length,appearances:{known:played.length,total:played.length?played.filter(r=>r.stats.played).length:null},metrics:Object.fromEntries(PLAYER_FIELDS.map(k=>[k,metric(k)]))};
 }
 
-const api={leagueRows,form,formComparison,boundMetadata,final,standingRows,seasonTables,h2hModel,venueFor,playerArchive,playerSummary};
+
+const MATCH_TEAM_FIELDS=['possessionPct','totalShots','shotsOnTarget','wonCorners','foulsCommitted','offsides','yellowCards','redCards','expectedGoals'];
+function matchDetail(r){
+ if(!r||!final(r)||r.sourceConflicts||r.supplemental||r.kickoffConfirmed===false||!validTime(r.start)||r.date!==day(r.start))return null;
+ const m=boundMetadata(r);if(!m)return null;
+ const txt=v=>typeof v==='string'&&v.trim()?v.trim():null;
+ const count=v=>Number.isSafeInteger(v)&&v>=0?v:null;
+ const groups=m.teamIds.map(id=>(Array.isArray(m.lineups)?m.lineups:[]).filter(g=>g?.teamId===id&&Array.isArray(g.players)));
+ const valid=groups.map(gs=>gs.length===1&&gs[0].players.length&&gs[0].players.every(p=>p&&typeof p.id==='string'&&/^[1-9]\d*$/.test(p.id)&&txt(p.name))&&new Set(gs[0].players.map(p=>p.id)).size===gs[0].players.length?gs[0]:null);
+ const overlap=valid[0]&&valid[1]&&valid[0].players.some(p=>valid[1].players.some(q=>q.id===p.id));
+ const lineups=valid.map((g,i)=>{
+ if(!g||overlap||g.players.some(p=>(Array.isArray(m.lineups)?m.lineups:[]).some(h=>h?.teamId===m.teamIds[1-i]&&Array.isArray(h.players)&&h.players.some(q=>q?.id===p.id))))return null;
+ const players=g.players.map(p=>({id:p.id,name:txt(p.name),position:txt(p.position),jersey:txt(p.jersey),role:p.starter===true?'Starter':p.starter===false?'Bench':'Unknown'}));
+ const formation=typeof g.formation==='string'&&/^[1-9](?:-[1-9]){2,4}$/.test(g.formation)&&g.formation.split('-').reduce((n,v)=>n+Number(v),0)===10?g.formation:null;
+ return {teamId:m.teamIds[i],formation,elevenConfirmed:g.elevenConfirmed===true&&players.filter(p=>p.role==='Starter').length===11,players};
+ });
+ const raw=Array.isArray(m.events)?m.events:[],ids=new Map();
+ for(const e of raw){if(txt(e?.id))ids.set(e.id,(ids.get(e.id)||0)+1)}
+ const events=[];
+ for(const e of raw){
+ if(!e||!txt(e.id)||ids.get(e.id)!==1||!m.teamIds.includes(e.teamId)||!txt(e.type)||!txt(e.clock))continue;
+ const clock=/^(\d{1,3})(?:\s*['’′])?(?:\s*\+\s*(\d{1,2})(?:\s*['’′])?)?$/.exec(e.clock.trim());
+ if(!clock||Number(clock[1])>120||clock[2]&&!([45,90,105,120].includes(Number(clock[1]))))continue;
+ const athletes=(Array.isArray(e.athletes)?e.athletes:[]).filter(p=>p&&typeof p.id==='string'&&/^[1-9]\d*$/.test(p.id)&&txt(p.name));
+ events.push({id:e.id,teamId:e.teamId,clock:e.clock,type:e.type,minute:Number(clock[1]),added:Number(clock[2]||0),athletes:[...new Set(athletes.map(p=>p.name))]});
+ }
+ events.sort((a,b)=>a.minute-b.minute||a.added-b.added);
+ const h=m.regulationHalves,score=r.score.map(Number);
+ const halves=!r.periodScoreConflict&&!m.regulationHalvesConflict&&h?.basis==='ESPN explicit period IDs, regulation final'&&JSON.stringify(h.periods)==='[1,2]'&&Array.isArray(h.scores)&&h.scores.length===2&&h.scores.every((p,i)=>Array.isArray(p)&&p.length===2&&p.every(v=>count(v)!==null)&&p[0]+p[1]===score[i])?h.scores:null;
+ const teamStats=m.teamIds.map(id=>{const raw=m.teamStats?.[id]||{},stats={};
+ for(const k of MATCH_TEAM_FIELDS){const v=raw[k],fraction=k==='possessionPct'||k==='expectedGoals';stats[k]=typeof v==='number'&&Number.isFinite(v)&&v>=0&&(fraction||Number.isSafeInteger(v))&&(k!=='possessionPct'||v<=100)?v:null}
+ if(stats.shotsOnTarget!==null&&stats.totalShots!==null&&stats.shotsOnTarget>stats.totalShots){stats.shotsOnTarget=null;stats.totalShots=null}return stats});
+ return {lineups,events,excludedEvents:raw.length-events.length,halves,score,teamStats,venue:{name:txt(m.venue?.name),city:txt(m.venue?.city),country:txt(m.venue?.country),capacity:count(m.venue?.capacity)},attendance:count(m.attendance),officials:(Array.isArray(m.officials)?m.officials:[]).filter(o=>txt(o?.name)).map(o=>({name:txt(o.name),role:txt(o.role)})),checkedAt:txt(m.checkedAt),source:txt(m.source)};
+}
+
+const api={leagueRows,form,formComparison,boundMetadata,final,standingRows,seasonTables,h2hModel,venueFor,playerArchive,playerSummary,matchDetail};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(typeof document==='undefined')return;
 const $=id=>document.getElementById(id),get=p=>window.RallybookHubCore.get(p);
@@ -230,11 +265,17 @@ function render(){
  sel.onchange=draw;$('standing-view').onchange=draw;sel.selectedIndex=1;draw();
  }
  else {
- const rs=rows.filter(r=>final(r)&&boundMetadata(r)).filter(r=>!$('team').value||[r.aKey,r.bKey].includes($('team').value)).sort((a,b)=>Date.parse(b.start)-Date.parse(a.start)).slice(0,100);
+ const rs=rows.filter(r=>matchDetail(r)).filter(r=>!$('team').value||[r.aKey,r.bKey].includes($('team').value)).sort((a,b)=>Date.parse(b.start)-Date.parse(a.start)).slice(0,100);
  if(!rs.length){out.textContent='ยังไม่พบรายละเอียดแมตช์ที่ยืนยันได้';return}
  out.innerHTML='<label>แมตช์ <select id="detail"></select></label><div id="detail-result"></div>';const sel=$('detail');opts(sel,rs.map(r=>({id:r.id,name:r.date+' '+r.a+' – '+r.b})),'เลือกแมตช์');
  const draw=()=>{const r=rs.find(x=>x.id===sel.value);if(!r)return;const m=boundMetadata(r),target=$('detail-result');
- if(view==='Team Stats'){const stats=m.teamStats||{},keys=['possessionPct','shots','shotsOnTarget','corners','fouls','offsides','yellowCards','redCards','expectedGoals'];target.innerHTML=table(['สถิติ',r.a,r.b],keys.map(k=>[k,...m.teamIds.map(id=>{const v=stats[id]?.[k];return typeof v==='number'&&Number.isFinite(v)&&v>=0?v:null})]));return}
+ const d=matchDetail(r);if(!d){target.textContent='ไม่พบรายละเอียดที่ยืนยันได้';return}
+ if(view==='Team Stats'){target.innerHTML=table(['สถิติ',r.a,r.b],MATCH_TEAM_FIELDS.map(k=>[k,...d.teamStats.map(t=>t[k])]));return}
+ if(view==='Lineups'){
+ target.innerHTML=d.lineups.map((g,i)=>'<h3>'+esc(i===0?r.a:r.b)+'</h3>'+(!g?'<p>ยังไม่พบรายชื่อที่ยืนยันได้</p>':'<p>Formation: '+esc(g.formation)+' · '+(g.elevenConfirmed?'ยืนยันตัวจริง 11 คน':'รายชื่อตัวจริงยังไม่ครบ')+'</p>'+table(['Player ID','ชื่อ','เบอร์','ตำแหน่ง','สถานะ'],g.players.slice().sort((a,b)=>['Starter','Bench','Unknown'].indexOf(a.role)-['Starter','Bench','Unknown'].indexOf(b.role)).map(p=>[p.id,p.name,p.jersey,p.position,p.role])))).join('')+'<p class="muted">สำรองในรายชื่อไม่ใช่หลักฐานว่าได้ลงสนาม</p>';return}
+ if(view==='Match Events'){
+ target.innerHTML='<h3>'+esc(r.a)+' '+esc(d.score.join(' : '))+' '+esc(r.b)+'</h3>'+table(['ข้อมูล','รายละเอียด'],[['HT',d.halves?d.halves.map(p=>p[0]).join(' : '):null],['2H',d.halves?d.halves.map(p=>p[1]).join(' : '):null],['FT (ผลที่ต้นทางรายงาน)',d.score.join(' : ')],['สนาม',d.venue.name],['เมือง',d.venue.city],['ประเทศสนาม',d.venue.country],['ความจุ',d.venue.capacity],['ผู้ชม',d.attendance],['เจ้าหน้าที่',d.officials.map(o=>o.name+(o.role?' ('+o.role+')':'')).join(', ')||null],['เวลาตรวจ',d.checkedAt]])+'<h3>Match Timeline</h3>'+table(['นาที','ทีม','เหตุการณ์ต้นทาง','ผู้เกี่ยวข้อง'],d.events.map(e=>[e.clock,e.teamId===m.teamIds[0]?r.a:r.b,e.type,e.athletes.join(', ')||null]))+'<p class="muted">เฉพาะเหตุการณ์ที่ต้นทางรายงานและผ่านการตรวจสอบ · ไม่อนุมานผู้ยิง ผู้ช่วย หรือผู้เล่นเข้า/ออก · คัดออก '+d.excludedEvents+' รายการ · ไม่รับรอง Timeline ครบทุกนาที</p>';return}
+
  const lineups=Array.isArray(m.lineups)?m.lineups:[];const ps=[];for(const id of m.teamIds){const groups=lineups.filter(g=>g?.teamId===id&&Array.isArray(g.players));if(groups.length!==1)continue;for(const p of groups[0].players){const st=p.matchStats||{};const metric=k=>Number.isSafeInteger(st[k])&&st[k]>=0?st[k]:null;ps.push([id===m.teamIds[0]?r.a:r.b,p.displayName??p.name,p.starter===true?'Starter':p.starter===false?'Bench':null,...(view==='Player Stats'?['minutesPlayed','goals','assists','shots','shotsOnTarget','yellowCards','redCards'].map(metric):[])])}}
  target.innerHTML=ps.length?table(['ทีม','ผู้เล่น','Lineup',...(view==='Player Stats'?['MIN','Goals','Assists','Shots','SOT','YC','RC']:[])],ps):'ไม่มีรายชื่อที่ยืนยันได้'};
  sel.onchange=draw;if(sel.options.length>1){sel.selectedIndex=1;draw()}
@@ -247,7 +288,7 @@ async function load(){
 }
 async function init(){
  const t=day(Date.now());$('from').value=t;$('to').value=shift(t,13);$('form-cutoff').value=t;
- for(const name of ['Overview','Daily','Upcoming','Standings','Teams','Match History','Statistics / H2H','H2H','Team Stats','Player Center','Player Stats','Lineups']){const b=document.createElement('button');b.textContent=name;b.setAttribute('aria-pressed',String(name===view));b.onclick=()=>{view=name;for(const x of $('tabs').children)x.setAttribute('aria-pressed',String(x===b));render()};$('tabs').append(b)}
+ for(const name of ['Overview','Daily','Upcoming','Standings','Teams','Match History','Statistics / H2H','H2H','Team Stats','Player Center','Player Stats','Lineups','Match Events']){const b=document.createElement('button');b.textContent=name;b.setAttribute('aria-pressed',String(name===view));b.onclick=()=>{view=name;for(const x of $('tabs').children)x.setAttribute('aria-pressed',String(x===b));render()};$('tabs').append(b)}
  for(const id of ['priority','continent','country','gender','group','search'])$(id).addEventListener('input',catalog);
  for(const id of ['team','opponent','scope','window','form-cutoff'])$(id).onchange=()=>{h2hPage=0;render()};$('load').onclick=load;
  try{const data=await get('football-league-master.json');if(!Array.isArray(data?.competitions))throw Error('master');master=data.competitions;const a=master.filter(x=>x.priority==='A');$('metrics').innerHTML=[['Master',master.length],['Priority A',a.length],['Men A',a.filter(x=>x.gender==='Men').length],['Women A',a.filter(x=>x.gender==='Women').length]].map(([k,v])=>'<div class="panel">'+esc(k)+'<strong>'+esc(v)+'</strong></div>').join('');catalog();render()}catch{$('result').textContent='โหลด League Master ไม่สำเร็จ';return}
