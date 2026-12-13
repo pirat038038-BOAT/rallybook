@@ -1,0 +1,79 @@
+"""Build a local, read-only Tennis 11 career-high gap inventory.
+No provider requests, no modification of source records.
+"""
+import argparse
+import csv
+import datetime as dt
+import json
+import pathlib
+import runpy
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+D = ROOT / "dist"
+
+def build(data, engine, today, cohorts=None):
+    cohorts = {} if cohorts is None else cohorts
+    candidates = engine["roster"](cohorts)
+    engine["ranking_exception_roster"](candidates, cohorts, D)
+    bangkok_day = dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()
+    candidates, _ = engine["daily_roster_candidates"](candidates, D/"daily/dates", bangkok_day, cohorts)
+    records = data.get("explorerPlayers", {})
+    candidates, _ = engine["recover_identities"](candidates, data.get("explorerIdentities", {}), records)
+    candidates, _ = engine["recover_wta_archive_ids"](candidates, D/"doubles-data/official-rankings", today)
+    candidates, _ = engine["reconcile_atp_ids"](candidates, ROOT/"data/atp-career-high-evidence.json", ROOT/"data/atp-identity-catalog.json", today)
+    return inventory(candidates, data, engine["combined_coverage"], today, cohorts)
+
+def inventory(candidates, data, coverage, today, cohorts):
+    rows = []
+    official = data.get("players", {})
+    explorer = data.get("explorerPlayers", {})
+    archive = data.get("archiveBestPlayers", {})
+    atp = data.get("atpPlayers", {})
+    for url, (player, tour) in candidates.items():
+        pid = str(player.get("id", ""))
+        # Limit each evidence map to this exact identity. The shared resolver
+        # still validates name, tour, DOB, rank and source.
+        key = "women:" + pid
+        group = coverage({url:(player,tour)},
+                         {url:explorer[url]} if url in explorer else {},
+                         {key:official[key]} if key in official else {},
+                         today,
+                         {url:archive[url]} if url in archive else {},
+                         {url:atp[url]} if url in atp else {})
+        for resolved, counts in group.items():
+            for kind in ("singles", "doubles"):
+                if counts[kind+"Rank"]:
+                    continue
+                reason = "archive_only" if counts[kind+"ArchiveRankOnly"] else "missing_verified_rank"
+                rows.append({"name":player.get("name",""),"tour":resolved,
+                             "discipline":kind,"profileUrl":url,
+                             "cohort":cohorts.get(url,"unclassified"),
+                             "reason":reason})
+    return sorted(rows,key=lambda r:(r["tour"],r["discipline"],r["name"].casefold(),r["profileUrl"]))
+
+def safe(value):
+    s = str(value)
+    return "'"+s if s.lstrip().startswith(("=","+","-","@")) else s
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--input",type=pathlib.Path,default=D/"career-high.json")
+    p.add_argument("--tour",choices=["all","men","women","unconfirmed"],default="all")
+    p.add_argument("--discipline",choices=["all","singles","doubles"],default="all")
+    p.add_argument("--format",choices=["json","csv"],default="json")
+    args=p.parse_args()
+    engine=runpy.run_path(str(ROOT/"scripts/refresh-explorer-career-high.py"))
+    data=json.loads(args.input.read_text())
+    rows=build(data,engine,dt.datetime.now(dt.timezone.utc).date())
+    rows=[r for r in rows if (args.tour=="all" or r["tour"]==args.tour) and (args.discipline=="all" or r["discipline"]==args.discipline)]
+    if args.format=="json":
+        print(json.dumps({"reportCheckedAt":data.get("combinedCoverage",{}).get("checkedAt"),"scope":"Roster discipline gaps; absence of verified career high is not proof of a missing or existing ranking","gapRows":len(rows),"distinctProfiles":len({r["profileUrl"] for r in rows}),"rows":rows},ensure_ascii=False))
+    else:
+        fields=["name","tour","discipline","profileUrl","cohort","reason"]
+        writer=csv.DictWriter(sys.stdout,fieldnames=fields)
+        writer.writeheader()
+        writer.writerows({k:safe(v) for k,v in r.items()} for r in rows)
+
+if __name__=="__main__":
+    main()
