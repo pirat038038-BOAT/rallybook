@@ -182,9 +182,7 @@ function matchDetail(r){
  events.sort((a,b)=>a.minute-b.minute||a.added-b.added);
  const h=m.regulationHalves,score=r.score.map(Number);
  const halves=!r.periodScoreConflict&&!m.regulationHalvesConflict&&h?.basis==='ESPN explicit period IDs, regulation final'&&JSON.stringify(h.periods)==='[1,2]'&&Array.isArray(h.scores)&&h.scores.length===2&&h.scores.every((p,i)=>Array.isArray(p)&&p.length===2&&p.every(v=>count(v)!==null)&&p[0]+p[1]===score[i])?h.scores:null;
- const teamStats=m.teamIds.map(id=>{const raw=m.teamStats?.[id]||{},stats={};
- for(const k of MATCH_TEAM_FIELDS){const v=raw[k],fraction=k==='possessionPct'||k==='expectedGoals';stats[k]=typeof v==='number'&&Number.isFinite(v)&&v>=0&&(fraction||Number.isSafeInteger(v))&&(k!=='possessionPct'||v<=100)?v:null}
- if(stats.shotsOnTarget!==null&&stats.totalShots!==null&&stats.shotsOnTarget>stats.totalShots){stats.shotsOnTarget=null;stats.totalShots=null}return stats});
+ const teamStats=m.teamIds.map(id=>verifiedTeamFields(m.teamStats?.[id]));
  return {lineups,events,excludedEvents:raw.length-events.length,halves,score,teamStats,venue:{name:txt(m.venue?.name),city:txt(m.venue?.city),country:txt(m.venue?.country),capacity:count(m.venue?.capacity)},attendance:count(m.attendance),officials:(Array.isArray(m.officials)?m.officials:[]).filter(o=>txt(o?.name)).map(o=>({name:txt(o.name),role:txt(o.role)})),checkedAt:txt(m.checkedAt),source:txt(m.source)};
 }
 
@@ -335,7 +333,64 @@ function playerRecoveryReview(history,master,now=Date.now(),limit=20){
  return {checkedAt:new Date(now).toISOString(),cutoff,leagues,totalCandidates:jobs.length,queue,networkRequests:0,canonicalWrites:0};
 }
 
-const api={leagueRows,form,formComparison,boundMetadata,final,standingRows,seasonTables,h2hModel,venueFor,playerArchive,playerSummary,matchDetail,coverageReport,coverageTotals,resolveLeagueId,reviewedScopes,fixtureDates,fixtureWindow,historicalIndex,historicalSeason,historyView,playerFieldCoverage,playerRecoveryReview};
+
+// Validate each field independently. Zero is observed data, not a substitute for missing.
+function verifiedTeamFields(raw){
+ const out={};for(const k of MATCH_TEAM_FIELDS){
+ const v=raw?.[k],fraction=k==='possessionPct'||k==='expectedGoals';
+ out[k]=typeof v==='number'&&Number.isFinite(v)&&v>=0&&(fraction||Number.isSafeInteger(v))&&(k!=='possessionPct'||v<=100)?v:null;
+ }
+ if(out.totalShots!==null&&out.shotsOnTarget!==null&&out.shotsOnTarget>out.totalShots){out.totalShots=null;out.shotsOnTarget=null}
+ return out;
+}
+// Retained cache preview only: exact event, feed, ordered teams, time, final score and source timestamp.
+function teamCachePreview(r,item,now=Date.now()){
+ const season=historicalSeason(r),m=boundMetadata(r);
+ const native=[0,1].map(i=>verifiedTeamFields(m?.teamStats?.[String(i?r.bId:r.aId)]));
+ const no={native,candidates:[],conflicts:[]};
+ if(!season||!item||!final(r)||r.sourceConflicts||r.supplemental||r.kickoffConfirmed===false||!validTime(r.start))return no;
+ const feed=season.split('|')[1],ids=[String(r.aId),String(r.bId)],b=item.binding;
+ const source=item.teamStatsSource??item.source,checked=item.teamStatsCheckedAt??item.checkedAt;
+ if(!b||b.id!==r.id||b.start!==r.start||JSON.stringify(b.teamIds)!==JSON.stringify(ids)||JSON.stringify(b.score)!==JSON.stringify(r.score.map(Number))||item.feed!==feed||source!=='https://site.api.espn.com/apis/site/v2/sports/'+feed+'/summary?event='+r.id.slice('espn-football-'.length)||!validTime(checked)||Date.parse(checked)<Date.parse(r.start)||Date.parse(checked)>now||r.matchMetadata&&!m)return no;
+ const candidates=[],conflicts=[];
+ for(let i=0;i<2;i++){
+ const cached=verifiedTeamFields(item.teamStats?.[ids[i]]),old=native[i],merged={...old};
+ for(const k of MATCH_TEAM_FIELDS){
+ if(cached[k]===null)continue;
+ if(old[k]!==null){if(old[k]!==cached[k])conflicts.push({teamId:ids[i],field:k,retained:old[k],cached:cached[k]});continue}
+ merged[k]=cached[k];candidates.push({teamId:ids[i],field:k,value:cached[k],source,checkedAt:checked});
+ }
+ if(merged.totalShots!==null&&merged.shotsOnTarget!==null&&merged.shotsOnTarget>merged.totalShots){
+ for(const k of ['totalShots','shotsOnTarget'])if(candidates.some(x=>x.teamId===ids[i]&&x.field===k))conflicts.push({teamId:ids[i],field:k,reason:'shotsConsistency'});
+ }
+ }
+ return {native,candidates:candidates.filter(x=>!conflicts.some(c=>c.teamId===x.teamId&&c.field===x.field)),conflicts};
+}
+function teamRecoveryReview(history,master,cache=null,now=Date.now(),limit=20){
+ if(!Number.isInteger(limit)||limit<1||limit>50)throw Error('limit must be 1..50');
+ const index=historicalIndex(history,master),leagues=[],jobs=[];
+ for(const l of master.filter(x=>x.priority==='A')){
+ const rows=(index.byLeague.get(l.id)||[]).filter(r=>final(r)&&Date.parse(r.start)<now);
+ const fields=Object.fromEntries(MATCH_TEAM_FIELDS.map(k=>[k,{both:0,one:0,missing:0,recoverableCells:0,pct:null}]));
+ let eligible=0,unbound=0,cacheCandidates=0,conflictCells=0;
+ for(const r of rows){
+ const season=historicalSeason(r),p=teamCachePreview(r,cache?.entries?.[r.id],now);
+ let gaps=0;
+ for(const k of MATCH_TEAM_FIELDS){const n=p.native.filter(t=>t[k]!==null).length,f=fields[k];f[n===2?'both':n===1?'one':'missing']++;gaps+=2-n;f.recoverableCells+=p.candidates.filter(c=>c.field===k).length}
+ cacheCandidates+=p.candidates.length;conflictCells+=p.conflicts.length;
+ if(!season){unbound++;continue}eligible++;
+ if(gaps)jobs.push({leagueId:l.id,gender:l.gender,matchId:r.id,season,feed:season.split('|')[1],start:r.start,date:r.date,teamIds:[String(r.aId),String(r.bId)],score:r.score.map(Number),missingCells:gaps,recoverableCells:p.candidates.length,cachePreview:p.candidates,conflicts:p.conflicts,providerRequestAuthorized:false,canonicalWriteAllowed:false});
+ }
+ for(const f of Object.values(fields))f.pct=rows.length?100*f.both/rows.length:null;
+ leagues.push({id:l.id,gender:l.gender,completed:rows.length,eligible,unbound,cacheCandidates,conflictCells,fields});
+ }
+ const sorted=jobs.sort((a,b)=>b.recoverableCells-a.recoverableCells||b.missingCells-a.missingCells||Date.parse(b.start)-Date.parse(a.start)||a.matchId.localeCompare(b.matchId));
+ const lanes=['Men','Women'].map(g=>sorted.filter(j=>j.gender===g));lanes.push(sorted.filter(j=>!['Men','Women'].includes(j.gender)));
+ const queue=[];while(queue.length<limit&&lanes.some(xs=>xs.length))for(const xs of lanes)if(xs.length&&queue.length<limit)queue.push(xs.shift());
+ return {checkedAt:new Date(now).toISOString(),cacheAvailable:!!cache?.entries,leagues,totalCandidates:jobs.length,queue,networkRequests:0,canonicalWrites:0};
+}
+
+const api={leagueRows,form,formComparison,boundMetadata,final,standingRows,seasonTables,h2hModel,venueFor,playerArchive,playerSummary,matchDetail,coverageReport,coverageTotals,resolveLeagueId,reviewedScopes,fixtureDates,fixtureWindow,historicalIndex,historicalSeason,historyView,playerFieldCoverage,playerRecoveryReview,verifiedTeamFields,teamCachePreview,teamRecoveryReview};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(typeof document==='undefined')return;
 const $=id=>document.getElementById(id),get=p=>window.RallybookHubCore.get(p);
@@ -455,7 +510,7 @@ function render(){
  out.innerHTML='<label>แมตช์ <select id="detail"></select></label><div id="detail-result"></div>';const sel=$('detail');opts(sel,rs.map(r=>({id:r.id,name:r.date+' '+r.a+' – '+r.b})),'เลือกแมตช์');
  const draw=()=>{const r=rs.find(x=>x.id===sel.value);if(!r)return;const m=boundMetadata(r),target=$('detail-result');
  const d=matchDetail(r);if(!d){target.textContent='ไม่พบรายละเอียดที่ยืนยันได้';return}
- if(view==='Team Stats'){target.innerHTML=table(['สถิติ',r.a,r.b],MATCH_TEAM_FIELDS.map(k=>[k,...d.teamStats.map(t=>t[k])]));return}
+ if(view==='Team Stats'){const complete=d.teamStats.filter(Boolean),n=MATCH_TEAM_FIELDS.filter(k=>complete.every(t=>t[k]!==null)).length;target.innerHTML='<p>สถิติครบทั้งสองทีม '+n+' / '+MATCH_TEAM_FIELDS.length+' ช่อง · — ไม่มีข้อมูล ไม่ใช่ 0</p>'+table(['สถิติ',r.a,r.b,'สถานะ'],MATCH_TEAM_FIELDS.map(k=>[k,...d.teamStats.map(t=>t[k]),d.teamStats.every(t=>t[k]!==null)?'ครบทั้งสองทีม':d.teamStats.some(t=>t[k]!==null)?'มีหนึ่งทีม':'ไม่มีข้อมูล']));return}
  if(view==='Lineups'){
  target.innerHTML=d.lineups.map((g,i)=>'<h3>'+esc(i===0?r.a:r.b)+'</h3>'+(!g?'<p>ยังไม่พบรายชื่อที่ยืนยันได้</p>':'<p>Formation: '+esc(g.formation)+' · '+(g.elevenConfirmed?'ยืนยันตัวจริง 11 คน':'รายชื่อตัวจริงยังไม่ครบ')+'</p>'+table(['Player ID','ชื่อ','เบอร์','ตำแหน่ง','สถานะ'],g.players.slice().sort((a,b)=>['Starter','Bench','Unknown'].indexOf(a.role)-['Starter','Bench','Unknown'].indexOf(b.role)).map(p=>[p.id,p.name,p.jersey,p.position,p.role])))).join('')+'<p class="muted">สำรองในรายชื่อไม่ใช่หลักฐานว่าได้ลงสนาม</p>';return}
  if(view==='Match Events'){
