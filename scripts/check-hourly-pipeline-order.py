@@ -82,7 +82,8 @@ def exercise(full=False,fail=(),approved=True):
         try:
             exec(plan,{'ROOT':root,'full':full,'subprocess':fake,'sys':sys,'dt':dt,'json':json,'os':env,'lifecycle':lifecycle,'lifecycle_rows':initial,
                 'runpy':SimpleNamespace(run_path=lambda p: runpy.run_path(str(ROOT/'scripts'/pathlib.Path(p).name))),
-                'football_before':before,'football_loss_audit':audit,'football_audit_days':days,'football_audit_started':started})
+                'football_before':before,'football_loss_audit':audit,'football_audit_days':days,'football_audit_started':started,
+                'basketball_snapshot':None,'basketball_snapshot_dir':None})
             result=json.loads((root/'dist/sports-detail/football/data-loss-audit.json').read_text())
             assert result['missingPreviouslyAvailableCells']==0 and result['networkRequests']==0
             preview=json.loads((root/'dist/sports-detail/football/automatic-recovery-preview.json').read_text())
