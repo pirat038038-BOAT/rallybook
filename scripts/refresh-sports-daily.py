@@ -1595,6 +1595,29 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
     doc['tournamentCalendarCoverage']=BADMINTONAPI['enrich_fixture_calendar'](clean,badminton_calendar,dt.datetime.now(dt.timezone.utc))
     level_now=dt.datetime.now(dt.timezone.utc)
     doc['titleLevelRecovery']={'added':sum(title_level['attach'](r,r,level_now) for r in clean),'requestsAttempted':0}
+    # Measure snapshot-to-snapshot changes at the same audit clock.
+    # Changes include newly discovered fixtures, not just recovered cells.
+    try:
+     audit=runpy.run_path(str(ROOT/'scripts/badminton-daily-column-check.py'))['audit']
+     audit_now=dt.datetime.now(dt.timezone.utc)
+     old_board={'sport':'badminton','date':day.isoformat(),'matches':previous.get('matches',[])}
+     before=audit(old_board,None,day,audit_now)
+     after=audit(doc,None,day,audit_now)
+     prior={c['column']:c for c in before['columns']}
+     changes={}
+     for c in after['columns']:
+      k=c['column']
+      if k in ('rankA','rankB','rankPointsA','rankPointsB'):continue
+      b=prior[k];n=c['eligible'];a=c['available']
+      changes[k]={'beforeAvailable':b['available'],'beforeEligible':b['eligible'],
+       'afterAvailable':a,'afterEligible':n,'netAvailableChange':a-b['available'],
+       'beforePct':b['coveragePct'],'afterPct':c['coveragePct'],
+       'additionalTo90':max(0,(9*n+9)//10-a)}
+     doc['columnRecoveryResult']={'status':'observed_snapshot_comparison','beforeRows':before['rows'],
+      'afterRows':after['rows'],'columns':changes,'rankingScope':'private_archive_not_measured',
+      'causalRecoveryAttribution':False,'requestsAttempted':0}
+    except (OSError,ValueError,TypeError,KeyError,OverflowError):
+     doc['columnRecoveryResult']={'status':'comparison_unavailable','requestsAttempted':0}
     doc['duplicateReview']=badminton_duplicate_review(clean)
     doc['initialAliasReview']=badminton_initial_review(clean)
     doc['doublesOrderReview']=badminton_doubles_order_review(clean)
@@ -1615,6 +1638,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
     available[day.isoformat()]['doublesOrderReviewPairs']=doc['doublesOrderReview']['uniqueReviewPairs']
     available[day.isoformat()]['tournamentCalendarCoverage']=doc['tournamentCalendarCoverage']
     available[day.isoformat()]['categoryRecovery']=doc['categoryRecovery']
+    available[day.isoformat()]['columnRecoveryResult']=doc['columnRecoveryResult']
     available[day.isoformat()]['categoryTransition']=doc['categoryTransition']
   state['sports'][sport]={'dates':available,'coverage':doc['coverage'],'connectionStatus':doc['connectionStatus'],'sources':reports[sport],'lastAttemptAt':checked}
   if sport=='football':
