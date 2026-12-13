@@ -61,9 +61,50 @@ def league_center(conn, season_id, now, *, window=5, side="overall", page=1, pag
             "form":{"window":window,"side":side,"rows":form,"official_rank":None},
             "official_standings":official,"note":"Form requires authorized, reviewed final-score evidence before cutoff. Fixtures/results lists show current stored status, not historical point-in-time status. Home/away is nominal."}
 
-def h2h(conn, team_a_id, team_b_id, now, *, season_id=None, competition_id=None):
+def h2h(conn, team_a_id, team_b_id, now, *, season_id=None, competition_id=None,
+        window=5, side="overall", page=1, page_size=25):
+    """Compare the exact same meetings, with venue filters relative to team A."""
     if type(team_a_id) is not int or type(team_b_id) is not int or min(team_a_id,team_b_id)<1 or team_a_id==team_b_id:
         raise ValueError("Distinct team IDs required")
-    return {"team_a":team_form(conn,team_a_id,now,season_id=season_id,competition_id=competition_id,opponent_id=team_b_id,require_observation=True),
-            "team_b":team_form(conn,team_b_id,now,season_id=season_id,competition_id=competition_id,opponent_id=team_a_id,require_observation=True),
-            "note":"H2H uses nominal home and away sides from stored records."}
+    if window not in WINDOWS or side not in ("overall","home","away"):
+        raise ValueError("Invalid H2H window or side")
+    if type(page) is not int or page<1 or type(page_size) is not int or not 1<=page_size<=200:
+        raise ValueError("Invalid pagination")
+    b_side={"overall":"overall","home":"away","away":"home"}[side]
+    conn.execute("SAVEPOINT vb69_h2h")
+    try:
+        teams=conn.execute("SELECT id,gender,discipline FROM vb2_teams WHERE id IN (?,?)",(team_a_id,team_b_id)).fetchall()
+        if len(teams)!=2 or tuple(teams[0][1:])!=tuple(teams[1][1:]):
+            raise ValueError("Teams must exist and share gender and discipline")
+        a=team_form(conn,team_a_id,now,season_id=season_id,competition_id=competition_id,
+            opponent_id=team_b_id,require_observation=True,history_side=side,history_page=page,history_page_size=page_size)
+        b=team_form(conn,team_b_id,now,season_id=season_id,competition_id=competition_id,
+            opponent_id=team_a_id,require_observation=True,history_side=b_side,history_page=page,history_page_size=page_size)
+        x,y=a["windows"][side][str(window)],b["windows"][b_side][str(window)]
+        if (x["match_ids"]!=y["match_ids"] or x["wins"]!=y["losses"] or x["losses"]!=y["wins"]
+                or x["sets_for"]!=y["sets_against"] or x["sets_against"]!=y["sets_for"]):
+            raise ValueError("H2H sample or result conflict")
+        limit=max(0,x["played"]-(page-1)*page_size)
+        ar=a["history"]["rows"][:limit]
+        br=b["history"]["rows"][:limit]
+        if len(ar)!=len(br):raise ValueError("History size mismatch")
+        history=[]
+        for u,v in zip(ar,br):
+            if u["match_id"]!=v["match_id"] or u["sets_for"]!=v["sets_against"] or u["sets_against"]!=v["sets_for"]:
+                raise ValueError("History orientation mismatch")
+            us,vs=u["set_scores"],v["set_scores"]
+            scores=None
+            if us is not None and vs is not None and len(us)==len(vs) and all(
+                p["set_no"]==q["set_no"] and p["points_for"]==q["points_against"] and p["points_against"]==q["points_for"]
+                for p,q in zip(us,vs)):
+                scores=[{"set_no":p["set_no"],"points_a":p["points_for"],"points_b":p["points_against"]} for p in us]
+            history.append({"match_id":u["match_id"],"start_bangkok":stamp(u["start_utc"]).astimezone(TH).isoformat(),
+                "competition":u["competition"],"season_id":u["season_id"],"team_a_side":u["venue_side"],
+                "score_a":u["sets_for"],"score_b":u["sets_against"],"winner_id":team_a_id if u["win"] else team_b_id,
+                "set_scores":scores})
+        return {"version":"6.9","team_a":a,"team_b":b,"comparison":{"window":window,
+                "side_a":side,"side_b":b_side,"team_a":x,"team_b":y},
+                "history":{"total":x["played"],"page":page,"page_size":page_size,"rows":history},
+                "note":"Both teams use identical observed meetings. Home/away is relative to team A and nominal, not verified venue. Missing matches are not estimated."}
+    finally:
+        conn.execute("RELEASE vb69_h2h")
