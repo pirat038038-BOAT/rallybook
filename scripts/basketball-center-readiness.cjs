@@ -10,6 +10,8 @@ function main(){
  const folders={canonical:path.join(DIST,'sports-daily','basketball'),api:path.join(DIST,'basketball-api'),boxscore:path.join(DIST,'sports-detail','basketball','boxscores')};
  const archiveDates={canonical:dates(folders.canonical),api:dates(folders.api)};
  const report=A.build(before,archiveDates,(kind,date)=>read(path.join(folders[kind],date+'.json.gz')));
+ const readOptional=name=>{try{return read(path.join(ROOT,'data',name))}catch{return null}};
+ report.fixtureRecovery=A.fixtureRecovery(report,readOptional('api-sports-extra-probe-report.json')?.sports?.basketball,readOptional('api-basketball-reservation-status.json'),readOptional('api-basketball-games-date-cooldown.json'),Date.parse(report.checkedAt));
  const out=path.join(DIST,'basketball-api','league-readiness.json');
  fs.writeFileSync(out+'.tmp',JSON.stringify(report));fs.renameSync(out+'.tmp',out);
  console.log('BASKETBALL_LEAGUE_READINESS '+JSON.stringify(report.summary));
