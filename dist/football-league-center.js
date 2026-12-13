@@ -10,9 +10,32 @@ const validTime=v=>typeof v==='string'&&/(?:Z|[+-]\d\d:\d\d)$/.test(v)&&Number.i
 const day=v=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date(v));
 const shift=(d,n)=>new Date(Date.parse(d+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);
 const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// Reviewed literal provider scopes from CI inventory 16666230683.
+// Missing men's gender is accepted only for explicit domestic league scopes;
+// missing women's country requires a country-specific source competition title.
+// These are archive label associations, not verified native feed connections.
+const reviewedScopes=[{"id":"FB0001","provider":"ESPN","country":"England","label":"English Premier League","gender":"","masterCountry":"England","masterName":"Premier League","masterGender":"Men"},{"id":"FB0005","provider":"ESPN","country":"Italy","label":"Serie A","gender":"","masterCountry":"Italy","masterName":"Serie A","masterGender":"Men"},{"id":"FB0007","provider":"Scores24","country":"Germany","label":"Bundesliga","gender":"","masterCountry":"Germany","masterName":"Bundesliga","masterGender":"Men"},{"id":"FB0001","provider":"Scores24","country":"England","label":"Premier League","gender":"","masterCountry":"England","masterName":"Premier League","masterGender":"Men"},{"id":"FB0005","provider":"Scores24","country":"Italy","label":"Serie A","gender":"","masterCountry":"Italy","masterName":"Serie A","masterGender":"Men"},{"id":"FB0009","provider":"Scores24","country":"France","label":"Ligue 1","gender":"","masterCountry":"France","masterName":"Ligue 1","masterGender":"Men"},{"id":"FB0003","provider":"Scores24","country":"Spain","label":"La Liga","gender":"","masterCountry":"Spain","masterName":"La Liga","masterGender":"Men"},{"id":"FB0013","provider":"Scores24","country":"Netherlands","label":"Eredivisie","gender":"","masterCountry":"Netherlands","masterName":"Eredivisie","masterGender":"Men"},{"id":"FB0014","provider":"ESPN","country":"Netherlands","label":"Dutch Vrouwen Eredivisie","gender":"women","masterCountry":"Netherlands","masterName":"Vrouwen Eredivisie","masterGender":"Women"},{"id":"FB0006","provider":"Scores24","country":"Italy","label":"Serie A, Women","gender":"women","masterCountry":"Italy","masterName":"Serie A Women","masterGender":"Women"},{"id":"FB0010","provider":"Scores24","country":"France","label":"Division 1 Women","gender":"women","masterCountry":"France","masterName":"Première Ligue","masterGender":"Women"},{"id":"FB0004","provider":"Scores24","country":"Spain","label":"Primera Division Women","gender":"women","masterCountry":"Spain","masterName":"Liga F","masterGender":"Women"},{"id":"FB0002","provider":"Scores24","country":"England","label":"The FA Women's Super League","gender":"women","masterCountry":"England","masterName":"Women's Super League (WSL)","masterGender":"Women"},{"id":"FB0004","provider":"Betapilive","country":"Spain","label":"Spain. Primera Division. Women","gender":"women","masterCountry":"Spain","masterName":"Liga F","masterGender":"Women"},{"id":"FB0018","provider":"Betapilive","country":"Turkey","label":"Turkish SuperLeague. Women","gender":"women","masterCountry":"Turkey","masterName":"Women's Super League","masterGender":"Women"},{"id":"FB0104","provider":"Betapilive","country":"Japan","label":"Japan. WE League. Women","gender":"women","masterCountry":"Japan","masterName":"WE League","masterGender":"Women"},{"id":"FB0229","provider":"AiScore","country":"","label":"Argentine Women's League","gender":"women","masterCountry":"Argentina","masterName":"Primera División A Femenina","masterGender":"Women"},{"id":"FB0238","provider":"AiScore","country":"","label":"Chilean Women's Division 1","gender":"women","masterCountry":"Chile","masterName":"Campeonato Nacional Femenino","masterGender":"Women"},{"id":"FB0244","provider":"AiScore","country":"","label":"Paraguayan Women's League","gender":"women","masterCountry":"Paraguay","masterName":"Campeonato Femenino","masterGender":"Women"},{"id":"FB0016","provider":"AiScore","country":"","label":"Belgian Women's Super League","gender":"women","masterCountry":"Belgium","masterName":"Women's Super League","masterGender":"Women"},{"id":"FB0242","provider":"AiScore","country":"","label":"Uruguay Women's League","gender":"women","masterCountry":"Uruguay","masterName":"Campeonato Uruguayo Femenino","masterGender":"Women"},{"id":"FB0020","provider":"AiScore","country":"","label":"Scottish Women's Premier League","gender":"women","masterCountry":"Scotland","masterName":"SWPL 1","masterGender":"Women"},{"id":"FB0138","provider":"AiScore","country":"","label":"Indian Women's League","gender":"women","masterCountry":"India","masterName":"Indian Women's League","masterGender":"Women"},{"id":"FB0002","provider":"AiScore","country":"","label":"English FA Women's Super League","gender":"women","masterCountry":"England","masterName":"Women's Super League (WSL)","masterGender":"Women"},{"id":"FB0231","provider":"AiScore","country":"","label":"Argentine Women's League B","gender":"women","masterCountry":"Argentina","masterName":"Primera B Femenina","masterGender":"Women"}];
+const scopeKey=r=>JSON.stringify([r.provider,country(r.country),norm(r.competition),norm(r.gender)]);
+const reviewedIndex=new Map(reviewedScopes.map(x=>[JSON.stringify([x.provider,country(x.country),norm(x.label),norm(x.gender)]),x]));
+function reviewedLeagueId(r,master){
+ const rule=reviewedIndex.get(scopeKey(r));if(!rule)return null;
+ if(!validKey(String(r.aId??''))||!validKey(String(r.bId??''))||String(r.aId)===String(r.bId)||typeof r.a!=='string'||!r.a.trim()||typeof r.b!=='string'||!r.b.trim())return null;
+ if(rule.masterGender==='Men'&&/\b(?:women|womens|female|ladies|girls|femenil|feminino|u[ -]?\d{2}|reserves?|youth)\b|\(w\)/i.test(r.a+' '+r.b))return null;
+ if(rule.masterGender==='Women'&&/\b(?:men|mens|male|u[ -]?\d{2}|reserves?|youth)\b/i.test(r.a+' '+r.b))return null;
+ const l=master.find(m=>m.id===rule.id&&m.country===rule.masterCountry&&m.name===rule.masterName&&m.gender===rule.masterGender&&m.priority==='A');
+ return l?.id??null;
+}
+function resolveLeagueId(r,master){
+ const direct=master.filter(m=>matchesName(r,m));
+ if(direct.length>1)return null;
+ const reviewed=reviewedLeagueId(r,master);
+ return direct.length===1?(reviewed&&reviewed!==direct[0].id?null:direct[0].id):reviewed;
+}
+
 function leagueRows(rows,l,master){
  const ids=new Map();for(const r of rows)if(r?.id)ids.set(r.id,(ids.get(r.id)||0)+1);
- return rows.filter(r=>r&&typeof r.id==='string'&&ids.get(r.id)===1&&!r.supplemental&&!r.sourceConflicts&&r.kickoffConfirmed!==false&&validTime(r.start)&&r.date===day(r.start)&&matchesName(r,l)&&master.filter(m=>matchesName(r,m)).length===1);
+ return rows.filter(r=>r&&typeof r.id==='string'&&ids.get(r.id)===1&&!r.supplemental&&!r.sourceConflicts&&r.kickoffConfirmed!==false&&validTime(r.start)&&r.date===day(r.start)&&resolveLeagueId(r,master)===l.id);
 }
 function final(r){return r.status==='completed'&&[1,2,'draw'].includes(r.winner)&&Array.isArray(r.score)&&r.score.length===2&&r.score.every(v=>(typeof v==='number'||typeof v==='string'&&/^\d+$/.test(v))&&Number.isSafeInteger(Number(v))&&Number(v)>=0)}
 function boundMetadata(r){const m=r.matchMetadata;return m&&r.provider==='ESPN'&&m.provider==='ESPN'&&r.id==='espn-football-'+m.eventId&&m.start===r.start&&m.homeAwayVerified===true&&String(r.aId)!==String(r.bId)&&[r.aId,r.bId].every(v=>/^[1-9]\d*$/.test(String(v)))&&JSON.stringify(m.teamIds)===JSON.stringify([String(r.aId),String(r.bId)])?m:null}
@@ -180,8 +203,10 @@ function coverageReport(master,history,tables,boards,now=Date.now(),horizon=14){
  if(!r||typeof r.id!=='string'||!r.id.trim()||ids.get(r.id)!==1||r.supplemental||r.sourceConflicts||r.kickoffConfirmed===false||!validTime(r.start)||r.date!==day(r.start))continue;
  const p=pair(r);if(p&&pairs.get(p)!==1)continue;
  const found=scope.get(JSON.stringify([country(r.country),norm(r.gender),norm(r.competition)]));
- if(found?.size!==1)continue;
- const id=[...found][0];if(!out.has(id))out.set(id,[]);out.get(id).push(r);
+ if(found?.size>1)continue;
+ const reviewed=reviewedLeagueId(r,master),direct=found?.size===1?[...found][0]:null;
+ if(direct&&reviewed&&direct!==reviewed)continue;
+ const id=direct||reviewed;if(!id)continue;if(!out.has(id))out.set(id,[]);out.get(id).push(r);
  }
  return out;
  }
@@ -213,7 +238,7 @@ function coverageTotals(leagues){
  return {upcoming:presence('upcoming'),history:presence('history'),standings:presence('standings'),lineups:metric('fullLineups'),teamStats:metric('teamStats'),playerStats:metric('playerStats')};
 }
 
-const api={leagueRows,form,formComparison,boundMetadata,final,standingRows,seasonTables,h2hModel,venueFor,playerArchive,playerSummary,matchDetail,coverageReport,coverageTotals};
+const api={leagueRows,form,formComparison,boundMetadata,final,standingRows,seasonTables,h2hModel,venueFor,playerArchive,playerSummary,matchDetail,coverageReport,coverageTotals,resolveLeagueId,reviewedScopes};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(typeof document==='undefined')return;
 const $=id=>document.getElementById(id),get=p=>window.RallybookHubCore.get(p);
