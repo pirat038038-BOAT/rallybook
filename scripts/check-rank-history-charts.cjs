@@ -84,3 +84,19 @@ assert.throws(()=>R.multiYearSeries(crossDoc,'https://example.test/cross/','2020
 assert.equal(R.yearEndChoices('2022',['2026']).length,5);
 assert.equal(R.rankExportSheets([{name:'A'}],[cross],{year:'2025–2026',period:'week'}).length,3);
 console.log('PASS: multi-year calendar, boundary-week deduplication, actual publication cutoff, annual comparison and export');
+
+const trendRow=[make(100,0),make(90,1),make(80,2),make(null,3),make(60,4),make(65,5),{...make(0,6),status:'unranked'},make(50,7)];
+const trend=R.rankTrend(trendRow);
+assert.equal(trend.endpointChange,50);assert.equal(trend.observedNet,15);
+assert.equal(trend.biggestUp,10);assert.equal(trend.biggestDown,-5);
+assert.equal(trend.longestUp,2);assert.equal(trend.longestDown,1);
+assert.equal(trend.ranked,6);assert.equal(trend.unranked,1);assert.equal(trend.unknown,1);
+assert.equal(trend.coverage,87.5);assert.equal(trend.comparisonCoverage,300/7);
+assert.equal(trend.bands.reduce((n,b)=>n+b.count,0),trend.ranked);
+assert.equal(R.rankTrend([]).coverage,null);assert.equal(R.rankTrend([make(10,0)]).observedNet,null);
+assert.equal(R.rankTrend([make(100,0),make(90,1),make(90,2,1),make(80,3)]).longestUp,2);
+const trendSheet=R.rankExportSheets([{name:'A'}],[trendRow],{year:'2026'})[1];
+assert.equal(trendSheet.rows[1][19],50);assert.equal(trendSheet.rows[1][20],15);
+assert.equal(trendSheet.rows[0].length,trendSheet.rows[1].length);
+assert(R.rankTrendHtml([{name:'A & B'}],[trendRow]).includes('A &amp; B'));
+console.log('PASS: rank trend endpoints versus verified deltas, streaks, gap handling, status coverage, band reconciliation and Excel summary');
