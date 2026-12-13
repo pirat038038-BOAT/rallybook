@@ -11,7 +11,7 @@ def shift(s, n):
     return (dt.date.fromisoformat(s) + dt.timedelta(days=n)).isoformat()
 
 def ranked(row):
-    return isinstance(row, dict) and type(row.get('rank')) is int and row['rank'] > 0
+    return isinstance(row, dict) and type(row.get('rank')) is int and 0 < row['rank'] <= 9007199254740991
 
 def summarize(manifest, read):
     """Use current roster scope; events are distinct exact player URLs per type."""
@@ -23,12 +23,14 @@ def summarize(manifest, read):
             return None
         try:
             s = read(entry['path'])
-        except (OSError, ValueError, KeyError):
+        except (OSError, EOFError, ValueError, KeyError):
             return None
         if not isinstance(s, dict) or s.get('complete') is not True or s.get('positiveOnly') or s.get('date') != date:
             return None
         rows = s.get('players')
-        if not isinstance(rows, dict) or (type(entry.get('count')) is int and len(rows) != entry['count']):
+        if not isinstance(rows, dict) or (type(entry.get('count')) is int and len(rows) != entry['count']) or (entry.get('date') and entry['date'] != date):
+            return None
+        if any(not isinstance(p, dict) or (not ranked(p) and not (('rank' in p and p['rank'] is None) or type(p.get('rank')) is int and p['rank'] == 0)) for p in rows.values()):
             return None
         if entry.get('provider') and s.get('provider') and entry['provider'] != s['provider']:
             return None
@@ -48,10 +50,10 @@ def summarize(manifest, read):
         # Mixed is a subset of known mixed participants in each underlying roster.
         if typ == 'mixed':
             roster = {k: mixed & set(manifest['types'][k].get('exceptionPlayers', manifest['types'][k]['players'])) for k in keys}
-        seen = {k: set() for k in keys}
+        seen = {k: {} for k in keys}
         prev = {k: at(k, shift(weeks[0], -7), shift(weeks[0], -1)) for k in keys} if weeks else {}
         for k, s in prev.items():
-            if s: seen[k].update(s[1] & mixed if typ == 'mixed' else s[1])
+            if s: seen[k].setdefault(s[0], set()).update(s[1] & mixed if typ == 'mixed' else s[1])
         series, aggregates = [], {}
         for week in weeks:
             end = min(shift(week, 6), manifest['today'])
@@ -68,8 +70,9 @@ def summarize(manifest, read):
                         prior = before[1] & mixed if typ == 'mixed' else before[1]
                         dropped.update(prior - current)
                         arrivals = current - prior
-                        returned.update(arrivals & seen[k]); entered.update(arrivals - seen[k])
-                    seen[k].update(current)
+                        history = seen[k].get(s[0], set())
+                        returned.update(arrivals & history); entered.update(arrivals - history)
+                    seen[k].setdefault(s[0], set()).update(current)
                 prev[k] = s
             status = lambda n: 'complete' if n == len(keys) else 'partial' if n else 'unknown'
             row = dict(week=week, end=end, absenceStatus=status(complete), eventStatus=status(comparable), unranked=len(absent) if complete else None, dropouts=len(dropped) if comparable else None, returns=len(returned) if comparable else None, entries=len(entered) if comparable else None)
@@ -85,7 +88,7 @@ def summarize(manifest, read):
             periods[label] = {k:v for k,v in a.items() if k not in ('absent','dropped')}
             periods[label].update(uniqueUnranked=len(a['absent']) if a['absenceKnownWeeks'] else None, uniqueDropouts=len(a['dropped']) if a['eventKnownWeeks'] else None)
         out[typ] = dict(weeks=series, periods=periods)
-    return dict(schema=1, manifestBuiltAt=manifest['builtAt'], today=manifest['today'], year=manifest['year'], types=out, scope='current retained roster; distinct player URLs; mixed uses individual doubles ranks; months grouped by Monday')
+    return dict(schema=1, validationRevision=2, manifestBuiltAt=manifest['builtAt'], today=manifest['today'], year=manifest['year'], types=out, scope='current retained roster; distinct player URLs; mixed uses individual doubles ranks; months grouped by Monday')
 
 def build(manifest=None, dist=ROOT/'dist', if_stale=False):
     def read(name):
@@ -98,7 +101,7 @@ def build(manifest=None, dist=ROOT/'dist', if_stale=False):
     if if_stale:
         try:
             old = read(p.name)
-            if old.get('schema') == 1 and old.get('manifestBuiltAt') == manifest['builtAt'] and old.get('today') == manifest['today'] and all([r['week'] for r in old['types'][k]['weeks']] == manifest['weeks'] for k in TYPES):
+            if old.get('schema') == 1 and old.get('validationRevision') == 2 and old.get('manifestBuiltAt') == manifest['builtAt'] and old.get('today') == manifest['today'] and all([r['week'] for r in old['types'][k]['weeks']] == manifest['weeks'] for k in TYPES):
                 return old
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             pass
