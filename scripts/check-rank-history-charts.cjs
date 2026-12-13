@@ -217,3 +217,26 @@ assert.equal((R.rankComparisonChart(comparePlayers,compareRows,true,[1]).match(/
 assert.equal((comparisonHtml.match(/data-rh-compare-line="0" d="([^"]+)"/)[1].match(/M/g)||[]).length,2);
 assert.equal(R.rankComparisonHtml(comparePlayers.slice(0,1),compareRows.slice(0,1)),'');
 console.log('PASS: V14 shared axes, selected series, same-publication comparison, held-date deduplication, cross-list exclusion and gaps');
+
+const nativeSheets=R.rankExportSheets([{name:'A & B'}],[comboRow],{year:'2026',nativeCharts:true});
+const native=nativeSheets.at(-1);
+assert.equal(native.chart.kind,'rankingCombo');
+assert.equal(native.rows[2][1],10);assert.equal(native.rows[3][2],-2);assert.equal(native.rows[4][3],0);
+assert.equal(native.rows[5][3],null);assert.equal(native.rows[6][4],null);
+assert.equal(R.rankNativeChartSheets([{name:'A'}],[[make(null,0)]]).length,0);
+const excelEnv={window:{},document:{addEventListener(){},readyState:'loading'},TextEncoder:require('util').TextEncoder};
+vm.createContext(excelEnv);vm.runInContext(fs.readFileSync('dist/excel-export.js','utf8'),excelEnv);
+const nativeWorkbook=Buffer.from(excelEnv.window.RallybookExcel.workbook(nativeSheets));
+const entries=new Map();for(let offset=0;nativeWorkbook.readUInt32LE(offset)===0x04034b50;){
+ const length=nativeWorkbook.readUInt32LE(offset+18),nameLength=nativeWorkbook.readUInt16LE(offset+26),extraLength=nativeWorkbook.readUInt16LE(offset+28),name=nativeWorkbook.toString('utf8',offset+30,offset+30+nameLength),start=offset+30+nameLength+extraLength;
+ entries.set(name,nativeWorkbook.toString('utf8',start,start+length));offset=start+length;
+}
+const nativeXml=entries.get('xl/charts/chart3.xml');
+assert(nativeXml.includes('<c:barChart>')&&nativeXml.includes('<c:lineChart>'));
+assert(nativeXml.includes('orientation val="maxMin"')&&nativeXml.includes('axPos val="r"'));
+assert(nativeXml.includes('dLblPos val="ctr"')&&nativeXml.includes('dLblPos val="t"'));
+assert(nativeXml.includes('$E$2:$E$8')&&nativeXml.includes('c:dispBlanksAs val="gap"'));
+assert(nativeXml.includes('<c:pt idx="2"><c:v>-2</c:v>')&&nativeXml.includes('<c:pt idx="3"><c:v>0</c:v>'));
+assert(entries.get('xl/worksheets/sheet3.xml').includes('<drawing r:id="rId1"/>'));
+assert(entries.has('xl/drawings/_rels/drawing3.xml.rels'));
+console.log('PASS: V15 editable native Excel combination chart package, primary/secondary axis, worksheet references, signed values, zero and blank gaps');
