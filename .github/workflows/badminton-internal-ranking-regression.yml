@@ -37,6 +37,8 @@ jobs:
           python3 scripts/badminton-internal-ranking-hourly.py --self-test
           python3 scripts/badminton-private-reference-recovery.py --self-test
           python3 scripts/check-badminton-column-recovery.py
+          python3 scripts/badminton-daily-column-check.py --self-test
+          python3 scripts/badminton-coverage-target-plan.py --self-test
       - name: Explain scope
         if: always()
         run: echo 'Synthetic offline regression only. No private archive access, network provider calls, production ranking writes or measured live coverage.' >> "$GITHUB_STEP_SUMMARY"
