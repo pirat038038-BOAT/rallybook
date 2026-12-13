@@ -214,6 +214,19 @@ def normalize(m,league,sport,checked):
    for code in re.findall(r'\b(?:MS|WS|MD|WD|XD)\b',title,re.I):
     g,d={'MS':('men','singles'),'WS':('women','singles'),'MD':('men','doubles'),'WD':('women','doubles'),'XD':('mixed','doubles')}[code.upper()]
     genders.add(g);disciplines.add(d)
+  # Accept explicit match-level category tokens only; no numeric enum
+  # mapping, participant-name inference or tournament-wide defaults.
+  native_gender=m.get('gender')
+  native_discipline=m.get('discipline')
+  native_category=m.get('category')
+  if isinstance(native_gender,str):
+   value={'men':'men','male':'men','women':'women','female':'women','mixed':'mixed'}.get(native_gender.strip().casefold())
+   if value:genders.add(value)
+  if isinstance(native_discipline,str) and native_discipline.strip().casefold() in ('singles','doubles'):
+   disciplines.add(native_discipline.strip().casefold())
+  if isinstance(native_category,str):
+   pair={'MS':('men','singles'),'WS':('women','singles'),'MD':('men','doubles'),'WD':('women','doubles'),'XD':('mixed','doubles')}.get(native_category.strip().upper())
+   if pair:genders.add(pair[0]);disciplines.add(pair[1])
   if len(genders)>1 or len(disciplines)>1 or (genders=={'mixed'} and disciplines=={'singles'}):
    gender=discipline='';extra['categoryBasis']='conflicting_native_match_category'
   else:
