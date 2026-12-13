@@ -1539,3 +1539,28 @@ assert t10_out['profilesCompared']==3 and t10_out['profilesExcluded']==1
 assert t10_out['fields']['heightCm']=={'missingBefore':2,'recovered':2,'recoveredAmongAttempted':1,'regressed':1,'missingAfter':1}
 assert t10_out['fields']['weightKg']=={'missingBefore':1,'recovered':1,'recoveredAmongAttempted':1,'regressed':1,'missingAfter':1}
 print('PASS Tennis 10 physical recovery outcomes: comparable cohort, regressions and attempted overlap')
+
+# Tennis 10: ranking archive hints require exact identity keys and distinct dates.
+with tempfile.TemporaryDirectory() as tmp:
+    folder=pathlib.Path(tmp)
+    dates=['2026-11-30','2026-12-07']
+    candidates={u:({'name':n},None) for u,n in [('a','Alice Alpha'),('b','Betty Beta'),('c','Case Conflict'),('d','Dana Delta')]}
+    types={}
+    for gender in ('men','women'):
+        pubs={}
+        for day in dates:
+            rows=({'a':{'name':'Alice Alpha','rank':100},'b':{'name':'Wrong Name','rank':200},'c':{'name':'Case Conflict','rank':300}} if gender=='men' else {'c':{'name':'Case Conflict','rank':400},**({'d':{'name':'Dana Delta','rank':500}} if day==dates[0] else {})})
+            filename=gender+'-'+day+'.json.gz'
+            (folder/filename).write_bytes(gzip.compress(json.dumps({'date':day,'complete':True,'gender':gender,'discipline':'singles','players':rows}).encode()))
+            pubs[day]={'path':filename,'count':len(rows)}
+        types[gender+'-singles']={'publications':pubs}
+    (folder/'ranking-history.json').write_text(json.dumps({'types':types}))
+    hints,audit=E['ranking_archive_category_evidence'](folder,candidates,dt.date(2026,12,13))
+    assert set(hints)=={'a'} and hints['a']['distinctDates']==2
+    assert audit['matchedMen']==1 and audit['conflicts']==2 and audit['snapshotsRead']==4
+    assert candidates['a'][1] is None
+    types['men-singles']['publications'][dates[1]]['count']=99
+    (folder/'ranking-history.json').write_text(json.dumps({'types':types}))
+    hints,audit=E['ranking_archive_category_evidence'](folder,candidates,dt.date(2026,12,13))
+    assert 'a' not in hints and audit['snapshotsRead']==3
+print('PASS Tennis 10 ranking archive hints: exact names, two dates, conflicts, count validation and no identity promotion')
