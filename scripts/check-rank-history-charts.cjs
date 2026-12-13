@@ -26,3 +26,13 @@ assert.equal(R.rankAxisStep(80),20);assert.equal(R.rankAxisStep(0),1);
 const edge=R.combinedChart({name:'Rank 1'},[make(1,0),make(1,1)]);
 assert(edge.includes('data-rh-summary')&&!edge.includes('NaN')&&!edge.includes('Infinity'));
 console.log('PASS: ranking summaries, accessible movement bars, axis intervals, rank 1 and empty periods');
+
+const sliced=R.selectRankRange([comboRow,comboRow.slice()],'last3','month');
+assert.equal(sliced[0].length,3);assert.equal(sliced[1].length,3);assert.equal(sliced[0][0],comboRow[4]);assert.equal(comboRow.length,7);
+assert.equal(R.movementSeries(sliced[0])[0].delta,null);
+assert.equal(R.selectRankRange([comboRow],'last4','week')[0].length,4);
+assert.equal(R.selectRankRange([comboRow],'last26','week')[0].length,7);
+assert.equal(R.selectRankRange([comboRow],'last4','month')[0].length,7);
+assert(R.rankRangeOptions('week').some(([v])=>v==='last12'));assert(!R.rankRangeOptions('month').some(([v])=>v==='last12'));
+assert(R.combinedChart({name:'A'},comboRow).includes('data-rh-bar-label="1"><title>'));
+console.log('PASS: range filters, aligned periods, first-period no invented delta and clickable center labels');
