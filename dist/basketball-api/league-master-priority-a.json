@@ -3,7 +3,7 @@
   "sport": "basketball",
   "source": "Rallybook_Basketball_League_Master.xlsx / League Master / Priority A",
   "priority": "A",
-  "notes": "Priority A catalog; bindings identify existing native adapter scopes, not complete coverage or current connection. Scores24 scopes reviewed against retained daily boards; no gender or home-away imputation.",
+  "notes": "Priority A catalog. Native provider scopes are kept separate, not merged across providers. API-Basketball mappings use retained catalogue and fixture evidence only, not current plan entitlement or live data completeness.",
   "leagues": [
     {
       "id": "BB0001",
@@ -255,8 +255,25 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "94",
+        "sourceCountry": "Spain",
+        "sourceNames": [
+          "Liga Femenina W"
+        ]
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 8,
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away",
+        "sourceOnly": true
+      }
     },
     {
       "id": "BB0039",
@@ -267,8 +284,26 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "104",
+        "sourceCountry": "Turkey",
+        "sourceNames": [
+          "Super Ligi",
+          "Basketbol Süper Ligi"
+        ]
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 8,
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away",
+        "sourceOnly": true
+      }
     },
     {
       "id": "BB0040",
@@ -291,8 +326,25 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "52",
+        "sourceCountry": "Italy",
+        "sourceNames": [
+          "Lega A"
+        ]
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 7,
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away",
+        "sourceOnly": true
+      }
     },
     {
       "id": "BB0042",
@@ -303,8 +355,25 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "53",
+        "sourceCountry": "Italy",
+        "sourceNames": [
+          "Serie A1 W"
+        ]
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 6,
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away",
+        "sourceOnly": true
+      }
     },
     {
       "id": "BB0043",
@@ -315,8 +384,25 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "2",
+        "sourceCountry": "France",
+        "sourceNames": [
+          "LNB"
+        ]
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 8,
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away",
+        "sourceOnly": true
+      }
     },
     {
       "id": "BB0044",
@@ -327,8 +413,25 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "10",
+        "sourceCountry": "France",
+        "sourceNames": [
+          "LFB W"
+        ]
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 6,
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away",
+        "sourceOnly": true
+      }
     },
     {
       "id": "BB0045",
@@ -339,8 +442,25 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "40",
+        "sourceCountry": "Germany",
+        "sourceNames": [
+          "BBL"
+        ]
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 9,
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away",
+        "sourceOnly": true
+      }
     },
     {
       "id": "BB0046",
@@ -363,8 +483,25 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "45",
+        "sourceCountry": "Greece",
+        "sourceNames": [
+          "Basket League"
+        ]
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 7,
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away",
+        "sourceOnly": true
+      }
     },
     {
       "id": "BB0048",
@@ -375,8 +512,25 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "234",
+        "sourceCountry": "Greece",
+        "sourceNames": [
+          "A1 Women"
+        ]
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 6,
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away",
+        "sourceOnly": true
+      }
     },
     {
       "id": "BB0049",
@@ -424,8 +578,25 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "60",
+        "sourceCountry": "Lithuania",
+        "sourceNames": [
+          "LKL"
+        ]
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 5,
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away",
+        "sourceOnly": true
+      }
     },
     {
       "id": "BB0052",
@@ -436,8 +607,25 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "62",
+        "sourceCountry": "Lithuania",
+        "sourceNames": [
+          "Moteru Lyga W"
+        ]
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 5,
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away",
+        "sourceOnly": true
+      }
     },
     {
       "id": "BB0053",
@@ -448,8 +636,25 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "51",
+        "sourceCountry": "Israel",
+        "sourceNames": [
+          "Super League"
+        ]
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 5,
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away",
+        "sourceOnly": true
+      }
     },
     {
       "id": "BB0054",
@@ -460,8 +665,25 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "240",
+        "sourceCountry": "Israel",
+        "sourceNames": [
+          "WBL Women"
+        ]
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 2,
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away",
+        "sourceOnly": true
+      }
     },
     {
       "id": "BB0055",
@@ -472,8 +694,26 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "72",
+        "sourceCountry": "Poland",
+        "sourceNames": [
+          "Tauron Basket Liga",
+          "Energa Basket Liga"
+        ]
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 7,
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away",
+        "sourceOnly": true
+      }
     },
     {
       "id": "BB0056",
@@ -484,8 +724,25 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "73",
+        "sourceCountry": "Poland",
+        "sourceNames": [
+          "Energa Basket Liga W"
+        ]
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 6,
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away",
+        "sourceOnly": true
+      }
     },
     {
       "id": "BB0111",
@@ -496,8 +753,25 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "31",
+        "sourceCountry": "China",
+        "sourceNames": [
+          "CBA"
+        ]
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 20,
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away",
+        "sourceOnly": true
+      }
     },
     {
       "id": "BB0112",
@@ -508,8 +782,25 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "125",
+        "sourceCountry": "China",
+        "sourceNames": [
+          "WCBA Women"
+        ]
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 15,
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away",
+        "sourceOnly": true
+      }
     },
     {
       "id": "BB0114",
@@ -568,8 +859,25 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "91",
+        "sourceCountry": "South Korea",
+        "sourceNames": [
+          "KBL"
+        ]
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 9,
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away",
+        "sourceOnly": true
+      }
     },
     {
       "id": "BB0120",
@@ -580,8 +888,25 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "92",
+        "sourceCountry": "South Korea",
+        "sourceNames": [
+          "WKBL W"
+        ]
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 5,
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away",
+        "sourceOnly": true
+      }
     },
     {
       "id": "BB0121",
@@ -616,8 +941,25 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "403",
+        "sourceCountry": "Taiwan",
+        "sourceNames": [
+          "P. League+"
+        ]
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 1,
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away",
+        "sourceOnly": true
+      }
     },
     {
       "id": "BB0124",
@@ -736,8 +1078,25 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "1",
+        "sourceCountry": "Australia",
+        "sourceNames": [
+          "NBL"
+        ]
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 6,
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away",
+        "sourceOnly": true
+      }
     },
     {
       "id": "BB0167",
@@ -748,8 +1107,25 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "3",
+        "sourceCountry": "Australia",
+        "sourceNames": [
+          "NBL W"
+        ]
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 5,
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away",
+        "sourceOnly": true
+      }
     },
     {
       "id": "BB0168",
@@ -892,8 +1268,25 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "375",
+        "sourceCountry": "New Zealand",
+        "sourceNames": [
+          "Tauihi Women"
+        ]
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 2,
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away",
+        "sourceOnly": true
+      }
     },
     {
       "id": "BB0188",
