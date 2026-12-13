@@ -168,8 +168,43 @@ def volleyball_named_current(row,q,now):
  elif 'rowBinding' not in q:return False
  return VOLLEYBALL_FRESH_PAIR(dict(row,prices=[v.get('price') for v in sides],priceInfo=q),now)
 
+def football_bound_prematch_triplet(row,q,now):
+ # Only retain existing exact source evidence, never upgrade a legacy quote.
+ if not isinstance(q,dict) or row.get('status')!='scheduled' or row.get('sourceConflicts') or row.get('supplemental') or row.get('kickoffConfirmed') is False:return False
+ if q.get('identityVerified') is not True or q.get('sameBookmaker') is not True or q.get('conflict') or q.get('sourceConflicts') or q.get('inPlay') is True:return False
+ if q.get('market')!='match_winner' or q.get('stage')!='prematch' or q.get('period')!='match' or q.get('phase') not in ('current','source_display','prematch') or q.get('observationBasis')!='market_polled_at':return False
+ kick=FOOTBALL['instant'](row.get('start'));t=FOOTBALL['instant'](q.get('checkedAt'))
+ if not kick or not t or not t<=now<kick or now-t>dt.timedelta(hours=24):return False
+ ids=[row.get('aId'),row.get('bId')]
+ if not all(isinstance(v,str) and re.fullmatch(r'[1-9][0-9]*',v) for v in ids) or ids[0]==ids[1]:return False
+ p=q.get('provider');sid=q.get('sourceMatchId');source=q.get('source')
+ if p not in ('ESPN','Scores24') or p!=row.get('provider') or not isinstance(sid,str) or not re.fullmatch(r'[1-9][0-9]*',sid) or row.get('id')!=('espn' if p=='ESPN' else 'scores24')+'-football-'+sid or source!=row.get('source'):return False
+ binding=q.get('rowBinding');keys={'id','provider','aId','bId','start'}
+ if not isinstance(binding,dict) or set(binding)!=keys or any(binding[k]!=row.get(k) for k in keys):return False
+ if p=='ESPN':
+  if not isinstance(source,str) or not re.fullmatch(r'https://www\.espn\.com/[^\s#]*(?:gameId/|gameId=)'+sid+r'(?:[/&?][^\s#]*)?',source) or q.get('phase')!='current':return False
+  if not isinstance(binding,dict) or set(binding)!=keys or any(binding[k]!=row.get(k) for k in keys):return False
+ else:
+  if not isinstance(source,str) or not re.fullmatch(r'https://scores24\.live/en/soccer/m-[a-zA-Z0-9-]+',source) or q.get('phase')!='source_display':return False
+  if binding is not None and (not isinstance(binding,dict) or set(binding)!=keys or any(binding[k]!=row.get(k) for k in keys)):return False
+  if q.get('teamIds')!=ids or q.get('sourceTeamIds') not in (ids,ids[::-1]):return False
+  contexts=[c for c in row.get('sourceContexts',[]) or [] if isinstance(c,dict) and c.get('provider')==p and str(c.get('providerMatchId'))==sid]
+  if len(contexts)!=1 or any(contexts[0].get(k)!=q.get(k) for k in ('teamIds','sourceTeamIds','source')):return False
+ sides=q.get('sides')
+ if not isinstance(sides,list) or len(sides)!=2 or not all(isinstance(v,dict) for v in sides):return False
+ values=[sides[0].get('price'),q.get('draw'),sides[1].get('price')]
+ if not all(type(v) in (int,float) and math.isfinite(v) and 1<v<100000 for v in values):return False
+ books=[BADMINTON_QUALITY['bookmaker_key'](v) for v in (sides[0].get('bookmaker'),q.get('drawBookmaker'),sides[1].get('bookmaker'))]
+ return bool(books[0] and len(set(books))==1 and books[0] not in ('none','null','undefined','tbd'))
+
 def select_price(row,now=None):
  offers=row.get('priceQuotes',[])
+ if '-football-' in str(row.get('id','')) and row.get('status')=='scheduled':
+  clock=now or dt.datetime.now(dt.timezone.utc)
+  offers=list(offers) if isinstance(offers,list) else []
+  old=row.get('priceInfo')
+  if football_bound_prematch_triplet(row,old,clock) and row.get('prices')==[v['price'] for v in old['sides']] and old not in offers:
+   offers.append(old);row['priceQuotes']=offers
  if '-volleyball-' in str(row.get('id','')):
   clock=now or dt.datetime.now(dt.timezone.utc)
   offers=list(offers) if isinstance(offers,list) else []
@@ -228,6 +263,27 @@ def select_price(row,now=None):
    # Keep unnamed observations in the quote history. They must not
    # outrank a fresh, independently bound named pair.
    best=max(current or good,key=lambda o:(quote_time(o),o.get('sameBookmaker',False),o.get('phase')=='close'))
+  elif '-football-' in str(row.get('id','')) and row.get('status')=='scheduled':
+   # Preserve a complete native triplet when a newer legacy observation
+   # lacks a complete same-bookmaker set. Never suppress a newer complete
+   # legacy set solely because it has less binding evidence.
+   verified=[q for q in good if football_bound_prematch_triplet(row,q,clock)]
+   def complete_legacy(q):
+    binding=q.get('rowBinding')
+    if binding is not None and (not isinstance(binding,dict) or any(binding.get(k)!=row.get(k) for k in ('id','aId','bId','start')) or ('provider' in binding and binding['provider']!=row.get('provider'))):return False
+    if q.get('period') not in (None,'','match'):return False
+    t=FOOTBALL['instant'](q.get('checkedAt'));kick=FOOTBALL['instant'](row.get('start'))
+    if not t or not kick or not t<=clock<kick or q.get('identityVerified') is False or q.get('sameBookmaker') is not True or q.get('conflict') or q.get('sourceConflicts') or q.get('phase') not in ('current','source_display','prematch') or q.get('stage') not in (None,'','prematch') or q.get('inPlay') is True or q.get('observationBasis')=='last_price_change':return False
+    draw=q.get('draw')
+    if type(draw) not in (int,float) or not math.isfinite(draw) or not 1<draw<100000:return False
+    books=[BADMINTON_QUALITY['bookmaker_key'](v) for v in (q['sides'][0].get('bookmaker'),q.get('drawBookmaker'),q['sides'][1].get('bookmaker'))]
+    return bool(books[0] and len(set(books))==1)
+   if verified:
+    pool=verified+[q for q in good if complete_legacy(q)]
+    best=max(pool,key=lambda q:(quote_time(q),football_bound_prematch_triplet(row,q,clock)))
+    if football_bound_prematch_triplet(row,best,clock) and clock-FOOTBALL['instant'](best['checkedAt'])>dt.timedelta(hours=1):
+     best={**best,'retainedPrematch':True}
+   else:best=max(good,key=lambda o:(quote_time(o),o.get('sameBookmaker',False),o.get('phase')=='close'))
   else:best=max(good,key=lambda o:(quote_time(o),o.get('sameBookmaker',False),o.get('phase')=='close'))
   row['prices']=[s['price'] for s in best['sides']];row['priceInfo']=best
  return row
@@ -744,12 +800,12 @@ def apply(row,state,sport=None):
  row['alsoReportedBy']=list(proofs.values());unique={}
  for q in newquotes:
   key=(q['source'],q.get('market'),q.get('period'),q.get('unit'),q.get('line'),q.get('phase'),q.get('draw'),q.get('drawBookmaker'),tuple((s.get('price'),s.get('bookmaker'))for s in q['sides']));old=unique.get(key)
-  if sport in ('badminton','basketball','volleyball'):
+  if sport in ('badminton','basketball','volleyball','football'):
    # Identical displayed odds may carry different source identity, stage
    # or observation-time evidence. Never discard a verified observation
    # merely because a newer unverified quote has the same displayed prices.
    key+=(json.dumps({k:q.get(k) for k in ('provider','sourceMatchId','sourceMarketGroupId','identityVerified','sameBookmaker','rowBinding','teamIds','stage','inPlay','observationBasis')},sort_keys=True,ensure_ascii=False),)
-   if sport in ('basketball','volleyball'):key+=(json.dumps({k:q.get(k) for k in ('sourceTeamIds','bookmakerStatus','conflict','sourceConflicts')},sort_keys=True,ensure_ascii=False),)
+   if sport in ('basketball','volleyball','football'):key+=(json.dumps({k:q.get(k) for k in ('sourceTeamIds','bookmakerStatus','conflict','sourceConflicts')},sort_keys=True,ensure_ascii=False),)
    old=unique.get(key)
   if old is None or dt.datetime.fromisoformat(q['checkedAt'].replace('Z','+00:00'))>=dt.datetime.fromisoformat(old['checkedAt'].replace('Z','+00:00')):unique[key]=q
  row['priceQuotes']=list(unique.values());return select_price(row)

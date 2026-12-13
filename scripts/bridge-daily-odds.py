@@ -574,6 +574,29 @@ def recover_football_history(dist, today, now, cache=None, deadline=None, progre
     return result
 
 
+def football_ab_target(board,day,now):
+    """90% reference target for verified scheduled identity scope; no quota changes."""
+    result=dict(date=day,eligible=0,stored=0,fresh=0,targetPct=90,targetCount=0,storedPct=None,freshPct=None,storedShortfall=0,freshShortfall=0,status='unmeasured',networkRequests=0)
+    if not isinstance(board,dict) or board.get('sport')!='football' or board.get('date')!=day or not isinstance(board.get('matches'),list):return result
+    rows=board['matches'];counts=collections.Counter(r.get('id') for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str))
+    for r in rows:
+        if not isinstance(r,dict) or not isinstance(r.get('id'),str) or not r['id'].strip() or counts[r['id']]!=1 or r.get('date')!=day or r.get('status')!='scheduled' or r.get('sourceConflicts') or r.get('supplemental') or r.get('kickoffConfirmed') is False or PENDING_ESPN(r):continue
+        t=R['instant'](r.get('start'))
+        if not t or t<=now or t.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()!=day or not all(isinstance(r.get(k),str) and r[k].strip() for k in ('a','b')) or r['a']==r['b']:continue
+        result['eligible']+=1
+        observed=complete_existing(r,'football',now)
+        if observed:
+            result['stored']+=1
+            if now-observed<=dt.timedelta(hours=1):result['fresh']+=1
+    n=result['eligible']
+    if n:
+        target=(9*n+9)//10
+        result.update(targetCount=target,storedPct=round(100*result['stored']/n,2),freshPct=round(100*result['fresh']/n,2),storedShortfall=max(0,target-result['stored']),freshShortfall=max(0,target-result['fresh']),status='fresh_target_met' if result['fresh']>=target else 'below_fresh_target')
+    else:result['status']='no_eligible_scheduled_fixtures'
+    result['boardStatus']=board.get('connectionStatus')
+    result['basis']='Existing complete named-bookmaker A/X/B validation; retained odds are not fresh; incomplete board may undercount fixtures.'
+    return result
+
 def main():
     now=dt.datetime.now(dt.timezone.utc);today=now.astimezone(ZoneInfo('Asia/Bangkok')).date()
     report={'checkedAt':now.isoformat(),'sports':{}}
@@ -583,7 +606,9 @@ def main():
             day=(today+dt.timedelta(days=offset)).isoformat();path=D/'sports-daily'/sport/(day+'.json.gz')
             doc=read(path)
             if doc is None:continue
+            before=football_ab_target(doc,day,now) if sport=='football' else None
             stats=bridge(doc,read(D/'odds-history'/sport/(day+'.json.gz')),sport,day,now)
+            if sport=='football':stats['rollingABTarget90']={'before':before,'after':football_ab_target(doc,day,now)}
             if stats['updated'] or stats.get('archiveEvidenceChanged') or stats.get('footballMarketChanges'):
                 doc['archiveOddsBridgedAt']=now.isoformat();save(path,doc)
             report['sports'][sport][day]=stats
