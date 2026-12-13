@@ -91,6 +91,22 @@ function selfTest(assert){
  const missing=build(master,{canonical:[],api:[]},()=>null,now);assert.equal(missing.leagues[0].status,'archive_unavailable');assert.equal(missing.leagues[0].matches,null);
  const empty=build(master,{canonical:[],api:[day]},()=>({...board,matches:[]}),now);assert.equal(empty.leagues[0].matches,0);assert.equal(empty.leagues[0].status,'no_matching_rows_in_observed_boards');
  const duplicates=build(master,{canonical:[],api:[day]},()=>({...board,matches:[r,r]}),now);assert.equal(duplicates.leagues[0].matches,0);
- console.log('PASS basketball league readiness');
+ const c=summarizeCoverage([
+  {provider:'ESPN',status:'observed_matches',matches:10,completed:10,upcoming:0,detailCoverage:{period:coverageCell(10,9),players:coverageCell(10,9)}},
+  {provider:'Scores24',status:'observed_matches',matches:10,completed:10,upcoming:0,detailCoverage:{period:coverageCell(10,10),players:null}},
+  {provider:null,status:'unmapped'}
+ ],{canonical:{expectedDays:38,validDays:37}});
+ assert.equal(c.groups.players.pct,90);
+ assert.equal(c.groups.players.unsupportedCompleted,10);
+ assert.equal(c.groups.players.observedLowerBoundPct,45);
+ assert.equal(c.groups.players.status,'incomplete_scope');
+ assert.equal(c.groups.period.pct,95);
+ assert.equal(c.groups.period.status,'measured_target_met');
+ assert.equal(c.groups.events.unmeasuredCompleted,20);
+ assert.equal(c.mapping.additionalTo90,1);
+ assert.equal(c.worldwideFixtureCoverage,null);
+ assert.equal(c.overallTargetStatus,'not_verified');
+ assert.equal(c.archive.canonical.available,37);
+ console.log('PASS basketball league readiness and coverage verification');
 }
 module.exports={build,dateOk,selfTest,coverageCell,detailCoverage,summarizeCoverage};
