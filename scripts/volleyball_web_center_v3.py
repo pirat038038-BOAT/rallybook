@@ -15,6 +15,7 @@ from volleyball_season_center_v2 import competition_profile, season_center
 from volleyball_ranking_center_v2 import list_series, leaderboard
 from volleyball_quality_v2 import quality_report
 from volleyball_player_statistics_v2 import player_statistics
+from volleyball_player_directory_v6 import profile_observations, roster_at
 
 TABS={"teams":"ทีม","people":"นักกีฬา / บุคลากร","competitions":"ลีก",
       "seasons":"ฤดูกาล","matches":"การแข่งขัน","transfers":"การย้ายทีม",
@@ -154,6 +155,10 @@ def detail(conn,p):
         data=player_profile(conn,ident,page,50)
         if data is None:return None
         body=cards(data["player"])+section("ประวัติทีม",table(data["roster_history"]["rows"]))+section("ประวัติการย้ายทีม",table(data["transfer_history"]["rows"]))
+        observations=profile_observations(conn,ident,datetime.now(timezone.utc).isoformat())
+        public_fields=("source","observed_at","birth_date","nationality","position","height_cm","weight_kg","spike_cm","block_cm")
+        body+=section("Player profile – verified source observations",table([{k:r[k] for k in public_fields} for r in observations]))
+        # Photo URL retained in DB only. Local preview CSP deliberately disallows external images.
         total=max(data["roster_history"]["total"],data["transfer_history"]["total"])
         sources=conn.execute("SELECT DISTINCT p.source_id,s.name FROM vb2_player_match_stats p JOIN vb2_sources s ON s.id=p.source_id WHERE p.person_id=? ORDER BY s.name",(ident,)).fetchall()
         if sources:
@@ -167,6 +172,18 @@ def detail(conn,p):
         data=team_profile(conn,ident,page,50)
         if data is None:return None
         body=cards(data["team"])+section("รายชื่อและฤดูกาล",table(data["roster_history"]["rows"]))+section("ประวัติการแข่งขัน",table(data["match_history"]["rows"],"match"))+section("อันดับย้อนหลัง",table(data["ranking_history_all_seasons"]["rows"]))
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='vb6_roster_snapshots'").fetchone():
+            snapshots=conn.execute("""SELECT DISTINCT r.season_id,r.source_id,s.label,z.name
+                FROM vb6_roster_snapshots r JOIN vb2_seasons s ON s.id=r.season_id
+                JOIN vb2_sources z ON z.id=r.source_id WHERE r.team_id=?
+                AND z.import_permission IN ('owned','licensed','open_license') AND trim(z.permission_note)<>'' ORDER BY s.label DESC,z.name""",(ident,)).fetchall()
+            if snapshots:
+                links=" ".join('<a class="button" href="'+link("/detail",kind="team",id=ident,roster_season=sid,roster_source=src)+'">'+e(label)+" · "+e(name)+'</a>' for sid,src,label,name in snapshots)
+                sid=integer(p,"roster_season",snapshots[0][0])
+                src=integer(p,"roster_source",snapshots[0][1])
+                if (sid,src) not in {(r[0],r[1]) for r in snapshots}:raise ValueError("Unknown roster scope")
+                roster=roster_at(conn,sid,ident,src,datetime.now(timezone.utc).isoformat())
+                body+=section("Season roster snapshots",links+table(roster["rows"] if roster else []))
         total=max(data[k]["total"] for k in ("roster_history","match_history","ranking_history_all_seasons"))
     elif kind=="competition":
         data=competition_profile(conn,ident)
