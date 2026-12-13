@@ -10,14 +10,14 @@ function sourceScope(league){
  const b=league?.binding;
  if(b?.provider==='ESPN'&&FEEDS.has(b.feed))return b;
  if(b?.provider==='Scores24'&&typeof b.leagueSlug==='string'&&/^[A-Za-z0-9_-]+$/.test(b.leagueSlug)&&typeof b.leagueName==='string'&&b.leagueName.trim()&&typeof b.sourceCountry==='string'&&b.sourceCountry.trim())return b;
- if(b?.provider==='API-Basketball'&&known(b.leagueId)&&typeof b.sourceCountry==='string'&&b.sourceCountry.trim()&&Array.isArray(b.sourceNames)&&b.sourceNames.length>0&&b.sourceNames.every(n=>typeof n==='string'&&n.trim()))return b;
+ if(b?.provider==='API-Basketball'&&known(b.leagueId)&&typeof b.sourceCountry==='string'&&b.sourceCountry.trim()&&Array.isArray(b.sourceNames)&&b.sourceNames.length>0&&b.sourceNames.every(n=>typeof n==='string'&&n.trim())&&(b.competitionType===undefined||['League','cup'].includes(b.competitionType)))return b;
  return null;
 }
 function apiLeagueRows(board,binding,league,day){
  if(board?.provider!=='API-Basketball'||board.source!==API_SOURCE||board.sourceOnly!==true||!Number.isFinite(Date.parse(board.checkedAt))||Date.parse(board.checkedAt)>Date.now())return [];
  const counts=new Map();for(const r of board.matches)if(r?.sourceMatchId)counts.set(r.sourceMatchId,(counts.get(r.sourceMatchId)||0)+1);
  return board.matches.filter(r=>{
-  if(!r||r.provider!=='API-Basketball'||r.source!==API_SOURCE||r.leagueId!==binding.leagueId||r.country!==binding.sourceCountry||!binding.sourceNames.includes(r.competition)||r.competitionType!=='League'||!known(r.sourceMatchId)||r.id!=='api-basketball-'+r.sourceMatchId||counts.get(r.sourceMatchId)!==1||r.date!==day||r.sourceConflicts||r.kickoffConfirmed===false||r.supplemental||!/^20\d\d(?:-20\d\d)?$/.test(r.season||'')||!Number.isSafeInteger(r.aId)||r.aId<=0||!Number.isSafeInteger(r.bId)||r.bId<=0||r.aId===r.bId||typeof r.a!=='string'||!r.a.trim()||typeof r.b!=='string'||!r.b.trim()||r.gender&&r.gender!==league.gender)return false;
+  if(!r||r.provider!=='API-Basketball'||r.source!==API_SOURCE||r.leagueId!==binding.leagueId||r.country!==binding.sourceCountry||!binding.sourceNames.includes(r.competition)||r.competitionType!==(binding.competitionType??'League')||!known(r.sourceMatchId)||r.id!=='api-basketball-'+r.sourceMatchId||counts.get(r.sourceMatchId)!==1||r.date!==day||r.sourceConflicts||r.kickoffConfirmed===false||r.supplemental||!/^20\d\d(?:-20\d\d)?$/.test(r.season||'')||!Number.isSafeInteger(r.aId)||r.aId<=0||!Number.isSafeInteger(r.bId)||r.bId<=0||r.aId===r.bId||typeof r.a!=='string'||!r.a.trim()||typeof r.b!=='string'||!r.b.trim()||r.gender&&r.gender!==league.gender)return false;
   if(typeof r.start!=='string'||!/(?:Z|[+-]\d\d:\d\d)$/.test(r.start)||!Number.isFinite(Date.parse(r.start)))return false;
   return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date(r.start))===day;
  });
