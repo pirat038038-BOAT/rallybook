@@ -3,7 +3,7 @@
   "sport": "basketball",
   "source": "Rallybook_Basketball_League_Master.xlsx / League Master / Priority A",
   "priority": "A",
-  "notes": "Priority A catalog. Native provider scopes are kept separate, not merged across providers. API-Basketball mappings use retained catalogue and fixture evidence only, not current plan entitlement or live data completeness.",
+  "notes": "Priority A catalog. Native scopes remain separate. catalogue_scope_only is an identity mapping only; no fixture, entitlement or live completeness claim. Existing observed mappings retain their evidence.",
   "leagues": [
     {
       "id": "BB0001",
@@ -471,8 +471,23 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "41",
+        "sourceCountry": "Germany",
+        "sourceNames": [
+          "DBBL Women"
+        ]
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away_if_fixture_available",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0047",
@@ -917,8 +932,23 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "427",
+        "sourceCountry": "Taiwan",
+        "sourceNames": [
+          "TPBL"
+        ]
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away_if_fixture_available",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0122",
@@ -929,8 +959,23 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "268",
+        "sourceCountry": "Taiwan",
+        "sourceNames": [
+          "WSBL Women"
+        ]
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away_if_fixture_available",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0123",
@@ -970,8 +1015,23 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "267",
+        "sourceCountry": "Taiwan",
+        "sourceNames": [
+          "SBL"
+        ]
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away_if_fixture_available",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0125",
@@ -1136,8 +1196,23 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "207",
+        "sourceCountry": "Australia",
+        "sourceNames": [
+          "NBL1 North"
+        ]
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away_if_fixture_available",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0169",
@@ -1148,8 +1223,23 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "208",
+        "sourceCountry": "Australia",
+        "sourceNames": [
+          "NBL1 North Women"
+        ]
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away_if_fixture_available",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0170",
@@ -1160,8 +1250,23 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "209",
+        "sourceCountry": "Australia",
+        "sourceNames": [
+          "NBL1 South"
+        ]
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away_if_fixture_available",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0171",
@@ -1172,8 +1277,23 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "210",
+        "sourceCountry": "Australia",
+        "sourceNames": [
+          "NBL1 South Women"
+        ]
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away_if_fixture_available",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0172",
@@ -1184,8 +1304,23 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "215",
+        "sourceCountry": "Australia",
+        "sourceNames": [
+          "NBL1 East"
+        ]
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away_if_fixture_available",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0173",
@@ -1196,8 +1331,23 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "216",
+        "sourceCountry": "Australia",
+        "sourceNames": [
+          "NBL1 East Women"
+        ]
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away_if_fixture_available",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0174",
@@ -1208,8 +1358,23 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "214",
+        "sourceCountry": "Australia",
+        "sourceNames": [
+          "NBL1 West"
+        ]
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away_if_fixture_available",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0175",
@@ -1220,8 +1385,23 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "213",
+        "sourceCountry": "Australia",
+        "sourceNames": [
+          "NBL1 West Women"
+        ]
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away_if_fixture_available",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0176",
@@ -1232,8 +1412,23 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "212",
+        "sourceCountry": "Australia",
+        "sourceNames": [
+          "NBL1 Central"
+        ]
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away_if_fixture_available",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0177",
@@ -1244,8 +1439,23 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "211",
+        "sourceCountry": "Australia",
+        "sourceNames": [
+          "NBL1 Central Women"
+        ]
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away_if_fixture_available",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0182",
@@ -1256,8 +1466,23 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "66",
+        "sourceCountry": "New Zealand",
+        "sourceNames": [
+          "NBL"
+        ]
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_home_away_if_fixture_available",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0183",
