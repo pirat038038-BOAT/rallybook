@@ -7,7 +7,7 @@ function read(file){const bytes=fs.readFileSync(file);return JSON.parse(file.end
 function dates(folder){try{return fs.readdirSync(folder).filter(n=>/^\d{4}-\d{2}-\d{2}\.json\.gz$/.test(n)).map(n=>n.slice(0,-8)).filter(A.dateOk).sort()}catch(e){if(e.code==='ENOENT')return [];throw e}}
 function main(){
  const before=read(path.join(DIST,'basketball-api','league-master-priority-a.json'));
- const folders={canonical:path.join(DIST,'sports-daily','basketball'),api:path.join(DIST,'basketball-api')};
+ const folders={canonical:path.join(DIST,'sports-daily','basketball'),api:path.join(DIST,'basketball-api'),boxscore:path.join(DIST,'sports-detail','basketball','boxscores')};
  const archiveDates={canonical:dates(folders.canonical),api:dates(folders.api)};
  const report=A.build(before,archiveDates,(kind,date)=>read(path.join(folders[kind],date+'.json.gz')));
  const out=path.join(DIST,'basketball-api','league-readiness.json');
