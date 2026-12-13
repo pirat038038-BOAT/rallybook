@@ -27,7 +27,37 @@ function form(rows,team,opponent,scope,size,cutoff){
  for(const r of selected){const side=r.aKey===team?0:1;gf+=Number(r.score[side]);ga+=Number(r.score[1-side]);if(r.winner==='draw')d++;else if(r.winner===side+1)w++;else l++}
  const n=selected.length;return {n,w,d,l,gf:n?gf:null,ga:n?ga:null,winPct:n?100*w/n:null,rows:selected};
 }
-const api={leagueRows,form,boundMetadata,final};
+
+// Standings use a retained provider snapshot, never reconstruct a full season from partial match history.
+const standingFields=['rank','played','wins','draws','losses','for','against','difference','points'];
+function standingRows(t,view='overall'){
+ if(!['overall','home','away'].includes(view)||!Array.isArray(t?.rows))return [];
+ const ids=new Map();for(const r of t.rows){const k=JSON.stringify([r?.scope,r?.teamId]);ids.set(k,(ids.get(k)||0)+1)}
+ return t.rows.filter(r=>r&&validKey(String(r.teamId??''))&&typeof r.name==='string'&&r.name.trim()&&ids.get(JSON.stringify([r.scope,r.teamId]))===1).map(r=>{
+ const stats={};const v=r.views?.[view];for(const k of standingFields){
+ const raw=v?.[k]??(view==='overall'?r[k]:undefined);
+ stats[k]=Number.isSafeInteger(raw)&&(['points','difference'].includes(k)||raw>=0)&&(k!=='rank'||raw>0)?raw:null;
+ }
+ const conflict=(['played','wins','draws','losses'].every(k=>stats[k]!==null)&&stats.played!==stats.wins+stats.draws+stats.losses)||(['for','against','difference'].every(k=>stats[k]!==null)&&stats.difference!==stats.for-stats.against);
+ return {teamId:r.teamId,name:r.name,scope:r.scope??null,season:r.season??null,stats,conflict};
+ }).filter(r=>!r.conflict&&Object.values(r.stats).some(v=>v!==null)).sort((a,b)=>String(a.scope??'').localeCompare(String(b.scope??''))||(a.stats.rank??Infinity)-(b.stats.rank??Infinity)||a.name.localeCompare(b.name));
+}
+function seasonTables(rows,tables,now=Date.now()){
+ const keys=new Set();
+ for(const r of rows){
+ if(r.provider!=='ESPN'||!/^espn-football-[1-9]\d*$/.test(r.id)||![r.aId,r.bId].every(v=>/^[1-9]\d*$/.test(String(v)))||String(r.aId)===String(r.bId))continue;
+ const cs=(Array.isArray(r.sourceContexts)?r.sourceContexts:[]).filter(c=>c?.provider==='ESPN');
+ if(cs.length!==1)continue;const c=cs[0];
+ if(!/^soccer\/[a-zA-Z0-9._-]+$/.test(c.feed)||c.feed==='soccer/all'||!Number.isInteger(c.seasonYear)||c.seasonYear<1900||c.seasonYear>2200||c.tableEligible===false||c.tableKey!=='ESPN|'+c.feed+'|'+c.seasonYear||JSON.stringify(c.teamIds)!==JSON.stringify([String(r.aId),String(r.bId)]))continue;
+ const native=(Array.isArray(r.tableKeys)?r.tableKeys:[]).filter(k=>typeof k==='string'&&k.startsWith('ESPN|soccer/'));
+ if(native.length&&(new Set(native).size!==1||native[0]!==c.tableKey))continue;
+ keys.add(c.tableKey);
+ }
+ const counts=new Map();for(const t of tables)counts.set(t?.key,(counts.get(t?.key)||0)+1);
+ return tables.filter(t=>t&&keys.has(t.key)&&counts.get(t.key)===1&&t.provider==='ESPN'&&validTime(t.checkedAt)&&Date.parse(t.checkedAt)<=now&&Array.isArray(t.rows)).map(t=>({...t,seasonYear:Number(t.key.split('|').at(-1))})).sort((a,b)=>b.seasonYear-a.seasonYear||a.key.localeCompare(b.key));
+}
+
+const api={leagueRows,form,boundMetadata,final,standingRows,seasonTables};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(typeof document==='undefined')return;
 const $=id=>document.getElementById(id),get=p=>window.RallybookHubCore.get(p);
@@ -58,13 +88,14 @@ function render(){
  else if(view==='Statistics / H2H'){const team=$('team').value,op=$('opponent').value,size=Number($('window').value),scope=$('scope').value;const f=form(rows,team,op,scope,size,day(Date.now()));out.innerHTML=table(['ย้อนหลัง','Scope','มีข้อมูล','W','D','L','GF','GA','Win %'],[5,10,15,20].map(n=>{const x=form(rows,team,op,scope,n,day(Date.now()));return [n,scope,x.n,x.n?x.w:null,x.n?x.d:null,x.n?x.l:null,x.gf,x.ga,x.winPct===null?null:x.winPct.toFixed(2)]}))+matchTable(f.rows)}
  else if(view==='Teams'){out.innerHTML=table(['Team Key','ทีม'],[...$('team').options].slice(1).map(o=>[o.value,o.text]))}
  else if(view==='Standings'){
- const keys=new Set(rows.flatMap(r=>Array.isArray(r.tableKeys)?r.tableKeys:[]));
- const ts=standings.filter(t=>keys.has(t.key)&&Array.isArray(t.rows));
- if(!ts.length){out.innerHTML='<p>ยังไม่พบตารางคะแนนที่ผูกกับลีกนี้ด้วย Source Table Key</p><a href="football.html#standings">ศูนย์ตารางคะแนนเดิม</a>';return}
- out.innerHTML='<label>ฤดูกาล / แหล่งข้อมูล <select id="standing-choice"></select></label><div id="standing-result"></div>';
- const sel=$('standing-choice');opts(sel,ts.map((t,i)=>({id:String(i),name:t.key})),'เลือกตาราง');
- const draw=()=>{const t=sel.value===''?null:ts[Number(sel.value)];if(!t)return;const fields=['rank','played','wins','draws','losses','for','against','difference','points'];$('standing-result').innerHTML='<p>'+esc(t.provider)+' · '+esc(t.checkedAt)+'</p>'+table(['ทีม',...fields],t.rows.map(r=>[r.name,...fields.map(k=>r.views?.overall?.[k]??r[k])]))};
- sel.onchange=draw;sel.selectedIndex=1;draw();
+ const ts=seasonTables(rows,standings);
+ if(!ts.length){out.innerHTML='<p>ยังไม่พบตารางคะแนน ESPN ที่ผูกฤดูกาลและลีกได้อย่างชัดเจน</p><a href="football.html#standings">ศูนย์ตารางคะแนนเดิม</a>';return}
+ out.innerHTML='<div class="controls"><label>ฤดูกาล / แหล่งข้อมูล <select id="standing-choice"></select></label><label>ประเภท <select id="standing-view"><option value="overall">Overall</option><option value="home">Home</option><option value="away">Away</option></select></label></div><div id="standing-result"></div>';
+ const sel=$('standing-choice');opts(sel,ts.map((t,i)=>({id:String(i),name:String(t.seasonYear)+' · '+t.key})),'เลือกตาราง');
+ const draw=()=>{const t=sel.value===''?null:ts[Number(sel.value)],target=$('standing-result');if(!t){target.textContent='เลือกฤดูกาล';return}
+ const scope=$('standing-view').value,rs=standingRows(t,scope);
+ target.innerHTML='<p>'+esc(t.provider)+' · '+esc(t.checkedAt)+' · '+esc(scope)+' · '+rs.length+' ทีมมีข้อมูล</p>'+(rs.length?table(['กลุ่ม','ทีม','Rank','P','W','D','L','GF','GA','GD','Pts'],rs.map(r=>[r.scope,r.name,...standingFields.map(k=>r.stats[k])])):'<p>ยังไม่มีข้อมูลประเภทนี้จากต้นทาง</p>')+'<p class="muted">ไม่คำนวณอันดับทดแทน และไม่ใช้ Overall แทน Home / Away</p>'};
+ sel.onchange=draw;$('standing-view').onchange=draw;sel.selectedIndex=1;draw();
  }
  else {
  const rs=rows.filter(r=>final(r)&&boundMetadata(r)).filter(r=>!$('team').value||[r.aKey,r.bKey].includes($('team').value)).sort((a,b)=>Date.parse(b.start)-Date.parse(a.start)).slice(0,100);
