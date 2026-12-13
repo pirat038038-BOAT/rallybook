@@ -135,6 +135,18 @@ try:
  football_before=football_loss_audit['capture'](football_audit_days)
 except (OSError,ValueError,TypeError,KeyError,EOFError) as e:
  print('Football pre-refresh audit unavailable:',type(e).__name__,flush=True)
+# Capture basketball availability before any daily writer. Keep raw IDs in
+# a private temporary directory, outside dist/data and git publication.
+import tempfile
+basketball_snapshot_dir=None
+basketball_snapshot=None
+try:
+ basketball_snapshot_dir=tempfile.TemporaryDirectory(prefix='basketball-integrity-')
+ candidate=pathlib.Path(basketball_snapshot_dir.name)/'before.json'
+ guarded_run(['node','scripts/basketball-refresh-integrity.cjs','--capture',str(candidate),*football_audit_days],cwd=ROOT,check=True,timeout=60)
+ basketball_snapshot=candidate
+except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
+ print('Basketball pre-refresh integrity unavailable:',type(e).__name__,flush=True)
 guarded_run([sys.executable,'scripts/refresh-daily.py',*args],cwd=ROOT,check=True)
 if full:
  guarded_run([sys.executable, "scripts/build-daily-surfaces.py"], cwd=ROOT, check=True)
@@ -296,6 +308,15 @@ if os.environ.get('API_BASKETBALL_FREE_AND_PUBLICATION_APPROVED')=='yes':
   guarded_run([sys.executable,'scripts/report-basketball-recovery-health.py'],cwd=ROOT,check=True,timeout=30)
  except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
   print('Final basketball recovery health unavailable:',type(e).__name__,flush=True)
+# Compare only identical fixtures on the same dates after canonical rebuild.
+try:
+ if basketball_snapshot is not None:
+  guarded_run(['node','scripts/basketball-refresh-integrity.cjs','--compare',str(basketball_snapshot)],cwd=ROOT,check=True,timeout=60)
+except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
+ print('Basketball post-refresh integrity unavailable:',type(e).__name__,flush=True)
+finally:
+ if basketball_snapshot_dir is not None:
+  basketball_snapshot_dir.cleanup()
 # Read-only basketball measurement after canonical recovery and detail/form
 # rebuild, with the same UI eligibility rules as the CI audit.
 try:
