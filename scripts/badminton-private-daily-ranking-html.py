@@ -39,6 +39,12 @@ def atomic_text(dest,content):
         os.replace(tmp,dest)
     finally:pathlib.Path(tmp).unlink(missing_ok=True)
 
+def freshness_banner(stamp):
+    # Static timestamp plus browser-local age check; no network required.
+    if not stamp:return '<p>ไม่ทราบเวลาสร้างข้อมูล</p>'
+    safe=html.escape(stamp,quote=True)
+    return '<p>สร้างข้อมูล: <time id="generated" datetime="'+safe+'">'+safe+'</time> · <strong id="freshness">ตรวจสอบเวลาสร้างข้อมูลก่อนใช้งาน</strong></p><script>(function(){function check(){var t=document.getElementById("generated"),o=document.getElementById("freshness");var age=Date.now()-Date.parse(t.dateTime);o.textContent=!Number.isFinite(age)||age<0?"เวลาไม่ถูกต้อง":age>5400000?"ข้อมูลเกิน 90 นาที — อาจไม่ใช่ข้อมูลล่าสุด":"สร้างข้อมูลภายใน 90 นาที";}check();setInterval(check,60000);})();</script>'
+
 def render(report,rows):
     def esc(v):return html.escape('—' if v is None else str(v),quote=True)
     cols=('kickoff','competition','category','playerA','referenceRankA','referencePointsA','playerB','referenceRankB','referencePointsB','referenceObservedAtA','referenceObservedAtB')
@@ -48,7 +54,7 @@ def render(report,rows):
         m=report['columns'][k];n=m['eligible'];a=m['available']
         metrics.append(esc(k)+': '+str(a)+'/'+str(n)+' ('+(f'{100*a/n:.2f}%' if n else 'N/A')+') · ขาดถึง 90%: '+str(max(0,(9*n+9)//10-a)))
     body=''.join('<tr>'+''.join('<td'+(' class="rank"' if k in ('referenceRankA','referenceRankB') else '')+'>'+esc(r.get(k))+'</td>' for k in cols)+'</tr>' for r in rows)
-    return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rallybook Private Badminton Daily</title><style>body{font:15px system-ui;margin:24px;color:#172536}table{border-collapse:collapse;white-space:nowrap}td,th{padding:9px;border:1px solid #d8e0e8}th{background:#edf2f7}.rank{font-weight:bold;font-size:20px;color:#1559ad}.scroll{overflow:auto}</style><h1>Rallybook Private Badminton Daily</h1><p>'+esc(report['date'])+' · อันดับอ้างอิงจากฐานข้อมูลภายใน ไม่ใช่อันดับ BWF ที่รับรอง</p><p>'+ ' | '.join(metrics)+'</p><div class="scroll"><table><thead><tr>'+''.join('<th>'+esc(x)+'</th>' for x in labels)+'</tr></thead><tbody>'+body+'</tbody></table></div></html>'
+    return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rallybook Private Badminton Daily</title><style>body{font:15px system-ui;margin:24px;color:#172536}table{border-collapse:collapse;white-space:nowrap}td,th{padding:9px;border:1px solid #d8e0e8}th{background:#edf2f7}.rank{font-weight:bold;font-size:20px;color:#1559ad}.scroll{overflow:auto}</style><h1>Rallybook Private Badminton Daily</h1><p>'+esc(report['date'])+' · อันดับอ้างอิงจากฐานข้อมูลภายใน ไม่ใช่อันดับ BWF ที่รับรอง</p>'+freshness_banner(report.get('generatedAt'))+'<p>'+ ' | '.join(metrics)+'</p><div class="scroll"><table><thead><tr>'+''.join('<th>'+esc(x)+'</th>' for x in labels)+'</tr></thead><tbody>'+body+'</tbody></table></div></html>'
 
 def render_index(summary):
     esc=lambda v:html.escape(str(v),quote=True)
@@ -70,7 +76,7 @@ def render_index(summary):
             text='N/A' if pct is None else f'{pct:.2f}%'
             metrics.append('<li>'+esc(label)+': '+text+' · ขาดถึง 90%: '+str(m['additionalTo90'])+'</li>')
         cards.append('<section><h2>'+day+'</h2><p>'+esc(status)+'</p>'+link+'<ul>'+''.join(metrics)+'</ul></section>')
-    return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rallybook Private Ranking Center</title><style>body{font:16px system-ui;margin:24px;color:#172536}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}section{border:1px solid #d8e0e8;border-radius:12px;padding:16px}a{color:#1559ad}li{margin:7px 0}</style><h1>Badminton Private Ranking Center</h1><p>สถานะ: '+esc(summary['status'])+' · ประมวลผล: '+esc(summary.get('completedAt','ยังไม่เสร็จ'))+'</p><p>ข้อมูลอ้างอิงจาก Rallybook Sport · เป้าหมาย 90% · ใช้งานส่วนตัวเท่านั้น</p><main>'+''.join(cards)+'</main></html>'
+    return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rallybook Private Ranking Center</title><style>body{font:16px system-ui;margin:24px;color:#172536}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}section{border:1px solid #d8e0e8;border-radius:12px;padding:16px}a{color:#1559ad}li{margin:7px 0}</style><h1>Badminton Private Ranking Center</h1><p>สถานะ: '+esc(summary['status'])+' · ประมวลผล: '+esc(summary.get('completedAt','ยังไม่เสร็จ'))+'</p>'+freshness_banner(summary.get('completedAt'))+'<p>ข้อมูลอ้างอิงจาก Rallybook Sport · เป้าหมาย 90% · ใช้งานส่วนตัวเท่านั้น</p><main>'+''.join(cards)+'</main></html>'
 
 def self_test():
     metrics={k:dict(eligible=1,available=1) for k in ('referenceRankA','referenceRankB','referencePointsA','referencePointsB')}
@@ -93,6 +99,10 @@ def self_test():
     assert 'href="badminton-daily-2026-12-14.html"' in index
     assert 'href="badminton-daily-2026-12-15.html"' not in index
     assert 'ยังไม่ได้อัปเดต' in index
+    banner=freshness_banner(now.isoformat())
+    assert '5400000' in banner and now.isoformat() in banner
+    assert 'ไม่ทราบเวลาสร้างข้อมูล' in freshness_banner(None)
+    assert '&quot;' in freshness_banner('bad"stamp')
     print('PASS: private HTML escaping, zero points, missing ranks and empty coverage')
 
 def main():
@@ -123,7 +133,7 @@ def main():
             board=Q['read'](path)
             report,rows=E['display'](db,board,None,registry,day,now)
             metrics=coverage_metrics(report,rows,now)
-            content=render(report,rows)
+            content=render(dict(report,generatedAt=now.isoformat()),rows)
             atomic_text(dest,content)
             results.append(dict(date=day.isoformat(),status='private_html_written',**metrics))
         except (OSError,ValueError,TypeError,KeyError,OverflowError,sqlite3.Error,EOFError):
