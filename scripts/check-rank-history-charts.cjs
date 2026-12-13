@@ -170,3 +170,16 @@ async function checkRankMount(R,env){
 }
 
 (async()=>{const env={window:{},Intl,Date,Map,Set,console};vm.createContext(env);vm.runInContext(fs.readFileSync('dist/rank-history-charts.js','utf8'),env);await checkRankMount(env.window.RallybookRankHistory,env)})().catch(e=>{console.error(e);process.exitCode=1});
+
+const indexedDoc={today:'2026-02-28',calendarVerified:true,expected:['2026-02-23','2026-01-26','2026-02-02','2026-02-23'],publications:[['2026-02-23','https://example.test/b',true],['2026-01-26','https://example.test/a',true]],players:{'https://example.test/index/':[[0,75],[1,100]]}};
+const indexed=R.rankArchiveIndex(indexedDoc),again=R.rankArchiveIndex({...indexedDoc});
+assert.equal(indexed.publications,again.publications);assert.equal(indexed.expected,again.expected);
+assert.equal(R.rankDateBound(indexed.expected.dates,'2026-02-02'),1);assert.equal(R.rankDateBound(indexed.expected.dates,'2026-02-02',true),2);
+assert.equal(R.rankDateBound([], '2026-01-01',true),0);
+assert.equal(R.series(indexedDoc,'https://example.test/index/','2026','month')[0].value,100);
+assert.equal(R.series(indexedDoc,'https://example.test/index/','2026','month')[1].value,75);
+const evIndex=R.annualBestEvidence(indexedDoc,'https://example.test/index/','2026-01-01','2026-02-28')[0];
+assert.equal(evIndex.best,75);assert.equal(evIndex.expected,3);assert.equal(evIndex.coverage,200/3);
+assert.equal(indexedDoc.publications[0][0],'2026-02-23');
+assert.notEqual(R.rankArchiveIndex({...indexedDoc,publications:indexedDoc.publications.slice()}).publications,indexed.publications);
+console.log('PASS: V12 shared archive indexes, unsorted sources, unique expected dates, exact binary search boundaries, no archive mutation');
