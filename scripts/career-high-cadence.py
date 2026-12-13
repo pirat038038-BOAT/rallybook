@@ -1,4 +1,4 @@
-"""Persist a minimum twelve-hour interval between career-high collection attempts."""
+"""Persist a minimum one-hour interval between career-high collection attempts."""
 import datetime as dt
 import json
 import os
@@ -8,7 +8,8 @@ import sys
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 STATE=ROOT/'data/tennis-career-high-cadence.json'
 PROFILE=ROOT/'dist/career-high.json'
-INTERVAL=12*3600
+INTERVAL_HOURS=1
+INTERVAL=INTERVAL_HOURS*3600
 UTC=dt.timezone.utc
 
 def timestamp(value):
@@ -21,7 +22,7 @@ def timestamp(value):
 
 def decision(state,profile,now):
     if state is not None:
-        if not isinstance(state,dict) or state.get('intervalHours')!=12:
+        if not isinstance(state,dict) or type(state.get('intervalHours')) is not int or state['intervalHours'] not in (12,INTERVAL_HOURS):
             raise ValueError('Invalid reservation state')
         last=timestamp(state['lastAttemptReservedAt'])
     else:
@@ -41,7 +42,7 @@ def reserve(now):
     if not due:
         print('CAREER_HIGH_SKIP nextEligibleAt='+next_at.isoformat())
         return 3
-    data={'intervalHours':12,'lastAttemptReservedAt':now.isoformat(),
+    data={'intervalHours':INTERVAL_HOURS,'lastAttemptReservedAt':now.isoformat(),
           'nextEligibleAt':(now+dt.timedelta(seconds=INTERVAL)).isoformat(),
           'scope':'career-high profile collector only; reservation is not a successful source observation'}
     temp=STATE.with_suffix('.tmp')
@@ -52,20 +53,21 @@ def reserve(now):
 
 def self_test():
     t=timestamp('2026-12-10T13:24:00Z')
-    state={'intervalHours':12,'lastAttemptReservedAt':t.isoformat()}
-    assert decision(state,{},t)==(False,t+dt.timedelta(hours=12))
-    assert not decision(state,{},t+dt.timedelta(hours=11,minutes=59,seconds=59))[0]
-    assert decision(state,{},t+dt.timedelta(hours=12))[0]
-    assert decision(state,{},t+dt.timedelta(days=2))[0]
+    for hours in (1,12):
+        state={'intervalHours':hours,'lastAttemptReservedAt':t.isoformat()}
+        assert decision(state,{},t)==(False,t+dt.timedelta(hours=1))
+        assert not decision(state,{},t+dt.timedelta(minutes=59,seconds=59))[0]
+        assert decision(state,{},t+dt.timedelta(hours=1))[0]
+        assert decision(state,{},t+dt.timedelta(days=2))[0]
     profile={'profileRecoveryQueue':{'plannedAt':t.isoformat()}}
-    assert not decision(None,profile,t+dt.timedelta(hours=1))[0]
-    assert decision(None,profile,t+dt.timedelta(hours=12))[0]
+    assert not decision(None,profile,t+dt.timedelta(minutes=59))[0]
+    assert decision(None,profile,t+dt.timedelta(hours=1))[0]
     assert decision(None,{},t)[0]
-    for bad in ({},{'intervalHours':1,'lastAttemptReservedAt':t.isoformat()},{'intervalHours':12,'lastAttemptReservedAt':'invalid'},{'intervalHours':12,'lastAttemptReservedAt':(t+dt.timedelta(hours=1)).isoformat()}):
+    for bad in ({},{'intervalHours':2,'lastAttemptReservedAt':t.isoformat()},{'intervalHours':True,'lastAttemptReservedAt':t.isoformat()},{'intervalHours':1,'lastAttemptReservedAt':'invalid'},{'intervalHours':12,'lastAttemptReservedAt':(t+dt.timedelta(hours=1)).isoformat()}):
         try:decision(bad,{},t)
         except (ValueError,KeyError):pass
         else:raise AssertionError('Invalid state allowed collection')
-    print('PASS twelve-hour career-high gate, migration, restart, exact boundary and fail-closed state')
+    print('PASS hourly career-high gate, legacy migration, restart, exact boundary and fail-closed state')
 
 if __name__=='__main__':
     if '--self-test' in sys.argv:self_test()
