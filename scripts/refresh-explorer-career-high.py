@@ -1528,7 +1528,10 @@ def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,g
     if ranking_exceptions and limit>=8 and len(selected)<limit-1:
         eligible=[j for q in queues.values() for j in q if j[0] in ranking_exceptions]+[j for j in retry if j[0] in ranking_exceptions]
         if eligible:
-            job=min(eligible,key=lambda j:(not ranking_exceptions[j[0]]['dropout'],attempts.get(j[0],0),-len(gaps.get(j[0],[])),j[0]))
+            # Rotate the discipline preference without increasing the request cap.
+            disciplines=('men-singles','women-singles','men-doubles','women-doubles','mixed')
+            preferred=disciplines[(level_cycle or 0)%len(disciplines)]
+            job=min(eligible,key=lambda j:(not ranking_exceptions[j[0]]['dropout'],preferred not in ranking_exceptions[j[0]]['types'],attempts.get(j[0],0),-len({'heightCm','weightKg'}&set(gaps.get(j[0],[]))),-len(gaps.get(j[0],[])),j[0]))
             selected.append(job)
             if job[0] in attempts:retry.remove(job)
             else:queues[job[2] or 'unconfirmed'].remove(job)
@@ -1656,7 +1659,7 @@ def main():
     ranking_exceptions=ranking_exception_priority(D,candidates,gaps,daily_day)
     jobs=select_jobs(candidates,verified,attempts,outcomes,now,pending=pending,gaps=gaps,levels=queue_levels,level_cycle=level_cycle,daily_gaps=daily_gaps,daily_slots=3,ranking_exceptions=ranking_exceptions)
     data['profileRecoveryQueue']=recovery_queue_report([] if paused else jobs,gaps,verified,attempts)
-    data['profileRecoveryQueue']['rankingExceptionPriority']={'archiveOnlyAdmitted':ranking_archive_admitted,'eligibleProfiles':len(ranking_exceptions),'dropoutProfiles':sum(p['dropout'] for p in ranking_exceptions.values()),'selectedProfiles':sum(u in ranking_exceptions for u,_,_ in ([] if paused else jobs)),'reservedSlotsPerBatch':1,'scope':'latest verified complete ranking publications; existing request budget and retry policy'}
+    data['profileRecoveryQueue']['rankingExceptionPriority']={'archiveOnlyAdmitted':ranking_archive_admitted,'eligibleProfiles':len(ranking_exceptions),'dropoutProfiles':sum(p['dropout'] for p in ranking_exceptions.values()),'selectedProfiles':sum(u in ranking_exceptions for u,_,_ in ([] if paused else jobs)),'reservedSlotsPerBatch':1,'preferredDiscipline':('men-singles','women-singles','men-doubles','women-doubles','mixed')[(level_cycle or 0)%5],'scope':'latest verified complete ranking publications; rotating discipline preference within dropout priority; existing request budget and retry policy'}
     data['profileRecoveryQueue']['dailyRosterAdmission']=daily_roster_audit
     data['profileRecoveryQueue']['selectedByObservedLevel']={k:sum(k in queue_levels.get(u,set()) for u,_,_ in ([] if paused else jobs)) for k in ('itfWomen','itfMen','utr')}
     data['profileRecoveryQueue']['physicalGapByObservedLevel']=level_physical_gaps(candidates,gaps,queue_levels) if queue_level_audit['indexAvailable'] and queue_level_audit['shardsRead'] else {}
