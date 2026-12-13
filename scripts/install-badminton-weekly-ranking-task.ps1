@@ -26,7 +26,7 @@ $ledgerPath=PrivatePath $Ledger
 $reg=PrivatePath $Registry
 $out=PrivatePath $OutputDirectory
 if (-not (Test-Path -LiteralPath $reg -PathType Leaf) -or -not (Test-Path -LiteralPath $out -PathType Container)) { throw 'Registry and output directory required.' }
-if (@($db,$ledgerPath,$reg | Select-Object -Unique).Count -ne 3) { throw 'Distinct private file paths required.' }
+if (@(@($db,$ledgerPath,$reg) | Select-Object -Unique).Count -ne 3) { throw 'Distinct private file paths required.' }
 foreach ($file in @($db,$ledgerPath)) {
     if (-not (Test-Path -LiteralPath (Split-Path -Parent $file) -PathType Container)) { throw 'Private database parent directory missing.' }
 }
