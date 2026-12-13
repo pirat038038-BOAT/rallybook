@@ -121,9 +121,32 @@ def fill(doc,links,payload,checked):
         if not isinstance(raw,list) or len(raw)>2:continue
         old=(raw+[None,None])[:2]
         if any(v is not None and not isinstance(v,dict) for v in old):continue
-        # Keep coherent source/scope: only replace empty sides, never splice metrics.
-        for i,new in enumerate(pairs[0]):
-            if not old[i] or (not complete(old[i]) and old[i].get('provider')=='VolleyballAPI' and old[i].get('teamId')==new['teamId'] and old[i].get('season')==new['season'] and old[i].get('scope')==new['scope']):
+        # Never mix standings from incompatible scopes, seasons or providers.
+        # If one side is already populated, require the same native table
+        # snapshot before filling its missing counterpart.
+        pair=pairs[0]
+        if r.get("sourceConflicts"):
+            continue
+        observed,kickoff=stamp(checked),stamp(r.get("start"))
+        if not observed or not kickoff or observed>=kickoff or r.get("status")!="scheduled":
+            continue
+        if r.get("kickoffConfirmed") is False or r.get("timeValid") is False:
+            continue
+        populated=[i for i,v in enumerate(old) if v]
+        if any(any(old[i].get(k)!=pair[i].get(k) for k in
+                   ("provider","teamId","season","scope","source","league","gender"))
+               for i in populated):
+            continue
+        # Refresh a partial pair together, but never replace an existing
+        # complete side with a later snapshot or conflicting values.
+        if any(complete(old[i]) and old[i]!=pair[i] for i in populated):
+            continue
+        if any(not complete(old[i]) and any(old[i].get(k) is not None and
+               old[i].get(k)!=pair[i].get(k) for k in ("rank","points","wins","losses"))
+               for i in populated):
+            continue
+        for i,new in enumerate(pair):
+            if not old[i] or not complete(old[i]):
                 old[i]=new
                 changed+=1
         r["standings"]=old
