@@ -567,7 +567,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
   except Exception as e:return key,None,{'source':url,'error':str(e)}
  gap_scores=RECOVERY['table_priority'](docs,today)
  volleyball_today_scores=RECOVERY['volleyball_today_priority'](docs,today)
- basketball_today_scores=RECOVERY['basketball_today_priority'](docs,today)
+ basketball_today_scores=RECOVERY['basketball_forward_priority'](docs,today)
  jobs=RECOVERY['ordered_jobs'](list(table_jobs.items()),gap_scores,state,volleyball_today_scores,basketball_today_scores) if hourly_odds else sorted(table_jobs.items(),key=lambda i:(i[1]['provider']!='ESPN',i[0]))
  with concurrent.futures.ThreadPoolExecutor(max_workers=6)as pool:
   for j,(key,table,error) in enumerate(pool.map(table_fetch,jobs),1):
