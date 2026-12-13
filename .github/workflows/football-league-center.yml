@@ -6,6 +6,7 @@ on:
       - 'dist/football-league-master.json'
       - 'scripts/check-football-league-center.cjs'
       - 'scripts/*football-priority-a-source-audit.cjs'
+      - 'scripts/*football-priority-a-fixture-stage.py'
       - '.github/workflows/football-league-center.yml'
   workflow_dispatch:
 permissions:
@@ -21,3 +22,8 @@ jobs:
       - run: node --check dist/football-league-center.js
       - run: node scripts/check-football-league-center.cjs
       - run: node scripts/check-football-priority-a-source-audit.cjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/check-football-priority-a-fixture-stage.py
+      - run: python scripts/football-priority-a-fixture-stage.py --days 14 --max-requests 2
