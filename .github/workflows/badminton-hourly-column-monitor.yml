@@ -27,9 +27,10 @@ jobs:
       - name: Audit Bangkok yesterday through two days ahead without provider requests
         run: |
           python3 - <<'PY'
-          import datetime as dt, json, subprocess, os, pathlib, math
+          import datetime as dt, json, subprocess, os, pathlib, gzip
           today=dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()
           out=[]
+          ranking_columns={'rankA','rankB','rankPointsA','rankPointsB'}
           queue=[]
           failed=False
           lines=['## Badminton daily coverage target: 90% per eligible column']
@@ -49,13 +50,15 @@ jobs:
                   continue
               lines += ['Stored rows: '+str(report['rows']), '| Column | Available | Eligible | Coverage | Additional to 90% |','|---|---:|---:|---:|---:|']
               gaps=[]
+              official_rank_gaps=[]
               for c in report['columns']:
                   n,a=c['eligible'],c['available']
-                  needed=max(0,math.ceil(n*0.9)-a)
+                  needed=max(0,(9*n+9)//10-a)
                   pct=f'{100*a/n:.2f}%' if n else 'N/A'
                   lines.append(f"| {c['column']} | {a} | {n} | {pct} | {needed} |")
                   if needed:
-                      gaps.append({'column':c['column'],'additionalRequired':needed})
+                      target=official_rank_gaps if c['column'] in ranking_columns else gaps
+                      target.append({'column':c['column'],'additionalRequired':needed})
               plan_proc=subprocess.run(['python3','scripts/badminton-coverage-target-plan.py','--date',day.isoformat()],capture_output=True,text=True)
               if plan_proc.returncode:
                   failed=True
@@ -68,18 +71,34 @@ jobs:
                               queue.append(dict(date=day.isoformat(),provider=provider['provider'],family=family,affectedRows=g['rowsAffected'],missingCells=g['missingCells'],additionalCellsTo90=g['additionalRequired'],mode='official_rank_gap_only_private_archive_not_measured' if family=='ranking' else 'existing_collector_review'))
               if offset<=0 and (gaps or not report['rows']):
                   failed=True
-              out.append({'date':day.isoformat(),'report':report,'belowTarget':gaps,'status':'empty_board' if not report['rows'] else 'below_target' if gaps else 'met'})
+              recovery={'status':'not_recorded'}
+              try:
+                  with gzip.open(pathlib.Path('dist/sports-daily/badminton')/(day.isoformat()+'.json.gz'),'rt',encoding='utf-8') as stream:
+                      board=json.load(stream)
+                  saved=board.get('columnRecoveryResult')
+                  if isinstance(saved,dict) and saved.get('status')=='observed_snapshot_comparison':
+                      recovery={k:saved[k] for k in ('status','beforeRows','afterRows','matchedFixtureRows','newFixtureIds','removedFixtureIds','changedOrIncompleteIdentityRows','matchedFixtureColumns','columns') if k in saved}
+                  elif isinstance(saved,dict):
+                      recovery={'status':'comparison_unavailable'}
+              except (OSError,ValueError,TypeError,EOFError):
+                  recovery={'status':'comparison_unavailable'}
+              lines += ['', 'Private ranking coverage: not measured by this monitor.', 'Collector comparison: '+recovery['status']]
+              for col,m in recovery.get('matchedFixtureColumns',{}).items():
+                  delta=m.get('netAvailableChange',0)
+                  if delta:
+                      lines.append(f"- {col}: {delta:+d} net available cells in matched fixtures")
+              out.append({'date':day.isoformat(),'report':report,'belowTarget':gaps,'officialRankingGaps':official_rank_gaps,'privateRankingCoverageStatus':'not_measured','collectorRecoveryComparison':recovery,'status':'empty_board' if not report['rows'] else 'below_target' if gaps else 'non_ranking_target_met_private_ranking_unverified'})
           queue.sort(key=lambda q:(-q['affectedRows'],-q['missingCells'],q['date'],q['provider'],q['family']))
           pathlib.Path('badminton-recovery-queue.json').write_text(json.dumps(dict(targetPct=90,mode='advisory_only',requestsAttempted=0,tasks=queue),ensure_ascii=False),encoding='utf-8')
           lines += ['', '### Recovery queue (advisory)', '| Date | Provider | Family | Affected rows | Missing cells |','|---|---|---|---:|---:|']
           for q in queue:
               lines.append('| {date} | {provider} | {family} | {affectedRows} | {missingCells} |'.format(**q))
-          lines += ['', 'Stored-board audit only. Official rank sidecar is distinct from private Rallybook reference rankings. No provider calls, recovery writes or publication.']
+          lines += ['', 'Stored-board audit only. Official rank gaps are diagnostic and excluded from the non-ranking gate; private Rallybook ranking coverage remains unverified. Matched-fixture changes are not causal proof of recovery. No provider calls, recovery writes or publication.']
           pathlib.Path('badminton-hourly-coverage.json').write_text(json.dumps(out,ensure_ascii=False),encoding='utf-8')
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:
               f.write('\n'.join(lines)+'\n')
           if failed:
-              raise SystemExit('Coverage below target or unavailable; inspect summary')
+              raise SystemExit('Non-ranking coverage below target or unavailable; inspect summary. Private ranking coverage is unverified.')
           PY
       - uses: actions/upload-artifact@v4
         if: always()
