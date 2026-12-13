@@ -3,7 +3,7 @@
   "sport": "basketball",
   "source": "Rallybook_Basketball_League_Master.xlsx / League Master / Priority A",
   "priority": "A",
-  "notes": "Proposed catalog; binding identifies existing adapter scope, not verified coverage or current connection.",
+  "notes": "Priority A catalog; bindings identify existing native adapter scopes, not complete coverage or current connection. Scores24 scopes reviewed against retained daily boards; no gender or home-away imputation.",
   "leagues": [
     {
       "id": "BB0001",
@@ -230,8 +230,21 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "Scores24",
+        "leagueSlug": "spain-spagnola-acb",
+        "leagueName": "Liga ACB",
+        "sourceCountry": "Spain"
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "exact_native_league_slug_name_country_and_ordered_team_ids",
+        "observedFrom": "2026-12-11",
+        "observedTo": "2026-12-15",
+        "nativeContextRows": 13,
+        "genderBasis": "catalog_league_scope; source gender may be undisclosed",
+        "homeAwayBasis": "not_confirmed"
+      }
     },
     {
       "id": "BB0038",
@@ -374,8 +387,21 @@
       "priority": "A",
       "type": "International club",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "Scores24",
+        "leagueSlug": "international-united-league",
+        "leagueName": "VTB United League",
+        "sourceCountry": "Russia"
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "exact_native_league_slug_name_country_and_ordered_team_ids",
+        "observedFrom": "2026-12-11",
+        "observedTo": "2026-12-15",
+        "nativeContextRows": 3,
+        "genderBasis": "catalog_league_scope; source gender may be undisclosed",
+        "homeAwayBasis": "not_confirmed"
+      }
     },
     {
       "id": "BB0050",
@@ -902,8 +928,21 @@
       "priority": "A",
       "type": "International club",
       "level": "Continental",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "Scores24",
+        "leagueSlug": "international-euroleague",
+        "leagueName": "Euroleague",
+        "sourceCountry": "Europe"
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "exact_native_league_slug_name_country_and_ordered_team_ids",
+        "observedFrom": "2026-12-11",
+        "observedTo": "2026-12-15",
+        "nativeContextRows": 10,
+        "genderBasis": "catalog_league_scope; source gender may be undisclosed",
+        "homeAwayBasis": "not_confirmed"
+      }
     },
     {
       "id": "BB0241",
