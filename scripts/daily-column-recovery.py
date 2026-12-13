@@ -268,6 +268,39 @@ def basketball_prior_jobs(docs,today,cache,jobs):
                 if previous_job(key,ctx,cache,None):result[key]=ctx
     return list(result.items())
 
+def basketball_scores24_prior_queue(docs,today,tables,cache,checks,now,limit=1):
+    """Schedule missing closed-season tables from already verified league scopes.
+    This selects requests only: the existing source parser validates season data.
+    """
+    scores=collections.Counter()
+    for (sport,day),(_,doc) in docs.items():
+        if sport!='basketball' or not (today-dt.timedelta(days=2)).isoformat()<=day<=(today+dt.timedelta(days=2)).isoformat():continue
+        for row in doc.get('matches',[]):
+            if not isinstance(row,dict) or row.get('date')!=day or row.get('status') not in ('scheduled','live','completed') or row.get('sourceConflicts') or row.get('kickoffConfirmed') is False or row.get('discipline')=='ebasketball':continue
+            found=set()
+            for ctx in row.get('sourceContexts') or []:
+                if not isinstance(ctx,dict) or ctx.get('provider')!='Scores24' or ctx.get('tableEligible') is False:continue
+                slug=ctx.get('leagueSlug');key=ctx.get('tableKey');ids=ctx.get('teamIds')
+                if not isinstance(slug,str) or not re.fullmatch(r'[A-Za-z0-9_-]+',slug) or key!='Scores24|basketball|'+slug or key in cache:continue
+                if not isinstance(ids,list) or len(ids)!=2 or any(type(v) not in (str,int) or str(v).strip().lower() in ('','0','-1','-2','none','null','unknown','undefined') for v in ids) or str(ids[0])==str(ids[1]):continue
+                table=tables.get(key)
+                if not isinstance(table,dict) or table.get('sport')!='basketball' or table.get('provider')!='Scores24' or table.get('source')!='https://scores24.live/en/basketball/l-'+slug+'/standings':continue
+                rows=table.get('rows')
+                if not isinstance(rows,list):continue
+                # Prioritize only teams already evidenced by this current table.
+                known={str(t['teamId']) for t in rows if isinstance(t,dict) and t.get('teamId') and count(t.get('rank')) and t['rank']>0}
+                found.update((key,str(v)) for v in ids if str(v) in known)
+            for key,team in found:scores[key]+=3 if day==today.isoformat() else 1
+    eligible=[]
+    for key,weight in scores.items():
+        last=checks.get(key,{})
+        try:
+            at=dt.datetime.fromisoformat(last.get('checkedAt','').replace('Z','+00:00'))
+            if at.tzinfo is not None and (now-at).total_seconds()<21600:continue
+        except (TypeError,ValueError,AttributeError):pass
+        eligible.append((key,weight))
+    return [key for key,_ in sorted(eligible,key=lambda item:(-item[1],item[0]))[:max(0,min(1,limit))]]
+
 def previous_status(doc,year,now):
     if not isinstance(doc,dict) or not isinstance(doc.get('season'),dict):return 'missing_season'
     season=doc['season']
