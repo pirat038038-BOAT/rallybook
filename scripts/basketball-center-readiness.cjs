@@ -23,6 +23,15 @@ function main(){
   });
   return {id:l.id,leagueId:l.binding.leagueId,seasons};
  });
+ report.teamInventory=before.leagues.filter(l=>browser.sourceScope(l)?.provider==='API-Basketball').map(l=>{
+  const folder=path.join(DIST,'basketball-api','teams',l.binding.leagueId);
+  let files=[];try{files=fs.readdirSync(folder).filter(f=>/^20\d\d(?:-20\d\d)?\.json\.gz$/.test(f))}catch(e){if(e.code!=='ENOENT')throw e;}
+  return {id:l.id,leagueId:l.binding.leagueId,seasons:files.sort().reverse().map(f=>{
+   const season=f.slice(0,-8);let doc=null;try{doc=read(path.join(folder,f))}catch{}
+   const v=browser.teamEvidence(doc,l.binding,season,now);
+   return {season,status:v.status,checkedAt:v.checkedAt,attemptedAt:v.attemptedAt,teams:v.teams.length,rejected:v.rejected};
+  })};
+ });
  const out=path.join(DIST,'basketball-api','league-readiness.json');
  fs.writeFileSync(out+'.tmp',JSON.stringify(report));fs.renameSync(out+'.tmp',out);
  console.log('BASKETBALL_LEAGUE_READINESS '+JSON.stringify(report.summary));
