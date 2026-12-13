@@ -47,7 +47,7 @@ async function archiveProfiles(get,{type,week,players,onProgress=()=>{}}){
  let done=0;
  for(const key of keys){
   const info=m.types[key];if(!info)continue;
-  const group=players.filter(p=>p.tour===key.split('-')[0]),prev=new Map();
+  const group=players.filter(p=>p.tour===key.split('-')[0]),prev=new Map(),observedProviders=new Map();
   let cachedPath=null,cached=null,lastProvider=null;
   for(const w of weeks){
    const end=[shift(w,6),m.today].sort()[0],date=info.expected.filter(d=>d<=end).sort().at(-1),entry=info.publications[date];
@@ -59,10 +59,11 @@ async function archiveProfiles(get,{type,week,players,onProgress=()=>{}}){
    const provider=s?(s.provider||entry.provider||'TennisExplorer'):null;
    for(const p of group){
     const t=result.get(p.url);
-    if(!s){t.missingWeeks++;t.unrankedStreak=0;prev.delete(p.url);continue}
+    if(!s){t.missingWeeks++;t.unrankedStreak=null;prev.delete(p.url);continue}
     t.knownWeeks++;const r=s.players[p.url],has=ranked(r),before=prev.get(p.url),comparable=before!==undefined&&provider===lastProvider;
     if(comparable&&before&&!has){t.dropCount++;t.latestDropWeek=w}
-    if(comparable&&!before&&has&&t.firstRankDate)t.returnCount++;
+    if(comparable&&!before&&has&&observedProviders.get(p.url)?.has(provider))t.returnCount++;
+    if(has){if(!observedProviders.has(p.url))observedProviders.set(p.url,new Set());observedProviders.get(p.url).add(provider);}
     if(has){t.firstRankDate??=date;t.lastRankDate=date;t.lastRank=r.rank;if(t.archiveBestRank==null||r.rank<t.archiveBestRank){t.archiveBestRank=r.rank;t.archiveBestDate=date}t.unrankedStreak=0}
     else t.unrankedStreak=comparable&&!before?t.unrankedStreak+1:1;
     prev.set(p.url,has);
