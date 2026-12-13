@@ -222,7 +222,36 @@ def gender_index(rows, now):
     return candidates
 
 
+def fill_explicit_league_gender(row, index, now):
+    """Use explicit gender in the native competition label, never a guess."""
+    if (not known_identity(row) or not source_url(row.get("source")) or
+        row.get("status") not in ("scheduled", "live", "completed", "postponed")):
+        return False
+    observed, kickoff = time(row.get("checkedAt")), time(row.get("start"))
+    if not observed or observed > now or not kickoff or row.get("date") != kickoff.astimezone(TH).date().isoformat():
+        return False
+    label = row["competition"].casefold()
+    # Explicit English category tokens only. Reject mixed or ambiguous labels.
+    women = bool(re.search(r"\b(?:women(?:['’]s)?|female)\b", label))
+    men = bool(re.search(r"\b(?:men(?:['’]s)?|male)\b", label))
+    if women == men or re.search(r"\b(?:mixed|coed|co-ed)\b", label):
+        return False
+    gender = "women" if women else "men"
+    scope = fixture_scope(row)
+    for side in ("a", "b"):
+        for prior in index.get((*scope, str(row[side + "Id"]), row[side]), []):
+            seen = time(prior.get("checkedAt"))
+            if seen and seen <= now and prior.get("gender") in ("men", "women") and prior["gender"] != gender:
+                return False
+    return fill_missing(row, "gender", gender,
+        {"provider": row["provider"], "source": row["source"], "checkedAt": row["checkedAt"],
+         "basis": "explicit_native_competition_gender_label",
+         "competition": row["competition"], "teamIds": list(ids(row))})
+
+
 def fill_gender(row, index, now):
+    if fill_explicit_league_gender(row, index, now):
+        return True
     cutoff = time(row.get("start"))
     if (present(row.get("gender")) or not known_identity(row) or not cutoff or
         row.get("status") not in ("scheduled", "live", "completed")):
