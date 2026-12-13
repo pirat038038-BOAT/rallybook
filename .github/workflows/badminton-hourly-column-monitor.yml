@@ -15,13 +15,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check audit regression
-        run: python3 scripts/badminton-daily-column-check.py --self-test
+        run: |
+          python3 scripts/badminton-daily-column-check.py --self-test
+          python3 scripts/badminton-coverage-target-plan.py --self-test
       - name: Audit Bangkok today and yesterday without provider requests
         run: |
           python3 - <<'PY'
           import datetime as dt, json, subprocess, os, pathlib, math
           today=dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()
           out=[]
+          queue=[]
           failed=False
           lines=['## Badminton daily coverage target: 90% per eligible column']
           for day in (today,today-dt.timedelta(days=1)):
@@ -45,9 +48,24 @@ jobs:
                   lines.append(f"| {c['column']} | {a} | {n} | {pct} | {needed} |")
                   if needed:
                       gaps.append({'column':c['column'],'additionalRequired':needed})
+              plan_proc=subprocess.run(['python3','scripts/badminton-coverage-target-plan.py','--date',day.isoformat()],capture_output=True,text=True)
+              if plan_proc.returncode:
+                  failed=True
+                  lines.append('Recovery priority plan unavailable.')
+              else:
+                  plan=json.loads(plan_proc.stdout)
+                  for provider in plan['providers']:
+                      for family,g in provider['taskGroups'].items():
+                          if g['missingCells']:
+                              queue.append(dict(date=day.isoformat(),provider=provider['provider'],family=family,affectedRows=g['rowsAffected'],missingCells=g['missingCells'],additionalCellsTo90=g['additionalRequired'],mode='internal_ranking_review' if family=='ranking' else 'existing_collector_review'))
               if gaps or not report['rows']:
                   failed=True
               out.append({'date':day.isoformat(),'report':report,'belowTarget':gaps,'status':'empty_board' if not report['rows'] else 'below_target' if gaps else 'met'})
+          queue.sort(key=lambda q:(-q['affectedRows'],-q['missingCells'],q['date'],q['provider'],q['family']))
+          pathlib.Path('badminton-recovery-queue.json').write_text(json.dumps(dict(targetPct=90,mode='advisory_only',requestsAttempted=0,tasks=queue),ensure_ascii=False),encoding='utf-8')
+          lines += ['', '### Recovery queue (advisory)', '| Date | Provider | Family | Affected rows | Missing cells |','|---|---|---|---:|---:|']
+          for q in queue:
+              lines.append('| {date} | {provider} | {family} | {affectedRows} | {missingCells} |'.format(**q))
           lines += ['', 'Stored-board audit only. Official rank sidecar is distinct from private Rallybook reference rankings. No provider calls, recovery writes or publication.']
           pathlib.Path('badminton-hourly-coverage.json').write_text(json.dumps(out,ensure_ascii=False),encoding='utf-8')
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:
@@ -59,5 +77,7 @@ jobs:
         if: always()
         with:
           name: badminton-hourly-coverage
-          path: badminton-hourly-coverage.json
+          path: |
+            badminton-hourly-coverage.json
+            badminton-recovery-queue.json
           retention-days: 14
