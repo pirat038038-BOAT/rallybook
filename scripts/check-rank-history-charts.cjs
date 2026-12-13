@@ -132,3 +132,41 @@ assert(!dashboard.includes('undefined')&&!dashboard.includes('NaN'));
 assert(R.combinedHtml([{name:'A'}],[comboRow]).includes('data-rh-main-chart'));
 assert(R.annualBestHtml([{name:'A'}],[bestEvidence]).includes('data-rh-annual-chart'));
 console.log('PASS: V10 integrated dashboard, actual annual chart, missing-year breaks, quick navigation, distinct archive/sample rank KPIs');
+
+
+async function checkRankMount(R,env){
+ const players=[{name:'Fixture & Player',url:'https://example.test/mount/',gender:'men'}],dates=['2026-01-26','2026-02-23','2026-03-30'];
+ const doc={today:'2026-03-31',calendarVerified:true,expected:dates,publications:dates.map(d=>[d,'https://example.test/'+d,true]),players:{'https://example.test/mount/':[[0,100],[1,90],[2,80]]}};
+ let fetches=0;
+ env.window.RallybookHubCore={get:async()=>{fetches++;return doc}};
+ const selectors=['kind','period','year','end-year','labels','range','from','to','body','detail','export-status','main-chart','trend','annual-best','history-table','export-area'];
+ const nodes=Object.fromEntries(selectors.map(key=>[key,{value:'',innerHTML:'',textContent:'',dataset:{},scrollIntoView(){this.scrolled=true}}]));
+ nodes.period.value='month';nodes.range.value='all';nodes.labels.checked=true;nodes['history-table'].tagName='DETAILS';
+ const buttons=['xlsx','csv'].map(format=>({dataset:{rhExport:format},disabled:true}));
+ const handlers={},downloads=[],blobs=[];
+ env.document={createElement:()=>({click(){downloads.push(this.download)}})};
+ env.Blob=class {constructor(parts,options){this.parts=parts;this.type=options.type}};
+ env.URL={createObjectURL(blob){blobs.push(blob);return 'blob:fixture'},revokeObjectURL(){}};
+ env.setTimeout=fn=>fn();
+ const root={dataset:{rankHistory:R.placeholder(players,{year:'2026'}).match(/data-rank-history="(\d+)"/)[1]},isConnected:true,
+ querySelector(sel){return nodes[sel.slice(9,-1)]},querySelectorAll(sel){return sel==='[data-rh-export]'?buttons:[]},addEventListener(type,fn){(handlers[type]||=[]).push(fn)}};
+ await R.mount(root);
+ assert(nodes.body.innerHTML.includes('data-rh-dashboard')&&nodes.body.innerHTML.includes('data-rh-combined'),nodes.body.textContent);
+ assert(buttons.every(b=>!b.disabled));assert.equal(fetches,1);
+ buttons[1].onclick();assert(downloads.at(-1).endsWith('.csv'));assert.equal(blobs.at(-1).parts[0].split('\r\n').length,4);
+ nodes.range.value='custom';await handlers.change[0]();
+ nodes.from.value='2026-02-01';nodes.to.value='2026-02-28';
+ const pending=handlers.change[0]();assert(buttons.every(b=>b.disabled));await pending;
+ assert(nodes.body.innerHTML.includes('#90'));assert(!nodes.body.innerHTML.includes('>100<'));
+ buttons[1].onclick();assert.equal(blobs.at(-1).parts[0].split('\r\n').length,2);assert(blobs.at(-1).parts[0].includes('"90"'));
+ assert(downloads.at(-1).includes('2026-02-01-2026-02-28'));
+ const jump={dataset:{rhJump:'table'}};
+ for(const fn of handlers.click)await fn({target:{closest:sel=>sel==='[data-rh-jump]'?jump:null}});
+ assert(nodes['history-table'].open&&nodes['history-table'].scrolled);
+ nodes.from.value='2026-03-01';nodes.to.value='2026-02-28';await handlers.change[0]();
+ assert(buttons.every(b=>b.disabled));const before=downloads.length;buttons[1].onclick();assert.equal(downloads.length,before);
+ assert(nodes.body.textContent.includes('กรุณาเลือกช่วงวันที่'));assert.equal(fetches,1);
+ console.log('PASS: mounted dashboard filters, export disable during redraw, CSV scope, navigation, invalid date and memoized data');
+}
+
+(async()=>{const env={window:{},Intl,Date,Map,Set,console};vm.createContext(env);vm.runInContext(fs.readFileSync('dist/rank-history-charts.js','utf8'),env);await checkRankMount(env.window.RallybookRankHistory,env)})().catch(e=>{console.error(e);process.exitCode=1});
