@@ -89,6 +89,27 @@ def winner_gap(row,sport,now):
  # Both missing and stale fixtures need another look; missing gets first priority.
  return 1 if has_old else 2
 
+def basketball_forward_gap_rows(rows,now):
+ # Tomorrow and the following day are eligible only for verified future fixtures.
+ # Never allocate priority to an ambiguous or already-started schedule.
+ from collections import Counter
+ local=now.astimezone(TZ).date()
+ days={(local+dt.timedelta(days=i)).isoformat() for i in (1,2)}
+ counts=Counter(str(r.get('id')) for r in rows if isinstance(r,dict))
+ result=[]
+ for row in rows:
+  if not isinstance(row,dict) or row.get('date') not in days or row.get('status')!='scheduled' or row.get('sourceConflicts') or row.get('kickoffConfirmed') is False:continue
+  if not isinstance(row.get('id'),str) or not row['id'].strip() or counts[row['id']]!=1:continue
+  ids=[str(row.get(k)) for k in ('aId','bId')]
+  if ids[0]==ids[1] or any(v.strip().lower() in ('','none','null','0','-1','-2','unknown','undefined') for v in ids):continue
+  try:
+   t=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00'))
+   if t.tzinfo is None or t<=now or t.astimezone(TZ).date().isoformat()!=row['date']:continue
+  except (KeyError,TypeError,ValueError,AttributeError):continue
+  gap=winner_gap(row,'basketball',now)
+  if gap:result.append((row,gap))
+ return result
+
 def recovery_metrics(before,after):
  # Only comparable IDs are counted; missing/stale are distinct from fresh.
  ids=set(before)&set(after)
@@ -188,13 +209,19 @@ def refresh(seconds=80,pages=128):
  current={sport:[r for r in rs if r.get('date')==today] for sport,rs in rows.items()}
  priority_now=dt.datetime.now(TZ)
  gaps={sport:{r['id']:winner_gap(r,sport,priority_now) for r in rs if str(r.get('status') or '').strip().lower() in ('scheduled','live')} for sport,rs in current.items()}
+ forward=basketball_forward_gap_rows(rows.get('basketball',[]),priority_now)
+ forward_ids={r['id']:gap for r,gap in forward}
  def relevance(job):
   sport,url=job;parts=url.split('/');country=G['country'](parts[-2]);league=G['C']['league'](parts[-1]);score=0
   for row in current[sport]:
    gap=gaps[sport].get(row['id'],0)
    if not gap or G['country'](row.get('country',''))!=country:continue
    target=G['C']['league'](row.get('competition',''))
-   if league and target and (league in target or target in league):score+=gap
+   if league and target and (league in target or target in league):score+=gap*(3 if sport=='basketball' else 1)
+  if sport=='basketball':
+   for row,gap in forward:
+    target=G['C']['league'](row.get('competition',''))
+    if G['country'](row.get('country',''))==country and league and target and (league in target or target in league):score+=gap
   return score
  scores={j:relevance(j) for j in jobs}
  known=set();current_known=set()
@@ -204,7 +231,9 @@ def refresh(seconds=80,pages=128):
     if q.get('provider')=='GoldEdge'and q.get('source'):
      job=(sport,q['source']);known.add(job)
      if row.get('date')==today:
-      current_known.add(job);scores[job]=max(scores.get(job,0),gaps[sport].get(row['id'],0))
+      current_known.add(job);scores[job]=max(scores.get(job,0),gaps[sport].get(row['id'],0)*(3 if sport=='basketball' else 1))
+     elif sport=='basketball' and row['id'] in forward_ids:
+      scores[job]=max(scores.get(job,0),forward_ids[row['id']])
  slots=max(0,pages-len(seed))
  jobs=select_jobs(jobs,known-set(seed),current_known,slots,age,lambda j:scores.get(j,0))
  dispatch(jobs)
@@ -233,7 +262,7 @@ def refresh(seconds=80,pages=128):
  measured_at=dt.datetime.now(TZ)
  after={sport:{r['id']:winner_gap(r,sport,measured_at) for r in rs if str(r.get('status') or '').strip().lower() in ('scheduled','live')} for sport,rs in current.items()}
  recovery={sport:recovery_metrics(gaps[sport],after[sport]) for sport in rows}
- report={'checkedAt':measured_at.isoformat(),'recoveryBaselineAt':priority_now.isoformat(),'recoveryMeasuredAt':measured_at.isoformat(),'activeWinnerRecovery':recovery,'boardPageBudget':max(0,pages),'deferredPagesThisRun':deferred,'providerCooldown':dict(cooldown) if cooldown_active(cooldown,measured_at) else None,'catalogueChecksThisRun':catalogue_attempts,'attemptedPagesBySport':attempted_by_sport,'successfulPagesBySport':successful_by_sport,'pages':len(source['pages']),'sourceEvents':len(events),'matched':matched,'bookmakerQuotes':quotes,'leagueCorrections':corrections,'catalogues':source.get('catalogues',{}),'queuedLeagues':len(source['leagues']),'attemptedPagesThisRun':attempted,'plannedPagesBySport':{sport:sum(j[0]==sport for j in seed+jobs) for sport in rows},'priorityMode':'today_active_missing_or_stale_winner_fair_sport_rotation','activeWinnerGaps':{sport:{'missing':sum(v==2 for v in g.values()),'stale':sum(v==1 for v in g.values())} for sport,g in gaps.items()},'archivedEvents':len(source.get('events',{})),'errors':errors};C['save'](ROOT/'dist/sports-daily/fallback-odds-health.json',report)
+ report={'checkedAt':measured_at.isoformat(),'recoveryBaselineAt':priority_now.isoformat(),'recoveryMeasuredAt':measured_at.isoformat(),'activeWinnerRecovery':recovery,'boardPageBudget':max(0,pages),'deferredPagesThisRun':deferred,'providerCooldown':dict(cooldown) if cooldown_active(cooldown,measured_at) else None,'catalogueChecksThisRun':catalogue_attempts,'attemptedPagesBySport':attempted_by_sport,'successfulPagesBySport':successful_by_sport,'pages':len(source['pages']),'sourceEvents':len(events),'matched':matched,'bookmakerQuotes':quotes,'leagueCorrections':corrections,'catalogues':source.get('catalogues',{}),'queuedLeagues':len(source['leagues']),'attemptedPagesThisRun':attempted,'plannedPagesBySport':{sport:sum(j[0]==sport for j in seed+jobs) for sport in rows},'priorityMode':'today_active_plus_basketball_next_two_days_fair_sport_rotation','basketballForwardGapFixtures':len(forward),'activeWinnerGaps':{sport:{'missing':sum(v==2 for v in g.values()),'stale':sum(v==1 for v in g.values())} for sport,g in gaps.items()},'archivedEvents':len(source.get('events',{})),'errors':errors};C['save'](ROOT/'dist/sports-daily/fallback-odds-health.json',report)
  healthpath=ROOT/'dist/sports-daily/enrichment-health.json'
  if healthpath.exists():
   health=C['read'](healthpath);health['coverage'].update(coverage);health.setdefault('dates',{}).update(daily);health['fallbackOdds']={k:report[k]for k in ['checkedAt','matched','bookmakerQuotes']};C['save'](healthpath,health)
