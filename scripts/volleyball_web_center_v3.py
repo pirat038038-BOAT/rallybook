@@ -19,6 +19,7 @@ from volleyball_player_directory_v6 import profile_observations, roster_at
 from volleyball_player_stats_v6 import player_form
 from volleyball_team_stats_v6 import comparison as team_stats_comparison
 from volleyball_lineups_v6 import lineups as match_lineups
+from volleyball_rally_history_v6 import history as rally_history
 
 TABS={"teams":"ทีม","people":"นักกีฬา / บุคลากร","competitions":"ลีก",
       "seasons":"ฤดูกาล","matches":"การแข่งขัน","transfers":"การย้ายทีม",
@@ -288,6 +289,42 @@ def detail(conn,p):
                     content+=table(t["players"])+section("Reported substitutions",table(t["substitutions"]))
                 body+=section("Lineups & Rotation",content+"<p>"+e(lineup["note"])+"</p>")
             else:body+=section("Lineups & Rotation","<p>ยังไม่มีข้อมูลที่ยืนยันแล้ว</p>")
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='vb6_rally_snapshots'").fetchone():
+            sources=conn.execute("""SELECT DISTINCT r.source_id,s.name FROM vb6_rally_snapshots r JOIN vb2_sources s ON s.id=r.source_id
+                WHERE r.match_id=? AND s.import_permission IN ('owned','licensed','open_license') AND trim(s.permission_note)<>'' ORDER BY s.name""",(ident,)).fetchall()
+            if sources:
+                sid=integer(p,"rally_source",sources[0][0])
+                if sid not in {v[0] for v in sources}:raise ValueError("Unknown rally source")
+                no=integer(p,"rally_set",1)
+                form='<form action="/detail"><input type="hidden" name="kind" value="match"><input type="hidden" name="id" value="'+e(ident)+'"><label>Source<select name="rally_source">'
+                form+=''.join('<option value="'+e(v)+'"'+(' selected' if v==sid else '')+'>'+e(name)+'</option>' for v,name in sources)
+                form+='</select></label><label>Set<select name="rally_set">'
+                form+=''.join('<option value="'+str(n)+'"'+(' selected' if n==no else '')+'>Set '+str(n)+'</option>' for n in range(1,6))
+                form+='</select></label><button>Filter</button></form>'
+                try:
+                    rally=rally_history(conn,ident,sid,datetime.now(timezone.utc).isoformat(),set_no=no)
+                except ValueError:
+                    rally=None
+                    form+='<p>Point history conflicts or incomplete final score; review required.</p>'
+                if rally:
+                    rows=rally["rows"]
+                    width=max(600,24*(len(rows)+1)+40)
+                    scale=85/max(1,max(abs(r["difference"]) for r in rows))
+                    chart='<div style="overflow-x:auto"><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Team A minus Team B score advantage" width="'+str(width)+'" height="220" viewBox="0 0 '+str(width)+' 220">'
+                    chart+='<line x1="25" y1="110" x2="'+str(width-15)+'" y2="110" stroke="currentColor" opacity=".5"/>'
+                    for r in rows:
+                        x=25+24*r["sequence"]
+                        diff=r["difference"]
+                        h=abs(diff)*scale
+                        color="#2563eb" if diff>=0 else "#ea580c"
+                        y=110-h if diff>=0 else 110
+                        chart+='<rect x="'+str(x-7)+'" y="'+str(y)+'" width="14" height="'+str(max(h,1))+'" fill="'+color+'"/>'
+                        chart+='<text x="'+str(x)+'" y="'+str(y-5 if diff>=0 else y+h+12)+'" text-anchor="middle" font-size="10" fill="currentColor">'+str(diff)+'</text>'
+                        chart+='<text x="'+str(x)+'" y="210" text-anchor="middle" font-size="10" fill="currentColor">'+str(r["sequence"])+'</text>'
+                    chart+='</svg></div><p>Blue: A leads. Orange: B leads. X: point sequence.</p>'
+                    body+=section("Point by Point / Match History",form+cards(rally["summary"])+chart+table(rows)+"<p>"+e(rally["note"])+"</p>")
+                else:body+=section("Point by Point / Match History",form+"<p>No verified complete point history for this set.</p>")
+            else:body+=section("Point by Point / Match History","<p>ยังไม่มีข้อมูลที่ยืนยันแล้ว</p>")
         total=0
     else:raise ValueError("Unknown detail")
     return page_html(kind,body+pagination("/detail",p,page,total,50))
