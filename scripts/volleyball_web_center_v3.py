@@ -20,6 +20,7 @@ from volleyball_player_stats_v6 import player_form
 from volleyball_team_stats_v6 import comparison as team_stats_comparison
 from volleyball_lineups_v6 import lineups as match_lineups
 from volleyball_rally_history_v6 import history as rally_history
+from volleyball_daily_center_v6 import daily as daily_center
 
 TABS={"teams":"ทีม","people":"นักกีฬา / บุคลากร","competitions":"ลีก",
       "seasons":"ฤดูกาล","matches":"การแข่งขัน","transfers":"การย้ายทีม",
@@ -328,18 +329,61 @@ def detail(conn,p):
         total=0
     else:raise ValueError("Unknown detail")
     return page_html(kind,body+pagination("/detail",p,page,total,50))
+def daily_page(conn,p):
+    from zoneinfo import ZoneInfo
+    now=datetime.now(timezone.utc)
+    day=p.get("day") or now.astimezone(ZoneInfo("Asia/Bangkok")).date().isoformat()
+    upcoming=p.get("upcoming")=="1"
+    days=integer(p,"days",30 if upcoming else 1)
+    gender=p.get("gender") or None
+    country=p.get("country") or None
+    cid=integer(p,"competition_id",0) or None
+    season=integer(p,"season_id",0) or None
+    source=integer(p,"standing_source_id",0) or None
+    window=integer(p,"window",5)
+    side=p.get("side","overall")
+    phase=p.get("phase") or None
+    pool=p.get("pool") or None
+    page=integer(p,"page",1)
+    data=daily_center(conn,day,now.isoformat(),days=days,country=country,gender=gender,
+        competition_id=cid,season_id=season,window=window,side=side,standing_source_id=source,
+        phase=phase,pool=pool,upcoming=upcoming,page=page)
+    def select(key,values,current,placeholder=None):
+        options=[("",placeholder)]+list(values) if placeholder is not None else list(values)
+        return '<label>'+e(key)+'<select name="'+e(key)+'">'+''.join('<option value="'+e(v)+'"'+(' selected' if str(v)==str(current if current is not None else "") else '')+'>'+e(label)+'</option>' for v,label in options)+'</select></label>'
+    countries=[r[0] for r in conn.execute("SELECT DISTINCT country FROM vb2_competitions WHERE discipline='indoor' AND country IS NOT NULL ORDER BY country")]
+    leagues=conn.execute("SELECT id,name,country,gender FROM vb2_competitions WHERE discipline='indoor' ORDER BY country,name").fetchall()
+    seasons=conn.execute("SELECT s.id,s.label,c.name FROM vb2_seasons s JOIN vb2_competitions c ON c.id=s.competition_id WHERE c.discipline='indoor' ORDER BY c.name,s.label DESC").fetchall()
+    sources=conn.execute("SELECT id,name FROM vb2_sources WHERE import_permission IN ('owned','licensed','open_license') AND trim(permission_note)<>'' ORDER BY name").fetchall()
+    form='<form action="/daily"><input type="hidden" name="upcoming" value="'+("1" if upcoming else "0")+'"><label>Bangkok date<input type="date" name="day" value="'+e(day)+'"></label><label>Days<input type="number" name="days" min="1" max="31" value="'+str(days)+'"></label>'
+    form+=select("country",[(v,v) for v in countries],country,"All countries")
+    form+=select("gender",[("M","Men"),("W","Women")],gender,"All genders")
+    form+=select("competition_id",[(r[0],str(r[2])+" · "+r[1]+" · "+r[3]) for r in leagues],cid,"All leagues")
+    form+=select("season_id",[(r[0],r[2]+" · "+r[1]) for r in seasons],season,"All seasons")
+    form+=select("window",[(v,str(v)) for v in (5,10,15,20,25)],window)
+    form+=select("side",[(v,v.title()) for v in ("overall","home","away")],side)
+    form+=select("standing_source_id",sources,source,"No standings source selected")
+    for k,v in (("phase",phase),("pool",pool)):
+        form+='<label>'+e(k)+'<input name="'+k+'" value="'+e(v or "")+'"></label>'
+    form+='<button>Filter</button></form><p>Standings: select approved league, season, source, phase and pool together.</p>'
+    rows=[]
+    for r in data["rows"]:
+        q=dict(r)
+        for k in ("form_a","form_b","h2h"):
+            v=q[k]
+            q[k]=(str(v["wins"])+"W / "+str(v["losses"])+"L ("+str(v["played"])+") · "+" ".join(v["form"])) if v else None
+        rows.append(q)
+    body=form+cards({"Stored matches":data["total"],"Undated records in filter":data["undated_in_filter"]})
+    body+=section("Leagues / first and last kickoff",table(data["groups"]))
+    body+=section("Daily Matches",table(rows,detail="match")+pagination("/daily",p,page,data["total"],50))
+    body+=section("Column coverage (current page)",table([{"column":k,**v} for k,v in data["page_coverage"].items()]))
+    return page_html("Upcoming Matches" if upcoming else "Daily Matches",body+"<p>"+e(data["note"])+"</p>")
+
 def render(conn,path,params):
     if path=="/":
         return page_html("ภาพรวมฐานข้อมูล",cards(inventory(conn)))
     if path=="/leagues":return leagues(conn,params)
-    if path=="/daily":
-        from datetime import timedelta
-        from zoneinfo import ZoneInfo
-        today=datetime.now(ZoneInfo("Asia/Bangkok")).date()
-        upcoming=params.get("upcoming")=="1"
-        # Existing database browse uses UTC dates; use a widened interval and
-        # explicitly disclose it rather than silently excluding Bangkok fixtures.
-        return browse(conn,{"entity":"matches","date_from":str(today-timedelta(days=1)),"date_to":str(today+timedelta(days=30 if upcoming else 0)),**({"status":"scheduled"} if upcoming else {})})
+    if path=="/daily":return daily_page(conn,params)
     if path=="/browse":return browse(conn,params)
     if path=="/detail":return detail(conn,params)
     return None
