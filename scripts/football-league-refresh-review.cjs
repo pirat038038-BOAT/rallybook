@@ -1,7 +1,7 @@
 'use strict';
 // Offline post-refresh reporting. Never writes canonical files or contacts providers.
 const fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib');
-const {coverageReport,coverageTotals,historicalIndex,playerRecoveryReview}=require('../dist/football-league-center.js');
+const {coverageReport,coverageTotals,historicalIndex,playerRecoveryReview,teamRecoveryReview}=require('../dist/football-league-center.js');
 function plan(report,limit=20){
  if(!Number.isInteger(limit)||limit<1||limit>50)throw Error('limit must be 1..50');
  const actions=[];
@@ -57,8 +57,9 @@ function main(){
   const date=new Date(Date.parse(today+'T00:00:00Z')+i*86400000).toISOString().slice(0,10);
   try{const b=read(path.join(root,'sports-daily/football',date+'.json.gz'));if(b.date===date&&b.sport==='football'&&Array.isArray(b.matches))boards.push(b)}catch{}
  }
+ let cache=null;try{const x=read(path.join(root,'../data/football-summary-cache.json.gz'));if(x?.entries&&typeof x.entries==='object'&&!Array.isArray(x.entries))cache=x}catch{}
  const r=coverageReport(master,h,t,boards,now);
  const totals=coverageTotals(r.leagues);
- console.log(JSON.stringify({...r,totals,historyIndexDiagnostics:h?historicalIndex(h,master).diagnostics:null,scopeInventory:scopeInventory(h),playerRecovery:h?playerRecoveryReview(h,master,now):null,...plan(r),state:!r.historyAvailable||!r.tablesAvailable||r.missingDates.length?'partialInputs':'inputsReadable',networkRequests:0,canonicalWrites:0,note:'Review only; 90% shortfalls refer to retained completed matches, not global completeness. No fixtures in a league may be legitimate.'},null,2));
+ console.log(JSON.stringify({...r,totals,historyIndexDiagnostics:h?historicalIndex(h,master).diagnostics:null,scopeInventory:scopeInventory(h),playerRecovery:h?playerRecoveryReview(h,master,now):null,teamRecovery:h?teamRecoveryReview(h,master,cache,now):null,...plan(r),state:!r.historyAvailable||!r.tablesAvailable||r.missingDates.length?'partialInputs':'inputsReadable',networkRequests:0,canonicalWrites:0,note:'Review only; 90% shortfalls refer to retained completed matches, not global completeness. No fixtures in a league may be legitimate.'},null,2));
 }
 module.exports={plan,scopeInventory};if(require.main===module)main();
