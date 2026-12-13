@@ -1,7 +1,7 @@
 {
   "version": "4.12",
-  "generatedAt": "2026-12-13T07:31:33.747947+00:00",
-  "sourceGeneratedAt": "2026-12-13T07:31:33.190113+00:00",
+  "generatedAt": "2026-12-13T08:40:38.818087+00:00",
+  "sourceGeneratedAt": "2026-12-13T08:40:38.308529+00:00",
   "targetPct": 90,
   "days": {
     "2026-12-13": {
@@ -74,9 +74,9 @@
         },
         "freshPrice": {
           "applicable": 246,
-          "available": 8,
-          "coveragePct": 3.25,
-          "additionalNeeded": 214,
+          "available": 14,
+          "coveragePct": 5.69,
+          "additionalNeeded": 208,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -390,9 +390,9 @@
         },
         "freshPrice": {
           "applicable": 37,
-          "available": 2,
-          "coveragePct": 5.41,
-          "additionalNeeded": 32,
+          "available": 4,
+          "coveragePct": 10.81,
+          "additionalNeeded": 30,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -702,9 +702,9 @@
         },
         "freshPrice": {
           "applicable": 8,
-          "available": 0,
-          "coveragePct": 0.0,
-          "additionalNeeded": 8,
+          "available": 2,
+          "coveragePct": 25.0,
+          "additionalNeeded": 6,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -895,8 +895,8 @@
         }
       },
       "priority": [
-        "freshPrice",
         "round",
+        "freshPrice",
         "priceA",
         "priceB",
         "previousRankB",
