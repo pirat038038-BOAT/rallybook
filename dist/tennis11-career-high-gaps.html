@@ -3,13 +3,22 @@
 body{font:16px system-ui,sans-serif;background:#f4f6fa;color:#172338;margin:0}main{max-width:1200px;margin:auto;padding:24px}section{background:white;border:1px solid #dce3ed;border-radius:12px;padding:18px;margin:16px 0}input,select,button{font:inherit;padding:8px;border:1px solid #aab8ca;border-radius:6px;background:white}label{display:inline-block;margin:6px}table{border-collapse:collapse;width:100%;text-align:left}td,th{padding:10px;border-bottom:1px solid #e2e8f0}a{color:#2563eb}.scroll{overflow:auto}.missing{color:#b91c1c}.archive{color:#92400e}button:disabled{opacity:.5}
 </style></head><body><main><a href="tennis11-career-high-coverage.html">← Career High Coverage</a><h1>Missing Career High Ranking</h1><p>รายชื่อนักกีฬาที่ยังไม่มีอันดับสูงสุดที่ยืนยันแล้ว ไม่ได้หมายความว่านักกีฬาไม่มีอันดับในปัจจุบัน</p>
 <section><button id="load">โหลดรายงาน</button> <label>หรือเปิดไฟล์ JSON <input id="file" type="file" accept=".json,application/json"></label><p id="status" role="status" aria-live="polite">ยังไม่ได้โหลดรายงาน</p></section>
-<section><label>ค้นหาชื่อ <input id="query" type="search"></label><label>เพศ <select id="tour"><option value="all">ทั้งหมด</option><option value="men">ชาย</option><option value="women">หญิง</option><option value="unconfirmed">ยังไม่ยืนยัน</option></select></label><label>ประเภท <select id="kind"><option value="all">ทั้งหมด</option><option value="singles">เดี่ยว</option><option value="doubles">คู่</option></select></label><label>สถานะ <select id="reason"><option value="all">ทั้งหมด</option><option value="archive_only">พบย้อนหลังเท่านั้น</option><option value="missing_verified_rank">ขาดข้อมูลยืนยัน</option></select></label><label>Priority <select id="priority"><option value="all">ทั้งหมด</option><option value="daily">P1 — Daily</option><option value="standard">P2 — Standard</option><option value="unknown">ไม่ระบุ</option></select></label><label>วันที่พบครั้งแรกในกลุ่ม Priority <input id="day" type="date"></label><button id="clear">ล้างตัวกรอง</button><p id="count"></p><p id="priorityCount"></p><small>วันที่ Priority เป็นวันแรกของโปรไฟล์ในช่วงที่ตรวจสอบ ไม่ใช่การยืนยันวันแข่งของแต่ละประเภท</small><button id="export" disabled>Export CSV</button></section>
-<section><div class="scroll"><table><thead><tr><th>นักกีฬา</th><th>เพศ</th><th>ประเภท</th><th>กลุ่มฐานข้อมูล</th><th>สถานะ</th><th>Priority</th><th>วันแรกที่พบ</th></tr></thead><tbody id="rows"></tbody></table></div><p><button id="prev" disabled>ก่อนหน้า</button> <span id="page"></span> <button id="next" disabled>ถัดไป</button></p></section></main>
+<section><label>ค้นหาชื่อ <input id="query" type="search"></label><label>เพศ <select id="tour"><option value="all">ทั้งหมด</option><option value="men">ชาย</option><option value="women">หญิง</option><option value="unconfirmed">ยังไม่ยืนยัน</option></select></label><label>ประเภท <select id="kind"><option value="all">ทั้งหมด</option><option value="singles">เดี่ยว</option><option value="doubles">คู่</option></select></label><label>สถานะ <select id="reason"><option value="all">ทั้งหมด</option><option value="archive_only">พบย้อนหลังเท่านั้น</option><option value="missing_verified_rank">ขาดข้อมูลยืนยัน</option></select></label><label>Priority <select id="priority"><option value="all">ทั้งหมด</option><option value="daily">P1 — Daily</option><option value="standard">P2 — Standard</option><option value="unknown">ไม่ระบุ</option></select></label><label>วันที่พบครั้งแรกในกลุ่ม Priority <input id="day" type="date"></label><label>ระดับการแข่งขันในประวัติ <select id="level"><option value="all">ทั้งหมด</option></select></label><button id="clear">ล้างตัวกรอง</button><p id="count"></p><p id="priorityCount"></p><small>วันที่ Priority เป็นวันแรกของโปรไฟล์ในช่วงที่ตรวจสอบ ไม่ใช่การยืนยันวันแข่งของแต่ละประเภท · ระดับการแข่งขันอ้างอิงประวัติแมตช์ที่จบแล้ว นักกีฬาหนึ่งคนอาจอยู่หลายระดับ ไม่ใช่ระดับของแมตช์ถัดไป</small><button id="export" disabled>Export CSV</button></section>
+<section><div class="scroll"><table><thead><tr><th>นักกีฬา</th><th>เพศ</th><th>ประเภท</th><th>กลุ่มฐานข้อมูล</th><th>สถานะ</th><th>Priority</th><th>วันแรกที่พบ</th><th>ระดับที่เคยแข่งขัน</th></tr></thead><tbody id="rows"></tbody></table></div><p><button id="prev" disabled>ก่อนหน้า</button> <span id="page"></span> <button id="next" disabled>ถัดไป</button></p></section></main>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);let records=[],filtered=[],page=0,loaded=false,request=0;
 const labels={men:"ชาย",women:"หญิง",unconfirmed:"ยังไม่ยืนยัน",singles:"เดี่ยว",doubles:"คู่",archive_only:"พบย้อนหลังเท่านั้น",missing_verified_rank:"ขาดข้อมูลยืนยัน"};
 function validUrl(s){return typeof s==="string"&&/^https:\/\/www\.tennisexplorer\.com\/player\/[a-z0-9-]+\/$/.test(s)}
+const levelNames={grandSlam:"Grand Slam",atpTour:"ATP",wtaTour:"WTA",challenger:"ATP Challenger",wta125:"WTA 125",itfMen:"ITF Men",itfWomen:"ITF Women",itfUnspecified:"ITF (ไม่ระบุระดับ)",utr:"UTR",none:"ไม่พบหลักฐานระดับ",unknown:"ไม่มีรายงานระดับ"};
+function levelName(k){return levelNames[k]||(k.startsWith("detail_")?k.slice(7).replaceAll("_"," ").toUpperCase():k)}
+function validLevel(k){return typeof k==="string"&&(Object.hasOwn(levelNames,k)&&!["none","unknown"].includes(k)||/^detail_(?:atp|wta|itf)_[a-z0-9_]+$/.test(k))}
+function levelOptions(){
+ const select=$("level");select.replaceChildren(new Option("ทั้งหมด","all"));
+ for(const k of [...new Set(records.flatMap(r=>r.observedLevels||[]))].sort((a,b)=>levelName(a).localeCompare(levelName(b))))select.add(new Option(levelName(k),k));
+ select.add(new Option(levelNames.none,"none"));select.add(new Option(levelNames.unknown,"unknown"));
+}
+function matchLevel(r,k){return k==="all"||(k==="unknown"?r.observedLevels==null:k==="none"?Array.isArray(r.observedLevels)&&!r.observedLevels.length:Array.isArray(r.observedLevels)&&r.observedLevels.includes(k))}
 function validDay(s){if(typeof s!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;const t=Date.parse(s+"T00:00:00Z");return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===s}
 function parse(doc){
  if(!doc||!Array.isArray(doc.rows)||doc.gapRows!==doc.rows.length)throw Error("โครงสร้างรายงานไม่ถูกต้อง");
@@ -19,6 +28,7 @@ function parse(doc){
  if(r.priority!==undefined&&!["daily","standard"].includes(r.priority))throw Error("Priority ไม่ถูกต้อง");
  if(r.priority==="daily"&&!validDay(r.firstPriorityDay))throw Error("วันที่ Priority ไม่ถูกต้อง");
  if(r.priority!=="daily"&&r.firstPriorityDay!==undefined&&r.firstPriorityDay!=="")throw Error("วันที่ไม่ตรงกับ Priority");
+ if(r.observedLevels!=null&&(!Array.isArray(r.observedLevels)||!r.observedLevels.every(validLevel)||new Set(r.observedLevels).size!==r.observedLevels.length))throw Error("ระดับการแข่งขันไม่ถูกต้อง");
  const key=r.profileUrl+"|"+r.discipline;if(seen.has(key))throw Error("พบรายการซ้ำ");seen.add(key);
  }
  if(doc.distinctProfiles!==new Set(doc.rows.map(r=>r.profileUrl)).size)throw Error("จำนวนโปรไฟล์ไม่ตรงกัน");
@@ -27,26 +37,26 @@ function parse(doc){
 function cell(tr,v){const td=tr.insertCell();td.textContent=v;return td}
 function render(){
  const q=$("query").value.trim().toLocaleLowerCase();
- filtered=records.filter(r=>(!q||r.name.toLocaleLowerCase().includes(q))&&($("tour").value==="all"||r.tour===$("tour").value)&&($("kind").value==="all"||r.discipline===$("kind").value)&&($("reason").value==="all"||r.reason===$("reason").value)&&($("priority").value==="all"||r.priority===$("priority").value)&&(!$("day").value||r.firstPriorityDay===$("day").value));
+ filtered=records.filter(r=>(!q||r.name.toLocaleLowerCase().includes(q))&&($("tour").value==="all"||r.tour===$("tour").value)&&($("kind").value==="all"||r.discipline===$("kind").value)&&($("reason").value==="all"||r.reason===$("reason").value)&&($("priority").value==="all"||r.priority===$("priority").value)&&(!$("day").value||r.firstPriorityDay===$("day").value)&&matchLevel(r,$("level").value));
  const order={daily:0,standard:1,unknown:2};filtered.sort((a,b)=>order[a.priority]-order[b.priority]||a.firstPriorityDay.localeCompare(b.firstPriorityDay)||a.name.localeCompare(b.name));
  const pages=Math.ceil(filtered.length/50);page=Math.max(0,Math.min(page,pages-1));
  $("rows").replaceChildren();for(const r of filtered.slice(page*50,page*50+50)){
  const tr=$("rows").insertRow(),a=document.createElement("a");a.textContent=r.name;a.href=r.profileUrl;a.target="_blank";a.rel="noopener noreferrer";tr.insertCell().append(a);
  cell(tr,labels[r.tour]);cell(tr,labels[r.discipline]);cell(tr,r.cohort);cell(tr,labels[r.reason]).className=r.reason==="archive_only"?"archive":"missing";
- cell(tr,{daily:"P1 — Daily",standard:"P2 — Standard",unknown:"ไม่ระบุ"}[r.priority]).className=r.priority==="daily"?"missing":"";cell(tr,r.firstPriorityDay||"—");
+ cell(tr,{daily:"P1 — Daily",standard:"P2 — Standard",unknown:"ไม่ระบุ"}[r.priority]).className=r.priority==="daily"?"missing":"";cell(tr,r.firstPriorityDay||"—");cell(tr,r.observedLevels==null?levelNames.unknown:r.observedLevels.length?r.observedLevels.map(levelName).join(", "):levelNames.none);
  }
  $("count").textContent=loaded?filtered.length.toLocaleString()+" รายการ · "+new Set(filtered.map(r=>r.profileUrl)).size.toLocaleString()+" นักกีฬา":"ยังไม่มีรายงาน";
  $("priorityCount").textContent=loaded?"P1: "+filtered.filter(r=>r.priority==="daily").length+" · P2: "+filtered.filter(r=>r.priority==="standard").length+" · ไม่ระบุ: "+filtered.filter(r=>r.priority==="unknown").length:"";
  $("page").textContent=pages?(page+1)+" / "+pages:"0 / 0";$("prev").disabled=page===0;$("next").disabled=page+1>=pages;$("export").disabled=!filtered.length;
 }
 async function load(source){const id=++request;records=[];loaded=false;render();$("status").textContent="กำลังโหลด...";try{
- const doc=await source();if(id!==request)return;records=parse(doc);loaded=true;page=0;$("status").textContent="รายงาน ณ "+(doc.reportCheckedAt||"ไม่ระบุเวลา");render();
+ const doc=await source();if(id!==request)return;records=parse(doc);levelOptions();loaded=true;page=0;$("status").textContent="รายงาน ณ "+(doc.reportCheckedAt||"ไม่ระบุเวลา");render();
  }catch(e){if(id!==request)return;$("status").textContent="โหลดไม่สำเร็จ: "+e.message+" — สร้างรายงานด้วยสคริปต์ inventory หรือเลือกไฟล์ JSON";}}
 $("load").onclick=()=>load(async()=>{const r=await fetch("./tennis11-career-high-gaps.json",{cache:"no-cache"});if(!r.ok)throw Error("HTTP "+r.status);return r.json()});
 $("file").onchange=()=>{const f=$("file").files[0];if(f)load(async()=>JSON.parse(await f.text()))};
-for(const id of ["query","tour","kind","reason","priority","day"])$(id).addEventListener(id==="query"?"input":"change",()=>{page=0;render()});
-$("clear").onclick=()=>{for(const id of ["tour","kind","reason","priority"])$(id).value="all";$("query").value="";$("day").value="";page=0;render()};
+for(const id of ["query","tour","kind","reason","priority","day","level"])$(id).addEventListener(id==="query"?"input":"change",()=>{page=0;render()});
+$("clear").onclick=()=>{for(const id of ["tour","kind","reason","priority","level"])$(id).value="all";$("query").value="";$("day").value="";page=0;render()};
 $("prev").onclick=()=>{page--;render()};$("next").onclick=()=>{page++;render()};
 function csv(v){let s=String(v??"");if(/^\s*[=+@-]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
-$("export").onclick=()=>{const keys=["name","tour","discipline","profileUrl","cohort","reason","priority","firstPriorityDay"],lines=[keys,...filtered.map(r=>keys.map(k=>r[k]))];const url=URL.createObjectURL(new Blob(["\uFEFF"+lines.map(r=>r.map(csv).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="tennis11-career-high-gaps.csv";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+$("export").onclick=()=>{const keys=["name","tour","discipline","profileUrl","cohort","reason","priority","firstPriorityDay","observedLevels"],lines=[keys,...filtered.map(r=>keys.map(k=>Array.isArray(r[k])?r[k].join("|"):r[k]))];const url=URL.createObjectURL(new Blob(["\uFEFF"+lines.map(r=>r.map(csv).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="tennis11-career-high-gaps.csv";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 </script></body></html>
