@@ -69,7 +69,7 @@ def integer(params,key,default=None):
         raise ValueError("Invalid "+key)
     return int(value)
 CONTINENTS={"US":"North America","BR":"South America","JP":"Asia","IT":"Europe","TR":"Europe","TH":"Asia","CN":"Asia","KR":"Asia","PL":"Europe","DE":"Europe","FR":"Europe","GR":"Europe","BE":"Europe","ES":"Europe","VN":"Asia","PH":"Asia","ID":"Asia"}
-REGISTRY=Path(__file__).resolve().parents[1]/"data/volleyball-priority-leagues-v5.json"
+REGISTRY=Path(__file__).resolve().parents[1]/"data/volleyball-priority-a-v6.json"
 AREAS=("Europe","Asia","North America","South America","Oceania","Africa","International")
 CSS+="""
 body{background:#fff;color:#18212b}header{background:white;color:#18212b;border-bottom:1px solid #ddd}
@@ -99,12 +99,12 @@ def leagues(conn,p):
         return '<select name="'+name+'"><option value="">'+placeholder+'</option>'+''.join('<option value="'+e(v)+'"'+(' selected' if v==current else '')+'>'+e(v)+'</option>' for v in options)+'</select>'
     form='<form class="filters" action="/leagues">'+select("continent",AREAS,area,"All Continents")+select("country",sorted({r["country"] for r in targets}),country,"All Countries")+select("gender",["M","W"],gender,"All genders")+'<button>Filter</button></form>'
     form+='<p>'+ " ".join('<a class="button" href="'+link("/leagues",continent=area,country=country,gender=g)+'">'+label+'</a>' for g,label in (("","All"),("M","Men"),("W","Women")))+'</p>'
-    rows=[r for r in targets if (not area or CONTINENTS.get(r["countryCode"])==area) and (not country or r["country"]==country) and (not gender or r["gender"]==gender)]
-    body=form+'<p>'+e(len(rows))+' target groups</p><div class="league-list">'
+    rows=[r for r in targets if (not area or r.get("continent",CONTINENTS.get(r["countryCode"]))==area) and (not country or r["country"]==country) and (not gender or r["gender"]==gender)]
+    body=form+'<p>'+e(len(rows))+' Priority A leagues</p><div class="league-list">'
     for r in rows:
-        body+='<div class="league-card"><strong>'+e(r["candidateLeague"])+'</strong><small>'+e(r["country"])+' · '+("Men" if r["gender"]=="M" else "Women")+'</small><p><small>Provider binding: '+e(r["status"])+'</small></p></div>'
+        body+='<div class="league-card"><strong>'+e(r["candidateLeague"])+'</strong><small>'+e(r["country"])+' · '+("Men" if r["gender"]=="M" else "Women")+'</small><p><small>Priority A · Provider binding: '+e(r["status"])+'</small></p></div>'
     body+='</div>'+section("Stored competitions",'<a href="/browse?entity=competitions">Browse verified database records</a>')
-    return page_html("League Center",body)
+    return page_html("League Center – Priority A",body)
 def pagination(path,params,page,total,size):
     links=[]
     for n,label in ((page-1,"ก่อนหน้า"),(page+1,"ถัดไป")):
