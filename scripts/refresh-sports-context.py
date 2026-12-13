@@ -583,7 +583,9 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
  previous_checks=state.setdefault('previousTableChecks',{})
  prior_scores=RECOVERY['previous_targets'](docs,today,previous)
  prior_candidates=RECOVERY['basketball_prior_jobs'](docs,today,previous,jobs) if hourly_odds else []
- prior_jobs=RECOVERY['prior_queue']([(k,c) for k,c in prior_candidates if prior_scores.get(k,0)>0],previous,previous_checks,dt.datetime.now(TZ),prior_scores,4) if hourly_odds else []
+ scores24_prior_jobs=RECOVERY['basketball_scores24_prior_queue'](docs,today,state['tables'],previous,previous_checks,dt.datetime.now(TZ)) if hourly_odds else []
+ # Reserve at most one of the existing four prior-season league slots.
+ prior_jobs=RECOVERY['prior_queue']([(k,c) for k,c in prior_candidates if prior_scores.get(k,0)>0],previous,previous_checks,dt.datetime.now(TZ),prior_scores,4-len(scores24_prior_jobs)) if hourly_odds else []
  def prior_fetch(job):
   key,ctx,year=job;url='https://site.api.espn.com/apis/v2/sports/'+ctx['feed']+'/standings?season='+str(year)+'&groups=50&limit=1000'
   try:
@@ -598,7 +600,18 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
    for key,table,check in pool.map(prior_fetch,prior_jobs):
     previous_checks[key]=check
     if table:previous[key]=table
-  save(previous_path,previous)
+ if scores24_prior_jobs:
+  # Reuse the season-verified parser and host cooldown; no new credentials.
+  previous_module=runpy.run_path(str(ROOT/'scripts/previous-league-tables.py'))
+  for key in scores24_prior_jobs:
+   try:
+    incoming=previous_module['scores_previous'](key,state['tables'][key])
+    decision=previous_module['basketball_previous_cache_decision'](key,previous.get(key),incoming,dt.datetime.now(TZ))
+    if decision=='replace':previous[key]=incoming
+    previous_checks[key]={'status':'ok' if decision=='replace' else decision,'source':state['tables'][key]['source'],'checkedAt':dt.datetime.now(TZ).isoformat()}
+   except Exception as e:
+    previous_checks[key]={'status':'failed','source':state['tables'][key]['source'],'checkedAt':dt.datetime.now(TZ).isoformat(),'error':str(e)}
+ if prior_jobs or scores24_prior_jobs:save(previous_path,previous)
  save(C['STATE'],state);counts={};daily=read(OUT/'enrichment-health.json').get('dates',{}) if recent and (OUT/'enrichment-health.json').exists() else {}
  for (sport,day),(path,doc)in docs.items():
   before=RECOVERY['snapshot_counts'](doc['matches'],sport)
@@ -624,7 +637,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
    save(path,doc)
   daily.setdefault(sport,{})[day]={**after,'sourceUpdatedAt':doc['attemptedAt'],'enrichedAt':doc['enrichedAt'],'contextRecoveryDelta':{'rankedSides':after['rankedSides']-before['rankedSides'],'pricedMatches':after['pricedMatches']-before['pricedMatches'],'missingStandingFields':after['missingStandingFields']-before['missingStandingFields']}}
  save(OUT/'index.json',index)
- report={'basketballNativeBoardRecovery':basketball_board_health,'volleyballOddsBoardRecovery':volleyball_board_health,'badmintonOddsBoardRecovery':badminton_board_health,'schemaVersion':2,'dates':daily,'checkedAt':dt.datetime.now(TZ).isoformat(),'coverage':counts,'tables':len(state['tables']),'exactMarketBatchHealth':market_health,'missingColumnRecovery':{'prioritizedTableKeys':sum(v>0 for v in gap_scores.values()),'volleyballTodayExactTableKeys':len(volleyball_today_scores),'volleyballTodayPriorityGapWeight':sum(volleyball_today_scores.values()),'basketballTodayExactTableKeys':len(basketball_today_scores),'basketballTodayPriorityGapWeight':sum(basketball_today_scores.values()),'previousSeasonAttempts':len(prior_jobs),'previousSeasonVerified':sum(previous_checks.get(j[0],{}).get('status')=='ok' for j in prior_jobs),'previousSeasonTargetKeys':len(prior_scores),'previousSeasonTargetSides':sum(prior_scores.values()),'previousSeasonChecks':[{'tableKey':j[0],'requestedSeason':j[2],'targetSides':prior_scores[j[0]],'status':previous_checks.get(j[0],{}).get('status'),'checkedAt':previous_checks.get(j[0],{}).get('checkedAt'),'sourceCheckedAt':previous_checks.get(j[0],{}).get('sourceCheckedAt')} for j in prior_jobs]},'errors':errors};save(OUT/'enrichment-health.json',report);print(json.dumps(report,ensure_ascii=False),flush=True);return report
+ report={'basketballNativeBoardRecovery':basketball_board_health,'volleyballOddsBoardRecovery':volleyball_board_health,'badmintonOddsBoardRecovery':badminton_board_health,'schemaVersion':2,'dates':daily,'checkedAt':dt.datetime.now(TZ).isoformat(),'coverage':counts,'tables':len(state['tables']),'exactMarketBatchHealth':market_health,'missingColumnRecovery':{'prioritizedTableKeys':sum(v>0 for v in gap_scores.values()),'volleyballTodayExactTableKeys':len(volleyball_today_scores),'volleyballTodayPriorityGapWeight':sum(volleyball_today_scores.values()),'basketballTodayExactTableKeys':len(basketball_today_scores),'basketballTodayPriorityGapWeight':sum(basketball_today_scores.values()),'previousSeasonAttempts':len(prior_jobs)+len(scores24_prior_jobs),'basketballScores24PriorAttempts':len(scores24_prior_jobs),'basketballScores24PriorVerified':sum(previous_checks.get(k,{}).get('status')=='ok' for k in scores24_prior_jobs),'previousSeasonVerified':sum(previous_checks.get(j[0],{}).get('status')=='ok' for j in prior_jobs),'previousSeasonTargetKeys':len(prior_scores),'previousSeasonTargetSides':sum(prior_scores.values()),'previousSeasonChecks':[{'tableKey':j[0],'requestedSeason':j[2],'targetSides':prior_scores[j[0]],'status':previous_checks.get(j[0],{}).get('status'),'checkedAt':previous_checks.get(j[0],{}).get('checkedAt'),'sourceCheckedAt':previous_checks.get(j[0],{}).get('sourceCheckedAt')} for j in prior_jobs]},'errors':errors};save(OUT/'enrichment-health.json',report);print(json.dumps(report,ensure_ascii=False),flush=True);return report
 if __name__=='__main__':
  p=argparse.ArgumentParser();p.add_argument('--seconds',type=int,default=130);p.add_argument('--recent',action='store_true');p.add_argument('--hourly-odds',action='store_true');a=p.parse_args()
  with runpy.run_path(str(ROOT/'scripts/refresh-lock.py'))['exclusive']('sports-writer')as acquired:
