@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 BOX = runpy.run_path(str(ROOT / 'scripts/basketball-boxscore-efficiency.py'))
+PLAYERS = runpy.run_path(str(ROOT / 'scripts/basketball-player-boxscore.py'))
 EXCLUSIVE = runpy.run_path(str(ROOT / 'scripts/refresh-lock.py'))['exclusive']
 BANGKOK = ZoneInfo('Asia/Bangkok')
 FEEDS = {'basketball/nba', 'basketball/wnba', 'basketball/mens-college-basketball', 'basketball/womens-college-basketball'}
@@ -93,8 +94,12 @@ def normalize_summary(doc, row, feed, year, now):
     parsed = BOX['parse_boxscore'](row, doc)
     if parsed is None or not all(parsed['teams']):
         return None
-    return {'provider': 'ESPN', 'feed': feed, 'seasonYear': year, 'boxscore': parsed,
-            'efficiency': BOX['efficiency'](parsed)}
+    entry = {'provider': 'ESPN', 'feed': feed, 'seasonYear': year, 'boxscore': parsed,
+             'efficiency': BOX['efficiency'](parsed)}
+    players = PLAYERS['parse_players'](doc, parsed)
+    if players is not None:
+        entry['playerBoxscore'] = {**players, 'source': parsed['source'], 'checkedAt': parsed['checkedAt']}
+    return entry
 
 
 def fetch_summary(url, now):
@@ -132,7 +137,8 @@ def can_extend(entry, new):
     old_stats, new_stats = (e['boxscore']['teams'] for e in (entry, new))
     return (BOX['instant'](new['boxscore']['checkedAt']) > BOX['instant'](entry['boxscore']['checkedAt']) and
             all(all(key in fresh and fresh[key] == value for key, value in old.items()) for old, fresh in zip(old_stats, new_stats)) and
-            any(len(fresh) > len(old) for old, fresh in zip(old_stats, new_stats)))
+            (any(len(fresh) > len(old) for old, fresh in zip(old_stats, new_stats)) or
+             ('playerBoxscore' not in entry and 'playerBoxscore' in new)))
 
 
 def collect(dist, day, summaries, fetch_ids=(), apply=False, now=None, fetch=fetch_summary):
@@ -173,6 +179,15 @@ def collect(dist, day, summaries, fetch_ids=(), apply=False, now=None, fetch=fet
                    for old, new in zip(previous, entry['boxscore']['teams'])):
                 counts['conflicts'] += 1
                 return
+            if 'playerBoxscore' in entries[mid]:
+                # Preserve an older independently observed lineup. A conflicting
+                # new player payload cannot replace accepted player evidence.
+                prior_players=entries[mid]['playerBoxscore']
+                fresh_players=entry.get('playerBoxscore')
+                if fresh_players is not None and {k:v for k,v in fresh_players.items() if k!='checkedAt'}!={k:v for k,v in prior_players.items() if k!='checkedAt'}:
+                    counts['conflicts'] += 1
+                    return
+                entry['playerBoxscore']=prior_players
             if not can_extend(entries[mid], entry):
                 counts['retained'] += 1
                 return
