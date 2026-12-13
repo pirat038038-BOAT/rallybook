@@ -160,6 +160,9 @@ guarded_run([sys.executable,'scripts/refresh-market-odds.py','--hourly','--limit
 # do not substitute a previous week's ranking when publication is unavailable.
 try:guarded_run([sys.executable,'scripts/refresh-historical-rankings.py','--current-week-only'],cwd=ROOT,check=True,timeout=100)
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:print('Optional tennis current-week ranking recovery failed safely:',type(e).__name__,flush=True)
+# Backfill the compact ranking summary even when no new ranking publication was collected.
+try:guarded_run([sys.executable,'scripts/build-ranking-summary.py','--if-stale'],cwd=ROOT,check=True,timeout=90)
+except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:print('Optional tennis ranking summary unavailable:',type(e).__name__,flush=True)
 guarded_run([sys.executable,'scripts/tennis-match-fields.py'],cwd=ROOT,check=True,timeout=120)
 # ATP probe is audit-only and cannot overwrite verified career highs.
 try:guarded_run([sys.executable,'scripts/refresh-atp-career-probe.py'],cwd=ROOT,check=True,timeout=20)

@@ -87,16 +87,25 @@ def summarize(manifest, read):
         out[typ] = dict(weeks=series, periods=periods)
     return dict(schema=1, manifestBuiltAt=manifest['builtAt'], today=manifest['today'], year=manifest['year'], types=out, scope='current retained roster; distinct player URLs; mixed uses individual doubles ranks; months grouped by Monday')
 
-def build(manifest=None, dist=ROOT/'dist'):
+def build(manifest=None, dist=ROOT/'dist', if_stale=False):
     def read(name):
         p = (dist/name).resolve()
         if not p.is_relative_to(dist.resolve()): raise ValueError('outside dist')
         raw = p.read_bytes()
         return json.loads(gzip.decompress(raw) if p.suffix == '.gz' else raw)
-    data = summarize(manifest or read('ranking-history.json'), read)
+    manifest = manifest or read('ranking-history.json')
     p = dist/'ranking-weekly-summary.json'; tmp = p.with_suffix('.tmp')
+    if if_stale:
+        try:
+            old = read(p.name)
+            if old.get('schema') == 1 and old.get('manifestBuiltAt') == manifest['builtAt'] and old.get('today') == manifest['today'] and all([r['week'] for r in old['types'][k]['weeks']] == manifest['weeks'] for k in TYPES):
+                return old
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            pass
+    data = summarize(manifest, read)
     tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(',',':')), encoding='utf-8'); tmp.replace(p)
     return data
 
 if __name__ == '__main__':
-    build()
+    import sys
+    build(if_stale='--if-stale' in sys.argv)
