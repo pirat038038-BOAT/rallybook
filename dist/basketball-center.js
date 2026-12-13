@@ -118,6 +118,48 @@ function teamProfile(rows,league,teamId,cutoff,now=Date.now()){
  const upcoming=own.filter(r=>r.status==='scheduled'&&Date.parse(r.start)>now).sort((a,b)=>Date.parse(a.start)-Date.parse(b.start)||a.id.localeCompare(b.id));
  return {team,provider:b.provider,leagueId:league.id,windows,finished,upcoming};
 }
+function standingsEvidence(doc,b,season,now=Date.now()){
+ const out={season,status:'missing_or_unreadable',checkedAt:null,attemptedAt:null,tables:[],rejectedTables:0,stale:null};
+ if(!doc)return out;
+ if(doc.provider!=='API-Basketball'||doc.source!==API_SOURCE||doc.sourceOnly!==true||doc.leagueId!==b?.leagueId||doc.season!==season||!Array.isArray(doc.tables))return {...out,status:'scope_invalid'};
+ const attempted=Date.parse(doc.attemptedAt),checked=Date.parse(doc.checkedAt);
+ if(!Number.isFinite(attempted)||attempted>now)return {...out,status:'timestamp_invalid'};
+ out.attemptedAt=doc.attemptedAt;
+ out.status=['ok','partial','partial_retained','plan_restricted','empty'].includes(doc.status)?doc.status:'unknown_status';
+ if(out.status==='unknown_status')return out;
+ if(!doc.tables.length)return out;
+ if(!Number.isFinite(checked)||checked>attempted)return {...out,status:'timestamp_invalid'};
+ out.checkedAt=doc.checkedAt;out.stale=now-checked>7*86400000;
+ const validCount=v=>Number.isSafeInteger(v)&&v>=0&&v<=1000000?v:null;
+ for(const t of doc.tables){
+  if(!t||typeof t.stage!=='string'||!t.stage.trim()||typeof t.group!=='string'||!t.group.trim()||!Array.isArray(t.rows)||!t.rows.length||doc.tables.filter(x=>x?.stage===t.stage&&x?.group===t.group).length!==1){out.rejectedTables++;continue;}
+  const ids=t.rows.map(r=>r?.teamId);
+  if(ids.some(id=>!known(id))||new Set(ids).size!==ids.length){out.rejectedTables++;continue;}
+  const rows=[];
+  for(const r of t.rows){
+   if(typeof r.name!=='string'||!r.name.trim())continue;
+   const rank=validCount(r.rank)||null,p=validCount(r.played),w=validCount(r.wins),l=validCount(r.losses);
+   const coherent=p!==null&&w!==null&&l!==null&&w+l===p;
+   if(!rank&&!(coherent&&p>0))continue;
+   rows.push({teamId:r.teamId,name:r.name,rank,played:coherent?p:null,wins:coherent?w:null,losses:coherent?l:null,winPct:coherent&&p>0?100*w/p:null,pointsFor:validCount(r.pointsFor),pointsAgainst:validCount(r.pointsAgainst),leaguePoints:validCount(r.leaguePoints)});
+  }
+  if(rows.length!==t.rows.length){out.rejectedTables++;continue;}
+  out.tables.push({stage:t.stage,group:t.group,rows});
+ }
+ return out;
+}
+function compareStandingSeasons(current,previous){
+ if(!current||!previous||current.season===previous.season)return [];
+ // Only one exact team entry per season. No cross-group rank arithmetic.
+ const flatten=d=>d.tables.flatMap(t=>t.rows.map(r=>({...r,stage:t.stage,group:t.group})));
+ const a=flatten(current),b=flatten(previous),out=[];
+ for(const r of a){
+  const old=b.filter(x=>x.teamId===r.teamId);
+  if(a.filter(x=>x.teamId===r.teamId).length!==1||old.length!==1||r.name.trim().toLowerCase()!==old[0].name.trim().toLowerCase())continue;
+  out.push({name:r.name,teamId:r.teamId,current:r,previous:old[0],currentSeason:current.season,previousSeason:previous.season});
+ }
+ return out;
+}
 function profileApiRanks(doc,b,season,teamId,now=Date.now()){
  if(!scopedApiDoc(doc,b,season,'tables',now)||!known(teamId))return [];
  const out=[];
@@ -289,7 +331,7 @@ function historicalComparison(rows,league,a,b,scope,size,cutoff,now=Date.now()){
  const make=(id,opp)=>{const windows=Object.fromEntries(HISTORY_WINDOWS.map(n=>[n,history(clean,id,opp,scope,n,cutoff)])),sample=windows[size];return {windows,sample,periods:historyPeriods(sample.rows,id),trend:[...sample.rows].reverse().map(r=>{const p=final(r),i=String(r.aId)===id?0:1;return {date:r.date,opponent:i?r.a:r.b,pf:p[i],pa:p[1-i],margin:p[i]-p[1-i]};})};};
  return {a:make(a,b),b:make(b,a),scope,size,cutoff};
 }
-const api={leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison,historicalChartSvg,historicalCsv};
+const api={leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison,historicalChartSvg,historicalCsv,standingsEvidence,compareStandingSeasons};
 if(typeof window!=='undefined')window.RallybookBasketballCenter=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(typeof document==='undefined')return;
@@ -361,14 +403,16 @@ async function showBox(mode){
  select.onchange=draw;await draw();
 }
 async function showApiStandings(){
- const request=++boxRequest,league=selected,choice=$('bc-season').value,seasonIds=choice?[choice]:seasons.slice(0,3).map(s=>s.id);
+ const request=++boxRequest,league=selected,choice=$('bc-season').value,ids=seasons.map(s=>s.id),at=choice?ids.indexOf(choice):0;
+ const seasonIds=ids.slice(Math.max(0,at),Math.max(0,at)+2);
  $('bc-data').textContent='กำลังตรวจตารางอันดับที่เก็บไว้…';
  const docs=await Promise.all(seasonIds.map(async season=>{try{return await get('basketball-api/standings/'+league.binding.leagueId+'/'+season+'.json.gz')}catch{return null}}));
  if(request!==boxRequest||view!=='standings'||selected!==league)return;
- const valid=docs.filter(d=>seasonIds.includes(d?.season)&&scopedApiDoc(d,league.binding,d.season,'tables'));
- const body=[];
- for(const d of valid)for(const t of d.tables){if(typeof t?.stage!=='string'||typeof t?.group!=='string'||!Array.isArray(t.rows)||d.tables.filter(x=>x?.stage===t.stage&&x?.group===t.group).length!==1)continue;const ids=new Set(t.rows.map(x=>x?.teamId));if(ids.size!==t.rows.length)continue;for(const r of t.rows){if(!known(r?.teamId)||typeof r.name!=='string'||!r.name.trim())continue;body.push('<tr>'+[d.season,t.stage,t.group,r.rank,r.name,r.played,r.wins,r.losses,d.checkedAt].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>')}}
- $('bc-data').innerHTML=body.length?'<p>ตารางอันดับจากคลัง API-Basketball · เลือกฤดูกาลได้ แม้ไม่มีแมตช์ในช่วงที่โหลด · เมื่อเลือกทั้งหมด ตรวจสูงสุด 3 ฤดูกาลล่าสุด · ไม่ใช่อันดับ ณ วันแข่งขัน · แสดงเวลาเก็บข้อมูล</p>'+table(['Season','Stage','Group','Rank','Team','Played','Win','Lose','Checked At'],body):'<p>ยังไม่มีตารางอันดับที่ยืนยันได้ในฤดูกาลที่โหลด</p>';
+ const evidence=seasonIds.map((season,i)=>standingsEvidence(docs[i],league.binding,season)),body=[];
+ for(const d of evidence)for(const t of d.tables)for(const r of t.rows)body.push('<tr>'+[d.season,t.stage,t.group,r.rank,r.name,r.played,r.wins,r.losses,r.winPct===null?'—':fmt(r.winPct)+'%',r.pointsFor,r.pointsAgainst,r.leaguePoints].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>');
+ const status=evidence.map(d=>'<tr>'+[d.season,d.status,d.checkedAt,d.attemptedAt,d.stale===null?'—':d.stale?'เก่ากว่า 7 วัน':'ไม่เกิน 7 วัน',d.tables.length,d.rejectedTables].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>');
+ const compared=compareStandingSeasons(evidence[0],evidence[1]);
+ $('bc-data').innerHTML='<p>ฤดูกาลที่เลือก (หรือฤดูกาลล่าสุดในรายการที่พบ) และฤดูกาลก่อนหน้าที่มีในรายการ · อาจไม่ใช่ฤดูกาลปฏิทินปัจจุบัน · ไม่ใช่อันดับ ณ วันแข่งขัน</p>'+table(['Season','Source status','Observed at','Attempted at','Age','Tables','Rejected'],status)+'<h4>Verified standings</h4>'+(body.length?table(['Season','Stage','Group','Rank','Team','Played','W','L','Win %','PF','PA','League points'],body):'<p>ยังไม่มีตารางอันดับที่ยืนยันได้</p>')+'<h4>Season comparison</h4><p>เปรียบเทียบทีมที่มีรหัสและชื่อเดียวกันและพบเพียงหนึ่งกลุ่มต่อฤดูกาล · ไม่คำนวณผลต่างอันดับข้ามกลุ่ม</p>'+(compared.length?table(['Team','Season A','Stage / Group A','Rank A','Win % A','Season B','Stage / Group B','Rank B','Win % B'],compared.map(r=>'<tr>'+[r.name,r.currentSeason,r.current.stage+' / '+r.current.group,r.current.rank,r.current.winPct===null?'—':fmt(r.current.winPct)+'%',r.previousSeason,r.previous.stage+' / '+r.previous.group,r.previous.rank,r.previous.winPct===null?'—':fmt(r.previous.winPct)+'%'].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>')):'<p>ยังไม่มีข้อมูลสองฤดูกาลที่เปรียบเทียบได้</p>');
 }
 async function showApiTeams(){
  const request=++boxRequest,league=selected,season=$('bc-season').value;
