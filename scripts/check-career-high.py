@@ -1517,3 +1517,15 @@ with tempfile.TemporaryDirectory() as tmp:
     path.write_bytes(gzip.compress(json.dumps(sample).encode()))
     assert not admit({},folder,dt.date.fromisoformat(fixture_day))[0]
 print('PASS: exact daily-only profile admission, directory protection, no inferred rank and reversed participant rejection.')
+
+# Tennis 10: the existing exception slot prioritizes missing physical fields.
+t10_c={u:({'name':u},'men') for u in ('a','b','c','d','e','f','g','h','i')}
+t10_v={u:{} for u in t10_c}
+t10_g={'a':['birthDate','country','hand'],'b':['heightCm','weightKg'],'c':['heightCm']}
+t10_e={'a':{'dropout':True},'b':{'dropout':True},'c':{'dropout':False}}
+t10_jobs=E['select_jobs'](t10_c,t10_v,{},{},10**9,gaps=t10_g,ranking_exceptions=t10_e)
+assert t10_jobs[0][0]=='b'
+assert len(t10_jobs)==len({j[0] for j in t10_jobs})==8
+t10_jobs=E['select_jobs'](t10_c,t10_v,{'b':10**9-100},{},10**9,gaps=t10_g,ranking_exceptions=t10_e)
+assert t10_jobs[0][0]=='a' and 'b' not in {j[0] for j in t10_jobs}
+print('PASS Tennis 10 physical priority, dropout precedence, cooldown and existing cap')
