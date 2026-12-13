@@ -77,6 +77,10 @@ class Tests(unittest.TestCase):
         self.assertEqual([k for k,_ in M['ordered_jobs'](jobs,scores,state,basketball_today=current)],[a['tableKey'],c['tableKey'],b['tableKey']])
         self.assertEqual(M['ordered_jobs'](jobs,scores,state)[0][0],b['tableKey'])
         self.assertEqual(M['basketball_today_priority']({},today),{})
+        forward=M['basketball_forward_priority'](docs,today)
+        self.assertEqual(forward,{a['tableKey']:36,b['tableKey']:54})
+        self.assertEqual(M['basketball_forward_priority']({},today),{})
+        self.assertEqual(M['ordered_jobs'](jobs,scores,state,basketball_today=forward)[0][0],b['tableKey'])
     def test_basketball_espn_current_scope_priority_without_context(self):
         today=dt.date(2026,12,8);day=today.isoformat()
         row={'provider':'Betapilive','date':day,'start':'2026-12-08T13:00:00Z','competition':'WNCAA','country':'USA','gender':'women','discipline':'teams','a':'Alpha','b':'Beta','aId':'10','bId':'20','status':'scheduled'}
