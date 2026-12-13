@@ -29,6 +29,20 @@ function plan(report,limit=20){
  }
  return {totalReviewActions:ordered.length,queue:ordered.slice(0,limit).map(a=>({...a,automaticWriteAllowed:false,providerRequestAuthorized:false}))};
 }
+// Summarize raw labels for manual mapping review. No fuzzy association or provider authorization.
+function scopeInventory(rows){
+ if(!Array.isArray(rows))return null;
+ const scopes=new Map();
+ for(const r of rows){
+  if(!r||typeof r!=='object')continue;
+  const fields=['country','competition','gender','provider'].map(k=>typeof r[k]==='string'&&r[k].trim()?r[k].trim():null);
+  const key=JSON.stringify(fields);
+  if(!scopes.has(key))scopes.set(key,{country:fields[0],competition:fields[1],gender:fields[2],provider:fields[3],rows:0,feeds:new Set()});
+  const x=scopes.get(key);x.rows++;
+  for(const c of Array.isArray(r.sourceContexts)?r.sourceContexts:[])if(c?.provider==='ESPN'&&typeof c.feed==='string'&&/^soccer\/[a-zA-Z0-9._-]+$/.test(c.feed)&&c.feed!=='soccer/all')x.feeds.add(c.feed);
+ }
+ return {rawRows:rows.length,distinctScopes:scopes.size,missingCountry:rows.filter(r=>!r||typeof r.country!=='string'||!r.country.trim()).length,missingGender:rows.filter(r=>!r||typeof r.gender!=='string'||!r.gender.trim()).length,scopes:[...scopes.values()].sort((a,b)=>b.rows-a.rows||String(a.competition).localeCompare(String(b.competition))).map(x=>({...x,feeds:[...x.feeds].sort()}))};
+}
 function read(p){const b=fs.readFileSync(p);return JSON.parse((p.endsWith('.gz')?zlib.gunzipSync(b):b).toString('utf8'))}
 function load(p,key){try{const x=read(p);if(x.sport!=='football'||!Array.isArray(x[key]))return null;return x[key]}catch{return null}}
 function main(){
@@ -45,6 +59,6 @@ function main(){
  }
  const r=coverageReport(master,h,t,boards,now);
  const totals=coverageTotals(r.leagues);
- console.log(JSON.stringify({...r,totals,...plan(r),state:!r.historyAvailable||!r.tablesAvailable||r.missingDates.length?'partialInputs':'inputsReadable',networkRequests:0,canonicalWrites:0,note:'Review only; 90% shortfalls refer to retained completed matches, not global completeness. No fixtures in a league may be legitimate.'},null,2));
+ console.log(JSON.stringify({...r,totals,scopeInventory:scopeInventory(h),...plan(r),state:!r.historyAvailable||!r.tablesAvailable||r.missingDates.length?'partialInputs':'inputsReadable',networkRequests:0,canonicalWrites:0,note:'Review only; 90% shortfalls refer to retained completed matches, not global completeness. No fixtures in a league may be legitimate.'},null,2));
 }
-module.exports={plan};if(require.main===module)main();
+module.exports={plan,scopeInventory};if(require.main===module)main();
