@@ -1418,7 +1418,55 @@ def daily_priority_outcome(gaps,attempted,records,candidates):
             'unresolvedProfiles':len(attempted)-complete-partial,
             'resolutionPct':round(100*resolved/needed,2) if needed else None}
 
-def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,gaps=None,levels=None,level_cycle=None,daily_gaps=None,daily_slots=1):
+def ranking_exception_roster(candidates,cohorts,folder):
+    """Admit exact ranking archive identities without replacing existing profiles."""
+    try:bios=json.loads(gzip.decompress((folder/'ranking-bios.json.gz').read_bytes()))
+    except (OSError,ValueError):return 0
+    count=0
+    for key,p in bios.items():
+        url=url_key(key);tour=p.get('tour')
+        if not url or tour not in ('men','women') or not p.get('name') or url_key(p.get('url') or key)!=url or url in candidates:continue
+        candidates[url]=({'name':p['name'],'explorerUrl':url,'birthDate':p.get('birthDate')},tour)
+        cohorts.setdefault(url,'rankingArchiveOnly');count+=1
+    return count
+
+def ranking_exception_priority(folder,candidates,gaps,today):
+    """Only fresh complete snapshots; never infer dropout from partial/missing data."""
+    try:m=json.loads((folder/'ranking-history.json').read_text())
+    except (OSError,ValueError):return {}
+    cutoff=today.isoformat();monday=(today-dt.timedelta(days=today.weekday())).isoformat()
+    previous_end=(dt.date.fromisoformat(monday)-dt.timedelta(days=1)).isoformat()
+    previous_start=(dt.date.fromisoformat(monday)-dt.timedelta(days=7)).isoformat()
+    result={}
+    for key,info in m.get('types',{}).items():
+        if key not in ('men-singles','women-singles','men-doubles','women-doubles'):continue
+        pubs=info.get('publications',{});expected=info.get('expected',[])
+        def snapshot(end,start):
+            date=max((d for d in expected if d<=end),default=None)
+            entry=pubs.get(date) or {}
+            if not date or (date<start and not info.get('calendarVerified')) or not entry or entry.get('positiveOnly'):return None
+            try:
+                path=(folder/entry['path']).resolve()
+                if not path.is_relative_to(folder.resolve()):return None
+                s=json.loads(gzip.decompress(path.read_bytes()))
+                if s.get('date')!=date or not s.get('complete') or s.get('positiveOnly'):return None
+                if not isinstance(s.get('players'),dict):return None
+                return s
+            except (OSError,ValueError,KeyError):return None
+        current=snapshot(cutoff,monday)
+        if not current:continue
+        previous=snapshot(previous_end,previous_start)
+        comparable=previous and previous.get('provider','TennisExplorer')==current.get('provider','TennisExplorer')
+        ranks=current['players'];prior=previous['players'] if comparable else {}
+        def ranked(row):return type((row or {}).get('rank')) is int and row['rank']>0
+        for u in set(info.get('exceptionPlayers',info.get('players',[])))|set(prior):
+            if u not in candidates or not gaps.get(u) or ranked(ranks.get(u)):continue
+            dropout=bool(comparable and ranked(prior.get(u)))
+            item=result.setdefault(u,{'dropout':False,'types':[]})
+            item['dropout']|=dropout;item['types'].append(key)
+    return result
+
+def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,gaps=None,levels=None,level_cycle=None,daily_gaps=None,daily_slots=1,ranking_exceptions=None):
     """Prefer first attempts, then retry due gaps; balance new male/female/archive queues."""
     groups={}
     retry=[]
@@ -1473,6 +1521,14 @@ def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,g
             job=min(eligible,key=lambda j:(-len(biography&set(gaps.get(j[0],[]))),-len(physical&set(gaps.get(j[0],[]))),priority(j)))
             selected.append(job);queues[job[2] or 'unconfirmed'].remove(job)
             break
+    # Reserve one existing slot for unranked or newly dropped players with real profile gaps.
+    if ranking_exceptions and limit>=8 and len(selected)<limit-1:
+        eligible=[j for q in queues.values() for j in q if j[0] in ranking_exceptions]+[j for j in retry if j[0] in ranking_exceptions]
+        if eligible:
+            job=min(eligible,key=lambda j:(not ranking_exceptions[j[0]]['dropout'],attempts.get(j[0],0),-len(gaps.get(j[0],[])),j[0]))
+            selected.append(job)
+            if job[0] in attempts:retry.remove(job)
+            else:queues[job[2] or 'unconfirmed'].remove(job)
     # Prioritize today's/tomorrow's missing career highs within the existing cap.
     # With two batches per day, production reserves up to three of eight slots.
     # Always leave room for the periodic recheck and other roster work.
@@ -1573,6 +1629,7 @@ def main():
     outcomes=data.setdefault('explorerAttemptOutcomes',{})
     cohorts={}
     base_candidates=roster(cohorts)
+    ranking_archive_admitted=ranking_exception_roster(base_candidates,cohorts,D)
     daily_day=dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()
     base_candidates,daily_roster_audit=daily_roster_candidates(base_candidates,D/'daily/dates',daily_day,cohorts)
     candidates,_=recover_identities(base_candidates,identities,records)
@@ -1593,8 +1650,10 @@ def main():
     if type(level_cycle) is not int or level_cycle<0:level_cycle=0
     daily_day=dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()
     daily_gaps,daily_stats=daily_rank_gaps(candidates,verified,data,D/'daily/dates',daily_day)
-    jobs=select_jobs(candidates,verified,attempts,outcomes,now,pending=pending,gaps=gaps,levels=queue_levels,level_cycle=level_cycle,daily_gaps=daily_gaps,daily_slots=3)
+    ranking_exceptions=ranking_exception_priority(D,candidates,gaps,daily_day)
+    jobs=select_jobs(candidates,verified,attempts,outcomes,now,pending=pending,gaps=gaps,levels=queue_levels,level_cycle=level_cycle,daily_gaps=daily_gaps,daily_slots=3,ranking_exceptions=ranking_exceptions)
     data['profileRecoveryQueue']=recovery_queue_report([] if paused else jobs,gaps,verified,attempts)
+    data['profileRecoveryQueue']['rankingExceptionPriority']={'archiveOnlyAdmitted':ranking_archive_admitted,'eligibleProfiles':len(ranking_exceptions),'dropoutProfiles':sum(p['dropout'] for p in ranking_exceptions.values()),'selectedProfiles':sum(u in ranking_exceptions for u,_,_ in ([] if paused else jobs)),'reservedSlotsPerBatch':1,'scope':'latest verified complete ranking publications; existing request budget and retry policy'}
     data['profileRecoveryQueue']['dailyRosterAdmission']=daily_roster_audit
     data['profileRecoveryQueue']['selectedByObservedLevel']={k:sum(k in queue_levels.get(u,set()) for u,_,_ in ([] if paused else jobs)) for k in ('itfWomen','itfMen','utr')}
     data['profileRecoveryQueue']['physicalGapByObservedLevel']=level_physical_gaps(candidates,gaps,queue_levels) if queue_level_audit['indexAvailable'] and queue_level_audit['shardsRead'] else {}
@@ -1671,6 +1730,8 @@ def main():
     wta_physical,wta_stats=wta_physical_evidence(candidates,data.get('players',{}),ROOT/'data/wta-ranking-feeds',dt.datetime.now(dt.timezone.utc).date())
     data['wtaPhysicalEvidenceCoverage']=wta_stats
     supplements,profile_stats=supplement_profile_fields(candidates,identities,records,legacy,catalog,dt.datetime.now(dt.timezone.utc).date(),wta_physical,wikidata_measurements(candidates,data.get('wikidataPhysical',{})),doubles_country_evidence(candidates,D/'doubles-data/index.json.gz',dt.datetime.now(dt.timezone.utc).date()),combined_atp_physical(candidates,data,dt.datetime.now(dt.timezone.utc).date())[0])
+    data['profileRecoveryQueue']['rankingExceptionPriority']['attemptedProfiles']=sum(u in ranking_exceptions for u in attempted_urls)
+    data['profileRecoveryQueue']['rankingExceptionPriority']['identityAccepted']=sum(u in ranking_exceptions for u in identity_urls)
     data['profileFieldSupplement']=supplements
     data['profileFieldCoverage']=profile_stats
     _,atp_evidence_stats=combined_atp_physical(candidates,data,dt.datetime.now(dt.timezone.utc).date())
