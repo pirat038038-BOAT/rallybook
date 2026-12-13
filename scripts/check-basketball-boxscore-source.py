@@ -132,7 +132,28 @@ def check_player_projection():
         saved=MODULE['read'](dist/'sports-detail'/'basketball'/'boxscores'/(DAY+'.json.gz'))
         assert 'playerBoxscore' in saved['matches'][MID]
         assert not MODULE['collect'](dist,DAY,[SUMMARY],apply=True,now=lambda:NOW)['written']
-    print('PASS player stats, source-reported starters and retained player extension')
+        enriched=deepcopy(doc)
+        enriched['checkedAt']='2026-11-13T06:00:00Z'
+        for group in enriched['boxscore']['players']:
+            stat=group['statistics'][0]
+            stat['labels']+=['FG','3PT','FT']
+            for p in stat['athletes']:
+                pts=int(p['stats'][1]);made=pts//2;ft=pts%2
+                p['stats'] += [f'{made}-{made+2}','0-1',f'{ft}-{ft}']
+        assert MODULE['collect'](dist,DAY,[enriched],apply=True,now=lambda:NOW)['written']
+        saved=MODULE['read'](dist/'sports-detail'/'basketball'/'boxscores'/(DAY+'.json.gz'))
+        player=saved['matches'][MID]['playerBoxscore']['teams'][0]['players'][0]
+        assert player['stats']['FGM']==10 and player['stats']['FGA']==12
+        assert player['stats']['3PM']==0 and player['stats']['FTM']==1
+        assert not MODULE['PLAYERS']['missing_shooting'](saved['matches'][MID]['playerBoxscore'])
+        assert not MODULE['collect'](dist,DAY,[doc],apply=True,now=lambda:NOW)['written']
+    shooting=MODULE['PLAYERS']['shooting']
+    assert shooting(['FG'],['4-3'],8)=={}
+    assert shooting(['FG','3PT','FT'],['4-5','1-2','1-2'],10)['3PM']==1
+    assert shooting(['FG','3PT','FT'],['4-5','1-2','1-2'],11)=={}
+    assert shooting(['FG','3PT'],['1-2','2-2'],6)=={}
+    assert shooting(['FG'],['0-0'],0)=={'FGM':0,'FGA':0}
+    print('PASS player stats, source-reported starters, shooting validation and retained extension')
 
 
 def check_published_assets():
