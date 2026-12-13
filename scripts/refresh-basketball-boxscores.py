@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parents[1]
 BOX = runpy.run_path(str(ROOT / 'scripts/basketball-boxscore-efficiency.py'))
 PLAYERS = runpy.run_path(str(ROOT / 'scripts/basketball-player-boxscore.py'))
+EVENTS = runpy.run_path(str(ROOT / 'scripts/basketball-match-events.py'))
 EXCLUSIVE = runpy.run_path(str(ROOT / 'scripts/refresh-lock.py'))['exclusive']
 BANGKOK = ZoneInfo('Asia/Bangkok')
 FEEDS = {'basketball/nba', 'basketball/wnba', 'basketball/mens-college-basketball', 'basketball/womens-college-basketball'}
@@ -99,6 +100,9 @@ def normalize_summary(doc, row, feed, year, now):
     players = PLAYERS['parse_players'](doc, parsed)
     if players is not None:
         entry['playerBoxscore'] = {**players, 'source': parsed['source'], 'checkedAt': parsed['checkedAt']}
+    events = EVENTS['parse_events'](doc, parsed, feed)
+    if events is not None:
+        entry['matchEvents'] = {**events, 'source': parsed['source'], 'checkedAt': parsed['checkedAt']}
     return entry
 
 
@@ -139,7 +143,8 @@ def can_extend(entry, new):
             all(all(key in fresh and fresh[key] == value for key, value in old.items()) for old, fresh in zip(old_stats, new_stats)) and
             (any(len(fresh) > len(old) for old, fresh in zip(old_stats, new_stats)) or
              ('playerBoxscore' not in entry and 'playerBoxscore' in new) or
-             PLAYERS['shooting_extension'](entry.get('playerBoxscore'),new.get('playerBoxscore'))))
+             PLAYERS['shooting_extension'](entry.get('playerBoxscore'),new.get('playerBoxscore')) or
+             ('matchEvents' not in entry and 'matchEvents' in new)))
 
 
 def collect(dist, day, summaries, fetch_ids=(), apply=False, now=None, fetch=fetch_summary, refresh_missing_players=False):
@@ -195,6 +200,13 @@ def collect(dist, day, summaries, fetch_ids=(), apply=False, now=None, fetch=fet
                     return
                 else:
                     entry['playerBoxscore']=prior_players
+            if 'matchEvents' in entries[mid]:
+                prior_events=entries[mid]['matchEvents']
+                fresh_events=entry.get('matchEvents')
+                if fresh_events is not None and {k:v for k,v in fresh_events.items() if k!='checkedAt'}!={k:v for k,v in prior_events.items() if k!='checkedAt'}:
+                    counts['conflicts'] += 1
+                    return
+                entry['matchEvents']=prior_events
             if not can_extend(entries[mid], entry):
                 counts['retained'] += 1
                 return
@@ -210,7 +222,7 @@ def collect(dist, day, summaries, fetch_ids=(), apply=False, now=None, fetch=fet
         row, feed, year = eligible[mid]
         if mid in entries:
             valid = retained_for(entries[mid], row, feed, year, clock())
-            if not (valid and refresh_missing_players and PLAYERS['missing_shooting'](entries[mid].get('playerBoxscore'))):
+            if not (valid and refresh_missing_players and (PLAYERS['missing_shooting'](entries[mid].get('playerBoxscore')) or not entries[mid].get('matchEvents'))):
                 counts['retained' if valid else 'conflicts'] += 1
                 continue
         counts['requests'] += 1
