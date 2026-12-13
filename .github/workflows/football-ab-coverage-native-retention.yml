@@ -1,0 +1,49 @@
+name: Football A/B 90 percent retained native recovery
+on:
+  pull_request:
+    paths:
+      - 'scripts/bridge-daily-odds.py'
+      - 'scripts/check-football-v101065-native-archive-bridge.py'
+      - '.github/workflows/football-ab-coverage-native-retention.yml'
+permissions:
+  contents: read
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check lxml
+      - run: python -m py_compile scripts/bridge-daily-odds.py
+      - run: python scripts/check-football-v101065-native-archive-bridge.py
+      - run: python scripts/check-football-v101061-odds-gap-diagnostics.py
+      - run: |
+          python - <<'PY'
+          import collections,copy,datetime as dt,json,math,runpy
+          from zoneinfo import ZoneInfo
+          B=runpy.run_path('scripts/bridge-daily-odds.py')
+          D=runpy.run_path('scripts/football-v101061-odds-gap-diagnostics.py')
+          now=dt.datetime.now(dt.timezone.utc)
+          for i in range(3):
+              day=(now.astimezone(ZoneInfo('Asia/Bangkok')).date()+dt.timedelta(days=i)).isoformat()
+              board=B['read'](B['D']/'sports-daily'/'football'/(day+'.json.gz'))
+              archive=B['read'](B['D']/'odds-history'/'football'/(day+'.json.gz'))
+              if board is None:continue
+              counts=collections.Counter(r.get('id') for r in board['matches'])
+              def eligible(r):
+                  t=B['R']['instant'](r.get('start'))
+                  return bool(r.get('id') and counts[r['id']]==1 and r.get('date')==day and r.get('status')=='scheduled' and t and t>now and not r.get('sourceConflicts') and not r.get('supplemental') and r.get('kickoffConfirmed') is not False and not B['PENDING_ESPN'](r) and r.get('a') and r.get('b') and r['a']!=r['b'])
+              ids={r['id'] for r in board['matches'] if eligible(r)}
+              def measure(doc):
+                  ts=[B['complete_existing'](r,'football',now) for r in doc['matches'] if r.get('id') in ids]
+                  return dict(stored=sum(t is not None for t in ts),fresh=sum(t is not None and now-t<=dt.timedelta(hours=1) for t in ts))
+              before=measure(board)
+              preview=copy.deepcopy(board)
+              stats=B['bridge'](preview,archive,'football',day,now)
+              after=measure(preview)
+              gap=D['diagnose'](board,archive,day,now)['overall']['reasons']
+              target=math.ceil(len(ids)*.9)
+              print('FOOTBALL_AB_TARGET '+json.dumps(dict(date=day,eligible=len(ids),before=before,after=after,target=target,storedShortfall=max(0,target-after['stored']),freshShortfall=max(0,target-after['fresh']),nativeRetainedFilled=stats.get('nativeRetainedPrematchFilled',0),gapReasons=gap,networkRequests=0,canonicalWrites=0)))
+          PY

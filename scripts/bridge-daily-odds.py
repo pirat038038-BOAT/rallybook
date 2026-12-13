@@ -42,8 +42,8 @@ FOOTBALL_QUOTE_SOURCES = {
 
 NATIVE_FOOTBALL_PROVIDERS={'ESPN','Scores24'}
 
-def native_football_leg(row,q,now):
-    """Only fresh original native quote legs with exact persisted kickoff binding."""
+def native_football_leg(row,q,now,allow_retained=False):
+    """Fresh native proof by default; bounded retained proof only for truly empty cells."""
     p=q.get('provider');sid=q.get('sourceMatchId')
     if p not in NATIVE_FOOTBALL_PROVIDERS or row.get('provider')!=p or q.get('identityVerified') is not True:return False
     import re
@@ -65,7 +65,7 @@ def native_football_leg(row,q,now):
         if len(contexts)!=1 or any(contexts[0].get(k)!=q.get(k) for k in ('teamIds','sourceTeamIds','source')):return False
     t=R['instant'](q.get('checkedAt'));kick=R['instant'](row.get('start'))
     book=R['named_book'](q)
-    return bool(book and book not in ('none','null','undefined','tbd','—','ไม่ระบุ','ไม่มีข้อมูล') and t and kick and t<kick and dt.timedelta(0)<=now-t<=dt.timedelta(hours=1)
+    return bool(book and book not in ('none','null','undefined','tbd','—','ไม่ระบุ','ไม่มีข้อมูล') and t and kick and t<kick and dt.timedelta(0)<=now-t<=dt.timedelta(hours=24 if allow_retained and empty_football_price(row) else 1)
         and row.get('status')=='scheduled' and kick>now and not row.get('sourceConflicts') and not row.get('supplemental') and row.get('kickoffConfirmed') is not False
         and (q.get('a'),q.get('b'))==(row.get('a'),row.get('b')) and q.get('market')=='1x2' and q.get('period')=='match' and q.get('unit')=='winner'
         and q.get('line') in (None,'') and q.get('selection') in ('A','X','B') and valid_price(q.get('price'))
@@ -351,6 +351,7 @@ def bridge(doc,archive,sport,day,now):
     # without claiming current freshness. Never apply them to a live/final
     # fixture or replace a nonempty price observation.
     result['retainedPrematchFilled']=0
+    if sport=='football':result['nativeRetainedPrematchFilled']=0
     if sport=='basketball':result.update(retainedPartialPairsCompleted=0,ambiguousObservationGroups=0)
     for q in archive['records']:
         if not isinstance(q,dict) or q.get('matchId') not in eligible or not isinstance(q.get('provider'),str) or q.get('provider') not in (PROVIDERS.get(sport,set()) | (NATIVE_FOOTBALL_PROVIDERS if sport=='football' else set())):continue
@@ -369,7 +370,7 @@ def bridge(doc,archive,sport,day,now):
             if q['provider']=='MoviOdds' and (q.get('observationBasis')!='market_polled_at' or source!='https://moviodds.com/odds?sport=basketball'):continue
             if age>3600 and R['quote_stage'](q)!='prematch':continue
         if sport=='football' and q['provider'] in NATIVE_FOOTBALL_PROVIDERS:
-            if not native_football_leg(row,q,now):continue
+            if not native_football_leg(row,q,now,allow_retained=True):continue
         elif sport=='football':
             # Full-time archive records from the approved adapters have
             # explicit period and basis; legacy 1X2 may omit stage.
@@ -392,6 +393,11 @@ def bridge(doc,archive,sport,day,now):
             mid,provider,book,source,t,phase,stage,source_id,basis=key
             if (now-t).total_seconds()>3600 and set(legs)==required and all(len({q['price'] for q in qs})==1 for qs in legs.values()):
                 retained_identities[(mid,t,provider)].add(str(source_id))
+    native_observations=collections.defaultdict(set)
+    if sport=='football':
+        for mid,provider,book,source,t,phase,stage,sid,basis in groups:
+            if provider in NATIVE_FOOTBALL_PROVIDERS:
+                native_observations[(mid,provider,book,t)].add((source,str(sid),phase,stage,basis))
     # At one provider/book/time, competing native IDs or phases are not
     # resolved by archive iteration order. Include incomplete groups in
     # the veto, since even one conflicting leg is meaningful evidence.
@@ -404,6 +410,7 @@ def bridge(doc,archive,sport,day,now):
         if set(legs)!=required or any(len({q['price'] for q in qs})!=1 for qs in legs.values()):continue
         mid,provider,book,source,t,phase,stage,source_id,basis=key
         if sport=='football' and (now-t).total_seconds()>3600 and len(retained_identities[(mid,t,provider)])!=1:continue
+        if sport=='football' and provider in NATIVE_FOOTBALL_PROVIDERS and len(native_observations[(mid,provider,book,t)])!=1:continue
         if sport=='basketball' and len(basketball_identities[(mid,provider,book,source,t)])!=1:continue
         if mid in best and best[mid][0]>= (t,provider,book,source):continue
         one={k:v[0] for k,v in legs.items()}
@@ -437,6 +444,7 @@ def bridge(doc,archive,sport,day,now):
             if old or not empty_football_price(row):continue
             info['retainedPrematch']=True
             result['retainedPrematchFilled']+=1
+            if info['provider'] in NATIVE_FOOTBALL_PROVIDERS:result['nativeRetainedPrematchFilled']+=1
         row['priceInfo']=info;row['prices']=[x['price'] for x in info['sides']]
         quotes=row.get('priceQuotes') or []
         # Keep only the latest bridged observation per provider/book; history stays in the archive.

@@ -60,6 +60,36 @@ class NativeBridge(unittest.TestCase):
             self.assertEqual(self.run_bridge(row,qs[:2])['updated'],0)
             row,qs=self.sample(p);row['start']=self.day+'T21:00:00+07:00'
             self.assertEqual(self.run_bridge(row,qs)['updated'],0)
+    def test_retained_exact_triplet(self):
+        for p in ('ESPN','Scores24'):
+            row,qs=self.sample(p)
+            for q in qs:q['checkedAt']=self.day+'T09:00:00+07:00'
+            original=copy.deepcopy(qs)
+            self.assertFalse(B['native_football_leg'](row,qs[0],self.now))
+            self.assertTrue(B['native_football_leg'](row,qs[0],self.now,allow_retained=True))
+            r=self.run_bridge(row,qs)
+            self.assertEqual(r['nativeRetainedPrematchFilled'],1)
+            self.assertEqual(r['completeRecentAfter'],0)
+            self.assertEqual(row['prices'],[2.1,3.0])
+            self.assertEqual(row['priceInfo']['draw'],3.2)
+            self.assertTrue(row['priceInfo']['retainedPrematch'])
+            self.assertEqual(B['R']['instant'](row['priceInfo']['checkedAt']),B['R']['instant'](qs[0]['checkedAt']))
+            self.assertEqual(qs,original)
+            self.assertEqual(self.run_bridge(row,qs)['updated'],0)
+    def test_retained_rejections(self):
+        for p in ('ESPN','Scores24'):
+            for patch in ({'prices':[2.1,None]},{'priceInfo':{'phase':'close'}},{'priceQuotes':[{'market':'match_winner'}]},{'kickoffConfirmed':False},{'status':'live'},{'supplemental':True}):
+                row,qs=self.sample(p)
+                for q in qs:q['checkedAt']=self.day+'T09:00:00+07:00'
+                row.update(patch)
+                self.assertEqual(self.run_bridge(row,qs)['updated'],0,(p,patch))
+            for stamp in ('2026-12-09T11:59:59+07:00','2026-12-10T12:00:01+07:00'):
+                row,qs=self.sample(p)
+                for q in qs:q['checkedAt']=stamp
+                self.assertEqual(self.run_bridge(row,qs)['updated'],0,(p,stamp))
+            row,qs=self.sample(p)
+            for q in qs:q['checkedAt']=self.day+'T09:00:00+07:00'
+            self.assertEqual(self.run_bridge(row,qs+[dict(qs[0],price=9.0)])['updated'],0)
     def test_fresh_existing_and_scope(self):
         row,qs=self.sample('Scores24')
         self.assertEqual(self.run_bridge(row,qs)['updated'],1)
