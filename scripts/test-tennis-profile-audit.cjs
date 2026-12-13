@@ -12,4 +12,16 @@ assert.equal(almost.to90,1);assert.equal(almost.met90,false);assert.equal(almost
 const all={photo:true,birthDate:true,country:true,heightCm:true,weightKg:true,hand:true,careerHigh:true,history:true,archiveBest:false};
 assert.equal(a.aggregate([{status:all}]).complete,1);
 assert.equal(a.aggregate([{status:{birthDate:true}}]).fields.heightCm.unknown,1);
+
+const h=(day,n,available,hour='12')=>({day,checkedAt:day+'T'+hour+':00:00Z',profiles:n,allFiveAvailable:0,available:Object.fromEntries(['birthDate','country','heightCm','weightKg','hand'].map(k=>[k,available]))});
+const hrows=[h('2026-12-01',100,20,'08'),h('2026-12-01',100,22),h('2026-12-07',100,24),h('2026-12-08',120,24),h('2026-12-09',100,110)];
+assert.equal(a.normalizeHistory(hrows).length,3);
+assert.equal(a.normalizeHistory(hrows)[0].available.heightCm,22);
+assert.equal(a.historySeries(hrows,'week',30).length,2);
+assert.equal(a.historySeries(hrows,'month',30)[0].day,'2026-12-08');
+assert.equal(a.coveragePct(413,459),89.97);
+assert.equal(a.coveragePct(0,0),null);
+assert.equal(a.sourceRows({bad:{fields:{heightCm:{observed:1,selected:2,conflicted:0,alreadyPresent:0,corroborated:0}}}},'heightCm').length,0);
+assert(a.historySVG(a.historySeries(hrows),'heightCm').includes('90%'));
+
 console.log('Profile audit unit fixtures passed');

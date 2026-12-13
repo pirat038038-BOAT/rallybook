@@ -51,7 +51,7 @@ async function audit(get,week,resolve){
   return {provider:d.provider||e.provider||'TennisExplorer',rows:d.players};
  }
  await Promise.all(Object.keys(types).filter(k=>k!=='mixed').map(async k=>{const [now,prior]=await Promise.all([at(k,week,end),at(k,priorStart,priorEnd)]);snap.set(k,{now,prior})}));
- const result={week,today:m.today,types:{},highsLoaded:!!highs,historyLoaded:!!career,queue:highs?.profileRecoveryQueue?.rankingExceptionPriority||null,wikidata:highs?.wikidataPhysical?{status:highs.wikidataPhysical.lastStatus||null,lastAttempt:highs.wikidataPhysical.lastAttempt||null,batch:highs.wikidataPhysical.rankingExceptionBatch||null}:null};
+ const result={week,today:m.today,types:{},highsLoaded:!!highs,historyLoaded:!!career,coverageHistory:highs?{total:highs.profileCoverageHistory||[],groups:highs.profileCoverageGroupHistory||{},sources:highs.profileFieldCoverage?.bySource||{},delta:highs.profileRefreshAudit||null}:null,queue:highs?.profileRecoveryQueue?.rankingExceptionPriority||null,wikidata:highs?.wikidataPhysical?{status:highs.wikidataPhysical.lastStatus||null,lastAttempt:highs.wikidataPhysical.lastAttempt||null,batch:highs.wikidataPhysical.rankingExceptionBatch||null}:null};
  for(const type of Object.keys(types)){
   const keys=type==='mixed'?['men-doubles','women-doubles']:[type],groups={unranked:new Map(),dropouts:new Map()},covered={unranked:0,dropouts:0};
   for(const key of keys){
@@ -76,8 +76,67 @@ function download(rows,name){const u=URL.createObjectURL(new Blob([csv(rows)],{t
 const quality=q=>({complete:'ครบ',partial:'บางส่วน',unknown:'ยังยืนยันไม่ได้'})[q];
 const text=v=>v==null?'—':String(v);
 function table(head,rows){return '<div class="scroll"><table class="players-table"><thead><tr>'+head.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(text(v))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'}
+const historyFields=['birthDate','country','heightCm','weightKg','hand'];
+const historyGroups={all:'ทุกโปรไฟล์',men:'นักกีฬาชาย',women:'นักกีฬาหญิง',unconfirmed:'ยังไม่ยืนยันประเภท',grandSlam:'Grand Slam',atpTour:'ATP Tour',wtaTour:'WTA Tour',challenger:'Challenger',wta125:'WTA 125',itfMen:'ITF ชาย',itfWomen:'ITF หญิง',itfUnspecified:'ITF ไม่ระบุประเภท',utr:'UTR',noConfirmedLevel:'ไม่พบระดับที่ยืนยัน'};
+function normalizeHistory(raw){
+ const days=new Map();
+ for(const r of Array.isArray(raw)?raw:[]){
+  if(!r||typeof r.checkedAt!=='string'||!/(?:Z|[+-]\d{2}:\d{2})$/.test(r.checkedAt))continue;
+  const stamp=Date.parse(r.checkedAt);if(!Number.isFinite(stamp))continue;
+  const day=new Date(stamp).toISOString().slice(0,10),n=r.profiles;
+  if(r.day!==day||!Number.isSafeInteger(n)||n<0||!Number.isSafeInteger(r.allFiveAvailable)||r.allFiveAvailable<0||r.allFiveAvailable>n||!historyFields.every(k=>Number.isSafeInteger(r.available?.[k])&&r.available[k]>=0&&r.available[k]<=n))continue;
+  if(r.allFiveAvailable>Math.min(...historyFields.map(k=>r.available[k])))continue;
+  if(!days.has(day)||stamp>days.get(day).stamp)days.set(day,{day,stamp,profiles:n,allFiveAvailable:r.allFiveAvailable,available:Object.fromEntries(historyFields.map(k=>[k,r.available[k]]))});
+ }
+ return [...days.values()].sort((a,b)=>a.day.localeCompare(b.day));
+}
+function historySeries(raw,period='day',limit=30){
+ const rows=normalizeHistory(raw),groups=new Map();
+ for(const r of rows){
+  const key=period==='month'?r.day.slice(0,7):period==='week'?shift(r.day,-((new Date(r.day+'T00:00:00Z').getUTCDay()+6)%7)):r.day;
+  groups.set(key,{...r,period:key});
+ }
+ return [...groups.values()].slice(-Math.max(1,Math.min(366,Number(limit)||30)));
+}
+function sourceRows(raw,key){
+ if(!historyFields.includes(key)||!raw||typeof raw!=='object')return [];
+ const out=[];
+ for(const [source,doc] of Object.entries(raw)){
+  const r=doc?.fields?.[key],ks=['observed','selected','conflicted','alreadyPresent','corroborated'];
+  if(!r||!ks.every(k=>Number.isSafeInteger(r[k])&&r[k]>=0)||ks.slice(1).some(k=>r[k]>r.observed))continue;
+  out.push({source,...Object.fromEntries(ks.map(k=>[k,r[k]]))});
+ }
+ return out.sort((a,b)=>b.selected-a.selected||b.observed-a.observed||a.source.localeCompare(b.source));
+}
+function coveragePct(n,total){return Number.isSafeInteger(n)&&Number.isSafeInteger(total)&&total>0&&n>=0&&n<=total?Math.floor(n*10000/total)/100:null}
+function historySVG(rows,key){
+ const points=rows.filter(r=>r.profiles>0),w=760,h=235,l=54,r=32,t=20,b=50;
+ if(!points.length)return '<p>ยังไม่มีข้อมูลวัดย้อนหลัง</p>';
+ const stamps=points.map(p=>p.stamp),start=Math.min(...stamps),end=Math.max(...stamps),x=p=>start===end?(l+w-r)/2:l+(p.stamp-start)/(end-start)*(w-l-r),y=v=>t+(100-v)/100*(h-t-b),val=p=>coveragePct(p.available[key],p.profiles);
+ const ticks=[0,25,50,75,90,100],line=points.map(p=>x(p).toFixed(2)+','+y(val(p)).toFixed(2)).join(' ');
+ const labelPoints=points.filter((p,i)=>i===0||i===points.length-1||i%Math.max(1,Math.ceil(points.length/6))===0);
+ return '<svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="Coverage จากวันที่มีการวัดจริง" style="width:100%;height:auto;min-width:480px;color:inherit">'+ticks.map(v=>'<line x1="'+l+'" y1="'+y(v)+'" x2="'+(w-r)+'" y2="'+y(v)+'" stroke="'+(v===90?'#25804c':'currentColor')+'" stroke-opacity="'+(v===90?'.85':'.13')+'" stroke-dasharray="'+(v===90?'5 4':'0')+'"/><text x="'+(l-8)+'" y="'+(y(v)+4)+'" font-size="11" text-anchor="end" fill="currentColor">'+v+'%</text>').join('')+'<polyline points="'+line+'" fill="none" stroke="#3178bb" stroke-width="2.5"/>'+points.map(p=>'<circle cx="'+x(p)+'" cy="'+y(val(p))+'" r="3" fill="#3178bb"><title>'+esc(p.day+' · '+val(p).toFixed(2)+'% · '+p.available[key]+'/'+p.profiles)+'</title></circle>').join('')+labelPoints.map(p=>'<text x="'+x(p)+'" y="'+Math.max(12,y(val(p))-8)+'" font-size="10" text-anchor="middle" fill="currentColor">'+val(p).toFixed(2)+'%</text><text x="'+x(p)+'" y="'+(h-b+20)+'" font-size="10" text-anchor="middle" fill="currentColor">'+esc(p.day.slice(5))+'</text>').join('')+'</svg>';
+}
+function mountHistory(data,el){
+ const history=data?.coverageHistory,group=el('history-group'),period=el('history-period'),field=el('history-field'),limit=el('history-limit'),exporter=el('history-export'),chart=el('history-chart'),info=el('history-info'),target=el('history-table'),source=el('history-sources'),delta=el('history-delta');
+ if(!group||!history)return;
+ function draw(){
+  const key=field.value,rows=historySeries(group.value==='all'?history.total:history.groups?.[group.value],period.value,limit.value),last=rows.at(-1),first=rows[0],lastPct=last?coveragePct(last.available[key],last.profiles):null,firstPct=first?coveragePct(first.available[key],first.profiles):null;
+  chart.innerHTML=historySVG(rows,key);info.textContent=(last?'วัดล่าสุด '+last.day+' · '+last.profiles+' โปรไฟล์ · '+(lastPct==null?'—':lastPct.toFixed(2)+'%'):'ไม่พบการวัดสำหรับกลุ่มนี้')+(rows.length>1&&lastPct!=null&&firstPct!=null?' · เปลี่ยน '+(lastPct-firstPct>=0?'+':'')+(lastPct-firstPct).toFixed(2)+' จุดเปอร์เซ็นต์ (จำนวนโปรไฟล์อาจเปลี่ยน)':'');
+  const values=rows.slice().reverse().map(p=>[p.period,p.day,p.profiles,p.available[key],coveragePct(p.available[key],p.profiles)?.toFixed(2)??null,Math.max(0,Math.ceil(p.profiles*9/10)-p.available[key])]);
+  const headers=['ช่วง','วันที่วัด UTC','โปรไฟล์','มีข้อมูล','Coverage %','ต้องเติมถึง 90%'];
+  target.innerHTML=table(headers,values);
+  exporter.disabled=!rows.length;exporter.onclick=()=>download([['กลุ่ม','ข้อมูล',...headers],...values.map(r=>[group.value,key,...r])],'Rallybook-coverage-'+group.value+'-'+key+'-'+period.value+'.csv');
+  source.innerHTML=table(['แหล่งข้อมูล','พบหลักฐาน','เลือกเติม','ขัดแย้ง','มีอยู่แล้ว','สนับสนุนแหล่งอื่น'],sourceRows(history.sources,key).map(r=>[r.source,r.observed,r.selected,r.conflicted,r.alreadyPresent,r.corroborated]));
+  const d=history.delta?.fields?.[key],validDelta=d&&['newlyAvailable','newlyMissing','netAvailable'].every(k=>Number.isSafeInteger(d[k]))&&d.newlyAvailable>=0&&d.newlyMissing>=0&&d.netAvailable===d.newlyAvailable-d.newlyMissing;
+  delta.textContent=validDelta?'รอบเติมล่าสุด '+(history.delta.checkedAt||'—')+' · เพิ่ม '+d.newlyAvailable+' · ลด '+d.newlyMissing+' · สุทธิ '+d.netAvailable:'ยังไม่มีผลเปรียบเทียบรอบเติมที่ตรวจสอบได้';
+ }
+ group.innerHTML=Object.entries(historyGroups).map(([k,v])=>'<option value="'+esc(k)+'">'+esc(v)+'</option>').join('');
+ for(const c of [group,period,field,limit])c.onchange=draw;
+ draw();
+}
 async function mount(){
- const get=window.RallybookHubCore.get,el=id=>document.getElementById(id),status=el('audit-status'),week=el('audit-week'),type=el('audit-type'),group=el('audit-group'),field=el('audit-field'),run=el('audit-run'),exporter=el('audit-export');let data=null;
+ const get=window.RallybookHubCore.get,el=id=>document.getElementById(id),status=el('audit-status'),week=el('audit-week'),type=el('audit-type'),group=el('audit-group'),field=el('audit-field'),run=el('audit-run'),exporter=el('audit-export');let data=null,request=0;
  try{const m=await get('ranking-history.json');week.innerHTML=m.weeks.slice().reverse().map(w=>'<option>'+esc(w)+'</option>').join('')}catch(e){status.textContent='โหลดปฏิทินอันดับไม่สำเร็จ';return}
  function draw(){if(!data)return;const g=group.value,key=type.value,d=data.types[key][g];el('audit-overview').innerHTML=table(['ประเภท','จำนวน','ครบทั้ง 8 ช่อง','สถานะประกาศ'],Object.entries(types).map(([k,n])=>{const x=data.types[k][g];return [n,x.total,x.complete,quality(x.quality)]}));
  el('audit-fields').innerHTML=table(['ข้อมูล','มีข้อมูล','ยังขาด','ไม่ทราบ','Coverage ขั้นต่ำ','ต้องเติมเพื่อถึง 90%','สถานะ'],Object.entries(fields).map(([k,n])=>{const f=d.fields[k];return [n,f.available,f.missing,f.unknown,f.pct==null?null:f.pct.toFixed(2)+'%',f.to90,f.met90==null?'—':f.met90?'ถึงเป้าหมาย':'ยังไม่ถึง']}))+'<p>อันดับดีที่สุดในคลัง (ไม่ใช่อันดับสูงสุดอาชีพที่ยืนยัน): '+esc(text(d.archiveBest.available))+' รายชื่อ · '+esc(d.archiveBest.pct==null?'—':d.archiveBest.pct.toFixed(2)+'%')+'</p>';
@@ -87,8 +146,8 @@ async function mount(){
  const wd=data.wikidata,b=wd?.batch,w=b?.byDiscipline?.[key],gains=w?.newlyAvailableFields;el('audit-wikidata').textContent=w?'Wikidata รอบ '+(b.day||'—')+' · สถานะ '+(wd.status||'—')+' · กลุ่มที่พบช่องขาด '+w.eligibleProfiles+' · เลือก '+w.selectedProfiles+' · มีหลักฐานส่วนสูง/น้ำหนัก '+text(w.acceptedMeasurementProfiles)+' · เติมส่วนสูงใหม่ '+text(gains?.heightCm)+' · เติมน้ำหนักใหม่ '+text(gains?.weightKg):'Wikidata: ยังไม่มีรายงานรอบใหม่แยกประเภท';
  const q=data.queue?.byDiscipline?.[key];el('audit-queue').textContent=q?'คิวรอบล่าสุด (สัปดาห์ปัจจุบัน): เข้าเงื่อนไข '+q.eligible+' · เลือก '+q.selected+' · ส่งคำขอ '+q.attempted+' · ยืนยันตัวตน '+q.identityAccepted:'ยังไม่มีรายงานคิวแยกประเภท';
  }
- run.onclick=async()=>{run.disabled=true;exporter.disabled=true;status.textContent='กำลังตรวจสอบฐานข้อมูล…';try{data=await audit(get,week.value,window.RallybookCareerHigh?.resolve);status.textContent='สัปดาห์ '+data.week+' · ข้อมูลโปรไฟล์ '+(data.highsLoaded?'โหลดแล้ว':'ยังไม่ยืนยัน')+' · ทะเบียนประวัติ '+(data.historyLoaded?'โหลดแล้ว':'ยังไม่ยืนยัน');draw()}catch(e){data=null;status.textContent='ตรวจสอบไม่สำเร็จ';for(const id of ['audit-overview','audit-fields','audit-list','audit-queue','audit-wikidata'])el(id).textContent='';console.error(e)}finally{run.disabled=false}};
+ run.onclick=async()=>{const id=++request;run.disabled=true;week.disabled=true;exporter.disabled=true;status.textContent='กำลังตรวจสอบฐานข้อมูล…';try{const next=await audit(get,week.value,window.RallybookCareerHigh?.resolve);if(id!==request)return;data=next;mountHistory(data,el);status.textContent='สัปดาห์ '+data.week+' · ข้อมูลโปรไฟล์ '+(data.highsLoaded?'โหลดแล้ว':'ยังไม่ยืนยัน')+' · ทะเบียนประวัติ '+(data.historyLoaded?'โหลดแล้ว':'ยังไม่ยืนยัน');draw()}catch(e){data=null;status.textContent='ตรวจสอบไม่สำเร็จ';for(const id of ['audit-overview','audit-fields','audit-list','audit-queue','audit-wikidata'])el(id).textContent='';console.error(e)}finally{run.disabled=false;week.disabled=false}};
  week.onchange=()=>{data=null;exporter.disabled=true;status.textContent='กดตรวจสอบเพื่อโหลดสัปดาห์ที่เลือก';for(const id of ['audit-overview','audit-fields','audit-list','audit-queue','audit-wikidata'])el(id).textContent=''};type.onchange=group.onchange=field.onchange=draw;run.click();
 }
-window.RallybookProfileAudit={audit,aggregate,profileStatus,valid,csv};if(typeof document!=='undefined')document.addEventListener('DOMContentLoaded',mount);
+window.RallybookProfileAudit={audit,aggregate,profileStatus,valid,csv,normalizeHistory,historySeries,sourceRows,coveragePct,historySVG};if(typeof document!=='undefined')document.addEventListener('DOMContentLoaded',mount);
 })();
