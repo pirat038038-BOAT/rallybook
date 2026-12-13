@@ -1,0 +1,34 @@
+const assert=require('node:assert/strict');
+const {playerArchive,playerSummary}=require('../dist/football-league-center.js');
+const cutoff='2026-12-01',key='ESPN|soccer/eng.1|2026';
+function row(i,stats={played:true,minutesPlayed:90,goals:1},starter=true){
+ const date='2026-11-'+String(i).padStart(2,'0'),start=date+'T12:00:00Z';
+ return {id:'espn-football-'+i,provider:'ESPN',date,start,status:'completed',score:[1,0],winner:1,aId:'1',bId:'2',aKey:'ESPN|1',bKey:'ESPN|2',a:'Club A',b:'Club B',tableKeys:[key],sourceContexts:[{provider:'ESPN',feed:'soccer/eng.1',seasonYear:2026,tableKey:key,teamIds:['1','2']}],matchMetadata:{provider:'ESPN',eventId:String(i),start,teamIds:['1','2'],homeAwayVerified:true,neutralSite:false,lineups:[{teamId:'1',players:[{id:'11',name:'Player A',starter,matchStats:stats}]},{teamId:'2',players:[{id:'22',name:'Player B',starter:false,matchStats:{played:false}}]}]}};
+}
+const r=row(1),s=row(2,{played:false},false),t=row(3,{goals:0},null);
+const ps=playerArchive([r,s,t],cutoff);
+assert.equal(ps.length,2);
+const a=ps.find(p=>p.id==='ESPN|11');
+assert.equal(a.rows.length,3);assert.equal(a.rows[0].id,t.id);assert.equal(a.rows[0].season,'2026');
+const x=playerSummary(a.rows);
+assert.equal(x.listed,3);assert.equal(x.starts,1);assert.equal(x.bench,1);assert.equal(x.unknownRole,1);
+assert.deepEqual(x.appearances,{known:2,total:1});
+assert.deepEqual(x.metrics.goals,{known:2,total:1});
+assert.deepEqual(x.metrics.minutesPlayed,{known:1,total:90});
+assert.deepEqual(x.metrics.assists,{known:0,total:null});
+assert.equal(playerArchive([r,r],cutoff).length,0);
+assert.equal(playerArchive([r,{...r,id:'alternative'}],cutoff).length,0);
+assert.equal(playerArchive([r],'2026-11-01').length,0);
+assert.equal(playerArchive([r],'2026-02-30').length,0);
+assert.equal(playerArchive([{...r,sourceContexts:[]}],cutoff).length,0);
+assert.equal(playerArchive([{...r,tableKeys:['ESPN|soccer/eng.w.1|2026']}],cutoff).length,0);
+assert.equal(playerArchive([{...r,matchMetadata:{...r.matchMetadata,teamIds:['2','1']}}],cutoff).length,0);
+const collision=row(4);collision.matchMetadata.lineups[1].players[0].id='11';
+assert.equal(playerArchive([collision],cutoff).length,0);
+const duplicate=row(5);duplicate.matchMetadata.lineups[0].players.push(duplicate.matchMetadata.lineups[0].players[0]);
+assert.equal(playerArchive([duplicate],cutoff).some(p=>p.id==='ESPN|11'),false);
+const contradiction=playerArchive([row(6,{played:false,minutesPlayed:20,goals:1},false)],cutoff).find(p=>p.id==='ESPN|11');
+assert.equal(contradiction.rows[0].stats.played,undefined);
+assert.equal(contradiction.rows[0].stats.goals,undefined);
+assert.equal(playerSummary([]).appearances.total,null);
+console.log('Player archive and statistics regression passed');
