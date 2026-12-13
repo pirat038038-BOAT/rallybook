@@ -1613,7 +1613,29 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
        'afterAvailable':a,'afterEligible':n,'netAvailableChange':a-b['available'],
        'beforePct':b['coveragePct'],'afterPct':c['coveragePct'],
        'additionalTo90':max(0,(9*n+9)//10-a)}
+     # Compare only fixtures whose provider, participant IDs and kickoff
+     # remain identical; new or changed identities are not recovery evidence.
+     old_rows={r['id']:r for r in old_board['matches']}
+     new_rows={r['id']:r for r in doc['matches']}
+     common=old_rows.keys() & new_rows.keys()
+     identity_fields=('provider','aId','bId','start')
+     matched=sorted(i for i in common if all(old_rows[i].get(k) is not None and old_rows[i].get(k)==new_rows[i].get(k) for k in identity_fields))
+     matched_before=audit(dict(old_board,matches=[old_rows[i] for i in matched]),None,day,audit_now)
+     matched_after=audit(dict(doc,matches=[new_rows[i] for i in matched]),None,day,audit_now)
+     mb={c['column']:c for c in matched_before['columns']}
+     matched_changes={}
+     for c in matched_after['columns']:
+      k=c['column']
+      if k not in changes:continue
+      b=mb[k]
+      matched_changes[k]={'beforeAvailable':b['available'],'afterAvailable':c['available'],
+       'beforeEligible':b['eligible'],'afterEligible':c['eligible'],
+       'netAvailableChange':c['available']-b['available'],
+       'beforePct':b['coveragePct'],'afterPct':c['coveragePct']}
      doc['columnRecoveryResult']={'status':'observed_snapshot_comparison','beforeRows':before['rows'],
+      'matchedFixtureRows':len(matched),'newFixtureIds':len(new_rows.keys()-old_rows.keys()),
+      'removedFixtureIds':len(old_rows.keys()-new_rows.keys()),
+      'changedOrIncompleteIdentityRows':len(common)-len(matched),'matchedFixtureColumns':matched_changes,
       'afterRows':after['rows'],'columns':changes,'rankingScope':'private_archive_not_measured',
       'causalRecoveryAttribution':False,'requestsAttempted':0}
     except (OSError,ValueError,TypeError,KeyError,OverflowError):
