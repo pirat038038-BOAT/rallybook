@@ -1340,3 +1340,23 @@ assert 'prize' not in prize_consensus([source_proof,{'prize':30000,'currency':'U
 assert 'prize' not in prize_consensus([source_proof,{'prize':25000,'currency':'EUR'}])
 assert prize_consensus([{'surface':'CLAY','prize':25000,'currency':'USD'}])=={}
 print('PASS: spare-budget court/prize provenance recovery, conflict safeguards and cooldown.')
+
+# Keep the eight-request cap while reserving one slot for an upcoming venue gap.
+fixture=round_doc()
+fixture['date']='2026-12-08'
+fixture['matches'][0][9]='QF'
+fixture['matches'][0][12]=fixture['date']
+another=list(fixture['matches'][0]);another[0]='te-993'
+fixture['matches'].append(another)
+for i in range(8):
+    key='missing'+str(i)
+    url='https://www.tennisexplorer.com/test-venue-'+str(i)+'/2026/atp-men/'
+    fixture['events'][key]={'url':url,'title':'Test '+str(i),'gender':'men'}
+    row=list(fixture['matches'][1]);row[0]='te-'+str(5000+i);row[2]=key;row[12]=fixture['date']
+    fixture['matches'].append(row)
+report=E['hourly_metadata']([fixture],round_now,limit=8,fetcher=venue_fetch,overrides={},retained=({},{}))
+assert report['venueOnlyReserved']==1 and report['venueOnlySelected']==1
+assert len(report['attempts'])==8
+assert any(v['edition']==round_url for v in report['attempts'])
+assert fixture['events']['full']['venue']=='I'
+print('PASS: upcoming venue recovery slot within existing eight-request budget.')
