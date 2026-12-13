@@ -358,6 +358,22 @@ def detail_field_gap_priority(old,row,event,day,today,now):
  # Small, bounded bonus inside the existing urgent half; no new slots.
  return 3*int(not round_known)+2*int(not surface)+int(not venue)
 
+def daily_column_gap_priority(old,row,event,day,today,now):
+ # This bonus only changes ordering, never availability or provider eligibility.
+ # Prefer active and near-future boards where one detail request can recover
+ # several missing daily fields. Do not chase a previously verified empty
+ # winner market or assign quotes from unrelated events.
+ old=old or {}
+ if not today<=day<=today+dt.timedelta(days=3) or row[5] not in ('scheduled','live'):return 0
+ if old.get('lastError') or not hourly_eligible(old,day,today,now):return 0
+ prices=row[8]
+ pair=isinstance(prices,list) and len(prices)==2 and all(type(p) in (int,float) and 1<p<100000 for p in prices)
+ missing_pair=not pair and not old.get('winnerComplete') and not recent_zero_winner(old,now)
+ details=detail_field_gap_priority(old,row,event,day,today,now)
+ # Limit the combined bonus to avoid starving rotation and existing fresh
+ # winner evidence priorities. Unknown times are never invented.
+ return min(12,(8 if missing_pair else 0)+(4 if details>=5 and missing_pair else 0))
+
 def hourly_order(candidates,today,limit):
  # Reserve at most half today's slots for matches with missing market evidence.
  # Retain oldest-attempt rotation and nearby-date ordering for the other half.
@@ -538,7 +554,7 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
     if hourly_eligible(old,day,today,now):
      # Today always precedes nearby dates; oldest attempt first within each day.
      # New matches do not starve already checked matches indefinitely.
-     gap=winner_priority(old,row,now)+scheduled_price_gap_priority(old,row,now,day)+overdue_winner_gap_priority(old,row,day,today,now)+active_recovery_priority(recovery_hints,old,row,day,today,now)+detail_field_gap_priority(old,row,doc['events'].get(row[2],{}),day,today,now)
+     gap=winner_priority(old,row,now)+scheduled_price_gap_priority(old,row,now,day)+overdue_winner_gap_priority(old,row,day,today,now)+active_recovery_priority(recovery_hints,old,row,day,today,now)+detail_field_gap_priority(old,row,doc['events'].get(row[2],{}),day,today,now)+daily_column_gap_priority(old,row,doc['events'].get(row[2],{}),day,today,now)
      hourly_candidates.append((0 if day==today else abs((day-today).days), (old or {}).get('lastAttemptAt') or (old or {}).get('checkedAt') or '',mid,doc['date'],row,doc['players'][row[3]],doc['players'][row[4]],category,gap))
     continue
    if not force and not eligible(old,row,day,today,now):continue
