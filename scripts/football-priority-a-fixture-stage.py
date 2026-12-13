@@ -56,6 +56,8 @@ def parse(doc,job,league,checked):
             year=e.get('season',{}).get('year') or doc['leagues'][0].get('season',{}).get('year')
             if type(year) is not int or not 1900<=year<=2200:raise ValueError()
             local=start.astimezone(TZ)
+            # Provider calendar date may differ from Bangkok by one day; reject unrelated dates.
+            if abs((local.date()-dt.date.fromisoformat(job['providerDate'])).days)>1:raise ValueError()
             rows.append(dict(leagueId=league['id'],id='espn-football-'+mid,provider='ESPN',feed=feed,seasonYear=year,
                 date=local.date().isoformat(),time=local.strftime('%H:%M'),start=start.isoformat(),aId=ids[0],bId=ids[1],a=names[0],b=names[1],
                 country=league['country'],competition=league['name'],gender=league['gender'].lower(),status='scheduled',checkedAt=checked.isoformat(),
@@ -66,7 +68,7 @@ def parse(doc,job,league,checked):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--days',type=int,choices=range(1,15),default=14)
+    p.add_argument('--days',type=int,choices=range(1,31),default=14)
     p.add_argument('--max-requests',type=int,choices=range(1,5),default=2)
     p.add_argument('--offset',type=int,default=0)
     p.add_argument('--execute',action='store_true',help='Explicitly enable bounded provider requests')
