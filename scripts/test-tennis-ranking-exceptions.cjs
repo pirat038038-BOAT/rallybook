@@ -1,6 +1,7 @@
 // Run: node scripts/test-tennis-ranking-exceptions.cjs
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),path=require('node:path');
 const context={window:{}};vm.createContext(context);vm.runInContext(fs.readFileSync(path.join(__dirname,'../dist/rankings-view.js'),'utf8'),context);
+vm.runInContext(fs.readFileSync(path.join(__dirname,'../dist/ranking-analytics.js'),'utf8'),context);
 const {load}=context.window.RallybookRankings;
 const a='https://example.test/a/',b='https://example.test/b/',c='https://example.test/c/';
 const bios=Object.fromEntries([a,b,c].map((url,i)=>[url,{id:String(i),tour:'men',name:'Player '+i}]));
@@ -11,7 +12,7 @@ async function run({partial=false,missing=false,provider='TennisExplorer',omitPr
  const docs={'ranking-history.json':manifest,'ranking-bios.json.gz':bios,prior:{complete:true,date:dates[0],provider:'TennisExplorer',players:{[a]:{rank:123},[b]:{rank:234}}},current:{complete:true,date:dates[1],provider,positiveOnly:partial,players:{[b]:{rank:200},...(currentRank===undefined?{}:{[a]:{rank:currentRank}})}}};
  return (await load(async p=>docs[p],{type:'men-singles',week:dates[1]})).data;
 }
-(async()=>{let d=await run();assert.equal(d.players.filter(p=>p.verifiedDropout).length,1);assert.equal(d.players.filter(p=>p.rankStatus==='unranked').length,2);assert.equal(d.players.find(p=>p.url===a).previousRank,123);d=await run({partial:true});assert.equal(d.players.filter(p=>p.verifiedDropout).length,0);assert.equal(d.players.filter(p=>p.rankStatus==='unranked').length,0);assert.equal(d.rankingCoverage[0].dropoutsVerified,false);d=await run({missing:true});assert.equal(d.rankingCoverage[0].dropoutsVerified,false);assert.equal(d.players.filter(p=>p.verifiedDropout).length,0);d=await run({provider:'Other'});assert.equal(d.players.filter(p=>p.verifiedDropout).length,0);d=await run({omitPriorPlayer:true});assert.equal(d.players.find(p=>p.url===a).verifiedDropout,true);d=await run({currentRank:0});assert.equal(d.players.find(p=>p.url===a).verifiedDropout,true);d=await run({currentRank:-1});assert.equal(d.players.find(p=>p.url===a).verifiedDropout,false);assert.equal(d.players.find(p=>p.url===a).rankStatus,'unknown');assert.equal(d.rankingCoverage[0].dropoutsVerified,false);d=await run({currentRank:'123'});assert.equal(d.players.find(p=>p.url===a).verifiedDropout,false);await testEntries();await testAllTypes();await testPublicationMetadata();console.log('Ranking exception tests passed')})().catch(e=>{console.error(e);process.exitCode=1});
+(async()=>{let d=await run();assert.equal(d.players.filter(p=>p.verifiedDropout).length,1);assert.equal(d.players.filter(p=>p.rankStatus==='unranked').length,2);assert.equal(d.players.find(p=>p.url===a).previousRank,123);d=await run({partial:true});assert.equal(d.players.filter(p=>p.verifiedDropout).length,0);assert.equal(d.players.filter(p=>p.rankStatus==='unranked').length,0);assert.equal(d.rankingCoverage[0].dropoutsVerified,false);d=await run({missing:true});assert.equal(d.rankingCoverage[0].dropoutsVerified,false);assert.equal(d.players.filter(p=>p.verifiedDropout).length,0);d=await run({provider:'Other'});assert.equal(d.players.filter(p=>p.verifiedDropout).length,0);d=await run({omitPriorPlayer:true});assert.equal(d.players.find(p=>p.url===a).verifiedDropout,true);d=await run({currentRank:0});assert.equal(d.players.find(p=>p.url===a).verifiedDropout,true);d=await run({currentRank:-1});assert.equal(d.players.find(p=>p.url===a).verifiedDropout,false);assert.equal(d.players.find(p=>p.url===a).rankStatus,'unknown');assert.equal(d.rankingCoverage[0].dropoutsVerified,false);d=await run({currentRank:'123'});assert.equal(d.players.find(p=>p.url===a).verifiedDropout,false);await testEntries();await testAllTypes();await testPublicationMetadata();await testAnalyticsIntegration();console.log('Ranking exception tests passed')})().catch(e=>{console.error(e);process.exitCode=1});
 async function testEntries(){
  const old='2026-11-23',weeks=[old,...dates];
  const manifest={weeks,months:['2026-12'],today:'2026-12-13',year:2026,types:{'men-singles':{publications:{[old]:{path:'older'},[dates[0]]:{path:'prior'},[dates[1]]:{path:'current'}},expected:weeks,players:[a,b,c],calendarVerified:true}}};
@@ -61,4 +62,26 @@ async function testPublicationMetadata(){
  assert.equal(publicationStatus({...entry,date:dates[0]},pub,day),'invalid');
  assert.equal(publicationStatus(entry,{...pub,players:{}},day),'invalid');
  assert.equal(publicationStatus(entry,{...pub,players:{[a]:{rank:-1}}},day),'invalid');
+}
+
+async function testAnalyticsIntegration(){
+ const {analyze,archiveProfiles,csv}=context.window.RallybookRankingAnalytics;
+ const weeks=['2026-11-16','2026-11-23','2026-11-30','2026-12-07'];
+ const docs={'ranking-bios.json.gz':bios};
+ const publications=Object.fromEntries(weeks.map(day=>[day,{path:day}]));
+ docs['ranking-history.json']={weeks,months:['2026-12'],today:'2026-12-13',year:2026,types:{'men-singles':{expected:weeks,calendarVerified:true,publications,players:[a,b,c]}}};
+ for(const [i,day] of weeks.entries())docs[day]={date:day,complete:true,provider:i===0?'A':'B',players:i===0||i===3?{[a]:{rank:10}}:{}};
+ const get=async p=>docs[p],options={type:'men-singles',week:weeks.at(-1),limit:4};
+ let rows=await analyze(get,options),profiles=await archiveProfiles(get,{...options,players:[{url:a,tour:'men'}]});
+ assert.equal(rows.at(-1).entries,1);assert.equal(rows.at(-1).returns,0);assert.equal(profiles.get(a).returnCount,0);
+ docs[weeks[0]].provider='B';
+ rows=await analyze(get,options);profiles=await archiveProfiles(get,{...options,players:[{url:a,tour:'men'}]});
+ assert.equal(rows.at(-1).returns,1);assert.equal(profiles.get(a).returnCount,1);
+ const list=(await load(get,{...options,view:'entries'})).data;
+ assert.equal(list.players.find(p=>p.url===a).entryStatus,'returned');assert.equal(list.players.filter(p=>p.verifiedEntry).length,rows.at(-1).entries+rows.at(-1).returns);
+ docs[weeks[3]].players={[a]:{rank:-1}};
+ rows=await analyze(get,options);profiles=await archiveProfiles(get,{...options,players:[{url:a,tour:'men'}]});
+ assert.equal(rows.at(-1).verified,false);assert.equal(rows.at(-1).returns,null);assert.equal(profiles.get(a).unrankedStreak,null);
+ const exported=csv([['ชื่อ','ค่า'],['=1+1','ข้อความ, ทดสอบ']]);
+ assert.equal(exported.charCodeAt(0),0xFEFF);assert.equal(exported.includes("'=1+1"),true);assert.equal(exported.includes('"ข้อความ, ทดสอบ"'),true);
 }
