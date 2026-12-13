@@ -38,14 +38,16 @@ function sameKeys(a,b,label){assert.deepEqual([...a].sort(),[...b].sort(),label)
     players:data.players.length,dropouts:trend.out,entrants:trend.entries==null?null:trend.entries+trend.returns,
     displayedDropouts:drop.length,displayedEntrants:enter.length,eventsWithoutMatchingProfile:missing.length,
     returnedInArchive:enter.filter(p=>p.entryStatus==='returned').length,
-    historyIncomplete:enter.filter(p=>p.entryStatus==='history-incomplete').length});
+    historyIncomplete:enter.filter(p=>p.entryStatus==='history-incomplete').length,
+    comparisonIssues:Array.from(data.rankingCoverage).filter(c=>c.comparisonIssues?.length).map(c=>({type:c.type,issues:c.comparisonIssues,currentProvider:c.currentProvider,previousProvider:c.previousProvider,expectedCurrentDate:c.expectedCurrentDate,expectedPreviousDate:c.expectedPreviousDate}))});
   }
  }
- const report={archiveDate:m.today,weeks,scope:'retained snapshots; mixed uses individual doubles rankings; counts are not live coverage',rows};
+ const summary=Object.fromEntries(['full','partial','unverified'].map(k=>[k,rows.filter(r=>r.verified===k).length]));
+ const report={archiveDate:m.today,weeks,summary,scope:'retained snapshots; mixed uses individual doubles rankings; counts are not live coverage',rows};
  console.log(JSON.stringify(report,null,2));
  if(process.env.GITHUB_STEP_SUMMARY){
   const fmt=v=>v==null?'—':String(v);
   const columns=['type','week','verified','players','dropouts','entrants','displayedDropouts','displayedEntrants','eventsWithoutMatchingProfile','returnedInArchive','historyIncomplete'];
-  fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'## Tennis 10 retained archive audit\n\nArchive date: '+m.today+'\n\n| '+columns.join(' | ')+' |\n| '+columns.map(()=> '---').join(' | ')+' |\n'+rows.map(r=>'| '+columns.map(k=>fmt(r[k])).join(' | ')+' |').join('\n')+'\n\nUnknown totals are not zero. Events without matching profiles are reported separately. No source requests.\n');
+  fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'## Tennis 10 retained archive audit\n\nArchive date: '+m.today+'\n\n| '+columns.join(' | ')+' |\n| '+columns.map(()=> '---').join(' | ')+' |\n'+rows.map(r=>'| '+columns.map(k=>fmt(r[k])).join(' | ')+' |').join('\n')+'\n\nUnknown totals are not zero. Events without matching profiles are reported separately. No source requests.\n\nFull: '+summary.full+' / '+rows.length+'; partial: '+summary.partial+'; unverified: '+summary.unverified+'\n\n### Comparison blockers\n'+rows.flatMap(r=>r.comparisonIssues.map(c=>'- '+r.type+' '+r.week+': '+c.type+' — '+c.issues.join(', ')+' ('+(c.previousProvider||'—')+' → '+(c.currentProvider||'—')+')')).join('\n')+'\n');
  }
 })().catch(e=>{console.error(e);process.exitCode=1});
