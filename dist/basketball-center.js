@@ -257,7 +257,39 @@ function lineupHistory(records,teamId,cutoff){
  }
  return out.sort((a,b)=>Date.parse(b.match.start)-Date.parse(a.match.start)||a.match.id.localeCompare(b.match.id));
 }
-const api={leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory};
+const HISTORY_WINDOWS=[5,10,15,20,25];
+function verifiedPeriods(r){
+ const score=final(r),p=r.periodScores,format=r.halfScoreBasis;
+ if(!score||r.periodScoreConflict||r.halfScoreConflict||r.periodScoreBasis==='provider_slots_unverified_format'||(r.provider==='API-Basketball'&&String(r.leagueId)==='116')||!['verified_quarter_sum','reported_halves'].includes(format))return null;
+ const regular=format==='reported_halves'?2:4,point=v=>typeof v==='string'&&/^\d+$/.test(v)?Number(v):v;
+ if(!Array.isArray(p)||p.length!==2||!p.every(Array.isArray)||p[0].length!==p[1].length||p[0].length<regular||p[0].length>20)return null;
+ const nums=p.map(a=>a.map(point));
+ if(nums.some(a=>a.some(v=>!Number.isSafeInteger(v)||v<0||v>1000))||nums.some((a,i)=>a.reduce((n,v)=>n+v,0)!==score[i]))return null;
+ const result={};for(let i=0;i<regular;i++)result[(regular===2?'H':'Q')+(i+1)]=nums.map(a=>a[i]);
+ if(regular===4){result.H1=nums.map(a=>a[0]+a[1]);result.H2=nums.map(a=>a[2]+a[3]);}
+ if(r.halfScores!=null&&(!Array.isArray(r.halfScores)||r.halfScores.length!==2||r.halfScores.some((h,i)=>!Array.isArray(h)||h.length!==2||h.some((v,j)=>point(v)!==result['H'+(i+1)][j]))))return null;
+ if(nums[0].length>regular)result.OT=nums.map(a=>a.slice(regular).reduce((n,v)=>n+v,0));
+ return result;
+}
+function historyPeriods(sample,team){
+ const keys=['Q1','Q2','Q3','Q4','H1','H2','OT'],out=Object.fromEntries(keys.map(k=>[k,{observed:0,wins:0,losses:0,ties:0,pointsFor:0,pointsAgainst:0}]));
+ for(const r of sample){
+  const p=verifiedPeriods(r),side=String(r.aId)===team?0:String(r.bId)===team?1:-1;if(!p||side<0)continue;
+  for(const [k,v] of Object.entries(p)){const t=out[k],a=v[side],b=v[1-side];t.observed++;t.pointsFor+=a;t.pointsAgainst+=b;if(a>b)t.wins++;else if(a<b)t.losses++;else t.ties++;}
+ }
+ for(const t of Object.values(out)){t.pointsFor=t.observed?t.pointsFor/t.observed:null;t.pointsAgainst=t.observed?t.pointsAgainst/t.observed:null;t.winPct=t.observed?100*t.wins/t.observed:null;}
+ return out;
+}
+function historicalComparison(rows,league,a,b,scope,size,cutoff,now=Date.now()){
+ const provider=sourceScope(league)?.provider;
+ if(!provider||!known(a)||!known(b)||a===b||!['overall','home','away','h2h'].includes(scope)||!HISTORY_WINDOWS.includes(size)||!dateOk(cutoff)||!Number.isFinite(now))return null;
+ if(provider==='Scores24'&&['home','away'].includes(scope))return null;
+ const ids=new Map();for(const r of rows)ids.set(r?.id,(ids.get(r?.id)||0)+1);
+ const clean=rows.filter(r=>r?.provider===provider&&typeof r.id==='string'&&ids.get(r.id)===1&&dateOk(r.date)&&r.date<cutoff&&Number.isFinite(Date.parse(r.start))&&Date.parse(r.start)<=now&&final(r));
+ const make=(id,opp)=>{const windows=Object.fromEntries(HISTORY_WINDOWS.map(n=>[n,history(clean,id,opp,scope,n,cutoff)])),sample=windows[size];return {windows,sample,periods:historyPeriods(sample.rows,id),trend:[...sample.rows].reverse().map(r=>{const p=final(r),i=String(r.aId)===id?0:1;return {date:r.date,opponent:i?r.a:r.b,pf:p[i],pa:p[1-i],margin:p[i]-p[1-i]};})};};
+ return {a:make(a,b),b:make(b,a),scope,size,cutoff};
+}
+const api={leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison};
 if(typeof window!=='undefined')window.RallybookBasketballCenter=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(typeof document==='undefined')return;
