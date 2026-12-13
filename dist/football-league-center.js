@@ -16,16 +16,29 @@ function leagueRows(rows,l,master){
 }
 function final(r){return r.status==='completed'&&[1,2,'draw'].includes(r.winner)&&Array.isArray(r.score)&&r.score.length===2&&r.score.every(v=>(typeof v==='number'||typeof v==='string'&&/^\d+$/.test(v))&&Number.isSafeInteger(Number(v))&&Number(v)>=0)}
 function boundMetadata(r){const m=r.matchMetadata;return m&&r.provider==='ESPN'&&m.provider==='ESPN'&&r.id==='espn-football-'+m.eventId&&m.start===r.start&&m.homeAwayVerified===true&&String(r.aId)!==String(r.bId)&&[r.aId,r.bId].every(v=>/^[1-9]\d*$/.test(String(v)))&&JSON.stringify(m.teamIds)===JSON.stringify([String(r.aId),String(r.bId)])?m:null}
+const FORM_WINDOWS=[5,10,15,20];
 function form(rows,team,opponent,scope,size,cutoff){
- if(!validKey(team)||scope==='h2h'&&(!validKey(opponent)||opponent===team))return {n:0,w:0,d:0,l:0,gf:null,ga:null,winPct:null,rows:[]};
- const selected=rows.filter(r=>{if(!final(r)||r.date>=cutoff||!validKey(r.aKey)||!validKey(r.bKey)||r.aKey===r.bKey)return false;
+ const empty={n:0,w:0,d:0,l:0,gf:null,ga:null,winPct:null,drawPct:null,lossPct:null,gfAvg:null,gaAvg:null,cleanSheets:null,failedToScore:null,rows:[],excludedAmbiguous:0};
+ if(!validKey(team)||!['overall','home','away','h2h'].includes(scope)||!FORM_WINDOWS.includes(size)||!/^\d{4}-\d{2}-\d{2}$/.test(cutoff)||!Number.isFinite(Date.parse(cutoff))||new Date(cutoff).toISOString().slice(0,10)!==cutoff||scope==='h2h'&&(!validKey(opponent)||opponent===team))return empty;
+ const ids=new Map(),pairs=new Map(),aliases=new Map();
+ const aliasKeys=r=>[...new Set([r.id,...(Array.isArray(r.aliasIds)?r.aliasIds.filter(x=>typeof x==='string'&&x.trim()):[])])];
+ const pairKey=r=>validTime(r.start)&&validKey(r.aKey)&&validKey(r.bKey)&&r.aKey!==r.bKey?JSON.stringify([Date.parse(r.start),...[r.aKey,r.bKey].sort()]):null;
+ for(const r of rows){if(!r||typeof r.id!=='string'||!r.id.trim())continue;ids.set(r.id,(ids.get(r.id)||0)+1);const k=pairKey(r);if(k)pairs.set(k,(pairs.get(k)||0)+1);for(const a of aliasKeys(r))aliases.set(a,(aliases.get(a)||0)+1)}
+ let excludedAmbiguous=0;
+ const selected=rows.filter(r=>{
+ if(!r||!final(r)||r.sourceConflicts||r.supplemental||r.kickoffConfirmed===false||!validTime(r.start)||r.date!==day(r.start)||r.date>=cutoff||!validKey(r.aKey)||!validKey(r.bKey)||r.aKey===r.bKey)return false;
  const side=r.aKey===team?0:r.bKey===team?1:-1;if(side<0)return false;
- if(scope==='h2h')return (side===0?r.bKey:r.aKey)===opponent;
- if(scope==='home'||scope==='away'){const m=boundMetadata(r);return m?.neutralSite===false&&side===(scope==='home'?0:1)}return true;
+ if(scope==='h2h'&&(side===0?r.bKey:r.aKey)!==opponent)return false;
+ if(scope==='home'||scope==='away'){const m=boundMetadata(r);if(m?.neutralSite!==false||side!==(scope==='home'?0:1))return false}
+ if(ids.get(r.id)!==1||pairs.get(pairKey(r))!==1||aliasKeys(r).some(a=>aliases.get(a)!==1)){excludedAmbiguous++;return false}
+ return true;
  }).sort((a,b)=>Date.parse(b.start)-Date.parse(a.start)||a.id.localeCompare(b.id)).slice(0,size);
- let w=0,d=0,l=0,gf=0,ga=0;
- for(const r of selected){const side=r.aKey===team?0:1;gf+=Number(r.score[side]);ga+=Number(r.score[1-side]);if(r.winner==='draw')d++;else if(r.winner===side+1)w++;else l++}
- const n=selected.length;return {n,w,d,l,gf:n?gf:null,ga:n?ga:null,winPct:n?100*w/n:null,rows:selected};
+ let w=0,d=0,l=0,gf=0,ga=0,cleanSheets=0,failedToScore=0;
+ for(const r of selected){const side=r.aKey===team?0:1,f=Number(r.score[side]),a=Number(r.score[1-side]);gf+=f;ga+=a;cleanSheets+=Number(a===0);failedToScore+=Number(f===0);if(r.winner==='draw')d++;else if(r.winner===side+1)w++;else l++}
+ const n=selected.length;return {n,w,d,l,gf:n?gf:null,ga:n?ga:null,winPct:n?100*w/n:null,drawPct:n?100*d/n:null,lossPct:n?100*l/n:null,gfAvg:n?gf/n:null,gaAvg:n?ga/n:null,cleanSheets:n?cleanSheets:null,failedToScore:n?failedToScore:null,rows:selected,excludedAmbiguous};
+}
+function formComparison(rows,a,b,scope,cutoff){
+ return FORM_WINDOWS.map(size=>({size,a:form(rows,a,b,scope,size,cutoff),b:form(rows,b,a,scope,size,cutoff)}));
 }
 
 // Standings use a retained provider snapshot, never reconstruct a full season from partial match history.
@@ -57,7 +70,7 @@ function seasonTables(rows,tables,now=Date.now()){
  return tables.filter(t=>t&&keys.has(t.key)&&counts.get(t.key)===1&&t.provider==='ESPN'&&validTime(t.checkedAt)&&Date.parse(t.checkedAt)<=now&&Array.isArray(t.rows)).map(t=>({...t,seasonYear:Number(t.key.split('|').at(-1))})).sort((a,b)=>b.seasonYear-a.seasonYear||a.key.localeCompare(b.key));
 }
 
-const api={leagueRows,form,boundMetadata,final,standingRows,seasonTables};
+const api={leagueRows,form,formComparison,boundMetadata,final,standingRows,seasonTables};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(typeof document==='undefined')return;
 const $=id=>document.getElementById(id),get=p=>window.RallybookHubCore.get(p);
@@ -85,7 +98,20 @@ function render(){
  if(view==='Overview'){out.innerHTML=table(['ข้อมูล','รายละเอียด'],[['ประเทศ',selected.country],['กลุ่ม',selected.group],['ประเภท',selected.type],['ฤดูกาล','ดูจากข้อมูลต้นทาง'],['สถานะการเชื่อมต่อ','รอตรวจสอบ Provider Mapping'],['แมตช์ตรงขอบเขตในคลัง',rows.length],['โปรแกรมในช่วงที่โหลด',daily.length]])}
  else if(view==='Daily'||view==='Upcoming'){const today=day(Date.now());out.innerHTML=matchTable(daily.filter(r=>view==='Daily'?r.date===today:r.status==='scheduled'&&Date.parse(r.start)>Date.now()).sort((a,b)=>Date.parse(a.start)-Date.parse(b.start)))}
  else if(view==='Match History'){out.innerHTML=matchTable(rows.filter(final).sort((a,b)=>Date.parse(b.start)-Date.parse(a.start)))}
- else if(view==='Statistics / H2H'){const team=$('team').value,op=$('opponent').value,size=Number($('window').value),scope=$('scope').value;const f=form(rows,team,op,scope,size,day(Date.now()));out.innerHTML=table(['ย้อนหลัง','Scope','มีข้อมูล','W','D','L','GF','GA','Win %'],[5,10,15,20].map(n=>{const x=form(rows,team,op,scope,n,day(Date.now()));return [n,scope,x.n,x.n?x.w:null,x.n?x.d:null,x.n?x.l:null,x.gf,x.ga,x.winPct===null?null:x.winPct.toFixed(2)]}))+matchTable(f.rows)}
+ else if(view==='Statistics / H2H'){
+ const team=$('team').value,op=$('opponent').value,size=Number($('window').value),scope=$('scope').value,cutoff=$('form-cutoff').value;
+ if(!validKey(team)){out.textContent='เลือก Team A เพื่อดูผลย้อนหลัง';return}
+ if(scope==='h2h'&&(!validKey(op)||team===op)){out.textContent='เลือกทีมคู่แข่งที่แตกต่างกันสำหรับ H2H';return}
+ const compare=validKey(op)&&op!==team,nameA=$('team').selectedOptions[0]?.text||'A',nameB=$('opponent').selectedOptions[0]?.text||'B';
+ const models=formComparison(rows,team,compare?op:'',scope,cutoff);
+ const fmt=v=>v===null?null:v.toFixed(2);
+ const data=models.flatMap(m=>[[m.size,nameA,m.a],...(compare?[[m.size,nameB,m.b]]:[])]);
+ out.innerHTML='<p>เฉพาะลีกที่เลือก · ก่อนวันที่ '+esc(cutoff)+' · '+esc(scope)+' · ผลชนะอิง winner จากต้นทาง ไม่คำนวณจากสกอร์แทน</p>'+
+ table(['ย้อนหลัง','ทีม','มีข้อมูล','W','D','L','GF','GA','GF/นัด','GA/นัด','Win %','Draw %','Loss %','Clean sheets','ไม่ยิงประตู'],data.map(([n,t,x])=>[n,t,x.n+' / '+n,x.n?x.w:null,x.n?x.d:null,x.n?x.l:null,x.gf,x.ga,fmt(x.gfAvg),fmt(x.gaAvg),fmt(x.winPct),fmt(x.drawPct),fmt(x.lossPct),x.cleanSheets,x.failedToScore]))+
+ '<h3>กราฟผลการแข่งขัน W / D / L (%)</h3><p class="muted">เขียว: ชนะ · เทา: เสมอ · แดง: แพ้</p>'+data.map(([n,t,x])=>'<div style="margin:9px 0"><small>'+esc(t)+' · '+n+' นัด ('+x.n+'/'+n+')</small>'+(x.n?'<div style="display:flex;height:24px;border-radius:4px;overflow:hidden;background:#e2e8f0">'+[[x.winPct,'#15803d'],[x.drawPct,'#64748b'],[x.lossPct,'#b91c1c']].map(([v,c])=>v>0?'<span style="width:'+v+'%;background:'+c+';color:white;text-align:center;font-size:12px;line-height:24px;overflow:hidden" title="'+v.toFixed(2)+'%">'+(v>=12?v.toFixed(0)+'%':'')+'</span>':'').join('')+'</div>':'<small>ยังไม่มีข้อมูล</small>')+'</div>').join('')+
+ '<h3>กราฟประตูเฉลี่ยต่อนัด GF / GA</h3>'+data.map(([n,t,x])=>'<div style="margin:8px 0"><small>'+esc(t)+' · '+n+' นัด</small>'+(x.n?[[x.gfAvg,'GF','#2563eb'],[x.gaAvg,'GA','#b45309']].map(([v,k,c])=>{const max=Math.max(1,...data.flatMap(([, ,m])=>[m.gfAvg||0,m.gaAvg||0]));return '<div style="display:flex;gap:6px;align-items:center"><small>'+k+'</small><div style="flex:1;background:#e2e8f0;height:14px"><div style="height:14px;background:'+c+';width:'+(100*v/max)+'%"></div></div><small>'+v.toFixed(2)+'</small></div>'}).join(''):'<small>ยังไม่มีข้อมูล</small>')+'</div>').join('');
+ const chosen=models.find(m=>m.size===size);if(chosen){out.innerHTML+='<h3>'+esc(nameA)+' — Match History ('+size+')</h3>'+matchTable(chosen.a.rows);if(compare)out.innerHTML+='<h3>'+esc(nameB)+' — Match History ('+size+')</h3>'+matchTable(chosen.b.rows)}
+ }
  else if(view==='Teams'){out.innerHTML=table(['Team Key','ทีม'],[...$('team').options].slice(1).map(o=>[o.value,o.text]))}
  else if(view==='Standings'){
  const ts=seasonTables(rows,standings);
@@ -114,10 +140,10 @@ async function load(){
  if(token===epoch)render();
 }
 async function init(){
- const t=day(Date.now());$('from').value=t;$('to').value=shift(t,13);
+ const t=day(Date.now());$('from').value=t;$('to').value=shift(t,13);$('form-cutoff').value=t;
  for(const name of ['Overview','Daily','Upcoming','Standings','Teams','Match History','Statistics / H2H','Team Stats','Player Stats','Lineups']){const b=document.createElement('button');b.textContent=name;b.setAttribute('aria-pressed',String(name===view));b.onclick=()=>{view=name;for(const x of $('tabs').children)x.setAttribute('aria-pressed',String(x===b));render()};$('tabs').append(b)}
  for(const id of ['priority','continent','country','gender','group','search'])$(id).addEventListener('input',catalog);
- for(const id of ['team','opponent','scope','window'])$(id).onchange=render;$('load').onclick=load;
+ for(const id of ['team','opponent','scope','window','form-cutoff'])$(id).onchange=render;$('load').onclick=load;
  try{const data=await get('football-league-master.json');if(!Array.isArray(data?.competitions))throw Error('master');master=data.competitions;const a=master.filter(x=>x.priority==='A');$('metrics').innerHTML=[['Master',master.length],['Priority A',a.length],['Men A',a.filter(x=>x.gender==='Men').length],['Women A',a.filter(x=>x.gender==='Women').length]].map(([k,v])=>'<div class="panel">'+esc(k)+'<strong>'+esc(v)+'</strong></div>').join('');catalog();render()}catch{$('result').textContent='โหลด League Master ไม่สำเร็จ';return}
  try{const h=await get('sports-detail/football/history.json.gz');if(!Array.isArray(h?.matches))throw Error('history');history=h.matches}catch{archiveError=true}
  try{const data=await get('sports-detail/football/tables.json.gz');if(Array.isArray(data?.tables))standings=data.tables}catch{}
