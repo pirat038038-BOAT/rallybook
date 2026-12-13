@@ -1,10 +1,32 @@
 (()=>{'use strict';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const canonical=u=>String(u||'').split('?')[0].replace(/\/?$/,'/'),memo=new Map();
-const iso=d=>d.toISOString().slice(0,10),shift=(s,n)=>{const d=new Date(s+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return iso(d)},last=(a,end)=>a.filter(d=>d<=end).sort().at(-1);
+const iso=d=>d.toISOString().slice(0,10),shift=(s,n)=>{const d=new Date(s+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return iso(d)};
 async function get(path){if(!memo.has(path)){const request=window.RallybookHubCore?.get?window.RallybookHubCore.get(path):fetch(path).then(async r=>{if(!r.ok)throw Error('HTTP '+r.status);const b=await r.arrayBuffer();return JSON.parse(new TextDecoder().decode(new Uint8Array(b)[0]===31?await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer():b))});memo.set(path,request.catch(e=>{memo.delete(path);throw e}))}return memo.get(path)}
 function periods(year,period,today){const result=[];if(period==='month'){for(let m=1;m<=12;m++){const start=year+'-'+String(m).padStart(2,'0')+'-01';if(start>today)break;const next=new Date(start+'T00:00:00Z');next.setUTCMonth(next.getUTCMonth()+1);result.push({start,end:iso(next)>today?today:shift(iso(next),-1),label:String(m).padStart(2,'0')+'/'+year})}}else{let start=year+'-01-01';const d=new Date(start+'T00:00:00Z');start=shift(start,-(d.getUTCDay()+6)%7);while(start<=today&&start<=year+'-12-31'){const end=shift(start,6);result.push({start,end:end>today?today:end,label:start.slice(8)+'/'+start.slice(5,7)});start=shift(start,7)}}return result}
-function series(doc,url,year,period){const ranks=new Map(doc.players[canonical(url)]||[]),dates=doc.publications.map(p=>p[0]);return periods(year,period,doc.today).map(p=>{const expected=last(doc.expected,p.end),day=last(dates,p.end),index=dates.indexOf(day),pub=doc.publications[index],verified=!!pub&&day===expected&&(day>=p.start||doc.calendarVerified),value=verified?(ranks.get(index)??(pub[2]?0:null)):null;return {...p,value,publication:verified?day:null,source:verified?pub[1]:null,held:verified&&day<p.start,status:value>0?'ranked':value===0?'unranked':'unknown'}})}
+// Index each immutable archive array once; shared by every player and year.
+const publicationIndexes=new WeakMap(),expectedIndexes=new WeakMap();
+function rankDateBound(dates,value,inclusive=false){
+ let lo=0,hi=dates.length;
+ while(lo<hi){const mid=(lo+hi)>>>1;if(dates[mid]<value||(inclusive&&dates[mid]===value))lo=mid+1;else hi=mid}
+ return lo;
+}
+function rankArchiveIndex(doc){
+ const publications=doc.publications||[],expected=doc.expected||[];
+ let p=publicationIndexes.get(publications);
+ if(!p){const byDate=new Map();
+  publications.forEach((pub,i)=>{const d=pub[0];if(!byDate.has(d))byDate.set(d,[]);byDate.get(d).push({p:pub,i})});
+  const dates=[...byDate.keys()].sort();p={byDate,dates,validDates:dates.filter(rankDateValid)};publicationIndexes.set(publications,p);
+ }
+ let e=expectedIndexes.get(expected);
+ if(!e){const dates=[...new Set(expected)].sort();e={dates,set:new Set(dates)};expectedIndexes.set(expected,e)}
+ return {publications:p,expected:e};
+}
+function sampleRankPeriods(doc,url,slots){
+ const ranks=new Map(doc.players[canonical(url)]||[]),idx=rankArchiveIndex(doc),dates=idx.publications.dates,expected=idx.expected.dates;
+ return slots.map(p=>{const wanted=expected[rankDateBound(expected,p.end,true)-1],day=dates[rankDateBound(dates,p.end,true)-1],item=idx.publications.byDate.get(day)?.[0],pub=item?.p,verified=!!pub&&day===wanted&&(day>=p.start||doc.calendarVerified),value=verified?(ranks.get(item.i)??(pub[2]?0:null)):null;return {...p,value,publication:verified?day:null,source:verified?pub[1]:null,held:verified&&day<p.start,status:value>0?'ranked':value===0?'unranked':'unknown'}});
+}
+function series(doc,url,year,period){return sampleRankPeriods(doc,url,periods(year,period,doc.today))}
 
 // Multi-year periods preserve the original publication rules and deduplicate
 // the Monday-start week which overlaps two calendar years.
@@ -13,10 +35,10 @@ function multiYearSeries(doc,url,first,lastYear,period){
  if(!Number.isInteger(a)||!Number.isInteger(b)||a<1900||b>9999||b<a||b-a>4)throw Error('เลือกได้สูงสุด 5 ปีต่อครั้ง');
  if(a===b)return series(doc,url,String(a),period);
  const end=String(b)+'-12-31',limited={...doc,today:doc.today<end?doc.today:end},slots=new Map();
- for(let y=a;y<=b;y++)for(const p of series(limited,url,String(y),period)){
+ for(let y=a;y<=b;y++)for(const p of periods(String(y),period,limited.today)){
   if(!slots.has(p.start))slots.set(p.start,{...p,label:period==='week'?p.label+'/'+p.start.slice(0,4):p.label});
  }
- return [...slots.values()].sort((x,y)=>x.start.localeCompare(y.start));
+ return sampleRankPeriods(limited,url,[...slots.values()].sort((x,y)=>x.start.localeCompare(y.start)));
 }
 function yearEndChoices(year,available){
  const n=Number(year);
@@ -27,14 +49,12 @@ function annualBestEvidence(doc,url,from,to){
  if(!rankDateValid(from)||!rankDateValid(to)||from>to)return [];
  const cutoff=doc.today<to?doc.today:to,rankMap=new Map(doc.players[canonical(url)]||[]),groups=new Map();
  for(let y=Number(from.slice(0,4));y<=Number(cutoff.slice(0,4));y++)groups.set(String(y),{year:String(y),best:null,firstDate:null,lastDate:null,source:null,bestCount:0,ranked:0,unranked:0,unknown:0,expected:0,observed:0});
- const expected=new Set((doc.expected||[]).filter(d=>d>=from&&d<=cutoff));
- for(const d of expected){const g=groups.get(d.slice(0,4));if(g)g.expected++}
- const byDate=new Map();
- (doc.publications||[]).forEach((p,i)=>{
-  const d=p[0];if(!rankDateValid(d)||d<from||d>cutoff)return;
-  if(!byDate.has(d))byDate.set(d,[]);byDate.get(d).push({p,i});
- });
- for(const [d,items] of [...byDate].sort((a,b)=>a[0].localeCompare(b[0]))){
+ const idx=rankArchiveIndex(doc),expected=idx.expected.dates,dates=idx.publications.validDates,byDate=idx.publications.byDate,covered=new Map();
+ for(let k=rankDateBound(expected,from),limit=rankDateBound(expected,cutoff,true);k<limit;k++){const d=expected[k],g=groups.get(d.slice(0,4));if(g)g.expected++}
+ const limit=rankDateBound(dates,cutoff,true);
+ for(let k=rankDateBound(dates,from);k<limit;k++){
+  const d=dates[k],items=byDate.get(d);
+  if(items.length===1&&idx.expected.set.has(d))covered.set(d.slice(0,4),(covered.get(d.slice(0,4))||0)+1);
   const g=groups.get(d.slice(0,4));if(!g)continue;g.observed++;
   if(items.length!==1){g.unknown++;continue}
   const {p,i}=items[0],raw=rankMap.get(i),rank=Number.isSafeInteger(raw)&&raw>0?raw:null;
@@ -43,7 +63,7 @@ function annualBestEvidence(doc,url,from,to){
   if(g.best===null||rank<g.best){g.best=rank;g.firstDate=d;g.lastDate=d;g.source=typeof p[1]==='string'&&/^https?:\/\//i.test(p[1])?p[1]:null;g.bestCount=1}
   else if(rank===g.best){g.lastDate=d;g.bestCount++}
  }
- return [...groups.values()].map(g=>({...g,coverage:g.expected?100*[...expected].filter(d=>d.startsWith(g.year+'-')&&byDate.get(d)?.length===1).length/g.expected:null}));
+ return [...groups.values()].map(g=>({...g,coverage:g.expected?100*(covered.get(g.year)||0)/g.expected:null}));
 }
 // Dashboard uses the same filtered rows and archived publication evidence as exports.
 function rankDashboardOverview(players,rows,evidence,scope={}){
@@ -272,5 +292,5 @@ async function draw(){const request=++seq;resetExport();body.textContent='กำ
 root.addEventListener('click',e=>{const b=e.target.closest('[data-rh-jump]');if(!b)return;const selectors={chart:'[data-rh-main-chart]',trend:'[data-rh-trend]',best:'[data-rh-annual-best]',table:'[data-rh-history-table]',export:'[data-rh-export-area]'},selector=selectors[b.dataset.rhJump];if(!selector)return;const target=root.querySelector(selector);if(target?.tagName==='DETAILS')target.open=true;target?.scrollIntoView?.({block:'start',behavior:'smooth'})});
 root.addEventListener('change',draw);for(const event of ['click','focusin','keydown'])root.addEventListener(event,e=>{if(event==='keydown'&&!['Enter',' '].includes(e.key))return;const point=e.target.closest('circle, [data-rh-bar], [data-rh-bar-label]');if(point?.querySelector('title')){if(event==='keydown')e.preventDefault();root.querySelector('[data-rh-detail]').textContent=point.querySelector('title').textContent}});await draw()}
 function scan(){document.querySelectorAll('[data-rank-history]:not([data-mounted])').forEach(mount)}
-window.RallybookRankHistory={placeholder,series,periods,chart,mount,alignSeries,movementSeries,movementHtml,combinedChart,combinedHtml,combinedStats,rankAxisStep,rankRangeOptions,selectRankRange,selectRankDates,rankExportSheets,rankCSV,rankImageSVG,rankImageSize,multiYearSeries,yearEndChoices,annualRankRows,annualRankHtml,rankTrend,rankTrendHtml,annualBestEvidence,annualBestHtml,annualBestChart,rankDashboardOverview};if(typeof document!=='undefined'){new MutationObserver(scan).observe(document.documentElement,{childList:true,subtree:true});document.addEventListener('DOMContentLoaded',scan);scan()}
+window.RallybookRankHistory={placeholder,series,periods,chart,mount,alignSeries,movementSeries,movementHtml,combinedChart,combinedHtml,combinedStats,rankAxisStep,rankRangeOptions,selectRankRange,selectRankDates,rankExportSheets,rankCSV,rankImageSVG,rankImageSize,multiYearSeries,yearEndChoices,annualRankRows,annualRankHtml,rankTrend,rankTrendHtml,annualBestEvidence,annualBestHtml,annualBestChart,rankDashboardOverview,rankDateBound,rankArchiveIndex};if(typeof document!=='undefined'){new MutationObserver(scan).observe(document.documentElement,{childList:true,subtree:true});document.addEventListener('DOMContentLoaded',scan);scan()}
 })();
