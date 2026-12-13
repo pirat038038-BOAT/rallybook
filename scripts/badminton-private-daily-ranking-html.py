@@ -50,6 +50,28 @@ def render(report,rows):
     body=''.join('<tr>'+''.join('<td'+(' class="rank"' if k in ('referenceRankA','referenceRankB') else '')+'>'+esc(r.get(k))+'</td>' for k in cols)+'</tr>' for r in rows)
     return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rallybook Private Badminton Daily</title><style>body{font:15px system-ui;margin:24px;color:#172536}table{border-collapse:collapse;white-space:nowrap}td,th{padding:9px;border:1px solid #d8e0e8}th{background:#edf2f7}.rank{font-weight:bold;font-size:20px;color:#1559ad}.scroll{overflow:auto}</style><h1>Rallybook Private Badminton Daily</h1><p>'+esc(report['date'])+' · อันดับอ้างอิงจากฐานข้อมูลภายใน ไม่ใช่อันดับ BWF ที่รับรอง</p><p>'+ ' | '.join(metrics)+'</p><div class="scroll"><table><thead><tr>'+''.join('<th>'+esc(x)+'</th>' for x in labels)+'</tr></thead><tbody>'+body+'</tbody></table></div></html>'
 
+def render_index(summary):
+    esc=lambda v:html.escape(str(v),quote=True)
+    labels={'referenceRankA':'อันดับ A','referenceRankB':'อันดับ B','referencePointsA':'คะแนน A','referencePointsB':'คะแนน B'}
+    cards=[]
+    for r in summary.get('results',[]):
+        day=dt.date.fromisoformat(r['date']).isoformat()
+        status=r['status']
+        link=''
+        if status=='private_html_written':
+            link='<a href="badminton-daily-'+day+'.html">เปิดรายการแข่งขัน</a>'
+        elif r.get('previousPageRetained'):
+            link='<a href="badminton-daily-'+day+'.html">เปิดข้อมูลเดิม (ยังไม่ได้อัปเดต)</a>'
+        metrics=[]
+        for k,label in labels.items():
+            m=r.get('columns',{}).get(k)
+            if not m:continue
+            pct=m['coveragePct']
+            text='N/A' if pct is None else f'{pct:.2f}%'
+            metrics.append('<li>'+esc(label)+': '+text+' · ขาดถึง 90%: '+str(m['additionalTo90'])+'</li>')
+        cards.append('<section><h2>'+day+'</h2><p>'+esc(status)+'</p>'+link+'<ul>'+''.join(metrics)+'</ul></section>')
+    return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rallybook Private Ranking Center</title><style>body{font:16px system-ui;margin:24px;color:#172536}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}section{border:1px solid #d8e0e8;border-radius:12px;padding:16px}a{color:#1559ad}li{margin:7px 0}</style><h1>Badminton Private Ranking Center</h1><p>สถานะ: '+esc(summary['status'])+' · ประมวลผล: '+esc(summary.get('completedAt','ยังไม่เสร็จ'))+'</p><p>ข้อมูลอ้างอิงจาก Rallybook Sport · เป้าหมาย 90% · ใช้งานส่วนตัวเท่านั้น</p><main>'+''.join(cards)+'</main></html>'
+
 def self_test():
     metrics={k:dict(eligible=1,available=1) for k in ('referenceRankA','referenceRankB','referencePointsA','referencePointsB')}
     report=dict(date='2026-12-13',columns=metrics)
@@ -66,6 +88,11 @@ def self_test():
     assert stats['columns']['referenceRankA']['additionalTo90']==1
     assert stats['observationFreshness']['A']['olderThan7Days']==1
     assert stats['observationFreshness']['B']['within7Days']==1
+    index=render_index(dict(status='partial_failure',results=[dict(date='2026-12-13',status='private_html_written',columns=stats['columns']),dict(date='2026-12-14',status='snapshot_unavailable',previousPageRetained=True),dict(date='2026-12-15',status='snapshot_unavailable')]))
+    assert 'href="badminton-daily-2026-12-13.html"' in index
+    assert 'href="badminton-daily-2026-12-14.html"' in index
+    assert 'href="badminton-daily-2026-12-15.html"' not in index
+    assert 'ยังไม่ได้อัปเดต' in index
     print('PASS: private HTML escaping, zero points, missing ranks and empty coverage')
 
 def main():
@@ -106,6 +133,7 @@ def main():
     summary=dict(status='today_unavailable' if not today_ok else 'partial_failure' if failed else 'completed',
         startedAt=now.isoformat(),completedAt=dt.datetime.now(BKK).isoformat(),results=results,requestsAttempted=0,publicationEnabled=False)
     atomic_text(health,json.dumps(summary,ensure_ascii=False,sort_keys=True))
+    atomic_text(out/'badminton-ranking-index.html',render_index(summary))
     print(json.dumps(summary,sort_keys=True))
     return int(not today_ok or failed)
 
