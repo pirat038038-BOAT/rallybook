@@ -97,6 +97,19 @@ jobs:
           pathlib.Path('badminton-hourly-coverage.json').write_text(json.dumps(out,ensure_ascii=False),encoding='utf-8')
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:
               f.write('\n'.join(lines)+'\n')
+          # Keep the aggregate report visible in job logs even when the target
+          # gate fails. No athlete identities or private archive data.
+          for item in out:
+              report=item.get('report',{})
+              cols=report.get('columns',[])
+              compact=dict(date=item['date'],status=item['status'],rows=report.get('rows'),
+                  boardAttemptedAt=report.get('boardAttemptedAt'),
+                  columns=[dict(column=c['column'],available=c['available'],eligible=c['eligible'],
+                      coveragePct=c['coveragePct'],additionalTo90=max(0,(9*c['eligible']+9)//10-c['available']),
+                      scope='official_sidecar_only' if c['column'] in ranking_columns else 'stored_board') for c in cols],
+                  privateRankingCoverageStatus='not_measured',
+                  recoveryStatus=item.get('collectorRecoveryComparison',{}).get('status','not_recorded'))
+              print('BADMINTON_COVERAGE '+json.dumps(compact,sort_keys=True),flush=True)
           if failed:
               raise SystemExit('Non-ranking coverage below target or unavailable; inspect summary. Private ranking coverage is unverified.')
           PY
