@@ -141,7 +141,7 @@ def can_extend(entry, new):
              ('playerBoxscore' not in entry and 'playerBoxscore' in new)))
 
 
-def collect(dist, day, summaries, fetch_ids=(), apply=False, now=None, fetch=fetch_summary):
+def collect(dist, day, summaries, fetch_ids=(), apply=False, now=None, fetch=fetch_summary, refresh_missing_players=False):
     clock = now or (lambda: datetime.now(timezone.utc))
     when = clock()
     if date.fromisoformat(day).isoformat() != day or len(fetch_ids) > MAX_FETCHES or len(set(fetch_ids)) != len(fetch_ids):
@@ -202,8 +202,10 @@ def collect(dist, day, summaries, fetch_ids=(), apply=False, now=None, fetch=fet
             continue
         row, feed, year = eligible[mid]
         if mid in entries:
-            counts['retained' if retained_for(entries[mid], row, feed, year, clock()) else 'conflicts'] += 1
-            continue
+            valid = retained_for(entries[mid], row, feed, year, clock())
+            if not (valid and refresh_missing_players and not entries[mid].get('playerBoxscore')):
+                counts['retained' if valid else 'conflicts'] += 1
+                continue
         counts['requests'] += 1
         try:
             ingest(fetch(official_url(mid, feed), clock))
