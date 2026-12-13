@@ -18,3 +18,30 @@ r=f(m,docs.__getitem__)
 assert r['types']['mixed']['weeks'][1]['eventStatus']=='partial' and r['types']['mixed']['weeks'][1]['dropouts']==1
 assert r['types']['women-doubles']['weeks'][1]['dropouts'] is None
 print('Ranking summary fixtures passed')
+
+# Cross-provider history must not turn first observed B ranks into B returns.
+key='men-singles'
+days=['2026-11-16','2026-11-23','2026-11-30','2026-12-07']
+a,b=key+'a',key+'b'
+m['weeks']=days
+for k in keys:
+ types[k]['expected']=days
+ for i,d in enumerate(days):
+  p=k+d
+  types[k]['publications'][d]={'path':p,'count':1,'date':d}
+  docs[p]={'complete':True,'date':d,'provider':'A' if i==0 else 'B','players':{k+('a' if i in (0,3) else 'b'):{'rank':5}}}
+r=f(m,docs.__getitem__)['types'][key]['weeks']
+assert r[-1]['entries']==1 and r[-1]['returns']==0
+docs[key+days[0]]['provider']='B'
+r=f(m,docs.__getitem__)['types'][key]['weeks']
+assert r[-1]['returns']==1 and r[-1]['entries']==0
+for malformed in (-1,True,'5',9007199254740992):
+ docs[key+days[-1]]['players'][a]={'rank':malformed}
+ r=f(m,docs.__getitem__)['types'][key]['weeks']
+ assert r[-1]['eventStatus']=='unknown' and r[-1]['dropouts'] is None
+docs[key+days[-1]]['players'][a]={}
+assert f(m,docs.__getitem__)['types'][key]['weeks'][-1]['eventStatus']=='unknown'
+docs[key+days[-1]]['players'][a]={'rank':5}
+types[key]['publications'][days[-1]]['date']=days[-2]
+assert f(m,docs.__getitem__)['types'][key]['weeks'][-1]['eventStatus']=='unknown'
+print('Provider-specific returns, malformed ranks and manifest date mismatch checks passed')
