@@ -11,6 +11,7 @@ on:
       - 'scripts/check-football-league-players.cjs'
       - 'scripts/check-football-league-match-detail.cjs'
       - 'scripts/check-football-league-coverage.cjs'
+      - 'scripts/*football-league-refresh-review.cjs'
       - 'scripts/*football-priority-a-source-audit.cjs'
       - 'scripts/*football-priority-a-fixture-stage.py'
       - '.github/workflows/football-league-center.yml'
@@ -39,3 +40,11 @@ jobs:
       - run: node scripts/check-football-league-players.cjs
       - run: node scripts/check-football-league-match-detail.cjs
       - run: node scripts/check-football-league-coverage.cjs
+      - run: node scripts/check-football-league-refresh-review.cjs
+      - name: Audit retained Priority A data (no provider requests)
+        run: node scripts/football-league-refresh-review.cjs > football-league-refresh-review.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-league-refresh-review
+          path: football-league-refresh-review.json
+          retention-days: 7
