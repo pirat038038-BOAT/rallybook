@@ -25,6 +25,8 @@ on:
       - "scripts/check-daily-reconcile.py"
       - "scripts/tennis-match-fields.py"
       - "scripts/check-tennis-match-fields.py"
+      - "scripts/tennis-auto-column-target.py"
+      - "scripts/enrich-daily.py"
       - "dist/sports-daily.js"
       - "dist/badminton-ranking-center.js"
       - "dist/badmintok-private-library.js"
@@ -121,6 +123,13 @@ jobs:
           python-version: '3.11'
       - name: Install parser
         run: python -m pip install --disable-pip-version-check lxml
+      - name: Validate tennis recovery and coverage before provider requests
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          TZ: Asia/Bangkok
+        run: |
+          python scripts/tennis-auto-column-target.py --self-test
+          python scripts/check-tennis-match-fields.py
       - name: Refresh saved tennis career-high profiles independently
         env:
           PYTHONDONTWRITEBYTECODE: "1"

@@ -14,6 +14,45 @@ console.log(JSON.stringify(rows.map(x=>x.members.length>0&&x.members.every(p=>r.
 def metric(n,k):
     return {'eligible':n,'known':k,'missing':n-k,'pct':round(100*k/n,2) if n else None,
             'shortfall90':max(0,(9*n+9)//10-k),'state':'not_applicable' if not n else 'met' if 10*k>=9*n else 'below_target'}
+def source_freshness(stamp, now):
+    try:
+        observed=dt.datetime.fromisoformat(stamp.replace('Z','+00:00'))
+        if observed.tzinfo is None:raise ValueError('naive timestamp')
+        seconds=(now-observed).total_seconds()
+        if seconds<0:raise ValueError('future timestamp')
+        return {'state':'fresh' if seconds<=3600 else 'stale','ageMinutes':round(seconds/60,2)}
+    except (AttributeError,TypeError,ValueError,OverflowError):
+        return {'state':'unavailable','ageMinutes':None}
+
+def compare_missing(current, previous):
+    """Compare exact eligible match IDs only, not changing denominators."""
+    if current.get('state')!='checked' or previous.get('state')!='checked':return {}
+    result={}
+    for key, col in current.get('columns',{}).items():
+        old=previous.get('columns',{}).get(key,{})
+        if not all(isinstance(x.get('eligibleMatchIds'),list) and isinstance(x.get('missingMatchIds'),list) for x in (col,old)):continue
+        before=set(old['missingMatchIds']);after=set(col['missingMatchIds'])
+        common=set(old['eligibleMatchIds'])&set(col['eligibleMatchIds'])
+        result[key]={'commonEligible':len(common),'recovered':len((before-after)&common),
+                     'regressed':len((after-before)&common),'stillMissing':len(before&after&common),
+                     'persistentMissingIds':sorted(before&after&common)}
+    return result
+
+def self_test():
+    assert metric(0,0)['state']=='not_applicable'
+    assert metric(11,9)['shortfall90']==1
+    assert metric(10,9)['state']=='met'
+    now=dt.datetime(2026,12,13,8,tzinfo=ZoneInfo('Asia/Bangkok'))
+    assert source_freshness('2026-12-13T07:00:00+07:00',now)['state']=='fresh'
+    assert source_freshness('2026-12-13T06:59:00+07:00',now)['state']=='stale'
+    assert source_freshness('2026-12-13T09:00:00+07:00',now)['state']=='unavailable'
+    def day(eligible,missing):
+        return {'state':'checked','columns':{'priceAB':{'eligibleMatchIds':eligible,'missingMatchIds':missing}}}
+    delta=compare_missing(day(['a','b','c','new'],['b','c','new']),day(['a','b','c','old'],['a','b','old']))['priceAB']
+    assert delta=={'commonEligible':3,'recovered':1,'regressed':1,'stillMissing':1,'persistentMissingIds':['b']}
+    assert compare_missing(day(['a'],[]),{'state':'missing'})=={}
+    print('PASS tennis target arithmetic, freshness, unchanged-ID recovery and no-data handling')
+
 def main():
     f=runpy.run_path(str(ROOT/'scripts/tennis-match-fields.py'))
     now=dt.datetime.now(ZoneInfo('Asia/Bangkok'))
@@ -25,8 +64,8 @@ def main():
         doc,state=f['read_daily_recovery_archive'](path,day)
         if state!='ready':
             days.append({'date':day,'state':state});continue
-        base=f['daily_column_coverage'](doc)
-        cols={key:{**metric(v['eligible'],v['known']),'missingMatchIds':v['missingMatchIds']} for key,v in base['columns'].items()}
+        base=f['daily_column_coverage'](doc,include_eligible_ids=True)
+        cols={key:{**metric(v['eligible'],v['known']),'missingMatchIds':v['missingMatchIds'],'eligibleMatchIds':v['eligibleMatchIds']} for key,v in base['columns'].items()}
         groups={}
         for row in doc['matches']:groups.setdefault(row[0],[]).append(row)
         extras={k:[] for k in ('ageA','ageB','venue','priceAB','careerHighA','careerHighB','numericRankA','numericRankB','numericRankAB','specificSurface')}
@@ -69,13 +108,22 @@ def main():
             extras['careerHighA']=[m for m,ok in zip(request_ids[::2],flags[::2]) if ok];extras['careerHighB']=[m for m,ok in zip(request_ids[1::2],flags[1::2]) if ok]
         except (OSError,ValueError,subprocess.SubprocessError):profile_status='unavailable'
         for key,known_ids in extras.items():
-            cols[key]={**metric(len(groups),len(known_ids)),'missingMatchIds':sorted(set(groups)-set(known_ids))} if not key.startswith('careerHigh') or profile_status=='checked' else {'state':'unavailable'}
+            cols[key]={**metric(len(groups),len(known_ids)),'missingMatchIds':sorted(set(groups)-set(known_ids)),'eligibleMatchIds':sorted(groups)} if not key.startswith('careerHigh') or profile_status=='checked' else {'state':'unavailable'}
         days.append({'date':day,'state':'checked','matches':len(groups),'snapshotUpdatedAt':doc.get('updatedAt'),
                      'profileAudit':profile_status,'columns':cols,'below90':[k for k,v in cols.items() if v['state']=='below_target'],
                      'allApplicableMet':bool(groups) and all(v['state'] in ('met','not_applicable') for v in cols.values())})
     report={'date':now.date().isoformat(),'generatedAt':now.isoformat(),'targetPct':90,'fixtureSourceUpdatedAt':index.get('lastSuccessAt') or index.get('updatedAt'),
             'days':days,'basis':'Final retained canonical snapshots; age requires date of birth, career high requires confirmed player-profile evidence. Numeric ranking excludes explicit unranked zero; rankA/B include verified unranked records. Specific surface excludes mixed courts. Winner/score only completed. AI analysis derived, not a source field. No guarantee of worldwide or provider coverage.'}
+    report['sourceFreshness']=source_freshness(report['fixtureSourceUpdatedAt'],now)
+    report['auditState']='checked'
     dest=DAILY/'auto-column-coverage.json';tmp=dest.with_suffix('.tmp')
+    try:previous=json.loads(dest.read_text())
+    except (OSError,ValueError):previous={}
+    if isinstance(previous,dict) and previous.get('auditState')=='checked':
+        previous_days={d['date']:d for d in previous.get('days',[]) if isinstance(d,dict) and 'date' in d}
+        for d in days:
+            d['changeSincePreviousAudit']=compare_missing(d,previous_days.get(d['date'],{}))
+    report['todayTargetMet']=report['sourceFreshness']['state']=='fresh' and bool(days and days[0].get('allApplicableMet'))
     tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':')),encoding='utf-8');os.replace(tmp,dest)
     print(json.dumps({'date':report['date'],'days':[{k:v for k,v in d.items() if k!='columns'} for d in days]},ensure_ascii=False),flush=True)
     summary=os.environ.get('GITHUB_STEP_SUMMARY')
@@ -84,4 +132,7 @@ def main():
             out.write('\n### Tennis daily 90% coverage (final snapshot)\n')
             for d in days:
                 out.write('\n- '+d['date']+': '+d['state']+'; below 90%: '+', '.join(d.get('below90',[]))+'\n')
-if __name__=='__main__':main()
+if __name__=='__main__':
+    import sys
+    if '--self-test' in sys.argv:self_test()
+    else:main()
