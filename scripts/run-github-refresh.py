@@ -323,6 +323,11 @@ except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
 finally:
  if basketball_snapshot_dir is not None:
   basketball_snapshot_dir.cleanup()
+# Publish source-only archive dates and measured league readiness, no provider calls.
+try:
+ guarded_run(['node','scripts/basketball-center-readiness.cjs'],cwd=ROOT,check=True,timeout=60)
+except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
+ print('Basketball league readiness unavailable:',type(e).__name__,flush=True)
 # Read-only basketball measurement after canonical recovery and detail/form
 # rebuild, with the same UI eligibility rules as the CI audit.
 try:
