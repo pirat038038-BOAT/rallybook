@@ -21,6 +21,9 @@ from volleyball_team_stats_v6 import comparison as team_stats_comparison
 from volleyball_lineups_v6 import lineups as match_lineups
 from volleyball_rally_history_v6 import history as rally_history
 from volleyball_daily_center_v6 import daily as daily_center
+from volleyball_priority_mapping_v6 import mapping as priority_mapping
+from volleyball_league_center_v5 import league_center, h2h
+from volleyball_historical_recovery_v6 import coverage as historical_coverage
 
 TABS={"teams":"ทีม","people":"นักกีฬา / บุคลากร","competitions":"ลีก",
       "seasons":"ฤดูกาล","matches":"การแข่งขัน","transfers":"การย้ายทีม",
@@ -84,7 +87,7 @@ header h1{font-size:20px;margin:0}main{max-width:1440px;padding:18px}
 .sidebar{background:#fafafa;border-radius:8px;padding:12px;align-self:start}
 .sidebar a{display:block;padding:8px 10px;color:inherit;text-decoration:none;border-radius:5px}
 .sidebar a:hover,.sidebar a:focus{background:#e6efff}.sidebar .sub{padding-left:28px;font-size:14px}
-.content{min-width:0}.league-list{display:grid;gap:8px}
+.content{min-width:0}.league-list{display:grid;gap:8px}.nav-label{font-size:12px;font-weight:700;color:#526778;padding:14px 10px 5px}.quick-links{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
 .league-card{border:1px solid #ddd;border-radius:7px;padding:12px;background:white}
 .league-card strong{display:block}.filters{margin:0;padding:8px 0}
 @media(max-width:650px){.shell{grid-template-columns:1fr;gap:12px}.sidebar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -93,7 +96,9 @@ def page_html(title,body):
     items=[("Dashboard","/"),("Daily Matches",link("/daily")),("Upcoming Matches",link("/daily",upcoming=1)),("Leagues","/leagues")]
     nav="".join('<a href="'+url+'">'+e(label)+'</a>' for label,url in items)
     nav+="".join('<a class="sub" href="'+link("/leagues",continent=area)+'">› '+e(area)+'</a>' for area in AREAS)
-    nav+="".join('<a href="'+link("/browse",entity=key)+'">'+label+'</a>' for label,key in (("Teams","teams"),("Players","people"),("Statistics","ranking-center"),("Data Center","quality"),("Seasons","seasons"),("Transfers","transfers")))
+    nav+='<div class="nav-label">Analytics</div><a href="/season-center">Season / Standings / Form</a><a href="/h2h">Head to Head</a>'
+    nav+="".join('<a href="'+link("/browse",entity=key)+'">'+label+'</a>' for label,key in (("Teams","teams"),("Players","people"),("Ranking Center","ranking-center"),("Seasons","seasons"),("Transfers","transfers")))
+    nav+='<div class="nav-label">Data Center</div><a href="/coverage">Priority A Coverage</a><a href="/browse?entity=quality">Data Quality</a>'
     return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+e(title)+'</title><style>'+CSS+'</style><header><h1>Rallybook – Volleyball Center</h1></header><main><div class="shell"><aside class="sidebar">'+nav+'</aside><div class="content"><h1>'+e(title)+'</h1>'+body+'<p><small>Local preview · stored data only</small></p></div></div></main></html>'
 def leagues(conn,p):
     import json
@@ -107,8 +112,15 @@ def leagues(conn,p):
     form+='<p>'+ " ".join('<a class="button" href="'+link("/leagues",continent=area,country=country,gender=g)+'">'+label+'</a>' for g,label in (("","All"),("M","Men"),("W","Women")))+'</p>'
     rows=[r for r in targets if (not area or r.get("continent",CONTINENTS.get(r["countryCode"]))==area) and (not country or r["country"]==country) and (not gender or r["gender"]==gender)]
     body=form+'<p>'+e(len(rows))+' Priority A leagues</p><div class="league-list">'
+    mapped={r["key"]:r for r in priority_mapping(conn)["rows"]}
     for r in rows:
-        body+='<div class="league-card"><strong>'+e(r["candidateLeague"])+'</strong><small>'+e(r["country"])+' · '+("Men" if r["gender"]=="M" else "Women")+'</small><p><small>Priority A · Provider binding: '+e(r["status"])+'</small></p></div>'
+        m=mapped[r["key"]]
+        body+='<div class="league-card"><strong>'+e(r["candidateLeague"])+'</strong><small>'+e(r["country"])+' · '+("Men" if r["gender"]=="M" else "Women")+'</small><p><small>Priority A · Mapping: '+e(m["state"])+'</small></p>'
+        if m["candidate_id"]:
+            body+='<div class="quick-links"><a class="button" href="'+link("/detail",kind="competition",id=m["candidate_id"])+'">Stored league</a>'
+            body+=''.join('<a class="button" href="'+link("/season-center",season_id=v["id"])+'">'+e(v["label"])+'</a>' for v in m["seasons"])
+            body+='</div>'
+        body+='</div>'
     body+='</div>'+section("Stored competitions",'<a href="/browse?entity=competitions">Browse verified database records</a>')
     return page_html("League Center – Priority A",body)
 def pagination(path,params,page,total,size):
@@ -229,12 +241,12 @@ def detail(conn,p):
     elif kind=="season":
         data=season_center(conn,ident)
         if data is None:return None
-        body=cards(data["season"])+section("สถิติทีมจากผลที่มีในฐานข้อมูล",table(data["observed_team_results"]))+section("ปฏิทินตามเวลาไทย",table(data["daily_counts_bangkok"]))+"<p>"+e(data["result_note"])+"</p>"
+        body='<div class="quick-links"><a class="button" href="'+link("/season-center",season_id=ident)+'">League analytics / Standings / Form</a><a class="button" href="'+link("/daily",season_id=ident)+'">Daily matches</a></div>'+cards(data["season"])+section("สถิติทีมจากผลที่มีในฐานข้อมูล",table(data["observed_team_results"]))+section("ปฏิทินตามเวลาไทย",table(data["daily_counts_bangkok"]))+"<p>"+e(data["result_note"])+"</p>"
         total=0
     elif kind=="match":
         data=match_detail(conn,ident)
         if data is None:return None
-        body=cards({k:v for k,v in data.items() if k!="sets"})+section("คะแนนรายเซต",table(data["sets"]))
+        body='<div class="quick-links"><a class="button" href="'+link("/season-center",season_id=data["season_id"])+'">Season Center</a><a class="button" href="'+link("/h2h",match_id=ident)+'">Pre-match H2H</a><a class="button" href="'+link("/detail",kind="team",id=data["home_id"])+'">Team A</a><a class="button" href="'+link("/detail",kind="team",id=data["away_id"])+'">Team B</a></div>'+cards({k:v for k,v in data.items() if k!="sets"})+section("คะแนนรายเซต",table(data["sets"]))
         if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='vb6_team_stats'").fetchone():
             sources=conn.execute("""SELECT DISTINCT t.source_id,s.name FROM vb6_team_stats t JOIN vb2_sources s ON s.id=t.source_id
                 WHERE t.match_id=? AND s.import_permission IN ('owned','licensed','open_license') AND trim(s.permission_note)<>'' ORDER BY s.name""",(ident,)).fetchall()
@@ -379,11 +391,108 @@ def daily_page(conn,p):
     body+=section("Column coverage (current page)",table([{"column":k,**v} for k,v in data["page_coverage"].items()]))
     return page_html("Upcoming Matches" if upcoming else "Daily Matches",body+"<p>"+e(data["note"])+"</p>")
 
+def select_field(key,options,current,placeholder=None):
+    options=([("",placeholder)] if placeholder is not None else [])+list(options)
+    return '<label>'+e(key)+'<select name="'+e(key)+'">'+''.join('<option value="'+e(v)+'"'+(' selected' if str(v)==str(current if current is not None else "") else '')+'>'+e(label)+'</option>' for v,label in options)+'</select></label>'
+
+def window_filter(p):
+    return "all" if p.get("window")=="all" else integer(p,"window",5)
+
+def season_page(conn,p):
+    seasons=conn.execute("""SELECT s.id,s.label,c.name,c.country,c.gender FROM vb2_seasons s
+        JOIN vb2_competitions c ON c.id=s.competition_id WHERE c.discipline='indoor' ORDER BY c.country,c.name,s.label DESC""").fetchall()
+    sid=integer(p,"season_id",0) or None
+    window=window_filter(p);side=p.get("side","overall");tab=p.get("tab","fixtures")
+    if tab not in ("fixtures","results","review","form","standings"):raise ValueError("Unknown season tab")
+    form='<form action="/season-center">'+select_field("season_id",[(r[0],str(r[3])+" · "+r[2]+" · "+r[4]+" · "+r[1]) for r in seasons],sid,"Select season")
+    form+=select_field("tab",[(v,v.title()) for v in ("fixtures","results","review","form","standings")],tab)
+    form+=select_field("window",[(v,str(v)) for v in (5,10,15,20,25,"all")],window)+select_field("side",[(v,v.title()) for v in ("overall","home","away")],side)
+    scopes=[]
+    if sid:
+        if sid not in {r[0] for r in seasons}:raise ValueError("Unknown indoor season")
+        approved={b["sourceId"] for r in priority_mapping(conn)["rows"] if r["state"]=="bound" and sid in {s["id"] for s in r["seasons"]} for b in r["approved_bindings"]}
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='vb6_standing_snapshots'").fetchone():
+            scopes=[tuple(r) for r in conn.execute("""SELECT DISTINCT o.source_id,o.phase,o.pool,z.name FROM vb6_standing_snapshots o
+                JOIN vb2_sources z ON z.id=o.source_id WHERE o.season_id=? AND z.import_permission IN ('owned','licensed','open_license')
+                AND trim(z.permission_note)<>'' ORDER BY z.name,o.phase,o.pool""",(sid,)) if r[0] in approved]
+    import json
+    scope_key=p.get("standing_scope","")
+    keys={json.dumps(list(r[:3]),ensure_ascii=False,separators=(",",":")):r for r in scopes}
+    form+=select_field("standing_scope",[(k,r[3]+" · "+r[1]+" · "+r[2]) for k,r in keys.items()],scope_key,"Select approved standings scope")
+    form+='<button>Show</button></form>'
+    if not sid:return page_html("Season Center",form+"<p>Select a stored season first.</p>")
+    if scope_key and scope_key not in keys:raise ValueError("Unknown standings scope")
+    src,phase,pool=keys[scope_key][:3] if scope_key else (None,None,None)
+    page=integer(p,"page",1)
+    result=league_center(conn,sid,datetime.now(timezone.utc).isoformat(),window=window,side=side,page=page,page_size=50,
+        standing_source_id=src if tab=="standings" else None,phase=phase,pool=pool)
+    if result is None:return None
+    nav='<div class="quick-links">'+''.join('<a class="button" href="'+link("/season-center",**{**p,"season_id":sid,"tab":v,"page":1})+'">'+e(v.title())+'</a>' for v in ("fixtures","results","review","form","standings"))+'</div>'
+    body=form+cards(result["season"])+nav
+    if tab in ("fixtures","results","review"):
+        data=result[tab]
+        rows=[{"id":r["match_id"],"start_bangkok":r["start_bangkok"],"team_a":r["team_a"],"team_b":r["team_b"],"status":r["status"],"score":r["final_score"],"round":r["round"]} for r in data["rows"]]
+        body+=section(tab.title(),table(rows,"match")+pagination("/season-center",p,page,data["total"],50))
+    elif tab=="form":
+        fields=("played","wins","losses","win_rate_percent","sets_for","sets_against","sets_difference","missing_result_evidence")
+        rows=[{"id":r["team_id"],"team":r["team"],**{k:r[k] for k in fields},"form":" ".join(r["form"])} for r in result["form"]["rows"]]
+        body+=section("Observed form — not official ranks",table(rows,"team"))
+    else:
+        official=result["official_standings"]
+        body+=section("Official standings",table([{"id":r["team_id"],**r} for r in official["rows"]],"team") if official else "<p>No approved standings snapshot for selected scope.</p>")
+    return page_html("Season Center",body+"<p>"+e(result["note"])+"</p>")
+
+def h2h_page(conn,p):
+    from volleyball_source_integration_v2 import _stamp
+    now=datetime.now(timezone.utc)
+    mid=integer(p,"match_id",0) or None
+    sid=integer(p,"season_id",0) or None
+    a=integer(p,"team_a",0) or None;b=integer(p,"team_b",0) or None
+    if mid:
+        m=match_detail(conn,mid)
+        if not m:return None
+        a,b,sid=m["home_id"],m["away_id"],m["season_id"]
+        if not m["start_utc"]:raise ValueError("Match has no verified kickoff")
+        now=min(now,_stamp(m["start_utc"]))
+    teams=conn.execute("SELECT id,name,gender,country FROM vb2_teams WHERE discipline='indoor' ORDER BY name,id").fetchall()
+    options=[(r[0],r[1]+" · "+r[2]+" · "+str(r[3] or "")) for r in teams]
+    seasons=conn.execute("SELECT s.id,c.name,s.label FROM vb2_seasons s JOIN vb2_competitions c ON c.id=s.competition_id WHERE c.discipline='indoor' ORDER BY c.name,s.label DESC").fetchall()
+    window=window_filter(p);side=p.get("side","overall");page=integer(p,"page",1)
+    form='<form action="/h2h">'
+    if mid:form+='<input type="hidden" name="match_id" value="'+str(mid)+'"><p>Pre-match scope fixed to selected fixture.</p>'
+    else:
+        form+=select_field("team_a",options,a,"Select team A")+select_field("team_b",options,b,"Select team B")+select_field("season_id",[(r[0],r[1]+" · "+r[2]) for r in seasons],sid,"All stored seasons")
+    form+=select_field("window",[(v,str(v)) for v in (5,10,15,20,25,"all")],window)+select_field("side",[(v,v.title()) for v in ("overall","home","away")],side)+'<button>Compare</button></form>'
+    if not a or not b:return page_html("H2H Center",form)
+    if not {a,b}<={r[0] for r in teams}:raise ValueError("Unknown indoor teams")
+    result=h2h(conn,a,b,now.isoformat(),season_id=sid,window=window,side=side,page=page,page_size=25)
+    comparison=result["comparison"]
+    fields=("played","wins","losses","win_rate_percent","sets_for","sets_against","sets_difference")
+    rows=[{"metric":k,"team_a":comparison["team_a"][k],"team_b":comparison["team_b"][k]} for k in fields]
+    hist=result["history"]
+    history_rows=[{"id":r["match_id"],**r} for r in hist["rows"]]
+    return page_html("H2H Center",form+cards({"Team A":result["team_a"]["team"],"Team B":result["team_b"]["team"],"Cutoff UTC":now.isoformat()})+section("Comparison",table(rows))+section("Meeting history",table(history_rows,"match")+pagination("/h2h",p,page,hist["total"],25))+"<p>"+e(result["note"])+"</p>")
+
+def coverage_page(conn,p):
+    data=historical_coverage(conn,datetime.now(timezone.utc).isoformat())
+    country=p.get("country","");gender=p.get("gender","")
+    form='<form action="/coverage">'+select_field("country",[(v,v) for v in sorted({r["country"] for r in data["rows"]})],country,"All countries")+select_field("gender",[("M","Men"),("W","Women")],gender,"All genders")+'<button>Filter</button></form>'
+    rows=[]
+    for r in data["rows"]:
+        if (country and r["country"]!=country) or (gender and r["gender"]!=gender):continue
+        for k,v in r["columns"].items():
+            n=v["applicable_stored"];a=v["present"]
+            rows.append({"country":r["country"],"league":r["league"],"gender":r["gender"],"season":r["season"],"mapping":r["mapping_state"],"column":k,**v,"additional_needed":max(0,(9*n+9)//10-a) if n else None})
+    return page_html("Priority A Coverage",form+cards({"Target %":90,"Report rows":len(rows)})+section("Stored data coverage",table(rows))+"<p>"+e(data["note"])+"</p>")
+
 def render(conn,path,params):
     if path=="/":
         return page_html("ภาพรวมฐานข้อมูล",cards(inventory(conn)))
     if path=="/leagues":return leagues(conn,params)
     if path=="/daily":return daily_page(conn,params)
+    if path=="/season-center":return season_page(conn,params)
+    if path=="/h2h":return h2h_page(conn,params)
+    if path=="/coverage":return coverage_page(conn,params)
     if path=="/browse":return browse(conn,params)
     if path=="/detail":return detail(conn,params)
     return None
@@ -401,7 +510,7 @@ def handler(database):
                     body=render(conn,u.path,p)
                 if body is None:
                     status=404;body=page_html("ไม่พบหน้า","<p>Not found</p>")
-            except ValueError:
+            except (ValueError,PermissionError):
                 status=400;body=page_html("คำขอไม่ถูกต้อง","<p>Invalid filters or parameters</p>")
             except sqlite3.Error:
                 status=503;body=page_html("ฐานข้อมูลยังไม่พร้อม","<p>Check V2 migrations and database file.</p>")
