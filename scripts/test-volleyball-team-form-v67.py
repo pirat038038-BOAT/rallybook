@@ -60,6 +60,27 @@ class TeamFormTest(unittest.TestCase):
         self.assertEqual(sets['sets']['2']['losses'],1)
         self.assertIsNone(sets['sets']['5']['win_rate_percent'])
 
+    def test_h2h_shared_sample_and_home_away(self):
+        from volleyball_league_center_v5 import h2h
+        now='2026-01-05T00:00:00+00:00'
+        overall=h2h(self.conn,1,2,now,season_id=1,window=5,page_size=1)
+        x,y=overall['comparison']['team_a'],overall['comparison']['team_b']
+        self.assertEqual(x['match_ids'],y['match_ids'])
+        self.assertEqual(x['wins'],y['losses'])
+        self.assertEqual(overall['history']['total'],2)
+        self.assertEqual(overall['history']['rows'][0]['match_id'],2)
+        second=h2h(self.conn,1,2,now,season_id=1,window=5,page=2,page_size=1)
+        self.assertEqual(second['history']['rows'][0]['match_id'],1)
+        home=h2h(self.conn,1,2,now,season_id=1,window=5,side='home')
+        self.assertEqual(home['comparison']['side_b'],'away')
+        self.assertEqual(home['comparison']['team_a']['match_ids'],[1])
+        self.assertEqual(home['comparison']['team_b']['losses'],1)
+        self.assertEqual(home['history']['rows'][0]['score_a'],3)
+        self.assertEqual(home['history']['rows'][0]['score_b'],1)
+        away=h2h(self.conn,1,2,now,season_id=1,window='all',side='away')
+        self.assertEqual(away['history']['rows'][0]['winner_id'],2)
+        self.assertIsNone(away['history']['rows'][0]['set_scores'])
+
     def test_permission_revoked(self):
         self.conn.execute("UPDATE vb2_sources SET import_permission='display_only' WHERE id=1")
         result=team_form(self.conn,1,'2026-01-05T00:00:00+00:00',require_observation=True)
