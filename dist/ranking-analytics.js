@@ -7,7 +7,7 @@ async function analyze(get,{type,week,limit=10,source=null,tour=null,onProgress=
  const m=await get('ranking-history.json'),bios=source?{}:await get('ranking-bios.json.gz'),keys=type==='mixed'?['men-doubles','women-doubles'].filter(k=>!source||k.startsWith(tour+'-')):[type];
  if(!keys.length||keys.some(k=>!m.types[k]))throw Error('Invalid discipline');
  const weeks=m.weeks.filter(w=>!week||w<=week).sort().slice(-(Number(limit)||m.weeks.length));
- const mixed=type==='mixed'&&!source?new Set(m.mixedPlayers):null,cache=new Map(),seen=new Map(keys.map(k=>[k,new Set()])),previous=new Map(),results=[];
+ const mixed=type==='mixed'&&!source?new Set(m.mixedPlayers):null,cache=new Map(),seen=new Map(keys.map(k=>[k,new Map()])),previous=new Map(),results=[];
  async function snapshot(key,start,end){
   const info=m.types[key],date=info.expected.filter(d=>d<=end).sort().at(-1),entry=info.publications[date];
   if(!date||!entry||entry.positiveOnly||date<start&&!info.calendarVerified)return null;
@@ -19,17 +19,17 @@ async function analyze(get,{type,week,limit=10,source=null,tour=null,onProgress=
   else for(const [u,p] of Object.entries(all))if(ranked(p)&&(!mixed||mixed.has(u)))rows[u]=p;
   return {date,provider:data.provider||entry.provider||'TennisExplorer',rows};
  }
- if(weeks.length){const start=shift(weeks[0],-7),end=shift(weeks[0],-1);for(const key of keys){const s=await snapshot(key,start,end);previous.set(key,s);if(s)for(const u of Object.keys(s.rows))seen.get(key).add(u)}}
+ if(weeks.length){const start=shift(weeks[0],-7),end=shift(weeks[0],-1);for(const key of keys){const s=await snapshot(key,start,end);previous.set(key,s);if(s)seen.get(key).set(s.provider,new Set(Object.keys(s.rows)))}}
  for(const [i,w] of weeks.entries()){
   const end=[shift(w,6),m.today].sort()[0],events=[],status=[],current=[];
   for(const key of keys){
-   const a=previous.get(key),b=await snapshot(key,w,end),history=seen.get(key),valid=!!a&&!!b&&a.provider===b.provider;
+   const a=previous.get(key),b=await snapshot(key,w,end),byProvider=seen.get(key),history=byProvider.get(b?.provider)||new Set(),valid=!!a&&!!b&&a.provider===b.provider;
    status.push(valid);current.push({key,date:b?.date??null,rank:source?b?.rows[source]?.rank??null:null,known:!!b});
    if(valid){
     for(const [u,p] of Object.entries(a.rows))if(!ranked(b.rows[u]))events.push({url:u,key,kind:'out',prior:p.rank,rank:null,country:bios[u]?.country||p.country||'ไม่ทราบ',name:bios[u]?.name||p.name||u,tour:key.split('-')[0]});
     for(const [u,p] of Object.entries(b.rows))if(!ranked(a.rows[u]))events.push({url:u,key,kind:history.has(u)?'return':'entry',prior:null,rank:p.rank,country:bios[u]?.country||p.country||'ไม่ทราบ',name:bios[u]?.name||p.name||u,tour:key.split('-')[0]});
    }
-   if(b)for(const u of Object.keys(b.rows))history.add(u);
+   if(b){for(const u of Object.keys(b.rows))history.add(u);byProvider.set(b.provider,history);}
    previous.set(key,b);
   }
   const verified=status.every(Boolean),partial=!verified&&status.some(Boolean),count=k=>verified||partial?events.filter(e=>e.kind===k).length:null;
@@ -85,8 +85,8 @@ const labels={out:'หลุดอันดับ',return:'กลับเข้
 const fmt=v=>v==null?'—':String(v);
 function table(headers,rows){return '<div class="scroll"><table class="players-table"><thead><tr>'+headers.map(v=>'<th>'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(fmt(v))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'}
 function chart(rows){
- const max=Math.max(1,...rows.map(r=>r.out??0),...rows.map(r=>r.returns??0));
- return '<div class="scroll"><div role="img" aria-label="กราฟจำนวนผู้หลุดและกลับเข้าอันดับรายสัปดาห์" style="display:flex;align-items:flex-end;gap:12px;min-height:160px;padding:12px 0">'+rows.map(r=>'<div style="min-width:64px;text-align:center"><div style="height:130px;display:flex;align-items:flex-end;justify-content:center;gap:4px">'+(r.verified||r.partial?[['out','#b93445'],['returns','#287a53']].map(([k,color])=>'<div style="width:24px"><small>'+(r.partial?'≥':'')+r[k]+'</small><div style="height:'+Math.round(r[k]/max*100)+'px;background:'+color+'"></div></div>').join(''):'<span>—</span>')+'</div><small>'+esc(r.week.slice(5))+'</small></div>').join('')+'</div></div><p>สีแดง = หลุดอันดับ · สีเขียว = กลับเข้าอันดับ · ≥ = ข้อมูลบางส่วน · — = ยังตรวจสอบไม่ได้</p>';
+ const max=Math.max(1,...rows.map(r=>r.out??0),...rows.map(r=>r.returns??0),...rows.map(r=>r.entries??0));
+ return '<div class="scroll"><div role="img" aria-label="กราฟจำนวนผู้หลุด กลับเข้า และเข้าอันดับรายสัปดาห์" style="display:flex;align-items:flex-end;gap:12px;min-height:160px;padding:12px 0">'+rows.map(r=>'<div style="min-width:92px;text-align:center"><div style="height:130px;display:flex;align-items:flex-end;justify-content:center;gap:4px">'+(r.verified||r.partial?[['out','#b93445'],['returns','#287a53'],['entries','#2768ac']].map(([k,color])=>'<div style="width:24px"><small>'+(r.partial?'≥':'')+r[k]+'</small><div style="height:'+Math.round(r[k]/max*100)+'px;background:'+color+'"></div></div>').join(''):'<span>—</span>')+'</div><small>'+esc(r.week.slice(5))+'</small></div>').join('')+'</div></div><p>สีแดง = หลุดอันดับ · สีเขียว = กลับเข้าอันดับ · สีน้ำเงิน = เข้าอันดับอื่น ๆ · ≥ = ข้อมูลบางส่วน · — = ยังตรวจสอบไม่ได้</p>';
 }
 function download(bytes,name,mime){const url=URL.createObjectURL(new Blob([bytes],{type:mime})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function csv(rows){return '\uFEFF'+rows.map(r=>r.map(v=>{let s=String(v??'');if(typeof v==='string'&&/^\s*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}).join(',')).join('\r\n')}
