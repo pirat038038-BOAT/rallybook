@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict');
+const {coverageReport,coverageTotals}=require('../dist/football-league-center.js');
+const {competitions}=require('../dist/football-league-master.json');
+const now=Date.parse('2026-12-13T01:00:00Z'),start='2026-12-12T12:00:00Z';
+const r={id:'espn-football-1',provider:'ESPN',country:'England',competition:'English Premier League',gender:'men',date:'2026-12-12',start,status:'completed',score:[1,0],winner:1,aId:'1',bId:'2',aKey:'ESPN|1',bKey:'ESPN|2',matchMetadata:{provider:'ESPN',eventId:'1',start,teamIds:['1','2'],homeAwayVerified:true,lineups:['1','2'].map((id,i)=>({teamId:id,elevenConfirmed:true,players:Array.from({length:11},(_,j)=>({id:String(10+i*20+j),name:'P'+j,starter:true,matchStats:{goals:0}}))})),teamStats:Object.fromEntries(['1','2'].map(id=>[id,Object.fromEntries(['possessionPct','totalShots','shotsOnTarget','wonCorners','foulsCommitted','offsides','yellowCards','redCards','expectedGoals'].map(k=>[k,0]))]))}};
+const f={...r,id:'espn-football-2',date:'2026-12-13',start:'2026-12-13T12:00:00Z',status:'scheduled'};
+const b={sport:'football',date:'2026-12-13',matches:[f]};
+const report=coverageReport(competitions,[r],[],[b],now,2),l=report.leagues.find(l=>l.id==='FB0001');
+assert.equal(report.leagues.length,300);assert.equal(report.loadedDays,1);assert.deepEqual(report.missingDates,['2026-12-14']);
+assert.equal(l.upcoming,1);assert.equal(l.history,1);assert.equal(l.completed,1);assert.equal(l.lineupPct,100);assert.equal(l.teamStatsPct,100);assert.equal(l.playerStatsPct,100);
+const t=coverageTotals(report.leagues);assert.equal(t.history.found,1);assert.equal(t.lineups.d,1);assert.equal(t.lineups.n,1);
+const absent=coverageReport(competitions,null,null,[],now,2);assert.equal(absent.leagues[0].history,null);assert.equal(absent.leagues[0].upcoming,null);assert.equal(absent.leagues[0].standings,null);assert.equal(coverageTotals(absent.leagues).lineups.pct,null);
+assert.equal(coverageReport(competitions,[r,r],[],[b],now,2).leagues[0].completed,0);
+assert.equal(coverageReport(competitions,[r],[],[b,b],now,2).loadedDays,0);
+assert.equal(coverageReport(competitions,[r],[],[b],now,2).leagues.find(l=>l.id==='FB0002').completed,0);
+assert.equal(coverageReport(competitions,[r],[],[b],now,2).leagues.find(l=>l.id==='FB0002').lineupPct,null);
+console.log('Coverage dashboard regression passed');
