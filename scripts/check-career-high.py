@@ -1529,3 +1529,13 @@ assert len(t10_jobs)==len({j[0] for j in t10_jobs})==8
 t10_jobs=E['select_jobs'](t10_c,t10_v,{'b':10**9-100},{},10**9,gaps=t10_g,ranking_exceptions=t10_e)
 assert t10_jobs[0][0]=='a' and 'b' not in {j[0] for j in t10_jobs}
 print('PASS Tennis 10 physical priority, dropout precedence, cooldown and existing cap')
+
+# Measure only comparable player URLs, including regressions and local recovery.
+t10_out=E['ranking_exception_physical_outcome'](
+    {'a':{},'b':{},'c':{},'d':{}},
+    {'a':['heightCm','weightKg'],'b':['heightCm'],'c':[],'d':['weightKg']},
+    {'a':[],'b':['weightKg'],'c':['heightCm']},['a'])
+assert t10_out['profilesCompared']==3 and t10_out['profilesExcluded']==1
+assert t10_out['fields']['heightCm']=={'missingBefore':2,'recovered':2,'recoveredAmongAttempted':1,'regressed':1,'missingAfter':1}
+assert t10_out['fields']['weightKg']=={'missingBefore':1,'recovered':1,'recoveredAmongAttempted':1,'regressed':1,'missingAfter':1}
+print('PASS Tennis 10 physical recovery outcomes: comparable cohort, regressions and attempted overlap')
