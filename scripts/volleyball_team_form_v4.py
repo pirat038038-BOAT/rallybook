@@ -60,6 +60,51 @@ def team_form(conn, team_id, now, *, season_id=None, competition_id=None, oppone
             "season_id":sid,"competition_id":cid,"competition":name,"sets_for":f,"sets_against":b,"win":f>b}))
     rows.sort(key=lambda r:(r[0],r[1]),reverse=True)
     history=[r[2] for r in rows]
+    # A complete set sequence must come from one source and observation.
+    # Canonical set rows alone carry no historical observation timestamp.
+    from volleyball_archive_import_v3 import verified_sets
+    set_evidence={}
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='vb6_set_score_observations'").fetchone():
+        grouped={}
+        for mid,src,seen,no,hp,ap in conn.execute("""SELECT DISTINCT o.match_id,o.source_id,o.observed_at,o.set_no,o.home_points,o.away_points
+            FROM vb6_set_score_observations o JOIN vb2_sources s ON s.id=o.source_id
+            JOIN vb2_source_records b ON b.source_id=o.source_id AND b.entity_type='match' AND b.canonical_id=o.match_id
+            JOIN vb2_binding_reviews r USING(source_id,entity_type,external_id)
+            JOIN vb2_matches m ON m.id=o.match_id
+            WHERE (m.home_id=? OR m.away_id=?) AND s.import_permission IN ('owned','licensed','open_license')
+            AND trim(s.permission_note)<>''""",(team_id,team_id)):
+            try:t=_stamp(seen)
+            except (TypeError,ValueError,AttributeError,OverflowError):continue
+            if t<clock:grouped.setdefault((mid,src,t),[]).append((no,hp,ap))
+        by_match={r["match_id"]:r for r in history}
+        for (mid,src,t),seq in grouped.items():
+            r=by_match.get(mid)
+            if r is None or t<_stamp(r["start_utc"]):continue
+            seq.sort()
+            if [v[0] for v in seq]!=list(range(1,len(seq)+1)):continue
+            home=r["venue_side"]=="home"
+            hs,aws=(r["sets_for"],r["sets_against"]) if home else (r["sets_against"],r["sets_for"])
+            try:checked=verified_sets([[v[1] for v in seq],[v[2] for v in seq]],hs,aws,team[2])
+            except ValueError:continue
+            if checked:
+                oriented=tuple((no,hp,ap) if home else (no,ap,hp) for no,hp,ap in checked)
+                set_evidence.setdefault(mid,set()).add(oriented)
+    def set_summary(selected):
+        stats={str(n):{"played":0,"wins":0,"losses":0,"points_for":0,"points_against":0} for n in range(1,6 if team[2]=="indoor" else 4)}
+        known=0
+        for r in selected:
+            sequences=set_evidence.get(r["match_id"],set())
+            if len(sequences)!=1:continue
+            known+=1
+            for no,p,q in next(iter(sequences)):
+                d=stats[str(no)]
+                d["played"]+=1;d["wins"]+=int(p>q);d["losses"]+=int(p<q)
+                d["points_for"]+=p;d["points_against"]+=q
+        for d in stats.values():
+            d["win_rate_percent"]=round(100*d["wins"]/d["played"],2) if d["played"] else None
+            if not d["played"]:d["points_for"]=d["points_against"]=None
+        return {"verified_matches":known,"missing_or_conflicting_matches":len(selected)-known,
+                "coverage_percent":round(100*known/len(selected),2) if selected else None,"sets":stats}
     def advanced(selected):
         # Input is newest first. Streaks are within the observed sample,
         # not claims about intervening matches missing from the database.
@@ -99,7 +144,7 @@ def team_form(conn, team_id, now, *, season_id=None, competition_id=None, oppone
             "average_sets_for":round(sum(r["sets_for"] for r in selected)/played,2) if played else None,
             "average_sets_against":round(sum(r["sets_against"] for r in selected)/played,2) if played else None,
             "form":["W" if r["win"] else "L" for r in selected[:25]],
-            **advanced(selected),"full_window":played==n,"match_ids":[r["match_id"] for r in selected]}
+            **advanced(selected),"set_analysis":set_summary(selected),"full_window":played==n,"match_ids":[r["match_id"] for r in selected]}
     groups={"overall":history,"home":[r for r in history if r["venue_side"]=="home"],
             "away":[r for r in history if r["venue_side"]=="away"]}
     return {"version":"6.8","team_id":team_id,"team":team[0],"as_of":clock.isoformat(),
