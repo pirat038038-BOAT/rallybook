@@ -323,6 +323,15 @@ try:
  guarded_run([sys.executable,'scripts/refresh-extra-sports.py'],cwd=ROOT,check=True,timeout=125)
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Optional extra daily sports failed safely:',type(e).__name__,flush=True)
+try:
+ guarded_run([sys.executable,'scripts/tennis-auto-column-target.py'],cwd=ROOT,check=True,timeout=150)
+except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
+ print('Final tennis 90% coverage audit unavailable:',type(e).__name__,flush=True)
+ stale=ROOT/'dist/daily/auto-column-coverage.json'
+ if stale.exists():
+  try:
+   data=json.loads(stale.read_text());data['auditState']='retained_after_failed_attempt';stale.write_text(json.dumps(data,ensure_ascii=False))
+  except (OSError,ValueError,TypeError):pass
 sports_summary=verify_sports_today()
 # Refresh the status data without inventing a source refresh for unchanged sports.
 p=ROOT/'dist/daily/index.json';index=json.loads(p.read_text());report=json.loads((p.parent/'reconciliation-report.json').read_text())
