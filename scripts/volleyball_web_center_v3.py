@@ -17,6 +17,7 @@ from volleyball_quality_v2 import quality_report
 from volleyball_player_statistics_v2 import player_statistics
 from volleyball_player_directory_v6 import profile_observations, roster_at
 from volleyball_player_stats_v6 import player_form
+from volleyball_team_stats_v6 import comparison as team_stats_comparison
 
 TABS={"teams":"ทีม","people":"นักกีฬา / บุคลากร","competitions":"ลีก",
       "seasons":"ฤดูกาล","matches":"การแข่งขัน","transfers":"การย้ายทีม",
@@ -231,6 +232,24 @@ def detail(conn,p):
         data=match_detail(conn,ident)
         if data is None:return None
         body=cards({k:v for k,v in data.items() if k!="sets"})+section("คะแนนรายเซต",table(data["sets"]))
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='vb6_team_stats'").fetchone():
+            sources=conn.execute("""SELECT DISTINCT t.source_id,s.name FROM vb6_team_stats t JOIN vb2_sources s ON s.id=t.source_id
+                WHERE t.match_id=? AND s.import_permission IN ('owned','licensed','open_license') AND trim(s.permission_note)<>'' ORDER BY s.name""",(ident,)).fetchall()
+            if sources:
+                sid=integer(p,"stats_source",sources[0][0])
+                if sid not in {v[0] for v in sources}:raise ValueError("Unknown team stats source")
+                no=integer(p,"set_no",0)
+                stats=team_stats_comparison(conn,ident,sid,datetime.now(timezone.utc).isoformat(),set_no=no)
+                periods=[r[0] for r in conn.execute("SELECT DISTINCT set_no FROM vb6_team_stats WHERE match_id=? AND source_id=? ORDER BY set_no",(ident,sid))]
+                form='<form action="/detail"><input type="hidden" name="kind" value="match"><input type="hidden" name="id" value="'+e(ident)+'"><label>Source<select name="stats_source">'
+                form+=''.join('<option value="'+e(v)+'"'+(' selected' if v==sid else '')+'>'+e(name)+'</option>' for v,name in sources)
+                form+='</select></label><label>Period<select name="set_no">'
+                form+=''.join('<option value="'+e(n)+'"'+(' selected' if n==no else '')+'>'+('Full match' if n==0 else 'Set '+str(n))+'</option>' for n in sorted(set(periods+[0,no])))
+                form+='</select></label><button>Filter</button></form>'
+                names=dict(conn.execute("SELECT id,name FROM vb2_teams WHERE id IN (?,?)",(stats["team_a_id"],stats["team_b_id"])))
+                body+=section("Team Stats",form+cards({"Team A":names.get(stats["team_a_id"]),"Team B":names.get(stats["team_b_id"]),"Paired metrics":str(stats["paired_metrics"])+"/"+str(stats["metric_count"])})+table(stats["rows"])+"<p>"+e(stats["note"])+"</p>")
+            else:
+                body+=section("Team Stats","<p>ยังไม่มีข้อมูลที่ผ่านการตรวจสอบ</p>")
         total=0
     else:raise ValueError("Unknown detail")
     return page_html(kind,body+pagination("/detail",p,page,total,50))
