@@ -156,6 +156,30 @@ def check_player_projection():
     print('PASS player stats, source-reported starters, shooting validation and retained extension')
 
 
+
+def check_match_events():
+    parse=MODULE['EVENTS']['parse_events']
+    box={'basis':'exact_final_espn_boxscore','teamIds':['4','7'],'score':[4,2]}
+    def play(pid,period,score,tid=None):
+        p={'id':str(pid),'period':{'number':period},'clock':{'displayValue':'1:00'},
+           'homeScore':score[0],'awayScore':score[1],'type':{'text':'Play'},
+           'text':'Source event','scoringPlay':tid is not None}
+        if tid is not None:p.update(team={'id':tid},scoreValue=2)
+        return p
+    plays=[play(1,1,[2,0],'4'),play(2,2,[2,2],'7'),play(3,3,[4,2],'4'),play(4,4,[4,2])]
+    assert len(parse({'plays':plays},box,FEED)['events'])==4
+    assert parse({'plays':plays[:-1]},box,FEED) is None
+    bad=deepcopy(plays);bad[1]['id']='1'
+    assert parse({'plays':bad},box,FEED) is None
+    bad=deepcopy(plays);bad[1]['team']['id']='4'
+    assert parse({'plays':bad},box,FEED) is None
+    bad=deepcopy(plays);bad[1]['clock']['displayValue']='13:00'
+    assert parse({'plays':bad},box,FEED) is None
+    halves=[play(1,1,[2,0],'4'),play(2,2,[2,2],'7'),play(3,3,[4,2],'4')]
+    assert parse({'plays':halves},box,'basketball/mens-college-basketball')['regulationPeriods']==2
+    assert parse({'plays':halves},box,FEED) is None
+    print('PASS match event identity, clock, scoring, final reconciliation and period format')
+
 def check_published_assets():
     folder = ROOT / 'dist' / 'sports-detail' / 'basketball' / 'boxscores'
     files = sorted(folder.glob('*.json.gz'))
@@ -176,4 +200,5 @@ if __name__ == '__main__':
     check_collection()
     print('PASS: dry-run, exact orientation and season, conflicts, duplicate prevention, rate-limit stop and retained readback')
     check_player_projection()
+    check_match_events()
     check_published_assets()
