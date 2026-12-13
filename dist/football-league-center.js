@@ -298,7 +298,44 @@ function historyView(rows,filters={},now=Date.now()){
  return {valid:true,rows:selected,seasons,providers};
 }
 
-const api={leagueRows,form,formComparison,boundMetadata,final,standingRows,seasonTables,h2hModel,venueFor,playerArchive,playerSummary,matchDetail,coverageReport,coverageTotals,resolveLeagueId,reviewedScopes,fixtureDates,fixtureWindow,historicalIndex,historicalSeason,historyView};
+
+// Player field availability uses observed lineup records as its denominator, not an assumed squad size.
+function playerFieldCoverage(players){
+ const rs=players.flatMap(p=>p.rows),n=rs.length;
+ const fields=['played',...PLAYER_FIELDS];
+ return {players:players.length,listed:n,fields:Object.fromEntries(fields.map(k=>{
+ const known=rs.filter(r=>k==='played'?typeof r.stats?.played==='boolean':Number.isSafeInteger(r.stats?.[k])&&r.stats[k]>=0).length;
+ return [k,{known,missing:n-known,pct:n?100*known/n:null}];
+ }))};
+}
+function playerRecoveryReview(history,master,now=Date.now(),limit=20){
+ if(!Number.isInteger(limit)||limit<1||limit>50)throw Error('limit must be 1..50');
+ const index=historicalIndex(history,master),cutoff=day(now),leagues=[],jobs=[];
+ for(const l of master.filter(x=>x.priority==='A')){
+ const rows=(index.byLeague.get(l.id)||[]).filter(r=>final(r)&&Date.parse(r.start)<now&&r.date<cutoff);
+ const players=playerArchive(rows,cutoff),cov=playerFieldCoverage(players);
+ const byMatch=new Map();
+ for(const p of players)for(const r of p.rows){if(!byMatch.has(r.id))byMatch.set(r.id,[]);byMatch.get(r.id).push(r)}
+ let eligible=0,missing=0,unbound=0;
+ for(const r of rows){
+ const season=historicalSeason(r),m=boundMetadata(r);
+ if(!season){unbound++;continue}
+ eligible++;
+ const observed=byMatch.get(r.id)||[];
+ const both=m&&m.teamIds.every((id,i)=>observed.some(x=>x.teamKey===(i?r.bKey:r.aKey)));
+ const gaps=observed.reduce((sum,p)=>sum+['played',...PLAYER_FIELDS].filter(k=>k==='played'?typeof p.stats.played!=='boolean':!Number.isSafeInteger(p.stats[k])||p.stats[k]<0).length,0);
+ if(!both||gaps){missing++;jobs.push({leagueId:l.id,gender:l.gender,matchId:r.id,season,feed:season.split('|')[1],date:r.date,start:r.start,teamIds:[String(r.aId),String(r.bId)],score:r.score.map(Number),listed:observed.length,missingFields:gaps,missingTeamLineup:!both,providerRequestAuthorized:false,canonicalWriteAllowed:false})}
+ }
+ leagues.push({id:l.id,gender:l.gender,completed:rows.length,eligible,unbound,missing,...cov});
+ }
+ const sorted=jobs.sort((a,b)=>Number(b.missingTeamLineup)-Number(a.missingTeamLineup)||b.missingFields-a.missingFields||Date.parse(b.start)-Date.parse(a.start)||a.matchId.localeCompare(b.matchId));
+ // Give both genders a review lane when possible.
+ const men=sorted.filter(j=>j.gender==='Men'),women=sorted.filter(j=>j.gender==='Women'),other=sorted.filter(j=>!['Men','Women'].includes(j.gender)),queue=[];
+ while(queue.length<limit&&(men.length||women.length||other.length)){for(const xs of [men,women,other])if(xs.length&&queue.length<limit)queue.push(xs.shift())}
+ return {checkedAt:new Date(now).toISOString(),cutoff,leagues,totalCandidates:jobs.length,queue,networkRequests:0,canonicalWrites:0};
+}
+
+const api={leagueRows,form,formComparison,boundMetadata,final,standingRows,seasonTables,h2hModel,venueFor,playerArchive,playerSummary,matchDetail,coverageReport,coverageTotals,resolveLeagueId,reviewedScopes,fixtureDates,fixtureWindow,historicalIndex,historicalSeason,historyView,playerFieldCoverage,playerRecoveryReview};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(typeof document==='undefined')return;
 const $=id=>document.getElementById(id),get=p=>window.RallybookHubCore.get(p);
@@ -380,6 +417,7 @@ function render(){
  const team=$('team').value,cutoff=$('form-cutoff').value;
  const catalog=playerArchive(rows,cutoff).map(p=>({...p,rows:p.rows.filter(r=>!team||r.teamKey===team)})).filter(p=>p.rows.length);
  if(!catalog.length){out.textContent='ไม่พบรายชื่อผู้เล่นที่ผูกกับแมตช์และฤดูกาลได้';return}
+ const cov=playerFieldCoverage(catalog),covHtml=table(['Player Field','มีข้อมูล / พบชื่อ','Coverage %'],Object.entries(cov.fields).map(([k,m])=>[k,m.known+' / '+cov.listed,m.pct===null?null:m.pct.toFixed(2)]));
  out.innerHTML='<p>ผู้เล่นที่พบในคลัง '+catalog.length+' คน · เฉพาะลีกและทีมที่เลือก · ก่อน '+esc(cutoff)+'</p><div class="controls"><label>Player A <select id="pc-a"></select></label><label>Player B <select id="pc-b"></select></label><label>ฤดูกาล <select id="pc-season"></select></label></div><div id="pc-result"></div>';
  const a=$('pc-a'),b=$('pc-b'),season=$('pc-season');const options=catalog.map(p=>({id:p.id,name:p.name+' · '+p.id}));opts(a,options,'เลือก Player A');opts(b,options,'เลือก Player B');opts(season,unique(catalog.flatMap(p=>p.rows.map(r=>r.season))).reverse(),'ทุกฤดูกาล');
  const draw=()=>{
@@ -395,7 +433,7 @@ function render(){
  hist.push('<h3>'+esc(p.name)+' · ประวัติที่พบ '+rs.length+' นัด</h3>'+table(['วันที่','Season','ทีม','คู่แข่ง','ตำแหน่ง','สถานะรายชื่อ','ลงเล่นยืนยัน',...PLAYER_FIELDS],rs.slice(0,Number($('window').value)).map(r=>[r.date,r.season,r.team,r.opponent,r.position,r.role==='bench'?'สำรองในรายชื่อ':r.role,typeof r.stats.played==='boolean'?(r.stats.played?'ใช่':'ไม่ใช่'):null,...PLAYER_FIELDS.map(k=>r.stats[k]??null)])));
  }
  const heads=['ผู้เล่น','ช่วง','พบชื่อ','ตัวจริง','สำรองในรายชื่อ','ไม่ระบุ','ลงเล่นยืนยัน','นาที','ประตู','แอสซิสต์','YC','RC'];
- target.innerHTML='<p class="muted">วงเล็บคือจำนวนนัดที่มีค่าจริง · ไม่อนุมานการลงเล่นจากรายชื่อสำรอง · ยอดในคลังไม่ใช่ยอดเต็มฤดูกาล</p><h3>Player Form / Comparison</h3>'+table(heads,summary)+'<h3>Season Statistics</h3>'+table(heads,seasons)+hist.join('');
+ target.innerHTML='<h3>Player Field Coverage — ขอบเขตทีมที่เลือก</h3>'+covHtml+'<p class="muted">ตัวหารคือรายการชื่อผู้เล่นที่ยืนยันได้ ไม่ใช่ผู้เล่นทั้งหมดของลีก</p><p class="muted">วงเล็บคือจำนวนนัดที่มีค่าจริง · ไม่อนุมานการลงเล่นจากรายชื่อสำรอง · ยอดในคลังไม่ใช่ยอดเต็มฤดูกาล</p><h3>Player Form / Comparison</h3>'+table(heads,summary)+'<h3>Season Statistics</h3>'+table(heads,seasons)+hist.join('');
  };
  a.onchange=b.onchange=season.onchange=draw;a.selectedIndex=1;draw();
  }
