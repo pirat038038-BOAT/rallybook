@@ -1,0 +1,28 @@
+const assert=require('node:assert/strict');
+const {historicalIndex,historicalSeason,historyView}=require('../dist/football-league-center.js');
+const {competitions}=require('../dist/football-league-master.json');
+const key='ESPN|soccer/eng.1|2026',now=Date.parse('2026-12-13T00:00:00Z');
+function row(i){const date='2026-11-'+String(i).padStart(2,'0');return {id:'espn-football-'+i,provider:'ESPN',country:'England',competition:'English Premier League',gender:'men',date,start:date+'T12:00:00Z',status:'completed',score:[1,0],winner:1,aId:'1',bId:'2',aKey:'ESPN|1',bKey:'ESPN|2',tableKeys:[key],sourceContexts:[{provider:'ESPN',feed:'soccer/eng.1',seasonYear:2026,teamIds:['1','2'],tableKey:key}]}}
+const a=row(1),b=row(2),c={...row(3),sourceContexts:[]};
+const index=historicalIndex([a,b,c],competitions);
+assert.equal(index.byLeague.get('FB0001').length,3);
+assert.equal(index.diagnostics.accepted,3);
+assert.equal(historicalSeason(a),key);
+assert.equal(historicalSeason(c),null);
+assert.equal(historicalSeason({...a,tableKeys:['ESPN|soccer/eng.w.1|2026']}),null);
+assert.equal(historicalSeason({...a,sourceContexts:[{...a.sourceContexts[0],teamIds:['2','1']}]}),null);
+assert.equal(historyView([a,b,c],{season:key},now).rows.length,2);
+assert.equal(historyView([a,b,c],{season:'unknown'},now).rows.length,1);
+assert.equal(historyView([a,b,c],{from:'2026-11-02',to:'2026-11-03'},now).rows.length,2);
+assert.equal(historyView([a,b,c],{team:'ESPN|3'},now).rows.length,0);
+assert.equal(historyView([a,b,c],{provider:'AiScore'},now).rows.length,0);
+assert.equal(historyView([a,b,c],{from:'2026-02-30'},now).valid,false);
+assert.equal(historyView([a,b,c],{from:'2026-12-02',to:'2026-12-01'},now).valid,false);
+assert.equal(historyView([a,b,c],{},now).rows[0].row.id,c.id);
+const x=historicalIndex([a,a,b,{...c,competition:'Unmapped'},null],competitions);
+assert.deepEqual(x.diagnostics,{raw:5,accepted:1,invalid:1,ambiguousFixture:2,unmapped:1});
+assert.equal(historicalIndex([a,{...a,id:'alternative'}],competitions).diagnostics.ambiguousFixture,2);
+assert.equal(historicalIndex([a,{...b,aliasIds:[a.id]}],competitions).diagnostics.ambiguousFixture,2);
+assert.equal(historyView([a,{...b,status:'scheduled'}],{},now).rows.length,1);
+assert.equal(historyView([a,b],{},Date.parse('2026-11-02T00:00:00Z')).rows.length,1);
+console.log('Historical archive index and filters passed');
