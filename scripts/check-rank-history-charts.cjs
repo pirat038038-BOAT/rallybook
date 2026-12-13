@@ -56,3 +56,18 @@ assert.equal(exportSheets[1].rows[1][8],80);assert.equal(exportSheets[1].rows[2]
 const exportCSV=R.rankCSV(exportSheets[0]);assert(exportCSV.startsWith('\uFEFF'));assert(exportCSV.includes('"-2"'));assert(exportCSV.includes('"\'=unsafe"'));
 assert.equal(R.rankExportSheets(exportPlayers.slice(0,1),[comboRow.slice(-3)],{period:'month'})[0].rows.length,4);
 console.log('PASS: ranking export scope, summary/detail reconciliation, numeric deltas, missing values and safe UTF-8 CSV');
+
+const imageSvg=R.rankImageSVG({name:'A & B'},comboRow,true,{kind:'doubles',period:'week'});
+assert(imageSvg.startsWith('<svg xmlns="http://www.w3.org/2000/svg"'));
+assert(imageSvg.includes('A &amp; B')&&imageSvg.includes('คู่รายบุคคล')&&imageSvg.includes('รายสัปดาห์'));
+assert(imageSvg.includes('fill="#ffffff"')&&imageSvg.includes('อันดับจริง'));
+assert.equal((imageSvg.match(/data-rh-bar="/g)||[]).length,3);
+assert.equal((imageSvg.match(/data-rh-rank-label="/g)||[]).length,6);
+assert.equal((R.rankImageSVG({name:'A'},comboRow,false).match(/data-rh-rank-label="/g)||[]).length,0);
+assert.throws(()=>R.rankImageSVG({name:'A'},[make(null,0)]));
+assert.equal((R.combinedHtml([{name:'A'}],[comboRow]).match(/data-rh-image=/g)||[]).length,2);
+assert.equal((R.combinedHtml([{name:'A'}],[[make(null,0)]]).match(/data-rh-image=/g)||[]).length,0);
+const pngSmall=R.rankImageSize(984,466);assert.equal(pngSmall.width,1968);assert.equal(pngSmall.height,932);
+const pngLarge=R.rankImageSize(5500,466);assert(pngLarge.width<=8192&&pngLarge.width*pngLarge.height<=16000000);
+assert.throws(()=>R.rankImageSize(0,466));
+console.log('PASS: standalone SVG, full chart scope, indicator visibility, per-player export controls and bounded PNG dimensions');
