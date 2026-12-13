@@ -9,6 +9,7 @@ on:
       - 'dist/players.html'
       - 'scripts/*career-high.py'
       - 'scripts/test-tennis-ranking-exceptions.cjs'
+      - 'scripts/check-tennis10-retained-archive.cjs'
       - '.github/workflows/tennis10-ranking-regression.yml'
   push:
     branches: [tennis10-ranking-exception-hardening, tennis10-main-integration-v11]
@@ -28,6 +29,8 @@ jobs:
       - run: node --check dist/ranking-analytics.js
       - run: node --check dist/players-directory.js
       - run: node scripts/test-tennis-ranking-exceptions.cjs
+      - name: Audit actual retained ranking archive (read-only)
+        run: node scripts/check-tennis10-retained-archive.cjs
   profile:
     runs-on: ubuntu-latest
     timeout-minutes: 15
