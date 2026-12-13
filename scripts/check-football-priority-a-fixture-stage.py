@@ -19,6 +19,11 @@ class Check(unittest.TestCase):
     def test_plan(self):
         self.assertEqual(len(M['plan']([LEAGUE],NOW.date(),14,2,0)),2)
         self.assertEqual(M['plan']([LEAGUE],NOW.date(),14,2,0)[1]['providerDate'],'2026-01-02')
+    def test_extended_plan(self):
+        self.assertEqual(M['plan']([LEAGUE],NOW.date(),30,2,29)[0]['providerDate'],'2026-01-30')
+    def test_unrelated_date(self):
+        d=doc();d['events'][0]['date']='2026-01-09T20:30:00Z'
+        self.assertFalse(M['parse'](d,JOB,LEAGUE,NOW)['rows'])
     def test_fixture(self):
         row=M['parse'](doc(),JOB,LEAGUE,NOW)['rows'][0]
         self.assertEqual((row['aId'],row['bId'],row['date'],row['time']),('1','2','2026-01-02','03:30'))
