@@ -76,6 +76,7 @@ function teamDirectory(rows){
 }
 const api={leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation};
 if(typeof window!=='undefined')window.RallybookBasketballCenter=api;
+if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(typeof document==='undefined')return;
 const $=id=>document.getElementById(id),get=p=>window.RallybookHubCore.get(p);
 let leagues=[],selected=null,index=null,rows=[],epoch=0,view='league',page=0,failed=0,loaded=0,scopeDates=[];
