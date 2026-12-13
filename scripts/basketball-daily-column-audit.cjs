@@ -50,7 +50,7 @@ function qualityTargets(columns){
   return {group,targetPct,status,fields,additionalCellsToTarget:applicable.length?applicable.reduce((n,f)=>n+f.additionalCellsToTarget,0):null};
  });
 }
-function audit(board,day,now=Date.now(),formDoc=null,formStatus=null){
+function audit(board,day,now=Date.now(),formDoc=null,formStatus=null,includeCells=false){
  if(!validDate(day)||!Number.isFinite(now)||!board||board.sport!=='basketball'||board.date!==day||!Array.isArray(board.matches))throw Error('invalid board scope');
  const validForms=formDoc&&typeof formDoc==='object'&&!Array.isArray(formDoc)&&formDoc.matches&&typeof formDoc.matches==='object'&&!Array.isArray(formDoc.matches)&&(!Object.hasOwn(formDoc,'sport')||formDoc.sport==='basketball')&&(!Object.hasOwn(formDoc,'date')||formDoc.date===day);
  const sidecarStatus=formStatus||(validForms?'observed':formDoc?'invalid':'missing');
@@ -160,9 +160,9 @@ function audit(board,day,now=Date.now(),formDoc=null,formStatus=null){
   fieldRecoveryPriorities:fieldRecoveryPriorities(quality),
   belowTargetGroups:quality.filter(g=>g.status==='below_target').map(g=>g.group),
   unmeasuredGroups:quality.filter(g=>g.status==='not_measured').map(g=>g.group)};
- return {status:'observed_board',date:day,checkedAt:new Date(now).toISOString(),boardAttemptedAt:Number.isFinite(at)&&at<=now?new Date(at).toISOString():null,rows:seen.size,formSidecar:sidecarStatus,boundForms,columns,columnSummary,qualitySummary,providers:groups,statusGroups,leagueGaps,leagueQualityPriorities,scope:'stored_canonical_board_with_exact_bound_form_excludes_browser_overlays',worldwideCoveragePct:null,requestsAttempted:0};
+ return {...(includeCells?{fixtureCells:canonical.map(r=>({id:r.id,provider:r.provider??null,aId:r.aId??null,bId:r.bId??null,start:r.start??null,competition:r.competition??null,country:r.country??null,gender:r.gender??null,discipline:r.discipline??null,conflicted:!!r.sourceConflicts,fields:cols([r]).map(({name,eligible,available})=>({name,eligible,available}))}))}:{}),status:'observed_board',date:day,checkedAt:new Date(now).toISOString(),boardAttemptedAt:Number.isFinite(at)&&at<=now?new Date(at).toISOString():null,rows:seen.size,formSidecar:sidecarStatus,boundForms,columns,columnSummary,qualitySummary,providers:groups,statusGroups,leagueGaps,leagueQualityPriorities,scope:'stored_canonical_board_with_exact_bound_form_excludes_browser_overlays',worldwideCoveragePct:null,requestsAttempted:0};
 }
-function read(day,now=Date.now(),root=ROOT){
+function read(day,now=Date.now(),root=ROOT,includeCells=false){
  if(!validDate(day))throw Error('invalid date');
  const load=p=>JSON.parse(zlib.gunzipSync(fs.readFileSync(p),{maxOutputLength:32000000}));
  const board=load(path.join(root,'dist/sports-daily/basketball',day+'.json.gz'));
@@ -171,7 +171,7 @@ function read(day,now=Date.now(),root=ROOT){
  // A broken optional form sidecar must not hide all canonical columns.
  // Count its unbound rank/form cells conservatively under the existing rules.
  try{form=load(formPath);if(!form)status='invalid';}catch(e){status=e.code==='ENOENT'?'missing':'unreadable';}
- return audit(board,day,now,form,status);
+ return audit(board,day,now,form,status,includeCells);
 }
 function compareDays(previous,current){
  // Compare adjacent calendar dates only, using each date's own eligible cells.
