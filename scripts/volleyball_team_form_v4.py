@@ -4,8 +4,10 @@ from volleyball_source_integration_v2 import _stamp, _id
 
 WINDOWS=(5,10,15,20,25)
 
-def team_form(conn, team_id, now, *, season_id=None, competition_id=None, opponent_id=None, require_observation=False):
+def team_form(conn, team_id, now, *, season_id=None, competition_id=None, opponent_id=None, require_observation=False, history_side="overall", history_page=1, history_page_size=25):
     _id(team_id)
+    if history_side not in ("overall","home","away") or type(history_page) is not int or history_page<1 or type(history_page_size) is not int or not 1<=history_page_size<=200:
+        raise ValueError("Invalid history pagination")
     clock=_stamp(now)
     team=conn.execute("SELECT name,gender,discipline FROM vb2_teams WHERE id=?",(team_id,)).fetchone()
     if team is None:return None
@@ -147,9 +149,16 @@ def team_form(conn, team_id, now, *, season_id=None, competition_id=None, oppone
             **advanced(selected),"set_analysis":set_summary(selected),"full_window":played==n,"match_ids":[r["match_id"] for r in selected]}
     groups={"overall":history,"home":[r for r in history if r["venue_side"]=="home"],
             "away":[r for r in history if r["venue_side"]=="away"]}
-    return {"version":"6.8","team_id":team_id,"team":team[0],"as_of":clock.isoformat(),
+    scoped=groups[history_side]
+    offset=(history_page-1)*history_page_size
+    detail=[]
+    for r in scoped[offset:offset+history_page_size]:
+        sequences=set_evidence.get(r["match_id"],set())
+        seq=next(iter(sequences)) if len(sequences)==1 else None
+        detail.append({**r,"set_scores":[{"set_no":n,"points_for":p,"points_against":q} for n,p,q in seq] if seq is not None else None})
+    return {"version":"6.9","team_id":team_id,"team":team[0],"as_of":clock.isoformat(),
         "season_id":season_id,"competition_id":competition_id,"opponent_id":opponent_id,
         "excluded_completed":excluded,"eligible_matches":len(history),
         "missing_result_evidence":missing_evidence,"require_observation":require_observation,
         "windows":{k:{**{str(n):summarize(v,n) for n in WINDOWS},"all":summarize(v,len(v))} for k,v in groups.items()},
-        "recent_history":history[:25],"note":"Stored canonical results only; venue side is nominal home/away, not verified physical venue. No individual player inference."}
+        "recent_history":history[:25],"history":{"side":history_side,"page":history_page,"page_size":history_page_size,"total":len(scoped),"rows":detail},"note":"Stored canonical results only; venue side is nominal home/away, not verified physical venue. No individual player inference."}
