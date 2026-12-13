@@ -1468,6 +1468,22 @@ def ranking_exception_priority(folder,candidates,gaps,today):
             item['dropout']|=dropout;item['types'].append(key)
     return result
 
+def ranking_exception_physical_outcome(exceptions,before,after,attempted):
+    """Count newly available fields in the same cohort; not proof of source attribution."""
+    cohort=set(exceptions)&set(before)&set(after)
+    attempted=set(attempted)
+    fields={}
+    for key in ('heightCm','weightKg'):
+        missing={u for u in cohort if key in before[u]}
+        recovered={u for u in missing if key not in after[u]}
+        regressed={u for u in cohort if key not in before[u] and key in after[u]}
+        fields[key]={'missingBefore':len(missing),'recovered':len(recovered),
+                     'recoveredAmongAttempted':len(recovered&attempted),'regressed':len(regressed),
+                     'missingAfter':sum(key in after[u] for u in cohort)}
+    return {'profilesCompared':len(cohort),'profilesExcluded':len(set(exceptions)-cohort),
+            'fields':fields,'scope':'same cohort before/after; attempted overlap does not establish source attribution'}
+
+
 def ranking_exception_job_priority(job,exceptions,gaps,attempts):
     """Use the existing exception slot for due profiles missing physical fields."""
     url=job[0]; missing=set(gaps.get(url,[])); physical={'heightCm','weightKg'}
@@ -1766,6 +1782,7 @@ def main():
     data['playerProfileCoverage']['competitionLevelAudit']=level_audit
     data['playerProfileCoverage']['checkedAt']=dt.datetime.now(dt.timezone.utc).isoformat()
     final_gaps=missing_profile_fields(candidates,supplements,identities,records,today,validated_supplements=True)
+    data['profileRecoveryQueue']['rankingExceptionPriority']['physicalOutcome']=ranking_exception_physical_outcome(ranking_exceptions,gaps,final_gaps,attempted_urls)
     delta=profile_gap_changes(gaps,final_gaps)
     delta.update(checkedAt=data['playerProfileCoverage']['checkedAt'],sourcePaused=paused,rankLookupSuccesses=success,rankLookupFailures=failures)
     data['profileRefreshAudit']=delta
