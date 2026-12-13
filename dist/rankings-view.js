@@ -18,12 +18,14 @@ async function load(get,params){const [manifest,bios]=await Promise.all([get('ra
   for(const set of sets){
    const pending=new Map(entrants.filter(p=>p.tour===set.key.split('-')[0]).map(p=>[p.url,p]));
    const older=Object.keys(set.m.publications).filter(d=>d<set.previousDate).sort().reverse();
+   if((set.m.expected||[]).some(d=>d<set.previousDate&&!set.m.publications[d]))for(const p of pending.values())p.entryHistoryIncomplete=true;
    for(const d of older){
     if(!pending.size)break;
     let pub;try{pub=await getPub(set.m.publications[d])}catch{for(const p of pending.values())p.entryHistoryIncomplete=true;continue}
-    if(!pub||(pub.provider||'TennisExplorer')!==(set.current?.provider||'TennisExplorer'))continue;
+    if(!pub||!pub.players||(pub.provider||'TennisExplorer')!==(set.current?.provider||'TennisExplorer')){for(const p of pending.values())p.entryHistoryIncomplete=true;continue}
     for(const [url,p] of pending){const rank=pub.players?.[url]?.rank;if(Number.isInteger(rank)&&rank>0){p.entryStatus='returned';p.lastPriorRank=rank;p.lastPriorRankDate=d;pending.delete(url)}}
    }
+   for(const p of pending.values())if(p.entryHistoryIncomplete)p.entryStatus='history-incomplete';
   }
  }
  const dates=[...new Set(sets.map(s=>s.currentDate).filter(Boolean))],priorDates=[...new Set(sets.map(s=>s.previousDate).filter(Boolean))];return {manifest,type,period,params:{type,period,week,month},data:{players,rankingCoverage:sets.map(s=>({type:s.key,currentDate:s.currentDate,previousDate:s.previousDate,unrankedVerified:s.currentComplete,entriesVerified:s.currentComplete&&s.previousComplete&&s.comparable,dropoutsVerified:s.currentComplete&&s.previousComplete&&s.comparable})),rankDate:dates.join(' / ')||'ยังไม่ยืนยัน',previousDate:priorDates.join(' / '),source:sets[0].current?.source||sets[0].m.source,ranked:players.filter(p=>p.rank!=null).length,total:players.length,statsYear:String(manifest.year),notice:notices.join(' · '),periodLabel:period==='month'?'เดือน '+month:'สัปดาห์ '+week+' ถึง '+range.end,rankLabel:type.endsWith('singles')?'อันดับเดี่ยว':'อันดับคู่รายบุคคล',typeLabel:typeNames[type]}}}
