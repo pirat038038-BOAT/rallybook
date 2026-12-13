@@ -18,6 +18,7 @@ from volleyball_player_statistics_v2 import player_statistics
 from volleyball_player_directory_v6 import profile_observations, roster_at
 from volleyball_player_stats_v6 import player_form
 from volleyball_team_stats_v6 import comparison as team_stats_comparison
+from volleyball_lineups_v6 import lineups as match_lineups
 
 TABS={"teams":"ทีม","people":"นักกีฬา / บุคลากร","competitions":"ลีก",
       "seasons":"ฤดูกาล","matches":"การแข่งขัน","transfers":"การย้ายทีม",
@@ -250,6 +251,43 @@ def detail(conn,p):
                 body+=section("Team Stats",form+cards({"Team A":names.get(stats["team_a_id"]),"Team B":names.get(stats["team_b_id"]),"Paired metrics":str(stats["paired_metrics"])+"/"+str(stats["metric_count"])})+table(stats["rows"])+"<p>"+e(stats["note"])+"</p>")
             else:
                 body+=section("Team Stats","<p>ยังไม่มีข้อมูลที่ผ่านการตรวจสอบ</p>")
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='vb6_lineup_snapshots'").fetchone():
+            sources=conn.execute("""SELECT DISTINCT l.source_id,s.name FROM vb6_lineup_snapshots l JOIN vb2_sources s ON s.id=l.source_id
+                WHERE l.match_id=? AND s.import_permission IN ('owned','licensed','open_license') AND trim(s.permission_note)<>'' ORDER BY s.name""",(ident,)).fetchall()
+            if sources:
+                sid=integer(p,"lineup_source",sources[0][0])
+                if sid not in {v[0] for v in sources}:raise ValueError("Unknown lineup source")
+                no=integer(p,"lineup_set",1)
+                lineup=match_lineups(conn,ident,sid,datetime.now(timezone.utc).isoformat(),set_no=no)
+                form='<form action="/detail"><input type="hidden" name="kind" value="match"><input type="hidden" name="id" value="'+e(ident)+'"><label>Source<select name="lineup_source">'
+                form+=''.join('<option value="'+e(v)+'"'+(' selected' if v==sid else '')+'>'+e(name)+'</option>' for v,name in sources)
+                form+='</select></label><label>Set<select name="lineup_set">'
+                form+=''.join('<option value="'+str(n)+'"'+(' selected' if n==no else '')+'>Set '+str(n)+'</option>' for n in range(1,6))
+                form+='</select></label><button>Filter</button></form>'
+                names=dict(conn.execute("SELECT id,name FROM vb2_teams WHERE id IN (?,?)",tuple(t["team_id"] for t in lineup["teams"])))
+                content=form
+                for t in lineup["teams"]:
+                    content+='<h3>'+e(names.get(t["team_id"]))+'</h3>'
+                    if not t["snapshot"]:
+                        content+='<p>ยังไม่มีรายชื่อผู้เล่นที่ยืนยันแล้ว</p>'
+                        continue
+                    positions={r["rotation_position"]:r for r in t["players"] if r["role"]=="starter"}
+                    content+='<table><caption>Starting rotation — net above front row</caption><tbody>'
+                    for row in ((4,3,2),(5,6,1)):
+                        content+='<tr>'
+                        for n in row:
+                            r=positions.get(n)
+                            content+='<td><strong>'+str(n)+'</strong> '
+                            if r:
+                                content+='<a href="'+link("/detail",kind="player",id=r["person_id"])+'">'+e(r["name"])+'</a> · '+e(r["jersey"])
+                            else:content+='—'
+                            content+='</td>'
+                        content+='</tr>'
+                    content+='</tbody></table>'
+                    content+='<p>Players: '+ ' · '.join('<a href="'+link("/detail",kind="player",id=r["person_id"])+'">'+e(r["name"])+'</a>' for r in t["players"])+'</p>'
+                    content+=table(t["players"])+section("Reported substitutions",table(t["substitutions"]))
+                body+=section("Lineups & Rotation",content+"<p>"+e(lineup["note"])+"</p>")
+            else:body+=section("Lineups & Rotation","<p>ยังไม่มีข้อมูลที่ยืนยันแล้ว</p>")
         total=0
     else:raise ValueError("Unknown detail")
     return page_html(kind,body+pagination("/detail",p,page,total,50))
