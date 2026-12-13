@@ -183,3 +183,23 @@ assert.equal(evIndex.best,75);assert.equal(evIndex.expected,3);assert.equal(evIn
 assert.equal(indexedDoc.publications[0][0],'2026-02-23');
 assert.notEqual(R.rankArchiveIndex({...indexedDoc,publications:indexedDoc.publications.slice()}).publications,indexed.publications);
 console.log('PASS: V12 shared archive indexes, unsorted sources, unique expected dates, exact binary search boundaries, no archive mutation');
+
+const viewRow=Array.from({length:12},(_,i)=>make(100-i,i));
+const viewport=R.rankViewAction(12,{},'in');
+assert.equal(viewport.start,6);assert.equal(viewport.count,6);
+assert.equal(R.rankViewAction(12,viewport,'left').start,3);
+assert.equal(R.rankViewAction(12,viewport,'right').start,6);
+assert.equal(R.rankViewAction(12,viewport,'first').start,0);
+assert.equal(R.rankViewAction(12,viewport,'out').count,12);
+assert.equal(R.rankViewAction(12,viewport,'reset').start,0);
+assert.equal(R.rankViewAction(12,viewport,'reset').count,12);
+assert.equal(R.rankViewAction(2,{},'in').count,2);
+assert.equal(R.rankViewAction(0,{},'in').count,0);
+const zoomChart=R.combinedChart({name:'A'},viewRow,true,viewport);
+assert.equal((zoomChart.match(/data-rh-bar="/g)||[]).length,6);
+assert.equal((zoomChart.match(/data-rh-rank-label="/g)||[]).length,6);
+assert(zoomChart.includes('P6')&&!zoomChart.includes('>P5<')&&zoomChart.includes('11 / 11'));
+assert.equal((R.rankImageSVG({name:'A'},viewRow).match(/data-rh-rank-label="/g)||[]).length,12);
+assert.equal(R.rankExportSheets([{name:'A'}],[viewRow])[0].rows.length,13);
+assert(R.combinedHtml([{name:'A'}],[viewRow]).includes('data-rh-view-panel'));
+console.log('PASS: V13 viewport zoom, pan, boundaries, first visible delta preserved, full scope summary and exports');
