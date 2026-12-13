@@ -164,6 +164,11 @@ jobs:
             else
               echo "::warning::Tennis 11 gap report unavailable; retaining last validated report"
             fi
+            if timeout 30s python scripts/tennis11-career-high-history.py; then
+              git add dist/tennis11-career-high-history.json
+            else
+              echo "::warning::Tennis 11 coverage history unavailable; retaining previous snapshots"
+            fi
             git add dist/career-high.json
             if ! git diff --cached --quiet; then
               git commit -m "Refresh verified tennis career-high profiles"
