@@ -1,0 +1,50 @@
+'use strict';
+// Offline post-refresh reporting. Never writes canonical files or contacts providers.
+const fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib');
+const {coverageReport,coverageTotals}=require('../dist/football-league-center.js');
+function plan(report,limit=20){
+ if(!Number.isInteger(limit)||limit<1||limit>50)throw Error('limit must be 1..50');
+ const actions=[];
+ if(!report.historyAvailable)actions.push({priority:0,action:'reviewHistoryInput'});
+ if(!report.tablesAvailable)actions.push({priority:0,action:'reviewStandingsInput'});
+ for(const date of report.missingDates)actions.push({priority:1,action:'reviewDailyBoard',date});
+ for(const l of report.leagues){
+  if(l.history===0)actions.push({priority:2,action:'reviewLeagueMappingOrHistory',leagueId:l.id,gender:l.gender});
+  if(l.history>0&&l.standings===0)actions.push({priority:3,action:'reviewSeasonTableBinding',leagueId:l.id,gender:l.gender});
+  if(l.completed>0){
+   for(const [field,action] of [['fullLineups','reviewLineups'],['teamStats','reviewTeamStats'],['playerStats','reviewPlayerStatPresence']]){
+    if(l[field]===null)continue;
+    const shortfall=Math.max(0,Math.ceil(l.completed*.9)-l[field]);
+    if(shortfall)actions.push({priority:4,action,leagueId:l.id,gender:l.gender,shortfall,denominator:l.completed});
+   }
+  }
+ }
+ // Alternate men/women within priority bands so one large league group does not monopolize review.
+ const ordered=[];
+ for(const p of [...new Set(actions.map(a=>a.priority))].sort((a,b)=>a-b)){
+  const band=actions.filter(a=>a.priority===p).sort((a,b)=>(b.shortfall||0)-(a.shortfall||0)||String(a.date||a.leagueId||'').localeCompare(String(b.date||b.leagueId||''))||a.action.localeCompare(b.action));
+  const men=band.filter(a=>a.gender==='Men'),women=band.filter(a=>a.gender==='Women');
+  ordered.push(...band.filter(a=>!['Men','Women'].includes(a.gender)));
+  while(men.length||women.length){if(men.length)ordered.push(men.shift());if(women.length)ordered.push(women.shift())}
+ }
+ return {totalReviewActions:ordered.length,queue:ordered.slice(0,limit).map(a=>({...a,automaticWriteAllowed:false,providerRequestAuthorized:false}))};
+}
+function read(p){const b=fs.readFileSync(p);return JSON.parse((p.endsWith('.gz')?zlib.gunzipSync(b):b).toString('utf8'))}
+function load(p,key){try{const x=read(p);if(x.sport!=='football'||!Array.isArray(x[key]))return null;return x[key]}catch{return null}}
+function main(){
+ const args=process.argv.slice(2);
+ if(args.length>1)throw Error('Usage: node scripts/football-league-refresh-review.cjs [dist-directory]');
+ const root=args[0]||path.join(__dirname,'../dist'),now=Date.now();
+ const master=read(path.join(root,'football-league-master.json')).competitions;
+ if(!Array.isArray(master)||master.length!==557||new Set(master.map(l=>l.id)).size!==557||master.filter(l=>l.priority==='A').length!==300)throw Error('Invalid league master');
+ const h=load(path.join(root,'sports-detail/football/history.json.gz'),'matches'),t=load(path.join(root,'sports-detail/football/tables.json.gz'),'tables');
+ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date(now)),boards=[];
+ for(let i=0;i<14;i++){
+  const date=new Date(Date.parse(today+'T00:00:00Z')+i*86400000).toISOString().slice(0,10);
+  try{const b=read(path.join(root,'sports-daily/football',date+'.json.gz'));if(b.date===date&&b.sport==='football'&&Array.isArray(b.matches))boards.push(b)}catch{}
+ }
+ const r=coverageReport(master,h,t,boards,now);
+ const totals=coverageTotals(r.leagues);
+ console.log(JSON.stringify({...r,totals,...plan(r),state:!r.historyAvailable||!r.tablesAvailable||r.missingDates.length?'partialInputs':'inputsReadable',networkRequests:0,canonicalWrites:0,note:'Review only; 90% shortfalls refer to retained completed matches, not global completeness. No fixtures in a league may be legitimate.'},null,2));
+}
+module.exports={plan};if(require.main===module)main();
