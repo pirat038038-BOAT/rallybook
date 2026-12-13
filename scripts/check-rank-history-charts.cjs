@@ -71,3 +71,16 @@ const pngSmall=R.rankImageSize(984,466);assert.equal(pngSmall.width,1968);assert
 const pngLarge=R.rankImageSize(5500,466);assert(pngLarge.width<=8192&&pngLarge.width*pngLarge.height<=16000000);
 assert.throws(()=>R.rankImageSize(0,466));
 console.log('PASS: standalone SVG, full chart scope, indicator visibility, per-player export controls and bounded PNG dimensions');
+
+const crossDoc={today:'2026-01-20',calendarVerified:true,expected:['2025-12-22','2025-12-29','2026-01-05','2026-01-12','2026-01-19'],publications:['2025-12-22','2025-12-29','2026-01-05','2026-01-12','2026-01-19'].map(d=>[d,'https://example.test',true]),players:{'https://example.test/cross/':[[0,100],[1,95],[2,90],[3,85],[4,80]]}};
+const cross=R.multiYearSeries(crossDoc,'https://example.test/cross/','2025','2026','week');
+assert.equal(cross.filter(p=>p.start==='2025-12-29').length,1);
+assert.equal(cross.at(-1).end,'2026-01-20');assert.equal(cross.at(-1).value,80);
+assert.equal(new Set(cross.map(p=>p.start)).size,cross.length);
+assert.equal(R.annualRankRows(cross).length,2);
+assert.equal(R.annualRankRows(cross)[1].best,80);
+assert.equal(R.multiYearSeries(crossDoc,'https://example.test/cross/','2025','2026','month').length,13);
+assert.throws(()=>R.multiYearSeries(crossDoc,'https://example.test/cross/','2020','2026','week'));
+assert.equal(R.yearEndChoices('2022',['2026']).length,5);
+assert.equal(R.rankExportSheets([{name:'A'}],[cross],{year:'2025–2026',period:'week'}).length,3);
+console.log('PASS: multi-year calendar, boundary-week deduplication, actual publication cutoff, annual comparison and export');
