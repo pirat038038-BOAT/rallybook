@@ -110,6 +110,15 @@ def basketball_today_priority(docs,today):
         for key in keys:scores[key]+=gap
     return scores
 
+def basketball_forward_priority(docs,today):
+    """Keep a current-day priority lane while preparing tomorrow and day +2."""
+    scores=collections.Counter()
+    for offset,weight in ((0,3),(1,1),(2,1)):
+        date=today+dt.timedelta(days=offset)
+        for key,gap in basketball_today_priority(docs,date).items():
+            scores[key]+=weight*gap
+    return scores
+
 def ordered_jobs(jobs,scores,state,volleyball_today=None,basketball_today=None):
     # Half of each pair of jobs is oldest-attempt rotation, the other targets
     # missing displayed fields. Interleave sports so one large league cannot starve others.
