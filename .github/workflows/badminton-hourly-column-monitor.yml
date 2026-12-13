@@ -2,6 +2,12 @@ name: Badminton hourly column coverage 90
 on:
   schedule:
     - cron: '47 * * * *'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/badminton-hourly-column-monitor.yml'
+      - 'scripts/badminton-coverage-target-plan.py'
+      - 'scripts/badminton-daily-column-check.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,7 +24,7 @@ jobs:
         run: |
           python3 scripts/badminton-daily-column-check.py --self-test
           python3 scripts/badminton-coverage-target-plan.py --self-test
-      - name: Audit Bangkok today and yesterday without provider requests
+      - name: Audit Bangkok yesterday through two days ahead without provider requests
         run: |
           python3 - <<'PY'
           import datetime as dt, json, subprocess, os, pathlib, math
@@ -27,7 +33,8 @@ jobs:
           queue=[]
           failed=False
           lines=['## Badminton daily coverage target: 90% per eligible column']
-          for day in (today,today-dt.timedelta(days=1)):
+          for offset in (-1,0,1,2):
+              day=today+dt.timedelta(days=offset)
               proc=subprocess.run(['python3','scripts/badminton-daily-column-check.py','--date',day.isoformat()],capture_output=True,text=True)
               try:
                   report=json.loads(proc.stdout)
@@ -35,7 +42,8 @@ jobs:
                   report={'status':'audit_failed'}
               lines += ['', '### '+day.isoformat()]
               if proc.returncode or report.get('status')!='observed_board':
-                  failed=True
+                  if offset<=0:
+                      failed=True
                   lines += ['Stored snapshot unavailable; coverage unknown.']
                   out.append({'date':day.isoformat(),'status':'unavailable'})
                   continue
@@ -57,8 +65,8 @@ jobs:
                   for provider in plan['providers']:
                       for family,g in provider['taskGroups'].items():
                           if g['missingCells']:
-                              queue.append(dict(date=day.isoformat(),provider=provider['provider'],family=family,affectedRows=g['rowsAffected'],missingCells=g['missingCells'],additionalCellsTo90=g['additionalRequired'],mode='internal_ranking_review' if family=='ranking' else 'existing_collector_review'))
-              if gaps or not report['rows']:
+                              queue.append(dict(date=day.isoformat(),provider=provider['provider'],family=family,affectedRows=g['rowsAffected'],missingCells=g['missingCells'],additionalCellsTo90=g['additionalRequired'],mode='official_rank_gap_only_private_archive_not_measured' if family=='ranking' else 'existing_collector_review'))
+              if offset<=0 and (gaps or not report['rows']):
                   failed=True
               out.append({'date':day.isoformat(),'report':report,'belowTarget':gaps,'status':'empty_board' if not report['rows'] else 'below_target' if gaps else 'met'})
           queue.sort(key=lambda q:(-q['affectedRows'],-q['missingCells'],q['date'],q['provider'],q['family']))
