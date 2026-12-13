@@ -37,6 +37,50 @@ async function analyze(get,{type,week,limit=10,source=null,tour=null,onProgress=
  }
  return results;
 }
+
+// Scan only retained weekly publications, up to the selected week. Missing data
+// breaks transitions and streaks; positive-only feeds cannot establish absence.
+async function archiveProfiles(get,{type,week,players,onProgress=()=>{}}){
+ const m=await get('ranking-history.json'),keys=type==='mixed'?['men-doubles','women-doubles']:[type],result=new Map();
+ const weeks=m.weeks.filter(w=>!week||w<=week).sort();
+ for(const p of players)result.set(p.url,{firstRankDate:null,lastRankDate:null,lastRank:null,archiveBestRank:null,archiveBestDate:null,dropCount:0,returnCount:0,latestDropWeek:null,unrankedStreak:0,knownWeeks:0,missingWeeks:0,rankHistoryStatus:'unknown'});
+ let done=0;
+ for(const key of keys){
+  const info=m.types[key];if(!info)continue;
+  const group=players.filter(p=>p.tour===key.split('-')[0]),prev=new Map();
+  let cachedPath=null,cached=null,lastProvider=null;
+  for(const w of weeks){
+   const end=[shift(w,6),m.today].sort()[0],date=info.expected.filter(d=>d<=end).sort().at(-1),entry=info.publications[date];
+   let s=null;
+   if(entry&&!entry.positiveOnly&&(date>=w||info.calendarVerified)){
+    if(cachedPath!==entry.path){cachedPath=entry.path;cached=await Promise.resolve().then(()=>get(entry.path)).catch(()=>null)}
+    const v=cached;if(v?.complete===true&&!v.positiveOnly&&v.date===date&&v.players&&typeof v.players==='object'&&!Array.isArray(v.players)&&(!Number.isInteger(entry.count)||Object.keys(v.players).length===entry.count))s=v;
+   }
+   const provider=s?(s.provider||entry.provider||'TennisExplorer'):null;
+   for(const p of group){
+    const t=result.get(p.url);
+    if(!s){t.missingWeeks++;t.unrankedStreak=0;prev.delete(p.url);continue}
+    t.knownWeeks++;const r=s.players[p.url],has=ranked(r),before=prev.get(p.url),comparable=before!==undefined&&provider===lastProvider;
+    if(comparable&&before&&!has){t.dropCount++;t.latestDropWeek=w}
+    if(comparable&&!before&&has&&t.firstRankDate)t.returnCount++;
+    if(has){t.firstRankDate??=date;t.lastRankDate=date;t.lastRank=r.rank;if(t.archiveBestRank==null||r.rank<t.archiveBestRank){t.archiveBestRank=r.rank;t.archiveBestDate=date}t.unrankedStreak=0}
+    else t.unrankedStreak=comparable&&!before?t.unrankedStreak+1:1;
+    prev.set(p.url,has);
+   }
+   lastProvider=provider;onProgress(++done,weeks.length*keys.length);
+  }
+  for(const p of group){const t=result.get(p.url);t.rankHistoryStatus=t.firstRankDate?'observed':t.knownWeeks>0&&!t.missingWeeks?'not-observed':'unknown';if(!t.knownWeeks){t.dropCount=null;t.returnCount=null;t.unrankedStreak=null}}
+ }
+ return result;
+}
+function rankChart(rows){
+ const values=rows.map(r=>r.current[0]?.known?r.current[0].rank:null),ranks=values.filter(v=>Number.isInteger(v)&&v>0);
+ if(!ranks.length)return '<p>ไม่พบอันดับที่ยืนยันได้ในช่วงนี้</p>';
+ const min=Math.min(...ranks),max=Math.max(...ranks),width=Math.max(360,rows.length*55+60),x=i=>40+i*(width-60)/Math.max(1,rows.length-1),y=v=>24+(v-min)*120/Math.max(1,max-min);
+ const lines=values.map((v,i)=>i&&v!=null&&values[i-1]!=null?'<line x1="'+x(i-1)+'" y1="'+y(values[i-1])+'" x2="'+x(i)+'" y2="'+y(v)+'" stroke="#2768ac" stroke-width="2"/>':'').join('');
+ return '<div class="scroll"><svg role="img" aria-label="กราฟอันดับรายสัปดาห์ อันดับ 1 อยู่ด้านบน" width="'+width+'" height="182" viewBox="0 0 '+width+' 182">'+lines+values.map((v,i)=>(v==null?'':'<circle cx="'+x(i)+'" cy="'+y(v)+'" r="3" fill="#2768ac"/><text x="'+x(i)+'" y="'+(y(v)-8)+'" text-anchor="middle" font-size="10" fill="currentColor">'+v+'</text>')+'<text x="'+x(i)+'" y="170" text-anchor="middle" font-size="10" fill="currentColor">'+esc(rows[i].week.slice(5))+'</text>').join('')+'</svg></div><p>อันดับน้อยอยู่ด้านบน · ช่องว่าง = ไม่มีอันดับหรือข้อมูลไม่ยืนยัน</p>';
+}
+
 const labels={out:'หลุดอันดับ',return:'กลับเข้าอันดับ',entry:'เข้าอันดับ (ไม่พบก่อนหน้าในช่วงตรวจ)'};
 const fmt=v=>v==null?'—':String(v);
 function table(headers,rows){return '<div class="scroll"><table class="players-table"><thead><tr>'+headers.map(v=>'<th>'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(fmt(v))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'}
@@ -64,15 +108,15 @@ function mount(root,{type,week,source,tour}){
   const rows=await analyze(window.RallybookHubCore.get,{type,week,source,tour,limit:root.querySelector('[data-limit]').value,onProgress:(n,total)=>{status.textContent='ตรวจสอบ '+n+' / '+total+' สัปดาห์'}});
   const headers=source?['สัปดาห์','ประกาศ','อันดับ','สถานะ']:['สัปดาห์','หลุดอันดับ','กลับเข้าอันดับ','เข้าอันดับ (อื่น ๆ)','สถานะตรวจสอบ'];
   const values=source?rows.map(r=>[r.week,r.current[0]?.date,r.current[0]?.rank,!r.current[0]?.known?'ไม่ยืนยัน':!r.verified?'ยังเทียบไม่ได้':r.events[0]?labels[r.events[0].kind]:r.current[0]?.rank?'มีอันดับ':'ไม่มีในประกาศ']):rows.map(r=>[r.week,r.out,r.returns,r.entries,r.verified?'ยืนยัน':'ยังไม่ยืนยัน']);
-  out.innerHTML=(source?'':chart(rows))+table(headers,[...values].reverse());
+  out.innerHTML=(source?rankChart(rows):chart(rows))+table(headers,[...values].reverse());
   const eventHeaders=['สัปดาห์','ประเภทอันดับ','สถานะ','ชื่อ','ประเทศ','อันดับก่อน','อันดับปัจจุบัน','Profile URL'],eventRows=rows.flatMap(r=>r.events.map(e=>[r.week,e.key,labels[e.kind],e.name,e.country,e.prior,e.rank,e.url]));
   if(!source){
    const last=rows.at(-1),counts={};for(const e of last?.events||[])if(e.kind==='out')counts[e.country]=(counts[e.country]||0)+1;
    out.innerHTML+='<h3>ประเทศ · ผู้หลุดอันดับสัปดาห์สุดท้ายที่เลือก</h3>'+(last?.verified?table(['ประเทศ','จำนวน'],Object.entries(counts).sort((a,b)=>b[1]-a[1])):'<p>ยังยืนยันไม่ได้</p>')+'<h3>รายชื่อเข้า / หลุดอันดับ (ช่วงที่เลือก)</h3><div class="scroll"><table class="players-table"><thead><tr><th>สัปดาห์</th><th>ชื่อ</th><th>ประเทศ</th><th>สถานะ</th><th>อันดับก่อน</th><th>อันดับใหม่</th></tr></thead><tbody>'+rows.slice().reverse().flatMap(r=>r.events.map(e=>'<tr><td>'+esc(r.week)+'</td><td><a href="player.html?'+esc(new URLSearchParams({source:e.url,tour:e.tour,type,week:r.week}))+'">'+esc(e.name)+'</a></td><td>'+esc(e.country)+'</td><td>'+esc(labels[e.kind])+'</td><td>'+esc(fmt(e.prior))+'</td><td>'+esc(fmt(e.rank))+'</td></tr>')).join('')+'</tbody></table></div>';
   }
-  if(source){let streak=0;for(const r of rows.slice().reverse()){if(!r.current[0]?.known||!r.verified||r.current[0]?.rank)break;streak++}const lastOut=rows.slice().reverse().find(r=>r.events.some(e=>e.kind==='out'));out.insertAdjacentHTML('afterbegin','<p>สัปดาห์หลุดล่าสุดในช่วงตรวจ: '+esc(lastOut?.week||'ไม่พบ')+' · จำนวนสัปดาห์ไม่มีอันดับต่อเนื่องที่ตรวจสอบได้ในช่วง: '+streak+'</p>')}
+  if(source){let streak=0;for(const r of rows.slice().reverse()){if(!r.current[0]?.known||!r.verified||r.current[0]?.rank)break;streak++}const lastOut=rows.slice().reverse().find(r=>r.events.some(e=>e.kind==='out'));const rankedRows=rows.filter(r=>r.current[0]?.known&&r.current[0]?.rank>0),best=rankedRows.length?Math.min(...rankedRows.map(r=>r.current[0].rank)):null;const outCount=rows.reduce((n,r)=>n+(r.out??0),0),returnCount=rows.reduce((n,r)=>n+(r.returns??0),0);out.insertAdjacentHTML('afterbegin','<p>สัปดาห์หลุดล่าสุดในช่วงตรวจ: '+esc(lastOut?.week||'ไม่พบ')+' · จำนวนสัปดาห์ไม่มีอันดับต่อเนื่องที่ตรวจสอบได้ในช่วง: '+streak+' · หลุด '+outCount+' ครั้ง · กลับ '+returnCount+' ครั้ง · อันดับดีที่สุดที่พบ '+esc(fmt(best))+' · ครั้งแรกที่พบในช่วง '+esc(rankedRows[0]?.current[0]?.date||'—')+' · ครั้งล่าสุด '+esc(rankedRows.at(-1)?.current[0]?.date||'—')+'</p>')}
   exportsFor(root,[headers,...values],'Rallybook-ranking-history-'+type+'-'+(week||'latest'),[{name:'Weekly summary',rows:[headers,...values]},{name:'Ranking events',rows:[eventHeaders,...eventRows]}]);root.querySelector('[data-csv]').disabled=false;status.textContent='ตรวจสอบ '+rows.length+' สัปดาห์ · '+rows.filter(r=>r.verified).length+' สัปดาห์เปรียบเทียบได้';
  }catch(e){status.textContent='โหลดประวัติไม่สำเร็จ กรุณาลองใหม่';console.error(e)}finally{run.disabled=false}};
 }
-window.RallybookRankingAnalytics={analyze,mount,exportList,csv};
+window.RallybookRankingAnalytics={analyze,archiveProfiles,rankChart,mount,exportList,csv};
 })();
