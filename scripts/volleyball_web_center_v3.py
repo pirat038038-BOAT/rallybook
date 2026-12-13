@@ -68,9 +68,43 @@ def integer(params,key,default=None):
     if len(value)>10 or not value.isascii() or not value.isdecimal():
         raise ValueError("Invalid "+key)
     return int(value)
+CONTINENTS={"US":"North America","BR":"South America","JP":"Asia","IT":"Europe","TR":"Europe","TH":"Asia","CN":"Asia","KR":"Asia","PL":"Europe","DE":"Europe","FR":"Europe","GR":"Europe","BE":"Europe","ES":"Europe","VN":"Asia","PH":"Asia","ID":"Asia"}
+REGISTRY=Path(__file__).resolve().parents[1]/"data/volleyball-priority-leagues-v5.json"
+AREAS=("Europe","Asia","North America","South America","Oceania","Africa","International")
+CSS+="""
+body{background:#fff;color:#18212b}header{background:white;color:#18212b;border-bottom:1px solid #ddd}
+header h1{font-size:20px;margin:0}main{max-width:1440px;padding:18px}
+.shell{display:grid;grid-template-columns:245px minmax(0,1fr);gap:24px}
+.sidebar{background:#fafafa;border-radius:8px;padding:12px;align-self:start}
+.sidebar a{display:block;padding:8px 10px;color:inherit;text-decoration:none;border-radius:5px}
+.sidebar a:hover,.sidebar a:focus{background:#e6efff}.sidebar .sub{padding-left:28px;font-size:14px}
+.content{min-width:0}.league-list{display:grid;gap:8px}
+.league-card{border:1px solid #ddd;border-radius:7px;padding:12px;background:white}
+.league-card strong{display:block}.filters{margin:0;padding:8px 0}
+@media(max-width:650px){.shell{grid-template-columns:1fr;gap:12px}.sidebar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
+"""
 def page_html(title,body):
-    nav='<a href="/">ภาพรวม</a>'+''.join('<a href="'+link("/browse",entity=k)+'">'+e(v)+'</a>' for k,v in TABS.items())
-    return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+e(title)+'</title><style>'+CSS+'</style><header><h1>Rallybook | Volleyball Database V3.0</h1></header><main><nav>'+nav+'</nav><p class="notice">Local preview · ข้อมูลภายในฐานข้อมูลเท่านั้น · ไม่ใช่ข้อมูลสดหรืออันดับทางการที่ยืนยันแล้ว</p><h1>'+e(title)+'</h1>'+body+'</main></html>'
+    items=[("Dashboard","/"),("Daily Matches",link("/daily")),("Upcoming Matches",link("/daily",upcoming=1)),("Leagues","/leagues")]
+    nav="".join('<a href="'+url+'">'+e(label)+'</a>' for label,url in items)
+    nav+="".join('<a class="sub" href="'+link("/leagues",continent=area)+'">› '+e(area)+'</a>' for area in AREAS)
+    nav+="".join('<a href="'+link("/browse",entity=key)+'">'+label+'</a>' for label,key in (("Teams","teams"),("Players","people"),("Statistics","ranking-center"),("Data Center","quality"),("Seasons","seasons"),("Transfers","transfers")))
+    return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+e(title)+'</title><style>'+CSS+'</style><header><h1>Rallybook – Volleyball Center</h1></header><main><div class="shell"><aside class="sidebar">'+nav+'</aside><div class="content"><h1>'+e(title)+'</h1>'+body+'<p><small>Local preview · stored data only</small></p></div></div></main></html>'
+def leagues(conn,p):
+    import json
+    targets=json.loads(REGISTRY.read_text(encoding="utf-8"))["targets"]
+    area=p.get("continent","")
+    country=p.get("country","")
+    gender=p.get("gender","")
+    def select(name,options,current,placeholder):
+        return '<select name="'+name+'"><option value="">'+placeholder+'</option>'+''.join('<option value="'+e(v)+'"'+(' selected' if v==current else '')+'>'+e(v)+'</option>' for v in options)+'</select>'
+    form='<form class="filters" action="/leagues">'+select("continent",AREAS,area,"All Continents")+select("country",sorted({r["country"] for r in targets}),country,"All Countries")+select("gender",["M","W"],gender,"All genders")+'<button>Filter</button></form>'
+    form+='<p>'+ " ".join('<a class="button" href="'+link("/leagues",continent=area,country=country,gender=g)+'">'+label+'</a>' for g,label in (("","All"),("M","Men"),("W","Women")))+'</p>'
+    rows=[r for r in targets if (not area or CONTINENTS.get(r["countryCode"])==area) and (not country or r["country"]==country) and (not gender or r["gender"]==gender)]
+    body=form+'<p>'+e(len(rows))+' target groups</p><div class="league-list">'
+    for r in rows:
+        body+='<div class="league-card"><strong>'+e(r["candidateLeague"])+'</strong><small>'+e(r["country"])+' · '+("Men" if r["gender"]=="M" else "Women")+'</small><p><small>Provider binding: '+e(r["status"])+'</small></p></div>'
+    body+='</div>'+section("Stored competitions",'<a href="/browse?entity=competitions">Browse verified database records</a>')
+    return page_html("League Center",body)
 def pagination(path,params,page,total,size):
     links=[]
     for n,label in ((page-1,"ก่อนหน้า"),(page+1,"ถัดไป")):
@@ -154,6 +188,15 @@ def detail(conn,p):
 def render(conn,path,params):
     if path=="/":
         return page_html("ภาพรวมฐานข้อมูล",cards(inventory(conn)))
+    if path=="/leagues":return leagues(conn,params)
+    if path=="/daily":
+        from datetime import timedelta
+        from zoneinfo import ZoneInfo
+        today=datetime.now(ZoneInfo("Asia/Bangkok")).date()
+        upcoming=params.get("upcoming")=="1"
+        # Existing database browse uses UTC dates; use a widened interval and
+        # explicitly disclose it rather than silently excluding Bangkok fixtures.
+        return browse(conn,{"entity":"matches","date_from":str(today-timedelta(days=1)),"date_to":str(today+timedelta(days=30 if upcoming else 0)),**({"status":"scheduled"} if upcoming else {})})
     if path=="/browse":return browse(conn,params)
     if path=="/detail":return detail(conn,params)
     return None
