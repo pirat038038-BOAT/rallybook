@@ -1430,6 +1430,46 @@ def ranking_exception_roster(candidates,cohorts,folder):
         cohorts.setdefault(url,'rankingArchiveOnly');count+=1
     return count
 
+def ranking_archive_category_evidence(folder,candidates,today):
+    """Offline category hints from exact URLs and names in complete ranking snapshots."""
+    targets={u:p for u,(p,t) in candidates.items() if t is None and name_key(p.get('name',''))}
+    stats={'unconfirmedProfiles':len(targets),'matchedMen':0,'matchedWomen':0,'conflicts':0,'snapshotsRead':0,'scope':'latest three complete retained publications per discipline; category evidence only, not verified profile identity'}
+    observations={};conflicts=set()
+    try:m=json.loads((folder/'ranking-history.json').read_text())
+    except (OSError,ValueError):return {},stats
+    for key in ('men-singles','women-singles','men-doubles','women-doubles'):
+        tour=key.split('-')[0];pubs=m.get('types',{}).get(key,{}).get('publications',{})
+        dates=sorted((d for d,e in pubs.items() if valid_date(d,today) and not e.get('positiveOnly')),reverse=True)[:3]
+        for day in dates:
+            entry=pubs[day]
+            try:
+                path=(folder/entry['path']).resolve()
+                if not path.is_relative_to(folder.resolve()):continue
+                snap=json.loads(gzip.decompress(path.read_bytes()))
+            except (OSError,EOFError,ValueError,KeyError):continue
+            rows=snap.get('players')
+            if snap.get('date')!=day or snap.get('complete') is not True or snap.get('positiveOnly') or snap.get('gender')!=tour or snap.get('discipline')!=key.split('-')[1] or not isinstance(rows,dict):continue
+            if type(entry.get('count')) is int and len(rows)!=entry['count']:continue
+            stats['snapshotsRead']+=1
+            for url in rows.keys()&targets.keys():
+                row=rows[url]
+                if not isinstance(row,dict) or type(row.get('rank')) is not int or row['rank']<=0:continue
+                p=targets[url]
+                if name_key(row.get('name',''))!=name_key(p['name']) or (row.get('birthDate') and p.get('birthDate') and row['birthDate']!=p['birthDate']):
+                    conflicts.add(url);continue
+                observations.setdefault(url,{}).setdefault(tour,set()).add(day)
+    output={}
+    for url,by_tour in observations.items():
+        if len(by_tour)>1:conflicts.add(url)
+        if url in conflicts:continue
+        tour,days=next(iter(by_tour.items()))
+        if len(days)<2:continue
+        output[url]={'name':targets[url]['name'],'source':url,'category':tour,'distinctDates':len(days),'lastObserved':max(days),'basis':'exact URL and name in at least two distinct complete ranking publications; category only'}
+        stats['matchedMen' if tour=='men' else 'matchedWomen']+=1
+    stats['conflicts']=len(conflicts)
+    return output,stats
+
+
 def ranking_exception_priority(folder,candidates,gaps,today):
     """Only fresh complete snapshots; never infer dropout from partial/missing data."""
     try:m=json.loads((folder/'ranking-history.json').read_text())
@@ -1751,6 +1791,9 @@ def main():
     category_evidence,category_stats=competition_evidence(candidates,D/'careers',dt.datetime.now(dt.timezone.utc).date())
     data['competitionCategoryEvidence']=category_evidence
     data['competitionCategoryCoverage']=category_stats
+    archive_category,archive_category_stats=ranking_archive_category_evidence(D,candidates,dt.datetime.now(dt.timezone.utc).date())
+    data['rankingArchiveCategoryEvidence']=archive_category
+    data['rankingArchiveCategoryCoverage']=archive_category_stats
     wta_physical,wta_stats=wta_physical_evidence(candidates,data.get('players',{}),ROOT/'data/wta-ranking-feeds',dt.datetime.now(dt.timezone.utc).date())
     data['wtaPhysicalEvidenceCoverage']=wta_stats
     supplements,profile_stats=supplement_profile_fields(candidates,identities,records,legacy,catalog,dt.datetime.now(dt.timezone.utc).date(),wta_physical,wikidata_measurements(candidates,data.get('wikidataPhysical',{})),doubles_country_evidence(candidates,D/'doubles-data/index.json.gz',dt.datetime.now(dt.timezone.utc).date()),combined_atp_physical(candidates,data,dt.datetime.now(dt.timezone.utc).date())[0])
