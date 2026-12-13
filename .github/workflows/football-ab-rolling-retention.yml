@@ -1,0 +1,49 @@
+name: Football A/B rolling retention 90 percent
+on:
+  pull_request:
+    paths:
+      - 'scripts/sports-context.py'
+      - 'scripts/bridge-daily-odds.py'
+      - 'scripts/scores24-markets.py'
+      - 'scripts/refresh-sports-context.py'
+      - 'scripts/check-football-ab-rolling-retention.py'
+      - '.github/workflows/football-ab-rolling-retention.yml'
+permissions:
+  contents: read
+jobs:
+  rolling:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check lxml
+      - run: python -m py_compile scripts/sports-context.py scripts/bridge-daily-odds.py scripts/scores24-markets.py scripts/refresh-sports-context.py
+      - run: python scripts/check-football-ab-rolling-retention.py
+      - run: python scripts/check-sports-context.py
+      - run: python scripts/check-scores24-markets.py
+      - run: python scripts/check-football-v101065-native-archive-bridge.py
+      - run: |
+          python - <<'PY'
+          import copy,datetime as dt,json,runpy
+          from zoneinfo import ZoneInfo
+          B=runpy.run_path('scripts/bridge-daily-odds.py')
+          C=runpy.run_path('scripts/sports-context.py')
+          now=dt.datetime.now(dt.timezone.utc)
+          for i in range(3):
+              day=(now.astimezone(ZoneInfo('Asia/Bangkok')).date()+dt.timedelta(days=i)).isoformat()
+              board=B['read'](B['D']/'sports-daily'/'football'/(day+'.json.gz'))
+              if board is None:continue
+              preview=copy.deepcopy(board)
+              before=B['football_ab_target'](board,day,now)
+              changed=0
+              for row in preview['matches']:
+                  if row.get('status')!='scheduled':continue
+                  if not any(C['football_bound_prematch_triplet'](row,q,now) for q in [*(row.get('priceQuotes') or []),row.get('priceInfo')]):continue
+                  original=copy.deepcopy(row.get('priceInfo'))
+                  C['select_price'](row,now)
+                  changed+=int(row.get('priceInfo')!=original)
+              after=B['football_ab_target'](preview,day,now)
+              print('FOOTBALL_AB_ROLLING '+json.dumps(dict(date=day,before=before,after=after,changedSelections=changed,networkRequests=0,canonicalWrites=0)))
+          PY
