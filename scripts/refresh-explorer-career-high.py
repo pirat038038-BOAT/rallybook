@@ -139,6 +139,67 @@ def roster(cohorts=None):
                 candidates.setdefault(url,({'name':p['name'],'explorerUrl':url,'birthDate':p.get('birthDate')},tour if tour in ('men','women') else None))
     return candidates
 
+def daily_roster_candidates(candidates,folder,day,cohorts=None):
+    """Admit new daily participants to the profile lookup queue, not to confirmed ranks."""
+    observations={}
+    rejected=0
+    for offset in range(4):
+        date=(day+dt.timedelta(days=offset)).isoformat()
+        try:doc=json.loads(gzip.decompress((folder/(date+'.json.gz')).read_bytes()))
+        except (OSError,EOFError,ValueError):continue
+        if not isinstance(doc,dict) or doc.get('date')!=date or not isinstance(doc.get('players'),dict) or not isinstance(doc.get('events'),dict) or not isinstance(doc.get('matches'),list):continue
+        grouped={}
+        for row in doc['matches']:
+            if isinstance(row,list) and len(row)>=17 and isinstance(row[0],str):grouped.setdefault(row[0],[]).append(row)
+        for mid,rows in grouped.items():
+            row=rows[0]
+            if not re.fullmatch(r'te-\d+',mid) or any(x!=row for x in rows) or row[10] not in ('singles','doubles') or row[5] not in ('scheduled','live','completed','retired','unconfirmed'):continue
+            proof=row[16]
+            if not isinstance(proof,dict) or proof.get('participantKeys')!=row[3:5] or proof.get('matchLocalDate')!=date or proof.get('catalogueTournamentConflict'):continue
+            event=doc['events'].get(row[2],{}) if isinstance(row[2],str) else {}
+            if not isinstance(event,dict):continue
+            declared={g for g in (row[15],event.get('gender')) if g in ('men','women','mixed')}
+            if len(declared)>1 or (row[10]=='singles' and 'mixed' in declared):continue
+            gender=next(iter(declared),None)
+            members=[]
+            for key in row[3:5]:
+                side=doc['players'].get(key,{}) if isinstance(key,str) else {}
+                if not isinstance(side,dict):break
+                raw=side.get('url')
+                if not isinstance(raw,str) or raw.rstrip('/')!='https://www.tennisexplorer.com/'+key:break
+                if row[10]=='singles':
+                    if not url_key(raw):break
+                    members.append(side)
+                else:
+                    match=re.fullmatch(r'https://www\.tennisexplorer\.com/doubles-team/([a-z0-9-]+)/([a-z0-9-]+)/?',raw)
+                    team=side.get('members')
+                    if not match or not isinstance(team,list) or len(team)!=2 or not all(isinstance(m,dict) for m in team):break
+                    expected={'https://www.tennisexplorer.com/player/'+v+'/' for v in match.groups()}
+                    if len(expected)!=2 or {url_key(m.get('url')) for m in team}!=expected:break
+                    members.extend(team)
+            urls=[url_key(m.get('url')) for m in members]
+            n=2 if row[10]=='singles' else 4
+            if len(urls)!=n or None in urls or len(set(urls))!=n:continue
+            for u,m in zip(urls,members):
+                if u in candidates:continue
+                name=m.get('name')
+                # Initials and display aliases are insufficient for a new identity.
+                if not isinstance(name,str) or len(name_key(name))<2 or any(len(t)<2 for t in name_key(name)):rejected+=1;continue
+                tour=m.get('gender') if m.get('gender') in ('men','women') else gender if gender in ('men','women') else None
+                if gender in ('men','women') and tour!=gender:rejected+=1;continue
+                dob=m.get('birthDate')
+                if dob and not valid_date(dob,day):rejected+=1;continue
+                observations.setdefault(u,[]).append((name,tour,dob))
+    result=dict(candidates);conflicts=0;added=0
+    for u,items in sorted(observations.items()):
+        names={tuple(name_key(x[0])) for x in items}
+        tours={x[1] for x in items if x[1]};births={x[2] for x in items if x[2]}
+        if len(names)!=1 or len(tours)>1 or len(births)>1:conflicts+=1;continue
+        result[u]=({'name':items[0][0],'explorerUrl':u,'birthDate':next(iter(births),None)},next(iter(tours),None))
+        if cohorts is not None:cohorts.setdefault(u,'dailyOnly')
+        added+=1
+    return result,{'addedProfiles':added,'conflictingProfiles':conflicts,'rejectedObservations':rejected,'scope':'today and next three days; exact retained daily fixture and profile URLs; candidate only, requires source profile verification'}
+
 def validated_record(record,player,tour,url):
     """Count only retained evidence still bound to the current roster identity."""
     if not isinstance(record,dict) or record.get('source')!=url or record.get('provider')!='TennisExplorer':return {}
@@ -603,7 +664,7 @@ def profile_coverage(base,candidates,supplements,combined,today,cohorts=None,lev
         return isinstance(v,str) and bool(re.fullmatch(r'[A-Z]{2,3}',v))
     def empty():
         return {'profiles':0,'allFiveAvailable':0,'fields':{k:{'original':0,'recovered':0,'supplemented':0,'available':0,'missing':0} for k in fields}}
-    groups={};segments={k:empty() for k in ('singlesDirectory','doublesOnly','careerOnly','unclassified')}
+    groups={};segments={k:empty() for k in ('singlesDirectory','doublesOnly','careerOnly','dailyOnly','unclassified')}
     level_groups={k:empty() for k in (*LEVEL_GROUPS,*DETAIL_GROUPS)}
     for url,(p,tour) in candidates.items():
         original=base.get(url,(p,tour))[0]
@@ -632,7 +693,7 @@ def profile_coverage(base,candidates,supplements,combined,today,cohorts=None,lev
         for row in g['fields'].values():row['coveragePct']=round(100*row['available']/g['profiles'],2) if g['profiles'] else None
     rank_keys=('singlesRank','doublesRank','singlesOfficialDate','doublesOfficialDate','singlesArchiveRankOnly','doublesArchiveRankOnly','singlesArchiveDateOnly','doublesArchiveDateOnly','singlesMissingRank','doublesMissingRank','singlesMissingDate','doublesMissingDate','allFourOfficialFields','allFourIncludingArchiveFallback')
     ranks={k:sum(g.get(k,0) for g in combined.values()) for k in rank_keys}
-    return {'scope':'exact URL-bound roster; available fields, not independent official verification; missing is not evidence of absence','total':total,'byTour':groups,'byRosterSource':segments,'byCompetitionLevel':{k:level_groups[k] for k in LEVEL_GROUPS} if levels is not None else {},'byCompetitionDetail':{k:level_groups[k] for k in DETAIL_GROUPS} if levels is not None else {},'competitionLevelScope':'observed completed matches in local annual archive; overlapping groups, not career classification; noConfirmedLevel means no classified evidence in retained data','rosterSourceScope':'exclusive directory membership: singles first, doubles index only, career archive only; not competition level or discipline','careerHigh':ranks,'careerHighProfiles':sum(g.get('eligibleProfiles',0) for g in combined.values())}
+    return {'scope':'exact URL-bound roster; available fields, not independent official verification; missing is not evidence of absence','total':total,'byTour':groups,'byRosterSource':segments,'byCompetitionLevel':{k:level_groups[k] for k in LEVEL_GROUPS} if levels is not None else {},'byCompetitionDetail':{k:level_groups[k] for k in DETAIL_GROUPS} if levels is not None else {},'competitionLevelScope':'observed completed matches in local annual archive; overlapping groups, not career classification; noConfirmedLevel means no classified evidence in retained data','rosterSourceScope':'exclusive directory membership: singles first, doubles index only, career archive only, daily fixture only; not competition level or discipline','careerHigh':ranks,'careerHighProfiles':sum(g.get('eligibleProfiles',0) for g in combined.values())}
 
 def competition_evidence(candidates,folder,today):
     """Use played, non-mixed annual ledger entries as category evidence, not profile identity."""
@@ -1512,6 +1573,8 @@ def main():
     outcomes=data.setdefault('explorerAttemptOutcomes',{})
     cohorts={}
     base_candidates=roster(cohorts)
+    daily_day=dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()
+    base_candidates,daily_roster_audit=daily_roster_candidates(base_candidates,D/'daily/dates',daily_day,cohorts)
     candidates,_=recover_identities(base_candidates,identities,records)
     candidates,_=recover_wta_archive_ids(candidates,D/'doubles-data/official-rankings',dt.datetime.now(dt.timezone.utc).date())
     candidates,_=reconcile_atp_ids(candidates,ROOT/'data/atp-career-high-evidence.json',ROOT/'data/atp-identity-catalog.json',dt.datetime.now(dt.timezone.utc).date())
@@ -1532,6 +1595,7 @@ def main():
     daily_gaps,daily_stats=daily_rank_gaps(candidates,verified,data,D/'daily/dates',daily_day)
     jobs=select_jobs(candidates,verified,attempts,outcomes,now,pending=pending,gaps=gaps,levels=queue_levels,level_cycle=level_cycle,daily_gaps=daily_gaps,daily_slots=3)
     data['profileRecoveryQueue']=recovery_queue_report([] if paused else jobs,gaps,verified,attempts)
+    data['profileRecoveryQueue']['dailyRosterAdmission']=daily_roster_audit
     data['profileRecoveryQueue']['selectedByObservedLevel']={k:sum(k in queue_levels.get(u,set()) for u,_,_ in ([] if paused else jobs)) for k in ('itfWomen','itfMen','utr')}
     data['profileRecoveryQueue']['physicalGapByObservedLevel']=level_physical_gaps(candidates,gaps,queue_levels) if queue_level_audit['indexAvailable'] and queue_level_audit['shardsRead'] else {}
     data['profileRecoveryQueue']['biographyGapByObservedLevel']=level_queue_coverage(candidates,gaps,queue_levels,[] if paused else jobs) if queue_level_audit['indexAvailable'] and queue_level_audit['shardsRead'] else {}
