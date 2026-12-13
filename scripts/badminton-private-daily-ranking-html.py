@@ -23,6 +23,19 @@ def render(report,rows):
     body=''.join('<tr>'+''.join('<td'+(' class="rank"' if k in ('referenceRankA','referenceRankB') else '')+'>'+esc(r.get(k))+'</td>' for k in cols)+'</tr>' for r in rows)
     return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rallybook Private Badminton Daily</title><style>body{font:15px system-ui;margin:24px;color:#172536}table{border-collapse:collapse;white-space:nowrap}td,th{padding:9px;border:1px solid #d8e0e8}th{background:#edf2f7}.rank{font-weight:bold;font-size:20px;color:#1559ad}.scroll{overflow:auto}</style><h1>Rallybook Private Badminton Daily</h1><p>'+esc(report['date'])+' · อันดับอ้างอิงจากฐานข้อมูลภายใน ไม่ใช่อันดับ BWF ที่รับรอง</p><p>'+ ' | '.join(metrics)+'</p><div class="scroll"><table><thead><tr>'+''.join('<th>'+esc(x)+'</th>' for x in labels)+'</tr></thead><tbody>'+body+'</tbody></table></div></html>'
 
+def self_test():
+    metrics={k:dict(eligible=1,available=1) for k in ('referenceRankA','referenceRankB','referencePointsA','referencePointsB')}
+    report=dict(date='2026-12-13',columns=metrics)
+    row=dict(playerA='<script>alert(1)</script>',referenceRankA=10,referencePointsA=0,referenceRankB=None)
+    page=render(report,[row])
+    assert '<script>' not in page and '&lt;script&gt;' in page
+    assert '<td class="rank">10</td>' in page
+    assert '<td>0</td>' in page and '<td class="rank">—</td>' in page
+    assert '100.00%' in page
+    empty=render(dict(report,columns={k:dict(eligible=0,available=0) for k in metrics}),[])
+    assert 'N/A' in empty
+    print('PASS: private HTML escaping, zero points, missing ranks and empty coverage')
+
 def main():
     p=argparse.ArgumentParser()
     for k in ('db','registry','output-dir'):p.add_argument('--'+k,required=True)
@@ -55,4 +68,7 @@ def main():
         results.append(dict(date=day.isoformat(),status='private_html_written',columns=report['columns']))
     print(json.dumps(dict(results=results,requestsAttempted=0,publicationEnabled=False),sort_keys=True))
 
-if __name__=='__main__':main()
+if __name__=='__main__':
+    import sys
+    if sys.argv[1:]==['--self-test']:self_test()
+    else:main()
