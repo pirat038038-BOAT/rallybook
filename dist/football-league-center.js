@@ -92,7 +92,45 @@ function h2hModel(rows,a,b,size,cutoff,venue='all'){
  return {n,requested:size,venue,a:{w:f.w,d:f.d,l:f.l,gf:f.gf,ga:f.ga,winPct:f.winPct},b:{w:f.l,d:f.d,l:f.w,gf:f.ga,ga:f.gf,winPct:n?100*f.l/n:null},drawPct:f.drawPct,venues:counts,matches,excludedAmbiguous:f.excludedAmbiguous};
 }
 
-const api={leagueRows,form,formComparison,boundMetadata,final,standingRows,seasonTables,h2hModel,venueFor};
+
+const PLAYER_FIELDS=['minutesPlayed','goals','assists','yellowCards','redCards'];
+function playerArchive(rows,cutoff){
+ const out=new Map(),ids=new Map(),pairs=new Map(),aliasCounts=new Map();
+ const pair=r=>validTime(r.start)&&validKey(r.aKey)&&validKey(r.bKey)&&r.aKey!==r.bKey?JSON.stringify([Date.parse(r.start),...[r.aKey,r.bKey].sort()]):null;
+ const aliases=r=>[...new Set([r.id,...(Array.isArray(r.aliasIds)?r.aliasIds.filter(x=>typeof x==='string'&&x.trim()):[])])];
+ for(const r of rows){if(!r||typeof r.id!=='string'||!r.id.trim())continue;ids.set(r.id,(ids.get(r.id)||0)+1);const k=pair(r);if(k)pairs.set(k,(pairs.get(k)||0)+1);for(const a of aliases(r))aliasCounts.set(a,(aliasCounts.get(a)||0)+1)}
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(cutoff)||!Number.isFinite(Date.parse(cutoff))||new Date(cutoff).toISOString().slice(0,10)!==cutoff)return [];
+ for(const r of rows){
+ if(!r||!final(r)||r.sourceConflicts||r.supplemental||r.kickoffConfirmed===false||!validTime(r.start)||r.date!==day(r.start)||r.date>=cutoff||ids.get(r.id)!==1||pairs.get(pair(r))!==1||aliases(r).some(a=>aliasCounts.get(a)!==1))continue;
+ const m=boundMetadata(r);if(!m||!Array.isArray(m.lineups))continue;
+ const cs=(Array.isArray(r.sourceContexts)?r.sourceContexts:[]).filter(c=>c?.provider==='ESPN');
+ if(cs.length!==1)continue;const c=cs[0];
+ if(!/^soccer\/[a-zA-Z0-9._-]+$/.test(c.feed)||c.feed==='soccer/all'||!Number.isInteger(c.seasonYear)||c.seasonYear<1900||c.seasonYear>2200||c.tableEligible===false||c.tableKey!=='ESPN|'+c.feed+'|'+c.seasonYear||JSON.stringify(c.teamIds)!==JSON.stringify(m.teamIds))continue;
+ const keys=(Array.isArray(r.tableKeys)?r.tableKeys:[]).filter(k=>typeof k==='string'&&k.startsWith('ESPN|soccer/'));
+ if(keys.length&&(new Set(keys).size!==1||keys[0]!==c.tableKey))continue;
+ const groups=m.teamIds.map(id=>m.lineups.filter(g=>g?.teamId===id&&Array.isArray(g.players)));
+ const valid=groups.map(gs=>gs.length===1&&gs[0].players.length&&gs[0].players.every(p=>p&&typeof p.id==='string'&&/^[1-9]\d*$/.test(p.id)&&typeof p.name==='string'&&p.name.trim())&&new Set(gs[0].players.map(p=>p.id)).size===gs[0].players.length?gs[0].players:[]);
+ if(valid[0].some(p=>valid[1].some(q=>q.id===p.id)))continue;
+ for(let i=0;i<2;i++)for(const p of valid[i]){
+ if(m.lineups.some(g=>g?.teamId!==m.teamIds[i]&&m.teamIds.includes(g?.teamId)&&Array.isArray(g.players)&&g.players.some(q=>q?.id===p.id)))continue;
+ const src=p.matchStats||{},stats={};for(const k of PLAYER_FIELDS)if(Number.isSafeInteger(src[k])&&src[k]>=0)stats[k]=src[k];
+ if(typeof src.played==='boolean')stats.played=src.played;
+ if(stats.played===false&&(p.starter===true||['minutesPlayed','goals','assists'].some(k=>stats[k]>0))){delete stats.played;for(const k of ['minutesPlayed','goals','assists'])delete stats[k]}
+ const id='ESPN|'+p.id,key=i===0?r.aKey:r.bKey;
+ if(!out.has(id))out.set(id,{id,name:p.name,latest:r.start,rows:[]});
+ const entry=out.get(id);if(Date.parse(r.start)>Date.parse(entry.latest)){entry.latest=r.start;entry.name=p.name}
+ entry.rows.push({id:r.id,date:r.date,start:r.start,season:String(c.seasonYear),teamKey:key,team:i===0?r.a:r.b,opponent:i===0?r.b:r.a,position:p.position??null,role:p.starter===true?'starter':p.starter===false?'bench':'unknown',stats});
+ }
+ }
+ return [...out.values()].map(p=>({...p,rows:p.rows.sort((a,b)=>Date.parse(b.start)-Date.parse(a.start)||a.id.localeCompare(b.id))})).sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
+}
+function playerSummary(rows){
+ const metric=k=>{const rs=rows.filter(r=>Number.isSafeInteger(r.stats[k])&&r.stats[k]>=0);return {known:rs.length,total:rs.length?rs.reduce((n,r)=>n+r.stats[k],0):null}};
+ const played=rows.filter(r=>typeof r.stats.played==='boolean');
+ return {listed:rows.length,starts:rows.filter(r=>r.role==='starter').length,bench:rows.filter(r=>r.role==='bench').length,unknownRole:rows.filter(r=>r.role==='unknown').length,appearances:{known:played.length,total:played.length?played.filter(r=>r.stats.played).length:null},metrics:Object.fromEntries(PLAYER_FIELDS.map(k=>[k,metric(k)]))};
+}
+
+const api={leagueRows,form,formComparison,boundMetadata,final,standingRows,seasonTables,h2hModel,venueFor,playerArchive,playerSummary};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(typeof document==='undefined')return;
 const $=id=>document.getElementById(id),get=p=>window.RallybookHubCore.get(p);
@@ -156,6 +194,30 @@ function render(){
  $('h2h-prev').onclick=()=>{h2hPage--;render()};$('h2h-next').onclick=()=>{h2hPage++;render()};
  }
 
+ else if(view==='Player Center'){
+ const team=$('team').value,cutoff=$('form-cutoff').value;
+ const catalog=playerArchive(rows,cutoff).map(p=>({...p,rows:p.rows.filter(r=>!team||r.teamKey===team)})).filter(p=>p.rows.length);
+ if(!catalog.length){out.textContent='ไม่พบรายชื่อผู้เล่นที่ผูกกับแมตช์และฤดูกาลได้';return}
+ out.innerHTML='<p>ผู้เล่นที่พบในคลัง '+catalog.length+' คน · เฉพาะลีกและทีมที่เลือก · ก่อน '+esc(cutoff)+'</p><div class="controls"><label>Player A <select id="pc-a"></select></label><label>Player B <select id="pc-b"></select></label><label>ฤดูกาล <select id="pc-season"></select></label></div><div id="pc-result"></div>';
+ const a=$('pc-a'),b=$('pc-b'),season=$('pc-season');const options=catalog.map(p=>({id:p.id,name:p.name+' · '+p.id}));opts(a,options,'เลือก Player A');opts(b,options,'เลือก Player B');opts(season,unique(catalog.flatMap(p=>p.rows.map(r=>r.season))).reverse(),'ทุกฤดูกาล');
+ const draw=()=>{
+ const chosen=[a.value,b.value].filter((v,i,vs)=>v&&vs.indexOf(v)===i).map(id=>catalog.find(p=>p.id===id)).filter(Boolean);
+ const target=$('pc-result');if(!chosen.length){target.textContent='เลือกผู้เล่น';return}
+ const cell=m=>m.known?m.total+' ('+m.known+' นัด)':'—';
+ const line=(p,label,rs)=>{const x=playerSummary(rs);return [p.name,label,x.listed,x.starts,x.bench,x.unknownRole,cell(x.appearances),...PLAYER_FIELDS.map(k=>cell(x.metrics[k]))]};
+ const summary=[],seasons=[],hist=[];
+ for(const p of chosen){
+ const rs=p.rows.filter(r=>!season.value||r.season===season.value);
+ summary.push(line(p,'ทั้งหมดที่เลือก',rs),...[5,10,15,20].map(n=>line(p,n+' รายการล่าสุด',rs.slice(0,n))));
+ for(const y of unique(rs.map(r=>r.season)).reverse())seasons.push(line(p,y,rs.filter(r=>r.season===y)));
+ hist.push('<h3>'+esc(p.name)+' · ประวัติที่พบ '+rs.length+' นัด</h3>'+table(['วันที่','Season','ทีม','คู่แข่ง','ตำแหน่ง','สถานะรายชื่อ','ลงเล่นยืนยัน',...PLAYER_FIELDS],rs.slice(0,Number($('window').value)).map(r=>[r.date,r.season,r.team,r.opponent,r.position,r.role==='bench'?'สำรองในรายชื่อ':r.role,typeof r.stats.played==='boolean'?(r.stats.played?'ใช่':'ไม่ใช่'):null,...PLAYER_FIELDS.map(k=>r.stats[k]??null)])));
+ }
+ const heads=['ผู้เล่น','ช่วง','พบชื่อ','ตัวจริง','สำรองในรายชื่อ','ไม่ระบุ','ลงเล่นยืนยัน','นาที','ประตู','แอสซิสต์','YC','RC'];
+ target.innerHTML='<p class="muted">วงเล็บคือจำนวนนัดที่มีค่าจริง · ไม่อนุมานการลงเล่นจากรายชื่อสำรอง · ยอดในคลังไม่ใช่ยอดเต็มฤดูกาล</p><h3>Player Form / Comparison</h3>'+table(heads,summary)+'<h3>Season Statistics</h3>'+table(heads,seasons)+hist.join('');
+ };
+ a.onchange=b.onchange=season.onchange=draw;a.selectedIndex=1;draw();
+ }
+
  else if(view==='Teams'){out.innerHTML=table(['Team Key','ทีม'],[...$('team').options].slice(1).map(o=>[o.value,o.text]))}
  else if(view==='Standings'){
  const ts=seasonTables(rows,standings);
@@ -185,7 +247,7 @@ async function load(){
 }
 async function init(){
  const t=day(Date.now());$('from').value=t;$('to').value=shift(t,13);$('form-cutoff').value=t;
- for(const name of ['Overview','Daily','Upcoming','Standings','Teams','Match History','Statistics / H2H','H2H','Team Stats','Player Stats','Lineups']){const b=document.createElement('button');b.textContent=name;b.setAttribute('aria-pressed',String(name===view));b.onclick=()=>{view=name;for(const x of $('tabs').children)x.setAttribute('aria-pressed',String(x===b));render()};$('tabs').append(b)}
+ for(const name of ['Overview','Daily','Upcoming','Standings','Teams','Match History','Statistics / H2H','H2H','Team Stats','Player Center','Player Stats','Lineups']){const b=document.createElement('button');b.textContent=name;b.setAttribute('aria-pressed',String(name===view));b.onclick=()=>{view=name;for(const x of $('tabs').children)x.setAttribute('aria-pressed',String(x===b));render()};$('tabs').append(b)}
  for(const id of ['priority','continent','country','gender','group','search'])$(id).addEventListener('input',catalog);
  for(const id of ['team','opponent','scope','window','form-cutoff'])$(id).onchange=()=>{h2hPage=0;render()};$('load').onclick=load;
  try{const data=await get('football-league-master.json');if(!Array.isArray(data?.competitions))throw Error('master');master=data.competitions;const a=master.filter(x=>x.priority==='A');$('metrics').innerHTML=[['Master',master.length],['Priority A',a.length],['Men A',a.filter(x=>x.gender==='Men').length],['Women A',a.filter(x=>x.gender==='Women').length]].map(([k,v])=>'<div class="panel">'+esc(k)+'<strong>'+esc(v)+'</strong></div>').join('');catalog();render()}catch{$('result').textContent='โหลด League Master ไม่สำเร็จ';return}
