@@ -60,6 +60,26 @@ class Tests(unittest.TestCase):
         job=(key,dict(ctx,sport='volleyball'))
         other=('Scores24|volleyball|other',dict(ctx,sport='volleyball',leagueSlug='other'))
         self.assertEqual(M['ordered_jobs']([other,job],{other[0]:99}, {},volleyball_today=priority([row]))[0],job)
+    def test_basketball_board_recovery_order(self):
+        today=dt.date(2026,12,13)
+        now=dt.datetime(2026,12,13,5,tzinfo=dt.timezone.utc)
+        day='2026-12-13';tomorrow='2026-12-14';next_day='2026-12-15'
+        row={'id':'basket-1','date':day,'start':day+'T20:00:00+07:00','status':'scheduled'}
+        future={**row,'id':'basket-2','date':tomorrow,'start':tomorrow+'T20:00:00+07:00'}
+        docs={('basketball',day):(None,{'matches':[row]}),('basketball',tomorrow):(None,{'matches':[future]})}
+        jobs=[('basketball',d) for d in (day,tomorrow,next_day,'2026-12-12')]+[('football',day),('volleyball',tomorrow)]
+        old={'status':'ok','checkedAt':'2026-12-13T04:00:00Z'}
+        state={'oddsChecks':{'basketball|'+day:old,'basketball|2026-12-12':old}}
+        order=M['basketball_board_recovery_order']
+        actual=order(jobs,docs,today,state,now,lambda *args:2)
+        self.assertEqual(actual[0],('basketball',tomorrow))
+        self.assertEqual([j for j in actual if j[0]!='basketball'],[('football',day),('volleyball',tomorrow)])
+        self.assertEqual(set(actual),set(jobs))
+        duplicate={('basketball',tomorrow):(None,{'matches':[future,future]})}
+        self.assertEqual(order(jobs,duplicate,today,{},now,lambda *args:2)[0],('basketball',day))
+        # A legacy deferral timestamp is not a genuine attempt.
+        state['oddsChecks']['basketball|'+day]={'status':'deferred','checkedAt':now.isoformat()}
+        self.assertEqual(order(jobs,docs,today,state,now,lambda *args:2)[0],('basketball',day))
     def test_basketball_today_exact_priority(self):
         today=dt.date(2026,12,8)
         a={'provider':'Scores24','leagueSlug':'today-league','tableKey':'Scores24|basketball|today-league','teamIds':['1','2']}
