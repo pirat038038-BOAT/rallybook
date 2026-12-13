@@ -11,6 +11,16 @@ from volleyball_season_round_v6 import migrate as migrate_rounds, record
 def migrate(conn):
     migrate_results(conn)
     migrate_rounds(conn)
+    with conn:
+        conn.execute("""CREATE TABLE IF NOT EXISTS vb6_set_score_observations (
+            source_id INTEGER NOT NULL REFERENCES vb2_sources(id),
+            match_id INTEGER NOT NULL REFERENCES vb2_matches(id),
+            observed_at TEXT NOT NULL,
+            evidence_url TEXT NOT NULL,
+            set_no INTEGER NOT NULL CHECK(set_no BETWEEN 1 AND 5),
+            home_points INTEGER NOT NULL CHECK(home_points>=0),
+            away_points INTEGER NOT NULL CHECK(away_points>=0),
+            PRIMARY KEY(source_id,match_id,observed_at,set_no))""")
 
 def import_results(conn, registry_key, source_id, external_season_id, records, *, now, dry_run=True):
     if conn.in_transaction or type(dry_run) is not bool:
@@ -49,6 +59,16 @@ def import_results(conn, registry_key, source_id, external_season_id, records, *
         sets=observations=0
         for mid,r,parts in checked:
             sets+=fill_sets(conn,mid,parts)
+            for no,hp,ap in parts:
+                key=(source_id,mid,_utc(r["observed_at"]),no)
+                previous=conn.execute("""SELECT home_points,away_points,evidence_url FROM vb6_set_score_observations
+                    WHERE source_id=? AND match_id=? AND observed_at=? AND set_no=?""",key).fetchone()
+                if previous is not None and tuple(previous)!=(hp,ap,r["evidence_url"]):
+                    raise ValueError("Set score observation conflict")
+                if previous is None:
+                    conn.execute("""INSERT INTO vb6_set_score_observations
+                        (source_id,match_id,observed_at,set_no,home_points,away_points,evidence_url)
+                        VALUES(?,?,?,?,?,?,?)""",(*key,hp,ap,r["evidence_url"]))
             observations+=int(record(conn,source_id,r["external_id"],external_season_id,r,now))
         if dry_run:conn.rollback()
         else:conn.commit()
