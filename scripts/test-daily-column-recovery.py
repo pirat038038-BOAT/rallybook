@@ -81,6 +81,24 @@ class Tests(unittest.TestCase):
         self.assertEqual(forward,{a['tableKey']:36,b['tableKey']:54})
         self.assertEqual(M['basketball_forward_priority']({},today),{})
         self.assertEqual(M['ordered_jobs'](jobs,scores,state,basketball_today=forward)[0][0],b['tableKey'])
+    def test_basketball_scores24_prior_queue(self):
+        today=dt.date(2026,12,13)
+        day=(today+dt.timedelta(days=1)).isoformat()
+        now=dt.datetime(2026,12,13,12,tzinfo=dt.timezone.utc)
+        key='Scores24|basketball|league-one'
+        context={'provider':'Scores24','leagueSlug':'league-one','tableKey':key,'teamIds':['11','22']}
+        row={'date':day,'status':'scheduled','sourceContexts':[context,context]}
+        docs={('basketball',day):(None,{'matches':[row]})}
+        table={'sport':'basketball','provider':'Scores24','source':'https://scores24.live/en/basketball/l-league-one/standings','rows':[{'teamId':'11','rank':1},{'teamId':'22','rank':2}]}
+        def queue(cache=None,checks=None,boards=docs,tables=None):
+            return M['basketball_scores24_prior_queue'](boards,today,{key:table} if tables is None else tables,cache or {},checks or {},now)
+        self.assertEqual(queue(),[key])
+        self.assertEqual(queue(cache={key:{}}),[])
+        self.assertEqual(queue(checks={key:{'checkedAt':now.isoformat()}}),[])
+        self.assertEqual(queue(checks={key:{'checkedAt':(now-dt.timedelta(hours=6)).isoformat()}}),[key])
+        self.assertEqual(queue(tables={key:{**table,'source':'https://example.com/standings'}}),[])
+        self.assertEqual(queue(boards={('basketball',day):(None,{'matches':[{**row,'sourceConflicts':True}]})}),[])
+        self.assertEqual(queue(tables={key:{**table,'rows':[{'teamId':'99','rank':1}]}}),[])
     def test_basketball_espn_current_scope_priority_without_context(self):
         today=dt.date(2026,12,8);day=today.isoformat()
         row={'provider':'Betapilive','date':day,'start':'2026-12-08T13:00:00Z','competition':'WNCAA','country':'USA','gender':'women','discipline':'teams','a':'Alpha','b':'Beta','aId':'10','bId':'20','status':'scheduled'}
