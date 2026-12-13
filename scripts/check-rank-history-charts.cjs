@@ -16,3 +16,13 @@ assert.equal((combo.match(/data-rh-rank-line d="([^"]+)"/)[1].match(/M/g)||[]).l
 assert.equal((R.combinedChart({name:'A'},comboRow,false).match(/data-rh-rank-label="/g)||[]).length,0);
 assert(R.combinedChart({name:'A'},[make(null,0)]).includes('ยังไม่มีอันดับ'));
 console.log('PASS: dual axes, one shared calendar, centered bar indicators, rank point labels, held publication and gap handling');
+
+const stats=R.combinedStats(comboRow);
+assert.equal(stats.latest.value,80);assert.equal(stats.best,80);assert.equal(stats.worst,100);
+assert.equal(stats.up,1);assert.equal(stats.down,1);assert.equal(stats.same,1);assert.equal(stats.held,1);assert.equal(stats.comparable,3);
+assert.equal(R.combinedStats([make(null,0)]).best,null);
+assert(combo.includes('data-rh-summary')&&combo.includes('role="button" data-rh-bar'));
+assert.equal(R.rankAxisStep(80),20);assert.equal(R.rankAxisStep(0),1);
+const edge=R.combinedChart({name:'Rank 1'},[make(1,0),make(1,1)]);
+assert(edge.includes('data-rh-summary')&&!edge.includes('NaN')&&!edge.includes('Infinity'));
+console.log('PASS: ranking summaries, accessible movement bars, axis intervals, rank 1 and empty periods');
