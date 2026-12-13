@@ -5,6 +5,7 @@ on:
       - 'dist/football-league-center.*'
       - 'dist/football-league-master.json'
       - 'scripts/check-football-league-center.cjs'
+      - 'scripts/*football-priority-a-source-audit.cjs'
       - '.github/workflows/football-league-center.yml'
   workflow_dispatch:
 permissions:
@@ -19,3 +20,4 @@ jobs:
           node-version: '22'
       - run: node --check dist/football-league-center.js
       - run: node scripts/check-football-league-center.cjs
+      - run: node scripts/check-football-priority-a-source-audit.cjs
