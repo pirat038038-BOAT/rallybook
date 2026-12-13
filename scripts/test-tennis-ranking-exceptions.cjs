@@ -18,5 +18,6 @@ async function testEntries(){
  const docs={'ranking-history.json':manifest,'ranking-bios.json.gz':bios,older:{provider:'TennisExplorer',players:{[a]:{rank:310}}},prior:{provider:'TennisExplorer',players:{[b]:{rank:200}}},current:{provider:'TennisExplorer',players:{[a]:{rank:250},[b]:{rank:190},[c]:{rank:500}}}};
  const run=async()=> (await load(async p=>docs[p],{type:'men-singles',week:dates[1],view:'entries'})).data;
  let d=await run();assert.equal(d.players.filter(p=>p.verifiedEntry).length,2);assert.equal(d.players.find(p=>p.url===a).entryStatus,'returned');assert.equal(d.players.find(p=>p.url===a).lastPriorRank,310);assert.equal(d.players.find(p=>p.url===c).entryStatus,'first-observed');
+ delete docs.older;d=await run();assert.equal(d.players.find(p=>p.url===a).entryStatus,'history-incomplete');assert.equal(d.players.find(p=>p.url===c).entryStatus,'history-incomplete');
  docs.prior.positiveOnly=true;d=await run();assert.equal(d.players.filter(p=>p.verifiedEntry).length,0);
 }
