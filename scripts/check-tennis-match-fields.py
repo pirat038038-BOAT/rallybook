@@ -2162,3 +2162,18 @@ assert fields['apply_catalogue'](fixture,newer)==0
 assert fields['apply_reviewed_metadata'](fixture,reviewed)==1
 assert r[16]['catalogueMetadata']['officialId']=='M-ITF-USA-2026-055'
 print('PASS: exact newer same-edition reschedule rebind, stale and changed ID/edition quarantine, idempotence.')
+
+# Saved birth dates may fill a gap only for the exact name and profile URL.
+u='https://www.tennisexplorer.com/player/alpha/'
+player={'url':u,'name':'Alice Alpha','gender':'women'}
+bio={'source':u,'provider':'TennisExplorer','name':'Alice Alpha','tour':'women','birthDate':'2000-01-02'}
+daily={'date':'2026-12-13','players':{'player/alpha':player}}
+recover_birth=fields['recover_daily_birth_dates']
+assert recover_birth(daily,{'explorerIdentities':{u:bio}})==(1,0)
+assert player['birthDate']=='2000-01-02' and player['birthDateSource']==u
+assert recover_birth(daily,{'explorerIdentities':{u:bio}})==(0,0)
+del player['birthDate']
+assert recover_birth(daily,{'explorerIdentities':{u:{**bio,'name':'Other Alpha'}}})==(0,0)
+assert recover_birth(daily,{'explorerIdentities':{u:bio},'explorerPlayers':{u:{**bio,'birthDate':'2001-01-02'}}})==(0,1)
+assert 'birthDate' not in player
+print('Passed exact saved birth-date recovery and conflict protection.')
