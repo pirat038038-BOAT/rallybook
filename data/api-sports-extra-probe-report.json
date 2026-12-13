@@ -1,8 +1,8 @@
 {
   "sports": {
     "basketball": {
-      "attemptedAt": "2026-12-12T17:06:43.223501+00:00",
-      "reservedHour": "2026-12-12T17",
+      "attemptedAt": "2026-12-13T07:29:29.734471+00:00",
+      "reservedHour": "2026-12-13T07",
       "requests": 1,
       "reserved": 2,
       "mode": "approved_supplement",
@@ -10,44 +10,44 @@
       "marketGaps": {
         "2026-12-13": {
           "moneyline": {
-            "missing": 171,
-            "stale": 1,
-            "fresh": 87
+            "missing": 99,
+            "stale": 5,
+            "fresh": 13
           },
           "handicap": {
-            "missing": 165,
+            "missing": 104,
             "stale": 0,
-            "fresh": 94
+            "fresh": 13
           },
           "totals": {
-            "missing": 259,
+            "missing": 117,
             "stale": 0,
             "fresh": 0
           },
           "oddEven": {
-            "missing": 259,
+            "missing": 117,
             "stale": 0,
             "fresh": 0
           }
         },
         "2026-12-14": {
           "moneyline": {
-            "missing": 134,
-            "stale": 0,
-            "fresh": 0
+            "missing": 143,
+            "stale": 3,
+            "fresh": 23
           },
           "handicap": {
-            "missing": 134,
+            "missing": 143,
             "stale": 0,
-            "fresh": 0
+            "fresh": 26
           },
           "totals": {
-            "missing": 134,
+            "missing": 169,
             "stale": 0,
             "fresh": 0
           },
           "oddEven": {
-            "missing": 134,
+            "missing": 169,
             "stale": 0,
             "fresh": 0
           }
@@ -64,9 +64,9 @@
           "oddsArchive": "ok"
         }
       },
-      "targetDate": "2026-12-13",
-      "upcomingCanonical": 259,
-      "missingOrStaleMarketWeight": 3268,
+      "targetDate": "2026-12-14",
+      "upcomingCanonical": 169,
+      "missingOrStaleMarketWeight": 2118,
       "quotaChecks": [
         {
           "endpoint": "/games",
@@ -77,9 +77,9 @@
       "remaining": 99,
       "gamesResponseIssue": "provider_error_multiple_or_unknown",
       "gamesDateFailure": {
-        "date": "2026-12-13",
+        "date": "2026-12-14",
         "reason": "provider_error_or_invalid_schema",
-        "until": "2026-12-12T20:06:45.021651+00:00"
+        "until": "2026-12-13T10:29:31.389203+00:00"
       },
       "reason": "provider_error_or_invalid_schema"
     }
