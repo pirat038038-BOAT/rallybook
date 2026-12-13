@@ -1438,6 +1438,7 @@ def ranking_exception_priority(folder,candidates,gaps,today):
     previous_end=(dt.date.fromisoformat(monday)-dt.timedelta(days=1)).isoformat()
     previous_start=(dt.date.fromisoformat(monday)-dt.timedelta(days=7)).isoformat()
     result={}
+    mixed_members=set(m.get('mixedPlayers',[]))
     for key,info in m.get('types',{}).items():
         if key not in ('men-singles','women-singles','men-doubles','women-doubles'):continue
         pubs=info.get('publications',{});expected=info.get('expected',[])
@@ -1449,8 +1450,9 @@ def ranking_exception_priority(folder,candidates,gaps,today):
                 path=(folder/entry['path']).resolve()
                 if not path.is_relative_to(folder.resolve()):return None
                 s=json.loads(gzip.decompress(path.read_bytes()))
-                if s.get('date')!=date or not s.get('complete') or s.get('positiveOnly'):return None
-                if not isinstance(s.get('players'),dict):return None
+                if s.get('date')!=date or s.get('complete') is not True or s.get('positiveOnly'):return None
+                if not isinstance(s.get('players'),dict) or (type(entry.get('count')) is int and len(s['players'])!=entry['count']):return None
+                if entry.get('provider') and s.get('provider') and entry['provider']!=s['provider']:return None
                 return s
             except (OSError,ValueError,KeyError):return None
         current=snapshot(cutoff,monday)
@@ -1464,6 +1466,7 @@ def ranking_exception_priority(folder,candidates,gaps,today):
             dropout=bool(comparable and ranked(prior.get(u)))
             item=result.setdefault(u,{'dropout':False,'types':[]})
             item['dropout']|=dropout;item['types'].append(key)
+            if key.endswith('-doubles') and u in mixed_members:item['types'].append('mixed')
     return result
 
 def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,gaps=None,levels=None,level_cycle=None,daily_gaps=None,daily_slots=1,ranking_exceptions=None):
@@ -1732,6 +1735,7 @@ def main():
     supplements,profile_stats=supplement_profile_fields(candidates,identities,records,legacy,catalog,dt.datetime.now(dt.timezone.utc).date(),wta_physical,wikidata_measurements(candidates,data.get('wikidataPhysical',{})),doubles_country_evidence(candidates,D/'doubles-data/index.json.gz',dt.datetime.now(dt.timezone.utc).date()),combined_atp_physical(candidates,data,dt.datetime.now(dt.timezone.utc).date())[0])
     data['profileRecoveryQueue']['rankingExceptionPriority']['attemptedProfiles']=sum(u in ranking_exceptions for u in attempted_urls)
     data['profileRecoveryQueue']['rankingExceptionPriority']['identityAccepted']=sum(u in ranking_exceptions for u in identity_urls)
+    data['profileRecoveryQueue']['rankingExceptionPriority']['byDiscipline']={k:{'eligible':sum(k in p['types'] for p in ranking_exceptions.values()),'selected':sum(u in ranking_exceptions and k in ranking_exceptions[u]['types'] for u,_,_ in ([] if paused else jobs)),'attempted':sum(u in ranking_exceptions and k in ranking_exceptions[u]['types'] for u in attempted_urls),'identityAccepted':sum(u in ranking_exceptions and k in ranking_exceptions[u]['types'] for u in identity_urls)} for k in ('men-singles','women-singles','men-doubles','women-doubles','mixed')}
     data['profileFieldSupplement']=supplements
     data['profileFieldCoverage']=profile_stats
     _,atp_evidence_stats=combined_atp_physical(candidates,data,dt.datetime.now(dt.timezone.utc).date())
