@@ -398,6 +398,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
   for day in chosen:
    for source_day in [day,(dt.date.fromisoformat(day)-dt.timedelta(days=1)).isoformat()]:odds_jobs.append((sport,source_day))
  odds_jobs=sorted(set(odds_jobs),key=lambda j:(abs((dt.date.fromisoformat(j[1])-today).days),j))
+ if hourly_odds:odds_jobs=RECOVERY['basketball_board_recovery_order'](odds_jobs,docs,today,state,dt.datetime.now(TZ),P['winner_coverage_gap'])
  badminton_board_health={}
  volleyball_board_health={}
  basketball_board_health={}
@@ -416,7 +417,16 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
   with concurrent.futures.ThreadPoolExecutor(max_workers=6)as pool:
    for (sport,day),fresh,error in pool.map(get_odds,odds_jobs[offset:offset+24]):
     if error:
-     state.setdefault('oddsChecks',{})[sport+'|'+day]=error
+     checks=state.setdefault('oddsChecks',{});key=sport+'|'+day
+     if sport=='basketball' and error.get('status')=='failed' and market_failure_reason(error.get('error')) in ('source_backoff','time_budget'):
+      # A skipped request must not erase a previous observation or look like
+      # a genuine new attempt. Preserve the original observation timestamp.
+      prior=checks.get(key,{})
+      if prior.get('status')=='deferred' and not prior.get('deferredAt'):prior={}
+      checks[key]={**prior,'status':'deferred','deferredAt':error['checkedAt'],'deferredReason':market_failure_reason(error.get('error')),'source':error['source'],'attemptedAt':prior.get('attemptedAt') or prior.get('checkedAt')}
+     elif sport=='basketball':
+      checks[key]={**error,'attemptedAt':error['checkedAt']}
+     else:checks[key]=error
      if error.get('status') in ('failed','partial'):errors.append(error)
     for m in fresh:
      for ctx in m['sourceContexts']:
