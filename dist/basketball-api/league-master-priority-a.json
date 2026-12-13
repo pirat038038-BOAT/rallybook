@@ -3,7 +3,7 @@
   "sport": "basketball",
   "source": "Rallybook_Basketball_League_Master.xlsx / League Master / Priority A",
   "priority": "A",
-  "notes": "Priority A catalog. Native scopes remain separate. catalogue_scope_only is an identity mapping only; no fixture, entitlement or live completeness claim. Existing observed mappings retain their evidence.",
+  "notes": "Priority A catalog; exact native provider scopes kept separate, including provider-defined cup/League types. Catalogue-only identity does not imply fixtures, entitlement or completeness. Japan renamed divisions, aggregated PBA and ambiguous leagues remain unmapped.",
   "leagues": [
     {
       "id": "BB0001",
@@ -74,8 +74,26 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "20",
+        "sourceCountry": "USA",
+        "sourceNames": [
+          "NBA - G League"
+        ],
+        "competitionType": "League"
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name_type",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 24
+      }
     },
     {
       "id": "BB0007",
@@ -86,8 +104,24 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "63",
+        "sourceCountry": "Mexico",
+        "sourceNames": [
+          "LNBP"
+        ],
+        "competitionType": "League"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0008",
@@ -110,8 +144,24 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "76",
+        "sourceCountry": "Puerto Rico",
+        "sourceNames": [
+          "BSN"
+        ],
+        "competitionType": "League"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0011",
@@ -134,8 +184,26 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "26",
+        "sourceCountry": "Brazil",
+        "sourceNames": [
+          "NBB"
+        ],
+        "competitionType": "League"
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name_type",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 7
+      }
     },
     {
       "id": "BB0019",
@@ -146,8 +214,24 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "27",
+        "sourceCountry": "Brazil",
+        "sourceNames": [
+          "LBF W"
+        ],
+        "competitionType": "League"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0020",
@@ -158,8 +242,26 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "18",
+        "sourceCountry": "Argentina",
+        "sourceNames": [
+          "Liga A"
+        ],
+        "competitionType": "League"
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name_type",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 4
+      }
     },
     {
       "id": "BB0021",
@@ -170,8 +272,26 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "206",
+        "sourceCountry": "Argentina",
+        "sourceNames": [
+          "Liga Femenina Women"
+        ],
+        "competitionType": "League"
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name_type",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 14
+      }
     },
     {
       "id": "BB0023",
@@ -182,8 +302,26 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "114",
+        "sourceCountry": "Chile",
+        "sourceNames": [
+          "LNB"
+        ],
+        "competitionType": "League"
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name_type",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 3
+      }
     },
     {
       "id": "BB0024",
@@ -206,8 +344,26 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "110",
+        "sourceCountry": "Uruguay",
+        "sourceNames": [
+          "Liga Uruguaya"
+        ],
+        "competitionType": "League"
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name_type",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 4
+      }
     },
     {
       "id": "BB0026",
@@ -314,8 +470,27 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "105",
+        "sourceCountry": "Turkey",
+        "sourceNames": [
+          "TKBL W",
+          "KBSL W"
+        ],
+        "competitionType": "League"
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name_type",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 5
+      }
     },
     {
       "id": "BB0041",
@@ -581,8 +756,27 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "83",
+        "sourceCountry": "Russia",
+        "sourceNames": [
+          "Superleague A W",
+          "Premier League W"
+        ],
+        "competitionType": "League"
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name_type",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 6
+      }
     },
     {
       "id": "BB0051",
@@ -1090,8 +1284,24 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "269",
+        "sourceCountry": "Thailand",
+        "sourceNames": [
+          "TBL"
+        ],
+        "competitionType": "League"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0131",
@@ -1114,8 +1324,26 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "409",
+        "sourceCountry": "Lebanon",
+        "sourceNames": [
+          "Division 1"
+        ],
+        "competitionType": "League"
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name_type",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 6
+      }
     },
     {
       "id": "BB0145",
@@ -1571,8 +1799,24 @@
       "priority": "A",
       "type": "International club",
       "level": "Continental",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "194",
+        "sourceCountry": "Europe",
+        "sourceNames": [
+          "Eurocup"
+        ],
+        "competitionType": "cup"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0242",
@@ -1583,8 +1827,24 @@
       "priority": "A",
       "type": "International club",
       "level": "Continental",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "202",
+        "sourceCountry": "Europe",
+        "sourceNames": [
+          "Champions League"
+        ],
+        "competitionType": "cup"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0243",
@@ -1595,8 +1855,24 @@
       "priority": "A",
       "type": "International club",
       "level": "Continental",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "201",
+        "sourceCountry": "Europe",
+        "sourceNames": [
+          "FIBA Europe Cup"
+        ],
+        "competitionType": "cup"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0244",
@@ -1607,8 +1883,26 @@
       "priority": "A",
       "type": "International club",
       "level": "Continental",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "198",
+        "sourceCountry": "Europe",
+        "sourceNames": [
+          "ABA League"
+        ],
+        "competitionType": "cup"
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name_type",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 8
+      }
     },
     {
       "id": "BB0245",
@@ -1619,8 +1913,24 @@
       "priority": "A",
       "type": "International club",
       "level": "Continental",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "203",
+        "sourceCountry": "Europe",
+        "sourceNames": [
+          "ABA League 2"
+        ],
+        "competitionType": "cup"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0246",
@@ -1631,8 +1941,26 @@
       "priority": "A",
       "type": "International club",
       "level": "Continental",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "369",
+        "sourceCountry": "Europe",
+        "sourceNames": [
+          "ENBL"
+        ],
+        "competitionType": "cup"
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name_type",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 3
+      }
     },
     {
       "id": "BB0247",
@@ -1643,8 +1971,24 @@
       "priority": "A",
       "type": "International club",
       "level": "Continental",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "359",
+        "sourceCountry": "Europe",
+        "sourceNames": [
+          "Euroleague Women"
+        ],
+        "competitionType": "cup"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0248",
@@ -1655,8 +1999,26 @@
       "priority": "A",
       "type": "International club",
       "level": "Continental",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "360",
+        "sourceCountry": "Europe",
+        "sourceNames": [
+          "EuroCup Women"
+        ],
+        "competitionType": "cup"
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_and_native_fixture_league_id_country_name_type",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 7
+      }
     },
     {
       "id": "BB0249",
@@ -1667,8 +2029,24 @@
       "priority": "A",
       "type": "International club",
       "level": "Continental",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "363",
+        "sourceCountry": "Europe",
+        "sourceNames": [
+          "WABA League Women"
+        ],
+        "competitionType": "cup"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0250",
@@ -1679,8 +2057,24 @@
       "priority": "A",
       "type": "International club",
       "level": "Continental",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "366",
+        "sourceCountry": "Europe",
+        "sourceNames": [
+          "EWBL Women"
+        ],
+        "competitionType": "cup"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0251",
@@ -1691,8 +2085,24 @@
       "priority": "A",
       "type": "International club",
       "level": "Continental",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "299",
+        "sourceCountry": "World",
+        "sourceNames": [
+          "Champions League Americas"
+        ],
+        "competitionType": "cup"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0252",
@@ -1715,8 +2125,24 @@
       "priority": "A",
       "type": "International club",
       "level": "Continental",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "421",
+        "sourceCountry": "World",
+        "sourceNames": [
+          "WBLA Women"
+        ],
+        "competitionType": "League"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0254",
@@ -1751,8 +2177,24 @@
       "priority": "A",
       "type": "International club",
       "level": "Continental",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "386",
+        "sourceCountry": "Asia",
+        "sourceNames": [
+          "EASL"
+        ],
+        "competitionType": "League"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0257",
@@ -1763,8 +2205,24 @@
       "priority": "A",
       "type": "International club",
       "level": "Continental",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "389",
+        "sourceCountry": "Asia",
+        "sourceNames": [
+          "WASL"
+        ],
+        "competitionType": "League"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0258",
@@ -1787,8 +2245,24 @@
       "priority": "A",
       "type": "International club",
       "level": "Continental",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "328",
+        "sourceCountry": "Africa",
+        "sourceNames": [
+          "BAL"
+        ],
+        "competitionType": "League"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0260",
@@ -1811,8 +2285,24 @@
       "priority": "A",
       "type": "International club",
       "level": "Continental",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "280",
+        "sourceCountry": "World",
+        "sourceNames": [
+          "Intercontinental Cup"
+        ],
+        "competitionType": "cup"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0262",
@@ -1823,8 +2313,24 @@
       "priority": "A",
       "type": "National team",
       "level": "International",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "281",
+        "sourceCountry": "World",
+        "sourceNames": [
+          "World Cup"
+        ],
+        "competitionType": "cup"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0263",
@@ -1835,8 +2341,24 @@
       "priority": "A",
       "type": "National team",
       "level": "International",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "284",
+        "sourceCountry": "World",
+        "sourceNames": [
+          "World Cup Women"
+        ],
+        "competitionType": "League"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0264",
@@ -1847,8 +2369,24 @@
       "priority": "A",
       "type": "National team",
       "level": "International",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "192",
+        "sourceCountry": "World",
+        "sourceNames": [
+          "Olympic Games"
+        ],
+        "competitionType": "cup"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0265",
@@ -1859,8 +2397,24 @@
       "priority": "A",
       "type": "National team",
       "level": "International",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "193",
+        "sourceCountry": "World",
+        "sourceNames": [
+          "Olympic Games Women"
+        ],
+        "competitionType": "cup"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0266",
@@ -1919,8 +2473,24 @@
       "priority": "A",
       "type": "National team",
       "level": "International",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "197",
+        "sourceCountry": "Europe",
+        "sourceNames": [
+          "EuroBasket"
+        ],
+        "competitionType": "cup"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0271",
@@ -1943,8 +2513,24 @@
       "priority": "A",
       "type": "National team",
       "level": "International",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "282",
+        "sourceCountry": "World",
+        "sourceNames": [
+          "AmeriCup"
+        ],
+        "competitionType": "cup"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0273",
@@ -1955,8 +2541,24 @@
       "priority": "A",
       "type": "National team",
       "level": "International",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "283",
+        "sourceCountry": "World",
+        "sourceNames": [
+          "AmeriCup Women"
+        ],
+        "competitionType": "cup"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0274",
@@ -1967,8 +2569,24 @@
       "priority": "A",
       "type": "National team",
       "level": "International",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "301",
+        "sourceCountry": "Asia",
+        "sourceNames": [
+          "Asia Cup"
+        ],
+        "competitionType": "cup"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0275",
@@ -1979,8 +2597,24 @@
       "priority": "A",
       "type": "National team",
       "level": "International",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "310",
+        "sourceCountry": "Asia",
+        "sourceNames": [
+          "Asia Cup Women"
+        ],
+        "competitionType": "cup"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0276",
@@ -1991,8 +2625,24 @@
       "priority": "A",
       "type": "National team",
       "level": "International",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "324",
+        "sourceCountry": "Africa",
+        "sourceNames": [
+          "AfroBasket"
+        ],
+        "competitionType": "cup"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0277",
@@ -2003,8 +2653,24 @@
       "priority": "A",
       "type": "National team",
       "level": "International",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "325",
+        "sourceCountry": "Africa",
+        "sourceNames": [
+          "AfroBasket Women"
+        ],
+        "competitionType": "cup"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0278",
@@ -2039,8 +2705,24 @@
       "priority": "A",
       "type": "National team",
       "level": "International",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "303",
+        "sourceCountry": "Asia",
+        "sourceNames": [
+          "Asian Games"
+        ],
+        "competitionType": "cup"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0281",
@@ -2051,8 +2733,24 @@
       "priority": "A",
       "type": "National team",
       "level": "International",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "302",
+        "sourceCountry": "Asia",
+        "sourceNames": [
+          "Asian Games Women"
+        ],
+        "competitionType": "cup"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0282",
@@ -2063,8 +2761,24 @@
       "priority": "A",
       "type": "National team",
       "level": "International",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "304",
+        "sourceCountry": "Asia",
+        "sourceNames": [
+          "Southeast Asian Games"
+        ],
+        "competitionType": "cup"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0283",
@@ -2075,8 +2789,24 @@
       "priority": "A",
       "type": "National team",
       "level": "International",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "305",
+        "sourceCountry": "Asia",
+        "sourceNames": [
+          "Southeast Asian Games Women"
+        ],
+        "competitionType": "cup"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0284",
@@ -2087,8 +2817,24 @@
       "priority": "A",
       "type": "National team",
       "level": "International",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "308",
+        "sourceCountry": "Asia",
+        "sourceNames": [
+          "SEABA Championship"
+        ],
+        "competitionType": "cup"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0285",
@@ -2099,8 +2845,24 @@
       "priority": "A",
       "type": "National team",
       "level": "International",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "307",
+        "sourceCountry": "Asia",
+        "sourceNames": [
+          "SEABA Championship Women"
+        ],
+        "competitionType": "cup"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     }
   ]
 }
