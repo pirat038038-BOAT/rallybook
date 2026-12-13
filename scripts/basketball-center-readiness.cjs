@@ -12,6 +12,17 @@ function main(){
  const report=A.build(before,archiveDates,(kind,date)=>read(path.join(folders[kind],date+'.json.gz')));
  const readOptional=name=>{try{return read(path.join(ROOT,'data',name))}catch{return null}};
  report.fixtureRecovery=A.fixtureRecovery(report,readOptional('api-sports-extra-probe-report.json')?.sports?.basketball,readOptional('api-basketball-reservation-status.json'),readOptional('api-basketball-games-date-cooldown.json'),Date.parse(report.checkedAt));
+ const browser=require('../dist/basketball-center.js'),now=Date.parse(report.checkedAt);
+ report.standingsInventory=before.leagues.filter(l=>browser.sourceScope(l)?.provider==='API-Basketball').map(l=>{
+  const folder=path.join(DIST,'basketball-api','standings',l.binding.leagueId);
+  let files=[];try{files=fs.readdirSync(folder).filter(f=>/^20\d\d(?:-20\d\d)?\.json\.gz$/.test(f))}catch(e){if(e.code!=='ENOENT')throw e;}
+  const seasons=files.sort().reverse().map(f=>{
+   const season=f.slice(0,-8);let doc=null;try{doc=read(path.join(folder,f))}catch{}
+   const v=browser.standingsEvidence(doc,l.binding,season,now);
+   return {season,status:v.status,checkedAt:v.checkedAt,attemptedAt:v.attemptedAt,stale:v.stale,tables:v.tables.length,rows:v.tables.reduce((n,t)=>n+t.rows.length,0),rejectedTables:v.rejectedTables};
+  });
+  return {id:l.id,leagueId:l.binding.leagueId,seasons};
+ });
  const out=path.join(DIST,'basketball-api','league-readiness.json');
  fs.writeFileSync(out+'.tmp',JSON.stringify(report));fs.renameSync(out+'.tmp',out);
  console.log('BASKETBALL_LEAGUE_READINESS '+JSON.stringify(report.summary));
