@@ -345,7 +345,7 @@ def active_recovery_priority(hints,old,row,day,today,now):
 def detail_field_gap_priority(old,row,event,day,today,now):
  # Existing match-detail requests can also recover round, surface and venue.
  # Use the same retry/time/backoff limits; never infer a field from a price.
- if day!=today or row[5] not in ('scheduled','live','completed','retired') or (old or {}).get('lastError'):return 0
+ if not today<=day<=today+dt.timedelta(days=3) or row[5] not in ('scheduled','live','completed','retired') or (old or {}).get('lastError'):return 0
  if not hourly_eligible(old,day,today,now):return 0
  proof=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
  detail=proof.get('matchFields')
@@ -372,6 +372,21 @@ def hourly_order(candidates,today,limit):
  for x in ordered:
   if today.isoformat()<x[3]<=(today+dt.timedelta(days=3)).isoformat():
    future_days.setdefault(x[3],[]).append(x)
+ # Within each future day, interleave missing-field priority and oldest-attempt rotation.
+ # Preserve the existing 10% future allocation and every source eligibility gate.
+ for day,items in future_days.items():
+  items=list({x[2]:x for x in items}.values())
+  ranked=sorted(items,key=lambda x:(-x[-1],x[1],x[2]))
+  chosen=set();mixed=[];i=j=0
+  while len(mixed)<len(items):
+   if len(mixed)%2==0:
+    while ranked[i][2] in chosen:i+=1
+    item=ranked[i];i+=1
+   else:
+    while items[j][2] in chosen:j+=1
+    item=items[j];j+=1
+   mixed.append(item);chosen.add(item[2])
+  future_days[day]=mixed
  future=[]
  while future_days and len(future)<limit//10:
   for day in sorted(future_days):
