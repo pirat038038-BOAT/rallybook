@@ -624,7 +624,839 @@ def calendar_categoryless_title(value):
  # Only known terminal category labels, not words inside the event title.
  if not isinstance(value,str):return ''
  title=' '.join(value.split()).casefold()
- title=re.sub(r'(?:[,.]\s*|\s+)(?:(?:men|women|mixed)[,.]?\s+)?(?:singles|doubles)$','',title)
+ # Preserve the explicit season while removing a delimited category before it.
+ title=re.sub(r'[,\.]\s*(?:ms|ws|md|wd|xd|(?:men|women|mixed)[,.]?\s+(?:singles|doubles))\s+((?:19|20)\d{2})
+ title=re.sub(r'[,.]\s*(?:men|women|mixed|ms|ws|md|wd|xd)$','',title)
+ return ' '.join(title.split())
+
+def calendar_title(value,year):
+ # Strip the explicit matching season before OR after category removal.
+ # A different explicit edition year is never discarded for association.
+ title=calendar_categoryless_title(value)
+ title=re.sub(r'^'+str(year)+r'\s+','',title)
+ title=re.sub(r'\s+'+str(year)+r'$','',title)
+ return ' '.join(title.split())
+
+def calendar_edition_parts(value):
+ # Used for diagnostics only. A same-series title in a different year
+ # is not evidence that the source fixture belongs to this edition.
+ title=calendar_categoryless_title(value)
+ tokens=title.split()
+ if not tokens:return '',None
+ years=[int(x) for x in (tokens[0],tokens[-1]) if re.fullmatch(r'(?:19|20)\d{2}',x)]
+ if len(set(years))!=1:return title,None
+ year=years[0]
+ return calendar_title(value,year),year
+
+def edition_review_evidence(disputed,rows,now):
+ # Review only: even a unique independent order-of-play match is not
+ # sufficient to silently rewrite the source edition or merge identities.
+ approved_source=runpy.run_path(str(pathlib.Path(__file__).with_name('badminton-order-of-play.py')))['approved_source']
+ def fixture_key(r):
+  try:
+   day=calendar_date(r['date'])
+   start=dt.datetime.fromisoformat(r['start'].replace('Z','+00:00'))
+   if start.tzinfo is None or start.astimezone(TZ).date()!=day or r.get('sourceConflicts') or r.get('supplemental') or r.get('kickoffConfirmed') is False:return None
+   if r.get('status') in ('cancelled','postponed','unconfirmed'):return None
+   if any(not isinstance(p,dict) or p.get('mappingConflict') for p in r.get('alsoReportedBy',[]) or []):return None
+   category=(r.get('gender'),r.get('discipline'))
+   if category not in {v[:2] for v in CATEGORIES.values()}:return None
+   n=2 if category[1]=='doubles' else 1
+   sides=[]
+   for k in ('a','b'):
+    names=r[k].split('/')
+    if len(names)!=n:return None
+    names=[' '.join(x.casefold().split()) for x in names]
+    if any(not player_name(x) or len(x.split())<2 or any(len(t.rstrip('.'))<2 for t in x.split()) for x in names):return None
+    if len(set(names))!=n:return None
+    sides.append(tuple(sorted(names)))
+   if set(sides[0])&set(sides[1]):return None
+   return (day,start,category,tuple(sorted(sides)))
+  except (KeyError,TypeError,ValueError,AttributeError):return None
+ official={}
+ for r in rows:
+  if r.get('provider')!='BWF import' or r.get('status')!='scheduled':continue
+  p=r.get('tournamentCalendar')
+  if not isinstance(p,dict):continue
+  try:
+   approved_source(r['source'])
+   stamp=dt.datetime.fromisoformat(r['checkedAt'])
+   if stamp.tzinfo is None or not dt.timedelta(0)<=now-stamp<=dt.timedelta(hours=24):continue
+   if not all(isinstance(r.get(k),str) and re.fullmatch(r'[A-Za-z0-9_-]{1,100}',r[k]) for k in ('sourceEventId','sourceMatchId')):continue
+   if r['id']!='bwf-badminton-'+r['sourceEventId']+'-'+r['sourceMatchId']:continue
+   if CATEGORIES.get(r.get('category'),())[:2]!=(r.get('gender'),r.get('discipline')):continue
+  except (KeyError,TypeError,ValueError,AttributeError):continue
+  key=fixture_key(r)
+  if key is not None:official.setdefault((key,p['id']),[]).append(r)
+ stats={'disputedRows':len(disputed),'uniqueOfficialCandidates':0,'ambiguousOfficialCandidates':0,'noOfficialCandidate':0,'insufficientFixtureEvidence':0,'examples':[],'automaticCorrections':0}
+ for row,events in disputed:
+  key=fixture_key(row)
+  if key is None:stats['insufficientFixtureEvidence']+=1;continue
+  candidates=[r for eid in {e[0] for e in events} for r in official.get((key,eid),[])]
+  if len(candidates)!=1:
+   stats['ambiguousOfficialCandidates' if candidates else 'noOfficialCandidate']+=1;continue
+  stats['uniqueOfficialCandidates']+=1
+  if len(stats['examples'])<50:
+   candidate=candidates[0]
+   stats['examples'].append({'fixtureId':row['id'],'officialFixtureId':candidate['id'],'officialSource':candidate['source'],'calendarId':candidate['tournamentCalendar']['id'],'date':row['date'],'basis':'exact_full_names_kickoff_category_review_only'})
+ return stats
+
+def enrich_fixture_calendar(rows,cache,now):
+ # Tournament-level evidence only. No player alias, match identity, prize
+ # currency inference, or change to the canonical fixture's source IDs.
+ result={'matched':0,'venue':0,'prizeMoney':0,'hostCountry':0,'ambiguous':0,'countryConflict':0,'staleOrUnverified':0,'unmatched':0,'editionYearConflict':0,'nativeIdDisambiguated':0,'countryFilled':0}
+ reviews={};disputed=[]
+ result['retainedFreshProof']=0
+ # An unavailable cache is not a contradictory calendar observation.
+ # Reuse only a still-fresh, independently revalidated attached proof
+ # when neither relevant season has any cache entry at all.
+ quality=runpy.run_path(str(pathlib.Path(__file__).with_name('badminton-data-quality.py')))
+ cache=cache if isinstance(cache,dict) and cache.get('schema')==1 else {}
+ seasons=cache.get('seasons',{})
+ seasons=seasons if isinstance(seasons,dict) else {}
+ catalog=cache.get('catalogs',{})
+ countries=catalog.get('countries',{}) if isinstance(catalog,dict) else {}
+ country_names={}
+ try:
+  stamp=dt.datetime.fromisoformat(countries['checkedAt'])
+  if countries.get('source')==CATALOG_URLS['countries'] and countries.get('status')=='ok' and stamp.tzinfo is not None and dt.timedelta(0)<=now-stamp<=dt.timedelta(days=7):
+   for c in countries['entries']:
+    if isinstance(c,dict) and isinstance(c.get('id'),str) and re.fullmatch(r'[A-Z]{3}',c['id']) and isinstance(c.get('name'),str) and c['name'].strip():
+     country_names.setdefault(c['id'],set()).add(c['name'].strip())
+ except (KeyError,TypeError,ValueError,AttributeError):country_names={}
+ for row in rows:
+  # Re-evaluate previously attached calendar evidence on every refresh.
+  previous=row.pop('tournamentCalendar',None)
+  if row.get('sourceConflicts') or any(isinstance(p,dict) and p.get('mappingConflict') for p in row.get('alsoReportedBy',[]) or []):
+   result['staleOrUnverified']+=1;continue
+  try:day=calendar_date(row['date'])
+  except (KeyError,TypeError,ValueError):result['unmatched']+=1;continue
+  if previous and not row.get('supplemental') and not any(str(y) in seasons for y in (day.year-1,day.year)):
+   verified=quality['calendar_proof'](dict(row,tournamentCalendar=previous),now)
+   # Preserve original observation time and only the known calendar
+   # schema. In particular never infer a prize currency.
+   if verified and isinstance(verified,dict):
+    saved={k:verified[k] for k in ('id','name','from','to','provider','source','checkedAt','associationBasis') if k in verified}
+    for k in ('city','venue','series','level','hostCountry'):
+     if isinstance(verified.get(k),str) and verified[k].strip():saved[k]=verified[k]
+    code=verified.get('hostCountryCode')
+    if isinstance(code,str) and re.fullmatch(r'[A-Z]{3}',code) and code not in ('UNK','TBD','NIL'):
+     saved['hostCountryCode']=code;result['hostCountry']+=1
+    amount=verified.get('prizeMoney')
+    if isinstance(amount,dict) and type(amount.get('amount')) is int and amount['amount']>=0 and amount.get('currency') is None:
+     saved['prizeMoney']={'amount':amount['amount'],'currency':None};result['prizeMoney']+=1
+    if saved.get('venue'):result['venue']+=1
+    row['tournamentCalendar']=saved;result['matched']+=1;result['retainedFreshProof']+=1
+    continue
+  title=calendar_title(row.get('competition'),day.year)
+  candidates=[];edition_conflict=False;edition_evidence=[]
+  base_title,explicit_year=calendar_edition_parts(row.get('competition'))
+  for year in (day.year-1,day.year):
+   season=seasons.get(str(year),{})
+   if not isinstance(season,dict):continue
+   for e in season.get('events',[]):
+    if not isinstance(e,dict) or not title:continue
+    try:
+     if not calendar_date(e['from'])<=day<=calendar_date(e['to']):continue
+    except (KeyError,TypeError,ValueError):continue
+    event_title=calendar_title(e.get('name'),year)
+    if (explicit_year is None or explicit_year==year) and event_title==calendar_title(row.get('competition'),year):candidates.append(e)
+    elif explicit_year is not None and explicit_year!=year and base_title and event_title==base_title:
+     # Diagnostic only; confirm actual calendar provenance and date evidence.
+     try:
+      stamp=dt.datetime.fromisoformat(e['observedAt'])
+      if stamp.tzinfo is not None and dt.timedelta(0)<=now-stamp<=dt.timedelta(hours=24) and e.get('retainedPrevious') is False and e.get('provider')==PROVIDER and e.get('source')=='https://badmintonapi.com/documentation/calendar' and e.get('dateStatus')=='confirmed_range' and re.fullmatch(r'badmintonapi-tr_[A-Za-z0-9_-]{1,80}',e['id']):
+       edition_conflict=True
+       edition_evidence.append((e['id'],e['name'],e['from'],e['to'],year))
+     except (KeyError,TypeError,ValueError,AttributeError):pass
+  # A native exact tournament ID may disambiguate otherwise identical
+  # labels/date ranges; it must never override a conflicting edition year.
+  native=row.get('sourceTournamentId')
+  if len(candidates)>1 and row.get('provider')==PROVIDER and isinstance(native,str) and re.fullmatch(r'tr_[A-Za-z0-9_-]{1,80}',native):
+   exact=[e for e in candidates if e.get('id')=='badmintonapi-'+native]
+   if len(exact)==1:candidates=exact;result['nativeIdDisambiguated']+=1
+  if len(candidates)!=1:
+   result['ambiguous' if len(candidates)>1 else 'unmatched']+=1
+   if not candidates and edition_conflict:
+    result['editionYearConflict']+=1
+    disputed.append((row,edition_evidence))
+    # Keep the disputed source label and candidate proof separate. Never
+    # publish candidate metadata as a verified match association.
+    key=(str(row.get('provider') or 'unknown'),str(row.get('competition') or ''),explicit_year,tuple(sorted(set(edition_evidence))))
+    entry=reviews.setdefault(key,{'provider':key[0],'fixtureLabel':key[1],'fixtureYear':explicit_year,'matches':0,'firstDate':day.isoformat(),'lastDate':day.isoformat(),'candidates':[{'id':a,'name':b,'from':c,'to':d,'season':y} for a,b,c,d,y in key[3]],'sampleMatchIds':[]})
+    entry['matches']+=1;entry['firstDate']=min(entry['firstDate'],day.isoformat());entry['lastDate']=max(entry['lastDate'],day.isoformat())
+    if len(entry['sampleMatchIds'])<5 and isinstance(row.get('id'),str):entry['sampleMatchIds'].append({'id':row['id'],'date':day.isoformat()})
+   continue
+  e=candidates[0]
+  try:
+   stamp=dt.datetime.fromisoformat(e['observedAt'])
+   if stamp.tzinfo is None or not dt.timedelta(0)<=now-stamp<=dt.timedelta(hours=24) or e.get('retainedPrevious') is not False or e.get('provider')!=PROVIDER or e.get('source')!='https://badmintonapi.com/documentation/calendar' or e.get('dateStatus')!='confirmed_range' or not re.fullmatch(r'badmintonapi-tr_[A-Za-z0-9_-]{1,80}',e['id']):raise ValueError('Unverified tournament')
+   if row.get('provider')==PROVIDER and row.get('sourceTournamentId') and e['id']!='badmintonapi-'+row['sourceTournamentId']:raise ValueError('Conflicting tournament ID')
+  except (KeyError,TypeError,ValueError,AttributeError):
+   result['staleOrUnverified']+=1;continue
+  code=e.get('country')
+  names=country_names.get(code,set()) if isinstance(code,str) else set()
+  host=next(iter(names)) if len(names)==1 else None
+  current=row.get('country')
+  current=current.strip().casefold() if isinstance(current,str) else ''
+  if current not in ('','world','international','unknown','n/a','-','tbd','tba','none','null','ไม่ระบุ','ไม่มีข้อมูล') and (not isinstance(code,str) or current not in {code.casefold(),*(n.casefold() for n in names)}):
+   result['countryConflict']+=1;continue
+  proof={'id':e['id'],'name':e['name'],'from':e['from'],'to':e['to'],'provider':PROVIDER,'source':e['source'],'checkedAt':stamp.isoformat(),'associationBasis':'exact_event_title_season_and_confirmed_date_range'}
+  if isinstance(code,str) and re.fullmatch(r'[A-Z]{3}',code) and code not in ('UNK','TBD','NIL'):
+   proof['hostCountryCode']=code
+   if host:proof['hostCountry']=host
+   result['hostCountry']+=1
+   # Only a missing country may inherit the uniquely associated fresh
+   # tournament host. Keep generic World and explicit source claims intact.
+   # Record the calendar observation, not a fabricated match observation.
+   proofs=row.get('fieldEvidence',{})
+   missing=current in ('','unknown','n/a','-','tbd','tba','none','null','ไม่ระบุ','ไม่มีข้อมูล')
+   if missing and isinstance(proofs,dict) and 'country' not in proofs and isinstance(row.get('id'),str) and row['id'].strip():
+    row['country']=code
+    row['countryBasis']='verified_tournament_host'
+    row.setdefault('fieldEvidence',{})['country']={'provider':PROVIDER,'source':e['source'],'checkedAt':stamp.isoformat(),'sourceTournamentId':e['id'].removeprefix('badmintonapi-'),'sourceMatchId':row['id'],'associationBasis':proof['associationBasis']}
+    result['countryFilled']+=1
+  for k in ('city','venue','series','level'):
+   if isinstance(e.get(k),str) and e[k].strip():proof[k]=e[k].strip()
+  if proof.get('venue'):result['venue']+=1
+  if type(e.get('prizeMoney')) is int and e['prizeMoney']>=0:
+   # Calendar docs give the recorded integer, not its currency.
+   proof['prizeMoney']={'amount':e['prizeMoney'],'currency':None};result['prizeMoney']+=1
+  row['tournamentCalendar']=proof;result['matched']+=1
+ ordered=sorted(reviews.values(),key=lambda r:(-r['matches'],r['provider'],r['fixtureLabel']))
+ result['editionReviewGroupCount']=len(ordered)
+ result['editionReview']=ordered[:50]
+ result['editionEvidenceReview']=edition_review_evidence(disputed,rows,now) if disputed else {'disputedRows':0,'uniqueOfficialCandidates':0,'ambiguousOfficialCandidates':0,'noOfficialCandidate':0,'insufficientFixtureEvidence':0,'examples':[],'automaticCorrections':0}
+ return result
+
+def prioritize_result_detail(cache,now,candidate,attempts):
+ # Yesterday results expire, unlike reference catalogs. Allow a bounded
+ # priority slot only while the current season has recent usable evidence.
+ # A real detail attempt yields priority back to calendar/catalog for 4h.
+ if candidate is None:return False
+ try:
+  last=dt.datetime.fromisoformat(attempts['result_detail'])
+  if last.tzinfo is not None and dt.timedelta(0)<=now-last<dt.timedelta(hours=4):return False
+ except (KeyError,ValueError,TypeError):pass
+ try:
+  season=cache['seasons'][str(now.astimezone(TZ).year)]
+  checked=dt.datetime.fromisoformat(season['checkedAt'])
+  if checked.tzinfo is None or not dt.timedelta(0)<=now-checked<=dt.timedelta(hours=12):return False
+  if season.get('status') not in ('ok','partial'):return False
+  for e in season['events']:
+   if not isinstance(e,dict) or e.get('retainedPrevious') is not False or e.get('provider')!=PROVIDER or e.get('source')!='https://badmintonapi.com/documentation/calendar':continue
+   try:
+    stamp=dt.datetime.fromisoformat(e['observedAt'])
+    if stamp.tzinfo is not None and dt.timedelta(0)<=now-stamp<=dt.timedelta(hours=12):return True
+   except (KeyError,ValueError,TypeError):continue
+ except (KeyError,TypeError,ValueError,AttributeError):return False
+ return False
+
+def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None,player_names=()):
+ key=os.environ.get('BADMINTONAPI_FREE_KEY','')
+ if request is None and (not key.strip() or os.environ.get('BADMINTONAPI_PUBLICATION_APPROVED')!='true'):
+  rows,report=collect(now,days);return rows,[report]
+ remaining=None;minute=None;blocked=False
+ def network(url,on_reserved=None):
+  nonlocal remaining,minute,blocked
+  if blocked or remaining is not None and remaining<=0 or minute is not None and minute<=0:raise Deferred('Provider quota unavailable')
+  if not LIFECYCLE['request_allowed']('badmintonapi',os.environ,dt.datetime.now(dt.timezone.utc)):
+   raise Deferred('Lifecycle policy deferred request')
+  reserve(ledger_path,dt.datetime.now(dt.timezone.utc),paced=True)
+  if on_reserved is not None:on_reserved()
+  req=urllib.request.Request(url,headers={'Authorization':'Bearer '+key,'Accept':'application/json'})
+  try:
+   with urllib.request.urlopen(req,timeout=7) as res:
+    for h,field in [('X-Quota-Remaining','daily'),('X-RateLimit-Remaining','minute')]:
+     v=res.headers.get(h)
+     if isinstance(v,str) and v.isdecimal():
+      if field=='daily':remaining=int(v)
+      else:minute=int(v)
+    body=res.read(5000001)
+   if remaining==0:record_backoff(ledger_path,dt.datetime.now(dt.timezone.utc),daily_exhausted=True)
+   if len(body)>5000000:raise ValueError('Response too large')
+   return json.loads(body)
+  except urllib.error.HTTPError as e:
+   if e.code in (401,403,429):blocked=True
+   if e.code==429:
+    try:record_backoff(ledger_path,dt.datetime.now(dt.timezone.utc),e.headers.get('Retry-After') if e.headers else None,daily_exhausted=bool(e.headers and e.headers.get('X-Quota-Remaining')=='0'))
+    except (OSError,ValueError,TypeError):raise Deferred('Provider rate limit; unable to persist cooldown') from None
+   raise
+ get=request or network
+ def optional_get(url,mark):
+  # A locally deferred request must not start an endpoint retry cooldown.
+  # Once reserved, record before I/O even if the provider returns an error.
+  if request is not None:
+   mark();return request(url)
+  return network(url,on_reserved=mark)
+ candidates=[]
+ try:
+  reference_cache=read_json(calendar_path,{'schema':1})
+  reference=player_reference_index(reference_cache,now)
+ except (OSError,ValueError,TypeError,KeyError,AttributeError):reference_cache={};reference={}
+ try:rows,report=collect(now,days,fetch=lambda:get(URL),enabled=True,detail_candidates=candidates,player_reference=reference,tournament_cache=reference_cache)
+ except Deferred as e:rows,report=[],{'provider':PROVIDER,'date':None,'scope':'yesterday UTC results only','status':'deferred','matches':0,'error':str(e)}
+ reports=[report]
+ report['referencePlayerIds']=len(reference)
+ report['detailRecoveryStatus']='eligible' if candidates else 'no_eligible_candidates' if report.get('status') in ('ok','partial') else 'results_unavailable'
+ # Do not mark an optional endpoint attempted when the provider has already
+ # declared the budget exhausted. Preserve all stored reference observations.
+ if request is None and (blocked or remaining==0 or minute==0):
+  if candidates:report['detailRecoveryStatus']='provider_budget_deferred'
+  reports.append({'provider':PROVIDER,'scope':'reference_catalog','date':None,'status':'deferred','matches':0,'error':'Provider request budget unavailable'})
+  try:
+   cache=read_json(calendar_path,{'schema':1,'seasons':{}})
+   report['calendarCountryFilled']=recover_calendar_country(rows,cache,dt.datetime.now(dt.timezone.utc))
+  except (OSError,ValueError,TypeError,KeyError,AttributeError):report['calendarCountryStatus']='unavailable'
+  return rows,reports
+ # Calendar is metadata only. Cache each season for six hours; at most one
+ # year request per run. Preserve prior data on errors or incomplete refresh.
+ try:
+  cache=read_json(calendar_path,{'schema':1,'seasons':{}})
+  if cache.get('schema')!=1 or not isinstance(cache.get('seasons'),dict):raise ValueError('Invalid calendar cache')
+  years=[now.astimezone(TZ).year,now.astimezone(TZ).year+1]
+  # Persist attempts independently from successful observations. An unavailable
+  # optional endpoint must not monopolize the second free request each hour.
+  attempts=cache.setdefault('optionalAttempts',{})
+  if not isinstance(attempts,dict):raise ValueError('Invalid optional retry cache')
+  allowed_scopes={f'calendar:{y}' for y in years}|{f'catalog:{k}' for k in CATALOG_URLS}|{'result_detail'}
+  detail_attempts=cache.get('resultDetailAttempts',{})
+  if not isinstance(detail_attempts,dict):raise ValueError('Invalid detail retry cache')
+  candidate,detail_attempts,eligible_count=detail_attempt_selection(candidates,detail_attempts,now)
+  report['detailEligibleUncooledMatches']=eligible_count
+  for scope in list(attempts):
+   if scope not in allowed_scopes:attempts.pop(scope)
+  def retry_ready(scope):
+   try:
+    t=dt.datetime.fromisoformat(attempts[scope]);return t.tzinfo is None or t>now or now-t>=dt.timedelta(hours=2)
+   except (KeyError,ValueError,TypeError):return True
+  def record_attempt(scope):
+   attempts[scope]=now.isoformat();save_json(calendar_path,cache)
+  def due(year):
+   if not retry_ready(f'calendar:{year}'):return False
+   old=cache['seasons'].get(str(year),{})
+   try:t=dt.datetime.fromisoformat(old['checkedAt']);return t.tzinfo is None or now-t>=dt.timedelta(hours=6) or t>now
+   except (KeyError,ValueError,TypeError):return True
+  # On every other hour give a due next-season request first chance.
+  # Otherwise a failing current-season response can starve next year.
+  order=years if int(now.timestamp()//3600)%2==0 else years[::-1]
+  detail_priority=retry_ready('result_detail') and prioritize_result_detail(cache,now,candidate,attempts)
+  report['boundedDetailPriority']=detail_priority
+  year=None if detail_priority else next((y for y in order if due(y)),None)
+  if year is not None and report['status'] in ('ok','partial'):
+   if candidates:report['detailRecoveryStatus']='calendar_priority'
+   q=calendar_events(optional_get(CALENDAR_URL+'?'+urllib.parse.urlencode({'year':year}),lambda:record_attempt(f'calendar:{year}')),year,dt.datetime.now(dt.timezone.utc) if request is None else now)
+   partial=bool(q['rejected'] or q['paginationIncomplete'] or not q['events'])
+   old=cache['seasons'].get(str(year),{})
+   q['retainedConflictCount']=0
+   q['retainedRegressionCount']=0
+   if partial:
+    # A partial board cannot silently replace a prior observed identity,
+    # erase known dates or promote old evidence to a fresh observation.
+    retained={e['id']:dict(e,retainedPrevious=True) for e in old.get('events',[]) if isinstance(e,dict) and e.get('id')}
+    for e in q['events']:
+     prev=retained.get(e['id'])
+     if prev and prev.get('observedAt') and prev.get('provider')==PROVIDER and prev.get('source')==e.get('source'):
+      fields=('name','from','to','country','city','level','series','venue')
+      known=[k for k in fields if prev.get(k) not in (None,'')]
+      if any(e.get(k) not in (None,'') and e[k]!=prev[k] for k in known):
+       q['retainedConflictCount']+=1
+       continue
+      if any(e.get(k) in (None,'') for k in known):
+       q['retainedRegressionCount']+=1
+       continue
+     retained[e['id']]=e
+    q['events']=sorted(retained.values(),key=lambda e:(e.get('from') or '9999-12-31',e['id']))
+   q['incompleteDates']=sum(not e.get('from') or not e.get('to') for e in q['events'])
+   q['retainedCount']=sum(e.get('retainedPrevious') is True for e in q['events'])
+   q['status']='partial' if partial else 'ok'
+   cache['seasons'][str(year)]=q;cache['seasons']={str(y):cache['seasons'][str(y)] for y in years if str(y) in cache['seasons']}
+   save_json(calendar_path,cache)
+   reports.append({'provider':PROVIDER,'scope':'season_calendar','date':None,'status':q['status'],'matches':0,'year':year,'events':len(q['events']),'received':q['received'],'paginationIncomplete':q['paginationIncomplete'],'conflictingIds':q['conflictingIds'],'incompleteDates':q['incompleteDates'],'rejected':q['rejected'],'rejectionReasons':q['rejectionReasons'],'source':CALENDAR_URL,'retainedPrevious':partial,'retainedCount':q['retainedCount'],'retainedConflictCount':q['retainedConflictCount'],'retainedRegressionCount':q['retainedRegressionCount']})
+  elif year is None and report['status'] in ('ok','partial'):
+   catalogs=cache.setdefault('catalogs',{})
+   if not isinstance(catalogs,dict):raise ValueError('Invalid reference cache')
+   def catalog_due(kind):
+    if not retry_ready(f'catalog:{kind}'):return False
+    try:
+     stamp=dt.datetime.fromisoformat(catalogs[kind]['checkedAt']);return stamp.tzinfo is None or now-stamp>=dt.timedelta(days=1) or stamp>now
+    except (KeyError,ValueError,TypeError):return True
+   kind=None if detail_priority else next((k for k in CATALOG_URLS if catalog_due(k)),None)
+   if kind:
+    try:
+     if candidates:report['detailRecoveryStatus']='catalog_priority'
+     q=catalog_entries(optional_get(CATALOG_URLS[kind],lambda:record_attempt(f'catalog:{kind}')),kind,dt.datetime.now(dt.timezone.utc) if request is None else now)
+     catalogs[kind]=q;save_json(calendar_path,cache)
+     reports.append({'provider':PROVIDER,'scope':'reference_catalog','catalog':kind,'date':None,'status':'ok','matches':0,'entries':len(q['entries']),'source':CATALOG_URLS[kind]})
+    except (Deferred,OSError,ValueError,KeyError,TypeError,AttributeError) as e:
+     reports.append({'provider':PROVIDER,'scope':'reference_catalog','catalog':kind,'date':None,'status':'deferred' if isinstance(e,Deferred) else 'failed','matches':0,'source':CATALOG_URLS[kind],'error':type(e).__name__})
+   elif candidate is not None and retry_ready('result_detail'):
+    # Use the same optional slot; record the individual attempt before I/O.
+    try:
+     def mark_detail():
+      detail_attempts[detail_attempt_key(candidate)]=now.isoformat()
+      cache['resultDetailAttempts']=dict(sorted(detail_attempts.items(),key=lambda item:item[1],reverse=True)[:1000])
+      record_attempt('result_detail')
+     detail_diagnostics={}
+     report['detailResponseShape']=detail_diagnostics
+     row=recover_result_detail(candidate,optional_get('https://api.badmintonapi.com/v1/events/'+candidate['id'],mark_detail),dt.datetime.now(dt.timezone.utc) if request is None else now,days,reference,detail_diagnostics,cache)
+     rows.append(row)
+     report['detailRecoveryStatus']='recovered';report['detailRecoveredMatches']=1
+     reports.append({'provider':PROVIDER,'scope':'yesterday_result_detail','date':row['date'],'status':'ok','matches':1,'source':URL,'candidateMatches':len(candidates)})
+    except (Deferred,OSError,ValueError,KeyError,TypeError,AttributeError) as e:
+     report['detailRecoveryStatus']='request_deferred' if isinstance(e,Deferred) else 'detail_not_verified'
+     report['detailFailureReason']='request_deferred' if isinstance(e,Deferred) else detail_failure_reason(e)
+     reports.append({'provider':PROVIDER,'scope':'yesterday_result_detail','date':None,'status':'deferred' if isinstance(e,Deferred) else 'partial','matches':0,'source':URL,'candidateMatches':len(candidates),'error':'HTTP '+str(e.code) if isinstance(e,urllib.error.HTTPError) else type(e).__name__})
+   else:
+    if candidates:report['detailRecoveryStatus']='retry_cooldown' if not retry_ready('result_detail') else 'event_retry_cooldown'
+    search=cache.setdefault('playerSearch',{})
+    if not isinstance(search,dict):raise ValueError('Invalid player search cache')
+    player_attempts=cache.setdefault('playerSearchAttempts',{})
+    if not isinstance(player_attempts,dict):raise ValueError('Invalid player retry cache')
+    # Keep failures separate from successful observations; prune expired entries.
+    for k,stamp in list(player_attempts.items()):
+     try:
+      t=dt.datetime.fromisoformat(stamp)
+      if t.tzinfo is None or not dt.timedelta(0)<=now-t<dt.timedelta(days=1):player_attempts.pop(k)
+     except (ValueError,TypeError):player_attempts.pop(k)
+    name=choose_player_query([*player_names,*search_names(rows)],search,now,player_attempts)
+    if name:
+     try:
+      def mark_player():
+       player_attempts[name.casefold()]=now.isoformat()
+       cache['playerSearchAttempts']=dict(sorted(player_attempts.items(),key=lambda kv:kv[1],reverse=True)[:2000]);save_json(calendar_path,cache)
+      q=player_search(optional_get(SEARCH_URL+'?'+urllib.parse.urlencode({'q':name,'kind':'player','limit':10}),mark_player),name,dt.datetime.now(dt.timezone.utc) if request is None else now)
+      search[name.casefold()]=q
+      cache['playerSearch']=dict(sorted(search.items(),key=lambda kv:kv[1].get('checkedAt',''),reverse=True)[:2000]);save_json(calendar_path,cache)
+      reports.append({'provider':PROVIDER,'scope':'player_search','date':None,'status':'ok','matches':0,'candidates':len(q['candidates']),'cachedQueries':len(cache['playerSearch']),'source':SEARCH_URL,'bindingStatus':'unverified_candidates'})
+     except (Deferred,OSError,ValueError,KeyError,TypeError,AttributeError) as e:
+      reports.append({'provider':PROVIDER,'scope':'player_search','date':None,'status':'deferred' if isinstance(e,Deferred) else 'failed','matches':0,'source':SEARCH_URL,'error':type(e).__name__})
+ except (Deferred,OSError,ValueError,KeyError,TypeError,AttributeError) as e:
+  reports.append({'provider':PROVIDER,'scope':'season_calendar','date':None,'status':'deferred' if isinstance(e,Deferred) else 'failed','matches':0,'source':CALENDAR_URL,'error':type(e).__name__})
+ try:
+  cache=read_json(calendar_path,{'schema':1,'seasons':{}})
+  if cache.get('schema')==1 and isinstance(cache.get('seasons'),dict):
+   report['calendarCountryFilled']=recover_calendar_country(rows,cache,dt.datetime.now(dt.timezone.utc) if request is None else now)
+ except (OSError,ValueError,TypeError,KeyError,AttributeError):
+  report['calendarCountryStatus']='unavailable'
+ return rows,reports
+,r' \1',title)
+ title=re.sub(r'(?:[,.]\s*|\s+)(?:(?:men|women|mixed)[,.]?\s+)?(?:singles|doubles)
+ title=re.sub(r'[,.]\s*(?:men|women|mixed|ms|ws|md|wd|xd)$','',title)
+ return ' '.join(title.split())
+
+def calendar_title(value,year):
+ # Strip the explicit matching season before OR after category removal.
+ # A different explicit edition year is never discarded for association.
+ title=calendar_categoryless_title(value)
+ title=re.sub(r'^'+str(year)+r'\s+','',title)
+ title=re.sub(r'\s+'+str(year)+r'$','',title)
+ return ' '.join(title.split())
+
+def calendar_edition_parts(value):
+ # Used for diagnostics only. A same-series title in a different year
+ # is not evidence that the source fixture belongs to this edition.
+ title=calendar_categoryless_title(value)
+ tokens=title.split()
+ if not tokens:return '',None
+ years=[int(x) for x in (tokens[0],tokens[-1]) if re.fullmatch(r'(?:19|20)\d{2}',x)]
+ if len(set(years))!=1:return title,None
+ year=years[0]
+ return calendar_title(value,year),year
+
+def edition_review_evidence(disputed,rows,now):
+ # Review only: even a unique independent order-of-play match is not
+ # sufficient to silently rewrite the source edition or merge identities.
+ approved_source=runpy.run_path(str(pathlib.Path(__file__).with_name('badminton-order-of-play.py')))['approved_source']
+ def fixture_key(r):
+  try:
+   day=calendar_date(r['date'])
+   start=dt.datetime.fromisoformat(r['start'].replace('Z','+00:00'))
+   if start.tzinfo is None or start.astimezone(TZ).date()!=day or r.get('sourceConflicts') or r.get('supplemental') or r.get('kickoffConfirmed') is False:return None
+   if r.get('status') in ('cancelled','postponed','unconfirmed'):return None
+   if any(not isinstance(p,dict) or p.get('mappingConflict') for p in r.get('alsoReportedBy',[]) or []):return None
+   category=(r.get('gender'),r.get('discipline'))
+   if category not in {v[:2] for v in CATEGORIES.values()}:return None
+   n=2 if category[1]=='doubles' else 1
+   sides=[]
+   for k in ('a','b'):
+    names=r[k].split('/')
+    if len(names)!=n:return None
+    names=[' '.join(x.casefold().split()) for x in names]
+    if any(not player_name(x) or len(x.split())<2 or any(len(t.rstrip('.'))<2 for t in x.split()) for x in names):return None
+    if len(set(names))!=n:return None
+    sides.append(tuple(sorted(names)))
+   if set(sides[0])&set(sides[1]):return None
+   return (day,start,category,tuple(sorted(sides)))
+  except (KeyError,TypeError,ValueError,AttributeError):return None
+ official={}
+ for r in rows:
+  if r.get('provider')!='BWF import' or r.get('status')!='scheduled':continue
+  p=r.get('tournamentCalendar')
+  if not isinstance(p,dict):continue
+  try:
+   approved_source(r['source'])
+   stamp=dt.datetime.fromisoformat(r['checkedAt'])
+   if stamp.tzinfo is None or not dt.timedelta(0)<=now-stamp<=dt.timedelta(hours=24):continue
+   if not all(isinstance(r.get(k),str) and re.fullmatch(r'[A-Za-z0-9_-]{1,100}',r[k]) for k in ('sourceEventId','sourceMatchId')):continue
+   if r['id']!='bwf-badminton-'+r['sourceEventId']+'-'+r['sourceMatchId']:continue
+   if CATEGORIES.get(r.get('category'),())[:2]!=(r.get('gender'),r.get('discipline')):continue
+  except (KeyError,TypeError,ValueError,AttributeError):continue
+  key=fixture_key(r)
+  if key is not None:official.setdefault((key,p['id']),[]).append(r)
+ stats={'disputedRows':len(disputed),'uniqueOfficialCandidates':0,'ambiguousOfficialCandidates':0,'noOfficialCandidate':0,'insufficientFixtureEvidence':0,'examples':[],'automaticCorrections':0}
+ for row,events in disputed:
+  key=fixture_key(row)
+  if key is None:stats['insufficientFixtureEvidence']+=1;continue
+  candidates=[r for eid in {e[0] for e in events} for r in official.get((key,eid),[])]
+  if len(candidates)!=1:
+   stats['ambiguousOfficialCandidates' if candidates else 'noOfficialCandidate']+=1;continue
+  stats['uniqueOfficialCandidates']+=1
+  if len(stats['examples'])<50:
+   candidate=candidates[0]
+   stats['examples'].append({'fixtureId':row['id'],'officialFixtureId':candidate['id'],'officialSource':candidate['source'],'calendarId':candidate['tournamentCalendar']['id'],'date':row['date'],'basis':'exact_full_names_kickoff_category_review_only'})
+ return stats
+
+def enrich_fixture_calendar(rows,cache,now):
+ # Tournament-level evidence only. No player alias, match identity, prize
+ # currency inference, or change to the canonical fixture's source IDs.
+ result={'matched':0,'venue':0,'prizeMoney':0,'hostCountry':0,'ambiguous':0,'countryConflict':0,'staleOrUnverified':0,'unmatched':0,'editionYearConflict':0,'nativeIdDisambiguated':0,'countryFilled':0}
+ reviews={};disputed=[]
+ result['retainedFreshProof']=0
+ # An unavailable cache is not a contradictory calendar observation.
+ # Reuse only a still-fresh, independently revalidated attached proof
+ # when neither relevant season has any cache entry at all.
+ quality=runpy.run_path(str(pathlib.Path(__file__).with_name('badminton-data-quality.py')))
+ cache=cache if isinstance(cache,dict) and cache.get('schema')==1 else {}
+ seasons=cache.get('seasons',{})
+ seasons=seasons if isinstance(seasons,dict) else {}
+ catalog=cache.get('catalogs',{})
+ countries=catalog.get('countries',{}) if isinstance(catalog,dict) else {}
+ country_names={}
+ try:
+  stamp=dt.datetime.fromisoformat(countries['checkedAt'])
+  if countries.get('source')==CATALOG_URLS['countries'] and countries.get('status')=='ok' and stamp.tzinfo is not None and dt.timedelta(0)<=now-stamp<=dt.timedelta(days=7):
+   for c in countries['entries']:
+    if isinstance(c,dict) and isinstance(c.get('id'),str) and re.fullmatch(r'[A-Z]{3}',c['id']) and isinstance(c.get('name'),str) and c['name'].strip():
+     country_names.setdefault(c['id'],set()).add(c['name'].strip())
+ except (KeyError,TypeError,ValueError,AttributeError):country_names={}
+ for row in rows:
+  # Re-evaluate previously attached calendar evidence on every refresh.
+  previous=row.pop('tournamentCalendar',None)
+  if row.get('sourceConflicts') or any(isinstance(p,dict) and p.get('mappingConflict') for p in row.get('alsoReportedBy',[]) or []):
+   result['staleOrUnverified']+=1;continue
+  try:day=calendar_date(row['date'])
+  except (KeyError,TypeError,ValueError):result['unmatched']+=1;continue
+  if previous and not row.get('supplemental') and not any(str(y) in seasons for y in (day.year-1,day.year)):
+   verified=quality['calendar_proof'](dict(row,tournamentCalendar=previous),now)
+   # Preserve original observation time and only the known calendar
+   # schema. In particular never infer a prize currency.
+   if verified and isinstance(verified,dict):
+    saved={k:verified[k] for k in ('id','name','from','to','provider','source','checkedAt','associationBasis') if k in verified}
+    for k in ('city','venue','series','level','hostCountry'):
+     if isinstance(verified.get(k),str) and verified[k].strip():saved[k]=verified[k]
+    code=verified.get('hostCountryCode')
+    if isinstance(code,str) and re.fullmatch(r'[A-Z]{3}',code) and code not in ('UNK','TBD','NIL'):
+     saved['hostCountryCode']=code;result['hostCountry']+=1
+    amount=verified.get('prizeMoney')
+    if isinstance(amount,dict) and type(amount.get('amount')) is int and amount['amount']>=0 and amount.get('currency') is None:
+     saved['prizeMoney']={'amount':amount['amount'],'currency':None};result['prizeMoney']+=1
+    if saved.get('venue'):result['venue']+=1
+    row['tournamentCalendar']=saved;result['matched']+=1;result['retainedFreshProof']+=1
+    continue
+  title=calendar_title(row.get('competition'),day.year)
+  candidates=[];edition_conflict=False;edition_evidence=[]
+  base_title,explicit_year=calendar_edition_parts(row.get('competition'))
+  for year in (day.year-1,day.year):
+   season=seasons.get(str(year),{})
+   if not isinstance(season,dict):continue
+   for e in season.get('events',[]):
+    if not isinstance(e,dict) or not title:continue
+    try:
+     if not calendar_date(e['from'])<=day<=calendar_date(e['to']):continue
+    except (KeyError,TypeError,ValueError):continue
+    event_title=calendar_title(e.get('name'),year)
+    if (explicit_year is None or explicit_year==year) and event_title==calendar_title(row.get('competition'),year):candidates.append(e)
+    elif explicit_year is not None and explicit_year!=year and base_title and event_title==base_title:
+     # Diagnostic only; confirm actual calendar provenance and date evidence.
+     try:
+      stamp=dt.datetime.fromisoformat(e['observedAt'])
+      if stamp.tzinfo is not None and dt.timedelta(0)<=now-stamp<=dt.timedelta(hours=24) and e.get('retainedPrevious') is False and e.get('provider')==PROVIDER and e.get('source')=='https://badmintonapi.com/documentation/calendar' and e.get('dateStatus')=='confirmed_range' and re.fullmatch(r'badmintonapi-tr_[A-Za-z0-9_-]{1,80}',e['id']):
+       edition_conflict=True
+       edition_evidence.append((e['id'],e['name'],e['from'],e['to'],year))
+     except (KeyError,TypeError,ValueError,AttributeError):pass
+  # A native exact tournament ID may disambiguate otherwise identical
+  # labels/date ranges; it must never override a conflicting edition year.
+  native=row.get('sourceTournamentId')
+  if len(candidates)>1 and row.get('provider')==PROVIDER and isinstance(native,str) and re.fullmatch(r'tr_[A-Za-z0-9_-]{1,80}',native):
+   exact=[e for e in candidates if e.get('id')=='badmintonapi-'+native]
+   if len(exact)==1:candidates=exact;result['nativeIdDisambiguated']+=1
+  if len(candidates)!=1:
+   result['ambiguous' if len(candidates)>1 else 'unmatched']+=1
+   if not candidates and edition_conflict:
+    result['editionYearConflict']+=1
+    disputed.append((row,edition_evidence))
+    # Keep the disputed source label and candidate proof separate. Never
+    # publish candidate metadata as a verified match association.
+    key=(str(row.get('provider') or 'unknown'),str(row.get('competition') or ''),explicit_year,tuple(sorted(set(edition_evidence))))
+    entry=reviews.setdefault(key,{'provider':key[0],'fixtureLabel':key[1],'fixtureYear':explicit_year,'matches':0,'firstDate':day.isoformat(),'lastDate':day.isoformat(),'candidates':[{'id':a,'name':b,'from':c,'to':d,'season':y} for a,b,c,d,y in key[3]],'sampleMatchIds':[]})
+    entry['matches']+=1;entry['firstDate']=min(entry['firstDate'],day.isoformat());entry['lastDate']=max(entry['lastDate'],day.isoformat())
+    if len(entry['sampleMatchIds'])<5 and isinstance(row.get('id'),str):entry['sampleMatchIds'].append({'id':row['id'],'date':day.isoformat()})
+   continue
+  e=candidates[0]
+  try:
+   stamp=dt.datetime.fromisoformat(e['observedAt'])
+   if stamp.tzinfo is None or not dt.timedelta(0)<=now-stamp<=dt.timedelta(hours=24) or e.get('retainedPrevious') is not False or e.get('provider')!=PROVIDER or e.get('source')!='https://badmintonapi.com/documentation/calendar' or e.get('dateStatus')!='confirmed_range' or not re.fullmatch(r'badmintonapi-tr_[A-Za-z0-9_-]{1,80}',e['id']):raise ValueError('Unverified tournament')
+   if row.get('provider')==PROVIDER and row.get('sourceTournamentId') and e['id']!='badmintonapi-'+row['sourceTournamentId']:raise ValueError('Conflicting tournament ID')
+  except (KeyError,TypeError,ValueError,AttributeError):
+   result['staleOrUnverified']+=1;continue
+  code=e.get('country')
+  names=country_names.get(code,set()) if isinstance(code,str) else set()
+  host=next(iter(names)) if len(names)==1 else None
+  current=row.get('country')
+  current=current.strip().casefold() if isinstance(current,str) else ''
+  if current not in ('','world','international','unknown','n/a','-','tbd','tba','none','null','ไม่ระบุ','ไม่มีข้อมูล') and (not isinstance(code,str) or current not in {code.casefold(),*(n.casefold() for n in names)}):
+   result['countryConflict']+=1;continue
+  proof={'id':e['id'],'name':e['name'],'from':e['from'],'to':e['to'],'provider':PROVIDER,'source':e['source'],'checkedAt':stamp.isoformat(),'associationBasis':'exact_event_title_season_and_confirmed_date_range'}
+  if isinstance(code,str) and re.fullmatch(r'[A-Z]{3}',code) and code not in ('UNK','TBD','NIL'):
+   proof['hostCountryCode']=code
+   if host:proof['hostCountry']=host
+   result['hostCountry']+=1
+   # Only a missing country may inherit the uniquely associated fresh
+   # tournament host. Keep generic World and explicit source claims intact.
+   # Record the calendar observation, not a fabricated match observation.
+   proofs=row.get('fieldEvidence',{})
+   missing=current in ('','unknown','n/a','-','tbd','tba','none','null','ไม่ระบุ','ไม่มีข้อมูล')
+   if missing and isinstance(proofs,dict) and 'country' not in proofs and isinstance(row.get('id'),str) and row['id'].strip():
+    row['country']=code
+    row['countryBasis']='verified_tournament_host'
+    row.setdefault('fieldEvidence',{})['country']={'provider':PROVIDER,'source':e['source'],'checkedAt':stamp.isoformat(),'sourceTournamentId':e['id'].removeprefix('badmintonapi-'),'sourceMatchId':row['id'],'associationBasis':proof['associationBasis']}
+    result['countryFilled']+=1
+  for k in ('city','venue','series','level'):
+   if isinstance(e.get(k),str) and e[k].strip():proof[k]=e[k].strip()
+  if proof.get('venue'):result['venue']+=1
+  if type(e.get('prizeMoney')) is int and e['prizeMoney']>=0:
+   # Calendar docs give the recorded integer, not its currency.
+   proof['prizeMoney']={'amount':e['prizeMoney'],'currency':None};result['prizeMoney']+=1
+  row['tournamentCalendar']=proof;result['matched']+=1
+ ordered=sorted(reviews.values(),key=lambda r:(-r['matches'],r['provider'],r['fixtureLabel']))
+ result['editionReviewGroupCount']=len(ordered)
+ result['editionReview']=ordered[:50]
+ result['editionEvidenceReview']=edition_review_evidence(disputed,rows,now) if disputed else {'disputedRows':0,'uniqueOfficialCandidates':0,'ambiguousOfficialCandidates':0,'noOfficialCandidate':0,'insufficientFixtureEvidence':0,'examples':[],'automaticCorrections':0}
+ return result
+
+def prioritize_result_detail(cache,now,candidate,attempts):
+ # Yesterday results expire, unlike reference catalogs. Allow a bounded
+ # priority slot only while the current season has recent usable evidence.
+ # A real detail attempt yields priority back to calendar/catalog for 4h.
+ if candidate is None:return False
+ try:
+  last=dt.datetime.fromisoformat(attempts['result_detail'])
+  if last.tzinfo is not None and dt.timedelta(0)<=now-last<dt.timedelta(hours=4):return False
+ except (KeyError,ValueError,TypeError):pass
+ try:
+  season=cache['seasons'][str(now.astimezone(TZ).year)]
+  checked=dt.datetime.fromisoformat(season['checkedAt'])
+  if checked.tzinfo is None or not dt.timedelta(0)<=now-checked<=dt.timedelta(hours=12):return False
+  if season.get('status') not in ('ok','partial'):return False
+  for e in season['events']:
+   if not isinstance(e,dict) or e.get('retainedPrevious') is not False or e.get('provider')!=PROVIDER or e.get('source')!='https://badmintonapi.com/documentation/calendar':continue
+   try:
+    stamp=dt.datetime.fromisoformat(e['observedAt'])
+    if stamp.tzinfo is not None and dt.timedelta(0)<=now-stamp<=dt.timedelta(hours=12):return True
+   except (KeyError,ValueError,TypeError):continue
+ except (KeyError,TypeError,ValueError,AttributeError):return False
+ return False
+
+def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None,player_names=()):
+ key=os.environ.get('BADMINTONAPI_FREE_KEY','')
+ if request is None and (not key.strip() or os.environ.get('BADMINTONAPI_PUBLICATION_APPROVED')!='true'):
+  rows,report=collect(now,days);return rows,[report]
+ remaining=None;minute=None;blocked=False
+ def network(url,on_reserved=None):
+  nonlocal remaining,minute,blocked
+  if blocked or remaining is not None and remaining<=0 or minute is not None and minute<=0:raise Deferred('Provider quota unavailable')
+  if not LIFECYCLE['request_allowed']('badmintonapi',os.environ,dt.datetime.now(dt.timezone.utc)):
+   raise Deferred('Lifecycle policy deferred request')
+  reserve(ledger_path,dt.datetime.now(dt.timezone.utc),paced=True)
+  if on_reserved is not None:on_reserved()
+  req=urllib.request.Request(url,headers={'Authorization':'Bearer '+key,'Accept':'application/json'})
+  try:
+   with urllib.request.urlopen(req,timeout=7) as res:
+    for h,field in [('X-Quota-Remaining','daily'),('X-RateLimit-Remaining','minute')]:
+     v=res.headers.get(h)
+     if isinstance(v,str) and v.isdecimal():
+      if field=='daily':remaining=int(v)
+      else:minute=int(v)
+    body=res.read(5000001)
+   if remaining==0:record_backoff(ledger_path,dt.datetime.now(dt.timezone.utc),daily_exhausted=True)
+   if len(body)>5000000:raise ValueError('Response too large')
+   return json.loads(body)
+  except urllib.error.HTTPError as e:
+   if e.code in (401,403,429):blocked=True
+   if e.code==429:
+    try:record_backoff(ledger_path,dt.datetime.now(dt.timezone.utc),e.headers.get('Retry-After') if e.headers else None,daily_exhausted=bool(e.headers and e.headers.get('X-Quota-Remaining')=='0'))
+    except (OSError,ValueError,TypeError):raise Deferred('Provider rate limit; unable to persist cooldown') from None
+   raise
+ get=request or network
+ def optional_get(url,mark):
+  # A locally deferred request must not start an endpoint retry cooldown.
+  # Once reserved, record before I/O even if the provider returns an error.
+  if request is not None:
+   mark();return request(url)
+  return network(url,on_reserved=mark)
+ candidates=[]
+ try:
+  reference_cache=read_json(calendar_path,{'schema':1})
+  reference=player_reference_index(reference_cache,now)
+ except (OSError,ValueError,TypeError,KeyError,AttributeError):reference_cache={};reference={}
+ try:rows,report=collect(now,days,fetch=lambda:get(URL),enabled=True,detail_candidates=candidates,player_reference=reference,tournament_cache=reference_cache)
+ except Deferred as e:rows,report=[],{'provider':PROVIDER,'date':None,'scope':'yesterday UTC results only','status':'deferred','matches':0,'error':str(e)}
+ reports=[report]
+ report['referencePlayerIds']=len(reference)
+ report['detailRecoveryStatus']='eligible' if candidates else 'no_eligible_candidates' if report.get('status') in ('ok','partial') else 'results_unavailable'
+ # Do not mark an optional endpoint attempted when the provider has already
+ # declared the budget exhausted. Preserve all stored reference observations.
+ if request is None and (blocked or remaining==0 or minute==0):
+  if candidates:report['detailRecoveryStatus']='provider_budget_deferred'
+  reports.append({'provider':PROVIDER,'scope':'reference_catalog','date':None,'status':'deferred','matches':0,'error':'Provider request budget unavailable'})
+  try:
+   cache=read_json(calendar_path,{'schema':1,'seasons':{}})
+   report['calendarCountryFilled']=recover_calendar_country(rows,cache,dt.datetime.now(dt.timezone.utc))
+  except (OSError,ValueError,TypeError,KeyError,AttributeError):report['calendarCountryStatus']='unavailable'
+  return rows,reports
+ # Calendar is metadata only. Cache each season for six hours; at most one
+ # year request per run. Preserve prior data on errors or incomplete refresh.
+ try:
+  cache=read_json(calendar_path,{'schema':1,'seasons':{}})
+  if cache.get('schema')!=1 or not isinstance(cache.get('seasons'),dict):raise ValueError('Invalid calendar cache')
+  years=[now.astimezone(TZ).year,now.astimezone(TZ).year+1]
+  # Persist attempts independently from successful observations. An unavailable
+  # optional endpoint must not monopolize the second free request each hour.
+  attempts=cache.setdefault('optionalAttempts',{})
+  if not isinstance(attempts,dict):raise ValueError('Invalid optional retry cache')
+  allowed_scopes={f'calendar:{y}' for y in years}|{f'catalog:{k}' for k in CATALOG_URLS}|{'result_detail'}
+  detail_attempts=cache.get('resultDetailAttempts',{})
+  if not isinstance(detail_attempts,dict):raise ValueError('Invalid detail retry cache')
+  candidate,detail_attempts,eligible_count=detail_attempt_selection(candidates,detail_attempts,now)
+  report['detailEligibleUncooledMatches']=eligible_count
+  for scope in list(attempts):
+   if scope not in allowed_scopes:attempts.pop(scope)
+  def retry_ready(scope):
+   try:
+    t=dt.datetime.fromisoformat(attempts[scope]);return t.tzinfo is None or t>now or now-t>=dt.timedelta(hours=2)
+   except (KeyError,ValueError,TypeError):return True
+  def record_attempt(scope):
+   attempts[scope]=now.isoformat();save_json(calendar_path,cache)
+  def due(year):
+   if not retry_ready(f'calendar:{year}'):return False
+   old=cache['seasons'].get(str(year),{})
+   try:t=dt.datetime.fromisoformat(old['checkedAt']);return t.tzinfo is None or now-t>=dt.timedelta(hours=6) or t>now
+   except (KeyError,ValueError,TypeError):return True
+  # On every other hour give a due next-season request first chance.
+  # Otherwise a failing current-season response can starve next year.
+  order=years if int(now.timestamp()//3600)%2==0 else years[::-1]
+  detail_priority=retry_ready('result_detail') and prioritize_result_detail(cache,now,candidate,attempts)
+  report['boundedDetailPriority']=detail_priority
+  year=None if detail_priority else next((y for y in order if due(y)),None)
+  if year is not None and report['status'] in ('ok','partial'):
+   if candidates:report['detailRecoveryStatus']='calendar_priority'
+   q=calendar_events(optional_get(CALENDAR_URL+'?'+urllib.parse.urlencode({'year':year}),lambda:record_attempt(f'calendar:{year}')),year,dt.datetime.now(dt.timezone.utc) if request is None else now)
+   partial=bool(q['rejected'] or q['paginationIncomplete'] or not q['events'])
+   old=cache['seasons'].get(str(year),{})
+   q['retainedConflictCount']=0
+   q['retainedRegressionCount']=0
+   if partial:
+    # A partial board cannot silently replace a prior observed identity,
+    # erase known dates or promote old evidence to a fresh observation.
+    retained={e['id']:dict(e,retainedPrevious=True) for e in old.get('events',[]) if isinstance(e,dict) and e.get('id')}
+    for e in q['events']:
+     prev=retained.get(e['id'])
+     if prev and prev.get('observedAt') and prev.get('provider')==PROVIDER and prev.get('source')==e.get('source'):
+      fields=('name','from','to','country','city','level','series','venue')
+      known=[k for k in fields if prev.get(k) not in (None,'')]
+      if any(e.get(k) not in (None,'') and e[k]!=prev[k] for k in known):
+       q['retainedConflictCount']+=1
+       continue
+      if any(e.get(k) in (None,'') for k in known):
+       q['retainedRegressionCount']+=1
+       continue
+     retained[e['id']]=e
+    q['events']=sorted(retained.values(),key=lambda e:(e.get('from') or '9999-12-31',e['id']))
+   q['incompleteDates']=sum(not e.get('from') or not e.get('to') for e in q['events'])
+   q['retainedCount']=sum(e.get('retainedPrevious') is True for e in q['events'])
+   q['status']='partial' if partial else 'ok'
+   cache['seasons'][str(year)]=q;cache['seasons']={str(y):cache['seasons'][str(y)] for y in years if str(y) in cache['seasons']}
+   save_json(calendar_path,cache)
+   reports.append({'provider':PROVIDER,'scope':'season_calendar','date':None,'status':q['status'],'matches':0,'year':year,'events':len(q['events']),'received':q['received'],'paginationIncomplete':q['paginationIncomplete'],'conflictingIds':q['conflictingIds'],'incompleteDates':q['incompleteDates'],'rejected':q['rejected'],'rejectionReasons':q['rejectionReasons'],'source':CALENDAR_URL,'retainedPrevious':partial,'retainedCount':q['retainedCount'],'retainedConflictCount':q['retainedConflictCount'],'retainedRegressionCount':q['retainedRegressionCount']})
+  elif year is None and report['status'] in ('ok','partial'):
+   catalogs=cache.setdefault('catalogs',{})
+   if not isinstance(catalogs,dict):raise ValueError('Invalid reference cache')
+   def catalog_due(kind):
+    if not retry_ready(f'catalog:{kind}'):return False
+    try:
+     stamp=dt.datetime.fromisoformat(catalogs[kind]['checkedAt']);return stamp.tzinfo is None or now-stamp>=dt.timedelta(days=1) or stamp>now
+    except (KeyError,ValueError,TypeError):return True
+   kind=None if detail_priority else next((k for k in CATALOG_URLS if catalog_due(k)),None)
+   if kind:
+    try:
+     if candidates:report['detailRecoveryStatus']='catalog_priority'
+     q=catalog_entries(optional_get(CATALOG_URLS[kind],lambda:record_attempt(f'catalog:{kind}')),kind,dt.datetime.now(dt.timezone.utc) if request is None else now)
+     catalogs[kind]=q;save_json(calendar_path,cache)
+     reports.append({'provider':PROVIDER,'scope':'reference_catalog','catalog':kind,'date':None,'status':'ok','matches':0,'entries':len(q['entries']),'source':CATALOG_URLS[kind]})
+    except (Deferred,OSError,ValueError,KeyError,TypeError,AttributeError) as e:
+     reports.append({'provider':PROVIDER,'scope':'reference_catalog','catalog':kind,'date':None,'status':'deferred' if isinstance(e,Deferred) else 'failed','matches':0,'source':CATALOG_URLS[kind],'error':type(e).__name__})
+   elif candidate is not None and retry_ready('result_detail'):
+    # Use the same optional slot; record the individual attempt before I/O.
+    try:
+     def mark_detail():
+      detail_attempts[detail_attempt_key(candidate)]=now.isoformat()
+      cache['resultDetailAttempts']=dict(sorted(detail_attempts.items(),key=lambda item:item[1],reverse=True)[:1000])
+      record_attempt('result_detail')
+     detail_diagnostics={}
+     report['detailResponseShape']=detail_diagnostics
+     row=recover_result_detail(candidate,optional_get('https://api.badmintonapi.com/v1/events/'+candidate['id'],mark_detail),dt.datetime.now(dt.timezone.utc) if request is None else now,days,reference,detail_diagnostics,cache)
+     rows.append(row)
+     report['detailRecoveryStatus']='recovered';report['detailRecoveredMatches']=1
+     reports.append({'provider':PROVIDER,'scope':'yesterday_result_detail','date':row['date'],'status':'ok','matches':1,'source':URL,'candidateMatches':len(candidates)})
+    except (Deferred,OSError,ValueError,KeyError,TypeError,AttributeError) as e:
+     report['detailRecoveryStatus']='request_deferred' if isinstance(e,Deferred) else 'detail_not_verified'
+     report['detailFailureReason']='request_deferred' if isinstance(e,Deferred) else detail_failure_reason(e)
+     reports.append({'provider':PROVIDER,'scope':'yesterday_result_detail','date':None,'status':'deferred' if isinstance(e,Deferred) else 'partial','matches':0,'source':URL,'candidateMatches':len(candidates),'error':'HTTP '+str(e.code) if isinstance(e,urllib.error.HTTPError) else type(e).__name__})
+   else:
+    if candidates:report['detailRecoveryStatus']='retry_cooldown' if not retry_ready('result_detail') else 'event_retry_cooldown'
+    search=cache.setdefault('playerSearch',{})
+    if not isinstance(search,dict):raise ValueError('Invalid player search cache')
+    player_attempts=cache.setdefault('playerSearchAttempts',{})
+    if not isinstance(player_attempts,dict):raise ValueError('Invalid player retry cache')
+    # Keep failures separate from successful observations; prune expired entries.
+    for k,stamp in list(player_attempts.items()):
+     try:
+      t=dt.datetime.fromisoformat(stamp)
+      if t.tzinfo is None or not dt.timedelta(0)<=now-t<dt.timedelta(days=1):player_attempts.pop(k)
+     except (ValueError,TypeError):player_attempts.pop(k)
+    name=choose_player_query([*player_names,*search_names(rows)],search,now,player_attempts)
+    if name:
+     try:
+      def mark_player():
+       player_attempts[name.casefold()]=now.isoformat()
+       cache['playerSearchAttempts']=dict(sorted(player_attempts.items(),key=lambda kv:kv[1],reverse=True)[:2000]);save_json(calendar_path,cache)
+      q=player_search(optional_get(SEARCH_URL+'?'+urllib.parse.urlencode({'q':name,'kind':'player','limit':10}),mark_player),name,dt.datetime.now(dt.timezone.utc) if request is None else now)
+      search[name.casefold()]=q
+      cache['playerSearch']=dict(sorted(search.items(),key=lambda kv:kv[1].get('checkedAt',''),reverse=True)[:2000]);save_json(calendar_path,cache)
+      reports.append({'provider':PROVIDER,'scope':'player_search','date':None,'status':'ok','matches':0,'candidates':len(q['candidates']),'cachedQueries':len(cache['playerSearch']),'source':SEARCH_URL,'bindingStatus':'unverified_candidates'})
+     except (Deferred,OSError,ValueError,KeyError,TypeError,AttributeError) as e:
+      reports.append({'provider':PROVIDER,'scope':'player_search','date':None,'status':'deferred' if isinstance(e,Deferred) else 'failed','matches':0,'source':SEARCH_URL,'error':type(e).__name__})
+ except (Deferred,OSError,ValueError,KeyError,TypeError,AttributeError) as e:
+  reports.append({'provider':PROVIDER,'scope':'season_calendar','date':None,'status':'deferred' if isinstance(e,Deferred) else 'failed','matches':0,'source':CALENDAR_URL,'error':type(e).__name__})
+ try:
+  cache=read_json(calendar_path,{'schema':1,'seasons':{}})
+  if cache.get('schema')==1 and isinstance(cache.get('seasons'),dict):
+   report['calendarCountryFilled']=recover_calendar_country(rows,cache,dt.datetime.now(dt.timezone.utc) if request is None else now)
+ except (OSError,ValueError,TypeError,KeyError,AttributeError):
+  report['calendarCountryStatus']='unavailable'
+ return rows,reports
+,'',title)
  title=re.sub(r'[,.]\s*(?:men|women|mixed|ms|ws|md|wd|xd)$','',title)
  return ' '.join(title.split())
 
