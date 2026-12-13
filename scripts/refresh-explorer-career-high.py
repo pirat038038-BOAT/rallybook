@@ -1274,7 +1274,7 @@ def level_priority_order(candidates,gaps,levels,cycle):
     return tuple(sorted(groups,key=score))
 
 def daily_rank_gaps(candidates,verified,data,folder,day):
-    """Read today's and tomorrow's retained Bangkok fixtures; exact roster identity only."""
+    """Read today's and next three days' retained Bangkok fixtures; exact roster identity only."""
     result={}
     stats={'daysRead':0,'matches':0,'expectedSlots':0,'confirmedSlots':0,'unlinkedSlots':0,'missingRankSlots':0,'profilesWithGaps':0}
     official={}
@@ -1285,7 +1285,7 @@ def daily_rank_gaps(candidates,verified,data,folder,day):
         if url in official:official[url]=None
         else:official[url]=r
     seen=set()
-    for offset in (0,1):
+    for offset in range(4):
         date=(day+dt.timedelta(days=offset)).isoformat()
         try:doc=json.loads(gzip.decompress((folder/(date+'.json.gz')).read_bytes()))
         except (OSError,EOFError,ValueError):continue
@@ -1333,8 +1333,8 @@ def daily_rank_gaps(candidates,verified,data,folder,day):
                 if not p.get('atpIdentityConflict') and isinstance(a,dict) and a.get('provider')=='ATP' and a.get('source')==u and a.get('tour')=='men' and usable(a,'men'):
                     stats['confirmedSlots']+=1;continue
                 stats['missingRankSlots']+=1
-                item=result.setdefault(u,{'firstDay':date,'kinds':set(),'slots':0})
-                item['kinds'].add(kind);item['slots']+=1
+                item=result.setdefault(u,{'firstDay':date,'kinds':set(),'slots':0,'dates':set()})
+                item['kinds'].add(kind);item['slots']+=1;item['dates'].add(date)
     stats['profilesWithGaps']=len(result)
     n=stats['expectedSlots']
     stats['confirmedPct']=round(100*stats['confirmedSlots']/n,2) if n else None
@@ -1419,7 +1419,7 @@ def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,g
         if not daily_gaps or limit<8 or len(selected)>=limit-1:break
         eligible=[j for q in queues.values() for j in q if j[0] in daily_gaps]+[j for j in retry if j[0] in daily_gaps]
         if eligible:
-            job=min(eligible,key=lambda j:(daily_gaps[j[0]]['firstDay'], -len(daily_gaps[j[0]]['kinds']), -daily_gaps[j[0]]['slots'], attempts.get(j[0],0),priority(j)))
+            job=min(eligible,key=lambda j:(daily_gaps[j[0]]['firstDay'], -len(daily_gaps[j[0]].get('dates',[])), -len(daily_gaps[j[0]]['kinds']), -daily_gaps[j[0]]['slots'], attempts.get(j[0],0),priority(j)))
             selected.append(job)
             if job[0] in attempts:retry.remove(job)
             else:queues[job[2] or 'unconfirmed'].remove(job)
@@ -1539,7 +1539,7 @@ def main():
     data['profileRecoveryQueue']['levelScope']='explicit retained completed-event levels; overlapping groups; selected jobs, not completed requests'
     data['profileRecoveryQueue']['periodicRankRechecksSelected']=sum(bool(verified[u]) and u in attempts and now-attempts[u]>=7*86400 for u,_,_ in ([] if paused else jobs))
     data['profileRecoveryQueue']['sourcePaused']=paused
-    data['profileRecoveryQueue']['dailyCareerHighPriority']={**daily_stats,'day':daily_day.isoformat(),'selectedProfiles':sum(u in daily_gaps for u,_,_ in ([] if paused else jobs)),'prioritySlotsPerBatch':3,'scope':'today and tomorrow Bangkok; retained exact roster identities; missing confirmed ranks only; up to three existing slots per twelve-hour batch'}
+    data['profileRecoveryQueue']['dailyCareerHighPriority']={**daily_stats,'day':daily_day.isoformat(),'selectedProfiles':sum(u in daily_gaps for u,_,_ in ([] if paused else jobs)),'prioritySlotsPerBatch':3,'scope':'today and next three days Bangkok; retained exact roster identities; missing confirmed ranks only; up to three existing slots per twelve-hour batch'}
     data['profileRecoveryQueue']['plannedAt']=dt.datetime.now(dt.timezone.utc).isoformat()
     start=time.monotonic();success=0;failures=0;retained_physical=0
     attempted_urls=[];identity_urls=[]
