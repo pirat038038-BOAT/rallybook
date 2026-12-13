@@ -1,7 +1,7 @@
 {
   "version": "4.12",
-  "generatedAt": "2026-12-13T06:42:14.536077+00:00",
-  "sourceGeneratedAt": "2026-12-13T06:42:14.125551+00:00",
+  "generatedAt": "2026-12-13T06:53:28.708788+00:00",
+  "sourceGeneratedAt": "2026-12-13T06:53:28.248645+00:00",
   "targetPct": 90,
   "days": {
     "2026-12-13": {
@@ -73,10 +73,10 @@
           "sourceRoutes": []
         },
         "freshPrice": {
-          "applicable": 247,
+          "applicable": 246,
           "available": 0,
           "coveragePct": 0.0,
-          "additionalNeeded": 223,
+          "additionalNeeded": 222,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
