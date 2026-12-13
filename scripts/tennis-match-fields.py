@@ -2345,7 +2345,48 @@ def read_health_input(path):
     except (OSError,ValueError):return {}
 
 
+def recover_daily_birth_dates(doc, profiles):
+    """Fill missing DOB only from exact saved profile identity, never current age or rank."""
+    count=0
+    conflicts=0
+    day=doc['date']
+    def valid(value):
+        try:return isinstance(value,str) and dt.date.fromisoformat(value).isoformat()==value and '1900-01-01'<=value<=day
+        except (TypeError,ValueError):return False
+    for key,player in doc['players'].items():
+        if not isinstance(player,dict):continue
+        members=bound_team_members(player)
+        if not members:
+            url=canonical_profile_url(player.get('url'))
+            if not url or key!=url.split('www.tennisexplorer.com/',1)[1].rstrip('/'):continue
+            members=[player]
+        for member in members:
+            if member.get('birthDate'):continue
+            url=canonical_profile_url(member.get('url'))
+            name=ODDS['team_key'](member.get('name') or '', 'tennis','')
+            if not url or not name.startswith('fulltokens:'):continue
+            observations=[]
+            for section in ('explorerIdentities','explorerPlayers'):
+                record=profiles.get(section,{}).get(url)
+                if not isinstance(record,dict) or record.get('provider')!='TennisExplorer' or record.get('source')!=url:continue
+                if ODDS['team_key'](record.get('name') or '', 'tennis','')!=name:continue
+                if record.get('tour') not in ('men','women'):continue
+                if member.get('gender') in ('men','women') and member['gender']!=record['tour']:continue
+                if valid(record.get('birthDate')):observations.append((record['birthDate'],record['tour']))
+            if len(set(observations))>1:conflicts+=1;continue
+            if observations:
+                member['birthDate']=observations[0][0]
+                member['birthDateSource']=url
+                count+=1
+    return count,conflicts
+
+
 def update(today, cache, daily=DAILY):
+    try:
+        saved_profiles=json.loads((ROOT/'dist/career-high.json').read_bytes())
+    except (OSError,ValueError):
+        saved_profiles={}
+    if not isinstance(saved_profiles,dict):saved_profiles={}
     catalogue_path=ROOT/'data/moviodds-mapping/tennis.json'
     try:
         catalogue=json.loads(catalogue_path.read_bytes())
@@ -2388,6 +2429,7 @@ def update(today, cache, daily=DAILY):
             continue
         before_columns=daily_column_coverage(doc,include_eligible_ids=True)
         counts=recover(doc,cache)
+        counts['birthDatesRecovered'],counts['birthDateConflicts']=recover_daily_birth_dates(doc,saved_profiles)
         ranking_names=ranking_profile_names(daily/'rankings',day,today,ranking_cache)
         # Never rebind old fixtures against a current provider board.
         counts['catalogueTitles']=0 if offset<-2 else apply_catalogue(doc,catalogue,profile_catalog,ranking_names)
@@ -2399,7 +2441,7 @@ def update(today, cache, daily=DAILY):
         counts['singlesTypeUpdates']=apply_singles_type(doc,daily/'rankings',today)
         counts['rankingAndCountryUpdates']=apply_singles_rankings(doc,daily/'rankings',today)
         counts['doublesRankingUpdates']=apply_doubles_rankings(doc,daily/'rankings',today)
-        if any(counts[key] for key in ('written','catalogueTitles','utrLocations','reviewedMetadata','rankingAndCountryUpdates','doublesRankingUpdates','doublesTypeUpdates','singlesTypeUpdates')):
+        if any(counts[key] for key in ('written','catalogueTitles','utrLocations','reviewedMetadata','rankingAndCountryUpdates','doublesRankingUpdates','doublesTypeUpdates','singlesTypeUpdates','birthDatesRecovered')):
             save(path,doc)
             if path.with_suffix('').exists():save(path.with_suffix(''),doc)
         report=quality(doc)
