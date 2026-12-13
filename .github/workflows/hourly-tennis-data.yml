@@ -159,6 +159,11 @@ jobs:
             python scripts/check-career-high.py
             git config user.name "rallybook-hourly-bot"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            if timeout 180s python scripts/tennis11-career-high-gap-inventory.py --publish; then
+              git add dist/tennis11-career-high-gaps.json
+            else
+              echo "::warning::Tennis 11 gap report unavailable; retaining last validated report"
+            fi
             git add dist/career-high.json
             if ! git diff --cached --quiet; then
               git commit -m "Refresh verified tennis career-high profiles"
