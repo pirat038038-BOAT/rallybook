@@ -240,3 +240,19 @@ assert(nativeXml.includes('<c:pt idx="2"><c:v>-2</c:v>')&&nativeXml.includes('<c
 assert(entries.get('xl/worksheets/sheet3.xml').includes('<drawing r:id="rId1"/>'));
 assert(entries.has('xl/drawings/_rels/drawing3.xml.rels'));
 console.log('PASS: V15 editable native Excel combination chart package, primary/secondary axis, worksheet references, signed values, zero and blank gaps');
+
+const auditDates=['2026-01-05','2026-01-12','2026-01-19','2026-01-26','2026-02-02','2026-02-09','2026-02-16'];
+const auditDoc={today:'2026-02-10',calendarVerified:true,expected:auditDates,publications:[[auditDates[0],'https://example.test/a',true],[auditDates[1],'',true],[auditDates[3],'',false],[auditDates[4],'',true],[auditDates[4],'',true],[auditDates[5],'',true],['2026-02-03','',true]],players:{'https://example.test/audit/':[[0,80],[5,-1],[6,90]]}};
+const auditResult=R.rankCoverageAudit(auditDoc,'https://example.test/audit/','2026-01-01','2026-02-28');
+assert.equal(auditResult.expected,6);assert.equal(auditResult.ranked,1);assert.equal(auditResult.unranked,1);
+assert.equal(auditResult.missing,1);assert.equal(auditResult.incomplete,1);assert.equal(auditResult.duplicate,1);assert.equal(auditResult.invalid,1);
+assert.equal(auditResult.unexpected,1);assert.equal(auditResult.additional,4);assert.equal(auditResult.coverage,100*2/6);
+assert.equal(auditResult.ranked+auditResult.unranked+auditResult.missing+auditResult.incomplete+auditResult.duplicate+auditResult.invalid,auditResult.expected);
+assert.equal(R.rankCoverageAudit(auditDoc,'https://example.test/audit/','2026-02-11','2026-02-28').coverage,null);
+assert.equal(R.rankCoverageAudit({...auditDoc,calendarVerified:false},'https://example.test/audit/','2026-01-01','2026-02-28').calendarVerified,false);
+const auditConflict={...auditDoc,publications:auditDoc.publications.filter(p=>p[0]!=='2026-02-03')};
+assert.equal(R.series(auditConflict,'https://example.test/audit/','2026','week').find(p=>p.start===auditDates[4]).value,null);
+const auditSheets=R.rankExportSheets([{name:'A'}],[[]],{coverageAudits:[auditResult]});
+assert.equal(auditSheets.at(-2).name,'Coverage summary');assert.equal(auditSheets.at(-1).name,'Publication audit');assert.equal(auditSheets.at(-1).rows.length,8);
+assert(R.rankCoverageHtml([{name:'A & B'}],[auditResult]).includes('A &amp; B'));
+console.log('PASS: V16 historical coverage reconciliation, publication conflicts, missing and invalid records, target gap, future cutoff and Excel audit');
