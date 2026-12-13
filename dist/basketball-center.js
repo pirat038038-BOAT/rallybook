@@ -53,10 +53,29 @@ function final(r){
  const s=r.score.map(v=>typeof v==='string'&&/^\d+$/.test(v)?Number(v):v);
  return s.every(v=>Number.isSafeInteger(v)&&v>=0)&&r.winner===(s[0]>s[1]?1:s[1]>s[0]?2:'draw')?s:null;
 }
-function history(rows,team,opponent,scope,size,cutoff){
- const observed=[];
+const MAX_HISTORY_DAYS=366;
+function archiveRangePlan(from,to,manifest){
+ if(!dateOk(from)||!dateOk(to)||from>to)return null;
+ const days=Math.round((Date.parse(to)-Date.parse(from))/86400000)+1;
+ if(days>MAX_HISTORY_DAYS)return null;
+ if(!Array.isArray(manifest))return {days,dates:null,missing:null};
+ const dates=[...new Set(manifest.filter(d=>dateOk(d)&&d>=from&&d<=to))].sort();
+ return {days,dates,missing:days-dates.length};
+}
+function sampleReadiness(rows,team,opponent,cutoff,now=Date.now()){
+ if(!known(team)||!dateOk(cutoff))return null;
+ const ids=new Map();for(const r of rows)ids.set(r?.id,(ids.get(r?.id)||0)+1);
+ const clean=rows.filter(r=>r&&typeof r.id==='string'&&ids.get(r.id)===1&&dateOk(r.date)&&Number.isFinite(Date.parse(r.start))&&Date.parse(r.start)<=now&&final(r));
+ return ['overall','home','away','h2h'].map(scope=>{
+  if(scope==='h2h'&&!known(opponent)||['home','away'].includes(scope)&&clean.some(r=>r.provider==='Scores24'))return {scope,available:null,windows:[]};
+  const n=history(clean,team,opponent,scope,clean.length,cutoff,now).matches;
+  return {scope,available:n,windows:[5,10,15,20,25].map(target=>({target,available:Math.min(n,target),missing:Math.max(0,target-n)}))};
+ });
+}
+function history(rows,team,opponent,scope,size,cutoff,now=Date.now()){
+ const observed=[],ids=new Map();for(const r of rows)ids.set(r?.id,(ids.get(r?.id)||0)+1);
  for(const r of rows){
-  if(r.date>=cutoff)continue;
+  if(!r||typeof r.id!=='string'||ids.get(r.id)!==1||!dateOk(r.date)||r.date>=cutoff||!Number.isFinite(Date.parse(r.start))||Date.parse(r.start)>now)continue;
   const s=final(r);if(!s)continue;
   const side=String(r.aId)===team?0:String(r.bId)===team?1:-1;
   if(side<0||scope==='home'&&nativeOrientation(r)[side]!=='home'||scope==='away'&&nativeOrientation(r)[side]!=='away'||scope==='h2h'&&(!opponent||String(side===0?r.bId:r.aId)!==opponent))continue;
@@ -149,7 +168,7 @@ function teamProfile(rows,league,teamId,cutoff,now=Date.now()){
  const team=teamDirectory(own).find(t=>t.id===teamId);
  if(!team)return null;
  const scopes=b.provider==='Scores24'?['overall']:['overall','home','away'];
- const windows=Object.fromEntries(scopes.map(scope=>[scope,Object.fromEntries([5,10,15,20,25].map(n=>[n,history(own,teamId,'',scope,n,cutoff)]))]));
+ const windows=Object.fromEntries(scopes.map(scope=>[scope,Object.fromEntries([5,10,15,20,25].map(n=>[n,history(own,teamId,'',scope,n,cutoff,now)]))]));
  const finished=own.filter(r=>r.date<cutoff&&Date.parse(r.start)<=now&&final(r)).sort((a,b)=>Date.parse(b.start)-Date.parse(a.start)||a.id.localeCompare(b.id));
  const upcoming=own.filter(r=>r.status==='scheduled'&&Date.parse(r.start)>now).sort((a,b)=>Date.parse(a.start)-Date.parse(b.start)||a.id.localeCompare(b.id));
  return {team,provider:b.provider,leagueId:league.id,windows,finished,upcoming};
@@ -364,10 +383,10 @@ function historicalComparison(rows,league,a,b,scope,size,cutoff,now=Date.now()){
  if(provider==='Scores24'&&['home','away'].includes(scope))return null;
  const ids=new Map();for(const r of rows)ids.set(r?.id,(ids.get(r?.id)||0)+1);
  const clean=rows.filter(r=>r?.provider===provider&&typeof r.id==='string'&&ids.get(r.id)===1&&dateOk(r.date)&&r.date<cutoff&&Number.isFinite(Date.parse(r.start))&&Date.parse(r.start)<=now&&final(r));
- const make=(id,opp)=>{const windows=Object.fromEntries(HISTORY_WINDOWS.map(n=>[n,history(clean,id,opp,scope,n,cutoff)])),sample=windows[size];return {windows,sample,periods:historyPeriods(sample.rows,id),trend:[...sample.rows].reverse().map(r=>{const p=final(r),i=String(r.aId)===id?0:1;return {date:r.date,opponent:i?r.a:r.b,pf:p[i],pa:p[1-i],margin:p[i]-p[1-i]};})};};
+ const make=(id,opp)=>{const windows=Object.fromEntries(HISTORY_WINDOWS.map(n=>[n,history(clean,id,opp,scope,n,cutoff,now)])),sample=windows[size];return {windows,sample,periods:historyPeriods(sample.rows,id),trend:[...sample.rows].reverse().map(r=>{const p=final(r),i=String(r.aId)===id?0:1;return {date:r.date,opponent:i?r.a:r.b,pf:p[i],pa:p[1-i],margin:p[i]-p[1-i]};})};};
  return {a:make(a,b),b:make(b,a),scope,size,cutoff};
 }
-const api={leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison,historicalChartSvg,historicalCsv,standingsEvidence,compareStandingSeasons,teamEvidence,combinedTeamDirectory};
+const api={leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison,historicalChartSvg,historicalCsv,standingsEvidence,compareStandingSeasons,teamEvidence,combinedTeamDirectory,archiveRangePlan,sampleReadiness};
 if(typeof window!=='undefined')window.RallybookBasketballCenter=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(typeof document==='undefined')return;
@@ -625,6 +644,12 @@ function showRecovery(){
  const routes={review_source_mapping:'ตรวจสอบรหัสลีกจากต้นทาง',restore_or_verify_archive:'ตรวจสอบหรือกู้คืนคลังข้อมูล',verify_source_schedule_or_offseason:'ตรวจตารางแข่งขันหรือช่วงปิดฤดูกาล',existing_summary_and_daily_recovery:'ใช้คิว Summary และ Daily Recovery เดิม',existing_approved_source_only_recovery:'ใช้เฉพาะระบบ source-only ที่ได้รับอนุมัติเดิม',existing_daily_and_standings_recovery:'ใช้คิว Daily และ Standings เดิม'};
  $('bc-data').innerHTML='<h3>Automatic Data Recovery</h3><p>รายงานช่วง '+esc(readiness.from)+' – '+esc(readiness.to)+' · ตรวจเมื่อ '+esc(readiness.checkedAt)+'</p><p>เส้นทางกู้คืน: '+esc(routes[measured.recoveryRoute]??'ยังไม่ระบุ')+'</p><p class="muted">วัดจากแมตช์ผลจบในคลัง ไม่ใช่จำนวนแมตช์ทั้งหมดของลีก · ช่องยังไม่รองรับไม่ถูกนับเป็น 0% หรือ 100% · จำนวนที่ต้องเติมถึง 90% เป็นเป้าหมายเชิงคำนวณ ไม่รับประกันแหล่งข้อมูล</p>'+table(['Group','Eligible','Available','Missing','Coverage','To 90%','Status'],rows)+'<p>การจัดคิว ESPN ใช้เพดานเดิมหนึ่ง Summary ต่อรอบ โดยหมุนเวียนงานใหม่กับงานเติมข้อมูล · รายงานนี้ไม่เรียก API เพิ่ม</p>';
 }
+function showHistoryAvailability(){
+ const team=$('bc-team').value,opp=$('bc-opponent').value,cutoff=$('bc-cutoff').value,manifest=selected?.binding?.provider==='API-Basketball'?readiness?.archiveDates?.api:Object.keys(index?.sports?.basketball?.dates||{});
+ const dates=Array.isArray(manifest)?[...new Set(manifest.filter(dateOk))].sort():[];
+ const summary=sampleReadiness(rows,team,opp,cutoff);
+ $('bc-data').innerHTML='<h3>Historical Archive Availability</h3><p>วันที่แรก / ล่าสุดที่พบไฟล์: '+esc(dates[0])+' – '+esc(dates.at(-1))+' · '+dates.length+' ไฟล์ตามรายการที่มี · โหลดสำเร็จ '+loaded+' วัน · ขาด/อ่านไม่ได้ '+failed+' วัน</p><p class="muted">จำนวนไฟล์ไม่ใช่ความครบถ้วนของแมตช์ทั้งลีก · เลือกทีม A และทีม B เพื่อวัด H2H · เฉพาะแมตช์ผลจบก่อนวันที่อ้างอิง</p>'+(summary?table(['Scope','Available finals','5','10','15','20','25'],summary.map(v=>'<tr><td>'+esc(v.scope)+'</td><td>'+esc(v.available)+'</td>'+(v.windows.length?v.windows.map(w=>'<td>'+w.available+'/'+w.target+(w.missing?' (ขาด '+w.missing+')':'')+'</td>').join(''):'<td colspan="5">ยังไม่รองรับหรือยังไม่ได้เลือกคู่แข่ง</td>')+'</tr>')):'<p>เลือกทีม A เพื่อดูจำนวนตัวอย่างย้อนหลัง</p>');
+}
 function render(){
  boxRequest++;
  const measured=readinessById.get(selected?.id);
@@ -647,6 +672,7 @@ function render(){
   if(selected.binding.provider==='API-Basketball'){showApiTeams().catch(()=>{});return;}
   $('bc-data').innerHTML=table(['Team ID ('+selected.binding.provider+')','ทีม','ข้อมูลที่พบ'],teamDirectory(rows).map(t=>'<tr><td>'+esc(t.id)+'</td><td>'+teamProfileButton(t)+'</td><td>'+esc(t.start)+'</td></tr>'));wireTeamProfiles();return;
  }
+ if(view==='historyavailability'){showHistoryAvailability();return;}
  if(view==='historical'){showHistorical(team,opponent,scope,size,cutoff);return;}
  if(view==='analysis'){
   if(!team||scope==='h2h'&&(!opponent||opponent===team)){ $('bc-data').textContent='เลือกทีม A และเลือกคู่แข่งที่แตกต่างกันสำหรับ H2H';return }
@@ -671,17 +697,20 @@ async function loadLeague(){
  const n=++epoch;const collected=[];playerId='';playerSearch='';boxCache.clear();rows=[];allRows=[];seasons=seasonChoices(selected,[],catalogue);options($('bc-season'),seasons,'ทุกฤดูกาล');$('bc-season').value='';loaded=failed=0;scopeDates=[];populateTeams();render();
  if(!sourceScope(selected))return;
  const a=$('bc-from').value,b=$('bc-to').value;
- if(!dateOk(a)||!dateOk(b)||a>b||Date.parse(b)-Date.parse(a)>44*86400000){$('bc-data').textContent='เลือกช่วงวันที่ไม่เกิน 45 วัน';return}
- const league=selected;
- const requestedDays=Math.round((Date.parse(b)-Date.parse(a))/86400000)+1;
- const apiOnly=league.binding.provider==='API-Basketball';
- const manifest=readiness&&Date.now()-Date.parse(readiness.checkedAt)>=0&&Date.now()-Date.parse(readiness.checkedAt)<2*3600000?readiness.archiveDates?.api:null;
- const dates=apiOnly?(Array.isArray(manifest)?manifest.filter(d=>dateOk(d)&&a<=d&&d<=b):Array.from({length:Math.round((Date.parse(b)-Date.parse(a))/86400000)+1},(_,i)=>shift(a,i))):Object.keys(index?.sports?.basketball?.dates||{}).filter(d=>dateOk(d)&&a<=d&&d<=b).sort();scopeDates=dates;failed=requestedDays-dates.length;
+ const league=selected,apiOnly=league.binding.provider==='API-Basketball';
+ const manifest=apiOnly?readiness?.archiveDates?.api:Object.keys(index?.sports?.basketball?.dates||{});
+ const plan=archiveRangePlan(a,b,manifest);
+ if(!plan){$('bc-data').textContent='เลือกช่วงวันที่ไม่เกิน 366 วัน';return;}
+ // When an archive manifest is unavailable, retain the old bounded discovery
+ // limit instead of probing hundreds of missing paths.
+ if(plan.dates===null&&plan.days>45){$('bc-data').textContent='ยังไม่มีรายการวันที่ของคลังสำหรับโหลดเกิน 45 วัน';return;}
+ const dates=plan.dates??Array.from({length:plan.days},(_,i)=>shift(a,i));scopeDates=dates;failed=plan.days-dates.length;
  $('bc-data').textContent='กำลังโหลดคลังการแข่งขัน…';
  for(let i=0;i<dates.length;i+=4){
   const result=await Promise.all(dates.slice(i,i+4).map(async d=>{try{const doc=await get((apiOnly?'basketball-api/':'sports-daily/basketball/')+d+'.json.gz');if(doc?.sport!=='basketball'||doc.date!==d||!Array.isArray(doc.matches)||apiOnly&&(doc.provider!=='API-Basketball'||doc.source!==API_SOURCE||doc.sourceOnly!==true))throw Error('wrong board');return {ok:true,rows:leagueRows(doc,league,d)}}catch{return {ok:false,rows:[]}}}));
   if(n!==epoch)return;
   for(const r of result){if(r.ok)loaded++;else failed++;collected.push(...r.rows)}
+  $('bc-data').textContent='ตรวจคลังแล้ว '+Math.min(i+4,dates.length)+' / '+dates.length+' ไฟล์';
  }
  const counts=new Map();for(const r of collected)counts.set(r.id,(counts.get(r.id)||0)+1);
  rows=collected.filter(r=>counts.get(r.id)===1).sort((a,b)=>Date.parse(a.start)-Date.parse(b.start)||a.id.localeCompare(b.id));
@@ -698,6 +727,15 @@ async function start(){
  for(const k of ['region','country','gender','search','mapping'])$('bc-'+k).addEventListener(k==='search'?'input':'change',filterCatalog);
  for(const k of ['team','opponent','split','window','cutoff'])$('bc-'+k).addEventListener('change',()=>{page=0;render()});
  $('bc-season').onchange=applySeason;
+ $('bc-range-preset').onchange=()=>{
+  const choice=$('bc-range-preset').value,t=today();
+  if(choice==='all'){
+   const list=selected?.binding?.provider==='API-Basketball'?readiness?.archiveDates?.api:Object.keys(index?.sports?.basketball?.dates||{});
+   const dates=Array.isArray(list)?[...new Set(list.filter(dateOk))].sort():[];
+   if(!dates.length){$('bc-data').textContent='ยังไม่พบรายการวันที่ของคลัง';return;}
+   const end=dates.at(-1);$('bc-to').value=end;$('bc-from').value=dates[0]<shift(end,-365)?shift(end,-365):dates[0];
+  }else if(['30','90','180','365'].includes(choice)){$('bc-from').value=shift(t,-(Number(choice)-1));$('bc-to').value=t;}
+ };
  $('bc-reload').onclick=()=>{loadLeague()};document.querySelectorAll('[data-bc-view]').forEach(b=>b.onclick=()=>{view=b.dataset.bcView;page=0;document.querySelectorAll('[data-bc-view]').forEach(v=>v.setAttribute('aria-pressed',String(v===b)));render()});
  const leagueParam=new URLSearchParams(location.search).get('league');selected=leagues.find(l=>l.id===leagueParam)||leagues.find(l=>l.id==='BB0001');filterCatalog();await loadLeague();
 }
