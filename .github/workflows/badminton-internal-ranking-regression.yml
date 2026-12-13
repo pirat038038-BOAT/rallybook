@@ -4,11 +4,15 @@ on:
     branches: [main]
     paths:
       - 'scripts/badminton-internal-ranking-*.py'
+      - 'scripts/refresh-sports-daily.py'
+      - 'scripts/check-badminton-column-recovery.py'
       - 'scripts/badmintonstatistics-*.py'
       - '.github/workflows/badminton-internal-ranking-regression.yml'
   pull_request:
     paths:
       - 'scripts/badminton-internal-ranking-*.py'
+      - 'scripts/refresh-sports-daily.py'
+      - 'scripts/check-badminton-column-recovery.py'
       - 'scripts/badmintonstatistics-*.py'
       - '.github/workflows/badminton-internal-ranking-regression.yml'
   schedule:
@@ -32,6 +36,7 @@ jobs:
           python3 scripts/badminton-internal-ranking-daily.py --self-test
           python3 scripts/badminton-internal-ranking-hourly.py --self-test
           python3 scripts/badminton-private-reference-recovery.py --self-test
+          python3 scripts/check-badminton-column-recovery.py
       - name: Explain scope
         if: always()
         run: echo 'Synthetic offline regression only. No private archive access, network provider calls, production ranking writes or measured live coverage.' >> "$GITHUB_STEP_SUMMARY"
