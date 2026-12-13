@@ -1,0 +1,35 @@
+name: Badminton internal ranking regression
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/badminton-internal-ranking-*.py'
+      - 'scripts/badmintonstatistics-*.py'
+      - '.github/workflows/badminton-internal-ranking-regression.yml'
+  pull_request:
+    paths:
+      - 'scripts/badminton-internal-ranking-*.py'
+      - 'scripts/badmintonstatistics-*.py'
+      - '.github/workflows/badminton-internal-ranking-regression.yml'
+  schedule:
+    - cron: '12 21 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify internal matching and independent A/B projection
+        run: |
+          python3 scripts/badmintonstatistics-daily-map-builder.py --self-test
+          python3 scripts/badmintonstatistics-daily-reference-overlay.py --self-test
+          python3 scripts/badmintonstatistics-daily-reference-store.py --self-test
+          python3 scripts/badmintonstatistics-daily-reference-readiness.py --self-test
+          python3 scripts/badmintonstatistics-partial-ranking-preview.py --self-test
+          python3 scripts/badminton-internal-ranking-daily.py --self-test
+      - name: Explain scope
+        if: always()
+        run: echo 'Synthetic offline regression only. No private archive access, network provider calls, production ranking writes or measured live coverage.' >> "$GITHUB_STEP_SUMMARY"
