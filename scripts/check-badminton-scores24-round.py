@@ -30,3 +30,19 @@ bad=S['normalize'](dict(raw,round='Final',roundName='Semi-final'),league,'badmin
 assert 'round' not in bad and bad['roundBasis']=='conflicting_native_round_fields'
 assert 'round' not in S['normalize'](dict(raw,round='Final',uniqueTournamentName='Synthetic Open, WS'),league,'badminton',stamp)
 print('PASS: native Scores24 badminton round, source proof, missing fields and conflict quarantine')
+
+# Match-level category tokens supplement only compatible source claims.
+for code,g,d in [('MS','men','singles'),('WS','women','singles'),('MD','men','doubles'),('WD','women','doubles'),('XD','mixed','doubles')]:
+    native=dict(raw,type=None,uniqueTournamentName='Synthetic Open',category=code)
+    native.pop('gender',None);native.pop('discipline',None)
+    result=S['normalize'](native,dict(league,name='Synthetic Open'),'badminton',stamp)
+    assert (result['gender'],result['discipline'])==(g,d)
+    assert result['categoryBasis']=='explicit_native_match_category'
+base=dict(raw,type=None,uniqueTournamentName='Synthetic Open',category=None,gender='female',discipline='singles')
+result=S['normalize'](base,dict(league,name='Synthetic Open'),'badminton',stamp)
+assert (result['gender'],result['discipline'])==('women','singles')
+result=S['normalize'](dict(base,category='MD'),dict(league,name='Synthetic Open'),'badminton',stamp)
+assert not result['gender'] and not result['discipline'] and result['categoryBasis'].startswith('conflicting_native_')
+result=S['normalize'](dict(base,gender=None,discipline=None,category=2),dict(league,name='Synthetic Open'),'badminton',stamp)
+assert not result['gender'] and not result['discipline']
+print('PASS: explicit native category tokens, five disciplines, conflicts and unknown numeric enum')
