@@ -10,6 +10,8 @@ on:
       - 'scripts/*career-high.py'
       - 'scripts/test-tennis-ranking-exceptions.cjs'
       - 'scripts/check-tennis10-retained-archive.cjs'
+      - 'scripts/build-ranking-summary.py'
+      - 'scripts/test-ranking-summary.py'
       - '.github/workflows/tennis10-ranking-regression.yml'
   push:
     branches: [tennis10-ranking-exception-hardening, tennis10-main-integration-v11]
@@ -42,3 +44,4 @@ jobs:
       - run: python -m pip install --disable-pip-version-check lxml
       - run: python -m py_compile scripts/refresh-explorer-career-high.py scripts/check-career-high.py
       - run: python scripts/check-career-high.py
+      - run: python scripts/test-ranking-summary.py
