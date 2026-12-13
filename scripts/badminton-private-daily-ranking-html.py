@@ -1,0 +1,58 @@
+"""Generate a standalone private Daily ranking view from the internal archive."""
+import argparse
+import datetime as dt
+import html
+import json
+import os
+import pathlib
+import runpy
+import tempfile
+
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+E=runpy.run_path(str(ROOT/'scripts/badminton-private-daily-ranking-export.py'))
+P=E['P']; Q=E['Q']; BKK=E['BKK']
+
+def render(report,rows):
+    def esc(v):return html.escape('—' if v is None else str(v),quote=True)
+    cols=('kickoff','competition','category','playerA','referenceRankA','referencePointsA','playerB','referenceRankB','referencePointsB','referenceObservedAtA','referenceObservedAtB')
+    labels=('เวลา','รายการ','ประเภท','นักกีฬา A','อันดับ A','คะแนน A','นักกีฬา B','อันดับ B','คะแนน B','วันที่อ่านอันดับ A','วันที่อ่านอันดับ B')
+    metrics=[]
+    for k in ('referenceRankA','referenceRankB','referencePointsA','referencePointsB'):
+        m=report['columns'][k];n=m['eligible'];a=m['available']
+        metrics.append(esc(k)+': '+str(a)+'/'+str(n)+' ('+(f'{100*a/n:.2f}%' if n else 'N/A')+')')
+    body=''.join('<tr>'+''.join('<td'+(' class="rank"' if k in ('referenceRankA','referenceRankB') else '')+'>'+esc(r.get(k))+'</td>' for k in cols)+'</tr>' for r in rows)
+    return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rallybook Private Badminton Daily</title><style>body{font:15px system-ui;margin:24px;color:#172536}table{border-collapse:collapse;white-space:nowrap}td,th{padding:9px;border:1px solid #d8e0e8}th{background:#edf2f7}.rank{font-weight:bold;font-size:20px;color:#1559ad}.scroll{overflow:auto}</style><h1>Rallybook Private Badminton Daily</h1><p>'+esc(report['date'])+' · อันดับอ้างอิงจากฐานข้อมูลภายใน ไม่ใช่อันดับ BWF ที่รับรอง</p><p>'+ ' | '.join(metrics)+'</p><div class="scroll"><table><thead><tr>'+''.join('<th>'+esc(x)+'</th>' for x in labels)+'</tr></thead><tbody>'+body+'</tbody></table></div></html>'
+
+def main():
+    p=argparse.ArgumentParser()
+    for k in ('db','registry','output-dir'):p.add_argument('--'+k,required=True)
+    p.add_argument('--authorized-private-use',action='store_true',required=True)
+    a=p.parse_args()
+    db=P['private_path'](a.db);out=P['private_path'](a.output_dir)
+    if not db.is_file() or not out.is_dir():raise ValueError('private_archive_or_output_missing')
+    with P['private_path'](a.registry).open('rb') as f:raw=f.read(P['LIMIT']+1)
+    if len(raw)>P['LIMIT']:raise ValueError('input_limit')
+    registry=json.loads(raw)
+    now=dt.datetime.now(BKK)
+    results=[]
+    for offset in (-1,0,1,2):
+        day=now.date()+dt.timedelta(days=offset)
+        name=day.isoformat()+'.json.gz'
+        path=ROOT/'dist/sports-daily/badminton'/name
+        if not path.is_file():
+            results.append(dict(date=day.isoformat(),status='snapshot_unavailable'));continue
+        board=Q['read'](path)
+        report,rows=E['display'](db,board,None,registry,day,now)
+        content=render(report,rows)
+        # Atomic replacement of dedicated generated HTML only.
+        dest=out/('badminton-daily-'+day.isoformat()+'.html')
+        fd,tmp=tempfile.mkstemp(prefix='.badminton-',suffix='.tmp',dir=out)
+        try:
+            with os.fdopen(fd,'w',encoding='utf-8') as f:f.write(content)
+            os.replace(tmp,dest)
+        finally:
+            pathlib.Path(tmp).unlink(missing_ok=True)
+        results.append(dict(date=day.isoformat(),status='private_html_written',columns=report['columns']))
+    print(json.dumps(dict(results=results,requestsAttempted=0,publicationEnabled=False),sort_keys=True))
+
+if __name__=='__main__':main()
