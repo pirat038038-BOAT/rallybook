@@ -19,6 +19,9 @@ async function testEntries(){
  const docs={'ranking-history.json':manifest,'ranking-bios.json.gz':bios,older:{complete:true,date:old,provider:'TennisExplorer',players:{[a]:{rank:310}}},prior:{complete:true,date:dates[0],provider:'TennisExplorer',players:{[b]:{rank:200}}},current:{complete:true,date:dates[1],provider:'TennisExplorer',players:{[a]:{rank:250},[b]:{rank:190},[c]:{rank:500}}}};
  const run=async()=> (await load(async p=>docs[p],{type:'men-singles',week:dates[1],view:'entries'})).data;
  let d=await run();assert.equal(d.players.filter(p=>p.verifiedEntry).length,2);assert.equal(d.players.find(p=>p.url===a).entryStatus,'returned');assert.equal(d.players.find(p=>p.url===a).lastPriorRank,310);assert.equal(d.players.find(p=>p.url===c).entryStatus,'first-observed');
+ const original=docs.older;
+ docs.older={...original,date:dates[0]};d=await run();assert.equal(d.players.find(p=>p.url===a).entryStatus,'history-incomplete');
+ docs.older={...original,complete:false,positiveOnly:true};d=await run();assert.equal(d.players.find(p=>p.url===a).entryStatus,'returned');assert.equal(d.players.find(p=>p.url===c).entryStatus,'history-incomplete');
  delete docs.older;d=await run();assert.equal(d.players.find(p=>p.url===a).entryStatus,'history-incomplete');assert.equal(d.players.find(p=>p.url===c).entryStatus,'history-incomplete');
  docs.prior.positiveOnly=true;d=await run();assert.equal(d.players.filter(p=>p.verifiedEntry).length,0);
 }
