@@ -414,7 +414,7 @@ print('TENNIS_PROFILE_FIELD_AUDIT '+json.dumps(profile_stats,sort_keys=True),flu
 # Field availability is a partition: original, recovered, supplemented, or missing.
 base={url:({'name':p['name'],'country':'FI'},None)}
 recovered={url:({'name':p['name'],'country':'FI','birthDate':p['birthDate']},'men')}
-extra={url:{'source':url,'name':p['name'],'fields':{'birthDate':{'value':p['birthDate']},'heightCm':{'value':188},'hand':{'value':'right'}}}}
+extra={url:{'source':url,'name':p['name'],'fields':{'birthDate':{'value':p['birthDate'],'source':'retained profile catalog'},'heightCm':{'value':188,'source':'retained URL-bound physical profile'},'hand':{'value':'right','source':'verified TennisExplorer profile'}}}}
 report=E['profile_coverage'](base,recovered,extra,{},today)
 assert report['total']['profiles']==1 and report['byTour']['men']['profiles']==1
 assert report['total']['fields']['birthDate']['recovered']==1 and report['total']['fields']['birthDate']['supplemented']==0
@@ -422,6 +422,20 @@ assert report['total']['fields']['heightCm']['supplemented']==1
 assert report['total']['fields']['country']['original']==1
 assert report['total']['fields']['weightKg']['missing']==1
 assert report['total']['allFiveAvailable']==0
+# An unattributed, malformed or mismatched supplement must not inflate the UI denominator.
+for invalid in (
+    {'value':188},
+    {'value':188,'source':'unverified guess'},
+    {'value':188,'source':[]},
+    {'value':999,'source':'retained URL-bound physical profile'},
+    188,
+):
+    bad={url:{'source':url,'name':p['name'],'fields':{'heightCm':invalid}}}
+    row=E['profile_coverage'](base,recovered,bad,{},today)['total']['fields']['heightCm']
+    assert row['available']==0 and row['missing']==1
+bad={url:{'source':url,'name':'Wrong player','fields':{'heightCm':{'value':188,'source':'retained URL-bound physical profile'}}}}
+assert E['profile_coverage'](base,recovered,bad,{},today)['total']['fields']['heightCm']['available']==0
+
 combined_real=E['combined_coverage'](real_recovered,actual.get('explorerPlayers',{}),actual.get('players',{}),today,actual_archive,seeds)
 report=E['profile_coverage'](actual_roster,real_recovered,actual_supplements,combined_real,today)
 assert report['total']['profiles']==len(actual_roster)==report['careerHighProfiles']
@@ -1540,3 +1554,63 @@ with tempfile.TemporaryDirectory() as tmp:
     path.write_bytes(gzip.compress(json.dumps(sample).encode()))
     assert not admit({},folder,dt.date.fromisoformat(fixture_day))[0]
 print('PASS: exact daily-only profile admission, directory protection, no inferred rank and reversed participant rejection.')
+
+# Measure only comparable player URLs, including regressions and local recovery.
+t10_out=E['ranking_exception_physical_outcome'](
+    {'a':{},'b':{},'c':{},'d':{}},
+    {'a':['heightCm','weightKg'],'b':['heightCm'],'c':[],'d':['weightKg']},
+    {'a':[],'b':['weightKg'],'c':['heightCm']},['a'])
+assert t10_out['profilesCompared']==3 and t10_out['profilesExcluded']==1
+assert t10_out['fields']['heightCm']=={'missingBefore':2,'recovered':2,'recoveredAmongAttempted':1,'regressed':1,'missingAfter':1}
+assert t10_out['fields']['weightKg']=={'missingBefore':1,'recovered':1,'recoveredAmongAttempted':1,'regressed':1,'missingAfter':1}
+print('PASS Tennis 10 physical recovery outcomes: comparable cohort, regressions and attempted overlap')
+
+# Tennis 10: ranking archive hints require exact identity keys and distinct dates.
+with tempfile.TemporaryDirectory() as tmp:
+    folder=pathlib.Path(tmp)
+    dates=['2026-11-30','2026-12-07']
+    candidates={u:({'name':n},None) for u,n in [('a','Alice Alpha'),('b','Betty Beta'),('c','Case Conflict'),('d','Dana Delta')]}
+    types={}
+    for gender in ('men','women'):
+        pubs={}
+        for day in dates:
+            rows=({'a':{'name':'Alice Alpha','rank':100},'b':{'name':'Wrong Name','rank':200},'c':{'name':'Case Conflict','rank':300}} if gender=='men' else {'c':{'name':'Case Conflict','rank':400},**({'d':{'name':'Dana Delta','rank':500}} if day==dates[0] else {})})
+            filename=gender+'-'+day+'.json.gz'
+            (folder/filename).write_bytes(gzip.compress(json.dumps({'date':day,'complete':True,'gender':gender,'discipline':'singles','players':rows}).encode()))
+            pubs[day]={'path':filename,'count':len(rows)}
+        types[gender+'-singles']={'publications':pubs}
+    (folder/'ranking-history.json').write_text(json.dumps({'types':types}))
+    hints,audit=E['ranking_archive_category_evidence'](folder,candidates,dt.date(2026,12,13))
+    assert set(hints)=={'a'} and hints['a']['distinctDates']==2
+    assert audit['matchedMen']==1 and audit['conflicts']==2 and audit['snapshotsRead']==4
+    assert candidates['a'][1] is None
+    types['men-singles']['publications'][dates[1]]['count']=99
+    (folder/'ranking-history.json').write_text(json.dumps({'types':types}))
+    hints,audit=E['ranking_archive_category_evidence'](folder,candidates,dt.date(2026,12,13))
+    assert 'a' not in hints and audit['snapshotsRead']==3
+print('PASS Tennis 10 ranking archive hints: exact names, two dates, conflicts, count validation and no identity promotion')
+
+
+# Tennis 10: prioritize physical gaps only after reserved jobs are selected.
+focus_now=10**9
+focus_urls=[f'https://www.tennisexplorer.com/player/focus-{i}/' for i in range(12)]
+focus_candidates={u:({'name':f'Player {i}','rank':i+1},'men') for i,u in enumerate(focus_urls)}
+focus_verified={u:{} for u in focus_urls}
+# Equal gap counts isolate physical-field priority from the existing richness score.
+focus_gaps={u:['birthDate','country','hand'] for u in focus_urls}
+focus_gaps[focus_urls[10]]=['heightCm','weightKg','hand']
+focus_gaps[focus_urls[11]]=['heightCm','weightKg']
+focus_attempts={}
+focus_daily={focus_urls[0]:{'firstDay':'2026-12-14','dates':['2026-12-14'],'kinds':['singles'],'slots':1}}
+focus_kwargs=dict(gaps=focus_gaps,daily_gaps=focus_daily,daily_slots=3)
+old=E['select_jobs'](focus_candidates,focus_verified,focus_attempts,{},focus_now,**focus_kwargs)
+new=E['select_jobs'](focus_candidates,focus_verified,focus_attempts,{},focus_now,physical_focus=True,**focus_kwargs)
+assert len(old)==len(new)==8
+assert old[0][0]==new[0][0]==focus_urls[0]
+assert [j[0] for j in new[1:3]]==focus_urls[10:12]
+assert len({j[0] for j in new})==8
+assert focus_urls[10] not in {j[0] for j in old}
+cool=E['select_jobs'](focus_candidates,focus_verified,{focus_urls[10]:focus_now-100},{},focus_now,physical_focus=True,**focus_kwargs)
+assert focus_urls[10] not in {j[0] for j in cool}
+assert len(cool)==8 and cool[0][0]==focus_urls[0]
+print('PASS physical focus: daily reserved slot retained, ordinary slot ordering, cooldown, no duplicates, eight-request cap')

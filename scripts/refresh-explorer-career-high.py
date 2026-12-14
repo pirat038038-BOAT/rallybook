@@ -664,6 +664,7 @@ def profile_coverage(base,candidates,supplements,combined,today,cohorts=None,lev
         return isinstance(v,str) and bool(re.fullmatch(r'[A-Z]{2,3}',v))
     def empty():
         return {'profiles':0,'allFiveAvailable':0,'fields':{k:{'original':0,'recovered':0,'supplemented':0,'available':0,'missing':0} for k in fields}}
+    allowed_sources={'verified TennisExplorer profile','retained profile catalog','retained URL-bound physical profile','verified WTA profile','retained WTA ranking feed','matched Wikidata CC0','retained doubles player index','reviewed ATP profile','verified ATP online profile'}
     groups={};segments={k:empty() for k in ('singlesDirectory','doublesOnly','careerOnly','dailyOnly','unclassified')}
     level_groups={k:empty() for k in (*LEVEL_GROUPS,*DETAIL_GROUPS)}
     for url,(p,tour) in candidates.items():
@@ -672,12 +673,13 @@ def profile_coverage(base,candidates,supplements,combined,today,cohorts=None,lev
         key=(cohorts or {}).get(url,'unclassified')
         segment=segments.get(key,segments['unclassified'])
         item=supplements.get(url,{})
-        supplied=item.get('fields',{}) if item.get('source')==url and name_key(item.get('name',''))==name_key(p.get('name','')) else {}
+        supplied=item.get('fields',{}) if isinstance(item,dict) and url and item.get('source')==url and name_key(p.get('name','')) and name_key(item.get('name',''))==name_key(p.get('name','')) else {}
+        if not isinstance(supplied,dict):supplied={}
         outcomes={}
         for k in fields:
             if valid(k,original.get(k)):outcomes[k]='original'
             elif valid(k,p.get(k)):outcomes[k]='recovered'
-            elif valid(k,supplied.get(k,{}).get('value')):outcomes[k]='supplemented'
+            elif isinstance(supplied.get(k),dict) and isinstance(supplied[k].get('source'),str) and supplied[k]['source'] in allowed_sources and valid(k,supplied[k].get('value')):outcomes[k]='supplemented'
             else:outcomes[k]='missing'
         labels=set((levels or {}).get(url,())) & (set(level_groups)-{'noConfirmedLevel'})
         for bucket in (group,segment,*(level_groups[k] for k in (labels or {'noConfirmedLevel'}))):
@@ -1439,6 +1441,47 @@ def ranking_exception_roster(candidates,cohorts,folder):
         cohorts.setdefault(url,'rankingArchiveOnly');count+=1
     return count
 
+def ranking_archive_category_evidence(folder,candidates,today):
+    """Offline category hints from exact URLs and names in complete ranking snapshots."""
+    targets={u:p for u,(p,t) in candidates.items() if t is None and name_key(p.get('name',''))}
+    stats={'unconfirmedProfiles':len(targets),'matchedMen':0,'matchedWomen':0,'conflicts':0,'snapshotsRead':0,'scope':'latest three complete retained publications per discipline; category evidence only, not verified profile identity'}
+    observations={};conflicts=set()
+    try:m=json.loads((folder/'ranking-history.json').read_text())
+    except (OSError,ValueError):return {},stats
+    for key in ('men-singles','women-singles','men-doubles','women-doubles'):
+        tour=key.split('-')[0];pubs=m.get('types',{}).get(key,{}).get('publications',{})
+        dates=sorted((d for d,e in pubs.items() if valid_date(d,today) and not e.get('positiveOnly')),reverse=True)[:3]
+        for day in dates:
+            entry=pubs[day]
+            try:
+                path=(folder/entry['path']).resolve()
+                if not path.is_relative_to(folder.resolve()):continue
+                snap=json.loads(gzip.decompress(path.read_bytes()))
+            except (OSError,EOFError,ValueError,KeyError):continue
+            rows=snap.get('players')
+            if snap.get('date')!=day or snap.get('complete') is not True or snap.get('positiveOnly') or snap.get('gender')!=tour or snap.get('discipline')!=key.split('-')[1] or not isinstance(rows,dict):continue
+            if type(entry.get('count')) is int and len(rows)!=entry['count']:continue
+            stats['snapshotsRead']+=1
+            for url in rows.keys()&targets.keys():
+                row=rows[url]
+                if not isinstance(row,dict) or type(row.get('rank')) is not int or row['rank']<=0:continue
+                p=targets[url]
+                if name_key(row.get('name',''))!=name_key(p['name']) or (row.get('birthDate') and p.get('birthDate') and row['birthDate']!=p['birthDate']):
+                    conflicts.add(url);continue
+                observations.setdefault(url,{}).setdefault(tour,set()).add(day)
+    output={}
+    for url,by_tour in observations.items():
+        if len(by_tour)>1:conflicts.add(url)
+        if url in conflicts:continue
+        tour,days=next(iter(by_tour.items()))
+        if len(days)<2:continue
+        output[url]={'name':targets[url]['name'],'source':url,'category':tour,'distinctDates':len(days),'lastObserved':max(days),'basis':'exact URL and name in at least two distinct complete ranking publications; category only'}
+        stats['matchedMen' if tour=='men' else 'matchedWomen']+=1
+    stats['conflicts']=len(conflicts)
+    return output,stats
+
+
+
 def ranking_exception_priority(folder,candidates,gaps,today):
     """Only fresh complete snapshots; never infer dropout from partial/missing data."""
     try:m=json.loads((folder/'ranking-history.json').read_text())
@@ -1478,7 +1521,24 @@ def ranking_exception_priority(folder,candidates,gaps,today):
             if key.endswith('-doubles') and u in mixed_members:item['types'].append('mixed')
     return result
 
-def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,gaps=None,levels=None,level_cycle=None,daily_gaps=None,daily_slots=1,ranking_exceptions=None):
+def ranking_exception_physical_outcome(exceptions,before,after,attempted):
+    """Count newly available fields in the same cohort; not proof of source attribution."""
+    cohort=set(exceptions)&set(before)&set(after)
+    attempted=set(attempted)
+    fields={}
+    for key in ('heightCm','weightKg'):
+        missing={u for u in cohort if key in before[u]}
+        recovered={u for u in missing if key not in after[u]}
+        regressed={u for u in cohort if key not in before[u] and key in after[u]}
+        fields[key]={'missingBefore':len(missing),'recovered':len(recovered),
+                     'recoveredAmongAttempted':len(recovered&attempted),'regressed':len(regressed),
+                     'missingAfter':sum(key in after[u] for u in cohort)}
+    return {'profilesCompared':len(cohort),'profilesExcluded':len(set(exceptions)-cohort),
+            'fields':fields,'scope':'same cohort before/after; attempted overlap does not establish source attribution'}
+
+
+
+def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,gaps=None,levels=None,level_cycle=None,daily_gaps=None,daily_slots=1,ranking_exceptions=None,physical_focus=False):
     """Prefer first attempts, then retry due gaps; balance new male/female/archive queues."""
     groups={}
     retry=[]
@@ -1564,6 +1624,13 @@ def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,g
         if due:
             job=min(due,key=lambda j:(attempts[j[0]],priority(j)))
             selected.append(job);retry.remove(job)
+    # Reorder only the remaining ordinary first-attempt slots. All reserved
+    # daily, exception, ITF/UTR, corroboration and recheck slots stay unchanged.
+    if physical_focus:
+        def physical_priority(job):
+            missing=set(gaps.get(job[0],[]))
+            return (-len(missing & {'heightCm','weightKg'}),-int('hand' in missing),priority(job))
+        queues={k:deque(sorted(q,key=physical_priority)) for k,q in queues.items()}
     while len(selected)<limit and any(queues.values()):
         for group in order:
             if queues.get(group) and len(selected)<limit:selected.append(queues[group].popleft())
@@ -1667,9 +1734,14 @@ def main():
     daily_day=dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()
     daily_gaps,daily_stats=daily_rank_gaps(candidates,verified,data,D/'daily/dates',daily_day)
     ranking_exceptions=ranking_exception_priority(D,candidates,gaps,daily_day)
-    jobs=select_jobs(candidates,verified,attempts,outcomes,now,pending=pending,gaps=gaps,levels=queue_levels,level_cycle=level_cycle,daily_gaps=daily_gaps,daily_slots=5,ranking_exceptions=ranking_exceptions)
+    jobs=select_jobs(candidates,verified,attempts,outcomes,now,pending=pending,gaps=gaps,levels=queue_levels,level_cycle=level_cycle,daily_gaps=daily_gaps,daily_slots=5,ranking_exceptions=ranking_exceptions,physical_focus=True)
     data['profileRecoveryQueue']=recovery_queue_report([] if paused else jobs,gaps,verified,attempts)
     data['profileRecoveryQueue']['rankingExceptionPriority']={'archiveOnlyAdmitted':ranking_archive_admitted,'eligibleProfiles':len(ranking_exceptions),'dropoutProfiles':sum(p['dropout'] for p in ranking_exceptions.values()),'selectedProfiles':sum(u in ranking_exceptions for u,_,_ in ([] if paused else jobs)),'reservedSlotsPerBatch':1,'preferredDiscipline':('men-singles','women-singles','men-doubles','women-doubles','mixed')[(level_cycle or 0)%5],'scope':'latest verified complete ranking publications; rotating discipline preference within dropout priority; existing request budget and retry policy'}
+    data['profileRecoveryQueue']['physicalFocus']={
+        'policy':'ordinary first-attempt slots only; reserved slots, tour rotation, cap and cooldown unchanged',
+        'selectedProfiles':sum(bool({'heightCm','weightKg','hand'} & set(gaps.get(u,[]))) for u,_,_ in ([] if paused else jobs)),
+        'selectedMissingFields':{k:sum(k in gaps.get(u,[]) for u,_,_ in ([] if paused else jobs)) for k in ('heightCm','weightKg','hand')}
+    }
     data['profileRecoveryQueue']['dailyRosterAdmission']=daily_roster_audit
     data['profileRecoveryQueue']['selectedByObservedLevel']={k:sum(k in queue_levels.get(u,set()) for u,_,_ in ([] if paused else jobs)) for k in ('itfWomen','itfMen','utr')}
     data['profileRecoveryQueue']['physicalGapByObservedLevel']=level_physical_gaps(candidates,gaps,queue_levels) if queue_level_audit['indexAvailable'] and queue_level_audit['shardsRead'] else {}
@@ -1744,10 +1816,15 @@ def main():
     category_evidence,category_stats=competition_evidence(candidates,D/'careers',dt.datetime.now(dt.timezone.utc).date())
     data['competitionCategoryEvidence']=category_evidence
     data['competitionCategoryCoverage']=category_stats
+    archive_category,archive_category_stats=ranking_archive_category_evidence(D,candidates,dt.datetime.now(dt.timezone.utc).date())
+    data['rankingArchiveCategoryEvidence']=archive_category
+    data['rankingArchiveCategoryCoverage']=archive_category_stats
     wta_physical,wta_stats=wta_physical_evidence(candidates,data.get('players',{}),ROOT/'data/wta-ranking-feeds',dt.datetime.now(dt.timezone.utc).date())
     data['wtaPhysicalEvidenceCoverage']=wta_stats
     supplements,profile_stats=supplement_profile_fields(candidates,identities,records,legacy,catalog,dt.datetime.now(dt.timezone.utc).date(),wta_physical,wikidata_measurements(candidates,data.get('wikidataPhysical',{})),doubles_country_evidence(candidates,D/'doubles-data/index.json.gz',dt.datetime.now(dt.timezone.utc).date()),combined_atp_physical(candidates,data,dt.datetime.now(dt.timezone.utc).date())[0])
     data['profileRecoveryQueue']['rankingExceptionPriority']['attemptedProfiles']=sum(u in ranking_exceptions for u in attempted_urls)
+    data['profileRecoveryQueue']['rankingExceptionPriority']['physicalGapEligibleProfiles']=sum(bool({'heightCm','weightKg'} & set(gaps.get(u,[]))) for u in ranking_exceptions)
+    data['profileRecoveryQueue']['rankingExceptionPriority']['physicalGapAttemptedProfiles']=sum(u in ranking_exceptions and bool({'heightCm','weightKg'} & set(gaps.get(u,[]))) for u in attempted_urls)
     data['profileRecoveryQueue']['rankingExceptionPriority']['identityAccepted']=sum(u in ranking_exceptions for u in identity_urls)
     data['profileRecoveryQueue']['rankingExceptionPriority']['byDiscipline']={k:{'eligible':sum(k in p['types'] for p in ranking_exceptions.values()),'selected':sum(u in ranking_exceptions and k in ranking_exceptions[u]['types'] for u,_,_ in ([] if paused else jobs)),'attempted':sum(u in ranking_exceptions and k in ranking_exceptions[u]['types'] for u in attempted_urls),'identityAccepted':sum(u in ranking_exceptions and k in ranking_exceptions[u]['types'] for u in identity_urls)} for k in ('men-singles','women-singles','men-doubles','women-doubles','mixed')}
     data['profileFieldSupplement']=supplements
@@ -1774,6 +1851,9 @@ def main():
     data['playerProfileCoverage']['competitionLevelAudit']=level_audit
     data['playerProfileCoverage']['checkedAt']=dt.datetime.now(dt.timezone.utc).isoformat()
     final_gaps=missing_profile_fields(candidates,supplements,identities,records,today,validated_supplements=True)
+    data['profileRecoveryQueue']['rankingExceptionPriority']['physicalOutcome']=ranking_exception_physical_outcome(ranking_exceptions,gaps,final_gaps,attempted_urls)
+    data['profileRecoveryQueue']['physicalFocus']['attemptedMissingFields']={k:sum(k in gaps.get(u,[]) for u in set(attempted_urls)) for k in ('heightCm','weightKg','hand')}
+    data['profileRecoveryQueue']['physicalFocus']['newlyAvailableAmongAttempted']={k:sum(u in final_gaps and k in gaps.get(u,[]) and k not in final_gaps[u] for u in set(attempted_urls)) for k in ('heightCm','weightKg','hand')}
     delta=profile_gap_changes(gaps,final_gaps)
     delta.update(checkedAt=data['playerProfileCoverage']['checkedAt'],sourcePaused=paused,rankLookupSuccesses=success,rankLookupFailures=failures)
     data['profileRefreshAudit']=delta

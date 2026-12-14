@@ -1,0 +1,63 @@
+name: Tennis 10 ranking and profile regression
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'dist/rankings-view.js'
+      - 'dist/ranking-analytics.js'
+      - 'dist/players-directory.js'
+      - 'dist/players.html'
+      - 'scripts/*career-high.py'
+      - 'scripts/test-tennis-ranking-exceptions.cjs'
+      - 'scripts/check-tennis10-retained-archive.cjs'
+      - 'scripts/build-ranking-summary.py'
+      - 'scripts/test-ranking-summary.py'
+      - 'scripts/check-tennis10-annual-summary.cjs'
+      - '.github/workflows/tennis10-ranking-regression.yml'
+  push:
+    branches: [tennis10-ranking-exception-hardening, tennis10-main-integration-v11]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ranking:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check dist/rankings-view.js
+      - run: node --check dist/ranking-analytics.js
+      - run: node --check dist/players-directory.js
+      - run: node scripts/test-tennis-ranking-exceptions.cjs
+      - name: Audit actual retained ranking archive (read-only)
+        run: node scripts/check-tennis10-retained-archive.cjs
+      - name: Cross-check annual summary without publishing data
+        run: |
+          python3 - <<'PY' > "$RUNNER_TEMP/tennis10-annual-summary.json"
+          import runpy, json, gzip
+          from pathlib import Path
+          root = Path('dist').resolve()
+          def read(name):
+              p = (root/name).resolve()
+              if not p.is_relative_to(root): raise ValueError('outside dist')
+              raw = p.read_bytes()
+              return json.loads(gzip.decompress(raw) if p.suffix == '.gz' else raw)
+          summarize = runpy.run_path('scripts/build-ranking-summary.py')['summarize']
+          print(json.dumps(summarize(read('ranking-history.json'), read)))
+          PY
+          node scripts/check-tennis10-annual-summary.cjs "$RUNNER_TEMP/tennis10-annual-summary.json"
+  profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check lxml
+      - run: python -m py_compile scripts/refresh-explorer-career-high.py scripts/check-career-high.py
+      - run: python scripts/check-career-high.py
+      - run: python scripts/test-ranking-summary.py
