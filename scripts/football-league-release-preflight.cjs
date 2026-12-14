@@ -7,13 +7,17 @@ function assess(r){
  add('retainedHistory',Number.isInteger(r.rawHistory)&&r.rawHistory>0?'pass':'blocked',r.rawHistory??null);
  add('dailyBoards',r.loadedDays===14&&r.expectedDays===14?'pass':'blocked',r.loadedDays??null);
  const a=r.cohorts?.All;
- add('priorityALeaguePresence',a?.history?.found===300?'pass':'blocked',a?.history??null);
+ const h=a?.history;
+ add('priorityALeaguePresence',!h||h.known!==300?'unknown':h.found===300?'pass':'blocked',h??null);
  for(const k of ['lineups','teamStats','playerStats']){
  const t=r.targets?.All?.[k];
- add(k,t?.state==='met'?'pass':t?.state==='belowTarget'?'blocked':'unknown',t??null);
+ const valid=Number.isSafeInteger(t?.known)&&Number.isSafeInteger(t?.eligible)&&t.eligible>0&&t.known>=0&&t.known<=t.eligible;
+ add(k,!valid?'unknown':100*t.known/t.eligible>=90?'pass':'blocked',t??null);
  }
- add('freshness',r.freshness?.pct===null||r.freshness?.pct===undefined?'unknown':r.freshness.pct>=90?'pass':'blocked',r.freshness?.pct??null);
- add('lineupBinding',!r.lineupStage?'unknown':r.lineupStage.rejectedMatches||r.lineupStage.conflictMatches?'blocked':'pass',r.lineupStage?.bindingGaps??null);
+ const f=r.freshness;
+ const freshValid=Number.isSafeInteger(f?.eligible)&&f.eligible>0&&Number.isSafeInteger(f?.fresh)&&f.fresh>=0&&f.fresh<=f.eligible;
+ add('freshness',!freshValid?'unknown':100*f.fresh/f.eligible>=90?'pass':'blocked',f??null);
+ add('lineupBinding',!r.lineupStage||!Number.isSafeInteger(r.lineupStage.cacheMatches)||r.lineupStage.cacheMatches<=0?'unknown':r.lineupStage.rejectedMatches||r.lineupStage.conflictMatches?'blocked':'pass',r.lineupStage?.bindingGaps??null);
  // These cannot be inferred from offline coverage. Require separate verified evidence.
  for(const k of ['upstreamFixtureCoverage','dailyColumnCoverage','globalRegression','browserSmoke','publicReadback','deploymentApproval'])add(k,'unknown',null);
  return {schema:1,checkedAt:r.checkedAt,releaseReady:false,publicationAuthorized:false,checks,blocked:checks.filter(x=>x.status==='blocked').map(x=>x.id),unknown:checks.filter(x=>x.status==='unknown').map(x=>x.id),note:'Offline release preflight only. A passing audit does not authorize merge or publication.'};
