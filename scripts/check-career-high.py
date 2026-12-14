@@ -1487,6 +1487,10 @@ assert len(q152_selected)==len(set(q152_selected))==8
 assert q152_selected[:3]==[q152_urls[4],q152_urls[3],q152_urls[2]]
 assert q152_urls[19] in q152_selected and q152_urls[5] not in q152_selected
 assert len(E['select_jobs'](q152_candidates,q152_verified,q152_attempts,{},q152_now,daily_gaps=q152_gaps,daily_slots=99))==8
+q152_hourly=[j[0] for j in E['select_jobs'](q152_candidates,q152_verified,q152_attempts,{},q152_now,daily_gaps=q152_gaps,daily_slots=4)]
+assert q152_hourly[:4]==[q152_urls[4],q152_urls[3],q152_urls[2],q152_urls[1]]
+assert len(q152_hourly)==len(set(q152_hourly))==8 and q152_urls[19] in q152_hourly and q152_urls[5] not in q152_hourly
+print('PASS hourly four-slot daily recovery, periodic recheck, cooldown and eight-request cap')
 print('PASS twice-daily priority: three existing daily gap slots, periodic recheck, cooldown and eight-request cap')
 
 # Daily-only profiles must be exact fixture-bound lookup candidates, never inferred ranks.
