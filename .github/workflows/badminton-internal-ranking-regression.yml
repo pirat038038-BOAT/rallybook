@@ -50,6 +50,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - name: Verify Python syntax before regression
+        run: |
+          python3 -m py_compile scripts/badminton-yesterday-results.py scripts/badminton-data-quality.py scripts/scores24-sports.py scripts/check-badminton-free-calendar.py
       - name: Verify internal matching and independent A/B projection
         run: |
           python3 scripts/badmintonstatistics-daily-map-builder.py --self-test
