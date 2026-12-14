@@ -79,6 +79,8 @@ on:
       - "scripts/api-sports-extra-import.py"
       - "scripts/check-api-sports-extra-probe.py"
       - "scripts/publish-github-data.py"
+      - "scripts/check-public-readback.py"
+      - "scripts/prepare-odds-archive-parts.py"
       - "scripts/publish-tennis-reader-recovery.py"
       - "scripts/refresh-explorer-career-high.py"
       - "scripts/career-high-cadence.py"
@@ -124,7 +126,7 @@ jobs:
           python-version: '3.11'
       - name: Verify shared refresh Python syntax
         run: |
-          python -m py_compile scripts/run-github-refresh.py scripts/refresh-daily.py scripts/build-odds-history.py scripts/badminton-data-quality.py scripts/refresh-sports-daily.py scripts/refresh-sports-context.py scripts/refresh-sports-odds-fallback.py scripts/refresh-sports-histories.py
+          python -m py_compile scripts/run-github-refresh.py scripts/refresh-daily.py scripts/build-odds-history.py scripts/badminton-data-quality.py scripts/refresh-sports-daily.py scripts/refresh-sports-context.py scripts/refresh-sports-odds-fallback.py scripts/refresh-sports-histories.py scripts/publish-github-data.py scripts/prepare-odds-archive-parts.py
       - name: Install parser
         run: python -m pip install --disable-pip-version-check lxml
       - name: Validate tennis recovery and coverage before provider requests
@@ -135,6 +137,10 @@ jobs:
           python scripts/career-high-cadence.py --self-test
           python scripts/tennis-auto-column-target.py --self-test
           python scripts/check-tennis-match-fields.py
+      - name: Validate lossless publication transport before provider requests
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python scripts/check-public-readback.py
       - name: Refresh saved tennis career-high profiles independently
         env:
           PYTHONDONTWRITEBYTECODE: "1"
