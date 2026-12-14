@@ -1103,7 +1103,12 @@ print('Passed complementary exact-fixture court and round recovery, timestamp pr
 round_label=fields['explicit_round_label']
 for label,expected in [('qualification','QUAL'),('qualifying round 2','Q2'),
                        ('3. qualifying round','Q3'),('group stage','RR'),('round-robin','RR'),
-                       ('round of 32','R32'),('qualifying round 5',None),
+                       ('round of 32','R32'),('quarter-final','QF'),('quarterfinals','QF'),
+                       ('semi-finals','SF'),('semifinals','SF'),('first round','1R'),
+                       ('2nd round','2R'),('third round','3R'),('4th round','4R'),
+                       ('1st qualifying round','Q1'),('2nd qualification round','Q2'),
+                       ('3rd qualifying round','Q3'),('4th qualifying round','Q4'),
+                       ('2st qualifying round',None),('5th round',None),('qualifying round 5',None),
                        ('Futures',None),('qualification final',None),('unknown',None)]:
     assert round_label(label)==expected
     if expected:
