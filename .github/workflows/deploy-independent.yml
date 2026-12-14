@@ -39,6 +39,7 @@ jobs:
         run: |
           node scripts/check-daily-ui.cjs
           node scripts/check-rank-history-charts.cjs
+          node scripts/check-ranking-health.cjs
           node scripts/check-sports-daily.cjs
           node scripts/check-daily-export.cjs
           node scripts/check-daily-tournaments.cjs
