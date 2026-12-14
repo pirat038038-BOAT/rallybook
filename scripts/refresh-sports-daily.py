@@ -295,6 +295,18 @@ def normalize(event,sport,label,checked,feed=None,league_meta=None,source_board=
  return row
 
 def identity(name):return ''.join(c for c in unicodedata.normalize('NFKD',name).casefold() if c.isalnum() and not unicodedata.combining(c))
+def badminton_carry_calendar_proof(target,prior):
+ # Carry only a candidate from the same native fixture. The calendar
+ # enrichment pass revalidates its edition, date, host and original age.
+ # This is not a new observation and must not update its checkedAt.
+ fields=('id','provider','date','start','aId','bId','competition','country')
+ if any(r.get('sourceConflicts') or r.get('supplemental') or any(not isinstance(x,dict) or x.get('mappingConflict') for x in r.get('alsoReportedBy',[]) or []) for r in (target,prior)):return False
+ if any(not isinstance(target.get(k),str) or not target[k].strip() or target[k]!=prior.get(k) for k in fields):return False
+ if target.get('sourceTournamentId')!=prior.get('sourceTournamentId'):return False
+ if 'tournamentCalendar' in target or not isinstance(prior.get('tournamentCalendar'),dict):return False
+ target['tournamentCalendar']=copy.deepcopy(prior['tournamentCalendar'])
+ return True
+
 def badminton_field_fill(target,source,now=None):
  # Called only after an unambiguous exact fixture association. Require
  # independent evidence for each newly recovered field, not a guessed value.
@@ -1567,6 +1579,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
        if row.get(field)==prior.get(field):row.setdefault('fieldEvidence',{})[field]=proof
      if sport=='badminton':
       badminton_field_fill(row,prior)
+      badminton_carry_calendar_proof(row,prior)
       # The strict recovery path above carries original evidence when filling
       # a gap; never overwrite current evidence with a previous observation.
      if sport=='volleyball':VOLLEYBALL_RETAIN['retain_metadata'](row,prior)
