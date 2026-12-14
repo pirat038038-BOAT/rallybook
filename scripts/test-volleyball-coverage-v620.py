@@ -1,7 +1,9 @@
 """Synthetic evidence and coverage regression tests; no network."""
 import unittest
+import runpy
+from pathlib import Path
 from datetime import datetime, timezone
-from volleyball_daily_recovery_v411 import historical_gender_index,fill_gender,retain_fixture_metadata,retained_native_rank_pair,recover_rank_pair
+from volleyball_daily_recovery_v411 import historical_gender_index,fill_gender,retain_fixture_metadata,retained_native_rank_pair,recover_rank_pair,native_previous_scores24,previous_table
 from volleyball_coverage_target_v412 import build
 
 NOW=datetime(2026,12,14,5,tzinfo=timezone.utc)
@@ -83,6 +85,42 @@ class CoverageTest(unittest.TestCase):
             {**prior,"standings":[{**a,"rank":0},b]}):
             self.assertIsNone(retained_native_rank_pair(target,[invalid],NOW))
         self.assertIsNone(retained_native_rank_pair(target,[prior,{**prior,"standings":[{**a,"rank":3},b]}],NOW))
+
+    def test_native_previous_season_exact_cache(self):
+        target=row("scores24-volleyball-123","2026-12-14T10:00:00+00:00","2026-12-14","A","1","B","2","men")
+        target.update(provider="Scores24",season="2026/27",source="https://scores24.live/en/volleyball/m-example")
+        key="Scores24|volleyball|example"
+        source="https://scores24.live/en/volleyball/l-example/standings"
+        target["sourceContexts"]=[dict(provider="Scores24",leagueSlug="example",leagueName="Example League",teamIds=["1","2"],tableKey=key)]
+        target["standings"]=[dict(provider="Scores24",teamId=tid,source=source,season="2026/27",scope="Regular Season",
+            gender="men",rank=rank,basis="latest_verified_table",checkedAt="2026-12-14T03:00:00+00:00") for tid,rank in (("1",2),("2",4))]
+        table=dict(source=source+"?season=2025%2F26",season="2025/26",currentSeason="2026/27",fixtureYears=["2026","2027"],
+            checkedAt="2026-12-13T03:00:00+00:00",teams={"1":[[3,"Regular Season"]],"2":[[8,"Regular Season"]]})
+        result=native_previous_scores24(target,{key:table},NOW)
+        self.assertEqual([v["rank"] for v in result],[3,8])
+        self.assertEqual(target["standings"][0]["rank"],2)
+        self.assertEqual(result[0]["basis"],"verified_native_previous_season")
+        form=runpy.run_path(str(Path(__file__).with_name("team-match-form.py")))
+        self.assertEqual([v["rank"] for v in form["previous_ranks"](target,{key:table})],[3,8])
+        for invalid in ({**table,"season":"2024/25"},{**table,"currentSeason":"2025/26"},
+                        {**table,"source":source+"?season=2026%2F27"},
+                        {**table,"checkedAt":"2026-12-14T11:00:00+00:00"},
+                        {**table,"fixtureYears":["2025","2026"]}):
+            self.assertEqual(native_previous_scores24(target,{key:invalid},NOW),[None,None])
+        ambiguous={**table,"teams":{"1":[[3,"Regular Season"],[4,"Pool A"]],"2":[[8,"Other Pool"]]}}
+        self.assertEqual(native_previous_scores24(target,{key:ambiguous},NOW),[None,None])
+        self.assertEqual(native_previous_scores24({**target,"provider":"Betapilive"},{key:table},NOW),[None,None])
+
+    def test_espn_previous_date_only_end(self):
+        feed="volleyball/mens-college-volleyball";key="ESPN|"+feed+"|2026"
+        target=row("espn-volleyball-123","2026-12-14T10:00:00+00:00","2026-12-14","A","1","B","2","men")
+        target.update(provider="ESPN",competition="Men's NCAA Volleyball",sourceContexts=[dict(provider="ESPN",feed=feed,
+            seasonYear=2026,teamIds=["1","2"],leagueName="Men's NCAA Volleyball",tableKey=key)])
+        current=[dict(tableKey=key,scope="League"),dict(tableKey=key,scope="League")]
+        table=dict(season="2025",end="2025-12-31",checkedAt="2026-12-13T03:00:00+00:00",currentSeason=False,
+            source="https://site.api.espn.com/apis/v2/sports/"+feed+"/standings?season=2025",teams={"1":[[3,"League"]],"2":[[5,"League"]]})
+        self.assertEqual([r["rank"] for r in previous_table(target,current,{key:table},NOW)],[3,5])
+        self.assertIsNone(previous_table(target,current,{key:{**table,"end":"2026-12-13"}},NOW))
 
     def test_target_worklist_and_freshness(self):
         source={"generatedAt":"2026-12-14T04:30:00+00:00","dates":{"2026-12-14":{
