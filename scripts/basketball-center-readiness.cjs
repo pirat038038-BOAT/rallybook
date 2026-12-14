@@ -37,6 +37,13 @@ function main(){
  const upcoming=U.buildUpcoming(before,archiveDates,(kind,date)=>read(path.join(folders[kind],date+'.json.gz')),now);
  const futureOut=path.join(DIST,'basketball-api','upcoming-coverage.json');
  fs.writeFileSync(futureOut+'.tmp',JSON.stringify(upcoming));fs.renameSync(futureOut+'.tmp',futureOut);
+ // V20: independent advisory audit, do not block existing readiness on failure.
+ try{
+  const P=require('./basketball-priority-column-plan.cjs'),D=require('./basketball-daily-column-audit.cjs');
+  const plan=P.buildPlan(before,(kind,date)=>read(path.join(kind==='form'?path.join(DIST,'sports-detail','basketball','form'):folders[kind],date+'.json.gz')),D.audit,now);
+  const planOut=path.join(DIST,'basketball-api','priority-column-plan.json');
+  fs.writeFileSync(planOut+'.tmp',JSON.stringify(plan));fs.renameSync(planOut+'.tmp',planOut);
+ }catch(e){console.error('Priority column plan unavailable:',e.name);}
  const out=path.join(DIST,'basketball-api','league-readiness.json');
  fs.writeFileSync(out+'.tmp',JSON.stringify(report));fs.renameSync(out+'.tmp',out);
  console.log('BASKETBALL_LEAGUE_READINESS '+JSON.stringify(report.summary));
