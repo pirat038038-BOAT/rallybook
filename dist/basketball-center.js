@@ -442,6 +442,22 @@ function historyPeriods(sample,team){
  for(const t of Object.values(out)){t.pointsFor=t.observed?t.pointsFor/t.observed:null;t.pointsAgainst=t.observed?t.pointsAgainst/t.observed:null;t.winPct=t.observed?100*t.wins/t.observed:null;}
  return out;
 }
+function teamSeasonPerformance(rows,league,team,opponent,scope,cutoff,now=Date.now()){
+ const b=sourceScope(league);
+ if(!b||!known(team)||!dateOk(cutoff)||!['overall','home','away','h2h'].includes(scope)||scope==='h2h'&&(!known(opponent)||opponent===team)||b.provider==='Scores24'&&['home','away'].includes(scope))return null;
+ const counts=new Map();for(const r of rows)counts.set(r?.id,(counts.get(r?.id)||0)+1);
+ const groups=new Map();
+ for(const r of rows){
+  if(!r||r.provider!==b.provider||typeof r.id!=='string'||counts.get(r.id)!==1||!dateOk(r.date)||r.date>=cutoff||!Number.isFinite(Date.parse(r.start))||Date.parse(r.start)>now||!final(r)||r.sourceConflicts)continue;
+  const season=seasonOf(r)??'unknown';
+  if(!groups.has(season))groups.set(season,[]);groups.get(season).push(r);
+ }
+ return [...groups].map(([season,rs])=>{const h=history(rs,team,opponent,scope,rs.length,cutoff,now);return {season,matches:h.matches,wins:h.wins,losses:h.losses,winPct:h.winPct,pf:h.pointsFor,pa:h.pointsAgainst,margin:h.matches?h.pointsFor-h.pointsAgainst:null};}).filter(v=>v.matches>0).sort((a,b)=>b.season.localeCompare(a.season));
+}
+function performanceExport(rows){
+ const safe=v=>{let t=String(v??'');if(typeof v!=='number'&&/^\s*[=+@-]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';};
+ return '\ufeff'+[['Provider','League ID','Season scope','Cutoff','Entity type','Entity ID','Entity name','Scope','Window','Observed matches','Bar metric','Bar value','Bar n','Line metric','Line value','Line n'],...rows].map(row=>row.map(safe).join(',')).join('\r\n');
+}
 function performanceWindows(records,id,cutoff,teamId=''){
  return [5,10,15,20,25].map(n=>{
   const h=playerHistory(records,id,cutoff,n,teamId);if(!h)return null;
@@ -477,7 +493,7 @@ function historicalComparison(rows,league,a,b,scope,size,cutoff,now=Date.now()){
  const make=(id,opp)=>{const windows=Object.fromEntries(HISTORY_WINDOWS.map(n=>[n,history(clean,id,opp,scope,n,cutoff,now)])),sample=windows[size];return {windows,sample,periods:historyPeriods(sample.rows,id),trend:[...sample.rows].reverse().map(r=>{const p=final(r),i=String(r.aId)===id?0:1;return {date:r.date,opponent:i?r.a:r.b,pf:p[i],pa:p[1-i],margin:p[i]-p[1-i]};})};};
  return {a:make(a,b),b:make(b,a),scope,size,cutoff};
 }
-const api={leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison,historicalChartSvg,historicalCsv,standingsEvidence,compareStandingSeasons,teamEvidence,combinedTeamDirectory,archiveRangePlan,sampleReadiness,boundApiPlayers,apiPlayerRecords,lineupContinuity,playerCareer,performanceWindows,teamPerformanceWindows,performanceWindowSvg};
+const api={leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison,historicalChartSvg,historicalCsv,standingsEvidence,compareStandingSeasons,teamEvidence,combinedTeamDirectory,archiveRangePlan,sampleReadiness,boundApiPlayers,apiPlayerRecords,lineupContinuity,playerCareer,performanceWindows,teamPerformanceWindows,performanceWindowSvg,teamSeasonPerformance,performanceExport};
 if(typeof window!=='undefined')window.RallybookBasketballCenter=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(typeof document==='undefined')return;
@@ -675,15 +691,52 @@ function showCareerReport(result,league,cutoff){
  }
  el.onchange=draw;draw();
 }
+function showPerformanceDashboard(result,league,cutoff){
+ const team=$('bc-team').value,opp=$('bc-opponent').value,scope=$('bc-split').value,size=Number($('bc-window').value),season=$('bc-season').value,provider=league.binding.provider;
+ const names=teamDirectory(rows),a=names.find(t=>t.id===team),b=names.find(t=>t.id===opp);
+ const report=a&&b?historicalComparison(rows,league,team,opp,scope,size,cutoff):null;
+ const directory=playerDirectory(result.records),playerSupported=provider!=='Scores24',exportRows=[];
+ const row=values=>'<tr>'+values.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>';
+ const windows=(points,bar,line)=>table(['Window','Observed',bar,'Metric n',line,'Metric n'],points.map(p=>row([p.label,p.sample,fmt(p.bar),p.barN,fmt(p.line),p.lineN])));
+ const add=(type,id,name,scope,points,bar,line)=>points.map(p=>[provider,league.id,season||'all_loaded',cutoff,type,id,name,scope,p.label,p.sample,bar,p.bar,p.barN,line,p.line,p.lineN]);
+ let teamsHtml='';
+ if(report){
+  for(const [t,d,other] of [[a,report.a,b],[b,report.b,a]]){
+   const points=teamPerformanceWindows(d);exportRows.push(...add('team',t.id,t.name,scope,points,'Margin avg','Win %'));
+   const seasons=teamSeasonPerformance(allRows,league,t.id,other.id,scope,cutoff);
+   teamsHtml+='<h4>'+esc(t.name)+'</h4>'+performanceChart(points,t.name,'Margin avg','Win %',100)+windows(points,'Margin avg','Win %')+'<h5>Season comparison — ทุกฤดูกาลที่โหลด</h5>'+table(['Season','Observed','W','L','Win %','PF avg','PA avg','Margin avg'],(seasons||[]).map(v=>row([v.season,v.matches,v.wins,v.losses,fmt(v.winPct),fmt(v.pf),fmt(v.pa),fmt(v.margin)])));
+  }
+ }else teamsHtml='<p>เลือกทีม A และ B ที่แตกต่างกัน และขอบเขตที่รองรับ เพื่อเปรียบเทียบผลงานทีม</p>';
+ $('bc-data').innerHTML='<h3>Team &amp; Player Performance Dashboard</h3><p>League '+esc(league.name)+' · '+esc(provider)+' · ก่อน '+esc(cutoff)+' · ฤดูกาล '+esc(season||'ทั้งหมดที่โหลด')+'</p><p>ช่วงย้อนหลัง 5 / 10 / 15 / 20 / 25 นัดซ้อนกัน · กราฟแต่ละรูปมีสเกลของตนเอง · ไม่ใช่การคาดการณ์ผลการแข่งขัน</p><h4>Team performance</h4><p>แกนซ้ายผลต่างคะแนนเฉลี่ย · แกนขวา Win % · '+esc(scope)+'</p>'+teamsHtml+'<h4>Player performance</h4>'+(playerSupported?'<p>พบ Player Box Score ที่ยืนยัน '+result.verifiedMatches+' / '+result.eligibleMatches+' แมตช์ผลจบในช่วงที่โหลด · '+(provider==='API-Basketball'?'ตรวจสูงสุด 25 แมตช์ล่าสุดในลีกก่อนวันที่อ้างอิง · ':'')+'เลือกผู้เล่นสองคนจากข้อมูลที่มี ไม่จำกัดทีม · แกนซ้าย PTS เฉลี่ย แกนขวา MIN เฉลี่ย</p><div class="controls"><label>Player A<select id="bc-perf-a"></select></label><label>Player B<select id="bc-perf-b"></select></label></div><div id="bc-perf-players"></div>':'<p>แหล่งข้อมูลนี้ยังไม่รองรับ Player Box Score ที่ยืนยันได้</p>')+'<button type="button" id="bc-perf-export">Export performance windows CSV</button>';
+ let playerRows=[];
+ if(playerSupported){
+  const pa=$('bc-perf-a'),pb=$('bc-perf-b'),choices=directory.map(p=>({id:p.id,name:p.name+' · '+p.id}));
+  options(pa,choices,'เลือก Player A');options(pb,choices,'เลือก Player B');
+  if(directory.some(p=>p.id===playerId))pa.value=playerId;
+  function draw(){
+   playerRows=[];const chosen=[pa.value,pb.value].filter(Boolean);
+   if(new Set(chosen).size!==chosen.length){$('bc-perf-players').textContent='เลือกนักกีฬาคนละคน';return;}
+   $('bc-perf-players').innerHTML=chosen.map(id=>{
+    const p=directory.find(x=>x.id===id),points=performanceWindows(result.records,id,cutoff);
+    playerRows.push(...add('player',id,p.name,'all_teams',points,'PTS avg','MIN avg'));
+    const career=playerCareer(result.records,id,league,cutoff);
+    const metric=(r,k)=>r.metrics[k].average===null?'—':fmt(k==='seconds'?r.metrics[k].average/60:r.metrics[k].average)+' (n='+r.metrics[k].observed+')';
+    return '<h4>'+esc(p.name)+'</h4>'+performanceChart(points,p.name,'PTS avg','MIN avg')+windows(points,'PTS avg','MIN avg')+'<h5>Season statistics — เฉพาะฤดูกาลที่เลือกหรือโหลดทั้งหมด</h5>'+table(['Season','Played','Starts','PTS avg','MIN avg','REB avg','AST avg'],(career?.seasons||[]).map(r=>row([r.season,r.appearances,r.starts,metric(r,'PTS'),metric(r,'seconds'),metric(r,'REB'),metric(r,'AST')])));
+   }).join('')||'<p>เลือกนักกีฬาจากรายชื่อที่ยืนยันแล้ว</p>';
+  }
+  pa.onchange=pb.onchange=draw;draw();
+ }
+ $('bc-perf-export').onclick=()=>saveHistoryFile(performanceExport([...exportRows,...playerRows]),'text/csv;charset=utf-8','basketball-performance-'+league.id+'-'+cutoff+'.csv');
+}
 async function showPlayerDirectory(mode){
  const request=++boxRequest,league=selected,sourceRows=(mode==='playercareer'?allRows:rows).slice(),cutoff=$('bc-cutoff').value,team=$('bc-team').value,limit=Number($('bc-window').value);
  const apiOnly=league.binding.provider==='API-Basketball';
- if(!apiOnly&&league.binding.provider!=='ESPN'){$('bc-data').textContent='ยังไม่มี Player Box Score ที่ยืนยันแล้วสำหรับแหล่งข้อมูลลีกนี้';return;}
+ if(!apiOnly&&league.binding.provider!=='ESPN'){if(mode==='performance'){showPerformanceDashboard({records:[],verifiedMatches:0,eligibleMatches:0},league,cutoff);return;}$('bc-data').textContent='ยังไม่มี Player Box Score ที่ยืนยันแล้วสำหรับแหล่งข้อมูลลีกนี้';return;}
  $('bc-data').textContent='กำลังตรวจคลัง Player Box Score…';
  const docs=new Map();
  if(apiOnly){
   // At most 25 retained sidecars per view, never query the provider directly.
-  const eligible=sourceRows.filter(r=>final(r)&&r.date<cutoff&&Date.parse(r.start)<=Date.now()&&(mode==='playercareer'||!team||[String(r.aId),String(r.bId)].includes(team))).sort((a,b)=>Date.parse(b.start)-Date.parse(a.start));
+  const eligible=sourceRows.filter(r=>final(r)&&r.date<cutoff&&Date.parse(r.start)<=Date.now()&&(['playercareer','performance'].includes(mode)||!team||[String(r.aId),String(r.bId)].includes(team))).sort((a,b)=>Date.parse(b.start)-Date.parse(a.start));
   const pinned=mode==='playerprofile'?eligible.find(r=>r.id===playerMatchId):null;
   const candidates=pinned?[pinned,...eligible.filter(r=>r.id!==pinned.id).slice(0,24)]:eligible.slice(0,25);
   for(let i=0;i<candidates.length;i+=4){await Promise.all(candidates.slice(i,i+4).map(async r=>{try{const doc=await get('basketball-api/player-stats/'+r.date+'/'+r.sourceMatchId+'.json.gz');docs.set(r.id,doc);}catch{}}));if(request!==boxRequest||selected!==league||view!==mode)return;}
@@ -693,6 +746,7 @@ async function showPlayerDirectory(mode){
  }
  const result=apiOnly?apiPlayerRecords(sourceRows,league,docs):playerRecords(sourceRows,league,docs),directory=playerDirectory(result.records);
  const note='<p class="muted">Player Box Score ยืนยันได้ '+result.verifiedMatches+' / '+result.eligibleMatches+' แมตช์ผลจบในช่วงที่โหลด · '+(apiOnly?'ตรวจเฉพาะสูงสุด 25 นัดล่าสุดตามทีม/วันอ้างอิง · ข้อมูล source-only ไม่อนุมาน DNP หรือ Shooting percentages':'ไม่รวม DNP เป็นนัดลงเล่น')+' · ไม่ใช่ทะเบียนนักกีฬาครบทั้งลีก</p>';
+ if(mode==='performance'){showPerformanceDashboard(result,league,cutoff);return;}
  if(mode==='playercareer'){showCareerReport(result,league,cutoff);return;}
  if(mode==='lineuphistory'){
   if(!team){$('bc-data').innerHTML=note+'<p>เลือกทีม A เพื่อดูประวัติตัวจริงย้อนหลัง</p>';return;}
@@ -869,7 +923,7 @@ function render(){
   const keys=Object.keys(labels),flag=v=>v===true?'ต้นทางระบุว่ารองรับ':v===false?'ไม่รองรับ':'—';
   $('bc-data').innerHTML='<p>ฤดูกาลจากแมตช์ที่โหลดและแค็ตตาล็อก API-Basketball ที่เก็บไว้ · Coverage flags ไม่ใช่สิทธิ์แพ็กเกจหรือหลักฐานว่าดึงได้จริง</p>'+table(['Season','Start','End','พบแมตช์ในช่วงที่โหลด',...keys.map(k=>labels[k])],seasons.map(t=>'<tr>'+[t.id,t.start,t.end,t.observed?'พบ':'ยังไม่พบ',...keys.map(k=>flag(t.coverage?.[k]))].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>'));return;
  }
- if(['playerdirectory','playerprofile','lineuphistory','playercareer'].includes(view)){showPlayerDirectory(view).catch(()=>{if(['playerdirectory','playerprofile','lineuphistory','playercareer'].includes(view))$('bc-data').textContent='ตรวจคลังผู้เล่นไม่สำเร็จ';});return;}
+ if(['playerdirectory','playerprofile','lineuphistory','playercareer','performance'].includes(view)){showPlayerDirectory(view).catch(()=>{if(['playerdirectory','playerprofile','lineuphistory','playercareer','performance'].includes(view))$('bc-data').textContent='ตรวจคลังผู้เล่นไม่สำเร็จ';});return;}
  if(view==='profile'){showTeamProfile().catch(()=>{});return;}
  if(view==='teams'){
   if(selected.binding.provider==='API-Basketball'){showApiTeams().catch(()=>{});return;}
