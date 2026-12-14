@@ -94,6 +94,27 @@ def parse(doc,job,league,checked):
     return dict(rows=rows,rejected=rejected,observedEvents=len(events),possiblyTruncated=len(events)>=1000)
 
 
+def consolidate(results):
+    # The same event can appear in adjacent provider-date responses. Merge
+    # identical identities only; conflicts are retained as review evidence.
+    groups=collections.defaultdict(list)
+    for result in results:
+        if result.get('status')!='observed':continue
+        for row in result.get('rows',[]):
+            groups[row['id']].append(row)
+    accepted=[];conflicts=[];duplicates=0
+    for mid,rows in groups.items():
+        signatures=set()
+        for r in rows:
+            stamp=dt.datetime.fromisoformat(r['start']).timestamp()
+            signatures.add((r['leagueId'],r['feed'],r['seasonYear'],stamp,r['aId'],r['bId'],r['date'],r['status']))
+        if len(signatures)!=1:
+            conflicts.append(dict(matchId=mid,observations=rows));continue
+        latest=max(rows,key=lambda r:dt.datetime.fromisoformat(r['checkedAt']))
+        accepted.append(latest);duplicates+=len(rows)-1
+    accepted.sort(key=lambda r:(dt.datetime.fromisoformat(r['start']).timestamp(),r['id']))
+    return dict(matches=accepted,acceptedMatches=len(accepted),identicalDuplicates=duplicates,conflictingMatches=len(conflicts),conflicts=conflicts)
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--days',type=int,choices=range(1,31),default=14)
@@ -126,7 +147,7 @@ def main():
             except (OSError,ValueError,TypeError,KeyError):
                 results.append(dict(job,status='unavailable'))
             time.sleep(1)
-    print(json.dumps(dict(mode='staging' if a.execute else 'planOnly',jobs=jobs,results=results,networkRequests=attempts,
+    print(json.dumps(dict(mode='staging' if a.execute else 'planOnly',jobs=jobs,results=results,consolidated=consolidate(results),networkRequests=attempts,
         canonicalWrites=0,scope='explicit existing bindings and opt-in retained-evidence candidates; provider-date samples only',candidateOptIn=a.include_reviewed,publicationAuthorized=False),ensure_ascii=False,indent=2))
 
 
