@@ -6,6 +6,7 @@ on:
     paths:
       - 'scripts/volleyball_*.py'
       - 'scripts/recover-volleyball-daily-v411.py'
+      - 'scripts/team-match-form.py'
       - 'scripts/volleybox_database_v2.py'
       - 'scripts/test-volleyball-*.py'
       - 'scripts/run-volleyball-v6-tests.py'
@@ -29,7 +30,7 @@ jobs:
           python-version: '3.11'
       - name: Compile and run offline tests
         run: |
-          python -m py_compile scripts/volleyball_*.py scripts/volleybox_database_v2.py scripts/test-volleyball-*.py scripts/run-volleyball-v6-tests.py
+          python -m py_compile scripts/team-match-form.py scripts/recover-volleyball-daily-v411.py scripts/volleyball_*.py scripts/volleybox_database_v2.py scripts/test-volleyball-*.py scripts/run-volleyball-v6-tests.py
           python scripts/run-volleyball-v6-tests.py --report volleyball-v6-regression.json
       - name: Dry-run retained daily archive recovery
         timeout-minutes: 3
