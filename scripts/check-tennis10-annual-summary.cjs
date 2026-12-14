@@ -18,7 +18,7 @@ async function get(name){
 }
 (async()=>{
  const summary=JSON.parse(fs.readFileSync(process.argv[2],'utf8')),m=await get('ranking-history.json');
- assert.equal(summary.manifestBuiltAt,m.builtAt);assert.equal(summary.today,m.today);assert.equal(summary.validationRevision,2);
+ assert.equal(summary.manifestBuiltAt,m.builtAt);assert.equal(summary.today,m.today);assert.equal(summary.validationRevision,3);
  const weeks=[...new Set(m.weeks)].sort(),report=[];
  assert.ok(weeks.length,'No archive weeks');
  for(const type of ['men-singles','women-singles','men-doubles','women-doubles','mixed']){
