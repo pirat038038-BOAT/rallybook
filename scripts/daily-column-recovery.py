@@ -113,7 +113,7 @@ def basketball_today_priority(docs,today):
 def basketball_board_recovery_order(jobs,docs,today,state,now,winner_gap):
     """Prioritize existing board jobs by current/forward gaps and real attempt age."""
     original=sorted(set(jobs),key=lambda j:(abs((dt.date.fromisoformat(j[1])-today).days),j))
-    weights=collections.Counter()
+    weights=collections.Counter();urgent=collections.Counter()
     from zoneinfo import ZoneInfo
     tz=ZoneInfo('Asia/Bangkok')
     for (sport,day),(_,doc) in docs.items():
@@ -131,6 +131,10 @@ def basketball_board_recovery_order(jobs,docs,today,state,now,winner_gap):
             # The source board can use the preceding date for early Bangkok games.
             for source_day in (day,(dt.date.fromisoformat(day)-dt.timedelta(days=1)).isoformat()):
                 weights[source_day]+=gap*(3 if day==today.isoformat() else 1)
+                # Only actual upcoming moneyline gaps get the deadline boost.
+                # Never treat a live or elapsed fixture as pre-match.
+                if row['status']=='scheduled' and 0<(start-now).total_seconds()<=10800:
+                    urgent[source_day]+=gap*(3 if (start-now).total_seconds()<=3600 else 1)
     def priority(job):
         day=job[1];check=state.get('oddsChecks',{}).get('basketball|'+day,{})
         at=check.get('attemptedAt') or check.get('checkedAt') or ''
@@ -139,6 +143,10 @@ def basketball_board_recovery_order(jobs,docs,today,state,now,winner_gap):
             stamp=dt.datetime.fromisoformat(at.replace('Z','+00:00'))
             age=stamp.timestamp() if stamp.tzinfo is not None and stamp<=now else 0
         except (ValueError,TypeError,AttributeError,OverflowError):age=0
+        # Alternate deadline and oldest-attempt ordering in existing hourly slots.
+        # The shared fetch/cache/backoff limits remain unchanged.
+        if now.astimezone(tz).hour%2==0:
+            return (-int(weights[day]>0),-urgent[day],age,-weights[day],abs((dt.date.fromisoformat(day)-today).days),day)
         return (-int(weights[day]>0),age,-weights[day],abs((dt.date.fromisoformat(day)-today).days),day)
     # Reorder only basketball slots; other sports retain their exact order.
     ranked=iter(sorted((j for j in original if j[0]=='basketball'),key=priority))
