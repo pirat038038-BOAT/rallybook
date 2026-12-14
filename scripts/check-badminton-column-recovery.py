@@ -24,17 +24,31 @@ def job(offset,sport='badminton',provider='scores24'):
 jobs=[job(0),job(-1),job(-1,'football'),job(1),job(2),job(-2,provider='beta')]
 with tempfile.TemporaryDirectory() as td:
     folder=pathlib.Path(td)
-    def save(offset,n):
+    def save(offset,n,status='scheduled',connection='ok',stamp=None):
         day=today+dt.timedelta(days=offset)
-        rows=[dict(id=str(i),date=day.isoformat(),provider='Scores24',aId='a'+str(i),bId='b'+str(i),a='Alpha',b='Beta',start=day.isoformat()+'T20:00:00+07:00',status='scheduled') for i in range(n)]
+        rows=[dict(id=str(i),date=day.isoformat(),provider='Scores24',aId='a'+str(i),bId='b'+str(i),a='Alpha',b='Beta',start=day.isoformat()+'T20:00:00+07:00',status=status) for i in range(n)]
         with gzip.open(folder/(day.isoformat()+'.json.gz'),'wt',encoding='utf-8') as f:
-            json.dump(dict(sport='badminton',date=day.isoformat(),matches=rows),f)
-    save(-1,1)
+            json.dump(dict(sport='badminton',date=day.isoformat(),matches=rows,attemptedAt=(stamp or now).isoformat(),connectionStatus=connection),f)
+    save(-1,1,status='completed')
     save(2,10)
     result,report=order(jobs,today,folder,now)
     assert Counter(result)==Counter(jobs)
     assert all(result[i]==jobs[i] for i in (0,2,3,5))
     assert result[1]==jobs[4] and result[4]==jobs[1],report
     assert report['active'] and report['targetPct']==90
+    # Overdue results outrank future gap counts without changing slots.
+    save(-1,1)
+    result,report=order(jobs,today,folder,now)
+    assert result==jobs and report['overdueResultDates']=={'2026-12-12':1}
+    # A stale empty future board should be rechecked ahead of ordinary gaps.
+    save(-1,10,status='completed')
+    save(2,0,stamp=now-dt.timedelta(hours=2))
+    result,report=order(jobs,today,folder,now)
+    assert result[1]==jobs[4] and report['unverifiedUpcomingDates']==['2026-12-15']
+    assert Counter(result)==Counter(jobs)
+    assert all(result[i]==jobs[i] for i in (0,2,3,5))
+    # A missing snapshot is not evidence of zero demand.
+    (folder/'2026-12-15.json.gz').unlink()
+    assert order(jobs,today,folder,now)[1]['unverifiedUpcomingDates']==['2026-12-15']
     assert order([jobs[0]],today,folder,now)[0]==[jobs[0]]
 print('PASS: actual collector syntax, coverage-based priority, unchanged request count and protected slots')

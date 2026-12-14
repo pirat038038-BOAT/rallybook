@@ -365,6 +365,10 @@ def parse_daily_board(body,sport,day,checked,url):
  if sport in ('badminton','volleyball','basketball'):rows=list(accepted.values())
  report={'provider':'Scores24','date':day,'source':url,'status':'partial' if rejected else 'ok','matches':len(rows),'rejected':rejected,'coverage':'Only fixtures included in public HTML; not a complete worldwide feed'}
  if sport=='badminton':
+  # Explicit timestamp for the exact dated board, including empty results.
+  # Use the original supplied observation clock, never the archive write time.
+  report['checkedAt']=checked
+  report['scope']='board'
   counts={}
   for row in rows:
    code={('men','singles'):'MS',('women','singles'):'WS',('men','doubles'):'MD',('women','doubles'):'WD',('mixed','doubles'):'XD'}.get((row.get('gender'),row.get('discipline')),'unknown')

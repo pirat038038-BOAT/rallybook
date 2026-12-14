@@ -50,6 +50,26 @@ def badminton_archive_evidence(row,quote):
  if row.get('sourceConflicts') or quote.get('sourceConflicts') or quote.get('conflict') or quote.get('sameBookmaker') is False:proof['identityVerified']=False
  return proof
 
+def volleyball_archive_evidence(row,quote):
+ # Preserve the original binding, not an inferred binding from a display name.
+ proof=badminton_archive_evidence(row,quote)
+ if 'dailyBinding' in proof:
+  b=proof['dailyBinding']
+  proof.update({k:b[k] for k in ('aId','bId','start')})
+ # A conflicting quote must not become eligible simply because its
+ # conflict flags were dropped by archive serialization.
+ return proof
+
+def volleyball_archive_quotes(row,now,fresh_pair):
+ offers=row.get('priceQuotes')
+ quotes=[q for q in offers if isinstance(q,dict)] if isinstance(offers,list) else []
+ def projected(q):return q.get('observationBasis')=='archive_verified_pair' or q.get('dailyArchiveBridge') is True
+ quotes=[q for q in quotes if not projected(q)]
+ selected=row.get('priceInfo')
+ if isinstance(selected,dict) and not projected(selected) and selected not in quotes and (not offers or fresh_pair(row,now)):
+  quotes.append(selected)
+ return quotes
+
 def football_archive_evidence(row,quote):
  # Preserve only evidence already carried by the observation. Legacy
  # records without source IDs, stage or verification remain unverified.
@@ -137,6 +157,7 @@ def recover_missing_football_archives(dist,now,dry_run=False,deadline=None):
 def build():
  cutoff=(dt.datetime.now(ZoneInfo('Asia/Bangkok')).date()-dt.timedelta(days=7)).isoformat();count=0;started=time.monotonic();written=0;unchanged=0
  quality=runpy.run_path(str(ROOT/'scripts/badminton-data-quality.py'));now=dt.datetime.now(dt.timezone.utc)
+ volleyball_fresh=runpy.run_path(str(ROOT/'scripts/volleyball-column-audit.py'))['fresh_pair']
  for sport in ['tennis','football','basketball','volleyball','badminton']:
   folder=D/'markets/dates' if sport=='tennis' else D/'sports-daily'/sport
   for p in sorted(folder.glob('*.json.gz')):
@@ -152,6 +173,7 @@ def build():
      if type(evidence.get('inPlay')) is bool:r['inPlay']=evidence['inPlay']
      if isinstance(evidence.get('observationBasis'),str) and evidence['observationBasis'].strip():r['observationBasis']=evidence['observationBasis']
     if sport=='badminton' and evidence is not None:r.update(badminton_archive_evidence(m,evidence))
+    if sport=='volleyball' and evidence is not None:r.update(volleyball_archive_evidence(m,evidence))
     if sport=='football' and evidence is not None and evidence.get('provider') in ('ESPN','Scores24'):r.update(football_archive_evidence(m,evidence))
     key=record_key(r)
     pending.setdefault(key,r)
@@ -172,7 +194,7 @@ def build():
           if v:add(mid,a,b,observed,typ,g.get('period'),g.get('unit'),g.get('line'),book['name'],sel,v.get('price'),v.get('time'),phase,q.get('timezone'))
    else:
     for m in doc.get('matches',[]):
-     quotes=badminton_archive_quotes(m,now,quality) if sport=='badminton' else m.get('priceQuotes',[]) or ([m['priceInfo']] if m.get('priceInfo') else [])
+     quotes=badminton_archive_quotes(m,now,quality) if sport=='badminton' else volleyball_archive_quotes(m,now,volleyball_fresh) if sport=='volleyball' else m.get('priceQuotes',[]) or ([m['priceInfo']] if m.get('priceInfo') else [])
      for q in quotes:
       if sport=='badminton' and not isinstance(q,dict):continue
       # A daily projection is a view of existing archive records, not a new observation.
@@ -185,7 +207,9 @@ def build():
        continue
       if q.get('market')!='match_winner':continue
       sides=q.get('sides',[]);typ='1x2' if q.get('draw') else 'moneyline'
-      for i,s in enumerate(sides[:2]):add(m['id'],m['a'],m['b'],q,typ,'match','winner','',s.get('bookmaker'),['A','B'][i],s.get('price'),q.get('quotedAt'),q.get('phase'), 'source',evidence=q)
+      period=q.get('period','match') if sport=='volleyball' else 'match'
+      if sport=='volleyball' and period not in ('match','match-inplay'):continue
+      for i,s in enumerate(sides[:2]):add(m['id'],m['a'],m['b'],q,typ,period,'winner','',s.get('bookmaker'),['A','B'][i],s.get('price'),q.get('quotedAt'),q.get('phase'), 'source',evidence=q)
       if q.get('draw'):add(m['id'],m['a'],m['b'],q,typ,'match','winner','',q.get('drawBookmaker'),'X',q['draw'],q.get('quotedAt'),q.get('phase'),'source',evidence=q)
    added,changed=merge_records(old['records'],pending);count+=added
    if old['records'] and (changed or not exists):

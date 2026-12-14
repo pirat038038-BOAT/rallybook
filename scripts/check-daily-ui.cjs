@@ -5,6 +5,20 @@ const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),
 const context={window:{addEventListener(){}},document:{hidden:false,getElementById:id=>elements[id]},location:{search:''},URLSearchParams,Intl,Date,Response,Blob,TextDecoder,Uint8Array,DecompressionStream,setInterval(){},RallybookPlayerLinks:{resolve:(g,y,id)=>id===42?{id}:null},fetch:async()=>{throw Error('offline')}};
 vm.createContext(context);vm.runInContext(fs.readFileSync('dist/career-high-resolver.js','utf8'),context);vm.runInContext(source,context);
 const api=context.window.dailyTest;
+const label=context.window.RallybookDaily.freshnessLabel;
+const freshNow=Date.parse('2026-12-14T08:00:00Z');
+const sourceIndex={dates:{'2026-12-14':{}},verifiedThrough:'2026-12-14',lastSuccessAt:'2026-12-14T14:00:00+07:00',updatedAt:'2026-12-14T15:00:00+07:00'};
+assert(!label(sourceIndex,freshNow).includes('⚠'));
+assert(label(sourceIndex,freshNow+1).includes('เกินรอบอัปเดต 60 นาที'));
+assert(label({...sourceIndex,lastSuccessAt:'2026-12-14T15:01:00+07:00'},freshNow).includes('ยังไม่มีเวลาสำเร็จ'));
+assert(label({...sourceIndex,lastSuccessAt:undefined},freshNow).includes('ยังไม่มีเวลาสำเร็จ'));
+assert(label({...sourceIndex,lastSuccessAt:'2026-12-14T14:30:00'},freshNow).includes('ยังไม่มีเวลาสำเร็จ'));
+assert(label({...sourceIndex,verifiedThrough:'2026-12-13'},freshNow).includes('ยังไม่ยืนยันข้อมูลของวันนี้'));
+assert(label({...sourceIndex,verifiedThrough:'2026-12-15'},freshNow).includes('ยังไม่ยืนยันข้อมูลของวันนี้'));
+assert(label({...sourceIndex,verifiedThrough:undefined,asOf:'2026-12-14'},freshNow).includes('ยังไม่ยืนยันข้อมูลของวันนี้'));
+assert(label(sourceIndex,freshNow).includes('อายุข้อมูล 60 นาที'));
+console.log('PASS: daily source freshness 60-minute boundary, Bangkok date, future and missing timestamps, no local enrichment fallback');
+
 const highUrl='https://www.tennisexplorer.com/player/test-high/';
 const highPlayer={url:highUrl,name:'Test Player',gender:'women',birthDate:'1998-01-02'};
 const highData={players:{'women:123':{provider:'WTA',source:'https://www.wtatennis.com/players/123/test-player/stats',explorerUrl:highUrl,name:'Player Test',birthDate:'1998-01-02',records:{singles:{rank:12,date:'2025-01-01'}}}},explorerPlayers:{[highUrl]:{provider:'TennisExplorer',source:highUrl,tour:'women',name:'Test Player',birthDate:'1998-01-02',records:{doubles:{rank:45}}}},archiveBestPlayers:{[highUrl]:{source:highUrl,tour:'women',name:'Test Player',records:{doubles:{rank:45,date:'2025-02-01'}}}}};

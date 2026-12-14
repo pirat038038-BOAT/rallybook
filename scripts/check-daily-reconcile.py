@@ -1128,6 +1128,24 @@ assert len(selected)==4 and plan['todayReady']==1 and plan['todaySelected']==1
 assert len({v['id'] for v in selected})==4
 print('PASS: draw compatibility and reserved current-day recovery slot within existing budget.')
 
+# Two distinct current-day groups can share half of the existing budget;
+# old groups must still rotate, and same-group fixtures cannot consume
+# both reserved slots.
+second=copy.deepcopy(ready['te-priority-0'])
+second['id']='te-priority-current-second'
+second['tournament'].update(sourceGroupLabel='P-current-second',url=second['tournament']['url']+'-second')
+ready[second['id']]=second
+same=copy.deepcopy(second);same['id']='te-priority-current-same';ready[same['id']]=same
+selected,plan=R['event_only_jobs'](ready,past,[],retry_now,limit=4)
+assert len(selected)==4 and plan['todayReadyGroups']==2 and plan['todayReservedGroups']==2
+assert plan['todaySelected']==2 and plan['selectedGroups']==4
+assert len({v['id'] for v in selected})==4
+assert sum(v['date']!=retry_now.date().isoformat() for v in selected)==2
+selected,plan=R['event_only_jobs'](ready,past,[],retry_now,limit=1)
+assert len(selected)==1 and plan['todaySelected']==1
+print('PASS: two distinct current-day tournament groups with preserved historical rotation and request cap.')
+
+
 
 # Round-only editions use only unallocated metadata request slots.
 round_now=dt.datetime(2026,12,7,12,tzinfo=dt.timezone(dt.timedelta(hours=7)))
@@ -1360,6 +1378,30 @@ assert len(report['attempts'])==8
 assert any(v['edition']==round_url for v in report['attempts'])
 assert fixture['events']['full']['venue']=='I'
 print('PASS: upcoming venue recovery slot within existing eight-request budget.')
+
+# Upcoming round+venue gaps can reuse the venue reservation without
+# double-booking a round-only slot or increasing the eight-edition cap.
+fixture=round_doc()
+fixture['date']='2026-12-08'
+fixture['matches'][0][9]=None
+fixture['matches'][0][12]=fixture['date']
+another=list(fixture['matches'][0]);another[0]='te-994'
+fixture['matches'].append(another)
+for i in range(8):
+    key='combined-missing'+str(i)
+    url='https://www.tennisexplorer.com/test-combined-venue-'+str(i)+'/2026/atp-men/'
+    fixture['events'][key]={'url':url,'title':'Test '+str(i),'gender':'men'}
+    row=list(fixture['matches'][1]);row[0]='te-'+str(6000+i);row[2]=key;row[12]=fixture['date']
+    fixture['matches'].append(row)
+report=E['hourly_metadata']([fixture],round_now,limit=8,fetcher=venue_fetch,overrides={},retained=({},{}))
+assert report['combinedRoundVenueReserved']==1 and report['venueOnlyReserved']==0
+assert report['venueOnlySelected']==0 and report['venueOnlyDeferred']==0
+assert len(report['attempts'])==len({v['edition'] for v in report['attempts']})==8
+assert fixture['events']['full']['venue']=='I'
+report=E['hourly_metadata']([fixture],round_now+dt.timedelta(hours=1),limit=8,fetcher=venue_fetch,overrides={},retained=({},{}))
+assert report['combinedRoundVenueReserved']==0
+print('PASS: combined upcoming round and venue reservation, unique edition and cooldown.')
+
 
 # Reuse already downloaded match detail evidence without additional requests.
 record=pending_result()

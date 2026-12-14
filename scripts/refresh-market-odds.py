@@ -355,8 +355,13 @@ def detail_field_gap_priority(old,row,event,day,today,now):
  surface=detail.get('surface') in ('HARD','CLAY','GRASS','CARPET') or event.get('surface') in ('HARD','CLAY','GRASS','CARPET') and not (event.get('surface')=='HARD' and event.get('venue')=='I' and not event.get('surfaceSource'))
  round_known=present(row[9]) or present(detail.get('round'))
  venue=detail.get('venue') in ('I','O') or event.get('venue') in ('I','O')
- # Small, bounded bonus inside the existing urgent half; no new slots.
- return 3*int(not round_known)+2*int(not surface)+int(not venue)
+ # A missing confirmed Bangkok kickoff and an explicitly unlinked edition
+ # are additional recovery hints, not permission to invent time or identity.
+ # This uses the same match-detail page and existing hourly budget.
+ time_gap=not confirmed_bangkok_start(row)
+ edition_gap=event.get('eventIdentity')=='unlinked_source_group'
+ # Keep the bonus bounded; exact metadata extraction and cooldown are unchanged.
+ return 3*int(not round_known)+2*int(not surface)+int(not venue)+3*int(time_gap)+2*int(edition_gap)
 
 def daily_column_gap_priority(old,row,event,day,today,now):
  # This bonus only changes ordering, never availability or provider eligibility.
@@ -374,13 +379,37 @@ def daily_column_gap_priority(old,row,event,day,today,now):
  # winner evidence priorities. Unknown times are never invented.
  return min(12,(8 if missing_pair else 0)+(4 if details>=5 and missing_pair else 0))
 
-def hourly_order(candidates,today,limit):
+def untimed_price_recovery_eligible(old,row,day,today,now):
+ # Untimed matches can have valid source odds without a known kickoff.
+ # Reserve only an eligible, active current-day fixture with a missing pair.
+ # A recent explicitly empty winner market is not a recovery opportunity.
+ old=old or {}
+ if day!=today or row[5] not in ('scheduled','live') or confirmed_bangkok_start(row):return False
+ if old.get('lastError') or old.get('winnerComplete') or recent_zero_winner(old,now):return False
+ if not hourly_eligible(old,day,today,now):return False
+ prices=row[8]
+ return not (isinstance(prices,list) and len(prices)==2 and all(type(p) in (int,float) and 1<p<100000 for p in prices))
+
+def hourly_order(candidates,today,limit,untimed_ids=None):
  # Reserve at most half today's slots for matches with missing market evidence.
  # Retain oldest-attempt rotation and nearby-date ordering for the other half.
- ordered=sorted(candidates,key=lambda x:x[:3])
+ # A repeated source ID must never consume two slots. Conflicting records
+ # are excluded until the fixture identity is reconciled.
+ unique={};conflicts=set()
+ for item in candidates:
+  mid=item[2]
+  if mid in unique and unique[mid]!=item:conflicts.add(mid)
+  else:unique[mid]=item
+ ordered=sorted((item for mid,item in unique.items() if mid not in conflicts),key=lambda x:x[:3])
  current=[x for x in ordered if x[3]==today.isoformat()]
- urgent=sorted([x for x in current if x[-1]>0],key=lambda x:(-x[-1],x[1],x[2]))[:limit//2]
- picked={x[2] for x in urgent}
+ # Protect one of each ten planned slots for current-day missing pairs
+ # without confirmed kickoff. This is part of the existing urgent half,
+ # not extra requests, and unused slots return to normal rotation.
+ untimed_ids=untimed_ids or set()
+ untimed=sorted((x for x in current if x[2] in untimed_ids),key=lambda x:(x[1],-x[-1],x[2]))[:limit//10]
+ untimed_picked={x[2] for x in untimed}
+ urgent=sorted([x for x in current if x[-1]>0 and x[2] not in untimed_picked],key=lambda x:(-x[-1],x[1],x[2]))[:limit//2-len(untimed)]
+ picked={x[2] for x in urgent}|untimed_picked
  # Today's large boards can consume the entire time budget before tomorrow's
  # fixtures are reached. Reserve at most one of ten slots for future days,
  # alternating across dates and preserving oldest-attempt order within each.
@@ -414,11 +443,13 @@ def hourly_order(candidates,today,limit):
  # Interleave rather than draining the urgent lane before the time budget expires.
  out=[]
  for i in range(limit):
-  if i%10==9 and future:out.append(future.pop(0))
+  if i%10==0 and untimed:out.append(untimed.pop(0))
+  elif i%10==9 and future:out.append(future.pop(0))
   elif i%2==0 and urgent:out.append(urgent.pop(0))
   elif rotation:out.append(rotation.pop(0))
   elif urgent:out.append(urgent.pop(0))
   elif future:out.append(future.pop(0))
+  elif untimed:out.append(untimed.pop(0))
   else:break
  return [x[2:-1] for x in out]
 
@@ -522,7 +553,7 @@ def current_date_inventory(old,day):
 
 def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
  previous_index=read(OUT/'index.json') if (OUT/'index.json').exists() else {}
- now=dt.datetime.now(TZ);today=now.date();start=time.monotonic();state=read(STATE) if STATE.exists() else read(OUT/'index.json');prior=state.get('matches',{});catalog=set();totals={};days={};buckets={};errors=[];bundles={};dirty=set();attempted=0;moved_inventory=0;hourly_candidates=[];attempted_days={};backoff=float(state.get('sourceBackoffUntil',0));backoff_lock=threading.Lock()
+ now=dt.datetime.now(TZ);today=now.date();start=time.monotonic();state=read(STATE) if STATE.exists() else read(OUT/'index.json');prior=state.get('matches',{});catalog=set();totals={};days={};buckets={};errors=[];bundles={};dirty=set();attempted=0;moved_inventory=0;hourly_candidates=[];untimed_ids=set();attempted_days={};backoff=float(state.get('sourceBackoffUntil',0));backoff_lock=threading.Lock()
  recovery_hints={}
  if hourly:
   try:recovery_hints=active_recovery_hints(read(D/'odds-history/update-health.json'),today,now)
@@ -555,6 +586,7 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
      # Today always precedes nearby dates; oldest attempt first within each day.
      # New matches do not starve already checked matches indefinitely.
      gap=winner_priority(old,row,now)+scheduled_price_gap_priority(old,row,now,day)+overdue_winner_gap_priority(old,row,day,today,now)+active_recovery_priority(recovery_hints,old,row,day,today,now)+detail_field_gap_priority(old,row,doc['events'].get(row[2],{}),day,today,now)+daily_column_gap_priority(old,row,doc['events'].get(row[2],{}),day,today,now)
+     if untimed_price_recovery_eligible(old,row,day,today,now):untimed_ids.add(mid)
      hourly_candidates.append((0 if day==today else abs((day-today).days), (old or {}).get('lastAttemptAt') or (old or {}).get('checkedAt') or '',mid,doc['date'],row,doc['players'][row[3]],doc['players'][row[4]],category,gap))
     continue
    if not force and not eligible(old,row,day,today,now):continue
@@ -573,7 +605,7 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
      except StopIteration:pass
      if len(candidates)>=limit:break
     lists=next_lists
- if hourly:candidates=hourly_order(hourly_candidates,today,limit)
+ if hourly:candidates=hourly_order(hourly_candidates,today,limit,untimed_ids)
  def fetch(item):
   nonlocal backoff
   mid,day,row,a,b,category=item;url='https://www.tennisexplorer.com/match-detail/?id='+mid.removeprefix('te-');cache=CACHE/(mid+'.html.gz');oldcache=CACHE/(mid+'.html')

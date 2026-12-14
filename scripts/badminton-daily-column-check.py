@@ -20,6 +20,25 @@ def read(path):
         raise ValueError('archive_size_limit')
     return json.loads(raw)
 
+def dated_board_health(board,day,now):
+    # A successful archive write is not evidence of a successful source read.
+    # Only dated fixture boards with an explicit original observation count.
+    providers={'Scores24','Betapilive','SportsAPI'}
+    reports=board.get('sourceHealth')
+    fresh=set();stale=set();unverified=set()
+    for r in reports if isinstance(reports,list) else []:
+        if not isinstance(r,dict) or r.get('provider') not in providers or r.get('date')!=day.isoformat() or r.get('scope','board')!='board':continue
+        p=r['provider'];count=r.get('matches')
+        if r.get('retainedObservation') or r.get('status') not in ('ok','partial') or type(count) is not int or count<0 or (r['status']=='partial' and count==0):
+            unverified.add(p);continue
+        stamp=Q['timestamp'](r.get('checkedAt'))
+        if not stamp or stamp>now:unverified.add(p);continue
+        if now-stamp<=dt.timedelta(minutes=90):fresh.add(p)
+        else:stale.add(p)
+    return dict(status='fresh_dated_board' if fresh else 'no_verified_fresh_dated_board',
+        freshProviders=sorted(fresh),staleProviders=sorted(stale-fresh),unverifiedProviders=sorted(unverified-fresh-stale),
+        worldwideScheduleConfirmed=False)
+
 def audit(board,sidecar,day,now):
     if now.tzinfo is None or type(day) is not dt.date:
         raise ValueError('invalid_audit_scope')
@@ -117,6 +136,7 @@ def audit(board,sidecar,day,now):
     attempted=Q['timestamp'](board.get('attemptedAt'))
     return dict(status='observed_board',date=date,checkedAt=now.isoformat(),
                 boardAttemptedAt=attempted.isoformat() if attempted and attempted<=now else None,
+                datedBoardHealth=dated_board_health(board,day,now),
                 taskGapCounts=task_gaps(rows),
                 rows=len(rows),rankSidecar=rank_status,rankGapReasons=reasons(reason_counts),columns=columns(rows),
                 providers=[dict(provider=p,rows=len(rs),rankGapReasons=reasons(provider_reasons[p]),columns=columns(rs),taskGapCounts=task_gaps(rs)) for p,rs in sorted(groups.items())],
@@ -178,6 +198,11 @@ def self_test():
         try:audit(invalid,sidecar,day,now)
         except ValueError:pass
         else:raise AssertionError('invalid archive accepted')
+    fresh=dict(provider='Scores24',date=day.isoformat(),scope='board',status='ok',matches=0,checkedAt=now.isoformat())
+    assert dated_board_health(dict(sourceHealth=[fresh]),day,now)['freshProviders']==['Scores24']
+    for change in ({'retainedObservation':True},{'status':'partial'},{'status':'failed'},{'checkedAt':None},{'date':'2026-12-07'},{'scope':'exact_fixture_detail'},{'checkedAt':(now+dt.timedelta(minutes=1)).isoformat()}):
+        assert dated_board_health(dict(sourceHealth=[dict(fresh,**change)]),day,now)['status']=='no_verified_fresh_dated_board'
+    assert dated_board_health(dict(sourceHealth=[dict(fresh,checkedAt=(now-dt.timedelta(hours=2)).isoformat())]),day,now)['staleProviders']==['Scores24']
     print('PASS: stored-board coverage, exact rank binding, category and game eligibility, provider partitions, no writes')
 
 def main():

@@ -52,7 +52,26 @@ function render(){
 async function load(source){const id=++request;records=[];loaded=false;render();$("status").textContent="กำลังโหลด...";try{
  const doc=await source();if(id!==request)return;records=parse(doc);levelOptions();loaded=true;page=0;$("status").textContent="รายงาน ณ "+(doc.reportCheckedAt||"ไม่ระบุเวลา");render();
  }catch(e){if(id!==request)return;$("status").textContent="โหลดไม่สำเร็จ: "+e.message+" — สร้างรายงานด้วยสคริปต์ inventory หรือเลือกไฟล์ JSON";}}
-$("load").onclick=()=>load(async()=>{const r=await fetch("./tennis11-career-high-gaps.json",{cache:"no-cache"});if(!r.ok)throw Error("HTTP "+r.status);return r.json()});
+async function fetchGapReport(){
+ // The hourly publisher prefers lossless gzip when the legacy JSON is oversized.
+ try{
+  const r=await fetch("./tennis11-career-high-gaps.json.gz",{cache:"no-cache"});
+  if(!r.ok)throw Error("HTTP "+r.status);
+  const raw=await r.arrayBuffer();
+  // Hosting may already decode Content-Encoding: gzip.
+  const bytes=new Uint8Array(raw);
+  if(bytes[0]===31&&bytes[1]===139){
+   if(typeof DecompressionStream!=="function")throw Error("gzip unsupported");
+   return await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
+  }
+  return JSON.parse(new TextDecoder().decode(raw));
+ }catch(error){
+  const r=await fetch("./tennis11-career-high-gaps.json",{cache:"no-cache"});
+  if(!r.ok)throw Error("gzip: "+error.message+"; JSON: HTTP "+r.status);
+  return r.json();
+ }
+}
+$("load").onclick=()=>load(fetchGapReport);
 $("file").onchange=()=>{const f=$("file").files[0];if(f)load(async()=>JSON.parse(await f.text()))};
 for(const id of ["query","tour","kind","reason","priority","day","level"])$(id).addEventListener(id==="query"?"input":"change",()=>{page=0;render()});
 $("clear").onclick=()=>{for(const id of ["tour","kind","reason","priority","level"])$(id).value="all";$("query").value="";$("day").value="";page=0;render()};

@@ -64,7 +64,19 @@ def build(report, now):
             "priority":sorted(gaps,key=lambda k:(-columns[k]["additionalNeeded"],k)),
             "additionalFieldsTo90":sum(columns[k]["additionalNeeded"] for k in gaps),
             "worklist":gap_worklist(source,columns),"reportFresh":0<=age<=3600}
-    return {"version":"6.20","generatedAt":now.isoformat(),"sourceGeneratedAt":generated.isoformat(),
+        monitor=source.get("freshPriceMonitor")
+        if isinstance(monitor,dict):
+            measured=datetime.fromisoformat(monitor["checkedAt"].replace("Z","+00:00"))
+            if measured.utcoffset() is None:raise ValueError("Price monitor timezone required")
+            monitor_age=(now-measured).total_seconds()
+            days[day]["freshPriceMonitor"]={**monitor,
+                "reportFresh":0<=monitor_age<=3600 and 0<=age<=3600,
+                "state":"stale_report" if not (0<=monitor_age<=3600 and 0<=age<=3600) else
+                    "below_target" if monitor["additionalNeeded"] else
+                    "target_met" if monitor["applicable"] else "not_applicable"}
+        else:
+            days[day]["freshPriceMonitor"]={"state":"missing_monitor","reportFresh":False}
+    return {"version":"6.27","generatedAt":now.isoformat(),"sourceGeneratedAt":generated.isoformat(),
         "targetPct":90,"days":days,"basis":"Per-column applicable counts from existing audit; not worldwide coverage."}
 
 def main():

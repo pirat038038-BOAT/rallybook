@@ -1415,6 +1415,7 @@ with tempfile.TemporaryDirectory() as tmp:
  v138_g,v138_stats=E['daily_rank_gaps'](v138_c,v138_verified,v138_data,folder,dt.date(2026,12,10))
  assert set(v138_g)=={v138_u} and v138_stats['missingRankSlots']==1
  assert v138_stats['daysRead']==1 and v138_stats['matches']==1
+ assert v138_stats['bySide']=={'A':{'expectedSlots':1,'confirmedSlots':0,'unlinkedSlots':0,'missingRankSlots':1,'confirmedPct':0.0},'B':{'expectedSlots':1,'confirmedSlots':1,'unlinkedSlots':0,'missingRankSlots':0,'confirmedPct':100.0}}
  v138_doc['players']['a']['name']='Wrong Player'
  (folder/'2026-12-10.json.gz').write_bytes(gzip.compress(json.dumps(v138_doc).encode()))
  assert not E['daily_rank_gaps'](v138_c,v138_verified,v138_data,folder,dt.date(2026,12,10))[0]
@@ -1436,6 +1437,8 @@ v139_out=E['daily_priority_outcome'](v139_g,[v138_u,v138_v,v138_u],v139_records,
 assert v139_out=={'attemptedProfiles':2,'requestedRankFields':3,'resolvedRankFields':1,'fullyResolvedProfiles':0,'partiallyResolvedProfiles':1,'unresolvedProfiles':1,'resolutionPct':33.33}
 assert E['daily_priority_outcome'](v139_g,[],v139_records,v138_c)['resolutionPct'] is None
 assert v138_live_audit['expectedSlots']==sum(v138_live_audit[k] for k in ('confirmedSlots','missingRankSlots','unlinkedSlots'))
+for field in ('expectedSlots','confirmedSlots','missingRankSlots','unlinkedSlots'):
+ assert v138_live_audit[field]==sum(s[field] for s in v138_live_audit['bySide'].values())
 print('TENNIS_DAILY_CAREER_HIGH_COVERAGE_AUDIT '+json.dumps(v138_live_audit,sort_keys=True),flush=True)
 print('TENNIS_DAILY_CAREER_HIGH_OUTCOME_REGRESSION passed',flush=True)
 
@@ -1454,6 +1457,8 @@ with tempfile.TemporaryDirectory() as tmp:
  assert v140_stats['matches']==4 and v140_stats['expectedSlots']==10
  assert v140_stats['confirmedSlots']==2 and v140_stats['unlinkedSlots']==8
  assert v140_stats['missingRankSlots']==0 and v140_stats['confirmedPct']==20.0
+ assert v140_stats['bySide']['A']=={'expectedSlots':5,'confirmedSlots':0,'unlinkedSlots':5,'missingRankSlots':0,'confirmedPct':0.0}
+ assert v140_stats['bySide']['B']=={'expectedSlots':5,'confirmedSlots':2,'unlinkedSlots':3,'missingRankSlots':0,'confirmedPct':40.0}
 print('TENNIS_DAILY_CAREER_HIGH_INPUT_GUARD_REGRESSION passed',flush=True)
 
 # Existing verified players must receive periodic rechecks even with many never-attempted profiles.
@@ -1504,6 +1509,20 @@ assert len(E['select_jobs'](q152_candidates,q152_verified,q152_attempts,{},q152_
 q152_hourly=[j[0] for j in E['select_jobs'](q152_candidates,q152_verified,q152_attempts,{},q152_now,daily_gaps=q152_gaps,daily_slots=4)]
 assert q152_hourly[:4]==[q152_urls[4],q152_urls[3],q152_urls[2],q152_urls[1]]
 assert len(q152_hourly)==len(set(q152_hourly))==8 and q152_urls[19] in q152_hourly and q152_urls[5] not in q152_hourly
+# V11: five daily slots, today's actual affected player slots first,
+# preserve the already-verified periodic recheck and cooldown.
+q152_five=[j[0] for j in E['select_jobs'](q152_candidates,q152_verified,q152_attempts,{},q152_now,daily_gaps=q152_gaps,daily_slots=5)]
+assert q152_five[:5]==[q152_urls[i] for i in (4,3,2,1,0)]
+assert len(q152_five)==len(set(q152_five))==8 and q152_urls[19] in q152_five and q152_urls[5] not in q152_five
+q152_weighted={u:dict(g) for u,g in q152_gaps.items()}
+q152_weighted[q152_urls[0]]['todaySlots']=3
+q152_weighted[q152_urls[4]]['todaySlots']=1
+q152_weighted[q152_urls[4]]['dates']={'2026-12-10','2026-12-11','2026-12-12'}
+q152_weighted_selected=E['select_jobs'](q152_candidates,q152_verified,q152_attempts,{},q152_now,daily_gaps=q152_weighted,daily_slots=5)
+assert q152_weighted_selected[0][0]==q152_urls[0]
+assert len(q152_weighted_selected)==8
+print('PASS: five current daily career-high profiles, current-day impact, periodic recheck and cooldown.')
+
 print('PASS hourly four-slot daily recovery, periodic recheck, cooldown and eight-request cap')
 print('PASS twice-daily priority: three existing daily gap slots, periodic recheck, cooldown and eight-request cap')
 

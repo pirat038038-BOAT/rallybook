@@ -614,8 +614,27 @@ def before_kickoff_table(row, index, now):
     return [dict(side[snapshot], basis="retained_pre_kickoff_native_table") for side in sides]
 
 
-def retained_native_rank_pair(row,candidates,now):
+def valid_win_loss(record):
+    """Explicit integral W/L totals; reject inconsistent played/draw counts and views."""
+    if not isinstance(record,dict):return False
+    def count(v):
+        return type(v) in (int,float) and 0<=v<1000000 and int(v)==v
+    w,l=record.get("wins"),record.get("losses")
+    if not count(w) or not count(l) or w+l>=1000000:return False
+    views=record.get("views")
+    if views is not None and not isinstance(views,dict):return False
+    overall=views.get("overall") if isinstance(views,dict) else None
+    if overall is not None and not isinstance(overall,dict):return False
+    for v in (record,overall or {}):
+        for k,expected in (("wins",w),("losses",l),("played",w+l),("draws",0)):
+            n=v.get(k)
+            if n is not None and (not count(n) or n!=expected):return False
+    return True
+
+
+def retained_native_rank_pair(row,candidates,now,*,metric="rank"):
     """Native same-fixture table only, with explicit league/season/group and pre-match time."""
+    if metric not in ("rank","points","record"):raise ValueError("Unsupported standing metric")
     start=time(row.get("start"))
     if (not known_identity(row) or row.get("provider")!="Scores24" or row.get("gender") not in ("men","women")
         or row.get("discipline")!="teams" or not start or start.astimezone(TH).date().isoformat()!=row.get("date")
@@ -654,10 +673,22 @@ def retained_native_rank_pair(row,candidates,now):
             or p.get("gender")!=row["gender"] or not present(p.get("scope")) or not present(p.get("season"))
             or (present(row.get("season")) and row["season"]!=p["season"])):continue
         if any(v.get("teamId")!=str(tid) or v.get("volleyballStanding") is not True
-               or type(v.get("rank")) not in (int,float) or not 0<v["rank"]<1000000
-               or int(v["rank"])!=v["rank"] for v,tid in zip(raw,ids(row))):continue
-        # Only rank and its actual table identity are needed for this recovery.
-        pairs.append((observed,[{k:v[k] for k in (*fields,"teamId","rank")} for v in raw]))
+               for v,tid in zip(raw,ids(row))):continue
+        if metric=="record":
+            if not all(valid_win_loss(v) for v in raw):continue
+        elif any(type(v.get(metric)) not in (int,float) or not (0 if metric=="points" else 1)<=v[metric]<1000000
+                 or int(v[metric])!=v[metric] for v in raw):continue
+        if metric=="points":
+            if any(v.get("unit")!="points" for v in raw):continue
+            # An explicit overall value must agree with its native total.
+            def compatible(v):
+                views=v.get("views")
+                overall=views.get("overall") if isinstance(views,dict) else None
+                return not isinstance(overall,dict) or overall.get("points") is None or (
+                    type(overall["points"]) in (int,float) and overall["points"]==v["points"])
+            if not all(compatible(v) for v in raw):continue
+        selected_fields=(*fields,"teamId")+ (("wins","losses") if metric=="record" else (metric,))+(("unit",) if metric=="points" else ())
+        pairs.append((observed,[{k:v[k] for k in selected_fields} for v in raw]))
     if not pairs:return None
     if len({(p[0]["season"],p[0]["scope"]) for _,p in pairs})!=1:return None
     newest=max(t for t,_ in pairs)
@@ -697,6 +728,181 @@ def recover_rank_pair(row,pair,now):
     return changed
 
 
+def recover_points_pair(row,pair,now):
+    """Fill absent league points, including explicit zero, using the same snapshot."""
+    if not pair or len(pair)!=2 or not known_identity(row) or row.get("provider")!="Scores24":
+        return 0
+    raw=row.get("standings")
+    if raw is None or raw==[]:raw=[None,None]
+    if not isinstance(raw,list) or len(raw)!=2 or any(v is not None and not isinstance(v,dict) for v in raw):return 0
+    start=time(row.get("start"))
+    fields=("provider","source","scope","season","gender","checkedAt")
+    if not start or row.get("kickoffConfirmed") is False or row.get("timeValid") is False:return 0
+    for p,tid in zip(pair,ids(row)):
+        if (not isinstance(p,dict) or p.get("teamId")!=str(tid) or p.get("provider")!="Scores24"
+            or p.get("gender")!=row.get("gender") or p.get("unit")!="points" or p.get("basis")!="latest_verified_table"
+            or not source_url(p.get("source"),"scores24.live") or not present(p.get("season")) or not present(p.get("scope"))
+            or not time(p.get("checkedAt")) or not time(p["checkedAt"])<start or time(p["checkedAt"])>now
+            or type(p.get("points")) not in (int,float) or not 0<=p["points"]<1000000 or int(p["points"])!=p["points"]):
+            return 0
+    if any(pair[0].get(k)!=pair[1].get(k) for k in fields):return 0
+    for v,p in zip(raw,pair):
+        if not v:continue
+        if any(v.get(k)!=p.get(k) for k in (*fields,"teamId")):return 0
+        if v.get("basis") not in ("latest_verified_table","retained_pre_kickoff_native_rank","retained_pre_kickoff_native_points"):return 0
+        if v.get("unit") not in (None,"points","season_record"):return 0
+        values=[v.get("points")]
+        views=v.get("views")
+        if views is not None and not isinstance(views,dict):return 0
+        overall=views.get("overall") if isinstance(views,dict) else None
+        if overall is not None and not isinstance(overall,dict):return 0
+        if isinstance(overall,dict):values.append(overall.get("points"))
+        if any(x is not None and (type(x) not in (int,float) or x!=p["points"]) for x in values):return 0
+    out=deepcopy(raw);changed=0
+    for i,p in enumerate(pair):
+        if not out[i]:
+            out[i]=deepcopy(p)
+            out[i]["basis"]="retained_pre_kickoff_native_points"
+            changed+=1
+        elif out[i].get("points") is None:
+            out[i]["points"]=p["points"]
+            out[i]["unit"]="points"
+            out[i]["pointsRecoveryBasis"]="retained_pre_kickoff_native_points"
+            changed+=1
+        # Mirror the validated total only into an existing overall view.
+        views=out[i].get("views")
+        overall=views.get("overall") if isinstance(views,dict) else None
+        if isinstance(overall,dict) and overall.get("points") is None:
+            overall["points"]=p["points"]
+    if changed:row["standings"]=out
+    return changed
+
+
+def recover_win_loss_pair(row,pair,now):
+    """Project verified season totals only. Never use a partial match archive as a full season."""
+    if not isinstance(pair,list) or len(pair)!=2 or not known_identity(row):return 0
+    provider=row.get("provider")
+    if provider not in ("Scores24","ESPN") or row.get("discipline")!="teams" or row.get("gender") not in ("men","women"):
+        return 0
+    start=time(row.get("start"))
+    if (not start or start.astimezone(TH).date().isoformat()!=row.get("date")
+        or row.get("kickoffConfirmed") is False or row.get("timeValid") is False
+        or row.get("status") not in ("scheduled","live","completed")):return 0
+    fields=("provider","source","scope","season","gender","checkedAt")
+    if provider=="ESPN":fields+=("seasonYear","league")
+    for p,tid in zip(pair,ids(row)):
+        if not isinstance(p,dict) or p.get("teamId")!=str(tid) or p.get("provider")!=provider or p.get("gender")!=row["gender"]:return 0
+        observed=time(p.get("checkedAt"))
+        if not observed or observed>=start or observed>now or not present(p.get("scope")) or not present(p.get("season")):return 0
+        if not valid_win_loss(p):return 0
+        if provider=="Scores24":
+            if p.get("basis")!="latest_verified_table" or not source_url(p.get("source"),"scores24.live"):return 0
+        else:
+            context=scoped_context(row)
+            if not context or p.get("basis")!="retained_pre_kickoff_native_table":return 0
+            checked=normalized_standing(p,context,str(tid),now)
+            if not checked or not valid_win_loss(checked):return 0
+    if any(pair[0].get(k)!=pair[1].get(k) for k in fields):return 0
+    raw=row.get("standings")
+    if raw is None or raw==[]:raw=[None,None]
+    if not isinstance(raw,list) or len(raw)!=2 or any(v is not None and not isinstance(v,dict) for v in raw):return 0
+    for old,p in zip(raw,pair):
+        if not old:continue
+        if any(old.get(k)!=p.get(k) for k in (*fields,"teamId")):return 0
+        views=old.get("views")
+        if views is not None and not isinstance(views,dict):return 0
+        overall=views.get("overall") if isinstance(views,dict) else None
+        if overall is not None and not isinstance(overall,dict):return 0
+        for v in (old,overall or {}):
+            for k,expected in (("wins",p["wins"]),("losses",p["losses"]),("played",p["wins"]+p["losses"]),("draws",0)):
+                n=v.get(k)
+                if n is not None and (type(n) not in (int,float) or n!=expected):return 0
+    out=deepcopy(raw);changed=0
+    for i,p in enumerate(pair):
+        if not out[i]:
+            out[i]={k:p[k] for k in (*fields,"teamId","wins","losses")}
+            out[i]["basis"]="retained_pre_kickoff_native_record"
+            changed+=2
+        else:
+            for k in ("wins","losses"):
+                if out[i].get(k) is None:
+                    out[i][k]=p[k]
+                    changed+=1
+                    out[i]["recordRecoveryBasis"]="retained_pre_kickoff_native_record"
+            views=out[i].get("views")
+            overall=views.get("overall") if isinstance(views,dict) else None
+            if isinstance(overall,dict):
+                for k in ("wins","losses"):
+                    if overall.get(k) is None:overall[k]=p[k]
+    if changed:row["standings"]=out
+    return changed
+
+
+def season_year_pair(value):
+    """Normalize explicit season labels only; never infer a season from a date."""
+    if not isinstance(value,str):return None
+    m=re.fullmatch(r"(20[0-9]{2}|[0-9]{2})(?:[/\-](20[0-9]{2}|[0-9]{2}))?",value.strip())
+    if not m:return None
+    a=int(m[1]);a=a+2000 if a<100 else a
+    b=int(m[2]) if m[2] else a
+    if b<100:b+=2000
+    return (a,b) if b in (a,a+1) else None
+
+def native_previous_scores24(row,tables,now):
+    """Read exact domestic league prior-season ranks from the existing cache."""
+    empty=[None,None]
+    if (not known_identity(row) or row.get("provider")!="Scores24" or row.get("gender") not in ("men","women")
+        or row.get("discipline")!="teams" or row.get("kickoffConfirmed") is False or row.get("timeValid") is False):
+        return empty
+    kickoff=time(row.get("start"))
+    if not kickoff or kickoff.astimezone(TH).date().isoformat()!=row.get("date"):return empty
+    contexts=set()
+    for c in row.get("sourceContexts") or []:
+        if not isinstance(c,dict):continue
+        slug=c.get("leagueSlug")
+        if (c.get("provider")=="Scores24" and c.get("tableEligible") is not False
+            and isinstance(slug,str) and re.fullmatch(r"[A-Za-z0-9_-]+",slug)
+            and c.get("tableKey")=="Scores24|volleyball|"+slug
+            and c.get("leagueName")==row.get("competition") and c.get("teamIds")==list(map(str,ids(row)))):
+            contexts.add(slug)
+    if len(contexts)!=1:return empty
+    slug=next(iter(contexts));key="Scores24|volleyball|"+slug
+    table=tables.get(key)
+    if not isinstance(table,dict):return empty
+    current=season_year_pair(table.get("currentSeason"));prior=season_year_pair(table.get("season"))
+    if not current or prior!=tuple(v-1 for v in current):return empty
+    if table.get("fixtureYears")!=[str(v) for v in (current if current[0]!=current[1] else current[:1])]:return empty
+    if kickoff.astimezone(TH).year not in current:return empty
+    observed=time(table.get("checkedAt"))
+    if not observed or not observed<kickoff or observed>now:return empty
+    source=table.get("source")
+    if not source_url(source,"scores24.live"):return empty
+    url=urlsplit(source)
+    requested=parse_qs(url.query).get("season",[])
+    if url.path!="/en/volleyball/l-"+slug+"/standings" or len(requested)!=1 or season_year_pair(requested[0])!=prior:return empty
+    if present(row.get("season")) and season_year_pair(row["season"])!=current:return empty
+    standings=row.get("standings")
+    if not isinstance(standings,list) or len(standings)!=2:return empty
+    positions=table.get("teams")
+    if not isinstance(positions,dict):return empty
+    result=[]
+    for s,tid in zip(standings,ids(row)):
+        tid=str(tid)
+        at=time(s.get("checkedAt")) if isinstance(s,dict) else None
+        if (not isinstance(s,dict) or s.get("provider")!="Scores24" or s.get("teamId")!=tid
+            or s.get("source")!="https://scores24.live/en/volleyball/l-"+slug+"/standings"
+            or s.get("gender")!=row["gender"] or season_year_pair(s.get("season"))!=current
+            or s.get("basis") not in ("latest_verified_table","retained_pre_kickoff_native_rank")
+            or not present(s.get("scope")) or not at or at>=kickoff or at>now):
+            result.append(None);continue
+        ranks=positions.get(tid)
+        if (not isinstance(ranks,list) or len(ranks)!=1 or not isinstance(ranks[0],list) or len(ranks[0])!=2
+            or type(ranks[0][0]) is not int or not 0<ranks[0][0]<1000000 or ranks[0][1]!=s["scope"]):
+            result.append(None);continue
+        result.append(dict(rank=ranks[0][0],scope=ranks[0][1],season=table["season"],source=source,
+            checkedAt=table["checkedAt"],teamId=tid,tableKey=key,basis="verified_native_previous_season"))
+    return result
+
 def previous_table(row, current, tables, now):
     context = scoped_context(row)
     if not context or not current:
@@ -705,6 +911,9 @@ def previous_table(row, current, tables, now):
     first, _ = current
     table = tables.get(first["tableKey"], {})
     kickoff, observed, end = (time(v) for v in (row.get("start"), table.get("checkedAt"), table.get("end")))
+    # Prior queue stores an ISO date without a timezone; require the whole day to have ended.
+    if end is None and isinstance(table.get("end"),str) and re.fullmatch(r"20[0-9]{2}-[0-9]{2}-[0-9]{2}",table["end"]):
+        end=time(table["end"]+"T23:59:59.999999+00:00")
     source = table.get("source")
     # ESPN's explicit season ID can end on Jan 1 UTC of the next year.
     if (not all((kickoff, observed, end)) or not end < observed < min(kickoff, now) or table.get("currentSeason") or

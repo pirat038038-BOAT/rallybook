@@ -100,6 +100,24 @@ def rank_recovery_priorities(day):
         result[axis]=sorted(rows,key=lambda r:(r['coveragePct'],-r['shortfall90'],r['group'],r['field']))
     return result
 
+def column_recovery_queue(days):
+    """Prioritize canonical missing match IDs across all audited dates and fields."""
+    priorities = {'careerHighA':0,'careerHighB':0,'numericRankA':0,'numericRankB':0,
+                  'rankA':0,'rankB':0,'round':0,'startTime':1,'tournament':1,
+                  'country':1,'level':1,'surface':1,'priceAB':1}
+    queue = []
+    for day in days:
+        if day.get('state') != 'checked':
+            continue
+        for field, col in day.get('columns',{}).items():
+            if col.get('state') != 'below_target':
+                continue
+            ids = col.get('missingMatchIds',[])
+            queue.append({'date':day['date'],'field':field,'priority':priorities.get(field,2),
+                          'coveragePct':col['pct'],'shortfall90':col['shortfall90'],
+                          'missingMatchIds':ids})
+    return sorted(queue,key=lambda x:(x['date'],x['priority'],-x['shortfall90'],x['field']))
+
 def self_test():
     assert metric(0,0)['state']=='not_applicable'
     assert metric(11,9)['shortfall90']==1
@@ -123,6 +141,11 @@ def self_test():
     assert compare_rank_groups(old,{'state':'checked'})=={'discipline':{},'level':{}}
     assert rank_recovery_priorities(old)['discipline'][0]['shortfall90']==1
     assert rank_recovery_priorities(old)['level'][0]['field']=='numericRankA'
+    q=column_recovery_queue([{'date':'2026-12-13','state':'checked','columns':{
+        'round':{**metric(10,2),'missingMatchIds':['a']},
+        'surface':{**metric(10,9),'missingMatchIds':['b']}}}])
+    assert len(q)==1 and q[0]['field']=='round' and q[0]['shortfall90']==7
+    assert column_recovery_queue([{'date':'2026-12-14','state':'missing'}])==[]
     print('PASS tennis target arithmetic, freshness, unchanged-ID recovery and no-data handling')
 
 def main():
@@ -198,6 +221,7 @@ def main():
             d['rankGroupChanges']=compare_rank_groups(d,previous_days.get(d['date'],{}))
     for d in days:
         d['rankRecoveryPriorities']=rank_recovery_priorities(d)
+    report['columnRecoveryQueue']=column_recovery_queue(days)
     report['todayTargetMet']=report['sourceFreshness']['state']=='fresh' and bool(days and days[0].get('allApplicableMet'))
     tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':')),encoding='utf-8');os.replace(tmp,dest)
     print(json.dumps({'date':report['date'],'days':[{k:v for k,v in d.items() if k not in ('columns','rankGroups','rankGroupChanges','rankRecoveryPriorities')} for d in days]},ensure_ascii=False),flush=True)

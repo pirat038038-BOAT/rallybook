@@ -1,7 +1,9 @@
 """Synthetic evidence and coverage regression tests; no network."""
 import unittest
+import runpy
+from pathlib import Path
 from datetime import datetime, timezone
-from volleyball_daily_recovery_v411 import historical_gender_index,fill_gender,retain_fixture_metadata,retained_native_rank_pair,recover_rank_pair
+from volleyball_daily_recovery_v411 import historical_gender_index,fill_gender,retain_fixture_metadata,retained_native_rank_pair,recover_rank_pair,native_previous_scores24,previous_table,recover_points_pair,recover_win_loss_pair,valid_win_loss
 from volleyball_coverage_target_v412 import build
 
 NOW=datetime(2026,12,14,5,tzinfo=timezone.utc)
@@ -83,6 +85,124 @@ class CoverageTest(unittest.TestCase):
             {**prior,"standings":[{**a,"rank":0},b]}):
             self.assertIsNone(retained_native_rank_pair(target,[invalid],NOW))
         self.assertIsNone(retained_native_rank_pair(target,[prior,{**prior,"standings":[{**a,"rank":3},b]}],NOW))
+
+    def test_native_league_points_and_snapshot_conflicts(self):
+        target=row("scores24-volleyball-123","2026-12-14T10:00:00+00:00","2026-12-14","A","1","B","2","men")
+        target.update(provider="Scores24",season="2026/27",source="https://scores24.live/en/volleyball/m-example")
+        target["sourceContexts"]=[dict(provider="Scores24",leagueSlug="example",leagueName="Example League",
+            teamIds=["1","2"],tableKey="Scores24|volleyball|example")]
+        def standing(tid,points):
+            return dict(teamId=tid,points=points,unit="points",provider="Scores24",
+                source="https://scores24.live/en/volleyball/l-example/standings",scope="Regular Season",season="2026/27",
+                gender="men",basis="latest_verified_table",checkedAt="2026-12-14T03:00:00+00:00",
+                volleyballStanding=True,views={"overall":{"points":points}})
+        a,b=standing("1",0),standing("2",18)
+        prior={**target,"standings":[a,b]}
+        pair=retained_native_rank_pair(target,[prior],NOW,metric="points")
+        self.assertIsNotNone(pair)
+        actual=dict(target)
+        self.assertEqual(recover_points_pair(actual,pair,NOW),2)
+        self.assertEqual([v["points"] for v in actual["standings"]],[0,18])
+        self.assertNotIn("rank",actual["standings"][0])
+        self.assertEqual(recover_points_pair(actual,pair,NOW),0)
+        partial={**target,"standings":[{**a,"points":None,"rank":2,"views":{"overall":{"points":None}}},None]}
+        self.assertEqual(recover_points_pair(partial,pair,NOW),2)
+        self.assertEqual(partial["standings"][0]["rank"],2)
+        self.assertEqual(partial["standings"][0]["views"]["overall"]["points"],0)
+        for conflict in ({**a,"points":1},{**a,"unit":"sets"},{**a,"checkedAt":"2026-12-14T02:00:00+00:00"},
+                         {**a,"views":{"overall":{"points":2}}}):
+            existing={**target,"standings":[conflict,None]}
+            self.assertEqual(recover_points_pair(existing,pair,NOW),0)
+            self.assertIsNone(existing["standings"][1])
+        for invalid in ({**a,"points":True},{**a,"points":-1},{**a,"points":0.5},
+                        {**a,"unit":"season_record"},{**a,"views":{"overall":{"points":2}}},
+                        {**a,"scope":"Pool B"},{**a,"checkedAt":"2026-12-14T11:00:00+00:00"}):
+            self.assertIsNone(retained_native_rank_pair(target,[{**prior,"standings":[invalid,b]}],NOW,metric="points"))
+        self.assertIsNone(retained_native_rank_pair(target,[prior,{**prior,"standings":[a,{**b,"points":19,
+            "views":{"overall":{"points":19}}}]}],NOW,metric="points"))
+
+    def test_native_win_loss_recovery_and_invalid_counts(self):
+        target=row("scores24-volleyball-123","2026-12-14T10:00:00+00:00","2026-12-14","A","1","B","2","men")
+        target.update(provider="Scores24",season="2026/27",source="https://scores24.live/en/volleyball/m-example")
+        target["sourceContexts"]=[dict(provider="Scores24",leagueSlug="example",leagueName="Example League",
+            teamIds=["1","2"],tableKey="Scores24|volleyball|example")]
+        def standing(tid,w,l):
+            return dict(teamId=tid,wins=w,losses=l,provider="Scores24",
+                source="https://scores24.live/en/volleyball/l-example/standings",scope="Regular Season",season="2026/27",
+                gender="men",basis="latest_verified_table",checkedAt="2026-12-14T03:00:00+00:00",
+                volleyballStanding=True,views={"overall":{"wins":w,"losses":l,"played":w+l,"draws":0}})
+        a,b=standing("1",0,4),standing("2",6,0)
+        prior={**target,"standings":[a,b]}
+        pair=retained_native_rank_pair(target,[prior],NOW,metric="record")
+        self.assertIsNotNone(pair)
+        actual=dict(target)
+        self.assertEqual(recover_win_loss_pair(actual,pair,NOW),4)
+        self.assertEqual([(s["wins"],s["losses"]) for s in actual["standings"]],[(0,4),(6,0)])
+        self.assertEqual(recover_win_loss_pair(actual,pair,NOW),0)
+        self.assertNotIn("points",actual["standings"][0])
+        partial={**target,"standings":[{**a,"losses":None,"rank":2,"views":{"overall":{"wins":0,"played":4}}},None]}
+        self.assertEqual(recover_win_loss_pair(partial,pair,NOW),3)
+        self.assertEqual(partial["standings"][0]["rank"],2)
+        self.assertEqual(partial["standings"][0]["views"]["overall"]["losses"],4)
+        for invalid in ({**a,"wins":True},{**a,"losses":-1},{**a,"wins":0.5},
+                        {**a,"played":3},{**a,"draws":1},{**a,"views":{"overall":{"wins":1}}},
+                        {**a,"views":{"overall":{"played":5}}}):
+            self.assertFalse(valid_win_loss(invalid))
+            self.assertIsNone(retained_native_rank_pair(target,[{**prior,"standings":[invalid,b]}],NOW,metric="record"))
+        for conflict in ({**a,"losses":3},{**a,"checkedAt":"2026-12-14T02:00:00+00:00"},
+                         {**a,"scope":"Other group"},{**a,"views":{"overall":{"played":5}}}):
+            existing={**target,"standings":[conflict,None]}
+            self.assertEqual(recover_win_loss_pair(existing,pair,NOW),0)
+            self.assertIsNone(existing["standings"][1])
+        self.assertIsNone(retained_native_rank_pair(target,[prior,{**prior,"standings":[a,standing("2",7,0)]}],NOW,metric="record"))
+
+    def test_espn_native_win_loss(self):
+        feed="volleyball/mens-college-volleyball";key="ESPN|"+feed+"|2026"
+        target=row("espn-volleyball-123","2026-12-14T10:00:00+00:00","2026-12-14","A","1","B","2","men")
+        target.update(provider="ESPN",competition="NCAA Men's Volleyball",sourceContexts=[dict(provider="ESPN",
+            feed=feed,seasonYear=2026,teamIds=["1","2"],leagueName="NCAA Men's Volleyball",tableKey=key)])
+        pair=[dict(provider="ESPN",teamId=tid,gender="men",league=target["competition"],season="2026",seasonYear=2026,
+            source="https://site.api.espn.com/apis/v2/sports/"+feed+"/standings?season=2026",scope="League",
+            checkedAt="2026-12-14T03:00:00+00:00",wins=w,losses=l,basis="retained_pre_kickoff_native_table")
+            for tid,w,l in (("1",3,1),("2",1,3))]
+        self.assertEqual(recover_win_loss_pair(target,pair,NOW),4)
+        self.assertEqual(target["standings"][1]["losses"],3)
+
+    def test_native_previous_season_exact_cache(self):
+        target=row("scores24-volleyball-123","2026-12-14T10:00:00+00:00","2026-12-14","A","1","B","2","men")
+        target.update(provider="Scores24",season="2026/27",source="https://scores24.live/en/volleyball/m-example")
+        key="Scores24|volleyball|example"
+        source="https://scores24.live/en/volleyball/l-example/standings"
+        target["sourceContexts"]=[dict(provider="Scores24",leagueSlug="example",leagueName="Example League",teamIds=["1","2"],tableKey=key)]
+        target["standings"]=[dict(provider="Scores24",teamId=tid,source=source,season="2026/27",scope="Regular Season",
+            gender="men",rank=rank,basis="latest_verified_table",checkedAt="2026-12-14T03:00:00+00:00") for tid,rank in (("1",2),("2",4))]
+        table=dict(source=source+"?season=2025%2F26",season="2025/26",currentSeason="2026/27",fixtureYears=["2026","2027"],
+            checkedAt="2026-12-13T03:00:00+00:00",teams={"1":[[3,"Regular Season"]],"2":[[8,"Regular Season"]]})
+        result=native_previous_scores24(target,{key:table},NOW)
+        self.assertEqual([v["rank"] for v in result],[3,8])
+        self.assertEqual(target["standings"][0]["rank"],2)
+        self.assertEqual(result[0]["basis"],"verified_native_previous_season")
+        form=runpy.run_path(str(Path(__file__).with_name("team-match-form.py")))
+        self.assertEqual([v["rank"] for v in form["previous_ranks"](target,{key:table})],[3,8])
+        for invalid in ({**table,"season":"2024/25"},{**table,"currentSeason":"2025/26"},
+                        {**table,"source":source+"?season=2026%2F27"},
+                        {**table,"checkedAt":"2026-12-14T11:00:00+00:00"},
+                        {**table,"fixtureYears":["2025","2026"]}):
+            self.assertEqual(native_previous_scores24(target,{key:invalid},NOW),[None,None])
+        ambiguous={**table,"teams":{"1":[[3,"Regular Season"],[4,"Pool A"]],"2":[[8,"Other Pool"]]}}
+        self.assertEqual(native_previous_scores24(target,{key:ambiguous},NOW),[None,None])
+        self.assertEqual(native_previous_scores24({**target,"provider":"Betapilive"},{key:table},NOW),[None,None])
+
+    def test_espn_previous_date_only_end(self):
+        feed="volleyball/mens-college-volleyball";key="ESPN|"+feed+"|2026"
+        target=row("espn-volleyball-123","2026-12-14T10:00:00+00:00","2026-12-14","A","1","B","2","men")
+        target.update(provider="ESPN",competition="NCAA Men's Volleyball",sourceContexts=[dict(provider="ESPN",feed=feed,
+            seasonYear=2026,teamIds=["1","2"],leagueName="NCAA Men's Volleyball",tableKey=key)])
+        current=[dict(tableKey=key,scope="League"),dict(tableKey=key,scope="League")]
+        table=dict(season="2025",end="2025-12-31",checkedAt="2026-12-13T03:00:00+00:00",currentSeason=False,
+            source="https://site.api.espn.com/apis/v2/sports/"+feed+"/standings?season=2025",teams={"1":[[3,"League"]],"2":[[5,"League"]]})
+        self.assertEqual([r["rank"] for r in previous_table(target,current,{key:table},NOW)],[3,5])
+        self.assertIsNone(previous_table(target,current,{key:{**table,"end":"2026-12-13"}},NOW))
 
     def test_target_worklist_and_freshness(self):
         source={"generatedAt":"2026-12-14T04:30:00+00:00","dates":{"2026-12-14":{

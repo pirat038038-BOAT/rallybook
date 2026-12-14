@@ -24,6 +24,24 @@ assert fact['checkedAt']==stamp and fact['participants']==row[3:5]
 for fragment in ('Today','03.12.2026'):
     detail = parse(page.replace('Today',fragment).replace('indoors','clay outdoors'),row,players,stamp)
     assert detail['surface']=='CLAY' and detail['venue']=='O'
+# Explicit surface aliases with independent venue evidence. Missing or
+# conflicting surface/venue labels never become guessed facts.
+for label,expected in [
+    ('hard court (indoors)',{'surface':'HARD','venue':'I'}),
+    ('outdoor clay court',{'surface':'CLAY','venue':'O'}),
+    ('grass courts',{'surface':'GRASS'}),
+    ('carpet court outdoors',{'surface':'CARPET','venue':'O'}),
+    ('hardcourt',{'surface':'HARD'}),
+    ('indoors',{'venue':'I'}),
+    ('hard court indoor outdoor',{'surface':'HARD'}),
+    ('grass clay court outdoors',{'venue':'O'}),
+    ('hard/clay',{}),('synthetic hard court',{}),('court',{}),
+]:
+    assert fields['explicit_court_fields'](label)==expected
+    parsed=parse(page.replace('indoors',label),row,players,stamp)
+    assert {k:parsed[k] for k in ('surface','venue') if k in parsed}==expected
+    assert parsed['round']=='R16' and parsed['participants']==row[3:5]
+print('PASS: explicit court aliases, independent venue, ambiguous surface and exact identity')
 for body in (page.replace('123','124'),page.replace('Today','02.12.2026'),page.replace('03:13','03:15'),
              page.replace('Berlin','Bangkok'),page.replace('Today','Tomorrow')):
     assert parse(body,row,players,stamp) is None
@@ -169,6 +187,40 @@ with TemporaryDirectory() as folder:
     assert fields['apply_singles_rankings'](fixture,folder,dt.date(2026,12,3))==0
 print('Passed independent tour ranking recovery, unknown-gender guard and competition-type coverage.')
 print('PASS: singles rank profile URL, retained rank proof, conflicting duplicates and identical duplicate idempotence.')
+
+# Upcoming current-rank display is not match-date evidence.
+with TemporaryDirectory() as folder:
+    folder=pathlib.Path(folder)
+    week='2026-12-14'
+    source='https://www.tennisexplorer.com/ranking/atp-men/?date='+week+'&t=singles'
+    table={'date':week,'complete':True,'gender':'men','discipline':'singles','source':source,
+           'players':{p['url']:{'rank':i+21,'url':p['url']} for i,p in enumerate(players.values())}}
+    path=folder/(week+'-men-singles.json.gz')
+    fields['save'](path,table)
+    def future_fixture():
+        r=copy.deepcopy(row);r[5]='scheduled';r[6]=None;r[7]='';r[12]='2026-12-15';r[13]=[None,None];r[15]='men';r[16]={}
+        return {'date':'2026-12-15','matches':[r],'events':{r[2]:{'gender':'men'}},'players':copy.deepcopy(players)}
+    upcoming=fields['apply_upcoming_singles_ranks']
+    today=dt.date(2026,12,14)
+    fixture=future_fixture()
+    assert upcoming(fixture,folder,today)==2
+    assert fixture['players']['player/a']['rank']==21 and fixture['players']['player/b']['rank']==22
+    assert fixture['players']['player/a']['rankDate']==week and fixture['players']['player/a']['rankSource']==source
+    assert fixture['matches'][0][13]==[None,None] and 'singlesRankingEvidence' not in fixture['matches'][0][16]
+    assert upcoming(fixture,folder,today)==0
+    fixture=future_fixture();fixture['players']['player/a']['rank']=99
+    assert upcoming(fixture,folder,today)==1 and fixture['players']['player/a']['rank']==99
+    fixture=future_fixture();fixture['matches'][0][16]['catalogueTournamentConflict']={}
+    fixture['matches'][0][16]['catalogueTournamentConflict']={'reason':'conflict'}
+    assert upcoming(fixture,folder,today)==0
+    fixture=future_fixture();fixture['matches'].append(copy.deepcopy(fixture['matches'][0]));fixture['matches'][1][13]=[99,None]
+    assert upcoming(fixture,folder,today)==0
+    assert upcoming(future_fixture(),folder,dt.date(2026,12,13))==0
+    assert upcoming(future_fixture(),folder,dt.date(2026,12,15))==0
+    fields['save'](path,dict(table,complete=False))
+    assert upcoming(future_fixture(),folder,today)==0
+print('PASS: upcoming current rank uses same-week complete publication, no historical rank mutation or conflicting identity.')
+
 
 # Actual source label formats: Challenger Soma Bay and WTA Angers.
 # A bare tour label supplies no numeric tier, and doubles surname labels are not full names.
@@ -1103,7 +1155,12 @@ print('Passed complementary exact-fixture court and round recovery, timestamp pr
 round_label=fields['explicit_round_label']
 for label,expected in [('qualification','QUAL'),('qualifying round 2','Q2'),
                        ('3. qualifying round','Q3'),('group stage','RR'),('round-robin','RR'),
-                       ('round of 32','R32'),('qualifying round 5',None),
+                       ('round of 32','R32'),('quarter-final','QF'),('quarterfinals','QF'),
+                       ('semi-finals','SF'),('semifinals','SF'),('first round','1R'),
+                       ('2nd round','2R'),('third round','3R'),('4th round','4R'),
+                       ('1st qualifying round','Q1'),('2nd qualification round','Q2'),
+                       ('3rd qualifying round','Q3'),('4th qualifying round','Q4'),
+                       ('2st qualifying round',None),('5th round',None),('qualifying round 5',None),
                        ('Futures',None),('qualification final',None),('unknown',None)]:
     assert round_label(label)==expected
     if expected:
@@ -2191,4 +2248,22 @@ assert 'birthDate' not in player
 assert recover_birth(daily,{'explorerIdentities':{u:bio}}, {u:catalog_bio})==(1,0)
 assert player['birthDateEvidence']=='verified_explorer_profile'
 print('PASS: exact retained catalog DOB, source provenance, no overwrite and cross-source conflict rejection.')
+
+# V12: exact retained ranking biography as a third local DOB source.
+del player['birthDate']
+ranking_bio={'url':u,'name':'Alice Alpha','tour':'women','birthDate':'2000-01-02'}
+assert recover_birth(daily,{}, {}, {u:ranking_bio})==(1,0)
+assert player['birthDate']=='2000-01-02' and player['birthDateEvidence']=='retained_ranking_biography'
+assert recover_birth(daily,{}, {}, {u:ranking_bio})==(0,0)
+del player['birthDate']
+for bad in ({**ranking_bio,'url':'https://www.tennisexplorer.com/player/other/'},
+            {**ranking_bio,'name':'Other Alpha'}, {**ranking_bio,'tour':'men'},
+            {**ranking_bio,'birthDate':'2027-01-02'}, {**ranking_bio,'birthDate':None,'age':26}):
+    assert recover_birth(daily,{}, {}, {u:bad})==(0,0)
+assert recover_birth(daily,{}, {u:catalog_bio}, {u:{**ranking_bio,'birthDate':'2001-01-02'}})==(0,1)
+assert 'birthDate' not in player
+assert recover_birth(daily,{'explorerIdentities':{u:bio}}, {}, {u:ranking_bio})==(1,0)
+assert player['birthDateEvidence']=='verified_explorer_profile'
+print('PASS: ranking biography DOB fallback, exact identity, no age inference and cross-source conflict.')
+
 

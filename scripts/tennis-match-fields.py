@@ -29,12 +29,42 @@ def explicit_round_label(value):
     if not isinstance(value,str):return None
     label=' '.join(value.strip().lower().split())
     if label in ROUNDS:return ROUNDS[label]
+    # Only explicit synonyms of the existing canonical rounds. Do not
+    # infer a bracket round from the tournament tier, date or score.
+    aliases={'quarter-final':'QF','quarter-finals':'QF','quarterfinals':'QF',
+             'semi-final':'SF','semi-finals':'SF','semifinals':'SF',
+             'first round':'1R','second round':'2R','third round':'3R','fourth round':'4R',
+             '1st round':'1R','2nd round':'2R','3rd round':'3R','4th round':'4R'}
+    if label in aliases:return aliases[label]
     if label in ('qualification','qualifying'):return 'QUAL'
     match=re.fullmatch(r'(?:qualification|qualifying) (?:round )?([1-4])',label)
     if not match:match=re.fullmatch(r'([1-4])\.? (?:qualification|qualifying) round',label)
     if match:return 'Q'+match[1]
+    # Ordinal qualification labels must explicitly name qualifying and
+    # agree with the ordinal suffix; qualification final is still ambiguous.
+    match=re.fullmatch(r'(1st|2nd|3rd|4th) (?:qualification|qualifying) round',label)
+    if match:return 'Q'+match[1][0]
     if label in ('round robin','round-robin','group stage'):return 'RR'
     return None
+
+
+def explicit_court_fields(value):
+    """Normalize explicit court synonyms; never infer surface from venue."""
+    if not isinstance(value,str):return {}
+    label=' '.join(value.lower().replace('(',' ').replace(')',' ').split())
+    # A court suffix is accepted only immediately after a known surface.
+    # Unknown modifiers (e.g. synthetic, red, or hard/clay) stay unresolved.
+    label=re.sub(r'\b(hard|clay|grass|carpet) courts?\b',r'\1',label)
+    label=re.sub(r'\bhardcourt\b','hard',label)
+    tokens=label.split()
+    if not tokens or not all(t in {*COURTS,'indoor','indoors','outdoor','outdoors'} for t in tokens):
+        return {}
+    surfaces={COURTS[t] for t in tokens if t in COURTS}
+    venues={t.rstrip('s') for t in tokens if t.rstrip('s') in ('indoor','outdoor')}
+    facts={}
+    if len(surfaces)==1:facts['surface']=surfaces.pop()
+    if len(venues)==1:facts['venue']='I' if venues.pop()=='indoor' else 'O'
+    return facts
 
 
 def detail_start_candidate(doc,row,day,clock,observed):
@@ -93,14 +123,7 @@ def parse_fields(body, row, players, observed):
     facts = {}
     candidate=detail_start_candidate(doc,row,day,parts[1],observed)
     if candidate:facts['startCandidateUtc']=candidate
-    tokens = parts[4].replace('(',' ').replace(')',' ').split()
-    if tokens and all(t in {*COURTS,'indoor','indoors','outdoor','outdoors'} for t in tokens):
-        surfaces = {COURTS[t] for t in tokens if t in COURTS}
-        venues = {t.rstrip('s') for t in tokens if t.rstrip('s') in ('indoor','outdoor')}
-        if len(surfaces) == 1:
-            facts['surface'] = surfaces.pop()
-        if len(venues) == 1:
-            facts['venue'] = 'I' if venues.pop() == 'indoor' else 'O'
+    facts.update(explicit_court_fields(parts[4]))
     round_code=explicit_round_label(parts[3])
     if round_code:facts['round']=round_code
     if not facts:
@@ -335,6 +358,57 @@ def apply_singles_rankings(doc, directory, today):
         if evidence:
             row[13]=values
             row[16]['singlesRankingEvidence']=evidence
+    return changed
+
+
+def apply_upcoming_singles_ranks(doc,directory,today):
+    """Current published rank for upcoming singles; never a match-date rank."""
+    day=dt.date.fromisoformat(doc['date'])
+    if not today<day<=today+dt.timedelta(days=3):return 0
+    week=(today-dt.timedelta(days=today.weekday())).isoformat()
+    if (day-dt.timedelta(days=day.weekday())).isoformat()!=week:return 0
+    tables={g:t for g,t in weekly_publications(directory,week).items()
+            if exact_rank_publication_source(t['source'],week,g,'singles')}
+    fixtures=collections.defaultdict(list)
+    for row in doc['matches']:
+        if isinstance(row,list) and len(row)>=17 and isinstance(row[0],str):fixtures[row[0]].append(row)
+    proposals=collections.defaultdict(set);blocked=set()
+    for rows in fixtures.values():
+        row=rows[0]
+        keys=row[3:5]
+        if row[10]!='singles':continue
+        if (any(r!=row for r in rows) or row[5]!='scheduled' or not isinstance(row[16],dict)
+            or row[16].get('catalogueTournamentConflict') or keys[0]==keys[1]):
+            blocked.update(keys);continue
+        proof=row[16]
+        declarations={g for g in (row[15],doc['events'].get(row[2],{}).get('gender'),
+                      (proof.get('catalogueTournament') or {}).get('gender'),singles_type_gender(doc,row))
+                      if g in ('men','women','mixed')}
+        if len(declarations)!=1 or 'mixed' in declarations:
+            blocked.update(keys);continue
+        gender=next(iter(declarations));table=tables.get(gender)
+        if not table:continue
+        players=[doc['players'].get(k,{}) for k in keys]
+        urls=[canonical_profile_url(p.get('url')) for p in players]
+        if urls[0] and urls[0]==urls[1]:
+            blocked.update(keys);continue
+        for key,player,url in zip(keys,players,urls):
+            if not url or player.get('gender') not in (None,'','unconfirmed',gender):
+                blocked.add(key);continue
+            if any(url in t['players'] for g,t in tables.items() if g!=gender):
+                blocked.add(key);continue
+            entry=table['players'].get(url)
+            if not isinstance(entry,dict) or ('url' in entry and canonical_profile_url(entry['url'])!=url):continue
+            rank=entry.get('rank')
+            if type(rank) is int and rank>0:proposals[key].add((rank,week,table['source']))
+    changed=0
+    for key,values in proposals.items():
+        if key in blocked or len(values)!=1:continue
+        rank,stamp,source=next(iter(values));player=doc['players'][key]
+        # Do not replace an existing current rank or contradictory provenance.
+        if player.get('rank') is not None or player.get('rankDate') not in (None,'',stamp) or player.get('rankSource') not in (None,'',source):continue
+        player.update(rank=rank,rankDate=stamp,rankSource=source)
+        changed+=1
     return changed
 
 
@@ -2345,11 +2419,12 @@ def read_health_input(path):
     except (OSError,ValueError):return {}
 
 
-def recover_daily_birth_dates(doc, profiles, profile_catalog=None):
+def recover_daily_birth_dates(doc, profiles, profile_catalog=None, ranking_bios=None):
     """Fill missing DOB only from exact saved profile identity, never current age or rank."""
     count=0
     conflicts=0
     profile_catalog=profile_catalog if isinstance(profile_catalog,dict) else {}
+    ranking_bios=ranking_bios if isinstance(ranking_bios,dict) else {}
     day=doc['date']
     def valid(value):
         try:return isinstance(value,str) and dt.date.fromisoformat(value).isoformat()==value and '1900-01-01'<=value<=day
@@ -2383,12 +2458,22 @@ def recover_daily_birth_dates(doc, profiles, profile_catalog=None):
                 if tour in ('men','women') and member.get('gender') in (None,'','unconfirmed',tour) and valid(record.get('birthDate')):
                     if not record.get('url') or canonical_profile_url(record['url'])==url:
                         catalog_observation=(record['birthDate'],tour)
-            combined=observations+([catalog_observation] if catalog_observation else [])
+            # Shared ranking biographies retain URL-bound dates from singles,
+            # doubles and career registries. Do not infer DOB from saved age.
+            ranked_bio=ranking_bios.get(url)
+            ranking_observation=None
+            if isinstance(ranked_bio,dict) and canonical_profile_url(ranked_bio.get('url'))==url:
+                tour=ranked_bio.get('tour')
+                if (tour in ('men','women') and member.get('gender') in (None,'','unconfirmed',tour)
+                    and ODDS['team_key'](ranked_bio.get('name') or '', 'tennis','')==name
+                    and valid(ranked_bio.get('birthDate'))):
+                    ranking_observation=(ranked_bio['birthDate'],tour)
+            combined=observations+([catalog_observation] if catalog_observation else [])+([ranking_observation] if ranking_observation else [])
             if len(set(combined))>1:conflicts+=1;continue
             if combined:
                 member['birthDate']=combined[0][0]
                 member['birthDateSource']=url
-                member['birthDateEvidence']='verified_explorer_profile' if observations else 'retained_profile_catalog'
+                member['birthDateEvidence']='verified_explorer_profile' if observations else 'retained_profile_catalog' if catalog_observation else 'retained_ranking_biography'
                 count+=1
     return count,conflicts
 
@@ -2413,6 +2498,12 @@ def update(today, cache, daily=DAILY):
     except (OSError,ValueError):
         profile_catalog={}
     if not isinstance(profile_catalog,dict):profile_catalog={}
+    try:
+        with gzip.open(ROOT/'dist/ranking-bios.json.gz','rb') as stream:
+            ranking_bios=json.loads(stream.read())
+    except (OSError,EOFError,ValueError):
+        ranking_bios={}
+    if not isinstance(ranking_bios,dict):ranking_bios={}
     reviewed=json.loads((ROOT/'scripts/reviewed-tennis-catalogue-metadata.json').read_bytes())
     ranking_cache={}
     archive_health=[]
@@ -2442,7 +2533,7 @@ def update(today, cache, daily=DAILY):
             continue
         before_columns=daily_column_coverage(doc,include_eligible_ids=True)
         counts=recover(doc,cache)
-        counts['birthDatesRecovered'],counts['birthDateConflicts']=recover_daily_birth_dates(doc,saved_profiles,profile_catalog)
+        counts['birthDatesRecovered'],counts['birthDateConflicts']=recover_daily_birth_dates(doc,saved_profiles,profile_catalog,ranking_bios)
         ranking_names=ranking_profile_names(daily/'rankings',day,today,ranking_cache)
         # Never rebind old fixtures against a current provider board.
         counts['catalogueTitles']=0 if offset<-2 else apply_catalogue(doc,catalogue,profile_catalog,ranking_names)
@@ -2454,7 +2545,8 @@ def update(today, cache, daily=DAILY):
         counts['singlesTypeUpdates']=apply_singles_type(doc,daily/'rankings',today)
         counts['rankingAndCountryUpdates']=apply_singles_rankings(doc,daily/'rankings',today)
         counts['doublesRankingUpdates']=apply_doubles_rankings(doc,daily/'rankings',today)
-        if any(counts[key] for key in ('written','catalogueTitles','utrLocations','reviewedMetadata','rankingAndCountryUpdates','doublesRankingUpdates','doublesTypeUpdates','singlesTypeUpdates','birthDatesRecovered')):
+        counts['upcomingSinglesCurrentRanks']=apply_upcoming_singles_ranks(doc,daily/'rankings',today)
+        if any(counts[key] for key in ('written','catalogueTitles','utrLocations','reviewedMetadata','rankingAndCountryUpdates','doublesRankingUpdates','upcomingSinglesCurrentRanks','doublesTypeUpdates','singlesTypeUpdates','birthDatesRecovered')):
             save(path,doc)
             if path.with_suffix('').exists():save(path.with_suffix(''),doc)
         report=quality(doc)

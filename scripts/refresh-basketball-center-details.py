@@ -11,12 +11,21 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]
 TZ=ZoneInfo('Asia/Bangkok')
 BOX=runpy.run_path(str(ROOT/'scripts/refresh-basketball-boxscores.py'))
 
+HISTORY_DAYS=31
+RECENT_DAYS=8
+def historical_slot(now):
+    # Two dedicated existing hourly slots each day, no extra fetch.
+    return now.astimezone(TZ).hour in (4,16)
+
 def rank_jobs(jobs,attempts,now):
     """Rotate feeds and reserve one of every three attempted jobs for enrichment.
     Fall back to the other class if the preferred class has no eligible job.
     This changes ordering only; the caller still fetches at most one summary.
     """
     if not jobs:return None
+    historical=[j for j in jobs if j.get('historical') is True]
+    current=[j for j in jobs if j.get('historical') is not True]
+    jobs=(historical if historical_slot(now) else current) or jobs
     recent=[]
     for value in attempts.values():
         stamp=BOX['BOX']['instant'](value.get('at'))
@@ -33,31 +42,56 @@ def rank_jobs(jobs,attempts,now):
             feed_last.setdefault(value['feed'],stamp.timestamp())
     def key(j):
         attempt=BOX['BOX']['instant'](attempts.get(j['mid'],{}).get('at'))
-        return (feed_last.get(j['feed'],0),-j['gaps'],attempt.timestamp() if attempt else 0,-j['start'],j['mid'])
+        return (feed_last.get(j['feed'],0),-j['gaps'],attempt.timestamp() if attempt else 0,j['start'] if j.get('historical') else -j['start'],j['mid'])
     return min(preferred,key=key)
 
-def choose(dist,now,attempts):
-    jobs=[]
+def collect_jobs(dist,now,attempts):
+    jobs=[];counts={}
     today=now.astimezone(TZ).date()
-    for offset in range(8):
+    for offset in range(HISTORY_DAYS):
         day=(today-dt.timedelta(days=offset)).isoformat()
         try:
             board=BOX['read'](dist/'sports-daily'/'basketball'/(day+'.json.gz'))
             fixtures=BOX['canonical_rows'](board,day,now)
             file=dist/'sports-detail'/'basketball'/'boxscores'/(day+'.json.gz')
-            entries=BOX['read'](file)['matches'] if file.exists() else {}
-            if not isinstance(entries,dict):continue
+            saved=BOX['read'](file) if file.exists() else {'schema':1,'sport':'basketball','date':day,'matches':{}}
+            if not isinstance(saved,dict) or saved.get('schema')!=1 or saved.get('sport')!='basketball' or saved.get('date')!=day or not isinstance(saved.get('matches'),dict):continue
+            entries=saved['matches']
         except (OSError,ValueError,KeyError,TypeError):
             continue
         for mid,(row,feed,year) in fixtures.items():
+            counts[mid]=counts.get(mid,0)+1
             old=entries.get(mid)
             if old is not None and not BOX['retained_for'](old,row,feed,year,now):continue
             gaps=3 if old is None else sum((not old.get('playerBoxscore'),BOX['PLAYERS']['missing_shooting'](old.get('playerBoxscore')),not old.get('matchEvents')))
             if not gaps:continue
             attempt=BOX['BOX']['instant'](attempts.get(mid,{}).get('at'))
             if attempt and (now-attempt).total_seconds() < (7*86400 if old else 86400):continue
-            jobs.append({'repair':old is not None,'gaps':gaps,'start':BOX['BOX']['instant'](row['start']).timestamp(),'mid':mid,'day':day,'feed':feed})
-    return rank_jobs(jobs,attempts,now)
+            jobs.append({'repair':old is not None,'gaps':gaps,'start':BOX['BOX']['instant'](row['start']).timestamp(),'mid':mid,'day':day,'feed':feed,'historical':offset>=RECENT_DAYS})
+    # Do not select an event observed on multiple daily boards.
+    return [j for j in jobs if counts[j['mid']]==1]
+
+def choose(dist,now,attempts):
+    return rank_jobs(collect_jobs(dist,now,attempts),attempts,now)
+
+def queue_report(jobs,job,now):
+    groups={}
+    for j in jobs:
+        key=('historical' if j['historical'] else 'recent',j['feed'])
+        group=groups.setdefault(key,{'window':key[0],'feed':key[1],'new':0,'repair':0})
+        group['repair' if j['repair'] else 'new']+=1
+    return {'schema':1,'sport':'basketball','basis':'eligible_retained_espn_summary_jobs_after_cooldown',
+            'checkedAt':now.isoformat(),'historyDays':HISTORY_DAYS,'recentDays':RECENT_DAYS,
+            'preferredWindow':'historical' if historical_slot(now) else 'recent',
+            'maxSummaryAttempts':1,'eligibleJobs':len(jobs),'groups':sorted(groups.values(),key=lambda g:(g['window'],g['feed'])),
+            'selected':None if not job else {'date':job['day'],'feed':job['feed'],'window':'historical' if job['historical'] else 'recent','kind':'repair' if job['repair'] else 'new'}}
+
+def publish_queue(doc):
+    path=ROOT/'dist'/'basketball-api'/'summary-recovery-queue.json'
+    path.parent.mkdir(parents=True,exist_ok=True)
+    tmp=path.with_suffix('.tmp')
+    tmp.write_text(json.dumps(doc,separators=(',',':')),encoding='utf-8')
+    tmp.replace(path)
 
 def main():
     now=dt.datetime.now(dt.timezone.utc)
@@ -66,8 +100,11 @@ def main():
     except FileNotFoundError:attempts={}
     if not isinstance(attempts,dict) or any(not isinstance(v,dict) for v in attempts.values()):raise ValueError('Invalid summary attempt state')
     attempts={k:v for k,v in attempts.items() if (stamp:=BOX['BOX']['instant'](v.get('at'))) and 0<=(now-stamp).total_seconds()<=14*86400}
-    job=choose(ROOT/'dist',now,attempts)
+    jobs=collect_jobs(ROOT/'dist',now,attempts)
+    job=rank_jobs(jobs,attempts,now)
+    inventory=queue_report(jobs,job,now)
     if not job:
+        publish_queue({**inventory,'outcome':'no_eligible_job','summaryAttempts':0})
         print('BASKETBALL_CENTER_SUMMARY '+json.dumps({'status':'no_eligible_job','requests':0}))
         return
     mid,day,feed=(job[k] for k in ('mid','day','feed'))
@@ -78,11 +115,14 @@ def main():
         if not isinstance(doc,dict):raise ValueError('Invalid summary')
         return {**doc,'source':url,'checkedAt':stamp}
     with BOX['EXCLUSIVE']('basketball-boxscores-'+day) as locked:
-        if not locked:return
+        if not locked:
+            publish_queue({**inventory,'outcome':'date_locked','summaryAttempts':0})
+            return
         attempts[mid]={'at':now.isoformat(),'feed':feed,'kind':'repair' if job['repair'] else 'new'}
         statefile.parent.mkdir(parents=True,exist_ok=True)
         tmp=statefile.with_suffix('.tmp')
         tmp.write_text(json.dumps(attempts,separators=(',',':')),encoding='utf-8');tmp.replace(statefile)
         report=BOX['collect'](ROOT/'dist',day,[],[mid],apply=True,fetch=fetch,refresh_missing_players=True)
-        print('BASKETBALL_CENTER_SUMMARY '+json.dumps({**report,'kind':'repair' if job['repair'] else 'new','feed':feed,'missingGroupsBefore':job['gaps']}))
+        publish_queue({**inventory,'outcome':'accepted' if report.get('accepted',0)>0 else 'no_new_verified_entry','summaryAttempts':report.get('requests',0),'accepted':report.get('accepted',0),'written':bool(report.get('written'))})
+        print('BASKETBALL_CENTER_SUMMARY '+json.dumps({**report,'kind':'repair' if job['repair'] else 'new','feed':feed,'missingGroupsBefore':job['gaps'],'window':'historical' if job['historical'] else 'recent'}))
 if __name__=='__main__':main()

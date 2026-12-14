@@ -316,7 +316,17 @@ def previous_ranks(row, previous):
     contexts=list(row.get('sourceContexts', []))
     football='-football-' in str(row.get('id','')) and not row.get('sourceConflicts')
     if football and row.get('footballStandingContext'):contexts.append(row['footballStandingContext'])
+    if volleyball and row.get('provider')=='Scores24':
+        # Use validated native league/season evidence, rather than generic year-only matching.
+        from volleyball_daily_recovery_v411 import native_previous_scores24
+        native=native_previous_scores24(row,previous,dt.datetime.now(dt.timezone.utc))
+        for i,v in enumerate(native):
+            if v is not None:
+                options[i].append(v)
+                option_keys[i].append(v['tableKey'])
     for ctx in contexts:
+        if volleyball and str(ctx.get('tableKey','')).startswith('Scores24|volleyball|'):
+            continue
         table = previous.get(ctx.get('tableKey'))
         if not table or ctx.get('tableEligible') is False:
             continue

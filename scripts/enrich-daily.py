@@ -392,6 +392,17 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
     # fixtures; never increase the request cap or bypass the six-hour cooldown.
     venue_ready.sort(key=lambda v:(not bool(today_venue_gaps.get(v[2])),v[0],-today_venue_gaps.get(v[2],0),-future_venue_gaps.get(v[2],0),v[2]))
     venue_reserved=next((v for v in venue_ready if today_venue_gaps.get(v[2],0)+future_venue_gaps.get(v[2],0)>=2),None) if limit>=8 else None
+    # A complete surface/prize edition may lack BOTH venue and round.
+    # If the existing venue-only reservation is unused, give that slot to
+    # a near-term combined gap. Avoid double booking the round reservation.
+    combined_reserved=None
+    if limit>=8 and venue_reserved is None:
+        combined=[v for v in round_ready if v!=round_reserved and today_venue_gaps.get(v[2],0)+future_venue_gaps.get(v[2],0)>=2]
+        if combined:
+            combined_reserved=min(combined,key=lambda v:(not bool(today_venue_gaps.get(v[2])),v[0],-today_venue_gaps.get(v[2],0),-future_venue_gaps.get(v[2],0),v[2]))
+            round_ready.remove(combined_reserved)
+            venue_reserved=combined_reserved
+    report['combinedRoundVenueReserved']=int(combined_reserved is not None)
     metadata_limit=limit-int(round_reserved is not None)-int(venue_reserved is not None)
     ready.sort();report['deferred']=max(0,len(ready)-metadata_limit)
     # Reserve two of eight requests for historical editions; unused slots
@@ -414,7 +425,7 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
     # At most one reserved venue slot; use spare capacity for other due editions.
     venue_selected=[venue_reserved] if venue_reserved is not None else []
     venue_selected += [v for v in venue_ready if v!=venue_reserved][:max(0,limit-len(chosen)-len(venue_selected))]
-    report['venueOnlyReserved']=int(venue_reserved is not None)
+    report['venueOnlyReserved']=int(venue_reserved is not None and combined_reserved is None)
     chosen+=venue_selected
     # Only remaining slots are used to verify stored values lacking a source.
     # A different fetched value does not overwrite an existing verified one.
@@ -423,8 +434,8 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
     chosen+=provenance_selected
     report['provenanceOnlySelected']=len(provenance_selected)
     report['provenanceOnlyDeferred']=len(provenance_ready)-len(provenance_selected)
-    report['venueOnlySelected']=len(venue_selected)
-    report['venueOnlyDeferred']=len(venue_ready)-len(venue_selected)
+    report['venueOnlySelected']=len(venue_selected)-int(combined_reserved is not None)
+    report['venueOnlyDeferred']=len(venue_ready)-report['venueOnlySelected']
     report['roundOnlyReserved']=int(round_reserved is not None)
     report['roundOnlySelected']=len(spare)
     report['roundOnlyDeferred']=len(round_ready)-len(spare)

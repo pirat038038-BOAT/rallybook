@@ -84,6 +84,10 @@ jobs:
               if offset==0 and freshness!='fresh':
                   failed=True
               lines.append(f"Collector attempt age (minutes): {age}; freshness: {freshness}.")
+              board_health=report.get('datedBoardHealth',{})
+              if offset==0 and board_health.get('status')!='fresh_dated_board':
+                  failed=True
+              lines.append('Verified dated board freshness: '+str(board_health.get('status','unknown'))+'; providers: '+', '.join(board_health.get('freshProviders',[])))
               recovery={'status':'not_recorded'}
               try:
                   with gzip.open(pathlib.Path('dist/sports-daily/badminton')/(day.isoformat()+'.json.gz'),'rt',encoding='utf-8') as stream:
@@ -123,12 +127,13 @@ jobs:
                   privateRankingCoverageStatus='not_measured',
                   collectorFreshness=item.get('collectorFreshness','unknown'),
                   collectorAgeMinutes=item.get('collectorAgeMinutes'),
+                  datedBoardHealth=report.get('datedBoardHealth',{'status':'unknown'}),
                   recoveryStatus=item.get('collectorRecoveryComparison',{}).get('status','not_recorded'),
                   matchedFixtureRows=item.get('collectorRecoveryComparison',{}).get('matchedFixtureRows'),
                   matchedFixtureChanges={k:v['netAvailableChange'] for k,v in item.get('collectorRecoveryComparison',{}).get('matchedFixtureColumns',{}).items() if v.get('netAvailableChange')})
               print('BADMINTON_COVERAGE '+json.dumps(compact,sort_keys=True),flush=True)
           if failed:
-              raise SystemExit('Non-ranking coverage below target, unavailable, or today collector attempt not fresh; inspect summary. Private ranking coverage is unverified.')
+              raise SystemExit('Non-ranking coverage below target, unavailable, or the current collector attempt/source board not verified fresh; inspect summary. Private ranking coverage is unverified.')
           PY
       - uses: actions/upload-artifact@v4
         if: always()

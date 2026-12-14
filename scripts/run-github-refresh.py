@@ -241,6 +241,11 @@ if os.environ.get('API_BASKETBALL_FREE_AND_PUBLICATION_APPROVED')=='yes':
   guarded_run([sys.executable,'scripts/backfill-basketball-retained-results.py','--rolling','--apply'],cwd=ROOT,check=True,timeout=45)
  except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
   print('Optional retained basketball result backfill incomplete:',type(e).__name__,flush=True)
+# Revalidate retained native fields after all daily/context writers.
+try:
+ guarded_run([sys.executable,'scripts/recover-basketball-native-columns.py','--apply'],cwd=ROOT,check=True,timeout=30)
+except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
+ print('Optional native basketball recovery incomplete:',type(e).__name__,flush=True)
 # Optional OpenFootball CC0 staging only; daily Bangkok gate inside importer.
 # Reuse the existing main writer and commit, without separate push or API quota.
 try:
