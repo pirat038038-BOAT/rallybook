@@ -66,6 +66,67 @@ def fresh_pair_reason(row,now):
 def fresh_pair(row,now):
     return fresh_pair_reason(row,now) is None
 
+def price_monitor_row(row,reason,now):
+    """Record selected-quote freshness without modifying observations."""
+    def label(value):return value.strip() if present(value) else "unknown"
+    q=row.get("priceInfo")
+    q=q if isinstance(q,dict) else {}
+    try:
+        t=datetime.fromisoformat(q["checkedAt"].replace("Z","+00:00"))
+        age=(now-t).total_seconds() if t.utcoffset() is not None else None
+    except (KeyError,TypeError,ValueError,AttributeError,OverflowError):age=None
+    if age is None:band="missing_or_invalid_time"
+    elif age<0:band="future_timestamp"
+    elif age<=900:band="0_15_minutes"
+    elif age<=1800:band="15_30_minutes"
+    elif age<=3600:band="30_60_minutes"
+    else:band="over_60_minutes"
+    actions={
+        "no_selected_quote":"review_existing_source_availability",
+        "expired_quote":"review_last_successful_observation",
+        "bookmaker_not_disclosed":"review_source_bookmaker_evidence",
+        "unnamed_or_mixed_bookmaker":"review_source_bookmaker_evidence",
+        "identity_mismatch":"review_fixture_binding",
+        "unresolved_team":"review_fixture_identity",
+        "fixture_conflict_or_unconfirmed":"review_fixture_identity",
+        "invalid_kickoff":"review_fixture_time",
+        "phase_mismatch":"review_match_status_and_quote_phase",
+        "historical_quote":"keep_historical_only",
+        "wrong_market":"review_market_scope",
+        "invalid_price_pair":"review_pair_completeness",
+        "unverified_or_conflicting_quote":"review_quote_conflict",
+        "invalid_observation_time":"review_source_timestamp",
+    }
+    return {"matchId":row["id"],"fixtureProvider":label(row.get("provider")),
+            "quoteProvider":label(q.get("provider")),"country":label(row.get("country")),
+            "competition":label(row.get("competition")),"gender":label(row.get("gender")),
+            "status":row.get("status"),"reason":reason or "fresh",
+            "ageSeconds":round(age,3) if age is not None else None,"ageBand":band,
+            "action":actions.get(reason,"none" if reason is None else "review_evidence")}
+
+def price_monitor(rows,now):
+    """Summarize active stored fixtures. Quote age alone cannot establish validity."""
+    def summary(items):
+        n=len(items);a=sum(r["reason"]=="fresh" for r in items)
+        return {"applicable":n,"fresh":a,"missing":n-a,
+                "coveragePct":round(100*a/n,2) if n else None,
+                "additionalNeeded":max(0,(9*n+9)//10-a),
+                "reasons":dict(sorted(Counter(r["reason"] for r in items).items())),
+                "ageBands":dict(sorted(Counter(r["ageBand"] for r in items).items()))}
+    def grouped(fields):
+        groups={}
+        for r in rows:groups.setdefault(tuple(r[k] for k in fields),[]).append(r)
+        result=[{**dict(zip(fields,key)),**summary(items)} for key,items in groups.items()]
+        return sorted(result,key=lambda r:(-r["additionalNeeded"],-r["missing"],*(r[k] for k in fields)))
+    return {"version":"6.27","checkedAt":now.isoformat(),"maxAgeSeconds":3600,"targetPct":90,
+            **summary(rows),"byFixtureProvider":grouped(("fixtureProvider",)),
+            "byQuoteProvider":grouped(("quoteProvider",)),
+            "byCompetition":grouped(("country","competition","gender")),
+            "byStatus":grouped(("status",)),
+            "reviewWorklist":sorted((r for r in rows if r["reason"]!="fresh"),key=lambda r:(r["action"],r["country"],r["competition"],r["matchId"])),
+            "note":"Stored scheduled/live rows only. A missing quote is not proof of provider failure. Read-only monitoring; no extra requests or inferred prices."}
+
+
 def numeric(v):
     return type(v) in (int,float) and 0<=v<float("inf")
 
@@ -331,6 +392,7 @@ def audit(doc,form_doc,now=None):
     unresolved_teams=[]
     set_gaps=[]
     price_gaps=[]
+    price_monitor_rows=[]
     # Attribution of already populated metadata, separate from candidate
     # routes. A recovery count is not the same as a new available field.
     metadata_sources=Counter()
@@ -432,6 +494,7 @@ def audit(doc,form_doc,now=None):
         active=row.get("status") in ("scheduled","live")
         price_reason=('unresolved_team' if unresolved else fresh_pair_reason(row,now)) if active else None
         mark("freshPrice",active and price_reason is None,active)
+        if active:price_monitor_rows.append(price_monitor_row(row,price_reason,now))
         if active and price_reason is not None:
             price_gaps.append({"matchId":row["id"],"provider":provider,"competition":row.get("competition"),"status":row.get("status"),"reason":price_reason})
         mark("source",bool(row.get("provider") and row.get("source") and row.get("checkedAt")))
@@ -446,6 +509,7 @@ def audit(doc,form_doc,now=None):
             "metadataProvenance":{k:{source:n for (field,source),n in sorted(metadata_sources.items()) if field==k} for k in ("gender","round")},
             "gaps":gaps,"matches":len(doc["matches"]),
             "freshPriceGaps":{"count":len(price_gaps),"byReason":dict(sorted(Counter(r["reason"] for r in price_gaps).items())),"byProvider":dict(sorted(Counter(r["provider"] for r in price_gaps).items())),"fixtures":price_gaps},
+            "freshPriceMonitor":price_monitor(price_monitor_rows,now),
             "setRecoveryPriority":set_recovery_priority(doc["matches"],set_gaps,now),
             "setScoreGaps":{"count":len(set_gaps),"byReason":dict(sorted(Counter(r["reason"] for r in set_gaps).items())),"byProvider":dict(sorted(Counter(r["provider"] for r in set_gaps).items())),"fixtures":set_gaps},
             "reviewedCevDuplicates":reviewed,
