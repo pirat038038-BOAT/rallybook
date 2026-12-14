@@ -200,6 +200,44 @@ def pack_profile_index(files, staging):
  path.write_bytes(packed)
  return {**files,PROFILE_GZIP:(hashlib.sha256(packed).hexdigest(),len(packed),path)}
 
+GAP_REPORT='tennis11-career-high-gaps.json'
+GAP_GZIP=GAP_REPORT+'.gz'
+
+def pack_gap_report(files, staging):
+ """Publish the complete optional gap report as lossless gzip; never truncate."""
+ source=files.get(GAP_REPORT)
+ if not source:return files
+ raw=source[2].read_bytes()
+ if hashlib.sha256(raw).hexdigest()!=source[0] or len(raw)!=source[1]:
+  raise RuntimeError('Gap report source changed during packing')
+ packed=gzip.compress(raw,compresslevel=9,mtime=0)
+ if len(packed)>6*1024*1024:
+  raise RuntimeError('Compressed gap report exceeds safe batch size')
+ path=staging/GAP_GZIP
+ path.write_bytes(packed)
+ return {**files,GAP_GZIP:(hashlib.sha256(packed).hexdigest(),len(packed),path)}
+
+def defer_oversized_gap_report(files,remote,*,verify):
+ """Only the named optional report may use the gzip transport instead of raw JSON."""
+ local=files.get(GAP_REPORT)
+ if not local or local[1]<=6*1024*1024:return files,[]
+ compressed=files.get(GAP_GZIP)
+ if not compressed or not compressed[2] or not 0<compressed[1]<=6*1024*1024:
+  raise RuntimeError('Oversized gap report requires verified lossless gzip transport')
+ packed=compressed[2].read_bytes()
+ raw=gzip.decompress(packed)
+ if len(packed)!=compressed[1] or hashlib.sha256(packed).hexdigest()!=compressed[0] or len(raw)!=local[1] or hashlib.sha256(raw).hexdigest()!=local[0]:
+  raise RuntimeError('Gap report gzip transport does not match source')
+ item={'path':GAP_REPORT,'localSha256':local[0],'localBytes':local[1],
+       'replacementPath':GAP_GZIP,'replacementSha256':compressed[0],'legacyState':'not_verified'}
+ old=remote['files'].get(GAP_REPORT)
+ if old is not None:
+  if not isinstance(old,dict) or not remote.get('revision') or not re.fullmatch(r'[a-f0-9]{64}',str(old.get('sha256',''))) or type(old.get('size')) is not int or not 0<old['size']<=6*1024*1024:
+   raise RuntimeError('Invalid retained gap report manifest')
+  verify(GAP_REPORT,old['sha256'],remote['revision'])
+  item.update(retainedSha256=old['sha256'],retainedBytes=old['size'],legacyState='retained_verified')
+ return {p:v for p,v in files.items() if p!=GAP_REPORT},[item]
+
 def retain_oversized_profile(files, remote, *, verify):
  """Allow sports publication to proceed while retaining verified old profile bytes.
  Only the optional tennis profile index qualifies; never defer daily fixtures,
@@ -218,6 +256,7 @@ def retain_oversized_profile(files, remote, *, verify):
 def select_publication_plan(baseline, remote, files, staging, *, today, approved, verify):
  """Default to the existing publisher. Opt-in requires a verified live reader."""
  files,pending_profiles=retain_oversized_profile(files,remote,verify=verify)
+ files,pending_gaps=defer_oversized_gap_report(files,remote,verify=verify)
  remote_files=remote['files']
  has_parts=any(re.fullmatch(r'odds-history/(tennis|football|basketball|volleyball|badminton)/\d{4}-\d{2}-\d{2}\.parts/manifest\.json',p) for p in set(remote_files)|set(baseline))
  if not approved:
@@ -225,7 +264,7 @@ def select_publication_plan(baseline, remote, files, staging, *, today, approved
    raise RuntimeError('Multipart archives already published; cannot revert to legacy uploader without a verified migration')
   deferred=[]
   changed,html=publication_plan(baseline,remote_files,files,today=today,deferred=deferred)
-  return {'changed':changed,'pendingNativeHtml':html,'pendingHistoricalAssets':deferred,'pendingProfileAssets':pending_profiles,'multipartArchives':{},'multipartReadback':{}}
+  return {'changed':changed,'pendingNativeHtml':html,'pendingHistoricalAssets':deferred,'pendingProfileAssets':pending_profiles,'pendingGapAssets':pending_gaps,'multipartArchives':{},'multipartReadback':{}}
  reader=files.get('hub-core.js')
  if not reader or not remote.get('revision'):
   raise RuntimeError('Multipart rollout requires an existing verified browser reader')
@@ -233,6 +272,7 @@ def select_publication_plan(baseline, remote, files, staging, *, today, approved
  verify('hub-core.js',reader[0],remote['revision'])
  plan=multipart_publication_plan(baseline,remote_files,files,staging,today=today)
  plan['pendingProfileAssets']=pending_profiles
+ plan['pendingGapAssets']=pending_gaps
  # Reuse only publicly readable bytes, not just remote manifest claims.
  changed_paths={x[0] for x in plan['changed']}
  for key,(sha,_,_) in plan['multipartReadback'].items():
@@ -243,8 +283,11 @@ def select_publication_plan(baseline, remote, files, staging, *, today, approved
 def publication_readback_hashes(files, paths, plan):
  """Use generated parts instead of a stale logical gzip for multipart archives."""
  packed=plan['multipartArchives']
- retained={item['path']:item['retainedSha256'] for item in plan['pendingHistoricalAssets']+plan.get('pendingProfileAssets',[])}
- result={p:retained.get(p,files[p][0]) for p in paths if p in files and p not in packed and not native_asset(p)}
+ gaps=plan.get('pendingGapAssets',[])
+ retained={item['path']:item['retainedSha256'] for item in plan['pendingHistoricalAssets']+plan.get('pendingProfileAssets',[])+gaps if 'retainedSha256' in item}
+ unavailable={item['path'] for item in gaps if 'retainedSha256' not in item}
+ result={p:retained.get(p,files[p][0]) for p in paths if p in files and p not in packed and p not in unavailable and not native_asset(p)}
+ for item in gaps:result[item['replacementPath']]=item['replacementSha256']
  result.update(retained)
  result.update({p:entry[0] for p,entry in plan['multipartReadback'].items()})
  return result
@@ -331,7 +374,7 @@ def publish(staging):
  confirmed=any(p.get('sourceDate')==today and not p.get('error') and p.get('matches',0)>0 for p in report.get('sourcePages',[]))
  if not confirmed or not report.get('freshMatches'):raise SystemExit('No verified current-day source evidence; published snapshot retained')
  proof={'verifiedThrough':index.get('verifiedThrough',index.get('asOf')),'sourceUpdatedAt':index.get('lastSuccessAt',index.get('updatedAt')),'freshMatches':report['freshMatches'],'sourceFailures':len(report.get('sourceFailures',[]))}
- baseline,files=inventory();files=pack_profile_index(files,staging);remote=request('/api/updates/manifest')
+ baseline,files=inventory();files=pack_gap_report(pack_profile_index(files,staging),staging);remote=request('/api/updates/manifest')
  sports=('football','basketball','volleyball','badminton')
  mandatory={'daily/index.json','daily/update-health.json',f'daily/dates/{today}.json.gz','sports-daily/index.json'}
  mandatory.update(f'sports-daily/{sport}/{today}.json.gz' for sport in sports)
@@ -349,7 +392,7 @@ def publish(staging):
  mandatory.update(p for p in [f'markets/dates/{today}.json.gz',*[f'odds-history/{sport}/{today}.json.gz' for sport in ('tennis',*sports)]] if p in files)
 
  mandatory.add('sports-daily.js')
- mandatory.update(p for p in ('daily.js','career-high-resolver.js',PROFILE_GZIP) if p in files)
+ mandatory.update(p for p in ('daily.js','career-high-resolver.js',PROFILE_GZIP,GAP_GZIP) if p in files)
  mandatory.update(p for p in BASKETBALL_DASHBOARD_ASSETS if p in files)
  if 'sportapi-ai-football-board.json' in files:mandatory.add('sportapi-ai-football-board.json')
  if not mandatory<=files.keys():raise RuntimeError('Missing mandatory public sports assets: '+str(sorted(mandatory-files.keys())))
@@ -364,6 +407,8 @@ def publish(staging):
   verify_asset(item['path'],item['retainedSha256'],remote['revision'])
   print('Historical update deferred (full archive remains in GitHub): '+item['path'],flush=True)
  pending_profiles=plan.get('pendingProfileAssets',[])
+ pending_gaps=plan.get('pendingGapAssets',[])
+ for item in pending_gaps:print('Optional gap report uses lossless gzip; legacy JSON '+item['legacyState']+': '+item['path'],flush=True)
  for item in pending_profiles:
   print('Tennis profile update deferred; previous public checksum verified; full index remains in GitHub: '+item['path'],flush=True)
  if pending_html:print('Native HTML publication still required (not uploaded by data workflow): '+', '.join(pending_html),flush=True)
@@ -394,12 +439,14 @@ def publish(staging):
   for _ in pool.map(verify,sorted(paths)):pass
  status=request('/api/updates/status')
  if status.get('revision')!=active['revision']:raise RuntimeError('Readback did not return the activated snapshot')
- summary={'site':ORIGIN,'revision':active['revision'],'commit':commit,'changedFiles':len(changed),'readbackFiles':len(paths),'verifiedThrough':proof['verifiedThrough'],'sourceUpdatedAt':proof['sourceUpdatedAt'],'activatedAt':active['activatedAt'],'workRequired':bool(pending_html),'dataPublicationVerified':not (pending_history or pending_profiles),'pendingProfileAssets':pending_profiles,'profilePublicationVerified':not pending_profiles,'currentDayPublicationVerified':True,'pendingHistoricalAssets':pending_history,'pendingNativeHtml':pending_html}
+ summary={'site':ORIGIN,'revision':active['revision'],'commit':commit,'changedFiles':len(changed),'readbackFiles':len(paths),'verifiedThrough':proof['verifiedThrough'],'sourceUpdatedAt':proof['sourceUpdatedAt'],'activatedAt':active['activatedAt'],'workRequired':bool(pending_html),'dataPublicationVerified':not (pending_history or pending_profiles or pending_gaps),'pendingProfileAssets':pending_profiles,'pendingGapAssets':pending_gaps,'profilePublicationVerified':not pending_profiles,'currentDayPublicationVerified':True,'pendingHistoricalAssets':pending_history,'pendingNativeHtml':pending_html}
  if PROFILE_GZIP in files:
   source=files['career-high.json']
   compressed=files[PROFILE_GZIP]
   summary['profileCompressedReadback']={'path':PROFILE_GZIP,'sourceSha256':source[0],'sourceBytes':source[1],'compressedSha256':compressed[0],'compressedBytes':compressed[1],'readbackVerified':hashes.get(PROFILE_GZIP)==compressed[0]}
   summary['profilePublicationVerified']=summary['profileCompressedReadback']['readbackVerified']
+ if GAP_GZIP in files:
+  summary['gapReportCompressedReadback']={'path':GAP_GZIP,'sourceSha256':files[GAP_REPORT][0],'sourceBytes':files[GAP_REPORT][1],'compressedSha256':files[GAP_GZIP][0],'compressedBytes':files[GAP_GZIP][1],'readbackVerified':hashes.get(GAP_GZIP)==files[GAP_GZIP][0]}
  summary['tennisDailyReaderReadback']={p:hashes.get(p)==files[p][0] for p in ('daily.js','career-high-resolver.js') if p in files}
  summary['multipartArchives']=plan['multipartArchives']
  summary['multipartRolloutStatus']=rollout
