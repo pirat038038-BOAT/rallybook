@@ -323,3 +323,23 @@ try{
  assert.throws(()=>recoveryV20.stageRecovery(recoveryPlan,recoveryDir),/Existing staged file/);
 }finally{fs.rmSync(recoveryDir,{recursive:true,force:true})}
 console.log('PASS: V20 recovery plan, trusted candidate schema, conflict blocks, immutable archive and no-overwrite staging');
+
+const coverage21Doc={today:'2026-01-31',calendarVerified:true,expected:['2026-01-01','2026-01-02','2026-01-02','2026-01-03','2026-01-04','2026-02-01'],publications:[['2026-01-01','',true],['2026-01-02','',false],['2026-01-03','',true],['2026-01-03','',true]],players:{}};
+const coverage21=R.rankArchiveCoverage(coverage21Doc,'men-singles');
+assert.equal(coverage21.expected,4);assert.equal(coverage21.complete,1);assert.equal(coverage21.partial,1);assert.equal(coverage21.missing,1);assert.equal(coverage21.conflict,1);
+assert.equal(coverage21.coverage,25);assert.equal(coverage21.needed,3);
+assert.equal(coverage21.queue[0].date,'2026-01-04');assert.equal(coverage21.queue.at(-1).action,'review_conflict');
+assert.equal(R.rankArchiveCoverage({...coverage21Doc,calendarVerified:false},'men-singles').needed,null);
+assert.equal(R.rankArchiveCoverage({...coverage21Doc,expected:[]},'men-singles').coverage,null);
+const coverage21Sheets=R.rankCoverage21Sheets([coverage21,{key:'women-singles',error:'unavailable'}]);
+assert.equal(coverage21Sheets[0].rows.length,3);assert.equal(coverage21Sheets[1].rows.length,4);
+assert(R.rankCoverage21Html([coverage21]).includes('25.00%'));
+for(const key of ['men-singles','women-singles','men-doubles','women-doubles']){
+ const doc=JSON.parse(z.gunzipSync(fs.readFileSync('dist/rank-chart-history/'+key+'.json.gz')));
+ const report=R.rankArchiveCoverage(doc,key);
+ assert.equal(report.complete+report.partial+report.missing+report.conflict,report.expected);
+ assert.equal(report.queue.length,report.expected-report.complete);
+ const {queue,...summary}=report;
+ console.log('V21_ARCHIVE_COVERAGE '+JSON.stringify(summary));
+}
+console.log('PASS: V21 four-category historical publication coverage, target gap, duplicate-date handling, future-date exclusion and recovery priority exports');
