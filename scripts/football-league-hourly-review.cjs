@@ -2,7 +2,7 @@
 // Post-refresh review for the existing hourly job. No new scheduler, provider
 // calls, canonical writes or publication. Explicit workflow approval required.
 const fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib'),crypto=require('node:crypto');
-const {coverageReport,coverageTotals,historicalIndex,playerRecoveryReview,teamRecoveryReview}=require('../dist/football-league-center.js');
+const {coverageReport,coverageTotals,historicalIndex,historicalSeason,playerRecoveryReview,teamRecoveryReview}=require('../dist/football-league-center.js');
 const {stageArchive}=require('./football-lineup-stage.cjs');
 const pct=(n,d)=>d?100*n/d:null;
 
@@ -31,6 +31,24 @@ function targetReview(cohort,threshold=90){
  }));
 }
 
+
+// Explain absent season evidence without converting a cache hit into a verified binding.
+function seasonEvidenceGap(r){
+ if(historicalSeason(r))return null;
+ if(r.provider!=='ESPN'||!/^espn-football-[1-9]\d*$/.test(r.id))return 'nonNativeMatchIdentity';
+ const ids=[String(r.aId),String(r.bId)];
+ if(!ids.every(x=>/^[1-9]\d*$/.test(x))||ids[0]===ids[1])return 'invalidTeamIdentity';
+ const cs=(Array.isArray(r.sourceContexts)?r.sourceContexts:[]).filter(c=>c?.provider==='ESPN');
+ if(!cs.length)return 'missingNativeSourceContext';
+ if(cs.length!==1)return 'ambiguousNativeSourceContext';
+ const c=cs[0];
+ if(typeof c.feed!=='string'||!/^soccer\/[a-zA-Z0-9._-]+$/.test(c.feed)||c.feed==='soccer/all')return 'unverifiedLeagueFeed';
+ if(!Number.isInteger(c.seasonYear)||c.seasonYear<1900||c.seasonYear>2200)return 'missingSeasonEvidence';
+ if(JSON.stringify(c.teamIds)!==JSON.stringify(ids))return 'orderedTeamMismatch';
+ if(c.tableKey!=='ESPN|'+c.feed+'|'+c.seasonYear)return 'sourceTableKeyMismatch';
+ return 'conflictingTableKeys';
+}
+
 function summarize({master,archive,tables,boards,cache},now=Date.now()){
  if(!Array.isArray(master)||master.length!==557||new Set(master.map(l=>l.id)).size!==557||master.filter(l=>l.priority==='A').length!==300)throw Error('Invalid League Master');
  const history=archive?.sport==='football'&&Array.isArray(archive.matches)?archive.matches:null;
@@ -48,6 +66,8 @@ function summarize({master,archive,tables,boards,cache},now=Date.now()){
  for(const c of stage?.conflicts||[])for(const x of c.reason||[]){const key=x.reason||'fieldConflict';rejections[key]=(rejections[key]||0)+1}
  const freshness=freshnessReview(boards,Array.from({length:14},(_,i)=>new Date(Date.parse(new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date(now))+'T00:00:00Z')+i*86400000).toISOString().slice(0,10)),now);
  const targets=Object.fromEntries(Object.entries(cohorts).map(([g,c])=>[g,targetReview(c)]));
+ const lineupBindingGaps={};
+ if(history&&validCache){const rejected=new Set((stage?.conflicts||[]).filter(c=>c.reason?.some(x=>x.reason==='unboundOrUnavailable')).map(c=>c.matchId));for(const r of history){if(!rejected.has(r?.id))continue;const reason=seasonEvidenceGap(r)||'otherEligibilityCondition';lineupBindingGaps[reason]=(lineupBindingGaps[reason]||0)+1}}
  const issues=[];
  if(!history)issues.push('historyUnavailable');
  if(!validTables)issues.push('tablesUnavailable');
@@ -62,7 +82,7 @@ function summarize({master,archive,tables,boards,cache},now=Date.now()){
  freshness,targets,rawHistory:history?.length??null,index:history?historicalIndex(history,master).diagnostics:null,cohorts,
  playerReview:player?{totalCandidates:player.totalCandidates}:null,
  teamReview:team?{totalCandidates:team.totalCandidates,recoverableCells:team.leagues.reduce((n,l)=>n+l.cacheCandidates,0)}:null,
- lineupStage:stage?{eligible:stage.eligible,cacheMatches:stage.cacheMatches,recoveredMatches:stage.recoveredMatches,recoveredFields:stage.recoveredFields,rejectedMatches:stage.rejectedMatches,conflictMatches:stage.conflictMatches,fullXIBefore:stage.fullXIBefore,fullXIAfter:stage.fullXIAfter,coverageBefore:pct(stage.fullXIBefore,stage.eligible),coverageAfterPreview:pct(stage.fullXIAfter,stage.eligible),rejections}:null,
+ lineupStage:stage?{eligible:stage.eligible,cacheMatches:stage.cacheMatches,recoveredMatches:stage.recoveredMatches,recoveredFields:stage.recoveredFields,rejectedMatches:stage.rejectedMatches,conflictMatches:stage.conflictMatches,fullXIBefore:stage.fullXIBefore,fullXIAfter:stage.fullXIAfter,coverageBefore:pct(stage.fullXIBefore,stage.eligible),coverageAfterPreview:pct(stage.fullXIAfter,stage.eligible),rejections,bindingGaps:lineupBindingGaps}:null,
  networkRequests:0,canonicalWrites:0,publicationAuthorized:false,
  note:'Availability within retained data only. Lineup merge is in-memory staging; no production changes. Missing board is not proof of missing fixtures.'};
 }
@@ -81,4 +101,4 @@ function main(){
  report.inputFilesVerified=files.size;
  console.log(JSON.stringify(report,null,2));
 }
-module.exports={summarize,freshnessReview,targetReview};if(require.main===module)main();
+module.exports={summarize,freshnessReview,targetReview,seasonEvidenceGap};if(require.main===module)main();
