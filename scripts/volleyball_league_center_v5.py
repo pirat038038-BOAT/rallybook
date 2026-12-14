@@ -15,7 +15,8 @@ def stamp(v):
     except (TypeError,ValueError,AttributeError,OverflowError):
         return None
 
-def league_center(conn, season_id, now, *, window=5, side="overall", page=1, page_size=100, standing_source_id=None, phase=None, pool=None):
+def league_center(conn, season_id, now, *, window=5, side="overall", page=1, page_size=100, standing_source_id=None, phase=None, pool=None, view=None):
+    if view not in (None,"fixtures","results","review","form","standings"):raise ValueError("Invalid view")
     clock=stamp(now)
     if not clock or type(season_id) is not int or season_id<1 or window not in WINDOWS or side not in ("overall","home","away"):
         raise ValueError("Invalid league query")
@@ -27,11 +28,11 @@ def league_center(conn, season_id, now, *, window=5, side="overall", page=1, pag
     query="""SELECT m.id,m.start_utc,m.status,m.home_id,m.away_id,h.name,a.name,m.home_sets,m.away_sets
              FROM vb2_matches m JOIN vb2_teams h ON h.id=m.home_id
              JOIN vb2_teams a ON a.id=m.away_id WHERE m.season_id=?"""
-    for mid,start,status,hid,aid,h,a,hs,aws in conn.execute(query,(season_id,)):
+    for mid,start,status,hid,aid,h,a,hs,aws in (conn.execute(query,(season_id,)) if view not in ("form","standings") else ()):
         instant=stamp(start)
         r=dict(match_id=mid,start_bangkok=instant.astimezone(TH).isoformat() if instant else None,
                status=status,team_a_id=hid,team_b_id=aid,team_a=h,team_b=a,
-               final_score=[hs,aws] if status=="completed" else None,round=latest_round(conn,mid,now))
+               final_score=[hs,aws] if status=="completed" else None,round=None)
         if not instant:
             review.append(r)
         elif status=="scheduled" and instant>=clock:
@@ -42,12 +43,14 @@ def league_center(conn, season_id, now, *, window=5, side="overall", page=1, pag
             review.append(r)
     fixtures.sort(key=lambda r:(r["start_bangkok"],r["match_id"]))
     results.sort(key=lambda r:(r["start_bangkok"],r["match_id"]),reverse=True)
-    def paged(rows):
+    def paged(rows,kind):
         offset=(page-1)*page_size
-        return {"total":len(rows),"page":page,"rows":rows[offset:offset+page_size]}
+        selected=rows[offset:offset+page_size] if view in (None,kind) else []
+        for row in selected:row["round"]=latest_round(conn,row["match_id"],now)
+        return {"total":len(rows),"page":page,"rows":selected}
     form=[]
-    for t in season["observed_team_results"]:
-        data=team_form(conn,t["team_id"],now,season_id=season_id,require_observation=True)
+    for t in (season["observed_team_results"] if view in (None,"form") else []):
+        data=team_form(conn,t["team_id"],now,season_id=season_id,require_observation=True,compact_window=window if view=="form" else None)
         if data:
             summary=data["windows"][side][str(window)]
             form.append({"team_id":t["team_id"],"team":t["name"],"missing_result_evidence":data["missing_result_evidence"],**summary})
@@ -56,8 +59,8 @@ def league_center(conn, season_id, now, *, window=5, side="overall", page=1, pag
         if phase is None or pool is None:
             raise ValueError("Explicit standings phase and pool required")
         official=standings(conn,season_id,standing_source_id,scope=side,phase=phase,pool=pool,cutoff=now)
-    return {"version":"6.7","season":season["season"],"as_of":clock.isoformat(),
-            "fixtures":paged(fixtures),"results":paged(results),"review":paged(review),
+    return {"version":"6.18","view":view,"season":season["season"],"as_of":clock.isoformat(),
+            "fixtures":paged(fixtures,"fixtures"),"results":paged(results,"results"),"review":paged(review,"review"),
             "form":{"window":window,"side":side,"rows":form,"official_rank":None},
             "official_standings":official,"note":"Form requires authorized, reviewed final-score evidence before cutoff. Fixtures/results lists show current stored status, not historical point-in-time status. Home/away is nominal."}
 
