@@ -93,9 +93,9 @@ on:
   workflow_dispatch:
     inputs:
       scope:
-        description: "Hourly five-sport daily data, or full historical enrichment"
+        description: "Hourly data, full historical enrichment, or retry publication of today's saved data"
         type: choice
-        options: [hourly, full]
+        options: [hourly, full, publish_only]
         default: hourly
 
 permissions:
@@ -142,6 +142,7 @@ jobs:
           PYTHONDONTWRITEBYTECODE: "1"
         run: python scripts/check-public-readback.py
       - name: Refresh saved tennis career-high profiles independently
+        if: ${{ inputs.scope != 'publish_only' }}
         env:
           PYTHONDONTWRITEBYTECODE: "1"
           TZ: Asia/Bangkok
@@ -190,7 +191,7 @@ jobs:
             git restore -- dist/career-high.json
           fi
       - name: Stage authorized Badminton ranking feed
-        if: github.ref == 'refs/heads/main' && vars.RALLYBOOK_BWF_RANKING_FEED_APPROVED == 'yes' && vars.RALLYBOOK_BWF_RANKING_FEED_URL != ''
+        if: inputs.scope != 'publish_only' && github.ref == 'refs/heads/main' && vars.RALLYBOOK_BWF_RANKING_FEED_APPROVED == 'yes' && vars.RALLYBOOK_BWF_RANKING_FEED_URL != ''
         env:
           RALLYBOOK_BWF_RANKING_FEED_APPROVED: ${{ vars.RALLYBOOK_BWF_RANKING_FEED_APPROVED }}
           RALLYBOOK_BWF_RANKING_FEED_URL: ${{ vars.RALLYBOOK_BWF_RANKING_FEED_URL }}
@@ -199,6 +200,7 @@ jobs:
       # inside run-github-refresh.py, with the same authorized main-only checks.
       - name: Refresh all five sports (full historical enrichment once per Bangkok day)
         id: provider_refresh
+        if: ${{ inputs.scope != 'publish_only' }}
         env:
           PYTHONDONTWRITEBYTECODE: "1"
           TZ: Asia/Bangkok
@@ -225,6 +227,37 @@ jobs:
           MOVIODDS_FREE_KEY: ${{ secrets.MOVIODDS_FREE_KEY }}
           MOVIODDS_FREE_AND_PUBLICATION_APPROVED: ${{ vars.MOVIODDS_FREE_AND_PUBLICATION_APPROVED }}
         run: python scripts/run-github-refresh.py
+      - name: Validate saved source evidence for publication-only retry
+        if: ${{ inputs.scope == 'publish_only' }}
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          python - <<'PY'
+          import datetime as dt,json,pathlib,subprocess
+          from zoneinfo import ZoneInfo
+          root=pathlib.Path('dist/daily')
+          index=json.loads((root/'index.json').read_text())
+          report=json.loads((root/'reconciliation-report.json').read_text())
+          attempt=json.loads((root/'last-attempt.json').read_text())
+          now=dt.datetime.now(ZoneInfo('Asia/Bangkok'))
+          today=now.date().isoformat()
+          stamp=index.get('lastSuccessAt')
+          if not isinstance(stamp,str):
+              raise SystemExit('No saved successful source timestamp')
+          observed=dt.datetime.fromisoformat(stamp)
+          if observed.tzinfo is None or observed>now or observed.astimezone(now.tzinfo).date().isoformat()!=today:
+              raise SystemExit('Saved source snapshot is not from today; run hourly collection')
+          if index.get('verifiedThrough')!=today or report.get('startedAt')!=stamp or attempt.get('startedAt')!=stamp or attempt.get('status')!='updated':
+              raise SystemExit('Saved index, source receipt and successful attempt do not agree')
+          count=report.get('freshMatches')
+          if type(count) is not int or count<=0 or attempt.get('freshMatches')!=count:
+              raise SystemExit('Saved fresh fixture evidence does not agree')
+          if not any(p.get('sourceDate')==today and not p.get('error') and type(p.get('matches')) is int and p['matches']>0 for p in report.get('sourcePages',[])):
+              raise SystemExit('No actual current-day source evidence')
+          if subprocess.check_output(['git','status','--porcelain','--untracked-files=no']).strip():
+              raise SystemExit('Publication-only mode requires clean committed source')
+          print('Retrying committed snapshot from',stamp,'without provider requests or changing source freshness')
+          PY
       - name: Verify A/B identity, history and authenticated publication
         env:
           PYTHONDONTWRITEBYTECODE: "1"
