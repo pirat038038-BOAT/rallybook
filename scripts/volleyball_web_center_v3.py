@@ -473,6 +473,26 @@ def h2h_page(conn,p):
     history_rows=[{"id":r["match_id"],**r} for r in hist["rows"]]
     return page_html("H2H Center",form+cards({"Team A":result["team_a"]["team"],"Team B":result["team_b"]["team"],"Cutoff UTC":now.isoformat()})+section("Comparison",table(rows))+section("Meeting history",table(history_rows,"match")+pagination("/h2h",p,page,hist["total"],25))+"<p>"+e(result["note"])+"</p>")
 
+def statistics_coverage_page(conn,p):
+    from volleyball_historical_statistics_v629 import audit
+    country=p.get("country","");gender=p.get("gender","")
+    data=audit(conn,datetime.now(timezone.utc).isoformat(),country=country,gender=gender)
+    rows=[]
+    for r in data["rows"]:
+        base={k:r[k] for k in ("country","league","gender","season","mapping_state")}
+        stats=r["statistics"]
+        if stats is None:
+            rows.append({**base,"column":"no stored season","present":None,"applicable_stored":None,"coverage_percent":None,"additional_needed":None})
+            continue
+        for k,v in stats["columns"].items():rows.append({**base,"column":k,**v})
+        for scope,windows in stats["form_windows"].items():
+            for w,v in windows.items():rows.append({**base,"column":"form "+scope+" "+w,**v})
+        for w,v in stats["h2h_windows"].items():rows.append({**base,"column":"H2H "+w,**v})
+    from volleyball_priority_mapping_v6 import mapping
+    countries=sorted({r["country"] for r in mapping(conn)["rows"]})
+    form='<form action="/statistics-coverage">'+select_field("country",[(v,v) for v in countries],country,"All countries")+select_field("gender",[("M","Men"),("W","Women")],gender,"All genders")+'<button>Filter</button></form>'
+    return page_html("Historical Statistics Coverage",form+cards({"Target %":90,"Report rows":len(rows),"Missing statistics tables":len(data["missing_stat_tables"])})+section("Evidence-backed stored statistics",table(rows))+"<p>"+e(data["note"])+"</p>")
+
 def coverage_page(conn,p):
     data=historical_coverage(conn,datetime.now(timezone.utc).isoformat())
     country=p.get("country","");gender=p.get("gender","")
@@ -483,7 +503,7 @@ def coverage_page(conn,p):
         for k,v in r["columns"].items():
             n=v["applicable_stored"];a=v["present"]
             rows.append({"country":r["country"],"league":r["league"],"gender":r["gender"],"season":r["season"],"mapping":r["mapping_state"],"column":k,**v,"additional_needed":max(0,(9*n+9)//10-a) if n else None})
-    return page_html("Priority A Coverage",form+cards({"Target %":90,"Report rows":len(rows)})+section("Stored data coverage",table(rows))+"<p>"+e(data["note"])+"</p>")
+    return page_html("Priority A Coverage",form+'<p><a href="/statistics-coverage">Historical Statistics Coverage</a></p>'+cards({"Target %":90,"Report rows":len(rows)})+section("Stored data coverage",table(rows))+"<p>"+e(data["note"])+"</p>")
 
 def render(conn,path,params):
     if path=="/":
@@ -493,6 +513,7 @@ def render(conn,path,params):
     if path=="/season-center":return season_page(conn,params)
     if path=="/h2h":return h2h_page(conn,params)
     if path=="/coverage":return coverage_page(conn,params)
+    if path=="/statistics-coverage":return statistics_coverage_page(conn,params)
     if path=="/browse":return browse(conn,params)
     if path=="/detail":return detail(conn,params)
     return None
