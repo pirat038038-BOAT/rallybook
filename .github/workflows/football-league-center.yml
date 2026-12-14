@@ -22,6 +22,7 @@ on:
       - 'scripts/*football-league-release-preflight.cjs'
       - 'scripts/*football-native-context*.py'
       - 'scripts/*football-provider-mapping-stage.cjs'
+      - 'scripts/*football-historical-backfill-stage.cjs'
       - 'scripts/build-sports-details.py'
       - '.github/workflows/hourly-tennis-data.yml'
       - 'scripts/*football-league-refresh-review.cjs'
@@ -105,6 +106,17 @@ jobs:
         with:
           name: football-provider-mapping-stage
           path: football-provider-mapping-stage.json
+          retention-days: 7
+      - run: node scripts/check-football-historical-backfill-stage.cjs
+      - name: Expand historical archive from retained observations (staging only)
+        run: |
+          node scripts/football-historical-backfill-stage.cjs football-native-context-stage.json > football-historical-backfill-stage.json
+          node -e "const r=require('./football-historical-backfill-stage.json'); console.log(JSON.stringify({before:r.before,after:r.after,added:r.added,rawNativeIds:r.rawNativeIds,eligibleLeagues:r.eligibleLeagues,alreadyPresent:r.alreadyPresent,invalidOrUnmapped:r.invalidOrUnmapped,conflicting:r.conflicting,unknownTeamIdentity:r.unknownTeamIdentity,pairCollision:r.pairCollision,byLeague:r.byLeague,networkRequests:r.networkRequests,canonicalWrites:r.canonicalWrites})); if(r.canonicalWrites!==0||r.networkRequests!==0||r.publicationAuthorized!==false)process.exit(1)"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-historical-backfill-stage
+          path: football-historical-backfill-stage.json
           retention-days: 7
       - name: Stage verified lineup recovery (isolated temporary archive, no publication)
         run: |
