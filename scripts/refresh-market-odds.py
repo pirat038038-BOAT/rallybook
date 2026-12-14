@@ -377,7 +377,14 @@ def daily_column_gap_priority(old,row,event,day,today,now):
 def hourly_order(candidates,today,limit):
  # Reserve at most half today's slots for matches with missing market evidence.
  # Retain oldest-attempt rotation and nearby-date ordering for the other half.
- ordered=sorted(candidates,key=lambda x:x[:3])
+ # A repeated source ID must never consume two slots. Conflicting records
+ # are excluded until the fixture identity is reconciled.
+ unique={};conflicts=set()
+ for item in candidates:
+  mid=item[2]
+  if mid in unique and unique[mid]!=item:conflicts.add(mid)
+  else:unique[mid]=item
+ ordered=sorted((item for mid,item in unique.items() if mid not in conflicts),key=lambda x:x[:3])
  current=[x for x in ordered if x[3]==today.isoformat()]
  urgent=sorted([x for x in current if x[-1]>0],key=lambda x:(-x[-1],x[1],x[2]))[:limit//2]
  picked={x[2] for x in urgent}
