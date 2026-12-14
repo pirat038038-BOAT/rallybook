@@ -37,7 +37,7 @@ function expand(archive,observations,master,now=Date.now()){
  if(!raw.has(r.id))raw.set(r.id,[]);raw.get(r.id).push(o);
  }
  const report={before:old.length,rawNativeIds:raw.size,eligibleLeagues:eligible.size,alreadyPresent:0,invalidOrUnmapped:0,conflicting:0,unknownTeamIdentity:0,pairCollision:0,added:0,byLeague:{},evidence:[],networkRequests:0,canonicalWrites:0};
- const accepted=[];
+ const proposed=[],accepted=[];
  for(const [id,group] of raw){
  if(ids.has(id)){report.alreadyPresent++;continue}
  const valid=[];let conflict=false;
@@ -68,10 +68,10 @@ function expand(archive,observations,master,now=Date.now()){
  if((pairDates.get(pair(...keys))||[]).some(t=>Math.abs(t-stamp)<=36*3600000)){report.pairCollision++;continue}
  // Keep the minimum verified historical fields. Do not import raw odds, player stats or guessed ranks.
  const row={id,provider:'ESPN',date:r.date,time:new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Bangkok',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(r.start)),start:r.start,a:r.a,b:r.b,aId:e.teamIds[0],bId:e.teamIds[1],aKey:keys[0],bKey:keys[1],country:r.country,competition:r.competition,gender:r.gender,status:'completed',score:r.score.map(Number),winner:r.winner,source:e.source,checkedAt:r.checkedAt??null,sourceContexts:r.sourceContexts,tableKeys:['ESPN|'+e.feed+'|'+e.season],aliasIds:[id],prices:[null,null]};
- accepted.push(row);ids.add(id);pairStamp(...keys,stamp);
- report.evidence.push({matchId:id,leagueId:l,sourceFile:v.origin,feed:e.feed,season:e.season});
- report.byLeague[l]=(report.byLeague[l]||0)+1;
+ proposed.push({row,l,stamp,proof:{matchId:id,leagueId:l,sourceFile:v.origin,feed:e.feed,season:e.season}});
  }
+ const pendingPairs=new Map();for(const x of proposed){const k=pair(x.row.aKey,x.row.bKey);if(!pendingPairs.has(k))pendingPairs.set(k,[]);pendingPairs.get(k).push(x)}
+ for(const x of proposed){if(pendingPairs.get(pair(x.row.aKey,x.row.bKey)).some(y=>y!==x&&Math.abs(y.stamp-x.stamp)<=36*3600000)){report.pairCollision++;continue}accepted.push(x.row);report.evidence.push(x.proof);report.byLeague[x.l]=(report.byLeague[x.l]||0)+1}
  const all=[...old,...accepted];
  const verified=historicalIndex(all,master),retained=new Set([...verified.byLeague.values()].flat());
  const oldAccepted=new Set([...idx.byLeague.values()].flat());
