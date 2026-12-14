@@ -30,7 +30,8 @@ def coverage_metrics(report,rows,now):
                 counts['within7Days' if age<=dt.timedelta(days=7) else 'olderThan7Days']+=1
             except (KeyError,TypeError,ValueError,AttributeError,OverflowError):counts['unknown']+=1
         freshness[side]=counts
-    return dict(columns=columns,observationFreshness=freshness,checkedAt=now.isoformat())
+    return dict(columns=columns,observationFreshness=freshness,checkedAt=now.isoformat(),
+        rankingGapDiagnostics=report.get('rankingGapDiagnostics',{}))
 
 def atomic_text(dest,content):
     fd,tmp=tempfile.mkstemp(prefix='.badminton-',suffix='.tmp',dir=dest.parent)
@@ -107,7 +108,24 @@ def render(report,rows):
         m=report['columns'][k];n=m['eligible'];a=m['available']
         metrics.append(esc(k)+': '+str(a)+'/'+str(n)+' ('+(f'{100*a/n:.2f}%' if n else 'N/A')+') · ขาดถึง 90%: '+str(max(0,(9*n+9)//10-a)))
     body=''.join('<tr>'+''.join('<td'+(' class="rank"' if k in ('referenceRankA','referenceRankB') else '')+'>'+esc(r.get(k))+'</td>' for k in cols)+'</tr>' for r in rows)
-    return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rallybook Private Badminton Daily</title><style>body{font:15px system-ui;margin:24px;color:#172536}table{border-collapse:collapse;white-space:nowrap}td,th{padding:9px;border:1px solid #d8e0e8}th{background:#edf2f7}.rank{font-weight:bold;font-size:20px;color:#1559ad}.scroll{overflow:auto}</style><h1>Rallybook Private Badminton Daily</h1><p>'+esc(report['date'])+' · อันดับอ้างอิงจากฐานข้อมูลภายใน ไม่ใช่อันดับ BWF ที่รับรอง</p>'+freshness_banner(report.get('generatedAt'))+snapshot_notice(report.get('snapshotHealth'))+'<p>'+ ' | '.join(metrics)+'</p><div class="scroll"><table><thead><tr>'+''.join('<th>'+esc(x)+'</th>' for x in labels)+'</tr></thead><tbody>'+body+'</tbody></table></div></html>'
+    return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rallybook Private Badminton Daily</title><style>body{font:15px system-ui;margin:24px;color:#172536}table{border-collapse:collapse;white-space:nowrap}td,th{padding:9px;border:1px solid #d8e0e8}th{background:#edf2f7}.rank{font-weight:bold;font-size:20px;color:#1559ad}.scroll{overflow:auto}</style><h1>Rallybook Private Badminton Daily</h1><p>'+esc(report['date'])+' · อันดับอ้างอิงจากฐานข้อมูลภายใน ไม่ใช่อันดับ BWF ที่รับรอง</p>'+freshness_banner(report.get('generatedAt'))+snapshot_notice(report.get('snapshotHealth'))+gap_notice(report.get('rankingGapDiagnostics'))+'<p>'+ ' | '.join(metrics)+'</p><div class="scroll"><table><thead><tr>'+''.join('<th>'+esc(x)+'</th>' for x in labels)+'</tr></thead><tbody>'+body+'</tbody></table></div></html>'
+
+def gap_notice(diagnostics):
+    if not diagnostics:return ''
+    labels={'mapped':'จับคู่ ID แล้ว','unmapped_side':'ยังไม่จับคู่ ID','ambiguous_side_mapping':'ID จับคู่หลายทาง',
+        'ambiguous_reverse_mapping':'ID ย้อนกลับกำกวม','overlapping_members':'สมาชิกคู่ซ้ำ','unknown_category':'ไม่ทราบประเภท',
+        'fixture_conflict_or_supplemental':'ข้อมูลแข่งขันขัดแย้งหรือเสริม','opposite_side_unmapped':'อีกฝั่งยังไม่จับคู่',
+        'missing_from_selected_snapshot':'ไม่พบอันดับใน Snapshot','stale_snapshot':'Snapshot อันดับเก่า',
+        'no_snapshot_before_cutoff':'ไม่มี Snapshot ก่อนเวลาที่กำหนด','ambiguous_rank_identity':'ตัวตนอันดับกำกวม'}
+    chunks=[]
+    for side in ('A','B'):
+        parts=[]
+        for title,counts in (('การจับคู่',diagnostics.get('mappingSideReasons',{}).get(side,{})),
+                             ('ผลค้นอันดับในฐานข้อมูล',diagnostics.get('archiveSideCoverage',{}).get(side,{}).get('blockerCounts',{}))):
+            if counts:
+                parts.append(html.escape(title)+': '+', '.join(html.escape(labels.get(k,k))+' '+str(v) for k,v in sorted(counts.items())))
+        if parts:chunks.append('<li>ฝั่ง '+side+' — '+' | '.join(parts)+'</li>')
+    return '<details><summary>สาเหตุช่องว่างอันดับ A/B</summary><p>จำนวนในขั้นจับคู่และค้นอันดับอาจซ้ำกัน ไม่ใช่จำนวนที่นำมาบวกกัน</p><ul>'+''.join(chunks)+'</ul></details>'
 
 def render_index(summary):
     esc=lambda v:html.escape(str(v),quote=True)
@@ -128,7 +146,7 @@ def render_index(summary):
             pct=m['coveragePct']
             text='N/A' if pct is None else f'{pct:.2f}%'
             metrics.append('<li>'+esc(label)+': '+text+' · ขาดถึง 90%: '+str(m['additionalTo90'])+'</li>')
-        cards.append('<section><h2>'+day+'</h2><p>'+esc(status)+'</p>'+snapshot_notice(r.get('snapshotHealth'))+link+'<ul>'+''.join(metrics)+'</ul></section>')
+        cards.append('<section><h2>'+day+'</h2><p>'+esc(status)+'</p>'+snapshot_notice(r.get('snapshotHealth'))+gap_notice(r.get('rankingGapDiagnostics'))+link+'<ul>'+''.join(metrics)+'</ul></section>')
     return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rallybook Private Ranking Center</title><style>body{font:16px system-ui;margin:24px;color:#172536}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}section{border:1px solid #d8e0e8;border-radius:12px;padding:16px}a{color:#1559ad}li{margin:7px 0}</style><h1>Badminton Private Ranking Center</h1><p>สถานะ: '+esc(summary['status'])+' · ประมวลผล: '+esc(summary.get('completedAt','ยังไม่เสร็จ'))+'</p>'+freshness_banner(summary.get('completedAt'))+'<p>ข้อมูลอ้างอิงจาก Rallybook Sport · เป้าหมาย 90% · ใช้งานส่วนตัวเท่านั้น</p><main>'+''.join(cards)+'</main></html>'
 
 def self_test():
@@ -172,6 +190,8 @@ def self_test():
     assert snapshot_health(dict(fresh_board,attemptedAt=(now-dt.timedelta(hours=2)).isoformat()),now)['snapshotStatus']=='empty_snapshot_unverified'
     assert snapshot_health(dict(fresh_board,matches=[dict(status='scheduled')]),now)['scheduledRows']==1
     assert 'ไม่ยืนยันว่าไม่มีการแข่งขันทั่วโลก' in snapshot_notice(snapshot_health(fresh_board,now))
+    gap=gap_notice(dict(mappingSideReasons={'B':{'unmapped_side':2}},archiveSideCoverage={'A':{'blockerCounts':{'stale_snapshot':1}}}))
+    assert 'ยังไม่จับคู่ ID 2' in gap and 'Snapshot อันดับเก่า 1' in gap
     print('PASS: private HTML escaping, zero points, missing ranks and empty coverage')
 
 def main():
