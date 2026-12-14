@@ -133,7 +133,7 @@ jobs:
                   matchedFixtureChanges={k:v['netAvailableChange'] for k,v in item.get('collectorRecoveryComparison',{}).get('matchedFixtureColumns',{}).items() if v.get('netAvailableChange')})
               print('BADMINTON_COVERAGE '+json.dumps(compact,sort_keys=True),flush=True)
           if failed:
-              raise SystemExit('Non-ranking coverage below target, unavailable, or today's collector attempt/source board not verified fresh; inspect summary. Private ranking coverage is unverified.')
+              raise SystemExit('Non-ranking coverage below target, unavailable, or the current collector attempt/source board not verified fresh; inspect summary. Private ranking coverage is unverified.')
           PY
       - uses: actions/upload-artifact@v4
         if: always()
