@@ -22,7 +22,6 @@ on:
       - "scripts/explorer-data.py"
       - "scripts/refresh-daily.py"
       - "scripts/badminton-data-quality.py"
-      - "scripts/build-odds-history.py"
       - "scripts/check-daily-ui.cjs"
       - "scripts/check-daily-reconcile.py"
       - "scripts/tennis-match-fields.py"
