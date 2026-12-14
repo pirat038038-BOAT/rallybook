@@ -254,6 +254,9 @@ small=M['hourly_order'](busy+future[:1],day,30)
 assert len(small)==30 and sum(x[1]!=day.isoformat() for x in small)==1
 assert M['hourly_order'](busy+future,day,0)==[]
 assert len(M['hourly_order'](busy[:1]+future[:1],day,30))==2
+# Duplicate IDs must not spend two source requests or bind conflicting rows.
+assert len(M['hourly_order']([candidates[0],candidates[0]],day,4))==1
+assert M['hourly_order']([candidates[0],candidate('old-complete',1,d=future_dates[0])],day,4)==[]
 print('PASS tennis future date rotation: capped slots, no duplicates, three future dates and unused capacity reuse')
 
 for name in ['run-github-refresh.py','refresh-market-odds.py','refresh-sports-context.py','refresh-sports-odds-fallback.py','report-odds-freshness.py','publish-github-data.py']:
@@ -1873,6 +1876,16 @@ detail_row[16]={'matchFields':{'matchId':'te-123','participants':detail_row[3:5]
 assert detail_priority({},detail_row,{},now.date(),now.date(),now)==0
 detail_row[16]['matchFields']['matchId']='te-999'
 assert detail_priority({},detail_row,{},now.date(),now.date(),now)==6
+# Missing Bangkok time and an explicitly unlinked tournament are ordering
+# hints only; keep retry gates, dates, and existing fixture identity checks.
+gap_meta=list(detail_row);gap_meta[1]='';gap_meta[11]='unconfirmed'
+assert detail_priority({},gap_meta,{},now.date(),now.date(),now)==9
+assert detail_priority({},gap_meta,{'eventIdentity':'unlinked_source_group'},now.date(),now.date(),now)==11
+assert detail_priority({},detail_row,{'eventIdentity':'unlinked_source_group'},now.date(),now.date(),now)==8
+assert detail_priority({'lastAttemptAt':fresh_stamp},gap_meta,{'eventIdentity':'unlinked_source_group'},now.date(),now.date(),now)==0
+assert detail_priority({'lastError':'network'},gap_meta,{'eventIdentity':'unlinked_source_group'},now.date(),now.date(),now)==0
+assert detail_priority({},gap_meta,{},now.date()+dt.timedelta(days=4),now.date(),now)==0
+assert detail_priority({},gap_meta,{},now.date()+dt.timedelta(days=1),now.date(),now)==9
 print('PASS: missing match detail fields receive bounded priority without bypassing eligibility or exact identity.')
 
 # Daily coverage bonus is bounded and applies to tomorrow's eligible fixtures.
