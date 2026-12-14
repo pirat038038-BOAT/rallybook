@@ -6,18 +6,28 @@ const shift=(d,n)=>new Date(Date.parse(d+'T00:00:00Z')+n*86400000).toISOString()
 const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const known=v=>typeof v==='string'&&/^[1-9]\d*$/.test(v);
 const API_SOURCE='https://api-sports.io/sports/basketball';
+function validReviewedApiScope(b){
+ if(b.reviewedScope===undefined)return true;
+ const q=b.reviewedScope;
+ return q&&typeof q==='object'&&/^20\d\d-20\d\d$/.test(q.season||'')&&Array.isArray(q.teamNames)&&q.teamNames.length>=2&&q.teamNames.every(n=>typeof n==='string'&&n.trim()===n&&n.length>0)&&new Set(q.teamNames).size===q.teamNames.length;
+}
+function reviewedApiFixture(b,r){
+ if(!validReviewedApiScope(b))return false;
+ const q=b.reviewedScope;
+ return q===undefined||r?.season===q.season&&q.teamNames.includes(r.a)&&q.teamNames.includes(r.b)&&r.a!==r.b;
+}
 function sourceScope(league){
  const b=league?.binding;
  if(b?.provider==='ESPN'&&FEEDS.has(b.feed))return b;
  if(b?.provider==='Scores24'&&typeof b.leagueSlug==='string'&&/^[A-Za-z0-9_-]+$/.test(b.leagueSlug)&&typeof b.leagueName==='string'&&b.leagueName.trim()&&typeof b.sourceCountry==='string'&&b.sourceCountry.trim())return b;
- if(b?.provider==='API-Basketball'&&known(b.leagueId)&&typeof b.sourceCountry==='string'&&b.sourceCountry.trim()&&Array.isArray(b.sourceNames)&&b.sourceNames.length>0&&b.sourceNames.every(n=>typeof n==='string'&&n.trim())&&(b.competitionType===undefined||['League','cup'].includes(b.competitionType)))return b;
+ if(b?.provider==='API-Basketball'&&known(b.leagueId)&&typeof b.sourceCountry==='string'&&b.sourceCountry.trim()&&Array.isArray(b.sourceNames)&&b.sourceNames.length>0&&b.sourceNames.every(n=>typeof n==='string'&&n.trim())&&(b.competitionType===undefined||['League','cup'].includes(b.competitionType))&&validReviewedApiScope(b))return b;
  return null;
 }
 function apiLeagueRows(board,binding,league,day){
  if(board?.provider!=='API-Basketball'||board.source!==API_SOURCE||board.sourceOnly!==true||!Number.isFinite(Date.parse(board.checkedAt))||Date.parse(board.checkedAt)>Date.now())return [];
  const counts=new Map();for(const r of board.matches)if(r?.sourceMatchId)counts.set(r.sourceMatchId,(counts.get(r.sourceMatchId)||0)+1);
  return board.matches.filter(r=>{
-  if(!r||r.provider!=='API-Basketball'||r.source!==API_SOURCE||r.leagueId!==binding.leagueId||r.country!==binding.sourceCountry||!binding.sourceNames.includes(r.competition)||r.competitionType!==(binding.competitionType??'League')||!known(r.sourceMatchId)||r.id!=='api-basketball-'+r.sourceMatchId||counts.get(r.sourceMatchId)!==1||r.date!==day||r.sourceConflicts||r.kickoffConfirmed===false||r.supplemental||!/^20\d\d(?:-20\d\d)?$/.test(r.season||'')||!Number.isSafeInteger(r.aId)||r.aId<=0||!Number.isSafeInteger(r.bId)||r.bId<=0||r.aId===r.bId||typeof r.a!=='string'||!r.a.trim()||typeof r.b!=='string'||!r.b.trim()||r.gender&&r.gender!==league.gender)return false;
+  if(!r||r.provider!=='API-Basketball'||r.source!==API_SOURCE||r.leagueId!==binding.leagueId||r.country!==binding.sourceCountry||!binding.sourceNames.includes(r.competition)||r.competitionType!==(binding.competitionType??'League')||!reviewedApiFixture(binding,r)||!known(r.sourceMatchId)||r.id!=='api-basketball-'+r.sourceMatchId||counts.get(r.sourceMatchId)!==1||r.date!==day||r.sourceConflicts||r.kickoffConfirmed===false||r.supplemental||!/^20\d\d(?:-20\d\d)?$/.test(r.season||'')||!Number.isSafeInteger(r.aId)||r.aId<=0||!Number.isSafeInteger(r.bId)||r.bId<=0||r.aId===r.bId||typeof r.a!=='string'||!r.a.trim()||typeof r.b!=='string'||!r.b.trim()||r.gender&&r.gender!==league.gender)return false;
   if(typeof r.start!=='string'||!/(?:Z|[+-]\d\d:\d\d)$/.test(r.start)||!Number.isFinite(Date.parse(r.start)))return false;
   return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date(r.start))===day;
  });
@@ -96,12 +106,12 @@ function seasonOf(row){
 }
 function seasonChoices(league,rows,catalogue,now=Date.now()){
  const b=sourceScope(league),out=new Map();
- for(const r of rows){const season=seasonOf(r);if(season)out.set(season,{id:season,name:season+' · พบแมตช์ในคลัง',observed:true});}
+ for(const r of rows){const season=seasonOf(r);if(season&&(!b?.reviewedScope||reviewedApiFixture(b,r)))out.set(season,{id:season,name:season+' · พบแมตช์ในคลัง',observed:true});}
  if(b?.provider==='API-Basketball'&&catalogue?.provider===b.provider&&catalogue.source===API_SOURCE&&catalogue.coverageIsEntitlement===false&&Number.isFinite(Date.parse(catalogue.checkedAt))&&Date.parse(catalogue.checkedAt)<=now&&Array.isArray(catalogue.leagues)){
   const candidates=catalogue.leagues.filter(l=>l?.leagueId===b.leagueId);
   if(candidates.length===1&&candidates[0].country===b.sourceCountry&&b.sourceNames.includes(candidates[0].name)&&Array.isArray(candidates[0].seasons)){
    const entries=candidates[0].seasons;
-   for(const t of entries){if(typeof t?.season!=='string'||!/^20\d\d(?:-20\d\d)?$/.test(t.season)||entries.filter(x=>x?.season===t.season).length!==1)continue;
+   for(const t of entries){if(typeof t?.season!=='string'||!/^20\d\d(?:-20\d\d)?$/.test(t.season)||b.reviewedScope&&t.season!==b.reviewedScope.season||entries.filter(x=>x?.season===t.season).length!==1)continue;
     const old=out.get(t.season);
     out.set(t.season,{id:t.season,name:t.season+(old?' · พบแมตช์ในคลัง':' · แค็ตตาล็อก'),observed:!!old,start:dateOk(t.start)?t.start:null,end:dateOk(t.end)?t.end:null,coverage:t.coverage,checkedAt:catalogue.checkedAt});
    }
@@ -110,7 +120,7 @@ function seasonChoices(league,rows,catalogue,now=Date.now()){
  return [...out.values()].sort((a,b)=>b.id.localeCompare(a.id));
 }
 function scopedApiDoc(doc,b,season,key,now=Date.now()){
- return doc?.provider==='API-Basketball'&&doc.source===API_SOURCE&&doc.sourceOnly===true&&doc.leagueId===b?.leagueId&&doc.season===season&&Number.isFinite(Date.parse(doc.checkedAt))&&Date.parse(doc.checkedAt)<=now&&Array.isArray(doc[key]);
+ return !b?.reviewedScope&&doc?.provider==='API-Basketball'&&doc.source===API_SOURCE&&doc.sourceOnly===true&&doc.leagueId===b?.leagueId&&doc.season===season&&Number.isFinite(Date.parse(doc.checkedAt))&&Date.parse(doc.checkedAt)<=now&&Array.isArray(doc[key]);
 }
 function apiTeamList(doc,b,season,now=Date.now()){
  if(!scopedApiDoc(doc,b,season,'teams',now))return null;
@@ -119,6 +129,7 @@ function apiTeamList(doc,b,season,now=Date.now()){
 }
 function teamEvidence(doc,b,season,now=Date.now()){
  const out={season,status:'missing_or_unreadable',attemptedAt:null,checkedAt:null,teams:[],rejected:0};
+ if(b?.reviewedScope)return {...out,status:'division_metadata_unverified'};
  if(!doc)return out;
  if(doc.provider!=='API-Basketball'||doc.source!==API_SOURCE||doc.sourceOnly!==true||doc.leagueId!==b?.leagueId||doc.season!==season||!Array.isArray(doc.teams))return {...out,status:'scope_invalid'};
  const at=Date.parse(doc.attemptedAt),checked=Date.parse(doc.checkedAt);
@@ -148,7 +159,7 @@ function combinedTeamDirectory(rows,league,season,teamDoc,standingDoc,now=Date.n
   entries.set(id,e);
  };
  const counts=new Map();for(const r of rows)counts.set(r?.id,(counts.get(r?.id)||0)+1);
- for(const r of rows)if(r?.provider===b.provider&&r.source===API_SOURCE&&r.leagueId===b.leagueId&&r.season===season&&r.country===b.sourceCountry&&b.sourceNames.includes(r.competition)&&r.competitionType===(b.competitionType??'League')&&typeof r.id==='string'&&counts.get(r.id)===1&&!r.sourceConflicts){put(String(r.aId),r.a,'fixtures');put(String(r.bId),r.b,'fixtures');}
+ for(const r of rows)if(r?.provider===b.provider&&r.source===API_SOURCE&&r.leagueId===b.leagueId&&r.season===season&&r.country===b.sourceCountry&&b.sourceNames.includes(r.competition)&&r.competitionType===(b.competitionType??'League')&&reviewedApiFixture(b,r)&&typeof r.id==='string'&&counts.get(r.id)===1&&!r.sourceConflicts){put(String(r.aId),r.a,'fixtures');put(String(r.bId),r.b,'fixtures');}
  for(const t of evidence.teams)put(t.id,t.name,'teams',t);
  for(const t of standing.tables)for(const r of t.rows)put(r.teamId,r.name,'standings',{...r,stage:t.stage,group:t.group});
  return {season,evidence,standing,teams:[...entries.values()].map(e=>({...e,identityConflict:e.names.size>1,names:[...e.names],sources:[...e.sources]})).sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id))};
@@ -175,6 +186,7 @@ function teamProfile(rows,league,teamId,cutoff,now=Date.now()){
 }
 function standingsEvidence(doc,b,season,now=Date.now()){
  const out={season,status:'missing_or_unreadable',checkedAt:null,attemptedAt:null,tables:[],rejectedTables:0,stale:null};
+ if(b?.reviewedScope)return {...out,status:'division_metadata_unverified'};
  if(!doc)return out;
  if(doc.provider!=='API-Basketball'||doc.source!==API_SOURCE||doc.sourceOnly!==true||doc.leagueId!==b?.leagueId||doc.season!==season||!Array.isArray(doc.tables))return {...out,status:'scope_invalid'};
  const attempted=Date.parse(doc.attemptedAt),checked=Date.parse(doc.checkedAt);
@@ -249,7 +261,7 @@ function verifiedPlayerTeams(teams,ids,score){
 }
 function boundApiPlayers(doc,row,league,now=Date.now()){
  const b=sourceScope(league),score=final(row),at=Date.parse(doc?.checkedAt),attempt=Date.parse(doc?.attemptedAt);
- if(b?.provider!=='API-Basketball'||row?.provider!==b.provider||row.source!==API_SOURCE||row.leagueId!==b.leagueId||row.country!==b.sourceCountry||!b.sourceNames.includes(row.competition)||row.competitionType!==(b.competitionType??'League')||!score||row.sourceConflicts||doc?.provider!==b.provider||doc.source!==API_SOURCE||doc.sourceOnly!==true||doc.status!=='ok'||doc.basis!=='exact_native_final_player_points_reconciled'||!Number.isFinite(at)||!Number.isFinite(attempt)||at<Date.parse(row.start)||at>attempt||attempt>now)return null;
+ if(b?.provider!=='API-Basketball'||row?.provider!==b.provider||row.source!==API_SOURCE||row.leagueId!==b.leagueId||row.country!==b.sourceCountry||!b.sourceNames.includes(row.competition)||row.competitionType!==(b.competitionType??'League')||!reviewedApiFixture(b,row)||!score||row.sourceConflicts||doc?.provider!==b.provider||doc.source!==API_SOURCE||doc.sourceOnly!==true||doc.status!=='ok'||doc.basis!=='exact_native_final_player_points_reconciled'||!Number.isFinite(at)||!Number.isFinite(attempt)||at<Date.parse(row.start)||at>attempt||attempt>now)return null;
  const f=doc.fixture;
  if(!f||!['id','sourceMatchId','date','start','leagueId','season','aId','bId'].every(k=>f[k]===row[k])||JSON.stringify(f.score)!==JSON.stringify(row.score)||!verifiedPlayerTeams(doc.teams,[String(row.aId),String(row.bId)],score))return null;
  for(const t of doc.teams)for(const p of t.players){
@@ -333,7 +345,7 @@ function playerCareer(records,id,league,cutoff,now=Date.now()){
   const m=r.match,at=Date.parse(m.start),checked=Date.parse(r.checkedAt);
   if(counts.get(m.id)!==1||!dateOk(m.date)||m.date>=cutoff||!Number.isFinite(at)||at>now||!Number.isFinite(checked)||checked<at||checked>now||!final(m)||m.sourceConflicts||!known(r.teamId)||![String(m.aId),String(m.bId)].includes(r.teamId)||typeof r.team!=='string'||!r.team.trim()||typeof r.name!=='string'||!r.name.trim()||typeof r.didNotPlay!=='boolean'||typeof r.starter!=='boolean'||r.didNotPlay&&r.starter||!r.stats||typeof r.stats!=='object'||Array.isArray(r.stats))return false;
   if(b.provider==='ESPN')return m.sourceContexts?.filter(c=>c?.provider==='ESPN').length===1&&m.sourceContexts.some(c=>c.provider==='ESPN'&&c.feed===b.feed)&&m.gender===league.gender;
-  if(b.provider==='API-Basketball')return m.source===API_SOURCE&&m.leagueId===b.leagueId&&m.country===b.sourceCountry&&b.sourceNames.includes(m.competition)&&m.competitionType===(b.competitionType??'League');
+  if(b.provider==='API-Basketball')return m.source===API_SOURCE&&m.leagueId===b.leagueId&&m.country===b.sourceCountry&&b.sourceNames.includes(m.competition)&&m.competitionType===(b.competitionType??'League')&&reviewedApiFixture(b,m);
   return false;
  }).sort((a,b)=>Date.parse(a.match.start)-Date.parse(b.match.start)||a.match.id.localeCompare(b.match.id));
  const seasons=new Map(),teams=new Map();
@@ -493,7 +505,7 @@ function historicalComparison(rows,league,a,b,scope,size,cutoff,now=Date.now()){
  const make=(id,opp)=>{const windows=Object.fromEntries(HISTORY_WINDOWS.map(n=>[n,history(clean,id,opp,scope,n,cutoff,now)])),sample=windows[size];return {windows,sample,periods:historyPeriods(sample.rows,id),trend:[...sample.rows].reverse().map(r=>{const p=final(r),i=String(r.aId)===id?0:1;return {date:r.date,opponent:i?r.a:r.b,pf:p[i],pa:p[1-i],margin:p[i]-p[1-i]};})};};
  return {a:make(a,b),b:make(b,a),scope,size,cutoff};
 }
-const api={leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison,historicalChartSvg,historicalCsv,standingsEvidence,compareStandingSeasons,teamEvidence,combinedTeamDirectory,archiveRangePlan,sampleReadiness,boundApiPlayers,apiPlayerRecords,lineupContinuity,playerCareer,performanceWindows,teamPerformanceWindows,performanceWindowSvg,teamSeasonPerformance,performanceExport};
+const api={leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison,historicalChartSvg,historicalCsv,standingsEvidence,compareStandingSeasons,teamEvidence,combinedTeamDirectory,archiveRangePlan,sampleReadiness,boundApiPlayers,apiPlayerRecords,lineupContinuity,playerCareer,performanceWindows,teamPerformanceWindows,performanceWindowSvg,teamSeasonPerformance,performanceExport,reviewedApiFixture};
 if(typeof window!=='undefined')window.RallybookBasketballCenter=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(typeof document==='undefined')return;
