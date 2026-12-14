@@ -2192,3 +2192,42 @@ assert recover_birth(daily,{'explorerIdentities':{u:bio}}, {u:catalog_bio})==(1,
 assert player['birthDateEvidence']=='verified_explorer_profile'
 print('PASS: exact retained catalog DOB, source provenance, no overwrite and cross-source conflict rejection.')
 
+
+
+# Upcoming ranks are the current published snapshot, never the future match's rank.
+with tempfile.TemporaryDirectory() as tmp:
+    directory=pathlib.Path(tmp)
+    today=dt.date(2026,12,14);week=today.isoformat()
+    u='https://www.tennisexplorer.com/player/alpha/'
+    v='https://www.tennisexplorer.com/player/beta/'
+    source='https://www.tennisexplorer.com/ranking/atp-men/?date='+week+'&t=singles'
+    table={'complete':True,'date':week,'gender':'men','discipline':'singles','source':source,'players':{u:{'rank':31},v:{'rank':72}}}
+    path=directory/(week+'-men-singles.json.gz')
+    fields['save'](path,table)
+    def upcoming():
+        return {'date':'2026-12-15','events':{'event':{'gender':'men'}},
+                'players':{'player/alpha':{'url':u,'name':'Alpha Test'},'player/beta':{'url':v,'name':'Beta Test'}},
+                'matches':[['te-123','10:00','event','player/alpha','player/beta','scheduled',None,'',[None,None],None,'singles','Thailand','2026-12-15',[None,None],[None,None],'men',{}]]}
+    recover=fields['recover_upcoming_published_singles_ranks']
+    fixture=upcoming()
+    assert recover(fixture,directory,today)==2
+    assert fixture['players']['player/alpha']['rank']==31 and fixture['players']['player/alpha']['rankDate']==week
+    assert fixture['players']['player/beta']['rankSource']==source
+    assert fixture['matches'][0][13]==[None,None]
+    assert recover(fixture,directory,today)==0
+    fixture=upcoming();fixture['players']['player/alpha']['rank']=9
+    assert recover(fixture,directory,today)==1 and fixture['players']['player/alpha']['rank']==9
+    fixture=upcoming();fixture['matches'][0][13]=[0,None]
+    assert recover(fixture,directory,today)==1 and fixture['matches'][0][13]==[0,None]
+    fixture=upcoming();fixture['matches'][0][15]='women'
+    assert recover(fixture,directory,today)==0
+    fixture=upcoming();fixture['matches'][0][5]='completed'
+    assert recover(fixture,directory,today)==0
+    fixture=upcoming();fixture['matches'].append(copy.deepcopy(fixture['matches'][0]));fixture['matches'][1][1]='11:00'
+    assert recover(fixture,directory,today)==0
+    fixture=upcoming();fixture['date']='2026-12-21'
+    assert recover(fixture,directory,today)==0
+    fixture=upcoming();assert recover(fixture,directory,dt.date(2026,12,15))==0
+    fields['save'](path,dict(table,complete=False))
+    assert recover(upcoming(),directory,today)==0
+print('PASS: upcoming singles published rank, current week only, no match-rank mutation, conflict and partial-publication protection.')
