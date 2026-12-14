@@ -29,6 +29,11 @@ on:
       - 'scripts/*football-priority-a-fixture-stage.py'
       - '.github/workflows/football-league-center.yml'
   workflow_dispatch:
+    inputs:
+      fixture_sample:
+        description: 'Explicit opt-in: collect up to 3 free ESPN fixture responses for newly reviewed leagues (staging only)'
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -57,6 +62,23 @@ jobs:
       - run: node scripts/check-football-league-provider-mapping.cjs
       - run: node scripts/check-football-league-fixtures.cjs
       - run: python scripts/football-priority-a-fixture-stage.py --days 30 --max-requests 4
+      - name: Validate expanded fixture plans without provider calls
+        run: |
+          for days in 7 14 30; do
+            python scripts/football-priority-a-fixture-stage.py --include-reviewed --days "$days" --max-requests 4 --offset 1 > "fixture-plan-$days.json"
+          done
+          python -c "import json; r=json.load(open('fixture-plan-30.json')); assert r['networkRequests']==0 and r['canonicalWrites']==0 and len(r['jobs'])==4 and {j['leagueId'] for j in r['jobs']}=={'FB0002','FB0004','FB0005','FB0014'}"
+      - name: Optional bounded fixture sample (manual only)
+        if: github.event_name == 'workflow_dispatch' && inputs.fixture_sample == true
+        run: |
+          python scripts/football-priority-a-fixture-stage.py --include-reviewed --league FB0004 --league FB0005 --league FB0014 --days 7 --max-requests 3 --execute > football-fixture-sample.json
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.fixture_sample == true
+        with:
+          name: football-fixture-sample
+          path: football-fixture-sample.json
+          retention-days: 7
       - run: node scripts/check-football-league-history.cjs
       - run: node scripts/check-football-league-player-recovery.cjs
       - run: node scripts/check-football-league-team-recovery.cjs
