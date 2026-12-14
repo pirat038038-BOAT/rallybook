@@ -302,3 +302,24 @@ assert(R.rankQualityHtml(archiveQuality).includes('Ranking Database Quality Cent
 const qualitySheets=R.rankExportSheets([],[],{qualityArchives:archiveQuality});
 assert.equal(qualitySheets.at(-2).name,'Database quality');assert.equal(qualitySheets.at(-1).rows.length,13);
 console.log('PASS: V19 archive quality, issue sample cap, cache, unique archive and workbook reports');
+
+const recoveryV20=require('./rank-recovery-v20.cjs'),recoveryUrl='https://example.test/player/';
+const recoveryArchive={today:'2026-02-01',calendarVerified:true,expected:['2026-01-05','2026-01-12','2026-01-19','2026-01-26','2026-02-02'],publications:[['2026-01-05','https://example.test/a',true],['2026-01-12','https://example.test/b',false]],players:{[recoveryUrl]:[[0,12],[1,11]]}};
+const recoverySnapshot=(date,rank)=>({date,gender:'men',discipline:'singles',complete:true,source:'https://example.test/source',players:{[recoveryUrl]:{rank}}});
+const recoveryBefore=JSON.stringify(recoveryArchive);
+const recoveryPlan=recoveryV20.planRecovery(recoveryArchive,'men-singles',[recoverySnapshot('2026-01-05',99),recoverySnapshot('2026-01-12',11),recoverySnapshot('2026-01-19',9),recoverySnapshot('2026-01-26',6),recoverySnapshot('2026-01-26',7),recoverySnapshot('2026-02-02',1)]);
+assert.equal(recoveryPlan.ready.length,2);assert.equal(recoveryPlan.expected,4);
+assert.equal(recoveryPlan.queue.map(r=>r.status).join(','),'ready_upgrade,ready_missing,candidate_conflict');
+assert.equal(JSON.stringify(recoveryArchive),recoveryBefore);
+assert.equal(recoveryV20.planRecovery(recoveryArchive,'men-singles',[recoverySnapshot('2026-01-12',5)]).queue[0].status,'would_change_verified_rank');
+assert.equal(recoveryV20.planRecovery({...recoveryArchive,calendarVerified:false},'men-singles',[]).queue[0].status,'calendar_unverified');
+assert.equal(recoveryV20.planRecovery(recoveryArchive,'men-singles',[{...recoverySnapshot('2026-01-12',11),complete:false}]).queue[0].status,'candidate_invalid');
+assert.equal(recoveryV20.planRecovery(recoveryArchive,'men-singles',[{...recoverySnapshot('2026-01-12',11),gender:'women'}]).queue[0].status,'candidate_missing');
+const recoveryPath=require('node:path'),recoveryDir=fs.mkdtempSync(recoveryPath.join(require('node:os').tmpdir(),'rallybook-rank-recovery-'));
+try{
+ const staged=recoveryV20.stageRecovery(recoveryPlan,recoveryDir);
+ assert.equal(staged.length,2);assert(staged.every(x=>/^[a-f0-9]{64}$/.test(x.sha256)));
+ assert.equal(JSON.parse(z.gunzipSync(fs.readFileSync(recoveryPath.join(recoveryDir,staged[0].file)))).players[recoveryUrl].rank,11);
+ assert.throws(()=>recoveryV20.stageRecovery(recoveryPlan,recoveryDir),/Existing staged file/);
+}finally{fs.rmSync(recoveryDir,{recursive:true,force:true})}
+console.log('PASS: V20 recovery plan, trusted candidate schema, conflict blocks, immutable archive and no-overwrite staging');
