@@ -27,14 +27,24 @@ def daily(conn,day,now,*,days=1,country=None,gender=None,competition_id=None,
             if col.endswith(".id"):_id(val)
             clauses.append(col+"=?");params.append(val)
     if upcoming:clauses.append("m.status='scheduled'")
+    # Exact timezone-aware predicate in SQLite prevents materializing historical fixtures in Python.
+    def utc_key(value):
+        try:return _stamp(value).isoformat(timespec="microseconds")
+        except (TypeError,ValueError,AttributeError,OverflowError):return None
+    conn.create_function("vb6_utc_key",1,utc_key,deterministic=True)
+    scope=" AND ".join(clauses)
+    undated=conn.execute("SELECT count(*) FROM vb2_matches m JOIN vb2_seasons s ON s.id=m.season_id JOIN vb2_competitions c ON c.id=s.competition_id JOIN vb2_teams h ON h.id=m.home_id JOIN vb2_teams a ON a.id=m.away_id WHERE "+scope+" AND vb6_utc_key(m.start_utc) IS NULL",params).fetchone()[0]
+    lower=max(start,clock) if upcoming else start
+    clauses.extend(["vb6_utc_key(m.start_utc)>=?","vb6_utc_key(m.start_utc)<?"])
+    params.extend([utc_key(lower.isoformat()),utc_key(end.isoformat())])
     records=_rows(conn,"""SELECT m.*,s.label AS season,c.id AS competition_id,c.name AS league,c.country,c.gender,
         h.name AS team_a,a.name AS team_b,h.gender AS hg,a.gender AS ag,h.discipline AS hd,a.discipline AS ad
         FROM vb2_matches m JOIN vb2_seasons s ON s.id=m.season_id JOIN vb2_competitions c ON c.id=s.competition_id
         JOIN vb2_teams h ON h.id=m.home_id JOIN vb2_teams a ON a.id=m.away_id WHERE """+" AND ".join(clauses),params)
-    matches=[];undated=0
+    matches=[]
     for r in records:
         try:t=_stamp(r["start_utc"])
-        except (TypeError,ValueError,AttributeError,OverflowError):undated+=1;continue
+        except (TypeError,ValueError,AttributeError,OverflowError):continue
         if start<=t<end and (not upcoming or t>=clock):matches.append((t,r))
     matches.sort(key=lambda v:(v[0],v[1]["id"]))
     groups={}
@@ -60,7 +70,7 @@ def daily(conn,day,now,*,days=1,country=None,gender=None,competition_id=None,
         return {k:v[k] for k in ("played","wins","losses","win_rate_percent","form","full_window")} if v["played"] else None
     def form(tid,cutoff,sid,opponent=None):
         key=(tid,cutoff,sid,opponent)
-        if key not in cache:cache[key]=team_form(conn,tid,cutoff,season_id=sid,opponent_id=opponent,require_observation=True)
+        if key not in cache:cache[key]=team_form(conn,tid,cutoff,season_id=sid,opponent_id=opponent,require_observation=True,compact_window=window)
         return cache[key]
     offset=(page-1)*page_size
     for t,r in matches[offset:offset+page_size]:
@@ -98,6 +108,6 @@ def daily(conn,day,now,*,days=1,country=None,gender=None,competition_id=None,
         applicable=[r for r in output if k not in ("score","set_scores") or r["status"]=="completed"]
         n=len(applicable);a=sum(r[k] is not None for r in applicable)
         counts[k]={"available":a,"applicable":n,"percent":round(100*a/n,2) if n else None,"additional_needed":max(0,(9*n+9)//10-a)}
-    return {"version":"6.16","date":day,"days":days,"total":len(matches),"page":page,"page_size":page_size,
+    return {"version":"6.18","date":day,"days":days,"total":len(matches),"page":page,"page_size":page_size,
             "undated_in_filter":undated,"groups":list(groups.values()),"rows":output,"page_coverage":counts,
             "note":"Stored VB2 fixtures only. Form uses reviewed results before kickoff; standings require explicit season/source/phase/pool. Previous rank means previous snapshot, not previous season. Scores are current stored results. Coverage is selected page only; no odds imported."}
