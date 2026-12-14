@@ -4,10 +4,12 @@ from volleyball_source_integration_v2 import _stamp, _id
 
 WINDOWS=(5,10,15,20,25)
 
-def team_form(conn, team_id, now, *, season_id=None, competition_id=None, opponent_id=None, require_observation=False, history_side="overall", history_page=1, history_page_size=25):
+def team_form(conn, team_id, now, *, season_id=None, competition_id=None, opponent_id=None, require_observation=False, history_side="overall", history_page=1, history_page_size=25, compact_window=None):
     _id(team_id)
     if history_side not in ("overall","home","away") or type(history_page) is not int or history_page<1 or type(history_page_size) is not int or not 1<=history_page_size<=200:
         raise ValueError("Invalid history pagination")
+    if compact_window is not None and compact_window not in (*WINDOWS,"all"):
+        raise ValueError("Invalid compact window")
     clock=_stamp(now)
     team=conn.execute("SELECT name,gender,discipline FROM vb2_teams WHERE id=?",(team_id,)).fetchone()
     if team is None:return None
@@ -32,8 +34,9 @@ def team_form(conn, team_id, now, *, season_id=None, competition_id=None, oppone
                 JOIN vb2_source_records b ON b.source_id=o.source_id AND b.entity_type='match' AND b.canonical_id=o.match_id
                 JOIN vb2_binding_reviews r USING(source_id,entity_type,external_id)
                 JOIN vb2_matches m ON m.id=o.match_id
-                WHERE (m.home_id=? OR m.away_id=?) AND src.import_permission IN ('owned','licensed','open_license')
-                AND trim(src.permission_note)<>''""",(team_id,team_id)):
+                JOIN vb2_seasons s ON s.id=m.season_id
+                WHERE """+where+""" AND src.import_permission IN ('owned','licensed','open_license')
+                AND trim(src.permission_note)<>''""",params):
                 try:t=_stamp(seen)
                 except (ValueError,TypeError,AttributeError,OverflowError):continue
                 if t<clock:proofs.setdefault((mid,hs,aws),[]).append(t)
@@ -66,7 +69,7 @@ def team_form(conn, team_id, now, *, season_id=None, competition_id=None, oppone
     # Canonical set rows alone carry no historical observation timestamp.
     from volleyball_archive_import_v3 import verified_sets
     set_evidence={}
-    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='vb6_set_score_observations'").fetchone():
+    if compact_window is None and conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='vb6_set_score_observations'").fetchone():
         grouped={}
         for mid,src,seen,no,hp,ap in conn.execute("""SELECT DISTINCT o.match_id,o.source_id,o.observed_at,o.set_no,o.home_points,o.away_points
             FROM vb6_set_score_observations o JOIN vb2_sources s ON s.id=o.source_id
@@ -146,9 +149,14 @@ def team_form(conn, team_id, now, *, season_id=None, competition_id=None, oppone
             "average_sets_for":round(sum(r["sets_for"] for r in selected)/played,2) if played else None,
             "average_sets_against":round(sum(r["sets_against"] for r in selected)/played,2) if played else None,
             "form":["W" if r["win"] else "L" for r in selected[:25]],
-            **advanced(selected),"set_analysis":set_summary(selected),"full_window":played==n,"match_ids":[r["match_id"] for r in selected]}
+            **({"set_analysis":set_summary(selected),**advanced(selected)} if compact_window is None else {}),"full_window":played==n,"match_ids":[r["match_id"] for r in selected]}
     groups={"overall":history,"home":[r for r in history if r["venue_side"]=="home"],
             "away":[r for r in history if r["venue_side"]=="away"]}
+    if compact_window is not None:
+        return {"version":"6.18","team_id":team_id,"team":team[0],"as_of":clock.isoformat(),
+            "missing_result_evidence":missing_evidence,"eligible_matches":len(history),
+            "windows":{k:{str(compact_window):summarize(v,len(v) if compact_window=="all" else compact_window)} for k,v in groups.items()},
+            "note":"Compact form uses the same verified result selection; set-level analysis and history omitted."}
     scoped=groups[history_side]
     offset=(history_page-1)*history_page_size
     detail=[]
