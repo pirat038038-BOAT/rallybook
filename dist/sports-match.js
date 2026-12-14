@@ -143,25 +143,28 @@ function teamRankChart(points,kind){
  const maxRank=Math.max(2,...ranks),maxOdds=Math.max(2,...prices),maxDelta=Math.max(1,...points.map(p=>Math.abs(p.delta||0)));
  let out='';
  for(let from=0;from<points.length;from+=50){
-  const part=points.slice(from,from+50),w=Math.max(680,110+part.length*76),top=38,bottom=230,x=i=>60+i*76,yRank=v=>top+(v-1)/(maxRank-1)*(bottom-top),yOdds=v=>bottom-(v-1)/(maxOdds-1)*(bottom-top),mid=(top+bottom)/2,yDelta=v=>mid-v/maxDelta*(bottom-top)/2;
-  let svg='<svg role="img" aria-label="'+(kind==='change'?'กราฟอันดับและการเปลี่ยนแปลง':'กราฟราคาเส้นประและอันดับคู่แข่ง')+'" width="'+w+'" height="310" viewBox="0 0 '+w+' 310" font-size="11"><path d="M45 '+top+' V'+bottom+' H'+(w-35)+' V'+top+'" stroke="#9ca3af" fill="none"/>';
+  const part=points.slice(from,from+50),w=Math.max(680,110+part.length*100),top=100,bottom=292,x=i=>70+i*100,yRank=v=>top+(v-1)/(maxRank-1)*(bottom-top),yOdds=v=>bottom-(v-1)/(maxOdds-1)*(bottom-top),mid=(top+bottom)/2,yDelta=v=>mid-v/maxDelta*(bottom-top)/2;
+  let svg='<svg role="img" aria-label="'+(kind==='change'?'กราฟอันดับและการเปลี่ยนแปลง':'กราฟราคาเส้นประและอันดับคู่แข่ง')+'" width="'+w+'" height="372" viewBox="0 0 '+w+' 372" font-size="11"><path d="M45 '+top+' V'+bottom+' H'+(w-35)+' V'+top+'" stroke="#9ca3af" fill="none"/>';
   const txt=(x,y,t,color='#374151',anchor='middle')=>'<text x="'+x+'" y="'+y+'" fill="'+color+'" text-anchor="'+anchor+'">'+esc(t)+'</text>';
   svg+=txt(40,18,kind==='change'?'Δ อันดับ':'Decimal odds','#374151','start')+txt(w-6,18,'อันดับ','#374151','end');
   for(let j=0;j<=4;j++){const yy=top+j*(bottom-top)/4;svg+='<path d="M45 '+yy+' H'+(w-35)+'" stroke="#e5e7eb"/>'+txt(40,yy+4,kind==='change'?Math.round(maxDelta-j*maxDelta/2):(maxOdds-j*(maxOdds-1)/4).toFixed(2),'#374151','end')+txt(w-30,yy+4,Math.round(1+j*(maxRank-1)/4),'#374151','start')}
   if(kind==='change')part.forEach((p,i)=>{if(p.delta==null)return;const yy=yDelta(p.delta),color=p.delta>0?'#1769b1':p.delta<0?'#c53030':'#939ba2',h=Math.max(2,Math.abs(mid-yy));svg+='<rect x="'+(x(i)-13)+'" y="'+Math.min(mid,yy)+'" width="26" height="'+h+'" fill="'+color+'"/>'+txt(x(i),p.delta===0?mid-6:(mid+yy)/2+4,(p.delta>0?'+':'')+p.delta,p.delta===0?'#374151':'#fff')});
+  const labels=part.map(()=>[]);
   const series=(field,color,scale,dashed,isRank)=>{
    let prev=null;
    part.forEach((p,i)=>{const item=p[field],v=isRank?item?.rank:item;if(v==null){prev=null;return}
     const xx=x(i),yy=scale(v),scope=isRank?item.scope:null;
     if(prev&&(!isRank||prev.scope===scope))svg+='<path d="M'+prev.x+' '+prev.y+' L'+xx+' '+yy+'" stroke="'+color+'" stroke-width="2" fill="none"'+(dashed?' stroke-dasharray="6 4"':'')+'/>';
     const fill=p.result==='W'?'#1769b1':p.result==='L'?'#c53030':'#b7791f';
-    svg+='<circle cx="'+xx+'" cy="'+yy+'" r="4" fill="'+fill+'" stroke="'+color+'"><title>'+esc(p.date+' · '+p.opponent+' · '+(isRank?item.label+' · #'+v:v.toFixed(2))+' · '+p.result)+'</title></circle>'+txt(xx,yy-9,isRank?v:v.toFixed(2),color);
+    svg+='<circle cx="'+xx+'" cy="'+yy+'" r="4" fill="'+fill+'" stroke="'+color+'"><title>'+esc(p.date+' · '+p.opponent+' · '+(isRank?item.label+' · #'+v:v.toFixed(2))+' · '+p.result)+'</title></circle>';
+    labels[i].push({x:xx,y:yy-10,value:isRank?v:v.toFixed(2),color});
     prev={x:xx,y:yy,scope};
    });
   };
   if(kind==='change')series('own','#16704b',yRank,false,true);
   else{series('price','#16704b',yOdds,true,false);series('oppPrice','#d97706',yOdds,true,false);series('own','#165ca8',yRank,false,true);series('opp','#7c3aed',yRank,false,true)}
-  part.forEach((p,i)=>{svg+=txt(x(i),249,p.date)+txt(x(i),264,String(p.opponent||'').slice(0,12))+txt(x(i),280,p.result||'—')});
+  for(const group of labels){group.sort((a,b)=>b.y-a.y);let ceiling=Infinity;for(const label of group){const yy=Math.min(label.y,ceiling);ceiling=yy-15;svg+='<text data-rank-indicator="true" x="'+label.x+'" y="'+yy+'" text-anchor="middle" font-size="12" font-weight="700" fill="'+label.color+'" stroke="white" stroke-width="3" paint-order="stroke">'+esc(label.value)+'</text>'}}
+  part.forEach((p,i)=>{svg+=txt(x(i),311,p.date)+txt(x(i),326,String(p.opponent||'').slice(0,12))+txt(x(i),342,p.result||'—')});
   out+='<div style="overflow-x:auto;margin:8px 0">'+svg+'</svg></div>';
  }
  return out;
