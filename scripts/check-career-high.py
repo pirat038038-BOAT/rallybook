@@ -1566,3 +1566,27 @@ with tempfile.TemporaryDirectory() as tmp:
     hints,audit=E['ranking_archive_category_evidence'](folder,candidates,dt.date(2026,12,13))
     assert 'a' not in hints and audit['snapshotsRead']==3
 print('PASS Tennis 10 ranking archive hints: exact names, two dates, conflicts, count validation and no identity promotion')
+
+
+# Tennis 10: prioritize physical gaps only after reserved jobs are selected.
+focus_now=10**9
+focus_urls=[f'https://www.tennisexplorer.com/player/focus-{i}/' for i in range(12)]
+focus_candidates={u:({'name':f'Player {i}','rank':i+1},'men') for i,u in enumerate(focus_urls)}
+focus_verified={u:{} for u in focus_urls}
+focus_gaps={u:['birthDate'] for u in focus_urls}
+focus_gaps[focus_urls[10]]=['heightCm','weightKg','hand']
+focus_gaps[focus_urls[11]]=['heightCm','weightKg']
+focus_attempts={}
+focus_daily={focus_urls[0]:{'firstDay':'2026-12-14','dates':['2026-12-14'],'kinds':['singles'],'slots':1}}
+focus_kwargs=dict(gaps=focus_gaps,daily_gaps=focus_daily,daily_slots=3)
+old=E['select_jobs'](focus_candidates,focus_verified,focus_attempts,{},focus_now,**focus_kwargs)
+new=E['select_jobs'](focus_candidates,focus_verified,focus_attempts,{},focus_now,physical_focus=True,**focus_kwargs)
+assert len(old)==len(new)==8
+assert old[0][0]==new[0][0]==focus_urls[0]
+assert [j[0] for j in new[1:3]]==focus_urls[10:12]
+assert len({j[0] for j in new})==8
+assert focus_urls[10] not in {j[0] for j in old}
+cool=E['select_jobs'](focus_candidates,focus_verified,{focus_urls[10]:focus_now-100},{},focus_now,physical_focus=True,**focus_kwargs)
+assert focus_urls[10] not in {j[0] for j in cool}
+assert len(cool)==8 and cool[0][0]==focus_urls[0]
+print('PASS physical focus: daily reserved slot retained, ordinary slot ordering, cooldown, no duplicates, eight-request cap')
