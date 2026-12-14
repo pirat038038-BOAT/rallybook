@@ -9,7 +9,7 @@ import os
 import tempfile
 
 from volleyball_daily_recovery_v411 import (
-    TH, before_kickoff_table, fill_cbv_final, fill_espn, fill_gender, gender_index, ids, known_identity,
+    TH, before_kickoff_table, fill_cbv_final, fill_espn, fill_gender, historical_gender_index, ids, known_identity,
     previous_table, reconcile_placeholders, result_index, retain_result_sets, standings_index, team_form, time,
 )
 
@@ -41,7 +41,8 @@ def recovery(docs, history, observations, days, now, saved_tables=(), previous_t
     active = {day: docs[day] for day in days if day in docs}
     retired = reconcile_placeholders(active, now)
     rows = [r for d in docs.values() for r in d["matches"]]
-    gender = gender_index(rows, now)
+    history = list(history)
+    gender = historical_gender_index(rows, history, now)
     tables, table_conflicts = standings_index(rows, now, saved_tables)
     retained = defaultdict(list)
     for row in history:
