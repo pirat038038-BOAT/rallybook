@@ -680,12 +680,40 @@ async function showUpcomingCoverage(){
  }
  for(const el of [$('bc-u-days'),region,country,gender,league])el.onchange=draw;draw();
 }
+async function showPriorityColumns(){
+ const request=++boxRequest;let r;
+ $('bc-data').textContent='กำลังโหลด Priority A Daily Column Plan…';
+ try{r=await get('basketball-api/priority-column-plan.json')}catch{}
+ if(request!==boxRequest||view!=='prioritycolumns')return;
+ if(r?.schema!==1||r.sport!=='basketball'||r.basis!=='priority_a_exact_native_daily_column_observations'||r.target!==90||!Number.isFinite(Date.parse(r.checkedAt))||Date.parse(r.checkedAt)>Date.now()||!Array.isArray(r.days)||r.days.length!==3||!r.days.every(d=>dateOk(d.date)&&Array.isArray(d.leagues)&&d.leagues.length===119&&new Set(d.leagues.map(l=>l.id)).size===119&&leagues.every(l=>d.leagues.some(x=>x.id===l.id&&x.provider===(sourceScope(l)?.provider??null))))){
+  $('bc-data').textContent='ยังไม่มีรายงาน V20 ที่ตรงกับ League Master ปัจจุบัน';return;
+ }
+ const valid=c=>typeof c?.name==='string'&&Number.isSafeInteger(c.eligible)&&Number.isSafeInteger(c.available)&&c.eligible>=c.available&&c.available>=0&&c.missing===c.eligible-c.available&&c.to90===Math.max(0,Math.ceil(c.eligible*9/10)-c.available);
+ const names=new Map(leagues.map(l=>[l.id,l])),age=Date.now()-Date.parse(r.checkedAt);
+ $('bc-data').innerHTML='<h3>Priority A — Daily Column Recovery Plan</h3><p>ตรวจเมื่อ '+esc(r.checkedAt)+' · '+(age>7200000?'รายงานเก่า ไม่ใช่ข้อมูลสด':'รายงานไม่เกิน 2 ชั่วโมง')+' · เป้าหมายขั้นต่ำ 90% ต่อคอลัมน์</p><p>ไม่ใช่คำสั่งเรียก API เพิ่ม · แยก Canonical Display Audit กับ API source-only basic fields · คอลัมน์ที่ไม่วัดไม่ใช่ 0% หรือ 100%</p><div class="controls"><label>วันที่<select id="bc-p-date"></select></label><label>เพศ<select id="bc-p-gender"><option value="">ทั้งหมด</option><option value="men">Men</option><option value="women">Women</option></select></label><label>ลีก<select id="bc-p-league"></select></label></div><div id="bc-p-body"></div>';
+ const date=$('bc-p-date'),gender=$('bc-p-gender'),league=$('bc-p-league');
+ options(date,r.days.map(d=>d.date));date.value=r.days[1].date;
+ function draw(){
+  const d=r.days.find(x=>x.date===date.value),all=leagues.filter(l=>!gender.value||l.gender===gender.value);
+  options(league,all.map(l=>({id:l.id,name:l.name+' · '+l.country})),'ทุกลีก');
+  const items=d.leagues.filter(l=>all.some(x=>x.id===l.id)&&(!league.value||league.value===l.id));
+  const measured=l=>Array.isArray(l.columns)&&l.columns.every(valid);
+  const summary=items.map(l=>{const cols=measured(l)?l.columns:[],eligible=cols.reduce((n,c)=>n+c.eligible,0),available=cols.reduce((n,c)=>n+c.available,0),shortfall=cols.reduce((n,c)=>n+c.to90,0);return {l,eligible,available,shortfall:eligible?shortfall:null};}).sort((a,b)=>(b.shortfall??-1)-(a.shortfall??-1));
+  const rows=summary.map(({l,eligible,available,shortfall})=>'<tr>'+[l.id,names.get(l.id)?.name,l.provider??'unmapped',l.status,l.measurement,l.rows,eligible||'—',eligible?available:'—',eligible?fmt(100*available/eligible)+'%':'—',shortfall].map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>');
+  const details=items.flatMap(l=>(measured(l)?l.columns:[]).filter(c=>league.value||c.to90>0).map(c=>({l,c}))).sort((a,b)=>b.c.to90-a.c.to90);
+  const body=details.slice(0,250).map(({l,c})=>'<tr>'+[names.get(l.id)?.name,l.measurement,c.name,c.eligible,c.available,c.missing,c.eligible?fmt(100*c.available/c.eligible)+'%':'—',c.eligible?c.to90:'—'].map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>');
+  const sourceRows=Object.entries(d.sources||{}).map(([k,v])=>'<tr>'+[k,v.status,v.rows,v.matchedRows,v.unassignedRows].map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>');
+  $('bc-p-body').innerHTML='<h4>Archive assignment</h4>'+table(['Source','State','Stored rows','Assigned Priority A','Unassigned'],sourceRows)+'<h4>League recovery priorities</h4>'+table(['League ID','League','Provider','Status','Measurement','Matches','Eligible cells','Available cells','Coverage','Cells to 90%'],rows)+'<h4>Field gaps ('+details.length+')</h4><p>แสดงสูงสุด 250 รายการตามจำนวนช่องที่ต้องเติม · เลือกลีกเพื่อดูคอลัมน์ที่วัดได้ทั้งหมด · จำนวนช่องไม่ใช่จำนวนแมตช์หรือจำนวน API requests</p>'+table(['League','Measurement','Field','Eligible','Available','Missing','Coverage','To 90%'],body);
+ }
+ for(const el of [date,gender,league])el.onchange=draw;draw();
+}
 function render(){
  boxRequest++;
  const measured=readinessById.get(selected?.id);
  $('bc-readiness').textContent=measured?('รายงาน '+readiness.from+' – '+readiness.to+' · '+(measured.matches===null?'ยังวัดไม่ได้':measured.matches+' นัด · จบ '+measured.completed+' · นัดล่วงหน้า '+measured.upcoming)+' · วันที่มีไฟล์ตรวจได้ '+measured.boardDays):'ยังไม่มีรายงานวัดผลของลีกนี้';
  $('bc-title').textContent=selected?selected.name+' · '+selected.id:'เลือกลีก Priority A';
  $('bc-scope').textContent=sourceScope(selected)?'ข้อมูล native '+selected.binding.provider+' ตามรหัสลีกที่ตรวจสอบ · โหลด '+loaded+' / '+(loaded+failed)+' วัน (ช่วงที่เลือก) · ไม่มีไฟล์/โหลดไม่ได้ '+failed+' วัน':'ยังไม่ยืนยัน Source Mapping ของลีกนี้ จึงไม่จับคู่จากชื่อหรือสร้างข้อมูลขึ้นเอง';
+ if(view==='prioritycolumns'){showPriorityColumns();return;}
  if(view==='upcomingcoverage'){showUpcomingCoverage();return;}
  if(view==='fixturesrecovery'){showFixtureRecovery();return;}
  if(view==='coverage'){showCoverage();return;}
