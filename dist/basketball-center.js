@@ -634,7 +634,7 @@ function renderAdvanced(h,p,records,directory,cutoff,limit){
 }
 function showCareerReport(result,league,cutoff){
  const directory=playerDirectory(result.records);
- $('bc-data').innerHTML='<h3>Player Career &amp; Season History</h3><p>เฉพาะลีก '+esc(league.name)+' · Provider '+esc(league.binding.provider)+' · ก่อน '+esc(cutoff)+' · ไม่ใช่ประวัติอาชีพทั้งหมดหรือหลักฐานการย้ายทีมอย่างเป็นทางการ</p><label>นักกีฬา <select id="bc-career-player"><option value="">เลือกนักกีฬา</option>'+directory.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name+' · '+p.id)+'</option>').join('')+'</select></label><div id="bc-career-detail"></div>';
+ $('bc-data').innerHTML='<h3>Player Career &amp; Season History</h3><p>เฉพาะลีก '+esc(league.name)+' · Provider '+esc(league.binding.provider)+' · ก่อน '+esc(cutoff)+' · ทุกฤดูกาลในช่วงวันที่โหลด ไม่จำกัดทีม · '+(league.binding.provider==='API-Basketball'?'ตรวจคลังสูงสุด 25 แมตช์ล่าสุด · ':'')+'ไม่ใช่ประวัติอาชีพทั้งหมดหรือหลักฐานการย้ายทีมอย่างเป็นทางการ</p><label>นักกีฬา <select id="bc-career-player"><option value="">เลือกนักกีฬา</option>'+directory.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name+' · '+p.id)+'</option>').join('')+'</select></label><div id="bc-career-detail"></div>';
  const el=$('bc-career-player');if(directory.some(p=>p.id===playerId))el.value=playerId;
  function draw(){
   const id=el.value,target=$('bc-career-detail');if(!id){target.textContent='เลือกนักกีฬาจากข้อมูลที่ยืนยันแล้ว';return;}
@@ -657,7 +657,7 @@ async function showPlayerDirectory(mode){
  const docs=new Map();
  if(apiOnly){
   // At most 25 retained sidecars per view, never query the provider directly.
-  const eligible=sourceRows.filter(r=>final(r)&&r.date<cutoff&&Date.parse(r.start)<=Date.now()&&(!team||[String(r.aId),String(r.bId)].includes(team))).sort((a,b)=>Date.parse(b.start)-Date.parse(a.start));
+  const eligible=sourceRows.filter(r=>final(r)&&r.date<cutoff&&Date.parse(r.start)<=Date.now()&&(mode==='playercareer'||!team||[String(r.aId),String(r.bId)].includes(team))).sort((a,b)=>Date.parse(b.start)-Date.parse(a.start));
   const pinned=mode==='playerprofile'?eligible.find(r=>r.id===playerMatchId):null;
   const candidates=pinned?[pinned,...eligible.filter(r=>r.id!==pinned.id).slice(0,24)]:eligible.slice(0,25);
   for(let i=0;i<candidates.length;i+=4){await Promise.all(candidates.slice(i,i+4).map(async r=>{try{const doc=await get('basketball-api/player-stats/'+r.date+'/'+r.sourceMatchId+'.json.gz');docs.set(r.id,doc);}catch{}}));if(request!==boxRequest||selected!==league||view!==mode)return;}
