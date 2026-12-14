@@ -256,3 +256,18 @@ const auditSheets=R.rankExportSheets([{name:'A'}],[[]],{coverageAudits:[auditRes
 assert.equal(auditSheets.at(-2).name,'Coverage summary');assert.equal(auditSheets.at(-1).name,'Publication audit');assert.equal(auditSheets.at(-1).rows.length,8);
 assert(R.rankCoverageHtml([{name:'A & B'}],[auditResult]).includes('A &amp; B'));
 console.log('PASS: V16 historical coverage reconciliation, publication conflicts, missing and invalid records, target gap, future cutoff and Excel audit');
+
+const mobileView=R.rankInitialView(12,true);
+assert.equal(mobileView.start,8);assert.equal(mobileView.count,4);assert.equal(mobileView.compact,true);
+assert.equal(R.rankInitialView(2,true).count,2);assert.equal(R.rankInitialView(0,true).count,0);
+assert.equal(R.rankInitialView(12,false).count,12);
+assert(R.rankViewDisabled(12,mobileView,'in'));assert(!R.rankViewDisabled(12,mobileView,'left'));assert(!R.rankViewDisabled(12,mobileView,'reset'));
+const mobileMarkup=R.combinedHtml([{name:'A'}],[viewRow],true,true);
+assert(mobileMarkup.includes('viewBox="0 0 400 356"')&&mobileMarkup.includes('แสดงช่วง 9–12 / 12'));
+assert.equal((mobileMarkup.match(/data-rh-rank-label="/g)||[]).length,4);
+assert(mobileMarkup.includes('data-rh-local-detail')&&mobileMarkup.includes('11 / 11'));
+assert.equal((R.combinedHtml([{name:'A'}],[viewRow]).match(/data-rh-rank-label="/g)||[]).length,12);
+assert.equal((R.rankImageSVG({name:'A'},viewRow).match(/data-rh-rank-label="/g)||[]).length,12);
+const mobileCSS=fs.readFileSync('dist/rank-history-charts.css','utf8');
+assert(mobileCSS.includes('@media(max-width:600px)')&&mobileCSS.includes('min-height:44px')&&mobileCSS.includes('overscroll-behavior-x:contain'));
+console.log('PASS: V17 compact mobile viewport, control boundaries, local detail, full-scope indicators and exports, responsive CSS');
