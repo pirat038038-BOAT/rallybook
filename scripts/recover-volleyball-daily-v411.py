@@ -10,7 +10,7 @@ import tempfile
 
 from volleyball_daily_recovery_v411 import (
     TH, before_kickoff_table, fill_cbv_final, fill_espn, fill_gender, historical_gender_index, ids, known_identity,
-    previous_table, reconcile_placeholders, result_index, retain_fixture_metadata, retain_result_sets, standings_index, team_form, time,
+    previous_table, reconcile_placeholders, recover_rank_pair, retained_native_rank_pair, result_index, retain_fixture_metadata, retain_result_sets, standings_index, team_form, time,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,7 +43,7 @@ def recovery(docs, history, observations, days, now, saved_tables=(), previous_t
     rows = [r for d in docs.values() for r in d["matches"]]
     history = list(history)
     gender = historical_gender_index(rows, history, now)
-    tables, table_conflicts = standings_index(rows, now, saved_tables)
+    tables, table_conflicts = standings_index(rows + [r for r in history if isinstance(r,dict)], now, saved_tables)
     retained = defaultdict(list)
     for row in history:
         if isinstance(row, dict) and isinstance(row.get("id"), str):
@@ -80,6 +80,8 @@ def recovery(docs, history, observations, days, now, saved_tables=(), previous_t
             if retain_result_sets(row, retained.get(row["id"], []), now):
                 counts["periodScores"] += 1
             table = before_kickoff_table(row, tables, now)
+            rank_pair = table if row.get("provider") == "ESPN" else retained_native_rank_pair(row, retained.get(row["id"], []), now)
+            counts["nativeRankSides"] += recover_rank_pair(row, rank_pair, now)
             previous_ranks = previous_table(row, table, previous_tables or {}, now)
             form = team_form(row, forms, now)
             previous = row.get("volleyballRecovery")
