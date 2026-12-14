@@ -188,6 +188,40 @@ with TemporaryDirectory() as folder:
 print('Passed independent tour ranking recovery, unknown-gender guard and competition-type coverage.')
 print('PASS: singles rank profile URL, retained rank proof, conflicting duplicates and identical duplicate idempotence.')
 
+# Upcoming current-rank display is not match-date evidence.
+with TemporaryDirectory() as folder:
+    folder=pathlib.Path(folder)
+    week='2026-12-14'
+    source='https://www.tennisexplorer.com/ranking/atp-men/?date='+week+'&t=singles'
+    table={'date':week,'complete':True,'gender':'men','discipline':'singles','source':source,
+           'players':{p['url']:{'rank':i+21,'url':p['url']} for i,p in enumerate(players.values())}}
+    path=folder/(week+'-men-singles.json.gz')
+    fields['save'](path,table)
+    def future_fixture():
+        r=copy.deepcopy(row);r[5]='scheduled';r[6]=None;r[7]='';r[12]='2026-12-15';r[13]=[None,None];r[15]='men';r[16]={}
+        return {'date':'2026-12-15','matches':[r],'events':{r[2]:{'gender':'men'}},'players':copy.deepcopy(players)}
+    upcoming=fields['apply_upcoming_singles_ranks']
+    today=dt.date(2026,12,14)
+    fixture=future_fixture()
+    assert upcoming(fixture,folder,today)==2
+    assert fixture['players']['player/a']['rank']==21 and fixture['players']['player/b']['rank']==22
+    assert fixture['players']['player/a']['rankDate']==week and fixture['players']['player/a']['rankSource']==source
+    assert fixture['matches'][0][13]==[None,None] and 'singlesRankingEvidence' not in fixture['matches'][0][16]
+    assert upcoming(fixture,folder,today)==0
+    fixture=future_fixture();fixture['players']['player/a']['rank']=99
+    assert upcoming(fixture,folder,today)==1 and fixture['players']['player/a']['rank']==99
+    fixture=future_fixture();fixture['matches'][0][16]['catalogueTournamentConflict']={}
+    fixture['matches'][0][16]['catalogueTournamentConflict']={'reason':'conflict'}
+    assert upcoming(fixture,folder,today)==0
+    fixture=future_fixture();fixture['matches'].append(copy.deepcopy(fixture['matches'][0]));fixture['matches'][1][13]=[99,None]
+    assert upcoming(fixture,folder,today)==0
+    assert upcoming(future_fixture(),folder,dt.date(2026,12,13))==0
+    assert upcoming(future_fixture(),folder,dt.date(2026,12,15))==0
+    fields['save'](path,dict(table,complete=False))
+    assert upcoming(future_fixture(),folder,today)==0
+print('PASS: upcoming current rank uses same-week complete publication, no historical rank mutation or conflicting identity.')
+
+
 # Actual source label formats: Challenger Soma Bay and WTA Angers.
 # A bare tour label supplies no numeric tier, and doubles surname labels are not full names.
 assert fields['catalogue_draw']('Challenger Soma Bay')==('Challenger','men')
