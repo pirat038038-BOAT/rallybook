@@ -21,6 +21,7 @@ on:
       - 'scripts/*football-team-context-stage.cjs'
       - 'scripts/*football-league-performance.cjs'
       - 'scripts/*football-league-hourly-review.cjs'
+      - 'scripts/*football-hourly-stage-validation.cjs'
       - 'scripts/*football-league-release-preflight.cjs'
       - 'scripts/*football-native-context*.py'
       - 'scripts/*football-1x2-recovery-stage.py'
@@ -201,6 +202,17 @@ jobs:
         with:
           name: football-daily-column-stage
           path: football-daily-column-stage.json
+          retention-days: 7
+      - run: node scripts/check-football-hourly-stage-validation.cjs
+      - name: Validate all retained recovery reports together (no scheduler changes)
+        run: |
+          node scripts/football-hourly-stage-validation.cjs . > football-hourly-stage-validation.json
+          node -e "const r=require('./football-hourly-stage-validation.json'); console.log(JSON.stringify({state:r.state,metrics:r.metrics.length,belowTarget:r.gaps.length,stageResults:r.stageResults,networkRequests:r.networkRequests,canonicalWrites:r.canonicalWrites})); if(r.releaseReady!==false||r.publicationAuthorized!==false)process.exit(1)"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-hourly-stage-validation
+          path: football-hourly-stage-validation.json
           retention-days: 7
       - name: Audit retained Priority A data (no provider requests)
         run: node scripts/football-league-refresh-review.cjs > football-league-refresh-review.json
