@@ -520,6 +520,31 @@ def badminton_prior_compatible(row,prior):
   a,b=row.get(key),prior.get(key)
   if (a not in (None,'') or b not in (None,'')) and a!=b:return False
  return True
+def badminton_keep_incomplete_final(prior,row,now):
+ # A newer completed flag with missing result cells is not a correction.
+ # Keep the original confirmed regular result and its observation clock.
+ if prior.get('status')!='completed' or row.get('status')!='completed':return None
+ if any(r.get('supplemental') or r.get('sourceConflicts') or r.get('periodScoreConflict') or re.search(r'retir|walkover|walk.over|withdraw|abandon|cancel|default|awarded',str(r.get('statusDetail') or ''),re.I) or any(not isinstance(x,dict) or x.get('mappingConflict') for x in r.get('alsoReportedBy',[]) or []) for r in (prior,row)):return None
+ if not badminton_prior_compatible(row,prior):return None
+ try:
+  before,after=[dt.datetime.fromisoformat(r['checkedAt'].replace('Z','+00:00')) for r in (prior,row)]
+  if any(t.utcoffset() is None for t in (before,after,now)) or not before<after<=now:return None
+ except (KeyError,ValueError,TypeError,AttributeError,OverflowError):return None
+ score=prior.get('score');winner=prior.get('winner')
+ if not isinstance(score,list) or len(score)!=2 or not all(re.fullmatch(r'[0-2]',str(v)) for v in score) or type(winner) is not int or winner not in (1,2) or str(score[winner-1])!='2' or str(score[2-winner]) not in ('0','1'):return None
+ incoming=row.get('score');new_winner=row.get('winner')
+ missing_score=incoming is None or incoming==[] or isinstance(incoming,list) and len(incoming)==2 and all(v is None or v=='' for v in incoming)
+ same_score=isinstance(incoming,list) and len(incoming)==2 and list(map(str,incoming))==list(map(str,score))
+ if not (missing_score or same_score and new_winner is None):return None
+ if new_winner is not None and (type(new_winner) is not int or new_winner!=winner):return None
+ # Do not discard new game observations, partial conflicting totals or
+ # terminal exception reports under this narrow missing-only rule.
+ games=row.get('periodScores')
+ if games not in (None,[],[[],[]]):return None
+ saved=copy.deepcopy(prior)
+ saved['incompleteFinalRetained']={'checkedAt':row['checkedAt'],'source':row.get('source'),'reason':'new_completed_observation_missing_result_cells'}
+ return saved
+
 def badminton_recover_retained_final(prior,row,now):
  # A later incomplete-status observation may carry missing metadata for
  # the exact same event. Keep the completed result and its observation
@@ -1551,6 +1576,10 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
     if row['date']!=day.isoformat():continue
     prior=matches.get(row['id'])
     if sport=='badminton' and prior:
+     retained=badminton_keep_incomplete_final(prior,row,dt.datetime.now(TZ))
+     if retained is not None:
+      matches[row['id']]=retained
+      continue
      disputed=badminton_retain_final(prior,row)
      if disputed is not None:
       matches[row['id']]=disputed
