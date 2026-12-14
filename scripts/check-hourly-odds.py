@@ -258,6 +258,19 @@ assert len(M['hourly_order'](busy[:1]+future[:1],day,30))==2
 assert len(M['hourly_order']([candidates[0],candidates[0]],day,4))==1
 assert M['hourly_order']([candidates[0],candidate('old-complete',1,d=future_dates[0])],day,4)==[]
 print('PASS tennis future date rotation: capped slots, no duplicates, three future dates and unused capacity reuse')
+# V13: reserve at most 10% of planned slots for eligible untimed pairs,
+# while preserving the future-day slots and the total request cap.
+untimed=[candidate('untimed-'+str(i),2) for i in range(10)]
+untimed_ids={x[2] for x in untimed}
+queue=M['hourly_order'](busy+future+untimed,day,30,untimed_ids)
+assert len(queue)==len({x[0] for x in queue})==30
+assert [queue[i][0] for i in (0,10,20)]==['untimed-0','untimed-1','untimed-2']
+assert [queue[i][1] for i in (9,19,29)]==future_dates
+assert M['hourly_order'](busy+future,day,30,set())==M['hourly_order'](busy+future,day,30)
+assert len(M['hourly_order'](untimed,day,30,untimed_ids))==10
+assert M['hourly_order'](untimed,day,0,untimed_ids)==[]
+print('PASS: untimed A/B recovery reservation, future rotation, unique IDs and spare-capacity reuse')
+
 
 for name in ['run-github-refresh.py','refresh-market-odds.py','refresh-sports-context.py','refresh-sports-odds-fallback.py','report-odds-freshness.py','publish-github-data.py']:
  p=ROOT/'scripts'/name;compile(p.read_text(),str(p),'exec')
@@ -1904,3 +1917,18 @@ assert daily_priority({},gap_row,{},now.date(),now.date(),now)==0
 gap_row[8]=[None,None];gap_row[5]='completed'
 assert daily_priority({},gap_row,{},now.date(),now.date(),now)==0
 print('PASS: bounded daily A/B gap priority, future dates, completed match and cooldown protection.')
+untimed_eligible=M['untimed_price_recovery_eligible']
+gap_row[5]='scheduled';gap_row[1]=None;gap_row[11]='source-date-unknown-time'
+assert untimed_eligible({},gap_row,now.date(),now.date(),now)
+assert not untimed_eligible({'lastAttemptAt':fresh_stamp},gap_row,now.date(),now.date(),now)
+assert not untimed_eligible({'lastError':'network'},gap_row,now.date(),now.date(),now)
+assert not untimed_eligible({'winnerComplete':True},gap_row,now.date(),now.date(),now)
+assert not untimed_eligible({},gap_row,now.date()+dt.timedelta(days=1),now.date(),now)
+gap_row[8]=[1.5,2.5]
+assert not untimed_eligible({},gap_row,now.date(),now.date(),now)
+gap_row[8]=[None,None];gap_row[1]='12:30';gap_row[11]='Thailand'
+assert not untimed_eligible({},gap_row,now.date(),now.date(),now)
+gap_row[1]=None;gap_row[11]='source-date-unknown-time';gap_row[5]='completed'
+assert not untimed_eligible({},gap_row,now.date(),now.date(),now)
+print('PASS: untimed pair eligibility, existing prices, terminal states and retry gate.')
+
