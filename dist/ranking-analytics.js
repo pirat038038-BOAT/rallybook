@@ -12,27 +12,27 @@ async function analyze(get,{type,week,limit=10,source=null,tour=null,onProgress=
  const mixed=type==='mixed'&&!source?new Set(m.mixedPlayers):null,cache=new Map(),seen=new Map(keys.map(k=>[k,new Map()])),previous=new Map(),results=[];
  async function snapshot(key,start,end){
   const info=m.types[key],date=info.expected.filter(d=>d<=end).sort().at(-1),entry=info.publications[date];
-  if(!date||!entry||entry.positiveOnly||date<start&&!info.calendarVerified)return null;
+  if(!date||!entry||date<start&&!info.calendarVerified)return null;
   if(!cache.has(entry.path)){const p=Promise.resolve().then(()=>get(entry.path)).catch(()=>null);cache.set(entry.path,p);if(cache.size>12)cache.delete(cache.keys().next().value)}
   const data=await cache.get(entry.path);
-  if(window.RallybookRankings.publicationStatus(entry,data,date)!=='complete')return null;
+  const publication=window.RallybookRankings.publicationStatus(entry,data,date);if(publication==='invalid')return null;
   const all=data.players,rows=Object.create(null);
   if(source){if(ranked(all[source]))rows[source]=all[source]}
   else for(const [u,p] of Object.entries(all))if(ranked(p)&&(!mixed||mixed.has(u)))rows[u]=p;
-  return {date,provider:window.RallybookRankings.publicationProvider(entry,data),rows};
+  return {date,provider:window.RallybookRankings.publicationProvider(entry,data),complete:publication==='complete',rows};
  }
- if(weeks.length){const start=shift(weeks[0],-7),end=shift(weeks[0],-1);for(const key of keys){const s=await snapshot(key,start,end);previous.set(key,s);if(s)seen.get(key).set(s.provider,new Set(Object.keys(s.rows)))}}
+ if(weeks.length){const start=shift(weeks[0],-7),end=shift(weeks[0],-1);for(const key of keys){const s=await snapshot(key,start,end);previous.set(key,s?.complete?s:null);if(s)seen.get(key).set(s.provider,new Set(Object.keys(s.rows)))}}
  for(const [i,w] of weeks.entries()){
   const end=[shift(w,6),m.today].sort()[0],events=[],status=[],current=[];
   for(const key of keys){
-   const a=previous.get(key),b=await snapshot(key,w,end),byProvider=seen.get(key),history=byProvider.get(b?.provider)||new Set(),valid=!!a&&!!b&&a.provider===b.provider;
-   status.push(valid);current.push({key,date:b?.date??null,rank:source?b?.rows[source]?.rank??null:null,known:!!b});
+   const a=previous.get(key),b=await snapshot(key,w,end),byProvider=seen.get(key),history=byProvider.get(b?.provider)||new Set(),valid=!!a&&!!b?.complete&&a.provider===b.provider;
+   status.push(valid);current.push({key,date:b?.complete?b.date:null,rank:source&&b?.complete?b.rows[source]?.rank??null:null,known:!!b?.complete});
    if(valid&&i>=visibleFrom){
     for(const [u,p] of Object.entries(a.rows))if(!ranked(b.rows[u]))events.push({url:u,key,kind:'out',prior:p.rank,rank:null,country:bios[u]?.country||p.country||'ไม่ทราบ',name:bios[u]?.name||p.name||u,tour:key.split('-')[0]});
     for(const [u,p] of Object.entries(b.rows))if(!ranked(a.rows[u]))events.push({url:u,key,kind:history.has(u)?'return':'entry',prior:null,rank:p.rank,country:bios[u]?.country||p.country||'ไม่ทราบ',name:bios[u]?.name||p.name||u,tour:key.split('-')[0]});
    }
    if(b){for(const u of Object.keys(b.rows))history.add(u);byProvider.set(b.provider,history);}
-   previous.set(key,b);
+   previous.set(key,b?.complete?b:null);
   }
   const verified=status.every(Boolean),partial=!verified&&status.some(Boolean),count=k=>verified||partial?events.filter(e=>e.kind===k).length:null;
   if(i>=visibleFrom)results.push({week:w,verified,partial,out:count('out'),returns:count('return'),entries:count('entry'),events:verified||partial?events:[],current});onProgress(i+1,weeks.length);
@@ -53,15 +53,15 @@ async function archiveProfiles(get,{type,week,players,onProgress=()=>{}}){
   let cachedPath=null,cached=null,lastProvider=null;
   for(const w of weeks){
    const end=[shift(w,6),m.today].sort()[0],date=info.expected.filter(d=>d<=end).sort().at(-1),entry=info.publications[date];
-   let s=null;
-   if(entry&&!entry.positiveOnly&&(date>=w||info.calendarVerified)){
+   let s=null,evidence=null;
+   if(entry&&(date>=w||info.calendarVerified)){
     if(cachedPath!==entry.path){cachedPath=entry.path;cached=await Promise.resolve().then(()=>get(entry.path)).catch(()=>null)}
-    const v=cached;if(window.RallybookRankings.publicationStatus(entry,v,date)==='complete')s=v;
+    const v=cached,status=window.RallybookRankings.publicationStatus(entry,v,date);if(status!=='invalid')evidence=v;if(status==='complete')s=v;
    }
    const provider=s?window.RallybookRankings.publicationProvider(entry,s):null;
    for(const p of group){
     const t=result.get(p.url);
-    if(!s){t.missingWeeks++;t.unrankedStreak=null;prev.delete(p.url);continue}
+    if(!s){if(evidence&&ranked(evidence.players[p.url])){if(!observedProviders.has(p.url))observedProviders.set(p.url,new Set());observedProviders.get(p.url).add(window.RallybookRankings.publicationProvider(entry,evidence));}t.missingWeeks++;t.unrankedStreak=null;prev.delete(p.url);continue}
     t.knownWeeks++;const r=s.players[p.url],has=ranked(r),before=prev.get(p.url),comparable=before!==undefined&&provider===lastProvider;
     if(comparable&&before&&!has){t.dropCount++;t.latestDropWeek=w}
     if(comparable&&!before&&has&&observedProviders.get(p.url)?.has(provider))t.returnCount++;
