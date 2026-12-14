@@ -1,31 +1,31 @@
 {
   "sports": {
     "basketball": {
-      "attemptedAt": "2026-12-14T10:00:58.318052+00:00",
-      "reservedHour": "2026-12-14T10",
-      "requests": 0,
+      "attemptedAt": "2026-12-14T11:46:47.216475+00:00",
+      "reservedHour": "2026-12-14T11",
+      "requests": 1,
       "reserved": 2,
       "mode": "approved_supplement",
       "status": "stopped",
       "marketGaps": {
         "2026-12-14": {
           "moneyline": {
-            "missing": 19,
+            "missing": 12,
             "stale": 0,
-            "fresh": 2
+            "fresh": 1
           },
           "handicap": {
-            "missing": 19,
+            "missing": 12,
             "stale": 0,
-            "fresh": 2
+            "fresh": 1
           },
           "totals": {
-            "missing": 21,
+            "missing": 13,
             "stale": 0,
             "fresh": 0
           },
           "oddEven": {
-            "missing": 21,
+            "missing": 13,
             "stale": 0,
             "fresh": 0
           }
@@ -64,19 +64,24 @@
           "oddsArchive": "ok"
         }
       },
-      "gamesDateBackoff": {
-        "2026-12-15": {
-          "reason": "provider_error_or_invalid_schema",
-          "checkedAt": "2026-12-14T07:23:08.422535+00:00",
-          "issue": "provider_error_multiple_or_unknown"
-        },
-        "2026-12-14": {
-          "reason": "provider_error_or_invalid_schema",
-          "checkedAt": "2026-12-14T08:05:27.077629+00:00",
-          "issue": "provider_error_multiple_or_unknown"
+      "targetDate": "2026-12-14",
+      "upcomingCanonical": 13,
+      "missingOrStaleMarketWeight": 208,
+      "quotaChecks": [
+        {
+          "endpoint": "/games",
+          "limit": "free_100",
+          "remaining": "valid"
         }
+      ],
+      "remaining": 99,
+      "gamesResponseIssue": "provider_error_multiple_or_unknown",
+      "gamesDateFailure": {
+        "date": "2026-12-14",
+        "reason": "provider_error_or_invalid_schema",
+        "until": "2026-12-14T14:46:48.696184+00:00"
       },
-      "reason": "games_dates_in_cooldown"
+      "reason": "provider_error_or_invalid_schema"
     }
   }
 }

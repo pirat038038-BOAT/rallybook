@@ -1,7 +1,7 @@
 {
   "version": "6.20",
-  "generatedAt": "2026-12-14T10:58:42.403741+00:00",
-  "sourceGeneratedAt": "2026-12-14T10:58:41.992769+00:00",
+  "generatedAt": "2026-12-14T11:48:25.502658+00:00",
+  "sourceGeneratedAt": "2026-12-14T11:48:25.041326+00:00",
   "targetPct": 90,
   "days": {
     "2026-12-14": {
@@ -4504,9 +4504,9 @@
         },
         "freshPrice": {
           "applicable": 13,
-          "available": 3,
-          "coveragePct": 23.08,
-          "additionalNeeded": 9,
+          "available": 1,
+          "coveragePct": 7.69,
+          "additionalNeeded": 11,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -4745,12 +4745,12 @@
         "lossesA",
         "winsA"
       ],
-      "additionalFieldsTo90": 105,
+      "additionalFieldsTo90": 107,
       "worklist": {
         "providers": [
           {
             "provider": "Betapilive",
-            "additionalFieldsTo90": 85,
+            "additionalFieldsTo90": 86,
             "columns": [
               {
                 "column": "previousRankA",
@@ -4862,6 +4862,18 @@
                 ]
               },
               {
+                "column": "freshPrice",
+                "applicable": 6,
+                "available": 1,
+                "additionalNeeded": 5,
+                "coveragePct": 16.67,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
                 "column": "gender",
                 "applicable": 8,
                 "available": 3,
@@ -4871,18 +4883,6 @@
                   "Scores24",
                   "ESPN",
                   "VolleyballAPI"
-                ]
-              },
-              {
-                "column": "freshPrice",
-                "applicable": 6,
-                "available": 2,
-                "additionalNeeded": 4,
-                "coveragePct": 33.33,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
                 ]
               },
               {
@@ -4933,8 +4933,20 @@
           },
           {
             "provider": "Scores24",
-            "additionalFieldsTo90": 35,
+            "additionalFieldsTo90": 36,
             "columns": [
+              {
+                "column": "freshPrice",
+                "applicable": 7,
+                "available": 0,
+                "additionalNeeded": 7,
+                "coveragePct": 0.0,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
               {
                 "column": "previousRankA",
                 "applicable": 7,
@@ -4966,18 +4978,6 @@
                 "sourceRoutes": [
                   "Scores24",
                   "VolleyballAPI"
-                ]
-              },
-              {
-                "column": "freshPrice",
-                "applicable": 7,
-                "available": 1,
-                "additionalNeeded": 6,
-                "coveragePct": 14.29,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
                 ]
               },
               {
@@ -5803,8 +5803,17 @@
             "competition": "Liga Siatkowki, women",
             "gender": "women",
             "matches": 1,
-            "missingPriorityFields": 3,
+            "missingPriorityFields": 4,
             "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
               {
                 "column": "previousRankA",
                 "missing": 1,
@@ -5837,8 +5846,17 @@
             "competition": "Poland. Tauron Liga",
             "gender": "men",
             "matches": 1,
-            "missingPriorityFields": 3,
+            "missingPriorityFields": 4,
             "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
               {
                 "column": "previousRankA",
                 "missing": 1,
