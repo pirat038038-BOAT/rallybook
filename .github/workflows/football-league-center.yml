@@ -22,6 +22,7 @@ on:
       - 'scripts/*football-league-performance.cjs'
       - 'scripts/*football-league-hourly-review.cjs'
       - 'scripts/*football-hourly-stage-validation.cjs'
+      - 'scripts/*football-release-candidate-stage.cjs'
       - 'scripts/*football-league-release-preflight.cjs'
       - 'scripts/*football-native-context*.py'
       - 'scripts/*football-1x2-recovery-stage.py'
@@ -213,6 +214,17 @@ jobs:
         with:
           name: football-hourly-stage-validation
           path: football-hourly-stage-validation.json
+          retention-days: 7
+      - run: node scripts/check-football-release-candidate-stage.cjs
+      - name: Assemble and read back isolated football release candidate (no deployment)
+        run: |
+          node scripts/football-release-candidate-stage.cjs . > football-release-candidate-stage.json
+          node -e "const r=require('./football-release-candidate-stage.json'); console.log(JSON.stringify({historyRows:r.historyRows,restoredContexts:r.restoredContexts,historyAdded:r.historyAdded,metadataChanged:r.metadataChanged,days:r.days.length,files:r.manifest.length,coverageGaps:r.coverageGaps.length,releaseReady:r.releaseReady})); if(r.releaseReady!==false||r.publicationAuthorized!==false||r.canonicalWrites!==0)process.exit(1)"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-release-candidate-stage
+          path: football-release-candidate-stage.json
           retention-days: 7
       - name: Audit retained Priority A data (no provider requests)
         run: node scripts/football-league-refresh-review.cjs > football-league-refresh-review.json
