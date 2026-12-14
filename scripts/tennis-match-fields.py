@@ -48,6 +48,25 @@ def explicit_round_label(value):
     return None
 
 
+def explicit_court_fields(value):
+    """Normalize explicit court synonyms; never infer surface from venue."""
+    if not isinstance(value,str):return {}
+    label=' '.join(value.lower().replace('(',' ').replace(')',' ').split())
+    # A court suffix is accepted only immediately after a known surface.
+    # Unknown modifiers (e.g. synthetic, red, or hard/clay) stay unresolved.
+    label=re.sub(r'\b(hard|clay|grass|carpet) courts?\b',r'\1',label)
+    label=re.sub(r'\bhardcourt\b','hard',label)
+    tokens=label.split()
+    if not tokens or not all(t in {*COURTS,'indoor','indoors','outdoor','outdoors'} for t in tokens):
+        return {}
+    surfaces={COURTS[t] for t in tokens if t in COURTS}
+    venues={t.rstrip('s') for t in tokens if t.rstrip('s') in ('indoor','outdoor')}
+    facts={}
+    if len(surfaces)==1:facts['surface']=surfaces.pop()
+    if len(venues)==1:facts['venue']='I' if venues.pop()=='indoor' else 'O'
+    return facts
+
+
 def detail_start_candidate(doc,row,day,clock,observed):
     """Review-only explicit Berlin-clock kickoff for an untimed fixture."""
     if row[1] is not None or row[11]!='source-date-unknown-time':
@@ -104,14 +123,7 @@ def parse_fields(body, row, players, observed):
     facts = {}
     candidate=detail_start_candidate(doc,row,day,parts[1],observed)
     if candidate:facts['startCandidateUtc']=candidate
-    tokens = parts[4].replace('(',' ').replace(')',' ').split()
-    if tokens and all(t in {*COURTS,'indoor','indoors','outdoor','outdoors'} for t in tokens):
-        surfaces = {COURTS[t] for t in tokens if t in COURTS}
-        venues = {t.rstrip('s') for t in tokens if t.rstrip('s') in ('indoor','outdoor')}
-        if len(surfaces) == 1:
-            facts['surface'] = surfaces.pop()
-        if len(venues) == 1:
-            facts['venue'] = 'I' if venues.pop() == 'indoor' else 'O'
+    facts.update(explicit_court_fields(parts[4]))
     round_code=explicit_round_label(parts[3])
     if round_code:facts['round']=round_code
     if not facts:
