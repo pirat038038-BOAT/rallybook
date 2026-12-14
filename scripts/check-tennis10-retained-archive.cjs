@@ -21,6 +21,8 @@ function sameKeys(a,b,label){assert.deepEqual([...a].sort(),[...b].sort(),label)
  const rows=[];
  for(const type of ['men-singles','women-singles','men-doubles','women-doubles','mixed']){
   const history=await analyze(get,{type,week:weeks.at(-1),limit:weeks.length});
+  const full=await analyze(get,{type,week:weeks.at(-1),limit:m.weeks.length});
+  assert.equal(JSON.stringify(history),JSON.stringify(full.slice(-weeks.length)),type+' short and annual analytics must agree');
   for(const week of weeks){
    const {data}=await load(get,{type,week,view:'entries'}),trend=history.find(r=>r.week===week);
    assert.ok(trend,'Missing analytics week '+week);
@@ -43,7 +45,7 @@ function sameKeys(a,b,label){assert.deepEqual([...a].sort(),[...b].sort(),label)
   }
  }
  const summary=Object.fromEntries(['full','partial','unverified'].map(k=>[k,rows.filter(r=>r.verified===k).length]));
- const report={archiveDate:m.today,weeks,summary,scope:'retained snapshots; mixed uses individual doubles rankings; counts are not live coverage',rows};
+ const report={archiveDate:m.today,weeks,summary,scope:'retained snapshots; mixed uses individual doubles rankings; counts are not live coverage',displayRangeConsistency:'last five weeks equal annual analytics',rows};
  console.log(JSON.stringify(report,null,2));
  if(process.env.GITHUB_STEP_SUMMARY){
   const fmt=v=>v==null?'—':String(v);
