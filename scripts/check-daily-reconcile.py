@@ -1361,6 +1361,30 @@ assert any(v['edition']==round_url for v in report['attempts'])
 assert fixture['events']['full']['venue']=='I'
 print('PASS: upcoming venue recovery slot within existing eight-request budget.')
 
+# Upcoming round+venue gaps can reuse the venue reservation without
+# double-booking a round-only slot or increasing the eight-edition cap.
+fixture=round_doc()
+fixture['date']='2026-12-08'
+fixture['matches'][0][9]=None
+fixture['matches'][0][12]=fixture['date']
+another=list(fixture['matches'][0]);another[0]='te-994'
+fixture['matches'].append(another)
+for i in range(8):
+    key='combined-missing'+str(i)
+    url='https://www.tennisexplorer.com/test-combined-venue-'+str(i)+'/2026/atp-men/'
+    fixture['events'][key]={'url':url,'title':'Test '+str(i),'gender':'men'}
+    row=list(fixture['matches'][1]);row[0]='te-'+str(6000+i);row[2]=key;row[12]=fixture['date']
+    fixture['matches'].append(row)
+report=E['hourly_metadata']([fixture],round_now,limit=8,fetcher=venue_fetch,overrides={},retained=({},{}))
+assert report['combinedRoundVenueReserved']==1 and report['venueOnlyReserved']==0
+assert report['venueOnlySelected']==0 and report['venueOnlyDeferred']==0
+assert len(report['attempts'])==len({v['edition'] for v in report['attempts']})==8
+assert fixture['events']['full']['venue']=='I'
+report=E['hourly_metadata']([fixture],round_now+dt.timedelta(hours=1),limit=8,fetcher=venue_fetch,overrides={},retained=({},{}))
+assert report['combinedRoundVenueReserved']==0
+print('PASS: combined upcoming round and venue reservation, unique edition and cooldown.')
+
+
 # Reuse already downloaded match detail evidence without additional requests.
 record=pending_result()
 record['id']='te-123'
