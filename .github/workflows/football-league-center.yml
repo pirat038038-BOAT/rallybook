@@ -16,6 +16,7 @@ on:
       - 'scripts/check-football-league-history.cjs'
       - 'scripts/check-football-league-player-recovery.cjs'
       - 'scripts/check-football-league-team-recovery.cjs'
+      - 'scripts/*football-lineup-stage.cjs'
       - 'scripts/*football-league-refresh-review.cjs'
       - 'scripts/*football-priority-a-source-audit.cjs'
       - 'scripts/*football-priority-a-fixture-stage.py'
@@ -52,6 +53,17 @@ jobs:
       - run: node scripts/check-football-league-history.cjs
       - run: node scripts/check-football-league-player-recovery.cjs
       - run: node scripts/check-football-league-team-recovery.cjs
+      - run: node scripts/check-football-lineup-stage.cjs
+      - name: Stage verified lineup recovery (isolated temporary archive, no publication)
+        run: |
+          node scripts/football-lineup-stage.cjs --stage > football-lineup-stage-report.json
+          node -e "const r=require('./football-lineup-stage-report.json'); console.log(JSON.stringify({eligible:r.eligible,cacheMatches:r.cacheMatches,recoveredMatches:r.recoveredMatches,recoveredFields:r.recoveredFields,fullXIBefore:r.fullXIBefore,fullXIAfter:r.fullXIAfter,conflictMatches:r.conflictMatches,rejectedMatches:r.rejectedMatches,canonicalWrites:r.canonicalWrites,networkRequests:r.networkRequests,stagedMatches:r.stagedMatches}))"
+          git diff --exit-code -- dist/sports-detail/football/history.json.gz data/football-summary-cache.json.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-lineup-stage-report
+          path: football-lineup-stage-report.json
+          retention-days: 7
       - name: Audit retained Priority A data (no provider requests)
         run: node scripts/football-league-refresh-review.cjs > football-league-refresh-review.json
       - uses: actions/upload-artifact@v4
