@@ -228,6 +228,28 @@ jobs:
           if not any(p.get('sourceDate')==today and not p.get('error') and p.get('matches',0)>0 for p in report.get('sourcePages',[])) or not report.get('freshMatches'):
               raise SystemExit('No verified current-day evidence; retain last published snapshot')
           PY
+      # Optional derived review only, after the normal provider refresh and validation.
+      # No provider quota, no canonical mutation, no extra schedule.
+      - name: Review football Priority A coverage and recovery
+        id: football_league_review
+        if: vars.RALLYBOOK_FOOTBALL_LEAGUE_REVIEW_APPROVED == 'yes'
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/football-league-hourly-review.json"
+          rm -f "$report" "$report.tmp"
+          timeout 90s node scripts/football-league-hourly-review.cjs > "$report.tmp"
+          mv "$report.tmp" "$report"
+      - name: Record optional football review failure
+        if: steps.football_league_review.outcome == 'failure'
+        run: echo "::warning::Football league review unavailable; no new recovery report published"
+      - uses: actions/upload-artifact@v4
+        if: steps.football_league_review.outcome == 'success'
+        with:
+          name: football-league-hourly-review
+          path: ${{ runner.temp }}/football-league-hourly-review.json
+          retention-days: 7
       - name: Preserve verified data on private main
         shell: bash
         run: |
