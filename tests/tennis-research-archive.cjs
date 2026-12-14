@@ -59,6 +59,22 @@ const server=http.createServer((req,res)=>{
   assert(await page.locator('#autoCoverageTable tbody tr').count()>0,'Coverage snapshot missing');
   const setRows=await page.locator('#periodTable tbody tr').count();
   checks.push({check:'actual set score rows',rows:setRows,detail:await page.locator('#periodStatus').innerText()});
+  await page.evaluate(()=>{location.hash='research-module-5'});
+  await page.waitForFunction(()=>document.querySelector('#research-module-5').closest('section').classList.contains('research-view-active-v37'));
+  assert(await page.locator('#tennisCareerTable tbody tr').count()>0,'Selected player evidence missing');
+  await page.locator('#tennisCareerLoad').click();
+  await page.waitForFunction(()=>!document.getElementById('tennisCareerLoad').disabled,undefined,{timeout:90000});
+  const careerStatus=await page.locator('#tennisCareerStatus').innerText();
+  assert.match(careerStatus,/โหลดคลัง Career High/);
+  assert(!careerStatus.includes('อ่านคลังไม่ได้'),careerStatus);
+  assert(await page.locator('#tennisCareerCsv').isEnabled(),'Player evidence export disabled');
+  const downloadPromise=page.waitForEvent('download');
+  await page.locator('#tennisCareerCsv').click();
+  const download=await downloadPromise,output=path.join(evidence,'player-evidence.csv');
+  await download.saveAs(output);
+  const csv=fs.readFileSync(output,'utf8');
+  assert.match(csv,/"confirmed_career_high"/);assert.match(csv,/"last_match_rank"/);assert.match(csv,/"archive_best_rank"/);
+  checks.push({check:'Career High real archive',status:careerStatus,rows:await page.locator('#tennisCareerTable tbody tr').count(),csv:download.suggestedFilename()});
   const checksByModule=[];
   for(let i=1;i<=53;i++){
    const id='research-module-'+i;
