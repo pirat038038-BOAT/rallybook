@@ -23,6 +23,8 @@ on:
       - 'scripts/*football-native-context*.py'
       - 'scripts/*football-1x2-recovery-stage.py'
       - 'scripts/*football-daily-column-stage.py'
+      - 'scripts/check-football-daily-1x2-coverage.cjs'
+      - 'dist/sports-daily.js'
       - 'scripts/*football-provider-mapping-stage.cjs'
       - 'scripts/*football-historical-backfill-stage.cjs'
       - 'scripts/build-sports-details.py'
@@ -164,6 +166,7 @@ jobs:
           name: football-1x2-recovery-stage
           path: football-1x2-recovery-stage.json
           retention-days: 7
+      - run: node scripts/check-football-daily-1x2-coverage.cjs
       - run: python scripts/check-football-daily-column-stage.py
       - name: Recover Daily metadata from retained observations (staging only)
         run: |
