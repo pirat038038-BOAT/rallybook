@@ -379,6 +379,37 @@ def daily_column_gap_priority(old,row,event,day,today,now):
  # winner evidence priorities. Unknown times are never invented.
  return min(12,(8 if missing_pair else 0)+(4 if details>=5 and missing_pair else 0))
 
+def column_audit_hints(report,today,now):
+ # Previous hourly audit is advisory only. Allow delayed hourly runs and
+ # Bangkok midnight rollover, but never use a report older than two hours.
+ if not isinstance(report,dict) or report.get('auditState')!='checked':return {}
+ try:
+  stamp=dt.datetime.fromisoformat(report['generatedAt'].replace('Z','+00:00'))
+  if not 0<=(now-stamp).total_seconds()<=7200:return {}
+  if report.get('date')!=stamp.astimezone(TZ).date().isoformat():return {}
+  hints={}
+  allowed={'round','surface','specificSurface','venue','startTime'}
+  for d in report.get('days',[]):
+   if d.get('state')!='checked':continue
+   day=dt.date.fromisoformat(d['date'])
+   if not today<=day<=today+dt.timedelta(days=3):continue
+   for field,col in d.get('columns',{}).items():
+    if field not in allowed or col.get('state')!='below_target':continue
+    eligible=col.get('eligibleMatchIds',[])
+    missing=col.get('missingMatchIds',[])
+    if not isinstance(eligible,list) or not isinstance(missing,list):continue
+    for mid in set(eligible)&set(missing):
+     if isinstance(mid,str) and mid.startswith('te-') and mid[3:].isdigit():
+      hints.setdefault((day,mid),set()).add(field)
+  return hints
+ except (KeyError,ValueError,TypeError,AttributeError,OverflowError):return {}
+
+def column_audit_priority(hints,old,row,event,day,today,now):
+ # Use only the existing eligible detail requests; no extra quota or retry.
+ if not detail_field_gap_priority(old,row,event,day,today,now):return 0
+ fields=hints.get((day,row[0]),set())
+ return min(6,3*int('round' in fields)+2*int(bool(fields&{'surface','specificSurface'}))+int('venue' in fields)+2*int('startTime' in fields))
+
 def untimed_price_recovery_eligible(old,row,day,today,now):
  # Untimed matches can have valid source odds without a known kickoff.
  # Reserve only an eligible, active current-day fixture with a missing pair.
@@ -554,9 +585,11 @@ def current_date_inventory(old,day):
 def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
  previous_index=read(OUT/'index.json') if (OUT/'index.json').exists() else {}
  now=dt.datetime.now(TZ);today=now.date();start=time.monotonic();state=read(STATE) if STATE.exists() else read(OUT/'index.json');prior=state.get('matches',{});catalog=set();totals={};days={};buckets={};errors=[];bundles={};dirty=set();attempted=0;moved_inventory=0;hourly_candidates=[];untimed_ids=set();attempted_days={};backoff=float(state.get('sourceBackoffUntil',0));backoff_lock=threading.Lock()
- recovery_hints={}
+ recovery_hints={};column_hints={}
  if hourly:
   try:recovery_hints=active_recovery_hints(read(D/'odds-history/update-health.json'),today,now)
+  except (OSError,ValueError,TypeError):pass
+  try:column_hints=column_audit_hints(read(D/'daily/auto-column-coverage.json'),today,now)
   except (OSError,ValueError,TypeError):pass
  def bundle(day):
   if day not in bundles:
@@ -585,7 +618,7 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
     if hourly_eligible(old,day,today,now):
      # Today always precedes nearby dates; oldest attempt first within each day.
      # New matches do not starve already checked matches indefinitely.
-     gap=winner_priority(old,row,now)+scheduled_price_gap_priority(old,row,now,day)+overdue_winner_gap_priority(old,row,day,today,now)+active_recovery_priority(recovery_hints,old,row,day,today,now)+detail_field_gap_priority(old,row,doc['events'].get(row[2],{}),day,today,now)+daily_column_gap_priority(old,row,doc['events'].get(row[2],{}),day,today,now)
+     gap=winner_priority(old,row,now)+scheduled_price_gap_priority(old,row,now,day)+overdue_winner_gap_priority(old,row,day,today,now)+active_recovery_priority(recovery_hints,old,row,day,today,now)+detail_field_gap_priority(old,row,doc['events'].get(row[2],{}),day,today,now)+daily_column_gap_priority(old,row,doc['events'].get(row[2],{}),day,today,now)+column_audit_priority(column_hints,old,row,doc['events'].get(row[2],{}),day,today,now)
      if untimed_price_recovery_eligible(old,row,day,today,now):untimed_ids.add(mid)
      hourly_candidates.append((0 if day==today else abs((day-today).days), (old or {}).get('lastAttemptAt') or (old or {}).get('checkedAt') or '',mid,doc['date'],row,doc['players'][row[3]],doc['players'][row[4]],category,gap))
     continue
