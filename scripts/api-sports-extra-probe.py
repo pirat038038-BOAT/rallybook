@@ -96,6 +96,8 @@ def fetch(sport,path,params,report,day):
  extra_ok=False
  if sport=='basketball' and report.get('mode')=='approved_supplement':
   if path=='/leagues' and not params:extra_ok=True
+  elif path=='/games/statistics/players' and os.environ.get('API_BASKETBALL_PLAYER_STATS_APPROVED')=='yes' and isinstance(params,dict) and set(params)=={'id'}:
+   extra_ok=isinstance(params['id'],str) and params['id'].isascii() and params['id'].isdigit() and 1<=len(params['id'])<=12 and params['id'][0]!='0'
   elif path in ('/teams','/standings') and isinstance(params,dict) and set(params)=={'league','season'}:
    T=runpy.run_path(str(ROOT/'scripts/api-basketball-team-directory.py'))
    extra_ok=T['valid_scope'](params['league'],params['season'])
@@ -481,6 +483,18 @@ def basketball_failed_games_catalogue(report,day,L,reason):
 
 def basketball_metadata(games,report,day,has_odds,L):
  order=basketball_metadata_order(now().astimezone(TZ).hour,has_odds)
+ # At most one existing metadata slot per day, never a new reservation.
+ if now().astimezone(TZ).hour==20 and os.environ.get('API_BASKETBALL_PLAYER_STATS_APPROVED')=='yes' and order:
+  P=runpy.run_path(str(ROOT/'scripts/api-basketball-player-statistics.py'))
+  if not P['endpoint_pause'](D,now()):
+   job=P['choose'](D,now())
+   if job:
+    try:rows=fetch('basketball',P['ENDPOINT'],{'id':job['sourceMatchId']},report,day)
+    except Stop as e:
+     if str(e)=='provider_plan_restricted':report['playerStatistics']=P['store'](D,job,[],now(),denied=True)
+     raise
+    report['playerStatistics']=P['store'](D,job,rows,now())
+    report['status']='games_and_player_statistics';return True
  for kind in order:
   if kind=='leagues':
    if not L['due'](D,now()):continue
