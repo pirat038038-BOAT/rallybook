@@ -1399,8 +1399,9 @@ def daily_rank_gaps(candidates,verified,data,folder,day):
                 if not p.get('atpIdentityConflict') and isinstance(a,dict) and a.get('provider')=='ATP' and a.get('source')==u and a.get('tour')=='men' and usable(a,'men'):
                     bump(side_label,'confirmedSlots');continue
                 bump(side_label,'missingRankSlots')
-                item=result.setdefault(u,{'firstDay':date,'kinds':set(),'slots':0,'dates':set()})
+                item=result.setdefault(u,{'firstDay':date,'kinds':set(),'slots':0,'dates':set(),'todaySlots':0})
                 item['kinds'].add(kind);item['slots']+=1;item['dates'].add(date)
+                if offset==0:item['todaySlots']+=1
     stats['profilesWithGaps']=len(result)
     n=stats['expectedSlots']
     stats['confirmedPct']=round(100*stats['confirmedSlots']/n,2) if n else None
@@ -1513,15 +1514,28 @@ def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,g
         selected.append(job)
         if job[0] in attempts:retry.remove(job)
         else:queues[job[2] or 'unconfirmed'].remove(job)
+    # Prioritize today's/tomorrow's missing career highs within the existing cap.
+    # Up to five of eight existing slots; put this lane before the optional
+    # biography/retry lanes so they cannot crowd out the active daily board.
+    # Preserve one slot for periodic rechecks and the existing retry gates.
+    for _ in range(max(0,min(5,daily_slots))):
+        if not daily_gaps or limit<8 or len(selected)>=limit-1:break
+        eligible=[j for q in queues.values() for j in q if j[0] in daily_gaps]+[j for j in retry if j[0] in daily_gaps]
+        if eligible:
+            job=min(eligible,key=lambda j:(daily_gaps[j[0]]['firstDay'], -daily_gaps[j[0]].get('todaySlots',0), -len(daily_gaps[j[0]].get('dates',[])), -len(daily_gaps[j[0]]['kinds']), -daily_gaps[j[0]]['slots'], attempts.get(j[0],0),priority(j)))
+            selected.append(job)
+            if job[0] in attempts:retry.remove(job)
+            else:queues[job[2] or 'unconfirmed'].remove(job)
+        else:break
     # Reserve at most one slot for a due transient retry with missing biography fields.
     # Do not repeatedly retry permanent identity failures or profiles with no explicit rank.
-    if gaps and limit>=6:
+    if gaps and limit>=6 and len(selected)<limit-1:
         due=[j for j in retry if gaps.get(j[0]) and outcomes.get(j[0],{}).get('reason') in ('timeout','transport_error','http_error','rate_limited','access_denied')]
         if due:
             job=min(due,key=lambda j:(attempts[j[0]],priority(j)))
             selected.append(job);retry.remove(job)
     # Reserve one existing slot for a first-attempt biography gap in ITF/UTR.
-    if levels and limit>=8 and len(selected)<limit:
+    if levels and limit>=8 and len(selected)<limit-1:
         cycle=level_cycle if type(level_cycle) is int and level_cycle>=0 else len(attempts)
         target_groups=level_priority_order(candidates,gaps,levels,cycle)
         biography={'birthDate','heightCm','weightKg','hand','country'}
@@ -1543,18 +1557,6 @@ def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,g
             selected.append(job)
             if job[0] in attempts:retry.remove(job)
             else:queues[job[2] or 'unconfirmed'].remove(job)
-    # Prioritize today's/tomorrow's missing career highs within the existing cap.
-    # Each hourly batch reserves up to four of eight slots for daily fixtures.
-    # Always leave room for the periodic recheck and other roster work.
-    for _ in range(max(0,min(4,daily_slots))):
-        if not daily_gaps or limit<8 or len(selected)>=limit-1:break
-        eligible=[j for q in queues.values() for j in q if j[0] in daily_gaps]+[j for j in retry if j[0] in daily_gaps]
-        if eligible:
-            job=min(eligible,key=lambda j:(daily_gaps[j[0]]['firstDay'], -len(daily_gaps[j[0]].get('dates',[])), -len(daily_gaps[j[0]]['kinds']), -daily_gaps[j[0]]['slots'], attempts.get(j[0],0),priority(j)))
-            selected.append(job)
-            if job[0] in attempts:retry.remove(job)
-            else:queues[job[2] or 'unconfirmed'].remove(job)
-        else:break
     # Reserve one existing slot for already verified profiles due for periodic recheck.
     # Otherwise a large first-attempt queue can starve past successes forever.
     if limit>=8 and len(selected)<limit:
@@ -1665,7 +1667,7 @@ def main():
     daily_day=dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()
     daily_gaps,daily_stats=daily_rank_gaps(candidates,verified,data,D/'daily/dates',daily_day)
     ranking_exceptions=ranking_exception_priority(D,candidates,gaps,daily_day)
-    jobs=select_jobs(candidates,verified,attempts,outcomes,now,pending=pending,gaps=gaps,levels=queue_levels,level_cycle=level_cycle,daily_gaps=daily_gaps,daily_slots=4,ranking_exceptions=ranking_exceptions)
+    jobs=select_jobs(candidates,verified,attempts,outcomes,now,pending=pending,gaps=gaps,levels=queue_levels,level_cycle=level_cycle,daily_gaps=daily_gaps,daily_slots=5,ranking_exceptions=ranking_exceptions)
     data['profileRecoveryQueue']=recovery_queue_report([] if paused else jobs,gaps,verified,attempts)
     data['profileRecoveryQueue']['rankingExceptionPriority']={'archiveOnlyAdmitted':ranking_archive_admitted,'eligibleProfiles':len(ranking_exceptions),'dropoutProfiles':sum(p['dropout'] for p in ranking_exceptions.values()),'selectedProfiles':sum(u in ranking_exceptions for u,_,_ in ([] if paused else jobs)),'reservedSlotsPerBatch':1,'preferredDiscipline':('men-singles','women-singles','men-doubles','women-doubles','mixed')[(level_cycle or 0)%5],'scope':'latest verified complete ranking publications; rotating discipline preference within dropout priority; existing request budget and retry policy'}
     data['profileRecoveryQueue']['dailyRosterAdmission']=daily_roster_audit
@@ -1676,7 +1678,7 @@ def main():
     data['profileRecoveryQueue']['levelScope']='explicit retained completed-event levels; overlapping groups; selected jobs, not completed requests'
     data['profileRecoveryQueue']['periodicRankRechecksSelected']=sum(bool(verified[u]) and u in attempts and now-attempts[u]>=7*86400 for u,_,_ in ([] if paused else jobs))
     data['profileRecoveryQueue']['sourcePaused']=paused
-    data['profileRecoveryQueue']['dailyCareerHighPriority']={**daily_stats,'day':daily_day.isoformat(),'selectedProfiles':sum(u in daily_gaps for u,_,_ in ([] if paused else jobs)),'prioritySlotsPerBatch':4,'scope':'today and next three days Bangkok; retained exact roster identities; missing confirmed ranks only; up to four existing slots per hourly batch'}
+    data['profileRecoveryQueue']['dailyCareerHighPriority']={**daily_stats,'day':daily_day.isoformat(),'selectedProfiles':sum(u in daily_gaps for u,_,_ in ([] if paused else jobs)),'prioritySlotsPerBatch':5,'scope':'today and next three days Bangkok; retained exact roster identities; missing confirmed ranks only; up to five existing slots per hourly batch'}
     data['profileRecoveryQueue']['plannedAt']=dt.datetime.now(dt.timezone.utc).isoformat()
     start=time.monotonic();success=0;failures=0;retained_physical=0
     attempted_urls=[];identity_urls=[]
