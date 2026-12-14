@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tennis 11 – Career High Coverage</title><script src="/runtime-data.js?v=github-20261127"></script>
+<style>body{font:16px system-ui,sans-serif;color:#182339;background:#f3f6fa;margin:0}main{max-width:1200px;margin:auto;padding:24px}section{background:white;border:1px solid #dce3ed;border-radius:12px;padding:20px;margin:16px 0}h1{font-size:25px}button,select{font:inherit;padding:9px 14px;border:1px solid #aab8ca;border-radius:6px;background:white}button{cursor:pointer}table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:right;padding:12px;border-bottom:1px solid #e2e8f0}th:first-child,td:first-child{text-align:left}.scroll{overflow:auto}.good{color:#166534}.gap{color:#b45309}progress{width:100%;accent-color:#2563eb}label{display:inline-block;margin:8px 15px 8px 0}#status{white-space:pre-wrap}small{color:#526176}</style></head>
+<body><main><nav aria-label="Tennis 11" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px"><a href="tennis11-career-high-coverage.html" aria-current="page" style="padding:10px 14px;border:1px solid #cbd5e1;border-radius:8px;text-decoration:none;color:white;background:#1d4ed8">Coverage Dashboard</a><a href="tennis11-career-high-gaps.html" style="padding:10px 14px;border:1px solid #cbd5e1;border-radius:8px;text-decoration:none;color:#1d4ed8;background:white">Missing Ranking Center</a><a href="tennis11-career-high-history.html" style="padding:10px 14px;border:1px solid #cbd5e1;border-radius:8px;text-decoration:none;color:#1d4ed8;background:white">Coverage History</a><a href="tennis11-daily-rank-coverage.html" style="padding:10px 14px;border:1px solid #cbd5e1;border-radius:8px;text-decoration:none;color:#1d4ed8;background:white">Daily Rank A/B Coverage</a></nav><h1>Tennis 11 — Career High Coverage</h1><p>ตรวจสอบอันดับสูงสุดที่ยืนยันแล้วจากฐานข้อมูล Rallybook โดยไม่นับอันดับที่พบเฉพาะในประวัติย้อนหลังเป็นอันดับสูงสุดที่ยืนยันแล้ว</p>
+<section><label>กลุ่มนักกีฬา <select id="tour"><option value="all">ทั้งหมด</option><option value="men">ชาย</option><option value="women">หญิง</option><option value="unconfirmed">ยังไม่ยืนยัน</option></select></label><label>เป้าหมาย <select id="target"><option>90</option><option>95</option><option>100</option></select>%</label><button id="load">โหลด / รีเฟรชข้อมูล</button> <button id="export" disabled>Export CSV</button><p id="freshness" role="status"></p><p id="status" role="status" aria-live="polite">ยังไม่ได้โหลดข้อมูล</p><small>รายงานนี้ใช้ตัวหารจำนวนโปรไฟล์ใน roster ไม่ใช่จำนวนแมตช์รายวัน และไม่ใช่จำนวนผู้มีอันดับในแต่ละประเภทเท่านั้น</small></section>
+<section><div class="scroll"><table><thead><tr><th>ประเภท</th><th>โปรไฟล์</th><th>ยืนยันแล้ว</th><th>ย้อนหลังเท่านั้น</th><th>ไม่มีอันดับ</th><th>Coverage</th><th>ขาดอีกถึงเป้าหมาย</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<section><h2>วันที่ทำอันดับสูงสุด</h2><div class="scroll"><table><thead><tr><th>ประเภท</th><th>วันที่ทางการ</th><th>วันที่พบย้อนหลัง</th><th>อันดับจากประวัติเท่านั้น</th><th>ขาดวันที่</th></tr></thead><tbody id="dates"></tbody></table></div></section></main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+let snapshot=null;
+const names={men:"ชาย",women:"หญิง",unconfirmed:"ยังไม่ยืนยัน"};
+function read(data){
+ const groups=data?.combinedCoverage?.byTour;
+ if(!groups||typeof groups!=="object"||Array.isArray(groups)||!Object.keys(groups).length)throw Error("ไม่พบ combinedCoverage.byTour");
+ const rows=[];
+ for(const [tour,row] of Object.entries(groups)){
+  const n=row.eligibleProfiles;
+  if(!Number.isSafeInteger(n)||n<0)throw Error("จำนวนโปรไฟล์ไม่ถูกต้อง: "+tour);
+  for(const kind of ["singles","doubles"]){
+   const [v,a,m,d,o,md]=["Rank","ArchiveRankOnly","MissingRank","OfficialDate","ArchiveDateOnly","MissingDate"].map(k=>row[kind+k]);
+   if([v,a,m,d,o,md].some(x=>!Number.isSafeInteger(x)||x<0||x>n)||v+a+m!==n||d+o+a+md!==n||d+o>v)throw Error("ยอดข้อมูลไม่สอดคล้อง: "+tour+"/"+kind);
+   rows.push({tour,kind,n,v,a,m,d,o,md});
+  }
+ }
+ return {rows,checkedAt:data.combinedCoverage.checkedAt};
+}
+function cell(tr,value){const td=tr.insertCell();td.textContent=String(value);return td}
+function freshness(value,now=Date.now()){
+ const valid=typeof value==="string"&&/(?:Z|[+-]\d{2}:\d{2})$/.test(value);
+ const stamp=valid?Date.parse(value):NaN;
+ if(!Number.isFinite(stamp)||stamp>now)return {label:"ไม่สามารถยืนยันเวลาอัปเดต",className:"gap"};
+ const hours=(now-stamp)/3600000;
+ return {label:"อายุรายงาน "+hours.toFixed(1)+" ชั่วโมง · "+(hours>=12?"ถึงรอบตรวจสอบข้อมูล":"ยังไม่ถึงรอบ 12 ชั่วโมง"),className:hours>=12?"gap":"good"};
+}
+function csvCell(value){
+ let s=String(value??"");
+ if(/^[\s]*[=+@-]/.test(s))s="'"+s;
+ return '"'+s.replace(/"/g,'""')+'"';
+}
+function exportCsv(){
+ if(!snapshot)return;
+ const target=Number($("target").value),tour=$("tour").value;
+ const rows=[["Tour","Discipline","Eligible profiles","Verified rank","Archive only rank","Missing rank","Verified coverage %","Target %","Additional verified needed","Official date","Observed date","Missing date","Report checked at"]];
+ for(const r of snapshot.rows.filter(r=>tour==="all"||r.tour===tour)){
+ rows.push([r.tour,r.kind,r.n,r.v,r.a,r.m,r.n?(100*r.v/r.n).toFixed(2):"",target,r.n?Math.max(0,Math.ceil(target*r.n/100)-r.v):"",r.d,r.o,r.md,snapshot.checkedAt]);
+ }
+ const blob=new Blob(["\uFEFF"+rows.map(r=>r.map(csvCell).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"});
+ const url=URL.createObjectURL(blob),a=document.createElement("a");
+ a.href=url;a.download="tennis11-career-high-"+tour+"-"+target+".csv";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function render(){
+ if(!snapshot)return;
+ const target=Number($("target").value),tour=$("tour").value;
+ $("rows").replaceChildren();$("dates").replaceChildren();
+ for(const r of snapshot.rows.filter(r=>tour==="all"||r.tour===tour)){
+  const label=(names[r.tour]||r.tour)+" · "+(r.kind==="singles"?"เดี่ยว":"คู่");
+  const tr=$("rows").insertRow();
+  [label,r.n,r.v,r.a,r.m].forEach(x=>cell(tr,x));
+  const pct=r.n?100*r.v/r.n:null;
+  const c=cell(tr,pct===null?"—":pct.toFixed(2)+"%");
+  if(pct!==null){const p=document.createElement("progress");p.max=100;p.value=pct;c.append(document.createElement("br"),p);c.className=pct>=target?"good":"gap"}
+  cell(tr,r.n?Math.max(0,Math.ceil(target*r.n/100)-r.v):"—");
+  const dr=$("dates").insertRow();[label,r.d,r.o,r.a,r.md].forEach(x=>cell(dr,x));
+ }
+ $("status").textContent="ข้อมูล ณ "+(snapshot.checkedAt||"ไม่ระบุเวลา")+" · เป้าหมาย "+target+"%";
+ const fresh=freshness(snapshot.checkedAt);$("freshness").textContent=fresh.label;$("freshness").className=fresh.className;$("export").disabled=false;
+}
+async function load(){
+ $("load").disabled=true;$("export").disabled=true;$("freshness").textContent="";
+ $("status").textContent="กำลังอ่านฐานข้อมูล...";
+ try{
+ const res=await fetch("./career-high.json",{cache:"no-cache"});
+ if(!res.ok)throw Error("HTTP "+res.status);
+ snapshot=read(await res.json());render();
+ }catch(e){snapshot=null;$("rows").replaceChildren();$("dates").replaceChildren();$("status").textContent="โหลดไม่สำเร็จ: "+e.message}
+ finally{$("load").disabled=false}
+}
+$("export").addEventListener("click",exportCsv);$("load").addEventListener("click",load);$("tour").addEventListener("change",render);$("target").addEventListener("change",render);
+</script></body></html>

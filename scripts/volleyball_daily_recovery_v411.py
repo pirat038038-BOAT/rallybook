@@ -146,7 +146,9 @@ def fill_missing(row, field, value, proof):
     if evidence is not None and field in evidence:
         return False
     row[field] = deepcopy(value)
-    row.setdefault("fieldEvidence", {})[field] = deepcopy(proof)
+    if evidence is None:
+        row["fieldEvidence"] = {}
+    row["fieldEvidence"][field] = deepcopy(proof)
     return True
 
 
@@ -220,6 +222,23 @@ def gender_index(rows, now):
         for side in ("a", "b"):
             candidates[(*scope, str(row[side + "Id"]), row[side])].append(row)
     return candidates
+
+
+def historical_gender_index(rows, history, now):
+    """Add only native, completed regulation archive observations, not derived labels."""
+    retained=[]
+    for r in history:
+        if not isinstance(r,dict) or not safe_final(r):
+            continue
+        proof=r.get("fieldEvidence",{})
+        if not isinstance(proof,dict) or proof.get("gender") or proof.get("score"):
+            continue
+        if r.get("gender") not in ("men","women"):
+            continue
+        if r.get("kickoffConfirmed") is False or r.get("timeValid") is False:
+            continue
+        retained.append(r)
+    return gender_index(list(rows)+retained,now)
 
 
 def fill_explicit_league_gender(row, index, now):
@@ -363,6 +382,64 @@ def fill_cbv_final(row, reviewed, now):
     if result and not any(s.get("source") == CBV_SUPERLIGA for s in row.get("alsoReportedBy", [])):
         row.setdefault("alsoReportedBy", []).append({k: proof[k] for k in ("provider", "source", "checkedAt")})
     return result
+
+
+METADATA_FIELDS=("season","round","pool","venue")
+
+def metadata_value(value):
+    return (present(value) and len(value.strip())<=180 and not re.search(r"[\x00-\x1f<>]",value)
+            and value.strip().casefold() not in ("null","undefined","ไม่มีข้อมูล"))
+
+def retain_fixture_metadata(row, candidates, now):
+    """Recover native fixture metadata only from the same ordered source fixture.
+
+    Never infer rounds from calendar dates, adjacent matches or team names.
+    Reject inconsistent retained observations; do not propagate derived fields.
+    """
+    if not known_identity(row) or row.get("gender") not in ("men","women") or row.get("discipline")!="teams":
+        return []
+    start,seen=time(row.get("start")),time(row.get("checkedAt"))
+    if (not start or not seen or seen>now or start.astimezone(TH).date().isoformat()!=row.get("date")
+        or row.get("kickoffConfirmed") is False or row.get("timeValid") is False
+        or row.get("status") not in ("scheduled","live","completed")
+        or not source_url(row.get("source"))):
+        return []
+    if row.get("fieldEvidence") is not None and not isinstance(row["fieldEvidence"],dict):
+        return []
+    host=urlsplit(row["source"]).hostname
+    keys=("id","provider","country","competition","gender","discipline","date","a","b","aId","bId")
+    eligible=[]
+    for candidate in candidates:
+        if not isinstance(candidate,dict) or not known_identity(candidate) or any(candidate.get(k)!=row.get(k) for k in keys):
+            continue
+        t=time(candidate.get("checkedAt"))
+        if (not t or t>now or time(candidate.get("start"))!=start
+            or candidate.get("kickoffConfirmed") is False or candidate.get("timeValid") is False
+            or candidate.get("status") not in ("scheduled","live","completed")
+            or not source_url(candidate.get("source"),host)):
+            continue
+        # A future venue/round observation cannot be used on a past as-of clock.
+        if candidate["status"]=="completed" and not safe_final(candidate):
+            continue
+        proof=candidate.get("fieldEvidence")
+        if proof is not None and not isinstance(proof,dict):
+            continue
+        eligible.append((candidate,t,proof or {}))
+    # Check scope and metadata disagreement as a whole before filling anything.
+    for key in METADATA_FIELDS:
+        values={r[key].strip() for r,_,proof in eligible if key not in proof and metadata_value(r.get(key))}
+        if metadata_value(row.get(key)):values.add(row[key].strip())
+        if len(values)>1:return []
+    recovered=[]
+    for key in METADATA_FIELDS:
+        observations=[(r,t) for r,t,proof in eligible if key not in proof and metadata_value(r.get(key))]
+        if not observations:continue
+        chosen,_=max(observations,key=lambda item:item[1])
+        proof={"provider":chosen["provider"],"source":chosen["source"],"checkedAt":chosen["checkedAt"],
+            "sourceMatchId":chosen["id"],"teamIds":list(ids(chosen)),
+            "competition":chosen["competition"],"basis":"retained_exact_native_fixture_metadata"}
+        if fill_missing(row,key,chosen[key].strip(),proof):recovered.append(key)
+    return recovered
 
 
 def retain_result_sets(row, candidates, now):
@@ -535,6 +612,89 @@ def before_kickoff_table(row, index, now):
         return None
     snapshot = max(common, key=lambda item: item[1])
     return [dict(side[snapshot], basis="retained_pre_kickoff_native_table") for side in sides]
+
+
+def retained_native_rank_pair(row,candidates,now):
+    """Native same-fixture table only, with explicit league/season/group and pre-match time."""
+    start=time(row.get("start"))
+    if (not known_identity(row) or row.get("provider")!="Scores24" or row.get("gender") not in ("men","women")
+        or row.get("discipline")!="teams" or not start or start.astimezone(TH).date().isoformat()!=row.get("date")
+        or row.get("status") not in ("scheduled","live","completed") or row.get("kickoffConfirmed") is False
+        or row.get("timeValid") is False):
+        return None
+    def context(r):
+        contexts=set()
+        for c in r.get("sourceContexts") or []:
+            if not isinstance(c,dict):continue
+            slug=c.get("leagueSlug")
+            if (c.get("provider")=="Scores24" and c.get("tableEligible") is not False
+                and isinstance(slug,str) and re.fullmatch(r"[A-Za-z0-9_-]+",slug)
+                and c.get("tableKey")=="Scores24|volleyball|"+slug
+                and c.get("leagueName")==r.get("competition")
+                and c.get("teamIds")==list(map(str,ids(r)))):
+                contexts.add(slug)
+        return next(iter(contexts)) if len(contexts)==1 else None
+    slug=context(row)
+    if not slug:return None
+    source="https://scores24.live/en/volleyball/l-"+slug+"/standings"
+    keys=("id","provider","country","competition","gender","discipline","date","a","b","aId","bId")
+    pairs=[]
+    for c in candidates:
+        if not isinstance(c,dict) or not known_identity(c) or any(c.get(k)!=row.get(k) for k in keys):continue
+        if (time(c.get("start"))!=start or context(c)!=slug or c.get("kickoffConfirmed") is False
+            or c.get("timeValid") is False or not time(c.get("checkedAt")) or time(c["checkedAt"])>now):continue
+        raw=c.get("standings")
+        if not isinstance(raw,list) or len(raw)!=2 or not all(isinstance(v,dict) for v in raw):continue
+        p,q=raw
+        fields=("provider","source","scope","season","gender","basis","checkedAt")
+        if any(p.get(k)!=q.get(k) for k in fields):continue
+        observed=time(p.get("checkedAt"))
+        if not observed or not observed<start or observed>now:continue
+        if (p.get("provider")!="Scores24" or p.get("source")!=source or p.get("basis")!="latest_verified_table"
+            or p.get("gender")!=row["gender"] or not present(p.get("scope")) or not present(p.get("season"))
+            or (present(row.get("season")) and row["season"]!=p["season"])):continue
+        if any(v.get("teamId")!=str(tid) or v.get("volleyballStanding") is not True
+               or type(v.get("rank")) not in (int,float) or not 0<v["rank"]<1000000
+               or int(v["rank"])!=v["rank"] for v,tid in zip(raw,ids(row))):continue
+        # Only rank and its actual table identity are needed for this recovery.
+        pairs.append((observed,[{k:v[k] for k in (*fields,"teamId","rank")} for v in raw]))
+    if not pairs:return None
+    if len({(p[0]["season"],p[0]["scope"]) for _,p in pairs})!=1:return None
+    newest=max(t for t,_ in pairs)
+    selected=[p for t,p in pairs if t==newest]
+    return selected[0] if all(p==selected[0] for p in selected) else None
+
+def recover_rank_pair(row,pair,now):
+    """Fill only absent native rank fields; do not mix different table observations."""
+    if not pair or len(pair)!=2 or not known_identity(row):return 0
+    raw=row.get("standings")
+    if raw is None or raw==[]:raw=[None,None]
+    if not isinstance(raw,list) or len(raw)!=2 or any(v is not None and not isinstance(v,dict) for v in raw):return 0
+    start=time(row.get("start"))
+    fields=("provider","source","scope","season","gender","checkedAt")
+    if not start or any(not isinstance(p,dict) or p.get("teamId")!=str(tid) or p.get("provider")!=row["provider"]
+        or p.get("gender")!=row.get("gender") or not source_url(p.get("source")) or not time(p.get("checkedAt"))
+        or not time(p["checkedAt"])<start or time(p["checkedAt"])>now
+        or type(p.get("rank")) not in (int,float) or not 0<p["rank"]<1000000 or int(p["rank"])!=p["rank"]
+        for p,tid in zip(pair,ids(row))):return 0
+    if any(pair[0].get(k)!=pair[1].get(k) for k in fields):return 0
+    if pair[0]["rank"]==pair[1]["rank"]:return 0
+    if any(v and (any(v.get(k)!=p.get(k) for k in (*fields,"teamId"))
+        or v.get("rank") not in (None,p["rank"])) for v,p in zip(raw,pair)):return 0
+    out=deepcopy(raw);changed=0
+    for i,p in enumerate(pair):
+        if not out[i]:
+            out[i]=deepcopy(p)
+            # Keep only native rank and its scope, not unrelated recovered fields.
+            out[i]={k:out[i][k] for k in (*fields,"teamId","rank") if k in out[i]}
+            out[i]["basis"]="retained_pre_kickoff_native_rank"
+            changed+=1
+        elif out[i].get("rank") is None:
+            out[i]["rank"]=p["rank"]
+            out[i]["rankRecoveryBasis"]="retained_pre_kickoff_native_rank"
+            changed+=1
+    if changed:row["standings"]=out
+    return changed
 
 
 def previous_table(row, current, tables, now):

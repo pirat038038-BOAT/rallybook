@@ -1596,9 +1596,9 @@ def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,g
             if job[0] in attempts:retry.remove(job)
             else:queues[job[2] or 'unconfirmed'].remove(job)
     # Prioritize today's/tomorrow's missing career highs within the existing cap.
-    # With two batches per day, production reserves up to three of eight slots.
+    # Each hourly batch reserves up to four of eight slots for daily fixtures.
     # Always leave room for the periodic recheck and other roster work.
-    for _ in range(max(0,min(3,daily_slots))):
+    for _ in range(max(0,min(4,daily_slots))):
         if not daily_gaps or limit<8 or len(selected)>=limit-1:break
         eligible=[j for q in queues.values() for j in q if j[0] in daily_gaps]+[j for j in retry if j[0] in daily_gaps]
         if eligible:
@@ -1724,7 +1724,7 @@ def main():
     daily_day=dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()
     daily_gaps,daily_stats=daily_rank_gaps(candidates,verified,data,D/'daily/dates',daily_day)
     ranking_exceptions=ranking_exception_priority(D,candidates,gaps,daily_day)
-    jobs=select_jobs(candidates,verified,attempts,outcomes,now,pending=pending,gaps=gaps,levels=queue_levels,level_cycle=level_cycle,daily_gaps=daily_gaps,daily_slots=3,ranking_exceptions=ranking_exceptions,physical_focus=True)
+    jobs=select_jobs(candidates,verified,attempts,outcomes,now,pending=pending,gaps=gaps,levels=queue_levels,level_cycle=level_cycle,daily_gaps=daily_gaps,daily_slots=4,ranking_exceptions=ranking_exceptions,physical_focus=True)
     data['profileRecoveryQueue']=recovery_queue_report([] if paused else jobs,gaps,verified,attempts)
     data['profileRecoveryQueue']['rankingExceptionPriority']={'archiveOnlyAdmitted':ranking_archive_admitted,'eligibleProfiles':len(ranking_exceptions),'dropoutProfiles':sum(p['dropout'] for p in ranking_exceptions.values()),'selectedProfiles':sum(u in ranking_exceptions for u,_,_ in ([] if paused else jobs)),'reservedSlotsPerBatch':1,'preferredDiscipline':('men-singles','women-singles','men-doubles','women-doubles','mixed')[(level_cycle or 0)%5],'scope':'latest verified complete ranking publications; rotating discipline preference within dropout priority; existing request budget and retry policy'}
     data['profileRecoveryQueue']['physicalFocus']={
@@ -1740,7 +1740,7 @@ def main():
     data['profileRecoveryQueue']['levelScope']='explicit retained completed-event levels; overlapping groups; selected jobs, not completed requests'
     data['profileRecoveryQueue']['periodicRankRechecksSelected']=sum(bool(verified[u]) and u in attempts and now-attempts[u]>=7*86400 for u,_,_ in ([] if paused else jobs))
     data['profileRecoveryQueue']['sourcePaused']=paused
-    data['profileRecoveryQueue']['dailyCareerHighPriority']={**daily_stats,'day':daily_day.isoformat(),'selectedProfiles':sum(u in daily_gaps for u,_,_ in ([] if paused else jobs)),'prioritySlotsPerBatch':3,'scope':'today and next three days Bangkok; retained exact roster identities; missing confirmed ranks only; up to three existing slots per twelve-hour batch'}
+    data['profileRecoveryQueue']['dailyCareerHighPriority']={**daily_stats,'day':daily_day.isoformat(),'selectedProfiles':sum(u in daily_gaps for u,_,_ in ([] if paused else jobs)),'prioritySlotsPerBatch':4,'scope':'today and next three days Bangkok; retained exact roster identities; missing confirmed ranks only; up to four existing slots per hourly batch'}
     data['profileRecoveryQueue']['plannedAt']=dt.datetime.now(dt.timezone.utc).isoformat()
     start=time.monotonic();success=0;failures=0;retained_physical=0
     attempted_urls=[];identity_urls=[]

@@ -21,6 +21,7 @@ on:
       - "dist/men.js"
       - "scripts/explorer-data.py"
       - "scripts/refresh-daily.py"
+      - "scripts/badminton-data-quality.py"
       - "scripts/check-daily-ui.cjs"
       - "scripts/check-daily-reconcile.py"
       - "scripts/tennis-match-fields.py"
@@ -121,6 +122,9 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Verify shared refresh Python syntax
+        run: |
+          python -m py_compile scripts/run-github-refresh.py scripts/refresh-daily.py scripts/build-odds-history.py scripts/badminton-data-quality.py scripts/refresh-sports-daily.py scripts/refresh-sports-context.py scripts/refresh-sports-odds-fallback.py scripts/refresh-sports-histories.py
       - name: Install parser
         run: python -m pip install --disable-pip-version-check lxml
       - name: Validate tennis recovery and coverage before provider requests
@@ -128,6 +132,7 @@ jobs:
           PYTHONDONTWRITEBYTECODE: "1"
           TZ: Asia/Bangkok
         run: |
+          python scripts/career-high-cadence.py --self-test
           python scripts/tennis-auto-column-target.py --self-test
           python scripts/check-tennis-match-fields.py
       - name: Refresh saved tennis career-high profiles independently
@@ -153,12 +158,22 @@ jobs:
           git config user.name "rallybook-hourly-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/tennis-career-high-cadence.json
-          git commit -m "Reserve twelve-hour tennis career-high collection"
+          git commit -m "Reserve hourly tennis career-high collection"
           python scripts/push-verified-main.py
           if timeout 150s python scripts/refresh-explorer-career-high.py; then
             python scripts/check-career-high.py
             git config user.name "rallybook-hourly-bot"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            if timeout 180s python scripts/tennis11-career-high-gap-inventory.py --publish; then
+              git add dist/tennis11-career-high-gaps.json
+            else
+              echo "::warning::Tennis 11 gap report unavailable; retaining last validated report"
+            fi
+            if timeout 30s python scripts/tennis11-career-high-history.py; then
+              git add dist/tennis11-career-high-history.json
+            else
+              echo "::warning::Tennis 11 coverage history unavailable; retaining previous snapshots"
+            fi
             git add dist/career-high.json
             if ! git diff --cached --quiet; then
               git commit -m "Refresh verified tennis career-high profiles"
@@ -194,6 +209,7 @@ jobs:
           API_BASKETBALL_FREE_PROBE_APPROVED: ${{ vars.API_BASKETBALL_FREE_PROBE_APPROVED }}
           API_VOLLEYBALL_FREE_PROBE_APPROVED: ${{ vars.API_VOLLEYBALL_FREE_PROBE_APPROVED }}
           API_BASKETBALL_FREE_AND_PUBLICATION_APPROVED: ${{ vars.API_BASKETBALL_FREE_AND_PUBLICATION_APPROVED }}
+          API_BASKETBALL_PLAYER_STATS_APPROVED: ${{ vars.API_BASKETBALL_PLAYER_STATS_APPROVED }}
           API_VOLLEYBALL_FREE_AND_PUBLICATION_APPROVED: ${{ vars.API_VOLLEYBALL_FREE_AND_PUBLICATION_APPROVED }}
           REFRESH_SCOPE: ${{ inputs.scope || 'hourly' }}
           BADMINTONAPI_FREE_KEY: ${{ secrets.BADMINTONAPI_FREE_KEY || secrets.BADMINTONAPI }}

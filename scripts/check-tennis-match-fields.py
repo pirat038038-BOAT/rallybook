@@ -2177,3 +2177,18 @@ assert recover_birth(daily,{'explorerIdentities':{u:{**bio,'name':'Other Alpha'}
 assert recover_birth(daily,{'explorerIdentities':{u:bio},'explorerPlayers':{u:{**bio,'birthDate':'2001-01-02'}}})==(0,1)
 assert 'birthDate' not in player
 print('Passed exact saved birth-date recovery and conflict protection.')
+
+# Recover age from the already retained URL-bound catalog without new requests.
+catalog_bio={'name':'Alice Alpha','gender':'women','birthDate':'2000-01-02'}
+assert recover_birth(daily,{}, {u:catalog_bio})==(1,0)
+assert player['birthDate']=='2000-01-02' and player['birthDateEvidence']=='retained_profile_catalog'
+assert recover_birth(daily,{}, {u:catalog_bio})==(0,0)
+del player['birthDate']
+for bad in ({**catalog_bio,'gender':'men'}, {**catalog_bio,'name':'Other Alpha'}, {**catalog_bio,'birthDate':'2027-01-02'}, {**catalog_bio,'url':'https://www.tennisexplorer.com/player/other/'}):
+    assert recover_birth(daily,{}, {u:bad})==(0,0)
+assert recover_birth(daily,{'explorerIdentities':{u:bio}}, {u:{**catalog_bio,'birthDate':'2001-01-02'}})==(0,1)
+assert 'birthDate' not in player
+assert recover_birth(daily,{'explorerIdentities':{u:bio}}, {u:catalog_bio})==(1,0)
+assert player['birthDateEvidence']=='verified_explorer_profile'
+print('PASS: exact retained catalog DOB, source provenance, no overwrite and cross-source conflict rejection.')
+

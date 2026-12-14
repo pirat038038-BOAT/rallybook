@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tennis 11 – Coverage History</title><script src="/runtime-data.js?v=github-20261127"></script><style>
+body{font:16px system-ui,sans-serif;color:#182339;background:#f3f6fa;margin:0}main{max-width:1200px;margin:auto;padding:24px}section{background:white;border:1px solid #dce3ed;border-radius:12px;padding:20px;margin:16px 0}label{display:inline-block;margin:8px}button,input,select{font:inherit;padding:8px;border:1px solid #aab8ca;border-radius:6px;background:white}table{border-collapse:collapse;width:100%;white-space:nowrap}td,th{padding:10px;text-align:right;border-bottom:1px solid #e2e8f0}td:first-child,th:first-child{text-align:left}.scroll{overflow:auto}svg{display:block}a{color:#2563eb}small{color:#526176}
+</style></head><body><main><nav aria-label="Tennis 11" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px"><a href="tennis11-career-high-coverage.html" style="padding:10px 14px;border:1px solid #cbd5e1;border-radius:8px;text-decoration:none;color:#1d4ed8;background:white">Coverage Dashboard</a><a href="tennis11-career-high-gaps.html" style="padding:10px 14px;border:1px solid #cbd5e1;border-radius:8px;text-decoration:none;color:#1d4ed8;background:white">Missing Ranking Center</a><a href="tennis11-career-high-history.html" aria-current="page" style="padding:10px 14px;border:1px solid #cbd5e1;border-radius:8px;text-decoration:none;color:white;background:#1d4ed8">Coverage History</a><a href="tennis11-daily-rank-coverage.html" style="padding:10px 14px;border:1px solid #cbd5e1;border-radius:8px;text-decoration:none;color:#1d4ed8;background:white">Daily Rank A/B Coverage</a></nav><h1>Career High Coverage History</h1><section><label>ประเภท <select id="type"><option value="men:singles">MS – ชายเดี่ยว</option><option value="women:singles">WS – หญิงเดี่ยว</option><option value="men:doubles">MD – ชายคู่</option><option value="women:doubles">WD – หญิงคู่</option><option value="unconfirmed:singles">ไม่ยืนยัน – เดี่ยว</option><option value="unconfirmed:doubles">ไม่ยืนยัน – คู่</option></select></label><label>ช่วงเวลา <select id="period"><option value="cycle">แต่ละรอบ</option><option value="day">รายวัน</option><option value="week">รายสัปดาห์</option><option value="month">รายเดือน</option><option value="year">รายปี</option></select></label><label>จาก <input type="date" id="from"></label><label>ถึง <input type="date" id="to"></label><button id="load">โหลด / รีเฟรช</button> <button id="export" disabled>Export CSV</button><p id="status" role="status" aria-live="polite">ยังไม่ได้โหลดข้อมูล</p><small>ใช้เวลาประเทศไทย และเลือก Snapshot ล่าสุดที่มีจริงในแต่ละช่วง ไม่เติมวันที่ขาดหาย จำนวนอันดับที่เปลี่ยนแปลงอาจเกิดจากการเปลี่ยนกลุ่มนักกีฬา ไม่ใช่จำนวนกู้คืนสำเร็จโดยตรง</small></section>
+<section><h2>Coverage (%)</h2><div class="scroll"><svg id="chart" role="img" aria-label="กราฟ Coverage และเส้นเป้าหมาย 90%"></svg></div></section><section><div class="scroll"><table><thead><tr><th>ช่วงเวลา</th><th>เวลาที่วัดจริง (ไทย)</th><th>โปรไฟล์</th><th>ยืนยันแล้ว</th><th>Coverage</th><th>เปลี่ยนแปลง (คน)</th><th>เปลี่ยนแปลง (จุด %)</th></tr></thead><tbody id="rows"></tbody></table></div></section></main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),NS="http://www.w3.org/2000/svg";
+let snapshots=[],shown=[],loaded=false;
+const thaiDate=t=>new Date(t+7*3600000).toISOString().slice(0,10);
+const thaiTime=t=>new Date(t+7*3600000).toISOString().slice(0,16).replace("T"," ");
+function parse(doc){
+ if(!doc||!Array.isArray(doc.snapshots))throw Error("Invalid history");
+ const seen=new Set();
+ return doc.snapshots.map(r=>{
+  if(typeof r.checkedAt!=="string"||!/(?:Z|[+-]\d{2}:\d{2})$/.test(r.checkedAt))throw Error("Invalid snapshot time");
+  const t=Date.parse(r.checkedAt);
+  if(!Number.isFinite(t)||t>Date.now()||seen.has(t))throw Error("Invalid or duplicate snapshot");
+  seen.add(t);
+  if(!r.byTour||typeof r.byTour!=="object"||Array.isArray(r.byTour))throw Error("Invalid groups");
+  for(const g of Object.values(r.byTour)){
+   if(!Number.isSafeInteger(g.eligibleProfiles)||g.eligibleProfiles<0)throw Error("Invalid roster");
+   for(const k of ["singles","doubles"]){const v=g.disciplines?.[k]?.verified;if(!Number.isSafeInteger(v)||v<0||v>g.eligibleProfiles)throw Error("Invalid verified rank count")}
+  }
+  return {...r,t};
+ }).sort((a,b)=>a.t-b.t);
+}
+function bucket(t,period){
+ const day=thaiDate(t);
+ if(period==="cycle")return thaiTime(t);
+ if(period==="day")return day;
+ if(period==="month")return day.slice(0,7);
+ if(period==="year")return day.slice(0,4);
+ const d=new Date(day+"T00:00:00Z");d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);return "Week "+d.toISOString().slice(0,10);
+}
+function node(tag,attrs,text){const n=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(text!==undefined)n.textContent=text;return n}
+function draw(rows){
+ const svg=$("chart");svg.replaceChildren();const width=Math.max(680,rows.length*88+90),height=310,L=55,T=28,B=250,R=width-25;
+ svg.setAttribute("width",width);svg.setAttribute("height",height);svg.setAttribute("viewBox","0 0 "+width+" "+height);
+ const y=v=>B-(B-T)*v/100;
+ for(const v of [0,25,50,75,100]){svg.append(node("line",{x1:L,x2:R,y1:y(v),y2:y(v),stroke:"#dce3ed"}),node("text",{x:L-8,y:y(v)+4,"text-anchor":"end",fill:"#526176","font-size":12},v+"%"))}
+ svg.append(node("line",{x1:L,x2:R,y1:y(90),y2:y(90),stroke:"#15803d","stroke-dasharray":"5 4"}),node("text",{x:R,y:y(90)-5,"text-anchor":"end",fill:"#15803d","font-size":12},"90%"));
+ const x=i=>L+30+i*(R-L-60)/Math.max(1,rows.length-1);
+ let prev=null;
+ rows.forEach((r,i)=>{const xx=x(i);svg.append(node("text",{x:xx,y:B+23,"text-anchor":"middle","font-size":10,fill:"#526176"},r.label));if(r.pct===null){prev=null;return}const yy=y(r.pct);if(prev)svg.append(node("line",{x1:prev[0],y1:prev[1],x2:xx,y2:yy,stroke:"#2563eb","stroke-width":2}));svg.append(node("circle",{cx:xx,cy:yy,r:4,fill:"#2563eb"}),node("text",{x:xx,y:yy-9,"text-anchor":"middle","font-size":11,fill:"#2563eb"},r.pct.toFixed(2)+"%"));prev=[xx,yy]});
+}
+function render(){
+ const [tour,kind]=$("type").value.split(":"),period=$("period").value,from=$("from").value,to=$("to").value;
+ const map=new Map();
+ if(!(from&&to&&from>to))for(const r of snapshots){const day=thaiDate(r.t);if((from&&day<from)||(to&&day>to))continue;const g=r.byTour[tour];if(!g)continue;const n=g.eligibleProfiles,v=g.disciplines[kind].verified,label=bucket(r.t,period);map.set(period==="cycle"?r.t:label,{label,time:thaiTime(r.t),n,v,pct:n?100*v/n:null})}
+ shown=[...map.values()].map((r,i,a)=>({...r,delta:i?r.v-a[i-1].v:null,pp:i&&r.pct!==null&&a[i-1].pct!==null?r.pct-a[i-1].pct:null}));
+ $("rows").replaceChildren();
+ for(const r of shown){const tr=$("rows").insertRow();for(const v of [r.label,r.time,r.n,r.v,r.pct===null?"—":r.pct.toFixed(2)+"%",r.delta??"—",r.pp===null?"—":r.pp.toFixed(2)])tr.insertCell().textContent=v}
+ draw(shown);$("export").disabled=!shown.length;$("status").textContent=from&&to&&from>to?"ช่วงวันที่ไม่ถูกต้อง":loaded?shown.length+" จุดข้อมูลจริง · เป้าหมาย 90%":"ยังไม่ได้โหลดข้อมูล";
+}
+async function load(){$("load").disabled=true;$("status").textContent="กำลังโหลด...";try{const r=await fetch("./tennis11-career-high-history.json",{cache:"no-cache"});if(!r.ok)throw Error("HTTP "+r.status);snapshots=parse(await r.json());loaded=true;render()}catch(e){snapshots=[];loaded=false;render();$("status").textContent="โหลดไม่สำเร็จ: "+e.message+" · ยังอาจไม่มี Snapshot จาก Workflow"}finally{$("load").disabled=false}}
+$("load").onclick=load;for(const k of ["type","period","from","to"])$(k).onchange=render;
+function csv(v){let s=String(v??"");if(/^\s*[=+@-]/.test(s)&&typeof v!=="number")s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
+$("export").onclick=()=>{const lines=[["Type","Period","Measured at Bangkok","Eligible","Verified","Coverage %","Net verified change","Percentage point change"],...shown.map(r=>[$("type").value,r.label,r.time,r.n,r.v,r.pct,r.delta,r.pp])];const url=URL.createObjectURL(new Blob(["\uFEFF"+lines.map(r=>r.map(csv).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="tennis11-coverage-history.csv";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+render();
+</script></body></html>

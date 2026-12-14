@@ -2153,8 +2153,24 @@
       "priority": "A",
       "type": "International club",
       "level": "Continental",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "424",
+        "sourceCountry": "Asia",
+        "sourceNames": [
+          "Asia Champions League"
+        ],
+        "competitionType": "League"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "officialCompetitionReference": "https://about.fiba.basketball/en/regions/asia/competitions/leagues",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0255",
@@ -2501,8 +2517,24 @@
       "priority": "A",
       "type": "National team",
       "level": "International",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "331",
+        "sourceCountry": "Europe",
+        "sourceNames": [
+          "European Championship Women"
+        ],
+        "competitionType": "cup"
+      },
+      "status": "catalogue_scope_only",
+      "bindingEvidence": {
+        "basis": "reviewed_retained_provider_catalogue_only",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "officialCompetitionReference": "https://www.fiba.basketball/en/history/297-fiba-womens-eurobasket",
+        "genderBasis": "reviewed_catalog_league_scope",
+        "sourceOnly": true,
+        "fixtureEvidence": "not_yet_verified"
+      }
     },
     {
       "id": "BB0272",

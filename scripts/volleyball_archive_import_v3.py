@@ -64,7 +64,7 @@ def verified_sets(parts, home, away, discipline):
 
 def fill_sets(conn,mid,parts):
     if not parts:return 0
-    old=list(conn.execute("SELECT set_no,home_points,away_points FROM vb2_set_scores WHERE match_id=?",(mid,)))
+    old=[tuple(r) for r in conn.execute("SELECT set_no,home_points,away_points FROM vb2_set_scores WHERE match_id=?",(mid,))]
     if not all(tuple(r) in parts for r in old):
         raise ValueError("Existing set score conflict")
     missing=[(mid,*p) for p in parts if p not in old]

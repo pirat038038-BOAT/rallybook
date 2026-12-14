@@ -47,15 +47,37 @@ def metadata_pause(dist,kind,stamp):
 def endpoint_pause(dist,stamp):
     return metadata_pause(dist,'teams',stamp)
 
+def priority_scopes(dist):
+    """Reviewed league scope only; no additional provider calls."""
+    import json
+    try:
+        master=json.loads((dist/'basketball-api'/'league-master-priority-a.json').read_text())
+    except (OSError,ValueError,TypeError):return {}
+    if not isinstance(master,dict) or master.get('sport')!='basketball' or not isinstance(master.get('leagues'),list):return {}
+    scopes={}
+    duplicates=set()
+    for l in master['leagues']:
+        if not isinstance(l,dict) or l.get('priority')!='A':continue
+        b=l.get('binding')
+        if not isinstance(b,dict) or b.get('provider')!='API-Basketball':continue
+        lid,country,names,kind=b.get('leagueId'),b.get('sourceCountry'),b.get('sourceNames'),b.get('competitionType','League')
+        if not isinstance(lid,str) or not lid.isdigit() or not isinstance(country,str) or not isinstance(names,list) or not names or not all(isinstance(n,str) and n for n in names) or kind not in ('League','cup'):continue
+        if lid in scopes:duplicates.add(lid)
+        scopes[lid]=(country,tuple(names),kind)
+    return {k:v for k,v in scopes.items() if k not in duplicates}
+
 def choose(dist,games,stamp):
     # Prioritize leagues appearing most often in the already downloaded games.
     # A failed entitlement check cools down seven days; an empty response one day.
-    counts=Counter()
+    counts=Counter();priority=priority_scopes(dist);reviewed=set()
+    game_ids=Counter(g['id'] for g in games if isinstance(g,dict) and type(g.get('id')) is int and g['id']>0)
     for g in games:
         if not isinstance(g,dict) or not isinstance(g.get('league'),dict):continue
         l=g['league'];lid=l.get('id');s=L['season'](l.get('season'))
         if type(lid) is not int or not s or not valid_scope(str(lid),s):continue
         counts[(str(lid),s)]+=1
+        expected=priority.get(str(lid));country=g.get('country');gid=g.get('id')
+        if expected and isinstance(country,dict) and country.get('name')==expected[0] and l.get('name') in expected[1] and l.get('type')==expected[2] and type(gid) is int and gid>0 and game_ids[gid]==1:reviewed.add((str(lid),s))
     choices=[]
     for (lid,s),n in counts.items():
         t=None
@@ -66,7 +88,7 @@ def choose(dist,games,stamp):
             ttl=86400 if doc.get('status') in ('empty','partial_retained','partial') else 7*86400
             if t and 0<=(stamp-t).total_seconds()<ttl:continue
         # First visit previously unchecked scopes, then the oldest eligible check.
-        choices.append((t is not None,t.timestamp() if t else 0,-n,lid,s))
+        choices.append(((lid,s) not in reviewed,t is not None,t.timestamp() if t else 0,-n,lid,s))
     if not choices:return None
     *_,lid,s=min(choices)
     return {'league':lid,'season':s}

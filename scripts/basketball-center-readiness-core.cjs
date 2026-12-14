@@ -48,6 +48,29 @@ function summarizeCoverage(leagues,measured){
  // Without an independent fixture inventory no worldwide completeness claim is valid.
  return {basis:'retained_observations_with_explicit_unsupported_scope',target:90,mapping,observedLeagueShare,archive,byProvider,groups,worldwideFixtureCoverage:null,overallTargetStatus:'not_verified',blockers:{unmappedLeagues:leagues.length-mapped.length,mappedWithoutObservedMatches:mapped.length-observed.length,missingIndependentFixtureInventory:true,unsupportedOrUnmeasuredGroups:DETAIL_GROUPS.filter(k=>groups[k].unsupportedCompleted||groups[k].unmeasuredCompleted)}};
 }
+function fixtureRecovery(report,collector,reservation,cooldowns,now=Date.now()){
+ const validTime=v=>typeof v==='string'&&Number.isFinite(Date.parse(v))&&Date.parse(v)<=now;
+ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date(now));
+ const codes=new Set(['provider_error_or_invalid_schema','provider_plan_restricted','games_date_cooldown','http_429','free_plan_headers_unconfirmed','invalid_quota_header','provider_error_date','provider_error_timezone','provider_error_parameters','provider_error_multiple_or_unknown','response_not_list','envelope_not_object']);
+ const code=v=>codes.has(v)?v:'other_or_unreported';
+ const latest=collector?.mode==='approved_supplement'&&validTime(collector.attemptedAt)?collector:null;
+ const reserved=reservation?.sport==='basketball'&&validTime(reservation.recordedAt)?reservation:null;
+ const holds=[];
+ for(const [day,v] of Object.entries(cooldowns&&typeof cooldowns==='object'?cooldowns:{})){
+  if(!dateOk(day)||day<today||!validTime(v?.checkedAt)||v.reason!=='provider_error_or_invalid_schema')continue;
+  const until=Date.parse(v.checkedAt)+3*3600000;
+  if(until>now)holds.push({date:day,checkedAt:v.checkedAt,issue:code(v.issue),reviewAfter:new Date(until).toISOString()});
+ }
+ holds.sort((a,b)=>a.date.localeCompare(b.date));
+ const archive=Object.fromEntries(['canonical','api'].map(k=>{
+  const dates=report.archiveDates[k],expected=Array.from({length:8},(_,i)=>shift(today,i)),present=expected.filter(d=>dates.includes(d));
+  return [k,{expectedDates:expected,storedDates:present,missingDates:expected.filter(d=>!dates.includes(d)),lastStoredDate:dates.at(-1)??null,scope:'file_presence_not_fixture_completeness'}];
+ }));
+ const unmapped=report.leagues.filter(l=>!l.provider).map(l=>l.id);
+ const noMatches=report.leagues.filter(l=>l.provider&&l.status!=='observed_matches').map(l=>l.id);
+ const future=report.leagues.filter(l=>l.provider).map(l=>({id:l.id,provider:l.provider,upcoming:l.upcoming,route:l.recoveryRoute}));
+ return {schema:1,basis:'retained_archive_and_allowlisted_collector_diagnostics',checkedAt:new Date(now).toISOString(),today,archive,collector:latest?{attemptedAt:latest.attemptedAt,status:['ok','stopped','league_catalogue_after_games_date_error','league_catalogue_during_games_cooldown'].includes(latest.status)?latest.status:'other',reason:code(latest.reason),issue:code(latest.gamesResponseIssue),targetDate:dateOk(latest.targetDate)?latest.targetDate:null,requests:Number.isInteger(latest.requests)&&latest.requests>=0&&latest.requests<=2?latest.requests:null,remaining:Number.isInteger(latest.remaining)&&latest.remaining>=0&&latest.remaining<=100?latest.remaining:null}:null,reservation:reserved?{recordedAt:reserved.recordedAt,status:['collector_returned','reservation_git_failed','reserved_not_confirmed','expired_before_collection'].includes(reserved.status)?reserved.status:'other'}:null,activeDateHolds:holds,unmapped,noMatches,future,policy:'respect_existing_permissions_quota_and_cooldowns_no_new_provider_requests'};
+}
 function build(master,archiveDates,read,now=Date.now()){
  const boxes=new Map();const readBox=date=>{if(!boxes.has(date)){try{boxes.set(date,read('boxscore',date))}catch{boxes.set(date,null)}}return boxes.get(date);};
  if(master?.sport!=='basketball'||!Array.isArray(master.leagues)||master.leagues.length!==119||new Set(master.leagues.map(l=>l.id)).size!==119)throw Error('invalid league master');
@@ -109,4 +132,4 @@ function selfTest(assert){
  assert.equal(c.archive.canonical.available,37);
  console.log('PASS basketball league readiness and coverage verification');
 }
-module.exports={build,dateOk,selfTest,coverageCell,detailCoverage,summarizeCoverage};
+module.exports={build,dateOk,selfTest,coverageCell,detailCoverage,summarizeCoverage,fixtureRecovery};

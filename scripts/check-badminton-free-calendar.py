@@ -847,3 +847,13 @@ assert audit['editionEvidenceReview']['ambiguousOfficialCandidates']==1
 audit=Y['enrich_fixture_calendar']([dict(bad_edition,a='A. One / B. Two'),dict(official)],review_cache,review_clock)
 assert audit['editionEvidenceReview']['insufficientFixtureEvidence']==1
 print('PASS: official edition review triage, strict source and fixture evidence, no automatic correction')
+
+# A category before a trailing edition year must not hide the edition.
+Q14=runpy.run_path(str(pathlib.Path(__file__).with_name('badminton-data-quality.py')))
+for title in ('2026 Guwahati Masters, MS','Guwahati Masters 2026, WS','Guwahati Masters, MD 2026','Guwahati Masters, women doubles 2026'):
+ assert Y['calendar_title'](title,2026)=='guwahati masters'
+ assert Y['calendar_edition_parts'](title)==('guwahati masters',2026)
+ assert Q14['calendar_label'](title)==('guwahati masters',2026)
+assert Y['calendar_edition_parts']('Guwahati Masters, MD 2025')==('guwahati masters',2025)
+assert Q14['calendar_label']('Guwahati Masters, MD 2025')==('guwahati masters',2025)
+print('PASS: preserve explicit edition year after terminal category and align calendar proof normalization')

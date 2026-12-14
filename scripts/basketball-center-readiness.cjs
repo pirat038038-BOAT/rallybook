@@ -10,6 +10,40 @@ function main(){
  const folders={canonical:path.join(DIST,'sports-daily','basketball'),api:path.join(DIST,'basketball-api'),boxscore:path.join(DIST,'sports-detail','basketball','boxscores')};
  const archiveDates={canonical:dates(folders.canonical),api:dates(folders.api)};
  const report=A.build(before,archiveDates,(kind,date)=>read(path.join(folders[kind],date+'.json.gz')));
+ const readOptional=name=>{try{return read(path.join(ROOT,'data',name))}catch{return null}};
+ report.fixtureRecovery=A.fixtureRecovery(report,readOptional('api-sports-extra-probe-report.json')?.sports?.basketball,readOptional('api-basketball-reservation-status.json'),readOptional('api-basketball-games-date-cooldown.json'),Date.parse(report.checkedAt));
+ const browser=require('../dist/basketball-center.js'),now=Date.parse(report.checkedAt);
+ report.standingsInventory=before.leagues.filter(l=>browser.sourceScope(l)?.provider==='API-Basketball').map(l=>{
+  const folder=path.join(DIST,'basketball-api','standings',l.binding.leagueId);
+  let files=[];try{files=fs.readdirSync(folder).filter(f=>/^20\d\d(?:-20\d\d)?\.json\.gz$/.test(f))}catch(e){if(e.code!=='ENOENT')throw e;}
+  const seasons=files.sort().reverse().map(f=>{
+   const season=f.slice(0,-8);let doc=null;try{doc=read(path.join(folder,f))}catch{}
+   const v=browser.standingsEvidence(doc,l.binding,season,now);
+   return {season,status:v.status,checkedAt:v.checkedAt,attemptedAt:v.attemptedAt,stale:v.stale,tables:v.tables.length,rows:v.tables.reduce((n,t)=>n+t.rows.length,0),rejectedTables:v.rejectedTables};
+  });
+  return {id:l.id,leagueId:l.binding.leagueId,seasons};
+ });
+ report.teamInventory=before.leagues.filter(l=>browser.sourceScope(l)?.provider==='API-Basketball').map(l=>{
+  const folder=path.join(DIST,'basketball-api','teams',l.binding.leagueId);
+  let files=[];try{files=fs.readdirSync(folder).filter(f=>/^20\d\d(?:-20\d\d)?\.json\.gz$/.test(f))}catch(e){if(e.code!=='ENOENT')throw e;}
+  return {id:l.id,leagueId:l.binding.leagueId,seasons:files.sort().reverse().map(f=>{
+   const season=f.slice(0,-8);let doc=null;try{doc=read(path.join(folder,f))}catch{}
+   const v=browser.teamEvidence(doc,l.binding,season,now);
+   return {season,status:v.status,checkedAt:v.checkedAt,attemptedAt:v.attemptedAt,teams:v.teams.length,rejected:v.rejected};
+  })};
+ });
+ // V19: separate 30-day future inventory; uses existing hourly audit only.
+ const U=require('./basketball-upcoming-coverage.cjs');
+ const upcoming=U.buildUpcoming(before,archiveDates,(kind,date)=>read(path.join(folders[kind],date+'.json.gz')),now);
+ const futureOut=path.join(DIST,'basketball-api','upcoming-coverage.json');
+ fs.writeFileSync(futureOut+'.tmp',JSON.stringify(upcoming));fs.renameSync(futureOut+'.tmp',futureOut);
+ // V20: independent advisory audit, do not block existing readiness on failure.
+ try{
+  const P=require('./basketball-priority-column-plan.cjs'),D=require('./basketball-daily-column-audit.cjs');
+  const plan=P.buildPlan(before,(kind,date)=>read(path.join(kind==='form'?path.join(DIST,'sports-detail','basketball','form'):folders[kind],date+'.json.gz')),D.audit,now);
+  const planOut=path.join(DIST,'basketball-api','priority-column-plan.json');
+  fs.writeFileSync(planOut+'.tmp',JSON.stringify(plan));fs.renameSync(planOut+'.tmp',planOut);
+ }catch(e){console.error('Priority column plan unavailable:',e.name);}
  const out=path.join(DIST,'basketball-api','league-readiness.json');
  fs.writeFileSync(out+'.tmp',JSON.stringify(report));fs.renameSync(out+'.tmp',out);
  console.log('BASKETBALL_LEAGUE_READINESS '+JSON.stringify(report.summary));

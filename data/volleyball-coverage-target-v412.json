@@ -1,56 +1,56 @@
 {
-  "version": "4.12",
-  "generatedAt": "2026-12-13T07:31:33.747947+00:00",
-  "sourceGeneratedAt": "2026-12-13T07:31:33.190113+00:00",
+  "version": "6.20",
+  "generatedAt": "2026-12-14T06:13:31.484068+00:00",
+  "sourceGeneratedAt": "2026-12-14T06:13:31.172855+00:00",
   "targetPct": 90,
   "days": {
-    "2026-12-13": {
+    "2026-12-14": {
       "state": "below_target",
-      "matches": 296,
+      "matches": 50,
       "columns": {
         "a": {
-          "applicable": 296,
-          "available": 296,
+          "applicable": 50,
+          "available": 50,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "b": {
-          "applicable": 296,
-          "available": 296,
+          "applicable": 50,
+          "available": 50,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "competition": {
-          "applicable": 296,
-          "available": 296,
+          "applicable": 50,
+          "available": 50,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "country": {
-          "applicable": 296,
-          "available": 296,
+          "applicable": 50,
+          "available": 50,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "date": {
-          "applicable": 296,
-          "available": 296,
+          "applicable": 50,
+          "available": 50,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "discipline": {
-          "applicable": 296,
-          "available": 296,
+          "applicable": 50,
+          "available": 50,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
@@ -73,10 +73,10 @@
           "sourceRoutes": []
         },
         "freshPrice": {
-          "applicable": 246,
-          "available": 8,
-          "coveragePct": 3.25,
-          "additionalNeeded": 214,
+          "applicable": 35,
+          "available": 0,
+          "coveragePct": 0.0,
+          "additionalNeeded": 32,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -85,10 +85,10 @@
           ]
         },
         "gender": {
-          "applicable": 296,
-          "available": 157,
-          "coveragePct": 53.04,
-          "additionalNeeded": 110,
+          "applicable": 50,
+          "available": 27,
+          "coveragePct": 54.0,
+          "additionalNeeded": 18,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -97,10 +97,10 @@
           ]
         },
         "lossesA": {
-          "applicable": 296,
-          "available": 114,
-          "coveragePct": 38.51,
-          "additionalNeeded": 153,
+          "applicable": 50,
+          "available": 28,
+          "coveragePct": 56.0,
+          "additionalNeeded": 17,
           "state": "below_target",
           "sourceRoutes": [
             "league table",
@@ -108,10 +108,10 @@
           ]
         },
         "lossesB": {
-          "applicable": 296,
-          "available": 107,
-          "coveragePct": 36.15,
-          "additionalNeeded": 160,
+          "applicable": 50,
+          "available": 29,
+          "coveragePct": 58.0,
+          "additionalNeeded": 16,
           "state": "below_target",
           "sourceRoutes": [
             "league table",
@@ -120,9 +120,9 @@
         },
         "periodScores": {
           "applicable": 16,
-          "available": 12,
-          "coveragePct": 75.0,
-          "additionalNeeded": 3,
+          "available": 11,
+          "coveragePct": 68.75,
+          "additionalNeeded": 4,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -130,10 +130,10 @@
           ]
         },
         "pointsA": {
-          "applicable": 296,
-          "available": 31,
-          "coveragePct": 10.47,
-          "additionalNeeded": 236,
+          "applicable": 50,
+          "available": 11,
+          "coveragePct": 22.0,
+          "additionalNeeded": 34,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -143,10 +143,10 @@
           ]
         },
         "pointsB": {
-          "applicable": 296,
-          "available": 31,
-          "coveragePct": 10.47,
-          "additionalNeeded": 236,
+          "applicable": 50,
+          "available": 11,
+          "coveragePct": 22.0,
+          "additionalNeeded": 34,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -164,10 +164,10 @@
           "sourceRoutes": []
         },
         "previousRankA": {
-          "applicable": 296,
-          "available": 21,
-          "coveragePct": 7.09,
-          "additionalNeeded": 246,
+          "applicable": 50,
+          "available": 6,
+          "coveragePct": 12.0,
+          "additionalNeeded": 39,
           "state": "below_target",
           "sourceRoutes": [
             "ESPN",
@@ -175,10 +175,10 @@
           ]
         },
         "previousRankB": {
-          "applicable": 296,
-          "available": 21,
-          "coveragePct": 7.09,
-          "additionalNeeded": 246,
+          "applicable": 50,
+          "available": 7,
+          "coveragePct": 14.0,
+          "additionalNeeded": 38,
           "state": "below_target",
           "sourceRoutes": [
             "ESPN",
@@ -186,10 +186,10 @@
           ]
         },
         "priceA": {
-          "applicable": 296,
-          "available": 42,
-          "coveragePct": 14.19,
-          "additionalNeeded": 225,
+          "applicable": 50,
+          "available": 12,
+          "coveragePct": 24.0,
+          "additionalNeeded": 33,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -198,10 +198,10 @@
           ]
         },
         "priceB": {
-          "applicable": 296,
-          "available": 42,
-          "coveragePct": 14.19,
-          "additionalNeeded": 225,
+          "applicable": 50,
+          "available": 12,
+          "coveragePct": 24.0,
+          "additionalNeeded": 33,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -210,10 +210,10 @@
           ]
         },
         "rankA": {
-          "applicable": 296,
-          "available": 31,
-          "coveragePct": 10.47,
-          "additionalNeeded": 236,
+          "applicable": 50,
+          "available": 12,
+          "coveragePct": 24.0,
+          "additionalNeeded": 33,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -223,10 +223,10 @@
           ]
         },
         "rankB": {
-          "applicable": 296,
-          "available": 31,
-          "coveragePct": 10.47,
-          "additionalNeeded": 236,
+          "applicable": 50,
+          "available": 12,
+          "coveragePct": 24.0,
+          "additionalNeeded": 33,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -236,10 +236,10 @@
           ]
         },
         "round": {
-          "applicable": 296,
+          "applicable": 50,
           "available": 2,
-          "coveragePct": 0.68,
-          "additionalNeeded": 265,
+          "coveragePct": 4.0,
+          "additionalNeeded": 43,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -255,34 +255,34 @@
           "sourceRoutes": []
         },
         "source": {
-          "applicable": 296,
-          "available": 296,
+          "applicable": 50,
+          "available": 50,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "status": {
-          "applicable": 296,
-          "available": 296,
+          "applicable": 50,
+          "available": 50,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "time": {
-          "applicable": 262,
-          "available": 262,
+          "applicable": 47,
+          "available": 47,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "winsA": {
-          "applicable": 296,
-          "available": 114,
-          "coveragePct": 38.51,
-          "additionalNeeded": 153,
+          "applicable": 50,
+          "available": 28,
+          "coveragePct": 56.0,
+          "additionalNeeded": 17,
           "state": "below_target",
           "sourceRoutes": [
             "league table",
@@ -290,10 +290,10 @@
           ]
         },
         "winsB": {
-          "applicable": 296,
-          "available": 107,
-          "coveragePct": 36.15,
-          "additionalNeeded": 160,
+          "applicable": 50,
+          "available": 29,
+          "coveragePct": 58.0,
+          "additionalNeeded": 16,
           "state": "below_target",
           "sourceRoutes": [
             "league table",
@@ -307,378 +307,4141 @@
         "previousRankB",
         "pointsA",
         "pointsB",
-        "rankA",
-        "rankB",
         "priceA",
         "priceB",
+        "rankA",
+        "rankB",
         "freshPrice",
+        "gender",
+        "lossesA",
+        "winsA",
         "lossesB",
         "winsB",
-        "lossesA",
-        "winsA",
-        "gender",
         "periodScores"
-      ]
-    },
-    "2026-12-14": {
-      "state": "below_target",
-      "matches": 38,
-      "columns": {
-        "a": {
-          "applicable": 38,
-          "available": 38,
-          "coveragePct": 100.0,
-          "additionalNeeded": 0,
-          "state": "target_met",
-          "sourceRoutes": []
-        },
-        "b": {
-          "applicable": 38,
-          "available": 38,
-          "coveragePct": 100.0,
-          "additionalNeeded": 0,
-          "state": "target_met",
-          "sourceRoutes": []
-        },
-        "competition": {
-          "applicable": 38,
-          "available": 38,
-          "coveragePct": 100.0,
-          "additionalNeeded": 0,
-          "state": "target_met",
-          "sourceRoutes": []
-        },
-        "country": {
-          "applicable": 38,
-          "available": 38,
-          "coveragePct": 100.0,
-          "additionalNeeded": 0,
-          "state": "target_met",
-          "sourceRoutes": []
-        },
-        "date": {
-          "applicable": 38,
-          "available": 38,
-          "coveragePct": 100.0,
-          "additionalNeeded": 0,
-          "state": "target_met",
-          "sourceRoutes": []
-        },
-        "discipline": {
-          "applicable": 38,
-          "available": 38,
-          "coveragePct": 100.0,
-          "additionalNeeded": 0,
-          "state": "target_met",
-          "sourceRoutes": []
-        },
-        "drawsA": {
-          "applicable": 0,
-          "available": 0,
-          "coveragePct": null,
-          "additionalNeeded": 0,
-          "state": "not_applicable",
-          "sourceRoutes": []
-        },
-        "drawsB": {
-          "applicable": 0,
-          "available": 0,
-          "coveragePct": null,
-          "additionalNeeded": 0,
-          "state": "not_applicable",
-          "sourceRoutes": []
-        },
-        "freshPrice": {
-          "applicable": 37,
-          "available": 2,
-          "coveragePct": 5.41,
-          "additionalNeeded": 32,
-          "state": "below_target",
-          "sourceRoutes": [
-            "Scores24",
-            "MoviOdds",
-            "API-Sports"
-          ]
-        },
-        "gender": {
-          "applicable": 38,
-          "available": 22,
-          "coveragePct": 57.89,
-          "additionalNeeded": 13,
-          "state": "below_target",
-          "sourceRoutes": [
-            "Scores24",
-            "ESPN",
-            "VolleyballAPI"
-          ]
-        },
-        "lossesA": {
-          "applicable": 38,
-          "available": 19,
-          "coveragePct": 50.0,
-          "additionalNeeded": 16,
-          "state": "below_target",
-          "sourceRoutes": [
-            "league table",
-            "verified match archive"
-          ]
-        },
-        "lossesB": {
-          "applicable": 38,
-          "available": 22,
-          "coveragePct": 57.89,
-          "additionalNeeded": 13,
-          "state": "below_target",
-          "sourceRoutes": [
-            "league table",
-            "verified match archive"
-          ]
-        },
-        "periodScores": {
-          "applicable": 0,
-          "available": 0,
-          "coveragePct": null,
-          "additionalNeeded": 0,
-          "state": "not_applicable",
-          "sourceRoutes": []
-        },
-        "pointsA": {
-          "applicable": 38,
-          "available": 11,
-          "coveragePct": 28.95,
-          "additionalNeeded": 24,
-          "state": "below_target",
-          "sourceRoutes": [
-            "Scores24",
-            "ESPN",
-            "AiScore",
-            "VolleyballAPI"
-          ]
-        },
-        "pointsB": {
-          "applicable": 38,
-          "available": 11,
-          "coveragePct": 28.95,
-          "additionalNeeded": 24,
-          "state": "below_target",
-          "sourceRoutes": [
-            "Scores24",
-            "ESPN",
-            "AiScore",
-            "VolleyballAPI"
-          ]
-        },
-        "prediction": {
-          "applicable": 0,
-          "available": 0,
-          "coveragePct": null,
-          "additionalNeeded": 0,
-          "state": "not_applicable",
-          "sourceRoutes": []
-        },
-        "previousRankA": {
-          "applicable": 38,
-          "available": 6,
-          "coveragePct": 15.79,
-          "additionalNeeded": 29,
-          "state": "below_target",
-          "sourceRoutes": [
-            "ESPN",
-            "previous league table archive"
-          ]
-        },
-        "previousRankB": {
-          "applicable": 38,
-          "available": 7,
-          "coveragePct": 18.42,
-          "additionalNeeded": 28,
-          "state": "below_target",
-          "sourceRoutes": [
-            "ESPN",
-            "previous league table archive"
-          ]
-        },
-        "priceA": {
-          "applicable": 38,
-          "available": 10,
-          "coveragePct": 26.32,
-          "additionalNeeded": 25,
-          "state": "below_target",
-          "sourceRoutes": [
-            "Scores24",
-            "MoviOdds",
-            "API-Sports"
-          ]
-        },
-        "priceB": {
-          "applicable": 38,
-          "available": 10,
-          "coveragePct": 26.32,
-          "additionalNeeded": 25,
-          "state": "below_target",
-          "sourceRoutes": [
-            "Scores24",
-            "MoviOdds",
-            "API-Sports"
-          ]
-        },
-        "rankA": {
-          "applicable": 38,
-          "available": 12,
-          "coveragePct": 31.58,
-          "additionalNeeded": 23,
-          "state": "below_target",
-          "sourceRoutes": [
-            "Scores24",
-            "ESPN",
-            "AiScore",
-            "VolleyballAPI"
-          ]
-        },
-        "rankB": {
-          "applicable": 38,
-          "available": 12,
-          "coveragePct": 31.58,
-          "additionalNeeded": 23,
-          "state": "below_target",
-          "sourceRoutes": [
-            "Scores24",
-            "ESPN",
-            "AiScore",
-            "VolleyballAPI"
-          ]
-        },
-        "round": {
-          "applicable": 38,
-          "available": 2,
-          "coveragePct": 5.26,
-          "additionalNeeded": 33,
-          "state": "below_target",
-          "sourceRoutes": [
-            "Scores24",
-            "VolleyballAPI"
-          ]
-        },
-        "score": {
-          "applicable": 0,
-          "available": 0,
-          "coveragePct": null,
-          "additionalNeeded": 0,
-          "state": "not_applicable",
-          "sourceRoutes": []
-        },
-        "source": {
-          "applicable": 38,
-          "available": 38,
-          "coveragePct": 100.0,
-          "additionalNeeded": 0,
-          "state": "target_met",
-          "sourceRoutes": []
-        },
-        "status": {
-          "applicable": 38,
-          "available": 38,
-          "coveragePct": 100.0,
-          "additionalNeeded": 0,
-          "state": "target_met",
-          "sourceRoutes": []
-        },
-        "time": {
-          "applicable": 37,
-          "available": 37,
-          "coveragePct": 100.0,
-          "additionalNeeded": 0,
-          "state": "target_met",
-          "sourceRoutes": []
-        },
-        "winsA": {
-          "applicable": 38,
-          "available": 19,
-          "coveragePct": 50.0,
-          "additionalNeeded": 16,
-          "state": "below_target",
-          "sourceRoutes": [
-            "league table",
-            "verified match archive"
-          ]
-        },
-        "winsB": {
-          "applicable": 38,
-          "available": 22,
-          "coveragePct": 57.89,
-          "additionalNeeded": 13,
-          "state": "below_target",
-          "sourceRoutes": [
-            "league table",
-            "verified match archive"
-          ]
-        }
+      ],
+      "additionalFieldsTo90": 440,
+      "worklist": {
+        "providers": [
+          {
+            "provider": "Betapilive",
+            "additionalFieldsTo90": 440,
+            "columns": [
+              {
+                "column": "pointsA",
+                "applicable": 38,
+                "available": 0,
+                "additionalNeeded": 35,
+                "coveragePct": 0.0,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "applicable": 38,
+                "available": 0,
+                "additionalNeeded": 35,
+                "coveragePct": 0.0,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "applicable": 38,
+                "available": 0,
+                "additionalNeeded": 35,
+                "coveragePct": 0.0,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "applicable": 38,
+                "available": 0,
+                "additionalNeeded": 35,
+                "coveragePct": 0.0,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "rankA",
+                "applicable": 38,
+                "available": 0,
+                "additionalNeeded": 35,
+                "coveragePct": 0.0,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "applicable": 38,
+                "available": 0,
+                "additionalNeeded": 35,
+                "coveragePct": 0.0,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "applicable": 38,
+                "available": 0,
+                "additionalNeeded": 35,
+                "coveragePct": 0.0,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "priceA",
+                "applicable": 38,
+                "available": 2,
+                "additionalNeeded": 33,
+                "coveragePct": 5.26,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "applicable": 38,
+                "available": 2,
+                "additionalNeeded": 33,
+                "coveragePct": 5.26,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "freshPrice",
+                "applicable": 34,
+                "available": 0,
+                "additionalNeeded": 31,
+                "coveragePct": 0.0,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "gender",
+                "applicable": 38,
+                "available": 16,
+                "additionalNeeded": 19,
+                "coveragePct": 42.11,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "lossesA",
+                "applicable": 38,
+                "available": 16,
+                "additionalNeeded": 19,
+                "coveragePct": 42.11,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "winsA",
+                "applicable": 38,
+                "available": 16,
+                "additionalNeeded": 19,
+                "coveragePct": 42.11,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "lossesB",
+                "applicable": 38,
+                "available": 17,
+                "additionalNeeded": 18,
+                "coveragePct": 44.74,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "winsB",
+                "applicable": 38,
+                "available": 17,
+                "additionalNeeded": 18,
+                "coveragePct": 44.74,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "periodScores",
+                "applicable": 5,
+                "available": 0,
+                "additionalNeeded": 5,
+                "coveragePct": 0.0,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Scores24",
+            "additionalFieldsTo90": 15,
+            "columns": [
+              {
+                "column": "round",
+                "applicable": 10,
+                "available": 0,
+                "additionalNeeded": 9,
+                "coveragePct": 0.0,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "applicable": 10,
+                "available": 6,
+                "additionalNeeded": 3,
+                "coveragePct": 60.0,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "applicable": 10,
+                "available": 7,
+                "additionalNeeded": 2,
+                "coveragePct": 70.0,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "freshPrice",
+                "applicable": 1,
+                "available": 0,
+                "additionalNeeded": 1,
+                "coveragePct": 0.0,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "ESPN",
+            "additionalFieldsTo90": 10,
+            "columns": [
+              {
+                "column": "previousRankA",
+                "applicable": 2,
+                "available": 0,
+                "additionalNeeded": 2,
+                "coveragePct": 0.0,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "applicable": 2,
+                "available": 0,
+                "additionalNeeded": 2,
+                "coveragePct": 0.0,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "applicable": 2,
+                "available": 0,
+                "additionalNeeded": 2,
+                "coveragePct": 0.0,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "applicable": 2,
+                "available": 0,
+                "additionalNeeded": 2,
+                "coveragePct": 0.0,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "applicable": 2,
+                "available": 1,
+                "additionalNeeded": 1,
+                "coveragePct": 50.0,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "applicable": 2,
+                "available": 1,
+                "additionalNeeded": 1,
+                "coveragePct": 50.0,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              }
+            ]
+          }
+        ],
+        "competitions": [
+          {
+            "provider": "Betapilive",
+            "country": "Italy",
+            "competition": "Italy. Serie A2",
+            "gender": "unknown",
+            "matches": 3,
+            "missingPriorityFields": 43,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "gender",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "lossesA",
+                "missing": 3,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "lossesB",
+                "missing": 3,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 3,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 3,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "winsA",
+                "missing": 3,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "winsB",
+                "missing": 3,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Argentina",
+            "competition": "Argentina Copa",
+            "gender": "unknown",
+            "matches": 3,
+            "missingPriorityFields": 35,
+            "columns": [
+              {
+                "column": "gender",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 3,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 3,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "freshPrice",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "lossesA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "periodScores",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "winsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Belgium",
+            "competition": "Belgium Championship",
+            "gender": "unknown",
+            "matches": 2,
+            "missingPriorityFields": 28,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "gender",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "lossesB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "winsB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "lossesA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "winsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Peru",
+            "competition": "Peru Championship. Women",
+            "gender": "women",
+            "matches": 2,
+            "missingPriorityFields": 28,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "lossesA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "lossesB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "winsA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "winsB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Italy",
+            "competition": "Italy. Superlega",
+            "gender": "men",
+            "matches": 2,
+            "missingPriorityFields": 26,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "lossesA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "lossesB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "winsA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "winsB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Belarus",
+            "competition": "Belarus. Liga Pro",
+            "gender": "unknown",
+            "matches": 2,
+            "missingPriorityFields": 24,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "gender",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "periodScores",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "India",
+            "competition": "Indian Championship. Prime league",
+            "gender": "men",
+            "matches": 2,
+            "missingPriorityFields": 24,
+            "columns": [
+              {
+                "column": "lossesB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "winsB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "lossesA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "winsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Turkey",
+            "competition": "Turkey. League 1",
+            "gender": "unknown",
+            "matches": 2,
+            "missingPriorityFields": 22,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "gender",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Croatia",
+            "competition": "Croatia. SuperLeague",
+            "gender": "unknown",
+            "matches": 1,
+            "missingPriorityFields": 15,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "gender",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "lossesA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "lossesB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "winsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "winsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Hungary",
+            "competition": "Extraliga",
+            "gender": "unknown",
+            "matches": 1,
+            "missingPriorityFields": 15,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "gender",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "lossesA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "lossesB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "winsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "winsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Spain",
+            "competition": "Spain. SuperLiga",
+            "gender": "unknown",
+            "matches": 1,
+            "missingPriorityFields": 15,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "gender",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "lossesA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "lossesB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "winsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "winsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Croatia",
+            "competition": "Croatia. 1. Liga. Women",
+            "gender": "women",
+            "matches": 1,
+            "missingPriorityFields": 14,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "lossesA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "lossesB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "winsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "winsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Italy",
+            "competition": "Italy. Serie A2. Women",
+            "gender": "women",
+            "matches": 1,
+            "missingPriorityFields": 14,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "lossesA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "lossesB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "winsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "winsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Poland",
+            "competition": "Poland. Tauron Liga. Women",
+            "gender": "women",
+            "matches": 1,
+            "missingPriorityFields": 14,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "lossesA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "lossesB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "winsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "winsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Portugal",
+            "competition": "Portugal. 1 Division. Women",
+            "gender": "women",
+            "matches": 1,
+            "missingPriorityFields": 14,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "lossesA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "lossesB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "winsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "winsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Romania",
+            "competition": "Romania. Divizia A1. Women",
+            "gender": "women",
+            "matches": 1,
+            "missingPriorityFields": 14,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "lossesA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "lossesB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "winsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "winsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Serbia",
+            "competition": "Serbia. Superleague. Women",
+            "gender": "women",
+            "matches": 1,
+            "missingPriorityFields": 14,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "lossesA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "lossesB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "winsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "winsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Romania",
+            "competition": "Romania. Divizia A1",
+            "gender": "unknown",
+            "matches": 1,
+            "missingPriorityFields": 13,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "gender",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "lossesB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "winsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Denmark",
+            "competition": "Denmark. Division 2",
+            "gender": "unknown",
+            "matches": 1,
+            "missingPriorityFields": 12,
+            "columns": [
+              {
+                "column": "gender",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "lossesA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "winsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Italy",
+            "competition": "Italy. Serie A1. Women",
+            "gender": "women",
+            "matches": 1,
+            "missingPriorityFields": 12,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "lossesA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "winsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Poland",
+            "competition": "Poland. League 1. Women",
+            "gender": "women",
+            "matches": 1,
+            "missingPriorityFields": 12,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "lossesA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "winsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Russia",
+            "competition": "Orange Cup",
+            "gender": "unknown",
+            "matches": 1,
+            "missingPriorityFields": 12,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "gender",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "periodScores",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Greece",
+            "competition": "Greece. A1",
+            "gender": "unknown",
+            "matches": 1,
+            "missingPriorityFields": 11,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "gender",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Israel",
+            "competition": "Israel. Premier League",
+            "gender": "unknown",
+            "matches": 1,
+            "missingPriorityFields": 11,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "gender",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Poland",
+            "competition": "Poland. Tauron Liga",
+            "gender": "unknown",
+            "matches": 1,
+            "missingPriorityFields": 11,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "gender",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Russia",
+            "competition": "Russia. League Pro. Women",
+            "gender": "women",
+            "matches": 1,
+            "missingPriorityFields": 11,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "periodScores",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Serbia",
+            "competition": "Serbian Championship",
+            "gender": "unknown",
+            "matches": 1,
+            "missingPriorityFields": 11,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "gender",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "ESPN",
+            "country": "USA",
+            "competition": "NCAA Women's Volleyball",
+            "gender": "women",
+            "matches": 2,
+            "missingPriorityFields": 10,
+            "columns": [
+              {
+                "column": "previousRankA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "World",
+            "competition": "FIVB Club World Championship. Women - Play-off",
+            "gender": "women",
+            "matches": 1,
+            "missingPriorityFields": 10,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Scores24",
+            "country": "World",
+            "competition": "FIVB Club World Championships, women",
+            "gender": "women",
+            "matches": 2,
+            "missingPriorityFields": 5,
+            "columns": [
+              {
+                "column": "previousRankA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Scores24",
+            "country": "Greece",
+            "competition": "League A1",
+            "gender": "unknown",
+            "matches": 1,
+            "missingPriorityFields": 4,
+            "columns": [
+              {
+                "column": "gender",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Scores24",
+            "country": "Italy",
+            "competition": "Serie A1, women",
+            "gender": "women",
+            "matches": 1,
+            "missingPriorityFields": 3,
+            "columns": [
+              {
+                "column": "previousRankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Scores24",
+            "country": "Italy",
+            "competition": "SuperLega",
+            "gender": "men",
+            "matches": 3,
+            "missingPriorityFields": 3,
+            "columns": [
+              {
+                "column": "round",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Scores24",
+            "country": "Poland",
+            "competition": "Liga Siatkowki",
+            "gender": "men",
+            "matches": 2,
+            "missingPriorityFields": 2,
+            "columns": [
+              {
+                "column": "round",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Scores24",
+            "country": "Poland",
+            "competition": "Liga Siatkowki, women",
+            "gender": "women",
+            "matches": 1,
+            "missingPriorityFields": 2,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              }
+            ]
+          }
+        ],
+        "note": "Provider target counts use applicable rows; competition counts are missing fields for globally below-target columns, not per-league coverage or unique matches."
       },
-      "priority": [
-        "round",
-        "freshPrice",
-        "previousRankA",
-        "previousRankB",
-        "priceA",
-        "priceB",
-        "pointsA",
-        "pointsB",
-        "rankA",
-        "rankB",
-        "lossesA",
-        "winsA",
-        "gender",
-        "lossesB",
-        "winsB"
-      ]
+      "reportFresh": true
     },
     "2026-12-15": {
       "state": "below_target",
-      "matches": 8,
+      "matches": 13,
       "columns": {
         "a": {
-          "applicable": 8,
-          "available": 8,
+          "applicable": 13,
+          "available": 13,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "b": {
-          "applicable": 8,
-          "available": 8,
+          "applicable": 13,
+          "available": 13,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "competition": {
-          "applicable": 8,
-          "available": 8,
+          "applicable": 13,
+          "available": 13,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "country": {
-          "applicable": 8,
-          "available": 8,
+          "applicable": 13,
+          "available": 13,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "date": {
-          "applicable": 8,
-          "available": 8,
+          "applicable": 13,
+          "available": 13,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "discipline": {
-          "applicable": 8,
-          "available": 8,
+          "applicable": 13,
+          "available": 13,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
@@ -701,10 +4464,10 @@
           "sourceRoutes": []
         },
         "freshPrice": {
-          "applicable": 8,
-          "available": 0,
-          "coveragePct": 0.0,
-          "additionalNeeded": 8,
+          "applicable": 13,
+          "available": 2,
+          "coveragePct": 15.38,
+          "additionalNeeded": 10,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -713,10 +4476,10 @@
           ]
         },
         "gender": {
-          "applicable": 8,
-          "available": 6,
-          "coveragePct": 75.0,
-          "additionalNeeded": 2,
+          "applicable": 13,
+          "available": 8,
+          "coveragePct": 61.54,
+          "additionalNeeded": 4,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -725,20 +4488,26 @@
           ]
         },
         "lossesA": {
-          "applicable": 8,
-          "available": 8,
-          "coveragePct": 100.0,
-          "additionalNeeded": 0,
-          "state": "target_met",
-          "sourceRoutes": []
+          "applicable": 13,
+          "available": 11,
+          "coveragePct": 84.62,
+          "additionalNeeded": 1,
+          "state": "below_target",
+          "sourceRoutes": [
+            "league table",
+            "verified match archive"
+          ]
         },
         "lossesB": {
-          "applicable": 8,
-          "available": 8,
-          "coveragePct": 100.0,
-          "additionalNeeded": 0,
-          "state": "target_met",
-          "sourceRoutes": []
+          "applicable": 13,
+          "available": 9,
+          "coveragePct": 69.23,
+          "additionalNeeded": 3,
+          "state": "below_target",
+          "sourceRoutes": [
+            "league table",
+            "verified match archive"
+          ]
         },
         "periodScores": {
           "applicable": 0,
@@ -749,20 +4518,30 @@
           "sourceRoutes": []
         },
         "pointsA": {
-          "applicable": 8,
+          "applicable": 13,
           "available": 8,
-          "coveragePct": 100.0,
-          "additionalNeeded": 0,
-          "state": "target_met",
-          "sourceRoutes": []
+          "coveragePct": 61.54,
+          "additionalNeeded": 4,
+          "state": "below_target",
+          "sourceRoutes": [
+            "Scores24",
+            "ESPN",
+            "AiScore",
+            "VolleyballAPI"
+          ]
         },
         "pointsB": {
-          "applicable": 8,
+          "applicable": 13,
           "available": 8,
-          "coveragePct": 100.0,
-          "additionalNeeded": 0,
-          "state": "target_met",
-          "sourceRoutes": []
+          "coveragePct": 61.54,
+          "additionalNeeded": 4,
+          "state": "below_target",
+          "sourceRoutes": [
+            "Scores24",
+            "ESPN",
+            "AiScore",
+            "VolleyballAPI"
+          ]
         },
         "prediction": {
           "applicable": 0,
@@ -773,10 +4552,10 @@
           "sourceRoutes": []
         },
         "previousRankA": {
-          "applicable": 8,
+          "applicable": 13,
           "available": 6,
-          "coveragePct": 75.0,
-          "additionalNeeded": 2,
+          "coveragePct": 46.15,
+          "additionalNeeded": 6,
           "state": "below_target",
           "sourceRoutes": [
             "ESPN",
@@ -784,10 +4563,10 @@
           ]
         },
         "previousRankB": {
-          "applicable": 8,
+          "applicable": 13,
           "available": 4,
-          "coveragePct": 50.0,
-          "additionalNeeded": 4,
+          "coveragePct": 30.77,
+          "additionalNeeded": 8,
           "state": "below_target",
           "sourceRoutes": [
             "ESPN",
@@ -795,10 +4574,10 @@
           ]
         },
         "priceA": {
-          "applicable": 8,
+          "applicable": 13,
           "available": 2,
-          "coveragePct": 25.0,
-          "additionalNeeded": 6,
+          "coveragePct": 15.38,
+          "additionalNeeded": 10,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -807,10 +4586,10 @@
           ]
         },
         "priceB": {
-          "applicable": 8,
+          "applicable": 13,
           "available": 2,
-          "coveragePct": 25.0,
-          "additionalNeeded": 6,
+          "coveragePct": 15.38,
+          "additionalNeeded": 10,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -819,26 +4598,36 @@
           ]
         },
         "rankA": {
-          "applicable": 8,
+          "applicable": 13,
           "available": 8,
-          "coveragePct": 100.0,
-          "additionalNeeded": 0,
-          "state": "target_met",
-          "sourceRoutes": []
+          "coveragePct": 61.54,
+          "additionalNeeded": 4,
+          "state": "below_target",
+          "sourceRoutes": [
+            "Scores24",
+            "ESPN",
+            "AiScore",
+            "VolleyballAPI"
+          ]
         },
         "rankB": {
-          "applicable": 8,
+          "applicable": 13,
           "available": 8,
-          "coveragePct": 100.0,
-          "additionalNeeded": 0,
-          "state": "target_met",
-          "sourceRoutes": []
+          "coveragePct": 61.54,
+          "additionalNeeded": 4,
+          "state": "below_target",
+          "sourceRoutes": [
+            "Scores24",
+            "ESPN",
+            "AiScore",
+            "VolleyballAPI"
+          ]
         },
         "round": {
-          "applicable": 8,
+          "applicable": 13,
           "available": 0,
           "coveragePct": 0.0,
-          "additionalNeeded": 8,
+          "additionalNeeded": 12,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -854,40 +4643,1327 @@
           "sourceRoutes": []
         },
         "source": {
-          "applicable": 8,
-          "available": 8,
+          "applicable": 13,
+          "available": 13,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "status": {
-          "applicable": 8,
-          "available": 8,
+          "applicable": 13,
+          "available": 13,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "time": {
-          "applicable": 8,
-          "available": 8,
+          "applicable": 13,
+          "available": 13,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "winsA": {
-          "applicable": 8,
-          "available": 8,
+          "applicable": 13,
+          "available": 11,
+          "coveragePct": 84.62,
+          "additionalNeeded": 1,
+          "state": "below_target",
+          "sourceRoutes": [
+            "league table",
+            "verified match archive"
+          ]
+        },
+        "winsB": {
+          "applicable": 13,
+          "available": 9,
+          "coveragePct": 69.23,
+          "additionalNeeded": 3,
+          "state": "below_target",
+          "sourceRoutes": [
+            "league table",
+            "verified match archive"
+          ]
+        }
+      },
+      "priority": [
+        "round",
+        "freshPrice",
+        "priceA",
+        "priceB",
+        "previousRankB",
+        "previousRankA",
+        "gender",
+        "pointsA",
+        "pointsB",
+        "rankA",
+        "rankB",
+        "lossesB",
+        "winsB",
+        "lossesA",
+        "winsA"
+      ],
+      "additionalFieldsTo90": 84,
+      "worklist": {
+        "providers": [
+          {
+            "provider": "Betapilive",
+            "additionalFieldsTo90": 67,
+            "columns": [
+              {
+                "column": "previousRankB",
+                "applicable": 6,
+                "available": 0,
+                "additionalNeeded": 6,
+                "coveragePct": 0.0,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "round",
+                "applicable": 6,
+                "available": 0,
+                "additionalNeeded": 6,
+                "coveragePct": 0.0,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "freshPrice",
+                "applicable": 6,
+                "available": 1,
+                "additionalNeeded": 5,
+                "coveragePct": 16.67,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "applicable": 6,
+                "available": 1,
+                "additionalNeeded": 5,
+                "coveragePct": 16.67,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "applicable": 6,
+                "available": 1,
+                "additionalNeeded": 5,
+                "coveragePct": 16.67,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "applicable": 6,
+                "available": 1,
+                "additionalNeeded": 5,
+                "coveragePct": 16.67,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "applicable": 6,
+                "available": 1,
+                "additionalNeeded": 5,
+                "coveragePct": 16.67,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "applicable": 6,
+                "available": 1,
+                "additionalNeeded": 5,
+                "coveragePct": 16.67,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "applicable": 6,
+                "available": 1,
+                "additionalNeeded": 5,
+                "coveragePct": 16.67,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "applicable": 6,
+                "available": 1,
+                "additionalNeeded": 5,
+                "coveragePct": 16.67,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "lossesB",
+                "applicable": 6,
+                "available": 2,
+                "additionalNeeded": 4,
+                "coveragePct": 33.33,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "winsB",
+                "applicable": 6,
+                "available": 2,
+                "additionalNeeded": 4,
+                "coveragePct": 33.33,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "gender",
+                "applicable": 6,
+                "available": 3,
+                "additionalNeeded": 3,
+                "coveragePct": 50.0,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "lossesA",
+                "applicable": 6,
+                "available": 4,
+                "additionalNeeded": 2,
+                "coveragePct": 66.67,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "winsA",
+                "applicable": 6,
+                "available": 4,
+                "additionalNeeded": 2,
+                "coveragePct": 66.67,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Scores24",
+            "additionalFieldsTo90": 32,
+            "columns": [
+              {
+                "column": "round",
+                "applicable": 7,
+                "available": 0,
+                "additionalNeeded": 7,
+                "coveragePct": 0.0,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "freshPrice",
+                "applicable": 7,
+                "available": 1,
+                "additionalNeeded": 6,
+                "coveragePct": 14.29,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceA",
+                "applicable": 7,
+                "available": 1,
+                "additionalNeeded": 6,
+                "coveragePct": 14.29,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "applicable": 7,
+                "available": 1,
+                "additionalNeeded": 6,
+                "coveragePct": 14.29,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "applicable": 7,
+                "available": 4,
+                "additionalNeeded": 3,
+                "coveragePct": 57.14,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "gender",
+                "applicable": 7,
+                "available": 5,
+                "additionalNeeded": 2,
+                "coveragePct": 71.43,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "applicable": 7,
+                "available": 5,
+                "additionalNeeded": 2,
+                "coveragePct": 71.43,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              }
+            ]
+          }
+        ],
+        "competitions": [
+          {
+            "provider": "Betapilive",
+            "country": "Czech Republic",
+            "competition": "Czech Republic. Extraliga",
+            "gender": "unknown",
+            "matches": 2,
+            "missingPriorityFields": 28,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "gender",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "lossesB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "winsB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "lossesA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "winsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Poland",
+            "competition": "Poland. Tauron Liga. Women",
+            "gender": "women",
+            "matches": 1,
+            "missingPriorityFields": 14,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "lossesA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "lossesB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "winsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "winsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Scores24",
+            "country": "World",
+            "competition": "FIVB Club World Championships",
+            "gender": "unknown",
+            "matches": 2,
+            "missingPriorityFields": 13,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "gender",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Brazil",
+            "competition": "Brazil. SuperLiga. Women",
+            "gender": "women",
+            "matches": 1,
+            "missingPriorityFields": 12,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "lossesB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "winsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Scores24",
+            "country": "Russia",
+            "competition": "Superliga",
+            "gender": "men",
+            "matches": 3,
+            "missingPriorityFields": 12,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Serbia",
+            "competition": "Serbian Championship",
+            "gender": "unknown",
+            "matches": 1,
+            "missingPriorityFields": 11,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "gender",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Scores24",
+            "country": "World",
+            "competition": "Champions League, women",
+            "gender": "women",
+            "matches": 1,
+            "missingPriorityFields": 6,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Poland",
+            "competition": "Poland. Tauron Liga",
+            "gender": "men",
+            "matches": 1,
+            "missingPriorityFields": 2,
+            "columns": [
+              {
+                "column": "previousRankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Scores24",
+            "country": "Poland",
+            "competition": "Liga Siatkowki, women",
+            "gender": "women",
+            "matches": 1,
+            "missingPriorityFields": 1,
+            "columns": [
+              {
+                "column": "round",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              }
+            ]
+          }
+        ],
+        "note": "Provider target counts use applicable rows; competition counts are missing fields for globally below-target columns, not per-league coverage or unique matches."
+      },
+      "reportFresh": true
+    },
+    "2026-12-16": {
+      "state": "below_target",
+      "matches": 11,
+      "columns": {
+        "a": {
+          "applicable": 11,
+          "available": 11,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "b": {
+          "applicable": 11,
+          "available": 11,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "competition": {
+          "applicable": 11,
+          "available": 11,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "country": {
+          "applicable": 11,
+          "available": 11,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "date": {
+          "applicable": 11,
+          "available": 11,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "discipline": {
+          "applicable": 11,
+          "available": 11,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "drawsA": {
+          "applicable": 0,
+          "available": 0,
+          "coveragePct": null,
+          "additionalNeeded": 0,
+          "state": "not_applicable",
+          "sourceRoutes": []
+        },
+        "drawsB": {
+          "applicable": 0,
+          "available": 0,
+          "coveragePct": null,
+          "additionalNeeded": 0,
+          "state": "not_applicable",
+          "sourceRoutes": []
+        },
+        "freshPrice": {
+          "applicable": 11,
+          "available": 0,
+          "coveragePct": 0.0,
+          "additionalNeeded": 10,
+          "state": "below_target",
+          "sourceRoutes": [
+            "Scores24",
+            "MoviOdds",
+            "API-Sports"
+          ]
+        },
+        "gender": {
+          "applicable": 11,
+          "available": 7,
+          "coveragePct": 63.64,
+          "additionalNeeded": 3,
+          "state": "below_target",
+          "sourceRoutes": [
+            "Scores24",
+            "ESPN",
+            "VolleyballAPI"
+          ]
+        },
+        "lossesA": {
+          "applicable": 11,
+          "available": 11,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "lossesB": {
+          "applicable": 11,
+          "available": 11,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "periodScores": {
+          "applicable": 0,
+          "available": 0,
+          "coveragePct": null,
+          "additionalNeeded": 0,
+          "state": "not_applicable",
+          "sourceRoutes": []
+        },
+        "pointsA": {
+          "applicable": 11,
+          "available": 11,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "pointsB": {
+          "applicable": 11,
+          "available": 11,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "prediction": {
+          "applicable": 0,
+          "available": 0,
+          "coveragePct": null,
+          "additionalNeeded": 0,
+          "state": "not_applicable",
+          "sourceRoutes": []
+        },
+        "previousRankA": {
+          "applicable": 11,
+          "available": 7,
+          "coveragePct": 63.64,
+          "additionalNeeded": 3,
+          "state": "below_target",
+          "sourceRoutes": [
+            "ESPN",
+            "previous league table archive"
+          ]
+        },
+        "previousRankB": {
+          "applicable": 11,
+          "available": 7,
+          "coveragePct": 63.64,
+          "additionalNeeded": 3,
+          "state": "below_target",
+          "sourceRoutes": [
+            "ESPN",
+            "previous league table archive"
+          ]
+        },
+        "priceA": {
+          "applicable": 11,
+          "available": 0,
+          "coveragePct": 0.0,
+          "additionalNeeded": 10,
+          "state": "below_target",
+          "sourceRoutes": [
+            "Scores24",
+            "MoviOdds",
+            "API-Sports"
+          ]
+        },
+        "priceB": {
+          "applicable": 11,
+          "available": 0,
+          "coveragePct": 0.0,
+          "additionalNeeded": 10,
+          "state": "below_target",
+          "sourceRoutes": [
+            "Scores24",
+            "MoviOdds",
+            "API-Sports"
+          ]
+        },
+        "rankA": {
+          "applicable": 11,
+          "available": 11,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "rankB": {
+          "applicable": 11,
+          "available": 11,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "round": {
+          "applicable": 11,
+          "available": 0,
+          "coveragePct": 0.0,
+          "additionalNeeded": 10,
+          "state": "below_target",
+          "sourceRoutes": [
+            "Scores24",
+            "VolleyballAPI"
+          ]
+        },
+        "score": {
+          "applicable": 0,
+          "available": 0,
+          "coveragePct": null,
+          "additionalNeeded": 0,
+          "state": "not_applicable",
+          "sourceRoutes": []
+        },
+        "source": {
+          "applicable": 11,
+          "available": 11,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "status": {
+          "applicable": 11,
+          "available": 11,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "time": {
+          "applicable": 11,
+          "available": 11,
+          "coveragePct": 100.0,
+          "additionalNeeded": 0,
+          "state": "target_met",
+          "sourceRoutes": []
+        },
+        "winsA": {
+          "applicable": 11,
+          "available": 11,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "winsB": {
-          "applicable": 8,
-          "available": 8,
+          "applicable": 11,
+          "available": 11,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
@@ -896,13 +5972,285 @@
       },
       "priority": [
         "freshPrice",
-        "round",
         "priceA",
         "priceB",
-        "previousRankB",
+        "round",
         "gender",
-        "previousRankA"
-      ]
+        "previousRankA",
+        "previousRankB"
+      ],
+      "additionalFieldsTo90": 49,
+      "worklist": {
+        "providers": [
+          {
+            "provider": "Scores24",
+            "additionalFieldsTo90": 49,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "applicable": 11,
+                "available": 0,
+                "additionalNeeded": 10,
+                "coveragePct": 0.0,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceA",
+                "applicable": 11,
+                "available": 0,
+                "additionalNeeded": 10,
+                "coveragePct": 0.0,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "applicable": 11,
+                "available": 0,
+                "additionalNeeded": 10,
+                "coveragePct": 0.0,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "round",
+                "applicable": 11,
+                "available": 0,
+                "additionalNeeded": 10,
+                "coveragePct": 0.0,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "gender",
+                "applicable": 11,
+                "available": 7,
+                "additionalNeeded": 3,
+                "coveragePct": 63.64,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "applicable": 11,
+                "available": 7,
+                "additionalNeeded": 3,
+                "coveragePct": 63.64,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "applicable": 11,
+                "available": 7,
+                "additionalNeeded": 3,
+                "coveragePct": 63.64,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              }
+            ]
+          }
+        ],
+        "competitions": [
+          {
+            "provider": "Scores24",
+            "country": "World",
+            "competition": "FIVB Club World Championships",
+            "gender": "unknown",
+            "matches": 4,
+            "missingPriorityFields": 23,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 4,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "gender",
+                "missing": 4,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 4,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 4,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 4,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Scores24",
+            "country": "World",
+            "competition": "Champions League, women",
+            "gender": "women",
+            "matches": 4,
+            "missingPriorityFields": 21,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 4,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 4,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 4,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 4,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 3,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Scores24",
+            "country": "Russia",
+            "competition": "Superliga",
+            "gender": "men",
+            "matches": 3,
+            "missingPriorityFields": 12,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              }
+            ]
+          }
+        ],
+        "note": "Provider target counts use applicable rows; competition counts are missing fields for globally below-target columns, not per-league coverage or unique matches."
+      },
+      "reportFresh": true
     }
   },
   "basis": "Per-column applicable counts from existing audit; not worldwide coverage."

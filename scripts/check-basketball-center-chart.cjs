@@ -1,0 +1,12 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {historicalChartSvg,historicalCsv}=require('../dist/basketball-center.js');
+const points=[{date:'2026-12-10',opponent:'<B>',pf:102,pa:95,margin:7},{date:'2026-12-11',opponent:'B',pf:98,pa:104,margin:-6}];
+const svg=historicalChartSvg(points,'A & B');
+for(const marker of ['xmlns="http://www.w3.org/2000/svg"','ผลต่าง','คะแนน','#2563eb','#dc2626','#166534','#ea580c','&lt;B&gt;','A &amp; B'])assert.ok(svg.includes(marker),marker);
+assert.equal(historicalChartSvg([{...points[0],margin:0}],'A'),'');
+assert.equal(historicalChartSvg([],'A'),'');
+const report={scope:'overall',cutoff:'2026-12-13',a:{trend:points},b:{trend:[]}};
+assert.ok(historicalCsv('=formula','B',report).includes('"\'=formula"'));
+assert.ok(historicalCsv('A','B',report).includes('"-6","Lose"'));
+console.log('PASS chart and CSV export: 13 assertions');

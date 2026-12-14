@@ -154,6 +154,8 @@ def calendar_label(value):
  # stored association flag. Only strip recognized terminal categories.
  if not isinstance(value,str):return '',None
  title=' '.join(value.split()).casefold()
+ # Preserve explicit season; remove only delimited category before year.
+ title=re.sub(r'[,\.]\s*(?:ms|ws|md|wd|xd|(?:men|women|mixed)[,.]?\s+(?:singles|doubles))\s+((?:19|20)\d{2})$',r' \1',title)
  title=re.sub(r'(?:[,.]\s*|\s+)(?:(?:men|women|mixed)[,.]?\s+)?(?:singles|doubles)$','',title)
  title=re.sub(r'[,.]\s*(?:men|women|mixed|ms|ws|md|wd|xd)$','',title)
  tokens=title.split()

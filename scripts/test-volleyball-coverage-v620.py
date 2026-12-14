@@ -1,0 +1,102 @@
+"""Synthetic evidence and coverage regression tests; no network."""
+import unittest
+from datetime import datetime, timezone
+from volleyball_daily_recovery_v411 import historical_gender_index,fill_gender,retain_fixture_metadata,retained_native_rank_pair,recover_rank_pair
+from volleyball_coverage_target_v412 import build
+
+NOW=datetime(2026,12,14,5,tzinfo=timezone.utc)
+def row(mid,start,day,a,aid,b,bid,gender=None):
+    return {"id":mid,"provider":"Example","country":"Italy","competition":"Example League",
+        "discipline":"teams","a":a,"aId":aid,"b":b,"bId":bid,"gender":gender,
+        "start":start,"date":day,"source":"https://example.invalid/fixtures",
+        "checkedAt":"2026-12-14T04:00:00+00:00","status":"scheduled"}
+def history(mid,a,aid,b,bid,gender="men"):
+    r=row(mid,"2026-12-10T10:00:00+00:00","2026-12-10",a,aid,b,bid,gender)
+    r.update(status="completed",score=[3,1],winner=1,checkedAt="2026-12-10T12:00:00+00:00")
+    return r
+
+class CoverageTest(unittest.TestCase):
+    def test_history_two_teams_and_conflicts(self):
+        target=row("target","2026-12-14T10:00:00+00:00","2026-12-14","A","1","B","2")
+        a=history("a","A","1","C","3")
+        b=history("b","D","4","B","2")
+        index=historical_gender_index([target],[a,b],NOW)
+        result=dict(target)
+        self.assertTrue(fill_gender(result,index,NOW))
+        self.assertEqual(result["gender"],"men")
+        self.assertEqual(result["fieldEvidence"]["gender"]["basis"],"retained_exact_two_native_team_identities")
+        for invalid in ({**b,"gender":"women"},{**b,"score":[2,0]},{**b,"fieldEvidence":{"gender":{ "basis":"derived"}}},{**b,"checkedAt":"2026-12-15T00:00:00+00:00"}):
+            self.assertFalse(fill_gender(dict(target),historical_gender_index([target],[a,invalid],NOW),NOW))
+
+    def test_retained_round_and_metadata(self):
+        target=row("target","2026-12-14T10:00:00+00:00","2026-12-14","A","1","B","2","men")
+        target["fieldEvidence"]=None
+        prior={**target,"round":"Round 8","season":"2026/27","pool":"A","venue":"Hall 1",
+               "checkedAt":"2026-12-13T10:00:00+00:00"}
+        actual=dict(target)
+        self.assertEqual(set(retain_fixture_metadata(actual,[prior],NOW)),{"round","season","pool","venue"})
+        self.assertEqual(actual["round"],"Round 8")
+        self.assertEqual(actual["fieldEvidence"]["round"]["basis"],"retained_exact_native_fixture_metadata")
+        self.assertEqual(retain_fixture_metadata(actual,[prior],NOW),[])
+        for invalid in ({**prior,"id":"other"},{**prior,"aId":"9"},{**prior,"gender":"women"},
+            {**prior,"start":"2026-12-14T11:00:00+00:00"},{**prior,"source":"https://other.invalid/fixtures"},
+            {**prior,"checkedAt":"2026-12-15T00:00:00+00:00"},{**prior,"sourceConflicts":["x"]}):
+            self.assertEqual(retain_fixture_metadata(dict(target),[invalid],NOW),[])
+        self.assertEqual(retain_fixture_metadata(dict(target),[prior,{**prior,"round":"Round 9"}],NOW),[])
+        self.assertEqual(retain_fixture_metadata({**target,"season":"2025/26"},[prior],NOW),[])
+        derived={**prior,"fieldEvidence":{"round":{"basis":"derived"}}}
+        recovered=dict(target)
+        self.assertNotIn("round",retain_fixture_metadata(recovered,[derived],NOW))
+        self.assertNotIn("round",recovered)
+        existing={**target,"round":"Round 8"}
+        self.assertNotIn("round",retain_fixture_metadata(existing,[prior],NOW))
+
+    def test_rank_recovery_exact_pair_and_snapshot(self):
+        target=row("target","2026-12-14T10:00:00+00:00","2026-12-14","A","1","B","2","men")
+        target.update(provider="Scores24",source="https://scores24.live/en/volleyball/m-example",season="2026/27")
+        target["sourceContexts"]=[dict(provider="Scores24",leagueSlug="example",leagueName="Example League",
+            teamIds=["1","2"],tableKey="Scores24|volleyball|example")]
+        def standing(tid,rank):
+            return dict(teamId=tid,rank=rank,provider="Scores24",source="https://scores24.live/en/volleyball/l-example/standings",
+                scope="Regular Season",season="2026/27",gender="men",basis="latest_verified_table",
+                checkedAt="2026-12-14T03:00:00+00:00",volleyballStanding=True)
+        a,b=standing("1",2),standing("2",4)
+        prior={**target,"standings":[a,b]}
+        pair=retained_native_rank_pair(target,[prior],NOW)
+        self.assertIsNotNone(pair)
+        actual=dict(target)
+        self.assertEqual(recover_rank_pair(actual,pair,NOW),2)
+        self.assertEqual([x["rank"] for x in actual["standings"]],[2,4])
+        self.assertEqual(recover_rank_pair(actual,pair,NOW),0)
+        self.assertNotIn("points",actual["standings"][0])
+        partial={**target,"standings":[{**a,"rank":None,"points":10},None]}
+        self.assertEqual(recover_rank_pair(partial,pair,NOW),2)
+        self.assertEqual(partial["standings"][0]["points"],10)
+        for conflict in ({**a,"rank":3},{**a,"season":"2025/26"},{**a,"checkedAt":"2026-12-14T02:00:00+00:00"}):
+            existing={**target,"standings":[conflict,None]}
+            self.assertEqual(recover_rank_pair(existing,pair,NOW),0)
+            self.assertIsNone(existing["standings"][1])
+        for invalid in ({**prior,"aId":"9"},{**prior,"gender":"women"},
+            {**prior,"start":"2026-12-14T11:00:00+00:00"},
+            {**prior,"standings":[{**a,"checkedAt":"2026-12-14T11:00:00+00:00"},{**b,"checkedAt":"2026-12-14T11:00:00+00:00"}]},
+            {**prior,"standings":[a,{**b,"scope":"Other group"}]},
+            {**prior,"standings":[{**a,"rank":0},b]}):
+            self.assertIsNone(retained_native_rank_pair(target,[invalid],NOW))
+        self.assertIsNone(retained_native_rank_pair(target,[prior,{**prior,"standings":[{**a,"rank":3},b]}],NOW))
+
+    def test_target_worklist_and_freshness(self):
+        source={"generatedAt":"2026-12-14T04:30:00+00:00","dates":{"2026-12-14":{
+            "matches":10,"columns":{"round":{"applicable":10,"available":2,"sourceRoutes":["example"]},"score":{"applicable":0,"available":0}},
+            "byPrimaryProvider":{"Example":{"columns":{"round":{"applicable":10,"available":2}}}},
+            "byCompetition":[{"provider":"Example","country":"Italy","competition":"League","gender":"men","matches":10,"missingByColumn":{"round":8}}]}}}
+        day=build(source,NOW)["days"]["2026-12-14"]
+        self.assertEqual(day["additionalFieldsTo90"],7)
+        self.assertEqual(day["worklist"]["providers"][0]["additionalFieldsTo90"],7)
+        self.assertEqual(day["worklist"]["competitions"][0]["missingPriorityFields"],8)
+        self.assertTrue(day["reportFresh"])
+        source["generatedAt"]="2026-12-13T00:00:00+00:00"
+        stale=build(source,NOW)["days"]["2026-12-14"]
+        self.assertEqual(stale["state"],"stale_report")
+        self.assertFalse(stale["reportFresh"])
+
+if __name__=="__main__":unittest.main()
