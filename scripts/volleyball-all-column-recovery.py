@@ -743,6 +743,7 @@ def competition_breakdown(audit):
                        'availableFields':available,'missingFields':missing_count,'applicableFields':applicable,
                        'coveragePct':round(100*available/applicable,2) if applicable else None,
                        'shortfallTo90':max(0,(90*applicable+99)//100-available),
+                       'columns':cols,
                        'missingByColumn':{k:c['missing'] for k,c in sorted(cols.items()) if c['missing']}})
     return sorted(result,key=lambda r:(-r['missingFields'],r['provider'],r['country'],r['competition'],r['gender']))
 
