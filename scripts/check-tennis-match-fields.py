@@ -2249,3 +2249,21 @@ assert recover_birth(daily,{'explorerIdentities':{u:bio}}, {u:catalog_bio})==(1,
 assert player['birthDateEvidence']=='verified_explorer_profile'
 print('PASS: exact retained catalog DOB, source provenance, no overwrite and cross-source conflict rejection.')
 
+# V12: exact retained ranking biography as a third local DOB source.
+del player['birthDate']
+ranking_bio={'url':u,'name':'Alice Alpha','tour':'women','birthDate':'2000-01-02'}
+assert recover_birth(daily,{}, {}, {u:ranking_bio})==(1,0)
+assert player['birthDate']=='2000-01-02' and player['birthDateEvidence']=='retained_ranking_biography'
+assert recover_birth(daily,{}, {}, {u:ranking_bio})==(0,0)
+del player['birthDate']
+for bad in ({**ranking_bio,'url':'https://www.tennisexplorer.com/player/other/'},
+            {**ranking_bio,'name':'Other Alpha'}, {**ranking_bio,'tour':'men'},
+            {**ranking_bio,'birthDate':'2027-01-02'}, {**ranking_bio,'birthDate':None,'age':26}):
+    assert recover_birth(daily,{}, {}, {u:bad})==(0,0)
+assert recover_birth(daily,{}, {u:catalog_bio}, {u:{**ranking_bio,'birthDate':'2001-01-02'}})==(0,1)
+assert 'birthDate' not in player
+assert recover_birth(daily,{'explorerIdentities':{u:bio}}, {}, {u:ranking_bio})==(1,0)
+assert player['birthDateEvidence']=='verified_explorer_profile'
+print('PASS: ranking biography DOB fallback, exact identity, no age inference and cross-source conflict.')
+
+
