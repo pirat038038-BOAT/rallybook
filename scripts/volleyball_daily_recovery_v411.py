@@ -146,7 +146,9 @@ def fill_missing(row, field, value, proof):
     if evidence is not None and field in evidence:
         return False
     row[field] = deepcopy(value)
-    row.setdefault("fieldEvidence", {})[field] = deepcopy(proof)
+    if evidence is None:
+        row["fieldEvidence"] = {}
+    row["fieldEvidence"][field] = deepcopy(proof)
     return True
 
 
@@ -380,6 +382,64 @@ def fill_cbv_final(row, reviewed, now):
     if result and not any(s.get("source") == CBV_SUPERLIGA for s in row.get("alsoReportedBy", [])):
         row.setdefault("alsoReportedBy", []).append({k: proof[k] for k in ("provider", "source", "checkedAt")})
     return result
+
+
+METADATA_FIELDS=("season","round","pool","venue")
+
+def metadata_value(value):
+    return (present(value) and len(value.strip())<=180 and not re.search(r"[\x00-\x1f<>]",value)
+            and value.strip().casefold() not in ("null","undefined","ไม่มีข้อมูล"))
+
+def retain_fixture_metadata(row, candidates, now):
+    """Recover native fixture metadata only from the same ordered source fixture.
+
+    Never infer rounds from calendar dates, adjacent matches or team names.
+    Reject inconsistent retained observations; do not propagate derived fields.
+    """
+    if not known_identity(row) or row.get("gender") not in ("men","women") or row.get("discipline")!="teams":
+        return []
+    start,seen=time(row.get("start")),time(row.get("checkedAt"))
+    if (not start or not seen or seen>now or start.astimezone(TH).date().isoformat()!=row.get("date")
+        or row.get("kickoffConfirmed") is False or row.get("timeValid") is False
+        or row.get("status") not in ("scheduled","live","completed")
+        or not source_url(row.get("source"))):
+        return []
+    if row.get("fieldEvidence") is not None and not isinstance(row["fieldEvidence"],dict):
+        return []
+    host=urlsplit(row["source"]).hostname
+    keys=("id","provider","country","competition","gender","discipline","date","a","b","aId","bId")
+    eligible=[]
+    for candidate in candidates:
+        if not isinstance(candidate,dict) or not known_identity(candidate) or any(candidate.get(k)!=row.get(k) for k in keys):
+            continue
+        t=time(candidate.get("checkedAt"))
+        if (not t or t>now or time(candidate.get("start"))!=start
+            or candidate.get("kickoffConfirmed") is False or candidate.get("timeValid") is False
+            or candidate.get("status") not in ("scheduled","live","completed")
+            or not source_url(candidate.get("source"),host)):
+            continue
+        # A future venue/round observation cannot be used on a past as-of clock.
+        if candidate["status"]=="completed" and not safe_final(candidate):
+            continue
+        proof=candidate.get("fieldEvidence")
+        if proof is not None and not isinstance(proof,dict):
+            continue
+        eligible.append((candidate,t,proof or {}))
+    # Check scope and metadata disagreement as a whole before filling anything.
+    for key in METADATA_FIELDS:
+        values={r[key].strip() for r,_,proof in eligible if key not in proof and metadata_value(r.get(key))}
+        if metadata_value(row.get(key)):values.add(row[key].strip())
+        if len(values)>1:return []
+    recovered=[]
+    for key in METADATA_FIELDS:
+        observations=[(r,t) for r,t,proof in eligible if key not in proof and metadata_value(r.get(key))]
+        if not observations:continue
+        chosen,_=max(observations,key=lambda item:item[1])
+        proof={"provider":chosen["provider"],"source":chosen["source"],"checkedAt":chosen["checkedAt"],
+            "sourceMatchId":chosen["id"],"teamIds":list(ids(chosen)),
+            "competition":chosen["competition"],"basis":"retained_exact_native_fixture_metadata"}
+        if fill_missing(row,key,chosen[key].strip(),proof):recovered.append(key)
+    return recovered
 
 
 def retain_result_sets(row, candidates, now):
