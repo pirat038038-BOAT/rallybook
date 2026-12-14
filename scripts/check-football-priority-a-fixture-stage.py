@@ -70,4 +70,18 @@ class Check(unittest.TestCase):
         d=doc();d['events'][0]['season']={'year':2026}
         self.assertEqual(M['parse'](d,JOB,LEAGUE,NOW)['rejected'],1)
 
+
+    def test_consolidate(self):
+        row=M['parse'](doc(),JOB,LEAGUE,NOW)['rows'][0]
+        a=dict(status='observed',rows=[row])
+        b=dict(status='observed',rows=[{**row,'checkedAt':'2026-01-01T01:00:00+00:00'}])
+        merged=M['consolidate']([a,b])
+        self.assertEqual(merged['acceptedMatches'],1)
+        self.assertEqual(merged['identicalDuplicates'],1)
+        self.assertEqual(merged['matches'][0]['checkedAt'],b['rows'][0]['checkedAt'])
+        bad=dict(status='observed',rows=[{**row,'aId':'3'}])
+        merged=M['consolidate']([a,bad])
+        self.assertEqual(merged['acceptedMatches'],0)
+        self.assertEqual(merged['conflictingMatches'],1)
+
 if __name__=='__main__':unittest.main()
