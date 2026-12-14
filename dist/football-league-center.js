@@ -390,11 +390,46 @@ function teamRecoveryReview(history,master,cache=null,now=Date.now(),limit=20){
  return {checkedAt:new Date(now).toISOString(),cacheAvailable:!!cache?.entries,leagues,totalCandidates:jobs.length,queue,networkRequests:0,canonicalWrites:0};
 }
 
-const api={leagueRows,form,formComparison,boundMetadata,final,standingRows,seasonTables,h2hModel,venueFor,playerArchive,playerSummary,matchDetail,coverageReport,coverageTotals,resolveLeagueId,reviewedScopes,fixtureDates,fixtureWindow,historicalIndex,historicalSeason,historyView,playerFieldCoverage,playerRecoveryReview,verifiedTeamFields,teamCachePreview,teamRecoveryReview};
+
+// Page-local cache: bound retention, shared in-flight requests and global concurrency.
+// Failed or malformed responses are never cached; TTL begins at successful completion.
+function createResourceLoader(fetcher,{ttl=600000,capacity=32,concurrency=4,clock=Date.now}={}){
+ if(!Number.isInteger(capacity)||capacity<1||!Number.isInteger(concurrency)||concurrency<1||!Number.isFinite(ttl)||ttl<0)throw Error('Invalid cache configuration');
+ const cache=new Map(),pending=new Map(),queue=[];let active=0;
+ const counters={requests:0,hits:0,shared:0,errors:0,peak:0};
+ function pump(){
+ while(active<concurrency&&queue.length){
+ const job=queue.shift();active++;counters.requests++;counters.peak=Math.max(counters.peak,active);
+ Promise.resolve().then(()=>fetcher(job.key)).then(value=>{
+ if(!job.validate(value))throw Error('Invalid resource: '+job.key);
+ cache.delete(job.key);cache.set(job.key,{value,at:clock()});while(cache.size>capacity)cache.delete(cache.keys().next().value);
+ return value;
+ }).then(value=>{pending.delete(job.key);active--;job.resolve(value);pump()},error=>{counters.errors++;pending.delete(job.key);active--;job.reject(error);pump()});
+ }
+ }
+ function read(key,validate=()=>true){
+ const hit=cache.get(key);
+ if(hit&&clock()-hit.at<ttl&&clock()>=hit.at&&validate(hit.value)){cache.delete(key);cache.set(key,hit);counters.hits++;return Promise.resolve(hit.value)}
+ cache.delete(key);
+ if(pending.has(key)){counters.shared++;return pending.get(key).then(value=>{if(!validate(value))throw Error('Invalid shared resource');return value})}
+ let resolve,reject;const p=new Promise((a,b)=>{resolve=a;reject=b});pending.set(key,p);queue.push({key,validate,resolve,reject});pump();return p;
+ }
+ return {read,stats:()=>({...counters,active,queued:queue.length,cached:cache.size})};
+}
+function requiredResources(view){
+ if(view==='Coverage'||view==='Standings')return ['history','tables'];
+ if(['Teams','Match History','Statistics / H2H','H2H','Team Stats','Player Center','Player Stats','Lineups','Match Events'].includes(view))return ['history'];
+ return [];
+}
+
+const api={leagueRows,form,formComparison,boundMetadata,final,standingRows,seasonTables,h2hModel,venueFor,playerArchive,playerSummary,matchDetail,coverageReport,coverageTotals,resolveLeagueId,reviewedScopes,fixtureDates,fixtureWindow,historicalIndex,historicalSeason,historyView,playerFieldCoverage,playerRecoveryReview,verifiedTeamFields,teamCachePreview,teamRecoveryReview,createResourceLoader,requiredResources};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(typeof document==='undefined')return;
 const $=id=>document.getElementById(id),get=p=>window.RallybookHubCore.get(p);
 let master=[],history=[],standings=[],archiveError=false,archiveReady=false,tablesReady=false,selected=null,rows=[],daily=[],loaded=0,failed=0,view='Overview',epoch=0,h2hSize='10',h2hVenue='all',h2hPage=0,coverageBoards=null,coverageLoading=false,coverageModel=null,fixtureModel=null,fixtureLoading=false,historyIndex=null,historyFilters={season:'',provider:'',from:'',to:''},historyPage=0;
+const resources=createResourceLoader(get),archiveTasks={},resourceErrors=new Set();
+const readBoard=d=>resources.read('sports-daily/football/'+d+'.json.gz',b=>b?.sport==='football'&&b.date===d&&Array.isArray(b.matches));
+const fixtureView=v=>v==='Daily'||v==='Upcoming';
 const table=(headers,body)=>'<div class="scroll"><table><thead><tr>'+headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+body.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
 const opts=(el,values,label)=>{const old=el.value;el.replaceChildren(new Option(label,''));for(const x of values)el.add(new Option(x.name??x,x.id??x));if([...el.options].some(o=>o.value===old))el.value=old};
 const unique=x=>[...new Set(x)].sort();
@@ -407,15 +442,16 @@ function catalog(){
  const q=norm($('search').value),visible=region.filter(l=>(!$('country').value||l.country===$('country').value)&&(!$('group').value||l.group===$('group').value)&&norm(l.id+' '+l.name).includes(q));
  $('count').textContent=visible.length+' / '+master.length+' รายการ';
  $('leagues').replaceChildren();
- for(const l of visible){const b=document.createElement('button');b.type='button';b.setAttribute('aria-pressed',String(selected?.id===l.id));b.innerHTML='<b>'+esc(l.name)+'</b><small>'+esc(l.id+' · '+l.country+' · '+l.gender+' · '+l.priority)+'</small>';b.onclick=()=>{selected=l;historyPage=0;historyFilters={season:'',provider:'',from:'',to:''};h2hPage=0;fixtureModel=null;fixtureLoading=false;daily=[];loaded=failed=0;++epoch;rows=historyIndex?.byLeague.get(l.id)||[];catalog();teams();render();load()};$('leagues').append(b)}
+ for(const l of visible){const b=document.createElement('button');b.type='button';b.setAttribute('aria-pressed',String(selected?.id===l.id));b.innerHTML='<b>'+esc(l.name)+'</b><small>'+esc(l.id+' · '+l.country+' · '+l.gender+' · '+l.priority)+'</small>';b.onclick=()=>{selected=l;historyPage=0;historyFilters={season:'',provider:'',from:'',to:''};h2hPage=0;fixtureModel=null;fixtureLoading=false;daily=[];loaded=failed=0;++epoch;rows=historyIndex?.byLeague.get(l.id)||[];catalog();teams();render();activateView()};$('leagues').append(b)}
 }
-function teams(){const t=new Map();for(const r of rows)for(const [id,name] of [[r.aKey,r.a],[r.bKey,r.b]])if(validKey(id))t.set(id,{id,name});const values=[...t.values()].sort((a,b)=>String(a.name).localeCompare(String(b.name)));opts($('team'),values,'เลือกทีม');opts($('opponent'),values,'เลือกคู่แข่ง')}
+function teams(){const t=new Map();for(const r of [...rows,...daily])for(const [id,name] of [[r.aKey,r.a],[r.bKey,r.b]])if(validKey(id))t.set(id,{id,name});const values=[...t.values()].sort((a,b)=>String(a.name).localeCompare(String(b.name)));opts($('team'),values,'เลือกทีม');opts($('opponent'),values,'เลือกคู่แข่ง')}
 function matchTable(rs){return table(['วัน','เวลาไทย','ทีม A','ทีม B','สถานะ','ผล','Source'],rs.slice(0,200).map(r=>[r.date,r.time,r.a,r.b,r.status,final(r)?r.score.join(' – '):null,r.provider]))+'<p>'+rs.length+' นัด · แสดงสูงสุด 200 นัด</p>'}
 function render(){
- const out=$('result');if(view==='Coverage'){renderCoverage(out);return}if(!selected){out.textContent='เลือกรายการแข่งขันจากด้านซ้าย';return}
+ const out=$('result');if(view==='Coverage'){if(coverageLoading){renderCoverage(out);return}if(coverageBoards!==null&&requiredResources(view).some(k=>!(k==='history'?archiveReady:tablesReady))){renderResourceState(out);return}renderCoverage(out);return}if(!selected){out.textContent='เลือกรายการแข่งขันจากด้านซ้าย';return}
  $('title').textContent=selected.name;
- $('status').textContent=selected.id+' · '+selected.country+' · '+selected.gender+' · Priority '+selected.priority+' · '+(archiveError?'โหลดคลังไม่สำเร็จ':'คลังที่ตรงชื่อ/ประเทศ/เพศ '+rows.length+' นัด')+' · โปรแกรมโหลด '+loaded+' วัน / ขาด '+failed+' วัน';
- if(view==='Overview'){out.innerHTML=table(['ข้อมูล','รายละเอียด'],[['ประเทศ',selected.country],['กลุ่ม',selected.group],['ประเภท',selected.type],['ฤดูกาล','ดูจากข้อมูลต้นทาง'],['สถานะการเชื่อมต่อ','รอตรวจสอบ Provider Mapping'],['แมตช์ตรงขอบเขตในคลัง',rows.length],['โปรแกรมในช่วงที่โหลด',daily.length]])}
+ $('status').textContent=selected.id+' · '+selected.country+' · '+selected.gender+' · Priority '+selected.priority+' · '+(archiveError?'โหลดคลังไม่สำเร็จ':archiveReady?'คลังที่ตรงชื่อ/ประเทศ/เพศ '+rows.length+' นัด':'ยังไม่ได้โหลดคลังประวัติ')+' · โปรแกรมโหลด '+loaded+' วัน / ขาด '+failed+' วัน';
+ if(requiredResources(view).some(k=>!(k==='history'?archiveReady:tablesReady))){renderResourceState(out);return}
+ if(view==='Overview'){out.innerHTML=table(['ข้อมูล','รายละเอียด'],[['ประเทศ',selected.country],['กลุ่ม',selected.group],['ประเภท',selected.type],['ฤดูกาล','ดูจากข้อมูลต้นทาง'],['สถานะการเชื่อมต่อ','รอตรวจสอบ Provider Mapping'],['แมตช์ตรงขอบเขตในคลัง',archiveReady?rows.length:null],['โปรแกรมในช่วงที่โหลด',daily.length]])}
  else if(view==='Daily'||view==='Upcoming'){
  if(fixtureLoading){out.textContent='กำลังอ่านโปรแกรมการแข่งขัน';return}
  const today=day(Date.now()),rs=daily.filter(r=>view==='Daily'?r.date===today:r.status==='scheduled'&&Date.parse(r.start)>Date.now()).sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
@@ -527,20 +563,20 @@ async function load(){
  const token=++epoch;fixtureLoading=true;fixtureModel=null;daily=[];loaded=failed=0;render();
  const boards=[];
  for(let i=0;i<dates.length;i+=4){
- const batch=await Promise.all(dates.slice(i,i+4).map(async d=>{try{const b=await get('sports-daily/football/'+d+'.json.gz');return b?.sport==='football'&&b.date===d&&Array.isArray(b.matches)?b:null}catch{return null}}));
+ const batch=await Promise.all(dates.slice(i,i+4).map(async d=>{try{return await readBoard(d)}catch{return null}}));
  if(token!==epoch)return;boards.push(...batch.filter(Boolean));
  }
  if(token!==epoch)return;
  fixtureModel=fixtureWindow(boards,dates,l,master);
- daily=fixtureModel.rows;loaded=fixtureModel.loaded;failed=fixtureModel.missingDates.length;fixtureLoading=false;render();
+ daily=fixtureModel.rows;loaded=fixtureModel.loaded;failed=fixtureModel.missingDates.length;fixtureLoading=false;teams();render();
 }
 
 async function loadCoverage(){
  if(coverageLoading)return;
  coverageLoading=true;coverageModel=null;render();
- const today=day(Date.now()),bs=[];
- for(let i=0;i<14;i++){const d=shift(today,i);try{const b=await get('sports-daily/football/'+d+'.json.gz');if(b?.date===d&&b.sport==='football'&&Array.isArray(b.matches))bs.push(b)}catch{}}
- coverageBoards=bs;coverageLoading=false;if(view==='Coverage')render();
+ const today=day(Date.now()),dates=Array.from({length:14},(_,i)=>shift(today,i));
+ const [bs]=await Promise.all([Promise.all(dates.map(d=>readBoard(d).catch(()=>null))),ensureResource('history'),ensureResource('tables')]);
+ coverageBoards=bs.filter(Boolean);coverageLoading=false;if(view==='Coverage')render();
 }
 function renderCoverage(out){
  $('title').textContent='Priority A — Coverage Dashboard';
@@ -560,15 +596,42 @@ function renderCoverage(out){
  $('cov-load').onclick=loadCoverage;
 }
 
+
+function ensureResource(kind){
+ if(kind==='history'?archiveReady:tablesReady)return Promise.resolve(true);
+ if(archiveTasks[kind])return archiveTasks[kind];
+ resourceErrors.delete(kind);
+ const path=kind==='history'?'sports-detail/football/history.json.gz':'sports-detail/football/tables.json.gz';
+ const key=kind==='history'?'matches':'tables';
+ const task=Promise.resolve().then(()=>get(path)).then(data=>{
+ if(data?.sport!=='football'||!Array.isArray(data[key]))throw Error('Invalid archive');
+ if(kind==='history'){const idx=historicalIndex(data.matches,master);history=data.matches;historyIndex=idx;archiveReady=true;archiveError=false;rows=selected?idx.byLeague.get(selected.id)||[]:[];teams()}
+ else{standings=data.tables;tablesReady=true}
+ coverageModel=null;return true;
+ }).catch(()=>{resourceErrors.add(kind);if(kind==='history')archiveError=true;return false}).finally(()=>{delete archiveTasks[kind]});
+ archiveTasks[kind]=task;return task;
+}
+function renderResourceState(out){
+ const missing=requiredResources(view).filter(k=>!(k==='history'?archiveReady:tablesReady)),failed=missing.filter(k=>resourceErrors.has(k));
+ out.innerHTML=failed.length?'<p>ไม่สามารถโหลด '+esc(failed.join(', '))+' · ยังไม่สามารถสรุปข้อมูล</p><button id="resource-retry">ลองโหลดใหม่</button>':'<p role="status">กำลังเตรียมข้อมูลย้อนหลัง / ตารางคะแนน…</p>';
+ if(failed.length)$('resource-retry').onclick=activateView;
+}
+async function activateView(){
+ const v=view,l=selected;
+ if(v==='Coverage'){if(coverageBoards!==null){await Promise.all(requiredResources(v).map(ensureResource));if(view===v)render()}return}
+ if(!l)return;
+ if(fixtureView(v)){if(!fixtureModel&&!fixtureLoading)await load();return}
+ const needed=requiredResources(v);
+ if(needed.length){const tasks=needed.map(ensureResource);render();await Promise.all(tasks);if(view===v&&selected===l)render()}
+}
+
 async function init(){
  const t=day(Date.now());$('from').value=t;$('to').value=shift(t,13);$('form-cutoff').value=t;
- for(const name of ['Overview','Daily','Upcoming','Standings','Teams','Match History','Statistics / H2H','H2H','Team Stats','Player Center','Player Stats','Lineups','Match Events','Coverage']){const b=document.createElement('button');b.textContent=name;b.setAttribute('aria-pressed',String(name===view));b.onclick=()=>{view=name;for(const x of $('tabs').children)x.setAttribute('aria-pressed',String(x===b));render()};$('tabs').append(b)}
+ for(const name of ['Overview','Daily','Upcoming','Standings','Teams','Match History','Statistics / H2H','H2H','Team Stats','Player Center','Player Stats','Lineups','Match Events','Coverage']){const b=document.createElement('button');b.textContent=name;b.setAttribute('aria-pressed',String(name===view));b.onclick=()=>{view=name;for(const x of $('tabs').children)x.setAttribute('aria-pressed',String(x===b));render();activateView()};$('tabs').append(b)}
  for(const id of ['priority','continent','country','gender','group','search'])$(id).addEventListener('input',()=>{catalog();if(view==='Coverage')render()});
  for(const id of ['team','opponent','scope','window','form-cutoff'])$(id).onchange=()=>{historyPage=0;h2hPage=0;render()};$('load').onclick=load;for(const button of document.querySelectorAll('[data-fixture-days]'))button.onclick=()=>{const today=day(Date.now());$('from').value=today;$('to').value=shift(today,Number(button.dataset.fixtureDays)-1);load()};
  try{const data=await get('football-league-master.json');if(!Array.isArray(data?.competitions))throw Error('master');master=data.competitions;const a=master.filter(x=>x.priority==='A');$('metrics').innerHTML=[['Master',master.length],['Priority A',a.length],['Men A',a.filter(x=>x.gender==='Men').length],['Women A',a.filter(x=>x.gender==='Women').length]].map(([k,v])=>'<div class="panel">'+esc(k)+'<strong>'+esc(v)+'</strong></div>').join('');catalog();render()}catch{$('result').textContent='โหลด League Master ไม่สำเร็จ';return}
- try{const h=await get('sports-detail/football/history.json.gz');if(!Array.isArray(h?.matches))throw Error('history');history=h.matches;historyIndex=historicalIndex(history,master);archiveReady=true;coverageModel=null}catch{archiveError=true}
- try{const data=await get('sports-detail/football/tables.json.gz');if(Array.isArray(data?.tables)){standings=data.tables;tablesReady=true;coverageModel=null}}catch{}
- if(selected){rows=historyIndex?.byLeague.get(selected.id)||[];teams();render()}else if(view==='Coverage')render()
+
 }
 init();
 })();
