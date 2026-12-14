@@ -187,3 +187,32 @@ with tempfile.TemporaryDirectory() as tmp:
  assert {x[0] for x in result['changed']}=={daily,name}
  assert hashes(packed,{daily,name},result)[name]==h
 print('PASS lossless profile gzip publication alongside verified retained legacy bytes')
+
+# An oversized gap report may use a verified lossless gzip even before
+# a legacy JSON revision exists. Do not bypass any other asset size guard.
+with tempfile.TemporaryDirectory() as tmp:
+ folder=pathlib.Path(tmp);gap=module['GAP_REPORT'];gz=module['GAP_GZIP'];source=folder/gap
+ raw=json.dumps({'gapRows':1,'rows':[{'name':'Test','padding':'x'*(limit+1)}]}).encode()
+ source.write_bytes(raw)
+ original={gap:(hashlib.sha256(raw).hexdigest(),len(raw),source),daily:('c'*64,100,None)}
+ packed=module['pack_gap_report'](original,folder)
+ assert gzip.decompress(packed[gz][2].read_bytes())==raw
+ calls=[]
+ for manifest,expected in [({'revision':'test','files':{}},'not_verified'),({'revision':'test','files':{gap:remote}},'retained_verified')]:
+  result=select({},manifest,packed,folder,today=today,approved=False,verify=lambda *args:calls.append(args))
+  assert {x[0] for x in result['changed']}=={daily,gz}
+  assert result['pendingGapAssets'][0]['legacyState']==expected
+  h=hashes(packed,{gap,daily,gz},result)
+  assert h[gz]==packed[gz][0] and h[daily]=='c'*64
+  if expected=='retained_verified':assert h[gap]=='a'*64
+  else:assert gap not in h
+ assert calls==[(gap,'a'*64,'test')]
+ try:select({}, {'revision':'test','files':{}},original,folder,today=today,approved=False,verify=verified);raise AssertionError('Missing gzip accepted')
+ except RuntimeError as e:assert 'gzip transport' in str(e)
+ packed[gz][2].write_bytes(gzip.compress(b'wrong'))
+ try:select({}, {'revision':'test','files':{}},packed,folder,today=today,approved=False,verify=verified);raise AssertionError('Mismatched gzip accepted')
+ except RuntimeError as e:assert 'does not match source' in str(e)
+ try:select({}, {'revision':'test','files':{}},{daily:('c'*64,limit+1,None)},folder,today=today,approved=False,verify=verified);raise AssertionError('Daily oversize bypassed')
+ except RuntimeError as e:assert 'Asset exceeds safe batch size' in str(e)
+print('PASS oversized optional gap report: reversible gzip, no legacy required, retained hash, strict mismatch and daily guard')
+
