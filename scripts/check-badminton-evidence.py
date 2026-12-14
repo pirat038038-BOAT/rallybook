@@ -597,6 +597,25 @@ for patch in (dict(aId='changed'),dict(competition='Other Open'),dict(checkedAt=
  assert recover_final(finished,dict(later,**patch),clock) is None
 print('PASS: retained final metadata recovery, exact binding, observation order, original result preserved')
 
+# A completed observation with no score must not erase a confirmed result.
+node=next(n for n in ast.parse((root/'scripts/refresh-sports-daily.py').read_text()).body if isinstance(n,ast.FunctionDef) and n.name=='badminton_keep_incomplete_final')
+exec(compile(ast.Module(body=[node],type_ignores=[]),'keep-incomplete-final','exec'),scope)
+keep=scope[node.name]
+missing=dict(later,status='completed',score=[None,None],winner=None,periodScores=[[],[]])
+saved=keep(finished,missing,clock)
+assert saved['score']==finished['score'] and saved['winner']==1
+assert saved['periodScores']==finished['periodScores'] and saved['checkedAt']==finished['checkedAt']
+assert saved['incompleteFinalRetained']['checkedAt']==missing['checkedAt']
+assert finished==original
+assert keep(finished,dict(missing,score=['2','0']),clock)['winner']==1
+for patch in (dict(score=['1','2']),dict(score=['2',None]),dict(winner=2),dict(periodScores=[[21],[10]]),
+              dict(aId='changed'),dict(competition='Other Open'),dict(statusDetail='Retired'),
+              dict(checkedAt='2026-12-01T04:00:00Z'),dict(checkedAt='2026-12-01T08:00:00Z'),
+              dict(sourceConflicts=[{}]),dict(supplemental=True),dict(winner=True)):
+ assert keep(finished,dict(missing,**patch),clock) is None
+print('PASS: incomplete final retention with original score, game evidence and observation clock')
+
+
 
 # Upcoming source observation history is independent of archive write time.
 node=next(n for n in ast.parse((root/'scripts/refresh-sports-daily.py').read_text()).body if isinstance(n,ast.FunctionDef) and n.name=='badminton_board_observations')
