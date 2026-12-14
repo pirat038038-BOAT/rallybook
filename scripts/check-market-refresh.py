@@ -5,6 +5,20 @@ ROOT=pathlib.Path(__file__).resolve().parents[1];R=runpy.run_path(str(ROOT/'scri
 assert R['eligible']({'checkedAt':old,'quotes':1,'markets':{'moneyline':1}},row,today-dt.timedelta(days=20),today,now)
 assert not R['eligible']({'checkedAt':now.isoformat(),'quotes':1,'markets':{k:1 for k in R['CORE']}},row,today,today,now)
 assert R['eligible'](None,row,today,today,now)
+# Coverage hints are scoped to the same date and canonical eligible IDs.
+audit={'auditState':'checked','date':today.isoformat(),'generatedAt':now.isoformat(),
+       'days':[{'date':today.isoformat(),'state':'checked','columns':{
+           'round':{'state':'below_target','eligibleMatchIds':['te-1','te-2'],'missingMatchIds':['te-1','te-3']},
+           'careerHighA':{'state':'below_target','eligibleMatchIds':['te-1'],'missingMatchIds':['te-1']},
+           'surface':{'state':'met','eligibleMatchIds':['te-1'],'missingMatchIds':['te-1']}}}]}
+hints=R['column_audit_hints'](audit,today,now)
+assert hints=={(today,'te-1'):{'round'}}
+assert R['column_audit_hints']({**audit,'generatedAt':(now-dt.timedelta(hours=3)).isoformat()},today,now)=={}
+assert R['column_audit_hints']({**audit,'generatedAt':(now+dt.timedelta(seconds=1)).isoformat()},today,now)=={}
+detailrow=copy.deepcopy(row);detailrow[5]='scheduled'
+assert R['column_audit_priority'](hints,{},detailrow,{},today,today,now)==3
+assert R['column_audit_priority'](hints,{'lastError':'failure'},detailrow,{},today,today,now)==0
+assert R['column_audit_priority'](hints,{},detailrow,{},today+dt.timedelta(days=1),today,now)==0
 with tempfile.TemporaryDirectory() as temp:
  root=pathlib.Path(temp);D=root/'dist';OUT=D/'markets';state=root/'data/state.json.gz';cache=root/'cache';cache.mkdir();G.update(D=D,OUT=OUT,STATE=state,CACHE=cache)
  def save(p,o):R['save'](p,o)
