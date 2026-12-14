@@ -1,7 +1,7 @@
 {
-  "version": "6.20",
-  "generatedAt": "2026-12-14T11:48:25.502658+00:00",
-  "sourceGeneratedAt": "2026-12-14T11:48:25.041326+00:00",
+  "version": "6.27",
+  "generatedAt": "2026-12-14T12:18:34.133151+00:00",
+  "sourceGeneratedAt": "2026-12-14T12:18:33.621293+00:00",
   "targetPct": 90,
   "days": {
     "2026-12-14": {
@@ -4432,7 +4432,1031 @@
         ],
         "note": "Provider target counts use applicable rows; competition counts are missing fields for globally below-target columns, not per-league coverage or unique matches."
       },
-      "reportFresh": true
+      "reportFresh": true,
+      "freshPriceMonitor": {
+        "version": "6.27",
+        "checkedAt": "2026-12-14T12:18:33.621293+00:00",
+        "maxAgeSeconds": 3600,
+        "targetPct": 90,
+        "applicable": 36,
+        "fresh": 0,
+        "missing": 36,
+        "coveragePct": 0.0,
+        "additionalNeeded": 33,
+        "reasons": {
+          "bookmaker_not_disclosed": 1,
+          "expired_quote": 2,
+          "no_selected_quote": 33
+        },
+        "ageBands": {
+          "missing_or_invalid_time": 33,
+          "over_60_minutes": 3
+        },
+        "byFixtureProvider": [
+          {
+            "fixtureProvider": "Betapilive",
+            "applicable": 35,
+            "fresh": 0,
+            "missing": 35,
+            "coveragePct": 0.0,
+            "additionalNeeded": 32,
+            "reasons": {
+              "expired_quote": 2,
+              "no_selected_quote": 33
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 33,
+              "over_60_minutes": 2
+            }
+          },
+          {
+            "fixtureProvider": "Scores24",
+            "applicable": 1,
+            "fresh": 0,
+            "missing": 1,
+            "coveragePct": 0.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "bookmaker_not_disclosed": 1
+            },
+            "ageBands": {
+              "over_60_minutes": 1
+            }
+          }
+        ],
+        "byQuoteProvider": [
+          {
+            "quoteProvider": "unknown",
+            "applicable": 33,
+            "fresh": 0,
+            "missing": 33,
+            "coveragePct": 0.0,
+            "additionalNeeded": 30,
+            "reasons": {
+              "no_selected_quote": 33
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 33
+            }
+          },
+          {
+            "quoteProvider": "MoviOdds",
+            "applicable": 2,
+            "fresh": 0,
+            "missing": 2,
+            "coveragePct": 0.0,
+            "additionalNeeded": 2,
+            "reasons": {
+              "expired_quote": 2
+            },
+            "ageBands": {
+              "over_60_minutes": 2
+            }
+          },
+          {
+            "quoteProvider": "Scores24",
+            "applicable": 1,
+            "fresh": 0,
+            "missing": 1,
+            "coveragePct": 0.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "bookmaker_not_disclosed": 1
+            },
+            "ageBands": {
+              "over_60_minutes": 1
+            }
+          }
+        ],
+        "byCompetition": [
+          {
+            "country": "Italy",
+            "competition": "Italy. Serie A2",
+            "gender": "unknown",
+            "applicable": 3,
+            "fresh": 0,
+            "missing": 3,
+            "coveragePct": 0.0,
+            "additionalNeeded": 3,
+            "reasons": {
+              "expired_quote": 1,
+              "no_selected_quote": 2
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 2,
+              "over_60_minutes": 1
+            }
+          },
+          {
+            "country": "Russia",
+            "competition": "Russia. League Pro. Women",
+            "gender": "women",
+            "applicable": 3,
+            "fresh": 0,
+            "missing": 3,
+            "coveragePct": 0.0,
+            "additionalNeeded": 3,
+            "reasons": {
+              "no_selected_quote": 3
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 3
+            }
+          },
+          {
+            "country": "Argentina",
+            "competition": "Argentina Copa",
+            "gender": "unknown",
+            "applicable": 2,
+            "fresh": 0,
+            "missing": 2,
+            "coveragePct": 0.0,
+            "additionalNeeded": 2,
+            "reasons": {
+              "no_selected_quote": 2
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 2
+            }
+          },
+          {
+            "country": "Belarus",
+            "competition": "Belarus. Liga Pro",
+            "gender": "unknown",
+            "applicable": 2,
+            "fresh": 0,
+            "missing": 2,
+            "coveragePct": 0.0,
+            "additionalNeeded": 2,
+            "reasons": {
+              "no_selected_quote": 2
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 2
+            }
+          },
+          {
+            "country": "Belgium",
+            "competition": "Belgium Championship",
+            "gender": "unknown",
+            "applicable": 2,
+            "fresh": 0,
+            "missing": 2,
+            "coveragePct": 0.0,
+            "additionalNeeded": 2,
+            "reasons": {
+              "no_selected_quote": 2
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 2
+            }
+          },
+          {
+            "country": "Italy",
+            "competition": "Italy. Superlega",
+            "gender": "men",
+            "applicable": 2,
+            "fresh": 0,
+            "missing": 2,
+            "coveragePct": 0.0,
+            "additionalNeeded": 2,
+            "reasons": {
+              "expired_quote": 1,
+              "no_selected_quote": 1
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 1,
+              "over_60_minutes": 1
+            }
+          },
+          {
+            "country": "Peru",
+            "competition": "Peru Championship. Women",
+            "gender": "women",
+            "applicable": 2,
+            "fresh": 0,
+            "missing": 2,
+            "coveragePct": 0.0,
+            "additionalNeeded": 2,
+            "reasons": {
+              "no_selected_quote": 2
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 2
+            }
+          },
+          {
+            "country": "Turkey",
+            "competition": "Turkey. League 1",
+            "gender": "unknown",
+            "applicable": 2,
+            "fresh": 0,
+            "missing": 2,
+            "coveragePct": 0.0,
+            "additionalNeeded": 2,
+            "reasons": {
+              "no_selected_quote": 2
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 2
+            }
+          },
+          {
+            "country": "Croatia",
+            "competition": "Croatia. 1. Liga. Women",
+            "gender": "women",
+            "applicable": 1,
+            "fresh": 0,
+            "missing": 1,
+            "coveragePct": 0.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "no_selected_quote": 1
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 1
+            }
+          },
+          {
+            "country": "Croatia",
+            "competition": "Croatia. SuperLeague",
+            "gender": "unknown",
+            "applicable": 1,
+            "fresh": 0,
+            "missing": 1,
+            "coveragePct": 0.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "no_selected_quote": 1
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 1
+            }
+          },
+          {
+            "country": "Greece",
+            "competition": "Greece. A1",
+            "gender": "unknown",
+            "applicable": 1,
+            "fresh": 0,
+            "missing": 1,
+            "coveragePct": 0.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "no_selected_quote": 1
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 1
+            }
+          },
+          {
+            "country": "Hungary",
+            "competition": "Extraliga",
+            "gender": "unknown",
+            "applicable": 1,
+            "fresh": 0,
+            "missing": 1,
+            "coveragePct": 0.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "no_selected_quote": 1
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 1
+            }
+          },
+          {
+            "country": "Israel",
+            "competition": "Israel. Premier League",
+            "gender": "unknown",
+            "applicable": 1,
+            "fresh": 0,
+            "missing": 1,
+            "coveragePct": 0.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "no_selected_quote": 1
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 1
+            }
+          },
+          {
+            "country": "Italy",
+            "competition": "Italy. Serie A1. Women",
+            "gender": "women",
+            "applicable": 1,
+            "fresh": 0,
+            "missing": 1,
+            "coveragePct": 0.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "no_selected_quote": 1
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 1
+            }
+          },
+          {
+            "country": "Italy",
+            "competition": "Italy. Serie A2. Women",
+            "gender": "women",
+            "applicable": 1,
+            "fresh": 0,
+            "missing": 1,
+            "coveragePct": 0.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "no_selected_quote": 1
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 1
+            }
+          },
+          {
+            "country": "Poland",
+            "competition": "Liga Siatkowki, women",
+            "gender": "women",
+            "applicable": 1,
+            "fresh": 0,
+            "missing": 1,
+            "coveragePct": 0.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "bookmaker_not_disclosed": 1
+            },
+            "ageBands": {
+              "over_60_minutes": 1
+            }
+          },
+          {
+            "country": "Poland",
+            "competition": "Poland. League 1. Women",
+            "gender": "women",
+            "applicable": 1,
+            "fresh": 0,
+            "missing": 1,
+            "coveragePct": 0.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "no_selected_quote": 1
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 1
+            }
+          },
+          {
+            "country": "Poland",
+            "competition": "Poland. Tauron Liga",
+            "gender": "unknown",
+            "applicable": 1,
+            "fresh": 0,
+            "missing": 1,
+            "coveragePct": 0.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "no_selected_quote": 1
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 1
+            }
+          },
+          {
+            "country": "Poland",
+            "competition": "Poland. Tauron Liga. Women",
+            "gender": "women",
+            "applicable": 1,
+            "fresh": 0,
+            "missing": 1,
+            "coveragePct": 0.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "no_selected_quote": 1
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 1
+            }
+          },
+          {
+            "country": "Portugal",
+            "competition": "Portugal. 1 Division. Women",
+            "gender": "women",
+            "applicable": 1,
+            "fresh": 0,
+            "missing": 1,
+            "coveragePct": 0.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "no_selected_quote": 1
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 1
+            }
+          },
+          {
+            "country": "Romania",
+            "competition": "Romania. Divizia A1",
+            "gender": "unknown",
+            "applicable": 1,
+            "fresh": 0,
+            "missing": 1,
+            "coveragePct": 0.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "no_selected_quote": 1
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 1
+            }
+          },
+          {
+            "country": "Romania",
+            "competition": "Romania. Divizia A1. Women",
+            "gender": "women",
+            "applicable": 1,
+            "fresh": 0,
+            "missing": 1,
+            "coveragePct": 0.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "no_selected_quote": 1
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 1
+            }
+          },
+          {
+            "country": "Serbia",
+            "competition": "Serbia. Superleague. Women",
+            "gender": "women",
+            "applicable": 1,
+            "fresh": 0,
+            "missing": 1,
+            "coveragePct": 0.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "no_selected_quote": 1
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 1
+            }
+          },
+          {
+            "country": "Serbia",
+            "competition": "Serbian Championship",
+            "gender": "unknown",
+            "applicable": 1,
+            "fresh": 0,
+            "missing": 1,
+            "coveragePct": 0.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "no_selected_quote": 1
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 1
+            }
+          },
+          {
+            "country": "Spain",
+            "competition": "Spain. SuperLiga",
+            "gender": "unknown",
+            "applicable": 1,
+            "fresh": 0,
+            "missing": 1,
+            "coveragePct": 0.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "no_selected_quote": 1
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 1
+            }
+          },
+          {
+            "country": "World",
+            "competition": "FIVB Club World Championship. Women - Play-off",
+            "gender": "women",
+            "applicable": 1,
+            "fresh": 0,
+            "missing": 1,
+            "coveragePct": 0.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "no_selected_quote": 1
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 1
+            }
+          }
+        ],
+        "byStatus": [
+          {
+            "status": "scheduled",
+            "applicable": 31,
+            "fresh": 0,
+            "missing": 31,
+            "coveragePct": 0.0,
+            "additionalNeeded": 28,
+            "reasons": {
+              "bookmaker_not_disclosed": 1,
+              "expired_quote": 2,
+              "no_selected_quote": 28
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 28,
+              "over_60_minutes": 3
+            }
+          },
+          {
+            "status": "live",
+            "applicable": 5,
+            "fresh": 0,
+            "missing": 5,
+            "coveragePct": 0.0,
+            "additionalNeeded": 5,
+            "reasons": {
+              "no_selected_quote": 5
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 5
+            }
+          }
+        ],
+        "reviewWorklist": [
+          {
+            "matchId": "betapilive-volleyball-6b14c9cdcdd963bcfc529eb6",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Argentina",
+            "competition": "Argentina Copa",
+            "gender": "unknown",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b14c9cdcdd963bcfc529eb7",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Argentina",
+            "competition": "Argentina Copa",
+            "gender": "unknown",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b1f86c7cdd963bcfc620956",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Belarus",
+            "competition": "Belarus. Liga Pro",
+            "gender": "unknown",
+            "status": "live",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b1fb698cdd963bcfc623ab5",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Belarus",
+            "competition": "Belarus. Liga Pro",
+            "gender": "unknown",
+            "status": "live",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b14c9dccdd963bcfc529ecf",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Belgium",
+            "competition": "Belgium Championship",
+            "gender": "unknown",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b14c9dccdd963bcfc529ed0",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Belgium",
+            "competition": "Belgium Championship",
+            "gender": "unknown",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b13746fcdd963bcfc5035e8",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Croatia",
+            "competition": "Croatia. 1. Liga. Women",
+            "gender": "women",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b12e2b0cdd963bcfc4f11a6",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Croatia",
+            "competition": "Croatia. SuperLeague",
+            "gender": "unknown",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b12d4aacdd963bcfc4ef2c8",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Greece",
+            "competition": "Greece. A1",
+            "gender": "unknown",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b14c9f9cdd963bcfc529f15",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Hungary",
+            "competition": "Extraliga",
+            "gender": "unknown",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b14ca9ccdd963bcfc52a02b",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Israel",
+            "competition": "Israel. Premier League",
+            "gender": "unknown",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b14cb01cdd963bcfc52a12c",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Italy",
+            "competition": "Italy. Serie A1. Women",
+            "gender": "women",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b14caf1cdd963bcfc52a0fd",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Italy",
+            "competition": "Italy. Serie A2",
+            "gender": "unknown",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b14caf1cdd963bcfc52a0fe",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Italy",
+            "competition": "Italy. Serie A2",
+            "gender": "unknown",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b14cb0dcdd963bcfc52a140",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Italy",
+            "competition": "Italy. Serie A2. Women",
+            "gender": "women",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b14cad4cdd963bcfc52a080",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Italy",
+            "competition": "Italy. Superlega",
+            "gender": "men",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b14cb40cdd963bcfc52a1ab",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Peru",
+            "competition": "Peru Championship. Women",
+            "gender": "women",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b14cb40cdd963bcfc52a1ac",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Peru",
+            "competition": "Peru Championship. Women",
+            "gender": "women",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b14cb55cdd963bcfc52a1ea",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Poland",
+            "competition": "Poland. League 1. Women",
+            "gender": "women",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b14cb4acdd963bcfc52a1bd",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Poland",
+            "competition": "Poland. Tauron Liga",
+            "gender": "unknown",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b161173cdd963bcfc5451d3",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Poland",
+            "competition": "Poland. Tauron Liga. Women",
+            "gender": "women",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b14cb69cdd963bcfc52a20e",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Portugal",
+            "competition": "Portugal. 1 Division. Women",
+            "gender": "women",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b102346cdd963bcfc491ea6",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Romania",
+            "competition": "Romania. Divizia A1",
+            "gender": "unknown",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6afdcad5cdd963bcfc2a81ed",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Romania",
+            "competition": "Romania. Divizia A1. Women",
+            "gender": "women",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b1f7ad2cdd963bcfc61fc17",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Russia",
+            "competition": "Russia. League Pro. Women",
+            "gender": "women",
+            "status": "live",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b1f958bcdd963bcfc6216e7",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Russia",
+            "competition": "Russia. League Pro. Women",
+            "gender": "women",
+            "status": "live",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b1faf90cdd963bcfc623277",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Russia",
+            "competition": "Russia. League Pro. Women",
+            "gender": "women",
+            "status": "live",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b12285ecdd963bcfc4d05f4",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Serbia",
+            "competition": "Serbia. Superleague. Women",
+            "gender": "women",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b122843cdd963bcfc4d058e",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Serbia",
+            "competition": "Serbian Championship",
+            "gender": "unknown",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b14cab9cdd963bcfc52a049",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Spain",
+            "competition": "Spain. SuperLiga",
+            "gender": "unknown",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b12e3d8cdd963bcfc4f1482",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Turkey",
+            "competition": "Turkey. League 1",
+            "gender": "unknown",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b161178cdd963bcfc5451dd",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Turkey",
+            "competition": "Turkey. League 1",
+            "gender": "unknown",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b1e0255cdd963bcfc603b4e",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "World",
+            "competition": "FIVB Club World Championship. Women - Play-off",
+            "gender": "women",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b14caf1cdd963bcfc52a108",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "MoviOdds",
+            "country": "Italy",
+            "competition": "Italy. Serie A2",
+            "gender": "unknown",
+            "status": "scheduled",
+            "reason": "expired_quote",
+            "ageSeconds": 99614.556,
+            "ageBand": "over_60_minutes",
+            "action": "review_last_successful_observation"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b14cad4cdd963bcfc52a084",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "MoviOdds",
+            "country": "Italy",
+            "competition": "Italy. Superlega",
+            "gender": "men",
+            "status": "scheduled",
+            "reason": "expired_quote",
+            "ageSeconds": 99614.752,
+            "ageBand": "over_60_minutes",
+            "action": "review_last_successful_observation"
+          },
+          {
+            "matchId": "scores24-volleyball-72775328",
+            "fixtureProvider": "Scores24",
+            "quoteProvider": "Scores24",
+            "country": "Poland",
+            "competition": "Liga Siatkowki, women",
+            "gender": "women",
+            "status": "scheduled",
+            "reason": "bookmaker_not_disclosed",
+            "ageSeconds": 357374.91,
+            "ageBand": "over_60_minutes",
+            "action": "review_source_bookmaker_evidence"
+          }
+        ],
+        "note": "Stored scheduled/live rows only. A missing quote is not proof of provider failure. Read-only monitoring; no extra requests or inferred prices.",
+        "reportFresh": true,
+        "state": "below_target"
+      }
     },
     "2026-12-15": {
       "state": "below_target",
@@ -5886,7 +6910,437 @@
         ],
         "note": "Provider target counts use applicable rows; competition counts are missing fields for globally below-target columns, not per-league coverage or unique matches."
       },
-      "reportFresh": true
+      "reportFresh": true,
+      "freshPriceMonitor": {
+        "version": "6.27",
+        "checkedAt": "2026-12-14T12:18:33.621293+00:00",
+        "maxAgeSeconds": 3600,
+        "targetPct": 90,
+        "applicable": 13,
+        "fresh": 1,
+        "missing": 12,
+        "coveragePct": 7.69,
+        "additionalNeeded": 11,
+        "reasons": {
+          "bookmaker_not_disclosed": 5,
+          "fresh": 1,
+          "no_selected_quote": 7
+        },
+        "ageBands": {
+          "0_15_minutes": 1,
+          "missing_or_invalid_time": 7,
+          "over_60_minutes": 5
+        },
+        "byFixtureProvider": [
+          {
+            "fixtureProvider": "Scores24",
+            "applicable": 7,
+            "fresh": 0,
+            "missing": 7,
+            "coveragePct": 0.0,
+            "additionalNeeded": 7,
+            "reasons": {
+              "bookmaker_not_disclosed": 4,
+              "no_selected_quote": 3
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 3,
+              "over_60_minutes": 4
+            }
+          },
+          {
+            "fixtureProvider": "Betapilive",
+            "applicable": 6,
+            "fresh": 1,
+            "missing": 5,
+            "coveragePct": 16.67,
+            "additionalNeeded": 5,
+            "reasons": {
+              "bookmaker_not_disclosed": 1,
+              "fresh": 1,
+              "no_selected_quote": 4
+            },
+            "ageBands": {
+              "0_15_minutes": 1,
+              "missing_or_invalid_time": 4,
+              "over_60_minutes": 1
+            }
+          }
+        ],
+        "byQuoteProvider": [
+          {
+            "quoteProvider": "unknown",
+            "applicable": 7,
+            "fresh": 0,
+            "missing": 7,
+            "coveragePct": 0.0,
+            "additionalNeeded": 7,
+            "reasons": {
+              "no_selected_quote": 7
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 7
+            }
+          },
+          {
+            "quoteProvider": "Scores24",
+            "applicable": 5,
+            "fresh": 0,
+            "missing": 5,
+            "coveragePct": 0.0,
+            "additionalNeeded": 5,
+            "reasons": {
+              "bookmaker_not_disclosed": 5
+            },
+            "ageBands": {
+              "over_60_minutes": 5
+            }
+          },
+          {
+            "quoteProvider": "MoviOdds",
+            "applicable": 1,
+            "fresh": 1,
+            "missing": 0,
+            "coveragePct": 100.0,
+            "additionalNeeded": 0,
+            "reasons": {
+              "fresh": 1
+            },
+            "ageBands": {
+              "0_15_minutes": 1
+            }
+          }
+        ],
+        "byCompetition": [
+          {
+            "country": "Russia",
+            "competition": "Superliga",
+            "gender": "men",
+            "applicable": 3,
+            "fresh": 0,
+            "missing": 3,
+            "coveragePct": 0.0,
+            "additionalNeeded": 3,
+            "reasons": {
+              "bookmaker_not_disclosed": 3
+            },
+            "ageBands": {
+              "over_60_minutes": 3
+            }
+          },
+          {
+            "country": "World",
+            "competition": "FIVB Club World Championships",
+            "gender": "unknown",
+            "applicable": 2,
+            "fresh": 0,
+            "missing": 2,
+            "coveragePct": 0.0,
+            "additionalNeeded": 2,
+            "reasons": {
+              "no_selected_quote": 2
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 2
+            }
+          },
+          {
+            "country": "Brazil",
+            "competition": "Brazil. SuperLiga. Women",
+            "gender": "women",
+            "applicable": 1,
+            "fresh": 0,
+            "missing": 1,
+            "coveragePct": 0.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "no_selected_quote": 1
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 1
+            }
+          },
+          {
+            "country": "Czech Republic",
+            "competition": "Czech Republic. Extraliga",
+            "gender": "unknown",
+            "applicable": 2,
+            "fresh": 1,
+            "missing": 1,
+            "coveragePct": 50.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "fresh": 1,
+              "no_selected_quote": 1
+            },
+            "ageBands": {
+              "0_15_minutes": 1,
+              "missing_or_invalid_time": 1
+            }
+          },
+          {
+            "country": "Poland",
+            "competition": "Liga Siatkowki, women",
+            "gender": "women",
+            "applicable": 1,
+            "fresh": 0,
+            "missing": 1,
+            "coveragePct": 0.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "bookmaker_not_disclosed": 1
+            },
+            "ageBands": {
+              "over_60_minutes": 1
+            }
+          },
+          {
+            "country": "Poland",
+            "competition": "Poland. Tauron Liga",
+            "gender": "men",
+            "applicable": 1,
+            "fresh": 0,
+            "missing": 1,
+            "coveragePct": 0.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "bookmaker_not_disclosed": 1
+            },
+            "ageBands": {
+              "over_60_minutes": 1
+            }
+          },
+          {
+            "country": "Poland",
+            "competition": "Poland. Tauron Liga. Women",
+            "gender": "women",
+            "applicable": 1,
+            "fresh": 0,
+            "missing": 1,
+            "coveragePct": 0.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "no_selected_quote": 1
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 1
+            }
+          },
+          {
+            "country": "Serbia",
+            "competition": "Serbian Championship",
+            "gender": "unknown",
+            "applicable": 1,
+            "fresh": 0,
+            "missing": 1,
+            "coveragePct": 0.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "no_selected_quote": 1
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 1
+            }
+          },
+          {
+            "country": "World",
+            "competition": "Champions League, women",
+            "gender": "women",
+            "applicable": 1,
+            "fresh": 0,
+            "missing": 1,
+            "coveragePct": 0.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "no_selected_quote": 1
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 1
+            }
+          }
+        ],
+        "byStatus": [
+          {
+            "status": "scheduled",
+            "applicable": 13,
+            "fresh": 1,
+            "missing": 12,
+            "coveragePct": 7.69,
+            "additionalNeeded": 11,
+            "reasons": {
+              "bookmaker_not_disclosed": 5,
+              "fresh": 1,
+              "no_selected_quote": 7
+            },
+            "ageBands": {
+              "0_15_minutes": 1,
+              "missing_or_invalid_time": 7,
+              "over_60_minutes": 5
+            }
+          }
+        ],
+        "reviewWorklist": [
+          {
+            "matchId": "betapilive-volleyball-6afe1774cdd963bcfc2b128b",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Brazil",
+            "competition": "Brazil. SuperLiga. Women",
+            "gender": "women",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b161181cdd963bcfc5451e7",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Czech Republic",
+            "competition": "Czech Republic. Extraliga",
+            "gender": "unknown",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b161173cdd963bcfc5451d4",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Poland",
+            "competition": "Poland. Tauron Liga. Women",
+            "gender": "women",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b122843cdd963bcfc4d058a",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Serbia",
+            "competition": "Serbian Championship",
+            "gender": "unknown",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "scores24-volleyball-76252454",
+            "fixtureProvider": "Scores24",
+            "quoteProvider": "unknown",
+            "country": "World",
+            "competition": "Champions League, women",
+            "gender": "women",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "scores24-volleyball-76481490",
+            "fixtureProvider": "Scores24",
+            "quoteProvider": "unknown",
+            "country": "World",
+            "competition": "FIVB Club World Championships",
+            "gender": "unknown",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "scores24-volleyball-76481504",
+            "fixtureProvider": "Scores24",
+            "quoteProvider": "unknown",
+            "country": "World",
+            "competition": "FIVB Club World Championships",
+            "gender": "unknown",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "scores24-volleyball-72775330",
+            "fixtureProvider": "Scores24",
+            "quoteProvider": "Scores24",
+            "country": "Poland",
+            "competition": "Liga Siatkowki, women",
+            "gender": "women",
+            "status": "scheduled",
+            "reason": "bookmaker_not_disclosed",
+            "ageSeconds": 8339.726,
+            "ageBand": "over_60_minutes",
+            "action": "review_source_bookmaker_evidence"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b16116acdd963bcfc5451c5",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "Scores24",
+            "country": "Poland",
+            "competition": "Poland. Tauron Liga",
+            "gender": "men",
+            "status": "scheduled",
+            "reason": "bookmaker_not_disclosed",
+            "ageSeconds": 8339.726,
+            "ageBand": "over_60_minutes",
+            "action": "review_source_bookmaker_evidence"
+          },
+          {
+            "matchId": "scores24-volleyball-73499194",
+            "fixtureProvider": "Scores24",
+            "quoteProvider": "Scores24",
+            "country": "Russia",
+            "competition": "Superliga",
+            "gender": "men",
+            "status": "scheduled",
+            "reason": "bookmaker_not_disclosed",
+            "ageSeconds": 8339.726,
+            "ageBand": "over_60_minutes",
+            "action": "review_source_bookmaker_evidence"
+          },
+          {
+            "matchId": "scores24-volleyball-73499196",
+            "fixtureProvider": "Scores24",
+            "quoteProvider": "Scores24",
+            "country": "Russia",
+            "competition": "Superliga",
+            "gender": "men",
+            "status": "scheduled",
+            "reason": "bookmaker_not_disclosed",
+            "ageSeconds": 8339.726,
+            "ageBand": "over_60_minutes",
+            "action": "review_source_bookmaker_evidence"
+          },
+          {
+            "matchId": "scores24-volleyball-73499198",
+            "fixtureProvider": "Scores24",
+            "quoteProvider": "Scores24",
+            "country": "Russia",
+            "competition": "Superliga",
+            "gender": "men",
+            "status": "scheduled",
+            "reason": "bookmaker_not_disclosed",
+            "ageSeconds": 8339.726,
+            "ageBand": "over_60_minutes",
+            "action": "review_source_bookmaker_evidence"
+          }
+        ],
+        "note": "Stored scheduled/live rows only. A missing quote is not proof of provider failure. Read-only monitoring; no extra requests or inferred prices.",
+        "reportFresh": true,
+        "state": "below_target"
+      }
     },
     "2026-12-16": {
       "state": "below_target",
@@ -6428,7 +7882,290 @@
         ],
         "note": "Provider target counts use applicable rows; competition counts are missing fields for globally below-target columns, not per-league coverage or unique matches."
       },
-      "reportFresh": true
+      "reportFresh": true,
+      "freshPriceMonitor": {
+        "version": "6.27",
+        "checkedAt": "2026-12-14T12:18:33.621293+00:00",
+        "maxAgeSeconds": 3600,
+        "targetPct": 90,
+        "applicable": 11,
+        "fresh": 0,
+        "missing": 11,
+        "coveragePct": 0.0,
+        "additionalNeeded": 10,
+        "reasons": {
+          "bookmaker_not_disclosed": 3,
+          "no_selected_quote": 8
+        },
+        "ageBands": {
+          "missing_or_invalid_time": 8,
+          "over_60_minutes": 3
+        },
+        "byFixtureProvider": [
+          {
+            "fixtureProvider": "Scores24",
+            "applicable": 11,
+            "fresh": 0,
+            "missing": 11,
+            "coveragePct": 0.0,
+            "additionalNeeded": 10,
+            "reasons": {
+              "bookmaker_not_disclosed": 3,
+              "no_selected_quote": 8
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 8,
+              "over_60_minutes": 3
+            }
+          }
+        ],
+        "byQuoteProvider": [
+          {
+            "quoteProvider": "unknown",
+            "applicable": 8,
+            "fresh": 0,
+            "missing": 8,
+            "coveragePct": 0.0,
+            "additionalNeeded": 8,
+            "reasons": {
+              "no_selected_quote": 8
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 8
+            }
+          },
+          {
+            "quoteProvider": "Scores24",
+            "applicable": 3,
+            "fresh": 0,
+            "missing": 3,
+            "coveragePct": 0.0,
+            "additionalNeeded": 3,
+            "reasons": {
+              "bookmaker_not_disclosed": 3
+            },
+            "ageBands": {
+              "over_60_minutes": 3
+            }
+          }
+        ],
+        "byCompetition": [
+          {
+            "country": "World",
+            "competition": "Champions League, women",
+            "gender": "women",
+            "applicable": 4,
+            "fresh": 0,
+            "missing": 4,
+            "coveragePct": 0.0,
+            "additionalNeeded": 4,
+            "reasons": {
+              "no_selected_quote": 4
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 4
+            }
+          },
+          {
+            "country": "World",
+            "competition": "FIVB Club World Championships",
+            "gender": "unknown",
+            "applicable": 4,
+            "fresh": 0,
+            "missing": 4,
+            "coveragePct": 0.0,
+            "additionalNeeded": 4,
+            "reasons": {
+              "no_selected_quote": 4
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 4
+            }
+          },
+          {
+            "country": "Russia",
+            "competition": "Superliga",
+            "gender": "men",
+            "applicable": 3,
+            "fresh": 0,
+            "missing": 3,
+            "coveragePct": 0.0,
+            "additionalNeeded": 3,
+            "reasons": {
+              "bookmaker_not_disclosed": 3
+            },
+            "ageBands": {
+              "over_60_minutes": 3
+            }
+          }
+        ],
+        "byStatus": [
+          {
+            "status": "scheduled",
+            "applicable": 11,
+            "fresh": 0,
+            "missing": 11,
+            "coveragePct": 0.0,
+            "additionalNeeded": 10,
+            "reasons": {
+              "bookmaker_not_disclosed": 3,
+              "no_selected_quote": 8
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 8,
+              "over_60_minutes": 3
+            }
+          }
+        ],
+        "reviewWorklist": [
+          {
+            "matchId": "scores24-volleyball-75554254",
+            "fixtureProvider": "Scores24",
+            "quoteProvider": "unknown",
+            "country": "World",
+            "competition": "Champions League, women",
+            "gender": "women",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "scores24-volleyball-75554446",
+            "fixtureProvider": "Scores24",
+            "quoteProvider": "unknown",
+            "country": "World",
+            "competition": "Champions League, women",
+            "gender": "women",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "scores24-volleyball-76252454",
+            "fixtureProvider": "Scores24",
+            "quoteProvider": "unknown",
+            "country": "World",
+            "competition": "Champions League, women",
+            "gender": "women",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "scores24-volleyball-77100890",
+            "fixtureProvider": "Scores24",
+            "quoteProvider": "unknown",
+            "country": "World",
+            "competition": "Champions League, women",
+            "gender": "women",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "scores24-volleyball-76481492",
+            "fixtureProvider": "Scores24",
+            "quoteProvider": "unknown",
+            "country": "World",
+            "competition": "FIVB Club World Championships",
+            "gender": "unknown",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "scores24-volleyball-76481494",
+            "fixtureProvider": "Scores24",
+            "quoteProvider": "unknown",
+            "country": "World",
+            "competition": "FIVB Club World Championships",
+            "gender": "unknown",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "scores24-volleyball-76481506",
+            "fixtureProvider": "Scores24",
+            "quoteProvider": "unknown",
+            "country": "World",
+            "competition": "FIVB Club World Championships",
+            "gender": "unknown",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "scores24-volleyball-76481508",
+            "fixtureProvider": "Scores24",
+            "quoteProvider": "unknown",
+            "country": "World",
+            "competition": "FIVB Club World Championships",
+            "gender": "unknown",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "scores24-volleyball-73499200",
+            "fixtureProvider": "Scores24",
+            "quoteProvider": "Scores24",
+            "country": "Russia",
+            "competition": "Superliga",
+            "gender": "men",
+            "status": "scheduled",
+            "reason": "bookmaker_not_disclosed",
+            "ageSeconds": 8339.726,
+            "ageBand": "over_60_minutes",
+            "action": "review_source_bookmaker_evidence"
+          },
+          {
+            "matchId": "scores24-volleyball-73499202",
+            "fixtureProvider": "Scores24",
+            "quoteProvider": "Scores24",
+            "country": "Russia",
+            "competition": "Superliga",
+            "gender": "men",
+            "status": "scheduled",
+            "reason": "bookmaker_not_disclosed",
+            "ageSeconds": 8339.726,
+            "ageBand": "over_60_minutes",
+            "action": "review_source_bookmaker_evidence"
+          },
+          {
+            "matchId": "scores24-volleyball-73499204",
+            "fixtureProvider": "Scores24",
+            "quoteProvider": "Scores24",
+            "country": "Russia",
+            "competition": "Superliga",
+            "gender": "men",
+            "status": "scheduled",
+            "reason": "bookmaker_not_disclosed",
+            "ageSeconds": 8339.726,
+            "ageBand": "over_60_minutes",
+            "action": "review_source_bookmaker_evidence"
+          }
+        ],
+        "note": "Stored scheduled/live rows only. A missing quote is not proof of provider failure. Read-only monitoring; no extra requests or inferred prices.",
+        "reportFresh": true,
+        "state": "below_target"
+      }
     }
   },
   "basis": "Per-column applicable counts from existing audit; not worldwide coverage."
