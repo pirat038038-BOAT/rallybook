@@ -37,4 +37,9 @@ assert rank([fresh],{},historical_time)==fresh
 assert rank([old],{},normal_time)==old
 assert rank([old,older],{},historical_time)==older
 assert MODULE['HISTORY_DAYS']==31 and MODULE['RECENT_DAYS']==8
-print('PASS recovery scheduling: 17 assertions')
+inventory=MODULE['queue_report']([old,fresh],old,historical_time)
+assert inventory['eligibleJobs']==2 and inventory['maxSummaryAttempts']==1
+assert inventory['preferredWindow']=='historical' and inventory['selected']['window']=='historical'
+assert sum(g['new']+g['repair'] for g in inventory['groups'])==2
+assert MODULE['queue_report']([],None,normal_time)['selected'] is None
+print('PASS recovery scheduling and queue accounting: 21 assertions')
