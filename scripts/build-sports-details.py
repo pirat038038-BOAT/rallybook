@@ -63,6 +63,7 @@ def basketball_canonical_evidence(record,best,batch,fields):
  if not record.get('halfScores'):fields['espn_regulation_halves'](record)
 
 def build():
+ native_context=runpy.run_path(str(ROOT/'scripts/football-native-context.py'))
  summary=runpy.run_path(str(ROOT/'scripts/refresh-football-summaries.py'));summary_entries=summary['read'](summary['CACHE'],{'entries':{}}).get('entries',{})
  ranks=runpy.run_path(str(ROOT/'scripts/badminton-ranking.py'));ranking_rows,rank_source=ranks['ingest_exports'](dt.datetime.now(TZ).date());rank_index=ranks['rank_index'](ranking_rows)
  ranking_center=runpy.run_path(str(ROOT/'scripts/build-badminton-ranking-center.py'))
@@ -200,6 +201,7 @@ def build():
      final.append(tuple(r['score'])if r['aKey']==best['aKey']else tuple(reversed(r['score'])))
     if len(set(final))>1 or any(r.get('sourceConflicts')for r in batch):record.update(status='unconfirmed',winner=None,sourceConflicts=True)
     if sport=='football':
+     native_context['project'](record,best)
      record['preKickoffRanks']=football_ranks['match_ranks'](football_rank_index,record)
     if sport=='basketball':
      basketball_canonical_evidence(record,best,batch,basketball_fields)
