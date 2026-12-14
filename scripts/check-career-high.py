@@ -1495,6 +1495,20 @@ assert len(E['select_jobs'](q152_candidates,q152_verified,q152_attempts,{},q152_
 q152_hourly=[j[0] for j in E['select_jobs'](q152_candidates,q152_verified,q152_attempts,{},q152_now,daily_gaps=q152_gaps,daily_slots=4)]
 assert q152_hourly[:4]==[q152_urls[4],q152_urls[3],q152_urls[2],q152_urls[1]]
 assert len(q152_hourly)==len(set(q152_hourly))==8 and q152_urls[19] in q152_hourly and q152_urls[5] not in q152_hourly
+# V11: five daily slots, today's actual affected player slots first,
+# preserve the already-verified periodic recheck and cooldown.
+q152_five=[j[0] for j in E['select_jobs'](q152_candidates,q152_verified,q152_attempts,{},q152_now,daily_gaps=q152_gaps,daily_slots=5)]
+assert q152_five[:5]==[q152_urls[i] for i in (4,3,2,1,0)]
+assert len(q152_five)==len(set(q152_five))==8 and q152_urls[19] in q152_five and q152_urls[5] not in q152_five
+q152_weighted={u:dict(g) for u,g in q152_gaps.items()}
+q152_weighted[q152_urls[0]]['todaySlots']=3
+q152_weighted[q152_urls[4]]['todaySlots']=1
+q152_weighted[q152_urls[4]]['dates']={'2026-12-10','2026-12-11','2026-12-12'}
+q152_weighted_selected=E['select_jobs'](q152_candidates,q152_verified,q152_attempts,{},q152_now,daily_gaps=q152_weighted,daily_slots=5)
+assert q152_weighted_selected[0][0]==q152_urls[0]
+assert len(q152_weighted_selected)==8
+print('PASS: five current daily career-high profiles, current-day impact, periodic recheck and cooldown.')
+
 print('PASS hourly four-slot daily recovery, periodic recheck, cooldown and eight-request cap')
 print('PASS twice-daily priority: three existing daily gap slots, periodic recheck, cooldown and eight-request cap')
 
