@@ -30,11 +30,11 @@ function coverageReport(completed,ids,index){
   const id=String(r.id),rs=byId.get(id)||[];rs.push(r);byId.set(id,rs);
  }
  const clean=v=>v==null||String(v).trim()===''?'Unknown':String(v);
- const newCounts=()=>({completed:0,rankA:0,rankB:0,both:0,unbound:0,missingA:0,missingB:0,preOddsAB:0});
+ const newCounts=()=>({completed:0,rankA:0,rankB:0,both:0,unbound:0,missingA:0,missingB:0,preOddsAB:0,comparableRanks:0,chartReady:0});
  const total=newCounts();
- function add(c,rankA,rankB,unbound,odds){
+ function add(c,rankA,rankB,unbound,odds,comparable){
   c.completed++;if(rankA)c.rankA++;else c.missingA++;if(rankB)c.rankB++;else c.missingB++;
-  if(rankA&&rankB)c.both++;if(unbound)c.unbound++;if(odds)c.preOddsAB++;
+  if(rankA&&rankB)c.both++;if(comparable)c.comparableRanks++;if(comparable&&odds)c.chartReady++;if(unbound)c.unbound++;if(odds)c.preOddsAB++;
  }
  for(const [id,rs] of byId){
   const r=rs[0],key=identity(r),keys=new Set(rs.map(identity));
@@ -48,11 +48,13 @@ function coverageReport(completed,ids,index){
   const gk=JSON.stringify(label);
   if(!byGroup.has(gk))byGroup.set(gk,{country:label[0],competition:label[1],gender:label[2],season:label[3],...newCounts()});
   const odds=!unbound&&rs.some(prePrices);
-  add(total,!!a,!!b,unbound,odds);add(byGroup.get(gk),!!a,!!b,unbound,odds);
+  const scope=s=>JSON.stringify([s.provider,s.season,s.league??null,s.scope??null,s.group??null,s.conference??null,s.split??null]);
+  const comparable=!!a&&!!b&&scope(a)===scope(b);
+  add(total,!!a,!!b,unbound,odds,comparable);add(byGroup.get(gk),!!a,!!b,unbound,odds,comparable);
  }
  const rates=c=>{
   const pct=n=>c.completed?Number((100*n/c.completed).toFixed(2)):null;
-  return {...c,rankAPct:pct(c.rankA),rankBPct:pct(c.rankB),bothPct:pct(c.both),preOddsABPct:pct(c.preOddsAB),targetPct:90,missingBothTarget:Math.max(0,Math.ceil(c.completed*.9)-c.both)};
+  return {...c,rankAPct:pct(c.rankA),rankBPct:pct(c.rankB),bothPct:pct(c.both),preOddsABPct:pct(c.preOddsAB),comparableRanksPct:pct(c.comparableRanks),chartReadyPct:pct(c.chartReady),targetPct:90,missingBothTarget:Math.max(0,Math.ceil(c.completed*.9)-c.both)};
  };
  return {...rates(total),groups:[...byGroup.values()].map(rates).sort((a,b)=>b.missingBothTarget-a.missingBothTarget||b.completed-a.completed||a.competition.localeCompare(b.competition))};
 }
@@ -105,6 +107,8 @@ function selfTest(){
   preOdds:grouped.preOddsAB===1&&grouped.preOddsABPct===50,
   seasonKnown:grouped.groups.some(g=>g.season==='2025/26'&&g.gender==='women'),
   seasonUnknown:buildOverlay('volleyball',[late],[]).coverage.groups[0].season==='Unknown',
+  chartReady:buildOverlay('football',[{...late,prices:[1.8,2.1],priceInfo:{phase:'prematch',checkedAt:'2026-12-01T09:00:00Z'}}],[old]).coverage.chartReady===1,
+  crossGroupNotComparable:buildOverlay('basketball',[late],[{...old,standings:[{...s(4),group:'East'},{...s(8),group:'West'}]}]).coverage.comparableRanks===0,
   duplicateNotCounted:buildOverlay('football',[late,late],[old]).coverage.completed===1
  };
  if(Object.values(checks).some(v=>!v))throw Error(JSON.stringify(checks));
