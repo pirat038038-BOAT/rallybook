@@ -9,7 +9,13 @@ function main(){
  const before=read(path.join(DIST,'basketball-api','league-master-priority-a.json'));
  const folders={canonical:path.join(DIST,'sports-daily','basketball'),api:path.join(DIST,'basketball-api'),boxscore:path.join(DIST,'sports-detail','basketball','boxscores')};
  const archiveDates={canonical:dates(folders.canonical),api:dates(folders.api)};
- const report=A.build(before,archiveDates,(kind,date)=>read(path.join(folders[kind],date+'.json.gz')));
+ const report=A.build(before,archiveDates,(kind,date,mid)=>{
+  if(kind==='apiPlayer'){
+   if(!A.dateOk(date)||typeof mid!=='string'||!/^[1-9][0-9]{0,11}$/.test(mid))throw Error('invalid player scope');
+   return read(path.join(DIST,'basketball-api','player-stats',date,mid+'.json.gz'));
+  }
+  return read(path.join(folders[kind],date+'.json.gz'));
+ });
  const readOptional=name=>{try{return read(path.join(ROOT,'data',name))}catch{return null}};
  report.fixtureRecovery=A.fixtureRecovery(report,readOptional('api-sports-extra-probe-report.json')?.sports?.basketball,readOptional('api-basketball-reservation-status.json'),readOptional('api-basketball-games-date-cooldown.json'),Date.parse(report.checkedAt));
  const browser=require('../dist/basketball-center.js'),now=Date.parse(report.checkedAt);
