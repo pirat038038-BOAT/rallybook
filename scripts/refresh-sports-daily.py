@@ -1276,20 +1276,40 @@ def badminton_column_recovery_order(jobs,today,folder,now):
  if len(slots)<2:return jobs,{'active':False,'prioritizedDates':[]}
  try:
   audit=runpy.run_path(str(ROOT/'scripts/badminton-daily-column-check.py'))['audit']
-  demand={}
+  demand={};overdue={};unverified_upcoming={}
   for i in slots:
    day=jobs[i][4];path=folder/(day.isoformat()+'.json.gz')
-   if not path.exists():continue
+   if not path.exists():
+    if day>today:unverified_upcoming[day]=1
+    continue
    try:
-    report=audit(read(path),None,day,now)
+    board=read(path)
+    report=audit(board,None,day,now)
+    # A passed kickoff with no result is a distinct recovery need.
+    overdue[day]=0
+    if day<today:
+     for row in board['matches']:
+      if row.get('status') not in ('scheduled','live') or row.get('sourceConflicts') or row.get('supplemental') or row.get('kickoffConfirmed') is False:continue
+      try:
+       start=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00'))
+       if start.tzinfo is not None and start<now:overdue[day]+=1
+      except (KeyError,TypeError,ValueError,AttributeError):continue
+    if day>today:
+     stamp=report.get('boardAttemptedAt')
+     try:
+      age=(now-dt.datetime.fromisoformat(stamp)).total_seconds()
+     except (ValueError,TypeError,OverflowError):age=None
+     unverified_upcoming[day]=int(age is None or not 0<=age<=5400 or board.get('connectionStatus')!='ok')
     # Rankings are sourced from the private internal archive, not Scores24.
     fields=[c for c in report['columns'] if c['column'] in ('category','round','gameScores','game1','game2','game3')]
     demand[day]=sum(max(0,(9*c['eligible']+9)//10-c['available']) for c in fields)
-   except (OSError,ValueError,TypeError,KeyError,OverflowError):continue
+   except (OSError,ValueError,TypeError,KeyError,OverflowError,EOFError):
+    if day>today:unverified_upcoming[day]=1
+    continue
   ordered=list(jobs)
-  selected=sorted((jobs[i] for i in slots),key=lambda j:-demand.get(j[4],0))
+  selected=sorted((jobs[i] for i in slots),key=lambda j:(-overdue.get(j[4],0),-unverified_upcoming.get(j[4],0),-demand.get(j[4],0)))
   for i,j in zip(slots,selected):ordered[i]=j
-  return ordered,{'active':ordered!=jobs,'prioritizedDates':[j[4].isoformat() for j in selected if demand.get(j[4],0)>0],'policy':'existing_scores24_slots_only','targetPct':90}
+  return ordered,{'active':ordered!=jobs,'prioritizedDates':[j[4].isoformat() for j in selected if demand.get(j[4],0)>0],'overdueResultDates':{d.isoformat():v for d,v in overdue.items() if v},'unverifiedUpcomingDates':[d.isoformat() for d,v in unverified_upcoming.items() if v],'policy':'existing_scores24_slots_only_overdue_then_unverified_upcoming_then_column_gap','targetPct':90}
  except (OSError,ValueError,TypeError,KeyError,OverflowError):
   return jobs,{'active':False,'prioritizedDates':[],'status':'audit_unavailable'}
 
