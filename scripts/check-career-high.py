@@ -414,7 +414,7 @@ print('TENNIS_PROFILE_FIELD_AUDIT '+json.dumps(profile_stats,sort_keys=True),flu
 # Field availability is a partition: original, recovered, supplemented, or missing.
 base={url:({'name':p['name'],'country':'FI'},None)}
 recovered={url:({'name':p['name'],'country':'FI','birthDate':p['birthDate']},'men')}
-extra={url:{'source':url,'name':p['name'],'fields':{'birthDate':{'value':p['birthDate']},'heightCm':{'value':188},'hand':{'value':'right'}}}}
+extra={url:{'source':url,'name':p['name'],'fields':{'birthDate':{'value':p['birthDate'],'source':'retained profile catalog'},'heightCm':{'value':188,'source':'retained URL-bound physical profile'},'hand':{'value':'right','source':'verified TennisExplorer profile'}}}}
 report=E['profile_coverage'](base,recovered,extra,{},today)
 assert report['total']['profiles']==1 and report['byTour']['men']['profiles']==1
 assert report['total']['fields']['birthDate']['recovered']==1 and report['total']['fields']['birthDate']['supplemented']==0
@@ -422,6 +422,20 @@ assert report['total']['fields']['heightCm']['supplemented']==1
 assert report['total']['fields']['country']['original']==1
 assert report['total']['fields']['weightKg']['missing']==1
 assert report['total']['allFiveAvailable']==0
+# An unattributed, malformed or mismatched supplement must not inflate the UI denominator.
+for invalid in (
+    {'value':188},
+    {'value':188,'source':'unverified guess'},
+    {'value':188,'source':[]},
+    {'value':999,'source':'retained URL-bound physical profile'},
+    188,
+):
+    bad={url:{'source':url,'name':p['name'],'fields':{'heightCm':invalid}}}
+    row=E['profile_coverage'](base,recovered,bad,{},today)['total']['fields']['heightCm']
+    assert row['available']==0 and row['missing']==1
+bad={url:{'source':url,'name':'Wrong player','fields':{'heightCm':{'value':188,'source':'retained URL-bound physical profile'}}}}
+assert E['profile_coverage'](base,recovered,bad,{},today)['total']['fields']['heightCm']['available']==0
+
 combined_real=E['combined_coverage'](real_recovered,actual.get('explorerPlayers',{}),actual.get('players',{}),today,actual_archive,seeds)
 report=E['profile_coverage'](actual_roster,real_recovered,actual_supplements,combined_real,today)
 assert report['total']['profiles']==len(actual_roster)==report['careerHighProfiles']
