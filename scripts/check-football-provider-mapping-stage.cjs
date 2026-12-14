@@ -1,0 +1,35 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {evidence,mappingInventory,compare}=require('./football-provider-mapping-stage.cjs');
+const {competitions}=require('../dist/football-league-master.json');
+const l=competitions.find(x=>x.id==='FB0001');
+const now=Date.parse('2026-12-14T00:00:00Z');
+function row(i,opts={}){
+ const date='2026-12-'+String(i).padStart(2,'0'),key='ESPN|soccer/eng.1|2026';
+ return {id:'espn-football-'+i,provider:'ESPN',country:'England',competition:'Premier League',gender:'men',date,start:date+'T12:00:00Z',status:'completed',winner:1,score:[1,0],a:'Club A',b:'Club B',aId:'1',bId:'2',aKey:'ESPN|1',bKey:'ESPN|2',tableKeys:[key],sourceContexts:[{provider:'ESPN',feed:'soccer/eng.1',leagueSlug:'eng.1',leagueName:'English Premier League',seasonYear:2026,tableKey:key,teamIds:['1','2'],source:'https://www.espn.com/soccer/match/_/gameId/'+i}],...opts};
+}
+const a=row(1),b=row(2);
+assert.equal(evidence(a).feed,'soccer/eng.1');
+assert.equal(evidence({...a,sourceContexts:[{...a.sourceContexts[0],source:'https://www.espn.com/'}]}),null);
+assert.equal(evidence({...a,sourceContexts:[{...a.sourceContexts[0],source:'https://www.espn.com/soccer/match/_/gameId/2'}]}),null);
+assert.equal(evidence({...a,sourceContexts:[{...a.sourceContexts[0],tableEligible:false}]}),null);
+assert.equal(mappingInventory([l],[a],now).leagues[0].state,'singleObservation');
+assert.equal(mappingInventory([l],[a,b],now).leagues[0].state,'reviewCandidate');
+assert.equal(mappingInventory([l],[a,a],now).leagues[0].state,'noEvidence');
+const other=row(3,{country:'',competition:'Unknown',gender:''});
+const u=mappingInventory([l],[a,b,other],now);
+assert.equal(u.leagues[0].state,'unresolvedScope');
+assert.equal(u.unresolved.length,1);
+assert.equal(u.unresolved[0].distinctEvents,1);
+const bLeague={...l,id:'OTHER',name:'Other League',priority:'B'};
+const owner=mappingInventory([l,bLeague],[a,b,row(3,{competition:'Other League'})],now);
+assert.equal(owner.leagues[0].state,'ambiguous');
+assert.equal(owner.leagues[0].feeds[0].ownerIds.length,2);
+const c=compare([l],[{...a,sourceContexts:[]},{...b,sourceContexts:[]}],[a,b],now);
+assert.equal(c.before.states.noEvidence,1);
+assert.equal(c.after.states.reviewCandidate,1);
+assert.equal(c.changed.length,1);
+assert.equal(c.after.leagues[0].providerRequestAuthorized,false);
+assert.equal(c.canonicalWrites,0);
+assert.equal(mappingInventory(competitions,[],now).total,300);
+console.log('Native mapping comparison, scope collision, distinct event and request authorization checks passed');
