@@ -71,6 +71,35 @@ def compare_missing(current, previous):
                      'persistentMissingIds':sorted(before&after&common)}
     return result
 
+def compare_rank_groups(current, previous):
+    """Only compare IDs that remain eligible in the same group on the same date."""
+    if current.get('state')!='checked' or previous.get('state')!='checked':return {}
+    result={}
+    for axis,buckets in current.get('rankGroups',{}).items():
+        old=previous.get('rankGroups',{}).get(axis,{})
+        result[axis]={}
+        for name,group in buckets.items():
+            if name not in old:continue
+            delta=compare_missing({'state':'checked','columns':group['columns']},
+                                  {'state':'checked','columns':old[name]['columns']})
+            if delta:result[axis][name]=delta
+    return result
+
+def rank_recovery_priorities(day):
+    """Diagnostic priorities, not provider jobs. Count missing match-side fields."""
+    result={}
+    for axis,buckets in day.get('rankGroups',{}).items():
+        rows=[]
+        for name,group in buckets.items():
+            cols=group['columns']
+            for field,c in cols.items():
+                if c.get('state')!='below_target':continue
+                rows.append({'group':name,'field':field,'eligible':c['eligible'],
+                             'known':c['known'],'coveragePct':c['pct'],
+                             'shortfall90':c['shortfall90'],'missingMatchIds':c['missingMatchIds']})
+        result[axis]=sorted(rows,key=lambda r:(r['coveragePct'],-r['shortfall90'],r['group'],r['field']))
+    return result
+
 def self_test():
     assert metric(0,0)['state']=='not_applicable'
     assert metric(11,9)['shortfall90']==1
@@ -89,6 +118,11 @@ def self_test():
     grouped=grouped_rank_coverage({'te-1':[row]},{'event':{'level':'ITF_W15'}},{'numericRankA':col})
     assert grouped['discipline']['WS']['columns']['numericRankA']['missing']==1
     assert grouped['level']['ITF W15']['columns']['careerHighA']['state']=='unavailable'
+    old={'state':'checked','rankGroups':grouped}
+    assert compare_rank_groups(old,old)['discipline']['WS']['numericRankA']['stillMissing']==1
+    assert compare_rank_groups(old,{'state':'checked'})=={'discipline':{},'level':{}}
+    assert rank_recovery_priorities(old)['discipline'][0]['shortfall90']==1
+    assert rank_recovery_priorities(old)['level'][0]['field']=='numericRankA'
     print('PASS tennis target arithmetic, freshness, unchanged-ID recovery and no-data handling')
 
 def main():
@@ -161,9 +195,12 @@ def main():
         previous_days={d['date']:d for d in previous.get('days',[]) if isinstance(d,dict) and 'date' in d}
         for d in days:
             d['changeSincePreviousAudit']=compare_missing(d,previous_days.get(d['date'],{}))
+            d['rankGroupChanges']=compare_rank_groups(d,previous_days.get(d['date'],{}))
+    for d in days:
+        d['rankRecoveryPriorities']=rank_recovery_priorities(d)
     report['todayTargetMet']=report['sourceFreshness']['state']=='fresh' and bool(days and days[0].get('allApplicableMet'))
     tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':')),encoding='utf-8');os.replace(tmp,dest)
-    print(json.dumps({'date':report['date'],'days':[{k:v for k,v in d.items() if k not in ('columns','rankGroups')} for d in days]},ensure_ascii=False),flush=True)
+    print(json.dumps({'date':report['date'],'days':[{k:v for k,v in d.items() if k not in ('columns','rankGroups','rankGroupChanges','rankRecoveryPriorities')} for d in days]},ensure_ascii=False),flush=True)
     summary=os.environ.get('GITHUB_STEP_SUMMARY')
     if summary:
         with open(summary,'a',encoding='utf-8') as out:
