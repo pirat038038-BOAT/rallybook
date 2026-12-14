@@ -397,7 +397,7 @@ print('PASS basketball metadata reserved rotation, budget and fallback')
 for filename,folder,hours in [('api-basketball-team-directory.py','teams',168),('api-basketball-standings.py','standings',6)]:
  mod=runpy.run_path(str(ROOT/'scripts'/filename))
  with tempfile.TemporaryDirectory() as tmp:
-  root=pathlib.Path(tmp);games=[{'league':{'id':12,'season':'2026-2027'}}]*20+[{'league':{'id':14,'season':'2026-2027'}}]
+  root=pathlib.Path(tmp);games=[{'id':i+1,'league':{'id':12,'season':'2026-2027'}} for i in range(20)]+[{'id':21,'league':{'id':14,'season':'2026-2027'}}]
   target=mod['choose'](root,games,cstamp);assert target['league']=='12'
   # Create a real valid observed cache; an incomplete envelope is not evidence.
   stamp=cstamp-dt.timedelta(hours=hours+1)
