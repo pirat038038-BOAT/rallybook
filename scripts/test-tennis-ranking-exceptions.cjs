@@ -12,7 +12,7 @@ async function run({partial=false,missing=false,provider='TennisExplorer',omitPr
  const docs={'ranking-history.json':manifest,'ranking-bios.json.gz':bios,prior:{complete:true,date:dates[0],provider:'TennisExplorer',players:{[a]:{rank:123},[b]:{rank:234}}},current:{complete:true,date:dates[1],provider,positiveOnly:partial,players:{[b]:{rank:200},...(currentRank===undefined?{}:{[a]:{rank:currentRank}})}}};
  return (await load(async p=>docs[p],{type:'men-singles',week:dates[1]})).data;
 }
-(async()=>{let d=await run();assert.equal(d.players.filter(p=>p.verifiedDropout).length,1);assert.equal(d.players.filter(p=>p.rankStatus==='unranked').length,2);assert.equal(d.players.find(p=>p.url===a).previousRank,123);d=await run({partial:true});assert.equal(d.players.filter(p=>p.verifiedDropout).length,0);assert.equal(d.rankingCoverage[0].comparisonIssues.includes('current-positive-only'),true);assert.equal(d.players.filter(p=>p.rankStatus==='unranked').length,0);assert.equal(d.rankingCoverage[0].dropoutsVerified,false);d=await run({missing:true});assert.equal(d.rankingCoverage[0].dropoutsVerified,false);assert.equal(d.rankingCoverage[0].comparisonIssues.includes('current-unverified'),true);assert.equal(d.rankingCoverage[0].expectedCurrentDate,dates[1]);assert.equal(d.players.filter(p=>p.verifiedDropout).length,0);d=await run({provider:'Other'});assert.equal(d.players.filter(p=>p.verifiedDropout).length,0);assert.equal(d.rankingCoverage[0].comparisonIssues.includes('provider-mismatch'),true);assert.equal(d.rankingCoverage[0].currentProvider,'Other');d=await run({omitPriorPlayer:true});assert.equal(d.players.find(p=>p.url===a).verifiedDropout,true);d=await run({currentRank:0});assert.equal(d.players.find(p=>p.url===a).verifiedDropout,true);d=await run({currentRank:-1});assert.equal(d.players.find(p=>p.url===a).verifiedDropout,false);assert.equal(d.players.find(p=>p.url===a).rankStatus,'unknown');assert.equal(d.rankingCoverage[0].dropoutsVerified,false);d=await run({currentRank:'123'});assert.equal(d.players.find(p=>p.url===a).verifiedDropout,false);await testEntries();await testAllTypes();await testPublicationMetadata();await testAnalyticsIntegration();testProfileEvidence();console.log('Ranking exception tests passed')})().catch(e=>{console.error(e);process.exitCode=1});
+(async()=>{let d=await run();assert.equal(d.players.filter(p=>p.verifiedDropout).length,1);assert.equal(d.players.filter(p=>p.rankStatus==='unranked').length,2);assert.equal(d.players.find(p=>p.url===a).previousRank,123);d=await run({partial:true});assert.equal(d.players.filter(p=>p.verifiedDropout).length,0);assert.equal(d.rankingCoverage[0].comparisonIssues.includes('current-positive-only'),true);assert.equal(d.players.filter(p=>p.rankStatus==='unranked').length,0);assert.equal(d.rankingCoverage[0].dropoutsVerified,false);d=await run({missing:true});assert.equal(d.rankingCoverage[0].dropoutsVerified,false);assert.equal(d.rankingCoverage[0].comparisonIssues.includes('current-unverified'),true);assert.equal(d.rankingCoverage[0].expectedCurrentDate,dates[1]);assert.equal(d.players.filter(p=>p.verifiedDropout).length,0);d=await run({provider:'Other'});assert.equal(d.players.filter(p=>p.verifiedDropout).length,0);assert.equal(d.rankingCoverage[0].comparisonIssues.includes('provider-mismatch'),true);assert.equal(d.rankingCoverage[0].currentProvider,'Other');d=await run({omitPriorPlayer:true});assert.equal(d.players.find(p=>p.url===a).verifiedDropout,true);d=await run({currentRank:0});assert.equal(d.players.find(p=>p.url===a).verifiedDropout,true);d=await run({currentRank:-1});assert.equal(d.players.find(p=>p.url===a).verifiedDropout,false);assert.equal(d.players.find(p=>p.url===a).rankStatus,'unknown');assert.equal(d.rankingCoverage[0].dropoutsVerified,false);d=await run({currentRank:'123'});assert.equal(d.players.find(p=>p.url===a).verifiedDropout,false);await testEntries();await testAllTypes();await testPublicationMetadata();await testAnalyticsIntegration();testProfileEvidence();testExceptionCoverage();console.log('Ranking exception tests passed')})().catch(e=>{console.error(e);process.exitCode=1});
 async function testEntries(){
  const old='2026-11-23',weeks=[old,...dates];
  const manifest={weeks,months:['2026-12'],today:'2026-12-13',year:2026,types:{'men-singles':{publications:{[old]:{path:'older'},[dates[0]]:{path:'prior'},[dates[1]]:{path:'current'}},expected:weeks,players:[a,b,c],calendarVerified:true}}};
@@ -103,4 +103,26 @@ function testProfileEvidence(){
  assert.equal(categoryEvidenceBio({rankingArchiveCategoryEvidence:{[p.url]:{...r,distinctDates:1}}},p,null).length,0);
  assert.equal(categoryEvidenceBio(data,p,'women').length,0);
  assert.equal(applyProfileSupplement(null,{name:'A'}).used.length,0);
+}
+
+function testExceptionCoverage(){
+ const c={window:{RallybookHubCore:{esc:String},RallybookHistoryControls:{}},URLSearchParams,location:{search:''}};
+ vm.createContext(c);
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'../dist/players-directory.js'),'utf8'),c);
+ const {exceptionCoverageStats,exceptionCoverageHTML,physicalFocusHTML}=c.window.RallybookPlayersDirectory;
+ const good={country:'TH',birthDate:'2000-02-29',heightCm:180,weightKg:75,hand:'right',photo:'portraits/a.jpg'};
+ const bad={...good,birthDate:'2001-02-29',heightCm:999,weightKg:1,country:'unknown',photo:'/portraits/unknown.svg'};
+ const stats=exceptionCoverageStats([good,bad],'2026-12-14');
+ assert.equal(stats.completeFive,1);assert.equal(stats.completeSix,1);assert.equal(stats.target,2);
+ for(const k of ['birthDate','heightCm','weightKg','country','photo'])assert.equal(stats.counts[k],1);
+ assert.equal(exceptionCoverageStats([{...good,photo:null}]).completeFive,1);
+ assert.equal(exceptionCoverageStats([{...good,birthDate:'2099-01-01'}],'2026-12-14').completeFive,0);
+ assert.equal(exceptionCoverageHTML([good,bad],null,'partial',true).includes('ยืนยันได้บางประเภทเท่านั้น'),true);
+ assert.equal(exceptionCoverageHTML([],null,'unknown',true).includes('ไม่สรุปจำนวนเป็นศูนย์'),true);
+ assert.equal(exceptionCoverageHTML([],null,'unknown',true).includes('<td>0</td>'),false);
+ const queue={physicalFocus:{selectedProfiles:4,selectedMissingFields:{heightCm:4,weightKg:3},attemptedMissingFields:{heightCm:2,weightKg:0},newlyAvailableAmongAttempted:{heightCm:1,weightKg:0}}};
+ assert.equal(physicalFocusHTML(queue).includes('50.00%'),true);
+ assert.equal(physicalFocusHTML(queue).includes('NaN'),false);
+ queue.physicalFocus.newlyAvailableAmongAttempted.heightCm=5;
+ assert.equal(physicalFocusHTML(queue).includes('250.00%'),false);
 }
