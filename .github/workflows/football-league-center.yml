@@ -21,6 +21,7 @@ on:
       - 'scripts/*football-league-hourly-review.cjs'
       - 'scripts/*football-league-release-preflight.cjs'
       - 'scripts/*football-native-context*.py'
+      - 'scripts/*football-provider-mapping-stage.cjs'
       - 'scripts/build-sports-details.py'
       - '.github/workflows/hourly-tennis-data.yml'
       - 'scripts/*football-league-refresh-review.cjs'
@@ -71,6 +72,17 @@ jobs:
         with:
           name: football-native-context-stage
           path: football-native-context-stage.json
+          retention-days: 7
+      - run: node scripts/check-football-provider-mapping-stage.cjs
+      - name: Compare native feed mapping before and after context recovery
+        run: |
+          node scripts/football-provider-mapping-stage.cjs football-native-context-stage.json > football-provider-mapping-stage.json
+          node -e "const r=require('./football-provider-mapping-stage.json'); console.log(JSON.stringify({before:r.before.states,after:r.after.states,byGender:r.after.byGender,changed:r.changed,unresolvedScopes:r.after.unresolved.length,networkRequests:r.networkRequests,canonicalWrites:r.canonicalWrites}))"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-provider-mapping-stage
+          path: football-provider-mapping-stage.json
           retention-days: 7
       - name: Stage verified lineup recovery (isolated temporary archive, no publication)
         run: |
