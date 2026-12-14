@@ -857,3 +857,29 @@ for title in ('2026 Guwahati Masters, MS','Guwahati Masters 2026, WS','Guwahati 
 assert Y['calendar_edition_parts']('Guwahati Masters, MD 2025')==('guwahati masters',2025)
 assert Q14['calendar_label']('Guwahati Masters, MD 2025')==('guwahati masters',2025)
 print('PASS: preserve explicit edition year after terminal category and align calendar proof normalization')
+
+
+# A refreshed native row may carry its exact prior calendar proof into
+# the existing enrichment validator; absence is not negative evidence.
+import ast,copy
+source=pathlib.Path(__file__).with_name('refresh-sports-daily.py')
+node=next(n for n in ast.parse(source.read_text(encoding='utf-8')).body if isinstance(n,ast.FunctionDef) and n.name=='badminton_carry_calendar_proof')
+scope={'copy':copy}
+exec(compile(ast.Module(body=[node],type_ignores=[]),str(source),'exec'),scope)
+carry=scope[node.name]
+prior=dict(retained,start='2026-12-03T15:00:00+07:00',tournamentCalendar=prior_proof)
+fresh={k:v for k,v in prior.items() if k!='tournamentCalendar'}
+fresh['checkedAt']=calendar_now.isoformat()
+assert carry(fresh,prior)
+assert fresh['tournamentCalendar']==prior_proof and fresh['tournamentCalendar'] is not prior_proof
+assert Y['enrich_fixture_calendar']([fresh],empty_cache,calendar_now)['retainedFreshProof']==1
+assert fresh['tournamentCalendar']['checkedAt']==prior_proof['checkedAt']
+assert Y['enrich_fixture_calendar']([fresh],empty_cache,calendar_now+dt.timedelta(days=2))['matched']==0
+for patch in ({'aId':'different'},{'country':'Malaysia'},{'competition':'2025 Guwahati Masters'},{'sourceTournamentId':'tr_other'},{'sourceConflicts':[{}]},{'alsoReportedBy':[{'mappingConflict':True}]}):
+ row=dict({k:v for k,v in prior.items() if k!='tournamentCalendar'},**patch)
+ assert not carry(row,prior) and 'tournamentCalendar' not in row
+fresh={k:v for k,v in prior.items() if k!='tournamentCalendar'}
+assert carry(fresh,prior)
+assert Y['enrich_fixture_calendar']([fresh],ambiguous,calendar_now)['matched']==0
+assert 'tournamentCalendar' not in fresh
+print('PASS: native refresh carries exact calendar evidence without restamping; stale and contradictory evidence rejected')
