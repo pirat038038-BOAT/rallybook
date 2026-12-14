@@ -26,3 +26,11 @@
  .rank-history-widget output{font-size:14px}
  .rank-history-widget h3,.rank-history-widget h4{overflow-wrap:anywhere}
 }
+
+/* V18 master dashboard: compact, scoped summary and navigation. */
+.rank-history-widget [data-rh-master]{border:1px solid #cbd9ce;border-radius:12px;padding:14px;margin:12px 0;background:#f7faf7}
+.rank-history-widget .rh-master-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}
+.rank-history-widget .rh-master-grid article{display:flex;flex-direction:column;gap:6px;border:1px solid #dbe3dd;border-radius:8px;background:#fff;padding:10px;min-width:0}
+.rank-history-widget .rh-master-grid small{font-size:12px;overflow-wrap:anywhere}
+.rank-history-widget .rh-master-grid strong{font-size:22px;font-variant-numeric:tabular-nums;color:#16644f}
+@media(max-width:600px){.rank-history-widget [data-rh-master]{padding:10px}.rank-history-widget .rh-master-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.rank-history-widget .rh-master-grid strong{font-size:18px}}
