@@ -6,7 +6,9 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 async function analyze(get,{type,week,limit=10,source=null,tour=null,onProgress=()=>{}}){
  const m=await get('ranking-history.json'),bios=source?{}:await get('ranking-bios.json.gz'),keys=type==='mixed'?['men-doubles','women-doubles'].filter(k=>!source||k.startsWith(tour+'-')):[type];
  if(!keys.length||keys.some(k=>!m.types[k]))throw Error('Invalid discipline');
- const weeks=m.weeks.filter(w=>!week||w<=week).sort().slice(-(Number(limit)||m.weeks.length));
+ // The display range must not reset the earlier same-provider rank history.
+ const weeks=[...new Set(m.weeks)].filter(w=>!week||w<=week).sort();
+ const requested=Number(limit),displayCount=Number.isSafeInteger(requested)&&requested>0?requested:weeks.length,visibleFrom=Math.max(0,weeks.length-displayCount);
  const mixed=type==='mixed'&&!source?new Set(m.mixedPlayers):null,cache=new Map(),seen=new Map(keys.map(k=>[k,new Map()])),previous=new Map(),results=[];
  async function snapshot(key,start,end){
   const info=m.types[key],date=info.expected.filter(d=>d<=end).sort().at(-1),entry=info.publications[date];
@@ -25,7 +27,7 @@ async function analyze(get,{type,week,limit=10,source=null,tour=null,onProgress=
   for(const key of keys){
    const a=previous.get(key),b=await snapshot(key,w,end),byProvider=seen.get(key),history=byProvider.get(b?.provider)||new Set(),valid=!!a&&!!b&&a.provider===b.provider;
    status.push(valid);current.push({key,date:b?.date??null,rank:source?b?.rows[source]?.rank??null:null,known:!!b});
-   if(valid){
+   if(valid&&i>=visibleFrom){
     for(const [u,p] of Object.entries(a.rows))if(!ranked(b.rows[u]))events.push({url:u,key,kind:'out',prior:p.rank,rank:null,country:bios[u]?.country||p.country||'ไม่ทราบ',name:bios[u]?.name||p.name||u,tour:key.split('-')[0]});
     for(const [u,p] of Object.entries(b.rows))if(!ranked(a.rows[u]))events.push({url:u,key,kind:history.has(u)?'return':'entry',prior:null,rank:p.rank,country:bios[u]?.country||p.country||'ไม่ทราบ',name:bios[u]?.name||p.name||u,tour:key.split('-')[0]});
    }
@@ -33,7 +35,7 @@ async function analyze(get,{type,week,limit=10,source=null,tour=null,onProgress=
    previous.set(key,b);
   }
   const verified=status.every(Boolean),partial=!verified&&status.some(Boolean),count=k=>verified||partial?events.filter(e=>e.kind===k).length:null;
-  results.push({week:w,verified,partial,out:count('out'),returns:count('return'),entries:count('entry'),events:verified||partial?events:[],current});onProgress(i+1,weeks.length);
+  if(i>=visibleFrom)results.push({week:w,verified,partial,out:count('out'),returns:count('return'),entries:count('entry'),events:verified||partial?events:[],current});onProgress(i+1,weeks.length);
  }
  return results;
 }
