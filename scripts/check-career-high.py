@@ -1401,6 +1401,7 @@ with tempfile.TemporaryDirectory() as tmp:
  v138_g,v138_stats=E['daily_rank_gaps'](v138_c,v138_verified,v138_data,folder,dt.date(2026,12,10))
  assert set(v138_g)=={v138_u} and v138_stats['missingRankSlots']==1
  assert v138_stats['daysRead']==1 and v138_stats['matches']==1
+ assert v138_g[v138_u]['completableTodaySides']==1 and v138_stats['completableTodaySides']==1
  assert v138_stats['bySide']=={'A':{'expectedSlots':1,'confirmedSlots':0,'unlinkedSlots':0,'missingRankSlots':1,'confirmedPct':0.0},'B':{'expectedSlots':1,'confirmedSlots':1,'unlinkedSlots':0,'missingRankSlots':0,'confirmedPct':100.0}}
  v138_doc['players']['a']['name']='Wrong Player'
  (folder/'2026-12-10.json.gz').write_bytes(gzip.compress(json.dumps(v138_doc).encode()))
@@ -1507,6 +1508,27 @@ q152_weighted[q152_urls[4]]['dates']={'2026-12-10','2026-12-11','2026-12-12'}
 q152_weighted_selected=E['select_jobs'](q152_candidates,q152_verified,q152_attempts,{},q152_now,daily_gaps=q152_weighted,daily_slots=5)
 assert q152_weighted_selected[0][0]==q152_urls[0]
 assert len(q152_weighted_selected)==8
+# V2.3: prioritize a lookup that can complete a visible A/B field.
+q152_completion={u:dict(g) for u,g in q152_weighted.items()}
+q152_completion[q152_urls[1]]['completableTodaySides']=2
+q152_completion[q152_urls[0]]['completableTodaySides']=1
+q152_completion_jobs=E['select_jobs'](q152_candidates,q152_verified,q152_attempts,{},q152_now,daily_gaps=q152_completion,daily_slots=5)
+assert q152_completion_jobs[0][0]==q152_urls[1]
+assert len({j[0] for j in q152_completion_jobs})==8
+assert q152_urls[5] not in {j[0] for j in q152_completion_jobs}
+# Doubles: a side with two missing profiles is not immediately completable.
+v23_double={'date':'2026-12-10','players':{
+ 'a':{'members':[{'url':v138_u,'name':'Daily Test'},{'url':v138_v,'name':'Daily Verified'}]},
+ 'b':{'members':[]}},'events':{'e':{'gender':'women'}},
+ 'matches':[['te-v23','12:00','e','a','b','scheduled',None,'',[],None,'doubles']]}
+with tempfile.TemporaryDirectory() as tmp:
+ folder=pathlib.Path(tmp)
+ (folder/'2026-12-10.json.gz').write_bytes(gzip.compress(json.dumps(v23_double).encode()))
+ v23_g,v23_stats=E['daily_rank_gaps'](v138_c,v138_verified,{},folder,dt.date(2026,12,10))
+ assert len(v23_g)==2 and v23_stats['completableTodaySides']==0
+ v23_verified={**v138_verified,v138_v:{'doubles':{'rank':12}}}
+ v23_g,v23_stats=E['daily_rank_gaps'](v138_c,v23_verified,{},folder,dt.date(2026,12,10))
+ assert v23_g[v138_u]['completableTodaySides']==1 and v23_stats['completableTodaySides']==1
 print('PASS: five current daily career-high profiles, current-day impact, periodic recheck and cooldown.')
 
 print('PASS hourly four-slot daily recovery, periodic recheck, cooldown and eight-request cap')
