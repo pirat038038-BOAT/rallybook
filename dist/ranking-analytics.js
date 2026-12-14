@@ -17,7 +17,7 @@ async function analyze(get,{type,week,limit=10,source=null,tour=null,onProgress=
   const all=data.players,rows=Object.create(null);
   if(source){if(ranked(all[source]))rows[source]=all[source]}
   else for(const [u,p] of Object.entries(all))if(ranked(p)&&(!mixed||mixed.has(u)))rows[u]=p;
-  return {date,provider:data.provider||entry.provider||'TennisExplorer',rows};
+  return {date,provider:window.RallybookRankings.publicationProvider(entry,data),rows};
  }
  if(weeks.length){const start=shift(weeks[0],-7),end=shift(weeks[0],-1);for(const key of keys){const s=await snapshot(key,start,end);previous.set(key,s);if(s)seen.get(key).set(s.provider,new Set(Object.keys(s.rows)))}}
  for(const [i,w] of weeks.entries()){
@@ -56,7 +56,7 @@ async function archiveProfiles(get,{type,week,players,onProgress=()=>{}}){
     if(cachedPath!==entry.path){cachedPath=entry.path;cached=await Promise.resolve().then(()=>get(entry.path)).catch(()=>null)}
     const v=cached;if(window.RallybookRankings.publicationStatus(entry,v,date)==='complete')s=v;
    }
-   const provider=s?(s.provider||entry.provider||'TennisExplorer'):null;
+   const provider=s?window.RallybookRankings.publicationProvider(entry,s):null;
    for(const p of group){
     const t=result.get(p.url);
     if(!s){t.missingWeeks++;t.unrankedStreak=null;prev.delete(p.url);continue}
