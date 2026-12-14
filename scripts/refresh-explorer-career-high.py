@@ -1366,6 +1366,8 @@ def daily_rank_gaps(candidates,verified,data,folder,day):
             gender=row[15] if len(row)>15 and row[15] in ('men','women','mixed') else event.get('gender')
             # Keep the expected slot denominator even when a retained side is malformed.
             match_members=[]
+            side_missing={'A':[],'B':[]}
+            side_confirmed={'A':0,'B':0}
             for side_label,key in zip(('A','B'),row[3:5]):
                 bump(side_label,'expectedSlots',2 if kind=='doubles' else 1)
                 side=doc['players'].get(key,{}) if isinstance(key,str) else {}
@@ -1387,7 +1389,7 @@ def daily_rank_gaps(candidates,verified,data,folder,day):
                 if not member.get('name') or name_key(member['name'])!=name_key(p.get('name','')) or (known in ('men','women') and tour and known!=tour) or (member.get('birthDate') and p.get('birthDate') and member['birthDate']!=p['birthDate']):
                     bump(side_label,'unlinkedSlots');continue
                 if kind in verified.get(u,{}):
-                    bump(side_label,'confirmedSlots');continue
+                    bump(side_label,'confirmedSlots');side_confirmed[side_label]+=1;continue
                 def usable(r,t):
                     if not isinstance(r,dict) or not tour or tour!=t or name_key(r.get('name',''))!=name_key(p.get('name','')) or (p.get('birthDate') and p['birthDate']!=r.get('birthDate')):return False
                     records=r.get('records')
@@ -1395,13 +1397,22 @@ def daily_rank_gaps(candidates,verified,data,folder,day):
                     return isinstance(rec,dict) and type(rec.get('rank')) is int and 1<=rec['rank']<=100000
                 w=official.get(u);a=data.get('atpPlayers',{}).get(u)
                 if not p.get('wtaIdentityConflict') and usable(w,'women'):
-                    bump(side_label,'confirmedSlots');continue
+                    bump(side_label,'confirmedSlots');side_confirmed[side_label]+=1;continue
                 if not p.get('atpIdentityConflict') and isinstance(a,dict) and a.get('provider')=='ATP' and a.get('source')==u and a.get('tour')=='men' and usable(a,'men'):
-                    bump(side_label,'confirmedSlots');continue
+                    bump(side_label,'confirmedSlots');side_confirmed[side_label]+=1;continue
                 bump(side_label,'missingRankSlots')
-                item=result.setdefault(u,{'firstDay':date,'kinds':set(),'slots':0,'dates':set(),'todaySlots':0})
+                side_missing[side_label].append(u)
+                item=result.setdefault(u,{'firstDay':date,'kinds':set(),'slots':0,'dates':set(),'todaySlots':0,'completableTodaySides':0})
                 item['kinds'].add(kind);item['slots']+=1;item['dates'].add(date)
                 if offset==0:item['todaySlots']+=1
+            # A single missing profile can complete the entire visible A/B
+            # field only if every other required member is already verified.
+            if offset==0:
+                expected=2 if kind=='doubles' else 1
+                for side_label,missing in side_missing.items():
+                    if len(missing)==1 and side_confirmed[side_label]==expected-1:
+                        result[missing[0]]['completableTodaySides']+=1
+    stats['completableTodaySides']=sum(g['completableTodaySides'] for g in result.values())
     stats['profilesWithGaps']=len(result)
     n=stats['expectedSlots']
     stats['confirmedPct']=round(100*stats['confirmedSlots']/n,2) if n else None
@@ -1522,7 +1533,7 @@ def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,g
         if not daily_gaps or limit<8 or len(selected)>=limit-1:break
         eligible=[j for q in queues.values() for j in q if j[0] in daily_gaps]+[j for j in retry if j[0] in daily_gaps]
         if eligible:
-            job=min(eligible,key=lambda j:(daily_gaps[j[0]]['firstDay'], -daily_gaps[j[0]].get('todaySlots',0), -len(daily_gaps[j[0]].get('dates',[])), -len(daily_gaps[j[0]]['kinds']), -daily_gaps[j[0]]['slots'], attempts.get(j[0],0),priority(j)))
+            job=min(eligible,key=lambda j:(daily_gaps[j[0]]['firstDay'], -daily_gaps[j[0]].get('completableTodaySides',0), -daily_gaps[j[0]].get('todaySlots',0), -len(daily_gaps[j[0]].get('dates',[])), -len(daily_gaps[j[0]]['kinds']), -daily_gaps[j[0]]['slots'], attempts.get(j[0],0),priority(j)))
             selected.append(job)
             if job[0] in attempts:retry.remove(job)
             else:queues[job[2] or 'unconfirmed'].remove(job)
