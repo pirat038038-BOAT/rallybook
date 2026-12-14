@@ -1,7 +1,7 @@
 {
   "version": "6.20",
-  "generatedAt": "2026-12-14T06:13:31.484068+00:00",
-  "sourceGeneratedAt": "2026-12-14T06:13:31.172855+00:00",
+  "generatedAt": "2026-12-14T07:24:43.749754+00:00",
+  "sourceGeneratedAt": "2026-12-14T07:24:43.339626+00:00",
   "targetPct": 90,
   "days": {
     "2026-12-14": {
@@ -4465,9 +4465,9 @@
         },
         "freshPrice": {
           "applicable": 13,
-          "available": 2,
-          "coveragePct": 15.38,
-          "additionalNeeded": 10,
+          "available": 1,
+          "coveragePct": 7.69,
+          "additionalNeeded": 11,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -4575,9 +4575,9 @@
         },
         "priceA": {
           "applicable": 13,
-          "available": 2,
-          "coveragePct": 15.38,
-          "additionalNeeded": 10,
+          "available": 3,
+          "coveragePct": 23.08,
+          "additionalNeeded": 9,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -4587,9 +4587,9 @@
         },
         "priceB": {
           "applicable": 13,
-          "available": 2,
-          "coveragePct": 15.38,
-          "additionalNeeded": 10,
+          "available": 3,
+          "coveragePct": 23.08,
+          "additionalNeeded": 9,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -4706,12 +4706,12 @@
         "lossesA",
         "winsA"
       ],
-      "additionalFieldsTo90": 84,
+      "additionalFieldsTo90": 83,
       "worklist": {
         "providers": [
           {
             "provider": "Betapilive",
-            "additionalFieldsTo90": 67,
+            "additionalFieldsTo90": 65,
             "columns": [
               {
                 "column": "previousRankB",
@@ -4785,30 +4785,6 @@
                 ]
               },
               {
-                "column": "priceA",
-                "applicable": 6,
-                "available": 1,
-                "additionalNeeded": 5,
-                "coveragePct": 16.67,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
-              {
-                "column": "priceB",
-                "applicable": 6,
-                "available": 1,
-                "additionalNeeded": 5,
-                "coveragePct": 16.67,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
-              {
                 "column": "rankA",
                 "applicable": 6,
                 "available": 1,
@@ -4843,6 +4819,30 @@
                 "sourceRoutes": [
                   "league table",
                   "verified match archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "applicable": 6,
+                "available": 2,
+                "additionalNeeded": 4,
+                "coveragePct": 33.33,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "applicable": 6,
+                "available": 2,
+                "additionalNeeded": 4,
+                "coveragePct": 33.33,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
                 ]
               },
               {
@@ -4894,8 +4894,20 @@
           },
           {
             "provider": "Scores24",
-            "additionalFieldsTo90": 32,
+            "additionalFieldsTo90": 33,
             "columns": [
+              {
+                "column": "freshPrice",
+                "applicable": 7,
+                "available": 0,
+                "additionalNeeded": 7,
+                "coveragePct": 0.0,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
               {
                 "column": "round",
                 "applicable": 7,
@@ -4905,18 +4917,6 @@
                 "sourceRoutes": [
                   "Scores24",
                   "VolleyballAPI"
-                ]
-              },
-              {
-                "column": "freshPrice",
-                "applicable": 7,
-                "available": 1,
-                "additionalNeeded": 6,
-                "coveragePct": 14.29,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
                 ]
               },
               {
@@ -4987,17 +4987,8 @@
             "competition": "Czech Republic. Extraliga",
             "gender": "unknown",
             "matches": 2,
-            "missingPriorityFields": 28,
+            "missingPriorityFields": 25,
             "columns": [
-              {
-                "column": "freshPrice",
-                "missing": 2,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
               {
                 "column": "gender",
                 "missing": 2,
@@ -5052,24 +5043,6 @@
                 ]
               },
               {
-                "column": "priceA",
-                "missing": 2,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
-              {
-                "column": "priceB",
-                "missing": 2,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
-              {
                 "column": "rankA",
                 "missing": 2,
                 "sourceRoutes": [
@@ -5106,11 +5079,38 @@
                 ]
               },
               {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
                 "column": "lossesA",
                 "missing": 1,
                 "sourceRoutes": [
                   "league table",
                   "verified match archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
                 ]
               },
               {
@@ -5665,8 +5665,17 @@
             "competition": "Poland. Tauron Liga",
             "gender": "men",
             "matches": 1,
-            "missingPriorityFields": 2,
+            "missingPriorityFields": 3,
             "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
               {
                 "column": "previousRankB",
                 "missing": 1,
@@ -5691,8 +5700,17 @@
             "competition": "Liga Siatkowki, women",
             "gender": "women",
             "matches": 1,
-            "missingPriorityFields": 1,
+            "missingPriorityFields": 2,
             "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
               {
                 "column": "round",
                 "missing": 1,
