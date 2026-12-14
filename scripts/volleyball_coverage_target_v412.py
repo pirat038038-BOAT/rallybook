@@ -3,6 +3,7 @@ import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
+from volleyball_priority_daily_v628 import build_priority
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -64,6 +65,8 @@ def build(report, now):
             "priority":sorted(gaps,key=lambda k:(-columns[k]["additionalNeeded"],k)),
             "additionalFieldsTo90":sum(columns[k]["additionalNeeded"] for k in gaps),
             "worklist":gap_worklist(source,columns),"reportFresh":0<=age<=3600}
+        days[day]["priorityA"]=build_priority(source)
+        days[day]["priorityA"]["reportFresh"]=0<=age<=3600
         monitor=source.get("freshPriceMonitor")
         if isinstance(monitor,dict):
             measured=datetime.fromisoformat(monitor["checkedAt"].replace("Z","+00:00"))
@@ -76,7 +79,7 @@ def build(report, now):
                     "target_met" if monitor["applicable"] else "not_applicable"}
         else:
             days[day]["freshPriceMonitor"]={"state":"missing_monitor","reportFresh":False}
-    return {"version":"6.27","generatedAt":now.isoformat(),"sourceGeneratedAt":generated.isoformat(),
+    return {"version":"6.28","generatedAt":now.isoformat(),"sourceGeneratedAt":generated.isoformat(),
         "targetPct":90,"days":days,"basis":"Per-column applicable counts from existing audit; not worldwide coverage."}
 
 def main():
