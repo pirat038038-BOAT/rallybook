@@ -697,6 +697,71 @@ def recover_rank_pair(row,pair,now):
     return changed
 
 
+def season_year_pair(value):
+    """Normalize explicit season labels only; never infer a season from a date."""
+    if not isinstance(value,str):return None
+    m=re.fullmatch(r"(20[0-9]{2}|[0-9]{2})(?:[/\-](20[0-9]{2}|[0-9]{2}))?",value.strip())
+    if not m:return None
+    a=int(m[1]);a=a+2000 if a<100 else a
+    b=int(m[2]) if m[2] else a
+    if b<100:b+=2000
+    return (a,b) if b in (a,a+1) else None
+
+def native_previous_scores24(row,tables,now):
+    """Read exact domestic league prior-season ranks from the existing cache."""
+    empty=[None,None]
+    if (not known_identity(row) or row.get("provider")!="Scores24" or row.get("gender") not in ("men","women")
+        or row.get("discipline")!="teams" or row.get("kickoffConfirmed") is False or row.get("timeValid") is False):
+        return empty
+    kickoff=time(row.get("start"))
+    if not kickoff or kickoff.astimezone(TH).date().isoformat()!=row.get("date"):return empty
+    contexts=set()
+    for c in row.get("sourceContexts") or []:
+        if not isinstance(c,dict):continue
+        slug=c.get("leagueSlug")
+        if (c.get("provider")=="Scores24" and c.get("tableEligible") is not False
+            and isinstance(slug,str) and re.fullmatch(r"[A-Za-z0-9_-]+",slug)
+            and c.get("tableKey")=="Scores24|volleyball|"+slug
+            and c.get("leagueName")==row.get("competition") and c.get("teamIds")==list(map(str,ids(row)))):
+            contexts.add(slug)
+    if len(contexts)!=1:return empty
+    slug=next(iter(contexts));key="Scores24|volleyball|"+slug
+    table=tables.get(key)
+    if not isinstance(table,dict):return empty
+    current=season_year_pair(table.get("currentSeason"));prior=season_year_pair(table.get("season"))
+    if not current or prior!=tuple(v-1 for v in current):return empty
+    if table.get("fixtureYears")!=[str(v) for v in (current if current[0]!=current[1] else current[:1])]:return empty
+    if kickoff.astimezone(TH).year not in current:return empty
+    observed=time(table.get("checkedAt"))
+    if not observed or not observed<kickoff or observed>now:return empty
+    source=table.get("source")
+    if not source_url(source,"scores24.live"):return empty
+    url=urlsplit(source)
+    requested=parse_qs(url.query).get("season",[])
+    if url.path!="/en/volleyball/l-"+slug+"/standings" or len(requested)!=1 or season_year_pair(requested[0])!=prior:return empty
+    if present(row.get("season")) and season_year_pair(row["season"])!=current:return empty
+    standings=row.get("standings")
+    if not isinstance(standings,list) or len(standings)!=2:return empty
+    positions=table.get("teams")
+    if not isinstance(positions,dict):return empty
+    result=[]
+    for s,tid in zip(standings,ids(row)):
+        tid=str(tid)
+        at=time(s.get("checkedAt")) if isinstance(s,dict) else None
+        if (not isinstance(s,dict) or s.get("provider")!="Scores24" or s.get("teamId")!=tid
+            or s.get("source")!="https://scores24.live/en/volleyball/l-"+slug+"/standings"
+            or s.get("gender")!=row["gender"] or season_year_pair(s.get("season"))!=current
+            or s.get("basis") not in ("latest_verified_table","retained_pre_kickoff_native_rank")
+            or not present(s.get("scope")) or not at or at>=kickoff or at>now):
+            result.append(None);continue
+        ranks=positions.get(tid)
+        if (not isinstance(ranks,list) or len(ranks)!=1 or not isinstance(ranks[0],list) or len(ranks[0])!=2
+            or type(ranks[0][0]) is not int or not 0<ranks[0][0]<1000000 or ranks[0][1]!=s["scope"]):
+            result.append(None);continue
+        result.append(dict(rank=ranks[0][0],scope=ranks[0][1],season=table["season"],source=source,
+            checkedAt=table["checkedAt"],teamId=tid,tableKey=key,basis="verified_native_previous_season"))
+    return result
+
 def previous_table(row, current, tables, now):
     context = scoped_context(row)
     if not context or not current:
@@ -705,6 +770,9 @@ def previous_table(row, current, tables, now):
     first, _ = current
     table = tables.get(first["tableKey"], {})
     kickoff, observed, end = (time(v) for v in (row.get("start"), table.get("checkedAt"), table.get("end")))
+    # Prior queue stores an ISO date without a timezone; require the whole day to have ended.
+    if end is None and isinstance(table.get("end"),str) and re.fullmatch(r"20[0-9]{2}-[0-9]{2}-[0-9]{2}",table["end"]):
+        end=time(table["end"]+"T23:59:59.999999+00:00")
     source = table.get("source")
     # ESPN's explicit season ID can end on Jan 1 UTC of the next year.
     if (not all((kickoff, observed, end)) or not end < observed < min(kickoff, now) or table.get("currentSeason") or
