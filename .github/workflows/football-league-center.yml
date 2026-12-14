@@ -219,7 +219,7 @@ jobs:
       - name: Assemble and read back isolated football release candidate (no deployment)
         run: |
           node scripts/football-release-candidate-stage.cjs . > football-release-candidate-stage.json
-          node -e "const r=require('./football-release-candidate-stage.json'); console.log(JSON.stringify({historyRows:r.historyRows,restoredContexts:r.restoredContexts,historyAdded:r.historyAdded,metadataChanged:r.metadataChanged,days:r.days.length,files:r.manifest.length,coverageGaps:r.coverageGaps.length,releaseReady:r.releaseReady})); if(r.releaseReady!==false||r.publicationAuthorized!==false||r.canonicalWrites!==0)process.exit(1)"
+          node -e "const r=require('./football-release-candidate-stage.json'); console.log(JSON.stringify({historyRows:r.historyRows,restoredContexts:r.restoredContexts,historyAdded:r.historyAdded,metadataChanged:r.metadataChanged,days:r.days.length,files:r.manifest.length,signedZerosPreserved:r.manifest.reduce((n,f)=>n+f.signedZerosPreserved,0),coverageGaps:r.coverageGaps.length,releaseReady:r.releaseReady})); if(r.releaseReady!==false||r.publicationAuthorized!==false||r.canonicalWrites!==0)process.exit(1)"
           git diff --exit-code -- dist data
       - uses: actions/upload-artifact@v4
         with:
