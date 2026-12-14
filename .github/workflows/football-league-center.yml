@@ -19,6 +19,7 @@ on:
       - 'scripts/*football-lineup-stage.cjs'
       - 'scripts/*football-league-performance.cjs'
       - 'scripts/*football-league-hourly-review.cjs'
+      - 'scripts/*football-league-release-preflight.cjs'
       - '.github/workflows/hourly-tennis-data.yml'
       - 'scripts/*football-league-refresh-review.cjs'
       - 'scripts/*football-priority-a-source-audit.cjs'
@@ -79,6 +80,16 @@ jobs:
         with:
           name: football-league-hourly-review
           path: football-league-hourly-review.json
+          retention-days: 7
+      - run: node scripts/check-football-league-release-preflight.cjs
+      - name: Evaluate release readiness (read-only, not deployment authorization)
+        run: |
+          node scripts/football-league-release-preflight.cjs football-league-hourly-review.json > football-league-release-preflight.json
+          node -e "const r=require('./football-league-release-preflight.json'); console.log(JSON.stringify({releaseReady:r.releaseReady,blocked:r.blocked,unknown:r.unknown})); if(r.releaseReady!==false||r.publicationAuthorized!==false)process.exit(1)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-league-release-preflight
+          path: football-league-release-preflight.json
           retention-days: 7
       - name: Audit retained Priority A data (no provider requests)
         run: node scripts/football-league-refresh-review.cjs > football-league-refresh-review.json
