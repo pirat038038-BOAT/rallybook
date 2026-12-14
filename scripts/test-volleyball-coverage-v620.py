@@ -1,7 +1,7 @@
 """Synthetic evidence and coverage regression tests; no network."""
 import unittest
 from datetime import datetime, timezone
-from volleyball_daily_recovery_v411 import historical_gender_index,fill_gender,retain_fixture_metadata
+from volleyball_daily_recovery_v411 import historical_gender_index,fill_gender,retain_fixture_metadata,retained_native_rank_pair,recover_rank_pair
 from volleyball_coverage_target_v412 import build
 
 NOW=datetime(2026,12,14,5,tzinfo=timezone.utc)
@@ -50,6 +50,39 @@ class CoverageTest(unittest.TestCase):
         self.assertNotIn("round",recovered)
         existing={**target,"round":"Round 8"}
         self.assertNotIn("round",retain_fixture_metadata(existing,[prior],NOW))
+
+    def test_rank_recovery_exact_pair_and_snapshot(self):
+        target=row("target","2026-12-14T10:00:00+00:00","2026-12-14","A","1","B","2","men")
+        target.update(provider="Scores24",source="https://scores24.live/en/volleyball/m-example",season="2026/27")
+        target["sourceContexts"]=[dict(provider="Scores24",leagueSlug="example",leagueName="Example League",
+            teamIds=["1","2"],tableKey="Scores24|volleyball|example")]
+        def standing(tid,rank):
+            return dict(teamId=tid,rank=rank,provider="Scores24",source="https://scores24.live/en/volleyball/l-example/standings",
+                scope="Regular Season",season="2026/27",gender="men",basis="latest_verified_table",
+                checkedAt="2026-12-14T03:00:00+00:00",volleyballStanding=True)
+        a,b=standing("1",2),standing("2",4)
+        prior={**target,"standings":[a,b]}
+        pair=retained_native_rank_pair(target,[prior],NOW)
+        self.assertIsNotNone(pair)
+        actual=dict(target)
+        self.assertEqual(recover_rank_pair(actual,pair,NOW),2)
+        self.assertEqual([x["rank"] for x in actual["standings"]],[2,4])
+        self.assertEqual(recover_rank_pair(actual,pair,NOW),0)
+        self.assertNotIn("points",actual["standings"][0])
+        partial={**target,"standings":[{**a,"rank":None,"points":10},None]}
+        self.assertEqual(recover_rank_pair(partial,pair,NOW),2)
+        self.assertEqual(partial["standings"][0]["points"],10)
+        for conflict in ({**a,"rank":3},{**a,"season":"2025/26"},{**a,"checkedAt":"2026-12-14T02:00:00+00:00"}):
+            existing={**target,"standings":[conflict,None]}
+            self.assertEqual(recover_rank_pair(existing,pair,NOW),0)
+            self.assertIsNone(existing["standings"][1])
+        for invalid in ({**prior,"aId":"9"},{**prior,"gender":"women"},
+            {**prior,"start":"2026-12-14T11:00:00+00:00"},
+            {**prior,"standings":[{**a,"checkedAt":"2026-12-14T11:00:00+00:00"},{**b,"checkedAt":"2026-12-14T11:00:00+00:00"}]},
+            {**prior,"standings":[a,{**b,"scope":"Other group"}]},
+            {**prior,"standings":[{**a,"rank":0},b]}):
+            self.assertIsNone(retained_native_rank_pair(target,[invalid],NOW))
+        self.assertIsNone(retained_native_rank_pair(target,[prior,{**prior,"standings":[{**a,"rank":3},b]}],NOW))
 
     def test_target_worklist_and_freshness(self):
         source={"generatedAt":"2026-12-14T04:30:00+00:00","dates":{"2026-12-14":{
