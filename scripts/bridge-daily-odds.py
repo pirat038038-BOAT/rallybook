@@ -291,8 +291,12 @@ def bridge(doc,archive,sport,day,now):
     result['completeRecentBefore']=sum(recent(r) for r in eligible.values())
     result['completeRecentAfter']=result['completeRecentBefore']
     result['eligibleWithoutRecentPrice']=len(eligible)-result['completeRecentBefore']
-    if not isinstance(archive,dict) or archive.get('sport')!=sport or archive.get('date')!=day or not isinstance(archive.get('records'),list):return result
-    result['archiveAvailable']=True
+    archive_ok=isinstance(archive,dict) and archive.get('sport')==sport and archive.get('date')==day and isinstance(archive.get('records'),list)
+    if not archive_ok:
+        if sport!='badminton':return result
+        # No usable archive: evaluate only already bound canonical quotes.
+        archive=dict(sport=sport,date=day,records=[])
+    result['archiveAvailable']=archive_ok
     if sport=='football':
         daily=[r for r in rows if r.get('date')==day]
         prior={r['id']:r.get('doubleChanceQuote') for r in daily if r.get('id')}
@@ -334,14 +338,15 @@ def bridge(doc,archive,sport,day,now):
     if sport=='badminton':
         projector=runpy.run_path(str(ROOT/'scripts/sync-badminton-daily-odds.py'))
         stats=projector['apply'](doc,archive,now)
-        result['candidateMatches']=stats['eligiblePairs']
+        result['candidateMatches']=stats['candidateMatches']
+        result['storedPairRecovered']=stats['storedPairRecovered']
         result['updated']=stats['updatedMatches']
         result['filledOrCompleted']=stats['filledMatches']
         result['refreshed']=stats['refreshedMatches']
         result['archiveEvidenceChanged']=stats['changes']>0
         result['newerRetained']=stats['newerRetained']
         result['priceDiagnostics']=stats['priceDiagnostics']
-        result['updatedByProvider']={'MoviOdds':stats['updatedMatches']} if stats['updatedMatches'] else {}
+        result['updatedByProvider']=stats['updatedByProvider']
         result['completeRecentAfter']=sum(recent(r) for r in eligible.values())
         result['eligibleWithoutRecentPrice']=len(eligible)-result['completeRecentAfter']
         return result
