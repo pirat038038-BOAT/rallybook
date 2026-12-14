@@ -650,12 +650,43 @@ function showHistoryAvailability(){
  const summary=sampleReadiness(rows,team,opp,cutoff);
  $('bc-data').innerHTML='<h3>Historical Archive Availability</h3><p>วันที่แรก / ล่าสุดที่พบไฟล์: '+esc(dates[0])+' – '+esc(dates.at(-1))+' · '+dates.length+' ไฟล์ตามรายการที่มี · โหลดสำเร็จ '+loaded+' วัน · ขาด/อ่านไม่ได้ '+failed+' วัน</p><p class="muted">จำนวนไฟล์ไม่ใช่ความครบถ้วนของแมตช์ทั้งลีก · เลือกทีม A และทีม B เพื่อวัด H2H · เฉพาะแมตช์ผลจบก่อนวันที่อ้างอิง</p>'+(summary?table(['Scope','Available finals','5','10','15','20','25'],summary.map(v=>'<tr><td>'+esc(v.scope)+'</td><td>'+esc(v.available)+'</td>'+(v.windows.length?v.windows.map(w=>'<td>'+w.available+'/'+w.target+(w.missing?' (ขาด '+w.missing+')':'')+'</td>').join(''):'<td colspan="5">ยังไม่รองรับหรือยังไม่ได้เลือกคู่แข่ง</td>')+'</tr>')):'<p>เลือกทีม A เพื่อดูจำนวนตัวอย่างย้อนหลัง</p>');
 }
+async function showUpcomingCoverage(){
+ const request=++boxRequest;
+ $('bc-data').textContent='กำลังอ่านรายงานตารางล่วงหน้าจากคลัง…';
+ let r;try{r=await get('basketball-api/upcoming-coverage.json')}catch{}
+ if(request!==boxRequest||view!=='upcomingcoverage')return;
+ if(r?.schema!==1||r.sport!=='basketball'||r.basis!=='retained_native_upcoming_observations_not_fixture_inventory'||!dateOk(r.today)||!Number.isFinite(Date.parse(r.checkedAt))||Date.parse(r.checkedAt)>Date.now()||!Array.isArray(r.days)||r.days.length!==30||r.days.some((d,i)=>d!==shift(r.today,i))||!Array.isArray(r.leagues)||r.leagues.length!==119||new Set(r.leagues.map(l=>l.id)).size!==119||!leagues.every(l=>r.leagues.some(x=>x.id===l.id&&JSON.stringify(x.binding??null)===JSON.stringify(sourceScope(l)??null)))||!['canonical','api'].every(k=>Array.isArray(r.sourceDays?.[k])&&r.sourceDays[k].length===30&&r.sourceDays[k].every((v,i)=>v.date===r.days[i]&&['valid_board','missing_file','unreadable_or_invalid'].includes(v.status)))){
+  $('bc-data').textContent='ยังไม่มีรายงาน V19 ที่ตรงกับ League Master ปัจจุบัน';return;
+ }
+ const stale=r.today!==today()||Date.now()-Date.parse(r.checkedAt)>2*3600000;
+ $('bc-data').innerHTML='<h3>Upcoming Fixture Coverage — Priority A</h3><p>เวลาไทย · ตรวจเมื่อ '+esc(r.checkedAt)+' · '+(stale?'รายงานเก่า ไม่ใช่ตารางสด':'รายงานไม่เกิน 2 ชั่วโมง')+'</p><p class="muted">นับเฉพาะแมตช์ Scheduled ที่เวลาเริ่มอยู่หลังเวลาตรวจรายงาน · ไม่รับประกันความครบถ้วนของต้นทาง และไม่รวมรหัสข้าม Provider เป็นแมตช์เดียว</p><div class="controls"><label>ช่วงล่วงหน้า<select id="bc-u-days"><option value="7">7 วัน</option><option value="14">14 วัน</option><option value="30">30 วัน</option></select></label><label>ทวีป<select id="bc-u-region"></select></label><label>ประเทศ<select id="bc-u-country"></select></label><label>เพศ<select id="bc-u-gender"><option value="">ทั้งหมด</option><option value="men">Men</option><option value="women">Women</option></select></label><label>ลีก<select id="bc-u-league"></select></label></div><div id="bc-u-result"></div>';
+ const region=$('bc-u-region'),country=$('bc-u-country'),gender=$('bc-u-gender'),league=$('bc-u-league');
+ options(region,[...new Set(r.leagues.map(l=>l.region))].sort(),'ทุกทวีป');
+ function draw(){
+  const n=Number($('bc-u-days').value),dates=r.days.slice(0,n),base=r.leagues.filter(l=>(!region.value||l.region===region.value)&&(!gender.value||l.gender===gender.value));
+  options(country,[...new Set(base.map(l=>l.country))].sort(),'ทุกประเทศ');
+  const subset=base.filter(l=>!country.value||l.country===country.value);
+  options(league,subset.map(l=>({id:l.id,name:l.name+' · '+l.id})),'ทุกลีก');
+  const list=subset.filter(l=>!league.value||l.id===league.value);
+  const type=l=>l.binding?.provider==='API-Basketball'?'api':l.binding?'canonical':null;
+  const board=(kind,d)=>r.sourceDays[kind].find(x=>x.date===d);
+  const day=(l,d)=>Array.isArray(l.days)?l.days.find(x=>x.date===d):null;
+  const count=(l,d)=>{const k=type(l);if(!k||board(k,d)?.status!=='valid_board')return null;const v=day(l,d);return v&&Number.isSafeInteger(v.count)&&v.count>0?v.count:0;};
+  const number=(l,d)=>count(l,d)??0;
+  const rows=list.map(l=>{const k=type(l),valid=k?dates.filter(d=>board(k,d)?.status==='valid_board').length:0,total=dates.reduce((s,d)=>s+number(l,d),0);return '<tr>'+[l.id,l.name,l.country,l.gender,l.binding?.provider??'unmapped',valid+'/'+n,valid?total:'—',!k?'รอตรวจสอบรหัส':!valid?'ไม่มีไฟล์ที่ตรวจได้':total?'พบรายการ':'ยังไม่พบรายการ'].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>';});
+  const daily=dates.map(d=>{const c=list.filter(l=>type(l)==='canonical'),a=list.filter(l=>type(l)==='api');return '<tr>'+[d,board('canonical',d).status,c.length&&board('canonical',d).status==='valid_board'?c.reduce((s,l)=>s+number(l,d),0):'—',board('api',d).status,a.length&&board('api',d).status==='valid_board'?a.reduce((s,l)=>s+number(l,d),0):'—'].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>';});
+  const detail=[];for(const l of list)for(const d of dates){const v=day(l,d),num=count(l,d);if(num>0||league.value)detail.push('<tr>'+[d,l.name,l.binding?.provider??'unmapped',num??'—',num>0?v.first:'—',num>0?v.last:'—',num===null?'ยังวัดไม่ได้':num?'พบรายการ':'ไม่พบรายการในไฟล์'].map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>');}
+  $('bc-u-result').innerHTML='<p>'+esc(dates[0])+' – '+esc(dates.at(-1))+' · '+list.length+' ลีกในตัวกรอง · ไม่พบไฟล์ไม่แสดงเป็นศูนย์ · 0 หมายถึงไม่พบแมตช์ตรงขอบเขตในไฟล์ที่อ่านได้</p><h4>Daily archive and counts</h4>'+table(['Date','Canonical file','ESPN / Scores24','API file','API-Basketball'],daily)+'<h4>League totals</h4>'+table(['League ID','League','Country','Gender','Provider','Readable days','Observed fixtures','Status'],rows)+'<h4>Daily tournament details</h4><p>เวลาเริ่มนัดแรก / นัดสุดท้ายเป็นเวลาไทย · เลือกลีกเพื่อดูทุกวันรวมวันที่ยังไม่มีข้อมูล</p>'+table(['Date','League','Provider','Matches','First','Last','Status'],detail);
+ }
+ for(const el of [$('bc-u-days'),region,country,gender,league])el.onchange=draw;draw();
+}
 function render(){
  boxRequest++;
  const measured=readinessById.get(selected?.id);
  $('bc-readiness').textContent=measured?('รายงาน '+readiness.from+' – '+readiness.to+' · '+(measured.matches===null?'ยังวัดไม่ได้':measured.matches+' นัด · จบ '+measured.completed+' · นัดล่วงหน้า '+measured.upcoming)+' · วันที่มีไฟล์ตรวจได้ '+measured.boardDays):'ยังไม่มีรายงานวัดผลของลีกนี้';
  $('bc-title').textContent=selected?selected.name+' · '+selected.id:'เลือกลีก Priority A';
  $('bc-scope').textContent=sourceScope(selected)?'ข้อมูล native '+selected.binding.provider+' ตามรหัสลีกที่ตรวจสอบ · โหลด '+loaded+' / '+(loaded+failed)+' วัน (ช่วงที่เลือก) · ไม่มีไฟล์/โหลดไม่ได้ '+failed+' วัน':'ยังไม่ยืนยัน Source Mapping ของลีกนี้ จึงไม่จับคู่จากชื่อหรือสร้างข้อมูลขึ้นเอง';
+ if(view==='upcomingcoverage'){showUpcomingCoverage();return;}
  if(view==='fixturesrecovery'){showFixtureRecovery();return;}
  if(view==='coverage'){showCoverage();return;}
  if(view==='recovery'){showRecovery();return;}
