@@ -23,7 +23,7 @@ def display(db,board,sidecar,registry,day,now=None):
     # Do not display preexisting unverified reference values: rebuild from a
     # clean reference namespace, leaving all other source fields unchanged.
     clean=dict(board,matches=[{k:v for k,v in r.items() if k!='bstatsReferenceRanks'} for r in board['matches']])
-    _,fresh=F['materialize'](db,clean,registry,day,now)
+    materialization,fresh=F['materialize'](db,clean,registry,day,now)
     refs={r['id']:r.get('bstatsReferenceRanks',[None,None]) for r in fresh['matches']}
     official=sidecar['matches'] if audit['rankSidecar']=='observed' else {}
     counts=collections.Counter();rows=[]
@@ -52,7 +52,8 @@ def display(db,board,sidecar,registry,day,now=None):
         rows.append(row)
     metrics={name:dict(eligible=len(rows),available=counts[name]) for name in COLS if name.startswith(('officialRank','officialPoints','referenceRank','referencePoints'))}
     return dict(status='private_daily_ranking_display_export',date=day.isoformat(),fixtureRows=len(rows),
-        columns=metrics,referenceRanksAreOfficial=False,publicationEnabled=False,productionWrites=0,
+        columns=metrics,rankingGapDiagnostics={k:materialization[k] for k in ('mappingSideReasons','mappingFixtureBlockers','archiveSideCoverage','unresolvedDistinctKeys')},
+        referenceRanksAreOfficial=False,publicationEnabled=False,productionWrites=0,
         requestsAttempted=0,singleReferenceArchiveRead=True),rows
 
 def write_csv(path,rows):
@@ -88,16 +89,21 @@ def self_test():
         assert r['referenceRankA']==1 and r['referencePointsA']==0 and r['referenceRankB'] is None
         assert report['columns']['officialRankA']['available']==0
         # Offline call-count regression: the private Daily uses no sidecar.
-        # It needs exactly one board audit, not one extra audit per fixture.
+        # It needs the fixed materialization/board audit cost, not an extra audit per fixture.
         original_audit=Q['audit'];calls=[]
         def counted(*args,**kwargs):
             calls.append(1)
             return original_audit(*args,**kwargs)
         Q['audit']=counted
         try:
+            F['materialize'](db,board,registry,day,now)
+            materialize_calls=len(calls)
+            calls.clear()
             private_report,private_rows=display(db,board,None,registry,day,now)
         finally:Q['audit']=original_audit
-        assert len(calls)==1
+        assert len(calls)==materialize_calls+1
+        assert private_report['rankingGapDiagnostics']['mappingSideReasons']['B']=={'unmapped_side':1}
+        assert private_report['rankingGapDiagnostics']['archiveSideCoverage']['A']['candidateRows']==1
         assert private_rows[0]['referenceRankA']==r['referenceRankA']
         assert private_rows[0]['referencePointsA']==0 and private_rows[0]['officialRankB'] is None
         assert private_report['columns']['officialRankB']['available']==0
