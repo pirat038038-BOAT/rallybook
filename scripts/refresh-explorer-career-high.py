@@ -1529,7 +1529,7 @@ def ranking_exception_physical_outcome(exceptions,before,after,attempted):
 
 
 
-def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,gaps=None,levels=None,level_cycle=None,daily_gaps=None,daily_slots=1,ranking_exceptions=None):
+def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,gaps=None,levels=None,level_cycle=None,daily_gaps=None,daily_slots=1,ranking_exceptions=None,physical_focus=False):
     """Prefer first attempts, then retry due gaps; balance new male/female/archive queues."""
     groups={}
     retry=[]
@@ -1614,6 +1614,13 @@ def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,g
         if due:
             job=min(due,key=lambda j:(attempts[j[0]],priority(j)))
             selected.append(job);retry.remove(job)
+    # Reorder only the remaining ordinary first-attempt slots. All reserved
+    # daily, exception, ITF/UTR, corroboration and recheck slots stay unchanged.
+    if physical_focus:
+        def physical_priority(job):
+            missing=set(gaps.get(job[0],[]))
+            return (-len(missing & {'heightCm','weightKg'}),-int('hand' in missing),priority(job))
+        queues={k:deque(sorted(q,key=physical_priority)) for k,q in queues.items()}
     while len(selected)<limit and any(queues.values()):
         for group in order:
             if queues.get(group) and len(selected)<limit:selected.append(queues[group].popleft())
@@ -1717,9 +1724,14 @@ def main():
     daily_day=dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()
     daily_gaps,daily_stats=daily_rank_gaps(candidates,verified,data,D/'daily/dates',daily_day)
     ranking_exceptions=ranking_exception_priority(D,candidates,gaps,daily_day)
-    jobs=select_jobs(candidates,verified,attempts,outcomes,now,pending=pending,gaps=gaps,levels=queue_levels,level_cycle=level_cycle,daily_gaps=daily_gaps,daily_slots=3,ranking_exceptions=ranking_exceptions)
+    jobs=select_jobs(candidates,verified,attempts,outcomes,now,pending=pending,gaps=gaps,levels=queue_levels,level_cycle=level_cycle,daily_gaps=daily_gaps,daily_slots=3,ranking_exceptions=ranking_exceptions,physical_focus=True)
     data['profileRecoveryQueue']=recovery_queue_report([] if paused else jobs,gaps,verified,attempts)
     data['profileRecoveryQueue']['rankingExceptionPriority']={'archiveOnlyAdmitted':ranking_archive_admitted,'eligibleProfiles':len(ranking_exceptions),'dropoutProfiles':sum(p['dropout'] for p in ranking_exceptions.values()),'selectedProfiles':sum(u in ranking_exceptions for u,_,_ in ([] if paused else jobs)),'reservedSlotsPerBatch':1,'preferredDiscipline':('men-singles','women-singles','men-doubles','women-doubles','mixed')[(level_cycle or 0)%5],'scope':'latest verified complete ranking publications; rotating discipline preference within dropout priority; existing request budget and retry policy'}
+    data['profileRecoveryQueue']['physicalFocus']={
+        'policy':'ordinary first-attempt slots only; reserved slots, tour rotation, cap and cooldown unchanged',
+        'selectedProfiles':sum(bool({'heightCm','weightKg','hand'} & set(gaps.get(u,[]))) for u,_,_ in ([] if paused else jobs)),
+        'selectedMissingFields':{k:sum(k in gaps.get(u,[]) for u,_,_ in ([] if paused else jobs)) for k in ('heightCm','weightKg','hand')}
+    }
     data['profileRecoveryQueue']['dailyRosterAdmission']=daily_roster_audit
     data['profileRecoveryQueue']['selectedByObservedLevel']={k:sum(k in queue_levels.get(u,set()) for u,_,_ in ([] if paused else jobs)) for k in ('itfWomen','itfMen','utr')}
     data['profileRecoveryQueue']['physicalGapByObservedLevel']=level_physical_gaps(candidates,gaps,queue_levels) if queue_level_audit['indexAvailable'] and queue_level_audit['shardsRead'] else {}
@@ -1829,6 +1841,8 @@ def main():
     data['playerProfileCoverage']['checkedAt']=dt.datetime.now(dt.timezone.utc).isoformat()
     final_gaps=missing_profile_fields(candidates,supplements,identities,records,today,validated_supplements=True)
     data['profileRecoveryQueue']['rankingExceptionPriority']['physicalOutcome']=ranking_exception_physical_outcome(ranking_exceptions,gaps,final_gaps,attempted_urls)
+    data['profileRecoveryQueue']['physicalFocus']['attemptedMissingFields']={k:sum(k in gaps.get(u,[]) for u in set(attempted_urls)) for k in ('heightCm','weightKg','hand')}
+    data['profileRecoveryQueue']['physicalFocus']['newlyAvailableAmongAttempted']={k:sum(u in final_gaps and k in gaps.get(u,[]) and k not in final_gaps[u] for u in set(attempted_urls)) for k in ('heightCm','weightKg','hand')}
     delta=profile_gap_changes(gaps,final_gaps)
     delta.update(checkedAt=data['playerProfileCoverage']['checkedAt'],sourcePaused=paused,rankLookupSuccesses=success,rankLookupFailures=failures)
     data['profileRefreshAudit']=delta
