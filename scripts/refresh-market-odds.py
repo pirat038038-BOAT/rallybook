@@ -355,8 +355,13 @@ def detail_field_gap_priority(old,row,event,day,today,now):
  surface=detail.get('surface') in ('HARD','CLAY','GRASS','CARPET') or event.get('surface') in ('HARD','CLAY','GRASS','CARPET') and not (event.get('surface')=='HARD' and event.get('venue')=='I' and not event.get('surfaceSource'))
  round_known=present(row[9]) or present(detail.get('round'))
  venue=detail.get('venue') in ('I','O') or event.get('venue') in ('I','O')
- # Small, bounded bonus inside the existing urgent half; no new slots.
- return 3*int(not round_known)+2*int(not surface)+int(not venue)
+ # A missing confirmed Bangkok kickoff and an explicitly unlinked edition
+ # are additional recovery hints, not permission to invent time or identity.
+ # This uses the same match-detail page and existing hourly budget.
+ time_gap=not confirmed_bangkok_start(row)
+ edition_gap=event.get('eventIdentity')=='unlinked_source_group'
+ # Keep the bonus bounded; exact metadata extraction and cooldown are unchanged.
+ return 3*int(not round_known)+2*int(not surface)+int(not venue)+3*int(time_gap)+2*int(edition_gap)
 
 def daily_column_gap_priority(old,row,event,day,today,now):
  # This bonus only changes ordering, never availability or provider eligibility.
