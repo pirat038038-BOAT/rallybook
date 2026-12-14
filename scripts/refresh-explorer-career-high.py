@@ -664,6 +664,7 @@ def profile_coverage(base,candidates,supplements,combined,today,cohorts=None,lev
         return isinstance(v,str) and bool(re.fullmatch(r'[A-Z]{2,3}',v))
     def empty():
         return {'profiles':0,'allFiveAvailable':0,'fields':{k:{'original':0,'recovered':0,'supplemented':0,'available':0,'missing':0} for k in fields}}
+    allowed_sources={'verified TennisExplorer profile','retained profile catalog','retained URL-bound physical profile','verified WTA profile','retained WTA ranking feed','matched Wikidata CC0','retained doubles player index','reviewed ATP profile','verified ATP online profile'}
     groups={};segments={k:empty() for k in ('singlesDirectory','doublesOnly','careerOnly','dailyOnly','unclassified')}
     level_groups={k:empty() for k in (*LEVEL_GROUPS,*DETAIL_GROUPS)}
     for url,(p,tour) in candidates.items():
@@ -672,12 +673,13 @@ def profile_coverage(base,candidates,supplements,combined,today,cohorts=None,lev
         key=(cohorts or {}).get(url,'unclassified')
         segment=segments.get(key,segments['unclassified'])
         item=supplements.get(url,{})
-        supplied=item.get('fields',{}) if item.get('source')==url and name_key(item.get('name',''))==name_key(p.get('name','')) else {}
+        supplied=item.get('fields',{}) if isinstance(item,dict) and url and item.get('source')==url and name_key(p.get('name','')) and name_key(item.get('name',''))==name_key(p.get('name','')) else {}
+        if not isinstance(supplied,dict):supplied={}
         outcomes={}
         for k in fields:
             if valid(k,original.get(k)):outcomes[k]='original'
             elif valid(k,p.get(k)):outcomes[k]='recovered'
-            elif valid(k,supplied.get(k,{}).get('value')):outcomes[k]='supplemented'
+            elif isinstance(supplied.get(k),dict) and isinstance(supplied[k].get('source'),str) and supplied[k]['source'] in allowed_sources and valid(k,supplied[k].get('value')):outcomes[k]='supplemented'
             else:outcomes[k]='missing'
         labels=set((levels or {}).get(url,())) & (set(level_groups)-{'noConfirmedLevel'})
         for bucket in (group,segment,*(level_groups[k] for k in (labels or {'noConfirmedLevel'}))):
