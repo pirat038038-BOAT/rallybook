@@ -1573,7 +1573,8 @@ focus_now=10**9
 focus_urls=[f'https://www.tennisexplorer.com/player/focus-{i}/' for i in range(12)]
 focus_candidates={u:({'name':f'Player {i}','rank':i+1},'men') for i,u in enumerate(focus_urls)}
 focus_verified={u:{} for u in focus_urls}
-focus_gaps={u:['birthDate'] for u in focus_urls}
+# Equal gap counts isolate physical-field priority from the existing richness score.
+focus_gaps={u:['birthDate','country','hand'] for u in focus_urls}
 focus_gaps[focus_urls[10]]=['heightCm','weightKg','hand']
 focus_gaps[focus_urls[11]]=['heightCm','weightKg']
 focus_attempts={}
