@@ -75,6 +75,29 @@ def attach_daily_fields(board,rows,now):
         output.append(result)
     return sorted(output,key=lambda r:(r.get('kickoff') or '',r['fixtureId']))
 
+def snapshot_health(board,now):
+    count=len(board['matches'])
+    stamp=Q['Q']['timestamp'](board.get('attemptedAt'))
+    age=(now-stamp).total_seconds() if stamp else None
+    fresh=age is not None and 0<=age<=5400
+    connection=board.get('connectionStatus')
+    errors=board.get('errors')
+    confirmed_collection=connection=='ok' and isinstance(errors,list) and not errors
+    state=('stored_rows' if count else 'empty_snapshot') if confirmed_collection and fresh else ('stored_rows_unverified' if count else 'empty_snapshot_unverified')
+    return dict(fixtureRows=count,scheduledRows=sum(r.get('status')=='scheduled' for r in board['matches']),
+        liveRows=sum(r.get('status')=='live' for r in board['matches']),snapshotStatus=state,
+        collectorAttemptedAt=stamp.isoformat() if stamp and age>=0 else None,
+        collectorAttemptFresh=fresh,collectorConnectionStatus=connection if connection in ('ok','partial','error') else 'unknown',
+        worldwideScheduleConfirmed=False)
+
+def snapshot_notice(info):
+    if not info:return ''
+    state=info['snapshotStatus']
+    labels={'stored_rows':'พบรายการในฐานข้อมูล','stored_rows_unverified':'พบรายการ แต่การดึงล่าสุดไม่สมบูรณ์หรือไม่สด',
+        'empty_snapshot':'ไม่พบรายการใน Snapshot ที่ดึงล่าสุด (ไม่ยืนยันว่าไม่มีการแข่งขันทั่วโลก)',
+        'empty_snapshot_unverified':'ไม่พบรายการ และยังยืนยันการดึงข้อมูลล่าสุดไม่ได้'}
+    return '<p>'+html.escape(labels[state])+' · จำนวน '+str(info['fixtureRows'])+' แมตช์ · Scheduled '+str(info['scheduledRows'])+' · Live '+str(info['liveRows'])+' · Collector attempt: '+html.escape(str(info.get('collectorAttemptedAt') or '—'))+'</p>'
+
 def render(report,rows):
     def esc(v):return html.escape('—' if v is None else str(v),quote=True)
     cols=('kickoff','competition','country','category','round','level','city','venue','playerA','referenceRankA','referencePointsA','playerB','referenceRankB','referencePointsB','priceA','priceB','status','score','game1','game2','game3','winner','referenceObservedAtA','referenceObservedAtB','priceObservedAt','observedAt')
@@ -84,7 +107,7 @@ def render(report,rows):
         m=report['columns'][k];n=m['eligible'];a=m['available']
         metrics.append(esc(k)+': '+str(a)+'/'+str(n)+' ('+(f'{100*a/n:.2f}%' if n else 'N/A')+') · ขาดถึง 90%: '+str(max(0,(9*n+9)//10-a)))
     body=''.join('<tr>'+''.join('<td'+(' class="rank"' if k in ('referenceRankA','referenceRankB') else '')+'>'+esc(r.get(k))+'</td>' for k in cols)+'</tr>' for r in rows)
-    return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rallybook Private Badminton Daily</title><style>body{font:15px system-ui;margin:24px;color:#172536}table{border-collapse:collapse;white-space:nowrap}td,th{padding:9px;border:1px solid #d8e0e8}th{background:#edf2f7}.rank{font-weight:bold;font-size:20px;color:#1559ad}.scroll{overflow:auto}</style><h1>Rallybook Private Badminton Daily</h1><p>'+esc(report['date'])+' · อันดับอ้างอิงจากฐานข้อมูลภายใน ไม่ใช่อันดับ BWF ที่รับรอง</p>'+freshness_banner(report.get('generatedAt'))+'<p>'+ ' | '.join(metrics)+'</p><div class="scroll"><table><thead><tr>'+''.join('<th>'+esc(x)+'</th>' for x in labels)+'</tr></thead><tbody>'+body+'</tbody></table></div></html>'
+    return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rallybook Private Badminton Daily</title><style>body{font:15px system-ui;margin:24px;color:#172536}table{border-collapse:collapse;white-space:nowrap}td,th{padding:9px;border:1px solid #d8e0e8}th{background:#edf2f7}.rank{font-weight:bold;font-size:20px;color:#1559ad}.scroll{overflow:auto}</style><h1>Rallybook Private Badminton Daily</h1><p>'+esc(report['date'])+' · อันดับอ้างอิงจากฐานข้อมูลภายใน ไม่ใช่อันดับ BWF ที่รับรอง</p>'+freshness_banner(report.get('generatedAt'))+snapshot_notice(report.get('snapshotHealth'))+'<p>'+ ' | '.join(metrics)+'</p><div class="scroll"><table><thead><tr>'+''.join('<th>'+esc(x)+'</th>' for x in labels)+'</tr></thead><tbody>'+body+'</tbody></table></div></html>'
 
 def render_index(summary):
     esc=lambda v:html.escape(str(v),quote=True)
@@ -94,7 +117,7 @@ def render_index(summary):
         day=dt.date.fromisoformat(r['date']).isoformat()
         status=r['status']
         link=''
-        if status=='private_html_written':
+        if status in ('private_html_written','empty_snapshot','empty_snapshot_unverified'):
             link='<a href="badminton-daily-'+day+'.html">เปิดรายการแข่งขัน</a>'
         elif r.get('previousPageRetained'):
             link='<a href="badminton-daily-'+day+'.html">เปิดข้อมูลเดิม (ยังไม่ได้อัปเดต)</a>'
@@ -105,7 +128,7 @@ def render_index(summary):
             pct=m['coveragePct']
             text='N/A' if pct is None else f'{pct:.2f}%'
             metrics.append('<li>'+esc(label)+': '+text+' · ขาดถึง 90%: '+str(m['additionalTo90'])+'</li>')
-        cards.append('<section><h2>'+day+'</h2><p>'+esc(status)+'</p>'+link+'<ul>'+''.join(metrics)+'</ul></section>')
+        cards.append('<section><h2>'+day+'</h2><p>'+esc(status)+'</p>'+snapshot_notice(r.get('snapshotHealth'))+link+'<ul>'+''.join(metrics)+'</ul></section>')
     return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rallybook Private Ranking Center</title><style>body{font:16px system-ui;margin:24px;color:#172536}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}section{border:1px solid #d8e0e8;border-radius:12px;padding:16px}a{color:#1559ad}li{margin:7px 0}</style><h1>Badminton Private Ranking Center</h1><p>สถานะ: '+esc(summary['status'])+' · ประมวลผล: '+esc(summary.get('completedAt','ยังไม่เสร็จ'))+'</p>'+freshness_banner(summary.get('completedAt'))+'<p>ข้อมูลอ้างอิงจาก Rallybook Sport · เป้าหมาย 90% · ใช้งานส่วนตัวเท่านั้น</p><main>'+''.join(cards)+'</main></html>'
 
 def self_test():
@@ -143,6 +166,12 @@ def self_test():
     try:attach_daily_fields(board,[dict(joined,playerA='Different')],now)
     except ValueError:pass
     else:raise AssertionError('mismatched join accepted')
+    fresh_board=dict(matches=[],attemptedAt=now.isoformat(),connectionStatus='ok',errors=[])
+    assert snapshot_health(fresh_board,now)['snapshotStatus']=='empty_snapshot'
+    assert snapshot_health(dict(fresh_board,errors=['failed']),now)['snapshotStatus']=='empty_snapshot_unverified'
+    assert snapshot_health(dict(fresh_board,attemptedAt=(now-dt.timedelta(hours=2)).isoformat()),now)['snapshotStatus']=='empty_snapshot_unverified'
+    assert snapshot_health(dict(fresh_board,matches=[dict(status='scheduled')]),now)['scheduledRows']==1
+    assert 'ไม่ยืนยันว่าไม่มีการแข่งขันทั่วโลก' in snapshot_notice(snapshot_health(fresh_board,now))
     print('PASS: private HTML escaping, zero points, missing ranks and empty coverage')
 
 def main():
@@ -173,19 +202,21 @@ def main():
             board=Q['read'](path)
             report,rows=E['display'](db,board,None,registry,day,now)
             metrics=coverage_metrics(report,rows,now)
-            content=render(dict(report,generatedAt=now.isoformat()),attach_daily_fields(board,rows,now))
+            info=snapshot_health(board,now)
+            content=render(dict(report,generatedAt=now.isoformat(),snapshotHealth=info),attach_daily_fields(board,rows,now))
             atomic_text(dest,content)
-            results.append(dict(date=day.isoformat(),status='private_html_written',**metrics))
+            results.append(dict(date=day.isoformat(),status='private_html_written' if rows else info['snapshotStatus'],snapshotHealth=info,**metrics))
         except (OSError,ValueError,TypeError,KeyError,OverflowError,sqlite3.Error,EOFError):
             results.append(dict(date=day.isoformat(),status='processing_failed',previousPageRetained=dest.exists()))
     today_ok=any(r['date']==now.date().isoformat() and r['status']=='private_html_written' for r in results)
+    today_empty=any(r['date']==now.date().isoformat() and r['status']=='empty_snapshot' for r in results)
     failed=any(r['status']=='processing_failed' for r in results)
-    summary=dict(status='today_unavailable' if not today_ok else 'partial_failure' if failed else 'completed',
+    summary=dict(status='today_empty_snapshot' if today_empty else 'today_unavailable' if not today_ok else 'partial_failure' if failed else 'completed',
         startedAt=now.isoformat(),completedAt=dt.datetime.now(BKK).isoformat(),results=results,requestsAttempted=0,publicationEnabled=False)
     atomic_text(health,json.dumps(summary,ensure_ascii=False,sort_keys=True))
     atomic_text(out/'badminton-ranking-index.html',render_index(summary))
     print(json.dumps(summary,sort_keys=True))
-    return int(not today_ok or failed)
+    return int(not (today_ok or today_empty) or failed)
 
 
 if __name__=='__main__':
