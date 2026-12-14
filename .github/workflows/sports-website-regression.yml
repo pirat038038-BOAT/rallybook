@@ -12,6 +12,12 @@ on:
       - 'dist/sports-navigation.*'
       - 'dist/sport-center-dashboard.js'
       - 'scripts/check-sports-*.cjs'
+      - 'dist/rank-history-charts.js'
+      - 'dist/rank-chart-history/**'
+      - 'dist/daily/rankings/index.json'
+      - 'scripts/check-rank-history-charts.cjs'
+      - 'scripts/check-ranking-health.cjs'
+      - 'scripts/rank-recovery-v20.cjs'
       - '.github/workflows/sports-website-regression.yml'
   pull_request:
     paths:
@@ -24,6 +30,12 @@ on:
       - 'dist/sports-navigation.*'
       - 'dist/sport-center-dashboard.js'
       - 'scripts/check-sports-*.cjs'
+      - 'dist/rank-history-charts.js'
+      - 'dist/rank-chart-history/**'
+      - 'dist/daily/rankings/index.json'
+      - 'scripts/check-rank-history-charts.cjs'
+      - 'scripts/check-ranking-health.cjs'
+      - 'scripts/rank-recovery-v20.cjs'
       - '.github/workflows/sports-website-regression.yml'
 permissions:
   contents: read
@@ -43,3 +55,5 @@ jobs:
       - run: node scripts/check-sports-navigation.cjs
       - run: node scripts/check-sports-dashboard.cjs
       - run: node scripts/check-sports-quality.cjs
+      - run: node scripts/check-rank-history-charts.cjs
+      - run: node scripts/check-ranking-health.cjs
