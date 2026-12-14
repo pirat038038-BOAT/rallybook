@@ -32,6 +32,11 @@ function main(){
    return {season,status:v.status,checkedAt:v.checkedAt,attemptedAt:v.attemptedAt,teams:v.teams.length,rejected:v.rejected};
   })};
  });
+ // V19: separate 30-day future inventory; uses existing hourly audit only.
+ const U=require('./basketball-upcoming-coverage.cjs');
+ const upcoming=U.buildUpcoming(before,archiveDates,(kind,date)=>read(path.join(folders[kind],date+'.json.gz')),now);
+ const futureOut=path.join(DIST,'basketball-api','upcoming-coverage.json');
+ fs.writeFileSync(futureOut+'.tmp',JSON.stringify(upcoming));fs.renameSync(futureOut+'.tmp',futureOut);
  const out=path.join(DIST,'basketball-api','league-readiness.json');
  fs.writeFileSync(out+'.tmp',JSON.stringify(report));fs.renameSync(out+'.tmp',out);
  console.log('BASKETBALL_LEAGUE_READINESS '+JSON.stringify(report.summary));
