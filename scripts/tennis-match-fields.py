@@ -29,10 +29,21 @@ def explicit_round_label(value):
     if not isinstance(value,str):return None
     label=' '.join(value.strip().lower().split())
     if label in ROUNDS:return ROUNDS[label]
+    # Only explicit synonyms of the existing canonical rounds. Do not
+    # infer a bracket round from the tournament tier, date or score.
+    aliases={'quarter-final':'QF','quarter-finals':'QF','quarterfinals':'QF',
+             'semi-final':'SF','semi-finals':'SF','semifinals':'SF',
+             'first round':'1R','second round':'2R','third round':'3R','fourth round':'4R',
+             '1st round':'1R','2nd round':'2R','3rd round':'3R','4th round':'4R'}
+    if label in aliases:return aliases[label]
     if label in ('qualification','qualifying'):return 'QUAL'
     match=re.fullmatch(r'(?:qualification|qualifying) (?:round )?([1-4])',label)
     if not match:match=re.fullmatch(r'([1-4])\.? (?:qualification|qualifying) round',label)
     if match:return 'Q'+match[1]
+    # Ordinal qualification labels must explicitly name qualifying and
+    # agree with the ordinal suffix; qualification final is still ambiguous.
+    match=re.fullmatch(r'(1st|2nd|3rd|4th) (?:qualification|qualifying) round',label)
+    if match:return 'Q'+match[1][0]
     if label in ('round robin','round-robin','group stage'):return 'RR'
     return None
 
