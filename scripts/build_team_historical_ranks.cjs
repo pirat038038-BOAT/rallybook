@@ -19,6 +19,44 @@ function selectRank(candidates,start){
  if(valid.some(s=>time(s.checkedAt)===time(best.checkedAt)&&(s.rank!==best.rank||scope(s)!==scope(best))))return null;
  return Object.fromEntries(['rank','provider','source','season','league','scope','group','conference','split','checkedAt','effectiveAt'].filter(k=>best[k]!=null).map(k=>[k,best[k]]));
 }
+
+function prePrices(r){
+ const p=r.priceInfo,start=time(r.start),at=time(p?.checkedAt),phase=String(p?.phase||'').toLowerCase();
+ return !r.sourceConflicts&&r.kickoffConfirmed!==false&&p&&Number.isFinite(start)&&Number.isFinite(at)&&at<start&&p.inPlay!==true&&!['live','inplay','in_play'].includes(phase)&&(p.inPlay===false||['prematch','pre_match','pregame','open','opening','close','closing'].includes(phase))&&Array.isArray(r.prices)&&r.prices.length===2&&r.prices.every(v=>typeof v==='number'&&Number.isFinite(v)&&v>1);
+}
+function coverageReport(completed,ids,index){
+ const byGroup=new Map(),byId=new Map();
+ for(const r of completed){
+  const id=String(r.id),rs=byId.get(id)||[];rs.push(r);byId.set(id,rs);
+ }
+ const clean=v=>v==null||String(v).trim()===''?'Unknown':String(v);
+ const newCounts=()=>({completed:0,rankA:0,rankB:0,both:0,unbound:0,missingA:0,missingB:0,preOddsAB:0});
+ const total=newCounts();
+ function add(c,rankA,rankB,unbound,odds){
+  c.completed++;if(rankA)c.rankA++;else c.missingA++;if(rankB)c.rankB++;else c.missingB++;
+  if(rankA&&rankB)c.both++;if(unbound)c.unbound++;if(odds)c.preOddsAB++;
+ }
+ for(const [id,rs] of byId){
+  const r=rs[0],key=identity(r),keys=new Set(rs.map(identity));
+  const unbound=!key||keys.size!==1||ids.get(id)?.size!==1;
+  const e=unbound?null:index.get(key),a=e?.ranks?.[0],b=e?.ranks?.[1];
+  const seasons=new Set([a?.season,b?.season].filter(v=>v!=null).map(String));
+  // A calendar year is not a league season; do not infer it from match date.
+  const season=r.season!=null?clean(r.season):seasons.size===1?clean([...seasons][0]):'Unknown';
+  const country=clean(r.country),competition=clean(r.competition),gender=clean(r.gender);
+  const label=unbound&&keys.size!==1?['Unknown','Conflicting match identity','Unknown','Unknown']:[country,competition,gender,season];
+  const gk=JSON.stringify(label);
+  if(!byGroup.has(gk))byGroup.set(gk,{country:label[0],competition:label[1],gender:label[2],season:label[3],...newCounts()});
+  const odds=!unbound&&rs.some(prePrices);
+  add(total,!!a,!!b,unbound,odds);add(byGroup.get(gk),!!a,!!b,unbound,odds);
+ }
+ const rates=c=>{
+  const pct=n=>c.completed?Number((100*n/c.completed).toFixed(2)):null;
+  return {...c,rankAPct:pct(c.rankA),rankBPct:pct(c.rankB),bothPct:pct(c.both),preOddsABPct:pct(c.preOddsAB),targetPct:90,missingBothTarget:Math.max(0,Math.ceil(c.completed*.9)-c.both)};
+ };
+ return {...rates(total),groups:[...byGroup.values()].map(rates).sort((a,b)=>b.missingBothTarget-a.missingBothTarget||b.completed-a.completed||a.competition.localeCompare(b.competition))};
+}
+
 function buildOverlay(sport,history,daily,previous={}){
  if(!sports.includes(sport)||!Array.isArray(history)||!Array.isArray(daily))throw Error('Invalid archive input');
  const groups=new Map(),ids=new Map();
@@ -41,17 +79,7 @@ function buildOverlay(sport,history,daily,previous={}){
  entries.sort((a,b)=>a.id.localeCompare(b.id));
  const index=new Map(entries.map(e=>[e.identity,e]));
  const completed=history.filter(r=>r.status==='completed'&&!r.sourceConflicts&&[1,2,'draw'].includes(r.winner)&&Array.isArray(r.score)&&r.score.length===2&&r.score.every(v=>v!=null));
- const seen=new Set();let total=0,rankA=0,rankB=0,both=0,unbound=0;
- for(const r of completed){
-  if(seen.has(String(r.id)))continue;seen.add(String(r.id));total++;
-  const key=identity(r),e=index.get(key);
-  if(!key||ids.get(String(r.id))?.size!==1)unbound++;
-  if(e?.ranks[0])rankA++;
-  if(e?.ranks[1])rankB++;
-  if(e?.ranks.every(Boolean))both++;
- }
- const pct=n=>total?Number((100*n/total).toFixed(2)):null;
- return {version:1,sport,entries,coverage:{completed:total,rankA,rankB,both,unbound,rankAPct:pct(rankA),rankBPct:pct(rankB),bothPct:pct(both),targetPct:90}};
+ return {version:1,sport,entries,coverage:coverageReport(completed,ids,index)};
 }
 function selfTest(){
  const s=(rank,checkedAt='2026-12-01T08:00:00Z')=>({rank,checkedAt,provider:'test',source:'https://example.com',league:'League',scope:'overall',season:'2026'});
@@ -59,6 +87,8 @@ function selfTest(){
  const old={...r,status:'scheduled',standings:[s(4),s(8)]};
  const late={...r,standings:[s(1,'2026-12-01T13:00:00Z'),s(2,'2026-12-01T13:00:00Z')]};
  const a=buildOverlay('football',[late],[old]);
+ const second={...r,id:'m2',competition:'Other league',country:'Y',gender:'women',season:'2025/26',prices:[1.8,2.1],priceInfo:{phase:'prematch',checkedAt:'2026-12-01T09:00:00Z'}};
+ const grouped=buildOverlay('football',[late,second],[old]).coverage;
  const checks={
   preMatch:a.entries[0]?.ranks[0]?.rank===4&&a.coverage.both===1,
   rejectLate:buildOverlay('football',[late],[]).entries.length===0,
@@ -69,7 +99,13 @@ function selfTest(){
   rejectTie:selectRank([s(1),s(2)],time(r.start))===null,
   rejectFutureEffective:selectRank([{...s(3),effectiveAt:'2026-12-02T00:00:00Z'}],time(r.start))===null,
   threeSports:sports.every(sp=>buildOverlay(sp,[late],[old]).coverage.bothPct===100),
-  missingNotZero:buildOverlay('basketball',[],[]).coverage.bothPct===null
+  missingNotZero:buildOverlay('basketball',[],[]).coverage.bothPct===null,
+  groupCounts:grouped.groups.length===2&&grouped.completed===2&&grouped.both===1&&grouped.bothPct===50,
+  priorityGap:grouped.groups[0].competition==='Other league'&&grouped.groups[0].missingBothTarget===1,
+  preOdds:grouped.preOddsAB===1&&grouped.preOddsABPct===50,
+  seasonKnown:grouped.groups.some(g=>g.season==='2025/26'&&g.gender==='women'),
+  seasonUnknown:buildOverlay('volleyball',[late],[]).coverage.groups[0].season==='Unknown',
+  duplicateNotCounted:buildOverlay('football',[late,late],[old]).coverage.completed===1
  };
  if(Object.values(checks).some(v=>!v))throw Error(JSON.stringify(checks));
  return checks;
@@ -100,5 +136,5 @@ function main(args){
  }
  if(failed)process.exitCode=1;
 }
-if(typeof module!=='undefined')module.exports={identity,validRank,selectRank,buildOverlay,selfTest};
+if(typeof module!=='undefined')module.exports={identity,validRank,selectRank,prePrices,coverageReport,buildOverlay,selfTest};
 if(typeof require!=='undefined'&&require.main===module)main(process.argv.slice(2));
