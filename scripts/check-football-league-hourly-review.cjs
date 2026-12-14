@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {summarize,freshnessReview,targetReview}=require('./football-league-hourly-review.cjs');
+const {summarize,freshnessReview,targetReview,seasonEvidenceGap}=require('./football-league-hourly-review.cjs');
 const {competitions:master}=require('../dist/football-league-master.json');
 const now=Date.parse('2026-12-14T04:00:00Z');
 const missing=summarize({master,archive:null,tables:null,boards:[],cache:null},now);
@@ -53,3 +53,15 @@ assert.equal(targets.lineups.state,'belowTarget');
 assert.equal(targets.teamStats.state,'met');
 assert.equal(targets.playerStats.shortfall,null);
 console.log('Hourly freshness and target review regression passed');
+
+const source={provider:'ESPN',feed:'soccer/eng.1',seasonYear:2026,teamIds:['1','2'],tableKey:'ESPN|soccer/eng.1|2026'};
+const match={provider:'ESPN',id:'espn-football-1',aId:'1',bId:'2',sourceContexts:[source],tableKeys:[source.tableKey]};
+assert.equal(seasonEvidenceGap(match),null);
+assert.equal(seasonEvidenceGap({...match,sourceContexts:[]}), 'missingNativeSourceContext');
+assert.equal(seasonEvidenceGap({...match,sourceContexts:[source,source]}), 'ambiguousNativeSourceContext');
+assert.equal(seasonEvidenceGap({...match,sourceContexts:[{...source,feed:'soccer/all'}]}), 'unverifiedLeagueFeed');
+assert.equal(seasonEvidenceGap({...match,sourceContexts:[{...source,seasonYear:null}]}), 'missingSeasonEvidence');
+assert.equal(seasonEvidenceGap({...match,sourceContexts:[{...source,teamIds:['2','1']}]}), 'orderedTeamMismatch');
+assert.equal(seasonEvidenceGap({...match,tableKeys:['ESPN|soccer/eng.w.1|2026']}), 'conflictingTableKeys');
+assert.equal(seasonEvidenceGap({...match,provider:'Other'}), 'nonNativeMatchIdentity');
+console.log('Lineup binding evidence diagnostics passed');
