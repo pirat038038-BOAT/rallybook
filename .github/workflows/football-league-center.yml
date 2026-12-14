@@ -25,6 +25,8 @@ on:
       - 'scripts/*football-release-candidate-stage.cjs'
       - 'scripts/*football-openfootball-stage.py'
       - 'scripts/*football-openfootball-mapping.cjs'
+      - 'scripts/*football-openfootball-fixtures.py'
+      - 'data/football-openfootball-2026-27.json'
       - 'data/football-openfootball-2025-26.json'
       - 'scripts/*football-league-release-preflight.cjs'
       - 'scripts/*football-native-context*.py'
@@ -250,6 +252,17 @@ jobs:
         with:
           name: football-openfootball-mapping
           path: football-openfootball-mapping.json
+          retention-days: 7
+      - run: python scripts/check-football-openfootball-fixtures.py
+      - name: Stage current season OpenFootball source-date fixture windows
+        run: |
+          python scripts/football-openfootball-fixtures.py --days 30 --stage > football-openfootball-fixtures.json
+          python -c "import json; r=json.load(open('football-openfootball-fixtures.json')); print(json.dumps({k:r[k] for k in ('fromSourceDate','toSourceDate','windows','totalRows','withLocalTime','withoutLocalTime','confirmedBangkokFixtures','canonicalWrites')})); assert r['canonicalWrites']==0 and r['publicationAuthorized'] is False"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-openfootball-fixtures
+          path: football-openfootball-fixtures.json
           retention-days: 7
       - name: Audit retained Priority A data (no provider requests)
         run: node scripts/football-league-refresh-review.cjs > football-league-refresh-review.json
