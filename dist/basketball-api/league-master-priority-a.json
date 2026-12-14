@@ -1020,8 +1020,58 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "56",
+        "sourceCountry": "Japan",
+        "sourceNames": [
+          "B League"
+        ],
+        "competitionType": "League",
+        "reviewedScope": {
+          "season": "2026-2027",
+          "teamNames": [
+            "Akita",
+            "Altiri Chiba",
+            "Alvark",
+            "Brave Thunders",
+            "Chiba",
+            "Diamond Dolphins",
+            "Gunma",
+            "Hiroshima D.",
+            "Ibaraki Robots",
+            "Kobe",
+            "Kyoto",
+            "Levanga Hokkaido",
+            "Nagasaki",
+            "NeoPhoenix",
+            "Osaka",
+            "Saga",
+            "SeaHorses Mikawa",
+            "Shiga",
+            "Shimane",
+            "Shinshu",
+            "Tokyo Sunrockers",
+            "Toyama",
+            "Utsunomiya Brex",
+            "Yokohama"
+          ]
+        }
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_native_fixture_scope_and_reviewed_official_division_team_names",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 21,
+        "reviewedSeason": "2026-2027",
+        "officialCompetitionReference": "https://www.bleague.jp/en/new-bleague/club/",
+        "genderBasis": "reviewed_official_division_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "limitation": "Exact observed team names only; other seasons, unreviewed teams and division-level metadata excluded."
+      }
     },
     {
       "id": "BB0115",
@@ -1032,8 +1082,42 @@
       "priority": "A",
       "type": "Domestic league",
       "level": "Main",
-      "binding": null,
-      "status": "pending_source_review"
+      "binding": {
+        "provider": "API-Basketball",
+        "leagueId": "246",
+        "sourceCountry": "Japan",
+        "sourceNames": [
+          "W League Women"
+        ],
+        "competitionType": "League",
+        "reviewedScope": {
+          "season": "2026-2027",
+          "teamNames": [
+            "Aisin Wings W",
+            "Chanson V-Magic W",
+            "Denso Iris W",
+            "Eneos Sunflowers W",
+            "Fujitsu W",
+            "Hitachi Cougars W",
+            "Sunshine Rabbits W",
+            "Toyota Antelopes W"
+          ]
+        }
+      },
+      "status": "native_scope_observed",
+      "bindingEvidence": {
+        "basis": "retained_provider_catalogue_native_fixture_scope_and_reviewed_official_division_team_names",
+        "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+        "observedFrom": "2026-12-04",
+        "observedTo": "2026-12-07",
+        "sourceRows": 8,
+        "reviewedSeason": "2026-2027",
+        "officialCompetitionReference": "https://www.wjbl.org/method/",
+        "genderBasis": "reviewed_official_division_scope",
+        "homeAwayBasis": "provider_native_designation_not_necessarily_venue",
+        "sourceOnly": true,
+        "limitation": "Exact observed team names only; other seasons, unreviewed teams and division-level metadata excluded."
+      }
     },
     {
       "id": "BB0116",
