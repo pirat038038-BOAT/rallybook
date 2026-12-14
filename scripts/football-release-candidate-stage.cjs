@@ -7,6 +7,31 @@ const {historicalIndex}=require('../dist/football-league-center.js');
 const obj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 const safeKey=k=>!['__proto__','constructor','prototype'].includes(k);
+// JSON.stringify loses the sign of numeric zero. Preserve it explicitly,
+// while rejecting values that JSON would silently drop or coerce.
+function encodeJson(value){
+ let signedZeros=0;
+ function encode(v,where){
+  if(v===null||typeof v==='boolean'||typeof v==='string')return JSON.stringify(v);
+  if(typeof v==='number'){
+   if(!Number.isFinite(v))throw Error('Non-finite number: '+where);
+   if(Object.is(v,-0)){signedZeros++;return '-0'}
+   return JSON.stringify(v);
+  }
+  if(Array.isArray(v)){
+   if(Object.keys(v).length!==v.length||!Array.from({length:v.length},(_,i)=>own(v,i)).every(Boolean))throw Error('Invalid JSON array: '+where);
+   return '['+v.map((x,i)=>encode(x,where+'['+i+']')).join(',')+']';
+  }
+  if(obj(v)&&(Object.getPrototypeOf(v)===Object.prototype||Object.getPrototypeOf(v)===null)){
+   return '{'+Object.keys(v).map(k=>{if(!safeKey(k))throw Error('Unsafe field: '+where);return JSON.stringify(k)+':'+encode(v[k],where+'.'+k)}).join(',')+'}';
+  }
+  throw Error('Non-JSON value: '+where);
+ }
+ const text=encode(value,'root');
+ if(!eq(JSON.parse(text),value))throw Error('JSON encoding changed value');
+ return {text,signedZeros};
+}
+
 function merge(base,a,b,where='root'){
  if(eq(a,b))return a;if(eq(a,base))return b;if(eq(b,base))return a;
  if((base==null||obj(base))&&obj(a)&&obj(b)){
@@ -76,7 +101,7 @@ function assembleBoard(base,odds,daily){
  });
  return {board:{...base,matches},oddsChanged,dailyChanged};
 }
-module.exports={merge,assembleHistory,assembleBoard};
+module.exports={merge,assembleHistory,assembleBoard,encodeJson};
 if(require.main===module){
  if(process.argv.length!==3)throw Error('Usage: node scripts/football-release-candidate-stage.cjs REPORT_DIR');
  const root=path.join(__dirname,'..'),inputDir=process.argv[2],inputs=new Map(),hash=b=>crypto.createHash('sha256').update(b).digest('hex');
@@ -90,9 +115,9 @@ if(require.main===module){
  if(x.restored!==c.recovered||x.added!==h.added)throw Error('History report mismatch');
  const output=fs.mkdtempSync(path.join(os.tmpdir(),'rallybook-football-rc-')),manifest=[];
  function write(name,data){
-  const file=path.join(output,name),bytes=zlib.gzipSync(JSON.stringify(data));
-  fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,bytes,{flag:'wx'});manifest.push({path:name,bytes:bytes.length,sha256:hash(bytes)});
-  if(!eq(JSON.parse(zlib.gunzipSync(fs.readFileSync(file)).toString('utf8')),data))throw Error('Staged readback mismatch');
+  const file=path.join(output,name),encoded=encodeJson(data),bytes=zlib.gzipSync(encoded.text);
+  fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,bytes,{flag:'wx'});manifest.push({path:name,bytes:bytes.length,sha256:hash(bytes),signedZerosPreserved:encoded.signedZeros});
+  if(!eq(JSON.parse(zlib.gunzipSync(fs.readFileSync(file)).toString('utf8')),data))throw Error('Staged readback mismatch: '+name);
  }
  write('history.json.gz',x.archive);
  const days=[];
