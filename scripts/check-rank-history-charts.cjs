@@ -271,3 +271,19 @@ assert.equal((R.rankImageSVG({name:'A'},viewRow).match(/data-rh-rank-label="/g)|
 const mobileCSS=fs.readFileSync('dist/rank-history-charts.css','utf8');
 assert(mobileCSS.includes('@media(max-width:600px)')&&mobileCSS.includes('min-height:44px')&&mobileCSS.includes('overscroll-behavior-x:contain'));
 console.log('PASS: V17 compact mobile viewport, control boundaries, local detail, full-scope indicators and exports, responsive CSS');
+
+const masterPlayers=[{name:'A',gender:'men'},{name:'B',gender:'men'}],masterRows=[[],[]];
+const masterAuditBase={rows:[],ranked:0,unranked:0,missing:0,duplicate:0,incomplete:0,invalid:0,unexpected:0,target:90};
+const masterAudits=[{...masterAuditBase,expected:10,verified:9,coverage:90,calendarVerified:true},{...masterAuditBase,expected:90,verified:45,coverage:50,calendarVerified:false}];
+const master=R.rankMasterSummary(masterPlayers,masterRows,masterAudits);
+assert.equal(master.expected,100);assert.equal(master.verified,54);assert.equal(master.coverage,54);
+assert.equal(master.belowTarget,0);assert.equal(master.unknownTarget,1);assert.equal(master.unverifiedCalendars,1);
+assert.equal(R.rankMasterSummary(masterPlayers,masterRows,[]).coverage,null);
+assert.equal(R.rankMasterSummary(masterPlayers,masterRows,[masterAudits[0],{...masterAudits[1],calendarVerified:true}]).belowTarget,1);
+const masterMarkup=R.rankMasterHtml(masterPlayers,masterRows,masterAudits,{year:'2025–2026',auditFrom:'2025-01-01',auditTo:'2026-12-31'});
+assert(masterMarkup.includes('54.00%')&&masterMarkup.includes('data-rh-jump="coverage"')&&masterMarkup.includes('data-rh-jump="comparison"')&&masterMarkup.includes('data-rh-jump="annual"'));
+assert(!R.rankMasterHtml(masterPlayers.slice(0,1),[[]],[masterAudits[0]],{year:'2026'}).includes('data-rh-jump="comparison"'));
+const masterSheets=R.rankExportSheets(masterPlayers,masterRows,{master:true,coverageAudits:masterAudits});
+assert.equal(masterSheets.find(s=>s.name==='Master overview').rows.find(r=>r[0]==='Coverage ถ่วงน้ำหนัก (%)')[1],54);
+assert.equal(masterSheets.find(s=>s.name==='Player comparison').rows.length,2);
+console.log('PASS: V18 weighted master coverage, unconfirmed calendar classification, scoped navigation and workbook summary/pair sheets');
