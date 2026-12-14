@@ -63,3 +63,26 @@ assert M['pairs']([row],[a,b,dict(a,sourceMarketGroupId='84',price=1.9),dict(b,s
 stats=B['bridge'](dict(daily,matches=[blank]),dict(archive,records=legacy),'badminton',daily['date'],now)
 assert stats['priceDiagnostics']['rejectedRecords']=={'identity_binding':2} and stats['candidateMatches']==0
 print('PASS: price-gap diagnostic reasons and unchanged strict projection')
+
+
+# Canonical stored quote recovery works even when the external archive
+# is absent. No new observation time, no unbound or conflicting pair.
+from copy import deepcopy
+saved=deepcopy(row['priceInfo'])
+saved.update(provider='Scores24',source='https://scores24.live/',stage='prematch',phase='prematch')
+def empty_with(*quotes):
+ return dict(row,prices=[None,None],priceInfo=None,priceQuotes=list(quotes))
+restored=empty_with(saved)
+stats=B['bridge'](dict(daily,matches=[restored]),None,'badminton',daily['date'],now)
+assert stats['archiveAvailable'] is False and stats['storedPairRecovered']==1
+assert stats['updatedByProvider']=={'Scores24':1} and stats['candidateMatches']==1
+assert restored['prices']==[1.8,2.1] and restored['priceInfo']['checkedAt']==saved['checkedAt']
+assert B['bridge'](dict(daily,matches=[restored]),None,'badminton',daily['date'],now)['updated']==0
+for bad in (dict(saved,rowBinding={}),dict(saved,checkedAt='2026-11-30T13:00:00Z'),dict(saved,stage='live',phase='live'),dict(saved,sameBookmaker=False)):
+ assert M['stored_pair'](empty_with(bad),now) is None
+unbound={k:v for k,v in saved.items() if k!='rowBinding'}
+assert M['stored_pair'](empty_with(unbound),now) is None
+conflict=dict(saved,sides=[dict(saved['sides'][0],price=1.9),saved['sides'][1]])
+assert M['stored_pair'](empty_with(saved,conflict),now) is None
+assert M['stored_pair'](dict(empty_with(saved),sourceConflicts=[{}]),now) is None
+print('PASS: fresh canonical quote recovery without archive, accurate provider attribution, no restamping or unbound pair')
