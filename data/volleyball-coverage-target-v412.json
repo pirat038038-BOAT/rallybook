@@ -1,7 +1,7 @@
 {
   "version": "6.20",
-  "generatedAt": "2026-12-14T08:36:37.595810+00:00",
-  "sourceGeneratedAt": "2026-12-14T08:36:37.136941+00:00",
+  "generatedAt": "2026-12-14T09:13:52.230514+00:00",
+  "sourceGeneratedAt": "2026-12-14T09:13:51.721981+00:00",
   "targetPct": 90,
   "days": {
     "2026-12-14": {
@@ -5854,9 +5854,9 @@
         },
         "priceA": {
           "applicable": 11,
-          "available": 1,
-          "coveragePct": 9.09,
-          "additionalNeeded": 9,
+          "available": 3,
+          "coveragePct": 27.27,
+          "additionalNeeded": 7,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -5866,9 +5866,9 @@
         },
         "priceB": {
           "applicable": 11,
-          "available": 1,
-          "coveragePct": 9.09,
-          "additionalNeeded": 9,
+          "available": 3,
+          "coveragePct": 27.27,
+          "additionalNeeded": 7,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -5961,12 +5961,12 @@
         "previousRankA",
         "previousRankB"
       ],
-      "additionalFieldsTo90": 47,
+      "additionalFieldsTo90": 43,
       "worklist": {
         "providers": [
           {
             "provider": "Scores24",
-            "additionalFieldsTo90": 47,
+            "additionalFieldsTo90": 43,
             "columns": [
               {
                 "column": "freshPrice",
@@ -5994,9 +5994,9 @@
               {
                 "column": "priceA",
                 "applicable": 11,
-                "available": 1,
-                "additionalNeeded": 9,
-                "coveragePct": 9.09,
+                "available": 3,
+                "additionalNeeded": 7,
+                "coveragePct": 27.27,
                 "sourceRoutes": [
                   "Scores24",
                   "MoviOdds",
@@ -6006,9 +6006,9 @@
               {
                 "column": "priceB",
                 "applicable": 11,
-                "available": 1,
-                "additionalNeeded": 9,
-                "coveragePct": 9.09,
+                "available": 3,
+                "additionalNeeded": 7,
+                "coveragePct": 27.27,
                 "sourceRoutes": [
                   "Scores24",
                   "MoviOdds",
@@ -6190,7 +6190,7 @@
             "competition": "Superliga",
             "gender": "men",
             "matches": 3,
-            "missingPriorityFields": 10,
+            "missingPriorityFields": 6,
             "columns": [
               {
                 "column": "freshPrice",
@@ -6207,24 +6207,6 @@
                 "sourceRoutes": [
                   "Scores24",
                   "VolleyballAPI"
-                ]
-              },
-              {
-                "column": "priceA",
-                "missing": 2,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
-              {
-                "column": "priceB",
-                "missing": 2,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
                 ]
               }
             ]
