@@ -2,7 +2,7 @@
 import copy
 import runpy
 import unittest
-from datetime import datetime,timezone
+from datetime import datetime,timezone,timedelta
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parent
@@ -51,5 +51,45 @@ class PriceBindingTest(unittest.TestCase):
         self.assertEqual(sync["pairs"]([self.row],conflict,NOW),{})
         legacy_pair=[{k:v for k,v in r.items() if k not in ("dailyBinding","aId","bId","start")} for r in self.records]
         self.assertEqual(sync["pairs"]([self.row],legacy_pair,NOW)[self.row["id"]]["archiveBindingBasis"],"legacy_ordered_names")
+
+    def test_freshness_monitor_bands_and_groups(self):
+        from volleyball_coverage_target_v412 import build
+        reports=runpy.run_path(str(ROOT/"volleyball-all-column-recovery.py"))
+        rows=[]
+        for i,age in enumerate((0,900,1800,3600,3601,-1)):
+            r=copy.deepcopy(self.row)
+            r.update(id="fixture-"+str(i),country="Italy",competition="League",gender="men",time="17:00")
+            r["priceInfo"]["rowBinding"]["id"]=r["id"]
+            r["priceInfo"]["checkedAt"]=(NOW-timedelta(seconds=age)).isoformat()
+            rows.append(r)
+        missing={**self.row,"id":"no-price","country":"Japan","competition":"League","priceInfo":None,"prices":None}
+        rows.append(missing)
+        unnamed=copy.deepcopy(rows[0]);unnamed["id"]="unnamed";unnamed["priceInfo"]["rowBinding"]["id"]="unnamed"
+        unnamed["priceInfo"]["bookmakerStatus"]="not_disclosed"
+        rows.append(unnamed)
+        completed={**rows[0],"id":"completed","status":"completed"}
+        doc={"sport":"volleyball","date":"2026-12-14","matches":rows+[completed]}
+        original=copy.deepcopy(doc)
+        result=audit["audit"](doc,{},NOW)
+        monitor=result["freshPriceMonitor"]
+        self.assertEqual(doc,original)
+        self.assertEqual((monitor["applicable"],monitor["fresh"],monitor["missing"]),(8,4,4))
+        self.assertEqual(monitor["additionalNeeded"],4)
+        self.assertEqual(monitor["reasons"],{"bookmaker_not_disclosed":1,"expired_quote":1,
+            "fresh":4,"invalid_observation_time":1,"no_selected_quote":1})
+        self.assertEqual(monitor["ageBands"]["over_60_minutes"],1)
+        self.assertEqual(monitor["ageBands"]["future_timestamp"],1)
+        self.assertEqual(monitor["byQuoteProvider"][0]["quoteProvider"],"Scores24")
+        self.assertEqual(sum(r["applicable"] for r in monitor["byCompetition"]),8)
+        self.assertEqual(result["columns"]["freshPrice"]["available"],monitor["fresh"])
+        self.assertEqual(len(monitor["reviewWorklist"]),4)
+        entry={"audit":result,"recovered":{},"formStatus":"ok","archiveStatus":"ok"}
+        report=reports["report"]({"2026-12-14":entry},NOW)
+        current=build(report,NOW)["days"]["2026-12-14"]["freshPriceMonitor"]
+        self.assertEqual(current["state"],"below_target")
+        self.assertTrue(current["reportFresh"])
+        stale=build(report,NOW+timedelta(seconds=3601))["days"]["2026-12-14"]["freshPriceMonitor"]
+        self.assertEqual(stale["state"],"stale_report")
+        self.assertFalse(stale["reportFresh"])
 
 if __name__=="__main__":unittest.main()
