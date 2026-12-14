@@ -7,7 +7,8 @@ const names=l=>new Set([l.name,...(knownAliases[l.id]||[])].map(norm));
 const matchesName=(r,l)=>country(r.country)===country(l.country)&&norm(r.gender)===norm(l.gender)&&names(l).has(norm(r.competition));
 const validKey=v=>typeof v==='string'&&v.trim()&&!['0','-1','-2','none','null','undefined','unknown',''].includes(norm(v.split('|').at(-1)));
 const validTime=v=>typeof v==='string'&&/(?:Z|[+-]\d\d:\d\d)$/.test(v)&&Number.isFinite(Date.parse(v));
-const day=v=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date(v));
+const bangkokDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'});
+const day=v=>bangkokDay.format(new Date(v));
 const shift=(d,n)=>new Date(Date.parse(d+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);
 const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -447,11 +448,11 @@ function catalog(){
 function teams(){const t=new Map();for(const r of [...rows,...daily])for(const [id,name] of [[r.aKey,r.a],[r.bKey,r.b]])if(validKey(id))t.set(id,{id,name});const values=[...t.values()].sort((a,b)=>String(a.name).localeCompare(String(b.name)));opts($('team'),values,'เลือกทีม');opts($('opponent'),values,'เลือกคู่แข่ง')}
 function matchTable(rs){return table(['วัน','เวลาไทย','ทีม A','ทีม B','สถานะ','ผล','Source'],rs.slice(0,200).map(r=>[r.date,r.time,r.a,r.b,r.status,final(r)?r.score.join(' – '):null,r.provider]))+'<p>'+rs.length+' นัด · แสดงสูงสุด 200 นัด</p>'}
 function render(){
- const out=$('result');if(view==='Coverage'){if(coverageLoading){renderCoverage(out);return}if(coverageBoards!==null&&requiredResources(view).some(k=>!(k==='history'?archiveReady:tablesReady))){renderResourceState(out);return}renderCoverage(out);return}if(!selected){out.textContent='เลือกรายการแข่งขันจากด้านซ้าย';return}
+ const out=$('result');if(!master.length){out.textContent='กำลังโหลด League Master…';return}if(view==='Coverage'){$('title').textContent='Priority A — Coverage Dashboard';if(coverageLoading){renderCoverage(out);return}if(coverageBoards!==null&&requiredResources(view).some(k=>!(k==='history'?archiveReady:tablesReady))){renderResourceState(out);return}renderCoverage(out);return}if(!selected){out.textContent='เลือกรายการแข่งขันจากด้านซ้าย';return}
  $('title').textContent=selected.name;
  $('status').textContent=selected.id+' · '+selected.country+' · '+selected.gender+' · Priority '+selected.priority+' · '+(archiveError?'โหลดคลังไม่สำเร็จ':archiveReady?'คลังที่ตรงชื่อ/ประเทศ/เพศ '+rows.length+' นัด':'ยังไม่ได้โหลดคลังประวัติ')+' · โปรแกรมโหลด '+loaded+' วัน / ขาด '+failed+' วัน';
  if(requiredResources(view).some(k=>!(k==='history'?archiveReady:tablesReady))){renderResourceState(out);return}
- if(view==='Overview'){out.innerHTML=table(['ข้อมูล','รายละเอียด'],[['ประเทศ',selected.country],['กลุ่ม',selected.group],['ประเภท',selected.type],['ฤดูกาล','ดูจากข้อมูลต้นทาง'],['สถานะการเชื่อมต่อ','รอตรวจสอบ Provider Mapping'],['แมตช์ตรงขอบเขตในคลัง',archiveReady?rows.length:null],['โปรแกรมในช่วงที่โหลด',daily.length]])}
+ if(view==='Overview'){out.innerHTML=table(['ข้อมูล','รายละเอียด'],[['ประเทศ',selected.country],['กลุ่ม',selected.group],['ประเภท',selected.type],['ฤดูกาล','ดูจากข้อมูลต้นทาง'],['สถานะการเชื่อมต่อ','รอตรวจสอบ Provider Mapping'],['แมตช์ตรงขอบเขตในคลัง',archiveReady?rows.length:null],['โปรแกรมในช่วงที่โหลด',fixtureModel?daily.length:null]])}
  else if(view==='Daily'||view==='Upcoming'){
  if(fixtureLoading){out.textContent='กำลังอ่านโปรแกรมการแข่งขัน';return}
  const today=day(Date.now()),rs=daily.filter(r=>view==='Daily'?r.date===today:r.status==='scheduled'&&Date.parse(r.start)>Date.now()).sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
@@ -567,7 +568,7 @@ async function load(){
  if(token!==epoch)return;boards.push(...batch.filter(Boolean));
  }
  if(token!==epoch)return;
- fixtureModel=fixtureWindow(boards,dates,l,master);
+ fixtureModel={...fixtureWindow(boards,dates,l,master),loadedAt:Date.now(),range:dates.join('|')};
  daily=fixtureModel.rows;loaded=fixtureModel.loaded;failed=fixtureModel.missingDates.length;fixtureLoading=false;teams();render();
 }
 
@@ -617,10 +618,10 @@ function renderResourceState(out){
  if(failed.length)$('resource-retry').onclick=activateView;
 }
 async function activateView(){
- const v=view,l=selected;
+ const v=view,l=selected;if(!master.length)return;
  if(v==='Coverage'){if(coverageBoards!==null){await Promise.all(requiredResources(v).map(ensureResource));if(view===v)render()}return}
  if(!l)return;
- if(fixtureView(v)){if(!fixtureModel&&!fixtureLoading)await load();return}
+ if(fixtureView(v)){const range=fixtureDates($('from').value,$('to').value).join('|');if(!fixtureLoading&&(!fixtureModel||fixtureModel.range!==range||Date.now()-fixtureModel.loadedAt>=600000))await load();return}
  const needed=requiredResources(v);
  if(needed.length){const tasks=needed.map(ensureResource);render();await Promise.all(tasks);if(view===v&&selected===l)render()}
 }
