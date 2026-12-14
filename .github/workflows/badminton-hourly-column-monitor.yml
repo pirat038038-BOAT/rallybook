@@ -71,6 +71,19 @@ jobs:
                               queue.append(dict(date=day.isoformat(),provider=provider['provider'],family=family,affectedRows=g['rowsAffected'],missingCells=g['missingCells'],additionalCellsTo90=g['additionalRequired'],mode='official_rank_gap_only_private_archive_not_measured' if family=='ranking' else 'existing_collector_review'))
               if offset<=0 and (gaps or not report['rows']):
                   failed=True
+              # A newly generated audit is not evidence of a fresh collector.
+              stamp=report.get('boardAttemptedAt')
+              age=None
+              try:
+                  t=dt.datetime.fromisoformat(stamp)
+                  if t.tzinfo is not None:
+                      age=round((dt.datetime.now(dt.timezone.utc)-t).total_seconds()/60,1)
+              except (TypeError,ValueError,OverflowError):
+                  pass
+              freshness='unknown_or_future' if age is None or age<0 else 'fresh' if age<=90 else 'stale'
+              if offset==0 and freshness!='fresh':
+                  failed=True
+              lines.append(f"Collector attempt age (minutes): {age}; freshness: {freshness}.")
               recovery={'status':'not_recorded'}
               try:
                   with gzip.open(pathlib.Path('dist/sports-daily/badminton')/(day.isoformat()+'.json.gz'),'rt',encoding='utf-8') as stream:
@@ -87,7 +100,7 @@ jobs:
                   delta=m.get('netAvailableChange',0)
                   if delta:
                       lines.append(f"- {col}: {delta:+d} net available cells in matched fixtures")
-              out.append({'date':day.isoformat(),'report':report,'belowTarget':gaps,'officialRankingGaps':official_rank_gaps,'privateRankingCoverageStatus':'not_measured','collectorRecoveryComparison':recovery,'status':'empty_board' if not report['rows'] else 'below_target' if gaps else 'non_ranking_target_met_private_ranking_unverified'})
+              out.append({'date':day.isoformat(),'report':report,'belowTarget':gaps,'officialRankingGaps':official_rank_gaps,'privateRankingCoverageStatus':'not_measured','collectorRecoveryComparison':recovery,'collectorFreshness':freshness,'collectorAgeMinutes':age,'status':'empty_board' if not report['rows'] else 'below_target' if gaps else 'non_ranking_target_met_private_ranking_unverified'})
           queue.sort(key=lambda q:(-q['affectedRows'],-q['missingCells'],q['date'],q['provider'],q['family']))
           pathlib.Path('badminton-recovery-queue.json').write_text(json.dumps(dict(targetPct=90,mode='advisory_only',requestsAttempted=0,tasks=queue),ensure_ascii=False),encoding='utf-8')
           lines += ['', '### Recovery queue (advisory)', '| Date | Provider | Family | Affected rows | Missing cells |','|---|---|---|---:|---:|']
@@ -108,10 +121,14 @@ jobs:
                       coveragePct=c['coveragePct'],additionalTo90=max(0,(9*c['eligible']+9)//10-c['available']),
                       scope='official_sidecar_only' if c['column'] in ranking_columns else 'stored_board') for c in cols],
                   privateRankingCoverageStatus='not_measured',
-                  recoveryStatus=item.get('collectorRecoveryComparison',{}).get('status','not_recorded'))
+                  collectorFreshness=item.get('collectorFreshness','unknown'),
+                  collectorAgeMinutes=item.get('collectorAgeMinutes'),
+                  recoveryStatus=item.get('collectorRecoveryComparison',{}).get('status','not_recorded'),
+                  matchedFixtureRows=item.get('collectorRecoveryComparison',{}).get('matchedFixtureRows'),
+                  matchedFixtureChanges={k:v['netAvailableChange'] for k,v in item.get('collectorRecoveryComparison',{}).get('matchedFixtureColumns',{}).items() if v.get('netAvailableChange')})
               print('BADMINTON_COVERAGE '+json.dumps(compact,sort_keys=True),flush=True)
           if failed:
-              raise SystemExit('Non-ranking coverage below target or unavailable; inspect summary. Private ranking coverage is unverified.')
+              raise SystemExit('Non-ranking coverage below target, unavailable, or today collector attempt not fresh; inspect summary. Private ranking coverage is unverified.')
           PY
       - uses: actions/upload-artifact@v4
         if: always()
