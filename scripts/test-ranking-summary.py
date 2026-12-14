@@ -45,3 +45,20 @@ docs[key+days[-1]]['players'][a]={'rank':5}
 types[key]['publications'][days[-1]]['date']=days[-2]
 assert f(m,docs.__getitem__)['types'][key]['weeks'][-1]['eventStatus']=='unknown'
 print('Provider-specific returns, malformed ranks and manifest date mismatch checks passed')
+
+
+# Positive-only evidence confirms a prior observed rank, never an absence.
+types[key]['publications'][days[-1]]['date']=days[-1]
+docs[key+days[0]]['positiveOnly']=True
+docs[key+days[0]]['complete']=False
+r=f(m,docs.__getitem__)['types'][key]['weeks']
+assert r[0]['dropouts'] is None and r[1]['dropouts'] is None
+assert r[-1]['returns']==1 and r[-1]['entries']==0
+docs[key+days[0]]['provider']='A'
+r=f(m,docs.__getitem__)['types'][key]['weeks']
+assert r[-1]['returns']==0 and r[-1]['entries']==1
+docs[key+days[0]]['provider']='B'
+docs[key+days[0]]['date']=days[1]
+r=f(m,docs.__getitem__)['types'][key]['weeks']
+assert r[-1]['returns']==0
+print('Positive-only rank evidence: return classification, absence guard and source/date validation passed')
