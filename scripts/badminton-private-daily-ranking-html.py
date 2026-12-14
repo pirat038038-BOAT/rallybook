@@ -45,10 +45,40 @@ def freshness_banner(stamp):
     safe=html.escape(stamp,quote=True)
     return '<p>สร้างข้อมูล: <time id="generated" datetime="'+safe+'">'+safe+'</time> · <strong id="freshness">ตรวจสอบเวลาสร้างข้อมูลก่อนใช้งาน</strong></p><script>(function(){function check(){var t=document.getElementById("generated"),o=document.getElementById("freshness");var age=Date.now()-Date.parse(t.dateTime);o.textContent=!Number.isFinite(age)||age<0?"เวลาไม่ถูกต้อง":age>5400000?"ข้อมูลเกิน 90 นาที — อาจไม่ใช่ข้อมูลล่าสุด":"สร้างข้อมูลภายใน 90 นาที";}check();setInterval(check,60000);})();</script>'
 
+def attach_daily_fields(board,rows,now):
+    """Join private ranks to the same validated stored board, never by name."""
+    quality=Q['Q']
+    index={r['id']:r for r in board['matches']}
+    if len(index)!=len(board['matches']) or len(rows)!=len(index) or {r['fixtureId'] for r in rows}!=set(index):
+        raise ValueError('private_daily_join_scope_mismatch')
+    output=[]
+    for item in rows:
+        r=index[item['fixtureId']]
+        if (item['date'],item['kickoff'],item['playerA'],item['playerB'],item['provider'])!=(r['date'],r.get('start'),r.get('a'),r.get('b'),r.get('provider')):
+            raise ValueError('private_daily_join_identity_mismatch')
+        result=dict(item,country=r.get('country'),status=r.get('status'),observedAt=r.get('checkedAt'))
+        if not r.get('sourceConflicts') and not r.get('supplemental'):
+            cells={c['column']:c for c in quality['column_gaps']([r],now.isoformat())}
+            available=lambda k:cells[k]['eligible']==1 and cells[k]['missing']==0
+            if available('round') and not str(r.get('roundBasis','')).startswith('conflicting_native_'):
+                result['round']=r['round']
+            cal=quality['calendar_proof'](r,now)
+            for k in ('city','venue','level'):
+                if isinstance(cal.get(k),str) and cal[k].strip():result[k]=cal[k]
+            if available('score'):result['score']=' : '.join(map(str,r['score']))
+            for i in range(3):
+                if available('game'+str(i+1)):result['game'+str(i+1)]=' : '.join(str(side[i]) for side in r['periodScores'])
+            if available('winner'):result['winner']='A' if r['winner']==1 else 'B'
+            if r.get('status') in ('scheduled','live') and quality['selected_quote_state'](r,now)=='fresh':
+                result['priceA'],result['priceB']=r['prices']
+                result['priceObservedAt']=r['priceInfo'].get('checkedAt')
+        output.append(result)
+    return sorted(output,key=lambda r:(r.get('kickoff') or '',r['fixtureId']))
+
 def render(report,rows):
     def esc(v):return html.escape('—' if v is None else str(v),quote=True)
-    cols=('kickoff','competition','category','playerA','referenceRankA','referencePointsA','playerB','referenceRankB','referencePointsB','referenceObservedAtA','referenceObservedAtB')
-    labels=('เวลา','รายการ','ประเภท','นักกีฬา A','อันดับ A','คะแนน A','นักกีฬา B','อันดับ B','คะแนน B','วันที่อ่านอันดับ A','วันที่อ่านอันดับ B')
+    cols=('kickoff','competition','country','category','round','level','city','venue','playerA','referenceRankA','referencePointsA','playerB','referenceRankB','referencePointsB','priceA','priceB','status','score','game1','game2','game3','winner','referenceObservedAtA','referenceObservedAtB','priceObservedAt','observedAt')
+    labels=('เวลา','รายการ','ประเทศ','ประเภท','รอบ','ระดับ','เมือง','สนาม','นักกีฬา A','อันดับ A','คะแนน A','นักกีฬา B','อันดับ B','คะแนน B','ราคา A (สด)','ราคา B (สด)','สถานะ','ผล','เกม 1','เกม 2','เกม 3','ผู้ชนะ','วันที่อ่านอันดับ A','วันที่อ่านอันดับ B','เวลาอ่านราคา','เวลาอ่านแมตช์')
     metrics=[]
     for k in ('referenceRankA','referenceRankB','referencePointsA','referencePointsB'):
         m=report['columns'][k];n=m['eligible'];a=m['available']
@@ -103,6 +133,16 @@ def self_test():
     assert '5400000' in banner and now.isoformat() in banner
     assert 'ไม่ทราบเวลาสร้างข้อมูล' in freshness_banner(None)
     assert '&quot;' in freshness_banner('bad"stamp')
+    fixture=dict(id='fixture',date=report['date'],provider='Scores24',a='Alpha',b='Beta',start='2026-12-13T10:00:00+07:00',status='completed',score=['2','0'],winner=1,periodScores=[[21,21],[19,18]],round='Final')
+    board=dict(matches=[fixture])
+    joined=dict(fixtureId='fixture',date=fixture['date'],kickoff=fixture['start'],playerA='Alpha',playerB='Beta',provider='Scores24',referenceRankA=10)
+    enriched=attach_daily_fields(board,[joined],now)[0]
+    assert enriched['round']=='Final' and enriched['score']=='2 : 0' and enriched['game1']=='21 : 19' and enriched['winner']=='A'
+    assert enriched['referenceRankA']==10 and 'priceA' not in enriched and 'score' not in joined
+    assert 'round' not in attach_daily_fields(dict(matches=[dict(fixture,sourceConflicts=[{}])]),[joined],now)[0]
+    try:attach_daily_fields(board,[dict(joined,playerA='Different')],now)
+    except ValueError:pass
+    else:raise AssertionError('mismatched join accepted')
     print('PASS: private HTML escaping, zero points, missing ranks and empty coverage')
 
 def main():
@@ -133,7 +173,7 @@ def main():
             board=Q['read'](path)
             report,rows=E['display'](db,board,None,registry,day,now)
             metrics=coverage_metrics(report,rows,now)
-            content=render(dict(report,generatedAt=now.isoformat()),rows)
+            content=render(dict(report,generatedAt=now.isoformat()),attach_daily_fields(board,rows,now))
             atomic_text(dest,content)
             results.append(dict(date=day.isoformat(),status='private_html_written',**metrics))
         except (OSError,ValueError,TypeError,KeyError,OverflowError,sqlite3.Error,EOFError):
