@@ -65,6 +65,13 @@ def pairs(matches,records,now,diagnostics=None,rejection_details=None,segments=N
             reject(r,"invalidFixtureTeamIds");continue
         if "start" in r and (not instant(r["start"]) or instant(r["start"])!=instant(m.get("start"))):
             reject(r,"archiveKickoffMismatch");continue
+        # New archives preserve the original explicit binding. Reject a changed
+        # fixture even when its match ID and display names happen to agree.
+        if "dailyBinding" in r:
+            b=r["dailyBinding"];keys={"id","aId","bId","start"}
+            if (not isinstance(b,dict) or set(b) not in (keys,keys|{"provider"})
+                or any(type(v) is not type(m.get(k)) or v!=m.get(k) for k,v in b.items())):
+                reject(r,"archiveDailyBindingMismatch");continue
         # If the archive includes a team identity, it must agree exactly.
         # Legacy observations without team IDs still require exact ordered names.
         if any(k in r and (type(r[k]) is not type(m.get(k)) or r[k]!=m.get(k)) for k in ("aId","bId")):
@@ -108,13 +115,17 @@ def pairs(matches,records,now,diagnostics=None,rejection_details=None,segments=N
         # Case and whitespace are formatting only; retain the exact provider,
         # event ID, source URL, observation time, scope and stage boundaries.
         label=" ".join(book.split())
-        key=(m["id"],t,provider,source,label.casefold(),st,r["period"],str(sid) if sid is not None else "",basis or "")
+        # Bound and legacy records are separate observations; do not complete
+        # a bound pair with an unbound opposite side.
+        binding=r.get("dailyBinding")
+        binding_key=json.dumps(binding,sort_keys=True,separators=(",",":")) if binding is not None else ""
+        key=(m["id"],t,provider,source,label.casefold(),st,r["period"],str(sid) if sid is not None else "",basis or "",binding_key)
         groups[key][side].add(p)
         labels[key].add(label)
         eligible.add(m['id'])
     best={}
     for key,sides in sorted(groups.items()):
-        mid,t,provider,source,book,st,period,sid,basis=key
+        mid,t,provider,source,book,st,period,sid,basis,binding_key=key
         if any(len(v)!=1 for v in sides.values()):
             conflicting.add(mid);continue
         if set(sides)!={"A","B"}:
@@ -126,6 +137,7 @@ def pairs(matches,records,now,diagnostics=None,rejection_details=None,segments=N
         fixture=index[mid]
         q["rowBinding"]={k:fixture[k] for k in ("id","aId","bId","start")}
         if isinstance(fixture.get("provider"),str) and fixture["provider"].strip():q["rowBinding"]["provider"]=fixture["provider"]
+        q["archiveBindingBasis"]="explicit_daily_binding" if binding_key else "legacy_ordered_names"
         if sid:q["sourceMatchId"]=sid
         if basis:q["archiveObservationBasis"]=basis
         if mid not in best or t>instant(best[mid]["checkedAt"]): best[mid]=q
