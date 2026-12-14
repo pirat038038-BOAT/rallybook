@@ -18,6 +18,7 @@ on:
       - 'scripts/check-football-league-team-recovery.cjs'
       - 'scripts/*football-lineup-stage.cjs'
       - 'scripts/*football-player-context-stage.cjs'
+      - 'scripts/*football-team-context-stage.cjs'
       - 'scripts/*football-league-performance.cjs'
       - 'scripts/*football-league-hourly-review.cjs'
       - 'scripts/*football-league-release-preflight.cjs'
@@ -133,6 +134,17 @@ jobs:
         with:
           name: football-player-context-stage
           path: football-player-context-stage.json
+          retention-days: 7
+      - run: node scripts/check-football-team-context-stage.cjs
+      - name: Stage team statistics after native context restoration
+        run: |
+          node scripts/football-team-context-stage.cjs football-native-context-stage.json > football-team-context-stage.json
+          node -e "const r=require('./football-team-context-stage.json'); console.log(JSON.stringify({restoredContexts:r.restoredContexts,totals:r.totals,networkRequests:r.networkRequests,canonicalWrites:r.canonicalWrites})); if(r.canonicalWrites!==0||r.networkRequests!==0||r.publicationAuthorized!==false)process.exit(1)"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-team-context-stage
+          path: football-team-context-stage.json
           retention-days: 7
       - name: Stage verified lineup recovery (isolated temporary archive, no publication)
         run: |
