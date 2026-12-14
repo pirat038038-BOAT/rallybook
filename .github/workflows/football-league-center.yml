@@ -20,6 +20,8 @@ on:
       - 'scripts/*football-league-performance.cjs'
       - 'scripts/*football-league-hourly-review.cjs'
       - 'scripts/*football-league-release-preflight.cjs'
+      - 'scripts/*football-native-context*.py'
+      - 'scripts/build-sports-details.py'
       - '.github/workflows/hourly-tennis-data.yml'
       - 'scripts/*football-league-refresh-review.cjs'
       - 'scripts/*football-priority-a-source-audit.cjs'
@@ -58,6 +60,18 @@ jobs:
       - run: node scripts/check-football-league-player-recovery.cjs
       - run: node scripts/check-football-league-team-recovery.cjs
       - run: node scripts/check-football-lineup-stage.cjs
+      - run: python -m py_compile scripts/football-native-context.py scripts/football-native-context-stage.py scripts/build-sports-details.py
+      - run: python scripts/check-football-native-context.py
+      - name: Recover exact native context from retained inputs (staging only)
+        run: |
+          python scripts/football-native-context-stage.py --stage > football-native-context-stage.json
+          python -c "import json; r=json.load(open('football-native-context-stage.json')); print(json.dumps({k:v for k,v in r.items() if k not in ('evidence','stagedFile')})); assert r['canonicalWrites']==0 and r['networkRequests']==0"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-native-context-stage
+          path: football-native-context-stage.json
+          retention-days: 7
       - name: Stage verified lineup recovery (isolated temporary archive, no publication)
         run: |
           node scripts/football-lineup-stage.cjs --stage > football-lineup-stage-report.json
