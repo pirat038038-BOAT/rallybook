@@ -219,4 +219,35 @@ class CoverageTest(unittest.TestCase):
         self.assertEqual(stale["state"],"stale_report")
         self.assertFalse(stale["reportFresh"])
 
+    def test_priority_daily_candidate_only_and_denominators(self):
+        from volleyball_priority_daily_v628 import build_priority,load_registry
+        registry=load_registry()
+        self.assertEqual(len(registry["targets"]),33)
+        group=dict(provider="Scores24",country="Italy",competition="SuperLega",gender="men",matches=10,
+            columns={"rankA":{"available":2,"missing":8,"notApplicable":0},
+                     "score":{"available":0,"missing":0,"notApplicable":10}})
+        wrong={**group,"gender":"unknown"}
+        lower={**group,"competition":"Serie A2"}
+        second={**group,"provider":"Other"}
+        source={"byCompetition":[group,wrong,lower,second]}
+        r=build_priority(source,registry)
+        self.assertEqual(r["countries"],16)
+        self.assertEqual(r["candidateLeaguesObserved"],1)
+        self.assertEqual(r["candidateStoredProviderRows"],20)
+        self.assertEqual(r["unresolvedStoredProviderRows"],20)
+        italy=next(t for t in r["leagues"] if t["key"]=="VB_ITA_M_01")
+        self.assertEqual(italy["additionalFieldsTo90"],14)
+        self.assertIsNone(italy["verifiedLeagueCoveragePct"])
+        self.assertIsNone(italy["providerScopes"][0]["columns"]["score"]["coveragePct"])
+        self.assertEqual(italy["providerScopes"][0]["columns"]["rankA"]["coveragePct"],20)
+        legacy={k:v for k,v in group.items() if k!="columns"}
+        old=build_priority({"byCompetition":[legacy]},registry)
+        self.assertIsNone(next(t for t in old["leagues"] if t["key"]=="VB_ITA_M_01")["additionalFieldsTo90"])
+        self.assertEqual(build_priority({},registry)["candidateLeaguesObserved"],0)
+        with self.assertRaises(ValueError):
+            build_priority({"byCompetition":[{**group,"matches":9}]},registry)
+        duplicate={**registry,"targets":registry["targets"]+[{**registry["targets"][18],"key":"ambiguous"}]}
+        ambiguous=build_priority({"byCompetition":[group]},duplicate)
+        self.assertEqual(ambiguous["candidateLeaguesObserved"],0)
+
 if __name__=="__main__":unittest.main()
