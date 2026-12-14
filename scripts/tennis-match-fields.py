@@ -361,6 +361,57 @@ def apply_singles_rankings(doc, directory, today):
     return changed
 
 
+def apply_upcoming_singles_ranks(doc,directory,today):
+    """Current published rank for upcoming singles; never a match-date rank."""
+    day=dt.date.fromisoformat(doc['date'])
+    if not today<day<=today+dt.timedelta(days=3):return 0
+    week=(today-dt.timedelta(days=today.weekday())).isoformat()
+    if (day-dt.timedelta(days=day.weekday())).isoformat()!=week:return 0
+    tables={g:t for g,t in weekly_publications(directory,week).items()
+            if exact_rank_publication_source(t['source'],week,g,'singles')}
+    fixtures=collections.defaultdict(list)
+    for row in doc['matches']:
+        if isinstance(row,list) and len(row)>=17 and isinstance(row[0],str):fixtures[row[0]].append(row)
+    proposals=collections.defaultdict(set);blocked=set()
+    for rows in fixtures.values():
+        row=rows[0]
+        keys=row[3:5]
+        if row[10]!='singles':continue
+        if (any(r!=row for r in rows) or row[5]!='scheduled' or not isinstance(row[16],dict)
+            or row[16].get('catalogueTournamentConflict') or keys[0]==keys[1]):
+            blocked.update(keys);continue
+        proof=row[16]
+        declarations={g for g in (row[15],doc['events'].get(row[2],{}).get('gender'),
+                      (proof.get('catalogueTournament') or {}).get('gender'),singles_type_gender(doc,row))
+                      if g in ('men','women','mixed')}
+        if len(declarations)!=1 or 'mixed' in declarations:
+            blocked.update(keys);continue
+        gender=next(iter(declarations));table=tables.get(gender)
+        if not table:continue
+        players=[doc['players'].get(k,{}) for k in keys]
+        urls=[canonical_profile_url(p.get('url')) for p in players]
+        if urls[0] and urls[0]==urls[1]:
+            blocked.update(keys);continue
+        for key,player,url in zip(keys,players,urls):
+            if not url or player.get('gender') not in (None,'','unconfirmed',gender):
+                blocked.add(key);continue
+            if any(url in t['players'] for g,t in tables.items() if g!=gender):
+                blocked.add(key);continue
+            entry=table['players'].get(url)
+            if not isinstance(entry,dict) or ('url' in entry and canonical_profile_url(entry['url'])!=url):continue
+            rank=entry.get('rank')
+            if type(rank) is int and rank>0:proposals[key].add((rank,week,table['source']))
+    changed=0
+    for key,values in proposals.items():
+        if key in blocked or len(values)!=1:continue
+        rank,stamp,source=next(iter(values));player=doc['players'][key]
+        # Do not replace an existing current rank or contradictory provenance.
+        if player.get('rank') is not None or player.get('rankDate') not in (None,'',stamp) or player.get('rankSource') not in (None,'',source):continue
+        player.update(rank=rank,rankDate=stamp,rankSource=source)
+        changed+=1
+    return changed
+
+
 def apply_doubles_rankings(doc,directory,today):
     """Fill missing team-member ranks from exact dated doubles publications only."""
     if doc['date']>today.isoformat():return 0
@@ -2477,7 +2528,8 @@ def update(today, cache, daily=DAILY):
         counts['singlesTypeUpdates']=apply_singles_type(doc,daily/'rankings',today)
         counts['rankingAndCountryUpdates']=apply_singles_rankings(doc,daily/'rankings',today)
         counts['doublesRankingUpdates']=apply_doubles_rankings(doc,daily/'rankings',today)
-        if any(counts[key] for key in ('written','catalogueTitles','utrLocations','reviewedMetadata','rankingAndCountryUpdates','doublesRankingUpdates','doublesTypeUpdates','singlesTypeUpdates','birthDatesRecovered')):
+        counts['upcomingSinglesCurrentRanks']=apply_upcoming_singles_ranks(doc,daily/'rankings',today)
+        if any(counts[key] for key in ('written','catalogueTitles','utrLocations','reviewedMetadata','rankingAndCountryUpdates','doublesRankingUpdates','upcomingSinglesCurrentRanks','doublesTypeUpdates','singlesTypeUpdates','birthDatesRecovered')):
             save(path,doc)
             if path.with_suffix('').exists():save(path.with_suffix(''),doc)
         report=quality(doc)
