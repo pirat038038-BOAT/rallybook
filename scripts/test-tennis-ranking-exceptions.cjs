@@ -12,7 +12,7 @@ async function run({partial=false,missing=false,provider='TennisExplorer',omitPr
  const docs={'ranking-history.json':manifest,'ranking-bios.json.gz':bios,prior:{complete:true,date:dates[0],provider:'TennisExplorer',players:{[a]:{rank:123},[b]:{rank:234}}},current:{complete:true,date:dates[1],provider,positiveOnly:partial,players:{[b]:{rank:200},...(currentRank===undefined?{}:{[a]:{rank:currentRank}})}}};
  return (await load(async p=>docs[p],{type:'men-singles',week:dates[1]})).data;
 }
-(async()=>{let d=await run();assert.equal(d.players.filter(p=>p.verifiedDropout).length,1);assert.equal(d.players.filter(p=>p.rankStatus==='unranked').length,2);assert.equal(d.players.find(p=>p.url===a).previousRank,123);d=await run({partial:true});assert.equal(d.players.filter(p=>p.verifiedDropout).length,0);assert.equal(d.rankingCoverage[0].comparisonIssues.includes('current-positive-only'),true);assert.equal(d.players.filter(p=>p.rankStatus==='unranked').length,0);assert.equal(d.rankingCoverage[0].dropoutsVerified,false);d=await run({missing:true});assert.equal(d.rankingCoverage[0].dropoutsVerified,false);assert.equal(d.rankingCoverage[0].comparisonIssues.includes('current-unverified'),true);assert.equal(d.rankingCoverage[0].expectedCurrentDate,dates[1]);assert.equal(d.players.filter(p=>p.verifiedDropout).length,0);d=await run({provider:'Other'});assert.equal(d.players.filter(p=>p.verifiedDropout).length,0);assert.equal(d.rankingCoverage[0].comparisonIssues.includes('provider-mismatch'),true);assert.equal(d.rankingCoverage[0].currentProvider,'Other');d=await run({omitPriorPlayer:true});assert.equal(d.players.find(p=>p.url===a).verifiedDropout,true);d=await run({currentRank:0});assert.equal(d.players.find(p=>p.url===a).verifiedDropout,true);d=await run({currentRank:-1});assert.equal(d.players.find(p=>p.url===a).verifiedDropout,false);assert.equal(d.players.find(p=>p.url===a).rankStatus,'unknown');assert.equal(d.rankingCoverage[0].dropoutsVerified,false);d=await run({currentRank:'123'});assert.equal(d.players.find(p=>p.url===a).verifiedDropout,false);await testEntries();await testAllTypes();await testPublicationMetadata();await testManifestProvider();await testDisplayWindow();await testPositiveOnlyHistory();await testAnalyticsIntegration();testProfileEvidence();testExceptionCoverage();console.log('Ranking exception tests passed')})().catch(e=>{console.error(e);process.exitCode=1});
+(async()=>{let d=await run();assert.equal(d.players.filter(p=>p.verifiedDropout).length,1);assert.equal(d.players.filter(p=>p.rankStatus==='unranked').length,2);assert.equal(d.players.find(p=>p.url===a).previousRank,123);d=await run({partial:true});assert.equal(d.players.filter(p=>p.verifiedDropout).length,0);assert.equal(d.rankingCoverage[0].comparisonIssues.includes('current-positive-only'),true);assert.equal(d.players.filter(p=>p.rankStatus==='unranked').length,0);assert.equal(d.rankingCoverage[0].dropoutsVerified,false);d=await run({missing:true});assert.equal(d.rankingCoverage[0].dropoutsVerified,false);assert.equal(d.rankingCoverage[0].comparisonIssues.includes('current-unverified'),true);assert.equal(d.rankingCoverage[0].expectedCurrentDate,dates[1]);assert.equal(d.players.filter(p=>p.verifiedDropout).length,0);d=await run({provider:'Other'});assert.equal(d.players.filter(p=>p.verifiedDropout).length,0);assert.equal(d.rankingCoverage[0].comparisonIssues.includes('provider-mismatch'),true);assert.equal(d.rankingCoverage[0].currentProvider,'Other');d=await run({omitPriorPlayer:true});assert.equal(d.players.find(p=>p.url===a).verifiedDropout,true);d=await run({currentRank:0});assert.equal(d.players.find(p=>p.url===a).verifiedDropout,true);d=await run({currentRank:-1});assert.equal(d.players.find(p=>p.url===a).verifiedDropout,false);assert.equal(d.players.find(p=>p.url===a).rankStatus,'unknown');assert.equal(d.rankingCoverage[0].dropoutsVerified,false);d=await run({currentRank:'123'});assert.equal(d.players.find(p=>p.url===a).verifiedDropout,false);await testEntries();await testAllTypes();await testPublicationMetadata();await testManifestProvider();await testDisplayWindow();await testPositiveOnlyHistory();await testPositiveOnlyProfileDisplay();await testAnalyticsIntegration();testProfileEvidence();testExceptionCoverage();console.log('Ranking exception tests passed')})().catch(e=>{console.error(e);process.exitCode=1});
 async function testEntries(){
  const old='2026-11-23',weeks=[old,...dates];
  const manifest={weeks,months:['2026-12'],today:'2026-12-13',year:2026,types:{'men-singles':{publications:{[old]:{path:'older'},[dates[0]]:{path:'prior'},[dates[1]]:{path:'current'}},expected:weeks,players:[a,b,c],calendarVerified:true}}};
@@ -192,4 +192,27 @@ async function testPositiveOnlyHistory(){
  assert.equal(rows[2].returns,0);assert.equal(rows[2].entries,1);
  pubs[weeks[0]].provider='A';docs[weeks[0]].date=weeks[1];
  assert.equal((await analyze(get,opts))[2].returns,0);
+}
+
+async function testPositiveOnlyProfileDisplay(){
+ const {analyze,archiveProfiles,rankChart}=context.window.RallybookRankingAnalytics;
+ const weeks=['2026-11-23','2026-11-30','2026-12-07'];
+ const pubs=Object.fromEntries(weeks.map(d=>[d,{path:d,provider:'A',date:d}]));
+ const docs={'ranking-bios.json.gz':bios,'ranking-history.json':{weeks,months:['2026-12'],today:'2026-12-13',year:2026,types:{'men-singles':{expected:weeks,publications:pubs,calendarVerified:true,players:[a,b,c]}}}};
+ docs[weeks[0]]={date:weeks[0],complete:true,players:{[a]:{rank:310}}};
+ docs[weeks[1]]={date:weeks[1],complete:false,positiveOnly:true,players:{[a]:{rank:100}}};
+ docs[weeks[2]]={date:weeks[2],complete:true,players:{[a]:{rank:200}}};
+ const get=async p=>docs[p],opts={type:'men-singles',week:weeks.at(-1),limit:3,source:a,tour:'men'};
+ const rows=await analyze(get,opts),partial=rows[1].current[0];
+ assert.equal(partial.rank,100);assert.equal(partial.date,weeks[1]);assert.equal(partial.known,false);assert.equal(partial.positiveOnly,true);
+ assert.equal(rows[1].out,null);assert.equal(rows[2].out,null);
+ const absent=await analyze(get,{...opts,source:b});assert.equal(absent[1].current[0].rank,null);assert.equal(absent[1].current[0].positiveOnly,false);
+ const chart=rankChart(rows);assert.equal(chart.includes('#b45309'),true);assert.equal(chart.includes('<line '),false);
+ const profiles=await archiveProfiles(get,{...opts,players:[{url:a,tour:'men'},{url:b,tour:'men'}]});
+ assert.equal(profiles.get(a).archiveBestRank,100);assert.equal(profiles.get(a).archiveBestDate,weeks[1]);assert.equal(profiles.get(a).knownWeeks,2);assert.equal(profiles.get(a).missingWeeks,1);
+ assert.equal(profiles.get(b).rankHistoryStatus,'unknown');
+ const only=await archiveProfiles(get,{...opts,week:weeks[1],players:[{url:a,tour:'men'}]});
+ assert.equal(only.get(a).lastRank,100);assert.equal(only.get(a).unrankedStreak,null);
+ delete pubs[weeks[0]];const partialOnly=await archiveProfiles(get,{...opts,week:weeks[1],players:[{url:a,tour:'men'}]});
+ assert.equal(partialOnly.get(a).rankHistoryStatus,'observed');assert.equal(partialOnly.get(a).knownWeeks,0);assert.equal(partialOnly.get(a).dropCount,null);
 }
