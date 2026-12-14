@@ -32,10 +32,13 @@ def display(db,board,sidecar,registry,day,now=None):
             category=Q['Q']['game_category'](r),provider=r.get('provider'),playerA=r.get('a'),playerB=r.get('b'))
         # Reuse exact per-row audit to keep the official publication/identity
         # contract identical to the existing daily display column monitor.
-        one=Q['audit'](dict(board,matches=[r]),sidecar,day,now)
         entry=official.get(r['id'])
+        # The complete board has already been validated. If no sidecar
+        # entry exists, the official ranks are necessarily unavailable.
+        # Avoid repeating a full column and task audit for that fixture.
+        one=Q['audit'](dict(board,matches=[r]),sidecar,day,now) if entry is not None else None
         for i,side in enumerate(('A','B')):
-            available=one['rankGapReasons'][side].get('available',0)==1
+            available=one is not None and one['rankGapReasons'][side].get('available',0)==1
             o=entry['ranks'][i] if available else None
             ref=refs[r['id']][i]
             row['officialRank'+side]=o['rank'] if o else None
@@ -84,6 +87,20 @@ def self_test():
         assert r['officialRankA'] is None and r['officialRankB']==9
         assert r['referenceRankA']==1 and r['referencePointsA']==0 and r['referenceRankB'] is None
         assert report['columns']['officialRankA']['available']==0
+        # Offline call-count regression: the private Daily uses no sidecar.
+        # It needs exactly one board audit, not one extra audit per fixture.
+        original_audit=Q['audit'];calls=[]
+        def counted(*args,**kwargs):
+            calls.append(1)
+            return original_audit(*args,**kwargs)
+        Q['audit']=counted
+        try:
+            private_report,private_rows=display(db,board,None,registry,day,now)
+        finally:Q['audit']=original_audit
+        assert len(calls)==1
+        assert private_rows[0]['referenceRankA']==r['referenceRankA']
+        assert private_rows[0]['referencePointsA']==0 and private_rows[0]['officialRankB'] is None
+        assert private_report['columns']['officialRankB']['available']==0
         assert display(db,board,sidecar,dict(registry,bindings=[]),day,now)[1][0]['referenceRankA'] is None
         out=pathlib.Path(td)/'daily.csv';write_csv(out,rows)
         with out.open(encoding='utf-8-sig',newline='') as f:
