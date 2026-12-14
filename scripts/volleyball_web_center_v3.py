@@ -425,7 +425,7 @@ def season_page(conn,p):
     src,phase,pool=keys[scope_key][:3] if scope_key else (None,None,None)
     page=integer(p,"page",1)
     result=league_center(conn,sid,datetime.now(timezone.utc).isoformat(),window=window,side=side,page=page,page_size=50,
-        standing_source_id=src if tab=="standings" else None,phase=phase,pool=pool)
+        standing_source_id=src if tab=="standings" else None,phase=phase,pool=pool,view=tab)
     if result is None:return None
     nav='<div class="quick-links">'+''.join('<a class="button" href="'+link("/season-center",**{**p,"season_id":sid,"tab":v,"page":1})+'">'+e(v.title())+'</a>' for v in ("fixtures","results","review","form","standings"))+'</div>'
     body=form+cards(result["season"])+nav
