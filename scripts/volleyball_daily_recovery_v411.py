@@ -222,6 +222,23 @@ def gender_index(rows, now):
     return candidates
 
 
+def historical_gender_index(rows, history, now):
+    """Add only native, completed regulation archive observations, not derived labels."""
+    retained=[]
+    for r in history:
+        if not isinstance(r,dict) or not safe_final(r):
+            continue
+        proof=r.get("fieldEvidence",{})
+        if not isinstance(proof,dict) or proof.get("gender") or proof.get("score"):
+            continue
+        if r.get("gender") not in ("men","women"):
+            continue
+        if r.get("kickoffConfirmed") is False or r.get("timeValid") is False:
+            continue
+        retained.append(r)
+    return gender_index(list(rows)+retained,now)
+
+
 def fill_explicit_league_gender(row, index, now):
     """Use explicit gender in the native competition label, never a guess."""
     if (not known_identity(row) or not source_url(row.get("source")) or
