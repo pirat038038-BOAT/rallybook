@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'scripts/volleyball_*.py'
+      - 'scripts/recover-volleyball-daily-v411.py'
       - 'scripts/volleybox_database_v2.py'
       - 'scripts/test-volleyball-*.py'
       - 'scripts/run-volleyball-v6-tests.py'
@@ -30,6 +31,22 @@ jobs:
         run: |
           python -m py_compile scripts/volleyball_*.py scripts/volleybox_database_v2.py scripts/test-volleyball-*.py scripts/run-volleyball-v6-tests.py
           python scripts/run-volleyball-v6-tests.py --report volleyball-v6-regression.json
+      - name: Dry-run retained daily archive recovery
+        timeout-minutes: 3
+        continue-on-error: true
+        run: |
+          python scripts/recover-volleyball-daily-v411.py > volleyball-v621-dry-run.json
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          r=json.loads(Path('volleyball-v621-dry-run.json').read_text())
+          assert r['writtenBoards']==0, 'Dry run must not write daily boards'
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:
+              f.write('## Retained archive recovery (dry run only)\n')
+              if not r['days']: f.write('No retained boards in current date window.\n')
+              for day,item in r['days'].items():
+                  f.write(f"- {day}: {item['recovered']}\n")
+          PY
       - name: Test result summary
         if: always()
         run: |
@@ -42,7 +59,7 @@ jobs:
                   f.write('Test report unavailable: compilation or runner failed.\n')
               else:
                   r=json.loads(p.read_text())
-                  f.write(f"## Volleyball V6.19: {r['passed']}/{r['suites']} suites passed\n")
+                  f.write(f"## Volleyball V6 regression: {r['passed']}/{r['suites']} suites passed\n")
                   for item in r['results']:
                       f.write(f"- {item['suite']}: {item['state']} ({item['seconds']} s)\n")
           PY
@@ -50,6 +67,8 @@ jobs:
         if: always()
         with:
           name: volleyball-v6-regression
-          path: volleyball-v6-regression.json
+          path: |
+            volleyball-v6-regression.json
+            volleyball-v621-dry-run.json
           if-no-files-found: ignore
           retention-days: 7
