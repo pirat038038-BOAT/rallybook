@@ -24,6 +24,7 @@ on:
       - 'scripts/*football-hourly-stage-validation.cjs'
       - 'scripts/*football-release-candidate-stage.cjs'
       - 'scripts/*football-openfootball-stage.py'
+      - 'scripts/*football-openfootball-mapping.cjs'
       - 'data/football-openfootball-2025-26.json'
       - 'scripts/*football-league-release-preflight.cjs'
       - 'scripts/*football-native-context*.py'
@@ -238,6 +239,17 @@ jobs:
         with:
           name: football-openfootball-stage
           path: football-openfootball-stage.json
+          retention-days: 7
+      - run: node scripts/check-football-openfootball-mapping.cjs
+      - name: Review OpenFootball team and match identities against retained native history
+        run: |
+          node scripts/football-openfootball-mapping.cjs football-openfootball-stage.json football-native-context-stage.json > football-openfootball-mapping.json
+          node -e "const r=require('./football-openfootball-mapping.json'); console.log(JSON.stringify({sourceRows:r.sourceRows,states:r.states,leagues:r.leagues.map(l=>({leagueId:l.leagueId,nativeSeasonRows:l.nativeSeasonRows,states:l.states,teams:l.teams.length,corroboratedTeams:l.teams.filter(t=>t.state==='corroboratedCandidate').length})),canonicalWrites:r.canonicalWrites})); if(r.canonicalWrites!==0||r.networkRequests!==0||r.publicationAuthorized!==false)process.exit(1)"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-openfootball-mapping
+          path: football-openfootball-mapping.json
           retention-days: 7
       - name: Audit retained Priority A data (no provider requests)
         run: node scripts/football-league-refresh-review.cjs > football-league-refresh-review.json
