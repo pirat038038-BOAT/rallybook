@@ -21,6 +21,7 @@ on:
       - 'scripts/*football-league-hourly-review.cjs'
       - 'scripts/*football-league-release-preflight.cjs'
       - 'scripts/*football-native-context*.py'
+      - 'scripts/*football-1x2-recovery-stage.py'
       - 'scripts/*football-provider-mapping-stage.cjs'
       - 'scripts/*football-historical-backfill-stage.cjs'
       - 'scripts/build-sports-details.py'
@@ -150,6 +151,17 @@ jobs:
         with:
           name: football-league-release-preflight
           path: football-league-release-preflight.json
+          retention-days: 7
+      - run: python scripts/check-football-1x2-recovery-stage.py
+      - name: Recover verified native full-time odds into isolated daily boards
+        run: |
+          python scripts/football-1x2-recovery-stage.py --days 14 --stage > football-1x2-recovery-stage.json
+          python -c "import json; r=json.load(open('football-1x2-recovery-stage.json')); print(json.dumps({k:r[k] for k in ('totals','filled','freshFilled','retainedFilled','missingDates','inputFilesVerified','networkRequests','canonicalWrites')})); assert r['canonicalWrites']==0 and r['networkRequests']==0 and r['publicationAuthorized'] is False"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-1x2-recovery-stage
+          path: football-1x2-recovery-stage.json
           retention-days: 7
       - name: Audit retained Priority A data (no provider requests)
         run: node scripts/football-league-refresh-review.cjs > football-league-refresh-review.json
