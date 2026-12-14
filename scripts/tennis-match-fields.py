@@ -2419,11 +2419,12 @@ def read_health_input(path):
     except (OSError,ValueError):return {}
 
 
-def recover_daily_birth_dates(doc, profiles, profile_catalog=None):
+def recover_daily_birth_dates(doc, profiles, profile_catalog=None, ranking_bios=None):
     """Fill missing DOB only from exact saved profile identity, never current age or rank."""
     count=0
     conflicts=0
     profile_catalog=profile_catalog if isinstance(profile_catalog,dict) else {}
+    ranking_bios=ranking_bios if isinstance(ranking_bios,dict) else {}
     day=doc['date']
     def valid(value):
         try:return isinstance(value,str) and dt.date.fromisoformat(value).isoformat()==value and '1900-01-01'<=value<=day
@@ -2457,12 +2458,22 @@ def recover_daily_birth_dates(doc, profiles, profile_catalog=None):
                 if tour in ('men','women') and member.get('gender') in (None,'','unconfirmed',tour) and valid(record.get('birthDate')):
                     if not record.get('url') or canonical_profile_url(record['url'])==url:
                         catalog_observation=(record['birthDate'],tour)
-            combined=observations+([catalog_observation] if catalog_observation else [])
+            # Shared ranking biographies retain URL-bound dates from singles,
+            # doubles and career registries. Do not infer DOB from saved age.
+            ranked_bio=ranking_bios.get(url)
+            ranking_observation=None
+            if isinstance(ranked_bio,dict) and canonical_profile_url(ranked_bio.get('url'))==url:
+                tour=ranked_bio.get('tour')
+                if (tour in ('men','women') and member.get('gender') in (None,'','unconfirmed',tour)
+                    and ODDS['team_key'](ranked_bio.get('name') or '', 'tennis','')==name
+                    and valid(ranked_bio.get('birthDate'))):
+                    ranking_observation=(ranked_bio['birthDate'],tour)
+            combined=observations+([catalog_observation] if catalog_observation else [])+([ranking_observation] if ranking_observation else [])
             if len(set(combined))>1:conflicts+=1;continue
             if combined:
                 member['birthDate']=combined[0][0]
                 member['birthDateSource']=url
-                member['birthDateEvidence']='verified_explorer_profile' if observations else 'retained_profile_catalog'
+                member['birthDateEvidence']='verified_explorer_profile' if observations else 'retained_profile_catalog' if catalog_observation else 'retained_ranking_biography'
                 count+=1
     return count,conflicts
 
@@ -2487,6 +2498,12 @@ def update(today, cache, daily=DAILY):
     except (OSError,ValueError):
         profile_catalog={}
     if not isinstance(profile_catalog,dict):profile_catalog={}
+    try:
+        with gzip.open(ROOT/'dist/ranking-bios.json.gz','rb') as stream:
+            ranking_bios=json.loads(stream.read())
+    except (OSError,EOFError,ValueError):
+        ranking_bios={}
+    if not isinstance(ranking_bios,dict):ranking_bios={}
     reviewed=json.loads((ROOT/'scripts/reviewed-tennis-catalogue-metadata.json').read_bytes())
     ranking_cache={}
     archive_health=[]
@@ -2516,7 +2533,7 @@ def update(today, cache, daily=DAILY):
             continue
         before_columns=daily_column_coverage(doc,include_eligible_ids=True)
         counts=recover(doc,cache)
-        counts['birthDatesRecovered'],counts['birthDateConflicts']=recover_daily_birth_dates(doc,saved_profiles,profile_catalog)
+        counts['birthDatesRecovered'],counts['birthDateConflicts']=recover_daily_birth_dates(doc,saved_profiles,profile_catalog,ranking_bios)
         ranking_names=ranking_profile_names(daily/'rankings',day,today,ranking_cache)
         # Never rebind old fixtures against a current provider board.
         counts['catalogueTitles']=0 if offset<-2 else apply_catalogue(doc,catalogue,profile_catalog,ranking_names)
