@@ -24,6 +24,24 @@ assert fact['checkedAt']==stamp and fact['participants']==row[3:5]
 for fragment in ('Today','03.12.2026'):
     detail = parse(page.replace('Today',fragment).replace('indoors','clay outdoors'),row,players,stamp)
     assert detail['surface']=='CLAY' and detail['venue']=='O'
+# Explicit surface aliases with independent venue evidence. Missing or
+# conflicting surface/venue labels never become guessed facts.
+for label,expected in [
+    ('hard court (indoors)',{'surface':'HARD','venue':'I'}),
+    ('outdoor clay court',{'surface':'CLAY','venue':'O'}),
+    ('grass courts',{'surface':'GRASS'}),
+    ('carpet court outdoors',{'surface':'CARPET','venue':'O'}),
+    ('hardcourt',{'surface':'HARD'}),
+    ('indoors',{'venue':'I'}),
+    ('hard court indoor outdoor',{'surface':'HARD'}),
+    ('grass clay court outdoors',{'venue':'O'}),
+    ('hard/clay',{}),('synthetic hard court',{}),('court',{}),
+]:
+    assert fields['explicit_court_fields'](label)==expected
+    parsed=parse(page.replace('indoors',label),row,players,stamp)
+    assert {k:parsed[k] for k in ('surface','venue') if k in parsed}==expected
+    assert parsed['round']=='R16' and parsed['participants']==row[3:5]
+print('PASS: explicit court aliases, independent venue, ambiguous surface and exact identity')
 for body in (page.replace('123','124'),page.replace('Today','02.12.2026'),page.replace('03:13','03:15'),
              page.replace('Berlin','Bangkok'),page.replace('Today','Tomorrow')):
     assert parse(body,row,players,stamp) is None
