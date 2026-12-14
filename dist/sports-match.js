@@ -152,18 +152,18 @@ function teamRankChart(points,kind){
   const labels=part.map(()=>[]);
   const series=(field,color,scale,dashed,isRank)=>{
    let prev=null;
-   part.forEach((p,i)=>{const item=p[field],v=isRank?item?.rank:item;if(v==null){prev=null;return}
+   part.forEach((p,i)=>{const item=p[field],v=isRank?item?.rank:item;if(!Number.isFinite(v)||(isRank?(!Number.isSafeInteger(v)||v<1):v<=1)){prev=null;return}
     const xx=x(i),yy=scale(v),scope=isRank?item.scope:null;
     if(prev&&(!isRank||prev.scope===scope))svg+='<path d="M'+prev.x+' '+prev.y+' L'+xx+' '+yy+'" stroke="'+color+'" stroke-width="2" fill="none"'+(dashed?' stroke-dasharray="6 4"':'')+'/>';
     const fill=p.result==='W'?'#1769b1':p.result==='L'?'#c53030':'#b7791f';
     svg+='<circle cx="'+xx+'" cy="'+yy+'" r="4" fill="'+fill+'" stroke="'+color+'"><title>'+esc(p.date+' · '+p.opponent+' · '+(isRank?item.label+' · #'+v:v.toFixed(2))+' · '+p.result)+'</title></circle>';
-    labels[i].push({x:xx,y:yy-10,value:isRank?v:v.toFixed(2),color});
+    labels[i].push({x:xx,y:yy-10,pointY:yy,value:isRank?v:v.toFixed(2),color,field});
     prev={x:xx,y:yy,scope};
    });
   };
   if(kind==='change')series('own','#16704b',yRank,false,true);
   else{series('price','#16704b',yOdds,true,false);series('oppPrice','#d97706',yOdds,true,false);series('own','#165ca8',yRank,false,true);series('opp','#7c3aed',yRank,false,true)}
-  for(const group of labels){group.sort((a,b)=>b.y-a.y);let ceiling=Infinity;for(const label of group){const yy=Math.min(label.y,ceiling);ceiling=yy-15;svg+='<text data-rank-indicator="true" x="'+label.x+'" y="'+yy+'" text-anchor="middle" font-size="12" font-weight="700" fill="'+label.color+'" stroke="white" stroke-width="3" paint-order="stroke">'+esc(label.value)+'</text>'}}
+  for(const group of labels){group.sort((a,b)=>b.y-a.y);let ceiling=Infinity;for(const label of group){const yy=Math.min(label.y,ceiling);ceiling=yy-15;if(label.y-yy>3)svg+='<line x1="'+label.x+'" x2="'+label.x+'" y1="'+(yy+3)+'" y2="'+(label.pointY-5)+'" stroke="'+label.color+'" stroke-width="1" opacity=".65"/>';svg+='<text data-rank-indicator="true" data-series="'+label.field+'" x="'+label.x+'" y="'+yy+'" text-anchor="middle" font-size="12" font-weight="700" fill="'+label.color+'" stroke="white" stroke-width="3" paint-order="stroke">'+esc(label.value)+'</text>'}}
   part.forEach((p,i)=>{svg+=txt(x(i),311,p.date)+txt(x(i),326,String(p.opponent||'').slice(0,12))+txt(x(i),342,p.result||'—')});
   out+='<div style="overflow-x:auto;margin:8px 0">'+svg+'</svg></div>';
  }
