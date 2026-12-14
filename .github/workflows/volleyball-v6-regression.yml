@@ -1,0 +1,55 @@
+name: Volleyball V6 regression
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/volleyball_*.py'
+      - 'scripts/volleybox_database_v2.py'
+      - 'scripts/test-volleyball-*.py'
+      - 'scripts/run-volleyball-v6-tests.py'
+      - 'data/volleyball-priority-a-v6.json'
+      - '.github/workflows/volleyball-v6-regression.yml'
+permissions:
+  contents: read
+concurrency:
+  group: volleyball-v6-regression-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Compile and run offline tests
+        run: |
+          python -m py_compile scripts/volleyball_*.py scripts/volleybox_database_v2.py scripts/test-volleyball-*.py scripts/run-volleyball-v6-tests.py
+          python scripts/run-volleyball-v6-tests.py --report volleyball-v6-regression.json
+      - name: Test result summary
+        if: always()
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          p = Path('volleyball-v6-regression.json')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:
+              if not p.exists():
+                  f.write('Test report unavailable: compilation or runner failed.\n')
+              else:
+                  r=json.loads(p.read_text())
+                  f.write(f"## Volleyball V6.19: {r['passed']}/{r['suites']} suites passed\n")
+                  for item in r['results']:
+                      f.write(f"- {item['suite']}: {item['state']} ({item['seconds']} s)\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: volleyball-v6-regression
+          path: volleyball-v6-regression.json
+          if-no-files-found: ignore
+          retention-days: 7
