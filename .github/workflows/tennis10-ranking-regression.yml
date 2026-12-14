@@ -12,6 +12,7 @@ on:
       - 'scripts/check-tennis10-retained-archive.cjs'
       - 'scripts/build-ranking-summary.py'
       - 'scripts/test-ranking-summary.py'
+      - 'scripts/check-tennis10-annual-summary.cjs'
       - '.github/workflows/tennis10-ranking-regression.yml'
   push:
     branches: [tennis10-ranking-exception-hardening, tennis10-main-integration-v11]
@@ -33,6 +34,21 @@ jobs:
       - run: node scripts/test-tennis-ranking-exceptions.cjs
       - name: Audit actual retained ranking archive (read-only)
         run: node scripts/check-tennis10-retained-archive.cjs
+      - name: Cross-check annual summary without publishing data
+        run: |
+          python3 - <<'PY' > "$RUNNER_TEMP/tennis10-annual-summary.json"
+          import runpy, json, gzip
+          from pathlib import Path
+          root = Path('dist').resolve()
+          def read(name):
+              p = (root/name).resolve()
+              if not p.is_relative_to(root): raise ValueError('outside dist')
+              raw = p.read_bytes()
+              return json.loads(gzip.decompress(raw) if p.suffix == '.gz' else raw)
+          summarize = runpy.run_path('scripts/build-ranking-summary.py')['summarize']
+          print(json.dumps(summarize(read('ranking-history.json'), read)))
+          PY
+          node scripts/check-tennis10-annual-summary.cjs "$RUNNER_TEMP/tennis10-annual-summary.json"
   profile:
     runs-on: ubuntu-latest
     timeout-minutes: 15
