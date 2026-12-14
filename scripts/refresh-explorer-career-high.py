@@ -1338,6 +1338,10 @@ def daily_rank_gaps(candidates,verified,data,folder,day):
     """Read today's and next three days' retained Bangkok fixtures; exact roster identity only."""
     result={}
     stats={'daysRead':0,'matches':0,'expectedSlots':0,'confirmedSlots':0,'unlinkedSlots':0,'missingRankSlots':0,'profilesWithGaps':0}
+    stats['bySide']={side:{'expectedSlots':0,'confirmedSlots':0,'unlinkedSlots':0,'missingRankSlots':0} for side in ('A','B')}
+    def bump(side,field,count=1):
+        stats[field]+=count
+        stats['bySide'][side][field]+=count
     official={}
     for key,r in data.get('players',{}).items():
         if not isinstance(r,dict) or r.get('provider')!='WTA' or not re.fullmatch(r'women:\d+',key):continue
@@ -1355,34 +1359,35 @@ def daily_rank_gaps(candidates,verified,data,folder,day):
         for row in doc['matches']:
             if not isinstance(row,list) or len(row)<11 or row[10] not in ('singles','doubles') or row[5] not in ('scheduled','live','unconfirmed','completed','retired'):continue
             if not isinstance(row[0],str) or not row[0].startswith('te-') or row[0] in seen:continue
-            seen.add(row[0]);stats['matches']+=1;stats['expectedSlots']+=4 if row[10]=='doubles' else 2
+            seen.add(row[0]);stats['matches']+=1
             kind=row[10]
             event=doc['events'].get(row[2],{}) if isinstance(row[2],str) else {}
             if not isinstance(event,dict):event={}
             gender=row[15] if len(row)>15 and row[15] in ('men','women','mixed') else event.get('gender')
             # Keep the expected slot denominator even when a retained side is malformed.
             match_members=[]
-            for key in row[3:5]:
+            for side_label,key in zip(('A','B'),row[3:5]):
+                bump(side_label,'expectedSlots',2 if kind=='doubles' else 1)
                 side=doc['players'].get(key,{}) if isinstance(key,str) else {}
                 if not isinstance(side,dict):side={}
                 members=side.get('members',[]) if kind=='doubles' else [side]
                 if not isinstance(members,list):members=[]
                 # An oversized team is ambiguous; do not guess which two played.
                 if kind=='doubles' and len(members)>2:members=[]
-                stats['unlinkedSlots']+=max(0,(2 if kind=='doubles' else 1)-len(members))
-                match_members.extend(members)
-            urls=[url_key(m.get('url')) if isinstance(m,dict) and isinstance(m.get('url'),str) else None for m in match_members]
-            for member,u in zip(match_members,urls):
+                bump(side_label,'unlinkedSlots',max(0,(2 if kind=='doubles' else 1)-len(members)))
+                match_members.extend((side_label,m) for m in members)
+            urls=[url_key(m.get('url')) if isinstance(m,dict) and isinstance(m.get('url'),str) else None for _,m in match_members]
+            for (side_label,member),u in zip(match_members,urls):
                 # A player cannot occupy multiple participant slots in one match.
-                if not u or urls.count(u)>1:stats['unlinkedSlots']+=1;continue
+                if not u or urls.count(u)>1:bump(side_label,'unlinkedSlots');continue
                 candidate=candidates.get(u)
-                if not candidate:stats['unlinkedSlots']+=1;continue
+                if not candidate:bump(side_label,'unlinkedSlots');continue
                 p,tour=candidate
                 known=member.get('gender') or gender
                 if not member.get('name') or name_key(member['name'])!=name_key(p.get('name','')) or (known in ('men','women') and tour and known!=tour) or (member.get('birthDate') and p.get('birthDate') and member['birthDate']!=p['birthDate']):
-                    stats['unlinkedSlots']+=1;continue
+                    bump(side_label,'unlinkedSlots');continue
                 if kind in verified.get(u,{}):
-                    stats['confirmedSlots']+=1;continue
+                    bump(side_label,'confirmedSlots');continue
                 def usable(r,t):
                     if not isinstance(r,dict) or not tour or tour!=t or name_key(r.get('name',''))!=name_key(p.get('name','')) or (p.get('birthDate') and p['birthDate']!=r.get('birthDate')):return False
                     records=r.get('records')
@@ -1390,15 +1395,18 @@ def daily_rank_gaps(candidates,verified,data,folder,day):
                     return isinstance(rec,dict) and type(rec.get('rank')) is int and 1<=rec['rank']<=100000
                 w=official.get(u);a=data.get('atpPlayers',{}).get(u)
                 if not p.get('wtaIdentityConflict') and usable(w,'women'):
-                    stats['confirmedSlots']+=1;continue
+                    bump(side_label,'confirmedSlots');continue
                 if not p.get('atpIdentityConflict') and isinstance(a,dict) and a.get('provider')=='ATP' and a.get('source')==u and a.get('tour')=='men' and usable(a,'men'):
-                    stats['confirmedSlots']+=1;continue
-                stats['missingRankSlots']+=1
+                    bump(side_label,'confirmedSlots');continue
+                bump(side_label,'missingRankSlots')
                 item=result.setdefault(u,{'firstDay':date,'kinds':set(),'slots':0,'dates':set()})
                 item['kinds'].add(kind);item['slots']+=1;item['dates'].add(date)
     stats['profilesWithGaps']=len(result)
     n=stats['expectedSlots']
     stats['confirmedPct']=round(100*stats['confirmedSlots']/n,2) if n else None
+    for totals in stats['bySide'].values():
+        n=totals['expectedSlots']
+        totals['confirmedPct']=round(100*totals['confirmedSlots']/n,2) if n else None
     return result,stats
 
 def daily_priority_outcome(gaps,attempted,records,candidates):
@@ -1719,6 +1727,7 @@ def main():
     # Measure the requested discipline, not just whether any rank was returned.
     daily_outcome=daily_priority_outcome(daily_gaps,attempted_urls,records,candidates)
     data['profileRecoveryQueue']['dailyCareerHighPriority'].update(daily_outcome)
+    print('TENNIS_DAILY_CAREER_HIGH_HOURLY '+json.dumps({'plannedAt':data['profileRecoveryQueue']['plannedAt'],'sourcePaused':paused,**data['profileRecoveryQueue']['dailyCareerHighPriority']},sort_keys=True),flush=True)
     if attempted_urls and queue_levels:data['levelPriorityCycle']=level_cycle+1
     data['profileRecoveryQueue'].update(explorer_queue_outcomes(data['profileRecoveryQueue']['selected'],attempted_urls,identity_urls,success,paused))
     candidates,identity_stats=recover_identities(base_candidates,identities,records)
