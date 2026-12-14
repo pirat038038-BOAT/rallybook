@@ -90,7 +90,7 @@ def apply(doc,archive,now):
  counts=collections.Counter(r.get('id') for r in rows)
  diagnostics={};recovered=pairs([r for r in rows if r.get('date')==doc['date'] and counts[r.get('id')]==1],archive['records'],now,diagnostics);changed=0;retained=0;updated=filled=refreshed=0
  diagnostics['duplicateFixtureIds']=sum(v>1 for v in counts.values())
- stored_recovered=0
+ stored_recovered=0;updated_providers=collections.Counter();candidate_ids=set(recovered)
  for row in rows:
   if row.get('date')!=doc['date'] or counts[row.get('id')]!=1:continue
   q=recovered.get(row.get('id'))
@@ -101,6 +101,7 @@ def apply(doc,archive,now):
    from_stored=True
   else:from_stored=False
   if not q:continue
+  candidate_ids.add(row['id'])
   old=row.get('priceInfo');old=old if isinstance(old,dict) else {};t=instant(old.get('checkedAt'))
   # Keep a newer selected observation only when the same quality validator
   # accepts its source, binding, displayed pair, phase and observation time.
@@ -112,10 +113,11 @@ def apply(doc,archive,now):
   if verified and compatible and t and instant(q['checkedAt'])<=t<=now and old.get('observationBasis')!='last_price_change':retained+=1;continue
   if row.get('priceInfo')!=q or row.get('prices')!=[x['price'] for x in q['sides']]:
    row['priceInfo']=q;row['prices']=[x['price'] for x in q['sides']];row['priceCheck']={'status':'ok','source':q['source'],'checkedAt':q['checkedAt']};changed+=1;updated+=1
+   updated_providers[q['provider']]+=1
    if from_stored:stored_recovered+=1
    if verified and compatible:refreshed+=1
    else:filled+=1
- return {'eligiblePairs':len(recovered),'changes':changed,'newerRetained':retained,'updatedMatches':updated,'storedPairRecovered':stored_recovered,'filledMatches':filled,'refreshedMatches':refreshed,'priceDiagnostics':diagnostics}
+ return {'eligiblePairs':len(recovered),'changes':changed,'newerRetained':retained,'updatedMatches':updated,'storedPairRecovered':stored_recovered,'candidateMatches':len(candidate_ids),'updatedByProvider':dict(updated_providers),'filledMatches':filled,'refreshedMatches':refreshed,'priceDiagnostics':diagnostics}
 def read(p):return json.loads(gzip.decompress(p.read_bytes()))
 def main():
  now=dt.datetime.now(dt.timezone.utc);today=now.astimezone(TH).date();health={'checkedAt':now.isoformat(),'dates':{}}
