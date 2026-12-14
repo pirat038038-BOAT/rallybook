@@ -287,3 +287,18 @@ const masterSheets=R.rankExportSheets(masterPlayers,masterRows,{master:true,cove
 assert.equal(masterSheets.find(s=>s.name==='Master overview').rows.find(r=>r[0]==='Coverage ถ่วงน้ำหนัก (%)')[1],54);
 assert.equal(masterSheets.find(s=>s.name==='Player comparison').rows.length,2);
 console.log('PASS: V18 weighted master coverage, unconfirmed calendar classification, scoped navigation and workbook summary/pair sheets');
+
+const qualityFixture={today:'2026-02-01',calendarVerified:true,expected:['2026-01-05','2026-01-05','2026-01-12','bad'],publications:[['2026-01-05','',true],['2026-01-05','',false],['2026-01-19','',true]],players:{'https://example.test/a/':[[0,10],[0,11],[8,15],[1,0],[2]],'https://example.test/a?x':null}};
+const quality=R.rankDatabaseQuality(qualityFixture);
+assert.equal(quality.records,5);assert.equal(quality.validRecords,1);
+for(const key of ['duplicateProfileKey','invalidProfile','missingPublication','duplicatePublicationDate','unexpectedPublication','invalidExpectedDate','duplicateExpectedDate','invalidRank','badReference','duplicateReference','malformedRecord','incompletePublication'])assert.equal(quality[key],1,key);
+assert.equal(quality.issueCount,12);assert.equal(quality.recordQuality,20);
+assert.equal(R.rankDatabaseQuality(qualityFixture),quality);
+const manyIssues=R.rankDatabaseQuality({...qualityFixture,players:{'https://example.test/b/':Array.from({length:250},()=>[99,-1])}});
+assert.equal(manyIssues.badReference,250);assert.equal(manyIssues.invalidRank,250);assert.equal(manyIssues.issues.length,200);assert.equal(manyIssues.omitted,manyIssues.issueCount-200);
+const archiveQuality=R.rankQualityArchives([{gender:'men'},{gender:'men'}],[qualityFixture,qualityFixture],'singles');
+assert.equal(archiveQuality.length,1);
+assert(R.rankQualityHtml(archiveQuality).includes('Ranking Database Quality Center'));
+const qualitySheets=R.rankExportSheets([],[],{qualityArchives:archiveQuality});
+assert.equal(qualitySheets.at(-2).name,'Database quality');assert.equal(qualitySheets.at(-1).rows.length,13);
+console.log('PASS: V19 archive quality, issue sample cap, cache, unique archive and workbook reports');
