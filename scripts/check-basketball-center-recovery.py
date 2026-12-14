@@ -22,4 +22,19 @@ assert rank([new],{},now)==new
 assert rank([repair,women],{'x':attempt(1,'basketball/nba','new')},now)==women
 assert rank([repair,women],{},now)==repair
 assert rank([repair],{'x':attempt(1,'basketball/nba','repair')},now)==repair
-print('PASS recovery scheduling: 9 assertions')
+# History gets two of the existing hourly opportunities, but never
+# increases the number of selected jobs. All timestamps below are UTC.
+historical_time=dt.datetime.fromisoformat('2026-12-14T09:00:00+00:00')
+normal_time=dt.datetime.fromisoformat('2026-12-14T10:00:00+00:00')
+old={**job('old','basketball/nba',False,3,start=1),'historical':True}
+older={**job('older','basketball/nba',False,3,start=0),'historical':True}
+fresh={**job('fresh','basketball/nba',False,3,start=2),'historical':False}
+assert MODULE['historical_slot'](historical_time)
+assert not MODULE['historical_slot'](normal_time)
+assert rank([old,fresh],{},historical_time)==old
+assert rank([old,fresh],{},normal_time)==fresh
+assert rank([fresh],{},historical_time)==fresh
+assert rank([old],{},normal_time)==old
+assert rank([old,older],{},historical_time)==older
+assert MODULE['HISTORY_DAYS']==31 and MODULE['RECENT_DAYS']==8
+print('PASS recovery scheduling: 17 assertions')
