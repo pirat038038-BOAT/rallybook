@@ -40,4 +40,34 @@ class Check(unittest.TestCase):
         d=doc();d['events'][0]['date']='2026-01-01T20:30:00'
         self.assertFalse(M['parse'](d,JOB,LEAGUE,NOW)['rows'])
 
+
+    def test_reviewed_candidates(self):
+        master=[LEAGUE,dict(id='FB0002',priority='A',country='England',name="Women's Super League (WSL)",gender='Women'),
+                dict(id='FB0004',priority='A',country='Spain',name='Liga F',gender='Women'),
+                dict(id='FB0005',priority='A',country='Italy',name='Serie A',gender='Men'),
+                dict(id='FB0014',priority='A',country='Netherlands',name='Vrouwen Eredivisie',gender='Women')]
+        self.assertEqual(len(M['bindings'](master)),2)
+        self.assertEqual(len(M['bindings'](master,True)),5)
+        self.assertEqual(M['plan'](master,NOW.date(),30,4,0,True,['FB0004'])[0]['feed'],'soccer/esp.w.1')
+        self.assertEqual(len(M['plan'](master,NOW.date(),30,4,28,True,['FB0004'])),2)
+        with self.assertRaises(ValueError):M['plan'](master,NOW.date(),14,4,0,False,['FB0004'])
+        with self.assertRaises(ValueError):M['plan'](master,NOW.date(),14,4,0,True,['FB0003'])
+        bad=[{**l,'gender':'Men'} if l['id']=='FB0004' else l for l in master]
+        self.assertNotIn('FB0004',M['bindings'](bad,True))
+    def test_reviewed_response_identity(self):
+        league=dict(id='FB0004',priority='A',country='Spain',name='Liga F',gender='Women')
+        job=dict(leagueId='FB0004',feed='soccer/esp.w.1',providerDate='2026-01-01')
+        d=doc();d['leagues'][0].update(slug='esp.w.1',name='Spanish Liga F')
+        rows=M['parse'](d,job,league,NOW)['rows']
+        self.assertEqual(len(rows),1)
+        self.assertEqual(rows[0]['gender'],'women')
+        self.assertEqual(rows[0]['leagueId'],'FB0004')
+        d['leagues'][0]['name']='Spanish La Liga'
+        with self.assertRaises(ValueError):M['parse'](d,job,league,NOW)
+        d['leagues'][0]['name']='Spanish Liga F'
+        with self.assertRaises(ValueError):M['parse'](d,job,{**league,'gender':'Men'},NOW)
+    def test_disputed_season(self):
+        d=doc();d['events'][0]['season']={'year':2026}
+        self.assertEqual(M['parse'](d,JOB,LEAGUE,NOW)['rejected'],1)
+
 if __name__=='__main__':unittest.main()
