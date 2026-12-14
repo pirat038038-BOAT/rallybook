@@ -386,21 +386,23 @@ def event_only_jobs(fresh,old,result_jobs,now,limit=4):
   g=group_key(item)
   if g not in groups:groups[g]=item
   else:deferred.append(item)
- # Keep the existing diverse rotation, but reserve one slot for today's
- # ready group when historical untested records would otherwise crowd it out.
- # This does not increase the request budget or bypass cooldown.
- selected=list(groups.values())[:limit]
+ # Reserve up to half the existing slots for distinct current-day
+ # groups, while retaining older-date rotation for the remaining slots.
+ # A source group remains a review hint, never proof of an edition.
  today=now.date().isoformat()
- if selected and not any(x[3]['date']==today for x in selected):
-  current=next((x for x in ready if x[3]['date']==today),None)
-  if current:
-   same=next((i for i,x in enumerate(selected) if group_key(x)==group_key(current)),None)
-   selected[same if same is not None else -1]=current
+ current_groups={}
+ for item in ready:
+  if item[3]['date']==today:current_groups.setdefault(group_key(item),item)
+ reserved=list(current_groups.values())[:min(limit,max(1,limit//2))] if limit>0 else []
+ reserved_groups={group_key(x) for x in reserved}
+ selected=reserved+[x for g,x in groups.items() if g not in reserved_groups][:max(0,limit-len(reserved))]
+ # Preserve the original oldest-attempt ordering within the selected lanes.
+ selected.sort(key=lambda x:x[:3])
  used={x[3]['id'] for x in selected}
  if len(selected)<limit:
   selected.extend(x for x in deferred if x[3]['id'] not in used)
   selected=selected[:limit]
- return [x[3] for x in selected],{'eligible':eligible,'cooldown':cooldown,'selected':len(selected),'limit':limit,'readyGroups':len(groups),'selectedGroups':len({group_key(x) for x in selected}),'deferredBudget':max(0,len(ready)-len(selected)),'todayReady':sum(x[3]['date']==today for x in ready),'todaySelected':sum(x[3]['date']==today for x in selected)}
+ return [x[3] for x in selected],{'eligible':eligible,'cooldown':cooldown,'selected':len(selected),'limit':limit,'readyGroups':len(groups),'selectedGroups':len({group_key(x) for x in selected}),'deferredBudget':max(0,len(ready)-len(selected)),'todayReady':sum(x[3]['date']==today for x in ready),'todayReadyGroups':len(current_groups),'todayReservedGroups':len(reserved),'todaySelected':sum(x[3]['date']==today for x in selected)}
 
 def event_only_attempt_record(record,original_event,recovered,error,reason):
  # Record the original source group, even when recovery replaces the event.
