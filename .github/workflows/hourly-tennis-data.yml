@@ -132,6 +132,7 @@ jobs:
           PYTHONDONTWRITEBYTECODE: "1"
           TZ: Asia/Bangkok
         run: |
+          python scripts/career-high-cadence.py --self-test
           python scripts/tennis-auto-column-target.py --self-test
           python scripts/check-tennis-match-fields.py
       - name: Refresh saved tennis career-high profiles independently
@@ -157,7 +158,7 @@ jobs:
           git config user.name "rallybook-hourly-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/tennis-career-high-cadence.json
-          git commit -m "Reserve twelve-hour tennis career-high collection"
+          git commit -m "Reserve hourly tennis career-high collection"
           python scripts/push-verified-main.py
           if timeout 150s python scripts/refresh-explorer-career-high.py; then
             python scripts/check-career-high.py
