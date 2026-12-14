@@ -28,7 +28,7 @@ def materialize(db,board,registry,day,now=None):
     if len(by_id)!=len(combined):raise ValueError('overlapping_full_partial_maps')
     # One archive transaction covers both fully and partially mapped fixtures.
     candidates=[]
-    A['review'](db,dict(profile=mapping['profile'],fixtures=combined),now,
+    review_report=A['review'](db,dict(profile=mapping['profile'],fixtures=combined),now,
         collect=candidates,allow_partial=True)
     clone=copy.deepcopy(board)
     rows={r['id']:r for r in clone['matches']}
@@ -73,6 +73,8 @@ def materialize(db,board,registry,day,now=None):
         if {k:v for k,v in old.items() if k!='bstatsReferenceRanks'}!={k:v for k,v in new.items() if k!='bstatsReferenceRanks'}:raise ValueError('unexpected_board_mutation')
     report=dict(status='private_reference_board_materialization',date=day.isoformat(),fixtureRows=len(rows),
         fullMappedFixtures=len(full),partialMappedFixtures=len(partial),registryBindings=mapping_report['registryBindings'],
+        mappingSideReasons=mapping_report['sideReasons'],mappingFixtureBlockers=mapping_report['fixtureBlockers'],
+        archiveSideCoverage=review_report['sideCoverage'],unresolvedDistinctKeys=mapping_report['unresolvedDistinctKeys'],
         columns={k:dict(v) for k,v in metrics.items()},filledPrivateReferenceCells=filled,filledPrivateReferenceSides=filled_sides,
         actualOfficialRankWrites=0,productionWrites=0,requestsAttempted=0,publicationEnabled=False,officialRankingVerified=False)
     return report,clone
@@ -104,6 +106,10 @@ def self_test():
         original=json.dumps(board,sort_keys=True);before=db.read_bytes()
         r,c=materialize(db,board,registry,day,now)
         assert r['partialMappedFixtures']==1 and r['filledPrivateReferenceCells']==2
+        assert r['mappingSideReasons']=={'A':{'mapped':1},'B':{'unmapped_side':1}}
+        assert r['archiveSideCoverage']['A']['candidateRows']==1
+        assert r['archiveSideCoverage']['B']['blockerCounts']=={'opposite_side_unmapped':1}
+        assert r['unresolvedDistinctKeys']==1
         assert c['matches'][0]['bstatsReferenceRanks'][0]['referencePoints']==0
         assert c['matches'][0]['bstatsReferenceRanks'][1] is None
         assert c['matches'][0]['bwfRanks']==row['bwfRanks']
