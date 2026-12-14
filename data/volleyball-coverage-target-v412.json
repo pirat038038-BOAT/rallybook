@@ -1,7 +1,7 @@
 {
   "version": "6.28",
-  "generatedAt": "2026-12-14T12:35:01.079384+00:00",
-  "sourceGeneratedAt": "2026-12-14T12:35:00.612092+00:00",
+  "generatedAt": "2026-12-14T12:58:50.274196+00:00",
+  "sourceGeneratedAt": "2026-12-14T12:58:49.555930+00:00",
   "targetPct": 90,
   "days": {
     "2026-12-14": {
@@ -5338,7 +5338,7 @@
       },
       "freshPriceMonitor": {
         "version": "6.27",
-        "checkedAt": "2026-12-14T12:35:00.612092+00:00",
+        "checkedAt": "2026-12-14T12:58:49.555930+00:00",
         "maxAgeSeconds": 3600,
         "targetPct": 90,
         "applicable": 36,
@@ -6325,7 +6325,7 @@
             "gender": "unknown",
             "status": "scheduled",
             "reason": "expired_quote",
-            "ageSeconds": 100601.546,
+            "ageSeconds": 102030.49,
             "ageBand": "over_60_minutes",
             "action": "review_last_successful_observation"
           },
@@ -6338,7 +6338,7 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "expired_quote",
-            "ageSeconds": 100601.743,
+            "ageSeconds": 102030.687,
             "ageBand": "over_60_minutes",
             "action": "review_last_successful_observation"
           },
@@ -6351,7 +6351,7 @@
             "gender": "women",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 358361.901,
+            "ageSeconds": 359790.845,
             "ageBand": "over_60_minutes",
             "action": "review_source_bookmaker_evidence"
           }
@@ -6431,9 +6431,9 @@
         },
         "freshPrice": {
           "applicable": 13,
-          "available": 1,
-          "coveragePct": 7.69,
-          "additionalNeeded": 11,
+          "available": 3,
+          "coveragePct": 23.08,
+          "additionalNeeded": 9,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -6672,12 +6672,12 @@
         "lossesA",
         "winsA"
       ],
-      "additionalFieldsTo90": 107,
+      "additionalFieldsTo90": 105,
       "worklist": {
         "providers": [
           {
             "provider": "Betapilive",
-            "additionalFieldsTo90": 86,
+            "additionalFieldsTo90": 85,
             "columns": [
               {
                 "column": "previousRankA",
@@ -6789,18 +6789,6 @@
                 ]
               },
               {
-                "column": "freshPrice",
-                "applicable": 6,
-                "available": 1,
-                "additionalNeeded": 5,
-                "coveragePct": 16.67,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
-              {
                 "column": "gender",
                 "applicable": 8,
                 "available": 3,
@@ -6810,6 +6798,18 @@
                   "Scores24",
                   "ESPN",
                   "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "freshPrice",
+                "applicable": 6,
+                "available": 2,
+                "additionalNeeded": 4,
+                "coveragePct": 33.33,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
                 ]
               },
               {
@@ -6860,20 +6860,8 @@
           },
           {
             "provider": "Scores24",
-            "additionalFieldsTo90": 36,
+            "additionalFieldsTo90": 35,
             "columns": [
-              {
-                "column": "freshPrice",
-                "applicable": 7,
-                "available": 0,
-                "additionalNeeded": 7,
-                "coveragePct": 0.0,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
               {
                 "column": "previousRankA",
                 "applicable": 7,
@@ -6905,6 +6893,18 @@
                 "sourceRoutes": [
                   "Scores24",
                   "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "freshPrice",
+                "applicable": 7,
+                "available": 1,
+                "additionalNeeded": 6,
+                "coveragePct": 14.29,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
                 ]
               },
               {
@@ -7730,17 +7730,8 @@
             "competition": "Liga Siatkowki, women",
             "gender": "women",
             "matches": 1,
-            "missingPriorityFields": 4,
+            "missingPriorityFields": 3,
             "columns": [
-              {
-                "column": "freshPrice",
-                "missing": 1,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
               {
                 "column": "previousRankA",
                 "missing": 1,
@@ -7773,17 +7764,8 @@
             "competition": "Poland. Tauron Liga",
             "gender": "men",
             "matches": 1,
-            "missingPriorityFields": 4,
+            "missingPriorityFields": 3,
             "columns": [
-              {
-                "column": "freshPrice",
-                "missing": 1,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
               {
                 "column": "previousRankA",
                 "missing": 1,
@@ -8544,57 +8526,57 @@
       },
       "freshPriceMonitor": {
         "version": "6.27",
-        "checkedAt": "2026-12-14T12:35:00.612092+00:00",
+        "checkedAt": "2026-12-14T12:58:49.555930+00:00",
         "maxAgeSeconds": 3600,
         "targetPct": 90,
         "applicable": 13,
-        "fresh": 1,
-        "missing": 12,
-        "coveragePct": 7.69,
-        "additionalNeeded": 11,
+        "fresh": 3,
+        "missing": 10,
+        "coveragePct": 23.08,
+        "additionalNeeded": 9,
         "reasons": {
-          "bookmaker_not_disclosed": 5,
-          "fresh": 1,
+          "bookmaker_not_disclosed": 3,
+          "fresh": 3,
           "no_selected_quote": 7
         },
         "ageBands": {
-          "15_30_minutes": 1,
-          "missing_or_invalid_time": 7,
-          "over_60_minutes": 5
+          "0_15_minutes": 5,
+          "30_60_minutes": 1,
+          "missing_or_invalid_time": 7
         },
         "byFixtureProvider": [
           {
             "fixtureProvider": "Scores24",
             "applicable": 7,
-            "fresh": 0,
-            "missing": 7,
-            "coveragePct": 0.0,
-            "additionalNeeded": 7,
+            "fresh": 1,
+            "missing": 6,
+            "coveragePct": 14.29,
+            "additionalNeeded": 6,
             "reasons": {
-              "bookmaker_not_disclosed": 4,
+              "bookmaker_not_disclosed": 3,
+              "fresh": 1,
               "no_selected_quote": 3
             },
             "ageBands": {
-              "missing_or_invalid_time": 3,
-              "over_60_minutes": 4
+              "0_15_minutes": 4,
+              "missing_or_invalid_time": 3
             }
           },
           {
             "fixtureProvider": "Betapilive",
             "applicable": 6,
-            "fresh": 1,
-            "missing": 5,
-            "coveragePct": 16.67,
-            "additionalNeeded": 5,
+            "fresh": 2,
+            "missing": 4,
+            "coveragePct": 33.33,
+            "additionalNeeded": 4,
             "reasons": {
-              "bookmaker_not_disclosed": 1,
-              "fresh": 1,
+              "fresh": 2,
               "no_selected_quote": 4
             },
             "ageBands": {
-              "15_30_minutes": 1,
-              "missing_or_invalid_time": 4,
-              "over_60_minutes": 1
+              "0_15_minutes": 1,
+              "30_60_minutes": 1,
+              "missing_or_invalid_time": 4
             }
           }
         ],
@@ -8616,15 +8598,16 @@
           {
             "quoteProvider": "Scores24",
             "applicable": 5,
-            "fresh": 0,
-            "missing": 5,
-            "coveragePct": 0.0,
-            "additionalNeeded": 5,
+            "fresh": 2,
+            "missing": 3,
+            "coveragePct": 40.0,
+            "additionalNeeded": 3,
             "reasons": {
-              "bookmaker_not_disclosed": 5
+              "bookmaker_not_disclosed": 3,
+              "fresh": 2
             },
             "ageBands": {
-              "over_60_minutes": 5
+              "0_15_minutes": 5
             }
           },
           {
@@ -8638,7 +8621,7 @@
               "fresh": 1
             },
             "ageBands": {
-              "15_30_minutes": 1
+              "30_60_minutes": 1
             }
           }
         ],
@@ -8656,7 +8639,7 @@
               "bookmaker_not_disclosed": 3
             },
             "ageBands": {
-              "over_60_minutes": 3
+              "0_15_minutes": 3
             }
           },
           {
@@ -8705,40 +8688,8 @@
               "no_selected_quote": 1
             },
             "ageBands": {
-              "15_30_minutes": 1,
+              "30_60_minutes": 1,
               "missing_or_invalid_time": 1
-            }
-          },
-          {
-            "country": "Poland",
-            "competition": "Liga Siatkowki, women",
-            "gender": "women",
-            "applicable": 1,
-            "fresh": 0,
-            "missing": 1,
-            "coveragePct": 0.0,
-            "additionalNeeded": 1,
-            "reasons": {
-              "bookmaker_not_disclosed": 1
-            },
-            "ageBands": {
-              "over_60_minutes": 1
-            }
-          },
-          {
-            "country": "Poland",
-            "competition": "Poland. Tauron Liga",
-            "gender": "men",
-            "applicable": 1,
-            "fresh": 0,
-            "missing": 1,
-            "coveragePct": 0.0,
-            "additionalNeeded": 1,
-            "reasons": {
-              "bookmaker_not_disclosed": 1
-            },
-            "ageBands": {
-              "over_60_minutes": 1
             }
           },
           {
@@ -8788,25 +8739,57 @@
             "ageBands": {
               "missing_or_invalid_time": 1
             }
+          },
+          {
+            "country": "Poland",
+            "competition": "Liga Siatkowki, women",
+            "gender": "women",
+            "applicable": 1,
+            "fresh": 1,
+            "missing": 0,
+            "coveragePct": 100.0,
+            "additionalNeeded": 0,
+            "reasons": {
+              "fresh": 1
+            },
+            "ageBands": {
+              "0_15_minutes": 1
+            }
+          },
+          {
+            "country": "Poland",
+            "competition": "Poland. Tauron Liga",
+            "gender": "men",
+            "applicable": 1,
+            "fresh": 1,
+            "missing": 0,
+            "coveragePct": 100.0,
+            "additionalNeeded": 0,
+            "reasons": {
+              "fresh": 1
+            },
+            "ageBands": {
+              "0_15_minutes": 1
+            }
           }
         ],
         "byStatus": [
           {
             "status": "scheduled",
             "applicable": 13,
-            "fresh": 1,
-            "missing": 12,
-            "coveragePct": 7.69,
-            "additionalNeeded": 11,
+            "fresh": 3,
+            "missing": 10,
+            "coveragePct": 23.08,
+            "additionalNeeded": 9,
             "reasons": {
-              "bookmaker_not_disclosed": 5,
-              "fresh": 1,
+              "bookmaker_not_disclosed": 3,
+              "fresh": 3,
               "no_selected_quote": 7
             },
             "ageBands": {
-              "15_30_minutes": 1,
-              "missing_or_invalid_time": 7,
-              "over_60_minutes": 5
+              "0_15_minutes": 5,
+              "30_60_minutes": 1,
+              "missing_or_invalid_time": 7
             }
           }
         ],
@@ -8903,32 +8886,6 @@
             "action": "review_existing_source_availability"
           },
           {
-            "matchId": "scores24-volleyball-72775330",
-            "fixtureProvider": "Scores24",
-            "quoteProvider": "Scores24",
-            "country": "Poland",
-            "competition": "Liga Siatkowki, women",
-            "gender": "women",
-            "status": "scheduled",
-            "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 9326.716,
-            "ageBand": "over_60_minutes",
-            "action": "review_source_bookmaker_evidence"
-          },
-          {
-            "matchId": "betapilive-volleyball-6b16116acdd963bcfc5451c5",
-            "fixtureProvider": "Betapilive",
-            "quoteProvider": "Scores24",
-            "country": "Poland",
-            "competition": "Poland. Tauron Liga",
-            "gender": "men",
-            "status": "scheduled",
-            "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 9326.716,
-            "ageBand": "over_60_minutes",
-            "action": "review_source_bookmaker_evidence"
-          },
-          {
             "matchId": "scores24-volleyball-73499194",
             "fixtureProvider": "Scores24",
             "quoteProvider": "Scores24",
@@ -8937,8 +8894,8 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 9326.716,
-            "ageBand": "over_60_minutes",
+            "ageSeconds": 247.667,
+            "ageBand": "0_15_minutes",
             "action": "review_source_bookmaker_evidence"
           },
           {
@@ -8950,8 +8907,8 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 9326.716,
-            "ageBand": "over_60_minutes",
+            "ageSeconds": 247.667,
+            "ageBand": "0_15_minutes",
             "action": "review_source_bookmaker_evidence"
           },
           {
@@ -8963,8 +8920,8 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 9326.716,
-            "ageBand": "over_60_minutes",
+            "ageSeconds": 247.667,
+            "ageBand": "0_15_minutes",
             "action": "review_source_bookmaker_evidence"
           }
         ],
@@ -10195,7 +10152,7 @@
       },
       "freshPriceMonitor": {
         "version": "6.27",
-        "checkedAt": "2026-12-14T12:35:00.612092+00:00",
+        "checkedAt": "2026-12-14T12:58:49.555930+00:00",
         "maxAgeSeconds": 3600,
         "targetPct": 90,
         "applicable": 11,
@@ -10208,8 +10165,8 @@
           "no_selected_quote": 8
         },
         "ageBands": {
-          "missing_or_invalid_time": 8,
-          "over_60_minutes": 3
+          "0_15_minutes": 3,
+          "missing_or_invalid_time": 8
         },
         "byFixtureProvider": [
           {
@@ -10224,8 +10181,8 @@
               "no_selected_quote": 8
             },
             "ageBands": {
-              "missing_or_invalid_time": 8,
-              "over_60_minutes": 3
+              "0_15_minutes": 3,
+              "missing_or_invalid_time": 8
             }
           }
         ],
@@ -10255,7 +10212,7 @@
               "bookmaker_not_disclosed": 3
             },
             "ageBands": {
-              "over_60_minutes": 3
+              "0_15_minutes": 3
             }
           }
         ],
@@ -10305,7 +10262,7 @@
               "bookmaker_not_disclosed": 3
             },
             "ageBands": {
-              "over_60_minutes": 3
+              "0_15_minutes": 3
             }
           }
         ],
@@ -10322,8 +10279,8 @@
               "no_selected_quote": 8
             },
             "ageBands": {
-              "missing_or_invalid_time": 8,
-              "over_60_minutes": 3
+              "0_15_minutes": 3,
+              "missing_or_invalid_time": 8
             }
           }
         ],
@@ -10441,8 +10398,8 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 9326.716,
-            "ageBand": "over_60_minutes",
+            "ageSeconds": 247.667,
+            "ageBand": "0_15_minutes",
             "action": "review_source_bookmaker_evidence"
           },
           {
@@ -10454,8 +10411,8 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 9326.716,
-            "ageBand": "over_60_minutes",
+            "ageSeconds": 247.667,
+            "ageBand": "0_15_minutes",
             "action": "review_source_bookmaker_evidence"
           },
           {
@@ -10467,8 +10424,8 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 9326.716,
-            "ageBand": "over_60_minutes",
+            "ageSeconds": 247.667,
+            "ageBand": "0_15_minutes",
             "action": "review_source_bookmaker_evidence"
           }
         ],
