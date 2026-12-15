@@ -165,7 +165,7 @@ function dailyCareerHigh(p,discipline,data=careerHighData,wtaIndex=careerHighWta
  if(!resolver)return null;
  const exact=resolver.resolve(p,discipline,data,wtaIndex);
  if(exact)return exact;
- const url=careerHighURL(p?.url||p?.explorerUrl||p?.profileUrl);
+ const url=resolver.profileURL(p,data);
  if(!url||!['singles','doubles'].includes(discipline))return null;
  const normalize=s=>String(s||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/['’]/g,'').trim();
  const year=s=>normalize(s).match(/\s*\((\d{4})\)$/)?.[1];
@@ -221,8 +221,10 @@ function dailyCareerHighCoverage(rows,data=careerHighData,wtaIndex=careerHighWta
    const players=kind==='doubles'?(Array.isArray(p?.members)?p.members.slice(0,2):[]):[p];
    if(kind==='doubles')while(players.length<2)players.push(null);
    return players.map(m=>{
-    if(r.supplemental||kind==='unknown'||!careerHighURL(m?.url))return 'unlinked';
-    const h=dailyCareerHigh({...m,gender:m.gender||r.event?.gender},kind,data,wtaIndex);
+    if(r.supplemental||kind==='unknown'||!m)return 'unlinked';
+    const player={...m,gender:m.gender||r.event?.gender};
+    const h=dailyCareerHigh(player,kind,data,wtaIndex);
+    if(!h&&!window.RallybookCareerHigh?.profileURL(player,data))return 'unlinked';
     return h?.needsReview?'review':h?.confirmed?'confirmed':h?'archiveOnly':'missing';
    });
   });
