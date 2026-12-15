@@ -72,6 +72,10 @@ jobs:
       - name: Verify actual published Daily data and report stale or unavailable source
         id: public_check
         run: node scripts/check-tennis-hourly-public.cjs
+      - name: Verify compressed public Daily snapshot independently
+        if: ${{ steps.public_check.outcome == 'success' }}
+        continue-on-error: true
+        run: python3 scripts/tennis-external-watchdog.py --verify-snapshot
   recover:
     needs: verify
     if: ${{ always() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.verify.outputs.public_outcome == 'failure' }}
