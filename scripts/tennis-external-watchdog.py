@@ -7,6 +7,7 @@ Optional JSONL log is local to the machine executing this script.
 import argparse
 import gzip
 import io
+import zlib
 import datetime as dt
 import json
 from pathlib import Path
@@ -105,7 +106,7 @@ def snapshot_issues(index, snapshot, today):
             issues.append("snapshot_tournament_count_mismatch")
     return issues
 
-def verify_snapshot(index, report, load=fetch_bytes, load_index=collect):
+def verify_snapshot(index, report, load=fetch_bytes, load_index=collect, clock=lambda:dt.datetime.now(UTC)):
     if report["status"]!="fresh":
         report["snapshotStatus"]="not_checked"
         return report
@@ -115,11 +116,11 @@ def verify_snapshot(index, report, load=fetch_bytes, load_index=collect):
             snapshot=decode_snapshot(load("daily/dates/"+today+".json.gz"))
             issues=snapshot_issues(index,snapshot,today)
             latest=load_index()
-        except (OSError,EOFError,ValueError,UnicodeError) as exc:
+        except (OSError,EOFError,ValueError,UnicodeError,zlib.error) as exc:
             report.update(status="attention",snapshotStatus="unavailable",snapshotError=type(exc).__name__)
             report["problems"].append("daily_snapshot_unreachable_or_invalid")
             return report
-        if not isinstance(latest,dict):
+        if not isinstance(latest,dict) or not isinstance(latest.get('dates'),dict):
             report.update(status="attention",snapshotStatus="unverified")
             report["problems"].append("snapshot_index_recheck_invalid")
             return report
@@ -127,7 +128,7 @@ def verify_snapshot(index, report, load=fetch_bytes, load_index=collect):
         if (latest.get("lastSuccessAt"),latest.get("updatedAt"),latest.get("dates",{}).get(today)) != (index.get("lastSuccessAt"),index.get("updatedAt"),index.get("dates",{}).get(today)):
             if attempt==0:
                 index=latest
-                report=audit(index,dt.datetime.now(UTC))
+                report=audit(index,clock())
                 if report["status"]!="fresh" or report["date"]!=today:
                     report["snapshotStatus"]="not_checked"
                     return report
@@ -172,7 +173,15 @@ def self_test():
     assert result["snapshotStatus"]=="verified" and result["snapshotMatches"]==1
     result=verify_snapshot(fresh_sample,audit(fresh_sample,now),lambda _:b"bad gzip",lambda:fresh_sample)
     assert result["snapshotStatus"]=="unavailable" and result["status"]=="attention"
-    print("PASS: external watchdog time boundary, Bangkok rollover, coverage and compressed Daily snapshot integrity")
+    newer=dict(fresh_sample,lastSuccessAt="2026-12-15T08:15:00+07:00")
+    result=verify_snapshot(fresh_sample,audit(fresh_sample,now),lambda _:packed,lambda:newer,lambda:now)
+    assert result["snapshotStatus"]=="verified" and result["sourceUpdatedAt"]==newer["lastSuccessAt"]
+    result=verify_snapshot(fresh_sample,audit(fresh_sample,now),lambda _:packed,lambda:{"dates":None})
+    assert result["snapshotStatus"]=="unverified"
+    changing=iter([newer,dict(newer,lastSuccessAt="2026-12-15T08:30:00+07:00")])
+    result=verify_snapshot(fresh_sample,audit(fresh_sample,now),lambda _:packed,lambda:next(changing),lambda:now)
+    assert "publication_changed_during_snapshot_check" in result["problems"]
+    print("PASS: external watchdog time boundary, Bangkok rollover, coverage, compressed Daily snapshot integrity and publication race")
     return 0
 
 def main():
