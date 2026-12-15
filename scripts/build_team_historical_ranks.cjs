@@ -191,6 +191,33 @@ function cachedNativePair(r,sport,state){
  const scope=v=>JSON.stringify([v.provider,v.season,v.league,v.scope,v.group??null,v.conference??null,v.split??null]);
  return scope(pair[0])===scope(pair[1])?pair:[];
 }
+// Direct recovery from observed ESPN football tables, with explicit match/table binding.
+function footballArchivePair(r,state){
+ if(!identity(r)||r.provider!=='ESPN'||!/^espn-football-[1-9]\d*$/.test(String(r.id)))return [];
+ const ids=[String(r.aId),String(r.bId)],start=time(r.start);
+ if(ids.some(id=>!/^[1-9]\d*$/.test(id)))return [];
+ const pattern=/^ESPN\|soccer\/([a-zA-Z0-9._-]+)\|(\d{4})$/;
+ const declared=(Array.isArray(r.tableKeys)?r.tableKeys:[]).filter(k=>typeof k==='string'&&pattern.test(k));
+ const contexts=(Array.isArray(r.sourceContexts)?r.sourceContexts:[]).filter(c=>c?.provider==='ESPN'&&c.tableEligible!==false&&typeof c.tableKey==='string'&&pattern.test(c.tableKey));
+ if(contexts.some(c=>!Array.isArray(c.teamIds)||c.teamIds.length!==2||c.teamIds.some((v,i)=>String(v)!==ids[i])||c.leagueName!==r.competition||c.feed!==c.tableKey.split('|')[1]||String(c.seasonYear)!==c.tableKey.split('|')[2]))return [];
+ const keys=[...new Set([...declared,...contexts.map(c=>c.tableKey)])];if(keys.length!==1)return [];
+ const key=keys[0],match=pattern.exec(key),archive=state?.footballRankHistory?.[key];
+ if(!archive||typeof archive!=='object'||Array.isArray(archive))return [];
+ const candidates=[];
+ for(const [day,obs] of Object.entries(archive)){
+  const at=time(obs?.checkedAt);
+  if(!Number.isFinite(at)||at>=start||start-at>86400000||!validDay(day)||new Date(at).toISOString().slice(0,10)!==day)continue;
+  const prefix='https://site.api.espn.com/apis/v2/sports/soccer/'+match[1]+'/standings?';
+  if(typeof obs.source!=='string'||!obs.source.startsWith(prefix)||obs.source.includes('#'))continue;
+  const seasons=obs.source.slice(prefix.length).split('&').filter(v=>v.startsWith('season='));
+  if(seasons.length!==1||seasons[0]!=='season='+match[2])continue;
+  const pair=ids.map(id=>obs.ranks?.[id]);
+  if(!pair.every(v=>Array.isArray(v)&&v.length===3&&typeof v[0]==='string'&&v[0].trim()&&typeof v[1]==='string'&&v[1].trim()&&Number.isSafeInteger(v[2])&&v[2]>0)||pair[0][0]!==pair[1][0]||pair[0][1]!==pair[1][1]||pair[0][2]===pair[1][2])continue;
+  candidates.push(pair.map(([scope,season,rank])=>({rank,scope,season,provider:'ESPN',league:key,source:obs.source,checkedAt:obs.checkedAt})));
+ }
+ candidates.sort((a,b)=>time(b[0].checkedAt)-time(a[0].checkedAt));
+ return candidates[0]||[];
+}
 function buildOverlay(sport,history,daily,previous={},snapshotDay=null,state=null){
  if(!sports.includes(sport)||!Array.isArray(history)||!Array.isArray(daily))throw Error('Invalid archive input');
  const groups=new Map(),ids=new Map();
@@ -203,7 +230,7 @@ function buildOverlay(sport,history,daily,previous={},snapshotDay=null,state=nul
   if(r.priceInfo||r.prices?.some(v=>v!=null))g.observedPriceRows.push(r);
   if(prePrices(r))g.priceRows.push(r);
   const retained=sport==='football'?retainedFootballRanks(r):nativeTablePair(r,sport,nativeIndex);
-  const cached=cachedNativePair(r,sport,state);
+  const cached=sport==='football'?footballArchivePair(r,state):cachedNativePair(r,sport,state);
   for(let side=0;side<2;side++)g.ranks[side].push(r.historicalRanks?.[side],r.standings?.[side],r.footballDataStandings?.[side],retained[side],cached[side]);
  }
  history.forEach(add);daily.forEach(add);
@@ -282,6 +309,7 @@ function selfTest(){
  const nativeStanding=(id,rank)=>({...s(rank),provider:'ESPN',teamId:id,league:'NBA',gender:'men',seasonYear:2026,basis:'latest_verified_table'});
  const donor={...native,id:'donor',standings:[nativeStanding('1',4),nativeStanding('2',8)]};
  const cache={tables:{[native.sourceContexts[0].tableKey]:{sport:'basketball',provider:'ESPN',leagueName:'NBA',source:donor.standings[0].source,checkedAt:donor.standings[0].checkedAt,rows:donor.standings}}};
+ const footballArchive={footballRankHistory:{[espn.tableKeys[0]]:{'2026-12-01':{checkedAt:'2026-12-01T08:00:00Z',source:'https://site.api.espn.com/apis/v2/sports/soccer/eng.1/standings?season=2026&groups=50',ranks:{'1':['overall','2026',4],'2':['overall','2026',8]}}}}};
  const checks={
   cacheRecover:buildOverlay('basketball',[native],[],{},null,cache).coverage.both===1,
   cacheRejectLate:cachedNativePair({...native,start:'2026-12-01T07:00:00Z'},'basketball',cache).length===0,
@@ -305,6 +333,13 @@ function selfTest(){
   recoverDailyOddsRejectLive:buildOverlay('football',[late],[{...pricedDaily,priceInfo:{...pricedDaily.priceInfo,inPlay:true}}]).coverage.preOddsAB===0,
   recoverDailyOddsRejectTie:buildOverlay('football',[late],[pricedDaily,{...pricedDaily,prices:[1.9,2.1]}]).coverage.preOddsAB===0,
   recoverDailyOddsRetain:buildOverlay('football',[late],[],buildOverlay('football',[late],[pricedDaily])).coverage.chartReady===1,
+  footballArchiveRecover:buildOverlay('football',[espn],[],{},null,footballArchive).coverage.both===1,
+  footballArchiveContextOnly:footballArchivePair({...espn,tableKeys:[],sourceContexts:[{provider:'ESPN',tableKey:espn.tableKeys[0],teamIds:['1','2'],leagueName:espn.competition,feed:'soccer/eng.1',seasonYear:2026}]},footballArchive).length===2,
+  footballArchiveRejectLate:footballArchivePair({...espn,start:'2026-12-01T08:00:00Z'},footballArchive).length===0,
+  footballArchiveRejectOld:footballArchivePair({...espn,start:'2026-12-03T12:00:00Z'},footballArchive).length===0,
+  footballArchiveRejectWrongKey:footballArchivePair({...espn,tableKeys:['ESPN|soccer/eng.2|2026']},footballArchive).length===0,
+  footballArchiveRejectMissingTeam:footballArchivePair({...espn,bId:'999'},footballArchive).length===0,
+  footballArchiveRejectScope:(()=>{const st=JSON.parse(JSON.stringify(footballArchive));st.footballRankHistory[espn.tableKeys[0]]['2026-12-01'].ranks['2'][0]='other';return footballArchivePair(espn,st).length===0})(),
   retainedEspn:buildOverlay('football',[bound],[]).coverage.both===1,
   retainedEspnNoOtherSport:buildOverlay('basketball',[bound],[]).coverage.both===0,
   retainedEspnRejectBinding:['matchId','start','tableKey'].every(k=>retainedFootballRanks({...bound,preKickoffRanks:{...evidence,[k]:'wrong'}}).length===0),
