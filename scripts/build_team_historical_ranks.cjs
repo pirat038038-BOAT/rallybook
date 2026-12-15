@@ -186,6 +186,14 @@ function main(args){
  if(args.includes('--self-test')){console.log(JSON.stringify(selfTest(),null,2));return}
  const rootArg=args.indexOf('--root'),root=rootArg>=0?args[rootArg+1]:'dist',write=args.includes('--write');
  if(!root)throw Error('Missing --root path');
+ const reviewArg=args.indexOf('--review-dir'),reviewDir=reviewArg>=0?args[reviewArg+1]:null;
+ if(reviewArg>=0&&(!reviewDir||reviewDir.startsWith('--')||write))throw Error('--review-dir requires a directory and cannot be combined with --write');
+ if(reviewDir){
+  const archiveRoot=fs.realpathSync(root);
+  fs.mkdirSync(reviewDir,{recursive:true});
+  const reviewRoot=fs.realpathSync(reviewDir);
+  if(reviewRoot===archiveRoot||reviewRoot.startsWith(archiveRoot+path.sep))throw Error('Review directory must be outside archive root');
+ }
  const read=p=>JSON.parse(z.gunzipSync(fs.readFileSync(p)).toString('utf8'));
  const rows=d=>{if(!Array.isArray(d?.matches))throw Error('Missing matches');return d.matches};
  let failed=false;
@@ -205,6 +213,10 @@ function main(args){
    console.log(JSON.stringify({sport,mode:write?'write':'dry-run',files,errors,entries:result.entries.length,coverageTrendDays:result.coverageTrend.length,...summary}));
    if(errors.length){failed=true;continue}
    if(write){const tmp=output+'.tmp';fs.writeFileSync(tmp,z.gzipSync(JSON.stringify(result)));fs.renameSync(tmp,output)}
+   if(reviewDir){
+    const dest=path.join(reviewDir,sport+'-historical-ranks.json.gz');
+    fs.writeFileSync(dest,z.gzipSync(JSON.stringify(result)),{flag:'wx'});
+   }
   }catch(e){console.error(sport+': '+e.message);failed=true}
  }
  if(failed)process.exitCode=1;
