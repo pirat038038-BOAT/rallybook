@@ -80,11 +80,13 @@ function fixture(){
  const enriched={...saved,archiveBestPlayers:{[u]:{source:u,tour:'women',name:p.name,records:{singles:{rank:5,date:d[0]}}}}};
  const resolved=D.dailyCareerHigh(p,'singles',enriched,H.buildCareerHighWtaIndex(enriched));
  assert.equal(resolved.rank,12);assert.equal(resolved.needsReview,true);
- const dailyBefore=D.rank({...p,rank:18,rankDate:d[3]},d[3],18);
- assert.equal(D.rank({...p,rank:18,rankDate:d[3]},d[3],18),dailyBefore);
+ const oldCurrent=publication(before,d[3]).ranks[u],newCurrent=publication(after,d[3]).ranks[u];
+ const dailyBefore=D.rank({...p,rank:oldCurrent,rankDate:d[3]},d[3],oldCurrent);
+ assert.equal(D.rank({...p,rank:newCurrent,rankDate:d[3]},d[3],newCurrent),dailyBefore);
  assert(dailyBefore.includes('#18'));assert(D.rank(p,d[0],null).includes('ไม่ระบุ'));
- const profile=H.buildProfileRanks(null,{tour:'women',rankDate:d[3],players:[{...p,rank:18}]},null);
- assert.equal(H.profileRank(p,'singles',profile).rank,18);
+ const profile=rank=>H.buildProfileRanks(null,{tour:'women',rankDate:d[3],players:[{...p,rank}]},null);
+ assert.equal(H.profileRank(p,'singles',profile(oldCurrent)).rank,18);
+ assert.deepEqual(plain(H.profileRank(p,'singles',profile(newCurrent))),plain(H.profileRank(p,'singles',profile(oldCurrent))));
  const master=M.analyze(after,'women-singles',null,'2026-12-15T00:00:00Z','2026-12-15',R);
  assert.equal(master.coverage.complete,4);
  assert.equal(master.years.reduce((n,x)=>n+x.complete,0),4);
