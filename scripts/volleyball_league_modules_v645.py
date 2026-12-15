@@ -35,7 +35,7 @@ MODULES=(
  ("odds_graph","Odds Graph","/odds-graph"),
  ("quality","Data Quality","/history-inventory"),
  ("auto_update","Auto Update (hourly)","/hourly-health"),
- ("performance","Performance",""),
+ ("performance","Performance","/performance"),
  ("export","CSV/Excel Export",""),
 )
 def build(conn,now,*,priority=None,country=None,gender=None,league_key=None):
@@ -99,7 +99,7 @@ def build(conn,now,*,priority=None,country=None,gender=None,league_key=None):
             "odds_graph":unknown("use aligned historical pre-match A/B chart; availability not measured in this matrix"),
             "quality":measured(c["fixtures"],"stored fixture denominator; inspect detailed quality audits"),
             "auto_update":unknown("use scoped result refresh health ledger; automatic provider scheduling not enabled"),
-            "performance":unknown("requires measured league page latency"),
+            "performance":unknown("local index and query benchmark available; production latency not measured"),
             "export":{"state":"matrix_csv_ready","count":None,"basis":"filtered matrix CSV only; full league Excel export pending"},
         }
         rows.append({**{k:r[k] for k in ("key","priority","country","gender","league","canonicalId")},
