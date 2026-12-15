@@ -64,5 +64,8 @@ jobs:
       - run: node scripts/check-rank-history-charts.cjs
       - run: node scripts/check-ranking-health.cjs
       - run: node --check dist/sports-match.js
+        if: ${{ !cancelled() }}
       - run: node scripts/build_team_historical_ranks.cjs --self-test
+        if: ${{ !cancelled() }}
       - run: node scripts/check-sports-match.cjs
+        if: ${{ !cancelled() }}
