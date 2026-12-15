@@ -98,7 +98,7 @@ def page_html(title,body):
     nav+="".join('<a class="sub" href="'+link("/leagues",continent=area)+'">› '+e(area)+'</a>' for area in AREAS)
     nav+='<div class="nav-label">Analytics</div><a href="/season-center">Season / Standings / Form</a><a href="/h2h">Head to Head</a>'
     nav+="".join('<a href="'+link("/browse",entity=key)+'">'+label+'</a>' for label,key in (("Teams","teams"),("Players","people"),("Ranking Center","ranking-center"),("Seasons","seasons"),("Transfers","transfers")))
-    nav+='<div class="nav-label">Data Center</div><a href="/coverage">Priority A Coverage</a><a href="/browse?entity=quality">Data Quality</a>'
+    nav+='<div class="nav-label">Data Center</div><a href="/coverage">Priority A Coverage</a><a href="/canonical-audit">250 League Binding Audit</a><a href="/browse?entity=quality">Data Quality</a>'
     return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+e(title)+'</title><style>'+CSS+'</style><header><h1>Rallybook – Volleyball Center</h1></header><main><div class="shell"><aside class="sidebar">'+nav+'</aside><div class="content"><h1>'+e(title)+'</h1>'+body+'<p><small>Local preview · stored data only</small></p></div></div></main></html>'
 def leagues(conn,p):
     import json
@@ -505,10 +505,28 @@ def coverage_page(conn,p):
             rows.append({"country":r["country"],"league":r["league"],"gender":r["gender"],"season":r["season"],"mapping":r["mapping_state"],"column":k,**v,"additional_needed":max(0,(9*n+9)//10-a) if n else None})
     return page_html("Priority A Coverage",form+'<p><a href="/statistics-coverage">Historical Statistics Coverage</a></p>'+cards({"Target %":90,"Report rows":len(rows)})+section("Stored data coverage",table(rows))+"<p>"+e(data["note"])+"</p>")
 
+def canonical_audit_page(conn,p):
+    from volleyball_canonical_binding_audit_v635 import audit
+    data=audit(conn)
+    if data["state"]!="audited":
+        return page_html("250 League Binding Audit","<p>Required database schema is missing. No bindings verified.</p>"+table([{"missing_table":v} for v in data["missingTables"]]))
+    area=p.get("priority","");gender=p.get("gender","");country=p.get("country","");state=p.get("state","")
+    rows=data["rows"]
+    form='<form action="/canonical-audit">'+select_field("priority",[(v,v) for v in ("A","B","C","D")],area,"All priorities")+select_field("gender",[("M","Men"),("W","Women")],gender,"All genders")+select_field("country",[(v,v) for v in sorted({r["country"] for r in rows})],country,"All countries")+select_field("state",[(v,v) for v in sorted(data["states"])],state,"All states")+'<button>Filter</button></form>'
+    selected=[r for r in rows if (not area or r["priority"]==area) and (not gender or r["gender"]==gender) and (not country or r["country"]==country) and (not state or r["state"]==state)]
+    items=[{**{k:r[k] for k in ("key","priority","country","gender","league","state","canonicalId")},
+            "seasons":len(r["seasons"]),"configured_valid":r["validConfiguredBindings"],
+            "review_proposals":len(r["registryReviewProposals"])} for r in selected]
+    body=cards({"Targets":data["targetCompetitions"],"Valid configured leagues":data["configuredValidLeagues"],
+                "Review proposals":data["leaguesWithRegistryReviewProposals"],"Filtered":len(items)})
+    body+=form+section("Binding status",table(items))+"<p>"+e(data["note"])+"</p>"
+    return page_html("250 League Binding Audit",body)
+
 def render(conn,path,params):
     if path=="/":
         return page_html("ภาพรวมฐานข้อมูล",cards(inventory(conn)))
     if path=="/leagues":return leagues(conn,params)
+    if path=="/canonical-audit":return canonical_audit_page(conn,params)
     if path=="/daily":return daily_page(conn,params)
     if path=="/season-center":return season_page(conn,params)
     if path=="/h2h":return h2h_page(conn,params)
