@@ -156,7 +156,7 @@ async function progressivelyLoadDaily(requests,hasPrimary,publish,isCurrent){
  publish(data,extra,true);
 }
 function linkPlayer(p,date){p=p||{};if(p.members?.length)return p.members.map(m=>linkPlayer({...m,gender:m.gender||p.gender},date)).join('<br>')+'<small><a href="'+esc(p.url)+'" target="_blank" rel="noopener">โปรไฟล์ทีม ↗</a></small>';const name=String(p.name||'').trim()||'รอตรวจสอบชื่อผู้เล่น';const year=Number(String(date).slice(0,4)),gender=p.gender==='men'?'men':'women',known=[2025,2026].includes(year)&&p.id&&RallybookPlayerLinks.resolve(gender,year,p.id,p.name,p.url);const local=!known&&/^https:\/\/www\.tennisexplorer\.com\/player\/[^/]+\/?$/.test(p.url||'');const href=known?'?'+new URLSearchParams({tour:p.gender==='men'?'men':'women',section:'history',...(p.gender==='men'?{myear:year,mmode:'single',ma:known.id}:{year,mode:'single',a:known.id})}):local?'player.html?'+new URLSearchParams({source:p.url,year,...(['men','women'].includes(p.gender)?{tour:p.gender}:{})}):p.url;return '<a href="'+esc(href)+'"'+(known||local?'':' target="_blank" rel="noopener"')+'><strong class="daily-player-name">'+esc(name)+'</strong></a><small>'+esc(country(p.country))+'</small>'}
-function careerHighURL(value){const u=String(value||'').split('?')[0].replace(/\/?$/,'/');return /^https:\/\/www\.tennisexplorer\.com\/player\/[^/#]+\/$/.test(u)?u:''}
+function careerHighURL(value){return window.RallybookCareerHigh?.url(value)||''}
 function buildCareerHighWtaIndex(data){return window.RallybookCareerHigh?.buildCareerHighWtaIndex(data)||{}}
 // Fixtures may abbreviate given names or omit middle names. Use the exact
 // saved player URL as the identity anchor; never search for a similar name globally.
@@ -177,12 +177,12 @@ function dailyCareerHigh(p,discipline,data=careerHighData,wtaIndex=careerHighWta
   for(const t of part){const i=rest.indexOf(t);if(i<0)return null;rest.splice(i,1)}
   return rest;
  };
- const wta=wtaIndex?.[url],atp=data?.atpPlayers?.[url],te=data?.explorerPlayers?.[url],archive=data?.archiveBestPlayers?.[url];
+ const wta=wtaIndex?.[url],atp=resolver.savedRecord(data,'atpPlayers',url),te=resolver.savedRecord(data,'explorerPlayers',url),archive=resolver.savedRecord(data,'archiveBestPlayers',url);
  const candidates=[
   wta?.provider==='WTA'&&careerHighURL(wta.explorerUrl)===url?{r:wta,tour:'women'}:null,
-  atp?.provider==='ATP'&&atp.source===url&&atp.tour==='men'?{r:atp,tour:'men'}:null,
-  te?.provider==='TennisExplorer'&&te.source===url?{r:te,tour:te.tour}:null,
-  archive?.source===url?{r:archive,tour:archive.tour}:null
+  atp?.provider==='ATP'&&careerHighURL(atp.source)===url&&atp.tour==='men'?{r:atp,tour:'men'}:null,
+  te?.provider==='TennisExplorer'&&careerHighURL(te.source)===url?{r:te,tour:te.tour}:null,
+  careerHighURL(archive?.source)===url?{r:archive,tour:archive.tour}:null
  ].filter(c=>c&&['men','women'].includes(c.tour)&&key(c.r.name));
  if(!candidates.length||new Set(candidates.map(c=>key(c.r.name))).size!==1||new Set(candidates.map(c=>c.tour)).size!==1)return null;
  const {r,tour}=candidates[0],births=new Set(candidates.map(c=>c.r.birthDate).filter(Boolean));
