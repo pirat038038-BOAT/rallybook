@@ -268,30 +268,23 @@ jobs:
           PYTHONDONTWRITEBYTECODE: "1"
         run: |
           python - <<'PY'
-          import datetime as dt,json,pathlib,subprocess
+          import datetime as dt,json,pathlib,runpy,subprocess
           from zoneinfo import ZoneInfo
           root=pathlib.Path('dist/daily')
           index=json.loads((root/'index.json').read_text())
           report=json.loads((root/'reconciliation-report.json').read_text())
           attempt=json.loads((root/'last-attempt.json').read_text())
           now=dt.datetime.now(ZoneInfo('Asia/Bangkok'))
-          today=now.date().isoformat()
-          stamp=index.get('lastSuccessAt')
-          if not isinstance(stamp,str):
-              raise SystemExit('No saved successful source timestamp')
-          observed=dt.datetime.fromisoformat(stamp)
-          if observed.tzinfo is None or observed>now or observed.astimezone(now.tzinfo).date().isoformat()!=today:
-              raise SystemExit('Saved source snapshot is not from today; run hourly collection')
-          if index.get('verifiedThrough')!=today or report.get('startedAt')!=stamp or attempt.get('startedAt')!=stamp or attempt.get('status')!='updated':
-              raise SystemExit('Saved index, source receipt and successful attempt do not agree')
-          count=report.get('freshMatches')
-          if type(count) is not int or count<=0 or attempt.get('freshMatches')!=count:
-              raise SystemExit('Saved fresh fixture evidence does not agree')
-          if not any(p.get('sourceDate')==today and not p.get('error') and type(p.get('matches')) is int and p['matches']>0 for p in report.get('sourcePages',[])):
-              raise SystemExit('No actual current-day source evidence')
+          gate=runpy.run_path('scripts/tennis-hourly-schedule-gate.py')
+          publisher=runpy.run_path('scripts/publish-github-data.py')
+          # Re-evaluate at execution time: a queued job may have aged past
+          # the gate's 40-minute window since it was first admitted.
+          if not gate['saved_for_publication'](index,attempt,report,now):
+              raise SystemExit('Saved snapshot expired or unverified; hourly collection required')
+          proof=publisher['verified_tennis_source_proof'](index,report,attempt,now)
           if subprocess.check_output(['git','status','--porcelain','--untracked-files=no']).strip():
               raise SystemExit('Publication-only mode requires clean committed source')
-          print('Retrying committed snapshot from',stamp,'without provider requests or changing source freshness')
+          print('Retrying committed snapshot from',proof['sourceUpdatedAt'],'without provider requests or changing source freshness')
           PY
       - name: Verify A/B identity, history and authenticated publication
         env:
