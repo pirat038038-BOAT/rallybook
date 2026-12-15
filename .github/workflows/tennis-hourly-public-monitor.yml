@@ -11,6 +11,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'scripts/tennis-hourly-schedule-gate.py'
       - 'scripts/check-tennis-hourly-public.cjs'
       - 'scripts/tennis-external-watchdog.py'
       - 'scripts/check-tennis-scheduler-health.cjs'
@@ -40,6 +41,7 @@ jobs:
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            /scripts/tennis-hourly-schedule-gate.py
             /scripts/check-tennis-hourly-public.cjs
             /scripts/tennis-external-watchdog.py
             /scripts/check-tennis-scheduler-health.cjs
@@ -56,6 +58,8 @@ jobs:
           UPSTREAM_RESULT: ${{ github.event.workflow_run.conclusion || '' }}
         run: |
           printf '## Verification trigger\n\nEvent: %s\n\nUpstream run: %s\n\nUpstream result: %s\n' "$TRIGGER_EVENT" "$UPSTREAM_RUN" "$UPSTREAM_RESULT" >> "$GITHUB_STEP_SUMMARY"
+      - name: Test schedule gate independently of provider collection
+        run: python3 scripts/tennis-hourly-schedule-gate.py --self-test
       - name: Test freshness boundary and evidence checks
         run: node scripts/check-tennis-hourly-public.cjs --self-test
       - name: Test recovery safety and cooldown without dispatching
