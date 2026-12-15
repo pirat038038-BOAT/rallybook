@@ -98,7 +98,7 @@ def page_html(title,body):
     nav+="".join('<a class="sub" href="'+link("/leagues",continent=area)+'">› '+e(area)+'</a>' for area in AREAS)
     nav+='<div class="nav-label">Analytics</div><a href="/season-center">Season / Standings / Form</a><a href="/h2h">Head to Head</a>'
     nav+="".join('<a href="'+link("/browse",entity=key)+'">'+label+'</a>' for label,key in (("Teams","teams"),("Players","people"),("Ranking Center","ranking-center"),("Seasons","seasons"),("Transfers","transfers")))
-    nav+='<div class="nav-label">Data Center</div><a href="/coverage">Priority A Coverage</a><a href="/canonical-audit">250 League Binding Audit</a><a href="/season-inventory">250 League Season Inventory</a><a href="/browse?entity=quality">Data Quality</a>'
+    nav+='<div class="nav-label">Data Center</div><a href="/coverage">Priority A Coverage</a><a href="/canonical-audit">250 League Binding Audit</a><a href="/season-inventory">250 League Season Inventory</a><a href="/team-inventory">250 League Team Inventory</a><a href="/browse?entity=quality">Data Quality</a>'
     return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+e(title)+'</title><style>'+CSS+'</style><header><h1>Rallybook – Volleyball Center</h1></header><main><div class="shell"><aside class="sidebar">'+nav+'</aside><div class="content"><h1>'+e(title)+'</h1>'+body+'<p><small>Local preview · stored data only</small></p></div></div></main></html>'
 def leagues(conn,p):
     import json
@@ -543,12 +543,38 @@ def season_inventory_page(conn,p):
     body+=form+section("Season readiness",table(items))+"<p>"+e(data["note"])+"</p>"
     return page_html("250 League Season Inventory",body)
 
+def team_inventory_page(conn,p):
+    from volleyball_team_inventory_v637 import build
+    data=build(conn,datetime.now(timezone.utc).isoformat())
+    if data["state"]!="audited":
+        return page_html("250 League Team Inventory","<p>Required database schema is missing.</p>"+table([{"missing_table":v} for v in data["missingTables"]]))
+    rows=data["rows"]
+    priority=p.get("priority","");country=p.get("country","");gender=p.get("gender","");season=p.get("season","");query=p.get("q","").casefold()
+    form='<form action="/team-inventory">'+select_field("priority",[(v,v) for v in ("A","B","C","D")],priority,"All priorities")+select_field("country",[(v,v) for v in sorted({r["country"] for r in rows})],country,"All countries")+select_field("gender",[("M","Men"),("W","Women")],gender,"All genders")+select_field("season",[(v,v) for v in sorted({s["label"] for r in rows for s in r["seasons"]},reverse=True)],season,"All seasons")+'<label>Team <input name="q" value="'+e(p.get("q",""))+'"></label><button>Filter</button></form>'
+    items=[]
+    for r in rows:
+        if (priority and r["priority"]!=priority) or (country and r["country"]!=country) or (gender and r["gender"]!=gender):continue
+        common={k:r[k] for k in ("key","priority","country","gender","league")}
+        for s in r["seasons"]:
+            if season and s["label"]!=season:continue
+            for t in s["teams"]:
+                if query and query not in str(t["name"] or "").casefold():continue
+                items.append({**common,"season":s["label"],"id":t["teamId"],"team":t["name"],"team_country":t.get("country"),"state":t["state"],
+                    **{k:t.get(k) for k in ("membershipBasis","storedFixtures","homeFixtures","awayFixtures","upcomingStored","completedDated","rosterPeopleObserved","commonSourceCount")}})
+    page=integer(p,"page",1)
+    if page<1:raise ValueError("Invalid page")
+    size=50
+    body=cards({"Targets":data["targetCompetitions"],"Distinct observed teams":data["distinctStoredTeamIds"],"Team-season memberships":data["observedTeamSeasonMemberships"],"Reviewed memberships":data["reviewedTeamSeasonMemberships"],"Filtered":len(items)})
+    body+=form+section("Team readiness",table(items[(page-1)*size:page*size],detail="team"))+pagination("/team-inventory",p,page,len(items),size)+"<p>"+e(data["note"])+"</p>"
+    return page_html("250 League Team Inventory",body)
+
 def render(conn,path,params):
     if path=="/":
         return page_html("ภาพรวมฐานข้อมูล",cards(inventory(conn)))
     if path=="/leagues":return leagues(conn,params)
     if path=="/canonical-audit":return canonical_audit_page(conn,params)
     if path=="/season-inventory":return season_inventory_page(conn,params)
+    if path=="/team-inventory":return team_inventory_page(conn,params)
     if path=="/daily":return daily_page(conn,params)
     if path=="/season-center":return season_page(conn,params)
     if path=="/h2h":return h2h_page(conn,params)
