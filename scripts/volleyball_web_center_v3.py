@@ -98,7 +98,7 @@ def page_html(title,body):
     nav+="".join('<a class="sub" href="'+link("/leagues",continent=area)+'">› '+e(area)+'</a>' for area in AREAS)
     nav+='<div class="nav-label">Analytics</div><a href="/season-center">Season / Standings / Form</a><a href="/h2h">Head to Head</a>'
     nav+="".join('<a href="'+link("/browse",entity=key)+'">'+label+'</a>' for label,key in (("Teams","teams"),("Players","people"),("Ranking Center","ranking-center"),("Seasons","seasons"),("Transfers","transfers")))
-    nav+='<div class="nav-label">Data Center</div><a href="/coverage">Priority A Coverage</a><a href="/canonical-audit">250 League Binding Audit</a><a href="/season-inventory">250 League Season Inventory</a><a href="/team-inventory">250 League Team Inventory</a><a href="/upcoming-inventory">250 League Upcoming Fixtures</a><a href="/history-inventory">250 League Historical Results</a><a href="/standings-inventory">250 League Standings</a><a href="/opponent-rank">Historical Opponent Ranking</a><a href="/form-inventory">250 League Form Analysis</a><a href="/browse?entity=quality">Data Quality</a>'
+    nav+='<div class="nav-label">Data Center</div><a href="/coverage">Priority A Coverage</a><a href="/canonical-audit">250 League Binding Audit</a><a href="/season-inventory">250 League Season Inventory</a><a href="/team-inventory">250 League Team Inventory</a><a href="/upcoming-inventory">250 League Upcoming Fixtures</a><a href="/history-inventory">250 League Historical Results</a><a href="/standings-inventory">250 League Standings</a><a href="/opponent-rank">Historical Opponent Ranking</a><a href="/form-inventory">250 League Form Analysis</a><a href="/team-comparison">250 League Team Comparison</a><a href="/browse?entity=quality">Data Quality</a>'
     return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+e(title)+'</title><style>'+CSS+'</style><header><h1>Rallybook – Volleyball Center</h1></header><main><div class="shell"><aside class="sidebar">'+nav+'</aside><div class="content"><h1>'+e(title)+'</h1>'+body+'<p><small>Local preview · stored data only</small></p></div></div></main></html>'
 def leagues(conn,p):
     import json
@@ -758,6 +758,55 @@ def form_inventory_page(conn,p):
     body+=pagination("/form-inventory",p,page,data["total"],data["pageSize"])+"<p>"+e(data["note"])+"</p>"
     return page_html("250 League Form Analysis",body)
 
+def team_comparison_page(conn,p):
+    from volleyball_team_comparison_v643 import compare, BLOCKED
+    from volleyball_team_inventory_v637 import build
+    now=datetime.now(timezone.utc).isoformat()
+    inventory=build(conn,now)
+    if inventory["state"]!="audited":
+        return page_html("250 League Team Comparison","<p>Required database schema is missing.</p>"+table([{"missing_table":v} for v in inventory["missingTables"]]))
+    season_id=integer(p,"season_id",0) or None
+    a=integer(p,"team_a",0) or None
+    b=integer(p,"team_b",0) or None
+    country=p.get("country") or None
+    gender=p.get("gender") or None
+    priority=p.get("priority") or None
+    league_key=p.get("league_key") or None
+    side=p.get("side") or None
+    if side not in (None,"overall","home","away"):raise ValueError("Invalid side")
+    targets=inventory["rows"]
+    leagues=[r for r in targets if (not country or r["country"]==country) and (not gender or r["gender"]==gender) and (not priority or r["priority"]==priority)]
+    selected=[r for r in leagues if not league_key or r["key"]==league_key]
+    seasons=[(r,s) for r in selected for s in r["seasons"]]
+    chosen=next((s for r,s in seasons if s["seasonId"]==season_id),None)
+    teams=[(t["teamId"],t["name"]) for t in chosen["teams"] if t["state"] not in BLOCKED] if chosen else []
+    form='<form action="/team-comparison">'
+    form+=select_field("priority",[(v,v) for v in "ABCD"],priority,"All priorities")
+    form+=select_field("country",[(v,v) for v in sorted({r["country"] for r in targets})],country,"All countries")
+    form+=select_field("gender",[("M","Men"),("W","Women")],gender,"All genders")
+    form+=select_field("league_key",[(r["key"],r["league"]+" · "+r["country"]+" · "+r["gender"]) for r in leagues],league_key,"All leagues")
+    form+=select_field("season_id",[(s["seasonId"],r["league"]+" · "+s["label"]) for r,s in seasons],season_id,"Select season")
+    form+=select_field("team_a",teams,a,"Select team A")+select_field("team_b",teams,b,"Select team B")
+    form+=select_field("side",[(v,v.title()) for v in ("overall","home","away")],side,"All sides")
+    form+='<button>Apply / Compare</button></form>'
+    body=cards({"Targets":inventory["targetCompetitions"],"Selected leagues":len(selected),"Stored seasons":len(seasons)})+form
+    if chosen is None or a is None or b is None:
+        return page_html("250 League Team Comparison",body+"<p>Select a season and apply, then choose two distinct teams.</p>")
+    if a not in dict(teams) or b not in dict(teams) or a==b:
+        return page_html("250 League Team Comparison",body+"<p>Select two distinct eligible teams in this season.</p>")
+    data=compare(conn,now,season_id,a,b)
+    body+=section("Selected league and teams",table([{"league":data["league"]["league"],"key":data["league"]["key"],"season":data["season"],"teamA":data["teamA"]["name"],"teamB":data["teamB"]["name"]}]))
+    body+=section("Result eligibility",table([data["teamA"],data["teamB"]]))
+    def flatten(row):
+        fields=("played","wins","losses","winRatePct","setsFor","setsAgainst","averageSetsFor","averageSetsAgainst","pointsSample","averagePointsFor","averagePointsAgainst","formNewestFirst","fullWindow")
+        return {"window":row["window"],"sideA":row["sideA"],"sideB":row["sideB"],**{k+"A":row["teamA"][k] for k in fields},**{k+"B":row["teamB"][k] for k in fields}}
+    rows=[r for r in data["rows"] if side is None or r["sideA"]==side]
+    body+=section("Independent form",table([flatten(r) for r in rows if r["mode"]=="form"]))
+    body+=section("Head-to-head",table([flatten(r) for r in rows if r["mode"]=="h2h"]))
+    body+=section("Recent meetings",table([r for r in data["recentMeetings"] if side in (None,"overall") or r["sideA"]==side],detail="match"))
+    body+="<p>"+e(data["note"])+"</p>"
+    return page_html("250 League Team Comparison",body)
+
 def render(conn,path,params):
     if path=="/":
         return page_html("ภาพรวมฐานข้อมูล",cards(inventory(conn)))
@@ -770,6 +819,7 @@ def render(conn,path,params):
     if path=="/standings-inventory":return standings_inventory_page(conn,params)
     if path=="/opponent-rank":return opponent_rank_page(conn,params)
     if path=="/form-inventory":return form_inventory_page(conn,params)
+    if path=="/team-comparison":return team_comparison_page(conn,params)
     if path=="/daily":return daily_page(conn,params)
     if path=="/season-center":return season_page(conn,params)
     if path=="/h2h":return h2h_page(conn,params)
