@@ -35,18 +35,39 @@ const get=(path,signal)=>fetch(path.startsWith('daily/dates/')?path+'.gz':path,{
 });
 // Native HTML may still be from an earlier deployment; this optional module must not block fixtures.
 function ensureCareerHighResolver(){
- if(window.RallybookCareerHigh?.resolve)return Promise.resolve(window.RallybookCareerHigh);
+ if(window.RallybookCareerHigh?.resolve&&window.RallybookCareerHigh?.savedRecord)return Promise.resolve(window.RallybookCareerHigh);
  if(window.RallybookCareerHighLoading)return window.RallybookCareerHighLoading;
  const request=new Promise(resolve=>{
   if(!document.head?.appendChild||!document.createElement){resolve(null);return}
-  const script=document.createElement('script');script.fetchPriority='low';script.src='/api/data/career-high-resolver.js?v=20261215-r23';
+  const script=document.createElement('script');script.fetchPriority='low';script.src='/api/data/career-high-resolver.js?v=20261215-r26';
   let timer,finished=false;
-  const done=()=>{if(finished)return;finished=true;if(timer)window.clearTimeout?.(timer);resolve(window.RallybookCareerHigh?.resolve?window.RallybookCareerHigh:null)};
+  const done=()=>{if(finished)return;finished=true;if(timer)window.clearTimeout?.(timer);resolve(window.RallybookCareerHigh?.resolve&&window.RallybookCareerHigh?.savedRecord?window.RallybookCareerHigh:null)};
   script.onload=done;script.onerror=done;
   timer=window.setTimeout?.(done,10000);
   try{document.head.appendChild(script)}catch{done()}
  }).finally(()=>{if(window.RallybookCareerHighLoading===request)delete window.RallybookCareerHighLoading});
  window.RallybookCareerHighLoading=request;return request;
+}
+// Use the same API route as the published reader. Each fallback gets its own
+// timeout so a failed gzip request cannot abort the legacy JSON request.
+async function fetchCareerHighAsset(path){
+ const routes=['/api/data/'+path,path];
+ let error;
+ for(const route of routes){
+  const controller=typeof AbortController==='function'?new AbortController():null;
+  const timer=controller&&window.setTimeout?.(()=>controller.abort(),30000);
+  try{
+   const response=await fetch(route,{cache:'no-store',priority:'auto',...(controller?{signal:controller.signal}:{})});
+   if(!response.ok)throw Error('HTTP '+response.status+' '+route);
+   const bytes=await response.arrayBuffer(),header=new Uint8Array(bytes,0,Math.min(2,bytes.byteLength));
+   const data=header[0]===31&&header[1]===139?
+    await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json():
+    JSON.parse(new TextDecoder().decode(bytes));
+   if(!data||typeof data!=='object'||!['players','atpPlayers','explorerPlayers','archiveBestPlayers'].some(k=>data[k]&&typeof data[k]==='object'&&Object.keys(data[k]).length))throw Error('Invalid saved career-high dataset '+route);
+   return data;
+  }catch(e){error=e}finally{if(timer)window.clearTimeout?.(timer)}
+ }
+ throw error||Error('Career high asset unavailable');
 }
 function refreshCareerHigh(now=Date.now()){
  if(highRequest)return highRequest;
@@ -56,14 +77,11 @@ function refreshCareerHigh(now=Date.now()){
   try{
    const resolver=await ensureCareerHighResolver();
    if(!resolver)throw Error('career high resolver unavailable');
-   const controller=typeof AbortController==='function'?new AbortController():null;
-   const timer=controller&&window.setTimeout?.(()=>controller.abort(),15000);
-   let h;
-   try{h=await (resolver.readProfileData?resolver.readProfileData(path=>get(path,controller?.signal)):get('career-high.json',controller?.signal))}finally{if(timer)window.clearTimeout?.(timer)}
+   const h=await (resolver.readProfileData?resolver.readProfileData(fetchCareerHighAsset):fetchCareerHighAsset('career-high.json'));
    if(!h||typeof h!=='object'||!['players','atpPlayers','explorerPlayers','archiveBestPlayers'].some(k=>h[k]&&typeof h[k]==='object'&&Object.keys(h[k]).length))throw Error('invalid saved career-high dataset');
    const nextIndex=resolver.buildCareerHighWtaIndex(h);
    careerHighData=h;careerHighWtaByURL=nextIndex;highLoaded=true;highState='ready';
-  }catch{highState=highLoaded?'retained':'unavailable'}
+  }catch(e){highState=highLoaded?'retained':'unavailable';console.warn('Career high profile load failed',e)}
   return highLoaded;
  })().finally(()=>{
   highRequest=null;
