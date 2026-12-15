@@ -29,7 +29,17 @@ function build(master,archiveDates,read,now=Date.now(),overlay=null){
  const indexed=new Map(),validOverlay=overlay?.version===1&&overlay.sport==='basketball'&&Array.isArray(overlay.entries);
  if(validOverlay)for(const e of overlay.entries){if(typeof e?.id!=='string')continue;if(!indexed.has(e.id))indexed.set(e.id,[]);indexed.get(e.id).push(e);}
  const leagues=entries.map(({rows,...l})=>{
-  const clean=rows.filter(({k,r})=>occurrences.get(k)===1&&assignments.get(k)===1&&Date.parse(r.start)<=now&&A.final(r));
+  const unique=rows.filter(({k,r})=>occurrences.get(k)===1&&assignments.get(k)===1&&Date.parse(r.start)<=now);
+  const clean=unique.filter(({r})=>A.final(r));
+  // Classify retained past fixtures, including missing final results.
+  // Postponed/cancelled rows do not create an assumed result obligation.
+  const lifecycle=unique.map(({r})=>({date:r.date,kind:A.final(r)?'verified_final':r.status==='completed'?'invalid_final':['cancelled','canceled','postponed'].includes(r.status)?'deferred_or_cancelled':['scheduled','live','unconfirmed'].includes(r.status)?'unresolved_past':'other_review'}));
+  const lifecycleCounts=from=>{
+   const counts={verified_final:0,invalid_final:0,deferred_or_cancelled:0,unresolved_past:0,other_review:0};
+   for(const r of lifecycle)if(r.date>=from)counts[r.kind]++;
+   const eligible=counts.verified_final+counts.invalid_final+counts.unresolved_past;
+   return {observedRows:Object.values(counts).reduce((a,b)=>a+b,0),...counts,eligibleResultRows:eligible,resultCoveragePct:eligible?Math.round(10000*counts.verified_final/eligible)/100:null,resultRowsTo90:eligible?Math.max(0,Math.ceil(.9*eligible)-counts.verified_final):null,duplicateAssignmentsExcluded:rows.filter(({k,r})=>r.date>=from&&(occurrences.get(k)!==1||assignments.get(k)!==1)).length};
+  };
   const kind=l.provider==='API-Basketball'?'api':'canonical';
   const measured=clean.map(({r})=>{
    const exact=validOverlay?{version:1,sport:'basketball',entries:indexed.get(r.id)??[]}:null;
@@ -53,7 +63,7 @@ function build(master,archiveDates,read,now=Date.now(),overlay=null){
   return {...l,seasons,windows:windows.map(days=>{
    const from=shift(today,-days),sample=measured.filter(r=>r.date>=from),valid=l.provider?archives[kind].slice(0,days).filter(d=>d.status==='valid').length:0;
    const period=sample.filter(r=>r.period).length;
-   return {days,from,to:shift(today,-1),validArchiveDays:l.provider?valid:null,missingOrInvalidDays:l.provider?days-valid:null,verifiedFinals:valid?sample.length:null,verifiedPeriods:valid?period:null,periodCoveragePct:sample.length?Math.round(10000*period/sample.length)/100:null,periodCellsTo90:sample.length?Math.max(0,Math.ceil(.9*sample.length)-period):null,metrics:valid?metrics(sample):null};
+   return {days,from,to:shift(today,-1),validArchiveDays:l.provider?valid:null,missingOrInvalidDays:l.provider?days-valid:null,verifiedFinals:valid?sample.length:null,verifiedPeriods:valid?period:null,periodCoveragePct:sample.length?Math.round(10000*period/sample.length)/100:null,periodCellsTo90:sample.length?Math.max(0,Math.ceil(.9*sample.length)-period):null,metrics:valid?metrics(sample):null,resultLifecycle:valid?lifecycleCounts(from):null};
   })};
  });
  return {schema:1,sport:'basketball',basis:'retained_historical_observations_not_fixture_completeness',checkedAt:new Date(now).toISOString(),today,archives,leagues,requestsAttempted:0,worldwideFixtureCoverage:null};
@@ -83,6 +93,10 @@ function selfTest(){
  assert.equal(season.score.averageTotalPoints,190);assert.equal(season.score.homeWins,1);
  assert.equal(season.score.awayWins,0);
  assert.equal(b.leagues[1].seasons.length,0);
+ const rows=[row,{...row,id:'espn-basketball-2',status:'scheduled',score:null,winner:null},{...row,id:'espn-basketball-3',status:'completed',score:[90,100],winner:1},{...row,id:'espn-basketball-4',status:'postponed',score:null,winner:null}];
+ const life=build(m,{canonical:[old],api:[]},()=>({sport:'basketball',date:old,matches:rows}),now).leagues[0].windows.at(-1).resultLifecycle;
+ assert.equal(life.observedRows,4);assert.equal(life.verified_final,1);assert.equal(life.invalid_final,1);assert.equal(life.unresolved_past,1);assert.equal(life.deferred_or_cancelled,1);assert.equal(life.resultCoveragePct,33.33);assert.equal(life.resultRowsTo90,2);
+ assert.equal(b.leagues[0].windows[0].resultLifecycle.resultCoveragePct,null);assert.equal(b.leagues[1].windows[0].resultLifecycle,null);
  // The report must count the same exact-fixture historical odds as the UI.
  const identity=JSON.stringify([row.id,row.provider,row.aId,row.bId,row.start,row.date,row.competition,null,row.gender,null]);
  const prematch={start:row.start,prices:row.prices,priceInfo:row.priceInfo};
