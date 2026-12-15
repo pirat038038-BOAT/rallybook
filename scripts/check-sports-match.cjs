@@ -181,3 +181,31 @@ console.log('PASS: verified basketball box score binding, finite metrics, source
  assert.throws(()=>M.teamRankImage([],'gap',0));
  console.log('PASS: V3.2 date filters, SVG pages, escaped labels and above-bar rank changes');
  }
+
+ // V3.3: classify the venue only from matching native evidence, including neutral.
+ {
+ const start='2026-12-01T12:00:00Z';
+ const row={...base,date:'2026-12-01',start,aId:'11',bId:'12',provider:'ESPN'};
+ const proof={provider:'ESPN',basis:'explicit_espn_home_away_neutral',start,homeId:'11',awayId:'12',neutralSite:false,source:'https://www.espn.com/game',checkedAt:'2026-12-01T13:00:00Z'};
+ for(const sport of ['football','basketball','volleyball']){
+  const r={...row,id:'espn-'+sport+'-123'},v={...proof,matchId:r.id},bound={...r,venueEvidence:v};
+  assert.equal(M.teamRankVenue(bound,'A'),'home');
+  assert.equal(M.teamRankVenue(bound,'B'),'away');
+  assert.equal(M.teamRankVenue({...bound,venueEvidence:{...v,neutralSite:true}},'B'),'neutral');
+  assert.equal(M.teamRankVenue(r,'A'),'unknown');
+  for(const patch of [{neutralSite:null},{matchId:'other'},{start:'2026-12-02T12:00:00Z'},{source:'https://example.com'}])
+   assert.equal(M.teamRankVenue({...bound,venueEvidence:{...v,...patch}},'A'),'unknown');
+  assert.equal(M.teamRankVenue({...bound,sourceConflicts:true},'A'),'unknown');
+  assert.equal(M.teamRankVenue({...bound,aId:'12',bId:'11',aKey:'B',bKey:'A'},'A'),'home');
+  assert.equal(M.teamRankWindow([bound],'A',{venue:'home'}).length,1);
+  assert.equal(M.teamRankWindow([bound],'B',{venue:'home'}).length,0);
+  assert.equal(M.teamRankWindow([r],'A',{venue:'unknown'}).length,1);
+  assert.equal(M.teamRankModel([bound],'B')[0].venue,'away');
+  assert(M.teamRankCsv(M.teamRankModel([bound],'B')).includes('"away"'));
+  assert.equal(M.teamRankVenueSummary([bound,r],'A').unknown,1);
+ }
+ const football={...row,id:'espn-football-123',matchMetadata:{provider:'ESPN',eventId:'123',start,homeAwayVerified:true,teamIds:['11','12'],neutralSite:false,source:proof.source,checkedAt:proof.checkedAt}};
+ assert.equal(M.teamRankVenue(football,'A'),'home');
+ assert.equal(M.teamRankVenue({...football,venueEvidence:{...proof,matchId:football.id,neutralSite:true}},'A'),'unknown');
+ console.log('PASS: V3.3 native venue binding, reverse orientation, neutral and unknown categories across three sports');
+ }
