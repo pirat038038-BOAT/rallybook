@@ -157,7 +157,11 @@ async function checkRankMount(R,env){
  nodes.range.value='custom';await handlers.change[0]();
  nodes.from.value='2026-02-01';nodes.to.value='2026-02-28';
  const pending=handlers.change[0]();assert(buttons.every(b=>b.disabled));await pending;
- assert(nodes.body.innerHTML.includes('#90'));assert(!nodes.body.innerHTML.includes('>100<'));
+ // Whole-archive quality and coverage panels intentionally ignore the chart date filter.
+ const history=nodes.body.innerHTML.match(/<details open data-rh-history-table>[\s\S]*?<\/details>/)?.[0];
+ assert(history&&history.includes('<b>#90</b>'));
+ assert(!history.includes('<b>#100</b>')&&!history.includes('<b>#80</b>'));
+ assert(history.includes('2026-02-23')&&!history.includes('2026-01-26')&&!history.includes('2026-03-30'));
  buttons[1].onclick();assert.equal(blobs.at(-1).parts[0].split('\r\n').length,2);assert(blobs.at(-1).parts[0].includes('"90"'));
  assert(downloads.at(-1).includes('2026-02-01-2026-02-28'));
  const jump={dataset:{rhJump:'table'}};
