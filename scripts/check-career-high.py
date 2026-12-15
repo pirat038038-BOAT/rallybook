@@ -1679,3 +1679,21 @@ assert v21_jobs({v21_urls[1]:10**9-100})[0][0]==v21_urls[0]
 v21_gaps[v21_urls[0]]['completableTodaySides']=1
 assert v21_jobs()[0][0]==v21_urls[0]
 print('PASS V21 persistent gap scheduling, bounded priority, fresh exact missing-side validation, side completion and cooldown')
+
+# V26: conservative reason-based retry gates, disjoint readiness counts.
+v26_now=10**9
+v26_urls=['https://www.tennisexplorer.com/player/v26-'+str(i)+'/' for i in range(4)]
+v26_candidates={u:({'name':u,'explorerUrl':u},'women') for u in v26_urls}
+v26_verified={u:{} for u in v26_urls}
+v26_attempts={u:v26_now-2*86400 for u in v26_urls[:3]}
+v26_outcomes={u:{'reason':reason} for u,reason in zip(v26_urls,('parse_error','timeout','name_mismatch'))}
+v26_gaps={u:{'firstDay':'2026-12-15','kinds':{'singles'},'slots':1,'dates':{'2026-12-15'}} for u in v26_urls}
+assert E['rank_retry_policy']({},'parse_error')==(3*86400,'structure_review')
+assert E['rank_retry_policy']({'singles':{},'doubles':{}},'timeout')[0]==7*86400
+assert E['rank_retry_policy']({},'invalid_profile_url')[0]==7*86400
+v26_ready=E['daily_retry_readiness'](v26_gaps,v26_verified,v26_attempts,v26_outcomes,v26_now,False)
+assert (v26_ready['ready'],v26_ready['coolingDown'],v26_ready['sourcePaused'])==(2,2,0)
+assert E['daily_retry_readiness'](v26_gaps,v26_verified,v26_attempts,v26_outcomes,v26_now,True)['sourcePaused']==2
+v26_jobs=E['select_jobs'](v26_candidates,v26_verified,v26_attempts,v26_outcomes,v26_now,daily_gaps=v26_gaps)
+assert {u for u,_,_ in v26_jobs}=={v26_urls[1],v26_urls[3]}
+print('PASS V26 conservative reason-specific retry gates and disjoint readiness')
