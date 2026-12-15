@@ -30,6 +30,7 @@ SUITES=(
  "test-volleyball-league-expansion-v634.py",
  "test-volleyball-canonical-binding-audit-v635.py",
  "test-volleyball-season-inventory-v636.py",
+ "test-volleyball-team-inventory-v637.py",
 )
 OFFLINE="""import runpy,sys
 def offline(event,args):
@@ -56,7 +57,7 @@ def run():
                 state="passed" if p.returncode==0 else "failed"
             except subprocess.TimeoutExpired:state="timeout"
         results.append({"suite":name,"state":state,"seconds":round(perf_counter()-start,3)})
-    return {"version":"6.36","suites":len(results),"passed":sum(r["state"]=="passed" for r in results),
+    return {"version":"6.37","suites":len(results),"passed":sum(r["state"]=="passed" for r in results),
             "ready":all(r["state"]=="passed" for r in results),"results":results,
             "note":"Synthetic/local tests only; not production data or provider availability."}
 
