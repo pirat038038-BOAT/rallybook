@@ -27,7 +27,7 @@ function audit(data,registry,history,resolver,api,details=false){
   checked++;
   for(const kind of ['singles','doubles']){
    const type=(['men','women'].includes(p.gender)?p.gender:'unknown')+'-'+kind;
-   const c=counts[type]??=empty(),url=resolver.url(p.url||p.explorerUrl||p.profileUrl);
+   const c=counts[type]??=empty(),url=[p.explorerUrl,p.url,p.profileUrl].map(resolver.url).find(Boolean)||'';
    const value=api.dailyCareerHigh(p,kind,data,index);
    const valid=r=>Number.isSafeInteger(r?.records?.[kind]?.rank)&&r.records[kind].rank>=1&&r.records[kind].rank<=100000;
    const stored=(raw.get(url)||[]).some(valid);
