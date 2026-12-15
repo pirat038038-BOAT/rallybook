@@ -1653,3 +1653,29 @@ v17_old={**v17_current,'checkedAt':'2025-01-01T00:00:00+00:00'}
 v17_history=E['rank_refresh_history']([v17_old,v17_current],v17_current)
 assert len(v17_history)==1 and 'regressionDetails' not in v17_history[0]
 print('PASS V17 exact attempted-URL comparisons, rank regressions, retained evidence and history deduplication')
+
+# V21: a persistent gap changes priority only for current verified-identity jobs.
+v21_now=dt.datetime(2026,12,15,5,tzinfo=dt.timezone.utc)
+v21_column={'eligible':3,'known':1,'eligibleMatchIds':['te-1','te-2','te-3'],'missingMatchIds':['te-2','te-3']}
+v21_day={'date':'2026-12-15','state':'checked','columns':{'careerHighA':v21_column},
+         'rankGapStreaks':{'careerHighA':{'byMatchId':{'te-2':12,'te-3':24}}}}
+v21_doc={'auditState':'checked','careerHighCoverageDefinition':'confirmed_conflict_free_distinct_complete_side_v1',
+         'generatedAt':v21_now.isoformat(),'days':[v21_day]}
+assert E['previous_rank_streaks'](v21_doc,v21_now)=={('2026-12-15','te-2','A'):12,('2026-12-15','te-3','A'):24}
+assert E['previous_rank_streaks'](v21_doc,v21_now+dt.timedelta(hours=2,seconds=1))=={}
+assert E['previous_rank_streaks'](v21_doc,v21_now-dt.timedelta(seconds=1))=={}
+assert E['previous_rank_streaks']({**v21_doc,'careerHighCoverageDefinition':'old'},v21_now)=={}
+v21_day['rankGapStreaks']['careerHighA']['byMatchId']['te-1']=24
+assert E['previous_rank_streaks'](v21_doc,v21_now)=={}
+assert E['streak_priority'](2)==0 and E['streak_priority'](24)==E['streak_priority'](48)==24
+v21_urls=['https://www.tennisexplorer.com/player/v21-a/','https://www.tennisexplorer.com/player/v21-b/']
+v21_candidates={u:({'name':u,'explorerUrl':u},'women') for u in v21_urls}
+v21_known={u:{} for u in v21_urls}
+v21_gaps={u:{'firstDay':'2026-12-15','kinds':{'singles'},'slots':1,'dates':{'2026-12-15'},'auditStreak':n} for u,n in zip(v21_urls,(3,24))}
+def v21_jobs(attempts=None):
+    return E['select_jobs'](v21_candidates,v21_known,attempts or {},{},10**9,daily_gaps=v21_gaps)
+assert v21_jobs()[0][0]==v21_urls[1]
+assert v21_jobs({v21_urls[1]:10**9-100})[0][0]==v21_urls[0]
+v21_gaps[v21_urls[0]]['completableTodaySides']=1
+assert v21_jobs()[0][0]==v21_urls[0]
+print('PASS V21 persistent gap scheduling, bounded priority, fresh exact missing-side validation, side completion and cooldown')
