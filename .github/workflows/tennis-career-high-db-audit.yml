@@ -1,0 +1,32 @@
+name: Tennis career-high database audit
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tennis-career-high-db-audit.yml'
+      - 'scripts/audit-daily-career-high-*.cjs'
+      - 'dist/career-high-resolver.js'
+      - 'dist/daily.js'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit-unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/audit-daily-career-high-local.cjs
+            scripts/audit-daily-career-high-fixtures.cjs
+            dist/career-high-resolver.js
+            dist/daily.js
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check dist/career-high-resolver.js
+      - run: node --check dist/daily.js
+      - run: node scripts/audit-daily-career-high-local.cjs --self-test
+      - run: node scripts/audit-daily-career-high-fixtures.cjs --self-test

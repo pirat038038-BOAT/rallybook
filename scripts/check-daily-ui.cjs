@@ -79,6 +79,30 @@ for(const [short,full,dob] of [
  assert.equal(api.dailyCareerHigh({...player,name:'Unrelated Person'},'singles',doc,{}),null);
  if(full.includes('(2001)'))assert.equal(api.dailyCareerHigh({...player,birthDate:'2002-01-23'},'singles',doc,{}),null);
 }
+// DB v3: exact archive name must not hide an official saved rank under a verified variant.
+const variantUrl='https://www.tennisexplorer.com/player/db-variant/';
+const variantPlayer={name:'Example A.',url:variantUrl,gender:'women',birthDate:'2001-01-23'};
+const variantRecord={provider:'TennisExplorer',source:variantUrl,tour:'women',name:'Alice Marie Example',birthDate:variantPlayer.birthDate,records:{singles:{rank:120},doubles:{rank:80}}};
+const variantArchive={source:variantUrl,tour:'women',name:'Example A.',birthDate:variantPlayer.birthDate,records:{singles:{rank:200,date:'2025-01-01'}}};
+const variantData={explorerPlayers:{[variantUrl]:variantRecord},archiveBestPlayers:{[variantUrl]:variantArchive}};
+for(const kind of ['singles','doubles']){
+ const value=api.dailyCareerHigh(variantPlayer,kind,variantData,{});
+ assert.equal(value.rank,kind==='singles'?120:80);assert.equal(value.confirmed,true);
+ assert.deepStrictEqual(value,shared.resolve(variantPlayer,kind,variantData,{}));
+}
+for(const wrong of [{birthDate:'2001-01-24'},{gender:'men'},{name:'Example B.'},{name:'Unrelated A.'},{birthDate:null},{gender:null}]){
+ assert.equal(shared.resolve({...variantPlayer,...wrong},'doubles',variantData,{}),null);
+}
+const noDOB={explorerPlayers:{[variantUrl]:{...variantRecord,birthDate:null}}};
+assert.equal(shared.resolve(variantPlayer,'doubles',noDOB,{}),null);
+const middle={...variantPlayer,name:'Alice Example'};
+assert.equal(shared.resolve(middle,'doubles',variantData,{}).rank,80);
+assert.equal(shared.resolve({...middle,name:'Alice Example (2002)'},'doubles',variantData,{}),null);
+const badProvider={...highData,explorerPlayers:{[highUrl]:{...highData.explorerPlayers[highUrl],provider:'Unknown',records:{singles:{rank:12,observedHigh:{rank:12,date:'2024-01-01'}}}}},players:{'women:123':{...highData.players['women:123'],records:{singles:{rank:12}}}}};
+assert.equal(shared.resolve(highPlayer,'singles',badProvider).date,null);
+const variantCov=api.dailyCareerHighCoverage([{a:variantPlayer,b:variantPlayer,discipline:'singles',event:{gender:'women'}}],variantData,{});
+assert.equal(variantCov.total.confirmed,2);assert.equal(variantCov.total.archiveOnly,0);
+console.log('PASS DB v3: verified name variants, exact DOB/tour, shared profile/daily rank and rejected unverified date evidence');
 console.log('TENNIS_DAILY_CAREER_HIGH_REGRESSION passed');
 const covRows=[{a:highPlayer,b:{name:'Unknown',url:'https://www.tennisexplorer.com/player/unknown/'},discipline:'singles',event:{level:'WTA 125',gender:'women'}},{a:{members:[highPlayer,highPlayer]},b:{members:[{name:'Unlinked'}]},discipline:'doubles',event:{level:'ITF W15',gender:'women'}},{a:{name:'A'},b:{name:'B'},supplemental:true,event:{level:'Unknown'}}];
 const cov=api.dailyCareerHighCoverage(covRows,highData,highIndex);
@@ -89,6 +113,25 @@ assert.equal(archiveCoverage.total.archiveOnly,2);assert.equal(archiveCoverage.t
 assert.equal(api.dailyCareerHighCoverage([],highData,highIndex).total.confirmedPct,null);
 assert(api.dailyCareerHighCoverageHTML(cov).includes('37.50%'));assert(api.dailyCareerHighCoverageHTML(cov).includes('ITF W15'));assert(api.dailyCareerHighCoverageHTML(cov).includes('ดีที่สุดในคลังเท่านั้น'));
 console.log('TENNIS_DAILY_CAREER_HIGH_COVERAGE_REGRESSION passed');
+// V4: reconcile all unresolved slots, group repeated linked players by discipline,
+ // retain every unknown doubles member, and prioritize existing stored evidence.
+const gapUrl='https://www.tennisexplorer.com/player/gap-a/';
+const gapBUrl='https://www.tennisexplorer.com/player/gap-b/';
+const gapA={url:gapUrl,name:'Gap A',gender:'women'},gapB={url:gapBUrl,name:'<Gap B>',gender:'women'};
+const gapData={explorerPlayers:{[gapUrl]:{name:'Different Name',provider:'TennisExplorer',source:gapUrl,tour:'women',records:{singles:{rank:1}}}}};
+const gapInput=[{a:gapA,b:gapB,discipline:'singles',event:{gender:'women',level:'ITF W15'}},{a:gapB,b:gapA,discipline:'singles',event:{gender:'women',level:'ITF W25'}},{a:{members:[gapA]},b:{members:[]},discipline:'doubles',event:{gender:'women',level:'ITF W15'}}];
+const gapReport=api.dailyCareerHighCoverage(gapInput,gapData,{});
+assert.equal(gapReport.total.slots,8);
+assert.equal(gapReport.gapRows.reduce((n,g)=>n+g.slots,0),8);
+assert.equal(gapReport.gapRows[0].reason,'stored_unresolved');
+assert.equal(gapReport.gapRows[0].a,1);assert.equal(gapReport.gapRows[0].b,1);
+assert.equal(gapReport.gapRows.filter(g=>g.reason==='unlinked').length,3);
+assert(api.dailyCareerHighCoverageHTML(gapReport).includes('&lt;Gap B&gt;'));
+assert(!api.dailyCareerHighCoverageHTML(gapReport).includes('<Gap B>'));
+assert(api.dailyCareerHighCoverage(gapInput,null,{}).gapRows.some(g=>g.reason==='not_loaded'));
+assert.equal(api.dailyCareerHighCoverage([{a:highPlayer,b:highPlayer,discipline:'singles',event:{gender:'women'}}],highData,highIndex).gapRows.length,0);
+console.log('PASS DB v4: gap priority, slot reconciliation, missing doubles members, escaped output and load failure');
+
 
 const conflictingHigh={...highData,archiveBestPlayers:{[highUrl]:{...highData.archiveBestPlayers[highUrl],records:{singles:{rank:8,date:'2025-02-01'},doubles:{rank:45,date:'2025-02-01'}}}}};
 const conflictHigh=shared.resolve(highPlayer,'singles',conflictingHigh);
