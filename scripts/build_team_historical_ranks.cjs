@@ -160,10 +160,11 @@ function restoreNativeContext(r,state){
  return {...r,sourceContexts:contexts};
 }
 function nativeTableContext(r,sport){
- if(!identity(r)||!['basketball','volleyball'].includes(sport)||!['men','women'].includes(r.gender)||!['ESPN','Scores24'].includes(r.provider))return null;
+ if(!identity(r)||!sports.includes(sport)||sport==='football'&&r.provider!=='Scores24'||!['men','women'].includes(r.gender)||!['ESPN','Scores24'].includes(r.provider))return null;
  const ids=[String(r.aId),String(r.bId)];
  const contexts=(Array.isArray(r.sourceContexts)?r.sourceContexts:[]).filter(c=>c?.provider===r.provider&&c.tableEligible!==false&&c.leagueName===r.competition&&Array.isArray(c.teamIds)&&c.teamIds.length===2&&c.teamIds.every((v,i)=>String(v)===ids[i])&&typeof c.tableKey==='string'&&c.tableKey.startsWith(r.provider+'|'+sport+(r.provider==='ESPN'?'/':'|'))&&(r.provider!=='ESPN'||(Number.isSafeInteger(c.seasonYear)&&c.tableKey.endsWith('|'+c.seasonYear))));
  const keys=[...new Set(contexts.map(c=>c.tableKey))];if(keys.length!==1)return null;
+ if(sport==='football'&&(!/^scores24-football-[1-9]\d*$/.test(String(r.id))||!/^Scores24\|football\|[a-zA-Z0-9_-]+$/.test(keys[0])||contexts.some(c=>String(c.providerMatchId)!==String(r.id).slice('scores24-football-'.length)||c.tableKey!=='Scores24|football|'+c.leagueSlug||!Array.isArray(c.sourceTeamIds)||c.sourceTeamIds.length!==2||c.sourceTeamIds.some((v,i)=>String(v)!==ids[i]))))return null;
  // Scores24 table keys may span multiple seasons: require an explicit fixture season.
  const season=typeof r.season==='string'&&r.season.trim()?r.season:null;
  if(r.provider==='Scores24'&&!season)return null;
@@ -248,19 +249,19 @@ function footballArchivePair(r,state){
 // Retain genuinely observed ESPN basketball tables between hourly refreshes.
  // At most the earliest observation per UTC day per table, for 90 calendar days.
 function observedTableHistory(sport,previous,state,day){
- if(!['basketball','volleyball'].includes(sport))return [];
+ if(!sports.includes(sport))return [];
  const tables=new Map();
  const cutoff=day&&validDay(day)?new Date(Date.parse(day+'T00:00:00Z')-90*86400000).toISOString().slice(0,10):null;
  function add(key,table){
   const match=typeof key==='string'&&/^ESPN\|(basketball|volleyball)\/([a-zA-Z0-9._-]+)\|(\d{4})$/.exec(key);
-  const scores=typeof key==='string'&&/^Scores24\|(basketball|volleyball)\|([a-zA-Z0-9_-]+)$/.exec(key);
+  const scores=typeof key==='string'&&/^Scores24\|(football|basketball|volleyball)\|([a-zA-Z0-9_-]+)$/.exec(key);
   if(scores&&scores[1]!==sport)return;
   const provider=scores?'Scores24':'ESPN';
   if((!scores&&(!match||match[1]!==sport))||table?.sport!==sport||table.provider!==provider||table.notApplicable||typeof table.leagueName!=='string'||!table.leagueName||!Number.isFinite(time(table.checkedAt))||!Array.isArray(table.rows))return;
   const d=new Date(time(table.checkedAt)).toISOString().slice(0,10);
   if(cutoff&&(d<cutoff||d>day))return;
   const prefix=match?'https://site.api.espn.com/apis/v2/sports/'+sport+'/'+match[2]+'/standings?':null;
-  if(scores?table.source!=='https://scores24.live/en/'+sport+'/l-'+scores[2]+'/standings':typeof table.source!=='string'||!table.source.startsWith(prefix)||table.source.includes('#')||table.source.slice(prefix.length).split('&').filter(v=>v.startsWith('season=')).join('&')!=='season='+match[3])return;
+  if(scores?table.source!=='https://scores24.live/en/'+(sport==='football'?'soccer':sport)+'/l-'+scores[2]+'/standings':typeof table.source!=='string'||!table.source.startsWith(prefix)||table.source.includes('#')||table.source.slice(prefix.length).split('&').filter(v=>v.startsWith('season=')).join('&')!=='season='+match[3])return;
   const counts=new Map();for(const v of table.rows)if(v&&known(v.teamId))counts.set(String(v.teamId),(counts.get(String(v.teamId))||0)+1);
   const rows=table.rows.filter(v=>v&&known(v.teamId)&&counts.get(String(v.teamId))===1&&(scores||/^[1-9]\d*$/.test(String(v.teamId)))&&v.provider===provider&&v.basis==='latest_verified_table'&&v.source===table.source&&v.checkedAt===table.checkedAt&&v.league===table.leagueName&&(scores?typeof v.season==='string'&&!!v.season.trim():String(v.seasonYear)===match[3])&&['men','women'].includes(v.gender)&&validRank(v,time(table.checkedAt)+1)).map(v=>Object.fromEntries(['teamId','rank','provider','basis','source','checkedAt','league','season','seasonYear','scope','gender','group','conference','split','effectiveAt'].filter(k=>v[k]!=null).map(k=>[k,v[k]])));
   if(!rows.length)return;
@@ -337,13 +338,15 @@ function apiBasketballRankReview(history,boards,overlay=null){
 function buildOverlay(sport,history,daily,previous={},snapshotDay=null,state=null){
  if(!sports.includes(sport)||!Array.isArray(history)||!Array.isArray(daily))throw Error('Invalid archive input');
  const groups=new Map(),ids=new Map();
- const nativeRows=rows=>sport==='football'?rows:rows.map(r=>restoreNativeContext(r,state));
+ const nativeRows=rows=>rows.map(r=>sport==='football'&&r.provider!=='Scores24'?r:restoreNativeContext(r,state));
  history=nativeRows(history);daily=nativeRows(daily);
  const nativeIndex=nativeTableArchive(sport,[...history,...daily]);
  const basketballHistory=sport==='basketball'?basketballTableHistory(previous?.version===1&&previous.sport===sport?previous.basketballTableHistory:null,state,snapshotDay):[];
  const basketballIndex=new Map(basketballHistory.map(v=>[v.key,v.tables]));
  const volleyballHistory=sport==='volleyball'?observedTableHistory(sport,previous?.version===1&&previous.sport===sport?previous.volleyballTableHistory:null,state,snapshotDay):[];
  const volleyballIndex=new Map(volleyballHistory.map(v=>[v.key,v.tables]));
+ const footballScoresTableHistory=sport==='football'?observedTableHistory(sport,previous?.version===1&&previous.sport===sport?previous.footballScoresTableHistory:null,state,snapshotDay):[];
+ const footballScoresIndex=new Map(footballScoresTableHistory.map(v=>[v.key,v.tables]));
  function add(r){
   const key=identity(r);if(!key)return;
   const id=String(r.id),identities=ids.get(id)||new Set();identities.add(key);ids.set(id,identities);
@@ -351,8 +354,8 @@ function buildOverlay(sport,history,daily,previous={},snapshotDay=null,state=nul
   const g=groups.get(key);
   if(r.priceInfo||r.prices?.some(v=>v!=null))g.observedPriceRows.push(r);
   if(prePrices(r))g.priceRows.push(r);
-  const retained=sport==='football'?retainedFootballRanks(r):nativeTablePair(r,sport,nativeIndex);
-  const cached=sport==='football'?footballArchivePair(r,state):cachedNativePair(r,sport,state);
+  const retained=sport==='football'&&r.provider==='ESPN'?retainedFootballRanks(r):nativeTablePair(r,sport,nativeIndex);
+  const cached=sport==='football'&&r.provider==='ESPN'?footballArchivePair(r,state):sport==='football'?observedHistoryPair(r,sport,footballScoresIndex):cachedNativePair(r,sport,state);
   const observed=sport==='basketball'?basketballHistoryPair(r,basketballIndex):sport==='volleyball'?observedHistoryPair(r,sport,volleyballIndex):[];
   for(let side=0;side<2;side++)g.ranks[side].push(r.historicalRanks?.[side],r.standings?.[side],r.footballDataStandings?.[side],retained[side],cached[side],observed[side]);
  }
@@ -410,7 +413,7 @@ function buildOverlay(sport,history,daily,previous={},snapshotDay=null,state=nul
  coverage.regression=coverageRegression(coverage,trend);
  const previousLeagueTrend=previous?.version===1&&previous.sport===sport?previous.leagueCoverageTrend:null;
  const leagueTrend=snapshotDay===null?[]:leagueCoverageTrend(previousLeagueTrend,coverage,snapshotDay);
- return {version:1,sport,entries,coverage,coverageTrend:trend,leagueCoverageTrend:leagueTrend,...(sport==='basketball'?{basketballTableHistory:basketballHistory}:sport==='volleyball'?{volleyballTableHistory:volleyballHistory}:{})};
+ return {version:1,sport,entries,coverage,coverageTrend:trend,leagueCoverageTrend:leagueTrend,...(sport==='basketball'?{basketballTableHistory:basketballHistory}:sport==='volleyball'?{volleyballTableHistory:volleyballHistory}:{footballScoresTableHistory})};
 }
 function selfTest(){
  const s=(rank,checkedAt='2026-12-01T08:00:00Z')=>({rank,checkedAt,provider:'test',source:'https://example.com',league:'League',scope:'overall',season:'2026'});
@@ -464,7 +467,19 @@ function selfTest(){
  const apiFixture={...apiCanonical,id:'api-basketball-99',sourceMatchId:'99',canonicalId:apiCanonical.id,provider:'API-Basketball',source:apiSource,mappingStatus:'matched',leagueId:'12',season:'2026',checkedAt:'2026-12-01T12:00:00Z',historicalRanks:['1','2'].map((id,i)=>({rank:i+1,teamId:id,leagueId:'12',league:'12',season:'2026',stage:'Regular',scope:'Regular',group:'A',provider:'API-Basketball',source:apiSource,basis:'observed_native_standings_before_kickoff',checkedAt:'2026-12-01T08:00:00Z'}))};
  const apiBoard={sport:'basketball',provider:'API-Basketball',source:apiSource,sourceOnly:true,date:apiFixture.date,matches:[apiFixture]};
  const apiReview=(f=apiFixture,blocked=new Set())=>apiBasketballRankReview([apiCanonical],[{doc:{...apiBoard,matches:[f]},blocked}]);
+ const scoresFootballKey='Scores24|football|test-league',scoresFootballSource='https://scores24.live/en/soccer/l-test-league/standings';
+ const scoresFootball={...scoresVolley,id:'scores24-football-99',sourceContexts:[{...scoresVolley.sourceContexts[0],tableKey:scoresFootballKey,providerMatchId:'99',leagueSlug:'test-league',sourceTeamIds:['1','2']}]};
+ const scoresFootballTable={...scoresVolleyTable,sport:'football',source:scoresFootballSource,rows:scoresVolleyTable.rows.map(v=>({...v,source:scoresFootballSource}))};
+ const scoresFootballState={tables:{[scoresFootballKey]:scoresFootballTable}};
+ const scoresFootballFirst=buildOverlay('football',[],[],{},'2026-12-01',scoresFootballState);
  const checks={
+  scoresFootballHistory:buildOverlay('football',[scoresFootball],[],scoresFootballFirst,'2026-12-02').coverage.both===1,
+  scoresFootballCurrentCache:buildOverlay('football',[scoresFootball],[],{},'2026-12-01',scoresFootballState).coverage.both===1,
+  scoresFootballWrongSeason:buildOverlay('football',[{...scoresFootball,season:'2027'}],[],scoresFootballFirst,'2026-12-02').coverage.both===0,
+  scoresFootballWrongMatch:buildOverlay('football',[{...scoresFootball,id:'scores24-football-100'}],[],scoresFootballFirst,'2026-12-02').coverage.both===0,
+  scoresFootballWrongTeams:buildOverlay('football',[{...scoresFootball,sourceContexts:[{...scoresFootball.sourceContexts[0],sourceTeamIds:['2','1']}]}],[],scoresFootballFirst,'2026-12-02').coverage.both===0,
+  scoresFootballWrongTime:buildOverlay('football',[{...scoresFootball,start:'2026-12-01T07:00:00Z'}],[],scoresFootballFirst,'2026-12-02').coverage.both===0,
+  scoresFootballWrongSource:observedTableHistory('football',[],{tables:{[scoresFootballKey]:{...scoresFootballTable,source:'https://scores24.live/en/football/l-test-league/standings'}}},'2026-12-01').length===0,
   apiRankReviewExact:apiReview().exactCanonicalPairs===1,
   apiRankReviewMissingBoth:(()=>{const q=apiBasketballRankReview([apiCanonical],[{doc:apiBoard,blocked:new Set()}],buildOverlay('basketball',[apiCanonical],[]));return q.gaps.missingBoth===1&&q.groups[0].missingBoth===1&&q.candidates[0].canonicalRankStatus==='missingBoth'})(),
   apiRankReviewAlreadyBoth:(()=>{const q=apiBasketballRankReview([apiCanonical],[{doc:apiBoard,blocked:new Set()}],buildOverlay('basketball',[apiCanonical],[{...apiCanonical,standings:[s(4),s(8)]}]));return q.gaps.alreadyBoth===1&&q.gaps.missingBoth===0})(),
