@@ -65,6 +65,26 @@ class Standings(unittest.TestCase):
    # No modification to the fixture, or fabricated historical rank.
    self.assertEqual(fixture,before)
    self.assertEqual(shared[0]['basis'],'latest_source_only_table_not_at_kickoff')
+ def test_historical_standings_observations(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp);a=row();b=copy.deepcopy(a);b['team']={'id':138,'name':'Other'};b['position']=2
+   self.assertEqual(S['store'](d,P,[[a,b]],T)['status'],'ok')
+   fixture={'provider':'API-Basketball','source':S['SOURCE'],'leagueId':'12','season':'2026-2027','aId':137,'bId':138,'a':'Example','b':'Other','status':'completed','start':(T+dt.timedelta(hours=2)).isoformat()}
+   historical=S['historical_fixture_standings']
+   later=T+dt.timedelta(hours=6)
+   changed=copy.deepcopy(a);changed['position']=3
+   self.assertEqual(S['store'](d,P,[[changed,b]],later)['status'],'ok')
+   self.assertEqual([v['rank'] for v in historical(d,fixture,later)],[1,2])
+   self.assertEqual(historical(d,fixture,later)[0]['checkedAt'],T.isoformat())
+   self.assertEqual(historical(d,fixture,later)[0]['basis'],'observed_native_standings_before_kickoff')
+   self.assertEqual(S['project_fixture_standings'](d,fixture,later)[0]['rank'],3)
+   for change in ({'start':T.isoformat()},{'start':(T+dt.timedelta(days=2)).isoformat()},{'status':'scheduled'},{'sourceConflicts':True},{'season':'2025-2026'}):
+    self.assertEqual(historical(d,{**fixture,**change},T+dt.timedelta(days=3)),[None,None])
+   self.assertIsNone(historical(d,{**fixture,'a':'Wrong'},later)[0])
+   self.assertEqual(len(list((d/'basketball-api'/'standings-history').rglob('*.json.gz'))),2)
+   # Two contradictory tables with one observation time are not ranked.
+   S['store'](d,P,[[dict(changed,position=4),b]],later)
+   self.assertEqual(historical(d,{**fixture,'start':(later+dt.timedelta(hours=1)).isoformat()},later+dt.timedelta(hours=2)),[None,None])
  def test_duplicate_cached_scope_projection(self):
   with tempfile.TemporaryDirectory() as tmp:
    d=pathlib.Path(tmp);a=row();b=copy.deepcopy(a);b['team']={'id':138,'name':'Other'};b['position']=2
