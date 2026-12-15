@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: football-v12-quality-monitor
@@ -38,6 +39,17 @@ jobs:
           mkdir -p football-quality-report
           python -m py_compile football_v11/hourly_health.py football_v11/daily_gate.py
           python -m football_v11.hourly_health > football-quality-report/hourly-health.json
+      - name: Diagnose upstream hourly refresh stage
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM_RUN_ID: ${{ github.event.workflow_run.id || '' }}
+        shell: bash
+        run: |
+          python scripts/football-v11-refresh-reliability.py --self-test
+          args=(--repo "$GITHUB_REPOSITORY" --output football-quality-report/refresh-reliability.json)
+          if [ -n "$UPSTREAM_RUN_ID" ]; then args+=(--run-id "$UPSTREAM_RUN_ID"); fi
+          python scripts/football-v11-refresh-reliability.py "${args[@]}"
       - name: Summarize freshness and retained recovery verification
         if: always()
         env:
@@ -70,6 +82,9 @@ jobs:
           except (ValueError, TypeError, KeyError):
               age = None
               alerts.append("recovery_timestamp_unverified")
+          upstream = read(p/"refresh-reliability.json")
+          if upstream.get("status") != "observed":
+              alerts.append("upstream_job_metadata_unavailable")
           conclusion = os.environ["REFRESH_CONCLUSION"]
           if conclusion not in ("success", "not_applicable"):
               alerts.append("upstream_refresh_"+conclusion)
@@ -78,7 +93,7 @@ jobs:
           except (OSError, subprocess.CalledProcessError):
               source_commit = None
           out = dict(checkedAt=now.isoformat(), sourceCommit=source_commit,
-                     upstreamConclusion=conclusion, alerts=alerts,
+                     upstreamConclusion=conclusion, upstreamJobEvidence=upstream, alerts=alerts,
                      recoveryAgeMinutes=age, recoveryVerification=recovery,
                      networkRequests=0, canonicalWrites=0)
           (p/"summary.json").write_text(json.dumps(out,ensure_ascii=False,indent=2))
@@ -87,6 +102,9 @@ jobs:
               f.write("Observed at: " + now.isoformat() + "\n\n")
               f.write("Upstream conclusion: " + conclusion + "\n\n")
               f.write("Alerts: " + (", ".join(alerts) or "none recorded") + "\n\n")
+              for run in upstream.get("runs", []):
+                  f.write("- Upstream run " + str(run["runId"]) + ": " + run["phase"] + "\n")
+              f.write("\n")
               f.write("Recovery coverage (retained same-cohort report): " + str(recovery.get("storedCoveragePct",{})) + "\n")
           if alerts:
               print("::warning::Football quality review required; see report artifact.")
