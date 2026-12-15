@@ -3,11 +3,22 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const zlib=require('node:zlib');
+const {createHash}=require('node:crypto');
 const {footballLeagueDirectory,footballLeagueCoverage}=require('../dist/football.js');
 function read(root,file,key){
  const obj=JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(root,file))).toString('utf8'));
  if(!Array.isArray(obj[key])) throw new Error('Invalid archive: '+file);
  return obj[key];
+}
+function assess(r){
+ // Only explicit senior division labels are safe enough for a standings-gap queue.
+ // Cup, youth, reserve and unknown formats require a separate applicability review.
+ const standingsApplicable=r.category==='senior'&&Number.isInteger(r.tier)&&r.tier>0;
+ const actions=[];
+ if(!r.matches)actions.push('fixture_history_missing');
+ if(!r.tables)actions.push(standingsApplicable?'standings_recovery':'standings_applicability_review');
+ if(r.country==='ไม่ระบุประเทศ')actions.push('country_identity_review');
+ return {directoryId:'FB-'+createHash('sha256').update(JSON.stringify([r.country,r.category,r.name.normalize('NFKC').trim().toLowerCase()])).digest('hex').slice(0,24),standingsApplicable:standingsApplicable?true:null,actions,completion:'not_verified'};
 }
 function inventory(matches,tables){
  const rows=footballLeagueDirectory(matches,tables);
@@ -19,10 +30,13 @@ function inventory(matches,tables){
   totals.both+=Number(m&&t);totals.onlyMatches+=Number(m&&!t);
   totals.onlyTables+=Number(!m&&t);totals.noData+=Number(!m&&!t);
  }
- return {scope:'Existing site directory; aliases may remain; not worldwide league count or 90% completion evidence',
+ const leagues=rows.map(({country,name,category,tier,matches,tables,seasons,providers,...rest})=>({country,name,category,tier,matches,tables,seasons,providers,status:matches&&tables?'both':matches?'matches_only':tables?'tables_only':'planned_no_data',...assess({country,name,category,tier,matches,tables})}));
+ const queues={};
+ for(const league of leagues)for(const action of league.actions)queues[action]=(queues[action]||0)+1;
+ return {queues,scope:'Existing site directory; aliases may remain; not worldwide league count or 90% completion evidence',
   totals:{...totals,withAnyData:totals.registered-totals.noData},
   input:{matches:matches.length,tables:tables.length},countries,
-  leagues:rows.map(({country,name,category,tier,matches,tables,seasons,providers})=>({country,name,category,tier,matches,tables,seasons,providers,status:matches&&tables?'both':matches?'matches_only':tables?'tables_only':'planned_no_data'}))};
+  leagues};
 }
 if(require.main===module){
  const root=process.argv[2]||path.join(__dirname,'../dist/sports-detail/football');
