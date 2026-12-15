@@ -34,6 +34,8 @@ def decide(index,attempt,receipt,now):
         if (attempt.get("startedAt")!=source or attempt.get("status")!="updated"
             or type(attempt.get("freshMatches")) is not int or attempt["freshMatches"]<=0):
             return True,"source_attempt_not_verified"
+        if not observed<=stamp(attempt.get("finishedAt"))<=activated:
+            return True,"invalid_timestamp_order"
         if (receipt.get("sourceUpdatedAt")!=source or receipt.get("verifiedThrough")!=today
             or receipt.get("currentDayPublicationVerified") is not True):
             return True,"publication_not_verified"
@@ -49,14 +51,17 @@ def saved_for_publication(index,attempt,report,now):
         today=now.astimezone(BANGKOK).date().isoformat()
         source=index["lastSuccessAt"]
         observed=stamp(source)
+        finished=stamp(attempt.get("finishedAt"))
         count=report.get("freshMatches")
         pages=report.get("sourcePages")
-        return (dt.timedelta(0)<=now-observed<dt.timedelta(minutes=FRESH_MINUTES)
+        return (observed<=finished<=now
+                and dt.timedelta(0)<=now-observed<dt.timedelta(minutes=FRESH_MINUTES)
                 and observed.astimezone(BANGKOK).date().isoformat()==today
                 and index.get("verifiedThrough")==today
                 and attempt.get("startedAt")==source and attempt.get("status")=="updated"
                 and report.get("startedAt")==source and type(count) is int and count>0
                 and type(attempt.get("freshMatches")) is int and attempt["freshMatches"]==count
+                and isinstance(report.get("sourceFailures"),list)
                 and isinstance(pages,list) and any(isinstance(p,dict) and p.get("sourceDate")==today
                     and not p.get("error") and type(p.get("matches")) is int and p["matches"]>0 for p in pages))
     except (ValueError,TypeError,KeyError,AttributeError,OverflowError):
@@ -77,7 +82,7 @@ def self_test():
     now=dt.datetime.fromisoformat("2026-12-15T08:45:00+07:00")
     source="2026-12-15T08:15:00+07:00"
     i={"lastSuccessAt":source,"verifiedThrough":"2026-12-15"}
-    a={"startedAt":source,"status":"updated","freshMatches":100}
+    a={"startedAt":source,"finishedAt":"2026-12-15T08:16:00+07:00","status":"updated","freshMatches":100}
     r={"sourceUpdatedAt":source,"verifiedThrough":"2026-12-15","activatedAt":"2026-12-15T01:25:00Z","currentDayPublicationVerified":True}
     assert decide(i,a,r,now)==(False,"recent_verified_publication")
     assert decide(i,a,r,now+dt.timedelta(minutes=10))==(True,"source_age_due")
@@ -86,6 +91,8 @@ def self_test():
     for pos,key,value in [
         (0,"verifiedThrough","2026-12-14"),(0,"lastSuccessAt","2026-12-15T08:15:00"),
         (0,"lastSuccessAt",None),(1,"status","failed"),(1,"startedAt","other"),
+        (1,"finishedAt",None),(1,"finishedAt","2026-12-15T08:14:59+07:00"),
+        (1,"finishedAt","2026-12-15T08:26:00+07:00"),(1,"finishedAt","2026-12-15T08:16:00"),
         (1,"freshMatches",0),(1,"freshMatches",True),(1,"freshMatches","100"),
         (2,"currentDayPublicationVerified",False),(2,"currentDayPublicationVerified","true"),
         (2,"sourceUpdatedAt","other"),(2,"verifiedThrough","2026-12-14"),
@@ -105,7 +112,7 @@ def self_test():
                   {"startedAt":prev,"status":"updated","freshMatches":1},
                   {"sourceUpdatedAt":prev,"verifiedThrough":"2026-12-14","activatedAt":"2026-12-14T17:00:00Z","currentDayPublicationVerified":True},
                   midnight)==(True,"current_bangkok_day_not_verified")
-    report={"startedAt":source,"freshMatches":100,"sourcePages":[{"sourceDate":"2026-12-15","matches":100}]}
+    report={"startedAt":source,"freshMatches":100,"sourceFailures":[],"sourcePages":[{"sourceDate":"2026-12-15","matches":100}]}
     assert plan(i,a,r,report,now)==(False,"recent_verified_publication","hourly")
     assert plan(i,a,None,report,now)==(True,"verified_saved_snapshot_publication_retry","publish_only")
     assert plan(i,a,dict(r,currentDayPublicationVerified=False),report,now)[2]=="publish_only"
@@ -118,6 +125,9 @@ def self_test():
                 dict(report,sourcePages=[{"sourceDate":"2026-12-15","matches":100,"error":"failed"}])):
         assert plan(i,a,None,bad,now)[2]=="hourly"
     assert plan(i,dict(a,status="failed"),None,report,now)[2]=="hourly"
+    for bad_finish in (None,"2026-12-15T08:14:59+07:00","2026-12-15T08:46:00+07:00","2026-12-15T08:16:00"):
+        assert plan(i,dict(a,finishedAt=bad_finish),None,report,now)[2]=="hourly"
+    assert plan(i,a,None,dict(report,sourceFailures=None),now)[2]=="hourly"
     # Verify all nominal 20-minute schedule phases against the hourly bound.
     for phase in range(1200):
         first=dt.datetime.fromisoformat(source)+dt.timedelta(seconds=phase)
