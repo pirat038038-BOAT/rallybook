@@ -1,5 +1,6 @@
 """Read-only rank chart adapter for the existing football overlay."""
 import json
+from math import isfinite
 from datetime import datetime
 
 def timestamp(value):
@@ -7,6 +8,30 @@ def timestamp(value):
     if dt.utcoffset() is None:
         raise ValueError("Timezone required")
     return dt
+
+def prematch_prices(entry, start):
+    if entry.get("prematchConflict"):
+        return None
+    p = entry.get("prematch")
+    if not isinstance(p, dict) or p.get("start") != start:
+        return None
+    info = p.get("priceInfo") or {}
+    phase = str(info.get("phase") or "").lower()
+    if info.get("inPlay") is True or phase in ("live", "inplay", "in_play"):
+        return None
+    if info.get("inPlay") is not False and phase not in (
+            "prematch", "pre_match", "pregame", "open", "opening", "close", "closing"):
+        return None
+    try:
+        if timestamp(info["checkedAt"]) >= timestamp(start):
+            return None
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return None
+    values = p.get("prices")
+    if not isinstance(values, list) or len(values) != 2 or not all(
+            type(v) in (int,float) and isfinite(v) and v > 1 for v in values):
+        return None
+    return values, info["checkedAt"]
 
 def series(data, provider, team_id):
     if data.get("sport") != "football" or data.get("version") != 1:
@@ -35,16 +60,24 @@ def series(data, provider, team_id):
         own, opp = rank(side), rank(1-side)
         scope = lambda v: tuple(v.get(k) for k in ("provider","season","league","scope","group","conference","split"))
         comparable = bool(own and opp and scope(own)==scope(opp) and own.get("season") and (own.get("league") or own.get("scope")))
+        odds = prematch_prices(entry, start)
         points.append(dict(match_id=mid,kickoff=start,league=league,country=country,gender=gender,
             venue="home" if side==0 else "away",opponent_id=b if side==0 else a,
             own_rank=own["rank"] if own else None,opponent_rank=opp["rank"] if opp else None,
             rank_gap=opp["rank"]-own["rank"] if comparable else None,
-            comparable=comparable))
+            comparable=comparable,
+            odds_a=odds[0][0] if odds else None,
+            odds_b=odds[0][1] if odds else None,
+            own_odds=odds[0][side] if odds else None,
+            opponent_odds=odds[0][1-side] if odds else None,
+            odds_asof=odds[1] if odds else None))
     points.sort(key=lambda p:(timestamp(p["kickoff"]),p["match_id"]))
     return {"provider":provider,"team_id":team_id,"points":points,
         "chart":{"bar":{"field":"rank_gap","axis":"left","labels":"center"},
         "lines":[{"field":k,"axis":"right","labels":"above"} for k in ("own_rank","opponent_rank")],
-        "reverse_rank_axis":True,"connect_nulls":False}}
+        "reverse_rank_axis":True,"connect_nulls":False,
+        "odds_panel":{"axis":"decimal_odds","connect_nulls":False,
+                      "lines":[{"field":k,"dash":True,"labels":"above"} for k in ("own_odds","opponent_odds")]}}}
 
 if __name__ == "__main__":
     import argparse, gzip
