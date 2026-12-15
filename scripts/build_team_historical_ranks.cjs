@@ -370,7 +370,7 @@ function observedTableHistory(sport,previous,state,day){
  for(const [key,table] of Object.entries(state?.tables||{}))add(key,table);
  return [...tables].sort(([a],[b])=>a.localeCompare(b)).map(([key,byHour])=>({key,tables:[...byHour.entries()].sort(([a],[b])=>a.localeCompare(b)).slice(-2160).map(([,v])=>v)}));
 }
-function observedHistoryPair(r,sport,index){
+function observedHistoryPair(r,sport,index,diagnostics=null){
  const c=nativeTableContext(r,sport);
  if(!c||!['ESPN','Scores24'].includes(r.provider))return [];
  const candidates=[];
@@ -382,7 +382,8 @@ function observedHistoryPair(r,sport,index){
   if(pair.length===2)candidates.push({at,pair});
  }
  candidates.sort((a,b)=>b.at-a.at);
- const best=candidates[0];return best&&!best.conflict?best.pair:[];
+ const best=candidates[0];if(best?.conflict&&diagnostics)diagnostics.conflictAt=best.at;
+ return best&&!best.conflict?best.pair:[];
 }
 const basketballTableHistory=(previous,state,day)=>observedTableHistory('basketball',previous,state,day);
 const basketballHistoryPair=(r,index)=>observedHistoryPair(r,'basketball',index);
@@ -447,14 +448,16 @@ function buildOverlay(sport,history,daily,previous={},snapshotDay=null,state=nul
  function add(r){
   const key=identity(r);if(!key)return;
   const id=String(r.id),identities=ids.get(id)||new Set();identities.add(key);ids.set(id,identities);
-  if(!groups.has(key))groups.set(key,{id,identity:key,start:time(r.start),startText:r.start,priceRows:[],observedPriceRows:[],ranks:[[],[]]});
+  if(!groups.has(key))groups.set(key,{id,identity:key,start:time(r.start),startText:r.start,priceRows:[],observedPriceRows:[],ranks:[[],[]],rankConflictAt:null});
   const g=groups.get(key);
   if(r.priceInfo||r.prices?.some(v=>v!=null))g.observedPriceRows.push(r);
   if(prePrices(r))g.priceRows.push(r);
   const quotes=boundPrematchQuotes(r,state,sport);g.priceRows.push(...quotes);g.observedPriceRows.push(...quotes);
   const retained=sport==='football'&&r.provider==='ESPN'?retainedFootballRanks(r):nativeTablePair(r,sport,nativeIndex);
-  const cached=sport==='football'&&r.provider==='ESPN'?footballArchivePair(r,state):sport==='football'?observedHistoryPair(r,sport,footballScoresIndex):cachedNativePair(r,sport,state);
-  const observed=sport==='basketball'?basketballHistoryPair(r,basketballIndex):sport==='volleyball'?observedHistoryPair(r,sport,volleyballIndex):[];
+  const diagnostic={};
+  const cached=sport==='football'&&r.provider==='ESPN'?footballArchivePair(r,state):sport==='football'?observedHistoryPair(r,sport,footballScoresIndex,diagnostic):cachedNativePair(r,sport,state);
+  const observed=sport==='basketball'?observedHistoryPair(r,sport,basketballIndex,diagnostic):sport==='volleyball'?observedHistoryPair(r,sport,volleyballIndex,diagnostic):[];
+  if(Number.isFinite(diagnostic.conflictAt))g.rankConflictAt=Math.max(g.rankConflictAt??-Infinity,diagnostic.conflictAt);
   for(let side=0;side<2;side++)g.ranks[side].push(r.historicalRanks?.[side],r.standings?.[side],r.footballDataStandings?.[side],retained[side],cached[side],observed[side]);
  }
  history.forEach(add);daily.forEach(add);
@@ -466,12 +469,17 @@ function buildOverlay(sport,history,daily,previous={},snapshotDay=null,state=nul
   const baseline=g.ranks.map((c,i)=>selectRank([prior?.ranks?.[i]],g.start));
   const baselinePrice=selectPreMatchPrices([prior?.prematch],g.startText);
   if(baseline.some(Boolean)||baselinePrice)baselineEntries.push({id:g.id,identity:g.identity,ranks:baseline,...(baselinePrice?{prematch:baselinePrice}:{})});
-  const ranks=g.ranks.map((c,i)=>selectRank([...c,prior?.ranks?.[i]],g.start));
+  // A disputed table cannot be recovered indirectly from the latest cache,
+  // canonical standings or a previously written overlay. Only newer verified
+  // rank evidence may supersede its conflict timestamp.
+  const priorConflict=time(prior?.rankConflictAt);
+  const conflictAt=Math.max(g.rankConflictAt??-Infinity,Number.isFinite(priorConflict)&&priorConflict<g.start?priorConflict:-Infinity);
+  const ranks=g.ranks.map((c,i)=>selectRank([...c,prior?.ranks?.[i]].filter(v=>time(v?.checkedAt)>conflictAt),g.start));
   const prematch=selectPreMatchPrices([...g.priceRows,prior?.prematch],g.startText);
   // Retain negative evidence for the graph: an unresolved tie must not fall back to a single canonical row.
-  const rankConflicts=g.ranks.map((c,i)=>!ranks[i]&&[...c,prior?.ranks?.[i]].some(v=>validRank(v,g.start)));
+  const rankConflicts=g.ranks.map((c,i)=>!ranks[i]&&(Number.isFinite(conflictAt)||[...c,prior?.ranks?.[i]].some(v=>validRank(v,g.start))));
   const prematchConflict=!prematch&&[...g.priceRows,prior?.prematch].some(v=>v&&v.start===g.startText&&prePrices(v));
-  if(ranks.some(Boolean)||prematch||rankConflicts.some(Boolean)||prematchConflict)entries.push({id:g.id,identity:g.identity,ranks,...(prematch?{prematch}:{}),...(rankConflicts.some(Boolean)?{rankConflicts}:{}),...(prematchConflict?{prematchConflict:true}:{})});
+  if(ranks.some(Boolean)||prematch||rankConflicts.some(Boolean)||prematchConflict)entries.push({id:g.id,identity:g.identity,ranks,...(prematch?{prematch}:{}),...(rankConflicts.some(Boolean)?{rankConflicts}:{}),...(Number.isFinite(conflictAt)?{rankConflictAt:new Date(conflictAt).toISOString()}:{}),...(prematchConflict?{prematchConflict:true}:{})});
  }
  entries.sort((a,b)=>a.id.localeCompare(b.id));
  const index=new Map(entries.map(e=>[e.identity,e]));
@@ -490,7 +498,7 @@ function buildOverlay(sport,history,daily,previous={},snapshotDay=null,state=nul
    oddsGapReasons[k]=(oddsGapReasons[k]||0)+1;
   }
   for(const [side,label,reason] of [[0,'A','missing_rank_a'],[1,'B','missing_rank_b']])if(item.reasons.includes(reason)){
-   const k=missingRankReason([...(g?.ranks[side]||[]),prior?.ranks?.[side]],g?.start);
+   const k=index.get(matchKey)?.rankConflicts?.[side]?'conflicting_candidates':missingRankReason([...(g?.ranks[side]||[]),prior?.ranks?.[side]],g?.start);
    rankGapReasons[label][k]=(rankGapReasons[label][k]||0)+1;
   }
  }
@@ -649,6 +657,8 @@ function selfTest(){
   restoreNativeKeepExisting:restoreNativeContext({...withoutContext,sourceContexts:[{...native.sourceContexts[0],tableEligible:false}]},savedContext).sourceContexts[0].tableEligible===false,
   restoreNativeRejectDifferentTable:restoreNativeContext({...withoutContext,tableKeys:['other']},savedContext).sourceContexts.length===0,
   restoreNativeNoMutation:withoutContext.sourceContexts.length===0,
+  hourlyNativeConflictNoCacheBypass:(()=>{const conflict={...historicalTable,rows:historicalTable.rows.map(v=>({...v,rank:v.rank+1}))};const q=buildOverlay('basketball',[{...native,standings:historicalTable.rows}],[],firstBasketball,'2026-12-01',{tables:{[basketballKey]:conflict}});return q.coverage.both===0&&q.entries[0].rankConflicts.every(Boolean)&&q.coverage.rankGapReasons.A.conflicting_candidates===1})(),
+  hourlyNativeConflictPersists:(()=>{const conflict={...historicalTable,rows:historicalTable.rows.map(v=>({...v,rank:v.rank+1}))};const q=buildOverlay('basketball',[native],[],firstBasketball,'2026-12-01',{tables:{[basketballKey]:conflict}});const next=buildOverlay('basketball',[{...native,standings:historicalTable.rows}],[],{...q,basketballTableHistory:[]},'2026-12-02');return next.coverage.both===0&&next.entries[0].rankConflicts.every(Boolean)})(),
   hourlyNativeRetainsTwo:(()=>{const h=observedTableHistory('basketball',firstBasketball.basketballTableHistory,{tables:{[basketballKey]:laterTable}},'2026-12-01');return h[0].tables.length===2})(),
   hourlyNativeSelectsLatestBeforeKickoff:(()=>{const h=observedTableHistory('basketball',firstBasketball.basketballTableHistory,{tables:{[basketballKey]:laterTable}},'2026-12-01');const pair=observedHistoryPair({...native,start:'2026-12-01T15:00:00Z'},'basketball',new Map(h.map(v=>[v.key,v.tables])));return pair.length===2&&pair[0].checkedAt===laterTable.checkedAt})(),
   hourlyNativeRejectsConflictingSameInstant:(()=>{const conflicting={...historicalTable,rows:historicalTable.rows.map(v=>({...v,rank:v.rank+1}))};const h=observedTableHistory('basketball',firstBasketball.basketballTableHistory,{tables:{[basketballKey]:conflicting}},'2026-12-01');return h[0].tables[0].conflicting===true&&observedHistoryPair(native,'basketball',new Map(h.map(v=>[v.key,v.tables]))).length===0})(),
