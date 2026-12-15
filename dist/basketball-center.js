@@ -798,7 +798,9 @@ function leagueModuleMatrix(league,reports={},day,now=Date.now()){
  const lineupInv=lineupCoverageInventory(reports.readiness,league,now);
  add('Lineups',90,'modules',lineupInv?.startingFive??m?.detailCoverage?.lineups,lineupInv?'Starting Five ที่ยืนยันทั้งสองทีม · ตัวสำรองที่ลงสนามและความต่อเนื่องแยกตรวจสอบ · ไม่ใช่รายชื่อก่อนแข่ง':'แมตช์ผลจบที่รองรับรายชื่อตัวจริงและสำรอง',null,false,rt);
  if(lineupInv&&result.at(-1).state==='target_met'&&(lineupInv.benchBothObserved.pct<90||lineupInv.continuity.pct===null||lineupInv.continuity.pct<90))result.at(-1).state='partial_scope';
- add('Match Statistics',90,'teamstats',m?.detailCoverage?.boxscore,'Team Box Score · คะแนนรายช่วง, Shooting และ Events แยกใน Coverage Verification',null,false,rt);
+ const statInv=matchStatisticsCoverage(reports.readiness,league,now);
+ add('Match Statistics',90,'modules',statInv?.groups.teamBox??m?.detailCoverage?.boxscore,'Team Box Score · Quarter/Half, Shooting, estimated ratings และ Events แยกวัดรายกลุ่ม',null,false,rt);
+ if(statInv&&result.at(-1).state==='target_met'&&Object.entries(statInv.groups).some(([k,v])=>!v||v.pct===null||v.pct<(['period','quarters','halves'].includes(k)?95:90)))result.at(-1).state='partial_scope';
  add('Ranking Graph',95,'historical',h?.metrics?.comparable,'แมตช์ที่อันดับทั้งสองฝ่ายเปรียบเทียบได้ในขอบเขตเดียวกัน',null,false,ht);
  add('Odds Graph',90,'historical',h?.metrics?.odds,'แมตช์ที่มีราคา A/B ก่อนเริ่มจากหลักฐานจริง',null,false,ht);
  add('Data Quality',90,'prioritycolumns',sum(cols),'ความครบถ้วนของเซลล์ที่วัดได้ ณ '+day+' ไม่ใช่ทุกคอลัมน์ทั่วโลก',null,false,dt,fieldGoals);
@@ -816,6 +818,26 @@ function historicalResultLifecycle(window){
  return v;
 }
 // Validate the published team inventory against its actual rows before use.
+function matchStatisticsCoverage(report,league,now=Date.now()){
+ const provider=sourceScope(league)?.provider;
+ if(!provider||report?.schema!==1||report.sport!=='basketball'||report.basis!=='retained_native_fixture_observations_not_worldwide_coverage'||!Number.isFinite(Date.parse(report.checkedAt))||Date.parse(report.checkedAt)>now||!Array.isArray(report.leagues))return null;
+ const hits=report.leagues.filter(l=>l?.id===league.id);
+ if(hits.length!==1||hits[0].provider!==provider||hits[0].mappingStatus!==league.status)return null;
+ const v=hits[0].detailCoverage?.matchStatisticsInventory;
+ if(v?.basis!=='observed_final_match_statistics_and_explicit_source_scope'||!Array.isArray(v.rows)||v.finals!==v.rows.length||v.finals!==hits[0].completed)return null;
+ const keys=['teamBox','playerBox','shooting','playerShooting','ratings','events'],fields=['fg','three','ft','orb','drb','reb','ast','tov','stl','blk','pf'],seen=new Set(),espn=provider==='ESPN';
+ const supported=k=>espn||provider==='API-Basketball'&&k==='playerBox';
+ for(const r of v.rows){
+  if(!r||typeof r.id!=='string'||!r.id.trim()||seen.has(r.id)||!dateOk(r.date)||typeof r.season!=='string'||typeof r.a!=='string'||typeof r.b!=='string'||!['period','quarters','halves','observedOT'].every(k=>typeof r[k]==='boolean')||![true,false,null].includes(r.quarterApplicable)||r.quarters&&!r.period||r.halves!==r.period||r.observedOT&&!r.period||!keys.every(k=>supported(k)?typeof r[k]==='boolean':r[k]===null))return null;
+  if(espn?(!r.fields||!fields.every(k=>typeof r.fields[k]==='boolean')||(!r.teamBox&&(r.shooting||r.ratings||r.playerBox||r.events||fields.some(k=>r.fields[k])))||r.playerShooting&&!r.playerBox||r.ratings&&!r.shooting):r.fields!==null)return null;
+  seen.add(r.id);
+ }
+ const count=(rows,k)=>rows.filter(r=>r[k]===true).length,n=v.finals,q=v.rows.filter(r=>r.quarterApplicable===true);
+ const cell=(c,e,a)=>c?.eligible===e&&c.available===a&&c.missing===e-a&&c.pct===(e?Math.round(10000*a/e)/100:null)&&c.additionalTo90===Math.max(0,Math.ceil(.9*e)-a);
+ if(!cell(v.groups?.period,n,count(v.rows,'period'))||!cell(v.groups?.quarters,q.length,count(q,'quarters'))||!cell(v.groups?.halves,n,count(v.rows,'halves'))||!keys.every(k=>supported(k)?cell(v.groups?.[k],n,count(v.rows,k)):v.groups?.[k]===null)||v.quarterFormatUnknown!==v.rows.filter(r=>r.quarterApplicable===null).length||v.halfOnly!==v.rows.filter(r=>r.quarterApplicable===false).length||v.observedOT!==count(v.rows,'observedOT'))return null;
+ if(espn?(!fields.every(k=>cell(v.fields?.[k],n,v.rows.filter(r=>r.fields[k]).length))):v.fields!==null)return null;
+ return {...v,provider,checkedAt:report.checkedAt,from:report.from,to:report.to};
+}
 function lineupCoverageInventory(report,league,now=Date.now()){
  const provider=sourceScope(league)?.provider;
  if(!['ESPN','API-Basketball'].includes(provider)||report?.schema!==1||report.sport!=='basketball'||report.basis!=='retained_native_fixture_observations_not_worldwide_coverage'||!Number.isFinite(Date.parse(report.checkedAt))||Date.parse(report.checkedAt)>now||!Array.isArray(report.leagues))return null;
@@ -952,7 +974,7 @@ function mappingReviewQueue(master,native,catalogue,now=Date.now()){
   return {id:l.id,name:l.name,country:l.country,gender:l.gender,priority:exact.length?1:unknownExact.length?2:c?.candidateIds.length?3:4,state:exact.length?'explicit_scope_review':unknownExact.length?'gender_evidence_required':c?.status??'no_verified_candidate',explicit,unknown,candidateIds:c?.candidateIds??[],reason:c?.reason??null,approved:false};
  }).sort((a,b)=>a.priority-b.priority||a.id.localeCompare(b.id))};
 }
-const api={lineupCoverageInventory,playerProfileInventory,teamProfileInventory,historicalResultLifecycle,mappingReviewQueue,leaguePortfolioValidation,hourlyLeagueRows,leagueSeasonInventory,boundPlayerMetadata,playerBiography,teamDossier,teamDossierCsv,basketballOddsWindow,basketballOddsMovementSvg,basketballOddsMovementCsv,basketballPrematchHistory,leagueDailyFieldGoals,leagueModuleMatrix,leagueCoverageGroups,leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison,historicalRankPair,historicalPreOdds,rankTrendSvg,historicalChartSvg,historicalCsv,standingsEvidence,compareStandingSeasons,teamEvidence,combinedTeamDirectory,archiveRangePlan,sampleReadiness,boundApiPlayers,apiPlayerRecords,lineupContinuity,playerCareer,performanceWindows,playerMetricWindows,teamPerformanceWindows,performanceWindowSvg,teamSeasonPerformance,performanceExport,reviewedApiFixture};
+const api={matchStatisticsCoverage,lineupCoverageInventory,playerProfileInventory,teamProfileInventory,historicalResultLifecycle,mappingReviewQueue,leaguePortfolioValidation,hourlyLeagueRows,leagueSeasonInventory,boundPlayerMetadata,playerBiography,teamDossier,teamDossierCsv,basketballOddsWindow,basketballOddsMovementSvg,basketballOddsMovementCsv,basketballPrematchHistory,leagueDailyFieldGoals,leagueModuleMatrix,leagueCoverageGroups,leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison,historicalRankPair,historicalPreOdds,rankTrendSvg,historicalChartSvg,historicalCsv,standingsEvidence,compareStandingSeasons,teamEvidence,combinedTeamDirectory,archiveRangePlan,sampleReadiness,boundApiPlayers,apiPlayerRecords,lineupContinuity,playerCareer,performanceWindows,playerMetricWindows,teamPerformanceWindows,performanceWindowSvg,teamSeasonPerformance,performanceExport,reviewedApiFixture};
 if(typeof window!=='undefined')window.RallybookBasketballCenter=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(typeof document==='undefined')return;
@@ -1602,6 +1624,25 @@ async function showLeagueModules(){
    const list=lineupInv.teams.filter(t=>(!season.value||t.season===season.value)&&(!filter.value||(filter.value==='missing'?t.verified<t.eligible:t.comparablePairs<t.adjacentPairs))).sort((a,b)=>(b.eligible-b.verified)-(a.eligible-a.verified)||a.name.localeCompare(b.name));
    $('bc-lineup-inv-rows').innerHTML='<p>'+list.length+' ทีม-ฤดูกาล · แสดงสูงสุด 200 · CSV ครบตามตัวกรอง</p>'+table(heads,list.slice(0,200).map(t=>'<tr>'+vals(t).map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>'));
    $('bc-lineup-inv-csv').onclick=()=>{const safe=v=>{let t=String(v??'');if(typeof v!=='number'&&/^\s*[=+@-]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';};saveHistoryFile('\ufeff'+[['League ID','Provider','Checked at',...heads],...list.map(t=>[league.id,lineupInv.provider,lineupInv.checkedAt,...vals(t)])].map(r=>r.map(safe).join(',')).join('\r\n'),'text/csv;charset=utf-8','basketball-lineup-coverage-'+league.id+'.csv');};
+  };
+  season.onchange=filter.onchange=draw;draw();
+ }
+ const statInv=matchStatisticsCoverage(readiness,league);
+ if(statInv){
+  const titles={period:'Reconciled periods',quarters:'Q1–Q4 (known quarter format)',halves:'H1–H2',teamBox:'Team Box Score',playerBox:'Player Box Score',shooting:'Team Shooting',playerShooting:'Player Shooting',ratings:'Estimated offensive / defensive rating inputs',events:'Play-by-Play'};
+  const goal=k=>['period','quarters','halves'].includes(k)?95:90;
+  const cells=[...Object.entries(titles).map(([k,name])=>[name,statInv.groups[k],goal(k)]),...Object.entries(statInv.fields??{}).map(([k,c])=>['Team field · '+k,c,90])];
+  const heads=['Date','Season','Match ID','Team A','Team B','Period','Quarter applicable','Q1–Q4','H1–H2','OT observed','Team box','Player box','Team shooting','Player shooting','Rating inputs','Events'];
+  const value=v=>v===null?'—':v?'Yes':'No';
+  const vals=r=>[r.date,r.season,r.id,r.a,r.b,...['period','quarterApplicable','quarters','halves','observedOT','teamBox','playerBox','shooting','playerShooting','ratings','events'].map(k=>value(r[k]))];
+  $('bc-data').insertAdjacentHTML('beforeend','<h4>Match statistics coverage — '+esc(league.name)+'</h4><p>ช่วง '+esc(statInv.from)+' – '+esc(statInv.to)+' · ตรวจเมื่อ '+esc(statInv.checkedAt)+' · ผลจบ '+statInv.finals+' นัดในคลัง · OT ที่ยืนยัน '+statInv.observedOT+' นัด (ไม่ใช่ Coverage OT) · รูปแบบ Quarter ไม่ทราบ '+statInv.quarterFormatUnknown+' นัด · รูปแบบ Half-only '+statInv.halfOnly+' นัด</p><p>Rating เป็นการประมาณจาก FGA, FTA, ORB, TOV ไม่ใช่จำนวน possession จริง · ช่อง — หมายถึงต้นทางไม่รองรับหรือไม่มีตัวอย่าง</p>'+table(['Metric','Target %','Eligible','Available','Coverage %','To target'],cells.map(([k,c,g])=>'<tr>'+[k,g,c?.eligible,c?.available,c?.pct,c?.eligible?Math.max(0,Math.ceil(c.eligible*g/100)-c.available):null].map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>'))+'<div class="controls"><label>Season<select id="bc-stat-inv-season"></select></label><label>Missing group<select id="bc-stat-inv-filter"></select></label><button id="bc-stat-inv-csv" type="button">Export match statistics coverage CSV</button></div><div id="bc-stat-inv-rows"></div>');
+  const season=$('bc-stat-inv-season'),filter=$('bc-stat-inv-filter');
+  options(season,[...new Set(statInv.rows.map(r=>r.season))].sort(),'ทุกฤดูกาล');
+  options(filter,Object.entries(titles).filter(([k])=>statInv.groups[k]!==null).map(([id,name])=>({id,name})),'ทั้งหมด');
+  const draw=()=>{
+   const list=statInv.rows.filter(r=>(!season.value||r.season===season.value)&&(!filter.value||r[filter.value]===false&&(filter.value!=='quarters'||r.quarterApplicable===true))).sort((a,b)=>b.date.localeCompare(a.date)||a.id.localeCompare(b.id));
+   $('bc-stat-inv-rows').innerHTML='<p>'+list.length+' แมตช์ · แสดงสูงสุด 200 · CSV ครบตามตัวกรอง</p>'+table(heads,list.slice(0,200).map(r=>'<tr>'+vals(r).map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>'));
+   $('bc-stat-inv-csv').onclick=()=>{const safe=v=>{let t=String(v??'');if(typeof v!=='number'&&/^\s*[=+@-]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';};saveHistoryFile('\ufeff'+[['League ID','Provider','Checked at',...heads],...list.map(r=>[league.id,statInv.provider,statInv.checkedAt,...vals(r)])].map(r=>r.map(safe).join(',')).join('\r\n'),'text/csv;charset=utf-8','basketball-match-statistics-coverage-'+league.id+'.csv');};
   };
   season.onchange=filter.onchange=draw;draw();
  }
