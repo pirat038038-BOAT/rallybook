@@ -21,11 +21,14 @@ def rank_candidate(kick,row,history):
             if any(v is None for v in pair):continue
             candidates.append((at,season,pair))
     if not candidates:return 'no_eligible_pair_within_24h',None
+    explicit=row.get('sourceSeason') if row.get('sourceSeasonBasis')=='explicit_fixture_field' else None
+    if explicit:
+        candidates=[v for v in candidates if v[1]==explicit]
+        if not candidates:return 'explicit_season_mismatch',None
     if len({v[1] for v in candidates})!=1:return 'ambiguous_season',None
     best=max(v[0] for v in candidates);top=[v for v in candidates if v[0]==best]
     if any(v[2]!=top[0][2] for v in top):return 'conflicting_observation',None
-    # Current retained fixture records do not contain source season. Do not infer it.
-    return 'unverified_fixture_season',top[0]
+    return ('verified_source_season' if explicit else 'unverified_fixture_season'),top[0]
 def audit(results,standings,stamp):
     if results.get('provider')!='SportAPI.ai':raise ValueError('Invalid result provider')
     history=standings.get('rankHistory',{})
@@ -36,7 +39,7 @@ def audit(results,standings,stamp):
         counts['eligibleFixtures']+=1;counts[reason]+=1
         g=groups[(row['sourceLeagueId'],row['competition'])]
         g['eligibleFixtures']+=1;g[reason]+=1
-    return {'basis':'private_aggregate_review_only','counts':dict(counts),'verifiedFixtureRankPairs':0,
+    return {'basis':'private_aggregate_review_only','counts':dict(counts),'verifiedFixtureRankPairs':counts['verified_source_season'],
             'leagueArchives':len(history),'groups':[{'leagueId':k[0],'competition':k[1],**dict(v)} for k,v in sorted(groups.items(),key=lambda kv:(-kv[1]['unverified_fixture_season'],-kv[1]['eligibleFixtures'],kv[0]))]}
 def self_test():
     kick=dt.datetime(2026,12,1,10,tzinfo=dt.timezone.utc)
@@ -48,7 +51,10 @@ def self_test():
     assert rank_candidate(kick,row,{'1':{'2026/27':{'2026-12-01':{**obs,'checkedAt':kick.isoformat()}}}})[0]=='no_eligible_pair_within_24h'
     assert rank_candidate(kick,row,{'1':{'2026/27':{'2026-12-01':{**obs,'ranks':{'2':1,'3':1}}}}})[0]=='no_eligible_pair_within_24h'
     assert rank_candidate(kick,row,{'1':{**h['1'],'2027':{'2026-12-01':obs}}})[0]=='ambiguous_season'
-    print('PASS: 5 independent football rank review cases')
+    assert rank_candidate(kick,{**row,'sourceSeason':'2026/27','sourceSeasonBasis':'explicit_fixture_field'},h)[0]=='verified_source_season'
+    assert rank_candidate(kick,{**row,'sourceSeason':'2027','sourceSeasonBasis':'explicit_fixture_field'},h)[0]=='explicit_season_mismatch'
+    assert rank_candidate(kick,{**row,'sourceSeason':'2026/27'},h)[0]=='unverified_fixture_season'
+    print('PASS: 8 independent football rank review cases')
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--self-test',action='store_true');args=p.parse_args()
     if args.self_test:self_test()
