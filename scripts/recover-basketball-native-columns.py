@@ -75,12 +75,35 @@ def run(dist,day,now,apply=False):
         result['saved']=True
     return result
 
+def historical_slot(dist,now):
+    """One retained archive per hour, with bounded 365-day rotation.
+    Two of four slots use D-3..30, one D-31..90, one D-91..365.
+    If a band is empty, rotate through available historical files instead.
+    File presence is not result completeness; readback checks remain unchanged.
+    """
+    local=now.astimezone(TZ);today=local.date()
+    block,slot=divmod(today.toordinal()*24+local.hour,4)
+    lo,hi,turn=(3,30,2*block+slot) if slot<2 else (31,90,block) if slot==2 else (91,365,block)
+    folder=dist/'sports-daily'/'basketball'
+    available=[]
+    for p in folder.glob('*.json.gz'):
+        try:day=dt.date.fromisoformat(p.name[:-8])
+        except ValueError:continue
+        if p.name!=day.isoformat()+'.json.gz' or not p.is_file():continue
+        offset=(today-day).days
+        if 3<=offset<=365:available.append((offset,day.isoformat()))
+    available.sort()
+    chosen=[d for offset,d in available if lo<=offset<=hi]
+    if chosen:return chosen[turn%len(chosen)]
+    if available:return available[turn%len(available)][1]
+    return (today-dt.timedelta(days=lo+turn%(hi-lo+1))).isoformat()
+
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--apply',action='store_true');args=p.parse_args()
     now=dt.datetime.now(dt.timezone.utc);today=now.astimezone(TZ).date()
-    # Three recent dates and one rotating historical date; zero network requests.
-    offset=3+(today.toordinal()*24+now.astimezone(TZ).hour)%28
-    dates=[(today-dt.timedelta(days=n)).isoformat() for n in (2,1,0,offset)]
+    # Keep the existing four-board cap, even when old archives are available.
+    dates=[(today-dt.timedelta(days=n)).isoformat() for n in (2,1,0)]
+    dates.append(historical_slot(ROOT/'dist',now))
     results=[]
     for day in dates:
         try:results.append(run(ROOT/'dist',day,now,args.apply))
