@@ -119,6 +119,8 @@ def verify_snapshot(index, report, load=fetch_bytes, load_index=collect, clock=l
         except (OSError,EOFError,ValueError,UnicodeError,zlib.error) as exc:
             report.update(status="attention",snapshotStatus="unavailable",snapshotError=type(exc).__name__)
             report["problems"].append("daily_snapshot_unreachable_or_invalid")
+            if isinstance(exc,urllib.error.HTTPError):
+                report["snapshotHttpStatus"]=exc.code
             return report
         if not isinstance(latest,dict) or not isinstance(latest.get('dates'),dict):
             report.update(status="attention",snapshotStatus="unverified")
@@ -202,6 +204,8 @@ def main():
         report={"checkedAt":dt.datetime.now(UTC).isoformat(),"site":ORIGIN,
                 "status":"unavailable","problems":["public_index_unreachable_or_invalid"],
                 "error":type(exc).__name__}
+        if isinstance(exc,urllib.error.HTTPError):
+            report["httpStatus"]=exc.code
         code=3
     line=json.dumps(report,ensure_ascii=False)
     print(line)
