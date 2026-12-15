@@ -35,7 +35,7 @@
       "reference": "https://www.wtatennis.com/news/1347938/match-notes",
       "terms": "https://www.wtatennis.com/terms-and-conditions",
       "status": "reuse_rights_review_required",
-      "coverage": "Year-end records and ranking archive, not proof of all weekly lists."
+      "coverage": "Official numeric PDF publications located for 2024-11-11 in singles and doubles; covers one date per category, not all weeks. Rights and row-level identity review pending."
     },
     {
       "id": "cito",
@@ -1708,24 +1708,48 @@
     {
       "date": "2024-11-11",
       "category": "women-doubles",
-      "status": "source_needed",
+      "status": "reference_located_review_pending",
       "candidateSourceIds": [
         "wta-official",
         "sportradar"
       ],
-      "sampleReference": null
+      "sampleReference": "https://wtafiles.wtatennis.com/pdf/rankings/RankingArchive/Doubles_Numeric_2024.pdf",
+      "referenceEvidence": {
+        "provider": "WTA",
+        "publicationDate": "2024-11-11",
+        "category": "women-doubles",
+        "pages": 31,
+        "checkedOn": "2026-12-15",
+        "coverAndLastPageReviewed": true,
+        "rightsReviewed": false,
+        "identityReviewed": false,
+        "completeSnapshotApproved": false,
+        "notes": "Date and discipline verified on cover and final page. No full-row extraction, identity reconciliation, reuse approval or import. Printed 2024-11-10 is not the publication date."
+      }
     },
     {
       "date": "2024-11-11",
       "category": "women-singles",
-      "status": "source_needed",
+      "status": "reference_located_review_pending",
       "candidateSourceIds": [
         "sackmann-mirror",
         "wta-official",
         "cito",
         "aces"
       ],
-      "sampleReference": null
+      "sampleReference": "https://wtafiles.wtatennis.com/pdf/rankings/RankingArchive/Singles_Numeric_2024.pdf",
+      "referenceEvidence": {
+        "provider": "WTA",
+        "publicationDate": "2024-11-11",
+        "category": "women-singles",
+        "pages": 30,
+        "checkedOn": "2026-12-15",
+        "coverAndLastPageReviewed": true,
+        "rightsReviewed": false,
+        "identityReviewed": false,
+        "completeSnapshotApproved": false,
+        "notes": "Date and discipline verified on cover and final page. No full-row extraction, identity reconciliation, reuse approval or import. Printed 2024-11-10 is not the publication date."
+      }
     },
     {
       "date": "2024-11-18",
@@ -1903,5 +1927,6 @@
       ],
       "sampleReference": null
     }
-  ]
+  ],
+  "sourceEvidenceUpdated": "2026-12-15"
 }
