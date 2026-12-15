@@ -29,6 +29,7 @@ on:
       - 'data/football-openfootball-2026-27.json'
       - 'data/football-openfootball-2024-25.json'
       - 'scripts/*football-openfootball-history.py'
+      - 'scripts/*football-openfootball-standings.py'
       - 'data/football-openfootball-2025-26.json'
       - 'scripts/*football-league-release-preflight.cjs'
       - 'scripts/*football-native-context*.py'
@@ -278,6 +279,17 @@ jobs:
         with:
           name: football-openfootball-history
           path: football-openfootball-history.json
+          retention-days: 7
+      - run: python scripts/check-football-openfootball-standings.py
+      - name: Build calculated source standings and historical rank pairs (not official)
+        run: |
+          python scripts/football-openfootball-standings.py --stage > football-openfootball-standings.json
+          python -c "import json; r=json.load(open('football-openfootball-standings.json')); print(json.dumps({k:r[k] for k in ('leagueSeasons','completed','rankSnapshots','knownRankPairs','cutoffExclusive','canonicalWrites')})); assert r['canonicalWrites']==0 and r['publicationAuthorized'] is False"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-openfootball-standings
+          path: football-openfootball-standings.json
           retention-days: 7
       - name: Audit retained Priority A data (no provider requests)
         run: node scripts/football-league-refresh-review.cjs > football-league-refresh-review.json
