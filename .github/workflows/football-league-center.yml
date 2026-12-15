@@ -40,6 +40,9 @@ on:
       - 'scripts/*football-1x2-recovery-stage.py'
       - 'scripts/free-odds-supplement.py'
       - 'scripts/*football-daily-column-stage.py'
+      - 'scripts/*football-daily-all-column-review.py'
+      - 'scripts/football-daily-field-recovery.py'
+      - 'scripts/football-v913-column-audit.py'
       - 'scripts/check-football-daily-1x2-coverage.cjs'
       - 'dist/sports-daily.js'
       - 'scripts/*football-provider-mapping-stage.cjs'
@@ -308,6 +311,17 @@ jobs:
         with:
           name: football-team-summary-plan
           path: football-team-summary-plan.json
+          retention-days: 7
+      - run: python scripts/check-football-daily-all-column-review.py
+      - name: Compare all retained Daily columns after isolated recovery
+        run: |
+          python scripts/football-daily-all-column-review.py football-daily-column-stage.json football-1x2-recovery-stage.json > football-daily-all-column-review.json
+          python -c "import json; r=json.load(open('football-daily-all-column-review.json')); print(json.dumps(dict(columns=len(r['totals']),belowTarget=len(r['belowTarget']),unknown=len(r['unknown']),filled={k:v['filled'] for k,v in r['totals'].items() if v['filled']},missingDates=r['missingDates'],missingFormDates=r['missingFormDates']))); assert r['canonicalWrites']==0 and r['publicationAuthorized'] is False"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-daily-all-column-review
+          path: football-daily-all-column-review.json
           retention-days: 7
       - name: Audit retained Priority A data (no provider requests)
         run: node scripts/football-league-refresh-review.cjs > football-league-refresh-review.json
