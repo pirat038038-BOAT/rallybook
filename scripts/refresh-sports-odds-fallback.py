@@ -67,7 +67,13 @@ def winner_gap(row,sport,now):
  # anonymous, wrong-phase or conflicting quote must not suppress retries.
  if sport=='basketball':
   if not basketball_active(row,now):return 0
-  return C['P']['winner_coverage_gap'](row,sport,now)
+  # Measure the actual selectable pair, not anonymous or incompatible offers.
+  probe=dict(row)
+  C['C']['basketball_select_active'](probe,now)
+  q=probe.get('priceInfo')
+  if not q:return 2
+  stamp=dt.datetime.fromisoformat(q['checkedAt'].replace('Z','+00:00'))
+  return 0 if (now-stamp).total_seconds()<=3600 else 1
  if sport=='volleyball':return C['P']['winner_coverage_gap'](row,sport,now)
  football=sport=='football'
  if football:
@@ -133,6 +139,9 @@ def basketball_forward_gap_rows(rows,now):
   gap=winner_gap(row,'basketball',now)
   if gap:result.append((row,gap))
  return result
+
+def basketball_daily_gap_maps(rows,now,days):
+ return {day:active_gap_map([r for r in rows if r.get('date')==day],'basketball',now) for day in days}
 
 def recovery_metrics(before,after):
  # Only comparable IDs are counted; missing/stale are distinct from fresh.
@@ -233,6 +242,8 @@ def refresh(seconds=80,pages=128):
  current={sport:[r for r in rs if r.get('date')==today] for sport,rs in rows.items()}
  priority_now=dt.datetime.now(TZ)
  gaps={sport:active_gap_map(rs,sport,priority_now) for sport,rs in current.items()}
+ basketball_days=[(dt.date.fromisoformat(today)+dt.timedelta(days=n)).isoformat() for n in range(3)]
+ basketball_before=basketball_daily_gap_maps(rows.get('basketball',[]),priority_now,basketball_days)
  forward=basketball_forward_gap_rows(rows.get('basketball',[]),priority_now)
  forward_ids={r['id']:gap for r,gap in forward}
  def relevance(job):
@@ -286,7 +297,12 @@ def refresh(seconds=80,pages=128):
  measured_at=dt.datetime.now(TZ)
  after={sport:active_gap_map(rs,sport,measured_at) for sport,rs in current.items()}
  recovery={sport:recovery_metrics(gaps[sport],after[sport]) for sport in rows}
- report={'checkedAt':measured_at.isoformat(),'recoveryBaselineAt':priority_now.isoformat(),'recoveryMeasuredAt':measured_at.isoformat(),'activeWinnerRecovery':recovery,'boardPageBudget':max(0,pages),'deferredPagesThisRun':deferred,'providerCooldown':dict(cooldown) if cooldown_active(cooldown,measured_at) else None,'catalogueChecksThisRun':catalogue_attempts,'attemptedPagesBySport':attempted_by_sport,'successfulPagesBySport':successful_by_sport,'pages':len(source['pages']),'sourceEvents':len(events),'matched':matched,'bookmakerQuotes':quotes,'leagueCorrections':corrections,'catalogues':source.get('catalogues',{}),'queuedLeagues':len(source['leagues']),'attemptedPagesThisRun':attempted,'plannedPagesBySport':{sport:sum(j[0]==sport for j in seed+jobs) for sport in rows},'priorityMode':'today_active_plus_basketball_next_two_days_fair_sport_rotation','basketballForwardGapFixtures':len(forward),'activeWinnerGaps':{sport:{'missing':sum(v==2 for v in g.values()),'stale':sum(v==1 for v in g.values())} for sport,g in gaps.items()},'archivedEvents':len(source.get('events',{})),'errors':errors};C['save'](ROOT/'dist/sports-daily/fallback-odds-health.json',report)
+ basketball_after=basketball_daily_gap_maps(rows.get('basketball',[]),measured_at,basketball_days)
+ basketball_recovery=[]
+ for day in basketball_days:
+  a,b=basketball_before[day],basketball_after[day]
+  basketball_recovery.append({'date':day,'beforeEligible':len(a),'afterEligible':len(b),'beforeFresh':sum(v==0 for v in a.values()),'afterFresh':sum(v==0 for v in b.values()),'afterMissing':sum(v==2 for v in b.values()),'afterStale':sum(v==1 for v in b.values()),'afterFreshPct':round(100*sum(v==0 for v in b.values())/len(b),2) if b else None,'pairsTo90':max(0,(9*len(b)+9)//10-sum(v==0 for v in b.values())) if b else None,**recovery_metrics(a,b)})
+ report={'checkedAt':measured_at.isoformat(),'recoveryBaselineAt':priority_now.isoformat(),'recoveryMeasuredAt':measured_at.isoformat(),'activeWinnerRecovery':recovery,'boardPageBudget':max(0,pages),'deferredPagesThisRun':deferred,'providerCooldown':dict(cooldown) if cooldown_active(cooldown,measured_at) else None,'catalogueChecksThisRun':catalogue_attempts,'attemptedPagesBySport':attempted_by_sport,'successfulPagesBySport':successful_by_sport,'pages':len(source['pages']),'sourceEvents':len(events),'matched':matched,'bookmakerQuotes':quotes,'leagueCorrections':corrections,'catalogues':source.get('catalogues',{}),'queuedLeagues':len(source['leagues']),'attemptedPagesThisRun':attempted,'plannedPagesBySport':{sport:sum(j[0]==sport for j in seed+jobs) for sport in rows},'priorityMode':'today_active_plus_basketball_next_two_days_fair_sport_rotation','basketballForwardGapFixtures':len(forward),'basketballDailyRecovery':basketball_recovery,'activeWinnerGaps':{sport:{'missing':sum(v==2 for v in g.values()),'stale':sum(v==1 for v in g.values())} for sport,g in gaps.items()},'archivedEvents':len(source.get('events',{})),'errors':errors};C['save'](ROOT/'dist/sports-daily/fallback-odds-health.json',report)
  healthpath=ROOT/'dist/sports-daily/enrichment-health.json'
  if healthpath.exists():
   health=C['read'](healthpath);health['coverage'].update(coverage);health.setdefault('dates',{}).update(daily);health['fallbackOdds']={k:report[k]for k in ['checkedAt','matched','bookmakerQuotes']};C['save'](healthpath,health)
