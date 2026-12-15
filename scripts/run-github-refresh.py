@@ -432,6 +432,11 @@ if full or not season_report_current:
   guarded_run(['node','scripts/basketball-historical-coverage.cjs','--write'],cwd=ROOT,check=True,timeout=90)
  except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
   print('Basketball historical coverage unavailable:',type(e).__name__,flush=True)
+# V8.30: evidence-based validation after the historical inventory attempt.
+try:
+ guarded_run(['node','scripts/basketball-module-validation.cjs'],cwd=ROOT,check=True,timeout=30)
+except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
+ print('Basketball module validation unavailable:',type(e).__name__,flush=True)
 # Refresh the status data without inventing a source refresh for unchanged sports.
 p=ROOT/'dist/daily/index.json';index=json.loads(p.read_text());report=json.loads((p.parent/'reconciliation-report.json').read_text())
 healthpath=p.parent/'update-health.json';health=json.loads(healthpath.read_text()) if healthpath.exists() else {}
