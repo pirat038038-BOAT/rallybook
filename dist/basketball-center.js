@@ -477,6 +477,16 @@ function performanceWindows(records,id,cutoff,teamId=''){
   return {label:String(n),sample:h.sample,bar:pts.average,line:min.average===null?null:min.average/60,barN:pts.observed,lineN:min.observed};
  }).filter(Boolean);
 }
+// Each metric has its own observed sample; zero remains a valid count.
+function playerMetricWindows(records,id,cutoff,barMetric,lineMetric,teamId=''){
+ if(!PLAYER_METRICS.includes(barMetric)||!PLAYER_METRICS.includes(lineMetric)||barMetric===lineMetric)return [];
+ return [5,10,15,20,25].map(n=>{
+  const h=playerHistory(records,id,cutoff,n,teamId);if(!h)return null;
+  const b=h.metrics[barMetric],l=h.metrics[lineMetric];
+  const value=(m,k)=>m.average===null?null:k==='seconds'?m.average/60:m.average;
+  return {label:String(n),sample:h.sample,bar:value(b,barMetric),line:value(l,lineMetric),barN:b.observed,lineN:l.observed};
+ }).filter(Boolean);
+}
 function teamPerformanceWindows(data){
  return [5,10,15,20,25].map(n=>{const h=data.windows[n];return {label:String(n),sample:h.matches,bar:h.matches?h.pointsFor-h.pointsAgainst:null,line:h.winPct,barN:h.matches,lineN:h.matches};});
 }
@@ -553,7 +563,7 @@ function historicalComparison(rows,league,a,b,scope,size,cutoff,now=Date.now(),o
  const make=(id,opp)=>{const windows=Object.fromEntries(HISTORY_WINDOWS.map(n=>[n,history(clean,id,opp,scope,n,cutoff,now)])),sample=windows[size];return {windows,sample,periods:historyPeriods(sample.rows,id),trend:[...sample.rows].reverse().map(r=>{const p=final(r),i=String(r.aId)===id?0:1;return {date:r.date,opponent:i?r.a:r.b,pf:p[i],pa:p[1-i],margin:p[i]-p[1-i],...historicalRankPair(r,id,overlay),...historicalPreOdds(r,id)};})};};
  return {a:make(a,b),b:make(b,a),scope,size,cutoff};
 }
-const api={leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison,historicalRankPair,historicalPreOdds,rankTrendSvg,historicalChartSvg,historicalCsv,standingsEvidence,compareStandingSeasons,teamEvidence,combinedTeamDirectory,archiveRangePlan,sampleReadiness,boundApiPlayers,apiPlayerRecords,lineupContinuity,playerCareer,performanceWindows,teamPerformanceWindows,performanceWindowSvg,teamSeasonPerformance,performanceExport,reviewedApiFixture};
+const api={leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison,historicalRankPair,historicalPreOdds,rankTrendSvg,historicalChartSvg,historicalCsv,standingsEvidence,compareStandingSeasons,teamEvidence,combinedTeamDirectory,archiveRangePlan,sampleReadiness,boundApiPlayers,apiPlayerRecords,lineupContinuity,playerCareer,performanceWindows,playerMetricWindows,teamPerformanceWindows,performanceWindowSvg,teamSeasonPerformance,performanceExport,reviewedApiFixture};
 if(typeof window!=='undefined')window.RallybookBasketballCenter=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(typeof document==='undefined')return;
@@ -768,7 +778,7 @@ function showPerformanceDashboard(result,league,cutoff){
    teamsHtml+='<h4>'+esc(t.name)+'</h4>'+performanceChart(points,t.name,'Margin avg','Win %',100)+windows(points,'Margin avg','Win %')+'<h5>Season comparison — ทุกฤดูกาลที่โหลด</h5>'+table(['Season','Observed','W','L','Win %','PF avg','PA avg','Margin avg'],(seasons||[]).map(v=>row([v.season,v.matches,v.wins,v.losses,fmt(v.winPct),fmt(v.pf),fmt(v.pa),fmt(v.margin)])));
   }
  }else teamsHtml='<p>เลือกทีม A และ B ที่แตกต่างกัน และขอบเขตที่รองรับ เพื่อเปรียบเทียบผลงานทีม</p>';
- $('bc-data').innerHTML='<h3>Team &amp; Player Performance Dashboard</h3><p>League '+esc(league.name)+' · '+esc(provider)+' · ก่อน '+esc(cutoff)+' · ฤดูกาล '+esc(season||'ทั้งหมดที่โหลด')+'</p><p>ช่วงย้อนหลัง 5 / 10 / 15 / 20 / 25 นัดซ้อนกัน · กราฟแต่ละรูปมีสเกลของตนเอง · ไม่ใช่การคาดการณ์ผลการแข่งขัน</p><h4>Team performance</h4><p>แกนซ้ายผลต่างคะแนนเฉลี่ย · แกนขวา Win % · '+esc(scope)+'</p>'+teamsHtml+'<h4>Player performance</h4>'+(playerSupported?'<p>พบ Player Box Score ที่ยืนยัน '+result.verifiedMatches+' / '+result.eligibleMatches+' แมตช์ผลจบในช่วงที่โหลด · '+(provider==='API-Basketball'?'ตรวจสูงสุด 25 แมตช์ล่าสุดในลีกก่อนวันที่อ้างอิง · ':'')+'เลือกผู้เล่นสองคนจากข้อมูลที่มี ไม่จำกัดทีม · แกนซ้าย PTS เฉลี่ย แกนขวา MIN เฉลี่ย</p><div class="controls"><label>Player A<select id="bc-perf-a"></select></label><label>Player B<select id="bc-perf-b"></select></label></div><div id="bc-perf-players"></div>':'<p>แหล่งข้อมูลนี้ยังไม่รองรับ Player Box Score ที่ยืนยันได้</p>')+'<button type="button" id="bc-perf-export">Export performance windows CSV</button>';
+ $('bc-data').innerHTML='<h3>Team &amp; Player Performance Dashboard</h3><p>League '+esc(league.name)+' · '+esc(provider)+' · ก่อน '+esc(cutoff)+' · ฤดูกาล '+esc(season||'ทั้งหมดที่โหลด')+'</p><p>ช่วงย้อนหลัง 5 / 10 / 15 / 20 / 25 นัดซ้อนกัน · กราฟแต่ละรูปมีสเกลของตนเอง · ไม่ใช่การคาดการณ์ผลการแข่งขัน</p><h4>Team performance</h4><p>แกนซ้ายผลต่างคะแนนเฉลี่ย · แกนขวา Win % · '+esc(scope)+'</p>'+teamsHtml+'<h4>Player performance</h4>'+(playerSupported?'<p>พบ Player Box Score ที่ยืนยัน '+result.verifiedMatches+' / '+result.eligibleMatches+' แมตช์ผลจบในช่วงที่โหลด · '+(provider==='API-Basketball'?'ตรวจสูงสุด 25 แมตช์ล่าสุดในลีกก่อนวันที่อ้างอิง · ':'')+'เลือกผู้เล่นสองคนจากข้อมูลที่มี ไม่จำกัดทีม · เปรียบเทียบ PTS / MIN, REB / AST, STL / BLK และ TO / PF ตามจำนวนตัวอย่างจริง</p><div class="controls"><label>Player A<select id="bc-perf-a"></select></label><label>Player B<select id="bc-perf-b"></select></label></div><div id="bc-perf-players"></div>':'<p>แหล่งข้อมูลนี้ยังไม่รองรับ Player Box Score ที่ยืนยันได้</p>')+'<button type="button" id="bc-perf-export">Export performance windows CSV</button>';
  let playerRows=[];
  if(playerSupported){
   const pa=$('bc-perf-a'),pb=$('bc-perf-b'),choices=directory.map(p=>({id:p.id,name:p.name+' · '+p.id}));
@@ -780,9 +790,14 @@ function showPerformanceDashboard(result,league,cutoff){
    $('bc-perf-players').innerHTML=chosen.map(id=>{
     const p=directory.find(x=>x.id===id),points=performanceWindows(result.records,id,cutoff);
     playerRows.push(...add('player',id,p.name,'all_teams',points,'PTS avg','MIN avg'));
+    const extra=[['REB','AST'],['STL','BLK'],['TO','PF'],['OREB','DREB']].map(([left,right])=>{
+     const series=playerMetricWindows(result.records,id,cutoff,left,right),bl=left+' avg',ll=right+' avg';
+     playerRows.push(...add('player',id,p.name,'all_teams',series,bl,ll));
+     return '<h5>'+esc(bl+' / '+ll)+'</h5>'+performanceChart(series,p.name,bl,ll)+windows(series,bl,ll);
+    }).join('');
     const career=playerCareer(result.records,id,league,cutoff);
     const metric=(r,k)=>r.metrics[k].average===null?'—':fmt(k==='seconds'?r.metrics[k].average/60:r.metrics[k].average)+' (n='+r.metrics[k].observed+')';
-    return '<h4>'+esc(p.name)+'</h4>'+performanceChart(points,p.name,'PTS avg','MIN avg')+windows(points,'PTS avg','MIN avg')+'<h5>Season statistics — เฉพาะฤดูกาลที่เลือกหรือโหลดทั้งหมด</h5>'+table(['Season','Played','Starts','PTS avg','MIN avg','REB avg','AST avg'],(career?.seasons||[]).map(r=>row([r.season,r.appearances,r.starts,metric(r,'PTS'),metric(r,'seconds'),metric(r,'REB'),metric(r,'AST')])));
+    return '<h4>'+esc(p.name)+'</h4>'+performanceChart(points,p.name,'PTS avg','MIN avg')+windows(points,'PTS avg','MIN avg')+extra+'<h5>Season statistics — เฉพาะฤดูกาลที่เลือกหรือโหลดทั้งหมด</h5>'+table(['Season','Played','Starts','PTS avg','MIN avg','REB avg','AST avg','STL avg','BLK avg','TO avg','PF avg','OREB avg','DREB avg'],(career?.seasons||[]).map(r=>row([r.season,r.appearances,r.starts,...['PTS','seconds','REB','AST','STL','BLK','TO','PF','OREB','DREB'].map(k=>metric(r,k))])));
    }).join('')||'<p>เลือกนักกีฬาจากรายชื่อที่ยืนยันแล้ว</p>';
   }
   pa.onchange=pb.onchange=draw;draw();
