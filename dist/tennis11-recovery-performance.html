@@ -7,7 +7,7 @@ body{margin:0;background:#f3f6fa;color:#172338;font:16px system-ui,sans-serif}ma
 <section><h2>Before / After — จำนวนช่องอันดับที่ยืนยันแล้ว</h2><p><span style="color:#64748b">■ ก่อน</span> <span style="color:#2563eb">■ หลัง</span></p><div class="scroll"><svg id="chart" role="img" aria-label="กราฟแท่ง Before After พร้อมตัวเลข"></svg></div></section>
 <section><h2>การกู้คืนและการสูญหาย</h2><p><span class="good">■ พบใหม่</span> <span style="color:#2563eb">■ อันดับดีขึ้น</span> <span class="bad">■ สูญหายหรือแย่ลง</span></p><div class="scroll"><svg id="changes" role="img" aria-label="กราฟการกู้คืนและการสูญหาย"></svg></div></section>
 <section class="scroll"><h2>รายละเอียดตามช่วง</h2><table><thead><tr><th>ช่วง</th><th>รอบ</th><th>ก่อน</th><th>หลัง</th><th>พบใหม่</th><th>ดีขึ้น</th><th>สูญหาย</th><th>แย่ลง</th><th>รักษาเดิม*</th><th>ดึงสำเร็จ**</th><th>ดึงไม่สำเร็จ**</th><th>รอบหยุดแหล่งข้อมูล</th></tr></thead><tbody id="rows"></tbody></table><small>* อันดับเดิมยังคงอยู่แม้ไม่มีผลสังเกตใหม่ ** การดึงข้อมูลนับตามโปรไฟล์ทุกประเภท ไม่แยกเดี่ยว/คู่</small></section>
-<section><h2>รายการผิดปกติในรอบล่าสุด</h2><p id="warning" role="status"></p><div class="scroll"><table><thead><tr><th>โปรไฟล์</th><th>ประเภท</th><th>ก่อน</th><th>หลัง</th></tr></thead><tbody id="regressions"></tbody></table></div><small>แสดงรายงานล่าสุดโดยไม่ขึ้นกับช่วงวันที่ที่เลือก การแจ้งเตือนบนหน้านี้ไม่ใช่การส่งข้อความแจ้งเตือนภายนอก</small></section>
+<section><h2>Persistent Gap Recovery — รอบล่าสุด</h2><p id="streakPerfStatus" role="status"></p><small>แยกตามเกณฑ์จำนวนรอบที่ขาดต่อเนื่อง (กลุ่มสะสมซ้อนกัน) เปอร์เซ็นต์ = ช่องอันดับที่กู้คืนได้ / ช่องอันดับที่ต้องการจากโปรไฟล์ที่ทดลองดึงจริง ไม่รวมโปรไฟล์ที่ยังไม่ได้ทดลองดึง ไม่ขึ้นกับตัวกรองวันที่หรือประเภทด้านบน</small><div class="scroll"><table><thead><tr><th>เกณฑ์</th><th>โปรไฟล์ที่ขาด</th><th>เลือก</th><th>ทดลองดึง</th><th>ช่องที่ต้องการ</th><th>ช่องที่กู้คืน</th><th>กู้คืนครบ</th><th>บางส่วน</th><th>ยังไม่สำเร็จ</th><th>Recovery %</th></tr></thead><tbody id="streakPerfRows"></tbody></table></div><div class="scroll"><svg id="streakPerfChart" role="img" aria-label="เปอร์เซ็นต์กู้คืนช่องอันดับในรอบล่าสุดตามเกณฑ์จำนวนรอบที่ขาด"></svg></div><button id="streakExport" disabled>Export Recovery CSV</button></section><section><h2>รายการผิดปกติในรอบล่าสุด</h2><p id="warning" role="status"></p><div class="scroll"><table><thead><tr><th>โปรไฟล์</th><th>ประเภท</th><th>ก่อน</th><th>หลัง</th></tr></thead><tbody id="regressions"></tbody></table></div><small>แสดงรายงานล่าสุดโดยไม่ขึ้นกับช่วงวันที่ที่เลือก การแจ้งเตือนบนหน้านี้ไม่ใช่การส่งข้อความแจ้งเตือนภายนอก</small></section>
 </main><script>
 "use strict";
 const $=id=>document.getElementById(id),NS="http://www.w3.org/2000/svg";
@@ -38,7 +38,7 @@ function aggregate(history,kind,period,from,to){
  g.cycles++;g.attempted+=r.attemptedProfiles;g.success+=r.lookupSuccesses;g.failed+=r.lookupFailures;g.paused+=Number(r.sourcePaused);
  const c=kind==="total"?r.total:r.byDiscipline[kind];for(const k of fields)g[k]+=c[k];map.set(key,g)}return [...map.values()];
 }
-let history=[],shown=[],latest=null,loaded=false;
+let history=[],shown=[],latest=null,loaded=false,streakReport=null,streakShown=[];
 function cell(tr,v){tr.insertCell().textContent=String(v)}
 function el(tag,attrs,txt){const n=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(txt!==undefined)n.textContent=txt;return n}
 function graph(id,rows,series){
@@ -50,12 +50,38 @@ function graph(id,rows,series){
  const step=(R-L)/rows.length,bw=Math.min(28,(step-14)/series.length);
  rows.forEach((r,i)=>{const cx=L+step*(i+.5);series.forEach((s,j)=>{const v=s.value(r),x=cx+(j-series.length/2)*bw;svg.append(el("rect",{x:x+1,y:y(v),width:bw-2,height:B-y(v),fill:s.color}),el("text",{x:x+bw/2,y:y(v)-4,"text-anchor":"middle","font-size":10,fill:s.color},v))});svg.append(el("text",{x:cx,y:B+20,"text-anchor":"middle","font-size":10},r.label.slice(0,10)));if(r.label.length>10)svg.append(el("text",{x:cx,y:B+35,"text-anchor":"middle","font-size":10},r.label.slice(11)))});
 }
+function streakPerformance(raw,latest){
+ if(raw?.state!=="checked"||!latest||raw.checkedAt!==latest.checkedAt||!Array.isArray(raw.rows)||raw.rows.length!==4)return null;
+ const keys=["eligibleProfiles","selectedProfiles","attemptedProfiles","requestedRankFields","resolvedRankFields","fullyResolvedProfiles","partiallyResolvedProfiles","unresolvedProfiles"];
+ for(let i=0;i<4;i++){
+  const r=raw.rows[i];if(!r||r.threshold!==[3,6,12,24][i]||!keys.every(k=>counts(r[k])))return null;
+  const {eligibleProfiles:e,selectedProfiles:s,attemptedProfiles:a,requestedRankFields:q,resolvedRankFields:v,fullyResolvedProfiles:f,partiallyResolvedProfiles:p,unresolvedProfiles:u}=r;
+  if(a>s||s>e||s>latest.selectedProfiles||a>latest.attemptedProfiles||q<a||q>2*a||v>q||f+p+u!==a||v<f+p||v>2*(f+p)||q-v<p+u)return null;
+  if(i&&keys.some(k=>r[k]>raw.rows[i-1][k]))return null;
+ }
+ return raw.rows.map(r=>({...r,pct:r.requestedRankFields?100*r.resolvedRankFields/r.requestedRankFields:null}));
+}
+function drawStreak(rows){
+ const svg=$("streakPerfChart");svg.replaceChildren();if(!rows.length)return;
+ const w=660,h=265,L=55,R=635,T=28,B=220;
+ svg.setAttribute("width",w);svg.setAttribute("height",h);svg.setAttribute("viewBox","0 0 "+w+" "+h);
+ const y=v=>B-(B-T)*v/100;
+ for(const v of [0,25,50,75,100])svg.append(el("line",{x1:L,x2:R,y1:y(v),y2:y(v),stroke:"#dce3ed"}),el("text",{x:L-7,y:y(v)+4,"text-anchor":"end","font-size":12},v+"%"));
+ rows.forEach((r,i)=>{const x=L+(R-L)*(i+.5)/rows.length;svg.append(el("text",{x,y:B+22,"text-anchor":"middle","font-size":12},"≥"+r.threshold+" รอบ"));if(r.pct===null){svg.append(el("text",{x,y:B-8,"text-anchor":"middle","font-size":12,fill:"#64748b"},"—"));return}svg.append(el("rect",{x:x-26,y:y(r.pct),width:52,height:B-y(r.pct),fill:"#2563eb"}),el("text",{x,y:y(r.pct)-7,"text-anchor":"middle","font-size":12,fill:"#1d4ed8"},r.pct.toFixed(2)+"%"))});
+}
+function renderStreak(){
+ const body=$("streakPerfRows");body.replaceChildren();
+ streakShown=streakPerformance(streakReport,latest)||[];
+ $("streakPerfStatus").textContent=streakShown.length?"ผลรอบล่าสุด ณ "+streakReport.checkedAt:"ยังไม่มีผลการกู้คืนตามเกณฑ์ที่ผ่านการตรวจสอบ";
+ for(const r of streakShown){const tr=body.insertRow();for(const v of ["≥"+r.threshold,r.eligibleProfiles,r.selectedProfiles,r.attemptedProfiles,r.requestedRankFields,r.resolvedRankFields,r.fullyResolvedProfiles,r.partiallyResolvedProfiles,r.unresolvedProfiles,r.pct===null?"—":r.pct.toFixed(2)+"%"])cell(tr,v)}
+ drawStreak(streakShown);$("streakExport").disabled=!streakShown.length;
+}
 function regression(){const body=$("regressions");body.replaceChildren();const r=latest,ok=r&&valid(r.total)&&Array.isArray(r.regressionDetails);$("warning").className=ok&&(r.total.lost+r.total.worse)>0?"bad":"";$("warning").textContent=!ok?"ยังไม่มีรายงานล่าสุด":r.checkedAt+" · สูญหาย "+r.total.lost+" · แย่ลง "+r.total.worse+(r.sourcePaused?" · แหล่งข้อมูลหยุดชั่วคราว":"");
  if(ok)for(const item of r.regressionDetails){const tr=body.insertRow(),td=tr.insertCell();const u=item?.profileUrl;if(typeof u==="string"&&/^https:\/\/www\.tennisexplorer\.com\/player\/[a-z0-9-]+\/$/.test(u)){const a=document.createElement("a");a.href=u;a.textContent=u.split("/").filter(Boolean).pop();a.target="_blank";a.rel="noopener noreferrer";td.append(a)}else td.textContent="ไม่ระบุ";cell(tr,item?.discipline??"—");cell(tr,item?.beforeRank??"—");cell(tr,item?.afterRank??"—")}}
 function render(){const from=$("from").value,to=$("to").value;shown=from&&to&&from>to?[]:aggregate(history,$("kind").value,$("period").value,from,to);$("status").textContent=from&&to&&from>to?"ช่วงวันที่ไม่ถูกต้อง":loaded?shown.length+" ช่วง · "+shown.reduce((a,r)=>a+r.cycles,0)+" รอบที่ตรวจวัดจริง":"ยังไม่ได้โหลด";
  const cards=$("cards");cards.replaceChildren();for(const [label,key,cls] of [["ก่อน","before",""],["หลัง","after",""],["พบใหม่","new","good"],["ดีขึ้น","improved","good"],["สูญหาย","lost","bad"],["แย่ลง","worse","bad"]]){const box=document.createElement("div");box.className="card "+cls;box.textContent=label;const strong=document.createElement("strong");strong.textContent=shown.length?shown.reduce((a,r)=>a+r[key],0):"—";box.append(strong);cards.append(box)}
  const body=$("rows");body.replaceChildren();for(const r of shown){const tr=body.insertRow();for(const v of [r.label,r.cycles,r.before,r.after,r.new,r.improved,r.lost,r.worse,r.retainedWithoutFresh,r.success,r.failed,r.paused])cell(tr,v)}
- graph("chart",shown,[{value:r=>r.before,color:"#64748b"},{value:r=>r.after,color:"#2563eb"}]);graph("changes",shown,[{value:r=>r.new,color:"#166534"},{value:r=>r.improved,color:"#2563eb"},{value:r=>r.lost+r.worse,color:"#b91c1c"}]);$("export").disabled=!shown.length;regression();
+ graph("chart",shown,[{value:r=>r.before,color:"#64748b"},{value:r=>r.after,color:"#2563eb"}]);graph("changes",shown,[{value:r=>r.new,color:"#166534"},{value:r=>r.improved,color:"#2563eb"},{value:r=>r.lost+r.worse,color:"#b91c1c"}]);$("export").disabled=!shown.length;regression();renderStreak();
 }
 async function load(){
  $("load").disabled=true;$("status").textContent="กำลังโหลด...";$("sourceStatus").textContent="";
@@ -74,14 +100,15 @@ async function load(){
    if(!res.ok)throw Error("รายงานขนาดย่อไม่พร้อม; ฐานข้อมูลเดิม HTTP "+res.status);
    doc=await res.json();source="ฐานข้อมูลเดิม (Fallback: รายงานขนาดย่อไม่พร้อม)";
   }
-  history=parse(doc);latest=doc.careerHighRefreshAudit;loaded=true;render();
+  history=parse(doc);latest=doc.careerHighRefreshAudit;streakReport=doc.streakPerformance;loaded=true;render();
   const t=history.length?history[history.length-1].t:null,age=t===null?null:(Date.now()-t)/3600000;
   $("sourceStatus").textContent="แหล่งข้อมูล: "+source+(age===null?" · ไม่มีรอบที่บันทึก":" · อายุรอบล่าสุด "+age.toFixed(1)+" ชั่วโมง"+(age>=2?" · เกิน 2 ชั่วโมง โปรดตรวจ Workflow":""));
   $("sourceStatus").className=age===null||age>=2?"bad":"good";
- }catch(e){history=[];latest=null;loaded=false;render();$("status").textContent="โหลดไม่สำเร็จ: "+e.message}
+ }catch(e){history=[];latest=null;streakReport=null;loaded=false;render();$("status").textContent="โหลดไม่สำเร็จ: "+e.message}
  finally{$("load").disabled=false}
 }
 function csv(v){let s=String(v??"");if(/^\s*[=+@-]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
 $("export").onclick=()=>{const keys=["label","cycles","attempted","success","failed","paused",...fields],rows=[["discipline",...keys],...shown.map(r=>[$("kind").value,...keys.map(k=>r[k])])];const url=URL.createObjectURL(new Blob(["\uFEFF"+rows.map(r=>r.map(csv).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="tennis11-recovery-performance.csv";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+$("streakExport").onclick=()=>{const keys=["threshold","eligibleProfiles","selectedProfiles","attemptedProfiles","requestedRankFields","resolvedRankFields","fullyResolvedProfiles","partiallyResolvedProfiles","unresolvedProfiles","pct"],rows=[["checkedAt",...keys],...streakShown.map(r=>[streakReport.checkedAt,...keys.map(k=>k==="pct"&&r.pct!==null?r.pct.toFixed(2):r[k])])];const url=URL.createObjectURL(new Blob(["\uFEFF"+rows.map(r=>r.map(csv).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="tennis11-persistent-gap-recovery.csv";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 $("load").onclick=load;for(const k of ["kind","period","from","to"])$(k).onchange=render;render();
 </script></body></html>
