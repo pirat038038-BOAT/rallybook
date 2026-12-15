@@ -37,11 +37,17 @@ function decision(publicIndex,index,attempt,report,runs,now){
  if(!Array.isArray(runs)||runs.some(r=>!r||typeof r.status!=='string'||stamp(r.created_at)===null))
    return {action:'skip',reason:'workflow_status_unverified'};
  if(runs.some(r=>r.status!=='completed'))return {action:'skip',reason:'hourly_run_already_active'};
- // Successful gate-only checks made no provider requests. They must not
- // keep extending the cooldown when a real collection is overdue.
- if(runs.some(r=>now-stamp(r.created_at)<COOLDOWN&&!isVerifiedGateOnly(r)))return {action:'skip',reason:'hourly_run_cooldown'};
- if(validSaved(index,attempt,report,now)&&stamp(index.lastSuccessAt)>t)
+ const recent=runs.filter(r=>now-stamp(r.created_at)<COOLDOWN&&!isVerifiedGateOnly(r));
+ // Publication-only retries do not call sports providers. Permit a retry
+ // after a completed collection, while still blocking recent manual/recovery
+ // dispatches, cancellations and unknown evidence.
+ if(validSaved(index,attempt,report,now)&&stamp(index.lastSuccessAt)>t){
+   if(recent.some(r=>!['push','schedule'].includes(r.event)||!['success','failure'].includes(r.conclusion)))
+     return {action:'skip',reason:'hourly_run_cooldown'};
    return {action:'dispatch',scope:'publish_only',reason:'newer_verified_saved_snapshot'};
+ }
+ // Real collection keeps the full provider cooldown.
+ if(recent.length)return {action:'skip',reason:'hourly_run_cooldown'};
  return {action:'dispatch',scope:'hourly',reason:'stale_public_source'};
 }
 function selfTest(){
@@ -60,9 +66,16 @@ function selfTest(){
  const gateOnly={...run('completed',5),event:'schedule',conclusion:'success',gateOnlyVerified:true};
  assert.equal(decision(old,fresh,attempt,report,[gateOnly],now).scope,'publish_only');
  assert.equal(decision(old,null,null,null,[gateOnly],now).scope,'hourly');
- for(const changed of [{event:'workflow_dispatch'},{conclusion:'failure'},{gateOnlyVerified:false}]){
+ for(const changed of [{event:'workflow_dispatch'},{conclusion:'cancelled'},{conclusion:null}]){
    assert.equal(decision(old,fresh,attempt,report,[{...gateOnly,...changed}],now).reason,'hourly_run_cooldown');
  }
+ for(const event of ['push','schedule'])for(const conclusion of ['success','failure']){
+   const completed={...run('completed',5),event,conclusion};
+   assert.equal(decision(old,fresh,attempt,report,[completed],now).scope,'publish_only');
+   assert.equal(decision(old,null,null,null,[completed],now).reason,'hourly_run_cooldown');
+   assert.equal(decision(old,fresh,attempt,report,[completed,{...completed,event:'workflow_dispatch'}],now).reason,'hourly_run_cooldown');
+ }
+ assert.equal(decision(old,null,null,null,[{...gateOnly,gateOnlyVerified:false}],now).reason,'hourly_run_cooldown');
  assert.equal(decision(old,fresh,attempt,report,[gateOnly,run('in_progress',1)],now).reason,'hourly_run_already_active');
  assert.equal(decision(old,fresh,attempt,report,[gateOnly,run('completed',20)],now).reason,'hourly_run_cooldown');
  const jobs=[{name:'schedule_gate',status:'completed',conclusion:'success'},{name:'refresh',status:'completed',conclusion:'skipped'}];
@@ -76,7 +89,7 @@ function selfTest(){
  assert.equal(decision({...old,lastSuccessAt:'2026-12-15T09:00:00+07:00'},fresh,attempt,report,[],now).reason,'public_timestamp_unverified');
  assert.equal(decision({...old,lastSuccessAt:'2026-12-15T07:45:00+07:00'},fresh,attempt,report,[],now).reason,'public_source_recent');
  assert.equal(decision(old,fresh,{...attempt,freshMatches:9},report,[],now).scope,'hourly');
- console.log('PASS recovery: fresh/stale, active run, cooldown, saved source and outage guards');
+ console.log('PASS recovery: fresh/stale, active run, separate publication/provider cooldowns, saved source and outage guards');
 }
 function read(p){try{return JSON.parse(fs.readFileSync(p,'utf8'))}catch{return null}}
 function summary(result){
