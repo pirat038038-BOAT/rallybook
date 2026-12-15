@@ -56,6 +56,7 @@ on:
       - "scripts/refresh-sports-odds-fallback.py"
       - "scripts/report-odds-freshness.py"
       - "scripts/check-hourly-odds.py"
+      - "scripts/check-hourly-pipeline-order.py"
       - "scripts/sports-context.py"
       - "scripts/refresh-sports-daily.py"
       - "scripts/badminton-sportsapi.py"
