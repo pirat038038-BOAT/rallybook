@@ -39,7 +39,7 @@ function ensureCareerHighResolver(){
  if(window.RallybookCareerHighLoading)return window.RallybookCareerHighLoading;
  const request=new Promise(resolve=>{
   if(!document.head?.appendChild||!document.createElement){resolve(null);return}
-  const script=document.createElement('script');script.fetchPriority='low';script.src='/api/data/career-high-resolver.js?v=20261215-r23';
+  const script=document.createElement('script');script.fetchPriority='low';script.src='/api/data/career-high-resolver.js?v=20261215-db-v4';
   let timer,finished=false;
   const done=()=>{if(finished)return;finished=true;if(timer)window.clearTimeout?.(timer);resolve(window.RallybookCareerHigh?.resolve?window.RallybookCareerHigh:null)};
   script.onload=done;script.onerror=done;
