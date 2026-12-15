@@ -46,9 +46,16 @@ import runpy
 lifecycle=runpy.run_path(str(ROOT/'scripts/api-lifecycle.py'))
 guard_fn=next(n for n in hourly_tree.body if isinstance(n,ast.FunctionDef) and n.name=='guarded_run')
 
-start = next(i for i,n in enumerate(body) if isinstance(n,ast.Expr) and isinstance(n.value,ast.Call) and isinstance(n.value.func,ast.Name) and n.value.func.id=='refresh_hourly_sports')
+# Preserve the surrounding try/except diagnostic wrapper in the offline plan.
+def direct_named_calls(nodes,name):
+    return [n for n in hourly_calls(nodes) if isinstance(n.func,ast.Name) and n.func.id==name]
+starts=[i for i,n in enumerate(body) if direct_named_calls([n],'refresh_hourly_sports')]
+assert len(starts)==1,'Expected exactly one multisport orchestration entry'
+start=starts[0]
+assert len(direct_named_calls([body[start]],'refresh_hourly_sports'))==1
 end = next(i for i,n in enumerate(body) if script_calls([n],'report-odds-freshness.py'))
 fixture_fn=next(n for n in hourly_tree.body if isinstance(n,ast.FunctionDef) and n.name=='refresh_hourly_sports')
+assert start<end,'Multisport entry must precede freshness report'
 plan=compile(ast.Module(body=[guard_fn,fixture_fn,details_fn,*body[start:end+1]],type_ignores=[]),'hourly-offline','exec')
 
 def exercise(full=False,fail=(),approved=True):
