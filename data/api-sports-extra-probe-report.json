@@ -1,53 +1,53 @@
 {
   "sports": {
     "basketball": {
-      "attemptedAt": "2026-12-14T12:16:34.636350+00:00",
-      "reservedHour": "2026-12-14T12",
+      "attemptedAt": "2026-12-15T01:15:43.539544+00:00",
+      "reservedHour": "2026-12-15T01",
       "requests": 1,
       "reserved": 2,
       "mode": "approved_supplement",
       "status": "stopped",
       "marketGaps": {
-        "2026-12-14": {
+        "2026-12-15": {
           "moneyline": {
-            "missing": 11,
+            "missing": 41,
             "stale": 0,
-            "fresh": 1
+            "fresh": 7
           },
           "handicap": {
-            "missing": 11,
+            "missing": 41,
             "stale": 0,
-            "fresh": 1
+            "fresh": 7
           },
           "totals": {
-            "missing": 12,
+            "missing": 48,
             "stale": 0,
             "fresh": 0
           },
           "oddEven": {
-            "missing": 12,
+            "missing": 48,
             "stale": 0,
             "fresh": 0
           }
         },
-        "2026-12-15": {
+        "2026-12-16": {
           "moneyline": {
-            "missing": 59,
-            "stale": 0,
-            "fresh": 9
+            "missing": 115,
+            "stale": 5,
+            "fresh": 30
           },
           "handicap": {
-            "missing": 59,
+            "missing": 113,
             "stale": 0,
-            "fresh": 9
+            "fresh": 37
           },
           "totals": {
-            "missing": 68,
+            "missing": 150,
             "stale": 0,
             "fresh": 0
           },
           "oddEven": {
-            "missing": 68,
+            "missing": 150,
             "stale": 0,
             "fresh": 0
           }
@@ -55,25 +55,18 @@
       },
       "marketPriorityPolicy": "winner_pair_weight_4_secondary_weight_1_deadline_bonus_1h_4_3h_2_earliest_scope_tiebreak",
       "basketballInputHealth": {
-        "2026-12-14": {
-          "canonical": "ok",
-          "oddsArchive": "ok"
-        },
         "2026-12-15": {
           "canonical": "ok",
           "oddsArchive": "ok"
+        },
+        "2026-12-16": {
+          "canonical": "ok",
+          "oddsArchive": "ok"
         }
       },
-      "gamesDateBackoff": {
-        "2026-12-14": {
-          "reason": "provider_error_or_invalid_schema",
-          "checkedAt": "2026-12-14T11:46:48.696184+00:00",
-          "issue": "provider_error_multiple_or_unknown"
-        }
-      },
-      "targetDate": "2026-12-15",
-      "upcomingCanonical": 68,
-      "missingOrStaleMarketWeight": 862,
+      "targetDate": "2026-12-16",
+      "upcomingCanonical": 150,
+      "missingOrStaleMarketWeight": 1766,
       "quotaChecks": [
         {
           "endpoint": "/games",
@@ -84,9 +77,9 @@
       "remaining": 99,
       "gamesResponseIssue": "provider_error_multiple_or_unknown",
       "gamesDateFailure": {
-        "date": "2026-12-15",
+        "date": "2026-12-16",
         "reason": "provider_error_or_invalid_schema",
-        "until": "2026-12-14T15:16:36.595258+00:00"
+        "until": "2026-12-15T04:15:44.884657+00:00"
       },
       "reason": "provider_error_or_invalid_schema"
     }
