@@ -90,6 +90,22 @@ jobs:
               for row in r['rows']:
                   f.write(f"- {row['key']}: {row['state']} — {row['externalId']}\n")
           PY
+      - name: Preview retained-board recovery coverage
+        timeout-minutes: 4
+        continue-on-error: true
+        run: |
+          python scripts/volleyball_recovery_preview_v659.py > volleyball-v659-recovery-preview.json
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          r=json.loads(Path('volleyball-v659-recovery-preview.json').read_text())
+          assert r['writtenBoards']==0
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:
+              f.write('## V6.59 retained-board recovery preview (no writes)\n')
+              for day,v in r['days'].items():
+                  delta={c['column']:c['netAvailableChange'] for c in v['columns'] if c['netAvailableChange']}
+                  f.write(f"- {day}: {v['beforeMatches']} -> {v['afterMatches']} stored rows, net column changes {delta}, {len(v['priorityWorklist'])} candidate-scope gaps\n")
+          PY
       - name: Test result summary
         if: always()
         run: |
@@ -113,6 +129,7 @@ jobs:
           path: |
             volleyball-v6-regression.json
             volleyball-v621-dry-run.json
+            volleyball-v659-recovery-preview.json
             volleyball-v656-discovery.json
             volleyball-v658-season-review.json
           if-no-files-found: ignore
