@@ -174,6 +174,11 @@ def build():
      if isinstance(evidence.get('observationBasis'),str) and evidence['observationBasis'].strip():r['observationBasis']=evidence['observationBasis']
     if sport=='badminton' and evidence is not None:r.update(badminton_archive_evidence(m,evidence))
     if sport=='volleyball' and evidence is not None:r.update(volleyball_archive_evidence(m,evidence))
+    if sport=='basketball' and evidence is not None:
+     # Preserve exact fixture proof where present; never infer from names.
+     r.update(volleyball_archive_evidence(m,evidence))
+     if evidence.get('dailyArchiveBridge') is True or evidence.get('observationBasis')=='archive_verified_pair':r['identityVerified']=False
+     if type(evidence.get('sameBookmaker')) is bool:r['sameBookmaker']=evidence['sameBookmaker']
     if sport=='football' and evidence is not None and evidence.get('provider') in ('ESPN','Scores24'):r.update(football_archive_evidence(m,evidence))
     key=record_key(r)
     pending.setdefault(key,r)
@@ -196,10 +201,10 @@ def build():
     for m in doc.get('matches',[]):
      quotes=badminton_archive_quotes(m,now,quality) if sport=='badminton' else volleyball_archive_quotes(m,now,volleyball_fresh) if sport=='volleyball' else m.get('priceQuotes',[]) or ([m['priceInfo']] if m.get('priceInfo') else [])
      for q in quotes:
-      if sport=='badminton' and not isinstance(q,dict):continue
+      if sport in ('badminton','basketball') and not isinstance(q,dict):continue
       # A daily projection is a view of existing archive records, not a new observation.
       if q.get('observationBasis')=='archive_verified_pair':continue
-      if sport=='football' and q.get('dailyArchiveBridge') is True:continue
+      if sport in ('football','basketball') and q.get('dailyArchiveBridge') is True:continue
       if q.get('market') in ('handicap','totals','setHandicap','gameHandicap'):
        selections=['Over','Under'] if q['market']=='totals' else ['A','B']
        if q.get('line') is None or not q.get('unit') or not q.get('period'):continue
