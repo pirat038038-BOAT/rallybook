@@ -20,6 +20,9 @@ on:
       - 'scripts/*football-player-context-stage.cjs'
       - 'scripts/*football-player-participation.cjs'
       - 'scripts/*football-team-context-stage.cjs'
+      - 'scripts/*football-team-summary-plan.cjs'
+      - 'scripts/check-football-team-summary-retention.py'
+      - 'scripts/refresh-football-summaries.py'
       - 'scripts/*football-league-performance.cjs'
       - 'scripts/*football-league-hourly-review.cjs'
       - 'scripts/*football-hourly-stage-validation.cjs'
@@ -292,6 +295,19 @@ jobs:
         with:
           name: football-openfootball-standings
           path: football-openfootball-standings.json
+          retention-days: 7
+      - run: python scripts/check-football-team-summary-retention.py
+      - run: python scripts/check-football-v946-summary-halves-retention.py
+      - run: node scripts/check-football-team-summary-plan.cjs
+      - name: Review bounded team summary plan (no provider requests)
+        run: |
+          node scripts/football-team-summary-plan.cjs football-native-context-stage.json > football-team-summary-plan.json
+          node -e "const r=require('./football-team-summary-plan.json'); console.log(JSON.stringify({totals:r.totals,plannedJobs:r.jobs.length,networkRequests:r.networkRequests,canonicalWrites:r.canonicalWrites})); if(r.networkRequests!==0||r.canonicalWrites!==0||r.publicationAuthorized!==false)process.exit(1)"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-team-summary-plan
+          path: football-team-summary-plan.json
           retention-days: 7
       - name: Audit retained Priority A data (no provider requests)
         run: node scripts/football-league-refresh-review.cjs > football-league-refresh-review.json
