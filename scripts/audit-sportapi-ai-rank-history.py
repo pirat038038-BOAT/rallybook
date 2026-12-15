@@ -6,11 +6,12 @@ from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 F=runpy.run_path(str(ROOT/'scripts/sportapi-ai-observed-form.py'))
 TZ=ZoneInfo('Asia/Bangkok')
-def rank_candidate(kick,row,history):
-    league=history.get(str(row['sourceLeagueId']),{})
-    if not isinstance(league,dict) or not league:return 'no_league_archive',None
+def rank_candidate(kick,row,history,first_history=None):
+    archives=[h.get(str(row['sourceLeagueId']),{}) for h in (history,first_history or {})]
+    leagues=[l for l in archives if isinstance(l,dict) and l]
+    if not leagues:return 'no_league_archive',None
     candidates=[]
-    for season,series in league.items():
+    for season,series in (item for league in leagues for item in league.items()):
         if not isinstance(season,str) or not season.strip() or not isinstance(series,dict):continue
         for day,obs in series.items():
             if not isinstance(obs,dict):continue
@@ -33,14 +34,16 @@ def audit(results,standings,stamp):
     if results.get('provider')!='SportAPI.ai':raise ValueError('Invalid result provider')
     history=standings.get('rankHistory',{})
     if not isinstance(history,dict):raise ValueError('Invalid rank history')
+    first_history=standings.get('rankHistoryFirst',{})
+    if not isinstance(first_history,dict):raise ValueError('Invalid first rank history')
     counts=collections.Counter();groups=collections.defaultdict(collections.Counter)
     for kick,row in F['eligible_results'](results,stamp):
-        reason,candidate=rank_candidate(kick,row,history)
+        reason,candidate=rank_candidate(kick,row,history,first_history)
         counts['eligibleFixtures']+=1;counts[reason]+=1
         g=groups[(row['sourceLeagueId'],row['competition'])]
         g['eligibleFixtures']+=1;g[reason]+=1
     return {'basis':'private_aggregate_review_only','counts':dict(counts),'verifiedFixtureRankPairs':counts['verified_source_season'],
-            'leagueArchives':len(history),'groups':[{'leagueId':k[0],'competition':k[1],**dict(v)} for k,v in sorted(groups.items(),key=lambda kv:(-kv[1]['unverified_fixture_season'],-kv[1]['eligibleFixtures'],kv[0]))]}
+            'leagueArchives':len(set(history)|set(first_history)),'firstObservationLeagues':len(first_history),'groups':[{'leagueId':k[0],'competition':k[1],**dict(v)} for k,v in sorted(groups.items(),key=lambda kv:(-kv[1]['unverified_fixture_season'],-kv[1]['eligibleFixtures'],kv[0]))]}
 def self_test():
     kick=dt.datetime(2026,12,1,10,tzinfo=dt.timezone.utc)
     row={'sourceLeagueId':1,'sourceTeamIds':[2,3]}
@@ -54,7 +57,18 @@ def self_test():
     assert rank_candidate(kick,{**row,'sourceSeason':'2026/27','sourceSeasonBasis':'explicit_fixture_field'},h)[0]=='verified_source_season'
     assert rank_candidate(kick,{**row,'sourceSeason':'2027','sourceSeasonBasis':'explicit_fixture_field'},h)[0]=='explicit_season_mismatch'
     assert rank_candidate(kick,{**row,'sourceSeason':'2026/27'},h)[0]=='unverified_fixture_season'
-    print('PASS: 8 independent football rank review cases')
+    late={'1':{'2026/27':{'2026-12-01':{**obs,'checkedAt':'2026-12-01T12:00:00Z'}}}}
+    assert rank_candidate(kick,row,late,h)[0]=='unverified_fixture_season'
+    assert rank_candidate(kick,row,h,{'1':{'2026/27':{'2026-12-01':{**obs,'ranks':{'2':2,'3':1}}}}})[0]=='conflicting_observation'
+    archive={}
+    record=F['M']['record_rank_history']
+    table={'leagueId':1,'season':'2026/27','rows':[{'teamId':2,'rank':1},{'teamId':3,'rank':2}]}
+    record(archive,table,'2026-12-01T08:00:00Z')
+    record(archive,{**table,'rows':[{'teamId':2,'rank':2},{'teamId':3,'rank':1}]},'2026-12-01T12:00:00Z')
+    assert archive['rankHistoryFirst']['1']['2026/27']['2026-12-01']['ranks']['2']==1
+    assert archive['rankHistory']['1']['2026/27']['2026-12-01']['ranks']['2']==2
+    assert rank_candidate(kick,row,archive['rankHistory'],archive['rankHistoryFirst'])[1][2]==[1,2]
+    print('PASS: 13 independent football rank review and observation retention checks')
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--self-test',action='store_true');args=p.parse_args()
     if args.self_test:self_test()
