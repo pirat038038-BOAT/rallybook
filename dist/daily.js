@@ -39,7 +39,7 @@ function ensureCareerHighResolver(){
  if(window.RallybookCareerHighLoading)return window.RallybookCareerHighLoading;
  const request=new Promise(resolve=>{
   if(!document.head?.appendChild||!document.createElement){resolve(null);return}
-  const script=document.createElement('script');script.fetchPriority='low';script.src='/api/data/career-high-resolver.js?v=20261215-r26';
+  const script=document.createElement('script');script.fetchPriority='low';script.src='/api/data/career-high-resolver.js?v=20261215-r28';
   let timer,finished=false;
   const done=()=>{if(finished)return;finished=true;if(timer)window.clearTimeout?.(timer);resolve(window.RallybookCareerHigh?.resolve&&window.RallybookCareerHigh?.savedRecord?window.RallybookCareerHigh:null)};
   script.onload=done;script.onerror=done;
@@ -51,7 +51,7 @@ function ensureCareerHighResolver(){
 // Use the same API route as the published reader. Each fallback gets its own
 // timeout so a failed gzip request cannot abort the legacy JSON request.
 async function fetchCareerHighAsset(path){
- const routes=['/api/data/'+path,path];
+ const routes=path==='career-high.json.gz'?['/api/data/'+path,'/api/data/career-high-daily.json',path]:['/api/data/'+path,path];
  let error;
  for(const route of routes){
   const controller=typeof AbortController==='function'?new AbortController():null;
@@ -64,6 +64,11 @@ async function fetchCareerHighAsset(path){
     await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json():
     JSON.parse(new TextDecoder().decode(bytes));
    if(!data||typeof data!=='object'||!['players','atpPlayers','explorerPlayers','archiveBestPlayers'].some(k=>data[k]&&typeof data[k]==='object'&&Object.keys(data[k]).length))throw Error('Invalid saved career-high dataset '+route);
+   if(route.endsWith('/career-high-daily.json')&&data.transport!=='daily-career-high-v1')throw Error('Invalid Daily rank projection');
+   // Never downgrade a successfully loaded snapshot to older or undated data.
+   const previous=Date.parse(careerHighData?.combinedCoverage?.checkedAt||'');
+   const incoming=Date.parse(data?.combinedCoverage?.checkedAt||'');
+   if(highLoaded&&Number.isFinite(previous)&&(!Number.isFinite(incoming)||incoming<previous))throw Error('Older career-high snapshot');
    return data;
   }catch(e){error=e}finally{if(timer)window.clearTimeout?.(timer)}
  }
