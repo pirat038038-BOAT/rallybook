@@ -60,6 +60,16 @@ class CanonicalAuditTest(unittest.TestCase):
         self.assertEqual(r["configuredValidLeagues"],0)
         self.assertEqual(next(x for x in r["rows"] if x["key"]==row["key"])["state"],"configured_binding_invalid")
 
+    def test_web_filter(self):
+        from volleyball_web_center_v3 import render
+        html=render(self.conn,"/canonical-audit",{"priority":"A","country":"Italy","gender":"M"})
+        self.assertIn("250 League Binding Audit",html)
+        self.assertIn("VB_ITA_M_01",html)
+        self.assertIn("reviewed_binding_available",html)
+        self.assertNotIn("VB_ITA_W_01",html)
+        self.assertNotIn("VB_ITA_M_02",html)
+        self.assertNotIn("Synthetic test",html)
+
     def test_missing_schema(self):
         with sqlite3.connect(":memory:") as conn:
             self.assertEqual(audit(conn,self.registries)["state"],"schema_missing")
