@@ -39,7 +39,7 @@ function ensureCareerHighResolver(){
  if(window.RallybookCareerHighLoading)return window.RallybookCareerHighLoading;
  const request=new Promise(resolve=>{
   if(!document.head?.appendChild||!document.createElement){resolve(null);return}
-  const script=document.createElement('script');script.fetchPriority='low';script.src='/api/data/career-high-resolver.js?v=20261210-v144';
+  const script=document.createElement('script');script.fetchPriority='low';script.src='/api/data/career-high-resolver.js?v=20261215-r23';
   let timer,finished=false;
   const done=()=>{if(finished)return;finished=true;if(timer)window.clearTimeout?.(timer);resolve(window.RallybookCareerHigh?.resolve?window.RallybookCareerHigh:null)};
   script.onload=done;script.onerror=done;
@@ -159,7 +159,7 @@ function careerHighURL(value){const u=String(value||'').split('?')[0].replace(/\
 function buildCareerHighWtaIndex(data){return window.RallybookCareerHigh?.buildCareerHighWtaIndex(data)||{}}
 function dailyCareerHigh(p,discipline,data=careerHighData,wtaIndex=careerHighWtaByURL){return window.RallybookCareerHigh?.resolve(p,discipline,data,wtaIndex)||null}
 function dailyCareerHighCoverage(rows,data=careerHighData,wtaIndex=careerHighWtaByURL){
- const empty=()=>({matches:0,slots:0,confirmed:0,archiveOnly:0,missing:0,unlinked:0,bothSidesConfirmed:0,bothSidesAvailable:0});
+ const empty=()=>({matches:0,slots:0,confirmed:0,archiveOnly:0,missing:0,unlinked:0,review:0,bothSidesConfirmed:0,bothSidesAvailable:0});
  const total=empty(),byLevel=new Map(),byDiscipline=new Map();
  for(const r of rows){
   const kind=['singles','doubles'].includes(r.discipline)?r.discipline:'unknown';
@@ -173,7 +173,7 @@ function dailyCareerHighCoverage(rows,data=careerHighData,wtaIndex=careerHighWta
    return players.map(m=>{
     if(r.supplemental||kind==='unknown'||!careerHighURL(m?.url))return 'unlinked';
     const h=dailyCareerHigh({...m,gender:m.gender||r.event?.gender},kind,data,wtaIndex);
-    return h?.confirmed?'confirmed':h?'archiveOnly':'missing';
+    return h?.needsReview?'review':h?.confirmed?'confirmed':h?'archiveOnly':'missing';
    });
   });
   const slots=states.flat();
@@ -181,23 +181,23 @@ function dailyCareerHighCoverage(rows,data=careerHighData,wtaIndex=careerHighWta
    t.matches++;t.slots+=slots.length;
    for(const state of slots)t[state]++;
    if(slots.every(s=>s==='confirmed'))t.bothSidesConfirmed++;
-   if(slots.every(s=>s==='confirmed'||s==='archiveOnly'))t.bothSidesAvailable++;
+   if(slots.every(s=>s==='confirmed'||s==='archiveOnly'||s==='review'))t.bothSidesAvailable++;
   }
  }
- const finish=t=>{const target=t.slots?Math.ceil(t.slots*.9):0;return {...t,confirmedPct:t.slots?100*t.confirmed/t.slots:null,availablePct:t.slots?100*(t.confirmed+t.archiveOnly)/t.slots:null,targetPct:90,targetSlots:target,confirmedShortfall:Math.max(0,target-t.confirmed),availableShortfall:Math.max(0,target-t.confirmed-t.archiveOnly)};};
+ const finish=t=>{const target=t.slots?Math.ceil(t.slots*.9):0;return {...t,confirmedPct:t.slots?100*t.confirmed/t.slots:null,availablePct:t.slots?100*(t.confirmed+t.archiveOnly+t.review)/t.slots:null,targetPct:90,targetSlots:target,confirmedShortfall:Math.max(0,target-t.confirmed),availableShortfall:Math.max(0,target-t.confirmed-t.archiveOnly-t.review)};};
  return {total:finish(total),byLevel:[...byLevel].map(([label,t])=>({label,...finish(t)})),byDiscipline:[...byDiscipline].map(([label,t])=>({label,...finish(t)}))};
 }
 function dailyCareerHighCoverageHTML(report){
  const t=report.total,pct=n=>n==null?'—':n.toFixed(2)+'%';
- const row=(label,r)=>'<tr><td>'+esc(label)+'</td><td>'+r.matches+'</td><td>'+r.slots+'</td><td>'+r.confirmed+'</td><td>'+r.archiveOnly+'</td><td>'+r.missing+'</td><td>'+r.unlinked+'</td><td>'+pct(r.confirmedPct)+'</td><td>'+pct(r.availablePct)+'</td><td>'+r.bothSidesConfirmed+'</td><td>'+r.targetSlots+'</td><td>'+r.confirmedShortfall+'</td><td>'+r.availableShortfall+'</td></tr>';
+ const row=(label,r)=>'<tr><td>'+esc(label)+'</td><td>'+r.matches+'</td><td>'+r.slots+'</td><td>'+r.confirmed+'</td><td>'+r.archiveOnly+'</td><td>'+r.review+'</td><td>'+r.missing+'</td><td>'+r.unlinked+'</td><td>'+pct(r.confirmedPct)+'</td><td>'+pct(r.availablePct)+'</td><td>'+r.bothSidesConfirmed+'</td><td>'+r.targetSlots+'</td><td>'+r.confirmedShortfall+'</td><td>'+r.availableShortfall+'</td></tr>';
  const types={singles:'เดี่ยว',doubles:'คู่',unknown:'ยังไม่ยืนยันประเภท'};
- return '<details class="box" id="daily-career-high-coverage"><summary>Career High Ranking · ยืนยัน '+t.confirmed+'/'+t.slots+' ช่อง ('+pct(t.confirmedPct)+') · A/B ครบ '+t.bothSidesConfirmed+'/'+t.matches+' แมตช์ · ขาดอีก '+t.confirmedShortfall+' ช่องเพื่อถึง 90% ที่ยืนยัน</summary><div class="scroll"><table class="daily-table"><thead><tr><th>กลุ่ม</th><th>แมตช์</th><th>ช่องนักกีฬา</th><th>ยืนยันตลอดอาชีพ</th><th>ดีที่สุดในคลังเท่านั้น</th><th>ยังขาด</th><th>ยังไม่เชื่อมตัวตน/ประเภท</th><th>Coverage ยืนยัน</th><th>รวมหลักฐานในคลัง</th><th>A/B ยืนยันครบ (แมตช์)</th><th>เป้าหมาย 90% (ช่อง)</th><th>ขาดจากเป้าหมายยืนยัน</th><th>ขาดจากเป้าหมายรวมคลัง</th></tr></thead><tbody>'+row('ทั้งหมด',t)+report.byDiscipline.map(r=>row(types[r.label]||r.label,r)).join('')+report.byLevel.map(r=>row(r.label,r)).join('')+'</tbody></table></div><small>ตามวันที่และตัวกรองที่เลือก · นับช่องนักกีฬาต่อแมตช์ (เดี่ยว 2 คู่ 4) ไม่ใช่จำนวนคนไม่ซ้ำ · รวมคลังย้อนหลังไม่ใช่อันดับสูงสุดตลอดอาชีพที่ยืนยัน · เป้าหมายปัดขึ้นเป็นจำนวนช่องเต็ม</small></details>';
+ return '<details class="box" id="daily-career-high-coverage"><summary>Career High Ranking · ยืนยัน '+t.confirmed+'/'+t.slots+' ช่อง ('+pct(t.confirmedPct)+') · A/B ครบ '+t.bothSidesConfirmed+'/'+t.matches+' แมตช์ · ขาดอีก '+t.confirmedShortfall+' ช่องเพื่อถึง 90% ที่ยืนยัน</summary><div class="scroll"><table class="daily-table"><thead><tr><th>กลุ่ม</th><th>แมตช์</th><th>ช่องนักกีฬา</th><th>ยืนยันตลอดอาชีพ</th><th>ดีที่สุดในคลังเท่านั้น</th><th>รอตรวจข้อขัดแย้ง</th><th>ยังขาด</th><th>ยังไม่เชื่อมตัวตน/ประเภท</th><th>Coverage ยืนยัน</th><th>รวมหลักฐานในคลัง</th><th>A/B ยืนยันครบ (แมตช์)</th><th>เป้าหมาย 90% (ช่อง)</th><th>ขาดจากเป้าหมายยืนยัน</th><th>ขาดจากเป้าหมายรวมคลัง</th></tr></thead><tbody>'+row('ทั้งหมด',t)+report.byDiscipline.map(r=>row(types[r.label]||r.label,r)).join('')+report.byLevel.map(r=>row(r.label,r)).join('')+'</tbody></table></div><small>ตามวันที่และตัวกรองที่เลือก · นับช่องนักกีฬาต่อแมตช์ (เดี่ยว 2 คู่ 4) ไม่ใช่จำนวนคนไม่ซ้ำ · รวมคลังย้อนหลังไม่ใช่อันดับสูงสุดตลอดอาชีพที่ยืนยัน · เป้าหมายปัดขึ้นเป็นจำนวนช่องเต็ม</small></details>';
 }
 function highestRank(p,discipline,gender){
  if(p?.members?.length)return p.members.map(m=>'<span class="team-member">'+esc(m.name)+'<br>'+highestRank(m,'doubles',gender)+'</span>').join('<br>');
  const r=dailyCareerHigh({...p,gender:p?.gender||gender},discipline);
  if(!r)return '<span class="daily-career-high">สูงสุด: '+(highState==='loading'&&!highLoaded?'กำลังโหลดประวัตินักกีฬา':highState==='unavailable'?'โหลดประวัติไม่สำเร็จ':'ยังไม่มีข้อมูลยืนยัน')+'</span>';
- return '<span class="daily-career-high" style="display:block;color:#1555b6">สูงสุด <strong class="daily-career-high-number" style="color:#1555b6;font-size:18px;font-weight:700;line-height:1.35">#'+esc(r.rank)+'</strong>'+'<small>'+esc(r.confirmed?'ตลอดอาชีพ · ประวัตินักกีฬา · '+r.source:'ดีที่สุดที่พบในคลัง (ไม่ยืนยันตลอดอาชีพ)')+'</small><small>'+esc(r.date?(r.dateObserved?'พบในคลัง ':'')+r.date:'วันที่ยังไม่ยืนยัน')+'</small>'+(r.checkedAt?'<small>ตรวจอันดับล่าสุด '+esc(String(r.checkedAt).slice(0,10))+'</small>':'')+'</span>';
+ return '<span class="daily-career-high" style="display:block;color:#1555b6">สูงสุด <strong class="daily-career-high-number" style="color:#1555b6;font-size:18px;font-weight:700;line-height:1.35">#'+esc(r.rank)+'</strong>'+'<small>'+esc(r.confirmed?'ตลอดอาชีพ · ประวัตินักกีฬา · '+r.source:'ดีที่สุดที่พบในคลัง (ไม่ยืนยันตลอดอาชีพ)')+'</small><small>'+esc(r.date?(r.dateObserved?'พบในคลัง ':'')+r.date:'วันที่ยังไม่ยืนยัน')+'</small>'+(r.needsReview?'<small style="color:#a33b16;font-weight:600">รอตรวจข้อขัดแย้ง'+(r.archiveRank!=null?' · คลัง #'+esc(r.archiveRank):'')+'</small>':'')+(r.checkedAt?'<small>ตรวจอันดับล่าสุด '+esc(String(r.checkedAt).slice(0,10))+'</small>':'')+'</span>';
 }
 function memberCountries(p){return p.members?.length?p.members.map(m=>'<span class="team-member">'+esc(m.name)+'<br>'+esc(country(m.country))+'</span>').join('<br>'):esc(country(p.country))}
 function surfaceLink(p,date){if(p.members?.length)return p.members.map(m=>surfaceLink(m,date)).join('<br>');if(!/^https:\/\/www\.tennisexplorer\.com\/player\/[^/]+\/?$/.test(p.url||''))return '';return '<small><a href="surface-stats.html?'+esc(new URLSearchParams({source:p.url,year:String(date).slice(0,4)}).toString())+'">'+esc(p.name)+' · สถิติคอร์ต / ระดับ / ประวัติ</a></small>'}
