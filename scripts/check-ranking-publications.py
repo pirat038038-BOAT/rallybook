@@ -11,3 +11,27 @@ try:module['parse']('<html>Service unavailable</html>','2026-11-02')
 except ValueError:pass
 else:raise AssertionError('Invalid provider response must not be accepted')
 print('Historical ranking publications: date confirmation, exact profile identity, rank/country parsing, and invalid-response rejection passed')
+
+# Historical gap selection: local fixtures only, no provider requests.
+import datetime as dt,gzip,json,tempfile
+with tempfile.TemporaryDirectory() as tmp:
+ root=pathlib.Path(tmp);today=dt.date(2026,12,15)
+ categories=['men-singles','men-doubles','women-singles','women-doubles']
+ dates=['2026-12-14','2026-12-07','2026-11-30','2026-12-21','2026-02-30',None]
+ index={'publications':{key:dates for key in categories}}
+ jobs=module['historical_gap_jobs'](index,root,today,4)
+ assert len(jobs)==4 and all(j[0]=='2026-12-14' for j in jobs)
+ assert {j[1]+'-'+j[2] for j in jobs}==set(categories)
+ prior={'results':[{'job':list(j),'complete':False} for j in jobs]}
+ rotated=module['historical_gap_jobs'](index,root,today,4,prior)
+ assert len(rotated)==4 and all(j[0]=='2026-12-07' for j in rotated)
+ complete={'date':'2026-12-14','gender':'men','discipline':'singles','complete':True,'source':'https://www.tennisexplorer.com/ranking/atp-men/?date=2026-12-14&t=singles','players':{f'https://www.tennisexplorer.com/player/test-{i}/':{'rank':i} for i in range(1,101)}}
+ (root/'2026-12-14-men-singles.json.gz').write_bytes(gzip.compress(json.dumps(complete).encode()))
+ assert ('2026-12-14','men','singles') not in module['historical_gap_jobs'](index,root,today,32)
+ (root/'2026-12-14-women-singles.json.gz').write_bytes(b'corrupt')
+ assert ('2026-12-14','women','singles') in module['historical_gap_jobs'](index,root,today,32)
+ for invalid in (0,33):
+  try:module['historical_gap_jobs'](index,root,today,invalid)
+  except ValueError:pass
+  else:raise AssertionError('Invalid recovery batch size')
+ print('PASS: historical recovery fairness, retry rotation, completed snapshot exclusion, malformed dates, corrupt cache and batch bounds')
