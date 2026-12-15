@@ -1734,7 +1734,7 @@ def rank_refresh_delta(before,after,attempted,fresh):
     return result
 
 def rank_refresh_history(history,report):
-    """Keep 366 days of completed measured cycles, including paused/empty cycles."""
+    """Keep at most 800 completed measured cycles within 366 days, including paused/empty cycles."""
     rows={}
     for raw in (history if isinstance(history,list) else [])+[report]:
         if not isinstance(raw,dict) or not isinstance(raw.get('total'),dict):continue
@@ -1743,10 +1743,10 @@ def rank_refresh_history(history,report):
             if stamp.tzinfo is None:continue
             stamp=stamp.astimezone(dt.timezone.utc)
         except (KeyError,ValueError,TypeError,AttributeError,OverflowError):continue
-        rows[stamp.isoformat()]={k:v for k,v in raw.items() if k!='regressionDetails'}
+        rows[stamp.isoformat()]={k:raw[k] for k in ('checkedAt','attemptedProfiles','selectedProfiles','lookupSuccesses','lookupFailures','sourcePaused','total','byDiscipline') if k in raw}
     if not rows:return []
     cutoff=(dt.datetime.fromisoformat(max(rows))-dt.timedelta(days=366)).isoformat()
-    return [rows[k] for k in sorted(rows) if k>=cutoff][-9000:]
+    return [rows[k] for k in sorted(rows) if k>=cutoff][-800:]
 
 def main():
     data=json.loads(OUT.read_text()) if OUT.exists() else {'players':{}}
