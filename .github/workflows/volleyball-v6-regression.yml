@@ -106,6 +106,20 @@ jobs:
                   delta={c['column']:c['netAvailableChange'] for c in v['columns'] if c['netAvailableChange']}
                   f.write(f"- {day}: {v['beforeMatches']} -> {v['afterMatches']} stored rows, net column changes {delta}, {len(v['priorityWorklist'])} candidate-scope gaps\n")
           PY
+      - name: Inspect retained native cache season evidence
+        timeout-minutes: 2
+        run: |
+          python scripts/volleyball_cached_season_review_v659.py > volleyball-v659-cache-review.json
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          r=json.loads(Path('volleyball-v659-cache-review.json').read_text())
+          print(json.dumps({k:r[k] for k in ('nativeCandidateScopes','leaguesWithConsistentSeasonLeads','stateCounts','evidenceOrigins')}))
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:
+              f.write('## Cached season evidence (review only)\n')
+              for row in r['rows']:
+                  f.write(f"- {row['key']}: {row['state']}; {row['reasons']}\n")
+          PY
       - name: Test result summary
         if: always()
         run: |
@@ -132,5 +146,6 @@ jobs:
             volleyball-v659-recovery-preview.json
             volleyball-v656-discovery.json
             volleyball-v658-season-review.json
+            volleyball-v659-cache-review.json
           if-no-files-found: ignore
           retention-days: 7
