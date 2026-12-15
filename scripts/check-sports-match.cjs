@@ -98,6 +98,31 @@ console.log('PASS: verified basketball box score binding, finite metrics, source
  console.log('PASS: historical rank scope, timestamp, conflict, indicators and prematch odds guards');
  }
 
+ // Verify recovered odds and conflict flags against the real overlay builder.
+ {
+ const {buildOverlay}=require('./build_team_historical_ranks.cjs');
+ const rank=n=>({rank:n,provider:'Test',source:'https://example.com/ranks',season:'2026',league:'League',scope:'overall',checkedAt:'2026-11-14T08:00:00Z'});
+ const history={...base,aId:'11',bId:'12',standings:[rank(4),rank(8)],prices:[1.2,5],priceInfo:{phase:'live',checkedAt:'2026-11-14T10:05:00Z'}};
+ const daily={...history,status:'scheduled',prices:[1.75,2.1],priceInfo:{phase:'prematch',checkedAt:'2026-11-14T09:00:00Z'}};
+ for(const sport of ['football','basketball','volleyball']){
+  const overlay=buildOverlay(sport,[history],[daily]);
+  const [bound]=M.attachTeamRankOverlay([history],sport,overlay);
+  assert.equal(overlay.coverage.chartReady,1);
+  assert.equal(M.teamRankModel([bound],'A')[0].price,1.75);
+  assert.equal(M.teamRankModel([bound],'B')[0].price,2.1);
+  assert.equal(bound.prices[0],1.2);
+  assert.equal(M.teamPrePrices(M.attachTeamRankOverlay([{...history,bId:'99'}],sport,overlay)[0])[0],null);
+  const disputed=buildOverlay(sport,[history],[daily,{...daily,standings:[rank(3),rank(8)],prices:[1.9,2.1]}]);
+  const [blocked]=M.attachTeamRankOverlay([history],sport,disputed);
+  assert.equal(disputed.coverage.chartReady,0);
+  assert.equal(M.teamRankAt(blocked,0),null);
+  assert.equal(M.teamRankAt(blocked,1).rank,8);
+  assert(M.teamPrePrices(blocked).every(v=>v===null));
+  assert.equal(M.teamRankModel([blocked],'A')[0].rankGap,null);
+ }
+ console.log('PASS: builder-to-chart overlay integration, exact identity, side orientation and unresolved conflicts across three sports');
+ }
+
  // Recovery dashboard filters and CSV safety.
  {
  const rows=[{id:'=unsafe',country:'TH',competition:'League A',gender:'women',season:'2026',reasons:['missing_rank_a','missing_prematch_odds']},{id:'2',country:'TH',competition:'League B',gender:'men',season:'2025',reasons:['missing_rank_b']},{id:'3',country:'JP',competition:'League A',gender:'women',season:'2026',reasons:['missing_rank_a']}];
