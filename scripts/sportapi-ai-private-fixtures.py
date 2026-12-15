@@ -278,6 +278,8 @@ def record_rank_history(tables, table, checked):
     series=history.setdefault(league_key,{}).setdefault(season_key,{})
     first_history=tables.setdefault("rankHistoryFirst",{})
     first=first_history.setdefault(league_key,{}).setdefault(season_key,{})
+    hourly_history=tables.setdefault("rankHistoryHourly",{})
+    hourly=hourly_history.setdefault(league_key,{}).setdefault(season_key,{}).setdefault(day,{})
     observation={"checkedAt":checked,"ranks":{str(r["teamId"]):r["rank"] for r in table["rows"]}}
     # Seed only from the original retained observation, never invent an earlier time.
     prior=series.get(day)
@@ -287,8 +289,21 @@ def record_rank_history(tables, table, checked):
             first[day]=candidate
     if series.get(day,{}).get("checkedAt","")<=checked:
         series[day]=observation
+    # Keep one observation per UTC hour, using its actual timestamp.
+    # Preserve conflicts at the same instant instead of silently overwriting.
+    def stamp(value):
+        return dt.datetime.fromisoformat(value).astimezone(dt.timezone.utc)
+    for candidate in (prior,observation):
+        if not isinstance(candidate,dict) or not isinstance(candidate.get("checkedAt"),str):continue
+        at=stamp(candidate["checkedAt"])
+        key=at.strftime("%Y-%m-%dT%H")
+        saved=hourly.get(key)
+        if saved is None or at<stamp(saved["checkedAt"]):
+            hourly[key]=candidate
+        elif at==stamp(saved["checkedAt"]) and candidate.get("ranks")!=saved.get("ranks"):
+            hourly[key]={**saved,"conflicting":True}
     cutoff=(dt.date.fromisoformat(day)-dt.timedelta(days=89)).isoformat()
-    for archive in (history,first_history):
+    for archive in (history,first_history,hourly_history):
         for league,seasons in list(archive.items()):
             for season,dates in list(seasons.items()):
                 seasons[season]={d:v for d,v in dates.items() if d>=cutoff}
