@@ -1,6 +1,9 @@
 name: Rallybook odds UI regression
 
 on:
+  # Validate integration commits even while a draft PR cannot merge with main.
+  push:
+    branches: [tennis10-main-integration-v11]
   pull_request:
     paths:
       - "dist/football.js"
