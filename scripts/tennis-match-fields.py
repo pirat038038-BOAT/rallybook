@@ -2557,7 +2557,7 @@ def update(today, cache, daily=DAILY):
         counts['doublesRankingUpdates']=apply_doubles_rankings(doc,daily/'rankings',today)
         counts['upcomingDoublesCurrentRanks']=apply_doubles_rankings(doc,daily/'rankings',today,current_only=True)
         counts['upcomingSinglesCurrentRanks']=apply_upcoming_singles_ranks(doc,daily/'rankings',today)
-        if any(counts[key] for key in ('written','catalogueTitles','utrLocations','reviewedMetadata','rankingAndCountryUpdates','doublesRankingUpdates','upcomingSinglesCurrentRanks','doublesTypeUpdates','singlesTypeUpdates','birthDatesRecovered')):
+        if any(counts[key] for key in ('written','catalogueTitles','utrLocations','reviewedMetadata','rankingAndCountryUpdates','doublesRankingUpdates','upcomingDoublesCurrentRanks','upcomingSinglesCurrentRanks','doublesTypeUpdates','singlesTypeUpdates','birthDatesRecovered')):
             save(path,doc)
             if path.with_suffix('').exists():save(path.with_suffix(''),doc)
         report=quality(doc)
