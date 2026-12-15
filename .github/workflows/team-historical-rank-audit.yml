@@ -41,13 +41,33 @@ jobs:
           node <<'JS'
           const fs = require('node:fs');
           const rows = fs.readFileSync('team-historical-rank-audit.jsonl','utf8').trim().split('\n').map(JSON.parse);
-          if(rows.length!==3 || new Set(rows.map(r=>r.sport)).size!==3 || rows.some(r=>r.mode!=='dry-run'||r.errors.length)) throw Error('Incomplete audit');
-          const keys=['sport','completed','rankAPct','rankBPct','bothPct','preOddsABPct','comparableRanksPct','chartReadyPct','missingBothTarget','missingChartTarget','archiveRecoveryComparison'];
-          const summary=rows.map(r=>Object.fromEntries(keys.map(k=>[k,r[k]])));
-          console.log(JSON.stringify(summary,null,2));
+          function compactAudit(rows){
+           const sports=['football','basketball','volleyball'],metrics=['rankA','rankB','both','comparableRanks','preOddsAB','chartReady'];
+           const valid=n=>Number.isSafeInteger(n)&&n>=0;
+           if(!Array.isArray(rows)||rows.length!==3||sports.some(id=>rows.filter(r=>r.sport===id).length!==1)||rows.some(r=>r.mode!=='dry-run'||!Array.isArray(r.errors)||r.errors.length))throw Error('Incomplete audit');
+           const pct=(v,n)=>n?Number((100*v/n).toFixed(2)):null;
+           const summary=rows.map(r=>{
+            if(!valid(r.completed)||metrics.some(k=>!valid(r[k])||r[k]>r.completed)||r.both>Math.min(r.rankA,r.rankB)||r.comparableRanks>r.both||r.chartReady>Math.min(r.comparableRanks,r.preOddsAB))throw Error('Invalid sport totals: '+r.sport);
+            if(!Array.isArray(r.groups)||r.groups.some(g=>!valid(g.completed)||metrics.some(k=>!valid(g[k])||g[k]>g.completed))||['completed',...metrics].some(k=>r.groups.reduce((n,g)=>n+g[k],0)!==r[k]))throw Error('Invalid league totals: '+r.sport);
+            const target=Math.ceil(r.completed*9/10),comparison=r.archiveRecoveryComparison;
+            const previousAvailable=comparison?.previousOverlayAvailable===true;
+            const net=previousAvailable&&comparison.completed===r.completed?Object.fromEntries(metrics.map(k=>{
+             const m=comparison.metrics?.[k];if(!m||!valid(m.before)||m.before>r.completed||m.after!==r[k]||m.net!==m.after-m.before)throw Error('Invalid recovery comparison: '+r.sport+' '+k);return [k,m.net];
+            })):null;
+            const leagueTargets=r.groups.reduce((a,g)=>{if(!g.completed){a.unknown++;return a}const goal=Math.ceil(g.completed*9/10);a.groups++;if(g.both>=goal)a.rankMet++;if(g.chartReady>=goal)a.chartMet++;a.rankGap+=Math.max(0,goal-g.both);a.chartGap+=Math.max(0,goal-g.chartReady);return a},{groups:0,unknown:0,rankMet:0,chartMet:0,rankGap:0,chartGap:0});
+            return {sport:r.sport,completed:r.completed,...Object.fromEntries(metrics.map(k=>[k,r[k]])),...Object.fromEntries(metrics.map(k=>[k+'Pct',pct(r[k],r.completed)])),missingBothTarget:Math.max(0,target-r.both),missingChartTarget:Math.max(0,target-r.chartReady),leagueTargets,previousAvailable,net,rankGapReasons:r.rankGapReasons??null,oddsGapReasons:r.oddsGapReasons??null,regressionStatus:r.regression?.status??null};
+           });
+           const n=summary.reduce((a,r)=>a+r.completed,0),counts=Object.fromEntries(metrics.map(k=>[k,summary.reduce((a,r)=>a+r[k],0)]));
+           return {basis:'retained_completed_matches_dry_run',sports:summary,total:{completed:n,...counts,...Object.fromEntries(metrics.map(k=>[k+'Pct',pct(counts[k],n)])),missingBothTarget:summary.reduce((a,r)=>a+r.missingBothTarget,0),missingChartTarget:summary.reduce((a,r)=>a+r.missingChartTarget,0)}};
+          }
+          const report=compactAudit(rows),summary=report.sports;
+          fs.writeFileSync('team-rank-coverage-summary.json',JSON.stringify(report,null,2)+'\n');
+          console.log(JSON.stringify(report,null,2));
           const fmt=v=>v==null?'—':String(v);
+          const keys=['sport','completed','rankAPct','rankBPct','bothPct','preOddsABPct','comparableRanksPct','chartReadyPct','missingBothTarget','missingChartTarget'];
           const headers=['Sport','Completed','Rank A %','Rank B %','Both %','Pre-match odds %','Comparable %','Chart ready %','Missing both to 90%','Missing chart to 90%'];
-          const md=['## Retained archive coverage (dry run)','', '| '+headers.join(' | ')+' |','| '+headers.map(()=> '---').join(' | ')+' |',...summary.map(r=>'| '+keys.slice(0,10).map(k=>fmt(r[k])).join(' | ')+' |'),'','Coverage reflects retained completed matches, not all matches worldwide. No production files were modified.'].join('\n');
+          const table=(h,rs)=>['| '+h.join(' | ')+' |','| '+h.map(()=> '---').join(' | ')+' |',...rs.map(r=>'| '+r.map(fmt).join(' | ')+' |')];
+          const md=['## Retained archive coverage (dry run)','',...table(headers,[...summary,{sport:'Combined',...report.total}].map(r=>keys.map(k=>r[k]))),'','## League-season target tracking','',...table(['Sport','Evaluated groups','Rank target met','Chart target met','Rank gap (sum of groups)','Chart gap (sum of groups)'],summary.map(r=>[r.sport,r.leagueTargets.groups,r.leagueTargets.rankMet,r.leagueTargets.chartMet,r.leagueTargets.rankGap,r.leagueTargets.chartGap])),'','Coverage reflects retained completed matches, not all matches worldwide. Combined gaps sum each sport target. No production files were modified.'].join('\n');
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,md+'\n');
           JS
       - uses: actions/upload-artifact@v4
@@ -56,6 +76,7 @@ jobs:
           name: team-historical-rank-audit
           path: |
             team-historical-rank-audit.jsonl
+            team-rank-coverage-summary.json
             team-rank-review/
           if-no-files-found: ignore
           retention-days: 7
