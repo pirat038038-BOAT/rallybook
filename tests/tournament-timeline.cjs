@@ -53,4 +53,11 @@ assert.equal(t.scopeEntries([{g:{timeEligible:10,timedMatches:8},checked:true},{
 assert.deepEqual(t.cleanFavoriteWindows({range:'0,1440',step:'60'}),[{name:'ค่าเดิม',range:'0,1440',step:'60'}]);
 assert.deepEqual(t.cleanFavoriteWindows([{name:'A',range:'840,960',step:'15'},{name:'A',range:'0,1440',step:'60'},{name:'bad',range:'960,840',step:'30'}]),[{name:'A',range:'840,960',step:'15'}]);
 assert.equal(t.cleanFavoriteWindows(Array.from({length:25},(_,i)=>({name:String(i),range:'0,60',step:'15'}))).length,20);
+assert.equal(t.historyDates('2026-12-15',365).length,365);
+assert.equal(t.historyDates('2026-12-15',60).length,60);
+assert.equal(t.historyDates('2026-12-15',90).length,90);
+assert.equal(t.historyDates('2026-12-15',180).length,180);
+const metrics=t.historicalMetrics(model);assert.equal(metrics.daily[0].coverage,50);assert.equal(metrics.daily[1].coverage,null);assert.equal(metrics.daily[0].missing,1);assert.equal(metrics.hours[0].hour,14);assert.equal(metrics.countries[0].country,'TH');assert.equal(metrics.gaps[0].missing,1);
+const periods=t.historicalChartPeriods(metrics.daily,1);assert.equal(periods[0].matches,2);assert.equal(periods[0].coverage,50);assert.equal(periods[0].loadedDays,1);assert.equal(periods[0].expected,2);
+assert.equal(t.historicalChartPeriods(Array.from({length:365},()=>metrics.daily[0])).length<=30,true);
 console.log('Tournament timeline unit tests passed');

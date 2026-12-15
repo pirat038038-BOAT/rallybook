@@ -62,7 +62,7 @@ function coverageRows(entries,sport){
 }
 function axisTicks(lo,hi,step){const ticks=[lo];for(let t=lo+step;t<hi;t+=step)ticks.push(t);if(hi>lo)ticks.push(hi);return ticks;}
 function historyDates(end,days){
- if(![7,14,30].includes(days)||!/^\d{4}-\d{2}-\d{2}$/.test(end))return [];
+ if(![7,14,30,60,90,180,365].includes(days)||!/^\d{4}-\d{2}-\d{2}$/.test(end))return [];
  const d=new Date(end+'T00:00:00Z');if(!Number.isFinite(+d)||d.toISOString().slice(0,10)!==end)return [];
  return Array.from({length:days},(_,i)=>new Date(+d-(days-1-i)*86400000).toISOString().slice(0,10));
 }
@@ -103,6 +103,19 @@ function cleanFavoriteWindows(input){
   if(!name||parts.length!==2||!parts.every(p=>/^\d+$/.test(p))||!Number.isInteger(lo)||!Number.isInteger(hi)||lo<0||hi>1440||hi<=lo||out.some(x=>x.name===name))continue;
   out.push({name,range:lo+','+hi,step:String(item.step)});if(out.length===20)break;
  }
+ return out;
+}
+function historicalMetrics(model){
+ const daily=model.daily.map(d=>({...d,coverage:d.eligible>0?100*d.known/d.eligible:null,missing:d.eligible===null?null:Math.max(0,d.eligible-d.known)}));
+ const hours=Array.from({length:24},(_,hour)=>({hour,count:daily.reduce((n,d)=>n+(d.hours?.[hour]||0),0)})).sort((a,b)=>b.count-a.count||a.hour-b.hour);
+ const countries=new Map();for(const g of model.ranking){const k=g.country||'',c=countries.get(k)||{country:k,matches:0,known:0,eligible:0};c.matches+=g.matches;c.known+=g.known;c.eligible+=g.eligible;countries.set(k,c);}
+ const summarize=x=>({...x,missing:Math.max(0,x.eligible-x.known),coverage:x.eligible?100*x.known/x.eligible:null});
+ return {daily,hours,countries:[...countries.values()].map(summarize).sort((a,b)=>b.matches-a.matches||a.country.localeCompare(b.country)),gaps:model.ranking.map(summarize).filter(g=>g.missing>0).sort((a,b)=>b.missing-a.missing||a.title.localeCompare(b.title)),loadedDays:daily.filter(d=>d.loaded>0).length};
+}
+function historicalChartPeriods(daily,maxPoints=30){
+ const size=Math.max(1,Math.ceil(daily.length/maxPoints)),out=[];
+ for(let i=0;i<daily.length;i+=size){const days=daily.slice(i,i+size),valid=days.filter(d=>d.loaded>0);const sum=k=>valid.reduce((n,d)=>n+(d[k]||0),0),eligible=sum('eligible'),known=sum('known');
+ out.push({start:days[0].date,end:days.at(-1).date,days:days.length,loadedDays:valid.length,expected:days.reduce((n,d)=>n+d.expected,0),loaded:days.reduce((n,d)=>n+d.loaded,0),matches:valid.length?sum('matches'):null,coverage:eligible?100*known/eligible:null});}
  return out;
 }
 function csvCell(value){let s=String(value??'');if(/^\s*[=+\-@]/.test(s)||/^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
@@ -268,7 +281,7 @@ function mount(panel,options){
   s.scroll.scrollLeft=left;updateClock(s);
  }
 }
-const api={minute,hhmm,range,visibleRange,category,bangkok,kickoffPoints,kickoffBuckets,snapshotGroup,comparisonBuckets,timelineRows,timelineCSV,timelineSheets,customWindow,coverageRows,axisTicks,historyDates,historySummary,historicalGroups,historicalAnalysis,scopeEntries,cleanFavoriteWindows,freshness,ganttRows,mount};
+const api={minute,hhmm,range,visibleRange,category,bangkok,kickoffPoints,kickoffBuckets,snapshotGroup,comparisonBuckets,timelineRows,timelineCSV,timelineSheets,customWindow,coverageRows,axisTicks,historyDates,historySummary,historicalGroups,historicalAnalysis,historicalMetrics,historicalChartPeriods,scopeEntries,cleanFavoriteWindows,freshness,ganttRows,mount};
 if(typeof module==='object'&&module.exports)module.exports=api;
 else root.RallybookTournamentTimeline=api;
 })(typeof window!=='undefined'?window:globalThis);

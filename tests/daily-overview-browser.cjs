@@ -79,6 +79,8 @@ const server=http.createServer((req,res)=>{
   await openDetails('#timeline-history-load');await page.locator('#timeline-history-load').click();await text('#timeline-history-status','ตรวจแล้ว 7 ชุด');await text('#timeline-history-result','1/1');assert.equal(await page.locator('#timeline-history-result tbody tr').count(),7);
   await download('#timeline-history-export','.xlsx');
   await text('#timeline-history-analysis','Hourly Heatmap');
+  await page.locator('#timeline-history-analysis svg[aria-label="กราฟแท่งจำนวนแมตช์และเส้น Coverage เปอร์เซ็นต์"]').waitFor({state:'visible'});
+  await text('#timeline-history-analysis','Time Gap Priority');
   await page.locator('#timeline-history-league').fill('Thai Test League');
   await text('#timeline-history-analysis','Thai Test League');
   await download('#timeline-history-analysis-export','.xlsx');
