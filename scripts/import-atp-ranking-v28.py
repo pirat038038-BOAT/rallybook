@@ -1,4 +1,4 @@
-"""V28–V29: import authorized ATP/WTA singles CSV into reviewed snapshot staging.
+"""V28–V30: import authorized ATP/WTA ranking CSV into reviewed snapshot staging.
 No network requests, no guessing player identity, no changes to dist.
 Input is a locally obtained ranking CSV and explicit evidence-backed crosswalk.
 Only a separately reviewed full-publication manifest can authorize complete=True.
@@ -8,7 +8,7 @@ from collections import defaultdict
 from urllib.parse import urlparse
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 CATEGORY='men-singles'
-CATEGORIES=('men-singles','women-singles')
+CATEGORIES=('men-singles','women-singles','men-doubles')
 def valid_date(s):
     try:return dt.date.fromisoformat(s).isoformat()==s
     except (ValueError,TypeError):return False
@@ -22,16 +22,26 @@ def player_url(s):
 def positive(s):
     return int(s) if isinstance(s,str) and re.fullmatch(r'[1-9][0-9]*',s) else None
 def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()
-def load_csv(p,columns,headerless=False):
+def load_csv(p,columns,headerless=False,individual_doubles=False):
     with p.open(encoding='utf-8-sig',newline='') as f:
         r=csv.DictReader(f,fieldnames=columns if headerless else None)
         if not set(columns).issubset(r.fieldnames or []):raise ValueError('Missing CSV columns in '+str(p))
+        if individual_doubles:
+            # No pair/team IDs or partner fields in an individual ranking input.
+            fields={str(k).strip().lower() for k in r.fieldnames or []}
+            if any(re.search(r'(^|_)(team|pair|partner|player2|player_2|player1|player_1)(_|$)',k) for k in fields):
+                raise ValueError('Team/pair columns not allowed for individual doubles rankings')
         yield from r
 def build_plan(archive,ranking_file,mapping_file,manifest,headerless=False,category=CATEGORY):
-    if category not in CATEGORIES:raise ValueError('Unsupported singles category')
-    gender=category.split('-')[0]
+    if category not in CATEGORIES:raise ValueError('Unsupported ranking category')
+    gender,discipline=category.split('-')
+    individual_doubles=discipline=='doubles'
     if manifest.get('category')!=category or not https(manifest.get('source','')) or not manifest.get('license') or not manifest.get('attribution') or manifest.get('reuseReviewed') is not True:
         raise ValueError('Source, license, attribution and reuse review required')
+    if individual_doubles and (manifest.get('rankingScope')!='individual' or manifest.get('rankingScopeReviewed') is not True or not https(manifest.get('rankingScopeEvidence',''))):
+        raise ValueError('Individual doubles ranking scope and reviewed evidence required')
+    if individual_doubles and headerless:
+        raise ValueError('Doubles import requires explicit CSV column headers')
     if manifest.get('rankingSha256')!=digest(ranking_file) or manifest.get('mappingSha256')!=digest(mapping_file):
         raise ValueError('Manifest checksum mismatch')
     if archive.get('calendarVerified') is not True:raise ValueError('Unverified archive calendar')
@@ -39,15 +49,17 @@ def build_plan(archive,ranking_file,mapping_file,manifest,headerless=False,categ
     existing={p[0] for p in archive['publications']}
     wanted=expected-existing
     mapping={};urls=set()
-    for row in load_csv(mapping_file,['player_id','player_url','evidence']):
+    for row in load_csv(mapping_file,['player_id','player_url','evidence'],individual_doubles=individual_doubles):
         i=row['player_id'];u=row['player_url']
         if not positive(i) or not player_url(u) or not https(row['evidence']) or i in mapping or u in urls:raise ValueError('Invalid or duplicate reviewed identity mapping')
         mapping[i]=u;urls.add(u)
     records=defaultdict(dict);invalid=defaultdict(int);duplicates=defaultdict(int)
-    for row in load_csv(ranking_file,['ranking_date','rank','player_id','points'],headerless):
+    for row in load_csv(ranking_file,['ranking_date','rank','player_id','points'],headerless,individual_doubles):
         raw=row['ranking_date'] or ''
         date=raw[:4]+'-'+raw[4:6]+'-'+raw[6:8] if re.fullmatch(r'\d{8}',raw) else raw
         if date not in wanted:continue
+        if individual_doubles and (None in row or (row.get('discipline') not in (None,'doubles')) or (row.get('gender') not in (None,gender)) or (row.get('ranking_scope') not in (None,'individual'))):
+            invalid[date]+=1;continue
         i=row['player_id'];rank=positive(row['rank'])
         if not positive(i) or rank is None or rank>9007199254740991:invalid[date]+=1;continue
         if i in records[date]:duplicates[date]+=1;continue
@@ -63,8 +75,8 @@ def build_plan(archive,ranking_file,mapping_file,manifest,headerless=False,categ
               review['expectedRows']==len(rows)==len(matched) and not invalid[date] and not duplicates[date])
         state='blocked_invalid_rows' if invalid[date] or duplicates[date] else 'no_source_rows' if not rows else 'no_verified_identity' if not matched else 'review_complete' if full else 'positive_only'
         if state in ('review_complete','positive_only'):
-            snapshots.append({'date':date,'gender':gender,'discipline':'singles','provider':manifest['attribution'],'source':manifest['source'],'complete':full,'positiveOnly':not full,'players':matched,
-                'recoveryEvidence':{'license':manifest['license'],'rankingSha256':manifest['rankingSha256'],'mappingSha256':manifest['mappingSha256'],'fullListEvidence':review.get('evidence') if full else None}})
+            snapshots.append({'date':date,'gender':gender,'discipline':discipline,'provider':manifest['attribution'],'source':manifest['source'],'complete':full,'positiveOnly':not full,'players':matched,
+                'recoveryEvidence':{'license':manifest['license'],'rankingSha256':manifest['rankingSha256'],'mappingSha256':manifest['mappingSha256'],'fullListEvidence':review.get('evidence') if full else None,'rankingScope':'individual','rankingScopeEvidence':manifest.get('rankingScopeEvidence') if individual_doubles else None}})
         results.append({'date':date,'state':state,'sourceRows':len(rows),'mapped':len(matched),'unmapped':len(rows)-len(matched),'unmappedIds':sorted((i for i in rows if i not in mapping),key=int),'invalid':invalid[date],'duplicates':duplicates[date]})
     return results,snapshots
 def review_summary(archive,rows,snapshots,category):
@@ -132,6 +144,24 @@ def self_test():
         assert all(x['file'].startswith('review-women-singles-') for x in stage(ws,p/'review'))
         try:build_plan(a,r,m,{**women,'reuseReviewed':'false'},category='women-singles');raise AssertionError('nonboolean review accepted')
         except ValueError:pass
+        doubles={**manifest,'category':'men-doubles','rankingScope':'individual','rankingScopeReviewed':True,'rankingScopeEvidence':'https://example.test/individual-list'}
+        dr,ds=build_plan(a,r,m,doubles,category='men-doubles')
+        assert [x['state'] for x in dr]==[x['state'] for x in rows]
+        assert all(x['gender']=='men' and x['discipline']=='doubles' for x in ds)
+        assert all(x['file'].startswith('review-men-doubles-') for x in stage(ds,p/'review'))
+        assert review_summary(a,dr,ds,'men-doubles')['reviewCompleteCandidates']==1
+        for wrong in [{**doubles,'rankingScope':'team'},{**doubles,'rankingScopeReviewed':False},{**doubles,'rankingScopeEvidence':''}]:
+            try:build_plan(a,r,m,wrong,category='men-doubles');raise AssertionError('unverified doubles scope accepted')
+            except ValueError:pass
+        try:build_plan(a,r,m,doubles,headerless=True,category='men-doubles');raise AssertionError('headerless doubles accepted')
+        except ValueError:pass
+        team=p/'team.csv';team.write_text('ranking_date,rank,player_id,points,partner_id\n20240101,1,1,100,2\n')
+        try:build_plan(a,team,m,{**doubles,'rankingSha256':digest(team)},category='men-doubles');raise AssertionError('team input accepted')
+        except ValueError:pass
+        mixed=p/'mixed.csv';mixed.write_text('ranking_date,rank,player_id,points,discipline,gender,ranking_scope\n20240108,2,1,100,singles,men,individual\n20240108,3,2,100,doubles,women,individual\n')
+        mr,ms=build_plan(a,mixed,m,{**doubles,'rankingSha256':digest(mixed)},category='men-doubles')
+        assert mr[1]['state']=='blocked_invalid_rows' and not ms
+    print('PASS V30 individual mens doubles scope, category isolation, team input rejection and staging')
     print('PASS V29 category isolation and WTA singles staging')
     print('PASS V28 reviewed CSV import: exact gaps, identity mapping, partial/full separation, checksums and non-overwrite staging')
 def main():
