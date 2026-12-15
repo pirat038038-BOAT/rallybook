@@ -98,7 +98,7 @@ def page_html(title,body):
     nav+="".join('<a class="sub" href="'+link("/leagues",continent=area)+'">› '+e(area)+'</a>' for area in AREAS)
     nav+='<div class="nav-label">Analytics</div><a href="/season-center">Season / Standings / Form</a><a href="/h2h">Head to Head</a>'
     nav+="".join('<a href="'+link("/browse",entity=key)+'">'+label+'</a>' for label,key in (("Teams","teams"),("Players","people"),("Ranking Center","ranking-center"),("Seasons","seasons"),("Transfers","transfers")))
-    nav+='<div class="nav-label">Data Center</div><a href="/coverage">Priority A Coverage</a><a href="/canonical-audit">250 League Binding Audit</a><a href="/season-inventory">250 League Season Inventory</a><a href="/team-inventory">250 League Team Inventory</a><a href="/upcoming-inventory">250 League Upcoming Fixtures</a><a href="/history-inventory">250 League Historical Results</a><a href="/standings-inventory">250 League Standings</a><a href="/opponent-rank">Historical Opponent Ranking</a><a href="/form-inventory">250 League Form Analysis</a><a href="/team-comparison">250 League Team Comparison</a><a href="/stats-inventory">250 League Statistics &amp; Lineups</a><a href="/browse?entity=quality">Data Quality</a>'
+    nav+='<div class="nav-label">Data Center</div><a href="/coverage">Priority A Coverage</a><a href="/league-modules">250 League Module Center</a><a href="/canonical-audit">250 League Binding Audit</a><a href="/season-inventory">250 League Season Inventory</a><a href="/team-inventory">250 League Team Inventory</a><a href="/upcoming-inventory">250 League Upcoming Fixtures</a><a href="/history-inventory">250 League Historical Results</a><a href="/standings-inventory">250 League Standings</a><a href="/opponent-rank">Historical Opponent Ranking</a><a href="/form-inventory">250 League Form Analysis</a><a href="/team-comparison">250 League Team Comparison</a><a href="/stats-inventory">250 League Statistics &amp; Lineups</a><a href="/browse?entity=quality">Data Quality</a>'
     return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+e(title)+'</title><style>'+CSS+'</style><header><h1>Rallybook – Volleyball Center</h1></header><main><div class="shell"><aside class="sidebar">'+nav+'</aside><div class="content"><h1>'+e(title)+'</h1>'+body+'<p><small>Local preview · stored data only</small></p></div></div></main></html>'
 def leagues(conn,p):
     import json
@@ -849,6 +849,45 @@ def stats_inventory_page(conn,p):
     body+="<p>"+e(data["note"])+"</p>"
     return page_html("250 League Statistics & Lineups",body)
 
+def league_modules_page(conn,p):
+    from volleyball_league_modules_v645 import build,MODULES
+    from volleyball_canonical_binding_audit_v635 import audit
+    filters={k:p.get(k) or None for k in ("priority","country","gender","league_key")}
+    data=build(conn,datetime.now(timezone.utc).isoformat(),**filters)
+    if data["state"]!="audited":
+        return page_html("250 League Module Center","<p>Required database schema is missing.</p>"+table([{"missing_table":v} for v in data["missingTables"]]))
+    targets=audit(conn)["rows"]
+    form='<form action="/league-modules">'
+    form+=select_field("priority",[(v,v) for v in "ABCD"],filters["priority"],"All priorities")
+    form+=select_field("country",[(v,v) for v in sorted({r["country"] for r in targets})],filters["country"],"All countries")
+    form+=select_field("gender",[("M","Men"),("W","Women")],filters["gender"],"All genders")
+    form+=select_field("league_key",[(r["key"],r["country"]+" · "+r["league"]+" · "+r["gender"]) for r in targets],filters["league_key"],"All leagues")
+    form+='<button>Filter</button></form>'
+    body=cards({"Target leagues":data["targetCompetitions"],"Modules per league":data["modulesPerLeague"],"Target cells":data["targetModuleCells"],"Selected leagues":data["selectedCompetitions"]})+form
+    body+='<p><a class="button" href="'+link("/league-modules.csv",**{k:v for k,v in filters.items() if v})+'">Download filtered matrix CSV</a></p>'
+    body+=section("Module states",cards(data["states"]))
+    if filters["league_key"] and len(data["rows"])==1:
+        r=data["rows"][0]
+        body+=section("Selected league",table([{k:r[k] for k in ("key","priority","country","gender","league","bindingState","storedSeasons","storedFixtures","undatedFixtures")}]))
+        for i,(key,name,route) in enumerate(MODULES,1):
+            m=r["modules"][key]
+            href=None
+            if route=="/daily" and r["canonicalId"] is not None:href=link(route,competition_id=r["canonicalId"])
+            elif route=="/canonical-audit":href=link(route,priority=r["priority"],country=r["country"],gender=r["gender"])
+            elif route and route!="/daily":href=link(route,league_key=r["key"])
+            body+=section(str(i)+". "+name,table([m])+('<p><a class="button" href="'+href+'">Open module</a></p>' if href else ""))
+    else:
+        page=integer(p,"page",1)
+        if not 1<=page<=100000:raise ValueError("Invalid page")
+        size=25
+        items=data["rows"][(page-1)*size:page*size]
+        body+=section("League directory",table([{**{k:r[k] for k in ("key","priority","country","gender","league","bindingState","storedSeasons","storedFixtures")},
+            **{name:r["modules"][key]["state"] for key,name,_ in MODULES}} for r in items]))
+        body+='<p>'+ " · ".join('<a href="'+link("/league-modules",league_key=r["key"])+'">'+e(r["league"]+" ("+r["gender"]+")")+'</a>' for r in items)+'</p>'
+        body+=pagination("/league-modules",p,page,len(data["rows"]),size)
+    body+="<p>"+e(data["note"])+"</p>"
+    return page_html("250 League Module Center",body)
+
 def render(conn,path,params):
     if path=="/":
         return page_html("ภาพรวมฐานข้อมูล",cards(inventory(conn)))
@@ -863,6 +902,7 @@ def render(conn,path,params):
     if path=="/form-inventory":return form_inventory_page(conn,params)
     if path=="/team-comparison":return team_comparison_page(conn,params)
     if path=="/stats-inventory":return stats_inventory_page(conn,params)
+    if path=="/league-modules":return league_modules_page(conn,params)
     if path=="/daily":return daily_page(conn,params)
     if path=="/season-center":return season_page(conn,params)
     if path=="/h2h":return h2h_page(conn,params)
@@ -876,13 +916,20 @@ def handler(database):
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             status=200
+            csv_export=False
             try:
                 if len(self.path)>8192:raise ValueError("Request too long")
                 u=urlsplit(self.path)
                 p={k:v[-1] for k,v in parse_qs(u.query,keep_blank_values=True,max_num_fields=40).items()}
                 with closing(sqlite3.connect(uri,uri=True,timeout=3)) as conn:
                     conn.execute("PRAGMA query_only=ON")
-                    body=render(conn,u.path,p)
+                    if u.path=="/league-modules.csv":
+                        from volleyball_league_modules_v645 import build,csv_text
+                        report=build(conn,datetime.now(timezone.utc).isoformat(),**{k:p.get(k) or None for k in ("priority","country","gender","league_key")})
+                        if report["state"]!="audited":raise ValueError("Schema missing")
+                        body="\ufeff"+csv_text(report)
+                        csv_export=True
+                    else:body=render(conn,u.path,p)
                 if body is None:
                     status=404;body=page_html("ไม่พบหน้า","<p>Not found</p>")
             except (ValueError,PermissionError):
@@ -891,7 +938,8 @@ def handler(database):
                 status=503;body=page_html("ฐานข้อมูลยังไม่พร้อม","<p>Check V2 migrations and database file.</p>")
             raw=body.encode("utf-8")
             self.send_response(status)
-            self.send_header("Content-Type","text/html; charset=utf-8")
+            self.send_header("Content-Type","text/csv; charset=utf-8" if csv_export else "text/html; charset=utf-8")
+            if csv_export:self.send_header("Content-Disposition",'attachment; filename="volleyball-league-modules.csv"')
             self.send_header("Content-Length",str(len(raw)))
             self.send_header("Cache-Control","no-store")
             self.send_header("X-Content-Type-Options","nosniff")
