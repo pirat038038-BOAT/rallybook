@@ -126,3 +126,33 @@ def parse_players(doc,box):
         if sum(p['starter'] for p in players)!=5:return None
         teams.append({'teamId':tid,'players':sorted(players,key=lambda p:(not p['starter'],p['didNotPlay'],p['playerId']))})
     return {'basis':'exact_final_espn_player_boxscore_reconciled_points','teams':teams}
+
+
+def player_profile_observations(doc,players):
+    """Only explicitly supplied metadata from the reconciled ESPN player rows."""
+    import datetime as dt
+    if not isinstance(players,dict) or players.get('basis')!='exact_final_espn_player_boxscore_reconciled_points':return []
+    accepted={(t['teamId'],p['playerId']):p['name'] for t in players['teams'] for p in t['players']}
+    def text(value,limit=100):
+        return value.strip() if isinstance(value,str) and 0<len(value.strip())<=limit else None
+    out=[]
+    for group in (doc.get('boxscore') or {}).get('players',[]):
+        tid=str(group['team']['id'])
+        for row in group['statistics'][0]['athletes']:
+            a=row['athlete'];pid=str(a.get('id'));name=a.get('displayName')
+            if accepted.get((tid,pid))!=name:continue
+            position=a.get('position');headshot=a.get('headshot');country=a.get('citizenship')
+            fields={'position':text(position.get('displayName') or position.get('name') or position.get('abbreviation')) if isinstance(position,dict) else None,
+                    'height':text(a.get('displayHeight'),40),'weight':text(a.get('displayWeight'),40),
+                    'nationality':text(country)}
+            birth=a.get('dateOfBirth')
+            if isinstance(birth,str):
+                try:
+                    day=dt.date.fromisoformat(birth[:10])
+                    if 1900<=day.year<=dt.date.today().year and (len(birth)==10 or birth[10]=='T'):fields['birthDate']=day.isoformat()
+                except ValueError:pass
+            href=headshot.get('href') if isinstance(headshot,dict) else None
+            if isinstance(href,str) and re.fullmatch(r'https://a\.espncdn\.com/[A-Za-z0-9_./%-]+\.(?:png|jpg|jpeg|webp)',href):fields['photo']=href
+            fields={k:v for k,v in fields.items() if v is not None}
+            if fields:out.append({'teamId':tid,'playerId':pid,'name':name,'fields':fields})
+    return out
