@@ -168,7 +168,48 @@ def volleyball_named_current(row,q,now):
  elif 'rowBinding' not in q:return False
  return VOLLEYBALL_FRESH_PAIR(dict(row,prices=[v.get('price') for v in sides],priceInfo=q),now)
 
+def basketball_verified_active_offer(row,q,now):
+ # Validate the observation at its original timestamp, not by refreshing
+ # checkedAt. A stale verified pair remains usable as stale evidence.
+ if row.get('status') not in ('scheduled','live') or row.get('supplemental') or row.get('discipline')=='ebasketball':return False
+ if not isinstance(q,dict):return False
+ try:
+  at=dt.datetime.fromisoformat(q['checkedAt'].replace('Z','+00:00'))
+  start=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00'))
+  if at.tzinfo is None or start.tzinfo is None or at>now:return False
+  if row['status']=='scheduled' and (now>=start or at>=start):return False
+  if row['status']=='live' and (at<start or now<start or now-start>dt.timedelta(hours=4)):return False
+ except (KeyError,TypeError,ValueError,AttributeError):return False
+ return volleyball_named_current(row,q,at)
+
+def basketball_select_active(row,now):
+ offers=row.get('priceQuotes')
+ offers=[q for q in offers if isinstance(q,dict)] if isinstance(offers,list) else []
+ selected=row.get('priceInfo')
+ if basketball_verified_active_offer(row,selected,now) and row.get('prices')==[v.get('price') for v in selected['sides']] and selected not in offers:
+  offers.append(selected)
+ row['priceQuotes']=offers
+ groups={}
+ for q in offers:
+  if not basketball_verified_active_offer(row,q,now):continue
+  at=dt.datetime.fromisoformat(q['checkedAt'].replace('Z','+00:00'))
+  book=q['sides'][0]['bookmaker'].strip().casefold()
+  key=(q.get('provider'),q['source'],book,at)
+  groups.setdefault(key,[]).append(q)
+ candidates=[]
+ for key,qs in groups.items():
+  values={tuple(v['price'] for v in q['sides']) for q in qs}
+  if len(values)==1:candidates.append((key[-1],qs[0]))
+ if not candidates:
+  row['prices']=[None,None];row.pop('priceInfo',None)
+  return row
+ best=max(candidates,key=lambda item:item[0])[1]
+ row['prices']=[v['price'] for v in best['sides']];row['priceInfo']=best
+ return row
+
 def select_price(row,now=None):
+ if '-basketball-' in str(row.get('id','')) and row.get('status') in ('scheduled','live'):
+  return basketball_select_active(row,now or dt.datetime.now(dt.timezone.utc))
  offers=row.get('priceQuotes',[])
  if '-volleyball-' in str(row.get('id','')):
   clock=now or dt.datetime.now(dt.timezone.utc)
