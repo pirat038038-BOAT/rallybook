@@ -395,12 +395,41 @@ function mountRankRecovery(host,c,sport){
  function render(){const list=filtered(),pages=Math.max(1,Math.ceil(list.length/100));page=Math.max(0,Math.min(page,pages-1));prev.disabled=page===0;next.disabled=page>=pages-1;exp.disabled=!list.length;section.querySelector('[data-recovery-status]').textContent=list.length+' นัด · หน้า '+(page+1)+' / '+pages;section.querySelector('[data-recovery-table]').innerHTML='<table class="detail-table"><thead><tr>'+rankRecoveryFields.map(k=>'<th>'+esc(k)+'</th>').join('')+'</tr></thead><tbody>'+list.slice(page*100,page*100+100).map(r=>'<tr>'+rankRecoveryFields.map(k=>'<td>'+esc(k==='reasons'?r.reasons.map(v=>rankRecoveryReasons[v]||v).join(' · '):r[k]??'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
  prev.onclick=()=>{page--;render()};next.onclick=()=>{page++;render()};exp.onclick=()=>{const url=URL.createObjectURL(new Blob([rankRecoveryCsv(filtered())],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download=sport+'-rank-recovery.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)};render();
 }
+function leagueTargetRows(c,metric='both'){
+ const allowed=['rankA','rankB','both','comparableRanks','preOddsAB','chartReady'];
+ if(!allowed.includes(metric)||!Array.isArray(c?.groups))return [];
+ const valid=n=>Number.isSafeInteger(n)&&n>=0;
+ return c.groups.filter(g=>g&&valid(g.completed)).map(g=>{
+  const n=g.completed,v=g[metric],ok=n>0&&valid(v)&&v<=n,target=Math.ceil(n*9/10);
+  return {country:String(g.country??'Unknown'),competition:String(g.competition??'Unknown'),gender:String(g.gender??'Unknown'),season:String(g.season??'Unknown'),completed:n,actual:ok?v:null,target:n?target:null,coverage:ok?100*v/n:null,gap:ok?Math.max(0,target-v):null,status:!ok?'unknown':v>=target?'met':'below'};
+ }).sort((a,b)=>(b.gap??-1)-(a.gap??-1)||b.completed-a.completed||a.competition.localeCompare(b.competition));
+}
+function mountLeagueTargets(host,c){
+ const section=document.createElement('section');host.appendChild(section);
+ section.innerHTML='<h4>League Target Tracker · เป้าหมาย 90% รายลีก</h4>';
+ if(!Array.isArray(c?.groups)){section.insertAdjacentHTML('beforeend','<p>ยังไม่มีรายงานรายลีก</p>');return}
+ section.insertAdjacentHTML('beforeend','<p>เป้าหมายคำนวณจากจำนวนแมตช์จบของแต่ละกลุ่ม · แยกประเทศ ลีก ประเภท และฤดูกาล · ข้อมูลที่ไม่ทราบไม่ใช่ 0%</p><label>ตัวชี้วัด <select data-lt-metric><option value="both">อันดับครบ A/B</option><option value="rankA">อันดับ A</option><option value="rankB">อันดับ B</option><option value="comparableRanks">อันดับเปรียบเทียบได้</option><option value="preOddsAB">ราคาก่อนแข่ง A/B</option><option value="chartReady">พร้อมสร้างกราฟ</option></select></label> <label>สถานะ <select data-lt-state><option value="">ทั้งหมด</option><option value="below">ต่ำกว่า 90%</option><option value="met">ถึงเป้าหมาย</option><option value="unknown">ไม่ทราบ</option></select></label> <label>ค้นหา <input data-lt-query type="search" placeholder="ประเทศ / ลีก / ฤดูกาล"></label><p data-lt-summary role="status"></p><div data-lt-table class="match-scroll"></div><button type="button" data-lt-prev>ก่อนหน้า</button> <button type="button" data-lt-next>ถัดไป</button> <span data-lt-page></span>');
+ const q=k=>section.querySelector('[data-lt-'+k+']'),metric=q('metric'),state=q('state'),search=q('query'),prev=q('prev'),next=q('next');
+ let page=0;const size=50,fmt=v=>v==null?'—':v.toLocaleString('en-US');
+ function render(){
+  const term=search.value.trim().toLowerCase();
+  const all=leagueTargetRows(c,metric.value),base=all.filter(r=>!term||[r.country,r.competition,r.gender,r.season].some(v=>v.toLowerCase().includes(term)));
+  const rows=base.filter(r=>!state.value||r.status===state.value),pages=Math.max(1,Math.ceil(rows.length/size));page=Math.max(0,Math.min(page,pages-1));
+  const met=base.filter(r=>r.status==='met').length,below=base.filter(r=>r.status==='below').length,unknown=base.length-met-below;
+  const gaps=base.filter(r=>r.gap!==null).reduce((sum,r)=>sum+r.gap,0);
+  q('summary').textContent='ถึงเป้าหมาย '+met+' · ต่ำกว่าเป้าหมาย '+below+' · ไม่ทราบ '+unknown+' กลุ่ม · ขาดรวม '+fmt(gaps)+' นัด (เฉพาะกลุ่มที่ประเมินได้)';
+  q('table').innerHTML='<table class="detail-table"><thead><tr>'+['ประเทศ','ลีก','ประเภท','ฤดูกาล','แมตช์จบ','มีข้อมูล','เป้าหมาย (นัด)','Coverage','ขาดอีก (นัด)','สถานะ'].map(v=>'<th>'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.slice(page*size,page*size+size).map(r=>'<tr>'+[r.country,r.competition,r.gender,r.season,fmt(r.completed),fmt(r.actual),fmt(r.target),r.coverage===null?'—':r.coverage.toFixed(2)+'%',fmt(r.gap)].map(v=>'<td>'+esc(v)+'</td>').join('')+'<td style="font-weight:700;color:'+(r.status==='met'?'#166534':r.status==='below'?'#b45309':'#64748b')+'">'+({met:'ถึงเป้าหมาย',below:'ต่ำกว่าเป้าหมาย',unknown:'ไม่ทราบ'}[r.status])+'</td></tr>').join('')+'</tbody></table>';
+  q('page').textContent=rows.length+' กลุ่ม · หน้า '+(page+1)+' / '+pages;prev.disabled=page===0;next.disabled=page>=pages-1;
+ }
+ const reset=()=>{page=0;render()};metric.onchange=state.onchange=reset;search.oninput=reset;prev.onclick=()=>{page--;render()};next.onclick=()=>{page++;render()};render();
+}
 function mountRankCoverage(overlay,sport){
  if(!teamRankSports.has(sport))return;
  const anchor=document.getElementById('history-section');if(!anchor)return;
  let host=document.getElementById('rallybook-rank-coverage');
  if(!host){host=document.createElement('section');host.id='rallybook-rank-coverage';host.className='box';anchor.insertAdjacentElement('afterend',host)}
  host.innerHTML=rankCoverageHtml(overlay,sport);
+ mountLeagueTargets(host,overlay?.sport===sport&&overlay.version===1?overlay.coverage:null);
  mountLeagueCoverageTrend(host,overlay,sport);
  mountRankRecovery(host,overlay?.sport===sport&&overlay.version===1?overlay.coverage:null,sport);
 }
