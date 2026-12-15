@@ -35,6 +35,12 @@ function prePrices(r){
  const p=r.priceInfo,start=time(r.start),at=time(p?.checkedAt),phase=String(p?.phase||'').toLowerCase();
  return !r.sourceConflicts&&r.kickoffConfirmed!==false&&p&&Number.isFinite(start)&&Number.isFinite(at)&&at<start&&p.inPlay!==true&&!['live','inplay','in_play'].includes(phase)&&(p.inPlay===false||['prematch','pre_match','pregame','open','opening','close','closing'].includes(phase))&&Array.isArray(r.prices)&&r.prices.length===2&&r.prices.every(v=>typeof v==='number'&&Number.isFinite(v)&&v>1);
 }
+function selectPreMatchPrices(rows,start){
+ const candidates=rows.filter(r=>r&&r.start===start&&prePrices(r)).sort((a,b)=>time(b.priceInfo.checkedAt)-time(a.priceInfo.checkedAt));
+ const best=candidates[0];if(!best)return null;
+ if(candidates.some(r=>time(r.priceInfo.checkedAt)===time(best.priceInfo.checkedAt)&&r.prices.some((v,i)=>v!==best.prices[i])))return null;
+ return {prices:[...best.prices],priceInfo:{...best.priceInfo},start};
+}
 function coverageReport(completed,ids,index,cohortLabels=null,freezeLabels=false){
  const byGroup=new Map(),byId=new Map(),recovery=[];
  for(const r of completed){
@@ -61,7 +67,7 @@ function coverageReport(completed,ids,index,cohortLabels=null,freezeLabels=false
   if(cohortLabels&&!freezeLabels)cohortLabels.set(id,label);
   const gk=JSON.stringify(label);
   if(!byGroup.has(gk))byGroup.set(gk,{country:label[0],competition:label[1],gender:label[2],season:label[3],...newCounts()});
-  const odds=!unbound&&rs.some(prePrices);
+  const odds=!unbound&&!!e?.prematch;
   const scope=s=>JSON.stringify([s.provider,s.season,s.league??null,s.scope??null,s.group??null,s.conference??null,s.split??null]);
   const comparable=!!a&&!!b&&scope(a)===scope(b);
   add(total,!!a,!!b,unbound,odds,comparable);add(byGroup.get(gk),!!a,!!b,unbound,odds,comparable);
@@ -114,8 +120,9 @@ function buildOverlay(sport,history,daily,previous={},snapshotDay=null){
  function add(r){
   const key=identity(r);if(!key)return;
   const id=String(r.id),identities=ids.get(id)||new Set();identities.add(key);ids.set(id,identities);
-  if(!groups.has(key))groups.set(key,{id,identity:key,start:time(r.start),ranks:[[],[]]});
+  if(!groups.has(key))groups.set(key,{id,identity:key,start:time(r.start),startText:r.start,priceRows:[],ranks:[[],[]]});
   const g=groups.get(key);
+  if(prePrices(r))g.priceRows.push(r);
   const retained=sport==='football'?retainedFootballRanks(r):[];
   for(let side=0;side<2;side++)g.ranks[side].push(r.historicalRanks?.[side],r.standings?.[side],r.footballDataStandings?.[side],retained[side]);
  }
@@ -126,9 +133,11 @@ function buildOverlay(sport,history,daily,previous={},snapshotDay=null){
   if(ids.get(g.id).size!==1)continue;
   const prior=old.get(g.identity);
   const baseline=g.ranks.map((c,i)=>selectRank([prior?.ranks?.[i]],g.start));
-  if(baseline.some(Boolean))baselineEntries.push({id:g.id,identity:g.identity,ranks:baseline});
+  const baselinePrice=selectPreMatchPrices([prior?.prematch],g.startText);
+  if(baseline.some(Boolean)||baselinePrice)baselineEntries.push({id:g.id,identity:g.identity,ranks:baseline,...(baselinePrice?{prematch:baselinePrice}:{})});
   const ranks=g.ranks.map((c,i)=>selectRank([...c,prior?.ranks?.[i]],g.start));
-  if(ranks.some(Boolean))entries.push({id:g.id,identity:g.identity,ranks});
+  const prematch=selectPreMatchPrices([...g.priceRows,prior?.prematch],g.startText);
+  if(ranks.some(Boolean)||prematch)entries.push({id:g.id,identity:g.identity,ranks,...(prematch?{prematch}:{})});
  }
  entries.sort((a,b)=>a.id.localeCompare(b.id));
  const index=new Map(entries.map(e=>[e.identity,e]));
@@ -174,7 +183,13 @@ function selfTest(){
  const espn={...r,id:'espn-football-123',provider:'ESPN',tableKeys:['ESPN|soccer/eng.1|2026']};
  const evidence={basis:'observed_pre_kickoff',tableKey:espn.tableKeys[0],matchId:espn.id,start:espn.start,teamIds:['1','2'],checkedAt:'2026-12-01T08:00:00Z',source:'https://example.com/standings',scope:'overall',season:'2026',ranks:[4,8]};
  const bound={...espn,preKickoffRanks:evidence};
+ const pricedDaily={...old,prices:[1.8,2.1],priceInfo:{phase:'prematch',checkedAt:'2026-12-01T09:00:00Z'}};
  const checks={
+  recoverDailyOdds:buildOverlay('football',[late],[pricedDaily]).coverage.chartReady===1,
+  recoverDailyOddsRejectReversed:buildOverlay('football',[late],[{...pricedDaily,aId:'2',bId:'1'}]).coverage.preOddsAB===0,
+  recoverDailyOddsRejectLive:buildOverlay('football',[late],[{...pricedDaily,priceInfo:{...pricedDaily.priceInfo,inPlay:true}}]).coverage.preOddsAB===0,
+  recoverDailyOddsRejectTie:buildOverlay('football',[late],[pricedDaily,{...pricedDaily,prices:[1.9,2.1]}]).coverage.preOddsAB===0,
+  recoverDailyOddsRetain:buildOverlay('football',[late],[],buildOverlay('football',[late],[pricedDaily])).coverage.chartReady===1,
   retainedEspn:buildOverlay('football',[bound],[]).coverage.both===1,
   retainedEspnNoOtherSport:buildOverlay('basketball',[bound],[]).coverage.both===0,
   retainedEspnRejectBinding:['matchId','start','tableKey'].every(k=>retainedFootballRanks({...bound,preKickoffRanks:{...evidence,[k]:'wrong'}}).length===0),
