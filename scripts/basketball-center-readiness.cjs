@@ -67,7 +67,10 @@ function main(){
  // V8.12: independent health monitor, no extra collection or quota use.
  try{
   const H=require('./basketball-hourly-health.cjs');
-  const health=H.build(read(path.join(DIST,'sports-daily','index.json')),readOptional('github-readback.json'),read(path.join(DIST,'basketball-api','refresh-integrity.json')),now);
+  let plan=null,integrity=null;
+  try{plan=read(path.join(DIST,'basketball-api','priority-column-plan.json'))}catch{}
+  try{integrity=read(path.join(DIST,'basketball-api','refresh-integrity.json'))}catch{}
+  const health=H.build(read(path.join(DIST,'sports-daily','index.json')),readOptional('github-readback.json'),integrity,now,{master:before,plan,fieldGoals:browser.leagueDailyFieldGoals});
   const outHealth=path.join(DIST,'basketball-api','hourly-health.json');
   fs.writeFileSync(outHealth+'.tmp',JSON.stringify(health));fs.renameSync(outHealth+'.tmp',outHealth);
   if(health.warnings.length)console.warn('BASKETBALL_HOURLY_HEALTH '+JSON.stringify(health.warnings));
