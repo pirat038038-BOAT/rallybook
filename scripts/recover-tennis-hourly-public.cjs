@@ -6,11 +6,13 @@ const assert=require('node:assert/strict');
 const ORIGIN='https://rallybook-wta-th.primebead25.chatgpt.site';
 const WORKFLOW='hourly-tennis-data.yml';
 const COOLDOWN=60*60000;
+// Match the schedule gate's saved-snapshot window; do not republish aging data.
+const SAVED_FRESH_MS=40*60000;
 const day=now=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date(now));
 const stamp=v=>typeof v==='string'&&/(?:Z|[+-]\d{2}:\d{2})$/.test(v)&&Number.isFinite(Date.parse(v))?Date.parse(v):null;
 function validSaved(index,attempt,report,now){
  const s=index?.lastSuccessAt,t=stamp(s),today=day(now);
- return t!==null&&t<=now&&now-t<45*60000&&day(t)===today&&index?.verifiedThrough===today&&
+ return t!==null&&t<=now&&now-t<SAVED_FRESH_MS&&day(t)===today&&index?.verifiedThrough===today&&
    attempt?.startedAt===s&&attempt?.status==='updated'&&report?.startedAt===s&&
    Number.isSafeInteger(report?.freshMatches)&&report.freshMatches>0&&attempt?.freshMatches===report.freshMatches&&
    Array.isArray(report.sourcePages)&&report.sourcePages.some(p=>p?.sourceDate===today&&!p.error&&Number.isSafeInteger(p.matches)&&p.matches>0);
@@ -59,6 +61,9 @@ function selfTest(){
  const run=(status,age)=>({status,created_at:new Date(now-age*60000).toISOString()});
  assert.deepEqual(decision(old,fresh,attempt,report,[],now),{action:'dispatch',scope:'publish_only',reason:'newer_verified_saved_snapshot'});
  assert.equal(decision(old,null,null,null,[],now).scope,'hourly');
+ assert.equal(validSaved(fresh,attempt,report,now+10*60000-1),true);
+ assert.equal(validSaved(fresh,attempt,report,now+10*60000),false);
+ assert.equal(decision(old,fresh,attempt,report,[],now+10*60000).scope,'hourly');
  assert.equal(decision(old,fresh,attempt,{...report,sourcePages:[]},[],now).scope,'hourly');
  assert.equal(decision(old,fresh,attempt,report,[run('in_progress',90)],now).reason,'hourly_run_already_active');
  assert.equal(decision(old,fresh,attempt,report,[run('completed',59)],now).reason,'hourly_run_cooldown');
