@@ -401,3 +401,15 @@ assert(historicalMaster.render([historicalReport],R).includes('50.00%'));
 assert(fs.readFileSync('dist/ranking-history-master.html','utf8').includes('historical-master-export'));
 assert(fs.readFileSync('dist/players.html','utf8').includes('href="ranking-history-master.html"'));
 console.log('PASS V25 historical master: annual coverage reconciliation, future cutoff, missing category, unified Excel and navigation');
+
+const strictUrl='https://example.test/strict/',strictDates=['2026-01-05','2026-01-12','2026-01-19','2026-01-26','2026-02-02','2026-02-09','2026-02-16','2026-02-23'];
+const strictDoc={today:'2026-02-28',calendarVerified:true,expected:strictDates,publications:strictDates.map((d,i)=>[d,'https://example.test',i!==6]),players:{[strictUrl]:[[0,10],[1,'9'],[2,0],[3,7.5],[4,6],[4,5],[5,null]]}};
+const strictAudit=R.rankCoverageAudit(strictDoc,strictUrl,strictDates[0],strictDates.at(-1));
+assert.equal(strictAudit.ranked,1);assert.equal(strictAudit.invalid,5);assert.equal(strictAudit.incomplete,1);assert.equal(strictAudit.unranked,1);
+const strictBest=R.annualBestEvidence(strictDoc,strictUrl,strictDates[0],strictDates.at(-1))[0];
+assert.equal(strictBest.best,10);assert.equal(strictBest.unknown,6);assert.equal(strictBest.unranked,1);
+assert(R.series(strictDoc,strictUrl,'2026','week').every(p=>p.value===null||p.value===0||p.value===10));
+const strictMovement=R.rankMovementAlerts(strictDoc,strictUrl,strictDates[0],strictDates.at(-1));
+assert.equal(strictMovement.counts.up,0);assert.equal(strictMovement.counts.drop,0);assert.equal(strictMovement.counts.newBest,0);
+assert.equal(R.rankCoverageAudit({...strictDoc,players:{[strictUrl]:null}},strictUrl,strictDates[0],strictDates.at(-1)).invalid,8);
+console.log('PASS V26 identical rank validity across chart, coverage, best rank and movement; duplicate, decimal, string, explicit zero and null rejected');
