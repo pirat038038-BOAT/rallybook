@@ -38,7 +38,23 @@ function compareSports(feeds,start,end,metric,scope='all'){
  const total=result.reduce((n,r)=>n+(r.value??0),0);
  return result.map(r=>({...r,share:r.value!==null&&total>0?100*r.value/total:null})).sort((a,b)=>(b.value??-1)-(a.value??-1)||a.name.localeCompare(b.name,'th'));
 }
-if(typeof module!=='undefined'&&module.exports){module.exports={rows,totals,validDay,trend,compareSports};return}
+const historicalRankSports=['football','basketball','volleyball'];
+const historicalRankMetrics=['rankA','rankB','both','comparableRanks','preOddsAB','chartReady'];
+function historicalRankSummary(doc,id){
+ if(!historicalRankSports.includes(id)||doc?.version!==1||doc.sport!==id)throw Error('รายงานไม่ตรงกีฬา');
+ const c=doc.coverage,n=count(c?.completed);
+ if(n===null||historicalRankMetrics.some(k=>count(c[k])===null||c[k]>n)||c.both>Math.min(c.rankA,c.rankB)||c.comparableRanks>c.both||c.chartReady>Math.min(c.comparableRanks,c.preOddsAB))throw Error('ยอด Coverage ไม่สอดคล้อง');
+ const latest=Array.isArray(doc.coverageTrend)?doc.coverageTrend.at(-1):null;
+ const day=validDay(latest?.day)&&latest.completed===n&&historicalRankMetrics.every(k=>latest[k]===c[k])?latest.day:null;
+ return {id,day,completed:n,...Object.fromEntries(historicalRankMetrics.map(k=>[k,c[k]])),missingBothTarget:Math.max(0,Math.ceil(n*9/10)-c.both),missingChartTarget:Math.max(0,Math.ceil(n*9/10)-c.chartReady)};
+}
+function historicalRankCombined(items){
+ const valid=items.filter(x=>x?.value).map(x=>x.value);
+ if(!valid.length)return null;
+ const completed=valid.reduce((n,r)=>n+r.completed,0);
+ return {loaded:valid.length,completed,day:valid.every(r=>r.day&&r.day===valid[0].day)?valid[0].day:null,...Object.fromEntries(historicalRankMetrics.map(k=>[k,valid.reduce((n,r)=>n+r[k],0)])),missingBothTarget:valid.reduce((n,r)=>n+r.missingBothTarget,0),missingChartTarget:valid.reduce((n,r)=>n+r.missingChartTarget,0)};
+}
+if(typeof module!=='undefined'&&module.exports){module.exports={rows,totals,validDay,trend,compareSports,historicalRankSummary,historicalRankCombined};return}
 const panel=document.getElementById('home-dashboard');if(!panel)return;
 const q=s=>panel.querySelector(s),date=q('input'),refresh=q('button'),status=q('[role=status]'),body=q('tbody'),metrics=q('.home-metrics'),today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const query=new URLSearchParams(location.search);date.value=validDay(query.get('date'))?query.get('date'):today();let feeds={},loaded=false,epoch=0;
@@ -122,6 +138,24 @@ function mountQuality(){
  async function worker(){while(gen===generation&&cursor<results.length){const x=results[cursor++];try{x.value=await api.readSnapshot(x.id,day)}catch(e){x.error='โหลดไม่ได้: '+e.message}if(gen!==generation)return;finished++;message.textContent='กำลังโหลด '+finished+' / '+results.length}}
  await Promise.all(Array.from({length:3},worker));if(gen!==generation)return;show(results,day);setBreakdown(results,day);drawResults(results);setPrices(results);message.textContent='วันที่ '+day+' · โหลดสำเร็จ '+results.filter(x=>x.value).length+' / '+results.length+' กีฬา · หมากรุกยังไม่เชื่อมข้อมูล';button.disabled=false};
 }
+function mountHistoricalRankQuality(){
+ const box=document.createElement('section');box.className='hd-trend';box.innerHTML='<h3>Historical Ranking Quality · ฟุตบอล / บาส / วอลเลย์บอล</h3><div class="home-controls"><button type="button">โหลด Coverage ทั้ง 3 กีฬา</button></div><p role="status">กดโหลดรายงานล่าสุดจากคลัง · ไม่ขึ้นกับวันที่เลือกใน Dashboard รายวัน</p><div class="home-table"><table><thead><tr><th>กีฬา</th><th>วันที่บันทึก</th><th>แมตช์จบ</th><th>อันดับ A</th><th>อันดับ B</th><th>ครบ A/B</th><th>เปรียบเทียบได้</th><th>ราคาก่อนแข่ง</th><th>พร้อมสร้างกราฟ</th><th>ขาดอันดับถึง 90%</th><th>ขาดกราฟถึง 90%</th></tr></thead><tbody></tbody></table></div><p><small>เปอร์เซ็นต์จากแมตช์จบในคลังที่ตรวจสอบแล้ว ไม่ใช่การแข่งขันทั้งหมดทั่วโลก · รวมถ่วงน้ำหนักด้วยจำนวนแมตช์ · จำนวนขาดรวมเป็นผลรวมเป้าหมายของแต่ละกีฬา · — ไม่ใช่ 0%</small></p>';panel.append(box);
+ const button=box.querySelector('button'),message=box.querySelector('[role=status]'),body=box.querySelector('tbody');
+ const pc=(r,k)=>r?.completed?((100*r[k]/r.completed).toFixed(2)+'%'):'—';
+ button.onclick=async()=>{button.disabled=true;message.textContent='กำลังโหลดรายงานจากคลัง…';body.replaceChildren();try{
+  const items=await Promise.all(historicalRankSports.map(async id=>{try{
+   const response=await fetch('sports-detail/'+id+'/historical-ranks.json.gz',{cache:'no-store'});if(!response.ok)throw Error('HTTP '+response.status);
+   const bytes=await response.arrayBuffer(),head=new Uint8Array(bytes,0,Math.min(2,bytes.byteLength));
+   const doc=head[0]===31&&head[1]===139?await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json():JSON.parse(new TextDecoder().decode(bytes));
+   return {id,value:historicalRankSummary(doc,id)};
+  }catch(e){return {id,error:String(e.message||e)}}}));
+  const total=historicalRankCombined(items);
+  for(const item of [...items,{id:'รวมเฉพาะที่โหลดได้',value:total}]){
+   const r=item.value,tr=el('tr','');tr.append(el('th',sports.find(x=>x[0]===item.id)?.[1]||item.id),el('td',r?.day??(item.error?'โหลดไม่สำเร็จ':'—')),el('td',fmt(r?.completed??null)),...historicalRankMetrics.map(k=>el('td',pc(r,k))),el('td',fmt(r?.missingBothTarget??null)),el('td',fmt(r?.missingChartTarget??null)));body.append(tr);
+  }
+  message.textContent='โหลด '+(total?.loaded??0)+'/3 กีฬา · '+(total?.day?'วันที่บันทึกตรงกัน '+total.day:'วันที่บันทึกอาจต่างกันหรือไม่ทราบ')+(items.some(x=>x.error)?' · มีรายงานที่โหลดไม่ได้':'');
+ }finally{button.disabled=false}};
+}
 async function load(){const n=++epoch;refresh.disabled=true;status.textContent='กำลังโหลดดัชนี 3 ชุด…';const result=await Promise.allSettled(Object.entries(paths).map(async([key,path])=>{const r=await fetch(path,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const data=await r.json();const obj=key==='tennis'?data?.dates:data?.sports;if(!obj||typeof obj!=='object'||Array.isArray(obj))throw Error('invalid index');return [key,data]}));if(n!==epoch)return;feeds=Object.fromEntries(result.filter(r=>r.status==='fulfilled').map(r=>r.value));loaded=true;refresh.disabled=false;status.textContent='โหลดดัชนี '+Object.keys(feeds).length+'/3 ชุด · ตรวจเมื่อ '+new Date().toLocaleString('th-TH',{timeZone:'Asia/Bangkok'});draw()}
-date.addEventListener('change',()=>{if(!validDay(date.value))return;const u=new URL(location.href);u.searchParams.set('date',date.value);history.replaceState(null,'',u);draw()});refresh.onclick=load;mountQuality();load();
+date.addEventListener('change',()=>{if(!validDay(date.value))return;const u=new URL(location.href);u.searchParams.set('date',date.value);history.replaceState(null,'',u);draw()});refresh.onclick=load;mountQuality();mountHistoricalRankQuality();load();
 })();
