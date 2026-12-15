@@ -79,6 +79,36 @@ async function checkSnapshot(){
  if(process.env.GITHUB_STEP_SUMMARY)fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'\n## Published match snapshot: '+report.snapshotStatus+'\n\nMatches: '+report.snapshotMatches+'; issues: '+(issues.join(', ')||'none')+'\n');
  if(issues.length)process.exitCode=1;
 }
+function auditOdds(index,odds,receipt,now){
+ const day=bangkokDay(now),issues=[],warnings=[];
+ const generated=stamp(odds?.generatedAt),row=odds?.sports?.tennis,m=row?.markets?.moneyline;
+ const observed=stamp(m?.latestObservedAt),count=row?.matches,complete=m?.matchesWithCompleteFreshPrices;
+ const valid=Number.isSafeInteger(count)&&count>0&&Number.isSafeInteger(complete)&&complete>=0&&complete<=count;
+ if(odds?.date!==day)issues.push('odds_report_not_today');
+ if(generated===null||generated>now)issues.push('odds_report_time_invalid');
+ else if(now-generated>LIMIT*60000)issues.push('odds_report_stale');
+ if(!valid)issues.push('odds_counts_invalid');
+ if(count!==index?.dates?.[day]?.matches)issues.push('odds_fixture_count_mismatch');
+ if(valid&&complete>0){
+  if(observed===null||generated===null||observed>generated||generated-observed>LIMIT*60000)issues.push('odds_observation_evidence_invalid');
+  else if(now-observed>LIMIT*60000)issues.push('latest_odds_observation_stale');
+ }
+ const published=receipt?.oddsFreshness,pm=published?.sports?.tennis?.markets?.moneyline;
+ const matchingReceipt=receipt?.site===ORIGIN&&receipt?.currentDayOddsReadbackVerified===true&&published?.date===day&&generated!==null&&stamp(published?.generatedAt)===generated&&published?.sports?.tennis?.matches===count&&pm?.matchesWithCompleteFreshPrices===complete&&pm?.latestObservedAt===m?.latestObservedAt;
+ if(!matchingReceipt)warnings.push('matching_odds_receipt_not_available');
+ const pct=valid?Math.round(10000*complete/count)/100:null;
+ if(valid&&complete<Math.ceil(count*.9))warnings.push('coverage_below_90_percent');
+ return {status:issues.length?'attention':'recent_report',date:day,generatedAt:odds?.generatedAt??null,reportAgeMinutes:generated!==null&&generated<=now?Math.round((now-generated)/600)/100:null,latestObservedAt:m?.latestObservedAt??null,latestObservationAgeMinutes:observed!==null&&observed<=now?Math.round((now-observed)/600)/100:null,fixtureCount:valid?count:null,completeAtReport:valid?complete:null,coverageAtReportPct:pct,targetPct:90,shortfallAtReport:valid?Math.max(0,Math.ceil(count*.9)-complete):null,matchingReceipt,issues,warnings,coverageBasis:'Counts as of report generation, not recalculated at check time'};
+}
+async function checkOdds(){
+ const index=JSON.parse((await fetchAsset('daily/index.json')).toString('utf8'));
+ const odds=JSON.parse((await fetchAsset('odds-history/update-health.json')).toString('utf8'));
+ const report=auditOdds(index,odds,read('data/github-readback.json'),Date.now());
+ console.log(JSON.stringify(report,null,2));
+ if(process.env.GITHUB_STEP_SUMMARY)fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'\n## Tennis odds freshness (separate from fixtures)\n\n| Metric | Value |\n|---|---|\n'+Object.entries(report).filter(([k])=>!['issues','warnings'].includes(k)).map(([k,v])=>'| '+k+' | '+(v??'unknown')+' |').join('\n')+'\n\nIssues: '+(report.issues.join(', ')||'none')+'; warnings: '+(report.warnings.join(', ')||'none')+'\n');
+ if(report.issues.length){console.error('::error::'+report.issues.join(', '));process.exitCode=1}
+ else if(report.warnings.length)console.warn('::warning::'+report.warnings.join(', '));
+}
 function selfTest(){
   const now=Date.parse('2026-12-15T08:45:00+07:00');
   const idx={verifiedThrough:'2026-12-15',lastSuccessAt:'2026-12-15T07:45:00+07:00',dates:{'2026-12-15':{matches:10,priced:9}}};
@@ -103,12 +133,25 @@ function selfTest(){
   assert(snapshotIssues(sampleIndex,{...sample,players:{}},'2026-12-15').includes('snapshot_row_reference_invalid'));
   assert(snapshotIssues(sampleIndex,{...sample,matches:[sample.matches[0],sample.matches[0]]},'2026-12-15').includes('snapshot_duplicate_match_id'));
   assert(snapshotIssues(sampleIndex,{...sample,date:'2026-12-14'},'2026-12-15').includes('snapshot_date_mismatch'));
-  console.log('PASS public tennis freshness and compressed snapshot integrity');
+  const market={matchesWithCompleteFreshPrices:8,latestObservedAt:'2026-12-15T08:00:00+07:00'};
+  const odds={date:'2026-12-15',generatedAt:'2026-12-15T08:10:00+07:00',sports:{tennis:{matches:10,markets:{moneyline:market}}}};
+  const oddsReceipt={site:ORIGIN,currentDayOddsReadbackVerified:true,oddsFreshness:odds};
+  const a=auditOdds(idx,odds,oddsReceipt,now);
+  assert.equal(a.status,'recent_report');assert.equal(a.coverageAtReportPct,80);assert.equal(a.shortfallAtReport,1);assert.equal(a.matchingReceipt,true);
+  assert(auditOdds(idx,odds,oddsReceipt,now+16*60000).issues.includes('latest_odds_observation_stale'));
+  assert(auditOdds(idx,odds,oddsReceipt,now+26*60000).issues.includes('odds_report_stale'));
+  assert(auditOdds(idx,{...odds,date:'2026-12-14'},oddsReceipt,now).issues.includes('odds_report_not_today'));
+  assert(auditOdds(idx,{...odds,generatedAt:'2026-12-15T09:00:00+07:00'},oddsReceipt,now).issues.includes('odds_report_time_invalid'));
+  assert.equal(auditOdds(idx,odds,null,now).matchingReceipt,false);
+  assert(auditOdds({...idx,dates:{'2026-12-15':{matches:11}}},odds,oddsReceipt,now).issues.includes('odds_fixture_count_mismatch'));
+  assert.equal(auditOdds(idx,null,null,now).coverageAtReportPct,null);
+  console.log('PASS public tennis freshness, compressed snapshot integrity and independent odds report audit');
 }
 function read(path){try{return JSON.parse(fs.readFileSync(path,'utf8'))}catch{return null}}
 async function main(){
   if(process.argv.includes('--self-test')){selfTest();return}
   if(process.argv.includes('--verify-snapshot')){await checkSnapshot();return}
+  if(process.argv.includes('--verify-odds')){await checkOdds();return}
   let index=null,networkProblem=null;
   try{
     const response=await fetch(ORIGIN+'/api/data/daily/index.json?hourly_verify='+Date.now(),{headers:{'Cache-Control':'no-cache','Accept':'application/json'},redirect:'error',signal:AbortSignal.timeout(25000)});
