@@ -170,6 +170,63 @@ def project_fixture_standings(dist,fixture,stamp,cache=None):
         out.append({'teamId':str(tid),'leagueId':lid,'season':s,'stage':table['stage'],'group':table['group'],'rank':rank,'played':p if verified else None,'wins':w if verified else None,'losses':l if verified else None,'winPct':round(100*w/p,2) if verified else None,'provider':'API-Basketball','source':SOURCE,'checkedAt':observed.isoformat(),'basis':'latest_source_only_table_not_at_kickoff'})
     return out
 
+# Keep immutable, successful standings observations before the latest table
+# is replaced. An observation is not a reconstructed historical ranking.
+def retain_observation(dist,doc,stamp):
+    import datetime as dt,hashlib,json
+    if not isinstance(doc,dict) or doc.get('provider')!='API-Basketball' or doc.get('source')!=SOURCE or doc.get('sourceOnly') is not True or doc.get('status')!='ok' or not doc.get('tables'):return False
+    lid,s=doc.get('leagueId'),doc.get('season')
+    if not T['valid_scope'](lid,s):return False
+    at=M['instant'](doc.get('checkedAt'));attempt=M['instant'](doc.get('attemptedAt'))
+    if not at or not attempt or not at<=attempt<=stamp:return False
+    if prepare_projection(doc,at) is None:return False
+    payload=json.dumps(doc['tables'],sort_keys=True,separators=(',',':'),ensure_ascii=False).encode()
+    name=at.astimezone(dt.timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')+'-'+hashlib.sha256(payload).hexdigest()+'.json.gz'
+    target=dist/'basketball-api'/'standings-history'/lid/s/name
+    if target.exists():
+        return T['scoped_cache'](target,lid,s,'tables')==doc
+    M['save'](target,doc)
+    return T['scoped_cache'](target,lid,s,'tables')==doc
+
+def historical_fixture_standings(dist,fixture,stamp,cache=None):
+    """Use only successful native tables observed within 24h before kickoff.
+    Never infer a league-wide rank from a different stage or provider.
+    """
+    import datetime as dt
+    empty=[None,None]
+    if not isinstance(fixture,dict) or fixture.get('provider')!='API-Basketball' or fixture.get('source')!=SOURCE or fixture.get('sourceConflicts') or fixture.get('kickoffConfirmed') is False or fixture.get('status')!='completed':return empty
+    lid,s=fixture.get('leagueId'),fixture.get('season')
+    kick=M['instant'](fixture.get('start'))
+    if not T['valid_scope'](lid,s) or not kick or kick>stamp:return empty
+    if cache is None:cache={}
+    cutoff=kick-dt.timedelta(hours=24)
+    folder=dist/'basketball-api'/'standings-history'/lid/s
+    dates={cutoff.astimezone(dt.timezone.utc).strftime('%Y%m%d'),kick.astimezone(dt.timezone.utc).strftime('%Y%m%d')}
+    observations=[]
+    for day in sorted(dates):
+        key=(lid,s,day)
+        if key not in cache:
+            docs=[]
+            for p in sorted(folder.glob(day+'T*.json.gz')):
+                doc=T['scoped_cache'](p,lid,s,'tables')
+                if doc:docs.append(doc)
+            cache[key]=docs
+        observations.extend(cache[key])
+    # Include the current table if the archive has not yet been seeded.
+    latest_key=(lid,s,'latest')
+    if latest_key not in cache:cache[latest_key]=T['scoped_cache'](path(dist,lid,s),lid,s,'tables')
+    observations.append(cache[latest_key])
+    eligible=[]
+    for doc in observations:
+        at=M['instant'](doc.get('checkedAt'));attempt=M['instant'](doc.get('attemptedAt'))
+        if doc.get('status')=='ok' and doc.get('source')==SOURCE and at and attempt and cutoff<=at<kick and at<=attempt<kick and prepare_projection(doc,kick) is not None:
+            eligible.append((at,doc))
+    if not eligible:return empty
+    best=max(at for at,_ in eligible);top=[doc for at,doc in eligible if at==best]
+    if any(doc['tables']!=top[0]['tables'] for doc in top):return empty
+    pair=project_fixture_standings(dist,fixture,kick,{(lid,s):prepare_projection(top[0],kick)})
+    return [None if not r or r.get('rank') is None else {**r,'league':lid,'scope':r['stage'],'basis':'observed_native_standings_before_kickoff'} for r in pair]
+
 def store(dist,params,rows,stamp,denied=False):
     lid,s=params['league'],params['season'];p=path(dist,lid,s);old=T['scoped_cache'](p,lid,s,'tables')
     if not isinstance(old,dict) or old.get('leagueId')!=lid or old.get('season')!=s or old.get('provider')!='API-Basketball':old={}
@@ -192,5 +249,13 @@ def store(dist,params,rows,stamp,denied=False):
     status='plan_restricted' if denied else 'partial_retained' if partial and prior else 'partial' if partial else 'ok' if tables else 'empty'
     doc={'provider':'API-Basketball','source':SOURCE,'sourceOnly':True,'leagueId':lid,'season':s,'attemptedAt':stamp.isoformat(),'checkedAt':old.get('checkedAt'),'status':status,'tables':old.get('tables',[])}
     if status in ('ok','partial'):doc.update(tables=tables,checkedAt=stamp.isoformat())
+    # Retain the last successful observation even if the next request fails.
+    # Archive failures must not prevent the ordinary standings update.
+    archived=0
+    try:
+        for candidate in (old,doc):
+            archived+=int(retain_observation(dist,candidate,stamp))
+    except (OSError,ValueError,TypeError,KeyError,EOFError) as e:
+        print('Basketball standings history unavailable:',type(e).__name__)
     M['save'](p,doc)
-    return {'status':status,'leagueId':lid,'season':s,'tables':len(tables),'rows':sum(len(x['rows']) for x in tables),'retainedTables':len(doc['tables'])}
+    return {'historyObservationsVerified':archived,'status':status,'leagueId':lid,'season':s,'tables':len(tables),'rows':sum(len(x['rows']) for x in tables),'retainedTables':len(doc['tables'])}
