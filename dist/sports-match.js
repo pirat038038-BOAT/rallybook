@@ -102,18 +102,19 @@ function attachTeamRankOverlay(rows,sport,overlay){
  }
  return rows.map(r=>{
   const id=String(r.id),key=teamRankIdentity(r),e=entries.get(id);
-  return key&&e&&!ambiguous.has(id)&&e.identity===key?{...r,historicalRankOverlay:e.ranks,historicalPrematchOverlay:e.prematch??null,historicalRankConflicts:e.rankConflicts??null,historicalPrematchConflict:e.prematchConflict===true}:r;
+  return key&&e&&!ambiguous.has(id)&&e.identity===key?{...r,historicalRankOverlay:e.ranks,historicalPrematchOverlay:e.prematch??null,historicalRankConflicts:e.rankConflicts??null,historicalPrematchConflict:e.prematchConflict===true,historicalRankConflictAt:e.rankConflictAt??null,historicalPrematchConflictAt:e.prematchConflictAt??null}:r;
  });
 }
 
 function teamRankAt(r,side){
- if(r?.historicalRankConflicts?.[side]===true)return null;
  if(!r||r.sourceConflicts||r.kickoffConfirmed===false||!knownTeam(side===0?r.aId:r.bId)||!Number.isFinite(rankTime(r.start)))return null;
- const start=rankTime(r.start);
+ const start=rankTime(r.start),conflictAt=rankTime(r.historicalRankConflictAt);
+ const disputed=Number.isFinite(conflictAt)&&conflictAt<start;
+ if(r.historicalRankConflicts?.[side]===true&&!disputed)return null;
  const candidates=[r.historicalRankOverlay?.[side],r.historicalRanks?.[side],r.standings?.[side],r.footballDataStandings?.[side]].filter(s=>{
   if(!s||!Number.isSafeInteger(s.rank)||s.rank<1||typeof s.source!=='string'||!s.source||!s.season||!(s.league||s.scope)||!s.provider)return false;
   const at=rankTime(s.checkedAt),effective=s.effectiveAt==null?at:rankTime(s.effectiveAt);
-  return Number.isFinite(at)&&Number.isFinite(effective)&&effective<=at&&at<start;
+  return Number.isFinite(at)&&Number.isFinite(effective)&&effective<=at&&at<start&&(!disputed||at>conflictAt);
  }).sort((a,b)=>rankTime(b.checkedAt)-rankTime(a.checkedAt));
  const s=candidates[0];if(!s)return null;
  const scopeKey=v=>JSON.stringify([v.provider,v.league??null,v.scope??null,v.season,v.group??null,v.conference??null,v.split??null]);
@@ -125,13 +126,15 @@ function teamRankCell(r,side){
  const s=teamRankAt(r,side);return s?'<strong style="color:#165ca8" title="'+esc(s.label+' · ตรวจ '+s.checkedAt+' · '+s.source)+'">#'+s.rank+'</strong><small>'+esc(s.label)+'</small><small>'+esc(new Date(s.checkedAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+'</small>':'<span class="match-unknown">—</span>';
 }
 function teamPrePrices(r){
- if(r?.historicalPrematchConflict===true)return [null,null];
- const start=rankTime(r.start);
+ if(!r)return [null,null];
+ const start=rankTime(r.start),conflictAt=rankTime(r.historicalPrematchConflictAt);
+ const disputed=Number.isFinite(conflictAt)&&conflictAt<start;
+ if(r.historicalPrematchConflict===true&&!disputed)return [null,null];
  if(r.sourceConflicts||r.kickoffConfirmed===false||!Number.isFinite(start))return [null,null];
  const candidates=[r,r.historicalPrematchOverlay].filter(v=>{
   if(!v||v.start!==r.start)return false;
   const p=v.priceInfo,at=rankTime(p?.checkedAt),phase=String(p?.phase||'').toLowerCase();
-  return p&&Number.isFinite(at)&&at<start&&p.inPlay!==true&&!['live','inplay','in_play'].includes(phase)&&(p.inPlay===false||['prematch','pre_match','pregame','open','opening','close','closing'].includes(phase))&&Array.isArray(v.prices)&&v.prices.length===2&&v.prices.every(n=>typeof n==='number'&&Number.isFinite(n)&&n>1);
+  return p&&Number.isFinite(at)&&at<start&&(!disputed||at>conflictAt)&&p.inPlay!==true&&!['live','inplay','in_play'].includes(phase)&&(p.inPlay===false||['prematch','pre_match','pregame','open','opening','close','closing'].includes(phase))&&Array.isArray(v.prices)&&v.prices.length===2&&v.prices.every(n=>typeof n==='number'&&Number.isFinite(n)&&n>1);
  }).sort((a,b)=>rankTime(b.priceInfo.checkedAt)-rankTime(a.priceInfo.checkedAt));
  const best=candidates[0];
  if(!best||candidates.some(c=>rankTime(c.priceInfo.checkedAt)===rankTime(best.priceInfo.checkedAt)&&c.prices.some((n,i)=>n!==best.prices[i])))return [null,null];
