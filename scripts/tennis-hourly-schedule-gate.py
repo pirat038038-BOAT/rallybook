@@ -52,9 +52,10 @@ def saved_for_publication(index,attempt,report,now):
         source=index["lastSuccessAt"]
         observed=stamp(source)
         finished=stamp(attempt.get("finishedAt"))
+        reconciled=stamp(report.get("finishedAt"))
         count=report.get("freshMatches")
         pages=report.get("sourcePages")
-        return (observed<=finished<=now
+        return (observed<=reconciled<=finished<=now
                 and dt.timedelta(0)<=now-observed<dt.timedelta(minutes=FRESH_MINUTES)
                 and observed.astimezone(BANGKOK).date().isoformat()==today
                 and index.get("verifiedThrough")==today
@@ -62,6 +63,8 @@ def saved_for_publication(index,attempt,report,now):
                 and report.get("startedAt")==source and type(count) is int and count>0
                 and type(attempt.get("freshMatches")) is int and attempt["freshMatches"]==count
                 and isinstance(report.get("sourceFailures"),list)
+                and type(attempt.get("sourceFailures")) is int
+                and attempt["sourceFailures"]==len(report["sourceFailures"])
                 and isinstance(pages,list) and any(isinstance(p,dict) and p.get("sourceDate")==today
                     and not p.get("error") and type(p.get("matches")) is int and p["matches"]>0 for p in pages))
     except (ValueError,TypeError,KeyError,AttributeError,OverflowError):
@@ -70,6 +73,10 @@ def saved_for_publication(index,attempt,report,now):
 def plan(index,attempt,receipt,report,now):
     due,reason=decide(index,attempt,receipt,now)
     if not due:
+        # A fresh receipt alone does not establish that the saved source and
+        # its reconciliation still agree. Never suppress refresh on that basis.
+        if not saved_for_publication(index,attempt,report,now):
+            return True,"recent_publication_source_evidence_invalid","hourly"
         return False,reason,"hourly"
     # A current saved snapshot with a failed or mismatched publication can
     # be republished without calling all five sports providers again.
@@ -94,7 +101,7 @@ def self_test():
     now=dt.datetime.fromisoformat("2026-12-15T08:45:00+07:00")
     source="2026-12-15T08:15:00+07:00"
     i={"lastSuccessAt":source,"verifiedThrough":"2026-12-15"}
-    a={"startedAt":source,"finishedAt":"2026-12-15T08:16:00+07:00","status":"updated","freshMatches":100}
+    a={"startedAt":source,"finishedAt":"2026-12-15T08:16:00+07:00","status":"updated","freshMatches":100,"sourceFailures":0}
     r={"sourceUpdatedAt":source,"verifiedThrough":"2026-12-15","activatedAt":"2026-12-15T01:25:00Z","currentDayPublicationVerified":True}
     assert decide(i,a,r,now)==(False,"recent_verified_publication")
     assert decide(i,a,r,now+dt.timedelta(minutes=10))==(True,"source_age_due")
@@ -124,7 +131,7 @@ def self_test():
                   {"startedAt":prev,"status":"updated","freshMatches":1},
                   {"sourceUpdatedAt":prev,"verifiedThrough":"2026-12-14","activatedAt":"2026-12-14T17:00:00Z","currentDayPublicationVerified":True},
                   midnight)==(True,"current_bangkok_day_not_verified")
-    report={"startedAt":source,"freshMatches":100,"sourceFailures":[],"sourcePages":[{"sourceDate":"2026-12-15","matches":100}]}
+    report={"startedAt":source,"finishedAt":"2026-12-15T08:15:30+07:00","freshMatches":100,"sourceFailures":[],"sourcePages":[{"sourceDate":"2026-12-15","matches":100}]}
     assert plan(i,a,r,report,now)==(False,"recent_verified_publication","hourly")
     assert plan(i,a,None,report,now)==(True,"verified_saved_snapshot_publication_retry","publish_only")
     assert plan(i,a,dict(r,currentDayPublicationVerified=False),report,now)[2]=="publish_only"
@@ -136,10 +143,19 @@ def self_test():
                 dict(report,sourcePages=[{"sourceDate":"2026-12-14","matches":100}]),
                 dict(report,sourcePages=[{"sourceDate":"2026-12-15","matches":100,"error":"failed"}])):
         assert plan(i,a,None,bad,now)[2]=="hourly"
+        assert plan(i,a,r,bad,now)==(True,"recent_publication_source_evidence_invalid","hourly")
     assert plan(i,dict(a,status="failed"),None,report,now)[2]=="hourly"
     for bad_finish in (None,"2026-12-15T08:14:59+07:00","2026-12-15T08:46:00+07:00","2026-12-15T08:16:00"):
         assert plan(i,dict(a,finishedAt=bad_finish),None,report,now)[2]=="hourly"
     assert plan(i,a,None,dict(report,sourceFailures=None),now)[2]=="hourly"
+    for bad_finish in (None,"2026-12-15T08:14:59+07:00","2026-12-15T08:16:01+07:00","2026-12-15T08:15:30"):
+        assert not saved_for_publication(i,a,dict(report,finishedAt=bad_finish),now)
+        assert plan(i,a,r,dict(report,finishedAt=bad_finish),now)[0] is True
+    for count in (None,True,-1,1,"0"):
+        assert not saved_for_publication(i,dict(a,sourceFailures=count),report,now)
+    partial_report=dict(report,sourceFailures=[{"error":"source unavailable"}])
+    assert saved_for_publication(i,dict(a,sourceFailures=1),partial_report,now)
+    assert not saved_for_publication(i,a,partial_report,now)
     # Code-only pushes use verified fresh data; manual scopes remain explicit.
     assert trigger_plan("push","hourly",i,a,r,report,now)==(True,"code_push_verified_snapshot_reuse","publish_only")
     assert trigger_plan("push","hourly",i,a,None,report,now)[2]=="publish_only"
