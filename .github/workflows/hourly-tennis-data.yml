@@ -169,6 +169,7 @@ jobs:
           PYTHONDONTWRITEBYTECODE: "1"
           TZ: Asia/Bangkok
         run: |
+          python scripts/push-verified-main.py --self-test
           python scripts/career-high-cadence.py --self-test
           python scripts/tennis-auto-column-target.py --self-test
           python scripts/tennis11-recovery-report.py --self-test
@@ -234,7 +235,19 @@ jobs:
             git add dist/career-high.json
             if ! git diff --cached --quiet; then
               git commit -m "Refresh verified tennis career-high profiles"
-              python scripts/push-verified-main.py
+              # Reservation was already pushed before network access. Only a
+              # proven race after successful rebase may defer this optional push.
+              # Keep the validated local commit for the mandatory final push.
+              if python scripts/push-verified-main.py; then
+                echo "Career-high commit saved"
+              else
+                code=$?
+                if [ "$code" = 75 ] && [ -z "$(git status --porcelain --untracked-files=no)" ] && [ ! -d "$(git rev-parse --git-path rebase-merge)" ] && [ ! -d "$(git rev-parse --git-path rebase-apply)" ]; then
+                  echo "::warning::Career-high push deferred after concurrent updates; verified local commit retained for final publication"
+                else
+                  exit "$code"
+                fi
+              fi
             fi
           else
             echo "Profile refresh incomplete; retaining prior committed data"
