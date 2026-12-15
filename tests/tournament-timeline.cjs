@@ -75,4 +75,11 @@ const gd=[{date:'2026-12-12',sports:{football:{state:'ok',groups:genderGroups}}}
 const gm=t.historicalAnalysis(gd,['football'],{gender:'women',dayType:'weekend'});assert.equal(gm.daily.length,1);assert.equal(gm.daily[0].known,1);assert.equal(gm.daily[0].hours[15],1);
 const type=t.dayTypeSummary(gm.daily);assert.equal(type[0].hours[15],null);assert.equal(type[1].hours[15],1);
 assert.equal(t.timeProfile(gm.ranking)[0].shares[15],100);
+const audit=t.snapshotGroup({fixtures:[{id:'a',time:''},{id:'a',time:'12:00'},{id:'b',time:'13:00'},{id:'b',time:'14:00'},{id:'c',time:'15:00',timeValid:false},{id:'d',time:'TBD'},{id:'e',time:'12:00',sourceConflicts:true},{id:'f',status:'cancelled'}]});
+assert.deepEqual(audit.gapReasons,{conflict:2,invalid:1,missing:1});assert.equal(audit.recovered,1);assert.equal(audit.timedMatches,1);assert.equal(audit.timeEligible,5);
+const group=t.historicalGroups([{title:'Test',country:'TH',fixtures:Array.from({length:10},(_,i)=>({id:String(i),time:'14:00'}))}]);
+const train=['2026-12-11','2026-12-12','2026-12-13'].map(date=>({date,sports:{football:{state:'ok',groups:group}}}));
+const sp=t.scheduleProfiles(t.historicalAnalysis(train,['football']).ranking)[0];assert.equal(sp.ready,true);assert.equal(sp.known,30);assert.equal(sp.days,3);assert.equal(sp.topShare,100);assert.equal(sp.median,14);assert.equal(sp.peakDayShare,100);
+assert.equal(t.scheduleProfiles(t.historicalAnalysis(train.slice(0,2),['football']).ranking)[0].ready,false);
+assert.equal(t.validForecastDate('2026-12-14','2026-12-13'),true);assert.equal(t.validForecastDate('2026-02-30','2026-02-01'),false);assert.equal(t.validForecastDate('2026-12-13','2026-12-13'),false);
 console.log('Tournament timeline unit tests passed');

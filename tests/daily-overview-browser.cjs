@@ -91,6 +91,11 @@ const server=http.createServer((req,res)=>{
   await text('#timeline-history-analysis','Weekday vs Weekend');
   await page.locator('#timeline-history-day-type').selectOption('weekend');
   await text('#timeline-history-analysis','Historical Time Profile');
+  await text('#timeline-history-analysis','Schedule Forecast Baseline');
+  await text('#timeline-history-analysis','Tournament Time Stability');
+  await text('#timeline-history-analysis','Missing Time Evidence');
+  await page.locator('#timeline-history-forecast-date').fill(day);
+  await text('#timeline-history-analysis','กรุณาเลือกวันที่หลังวันสุดท้าย');
   await text('#timeline-history-analysis','Monthly Timeline');
   await text('#timeline-history-analysis','Yearly Timeline');
   await page.locator('#timeline-history-league').fill('Thai Test League');

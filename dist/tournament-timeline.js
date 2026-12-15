@@ -22,7 +22,7 @@ function kickoffBuckets(entries,lo,hi,step){
 }
 function entrySport(e,sport){return sport==='all'?e.g.sport:sport;}
 function snapshotGroup(g){
- const result={...g,matches:0,live:0,timedMatches:0,timeEligible:0,firstTime:'',lastTime:'',kickoffTimes:{}},byId=new Map();
+ const result={...g,matches:0,live:0,timedMatches:0,timeEligible:0,firstTime:'',lastTime:'',kickoffTimes:{},gapReasons:{conflict:0,invalid:0,missing:0},recovered:0},byId=new Map();
  for(const m of g.fixtures||[]){
   const key=m.id?'id:'+m.id:'row:'+byId.size;
   if(!byId.has(key))byId.set(key,[]);
@@ -35,7 +35,10 @@ function snapshotGroup(g){
   if(!eligible.length)continue;
   result.timeEligible++;
   const values=new Set(eligible.filter(m=>m.timeValid!==false&&!m.sourceConflicts&&minute(m.time)!==null).map(m=>m.time));
-  if(values.size!==1||eligible.some(m=>m.timeValid===false||m.sourceConflicts))continue;
+  if(values.size>1||eligible.some(m=>m.sourceConflicts)){result.gapReasons.conflict++;continue;}
+  if(eligible.some(m=>m.timeValid===false)){result.gapReasons.invalid++;continue;}
+  if(values.size!==1){result.gapReasons.missing++;continue;}
+  if(eligible.some(m=>minute(m.time)===null))result.recovered++;
   const time=[...values][0];result.timedMatches++;result.kickoffTimes[time]=(result.kickoffTimes[time]||0)+1;
   if(!result.firstTime||time<result.firstTime)result.firstTime=time;if(!result.lastTime||time>result.lastTime)result.lastTime=time;
  }
@@ -94,7 +97,7 @@ countryRegions.delete('');
 for(const [alias,code] of Object.entries({'UK':'GB','USA':'US','United States of America':'US','England':'GB','Scotland':'GB','Wales':'GB','Northern Ireland':'GB','South Korea':'KR','Republic of Korea':'KR','North Korea':'KP','Chinese Taipei':'TW','Taiwan':'TW','Hong Kong':'HK','Czech Republic':'CZ','Türkiye':'TR','Turkey':'TR','Russia':'RU','Viet Nam':'VN','Ivory Coast':'CI','Congo DR':'CD','DR Congo':'CD','UAE':'AE','Thailand':'TH','THA':'TH','CHN':'CN','JPN':'JP','KOR':'KR','AUS':'AU','GBR':'GB','FRA':'FR','GER':'DE','DEU':'DE','ESP':'ES','ITA':'IT','BRA':'BR','ARG':'AR','IND':'IN','INA':'ID','IDN':'ID','MAS':'MY','MYS':'MY','TPE':'TW','HKG':'HK','SGP':'SG','VIE':'VN','VNM':'VN'}))countryRegions.set(countryKey(alias),countryRegions.get(countryKey(code)));
 function continentOf(country){return countryRegions.get(countryKey(country))||'unknown';}
 function historicalGroups(groups){
- const summarize=g=>{const x=snapshotGroup(g);return {matches:x.matches,known:x.timedMatches,eligible:x.timeEligible,hours:kickoffBuckets([{g:x}],0,1440,60).map(b=>b.count)};};
+ const summarize=g=>{const x=snapshotGroup(g);return {matches:x.matches,known:x.timedMatches,eligible:x.timeEligible,gapReasons:x.gapReasons,recovered:x.recovered,hours:kickoffBuckets([{g:x}],0,1440,60).map(b=>b.count)};};
  return groups.map(g=>{
   const byId=new Map(),genderGroups={men:[],women:[],mixed:[],unknown:[]};
   for(const m of g.fixtures||[]){const key=m.id?'id:'+m.id:'row:'+byId.size;if(!byId.has(key))byId.set(key,[]);byId.get(key).push(m);}
@@ -113,8 +116,10 @@ function historicalAnalysis(days,sports,filters={}){
   for(const id of sports){if(sport&&id!==sport)continue;expected++;const v=day.sports[id];if(v?.state!=='ok')continue;loaded++;
    for(const raw of v.groups||[]){const part=gender?raw.byGender?.[gender]:null;if(gender&&(!part||!part.matches))continue;const g=gender?{...raw,...part}:raw;if(query&&!String(g.title).toLowerCase().includes(query)||country&&String(g.country).toLowerCase()!==country||continent&&continentOf(g.country)!==continent)continue;
     matches+=g.matches;known+=g.known;eligible+=g.eligible;for(let i=0;i<24;i++)hours[i]+=g.hours[i]||0;
-    const key=JSON.stringify([id,g.country,g.title,g.level]);let item=rank.get(key);if(!item){item={sport:id,title:g.title,country:g.country,level:g.level,matches:0,known:0,eligible:0,hours:Array(24).fill(0)};rank.set(key,item);}
+    const key=JSON.stringify([id,g.country,g.title,g.level]);let item=rank.get(key);if(!item){item={sport:id,title:g.title,country:g.country,level:g.level,matches:0,known:0,eligible:0,hours:Array(24).fill(0),knownDates:[],dateHours:{},gapReasons:{conflict:0,invalid:0,missing:0},recovered:0};rank.set(key,item);}
     item.matches+=g.matches;item.known+=g.known;item.eligible+=g.eligible;for(let i=0;i<24;i++)item.hours[i]+=g.hours[i]||0;
+    if(g.known>0){if(!item.dateHours[day.date]){item.dateHours[day.date]=Array(24).fill(0);item.knownDates.push(day.date);}for(let i=0;i<24;i++)item.dateHours[day.date][i]+=g.hours[i]||0;}
+    for(const reason of Object.keys(item.gapReasons))item.gapReasons[reason]+=g.gapReasons?.[reason]||0;item.recovered+=g.recovered||0;
    }
   }
   if(loaded){const w=week[weekday];w.loaded++;w.known+=known;for(let i=0;i<24;i++)w.hours[i]+=hours[i];}
@@ -170,6 +175,21 @@ function dayTypeSummary(daily){
 }
 function timeProfile(ranking){
  return ranking.map(g=>{const known=g.hours.reduce((n,v)=>n+v,0);return {sport:g.sport,country:g.country,title:g.title,level:g.level,known,eligible:g.eligible,shares:g.hours.map(v=>known?100*v/known:null)};});
+}
+function scheduleProfiles(ranking){
+ return ranking.map(g=>{
+  const counts=g.hours,known=counts.reduce((n,v)=>n+v,0),coverage=g.eligible?100*known/g.eligible:null,days=g.knownDates?.length||0;
+  const ordered=counts.map((count,hour)=>({hour,count})).sort((a,b)=>b.count-a.count||a.hour-b.hour);
+  const top=known?ordered.filter(x=>x.count>0).slice(0,3):[],peak=top[0]?.hour??null;
+  const q=p=>{if(!known)return null;let n=0;for(let i=0;i<24;i++){n+=counts[i];if(n>=known*p)return i;}return 23;};
+  let agreeing=0;for(const d of g.knownDates||[]){const h=g.dateHours[d];if(peak!==null&&h[peak]===Math.max(...h)&&h[peak]>0)agreeing++;}
+  const ready=known>=30&&days>=3&&coverage!==null&&coverage>=90;
+  return {sport:g.sport,country:g.country,title:g.title,level:g.level,known,days,coverage,peak,top,median:q(.5),q25:q(.25),q75:q(.75),peakDayShare:days?100*agreeing/days:null,ready,topShare:known?100*top.reduce((n,x)=>n+x.count,0)/known:null,gapReasons:g.gapReasons||{},recovered:g.recovered||0};
+ });
+}
+function validForecastDate(target,last){
+ if(typeof target!=='string'||typeof last!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(target))return false;
+ const d=new Date(target+'T00:00:00Z');return Number.isFinite(+d)&&d.toISOString().slice(0,10)===target&&target>last;
 }
 function csvCell(value){let s=String(value??'');if(/^\s*[=+\-@]/.test(s)||/^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
 function timelineRows(entries,sport,date,lo,hi){
@@ -334,7 +354,7 @@ function mount(panel,options){
   s.scroll.scrollLeft=left;updateClock(s);
  }
 }
-const api={minute,hhmm,range,visibleRange,category,bangkok,kickoffPoints,kickoffBuckets,snapshotGroup,comparisonBuckets,timelineRows,timelineCSV,timelineSheets,customWindow,coverageRows,axisTicks,historyDates,historySummary,historicalGroups,historicalAnalysis,historicalMetrics,historicalChartPeriods,CONTINENTS,continentOf,leagueKey,geographicSummary,calendarPeriods,dayTypeSummary,timeProfile,scopeEntries,cleanFavoriteWindows,freshness,ganttRows,mount};
+const api={minute,hhmm,range,visibleRange,category,bangkok,kickoffPoints,kickoffBuckets,snapshotGroup,comparisonBuckets,timelineRows,timelineCSV,timelineSheets,customWindow,coverageRows,axisTicks,historyDates,historySummary,historicalGroups,historicalAnalysis,historicalMetrics,historicalChartPeriods,CONTINENTS,continentOf,leagueKey,geographicSummary,calendarPeriods,dayTypeSummary,timeProfile,scheduleProfiles,validForecastDate,scopeEntries,cleanFavoriteWindows,freshness,ganttRows,mount};
 if(typeof module==='object'&&module.exports)module.exports=api;
 else root.RallybookTournamentTimeline=api;
 })(typeof window!=='undefined'?window:globalThis);
