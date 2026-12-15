@@ -18,6 +18,7 @@ on:
       - 'scripts/check-football-league-team-recovery.cjs'
       - 'scripts/*football-lineup-stage.cjs'
       - 'scripts/*football-player-context-stage.cjs'
+      - 'scripts/*football-player-participation.cjs'
       - 'scripts/*football-team-context-stage.cjs'
       - 'scripts/*football-league-performance.cjs'
       - 'scripts/*football-league-hourly-review.cjs'
@@ -135,11 +136,12 @@ jobs:
           name: football-historical-backfill-stage
           path: football-historical-backfill-stage.json
           retention-days: 7
+      - run: node scripts/check-football-player-participation.cjs
       - run: node scripts/check-football-player-context-stage.cjs
       - name: Chain recovered native context into lineup and player statistics staging
         run: |
           node scripts/football-player-context-stage.cjs football-native-context-stage.json > football-player-context-stage.json
-          node -e "const r=require('./football-player-context-stage.json'); console.log(JSON.stringify({restoredContexts:r.restoredContexts,before:r.before.totals,bound:r.bound.totals,after:r.after.totals,recoveredMatches:r.cacheRecovery.recoveredMatches,recoveredFields:r.cacheRecovery.recoveredFields,rejectedMatches:r.cacheRecovery.rejectedMatches,conflictMatches:r.cacheRecovery.conflictMatches,networkRequests:r.networkRequests,canonicalWrites:r.canonicalWrites})); if(r.canonicalWrites!==0||r.networkRequests!==0||r.publicationAuthorized!==false)process.exit(1)"
+          node -e "const r=require('./football-player-context-stage.json'); console.log(JSON.stringify({restoredContexts:r.restoredContexts,participation:r.participation,before:r.before.totals,bound:r.bound.totals,after:r.after.totals,recoveredMatches:r.cacheRecovery.recoveredMatches,recoveredFields:r.cacheRecovery.recoveredFields,rejectedMatches:r.cacheRecovery.rejectedMatches,conflictMatches:r.cacheRecovery.conflictMatches,networkRequests:r.networkRequests,canonicalWrites:r.canonicalWrites})); if(r.canonicalWrites!==0||r.networkRequests!==0||r.publicationAuthorized!==false)process.exit(1)"
           git diff --exit-code -- dist data
       - uses: actions/upload-artifact@v4
         with:
