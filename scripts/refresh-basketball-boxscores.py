@@ -100,6 +100,9 @@ def normalize_summary(doc, row, feed, year, now):
     players = PLAYERS['parse_players'](doc, parsed)
     if players is not None:
         entry['playerBoxscore'] = {**players, 'source': parsed['source'], 'checkedAt': parsed['checkedAt']}
+        profiles = PLAYERS['player_profile_observations'](doc, players)
+        if profiles:
+            entry['playerProfiles'] = {'basis':'exact_final_espn_player_metadata_observed','source':parsed['source'],'checkedAt':parsed['checkedAt'],'players':profiles}
     events = EVENTS['parse_events'](doc, parsed, feed)
     if events is not None:
         entry['matchEvents'] = {**events, 'source': parsed['source'], 'checkedAt': parsed['checkedAt']}
@@ -144,6 +147,7 @@ def can_extend(entry, new):
             (any(len(fresh) > len(old) for old, fresh in zip(old_stats, new_stats)) or
              ('playerBoxscore' not in entry and 'playerBoxscore' in new) or
              PLAYERS['player_stats_extension'](entry.get('playerBoxscore'),new.get('playerBoxscore')) or
+             ('playerProfiles' not in entry and 'playerProfiles' in new) or
              ('matchEvents' not in entry and 'matchEvents' in new)))
 
 
@@ -200,6 +204,10 @@ def collect(dist, day, summaries, fetch_ids=(), apply=False, now=None, fetch=fet
                     return
                 else:
                     entry['playerBoxscore']=prior_players
+            # Metadata is a separate dated observation, not a change to
+            # the previously reconciled player statistics.
+            if 'playerProfiles' in entries[mid]:
+                entry['playerProfiles']=entries[mid]['playerProfiles']
             if 'matchEvents' in entries[mid]:
                 prior_events=entries[mid]['matchEvents']
                 fresh_events=entry.get('matchEvents')
