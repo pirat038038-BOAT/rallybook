@@ -15,6 +15,19 @@ function validSaved(index,attempt,report,now){
    Number.isSafeInteger(report?.freshMatches)&&report.freshMatches>0&&attempt?.freshMatches===report.freshMatches&&
    Array.isArray(report.sourcePages)&&report.sourcePages.some(p=>p?.sourceDate===today&&!p.error&&Number.isSafeInteger(p.matches)&&p.matches>0);
 }
+function isVerifiedGateOnly(r){
+ // Unknown jobs, failures, cancellations and explicit recovery dispatches
+ // remain subject to the existing cooldown.
+ return r.event==='schedule'&&r.status==='completed'&&r.conclusion==='success'&&r.gateOnlyVerified===true;
+}
+function gateOnlyJobs(jobs){
+ if(!Array.isArray(jobs))return false;
+ const gates=jobs.filter(j=>j?.name==='schedule_gate');
+ const refreshes=jobs.filter(j=>j?.name==='refresh');
+ return jobs.length===2&&gates.length===1&&refreshes.length===1&&
+   gates[0].status==='completed'&&gates[0].conclusion==='success'&&
+   refreshes[0].status==='completed'&&refreshes[0].conclusion==='skipped';
+}
 function decision(publicIndex,index,attempt,report,runs,now){
  // Fail closed for network failures or malformed public evidence; do not interpret outage as stale collection.
  const t=stamp(publicIndex?.lastSuccessAt);
@@ -24,7 +37,9 @@ function decision(publicIndex,index,attempt,report,runs,now){
  if(!Array.isArray(runs)||runs.some(r=>!r||typeof r.status!=='string'||stamp(r.created_at)===null))
    return {action:'skip',reason:'workflow_status_unverified'};
  if(runs.some(r=>r.status!=='completed'))return {action:'skip',reason:'hourly_run_already_active'};
- if(runs.some(r=>now-stamp(r.created_at)<COOLDOWN))return {action:'skip',reason:'hourly_run_cooldown'};
+ // Successful gate-only checks made no provider requests. They must not
+ // keep extending the cooldown when a real collection is overdue.
+ if(runs.some(r=>now-stamp(r.created_at)<COOLDOWN&&!isVerifiedGateOnly(r)))return {action:'skip',reason:'hourly_run_cooldown'};
  if(validSaved(index,attempt,report,now)&&stamp(index.lastSuccessAt)>t)
    return {action:'dispatch',scope:'publish_only',reason:'newer_verified_saved_snapshot'};
  return {action:'dispatch',scope:'hourly',reason:'stale_public_source'};
@@ -42,6 +57,19 @@ function selfTest(){
  assert.equal(decision(old,fresh,attempt,report,[run('in_progress',90)],now).reason,'hourly_run_already_active');
  assert.equal(decision(old,fresh,attempt,report,[run('completed',59)],now).reason,'hourly_run_cooldown');
  assert.equal(decision(old,fresh,attempt,report,[run('completed',60)],now).scope,'publish_only');
+ const gateOnly={...run('completed',5),event:'schedule',conclusion:'success',gateOnlyVerified:true};
+ assert.equal(decision(old,fresh,attempt,report,[gateOnly],now).scope,'publish_only');
+ assert.equal(decision(old,null,null,null,[gateOnly],now).scope,'hourly');
+ for(const changed of [{event:'workflow_dispatch'},{conclusion:'failure'},{gateOnlyVerified:false}]){
+   assert.equal(decision(old,fresh,attempt,report,[{...gateOnly,...changed}],now).reason,'hourly_run_cooldown');
+ }
+ assert.equal(decision(old,fresh,attempt,report,[gateOnly,run('in_progress',1)],now).reason,'hourly_run_already_active');
+ assert.equal(decision(old,fresh,attempt,report,[gateOnly,run('completed',20)],now).reason,'hourly_run_cooldown');
+ const jobs=[{name:'schedule_gate',status:'completed',conclusion:'success'},{name:'refresh',status:'completed',conclusion:'skipped'}];
+ assert.equal(gateOnlyJobs(jobs),true);
+ assert.equal(gateOnlyJobs([jobs[0]]),false);
+ assert.equal(gateOnlyJobs([jobs[0],{...jobs[1],conclusion:'success'}]),false);
+ assert.equal(gateOnlyJobs([...jobs,jobs[1]]),false);
  assert.equal(decision(old,fresh,attempt,report,null,now).reason,'workflow_status_unverified');
  assert.equal(decision(fresh,fresh,attempt,report,[],now).reason,'public_source_recent');
  assert.equal(decision(null,fresh,attempt,report,[],now).reason,'public_timestamp_unverified');
@@ -71,11 +99,28 @@ async function main(){
  const headers={Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
  const response=await fetch(url+'/runs?branch=main&per_page=30',{...opts,signal:AbortSignal.timeout(25000),headers});
  if(!response.ok)throw Error('Cannot inspect hourly workflow runs: HTTP '+response.status);
- const runs=(await response.json()).workflow_runs;
+ const payload=await response.json(),runs=payload.workflow_runs;
+ const now=Date.now();
+ // If the latest page cannot cover the cooldown window, do not dispatch.
+ if(!Array.isArray(runs)||(runs.length===30&&runs.every(r=>stamp(r?.created_at)!==null&&now-stamp(r.created_at)<COOLDOWN))){
+   summary({action:'skip',reason:'workflow_history_incomplete'});return;
+ }
+ // Only inspect recent successful scheduled runs; active or failed jobs block normally.
+ if(!runs.some(r=>r?.status!=='completed')){
+   const candidates=runs.filter(r=>r.event==='schedule'&&r.conclusion==='success'&&stamp(r.created_at)!==null&&now-stamp(r.created_at)<COOLDOWN);
+   // Bound GitHub metadata queries as well as sports-provider usage.
+   for(const run of candidates.slice(0,6)){
+     if(!Number.isSafeInteger(run.id)||run.id<=0)continue;
+     try{
+       const jobs=await fetch('https://api.github.com/repos/'+repo+'/actions/runs/'+run.id+'/jobs?per_page=30',{...opts,signal:AbortSignal.timeout(12000),headers});
+       if(jobs.ok){const data=await jobs.json();run.gateOnlyVerified=data.total_count===2&&gateOnlyJobs(data.jobs)}
+     }catch{/* An unverified run still blocks recovery. */}
+   }
+ }
  const result=decision(publicIndex,read('dist/daily/index.json'),read('dist/daily/last-attempt.json'),read('dist/daily/reconciliation-report.json'),runs,Date.now());
  if(result.action!=='dispatch'){summary(result);return}
  const dispatched=await fetch(url+'/dispatches',{...opts,signal:AbortSignal.timeout(25000),method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({ref:'main',inputs:{scope:result.scope}})});
- if(dispatched.status!==204)throw Error('Hourly recovery dispatch failed: HTTP '+dispatched.status);
+ if(![200,204].includes(dispatched.status))throw Error('Hourly recovery dispatch failed: HTTP '+dispatched.status);
  summary({...result,accepted:true});
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1});
