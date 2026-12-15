@@ -147,6 +147,26 @@ def check_player_projection():
         assert player['stats']['3PM']==0 and player['stats']['FTM']==1
         assert not MODULE['PLAYERS']['missing_shooting'](saved['matches'][MID]['playerBoxscore'])
         assert not MODULE['collect'](dist,DAY,[doc],apply=True,now=lambda:NOW)['written']
+        # New source counts, including zero, are a valid strict extension.
+        deeper=deepcopy(enriched);deeper['checkedAt']='2026-11-13T07:00:00Z'
+        for group in deeper['boxscore']['players']:
+            stat=group['statistics'][0]
+            stat['labels']+=['TO','PF','OREB','DREB']
+            for p in stat['athletes']:p['stats']+=['0','1','1','1']
+        assert MODULE['PLAYERS']['missing_player_stats'](saved['matches'][MID]['playerBoxscore'])
+        assert MODULE['collect'](dist,DAY,[deeper],apply=True,now=lambda:NOW)['written']
+        verified=MODULE['read'](dist/'sports-detail'/'basketball'/'boxscores'/(DAY+'.json.gz'))['matches'][MID]['playerBoxscore']
+        assert verified['teams'][0]['players'][0]['stats']['TO']==0
+        assert not MODULE['PLAYERS']['missing_player_stats'](verified)
+        conflict=deepcopy(deeper);conflict['checkedAt']='2026-11-13T08:00:00Z'
+        conflict['boxscore']['players'][0]['statistics'][0]['athletes'][0]['stats'][-4]='2'
+        assert MODULE['collect'](dist,DAY,[conflict],apply=True,now=lambda:NOW)['conflicts']==1
+        assert not MODULE['collect'](dist,DAY,[enriched],apply=True,now=lambda:NOW)['written']
+        # Null-to-count is allowed, but a known zero is never overwritten.
+        prior=deepcopy(verified);prior['teams'][0]['players'][0]['stats']['TO']=None
+        assert MODULE['PLAYERS']['player_stats_extension'](prior,verified)
+        assert not MODULE['PLAYERS']['player_stats_extension'](verified,prior)
+
     shooting=MODULE['PLAYERS']['shooting']
     assert shooting(['FG'],['4-3'],8)=={}
     assert shooting(['FG','3PT','FT'],['4-5','1-2','1-2'],10)['3PM']==1
