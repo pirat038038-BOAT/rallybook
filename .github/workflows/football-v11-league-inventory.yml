@@ -27,6 +27,7 @@ on:
       - 'scripts/football-v11-api-quota-plan.py'
       - 'scripts/football-v11-league-classification-review.cjs'
       - 'scripts/football-v11-historical-rank-backfill.cjs'
+      - 'scripts/football-v11-native-standings-recovery.cjs'
   workflow_dispatch:
   schedule:
     - cron: '23 * * * *'
@@ -106,6 +107,8 @@ jobs:
         run: node scripts/football-v11-league-classification-review.cjs
       - name: Stage historical rank backfill from retained archives
         run: node scripts/football-v11-historical-rank-backfill.cjs
+      - name: Review native season standings recovery
+        run: node scripts/football-v11-native-standings-recovery.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -142,3 +145,4 @@ jobs:
             football-api-quota-plan.json
             football-league-classification-review.json
             football-historical-rank-backfill.json
+            football-native-standings-recovery.json
