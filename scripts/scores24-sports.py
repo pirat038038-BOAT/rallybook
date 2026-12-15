@@ -138,6 +138,26 @@ def volleyball_native_gender(teams,league_name):
   if marker and {'women':'women','w':'women','men':'men','m':'men'}[marker.group(1).casefold()]!=a:return None
  return a
 
+def basketball_native_gender(match,league,teams):
+ # No numerical enums, generic league abbreviations or inferred male default.
+ decode=lambda v:{'male':'men','female':'women','men':'men','women':'women','m':'men','f':'women','mixed':'mixed'}.get(v.strip().casefold()) if isinstance(v,str) else None
+ claims=set()
+ for name in (league.get('name'),match.get('uniqueTournamentName')):
+  if isinstance(name,str):
+   claims.update({'mens':'men','womens':'women','male':'men','female':'women'}.get(v.casefold(),v.casefold()) for v in re.findall(r"\b(?:men|mens|men's|women|womens|women's|female|male|mixed)\b",name,re.I))
+ # Normalize possessive forms; women's must never be interpreted as men's.
+ claims={v.removesuffix("'s") for v in claims}
+ direct={v for v in (decode(match.get('gender')),decode(league.get('gender'))) if v}
+ ga,gb=(decode(t.get('gender')) for t in teams)
+ if ga and gb and ga!=gb:return '', 'conflicting_native_team_gender'
+ if ga and gb:direct.add(ga)
+ all_claims=claims|direct
+ if len(all_claims)>1 or 'mixed' in all_claims:return '', 'conflicting_native_gender'
+ if not all_claims:return '', 'native_gender_unreported'
+ selected=next(iter(all_claims))
+ if any(v and v!=selected for v in (ga,gb)):return '', 'conflicting_native_team_gender'
+ return selected, 'explicit_native_gender_fields' if direct else 'explicit_native_league_title_gender'
+
 def badminton_native_round(m):
  # Exact match-level textual evidence only. League-level labels may
  # describe an entire tournament, so never inherit their round.
@@ -252,9 +272,15 @@ def normalize(m,league,sport,checked):
   if explicit:
    gender=explicit
    extra['fieldEvidence']={'gender':{'provider':'Scores24','source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug'],'checkedAt':checked,'sourceMatchId':'scores24-volleyball-'+str(m['id']),'basis':'both_explicit_native_team_gender_fields','sourceTeamIds':[str(t['id']) for t in teams]}}
+ if sport=='basketball':
+  gender,basis=basketball_native_gender(m,league,teams)
+  extra['genderBasis']=basis
+  if basis.startswith('conflicting_'):extra['sourceConflicts']=['native_gender_conflict']
+  if gender:extra.setdefault('fieldEvidence',{})['gender']={'provider':'Scores24','source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug'],'checkedAt':checked,'sourceMatchId':'scores24-basketball-'+str(m['id']),'basis':basis,'sourceTeamIds':[str(t['id']) for t in teams]}
  if native:
   parts,halves=native
-  extra={'halfScores':halves,'halfScoreBasis':'verified_quarter_sum','fieldEvidence':{'halfScores':{'provider':'Scores24','source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug'],'checkedAt':checked,'sourceMatchId':'scores24-basketball-'+str(m['id']),'basis':'explicit_numbered_regulation_and_final'}}}
+  extra.update({'halfScores':halves,'halfScoreBasis':'verified_quarter_sum'})
+  extra.setdefault('fieldEvidence',{}).update({'halfScores':{'provider':'Scores24','source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug'],'checkedAt':checked,'sourceMatchId':'scores24-basketball-'+str(m['id']),'basis':'explicit_numbered_regulation_and_final'}})
  # Reconciled numbered slots are independently useful even when their
  # regulation/OT format is unknown. Do not label them Q1-Q4 or OT here.
  if sport=='basketball' and status=='completed' and not period_conflict and all(parts) and any(isinstance(v,dict) and v.get('type')=='FT' for v in (m.get('resultScores') or [])):
