@@ -41,6 +41,35 @@ def decide(index,attempt,receipt,now):
     except (ValueError,TypeError,KeyError,AttributeError,OverflowError):
         return True,"missing_or_invalid_evidence"
 
+def saved_for_publication(index,attempt,report,now):
+    """Require the same source evidence as the publication-only workflow."""
+    try:
+        today=now.astimezone(BANGKOK).date().isoformat()
+        source=index["lastSuccessAt"]
+        observed=stamp(source)
+        count=report.get("freshMatches")
+        pages=report.get("sourcePages")
+        return (dt.timedelta(0)<=now-observed<dt.timedelta(minutes=FRESH_MINUTES)
+                and observed.astimezone(BANGKOK).date().isoformat()==today
+                and index.get("verifiedThrough")==today
+                and attempt.get("startedAt")==source and attempt.get("status")=="updated"
+                and report.get("startedAt")==source and type(count) is int and count>0
+                and type(attempt.get("freshMatches")) is int and attempt["freshMatches"]==count
+                and isinstance(pages,list) and any(isinstance(p,dict) and p.get("sourceDate")==today
+                    and not p.get("error") and type(p.get("matches")) is int and p["matches"]>0 for p in pages))
+    except (ValueError,TypeError,KeyError,AttributeError,OverflowError):
+        return False
+
+def plan(index,attempt,receipt,report,now):
+    due,reason=decide(index,attempt,receipt,now)
+    if not due:
+        return False,reason,"hourly"
+    # A current saved snapshot with a failed or mismatched publication can
+    # be republished without calling all five sports providers again.
+    if reason in ("publication_not_verified","missing_or_invalid_evidence","invalid_timestamp_order") and saved_for_publication(index,attempt,report,now):
+        return True,"verified_saved_snapshot_publication_retry","publish_only"
+    return True,reason,"hourly"
+
 def self_test():
     import copy
     now=dt.datetime.fromisoformat("2026-12-15T08:45:00+07:00")
@@ -74,7 +103,20 @@ def self_test():
                   {"startedAt":prev,"status":"updated","freshMatches":1},
                   {"sourceUpdatedAt":prev,"verifiedThrough":"2026-12-14","activatedAt":"2026-12-14T17:00:00Z","currentDayPublicationVerified":True},
                   midnight)==(True,"current_bangkok_day_not_verified")
-    print("PASS: tennis hourly schedule gate freshness boundary, Bangkok midnight and invalid evidence")
+    report={"startedAt":source,"freshMatches":100,"sourcePages":[{"sourceDate":"2026-12-15","matches":100}]}
+    assert plan(i,a,r,report,now)==(False,"recent_verified_publication","hourly")
+    assert plan(i,a,None,report,now)==(True,"verified_saved_snapshot_publication_retry","publish_only")
+    assert plan(i,a,dict(r,currentDayPublicationVerified=False),report,now)[2]=="publish_only"
+    assert plan(i,a,dict(r,sourceUpdatedAt="older"),report,now)[2]=="publish_only"
+    assert plan(i,a,None,report,now+dt.timedelta(minutes=15))[2]=="hourly"
+    for bad in (None,{},dict(report,freshMatches=True),dict(report,freshMatches=99),
+                dict(report,startedAt="other"),dict(report,sourcePages=[]),
+                dict(report,sourcePages=[{"sourceDate":"2026-12-15","matches":True}]),
+                dict(report,sourcePages=[{"sourceDate":"2026-12-14","matches":100}]),
+                dict(report,sourcePages=[{"sourceDate":"2026-12-15","matches":100,"error":"failed"}])):
+        assert plan(i,a,None,bad,now)[2]=="hourly"
+    assert plan(i,dict(a,status="failed"),None,report,now)[2]=="hourly"
+    print("PASS: hourly freshness, Bangkok midnight, evidence validation and publication-only recovery")
 
 def read(path):
     try:
@@ -86,24 +128,27 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--self-test",action="store_true")
     parser.add_argument("--event",default="schedule")
+    parser.add_argument("--requested-scope",choices=("hourly","full","publish_only"),default="hourly")
     args=parser.parse_args()
     if args.self_test:
         self_test()
         return
     now=dt.datetime.now(UTC)
     if args.event=="schedule":
-        due,reason=decide(read("dist/daily/index.json"),read("dist/daily/last-attempt.json"),read("data/github-readback.json"),now)
+        due,reason,scope=plan(read("dist/daily/index.json"),read("dist/daily/last-attempt.json"),read("data/github-readback.json"),read("dist/daily/reconciliation-report.json"),now)
     else:
-        due,reason=True,"manual_or_code_trigger"
-    print(json.dumps({"due":due,"reason":reason,"checkedAt":now.isoformat(),"freshMinutes":FRESH_MINUTES}))
+        due,reason,scope=True,"manual_or_code_trigger",args.requested_scope
+    print(json.dumps({"due":due,"reason":reason,"scope":scope,"checkedAt":now.isoformat(),"freshMinutes":FRESH_MINUTES}))
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"],"a",encoding="utf-8") as f:
             f.write("due="+str(due).lower()+"\n")
             f.write("reason="+reason+"\n")
+            f.write("scope="+scope+"\n")
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"],"a",encoding="utf-8") as f:
             f.write("### Tennis hourly gate: "+("refresh due" if due else "recent verified snapshot retained")+"\n")
             f.write("Reason: "+reason+"\n")
+            f.write("Scope: "+scope+"\n")
 
 if __name__=="__main__":
     main()
