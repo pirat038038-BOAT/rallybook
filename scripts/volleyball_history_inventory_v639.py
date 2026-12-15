@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from volleyball_canonical_binding_audit_v635 import audit
 from volleyball_source_integration_v2 import _stamp, resolve
+from volleyball_performance_v655 import season_rows
 from volleyball_archive_import_v3 import verified_sets
 from volleyball_upcoming_inventory_v638 import TH
 
@@ -50,10 +51,10 @@ def build(conn,now,*,start_day=None,days=90,priority=None,country=None,
                 links[(kind,cid)].add(source)
         except (ValueError,TypeError,PermissionError,OverflowError):continue
     output=[];gaps=Counter()
-    for mid,sid,hid,aid,raw,h,a,hn,an,hg,ag,hd,ad in conn.execute("""SELECT m.id,m.season_id,m.home_id,m.away_id,
+    for mid,sid,hid,aid,raw,h,a,hn,an,hg,ag,hd,ad in season_rows(conn,"""SELECT m.id,m.season_id,m.home_id,m.away_id,
       m.start_utc,m.home_sets,m.away_sets,h.name,a.name,h.gender,a.gender,h.discipline,a.discipline
       FROM vb2_matches m LEFT JOIN vb2_teams h ON h.id=m.home_id LEFT JOIN vb2_teams a ON a.id=m.away_id
-      WHERE m.status='completed'"""):
+      WHERE {scope} AND m.status='completed'""",seasons):
         if sid not in seasons or (team_id is not None and team_id not in (hid,aid)):continue
         league,label=seasons[sid]
         try:dt=_stamp(raw)
