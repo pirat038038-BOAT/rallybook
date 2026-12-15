@@ -38,6 +38,27 @@ def select_jobs(league_jobs,event_jobs,current_known,slots,age,relevance):
    if lane:out.append(lane.pop(0))
  return out
 
+def basketball_active(row,now):
+ # Invalid or elapsed scheduled fixtures need identity/status review,
+ # not another price request. Do not count them as recovered prices.
+ if not isinstance(row,dict) or row.get('status') not in ('scheduled','live') or row.get('sourceConflicts') or row.get('supplemental') or row.get('kickoffConfirmed') is False or row.get('discipline')=='ebasketball':return False
+ if not isinstance(row.get('id'),str) or not row['id'].strip():return False
+ ids=[str(row.get(k)).strip().lower() for k in ('aId','bId')]
+ if ids[0]==ids[1] or any(v in ('','none','null','0','-1','-2','unknown','undefined') for v in ids):return False
+ try:
+  kickoff=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00'))
+  if kickoff.tzinfo is None or kickoff.astimezone(TZ).date().isoformat()!=row.get('date'):return False
+  if row['status']=='scheduled':return kickoff>now
+  return kickoff<=now and now-kickoff<=dt.timedelta(hours=4)
+ except (KeyError,AttributeError,TypeError,ValueError):return False
+
+def active_gap_map(rows,sport,now):
+ if sport!='basketball':
+  return {r['id']:winner_gap(r,sport,now) for r in rows if str(r.get('status') or '').strip().lower() in ('scheduled','live')}
+ from collections import Counter
+ ids=Counter(r.get('id') for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str))
+ return {r['id']:winner_gap(r,sport,now) for r in rows if basketball_active(r,now) and ids[r['id']]==1}
+
 def winner_gap(row,sport,now):
  # The priority is a recovery hint, not an assertion that a provider offers odds.
  # Only explicitly active fixtures consume the gap-priority lane.
@@ -45,14 +66,7 @@ def winner_gap(row,sport,now):
  # Keep fallback and exact-event recovery priorities consistent. A stale,
  # anonymous, wrong-phase or conflicting quote must not suppress retries.
  if sport=='basketball':
-  # Exclude fixtures that cannot be verified as active. Delegate quote
-  # validation to the same predicate used by the primary market collector.
-  if row.get('sourceConflicts') or row.get('supplemental') or row.get('kickoffConfirmed') is False or row.get('discipline')=='ebasketball':return 0
-  try:
-   kickoff=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00'))
-   if kickoff.tzinfo is None or kickoff.astimezone(TZ).date().isoformat()!=row.get('date'):return 0
-   if (row['status']=='scheduled' and kickoff<=now) or (row['status']=='live' and (kickoff>now or now-kickoff>dt.timedelta(hours=4))):return 0
-  except (KeyError,AttributeError,TypeError,ValueError):return 0
+  if not basketball_active(row,now):return 0
   return C['P']['winner_coverage_gap'](row,sport,now)
  if sport=='volleyball':return C['P']['winner_coverage_gap'](row,sport,now)
  football=sport=='football'
@@ -218,7 +232,7 @@ def refresh(seconds=80,pages=128):
  # Only today's fixtures guide the gap priority. Historical catalogue rotation remains.
  current={sport:[r for r in rs if r.get('date')==today] for sport,rs in rows.items()}
  priority_now=dt.datetime.now(TZ)
- gaps={sport:{r['id']:winner_gap(r,sport,priority_now) for r in rs if str(r.get('status') or '').strip().lower() in ('scheduled','live')} for sport,rs in current.items()}
+ gaps={sport:active_gap_map(rs,sport,priority_now) for sport,rs in current.items()}
  forward=basketball_forward_gap_rows(rows.get('basketball',[]),priority_now)
  forward_ids={r['id']:gap for r,gap in forward}
  def relevance(job):
@@ -270,7 +284,7 @@ def refresh(seconds=80,pages=128):
   for key in counts:total[key]+=counts[key]
   daily.setdefault(sport,{})[day]={**counts,'sourceUpdatedAt':doc['attemptedAt'],'enrichedAt':doc.get('enrichedAt')}
  measured_at=dt.datetime.now(TZ)
- after={sport:{r['id']:winner_gap(r,sport,measured_at) for r in rs if str(r.get('status') or '').strip().lower() in ('scheduled','live')} for sport,rs in current.items()}
+ after={sport:active_gap_map(rs,sport,measured_at) for sport,rs in current.items()}
  recovery={sport:recovery_metrics(gaps[sport],after[sport]) for sport in rows}
  report={'checkedAt':measured_at.isoformat(),'recoveryBaselineAt':priority_now.isoformat(),'recoveryMeasuredAt':measured_at.isoformat(),'activeWinnerRecovery':recovery,'boardPageBudget':max(0,pages),'deferredPagesThisRun':deferred,'providerCooldown':dict(cooldown) if cooldown_active(cooldown,measured_at) else None,'catalogueChecksThisRun':catalogue_attempts,'attemptedPagesBySport':attempted_by_sport,'successfulPagesBySport':successful_by_sport,'pages':len(source['pages']),'sourceEvents':len(events),'matched':matched,'bookmakerQuotes':quotes,'leagueCorrections':corrections,'catalogues':source.get('catalogues',{}),'queuedLeagues':len(source['leagues']),'attemptedPagesThisRun':attempted,'plannedPagesBySport':{sport:sum(j[0]==sport for j in seed+jobs) for sport in rows},'priorityMode':'today_active_plus_basketball_next_two_days_fair_sport_rotation','basketballForwardGapFixtures':len(forward),'activeWinnerGaps':{sport:{'missing':sum(v==2 for v in g.values()),'stale':sum(v==1 for v in g.values())} for sport,g in gaps.items()},'archivedEvents':len(source.get('events',{})),'errors':errors};C['save'](ROOT/'dist/sports-daily/fallback-odds-health.json',report)
  healthpath=ROOT/'dist/sports-daily/enrichment-health.json'
