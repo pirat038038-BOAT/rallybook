@@ -1,4 +1,4 @@
-"""V28–V30: import authorized ATP/WTA ranking CSV into reviewed snapshot staging.
+"""V28–V31: import authorized ATP/WTA ranking CSV into reviewed snapshot staging.
 No network requests, no guessing player identity, no changes to dist.
 Input is a locally obtained ranking CSV and explicit evidence-backed crosswalk.
 Only a separately reviewed full-publication manifest can authorize complete=True.
@@ -8,7 +8,7 @@ from collections import defaultdict
 from urllib.parse import urlparse
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 CATEGORY='men-singles'
-CATEGORIES=('men-singles','women-singles','men-doubles')
+CATEGORIES=('men-singles','women-singles','men-doubles','women-doubles')
 def valid_date(s):
     try:return dt.date.fromisoformat(s).isoformat()==s
     except (ValueError,TypeError):return False
@@ -26,6 +26,7 @@ def load_csv(p,columns,headerless=False,individual_doubles=False):
     with p.open(encoding='utf-8-sig',newline='') as f:
         r=csv.DictReader(f,fieldnames=columns if headerless else None)
         if not set(columns).issubset(r.fieldnames or []):raise ValueError('Missing CSV columns in '+str(p))
+        if len(r.fieldnames)!=len(set(r.fieldnames)):raise ValueError('Duplicate CSV column headers')
         if individual_doubles:
             # No pair/team IDs or partner fields in an individual ranking input.
             fields={str(k).strip().lower() for k in r.fieldnames or []}
@@ -50,6 +51,7 @@ def build_plan(archive,ranking_file,mapping_file,manifest,headerless=False,categ
     wanted=expected-existing
     mapping={};urls=set()
     for row in load_csv(mapping_file,['player_id','player_url','evidence'],individual_doubles=individual_doubles):
+        if None in row or row.get('gender') not in (None,gender) or row.get('discipline') not in (None,discipline):raise ValueError('Invalid identity mapping category or row shape')
         i=row['player_id'];u=row['player_url']
         if not positive(i) or not player_url(u) or not https(row['evidence']) or i in mapping or u in urls:raise ValueError('Invalid or duplicate reviewed identity mapping')
         mapping[i]=u;urls.add(u)
@@ -58,7 +60,7 @@ def build_plan(archive,ranking_file,mapping_file,manifest,headerless=False,categ
         raw=row['ranking_date'] or ''
         date=raw[:4]+'-'+raw[4:6]+'-'+raw[6:8] if re.fullmatch(r'\d{8}',raw) else raw
         if date not in wanted:continue
-        if individual_doubles and (None in row or (row.get('discipline') not in (None,'doubles')) or (row.get('gender') not in (None,gender)) or (row.get('ranking_scope') not in (None,'individual'))):
+        if None in row or row.get('discipline') not in (None,discipline) or row.get('gender') not in (None,gender) or row.get('ranking_scope') not in (None,'individual'):
             invalid[date]+=1;continue
         i=row['player_id'];rank=positive(row['rank'])
         if not positive(i) or rank is None or rank>9007199254740991:invalid[date]+=1;continue
@@ -161,6 +163,27 @@ def self_test():
         mixed=p/'mixed.csv';mixed.write_text('ranking_date,rank,player_id,points,discipline,gender,ranking_scope\n20240108,2,1,100,singles,men,individual\n20240108,3,2,100,doubles,women,individual\n')
         mr,ms=build_plan(a,mixed,m,{**doubles,'rankingSha256':digest(mixed)},category='men-doubles')
         assert mr[1]['state']=='blocked_invalid_rows' and not ms
+        wd={**doubles,'category':'women-doubles'}
+        wdr,wds=build_plan(a,r,m,wd,category='women-doubles')
+        assert [x['state'] for x in wdr]==[x['state'] for x in rows]
+        assert all(x['gender']=='women' and x['discipline']=='doubles' for x in wds)
+        assert all(x['recoveryEvidence']['rankingScope']=='individual' for x in wds)
+        assert all(x['file'].startswith('review-women-doubles-') for x in stage(wds,p/'review'))
+        assert review_summary(a,wdr,wds,'women-doubles')['reviewCompleteCandidates']==1
+        try:build_plan(a,r,m,doubles,category='women-doubles');raise AssertionError('mens doubles manifest accepted')
+        except ValueError:pass
+        wrong_gender=p/'wrong-gender.csv';wrong_gender.write_text('ranking_date,rank,player_id,points,gender,discipline,ranking_scope\n20240108,1,1,100,men,doubles,individual\n')
+        gr,gs=build_plan(a,wrong_gender,m,{**wd,'rankingSha256':digest(wrong_gender)},category='women-doubles')
+        assert gr[1]['state']=='blocked_invalid_rows' and not gs
+        wrong_mapping=p/'wrong-mapping.csv';wrong_mapping.write_text('player_id,player_url,evidence,gender\n1,https://www.tennisexplorer.com/player/example/,https://example.test/identity,men\n')
+        try:build_plan(a,r,wrong_mapping,{**wd,'mappingSha256':digest(wrong_mapping)},category='women-doubles');raise AssertionError('wrong gender mapping accepted')
+        except ValueError:pass
+        dup_header=p/'dup-header.csv';dup_header.write_text('ranking_date,rank,rank,player_id,points\n20240108,5,1,1,100\n')
+        try:build_plan(a,dup_header,m,{**wd,'rankingSha256':digest(dup_header)},category='women-doubles');raise AssertionError('duplicate CSV header accepted')
+        except ValueError:pass
+        try:build_plan(a,team,m,{**wd,'rankingSha256':digest(team)},category='women-doubles');raise AssertionError('team ranking accepted')
+        except ValueError:pass
+    print('PASS V31 all four categories; women individual doubles, category-tag validation and duplicate header rejection')
     print('PASS V30 individual mens doubles scope, category isolation, team input rejection and staging')
     print('PASS V29 category isolation and WTA singles staging')
     print('PASS V28 reviewed CSV import: exact gaps, identity mapping, partial/full separation, checksums and non-overwrite staging')
