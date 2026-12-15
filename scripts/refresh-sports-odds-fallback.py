@@ -44,6 +44,16 @@ def winner_gap(row,sport,now):
  if str(row.get('status') or '').strip().lower() not in ('scheduled','live'):return 0
  # Keep fallback and exact-event recovery priorities consistent. A stale,
  # anonymous, wrong-phase or conflicting quote must not suppress retries.
+ if sport=='basketball':
+  # Exclude fixtures that cannot be verified as active. Delegate quote
+  # validation to the same predicate used by the primary market collector.
+  if row.get('sourceConflicts') or row.get('supplemental') or row.get('kickoffConfirmed') is False or row.get('discipline')=='ebasketball':return 0
+  try:
+   kickoff=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00'))
+   if kickoff.tzinfo is None or kickoff.astimezone(TZ).date().isoformat()!=row.get('date'):return 0
+   if (row['status']=='scheduled' and kickoff<=now) or (row['status']=='live' and (kickoff>now or now-kickoff>dt.timedelta(hours=4))):return 0
+  except (KeyError,AttributeError,TypeError,ValueError):return 0
+  return C['P']['winner_coverage_gap'](row,sport,now)
  if sport=='volleyball':return C['P']['winner_coverage_gap'](row,sport,now)
  football=sport=='football'
  if football:
