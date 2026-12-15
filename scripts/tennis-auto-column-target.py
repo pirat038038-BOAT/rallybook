@@ -1,5 +1,5 @@
 """Final hourly tennis coverage after all existing collectors; no network calls."""
-import datetime as dt,gzip,json,os,pathlib,runpy,subprocess
+import datetime as dt,gzip,json,os,pathlib,runpy,subprocess,time
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 DAILY=ROOT/'dist/daily'
@@ -205,6 +205,25 @@ def rank_gap_streaks(current, previous, now_stamp, previous_stamp, same_high_def
         result[field]={'byMatchId':rows,'thresholdCounts':{str(n):sum(v>=n for v in rows.values()) for n in RANK_STREAK_THRESHOLDS},'longest':max(rows.values(),default=0)}
     return result
 
+def classify_profile_requests(requests, runner=subprocess.run):
+    """Resolve identical full requests once, then restore original side order."""
+    unique=[];positions=[];seen={}
+    for request in requests:
+        key=json.dumps(request,sort_keys=True,separators=(',',':'),ensure_ascii=False)
+        if key not in seen:
+            seen[key]=len(unique)
+            unique.append(request)
+        positions.append(seen[key])
+    if not unique:
+        return [],0
+    out=runner(['node','-e',JS],input=json.dumps(unique,ensure_ascii=False),text=True,
+               capture_output=True,cwd=ROOT,timeout=25,check=True)
+    flags=json.loads(out.stdout)
+    states=('confirmed','review','archiveOnly','missing','unlinked')
+    if not isinstance(flags,list) or len(flags)!=len(unique) or any(x not in states for x in flags):
+        raise ValueError('invalid result')
+    return [flags[i] for i in positions],len(unique)
+
 def self_test():
     assert metric(0,0)['state']=='not_applicable'
     assert metric(11,9)['shortfall90']==1
@@ -264,6 +283,24 @@ def self_test():
     assert rank_gap_streaks(fresh,streak_day,now_stamp,(now-dt.timedelta(hours=3)).isoformat(),True)['careerHighA']['longest']==1
     assert rank_gap_streaks({'state':'unavailable'},streak_day,now_stamp,old_stamp,True)=={}
     assert rank_gap_streaks(sample(['a','b'],[],'careerHighA'),streak_day,now_stamp,old_stamp,True)['careerHighA']['longest']==0
+    class Result:
+        stdout=''
+    calls=[]
+    def fake_runner(args,**kwargs):
+        req=json.loads(kwargs['input']);calls.append(req)
+        result=Result();result.stdout=json.dumps(['confirmed','review'][:len(req)])
+        return result
+    one={'kind':'singles','members':[{'url':'a','name':'A','gender':'women'}]}
+    two={'kind':'singles','members':[{'url':'a','name':'A','gender':'men'}]}
+    reordered={'members':[{'gender':'women','name':'A','url':'a'}],'kind':'singles'}
+    flags,n=classify_profile_requests([one,two,reordered,one],fake_runner)
+    assert n==2 and flags==['confirmed','review','confirmed','confirmed'] and len(calls)==1
+    assert classify_profile_requests([],fake_runner)==([],0) and len(calls)==1
+    def malformed_runner(*args,**kwargs):
+        result=Result();result.stdout='[]';return result
+    try:classify_profile_requests([one],malformed_runner)
+    except ValueError:pass
+    else:raise AssertionError('invalid profile result accepted')
     test=subprocess.run(['node','-e',JS,'--','--self-test'],input='[]',text=True,capture_output=True,cwd=ROOT,timeout=25,check=True)
     assert json.loads(test.stdout)==[]
     print('PASS tennis target arithmetic, freshness, unchanged-ID recovery, exact teams and career-high conflict separation')
@@ -316,12 +353,10 @@ def main():
                 requests.append({'kind':row[10],'members':[{**m,'gender':m.get('gender') or gender} for m in members] if unique else []})
             if all(numeric):extras['numericRankAB'].append(mid)
         profile_status='checked'
-        high_states={}
+        high_states={};unique_requests=None;profile_started=time.monotonic()
         try:
-            out=subprocess.run(['node','-e',JS],input=json.dumps(requests),text=True,capture_output=True,cwd=ROOT,timeout=25,check=True)
-            flags=json.loads(out.stdout)
+            flags,unique_requests=classify_profile_requests(requests)
             states=('confirmed','review','archiveOnly','missing','unlinked')
-            if len(flags)!=len(requests) or any(x not in states for x in flags):raise ValueError('invalid result')
             for side,offset in (('A',0),('B',1)):
                 subset=flags[offset::2]
                 high_states[side]={state:subset.count(state) for state in states}
@@ -330,7 +365,7 @@ def main():
         for key,known_ids in extras.items():
             cols[key]={**metric(len(groups),len(known_ids)),'missingMatchIds':sorted(set(groups)-set(known_ids)),'eligibleMatchIds':sorted(groups)} if not key.startswith('careerHigh') or profile_status=='checked' else {'state':'unavailable'}
         days.append({'date':day,'state':'checked','matches':len(groups),'snapshotUpdatedAt':doc.get('updatedAt'),
-                     'profileAudit':profile_status,'careerHighSideStates':high_states,'columns':cols,'rankGroups':grouped_rank_coverage(groups,doc['events'],cols),'below90':[k for k,v in cols.items() if v['state']=='below_target'],
+                     'profileAudit':profile_status,'profilePerformance':{'requestedSides':len(requests),'uniqueRequests':unique_requests,'reusedRequests':len(requests)-unique_requests if unique_requests is not None else None,'elapsedMs':round((time.monotonic()-profile_started)*1000)},'careerHighSideStates':high_states,'columns':cols,'rankGroups':grouped_rank_coverage(groups,doc['events'],cols),'below90':[k for k,v in cols.items() if v['state']=='below_target'],
                      'allApplicableMet':bool(groups) and all(v['state'] in ('met','not_applicable') for v in cols.values())})
     report={'date':now.date().isoformat(),'generatedAt':now.isoformat(),'targetPct':90,'fixtureSourceUpdatedAt':index.get('lastSuccessAt') or index.get('updatedAt'),
             'days':days,'basis':'Final retained canonical snapshots; age requires date of birth, career high requires confirmed player-profile evidence without unresolved rank conflicts; both distinct members required for doubles. Numeric ranking excludes explicit unranked zero; rankA/B include verified unranked records. Specific surface excludes mixed courts. Winner/score only completed. AI analysis derived, not a source field. No guarantee of worldwide or provider coverage.'}
