@@ -371,3 +371,15 @@ assert.equal(R.rankMovementAlerts(v24Doc,v24Url,'2026-01-10','2026-01-31').rows.
 assert.equal(R.rankAlertSheets([{name:'Test'}],[v24])[1].rows.length,9);
 assert(R.rankAlertsHtml([{name:'A & B'}],[v24]).includes('A &amp; B'));
 console.log('PASS V24 exact publication transitions, pre-filter baseline, entry/return/drop, missing and partial data, duplicate references, archive-best evidence and export');
+
+const moversDoc={today:'2026-02-01',calendarVerified:true,expected:['2026-01-05','2026-01-12','2026-02-02'],publications:[['2026-01-05','',true],['2026-01-12','',true]],players:{'https://example.test/a/':[[0,10],[1,5]],'https://example.test/b/':[[0,5],[1,10]],'https://example.test/c/':[[1,20]],'https://example.test/d/':[[0,21]],'https://example.test/e/':[[0,40],[1,40]],'https://example.test/f/':[[0,9],[0,8]]}};
+const moversReport=R.rankLatestMovers(moversDoc,'men-singles');
+assert.equal(moversReport.status,'ready');assert.equal(moversReport.date,'2026-01-12');assert.equal(moversReport.rows.length,4);
+for(const key of ['up','down','same','entry','drop','invalid'])assert.equal(moversReport.counts[key],1,key);
+const moversMissing=R.rankLatestMovers({...moversDoc,publications:[moversDoc.publications[0]]},'men-singles');
+assert.equal(moversMissing.status,'incomplete_pair');
+assert.equal(R.rankLatestMovers({...moversDoc,calendarVerified:false},'men-singles').status,'unverified_calendar');
+assert.equal(R.rankLatestMoversSheets([moversReport,moversMissing])[0].rows[2][4],null);
+assert.equal(R.rankLatestMoversSheets([moversReport])[1].rows.length,5);
+assert(R.rankLatestMoversHtml([moversReport],'entry').includes('เข้าอันดับระหว่างสองประกาศ'));
+console.log('PASS V24 latest movers archive comparison and export');
