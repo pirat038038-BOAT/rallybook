@@ -98,7 +98,7 @@ def page_html(title,body):
     nav+="".join('<a class="sub" href="'+link("/leagues",continent=area)+'">› '+e(area)+'</a>' for area in AREAS)
     nav+='<div class="nav-label">Analytics</div><a href="/season-center">Season / Standings / Form</a><a href="/h2h">Head to Head</a>'
     nav+="".join('<a href="'+link("/browse",entity=key)+'">'+label+'</a>' for label,key in (("Teams","teams"),("Players","people"),("Ranking Center","ranking-center"),("Seasons","seasons"),("Transfers","transfers")))
-    nav+='<div class="nav-label">Data Center</div><a href="/coverage">Priority A Coverage</a><a href="/league-modules">250 League Module Center</a><a href="/daily-columns">250 League Daily Columns</a><a href="/hourly-health">250 League Hourly Health</a><a href="/canonical-audit">250 League Binding Audit</a><a href="/season-inventory">250 League Season Inventory</a><a href="/team-inventory">250 League Team Inventory</a><a href="/team-profile">250 League Team Profile</a><a href="/player-profile">250 League Player Profile</a><a href="/upcoming-inventory">250 League Upcoming Fixtures</a><a href="/history-inventory">250 League Historical Results</a><a href="/standings-inventory">250 League Standings</a><a href="/opponent-rank">Historical Opponent Ranking</a><a href="/ranking-graph">250 League Ranking Graph</a><a href="/odds-graph">250 League Ranking &amp; Odds Graph</a><a href="/form-inventory">250 League Form Analysis</a><a href="/team-comparison">250 League Team Comparison</a><a href="/stats-inventory">250 League Statistics &amp; Lineups</a><a href="/set-analysis">250 League Set Analysis</a><a href="/league-odds">250 League Odds</a><a href="/league-odds-history">250 League Odds History</a><a href="/browse?entity=quality">Data Quality</a>'
+    nav+='<div class="nav-label">Data Center</div><a href="/coverage">Priority A Coverage</a><a href="/league-modules">250 League Module Center</a><a href="/daily-columns">250 League Daily Columns</a><a href="/hourly-health">250 League Hourly Health</a><a href="/performance">Volleyball Performance</a><a href="/canonical-audit">250 League Binding Audit</a><a href="/season-inventory">250 League Season Inventory</a><a href="/team-inventory">250 League Team Inventory</a><a href="/team-profile">250 League Team Profile</a><a href="/player-profile">250 League Player Profile</a><a href="/upcoming-inventory">250 League Upcoming Fixtures</a><a href="/history-inventory">250 League Historical Results</a><a href="/standings-inventory">250 League Standings</a><a href="/opponent-rank">Historical Opponent Ranking</a><a href="/ranking-graph">250 League Ranking Graph</a><a href="/odds-graph">250 League Ranking &amp; Odds Graph</a><a href="/form-inventory">250 League Form Analysis</a><a href="/team-comparison">250 League Team Comparison</a><a href="/stats-inventory">250 League Statistics &amp; Lineups</a><a href="/set-analysis">250 League Set Analysis</a><a href="/league-odds">250 League Odds</a><a href="/league-odds-history">250 League Odds History</a><a href="/browse?entity=quality">Data Quality</a>'
     return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+e(title)+'</title><style>'+CSS+'</style><header><h1>Rallybook – Volleyball Center</h1></header><main><div class="shell"><aside class="sidebar">'+nav+'</aside><div class="content"><h1>'+e(title)+'</h1>'+body+'<p><small>Local preview · stored data only</small></p></div></div></main></html>'
 def leagues(conn,p):
     import json
@@ -1164,6 +1164,22 @@ def hourly_health_page(conn,p):
     body+=section("Per-league season and source health",table(data["rows"]))+pagination("/hourly-health",p,page,data["total"],data["pageSize"])
     return page_html(title,body+"<p>"+e(data["note"])+"</p>")
 
+def performance_page(conn,p):
+    from volleyball_performance_v655 import build
+    sid=integer(p,"season_id",0) or None
+    data=build(conn,season_id=sid)
+    title="Volleyball Performance V6.55"
+    if data["state"]!="audited":return page_html(title,table([{"missing_table":v} for v in data["missingTables"]]))
+    form='<form action="/performance">'+select_field("season_id",[(r["seasonId"],r["league"]+" · "+r["season"]) for r in data["seasons"]],sid,"Index audit only")+'<button>Run local benchmark</button></form>'
+    body=cards({"Target leagues":data["targetCompetitions"],"Stored seasons":len(data["seasons"])})+form
+    body+=section("Index readiness",table(data["indexes"]))
+    if data["benchmark"]:
+        b=data["benchmark"]
+        body+=section("Before / after query benchmark",table([{"scenario":k,**b[k]} for k in ("before","after")]))
+        body+=cards({"Same results":b["sameResults"],"VM step reduction %":b["vmReductionPct"]})
+    body+='<p>Optional migration: python scripts/volleyball_performance_v6.py DATABASE --apply</p>'
+    return page_html(title,body+"<p>"+e(data["note"])+"</p>")
+
 def render(conn,path,params):
     if path=="/":
         return page_html("ภาพรวมฐานข้อมูล",cards(inventory(conn)))
@@ -1189,6 +1205,7 @@ def render(conn,path,params):
     if path=="/daily":return daily_page(conn,params)
     if path=="/daily-columns":return daily_columns_page(conn,params)
     if path=="/hourly-health":return hourly_health_page(conn,params)
+    if path=="/performance":return performance_page(conn,params)
     if path=="/season-center":return season_page(conn,params)
     if path=="/h2h":return h2h_page(conn,params)
     if path=="/coverage":return coverage_page(conn,params)
