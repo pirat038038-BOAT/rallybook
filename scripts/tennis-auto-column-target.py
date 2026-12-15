@@ -264,6 +264,38 @@ def classify_profile_requests(requests, runner=subprocess.run):
         raise ValueError('invalid result')
     return [flags[i] for i in positions],len(unique)
 
+def verify_column_integrity(day):
+    """Validate audit arithmetic and canonical IDs without treating missing as invalid."""
+    if day.get('state')!='checked':
+        return {'state':'unavailable','issues':[]}
+    issues=[]
+    columns=day.get('columns',{})
+    if not isinstance(columns,dict) or not columns:
+        return {'state':'invalid','issues':[{'field':'*','reason':'missing_columns'}]}
+    board_count=day.get('matches')
+    if type(board_count) is not int or board_count<0:
+        return {'state':'invalid','issues':[{'field':'*','reason':'invalid_board_count'}]}
+    board=columns.get('date',{}).get('eligibleMatchIds',[])
+    if not isinstance(board,list) or not all(isinstance(x,str) for x in board) or len(board)!=board_count or len(set(board))!=board_count:
+        return {'state':'invalid','issues':[{'field':'date','reason':'invalid_board_ids'}]}
+    board=set(board)
+    for field,c in columns.items():
+        if not isinstance(c,dict):
+            issues.append({'field':field,'reason':'invalid_column'});continue
+        if c.get('state')=='unavailable':continue
+        a,b=c.get('eligibleMatchIds'),c.get('missingMatchIds')
+        if not isinstance(a,list) or not isinstance(b,list) or not all(isinstance(x,str) for x in a+b):
+            issues.append({'field':field,'reason':'invalid_id_lists'});continue
+        eligible,missing=set(a),set(b)
+        if len(a)!=len(eligible) or len(b)!=len(missing) or not missing<=eligible or not eligible<=board:
+            issues.append({'field':field,'reason':'duplicate_or_out_of_scope_ids'});continue
+        if field not in ('winner','setScore') and eligible!=board:
+            issues.append({'field':field,'reason':'incomplete_denominator'});continue
+        expected=metric(len(eligible),len(eligible)-len(missing))
+        if any(c.get(k)!=v for k,v in expected.items()):
+            issues.append({'field':field,'reason':'arithmetic_mismatch'})
+    return {'state':'invalid' if issues else 'valid','issues':issues}
+
 def self_test():
     assert metric(0,0)['state']=='not_applicable'
     assert metric(11,9)['shortfall90']==1
@@ -337,6 +369,21 @@ def self_test():
     assert persistent_column_gaps(sample(['a'],[]),current_gap,(now+dt.timedelta(hours=49)).isoformat(),stamp,True)['priceAB']['longestHours']==0
     assert persistent_column_gaps(sample(['a'],['a']),current_gap,(now+dt.timedelta(hours=51)).isoformat(),stamp,True)['priceAB']['longestHours']==0
     assert persistent_column_gaps({'state':'missing'},current_gap,stamp,prev_stamp,True)=={}
+    # Audit integrity must never confuse a complete denominator with complete data.
+    integrity={'state':'checked','matches':2,'columns':{
+        'date':{**metric(2,2),'eligibleMatchIds':['a','b'],'missingMatchIds':[]},
+        'priceAB':{**metric(2,1),'eligibleMatchIds':['a','b'],'missingMatchIds':['b']},
+        'winner':{**metric(1,0),'eligibleMatchIds':['a'],'missingMatchIds':['a']},
+        'careerHighA':{'state':'unavailable'}}}
+    assert verify_column_integrity(integrity)=={'state':'valid','issues':[]}
+    for bad,reason in [
+        ({**metric(2,1),'eligibleMatchIds':['a','a'],'missingMatchIds':['a']},'duplicate_or_out_of_scope_ids'),
+        ({**metric(2,1),'eligibleMatchIds':['a','b'],'missingMatchIds':['z']},'duplicate_or_out_of_scope_ids'),
+        ({**metric(1,1),'eligibleMatchIds':['a'],'missingMatchIds':[]},'incomplete_denominator'),
+        ({**metric(2,2),'eligibleMatchIds':['a','b'],'missingMatchIds':['b']},'arithmetic_mismatch')]:
+        modified={**integrity,'columns':{**integrity['columns'],'priceAB':bad}}
+        assert verify_column_integrity(modified)=={'state':'invalid','issues':[{'field':'priceAB','reason':reason}]}
+    assert verify_column_integrity({'state':'missing'})['state']=='unavailable'
     class Result:
         stdout=''
     calls=[]
@@ -447,9 +494,10 @@ def main():
         d['rankRecoveryPriorities']=rank_recovery_priorities(d)
         d['rankGapStreaks']=rank_gap_streaks(d,prior_days.get(d['date'],{}),report['generatedAt'],prior_stamp,same_definition)
         d['persistentColumnGaps']=persistent_column_gaps(d,prior_days.get(d['date'],{}),report['generatedAt'],prior_stamp,same_definition)
+        d['dataQualityVerification']=verify_column_integrity(d)
     report['persistentColumnGapPolicy']='Elapsed hours since first continuously observed missing cell; same date and match ID; resets on recovery, unavailable evidence, gap over two hours, or career-high definition change. Not provider attempts.'
     report['columnRecoveryQueue']=column_recovery_queue(days)
-    report['todayTargetMet']=report['sourceFreshness']['state']=='fresh' and bool(days and days[0].get('allApplicableMet'))
+    report['todayTargetMet']=report['sourceFreshness']['state']=='fresh' and bool(days and days[0].get('allApplicableMet') and days[0]['dataQualityVerification']['state']=='valid')
     tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':')),encoding='utf-8');os.replace(tmp,dest)
     print(json.dumps({'date':report['date'],'days':[{k:v for k,v in d.items() if k not in ('columns','rankGroups','rankGroupChanges','rankRecoveryPriorities','beforeAfter','rankGapStreaks','persistentColumnGaps')} for d in days]},ensure_ascii=False),flush=True)
     summary=os.environ.get('GITHUB_STEP_SUMMARY')
