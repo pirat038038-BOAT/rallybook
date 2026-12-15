@@ -87,7 +87,7 @@ jobs:
         run: node scripts/check-tennis-hourly-public.cjs --verify-columns
   recover:
     needs: verify
-    if: ${{ always() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.verify.outputs.public_outcome == 'failure' }}
+    if: ${{ always() && contains(fromJSON('["schedule","push","workflow_dispatch"]'), github.event_name) && github.ref == 'refs/heads/main' && needs.verify.outputs.public_outcome == 'failure' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
