@@ -187,7 +187,7 @@ function rankLatestMoversSheets(reports){
  const summary=[['ประเภท','ประกาศก่อนหน้า','ประกาศล่าสุด','สถานะ','ดีขึ้น','ลดลง','เท่าเดิม','เข้าอันดับ','หลุดอันดับ','รายการไม่ถูกต้อง']];
  const details=[['ประเภท','ประกาศก่อนหน้า','ประกาศล่าสุด','URL นักกีฬา','อันดับก่อนหน้า','อันดับล่าสุด','ความต่าง','เหตุการณ์']];
  for(const r of reports){
-  const c=r.counts||{};summary.push([r.key,r.previousDate,r.date,r.error?'load_failed':r.status,c.up??null,c.down??null,c.same??null,c.entry??null,c.drop??null,c.invalid??null]);
+  const c=r.status==='ready'?r.counts:{};summary.push([r.key,r.previousDate??null,r.date??null,r.error?'load_failed':r.status,c.up??null,c.down??null,c.same??null,c.entry??null,c.drop??null,c.invalid??null]);
   for(const x of r.rows||[])details.push([r.key,r.previousDate,r.date,x.url,x.old,x.current,x.delta,rankMoverLabels[x.event]]);
  }
  return [{name:'Latest movement summary',rows:summary},{name:'Latest movers',rows:details}];
@@ -729,8 +729,8 @@ root.addEventListener('click',async e=>{
  }
 });
 root.addEventListener('change',e=>{
- const filter=e.target.closest?.('[data-rh-movers-filter]');
- if(!filter){draw();return}
+ const filter=e?.target?.closest?.('[data-rh-movers-filter]');
+ if(!filter)return draw();
  const section=filter.closest('[data-rh-movers]'),reports=moverResults.get(section);
  if(reports)section.querySelector('[data-rh-movers-result]').innerHTML=rankLatestMoversHtml(reports,filter.value);
 });for(const event of ['click','focusin','keydown'])root.addEventListener(event,e=>{if(event==='keydown'&&!['Enter',' '].includes(e.key))return;const point=e.target.closest('circle, [data-rh-bar], [data-rh-bar-label]');if(point?.querySelector('title')){if(event==='keydown')e.preventDefault();const detail=point.querySelector('title').textContent;root.querySelector('[data-rh-detail]').textContent=detail;const local=point.closest('[data-rh-view-panel]')?.querySelector('[data-rh-local-detail]');if(local)local.textContent=detail}});await draw()}
