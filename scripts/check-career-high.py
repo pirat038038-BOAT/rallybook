@@ -1526,9 +1526,23 @@ with tempfile.TemporaryDirectory() as tmp:
  (folder/'2026-12-10.json.gz').write_bytes(gzip.compress(json.dumps(v23_double).encode()))
  v23_g,v23_stats=E['daily_rank_gaps'](v138_c,v138_verified,{},folder,dt.date(2026,12,10))
  assert len(v23_g)==2 and v23_stats['completableTodaySides']==0
+ assert v23_stats['pairedTodaySides']==1
+ assert v23_g[v138_u]['todayPartnerGaps']=={v138_v:1}
+ assert v23_g[v138_v]['todayPartnerGaps']=={v138_u:1}
  v23_verified={**v138_verified,v138_v:{'doubles':{'rank':12}}}
  v23_g,v23_stats=E['daily_rank_gaps'](v138_c,v23_verified,{},folder,dt.date(2026,12,10))
  assert v23_g[v138_u]['completableTodaySides']==1 and v23_stats['completableTodaySides']==1
+# Once the first partner is selected, prefer the complementary lookup,
+# without treating either as verified or bypassing the cooldown.
+pair_gaps={u:dict(g) for u,g in q152_gaps.items()}
+pair_gaps[q152_urls[4]]['todayPartnerGaps']={q152_urls[0]:2}
+pair_gaps[q152_urls[0]]['todayPartnerGaps']={q152_urls[4]:2}
+pair_jobs=[j[0] for j in E['select_jobs'](q152_candidates,q152_verified,q152_attempts,{},q152_now,daily_gaps=pair_gaps,daily_slots=5)]
+assert pair_jobs[:2]==[q152_urls[4],q152_urls[0]]
+assert len(pair_jobs)==len(set(pair_jobs))==8 and q152_urls[19] in pair_jobs
+pair_blocked=[j[0] for j in E['select_jobs'](q152_candidates,q152_verified,{**q152_attempts,q152_urls[0]:q152_now-100},{},q152_now,daily_gaps=pair_gaps,daily_slots=5)]
+assert q152_urls[0] not in pair_blocked and len(pair_blocked)==8
+print('PASS complementary doubles lookup priority, fixed cap and cooldown')
 print('PASS: five current daily career-high profiles, current-day impact, periodic recheck and cooldown.')
 
 print('PASS hourly four-slot daily recovery, periodic recheck, cooldown and eight-request cap')
