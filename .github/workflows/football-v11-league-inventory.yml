@@ -8,6 +8,7 @@ on:
       - 'dist/football.js'
       - 'scripts/football-v11-league-odds-audit.py'
       - 'scripts/football-v11-hourly-health.py'
+      - 'scripts/football-v11-league-dashboard.py'
   workflow_dispatch:
   schedule:
     - cron: '23 * * * *'
@@ -35,6 +36,10 @@ jobs:
         run: |
           python scripts/football-v11-hourly-health.py > football-hourly-health.json
           python -c "import json; d=json.load(open('football-hourly-health.json')); print(d['status'],d['warnings']); print('## Football snapshot health: '+d['status'],file=open('$GITHUB_STEP_SUMMARY','a')); print(json.dumps(d['warnings'],ensure_ascii=False),file=open('$GITHUB_STEP_SUMMARY','a'))"
+      - name: Build standalone league dashboard
+        run: |
+          python scripts/football-v11-league-dashboard.py
+          test -s football-league-dashboard.html
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -44,3 +49,4 @@ jobs:
             football-league-inventory.json
             football-league-odds-audit.json
             football-hourly-health.json
+            football-league-dashboard.html
