@@ -73,10 +73,11 @@ function refreshCareerHigh(now=Date.now()){
  });
  return highRequest;
 }
-function ensure(prefetchDate){if(!ready){
+function ensure(prefetchDate,verifiedIndex){if(!ready){
  // For the most common entry (today), start the shard and index in the same network round.
  // The verified index remains authoritative; no unindexed speculative result may be displayed.
- const indexRequest=get('daily/index.json');
+ // The background refresh has already fetched the authoritative index.
+ const indexRequest=verifiedIndex?Promise.resolve(verifiedIndex):get('daily/index.json');
  const direct=prefetchDate===TODAY?dailyPrimaryRequest(prefetchDate):null;
  if(direct)direct.catch(()=>{});
  const indexed=indexRequest.then(i=>{
@@ -1520,7 +1521,9 @@ async function refreshDailyAssets(now=Date.now()){
    index=latest;refreshCareerHigh();$('daily-range').textContent=freshnessLabel(index);
    await refreshDailySupplement();return;
   }
-  ready=null;registryReady=null;upcomingReady=null;calendarReady=null;await ensure();cachedDays.clear();$('daily-range').textContent=freshnessLabel(index);await renderDaily();
+  // Invalidate old shards before prefetching, reuse this exact index.
+  ready=null;registryReady=null;upcomingReady=null;calendarReady=null;cachedDays.clear();
+  await ensure(value('daily-date'),latest);$('daily-range').textContent=freshnessLabel(index);await renderDaily();
  }catch{$('daily-range').textContent='ตรวจอัปเดตไม่สำเร็จ · กำลังแสดงข้อมูลล่าสุดที่โหลดไว้ ระบบจะลองใหม่อัตโนมัติ'}finally{refreshingDaily=false}
 }
 setInterval(()=>refreshDailyAssets(),DAILY_AUTO_REFRESH_MS);window.addEventListener('focus',()=>refreshDailyAssets());
