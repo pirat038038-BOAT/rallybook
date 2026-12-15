@@ -75,6 +75,9 @@ jobs:
       - name: Verify compressed public Daily snapshot independently
         if: ${{ steps.public_check.outcome == 'success' }}
         run: node scripts/check-tennis-hourly-public.cjs --verify-snapshot
+      - name: Verify public tennis odds report independently of fixture freshness
+        if: ${{ steps.public_check.outcome == 'success' }}
+        run: node scripts/check-tennis-hourly-public.cjs --verify-odds
   recover:
     needs: verify
     if: ${{ always() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.verify.outputs.public_outcome == 'failure' }}
