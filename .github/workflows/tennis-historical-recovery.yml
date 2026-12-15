@@ -38,7 +38,9 @@ jobs:
       - name: Plan recovery
         env:
           BATCH_LIMIT: ${{ inputs.limit || 8 }}
-        run: python scripts/refresh-historical-rankings.py --historical-gaps --limit "$BATCH_LIMIT" > historical-recovery-plan.json
+        run: |
+          set -o pipefail
+          python scripts/refresh-historical-rankings.py --historical-gaps --limit "$BATCH_LIMIT" | tee historical-recovery-plan.json
       - name: Collect verified dated snapshots
         if: github.event_name == 'workflow_dispatch' && inputs.collect
         env:
