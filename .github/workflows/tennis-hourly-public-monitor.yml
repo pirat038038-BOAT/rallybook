@@ -74,8 +74,7 @@ jobs:
         run: node scripts/check-tennis-hourly-public.cjs
       - name: Verify compressed public Daily snapshot independently
         if: ${{ steps.public_check.outcome == 'success' }}
-        continue-on-error: true
-        run: python3 scripts/tennis-external-watchdog.py --verify-snapshot
+        run: node scripts/check-tennis-hourly-public.cjs --verify-snapshot
   recover:
     needs: verify
     if: ${{ always() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.verify.outputs.public_outcome == 'failure' }}
