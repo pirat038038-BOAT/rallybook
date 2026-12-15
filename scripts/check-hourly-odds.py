@@ -132,7 +132,7 @@ with tempfile.TemporaryDirectory() as tmp:
 import ast
 p=ROOT/'scripts/refresh-sports-odds-fallback.py';tree=ast.parse(p.read_text())
 funcs=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ('fair_jobs','select_jobs','basketball_active','winner_gap','recovery_metrics','blocked_status','cooldown_active','set_cooldown')]
-ns={'dt':dt,'TZ':TZ,'re':__import__('re'),'C':{'P':runpy.run_path(str(ROOT/'scripts/scores24-markets.py'))}};exec(compile(ast.Module(body=funcs,type_ignores=[]),str(p),'exec'),ns)
+ns={'dt':dt,'TZ':TZ,'re':__import__('re'),'C':{'P':runpy.run_path(str(ROOT/'scripts/scores24-markets.py')),'C':runpy.run_path(str(ROOT/'scripts/sports-context.py'))}};exec(compile(ast.Module(body=funcs,type_ignores=[]),str(p),'exec'),ns)
 sports=['football','basketball','volleyball','badminton']
 league=[(sport,f'{sport}-{i}') for sport in sports for i in range(20 if sport=='football' else 3)]
 event=[(sport,f'{sport}-detail') for sport in sports]
@@ -149,7 +149,7 @@ assert len(set(ns['select_jobs'](league+event,event,set(event),40,age,relevance)
 # A stale or incomplete priceInfo is not evidence of a healthy current market.
 winner=ns['winner_gap']
 offer={'market':'match_winner','sides':[{'price':1.8,'bookmaker':'Example'},{'price':2.1,'bookmaker':' example '}],'draw':3.4,'drawBookmaker':'EXAMPLE','sameBookmaker':True,'identityVerified':True,'checkedAt':fresh_stamp}
-for sport in sports:
+for sport in (s for s in sports if s!='basketball'):
  for status in ('scheduled','live'):
   fixture={'status':status,'priceInfo':offer}
   if sport in ('football','volleyball','basketball'):
@@ -176,6 +176,25 @@ for sport in sports:
    assert winner({**fixture,'priceInfo':{**offer,'sides':[{'price':1.8,'bookmaker':placeholder},{'price':2.1,'bookmaker':placeholder}]}},sport,now)==2
  for status in ('completed','cancelled','unknown',''):
   assert winner({'status':status},sport,now)==0
+# Basketball now uses the production selector, which requires a verified
+# row-bound source and the displayed pair (not an anonymous generic quote).
+for status in ('scheduled','live'):
+ kickoff=now+dt.timedelta(hours=2) if status=='scheduled' else now-dt.timedelta(hours=3)
+ row={'id':'test-basketball-1','provider':'FixtureSource','aId':'a','bId':'b','date':kickoff.astimezone(TZ).date().isoformat(),'status':status,'start':kickoff.isoformat(),'prices':[1.8,2.1]}
+ quote={'market':'match_winner','provider':'Example','source':'https://example.com/match/1','identityVerified':True,'sameBookmaker':True,'phase':'prematch' if status=='scheduled' else 'live','checkedAt':fresh_stamp,'sides':[{'price':1.8,'bookmaker':'Example'},{'price':2.1,'bookmaker':'Example'}],'rowBinding':{k:row[k] for k in ('id','provider','aId','bId','start')}}
+ assert winner(dict(row,priceInfo=quote),'basketball',now)==0
+ assert winner(dict(row,priceInfo=dict(quote,checkedAt=old_stamp)),'basketball',now)==1
+ assert winner(dict(row,priceInfo=dict(quote,checkedAt=old_stamp),priceQuotes=[quote]),'basketball',now)==0
+ for patch in (dict(checkedAt=future_stamp),dict(checkedAt='2026-11-27T11:55:00'),dict(phase='closing'),dict(phase='live' if status=='scheduled' else 'prematch'),dict(observationBasis='last_price_change'),dict(identityVerified=False),dict(sameBookmaker=False),dict(sides=5),dict(source=None),dict(rowBinding=dict(quote['rowBinding'],bId='wrong')),dict(sides=[dict(price=1.8,bookmaker='Other'),quote['sides'][1]]),dict(sides=[dict(price=True,bookmaker='Example'),quote['sides'][1]])):
+  assert winner(dict(row,priceInfo=dict(quote,**patch)),'basketball',now)==2,patch
+ for placeholder in ('unknown','not disclosed','not_disclosed','ไม่ระบุ bookmaker','n/a','-',' ','TBD'):
+  bad=dict(quote,sides=[dict(price=1.8,bookmaker=placeholder),dict(price=2.1,bookmaker=placeholder)])
+  assert winner(dict(row,priceInfo=bad),'basketball',now)==2,placeholder
+ assert winner(dict(row,priceInfo=quote,prices=[None,None]),'basketball',now)==2
+ assert winner({'status':status},'basketball',now)==0
+ for final_status in ('completed','cancelled','unknown',''):
+  assert winner(dict(row,status=final_status,priceInfo=quote),'basketball',now)==0
+print('PASS basketball fallback uses the production selector and exact quote binding')
 # Basketball fixtures must pass the real active identity and date gate.
 assert ns['basketball_active']({'id':'b','aId':'a','bId':'b','status':'scheduled','date':day.isoformat(),'start':(now+dt.timedelta(hours=1)).isoformat()},now)
 assert winner({'id':'b','aId':'a','bId':'a','status':'scheduled','date':day.isoformat(),'start':(now+dt.timedelta(hours=1)).isoformat()},'basketball',now)==0
