@@ -41,7 +41,7 @@ def select_jobs(rows,cache,now,limit=LIMIT):
         last=timestamp(cache.get('attempts',{}).get(mid,{}).get('at'))
         exact=old.get('binding')==bound and old.get('feed')==feed
         lineups=old.get('lineups') or []
-        complete_details=exact and len(lineups)==2 and all(g.get('elevenConfirmed') for g in lineups) and any(p.get('matchStats') for g in lineups for p in g.get('players',[])) and all(old.get('teamStats',{}).get(t) for t in bound['teamIds'])
+        complete_details=exact and len(lineups)==2 and all(g.get('elevenConfirmed') for g in lineups) and any(p.get('matchStats') for g in lineups for p in g.get('players',[])) and len(team_stats_cells(old))==len(bound['teamIds'])*len(TEAM_STATS)
         # Use existing provenance-aware archive projection, not presence alone.
         metadata=row.get('matchMetadata') or {}
         candidate=enrich(row,{mid:old}) if exact else None
@@ -171,10 +171,44 @@ def enrich(row,entries):
     elif not native_ok:
         for k in ('regulationHalves','regulationHalvesSource','regulationHalvesCheckedAt'):out.pop(k,None)
     return out
+def team_stats_cells(item):
+    """Validate observed team fields without filling absent cells."""
+    ids=(item.get('binding') or {}).get('teamIds') or []
+    groups=item.get('teamStats')
+    if len(ids)!=2 or len(set(ids))!=2 or not isinstance(groups,dict):return {}
+    cells={}
+    for tid in ids:
+        g=groups.get(tid)
+        if not isinstance(g,dict):continue
+        for k,v in g.items():
+            if k not in TEAM_STATS or type(v) not in (int,float) or not 0<=v<=1000000:continue
+            if k=='possessionPct' and v>100:continue
+            if k not in ('possessionPct','expectedGoals') and type(v) is not int:continue
+            cells[(tid,k)]=v
+        if cells.get((tid,'shotsOnTarget'),0)>cells.get((tid,'totalShots'),float('inf')):
+            cells.pop((tid,'shotsOnTarget'),None);cells.pop((tid,'totalShots'),None)
+    return cells
+
+def retain_team_snapshot(old,new):
+    """Keep the last complete compatible snapshot; never relabel old cells as fresh."""
+    a,b=team_stats_cells(old),team_stats_cells(new)
+    if not a:return new
+    if a.keys()<=b.keys() and all(b[k]==v for k,v in a.items()):return new
+    # A partial/conflicting retry is not authority to replace known values.
+    # Keep old section timestamp and report the retry separately.
+    out=dict(new)
+    out['teamStats']=old['teamStats']
+    out['teamStatsSource']=old.get('teamStatsSource',old.get('source'))
+    out['teamStatsCheckedAt']=old.get('teamStatsCheckedAt',old.get('checkedAt'))
+    out['teamStatsRetryReview']={'checkedAt':new.get('teamStatsCheckedAt',new.get('checkedAt')),
+        'missingRetainedCells':len(a.keys()-b.keys()),'conflictingCells':sum(k in b and b[k]!=v for k,v in a.items()),
+        'additionalCellsDeferred':len(b.keys()-a.keys())}
+    return out
+
 def retain_sections(old,new):
     # A partial retry cannot erase a previously validated section of the same match.
     if not old or old.get('binding')!=new.get('binding') or old.get('feed')!=new.get('feed'):return new
-    result=dict(new)
+    result=retain_team_snapshot(old,new)
     for section,prefix in [('lineups','lineup'),('teamStats','teamStats'),('regulationHalves','regulationHalves')]:
         if not new.get(section) and old.get(section):
             result[section]=old[section]

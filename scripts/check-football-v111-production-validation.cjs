@@ -1,0 +1,36 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),zlib=require('node:zlib'),crypto=require('node:crypto');
+const {assess,verifyCandidate,verifySources}=require('./football-v111-production-validation.cjs');
+const now=Date.parse('2026-12-15T03:00:00Z'),safe={networkRequests:0,canonicalWrites:0,publicationAuthorized:false},checkedAt=new Date(now).toISOString();
+const days=Array.from({length:13},(_,i)=>({date:new Date(Date.parse('2026-12-15T00:00:00Z')+i*86400000).toISOString().slice(0,10),rows:1})),missingDates=['2026-12-28'];
+const metrics=['priorityAHistory','startingXI','playerHistory','teamFullStats','fixtureFreshness','odds.freshComplete'].map(id=>({id,known:1,eligible:10}));
+const gaps=metrics;
+const x={rc:{...safe,checkedAt,mode:'isolatedReleaseCandidate',releaseReady:false,historyRows:10,restoredContexts:1,historyAdded:0,coverageGaps:gaps,days},daily:{...safe,checkedAt,days,missingDates,totals:{gender:{eligible:10,before:1,after:2,filled:1}},belowTarget:['gender'],unknown:[]},hourly:{...safe,checkedAt,mode:'combinedReadOnlyStagingReview',releaseReady:false,stageResults:{restoredContexts:1,historyAdded:0},gaps,metrics,missingDates},sourceHistory:{...safe,totalRows:1,cutoffExclusive:'2026-12-15'},sourceRanks:{...safe,completed:1,rankSnapshots:1,knownRankPairs:1,leagueSeasons:1,cutoffExclusive:'2026-12-15'},mapping:{...safe,sourceRows:1,states:{unresolvedTeam:1}},fixtures:{...safe,totalRows:1,confirmedBangkokFixtures:0},teamPlan:{...safe,checkedAt,totals:{ready:1},jobs:[{providerRequestAuthorized:false,canonicalWriteAllowed:false}]}};
+const r=assess(x,now);
+assert.equal(r.releaseReady,false);
+assert.equal(r.publicationAuthorized,false);
+assert.ok(r.blocked.includes('dailyColumns'));
+assert.ok(r.blocked.includes('sourceIdentityMapping'));
+assert.ok(r.unknown.includes('browserSmoke'));
+assert.equal(r.checks.find(c=>c.id==='calculatedSourceRankPairs').status,'pass');
+assert.throws(()=>assess({...x,daily:{...x.daily,belowTarget:[]}},now),/Daily gate mismatch/);
+assert.throws(()=>assess({...x,sourceRanks:{...x.sourceRanks,cutoffExclusive:'2026-12-14'}},now),/Inconsistent source/);
+assert.throws(()=>assess({...x,teamPlan:{...x.teamPlan,jobs:[{providerRequestAuthorized:true}]}},now),/Unsafe summary/);
+assert.throws(()=>assess({...x,rc:{...x.rc,publicationAuthorized:true}},now),/Unsafe report/);
+assert.throws(()=>assess({...x,rc:{...x.rc,restoredContexts:2}},now),/Candidate report mismatch/);
+const h={provider:'OpenFootball',mode:'dateOnlyHistoricalSource',publicationAuthorized:false,cutoffExclusive:'2026-12-15',matches:[{id:'of1',start:null,canonicalBinding:null,status:'completed',sourceDate:'2026-12-14',leagueId:'FB0001',season:'2026-27',a:'A',b:'B'}]};
+const q={provider:'OpenFootball',mode:'calculatedSourceStandings',publicationAuthorized:false,cutoffExclusive:'2026-12-15',tables:[{official:false}],rankSnapshots:[{sourceMatchId:'of1',sourceDate:'2026-12-14',leagueId:'FB0001',season:'2026-27',teamA:'A',teamB:'B',rankA:1,rankB:2,rankDifference:1,officialRank:false}]};
+assert.equal(verifySources(x.sourceHistory,x.sourceRanks,h,q).knownRankPairs,1);
+assert.throws(()=>verifySources(x.sourceHistory,x.sourceRanks,h,{...q,rankSnapshots:[{...q.rankSnapshots[0],teamB:'Wrong'}]}),/identity mismatch/);
+assert.throws(()=>verifySources(x.sourceHistory,x.sourceRanks,h,{...q,rankSnapshots:[{...q.rankSnapshots[0],rankDifference:3}]}),/Invalid rank pair/);
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'rallybook-football-rc-'));
+try{
+ const b=zlib.gzipSync(JSON.stringify({sport:'football',matches:[{}]}));
+ fs.writeFileSync(path.join(dir,'history.json.gz'),b);
+ const rc={candidateDirectory:dir,historyRows:1,days:[],manifest:[{path:'history.json.gz',bytes:b.length,sha256:crypto.createHash('sha256').update(b).digest('hex')}]};
+ assert.equal(verifyCandidate(rc).filesVerified,1);
+ assert.throws(()=>verifyCandidate({...rc,historyRows:2}),/History row mismatch/);
+ fs.appendFileSync(path.join(dir,'history.json.gz'),'bad');
+ assert.throws(()=>verifyCandidate(rc),/Candidate hash mismatch/);
+}finally{fs.rmSync(dir,{recursive:true,force:true})}
+console.log('PASS: 17 production readiness and actual candidate integrity assertions');

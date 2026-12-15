@@ -1,0 +1,357 @@
+name: Football League Center validation
+on:
+  pull_request:
+    paths:
+      - 'dist/football-league-center.*'
+      - 'dist/football-league-master.json'
+      - 'scripts/check-football-league-center.cjs'
+      - 'scripts/check-football-league-standings.cjs'
+      - 'scripts/check-football-league-form.cjs'
+      - 'scripts/check-football-league-h2h.cjs'
+      - 'scripts/check-football-league-players.cjs'
+      - 'scripts/check-football-league-match-detail.cjs'
+      - 'scripts/check-football-league-coverage.cjs'
+      - 'scripts/check-football-league-provider-mapping.cjs'
+      - 'scripts/check-football-league-fixtures.cjs'
+      - 'scripts/check-football-league-history.cjs'
+      - 'scripts/check-football-league-player-recovery.cjs'
+      - 'scripts/check-football-league-team-recovery.cjs'
+      - 'scripts/*football-lineup-stage.cjs'
+      - 'scripts/*football-player-context-stage.cjs'
+      - 'scripts/*football-player-participation.cjs'
+      - 'scripts/*football-team-context-stage.cjs'
+      - 'scripts/*football-team-summary-plan.cjs'
+      - 'scripts/check-football-team-summary-retention.py'
+      - 'scripts/refresh-football-summaries.py'
+      - 'scripts/*football-league-performance.cjs'
+      - 'scripts/*football-league-hourly-review.cjs'
+      - 'scripts/*football-hourly-stage-validation.cjs'
+      - 'scripts/*football-release-candidate-stage.cjs'
+      - 'scripts/*football-v111-production-validation.cjs'
+      - 'scripts/*football-openfootball-stage.py'
+      - 'scripts/*football-openfootball-expansion.py'
+      - 'data/football-openfootball-expansion-2025-26.json'
+      - 'scripts/*football-openfootball-mapping.cjs'
+      - 'scripts/*football-openfootball-fixtures.py'
+      - 'data/football-openfootball-2026-27.json'
+      - 'data/football-openfootball-2024-25.json'
+      - 'scripts/*football-openfootball-history.py'
+      - 'scripts/*football-openfootball-standings.py'
+      - 'data/football-openfootball-2025-26.json'
+      - 'scripts/*football-league-release-preflight.cjs'
+      - 'scripts/*football-native-context*.py'
+      - 'scripts/*football-1x2-recovery-stage.py'
+      - 'scripts/free-odds-supplement.py'
+      - 'scripts/*football-daily-column-stage.py'
+      - 'scripts/*football-daily-all-column-review.py'
+      - 'scripts/football-daily-field-recovery.py'
+      - 'scripts/football-v913-column-audit.py'
+      - 'scripts/check-football-daily-1x2-coverage.cjs'
+      - 'dist/sports-daily.js'
+      - 'scripts/*football-provider-mapping-stage.cjs'
+      - 'scripts/*football-historical-backfill-stage.cjs'
+      - 'scripts/build-sports-details.py'
+      - '.github/workflows/hourly-tennis-data.yml'
+      - 'scripts/*football-league-refresh-review.cjs'
+      - 'scripts/*football-priority-a-source-audit.cjs'
+      - 'scripts/*football-priority-a-fixture-stage.py'
+      - '.github/workflows/football-league-center.yml'
+  workflow_dispatch:
+    inputs:
+      fixture_sample:
+        description: 'Explicit opt-in: collect up to 3 free ESPN fixture responses for newly reviewed leagues (staging only)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check dist/football-league-center.js
+      - run: node scripts/check-football-league-center.cjs
+      - run: node scripts/check-football-priority-a-source-audit.cjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/check-football-priority-a-fixture-stage.py
+      - run: python scripts/football-priority-a-fixture-stage.py --days 14 --max-requests 2
+      - run: node scripts/check-football-league-standings.cjs
+      - run: node scripts/check-football-league-form.cjs
+      - run: node scripts/check-football-league-h2h.cjs
+      - run: node scripts/check-football-league-players.cjs
+      - run: node scripts/check-football-league-match-detail.cjs
+      - run: node scripts/check-football-league-coverage.cjs
+      - run: node scripts/check-football-league-refresh-review.cjs
+      - run: node scripts/check-football-league-provider-mapping.cjs
+      - run: node scripts/check-football-league-fixtures.cjs
+      - run: python scripts/football-priority-a-fixture-stage.py --days 30 --max-requests 4
+      - name: Validate expanded fixture plans without provider calls
+        run: |
+          for days in 7 14 30; do
+            python scripts/football-priority-a-fixture-stage.py --include-reviewed --days "$days" --max-requests 4 --offset 1 > "fixture-plan-$days.json"
+          done
+          python -c "import json; r=json.load(open('fixture-plan-30.json')); assert r['networkRequests']==0 and r['canonicalWrites']==0 and len(r['jobs'])==4 and {j['leagueId'] for j in r['jobs']}=={'FB0002','FB0004','FB0005','FB0014'}"
+      - name: Optional bounded fixture sample (manual only)
+        if: github.event_name == 'workflow_dispatch' && inputs.fixture_sample == true
+        run: |
+          python scripts/football-priority-a-fixture-stage.py --include-reviewed --league FB0004 --league FB0005 --league FB0014 --days 7 --max-requests 3 --execute > football-fixture-sample.json
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.fixture_sample == true
+        with:
+          name: football-fixture-sample
+          path: football-fixture-sample.json
+          retention-days: 7
+      - run: node scripts/check-football-league-history.cjs
+      - run: node scripts/check-football-league-player-recovery.cjs
+      - run: node scripts/check-football-league-team-recovery.cjs
+      - run: node scripts/check-football-lineup-stage.cjs
+      - run: python -m py_compile scripts/football-native-context.py scripts/football-native-context-stage.py scripts/build-sports-details.py
+      - run: python scripts/check-football-native-context.py
+      - name: Recover exact native context from retained inputs (staging only)
+        run: |
+          python scripts/football-native-context-stage.py --stage > football-native-context-stage.json
+          python -c "import json; r=json.load(open('football-native-context-stage.json')); print(json.dumps({k:v for k,v in r.items() if k not in ('evidence','stagedFile')})); assert r['canonicalWrites']==0 and r['networkRequests']==0"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-native-context-stage
+          path: football-native-context-stage.json
+          retention-days: 7
+      - run: node scripts/check-football-provider-mapping-stage.cjs
+      - name: Compare native feed mapping before and after context recovery
+        run: |
+          node scripts/football-provider-mapping-stage.cjs football-native-context-stage.json > football-provider-mapping-stage.json
+          node -e "const r=require('./football-provider-mapping-stage.json'); console.log(JSON.stringify({before:r.before.states,after:r.after.states,byGender:r.after.byGender,changed:r.changed,unresolvedScopes:r.after.unresolved.length,networkRequests:r.networkRequests,canonicalWrites:r.canonicalWrites}))"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-provider-mapping-stage
+          path: football-provider-mapping-stage.json
+          retention-days: 7
+      - run: node scripts/check-football-historical-backfill-stage.cjs
+      - name: Expand historical archive from retained observations (staging only)
+        run: |
+          node scripts/football-historical-backfill-stage.cjs football-native-context-stage.json > football-historical-backfill-stage.json
+          node -e "const r=require('./football-historical-backfill-stage.json'); console.log(JSON.stringify({before:r.before,after:r.after,added:r.added,rawNativeIds:r.rawNativeIds,eligibleLeagues:r.eligibleLeagues,alreadyPresent:r.alreadyPresent,invalidOrUnmapped:r.invalidOrUnmapped,conflicting:r.conflicting,unknownTeamIdentity:r.unknownTeamIdentity,pairCollision:r.pairCollision,byLeague:r.byLeague,networkRequests:r.networkRequests,canonicalWrites:r.canonicalWrites})); if(r.canonicalWrites!==0||r.networkRequests!==0||r.publicationAuthorized!==false)process.exit(1)"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-historical-backfill-stage
+          path: football-historical-backfill-stage.json
+          retention-days: 7
+      - run: node scripts/check-football-player-participation.cjs
+      - run: node scripts/check-football-player-context-stage.cjs
+      - name: Chain recovered native context into lineup and player statistics staging
+        run: |
+          node scripts/football-player-context-stage.cjs football-native-context-stage.json > football-player-context-stage.json
+          node -e "const r=require('./football-player-context-stage.json'); console.log(JSON.stringify({restoredContexts:r.restoredContexts,participation:r.participation,before:r.before.totals,bound:r.bound.totals,after:r.after.totals,recoveredMatches:r.cacheRecovery.recoveredMatches,recoveredFields:r.cacheRecovery.recoveredFields,rejectedMatches:r.cacheRecovery.rejectedMatches,conflictMatches:r.cacheRecovery.conflictMatches,networkRequests:r.networkRequests,canonicalWrites:r.canonicalWrites})); if(r.canonicalWrites!==0||r.networkRequests!==0||r.publicationAuthorized!==false)process.exit(1)"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-player-context-stage
+          path: football-player-context-stage.json
+          retention-days: 7
+      - run: node scripts/check-football-team-context-stage.cjs
+      - name: Stage team statistics after native context restoration
+        run: |
+          node scripts/football-team-context-stage.cjs football-native-context-stage.json > football-team-context-stage.json
+          node -e "const r=require('./football-team-context-stage.json'); console.log(JSON.stringify({restoredContexts:r.restoredContexts,totals:r.totals,networkRequests:r.networkRequests,canonicalWrites:r.canonicalWrites})); if(r.canonicalWrites!==0||r.networkRequests!==0||r.publicationAuthorized!==false)process.exit(1)"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-team-context-stage
+          path: football-team-context-stage.json
+          retention-days: 7
+      - name: Stage verified lineup recovery (isolated temporary archive, no publication)
+        run: |
+          node scripts/football-lineup-stage.cjs --stage > football-lineup-stage-report.json
+          node -e "const r=require('./football-lineup-stage-report.json'); console.log(JSON.stringify({eligible:r.eligible,cacheMatches:r.cacheMatches,recoveredMatches:r.recoveredMatches,recoveredFields:r.recoveredFields,fullXIBefore:r.fullXIBefore,fullXIAfter:r.fullXIAfter,conflictMatches:r.conflictMatches,rejectedMatches:r.rejectedMatches,canonicalWrites:r.canonicalWrites,networkRequests:r.networkRequests,stagedMatches:r.stagedMatches}))"
+          git diff --exit-code -- dist/sports-detail/football/history.json.gz data/football-summary-cache.json.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-lineup-stage-report
+          path: football-lineup-stage-report.json
+          retention-days: 7
+      - run: node scripts/check-football-league-performance.cjs
+      - run: node scripts/benchmark-football-league-performance.cjs
+      - run: node scripts/check-football-league-hourly-review.cjs
+      - name: Exercise hourly review on retained inputs
+        run: |
+          node scripts/football-league-hourly-review.cjs > football-league-hourly-review.json
+          node -e "const r=require('./football-league-hourly-review.json'); console.log(JSON.stringify({state:r.state,loadedDays:r.loadedDays,rawHistory:r.rawHistory,lineupStage:r.lineupStage,networkRequests:r.networkRequests,canonicalWrites:r.canonicalWrites,inputFilesVerified:r.inputFilesVerified})); if(r.networkRequests!==0||r.canonicalWrites!==0||r.publicationAuthorized!==false)process.exit(1)"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-league-hourly-review
+          path: football-league-hourly-review.json
+          retention-days: 7
+      - run: node scripts/check-football-league-release-preflight.cjs
+      - name: Evaluate release readiness (read-only, not deployment authorization)
+        run: |
+          node scripts/football-league-release-preflight.cjs football-league-hourly-review.json > football-league-release-preflight.json
+          node -e "const r=require('./football-league-release-preflight.json'); console.log(JSON.stringify({releaseReady:r.releaseReady,blocked:r.blocked,unknown:r.unknown})); if(r.releaseReady!==false||r.publicationAuthorized!==false)process.exit(1)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-league-release-preflight
+          path: football-league-release-preflight.json
+          retention-days: 7
+      - run: python scripts/check-football-1x2-recovery-stage.py
+      - name: Recover verified native full-time odds into isolated daily boards
+        run: |
+          python scripts/football-1x2-recovery-stage.py --days 14 --stage > football-1x2-recovery-stage.json
+          python -c "import json; r=json.load(open('football-1x2-recovery-stage.json')); print(json.dumps({k:r[k] for k in ('totals','filled','freshFilled','retainedFilled','missingDates','inputFilesVerified','networkRequests','canonicalWrites')})); assert r['canonicalWrites']==0 and r['networkRequests']==0 and r['publicationAuthorized'] is False"
+          python -c "import json,collections; r=json.load(open('football-1x2-recovery-stage.json')); c=collections.Counter(); [c.update(d['filledByProvider']) for d in r['days']]; print(json.dumps(dict(filledByProvider=c,crossProviderLegsAccepted=sum(d['crossProviderLegsAccepted'] for d in r['days']))))"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-1x2-recovery-stage
+          path: football-1x2-recovery-stage.json
+          retention-days: 7
+      - run: node scripts/check-football-daily-1x2-coverage.cjs
+      - run: python scripts/check-football-daily-column-stage.py
+      - name: Recover Daily metadata from retained observations (staging only)
+        run: |
+          python scripts/football-daily-column-stage.py --days 14 --stage > football-daily-column-stage.json
+          python -c "import json; r=json.load(open('football-daily-column-stage.json')); print(json.dumps({k:r[k] for k in ('totals','missingDates','inputFilesVerified','networkRequests','canonicalWrites')})); assert r['canonicalWrites']==0 and r['networkRequests']==0 and r['publicationAuthorized'] is False"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-daily-column-stage
+          path: football-daily-column-stage.json
+          retention-days: 7
+      - run: node scripts/check-football-hourly-stage-validation.cjs
+      - name: Validate all retained recovery reports together (no scheduler changes)
+        run: |
+          node scripts/football-hourly-stage-validation.cjs . > football-hourly-stage-validation.json
+          node -e "const r=require('./football-hourly-stage-validation.json'); console.log(JSON.stringify({state:r.state,metrics:r.metrics.length,belowTarget:r.gaps.length,stageResults:r.stageResults,networkRequests:r.networkRequests,canonicalWrites:r.canonicalWrites})); if(r.releaseReady!==false||r.publicationAuthorized!==false)process.exit(1)"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-hourly-stage-validation
+          path: football-hourly-stage-validation.json
+          retention-days: 7
+      - run: node scripts/check-football-release-candidate-stage.cjs
+      - name: Assemble and read back isolated football release candidate (no deployment)
+        run: |
+          node scripts/football-release-candidate-stage.cjs . > football-release-candidate-stage.json
+          node -e "const r=require('./football-release-candidate-stage.json'); console.log(JSON.stringify({historyRows:r.historyRows,restoredContexts:r.restoredContexts,historyAdded:r.historyAdded,metadataChanged:r.metadataChanged,days:r.days.length,files:r.manifest.length,signedZerosPreserved:r.manifest.reduce((n,f)=>n+f.signedZerosPreserved,0),coverageGaps:r.coverageGaps.length,releaseReady:r.releaseReady})); if(r.releaseReady!==false||r.publicationAuthorized!==false||r.canonicalWrites!==0)process.exit(1)"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-release-candidate-stage
+          path: football-release-candidate-stage.json
+          retention-days: 7
+      - run: python scripts/check-football-openfootball-stage.py
+      - name: Import retained OpenFootball public-domain source snapshot (staging only)
+        run: |
+          python scripts/football-openfootball-stage.py --stage > football-openfootball-stage.json
+          python -c "import json; r=json.load(open('football-openfootball-stage.json')); print(json.dumps({k:r[k] for k in ('totalRows','completed','halfTime','localTime','unscored','networkRequests','canonicalWrites')})); assert r['canonicalWrites']==0 and r['publicationAuthorized'] is False"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-openfootball-stage
+          path: football-openfootball-stage.json
+          retention-days: 7
+      - run: node scripts/check-football-openfootball-mapping.cjs
+      - name: Review OpenFootball team and match identities against retained native history
+        run: |
+          node scripts/football-openfootball-mapping.cjs football-openfootball-stage.json football-native-context-stage.json > football-openfootball-mapping.json
+          node -e "const r=require('./football-openfootball-mapping.json'); console.log(JSON.stringify({sourceRows:r.sourceRows,states:r.states,leagues:r.leagues.map(l=>({leagueId:l.leagueId,nativeSeasonRows:l.nativeSeasonRows,states:l.states,teams:l.teams.length,corroboratedTeams:l.teams.filter(t=>t.state==='corroboratedCandidate').length})),canonicalWrites:r.canonicalWrites})); if(r.canonicalWrites!==0||r.networkRequests!==0||r.publicationAuthorized!==false)process.exit(1)"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-openfootball-mapping
+          path: football-openfootball-mapping.json
+          retention-days: 7
+      - run: python scripts/check-football-openfootball-fixtures.py
+      - name: Stage current season OpenFootball source-date fixture windows
+        run: |
+          python scripts/football-openfootball-fixtures.py --days 30 --stage > football-openfootball-fixtures.json
+          python -c "import json; r=json.load(open('football-openfootball-fixtures.json')); print(json.dumps({k:r[k] for k in ('fromSourceDate','toSourceDate','windows','totalRows','withLocalTime','withoutLocalTime','confirmedBangkokFixtures','canonicalWrites')})); assert r['canonicalWrites']==0 and r['publicationAuthorized'] is False"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-openfootball-fixtures
+          path: football-openfootball-fixtures.json
+          retention-days: 7
+      - run: python scripts/check-football-openfootball-history.py
+      - name: Build three-season OpenFootball source history and form preview
+        run: |
+          python scripts/football-openfootball-history.py --stage > football-openfootball-history.json
+          python -c "import json; r=json.load(open('football-openfootball-history.json')); print(json.dumps({k:r[k] for k in ('seasons','totalRows','halfTime','cutoffExclusive','canonicalWrites')})); assert r['canonicalWrites']==0 and r['publicationAuthorized'] is False"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-openfootball-history
+          path: football-openfootball-history.json
+          retention-days: 7
+      - run: python scripts/check-football-openfootball-standings.py
+      - name: Build calculated source standings and historical rank pairs (not official)
+        run: |
+          python scripts/football-openfootball-standings.py --stage > football-openfootball-standings.json
+          python -c "import json; r=json.load(open('football-openfootball-standings.json')); print(json.dumps({k:r[k] for k in ('leagueSeasons','completed','rankSnapshots','knownRankPairs','cutoffExclusive','canonicalWrites')})); assert r['canonicalWrites']==0 and r['publicationAuthorized'] is False"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-openfootball-standings
+          path: football-openfootball-standings.json
+          retention-days: 7
+      - run: python scripts/check-football-team-summary-retention.py
+      - run: python scripts/check-football-v946-summary-halves-retention.py
+      - run: node scripts/check-football-team-summary-plan.cjs
+      - name: Review bounded team summary plan (no provider requests)
+        run: |
+          node scripts/football-team-summary-plan.cjs football-native-context-stage.json > football-team-summary-plan.json
+          node -e "const r=require('./football-team-summary-plan.json'); console.log(JSON.stringify({totals:r.totals,plannedJobs:r.jobs.length,networkRequests:r.networkRequests,canonicalWrites:r.canonicalWrites})); if(r.networkRequests!==0||r.canonicalWrites!==0||r.publicationAuthorized!==false)process.exit(1)"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-team-summary-plan
+          path: football-team-summary-plan.json
+          retention-days: 7
+      - run: python scripts/check-football-daily-all-column-review.py
+      - name: Compare all retained Daily columns after isolated recovery
+        run: |
+          python scripts/football-daily-all-column-review.py football-daily-column-stage.json football-1x2-recovery-stage.json > football-daily-all-column-review.json
+          python -c "import json; r=json.load(open('football-daily-all-column-review.json')); print(json.dumps(dict(columns=len(r['totals']),belowTarget=len(r['belowTarget']),unknown=len(r['unknown']),filled={k:v['filled'] for k,v in r['totals'].items() if v['filled']},missingDates=r['missingDates'],missingFormDates=r['missingFormDates']))); assert r['canonicalWrites']==0 and r['publicationAuthorized'] is False"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-daily-all-column-review
+          path: football-daily-all-column-review.json
+          retention-days: 7
+      - run: node scripts/check-football-v111-production-validation.cjs
+      - name: Validate V11.1 production readiness without deployment
+        run: |
+          node scripts/football-v111-production-validation.cjs . > football-v111-production-validation.json
+          node -e "const r=require('./football-v111-production-validation.json'); console.log(JSON.stringify({candidate:r.candidate,isolatedSources:r.isolatedSources,blocked:r.blocked,unknown:r.unknown,releaseReady:r.releaseReady})); if(r.releaseReady!==false||r.publicationAuthorized!==false||r.canonicalWrites!==0)process.exit(1)"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-v111-production-validation
+          path: football-v111-production-validation.json
+          retention-days: 7
+      - run: python scripts/check-football-openfootball-expansion.py
+      - name: Validate six additional men's regular-season source leagues
+        run: |
+          python scripts/football-openfootball-expansion.py --stage > football-openfootball-expansion.json
+          python -c "import json; r=json.load(open('football-openfootball-expansion.json')); print(json.dumps({k:r[k] for k in ('sourceRows','accepted','completed','halfTime','unscored','leagues','canonicalWrites')})); assert r['canonicalWrites']==0 and r['publicationAuthorized'] is False"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-openfootball-expansion
+          path: football-openfootball-expansion.json
+          retention-days: 7
+      - name: Audit retained Priority A data (no provider requests)
+        run: node scripts/football-league-refresh-review.cjs > football-league-refresh-review.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-league-refresh-review
+          path: football-league-refresh-review.json
+          retention-days: 7

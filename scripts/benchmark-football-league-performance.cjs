@@ -1,0 +1,12 @@
+'use strict';
+const fs=require('node:fs'),zlib=require('node:zlib'),{performance}=require('node:perf_hooks');
+const {historicalIndex}=require('../dist/football-league-center.js');
+const root='dist/',p=root+'sports-detail/football/history.json.gz',t=root+'sports-detail/football/tables.json.gz';
+const begin=performance.now(),history=JSON.parse(zlib.gunzipSync(fs.readFileSync(p))),readMs=performance.now()-begin;
+const master=JSON.parse(fs.readFileSync(root+'football-league-master.json','utf8')).competitions;
+const start=performance.now(),index=historicalIndex(history.matches,master),indexMs=performance.now()-start;
+const dates=history.matches.map(r=>r?.start).filter(v=>typeof v==='string'&&Number.isFinite(Date.parse(v))).slice(0,1000);
+const old=performance.now(),before=dates.map(v=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date(v))),oldMs=performance.now()-old;
+const fmt=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}),next=performance.now(),after=dates.map(v=>fmt.format(new Date(v))),newMs=performance.now()-next;
+if(JSON.stringify(before)!==JSON.stringify(after))throw Error('Bangkok date mismatch');
+console.log(JSON.stringify({scope:'Node benchmark on checked-out retained data, not website load time',rawRows:history.matches.length,accepted:index.diagnostics.accepted,historyCompressedBytes:fs.statSync(p).size,tablesCompressedBytes:fs.statSync(t).size,deferredStartupBytes:fs.statSync(p).size+fs.statSync(t).size,archiveDecodeMs:readMs,indexMs,dateSamples:dates.length,dateFormatterBeforeMs:oldMs,dateFormatterAfterMs:newMs}));

@@ -1,0 +1,33 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {expand}=require('./football-historical-backfill-stage.cjs');
+const {competitions}=require('../dist/football-league-master.json');
+const l=competitions.find(x=>x.id==='FB0001'),now=Date.parse('2026-12-14T00:00:00Z');
+function row(id,day,extra={}){
+ const date='2026-12-'+String(day).padStart(2,'0'),key='ESPN|soccer/eng.1|2026';
+ return {id:'espn-football-'+id,provider:'ESPN',country:'England',competition:'Premier League',gender:'men',date,start:date+'T12:00:00Z',status:'completed',winner:1,score:[1,0],a:'Club A',b:'Club B',aId:'1',bId:'2',aKey:'ESPN|1',bKey:'ESPN|2',tableKeys:[key],sourceContexts:[{provider:'ESPN',feed:'soccer/eng.1',leagueSlug:'eng.1',leagueName:'English Premier League',seasonYear:2026,tableKey:key,teamIds:['1','2'],source:'https://www.espn.com/soccer/match/_/gameId/'+id}],...extra};
+}
+const a=row(1,1),b=row(2,5),c=row(3,9);
+const archive={sport:'football',matches:[a,b],lookup:{[a.id]:a.id,[b.id]:b.id}};
+const raw=(...rows)=>rows.map(row=>({row,origin:'retained'}));
+const baseline=JSON.stringify(archive),x=expand(archive,raw(c),[l],now);
+assert.equal(x.report.added,1);
+assert.equal(x.report.after,3);
+assert.equal(x.report.acceptedAfter,3);
+assert.equal(x.archive.matches[2].score[0],1);
+assert.equal(x.archive.matches[2].prices[0],null);
+assert.equal(x.archive.lookup[c.id],c.id);
+assert.equal(JSON.stringify(archive),baseline);
+assert.equal(x.report.canonicalWrites,0);
+assert.equal(x.report.networkRequests,0);
+assert.equal(expand(x.archive,raw(c),[l],now).report.added,0);
+assert.equal(expand(archive,raw(c,{...c,score:[2,0]}),[l],now).report.conflicting,1);
+assert.equal(expand(archive,raw({...c,a:'Different team'}),[l],now).report.unknownTeamIdentity,1);
+assert.equal(expand(archive,raw(row(4,5)),[l],now).report.pairCollision,1);
+assert.equal(expand(archive,raw(c,row(5,9)),[l],now).report.pairCollision,2);
+assert.equal(expand(archive,raw(c,row(5,9)),[l],now).report.added,0);
+assert.equal(expand(archive,raw({...c,sourceContexts:[]}),[l],now).report.added,0);
+assert.equal(expand(archive,raw({...c,winner:2}),[l],now).report.conflicting,1);
+assert.equal(expand({...archive,lookup:{...archive.lookup,[c.id]:a.id}},raw(c),[l],now).report.alreadyPresent,1);
+assert.equal(expand(archive,raw(c,c),[l],now).report.added,1);
+console.log('Historical backfill: additive recovery, aliases, ambiguous pairs and exact team guards passed');

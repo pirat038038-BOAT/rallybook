@@ -2181,6 +2181,14 @@ def market_row(q,m,row,sport,stamp,reasons=None):
   record['stage']=phase
   if market=='handicap' and name=='asian handicap':
    record['sourceMarketName']=name
+ if sport=='football' and market=='1x2' and phase=='prematch' and scope=='match' and name=='full time result' and q.get('line') in (None,'') and q.get('handicap') in (None,''):
+  # Preserve legacy records; attach stronger proof only for exact full-time
+  # result selections independently confirmed by the adapter.
+  record['stage']=phase
+  proof=football_bound_market_identity(m,row,q,record)
+  if proof:
+   record.update(proof)
+   record['sourceMarketName']=name
  if sport=='badminton' and row.get('_movioddsMappingMode') and not row.get('supplemental') and row.get('aId') and row.get('bId') and row.get('start'):
   record['dailyBinding']={k:row.get(k) for k in ('id','aId','bId','start')}
   record['sourceMarketGroupId']=str(q.get('group_id') or '')
