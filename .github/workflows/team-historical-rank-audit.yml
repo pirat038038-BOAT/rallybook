@@ -55,7 +55,7 @@ jobs:
              const m=comparison.metrics?.[k];if(!m||!valid(m.before)||m.before>r.completed||m.after!==r[k]||m.net!==m.after-m.before)throw Error('Invalid recovery comparison: '+r.sport+' '+k);return [k,m.net];
             })):null;
             const leagueTargets=r.groups.reduce((a,g)=>{if(!g.completed){a.unknown++;return a}const goal=Math.ceil(g.completed*9/10);a.groups++;if(g.both>=goal)a.rankMet++;if(g.chartReady>=goal)a.chartMet++;a.rankGap+=Math.max(0,goal-g.both);a.chartGap+=Math.max(0,goal-g.chartReady);return a},{groups:0,unknown:0,rankMet:0,chartMet:0,rankGap:0,chartGap:0});
-            return {sport:r.sport,completed:r.completed,...Object.fromEntries(metrics.map(k=>[k,r[k]])),...Object.fromEntries(metrics.map(k=>[k+'Pct',pct(r[k],r.completed)])),missingBothTarget:Math.max(0,target-r.both),missingChartTarget:Math.max(0,target-r.chartReady),leagueTargets,previousAvailable,net,rankGapReasons:r.rankGapReasons??null,oddsGapReasons:r.oddsGapReasons??null,regressionStatus:r.regression?.status??null};
+            return {sport:r.sport,completed:r.completed,...Object.fromEntries(metrics.map(k=>[k,r[k]])),...Object.fromEntries(metrics.map(k=>[k+'Pct',pct(r[k],r.completed)])),missingBothTarget:Math.max(0,target-r.both),missingChartTarget:Math.max(0,target-r.chartReady),leagueTargets,previousAvailable,net,rankGapReasons:r.rankGapReasons??null,oddsGapReasons:r.oddsGapReasons??null,regressionStatus:r.regression?.status??null,apiBasketballSourceReview:r.apiBasketballSourceReview??null};
            });
            const n=summary.reduce((a,r)=>a+r.completed,0),counts=Object.fromEntries(metrics.map(k=>[k,summary.reduce((a,r)=>a+r[k],0)]));
            return {basis:'retained_completed_matches_dry_run',sports:summary,total:{completed:n,...counts,...Object.fromEntries(metrics.map(k=>[k+'Pct',pct(counts[k],n)])),missingBothTarget:summary.reduce((a,r)=>a+r.missingBothTarget,0),missingChartTarget:summary.reduce((a,r)=>a+r.missingChartTarget,0)}};
@@ -69,6 +69,12 @@ jobs:
           const table=(h,rs)=>['| '+h.join(' | ')+' |','| '+h.map(()=> '---').join(' | ')+' |',...rs.map(r=>'| '+r.map(fmt).join(' | ')+' |')];
           const md=['## Retained archive coverage (dry run)','',...table(headers,[...summary,{sport:'Combined',...report.total}].map(r=>keys.map(k=>r[k]))),'','## League-season target tracking','',...table(['Sport','Evaluated groups','Rank target met','Chart target met','Rank gap (sum of groups)','Chart gap (sum of groups)'],summary.map(r=>[r.sport,r.leagueTargets.groups,r.leagueTargets.rankMet,r.leagueTargets.chartMet,r.leagueTargets.rankGap,r.leagueTargets.chartGap])),'','Coverage reflects retained completed matches, not all matches worldwide. Combined gaps sum each sport target. No production files were modified.'].join('\n');
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,md+'\n');
+          const api=summary.find(r=>r.sport==='basketball')?.apiBasketballSourceReview;
+          if(api){
+            const gaps=api.gaps;
+            if(!gaps||['missingBoth','missingOne','alreadyBoth','conflictReview','unknown'].some(k=>!Number.isSafeInteger(gaps[k])||gaps[k]<0)||['missingBoth','missingOne','alreadyBoth','conflictReview','unknown'].reduce((n,k)=>n+gaps[k],0)!==api.exactCanonicalPairs)throw Error('Invalid API-Basketball review totals');
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,['','## API-Basketball independent evidence review','',...table(['Source fixtures','Ranked source pairs','Exact candidates','Missing both','Missing one','Already both','Conflict review','Unknown'],[[api.sourceFixtures,api.rankedSourcePairs,api.exactCanonicalPairs,gaps.missingBoth,gaps.missingOne,gaps.alreadyBoth,gaps.conflictReview,gaps.unknown]]),'','Review only; candidates are excluded from canonical coverage until separately approved.',''].join('\n'));
+          }
           JS
       - uses: actions/upload-artifact@v4
         if: always()
