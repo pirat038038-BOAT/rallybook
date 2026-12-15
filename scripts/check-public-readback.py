@@ -180,16 +180,19 @@ with tempfile.TemporaryDirectory() as tmp:
  assert profile in packed and name not in original
  h,n,path=packed[name];assert n<limit and hashlib.sha256(path.read_bytes()).hexdigest()==h
  assert gzip.decompress(path.read_bytes())==raw
+ compact=packed[module['PROFILE_DAILY']][2].read_bytes()
+ assert json.loads(compact)['players']['women:1']['records']['singles']['rank']==12
+ assert json.loads(compact)['transport']=='daily-career-high-v1' and b'padding' not in compact
  assert pack(original,folder)[name][0]==h
  packed_calls=[]
  result=select({},remote_manifest,packed,folder,today=today,approved=False,verify=lambda *args:packed_calls.append(args))
  assert packed_calls==[(profile,'a'*64,'test')]
- assert {x[0] for x in result['changed']}=={daily,name}
+ assert {x[0] for x in result['changed']}=={daily,name,module['PROFILE_DAILY']}
  assert hashes(packed,{daily,name},result)[name]==h
  # A first gzip publication can proceed even if no legacy raw profile exists.
  absent={'revision':'test','files':{}}
  result=select({},absent,packed,folder,today=today,approved=False,verify=lambda *args:None)
- assert {x[0] for x in result['changed']}=={daily,name}
+ assert {x[0] for x in result['changed']}=={daily,name,module['PROFILE_DAILY']}
  assert result['pendingProfileAssets'][0]['legacyState']=='not_verified'
  assert hashes(packed,{profile,daily,name},result)=={daily:'c'*64,name:h}
  # A modified gzip cannot stand in for the full source.
