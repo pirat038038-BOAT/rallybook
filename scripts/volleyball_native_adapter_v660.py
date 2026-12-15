@@ -62,23 +62,29 @@ def plan(conn,now,*,league_key,season_id,source_id,competition_external_id,seaso
         out.append((mid,dict(external_id=ext,home_external_id=str(row["aId"]),away_external_id=str(row["bId"]),observed_at=row["checkedAt"],evidence_url=row["source"],home_sets=hs,away_sets=aws),parts))
     return out
 
+def apply_planned(conn,src,rows,now):
+    """Internal helper: caller must validate all rows with plan in one transaction."""
+    if not conn.in_transaction:raise ValueError("Transaction required")
+    result=_apply(conn,src,[r for _,r,_ in rows],_utc(now))
+    sets=observations=0
+    for mid,r,parts in rows:
+        sets+=fill_sets(conn,mid,parts)
+        for no,h,a in parts:
+            key=(src,mid,_utc(r["observed_at"]),no)
+            prior=conn.execute("SELECT home_points,away_points,evidence_url FROM vb6_set_score_observations WHERE source_id=? AND match_id=? AND observed_at=? AND set_no=?",key).fetchone()
+            if prior is not None and tuple(prior)!=(h,a,r["evidence_url"]):raise ValueError("Conflicting set observation")
+            if prior is None:
+                conn.execute("INSERT INTO vb6_set_score_observations(source_id,match_id,observed_at,set_no,home_points,away_points,evidence_url) VALUES(?,?,?,?,?,?,?)",(*key,h,a,r["evidence_url"]))
+                observations+=1
+    return result,sets,observations
+
 def ingest(conn,now,*,dry_run=True,**kwargs):
     if conn.in_transaction or type(dry_run) is not bool:raise ValueError("Clean connection and explicit dry-run required")
     src=kwargs["source_id"]
     conn.execute("BEGIN IMMEDIATE")
     try:
         rows=plan(conn,now,**kwargs)
-        result=_apply(conn,src,[r for _,r,_ in rows],_utc(now))
-        sets=observations=0
-        for mid,r,parts in rows:
-            sets+=fill_sets(conn,mid,parts)
-            for no,h,a in parts:
-                key=(src,mid,_utc(r["observed_at"]),no)
-                prior=conn.execute("SELECT home_points,away_points,evidence_url FROM vb6_set_score_observations WHERE source_id=? AND match_id=? AND observed_at=? AND set_no=?",key).fetchone()
-                if prior is not None and tuple(prior)!=(h,a,r["evidence_url"]):raise ValueError("Conflicting set observation")
-                if prior is None:
-                    conn.execute("INSERT INTO vb6_set_score_observations(source_id,match_id,observed_at,set_no,home_points,away_points,evidence_url) VALUES(?,?,?,?,?,?,?)",(*key,h,a,r["evidence_url"]))
-                    observations+=1
+        result,sets,observations=apply_planned(conn,src,rows,now)
         if dry_run:conn.rollback()
         else:conn.commit()
         return {"version":"6.60","state":"validated" if dry_run else "applied","dryRun":dry_run,"selected":len(rows),
