@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - 'scripts/check-tennis-hourly-public.cjs'
+      - 'scripts/check-tennis-scheduler-health.cjs'
       - 'scripts/recover-tennis-hourly-public.cjs'
       - '.github/workflows/tennis-hourly-public-monitor.yml'
 permissions:
@@ -16,6 +17,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify:
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -29,6 +33,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /scripts/check-tennis-hourly-public.cjs
+            /scripts/check-tennis-scheduler-health.cjs
             /scripts/recover-tennis-hourly-public.cjs
             /dist/daily/index.json
             /data/github-readback.json
@@ -39,6 +44,13 @@ jobs:
         run: node scripts/check-tennis-hourly-public.cjs --self-test
       - name: Test recovery safety and cooldown without dispatching
         run: node scripts/recover-tennis-hourly-public.cjs --self-test
+      - name: Test scheduler delivery audit
+        run: node scripts/check-tennis-scheduler-health.cjs --self-test
+      - name: Report schedule gaps separately from public data freshness
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/check-tennis-scheduler-health.cjs
       - name: Verify actual published Daily data and report stale or unavailable source
         id: public_check
         run: node scripts/check-tennis-hourly-public.cjs
