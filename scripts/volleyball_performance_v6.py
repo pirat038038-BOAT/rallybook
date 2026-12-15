@@ -17,6 +17,11 @@ INDEXES=(
     ("vb618_player_team","vb2_player_match_stats","person_id,source_id,team_id,match_id"),
     ("vb618_lineup_match","vb6_lineup_snapshots","match_id,source_id,set_no,team_id,observed_at"),
     ("vb618_rally_match","vb6_rally_snapshots","match_id,source_id,set_no,observed_at"),
+    ("vb655_match_season_start","vb2_matches","season_id,start_utc"),
+    ("vb655_player_match_team","vb2_player_match_stats","team_id,match_id,source_id"),
+    ("vb655_roster_season_team","vb2_rosters","season_id,team_id,source_id"),
+    ("vb655_standing_scope","vb6_standing_snapshots","season_id,scope,source_id,phase,pool,effective_at,observed_at"),
+    ("vb655_team_stats_match","vb6_team_stats","match_id,source_id,team_id,set_no"),
 )
 
 def install_indexes(conn,*,dry_run=True):
@@ -45,7 +50,7 @@ def install_indexes(conn,*,dry_run=True):
     except Exception:
         if not dry_run:conn.rollback()
         raise
-    return {"version":"6.18","dry_run":dry_run,"indexes":report}
+    return {"version":"6.55","dry_run":dry_run,"indexes":report}
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
