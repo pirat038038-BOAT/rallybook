@@ -98,7 +98,7 @@ def page_html(title,body):
     nav+="".join('<a class="sub" href="'+link("/leagues",continent=area)+'">› '+e(area)+'</a>' for area in AREAS)
     nav+='<div class="nav-label">Analytics</div><a href="/season-center">Season / Standings / Form</a><a href="/h2h">Head to Head</a>'
     nav+="".join('<a href="'+link("/browse",entity=key)+'">'+label+'</a>' for label,key in (("Teams","teams"),("Players","people"),("Ranking Center","ranking-center"),("Seasons","seasons"),("Transfers","transfers")))
-    nav+='<div class="nav-label">Data Center</div><a href="/coverage">Priority A Coverage</a><a href="/league-modules">250 League Module Center</a><a href="/canonical-audit">250 League Binding Audit</a><a href="/season-inventory">250 League Season Inventory</a><a href="/team-inventory">250 League Team Inventory</a><a href="/upcoming-inventory">250 League Upcoming Fixtures</a><a href="/history-inventory">250 League Historical Results</a><a href="/standings-inventory">250 League Standings</a><a href="/opponent-rank">Historical Opponent Ranking</a><a href="/form-inventory">250 League Form Analysis</a><a href="/team-comparison">250 League Team Comparison</a><a href="/stats-inventory">250 League Statistics &amp; Lineups</a><a href="/browse?entity=quality">Data Quality</a>'
+    nav+='<div class="nav-label">Data Center</div><a href="/coverage">Priority A Coverage</a><a href="/league-modules">250 League Module Center</a><a href="/canonical-audit">250 League Binding Audit</a><a href="/season-inventory">250 League Season Inventory</a><a href="/team-inventory">250 League Team Inventory</a><a href="/upcoming-inventory">250 League Upcoming Fixtures</a><a href="/history-inventory">250 League Historical Results</a><a href="/standings-inventory">250 League Standings</a><a href="/opponent-rank">Historical Opponent Ranking</a><a href="/form-inventory">250 League Form Analysis</a><a href="/team-comparison">250 League Team Comparison</a><a href="/stats-inventory">250 League Statistics &amp; Lineups</a><a href="/set-analysis">250 League Set Analysis</a><a href="/browse?entity=quality">Data Quality</a>'
     return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+e(title)+'</title><style>'+CSS+'</style><header><h1>Rallybook – Volleyball Center</h1></header><main><div class="shell"><aside class="sidebar">'+nav+'</aside><div class="content"><h1>'+e(title)+'</h1>'+body+'<p><small>Local preview · stored data only</small></p></div></div></main></html>'
 def leagues(conn,p):
     import json
@@ -878,7 +878,7 @@ def league_modules_page(conn,p):
             if route=="/daily" and r["canonicalId"] is not None:href=link(route,competition_id=r["canonicalId"])
             elif route=="/canonical-audit":href=link(route,priority=r["priority"],country=r["country"],gender=r["gender"])
             elif route and route!="/daily":href=link(route,league_key=r["key"])
-            body+=section(str(i)+". "+name,table([m])+('<p><a class="button" href="'+href+'">Open module</a></p>' if href else ""))
+            body+=section(str(i)+". "+name,table([m])+('<p><a class="button" href="'+href+'">Open module</a></p>' if href else "")+('<p><a class="button" href="'+link("/set-analysis",league_key=r["key"])+'">Set 1–5 analysis</a></p>' if key=="statistics" else ""))
     else:
         page=integer(p,"page",1)
         if not 1<=page<=100000:raise ValueError("Invalid page")
@@ -890,6 +890,47 @@ def league_modules_page(conn,p):
         body+=pagination("/league-modules",p,page,len(data["rows"]),size)
     body+="<p>"+e(data["note"])+"</p>"
     return page_html("250 League Module Center",body)
+
+def set_analysis_page(conn,p):
+    from volleyball_set_analysis_v646 import build
+    from volleyball_team_inventory_v637 import build as inventory
+    from volleyball_team_comparison_v643 import BLOCKED
+    now=datetime.now(timezone.utc).isoformat()
+    data=inventory(conn,now)
+    if data["state"]!="audited":
+        return page_html("250 League Set Analysis","<p>Required database schema is missing.</p>"+table([{"missing_table":v} for v in data["missingTables"]]))
+    key=p.get("league_key") or None
+    country=p.get("country") or None
+    gender=p.get("gender") or None
+    priority=p.get("priority") or None
+    side=p.get("side") or "overall"
+    if side not in ("overall","home","away"):raise ValueError("Invalid side")
+    sid=integer(p,"season_id",0) or None
+    tid=integer(p,"team_id",0) or None
+    oid=integer(p,"opponent_id",0) or None
+    targets=data["rows"]
+    leagues=[r for r in targets if (not country or r["country"]==country) and (not gender or r["gender"]==gender) and (not priority or r["priority"]==priority)]
+    seasons=[(r,s) for r in leagues if not key or key==r["key"] for s in r["seasons"]]
+    chosen=next((s for r,s in seasons if s["seasonId"]==sid),None)
+    teams=[(t["teamId"],t["name"]) for t in chosen["teams"] if t["state"] not in BLOCKED] if chosen else []
+    form='<form action="/set-analysis">'
+    form+=select_field("priority",[(v,v) for v in "ABCD"],priority,"All priorities")
+    form+=select_field("country",[(v,v) for v in sorted({r["country"] for r in targets})],country,"All countries")
+    form+=select_field("gender",[("M","Men"),("W","Women")],gender,"All genders")
+    form+=select_field("league_key",[(r["key"],r["league"]+" · "+r["country"]+" · "+r["gender"]) for r in leagues],key,"All leagues")
+    form+=select_field("season_id",[(s["seasonId"],r["league"]+" · "+s["label"]) for r,s in seasons],sid,"Select season")
+    form+=select_field("team_id",teams,tid,"Select team")
+    form+=select_field("opponent_id",[(i,n) for i,n in teams if i!=tid],oid,"All opponents")
+    form+=select_field("side",[(v,v.title()) for v in ("overall","home","away")],side)
+    form+='<button>Apply / Analyze</button></form>'
+    body=cards({"Targets":data["targetCompetitions"],"Selected seasons":len(seasons)})+form
+    if chosen is None or tid not in dict(teams) or (oid is not None and (oid not in dict(teams) or oid==tid)):
+        return page_html("250 League Set Analysis",body+"<p>Select a season, apply, then select team and optional opponent.</p>")
+    result=build(conn,now,sid,tid,side=side,opponent_id=oid)
+    body+=section("Selected team",table([{"league":result["league"]["league"],"season":result["season"],"team":result["team"],"opponent":result["opponent"],"side":side,"eligibleMatches":result["eligibleMatches"]}]))
+    body+=section("Set 1–5 statistics",table(result["rows"]))
+    body+=section("Observed score distribution",table(result["distribution"]))+"<p>"+e(result["note"])+"</p>"
+    return page_html("250 League Set Analysis",body)
 
 def render(conn,path,params):
     if path=="/":
@@ -905,6 +946,7 @@ def render(conn,path,params):
     if path=="/form-inventory":return form_inventory_page(conn,params)
     if path=="/team-comparison":return team_comparison_page(conn,params)
     if path=="/stats-inventory":return stats_inventory_page(conn,params)
+    if path=="/set-analysis":return set_analysis_page(conn,params)
     if path=="/league-modules":return league_modules_page(conn,params)
     if path=="/daily":return daily_page(conn,params)
     if path=="/season-center":return season_page(conn,params)
