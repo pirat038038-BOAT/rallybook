@@ -25,6 +25,48 @@ def final(row,stamp):
         and not row.get('sourceConflicts') and start and start<=stamp and isinstance(score,list) and len(score)==2
         and all(count(v) is not None for v in score) and score[0]!=score[1]
         and row.get('winner')==(1 if score[0]>score[1] else 2))
+# Only fields already supported by the native response parser are repairable.
+RECOVERY_KEYS=('REB','AST','STL','BLK','TO','PF')
+def player_index(teams,row):
+    if not isinstance(teams,list) or len(teams)!=2:return None
+    index={}
+    for i,t in enumerate(teams):
+        if not isinstance(t,dict) or t.get('teamId')!=ident(row.get(('aId','bId')[i])) or not isinstance(t.get('players'),list):return None
+        starters=points=0
+        for p in t['players']:
+            if not isinstance(p,dict) or not isinstance(p.get('playerId'),str) or not re.fullmatch(r'[1-9][0-9]*',p['playerId']) or p['playerId'] in index:return None
+            st=p.get('stats')
+            if not isinstance(st,dict) or count(st.get('PTS')) is None or type(p.get('starter')) is not bool or p.get('didNotPlay') is not False or not isinstance(p.get('name'),str) or not p['name'].strip():return None
+            seconds=st.get('seconds');minute=st.get('MIN')
+            m=re.fullmatch(r'(\d{1,3}):([0-5]\d)',minute) if isinstance(minute,str) else None
+            if not m or type(seconds) is not int or not 0<seconds<=86400 or seconds!=int(m[1])*60+int(m[2]):return None
+            starters+=int(p['starter']);points+=st['PTS']
+            index[p['playerId']]=(t['teamId'],p)
+        if starters!=5 or points!=row['score'][i]:return None
+    return index
+
+def verified_cache(old,row,stamp):
+    checked=M['instant'](old.get('checkedAt'))
+    return bool(old.get('status')=='ok' and old.get('provider')=='API-Basketball' and old.get('source')==SOURCE and old.get('sourceOnly') is True and old.get('basis')=='exact_native_final_player_points_reconciled' and old.get('fixture')==identity(row) and checked and M['instant'](row['start'])<=checked<=stamp and player_index(old.get('teams'),row) is not None)
+
+def missing_stats(teams,row):
+    index=player_index(teams,row)
+    return None if index is None else sum(count(p['stats'].get(k)) is None for _,p in index.values() for k in RECOVERY_KEYS)
+
+def strict_extension(old,new,row):
+    a,b=player_index(old,row),player_index(new,row)
+    if a is None or b is None or a.keys()!=b.keys():return False
+    added=False
+    for pid,(tid,p) in a.items():
+        nt,q=b[pid]
+        if tid!=nt or {k:v for k,v in p.items() if k!='stats'}!={k:v for k,v in q.items() if k!='stats'}:return False
+        prior,fresh=p['stats'],q['stats']
+        if any(k not in fresh or (fresh[k]!=v and not (k in RECOVERY_KEYS and v is None and count(fresh[k]) is not None)) for k,v in prior.items()):return False
+        extra=fresh.keys()-prior.keys()
+        if any(k not in RECOVERY_KEYS or count(fresh[k]) is None for k in extra):return False
+        added=added or bool(extra) or any(prior[k]!=fresh[k] for k in prior)
+    return added
+
 def choose(dist,stamp):
     priority=T['priority_scopes'](dist)
     jobs=[]
@@ -44,11 +86,17 @@ def choose(dist,stamp):
             if not ident(r.get('aId')) or not ident(r.get('bId')) or r['aId']==r['bId']:continue
             if L['coverage'](dist,lid,season,stamp).get('playerStatistics') is not True:continue
             old=L['safe_read'](path(dist,day,mid));at=M['instant'](old.get('attemptedAt'))
-            if old.get('status')=='ok' and old.get('fixture')==identity(r):continue
+            repair=verified_cache(old,r,stamp)
+            gaps=missing_stats(old.get('teams'),r) if repair else None
+            if repair and not gaps:continue
             if at and (stamp-at).total_seconds()<7*86400:continue
-            jobs.append((at is not None,at.timestamp() if at else 0,-M['instant'](r['start']).timestamp(),mid,r))
+            jobs.append((repair,at is not None,at.timestamp() if at else 0,-(gaps or 0),-M['instant'](r['start']).timestamp(),mid,r))
     if not jobs:return None
-    return min(jobs,key=lambda j:j[:4])[-1]
+    # Use only the existing reserved request. Two daily slots prefer repair;
+    # the remaining slots prefer previously unverified matches.
+    prefer_repair=stamp.astimezone(dt.timezone(dt.timedelta(hours=7))).hour in (4,16)
+    preferred=[j for j in jobs if j[0]==prefer_repair] or jobs
+    return min(preferred,key=lambda j:j[:-1])[-1]
 def identity(row):
     return {k:row.get(k) for k in ('id','sourceMatchId','date','start','leagueId','season','aId','bId','score')}
 def normalize(row,rows,stamp):
@@ -88,7 +136,14 @@ def store(dist,row,rows,stamp,denied=False):
     if at and at>stamp:return {'status':'newer_cache_retained'}
     teams=None if denied else normalize(row,rows,stamp)
     status='plan_restricted' if denied else 'ok' if teams else 'unverified'
-    if not teams and old.get('status')=='ok' and old.get('fixture')==identity(row):return {'status':'verified_retained'}
+    if verified_cache(old,row,stamp):
+        checked=M['instant'](old.get('checkedAt'))
+        if not teams or stamp<=checked or not strict_extension(old['teams'],teams,row):
+            # Keep the observation time and all verified fields unchanged.
+            # Record the actual attempt separately for cooldown and plan denial.
+            M['save'](p,{**old,'attemptedAt':stamp.isoformat(),'lastAttemptStatus':status})
+            return {'status':'verified_retained','lastAttemptStatus':status,'gameId':row['sourceMatchId']}
+        status='ok'
     doc={'provider':'API-Basketball','source':SOURCE,'sourceOnly':True,'basis':'exact_native_final_player_points_reconciled','fixture':identity(row),'attemptedAt':stamp.isoformat(),'checkedAt':stamp.isoformat() if teams else None,'status':status,'teams':teams or []}
     M['save'](p,doc)
     return {'status':status,'gameId':row['sourceMatchId'],'players':sum(len(t['players']) for t in teams or [])}
@@ -96,5 +151,5 @@ def endpoint_pause(dist,stamp):
     # One explicit plan denial pauses this new endpoint for seven days.
     for p in (dist/'basketball-api'/'player-stats').glob('*/*.json.gz'):
         doc=L['safe_read'](p);at=M['instant'](doc.get('attemptedAt'))
-        if doc.get('status')=='plan_restricted' and at and 0<=(stamp-at).total_seconds()<7*86400:return True
+        if (doc.get('status')=='plan_restricted' or doc.get('lastAttemptStatus')=='plan_restricted') and at and 0<=(stamp-at).total_seconds()<7*86400:return True
     return False
