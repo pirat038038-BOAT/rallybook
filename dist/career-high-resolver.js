@@ -91,6 +91,29 @@ function resolve(p,discipline,data,wtaIndex=indexFor(data)){
  return {rank:best.rank.rank,source:best.source,confirmed:best.confirmed,date,dateObserved:!best.confirmed||!dateValid(best.rank.date)&&!!observedDate,checkedAt:best.rank.checkedAt||best.record.checkedAt||null,archiveRank,archiveDate,comparison,sourceDisagreement,needsReview:comparison==='archive_better'||sourceDisagreement};
 }
 
+// A canonical TennisExplorer team key encodes two exact individual profile slugs.
+// Recover rank-display identities only, not historical match ranks or team results.
+function savedTeamMembers(team,data,wtaIndex=indexFor(data),gender){
+ const url=String(team?.url||'');
+ const m=/^https:\/\/www\.tennisexplorer\.com\/doubles-team\/([a-z0-9-]+)\/([a-z0-9-]+)\/$/.exec(url);
+ if(!m||m[1]===m[2]||!team?.name||team.members?.length)return [];
+ return m.slice(1).map(slug=>{
+  const u='https://www.tennisexplorer.com/player/'+slug+'/';
+  const w=wtaIndex[u],a=data?.atpPlayers?.[u],e=data?.explorerPlayers?.[u],h=data?.archiveBestPlayers?.[u];
+  const records=[
+   w?.provider==='WTA'&&careerHighURL(w.explorerUrl)===u?{r:w,tour:'women'}:null,
+   a?.provider==='ATP'&&a.source===u&&a.tour==='men'?{r:a,tour:'men'}:null,
+   e?.provider==='TennisExplorer'&&e.source===u?{r:e,tour:e.tour}:null,
+   h?.source===u?{r:h,tour:h.tour}:null
+  ].filter(x=>x&&['men','women'].includes(x.tour)&&careerHighName(x.r.name));
+  if(!records.length||new Set(records.map(x=>x.tour)).size!==1||new Set(records.map(x=>careerHighName(x.r.name))).size!==1)return null;
+  const {r,tour}=records[0],births=new Set(records.map(x=>x.r.birthDate).filter(Boolean));
+  if(births.size>1||(['men','women'].includes(gender)&&gender!==tour)||(['men','women'].includes(team.gender)&&team.gender!==tour))return null;
+  const player={url:u,name:r.name,gender:tour,birthDate:[...births][0]||null};
+  return resolve(player,'doubles',data,wtaIndex)?player:null;
+ });
+}
+
 // Latest ranks from the same directory records that populate the player profile.
 function buildProfileRanks(men,women,doubles){
  const singles=new Map(),pairs=new Map();
@@ -138,5 +161,5 @@ async function readProfileData(read){
  if(!validProfileData(legacy))throw Error('Invalid legacy profile');
  return legacy;
 }
-window.RallybookCareerHigh={resolve,buildCareerHighWtaIndex,url:careerHighURL,profileURL,buildProfileRanks,profileRank,loadSaved,readProfileData};
+window.RallybookCareerHigh={resolve,buildCareerHighWtaIndex,url:careerHighURL,profileURL,savedTeamMembers,buildProfileRanks,profileRank,loadSaved,readProfileData};
 })();
