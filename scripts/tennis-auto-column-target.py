@@ -170,6 +170,41 @@ def column_recovery_queue(days):
                           'missingMatchIds':ids})
     return sorted(queue,key=lambda x:(x['date'],x['priority'],-x['shortfall90'],x['field']))
 
+RANK_STREAK_FIELDS=('numericRankA','numericRankB','careerHighA','careerHighB')
+RANK_STREAK_THRESHOLDS=(3,6,12,24)
+
+def rank_gap_streaks(current, previous, now_stamp, previous_stamp, same_high_definition):
+    """Consecutive observed audits, not provider attempts or elapsed hours."""
+    try:
+        now=dt.datetime.fromisoformat(now_stamp.replace('Z','+00:00'))
+        old=dt.datetime.fromisoformat(previous_stamp.replace('Z','+00:00'))
+        contiguous=now.tzinfo is not None and old.tzinfo is not None and 0<(now-old).total_seconds()<=7200
+    except (AttributeError,TypeError,ValueError,OverflowError):
+        contiguous=False
+    result={}
+    if current.get('state')!='checked':return result
+    def missing_ids(col):
+        if not isinstance(col,dict):return None
+        a,b=col.get('eligibleMatchIds'),col.get('missingMatchIds')
+        if not isinstance(a,list) or not isinstance(b,list):return None
+        if not all(isinstance(x,str) for x in a+b):return None
+        eligible,missing=set(a),set(b)
+        if len(a)!=len(eligible) or len(b)!=len(missing) or len(a)!=col.get('eligible') or len(b)!=col.get('missing') or not missing<=eligible:return None
+        return missing
+    for field in RANK_STREAK_FIELDS:
+        missing=missing_ids(current.get('columns',{}).get(field))
+        if missing is None:continue
+        can_continue=contiguous and previous.get('state')=='checked' and (not field.startswith('careerHigh') or same_high_definition)
+        prior_missing=missing_ids(previous.get('columns',{}).get(field)) if can_continue else None
+        old_rows=previous.get('rankGapStreaks',{}).get(field,{}).get('byMatchId',{}) if prior_missing is not None else {}
+        if not isinstance(old_rows,dict):old_rows={}
+        rows={}
+        for mid in sorted(missing):
+            prior=old_rows.get(mid) if prior_missing is not None and mid in prior_missing else None
+            rows[mid]=prior+1 if type(prior) is int and 1<=prior<1000000 else 1
+        result[field]={'byMatchId':rows,'thresholdCounts':{str(n):sum(v>=n for v in rows.values()) for n in RANK_STREAK_THRESHOLDS},'longest':max(rows.values(),default=0)}
+    return result
+
 def self_test():
     assert metric(0,0)['state']=='not_applicable'
     assert metric(11,9)['shortfall90']==1
@@ -215,6 +250,20 @@ def self_test():
         'surface':{**metric(10,9),'missingMatchIds':['b']}}}])
     assert len(q)==1 and q[0]['field']=='round' and q[0]['shortfall90']==7
     assert column_recovery_queue([{'date':'2026-12-14','state':'missing'}])==[]
+    streak_day=sample(['a','b'],['a'],'careerHighA')
+    for i in range(1,25):
+        prior=streak_day if i>1 else {}
+        now_stamp=(now+dt.timedelta(hours=i)).isoformat()
+        old_stamp=(now+dt.timedelta(hours=i-1)).isoformat()
+        fresh=sample(['a','b'],['a'],'careerHighA')
+        fresh['rankGapStreaks']=rank_gap_streaks(fresh,prior,now_stamp,old_stamp,True)
+        streak_day=fresh
+    assert streak_day['rankGapStreaks']['careerHighA']['thresholdCounts']=={'3':1,'6':1,'12':1,'24':1}
+    fresh=sample(['a','b'],['a'],'careerHighA')
+    assert rank_gap_streaks(fresh,streak_day,now_stamp,old_stamp,False)['careerHighA']['longest']==1
+    assert rank_gap_streaks(fresh,streak_day,now_stamp,(now-dt.timedelta(hours=3)).isoformat(),True)['careerHighA']['longest']==1
+    assert rank_gap_streaks({'state':'unavailable'},streak_day,now_stamp,old_stamp,True)=={}
+    assert rank_gap_streaks(sample(['a','b'],[],'careerHighA'),streak_day,now_stamp,old_stamp,True)['careerHighA']['longest']==0
     test=subprocess.run(['node','-e',JS,'--','--self-test'],input='[]',text=True,capture_output=True,cwd=ROOT,timeout=25,check=True)
     assert json.loads(test.stdout)==[]
     print('PASS tennis target arithmetic, freshness, unchanged-ID recovery, exact teams and career-high conflict separation')
@@ -301,12 +350,17 @@ def main():
             d['beforeAfter']={'beforeGeneratedAt':previous.get('generatedAt'),'afterGeneratedAt':report['generatedAt'],
                 'beforeFixtureSourceUpdatedAt':previous.get('fixtureSourceUpdatedAt'),'afterFixtureSourceUpdatedAt':report['fixtureSourceUpdatedAt'],
                 'columns':before_after(d,old_day,same_definition)}
+    prior_days={d['date']:d for d in previous.get('days',[]) if isinstance(d,dict) and 'date' in d} if isinstance(previous,dict) and previous.get('auditState')=='checked' else {}
+    prior_stamp=previous.get('generatedAt') if prior_days else None
+    same_definition=bool(prior_days) and previous.get('careerHighCoverageDefinition')==report['careerHighCoverageDefinition']
+    report['rankGapStreakPolicy']='Consecutive measured audits for same date, field and match ID; reset after unavailable audit, gap over two hours, recovery, or career-high definition change. Not provider attempts.'
     for d in days:
         d['rankRecoveryPriorities']=rank_recovery_priorities(d)
+        d['rankGapStreaks']=rank_gap_streaks(d,prior_days.get(d['date'],{}),report['generatedAt'],prior_stamp,same_definition)
     report['columnRecoveryQueue']=column_recovery_queue(days)
     report['todayTargetMet']=report['sourceFreshness']['state']=='fresh' and bool(days and days[0].get('allApplicableMet'))
     tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':')),encoding='utf-8');os.replace(tmp,dest)
-    print(json.dumps({'date':report['date'],'days':[{k:v for k,v in d.items() if k not in ('columns','rankGroups','rankGroupChanges','rankRecoveryPriorities','beforeAfter')} for d in days]},ensure_ascii=False),flush=True)
+    print(json.dumps({'date':report['date'],'days':[{k:v for k,v in d.items() if k not in ('columns','rankGroups','rankGroupChanges','rankRecoveryPriorities','beforeAfter','rankGapStreaks')} for d in days]},ensure_ascii=False),flush=True)
     summary=os.environ.get('GITHUB_STEP_SUMMARY')
     if summary:
         with open(summary,'a',encoding='utf-8') as out:
