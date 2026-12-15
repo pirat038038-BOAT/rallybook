@@ -56,6 +56,7 @@ SUITES=(
  "test-volleyball-coverage-dashboard-v658.py",
  "test-volleyball-recovery-preview-v659.py",
  "test-volleyball-native-adapter-v660.py",
+ "test-volleyball-website-snapshot-v661.py",
  "test-volleyball-native-batch-v661.py",
 )
 OFFLINE="""import runpy,sys
