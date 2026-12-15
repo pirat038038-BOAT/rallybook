@@ -1,8 +1,8 @@
 {
   "sport": "basketball",
-  "reservedAt": "2026-12-15T05:28:44.461500+00:00",
-  "reservedHour": "2026-12-15T05",
+  "reservedAt": "2026-12-15T06:09:00.314066+00:00",
+  "reservedHour": "2026-12-15T06",
   "reserved": 2,
   "status": "reserved_not_confirmed",
-  "recordedAt": "2026-12-15T05:28:44.462621+00:00"
+  "recordedAt": "2026-12-15T06:09:00.314886+00:00"
 }
