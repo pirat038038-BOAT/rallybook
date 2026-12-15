@@ -343,3 +343,13 @@ for(const key of ['men-singles','women-singles','men-doubles','women-doubles']){
  console.log('V21_ARCHIVE_COVERAGE '+JSON.stringify(summary));
 }
 console.log('PASS: V21 four-category historical publication coverage, target gap, duplicate-date handling, future-date exclusion and recovery priority exports');
+
+const v23CareerUrl='https://www.tennisexplorer.com/player/example/';
+const v23CareerPlayer={name:'Example',url:v23CareerUrl,gender:'men'};
+const v23CareerDoc={today:'2026-02-01',expected:['2026-01-05','2026-01-12'],publications:[['2026-01-05','https://example.test',true],['2026-01-12','https://example.test',true]],players:{[v23CareerUrl]:[[0,10],[1,5]]}};
+const v23CareerResult=R.rankCareerArchiveCheck(v23CareerPlayer,v23CareerDoc,'singles',{}, {resolve:()=>({rank:8,confirmed:true,source:'ATP Official'})});
+assert.equal(v23CareerResult.historyRank,5);assert.equal(v23CareerResult.historyDate,'2026-01-12');
+assert.equal(v23CareerResult.comparison,'history_better');assert.equal(v23CareerResult.needsReview,true);
+assert(R.rankCareerCheckHtml([v23CareerResult]).includes('รอตรวจ'));
+assert.equal(R.rankCareerArchiveCheck(v23CareerPlayer,v23CareerDoc,'singles',{}, {resolve:()=>null}).comparison,'profile_missing');
+console.log('PASS V23 complete archive career-high comparison');
