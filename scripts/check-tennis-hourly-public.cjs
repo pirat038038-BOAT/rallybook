@@ -109,6 +109,40 @@ async function checkOdds(){
  if(report.issues.length){console.error('::error::'+report.issues.join(', '));process.exitCode=1}
  else if(report.warnings.length)console.warn('::warning::'+report.warnings.join(', '));
 }
+const COLUMN_FIELDS=['date','startTime','tournament','country','level','competitionType','round','prize','surface','playerA','rankA','playerB','rankB','priceA','priceB','status','winner','setScore','source','ageA','ageB','venue','priceAB','careerHighA','careerHighB','numericRankA','numericRankB','numericRankAB','specificSurface'];
+function auditColumns(index,report,now){
+ const day=bangkokDay(now),issues=[],warnings=[],columns={};
+ const generated=stamp(report?.generatedAt),source=stamp(report?.fixtureSourceUpdatedAt);
+ const row=Array.isArray(report?.days)?report.days.find(x=>x?.date===day):null;
+ const matches=row?.matches;
+ if(report?.date!==day||report?.auditState!=='checked'||row?.state!=='checked'||report?.targetPct!==90)issues.push('column_report_not_verified_today');
+ if(generated===null||source===null||source>generated||generated>now)issues.push('column_report_time_invalid');
+ else if(now-generated>LIMIT*60000||now-source>LIMIT*60000)issues.push('column_report_stale');
+ if(source!==stamp(index?.lastSuccessAt))issues.push('column_source_index_mismatch');
+ if(!Number.isSafeInteger(matches)||matches<=0||matches!==index?.dates?.[day]?.matches)issues.push('column_fixture_count_mismatch');
+ for(const field of COLUMN_FIELDS){
+  const c=row?.columns?.[field],n=c?.eligible,k=c?.known;
+  if(c?.state==='unavailable'){columns[field]={state:'unavailable',coveragePct:null,shortfall90:null};warnings.push('column_unavailable:'+field);continue}
+  if(!Number.isSafeInteger(n)||!Number.isSafeInteger(k)||n<0||k<0||k>n||n>matches){issues.push('invalid_column_counts:'+field);continue}
+  const pct=n?Math.round(k*10000/n)/100:null,shortfall=Math.max(0,Math.ceil(n*.9)-k),state=n===0?'not_applicable':shortfall?'below_target':'met';
+  // Python and JS may round exact half ties differently by 0.01.
+  if(c.missing!==n-k||c.shortfall90!==shortfall||c.state!==state||(pct===null?c.pct!==null:typeof c.pct!=='number'||Math.abs(c.pct-pct)>.010001))issues.push('column_summary_mismatch:'+field);
+  const eligible=c.eligibleMatchIds,missing=c.missingMatchIds;
+  if(!Array.isArray(eligible)||!Array.isArray(missing)||eligible.length!==n||missing.length!==n-k||new Set(eligible).size!==n||new Set(missing).size!==n-k||eligible.some(x=>typeof x!=='string'||!x)||missing.some(x=>!eligible.includes(x)))issues.push('column_id_partition_invalid:'+field);
+  columns[field]={eligible:n,known:k,coveragePct:pct,shortfall90:shortfall,state};
+ }
+ const below=Object.keys(columns).filter(k=>columns[k].state==='below_target');
+ if(below.length)warnings.push('columns_below_90_percent:'+below.length);
+ return {status:issues.length?'attention':'recent_report',date:day,generatedAt:report?.generatedAt??null,fixtureSourceUpdatedAt:report?.fixtureSourceUpdatedAt??null,fixtureCount:matches??null,columns,belowTarget:below,issues,warnings,basis:'Saved column audit, not a fresh source lookup; rank and career-high eligibility follow the report definition'};
+}
+async function checkColumns(){
+ const index=JSON.parse((await fetchAsset('daily/index.json')).toString('utf8'));
+ const report=auditColumns(index,JSON.parse((await fetchAsset('daily/auto-column-coverage.json')).toString('utf8')),Date.now());
+ console.log(JSON.stringify(report,null,2));
+ if(process.env.GITHUB_STEP_SUMMARY)fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'\n## Tennis Daily column coverage (90% target)\n\n| Column | Known / eligible | Coverage % | Shortfall | State |\n|---|---:|---:|---:|---|\n'+Object.entries(report.columns).map(([k,c])=>'| '+k+' | '+(c.known??'—')+' / '+(c.eligible??'—')+' | '+(c.coveragePct??'—')+' | '+(c.shortfall90??'—')+' | '+c.state+' |').join('\n')+'\n\nIssues: '+(report.issues.join(', ')||'none')+'; warnings: '+(report.warnings.join(', ')||'none')+'\n');
+ if(report.issues.length){console.error('::error::'+report.issues.join(', '));process.exitCode=1}
+ else if(report.warnings.length)console.warn('::warning::'+report.warnings.join(', '));
+}
 function selfTest(){
   const now=Date.parse('2026-12-15T08:45:00+07:00');
   const idx={verifiedThrough:'2026-12-15',lastSuccessAt:'2026-12-15T07:45:00+07:00',dates:{'2026-12-15':{matches:10,priced:9}}};
@@ -145,13 +179,24 @@ function selfTest(){
   assert.equal(auditOdds(idx,odds,null,now).matchingReceipt,false);
   assert(auditOdds({...idx,dates:{'2026-12-15':{matches:11}}},odds,oddsReceipt,now).issues.includes('odds_fixture_count_mismatch'));
   assert.equal(auditOdds(idx,null,null,now).coverageAtReportPct,null);
-  console.log('PASS public tennis freshness, compressed snapshot integrity and independent odds report audit');
+  const ids=Array.from({length:10},(_,i)=>'te-'+i),c={eligible:10,known:8,missing:2,pct:80,shortfall90:1,state:'below_target',eligibleMatchIds:ids,missingMatchIds:ids.slice(8)};
+  const cr={date:'2026-12-15',auditState:'checked',targetPct:90,generatedAt:'2026-12-15T08:10:00+07:00',fixtureSourceUpdatedAt:idx.lastSuccessAt,days:[{date:'2026-12-15',state:'checked',matches:10,columns:Object.fromEntries(COLUMN_FIELDS.map(k=>[k,c]))}]};
+  assert.equal(auditColumns(idx,cr,now).status,'recent_report');
+  assert.equal(auditColumns(idx,cr,now).belowTarget.length,COLUMN_FIELDS.length);
+  assert(auditColumns(idx,{...cr,fixtureSourceUpdatedAt:'2026-12-15T07:44:00+07:00'},now).issues.includes('column_source_index_mismatch'));
+  const broken=structuredClone(cr);broken.days[0].columns.rankA.missingMatchIds=['unknown','te-9'];
+  assert(auditColumns(idx,broken,now).issues.includes('column_id_partition_invalid:rankA'));
+  broken.days[0].columns.rankB.shortfall90=0;
+  assert(auditColumns(idx,broken,now).issues.includes('column_summary_mismatch:rankB'));
+  assert(auditColumns(idx,cr,now+1).issues.includes('column_report_stale'));
+  console.log('PASS public tennis freshness, snapshot, odds and column report audits');
 }
 function read(path){try{return JSON.parse(fs.readFileSync(path,'utf8'))}catch{return null}}
 async function main(){
   if(process.argv.includes('--self-test')){selfTest();return}
   if(process.argv.includes('--verify-snapshot')){await checkSnapshot();return}
   if(process.argv.includes('--verify-odds')){await checkOdds();return}
+  if(process.argv.includes('--verify-columns')){await checkColumns();return}
   let index=null,networkProblem=null;
   try{
     const response=await fetch(ORIGIN+'/api/data/daily/index.json?hourly_verify='+Date.now(),{headers:{'Cache-Control':'no-cache','Accept':'application/json'},redirect:'error',signal:AbortSignal.timeout(25000)});
