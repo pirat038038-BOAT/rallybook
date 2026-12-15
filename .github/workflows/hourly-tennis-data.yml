@@ -171,6 +171,7 @@ jobs:
         run: |
           python scripts/career-high-cadence.py --self-test
           python scripts/tennis-auto-column-target.py --self-test
+          python scripts/tennis11-recovery-report.py --self-test
           python scripts/check-tennis-match-fields.py
       - name: Validate lossless publication transport before provider requests
         env:
@@ -215,6 +216,11 @@ jobs:
               git add dist/tennis11-career-high-history.json
             else
               echo "::warning::Tennis 11 coverage history unavailable; retaining previous snapshots"
+            fi
+            if timeout 30s python scripts/tennis11-recovery-report.py; then
+              git add dist/tennis11-recovery-report.json
+            else
+              echo "::warning::Tennis 11 recovery report unavailable; retaining last validated report"
             fi
             git add dist/career-high.json
             if ! git diff --cached --quiet; then
