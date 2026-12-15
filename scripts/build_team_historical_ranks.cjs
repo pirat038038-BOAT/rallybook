@@ -106,6 +106,22 @@ function coverageTrend(previous,coverage,day){
  map.set(day,row);
  return [...map.values()].sort((a,b)=>a.day.localeCompare(b.day)).slice(-365);
 }
+// Compact league snapshots: [country, competition, gender, season, completed, ...trendMetrics].
+const leagueTrendFields=['country','competition','gender','season','completed',...trendMetrics];
+function leagueCoverageTrend(previous,coverage,day){
+ if(!validDay(day))throw Error('Invalid league coverage snapshot day');
+ const cutoff=new Date(Date.parse(day+'T00:00:00Z')-89*86400000).toISOString().slice(0,10);
+ const validGroup=g=>Array.isArray(g)&&g.length===leagueTrendFields.length&&g.slice(0,4).every(v=>typeof v==='string'&&v.length>0)&&Number.isSafeInteger(g[4])&&g[4]>=0&&g.slice(5).every(v=>Number.isSafeInteger(v)&&v>=0&&v<=g[4]);
+ const unique=gs=>new Set(gs.map(g=>JSON.stringify(g.slice(0,4)))).size===gs.length;
+ const validSnapshot=r=>r&&validDay(r.day)&&r.day>=cutoff&&r.day<=day&&Array.isArray(r.groups)&&r.groups.every(validGroup)&&unique(r.groups);
+ const groups=coverage.groups.map(g=>leagueTrendFields.map(k=>g[k]));
+ const snapshot={day,groups};
+ if(!validSnapshot(snapshot)||['completed',...trendMetrics].some((k,i)=>groups.reduce((sum,g)=>sum+g[4+i],0)!==coverage[k]))throw Error('League snapshot totals mismatch');
+ const map=new Map();
+ for(const r of Array.isArray(previous)?previous:[])if(validSnapshot(r))map.set(r.day,r);
+ map.set(day,snapshot);
+ return [...map.values()].sort((a,b)=>a.day.localeCompare(b.day));
+}
 function missingRankReason(candidates,start){
  const present=candidates.filter(v=>v!=null);
  if(!present.length)return 'no_candidate';
@@ -178,7 +194,9 @@ function buildOverlay(sport,history,daily,previous={},snapshotDay=null){
  }).sort((a,b)=>Math.abs(b.metrics.both.net??0)-Math.abs(a.metrics.both.net??0)||b.completed-a.completed||a.competition.localeCompare(b.competition));
  const priorTrend=previous?.version===1&&previous.sport===sport?previous.coverageTrend:null;
  const trend=snapshotDay===null?[]:coverageTrend(priorTrend,coverage,snapshotDay);
- return {version:1,sport,entries,coverage,coverageTrend:trend};
+ const previousLeagueTrend=previous?.version===1&&previous.sport===sport?previous.leagueCoverageTrend:null;
+ const leagueTrend=snapshotDay===null?[]:leagueCoverageTrend(previousLeagueTrend,coverage,snapshotDay);
+ return {version:1,sport,entries,coverage,coverageTrend:trend,leagueCoverageTrend:leagueTrend};
 }
 function selfTest(){
  const s=(rank,checkedAt='2026-12-01T08:00:00Z')=>({rank,checkedAt,provider:'test',source:'https://example.com',league:'League',scope:'overall',season:'2026'});
@@ -255,6 +273,12 @@ function selfTest(){
   oddsGapConflict:buildOverlay('football',[late],[pricedDaily,{...pricedDaily,prices:[1.9,2.1]}]).coverage.oddsGapReasons.conflicting_candidates===1,
   oddsGapLive:buildOverlay('football',[late],[{...pricedDaily,priceInfo:{...pricedDaily.priceInfo,inPlay:true}}]).coverage.oddsGapReasons.live_observation===1,
   oddsComparison:buildOverlay('football',[late],[pricedDaily]).coverage.archiveRecoveryComparison.metrics.preOddsAB.net===1,
+  leagueTrendDates:day2.leagueCoverageTrend.length===2&&day2.leagueCoverageTrend[0].groups[0][3]==='Unknown'&&day2.leagueCoverageTrend[1].groups[0][3]==='2026',
+  leagueTrendSameDay:sameDay.leagueCoverageTrend.length===2,
+  leagueTrendOtherSport:buildOverlay('basketball',[late],[old],day2,'2026-12-03').leagueCoverageTrend.length===1,
+  leagueTrendRetention:leagueCoverageTrend(day2.leagueCoverageTrend,day2.coverage,'2027-03-04').length===1,
+  leagueTrendRejectInvalid:leagueCoverageTrend([{day:'2026-12-01',groups:[[1]]}],day2.coverage,'2026-12-03').length===1,
+  leagueTrendTotals:(()=>{try{leagueCoverageTrend([], {...day2.coverage,completed:99},'2026-12-03');return false}catch(e){return true}})(),
   duplicateNotCounted:buildOverlay('football',[late,late],[old]).coverage.completed===1
  };
  if(Object.values(checks).some(v=>!v))throw Error(JSON.stringify(checks));
@@ -289,7 +313,7 @@ function main(args){
    const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
    const result=buildOverlay(sport,hist,daily,prev,day);
    const {recovery,...summary}=result.coverage;
-   console.log(JSON.stringify({sport,mode:write?'write':'dry-run',files,errors,entries:result.entries.length,coverageTrendDays:result.coverageTrend.length,...summary}));
+   console.log(JSON.stringify({sport,mode:write?'write':'dry-run',files,errors,entries:result.entries.length,coverageTrendDays:result.coverageTrend.length,leagueCoverageTrendDays:result.leagueCoverageTrend.length,...summary}));
    if(errors.length){failed=true;continue}
    if(write){const tmp=output+'.tmp';fs.writeFileSync(tmp,z.gzipSync(JSON.stringify(result)));fs.renameSync(tmp,output)}
    if(reviewDir){
@@ -300,5 +324,5 @@ function main(args){
  }
  if(failed)process.exitCode=1;
 }
-if(typeof module!=='undefined')module.exports={identity,validRank,selectRank,prePrices,coverageReport,buildOverlay,coverageTrend,selfTest};
+if(typeof module!=='undefined')module.exports={identity,validRank,selectRank,prePrices,coverageReport,buildOverlay,coverageTrend,leagueCoverageTrend,selfTest};
 if(typeof require!=='undefined'&&require.main===module)main(process.argv.slice(2));
