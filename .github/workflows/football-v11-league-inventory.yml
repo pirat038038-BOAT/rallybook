@@ -15,6 +15,7 @@ on:
       - 'scripts/football-v11-provider-mapping-audit.py'
       - 'scripts/football-v11-league-expansion.py'
       - 'scripts/football-v11-provider-performance.py'
+      - 'scripts/football-v11-historical-season-recovery.cjs'
   workflow_dispatch:
   schedule:
     - cron: '23 * * * *'
@@ -64,6 +65,10 @@ jobs:
         run: python scripts/football-v11-league-expansion.py
       - name: Build provider performance dashboard
         run: python scripts/football-v11-provider-performance.py
+      - name: Build historical season recovery queue
+        run: |
+          node scripts/football-v11-historical-season-recovery.cjs > football-historical-season-recovery.json
+          node -e "console.log('Historical season audit:',require('./football-historical-season-recovery.json').totals)"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -85,3 +90,4 @@ jobs:
             football-league-expansion-candidates.json
             football-provider-performance.json
             football-provider-performance.html
+            football-historical-season-recovery.json
