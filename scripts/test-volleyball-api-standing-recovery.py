@@ -20,16 +20,49 @@ class Tests(unittest.TestCase):
         self.assertEqual(M["bind"]([row(),row(id="m2")],[match()]),{})
         self.assertEqual(M["bind"]([row()],[match(),match(id="mt_b")]),{})
     def test_fill_only_empty(self):
-        r=row(standings=[{"rank":3},None]);doc={"matches":[r]}
-        self.assertEqual(M["fill"](doc,M["bind"]([r],[match()]),dict(competition=COMP,tables=[table()]),"2026-11-30T12:00:00Z"),1)
-        self.assertEqual(r["standings"][0]["rank"],3)
+        checked="2026-11-30T11:00:00Z"
+        payload=dict(competition=COMP,tables=[table()])
+        # A retained side must belong to the identical native pre-match snapshot.
+        original=M["record"](table()["rows"][0],COMP,"League / A",checked,M["BASE"]+"/competitions/cp_a/standings")
+        r=row(standings=[original,None]);doc={"matches":[r]}
+        self.assertEqual(M["fill"](doc,M["bind"]([r],[match()]),payload,checked),1)
+        self.assertIs(r["standings"][0],original)
+        self.assertEqual(r["standings"][0]["rank"],1)
         self.assertEqual(r["standings"][1]["points"],0)
+        self.assertEqual(M["fill"](doc,M["bind"]([r],[match()]),payload,checked),0)
+
+    def test_standings_reject_unverified_or_incompatible_existing_side(self):
+        from copy import deepcopy
+        checked="2026-11-30T11:00:00Z"
+        payload=dict(competition=COMP,tables=[table()])
+        original=M["record"](table()["rows"][0],COMP,"League / A",checked,M["BASE"]+"/competitions/cp_a/standings")
+        for existing in ({"rank":3},dict(original,provider="Other"),dict(original,scope="League / B"),
+                         dict(original,season="2025"),dict(original,rank=3),
+                         dict(original,checkedAt="2026-11-30T10:00:00Z")):
+            with self.subTest(existing=existing):
+                r=row(standings=[existing,None])
+                before=deepcopy(r)
+                self.assertEqual(M["fill"]({"matches":[r]},M["bind"]([r],[match()]),payload,checked),0)
+                self.assertEqual(r,before)
+
+    def test_standings_require_verified_pre_match_time(self):
+        from copy import deepcopy
+        payload=dict(competition=COMP,tables=[table()])
+        for change,checked in (({},"2026-11-30T12:00:00Z"),({},"2026-11-30T12:01:00Z"),
+                               ({},"invalid"),({"status":"live"},"2026-11-30T11:00:00Z"),
+                               ({"kickoffConfirmed":False},"2026-11-30T11:00:00Z"),
+                               ({"timeValid":False},"2026-11-30T11:00:00Z")):
+            with self.subTest(change=change,checked=checked):
+                r=row(**change)
+                before=deepcopy(r)
+                self.assertEqual(M["fill"]({"matches":[r]},M["bind"]([r],[match()]),payload,checked),0)
+                self.assertEqual(r,before)
     def test_ambiguous_pool(self):
         r=row()
-        self.assertEqual(M["fill"]({"matches":[r]},M["bind"]([r],[match()]),dict(competition=COMP,tables=[table(),table()]),"2026-11-30T12:00:00Z"),0)
+        self.assertEqual(M["fill"]({"matches":[r]},M["bind"]([r],[match()]),dict(competition=COMP,tables=[table(),table()]),"2026-11-30T11:00:00Z"),0)
     def test_invalid_counts(self):
         t=table();t["rows"][0]["won"]=3;r=row()
-        self.assertEqual(M["fill"]({"matches":[r]},M["bind"]([r],[match()]),dict(competition=COMP,tables=[t]),"2026-11-30T12:00:00Z"),0)
+        self.assertEqual(M["fill"]({"matches":[r]},M["bind"]([r],[match()]),dict(competition=COMP,tables=[t]),"2026-11-30T11:00:00Z"),0)
 
     def test_completed_result_recovery(self):
         r=row(status="unconfirmed")
@@ -131,16 +164,18 @@ class Tests(unittest.TestCase):
         self.assertEqual(set(M["bind"]([row()],[match(id="mt_bad",team_a=True),match()])),{"m"})
 
     def test_recover_one_missing_standings_side(self):
-        r=row(standings=[{"rank":3}])
-        self.assertEqual(M["fill"]({"matches":[r]},M["bind"]([r],[match()]),dict(competition=COMP,tables=[table()]),"2026-11-30T12:00:00Z"),1)
-        self.assertEqual(r["standings"][0]["rank"],3)
+        checked="2026-11-30T11:00:00Z"
+        original=M["record"](table()["rows"][0],COMP,"League / A",checked,M["BASE"]+"/competitions/cp_a/standings")
+        r=row(standings=[original])
+        self.assertEqual(M["fill"]({"matches":[r]},M["bind"]([r],[match()]),dict(competition=COMP,tables=[table()]),checked),1)
+        self.assertIs(r["standings"][0],original)
         self.assertEqual(r["standings"][1]["points"],0)
 
     def test_bad_table_rows_do_not_block_valid_table(self):
         r=row()
         t=table()
         t["rows"].extend([True,{"team":True}])
-        self.assertEqual(M["fill"]({"matches":[r]},M["bind"]([r],[match()]),dict(competition=COMP,tables=[True,t]),"2026-11-30T12:00:00Z"),2)
+        self.assertEqual(M["fill"]({"matches":[r]},M["bind"]([r],[match()]),dict(competition=COMP,tables=[True,t]),"2026-11-30T11:00:00Z"),2)
         self.assertIsNone(M["final_result"](match(status="finished",sets_complete=True,score=True)))
 
     def test_gap_detection_consistency_and_disputes(self):
