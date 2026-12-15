@@ -11,11 +11,11 @@ const SAVED_FRESH_MS=40*60000;
 const day=now=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date(now));
 const stamp=v=>typeof v==='string'&&/(?:Z|[+-]\d{2}:\d{2})$/.test(v)&&Number.isFinite(Date.parse(v))?Date.parse(v):null;
 function validSaved(index,attempt,report,now){
- const s=index?.lastSuccessAt,t=stamp(s),today=day(now);
- return t!==null&&t<=now&&now-t<SAVED_FRESH_MS&&day(t)===today&&index?.verifiedThrough===today&&
+ const s=index?.lastSuccessAt,t=stamp(s),finished=stamp(attempt?.finishedAt),today=day(now);
+ return t!==null&&finished!==null&&t<=finished&&finished<=now&&now-t<SAVED_FRESH_MS&&day(t)===today&&index?.verifiedThrough===today&&
    attempt?.startedAt===s&&attempt?.status==='updated'&&report?.startedAt===s&&
    Number.isSafeInteger(report?.freshMatches)&&report.freshMatches>0&&attempt?.freshMatches===report.freshMatches&&
-   Array.isArray(report.sourcePages)&&report.sourcePages.some(p=>p?.sourceDate===today&&!p.error&&Number.isSafeInteger(p.matches)&&p.matches>0);
+   Array.isArray(report.sourceFailures)&&Array.isArray(report.sourcePages)&&report.sourcePages.some(p=>p?.sourceDate===today&&!p.error&&Number.isSafeInteger(p.matches)&&p.matches>0);
 }
 function isVerifiedGateOnly(r){
  // Unknown jobs, failures, cancellations and explicit recovery dispatches
@@ -56,13 +56,18 @@ function selfTest(){
  const now=Date.parse('2026-12-15T08:45:00+07:00'),today=day(now),s='2026-12-15T08:15:00+07:00';
  const old={lastSuccessAt:'2026-12-15T07:30:00+07:00',verifiedThrough:today};
  const fresh={lastSuccessAt:s,verifiedThrough:today};
- const attempt={startedAt:s,status:'updated',freshMatches:10};
- const report={startedAt:s,freshMatches:10,sourcePages:[{sourceDate:today,matches:10}]};
+ const attempt={startedAt:s,finishedAt:'2026-12-15T08:16:00+07:00',status:'updated',freshMatches:10};
+ const report={startedAt:s,freshMatches:10,sourceFailures:[],sourcePages:[{sourceDate:today,matches:10}]};
  const run=(status,age)=>({status,created_at:new Date(now-age*60000).toISOString()});
  assert.deepEqual(decision(old,fresh,attempt,report,[],now),{action:'dispatch',scope:'publish_only',reason:'newer_verified_saved_snapshot'});
  assert.equal(decision(old,null,null,null,[],now).scope,'hourly');
  assert.equal(validSaved(fresh,attempt,report,now+10*60000-1),true);
  assert.equal(validSaved(fresh,attempt,report,now+10*60000),false);
+ for(const finishedAt of [null,'2026-12-15T08:14:59+07:00','2026-12-15T08:46:00+07:00','2026-12-15T08:16:00']){
+   assert.equal(validSaved(fresh,{...attempt,finishedAt},report,now),false);
+   assert.equal(decision(old,fresh,{...attempt,finishedAt},report,[],now).scope,'hourly');
+ }
+ assert.equal(validSaved(fresh,attempt,{...report,sourceFailures:null},now),false);
  assert.equal(decision(old,fresh,attempt,report,[],now+10*60000).scope,'hourly');
  assert.equal(decision(old,fresh,attempt,{...report,sourcePages:[]},[],now).scope,'hourly');
  assert.equal(decision(old,fresh,attempt,report,[run('in_progress',90)],now).reason,'hourly_run_already_active');
