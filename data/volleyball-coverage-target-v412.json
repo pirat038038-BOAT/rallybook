@@ -1,56 +1,56 @@
 {
   "version": "6.28",
-  "generatedAt": "2026-12-15T02:04:34.606144+00:00",
-  "sourceGeneratedAt": "2026-12-15T02:04:34.199452+00:00",
+  "generatedAt": "2026-12-15T02:32:16.601267+00:00",
+  "sourceGeneratedAt": "2026-12-15T02:32:16.194361+00:00",
   "targetPct": 90,
   "days": {
     "2026-12-15": {
       "state": "below_target",
-      "matches": 27,
+      "matches": 28,
       "columns": {
         "a": {
-          "applicable": 27,
-          "available": 27,
+          "applicable": 28,
+          "available": 28,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "b": {
-          "applicable": 27,
-          "available": 27,
+          "applicable": 28,
+          "available": 28,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "competition": {
-          "applicable": 27,
-          "available": 27,
+          "applicable": 28,
+          "available": 28,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "country": {
-          "applicable": 27,
-          "available": 27,
+          "applicable": 28,
+          "available": 28,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "date": {
-          "applicable": 27,
-          "available": 27,
+          "applicable": 28,
+          "available": 28,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "discipline": {
-          "applicable": 27,
-          "available": 27,
+          "applicable": 28,
+          "available": 28,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
@@ -85,9 +85,9 @@
           ]
         },
         "gender": {
-          "applicable": 27,
-          "available": 12,
-          "coveragePct": 44.44,
+          "applicable": 28,
+          "available": 13,
+          "coveragePct": 46.43,
           "additionalNeeded": 13,
           "state": "below_target",
           "sourceRoutes": [
@@ -97,10 +97,10 @@
           ]
         },
         "lossesA": {
-          "applicable": 27,
+          "applicable": 28,
           "available": 19,
-          "coveragePct": 70.37,
-          "additionalNeeded": 6,
+          "coveragePct": 67.86,
+          "additionalNeeded": 7,
           "state": "below_target",
           "sourceRoutes": [
             "league table",
@@ -108,10 +108,10 @@
           ]
         },
         "lossesB": {
-          "applicable": 27,
+          "applicable": 28,
           "available": 18,
-          "coveragePct": 66.67,
-          "additionalNeeded": 7,
+          "coveragePct": 64.29,
+          "additionalNeeded": 8,
           "state": "below_target",
           "sourceRoutes": [
             "league table",
@@ -130,10 +130,10 @@
           ]
         },
         "pointsA": {
-          "applicable": 27,
+          "applicable": 28,
           "available": 8,
-          "coveragePct": 29.63,
-          "additionalNeeded": 17,
+          "coveragePct": 28.57,
+          "additionalNeeded": 18,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -143,10 +143,10 @@
           ]
         },
         "pointsB": {
-          "applicable": 27,
+          "applicable": 28,
           "available": 8,
-          "coveragePct": 29.63,
-          "additionalNeeded": 17,
+          "coveragePct": 28.57,
+          "additionalNeeded": 18,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -164,10 +164,10 @@
           "sourceRoutes": []
         },
         "previousRankA": {
-          "applicable": 27,
+          "applicable": 28,
           "available": 0,
           "coveragePct": 0.0,
-          "additionalNeeded": 25,
+          "additionalNeeded": 26,
           "state": "below_target",
           "sourceRoutes": [
             "ESPN",
@@ -175,10 +175,10 @@
           ]
         },
         "previousRankB": {
-          "applicable": 27,
+          "applicable": 28,
           "available": 0,
           "coveragePct": 0.0,
-          "additionalNeeded": 25,
+          "additionalNeeded": 26,
           "state": "below_target",
           "sourceRoutes": [
             "ESPN",
@@ -186,10 +186,10 @@
           ]
         },
         "priceA": {
-          "applicable": 27,
+          "applicable": 28,
           "available": 7,
-          "coveragePct": 25.93,
-          "additionalNeeded": 18,
+          "coveragePct": 25.0,
+          "additionalNeeded": 19,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -198,10 +198,10 @@
           ]
         },
         "priceB": {
-          "applicable": 27,
+          "applicable": 28,
           "available": 7,
-          "coveragePct": 25.93,
-          "additionalNeeded": 18,
+          "coveragePct": 25.0,
+          "additionalNeeded": 19,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -210,10 +210,10 @@
           ]
         },
         "rankA": {
-          "applicable": 27,
+          "applicable": 28,
           "available": 8,
-          "coveragePct": 29.63,
-          "additionalNeeded": 17,
+          "coveragePct": 28.57,
+          "additionalNeeded": 18,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -223,10 +223,10 @@
           ]
         },
         "rankB": {
-          "applicable": 27,
+          "applicable": 28,
           "available": 8,
-          "coveragePct": 29.63,
-          "additionalNeeded": 17,
+          "coveragePct": 28.57,
+          "additionalNeeded": 18,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -236,10 +236,10 @@
           ]
         },
         "round": {
-          "applicable": 27,
+          "applicable": 28,
           "available": 0,
           "coveragePct": 0.0,
-          "additionalNeeded": 25,
+          "additionalNeeded": 26,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -255,34 +255,34 @@
           "sourceRoutes": []
         },
         "source": {
-          "applicable": 27,
-          "available": 27,
+          "applicable": 28,
+          "available": 28,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "status": {
-          "applicable": 27,
-          "available": 27,
+          "applicable": 28,
+          "available": 28,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "time": {
-          "applicable": 24,
-          "available": 24,
+          "applicable": 25,
+          "available": 25,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "winsA": {
-          "applicable": 27,
+          "applicable": 28,
           "available": 19,
-          "coveragePct": 70.37,
-          "additionalNeeded": 6,
+          "coveragePct": 67.86,
+          "additionalNeeded": 7,
           "state": "below_target",
           "sourceRoutes": [
             "league table",
@@ -290,10 +290,10 @@
           ]
         },
         "winsB": {
-          "applicable": 27,
+          "applicable": 28,
           "available": 18,
-          "coveragePct": 66.67,
-          "additionalNeeded": 7,
+          "coveragePct": 64.29,
+          "additionalNeeded": 8,
           "state": "below_target",
           "sourceRoutes": [
             "league table",
@@ -319,18 +319,18 @@
         "winsA",
         "periodScores"
       ],
-      "additionalFieldsTo90": 238,
+      "additionalFieldsTo90": 251,
       "worklist": {
         "providers": [
           {
             "provider": "Betapilive",
-            "additionalFieldsTo90": 205,
+            "additionalFieldsTo90": 218,
             "columns": [
               {
                 "column": "previousRankA",
-                "applicable": 20,
+                "applicable": 21,
                 "available": 0,
-                "additionalNeeded": 18,
+                "additionalNeeded": 19,
                 "coveragePct": 0.0,
                 "sourceRoutes": [
                   "ESPN",
@@ -339,9 +339,9 @@
               },
               {
                 "column": "previousRankB",
-                "applicable": 20,
+                "applicable": 21,
                 "available": 0,
-                "additionalNeeded": 18,
+                "additionalNeeded": 19,
                 "coveragePct": 0.0,
                 "sourceRoutes": [
                   "ESPN",
@@ -350,9 +350,9 @@
               },
               {
                 "column": "round",
-                "applicable": 20,
+                "applicable": 21,
                 "available": 0,
-                "additionalNeeded": 18,
+                "additionalNeeded": 19,
                 "coveragePct": 0.0,
                 "sourceRoutes": [
                   "Scores24",
@@ -361,10 +361,10 @@
               },
               {
                 "column": "pointsA",
-                "applicable": 20,
+                "applicable": 21,
                 "available": 1,
-                "additionalNeeded": 17,
-                "coveragePct": 5.0,
+                "additionalNeeded": 18,
+                "coveragePct": 4.76,
                 "sourceRoutes": [
                   "Scores24",
                   "ESPN",
@@ -374,10 +374,10 @@
               },
               {
                 "column": "pointsB",
-                "applicable": 20,
+                "applicable": 21,
                 "available": 1,
-                "additionalNeeded": 17,
-                "coveragePct": 5.0,
+                "additionalNeeded": 18,
+                "coveragePct": 4.76,
                 "sourceRoutes": [
                   "Scores24",
                   "ESPN",
@@ -387,10 +387,10 @@
               },
               {
                 "column": "rankA",
-                "applicable": 20,
+                "applicable": 21,
                 "available": 1,
-                "additionalNeeded": 17,
-                "coveragePct": 5.0,
+                "additionalNeeded": 18,
+                "coveragePct": 4.76,
                 "sourceRoutes": [
                   "Scores24",
                   "ESPN",
@@ -400,15 +400,39 @@
               },
               {
                 "column": "rankB",
-                "applicable": 20,
+                "applicable": 21,
                 "available": 1,
-                "additionalNeeded": 17,
-                "coveragePct": 5.0,
+                "additionalNeeded": 18,
+                "coveragePct": 4.76,
                 "sourceRoutes": [
                   "Scores24",
                   "ESPN",
                   "AiScore",
                   "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "priceA",
+                "applicable": 21,
+                "available": 3,
+                "additionalNeeded": 16,
+                "coveragePct": 14.29,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "applicable": 21,
+                "available": 3,
+                "additionalNeeded": 16,
+                "coveragePct": 14.29,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
                 ]
               },
               {
@@ -424,35 +448,11 @@
                 ]
               },
               {
-                "column": "priceA",
-                "applicable": 20,
-                "available": 3,
-                "additionalNeeded": 15,
-                "coveragePct": 15.0,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
-              {
-                "column": "priceB",
-                "applicable": 20,
-                "available": 3,
-                "additionalNeeded": 15,
-                "coveragePct": 15.0,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
-              {
                 "column": "gender",
-                "applicable": 20,
-                "available": 7,
+                "applicable": 21,
+                "available": 8,
                 "additionalNeeded": 11,
-                "coveragePct": 35.0,
+                "coveragePct": 38.1,
                 "sourceRoutes": [
                   "Scores24",
                   "ESPN",
@@ -461,10 +461,10 @@
               },
               {
                 "column": "lossesB",
-                "applicable": 20,
+                "applicable": 21,
                 "available": 11,
-                "additionalNeeded": 7,
-                "coveragePct": 55.0,
+                "additionalNeeded": 8,
+                "coveragePct": 52.38,
                 "sourceRoutes": [
                   "league table",
                   "verified match archive"
@@ -472,10 +472,10 @@
               },
               {
                 "column": "winsB",
-                "applicable": 20,
+                "applicable": 21,
                 "available": 11,
-                "additionalNeeded": 7,
-                "coveragePct": 55.0,
+                "additionalNeeded": 8,
+                "coveragePct": 52.38,
                 "sourceRoutes": [
                   "league table",
                   "verified match archive"
@@ -483,10 +483,10 @@
               },
               {
                 "column": "lossesA",
-                "applicable": 20,
+                "applicable": 21,
                 "available": 12,
-                "additionalNeeded": 6,
-                "coveragePct": 60.0,
+                "additionalNeeded": 7,
+                "coveragePct": 57.14,
                 "sourceRoutes": [
                   "league table",
                   "verified match archive"
@@ -494,10 +494,10 @@
               },
               {
                 "column": "winsA",
-                "applicable": 20,
+                "applicable": 21,
                 "available": 12,
-                "additionalNeeded": 6,
-                "coveragePct": 60.0,
+                "additionalNeeded": 7,
+                "coveragePct": 57.14,
                 "sourceRoutes": [
                   "league table",
                   "verified match archive"
@@ -1037,17 +1037,8 @@
             "competition": "Brazil. SuperLiga. Women",
             "gender": "women",
             "matches": 2,
-            "missingPriorityFields": 25,
+            "missingPriorityFields": 24,
             "columns": [
-              {
-                "column": "freshPrice",
-                "missing": 2,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
               {
                 "column": "lossesB",
                 "missing": 2,
@@ -1144,6 +1135,15 @@
                 "sourceRoutes": [
                   "league table",
                   "verified match archive"
+                ]
+              },
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
                 ]
               },
               {
@@ -1504,6 +1504,139 @@
             "provider": "Betapilive",
             "country": "Poland",
             "competition": "Poland. Tauron Liga. Women",
+            "gender": "women",
+            "matches": 1,
+            "missingPriorityFields": 14,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "lossesA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "lossesB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "winsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "winsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Ukraine",
+            "competition": "Ukraine. Superleague. Women",
             "gender": "women",
             "matches": 1,
             "missingPriorityFields": 14,
@@ -2379,7 +2512,7 @@
           "candidate_rows_observed": 1
         },
         "candidateStoredProviderRows": 2,
-        "unresolvedStoredProviderRows": 25,
+        "unresolvedStoredProviderRows": 26,
         "leagues": [
           {
             "key": "VB_CHN_M_01",
@@ -3085,6 +3218,13 @@
             "matches": 1
           },
           {
+            "provider": "Betapilive",
+            "country": "Ukraine",
+            "competition": "Ukraine. Superleague. Women",
+            "gender": "women",
+            "matches": 1
+          },
+          {
             "provider": "Scores24",
             "country": "World",
             "competition": "FIVB Club World Championships",
@@ -3153,7 +3293,7 @@
       },
       "freshPriceMonitor": {
         "version": "6.27",
-        "checkedAt": "2026-12-15T02:04:34.199452+00:00",
+        "checkedAt": "2026-12-15T02:32:16.194361+00:00",
         "maxAgeSeconds": 3600,
         "targetPct": 90,
         "applicable": 22,
@@ -3168,9 +3308,10 @@
           "no_selected_quote": 17
         },
         "ageBands": {
-          "0_15_minutes": 1,
+          "0_15_minutes": 3,
+          "30_60_minutes": 1,
           "missing_or_invalid_time": 17,
-          "over_60_minutes": 4
+          "over_60_minutes": 1
         },
         "byFixtureProvider": [
           {
@@ -3188,8 +3329,9 @@
             },
             "ageBands": {
               "0_15_minutes": 1,
+              "30_60_minutes": 1,
               "missing_or_invalid_time": 14,
-              "over_60_minutes": 2
+              "over_60_minutes": 1
             }
           },
           {
@@ -3204,8 +3346,8 @@
               "no_selected_quote": 3
             },
             "ageBands": {
-              "missing_or_invalid_time": 3,
-              "over_60_minutes": 2
+              "0_15_minutes": 2,
+              "missing_or_invalid_time": 3
             }
           }
         ],
@@ -3235,7 +3377,7 @@
               "bookmaker_not_disclosed": 3
             },
             "ageBands": {
-              "over_60_minutes": 3
+              "0_15_minutes": 3
             }
           },
           {
@@ -3250,28 +3392,12 @@
               "fresh": 1
             },
             "ageBands": {
-              "0_15_minutes": 1,
+              "30_60_minutes": 1,
               "over_60_minutes": 1
             }
           }
         ],
         "byCompetition": [
-          {
-            "country": "Brazil",
-            "competition": "Brazil. SuperLiga. Women",
-            "gender": "women",
-            "applicable": 2,
-            "fresh": 0,
-            "missing": 2,
-            "coveragePct": 0.0,
-            "additionalNeeded": 2,
-            "reasons": {
-              "no_selected_quote": 2
-            },
-            "ageBands": {
-              "missing_or_invalid_time": 2
-            }
-          },
           {
             "country": "Czech Republic",
             "competition": "Czech Republic. Extraliga",
@@ -3304,7 +3430,7 @@
               "no_selected_quote": 2
             },
             "ageBands": {
-              "0_15_minutes": 1,
+              "30_60_minutes": 1,
               "missing_or_invalid_time": 2
             }
           },
@@ -3337,7 +3463,7 @@
               "bookmaker_not_disclosed": 2
             },
             "ageBands": {
-              "over_60_minutes": 2
+              "0_15_minutes": 2
             }
           },
           {
@@ -3370,6 +3496,22 @@
             },
             "ageBands": {
               "missing_or_invalid_time": 2
+            }
+          },
+          {
+            "country": "Brazil",
+            "competition": "Brazil. SuperLiga. Women",
+            "gender": "women",
+            "applicable": 1,
+            "fresh": 0,
+            "missing": 1,
+            "coveragePct": 0.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "no_selected_quote": 1
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 1
             }
           },
           {
@@ -3417,7 +3559,7 @@
               "bookmaker_not_disclosed": 1
             },
             "ageBands": {
-              "over_60_minutes": 1
+              "0_15_minutes": 1
             }
           },
           {
@@ -3469,6 +3611,22 @@
             }
           },
           {
+            "country": "Ukraine",
+            "competition": "Ukraine. Superleague. Women",
+            "gender": "women",
+            "applicable": 1,
+            "fresh": 0,
+            "missing": 1,
+            "coveragePct": 0.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "no_selected_quote": 1
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 1
+            }
+          },
+          {
             "country": "World",
             "competition": "Champions League, women",
             "gender": "women",
@@ -3488,35 +3646,22 @@
         "byStatus": [
           {
             "status": "scheduled",
-            "applicable": 21,
+            "applicable": 22,
             "fresh": 1,
-            "missing": 20,
-            "coveragePct": 4.76,
-            "additionalNeeded": 18,
+            "missing": 21,
+            "coveragePct": 4.55,
+            "additionalNeeded": 19,
             "reasons": {
               "bookmaker_not_disclosed": 3,
               "expired_quote": 1,
               "fresh": 1,
-              "no_selected_quote": 16
+              "no_selected_quote": 17
             },
             "ageBands": {
-              "0_15_minutes": 1,
-              "missing_or_invalid_time": 16,
-              "over_60_minutes": 4
-            }
-          },
-          {
-            "status": "live",
-            "applicable": 1,
-            "fresh": 0,
-            "missing": 1,
-            "coveragePct": 0.0,
-            "additionalNeeded": 1,
-            "reasons": {
-              "no_selected_quote": 1
-            },
-            "ageBands": {
-              "missing_or_invalid_time": 1
+              "0_15_minutes": 3,
+              "30_60_minutes": 1,
+              "missing_or_invalid_time": 17,
+              "over_60_minutes": 1
             }
           }
         ],
@@ -3529,19 +3674,6 @@
             "competition": "Brazil. SuperLiga. Women",
             "gender": "women",
             "status": "scheduled",
-            "reason": "no_selected_quote",
-            "ageSeconds": null,
-            "ageBand": "missing_or_invalid_time",
-            "action": "review_existing_source_availability"
-          },
-          {
-            "matchId": "betapilive-volleyball-6b1765f7cdd963bcfc55f8d5",
-            "fixtureProvider": "Betapilive",
-            "quoteProvider": "unknown",
-            "country": "Brazil",
-            "competition": "Brazil. SuperLiga. Women",
-            "gender": "women",
-            "status": "live",
             "reason": "no_selected_quote",
             "ageSeconds": null,
             "ageBand": "missing_or_invalid_time",
@@ -3678,6 +3810,19 @@
             "action": "review_existing_source_availability"
           },
           {
+            "matchId": "betapilive-volleyball-6b1cb8b9cdd963bcfc5dfed9",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Ukraine",
+            "competition": "Ukraine. Superleague. Women",
+            "gender": "women",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
             "matchId": "scores24-volleyball-76252454",
             "fixtureProvider": "Scores24",
             "quoteProvider": "unknown",
@@ -3751,7 +3896,7 @@
             "gender": "unknown",
             "status": "scheduled",
             "reason": "expired_quote",
-            "ageSeconds": 49717.183,
+            "ageSeconds": 51379.177,
             "ageBand": "over_60_minutes",
             "action": "review_last_successful_observation"
           },
@@ -3764,8 +3909,8 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 47392.31,
-            "ageBand": "over_60_minutes",
+            "ageSeconds": 302.374,
+            "ageBand": "0_15_minutes",
             "action": "review_source_bookmaker_evidence"
           },
           {
@@ -3777,8 +3922,8 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 47392.31,
-            "ageBand": "over_60_minutes",
+            "ageSeconds": 302.374,
+            "ageBand": "0_15_minutes",
             "action": "review_source_bookmaker_evidence"
           },
           {
@@ -3790,8 +3935,8 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 47392.31,
-            "ageBand": "over_60_minutes",
+            "ageSeconds": 302.374,
+            "ageBand": "0_15_minutes",
             "action": "review_source_bookmaker_evidence"
           }
         ],
@@ -7532,7 +7677,7 @@
       },
       "freshPriceMonitor": {
         "version": "6.27",
-        "checkedAt": "2026-12-15T02:04:34.199452+00:00",
+        "checkedAt": "2026-12-15T02:32:16.194361+00:00",
         "maxAgeSeconds": 3600,
         "targetPct": 90,
         "applicable": 36,
@@ -7545,8 +7690,8 @@
           "no_selected_quote": 33
         },
         "ageBands": {
-          "missing_or_invalid_time": 33,
-          "over_60_minutes": 3
+          "0_15_minutes": 3,
+          "missing_or_invalid_time": 33
         },
         "byFixtureProvider": [
           {
@@ -7575,8 +7720,8 @@
               "no_selected_quote": 8
             },
             "ageBands": {
-              "missing_or_invalid_time": 8,
-              "over_60_minutes": 3
+              "0_15_minutes": 3,
+              "missing_or_invalid_time": 8
             }
           }
         ],
@@ -7606,7 +7751,7 @@
               "bookmaker_not_disclosed": 3
             },
             "ageBands": {
-              "over_60_minutes": 3
+              "0_15_minutes": 3
             }
           }
         ],
@@ -7688,7 +7833,7 @@
               "bookmaker_not_disclosed": 3
             },
             "ageBands": {
-              "over_60_minutes": 3
+              "0_15_minutes": 3
             }
           },
           {
@@ -7929,8 +8074,8 @@
               "no_selected_quote": 33
             },
             "ageBands": {
-              "missing_or_invalid_time": 33,
-              "over_60_minutes": 3
+              "0_15_minutes": 3,
+              "missing_or_invalid_time": 33
             }
           }
         ],
@@ -8373,8 +8518,8 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 47392.31,
-            "ageBand": "over_60_minutes",
+            "ageSeconds": 302.374,
+            "ageBand": "0_15_minutes",
             "action": "review_source_bookmaker_evidence"
           },
           {
@@ -8386,8 +8531,8 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 47392.31,
-            "ageBand": "over_60_minutes",
+            "ageSeconds": 302.374,
+            "ageBand": "0_15_minutes",
             "action": "review_source_bookmaker_evidence"
           },
           {
@@ -8399,8 +8544,8 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 47392.31,
-            "ageBand": "over_60_minutes",
+            "ageSeconds": 302.374,
+            "ageBand": "0_15_minutes",
             "action": "review_source_bookmaker_evidence"
           }
         ],
@@ -10034,7 +10179,7 @@
       },
       "freshPriceMonitor": {
         "version": "6.27",
-        "checkedAt": "2026-12-15T02:04:34.199452+00:00",
+        "checkedAt": "2026-12-15T02:32:16.194361+00:00",
         "maxAgeSeconds": 3600,
         "targetPct": 90,
         "applicable": 13,
@@ -10048,8 +10193,8 @@
           "unresolved_team": 2
         },
         "ageBands": {
-          "missing_or_invalid_time": 11,
-          "over_60_minutes": 2
+          "0_15_minutes": 2,
+          "missing_or_invalid_time": 11
         },
         "byFixtureProvider": [
           {
@@ -10064,8 +10209,8 @@
               "no_selected_quote": 9
             },
             "ageBands": {
-              "missing_or_invalid_time": 9,
-              "over_60_minutes": 2
+              "0_15_minutes": 2,
+              "missing_or_invalid_time": 9
             }
           },
           {
@@ -10110,7 +10255,7 @@
               "bookmaker_not_disclosed": 2
             },
             "ageBands": {
-              "over_60_minutes": 2
+              "0_15_minutes": 2
             }
           }
         ],
@@ -10160,7 +10305,7 @@
               "bookmaker_not_disclosed": 2
             },
             "ageBands": {
-              "over_60_minutes": 2
+              "0_15_minutes": 2
             }
           },
           {
@@ -10194,8 +10339,8 @@
               "unresolved_team": 2
             },
             "ageBands": {
-              "missing_or_invalid_time": 11,
-              "over_60_minutes": 2
+              "0_15_minutes": 2,
+              "missing_or_invalid_time": 11
             }
           }
         ],
@@ -10352,8 +10497,8 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 47392.033,
-            "ageBand": "over_60_minutes",
+            "ageSeconds": 302.374,
+            "ageBand": "0_15_minutes",
             "action": "review_source_bookmaker_evidence"
           },
           {
@@ -10365,8 +10510,8 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 47392.033,
-            "ageBand": "over_60_minutes",
+            "ageSeconds": 302.374,
+            "ageBand": "0_15_minutes",
             "action": "review_source_bookmaker_evidence"
           }
         ],
@@ -10379,7 +10524,7 @@
   "basis": "Per-column applicable counts from existing audit; not worldwide coverage.",
   "leagueRoadmap": {
     "version": "6.30",
-    "sourceGeneratedAt": "2026-12-15T02:04:34.199452+00:00",
+    "sourceGeneratedAt": "2026-12-15T02:32:16.194361+00:00",
     "directoryFresh": true,
     "targetCompetitions": 250,
     "targetCoveragePct": 90,
@@ -11151,6 +11296,13 @@
       },
       {
         "provider": "Betapilive",
+        "country": "Ukraine",
+        "competition": "Ukraine. Superleague. Women",
+        "gender": "W",
+        "fixtureObservations": 3
+      },
+      {
+        "provider": "Betapilive",
         "country": "Austria",
         "competition": "Austria. Bundesliga. Women",
         "gender": "W",
@@ -11195,13 +11347,6 @@
         "provider": "Betapilive",
         "country": "Sweden",
         "competition": "Sweden. Elitserien. Women",
-        "gender": "W",
-        "fixtureObservations": 2
-      },
-      {
-        "provider": "Betapilive",
-        "country": "Ukraine",
-        "competition": "Ukraine. Superleague. Women",
         "gender": "W",
         "fixtureObservations": 2
       },
@@ -11267,7 +11412,7 @@
   },
   "leagueSourceReview": {
     "version": "6.31",
-    "sourceGeneratedAt": "2026-12-15T02:04:34.199452+00:00",
+    "sourceGeneratedAt": "2026-12-15T02:32:16.194361+00:00",
     "reportFresh": true,
     "targetLeagues": 33,
     "leaguesWithDailyReviewLeads": 12,
@@ -11275,7 +11420,7 @@
     "matchedProviderRows": 118,
     "unresolvedProviderRows": {
       "unknown_gender": 220,
-      "no_candidate": 152
+      "no_candidate": 153
     },
     "reviewQueue": [
       {
@@ -11562,7 +11707,7 @@
             "competition": "Sultanlar Ligi, women",
             "rows": 4,
             "basis": "explicit_alias_hint",
-            "storedFieldCoveragePct": 84.85
+            "storedFieldCoveragePct": 86.87
           },
           {
             "date": "2026-12-20",
@@ -11893,7 +12038,7 @@
             "competition": "Brazil. SuperLiga. Women",
             "rows": 2,
             "basis": "explicit_alias_hint",
-            "storedFieldCoveragePct": 50.0
+            "storedFieldCoveragePct": 51.02
           },
           {
             "date": "2026-12-16",
@@ -12457,5 +12602,4280 @@
       }
     ],
     "note": "Daily provider rows can duplicate matches; name evidence and stored field coverage do not establish canonical identity or whole-season coverage."
+  },
+  "leagueExpansion": {
+    "version": "6.34",
+    "targetCompetitions": 250,
+    "registeredCandidates": 250,
+    "registeredByPriority": {
+      "A": 33,
+      "B": 67,
+      "C": 100,
+      "D": 50
+    },
+    "remainingUnnamedSlots": 0,
+    "registrationPct": 100.0,
+    "regions": [
+      {
+        "continent": "Asia",
+        "registeredMen": 30,
+        "registeredWomen": 30,
+        "registered": 60,
+        "target": 60,
+        "remaining": 0
+      },
+      {
+        "continent": "Europe",
+        "registeredMen": 50,
+        "registeredWomen": 50,
+        "registered": 100,
+        "target": 100,
+        "remaining": 0
+      },
+      {
+        "continent": "North America",
+        "registeredMen": 10,
+        "registeredWomen": 15,
+        "registered": 25,
+        "target": 25,
+        "remaining": 0
+      },
+      {
+        "continent": "South America",
+        "registeredMen": 15,
+        "registeredWomen": 15,
+        "registered": 30,
+        "target": 30,
+        "remaining": 0
+      },
+      {
+        "continent": "Africa",
+        "registeredMen": 5,
+        "registeredWomen": 5,
+        "registered": 10,
+        "target": 10,
+        "remaining": 0
+      },
+      {
+        "continent": "Oceania",
+        "registeredMen": 5,
+        "registeredWomen": 5,
+        "registered": 10,
+        "target": 10,
+        "remaining": 0
+      },
+      {
+        "continent": "International",
+        "registeredMen": 7,
+        "registeredWomen": 8,
+        "registered": 15,
+        "target": 15,
+        "remaining": 0
+      }
+    ],
+    "candidatesWithDiscoveryIds": 158,
+    "candidatesWithRegistryBindings": 0,
+    "verifiedSeasonCoveragePct": null,
+    "competitions": [
+      {
+        "key": "VB_CHN_M_01",
+        "country": "China",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "Chinese Volleyball Super League",
+        "priority": "A",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CHN_W_01",
+        "country": "China",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "Chinese Volleyball Super League Women",
+        "priority": "A",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_INA_M_01",
+        "country": "Indonesia",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "Proliga",
+        "priority": "A",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_INA_W_01",
+        "country": "Indonesia",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "Proliga Women",
+        "priority": "A",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_JPN_M_01",
+        "country": "Japan",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "SV.LEAGUE Men",
+        "priority": "A",
+        "sourceUrl": "https://www.volleyballworld.com/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_JPN_W_01",
+        "country": "Japan",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "SV.LEAGUE Women",
+        "priority": "A",
+        "sourceUrl": "https://www.volleyballworld.com/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_PHI_M_01",
+        "country": "Philippines",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "Spikers' Turf",
+        "priority": "A",
+        "sourceUrl": "https://sportsvision.ph/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_PHI_W_01",
+        "country": "Philippines",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "Premier Volleyball League",
+        "priority": "A",
+        "sourceUrl": "https://sportsvision.ph/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_KOR_M_01",
+        "country": "South Korea",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "V-League Men",
+        "priority": "A",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_KOR_W_01",
+        "country": "South Korea",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "V-League Women",
+        "priority": "A",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_THA_M_01",
+        "country": "Thailand",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "Thailand League Men",
+        "priority": "A",
+        "sourceUrl": "https://volleyball.or.th/volley/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_THA_W_01",
+        "country": "Thailand",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "Thailand League Women",
+        "priority": "A",
+        "sourceUrl": "https://volleyball.or.th/volley/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_VIE_M_01",
+        "country": "Vietnam",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "National Volleyball Championship Men",
+        "priority": "A",
+        "sourceUrl": "https://www.volleyscope.com/vs/leagues",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_VIE_W_01",
+        "country": "Vietnam",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "National Volleyball Championship Women",
+        "priority": "A",
+        "sourceUrl": "https://www.volleyscope.com/vs/leagues",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_FRA_M_01",
+        "country": "France",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Marmara SpikeLigue",
+        "priority": "A",
+        "sourceUrl": "https://internationalsportsnetwork.com/directory/?sport=Volleyball",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_FRA_W_01",
+        "country": "France",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Saforelle Power 6",
+        "priority": "A",
+        "sourceUrl": "https://internationalsportsnetwork.com/directory/?sport=Volleyball",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_GER_M_01",
+        "country": "Germany",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "1. Bundesliga",
+        "priority": "A",
+        "sourceUrl": "https://www.volleyballapi.com/coverage/competitions/leagues",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_GER_W_01",
+        "country": "Germany",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "1. Bundesliga Frauen",
+        "priority": "A",
+        "sourceUrl": "https://www.volleyballapi.com/coverage/competitions/leagues",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_ITA_M_01",
+        "country": "Italy",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "SuperLega",
+        "priority": "A",
+        "sourceUrl": "https://www.volleyballworld.com/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_ITA_W_01",
+        "country": "Italy",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Serie A1 Femminile",
+        "priority": "A",
+        "sourceUrl": "https://www.volleyballworld.com/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_POL_M_01",
+        "country": "Poland",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "TAURON Liga",
+        "priority": "A",
+        "sourceUrl": "https://en.volleyballworld.com/volleyball/competitions/tauronliga",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_POL_W_01",
+        "country": "Poland",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "TAURON Liga Kobiet",
+        "priority": "A",
+        "sourceUrl": "https://www.volleyballworld.com/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_RUS_M_01",
+        "country": "Russia",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Superliga",
+        "priority": "A",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_RUS_W_01",
+        "country": "Russia",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Superliga Women",
+        "priority": "A",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_TUR_M_01",
+        "country": "Türkiye",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Efeler Ligi",
+        "priority": "A",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_TUR_W_01",
+        "country": "Türkiye",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Sultanlar Ligi",
+        "priority": "A",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_USA_M_01",
+        "country": "United States",
+        "continent": "North America",
+        "gender": "M",
+        "candidateLeague": "Volleyball League of America – Tier 1",
+        "priority": "A",
+        "sourceUrl": "https://www.usavla.com/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_USA_W_01",
+        "country": "United States",
+        "continent": "North America",
+        "gender": "W",
+        "candidateLeague": "LOVB Pro",
+        "priority": "A",
+        "sourceUrl": "https://volleyballmag.com/professional-volleyball-leagues/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_USA_W_02",
+        "country": "United States",
+        "continent": "North America",
+        "gender": "W",
+        "candidateLeague": "Major League Volleyball",
+        "priority": "A",
+        "sourceUrl": "https://volleyballmag.com/professional-volleyball-leagues/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_ARG_M_01",
+        "country": "Argentina",
+        "continent": "South America",
+        "gender": "M",
+        "candidateLeague": "Liga de Voleibol Argentina",
+        "priority": "A",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_ARG_W_01",
+        "country": "Argentina",
+        "continent": "South America",
+        "gender": "W",
+        "candidateLeague": "Liga Argentina Femenina",
+        "priority": "A",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_BRA_M_01",
+        "country": "Brazil",
+        "continent": "South America",
+        "gender": "M",
+        "candidateLeague": "Superliga Masculina",
+        "priority": "A",
+        "sourceUrl": "https://www.volleyballworld.com/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_BRA_W_01",
+        "country": "Brazil",
+        "continent": "South America",
+        "gender": "W",
+        "candidateLeague": "Superliga Feminina",
+        "priority": "A",
+        "sourceUrl": "https://www.volleyballworld.com/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_JPN_M_02",
+        "country": "Japan",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "V.League",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14636",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_JPN_W_02",
+        "country": "Japan",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "V.League Women",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14637",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_KAZ_M_01",
+        "country": "Kazakhstan",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "National League",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14651",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_KAZ_W_01",
+        "country": "Kazakhstan",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "National League Women",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14652",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_TPE_M_01",
+        "country": "Taiwan",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "UVL",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14640",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_TPE_W_01",
+        "country": "Taiwan",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "UVL Women",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14641",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_KOR_M_02",
+        "country": "South Korea",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "KOVO Cup",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14590",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_KOR_W_02",
+        "country": "South Korea",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "KOVO Cup Women",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14589",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_AVC_M_01",
+        "country": "Asia",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "AVC Nations Cup",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14723",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_AVC_W_01",
+        "country": "Asia",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "AVC Nations Cup Women",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14722",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_AVC_M_02",
+        "country": "Asia",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "AVC Champions League",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14721",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_AVC_W_02",
+        "country": "Asia",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "AVC Champions League Women",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14720",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_AVC_M_03",
+        "country": "Asia",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "Asian Games",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14547",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_AVC_W_03",
+        "country": "Asia",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "Asian Games Women",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14546",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_SEA_M_01",
+        "country": "Southeast Asia",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "Southeast Asian Games",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14553",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_SEA_W_01",
+        "country": "Southeast Asia",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "Southeast Asian Games Women",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14554",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_AUT_M_01",
+        "country": "Austria",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "AVL",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14524",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_AUT_W_01",
+        "country": "Austria",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "AVL Women",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14519",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_BEL_M_01",
+        "country": "Belgium",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Volley League",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14698",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_BEL_W_01",
+        "country": "Belgium",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Volley League Women",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14699",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CZE_M_01",
+        "country": "Czech Republic",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Extraliga",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14374",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CZE_W_01",
+        "country": "Czech Republic",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Extraliga Women",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14413",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_DEN_M_01",
+        "country": "Denmark",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Volleyligaen",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14543",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_DEN_W_01",
+        "country": "Denmark",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Volleyligaen Women",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14544",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_FIN_M_01",
+        "country": "Finland",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Mestaruusliiga",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14464",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_FIN_W_01",
+        "country": "Finland",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Mestaruusliiga Women",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14465",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_GRE_M_01",
+        "country": "Greece",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Volley League",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14728",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_GRE_W_01",
+        "country": "Greece",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Volley League Women",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14729",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_NED_M_01",
+        "country": "Netherlands",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Eredivisie",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14548",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_NED_W_01",
+        "country": "Netherlands",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Eredivisie Women",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14549",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_POR_M_01",
+        "country": "Portugal",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Campeonato Nacional",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14661",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_POR_W_01",
+        "country": "Portugal",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "1. Divisao Women",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14467",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_ROU_M_01",
+        "country": "Romania",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Divizia A1",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14405",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_ROU_W_01",
+        "country": "Romania",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Divizia A1 Women",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14431",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_SRB_M_01",
+        "country": "Serbia",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Superliga",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14708",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_SRB_W_01",
+        "country": "Serbia",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Superliga Women",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14709",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_ESP_M_01",
+        "country": "Spain",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "SuperLiga",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14382",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_ESP_W_01",
+        "country": "Spain",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Superliga Women",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14383",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_SWE_M_01",
+        "country": "Sweden",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Elitserien",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14423",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_SWE_W_01",
+        "country": "Sweden",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Elitserien Women",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14424",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_SUI_M_01",
+        "country": "Switzerland",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "NLA",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14408",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_SUI_W_01",
+        "country": "Switzerland",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "NLA Women",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14409",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CRO_M_01",
+        "country": "Croatia",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Superliga",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14579",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CRO_W_01",
+        "country": "Croatia",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Superliga Women",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14581",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_SVK_M_01",
+        "country": "Slovakia",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Extraliga",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14406",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_SVK_W_01",
+        "country": "Slovakia",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Extraliga Women",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14407",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_BUL_M_01",
+        "country": "Bulgaria",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "SuperLiga",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14421",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_BUL_W_01",
+        "country": "Bulgaria",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Superliga Women",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14426",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_NOR_M_01",
+        "country": "Norway",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Eliteserien",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14372",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_NOR_W_01",
+        "country": "Norway",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Eliteserien Women",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14373",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_USA_M_03",
+        "country": "United States",
+        "continent": "North America",
+        "gender": "M",
+        "candidateLeague": "NCAA Men's Volleyball",
+        "priority": "B",
+        "sourceUrl": "https://www.ncaa.com/sports/volleyball",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_USA_W_03",
+        "country": "United States",
+        "continent": "North America",
+        "gender": "W",
+        "candidateLeague": "NCAA Women's Volleyball",
+        "priority": "B",
+        "sourceUrl": "https://www.ncaa.com/sports/volleyball",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_PUR_M_01",
+        "country": "Puerto Rico",
+        "continent": "North America",
+        "gender": "M",
+        "candidateLeague": "Liga de Voleibol Superior Masculino",
+        "priority": "B",
+        "sourceUrl": "https://fedpurvoli.com/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_PUR_W_01",
+        "country": "Puerto Rico",
+        "continent": "North America",
+        "gender": "W",
+        "candidateLeague": "Liga de Voleibol Superior Femenino",
+        "priority": "B",
+        "sourceUrl": "https://fedpurvoli.com/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_PER_M_01",
+        "country": "Peru",
+        "continent": "South America",
+        "gender": "M",
+        "candidateLeague": "LNSV",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14605",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_PER_W_01",
+        "country": "Peru",
+        "continent": "South America",
+        "gender": "W",
+        "candidateLeague": "LNSV Women",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14469",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_BRA_M_02",
+        "country": "Brazil",
+        "continent": "South America",
+        "gender": "M",
+        "candidateLeague": "Copa Brasil",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14693",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_BRA_W_02",
+        "country": "Brazil",
+        "continent": "South America",
+        "gender": "W",
+        "candidateLeague": "Copa Brasil Women",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14692",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CAVB_M_01",
+        "country": "Africa",
+        "continent": "Africa",
+        "gender": "M",
+        "candidateLeague": "African Championship",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14558",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CAVB_W_01",
+        "country": "Africa",
+        "continent": "Africa",
+        "gender": "W",
+        "candidateLeague": "African Championship Women",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14555",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CAVB_M_02",
+        "country": "Africa",
+        "continent": "Africa",
+        "gender": "M",
+        "candidateLeague": "African Club Championship",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14626",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CAVB_W_02",
+        "country": "Africa",
+        "continent": "Africa",
+        "gender": "W",
+        "candidateLeague": "African Club Championship Women",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14625",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_AUS_M_01",
+        "country": "Australia",
+        "continent": "Oceania",
+        "gender": "M",
+        "candidateLeague": "AVL",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14517",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_AUS_W_01",
+        "country": "Australia",
+        "continent": "Oceania",
+        "gender": "W",
+        "candidateLeague": "AVL Women",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14518",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_FIVB_M_01",
+        "country": "World",
+        "continent": "International",
+        "gender": "M",
+        "candidateLeague": "Nations League",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14602",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_FIVB_W_01",
+        "country": "World",
+        "continent": "International",
+        "gender": "W",
+        "candidateLeague": "Nations League Women",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14603",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_FIVB_W_02",
+        "country": "World",
+        "continent": "International",
+        "gender": "W",
+        "candidateLeague": "Club World Championship Women",
+        "priority": "B",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14411",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_AVC_M_04",
+        "country": "Asia",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "Asian Championship U18",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14613",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_AVC_W_04",
+        "country": "Asia",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "Asian Championship U18 Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14703",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_AVC_M_05",
+        "country": "Asia",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "Asian Championship U20",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14615",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_AVC_W_05",
+        "country": "Asia",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "Asian Championship U20 Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14670",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_AVC_M_06",
+        "country": "Asia",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "Asian Championship U23",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14628",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_AVC_W_06",
+        "country": "Asia",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "Asian Championship U23 Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14629",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_TJK_M_01",
+        "country": "Tajikistan",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "Champions Cup",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14642",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_TJK_W_01",
+        "country": "Tajikistan",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "Champions Cup Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14643",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_JPN_M_03",
+        "country": "Japan",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "Emperor's Cup",
+        "priority": "C",
+        "sourceUrl": "https://volleyballapi.com/coverage/competitions",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_JPN_W_03",
+        "country": "Japan",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "Empress's Cup",
+        "priority": "C",
+        "sourceUrl": "https://volleyballapi.com/coverage/competitions",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_KAZ_M_02",
+        "country": "Kazakhstan",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "Kazakhstan Cup",
+        "priority": "C",
+        "sourceUrl": "https://volleyballapi.com/coverage/competitions",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_KAZ_W_02",
+        "country": "Kazakhstan",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "Kazakhstan Cup Women",
+        "priority": "C",
+        "sourceUrl": "https://volleyballapi.com/coverage/competitions",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CHN_M_02",
+        "country": "China",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "National Volleyball Championship",
+        "priority": "C",
+        "sourceUrl": "https://volleyballapi.com/coverage/competitions",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CHN_W_02",
+        "country": "China",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "National Volleyball Championship Women",
+        "priority": "C",
+        "sourceUrl": "https://volleyballapi.com/coverage/competitions",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_IND_M_01",
+        "country": "India",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "Prime Volleyball League",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14664",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_IND_W_01",
+        "country": "India",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "Senior National Volleyball Championship Women",
+        "priority": "C",
+        "sourceUrl": "https://volleyballapi.com/coverage/competitions",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_ITA_M_02",
+        "country": "Italy",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Serie A2",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14377",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_ITA_W_02",
+        "country": "Italy",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Serie A2 Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14417",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_ITA_M_03",
+        "country": "Italy",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Coppa Italia A1",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14463",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_ITA_W_03",
+        "country": "Italy",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Coppa Italia A1 Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14459",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_POL_M_02",
+        "country": "Poland",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "I. Liga",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14616",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_POL_W_02",
+        "country": "Poland",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "I. Liga Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14630",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_GER_M_02",
+        "country": "Germany",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "2. Bundesliga North",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14399",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_GER_W_02",
+        "country": "Germany",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "2. Bundesliga North Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14438",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_GER_M_03",
+        "country": "Germany",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "2. Bundesliga South",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14400",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_GER_W_03",
+        "country": "Germany",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "2. Bundesliga South Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14439",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_GER_M_04",
+        "country": "Germany",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "DVV Cup",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14425",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_GER_W_04",
+        "country": "Germany",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "DVV Cup Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14440",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_AUT_M_02",
+        "country": "Austria",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "2. Bundesliga",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14493",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_AUT_W_02",
+        "country": "Austria",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "2. Bundesliga Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14495",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_AUT_M_03",
+        "country": "Austria",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Austria Cup",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14461",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_AUT_W_03",
+        "country": "Austria",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Austria Cup Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14468",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_BEL_M_02",
+        "country": "Belgium",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Belgian Cup",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14621",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_BEL_W_02",
+        "country": "Belgium",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Belgian Cup Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14620",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CZE_M_02",
+        "country": "Czech Republic",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "1. liga",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14644",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CZE_W_02",
+        "country": "Czech Republic",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "1. liga Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14645",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CZE_M_03",
+        "country": "Czech Republic",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Czech Cup",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14486",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CZE_W_03",
+        "country": "Czech Republic",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Czech Cup Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14485",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_DEN_M_02",
+        "country": "Denmark",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "1. Division",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14391",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_DEN_W_02",
+        "country": "Denmark",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "1. Division Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14392",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_DEN_M_03",
+        "country": "Denmark",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Landspokal Cup",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14387",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_DEN_W_03",
+        "country": "Denmark",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Landspokal Cup Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14386",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_FRA_M_02",
+        "country": "France",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Coupe de France",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14490",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_FRA_W_02",
+        "country": "France",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Coupe de France Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14492",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_GRE_M_02",
+        "country": "Greece",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Greek Cup",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14578",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_GRE_W_02",
+        "country": "Greece",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Greek Cup Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14682",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_HUN_M_01",
+        "country": "Hungary",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Extraliga",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14674",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_HUN_W_01",
+        "country": "Hungary",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Extraliga Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14672",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_SLO_M_01",
+        "country": "Slovenia",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "1. DOL",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14380",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_SLO_W_01",
+        "country": "Slovenia",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "1. DOL Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14381",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_UKR_M_01",
+        "country": "Ukraine",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Superleague",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14484",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_UKR_W_01",
+        "country": "Ukraine",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Superleague Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14488",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_ENG_M_01",
+        "country": "England",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Super League",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14631",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_ENG_W_01",
+        "country": "England",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Super League Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14632",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_ISL_M_01",
+        "country": "Iceland",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Mizunodeild",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14646",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_ISL_W_01",
+        "country": "Iceland",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Mizunodeild Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14647",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_LAT_M_01",
+        "country": "Latvia",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Nacionala Liga",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14430",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_LAT_W_01",
+        "country": "Latvia",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Nacionala Liga Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14619",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_MNE_M_01",
+        "country": "Montenegro",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Superliga",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14677",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_MNE_W_01",
+        "country": "Montenegro",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Superliga Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14676",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CEV_M_01",
+        "country": "Europe",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "CEV Champions League",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14395",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CEV_W_01",
+        "country": "Europe",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "CEV Champions League Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14448",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CEV_M_02",
+        "country": "Europe",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "CEV Cup",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14420",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CEV_W_02",
+        "country": "Europe",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "CEV Cup Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14449",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CAN_M_01",
+        "country": "Canada",
+        "continent": "North America",
+        "gender": "M",
+        "candidateLeague": "U SPORTS Men's Volleyball",
+        "priority": "C",
+        "sourceUrl": "https://volleyballapi.com/coverage/competitions",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CAN_W_01",
+        "country": "Canada",
+        "continent": "North America",
+        "gender": "W",
+        "candidateLeague": "U SPORTS Women's Volleyball",
+        "priority": "C",
+        "sourceUrl": "https://volleyballapi.com/coverage/competitions",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_MEX_M_01",
+        "country": "Mexico",
+        "continent": "North America",
+        "gender": "M",
+        "candidateLeague": "Mexican Volleyball League",
+        "priority": "C",
+        "sourceUrl": "https://volleyballapi.com/coverage/competitions",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_MEX_W_01",
+        "country": "Mexico",
+        "continent": "North America",
+        "gender": "W",
+        "candidateLeague": "Mexican Volleyball League Women",
+        "priority": "C",
+        "sourceUrl": "https://volleyballapi.com/coverage/competitions",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_NORCECA_M_01",
+        "country": "North America",
+        "continent": "North America",
+        "gender": "M",
+        "candidateLeague": "NORCECA Continental Championship",
+        "priority": "C",
+        "sourceUrl": "https://norceca.net/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_NORCECA_W_01",
+        "country": "North America",
+        "continent": "North America",
+        "gender": "W",
+        "candidateLeague": "NORCECA Continental Championship Women",
+        "priority": "C",
+        "sourceUrl": "https://norceca.net/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_BRA_M_03",
+        "country": "Brazil",
+        "continent": "South America",
+        "gender": "M",
+        "candidateLeague": "Supercopa",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14713",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_BRA_W_03",
+        "country": "Brazil",
+        "continent": "South America",
+        "gender": "W",
+        "candidateLeague": "Supercopa Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14726",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CSV_M_01",
+        "country": "South America",
+        "continent": "South America",
+        "gender": "M",
+        "candidateLeague": "South American Championship",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14402",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CSV_W_01",
+        "country": "South America",
+        "continent": "South America",
+        "gender": "W",
+        "candidateLeague": "South American Championship Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14514",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CSV_M_02",
+        "country": "South America",
+        "continent": "South America",
+        "gender": "M",
+        "candidateLeague": "South American Club Championship",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14572",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CSV_W_02",
+        "country": "South America",
+        "continent": "South America",
+        "gender": "W",
+        "candidateLeague": "South American Club Championship Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14573",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CHL_M_01",
+        "country": "Chile",
+        "continent": "South America",
+        "gender": "M",
+        "candidateLeague": "National Volleyball League",
+        "priority": "C",
+        "sourceUrl": "https://volleyballapi.com/coverage/competitions",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CHL_W_01",
+        "country": "Chile",
+        "continent": "South America",
+        "gender": "W",
+        "candidateLeague": "National Volleyball League Women",
+        "priority": "C",
+        "sourceUrl": "https://volleyballapi.com/coverage/competitions",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_COL_M_01",
+        "country": "Colombia",
+        "continent": "South America",
+        "gender": "M",
+        "candidateLeague": "National Volleyball League",
+        "priority": "C",
+        "sourceUrl": "https://volleyballapi.com/coverage/competitions",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_COL_W_01",
+        "country": "Colombia",
+        "continent": "South America",
+        "gender": "W",
+        "candidateLeague": "National Volleyball League Women",
+        "priority": "C",
+        "sourceUrl": "https://volleyballapi.com/coverage/competitions",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_URU_M_01",
+        "country": "Uruguay",
+        "continent": "South America",
+        "gender": "M",
+        "candidateLeague": "National Volleyball League",
+        "priority": "C",
+        "sourceUrl": "https://volleyballapi.com/coverage/competitions",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_URU_W_01",
+        "country": "Uruguay",
+        "continent": "South America",
+        "gender": "W",
+        "candidateLeague": "National Volleyball League Women",
+        "priority": "C",
+        "sourceUrl": "https://volleyballapi.com/coverage/competitions",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_EGY_M_01",
+        "country": "Egypt",
+        "continent": "Africa",
+        "gender": "M",
+        "candidateLeague": "Egyptian Volleyball League",
+        "priority": "C",
+        "sourceUrl": "https://volleyballapi.com/coverage/competitions",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_EGY_W_01",
+        "country": "Egypt",
+        "continent": "Africa",
+        "gender": "W",
+        "candidateLeague": "Egyptian Volleyball League Women",
+        "priority": "C",
+        "sourceUrl": "https://volleyballapi.com/coverage/competitions",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_TUN_M_01",
+        "country": "Tunisia",
+        "continent": "Africa",
+        "gender": "M",
+        "candidateLeague": "Tunisian Volleyball Championship",
+        "priority": "C",
+        "sourceUrl": "https://volleyballapi.com/coverage/competitions",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_TUN_W_01",
+        "country": "Tunisia",
+        "continent": "Africa",
+        "gender": "W",
+        "candidateLeague": "Tunisian Volleyball Championship Women",
+        "priority": "C",
+        "sourceUrl": "https://volleyballapi.com/coverage/competitions",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_NZL_M_01",
+        "country": "New Zealand",
+        "continent": "Oceania",
+        "gender": "M",
+        "candidateLeague": "National Club Championships",
+        "priority": "C",
+        "sourceUrl": "https://www.volleyballnz.org.nz/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_NZL_W_01",
+        "country": "New Zealand",
+        "continent": "Oceania",
+        "gender": "W",
+        "candidateLeague": "National Club Championships Women",
+        "priority": "C",
+        "sourceUrl": "https://www.volleyballnz.org.nz/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_PAC_M_01",
+        "country": "Oceania",
+        "continent": "Oceania",
+        "gender": "M",
+        "candidateLeague": "Pacific Games",
+        "priority": "C",
+        "sourceUrl": "https://volleyballapi.com/coverage/competitions",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_PAC_W_01",
+        "country": "Oceania",
+        "continent": "Oceania",
+        "gender": "W",
+        "candidateLeague": "Pacific Games Women",
+        "priority": "C",
+        "sourceUrl": "https://volleyballapi.com/coverage/competitions",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_FIVB_M_03",
+        "country": "World",
+        "continent": "International",
+        "gender": "M",
+        "candidateLeague": "World Championship",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14388",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_FIVB_W_03",
+        "country": "World",
+        "continent": "International",
+        "gender": "W",
+        "candidateLeague": "World Championship Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14389",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_FIVB_M_04",
+        "country": "World",
+        "continent": "International",
+        "gender": "M",
+        "candidateLeague": "Olympic Games",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14474",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_FIVB_W_04",
+        "country": "World",
+        "continent": "International",
+        "gender": "W",
+        "candidateLeague": "Olympic Games Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14475",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_FIVB_M_05",
+        "country": "World",
+        "continent": "International",
+        "gender": "M",
+        "candidateLeague": "World Championship U17",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14705",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_FIVB_W_05",
+        "country": "World",
+        "continent": "International",
+        "gender": "W",
+        "candidateLeague": "World Championship U17 Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14704",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_FIVB_M_06",
+        "country": "World",
+        "continent": "International",
+        "gender": "M",
+        "candidateLeague": "World Championship U19",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14507",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_FIVB_W_06",
+        "country": "World",
+        "continent": "International",
+        "gender": "W",
+        "candidateLeague": "World Championship U19 Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14683",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_FIVB_M_07",
+        "country": "World",
+        "continent": "International",
+        "gender": "M",
+        "candidateLeague": "World Championship U21",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14560",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_FIVB_W_07",
+        "country": "World",
+        "continent": "International",
+        "gender": "W",
+        "candidateLeague": "World Championship U21 Women",
+        "priority": "C",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14684",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_AVC_M_07",
+        "country": "Asia",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "Asian Championship",
+        "priority": "D",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14559",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_AVC_W_07",
+        "country": "Asia",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "Asian Championship Women",
+        "priority": "D",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14513",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_IRI_M_01",
+        "country": "Iran",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "Super League",
+        "priority": "D",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14535",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_IRI_W_01",
+        "country": "Iran",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "Iran Women's Super League",
+        "priority": "D",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_QAT_M_01",
+        "country": "Qatar",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "Volleyball League",
+        "priority": "D",
+        "sourceUrl": "https://volleyball.qa/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_QAT_W_01",
+        "country": "Qatar",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "Qatar Women's League",
+        "priority": "D",
+        "sourceUrl": "https://volleyball.qa/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CAVA_M_01",
+        "country": "Central Asia",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "CAVA Volleyball Championship",
+        "priority": "D",
+        "sourceUrl": "https://asianvolleyball.net/new/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CAVA_W_01",
+        "country": "Central Asia",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "CAVA Volleyball Championship Women",
+        "priority": "D",
+        "sourceUrl": "https://asianvolleyball.net/new/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_SEA_M_02",
+        "country": "Southeast Asia",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "SEA V.League",
+        "priority": "D",
+        "sourceUrl": "https://asianvolleyball.net/new/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_SEA_W_02",
+        "country": "Southeast Asia",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "SEA V.League Women",
+        "priority": "D",
+        "sourceUrl": "https://asianvolleyball.net/new/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_PHI_M_02",
+        "country": "Philippines",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "UAAP Volleyball Men",
+        "priority": "D",
+        "sourceUrl": "https://uaap.org/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_PHI_W_02",
+        "country": "Philippines",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "UAAP Volleyball Women",
+        "priority": "D",
+        "sourceUrl": "https://uaap.org/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_TPE_M_02",
+        "country": "Taiwan",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "Top Volleyball League",
+        "priority": "D",
+        "sourceUrl": "https://www.ctvba.org.tw/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_TPE_W_02",
+        "country": "Taiwan",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "Top Volleyball League Women",
+        "priority": "D",
+        "sourceUrl": "https://www.ctvba.org.tw/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CEV_M_03",
+        "country": "Europe",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "CEV Challenge Cup",
+        "priority": "D",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14455",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CEV_W_03",
+        "country": "Europe",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "CEV Challenge Cup Women",
+        "priority": "D",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14452",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CEV_M_04",
+        "country": "Europe",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "European Championships",
+        "priority": "D",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14398",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CEV_W_04",
+        "country": "Europe",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "European Championships Women",
+        "priority": "D",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14401",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_TUR_M_02",
+        "country": "Türkiye",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Turkish Cup",
+        "priority": "D",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14446",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_TUR_W_02",
+        "country": "Türkiye",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Turkish Cup Women",
+        "priority": "D",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14447",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_NORCECA_M_02",
+        "country": "North America",
+        "continent": "North America",
+        "gender": "M",
+        "candidateLeague": "Pan-American Cup",
+        "priority": "D",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14511",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_NORCECA_W_02",
+        "country": "North America",
+        "continent": "North America",
+        "gender": "W",
+        "candidateLeague": "Pan-American Cup Women",
+        "priority": "D",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14503",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_NORCECA_M_03",
+        "country": "North America",
+        "continent": "North America",
+        "gender": "M",
+        "candidateLeague": "Pan-American Cup U21",
+        "priority": "D",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14556",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_NORCECA_W_03",
+        "country": "North America",
+        "continent": "North America",
+        "gender": "W",
+        "candidateLeague": "Pan-American Cup U21 Women",
+        "priority": "D",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14669",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_NORCECA_M_04",
+        "country": "North America",
+        "continent": "North America",
+        "gender": "M",
+        "candidateLeague": "Pan-American Cup U23",
+        "priority": "D",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14574",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_NORCECA_W_04",
+        "country": "North America",
+        "continent": "North America",
+        "gender": "W",
+        "candidateLeague": "Pan-American Cup U23 Women",
+        "priority": "D",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14575",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_NORCECA_M_05",
+        "country": "North America",
+        "continent": "North America",
+        "gender": "M",
+        "candidateLeague": "Pan-American Cup Final Six",
+        "priority": "D",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14671",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_NORCECA_W_05",
+        "country": "North America",
+        "continent": "North America",
+        "gender": "W",
+        "candidateLeague": "Pan-American Cup Final Six Women",
+        "priority": "D",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14673",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_NORCECA_W_06",
+        "country": "North America",
+        "continent": "North America",
+        "gender": "W",
+        "candidateLeague": "NORCECA Final Four Women",
+        "priority": "D",
+        "sourceUrl": "https://norceca.info/event/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_NORCECA_W_07",
+        "country": "North America",
+        "continent": "North America",
+        "gender": "W",
+        "candidateLeague": "NORCECA U17 Pan American Cup Girls",
+        "priority": "D",
+        "sourceUrl": "https://norceca.info/event/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_NORCECA_W_08",
+        "country": "North America",
+        "continent": "North America",
+        "gender": "W",
+        "candidateLeague": "NORCECA U19 Continental Championship Girls",
+        "priority": "D",
+        "sourceUrl": "https://norceca.info/event/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_NORCECA_W_09",
+        "country": "North America",
+        "continent": "North America",
+        "gender": "W",
+        "candidateLeague": "Central American and Caribbean Games Women",
+        "priority": "D",
+        "sourceUrl": "https://norceca.info/event/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CSV_M_03",
+        "country": "South America",
+        "continent": "South America",
+        "gender": "M",
+        "candidateLeague": "Copa América",
+        "priority": "D",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14724",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CSV_W_03",
+        "country": "South America",
+        "continent": "South America",
+        "gender": "W",
+        "candidateLeague": "Copa América Women",
+        "priority": "D",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14725",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CSV_M_04",
+        "country": "South America",
+        "continent": "South America",
+        "gender": "M",
+        "candidateLeague": "South American Championship U17",
+        "priority": "D",
+        "sourceUrl": "https://www.fivb.com/empowerment-development/zonal-associations/csv/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CSV_W_04",
+        "country": "South America",
+        "continent": "South America",
+        "gender": "W",
+        "candidateLeague": "South American Championship U17 Women",
+        "priority": "D",
+        "sourceUrl": "https://www.fivb.com/empowerment-development/zonal-associations/csv/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CSV_M_05",
+        "country": "South America",
+        "continent": "South America",
+        "gender": "M",
+        "candidateLeague": "South American Championship U19",
+        "priority": "D",
+        "sourceUrl": "https://www.fivb.com/empowerment-development/zonal-associations/csv/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CSV_W_05",
+        "country": "South America",
+        "continent": "South America",
+        "gender": "W",
+        "candidateLeague": "South American Championship U19 Women",
+        "priority": "D",
+        "sourceUrl": "https://www.fivb.com/empowerment-development/zonal-associations/csv/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CSV_M_06",
+        "country": "South America",
+        "continent": "South America",
+        "gender": "M",
+        "candidateLeague": "South American Championship U21",
+        "priority": "D",
+        "sourceUrl": "https://www.fivb.com/empowerment-development/zonal-associations/csv/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CSV_W_06",
+        "country": "South America",
+        "continent": "South America",
+        "gender": "W",
+        "candidateLeague": "South American Championship U21 Women",
+        "priority": "D",
+        "sourceUrl": "https://www.fivb.com/empowerment-development/zonal-associations/csv/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_PAR_M_01",
+        "country": "Paraguay",
+        "continent": "South America",
+        "gender": "M",
+        "candidateLeague": "National Volleyball League",
+        "priority": "D",
+        "sourceUrl": "https://www.fivb.com/empowerment-development/zonal-associations/csv/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_PAR_W_01",
+        "country": "Paraguay",
+        "continent": "South America",
+        "gender": "W",
+        "candidateLeague": "National Volleyball League Women",
+        "priority": "D",
+        "sourceUrl": "https://www.fivb.com/empowerment-development/zonal-associations/csv/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_MAR_M_01",
+        "country": "Morocco",
+        "continent": "Africa",
+        "gender": "M",
+        "candidateLeague": "Super League",
+        "priority": "D",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14422",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_MAR_W_01",
+        "country": "Morocco",
+        "continent": "Africa",
+        "gender": "W",
+        "candidateLeague": "Moroccan Women's Volleyball Championship",
+        "priority": "D",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_AUS_M_02",
+        "country": "Australia",
+        "continent": "Oceania",
+        "gender": "M",
+        "candidateLeague": "Australian Club Volleyball Championships Men",
+        "priority": "D",
+        "sourceUrl": "https://volleywest.volleyball.org.au/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_AUS_W_02",
+        "country": "Australia",
+        "continent": "Oceania",
+        "gender": "W",
+        "candidateLeague": "Australian Club Volleyball Championships Women",
+        "priority": "D",
+        "sourceUrl": "https://volleywest.volleyball.org.au/",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_NZL_M_02",
+        "country": "New Zealand",
+        "continent": "Oceania",
+        "gender": "M",
+        "candidateLeague": "Inter-Provincial Championships Men",
+        "priority": "D",
+        "sourceUrl": "https://www.volleyballnz.org.nz/ako-learn-1/athlete",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_NZL_W_02",
+        "country": "New Zealand",
+        "continent": "Oceania",
+        "gender": "W",
+        "candidateLeague": "Inter-Provincial Championships Women",
+        "priority": "D",
+        "sourceUrl": "https://www.volleyballnz.org.nz/ako-learn-1/athlete",
+        "providerLeads": [],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_FIVB_M_02",
+        "country": "World",
+        "continent": "International",
+        "gender": "M",
+        "candidateLeague": "Club World Championship",
+        "priority": "D",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14410",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_FISU_W_01",
+        "country": "World",
+        "continent": "International",
+        "gender": "W",
+        "candidateLeague": "Universiade Women",
+        "priority": "D",
+        "sourceUrl": "https://api-volleyball.com/coverage",
+        "providerLeads": [
+          {
+            "provider": "API Volleyball",
+            "externalId": "14509",
+            "status": "review_required"
+          }
+        ],
+        "registryBindingCount": 0,
+        "state": "review_required",
+        "verifiedSeasonCoveragePct": null
+      }
+    ],
+    "note": "Registration measures planning only. Source IDs require identity, season and permission review; no collection requests or automatic canonical merges."
   }
 }
