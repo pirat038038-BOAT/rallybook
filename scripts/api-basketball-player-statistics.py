@@ -71,7 +71,10 @@ def choose(dist,stamp):
     priority=T['priority_scopes'](dist)
     jobs=[]
     today=stamp.astimezone(dt.timezone(dt.timedelta(hours=7))).date()
-    for offset in range(8):
+    prefer_repair=stamp.astimezone(dt.timezone(dt.timedelta(hours=7))).hour in (4,16)
+    # Keep new collection at eight days; inspect older retained repairs only
+    # during the existing two repair opportunities.
+    for offset in range(31 if prefer_repair else 8):
         day=(today-dt.timedelta(days=offset)).isoformat()
         board=L['safe_read'](dist/'basketball-api'/(day+'.json.gz'))
         checked=M['instant'](board.get('checkedAt'))
@@ -88,13 +91,13 @@ def choose(dist,stamp):
             old=L['safe_read'](path(dist,day,mid));at=M['instant'](old.get('attemptedAt'))
             repair=verified_cache(old,r,stamp)
             gaps=missing_stats(old.get('teams'),r) if repair else None
+            if offset>=8 and not repair:continue
             if repair and not gaps:continue
             if at and (stamp-at).total_seconds()<7*86400:continue
             jobs.append((repair,at is not None,at.timestamp() if at else 0,-(gaps or 0),-M['instant'](r['start']).timestamp(),mid,r))
     if not jobs:return None
     # Use only the existing reserved request. Two daily slots prefer repair;
     # the remaining slots prefer previously unverified matches.
-    prefer_repair=stamp.astimezone(dt.timezone(dt.timedelta(hours=7))).hour in (4,16)
     preferred=[j for j in jobs if j[0]==prefer_repair] or jobs
     return min(preferred,key=lambda j:j[:-1])[-1]
 def identity(row):
@@ -141,8 +144,9 @@ def store(dist,row,rows,stamp,denied=False):
         if not teams or stamp<=checked or not strict_extension(old['teams'],teams,row):
             # Keep the observation time and all verified fields unchanged.
             # Record the actual attempt separately for cooldown and plan denial.
-            M['save'](p,{**old,'attemptedAt':stamp.isoformat(),'lastAttemptStatus':status})
-            return {'status':'verified_retained','lastAttemptStatus':status,'gameId':row['sourceMatchId']}
+            outcome='no_verified_extension' if teams else status
+            M['save'](p,{**old,'attemptedAt':stamp.isoformat(),'lastAttemptStatus':outcome})
+            return {'status':'verified_retained','lastAttemptStatus':outcome,'gameId':row['sourceMatchId']}
         status='ok'
     doc={'provider':'API-Basketball','source':SOURCE,'sourceOnly':True,'basis':'exact_native_final_player_points_reconciled','fixture':identity(row),'attemptedAt':stamp.isoformat(),'checkedAt':stamp.isoformat() if teams else None,'status':status,'teams':teams or []}
     M['save'](p,doc)
