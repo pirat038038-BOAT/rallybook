@@ -22,9 +22,27 @@ function rankArchiveIndex(doc){
  if(!e){const dates=[...new Set(expected)].sort();e={dates,set:new Set(dates)};expectedIndexes.set(expected,e)}
  return {publications:p,expected:e};
 }
+// V26: one strict interpretation for every player/publication observation.
+function rankPlayerIndex(doc,url){
+ const raw=doc.players?.[canonical(url)],ranks=new Map(),duplicates=new Set();
+ let malformed=raw!==undefined&&!Array.isArray(raw);
+ for(const item of Array.isArray(raw)?raw:[]){
+  if(!Array.isArray(item)||item.length!==2||!Number.isSafeInteger(item[0])||item[0]<0||item[0]>=(doc.publications||[]).length){malformed=true;continue}
+  const [i,v]=item;if(ranks.has(i))duplicates.add(i);ranks.set(i,v);
+ }
+ return {ranks,duplicates,malformed};
+}
+function rankPublicationObservation(items,index){
+ if(!items?.length)return {state:'missing',rank:null};
+ if(items.length!==1)return {state:'duplicate',rank:null};
+ const {i,p}=items[0],{ranks,duplicates,malformed}=index;
+ if(malformed||duplicates.has(i))return {state:'invalid',rank:null};
+ if(ranks.has(i)){const rank=ranks.get(i);return Number.isSafeInteger(rank)&&rank>0?{state:'ranked',rank}:{state:'invalid',rank:null}}
+ return {state:p[2]===true?'unranked':'incomplete',rank:null};
+}
 function sampleRankPeriods(doc,url,slots){
- const ranks=new Map(doc.players[canonical(url)]||[]),idx=rankArchiveIndex(doc),dates=idx.publications.dates,expected=idx.expected.dates;
- return slots.map(p=>{const wanted=expected[rankDateBound(expected,p.end,true)-1],day=dates[rankDateBound(dates,p.end,true)-1],items=idx.publications.byDate.get(day),item=items?.[0],pub=item?.p,verified=items?.length===1&&!!pub&&day===wanted&&(day>=p.start||doc.calendarVerified),value=verified?(ranks.get(item.i)??(pub[2]?0:null)):null;return {...p,value,publication:verified?day:null,source:verified?pub[1]:null,held:verified&&day<p.start,status:value>0?'ranked':value===0?'unranked':'unknown'}});
+ const index=rankPlayerIndex(doc,url),idx=rankArchiveIndex(doc),dates=idx.publications.validDates,expected=idx.expected.dates.filter(rankDateValid);
+ return slots.map(p=>{const wanted=expected[rankDateBound(expected,p.end,true)-1],day=dates[rankDateBound(dates,p.end,true)-1],items=idx.publications.byDate.get(day),item=items?.[0],pub=item?.p,verified=items?.length===1&&!!pub&&day===wanted&&(day>=p.start||doc.calendarVerified===true),obs=verified?rankPublicationObservation(items,index):null,value=obs?.state==='ranked'?obs.rank:obs?.state==='unranked'?0:null;return {...p,value,publication:verified?day:null,source:verified&&typeof pub[1]==='string'&&/^https?:\/\//i.test(pub[1])?pub[1]:null,held:verified&&day<p.start,status:value>0?'ranked':value===0?'unranked':'unknown'}});
 }
 function series(doc,url,year,period){return sampleRankPeriods(doc,url,periods(year,period,doc.today))}
 
@@ -208,19 +226,14 @@ function rankLatestMoversSection(){
 function rankMovementAlerts(doc,url,from,to){
  const empty={calendarVerified:doc.calendarVerified===true,rows:[],counts:{up:0,down:0,same:0,entry:0,returning:0,drop:0,unranked:0,unknown:0,baseline:0,newBest:0},latest:null};
  if(!rankDateValid(from)||!rankDateValid(to)||!rankDateValid(doc.today)||from>to)return empty;
- const cutoff=to<doc.today?to:doc.today,idx=rankArchiveIndex(doc),raw=doc.players[canonical(url)]||[],ranks=new Map(),duplicates=new Set();
- if(!Array.isArray(raw))return empty;
- for(const record of raw){if(!Array.isArray(record)||record.length!==2)continue;const [i,v]=record;if(ranks.has(i))duplicates.add(i);ranks.set(i,v)}
+ const cutoff=to<doc.today?to:doc.today,idx=rankArchiveIndex(doc),index=rankPlayerIndex(doc,url);
  const dates=idx.expected.dates.filter(d=>rankDateValid(d)&&d<=cutoff);
  let previous=null,best=null,everRanked=false;
  for(const date of dates){
   const items=idx.publications.byDate.get(date)||[],item=items[0];let rank=null,state='unknown',source='';
-  if(items.length===1&&!duplicates.has(item.i)){
-   const v=ranks.get(item.i);
-   if(Number.isSafeInteger(v)&&v>0){rank=v;state='ranked'}
-   else if(!ranks.has(item.i)&&item.p[2]===true)state='unranked';
-   if(typeof item.p[1]==='string'&&/^https?:\/\//i.test(item.p[1]))source=item.p[1];
-  }
+  const obs=rankPublicationObservation(items,index);
+  if(obs.state==='ranked'||obs.state==='unranked'){rank=obs.rank;state=obs.state}
+  if(items.length===1&&typeof item.p[1]==='string'&&/^https?:\/\//i.test(item.p[1]))source=item.p[1];
   let event='unknown',delta=null;
   if(empty.calendarVerified&&previous&&state!=='unknown'&&previous.state!=='unknown'){
    if(state==='ranked'&&previous.state==='ranked'){delta=previous.rank-rank;event=delta>0?'up':delta<0?'down':'same'}
@@ -252,17 +265,10 @@ function rankCoverageAudit(doc,url,from,to,target=90){
  const empty={rows:[],expected:0,ranked:0,unranked:0,missing:0,duplicate:0,incomplete:0,invalid:0,unexpected:0,verified:0,coverage:null,additional:null,target,calendarVerified:doc.calendarVerified===true};
  if(!rankDateValid(from)||!rankDateValid(to)||!rankDateValid(doc.today)||from>to)return empty;
  const cutoff=doc.today<to?doc.today:to;if(from>cutoff)return empty;
- const idx=rankArchiveIndex(doc),ranks=new Map(doc.players[canonical(url)]||[]),expected=idx.expected.dates.filter(d=>rankDateValid(d)&&d>=from&&d<=cutoff),dates=idx.publications.validDates.filter(d=>d>=from&&d<=cutoff),result={...empty,rows:[],expected:expected.length};
+ const idx=rankArchiveIndex(doc),index=rankPlayerIndex(doc,url),expected=idx.expected.dates.filter(d=>rankDateValid(d)&&d>=from&&d<=cutoff),dates=idx.publications.validDates.filter(d=>d>=from&&d<=cutoff),result={...empty,rows:[],expected:expected.length};
  const expectedSet=new Set(expected);
  for(const date of [...new Set([...expected,...dates])].sort()){
-  const items=idx.publications.byDate.get(date)||[],isExpected=expectedSet.has(date),item=items[0],raw=item?ranks.get(item.i):null;
-  let state,rank=null;
-  if(!items.length)state='missing';
-  else if(items.length!==1)state='duplicate';
-  else if(Number.isSafeInteger(raw)&&raw>0){state='ranked';rank=raw}
-  else if(raw==null&&item.p[2]===true)state='unranked';
-  else if(raw==null)state='incomplete';
-  else state='invalid';
+  const items=idx.publications.byDate.get(date)||[],isExpected=expectedSet.has(date),item=items[0],{state,rank}=rankPublicationObservation(items,index);
   if(isExpected)result[state]++;else result.unexpected++;
   const source=items.length===1&&typeof item.p[1]==='string'&&/^https?:\/\//i.test(item.p[1])?item.p[1]:'';
   result.rows.push({date,expected:isExpected,state,rank,source,records:items.length});
@@ -280,7 +286,7 @@ function rankCoverageHtml(players,audits){
 
 function annualBestEvidence(doc,url,from,to){
  if(!rankDateValid(from)||!rankDateValid(to)||from>to)return [];
- const cutoff=doc.today<to?doc.today:to,rankMap=new Map(doc.players[canonical(url)]||[]),groups=new Map();
+ const cutoff=doc.today<to?doc.today:to,index=rankPlayerIndex(doc,url),groups=new Map();
  for(let y=Number(from.slice(0,4));y<=Number(cutoff.slice(0,4));y++)groups.set(String(y),{year:String(y),best:null,firstDate:null,lastDate:null,source:null,bestCount:0,ranked:0,unranked:0,unknown:0,expected:0,observed:0});
  const idx=rankArchiveIndex(doc),expected=idx.expected.dates,dates=idx.publications.validDates,byDate=idx.publications.byDate,covered=new Map();
  for(let k=rankDateBound(expected,from),limit=rankDateBound(expected,cutoff,true);k<limit;k++){const d=expected[k],g=groups.get(d.slice(0,4));if(g)g.expected++}
@@ -290,8 +296,8 @@ function annualBestEvidence(doc,url,from,to){
   if(items.length===1&&idx.expected.set.has(d))covered.set(d.slice(0,4),(covered.get(d.slice(0,4))||0)+1);
   const g=groups.get(d.slice(0,4));if(!g)continue;g.observed++;
   if(items.length!==1){g.unknown++;continue}
-  const {p,i}=items[0],raw=rankMap.get(i),rank=Number.isSafeInteger(raw)&&raw>0?raw:null;
-  if(rank===null){if(raw==null&&p[2]===true)g.unranked++;else g.unknown++;continue}
+  const {p}=items[0],{state,rank}=rankPublicationObservation(items,index);
+  if(state!=='ranked'){if(state==='unranked')g.unranked++;else g.unknown++;continue}
   g.ranked++;
   if(g.best===null||rank<g.best){g.best=rank;g.firstDate=d;g.lastDate=d;g.source=typeof p[1]==='string'&&/^https?:\/\//i.test(p[1])?p[1]:null;g.bestCount=1}
   else if(rank===g.best){g.lastDate=d;g.bestCount++}
@@ -735,5 +741,5 @@ root.addEventListener('change',e=>{
  if(reports)section.querySelector('[data-rh-movers-result]').innerHTML=rankLatestMoversHtml(reports,filter.value);
 });for(const event of ['click','focusin','keydown'])root.addEventListener(event,e=>{if(event==='keydown'&&!['Enter',' '].includes(e.key))return;const point=e.target.closest('circle, [data-rh-bar], [data-rh-bar-label]');if(point?.querySelector('title')){if(event==='keydown')e.preventDefault();const detail=point.querySelector('title').textContent;root.querySelector('[data-rh-detail]').textContent=detail;const local=point.closest('[data-rh-view-panel]')?.querySelector('[data-rh-local-detail]');if(local)local.textContent=detail}});await draw()}
 function scan(){document.querySelectorAll('[data-rank-history]:not([data-mounted])').forEach(mount)}
-window.RallybookRankHistory={placeholder,series,periods,chart,mount,alignSeries,movementSeries,movementHtml,combinedChart,combinedHtml,combinedStats,rankAxisStep,rankRangeOptions,selectRankRange,selectRankDates,rankExportSheets,rankCSV,rankImageSVG,rankImageSize,multiYearSeries,yearEndChoices,annualRankRows,annualRankHtml,rankTrend,rankTrendHtml,annualBestEvidence,annualBestHtml,annualBestChart,rankDashboardOverview,rankDateBound,rankArchiveIndex,rankViewport,rankViewAction,rankComparisonPairs,rankComparisonChart,rankComparisonHtml,rankNativeChartSheets,rankCoverageAudit,rankCoverageHtml,rankInitialView,rankViewDisabled,rankMasterSummary,rankMasterHtml,rankDatabaseQuality,rankQualityArchives,rankQualityHtml,rankArchiveCoverage,rankCoverage21Sheets,rankCoverage21Html,rankUpdateHealth,rankHealthHtml,rankCareerArchiveCheck,rankCareerCheckHtml,rankMovementAlerts,rankAlertSheets,rankAlertsHtml,rankLatestMovers,rankLatestMoversSheets,rankLatestMoversHtml};if(typeof document!=='undefined'){new MutationObserver(scan).observe(document.documentElement,{childList:true,subtree:true});document.addEventListener('DOMContentLoaded',scan);scan()}
+window.RallybookRankHistory={placeholder,series,periods,chart,mount,alignSeries,movementSeries,movementHtml,combinedChart,combinedHtml,combinedStats,rankAxisStep,rankRangeOptions,selectRankRange,selectRankDates,rankExportSheets,rankCSV,rankImageSVG,rankImageSize,multiYearSeries,yearEndChoices,annualRankRows,annualRankHtml,rankTrend,rankTrendHtml,annualBestEvidence,annualBestHtml,annualBestChart,rankDashboardOverview,rankDateBound,rankArchiveIndex,rankViewport,rankViewAction,rankComparisonPairs,rankComparisonChart,rankComparisonHtml,rankNativeChartSheets,rankCoverageAudit,rankCoverageHtml,rankInitialView,rankViewDisabled,rankMasterSummary,rankMasterHtml,rankDatabaseQuality,rankQualityArchives,rankQualityHtml,rankArchiveCoverage,rankCoverage21Sheets,rankCoverage21Html,rankUpdateHealth,rankHealthHtml,rankCareerArchiveCheck,rankCareerCheckHtml,rankMovementAlerts,rankAlertSheets,rankAlertsHtml,rankLatestMovers,rankLatestMoversSheets,rankLatestMoversHtml,rankPlayerIndex,rankPublicationObservation};if(typeof document!=='undefined'){new MutationObserver(scan).observe(document.documentElement,{childList:true,subtree:true});document.addEventListener('DOMContentLoaded',scan);scan()}
 })();
