@@ -2,6 +2,35 @@
 // Shared saved player-profile evidence; never makes a provider request.
 function careerHighURL(value){const u=String(value||'').split('?')[0].replace(/\/?$/,'/');return /^https:\/\/www\.tennisexplorer\.com\/player\/[^/#]+\/$/.test(u)?u:''}
 function careerHighName(value){return (String(value||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[]).sort().join(' ')}
+// Strong identity bridge for saved sources with abbreviated or variant names.
+ // A non-exact name requires the same canonical URL (checked by the caller),
+ // explicitly matching tour and both dates of birth; never use a global name search.
+function compatibleSavedName(p,r,tour){
+ if(careerHighName(p.name)===careerHighName(r.name))return true;
+ if(!['men','women'].includes(p.gender)||p.gender!==tour||
+    !p.birthDate||p.birthDate!==r.birthDate||!/^\d{4}-\d{2}-\d{2}$/.test(p.birthDate)||
+    !Number.isFinite(Date.parse(p.birthDate+'T00:00:00Z'))||
+    new Date(p.birthDate+'T00:00:00Z').toISOString().slice(0,10)!==p.birthDate)return false;
+ const clean=v=>String(v||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/['’]/g,'').trim();
+ const year=v=>clean(v).match(/\s*\((\d{4})\)$/)?.[1];
+ if([year(p.name),year(r.name)].some(y=>y&&y!==p.birthDate.slice(0,4)))return false;
+ const tokens=v=>clean(v).replace(/\s*\(\d{4}\)$/,'').match(/[\p{L}\p{N}]+/gu)||[];
+ const remaining=(full,part)=>{
+  const rest=[...full];for(const t of part){const i=rest.indexOf(t);if(i<0)return null;rest.splice(i,1)}return rest;
+ };
+ const a=tokens(p.name),b=tokens(r.name);
+ if(a.length<2||b.length<2)return false;
+ const initials=(short,full)=>{
+  const m=clean(short).replace(/\s*\(\d{4}\)$/,'').match(/^(.+?)\s+(\p{L})\.$/u);
+  if(!m)return false;
+  const surname=tokens(m[1]),rest=remaining(full,surname);
+  return surname.length>0&&!!rest&&rest.some(t=>t.length>1&&t.startsWith(m[2]));
+ };
+ // Do not treat two different initials as a middle-name omission.
+ if(a.some(t=>t.length===1)||b.some(t=>t.length===1))
+  return initials(p.name,b)||initials(r.name,a);
+ return !!remaining(a,b)||!!remaining(b,a);
+}
 function buildCareerHighWtaIndex(data){
  const result=Object.create(null);
  for(const [key,r] of Object.entries(data?.players||{})){
@@ -21,7 +50,7 @@ function resolve(p,discipline,data,wtaIndex=indexFor(data)){
  if(!['singles','doubles'].includes(kind))return null;
  if(!url||!name)return null;
  const gender=['men','women'].includes(p.gender)?p.gender:null;
- const matches=(r,t)=>r&&careerHighName(r.name)===name&&(!gender||t===gender)&&(!p.birthDate||!r.birthDate||p.birthDate===r.birthDate);
+ const matches=(r,t)=>r&&(!gender||t===gender)&&(!p.birthDate||!r.birthDate||p.birthDate===r.birthDate)&&compatibleSavedName(p,r,t);
  const valid=r=>Number.isSafeInteger(r?.rank)&&r.rank>=1&&r.rank<=100000;
  const officialWta=wtaIndex[url],atp=data?.atpPlayers?.[url],explorer=data?.explorerPlayers?.[url],archive=data?.archiveBestPlayers?.[url];
  const evidence=[];
@@ -36,7 +65,7 @@ function resolve(p,discipline,data,wtaIndex=indexFor(data)){
  const archiveEvidence=evidence.find(e=>!e.confirmed);
  const observed=archiveEvidence?.rank.rank===best.rank.rank?archiveEvidence.rank:
    archiveEvidence?.rank.rank<best.rank.rank?null:
-   best.rank.observedHigh||(explorer?.records?.[kind]?.rank===best.rank.rank&&matches(explorer,explorer.tour)&&explorer.source===url?explorer.records[kind].observedHigh:null);
+   best.rank.observedHigh||evidence.find(e=>e.source==='TennisExplorer'&&e.rank.rank===best.rank.rank)?.rank.observedHigh;
  const observedDate=observed?.rank===best.rank.rank&&dateValid(observed.date)?observed.date:null;
  const date=dateValid(best.rank.date)?best.rank.date:observedDate;
  // Keep the profile's source-backed value distinct from the best observed historical rank.
