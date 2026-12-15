@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 from volleyball_canonical_binding_audit_v635 import audit
 from volleyball_source_integration_v2 import _stamp, resolve
 from volleyball_upcoming_inventory_v638 import TH
+from volleyball_odds_history_v648 import series_id,summarize
 
 ROOT=Path(__file__).resolve().parents[1]/"dist"/"odds-history"/"volleyball"
 BAD_BOOKS={"","-","—","unknown","n/a","none","null","tbd","undefined","not_disclosed","ไม่ระบุ","ไม่ระบุ bookmaker","ไม่มีข้อมูล"}
@@ -42,13 +43,17 @@ def load_archives(start_day,days,root=ROOT):
     return docs,missing,invalid
 
 def build(conn,now,documents,*,start_day=None,days=1,priority=None,country=None,
-          gender=None,league_key=None,season=None,match_id=None,page=1,page_size=50):
+          gender=None,league_key=None,season=None,match_id=None,page=1,page_size=50,
+          history=False,source_id=None,bookmaker=None,phase_filter=None,selected_series=None):
     clock=_stamp(now)
     start_day=start_day or clock.astimezone(TH).date().isoformat()
     wanted=set(dates(start_day,days))
     if priority not in (None,"A","B","C","D") or gender not in (None,"M","W"):raise ValueError("Invalid scope")
     if match_id is not None and (type(match_id) is not int or match_id<1):raise ValueError("Invalid match ID")
     if type(page) is not int or not 1<=page<=100000 or type(page_size) is not int or not 1<=page_size<=100:raise ValueError("Invalid pagination")
+    if source_id is not None and (type(source_id) is not int or source_id<1):raise ValueError("Invalid source")
+    if phase_filter not in (None,"prematch","live"):raise ValueError("Invalid phase")
+    if selected_series is not None and (not isinstance(selected_series,str) or len(selected_series)!=64 or any(c not in "0123456789abcdef" for c in selected_series)):raise ValueError("Invalid series ID")
     base=audit(conn)
     tables={r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     missing=set(base.get("missingTables",[])) | ({"vb2_matches","vb2_teams"}-tables)
@@ -133,13 +138,15 @@ def build(conn,now,documents,*,start_day=None,days=1,priority=None,country=None,
         mid,src,observed,phase,period,book,url,ext,*_=key
         if set(sides)!={"A","B"}:reasons["incomplete_pair"]+=1;continue
         if any(len(v)!=1 for v in sides.values()):reasons["conflicting_pair"]+=1;continue
+        sid=series_id(key)
+        if (source_id is not None and src!=source_id) or (bookmaker is not None and book!=bookmaker) or (phase_filter is not None and phase!=phase_filter) or (selected_series is not None and sid!=selected_series):continue
         meta,kickoff,*_=fixtures[mid]
         age=(clock-observed).total_seconds()
         fresh=(phase=="prematch" and meta["status"]=="scheduled" and clock<kickoff or phase=="live" and meta["status"]=="live") and age<=3600
         rows.append({**meta,"sourceId":src,"provider":next(name for name,s in providers.items() if src in s),
             "bookmaker":book,"phase":phase,"period":period,"checkedAt":observed.isoformat(),
             "priceA":next(iter(sides["A"])),"priceB":next(iter(sides["B"])),"ageMinutes":round(age/60,2),"fresh":bool(fresh),
-            "sourceMatchId":ext,"evidenceUrl":url})
+            "sourceMatchId":ext,"evidenceUrl":url,"seriesId":sid})
     rows.sort(key=lambda r:(r["checkedAt"],r["id"],r["sourceId"],r["bookmaker"]),reverse=True)
     by=defaultdict(lambda:{"storedMatches":0,"matchesWithPairs":set(),"freshMatches":set(),"pairs":0})
     for meta,*_ in fixtures.values():by[meta["key"]]["storedMatches"]+=1
@@ -150,12 +157,14 @@ def build(conn,now,documents,*,start_day=None,days=1,priority=None,country=None,
         "storedMatches":by[r["key"]]["storedMatches"],"matchesWithPairs":len(by[r["key"]]["matchesWithPairs"]),
         "freshMatches":len(by[r["key"]]["freshMatches"]),"pairs":by[r["key"]]["pairs"]} for r in selected]
     offset=(page-1)*page_size
+    history_rows=summarize(rows) if history else []
     return {"version":"6.47","state":"audited","asOf":clock.isoformat(),"startDay":start_day,"days":days,
         "targetCompetitions":base["targetCompetitions"],"selectedCompetitions":len(selected),"archiveDays":sorted(seen_days),
         "missingArchiveDays":sorted(wanted-seen_days),"storedMatches":len(fixtures),
         "matchesWithPairs":len({r["id"] for r in rows}),"freshMatches":len({r["id"] for r in rows if r["fresh"]}),
         "total":len(rows),"page":page,"pageSize":page_size,"rejections":dict(reasons),"leagues":summary,
         "rows":rows[offset:offset+page_size],"verifiedSeasonCoveragePct":None,
+        **({"seriesTotal":len(history_rows),"series":history_rows[offset:offset+page_size]} if history else {}),
         "note":"Read-only canonical bridge. Explicit same-provider reviewed match/team/season/competition IDs required. Legacy, cross-provider and ambiguous quotes are excluded. Price age uses original observation time; no forecast, official completeness or new data collection."}
 
 def main():
