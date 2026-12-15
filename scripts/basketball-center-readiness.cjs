@@ -72,6 +72,17 @@ function main(){
   fs.writeFileSync(outHealth+'.tmp',JSON.stringify(health));fs.renameSync(outHealth+'.tmp',outHealth);
   if(health.warnings.length)console.warn('BASKETBALL_HOURLY_HEALTH '+JSON.stringify(health.warnings));
  }catch(e){console.error('Basketball hourly health unavailable:',e.name);}
+ // V8.14: review alternate source evidence from the same 30-day retained
+ // archive, including mapped leagues without observed fixtures. No auto-binding.
+ try{
+  const M=require('./basketball-multisource-recovery.cjs');
+  const dates=archiveDates.canonical.filter(d=>d>=report.from&&d<=report.to);
+  const boards=(function*(){for(const d of dates){try{yield read(path.join(folders.canonical,d+'.json.gz'))}catch{}}})();
+  const review=M.discover(before,boards,now,report);
+  review.archiveScope={from:report.from,to:report.to,listedDates:dates.length};
+  const target=path.join(DIST,'basketball-api','multisource-recovery.json');
+  fs.writeFileSync(target+'.tmp',JSON.stringify(review));fs.renameSync(target+'.tmp',target);
+ }catch(e){console.error('Basketball multi-source review unavailable:',e.name);}
  const out=path.join(DIST,'basketball-api','league-readiness.json');
  fs.writeFileSync(out+'.tmp',JSON.stringify(report));fs.renameSync(out+'.tmp',out);
  console.log('BASKETBALL_LEAGUE_READINESS '+JSON.stringify(report.summary));
