@@ -63,7 +63,7 @@ def collect_jobs(dist,now,attempts):
             counts[mid]=counts.get(mid,0)+1
             old=entries.get(mid)
             if old is not None and not BOX['retained_for'](old,row,feed,year,now):continue
-            gaps=3 if old is None else sum((not old.get('playerBoxscore'),BOX['PLAYERS']['missing_shooting'](old.get('playerBoxscore')),not old.get('matchEvents')))
+            gaps=3 if old is None else sum((not old.get('playerBoxscore'),BOX['PLAYERS']['missing_player_stats'](old.get('playerBoxscore')),not old.get('matchEvents')))
             if not gaps:continue
             attempt=BOX['BOX']['instant'](attempts.get(mid,{}).get('at'))
             if attempt and (now-attempt).total_seconds() < (7*86400 if old else 86400):continue
