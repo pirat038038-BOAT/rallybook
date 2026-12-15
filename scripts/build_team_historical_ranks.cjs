@@ -132,6 +132,17 @@ function missingRankReason(candidates,start){
 }
 // Reuse a native table observation for another fixture only when both teams,
 // table identity, gender, season, scope, source and observation time agree.
+// The canonical history may omit native sourceContexts. Restore only the
+// exact saved fixture binding, never replace an existing or disputed context.
+function restoreNativeContext(r,state){
+ if(!identity(r)||!['ESPN','Scores24'].includes(r.provider)||r.sourceContexts!=null&&(!Array.isArray(r.sourceContexts)||r.sourceContexts.length))return r;
+ const saved=state?.contexts?.[r.id];
+ if(!saved||saved.start!==r.start||String(saved.aId)!==String(r.aId)||String(saved.bId)!==String(r.bId)||!Array.isArray(saved.sourceContexts))return r;
+ const contexts=saved.sourceContexts.filter(c=>c?.provider===r.provider);
+ if(!contexts.length||contexts.some(c=>c.tableEligible===false||c.leagueName!==r.competition||!Array.isArray(c.teamIds)||c.teamIds.length!==2||c.teamIds.some((v,i)=>String(v)!==String(i?r.bId:r.aId))))return r;
+ if(Array.isArray(r.tableKeys)&&r.tableKeys.length&&contexts.some(c=>!r.tableKeys.includes(c.tableKey)))return r;
+ return {...r,sourceContexts:contexts};
+}
 function nativeTableContext(r,sport){
  if(!identity(r)||!['basketball','volleyball'].includes(sport)||!['men','women'].includes(r.gender)||!['ESPN','Scores24'].includes(r.provider))return null;
  const ids=[String(r.aId),String(r.bId)];
@@ -257,6 +268,8 @@ function basketballHistoryPair(r,index){
 function buildOverlay(sport,history,daily,previous={},snapshotDay=null,state=null){
  if(!sports.includes(sport)||!Array.isArray(history)||!Array.isArray(daily))throw Error('Invalid archive input');
  const groups=new Map(),ids=new Map();
+ const nativeRows=rows=>sport==='football'?rows:rows.map(r=>restoreNativeContext(r,state));
+ history=nativeRows(history);daily=nativeRows(daily);
  const nativeIndex=nativeTableArchive(sport,[...history,...daily]);
  const basketballHistory=sport==='basketball'?basketballTableHistory(previous?.version===1&&previous.sport===sport?previous.basketballTableHistory:null,state,snapshotDay):[];
  const basketballIndex=new Map(basketballHistory.map(v=>[v.key,v.tables]));
@@ -355,7 +368,15 @@ function selfTest(){
  const basketballState={tables:{[basketballKey]:historicalTable}};
  const firstBasketball=buildOverlay('basketball',[],[],{},'2026-12-01',basketballState);
  const laterTable={...historicalTable,checkedAt:'2026-12-01T14:00:00Z',rows:historicalTable.rows.map(v=>({...v,checkedAt:'2026-12-01T14:00:00Z',rank:v.rank+1}))};
+ const savedContext={contexts:{[native.id]:{aId:native.aId,bId:native.bId,start:native.start,sourceContexts:native.sourceContexts}}};
+ const withoutContext={...native,sourceContexts:[]};
  const checks={
+  restoreNativeFromCache:buildOverlay('basketball',[withoutContext],[donor],{},null,savedContext).coverage.both===1,
+  restoreNativeRejectWrongStart:restoreNativeContext({...withoutContext,start:'2026-12-01T13:00:00Z'},savedContext).sourceContexts.length===0,
+  restoreNativeRejectReversed:restoreNativeContext({...withoutContext,aId:'2',bId:'1'},savedContext).sourceContexts.length===0,
+  restoreNativeKeepExisting:restoreNativeContext({...withoutContext,sourceContexts:[{...native.sourceContexts[0],tableEligible:false}]},savedContext).sourceContexts[0].tableEligible===false,
+  restoreNativeRejectDifferentTable:restoreNativeContext({...withoutContext,tableKeys:['other']},savedContext).sourceContexts.length===0,
+  restoreNativeNoMutation:withoutContext.sourceContexts.length===0,
   basketballHistoryRetained:buildOverlay('basketball',[native],[],firstBasketball,'2026-12-02',null).coverage.both===1,
   basketballHistorySurvivesLateCache:buildOverlay('basketball',[native],[],firstBasketball,'2026-12-02',{tables:{[basketballKey]:laterTable}}).coverage.both===1,
   basketballHistoryNoBackdate:buildOverlay('basketball',[{...native,start:'2026-12-01T07:00:00Z'}],[],firstBasketball,'2026-12-02',null).coverage.both===0,
