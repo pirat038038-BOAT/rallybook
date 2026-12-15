@@ -396,7 +396,7 @@ assert.equal(historicalReport.years[0].year,'2026');assert.equal(historicalRepor
 assert.equal(historicalReport.years[1].coverage,100);assert.equal(historicalReport.years.reduce((n,y)=>n+y.complete,0),historicalReport.coverage.complete);
 assert.equal(historicalMaster.annualCoverage({...historicalDoc,calendarVerified:false})[0].needed,null);
 const historicalSheets=historicalMaster.sheets([historicalReport,{key:'women-singles',error:'unavailable'}],R);
-assert.equal(historicalSheets.length,9);assert.equal(historicalSheets[0].rows.length,3);assert.equal(historicalSheets[0].rows[2][8],null);
+assert.equal(historicalSheets.length,10);assert.equal(historicalSheets[0].rows.length,3);assert.equal(historicalSheets[0].rows[2][8],null);
 assert(historicalMaster.render([historicalReport],R).includes('50.00%'));
 assert(fs.readFileSync('dist/ranking-history-master.html','utf8').includes('historical-master-export'));
 assert(fs.readFileSync('dist/players.html','utf8').includes('href="ranking-history-master.html"'));
@@ -420,3 +420,17 @@ const v27Matrix=historicalMaster.gapMatrixSheet([historicalReport,{key:'women-si
 assert.equal(v27Matrix.rows[1][2],1);assert.equal(v27Matrix.rows[1][4],'โหลดไม่ได้');
 assert(historicalMaster.render([historicalReport],R).includes('V27 · วันที่'));
 console.log('PASS V27 date matrix, category batching, unavailable category and Excel');
+
+const officialGap={key:'women-doubles',coverage:{queue:[{date:'2024-11-11',state:'missing'}]}};
+const officialRefs=historicalMaster.sourceReferences([officialGap]);
+assert.equal(officialRefs.length,1);assert.equal(officialRefs[0].pages,31);
+assert.equal(historicalMaster.sourceReferences([{...officialGap,coverage:{queue:[]}}]).length,0);
+assert.equal(historicalMaster.sourceReferences([{...officialGap,error:'offline'}]).length,0);
+const v39Register=JSON.parse(fs.readFileSync('docs/ranking-source-register-v33.json','utf8'));
+for(const item of v39Register.requests.filter(x=>x.referenceEvidence)){
+ const refs=historicalMaster.sourceReferences([{key:item.category,coverage:{queue:[{date:item.date,state:'missing'}]}}]);
+ assert.equal(refs.length,1);assert.equal(refs[0].url,item.sampleReference);
+ assert.equal(item.referenceEvidence.completeSnapshotApproved,false);
+}
+assert.equal(historicalMaster.sourceReferenceSheet([officialGap]).rows.length,2);
+console.log('PASS V39 official WTA references filtered by active gap and source register; not counted as restored');
