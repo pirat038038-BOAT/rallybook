@@ -22,6 +22,7 @@ on:
       - 'scripts/football-v11-cross-provider-review.py'
       - 'scripts/football-v11-league-discovery.py'
       - 'scripts/football-v11-league-season-master.py'
+      - 'scripts/football-v11-league-admission-review.py'
   workflow_dispatch:
   schedule:
     - cron: '23 * * * *'
@@ -91,6 +92,8 @@ jobs:
         run: python scripts/football-v11-league-discovery.py
       - name: Build global league season master
         run: python scripts/football-v11-league-season-master.py
+      - name: Validate league expansion admission candidates
+        run: python scripts/football-v11-league-admission-review.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -121,3 +124,5 @@ jobs:
             football-league-discovery.json
             football-league-season-master.json
             football-league-season-master.csv
+            football-league-admission-review.json
+            football-league-admission-review.csv
