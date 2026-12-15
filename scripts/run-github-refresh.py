@@ -431,7 +431,7 @@ team_rank_updated=refresh_team_rank_overlays()
 season_report=ROOT/'dist/basketball-api/historical-coverage.json'
 try:
  season_doc=json.loads(season_report.read_text())
- season_report_current=(season_doc.get('schema')==1 and season_doc.get('sport')=='basketball' and season_doc.get('today')==today and season_doc.get('basis')=='retained_historical_observations_not_fixture_completeness' and isinstance(season_doc.get('leagues'),list) and bool(season_doc['leagues']) and all('seasons' in item and all('verifiedFinals' in v for v in item['seasons']) and isinstance(item.get('windows'),list) and len(item['windows'])==7 and all('resultLifecycle' in w for w in item['windows']) for item in season_doc['leagues']))
+ season_report_current=(season_doc.get('schema')==1 and season_doc.get('sport')=='basketball' and season_doc.get('today')==today and season_doc.get('basis')=='retained_historical_observations_not_fixture_completeness' and isinstance(season_doc.get('leagues'),list) and bool(season_doc['leagues']) and all('seasons' in item and all('verifiedFinals' in v for v in item['seasons']) and isinstance(item.get('windows'),list) and len(item['windows'])==7 and all('resultLifecycle' in w for w in item['windows']) and 'profileInventory' in item for item in season_doc['leagues']))
 except (OSError,ValueError,TypeError,AttributeError,KeyError):
  season_report_current=False
 if full or not season_report_current:
