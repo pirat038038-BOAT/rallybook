@@ -98,7 +98,7 @@ def page_html(title,body):
     nav+="".join('<a class="sub" href="'+link("/leagues",continent=area)+'">› '+e(area)+'</a>' for area in AREAS)
     nav+='<div class="nav-label">Analytics</div><a href="/season-center">Season / Standings / Form</a><a href="/h2h">Head to Head</a>'
     nav+="".join('<a href="'+link("/browse",entity=key)+'">'+label+'</a>' for label,key in (("Teams","teams"),("Players","people"),("Ranking Center","ranking-center"),("Seasons","seasons"),("Transfers","transfers")))
-    nav+='<div class="nav-label">Data Center</div><a href="/coverage">Priority A Coverage</a><a href="/league-modules">250 League Module Center</a><a href="/canonical-audit">250 League Binding Audit</a><a href="/season-inventory">250 League Season Inventory</a><a href="/team-inventory">250 League Team Inventory</a><a href="/team-profile">250 League Team Profile</a><a href="/upcoming-inventory">250 League Upcoming Fixtures</a><a href="/history-inventory">250 League Historical Results</a><a href="/standings-inventory">250 League Standings</a><a href="/opponent-rank">Historical Opponent Ranking</a><a href="/ranking-graph">250 League Ranking Graph</a><a href="/odds-graph">250 League Ranking &amp; Odds Graph</a><a href="/form-inventory">250 League Form Analysis</a><a href="/team-comparison">250 League Team Comparison</a><a href="/stats-inventory">250 League Statistics &amp; Lineups</a><a href="/set-analysis">250 League Set Analysis</a><a href="/league-odds">250 League Odds</a><a href="/league-odds-history">250 League Odds History</a><a href="/browse?entity=quality">Data Quality</a>'
+    nav+='<div class="nav-label">Data Center</div><a href="/coverage">Priority A Coverage</a><a href="/league-modules">250 League Module Center</a><a href="/canonical-audit">250 League Binding Audit</a><a href="/season-inventory">250 League Season Inventory</a><a href="/team-inventory">250 League Team Inventory</a><a href="/team-profile">250 League Team Profile</a><a href="/player-profile">250 League Player Profile</a><a href="/upcoming-inventory">250 League Upcoming Fixtures</a><a href="/history-inventory">250 League Historical Results</a><a href="/standings-inventory">250 League Standings</a><a href="/opponent-rank">Historical Opponent Ranking</a><a href="/ranking-graph">250 League Ranking Graph</a><a href="/odds-graph">250 League Ranking &amp; Odds Graph</a><a href="/form-inventory">250 League Form Analysis</a><a href="/team-comparison">250 League Team Comparison</a><a href="/stats-inventory">250 League Statistics &amp; Lineups</a><a href="/set-analysis">250 League Set Analysis</a><a href="/league-odds">250 League Odds</a><a href="/league-odds-history">250 League Odds History</a><a href="/browse?entity=quality">Data Quality</a>'
     return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+e(title)+'</title><style>'+CSS+'</style><header><h1>Rallybook – Volleyball Center</h1></header><main><div class="shell"><aside class="sidebar">'+nav+'</aside><div class="content"><h1>'+e(title)+'</h1>'+body+'<p><small>Local preview · stored data only</small></p></div></div></main></html>'
 def leagues(conn,p):
     import json
@@ -1052,8 +1052,58 @@ def team_profile_page(conn,p):
     body+=section("Observed match history",table(r["history"],detail="match"))+pagination("/team-profile",p,page,r["historyTotal"],r["pageSize"])
     body+=section("Upcoming fixtures",table(r["upcoming"],detail="match"))
     body+=section("Reviewed roster observations",table(r["roster"],detail="person"))
+    body+=section("Season player profiles",'<p><a href="'+link("/player-profile",league_key=key,season_id=sid,team_id=tid)+'">Open player directory</a></p><p>'+" · ".join('<a href="'+link("/player-profile",league_key=key,season_id=sid,team_id=tid,person_id=p["id"],source_id=p["sourceId"])+'">'+e(p["player"])+'</a>' for p in r["roster"])+"</p>")
     body+=section("Roster data gaps",cards(r["gaps"]))
     return page_html(title,body+"<p>"+e(r["note"])+"</p>")
+
+def player_profile_page(conn,p):
+    from volleyball_team_inventory_v637 import build as inventory
+    from volleyball_team_comparison_v643 import BLOCKED
+    from volleyball_player_profile_v652 import build,svg
+    now=datetime.now(timezone.utc).isoformat()
+    base=inventory(conn,now)
+    title="250 League Player Profile"
+    if base["state"]!="audited":return page_html(title,table([{"missing_table":v} for v in base["missingTables"]]))
+    key=p.get("league_key") or None
+    sid=integer(p,"season_id",0) or None
+    tid=integer(p,"team_id",0) or None
+    pid=integer(p,"person_id",0) or None
+    src=integer(p,"source_id",0) or None
+    side=p.get("side") or "overall"
+    raw=p.get("window","25")
+    window="all" if raw=="all" else int(raw)
+    page=integer(p,"page",1)
+    seasons=[s for r in base["rows"] if r["key"]==key for s in r["seasons"]]
+    chosen=next((s for s in seasons if s["seasonId"]==sid),None)
+    teams=[(t["teamId"],t["name"]) for t in chosen["teams"] if t["state"] not in BLOCKED] if chosen else []
+    data=None
+    if chosen and tid in dict(teams):
+        data=build(conn,now,league_key=key,season_id=sid,team_id=tid,person_id=pid,source_id=src,side=side,window=window,page=page)
+    form='<form action="/player-profile">'+select_field("league_key",[(r["key"],r["country"]+" · "+r["league"]+" · "+r["gender"]) for r in base["rows"]],key,"Select league")
+    form+=select_field("season_id",[(s["seasonId"],s["label"]) for s in seasons],sid,"Select season")
+    form+=select_field("team_id",teams,tid,"Select team")
+    directory=data["directory"] if data else []
+    form+=select_field("person_id",[(r["id"],r["player"]) for r in directory],pid,"Select player")
+    source_ids=next((r["sources"] for r in directory if r["id"]==pid),[])
+    names=dict(conn.execute("SELECT id,name FROM vb2_sources"))
+    form+=select_field("source_id",[(i,names[i]) for i in source_ids],src,"Select one source for chart")
+    form+=select_field("side",[(v,v.title()) for v in ("overall","home","away")],side)
+    form+=select_field("window",[(v,str(v)) for v in (5,10,15,20,25,"all")],window)
+    form+='<button>Apply / Open profile</button></form>'
+    body=cards({"Targets":base["targetCompetitions"],"Players with reviewed observations":len(directory)})+form
+    if not data:return page_html(title,body+"<p>Select league, season and team in order.</p>")
+    if not pid:return page_html(title,body+section("Player directory",table(directory))+"<p>Select a player to open the profile.</p>")
+    body+=section("Player identity",table([{"player":data["player"],"season":data["season"],"team":data["team"]}]))
+    body+=section("Public profile observations",table(data["profiles"]))
+    body+=section("Observed roster history",table(data["rosterHistory"]))
+    body+=section("Source-specific performance",table(data["forms"]))
+    if src:
+        body+=section("Points graph",svg(data["graph"]))
+        body+=section("Observed match history",table(data["history"],detail="match"))+pagination("/player-profile",p,page,data["historyTotal"],25)
+    else:body+="<p>Select one source for individual match history and graph.</p>"
+    body+=section("Data gaps",cards(data["gaps"]))
+    if data["missingOptionalTables"]:body+=table([{"missing_table":v} for v in data["missingOptionalTables"]])
+    return page_html(title,body+"<p>"+e(data["note"])+"</p>")
 
 def render(conn,path,params):
     if path=="/":
@@ -1063,6 +1113,7 @@ def render(conn,path,params):
     if path=="/season-inventory":return season_inventory_page(conn,params)
     if path=="/team-inventory":return team_inventory_page(conn,params)
     if path=="/team-profile":return team_profile_page(conn,params)
+    if path=="/player-profile":return player_profile_page(conn,params)
     if path=="/upcoming-inventory":return upcoming_inventory_page(conn,params)
     if path=="/history-inventory":return history_inventory_page(conn,params)
     if path=="/standings-inventory":return standings_inventory_page(conn,params)
