@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - 'scripts/check-tennis-hourly-public.cjs'
+      - 'scripts/recover-tennis-hourly-public.cjs'
       - '.github/workflows/tennis-hourly-public-monitor.yml'
 permissions:
   contents: read
@@ -17,6 +18,8 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      public_outcome: ${{ steps.public_check.outcome }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,6 +29,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /scripts/check-tennis-hourly-public.cjs
+            /scripts/recover-tennis-hourly-public.cjs
             /dist/daily/index.json
             /data/github-readback.json
       - uses: actions/setup-node@v4
@@ -33,5 +37,35 @@ jobs:
           node-version: '22'
       - name: Test freshness boundary and evidence checks
         run: node scripts/check-tennis-hourly-public.cjs --self-test
+      - name: Test recovery safety and cooldown without dispatching
+        run: node scripts/recover-tennis-hourly-public.cjs --self-test
       - name: Verify actual published Daily data and report stale or unavailable source
+        id: public_check
         run: node scripts/check-tennis-hourly-public.cjs
+  recover:
+    needs: verify
+    if: ${{ always() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.verify.outputs.public_outcome == 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/recover-tennis-hourly-public.cjs
+            /dist/daily/index.json
+            /dist/daily/last-attempt.json
+            /dist/daily/reconciliation-report.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Reconfirm stale public data and request bounded recovery if eligible
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/recover-tennis-hourly-public.cjs
