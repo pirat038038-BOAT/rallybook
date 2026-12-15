@@ -196,6 +196,25 @@ fresh,audit=reconcile([[sample],[{**sample,'date':'2026-11-04'}]])
 index={'asOf':'2026-11-01','lastSuccessAt':'original'}
 R['update_freshness'](index,[{'sourceDate':sample['sourceDate'],'matches':len(fresh),'rawMatches':2}], 'new','2026-12-01')
 assert index['lastSuccessAt']=='original' and index['asOf']=='2026-11-01'
+
+# V2.10: historical or future pages cannot refresh today's source clock.
+clock={'asOf':'2026-12-14','verifiedThrough':'2026-12-14','lastSuccessAt':'old','updatedAt':'old'}
+proofs=[{'sourceDate':'2026-12-14','matches':20},{'sourceDate':'2026-12-16','matches':10}]
+R['update_freshness'](clock,proofs,'new','2026-12-15')
+assert clock['lastSuccessAt']==clock['updatedAt']=='old' and clock['asOf']=='2026-12-14'
+assert clock['lastAttemptAt']=='new' and clock['currentSourceState']=='retained_unverified'
+state=R['source_failover_status'](proofs,[{'sourceDate':'2026-12-15','error':'timeout'}],
+    ['2026-12-14','2026-12-15','2026-12-16','2026-12-17'],{'2026-12-15':30},'2026-12-15')
+assert state['todayState']=='retained_unverified'
+assert state['dates']['2026-12-15']=={'state':'retained_unverified','verifiedListingMatches':0,'retainedBoardMatches':30,'sourceError':True}
+assert state['dates']['2026-12-16']['state']=='verified'
+assert state['dates']['2026-12-17']['state']=='unavailable'
+R['update_freshness'](clock,[{'sourceDate':'2026-12-15','matches':0}], 'empty','2026-12-15')
+assert clock['lastSuccessAt']=='old'
+R['update_freshness'](clock,[{'sourceDate':'2026-12-15','matches':1}], 'recovered','2026-12-15')
+assert clock['lastSuccessAt']=='recovered' and clock['verifiedThrough']=='2026-12-15' and clock['currentSourceState']=='verified'
+print('PASS V2.10: partial outage, retained board, source recovery and false freshness protection.')
+
 print('PASS: conflicting source IDs quarantined, duplicate rows deduplicated, independent rows retained and conflict-only source proof rejected.')
 
 
