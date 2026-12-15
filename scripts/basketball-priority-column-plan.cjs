@@ -26,7 +26,7 @@ function merge(rows){
  return [...fields].map(([name,f])=>field(name,f.eligible,f.available)).sort((a,b)=>b.to90-a.to90||a.name.localeCompare(b.name));
 }
 function buildPlan(master,read,audit,now=Date.now()){
- if(master?.sport!=='basketball'||!Array.isArray(master.leagues)||master.leagues.length!==119||new Set(master.leagues.map(l=>l.id)).size!==119||!Number.isFinite(now))throw Error('invalid master');
+ if(master?.sport!=='basketball'||!Array.isArray(master.leagues)||!master.leagues.length||master.leagues.some(l=>!l||typeof l.id!=='string'||!l.id.trim())||new Set(master.leagues.map(l=>l.id)).size!==master.leagues.length||!Number.isFinite(now))throw Error('invalid master');
  const today=dateFormat.format(new Date(now)),dates=[shift(today,-1),today,shift(today,1)],days=[];
  for(const date of dates){
   const entries=master.leagues.map(l=>({id:l.id,binding:A.sourceScope(l),rows:null,columns:null,status:'unmapped'}));
@@ -79,6 +79,9 @@ function selfTest(assert){
  const board={sport:'basketball',date:day,provider:'API-Basketball',source,sourceOnly:true,checkedAt:day+'T04:00:00Z',matches:[row]};
  const make=()=>buildPlan(master,(kind,d)=>{if(kind==='api'&&d===day)return board;throw Error('missing');},()=>{throw Error('unexpected audit')},now);
  const report=make(),v=report.days[1].leagues[0];
+ const expanded=buildPlan({...master,leagues:[...master.leagues,{id:'NEW120'}]},()=>{throw Error('missing')},()=>null,now);
+ assert.equal(expanded.days[1].leagues.length,120);assert.equal(expanded.days[1].leagues[119].status,'unmapped');
+ assert.throws(()=>buildPlan({...master,leagues:[l,l]},()=>null,()=>null,now),/invalid master/);
  assert.equal(report.days.length,3);assert.equal(v.rows,1);assert.equal(v.columns.find(c=>c.name==='สกอร์').available,1);assert.equal(v.columns.find(c=>c.name==='คะแนนรายช่วงตรงกับผลจบ').to90,1);
  assert.equal(v.columns.some(c=>c.name==='ราคา A'),false);assert.equal(report.days[0].leagues[0].status,'archive_unavailable');assert.equal(report.days[0].leagues[0].columns,null);
  assert.equal(report.days[1].leagues[1].status,'unmapped');assert.equal(report.worldwideFixtureCoverage,null);
