@@ -36,6 +36,12 @@ function aliasCandidates(leagues){
   status:'manual_review_required'
  }));
 }
+// Prioritize explicitly classified divisions, not unverified name guesses.
+function priorityQueue(leagues,limit=200){
+ return leagues.filter(l=>l.category==='senior'&&Number.isInteger(l.tier)&&l.tier>0&&l.country!=='ไม่ระบุประเทศ')
+ .sort((a,b)=>a.tier-b.tier||Number(Boolean(b.matches))-Number(Boolean(a.matches))||a.country.localeCompare(b.country)||a.name.localeCompare(b.name))
+ .slice(0,limit).map(l=>({directoryId:l.directoryId,country:l.country,name:l.name,tier:l.tier,actions:l.actions,status:l.status}));
+}
 function inventory(matches,tables){
  const rows=footballLeagueDirectory(matches,tables);
  const countries=footballLeagueCoverage(rows);
@@ -51,7 +57,7 @@ function inventory(matches,tables){
  for(const league of leagues)for(const action of league.actions)queues[action]=(queues[action]||0)+1;
  const candidates=aliasCandidates(leagues);
  const idCollisions=leagues.length-new Set(leagues.map(l=>l.directoryId)).size;
- return {aliasReview:{candidateGroups:candidates.length,candidateEntries:candidates.reduce((n,g)=>n+g.entries.length,0),idCollisions,candidates},queues,scope:'Existing site directory; aliases may remain; not worldwide league count or 90% completion evidence',
+ return {priorityA:{target:200,scope:'Explicit senior divisions only; women and other competitions require verified selection',candidates:priorityQueue(leagues)},aliasReview:{candidateGroups:candidates.length,candidateEntries:candidates.reduce((n,g)=>n+g.entries.length,0),idCollisions,candidates},queues,scope:'Existing site directory; aliases may remain; not worldwide league count or 90% completion evidence',
   totals:{...totals,withAnyData:totals.registered-totals.noData},
   input:{matches:matches.length,tables:tables.length},countries,
   leagues};
@@ -61,4 +67,4 @@ if(require.main===module){
  const report=inventory(read(root,'history.json.gz','matches'),read(root,'tables.json.gz','tables'));
  process.stdout.write(JSON.stringify(report,null,2)+'\n');
 }
-module.exports={inventory,aliasCandidates};
+module.exports={inventory,aliasCandidates,priorityQueue};
