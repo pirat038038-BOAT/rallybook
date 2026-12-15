@@ -838,6 +838,62 @@ def archive_best_ranks(candidates,folder,today):
                 record['records'][kind]={'rank':row['rank'],'date':day,'source':source,'basis':'best observed in retained complete publications; not confirmed career high'}
     return {url:r for url,r in found.items() if url not in conflicts}
 
+def supplement_daily_registry_archive(candidates,archive,registry_file,folder,today,codes):
+    """Fill absent observed ranks using directly checked fixture profile identity.
+    A source listing alias alone is insufficient: require exact URL, known tour,
+    explicit profile provenance, country agreement and compatible names.
+    Never overwrite a stored rank or promote an observation to a career high.
+    """
+    stats={'eligibleProfiles':0,'matchedProfiles':0,'addedFields':0,'addedProfiles':0,'scope':'directly checked registry identities and complete retained ranking publications; archive only'}
+    try:doc=json.loads(registry_file.read_text())
+    except (OSError,ValueError):return stats
+    if not isinstance(doc,dict) or not isinstance(doc.get('players'),dict):return stats
+    def country(v):
+        if not isinstance(v,str):return None
+        key=re.sub(r'[^a-z]','',''.join(c for c in unicodedata.normalize('NFKD',v.casefold()) if not unicodedata.combining(c)))
+        code=codes.get(key)
+        return code if isinstance(code,str) and re.fullmatch(r'[A-Z]{2}',code) else None
+    eligible={}
+    for key,p in doc['players'].items():
+        if not isinstance(p,dict) or p.get('members'):continue
+        url=url_key(p.get('url'));tour=p.get('gender')
+        if not url or key!='player/'+url[len(BASE):].rstrip('/') or p.get('url')!=url or p.get('profileSource')!=url or tour not in ('men','women') or not valid_date(p.get('profileChecked'),today):continue
+        name=p.get('name');alias=p.get('sourceName');dob=p.get('birthDate');cc=country(p.get('country'))
+        if not isinstance(name,str) or not isinstance(alias,str) or not cc or (dob and not valid_date(dob,today)):continue
+        if not re.fullmatch(r'.+?\s+[^\W\d_]\.',alias.strip()) or not archive_name_compatible(p,{'name':alias},tour,tour):continue
+        known=candidates.get(url)
+        if known:
+            q,t=known
+            if t not in (None,tour) or (dob and q.get('birthDate') and dob!=q['birthDate']) or not archive_name_compatible(p,q,tour,tour):continue
+        prior=archive.get(url)
+        if prior and (prior.get('tour')!=tour or prior.get('source')!=url or not archive_name_compatible(p,prior,tour,tour)):continue
+        if prior and all(k in prior.get('records',{}) for k in ('singles','doubles')):continue
+        eligible[url]=(p,tour,cc)
+    stats['eligibleProfiles']=len(eligible)
+    if not eligible:return stats
+    best={}
+    for day,tour,kind,source,rows in archive_publications(folder,today):
+        for url in rows.keys() & eligible.keys():
+            p,t,cc=eligible[url];row=rows[url]
+            if t!=tour or country(row.get('country'))!=cc or kind in archive.get(url,{}).get('records',{}):continue
+            if p.get('birthDate') and row.get('birthDate') and p['birthDate']!=row['birthDate']:continue
+            # Exact or compatible full name is preferred; the verified listing
+            # alias may bridge a spelling variant only with the country gate.
+            if not archive_name_compatible(p,row,tour,tour):
+                if not p.get('birthDate') or not archive_name_compatible({'name':p['sourceName'],'birthDate':p['birthDate']},row,tour,tour):continue
+            prev=best.get((url,kind))
+            if not prev or (row['rank'],day)<(prev['rank'],prev['date']):
+                best[url,kind]={'rank':row['rank'],'date':day,'source':source,'basis':'best observed in retained complete publications; not confirmed career high','identityBasis':'direct registry profile URL, listing alias, tour and country'}
+    matched=set()
+    for (url,kind),r in best.items():
+        p,tour,_=eligible[url]
+        if url not in archive:
+            archive[url]={'name':p['name'],'tour':tour,'source':url,'provider':'Retained ranking archive','records':{}}
+            stats['addedProfiles']+=1
+        archive[url]['records'][kind]=r;stats['addedFields']+=1;matched.add(url)
+    stats['matchedProfiles']=len(matched)
+    return stats
+
 def recover_wta_archive_ids(candidates,folder,today):
     """Attach a missing WTA ID only from exact, independently retained official doubles rows."""
     stats={'publications':0,'eligibleProfiles':0,'addedIds':0,'ambiguousProfiles':0}
@@ -2036,6 +2092,10 @@ def main():
     data['atpPlayers']=atp
     archive=archive_best_ranks(candidates,D/'daily/rankings',today)
     data['wtaArchiveSupplement']=add_wta_doubles_archive(candidates,archive,D/'doubles-data/official-rankings',today)
+    try:registry_codes=json.loads((ROOT/'scripts/data/country-codes.json').read_text())
+    except (OSError,ValueError):registry_codes={}
+    data['dailyRegistryArchiveRecovery']=supplement_daily_registry_archive(candidates,archive,D/'daily/upcoming-registry.json',D/'daily/rankings',today,registry_codes if isinstance(registry_codes,dict) else {})
+    print('TENNIS_DAILY_REGISTRY_ARCHIVE_RECOVERY '+json.dumps(data['dailyRegistryArchiveRecovery'],sort_keys=True),flush=True)
     data['archiveBestPlayers']=archive
     data['archiveBestCoverage']={'profiles':len(archive),'singles':sum('singles' in p['records'] for p in archive.values()),'doubles':sum('doubles' in p['records'] for p in archive.values()),'scope':'best observed rank in retained complete TennisExplorer publications and exact WTA positive rows; not all-time career high; URL-bound name-format recovery'}
     observed=apply_observed_dates(candidates,records,D/'daily/rankings',today,archive)
