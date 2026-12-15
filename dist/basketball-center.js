@@ -310,6 +310,41 @@ function apiPlayerRecords(rows,league,docs,now=Date.now()){
  }
  return {records,eligibleMatches:eligible.length,verifiedMatches};
 }
+// Player biography fields are optional observed evidence, separate from match stats.
+const PLAYER_BIO_KEYS=['birthDate','nationality','height','weight','position','photo'];
+function boundPlayerMetadata(entry,r,team,player,now=Date.now()){
+ const d=entry?.playerProfiles,at=Date.parse(d?.checkedAt);
+ if(d?.basis!=='exact_final_espn_player_metadata_observed'||d.source!==entry?.boxscore?.source||!Number.isFinite(at)||at<Date.parse(r.start)||at>now||!Array.isArray(d.players))return null;
+ const found=d.players.filter(x=>x?.playerId===player.playerId);
+ if(found.length!==1||found[0].teamId!==team.teamId||found[0].name!==player.name)return null;
+ const f=found[0].fields;if(!f||typeof f!=='object'||Array.isArray(f))return null;
+ const fields={};
+ for(const k of PLAYER_BIO_KEYS){
+  const v=f[k];if(typeof v!=='string'||!v.trim()||v.length>(k==='photo'?1000:100))continue;
+  if(k==='birthDate'&&(!dateOk(v)||v<'1900-01-01'||Date.parse(v)>Date.parse(r.start)))continue;
+  if(k==='photo'&&!/^https:\/\/a\.espncdn\.com\/[A-Za-z0-9_./%-]+\.(?:png|jpg|jpeg|webp)$/.test(v))continue;
+  fields[k]=v;
+ }
+ return Object.keys(fields).length?{fields,checkedAt:d.checkedAt,source:d.source}:null;
+}
+function playerBiography(records,id,cutoff,now=Date.now()){
+ if(!known(id)||!dateOk(cutoff)||!Array.isArray(records))return null;
+ const own=records.filter(r=>r?.playerId===id&&r.match?.provider==='ESPN'&&typeof r.match.id==='string'),counts=new Map();
+ for(const r of own)counts.set(r.match.id,(counts.get(r.match.id)||0)+1);
+ const eligible=own.filter(r=>counts.get(r.match.id)===1&&dateOk(r.match.date)&&r.match.date<cutoff&&final(r.match)&&Number.isFinite(Date.parse(r.match.start))&&Date.parse(r.match.start)<=now&&r.metadata?.fields&&Number.isFinite(Date.parse(r.metadata.checkedAt))&&Date.parse(r.metadata.checkedAt)>=Date.parse(r.match.start)&&Date.parse(r.metadata.checkedAt)<=now);
+ const fields={};
+ for(const k of PLAYER_BIO_KEYS){
+  const obs=eligible.filter(r=>typeof r.metadata.fields[k]==='string').map(r=>({value:r.metadata.fields[k],checkedAt:r.metadata.checkedAt,source:r.metadata.source})).sort((a,b)=>Date.parse(b.checkedAt)-Date.parse(a.checkedAt));
+  if(!obs.length){fields[k]=null;continue;}
+  const first=obs[0];
+  fields[k]=obs.some(o=>o.value!==first.value&&(k==='birthDate'||Date.parse(o.checkedAt)===Date.parse(first.checkedAt)))?null:first;
+ }
+ const birth=fields.birthDate?.value;let age=null;
+ if(dateOk(birth)&&birth<=cutoff){
+  age=Number(cutoff.slice(0,4))-Number(birth.slice(0,4))-(cutoff.slice(5)<birth.slice(5)?1:0);
+ }
+ return {fields,age,observedMatches:eligible.length,cutoff};
+}
 function playerRecords(rows,league,docs,now=Date.now()){
  if(sourceScope(league)?.provider!=='ESPN')return {records:[],eligibleMatches:0,verifiedMatches:0};
  const ids=new Map();for(const r of rows)ids.set(r?.id,(ids.get(r?.id)||0)+1);
@@ -321,7 +356,7 @@ function playerRecords(rows,league,docs,now=Date.now()){
   const b=boundBox(doc.matches?.[r.id],r,league,now);
   if(!b?.players)continue;
   verifiedMatches++;
-  b.players.forEach((t,i)=>t.players.forEach(p=>records.push({playerId:p.playerId,name:p.name,teamId:t.teamId,team:i?r.b:r.a,opponent:i?r.a:r.b,match:r,starter:p.starter,didNotPlay:p.didNotPlay,stats:p.stats,checkedAt:doc.matches[r.id].playerBoxscore.checkedAt})));
+  b.players.forEach((t,i)=>t.players.forEach(p=>records.push({playerId:p.playerId,name:p.name,teamId:t.teamId,team:i?r.b:r.a,opponent:i?r.a:r.b,match:r,starter:p.starter,didNotPlay:p.didNotPlay,stats:p.stats,checkedAt:doc.matches[r.id].playerBoxscore.checkedAt,metadata:boundPlayerMetadata(doc.matches[r.id],r,t,p,now)})));
  }
  return {records,eligibleMatches:eligible.length,verifiedMatches};
 }
@@ -759,7 +794,7 @@ function leagueModuleMatrix(league,reports={},day,now=Date.now()){
  add('CSV / Excel Export',100,'historical',null,'รองรับ CSV ที่ Excel เปิดได้; ยังไม่รับรอง XLSX หรือทุกรายงาน',null,true);
  return result;
 }
-const api={teamDossier,teamDossierCsv,basketballOddsWindow,basketballOddsMovementSvg,basketballOddsMovementCsv,basketballPrematchHistory,leagueDailyFieldGoals,leagueModuleMatrix,leagueCoverageGroups,leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison,historicalRankPair,historicalPreOdds,rankTrendSvg,historicalChartSvg,historicalCsv,standingsEvidence,compareStandingSeasons,teamEvidence,combinedTeamDirectory,archiveRangePlan,sampleReadiness,boundApiPlayers,apiPlayerRecords,lineupContinuity,playerCareer,performanceWindows,playerMetricWindows,teamPerformanceWindows,performanceWindowSvg,teamSeasonPerformance,performanceExport,reviewedApiFixture};
+const api={boundPlayerMetadata,playerBiography,teamDossier,teamDossierCsv,basketballOddsWindow,basketballOddsMovementSvg,basketballOddsMovementCsv,basketballPrematchHistory,leagueDailyFieldGoals,leagueModuleMatrix,leagueCoverageGroups,leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison,historicalRankPair,historicalPreOdds,rankTrendSvg,historicalChartSvg,historicalCsv,standingsEvidence,compareStandingSeasons,teamEvidence,combinedTeamDirectory,archiveRangePlan,sampleReadiness,boundApiPlayers,apiPlayerRecords,lineupContinuity,playerCareer,performanceWindows,playerMetricWindows,teamPerformanceWindows,performanceWindowSvg,teamSeasonPerformance,performanceExport,reviewedApiFixture};
 if(typeof window!=='undefined')window.RallybookBasketballCenter=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(typeof document==='undefined')return;
@@ -1059,7 +1094,12 @@ async function showPlayerDirectory(mode){
  if(!p){$('bc-data').innerHTML=note+'<p>เลือกผู้เล่นจาก Player Directory หรือ Player Stats ก่อน</p>';return;}
  const h=playerHistory(result.records,p.id,cutoff,limit,team);
  if(!h){$('bc-data').innerHTML=note+'<p>ตรวจสอบวันที่และช่วงย้อนหลัง</p>';return;}
- $('bc-data').innerHTML=note+'<h3>'+esc(p.name)+'</h3><p>'+esc(league.binding.provider)+' · Player ID '+esc(p.id)+' · '+esc(league.name)+' · ทีมที่พบในคลัง: '+esc(p.teams.map(t=>t.name).join(', '))+'</p><p>วันเกิด / ส่วนสูง / น้ำหนัก / ตำแหน่ง: ยังไม่มีหลักฐานในคลังนี้</p><p>ก่อน '+esc(cutoff)+' · รายงาน '+h.reportedGames+' นัด · ลงเล่น '+h.appearances+' · DNP '+(apiOnly?'ยังไม่ยืนยัน':h.dnp)+' · ตัวอย่างย้อนหลัง '+h.sample+' / '+limit+' นัด · ตัวจริง '+h.starts+'</p>'+table(['Metric','Observed','Total','Average'],PLAYER_METRICS.map(k=>{const m=h.metrics[k];return '<tr>'+[k==='seconds'?'Minutes (exact clock only)':k,m.observed,m.total===null?'—':fmt(k==='seconds'?m.total/60:m.total),m.average===null?'—':fmt(k==='seconds'?m.average/60:m.average)].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>';}))+'<div id="bc-advanced"></div><h4>Match History</h4>'+table(['Date','Team','Opponent','Role','MIN','PTS','REB','AST','STL','BLK','TO','PF','Match'],h.rows.map(r=>'<tr>'+[r.match.date,r.team,r.opponent,r.starter?'Starter':'Bench',...['MIN','PTS','REB','AST','STL','BLK','TO','PF'].map(k=>r.stats[k])].map(v=>'<td>'+esc(v)+'</td>').join('')+'<td><a href="'+esc(link(r.match))+'">Match Details</a></td></tr>')); 
+ $('bc-data').innerHTML=note+'<h3>'+esc(p.name)+'</h3><p>'+esc(league.binding.provider)+' · Player ID '+esc(p.id)+' · '+esc(league.name)+' · ทีมที่พบในคลัง: '+esc(p.teams.map(t=>t.name).join(', '))+'</p><p>ข้อมูลประวัติส่วนตัวที่ยืนยันได้แสดงใน Player profile evidence ด้านล่าง</p><p>ก่อน '+esc(cutoff)+' · รายงาน '+h.reportedGames+' นัด · ลงเล่น '+h.appearances+' · DNP '+(apiOnly?'ยังไม่ยืนยัน':h.dnp)+' · ตัวอย่างย้อนหลัง '+h.sample+' / '+limit+' นัด · ตัวจริง '+h.starts+'</p>'+table(['Metric','Observed','Total','Average'],PLAYER_METRICS.map(k=>{const m=h.metrics[k];return '<tr>'+[k==='seconds'?'Minutes (exact clock only)':k,m.observed,m.total===null?'—':fmt(k==='seconds'?m.total/60:m.total),m.average===null?'—':fmt(k==='seconds'?m.average/60:m.average)].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>';}))+'<div id="bc-advanced"></div><h4>Match History</h4>'+table(['Date','Team','Opponent','Role','MIN','PTS','REB','AST','STL','BLK','TO','PF','Match'],h.rows.map(r=>'<tr>'+[r.match.date,r.team,r.opponent,r.starter?'Starter':'Bench',...['MIN','PTS','REB','AST','STL','BLK','TO','PF'].map(k=>r.stats[k])].map(v=>'<td>'+esc(v)+'</td>').join('')+'<td><a href="'+esc(link(r.match))+'">Match Details</a></td></tr>')); 
+ const bio=playerBiography(result.records,p.id,cutoff);
+ const fields=bio?.fields||{},photo=fields.photo?.value;
+ const bioRow=(label,key)=>'<tr>'+[label,fields[key]?.value,fields[key]?.checkedAt].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>';
+ const bioPanel='<h4>Player profile evidence</h4><p>ข้อมูลจาก ESPN Summary ที่ตรงกับ Player ID และทีมในแมตช์ · ทีมที่พบล่าสุดไม่ใช่การยืนยันสังกัดปัจจุบัน · ข้อมูลที่ไม่มีหลักฐานแสดง —</p>'+(photo?'<img alt="'+esc(p.name)+'" src="'+esc(photo)+'" width="100" loading="lazy" referrerpolicy="no-referrer">':'')+table(['Field','Observed value','Checked at'],[['วันเกิด','birthDate'],['สัญชาติ','nationality'],['ส่วนสูง','height'],['น้ำหนัก','weight'],['ตำแหน่ง','position']].map(([label,key])=>bioRow(label,key)))+'<p>อายุ ณ '+esc(cutoff)+': '+esc(bio?.age)+' · จำนวนแมตช์ที่พบหลักฐานโปรไฟล์ '+esc(bio?.observedMatches??0)+'</p>';
+ $('bc-advanced').insertAdjacentHTML('beforebegin',bioPanel);
  renderAdvanced(h,p,result.records,directory,cutoff,limit);
 }
 function historicalChartSvg(points,name){
