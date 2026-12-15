@@ -216,3 +216,31 @@ with tempfile.TemporaryDirectory() as tmp:
  except RuntimeError as e:assert 'Asset exceeds safe batch size' in str(e)
 print('PASS oversized optional gap report: reversible gzip, no legacy required, retained hash, strict mismatch and daily guard')
 
+# Publication provenance must match the current collection, not a stale receipt.
+import datetime as proof_dt
+proof_check=module['verified_tennis_source_proof']
+proof_now=proof_dt.datetime.fromisoformat('2026-12-15T10:40:00+07:00')
+proof_stamp='2026-12-15T10:33:17+07:00'
+proof_index={'lastSuccessAt':proof_stamp,'verifiedThrough':'2026-12-15'}
+proof_report={'startedAt':proof_stamp,'freshMatches':12,'sourceFailures':[],
+              'sourcePages':[{'sourceDate':'2026-12-15','matches':9}]}
+proof_attempt={'startedAt':proof_stamp,'finishedAt':'2026-12-15T10:34:00+07:00',
+               'status':'updated','freshMatches':12}
+assert proof_check(proof_index,proof_report,proof_attempt,proof_now)['freshMatches']==12
+assert proof_check(proof_index,proof_report,dict(proof_attempt,status='partial'),proof_now)['verifiedThrough']=='2026-12-15'
+for i,r,a in [
+ (dict(proof_index,verifiedThrough='2026-12-14'),proof_report,proof_attempt),
+ (dict(proof_index,lastSuccessAt='2026-12-15T10:00:00+07:00'),proof_report,proof_attempt),
+ (proof_index,dict(proof_report,startedAt='other'),proof_attempt),
+ (proof_index,dict(proof_report,freshMatches=True),proof_attempt),
+ (proof_index,dict(proof_report,sourcePages=[]),proof_attempt),
+ (proof_index,dict(proof_report,sourcePages=[{'sourceDate':'2026-12-15','matches':True}]),proof_attempt),
+ (proof_index,proof_report,dict(proof_attempt,status='failed')),
+ (proof_index,proof_report,dict(proof_attempt,freshMatches=11)),
+ (proof_index,proof_report,dict(proof_attempt,finishedAt='2026-12-15T11:00:00+07:00')),
+ (proof_index,proof_report,dict(proof_attempt,finishedAt='2026-12-15T10:34:00')),
+]:
+ try:proof_check(i,r,a,proof_now)
+ except RuntimeError:pass
+ else:raise AssertionError('Invalid tennis publication proof accepted')
+print('PASS: tennis source proof rejects ten invalid publication scenarios')
