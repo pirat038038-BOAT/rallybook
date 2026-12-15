@@ -19,6 +19,7 @@ on:
       - 'scripts/football-v11-priority-a-recovery.py'
       - 'scripts/football-v11-data-recovery-dashboard.py'
       - 'scripts/football-v11-league-identity-review.py'
+      - 'scripts/football-v11-cross-provider-review.py'
   workflow_dispatch:
   schedule:
     - cron: '23 * * * *'
@@ -80,6 +81,10 @@ jobs:
           test -s football-data-recovery-dashboard.html
       - name: Verify league identity review candidates
         run: python scripts/football-v11-league-identity-review.py
+      - name: Review cross-provider match recovery candidates
+        run: |
+          python scripts/football-v11-cross-provider-review.py > football-cross-provider-review.json
+          python -c "import json; d=json.load(open('football-cross-provider-review.json')); print('Cross-provider candidates:',d['candidateGroups'],'field gaps:',d['candidateFieldGaps']); assert d['canonicalWrites']==0"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -106,3 +111,4 @@ jobs:
             football-priority-a-recovery.csv
             football-data-recovery-dashboard.html
             football-league-identity-review.json
+            football-cross-provider-review.json
