@@ -1,31 +1,31 @@
 {
   "sports": {
     "basketball": {
-      "attemptedAt": "2026-12-15T02:02:39.772568+00:00",
-      "reservedHour": "2026-12-15T02",
-      "requests": 1,
+      "attemptedAt": "2026-12-15T03:37:45.704725+00:00",
+      "reservedHour": "2026-12-15T03",
+      "requests": 0,
       "reserved": 2,
       "mode": "approved_supplement",
       "status": "stopped",
       "marketGaps": {
         "2026-12-15": {
           "moneyline": {
-            "missing": 36,
+            "missing": 33,
             "stale": 0,
-            "fresh": 4
+            "fresh": 2
           },
           "handicap": {
-            "missing": 36,
+            "missing": 33,
             "stale": 0,
-            "fresh": 4
+            "fresh": 2
           },
           "totals": {
-            "missing": 40,
+            "missing": 35,
             "stale": 0,
             "fresh": 0
           },
           "oddEven": {
-            "missing": 40,
+            "missing": 35,
             "stale": 0,
             "fresh": 0
           }
@@ -69,26 +69,14 @@
           "reason": "provider_error_or_invalid_schema",
           "checkedAt": "2026-12-15T01:15:44.884657+00:00",
           "issue": "provider_error_multiple_or_unknown"
+        },
+        "2026-12-15": {
+          "reason": "provider_error_or_invalid_schema",
+          "checkedAt": "2026-12-15T02:02:41.341459+00:00",
+          "issue": "provider_error_multiple_or_unknown"
         }
       },
-      "targetDate": "2026-12-15",
-      "upcomingCanonical": 40,
-      "missingOrStaleMarketWeight": 544,
-      "quotaChecks": [
-        {
-          "endpoint": "/games",
-          "limit": "free_100",
-          "remaining": "valid"
-        }
-      ],
-      "remaining": 99,
-      "gamesResponseIssue": "provider_error_multiple_or_unknown",
-      "gamesDateFailure": {
-        "date": "2026-12-15",
-        "reason": "provider_error_or_invalid_schema",
-        "until": "2026-12-15T05:02:41.341459+00:00"
-      },
-      "reason": "provider_error_or_invalid_schema"
+      "reason": "games_dates_in_cooldown"
     }
   }
 }

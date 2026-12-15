@@ -1,7 +1,7 @@
 {
   "version": "6.28",
-  "generatedAt": "2026-12-15T02:57:21.143983+00:00",
-  "sourceGeneratedAt": "2026-12-15T02:57:20.835463+00:00",
+  "generatedAt": "2026-12-15T03:39:18.855551+00:00",
+  "sourceGeneratedAt": "2026-12-15T03:39:18.547939+00:00",
   "targetPct": 90,
   "days": {
     "2026-12-15": {
@@ -3293,7 +3293,7 @@
       },
       "freshPriceMonitor": {
         "version": "6.27",
-        "checkedAt": "2026-12-15T02:57:20.835463+00:00",
+        "checkedAt": "2026-12-15T03:39:18.547939+00:00",
         "maxAgeSeconds": 3600,
         "targetPct": 90,
         "applicable": 22,
@@ -3308,8 +3308,7 @@
           "no_selected_quote": 17
         },
         "ageBands": {
-          "0_15_minutes": 3,
-          "30_60_minutes": 1,
+          "0_15_minutes": 4,
           "missing_or_invalid_time": 17,
           "over_60_minutes": 1
         },
@@ -3328,8 +3327,7 @@
               "no_selected_quote": 14
             },
             "ageBands": {
-              "0_15_minutes": 1,
-              "30_60_minutes": 1,
+              "0_15_minutes": 2,
               "missing_or_invalid_time": 14,
               "over_60_minutes": 1
             }
@@ -3392,7 +3390,7 @@
               "fresh": 1
             },
             "ageBands": {
-              "30_60_minutes": 1,
+              "0_15_minutes": 1,
               "over_60_minutes": 1
             }
           }
@@ -3430,7 +3428,7 @@
               "no_selected_quote": 2
             },
             "ageBands": {
-              "30_60_minutes": 1,
+              "0_15_minutes": 1,
               "missing_or_invalid_time": 2
             }
           },
@@ -3658,8 +3656,7 @@
               "no_selected_quote": 17
             },
             "ageBands": {
-              "0_15_minutes": 3,
-              "30_60_minutes": 1,
+              "0_15_minutes": 4,
               "missing_or_invalid_time": 17,
               "over_60_minutes": 1
             }
@@ -3896,7 +3893,7 @@
             "gender": "unknown",
             "status": "scheduled",
             "reason": "expired_quote",
-            "ageSeconds": 52883.819,
+            "ageSeconds": 55401.531,
             "ageBand": "over_60_minutes",
             "action": "review_last_successful_observation"
           },
@@ -3909,7 +3906,7 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 148.577,
+            "ageSeconds": 276.406,
             "ageBand": "0_15_minutes",
             "action": "review_source_bookmaker_evidence"
           },
@@ -3922,7 +3919,7 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 148.577,
+            "ageSeconds": 276.406,
             "ageBand": "0_15_minutes",
             "action": "review_source_bookmaker_evidence"
           },
@@ -3935,7 +3932,7 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 148.577,
+            "ageSeconds": 276.406,
             "ageBand": "0_15_minutes",
             "action": "review_source_bookmaker_evidence"
           }
@@ -7677,7 +7674,7 @@
       },
       "freshPriceMonitor": {
         "version": "6.27",
-        "checkedAt": "2026-12-15T02:57:20.835463+00:00",
+        "checkedAt": "2026-12-15T03:39:18.547939+00:00",
         "maxAgeSeconds": 3600,
         "targetPct": 90,
         "applicable": 36,
@@ -8518,7 +8515,7 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 148.577,
+            "ageSeconds": 276.406,
             "ageBand": "0_15_minutes",
             "action": "review_source_bookmaker_evidence"
           },
@@ -8531,7 +8528,7 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 148.577,
+            "ageSeconds": 276.406,
             "ageBand": "0_15_minutes",
             "action": "review_source_bookmaker_evidence"
           },
@@ -8544,7 +8541,7 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 148.577,
+            "ageSeconds": 276.406,
             "ageBand": "0_15_minutes",
             "action": "review_source_bookmaker_evidence"
           }
@@ -10179,7 +10176,7 @@
       },
       "freshPriceMonitor": {
         "version": "6.27",
-        "checkedAt": "2026-12-15T02:57:20.835463+00:00",
+        "checkedAt": "2026-12-15T03:39:18.547939+00:00",
         "maxAgeSeconds": 3600,
         "targetPct": 90,
         "applicable": 13,
@@ -10497,7 +10494,7 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 148.577,
+            "ageSeconds": 276.406,
             "ageBand": "0_15_minutes",
             "action": "review_source_bookmaker_evidence"
           },
@@ -10510,7 +10507,7 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 148.577,
+            "ageSeconds": 276.406,
             "ageBand": "0_15_minutes",
             "action": "review_source_bookmaker_evidence"
           }
@@ -10524,7 +10521,7 @@
   "basis": "Per-column applicable counts from existing audit; not worldwide coverage.",
   "leagueRoadmap": {
     "version": "6.30",
-    "sourceGeneratedAt": "2026-12-15T02:57:20.835463+00:00",
+    "sourceGeneratedAt": "2026-12-15T03:39:18.547939+00:00",
     "directoryFresh": true,
     "targetCompetitions": 250,
     "targetCoveragePct": 90,
@@ -11412,7 +11409,7 @@
   },
   "leagueSourceReview": {
     "version": "6.31",
-    "sourceGeneratedAt": "2026-12-15T02:57:20.835463+00:00",
+    "sourceGeneratedAt": "2026-12-15T03:39:18.547939+00:00",
     "reportFresh": true,
     "targetLeagues": 33,
     "leaguesWithDailyReviewLeads": 12,
