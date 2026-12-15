@@ -98,7 +98,7 @@ def page_html(title,body):
     nav+="".join('<a class="sub" href="'+link("/leagues",continent=area)+'">› '+e(area)+'</a>' for area in AREAS)
     nav+='<div class="nav-label">Analytics</div><a href="/season-center">Season / Standings / Form</a><a href="/h2h">Head to Head</a>'
     nav+="".join('<a href="'+link("/browse",entity=key)+'">'+label+'</a>' for label,key in (("Teams","teams"),("Players","people"),("Ranking Center","ranking-center"),("Seasons","seasons"),("Transfers","transfers")))
-    nav+='<div class="nav-label">Data Center</div><a href="/coverage">Priority A Coverage</a><a href="/league-modules">250 League Module Center</a><a href="/canonical-audit">250 League Binding Audit</a><a href="/season-inventory">250 League Season Inventory</a><a href="/team-inventory">250 League Team Inventory</a><a href="/upcoming-inventory">250 League Upcoming Fixtures</a><a href="/history-inventory">250 League Historical Results</a><a href="/standings-inventory">250 League Standings</a><a href="/opponent-rank">Historical Opponent Ranking</a><a href="/ranking-graph">250 League Ranking Graph</a><a href="/odds-graph">250 League Ranking &amp; Odds Graph</a><a href="/form-inventory">250 League Form Analysis</a><a href="/team-comparison">250 League Team Comparison</a><a href="/stats-inventory">250 League Statistics &amp; Lineups</a><a href="/set-analysis">250 League Set Analysis</a><a href="/league-odds">250 League Odds</a><a href="/league-odds-history">250 League Odds History</a><a href="/browse?entity=quality">Data Quality</a>'
+    nav+='<div class="nav-label">Data Center</div><a href="/coverage">Priority A Coverage</a><a href="/league-modules">250 League Module Center</a><a href="/canonical-audit">250 League Binding Audit</a><a href="/season-inventory">250 League Season Inventory</a><a href="/team-inventory">250 League Team Inventory</a><a href="/team-profile">250 League Team Profile</a><a href="/upcoming-inventory">250 League Upcoming Fixtures</a><a href="/history-inventory">250 League Historical Results</a><a href="/standings-inventory">250 League Standings</a><a href="/opponent-rank">Historical Opponent Ranking</a><a href="/ranking-graph">250 League Ranking Graph</a><a href="/odds-graph">250 League Ranking &amp; Odds Graph</a><a href="/form-inventory">250 League Form Analysis</a><a href="/team-comparison">250 League Team Comparison</a><a href="/stats-inventory">250 League Statistics &amp; Lineups</a><a href="/set-analysis">250 League Set Analysis</a><a href="/league-odds">250 League Odds</a><a href="/league-odds-history">250 League Odds History</a><a href="/browse?entity=quality">Data Quality</a>'
     return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+e(title)+'</title><style>'+CSS+'</style><header><h1>Rallybook – Volleyball Center</h1></header><main><div class="shell"><aside class="sidebar">'+nav+'</aside><div class="content"><h1>'+e(title)+'</h1>'+body+'<p><small>Local preview · stored data only</small></p></div></div></main></html>'
 def leagues(conn,p):
     import json
@@ -562,13 +562,14 @@ def team_inventory_page(conn,p):
             if season and s["label"]!=season:continue
             for t in s["teams"]:
                 if query and query not in str(t["name"] or "").casefold():continue
-                items.append({**common,"season":s["label"],"id":t["teamId"],"team":t["name"],"team_country":t.get("country"),"state":t["state"],
+                items.append({**common,"season":s["label"],"seasonId":s["seasonId"],"id":t["teamId"],"team":t["name"],"team_country":t.get("country"),"state":t["state"],
                     **{k:t.get(k) for k in ("membershipBasis","storedFixtures","homeFixtures","awayFixtures","upcomingStored","completedDated","rosterPeopleObserved","commonSourceCount")}})
     page=integer(p,"page",1)
     if page<1:raise ValueError("Invalid page")
     size=50
     body=cards({"Targets":data["targetCompetitions"],"Distinct observed teams":data["distinctStoredTeamIds"],"Team-season memberships":data["observedTeamSeasonMemberships"],"Reviewed memberships":data["reviewedTeamSeasonMemberships"],"Filtered":len(items)})
     body+=form+section("Team readiness",table(items[(page-1)*size:page*size],detail="team"))+pagination("/team-inventory",p,page,len(items),size)+"<p>"+e(data["note"])+"</p>"
+    body+=section("Season team profiles","<p>"+" · ".join('<a href="'+link("/team-profile",league_key=r["key"],season_id=r["seasonId"],team_id=r["id"])+'">'+e(str(r["team"])+" · "+r["season"])+'</a>' for r in items[(page-1)*size:page*size] if r["state"] not in ("missing_team","scope_conflict","identity_incomplete","duplicate_identity_review"))+"</p>")
     return page_html("250 League Team Inventory",body)
 
 def upcoming_inventory_page(conn,p):
@@ -1012,6 +1013,48 @@ def league_odds_page(conn,p,history=False):
     body+="<p>"+e(data["note"])+"</p>"
     return page_html(title,body)
 
+def team_profile_page(conn,p):
+    from volleyball_team_inventory_v637 import build as inventory
+    from volleyball_team_comparison_v643 import BLOCKED
+    from volleyball_team_profile_v651 import build
+    now=datetime.now(timezone.utc).isoformat()
+    data=inventory(conn,now)
+    title="250 League Team Profile"
+    if data["state"]!="audited":
+        return page_html(title,table([{"missing_table":v} for v in data["missingTables"]]))
+    key=p.get("league_key") or None
+    sid=integer(p,"season_id",0) or None
+    tid=integer(p,"team_id",0) or None
+    side=p.get("side") or "overall"
+    page=integer(p,"page",1)
+    rows=data["rows"]
+    seasons=[(r,s) for r in rows if r["key"]==key for s in r["seasons"]]
+    chosen=next((s for r,s in seasons if s["seasonId"]==sid),None)
+    teams=[(t["teamId"],t["name"]) for t in chosen["teams"] if t["state"] not in BLOCKED] if chosen else []
+    form='<form action="/team-profile">'+select_field("league_key",[(r["key"],r["country"]+" · "+r["league"]+" · "+r["gender"]) for r in rows],key,"Select league")
+    form+=select_field("season_id",[(s["seasonId"],s["label"]) for r,s in seasons],sid,"Select season")
+    form+=select_field("team_id",teams,tid,"Select team")+select_field("side",[(v,v.title()) for v in ("overall","home","away")],side)
+    form+='<button>Apply / Open profile</button></form>'
+    body=cards({"Targets":data["targetCompetitions"],"Stored seasons in league":len(seasons)})+form
+    if chosen is None or tid not in dict(teams):
+        return page_html(title,body+"<p>Choose a league, apply, choose season, apply, then choose team.</p>")
+    r=build(conn,now,league_key=key,season_id=sid,team_id=tid,side=side,page=page)
+    body+=section("Team identity",table([r["team"]]))
+    body+=cards({"Eligible results":r["eligibleMatches"],"Missing result evidence":r["missingResultEvidence"],"Upcoming stored":r["upcomingTotal"],"Reviewed roster players":r["reviewedRosterPlayers"]})
+    common={"league_key":key,"season":r["season"],"team_id":tid}
+    actions=[("Historical rankings","/opponent-rank",common),("Ranking graph","/ranking-graph",common),("Ranking and odds","/odds-graph",common),
+             ("Set analysis","/set-analysis",{"league_key":key,"season_id":sid,"team_id":tid}),("Full upcoming fixtures","/upcoming-inventory",common),
+             ("H2H comparison","/team-comparison",{"league_key":key,"season_id":sid,"team_a":tid})]
+    body+=section("Team analysis links",'<div class="quick-links">'+" ".join('<a class="button" href="'+link(route,**args)+'">'+e(label)+'</a>' for label,route,args in actions)+"</div>")
+    body+=section("Season standings (separate scopes)",table(r["standings"]))
+    if r["standingsState"]!="audited":body+=table([{"missing_table":v} for v in r["missingStandingsTables"]])
+    body+=section("Form overall / home / away",table([{k:v for k,v in row.items() if k!="matchIds"} for row in r["form"]]))
+    body+=section("Observed match history",table(r["history"],detail="match"))+pagination("/team-profile",p,page,r["historyTotal"],r["pageSize"])
+    body+=section("Upcoming fixtures",table(r["upcoming"],detail="match"))
+    body+=section("Reviewed roster observations",table(r["roster"],detail="person"))
+    body+=section("Roster data gaps",cards(r["gaps"]))
+    return page_html(title,body+"<p>"+e(r["note"])+"</p>")
+
 def render(conn,path,params):
     if path=="/":
         return page_html("ภาพรวมฐานข้อมูล",cards(inventory(conn)))
@@ -1019,6 +1062,7 @@ def render(conn,path,params):
     if path=="/canonical-audit":return canonical_audit_page(conn,params)
     if path=="/season-inventory":return season_inventory_page(conn,params)
     if path=="/team-inventory":return team_inventory_page(conn,params)
+    if path=="/team-profile":return team_profile_page(conn,params)
     if path=="/upcoming-inventory":return upcoming_inventory_page(conn,params)
     if path=="/history-inventory":return history_inventory_page(conn,params)
     if path=="/standings-inventory":return standings_inventory_page(conn,params)
