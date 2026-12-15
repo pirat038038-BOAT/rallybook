@@ -38,6 +38,13 @@ def inspect(index, report, now):
     current = next((d for d in days if isinstance(d,dict) and d.get('date') == today), {})
     if current.get('state') != 'checked' or not current.get('matches'):
         alert('today_board_unavailable_or_empty', 'error', date=today)
+    quality=current.get('dataQualityVerification')
+    if isinstance(quality,dict) and quality.get('state')=='invalid':
+        alert('column_integrity_invalid','error',issues=quality.get('issues',[]))
+    elif not isinstance(quality,dict) or quality.get('state')!='valid':
+        alert('column_integrity_unverified','warning')
+    if index.get('currentSourceState')=='retained_unverified':
+        alert('latest_source_attempt_unverified','error')
     columns = current.get('columns', {})
     if not columns:
         alert('column_audit_missing', 'error')
@@ -64,6 +71,7 @@ def self_test():
     index={'lastSuccessAt':now.isoformat(),'verifiedThrough':'2026-12-15'}
     report={'date':'2026-12-15','auditState':'checked','generatedAt':now.isoformat(),
             'fixtureSourceUpdatedAt':now.isoformat(),'days':[{'date':'2026-12-15','state':'checked','matches':10,
+            'dataQualityVerification':{'state':'valid','issues':[]},
             'columns':{'date':{'state':'met'},'winner':{'state':'not_applicable'}}}]}
     assert inspect(index,report,now)['status']=='ok'
     assert inspect(index,report,now+dt.timedelta(minutes=61))['status']=='error'
@@ -75,6 +83,11 @@ def self_test():
     result=inspect(index,report,now)
     assert result['status']=='warning'
     assert {a['code'] for a in result['alerts']}=={'coverage_below_90','same_id_regression'}
+    report['days'][0]['dataQualityVerification']={'state':'invalid','issues':[{'field':'round','reason':'arithmetic_mismatch'}]}
+    assert inspect(index,report,now)['status']=='error'
+    assert any(a['code']=='column_integrity_invalid' for a in inspect(index,report,now)['alerts'])
+    report['days'][0]['dataQualityVerification']={'state':'valid','issues':[]}
+    assert inspect({**index,'currentSourceState':'retained_unverified'},report,now)['status']=='error'
     print('PASS watchdog freshness, date rollover, source mismatch, coverage and regression')
 
 def main():
