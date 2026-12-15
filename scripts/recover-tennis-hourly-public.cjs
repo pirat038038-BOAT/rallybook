@@ -24,6 +24,12 @@ function isVerifiedGateOnly(r){
  // remain subject to the existing cooldown.
  return r.event==='schedule'&&r.status==='completed'&&r.conclusion==='success'&&r.gateOnlyVerified===true;
 }
+function verifiedUnstartedCancellation(r){
+ // A superseded push that never acquired a job did not contact providers.
+ // Never exempt manual dispatches, reruns or cancellations with any job.
+ return r.event==='push'&&r.status==='completed'&&r.conclusion==='cancelled'&&
+   r.run_attempt===1&&r.noJobsVerified===true;
+}
 function gateOnlyJobs(jobs){
  if(!Array.isArray(jobs))return false;
  const gates=jobs.filter(j=>j?.name==='schedule_gate');
@@ -52,7 +58,7 @@ function decision(publicIndex,index,attempt,report,runs,now){
      oldestActiveAgeMinutes:blockingRuns[0].ageMinutes,
      warning:blockingRuns[0].ageMinutes>60?'active_hourly_run_older_than_60_minutes':null};
  }
- const recent=runs.filter(r=>now-stamp(r.created_at)<COOLDOWN&&!isVerifiedGateOnly(r));
+ const recent=runs.filter(r=>now-stamp(r.created_at)<COOLDOWN&&!isVerifiedGateOnly(r)&&!verifiedUnstartedCancellation(r));
  // Publication-only retries do not call sports providers. Permit a retry
  // after a completed collection, while still blocking recent manual/recovery
  // dispatches, cancellations and unknown evidence.
@@ -110,6 +116,12 @@ function selfTest(){
  assert.equal(decision(old,null,null,null,[{...gateOnly,gateOnlyVerified:false}],now).reason,'hourly_run_cooldown');
  assert.equal(decision(old,fresh,attempt,report,[gateOnly,run('in_progress',1)],now).reason,'hourly_run_already_active');
  assert.equal(decision(old,fresh,attempt,report,[gateOnly,run('completed',20)],now).reason,'hourly_run_cooldown');
+ const unstarted={...run('completed',5),event:'push',conclusion:'cancelled',run_attempt:1,noJobsVerified:true};
+ assert.equal(decision(old,null,null,null,[unstarted],now).scope,'hourly');
+ assert.equal(decision(old,fresh,attempt,report,[unstarted],now).scope,'publish_only');
+ for(const patch of [{noJobsVerified:false},{run_attempt:2},{event:'workflow_dispatch'},{event:'schedule'},{conclusion:'failure'}]){
+   assert.equal(decision(old,null,null,null,[{...unstarted,...patch}],now).reason,'hourly_run_cooldown');
+ }
  const jobs=[{name:'schedule_gate',status:'completed',conclusion:'success'},{name:'refresh',status:'completed',conclusion:'skipped'}];
  assert.equal(gateOnlyJobs(jobs),true);
  assert.equal(gateOnlyJobs([jobs[0]]),false);
@@ -142,23 +154,26 @@ async function main(){
  }catch{summary({action:'skip',reason:'public_index_unreachable'});return}
  const url='https://api.github.com/repos/'+repo+'/actions/workflows/'+WORKFLOW;
  const headers={Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
- const response=await fetch(url+'/runs?branch=main&per_page=30',{...opts,signal:AbortSignal.timeout(25000),headers});
+ const response=await fetch(url+'/runs?branch=main&per_page=100',{...opts,signal:AbortSignal.timeout(25000),headers});
  if(!response.ok)throw Error('Cannot inspect hourly workflow runs: HTTP '+response.status);
  const payload=await response.json(),runs=payload.workflow_runs;
  const now=Date.now();
  // If the latest page cannot cover the cooldown window, do not dispatch.
- if(!Array.isArray(runs)||(runs.length===30&&runs.every(r=>stamp(r?.created_at)!==null&&now-stamp(r.created_at)<COOLDOWN))){
+ if(!Array.isArray(runs)||(runs.length===100&&runs.every(r=>stamp(r?.created_at)!==null&&now-stamp(r.created_at)<COOLDOWN))){
    summary({action:'skip',reason:'workflow_history_incomplete'});return;
  }
- // Only inspect recent successful scheduled runs; active or failed jobs block normally.
+ // Inspect recent gate-only schedules and superseded push runs. Unknown evidence blocks.
  if(!runs.some(r=>r?.status!=='completed')){
-   const candidates=runs.filter(r=>r.event==='schedule'&&r.conclusion==='success'&&stamp(r.created_at)!==null&&now-stamp(r.created_at)<COOLDOWN);
+   const candidates=runs.filter(r=>((r.event==='schedule'&&r.conclusion==='success')||(r.event==='push'&&r.conclusion==='cancelled'&&r.run_attempt===1))&&stamp(r.created_at)!==null&&now-stamp(r.created_at)<COOLDOWN);
    // Bound GitHub metadata queries as well as sports-provider usage.
-   for(const run of candidates.slice(0,6)){
+   for(const run of candidates.slice(0,12)){
      if(!Number.isSafeInteger(run.id)||run.id<=0)continue;
      try{
        const jobs=await fetch('https://api.github.com/repos/'+repo+'/actions/runs/'+run.id+'/jobs?per_page=30',{...opts,signal:AbortSignal.timeout(12000),headers});
-       if(jobs.ok){const data=await jobs.json();run.gateOnlyVerified=data.total_count===2&&gateOnlyJobs(data.jobs)}
+       if(jobs.ok){const data=await jobs.json();
+         if(run.event==='schedule')run.gateOnlyVerified=data.total_count===2&&gateOnlyJobs(data.jobs);
+         else run.noJobsVerified=data.total_count===0&&Array.isArray(data.jobs)&&data.jobs.length===0;
+       }
      }catch{/* An unverified run still blocks recovery. */}
    }
  }
