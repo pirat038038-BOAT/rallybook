@@ -32,7 +32,7 @@ def collect(conn,now,dataset,filters):
     # Region filtering is done after the underlying audited scope, with the
     # explicit cap applied before filtering so no truncated region is returned.
     start=filters.get("start_day")
-    days=filters.get("days") or (1 if dataset in ("daily","odds","odds_history") else 30)
+    days=filters.get("days",1 if dataset in ("daily","odds","odds_history") else 30)
     team=filters.get("team_id")
     src=filters.get("source_id")
     book=filters.get("bookmaker")
@@ -48,6 +48,7 @@ def collect(conn,now,dataset,filters):
     for k,v in filters.items():
         if v is not None and k not in allowed|{"priority","country","gender","league_key","season","continent"}:raise ValueError("Filter not supported for this dataset: "+k)
     if dataset in ("daily","odds","odds_history") and days>31:raise ValueError("Daily and odds export limit is 31 days")
+    if common.get("priority") not in (None,"A","B","C","D") or common.get("gender") not in (None,"M","W"):raise ValueError("Invalid scope")
     if dataset=="modules" and common.get("season"):raise ValueError("Module matrix has no season filter")
     if dataset=="player":
         from volleyball_player_profile_v652 import build
@@ -103,10 +104,10 @@ def finish(dataset,now,filters,rows,report,limit=LIMIT):
     if len(rows)>limit:raise ValueError("Export row limit exceeded")
     meta=[{"field":"dataset","value":dataset},{"field":"audit_time_utc","value":_stamp(now).isoformat()},
           {"field":"exported_rows","value":len(rows)},{"field":"verifiedSeasonCoveragePct","value":report.get("verifiedSeasonCoveragePct")},
-          {"field":"note","value":report.get("note")}]
+          {"field":"note","value":report.get("note")},{"field":"scope_note","value":"Coverage and gap metadata, where present, refer to the underlying audited scope before continent filtering."}]
     for k,v in filters.items():
         if v is not None:meta.append({"field":"filter_"+k,"value":v})
-    for k in ("day","startDay","days","season","team","player","gaps","missingArchiveDays","invalidArchiveDays","unavailableFiles","invalidFiles","rejections","missingOptionalTables"):
+    for k in ("day","startDay","days","season","team","player","gaps","missingArchiveDays","invalidArchiveDays","unavailableFiles","invalidFiles","rejections","missingOptionalTables","coverage","storedCoverage"):
         if k in report:meta.append({"field":k,"value":report[k]})
     return {"dataset":dataset,"rows":rows,"metadata":meta}
 
