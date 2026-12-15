@@ -130,5 +130,5 @@ if(require.main===module){
  }
  if(days.reduce((n,r)=>n+r.oddsChanged,0)!==o.filled)throw Error('Odds count mismatch');
  for(const [file,sha] of inputs)if(hash(fs.readFileSync(file))!==sha)throw Error('Input changed');
- console.log(JSON.stringify({schema:1,checkedAt:new Date().toISOString(),mode:'isolatedReleaseCandidate',historyRows:x.archive.matches.length,restoredContexts:x.restored,historyAdded:x.added,metadataChanged:x.metadataChanged,days,manifest,inputFilesVerified:inputs.size,coverageGaps:v.gaps,releaseReady:false,publicationAuthorized:false,networkRequests:0,canonicalWrites:0,note:'Candidate readback only; derived indexes and deployed browser are not validated. Candidate files remain temporary; only report is retained.'},null,2));
+ console.log(JSON.stringify({schema:1,checkedAt:new Date().toISOString(),mode:'isolatedReleaseCandidate',historyRows:x.archive.matches.length,restoredContexts:x.restored,historyAdded:x.added,metadataChanged:x.metadataChanged,days,manifest,candidateDirectory:output,inputFilesVerified:inputs.size,coverageGaps:v.gaps,releaseReady:false,publicationAuthorized:false,networkRequests:0,canonicalWrites:0,note:'Candidate readback only; derived indexes and deployed browser are not validated. Candidate files remain temporary; only report is retained.'},null,2));
 }
