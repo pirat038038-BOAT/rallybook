@@ -71,6 +71,25 @@ jobs:
                       f.write(f"- {row['key']}: {', '.join(row['nativeCandidateIds'])}\n")
           print(json.dumps({'boardDates':r['boardDates'],'nativeScopes':r['nativeScopeCount'],'priorityALeads':r['leaguesWithNativeIdLeads']}))
           PY
+      - name: Inspect retained native season evidence
+        timeout-minutes: 2
+        run: |
+          python - <<'PY'
+          import sys,json,os
+          from datetime import datetime,timezone
+          from pathlib import Path
+          sys.path.insert(0,'scripts')
+          from volleyball_native_season_review_v658 import build
+          from volleyball_provider_discovery_v656 import read_boards
+          now=datetime.now(timezone.utc)
+          r=build(read_boards(Path('dist/sports-daily/volleyball'),now),now)
+          Path('volleyball-v658-season-review.json').write_text(json.dumps(r,ensure_ascii=False,indent=2))
+          print(json.dumps({'nativeCandidateScopes':r['nativeCandidateScopes'],'leaguesWithSeasonLabelLeads':r['leaguesWithSeasonLabelLeads'],'scopeStates':r['scopeStates']}))
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:
+              f.write('## Native season label review (not approved IDs)\n')
+              for row in r['rows']:
+                  f.write(f"- {row['key']}: {row['state']} — {row['externalId']}\n")
+          PY
       - name: Test result summary
         if: always()
         run: |
@@ -95,5 +114,6 @@ jobs:
             volleyball-v6-regression.json
             volleyball-v621-dry-run.json
             volleyball-v656-discovery.json
+            volleyball-v658-season-review.json
           if-no-files-found: ignore
           retention-days: 7
