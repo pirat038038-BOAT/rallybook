@@ -4,7 +4,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const zlib=require('node:zlib');
 const {createHash}=require('node:crypto');
-const {footballLeagueDirectory,footballLeagueCoverage,footballPreKickoffRanks}=require('../dist/football.js');
+const {footballLeagueDirectory,footballLeagueCoverage,footballPreKickoffRanks,footballVerifiedTeamStats,footballExplicitPlayerStats}=require('../dist/football.js');
 function read(root,file,key){
  const obj=JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(root,file))).toString('utf8'));
  if(!Array.isArray(obj[key])) throw new Error('Invalid archive: '+file);
@@ -103,6 +103,36 @@ function historyCoverage(r){
  const eligible=completed.length-duplicates;
  return {completed:completed.length,duplicateRows:duplicates,unboundRows:unbound,eligible,verified,scored,resultCoveragePct:eligible?Math.round(10000*verified/eligible)/100:null,scoreCoveragePct:eligible?Math.round(10000*scored/eligible)/100:null,teams:teams.size,pairs:pairs.size,windows,scope:'Observed archive only; not season completeness or full cross-league H2H'};
 }
+// Audit archived match detail availability; a partial lineup is not a full lineup.
+function detailCoverage(r){
+ const rows=(r.matchRows||[]).filter(m=>m.status==='completed');
+ const counts=new Map();
+ for(const m of rows)if(typeof m.id==='string'&&m.id.trim())counts.set(m.id,(counts.get(m.id)||0)+1);
+ const totals={completedRows:rows.length,uniqueFixtures:counts.size,duplicateOrUnboundRows:0,teamStatsBoth:0,lineupsBoth:0,startingXIBoth:0,playerStatsAny:0,playerStatsBoth:0};
+ const metrics={};
+ for(const m of rows){
+  if(counts.get(m.id)!==1){totals.duplicateOrUnboundRows++;continue;}
+  const stats=footballVerifiedTeamStats(m,m.aKey);
+  if(stats?.length===2&&stats.every(x=>Object.keys(x).length)){
+   totals.teamStatsBoth++;
+   for(const k of Object.keys(stats[0]))if(Number.isFinite(stats[1][k]))metrics[k]=(metrics[k]||0)+1;
+  }
+  const d=m.matchMetadata;
+  if(m.provider!=='ESPN'||!/^espn-football-[1-9]\d*$/.test(m.id)||![1,2,'draw'].includes(m.winner)||(m.sourceConflicts&&(Array.isArray(m.sourceConflicts)?m.sourceConflicts.length:true))||!d||d.provider!=='ESPN'||'espn-football-'+d.eventId!==m.id||d.start!==m.start||d.homeAwayVerified!==true||!Array.isArray(d.teamIds)||d.teamIds.length!==2||d.teamIds[0]!==String(m.aId)||d.teamIds[1]!==String(m.bId)||d.teamIds[0]===d.teamIds[1]||!d.teamIds.every(x=>/^[1-9]\d*$/.test(x))||!Array.isArray(d.lineups))continue;
+  const groups=d.teamIds.map(id=>d.lineups.filter(g=>g?.teamId===id));
+  if(groups.some(g=>g.length!==1||!Array.isArray(g[0].players)||!g[0].players.length))continue;
+  const players=groups.map(g=>g[0].players),all=players.flat();
+  if(all.some(p=>!p||!/^[1-9]\d*$/.test(String(p.id))||typeof p.name!=='string'||!p.name.trim())||new Set(all.map(p=>String(p.id))).size!==all.length)continue;
+  totals.lineupsBoth++;
+  if(players.every(ps=>ps.filter(p=>p.starter===true).length===11))totals.startingXIBoth++;
+  const available=players.map(ps=>ps.some(p=>Object.keys(footballExplicitPlayerStats(p)).some(k=>k!=='played')));
+  if(available.some(Boolean))totals.playerStatsAny++;
+  if(available.every(Boolean))totals.playerStatsBoth++;
+ }
+ const denominator=rows.length;
+ const pct=n=>denominator?Math.round(10000*n/denominator)/100:null;
+ return {...totals,targetPct:90,coveragePct:{teamStatsBoth:pct(totals.teamStatsBoth),lineupsBoth:pct(totals.lineupsBoth),startingXIBoth:pct(totals.startingXIBoth),playerStatsBoth:pct(totals.playerStatsBoth)},pairedTeamMetrics:metrics,scope:'All stored completed rows; ambiguous IDs excluded from numerators; playerStatsBoth means at least one numeric metric per team, not complete player statistics'};
+}
 function inventory(matches,tables){
  const rows=footballLeagueDirectory(matches,tables);
  const countries=footballLeagueCoverage(rows);
@@ -113,7 +143,7 @@ function inventory(matches,tables){
   totals.both+=Number(m&&t);totals.onlyMatches+=Number(m&&!t);
   totals.onlyTables+=Number(!m&&t);totals.noData+=Number(!m&&!t);
  }
- const leagues=rows.map(({country,name,category,tier,matches,tables,seasons,providers,...rest})=>({country,name,category,tier,matches,tables,seasons,providers,status:matches&&tables?'both':matches?'matches_only':tables?'tables_only':'planned_no_data',...assess({country,name,category,tier,matches,tables}),seasonInventory:seasonInventory({matches,...rest}),historicalRanks:rankCoverage({category,tier,...rest}),standingsRecovery:standingsRecovery({category,tier,...rest}),historyCoverage:historyCoverage(rest)}));
+ const leagues=rows.map(({country,name,category,tier,matches,tables,seasons,providers,...rest})=>({country,name,category,tier,matches,tables,seasons,providers,status:matches&&tables?'both':matches?'matches_only':tables?'tables_only':'planned_no_data',...assess({country,name,category,tier,matches,tables}),seasonInventory:seasonInventory({matches,...rest}),historicalRanks:rankCoverage({category,tier,...rest}),standingsRecovery:standingsRecovery({category,tier,...rest}),historyCoverage:historyCoverage(rest),detailCoverage:detailCoverage(rest)}));
  const queues={};
  for(const league of leagues)for(const action of league.actions)queues[action]=(queues[action]||0)+1;
  const candidates=aliasCandidates(leagues);
@@ -131,4 +161,4 @@ if(require.main===module){
  const report=inventory(read(root,'history.json.gz','matches'),read(root,'tables.json.gz','tables'));
  process.stdout.write(JSON.stringify(report,null,2)+'\n');
 }
-module.exports={inventory,aliasCandidates,priorityQueue,seasonInventory,rankCoverage,standingsRecovery,historyCoverage};
+module.exports={inventory,aliasCandidates,priorityQueue,seasonInventory,rankCoverage,standingsRecovery,historyCoverage,detailCoverage};
