@@ -12,6 +12,7 @@ on:
       - 'scripts/football-v11-league-export.py'
       - 'scripts/football-v11-auto-recovery-plan.py'
       - 'scripts/football-v11-league-quality-gate.py'
+      - 'scripts/football-v11-provider-mapping-audit.py'
   workflow_dispatch:
   schedule:
     - cron: '23 * * * *'
@@ -53,6 +54,10 @@ jobs:
           python -c "import json; d=json.load(open('football-auto-recovery-plan.json')); print(d['status'],d.get('plan',{})); assert d['canonicalBoardsWritten']==0"
       - name: Evaluate league coverage quality gates
         run: python scripts/football-v11-league-quality-gate.py
+      - name: Audit provider identity and league-season bindings
+        run: |
+          python scripts/football-v11-provider-mapping-audit.py > football-provider-mapping-audit.json
+          python -c "import json; d=json.load(open('football-provider-mapping-audit.json')); print('Provider binding audit:',d['reasons'],'League seasons:',d['nativeLeagueSeasons']); assert d['canonicalWrites']==0"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -70,3 +75,4 @@ jobs:
             football-alias-review.csv
             football-auto-recovery-plan.json
             football-league-quality-gate.json
+            football-provider-mapping-audit.json
