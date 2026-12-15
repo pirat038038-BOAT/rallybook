@@ -15,15 +15,16 @@ def blob_sha(raw):
     b=raw.encode('utf-8');return hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest()
 def pair(v):
     return v if isinstance(v,list) and len(v)==2 and all(type(x) is int and 0<=x<=100 for x in v) else None
-def parse(snapshot,master,season=SEASON):
+def parse(snapshot,master,season=SEASON,*,scope=None):
+    scope=SCOPE if scope is None else scope
     if season not in ('2024-25','2025-26','2026-27'):raise ValueError('Unsupported season')
     year=int(season[:4])
     if snapshot.get('schema')!=1 or snapshot.get('repository')!=REPO or snapshot.get('season')!=season or not re.fullmatch(r'[0-9a-f]{40}',snapshot.get('commit','')):raise ValueError('Invalid source snapshot')
     registry={l['id']:l for l in master};sources=snapshot['sources']
-    if len(sources)!=len(SCOPE) or {s['leagueId'] for s in sources}!=set(SCOPE):raise ValueError('Incomplete or duplicate source list')
+    if len(sources)!=len(scope) or {s['leagueId'] for s in sources}!=set(scope):raise ValueError('Incomplete or duplicate source list')
     rows=[];reports=[]
     for s in sources:
-        lid=s['leagueId'];code,title,country=SCOPE[lid];l=registry[lid]
+        lid=s['leagueId'];code,title,country=scope[lid];l=registry[lid]
         if l['priority']!='A' or l['gender']!='Men' or l['country']!=country or s['path']!=season+'/'+code+'.json':raise ValueError('Unexpected league scope')
         raw=s['raw']
         if blob_sha(raw)!=s['blobSha']:raise ValueError('Upstream blob mismatch: '+lid)
