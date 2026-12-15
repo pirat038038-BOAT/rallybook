@@ -57,6 +57,39 @@ def shooting_extension(old,new):
             added=added or bool(extra)
     return added
 
+# Missing source counts are recoverable, including explicit zero. Do not
+# change any previously verified count, player identity, role or minutes.
+CORE_RECOVERY_KEYS={'REB','AST','STL','BLK','TO','PF','OREB','DREB'}
+def missing_player_stats(player_box):
+    if missing_shooting(player_box):return True
+    return any(any(integer(p.get('stats',{}).get(k)) is None for k in CORE_RECOVERY_KEYS)
+               for t in player_box['teams'] for p in t.get('players',[]) if not p.get('didNotPlay'))
+
+def player_stats_extension(old,new):
+    """Strict extension of the same independently parsed final player box."""
+    if not isinstance(old,dict) or not isinstance(new,dict):return False
+    if {k:v for k,v in old.items() if k not in ('teams','checkedAt')}!={k:v for k,v in new.items() if k not in ('teams','checkedAt')}:return False
+    a,b=old.get('teams'),new.get('teams')
+    if not isinstance(a,list) or not isinstance(b,list) or len(a)!=2 or len(b)!=2:return False
+    allowed=CORE_RECOVERY_KEYS|SHOOTING_KEYS
+    added=False
+    for x,y in zip(a,b):
+        if {k:v for k,v in x.items() if k!='players'}!={k:v for k,v in y.items() if k!='players'} or len(x.get('players',[]))!=len(y.get('players',[])):return False
+        for p,q in zip(x['players'],y['players']):
+            if {k:v for k,v in p.items() if k!='stats'}!={k:v for k,v in q.items() if k!='stats'}:return False
+            prior,fresh=p.get('stats'),q.get('stats')
+            if not isinstance(prior,dict) or not isinstance(fresh,dict):return False
+            for k,v in prior.items():
+                if k not in fresh:return False
+                if fresh[k]!=v:
+                    if k not in CORE_RECOVERY_KEYS or v is not None or type(fresh[k]) is not int or integer(fresh[k]) is None:return False
+                    added=True
+            extra=fresh.keys()-prior.keys()
+            if not extra<=allowed or p.get('didNotPlay') and (extra or prior!=fresh):return False
+            if any(type(fresh[k]) is not int or integer(fresh[k]) is None for k in extra):return False
+            added=added or bool(extra)
+    return added
+
 def parse_players(doc,box):
     if not isinstance(box,dict) or box.get('basis')!='exact_final_espn_boxscore':return None
     ids=box.get('teamIds');score=box.get('score')
