@@ -84,6 +84,7 @@ on:
       - "scripts/publish-tennis-reader-recovery.py"
       - "scripts/refresh-explorer-career-high.py"
       - "scripts/career-high-cadence.py"
+      - "scripts/tennis-hourly-schedule-gate.py"
       - "scripts/check-career-high.py"
       - "scripts/push-verified-main.py"
       - "scripts/check-odds-trends.cjs"
@@ -117,8 +118,7 @@ jobs:
     outputs:
       due: ${{ steps.due.outputs.due }}
     steps:
-      - name: Read latest verified tennis publication receipt
-        if: github.event_name == 'schedule'
+      - name: Read latest verified tennis publication receipt and gate script
         uses: actions/checkout@v4
         with:
           ref: main
@@ -129,50 +129,15 @@ jobs:
             /dist/daily/index.json
             /dist/daily/last-attempt.json
             /data/github-readback.json
+            /scripts/tennis-hourly-schedule-gate.py
+      - name: Test hourly decision boundaries without provider requests
+        run: python3 scripts/tennis-hourly-schedule-gate.py --self-test
       - name: Decide whether collection or recovery is due
         id: due
         env:
           EVENT_NAME: ${{ github.event_name }}
-        run: |
-          python3 - <<'PY'
-          import datetime as dt, json, os
-          from pathlib import Path
-          from zoneinfo import ZoneInfo
-          now=dt.datetime.now(dt.timezone.utc)
-          today=now.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()
-          def read(path):
-              return json.loads(Path(path).read_text())
-          due=True
-          reason='manual or code-triggered refresh'
-          if os.environ['EVENT_NAME']=='schedule':
-              reason='stale, missing or unverified tennis publication'
-              try:
-                  index=read('dist/daily/index.json')
-                  attempt=read('dist/daily/last-attempt.json')
-                  receipt=read('data/github-readback.json')
-                  source=index['lastSuccessAt']
-                  observed=dt.datetime.fromisoformat(source)
-                  activated=dt.datetime.fromisoformat(receipt['activatedAt'].replace('Z','+00:00'))
-                  if (observed.tzinfo is not None and activated.tzinfo is not None
-                      and observed <= activated <= now
-                      and observed.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()==today
-                      and index.get('verifiedThrough')==today
-                      and attempt.get('startedAt')==source and attempt.get('status')=='updated'
-                      and type(attempt.get('freshMatches')) is int and attempt['freshMatches']>0
-                      and receipt.get('sourceUpdatedAt')==source
-                      and receipt.get('verifiedThrough')==today
-                      and receipt.get('currentDayPublicationVerified') is True
-                      and now-observed < dt.timedelta(minutes=45)):
-                      due=False
-                      reason='verified current-day tennis publication is less than 45 minutes old'
-              except (OSError, ValueError, TypeError, KeyError, AttributeError):
-                  pass
-          print('Hourly gate:',reason)
-          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
-              f.write('due='+str(due).lower()+'\n')
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
-              f.write('### Tennis schedule gate: '+('refresh due' if due else 'recent verified snapshot retained')+'\n'+reason+'\n')
-          PY
+        run: python3 scripts/tennis-hourly-schedule-gate.py --event "$EVENT_NAME"
+
   refresh:
     needs: schedule_gate
     if: github.ref == 'refs/heads/main' && needs.schedule_gate.outputs.due == 'true'
