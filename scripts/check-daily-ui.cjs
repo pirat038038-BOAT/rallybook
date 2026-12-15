@@ -79,6 +79,30 @@ for(const [short,full,dob] of [
  assert.equal(api.dailyCareerHigh({...player,name:'Unrelated Person'},'singles',doc,{}),null);
  if(full.includes('(2001)'))assert.equal(api.dailyCareerHigh({...player,birthDate:'2002-01-23'},'singles',doc,{}),null);
 }
+// DB v3: exact archive name must not hide an official saved rank under a verified variant.
+const variantUrl='https://www.tennisexplorer.com/player/db-variant/';
+const variantPlayer={name:'Example A.',url:variantUrl,gender:'women',birthDate:'2001-01-23'};
+const variantRecord={provider:'TennisExplorer',source:variantUrl,tour:'women',name:'Alice Marie Example',birthDate:variantPlayer.birthDate,records:{singles:{rank:120},doubles:{rank:80}}};
+const variantArchive={source:variantUrl,tour:'women',name:'Example A.',birthDate:variantPlayer.birthDate,records:{singles:{rank:200,date:'2025-01-01'}}};
+const variantData={explorerPlayers:{[variantUrl]:variantRecord},archiveBestPlayers:{[variantUrl]:variantArchive}};
+for(const kind of ['singles','doubles']){
+ const value=api.dailyCareerHigh(variantPlayer,kind,variantData,{});
+ assert.equal(value.rank,kind==='singles'?120:80);assert.equal(value.confirmed,true);
+ assert.deepStrictEqual(value,shared.resolve(variantPlayer,kind,variantData,{}));
+}
+for(const wrong of [{birthDate:'2001-01-24'},{gender:'men'},{name:'Example B.'},{name:'Unrelated A.'},{birthDate:null},{gender:null}]){
+ assert.equal(shared.resolve({...variantPlayer,...wrong},'doubles',variantData,{}),null);
+}
+const noDOB={explorerPlayers:{[variantUrl]:{...variantRecord,birthDate:null}}};
+assert.equal(shared.resolve(variantPlayer,'doubles',noDOB,{}),null);
+const middle={...variantPlayer,name:'Alice Example'};
+assert.equal(shared.resolve(middle,'doubles',variantData,{}).rank,80);
+assert.equal(shared.resolve({...middle,name:'Alice Example (2002)'},'doubles',variantData,{}),null);
+const badProvider={...highData,explorerPlayers:{[highUrl]:{...highData.explorerPlayers[highUrl],provider:'Unknown',records:{singles:{rank:12,observedHigh:{rank:12,date:'2024-01-01'}}}}},players:{'women:123':{...highData.players['women:123'],records:{singles:{rank:12}}}}};
+assert.equal(shared.resolve(highPlayer,'singles',badProvider).date,null);
+const variantCov=api.dailyCareerHighCoverage([{a:variantPlayer,b:variantPlayer,discipline:'singles',event:{gender:'women'}}],variantData,{});
+assert.equal(variantCov.total.confirmed,2);assert.equal(variantCov.total.archiveOnly,0);
+console.log('PASS DB v3: verified name variants, exact DOB/tour, shared profile/daily rank and rejected unverified date evidence');
 console.log('TENNIS_DAILY_CAREER_HIGH_REGRESSION passed');
 const covRows=[{a:highPlayer,b:{name:'Unknown',url:'https://www.tennisexplorer.com/player/unknown/'},discipline:'singles',event:{level:'WTA 125',gender:'women'}},{a:{members:[highPlayer,highPlayer]},b:{members:[{name:'Unlinked'}]},discipline:'doubles',event:{level:'ITF W15',gender:'women'}},{a:{name:'A'},b:{name:'B'},supplemental:true,event:{level:'Unknown'}}];
 const cov=api.dailyCareerHighCoverage(covRows,highData,highIndex);
