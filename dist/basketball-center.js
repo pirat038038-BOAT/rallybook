@@ -941,6 +941,22 @@ async function showPriorityColumns(){
  }
  for(const el of [date,gender,league])el.onchange=draw;draw();
 }
+async function showDatabaseIntegrity(){
+ const request=++boxRequest;let r;
+ $('bc-data').textContent='กำลังอ่านรายงาน Database Integrity…';
+ try{r=await get('basketball-api/database-integrity.json')}catch{}
+ if(request!==boxRequest||view!=='integrity')return;
+ const n=v=>Number.isSafeInteger(v)&&v>=0,keys=['acceptedRows','uniqueRows','verifiedFinals','boxscoreFilesBound','playerFilesBound','playerRecords'];
+ if(r?.schema!==1||r.sport!=='basketball'||r.basis!=='retained_archive_identity_audit_not_global_completeness'||r.requests!==0||!Number.isFinite(Date.parse(r.checkedAt))||Date.parse(r.checkedAt)>Date.now()||!Array.isArray(r.leagues)||r.leagues.length!==119||new Set(r.leagues.map(l=>l.id)).size!==119||!leagues.every(l=>r.leagues.some(x=>x.id===l.id&&x.provider===(sourceScope(l)?.provider??null)))||!r.leagues.every(l=>keys.every(k=>n(l[k]))&&l.uniqueRows<=l.acceptedRows&&l.verifiedFinals<=l.uniqueRows&&l.boxscoreFilesBound<=l.verifiedFinals&&l.playerFilesBound<=l.verifiedFinals)||!r.issues||!Object.values(r.issues).every(n)||!Array.isArray(r.samples)||!['canonical','api'].every(k=>{const b=r.boards?.[k];return b&&['listed','readable','invalid','rawRows','assignedRows','unassignedRows'].every(x=>n(b[x]))&&b.listed===b.readable+b.invalid&&b.rawRows===b.assignedRows+b.unassignedRows;})){
+  $('bc-data').textContent='ยังไม่มีรายงาน V28 ที่ตรวจสอบได้และตรงกับ League Master';return;
+ }
+ const names=new Map(leagues.map(l=>[l.id,l.name])),tr=vs=>'<tr>'+vs.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>';
+ const issues=Object.entries(r.issues).sort((a,b)=>b[1]-a[1]);
+ $('bc-data').innerHTML='<h3>Database Integrity Verification — V28</h3><p>ตรวจเมื่อ '+esc(r.checkedAt)+' · '+(Date.now()-Date.parse(r.checkedAt)>7200000?'รายงานเก่า':'รายงานไม่เกิน 2 ชั่วโมง')+' · Read-only · ไม่ลบหรือแก้ข้อมูลต้นฉบับ</p><p>ตรวจทุกวันที่อยู่ในรายการคลัง ไม่รวมรหัสข้าม Provider เป็นแมตช์เดียว · ไฟล์ผู้เล่น/Box Score ตรวจเฉพาะแมตช์ผลจบที่จับคู่ลีกได้แบบไม่ซ้ำ · ไม่ใช่การตรวจครบทุกไฟล์ sidecar</p><h4>Archive accounting</h4>'+table(['Archive','Listed','Readable','Invalid','Raw rows','Assigned Priority A','Unassigned'],Object.entries(r.boards).map(([k,b])=>tr([k,b.listed,b.readable,b.invalid,b.rawRows,b.assignedRows,b.unassignedRows])))+'<h4>Integrity issues</h4>'+table(['Issue','Occurrences'],issues.map(([k,v])=>tr([k,v])))+'<p>พบ '+issues.reduce((sum,x)=>sum+x[1],0)+' รายการตรวจสอบ (หนึ่งแมตช์อาจมีหลายปัญหา) · Unassigned ไม่ใช่ข้อผิดพลาดเสมอไป</p><h4>Issue samples (สูงสุด 100)</h4>'+table(['Issue','Archive','Date','League ID','Match ID','Dates / other scope'],r.samples.slice(0,100).map(v=>tr([v.code,v.archive,v.date,v.leagueId,v.matchId,v.dates?.join(', ')??v.leagueIds?.join(', ')??v.otherLeagueId])))+'<h4>League integrity inventory</h4><label>ค้นหาลีก <input id="bc-integrity-search" type="search"></label><div id="bc-integrity-leagues"></div>';
+ const input=$('bc-integrity-search');
+ function draw(){const q=input.value.toLowerCase().trim();$('bc-integrity-leagues').innerHTML=table(['League ID','League','Provider','Accepted rows','Unique rows','Verified finals','Bound Box Score','Bound Player files','Player records'],r.leagues.filter(l=>(l.id+' '+names.get(l.id)).toLowerCase().includes(q)).map(l=>tr([l.id,names.get(l.id),l.provider,...keys.map(k=>l[k])])));}
+ input.oninput=draw;draw();
+}
 function render(){
  boxRequest++;
  const measured=readinessById.get(selected?.id);
@@ -950,6 +966,7 @@ function render(){
  if(view==='prioritycolumns'){showPriorityColumns();return;}
  if(view==='upcomingcoverage'){showUpcomingCoverage();return;}
  if(view==='fixturesrecovery'){showFixtureRecovery();return;}
+ if(view==='integrity'){showDatabaseIntegrity();return;}
  if(view==='coverage'){showCoverage();return;}
  if(view==='recovery'){showRecovery();return;}
  if(!sourceScope(selected)){$('bc-data').textContent='เลือกรายการที่รองรับ หรือรอการตรวจสอบแหล่งข้อมูลของลีกนี้';return}
