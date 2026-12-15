@@ -122,6 +122,29 @@ function coverageReport(completed,ids,index,cohortLabels=null,freezeLabels=false
 }
 
 // Daily snapshots record actual build days, never reconstructed historical coverage.
+// Prioritize actionable gaps separately from missing source observations.
+function leagueRecoveryPlan(coverage){
+ const key=v=>JSON.stringify([v.country,v.competition,v.gender,v.season]);
+ const groups=new Map(coverage.groups.map(g=>[key(g),g]));
+ const plan=new Map();
+ for(const item of coverage.recovery){
+  const k=key(item),g=groups.get(k);if(!g)throw Error('Recovery plan group missing');
+  let p=plan.get(k);if(!p){p={country:g.country,competition:g.competition,gender:g.gender,season:g.season,completed:g.completed,rankGap:g.missingBothTarget,chartGap:g.missingChartTarget,identityReview:0,rankOnly:0,oddsOnly:0,bothMissing:0,scopeReview:0};plan.set(k,p)}
+  const r=item.reasons;
+  if(r.includes('identity_review'))p.identityReview++;
+  else if(r.includes('rank_scope_review'))p.scopeReview++;
+  else{
+   const rank=r.includes('missing_rank_a')||r.includes('missing_rank_b'),odds=r.includes('missing_prematch_odds');
+   if(rank&&odds)p.bothMissing++;
+   else if(rank)p.rankOnly++;
+   else if(odds)p.oddsOnly++;
+   else throw Error('Unknown recovery plan reason');
+  }
+ }
+ const rows=[...plan.values()].map(p=>({...p,singleStepChartCandidates:p.rankOnly+p.oddsOnly,reviewMatches:p.identityReview+p.rankOnly+p.oddsOnly+p.bothMissing+p.scopeReview}));
+ if(rows.reduce((n,p)=>n+p.reviewMatches,0)!==coverage.recovery.length)throw Error('Recovery plan totals mismatch');
+ return rows.sort((a,b)=>b.singleStepChartCandidates-a.singleStepChartCandidates||b.chartGap-a.chartGap||b.reviewMatches-a.reviewMatches||a.competition.localeCompare(b.competition));
+}
 const trendMetrics=['rankA','rankB','both','comparableRanks','preOddsAB','chartReady'];
 function validDay(day){return typeof day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(day)&&Number.isFinite(Date.parse(day+'T00:00:00Z'))&&new Date(day+'T00:00:00Z').toISOString().slice(0,10)===day}
 function coverageTrend(previous,coverage,day){
@@ -438,6 +461,7 @@ function buildOverlay(sport,history,daily,previous={},snapshotDay=null,state=nul
  }
  coverage.rankGapReasons=rankGapReasons;
  coverage.oddsGapReasons=oddsGapReasons;
+ coverage.leagueRecoveryPlan=leagueRecoveryPlan(coverage);
  const metrics=['rankA','rankB','both','comparableRanks','preOddsAB','chartReady'];
  coverage.archiveRecoveryComparison={basis:'same_current_completed_matches_previous_overlay_vs_rebuilt_archive',completed:coverage.completed,previousOverlayAvailable:previous?.version===1&&previous.sport===sport&&Array.isArray(previous.entries),metrics:Object.fromEntries(metrics.map(k=>[k,{before:baseline[k],after:coverage[k],net:coverage[k]-baseline[k]}]))};
  const groupKey=g=>JSON.stringify([g.country,g.competition,g.gender,g.season]);
@@ -519,7 +543,12 @@ function selfTest(){
  const bucketDonor={...donor,standings:donor.standings.map(v=>({...v,checkedAt:'2026-11-30T12:00:00Z'}))};
  const oldBucketDonor={...donor,standings:donor.standings.map(v=>({...v,checkedAt:'2026-11-29T12:00:00Z'}))};
  const bucketIndex=nativeTableArchive('basketball',[bucketDonor,oldBucketDonor]);
+ const planTest=buildOverlay('football',[late,second],[old]).coverage.leagueRecoveryPlan;
  const checks={
+  planSeparateBottlenecks:planTest.some(p=>p.competition==='League'&&p.oddsOnly===1&&p.rankOnly===0)&&planTest.some(p=>p.competition==='Other league'&&p.rankOnly===1&&p.oddsOnly===0),
+  planNoDoubleCount:buildOverlay('football',[late],[]).coverage.leagueRecoveryPlan[0].bothMissing===1&&buildOverlay('football',[late],[]).coverage.leagueRecoveryPlan[0].reviewMatches===1,
+  planIdentity:buildOverlay('football',[{...late,kickoffConfirmed:false}],[]).coverage.leagueRecoveryPlan[0].identityReview===1,
+  planEmpty:buildOverlay('football',[late],[pricedDaily]).coverage.leagueRecoveryPlan.length===0,
   performanceWindowBoundary:nativeTablePair(native,'basketball',bucketIndex).length===2,
   performanceWindowRejectOld:nativeTablePair({...native,start:'2026-12-01T12:00:01Z'},'basketball',bucketIndex).length===0,
   performanceOnlyTwoDays:(()=>{const key=nativeTableContext(native,'basketball').key,day=Math.floor(time(native.start)/86400000),buckets=bucketIndex.get(key);return buckets.has(day-2)&&!buckets.has(day)&&buckets.has(day-1)})(),
