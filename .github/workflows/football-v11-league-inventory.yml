@@ -21,6 +21,7 @@ on:
       - 'scripts/football-v11-league-identity-review.py'
       - 'scripts/football-v11-cross-provider-review.py'
       - 'scripts/football-v11-league-discovery.py'
+      - 'scripts/football-v11-league-season-master.py'
   workflow_dispatch:
   schedule:
     - cron: '23 * * * *'
@@ -88,6 +89,8 @@ jobs:
           python -c "import json; d=json.load(open('football-cross-provider-review.json')); print('Cross-provider candidates:',d['candidateGroups'],'field gaps:',d['candidateFieldGaps']); assert d['canonicalWrites']==0"
       - name: Discover daily league labels
         run: python scripts/football-v11-league-discovery.py
+      - name: Build global league season master
+        run: python scripts/football-v11-league-season-master.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -116,3 +119,5 @@ jobs:
             football-league-identity-review.json
             football-cross-provider-review.json
             football-league-discovery.json
+            football-league-season-master.json
+            football-league-season-master.csv
