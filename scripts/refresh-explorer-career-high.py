@@ -1777,6 +1777,16 @@ def rank_refresh_delta(before,after,attempted,fresh):
     result['total']={c:sum(row[c] for row in result['byDiscipline'].values()) for c in counters}
     return result
 
+def rank_lookup_reasons(attempted,outcomes):
+    """One terminal lookup outcome per attempted profile; no unattempted jobs."""
+    result={'success':{},'failure':{}}
+    for url in set(attempted):
+        reason=outcomes.get(url,{}).get('reason','unknown')
+        if not isinstance(reason,str) or not re.fullmatch(r'[a-z_]{1,60}',reason):reason='unknown'
+        bucket=result['success' if reason in ('verified_both','verified_partial') else 'failure']
+        bucket[reason]=bucket.get(reason,0)+1
+    return result
+
 def rank_refresh_history(history,report):
     """Keep at most 800 completed measured cycles within 366 days, including paused/empty cycles."""
     rows={}
@@ -1787,7 +1797,7 @@ def rank_refresh_history(history,report):
             if stamp.tzinfo is None:continue
             stamp=stamp.astimezone(dt.timezone.utc)
         except (KeyError,ValueError,TypeError,AttributeError,OverflowError):continue
-        rows[stamp.isoformat()]={k:raw[k] for k in ('checkedAt','attemptedProfiles','selectedProfiles','lookupSuccesses','lookupFailures','sourcePaused','total','byDiscipline') if k in raw}
+        rows[stamp.isoformat()]={k:raw[k] for k in ('checkedAt','attemptedProfiles','selectedProfiles','lookupSuccesses','lookupFailures','sourcePaused','total','byDiscipline','lookupReasons') if k in raw}
     if not rows:return []
     cutoff=(dt.datetime.fromisoformat(max(rows))-dt.timedelta(days=366)).isoformat()
     return [rows[k] for k in sorted(rows) if k>=cutoff][-800:]
@@ -1902,6 +1912,7 @@ def main():
                       selectedProfiles=data['profileRecoveryQueue']['selected'],lookupSuccesses=success,
                       lookupFailures=failures,sourcePaused=paused,
                       scope='TennisExplorer validated rank fields on attempted URLs before and after this batch; not combined source or daily match-side coverage')
+    rank_delta['lookupReasons']=rank_lookup_reasons(attempted_urls,outcomes)
     data['careerHighRefreshAudit']=rank_delta
     data['careerHighRefreshHistory']=rank_refresh_history(data.get('careerHighRefreshHistory'),rank_delta)
     print('TENNIS_CAREER_HIGH_REFRESH '+json.dumps(rank_delta,sort_keys=True),flush=True)
