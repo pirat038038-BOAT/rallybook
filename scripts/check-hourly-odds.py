@@ -131,8 +131,8 @@ with tempfile.TemporaryDirectory() as tmp:
 # Isolate the pure scheduler from source network setup.
 import ast
 p=ROOT/'scripts/refresh-sports-odds-fallback.py';tree=ast.parse(p.read_text())
-funcs=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ('fair_jobs','select_jobs','winner_gap','recovery_metrics','blocked_status','cooldown_active','set_cooldown')]
-ns={'dt':dt,'re':__import__('re'),'C':{'P':runpy.run_path(str(ROOT/'scripts/scores24-markets.py'))}};exec(compile(ast.Module(body=funcs,type_ignores=[]),str(p),'exec'),ns)
+funcs=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ('fair_jobs','select_jobs','basketball_active','winner_gap','recovery_metrics','blocked_status','cooldown_active','set_cooldown')]
+ns={'dt':dt,'TZ':TZ,'re':__import__('re'),'C':{'P':runpy.run_path(str(ROOT/'scripts/scores24-markets.py'))}};exec(compile(ast.Module(body=funcs,type_ignores=[]),str(p),'exec'),ns)
 sports=['football','basketball','volleyball','badminton']
 league=[(sport,f'{sport}-{i}') for sport in sports for i in range(20 if sport=='football' else 3)]
 event=[(sport,f'{sport}-detail') for sport in sports]
@@ -152,12 +152,12 @@ offer={'market':'match_winner','sides':[{'price':1.8,'bookmaker':'Example'},{'pr
 for sport in sports:
  for status in ('scheduled','live'):
   fixture={'status':status,'priceInfo':offer}
-  if sport in ('football','volleyball'):
+  if sport in ('football','volleyball','basketball'):
    kickoff=now+dt.timedelta(hours=2) if status=='scheduled' else now-dt.timedelta(hours=3)
    offer={**offer,'phase':'prematch' if status=='scheduled' else 'live'}
-   fixture={'status':status,'start':kickoff.isoformat(),'priceInfo':offer}
+   fixture={'id':'test-'+sport,'aId':'a','bId':'b','date':kickoff.astimezone(TZ).date().isoformat(),'status':status,'start':kickoff.isoformat(),'priceInfo':offer}
   assert winner(fixture,sport,now)==0
-  assert winner({'status':status},sport,now)==(0 if sport=='football' else 2)
+  assert winner({'status':status},sport,now)==(0 if sport in ('football','basketball') else 2)
   assert winner({**fixture,'priceInfo':{**offer,'checkedAt':old_stamp}},sport,now)==1
   assert winner({**fixture,'priceInfo':{**offer,'checkedAt':future_stamp}},sport,now)==2
   assert winner({**fixture,'priceInfo':{**offer,'checkedAt':'2026-11-27T11:55:00'}},sport,now)==2
@@ -176,6 +176,9 @@ for sport in sports:
    assert winner({**fixture,'priceInfo':{**offer,'sides':[{'price':1.8,'bookmaker':placeholder},{'price':2.1,'bookmaker':placeholder}]}},sport,now)==2
  for status in ('completed','cancelled','unknown',''):
   assert winner({'status':status},sport,now)==0
+# Basketball fixtures must pass the real active identity and date gate.
+assert ns['basketball_active']({'id':'b','aId':'a','bId':'b','status':'scheduled','date':day.isoformat(),'start':(now+dt.timedelta(hours=1)).isoformat()},now)
+assert winner({'id':'b','aId':'a','bId':'a','status':'scheduled','date':day.isoformat(),'start':(now+dt.timedelta(hours=1)).isoformat()},'basketball',now)==0
 # Football fallback recovery is stage-bound and not triggered by stale fixture status.
 for status in ('scheduled','live'):
  kickoff=now+dt.timedelta(hours=1) if status=='scheduled' else now-dt.timedelta(hours=3)
