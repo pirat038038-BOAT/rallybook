@@ -133,3 +133,143 @@ console.log('PASS: verified basketball box score binding, finite metrics, source
  assert(csv.includes("\"'=unsafe\"")&&csv.includes('missing_rank_a; missing_prematch_odds')&&!csv.includes('League B'));
  console.log('PASS: recovery dashboard combined filters and CSV safety');
  }
+
+ // V3.1: dual axis rank gap, missing observations, chart-only filters and side orientation.
+ {
+ const rank=(n,patch={})=>({rank:n,provider:'Test',source:'https://example.com/ranks',season:'2026',league:'League',scope:'overall',checkedAt:'2026-11-14T08:00:00Z',...patch});
+ const rows=Array.from({length:8},(_,i)=>({...base,id:'gap-'+i,aId:'11',bId:'12',date:'2026-11-'+(14+i),start:'2026-11-'+(14+i)+'T10:00:00Z',country:i<3?'JP':'TH',competition:i===7?'Other':'League',standings:i===6?[]:[rank(i%2?8:4),rank(i%2?4:8)],prices:[1.75,2.1],priceInfo:{phase:'prematch',checkedAt:'2026-11-14T09:00:00Z'}}));
+ const {buildOverlay}=require('./build_team_historical_ranks.cjs');
+ for(const sport of ['football','basketball','volleyball']){
+  const bound=M.attachTeamRankOverlay(rows,sport,buildOverlay(sport,rows,[]));
+  const p=M.teamRankModel(bound,'A'),html=M.teamRankChart(p,'gap');
+  assert.equal(p.length,8);
+  assert.equal(p[6].rankGap,null);
+  assert.equal((html.match(/data-rank-gap-bar=/g)||[]).length,7);
+  for(const field of ['gap','own','opp'])assert(html.includes('data-series="'+field+'"'));
+  assert(html.includes('>+4</text>')&&html.includes('>-4</text>')&&!html.includes('NaN'));
+  assert.equal(M.teamRankModel(bound,'B')[0].rankGap,-4);
+  assert.equal(M.teamRankWindow(bound,'A',{limit:'5'}).map(r=>r.id).join(','),'gap-3,gap-4,gap-5,gap-6,gap-7');
+  assert.equal(M.teamRankWindow(bound,'A',{country:'TH',competition:'League',limit:'5'}).length,4);
+  assert.equal(M.teamRankWindow(bound,'A',{country:'XX'}).length,0);
+  const different={...rows[0],standings:[rank(4),rank(8,{scope:'Other'})]};
+  assert(!M.teamRankChart(M.teamRankModel([different],'A'),'gap').includes('data-rank-gap-bar'));
+  assert(M.teamRankChart(M.teamRankModel([{...rows[0],standings:[]}],'A'),'gap').includes('ยังไม่มี'));
+ }
+ console.log('PASS: V3.1 match window and dual-axis rank gap across three sports');
+ }
+
+ // V3.2: inclusive dates, above-bar indicators and bounded chart-page export.
+ {
+ const rank=(n,date)=>({rank:n,provider:'Test',source:'https://example.com/ranks',season:'2026',league:'League',scope:'overall',checkedAt:date+'T08:00:00Z'});
+ const rows=Array.from({length:61},(_,i)=>{const date=new Date(Date.UTC(2026,9,30+i)).toISOString().slice(0,10);return {...base,id:'export-'+i,a:'A & <B>',aId:'11',bId:'12',date,start:date+'T12:00:00Z',standings:[rank(i%2?4:8,date),rank(12,date)]}});
+ const p=M.teamRankModel(rows,'A');
+ assert.equal(M.teamRankWindow(rows,'A',{from:'2026-12-01',to:'2026-12-03'}).length,3);
+ assert.equal(M.teamRankWindow(rows,'A',{from:'2026-12-01',to:'2026-12-03',limit:'5'}).length,3);
+ assert.throws(()=>M.teamRankWindow(rows,'A',{from:'2026-02-30'}));
+ assert.throws(()=>M.teamRankWindow(rows,'A',{from:'2026-12-02',to:'2026-12-01'}));
+ for(const kind of ['gap','change','odds']){
+  const img=M.teamRankImage(p,kind,1);
+  assert(img.svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg"'));
+  assert(img.svg.includes('2/2')&&img.svg.includes('11 นัด')&&img.svg.includes('A &amp; &lt;B&gt;'));
+  assert(!img.svg.includes('NaN'));
+  assert.equal(img.width,1210);assert.equal(img.height,460);
+ }
+ assert.equal((M.teamRankImage(p,'gap',0).svg.match(/data-rank-gap-bar=/g)||[]).length,50);
+ assert.equal((M.teamRankImage(p,'gap',1).svg.match(/data-rank-gap-bar=/g)||[]).length,11);
+ assert(M.teamRankImage(p,'change',1).svg.includes('data-series="delta"'));
+ assert.throws(()=>M.teamRankImage(p,'gap',2));
+ assert.throws(()=>M.teamRankImage([],'gap',0));
+ console.log('PASS: V3.2 date filters, SVG pages, escaped labels and above-bar rank changes');
+ }
+
+ // V3.3: classify the venue only from matching native evidence, including neutral.
+ {
+ const start='2026-12-01T12:00:00Z';
+ const row={...base,date:'2026-12-01',start,aId:'11',bId:'12',provider:'ESPN'};
+ const proof={provider:'ESPN',basis:'explicit_espn_home_away_neutral',start,homeId:'11',awayId:'12',neutralSite:false,source:'https://www.espn.com/game',checkedAt:'2026-12-01T13:00:00Z'};
+ for(const sport of ['football','basketball','volleyball']){
+  const r={...row,id:'espn-'+sport+'-123'},v={...proof,matchId:r.id},bound={...r,venueEvidence:v};
+  assert.equal(M.teamRankVenue(bound,'A'),'home');
+  assert.equal(M.teamRankVenue(bound,'B'),'away');
+  assert.equal(M.teamRankVenue({...bound,venueEvidence:{...v,neutralSite:true}},'B'),'neutral');
+  assert.equal(M.teamRankVenue(r,'A'),'unknown');
+  for(const patch of [{neutralSite:null},{matchId:'other'},{start:'2026-12-02T12:00:00Z'},{source:'https://example.com'}])
+   assert.equal(M.teamRankVenue({...bound,venueEvidence:{...v,...patch}},'A'),'unknown');
+  assert.equal(M.teamRankVenue({...bound,sourceConflicts:true},'A'),'unknown');
+  assert.equal(M.teamRankVenue({...bound,aId:'12',bId:'11',aKey:'B',bKey:'A'},'A'),'home');
+  assert.equal(M.teamRankWindow([bound],'A',{venue:'home'}).length,1);
+  assert.equal(M.teamRankWindow([bound],'B',{venue:'home'}).length,0);
+  assert.equal(M.teamRankWindow([r],'A',{venue:'unknown'}).length,1);
+  assert.equal(M.teamRankModel([bound],'B')[0].venue,'away');
+  assert(M.teamRankCsv(M.teamRankModel([bound],'B')).includes('"away"'));
+  assert.equal(M.teamRankVenueSummary([bound,r],'A').unknown,1);
+ }
+ const football={...row,id:'espn-football-123',matchMetadata:{provider:'ESPN',eventId:'123',start,homeAwayVerified:true,teamIds:['11','12'],neutralSite:false,source:proof.source,checkedAt:proof.checkedAt}};
+ assert.equal(M.teamRankVenue(football,'A'),'home');
+ assert.equal(M.teamRankVenue({...football,venueEvidence:{...proof,matchId:football.id,neutralSite:true}},'A'),'unknown');
+ console.log('PASS: V3.3 native venue binding, reverse orientation, neutral and unknown categories across three sports');
+ }
+
+ // V3.4: independent form windows and exact H2H orientation.
+ {
+ const rank=(n,date)=>({rank:n,provider:'Test',source:'https://example.com/ranks',season:'2026',league:'League',scope:'overall',checkedAt:date+'T08:00:00Z'});
+ const mk=(i,a,b,ar,br)=>{const date='2026-12-'+String(i).padStart(2,'0');return {...base,id:'compare-'+i,date,start:date+'T12:00:00Z',a,b,aKey:a,bKey:b,aId:({A:'11',B:'12',C:'13'})[a],bId:({A:'11',B:'12',C:'13'})[b],standings:[rank(ar,date),rank(br,date)],prices:[1.5,3],priceInfo:{phase:'prematch',checkedAt:date+'T09:00:00Z'},country:'TH'}};
+ const rows=[mk(1,'A','B',4,8),mk(2,'B','A',5,9),mk(3,'A','C',6,10),mk(4,'C','B',9,2),mk(5,'A','B',3,7)];
+ const {buildOverlay}=require('./build_team_historical_ranks.cjs');
+ for(const sport of ['football','basketball','volleyball']){
+  const bound=M.attachTeamRankOverlay(rows,sport,buildOverlay(sport,rows,[]));
+  const p=M.teamRankComparison(bound,'A','B',{limit:'5'});
+  assert.equal(p.a.length,4);assert.equal(p.b.length,4);assert.equal(p.h.length,3);
+  assert.equal(p.h.map(x=>x.result).join(','),'W,L,W');
+  assert.equal(p.h.map(x=>x.rankGap).join(','),'4,-4,4');
+  assert.equal(p.h.map(x=>x.price).join(','),'1.5,3,1.5');
+  assert.equal(p.stats.h.w,2);assert.equal(p.stats.h.ready,3);
+  assert.equal(M.teamRankComparison([...bound,bound[0]],'A','B').h.length,3);
+  const conflict=M.teamRankComparison([...bound,{...bound[0],winner:2}],'A','B');
+  assert.equal(conflict.identityReview,1);assert.equal(conflict.h.length,2);
+  assert.equal(M.teamRankComparison(bound,'A','B',{from:'2026-12-03'}).h.length,1);
+  assert.equal(M.teamRankComparison(bound,'A','B',{competition:'Other'}).stats.h.winRate,null);
+  assert.equal(M.teamRankComparison(bound,'A','B',{venue:'home'}).a.length,0);
+  assert.equal(M.teamRankComparison(bound,'A','B',{venue:'unknown'}).h.length,3);
+  const missing=M.teamRankComparison([{...rows[0],standings:[],prices:[]}],'A','B');
+  assert.equal(missing.h[0].rankGap,null);assert.equal(missing.stats.h.ready,0);
+  const html=M.teamRankComparisonHtml(p,{a:'<A>',b:'B'},'gap');
+  assert(html.includes('&lt;A&gt;')&&html.includes('H2H')&&!html.includes('NaN'));
+ }
+ assert.throws(()=>M.teamRankComparison(rows,'A','A'));
+ console.log('PASS: V3.4 independent form windows, exact H2H, conflict handling, filters and overlay integration across three sports');
+ }
+
+ // V3.5: historical opponent rank bands, complete denominators and scope boundaries.
+ {
+ const pt=(rank,result='W',scope='x',label='League')=>({result,country:'TH',gender:'men',opp:{rank,scope,label}});
+ const points=[pt(1),pt(3,'L'),pt(4,'D'),pt(5),pt(6),pt(10,'L'),pt(11),pt(20),pt(21),pt(100),pt(101),pt(0),pt(7,'?'),pt(7,'W',''),pt(3,'W','y','=unsafe')];
+ const r=M.opponentRankReport(points),g=r.groups.find(v=>v.label.startsWith('League'));
+ assert.equal(r.total,15);assert.equal(r.covered,12);assert.equal(r.groups.length,2);
+ assert.equal(r.excluded.invalidResult,1);assert.equal(r.excluded.unknownRank,1);assert.equal(r.excluded.unknownScope,1);
+ assert.equal(g.n,11);assert.equal(g.buckets[0].n,2);assert.equal(g.buckets[0].winRate,50);
+ assert.equal(g.buckets[1].drawRate,50);assert.equal(g.buckets[2].lossRate,50);assert.equal(g.buckets[8].n,1);
+ assert.equal(g.buckets[6].winRate,null);assert.equal(g.buckets[6].low,null);
+ assert(g.buckets[0].smallSample&&g.buckets[0].low<50&&g.buckets[0].high>50);
+ const broad=M.opponentRankReport(points,'broad').groups.find(v=>v.label.startsWith('League'));
+ assert.equal(broad.buckets[0].n,4);assert.equal(broad.buckets[0].winRate,50);
+ const zero=M.opponentRankReport([pt(1,'L')]).groups[0].buckets[0];
+ assert.equal(zero.winRate,0);assert.equal(zero.low,0);assert(zero.high>0);
+ assert.equal(M.opponentRankReport([]).coveragePct,null);
+ const html=M.opponentRankReportHtml(r);
+ assert(html.includes('data-opponent-win-bar="1"')&&html.includes('data-wilson-interval="1"')&&!html.includes('NaN')&&html.includes('ตัวอย่างน้อย'));
+ const csv=M.opponentRankReportCsv(r);
+ assert(csv.includes("'=unsafe")&&csv.startsWith('\uFEFF'));assert.equal(csv.split('\r\n').length,19);
+ assert.throws(()=>M.opponentRankReport(points,'bad'));
+ // Run archived overlay through the real UI model for each supported sport.
+ const {buildOverlay}=require('./build_team_historical_ranks.cjs');
+ const rank=n=>({rank:n,provider:'Test',source:'https://example.com/ranks',season:'2026',league:'League',scope:'overall',checkedAt:'2026-11-14T08:00:00Z'});
+ const row={...base,aId:'11',bId:'12',standings:[rank(4),rank(8)]};
+ for(const sport of ['football','basketball','volleyball']){
+  const bound=M.attachTeamRankOverlay([row],sport,buildOverlay(sport,[row],[]));
+  const a=M.opponentRankReport(M.teamRankModel(bound,'A')),b=M.opponentRankReport(M.teamRankModel(bound,'B'));
+  assert.equal(a.covered,1);assert.equal(a.groups[0].buckets[2].winRate,100);
+  assert.equal(b.covered,1);assert.equal(b.groups[0].buckets[1].winRate,0);
+ }
+ console.log('PASS: V3.5 rank bands, uncertainty, CSV and three-sport overlay integration');
+ }
