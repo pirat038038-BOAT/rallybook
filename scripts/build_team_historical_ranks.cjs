@@ -74,7 +74,20 @@ function coverageReport(completed,ids,index){
  return {...rates(total),recoveryCount:recovery.length,recovery,recoveryPriority:[...recoveryPriority.entries()].map(([k,p])=>({...p,missingChartTarget:rates(byGroup.get(k)).missingChartTarget})).sort((a,b)=>b.missingChartTarget-a.missingChartTarget||b.rankRecovery-a.rankRecovery||b.matches-a.matches||a.competition.localeCompare(b.competition)),groups:[...byGroup.values()].map(rates).sort((a,b)=>b.missingChartTarget-a.missingChartTarget||b.missingBothTarget-a.missingBothTarget||b.completed-a.completed||a.competition.localeCompare(b.competition))};
 }
 
-function buildOverlay(sport,history,daily,previous={}){
+// Daily snapshots record actual build days, never reconstructed historical coverage.
+const trendMetrics=['rankA','rankB','both','comparableRanks','preOddsAB','chartReady'];
+function validDay(day){return typeof day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(day)&&Number.isFinite(Date.parse(day+'T00:00:00Z'))&&new Date(day+'T00:00:00Z').toISOString().slice(0,10)===day}
+function coverageTrend(previous,coverage,day){
+ if(!validDay(day))throw Error('Invalid coverage snapshot day');
+ const validRow=r=>r&&validDay(r.day)&&r.day<=day&&Number.isSafeInteger(r.completed)&&r.completed>=0&&trendMetrics.every(k=>Number.isSafeInteger(r[k])&&r[k]>=0&&r[k]<=r.completed);
+ const row={day,completed:coverage.completed,...Object.fromEntries(trendMetrics.map(k=>[k,coverage[k]]))};
+ if(!validRow(row))throw Error('Invalid coverage snapshot counts');
+ const map=new Map();
+ for(const r of Array.isArray(previous)?previous:[])if(validRow(r))map.set(r.day,{day:r.day,completed:r.completed,...Object.fromEntries(trendMetrics.map(k=>[k,r[k]]))});
+ map.set(day,row);
+ return [...map.values()].sort((a,b)=>a.day.localeCompare(b.day)).slice(-365);
+}
+function buildOverlay(sport,history,daily,previous={},snapshotDay=null){
  if(!sports.includes(sport)||!Array.isArray(history)||!Array.isArray(daily))throw Error('Invalid archive input');
  const groups=new Map(),ids=new Map();
  function add(r){
@@ -101,7 +114,9 @@ function buildOverlay(sport,history,daily,previous={}){
  const coverage=coverageReport(completed,ids,index),baseline=coverageReport(completed,ids,new Map(baselineEntries.map(e=>[e.identity,e])));
  const metrics=['rankA','rankB','both','comparableRanks','chartReady'];
  coverage.archiveRecoveryComparison={basis:'same_current_completed_matches_previous_overlay_vs_rebuilt_archive',completed:coverage.completed,previousOverlayAvailable:previous?.version===1&&previous.sport===sport&&Array.isArray(previous.entries),metrics:Object.fromEntries(metrics.map(k=>[k,{before:baseline[k],after:coverage[k],net:coverage[k]-baseline[k]}]))};
- return {version:1,sport,entries,coverage};
+ const priorTrend=previous?.version===1&&previous.sport===sport?previous.coverageTrend:null;
+ const trend=snapshotDay===null?[]:coverageTrend(priorTrend,coverage,snapshotDay);
+ return {version:1,sport,entries,coverage,coverageTrend:trend};
 }
 function selfTest(){
  const s=(rank,checkedAt='2026-12-01T08:00:00Z')=>({rank,checkedAt,provider:'test',source:'https://example.com',league:'League',scope:'overall',season:'2026'});
@@ -109,6 +124,9 @@ function selfTest(){
  const old={...r,status:'scheduled',standings:[s(4),s(8)]};
  const late={...r,standings:[s(1,'2026-12-01T13:00:00Z'),s(2,'2026-12-01T13:00:00Z')]};
  const a=buildOverlay('football',[late],[old]);
+ const day1=buildOverlay('football',[late],[],{},'2026-12-01');
+ const day2=buildOverlay('football',[late],[old],day1,'2026-12-03');
+ const sameDay=buildOverlay('football',[late],[old],day2,'2026-12-03');
  const second={...r,id:'m2',competition:'Other league',country:'Y',gender:'women',season:'2025/26',prices:[1.8,2.1],priceInfo:{phase:'prematch',checkedAt:'2026-12-01T09:00:00Z'}};
  const grouped=buildOverlay('football',[late,second],[old]).coverage;
  const checks={
@@ -139,6 +157,10 @@ function selfTest(){
   recoveryBaseline: a.coverage.archiveRecoveryComparison.metrics.both.before===0&&a.coverage.archiveRecoveryComparison.metrics.both.after===1&&a.coverage.archiveRecoveryComparison.metrics.both.net===1&&!a.coverage.archiveRecoveryComparison.previousOverlayAvailable,
   recoveryRetained:buildOverlay('football',[late],[],a).coverage.archiveRecoveryComparison.metrics.both.net===0,
   recoveryConflictLoss:buildOverlay('football',[late],[{...old,standings:[s(3),s(8)]}],a).coverage.archiveRecoveryComparison.metrics.both.net===-1,
+  trendDays:day2.coverageTrend.length===2&&day2.coverageTrend[0].both===0&&day2.coverageTrend[1].both===1&&day2.coverageTrend[1].day==='2026-12-03',
+  trendSameDay:sameDay.coverageTrend.length===2,
+  trendOtherSport:buildOverlay('basketball',[late],[old],day2,'2026-12-03').coverageTrend.length===1,
+  trendInvalid:coverageTrend([{...day2.coverageTrend[0],both:99},{...day2.coverageTrend[0],day:'2026-12-04'}],day2.coverage,'2026-12-03').length===1,
   duplicateNotCounted:buildOverlay('football',[late,late],[old]).coverage.completed===1
  };
  if(Object.values(checks).some(v=>!v))throw Error(JSON.stringify(checks));
@@ -162,14 +184,15 @@ function main(args){
     try{for(const r of rows(read(path.join(dailyDir,name))))daily.push(r);files++}catch(e){errors.push(name+': '+e.message)}
    }
    const prev=fs.existsSync(output)?read(output):{};
-   const result=buildOverlay(sport,hist,daily,prev);
+   const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+   const result=buildOverlay(sport,hist,daily,prev,day);
    const {recovery,...summary}=result.coverage;
-   console.log(JSON.stringify({sport,mode:write?'write':'dry-run',files,errors,entries:result.entries.length,...summary}));
+   console.log(JSON.stringify({sport,mode:write?'write':'dry-run',files,errors,entries:result.entries.length,coverageTrendDays:result.coverageTrend.length,...summary}));
    if(errors.length){failed=true;continue}
    if(write){const tmp=output+'.tmp';fs.writeFileSync(tmp,z.gzipSync(JSON.stringify(result)));fs.renameSync(tmp,output)}
   }catch(e){console.error(sport+': '+e.message);failed=true}
  }
  if(failed)process.exitCode=1;
 }
-if(typeof module!=='undefined')module.exports={identity,validRank,selectRank,prePrices,coverageReport,buildOverlay,selfTest};
+if(typeof module!=='undefined')module.exports={identity,validRank,selectRank,prePrices,coverageReport,buildOverlay,coverageTrend,selfTest};
 if(typeof require!=='undefined'&&require.main===module)main(process.argv.slice(2));
