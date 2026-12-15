@@ -8,7 +8,9 @@ from zoneinfo import ZoneInfo
 
 UTC=dt.timezone.utc
 BANGKOK=ZoneInfo("Asia/Bangkok")
-FRESH_MINUTES=45
+# With 20-minute trigger spacing, 40 minutes leaves a nominal 60-minute maximum.
+# Queue and collection delays remain outside this bound.
+FRESH_MINUTES=40
 
 def stamp(value):
     if not isinstance(value,str):
@@ -78,8 +80,8 @@ def self_test():
     a={"startedAt":source,"status":"updated","freshMatches":100}
     r={"sourceUpdatedAt":source,"verifiedThrough":"2026-12-15","activatedAt":"2026-12-15T01:25:00Z","currentDayPublicationVerified":True}
     assert decide(i,a,r,now)==(False,"recent_verified_publication")
-    assert decide(i,a,r,now+dt.timedelta(minutes=15))==(True,"source_age_due")
-    assert decide(i,a,r,now+dt.timedelta(minutes=15,seconds=-1))[0] is False
+    assert decide(i,a,r,now+dt.timedelta(minutes=10))==(True,"source_age_due")
+    assert decide(i,a,r,now+dt.timedelta(minutes=10,seconds=-1))[0] is False
     assert decide(i,a,r,now-dt.timedelta(minutes=21))[0] is True
     for pos,key,value in [
         (0,"verifiedThrough","2026-12-14"),(0,"lastSuccessAt","2026-12-15T08:15:00"),
@@ -108,7 +110,7 @@ def self_test():
     assert plan(i,a,None,report,now)==(True,"verified_saved_snapshot_publication_retry","publish_only")
     assert plan(i,a,dict(r,currentDayPublicationVerified=False),report,now)[2]=="publish_only"
     assert plan(i,a,dict(r,sourceUpdatedAt="older"),report,now)[2]=="publish_only"
-    assert plan(i,a,None,report,now+dt.timedelta(minutes=15))[2]=="hourly"
+    assert plan(i,a,None,report,now+dt.timedelta(minutes=10))[2]=="hourly"
     for bad in (None,{},dict(report,freshMatches=True),dict(report,freshMatches=99),
                 dict(report,startedAt="other"),dict(report,sourcePages=[]),
                 dict(report,sourcePages=[{"sourceDate":"2026-12-15","matches":True}]),
