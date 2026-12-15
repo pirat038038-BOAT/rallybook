@@ -1,7 +1,7 @@
 {
   "version": "6.28",
-  "generatedAt": "2026-12-15T01:47:07.564036+00:00",
-  "sourceGeneratedAt": "2026-12-15T01:47:07.149142+00:00",
+  "generatedAt": "2026-12-15T02:04:34.606144+00:00",
+  "sourceGeneratedAt": "2026-12-15T02:04:34.199452+00:00",
   "targetPct": 90,
   "days": {
     "2026-12-15": {
@@ -3153,7 +3153,7 @@
       },
       "freshPriceMonitor": {
         "version": "6.27",
-        "checkedAt": "2026-12-15T01:47:07.149142+00:00",
+        "checkedAt": "2026-12-15T02:04:34.199452+00:00",
         "maxAgeSeconds": 3600,
         "targetPct": 90,
         "applicable": 22,
@@ -3168,7 +3168,7 @@
           "no_selected_quote": 17
         },
         "ageBands": {
-          "30_60_minutes": 1,
+          "0_15_minutes": 1,
           "missing_or_invalid_time": 17,
           "over_60_minutes": 4
         },
@@ -3187,7 +3187,7 @@
               "no_selected_quote": 14
             },
             "ageBands": {
-              "30_60_minutes": 1,
+              "0_15_minutes": 1,
               "missing_or_invalid_time": 14,
               "over_60_minutes": 2
             }
@@ -3250,7 +3250,7 @@
               "fresh": 1
             },
             "ageBands": {
-              "30_60_minutes": 1,
+              "0_15_minutes": 1,
               "over_60_minutes": 1
             }
           }
@@ -3304,7 +3304,7 @@
               "no_selected_quote": 2
             },
             "ageBands": {
-              "30_60_minutes": 1,
+              "0_15_minutes": 1,
               "missing_or_invalid_time": 2
             }
           },
@@ -3500,7 +3500,7 @@
               "no_selected_quote": 16
             },
             "ageBands": {
-              "30_60_minutes": 1,
+              "0_15_minutes": 1,
               "missing_or_invalid_time": 16,
               "over_60_minutes": 4
             }
@@ -3751,7 +3751,7 @@
             "gender": "unknown",
             "status": "scheduled",
             "reason": "expired_quote",
-            "ageSeconds": 48670.132,
+            "ageSeconds": 49717.183,
             "ageBand": "over_60_minutes",
             "action": "review_last_successful_observation"
           },
@@ -3764,7 +3764,7 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 46345.26,
+            "ageSeconds": 47392.31,
             "ageBand": "over_60_minutes",
             "action": "review_source_bookmaker_evidence"
           },
@@ -3777,7 +3777,7 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 46345.26,
+            "ageSeconds": 47392.31,
             "ageBand": "over_60_minutes",
             "action": "review_source_bookmaker_evidence"
           },
@@ -3790,7 +3790,7 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 46345.26,
+            "ageSeconds": 47392.31,
             "ageBand": "over_60_minutes",
             "action": "review_source_bookmaker_evidence"
           }
@@ -7532,7 +7532,7 @@
       },
       "freshPriceMonitor": {
         "version": "6.27",
-        "checkedAt": "2026-12-15T01:47:07.149142+00:00",
+        "checkedAt": "2026-12-15T02:04:34.199452+00:00",
         "maxAgeSeconds": 3600,
         "targetPct": 90,
         "applicable": 36,
@@ -8373,7 +8373,7 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 46345.26,
+            "ageSeconds": 47392.31,
             "ageBand": "over_60_minutes",
             "action": "review_source_bookmaker_evidence"
           },
@@ -8386,7 +8386,7 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 46345.26,
+            "ageSeconds": 47392.31,
             "ageBand": "over_60_minutes",
             "action": "review_source_bookmaker_evidence"
           },
@@ -8399,7 +8399,7 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 46345.26,
+            "ageSeconds": 47392.31,
             "ageBand": "over_60_minutes",
             "action": "review_source_bookmaker_evidence"
           }
@@ -10034,7 +10034,7 @@
       },
       "freshPriceMonitor": {
         "version": "6.27",
-        "checkedAt": "2026-12-15T01:47:07.149142+00:00",
+        "checkedAt": "2026-12-15T02:04:34.199452+00:00",
         "maxAgeSeconds": 3600,
         "targetPct": 90,
         "applicable": 13,
@@ -10352,7 +10352,7 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 46344.983,
+            "ageSeconds": 47392.033,
             "ageBand": "over_60_minutes",
             "action": "review_source_bookmaker_evidence"
           },
@@ -10365,7 +10365,7 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 46344.983,
+            "ageSeconds": 47392.033,
             "ageBand": "over_60_minutes",
             "action": "review_source_bookmaker_evidence"
           }
@@ -10376,5 +10376,2086 @@
       }
     }
   },
-  "basis": "Per-column applicable counts from existing audit; not worldwide coverage."
+  "basis": "Per-column applicable counts from existing audit; not worldwide coverage.",
+  "leagueRoadmap": {
+    "version": "6.30",
+    "sourceGeneratedAt": "2026-12-15T02:04:34.199452+00:00",
+    "directoryFresh": true,
+    "targetCompetitions": 250,
+    "targetCoveragePct": 90,
+    "phaseTargets": {
+      "A": 33,
+      "B": 67,
+      "C": 100,
+      "D": 50
+    },
+    "registeredPriorityA": 33,
+    "unallocatedRoadmapSlots": 217,
+    "regionalQuotas": [
+      {
+        "continent": "Asia",
+        "targetMen": 30,
+        "targetWomen": 30,
+        "registeredMen": 7,
+        "registeredWomen": 7,
+        "unallocatedMen": 23,
+        "unallocatedWomen": 23
+      },
+      {
+        "continent": "Europe",
+        "targetMen": 50,
+        "targetWomen": 50,
+        "registeredMen": 6,
+        "registeredWomen": 6,
+        "unallocatedMen": 44,
+        "unallocatedWomen": 44
+      },
+      {
+        "continent": "North America",
+        "targetMen": 10,
+        "targetWomen": 15,
+        "registeredMen": 1,
+        "registeredWomen": 2,
+        "unallocatedMen": 9,
+        "unallocatedWomen": 13
+      },
+      {
+        "continent": "South America",
+        "targetMen": 15,
+        "targetWomen": 15,
+        "registeredMen": 2,
+        "registeredWomen": 2,
+        "unallocatedMen": 13,
+        "unallocatedWomen": 13
+      },
+      {
+        "continent": "Africa",
+        "targetMen": 5,
+        "targetWomen": 5,
+        "registeredMen": 0,
+        "registeredWomen": 0,
+        "unallocatedMen": 5,
+        "unallocatedWomen": 5
+      },
+      {
+        "continent": "Oceania",
+        "targetMen": 5,
+        "targetWomen": 5,
+        "registeredMen": 0,
+        "registeredWomen": 0,
+        "unallocatedMen": 5,
+        "unallocatedWomen": 5
+      },
+      {
+        "continent": "International",
+        "targetMen": 7,
+        "targetWomen": 8,
+        "registeredMen": 0,
+        "registeredWomen": 0,
+        "unallocatedMen": 7,
+        "unallocatedWomen": 8
+      }
+    ],
+    "observedProviderScopes": 60,
+    "priorityAWithReviewLeads": 12,
+    "priorityAWithRegistryBindings": 0,
+    "priorityAReviewQueue": [
+      {
+        "key": "VB_CHN_M_01",
+        "country": "China",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "Chinese Volleyball Super League",
+        "registryBindingCount": 0,
+        "reviewLeads": [],
+        "state": "discover_source"
+      },
+      {
+        "key": "VB_CHN_W_01",
+        "country": "China",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "Chinese Volleyball Super League Women",
+        "registryBindingCount": 0,
+        "reviewLeads": [],
+        "state": "discover_source"
+      },
+      {
+        "key": "VB_INA_M_01",
+        "country": "Indonesia",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "Proliga",
+        "registryBindingCount": 0,
+        "reviewLeads": [],
+        "state": "discover_source"
+      },
+      {
+        "key": "VB_INA_W_01",
+        "country": "Indonesia",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "Proliga Women",
+        "registryBindingCount": 0,
+        "reviewLeads": [],
+        "state": "discover_source"
+      },
+      {
+        "key": "VB_JPN_M_01",
+        "country": "Japan",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "SV.LEAGUE Men",
+        "registryBindingCount": 0,
+        "reviewLeads": [],
+        "state": "discover_source"
+      },
+      {
+        "key": "VB_JPN_W_01",
+        "country": "Japan",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "SV.LEAGUE Women",
+        "registryBindingCount": 0,
+        "reviewLeads": [],
+        "state": "discover_source"
+      },
+      {
+        "key": "VB_PHI_M_01",
+        "country": "Philippines",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "Spikers' Turf",
+        "registryBindingCount": 0,
+        "reviewLeads": [],
+        "state": "discover_source"
+      },
+      {
+        "key": "VB_PHI_W_01",
+        "country": "Philippines",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "Premier Volleyball League",
+        "registryBindingCount": 0,
+        "reviewLeads": [],
+        "state": "discover_source"
+      },
+      {
+        "key": "VB_KOR_M_01",
+        "country": "South Korea",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "V-League Men",
+        "registryBindingCount": 0,
+        "reviewLeads": [],
+        "state": "discover_source"
+      },
+      {
+        "key": "VB_KOR_W_01",
+        "country": "South Korea",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "V-League Women",
+        "registryBindingCount": 0,
+        "reviewLeads": [
+          {
+            "provider": "Betapilive",
+            "country": "South Korea",
+            "competition": "South Korea Championship. Women",
+            "gender": "W",
+            "fixtureObservations": 2,
+            "basis": "explicit_alias_hint",
+            "state": "independent_identity_review_required"
+          }
+        ],
+        "state": "review_leads_available"
+      },
+      {
+        "key": "VB_THA_M_01",
+        "country": "Thailand",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "Thailand League Men",
+        "registryBindingCount": 0,
+        "reviewLeads": [],
+        "state": "discover_source"
+      },
+      {
+        "key": "VB_THA_W_01",
+        "country": "Thailand",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "Thailand League Women",
+        "registryBindingCount": 0,
+        "reviewLeads": [],
+        "state": "discover_source"
+      },
+      {
+        "key": "VB_VIE_M_01",
+        "country": "Vietnam",
+        "continent": "Asia",
+        "gender": "M",
+        "candidateLeague": "National Volleyball Championship Men",
+        "registryBindingCount": 0,
+        "reviewLeads": [],
+        "state": "discover_source"
+      },
+      {
+        "key": "VB_VIE_W_01",
+        "country": "Vietnam",
+        "continent": "Asia",
+        "gender": "W",
+        "candidateLeague": "National Volleyball Championship Women",
+        "registryBindingCount": 0,
+        "reviewLeads": [],
+        "state": "discover_source"
+      },
+      {
+        "key": "VB_FRA_M_01",
+        "country": "France",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Marmara SpikeLigue",
+        "registryBindingCount": 0,
+        "reviewLeads": [],
+        "state": "discover_source"
+      },
+      {
+        "key": "VB_FRA_W_01",
+        "country": "France",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Saforelle Power 6",
+        "registryBindingCount": 0,
+        "reviewLeads": [
+          {
+            "provider": "Betapilive",
+            "country": "France",
+            "competition": "France. Pro A. Women",
+            "gender": "W",
+            "fixtureObservations": 6,
+            "basis": "explicit_alias_hint",
+            "state": "independent_identity_review_required"
+          }
+        ],
+        "state": "review_leads_available"
+      },
+      {
+        "key": "VB_GER_M_01",
+        "country": "Germany",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "1. Bundesliga",
+        "registryBindingCount": 0,
+        "reviewLeads": [
+          {
+            "provider": "Scores24",
+            "country": "Germany",
+            "competition": "1st Bundesliga",
+            "gender": "M",
+            "fixtureObservations": 11,
+            "basis": "explicit_alias_hint",
+            "state": "independent_identity_review_required"
+          }
+        ],
+        "state": "review_leads_available"
+      },
+      {
+        "key": "VB_GER_W_01",
+        "country": "Germany",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "1. Bundesliga Frauen",
+        "registryBindingCount": 0,
+        "reviewLeads": [
+          {
+            "provider": "Betapilive",
+            "country": "Germany",
+            "competition": "Germany. Bundesliga. Women",
+            "gender": "W",
+            "fixtureObservations": 4,
+            "basis": "explicit_alias_hint",
+            "state": "independent_identity_review_required"
+          }
+        ],
+        "state": "review_leads_available"
+      },
+      {
+        "key": "VB_ITA_M_01",
+        "country": "Italy",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "SuperLega",
+        "registryBindingCount": 0,
+        "reviewLeads": [
+          {
+            "provider": "Scores24",
+            "country": "Italy",
+            "competition": "SuperLega",
+            "gender": "M",
+            "fixtureObservations": 10,
+            "basis": "exact_name",
+            "state": "independent_identity_review_required"
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Italy",
+            "competition": "Italy. Superlega",
+            "gender": "M",
+            "fixtureObservations": 4,
+            "basis": "explicit_alias_hint",
+            "state": "independent_identity_review_required"
+          }
+        ],
+        "state": "review_leads_available"
+      },
+      {
+        "key": "VB_ITA_W_01",
+        "country": "Italy",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Serie A1 Femminile",
+        "registryBindingCount": 0,
+        "reviewLeads": [
+          {
+            "provider": "Scores24",
+            "country": "Italy",
+            "competition": "Serie A1, women",
+            "gender": "W",
+            "fixtureObservations": 14,
+            "basis": "explicit_alias_hint",
+            "state": "independent_identity_review_required"
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Italy",
+            "competition": "Italy. Serie A1. Women",
+            "gender": "W",
+            "fixtureObservations": 6,
+            "basis": "explicit_alias_hint",
+            "state": "independent_identity_review_required"
+          }
+        ],
+        "state": "review_leads_available"
+      },
+      {
+        "key": "VB_POL_M_01",
+        "country": "Poland",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "TAURON Liga",
+        "registryBindingCount": 0,
+        "reviewLeads": [
+          {
+            "provider": "Scores24",
+            "country": "Poland",
+            "competition": "Liga Siatkowki",
+            "gender": "M",
+            "fixtureObservations": 11,
+            "basis": "explicit_alias_hint",
+            "state": "independent_identity_review_required"
+          }
+        ],
+        "state": "review_leads_available"
+      },
+      {
+        "key": "VB_POL_W_01",
+        "country": "Poland",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "TAURON Liga Kobiet",
+        "registryBindingCount": 0,
+        "reviewLeads": [
+          {
+            "provider": "Scores24",
+            "country": "Poland",
+            "competition": "Liga Siatkowki, women",
+            "gender": "W",
+            "fixtureObservations": 8,
+            "basis": "explicit_alias_hint",
+            "state": "independent_identity_review_required"
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Poland",
+            "competition": "Poland. Tauron Liga. Women",
+            "gender": "W",
+            "fixtureObservations": 2,
+            "basis": "explicit_alias_hint",
+            "state": "independent_identity_review_required"
+          }
+        ],
+        "state": "review_leads_available"
+      },
+      {
+        "key": "VB_RUS_M_01",
+        "country": "Russia",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Superliga",
+        "registryBindingCount": 0,
+        "reviewLeads": [
+          {
+            "provider": "Scores24",
+            "country": "Russia",
+            "competition": "Superliga",
+            "gender": "M",
+            "fixtureObservations": 17,
+            "basis": "exact_name",
+            "state": "independent_identity_review_required"
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Russia",
+            "competition": "Russia. Superleague",
+            "gender": "M",
+            "fixtureObservations": 1,
+            "basis": "explicit_alias_hint",
+            "state": "independent_identity_review_required"
+          }
+        ],
+        "state": "review_leads_available"
+      },
+      {
+        "key": "VB_RUS_W_01",
+        "country": "Russia",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Superliga Women",
+        "registryBindingCount": 0,
+        "reviewLeads": [
+          {
+            "provider": "Betapilive",
+            "country": "Russia",
+            "competition": "Russia. Superleague. Women",
+            "gender": "W",
+            "fixtureObservations": 2,
+            "basis": "explicit_alias_hint",
+            "state": "independent_identity_review_required"
+          },
+          {
+            "provider": "Scores24",
+            "country": "Russia",
+            "competition": "Superliga, women",
+            "gender": "W",
+            "fixtureObservations": 2,
+            "basis": "exact_name",
+            "state": "independent_identity_review_required"
+          }
+        ],
+        "state": "review_leads_available"
+      },
+      {
+        "key": "VB_TUR_M_01",
+        "country": "Türkiye",
+        "continent": "Europe",
+        "gender": "M",
+        "candidateLeague": "Efeler Ligi",
+        "registryBindingCount": 0,
+        "reviewLeads": [],
+        "state": "discover_source"
+      },
+      {
+        "key": "VB_TUR_W_01",
+        "country": "Türkiye",
+        "continent": "Europe",
+        "gender": "W",
+        "candidateLeague": "Sultanlar Ligi",
+        "registryBindingCount": 0,
+        "reviewLeads": [
+          {
+            "provider": "Scores24",
+            "country": "Turkey",
+            "competition": "Sultanlar Ligi, women",
+            "gender": "W",
+            "fixtureObservations": 11,
+            "basis": "explicit_alias_hint",
+            "state": "independent_identity_review_required"
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Turkey",
+            "competition": "Turkey Championship. Women",
+            "gender": "W",
+            "fixtureObservations": 3,
+            "basis": "explicit_alias_hint",
+            "state": "independent_identity_review_required"
+          }
+        ],
+        "state": "review_leads_available"
+      },
+      {
+        "key": "VB_USA_M_01",
+        "country": "United States",
+        "continent": "North America",
+        "gender": "M",
+        "candidateLeague": "Volleyball League of America – Tier 1",
+        "registryBindingCount": 0,
+        "reviewLeads": [],
+        "state": "discover_source"
+      },
+      {
+        "key": "VB_USA_W_01",
+        "country": "United States",
+        "continent": "North America",
+        "gender": "W",
+        "candidateLeague": "LOVB Pro",
+        "registryBindingCount": 0,
+        "reviewLeads": [],
+        "state": "discover_source"
+      },
+      {
+        "key": "VB_USA_W_02",
+        "country": "United States",
+        "continent": "North America",
+        "gender": "W",
+        "candidateLeague": "Major League Volleyball",
+        "registryBindingCount": 0,
+        "reviewLeads": [],
+        "state": "discover_source"
+      },
+      {
+        "key": "VB_ARG_M_01",
+        "country": "Argentina",
+        "continent": "South America",
+        "gender": "M",
+        "candidateLeague": "Liga de Voleibol Argentina",
+        "registryBindingCount": 0,
+        "reviewLeads": [],
+        "state": "discover_source"
+      },
+      {
+        "key": "VB_ARG_W_01",
+        "country": "Argentina",
+        "continent": "South America",
+        "gender": "W",
+        "candidateLeague": "Liga Argentina Femenina",
+        "registryBindingCount": 0,
+        "reviewLeads": [],
+        "state": "discover_source"
+      },
+      {
+        "key": "VB_BRA_M_01",
+        "country": "Brazil",
+        "continent": "South America",
+        "gender": "M",
+        "candidateLeague": "Superliga Masculina",
+        "registryBindingCount": 0,
+        "reviewLeads": [],
+        "state": "discover_source"
+      },
+      {
+        "key": "VB_BRA_W_01",
+        "country": "Brazil",
+        "continent": "South America",
+        "gender": "W",
+        "candidateLeague": "Superliga Feminina",
+        "registryBindingCount": 0,
+        "reviewLeads": [
+          {
+            "provider": "Betapilive",
+            "country": "Brazil",
+            "competition": "Brazil. SuperLiga. Women",
+            "gender": "W",
+            "fixtureObservations": 4,
+            "basis": "explicit_alias_hint",
+            "state": "independent_identity_review_required"
+          }
+        ],
+        "state": "review_leads_available"
+      }
+    ],
+    "ambiguousScopes": [],
+    "unassignedObservedScopes": [
+      {
+        "provider": "Scores24",
+        "country": "World",
+        "competition": "Champions League, women",
+        "gender": "W",
+        "fixtureObservations": 13
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Germany",
+        "competition": "Germany. Bundesliga 2. North. Women",
+        "gender": "W",
+        "fixtureObservations": 8
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Germany",
+        "competition": "Germany. Bundesliga 2. South. Women",
+        "gender": "W",
+        "fixtureObservations": 7
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Belgium",
+        "competition": "Belgium Championship. Women",
+        "gender": "W",
+        "fixtureObservations": 6
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Denmark",
+        "competition": "Denmark. Division 1. Women",
+        "gender": "W",
+        "fixtureObservations": 6
+      },
+      {
+        "provider": "ESPN",
+        "country": "USA",
+        "competition": "NCAA Women's Volleyball",
+        "gender": "W",
+        "fixtureObservations": 6
+      },
+      {
+        "provider": "Betapilive",
+        "country": "India",
+        "competition": "Indian Championship. Prime league",
+        "gender": "M",
+        "fixtureObservations": 5
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Italy",
+        "competition": "Italy. Serie A2. Women",
+        "gender": "W",
+        "fixtureObservations": 5
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Peru",
+        "competition": "Peru Championship. Women",
+        "gender": "W",
+        "fixtureObservations": 5
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Portugal",
+        "competition": "Portugal. 1 Division. Women",
+        "gender": "W",
+        "fixtureObservations": 5
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Slovakia",
+        "competition": "Slovakia. Extraliga. Women",
+        "gender": "W",
+        "fixtureObservations": 5
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Spain",
+        "competition": "Spain. SuperLiga. Women",
+        "gender": "W",
+        "fixtureObservations": 5
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Austria",
+        "competition": "Austria. Bundesliga 2. Women",
+        "gender": "W",
+        "fixtureObservations": 4
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Czech Republic",
+        "competition": "Czech Republic. Extraliga. Women",
+        "gender": "W",
+        "fixtureObservations": 4
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Germany",
+        "competition": "Germany. Bundesliga 2. Women",
+        "gender": "W",
+        "fixtureObservations": 4
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Netherlands",
+        "competition": "Netherlands Championship. Women",
+        "gender": "W",
+        "fixtureObservations": 4
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Poland",
+        "competition": "Poland. League 1. Women",
+        "gender": "W",
+        "fixtureObservations": 4
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Serbia",
+        "competition": "Serbia. Superleague. Women",
+        "gender": "W",
+        "fixtureObservations": 4
+      },
+      {
+        "provider": "Scores24",
+        "country": "World",
+        "competition": "FIVB Club World Championships, women",
+        "gender": "W",
+        "fixtureObservations": 4
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Croatia",
+        "competition": "Croatia. 1. Liga. Women",
+        "gender": "W",
+        "fixtureObservations": 3
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Croatia",
+        "competition": "Croatia. SuperLeague. Women",
+        "gender": "W",
+        "fixtureObservations": 3
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Denmark",
+        "competition": "Denmark. Volleyligaen. Women",
+        "gender": "W",
+        "fixtureObservations": 3
+      },
+      {
+        "provider": "Betapilive",
+        "country": "World",
+        "competition": "FIVB Club World Championship. Women - Play-off",
+        "gender": "W",
+        "fixtureObservations": 3
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Kazakhstan",
+        "competition": "Kazakhstan. National League. Women",
+        "gender": "W",
+        "fixtureObservations": 3
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Montenegro",
+        "competition": "Montenegro Championship. Superleague. Women",
+        "gender": "W",
+        "fixtureObservations": 3
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Russia",
+        "competition": "Russia. League Pro. Women",
+        "gender": "W",
+        "fixtureObservations": 3
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Austria",
+        "competition": "Austria. Bundesliga. Women",
+        "gender": "W",
+        "fixtureObservations": 2
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Europe",
+        "competition": "CEV Challenge Cup. Women",
+        "gender": "W",
+        "fixtureObservations": 2
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Europe",
+        "competition": "CEV Champions League. Women",
+        "gender": "W",
+        "fixtureObservations": 2
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Greece",
+        "competition": "Greece. A1. Women",
+        "gender": "W",
+        "fixtureObservations": 2
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Hungary",
+        "competition": "Hungary Championship. Women",
+        "gender": "W",
+        "fixtureObservations": 2
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Slovenia",
+        "competition": "Slovenia. Superliga. Women",
+        "gender": "W",
+        "fixtureObservations": 2
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Sweden",
+        "competition": "Sweden. Elitserien. Women",
+        "gender": "W",
+        "fixtureObservations": 2
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Ukraine",
+        "competition": "Ukraine. Superleague. Women",
+        "gender": "W",
+        "fixtureObservations": 2
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Austria",
+        "competition": "Austria Cup. Women",
+        "gender": "W",
+        "fixtureObservations": 1
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Bulgaria",
+        "competition": "Bulgaria Cup. Women",
+        "gender": "W",
+        "fixtureObservations": 1
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Europe",
+        "competition": "CEV Cup. Women",
+        "gender": "W",
+        "fixtureObservations": 1
+      },
+      {
+        "provider": "Betapilive",
+        "country": "England",
+        "competition": "England. Super League. Women",
+        "gender": "W",
+        "fixtureObservations": 1
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Iceland",
+        "competition": "Iceland Championship. League 1. Women",
+        "gender": "W",
+        "fixtureObservations": 1
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Norway",
+        "competition": "Norway. Eliteserien. Women",
+        "gender": "W",
+        "fixtureObservations": 1
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Romania",
+        "competition": "Romania. Divizia A1. Women",
+        "gender": "W",
+        "fixtureObservations": 1
+      },
+      {
+        "provider": "Betapilive",
+        "country": "Switzerland",
+        "competition": "Switzerland. NLA. Women",
+        "gender": "W",
+        "fixtureObservations": 1
+      }
+    ],
+    "verifiedSeasonCoveragePct": null,
+    "note": "Roadmap slots are targets, not named or completed leagues. Review leads are not approved aliases or bindings. Unassigned scopes may overlap each other or Priority A. Official season denominators and approved source IDs are required."
+  },
+  "leagueSourceReview": {
+    "version": "6.31",
+    "sourceGeneratedAt": "2026-12-15T02:04:34.199452+00:00",
+    "reportFresh": true,
+    "targetLeagues": 33,
+    "leaguesWithDailyReviewLeads": 12,
+    "registeredBindingLeagues": 0,
+    "matchedProviderRows": 118,
+    "unresolvedProviderRows": {
+      "unknown_gender": 220,
+      "no_candidate": 152
+    },
+    "reviewQueue": [
+      {
+        "key": "VB_ITA_W_01",
+        "country": "Italy",
+        "gender": "W",
+        "league": "Serie A1 Femminile",
+        "registryBindingCount": 0,
+        "observations": [
+          {
+            "date": "2026-12-13",
+            "provider": "Betapilive",
+            "country": "Italy",
+            "competition": "Italy. Serie A1. Women",
+            "rows": 5,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 43.33
+          },
+          {
+            "date": "2026-12-13",
+            "provider": "Scores24",
+            "country": "Italy",
+            "competition": "Serie A1, women",
+            "rows": 6,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 86.39
+          },
+          {
+            "date": "2026-12-14",
+            "provider": "Betapilive",
+            "country": "Italy",
+            "competition": "Italy. Serie A1. Women",
+            "rows": 1,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 50.0
+          },
+          {
+            "date": "2026-12-14",
+            "provider": "Scores24",
+            "country": "Italy",
+            "competition": "Serie A1, women",
+            "rows": 1,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 88.0
+          },
+          {
+            "date": "2026-12-20",
+            "provider": "Scores24",
+            "country": "Italy",
+            "competition": "Serie A1, women",
+            "rows": 6,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 75.0
+          },
+          {
+            "date": "2026-12-21",
+            "provider": "Scores24",
+            "country": "Italy",
+            "competition": "Serie A1, women",
+            "rows": 1,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 75.0
+          }
+        ],
+        "observedRows": 20,
+        "observedDays": 4,
+        "providers": [
+          "Betapilive",
+          "Scores24"
+        ],
+        "state": "review_provider_competition_and_season_ids",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_RUS_M_01",
+        "country": "Russia",
+        "gender": "M",
+        "league": "Superliga",
+        "registryBindingCount": 0,
+        "observations": [
+          {
+            "date": "2026-12-13",
+            "provider": "Scores24",
+            "country": "Russia",
+            "competition": "Superliga",
+            "rows": 2,
+            "basis": "exact_name",
+            "storedFieldCoveragePct": 88.0
+          },
+          {
+            "date": "2026-12-15",
+            "provider": "Scores24",
+            "country": "Russia",
+            "competition": "Superliga",
+            "rows": 2,
+            "basis": "exact_name",
+            "storedFieldCoveragePct": 83.33
+          },
+          {
+            "date": "2026-12-15",
+            "provider": "Betapilive",
+            "country": "Russia",
+            "competition": "Russia. Superleague",
+            "rows": 1,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 83.33
+          },
+          {
+            "date": "2026-12-16",
+            "provider": "Scores24",
+            "country": "Russia",
+            "competition": "Superliga",
+            "rows": 3,
+            "basis": "exact_name",
+            "storedFieldCoveragePct": 83.33
+          },
+          {
+            "date": "2026-12-17",
+            "provider": "Scores24",
+            "country": "Russia",
+            "competition": "Superliga",
+            "rows": 2,
+            "basis": "exact_name",
+            "storedFieldCoveragePct": 83.33
+          },
+          {
+            "date": "2026-12-18",
+            "provider": "Scores24",
+            "country": "Russia",
+            "competition": "Superliga",
+            "rows": 1,
+            "basis": "exact_name",
+            "storedFieldCoveragePct": 75.0
+          },
+          {
+            "date": "2026-12-19",
+            "provider": "Scores24",
+            "country": "Russia",
+            "competition": "Superliga",
+            "rows": 1,
+            "basis": "exact_name",
+            "storedFieldCoveragePct": 75.0
+          },
+          {
+            "date": "2026-12-20",
+            "provider": "Scores24",
+            "country": "Russia",
+            "competition": "Superliga",
+            "rows": 3,
+            "basis": "exact_name",
+            "storedFieldCoveragePct": 75.0
+          },
+          {
+            "date": "2026-12-21",
+            "provider": "Scores24",
+            "country": "Russia",
+            "competition": "Superliga",
+            "rows": 3,
+            "basis": "exact_name",
+            "storedFieldCoveragePct": 75.0
+          }
+        ],
+        "observedRows": 18,
+        "observedDays": 8,
+        "providers": [
+          "Betapilive",
+          "Scores24"
+        ],
+        "state": "review_provider_competition_and_season_ids",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_ITA_M_01",
+        "country": "Italy",
+        "gender": "M",
+        "league": "SuperLega",
+        "registryBindingCount": 0,
+        "observations": [
+          {
+            "date": "2026-12-13",
+            "provider": "Betapilive",
+            "country": "Italy",
+            "competition": "Italy. Superlega",
+            "rows": 2,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 54.17
+          },
+          {
+            "date": "2026-12-13",
+            "provider": "Scores24",
+            "country": "Italy",
+            "competition": "SuperLega",
+            "rows": 2,
+            "basis": "exact_name",
+            "storedFieldCoveragePct": 88.0
+          },
+          {
+            "date": "2026-12-14",
+            "provider": "Betapilive",
+            "country": "Italy",
+            "competition": "Italy. Superlega",
+            "rows": 2,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 45.83
+          },
+          {
+            "date": "2026-12-14",
+            "provider": "Scores24",
+            "country": "Italy",
+            "competition": "SuperLega",
+            "rows": 3,
+            "basis": "exact_name",
+            "storedFieldCoveragePct": 88.0
+          },
+          {
+            "date": "2026-12-20",
+            "provider": "Scores24",
+            "country": "Italy",
+            "competition": "SuperLega",
+            "rows": 1,
+            "basis": "exact_name",
+            "storedFieldCoveragePct": 75.0
+          },
+          {
+            "date": "2026-12-21",
+            "provider": "Scores24",
+            "country": "Italy",
+            "competition": "SuperLega",
+            "rows": 4,
+            "basis": "exact_name",
+            "storedFieldCoveragePct": 75.0
+          }
+        ],
+        "observedRows": 14,
+        "observedDays": 4,
+        "providers": [
+          "Betapilive",
+          "Scores24"
+        ],
+        "state": "review_provider_competition_and_season_ids",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_TUR_W_01",
+        "country": "Türkiye",
+        "gender": "W",
+        "league": "Sultanlar Ligi",
+        "registryBindingCount": 0,
+        "observations": [
+          {
+            "date": "2026-12-13",
+            "provider": "Betapilive",
+            "country": "Turkey",
+            "competition": "Turkey Championship. Women",
+            "rows": 3,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 47.22
+          },
+          {
+            "date": "2026-12-13",
+            "provider": "Scores24",
+            "country": "Turkey",
+            "competition": "Sultanlar Ligi, women",
+            "rows": 4,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 84.85
+          },
+          {
+            "date": "2026-12-20",
+            "provider": "Scores24",
+            "country": "Turkey",
+            "competition": "Sultanlar Ligi, women",
+            "rows": 7,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 75.0
+          }
+        ],
+        "observedRows": 14,
+        "observedDays": 2,
+        "providers": [
+          "Betapilive",
+          "Scores24"
+        ],
+        "state": "review_provider_competition_and_season_ids",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_GER_M_01",
+        "country": "Germany",
+        "gender": "M",
+        "league": "1. Bundesliga",
+        "registryBindingCount": 0,
+        "observations": [
+          {
+            "date": "2026-12-13",
+            "provider": "Scores24",
+            "country": "Germany",
+            "competition": "1st Bundesliga",
+            "rows": 5,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 88.0
+          },
+          {
+            "date": "2026-12-19",
+            "provider": "Scores24",
+            "country": "Germany",
+            "competition": "1st Bundesliga",
+            "rows": 1,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 75.0
+          },
+          {
+            "date": "2026-12-20",
+            "provider": "Scores24",
+            "country": "Germany",
+            "competition": "1st Bundesliga",
+            "rows": 5,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 75.0
+          }
+        ],
+        "observedRows": 11,
+        "observedDays": 3,
+        "providers": [
+          "Scores24"
+        ],
+        "state": "review_provider_competition_and_season_ids",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_POL_M_01",
+        "country": "Poland",
+        "gender": "M",
+        "league": "TAURON Liga",
+        "registryBindingCount": 0,
+        "observations": [
+          {
+            "date": "2026-12-13",
+            "provider": "Scores24",
+            "country": "Poland",
+            "competition": "Liga Siatkowki",
+            "rows": 2,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 88.0
+          },
+          {
+            "date": "2026-12-14",
+            "provider": "Scores24",
+            "country": "Poland",
+            "competition": "Liga Siatkowki",
+            "rows": 2,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 88.0
+          },
+          {
+            "date": "2026-12-15",
+            "provider": "Scores24",
+            "country": "Poland",
+            "competition": "Liga Siatkowki",
+            "rows": 1,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 88.0
+          },
+          {
+            "date": "2026-12-18",
+            "provider": "Scores24",
+            "country": "Poland",
+            "competition": "Liga Siatkowki",
+            "rows": 2,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 75.0
+          },
+          {
+            "date": "2026-12-19",
+            "provider": "Scores24",
+            "country": "Poland",
+            "competition": "Liga Siatkowki",
+            "rows": 1,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 75.0
+          },
+          {
+            "date": "2026-12-20",
+            "provider": "Scores24",
+            "country": "Poland",
+            "competition": "Liga Siatkowki",
+            "rows": 2,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 75.0
+          },
+          {
+            "date": "2026-12-21",
+            "provider": "Scores24",
+            "country": "Poland",
+            "competition": "Liga Siatkowki",
+            "rows": 1,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 75.0
+          }
+        ],
+        "officialNameEvidence": {
+          "currentSeason": "2026/2027",
+          "currentName": "TAURON Liga",
+          "previousName": "PlusLiga",
+          "previousThrough": "2025/2026",
+          "source": "https://media.tauron.pl/pr/874257/tauron-rozszerza-wspolprace-z-polska-liga-siatkowki-historyczna-umowa-do-2030-roku",
+          "basis": "official sponsorship announcement; not provider identity"
+        },
+        "observedRows": 11,
+        "observedDays": 7,
+        "providers": [
+          "Scores24"
+        ],
+        "state": "review_provider_competition_and_season_ids",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_POL_W_01",
+        "country": "Poland",
+        "gender": "W",
+        "league": "TAURON Liga Kobiet",
+        "registryBindingCount": 0,
+        "observations": [
+          {
+            "date": "2026-12-13",
+            "provider": "Scores24",
+            "country": "Poland",
+            "competition": "Liga Siatkowki, women",
+            "rows": 1,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 83.33
+          },
+          {
+            "date": "2026-12-14",
+            "provider": "Betapilive",
+            "country": "Poland",
+            "competition": "Poland. Tauron Liga. Women",
+            "rows": 1,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 41.67
+          },
+          {
+            "date": "2026-12-14",
+            "provider": "Scores24",
+            "country": "Poland",
+            "competition": "Liga Siatkowki, women",
+            "rows": 1,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 88.0
+          },
+          {
+            "date": "2026-12-15",
+            "provider": "Betapilive",
+            "country": "Poland",
+            "competition": "Poland. Tauron Liga. Women",
+            "rows": 1,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 41.67
+          },
+          {
+            "date": "2026-12-15",
+            "provider": "Scores24",
+            "country": "Poland",
+            "competition": "Liga Siatkowki, women",
+            "rows": 1,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 88.0
+          },
+          {
+            "date": "2026-12-19",
+            "provider": "Scores24",
+            "country": "Poland",
+            "competition": "Liga Siatkowki, women",
+            "rows": 1,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 75.0
+          },
+          {
+            "date": "2026-12-20",
+            "provider": "Scores24",
+            "country": "Poland",
+            "competition": "Liga Siatkowki, women",
+            "rows": 2,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 75.0
+          },
+          {
+            "date": "2026-12-21",
+            "provider": "Scores24",
+            "country": "Poland",
+            "competition": "Liga Siatkowki, women",
+            "rows": 2,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 75.0
+          }
+        ],
+        "officialNameEvidence": {
+          "currentSeason": "2026/2027",
+          "currentName": "TAURON Liga Kobiet",
+          "previousName": "TAURON Liga",
+          "previousThrough": "2025/2026",
+          "source": "https://media.tauron.pl/pr/874257/tauron-rozszerza-wspolprace-z-polska-liga-siatkowki-historyczna-umowa-do-2030-roku",
+          "basis": "official sponsorship announcement; not provider identity"
+        },
+        "observedRows": 10,
+        "observedDays": 6,
+        "providers": [
+          "Betapilive",
+          "Scores24"
+        ],
+        "state": "review_provider_competition_and_season_ids",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_FRA_W_01",
+        "country": "France",
+        "gender": "W",
+        "league": "Saforelle Power 6",
+        "registryBindingCount": 0,
+        "observations": [
+          {
+            "date": "2026-12-13",
+            "provider": "Betapilive",
+            "country": "France",
+            "competition": "France. Pro A. Women",
+            "rows": 6,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 44.44
+          }
+        ],
+        "observedRows": 6,
+        "observedDays": 1,
+        "providers": [
+          "Betapilive"
+        ],
+        "state": "review_provider_competition_and_season_ids",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_BRA_W_01",
+        "country": "Brazil",
+        "gender": "W",
+        "league": "Superliga Feminina",
+        "registryBindingCount": 0,
+        "observations": [
+          {
+            "date": "2026-12-13",
+            "provider": "Betapilive",
+            "country": "Brazil",
+            "competition": "Brazil. SuperLiga. Women",
+            "rows": 1,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 52.0
+          },
+          {
+            "date": "2026-12-15",
+            "provider": "Betapilive",
+            "country": "Brazil",
+            "competition": "Brazil. SuperLiga. Women",
+            "rows": 2,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 50.0
+          },
+          {
+            "date": "2026-12-16",
+            "provider": "Betapilive",
+            "country": "Brazil",
+            "competition": "Brazil. SuperLiga. Women",
+            "rows": 1,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 41.67
+          }
+        ],
+        "observedRows": 4,
+        "observedDays": 3,
+        "providers": [
+          "Betapilive"
+        ],
+        "state": "review_provider_competition_and_season_ids",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_GER_W_01",
+        "country": "Germany",
+        "gender": "W",
+        "league": "1. Bundesliga Frauen",
+        "registryBindingCount": 0,
+        "observations": [
+          {
+            "date": "2026-12-13",
+            "provider": "Betapilive",
+            "country": "Germany",
+            "competition": "Germany. Bundesliga. Women",
+            "rows": 4,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 41.67
+          }
+        ],
+        "observedRows": 4,
+        "observedDays": 1,
+        "providers": [
+          "Betapilive"
+        ],
+        "state": "review_provider_competition_and_season_ids",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_RUS_W_01",
+        "country": "Russia",
+        "gender": "W",
+        "league": "Superliga Women",
+        "registryBindingCount": 0,
+        "observations": [
+          {
+            "date": "2026-12-13",
+            "provider": "Betapilive",
+            "country": "Russia",
+            "competition": "Russia. Superleague. Women",
+            "rows": 2,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 41.67
+          },
+          {
+            "date": "2026-12-13",
+            "provider": "Scores24",
+            "country": "Russia",
+            "competition": "Superliga, women",
+            "rows": 2,
+            "basis": "exact_name",
+            "storedFieldCoveragePct": 88.0
+          }
+        ],
+        "observedRows": 4,
+        "observedDays": 1,
+        "providers": [
+          "Betapilive",
+          "Scores24"
+        ],
+        "state": "review_provider_competition_and_season_ids",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_KOR_W_01",
+        "country": "South Korea",
+        "gender": "W",
+        "league": "V-League Women",
+        "registryBindingCount": 0,
+        "observations": [
+          {
+            "date": "2026-12-13",
+            "provider": "Betapilive",
+            "country": "South Korea",
+            "competition": "South Korea Championship. Women",
+            "rows": 1,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 50.0
+          },
+          {
+            "date": "2026-12-15",
+            "provider": "Betapilive",
+            "country": "South Korea",
+            "competition": "South Korea Championship. Women",
+            "rows": 1,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 50.0
+          }
+        ],
+        "observedRows": 2,
+        "observedDays": 2,
+        "providers": [
+          "Betapilive"
+        ],
+        "state": "review_provider_competition_and_season_ids",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_ARG_M_01",
+        "country": "Argentina",
+        "gender": "M",
+        "league": "Liga de Voleibol Argentina",
+        "registryBindingCount": 0,
+        "observations": [],
+        "observedRows": 0,
+        "observedDays": 0,
+        "providers": [],
+        "state": "discover_official_source",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_ARG_W_01",
+        "country": "Argentina",
+        "gender": "W",
+        "league": "Liga Argentina Femenina",
+        "registryBindingCount": 0,
+        "observations": [],
+        "observedRows": 0,
+        "observedDays": 0,
+        "providers": [],
+        "state": "discover_official_source",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_BRA_M_01",
+        "country": "Brazil",
+        "gender": "M",
+        "league": "Superliga Masculina",
+        "registryBindingCount": 0,
+        "observations": [],
+        "observedRows": 0,
+        "observedDays": 0,
+        "providers": [],
+        "state": "discover_official_source",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CHN_M_01",
+        "country": "China",
+        "gender": "M",
+        "league": "Chinese Volleyball Super League",
+        "registryBindingCount": 0,
+        "observations": [],
+        "observedRows": 0,
+        "observedDays": 0,
+        "providers": [],
+        "state": "discover_official_source",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_CHN_W_01",
+        "country": "China",
+        "gender": "W",
+        "league": "Chinese Volleyball Super League Women",
+        "registryBindingCount": 0,
+        "observations": [],
+        "observedRows": 0,
+        "observedDays": 0,
+        "providers": [],
+        "state": "discover_official_source",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_FRA_M_01",
+        "country": "France",
+        "gender": "M",
+        "league": "Marmara SpikeLigue",
+        "registryBindingCount": 0,
+        "observations": [],
+        "observedRows": 0,
+        "observedDays": 0,
+        "providers": [],
+        "state": "discover_official_source",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_INA_M_01",
+        "country": "Indonesia",
+        "gender": "M",
+        "league": "Proliga",
+        "registryBindingCount": 0,
+        "observations": [],
+        "observedRows": 0,
+        "observedDays": 0,
+        "providers": [],
+        "state": "discover_official_source",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_INA_W_01",
+        "country": "Indonesia",
+        "gender": "W",
+        "league": "Proliga Women",
+        "registryBindingCount": 0,
+        "observations": [],
+        "observedRows": 0,
+        "observedDays": 0,
+        "providers": [],
+        "state": "discover_official_source",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_JPN_M_01",
+        "country": "Japan",
+        "gender": "M",
+        "league": "SV.LEAGUE Men",
+        "registryBindingCount": 0,
+        "observations": [],
+        "observedRows": 0,
+        "observedDays": 0,
+        "providers": [],
+        "state": "discover_official_source",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_JPN_W_01",
+        "country": "Japan",
+        "gender": "W",
+        "league": "SV.LEAGUE Women",
+        "registryBindingCount": 0,
+        "observations": [],
+        "observedRows": 0,
+        "observedDays": 0,
+        "providers": [],
+        "state": "discover_official_source",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_KOR_M_01",
+        "country": "South Korea",
+        "gender": "M",
+        "league": "V-League Men",
+        "registryBindingCount": 0,
+        "observations": [],
+        "observedRows": 0,
+        "observedDays": 0,
+        "providers": [],
+        "state": "discover_official_source",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_PHI_M_01",
+        "country": "Philippines",
+        "gender": "M",
+        "league": "Spikers' Turf",
+        "registryBindingCount": 0,
+        "observations": [],
+        "observedRows": 0,
+        "observedDays": 0,
+        "providers": [],
+        "state": "discover_official_source",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_PHI_W_01",
+        "country": "Philippines",
+        "gender": "W",
+        "league": "Premier Volleyball League",
+        "registryBindingCount": 0,
+        "observations": [],
+        "observedRows": 0,
+        "observedDays": 0,
+        "providers": [],
+        "state": "discover_official_source",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_THA_M_01",
+        "country": "Thailand",
+        "gender": "M",
+        "league": "Thailand League Men",
+        "registryBindingCount": 0,
+        "observations": [],
+        "observedRows": 0,
+        "observedDays": 0,
+        "providers": [],
+        "state": "discover_official_source",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_THA_W_01",
+        "country": "Thailand",
+        "gender": "W",
+        "league": "Thailand League Women",
+        "registryBindingCount": 0,
+        "observations": [],
+        "observedRows": 0,
+        "observedDays": 0,
+        "providers": [],
+        "state": "discover_official_source",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_TUR_M_01",
+        "country": "Türkiye",
+        "gender": "M",
+        "league": "Efeler Ligi",
+        "registryBindingCount": 0,
+        "observations": [],
+        "observedRows": 0,
+        "observedDays": 0,
+        "providers": [],
+        "state": "discover_official_source",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_USA_M_01",
+        "country": "United States",
+        "gender": "M",
+        "league": "Volleyball League of America – Tier 1",
+        "registryBindingCount": 0,
+        "observations": [],
+        "observedRows": 0,
+        "observedDays": 0,
+        "providers": [],
+        "state": "discover_official_source",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_USA_W_01",
+        "country": "United States",
+        "gender": "W",
+        "league": "LOVB Pro",
+        "registryBindingCount": 0,
+        "observations": [],
+        "observedRows": 0,
+        "observedDays": 0,
+        "providers": [],
+        "state": "discover_official_source",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_USA_W_02",
+        "country": "United States",
+        "gender": "W",
+        "league": "Major League Volleyball",
+        "registryBindingCount": 0,
+        "observations": [],
+        "observedRows": 0,
+        "observedDays": 0,
+        "providers": [],
+        "state": "discover_official_source",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_VIE_M_01",
+        "country": "Vietnam",
+        "gender": "M",
+        "league": "National Volleyball Championship Men",
+        "registryBindingCount": 0,
+        "observations": [],
+        "observedRows": 0,
+        "observedDays": 0,
+        "providers": [],
+        "state": "discover_official_source",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
+        "key": "VB_VIE_W_01",
+        "country": "Vietnam",
+        "gender": "W",
+        "league": "National Volleyball Championship Women",
+        "registryBindingCount": 0,
+        "observations": [],
+        "observedRows": 0,
+        "observedDays": 0,
+        "providers": [],
+        "state": "discover_official_source",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      }
+    ],
+    "note": "Daily provider rows can duplicate matches; name evidence and stored field coverage do not establish canonical identity or whole-season coverage."
+  }
 }
