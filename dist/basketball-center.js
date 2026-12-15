@@ -761,6 +761,7 @@ function leagueModuleMatrix(league,reports={},day,now=Date.now()){
   let toTarget=c?.eligible?Math.max(0,Math.ceil(c.eligible*target/100)-c.available):null;
   if(fields&&binding){
    const measured=fields.filter(f=>f.eligible>0),gaps=measured.filter(f=>f.state==='below_target');
+   if(!measured.length)state=d?.status==='no_matching_rows'?'no_sample':'unmeasured';
    if(measured.length){
     toTarget=measured.reduce((n,f)=>n+f.gap,0);
     state=gaps.length?'below_target':fields.some(f=>f.state==='unmeasured')?'partial_scope':'target_met';
@@ -772,6 +773,9 @@ function leagueModuleMatrix(league,reports={},day,now=Date.now()){
  const rt=m?reports.readiness.checkedAt:null,dt=d?reports.daily.checkedAt:null,ht=h?reports.historical.checkedAt:null;
  const finals=count(m?.completed)?m.completed:null;
  const histNote='ผลจบในคลังย้อนหลัง 365 วัน ไม่ใช่ความครบถ้วนการแข่งขันทั่วโลก';
+ const hourly=reports.hourly;
+ const health=valid(hourly,'hourly_retained_evidence_not_live_source_validation')?hourlyLeagueRows(hourly,reports.master?.leagues,now):null;
+ const dailyHealth=health?.rows.find(r=>r.id===league.id&&r.date===day);
  add('Basketball League Master',100,'league',{eligible:1,available:binding?1:0},'รหัสลีกที่ตรวจสอบแล้ว ไม่ใช่หลักฐานว่าแมตช์ครบ');
  add('Daily Matches',90,'daily',sum(cols),'เซลล์ที่วัดได้ '+day+' · '+(d?.measurement??'ยังไม่มีรายงาน')+' · ตรวจรายคอลัมน์ใน Priority A Columns',null,false,dt,fieldGoals);
  add('Upcoming Fixtures',90,'upcoming',null,'จำนวนแมตช์ล่วงหน้าในรายงาน readiness; ไม่ทราบจำนวนทั้งหมด',m?.upcoming,false,rt);
@@ -789,7 +793,7 @@ function leagueModuleMatrix(league,reports={},day,now=Date.now()){
  add('Ranking Graph',95,'historical',h?.metrics?.comparable,'แมตช์ที่อันดับทั้งสองฝ่ายเปรียบเทียบได้ในขอบเขตเดียวกัน',null,false,ht);
  add('Odds Graph',90,'historical',h?.metrics?.odds,'แมตช์ที่มีราคา A/B ก่อนเริ่มจากหลักฐานจริง',null,false,ht);
  add('Data Quality',90,'prioritycolumns',sum(cols),'ความครบถ้วนของเซลล์ที่วัดได้ ณ '+day+' ไม่ใช่ทุกคอลัมน์ทั่วโลก',null,false,dt,fieldGoals);
- add('Auto Update',100,'coverage',null,'ระบบรายชั่วโมงส่วนกลาง; ยังไม่มีหลักฐาน SLA ต่อลีก',null,true,rt);
+ add('Auto Update',100,'coverage',null,dailyHealth?'รายงานรายลีก ณ '+health.checkedAt+' · '+(health.fresh?'ไม่เกิน 1 ชั่วโมง':'รายงานเก่า')+' · '+dailyHealth.status+' · ยังไม่มีหลักฐาน SLA ต่อลีก':'ระบบรายชั่วโมงส่วนกลาง; ยังไม่มีหลักฐาน SLA ต่อลีก',null,true,health?.checkedAt??null);
  add('Performance',100,'performance',null,'ยังไม่มีการวัดความเร็วหน้าเว็บจริงรายลีก',null,true);
  add('CSV / Excel Export',100,'historical',null,'รองรับ CSV ที่ Excel เปิดได้; ยังไม่รับรอง XLSX หรือทุกรายงาน',null,true);
  return result;
@@ -824,7 +828,36 @@ function hourlyLeagueRows(health,master,now=Date.now()){
  const age=Date.parse(q.checkedAt),fresh=q.state==='fresh'&&Number.isFinite(age)&&age<=now&&now-age<=3600000&&now-Date.parse(health.checkedAt)<=3600000;
  return {days:q.days,checkedAt:q.checkedAt,fresh,rows:q.rows.map(r=>({...r,name:names.get(r.id).name,country:names.get(r.id).country,gender:names.get(r.id).gender}))};
 }
-const api={hourlyLeagueRows,leagueSeasonInventory,boundPlayerMetadata,playerBiography,teamDossier,teamDossierCsv,basketballOddsWindow,basketballOddsMovementSvg,basketballOddsMovementCsv,basketballPrematchHistory,leagueDailyFieldGoals,leagueModuleMatrix,leagueCoverageGroups,leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison,historicalRankPair,historicalPreOdds,rankTrendSvg,historicalChartSvg,historicalCsv,standingsEvidence,compareStandingSeasons,teamEvidence,combinedTeamDirectory,archiveRangePlan,sampleReadiness,boundApiPlayers,apiPlayerRecords,lineupContinuity,playerCareer,performanceWindows,playerMetricWindows,teamPerformanceWindows,performanceWindowSvg,teamSeasonPerformance,performanceExport,reviewedApiFixture};
+// Portfolio validation: classify each module independently. Never average
+// heterogeneous percentages or count no evidence as complete.
+function leaguePortfolioValidation(master,reports={},day,now=Date.now()){
+ if(master?.sport!=='basketball'||!Array.isArray(master.leagues)||!master.leagues.length||master.leagues.some(l=>typeof l?.id!=='string'||!l.id.trim())||new Set(master.leagues.map(l=>l.id)).size!==master.leagues.length||!dateOk(day)||!Number.isFinite(now))return null;
+ const states=['target_met','below_target','partial_scope','observed_only','feature_only','no_sample','unmeasured','unmapped','stale_evidence'];
+ const blank=()=>Object.fromEntries(states.map(k=>[k,0]));
+ const summary=blank(),byModule=new Map(),rows=[];
+ for(const l of master.leagues){
+  const modules=leagueModuleMatrix(l,{...reports,master},day,now);
+  if(modules.length!==20||new Set(modules.map(m=>m.name)).size!==20)return null;
+  const counts=blank();
+  for(const m of modules){
+   // Only daily data claims expire after one hour; historical and standings
+   // reports retain their original timestamps and evidence limits.
+   const daily=[2,7,17].includes(m.no),at=Date.parse(m.checkedAt);
+   const state=daily&&['target_met','below_target','partial_scope'].includes(m.state)&&(!Number.isFinite(at)||now-at>3600000)?'stale_evidence':m.state;
+   if(!states.includes(state))return null;
+   const g=byModule.get(m.no)??{no:m.no,name:m.name,counts:blank(),measured:0};
+   g.counts[state]++;g.measured+=m.eligible>0?1:0;byModule.set(m.no,g);
+   counts[state]++;summary[state]++;
+   rows.push({id:l.id,league:l.name,country:l.country,gender:l.gender,provider:sourceScope(l)?.provider??null,no:m.no,module:m.name,state,sourceState:m.state,target:m.target,eligible:m.eligible,available:m.available,pct:m.pct,toTarget:m.toTarget,checkedAt:m.checkedAt,note:m.note});
+  }
+ }
+ const leagues=master.leagues.map(l=>{
+  const own=rows.filter(r=>r.id===l.id),counts=blank();for(const r of own)counts[r.state]++;
+  return {id:l.id,name:l.name,country:l.country,gender:l.gender,provider:sourceScope(l)?.provider??null,counts,fullyValidated:counts.target_met===20};
+ });
+ return {schema:1,sport:'basketball',basis:'module_evidence_status_not_worldwide_completion',checkedAt:new Date(now).toISOString(),date:day,leagueCount:master.leagues.length,moduleCount:20,checkCount:rows.length,fullyValidatedLeagues:leagues.filter(l=>l.fullyValidated).length,summary,byModule:[...byModule.values()],leagues,rows,requestsAttempted:0};
+}
+const api={leaguePortfolioValidation,hourlyLeagueRows,leagueSeasonInventory,boundPlayerMetadata,playerBiography,teamDossier,teamDossierCsv,basketballOddsWindow,basketballOddsMovementSvg,basketballOddsMovementCsv,basketballPrematchHistory,leagueDailyFieldGoals,leagueModuleMatrix,leagueCoverageGroups,leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison,historicalRankPair,historicalPreOdds,rankTrendSvg,historicalChartSvg,historicalCsv,standingsEvidence,compareStandingSeasons,teamEvidence,combinedTeamDirectory,archiveRangePlan,sampleReadiness,boundApiPlayers,apiPlayerRecords,lineupContinuity,playerCareer,performanceWindows,playerMetricWindows,teamPerformanceWindows,performanceWindowSvg,teamSeasonPerformance,performanceExport,reviewedApiFixture};
 if(typeof window!=='undefined')window.RallybookBasketballCenter=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(typeof document==='undefined')return;
@@ -1404,9 +1437,9 @@ async function showLeagueModules(){
  const request=++boxRequest,league=selected,day=$('bc-cutoff').value;
  if(!league){$('bc-data').textContent='เลือกลีกก่อน';return;}
  $('bc-data').textContent='กำลังตรวจ 20 ระบบของลีก…';
- const [daily,historical]=await Promise.all([get('basketball-api/priority-column-plan.json').catch(()=>null),get('basketball-api/historical-coverage.json').catch(()=>null)]);
+ const [daily,historical,hourly]=await Promise.all([get('basketball-api/priority-column-plan.json').catch(()=>null),get('basketball-api/historical-coverage.json').catch(()=>null),get('basketball-api/hourly-health.json').catch(()=>null)]);
  if(request!==boxRequest||selected!==league||view!=='modules')return;
- const reports={readiness,daily,historical},data=leagueModuleMatrix(league,reports,day),labels={unmapped:'ยังไม่เชื่อมแหล่งข้อมูล',target_met:'ถึงเป้าหมายในขอบเขตที่วัด',below_target:'ต่ำกว่าเป้าหมาย',no_sample:'ไม่มีตัวอย่าง',observed_only:'พบข้อมูล / ไม่ทราบตัวหาร',feature_only:'มีฟังก์ชัน / ยังไม่วัด',unmeasured:'ยังไม่วัด',partial_scope:'ผ่านเฉพาะคอลัมน์ที่วัดได้'};
+ const master={sport:'basketball',leagues},reports={readiness,daily,historical,hourly,master},data=leagueModuleMatrix(league,reports,day),labels={unmapped:'ยังไม่เชื่อมแหล่งข้อมูล',target_met:'ถึงเป้าหมายในขอบเขตที่วัด',below_target:'ต่ำกว่าเป้าหมาย',no_sample:'ไม่มีตัวอย่าง',observed_only:'พบข้อมูล / ไม่ทราบตัวหาร',feature_only:'มีฟังก์ชัน / ยังไม่วัด',unmeasured:'ยังไม่วัด',partial_scope:'ผ่านเฉพาะคอลัมน์ที่วัดได้',stale_evidence:'หลักฐานรายวันเก่ากว่า 1 ชั่วโมง'};
  const heads=['No.','Module','Target %','Status','Eligible','Available','Coverage %','To target','Observed only','Evidence','Checked at'];
  const values=r=>[r.no,r.name,r.target,labels[r.state],r.eligible,r.available,r.pct,r.toTarget,r.observed,r.note,r.checkedAt];
  const body=data.map(r=>'<tr>'+values(r).map(v=>'<td>'+esc(v)+'</td>').join('')+'<td><button type="button" data-module-nav="'+esc(r.nav)+'">เปิด</button></td></tr>');
@@ -1426,6 +1459,22 @@ async function showLeagueModules(){
   const safe=v=>{let t=String(v??'');if(typeof v!=='number'&&/^\s*[=+@-]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';};
   saveHistoryFile('\ufeff'+out.map(r=>r.map(safe).join(',')).join('\r\n'),'text/csv;charset=utf-8','basketball-daily-field-goals-'+day+'.csv');
  };
+ const portfolio=leaguePortfolioValidation(master,reports,day);
+ if(portfolio){
+  $('bc-data').insertAdjacentHTML('beforeend','<h4>All leagues — 20-module validation</h4><p>'+portfolio.leagueCount+' ลีก · '+portfolio.checkCount+' รายการ · ผ่านครบทั้ง 20 ระบบ '+portfolio.fullyValidatedLeagues+' ลีก · ไม่ใช้ค่าเฉลี่ยเปอร์เซ็นต์ข้ามระบบ</p><div class="controls"><label>Module<select id="bc-portfolio-module"></select></label><label>Status<select id="bc-portfolio-state"></select></label><button id="bc-portfolio-export" type="button">Export filtered CSV</button></div><div id="bc-portfolio-summary"></div><div id="bc-portfolio-rows"></div>');
+  const states=Object.keys(portfolio.summary),mod=$('bc-portfolio-module'),state=$('bc-portfolio-state');
+  options(mod,portfolio.byModule.map(m=>({id:String(m.no),name:m.no+' · '+m.name})),'ทุกระบบ');
+  options(state,states.map(k=>({id:k,name:labels[k]??k})),'ทุกสถานะ');
+  $('bc-portfolio-summary').innerHTML=table(['Module',...states.map(k=>labels[k]??k)],portfolio.byModule.map(m=>'<tr>'+[m.name,...states.map(k=>m.counts[k])].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>'));
+  const heads=['League ID','League','Country','Gender','Provider','Module','Status','Eligible','Available','Coverage %','To target','Checked at'];
+  const values=r=>[r.id,r.league,r.country,r.gender,r.provider,r.module,labels[r.state]??r.state,r.eligible,r.available,r.pct,r.toTarget,r.checkedAt];
+  const draw=()=>{
+   const filtered=portfolio.rows.filter(r=>(!mod.value||String(r.no)===mod.value)&&(!state.value||r.state===state.value)).sort((a,b)=>(b.toTarget??-1)-(a.toTarget??-1)||a.id.localeCompare(b.id)||a.no-b.no);
+   $('bc-portfolio-rows').innerHTML='<p>พบ '+filtered.length+' รายการ · แสดงสูงสุด 200 รายการ · CSV ส่งออกทั้งหมดตามตัวกรอง</p>'+table(heads,filtered.slice(0,200).map(r=>'<tr>'+values(r).map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>'));
+   $('bc-portfolio-export').onclick=()=>{const safe=v=>{let t=String(v??'');if(typeof v!=='number'&&/^\s*[=+@-]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';};saveHistoryFile('\ufeff'+[['Date',...heads],...filtered.map(r=>[day,...values(r)])].map(r=>r.map(safe).join(',')).join('\r\n'),'text/csv;charset=utf-8','basketball-module-validation-'+day+'.csv');};
+  };
+  mod.onchange=state.onchange=draw;draw();
+ }
  $('bc-data').querySelectorAll('[data-module-nav]').forEach(b=>b.onclick=()=>{document.querySelector('[data-bc-view="'+b.dataset.moduleNav+'"]')?.click();});
 }
 function render(){
