@@ -102,13 +102,13 @@ function attachTeamRankOverlay(rows,sport,overlay){
  }
  return rows.map(r=>{
   const id=String(r.id),key=teamRankIdentity(r),e=entries.get(id);
-  return key&&e&&!ambiguous.has(id)&&e.identity===key?{...r,historicalRankOverlay:e.ranks,historicalPrematchOverlay:e.prematch??null,historicalRankConflicts:e.rankConflicts??null,historicalPrematchConflict:e.prematchConflict===true,historicalRankConflictAt:e.rankConflictAt??null,historicalPrematchConflictAt:e.prematchConflictAt??null}:r;
+  return key&&e&&!ambiguous.has(id)&&e.identity===key?{...r,historicalRankOverlay:e.ranks,historicalPrematchOverlay:e.prematch??null,historicalRankConflicts:e.rankConflicts??null,historicalPrematchConflict:e.prematchConflict===true,historicalRankConflictAt:e.rankConflictAt??null,historicalRankSideConflictAt:e.rankSideConflictAt??null,historicalPrematchConflictAt:e.prematchConflictAt??null}:r;
  });
 }
 
 function teamRankAt(r,side){
  if(!r||r.sourceConflicts||r.kickoffConfirmed===false||!knownTeam(side===0?r.aId:r.bId)||!Number.isFinite(rankTime(r.start)))return null;
- const start=rankTime(r.start),conflictAt=rankTime(r.historicalRankConflictAt);
+ const start=rankTime(r.start),cutoffs=[rankTime(r.historicalRankConflictAt),rankTime(r.historicalRankSideConflictAt?.[side])].filter(at=>Number.isFinite(at)&&at<start),conflictAt=cutoffs.length?Math.max(...cutoffs):NaN;
  const disputed=Number.isFinite(conflictAt)&&conflictAt<start;
  if(r.historicalRankConflicts?.[side]===true&&!disputed)return null;
  const candidates=[r.historicalRankOverlay?.[side],r.historicalRanks?.[side],r.standings?.[side],r.footballDataStandings?.[side]].filter(s=>{
