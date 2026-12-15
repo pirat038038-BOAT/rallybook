@@ -215,6 +215,7 @@ jobs:
           python scripts/push-verified-main.py
           if timeout 150s python scripts/refresh-explorer-career-high.py; then
             python scripts/check-career-high.py
+            node scripts/audit-daily-career-high-local.cjs
             git config user.name "rallybook-hourly-bot"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             if timeout 180s python scripts/tennis11-career-high-gap-inventory.py --publish; then
