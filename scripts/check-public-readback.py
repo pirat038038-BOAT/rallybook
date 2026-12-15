@@ -186,7 +186,18 @@ with tempfile.TemporaryDirectory() as tmp:
  assert packed_calls==[(profile,'a'*64,'test')]
  assert {x[0] for x in result['changed']}=={daily,name}
  assert hashes(packed,{daily,name},result)[name]==h
-print('PASS lossless profile gzip publication alongside verified retained legacy bytes')
+ # A first gzip publication can proceed even if no legacy raw profile exists.
+ absent={'revision':'test','files':{}}
+ result=select({},absent,packed,folder,today=today,approved=False,verify=lambda *args:None)
+ assert {x[0] for x in result['changed']}=={daily,name}
+ assert result['pendingProfileAssets'][0]['legacyState']=='not_verified'
+ assert hashes(packed,{profile,daily,name},result)=={daily:'c'*64,name:h}
+ # A modified gzip cannot stand in for the full source.
+ bad=folder/'bad-profile.gz';bad.write_bytes(gzip.compress(b'{"players":{}}'))
+ invalid={**packed,name:(hashlib.sha256(bad.read_bytes()).hexdigest(),bad.stat().st_size,bad)}
+ try:select({},absent,invalid,folder,today=today,approved=False,verify=lambda *args:None);raise AssertionError('Mismatching profile gzip accepted')
+ except RuntimeError as e:assert 'does not match source' in str(e)
+print('PASS lossless profile gzip publication with retained or absent legacy bytes')
 
 # An oversized gap report may use a verified lossless gzip even before
 # a legacy JSON revision exists. Do not bypass any other asset size guard.
