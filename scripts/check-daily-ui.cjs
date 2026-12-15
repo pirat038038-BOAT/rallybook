@@ -113,6 +113,25 @@ assert.equal(archiveCoverage.total.archiveOnly,2);assert.equal(archiveCoverage.t
 assert.equal(api.dailyCareerHighCoverage([],highData,highIndex).total.confirmedPct,null);
 assert(api.dailyCareerHighCoverageHTML(cov).includes('37.50%'));assert(api.dailyCareerHighCoverageHTML(cov).includes('ITF W15'));assert(api.dailyCareerHighCoverageHTML(cov).includes('ดีที่สุดในคลังเท่านั้น'));
 console.log('TENNIS_DAILY_CAREER_HIGH_COVERAGE_REGRESSION passed');
+// V4: reconcile all unresolved slots, group repeated linked players by discipline,
+ // retain every unknown doubles member, and prioritize existing stored evidence.
+const gapUrl='https://www.tennisexplorer.com/player/gap-a/';
+const gapBUrl='https://www.tennisexplorer.com/player/gap-b/';
+const gapA={url:gapUrl,name:'Gap A',gender:'women'},gapB={url:gapBUrl,name:'<Gap B>',gender:'women'};
+const gapData={explorerPlayers:{[gapUrl]:{name:'Different Name',provider:'TennisExplorer',source:gapUrl,tour:'women',records:{singles:{rank:1}}}}};
+const gapInput=[{a:gapA,b:gapB,discipline:'singles',event:{gender:'women',level:'ITF W15'}},{a:gapB,b:gapA,discipline:'singles',event:{gender:'women',level:'ITF W25'}},{a:{members:[gapA]},b:{members:[]},discipline:'doubles',event:{gender:'women',level:'ITF W15'}}];
+const gapReport=api.dailyCareerHighCoverage(gapInput,gapData,{});
+assert.equal(gapReport.total.slots,8);
+assert.equal(gapReport.gapRows.reduce((n,g)=>n+g.slots,0),8);
+assert.equal(gapReport.gapRows[0].reason,'stored_unresolved');
+assert.equal(gapReport.gapRows[0].a,1);assert.equal(gapReport.gapRows[0].b,1);
+assert.equal(gapReport.gapRows.filter(g=>g.reason==='unlinked').length,3);
+assert(api.dailyCareerHighCoverageHTML(gapReport).includes('&lt;Gap B&gt;'));
+assert(!api.dailyCareerHighCoverageHTML(gapReport).includes('<Gap B>'));
+assert(api.dailyCareerHighCoverage(gapInput,null,{}).gapRows.some(g=>g.reason==='not_loaded'));
+assert.equal(api.dailyCareerHighCoverage([{a:highPlayer,b:highPlayer,discipline:'singles',event:{gender:'women'}}],highData,highIndex).gapRows.length,0);
+console.log('PASS DB v4: gap priority, slot reconciliation, missing doubles members, escaped output and load failure');
+
 
 const conflictingHigh={...highData,archiveBestPlayers:{[highUrl]:{...highData.archiveBestPlayers[highUrl],records:{singles:{rank:8,date:'2025-02-01'},doubles:{rank:45,date:'2025-02-01'}}}}};
 const conflictHigh=shared.resolve(highPlayer,'singles',conflictingHigh);
