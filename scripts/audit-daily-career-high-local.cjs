@@ -5,7 +5,7 @@ const context=vm.createContext({window:{},Intl,Date});
 vm.runInContext(read('dist/career-high-resolver.js'),context);
 const daily=read('dist/daily.js'),start=daily.indexOf('function careerHighURL('),end=daily.indexOf('function dailyCareerHighCoverageHTML(',start);
 if(start<0||end<0)throw Error('Daily lookup entry points missing');
-vm.runInContext(daily.slice(start,end)+';window.auditLookup={dailyCareerHigh,buildCareerHighWtaIndex}',context);
+vm.runInContext(daily.slice(start,end)+';window.auditLookup={dailyCareerHigh,buildCareerHighWtaIndex,careerHighSideMembers}',context);
 const api=context.window.auditLookup;
 const data=JSON.parse(read('dist/career-high.json')),registry=JSON.parse(read('dist/daily/upcoming-registry.json')),history=JSON.parse(read('dist/ranking-history.json'));
 const index=api.buildCareerHighWtaIndex(data);
@@ -22,8 +22,8 @@ function missingReason(url,type,hasStored){
  return 'noStoredRank';
 }
 if(missingReason('', 'men-singles',false)!=='unlinked'||missingReason('x','unknown-singles',true)!=='storedButUnresolved'||missingReason('x','unknown-singles',false)!=='unknownTour')throw Error('Missing reason guard failed');
-for(const p of Object.values(registry.players||{})){
- if(p.members?.length)continue;
+for(const [key,p] of Object.entries(registry.players||{})){
+ if(key.startsWith('doubles-team/')||p.members?.length)continue;
  checked++;
  for(const kind of ['singles','doubles']){
   const type=(['men','women'].includes(p.gender)?p.gender:'unknown')+'-'+kind;
@@ -91,4 +91,19 @@ function scanPublications(){
  return {scope:'retained indexed complete TennisExplorer publications only; positive URL row is not identity verification or career-high evidence; absence in scanned files does not establish never ranked',byType:result};
 }
 if(process.argv.includes('--scan-publications'))console.log('TENNIS_DAILY_HISTORY_EVIDENCE_AUDIT '+JSON.stringify(scanPublications()));
-console.log('TENNIS_DAILY_CAREER_HIGH_LOCAL_AUDIT '+JSON.stringify({checkedRegistryEntries:checked,sourceCheckedAt:data.combinedCoverage?.checkedAt||null,scope:'upcoming registry individual entries; both disciplines separately; historical and exception candidates are not recovered ranks; unknown tour and missing identity separated',total,byType:counts}));
+// Team records are not individual profiles. Report unresolved teams separately.
+const teamRecovery={teamsWithoutMembers:0,memberSlots:0,linked:0,unlinked:0,confirmed:0,archiveOnly:0,review:0,linkedMissingRank:0,fullyLinkedTeams:0};
+for(const [key,side] of Object.entries(registry.players||{})){
+ if(!key.startsWith('doubles-team/')||side.members?.length)continue;
+ teamRecovery.teamsWithoutMembers++;teamRecovery.memberSlots+=2;
+ const members=api.careerHighSideMembers(key,side,registry.players,side.gender).careerHighMembers||[null,null];
+ if(members.every(Boolean))teamRecovery.fullyLinkedTeams++;
+ for(const p of members){
+  if(!p){teamRecovery.unlinked++;continue}
+  teamRecovery.linked++;
+  const h=api.dailyCareerHigh(p,'doubles',data,index);
+  teamRecovery[h?.needsReview?'review':h?.confirmed?'confirmed':h?'archiveOnly':'linkedMissingRank']++;
+ }
+}
+if(teamRecovery.linked+teamRecovery.unlinked!==teamRecovery.memberSlots||teamRecovery.confirmed+teamRecovery.archiveOnly+teamRecovery.review+teamRecovery.linkedMissingRank!==teamRecovery.linked)throw Error('Team coverage accounting mismatch');
+console.log('TENNIS_DAILY_CAREER_HIGH_LOCAL_AUDIT '+JSON.stringify({checkedRegistryEntries:checked,sourceCheckedAt:data.combinedCoverage?.checkedAt||null,scope:'upcoming registry individual entries, excluding doubles team records; both disciplines separately; historical and exception candidates are not recovered ranks; unknown tour and missing identity separated',total,byType:counts,teamRecovery}));
