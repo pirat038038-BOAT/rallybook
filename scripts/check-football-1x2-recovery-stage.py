@@ -42,6 +42,19 @@ class Tests(unittest.TestCase):
         self.assertEqual(stage(quotes(),[r])[0]['matches'][0],r)
         self.assertEqual(stage(quotes(),[ROW,ROW])[1]['filled'],0)
         self.assertEqual(stage(quotes('2026-12-12T04:30:00Z'))[1]['filled'],0)
+    def test_bound_cross_provider(self):
+        for provider,source,basis in [('MoviOdds','https://moviodds.com/odds?sport=soccer','market_polled_at'),('API-Football','https://www.api-football.com/','provider_snapshot_update')]:
+            q=[{**v,'provider':provider,'source':source,'observationBasis':basis,'sourceMatchId':'456','phase':'source_display','sourceIdentityBasis':'unique_exact_league_team_kickoff','sourceReversed':False,'sourceMarketGroupId':'40','sourceSelectionId':str(i+1)} for i,v in enumerate(quotes())]
+            _,r=stage(q)
+            self.assertEqual(r['filled'],1)
+            self.assertEqual(r['filledByProvider'],{provider:1})
+            self.assertEqual(r['crossProviderLegsAccepted'],3)
+            for change in ({'identityVerified':False},{'dailyBinding':{}},{'checkedAt':'2026-12-14T02:30:00Z'},{'phase':'opening'},{'sourceMatchId':'789'},{'sourceMarketGroupId':'99'}):
+                altered=copy.deepcopy(q);altered[2].update(change)
+                self.assertEqual(stage(altered)[1]['filled'],0)
+            if provider=='MoviOdds':
+                bad=copy.deepcopy(q);bad[2]['sourceSelectionId']=bad[0]['sourceSelectionId']
+                self.assertEqual(stage(bad)[1]['filled'],0)
     def test_empty(self):
         self.assertIsNone(stage([],[])[1]['after']['freshCoveragePct'])
 if __name__=='__main__':unittest.main()
