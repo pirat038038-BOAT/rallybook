@@ -9,6 +9,7 @@ on:
       - 'scripts/football-v11-league-odds-audit.py'
       - 'scripts/football-v11-hourly-health.py'
       - 'scripts/football-v11-league-dashboard.py'
+      - 'scripts/football-v11-league-export.py'
   workflow_dispatch:
   schedule:
     - cron: '23 * * * *'
@@ -40,6 +41,8 @@ jobs:
         run: |
           python scripts/football-v11-league-dashboard.py
           test -s football-league-dashboard.html
+      - name: Export Excel-compatible league reports
+        run: python scripts/football-v11-league-export.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -50,3 +53,8 @@ jobs:
             football-league-odds-audit.json
             football-hourly-health.json
             football-league-dashboard.html
+            football-league-master.csv
+            football-standings-recovery.csv
+            football-odds-coverage.csv
+            football-hourly-warnings.csv
+            football-alias-review.csv
