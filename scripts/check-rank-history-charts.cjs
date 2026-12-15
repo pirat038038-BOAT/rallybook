@@ -383,3 +383,17 @@ assert.equal(R.rankLatestMoversSheets([moversReport,moversMissing])[0].rows[2][4
 assert.equal(R.rankLatestMoversSheets([moversReport])[1].rows.length,5);
 assert(R.rankLatestMoversHtml([moversReport],'entry').includes('เข้าอันดับระหว่างสองประกาศ'));
 console.log('PASS V24 latest movers archive comparison and export');
+
+vm.runInContext(fs.readFileSync('dist/ranking-history-master.js','utf8'),c);
+const historicalMaster=c.window.RallybookHistoricalMaster;
+const historicalDoc={today:'2026-02-01',calendarVerified:true,expected:['2025-12-29','2026-01-05','2026-01-12','2026-01-12','2026-02-02'],publications:[['2025-12-29','',true],['2026-01-05','',true],['2026-01-20','',false]],players:{}};
+const historicalReport=historicalMaster.analyze(historicalDoc,'men-singles',{checkedAt:'2026-02-01T00:00:00Z',publications:{'men-singles':historicalDoc.expected}},'2026-02-01T01:00:00Z','2026-02-01',R);
+assert.equal(historicalReport.years[0].year,'2026');assert.equal(historicalReport.years[0].expected,2);assert.equal(historicalReport.years[0].coverage,50);assert.equal(historicalReport.years[0].unexpected,1);
+assert.equal(historicalReport.years[1].coverage,100);assert.equal(historicalReport.years.reduce((n,y)=>n+y.complete,0),historicalReport.coverage.complete);
+assert.equal(historicalMaster.annualCoverage({...historicalDoc,calendarVerified:false})[0].needed,null);
+const historicalSheets=historicalMaster.sheets([historicalReport,{key:'women-singles',error:'unavailable'}],R);
+assert.equal(historicalSheets.length,8);assert.equal(historicalSheets[0].rows.length,3);assert.equal(historicalSheets[0].rows[2][8],null);
+assert(historicalMaster.render([historicalReport],R).includes('50.00%'));
+assert(fs.readFileSync('dist/ranking-history-master.html','utf8').includes('historical-master-export'));
+assert(fs.readFileSync('dist/players.html','utf8').includes('href="ranking-history-master.html"'));
+console.log('PASS V25 historical master: annual coverage reconciliation, future cutoff, missing category, unified Excel and navigation');
