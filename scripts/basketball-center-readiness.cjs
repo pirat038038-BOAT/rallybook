@@ -50,6 +50,20 @@ function main(){
   const planOut=path.join(DIST,'basketball-api','priority-column-plan.json');
   fs.writeFileSync(planOut+'.tmp',JSON.stringify(plan));fs.renameSync(planOut+'.tmp',planOut);
  }catch(e){console.error('Priority column plan unavailable:',e.name);}
+ // V28: independent read-only integrity audit. Preserve the normal report
+ // even if an optional audit cannot be completed.
+ try{
+  const I=require('./basketball-database-integrity.cjs');
+  const integrity=I.audit(before,archiveDates,(kind,date,mid)=>{
+   if(kind==='apiPlayer'){
+    if(!A.dateOk(date)||typeof mid!=='string'||!/^[1-9][0-9]{0,11}$/.test(mid))throw Error('invalid player scope');
+    return read(path.join(DIST,'basketball-api','player-stats',date,mid+'.json.gz'));
+   }
+   return read(path.join(folders[kind],date+'.json.gz'));
+  },now);
+  const target=path.join(DIST,'basketball-api','database-integrity.json');
+  fs.writeFileSync(target+'.tmp',JSON.stringify(integrity));fs.renameSync(target+'.tmp',target);
+ }catch(e){console.error('Basketball integrity audit unavailable:',e.name);}
  const out=path.join(DIST,'basketball-api','league-readiness.json');
  fs.writeFileSync(out+'.tmp',JSON.stringify(report));fs.renameSync(out+'.tmp',out);
  console.log('BASKETBALL_LEAGUE_READINESS '+JSON.stringify(report.summary));
