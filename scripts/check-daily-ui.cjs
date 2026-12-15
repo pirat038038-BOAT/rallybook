@@ -60,6 +60,25 @@ assert.equal(api.dailyCareerHigh(cengiz,'singles',aliasDOB,{}),null);
 const aliasCoverage=api.dailyCareerHighCoverage([{a:cengiz,b:cengiz,discipline:'singles',event:{gender:'women'}}],cengizData,{});
 assert.equal(aliasCoverage.total.archiveOnly,2);
 assert.equal(aliasCoverage.total.bothSidesAvailable,1);
+// Compound surnames, omitted middle names, apostrophe and year suffix.
+for(const [short,full,dob] of [
+ ['Machado M.','Miguel Angel Machado','2006-06-10'],
+ ['Goncalves Ceolin J.','Joao Vitor Goncalves Ceolin','1999-05-03'],
+ ['Igor Ribeiro Marcondes','Marcondes Igor','1997-06-16'],
+ ['Mateus Alves','Alves Mateus (2001)','2001-01-23'],
+ ['Stefano Dagostino',"D'Agostino Stefano",'2003-11-03'],
+ ['Yannick Alexandrescou','Alexandrescou Yannick Theodor','2008-01-10']
+]){
+ const url='https://www.tennisexplorer.com/player/alias-test/';
+ const player={name:short,url,gender:'men',birthDate:dob};
+ const doc={archiveBestPlayers:{[url]:{name:full,tour:'men',source:url,records:{singles:{rank:300},doubles:{rank:700}}}}};
+ assert.equal(api.dailyCareerHigh(player,'singles',doc,{}).rank,300);
+ assert.equal(api.dailyCareerHigh(player,'doubles',doc,{}).rank,700);
+ assert.equal(api.dailyCareerHigh({...player,gender:'women'},'singles',doc,{}),null);
+ assert.equal(api.dailyCareerHigh({...player,url:highUrl},'singles',doc,{}),null);
+ assert.equal(api.dailyCareerHigh({...player,name:'Unrelated Person'},'singles',doc,{}),null);
+ if(full.includes('(2001)'))assert.equal(api.dailyCareerHigh({...player,birthDate:'2002-01-23'},'singles',doc,{}),null);
+}
 console.log('TENNIS_DAILY_CAREER_HIGH_REGRESSION passed');
 const covRows=[{a:highPlayer,b:{name:'Unknown',url:'https://www.tennisexplorer.com/player/unknown/'},discipline:'singles',event:{level:'WTA 125',gender:'women'}},{a:{members:[highPlayer,highPlayer]},b:{members:[{name:'Unlinked'}]},discipline:'doubles',event:{level:'ITF W15',gender:'women'}},{a:{name:'A'},b:{name:'B'},supplemental:true,event:{level:'Unknown'}}];
 const cov=api.dailyCareerHighCoverage(covRows,highData,highIndex);
