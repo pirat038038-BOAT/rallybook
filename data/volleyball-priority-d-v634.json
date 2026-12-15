@@ -1,0 +1,939 @@
+{
+  "schema": 1,
+  "source": "Provider catalog and federation discovery links; only listed IDs are catalog evidence, other names are candidates requiring verification.",
+  "scope": "Priority D; no approved bindings or verified season coverage",
+  "targets": [
+    {
+      "key": "VB_AVC_M_07",
+      "countryCode": "AVC",
+      "country": "Asia",
+      "continent": "Asia",
+      "gender": "M",
+      "candidateLeague": "Asian Championship",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "continental",
+      "sourceUrl": "https://api-volleyball.com/coverage",
+      "sourceEvidence": "provider_catalog_listing",
+      "providerLeads": [
+        {
+          "provider": "API Volleyball",
+          "externalId": "14559",
+          "status": "review_required"
+        }
+      ],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_AVC_W_07",
+      "countryCode": "AVC",
+      "country": "Asia",
+      "continent": "Asia",
+      "gender": "W",
+      "candidateLeague": "Asian Championship Women",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "continental",
+      "sourceUrl": "https://api-volleyball.com/coverage",
+      "sourceEvidence": "provider_catalog_listing",
+      "providerLeads": [
+        {
+          "provider": "API Volleyball",
+          "externalId": "14513",
+          "status": "review_required"
+        }
+      ],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_IRI_M_01",
+      "countryCode": "IRI",
+      "country": "Iran",
+      "continent": "Asia",
+      "gender": "M",
+      "candidateLeague": "Super League",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "league",
+      "sourceUrl": "https://api-volleyball.com/coverage",
+      "sourceEvidence": "provider_catalog_listing",
+      "providerLeads": [
+        {
+          "provider": "API Volleyball",
+          "externalId": "14535",
+          "status": "review_required"
+        }
+      ],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_IRI_W_01",
+      "countryCode": "IRI",
+      "country": "Iran",
+      "continent": "Asia",
+      "gender": "W",
+      "candidateLeague": "Iran Women's Super League",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "league",
+      "sourceUrl": "https://api-volleyball.com/coverage",
+      "sourceEvidence": "discovery_candidate_unverified",
+      "providerLeads": [],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_QAT_M_01",
+      "countryCode": "QAT",
+      "country": "Qatar",
+      "continent": "Asia",
+      "gender": "M",
+      "candidateLeague": "Volleyball League",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "league",
+      "sourceUrl": "https://volleyball.qa/",
+      "sourceEvidence": "discovery_candidate_unverified",
+      "providerLeads": [],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_QAT_W_01",
+      "countryCode": "QAT",
+      "country": "Qatar",
+      "continent": "Asia",
+      "gender": "W",
+      "candidateLeague": "Qatar Women's League",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "league",
+      "sourceUrl": "https://volleyball.qa/",
+      "sourceEvidence": "discovery_candidate_unverified",
+      "providerLeads": [],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_CAVA_M_01",
+      "countryCode": "CAVA",
+      "country": "Central Asia",
+      "continent": "Asia",
+      "gender": "M",
+      "candidateLeague": "CAVA Volleyball Championship",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "continental",
+      "sourceUrl": "https://asianvolleyball.net/new/",
+      "sourceEvidence": "discovery_candidate_unverified",
+      "providerLeads": [],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_CAVA_W_01",
+      "countryCode": "CAVA",
+      "country": "Central Asia",
+      "continent": "Asia",
+      "gender": "W",
+      "candidateLeague": "CAVA Volleyball Championship Women",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "continental",
+      "sourceUrl": "https://asianvolleyball.net/new/",
+      "sourceEvidence": "discovery_candidate_unverified",
+      "providerLeads": [],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_SEA_M_02",
+      "countryCode": "SEA",
+      "country": "Southeast Asia",
+      "continent": "Asia",
+      "gender": "M",
+      "candidateLeague": "SEA V.League",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "continental",
+      "sourceUrl": "https://asianvolleyball.net/new/",
+      "sourceEvidence": "discovery_candidate_unverified",
+      "providerLeads": [],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_SEA_W_02",
+      "countryCode": "SEA",
+      "country": "Southeast Asia",
+      "continent": "Asia",
+      "gender": "W",
+      "candidateLeague": "SEA V.League Women",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "continental",
+      "sourceUrl": "https://asianvolleyball.net/new/",
+      "sourceEvidence": "discovery_candidate_unverified",
+      "providerLeads": [],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_PHI_M_02",
+      "countryCode": "PHI",
+      "country": "Philippines",
+      "continent": "Asia",
+      "gender": "M",
+      "candidateLeague": "UAAP Volleyball Men",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "university",
+      "sourceUrl": "https://uaap.org/",
+      "sourceEvidence": "discovery_candidate_unverified",
+      "providerLeads": [],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_PHI_W_02",
+      "countryCode": "PHI",
+      "country": "Philippines",
+      "continent": "Asia",
+      "gender": "W",
+      "candidateLeague": "UAAP Volleyball Women",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "university",
+      "sourceUrl": "https://uaap.org/",
+      "sourceEvidence": "discovery_candidate_unverified",
+      "providerLeads": [],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_TPE_M_02",
+      "countryCode": "TPE",
+      "country": "Taiwan",
+      "continent": "Asia",
+      "gender": "M",
+      "candidateLeague": "Top Volleyball League",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "league",
+      "sourceUrl": "https://www.ctvba.org.tw/",
+      "sourceEvidence": "discovery_candidate_unverified",
+      "providerLeads": [],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_TPE_W_02",
+      "countryCode": "TPE",
+      "country": "Taiwan",
+      "continent": "Asia",
+      "gender": "W",
+      "candidateLeague": "Top Volleyball League Women",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "league",
+      "sourceUrl": "https://www.ctvba.org.tw/",
+      "sourceEvidence": "discovery_candidate_unverified",
+      "providerLeads": [],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_CEV_M_03",
+      "countryCode": "CEV",
+      "country": "Europe",
+      "continent": "Europe",
+      "gender": "M",
+      "candidateLeague": "CEV Challenge Cup",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "continental",
+      "sourceUrl": "https://api-volleyball.com/coverage",
+      "sourceEvidence": "provider_catalog_listing",
+      "providerLeads": [
+        {
+          "provider": "API Volleyball",
+          "externalId": "14455",
+          "status": "review_required"
+        }
+      ],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_CEV_W_03",
+      "countryCode": "CEV",
+      "country": "Europe",
+      "continent": "Europe",
+      "gender": "W",
+      "candidateLeague": "CEV Challenge Cup Women",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "continental",
+      "sourceUrl": "https://api-volleyball.com/coverage",
+      "sourceEvidence": "provider_catalog_listing",
+      "providerLeads": [
+        {
+          "provider": "API Volleyball",
+          "externalId": "14452",
+          "status": "review_required"
+        }
+      ],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_CEV_M_04",
+      "countryCode": "CEV",
+      "country": "Europe",
+      "continent": "Europe",
+      "gender": "M",
+      "candidateLeague": "European Championships",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "continental",
+      "sourceUrl": "https://api-volleyball.com/coverage",
+      "sourceEvidence": "provider_catalog_listing",
+      "providerLeads": [
+        {
+          "provider": "API Volleyball",
+          "externalId": "14398",
+          "status": "review_required"
+        }
+      ],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_CEV_W_04",
+      "countryCode": "CEV",
+      "country": "Europe",
+      "continent": "Europe",
+      "gender": "W",
+      "candidateLeague": "European Championships Women",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "continental",
+      "sourceUrl": "https://api-volleyball.com/coverage",
+      "sourceEvidence": "provider_catalog_listing",
+      "providerLeads": [
+        {
+          "provider": "API Volleyball",
+          "externalId": "14401",
+          "status": "review_required"
+        }
+      ],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_TUR_M_02",
+      "countryCode": "TUR",
+      "country": "Türkiye",
+      "continent": "Europe",
+      "gender": "M",
+      "candidateLeague": "Turkish Cup",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "cup",
+      "sourceUrl": "https://api-volleyball.com/coverage",
+      "sourceEvidence": "provider_catalog_listing",
+      "providerLeads": [
+        {
+          "provider": "API Volleyball",
+          "externalId": "14446",
+          "status": "review_required"
+        }
+      ],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_TUR_W_02",
+      "countryCode": "TUR",
+      "country": "Türkiye",
+      "continent": "Europe",
+      "gender": "W",
+      "candidateLeague": "Turkish Cup Women",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "cup",
+      "sourceUrl": "https://api-volleyball.com/coverage",
+      "sourceEvidence": "provider_catalog_listing",
+      "providerLeads": [
+        {
+          "provider": "API Volleyball",
+          "externalId": "14447",
+          "status": "review_required"
+        }
+      ],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_NORCECA_M_02",
+      "countryCode": "NORCECA",
+      "country": "North America",
+      "continent": "North America",
+      "gender": "M",
+      "candidateLeague": "Pan-American Cup",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "continental",
+      "sourceUrl": "https://api-volleyball.com/coverage",
+      "sourceEvidence": "provider_catalog_listing",
+      "providerLeads": [
+        {
+          "provider": "API Volleyball",
+          "externalId": "14511",
+          "status": "review_required"
+        }
+      ],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_NORCECA_W_02",
+      "countryCode": "NORCECA",
+      "country": "North America",
+      "continent": "North America",
+      "gender": "W",
+      "candidateLeague": "Pan-American Cup Women",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "continental",
+      "sourceUrl": "https://api-volleyball.com/coverage",
+      "sourceEvidence": "provider_catalog_listing",
+      "providerLeads": [
+        {
+          "provider": "API Volleyball",
+          "externalId": "14503",
+          "status": "review_required"
+        }
+      ],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_NORCECA_M_03",
+      "countryCode": "NORCECA",
+      "country": "North America",
+      "continent": "North America",
+      "gender": "M",
+      "candidateLeague": "Pan-American Cup U21",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "age_group",
+      "sourceUrl": "https://api-volleyball.com/coverage",
+      "sourceEvidence": "provider_catalog_listing",
+      "providerLeads": [
+        {
+          "provider": "API Volleyball",
+          "externalId": "14556",
+          "status": "review_required"
+        }
+      ],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_NORCECA_W_03",
+      "countryCode": "NORCECA",
+      "country": "North America",
+      "continent": "North America",
+      "gender": "W",
+      "candidateLeague": "Pan-American Cup U21 Women",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "age_group",
+      "sourceUrl": "https://api-volleyball.com/coverage",
+      "sourceEvidence": "provider_catalog_listing",
+      "providerLeads": [
+        {
+          "provider": "API Volleyball",
+          "externalId": "14669",
+          "status": "review_required"
+        }
+      ],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_NORCECA_M_04",
+      "countryCode": "NORCECA",
+      "country": "North America",
+      "continent": "North America",
+      "gender": "M",
+      "candidateLeague": "Pan-American Cup U23",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "age_group",
+      "sourceUrl": "https://api-volleyball.com/coverage",
+      "sourceEvidence": "provider_catalog_listing",
+      "providerLeads": [
+        {
+          "provider": "API Volleyball",
+          "externalId": "14574",
+          "status": "review_required"
+        }
+      ],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_NORCECA_W_04",
+      "countryCode": "NORCECA",
+      "country": "North America",
+      "continent": "North America",
+      "gender": "W",
+      "candidateLeague": "Pan-American Cup U23 Women",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "age_group",
+      "sourceUrl": "https://api-volleyball.com/coverage",
+      "sourceEvidence": "provider_catalog_listing",
+      "providerLeads": [
+        {
+          "provider": "API Volleyball",
+          "externalId": "14575",
+          "status": "review_required"
+        }
+      ],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_NORCECA_M_05",
+      "countryCode": "NORCECA",
+      "country": "North America",
+      "continent": "North America",
+      "gender": "M",
+      "candidateLeague": "Pan-American Cup Final Six",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "continental",
+      "sourceUrl": "https://api-volleyball.com/coverage",
+      "sourceEvidence": "provider_catalog_listing",
+      "providerLeads": [
+        {
+          "provider": "API Volleyball",
+          "externalId": "14671",
+          "status": "review_required"
+        }
+      ],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_NORCECA_W_05",
+      "countryCode": "NORCECA",
+      "country": "North America",
+      "continent": "North America",
+      "gender": "W",
+      "candidateLeague": "Pan-American Cup Final Six Women",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "continental",
+      "sourceUrl": "https://api-volleyball.com/coverage",
+      "sourceEvidence": "provider_catalog_listing",
+      "providerLeads": [
+        {
+          "provider": "API Volleyball",
+          "externalId": "14673",
+          "status": "review_required"
+        }
+      ],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_NORCECA_W_06",
+      "countryCode": "NORCECA",
+      "country": "North America",
+      "continent": "North America",
+      "gender": "W",
+      "candidateLeague": "NORCECA Final Four Women",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "continental",
+      "sourceUrl": "https://norceca.info/event/",
+      "sourceEvidence": "official_event_listing",
+      "providerLeads": [],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_NORCECA_W_07",
+      "countryCode": "NORCECA",
+      "country": "North America",
+      "continent": "North America",
+      "gender": "W",
+      "candidateLeague": "NORCECA U17 Pan American Cup Girls",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "age_group",
+      "sourceUrl": "https://norceca.info/event/",
+      "sourceEvidence": "official_event_listing",
+      "providerLeads": [],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_NORCECA_W_08",
+      "countryCode": "NORCECA",
+      "country": "North America",
+      "continent": "North America",
+      "gender": "W",
+      "candidateLeague": "NORCECA U19 Continental Championship Girls",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "age_group",
+      "sourceUrl": "https://norceca.info/event/",
+      "sourceEvidence": "official_event_listing",
+      "providerLeads": [],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_NORCECA_W_09",
+      "countryCode": "NORCECA",
+      "country": "North America",
+      "continent": "North America",
+      "gender": "W",
+      "candidateLeague": "Central American and Caribbean Games Women",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "continental",
+      "sourceUrl": "https://norceca.info/event/",
+      "sourceEvidence": "official_event_listing",
+      "providerLeads": [],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_CSV_M_03",
+      "countryCode": "CSV",
+      "country": "South America",
+      "continent": "South America",
+      "gender": "M",
+      "candidateLeague": "Copa América",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "continental",
+      "sourceUrl": "https://api-volleyball.com/coverage",
+      "sourceEvidence": "provider_catalog_listing",
+      "providerLeads": [
+        {
+          "provider": "API Volleyball",
+          "externalId": "14724",
+          "status": "review_required"
+        }
+      ],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_CSV_W_03",
+      "countryCode": "CSV",
+      "country": "South America",
+      "continent": "South America",
+      "gender": "W",
+      "candidateLeague": "Copa América Women",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "continental",
+      "sourceUrl": "https://api-volleyball.com/coverage",
+      "sourceEvidence": "provider_catalog_listing",
+      "providerLeads": [
+        {
+          "provider": "API Volleyball",
+          "externalId": "14725",
+          "status": "review_required"
+        }
+      ],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_CSV_M_04",
+      "countryCode": "CSV",
+      "country": "South America",
+      "continent": "South America",
+      "gender": "M",
+      "candidateLeague": "South American Championship U17",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "age_group",
+      "sourceUrl": "https://www.fivb.com/empowerment-development/zonal-associations/csv/",
+      "sourceEvidence": "discovery_candidate_unverified",
+      "providerLeads": [],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_CSV_W_04",
+      "countryCode": "CSV",
+      "country": "South America",
+      "continent": "South America",
+      "gender": "W",
+      "candidateLeague": "South American Championship U17 Women",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "age_group",
+      "sourceUrl": "https://www.fivb.com/empowerment-development/zonal-associations/csv/",
+      "sourceEvidence": "discovery_candidate_unverified",
+      "providerLeads": [],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_CSV_M_05",
+      "countryCode": "CSV",
+      "country": "South America",
+      "continent": "South America",
+      "gender": "M",
+      "candidateLeague": "South American Championship U19",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "age_group",
+      "sourceUrl": "https://www.fivb.com/empowerment-development/zonal-associations/csv/",
+      "sourceEvidence": "discovery_candidate_unverified",
+      "providerLeads": [],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_CSV_W_05",
+      "countryCode": "CSV",
+      "country": "South America",
+      "continent": "South America",
+      "gender": "W",
+      "candidateLeague": "South American Championship U19 Women",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "age_group",
+      "sourceUrl": "https://www.fivb.com/empowerment-development/zonal-associations/csv/",
+      "sourceEvidence": "discovery_candidate_unverified",
+      "providerLeads": [],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_CSV_M_06",
+      "countryCode": "CSV",
+      "country": "South America",
+      "continent": "South America",
+      "gender": "M",
+      "candidateLeague": "South American Championship U21",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "age_group",
+      "sourceUrl": "https://www.fivb.com/empowerment-development/zonal-associations/csv/",
+      "sourceEvidence": "discovery_candidate_unverified",
+      "providerLeads": [],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_CSV_W_06",
+      "countryCode": "CSV",
+      "country": "South America",
+      "continent": "South America",
+      "gender": "W",
+      "candidateLeague": "South American Championship U21 Women",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "age_group",
+      "sourceUrl": "https://www.fivb.com/empowerment-development/zonal-associations/csv/",
+      "sourceEvidence": "discovery_candidate_unverified",
+      "providerLeads": [],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_PAR_M_01",
+      "countryCode": "PAR",
+      "country": "Paraguay",
+      "continent": "South America",
+      "gender": "M",
+      "candidateLeague": "National Volleyball League",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "league",
+      "sourceUrl": "https://www.fivb.com/empowerment-development/zonal-associations/csv/",
+      "sourceEvidence": "discovery_candidate_unverified",
+      "providerLeads": [],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_PAR_W_01",
+      "countryCode": "PAR",
+      "country": "Paraguay",
+      "continent": "South America",
+      "gender": "W",
+      "candidateLeague": "National Volleyball League Women",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "league",
+      "sourceUrl": "https://www.fivb.com/empowerment-development/zonal-associations/csv/",
+      "sourceEvidence": "discovery_candidate_unverified",
+      "providerLeads": [],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_MAR_M_01",
+      "countryCode": "MAR",
+      "country": "Morocco",
+      "continent": "Africa",
+      "gender": "M",
+      "candidateLeague": "Super League",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "league",
+      "sourceUrl": "https://api-volleyball.com/coverage",
+      "sourceEvidence": "provider_catalog_listing",
+      "providerLeads": [
+        {
+          "provider": "API Volleyball",
+          "externalId": "14422",
+          "status": "review_required"
+        }
+      ],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_MAR_W_01",
+      "countryCode": "MAR",
+      "country": "Morocco",
+      "continent": "Africa",
+      "gender": "W",
+      "candidateLeague": "Moroccan Women's Volleyball Championship",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "league",
+      "sourceUrl": "https://api-volleyball.com/coverage",
+      "sourceEvidence": "discovery_candidate_unverified",
+      "providerLeads": [],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_AUS_M_02",
+      "countryCode": "AUS",
+      "country": "Australia",
+      "continent": "Oceania",
+      "gender": "M",
+      "candidateLeague": "Australian Club Volleyball Championships Men",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "cup",
+      "sourceUrl": "https://volleywest.volleyball.org.au/",
+      "sourceEvidence": "official_event_listing",
+      "providerLeads": [],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_AUS_W_02",
+      "countryCode": "AUS",
+      "country": "Australia",
+      "continent": "Oceania",
+      "gender": "W",
+      "candidateLeague": "Australian Club Volleyball Championships Women",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "cup",
+      "sourceUrl": "https://volleywest.volleyball.org.au/",
+      "sourceEvidence": "official_event_listing",
+      "providerLeads": [],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_NZL_M_02",
+      "countryCode": "NZL",
+      "country": "New Zealand",
+      "continent": "Oceania",
+      "gender": "M",
+      "candidateLeague": "Inter-Provincial Championships Men",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "cup",
+      "sourceUrl": "https://www.volleyballnz.org.nz/ako-learn-1/athlete",
+      "sourceEvidence": "discovery_candidate_unverified",
+      "providerLeads": [],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_NZL_W_02",
+      "countryCode": "NZL",
+      "country": "New Zealand",
+      "continent": "Oceania",
+      "gender": "W",
+      "candidateLeague": "Inter-Provincial Championships Women",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "cup",
+      "sourceUrl": "https://www.volleyballnz.org.nz/ako-learn-1/athlete",
+      "sourceEvidence": "discovery_candidate_unverified",
+      "providerLeads": [],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_FIVB_M_02",
+      "countryCode": "FIVB",
+      "country": "World",
+      "continent": "International",
+      "gender": "M",
+      "candidateLeague": "Club World Championship",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "international",
+      "sourceUrl": "https://api-volleyball.com/coverage",
+      "sourceEvidence": "provider_catalog_listing",
+      "providerLeads": [
+        {
+          "provider": "API Volleyball",
+          "externalId": "14410",
+          "status": "review_required"
+        }
+      ],
+      "providerBindings": [],
+      "status": "review_required"
+    },
+    {
+      "key": "VB_FISU_W_01",
+      "countryCode": "FISU",
+      "country": "World",
+      "continent": "International",
+      "gender": "W",
+      "candidateLeague": "Universiade Women",
+      "priority": "D",
+      "discipline": "indoor",
+      "competitionType": "international",
+      "sourceUrl": "https://api-volleyball.com/coverage",
+      "sourceEvidence": "provider_catalog_listing",
+      "providerLeads": [
+        {
+          "provider": "API Volleyball",
+          "externalId": "14509",
+          "status": "review_required"
+        }
+      ],
+      "providerBindings": [],
+      "status": "review_required"
+    }
+  ]
+}
