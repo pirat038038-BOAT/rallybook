@@ -118,6 +118,13 @@ def self_test():
                 dict(report,sourcePages=[{"sourceDate":"2026-12-15","matches":100,"error":"failed"}])):
         assert plan(i,a,None,bad,now)[2]=="hourly"
     assert plan(i,dict(a,status="failed"),None,report,now)[2]=="hourly"
+    # Verify all nominal 20-minute schedule phases against the hourly bound.
+    for phase in range(1200):
+        first=dt.datetime.fromisoformat(source)+dt.timedelta(seconds=phase)
+        trigger=first+dt.timedelta(minutes=20)
+        while not decide(i,a,r,trigger)[0]:
+            trigger+=dt.timedelta(minutes=20)
+        assert trigger-dt.datetime.fromisoformat(source)<=dt.timedelta(minutes=60),phase
     print("PASS: hourly freshness, Bangkok midnight, evidence validation and publication-only recovery")
 
 def read(path):
