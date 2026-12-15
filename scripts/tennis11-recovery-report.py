@@ -43,6 +43,36 @@ def validate_row(r):
         raise ValueError('Inconsistent discipline totals')
     return t
 
+def streak_performance(data,latest):
+    """Only expose threshold outcomes belonging to the latest completed collector batch."""
+    queue=data.get('profileRecoveryQueue',{})
+    try:
+        if not timestamp(queue['plannedAt'])<=timestamp(latest['startedAt'])<=timestamp(latest['checkedAt']):
+            raise ValueError('Cycle mismatch')
+        if queue['attempted']!=latest['attemptedProfiles'] or queue['selected']!=latest['selectedProfiles']:
+            raise ValueError('Queue totals mismatch')
+        daily=queue['dailyCareerHighPriority']
+        rows=[]
+        for n in (3,6,12,24):
+            key=str(n)
+            eligible,selected,attempted=(daily[k][key] for k in ('profilesByStreakThreshold','selectedByStreakThreshold','attemptedByStreakThreshold'))
+            outcome=daily['outcomeByStreakThreshold'][key]
+            requested,resolved,full,partial,unresolved=(outcome[k] for k in ('requestedRankFields','resolvedRankFields','fullyResolvedProfiles','partiallyResolvedProfiles','unresolvedProfiles'))
+            if not all(count(v) for v in (eligible,selected,attempted,requested,resolved,full,partial,unresolved)):
+                raise ValueError('Invalid threshold counts')
+            if not 0<=attempted<=selected<=eligible or selected>latest['selectedProfiles'] or attempted>latest['attemptedProfiles'] or attempted!=outcome['attemptedProfiles'] or full+partial+unresolved!=attempted or not attempted<=requested<=2*attempted or resolved>requested or not full+partial<=resolved<=2*(full+partial) or requested-resolved<partial+unresolved:
+                raise ValueError('Inconsistent threshold outcomes')
+            rows.append({'threshold':n,'eligibleProfiles':eligible,'selectedProfiles':selected,'attemptedProfiles':attempted,
+                         'requestedRankFields':requested,'resolvedRankFields':resolved,'fullyResolvedProfiles':full,
+                         'partiallyResolvedProfiles':partial,'unresolvedProfiles':unresolved,
+                         'resolutionPct':round(100*resolved/requested,2) if requested else None})
+        for a,b in zip(rows,rows[1:]):
+            if any(b[k]>a[k] for k in ('eligibleProfiles','selectedProfiles','attemptedProfiles','requestedRankFields','resolvedRankFields','fullyResolvedProfiles','partiallyResolvedProfiles','unresolvedProfiles')):
+                raise ValueError('Cumulative thresholds inconsistent')
+        return {'state':'checked','checkedAt':latest['checkedAt'],'rows':rows}
+    except (KeyError,TypeError,ValueError,AttributeError,OverflowError):
+        return {'state':'unavailable','rows':[]}
+
 def build(data):
     history=data['careerHighRefreshHistory']
     latest=data['careerHighRefreshAudit']
@@ -60,7 +90,8 @@ def build(data):
         raise ValueError('Inconsistent regression details')
     return {'schemaVersion':1,'checkedAt':latest['checkedAt'],
             'scope':'Attempted TennisExplorer profiles only; repeated profiles across cycles are not unique players',
-            'careerHighRefreshHistory':history,'careerHighRefreshAudit':latest}
+            'careerHighRefreshHistory':history,'careerHighRefreshAudit':latest,
+            'streakPerformance':streak_performance(data,latest)}
 
 def publish(report):
     raw=json.dumps(report,ensure_ascii=False,separators=(',',':')).encode()
@@ -87,6 +118,17 @@ def self_test():
         try:build(bad)
         except ValueError:pass
         else:raise AssertionError('Inconsistent report accepted')
+    assert build(data)['streakPerformance']['state']=='unavailable'
+    latest={**row,'startedAt':'2024-12-31T23:59:00Z','regressionDetails':[]}
+    thresholds={str(n):0 for n in (3,6,12,24)}
+    empty={'attemptedProfiles':0,'requestedRankFields':0,'resolvedRankFields':0,
+           'fullyResolvedProfiles':0,'partiallyResolvedProfiles':0,'unresolvedProfiles':0}
+    q={'plannedAt':'2024-12-31T23:58:00Z','attempted':0,'selected':0,
+       'dailyCareerHighPriority':{**{k:dict(thresholds) for k in ('profilesByStreakThreshold','selectedByStreakThreshold','attemptedByStreakThreshold')},
+          'outcomeByStreakThreshold':{k:dict(empty) for k in thresholds}}}
+    assert streak_performance({'profileRecoveryQueue':q},latest)['rows'][0]['resolutionPct'] is None
+    q['dailyCareerHighPriority']['selectedByStreakThreshold']['24']=1
+    assert streak_performance({'profileRecoveryQueue':q},latest)['state']=='unavailable'
     print('PASS recovery report: paused cycle, duplicate, invalid lookup, regression mismatch')
 
 if __name__=='__main__':
