@@ -29,6 +29,8 @@ on:
       - 'scripts/*football-release-candidate-stage.cjs'
       - 'scripts/*football-v111-production-validation.cjs'
       - 'scripts/*football-openfootball-stage.py'
+      - 'scripts/*football-openfootball-expansion.py'
+      - 'data/football-openfootball-expansion-2025-26.json'
       - 'scripts/*football-openfootball-mapping.cjs'
       - 'scripts/*football-openfootball-fixtures.py'
       - 'data/football-openfootball-2026-27.json'
@@ -334,6 +336,17 @@ jobs:
         with:
           name: football-v111-production-validation
           path: football-v111-production-validation.json
+          retention-days: 7
+      - run: python scripts/check-football-openfootball-expansion.py
+      - name: Validate six additional men's regular-season source leagues
+        run: |
+          python scripts/football-openfootball-expansion.py --stage > football-openfootball-expansion.json
+          python -c "import json; r=json.load(open('football-openfootball-expansion.json')); print(json.dumps({k:r[k] for k in ('sourceRows','accepted','completed','halfTime','unscored','leagues','canonicalWrites')})); assert r['canonicalWrites']==0 and r['publicationAuthorized'] is False"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-openfootball-expansion
+          path: football-openfootball-expansion.json
           retention-days: 7
       - name: Audit retained Priority A data (no provider requests)
         run: node scripts/football-league-refresh-review.cjs > football-league-refresh-review.json
