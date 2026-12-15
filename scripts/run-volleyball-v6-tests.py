@@ -57,6 +57,7 @@ SUITES=(
  "test-volleyball-recovery-preview-v659.py",
  "test-volleyball-native-adapter-v660.py",
  "test-volleyball-website-snapshot-v661.py",
+ "test-volleyball-hourly-snapshot-v662.py",
  "test-volleyball-native-batch-v661.py",
  "test-volleyball-official-fixture-v662.py",
 )
