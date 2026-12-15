@@ -165,7 +165,7 @@ function dailyCareerHigh(p,discipline,data=careerHighData,wtaIndex=careerHighWta
  if(!resolver)return null;
  const exact=resolver.resolve(p,discipline,data,wtaIndex);
  if(exact)return exact;
- const url=resolver.profileURL(p,data);
+ const url=typeof resolver.profileURL==='function'?resolver.profileURL(p,data):careerHighURL(p?.url||p?.explorerUrl||p?.profileUrl);
  if(!url||!['singles','doubles'].includes(discipline))return null;
  const normalize=s=>String(s||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/['’]/g,'').trim();
  const year=s=>normalize(s).match(/\s*\((\d{4})\)$/)?.[1];
@@ -224,7 +224,9 @@ function dailyCareerHighCoverage(rows,data=careerHighData,wtaIndex=careerHighWta
     if(r.supplemental||kind==='unknown'||!m)return 'unlinked';
     const player={...m,gender:m.gender||r.event?.gender};
     const h=dailyCareerHigh(player,kind,data,wtaIndex);
-    if(!h&&!window.RallybookCareerHigh?.profileURL(player,data))return 'unlinked';
+    const resolver=window.RallybookCareerHigh;
+    const linked=typeof resolver?.profileURL==='function'?resolver.profileURL(player,data):careerHighURL(player.url||player.explorerUrl||player.profileUrl);
+    if(!h&&!linked)return 'unlinked';
     return h?.needsReview?'review':h?.confirmed?'confirmed':h?'archiveOnly':'missing';
    });
   });
