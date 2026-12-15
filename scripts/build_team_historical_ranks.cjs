@@ -120,8 +120,9 @@ function buildOverlay(sport,history,daily,previous={},snapshotDay=null){
  function add(r){
   const key=identity(r);if(!key)return;
   const id=String(r.id),identities=ids.get(id)||new Set();identities.add(key);ids.set(id,identities);
-  if(!groups.has(key))groups.set(key,{id,identity:key,start:time(r.start),startText:r.start,priceRows:[],ranks:[[],[]]});
+  if(!groups.has(key))groups.set(key,{id,identity:key,start:time(r.start),startText:r.start,priceRows:[],observedPriceRows:[],ranks:[[],[]]});
   const g=groups.get(key);
+  if(r.priceInfo||r.prices?.some(v=>v!=null))g.observedPriceRows.push(r);
   if(prePrices(r))g.priceRows.push(r);
   const retained=sport==='football'?retainedFootballRanks(r):[];
   for(let side=0;side<2;side++)g.ranks[side].push(r.historicalRanks?.[side],r.standings?.[side],r.footballDataStandings?.[side],retained[side]);
@@ -144,18 +145,25 @@ function buildOverlay(sport,history,daily,previous={},snapshotDay=null){
  const completed=history.filter(r=>r.status==='completed'&&!r.sourceConflicts&&[1,2,'draw'].includes(r.winner)&&Array.isArray(r.score)&&r.score.length===2&&r.score.every(v=>v!=null));
  const cohortLabels=new Map();
  const coverage=coverageReport(completed,ids,index,cohortLabels),baseline=coverageReport(completed,ids,new Map(baselineEntries.map(e=>[e.identity,e])),cohortLabels,true);
- const rankGapReasons={A:{},B:{},identityReview:0};
+ const rankGapReasons={A:{},B:{},identityReview:0},oddsGapReasons={};
  for(const item of coverage.recovery){
   if(item.reasons.includes('identity_review')){rankGapReasons.identityReview++;continue}
   // Use the unique identity already verified by coverageReport.
   const matchKey=ids.get(item.id)?.values().next().value,g=groups.get(matchKey),prior=old.get(matchKey);
+  if(item.reasons.includes('missing_prematch_odds')){
+   const observed=[...(g?.observedPriceRows||[]),prior?.prematch].filter(Boolean);
+   const eligible=observed.filter(r=>r.start===g?.startText&&prePrices(r));
+   const k=eligible.length?'conflicting_candidates':!observed.length?'no_candidate':observed.some(r=>r.priceInfo?.inPlay===true||['live','inplay','in_play'].includes(String(r.priceInfo?.phase||'').toLowerCase()))?'live_observation':observed.some(r=>Number.isFinite(time(r.priceInfo?.checkedAt))&&time(r.priceInfo.checkedAt)>=g.start)?'observed_at_or_after_start':observed.some(r=>!Number.isFinite(time(r.priceInfo?.checkedAt)))?'missing_observation_time':'invalid_price_or_phase';
+   oddsGapReasons[k]=(oddsGapReasons[k]||0)+1;
+  }
   for(const [side,label,reason] of [[0,'A','missing_rank_a'],[1,'B','missing_rank_b']])if(item.reasons.includes(reason)){
    const k=missingRankReason([...(g?.ranks[side]||[]),prior?.ranks?.[side]],g?.start);
    rankGapReasons[label][k]=(rankGapReasons[label][k]||0)+1;
   }
  }
  coverage.rankGapReasons=rankGapReasons;
- const metrics=['rankA','rankB','both','comparableRanks','chartReady'];
+ coverage.oddsGapReasons=oddsGapReasons;
+ const metrics=['rankA','rankB','both','comparableRanks','preOddsAB','chartReady'];
  coverage.archiveRecoveryComparison={basis:'same_current_completed_matches_previous_overlay_vs_rebuilt_archive',completed:coverage.completed,previousOverlayAvailable:previous?.version===1&&previous.sport===sport&&Array.isArray(previous.entries),metrics:Object.fromEntries(metrics.map(k=>[k,{before:baseline[k],after:coverage[k],net:coverage[k]-baseline[k]}]))};
  const groupKey=g=>JSON.stringify([g.country,g.competition,g.gender,g.season]);
  const baselineGroups=new Map(baseline.groups.map(g=>[groupKey(g),g]));
@@ -236,6 +244,10 @@ function selfTest(){
   gapMissing:buildOverlay('football',[second],[]).coverage.rankGapReasons.B.no_candidate===1,
   gapConflict:buildOverlay('football',[late],[old,{...old,standings:[s(3),s(8)]}]).coverage.rankGapReasons.A.conflicting_candidates===1,
   gapIdentity:buildOverlay('football',[{...late,kickoffConfirmed:false}],[]).coverage.rankGapReasons.identityReview===1,
+  oddsGapNoCandidate:buildOverlay('football',[late],[]).coverage.oddsGapReasons.no_candidate===1,
+  oddsGapConflict:buildOverlay('football',[late],[pricedDaily,{...pricedDaily,prices:[1.9,2.1]}]).coverage.oddsGapReasons.conflicting_candidates===1,
+  oddsGapLive:buildOverlay('football',[late],[{...pricedDaily,priceInfo:{...pricedDaily.priceInfo,inPlay:true}}]).coverage.oddsGapReasons.live_observation===1,
+  oddsComparison:buildOverlay('football',[late],[pricedDaily]).coverage.archiveRecoveryComparison.metrics.preOddsAB.net===1,
   duplicateNotCounted:buildOverlay('football',[late,late],[old]).coverage.completed===1
  };
  if(Object.values(checks).some(v=>!v))throw Error(JSON.stringify(checks));
