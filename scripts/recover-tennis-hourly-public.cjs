@@ -8,6 +8,8 @@ const WORKFLOW='hourly-tennis-data.yml';
 const COOLDOWN=60*60000;
 // Match the schedule gate's saved-snapshot window; do not republish aging data.
 const SAVED_FRESH_MS=40*60000;
+// Only authorized main monitor triggers; never chain recovery from workflow_run.
+const eligibleTrigger=(event,ref)=>['schedule','push','workflow_dispatch'].includes(event)&&ref==='refs/heads/main';
 const day=now=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date(now));
 const stamp=v=>typeof v==='string'&&/(?:Z|[+-]\d{2}:\d{2})$/.test(v)&&Number.isFinite(Date.parse(v))?Date.parse(v):null;
 function validSaved(index,attempt,report,now){
@@ -53,6 +55,9 @@ function decision(publicIndex,index,attempt,report,runs,now){
  return {action:'dispatch',scope:'hourly',reason:'stale_public_source'};
 }
 function selfTest(){
+ for(const event of ['schedule','push','workflow_dispatch'])assert.equal(eligibleTrigger(event,'refs/heads/main'),true);
+ for(const event of ['workflow_run','pull_request','pull_request_target',''])assert.equal(eligibleTrigger(event,'refs/heads/main'),false);
+ assert.equal(eligibleTrigger('push','refs/heads/other'),false);
  const now=Date.parse('2026-12-15T08:45:00+07:00'),today=day(now),s='2026-12-15T08:15:00+07:00';
  const old={lastSuccessAt:'2026-12-15T07:30:00+07:00',verifiedThrough:today};
  const fresh={lastSuccessAt:s,verifiedThrough:today};
@@ -108,7 +113,7 @@ function summary(result){
 }
 async function main(){
  if(process.argv.includes('--self-test')){selfTest();return}
- if(process.env.GITHUB_EVENT_NAME!=='schedule'||process.env.GITHUB_REF!=='refs/heads/main'){summary({action:'skip',reason:'schedule_main_only'});return}
+ if(!eligibleTrigger(process.env.GITHUB_EVENT_NAME,process.env.GITHUB_REF)){summary({action:'skip',reason:'authorized_main_monitor_trigger_only'});return}
  const repo=process.env.GITHUB_REPOSITORY,token=process.env.GH_TOKEN;
  if(repo!=='pirat038038-BOAT/rallybook'||!token)throw Error('Recovery credentials or repository identity unavailable');
  const opts={redirect:'error',signal:AbortSignal.timeout(25000)};
