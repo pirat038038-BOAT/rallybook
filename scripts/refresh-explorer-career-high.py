@@ -1402,7 +1402,7 @@ def daily_rank_gaps(candidates,verified,data,folder,day):
                     bump(side_label,'confirmedSlots');side_confirmed[side_label]+=1;continue
                 bump(side_label,'missingRankSlots')
                 side_missing[side_label].append(u)
-                item=result.setdefault(u,{'firstDay':date,'kinds':set(),'slots':0,'dates':set(),'todaySlots':0,'completableTodaySides':0})
+                item=result.setdefault(u,{'firstDay':date,'kinds':set(),'slots':0,'dates':set(),'todaySlots':0,'completableTodaySides':0,'todayPartnerGaps':{}})
                 item['kinds'].add(kind);item['slots']+=1;item['dates'].add(date)
                 if offset==0:item['todaySlots']+=1
             # A single missing profile can complete the entire visible A/B
@@ -1412,6 +1412,13 @@ def daily_rank_gaps(candidates,verified,data,folder,day):
                 for side_label,missing in side_missing.items():
                     if len(missing)==1 and side_confirmed[side_label]==expected-1:
                         result[missing[0]]['completableTodaySides']+=1
+                    elif expected==2 and len(missing)==2 and side_confirmed[side_label]==0:
+                        a,b=missing
+                        if a!=b:
+                            for u,partner in ((a,b),(b,a)):
+                                partners=result[u]['todayPartnerGaps']
+                                partners[partner]=partners.get(partner,0)+1
+    stats['pairedTodaySides']=sum(sum(g['todayPartnerGaps'].values()) for g in result.values())//2
     stats['completableTodaySides']=sum(g['completableTodaySides'] for g in result.values())
     stats['profilesWithGaps']=len(result)
     n=stats['expectedSlots']
@@ -1533,7 +1540,15 @@ def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,g
         if not daily_gaps or limit<8 or len(selected)>=limit-1:break
         eligible=[j for q in queues.values() for j in q if j[0] in daily_gaps]+[j for j in retry if j[0] in daily_gaps]
         if eligible:
-            job=min(eligible,key=lambda j:(daily_gaps[j[0]]['firstDay'], -daily_gaps[j[0]].get('completableTodaySides',0), -daily_gaps[j[0]].get('todaySlots',0), -len(daily_gaps[j[0]].get('dates',[])), -len(daily_gaps[j[0]]['kinds']), -daily_gaps[j[0]]['slots'], attempts.get(j[0],0),priority(j)))
+            # Pair the remaining member of a doubles side with an already
+            # selected lookup. This is potential completion, not confirmed data.
+            selected_urls={j[0] for j in selected}
+            def completion_gain(url):
+                gap=daily_gaps[url]
+                return gap.get('completableTodaySides',0)+sum(
+                    count for partner,count in gap.get('todayPartnerGaps',{}).items()
+                    if partner in selected_urls)
+            job=min(eligible,key=lambda j:(daily_gaps[j[0]]['firstDay'], -completion_gain(j[0]), -daily_gaps[j[0]].get('todaySlots',0), -len(daily_gaps[j[0]].get('dates',[])), -len(daily_gaps[j[0]]['kinds']), -daily_gaps[j[0]]['slots'], attempts.get(j[0],0),priority(j)))
             selected.append(job)
             if job[0] in attempts:retry.remove(job)
             else:queues[job[2] or 'unconfirmed'].remove(job)
