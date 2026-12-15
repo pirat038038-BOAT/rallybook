@@ -15,18 +15,20 @@ def blob_sha(raw):
     b=raw.encode('utf-8');return hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest()
 def pair(v):
     return v if isinstance(v,list) and len(v)==2 and all(type(x) is int and 0<=x<=100 for x in v) else None
-def parse(snapshot,master):
-    if snapshot.get('schema')!=1 or snapshot.get('repository')!=REPO or snapshot.get('season')!=SEASON or not re.fullmatch(r'[0-9a-f]{40}',snapshot.get('commit','')):raise ValueError('Invalid source snapshot')
+def parse(snapshot,master,season=SEASON):
+    if season not in ('2024-25','2025-26','2026-27'):raise ValueError('Unsupported season')
+    year=int(season[:4])
+    if snapshot.get('schema')!=1 or snapshot.get('repository')!=REPO or snapshot.get('season')!=season or not re.fullmatch(r'[0-9a-f]{40}',snapshot.get('commit','')):raise ValueError('Invalid source snapshot')
     registry={l['id']:l for l in master};sources=snapshot['sources']
     if len(sources)!=len(SCOPE) or {s['leagueId'] for s in sources}!=set(SCOPE):raise ValueError('Incomplete or duplicate source list')
     rows=[];reports=[]
     for s in sources:
         lid=s['leagueId'];code,title,country=SCOPE[lid];l=registry[lid]
-        if l['priority']!='A' or l['gender']!='Men' or l['country']!=country or s['path']!=SEASON+'/'+code+'.json':raise ValueError('Unexpected league scope')
+        if l['priority']!='A' or l['gender']!='Men' or l['country']!=country or s['path']!=season+'/'+code+'.json':raise ValueError('Unexpected league scope')
         raw=s['raw']
         if blob_sha(raw)!=s['blobSha']:raise ValueError('Upstream blob mismatch: '+lid)
         doc=json.loads(raw)
-        if doc.get('name')!=title or not isinstance(doc.get('matches'),list):raise ValueError('Unexpected native title')
+        if doc.get('name')!=title.replace('2025/26',f'{year}/{(year+1)%100:02d}') or not isinstance(doc.get('matches'),list):raise ValueError('Unexpected native title')
         source='https://github.com/'+REPO+'/blob/'+snapshot['commit']+'/'+s['path']
         r=dict(leagueId=lid,source=source,sourceRows=len(doc['matches']),accepted=0,completed=0,unscored=0,halfTime=0,localTime=0,invalid=0,duplicate=0)
         accepted=[]
@@ -34,24 +36,24 @@ def parse(snapshot,master):
             if not isinstance(m,dict):r['invalid']+=1;continue
             try:
                 day=dt.date.fromisoformat(m.get('date',''))
-                if day.isoformat()!=m['date'] or not dt.date(2025,7,1)<=day<=dt.date(2026,7,31):raise ValueError()
+                if day.isoformat()!=m['date'] or not dt.date(year,7,1)<=day<=dt.date(year+1,7,31):raise ValueError()
             except (TypeError,ValueError):r['invalid']+=1;continue
             a,b=(m.get(k) for k in ('team1','team2'))
             if not all(isinstance(x,str) and x.strip() for x in (a,b)) or a.strip().casefold()==b.strip().casefold():r['invalid']+=1;continue
             score=m.get('score');ft=pair(score.get('ft') if isinstance(score,dict) else score)
-            if score is not None and ft is None:r['invalid']+=1;continue
+            if score not in (None,{}) and ft is None:r['invalid']+=1;continue
             ht=pair(score.get('ht')) if isinstance(score,dict) else None
             if ht is not None and (ft is None or any(h>f for h,f in zip(ht,ft))):ht=None
             tm=m.get('time');tm=tm if isinstance(tm,str) and re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d',tm) else None
-            key=[lid,SEASON,day.isoformat(),a.strip(),b.strip()]
+            key=[lid,season,day.isoformat(),a.strip(),b.strip()]
             identity=hashlib.sha256(json.dumps(key,ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
-            accepted.append(dict(id='openfootball-'+identity,provider='OpenFootball',leagueId=lid,competition=l['name'],country=country,gender='men',season=SEASON,sourceDate=day.isoformat(),sourceLocalTime=tm,start=None,kickoffConfirmed=False,a=a.strip(),b=b.strip(),round=m.get('round') if isinstance(m.get('round'),str) else None,status='completed' if ft is not None else 'unconfirmed',score=ft,halfTimeScore=ht,secondHalfScore=[f-h for f,h in zip(ft,ht)] if ht is not None else None,winner=(1 if ft[0]>ft[1] else 2 if ft[0]<ft[1] else 'draw') if ft is not None else None,source=source,sourceBlobSha=s['blobSha'],canonicalBinding=None))
+            accepted.append(dict(id='openfootball-'+identity,provider='OpenFootball',leagueId=lid,competition=l['name'],country=country,gender='men',season=season,sourceDate=day.isoformat(),sourceLocalTime=tm,start=None,kickoffConfirmed=False,a=a.strip(),b=b.strip(),round=m.get('round') if isinstance(m.get('round'),str) else None,status='completed' if ft is not None else 'unconfirmed',score=ft,halfTimeScore=ht,secondHalfScore=[f-h for f,h in zip(ft,ht)] if ht is not None else None,winner=(1 if ft[0]>ft[1] else 2 if ft[0]<ft[1] else 'draw') if ft is not None else None,source=source,sourceBlobSha=s['blobSha'],canonicalBinding=None))
         counts=collections.Counter(x['id'] for x in accepted)
         for x in accepted:
             if counts[x['id']]!=1:r['duplicate']+=1;continue
             rows.append(x);r['accepted']+=1;r['completed']+=int(x['score'] is not None);r['unscored']+=int(x['score'] is None);r['halfTime']+=int(x['halfTimeScore'] is not None);r['localTime']+=int(x['sourceLocalTime'] is not None)
         reports.append(r)
-    return dict(schema=1,sport='football',provider='OpenFootball',season=SEASON,sourceCommit=snapshot['commit'],matches=rows,publicationAuthorized=False),dict(leagues=reports,totalRows=len(rows),completed=sum(r['completed'] for r in reports),halfTime=sum(r['halfTime'] for r in reports),localTime=sum(r['localTime'] for r in reports),unscored=sum(r['unscored'] for r in reports),networkRequests=0,canonicalWrites=0,publicationAuthorized=False,note='Separate source archive. Local time is not confirmed Bangkok kickoff. No canonical identity merge or new-match claim.')
+    return dict(schema=1,sport='football',provider='OpenFootball',season=season,sourceCommit=snapshot['commit'],matches=rows,publicationAuthorized=False),dict(leagues=reports,totalRows=len(rows),completed=sum(r['completed'] for r in reports),halfTime=sum(r['halfTime'] for r in reports),localTime=sum(r['localTime'] for r in reports),unscored=sum(r['unscored'] for r in reports),networkRequests=0,canonicalWrites=0,publicationAuthorized=False,note='Separate source archive. Local time is not confirmed Bangkok kickoff. No canonical identity merge or new-match claim.')
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--stage',action='store_true');args=p.parse_args()
     s=ROOT/'data/football-openfootball-2025-26.json';m=ROOT/'dist/football-league-master.json'
