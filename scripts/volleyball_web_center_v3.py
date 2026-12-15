@@ -98,7 +98,7 @@ def page_html(title,body):
     nav+="".join('<a class="sub" href="'+link("/leagues",continent=area)+'">› '+e(area)+'</a>' for area in AREAS)
     nav+='<div class="nav-label">Analytics</div><a href="/season-center">Season / Standings / Form</a><a href="/h2h">Head to Head</a>'
     nav+="".join('<a href="'+link("/browse",entity=key)+'">'+label+'</a>' for label,key in (("Teams","teams"),("Players","people"),("Ranking Center","ranking-center"),("Seasons","seasons"),("Transfers","transfers")))
-    nav+='<div class="nav-label">Data Center</div><a href="/coverage">Priority A Coverage</a><a href="/league-modules">250 League Module Center</a><a href="/daily-columns">250 League Daily Columns</a><a href="/canonical-audit">250 League Binding Audit</a><a href="/season-inventory">250 League Season Inventory</a><a href="/team-inventory">250 League Team Inventory</a><a href="/team-profile">250 League Team Profile</a><a href="/player-profile">250 League Player Profile</a><a href="/upcoming-inventory">250 League Upcoming Fixtures</a><a href="/history-inventory">250 League Historical Results</a><a href="/standings-inventory">250 League Standings</a><a href="/opponent-rank">Historical Opponent Ranking</a><a href="/ranking-graph">250 League Ranking Graph</a><a href="/odds-graph">250 League Ranking &amp; Odds Graph</a><a href="/form-inventory">250 League Form Analysis</a><a href="/team-comparison">250 League Team Comparison</a><a href="/stats-inventory">250 League Statistics &amp; Lineups</a><a href="/set-analysis">250 League Set Analysis</a><a href="/league-odds">250 League Odds</a><a href="/league-odds-history">250 League Odds History</a><a href="/browse?entity=quality">Data Quality</a>'
+    nav+='<div class="nav-label">Data Center</div><a href="/coverage">Priority A Coverage</a><a href="/league-modules">250 League Module Center</a><a href="/daily-columns">250 League Daily Columns</a><a href="/hourly-health">250 League Hourly Health</a><a href="/canonical-audit">250 League Binding Audit</a><a href="/season-inventory">250 League Season Inventory</a><a href="/team-inventory">250 League Team Inventory</a><a href="/team-profile">250 League Team Profile</a><a href="/player-profile">250 League Player Profile</a><a href="/upcoming-inventory">250 League Upcoming Fixtures</a><a href="/history-inventory">250 League Historical Results</a><a href="/standings-inventory">250 League Standings</a><a href="/opponent-rank">Historical Opponent Ranking</a><a href="/ranking-graph">250 League Ranking Graph</a><a href="/odds-graph">250 League Ranking &amp; Odds Graph</a><a href="/form-inventory">250 League Form Analysis</a><a href="/team-comparison">250 League Team Comparison</a><a href="/stats-inventory">250 League Statistics &amp; Lineups</a><a href="/set-analysis">250 League Set Analysis</a><a href="/league-odds">250 League Odds</a><a href="/league-odds-history">250 League Odds History</a><a href="/browse?entity=quality">Data Quality</a>'
     return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+e(title)+'</title><style>'+CSS+'</style><header><h1>Rallybook – Volleyball Center</h1></header><main><div class="shell"><aside class="sidebar">'+nav+'</aside><div class="content"><h1>'+e(title)+'</h1>'+body+'<p><small>Local preview · stored data only</small></p></div></div></main></html>'
 def leagues(conn,p):
     import json
@@ -1143,6 +1143,27 @@ def daily_columns_page(conn,p):
     body+=section("Scope and archive gaps",cards(data["gaps"])+table([{"missing_archive_days":", ".join(data["missingArchiveDays"]),"invalid_archive_days":", ".join(data["invalidArchiveDays"])}]))
     return page_html(title,body+"<p>"+e(data["note"])+"</p>")
 
+def hourly_health_page(conn,p):
+    from volleyball_hourly_health_v654 import build
+    from volleyball_canonical_binding_audit_v635 import audit
+    filters={k:p.get(k) or None for k in ("priority","country","gender","league_key")}
+    page=integer(p,"page",1)
+    data=build(conn,datetime.now(timezone.utc).isoformat(),page=page,**filters)
+    title="250 League Hourly Health"
+    if data["state"]!="audited":return page_html(title,table([{"missing_table":v} for v in data["missingTables"]]))
+    targets=audit(conn)["rows"]
+    form='<form action="/hourly-health">'
+    form+=select_field("priority",[(v,v) for v in "ABCD"],filters["priority"],"All priorities")
+    form+=select_field("country",[(v,v) for v in sorted({r["country"] for r in targets})],filters["country"],"All countries")
+    form+=select_field("gender",[("M","Men"),("W","Women")],filters["gender"],"All genders")
+    options=[(r["key"],r["country"]+" · "+r["league"]+" · "+r["gender"]) for r in targets if all(not filters[k] or filters[k]==r[k] for k in ("priority","country","gender"))]
+    form+=select_field("league_key",options,filters["league_key"],"All leagues")
+    form+='<button>Filter</button></form>'
+    body=cards({"Target leagues":data["targetCompetitions"],"Scoped rows":data["total"],"Ledger available":data["ledgerAvailable"]})+form
+    body+=section("Refresh states",cards(data["states"]))
+    body+=section("Per-league season and source health",table(data["rows"]))+pagination("/hourly-health",p,page,data["total"],data["pageSize"])
+    return page_html(title,body+"<p>"+e(data["note"])+"</p>")
+
 def render(conn,path,params):
     if path=="/":
         return page_html("ภาพรวมฐานข้อมูล",cards(inventory(conn)))
@@ -1167,6 +1188,7 @@ def render(conn,path,params):
     if path=="/league-modules":return league_modules_page(conn,params)
     if path=="/daily":return daily_page(conn,params)
     if path=="/daily-columns":return daily_columns_page(conn,params)
+    if path=="/hourly-health":return hourly_health_page(conn,params)
     if path=="/season-center":return season_page(conn,params)
     if path=="/h2h":return h2h_page(conn,params)
     if path=="/coverage":return coverage_page(conn,params)
