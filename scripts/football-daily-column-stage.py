@@ -23,9 +23,22 @@ def stage(board,observations,now):
         for k in FIELDS:
             stats[k]['eligible']+=1;stats[k]['before']+=int(bool(F['field_value'](row,k)))
         # Reuse the existing exact reviewed type classifier; no provider name guesses.
-        F['recover_verified_competition_type'](row,now)
         peers=[p for p in index.get(row['id'],[]) if p.get('provider')==row.get('provider') and F['key'](p)==F['key'](row) and [str(p.get(k)) for k in ('aId','bId')]==[str(row.get(k)) for k in ('aId','bId')] and F['compatible'](old,p) and F['instant'](p.get('checkedAt')) and F['instant'](p['checkedAt'])<=now]
+        proposed=copy.deepcopy(row)
+        F['recover_verified_competition_type'](proposed,now)
+        # A reviewed league rule must not override an independent contradictory
+        # same-event observation. Check the immutable peer set before projection.
+        for k in ('gender','discipline'):
+            v=proposed.get(k)
+            if not v or old.get(k):continue
+            conflicting=any(F['field_value'](p,k) and F['field_value'](p,k)!=v and F['proof'](p,k) for p in peers)
+            if conflicting:
+                stats[k]['conflicting']+=1
+                continue
+            row[k]=v
+            row.setdefault('fieldEvidence',{})[k]=proposed['fieldEvidence'][k]
         for k in FIELDS:
+            if k in ('gender','discipline') and proposed.get(k) and not old.get(k) and not row.get(k):continue
             if row.get(k) or k=='round' and row.get('roundConflict'):continue
             values=[]
             for p in peers:
