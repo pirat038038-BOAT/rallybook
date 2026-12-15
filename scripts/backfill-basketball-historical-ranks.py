@@ -69,7 +69,17 @@ def recover(dist,doc,day,now,blocked,priority,lookup=None):
         after+=sum(v is not None for v in merged);pairs+=int(all(merged))
         if {k:v for k,v in prior.items() if k!='historicalRanks'}!={k:v for k,v in row.items() if k!='historicalRanks'}:raise ValueError('protected fixture changed')
     if after-before!=counts['recovered_sides']:raise ValueError('coverage delta')
-    # Separate scoped audit: do not overwrite the source collector's broad denominator.
+    # Refresh the existing broad source-board summary only on a real change.
+    # Keep its completed-fixture denominator distinct from the reviewed subset.
+    if counts['changed_fixtures']:
+        broad=[r for r in out['matches'] if r.get('status')=='completed']
+        ranked=both=0
+        for r in broad:
+            proof=r.get('historicalRanks')
+            if not isinstance(proof,list) or len(proof)!=2 or r['sourceMatchId'] in blocked or r.get('sourceConflicts') or r.get('kickoffConfirmed') is False:continue
+            valid=[valid_rank(v,r,i) for i,v in enumerate(proof)]
+            ranked+=sum(valid);both+=int(all(valid))
+        out['historicalStandingCoverage']={'eligibleSides':2*len(broad),'rankedSides':ranked,'bothRankedFixtures':both,'basis':'observed_native_standings_before_kickoff','maxAgeHours':24}
     return out,{'date':day,'eligibleSides':eligible,'beforeRankedSides':before,'proposedRankedSides':after,'bothRankedFixtures':pairs,'counts':dict(counts),'saved':False,'verifiedRecoveredSides':0}
 
 def run(dist,day,now,apply=False):
