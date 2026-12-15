@@ -388,7 +388,7 @@ def column_audit_hints(report,today,now):
   if not 0<=(now-stamp).total_seconds()<=7200:return {}
   if report.get('date')!=stamp.astimezone(TZ).date().isoformat():return {}
   hints={}
-  allowed={'round','surface','specificSurface','venue','startTime'}
+  allowed={'round','surface','specificSurface','venue','startTime','priceAB'}
   for d in report.get('days',[]):
    if d.get('state')!='checked':continue
    day=dt.date.fromisoformat(d['date'])
@@ -409,6 +409,19 @@ def column_audit_priority(hints,old,row,event,day,today,now):
  if not detail_field_gap_priority(old,row,event,day,today,now):return 0
  fields=hints.get((day,row[0]),set())
  return min(6,3*int('round' in fields)+2*int(bool(fields&{'surface','specificSurface'}))+int('venue' in fields)+2*int('startTime' in fields))
+
+def audited_price_gap_priority(hints,old,row,day,today,now):
+ # The prior report only prioritizes a currently missing A/B pair.
+ # Never re-request an already verified winner market just to fill a listing.
+ old=old or {}
+ if not today<=day<=today+dt.timedelta(days=3) or row[5] not in ('scheduled','live'):return 0
+ if old.get('lastError') or old.get('winnerComplete') or recent_zero_winner(old,now):return 0
+ if not hourly_eligible(old,day,today,now):return 0
+ if 'priceAB' not in hints.get((day,row[0]),set()):return 0
+ prices=row[8]
+ if isinstance(prices,list) and len(prices)==2 and all(type(p) in (int,float) and 1<p<100000 for p in prices):return 0
+ # Single bounded bonus for the pair, not three bonuses for A, B and A/B.
+ return 6
 
 def untimed_price_recovery_eligible(old,row,day,today,now):
  # Untimed matches can have valid source odds without a known kickoff.
@@ -618,7 +631,7 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
     if hourly_eligible(old,day,today,now):
      # Today always precedes nearby dates; oldest attempt first within each day.
      # New matches do not starve already checked matches indefinitely.
-     gap=winner_priority(old,row,now)+scheduled_price_gap_priority(old,row,now,day)+overdue_winner_gap_priority(old,row,day,today,now)+active_recovery_priority(recovery_hints,old,row,day,today,now)+detail_field_gap_priority(old,row,doc['events'].get(row[2],{}),day,today,now)+daily_column_gap_priority(old,row,doc['events'].get(row[2],{}),day,today,now)+column_audit_priority(column_hints,old,row,doc['events'].get(row[2],{}),day,today,now)
+     gap=winner_priority(old,row,now)+scheduled_price_gap_priority(old,row,now,day)+overdue_winner_gap_priority(old,row,day,today,now)+active_recovery_priority(recovery_hints,old,row,day,today,now)+detail_field_gap_priority(old,row,doc['events'].get(row[2],{}),day,today,now)+daily_column_gap_priority(old,row,doc['events'].get(row[2],{}),day,today,now)+column_audit_priority(column_hints,old,row,doc['events'].get(row[2],{}),day,today,now)+audited_price_gap_priority(column_hints,old,row,day,today,now)
      if untimed_price_recovery_eligible(old,row,day,today,now):untimed_ids.add(mid)
      hourly_candidates.append((0 if day==today else abs((day-today).days), (old or {}).get('lastAttemptAt') or (old or {}).get('checkedAt') or '',mid,doc['date'],row,doc['players'][row[3]],doc['players'][row[4]],category,gap))
     continue
