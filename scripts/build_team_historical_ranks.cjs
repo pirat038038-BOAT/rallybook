@@ -138,7 +138,10 @@ function buildOverlay(sport,history,daily,previous={},snapshotDay=null){
   if(baseline.some(Boolean)||baselinePrice)baselineEntries.push({id:g.id,identity:g.identity,ranks:baseline,...(baselinePrice?{prematch:baselinePrice}:{})});
   const ranks=g.ranks.map((c,i)=>selectRank([...c,prior?.ranks?.[i]],g.start));
   const prematch=selectPreMatchPrices([...g.priceRows,prior?.prematch],g.startText);
-  if(ranks.some(Boolean)||prematch)entries.push({id:g.id,identity:g.identity,ranks,...(prematch?{prematch}:{})});
+  // Retain negative evidence for the graph: an unresolved tie must not fall back to a single canonical row.
+  const rankConflicts=g.ranks.map((c,i)=>!ranks[i]&&[...c,prior?.ranks?.[i]].some(v=>validRank(v,g.start)));
+  const prematchConflict=!prematch&&[...g.priceRows,prior?.prematch].some(v=>v&&v.start===g.startText&&prePrices(v));
+  if(ranks.some(Boolean)||prematch||rankConflicts.some(Boolean)||prematchConflict)entries.push({id:g.id,identity:g.identity,ranks,...(prematch?{prematch}:{}),...(rankConflicts.some(Boolean)?{rankConflicts}:{}),...(prematchConflict?{prematchConflict:true}:{})});
  }
  entries.sort((a,b)=>a.id.localeCompare(b.id));
  const index=new Map(entries.map(e=>[e.identity,e]));
@@ -192,7 +195,11 @@ function selfTest(){
  const evidence={basis:'observed_pre_kickoff',tableKey:espn.tableKeys[0],matchId:espn.id,start:espn.start,teamIds:['1','2'],checkedAt:'2026-12-01T08:00:00Z',source:'https://example.com/standings',scope:'overall',season:'2026',ranks:[4,8]};
  const bound={...espn,preKickoffRanks:evidence};
  const pricedDaily={...old,prices:[1.8,2.1],priceInfo:{phase:'prematch',checkedAt:'2026-12-01T09:00:00Z'}};
+ const conflictingRank=buildOverlay('football',[late],[old,{...old,standings:[s(3),s(8)]}]);
+ const conflictingPrice=buildOverlay('football',[late],[{...old,prices:[1.8,2.1],priceInfo:{phase:'prematch',checkedAt:'2026-12-01T09:00:00Z'}},{...old,prices:[1.9,2.1],priceInfo:{phase:'prematch',checkedAt:'2026-12-01T09:00:00Z'}}]);
  const checks={
+  explicitRankConflict:conflictingRank.entries[0]?.rankConflicts?.[0]===true&&conflictingRank.entries[0]?.ranks[0]===null,
+  explicitOddsConflict:conflictingPrice.entries[0]?.prematchConflict===true&&!conflictingPrice.entries[0]?.prematch,
   recoverDailyOdds:buildOverlay('football',[late],[pricedDaily]).coverage.chartReady===1,
   recoverDailyOddsRejectReversed:buildOverlay('football',[late],[{...pricedDaily,aId:'2',bId:'1'}]).coverage.preOddsAB===0,
   recoverDailyOddsRejectLive:buildOverlay('football',[late],[{...pricedDaily,priceInfo:{...pricedDaily.priceInfo,inPlay:true}}]).coverage.preOddsAB===0,
