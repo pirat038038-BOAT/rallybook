@@ -75,3 +75,25 @@ for(const patch of [{source:'https://example.com/'},{checkedAt:'2026-11-01T00:00
  assert.equal(M.basketballBoxscoreEntry({...boxDoc,matches:{[boxId]:invalid}},boxRow,boxDate),null);
 }
 console.log('PASS: verified basketball box score binding, finite metrics, source and orientation guards');
+
+
+ // Historical rank and chart regression: synthetic evidence, not live coverage.
+ {
+ const rank=(n,patch={})=>({rank:n,provider:'Test',source:'https://example.com/ranks',season:'2026',league:'League',scope:'overall',checkedAt:'2026-11-14T08:00:00Z',...patch});
+ const match={...base,aId:'11',bId:'12',standings:[rank(4),rank(8)],prices:[1.75,2.1],priceInfo:{phase:'prematch',checkedAt:'2026-11-14T09:00:00Z'}};
+ assert.equal(M.teamRankAt(match,0).rank,4);
+ assert.equal(M.teamRankModel([match],'A')[0].rankGap,4);
+ assert.equal(M.teamRankAt({...match,standings:[rank(4,{checkedAt:base.start}),rank(8)]},0),null);
+ assert.equal(M.teamRankAt({...match,historicalRanks:[rank(3),null]},0),null);
+ for(const patch of [{group:'East'},{conference:'East'},{split:'home'},{season:'2027'},{league:'Other'}]){
+  const different={...match,standings:[rank(4),rank(8,patch)]};
+  assert.equal(M.teamRankModel([different],'A')[0].rankGap,null);
+ }
+ const mixedScope={...match,standings:[rank(4,{group:'East',conference:'One'}),rank(8,{group:'East',conference:'Two'})]};
+ assert.equal(M.teamRankModel([mixedScope],'A')[0].rankGap,null);
+ const chart=M.teamRankChart(M.teamRankModel([match],'A'),'odds');
+ for(const field of ['own','opp','price','oppPrice'])assert(chart.includes('data-series="'+field+'"'));
+ assert(chart.includes('data-rank-indicator="true"'));
+ assert.equal(M.teamRankModel([{...match,priceInfo:{...match.priceInfo,inPlay:true}}],'A')[0].price,null);
+ console.log('PASS: historical rank scope, timestamp, conflict, indicators and prematch odds guards');
+ }
