@@ -1393,14 +1393,37 @@ for i in range(8):
     fixture['events'][key]={'url':url,'title':'Test '+str(i),'gender':'men'}
     row=list(fixture['matches'][1]);row[0]='te-'+str(6000+i);row[2]=key;row[12]=fixture['date']
     fixture['matches'].append(row)
+combined_fixture=copy.deepcopy(fixture)
 report=E['hourly_metadata']([fixture],round_now,limit=8,fetcher=venue_fetch,overrides={},retained=({},{}))
-assert report['combinedRoundVenueReserved']==1 and report['venueOnlyReserved']==0
+# One future-round request also covers its venue; never reserve it twice.
+assert report['upcomingRoundReserved']==1 and report['roundOnlyReserved']==1, report
+assert report['combinedRoundVenueReserved']==0 and report['venueOnlyReserved']==0, report
 assert report['venueOnlySelected']==0 and report['venueOnlyDeferred']==0
 assert len(report['attempts'])==len({v['edition'] for v in report['attempts']})==8
-assert fixture['events']['full']['venue']=='I'
+assert fixture['events']['full']['venue']=='I' and fixture['matches'][0][9]=='QF'
 report=E['hourly_metadata']([fixture],round_now+dt.timedelta(hours=1),limit=8,fetcher=venue_fetch,overrides={},retained=({},{}))
 assert report['combinedRoundVenueReserved']==0
-print('PASS: combined upcoming round and venue reservation, unique edition and cooldown.')
+# A distinct current-day round reservation leaves the second slot available
+# for a different upcoming round+venue edition.
+current=round_doc()
+current['matches']=current['matches'][:1]
+current['events'].pop('gap')
+current_url='https://www.tennisexplorer.com/test-current-round/2026/atp-men/'
+current['events']['full'].update(url=current_url,surfaceSource=current_url,
+    prizeSource=current_url,venue='I',venueSource=current_url)
+current['matches'][0][0]='te-995'
+def combined_fetch(url,kind):
+    result=venue_fetch(url,kind)
+    if url==current_url:result['rounds']={'te-995':'SF'}
+    return result
+report=E['hourly_metadata']([combined_fixture,current],round_now,limit=8,fetcher=combined_fetch,overrides={},retained=({},{}))
+assert report['roundOnlyReserved']==1 and report['upcomingRoundReserved']==0, report
+assert report['combinedRoundVenueReserved']==1 and report['venueOnlyReserved']==0, report
+assert len(report['attempts'])==len({v['edition'] for v in report['attempts']})==8
+assert {round_url,current_url}<={v['edition'] for v in report['attempts']}
+assert combined_fixture['events']['full']['venue']=='I' and combined_fixture['matches'][0][9]=='QF'
+assert current['matches'][0][9]=='SF'
+print('PASS: shared and distinct upcoming round/venue reservations, unique edition and cooldown.')
 
 
 # Reuse already downloaded match detail evidence without additional requests.
