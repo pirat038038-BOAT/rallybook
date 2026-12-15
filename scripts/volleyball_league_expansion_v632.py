@@ -1,4 +1,4 @@
-"""V6.33: combined A/B/C competition registry and expansion audit.
+"""V6.34: combined A/B/C/D competition registry and expansion audit.
 Discovery identifiers are not approved provider bindings.
 """
 import json
@@ -15,9 +15,14 @@ def load_b():
 def load_c():
     return json.loads((ROOT/"data/volleyball-priority-c-v633.json").read_text(encoding="utf-8"))
 
-def build_expansion(a,b,c=None):
+def load_d():
+    return json.loads((ROOT/"data/volleyball-priority-d-v634.json").read_text(encoding="utf-8"))
+
+def build_expansion(a,b,c=None,d=None):
+    if d is not None and c is None:raise ValueError("Priority D requires Priority C")
     registries=[(a,"A"),(b,"B")]
     if c is not None:registries.append((c,"C"))
+    if d is not None:registries.append((d,"D"))
     counts=Counter()
     phases=Counter()
     seen=set()
@@ -59,7 +64,7 @@ def build_expansion(a,b,c=None):
         regions.append({"continent":area,"registeredMen":cm,"registeredWomen":cw,
             "registered":cm+cw,"target":m+w,"remaining":m+w-cm-cw})
     total=sum(PHASES.values())
-    return {"version":"6.33" if c is not None else "6.32","targetCompetitions":total,"registeredCandidates":len(rows),
+    return {"version":"6.34" if d is not None else "6.33" if c is not None else "6.32","targetCompetitions":total,"registeredCandidates":len(rows),
         "registeredByPriority":dict(phases),"remainingUnnamedSlots":total-len(rows),
         "registrationPct":round(100*len(rows)/total,2),"regions":regions,
         "candidatesWithDiscoveryIds":sum(bool(r["providerLeads"]) for r in rows),
@@ -68,4 +73,4 @@ def build_expansion(a,b,c=None):
         "note":"Registration measures planning only. Source IDs require identity, season and permission review; no collection requests or automatic canonical merges."}
 
 if __name__=="__main__":
-    print(json.dumps(build_expansion(load_registry(),load_b(),load_c()),ensure_ascii=False,indent=2))
+    print(json.dumps(build_expansion(load_registry(),load_b(),load_c(),load_d()),ensure_ascii=False,indent=2))
