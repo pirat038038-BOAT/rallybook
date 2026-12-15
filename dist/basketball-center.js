@@ -810,7 +810,21 @@ function leagueSeasonInventory(report,league,now=Date.now()){
  }
  return {checkedAt:report.checkedAt,today:report.today,seasons:rows.slice().sort((a,b)=>b.lastObserved.localeCompare(a.lastObserved)||a.season.localeCompare(b.season)),window:matches[0].windows?.find(w=>w.days===365)??null};
 }
-const api={leagueSeasonInventory,boundPlayerMetadata,playerBiography,teamDossier,teamDossierCsv,basketballOddsWindow,basketballOddsMovementSvg,basketballOddsMovementCsv,basketballPrematchHistory,leagueDailyFieldGoals,leagueModuleMatrix,leagueCoverageGroups,leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison,historicalRankPair,historicalPreOdds,rankTrendSvg,historicalChartSvg,historicalCsv,standingsEvidence,compareStandingSeasons,teamEvidence,combinedTeamDirectory,archiveRangePlan,sampleReadiness,boundApiPlayers,apiPlayerRecords,lineupContinuity,playerCareer,performanceWindows,playerMetricWindows,teamPerformanceWindows,performanceWindowSvg,teamSeasonPerformance,performanceExport,reviewedApiFixture};
+function hourlyLeagueRows(health,master,now=Date.now()){
+ if(health?.schema!==1||health.sport!=='basketball'||health.basis!=='hourly_retained_evidence_not_live_source_validation'||!dateOk(health.date)||!Number.isFinite(Date.parse(health.checkedAt))||Date.parse(health.checkedAt)>now||!Array.isArray(master)||!master.length)return null;
+ const q=health.leagueHealth;
+ if(!q||!Array.isArray(q.days)||q.days.length!==2||q.days[0]!==health.date||q.days[1]!==new Date(Date.parse(health.date+'T00:00:00Z')+86400000).toISOString().slice(0,10)||!Array.isArray(q.rows)||q.rows.length!==2*master.length)return null;
+ const names=new Map(master.map(l=>[l.id,l])),seen=new Set(),count=v=>Number.isSafeInteger(v)&&v>=0,states=['unmapped','unmeasured','no_sample','below_target','partial_scope','target_met'];
+ if(names.size!==master.length)return null;
+ for(const r of q.rows){
+  const l=names.get(r?.id),key=r?.date+'|'+r?.id;
+  if(!l||!q.days.includes(r.date)||seen.has(key)||r.provider!==(l.binding?.provider??null)||!states.includes(r.status)||!['measuredFields','unmeasuredFields','belowTargetFields'].every(k=>count(r[k]))||r.measuredFields+r.unmeasuredFields>33||r.belowTargetFields>r.measuredFields||r.observedMatches!==null&&!count(r.observedMatches)||r.cellsToTarget!==null&&!count(r.cellsToTarget)||!Array.isArray(r.oddsFreshness)||r.oddsFreshness.length!==2||r.oddsFreshness.some(f=>!f||!['ราคา A ตรวจภายใน 1 ชม.','ราคา B ตรวจภายใน 1 ชม.'].includes(f.name)||f.pct!==null&&(!Number.isFinite(f.pct)||f.pct<0||f.pct>100)))return null;
+  seen.add(key);
+ }
+ const age=Date.parse(q.checkedAt),fresh=q.state==='fresh'&&Number.isFinite(age)&&age<=now&&now-age<=3600000&&now-Date.parse(health.checkedAt)<=3600000;
+ return {days:q.days,checkedAt:q.checkedAt,fresh,rows:q.rows.map(r=>({...r,name:names.get(r.id).name,country:names.get(r.id).country,gender:names.get(r.id).gender}))};
+}
+const api={hourlyLeagueRows,leagueSeasonInventory,boundPlayerMetadata,playerBiography,teamDossier,teamDossierCsv,basketballOddsWindow,basketballOddsMovementSvg,basketballOddsMovementCsv,basketballPrematchHistory,leagueDailyFieldGoals,leagueModuleMatrix,leagueCoverageGroups,leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison,historicalRankPair,historicalPreOdds,rankTrendSvg,historicalChartSvg,historicalCsv,standingsEvidence,compareStandingSeasons,teamEvidence,combinedTeamDirectory,archiveRangePlan,sampleReadiness,boundApiPlayers,apiPlayerRecords,lineupContinuity,playerCareer,performanceWindows,playerMetricWindows,teamPerformanceWindows,performanceWindowSvg,teamSeasonPerformance,performanceExport,reviewedApiFixture};
 if(typeof window!=='undefined')window.RallybookBasketballCenter=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(typeof document==='undefined')return;
@@ -1229,6 +1243,22 @@ function showCoverage(){
   if(h?.sport!=='basketball'||h.basis!=='hourly_retained_evidence_not_live_source_validation'||!Number.isFinite(Date.parse(h.checkedAt))||Date.parse(h.checkedAt)>Date.now()||!Array.isArray(h.warnings))throw Error('invalid health');
   const row=(label,v)=>'<tr>'+[label,v?.state,v?.at,v?.ageMinutes].map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>';
   healthTarget.innerHTML='<h4>Hourly health — saved evidence</h4><p>ตรวจเมื่อ '+esc(h.checkedAt)+' · '+(Date.now()-Date.parse(h.checkedAt)>3600000?'รายงานเก่า':'รายงานไม่เกิน 1 ชั่วโมง')+'</p>'+table(['Scope','State at check','Timestamp','Age minutes'],[row('Attempt',h.attempt),row('Snapshot',h.snapshot),row('Public readback',h.publication),row('Integrity',h.integrity)])+'<p>Warnings at check: '+esc(h.warnings.join(', ')||'None')+'</p>';
+  if(Array.isArray(h.windows)){
+   healthTarget.insertAdjacentHTML('beforeend','<h4>Daily board freshness — yesterday / today / next 2 days</h4><p>สถานะ ณ เวลาตรวจ ไม่ใช่การรับรองว่าต้นทางมีข้อมูลครบ</p>'+table(['Date','State','Checked at','Age min','Matches','Connection'],h.windows.map(v=>'<tr>'+[v.date,v.state,v.at,v.ageMinutes,v.matches,v.connectionStatus].map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>')));
+  }
+  const data=hourlyLeagueRows(h,leagues);
+  if(!data){healthTarget.insertAdjacentHTML('beforeend','<p>ยังไม่มีรายงานตรวจสอบรายลีก V8.29 ที่ตรงกับ League Master</p>');return;}
+  healthTarget.insertAdjacentHTML('beforeend','<h4>Hourly league column health</h4><p>ตรวจเมื่อ '+esc(data.checkedAt)+' · '+(data.fresh?'รายงานไม่เกิน 1 ชั่วโมง':'รายงานเก่าหรือยังไม่วัด — ไม่ใช้ยืนยันสถานะปัจจุบัน')+' · เป้าหมายรายคอลัมน์ 90–100% · ไม่ใช่ Coverage แมตช์ทั้งลีก</p><div class="controls"><label>Date<select id="bc-health-date"></select></label><label>Status<select id="bc-health-state"><option value="">ทั้งหมด</option><option value="below_target">ต่ำกว่าเป้าหมาย</option><option value="partial_scope">วัดบางคอลัมน์</option><option value="target_met">ผ่านคอลัมน์ที่วัด</option><option value="unmapped">ยังไม่เชื่อม</option><option value="unmeasured">ยังไม่วัด</option><option value="no_sample">ไม่มีตัวอย่าง</option></select></label><button id="bc-health-export" type="button">Export CSV</button></div><div id="bc-health-rows"></div>');
+  const day=$('bc-health-date'),state=$('bc-health-state');
+  options(day,data.days);
+  const headers=['League ID','League','Country','Gender','Provider','State at check','Observed matches','Measured columns','Unmeasured columns','Below target','Cells to target','Fresh odds A %','Fresh odds B %'];
+  const values=r=>[r.id,r.name,r.country,r.gender,r.provider,r.status,r.observedMatches,r.measuredFields,r.unmeasuredFields,r.belowTargetFields,r.cellsToTarget,...['ราคา A ตรวจภายใน 1 ชม.','ราคา B ตรวจภายใน 1 ชม.'].map(k=>r.oddsFreshness.find(f=>f.name===k)?.pct)];
+  function drawHealth(){
+   const rows=data.rows.filter(r=>r.date===day.value&&(!state.value||r.status===state.value)).sort((a,b)=>(b.cellsToTarget??-1)-(a.cellsToTarget??-1)||a.id.localeCompare(b.id));
+   $('bc-health-rows').innerHTML='<p>พบ '+rows.length+' ลีก</p>'+table(headers,rows.map(r=>'<tr>'+values(r).map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>'));
+   $('bc-health-export').onclick=()=>{const safe=v=>{let t=String(v??'');if(typeof v!=='number'&&/^\s*[=+@-]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';};saveHistoryFile('\ufeff'+[['Date','Audit checked at',...headers],...rows.map(r=>[r.date,data.checkedAt,...values(r)])].map(r=>r.map(safe).join(',')).join('\r\n'),'text/csv;charset=utf-8','basketball-hourly-leagues-'+day.value+'.csv');};
+  }
+  day.onchange=state.onchange=drawHealth;drawHealth();
  }).catch(()=>{if(healthTarget.isConnected)healthTarget.textContent='ยังไม่มีรายงาน Hourly Health ที่ตรวจสอบได้';});
 
 }
