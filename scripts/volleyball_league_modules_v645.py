@@ -34,7 +34,7 @@ MODULES=(
  ("ranking_graph","Ranking Graph","/ranking-graph"),
  ("odds_graph","Odds Graph","/odds-graph"),
  ("quality","Data Quality","/history-inventory"),
- ("auto_update","Auto Update (hourly)",""),
+ ("auto_update","Auto Update (hourly)","/hourly-health"),
  ("performance","Performance",""),
  ("export","CSV/Excel Export",""),
 )
@@ -98,7 +98,7 @@ def build(conn,now,*,priority=None,country=None,gender=None,league_key=None):
             "ranking_graph":unknown("use selected-team historical dual-axis chart; rank availability not measured in this matrix"),
             "odds_graph":unknown("use aligned historical pre-match A/B chart; availability not measured in this matrix"),
             "quality":measured(c["fixtures"],"stored fixture denominator; inspect detailed quality audits"),
-            "auto_update":unknown("requires per-league successful hourly import evidence"),
+            "auto_update":unknown("use scoped result refresh health ledger; automatic provider scheduling not enabled"),
             "performance":unknown("requires measured league page latency"),
             "export":{"state":"matrix_csv_ready","count":None,"basis":"filtered matrix CSV only; full league Excel export pending"},
         }
