@@ -2,6 +2,16 @@
 // Shared saved player-profile evidence; never makes a provider request.
 function careerHighURL(value){const u=String(value||'').split('?')[0].replace(/\/?$/,'/');return /^https:\/\/www\.tennisexplorer\.com\/player\/[^/#]+\/$/.test(u)?u:''}
 function careerHighName(value){return (String(value||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[]).sort().join(' ')}
+// Career highs may be saved under a punctuation variant or a disambiguating
+// birth-year suffix. Only remove the suffix when the known DOB proves it.
+function careerHighIdentityName(value,birthDate){
+ const raw=String(value||'').replace(/['’]/g,'');
+ const suffix=raw.match(/\s*\((\d{4})\)\s*$/);
+ if(!suffix)return careerHighName(raw);
+ if(!birthDate)return careerHighName(raw);
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(birthDate)||birthDate.slice(0,4)!==suffix[1])return '';
+ return careerHighName(raw.slice(0,suffix.index));
+}
 function buildCareerHighWtaIndex(data){
  const result=Object.create(null);
  for(const [key,r] of Object.entries(data?.players||{})){
@@ -21,7 +31,12 @@ function resolve(p,discipline,data,wtaIndex=indexFor(data)){
  if(!['singles','doubles'].includes(kind))return null;
  if(!url||!name)return null;
  const gender=['men','women'].includes(p.gender)?p.gender:null;
- const matches=(r,t)=>r&&careerHighName(r.name)===name&&(!gender||t===gender)&&(!p.birthDate||!r.birthDate||p.birthDate===r.birthDate);
+ const matches=(r,t)=>{
+  if(!r||(gender&&t!==gender)||(p.birthDate&&r.birthDate&&p.birthDate!==r.birthDate))return false;
+  const dob=p.birthDate||r.birthDate;
+  const fixture=careerHighIdentityName(p.name,dob),stored=careerHighIdentityName(r.name,dob);
+  return !!fixture&&fixture===stored;
+ };
  const valid=r=>Number.isSafeInteger(r?.rank)&&r.rank>=1&&r.rank<=100000;
  const officialWta=wtaIndex[url],atp=data?.atpPlayers?.[url],explorer=data?.explorerPlayers?.[url],archive=data?.archiveBestPlayers?.[url];
  const evidence=[];
