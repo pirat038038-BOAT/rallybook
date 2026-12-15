@@ -15,9 +15,54 @@ function buildCareerHighWtaIndex(data){
 const indexes=new WeakMap();
 const bangkokDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'});
 function indexFor(data){if(!data||typeof data!=='object')return {};if(!indexes.has(data))indexes.set(data,buildCareerHighWtaIndex(data));return indexes.get(data)}
+// Recover a missing profile URL only from an unambiguous stored identity.
+// Full name, exact birth date and tour are required; never guess from initials.
+const identityIndexes=new WeakMap();
+function identityKey(name,birthDate,tour){
+ const n=careerHighName(name);
+ if(!['men','women'].includes(tour)||n.split(' ').length<2||typeof birthDate!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(birthDate))return '';
+ const d=new Date(birthDate+'T00:00:00Z');
+ if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==birthDate||birthDate>bangkokDate.format(new Date()))return '';
+ return JSON.stringify([n,birthDate,tour]);
+}
+function savedIdentityIndex(data){
+ if(!data||typeof data!=='object')return new Map();
+ if(identityIndexes.has(data))return identityIndexes.get(data);
+ const map=new Map();
+ const add=(url,r,tour)=>{
+  const key=identityKey(r?.name,r?.birthDate,tour);
+  if(!url||!key)return;
+  if(!map.has(key))map.set(key,url);
+  else if(map.get(key)!==url)map.set(key,null);
+ };
+ for(const [url,r] of Object.entries(indexFor(data)))if(r)add(url,r,'women');
+ for(const [raw,r] of Object.entries(data.atpPlayers||{})){
+  const url=careerHighURL(raw);
+  if(r?.provider==='ATP'&&r.tour==='men'&&r.source===url)add(url,r,'men');
+ }
+ for(const [raw,r] of Object.entries(data.explorerPlayers||{})){
+  const url=careerHighURL(raw);
+  if(r?.provider==='TennisExplorer'&&r.source===url)add(url,r,r.tour);
+ }
+ for(const [raw,r] of Object.entries(data.archiveBestPlayers||{})){
+  const url=careerHighURL(raw);
+  if(r?.source===url)add(url,r,r.tour);
+ }
+ identityIndexes.set(data,map);
+ return map;
+}
+function profileURL(p,data){
+ const supplied=[p?.url,p?.explorerUrl,p?.profileUrl].filter(Boolean);
+ const urls=[...new Set(supplied.map(careerHighURL).filter(Boolean))];
+ if(urls.length===1)return urls[0];
+ if(urls.length>1||supplied.length)return '';
+ const key=identityKey(p?.name,p?.birthDate,p?.gender);
+ return key?savedIdentityIndex(data).get(key)||'':'';
+}
+
 function resolve(p,discipline,data,wtaIndex=indexFor(data)){
  const TODAY=bangkokDate.format(new Date());
- const url=careerHighURL(p?.url||p?.explorerUrl||p?.profileUrl),name=careerHighName(p?.name),kind=discipline;
+ const url=profileURL(p,data),name=careerHighName(p?.name),kind=discipline;
  if(!['singles','doubles'].includes(kind))return null;
  if(!url||!name)return null;
  const gender=['men','women'].includes(p.gender)?p.gender:null;
@@ -93,5 +138,5 @@ async function readProfileData(read){
  if(!validProfileData(legacy))throw Error('Invalid legacy profile');
  return legacy;
 }
-window.RallybookCareerHigh={resolve,buildCareerHighWtaIndex,url:careerHighURL,buildProfileRanks,profileRank,loadSaved,readProfileData};
+window.RallybookCareerHigh={resolve,buildCareerHighWtaIndex,url:careerHighURL,profileURL,buildProfileRanks,profileRank,loadSaved,readProfileData};
 })();
