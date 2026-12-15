@@ -396,7 +396,7 @@ assert.equal(historicalReport.years[0].year,'2026');assert.equal(historicalRepor
 assert.equal(historicalReport.years[1].coverage,100);assert.equal(historicalReport.years.reduce((n,y)=>n+y.complete,0),historicalReport.coverage.complete);
 assert.equal(historicalMaster.annualCoverage({...historicalDoc,calendarVerified:false})[0].needed,null);
 const historicalSheets=historicalMaster.sheets([historicalReport,{key:'women-singles',error:'unavailable'}],R);
-assert.equal(historicalSheets.length,8);assert.equal(historicalSheets[0].rows.length,3);assert.equal(historicalSheets[0].rows[2][8],null);
+assert.equal(historicalSheets.length,9);assert.equal(historicalSheets[0].rows.length,3);assert.equal(historicalSheets[0].rows[2][8],null);
 assert(historicalMaster.render([historicalReport],R).includes('50.00%'));
 assert(fs.readFileSync('dist/ranking-history-master.html','utf8').includes('historical-master-export'));
 assert(fs.readFileSync('dist/players.html','utf8').includes('href="ranking-history-master.html"'));
@@ -413,3 +413,10 @@ const strictMovement=R.rankMovementAlerts(strictDoc,strictUrl,strictDates[0],str
 assert.equal(strictMovement.counts.up,0);assert.equal(strictMovement.counts.drop,0);assert.equal(strictMovement.counts.newBest,0);
 assert.equal(R.rankCoverageAudit({...strictDoc,players:{[strictUrl]:null}},strictUrl,strictDates[0],strictDates.at(-1)).invalid,8);
 console.log('PASS V26 identical rank validity across chart, coverage, best rank and movement; duplicate, decimal, string, explicit zero and null rejected');
+
+const v27GapRows=historicalMaster.gapMatrix([historicalReport,{...historicalReport,key:'women-singles'}]);
+assert.equal(v27GapRows.length,1);assert.equal(v27GapRows[0].date,'2026-01-12');assert.equal(Object.keys(v27GapRows[0].items).length,2);
+const v27Matrix=historicalMaster.gapMatrixSheet([historicalReport,{key:'women-singles',error:'unavailable'}]);
+assert.equal(v27Matrix.rows[1][2],1);assert.equal(v27Matrix.rows[1][4],'โหลดไม่ได้');
+assert(historicalMaster.render([historicalReport],R).includes('V27 · วันที่'));
+console.log('PASS V27 date matrix, category batching, unavailable category and Excel');
