@@ -41,6 +41,25 @@ for(const kind of ['singles','doubles']){
 }
 assert.equal(shared.resolve(highPlayer,'unknown',highData),null);
 assert.equal(shared.resolve({...highPlayer,birthDate:'1999-01-02'},'singles',highData),null);
+// Real-world pattern: the fixture has an abbreviated name, profile has full name.
+const cengizUrl='https://www.tennisexplorer.com/player/cengiz/';
+const cengiz={name:'Cengiz B.',url:cengizUrl,gender:'women',birthDate:'1999-10-18'};
+const cengizData={archiveBestPlayers:{[cengizUrl]:{name:'Berfu Cengiz',tour:'women',source:cengizUrl,records:{singles:{rank:190,date:'2024-12-23'},doubles:{rank:404,date:'2026-06-15'}}}}};
+const cengizProfile=shared.resolve({...cengiz,name:'Berfu Cengiz'},'singles',cengizData);
+assert.deepStrictEqual(api.dailyCareerHigh(cengiz,'singles',cengizData,{}),cengizProfile);
+assert.equal(cengizProfile.rank,190);
+assert.equal(cengizProfile.confirmed,false);
+assert.equal(api.dailyCareerHigh(cengiz,'doubles',cengizData,{}).rank,404);
+for(const wrong of [{name:'Cengiz X.'},{name:'Other B.'},{gender:'men'},{url:highUrl}]){
+ assert.equal(api.dailyCareerHigh({...cengiz,...wrong},'singles',cengizData,{}),null);
+}
+const aliasConflict={...cengizData,explorerPlayers:{[cengizUrl]:{name:'Banu Cengiz',tour:'women',provider:'TennisExplorer',source:cengizUrl,records:{singles:{rank:10}}}}};
+assert.equal(api.dailyCareerHigh(cengiz,'singles',aliasConflict,{}),null);
+const aliasDOB={archiveBestPlayers:{[cengizUrl]:{...cengizData.archiveBestPlayers[cengizUrl],birthDate:'2000-01-01'}}};
+assert.equal(api.dailyCareerHigh(cengiz,'singles',aliasDOB,{}),null);
+const aliasCoverage=api.dailyCareerHighCoverage([{a:cengiz,b:cengiz,discipline:'singles',event:{gender:'women'}}],cengizData,{});
+assert.equal(aliasCoverage.total.archiveOnly,2);
+assert.equal(aliasCoverage.total.bothSidesAvailable,1);
 console.log('TENNIS_DAILY_CAREER_HIGH_REGRESSION passed');
 const covRows=[{a:highPlayer,b:{name:'Unknown',url:'https://www.tennisexplorer.com/player/unknown/'},discipline:'singles',event:{level:'WTA 125',gender:'women'}},{a:{members:[highPlayer,highPlayer]},b:{members:[{name:'Unlinked'}]},discipline:'doubles',event:{level:'ITF W15',gender:'women'}},{a:{name:'A'},b:{name:'B'},supplemental:true,event:{level:'Unknown'}}];
 const cov=api.dailyCareerHighCoverage(covRows,highData,highIndex);

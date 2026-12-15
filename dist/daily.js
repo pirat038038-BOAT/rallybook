@@ -158,7 +158,38 @@ async function progressivelyLoadDaily(requests,hasPrimary,publish,isCurrent){
 function linkPlayer(p,date){p=p||{};if(p.members?.length)return p.members.map(m=>linkPlayer({...m,gender:m.gender||p.gender},date)).join('<br>')+'<small><a href="'+esc(p.url)+'" target="_blank" rel="noopener">โปรไฟล์ทีม ↗</a></small>';const name=String(p.name||'').trim()||'รอตรวจสอบชื่อผู้เล่น';const year=Number(String(date).slice(0,4)),gender=p.gender==='men'?'men':'women',known=[2025,2026].includes(year)&&p.id&&RallybookPlayerLinks.resolve(gender,year,p.id,p.name,p.url);const local=!known&&/^https:\/\/www\.tennisexplorer\.com\/player\/[^/]+\/?$/.test(p.url||'');const href=known?'?'+new URLSearchParams({tour:p.gender==='men'?'men':'women',section:'history',...(p.gender==='men'?{myear:year,mmode:'single',ma:known.id}:{year,mode:'single',a:known.id})}):local?'player.html?'+new URLSearchParams({source:p.url,year,...(['men','women'].includes(p.gender)?{tour:p.gender}:{})}):p.url;return '<a href="'+esc(href)+'"'+(known||local?'':' target="_blank" rel="noopener"')+'><strong class="daily-player-name">'+esc(name)+'</strong></a><small>'+esc(country(p.country))+'</small>'}
 function careerHighURL(value){const u=String(value||'').split('?')[0].replace(/\/?$/,'/');return /^https:\/\/www\.tennisexplorer\.com\/player\/[^/#]+\/$/.test(u)?u:''}
 function buildCareerHighWtaIndex(data){return window.RallybookCareerHigh?.buildCareerHighWtaIndex(data)||{}}
-function dailyCareerHigh(p,discipline,data=careerHighData,wtaIndex=careerHighWtaByURL){return window.RallybookCareerHigh?.resolve(p,discipline,data,wtaIndex)||null}
+// Fixtures may use "Surname I." while the saved profile uses the full name.
+// Expand only against the same verified player URL, never a global name search.
+function dailyCareerHigh(p,discipline,data=careerHighData,wtaIndex=careerHighWtaByURL){
+ const resolver=window.RallybookCareerHigh;
+ if(!resolver)return null;
+ const exact=resolver.resolve(p,discipline,data,wtaIndex);
+ if(exact)return exact;
+ const url=careerHighURL(p?.url);
+ if(!url||!['singles','doubles'].includes(discipline))return null;
+ const normalize=s=>String(s||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().trim();
+ const tokens=s=>normalize(s).match(/[\p{L}\p{N}]+/gu)||[];
+ const key=s=>tokens(s).sort().join(' ');
+ const alias=normalize(p.name).match(/^(.+?)\s+(\p{L})\.$/u);
+ if(!alias)return null;
+ const surname=key(alias[1]),initial=alias[2];
+ if(!surname)return null;
+ const wta=wtaIndex?.[url],atp=data?.atpPlayers?.[url],te=data?.explorerPlayers?.[url],archive=data?.archiveBestPlayers?.[url];
+ const candidates=[
+  wta?.provider==='WTA'&&careerHighURL(wta.explorerUrl)===url?{r:wta,tour:'women'}:null,
+  atp?.provider==='ATP'&&atp.source===url&&atp.tour==='men'?{r:atp,tour:'men'}:null,
+  te?.provider==='TennisExplorer'&&te.source===url?{r:te,tour:te.tour}:null,
+  archive?.source===url?{r:archive,tour:archive.tour}:null
+ ].filter(c=>c&&['men','women'].includes(c.tour)&&key(c.r.name));
+ if(!candidates.length||new Set(candidates.map(c=>key(c.r.name))).size!==1||new Set(candidates.map(c=>c.tour)).size!==1)return null;
+ const {r,tour}=candidates[0];
+ const births=new Set(candidates.map(c=>c.r.birthDate).filter(Boolean));
+ if((['men','women'].includes(p.gender)&&p.gender!==tour)||births.size>1||(p.birthDate&&births.size&&!births.has(p.birthDate)))return null;
+ const full=tokens(r.name);
+ if(!full.some((t,i)=>t.length>1&&t.startsWith(initial)&&full.filter((_,j)=>j!==i).sort().join(' ')===surname))return null;
+ // Reuse the same evidence selection, rank, date and confirmation labels as the profile.
+ return resolver.resolve({...p,url,name:r.name,gender:tour},discipline,data,wtaIndex)||null;
+}
 function dailyCareerHighCoverage(rows,data=careerHighData,wtaIndex=careerHighWtaByURL){
  const empty=()=>({matches:0,slots:0,confirmed:0,archiveOnly:0,missing:0,unlinked:0,review:0,bothSidesConfirmed:0,bothSidesAvailable:0});
  const total=empty(),byLevel=new Map(),byDiscipline=new Map();
