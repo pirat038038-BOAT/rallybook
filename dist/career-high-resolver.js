@@ -15,6 +15,23 @@ function buildCareerHighWtaIndex(data){
 const indexes=new WeakMap();
 const bangkokDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'});
 function indexFor(data){if(!data||typeof data!=='object')return {};if(!indexes.has(data))indexes.set(data,buildCareerHighWtaIndex(data));return indexes.get(data)}
+// Canonicalize stored keys as well as fixture URLs. Ambiguous keys are rejected.
+const savedIndexes=new WeakMap();
+function savedRecord(data,section,value){
+ const url=careerHighURL(value),records=data?.[section];
+ if(!url||!records||typeof records!=='object')return null;
+ let index=savedIndexes.get(records);
+ if(!index){
+  index=new Map();
+  for(const [key,record] of Object.entries(records)){
+   const canonical=careerHighURL(key);
+   if(!canonical)continue;
+   index.set(canonical,index.has(canonical)?null:record);
+  }
+  savedIndexes.set(records,index);
+ }
+ return index.get(url)||null;
+}
 function resolve(p,discipline,data,wtaIndex=indexFor(data)){
  const TODAY=bangkokDate.format(new Date());
  const url=careerHighURL(p?.url||p?.explorerUrl||p?.profileUrl),name=careerHighName(p?.name),kind=discipline;
@@ -23,12 +40,12 @@ function resolve(p,discipline,data,wtaIndex=indexFor(data)){
  const gender=['men','women'].includes(p.gender)?p.gender:null;
  const matches=(r,t)=>r&&careerHighName(r.name)===name&&(!gender||t===gender)&&(!p.birthDate||!r.birthDate||p.birthDate===r.birthDate);
  const valid=r=>Number.isSafeInteger(r?.rank)&&r.rank>=1&&r.rank<=100000;
- const officialWta=wtaIndex[url],atp=data?.atpPlayers?.[url],explorer=data?.explorerPlayers?.[url],archive=data?.archiveBestPlayers?.[url];
+ const officialWta=wtaIndex[url],atp=savedRecord(data,'atpPlayers',url),explorer=savedRecord(data,'explorerPlayers',url),archive=savedRecord(data,'archiveBestPlayers',url);
  const evidence=[];
  if(matches(officialWta,'women')&&careerHighURL(officialWta.explorerUrl)===url&&valid(officialWta.records?.[kind]))evidence.push({record:officialWta,tour:'women',source:'WTA Official',rank:officialWta.records[kind],confirmed:true});
- if(atp?.provider==='ATP'&&atp.source===url&&atp.tour==='men'&&matches(atp,'men')&&valid(atp.records?.[kind]))evidence.push({record:atp,tour:'men',source:'ATP Official',rank:atp.records[kind],confirmed:true});
- if(explorer?.provider==='TennisExplorer'&&explorer.source===url&&['men','women'].includes(explorer.tour)&&matches(explorer,explorer.tour)&&valid(explorer.records?.[kind]))evidence.push({record:explorer,tour:explorer.tour,source:'TennisExplorer',rank:explorer.records[kind],confirmed:true});
- if(archive?.source===url&&['men','women'].includes(archive.tour)&&matches(archive,archive.tour)&&valid(archive.records?.[kind]))evidence.push({record:archive,tour:archive.tour,source:'คลังอันดับ',rank:archive.records[kind],confirmed:false});
+ if(atp?.provider==='ATP'&&careerHighURL(atp.source)===url&&atp.tour==='men'&&matches(atp,'men')&&valid(atp.records?.[kind]))evidence.push({record:atp,tour:'men',source:'ATP Official',rank:atp.records[kind],confirmed:true});
+ if(explorer?.provider==='TennisExplorer'&&careerHighURL(explorer.source)===url&&['men','women'].includes(explorer.tour)&&matches(explorer,explorer.tour)&&valid(explorer.records?.[kind]))evidence.push({record:explorer,tour:explorer.tour,source:'TennisExplorer',rank:explorer.records[kind],confirmed:true});
+ if(careerHighURL(archive?.source)===url&&['men','women'].includes(archive.tour)&&matches(archive,archive.tour)&&valid(archive.records?.[kind]))evidence.push({record:archive,tour:archive.tour,source:'คลังอันดับ',rank:archive.records[kind],confirmed:false});
  if(!evidence.length||new Set(evidence.map(e=>e.tour)).size!==1)return null;
  const confirmed=evidence.filter(e=>e.confirmed);
  const best=confirmed.length?confirmed.reduce((a,b)=>b.rank.rank<a.rank.rank?b:a):evidence[0];
@@ -36,7 +53,7 @@ function resolve(p,discipline,data,wtaIndex=indexFor(data)){
  const archiveEvidence=evidence.find(e=>!e.confirmed);
  const observed=archiveEvidence?.rank.rank===best.rank.rank?archiveEvidence.rank:
    archiveEvidence?.rank.rank<best.rank.rank?null:
-   best.rank.observedHigh||(explorer?.records?.[kind]?.rank===best.rank.rank&&matches(explorer,explorer.tour)&&explorer.source===url?explorer.records[kind].observedHigh:null);
+   best.rank.observedHigh||(explorer?.records?.[kind]?.rank===best.rank.rank&&matches(explorer,explorer.tour)&&careerHighURL(explorer.source)===url?explorer.records[kind].observedHigh:null);
  const observedDate=observed?.rank===best.rank.rank&&dateValid(observed.date)?observed.date:null;
  const date=dateValid(best.rank.date)?best.rank.date:observedDate;
  // Keep the profile's source-backed value distinct from the best observed historical rank.
@@ -93,5 +110,5 @@ async function readProfileData(read){
  if(!validProfileData(legacy))throw Error('Invalid legacy profile');
  return legacy;
 }
-window.RallybookCareerHigh={resolve,buildCareerHighWtaIndex,url:careerHighURL,buildProfileRanks,profileRank,loadSaved,readProfileData};
+window.RallybookCareerHigh={resolve,buildCareerHighWtaIndex,url:careerHighURL,savedRecord,buildProfileRanks,profileRank,loadSaved,readProfileData};
 })();
