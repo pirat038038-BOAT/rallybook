@@ -239,3 +239,37 @@ console.log('PASS: verified basketball box score binding, finite metrics, source
  assert.throws(()=>M.teamRankComparison(rows,'A','A'));
  console.log('PASS: V3.4 independent form windows, exact H2H, conflict handling, filters and overlay integration across three sports');
  }
+
+ // V3.5: historical opponent rank bands, complete denominators and scope boundaries.
+ {
+ const pt=(rank,result='W',scope='x',label='League')=>({result,country:'TH',gender:'men',opp:{rank,scope,label}});
+ const points=[pt(1),pt(3,'L'),pt(4,'D'),pt(5),pt(6),pt(10,'L'),pt(11),pt(20),pt(21),pt(100),pt(101),pt(0),pt(7,'?'),pt(7,'W',''),pt(3,'W','y','=unsafe')];
+ const r=M.opponentRankReport(points),g=r.groups.find(v=>v.label.startsWith('League'));
+ assert.equal(r.total,15);assert.equal(r.covered,12);assert.equal(r.groups.length,2);
+ assert.equal(r.excluded.invalidResult,1);assert.equal(r.excluded.unknownRank,1);assert.equal(r.excluded.unknownScope,1);
+ assert.equal(g.n,11);assert.equal(g.buckets[0].n,2);assert.equal(g.buckets[0].winRate,50);
+ assert.equal(g.buckets[1].drawRate,50);assert.equal(g.buckets[2].lossRate,50);assert.equal(g.buckets[8].n,1);
+ assert.equal(g.buckets[6].winRate,null);assert.equal(g.buckets[6].low,null);
+ assert(g.buckets[0].smallSample&&g.buckets[0].low<50&&g.buckets[0].high>50);
+ const broad=M.opponentRankReport(points,'broad').groups.find(v=>v.label.startsWith('League'));
+ assert.equal(broad.buckets[0].n,4);assert.equal(broad.buckets[0].winRate,50);
+ const zero=M.opponentRankReport([pt(1,'L')]).groups[0].buckets[0];
+ assert.equal(zero.winRate,0);assert.equal(zero.low,0);assert(zero.high>0);
+ assert.equal(M.opponentRankReport([]).coveragePct,null);
+ const html=M.opponentRankReportHtml(r);
+ assert(html.includes('data-opponent-win-bar="1"')&&html.includes('data-wilson-interval="1"')&&!html.includes('NaN')&&html.includes('ตัวอย่างน้อย'));
+ const csv=M.opponentRankReportCsv(r);
+ assert(csv.includes("'=unsafe")&&csv.startsWith('\uFEFF'));assert.equal(csv.split('\r\n').length,19);
+ assert.throws(()=>M.opponentRankReport(points,'bad'));
+ // Run archived overlay through the real UI model for each supported sport.
+ const {buildOverlay}=require('./build_team_historical_ranks.cjs');
+ const rank=n=>({rank:n,provider:'Test',source:'https://example.com/ranks',season:'2026',league:'League',scope:'overall',checkedAt:'2026-11-14T08:00:00Z'});
+ const row={...base,aId:'11',bId:'12',standings:[rank(4),rank(8)]};
+ for(const sport of ['football','basketball','volleyball']){
+  const bound=M.attachTeamRankOverlay([row],sport,buildOverlay(sport,[row],[]));
+  const a=M.opponentRankReport(M.teamRankModel(bound,'A')),b=M.opponentRankReport(M.teamRankModel(bound,'B'));
+  assert.equal(a.covered,1);assert.equal(a.groups[0].buckets[2].winRate,100);
+  assert.equal(b.covered,1);assert.equal(b.groups[0].buckets[1].winRate,0);
+ }
+ console.log('PASS: V3.5 rank bands, uncertainty, CSV and three-sport overlay integration');
+ }
