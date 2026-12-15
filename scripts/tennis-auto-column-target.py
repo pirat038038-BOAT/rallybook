@@ -9,7 +9,31 @@ const c={window:{},Intl,Date};
 vm.runInNewContext(fs.readFileSync('dist/career-high-resolver.js','utf8'),c);
 const r=c.window.RallybookCareerHigh,h=JSON.parse(fs.readFileSync('dist/career-high.json'));
 const rows=JSON.parse(fs.readFileSync(0,'utf8')),idx=r.buildCareerHighWtaIndex(h);
-console.log(JSON.stringify(rows.map(x=>x.members.length>0&&x.members.every(p=>r.resolve(p,x.kind,h,idx)?.confirmed===true))));
+function classify(x,data,index){
+ const expected=x.kind==='singles'?1:x.kind==='doubles'?2:0;
+ if(!expected||x.members.length!==expected)return 'unlinked';
+ const urls=x.members.map(p=>r.url(p?.url));
+ if(urls.some(u=>!u)||new Set(urls).size!==expected)return 'unlinked';
+ const values=x.members.map(p=>r.resolve(p,x.kind,data,index));
+ if(values.some(v=>v?.needsReview))return 'review';
+ if(values.some(v=>!v))return 'missing';
+ if(values.every(v=>v.confirmed===true))return 'confirmed';
+ return 'archiveOnly';
+}
+if(process.argv.includes('--self-test')){
+ const url='https://www.tennisexplorer.com/player/coverage-example/',p={url,name:'Example Player',gender:'women'};
+ const record={source:url,provider:'TennisExplorer',tour:'women',name:p.name,records:{singles:{rank:20},doubles:{rank:30}}};
+ const data={explorerPlayers:{[url]:record}};
+ const row={kind:'singles',members:[p]};
+ if(classify(row,data,{})!=='confirmed')throw Error('confirmed profile lost');
+ const conflicting={...data,archiveBestPlayers:{[url]:{source:url,tour:'women',name:p.name,records:{singles:{rank:10}}}}};
+ if(classify(row,conflicting,{})!=='review')throw Error('conflict counted as confirmed');
+ if(classify({kind:'doubles',members:[p]},data,{})!=='unlinked')throw Error('incomplete team counted');
+ if(classify({kind:'doubles',members:[p,p]},data,{})!=='unlinked')throw Error('duplicate teammate counted');
+ if(classify(row,{}, {})!=='missing')throw Error('missing evidence counted');
+ if(classify(row,{archiveBestPlayers:conflicting.archiveBestPlayers},{})!=='archiveOnly')throw Error('archive-only rank counted');
+}
+console.log(JSON.stringify(rows.map(x=>classify(x,h,idx))));
 """
 def metric(n,k):
     return {'eligible':n,'known':k,'missing':n-k,'pct':round(100*k/n,2) if n else None,
@@ -146,7 +170,9 @@ def self_test():
         'surface':{**metric(10,9),'missingMatchIds':['b']}}}])
     assert len(q)==1 and q[0]['field']=='round' and q[0]['shortfall90']==7
     assert column_recovery_queue([{'date':'2026-12-14','state':'missing'}])==[]
-    print('PASS tennis target arithmetic, freshness, unchanged-ID recovery and no-data handling')
+    test=subprocess.run(['node','-e',JS,'--','--self-test'],input='[]',text=True,capture_output=True,cwd=ROOT,timeout=25,check=True)
+    assert json.loads(test.stdout)==[]
+    print('PASS tennis target arithmetic, freshness, unchanged-ID recovery, exact teams and career-high conflict separation')
 
 def main():
     f=runpy.run_path(str(ROOT/'scripts/tennis-match-fields.py'))
@@ -196,19 +222,24 @@ def main():
                 requests.append({'kind':row[10],'members':[{**m,'gender':m.get('gender') or gender} for m in members] if unique else []})
             if all(numeric):extras['numericRankAB'].append(mid)
         profile_status='checked'
+        high_states={}
         try:
             out=subprocess.run(['node','-e',JS],input=json.dumps(requests),text=True,capture_output=True,cwd=ROOT,timeout=25,check=True)
             flags=json.loads(out.stdout)
-            if len(flags)!=len(requests) or any(type(x) is not bool for x in flags):raise ValueError('invalid result')
-            extras['careerHighA']=[m for m,ok in zip(request_ids[::2],flags[::2]) if ok];extras['careerHighB']=[m for m,ok in zip(request_ids[1::2],flags[1::2]) if ok]
+            states=('confirmed','review','archiveOnly','missing','unlinked')
+            if len(flags)!=len(requests) or any(x not in states for x in flags):raise ValueError('invalid result')
+            for side,offset in (('A',0),('B',1)):
+                subset=flags[offset::2]
+                high_states[side]={state:subset.count(state) for state in states}
+                extras['careerHigh'+side]=[m for m,state in zip(request_ids[offset::2],subset) if state=='confirmed']
         except (OSError,ValueError,subprocess.SubprocessError):profile_status='unavailable'
         for key,known_ids in extras.items():
             cols[key]={**metric(len(groups),len(known_ids)),'missingMatchIds':sorted(set(groups)-set(known_ids)),'eligibleMatchIds':sorted(groups)} if not key.startswith('careerHigh') or profile_status=='checked' else {'state':'unavailable'}
         days.append({'date':day,'state':'checked','matches':len(groups),'snapshotUpdatedAt':doc.get('updatedAt'),
-                     'profileAudit':profile_status,'columns':cols,'rankGroups':grouped_rank_coverage(groups,doc['events'],cols),'below90':[k for k,v in cols.items() if v['state']=='below_target'],
+                     'profileAudit':profile_status,'careerHighSideStates':high_states,'columns':cols,'rankGroups':grouped_rank_coverage(groups,doc['events'],cols),'below90':[k for k,v in cols.items() if v['state']=='below_target'],
                      'allApplicableMet':bool(groups) and all(v['state'] in ('met','not_applicable') for v in cols.values())})
     report={'date':now.date().isoformat(),'generatedAt':now.isoformat(),'targetPct':90,'fixtureSourceUpdatedAt':index.get('lastSuccessAt') or index.get('updatedAt'),
-            'days':days,'basis':'Final retained canonical snapshots; age requires date of birth, career high requires confirmed player-profile evidence. Numeric ranking excludes explicit unranked zero; rankA/B include verified unranked records. Specific surface excludes mixed courts. Winner/score only completed. AI analysis derived, not a source field. No guarantee of worldwide or provider coverage.'}
+            'days':days,'basis':'Final retained canonical snapshots; age requires date of birth, career high requires confirmed player-profile evidence without unresolved rank conflicts; both distinct members required for doubles. Numeric ranking excludes explicit unranked zero; rankA/B include verified unranked records. Specific surface excludes mixed courts. Winner/score only completed. AI analysis derived, not a source field. No guarantee of worldwide or provider coverage.'}
     report['sourceFreshness']=source_freshness(report['fixtureSourceUpdatedAt'],now)
     report['auditState']='checked'
     dest=DAILY/'auto-column-coverage.json';tmp=dest.with_suffix('.tmp')
