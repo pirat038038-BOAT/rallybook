@@ -680,7 +680,7 @@ function drawDateCalendar(){
  host.querySelectorAll('[data-month]').forEach(b=>b.onclick=()=>{dailyMonth=new Date(Date.UTC(y,m-1+Number(b.dataset.month),15)).toISOString().slice(0,7);drawDateCalendar()});
 }
 let lastLoadedDailyDate=null;
-async function renderDaily(){dailyMonth=(value('daily-date')||TODAY).slice(0,7);if(index)drawDateCalendar();const seq=++renderSeq;if(eventDate!==value('daily-date')){pendingDailyLevel='';selectedEvents=null;resetTournamentSearch($('event-list'));eventDate=value('daily-date')}const sameDate=lastLoadedDailyDate===value('daily-date');$('daily-results').dataset.dailyLoadComplete='false';if(!sameDate){dailyMonitor($('daily-counts'),null,{});lastRows=[];dailyRenderedRows=null;lastLoadedDailyDate=null;$('tennis-provider-evidence')?.remove();$('daily-level-summary')?.remove();$('event-list').replaceChildren();bindTournamentSearch($('event-list'),[],g=>g,()=>{});$('event-summary').textContent='';$('daily-results').textContent='กำลังโหลดการแข่งขัน…'}sync();try{await ensure();if(seq!==renderSeq)return;const date=value('daily-date');const hasPrimary=!!index.dates[date];const requests=dailyInputRequests(date,hasPrimary);
+async function renderDaily(){dailyMonth=(value('daily-date')||TODAY).slice(0,7);if(index)drawDateCalendar();const seq=++renderSeq;if(eventDate!==value('daily-date')){pendingDailyLevel='';selectedEvents=null;resetTournamentSearch($('event-list'));eventDate=value('daily-date')}const sameDate=lastLoadedDailyDate===value('daily-date');$('daily-results').dataset.dailyLoadComplete='false';if(!sameDate){dailyMonitor($('daily-counts'),null,{});lastRows=[];dailyRenderedRows=null;lastLoadedDailyDate=null;$('tennis-provider-evidence')?.remove();$('tennis-source-health')?.remove();$('daily-level-summary')?.remove();$('event-list').replaceChildren();bindTournamentSearch($('event-list'),[],g=>g,()=>{});$('event-summary').textContent='';$('daily-results').textContent='กำลังโหลดการแข่งขัน…'}sync();try{await ensure();if(seq!==renderSeq)return;const date=value('daily-date');const hasPrimary=!!index.dates[date];const requests=dailyInputRequests(date,hasPrimary);
  await progressivelyLoadDaily(requests,hasPrimary,(data,overlay,complete)=>{
   const extra=dailySupplementRows(overlay,date);
   if(!hasPrimary&&!extra.length){$('daily-results').dataset.dailyLoadComplete='true';if(sameDate){$('daily-range').textContent='ไม่พบชุดข้อมูลรอบใหม่ · แสดงข้อมูลเดิมของ '+date;return}lastRows=[];eventOptions();dailyMonitor($('daily-counts'),[],{date,priceSupported:true});$('daily-counts').textContent='ยังไม่มีข้อมูลวันที่นี้ในชุดที่ดึงได้';$('daily-results').innerHTML='<p class="empty-state">ยังไม่มีข้อมูลวันที่ '+esc(date)+' ในชุดที่เข้าถึงได้ ไม่ได้หมายความว่าวันนี้ไม่มีการแข่งขัน หากเป็นวันล่วงหน้า อาจยังไม่ประกาศคู่แข่งขัน</p>';return}
@@ -692,7 +692,7 @@ async function renderDaily(){dailyMonth=(value('daily-date')||TODAY).slice(0,7);
   }
   lastRows=[...data.matches.map(r=>({...unpack(r,date,data),asOf:data.asOf,updatedAt:data.updatedAt})),...extra];
   lastLoadedDailyDate=date;eventOptions();if(complete)pendingDailyLevel='';$('daily-results').dataset.dailyLoadComplete=String(complete);drawDaily();
-  providerEvidencePanel(date,data,seq);
+  providerEvidencePanel(date,data,seq);dailySourceHealthPanel(date,data,seq);
  },()=>seq===renderSeq&&value('daily-date')===date);
 }catch{if(seq===renderSeq){$('daily-results').dataset.dailyLoadComplete='true';$('daily-overlay-loading')?.remove();if(sameDate){$('daily-range').textContent='ตรวจข้อมูลรอบใหม่ไม่สำเร็จ · แสดงข้อมูลเดิมของ '+value('daily-date');return}dailyMonitor($('daily-counts'),[],{date:value('daily-date'),priceSupported:true});$('daily-results').innerHTML='<p>โหลดข้อมูลไม่สำเร็จ</p><button id="daily-retry">ลองอีกครั้ง</button>';$('daily-retry').onclick=renderDaily}}}
 function sortDaily(rows,order){
@@ -1423,6 +1423,50 @@ function providerHistoryControl(host,date,data,seq){
   finally{if(button.isConnected)button.disabled=false}
  };
 }
+function dailySourceHealthModel(report,date,snapshot,sourceIndex,now=Date.now()){
+ const day=report?.days?.find?.(d=>d?.date===date);
+ if(report?.auditState!=='checked'||day?.state!=='checked'||!snapshot?.updatedAt||day.snapshotUpdatedAt!==snapshot.updatedAt||
+    !Array.isArray(snapshot.matches)||day.matches!==new Set(snapshot.matches.map(r=>r[0])).size)return {state:'unavailable',date};
+ const stamp=Date.parse(report.generatedAt),sourceStamp=Date.parse(report.fixtureSourceUpdatedAt);
+ const age=now-sourceStamp,auditAge=now-stamp;
+ const fresh=Number.isFinite(age)&&age>=0&&age<=3600000&&Number.isFinite(auditAge)&&auditAge>=0&&auditAge<=3600000&&
+  report.fixtureSourceUpdatedAt===sourceIndex?.lastSuccessAt&&sourceIndex?.currentSourceState!=='retained_unverified'&&
+  sourceIndex?.verifiedThrough===new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date(now));
+ const columns=Object.entries(day.columns||{}).map(([field,c])=>{
+  const change=day.beforeAfter?.columns?.[field],persistent=day.persistentColumnGaps?.[field];
+  return {field,state:c.state,known:c.known,eligible:c.eligible,pct:c.pct,shortfall:c.shortfall90,
+   delta:change?.state==='comparable'?change.deltaPercentagePoints:null,
+   regressed:change?.state==='comparable'?change.regressed:null,
+   persistent24:persistent?.thresholdCounts?.['24']??null};
+ });
+ return {state:fresh?'fresh':'stale',date,generatedAt:report.generatedAt,sourceUpdatedAt:report.fixtureSourceUpdatedAt,
+  quality:day.dataQualityVerification?.state||'unavailable',matches:day.matches,columns};
+}
+function dailySourceHealthHTML(model){
+ if(model.state==='unavailable')return '<p>ยังไม่มีรายงาน Coverage ที่ตรงกับชุดข้อมูลของวันที่เลือก</p>';
+ const n=v=>Number.isFinite(v)?esc(v):'—',pct=v=>Number.isFinite(v)?esc(v.toFixed(2))+'%':'—';
+ const names={met:'ผ่านเป้าหมาย',below_target:'ต่ำกว่า 90%',not_applicable:'ไม่เข้าเงื่อนไข',unavailable:'ยังไม่ยืนยัน'};
+ return '<p><strong>'+(model.state==='fresh'?'ต้นทางและรายงานอยู่ในรอบ 60 นาที':'⚠ ต้นทางหรือรายงานเก่า / ยังไม่ยืนยันรอบใหม่')+'</strong> · '+esc(model.matches)+' แมตช์หลัก</p>'+
+ '<p>ต้นทางล่าสุด '+esc(model.sourceUpdatedAt||'—')+' · รายงาน '+esc(model.generatedAt||'—')+' · ตรวจความสอดคล้อง '+esc(model.quality)+'</p>'+
+ '<p class="hint">ขอบเขตแมตช์หลักทั้งหมดของวันที่เลือก ไม่ใช่เฉพาะตัวกรองหรือแมตช์เสริม · Δ เทียบ Match ID เดียวกัน · ขาด 24 ชม. นับจากหลักฐานต่อเนื่อง</p>'+
+ '<div style="overflow:auto"><table><thead><tr><th>Column</th><th>มี / ทั้งหมด</th><th>Coverage</th><th>ขาดจาก 90%</th><th>Δ (pp)</th><th>ข้อมูลหายเพิ่ม</th><th>ขาด ≥24 ชม.</th><th>สถานะ</th></tr></thead><tbody>'+
+ model.columns.map(c=>'<tr><td>'+esc(c.field)+'</td><td>'+n(c.known)+' / '+n(c.eligible)+'</td><td>'+pct(c.pct)+'</td><td>'+n(c.shortfall)+'</td><td>'+n(c.delta)+'</td><td>'+n(c.regressed)+'</td><td>'+n(c.persistent24)+'</td><td>'+esc(names[c.state]||c.state)+'</td></tr>').join('')+'</tbody></table></div>';
+}
+function dailySourceHealthPanel(date,data,seq){
+ const anchor=$('daily-counts');if(!anchor)return;
+ let host=$('tennis-source-health');
+ if(!host){host=document.createElement('details');host.id='tennis-source-health';host.className='box';anchor.insertAdjacentElement('afterend',host)}
+ host.innerHTML='<summary>สถานะต้นทางและ Coverage ทุก Column · '+esc(date)+'</summary><div aria-live="polite">เปิดเพื่อโหลดรายงานตรวจสอบ 90%</div>';
+ const result=host.querySelector('div');let requested=false;
+ const load=async()=>{
+  if(requested||!host.open)return;requested=true;result.textContent='กำลังโหลดรายงาน…';
+  try{
+   const report=await get('daily/auto-column-coverage.json');
+   if(seq===renderSeq&&value('daily-date')===date&&result.isConnected)result.innerHTML=dailySourceHealthHTML(dailySourceHealthModel(report,date,data,index));
+  }catch{if(seq===renderSeq&&result.isConnected){result.textContent='โหลดรายงานไม่สำเร็จ · ปิดแล้วเปิดใหม่เพื่อลองอีกครั้ง';requested=false}}
+ };
+ host.ontoggle=()=>{if(!host.open)requested=false;else load()};if(host.open)load();
+}
 function providerEvidencePanel(date,data,seq){
  const anchor=$('daily-counts');if(!anchor)return;
  let host=$('tennis-provider-evidence');
@@ -1493,10 +1537,10 @@ function freshnessLabel(i,now=Date.now()){
  const age=now-parsed,valid=Number.isFinite(age)&&age>=0;
  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date(now));
  const through=typeof i?.verifiedThrough==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(i.verifiedThrough)?i.verifiedThrough:null;
- const fresh=valid&&age<=3600000&&through===today;
+ const fresh=valid&&age<=3600000&&through===today&&i?.currentSourceState!=='retained_unverified';
  const time=valid?new Date(parsed).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}):'ยังไม่ยืนยัน';
  const elapsed=valid?' · อายุข้อมูล '+Math.floor(age/60000).toLocaleString('th-TH')+' นาที':'';
- const warning=!valid?' · ⚠ ยังไม่มีเวลาสำเร็จจากต้นทางที่ตรวจสอบได้':through!==today?' · ⚠ ยังไม่ยืนยันข้อมูลของวันนี้':!fresh?' · ⚠ ข้อมูลเกินรอบอัปเดต 60 นาที กรุณาดูสถานะอัปเดต':' · ตรวจผลตามหลักฐานต้นทาง';
+ const warning=!valid?' · ⚠ ยังไม่มีเวลาสำเร็จจากต้นทางที่ตรวจสอบได้':through!==today?' · ⚠ ยังไม่ยืนยันข้อมูลของวันนี้':i?.currentSourceState==='retained_unverified'?' · ⚠ รอบล่าสุดยังไม่ยืนยันต้นทาง':!fresh?' · ⚠ ข้อมูลเกินรอบอัปเดต 60 นาที กรุณาดูสถานะอัปเดต':' · ตรวจผลตามหลักฐานต้นทาง';
  return 'ข้อมูลที่ดึงได้ '+Object.keys(i?.dates||{}).length+' วัน · ตรวจข้อมูลต้นทางสำเร็จล่าสุด '+time+' เวลาไทย · ครอบคลุมวันที่ '+(through||'ยังไม่ยืนยัน')+elapsed+warning;
 }
 async function init(){if(initialized)return;initialized=true;try{await ensure(value('section-select')==='daily'?(new URLSearchParams(location.search).get('day')||TODAY):undefined);const broad=['UTR Series','Grand Slam','ATP Challenger','WTA Challenger','ITF','Junior','College','Team competition','Olympics','Exhibition','Wheelchair'];const tiers=['ATP 250','ATP 500','ATP 1000','ATP Finals','WTA 250','WTA 500','WTA 1000','WTA Finals','WTA 125'];addLevelOptions($('daily-level'),[...broad,...tiers]);addLevelOptions($('calendar-level'),[...broad,...tiers]);$('daily-date').value=new URLSearchParams(location.search).get('day')||TODAY;$('calendar-from').value=TODAY;$('daily-range').textContent=freshnessLabel(index);const query=new URLSearchParams(location.search);pendingDailyLevel=query.get('daily_level')||'';$('daily-status').add(new Option('สถานะอื่น ๆ (ถอนตัว / เลื่อน / ยกเลิก)','other'));$('daily-search').value=query.get('daily_q')||'';for(const k of ['gender','level','discipline','status','surface','sort']){const v=query.get('daily_'+k);if(v&&[...$('daily-'+k).options].some(o=>o.value===v)){$('daily-'+k).value=v;if(k==='level')pendingDailyLevel=''}}const dates=Object.keys(index.dates);$('daily-date').min=dates[0];$('daily-date').onchange=renderDaily;for(const key of ['gender','level','discipline','status','surface','sort'])$('daily-'+key).onchange=()=>{if(key==='level')pendingDailyLevel='';drawDaily()};$('daily-search').oninput=drawDaily;
