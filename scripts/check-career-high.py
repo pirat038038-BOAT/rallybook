@@ -1635,3 +1635,21 @@ v16_gaps={u:{'firstDay':'2026-12-15','kinds':{'singles'},'slots':1,'dates':{'202
 assert E['select_jobs'](v16_candidates,v16_known,{},{},10**9,daily_gaps=v16_gaps)[0][0]==v16_urls[1]
 assert E['select_jobs'](v16_candidates,v16_known,{v16_urls[1]:10**9-100},{},10**9,daily_gaps=v16_gaps)[0][0]==v16_urls[0]
 print('PASS V16 fresh audit urgency, exact side IDs, stale/invalid rejection and cooldown preservation')
+
+# V17: measured before/after evidence, missing observations and true regressions.
+v17_before={'a':{'singles':{'rank':90},'doubles':{'rank':50}},'b':{'singles':{'rank':10}},'c':{'doubles':{'rank':40}},'unattempted':{'singles':{'rank':1}}}
+v17_after={'a':{'singles':{'rank':80},'doubles':{'rank':50}},'b':{'singles':{'rank':20}},'c':{'singles':{'rank':100}}}
+v17_fresh={'a':{'singles':{'rank':80}},'b':{'singles':{'rank':20}},'c':{'singles':{'rank':100}}}
+v17_delta=E['rank_refresh_delta'](v17_before,v17_after,['a','b','c','a'],v17_fresh)
+assert v17_delta['attemptedProfiles']==3
+assert v17_delta['total']['before']==4 and v17_delta['total']['after']==4
+assert v17_delta['total']['new']==1 and v17_delta['total']['improved']==1
+assert v17_delta['total']['lost']==1 and v17_delta['total']['worse']==1
+assert v17_delta['total']['retainedWithoutFresh']==1
+assert v17_delta['total']['sourceWorse']==1 and len(v17_delta['regressionDetails'])==2
+assert E['rank_refresh_delta'](v17_before,{},[],{})['total']['before']==0
+v17_current={**v17_delta,'checkedAt':'2026-12-15T05:00:00+00:00'}
+v17_old={**v17_current,'checkedAt':'2025-01-01T00:00:00+00:00'}
+v17_history=E['rank_refresh_history']([v17_old,v17_current],v17_current)
+assert len(v17_history)==1 and 'regressionDetails' not in v17_history[0]
+print('PASS V17 exact attempted-URL comparisons, rank regressions, retained evidence and history deduplication')
