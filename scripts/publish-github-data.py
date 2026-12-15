@@ -188,6 +188,27 @@ def resolve_multipart_approval(mode, baseline, remote, files, *, verify, verify_
  return True,'verified_auto'
 
 PROFILE_GZIP='career-high.json.gz'
+PROFILE_DAILY='career-high-daily.json'
+def daily_profile_bytes(raw):
+ """Minimal rank-only projection for Daily; no browser gzip support required."""
+ data=json.loads(raw)
+ out={'transport':'daily-career-high-v1','combinedCoverage':data.get('combinedCoverage')}
+ for key in ('players','atpPlayers','explorerPlayers','archiveBestPlayers'):
+  rows={}
+  for ident,p in (data.get(key) or {}).items():
+   if not isinstance(p,dict):continue
+   row={f:p[f] for f in ('name','birthDate','source','provider','tour','explorerUrl','checkedAt') if f in p}
+   row['records']={}
+   for kind,r in (p.get('records') or {}).items():
+    if not isinstance(r,dict):continue
+    record={f:r[f] for f in ('rank','date','checkedAt') if f in r}
+    if isinstance(r.get('observedHigh'),dict):
+     record['observedHigh']={f:r['observedHigh'][f] for f in ('rank','date') if f in r['observedHigh']}
+    row['records'][kind]=record
+   rows[ident]=row
+  out[key]=rows
+ return json.dumps(out,ensure_ascii=False,separators=(',',':')).encode('utf-8')
+
 def pack_profile_index(files, staging):
  """Lossless transport of the same saved profile bytes; legacy JSON stays intact."""
  source=files.get('career-high.json')
@@ -198,7 +219,11 @@ def pack_profile_index(files, staging):
  if len(packed)>6*1024*1024:raise RuntimeError('Compressed profile exceeds safe batch size')
  path=staging/PROFILE_GZIP
  path.write_bytes(packed)
- return {**files,PROFILE_GZIP:(hashlib.sha256(packed).hexdigest(),len(packed),path)}
+ daily=daily_profile_bytes(raw)
+ if len(daily)>4*1024*1024:raise RuntimeError('Daily rank-only profile exceeds safe transport size')
+ daily_path=staging/PROFILE_DAILY
+ daily_path.write_bytes(daily)
+ return {**files,PROFILE_GZIP:(hashlib.sha256(packed).hexdigest(),len(packed),path),PROFILE_DAILY:(hashlib.sha256(daily).hexdigest(),len(daily),daily_path)}
 
 GAP_REPORT='tennis11-career-high-gaps.json'
 GAP_GZIP=GAP_REPORT+'.gz'
@@ -430,7 +455,7 @@ def publish(staging):
  mandatory.update(p for p in [f'markets/dates/{today}.json.gz',*[f'odds-history/{sport}/{today}.json.gz' for sport in ('tennis',*sports)]] if p in files)
 
  mandatory.add('sports-daily.js')
- mandatory.update(p for p in ('daily.js','career-high-resolver.js',PROFILE_GZIP,GAP_GZIP) if p in files)
+ mandatory.update(p for p in ('daily.js','career-high-resolver.js',PROFILE_GZIP,PROFILE_DAILY,GAP_GZIP) if p in files)
  mandatory.update(p for p in BASKETBALL_DASHBOARD_ASSETS if p in files)
  if 'sportapi-ai-football-board.json' in files:mandatory.add('sportapi-ai-football-board.json')
  if not mandatory<=files.keys():raise RuntimeError('Missing mandatory public sports assets: '+str(sorted(mandatory-files.keys())))
