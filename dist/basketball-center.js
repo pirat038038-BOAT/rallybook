@@ -548,6 +548,35 @@ function historicalPreOdds(row,team,overlay=null){
  if(candidates.some(c=>Date.parse(c.row.priceInfo.checkedAt)===at&&c.row.prices.some((v,i)=>v!==best.row.prices[i])))return empty;
  return {ownOdds:best.row.prices[side],opponentOdds:best.row.prices[1-side],oddsCheckedAt:best.row.priceInfo.checkedAt,oddsBasis:best.basis};
 }
+// First and last observed prematch pairs, not official opening/closing prices.
+function basketballPrematchHistory(row,doc,now=Date.now()){
+ if(!row||row.sourceConflicts||row.kickoffConfirmed===false||!dateOk(row.date)||doc?.sport!=='basketball'||doc.date!==row.date||!Array.isArray(doc.records)||!Number.isFinite(now))return [];
+ const stamp=v=>typeof v==='string'&&/(?:Z|[+-]\d\d:\d\d)$/.test(v)?Date.parse(v):NaN;
+ const kick=stamp(row.start),id=v=>typeof v==='string'&&v.trim()&&!['0','-1','-2','null','unknown','undefined'].includes(v.toLowerCase());
+ if(!Number.isFinite(kick)||!id(row.id)||!id(String(row.aId??''))||!id(String(row.bId??''))||String(row.aId)===String(row.bId))return [];
+ const norm=v=>String(v??'').trim().toLowerCase().replace(/[- ]/g,'_'),groups=new Map();
+ for(const q of doc.records){
+  if(!q||q.matchId!==row.id||q.market!=='moneyline'||q.period!=='match'||q.unit!=='winner'||q.line!==''||!['A','B'].includes(q.selection)||q.identityVerified!==true||q.sameBookmaker!==true||typeof q.provider!=='string'||!q.provider.trim()||typeof q.source!=='string'||!q.source.startsWith('https://'))continue;
+  const b=q.dailyBinding;
+  if(!b||!['id','aId','bId','start'].every(k=>Object.hasOwn(b,k)&&String(b[k])===String(row[k]))||Object.keys(b).some(k=>!['id','aId','bId','start','provider'].includes(k))||b.provider!=null&&b.provider!==row.provider||q.a!==row.a||q.b!==row.b)continue;
+  const book=typeof q.bookmaker==='string'?q.bookmaker.trim():'',bk=norm(book);
+  if(!book||['unknown','not_disclosed','n/a','none','null','undefined','_','—','ไม่ระบุ_bookmaker','ไม่ระบุ'].includes(bk))continue;
+  const at=stamp(q.checkedAt),phase=norm(q.phase),stage=norm(q.stage);
+  const live=q.inPlay===true||[phase,stage].some(v=>['live','inplay','in_play'].includes(v));
+  const historical=[phase,stage].some(v=>['open','opening','close','closing','previous','final','historical','history'].includes(v));
+  const pre=q.inPlay===false||[phase,stage].some(v=>['prematch','pre_match','pregame','pre_game'].includes(v));
+  if(!pre||live||historical||['archive_verified_pair','last_price_change'].includes(norm(q.observationBasis))||!Number.isFinite(at)||at>=kick||at>now||typeof q.price!=='number'||!Number.isFinite(q.price)||q.price<=1||q.price>=100000)continue;
+  const key=JSON.stringify([q.provider,q.source,bk]);
+  if(!groups.has(key))groups.set(key,{provider:q.provider,source:q.source,bookmaker:book,times:new Map()});
+  const g=groups.get(key);
+  if(!g.times.has(at))g.times.set(at,[new Set(),new Set()]);
+  g.times.get(at)[q.selection==='A'?0:1].add(q.price);
+ }
+ return [...groups.values()].map(g=>{
+  const points=[...g.times.entries()].filter(([,p])=>p.every(v=>v.size===1)).sort((a,b)=>a[0]-b[0]).map(([at,p])=>({checkedAt:new Date(at).toISOString(),a:[...p[0]][0],b:[...p[1]][0]}));
+  return {provider:g.provider,source:g.source,bookmaker:g.bookmaker,points,first:points[0]??null,last:points.at(-1)??null,conflictOrIncomplete:g.times.size-points.length};
+ }).filter(g=>g.points.length).sort((a,b)=>a.bookmaker.localeCompare(b.bookmaker)||a.provider.localeCompare(b.provider)||a.source.localeCompare(b.source));
+}
 function rankTrendSvg(points,name,odds=false){
  if(!Array.isArray(points)||!points.length||points.length>25||points.some(p=>!p||!dateOk(p.date)))return '';
  const series=odds?[['ownOdds','#15803d'],['opponentOdds','#ea580c']]:[['ownRank','#2563eb'],['opponentRank','#dc2626']];
@@ -670,7 +699,7 @@ function leagueModuleMatrix(league,reports={},day,now=Date.now()){
  add('CSV / Excel Export',100,'historical',null,'รองรับ CSV ที่ Excel เปิดได้; ยังไม่รับรอง XLSX หรือทุกรายงาน',null,true);
  return result;
 }
-const api={leagueDailyFieldGoals,leagueModuleMatrix,leagueCoverageGroups,leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison,historicalRankPair,historicalPreOdds,rankTrendSvg,historicalChartSvg,historicalCsv,standingsEvidence,compareStandingSeasons,teamEvidence,combinedTeamDirectory,archiveRangePlan,sampleReadiness,boundApiPlayers,apiPlayerRecords,lineupContinuity,playerCareer,performanceWindows,playerMetricWindows,teamPerformanceWindows,performanceWindowSvg,teamSeasonPerformance,performanceExport,reviewedApiFixture};
+const api={basketballPrematchHistory,leagueDailyFieldGoals,leagueModuleMatrix,leagueCoverageGroups,leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison,historicalRankPair,historicalPreOdds,rankTrendSvg,historicalChartSvg,historicalCsv,standingsEvidence,compareStandingSeasons,teamEvidence,combinedTeamDirectory,archiveRangePlan,sampleReadiness,boundApiPlayers,apiPlayerRecords,lineupContinuity,playerCareer,performanceWindows,playerMetricWindows,teamPerformanceWindows,performanceWindowSvg,teamSeasonPerformance,performanceExport,reviewedApiFixture};
 if(typeof window!=='undefined')window.RallybookBasketballCenter=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(typeof document==='undefined')return;
@@ -997,6 +1026,23 @@ function showHistorical(team,opponent,scope,size,cutoff){
  const host=$('bc-data'),filename='basketball-'+selected.id+'-'+scope+'-'+cutoff;
  host.querySelectorAll('[data-history-export]').forEach(button=>button.onclick=()=>{const key=button.dataset.historyExport,name=key==='a'?a.name:b.name,svg=historicalChartSvg(report[key].trend,name);if(svg)saveHistoryFile(svg,'image/svg+xml;charset=utf-8',filename+'-'+key+'.svg');});
  $('bc-history-csv').onclick=()=>saveHistoryFile(historicalCsv(a.name,b.name,report),'text/csv;charset=utf-8',filename+'.csv');
+ const fixtures=[...new Map([...report.a.sample.rows,...report.b.sample.rows].map(r=>[r.id,r])).values()];
+ host.insertAdjacentHTML('beforeend','<h4>Opening / Closing observation archive</h4><p>ราคาแรกและราคาสุดท้ายที่พบก่อนเริ่มแข่ง จากเจ้ามือและแหล่งเดียวกัน · ไม่ใช่ราคาเปิด/ปิดอย่างเป็นทางการ · ข้อมูลไม่มีหลักฐานจะไม่ถูกนำมาใช้</p><div class="controls"><label>Match<select id="bc-price-match"></select></label><button id="bc-price-load" type="button">ตรวจคลังราคา</button></div><div id="bc-price-observations"></div>');
+ const picker=$('bc-price-match'),target=$('bc-price-observations');
+ options(picker,fixtures.map(r=>({id:r.id,name:r.date+' · '+r.a+' vs '+r.b})),'เลือกแมตช์');
+ let priceRequest=0;
+ $('bc-price-load').onclick=async()=>{
+  const row=fixtures.find(r=>r.id===picker.value),req=++priceRequest;
+  if(!row){target.textContent='เลือกแมตช์ก่อน';return;}
+  target.textContent='กำลังอ่านคลังราคา…';
+  let doc=null;try{doc=await get('odds-history/basketball/'+row.date+'.json.gz');}catch{}
+  if(req!==priceRequest||!target.isConnected||picker.value!==row.id)return;
+  const books=basketballPrematchHistory(row,doc);
+  if(!books.length){target.textContent='ยังไม่พบคู่ราคา A/B ก่อนแข่งขันที่มีหลักฐานเพียงพอ';return;}
+  const heads=['Bookmaker','Provider','Observations','First observed','First A','First B','Last observed','Last A','Last B','Change A','Change B','Rejected groups'];
+  target.innerHTML=table(heads,books.map(g=>'<tr>'+[g.bookmaker,g.provider,g.points.length,g.first.checkedAt,g.first.a,g.first.b,g.last.checkedAt,g.last.a,g.last.b,g.points.length>1?fmt(g.last.a-g.first.a):null,g.points.length>1?fmt(g.last.b-g.first.b):null,g.conflictOrIncomplete].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>'));
+ };
+ picker.onchange=()=>{priceRequest++;target.textContent='';};
 }
 function showCoverage(){
  const report=readiness,c=report?.coverage;
