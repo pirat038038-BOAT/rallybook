@@ -40,6 +40,25 @@ def validate_reasons(r):
         if not isinstance(values,dict) or not all(isinstance(k,str) and 0<len(k)<=60 and count(v) for k,v in values.items()) or sum(values.values())!=r[total]:
             raise ValueError('Inconsistent reason totals')
 
+def validate_level_recovery(r):
+    if 'dailyLevelRecovery' not in r:return
+    levels=r['dailyLevelRecovery']
+    if not isinstance(levels,dict):raise ValueError('Invalid level groups')
+    for level,g in levels.items():
+        if not isinstance(level,str) or not level or len(level)>100 or not isinstance(g,dict):raise ValueError('Invalid level')
+        keys=('eligibleProfiles','selectedProfiles','attemptedProfiles','requestedRankFields','resolvedRankFields','fullyResolvedProfiles','partiallyResolvedProfiles','unresolvedProfiles')
+        if not all(count(g.get(k)) for k in keys):raise ValueError('Invalid level counts')
+        e,s,a,q,v,f,p,u=(g[k] for k in keys)
+        if not 0<=a<=s<=e or s>r['selectedProfiles'] or a>r['attemptedProfiles'] or not a<=q<=2*a or v>q or f+p+u!=a or not f+p<=v<=2*(f+p) or q-v<p+u:
+            raise ValueError('Inconsistent level recovery')
+        expected=round(100*v/q,2) if q else None
+        if g.get('resolutionPct')!=expected:raise ValueError('Incorrect level percentage')
+        reasons=g.get('lookupReasons')
+        if not isinstance(reasons,dict) or set(reasons)!= {'success','failure'}:raise ValueError('Invalid level reasons')
+        for values in reasons.values():
+            if not isinstance(values,dict) or not all(isinstance(k,str) and 0<len(k)<=60 and count(n) for k,n in values.items()):raise ValueError('Invalid level reason counts')
+        if sum(sum(values.values()) for values in reasons.values())!=a:raise ValueError('Level reason totals mismatch')
+
 def validate_row(r):
     t=timestamp(r['checkedAt'])
     if not all(count(r.get(k)) for k in ('attemptedProfiles','selectedProfiles','lookupSuccesses','lookupFailures')):
@@ -53,6 +72,7 @@ def validate_row(r):
     if any(r['total'][k]!=sum(r['byDiscipline'][d][k] for d in ('singles','doubles')) for k in FIELDS):
         raise ValueError('Inconsistent discipline totals')
     validate_reasons(r)
+    validate_level_recovery(r)
     return t
 
 def streak_performance(data,latest):
@@ -95,7 +115,7 @@ def build(data):
         raise ValueError('History not ordered or latest cycle mismatch')
     last=history[-1]
     keys=('attemptedProfiles','selectedProfiles','lookupSuccesses','lookupFailures','sourcePaused','total','byDiscipline')
-    if any(last[k]!=latest[k] for k in keys) or last.get('lookupReasons')!=latest.get('lookupReasons'):
+    if any(last[k]!=latest[k] for k in keys) or last.get('lookupReasons')!=latest.get('lookupReasons') or last.get('dailyLevelRecovery')!=latest.get('dailyLevelRecovery'):
         raise ValueError('Latest values differ from history')
     details=latest['regressionDetails']
     if not isinstance(details,list) or len(details)!=latest['total']['lost']+latest['total']['worse']:
@@ -146,6 +166,11 @@ def self_test():
     try:validate_row({**with_reasons,'lookupReasons':{'success':{},'failure':{'timeout':1}}})
     except ValueError:pass
     else:raise AssertionError('Invalid failure counts accepted')
+    level={**empty,'eligibleProfiles':1,'selectedProfiles':0,'resolutionPct':None,'lookupReasons':{'success':{},'failure':{}}}
+    assert validate_row({**row,'dailyLevelRecovery':{'ITF W15':level}})==timestamp(row['checkedAt'])
+    try:validate_row({**row,'dailyLevelRecovery':{'ITF W15':{**level,'selectedProfiles':1}}})
+    except ValueError:pass
+    else:raise AssertionError('Invalid level selection accepted')
     print('PASS recovery report: paused cycle, duplicate, invalid lookup, regression mismatch')
 
 if __name__=='__main__':
