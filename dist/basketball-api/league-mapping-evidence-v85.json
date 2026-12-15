@@ -1,0 +1,220 @@
+{
+  "schema": 1,
+  "sport": "basketball",
+  "basis": "manual_retained_catalogue_review_not_mapping_approval",
+  "catalogueCheckedAt": "2026-12-01T08:08:55.821998+00:00",
+  "catalogueLeagueCount": 428,
+  "masterTotal": 119,
+  "masterMapped": 95,
+  "masterUnmapped": 24,
+  "reviewed": 24,
+  "approvedNewBindings": 0,
+  "requestsAttempted": 0,
+  "fixtureCoverage": null,
+  "notes": "Candidate IDs are investigation hints only. No current entitlement or fixture availability verified. Retained catalogue is older than seven days as of 2026-12-15.",
+  "reviews": [
+    {
+      "id": "BB0008",
+      "status": "ambiguous_distinct_competition",
+      "candidateIds": [
+        "252"
+      ],
+      "reason": "LMBPF Women is not established as LNBP Femenil.",
+      "approved": false
+    },
+    {
+      "id": "BB0011",
+      "status": "no_exact_scope",
+      "candidateIds": [
+        "76"
+      ],
+      "reason": "BSN does not establish women's BSNF.",
+      "approved": false
+    },
+    {
+      "id": "BB0024",
+      "status": "no_exact_scope",
+      "candidateIds": [],
+      "reason": "No verified women's league label in retained Chile catalogue.",
+      "approved": false
+    },
+    {
+      "id": "BB0026",
+      "status": "no_exact_scope",
+      "candidateIds": [
+        "110"
+      ],
+      "reason": "Liga Uruguaya does not establish LFB women's scope.",
+      "approved": false
+    },
+    {
+      "id": "BB0116",
+      "status": "existing_scope_overlap",
+      "candidateIds": [
+        "56",
+        "407"
+      ],
+      "reason": "B League already binds Premier with team scope; B2 historical label does not establish ONE.",
+      "approved": false
+    },
+    {
+      "id": "BB0117",
+      "status": "existing_scope_overlap",
+      "candidateIds": [
+        "246"
+      ],
+      "reason": "W League Women already binds Premier with team scope; Future roster needs evidence.",
+      "approved": false
+    },
+    {
+      "id": "BB0125",
+      "status": "aggregate_scope",
+      "candidateIds": [
+        "151",
+        "152",
+        "153"
+      ],
+      "reason": "Separate conferences; do not merge into a single league ID.",
+      "approved": false
+    },
+    {
+      "id": "BB0126",
+      "status": "no_exact_scope",
+      "candidateIds": [],
+      "reason": "No verified Philippine women's league label.",
+      "approved": false
+    },
+    {
+      "id": "BB0128",
+      "status": "alias_review",
+      "candidateIds": [
+        "139"
+      ],
+      "reason": "NBL versus IBL name and season continuity need independent evidence.",
+      "approved": false
+    },
+    {
+      "id": "BB0129",
+      "status": "no_exact_scope",
+      "candidateIds": [],
+      "reason": "Women's Indonesian competition needs exact identity.",
+      "approved": false
+    },
+    {
+      "id": "BB0131",
+      "status": "no_exact_scope",
+      "candidateIds": [
+        "269"
+      ],
+      "reason": "TBL does not establish women's scope.",
+      "approved": false
+    },
+    {
+      "id": "BB0145",
+      "status": "no_exact_scope",
+      "candidateIds": [
+        "409"
+      ],
+      "reason": "Division 1 does not establish women's scope.",
+      "approved": false
+    },
+    {
+      "id": "BB0188",
+      "status": "no_exact_scope",
+      "candidateIds": [],
+      "reason": "No Egypt country entry in inspected catalogue.",
+      "approved": false
+    },
+    {
+      "id": "BB0189",
+      "status": "no_exact_scope",
+      "candidateIds": [],
+      "reason": "No Egypt country entry in inspected catalogue.",
+      "approved": false
+    },
+    {
+      "id": "BB0252",
+      "status": "historical_alias_review",
+      "candidateIds": [
+        "414"
+      ],
+      "reason": "South American League has retained seasons through 2023-2024; verify identity and current coverage.",
+      "approved": false
+    },
+    {
+      "id": "BB0255",
+      "status": "existing_scope_overlap",
+      "candidateIds": [
+        "424"
+      ],
+      "reason": "Asia Champions League already binds BCL Asia; East must be separately verified.",
+      "approved": false
+    },
+    {
+      "id": "BB0258",
+      "status": "no_exact_scope",
+      "candidateIds": [],
+      "reason": "No verified women's Asian club competition scope.",
+      "approved": false
+    },
+    {
+      "id": "BB0260",
+      "status": "historical_alias_review",
+      "candidateIds": [
+        "327"
+      ],
+      "reason": "Africa Champions Cup Women retained through 2019; continuity with current competition unverified.",
+      "approved": false
+    },
+    {
+      "id": "BB0266",
+      "status": "existing_scope_overlap",
+      "candidateIds": [
+        "281"
+      ],
+      "reason": "World Cup is already mapped; qualifiers not established.",
+      "approved": false
+    },
+    {
+      "id": "BB0267",
+      "status": "existing_scope_overlap",
+      "candidateIds": [
+        "284"
+      ],
+      "reason": "World Cup Women already mapped; qualifiers not established.",
+      "approved": false
+    },
+    {
+      "id": "BB0268",
+      "status": "no_exact_scope",
+      "candidateIds": [
+        "192"
+      ],
+      "reason": "Olympic Games is not qualifying tournament evidence.",
+      "approved": false
+    },
+    {
+      "id": "BB0269",
+      "status": "no_exact_scope",
+      "candidateIds": [
+        "193"
+      ],
+      "reason": "Olympic Games Women is not qualifying tournament evidence.",
+      "approved": false
+    },
+    {
+      "id": "BB0278",
+      "status": "aggregate_scope",
+      "candidateIds": [],
+      "reason": "Separate regional competitions need individual scope evidence.",
+      "approved": false
+    },
+    {
+      "id": "BB0279",
+      "status": "aggregate_scope",
+      "candidateIds": [],
+      "reason": "Separate women's regional competitions need individual scope evidence.",
+      "approved": false
+    }
+  ]
+}
