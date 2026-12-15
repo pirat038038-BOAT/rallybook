@@ -2,6 +2,34 @@
 const A=require('../dist/basketball-center.js');
 const shift=(d,n)=>new Date(Date.parse(d+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);
 const windows=[7,15,30,60,90,180,365];
+// Observed team universe only: past fixtures with exact native league membership.
+// A team without verified results still belongs in the denominator.
+function teamInventory(rows,provider,rankLookup){
+ const teams=new Map();
+ for(const r of rows){
+  const score=A.final(r),season=A.seasonOf(r)??'unknown',orientation=A.nativeOrientation(r);
+  const rank=score?rankLookup(r):null;
+  for(const i of [0,1]){
+   const id=String(i?r.bId:r.aId),name=i?r.b:r.a;
+   const k=JSON.stringify([season,id]),t=teams.get(k)??{id,season,name,names:new Set(),observedFixtures:0,verifiedFinals:0,homeFinals:provider==='Scores24'?null:0,awayFinals:provider==='Scores24'?null:0,rankedFinals:0,periodFinals:0,opponents:new Set(),latest:null};
+   t.names.add(name.trim().toLowerCase());t.observedFixtures++;
+   if(!t.latest||Date.parse(r.start)>Date.parse(t.latest)){t.name=name;t.latest=r.start;}
+   if(score){
+    t.verifiedFinals++;
+    if(orientation[i]==='home'&&t.homeFinals!==null)t.homeFinals++;
+    if(orientation[i]==='away'&&t.awayFinals!==null)t.awayFinals++;
+    t.opponents.add(String(i?r.aId:r.bId));
+    if((i?rank?.opponentRank:rank?.ownRank)!=null)t.rankedFinals++;
+    if(A.verifiedPeriods(r))t.periodFinals++;
+   }
+   teams.set(k,t);
+  }
+ }
+ const entries=[...teams.values()].map(({names,opponents,...t})=>({...t,identityReview:names.size!==1,observedOpponents:opponents.size})).sort((a,b)=>a.season.localeCompare(b.season)||a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
+ const cell=(n,available)=>({eligible:n,available,missing:n-available,pct:n?Math.round(10000*available/n)/100:null,to90:n?Math.max(0,Math.ceil(.9*n)-available):null});
+ const clean=entries.filter(t=>!t.identityReview),n=entries.length;
+ return {basis:'observed_native_team_season_pairs_not_complete_roster',teamSeasonPairs:n,uniqueTeamIds:new Set(entries.map(t=>t.id)).size,identityReview:entries.length-clean.length,history:cell(n,clean.filter(t=>t.verifiedFinals>0).length),windows:[5,10,15,20,25].map(size=>({size,...cell(n,clean.filter(t=>t.verifiedFinals>=size).length),home:provider==='Scores24'?null:cell(n,clean.filter(t=>t.homeFinals>=size).length),away:provider==='Scores24'?null:cell(n,clean.filter(t=>t.awayFinals>=size).length)})),entries};
+}
 function build(master,archiveDates,read,now=Date.now(),overlay=null){
  if(master?.sport!=='basketball'||!Array.isArray(master.leagues)||!master.leagues.length||master.leagues.some(l=>!l||typeof l.id!=='string'||!l.id.trim())||new Set(master.leagues.map(l=>l.id)).size!==master.leagues.length||!Number.isFinite(now))throw Error('invalid master');
  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date(now));
@@ -60,7 +88,9 @@ function build(master,archiveDates,read,now=Date.now(),overlay=null){
      homeAwayObserved:oriented.length,homeWins:oriented.length?oriented.filter(r=>r.score[0]>r.score[1]).length:null,awayWins:oriented.length?oriented.filter(r=>r.score[1]>r.score[0]).length:null},
     metrics:metrics(sample)};
   });
-  return {...l,seasons,windows:windows.map(days=>{
+  const rankLookup=r=>A.historicalRankPair(r,String(r.aId),validOverlay?{version:1,sport:'basketball',entries:indexed.get(r.id)??[]}:null);
+  const profileInventory=l.provider&&archives[kind].some(d=>d.status==='valid')?teamInventory(unique.map(v=>v.r),l.provider,rankLookup):null;
+  return {...l,seasons,profileInventory,windows:windows.map(days=>{
    const from=shift(today,-days),sample=measured.filter(r=>r.date>=from),valid=l.provider?archives[kind].slice(0,days).filter(d=>d.status==='valid').length:0;
    const period=sample.filter(r=>r.period).length;
    return {days,from,to:shift(today,-1),validArchiveDays:l.provider?valid:null,missingOrInvalidDays:l.provider?days-valid:null,verifiedFinals:valid?sample.length:null,verifiedPeriods:valid?period:null,periodCoveragePct:sample.length?Math.round(10000*period/sample.length)/100:null,periodCellsTo90:sample.length?Math.max(0,Math.ceil(.9*sample.length)-period):null,metrics:valid?metrics(sample):null,resultLifecycle:valid?lifecycleCounts(from):null};
@@ -93,6 +123,15 @@ function selfTest(){
  assert.equal(season.score.averageTotalPoints,190);assert.equal(season.score.homeWins,1);
  assert.equal(season.score.awayWins,0);
  assert.equal(b.leagues[1].seasons.length,0);
+ const inventory=long.leagues[0].profileInventory;
+ assert.equal(inventory.teamSeasonPairs,2);assert.equal(inventory.history.available,2);assert.equal(inventory.windows[0].available,0);
+ assert.equal(inventory.entries.find(t=>t.id==='1').homeFinals,1);assert.equal(inventory.entries.find(t=>t.id==='2').awayFinals,1);
+ assert.equal(b.leagues[1].profileInventory,null);
+ const unresolved={...row,id:'espn-basketball-8',aId:'3',a:'C',status:'scheduled',score:null,winner:null};
+ const review=teamInventory([row,unresolved,{...row,id:'espn-basketball-9',a:'Different'}],'ESPN',()=>null);
+ assert.equal(review.teamSeasonPairs,3);assert.equal(review.identityReview,1);assert.equal(review.history.available,1);
+ assert.equal(review.entries.find(t=>t.id==='3').verifiedFinals,0);
+ assert.equal(teamInventory([row],'Scores24',()=>null).windows[0].home,null);
  const rows=[row,{...row,id:'espn-basketball-2',status:'scheduled',score:null,winner:null},{...row,id:'espn-basketball-3',status:'completed',score:[90,100],winner:1},{...row,id:'espn-basketball-4',status:'postponed',score:null,winner:null}];
  const life=build(m,{canonical:[old],api:[]},()=>({sport:'basketball',date:old,matches:rows}),now).leagues[0].windows.at(-1).resultLifecycle;
  assert.equal(life.observedRows,4);assert.equal(life.verified_final,1);assert.equal(life.invalid_final,1);assert.equal(life.unresolved_past,1);assert.equal(life.deferred_or_cancelled,1);assert.equal(life.resultCoveragePct,33.33);assert.equal(life.resultRowsTo90,2);
@@ -123,4 +162,4 @@ if(require.main===module){
   console.log(JSON.stringify(process.argv.includes('--write')?{checkedAt:report.checkedAt,leagues:report.leagues.length,windows,archiveDays:Object.fromEntries(Object.entries(report.archives).map(([k,v])=>[k,v.filter(d=>d.status==='valid').length])),requestsAttempted:0}:report));
  }
 }
-module.exports={build,selfTest};
+module.exports={build,selfTest,teamInventory};
