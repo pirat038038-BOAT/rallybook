@@ -66,6 +66,21 @@ function rankCoverage(r){
   missing:applicable?eligible-verified:null,coveragePct:eligible?Math.round(10000*verified/eligible)/100:null,
   targetPct:95,scope:'Stored completed fixtures; verified pre-kickoff observations only; not full season coverage'};
 }
+// Native table keys are evidence for routing, not proof of provider availability.
+function standingsRecovery(r){
+ const applicable=['senior','women'].includes(r.category)&&Number.isInteger(r.tier)&&r.tier>0;
+ const supported=new Set(['eng.1','eng.2','esp.1','ger.1','ita.1','fra.1','ned.1','por.1','bra.1']);
+ const retained=new Set((r.tableSnapshots||[]).filter(t=>Array.isArray(t.rows)&&t.rows.length>0).map(t=>t.key));
+ const keys=new Set();
+ for(const m of r.matchRows||[])for(const key of Array.isArray(m.tableKeys)?m.tableKeys:[]){
+  if(typeof key==='string'&&/^ESPN\|soccer\/[a-z]+\.[a-z0-9.]+\|\d{4}$/.test(key))keys.add(key);
+ }
+ const tasks=[...keys].sort().map(key=>{
+  const feed=key.split('|')[1].slice(7);
+  return {tableKey:key,seasonYear:Number(key.split('|')[2]),route:retained.has(key)?'retained_table_review':!applicable?'applicability_review':r.category==='senior'&&supported.has(feed)?'football_data_candidate':'provider_mapping_review'};
+ });
+ return {applicable:applicable?true:null,tasks,unmapped:applicable&&keys.size===0,scope:'Read-only routing candidates; no network calls or publication authorization'};
+}
 function inventory(matches,tables){
  const rows=footballLeagueDirectory(matches,tables);
  const countries=footballLeagueCoverage(rows);
@@ -76,14 +91,15 @@ function inventory(matches,tables){
   totals.both+=Number(m&&t);totals.onlyMatches+=Number(m&&!t);
   totals.onlyTables+=Number(!m&&t);totals.noData+=Number(!m&&!t);
  }
- const leagues=rows.map(({country,name,category,tier,matches,tables,seasons,providers,...rest})=>({country,name,category,tier,matches,tables,seasons,providers,status:matches&&tables?'both':matches?'matches_only':tables?'tables_only':'planned_no_data',...assess({country,name,category,tier,matches,tables}),seasonInventory:seasonInventory({matches,...rest}),historicalRanks:rankCoverage({category,tier,...rest})}));
+ const leagues=rows.map(({country,name,category,tier,matches,tables,seasons,providers,...rest})=>({country,name,category,tier,matches,tables,seasons,providers,status:matches&&tables?'both':matches?'matches_only':tables?'tables_only':'planned_no_data',...assess({country,name,category,tier,matches,tables}),seasonInventory:seasonInventory({matches,...rest}),historicalRanks:rankCoverage({category,tier,...rest}),standingsRecovery:standingsRecovery({category,tier,...rest})}));
  const queues={};
  for(const league of leagues)for(const action of league.actions)queues[action]=(queues[action]||0)+1;
  const candidates=aliasCandidates(leagues);
+ const standingsRoutes={};for(const l of leagues){for(const t of l.standingsRecovery.tasks)standingsRoutes[t.route]=(standingsRoutes[t.route]||0)+1;if(l.standingsRecovery.unmapped)standingsRoutes.unmapped=(standingsRoutes.unmapped||0)+1;}
  const rankTotals=leagues.reduce((a,l)=>{const x=l.historicalRanks;if(x.eligible){a.eligible+=x.eligible;a.verified+=x.verified;a.missing+=x.missing;}return a;},{eligible:0,verified:0,missing:0});
  rankTotals.coveragePct=rankTotals.eligible?Math.round(10000*rankTotals.verified/rankTotals.eligible)/100:null;
  const idCollisions=leagues.length-new Set(leagues.map(l=>l.directoryId)).size;
- return {historicalRankTotals:rankTotals,priorityA:{target:200,scope:'Explicitly classified senior and women divisions; unknown tiers require review',candidates:priorityQueue(leagues)},aliasReview:{candidateGroups:candidates.length,candidateEntries:candidates.reduce((n,g)=>n+g.entries.length,0),idCollisions,candidates},queues,scope:'Existing site directory; aliases may remain; not worldwide league count or 90% completion evidence',
+ return {standingsRoutes,historicalRankTotals:rankTotals,priorityA:{target:200,scope:'Explicitly classified senior and women divisions; unknown tiers require review',candidates:priorityQueue(leagues)},aliasReview:{candidateGroups:candidates.length,candidateEntries:candidates.reduce((n,g)=>n+g.entries.length,0),idCollisions,candidates},queues,scope:'Existing site directory; aliases may remain; not worldwide league count or 90% completion evidence',
   totals:{...totals,withAnyData:totals.registered-totals.noData},
   input:{matches:matches.length,tables:tables.length},countries,
   leagues};
@@ -93,4 +109,4 @@ if(require.main===module){
  const report=inventory(read(root,'history.json.gz','matches'),read(root,'tables.json.gz','tables'));
  process.stdout.write(JSON.stringify(report,null,2)+'\n');
 }
-module.exports={inventory,aliasCandidates,priorityQueue,seasonInventory,rankCoverage};
+module.exports={inventory,aliasCandidates,priorityQueue,seasonInventory,rankCoverage,standingsRecovery};
