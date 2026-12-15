@@ -1,0 +1,101 @@
+"""V28: import authorized ATP men's singles CSV into reviewed snapshot staging.
+No network requests, no guessing player identity, no changes to dist.
+Input is a locally obtained ranking CSV and explicit evidence-backed crosswalk.
+Only a separately reviewed full-publication manifest can authorize complete=True.
+"""
+import argparse,csv,datetime as dt,gzip,hashlib,json,pathlib,re,tempfile
+from collections import defaultdict
+from urllib.parse import urlparse
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+CATEGORY='men-singles'
+def valid_date(s):
+    try:return dt.date.fromisoformat(s).isoformat()==s
+    except (ValueError,TypeError):return False
+def https(s):
+    try:
+        u=urlparse(s)
+        return u.scheme=='https' and bool(u.hostname) and not u.username and not u.password
+    except (ValueError,TypeError):return False
+def player_url(s):
+    return isinstance(s,str) and re.fullmatch(r'https://www\.tennisexplorer\.com/player/[a-zA-Z0-9_-]+/',s) is not None
+def positive(s):
+    return int(s) if isinstance(s,str) and re.fullmatch(r'[1-9][0-9]*',s) else None
+def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+def load_csv(p,columns,headerless=False):
+    with p.open(encoding='utf-8-sig',newline='') as f:
+        r=csv.DictReader(f,fieldnames=columns if headerless else None)
+        if not set(columns).issubset(r.fieldnames or []):raise ValueError('Missing CSV columns in '+str(p))
+        yield from r
+def build_plan(archive,ranking_file,mapping_file,manifest,headerless=False):
+    if manifest.get('category')!=CATEGORY or not https(manifest.get('source','')) or not manifest.get('license') or not manifest.get('attribution') or not manifest.get('reuseReviewed'):
+        raise ValueError('Source, license, attribution and reuse review required')
+    if manifest.get('rankingSha256')!=digest(ranking_file) or manifest.get('mappingSha256')!=digest(mapping_file):
+        raise ValueError('Manifest checksum mismatch')
+    if archive.get('calendarVerified') is not True:raise ValueError('Unverified archive calendar')
+    expected={d for d in archive['expected'] if valid_date(d) and d.startswith('2024-') and d<=archive['today']}
+    existing={p[0] for p in archive['publications']}
+    wanted=expected-existing
+    mapping={};urls=set()
+    for row in load_csv(mapping_file,['player_id','player_url','evidence']):
+        i=row['player_id'];u=row['player_url']
+        if not positive(i) or not player_url(u) or not https(row['evidence']) or i in mapping or u in urls:raise ValueError('Invalid or duplicate reviewed identity mapping')
+        mapping[i]=u;urls.add(u)
+    records=defaultdict(dict);invalid=defaultdict(int);duplicates=defaultdict(int)
+    for row in load_csv(ranking_file,['ranking_date','rank','player_id','points'],headerless):
+        raw=row['ranking_date'] or ''
+        date=raw[:4]+'-'+raw[4:6]+'-'+raw[6:8] if re.fullmatch(r'\d{8}',raw) else raw
+        if date not in wanted:continue
+        i=row['player_id'];rank=positive(row['rank'])
+        if not positive(i) or rank is None:invalid[date]+=1;continue
+        if i in records[date]:duplicates[date]+=1;continue
+        records[date][i]=rank
+    results=[];snapshots=[]
+    for date in sorted(wanted):
+        rows=records[date];matched={mapping[i]:{'rank':r} for i,r in rows.items() if i in mapping}
+        review=manifest.get('publications',{}).get(date,{})
+        # A count in an external dataset is not proof that the original list is complete.
+        # Require reviewer-confirmed original full list, expected count, evidence and all identities.
+        full=(review.get('fullListReviewed') is True and https(review.get('evidence','')) and
+              type(review.get('expectedRows')) is int and review['expectedRows']>0 and
+              review['expectedRows']==len(rows)==len(matched) and not invalid[date] and not duplicates[date])
+        state='no_source_rows' if not rows else 'blocked_invalid_rows' if invalid[date] or duplicates[date] else 'no_verified_identity' if not matched else 'review_complete' if full else 'positive_only'
+        if state in ('review_complete','positive_only'):
+            snapshots.append({'date':date,'gender':'men','discipline':'singles','provider':manifest['attribution'],'source':manifest['source'],'complete':full,'positiveOnly':not full,'players':matched,
+                'recoveryEvidence':{'license':manifest['license'],'rankingSha256':manifest['rankingSha256'],'mappingSha256':manifest['mappingSha256'],'fullListEvidence':review.get('evidence') if full else None}})
+        results.append({'date':date,'state':state,'sourceRows':len(rows),'mapped':len(matched),'unmapped':len(rows)-len(matched),'invalid':invalid[date],'duplicates':duplicates[date]})
+    return results,snapshots
+def stage(snapshots,directory):
+    dest=directory.resolve();dist=(ROOT/'dist').resolve()
+    if dest==dist or dist in dest.parents:raise ValueError('Review staging must be outside dist')
+    dest.mkdir(parents=True,exist_ok=True)
+    files=[(dest/('review-men-singles-'+s['date']+'.json.gz'),gzip.compress(json.dumps(s,sort_keys=True,separators=(',',':')).encode(),mtime=0)) for s in snapshots]
+    if any(p.exists() for p,_ in files):raise FileExistsError('Existing staged file; choose a new review directory')
+    for p,b in files:
+        with p.open('xb') as f:f.write(b)
+    return [{'file':p.name,'sha256':hashlib.sha256(b).hexdigest()} for p,b in files]
+def self_test():
+    with tempfile.TemporaryDirectory() as tmp:
+        p=pathlib.Path(tmp);r=p/'r.csv';m=p/'m.csv'
+        r.write_text('ranking_date,rank,player_id,points\n20240101,10,1,500\n20240101,20,2,300\n20240108,5,1,600\n20240115,7,1,500\n20240115,8,1,400\n')
+        m.write_text('player_id,player_url,evidence\n1,https://www.tennisexplorer.com/player/example/,https://example.test/identity\n')
+        a={'today':'2024-01-31','calendarVerified':True,'expected':['2024-01-01','2024-01-08','2024-01-15'],'publications':[]}
+        manifest={'category':CATEGORY,'source':'https://example.test/source','license':'reviewed fixture','attribution':'fixture','reuseReviewed':True,'rankingSha256':digest(r),'mappingSha256':digest(m),'publications':{'2024-01-01':{'fullListReviewed':True,'expectedRows':2,'evidence':'https://example.test/list'},'2024-01-08':{'fullListReviewed':True,'expectedRows':1,'evidence':'https://example.test/list'}}}
+        rows,snaps=build_plan(a,r,m,manifest)
+        assert [x['state'] for x in rows]==['positive_only','review_complete','blocked_invalid_rows']
+        assert snaps[0]['positiveOnly'] and not snaps[0]['complete'] and snaps[1]['complete']
+        assert len(stage(snaps,p/'review'))==2
+        try:stage(snaps,p/'review');raise AssertionError('overwrite allowed')
+        except FileExistsError:pass
+        try:build_plan(a,r,m,{**manifest,'rankingSha256':'bad'});raise AssertionError('bad hash accepted')
+        except ValueError:pass
+    print('PASS V28 reviewed CSV import: exact gaps, identity mapping, partial/full separation, checksums and non-overwrite staging')
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--self-test',action='store_true');p.add_argument('--rankings',type=pathlib.Path);p.add_argument('--mapping',type=pathlib.Path);p.add_argument('--manifest',type=pathlib.Path);p.add_argument('--headerless',action='store_true');p.add_argument('--stage-dir',type=pathlib.Path)
+    args=p.parse_args()
+    if args.self_test:self_test();return
+    if not all([args.rankings,args.mapping,args.manifest]):p.error('rankings, mapping and manifest are required')
+    archive=json.loads(gzip.decompress((ROOT/'dist/rank-chart-history/men-singles.json.gz').read_bytes()))
+    report,snaps=build_plan(archive,args.rankings,args.mapping,json.loads(args.manifest.read_text()),args.headerless)
+    print(json.dumps({'category':CATEGORY,'rows':report,'staged':stage(snaps,args.stage_dir) if args.stage_dir else []},ensure_ascii=False,indent=2))
+if __name__=='__main__':main()
