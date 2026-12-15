@@ -1176,3 +1176,29 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  assert(label({...idx,dates:{},currentSourceState:'retained_unverified'},now).includes('รอบล่าสุดยังไม่ยืนยันต้นทาง'));
  console.log('PASS V2.14 source health: exact snapshot, stale source, zero delta and date isolation');
 }
+
+
+{
+ // DB v4: a stored archive-only exact name must not hide a confirmed career
+ // high under the same URL and a verified punctuation/birth-year variant.
+ const url='https://www.tennisexplorer.com/player/db-v4-fixture/';
+ const player={url,name:'Dagostino Stefano',gender:'men',birthDate:'2003-11-03'};
+ const record=(name,rank,birthDate)=>({name,source:url,tour:'men',provider:'TennisExplorer',birthDate,records:{singles:{rank},doubles:{rank:rank+10}}});
+ const data={explorerPlayers:{[url]:record("D'Agostino Stefano (2003)",52,'2003-11-03')},archiveBestPlayers:{[url]:record('Dagostino Stefano',70,'2003-11-03')}};
+ const resolver=context.window.RallybookCareerHigh;
+ for(const lookup of [resolver.resolve,api.dailyCareerHigh]){
+  const a=lookup(player,'singles',data,{});assert.equal(a.rank,52);assert.equal(a.confirmed,true);assert.equal(a.archiveRank,70);
+  assert.equal(lookup(player,'doubles',data,{}).rank,62);
+  assert.equal(lookup({...player,gender:'women'},'singles',data,{}),null);
+  assert.equal(lookup({...player,birthDate:'2004-11-03'},'singles',data,{}),null);
+  assert.equal(lookup({...player,url:url.replace('fixture','other')},'singles',data,{}),null);
+ }
+ const wrongYear={explorerPlayers:{[url]:record("D'Agostino Stefano (2004)",52,'2003-11-03')}};
+ assert.equal(resolver.resolve(player,'singles',wrongYear,{}),null);
+ const noDob={explorerPlayers:{[url]:record("D'Agostino Stefano (2003)",52,undefined)}};
+ assert.equal(resolver.resolve({...player,birthDate:undefined},'singles',noDob,{}),null);
+ const punctuation={explorerPlayers:{[url]:record("D’Agostino Stefano",52,undefined)}};
+ assert.equal(resolver.resolve({...player,birthDate:undefined},'singles',punctuation,{}).rank,52);
+ assert.equal(api.rank({},'2026-12-08',31).includes('#31'),true);
+ console.log('PASS DB v4: shared profile and Daily verified aliases, source precedence, singles/doubles, DOB/year/tour/URL guards and unchanged current rank');
+}
