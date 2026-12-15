@@ -533,10 +533,35 @@ def detail(record):
  return record
 
 def update_freshness(index,proofs,stamp,today):
- verified=[p['sourceDate'] for p in proofs if p.get('sourceDate','')<=today and p.get('matches',0)>0 and not p.get('error')]
+ # A successful historical page is not proof that today's listing is fresh.
+ # Retain the last confirmed current-day snapshot on a partial outage.
+ verified={p['sourceDate'] for p in proofs if isinstance(p.get('sourceDate'),str) and p.get('matches',0)>0 and not p.get('error')}
  index['lastAttemptAt']=stamp
- if verified:index.update(asOf=max(verified),updatedAt=stamp,lastSuccessAt=stamp,verifiedThrough=max(verified))
+ if today in verified:
+  index.update(asOf=today,updatedAt=stamp,lastSuccessAt=stamp,verifiedThrough=today)
+ index['currentSourceState']='verified' if today in verified else 'retained_unverified'
  return index
+
+def source_failover_status(proofs,failures,dates,retained,today):
+ # Date-scoped fallback is diagnostic, not permission to treat retained
+ # fixtures, cached odds or an empty response as fresh source evidence.
+ good={p['sourceDate']:p for p in proofs if isinstance(p.get('sourceDate'),str)}
+ failed={p['sourceDate'] for p in failures if isinstance(p.get('sourceDate'),str)}
+ result={}
+ for day in sorted(dates):
+  p=good.get(day,{})
+  count=retained.get(day,0)
+  if p.get('matches',0)>0 and not p.get('error'):
+   state='verified'
+  elif count:
+   state='retained_unverified'
+  else:
+   state='unavailable'
+  result[day]={'state':state,'verifiedListingMatches':p.get('matches',0),
+               'retainedBoardMatches':count,'sourceError':day in failed}
+ return {'todayState':result.get(today,{}).get('state','unavailable'),
+         'dates':result,'basis':'Source dates versus Bangkok board inventory; retained counts are not fresh evidence. No cross-provider identities or results inferred.'}
+
 
 def refresh_sports():
  # Each sport stage runs independently; a fixture timeout cannot suppress ranks/odds.
@@ -747,7 +772,7 @@ def refresh():
    body=fetch(url);rows=[r for r in S['parse_page'](body,day.isoformat()) if r['sourceDate']==day.isoformat()]
    if not rows and day<=TODAY:raise ValueError('No verified dated match rows')
    return day,rows,{'url':url,'sourceDate':day.isoformat(),'checkedAt':dt.datetime.now(TZ).isoformat(),'sha256':hashlib.sha256(body).hexdigest(),'matches':len(rows)}
-  except Exception as e:return day,[],{'url':url,'error':str(e)}
+  except Exception as e:return day,[],{'url':url,'sourceDate':day.isoformat(),'error':str(e)}
  batches=[]
  with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
   for day,rows,evidence in pool.map(get_day,sorted(dates)):
@@ -900,6 +925,8 @@ def refresh():
  atomic(OUT/'level-coverage.json',encode(level_report))
  assert original_dates<=set(docs)
  update_freshness(index,report['sourcePages'],STAMP,TODAY.isoformat())
+ report['sourceFailover']=source_failover_status(report['sourcePages'],report['sourceFailures'],
+  [d.isoformat() for d in dates],{d:len(doc['matches']) for d,doc in docs.items()},TODAY.isoformat())
  index.update(timezone='Asia/Bangkok',dates=dict(sorted(index['dates'].items())))
  report.update(finishedAt=dt.datetime.now(TZ).isoformat(),freshMatches=len(fresh),overdueDetailsRechecked=len(jobs),archiveDaysAfter=len(docs),archiveMatches=sum(len(d['matches']) for d in docs.values()),today={'date':TODAY.isoformat(),'matches':len(docs.get(TODAY.isoformat(),{}).get('matches',[]))},status='partial' if report['sourceFailures'] or report['detailFailures'] or report['nameIssues'] or report['listingIdentityAudit']['conflicts'] else 'updated')
  atomic(OUT/'reconciliation-report.json',encode(report));atomic(OUT/'index.json',encode(index))
