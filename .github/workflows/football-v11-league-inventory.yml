@@ -7,7 +7,10 @@ on:
       - '.github/workflows/football-v11-league-inventory.yml'
       - 'dist/football.js'
       - 'scripts/football-v11-league-odds-audit.py'
+      - 'scripts/football-v11-hourly-health.py'
   workflow_dispatch:
+  schedule:
+    - cron: '23 * * * *'
 permissions:
   contents: read
 jobs:
@@ -28,9 +31,16 @@ jobs:
       - run: |
           python scripts/football-v11-league-odds-audit.py > football-league-odds-audit.json
           python -c "import json; d=json.load(open('football-league-odds-audit.json')); print([(x['date'],x.get('totals',x.get('status'))) for x in d['days']]); assert any('totals' in x for x in d['days']), 'No usable daily snapshots'"
+      - name: Snapshot health monitor
+        run: |
+          python scripts/football-v11-hourly-health.py > football-hourly-health.json
+          python -c "import json; d=json.load(open('football-hourly-health.json')); print(d['status'],d['warnings']); print('## Football snapshot health: '+d['status'],file=open('$GITHUB_STEP_SUMMARY','a')); print(json.dumps(d['warnings'],ensure_ascii=False),file=open('$GITHUB_STEP_SUMMARY','a'))"
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: football-league-inventory
+          retention-days: 3
           path: |
             football-league-inventory.json
             football-league-odds-audit.json
+            football-hourly-health.json
