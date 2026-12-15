@@ -47,4 +47,13 @@ for(const c of Object.values(counts)){
  c.available=available;c.availablePct=c.slots?Math.round(available/c.slots*10000)/100:null;
  c.storedLinkPct=available+c.storedButUnresolved?Math.round(available/(available+c.storedButUnresolved)*10000)/100:null;
 }
-console.log('TENNIS_DAILY_CAREER_HIGH_LOCAL_AUDIT '+JSON.stringify({checkedRegistryEntries:checked,sourceCheckedAt:data.combinedCoverage?.checkedAt||null,scope:'upcoming registry individual entries; both disciplines separately; historical and exception candidates are not recovered ranks; unknown tour and missing identity separated',byType:counts}));
+const total={};
+for(const key of ['slots','confirmed','archiveOnly','review','storedButUnresolved','historyCandidate','historyExceptionCandidate','unlinked','unknownTour','noStoredRank','missing','available']){
+ total[key]=Object.values(counts).reduce((sum,c)=>sum+c[key],0);
+}
+total.confirmedPct=total.slots?Math.round(total.confirmed/total.slots*10000)/100:null;
+total.availablePct=total.slots?Math.round(total.available/total.slots*10000)/100:null;
+total.targetSlots=Math.ceil(total.slots*.9);
+total.confirmedShortfall=Math.max(0,total.targetSlots-total.confirmed);
+total.storedLinkPct=total.available+total.storedButUnresolved?Math.round(total.available/(total.available+total.storedButUnresolved)*10000)/100:null;
+console.log('TENNIS_DAILY_CAREER_HIGH_LOCAL_AUDIT '+JSON.stringify({checkedRegistryEntries:checked,sourceCheckedAt:data.combinedCoverage?.checkedAt||null,scope:'upcoming registry individual entries; both disciplines separately; historical and exception candidates are not recovered ranks; unknown tour and missing identity separated',total,byType:counts}));
