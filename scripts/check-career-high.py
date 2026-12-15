@@ -1616,3 +1616,22 @@ with tempfile.TemporaryDirectory() as tmp:
     assert not admit({},folder,dt.date.fromisoformat(fixture_day))[0]
 print('PASS: independent exact side admission, missing opposite metadata, overlapping team rejection, no inferred rank.')
 print('PASS: exact daily-only profile admission, directory protection, no inferred rank and reversed participant rejection.')
+
+# Tennis 11 V16: prior audit is priority only, never rank evidence.
+v16_now=dt.datetime(2026,12,15,5,tzinfo=dt.timezone.utc)
+v16_col={'state':'below_target','eligible':2,'known':1,'eligibleMatchIds':['te-1','te-2'],'missingMatchIds':['te-2']}
+v16_doc={'auditState':'checked','generatedAt':v16_now.isoformat(),'days':[{'state':'checked','date':'2026-12-15','rankGroups':{'level':{'ITF W15':{'columns':{'careerHighA':v16_col}}}}}]}
+assert E['previous_rank_priority'](v16_doc,v16_now)=={('2026-12-15','te-2','A'):4000}
+assert E['previous_rank_priority'](v16_doc,v16_now+dt.timedelta(hours=25))=={}
+assert E['previous_rank_priority'](v16_doc,v16_now-dt.timedelta(seconds=1))=={}
+assert E['previous_rank_priority']({**v16_doc,'auditState':'unavailable'},v16_now)=={}
+v16_col['missingMatchIds']=['te-3']
+assert E['previous_rank_priority'](v16_doc,v16_now)=={}
+v16_col['missingMatchIds']=['te-2']
+v16_urls=['https://www.tennisexplorer.com/player/v16-a/','https://www.tennisexplorer.com/player/v16-b/']
+v16_candidates={u:({'name':u,'explorerUrl':u},'women') for u in v16_urls}
+v16_known={u:{} for u in v16_urls}
+v16_gaps={u:{'firstDay':'2026-12-15','kinds':{'singles'},'slots':1,'dates':{'2026-12-15'},'auditUrgency':4000 if u==v16_urls[1] else 0} for u in v16_urls}
+assert E['select_jobs'](v16_candidates,v16_known,{},{},10**9,daily_gaps=v16_gaps)[0][0]==v16_urls[1]
+assert E['select_jobs'](v16_candidates,v16_known,{v16_urls[1]:10**9-100},{},10**9,daily_gaps=v16_gaps)[0][0]==v16_urls[0]
+print('PASS V16 fresh audit urgency, exact side IDs, stale/invalid rejection and cooldown preservation')
