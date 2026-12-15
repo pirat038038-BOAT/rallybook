@@ -419,9 +419,15 @@ except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
   except (OSError,ValueError,TypeError):pass
 sports_summary=verify_sports_today()
 team_rank_updated=refresh_team_rank_overlays()
-# V8.16: long-range historical inventory only on the existing full refresh.
-# Run after verified rank overlays; no provider requests or fixture writes.
-if full:
+# V8.27: regenerate long-range inventory on full refresh or when the
+# current Bangkok day's report is missing/invalid. Read-only, no provider calls.
+season_report=ROOT/'dist/basketball-api/historical-coverage.json'
+try:
+ season_doc=json.loads(season_report.read_text())
+ season_report_current=(season_doc.get('schema')==1 and season_doc.get('sport')=='basketball' and season_doc.get('today')==today and season_doc.get('basis')=='retained_historical_observations_not_fixture_completeness' and isinstance(season_doc.get('leagues'),list) and bool(season_doc['leagues']) and all('seasons' in item and all('verifiedFinals' in v for v in item['seasons']) for item in season_doc['leagues']))
+except (OSError,ValueError,TypeError,AttributeError,KeyError):
+ season_report_current=False
+if full or not season_report_current:
  try:
   guarded_run(['node','scripts/basketball-historical-coverage.cjs','--write'],cwd=ROOT,check=True,timeout=90)
  except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
