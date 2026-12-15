@@ -1,0 +1,96 @@
+name: Football V12.7 hourly quality monitoring
+
+on:
+  schedule:
+    - cron: '12 * * * *'
+  workflow_dispatch:
+  workflow_run:
+    workflows: ['Rallybook hourly five-sport data refresh']
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: football-v12-quality-monitor
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Read latest committed football snapshots
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Compile monitor and audit retained observations
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+          TZ: Asia/Bangkok
+        run: |
+          mkdir -p football-quality-report
+          python -m py_compile football_v11/hourly_health.py football_v11/daily_gate.py
+          python -m football_v11.hourly_health > football-quality-report/hourly-health.json
+      - name: Summarize freshness and retained recovery verification
+        if: always()
+        env:
+          REFRESH_CONCLUSION: ${{ github.event.workflow_run.conclusion || 'not_applicable' }}
+        run: |
+          python - <<'PY'
+          import datetime as dt, json, os
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+          now = dt.datetime.now(ZoneInfo("Asia/Bangkok"))
+          p = Path("football-quality-report")
+          p.mkdir(exist_ok=True)
+          alerts = []
+          def read(path):
+              try:
+                  value = json.loads(Path(path).read_text())
+                  if not isinstance(value, dict):
+                      raise ValueError("expected object")
+                  return value
+              except (OSError, ValueError):
+                  alerts.append("report_unavailable:" + str(path))
+                  return {}
+          health = read(p/"hourly-health.json")
+          recovery = read("dist/sports-detail/football/recovery-verification.json")
+          alerts.extend(health.get("alerts", []))
+          try:
+              age = (now-dt.datetime.fromisoformat(recovery["checkedAt"])).total_seconds()/60
+              if not 0 <= age <= 60:
+                  alerts.append("recovery_verification_stale_or_future")
+          except (ValueError, TypeError, KeyError):
+              age = None
+              alerts.append("recovery_timestamp_unverified")
+          conclusion = os.environ["REFRESH_CONCLUSION"]
+          if conclusion not in ("success", "not_applicable"):
+              alerts.append("upstream_refresh_"+conclusion)
+          out = dict(checkedAt=now.isoformat(), sourceCommit=os.environ.get("GITHUB_SHA"),
+                     upstreamConclusion=conclusion, alerts=alerts,
+                     recoveryAgeMinutes=age, recoveryVerification=recovery,
+                     networkRequests=0, canonicalWrites=0)
+          (p/"summary.json").write_text(json.dumps(out,ensure_ascii=False,indent=2))
+          with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as f:
+              f.write("# Football V12.7 quality monitor\n\n")
+              f.write("Observed at: " + now.isoformat() + "\n\n")
+              f.write("Upstream conclusion: " + conclusion + "\n\n")
+              f.write("Alerts: " + (", ".join(alerts) or "none recorded") + "\n\n")
+              f.write("Recovery coverage (retained same-cohort report): " + str(recovery.get("storedCoveragePct",{})) + "\n")
+          if alerts:
+              print("::warning::Football quality review required; see report artifact.")
+          PY
+      - name: Retain diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: football-v12-quality-report
+          path: football-quality-report/
+          retention-days: 7
