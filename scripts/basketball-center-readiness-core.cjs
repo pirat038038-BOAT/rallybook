@@ -81,6 +81,7 @@ function build(master,archiveDates,read,now=Date.now()){
  if(master?.sport!=='basketball'||!Array.isArray(master.leagues)||master.leagues.length!==119||new Set(master.leagues.map(l=>l.id)).size!==119)throw Error('invalid league master');
  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date(now)),from=shift(today,-30),to=shift(today,7);
  const manifests=Object.fromEntries(['canonical','api'].map(k=>[k,[...new Set(archiveDates[k].filter(dateOk))].sort()]));
+ const rawIdentityCounts=new Map(),assignmentCounts=new Map();
  const measured={},leagues=master.leagues.map(l=>({id:l.id,region:l.region,country:l.country,gender:l.gender,provider:A.sourceScope(l)?.provider??null,mappingStatus:l.status,rows:[],boardDays:0}));
  for(const kind of ['canonical','api']){
   const subset=leagues.filter(l=>l.provider&&(kind==='api'?l.provider==='API-Basketball':l.provider!=='API-Basketball'));
@@ -92,14 +93,16 @@ function build(master,archiveDates,read,now=Date.now()){
     if(board?.sport!=='basketball'||board.date!==date||!Array.isArray(board.matches)||kind==='api'&&(board.provider!=='API-Basketball'||board.source!=='https://api-sports.io/sports/basketball'||board.sourceOnly!==true||!Number.isFinite(Date.parse(board.checkedAt))||Date.parse(board.checkedAt)>now))throw Error('invalid board');
     const matches=subset.map(l=>A.leagueRows(board,master.leagues.find(x=>x.id===l.id),date));
     valid++;
-    subset.forEach((l,i)=>{l.boardDays++;l.rows.push(...matches[i])});
+    for(const r of board.matches)if(typeof r?.id==='string'&&r.id){const key=kind+'|'+r.id;rawIdentityCounts.set(key,(rawIdentityCounts.get(key)||0)+1);}
+    subset.forEach((l,i)=>{l.boardDays++;l.rows.push(...matches[i]);for(const r of matches[i]){const key=kind+'|'+r.id;assignmentCounts.set(key,(assignmentCounts.get(key)||0)+1);}});
    }catch{failed++}
   }
   measured[kind]={archiveDays:manifests[kind].length,expectedDays:38,availableFiles:candidates.length,validDays:valid,failedDays:failed,missingDays:38-candidates.length,latestArchiveDate:manifests[kind].at(-1)??null};
  }
  const results=leagues.map(({rows,...l})=>{
   const ids=new Map();for(const r of rows)ids.set(r.id,(ids.get(r.id)||0)+1);
-  const clean=rows.filter(r=>ids.get(r.id)===1);
+  const kind=l.provider==='API-Basketball'?'api':'canonical';
+  const clean=rows.filter(r=>ids.get(r.id)===1&&rawIdentityCounts.get(kind+'|'+r.id)===1&&assignmentCounts.get(kind+'|'+r.id)===1);
   const finals=clean.filter(r=>A.final(r)&&Date.parse(r.start)<=now);
   const future=clean.filter(r=>r.status==='scheduled'&&Date.parse(r.start)>now);
   return {...l,status:!l.provider?'unmapped':!l.boardDays?'archive_unavailable':clean.length?'observed_matches':'no_matching_rows_in_observed_boards',
@@ -119,6 +122,11 @@ function selfTest(assert){
  const missing=build(master,{canonical:[],api:[]},()=>null,now);assert.equal(missing.leagues[0].status,'archive_unavailable');assert.equal(missing.leagues[0].matches,null);
  const empty=build(master,{canonical:[],api:[day]},()=>({...board,matches:[]}),now);assert.equal(empty.leagues[0].matches,0);assert.equal(empty.leagues[0].status,'no_matching_rows_in_observed_boards');
  const duplicates=build(master,{canonical:[],api:[day]},()=>({...board,matches:[r,r]}),now);assert.equal(duplicates.leagues[0].matches,0);
+ const next='2026-12-07';
+ const rawDuplicate=build(master,{canonical:[],api:[day,next]},(kind,d)=>d===day?board:{...board,date:next,checkedAt:next+'T09:00:00Z',matches:[{...r,date:next,start:next+'T12:00:00+07:00',competition:'Other league'}]},now);
+ assert.equal(rawDuplicate.leagues[0].matches,0);assert.equal(rawDuplicate.leagues[0].duplicateRowsExcluded,1);
+ const overlap=build({...master,leagues:[l,{...l,id:'BB9999'},...master.leagues.slice(2)]},{canonical:[],api:[day]},()=>board,now);
+ assert.equal(overlap.leagues[0].matches,0);assert.equal(overlap.leagues[1].matches,0);
  const c=summarizeCoverage([
   {provider:'ESPN',status:'observed_matches',matches:10,completed:10,upcoming:0,detailCoverage:{period:coverageCell(10,9),players:coverageCell(10,9)}},
   {provider:'Scores24',status:'observed_matches',matches:10,completed:10,upcoming:0,detailCoverage:{period:coverageCell(10,10),players:null}},
