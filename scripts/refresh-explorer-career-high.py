@@ -1459,6 +1459,9 @@ def daily_rank_gaps(candidates,verified,data,folder,day,rank_priority=None,rank_
             event=doc['events'].get(row[2],{}) if isinstance(row[2],str) else {}
             if not isinstance(event,dict):event={}
             gender=row[15] if len(row)>15 and row[15] in ('men','women','mixed') else event.get('gender')
+            raw_level=event.get('level')
+            level=' '.join(raw_level.strip().upper().replace('_',' ').replace('-',' ').split()) if isinstance(raw_level,str) and raw_level.strip() else 'unknown'
+            if not level or len(level)>100:level='unknown'
             # Keep the expected slot denominator even when a retained side is malformed.
             match_members=[]
             side_missing={'A':[],'B':[]}
@@ -1499,6 +1502,7 @@ def daily_rank_gaps(candidates,verified,data,folder,day,rank_priority=None,rank_
                 side_missing[side_label].append(u)
                 item=result.setdefault(u,{'firstDay':date,'kinds':set(),'slots':0,'dates':set(),'todaySlots':0,'completableTodaySides':0,'todayPartnerGaps':{}})
                 item['kinds'].add(kind);item['slots']+=1;item['dates'].add(date)
+                item.setdefault('levelKinds',{}).setdefault(level,set()).add(kind)
                 item['auditUrgency']=max(item.get('auditUrgency',0),rank_priority.get((date,row[0],side_label),0))
                 item['auditStreak']=max(item.get('auditStreak',0),rank_streaks.get((date,row[0],side_label),0))
                 if offset==0:item['todaySlots']+=1
@@ -1787,6 +1791,21 @@ def rank_lookup_reasons(attempted,outcomes):
         bucket[reason]=bucket.get(reason,0)+1
     return result
 
+def daily_level_recovery(gaps,selected,attempted,records,candidates,outcomes):
+    """Measured profile/discipline gaps by explicit fixture level; overlapping groups."""
+    groups={}
+    for url,gap in gaps.items():
+        for level,kinds in gap.get('levelKinds',{}).items():
+            if kinds:groups.setdefault(level,{})[url]={'kinds':set(kinds)}
+    selected,attempted=set(selected),set(attempted)
+    result={}
+    for level,group in sorted(groups.items()):
+        tried=attempted&set(group)
+        outcome=daily_priority_outcome(group,tried,records,candidates)
+        result[level]={**outcome,'eligibleProfiles':len(group),'selectedProfiles':len(selected&set(group)),
+                       'lookupReasons':rank_lookup_reasons(tried,outcomes)}
+    return result
+
 def rank_refresh_history(history,report):
     """Keep at most 800 completed measured cycles within 366 days, including paused/empty cycles."""
     rows={}
@@ -1797,7 +1816,7 @@ def rank_refresh_history(history,report):
             if stamp.tzinfo is None:continue
             stamp=stamp.astimezone(dt.timezone.utc)
         except (KeyError,ValueError,TypeError,AttributeError,OverflowError):continue
-        rows[stamp.isoformat()]={k:raw[k] for k in ('checkedAt','attemptedProfiles','selectedProfiles','lookupSuccesses','lookupFailures','sourcePaused','total','byDiscipline','lookupReasons') if k in raw}
+        rows[stamp.isoformat()]={k:raw[k] for k in ('checkedAt','attemptedProfiles','selectedProfiles','lookupSuccesses','lookupFailures','sourcePaused','total','byDiscipline','lookupReasons','dailyLevelRecovery') if k in raw}
     if not rows:return []
     cutoff=(dt.datetime.fromisoformat(max(rows))-dt.timedelta(days=366)).isoformat()
     return [rows[k] for k in sorted(rows) if k>=cutoff][-800:]
@@ -1913,6 +1932,7 @@ def main():
                       lookupFailures=failures,sourcePaused=paused,
                       scope='TennisExplorer validated rank fields on attempted URLs before and after this batch; not combined source or daily match-side coverage')
     rank_delta['lookupReasons']=rank_lookup_reasons(attempted_urls,outcomes)
+    rank_delta['dailyLevelRecovery']=daily_level_recovery(daily_gaps,[u for u,_,_ in jobs] if rank_delta['selectedProfiles'] else [],attempted_urls,records,candidates,outcomes)
     data['careerHighRefreshAudit']=rank_delta
     data['careerHighRefreshHistory']=rank_refresh_history(data.get('careerHighRefreshHistory'),rank_delta)
     print('TENNIS_CAREER_HIGH_REFRESH '+json.dumps(rank_delta,sort_keys=True),flush=True)
