@@ -1,0 +1,64 @@
+name: Tennis historical ranking recovery
+on:
+  workflow_dispatch:
+    inputs:
+      collect:
+        description: Fetch missing dated publications (otherwise plan only)
+        type: boolean
+        default: false
+      limit:
+        description: Maximum publications per batch (1-32)
+        type: number
+        default: 8
+  push:
+    paths:
+      - 'scripts/refresh-historical-rankings.py'
+      - 'scripts/check-ranking-publications.py'
+      - '.github/workflows/tennis-historical-recovery.yml'
+  pull_request:
+    paths:
+      - 'scripts/refresh-historical-rankings.py'
+      - 'scripts/check-ranking-publications.py'
+      - '.github/workflows/tennis-historical-recovery.yml'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install lxml
+      - run: python scripts/check-ranking-publications.py
+      - name: Plan recovery
+        env:
+          BATCH_LIMIT: ${{ inputs.limit || 8 }}
+        run: python scripts/refresh-historical-rankings.py --historical-gaps --limit "$BATCH_LIMIT" > historical-recovery-plan.json
+      - name: Collect verified dated snapshots
+        if: github.event_name == 'workflow_dispatch' && inputs.collect
+        env:
+          BATCH_LIMIT: ${{ inputs.limit }}
+        run: |
+          python scripts/refresh-historical-rankings.py --historical-gaps --limit "$BATCH_LIMIT" --collect
+          mkdir -p recovery-review
+          git diff --name-only -- dist/daily/rankings/ | while IFS= read -r file; do
+            if [ -f "$file" ]; then cp -- "$file" recovery-review/; fi
+          done
+          git ls-files --others --exclude-standard -- dist/daily/rankings/ | while IFS= read -r file; do
+            if [ -f "$file" ]; then cp -- "$file" recovery-review/; fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: historical-ranking-recovery-review
+          path: |
+            historical-recovery-plan.json
+            dist/daily/historical-gap-recovery.json
+            recovery-review/
+          if-no-files-found: ignore
+          retention-days: 7
