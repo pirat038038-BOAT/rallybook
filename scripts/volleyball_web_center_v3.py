@@ -1167,11 +1167,18 @@ def hourly_health_page(conn,p):
 def performance_page(conn,p):
     from volleyball_performance_v655 import build
     sid=integer(p,"season_id",0) or None
-    data=build(conn,season_id=sid)
+    key=p.get("league_key") or None
+    data=build(conn)
     title="Volleyball Performance V6.55"
     if data["state"]!="audited":return page_html(title,table([{"missing_table":v} for v in data["missingTables"]]))
-    form='<form action="/performance">'+select_field("season_id",[(r["seasonId"],r["league"]+" · "+r["season"]) for r in data["seasons"]],sid,"Index audit only")+'<button>Run local benchmark</button></form>'
-    body=cards({"Target leagues":data["targetCompetitions"],"Stored seasons":len(data["seasons"])})+form
+    seasons=[r for r in data["seasons"] if not key or r["key"]==key]
+    if sid is not None:
+        if sid not in {r["seasonId"] for r in seasons}:raise ValueError("Season outside selected league")
+        data=build(conn,season_id=sid)
+    form='<form action="/performance">'
+    if key:form+='<input type="hidden" name="league_key" value="'+e(key)+'">'
+    form+=select_field("season_id",[(r["seasonId"],r["league"]+" · "+r["season"]) for r in seasons],sid,"Index audit only")+'<button>Run local benchmark</button></form>'
+    body=cards({"Target leagues":data["targetCompetitions"],"Stored seasons in filter":len(seasons)})+form
     body+=section("Index readiness",table(data["indexes"]))
     if data["benchmark"]:
         b=data["benchmark"]
