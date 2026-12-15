@@ -508,16 +508,23 @@ function performanceWindowSvg(points,title,barLabel,lineLabel,lineMax=null){
 }
 // Historical rank observations must predate kickoff. Do not substitute
 // current standings or compare rankings from different table scopes.
+// Exact fixture binding for historical odds and ranks; ambiguous entries
+// must not be resolved by picking whichever row happens to be first.
+function historicalOverlayEntry(row,overlay){
+ if(!row||overlay?.version!==1||overlay.sport!=='basketball'||!Array.isArray(overlay.entries))return {entry:null,conflict:false};
+ const identity=JSON.stringify([String(row.id),row.provider,String(row.aId),String(row.bId),row.start,row.date,row.competition,row.country??null,row.gender??null,row.discipline??null]);
+ const matches=overlay.entries.filter(e=>e?.id===String(row.id));
+ return {entry:matches.length===1&&matches[0].identity===identity?matches[0]:null,conflict:matches.length>0&&(matches.length!==1||matches[0].identity!==identity)};
+}
 function historicalRankPair(row,team,overlay=null){
  const side=String(row?.aId)===team?0:String(row?.bId)===team?1:-1;
  const kickoff=Date.parse(row?.start);
  if(side<0||!Number.isFinite(kickoff)||row.sourceConflicts||row.kickoffConfirmed===false)return null;
- const identity=JSON.stringify([String(row.id),row.provider,String(row.aId),String(row.bId),row.start,row.date,row.competition,row.country??null,row.gender??null,row.discipline??null]);
- const matches=overlay?.version===1&&overlay.sport==='basketball'&&Array.isArray(overlay.entries)?overlay.entries.filter(e=>e?.id===String(row.id)):[];
- const prior=matches.length===1&&matches[0].identity===identity?matches[0].ranks:null;
+ const {entry,conflict}=historicalOverlayEntry(row,overlay),prior=entry?.ranks;
  const scope=r=>JSON.stringify([r.provider,r.season,r.league??null,r.scope??null,r.group??null,r.conference??null,r.split??null]);
  const valid=r=>r&&Number.isSafeInteger(r.rank)&&r.rank>0&&r.provider&&r.source&&r.season&&(r.league||r.scope)&&typeof r.checkedAt==='string'&&/(?:Z|[+-]\d\d:\d\d)$/.test(r.checkedAt)&&Number.isFinite(Date.parse(r.checkedAt))&&Date.parse(r.checkedAt)<kickoff&&(r.effectiveAt==null||typeof r.effectiveAt==='string'&&/(?:Z|[+-]\d\d:\d\d)$/.test(r.effectiveAt)&&Date.parse(r.effectiveAt)<=Date.parse(r.checkedAt));
  const pick=i=>{
+  if(conflict||entry?.rankConflicts?.[i]===true)return null;
   const ranked=[prior?.[i],row.historicalRanks?.[i],row.standings?.[i]].filter(valid).sort((a,b)=>Date.parse(b.checkedAt)-Date.parse(a.checkedAt));
   const best=ranked[0];if(!best||ranked.some(r=>Date.parse(r.checkedAt)===Date.parse(best.checkedAt)&&(r.rank!==best.rank||scope(r)!==scope(best))))return null;
   return best;
@@ -525,11 +532,21 @@ function historicalRankPair(row,team,overlay=null){
  const own=pick(side),opponent=pick(1-side),comparable=!!own&&!!opponent&&scope(own)===scope(opponent);
  return {ownRank:own?.rank??null,opponentRank:opponent?.rank??null,rankDifference:comparable?opponent.rank-own.rank:null,comparable,ownRankCheckedAt:own?.checkedAt??null,opponentRankCheckedAt:opponent?.checkedAt??null};
 }
-function historicalPreOdds(row,team){
- const side=String(row?.aId)===team?0:String(row?.bId)===team?1:-1,p=row?.priceInfo;
- const at=Date.parse(p?.checkedAt),start=Date.parse(row?.start),phase=String(p?.phase||'').toLowerCase();
- const valid=side>=0&&!row.sourceConflicts&&row.kickoffConfirmed!==false&&typeof p?.checkedAt==='string'&&/(?:Z|[+-]\d\d:\d\d)$/.test(p.checkedAt)&&Number.isFinite(at)&&Number.isFinite(start)&&at<start&&p.inPlay!==true&&!['live','inplay','in_play'].includes(phase)&&(p.inPlay===false||['prematch','pre_match','pregame','open','opening','close','closing'].includes(phase))&&Array.isArray(row.prices)&&row.prices.length===2&&row.prices.every(v=>typeof v==='number'&&Number.isFinite(v)&&v>1);
- return {ownOdds:valid?row.prices[side]:null,opponentOdds:valid?row.prices[1-side]:null,oddsCheckedAt:valid?p.checkedAt:null};
+function historicalPreOdds(row,team,overlay=null){
+ const empty={ownOdds:null,opponentOdds:null,oddsCheckedAt:null,oddsBasis:null};
+ const side=String(row?.aId)===team?0:String(row?.bId)===team?1:-1,start=Date.parse(row?.start);
+ if(side<0||!Number.isFinite(start)||row.sourceConflicts||row.kickoffConfirmed===false)return empty;
+ const {entry,conflict}=historicalOverlayEntry(row,overlay);
+ if(conflict||entry?.prematchConflict===true)return empty;
+ const valid=r=>{
+  const p=r?.priceInfo,at=Date.parse(p?.checkedAt),phase=String(p?.phase||'').toLowerCase();
+  return r?.start===row.start&&typeof p?.checkedAt==='string'&&/(?:Z|[+-]\d\d:\d\d)$/.test(p.checkedAt)&&Number.isFinite(at)&&at<start&&p.inPlay!==true&&!['live','inplay','in_play'].includes(phase)&&(p.inPlay===false||['prematch','pre_match','pregame','open','opening','close','closing'].includes(phase))&&Array.isArray(r.prices)&&r.prices.length===2&&r.prices.every(v=>typeof v==='number'&&Number.isFinite(v)&&v>1);
+ };
+ const candidates=[{row:entry?.prematch,basis:'historical_overlay'},{row,basis:'fixture_observation'}].filter(c=>valid(c.row)).sort((a,b)=>Date.parse(b.row.priceInfo.checkedAt)-Date.parse(a.row.priceInfo.checkedAt));
+ const best=candidates[0];if(!best)return empty;
+ const at=Date.parse(best.row.priceInfo.checkedAt);
+ if(candidates.some(c=>Date.parse(c.row.priceInfo.checkedAt)===at&&c.row.prices.some((v,i)=>v!==best.row.prices[i])))return empty;
+ return {ownOdds:best.row.prices[side],opponentOdds:best.row.prices[1-side],oddsCheckedAt:best.row.priceInfo.checkedAt,oddsBasis:best.basis};
 }
 function rankTrendSvg(points,name,odds=false){
  if(!Array.isArray(points)||!points.length||points.length>25||points.some(p=>!p||!dateOk(p.date)))return '';
@@ -560,7 +577,7 @@ function historicalComparison(rows,league,a,b,scope,size,cutoff,now=Date.now(),o
  if(provider==='Scores24'&&['home','away'].includes(scope))return null;
  const ids=new Map();for(const r of rows)ids.set(r?.id,(ids.get(r?.id)||0)+1);
  const clean=rows.filter(r=>r?.provider===provider&&typeof r.id==='string'&&ids.get(r.id)===1&&dateOk(r.date)&&r.date<cutoff&&Number.isFinite(Date.parse(r.start))&&Date.parse(r.start)<=now&&final(r));
- const make=(id,opp)=>{const windows=Object.fromEntries(HISTORY_WINDOWS.map(n=>[n,history(clean,id,opp,scope,n,cutoff,now)])),sample=windows[size];return {windows,sample,periods:historyPeriods(sample.rows,id),trend:[...sample.rows].reverse().map(r=>{const p=final(r),i=String(r.aId)===id?0:1;return {date:r.date,opponent:i?r.a:r.b,pf:p[i],pa:p[1-i],margin:p[i]-p[1-i],...historicalRankPair(r,id,overlay),...historicalPreOdds(r,id)};})};};
+ const make=(id,opp)=>{const windows=Object.fromEntries(HISTORY_WINDOWS.map(n=>[n,history(clean,id,opp,scope,n,cutoff,now)])),sample=windows[size];return {windows,sample,periods:historyPeriods(sample.rows,id),trend:[...sample.rows].reverse().map(r=>{const p=final(r),i=String(r.aId)===id?0:1;return {date:r.date,opponent:i?r.a:r.b,pf:p[i],pa:p[1-i],margin:p[i]-p[1-i],...historicalRankPair(r,id,overlay),...historicalPreOdds(r,id,overlay)};})};};
  return {a:make(a,b),b:make(b,a),scope,size,cutoff};
 }
 // Aggregate only measured detail cells; do not turn unsupported scopes into zero.
