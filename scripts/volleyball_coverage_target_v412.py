@@ -105,6 +105,11 @@ def main():
         result["leagueExpansion"]=build_expansion(load_registry(),load_b(),load_c(),load_d())
     except (OSError,ValueError,KeyError,TypeError,AttributeError) as exc:
         result["leagueExpansion"]={"version":"6.34","state":"unavailable","reason":type(exc).__name__}
+    try:
+        from volleyball_provider_discovery_v656 import build as discover,read_boards
+        result["nativeProviderDiscovery"]=discover(read_boards(ROOT/"dist/sports-daily/volleyball",now),now)
+    except (OSError,ValueError,KeyError,TypeError,AttributeError,EOFError) as exc:
+        result["nativeProviderDiscovery"]={"version":"6.56","state":"unavailable","reason":type(exc).__name__}
     target=ROOT/"data/volleyball-coverage-target-v412.json"
     tmp=target.with_suffix(".tmp")
     tmp.write_text(json.dumps(result,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
