@@ -10,7 +10,11 @@ import sys
 import time
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]
-MAX_ATTEMPTS=4
+MAX_ATTEMPTS=7
+
+def retry_delay(attempt):
+    # Bounded exponential delay gives concurrent code writers time to settle.
+    return min(2**attempt, 15)
 
 def git(root,*args,check=True):
     return subprocess.run(['git',*args],cwd=root,text=True,stdout=subprocess.PIPE,
@@ -27,6 +31,7 @@ def push_verified(root=ROOT,attempts=MAX_ATTEMPTS,delay=time.sleep,run=git,tip=r
     if run(root,'status','--porcelain','--untracked-files=no').stdout.strip():
         raise RuntimeError('tracked worktree changes must be committed before publication')
     for attempt in range(attempts):
+        print(f'Verified main push attempt {attempt+1}/{attempts}',flush=True)
         before=tip(root)
         # Separate network fetch from local rebase. A timeout during a
         # combined pull can leave a partially started rebase; a fetch-only
@@ -37,7 +42,7 @@ def push_verified(root=ROOT,attempts=MAX_ATTEMPTS,delay=time.sleep,run=git,tip=r
             if attempt+1>=attempts:
                 raise RuntimeError('main fetch timed out; verified local commit retained')
             print('Main fetch timed out before rebase; retrying fetch only')
-            delay(2**attempt)
+            delay(retry_delay(attempt))
             continue
         if fetched.returncode:
             raise RuntimeError('main fetch failed; retain verified local commit')
@@ -50,14 +55,16 @@ def push_verified(root=ROOT,attempts=MAX_ATTEMPTS,delay=time.sleep,run=git,tip=r
             print('Verified data commit pushed to main without force')
             return
         after=tip(root)
-        if after==before or attempt+1>=attempts:
-            raise RuntimeError('main push rejected; no safe retry remains')
         # Only retry a race, not auth, policy, transport or remote hook failures.
         error=p.stdout+'\n'+p.stderr
         if not any(x in error for x in ('(fetch first)','(non-fast-forward)','cannot lock ref')):
             raise RuntimeError('main push failed for a reason other than concurrent update')
-        print('Concurrent main update detected; rebasing verified commits again')
-        delay(2**attempt)
+        if after==before:
+            raise RuntimeError('main push rejected without remote advancement; verified commit retained')
+        if attempt+1>=attempts:
+            raise RuntimeError('main push retry budget exhausted due to concurrent updates; verified commit retained')
+        print(f'Concurrent main update detected; retry in {retry_delay(attempt)}s',flush=True)
+        delay(retry_delay(attempt))
     raise RuntimeError('retry limit exceeded')
 
 def self_test():
@@ -111,7 +118,25 @@ def self_test():
     else:raise AssertionError('fetch timeout ignored')
     assert sum(x[0]=='fetch' for x in actions)==2
     assert not any(x[0] in ('rebase','push') for x in actions)
-    print('PASS bounded main push retry, conflict stop, auth stop and fetch-only timeout retry')
+    actions.clear()
+    delays=[]
+    tips=iter([str(i) for i in range(13)])
+    push_count=0
+    def busy_main(root,*args,check=True):
+        nonlocal push_count
+        actions.append(args)
+        if args[0]=='push':
+            push_count+=1
+            return result(1,stderr='[rejected] (fetch first)') if push_count<7 else result()
+        return result()
+    push_verified(ROOT,delay=delays.append,run=busy_main,tip=lambda _:next(tips))
+    assert push_count==7 and delays==[1,2,4,8,15,15]
+    assert all('--force' not in x and '-f' not in x for x in actions)
+    actions.clear()
+    try:push_verified(ROOT,delay=lambda _:None,run=lambda root,*args,check=True: result(1,stderr='[rejected] (fetch first)') if args[0]=='push' else result(),tip=lambda _:'unchanged')
+    except RuntimeError as exc:assert 'without remote advancement' in str(exc)
+    else:raise AssertionError('unchanged remote must not retry')
+    print('PASS bounded main push retry, six consecutive races, conflict stop, auth stop and fetch-only timeout retry')
 
 if __name__=='__main__':
     if '--self-test' in sys.argv:self_test()
