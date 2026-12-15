@@ -110,7 +110,41 @@ def self_test():
         except ValueError:pass
     try:verify_rebuild(a,b,{});raise AssertionError('Unapproved date accepted')
     except ValueError:pass
-    print('PASS V32 isolated rebuild comparison, rank preservation, calendar gate and approval-only dates')
+    # End-to-end fixture with the production builder and four separate archives.
+    with tempfile.TemporaryDirectory() as tmp:
+        root=pathlib.Path(tmp);dist=root/'dist';staging=root/'stage'
+        for sub in ('daily/rankings','official-ranking-history','rank-chart-history'):(dist/sub).mkdir(parents=True)
+        (root/'scripts').mkdir();staging.mkdir()
+        shutil.copy2(ROOT/'scripts/build-rank-chart-history.py',root/'scripts/build-rank-chart-history.py')
+        cal={'publications':{k:['2024-01-01','2024-01-08'] for k in KEYS},'sources':[{'sha256':'fixture','url':'https://example.test/'+('atp-men' if k.startswith('men') else 'wta-women')+'?t='+k.split('-')[1]} for k in KEYS]}
+        calendar=dist/'daily/rankings/index.json';calendar.write_text(json.dumps(cal))
+        def write(p,obj):p.write_bytes(gzip.compress(json.dumps(obj).encode(),mtime=0))
+        for k in KEYS:
+            gender,discipline=k.split('-')
+            snap={'gender':gender,'discipline':discipline,'date':'2024-01-08','source':'https://example.test/old','provider':'fixture','complete':True,'players':{'https://www.tennisexplorer.com/player/example/':{'rank':10}}}
+            write(dist/'daily/rankings'/(k+'.json.gz'),snap)
+        spec=importlib.util.spec_from_file_location('fixture_builder',root/'scripts/build-rank-chart-history.py')
+        builder=importlib.util.module_from_spec(spec);spec.loader.exec_module(builder);builder.D=dist;builder.build()
+        baseline={k:sha(dist/'rank-chart-history'/(k+'.json.gz')) for k in KEYS}
+        candidate={'gender':'women','discipline':'doubles','date':'2024-01-01','source':'https://example.test/new','provider':'fixture','complete':True,'positiveOnly':False,'players':{'https://www.tennisexplorer.com/player/example/':{'rank':20}},'recoveryEvidence':{'license':'fixture','fullListEvidence':'https://example.test/list','rankingScope':'individual','rankingScopeEvidence':'https://example.test/scope'}}
+        staged=staging/'candidate.json.gz';write(staged,candidate)
+        approval={'approved':True,'reviewer':'fixture','baseline':baseline,'calendarSha256':sha(calendar),'candidates':[{'file':staged.name,'sha256':sha(staged),'category':'women-doubles','date':candidate['date'],'sourceReviewed':True}]}
+        output=root/'output';result=preview(root,staging,approval,output)
+        assert result['published'] is False and result['categories']['women-doubles']['preview']['coveragePct']==100
+        assert result['categories']['men-singles']['preview']['coveragePct']==50
+        assert all(sha(dist/'rank-chart-history'/(k+'.json.gz'))==baseline[k] for k in KEYS)
+        assert len(list((output/'backup').glob('*.json.gz')))==4
+        assert len(list((output/'preview').glob('*.json.gz')))==4
+        try:preview(root,staging,approval,output);raise AssertionError('Overwrite allowed')
+        except ValueError:pass
+        write(staged,{**candidate,'complete':False,'positiveOnly':True})
+        try:preview(root,staging,approval,root/'bad-hash');raise AssertionError('Changed hash accepted')
+        except ValueError:pass
+        approval['candidates'][0]['sha256']=sha(staged)
+        try:preview(root,staging,approval,root/'bad-partial');raise AssertionError('Partial snapshot accepted')
+        except ValueError:pass
+        assert not (root/'bad-partial').exists()
+    print('PASS V32 isolated rebuild comparison, rank preservation, calendar gate and approval-only dates; actual builder fixture')
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--self-test',action='store_true');p.add_argument('--stage-dir',type=pathlib.Path);p.add_argument('--approval',type=pathlib.Path);p.add_argument('--output',type=pathlib.Path)
     a=p.parse_args()
