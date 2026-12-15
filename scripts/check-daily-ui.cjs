@@ -1090,3 +1090,31 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  harness.setRows([mk('te-10007','ITF M25','new','New day')]);harness.render();assert(html.includes('1 ทัวร์นาเมนต์ · 1 Match'));assert(!html.includes('M25 Alpha'));
  console.log('PASS: tier tournament counts, lazy expansion with cached summary, tournament/tier/family/ITF match buttons, new-day counts');
 }
+
+
+(async()=>{
+ const day='2026-12-10',path='daily/dates/'+day+'.json.gz',calls=[];
+ let releaseSurface,releaseDay;
+ const doc={date:day,matches:[],events:{},players:{}};
+ const latest={dates:{[day]:{matches:0}},updatedAt:'2026-12-10T10:00:00+07:00'};
+ const env={...context,TextEncoder,window:{addEventListener(){}},
+  document:{hidden:false,getElementById:id=>id==='section-select'?{value:'history'}:null},
+  fetch:async url=>{
+   calls.push(url);
+   if(url==='daily/index.json')throw Error('Index must not be downloaded again');
+   if(url==='daily/edition-surfaces.json')return new Promise(resolve=>{releaseSurface=()=>resolve({ok:true,json:async()=>({})})});
+   if(url===path)return new Promise(resolve=>{releaseDay=()=>resolve({ok:true,arrayBuffer:async()=>new TextEncoder().encode(JSON.stringify(doc)).buffer})});
+   throw Error('unexpected '+url);
+  }};
+ vm.createContext(env);vm.runInContext(source,env);
+ const R=env.window.dailyTest,init=R.ensure(day,latest);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert(calls.includes(path)&&calls.includes('daily/edition-surfaces.json'));
+ assert(!calls.includes('daily/index.json'));
+ releaseDay();releaseSurface();await init;
+ const [data]=await R.fetchDailyInputs(day,true);
+ assert.equal(data.date,day);
+ assert.equal(calls.filter(x=>x===path).length,1);
+ assert.equal(calls.filter(x=>x==='daily/index.json').length,0);
+ console.log('PASS V2.13: reuse already verified index, parallel shard fetch and single transfer');
+})().catch(e=>{console.error(e);process.exitCode=1});
