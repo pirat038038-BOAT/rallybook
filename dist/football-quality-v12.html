@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Football V12 · Data Quality</title>
+<script src="/runtime-data.js?v=github-20261127"></script>
+<style>
+:root{font:16px system-ui,sans-serif;color:#192d43;background:#f3f6fa}*{box-sizing:border-box}body{margin:0}header{background:#173956;color:white;padding:18px 5vw;display:flex;gap:24px;align-items:center;flex-wrap:wrap}header a{color:white}main{max-width:1200px;margin:auto;padding:24px}h1{margin:0 0 12px}h2{font-size:1.2rem}.panel{background:white;border:1px solid #dce4ee;border-radius:12px;padding:18px;margin:16px 0}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px}.card{background:#f3f6fa;padding:16px;border-radius:8px}.card strong{display:block;font-size:1.6rem;margin-top:6px}.controls{display:flex;gap:15px;flex-wrap:wrap;align-items:end}label{display:grid;gap:5px}button,select{padding:9px;font:inherit;border:1px solid #acbccc;border-radius:6px;background:white}button{cursor:pointer}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{text-align:right;padding:9px;border-bottom:1px solid #dce4ee}th:first-child,td:first-child{text-align:left}th{background:#eaf0f7}.good{color:#176443}.warn{color:#875500}.bad{color:#a62332}.muted{color:#53657b}.bar{height:8px;background:#e6ebf1;border-radius:8px;overflow:hidden;min-width:90px}.bar i{display:block;height:100%;background:currentColor}svg{width:100%;height:auto;min-height:160px}#status{padding:12px;background:#e9eff7;border-radius:6px}caption{text-align:left;padding:8px 0;color:#53657b}
+</style></head><body><header><strong>Rallybook · Football V12.4</strong><a href="football.html">ศูนย์ฟุตบอล</a><a href="sports.html?sport=football">การแข่งขันประจำวัน</a></header>
+<main><h1>Football Quality Dashboard</h1><p class="muted">ตรวจสอบความครบถ้วนของข้อมูลที่จัดเก็บและข้อมูลเสริมที่ผ่านการตรวจสอบแล้ว ไม่ใช่สถานะสดของผู้ให้บริการ</p><p id="status" role="status" aria-live="polite">กำลังโหลดรายงาน…</p>
+<section class="panel"><div class="cards" id="cards"></div></section>
+<section class="panel"><h2>Coverage รายคอลัมน์</h2><div class="controls"><label>แหล่งข้อมูลการแข่งขัน<select id="provider"><option value="">ทั้งหมด</option></select></label><label>แสดง<select id="filter"><option value="all">ทุกคอลัมน์</option><option value="gap">ต่ำกว่าเป้าหมาย</option></select></label><button id="reload" type="button">โหลดรายงานใหม่</button></div><div class="scroll"><table><caption>เป้าหมายประเทศและประเภททีม 100%; คอลัมน์อื่น 90% ตามเกณฑ์หน้าตรวจสอบนี้</caption><thead><tr><th>คอลัมน์</th><th>เข้าเงื่อนไข</th><th>จัดเก็บ</th><th>ข้อมูลเสริม</th><th>Coverage</th><th>เป้าหมาย</th><th>ต้องเติม</th><th>สถานะ</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<section class="panel"><h2>แนวโน้ม Coverage ภายในวันเดียวกัน</h2><label>คอลัมน์<select id="metric"></select></label><p id="trendnote" class="muted"></p><svg id="trend" viewBox="0 0 780 240" role="img" aria-label="กราฟความครอบคลุมย้อนหลัง"></svg><div class="scroll"><table><thead><tr><th>เวลาตรวจ (ไทย)</th><th>เข้าเงื่อนไข</th><th>Coverage</th></tr></thead><tbody id="history"></tbody></table></div></section>
+<p class="muted">รายงานนี้ใช้ recovery-monitor.json ซึ่งครอบคลุมข้อมูลประเภทการแข่งขันและสถิติทีมเท่านั้น ไม่รวมราคา ผล HT/FT หรือตัวกรองลีก/ประเทศในหน้านี้ ใช้ศูนย์ฟุตบอลเดิมสำหรับมุมมองอื่น</p></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const labels={gender:'เพศ',discipline:'ประเภททีม',country:'ประเทศ',round:'รอบแข่งขัน',rankA:'อันดับ A',rankB:'อันดับ B',pointsA:'คะแนน A',pointsB:'คะแนน B',playedA:'แข่ง A',playedB:'แข่ง B',winsA:'ชนะ A',winsB:'ชนะ B',drawsA:'เสมอ A',drawsB:'เสมอ B',lossesA:'แพ้ A',lossesB:'แพ้ B'};
+const target=k=>['country','discipline'].includes(k)?100:90;
+const valid=v=>v&&Number.isSafeInteger(v.eligible)&&v.eligible>=0&&Number.isSafeInteger(v.stored)&&v.stored>=0&&Number.isSafeInteger(v.verifiedOverlay)&&v.verifiedOverlay>=0&&v.stored+v.verifiedOverlay<=v.eligible;
+const pct=v=>valid(v)&&v.eligible?100*(v.stored+v.verifiedOverlay)/v.eligible:null;
+const fmt=v=>v===null?'—':v.toFixed(2)+'%';
+const local=v=>Number.isFinite(Date.parse(v))?new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',dateStyle:'medium',timeStyle:'short'}).format(new Date(v)):'ไม่ทราบ';
+let doc=null;
+function cell(row,value,cls){const td=document.createElement('td');td.textContent=value;if(cls)td.className=cls;row.append(td);return td}
+function option(select,value,name){const o=document.createElement('option');o.value=value;o.textContent=name;select.append(o)}
+function card(title,value){const d=document.createElement('div');d.className='card';d.textContent=title;const b=document.createElement('strong');b.textContent=value;d.append(b);$('cards').append(d)}
+function render(){
+ if(!doc)return;
+ const provider=$('provider').value, cols=provider?doc.byFixtureProvider[provider]:doc.columns;
+ $('rows').replaceChildren();$('cards').replaceChildren();
+ const values=Object.entries(cols||{}).filter(([k,v])=>valid(v));
+ card('การแข่งขันที่ประเมิน (ทั้งหมด)',doc.evaluatedRows??'—');
+ card('คอลัมน์ที่ตรวจสอบในตัวกรอง',values.length);
+ card('ต่ำกว่าเป้าหมาย',values.filter(([k,v])=>pct(v)!==null&&pct(v)<target(k)).length);
+ card('อันดับ A',fmt(pct(cols?.rankA)));card('อันดับ B',fmt(pct(cols?.rankB)));
+ for(const [k,v] of values.sort((a,b)=>(pct(a[1])??101)-(pct(b[1])??101))){
+  const p=pct(v), t=target(k), need=p===null?null:Math.max(0,Math.ceil(v.eligible*t/100)-v.stored-v.verifiedOverlay);
+  if($('filter').value==='gap'&&(p===null||need===0))continue;
+  const cls=p===null?'muted':need===0?'good':p>=70?'warn':'bad';
+  const tr=document.createElement('tr');
+  cell(tr,labels[k]||k);cell(tr,v.eligible);cell(tr,v.stored);cell(tr,v.verifiedOverlay);
+  const c=cell(tr,fmt(p),cls);if(p!==null){const b=document.createElement('div');b.className='bar';const i=document.createElement('i');i.style.width=p+'%';b.append(i);c.append(b)}
+  cell(tr,t+'%');cell(tr,need??'—');cell(tr,p===null?'ไม่มีตัวหาร':need===0?'ผ่าน':'ต่ำกว่าเป้าหมาย',cls);$('rows').append(tr)
+ }
+ trend();
+}
+function svg(tag,attrs,text){const el=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);if(text!==undefined)el.textContent=text;return el}
+function trend(){
+ const k=$('metric').value, graph=$('trend');graph.replaceChildren();$('history').replaceChildren();
+ const points=(Array.isArray(doc.history)?doc.history:[]).filter(h=>h.date===doc.date&&Number.isFinite(Date.parse(h.checkedAt))&&Date.parse(h.checkedAt)<=Date.parse(doc.checkedAt)&&pct(h.columns?.[k])!==null).sort((a,b)=>Date.parse(a.checkedAt)-Date.parse(b.checkedAt)).slice(-24);
+ $('trendnote').textContent='กราฟภาพรวมทุก Provider เฉพาะวัน '+doc.date+'; จำนวนแมตช์อาจเปลี่ยนระหว่างการตรวจ จึงไม่ใช่ผล Before/After ของชุดแมตช์เดียวกัน'+(points.length?'':' · ไม่มีข้อมูลย้อนหลัง');
+ const y=v=>205-v*1.65;const x=i=>points.length===1?390:48+i*680/Math.max(1,points.length-1);
+ for(const n of [0,25,50,75,100]){graph.append(svg('line',{x1:48,x2:740,y1:y(n),y2:y(n),stroke:'#dce4ee'}),svg('text',{x:40,y:y(n)+4,'text-anchor':'end','font-size':12},n+'%'))}
+ graph.append(svg('line',{x1:48,x2:740,y1:y(target(k)),y2:y(target(k)),stroke:'#a62332','stroke-dasharray':'5 4'}));
+ if(points.length>1)graph.append(svg('polyline',{points:points.map((h,i)=>x(i)+','+y(pct(h.columns[k]))).join(' '),fill:'none',stroke:'#1766ae','stroke-width':2}));
+ points.forEach((h,i)=>{const p=pct(h.columns[k]);graph.append(svg('circle',{cx:x(i),cy:y(p),r:4,fill:'#1766ae'}));if(points.length<=8||i===0||i===points.length-1)graph.append(svg('text',{x:x(i),y:y(p)-9,'text-anchor':'middle','font-size':11},fmt(p)));const tr=document.createElement('tr');cell(tr,local(h.checkedAt));cell(tr,h.columns[k].eligible);cell(tr,fmt(p));$('history').append(tr)});
+}
+async function load(){
+ $('status').textContent='กำลังโหลดรายงาน…';
+ try{
+  const response=await fetch('/api/data/sports-detail/football/recovery-monitor.json',{cache:'no-store'});
+  if(!response.ok)throw Error('HTTP '+response.status);
+  const data=await response.json();
+  if(!data.columns||!data.byFixtureProvider||!/^\d{4}-\d{2}-\d{2}$/.test(data.date)||!Number.isFinite(Date.parse(data.checkedAt)))throw Error('รูปแบบรายงานไม่ถูกต้อง');
+  doc=data;const old=$('provider').value, oldMetric=$('metric').value;
+  $('provider').replaceChildren();option($('provider'),'','ทั้งหมด');Object.keys(data.byFixtureProvider).sort().forEach(k=>option($('provider'),k,k));if(Object.hasOwn(data.byFixtureProvider,old))$('provider').value=old;
+  $('metric').replaceChildren();Object.keys(data.columns).forEach(k=>option($('metric'),k,labels[k]||k));if(Object.hasOwn(data.columns,oldMetric))$('metric').value=oldMetric;else if(data.columns.rankA)$('metric').value='rankA';
+  const age=(Date.now()-Date.parse(data.checkedAt))/60000;
+  $('status').textContent='รายงานวันที่ '+data.date+' · ตรวจล่าสุด '+local(data.checkedAt)+(age<0?' · เวลาผิดปกติ':age>60?' · รายงานเก่ากว่า 60 นาที':' · ภายใน 60 นาที');
+  render();
+ }catch(e){doc=null;$('rows').replaceChildren();$('cards').replaceChildren();$('trend').replaceChildren();$('history').replaceChildren();$('trendnote').textContent='';$('status').textContent='โหลดรายงานไม่ได้: '+e.message}
+}
+$('provider').addEventListener('change',render);$('filter').addEventListener('change',render);$('metric').addEventListener('change',()=>{if(doc)trend()});$('reload').addEventListener('click',load);load();
+</script></body></html>
