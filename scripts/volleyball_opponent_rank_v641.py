@@ -133,12 +133,15 @@ def build(conn,now,*,start_day=None,days=90,priority=None,country=None,gender=No
             bands[band][outcome]+=1
     output.sort(key=lambda x:(x[0],x[1]["id"]),reverse=True)
     n=len(output);available=sum(r["rankState"]=="rank_pair_available" for _,r in output)
+    per=defaultdict(Counter)
+    for _,r in output:
+        c=per[r["key"]];c["stored"]+=1;c["rankPairs"]+=int(r["rankState"]=="rank_pair_available")
     offset=(page-1)*page_size
     return {"version":"6.41","state":"audited","asOf":clock.isoformat(),"startDay":start_day,"days":days,
         "targetCompetitions":base["targetCompetitions"],"selectedCompetitions":len(selected),"total":n,
         "rankPairsAvailable":available,"rankPairStoredCoveragePct":round(100*available/n,2) if n else None,
         "additionalPairsTo90":max(0,(9*n+9)//10-available),
-        "rankStates":dict(Counter(r["rankState"] for _,r in output)),
+        "rankStates":dict(Counter(r["rankState"] for _,r in output)),"perLeague":{k:dict(c) for k,c in per.items()},
         "gaps":{k:gaps[k] for k in ("undatedCompleted","futureCompleted","scopeConflicts")},
         "opponentBands":[{"band":k,"wins":bands[k]["W"],"losses":bands[k]["L"],
             "played":sum(bands[k].values()),"winRatePct":round(100*bands[k]["W"]/sum(bands[k].values()),2)}
