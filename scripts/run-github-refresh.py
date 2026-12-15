@@ -419,6 +419,13 @@ except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
   except (OSError,ValueError,TypeError):pass
 sports_summary=verify_sports_today()
 team_rank_updated=refresh_team_rank_overlays()
+# V8.16: long-range historical inventory only on the existing full refresh.
+# Run after verified rank overlays; no provider requests or fixture writes.
+if full:
+ try:
+  guarded_run(['node','scripts/basketball-historical-coverage.cjs','--write'],cwd=ROOT,check=True,timeout=90)
+ except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
+  print('Basketball historical coverage unavailable:',type(e).__name__,flush=True)
 # Refresh the status data without inventing a source refresh for unchanged sports.
 p=ROOT/'dist/daily/index.json';index=json.loads(p.read_text());report=json.loads((p.parent/'reconciliation-report.json').read_text())
 healthpath=p.parent/'update-health.json';health=json.loads(healthpath.read_text()) if healthpath.exists() else {}
