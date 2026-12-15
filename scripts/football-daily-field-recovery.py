@@ -275,6 +275,38 @@ def gender_scope(row,ids):
         codes.add(code)
     return next(iter(codes)) if len(codes)==1 else None
 
+# Reviewed senior domestic competition labels, with strict native Scores24
+# event and ordered-team evidence. Classification only; never authorizes joins.
+SCORES24_DAILY_GENDER={
+    ('England','Premier League'):('eng.1','men'),
+    ('Italy','Serie A'):('ita.1','men'),
+    ('France','Ligue 1'):('fra.1','men'),
+    ('Spain','La Liga'):('esp.1','men'),
+    ('Netherlands','Eredivisie'):('ned.1','men'),
+    ('Italy','Serie A, Women'):('ita.w.1','women'),
+    ('France','Division 1 Women'):('fra.w.1','women'),
+    ('Spain','Primera Division Women'):('esp.w.1','women'),
+    ('England',"The FA Women's Super League"):('eng.w.1','women'),
+}
+def scores24_gender_evidence(row,ids):
+    scope=SCORES24_DAILY_GENDER.get((row.get('country'),row.get('competition')))
+    if not scope or row.get('provider')!='Scores24' or row.get('countryBasis')!='league':return None
+    sid=row.get('id','').removeprefix('scores24-football-')
+    source=row.get('source')
+    if not re.fullmatch(r'scores24-football-[A-Za-z0-9_-]{1,120}',row.get('id','')) or not isinstance(source,str) or not re.fullmatch(r'https://scores24\.live/en/soccer/m-[A-Za-z0-9_-]+',source):return None
+    contexts=row.get('sourceContexts')
+    if not isinstance(contexts,list) or len(contexts)!=1:return None
+    c=contexts[0]
+    if not isinstance(c,dict):return None
+    slug=c.get('leagueSlug')
+    if not isinstance(slug,str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,160}',slug):return None
+    if c.get('provider')!='Scores24' or c.get('tableEligible') is False or c.get('tableKey')!='Scores24|football|'+slug or c.get('providerMatchId')!=sid or c.get('source')!=source or c.get('leagueName')!=row.get('competition') or c.get('teamIds')!=[str(v) for v in ids] or c.get('sourceTeamIds')!=[str(v) for v in ids]:return None
+    labels=' '.join(str(row.get(k) or '') for k in ('a','b'))
+    if re.search(r'\b(?:u[ -]?\d{2}|youth|reserves?|esoccer|efootball|simulated)\b',labels,re.I):return None
+    if scope[1]=='men' and re.search(r'\b(?:women|womens|female|ladies|girls|femenil|feminino)\b|\(w\)',labels,re.I):return None
+    if scope[1]=='women' and re.search(r'\b(?:men|mens|male)\b',labels,re.I):return None
+    return scope
+
 # Apply only reviewed exact provider competition identities, not name guesses.
 def recover_verified_competition_type(row,now=None):
     if not isinstance(row,dict) or not eligible(row) or pending_espn_fixture(row) or row.get('supplemental'):return 0
@@ -293,6 +325,13 @@ def recover_verified_competition_type(row,now=None):
             row.setdefault('fieldEvidence',{})['discipline']={**p,'basis':'verified football fixture with distinct team IDs'}
             n+=1
     if row.get('gender') or row.get('discipline')!='teams':return n
+    reviewed=scores24_gender_evidence(row,ids)
+    if reviewed:
+        p=proof(row,'gender')
+        if p:
+            row['gender']=reviewed[1]
+            row.setdefault('fieldEvidence',{})['gender']={**p,'basis':'reviewed exact Scores24 league and ordered native event','leagueCode':reviewed[0]}
+            return n+1
     code=gender_scope(row,ids)
     labels=' '.join(str(row.get(k) or '') for k in ('competition','a','b'))
     if not code or re.search(r"\b(?:women(?:s)?|female|ladies|mixed|girls|u[ -]?\d{2}|youth|reserve(?:s)?|esoccer|efootball|simulated|subsoccer|short football)\b|\(w\)|\b(?:3x3|4x4|5x5|6x6|7x7)\b",labels,re.I):return n
