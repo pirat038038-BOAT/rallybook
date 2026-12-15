@@ -272,6 +272,10 @@ def normalize(event,sport,label,checked,feed=None,league_meta=None,source_board=
  year=event.get('season',{}).get('year') or (league_meta or {}).get('season',{}).get('year');kind='soccer' if sport=='football' else sport;key='ESPN|'+kind+'/'+slug+'|'+str(year) if slug and year else None
  contexts=[{'provider':'ESPN','teamIds':[str(home['id']),str(away['id'])],'leagueName':label,'leagueSlug':slug,'seasonYear':year,'feed':kind+'/'+slug if slug else None,'tableKey':key,'source':source}] if key else []
  details={}
+ # Keep native home/away IDs independent of any later A/B reorientation.
+ # Missing neutralSite is not evidence that this was a home/away venue.
+ if sport in ('football','basketball','volleyball') and len(people)==2 and {p.get('homeAway') for p in people}=={'home','away'} and str(home.get('id','')).isdigit() and str(away.get('id','')).isdigit() and str(home['id'])!=str(away['id']) and type(competition.get('neutralSite')) is bool:
+  details['venueEvidence']={'provider':'ESPN','basis':'explicit_espn_home_away_neutral','matchId':'espn-'+sport+'-'+str(event['id']),'start':stamp,'homeId':str(home['id']),'awayId':str(away['id']),'neutralSite':competition['neutralSite'],'source':source,'checkedAt':checked}
  if sport=='football':details['matchMetadata']=football_match_metadata(event,competition,home,away,source,checked)
  series=competition.get('series') or {}
  if sport=='football':
