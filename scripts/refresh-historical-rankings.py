@@ -241,26 +241,38 @@ def current_week_refresh(now=None,snapshot_dir=SNAP,health_path=OUT/'current-wee
  save(health_path,report)
  print('Current week ranking',json.dumps(report),flush=True)
 
-def historical_gap_jobs(index,snapshot_dir,today,limit=8,previous=None):
- """Select missing verified publication dates fairly across the four lists."""
- if not 1<=limit<=32:raise ValueError('limit must be 1..32')
- queues=[]
+def historical_snapshot_inventory(index,snapshot_dir,today):
+ """Measure validated local snapshots, not the published chart archive."""
+ inventory={}
  for gender in ('men','women'):
   for draw in ('singles','doubles'):
-   key=gender+'-'+draw;pending=[]
-   attempted={tuple(r['job']) for r in (previous or {}).get('results',[]) if isinstance(r,dict) and isinstance(r.get('job'),list) and len(r['job'])==3 and all(isinstance(v,str) for v in r['job'])}
+   key=gender+'-'+draw;pending=[];expected=0
    dates=sorted({d for d in index.get('publications',{}).get(key,[]) if isinstance(d,str)},reverse=True)
-   dates.sort(key=lambda d:(d,gender,draw) in attempted)
    for day in dates:
     if not isinstance(day,str) or not re.fullmatch(r'20\d\d-\d\d-\d\d',day):continue
     try:date=dt.date.fromisoformat(day)
     except ValueError:continue
     if date>today:continue
+    expected+=1
     job=(day,gender,draw)
     try:data=json.loads(gzip.decompress((snapshot_dir/f'{day}-{gender}-{draw}.json.gz').read_bytes()))
     except (OSError,EOFError,ValueError):data={}
     if not valid_complete_publication(data,job):pending.append(job)
-   queues.append(collections.deque(pending))
+   complete=expected-len(pending)
+   inventory[key]={'expected':expected,'complete':complete,'missing':len(pending),'coveragePct':round(100*complete/expected,2) if expected else None,'neededFor90':max(0,(9*expected+9)//10-complete) if expected else None,'pending':pending}
+ return inventory
+
+def snapshot_coverage(inventory):
+ categories={k:{field:value for field,value in row.items() if field!='pending'} for k,row in inventory.items()}
+ expected=sum(r['expected'] for r in categories.values());complete=sum(r['complete'] for r in categories.values())
+ return {'basis':'valid local TennisExplorer snapshots against recorded calendar; not chart archive coverage','categories':categories,'expected':expected,'complete':complete,'missing':expected-complete,'coveragePct':round(100*complete/expected,2) if expected else None,'neededFor90PerCategory':sum(r['neededFor90'] or 0 for r in categories.values()) if expected else None}
+
+def historical_gap_jobs(index,snapshot_dir,today,limit=8,previous=None,inventory=None):
+ """Select missing publication dates fairly across the four lists."""
+ if not 1<=limit<=32:raise ValueError('limit must be 1..32')
+ inventory=historical_snapshot_inventory(index,snapshot_dir,today) if inventory is None else inventory
+ attempted={tuple(r['job']) for r in (previous or {}).get('results',[]) if isinstance(r,dict) and isinstance(r.get('job'),list) and len(r['job'])==3 and all(isinstance(v,str) for v in r['job'])}
+ queues=[collections.deque(sorted(r['pending'],key=lambda j:j in attempted)) for r in inventory.values()]
  jobs=[]
  while len(jobs)<limit and any(queues):
   for queue in queues:
@@ -273,8 +285,10 @@ def historical_gap_refresh(limit=8,execute=False):
  try:previous=json.loads((OUT/'historical-gap-recovery.json').read_text())
  except (OSError,ValueError):previous={}
  if not isinstance(previous,dict):previous={}
- jobs=historical_gap_jobs(index,SNAP,TODAY,limit,previous)
- print(json.dumps({'mode':'collect' if execute else 'plan','jobs':jobs},ensure_ascii=False),flush=True)
+ inventory=historical_snapshot_inventory(index,SNAP,TODAY)
+ before=snapshot_coverage(inventory)
+ jobs=historical_gap_jobs(index,SNAP,TODAY,limit,previous,inventory)
+ print(json.dumps({'mode':'collect' if execute else 'plan','jobs':jobs,'snapshotCoverage':before},ensure_ascii=False),flush=True)
  if not execute:return
  deadline=time.monotonic()+180
  results=[]
@@ -282,7 +296,8 @@ def historical_gap_refresh(limit=8,execute=False):
   if time.monotonic()>=deadline:break
   result=publication(job,max_pages=100,deadline=min(deadline,time.monotonic()+max(1,180/len(jobs))))
   results.append({'job':job,'complete':valid_complete_publication(result,job),'error':result.get('error')})
- report={'checkedAt':NOW.isoformat(),'planned':len(jobs),'attempted':len(results),'complete':sum(r['complete'] for r in results),'results':results}
+ after=snapshot_coverage(historical_snapshot_inventory(index,SNAP,TODAY))
+ report={'checkedAt':NOW.isoformat(),'planned':len(jobs),'attempted':len(results),'complete':sum(r['complete'] for r in results),'results':results,'before':before,'after':after,'netCompleteChange':after['complete']-before['complete']}
  save(OUT/'historical-gap-recovery.json',report)
  print(json.dumps(report,ensure_ascii=False),flush=True)
 
