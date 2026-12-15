@@ -1105,6 +1105,28 @@ with tempfile.TemporaryDirectory() as tmp:
     assert a['matchRankDate']=='2026-11-23' and 'matchRankDate' not in b
     publish('doubles','men',entries)
     assert recover()==1 and c['matchRank']==12
+
+    # Upcoming same-week doubles uses separate current-rank fields.
+    future=copy.deepcopy(before)
+    future['date']='2026-12-03'
+    future['matches'][0][5]='scheduled'
+    future['matches'][0][12]='2026-12-03'
+    future['matches'][0][16]={}
+    future_today=dt.date(2026,12,2)
+    current=lambda:fields['apply_doubles_rankings'](future,directory,future_today,current_only=True)
+    assert fields['apply_doubles_rankings'](future,directory,future_today)==0
+    assert current()==4 and current()==0
+    for key in future['matches'][0][3:5]:
+        for p in future['players'][key]['members']:
+            assert p['currentDoublesRankDate']==week
+            assert p['currentDoublesRankSource'].endswith('t=doubles')
+            assert 'matchRank' not in p
+    assert fields['apply_doubles_rankings'](future,directory,dt.date(2026,12,3),current_only=True)==0
+    cross=copy.deepcopy(future)
+    cross['date']='2026-12-07'
+    cross['matches'][0][12]='2026-12-07'
+    assert fields['apply_doubles_rankings'](cross,directory,dt.date(2026,12,6),current_only=True)==0
+
 print('Passed doubles rank recovery, exact team binding, cross-week sharing, tour conflicts and existing rank protection.')
 
 
