@@ -33,6 +33,7 @@ on:
       - 'scripts/*football-league-release-preflight.cjs'
       - 'scripts/*football-native-context*.py'
       - 'scripts/*football-1x2-recovery-stage.py'
+      - 'scripts/free-odds-supplement.py'
       - 'scripts/*football-daily-column-stage.py'
       - 'scripts/check-football-daily-1x2-coverage.cjs'
       - 'dist/sports-daily.js'
@@ -193,6 +194,7 @@ jobs:
         run: |
           python scripts/football-1x2-recovery-stage.py --days 14 --stage > football-1x2-recovery-stage.json
           python -c "import json; r=json.load(open('football-1x2-recovery-stage.json')); print(json.dumps({k:r[k] for k in ('totals','filled','freshFilled','retainedFilled','missingDates','inputFilesVerified','networkRequests','canonicalWrites')})); assert r['canonicalWrites']==0 and r['networkRequests']==0 and r['publicationAuthorized'] is False"
+          python -c "import json,collections; r=json.load(open('football-1x2-recovery-stage.json')); c=collections.Counter(); [c.update(d['filledByProvider']) for d in r['days']]; print(json.dumps(dict(filledByProvider=c,crossProviderLegsAccepted=sum(d['crossProviderLegsAccepted'] for d in r['days']))))"
           git diff --exit-code -- dist data
       - uses: actions/upload-artifact@v4
         with:
