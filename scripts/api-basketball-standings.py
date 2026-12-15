@@ -188,16 +188,19 @@ def retain_observation(dist,doc,stamp):
     M['save'](target,doc)
     return T['scoped_cache'](target,lid,s,'tables')==doc
 
-def historical_fixture_standings(dist,fixture,stamp,cache=None):
+def historical_fixture_standings(dist,fixture,stamp,cache=None,diagnostics=None):
     """Use only successful native tables observed within 24h before kickoff.
     Never infer a league-wide rank from a different stage or provider.
     """
     import datetime as dt
     empty=[None,None]
-    if not isinstance(fixture,dict) or fixture.get('provider')!='API-Basketball' or fixture.get('source')!=SOURCE or fixture.get('sourceConflicts') or fixture.get('kickoffConfirmed') is False or fixture.get('status')!='completed':return empty
+    def missing(reason):
+        if diagnostics is not None:diagnostics['reason']=reason
+        return empty
+    if not isinstance(fixture,dict) or fixture.get('provider')!='API-Basketball' or fixture.get('source')!=SOURCE or fixture.get('sourceConflicts') or fixture.get('kickoffConfirmed') is False or fixture.get('status')!='completed':return missing('invalid_fixture')
     lid,s=fixture.get('leagueId'),fixture.get('season')
     kick=M['instant'](fixture.get('start'))
-    if not T['valid_scope'](lid,s) or not kick or kick>stamp:return empty
+    if not T['valid_scope'](lid,s) or not kick or kick>stamp:return missing('invalid_scope_or_kickoff')
     if cache is None:cache={}
     cutoff=kick-dt.timedelta(hours=24)
     folder=dist/'basketball-api'/'standings-history'/lid/s
@@ -216,16 +219,21 @@ def historical_fixture_standings(dist,fixture,stamp,cache=None):
     latest_key=(lid,s,'latest')
     if latest_key not in cache:cache[latest_key]=T['scoped_cache'](path(dist,lid,s),lid,s,'tables')
     observations.append(cache[latest_key])
-    eligible=[]
-    for doc in observations:
+    eligible=[];valid_docs=[d for d in observations if isinstance(d,dict) and d and d.get('source')==SOURCE]
+    for doc in valid_docs:
         at=M['instant'](doc.get('checkedAt'));attempt=M['instant'](doc.get('attemptedAt'))
         if doc.get('status')=='ok' and doc.get('source')==SOURCE and at and attempt and cutoff<=at<kick and at<=attempt<kick and prepare_projection(doc,kick) is not None:
             eligible.append((at,doc))
-    if not eligible:return empty
+    if not eligible:
+        if not valid_docs:return missing('no_retained_table')
+        if not any(d.get('status')=='ok' and d.get('tables') for d in valid_docs):return missing('no_successful_table')
+        return missing('no_successful_pre_kickoff_table_within_24h')
     best=max(at for at,_ in eligible);top=[doc for at,doc in eligible if at==best]
-    if any(doc['tables']!=top[0]['tables'] for doc in top):return empty
+    if any(doc['tables']!=top[0]['tables'] for doc in top):return missing('conflicting_observations')
     pair=project_fixture_standings(dist,fixture,kick,{(lid,s):prepare_projection(top[0],kick)})
-    return [None if not r or r.get('rank') is None else {**r,'league':lid,'scope':r['stage'],'basis':'observed_native_standings_before_kickoff'} for r in pair]
+    result=[None if not r or r.get('rank') is None else {**r,'league':lid,'scope':r['stage'],'basis':'observed_native_standings_before_kickoff'} for r in pair]
+    if diagnostics is not None:diagnostics['reason']='both_ranked' if all(result) else 'one_ranked' if any(result) else 'no_unambiguous_ranked_team'
+    return result
 
 def store(dist,params,rows,stamp,denied=False):
     lid,s=params['league'],params['season'];p=path(dist,lid,s);old=T['scoped_cache'](p,lid,s,'tables')
