@@ -13,7 +13,7 @@ function read(root,file,key){
 function assess(r){
  // Only explicit senior division labels are safe enough for a standings-gap queue.
  // Cup, youth, reserve and unknown formats require a separate applicability review.
- const standingsApplicable=r.category==='senior'&&Number.isInteger(r.tier)&&r.tier>0;
+ const standingsApplicable=['senior','women'].includes(r.category)&&Number.isInteger(r.tier)&&r.tier>0;
  const actions=[];
  if(!r.matches)actions.push('fixture_history_missing');
  if(!r.tables)actions.push(standingsApplicable?'standings_recovery':'standings_applicability_review');
@@ -38,9 +38,21 @@ function aliasCandidates(leagues){
 }
 // Prioritize explicitly classified divisions, not unverified name guesses.
 function priorityQueue(leagues,limit=200){
- return leagues.filter(l=>l.category==='senior'&&Number.isInteger(l.tier)&&l.tier>0&&l.country!=='ไม่ระบุประเทศ')
+ return leagues.filter(l=>['senior','women'].includes(l.category)&&Number.isInteger(l.tier)&&l.tier>0&&l.country!=='ไม่ระบุประเทศ')
  .sort((a,b)=>a.tier-b.tier||Number(Boolean(b.matches))-Number(Boolean(a.matches))||a.country.localeCompare(b.country)||a.name.localeCompare(b.name))
- .slice(0,limit).map(l=>({directoryId:l.directoryId,country:l.country,name:l.name,tier:l.tier,actions:l.actions,status:l.status}));
+ .slice(0,limit).map(l=>({directoryId:l.directoryId,country:l.country,name:l.name,category:l.category,tier:l.tier,actions:l.actions,status:l.status}));
+}
+// Preserve source season labels verbatim; never infer season from match calendar year.
+function seasonInventory(r){
+ const seasons=new Map();
+ for(const t of r.tableSnapshots||[]){
+  const labels=new Set((t.rows||[]).map(x=>x.season).filter(x=>typeof x==='string'&&x.trim()||typeof x==='number'&&Number.isFinite(x)).map(x=>String(x).trim()));
+  for(const label of labels){
+   if(!seasons.has(label))seasons.set(label,{season:label,tableSnapshots:0});
+   seasons.get(label).tableSnapshots++;
+  }
+ }
+ return {seasons:[...seasons.values()].sort((a,b)=>a.season.localeCompare(b.season)),unboundMatchRows:r.matches,scope:'Table season labels only; fixture season linkage not verified'};
 }
 function inventory(matches,tables){
  const rows=footballLeagueDirectory(matches,tables);
@@ -52,12 +64,12 @@ function inventory(matches,tables){
   totals.both+=Number(m&&t);totals.onlyMatches+=Number(m&&!t);
   totals.onlyTables+=Number(!m&&t);totals.noData+=Number(!m&&!t);
  }
- const leagues=rows.map(({country,name,category,tier,matches,tables,seasons,providers,...rest})=>({country,name,category,tier,matches,tables,seasons,providers,status:matches&&tables?'both':matches?'matches_only':tables?'tables_only':'planned_no_data',...assess({country,name,category,tier,matches,tables})}));
+ const leagues=rows.map(({country,name,category,tier,matches,tables,seasons,providers,...rest})=>({country,name,category,tier,matches,tables,seasons,providers,status:matches&&tables?'both':matches?'matches_only':tables?'tables_only':'planned_no_data',...assess({country,name,category,tier,matches,tables}),seasonInventory:seasonInventory({matches,...rest})}));
  const queues={};
  for(const league of leagues)for(const action of league.actions)queues[action]=(queues[action]||0)+1;
  const candidates=aliasCandidates(leagues);
  const idCollisions=leagues.length-new Set(leagues.map(l=>l.directoryId)).size;
- return {priorityA:{target:200,scope:'Explicit senior divisions only; women and other competitions require verified selection',candidates:priorityQueue(leagues)},aliasReview:{candidateGroups:candidates.length,candidateEntries:candidates.reduce((n,g)=>n+g.entries.length,0),idCollisions,candidates},queues,scope:'Existing site directory; aliases may remain; not worldwide league count or 90% completion evidence',
+ return {priorityA:{target:200,scope:'Explicitly classified senior and women divisions; unknown tiers require review',candidates:priorityQueue(leagues)},aliasReview:{candidateGroups:candidates.length,candidateEntries:candidates.reduce((n,g)=>n+g.entries.length,0),idCollisions,candidates},queues,scope:'Existing site directory; aliases may remain; not worldwide league count or 90% completion evidence',
   totals:{...totals,withAnyData:totals.registered-totals.noData},
   input:{matches:matches.length,tables:tables.length},countries,
   leagues};
@@ -67,4 +79,4 @@ if(require.main===module){
  const report=inventory(read(root,'history.json.gz','matches'),read(root,'tables.json.gz','tables'));
  process.stdout.write(JSON.stringify(report,null,2)+'\n');
 }
-module.exports={inventory,aliasCandidates,priorityQueue};
+module.exports={inventory,aliasCandidates,priorityQueue,seasonInventory};
