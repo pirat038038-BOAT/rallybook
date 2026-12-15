@@ -2320,3 +2320,26 @@ assert v25_future_row[9]=='R16' and v25_report['roundsFilled']==1, v25_report
 assert v25_future_row[16]['editionRoundEvidence']['matchId']=='te-81000'
 assert v25_future_row[16]['editionRoundEvidence']['localDate']=='2026-12-16'
 print('PASS V2.5: future round recovery within existing edition request cap.')
+
+
+# V2.8: official calendar country can fill a missing host country without a request.
+v28_url='https://www.tennisexplorer.com/test-wta/2026/wta-women/'
+v28_source='https://api.wtatennis.com/tennis/tournaments?from=2026-12-01&to=2026-12-31'
+v28_event={'url':v28_url,'gender':'women','country':'TH','startDate':'2026-12-14',
+           'endDate':'2026-12-20','endDateBasis':'official_calendar','locationBasis':'official_calendar',
+           'metadataSource':v28_source}
+v28_direct,v28_dated=metadata['retained_edition_evidence']({},[v28_event])
+v28_obs=metadata['local_metadata_for_day'](v28_url,'2026-12-15',v28_direct,v28_dated)
+assert v28_obs=={'country':'TH','countrySource':v28_source}
+v28_target={'url':v28_url,'gender':'women'}
+assert metadata['apply_exact_metadata'](v28_target,v28_obs)==1 and v28_target['country']=='TH'
+assert metadata['apply_exact_metadata'](v28_target,v28_obs)==0
+assert metadata['local_metadata_for_day'](v28_url,'2026-12-21',v28_direct,v28_dated)=={}
+assert metadata['local_metadata_for_day'](v28_url.replace('test-wta','other'),'2026-12-15',v28_direct,v28_dated)=={}
+_,v28_conflict=metadata['retained_edition_evidence']({},[v28_event,{**v28_event,'country':'JP'}])
+assert 'country' not in metadata['local_metadata_for_day'](v28_url,'2026-12-15',{},v28_conflict)
+_,v28_unverified=metadata['retained_edition_evidence']({},[{**v28_event,'locationBasis':'historical_location'}])
+assert 'country' not in metadata['local_metadata_for_day'](v28_url,'2026-12-15',{},v28_unverified)
+assert metadata['apply_exact_metadata']({'url':v28_url,'gender':'women','hostName':'Japan'},v28_obs)==0
+assert metadata['apply_exact_metadata']({'url':v28_url,'gender':'women','eventIdentity':'unlinked_source_group'},v28_obs)==0
+print('PASS V2.8: dated official country reuse, conflict isolation and existing location protection.')
