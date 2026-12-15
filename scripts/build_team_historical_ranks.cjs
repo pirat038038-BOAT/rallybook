@@ -69,7 +69,7 @@ function selectPreMatchPrices(rows,start){
  if(candidates.some(r=>time(r.priceInfo.checkedAt)===time(best.priceInfo.checkedAt)&&r.prices.some((v,i)=>v!==best.prices[i])))return null;
  return {prices:[...best.prices],priceInfo:{...best.priceInfo},start};
 }
-function coverageReport(completed,ids,index,cohortLabels=null,freezeLabels=false){
+function coverageReport(completed,ids,index,cohortLabels=null,freezeLabels=false,countsOnly=false){
  const byGroup=new Map(),byId=new Map(),recovery=[];
  for(const r of completed){
   const id=String(r.id),rs=byId.get(id)||[];rs.push(r);byId.set(id,rs);
@@ -99,7 +99,7 @@ function coverageReport(completed,ids,index,cohortLabels=null,freezeLabels=false
   const scope=s=>JSON.stringify([s.provider,s.season,s.league??null,s.scope??null,s.group??null,s.conference??null,s.split??null]);
   const comparable=!!a&&!!b&&scope(a)===scope(b);
   add(total,!!a,!!b,unbound,odds,comparable);add(byGroup.get(gk),!!a,!!b,unbound,odds,comparable);
-  if(!comparable||!odds){
+  if(!countsOnly&&(!comparable||!odds)){
    const reasons=[];
    if(unbound)reasons.push('identity_review');
    else{
@@ -214,13 +214,24 @@ function nativeTableArchive(sport,rows){
    if(prior===null||prior&&prior.rank!==v.rank)teams.set(c.ids[i],null);else teams.set(c.ids[i],v);
   }
  }
- return index;
+ // Index tables by actual UTC observation day. Only two day buckets can
+ // intersect a strict 24-hour pre-match window; keep every conflicting table.
+ const dated=new Map();
+ for(const [key,tables] of index){
+  const buckets=new Map();
+  for(const [tableKey,teams] of tables){
+   const at=time(JSON.parse(tableKey)[2]);if(!Number.isFinite(at))continue;
+   const day=Math.floor(at/86400000);if(!buckets.has(day))buckets.set(day,[]);buckets.get(day).push(teams);
+  }
+  dated.set(key,buckets);
+ }
+ return dated;
 }
 function nativeTablePair(r,sport,index){
  const c=nativeTableContext(r,sport);if(!c)return [];
- const tables=index.get(c.key);if(!tables)return [];
- const start=time(r.start),pairs=[];
- for(const teams of tables.values()){
+ const buckets=index.get(c.key);if(!buckets)return [];
+ const start=time(r.start),day=Math.floor(start/86400000),pairs=[];
+ for(const teams of [...(buckets.get(day-1)||[]),...(buckets.get(day)||[])]){
   const pair=c.ids.map(id=>teams.get(id));if(!pair.every(v=>v&&validRank(v,start)&&start-time(v.checkedAt)<=86400000)||pair[0].rank===pair[1].rank)continue;
   pairs.push(pair);
  }
@@ -408,7 +419,7 @@ function buildOverlay(sport,history,daily,previous={},snapshotDay=null,state=nul
  const index=new Map(entries.map(e=>[e.identity,e]));
  const completed=history.filter(r=>r.status==='completed'&&!r.sourceConflicts&&[1,2,'draw'].includes(r.winner)&&Array.isArray(r.score)&&r.score.length===2&&r.score.every(v=>v!=null));
  const cohortLabels=new Map();
- const coverage=coverageReport(completed,ids,index,cohortLabels),baseline=coverageReport(completed,ids,new Map(baselineEntries.map(e=>[e.identity,e])),cohortLabels,true);
+ const coverage=coverageReport(completed,ids,index,cohortLabels),baseline=coverageReport(completed,ids,new Map(baselineEntries.map(e=>[e.identity,e])),cohortLabels,true,true);
  const rankGapReasons={A:{},B:{},identityReview:0},oddsGapReasons={};
  for(const item of coverage.recovery){
   if(item.reasons.includes('identity_review')){rankGapReasons.identityReview++;continue}
@@ -505,7 +516,14 @@ function selfTest(){
  const quoteFixture={...r,id:'scores24-volleyball-123',provider:'Scores24'};
  const quote={...boundQuote,rowBinding:Object.fromEntries(['id','provider','aId','bId','start'].map(k=>[k,quoteFixture[k]]))};
  const quoteState={offers:{[quoteFixture.id]:[quote]}};
+ const bucketDonor={...donor,standings:donor.standings.map(v=>({...v,checkedAt:'2026-11-30T12:00:00Z'}))};
+ const oldBucketDonor={...donor,standings:donor.standings.map(v=>({...v,checkedAt:'2026-11-29T12:00:00Z'}))};
+ const bucketIndex=nativeTableArchive('basketball',[bucketDonor,oldBucketDonor]);
  const checks={
+  performanceWindowBoundary:nativeTablePair(native,'basketball',bucketIndex).length===2,
+  performanceWindowRejectOld:nativeTablePair({...native,start:'2026-12-01T12:00:01Z'},'basketball',bucketIndex).length===0,
+  performanceOnlyTwoDays:(()=>{const key=nativeTableContext(native,'basketball').key,day=Math.floor(time(native.start)/86400000),buckets=bucketIndex.get(key);return buckets.has(day-2)&&!buckets.has(day)&&buckets.has(day-1)})(),
+  performanceBaselineCounts:(()=>{const ids=new Map([[r.id,new Set([identity(r)])]]),index=new Map(),labels=new Map(),full=coverageReport([r],ids,index,labels),lean=coverageReport([r],ids,index,labels,true,true);return JSON.stringify(full.groups)===JSON.stringify(lean.groups)&&full.completed===lean.completed&&full.both===lean.both&&full.recovery.length===1&&lean.recovery.length===0})(),
   boundOddsCache:buildOverlay('volleyball',[quoteFixture],[],{},null,quoteState).coverage.preOddsAB===1,
   boundOddsDaily:buildOverlay('volleyball',[quoteFixture],[{...quoteFixture,priceQuotes:[quote]}]).coverage.preOddsAB===1,
   boundOddsNoBinding:boundPrematchQuotes(quoteFixture,{offers:{[quoteFixture.id]:[{...quote,rowBinding:null}]}},'volleyball').length===0,
