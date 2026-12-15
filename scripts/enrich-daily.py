@@ -323,7 +323,7 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
     # Even complete court/prize editions may still lack explicit match rounds.
     # Reserve one existing slot for current round-only gaps in normal batches;
     # small batches keep existing metadata priority.
-    round_gaps={};today_round_gaps={}
+    round_gaps={};today_round_gaps={};future_round_gaps={}
     # Keep unresolved dated rounds eligible after midnight, using only the
     # documents already loaded by the hourly job. No extra fetch budget.
     for doc in documents:
@@ -336,6 +336,7 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
             if not re.fullmatch(r'te-\d+',str(row[0])):continue
             round_gaps.setdefault(edition,set()).add(row[0])
             if doc.get('date')==today:today_round_gaps.setdefault(edition,set()).add(row[0])
+            elif today<doc.get('date','')<=future_limit:future_round_gaps.setdefault(edition,set()).add(row[0])
     today_venue_gaps={};today_provenance_gaps={};future_venue_gaps={}
     for doc in upcoming_docs:
         for row in doc.get('matches',[]):
@@ -387,7 +388,15 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
     # Round-only gaps used to starve whenever surface/prize used all slots.
     # Reserve at most one slot from a normal batch (>=4), and only if a
     # current-day round is missing. Preserve small-batch and historical lanes.
-    round_reserved=next((v for v in round_ready if today_round_gaps.get(v[2])),None) if limit>=4 and len(ready)>=limit else None
+    round_reserved=None
+    if limit>=4 and len(ready)>=limit:
+        round_reserved=next((v for v in round_ready if today_round_gaps.get(v[2])),None)
+        if round_reserved is None:
+            # A near-future draw with missing rounds should not wait until
+            # match day just because older court/prize gaps fill the batch.
+            round_reserved=min((v for v in round_ready if future_round_gaps.get(v[2])),
+                               key=lambda v:(v[0],-len(future_round_gaps[v[2]]),v[2]),default=None)
+    report['upcomingRoundReserved']=int(round_reserved is not None and round_reserved[2] not in today_round_gaps)
     # Reserve one existing slot for a venue-only gap affecting several near-term
     # fixtures; never increase the request cap or bypass the six-hour cooldown.
     venue_ready.sort(key=lambda v:(not bool(today_venue_gaps.get(v[2])),v[0],-today_venue_gaps.get(v[2],0),-future_venue_gaps.get(v[2],0),v[2]))
@@ -410,7 +419,9 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
     near=[v for v in ready if v[2] in recent];history=[v for v in ready if v[2] not in recent]
     # Reserve up to half of the recent lane for today's actual missing
     # matches, keeping the other slots oldest-first for fair rotation.
-    today_ready=sorted((v for v in near if today_gap.get(v[2],0)),key=lambda v:(-today_gap[v[2]],v[0],v[2]))
+    today_ready=sorted((v for v in near if today_gap.get(v[2],0)),
+                       key=lambda v:(-today_gap[v[2]],-len(today_round_gaps.get(v[2],())),
+                                     -today_venue_gaps.get(v[2],0),v[0],v[2]))
     reserve=min(2,metadata_limit//4,len(history));near_limit=metadata_limit-reserve
     priority=today_ready[:near_limit//2]
     chosen=priority+[v for v in near if v not in priority][:near_limit-len(priority)]+history[:reserve]
