@@ -24,7 +24,7 @@ function prePrices(r){
  const p=r.priceInfo,start=time(r.start),at=time(p?.checkedAt),phase=String(p?.phase||'').toLowerCase();
  return !r.sourceConflicts&&r.kickoffConfirmed!==false&&p&&Number.isFinite(start)&&Number.isFinite(at)&&at<start&&p.inPlay!==true&&!['live','inplay','in_play'].includes(phase)&&(p.inPlay===false||['prematch','pre_match','pregame','open','opening','close','closing'].includes(phase))&&Array.isArray(r.prices)&&r.prices.length===2&&r.prices.every(v=>typeof v==='number'&&Number.isFinite(v)&&v>1);
 }
-function coverageReport(completed,ids,index){
+function coverageReport(completed,ids,index,cohortLabels=null,freezeLabels=false){
  const byGroup=new Map(),byId=new Map(),recovery=[];
  for(const r of completed){
   const id=String(r.id),rs=byId.get(id)||[];rs.push(r);byId.set(id,rs);
@@ -45,7 +45,9 @@ function coverageReport(completed,ids,index){
   // A calendar year is not a league season; do not infer it from match date.
   const season=r.season!=null?clean(r.season):seasons.size===1?clean([...seasons][0]):'Unknown';
   const country=clean(r.country),competition=clean(r.competition),gender=clean(r.gender);
-  const label=unbound&&keys.size!==1?['Unknown','Conflicting match identity','Unknown','Unknown']:[country,competition,gender,season];
+  const inferred=unbound&&keys.size!==1?['Unknown','Conflicting match identity','Unknown','Unknown']:[country,competition,gender,season];
+  const label=freezeLabels?(cohortLabels?.get(id)||inferred):inferred;
+  if(cohortLabels&&!freezeLabels)cohortLabels.set(id,label);
   const gk=JSON.stringify(label);
   if(!byGroup.has(gk))byGroup.set(gk,{country:label[0],competition:label[1],gender:label[2],season:label[3],...newCounts()});
   const odds=!unbound&&rs.some(prePrices);
@@ -111,9 +113,18 @@ function buildOverlay(sport,history,daily,previous={},snapshotDay=null){
  entries.sort((a,b)=>a.id.localeCompare(b.id));
  const index=new Map(entries.map(e=>[e.identity,e]));
  const completed=history.filter(r=>r.status==='completed'&&!r.sourceConflicts&&[1,2,'draw'].includes(r.winner)&&Array.isArray(r.score)&&r.score.length===2&&r.score.every(v=>v!=null));
- const coverage=coverageReport(completed,ids,index),baseline=coverageReport(completed,ids,new Map(baselineEntries.map(e=>[e.identity,e])));
+ const cohortLabels=new Map();
+ const coverage=coverageReport(completed,ids,index,cohortLabels),baseline=coverageReport(completed,ids,new Map(baselineEntries.map(e=>[e.identity,e])),cohortLabels,true);
  const metrics=['rankA','rankB','both','comparableRanks','chartReady'];
  coverage.archiveRecoveryComparison={basis:'same_current_completed_matches_previous_overlay_vs_rebuilt_archive',completed:coverage.completed,previousOverlayAvailable:previous?.version===1&&previous.sport===sport&&Array.isArray(previous.entries),metrics:Object.fromEntries(metrics.map(k=>[k,{before:baseline[k],after:coverage[k],net:coverage[k]-baseline[k]}]))};
+ const groupKey=g=>JSON.stringify([g.country,g.competition,g.gender,g.season]);
+ const baselineGroups=new Map(baseline.groups.map(g=>[groupKey(g),g]));
+ const previousAvailable=coverage.archiveRecoveryComparison.previousOverlayAvailable;
+ coverage.archiveRecoveryComparison.groups=coverage.groups.map(g=>{
+  const b=baselineGroups.get(groupKey(g));
+  if(!b||b.completed!==g.completed)throw Error('Recovery group cohort mismatch');
+  return {country:g.country,competition:g.competition,gender:g.gender,season:g.season,completed:g.completed,metrics:Object.fromEntries(metrics.map(k=>[k,{before:previousAvailable?b[k]:null,after:g[k],net:previousAvailable?g[k]-b[k]:null}]))};
+ }).sort((a,b)=>Math.abs(b.metrics.both.net??0)-Math.abs(a.metrics.both.net??0)||b.completed-a.completed||a.competition.localeCompare(b.competition));
  const priorTrend=previous?.version===1&&previous.sport===sport?previous.coverageTrend:null;
  const trend=snapshotDay===null?[]:coverageTrend(priorTrend,coverage,snapshotDay);
  return {version:1,sport,entries,coverage,coverageTrend:trend};
@@ -161,6 +172,10 @@ function selfTest(){
   trendSameDay:sameDay.coverageTrend.length===2,
   trendOtherSport:buildOverlay('basketball',[late],[old],day2,'2026-12-03').coverageTrend.length===1,
   trendInvalid:coverageTrend([{...day2.coverageTrend[0],both:99},{...day2.coverageTrend[0],day:'2026-12-04'}],day2.coverage,'2026-12-03').length===1,
+  groupRecoveryFirstRun:a.coverage.archiveRecoveryComparison.groups[0].metrics.both.before===null&&a.coverage.archiveRecoveryComparison.groups[0].metrics.both.after===1,
+  groupRecoveryStableSeason:(()=>{const prior=buildOverlay('football',[late],[]);const next=buildOverlay('football',[late],[old],prior);const g=next.coverage.archiveRecoveryComparison.groups[0];return g.season==='2026'&&g.completed===1&&g.metrics.both.before===0&&g.metrics.both.net===1})(),
+  groupRecoveryLoss:buildOverlay('football',[late],[{...old,standings:[s(3),s(8)]}],a).coverage.archiveRecoveryComparison.groups[0].metrics.both.net===-1,
+  groupRecoverySum:(()=>{const next=buildOverlay('football',[late,second],[old],buildOverlay('football',[late,second],[]));const d=next.coverage.archiveRecoveryComparison;return metricsSum(d.groups,'both')===d.metrics.both.net;function metricsSum(gs,k){return gs.reduce((n,g)=>n+g.metrics[k].net,0)}})(),
   duplicateNotCounted:buildOverlay('football',[late,late],[old]).coverage.completed===1
  };
  if(Object.values(checks).some(v=>!v))throw Error(JSON.stringify(checks));
