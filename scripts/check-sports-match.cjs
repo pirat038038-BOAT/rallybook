@@ -273,3 +273,34 @@ console.log('PASS: verified basketball box score binding, finite metrics, source
  }
  console.log('PASS: V3.5 rank bands, uncertainty, CSV and three-sport overlay integration');
  }
+
+ // V3.6: rank-gap x pre-match price matrix; boundaries, exclusions and orientation.
+ {
+ const pt=(gap,price,result='W',scope='x',label='League',oppPrice=2.5)=>({result,rankGap:gap,own:{rank:20,scope,label},opp:{rank:20+gap,scope,label},price,oppPrice,country:'TH',gender:'men'});
+ const points=[pt(-11,1.10),pt(-10,1.15,'L'),pt(-6,1.30),pt(-5,1.50,'D'),pt(-1,1.60),pt(0,1.70,'L'),pt(1,1.80),pt(5,1.90),pt(6,2.00),pt(10,2.01),pt(11,3),pt(1,1.80,'L'),pt(1,1.80,'W','y','=unsafe'),pt(1,1.80,'?'),{...pt(1,1.80),opp:null},{...pt(1,1.80),rankGap:2},{...pt(1,1.80),oppPrice:null},{...pt(1,1.80),price:1}];
+ const r=M.rankOddsMatrix(points),g=r.groups.find(x=>x.label.startsWith('League'));
+ assert.equal(r.total,18);assert.equal(r.covered,13);assert.equal(r.groups.length,2);assert.equal(g.total.n,12);
+ assert.equal(r.excluded.result,1);assert.equal(r.excluded.rank,1);assert.equal(r.excluded.scope,1);assert.equal(r.excluded.odds,2);
+ assert.equal(g.cells[0][0].n,1);assert.equal(g.cells[1][1].lossRate,100);assert.equal(g.cells[1][2].n,1);
+ assert.equal(g.cells[2][3].drawRate,100);assert.equal(g.cells[2][4].n,1);assert.equal(g.cells[3][5].winRate,0);
+ assert.equal(g.cells[4][6].n,2);assert.equal(g.cells[4][6].winRate,50);assert.equal(g.cells[4][7].n,1);
+ assert.equal(g.cells[5][8].n,1);assert.equal(g.cells[5][9].n,1);assert.equal(g.cells[6][9].n,1);
+ assert.equal(g.rowTotals[4].n,3);assert.equal(g.colTotals[6].n,2);assert.equal(g.cells[0][1].winRate,null);assert(g.cells[4][6].smallSample);
+ const opp=M.rankOddsMatrix(points,'opp').groups.find(x=>x.label.startsWith('League'));
+ assert.equal(opp.colTotals[9].n,12);assert.equal(opp.total.w,g.total.w);
+ assert.equal(M.rankOddsMatrix([]).coveragePct,null);assert.throws(()=>M.rankOddsMatrix(points,'bad'));
+ const html=M.rankOddsMatrixHtml(r,'lossRate'),csv=M.rankOddsMatrixCsv(r);
+ assert(html.includes('data-rank-odds-matrix')&&html.includes('100.00%')&&!html.includes('NaN'));
+ assert(csv.includes("'=unsafe"));assert.equal(csv.split('\r\n').length,141);
+ const {buildOverlay}=require('./build_team_historical_ranks.cjs');
+ const rank=n=>({rank:n,provider:'Test',source:'https://example.com/ranks',season:'2026',league:'League',scope:'overall',checkedAt:'2026-11-14T08:00:00Z'});
+ const row={...base,aId:'11',bId:'12',standings:[rank(4),rank(8)],prices:[1.75,2.2],priceInfo:{phase:'prematch',checkedAt:'2026-11-14T09:00:00Z'}};
+ for(const sport of ['football','basketball','volleyball']){
+  const bound=M.attachTeamRankOverlay([row],sport,buildOverlay(sport,[row],[]));
+  const a=M.rankOddsMatrix(M.teamRankModel(bound,'A')),b=M.rankOddsMatrix(M.teamRankModel(bound,'B'));
+  assert.equal(a.covered,1);assert.equal(a.groups[0].cells[4][6].winRate,100);
+  assert.equal(b.covered,1);assert.equal(b.groups[0].cells[2][9].winRate,0);
+  assert.equal(M.rankOddsMatrix(M.teamRankModel(bound,'A'),'opp').groups[0].cells[4][9].winRate,100);
+ }
+ console.log('PASS: V3.6 matrix boundaries, coverage, CSV and three-sport overlay integration');
+ }
