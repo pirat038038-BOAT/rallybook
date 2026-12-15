@@ -28,6 +28,12 @@ assert.equal(g.matches,6);assert.equal(g.timeEligible,5);assert.equal(g.timedMat
 const master=[{g,desc:{}},{g:{sport:'tennis',firstTime:'14:20',lastTime:'14:20',kickoffTimes:{'14:20':3},matches:3},desc:{}}];
 const bins=t.comparisonBuckets(master,'all',840,900,30);
 assert.equal(bins[0].count,5);assert.equal(bins[0].bySport.football,2);assert.equal(bins[0].bySport.tennis,3);assert.equal(bins[0].activeSports,2);assert.equal(bins[1].cumulative,5);
-assert.equal(t.timelineSheets(master,'all','2026-12-15',840,900,30).length,3);
+assert.equal(t.timelineSheets(master,'all','2026-12-15',840,900,30).length,4);
 assert.equal(t.timelineCSV(master,'all','2026-12-15',840,900).includes('ฟุตบอล'),true);
+assert.deepEqual(t.customWindow('15:35','18:10'),[935,1090]);
+assert.deepEqual(t.customWindow('23:59','24:00'),[1439,1440]);
+assert.equal(t.customWindow('18:00','14:00'),null);
+assert.equal(t.customWindow('24:00','24:00'),null);
+assert.deepEqual(t.axisTicks(935,990,30),[935,965,990]);
+const cov=t.coverageRows(master,'all');assert.equal(cov[0].eligible,5);assert.equal(cov[0].known,2);assert.equal(cov[0].percent,40);assert.equal(cov.find(x=>x.sport==='basketball').percent,null);
 console.log('Tournament timeline unit tests passed');

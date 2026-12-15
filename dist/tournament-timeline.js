@@ -51,6 +51,16 @@ function comparisonBuckets(entries,sport,lo,hi,step){
  let cumulative=0;for(const b of bins){b.cumulative=cumulative+=b.count;b.activeSports=Object.values(b.bySport).filter(n=>n>0).length;}
  return bins;
 }
+function customWindow(start,end){
+ const lo=minute(start),hi=end==='24:00'?1440:minute(end);
+ return lo!==null&&hi!==null&&hi>lo?[lo,hi]:null;
+}
+function coverageRows(entries,sport){
+ const groups=sport==='all'?Object.keys(SPORTS):[sport];
+ const sum=es=>{const eligible=es.reduce((n,e)=>n+(Number(e.g.timeEligible)||0),0),known=es.reduce((n,e)=>n+(Number(e.g.timedMatches)||0),0);return {eligible,known,missing:Math.max(0,eligible-known),percent:eligible?100*known/eligible:null};};
+ return [{sport:'total',...sum(entries)},...groups.map(k=>({sport:k,...sum(entries.filter(e=>entrySport(e,sport)===k))}))];
+}
+function axisTicks(lo,hi,step){const ticks=[lo];for(let t=lo+step;t<hi;t+=step)ticks.push(t);if(hi>lo)ticks.push(hi);return ticks;}
 function csvCell(value){let s=String(value??'');if(/^\s*[=+\-@]/.test(s)||/^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
 function timelineRows(entries,sport,date,lo,hi){
  const heads=['วันที่ (ไทย)','กีฬา','ประเทศ','ลีก / ทัวร์นาเมนต์','ประเภท / ระดับ','Match ทั้งหมด','Live ณ เวลาตรวจ','เริ่มคู่แรก','เริ่มคู่สุดท้าย','ทราบเวลา','จำนวนที่ควรมีเวลา','เริ่มแข่งในช่วงที่เลือก','เวลาที่ทราบในช่วง (จำนวน)'];
@@ -61,7 +71,7 @@ function timelineCSV(entries,sport,date,lo,hi){return '\uFEFF'+timelineRows(entr
 function timelineSheets(entries,sport,date,lo,hi,step){
  const sports=sport==='all'?Object.keys(SPORTS):[sport];
  const bins=comparisonBuckets(entries,sport,lo,hi,step);
- return [{name:'Tournament Timeline',rows:timelineRows(entries,sport,date,lo,hi)},{name:'Start Density',rows:[['วันที่ (ไทย)','เริ่มช่วง','สิ้นสุดช่วง',...sports.map(k=>SPORTS[k]),'รวม','สะสมในช่วงที่เลือก','จำนวนกีฬาที่มีคู่เริ่ม'],...bins.map(b=>[date,hhmm(b.start),hhmm(b.end),...sports.map(k=>b.bySport[k]||0),b.count,b.cumulative,b.activeSports])]},{name:'Scope',rows:[['ความหมาย','รายละเอียด'],['ช่วงเวลา','เวลาเริ่มตามตารางใน snapshot ไม่ใช่เวลาจบหรือจำนวนคู่กำลังแข่ง'],['ข้อมูลสะสม','นับจากต้นช่วงที่เลือก ไม่ใช่ยอดทั้งวันเสมอ'],['TBD','ไม่สมมุติเวลาเมื่อไม่ทราบ'],['ขอบเขต','เฉพาะรายการที่แสดงและเลือกตามตัวกรอง']]}];
+ return [{name:'Tournament Timeline',rows:timelineRows(entries,sport,date,lo,hi)},{name:'Start Density',rows:[['วันที่ (ไทย)','เริ่มช่วง','สิ้นสุดช่วง',...sports.map(k=>SPORTS[k]),'รวม','สะสมในช่วงที่เลือก','จำนวนกีฬาที่มีคู่เริ่ม'],...bins.map(b=>[date,hhmm(b.start),hhmm(b.end),...sports.map(k=>b.bySport[k]||0),b.count,b.cumulative,b.activeSports])]},{name:'Time Coverage',rows:[['ขอบเขต','ทราบเวลา','ควรมีเวลา','ขาดเวลา','Coverage %'],...coverageRows(entries,sport).map(r=>[r.sport==='total'?'รวม':SPORTS[r.sport],r.known,r.eligible,r.missing,r.percent===null?'':Number(r.percent.toFixed(2))])]},{name:'Scope',rows:[['ความหมาย','รายละเอียด'],['ช่วงเวลา','เวลาเริ่มตามตารางใน snapshot ไม่ใช่เวลาจบหรือจำนวนคู่กำลังแข่ง'],['ข้อมูลสะสม','นับจากต้นช่วงที่เลือก ไม่ใช่ยอดทั้งวันเสมอ'],['TBD','ไม่สมมุติเวลาเมื่อไม่ทราบ'],['ขอบเขต','เฉพาะรายการที่แสดงและเลือกตามตัวกรอง']]}];
 }
 const states=new WeakMap();
 function mount(panel,options){
@@ -77,6 +87,9 @@ function mount(panel,options){
   const controls=el('div',undefined,'rb-tl-controls');
   const windowLabel=el('label','ช่วงเวลา '),windowSelect=el('select');
   for(const [v,t] of [['0,1440','00:00–24:00'],['0,360','00:00–06:00'],['360,720','06:00–12:00'],['720,1080','12:00–18:00'],['1080,1440','18:00–24:00']]){const o=el('option',t);o.value=v;windowSelect.append(o);}windowLabel.append(windowSelect);
+  const customStart=el('input'),customEnd=el('input'),customBtn=el('button','ใช้ช่วงเวลาที่กำหนด'),customMsg=el('small');
+  customStart.type='time';customStart.value='12:00';customEnd.type='text';customEnd.value='24:00';customEnd.maxLength=5;customEnd.size=6;customEnd.placeholder='HH:MM / 24:00';customBtn.type='button';customMsg.setAttribute('role','status');
+  const startLabel=el('label','เริ่ม '),endLabel=el('label','ถึง ');startLabel.append(customStart);endLabel.append(customEnd);
   const tickLabel=el('label','ระยะเส้นเวลา '),tickSelect=el('select');
   for(const v of [60,30,15]){const o=el('option',v+' นาที');o.value=String(v);tickSelect.append(o);}tickLabel.append(tickSelect);
   const selectedLabel=el('label'),selectedOnly=el('input');selectedOnly.type='checkbox';selectedOnly.checked=true;selectedLabel.append(selectedOnly,doc.createTextNode(' เฉพาะรายการที่ติ๊กเลือก'));
@@ -84,15 +97,33 @@ function mount(panel,options){
   const exportBtn=el('button','Export Timeline CSV'),full=el('button','ขยายเต็มหน้าจอ');exportBtn.type=full.type='button';
   full.hidden=typeof wrap.requestFullscreen!=='function'||!doc.fullscreenEnabled;
   const excel=el('button','Export Timeline Excel');excel.type='button';
-  controls.append(windowLabel,tickLabel,selectedLabel,pointsLabel,exportBtn,excel,full);
+  const png=el('button','Export กราฟสรุป PNG');png.type='button';
+  controls.append(windowLabel,startLabel,endLabel,customBtn,customMsg,tickLabel,selectedLabel,pointsLabel,exportBtn,excel,png,full);
   const legend=el('div',undefined,'rb-tl-legend'),status=el('p',undefined,'rb-tl-note');status.setAttribute('role','status');
   const scroll=el('div',undefined,'rb-tl-scroll'),unknown=el('div',undefined,'rb-tl-note');
   const density=el('div',undefined,'rb-tl-note');density.setAttribute('aria-live','polite');
+  const coverage=el('div',undefined,'rb-tl-note');
   css.textContent+=' .rb-timeline .rb-tl-point{position:absolute;top:47px;width:9px;height:9px;border-radius:50%;border:1px solid white;transform:translateX(-50%);padding:0;z-index:2;cursor:pointer}.rb-timeline .rb-tl-point:focus-visible{outline:2px solid #111;outline-offset:2px}.rb-timeline .rb-tl-track:not(.rb-tl-axis){min-height:72px}.rb-timeline:fullscreen{background:#fff;color:#123f31;overflow:auto;padding:20px}.rb-timeline .rb-tl-density{display:flex;align-items:end;gap:2px;height:50px;margin:6px 0}.rb-timeline .rb-tl-density span{flex:1;min-width:0;background:#4d806c;min-height:1px}.rb-timeline .rb-tl-density span[data-peak]{background:#b45309}';
-  wrap.append(title,css,note,controls,legend,status,density,scroll,unknown);panel.append(wrap);
-  state={wrap,windowSelect,tickSelect,selectedOnly,pointsOn,legend,status,density,scroll,unknown,options};
+  wrap.append(title,css,note,controls,legend,status,coverage,density,scroll,unknown);panel.append(wrap);
+  state={wrap,windowSelect,tickSelect,selectedOnly,pointsOn,legend,status,coverage,density,scroll,unknown,options};
   states.set(panel,state);
   for(const c of [windowSelect,tickSelect,selectedOnly,pointsOn])c.addEventListener('change',()=>render(state));
+  customBtn.onclick=()=>{const range=customWindow(customStart.value,customEnd.value.trim());if(!range){customMsg.textContent='กรุณาใช้ HH:MM และเวลาสิ้นสุดมากกว่าเวลาเริ่ม (24:00 ได้)';return;}
+   const value=range.join(',');let option=[...windowSelect.options].find(o=>o.value===value);
+   if(!option){windowSelect.querySelector('[data-custom-window]')?.remove();option=el('option',hhmm(range[0])+'–'+hhmm(range[1])+' (กำหนดเอง)');option.value=value;option.dataset.customWindow='';windowSelect.append(option);}
+   windowSelect.value=value;customMsg.textContent='';render(state);};
+  png.onclick=()=>{try{const o=state.options,[lo,hi]=windowSelect.value.split(',').map(Number),step=Number(tickSelect.value),entries=o.entries.filter(e=>!selectedOnly.checked||e.checked),bins=comparisonBuckets(entries,o.sport,lo,hi,step),canvas=doc.createElement('canvas');
+    const sports=o.sport==='all'?Object.keys(SPORTS):[o.sport],w=Math.max(1200,100+bins.length*38),h=510+sports.length*34;canvas.width=w;canvas.height=h;
+    const ctx=canvas.getContext('2d');if(!ctx)throw Error('Canvas ไม่พร้อม');ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.fillStyle='#123f31';ctx.font='bold 22px sans-serif';ctx.fillText('Rallybook · '+o.date+' · '+hhmm(lo)+'–'+hhmm(hi)+' ICT',24,32);
+    ctx.font='15px sans-serif';ctx.fillText('จำนวนคู่ตามเวลาเริ่มที่ทราบ / ไม่ใช่ Live',24,58);
+    const x=100,y=95,bw=(w-x-25)/bins.length,peak=Math.max(1,...bins.map(b=>b.count)),maxC=Math.max(1,...bins.map(b=>b.cumulative));
+    for(let i=0;i<bins.length;i++){const b=bins[i],height=b.count/peak*145;ctx.fillStyle='#4d806c';ctx.fillRect(x+i*bw+3,y+170-height,Math.max(1,bw-6),height);ctx.fillStyle='#123f31';ctx.font='12px sans-serif';ctx.fillText(String(b.count),x+i*bw+4,y+165-height);ctx.fillText(hhmm(b.start),x+i*bw+2,y+190);}
+    ctx.fillStyle='#123f31';ctx.font='15px sans-serif';ctx.fillText('จำนวนสะสมภายในช่วงที่เลือก',24,320);ctx.strokeStyle='#2563eb';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,435);
+    bins.forEach((b,i)=>ctx.lineTo(x+(i+1)*bw,435-95*b.cumulative/maxC));ctx.stroke();ctx.fillText(String(bins.at(-1)?.cumulative||0),w-55,335);
+    const maxSport=Math.max(1,...bins.flatMap(b=>Object.values(b.bySport)));
+    sports.forEach((k,r)=>{const yy=475+r*34;ctx.fillStyle='#123f31';ctx.font='13px sans-serif';ctx.fillText(SPORTS[k],8,yy+19);bins.forEach((b,i)=>{const n=b.bySport[k]||0;ctx.fillStyle='rgba(37,99,235,'+(0.08+0.78*n/maxSport)+')';ctx.fillRect(x+i*bw,yy,bw-1,30);ctx.fillStyle=n/maxSport>0.65?'#fff':'#123f31';ctx.fillText(String(n),x+i*bw+5,yy+20);});});
+    canvas.toBlob(blob=>{if(!blob){customMsg.textContent='สร้าง PNG ไม่สำเร็จ';return;}const url=root.URL.createObjectURL(blob),a=el('a');a.href=url;a.download='Rallybook-start-summary-'+o.sport+'-'+o.date+'.png';a.click();root.setTimeout(()=>root.URL.revokeObjectURL(url),1000);},'image/png');
+   }catch(e){customMsg.textContent='Export PNG ไม่สำเร็จ: '+e.message;}};
   wrap.addEventListener('toggle',()=>{if(wrap.open)updateClock(state);});
   exportBtn.onclick=()=>{const o=state.options,[lo,hi]=state.windowSelect.value.split(',').map(Number),entries=o.entries.filter(e=>!selectedOnly.checked||e.checked);
    const url=root.URL.createObjectURL(new Blob([timelineCSV(entries,o.sport,o.date,lo,hi)],{type:'text/csv;charset=utf-8'})),a=el('a');a.href=url;a.download='Rallybook-timeline-'+o.sport+'-'+o.date+'.csv';a.click();root.setTimeout(()=>root.URL.revokeObjectURL(url),1000);};
@@ -121,10 +152,20 @@ function mount(panel,options){
   const nowLabel=el('span','เส้นประแดง = เวลาปัจจุบัน');nowLabel.style.color='#b91c1c';s.legend.append(nowLabel);
   s.status.textContent='วันที่ '+o.date+' · '+timed.length+' รายการในช่วงที่เลือก · ไม่ทราบเวลา '+missing.length+' รายการ · นอกช่วง '+(rows.length-timed.length-missing.length)+' รายการ';
   s.clock=el('span');s.status.append(doc.createTextNode(' · '),s.clock);
+  s.coverage.replaceChildren(el('strong','ความครบถ้วนเวลาเริ่มตามรายการที่เลือก (ทั้งวัน)'));
+  for(const c of coverageRows(all,o.sport)){if(o.sport!=='all'&&c.sport!=='total')continue;const p=el('p',(c.sport==='total'?'รวม':SPORTS[c.sport])+': '+c.known+'/'+c.eligible+' · '+(c.percent===null?'ไม่มีฐานคำนวณ':c.percent.toFixed(2)+'%')+' · ขาด '+c.missing);s.coverage.append(p);}
+  if(o.scopeNote)s.coverage.append(el('p',o.scopeNote));
   const bins=comparisonBuckets(all,o.sport,lo,hi,step),peak=Math.max(0,...bins.map(b=>b.count)),total=bins.reduce((n,b)=>n+b.count,0);
   s.density.replaceChildren(el('strong','จำนวนคู่ตามเวลาเริ่มที่ทราบจากตาราง (ไม่ใช่จำนวน Live)'));
   if(total){const peakText=bins.filter(b=>b.count===peak).map(b=>hhmm(b.start)+'–'+hhmm(b.end)).join(', ');s.density.append(el('p','เริ่มแข่งในช่วง '+total+' คู่ · สูงสุด '+peak+' คู่ / '+step+' นาที · '+peakText));
-   const chart=el('div',undefined,'rb-tl-density');chart.setAttribute('aria-label','กราฟจำนวนคู่ที่เริ่มในแต่ละช่วงเวลา');for(const b of bins){const col=el('span');col.style.height=(100*b.count/peak)+'%';col.title=hhmm(b.start)+'–'+hhmm(b.end)+' : '+b.count+' Match';if(b.count===peak)col.dataset.peak='';chart.append(col);}s.density.append(chart);
+   const scroll=el('div');scroll.style.overflowX='auto';
+   const chart=el('div',undefined,'rb-tl-density');chart.style.cssText='height:125px;min-width:'+Math.max(440,bins.length*58)+'px;align-items:stretch';chart.setAttribute('aria-label','กราฟจำนวนคู่ที่เริ่มในแต่ละช่วงเวลา');
+   for(const b of bins){const col=el('div');col.style.cssText='flex:1;display:flex;flex-direction:column;justify-content:end;text-align:center;min-width:0;font-size:11px';const num=el('b',String(b.count));const bar=el('span');bar.style.cssText='flex:none;display:block;height:'+(85*b.count/peak)+'px;min-height:0';bar.title=hhmm(b.start)+'–'+hhmm(b.end)+' : '+b.count+' Match';if(b.count===peak)bar.dataset.peak='';col.append(num,bar,el('small',hhmm(b.start)));chart.append(col);}scroll.append(chart);
+   const ns='http://www.w3.org/2000/svg',svg=doc.createElementNS(ns,'svg'),w=Math.max(440,bins.length*58),h=125;svg.setAttribute('viewBox','0 0 '+w+' '+h);svg.style.cssText='display:block;width:100%;min-width:'+w+'px';svg.setAttribute('role','img');svg.setAttribute('aria-label','กราฟจำนวนคู่เริ่มสะสมในช่วงที่เลือก');
+   const poly=doc.createElementNS(ns,'polyline'),pts=['0,100'];bins.forEach((b,i)=>pts.push(((i+1)*w/bins.length)+','+(100-85*b.cumulative/total)));poly.setAttribute('points',pts.join(' '));poly.setAttribute('fill','none');poly.setAttribute('stroke','#2563eb');poly.setAttribute('stroke-width','2');svg.append(poly);
+   const caption=el('p','กราฟเส้นสะสม · รวม '+total+' คู่ ณ สิ้นช่วง '+hhmm(hi));scroll.append(caption,svg);s.density.append(scroll);
+   const sports=o.sport==='all'?Object.keys(SPORTS):[o.sport],heat=el('div');heat.style.overflowX='auto';const table=el('table');table.style.cssText='border-collapse:collapse;min-width:'+Math.max(440,110+bins.length*48)+'px';const head=el('tr');head.append(el('th','กีฬา / เวลา'));for(const b of bins)head.append(el('th',hhmm(b.start)));table.append(head);
+   const maxSport=Math.max(1,...bins.flatMap(b=>Object.values(b.bySport)));for(const k of sports){const tr=el('tr');tr.append(el('th',SPORTS[k]));for(const b of bins){const n=b.bySport[k]||0,td=el('td',String(n));td.style.cssText='text-align:center;padding:5px;background:rgba(37,99,235,'+(0.08+0.78*n/maxSport)+');color:'+(n/maxSport>0.65?'white':'#123f31');td.title=SPORTS[k]+' '+hhmm(b.start)+'–'+hhmm(b.end)+' : '+n+' คู่';tr.append(td);}table.append(tr);}heat.append(table);s.density.append(el('strong','Heatmap · จำนวนคู่เริ่มแยกตามกีฬา'),heat);
   }else s.density.append(el('p','ไม่มีเวลาเริ่มที่ยืนยันได้ในช่วงนี้'));
   if(total){
    const detail=el('details'),summary=el('summary','ตารางเวลาเริ่ม · จำนวนสะสม'+(o.sport==='all'?' · เปรียบเทียบ 5 กีฬา':''));detail.append(summary);
@@ -135,11 +176,11 @@ function mount(panel,options){
    s.density.append(detail);
   }
   const left=s.scroll.scrollLeft;s.scroll.replaceChildren();
-  s.scroll.style.setProperty('--tl-width',Math.max(720,(hi-lo)/step*44)+'px');s.scroll.style.setProperty('--tl-step',pct(lo+step)+'%');
+  s.scroll.style.setProperty('--tl-width',Math.max(720,(hi-lo)/step*44)+'px');s.scroll.style.setProperty('--tl-step',Math.min(100,pct(lo+step))+'%');
   const makeRow=()=>{const row=el('div',undefined,'rb-tl-row'),name=el('div',undefined,'rb-tl-name'),track=el('div',undefined,'rb-tl-track');row.append(name,track);s.scroll.append(row);return {name,track};};
   const line=track=>{const n=el('span',undefined,'rb-tl-now');n.hidden=true;n.setAttribute('aria-hidden','true');track.append(n);};
   const axis=makeRow();axis.name.textContent='ลีก / ทัวร์นาเมนต์';axis.track.classList.add('rb-tl-axis');
-  for(let t=lo;t<=hi;t+=step){const tick=el('span',hhmm(t),'rb-tl-tick');tick.style.left=pct(t)+'%';if(t===lo)tick.style.transform='none';if(t===hi)tick.style.transform='translateX(-100%)';axis.track.append(tick);}line(axis.track);
+  for(const t of axisTicks(lo,hi,step)){const tick=el('span',hhmm(t),'rb-tl-tick');tick.style.left=pct(t)+'%';if(t===lo)tick.style.transform='none';if(t===hi)tick.style.transform='translateX(-100%)';axis.track.append(tick);}line(axis.track);
   const labelFor=e=>[o.sport==='all'?SPORTS[e.g.sport]:'',e.g.title,e.desc.countryLabel||e.g.country,e.desc.typeLabel||e.desc.category||e.g.level].filter(Boolean).join(' · ');
   const counts=e=>e.g.matches+' Match · Live '+(e.g.live||0)+' · ทราบเวลา '+(e.g.timedMatches||0)+'/'+(e.g.timeEligible||0);
   const open=e=>{if(typeof e.open==='function')e.open();};
@@ -155,7 +196,7 @@ function mount(panel,options){
   s.scroll.scrollLeft=left;updateClock(s);
  }
 }
-const api={minute,hhmm,range,visibleRange,category,bangkok,kickoffPoints,kickoffBuckets,snapshotGroup,comparisonBuckets,timelineRows,timelineCSV,timelineSheets,mount};
+const api={minute,hhmm,range,visibleRange,category,bangkok,kickoffPoints,kickoffBuckets,snapshotGroup,comparisonBuckets,timelineRows,timelineCSV,timelineSheets,customWindow,coverageRows,axisTicks,mount};
 if(typeof module==='object'&&module.exports)module.exports=api;
 else root.RallybookTournamentTimeline=api;
 })(typeof window!=='undefined'?window:globalThis);
