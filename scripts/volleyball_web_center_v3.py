@@ -98,7 +98,7 @@ def page_html(title,body):
     nav+="".join('<a class="sub" href="'+link("/leagues",continent=area)+'">› '+e(area)+'</a>' for area in AREAS)
     nav+='<div class="nav-label">Analytics</div><a href="/season-center">Season / Standings / Form</a><a href="/h2h">Head to Head</a>'
     nav+="".join('<a href="'+link("/browse",entity=key)+'">'+label+'</a>' for label,key in (("Teams","teams"),("Players","people"),("Ranking Center","ranking-center"),("Seasons","seasons"),("Transfers","transfers")))
-    nav+='<div class="nav-label">Data Center</div><a href="/coverage">Priority A Coverage</a><a href="/canonical-audit">250 League Binding Audit</a><a href="/season-inventory">250 League Season Inventory</a><a href="/team-inventory">250 League Team Inventory</a><a href="/upcoming-inventory">250 League Upcoming Fixtures</a><a href="/history-inventory">250 League Historical Results</a><a href="/standings-inventory">250 League Standings</a><a href="/opponent-rank">Historical Opponent Ranking</a><a href="/browse?entity=quality">Data Quality</a>'
+    nav+='<div class="nav-label">Data Center</div><a href="/coverage">Priority A Coverage</a><a href="/canonical-audit">250 League Binding Audit</a><a href="/season-inventory">250 League Season Inventory</a><a href="/team-inventory">250 League Team Inventory</a><a href="/upcoming-inventory">250 League Upcoming Fixtures</a><a href="/history-inventory">250 League Historical Results</a><a href="/standings-inventory">250 League Standings</a><a href="/opponent-rank">Historical Opponent Ranking</a><a href="/form-inventory">250 League Form Analysis</a><a href="/browse?entity=quality">Data Quality</a>'
     return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+e(title)+'</title><style>'+CSS+'</style><header><h1>Rallybook – Volleyball Center</h1></header><main><div class="shell"><aside class="sidebar">'+nav+'</aside><div class="content"><h1>'+e(title)+'</h1>'+body+'<p><small>Local preview · stored data only</small></p></div></div></main></html>'
 def leagues(conn,p):
     import json
@@ -723,6 +723,41 @@ def opponent_rank_page(conn,p):
     body+=pagination("/opponent-rank",p,page,data["total"],data["pageSize"])+"<p>"+e(data["note"])+"</p>"
     return page_html("250 League Historical Opponent Ranking",body)
 
+def form_inventory_page(conn,p):
+    from volleyball_form_inventory_v642 import build
+    from volleyball_canonical_binding_audit_v635 import audit
+    base=audit(conn)
+    priority=p.get("priority") or None
+    country=p.get("country") or None
+    gender=p.get("gender") or None
+    league_key=p.get("league_key") or None
+    season=p.get("season") or None
+    team_id=integer(p,"team_id",0) or None
+    side=p.get("side") or "overall"
+    page=integer(p,"page",1)
+    data=build(conn,datetime.now(timezone.utc).isoformat(),priority=priority,country=country,
+               gender=gender,league_key=league_key,season=season,team_id=team_id,side=side,page=page)
+    if data["state"]!="audited":
+        return page_html("250 League Form Analysis","<p>Required database schema is missing.</p>"+table([{"missing_table":v} for v in data["missingTables"]]))
+    targets=base["rows"]
+    options=[(r["key"],r["country"]+" · "+r["league"]+" · "+r["gender"]) for r in targets
+             if (not country or r["country"]==country) and (not gender or r["gender"]==gender)
+             and (not priority or r["priority"]==priority)]
+    form='<form action="/form-inventory">'
+    form+=select_field("priority",[(v,v) for v in "ABCD"],priority,"All priorities")
+    form+=select_field("country",[(v,v) for v in sorted({r["country"] for r in targets})],country,"All countries")
+    form+=select_field("gender",[("M","Men"),("W","Women")],gender,"All genders")
+    form+=select_field("league_key",options,league_key,"All leagues")
+    form+=select_field("season",[(v,v) for v in sorted({s["label"] for r in targets for s in r["seasons"]},reverse=True)],season,"All seasons")
+    form+=select_field("side",[(v,v.title()) for v in ("overall","home","away")],side)
+    form+='<label>Team ID <input type="number" min="1" name="team_id" value="'+e(team_id if team_id is not None else "")+'"></label><button>Filter</button></form>'
+    body=cards({"Targets":data["targetCompetitions"],"Selected leagues":data["selectedCompetitions"],
+                "Team-season memberships":data["total"],"Blocked memberships":data["blockedMemberships"]})
+    body+=form+section("Result eligibility",table(data["memberships"]))
+    body+=section("Form windows 5 / 10 / 15 / 20 / 25",table(data["rows"]))
+    body+=pagination("/form-inventory",p,page,data["total"],data["pageSize"])+"<p>"+e(data["note"])+"</p>"
+    return page_html("250 League Form Analysis",body)
+
 def render(conn,path,params):
     if path=="/":
         return page_html("ภาพรวมฐานข้อมูล",cards(inventory(conn)))
@@ -734,6 +769,7 @@ def render(conn,path,params):
     if path=="/history-inventory":return history_inventory_page(conn,params)
     if path=="/standings-inventory":return standings_inventory_page(conn,params)
     if path=="/opponent-rank":return opponent_rank_page(conn,params)
+    if path=="/form-inventory":return form_inventory_page(conn,params)
     if path=="/daily":return daily_page(conn,params)
     if path=="/season-center":return season_page(conn,params)
     if path=="/h2h":return h2h_page(conn,params)
