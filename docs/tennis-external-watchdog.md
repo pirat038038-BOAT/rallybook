@@ -8,8 +8,10 @@ From the local Rallybook repository:
 
 ```powershell
 py -3 scripts/tennis-external-watchdog.py --self-test
-py -3 scripts/tennis-external-watchdog.py --log tennis-watchdog.jsonl
+py -3 scripts/tennis-external-watchdog.py --verify-snapshot --log tennis-watchdog.jsonl
 ```
+
+With --verify-snapshot, the watchdog also downloads today's compressed match file, checks date, row and tournament counts, and player/event references, then rechecks the index to avoid mixing releases. It does not validate all source fields or browser rendering.
 
 Exit 0 = fresh; 2 = stale/invalid evidence; 3 = endpoint or log unavailable. Coverage is the count of priced fixtures, not proof of current bookmaker quotes.
 
