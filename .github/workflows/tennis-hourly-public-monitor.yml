@@ -3,6 +3,11 @@ on:
   schedule:
     - cron: '8,38 * * * *'
   workflow_dispatch:
+  # A completed hourly run is another opportunity to verify the live site.
+  workflow_run:
+    workflows: ['Rallybook hourly five-sport data refresh']
+    types: [completed]
+    branches: [main]
   push:
     branches: [main]
     paths:
@@ -17,6 +22,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify:
+    # Only trust main-branch runs in this repository, never fork/PR output.
+    if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main' && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure')) }}
     permissions:
       contents: read
       actions: read
@@ -40,6 +47,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Record verification trigger
+        env:
+          TRIGGER_EVENT: ${{ github.event_name }}
+          UPSTREAM_RUN: ${{ github.event.workflow_run.id || '' }}
+          UPSTREAM_RESULT: ${{ github.event.workflow_run.conclusion || '' }}
+        run: |
+          printf '## Verification trigger\n\nEvent: %s\n\nUpstream run: %s\n\nUpstream result: %s\n' "$TRIGGER_EVENT" "$UPSTREAM_RUN" "$UPSTREAM_RESULT" >> "$GITHUB_STEP_SUMMARY"
       - name: Test freshness boundary and evidence checks
         run: node scripts/check-tennis-hourly-public.cjs --self-test
       - name: Test recovery safety and cooldown without dispatching
