@@ -78,7 +78,7 @@ function fixtureRecovery(report,collector,reservation,cooldowns,now=Date.now()){
 }
 function build(master,archiveDates,read,now=Date.now()){
  const boxes=new Map();const readBox=date=>{if(!boxes.has(date)){try{boxes.set(date,read('boxscore',date))}catch{boxes.set(date,null)}}return boxes.get(date);};
- if(master?.sport!=='basketball'||!Array.isArray(master.leagues)||master.leagues.length!==119||new Set(master.leagues.map(l=>l.id)).size!==119)throw Error('invalid league master');
+ if(master?.sport!=='basketball'||!Array.isArray(master.leagues)||!master.leagues.length||master.leagues.some(l=>!l||typeof l.id!=='string'||!l.id.trim())||new Set(master.leagues.map(l=>l.id)).size!==master.leagues.length||!Number.isFinite(now))throw Error('invalid league master');
  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date(now)),from=shift(today,-30),to=shift(today,7);
  const manifests=Object.fromEntries(['canonical','api'].map(k=>[k,[...new Set(archiveDates[k].filter(dateOk))].sort()]));
  const rawIdentityCounts=new Map(),assignmentCounts=new Map();
@@ -118,6 +118,12 @@ function selfTest(assert){
  const r={id:'api-basketball-123',sourceMatchId:'123',provider:'API-Basketball',source,leagueId:'125',country:'China',competition:'WCBA Women',competitionType:'League',season:'2026-2027',aId:1,bId:2,a:'A',b:'B',date:day,start:day+'T12:00:00+07:00',score:[80,75],winner:1,status:'completed'};
  const board={sport:'basketball',date:day,provider:'API-Basketball',source,sourceOnly:true,checkedAt:day+'T10:00:00Z',matches:[r]};
  const report=build(master,{canonical:[],api:[day]},()=>board,now);
+ for(const size of [1,120,150]){
+  const expanded={sport:'basketball',leagues:[l,...Array.from({length:size-1},(_,i)=>({id:'X'+i,gender:'men'}))]};
+  const result=build(expanded,{canonical:[],api:[day]},()=>board,now);
+  assert.equal(result.summary.total,size);assert.equal(result.summary.mapped,1);assert.equal(result.summary.unmapped,size-1);assert.equal(result.coverage.mapping.eligible,size);assert.equal(result.leagues[0].completed,1);
+ }
+ for(const leagues of [[],[l,l],[{id:' '}],[null]])assert.throws(()=>build({sport:'basketball',leagues},{canonical:[],api:[]},()=>null,now),/invalid league master/);
  assert.equal(report.summary.observedLeagues,1);assert.equal(report.leagues[0].completed,1);assert.equal(report.leagues[1].matches,null);assert.equal(report.measured.api.missingDays,37);
  const missing=build(master,{canonical:[],api:[]},()=>null,now);assert.equal(missing.leagues[0].status,'archive_unavailable');assert.equal(missing.leagues[0].matches,null);
  const empty=build(master,{canonical:[],api:[day]},()=>({...board,matches:[]}),now);assert.equal(empty.leagues[0].matches,0);assert.equal(empty.leagues[0].status,'no_matching_rows_in_observed_boards');
