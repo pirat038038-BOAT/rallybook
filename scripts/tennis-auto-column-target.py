@@ -95,6 +95,33 @@ def compare_missing(current, previous):
                      'persistentMissingIds':sorted(before&after&common)}
     return result
 
+def before_after(current,previous,same_high_definition=False):
+    """Use common eligible IDs for comparable improvement; separate scope changes."""
+    if current.get('state')!='checked' or previous.get('state')!='checked':return {}
+    output={}
+    for field,col in current.get('columns',{}).items():
+        old=previous.get('columns',{}).get(field,{})
+        if field in ('careerHighA','careerHighB') and not same_high_definition:
+            output[field]={'state':'definition_changed','beforePct':old.get('pct'),'afterPct':col.get('pct')}
+            continue
+        if not all(isinstance(c.get('eligibleMatchIds'),list) and isinstance(c.get('missingMatchIds'),list) for c in (col,old)):
+            output[field]={'state':'unavailable'}
+            continue
+        a,b=set(old['eligibleMatchIds']),set(col['eligibleMatchIds'])
+        ma,mb=set(old['missingMatchIds']),set(col['missingMatchIds'])
+        if len(a)!=old.get('eligible') or len(b)!=col.get('eligible') or not ma<=a or not mb<=b or len(ma)!=old.get('missing') or len(mb)!=col.get('missing'):
+            output[field]={'state':'invalid_evidence'};continue
+        common=a&b
+        before,after=len(common-ma),len(common-mb)
+        n=len(common)
+        output[field]={'state':'comparable' if n else 'no_common_eligible',
+            'before':metric(len(a),len(a-ma)),'after':metric(len(b),len(b-mb)),
+            'commonEligible':n,'beforeCommonKnown':before,'afterCommonKnown':after,
+            'deltaPercentagePoints':round(100*(after-before)/n,2) if n else None,
+            'recovered':len((ma-mb)&common),'regressed':len((mb-ma)&common),
+            'addedEligible':len(b-a),'removedEligible':len(a-b)}
+    return output
+
 def compare_rank_groups(current, previous):
     """Only compare IDs that remain eligible in the same group on the same date."""
     if current.get('state')!='checked' or previous.get('state')!='checked':return {}
@@ -155,6 +182,17 @@ def self_test():
     delta=compare_missing(day(['a','b','c','new'],['b','c','new']),day(['a','b','c','old'],['a','b','old']))['priceAB']
     assert delta=={'commonEligible':3,'recovered':1,'regressed':1,'stillMissing':1,'persistentMissingIds':['b']}
     assert compare_missing(day(['a'],[]),{'state':'missing'})=={}
+    def sample(ids,missing,field='priceAB'):
+        return {'state':'checked','columns':{field:{**metric(len(ids),len(ids)-len(missing)),'eligibleMatchIds':ids,'missingMatchIds':missing}}}
+    before=sample(['a','b','c','old'],['a','b','old'])
+    after=sample(['a','b','c','new'],['b'])
+    change=before_after(after,before)['priceAB']
+    assert change['commonEligible']==3 and change['beforeCommonKnown']==1 and change['afterCommonKnown']==2
+    assert change['deltaPercentagePoints']==33.33 and change['recovered']==1 and change['regressed']==0
+    assert change['addedEligible']==change['removedEligible']==1
+    assert before_after(sample(['z'],[]),before)['priceAB']['deltaPercentagePoints'] is None
+    assert before_after(sample(['a'],[],'careerHighA'),sample(['a'],['a'],'careerHighA'))['careerHighA']['state']=='definition_changed'
+    assert before_after(sample(['a'],[],'careerHighA'),sample(['a'],['a'],'careerHighA'),True)['careerHighA']['deltaPercentagePoints']==100
     row=[None]*16;row[2]='event';row[10]='singles';row[15]='women'
     col={'eligibleMatchIds':['te-1'],'missingMatchIds':['te-1']}
     grouped=grouped_rank_coverage({'te-1':[row]},{'event':{'level':'ITF_W15'}},{'numericRankA':col})
@@ -242,6 +280,7 @@ def main():
             'days':days,'basis':'Final retained canonical snapshots; age requires date of birth, career high requires confirmed player-profile evidence without unresolved rank conflicts; both distinct members required for doubles. Numeric ranking excludes explicit unranked zero; rankA/B include verified unranked records. Specific surface excludes mixed courts. Winner/score only completed. AI analysis derived, not a source field. No guarantee of worldwide or provider coverage.'}
     report['sourceFreshness']=source_freshness(report['fixtureSourceUpdatedAt'],now)
     report['auditState']='checked'
+    report['careerHighCoverageDefinition']='confirmed_conflict_free_distinct_complete_side_v1'
     dest=DAILY/'auto-column-coverage.json';tmp=dest.with_suffix('.tmp')
     try:previous=json.loads(dest.read_text())
     except (OSError,ValueError):previous={}
@@ -250,18 +289,29 @@ def main():
         for d in days:
             d['changeSincePreviousAudit']=compare_missing(d,previous_days.get(d['date'],{}))
             d['rankGroupChanges']=compare_rank_groups(d,previous_days.get(d['date'],{}))
+            old_day=previous_days.get(d['date'],{})
+            same_definition=previous.get('careerHighCoverageDefinition')==report['careerHighCoverageDefinition']
+            d['beforeAfter']={'beforeGeneratedAt':previous.get('generatedAt'),'afterGeneratedAt':report['generatedAt'],
+                'beforeFixtureSourceUpdatedAt':previous.get('fixtureSourceUpdatedAt'),'afterFixtureSourceUpdatedAt':report['fixtureSourceUpdatedAt'],
+                'columns':before_after(d,old_day,same_definition)}
     for d in days:
         d['rankRecoveryPriorities']=rank_recovery_priorities(d)
     report['columnRecoveryQueue']=column_recovery_queue(days)
     report['todayTargetMet']=report['sourceFreshness']['state']=='fresh' and bool(days and days[0].get('allApplicableMet'))
     tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':')),encoding='utf-8');os.replace(tmp,dest)
-    print(json.dumps({'date':report['date'],'days':[{k:v for k,v in d.items() if k not in ('columns','rankGroups','rankGroupChanges','rankRecoveryPriorities')} for d in days]},ensure_ascii=False),flush=True)
+    print(json.dumps({'date':report['date'],'days':[{k:v for k,v in d.items() if k not in ('columns','rankGroups','rankGroupChanges','rankRecoveryPriorities','beforeAfter')} for d in days]},ensure_ascii=False),flush=True)
     summary=os.environ.get('GITHUB_STEP_SUMMARY')
     if summary:
         with open(summary,'a',encoding='utf-8') as out:
             out.write('\n### Tennis daily 90% coverage (final snapshot)\n')
             for d in days:
                 out.write('\n- '+d['date']+': '+d['state']+'; below 90%: '+', '.join(d.get('below90',[]))+'\n')
+                comparison=d.get('beforeAfter',{})
+                if comparison.get('columns'):
+                    out.write('\nBefore: '+str(comparison.get('beforeGeneratedAt'))+'; after: '+str(comparison.get('afterGeneratedAt'))+'\n\n| Column | Before / eligible | After / eligible | Common delta (pp) | Recovered | Regressed | State |\n|---|---:|---:|---:|---:|---:|---|\n')
+                    for field,c in comparison['columns'].items():
+                        b,a=c.get('before',{}),c.get('after',{})
+                        out.write('| '+field+' | '+str(b.get('known','—'))+'/'+str(b.get('eligible','—'))+' | '+str(a.get('known','—'))+'/'+str(a.get('eligible','—'))+' | '+str(c.get('deltaPercentagePoints'))+' | '+str(c.get('recovered','—'))+' | '+str(c.get('regressed','—'))+' | '+c['state']+' |\n')
 if __name__=='__main__':
     import sys
     if '--self-test' in sys.argv:self_test()
