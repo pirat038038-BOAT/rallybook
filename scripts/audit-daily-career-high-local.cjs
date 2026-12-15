@@ -14,6 +14,7 @@ const validTour=t=>['men','women'].includes(t);
 const linked=p=>typeof resolver.profileURL==='function'?resolver.profileURL(p,data):resolver.url(p?.url);
 const isTeam=(key,p)=>key.startsWith('doubles-team/')||String(p.url||'').includes('/doubles-team/')||Array.isArray(p.members);
 const people=new Map(),teams={withMembers:0,withoutMembers:0,memberSlots:0,missingMemberSlots:0,unlinkedMemberSlots:0,duplicateLinkedMemberSlots:0,newLinkedMembers:0};
+const teamRecovery={teamsWithNoMembers:0,candidateSlots:0,recoveredSlots:0,confirmed:0,archiveOnly:0,review:0,stillMissing:0,teamsFullyRecoverable:0,teamsPartlyRecoverable:0};
 let individualEntries=0;
 for(const [key,p] of Object.entries(registry.players||{})){
  if(isTeam(key,p))continue;
@@ -25,6 +26,21 @@ for(const [key,p] of Object.entries(registry.players||{})){
  const members=Array.isArray(p.members)?p.members.slice(0,2):[];
  teams[members.length?'withMembers':'withoutMembers']++;
  teams.missingMemberSlots+=2-members.length;
+ if(!members.length){
+  teamRecovery.teamsWithNoMembers++;
+  teamRecovery.candidateSlots+=2;
+  const recovered=typeof resolver.savedTeamMembers==='function'&&p.url==='https://www.tennisexplorer.com/'+key+'/'?resolver.savedTeamMembers(p,data,index,p.gender):[];
+  let n=0;
+  for(const m of recovered){
+   if(!m)continue;
+   const value=api.dailyCareerHigh(m,'doubles',data,index);
+   if(!value)continue;
+   n++;teamRecovery[value.needsReview?'review':value.confirmed?'confirmed':'archiveOnly']++;
+  }
+  teamRecovery.recoveredSlots+=n;teamRecovery.stillMissing+=2-n;
+  if(n===2)teamRecovery.teamsFullyRecoverable++;
+  else if(n===1)teamRecovery.teamsPartlyRecoverable++;
+ }
  teams.memberSlots+=members.length;
  for(const m of members){
   if(!m||typeof m!=='object'){teams.unlinkedMemberSlots++;continue}
@@ -61,4 +77,4 @@ for(const c of [...Object.values(counts),total]){
 }
 if(teams.memberSlots!==teams.unlinkedMemberSlots+teams.duplicateLinkedMemberSlots+teams.newLinkedMembers)throw Error('Team accounting mismatch');
 if(total.slots!==people.size*2)throw Error('Player accounting mismatch');
-console.log('TENNIS_DAILY_CAREER_HIGH_LOCAL_AUDIT '+JSON.stringify({checkedRegistryEntries:individualEntries,uniqueAuditedProfiles:people.size,registryAsOf:registry.asOf||null,sourceCheckedAt:data.combinedCoverage?.checkedAt||null,scope:'Retained upcoming registry; linked individual profiles deduplicated by URL, unresolved individual entries kept separate; both disciplines audited separately, not daily match slots; unknown team members counted separately; historical candidates are not recovered ranks',teams,total,byType:counts}));
+console.log('TENNIS_DAILY_CAREER_HIGH_LOCAL_AUDIT '+JSON.stringify({checkedRegistryEntries:individualEntries,uniqueAuditedProfiles:people.size,registryAsOf:registry.asOf||null,sourceCheckedAt:data.combinedCoverage?.checkedAt||null,scope:'Retained upcoming registry; linked individual profiles deduplicated by URL, unresolved individual entries kept separate; both disciplines audited separately, not daily match slots; unknown team members counted separately; historical candidates are not recovered ranks',teams,teamRecovery:{...teamRecovery,scope:'registry-only recovery preview; individual rank display requires verified fixture evidence, not a count of published matches'},total,byType:counts}));
