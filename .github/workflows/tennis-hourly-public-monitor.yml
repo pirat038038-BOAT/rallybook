@@ -12,6 +12,7 @@ on:
     branches: [main]
     paths:
       - 'scripts/check-tennis-hourly-public.cjs'
+      - 'scripts/tennis-external-watchdog.py'
       - 'scripts/check-tennis-scheduler-health.cjs'
       - 'scripts/recover-tennis-hourly-public.cjs'
       - '.github/workflows/tennis-hourly-public-monitor.yml'
@@ -40,6 +41,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /scripts/check-tennis-hourly-public.cjs
+            /scripts/tennis-external-watchdog.py
             /scripts/check-tennis-scheduler-health.cjs
             /scripts/recover-tennis-hourly-public.cjs
             /dist/daily/index.json
@@ -58,6 +60,8 @@ jobs:
         run: node scripts/check-tennis-hourly-public.cjs --self-test
       - name: Test recovery safety and cooldown without dispatching
         run: node scripts/recover-tennis-hourly-public.cjs --self-test
+      - name: Test portable external watchdog without network requests
+        run: python3 scripts/tennis-external-watchdog.py --self-test
       - name: Test scheduler delivery audit
         run: node scripts/check-tennis-scheduler-health.cjs --self-test
       - name: Report schedule gaps separately from public data freshness
