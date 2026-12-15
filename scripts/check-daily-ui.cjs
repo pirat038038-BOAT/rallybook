@@ -874,6 +874,29 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  console.log('TENNIS_DAILY_LEGACY_HTML_AND_NONBLOCKING_PROFILE_REGRESSION passed');
 })().catch(e=>{console.error(e);process.exitCode=1});
 
+// Browser without gzip transport: recover the exact rank from plain JSON.
+(async()=>{
+ const calls=[],legacyDoc={hidden:false,getElementById:id=>id==='section-select'?{value:'history'}:null};
+ const compact={...highData,transport:'daily-career-high-v1',combinedCoverage:{checkedAt:'2026-12-15T12:00:00Z'}};
+ let stale=false;
+ const env={...context,window:{addEventListener(){}},document:legacyDoc,fetch:async path=>{
+  calls.push(path);
+  if(path==='/api/data/career-high-daily.json')return new Response(JSON.stringify(stale?{...compact,combinedCoverage:{checkedAt:'2026-12-14T12:00:00Z'}}:compact));
+  return new Response('unavailable',{status:503});
+ }};
+ vm.createContext(env);
+ vm.runInContext(fs.readFileSync('dist/career-high-resolver.js','utf8'),env);
+ vm.runInContext(source,env);
+ const R=env.window.dailyTest;
+ assert.equal(await R.refreshCareerHigh(1000000),true);
+ assert.equal(R.dailyCareerHigh(highPlayer,'singles').rank,12);
+ assert.deepEqual(calls,['/api/data/career-high.json.gz','/api/data/career-high-daily.json']);
+ stale=true;
+ assert.equal(await R.refreshCareerHigh(1120001),true);
+ assert.equal(R.dailyCareerHigh(highPlayer,'singles').rank,12);
+ console.log('PASS plain JSON rank recovery and stale snapshot retention');
+})().catch(e=>{console.error(e);process.exitCode=1});
+
 // Read actual gzip bytes, not just mocked parsed JSON. A failed newer refresh must
 // not silently downgrade to the retained old JSON once gzip has succeeded.
 (async()=>{
@@ -899,7 +922,7 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  fail=true;
  assert.equal(await R.refreshCareerHigh(1120001),true);
  assert.equal(R.dailyCareerHigh(highPlayer,'singles').rank,9);
- assert.deepEqual(calls,['/api/data/career-high.json.gz','/api/data/career-high.json.gz','career-high.json.gz']);
+ assert.deepEqual(calls,['/api/data/career-high.json.gz','/api/data/career-high.json.gz','/api/data/career-high-daily.json','career-high.json.gz']);
  assert(R.rank({},'2026-12-08',31).includes('#31'));
  console.log('PASS actual gzip Career High decode, no stale JSON downgrade, retained rank, original match rank');
 })().catch(e=>{console.error(e);process.exitCode=1});
