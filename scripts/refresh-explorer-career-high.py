@@ -785,6 +785,40 @@ def archive_publications(folder,today):
         if not isinstance(rows,dict) or len(rows)<100 or not all(isinstance(x,dict) and type(x.get('rank')) is int and 0<x['rank']<=100000 and url_key(u)==u for u,x in rows.items()) or min(x['rank'] for x in rows.values())!=1:continue
         yield day,tour,kind,pub['source'],rows
 
+def archive_name_compatible(player, row, known, tour):
+    """Relax name formatting only for the same canonical URL and known tour."""
+    left=player.get('name','');right=row.get('name','')
+    if name_key(left) and name_key(left)==name_key(right):return True
+    if known not in ('men','women') or known!=tour:return False
+    def normalized(s):
+        return ''.join(c for c in unicodedata.normalize('NFKD',str(s).casefold()) if not unicodedata.combining(c)).replace("'",'').replace('’','').strip()
+    def year(s):
+        m=re.search(r'\s*\((\d{4})\)$',normalized(s))
+        return m[1] if m else None
+    def tokens(s):
+        return re.findall(r'[^\W_]+',re.sub(r'\s*\(\d{4}\)$','',normalized(s)))
+    def remaining(full,part):
+        rest=list(full)
+        for token in part:
+            if token not in rest:return None
+            rest.remove(token)
+        return rest
+    dob=player.get('birthDate');other=row.get('birthDate')
+    if dob and other and dob!=other:return False
+    years={y for y in (year(left),year(right)) if y}
+    if len(years)>1 or (years and (not (dob or other) or (dob or other)[:4] not in years)):return False
+    a,b=tokens(left),tokens(right)
+    if len(a)<2 or len(b)<2:return False
+    if sorted(a)==sorted(b):return True
+    for short,full in ((left,b),(right,a)):
+        alias=re.fullmatch(r'(.+?)\s+([^\W\d_])\.',normalized(short))
+        if alias:
+            surname=tokens(alias[1]);rest=remaining(full,surname)
+            if surname and rest and any(len(t)>1 and t.startswith(alias[2]) for t in rest):return True
+    # A shortened full name needs at least two complete matching tokens and a DOB.
+    return bool((dob or other) and all(len(t)>1 for t in a+b) and
+                (remaining(a,b) is not None or remaining(b,a) is not None))
+
 def archive_best_ranks(candidates,folder,today):
     """Best observed ranking in retained publications, NOT an all-time career high."""
     names={url:name_key(p.get('name','')) for url,(p,_) in candidates.items()}
@@ -793,8 +827,9 @@ def archive_best_ranks(candidates,folder,today):
         for url in rows.keys() & names.keys():
             p,known=candidates[url]
             row=rows[url]
-            if not names[url] or names[url]!=name_key(row.get('name','')):continue
+            if not names[url] or not archive_name_compatible(p,row,known,tour):continue
             if known and known!=tour:continue
+            if p.get('birthDate') and row.get('birthDate') and p['birthDate']!=row['birthDate']:continue
             record=found.setdefault(url,{'name':p['name'],'tour':tour,'source':url,'provider':'TennisExplorer ranking archive','records':{}})
             if record['tour']!=tour:
                 conflicts.add(url);continue
@@ -2002,7 +2037,7 @@ def main():
     archive=archive_best_ranks(candidates,D/'daily/rankings',today)
     data['wtaArchiveSupplement']=add_wta_doubles_archive(candidates,archive,D/'doubles-data/official-rankings',today)
     data['archiveBestPlayers']=archive
-    data['archiveBestCoverage']={'profiles':len(archive),'singles':sum('singles' in p['records'] for p in archive.values()),'doubles':sum('doubles' in p['records'] for p in archive.values()),'scope':'best observed rank in retained complete TennisExplorer publications and exact WTA positive rows; not all-time career high'}
+    data['archiveBestCoverage']={'profiles':len(archive),'singles':sum('singles' in p['records'] for p in archive.values()),'doubles':sum('doubles' in p['records'] for p in archive.values()),'scope':'best observed rank in retained complete TennisExplorer publications and exact WTA positive rows; not all-time career high; URL-bound name-format recovery'}
     observed=apply_observed_dates(candidates,records,D/'daily/rankings',today,archive)
     coverage=coverage_report(candidates,records,attempts)
     data['explorerCoverage']={'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'scope':'exact URL-bound current and historical local roster; rank fields only; unknown or never ranked not counted','byTour':coverage,'archiveObservedDateFields':observed,'sourcePaused':paused}

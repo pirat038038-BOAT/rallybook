@@ -188,6 +188,35 @@ with tempfile.TemporaryDirectory() as temp:
  assert E['observed_high_dates']({url:(p,None)},{},folder,dt.date(2026,12,9),archive)=={}
  assert E['archive_best_ranks']({url:(p,'women')},folder,dt.date(2026,12,9))=={}
 print('Bulk archive best ranks require complete publications and exact identity, and never imply career highs')
+# Recover complete publication rows even when a stored player name has a middle
+# name, initials, punctuation or a year suffix. URL and tour remain mandatory.
+for short,full,dob in [
+ ('Machado M.','Miguel Angel Machado','2006-06-10'),
+ ('Goncalves Ceolin J.','Joao Vitor Goncalves Ceolin','1999-05-03'),
+ ('Igor Ribeiro Marcondes','Marcondes Igor','1997-06-16'),
+ ('Mateus Alves','Alves Mateus (2001)','2001-01-23'),
+ ('Stefano Dagostino',"D'Agostino Stefano",'2003-11-03'),
+]:
+ player={'name':short,'birthDate':dob}
+ row={'name':full}
+ assert E['archive_name_compatible'](player,row,'men','men')
+ assert not E['archive_name_compatible'](player,row,'women','men')
+ assert not E['archive_name_compatible'](player,row,None,'men')
+ assert not E['archive_name_compatible'](player,{'name':'Unrelated Person'},'men','men')
+ assert not E['archive_name_compatible'](player,{**row,'birthDate':'1990-01-01'},'men','men')
+assert not E['archive_name_compatible']({'name':'Mateus Alves','birthDate':'2002-01-23'},{'name':'Alves Mateus (2001)'},'men','men')
+with tempfile.TemporaryDirectory() as temp:
+ folder=pathlib.Path(temp)
+ publication('2026-01-05',300,name='Heliovaara H.')
+ publication('2026-02-02',250,name='Harri Middle Heliovaara')
+ publication('2026-03-02',10,name='Unrelated Person')
+ publication('2026-04-06',2,'doubles',name='Heliovaara H.')
+ recovered=E['archive_best_ranks']({url:(p,'men')},folder,dt.date(2026,12,9))
+ assert recovered[url]['records']['singles']['rank']==250
+ assert recovered[url]['records']['doubles']['rank']==2
+ assert recovered[url]['name']==p['name']
+ assert 'not confirmed career high' in recovered[url]['records']['singles']['basis']
+
 
 # Separate verified career highs from provisional archive fallback and count actual missing cells.
 today=dt.date(2026,12,9)
