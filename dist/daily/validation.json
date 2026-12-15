@@ -1,8 +1,8 @@
 {
-  "verifiedDailyMatches": 294077,
+  "verifiedDailyMatches": 294155,
   "days": 729,
-  "pricedHistoryRows": 231917,
-  "addedPriceRows": 0,
+  "pricedHistoryRows": 232177,
+  "addedPriceRows": 260,
   "historyCoverage": {
     "men-2025": {
       "players": 1946,
@@ -12,9 +12,9 @@
     },
     "men-2026": {
       "players": 1946,
-      "playersWithPrices": 1849,
-      "priceRows": 69101,
-      "resultRows": 88809
+      "playersWithPrices": 1851,
+      "priceRows": 69235,
+      "resultRows": 88943
     },
     "women-2025": {
       "players": 1787,
@@ -25,11 +25,11 @@
     "women-2026": {
       "players": 1787,
       "playersWithPrices": 1623,
-      "priceRows": 56425,
-      "resultRows": 66513
+      "priceRows": 56551,
+      "resultRows": 66661
     }
   },
-  "upcomingPlayers": 435,
+  "upcomingPlayers": 499,
   "allChecks": "passed_structural_checks_with_price_snapshots_to_review",
   "priceSnapshotDifferences": [
     {
