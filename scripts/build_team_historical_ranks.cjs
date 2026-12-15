@@ -137,14 +137,20 @@ function nativeTableContext(r,sport){
  const ids=[String(r.aId),String(r.bId)];
  const contexts=(Array.isArray(r.sourceContexts)?r.sourceContexts:[]).filter(c=>c?.provider===r.provider&&c.tableEligible!==false&&c.leagueName===r.competition&&Array.isArray(c.teamIds)&&c.teamIds.length===2&&c.teamIds.every((v,i)=>String(v)===ids[i])&&typeof c.tableKey==='string'&&c.tableKey.startsWith(r.provider+'|'+sport+(r.provider==='ESPN'?'/':'|'))&&(r.provider!=='ESPN'||(Number.isSafeInteger(c.seasonYear)&&c.tableKey.endsWith('|'+c.seasonYear))));
  const keys=[...new Set(contexts.map(c=>c.tableKey))];if(keys.length!==1)return null;
- return {key:JSON.stringify([r.provider,keys[0],r.country??null,r.gender,r.discipline??null]),ids,seasonYear:contexts[0].seasonYear};
+ // Scores24 table keys may span multiple seasons: require an explicit fixture season.
+ const season=typeof r.season==='string'&&r.season.trim()?r.season:null;
+ if(r.provider==='Scores24'&&!season)return null;
+ return {key:JSON.stringify([r.provider,keys[0],r.country??null,r.gender,r.discipline??null,r.provider==='Scores24'?season:null]),ids,seasonYear:contexts[0].seasonYear,season};
 }
 function nativeTableArchive(sport,rows){
  const index=new Map();
  for(const r of rows){
   const c=nativeTableContext(r,sport);if(!c)continue;
   for(let i=0;i<2;i++){
-   const v=r.standings?.[i];if(!v||v.basis!=='latest_verified_table'||v.provider!==r.provider||String(v.teamId)!==c.ids[i]||v.gender!==r.gender||v.league!==r.competition||!validRank(v,time(r.start))||(r.provider==='ESPN'&&v.seasonYear!==c.seasonYear))continue;
+   const v=r.standings?.[i],observed=time(v?.checkedAt);
+   // The donor fixture may already have finished. Its dated table is evidence
+   // only for later target fixtures, never for that earlier donor's own match.
+   if(!v||v.basis!=='latest_verified_table'||v.provider!==r.provider||String(v.teamId)!==c.ids[i]||v.gender!==r.gender||v.league!==r.competition||!Number.isFinite(observed)||!validRank(v,observed+1)||(r.provider==='ESPN'&&v.seasonYear!==c.seasonYear)||(r.provider==='Scores24'&&v.season!==c.season))continue;
    const key=JSON.stringify([c.key,v.source,v.checkedAt,v.season,v.league,v.scope,v.group??null,v.conference??null,v.split??null]);
    if(!index.has(c.key))index.set(c.key,new Map());
    const tables=index.get(c.key);if(!tables.has(key))tables.set(key,new Map());
@@ -259,6 +265,9 @@ function selfTest(){
  const donor={...native,id:'donor',standings:[nativeStanding('1',4),nativeStanding('2',8)]};
  const checks={
   nativeTableRecover:buildOverlay('basketball',[native],[donor]).coverage.both===1,
+  nativeTableRecoverLaterFixture:buildOverlay('basketball',[native],[{...donor,start:'2026-12-01T06:00:00Z'}]).coverage.both===1,
+  nativeTableNeverBackdateDonor:buildOverlay('basketball',[{...donor,start:'2026-12-01T06:00:00Z'}],[]).coverage.both===0,
+  nativeScores24SeasonGuard:(()=>{const row={...native,provider:'Scores24',season:'2026',sourceContexts:[{provider:'Scores24',tableKey:'Scores24|basketball|nba',leagueName:'NBA',teamIds:['1','2']}]};const other={...row,id:'scores-donor',standings:[{...nativeStanding('1',4),provider:'Scores24'},{...nativeStanding('2',8),provider:'Scores24'}]};return buildOverlay('basketball',[row],[other]).coverage.both===1&&buildOverlay('basketball',[{...row,season:'2027'}],[other]).coverage.both===0&&buildOverlay('basketball',[{...row,season:null}],[other]).coverage.both===0})(),
   nativeTableRejectCrossGender:buildOverlay('basketball',[{...native,gender:'women'}],[donor]).coverage.both===0,
   nativeTableRejectWrongTable:buildOverlay('basketball',[{...native,sourceContexts:[{...native.sourceContexts[0],tableKey:'ESPN|basketball/nba-other|2026'}]}],[donor]).coverage.both===0,
   nativeTableRejectLate:buildOverlay('basketball',[{...native,start:'2026-12-01T07:00:00Z'}],[donor]).coverage.both===0,
