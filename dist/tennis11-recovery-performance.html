@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tennis 11 — Recovery Performance</title><script src="/runtime-data.js?v=github-20261127"></script><style>
+body{margin:0;background:#f3f6fa;color:#172338;font:16px system-ui,sans-serif}main{max-width:1240px;margin:auto;padding:24px}section{background:white;border:1px solid #dce3ed;border-radius:12px;padding:18px;margin:16px 0}nav{display:flex;gap:10px;flex-wrap:wrap}a{color:#1d4ed8}label{display:inline-block;margin:6px}select,input,button{font:inherit;padding:8px;border:1px solid #aab8ca;border-radius:6px;background:white}button{cursor:pointer}table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{padding:10px;border-bottom:1px solid #e2e8f0;text-align:right}th:first-child,td:first-child{text-align:left}.scroll{overflow:auto}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px}.card{border:1px solid #dce3ed;border-radius:8px;padding:12px}.card strong{display:block;font-size:25px}.bad{color:#b91c1c}.good{color:#166534}small{color:#526176}svg{display:block}
+</style></head><body><main><nav><a href="tennis11-career-high-coverage.html">Coverage</a><a href="tennis11-career-high-gaps.html">Missing Ranking</a><a href="tennis11-career-high-history.html">Coverage History</a><a href="tennis11-daily-rank-coverage.html">Daily Rank A/B</a><strong aria-current="page">Recovery Performance</strong></nav>
+<h1>Career High — Recovery Performance</h1><section><button id="load">โหลด / รีเฟรช</button> <label>ประเภท <select id="kind"><option value="total">ทั้งหมด</option><option value="singles">เดี่ยว</option><option value="doubles">คู่</option></select></label><label>ช่วง <select id="period"><option value="cycle">แต่ละรอบ</option><option value="hour">รายชั่วโมง</option><option value="day">รายวัน</option><option value="week">รายสัปดาห์</option><option value="month">รายเดือน</option></select></label><label>จาก <input id="from" type="date"></label><label>ถึง <input id="to" type="date"></label><button id="export" disabled>Export CSV</button><p id="status" role="status" aria-live="polite">ยังไม่ได้โหลด</p><small>นับเฉพาะอันดับที่ผ่านการยืนยันของโปรไฟล์ที่ Collector ทดลองดึงในรอบนั้น ไม่ใช่ Coverage ของนักกีฬาทั้งหมดหรือหน้า Daily; หากรวมหลายรอบอาจนับนักกีฬาคนเดิมซ้ำ เวลาประเทศไทย</small></section>
+<section><h2>ผลรวมช่วงที่เลือก</h2><div class="cards" id="cards"></div></section>
+<section><h2>Before / After — จำนวนช่องอันดับที่ยืนยันแล้ว</h2><p><span style="color:#64748b">■ ก่อน</span> <span style="color:#2563eb">■ หลัง</span></p><div class="scroll"><svg id="chart" role="img" aria-label="กราฟแท่ง Before After พร้อมตัวเลข"></svg></div></section>
+<section><h2>การกู้คืนและการสูญหาย</h2><p><span class="good">■ พบใหม่</span> <span style="color:#2563eb">■ อันดับดีขึ้น</span> <span class="bad">■ สูญหายหรือแย่ลง</span></p><div class="scroll"><svg id="changes" role="img" aria-label="กราฟการกู้คืนและการสูญหาย"></svg></div></section>
+<section class="scroll"><h2>รายละเอียดตามช่วง</h2><table><thead><tr><th>ช่วง</th><th>รอบ</th><th>ก่อน</th><th>หลัง</th><th>พบใหม่</th><th>ดีขึ้น</th><th>สูญหาย</th><th>แย่ลง</th><th>รักษาเดิม*</th><th>ดึงสำเร็จ**</th><th>ดึงไม่สำเร็จ**</th><th>รอบหยุดแหล่งข้อมูล</th></tr></thead><tbody id="rows"></tbody></table><small>* อันดับเดิมยังคงอยู่แม้ไม่มีผลสังเกตใหม่ ** การดึงข้อมูลนับตามโปรไฟล์ทุกประเภท ไม่แยกเดี่ยว/คู่</small></section>
+<section><h2>รายการผิดปกติในรอบล่าสุด</h2><p id="warning" role="status"></p><div class="scroll"><table><thead><tr><th>โปรไฟล์</th><th>ประเภท</th><th>ก่อน</th><th>หลัง</th></tr></thead><tbody id="regressions"></tbody></table></div><small>แสดงรายงานล่าสุดโดยไม่ขึ้นกับช่วงวันที่ที่เลือก การแจ้งเตือนบนหน้านี้ไม่ใช่การส่งข้อความแจ้งเตือนภายนอก</small></section>
+</main><script>
+"use strict";
+const $=id=>document.getElementById(id),NS="http://www.w3.org/2000/svg";
+const fields=["before","after","new","improved","unchanged","lost","worse","missingBoth","sourceMissing","sourceWorse","retainedWithoutFresh"];
+const counts=v=>Number.isSafeInteger(v)&&v>=0;
+function valid(c){return c&&fields.every(k=>counts(c[k]))&&c.before===c.improved+c.unchanged+c.lost+c.worse&&c.after===c.new+c.improved+c.unchanged+c.worse&&c.retainedWithoutFresh<=c.unchanged&&c.sourceMissing<=c.before&&c.sourceWorse<=c.before}
+function parse(doc){
+ if(!Array.isArray(doc?.careerHighRefreshHistory))throw Error("ยังไม่มีประวัติ Recovery จาก Collector V17");
+ const seen=new Set();
+ return doc.careerHighRefreshHistory.map(r=>{
+  const t=typeof r?.checkedAt==="string"&&/(Z|[+-]\d{2}:\d{2})$/.test(r.checkedAt)?Date.parse(r.checkedAt):NaN;
+  if(!Number.isFinite(t)||t>Date.now()||seen.has(t)||!valid(r.total)||!valid(r.byDiscipline?.singles)||!valid(r.byDiscipline?.doubles)||!fields.every(k=>r.total[k]===r.byDiscipline.singles[k]+r.byDiscipline.doubles[k])||!["attemptedProfiles","selectedProfiles","lookupSuccesses","lookupFailures"].every(k=>counts(r[k]))||r.lookupSuccesses+r.lookupFailures!==r.attemptedProfiles||r.attemptedProfiles>r.selectedProfiles||typeof r.sourcePaused!=="boolean")throw Error("Snapshot ไม่สอดคล้องกัน");
+  seen.add(t);return {...r,t};
+ }).sort((a,b)=>a.t-b.t);
+}
+const local=t=>new Date(t+7*3600000).toISOString();
+function bucket(t,period){
+ const d=local(t);
+ if(period==="cycle")return d.slice(0,19).replace("T"," ");
+ if(period==="hour")return d.slice(0,13).replace("T"," ")+":00";
+ if(period==="day")return d.slice(0,10);
+ if(period==="month")return d.slice(0,7);
+ const m=new Date(d.slice(0,10)+"T00:00:00Z");m.setUTCDate(m.getUTCDate()-(m.getUTCDay()+6)%7);return "W "+m.toISOString().slice(0,10);
+}
+function aggregate(history,kind,period,from,to){
+ const map=new Map();for(const r of history){const day=local(r.t).slice(0,10);if(from&&day<from||to&&day>to)continue;const label=bucket(r.t,period),key=period==="cycle"?r.t:label;
+ const g=map.get(key)||{label,cycles:0,attempted:0,success:0,failed:0,paused:0,...Object.fromEntries(fields.map(k=>[k,0]))};
+ g.cycles++;g.attempted+=r.attemptedProfiles;g.success+=r.lookupSuccesses;g.failed+=r.lookupFailures;g.paused+=Number(r.sourcePaused);
+ const c=kind==="total"?r.total:r.byDiscipline[kind];for(const k of fields)g[k]+=c[k];map.set(key,g)}return [...map.values()];
+}
+let history=[],shown=[],latest=null,loaded=false;
+function cell(tr,v){tr.insertCell().textContent=String(v)}
+function el(tag,attrs,txt){const n=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(txt!==undefined)n.textContent=txt;return n}
+function graph(id,rows,series){
+ const svg=$(id);svg.replaceChildren();if(!rows.length)return;
+ const width=Math.max(650,rows.length*115+80),height=290,L=52,T=30,B=226,R=width-22,max=Math.max(1,...rows.flatMap(r=>series.map(s=>s.value(r))));
+ svg.setAttribute("width",width);svg.setAttribute("height",height);svg.setAttribute("viewBox","0 0 "+width+" "+height);
+ const y=v=>B-(B-T)*v/max;const ticks=[...new Set([0,Math.round(max/4),Math.round(max/2),Math.round(max*3/4),max])];
+ for(const v of ticks)svg.append(el("line",{x1:L,x2:R,y1:y(v),y2:y(v),stroke:"#dce3ed"}),el("text",{x:L-6,y:y(v)+4,"text-anchor":"end","font-size":11},v));
+ const step=(R-L)/rows.length,bw=Math.min(28,(step-14)/series.length);
+ rows.forEach((r,i)=>{const cx=L+step*(i+.5);series.forEach((s,j)=>{const v=s.value(r),x=cx+(j-series.length/2)*bw;svg.append(el("rect",{x:x+1,y:y(v),width:bw-2,height:B-y(v),fill:s.color}),el("text",{x:x+bw/2,y:y(v)-4,"text-anchor":"middle","font-size":10,fill:s.color},v))});svg.append(el("text",{x:cx,y:B+20,"text-anchor":"middle","font-size":10},r.label.slice(0,10)));if(r.label.length>10)svg.append(el("text",{x:cx,y:B+35,"text-anchor":"middle","font-size":10},r.label.slice(11)))});
+}
+function regression(){const body=$("regressions");body.replaceChildren();const r=latest,ok=r&&valid(r.total)&&Array.isArray(r.regressionDetails);$("warning").className=ok&&(r.total.lost+r.total.worse)>0?"bad":"";$("warning").textContent=!ok?"ยังไม่มีรายงานล่าสุด":r.checkedAt+" · สูญหาย "+r.total.lost+" · แย่ลง "+r.total.worse+(r.sourcePaused?" · แหล่งข้อมูลหยุดชั่วคราว":"");
+ if(ok)for(const item of r.regressionDetails){const tr=body.insertRow(),td=tr.insertCell();const u=item?.profileUrl;if(typeof u==="string"&&/^https:\/\/www\.tennisexplorer\.com\/player\/[a-z0-9-]+\/$/.test(u)){const a=document.createElement("a");a.href=u;a.textContent=u.split("/").filter(Boolean).pop();a.target="_blank";a.rel="noopener noreferrer";td.append(a)}else td.textContent="ไม่ระบุ";cell(tr,item?.discipline??"—");cell(tr,item?.beforeRank??"—");cell(tr,item?.afterRank??"—")}}
+function render(){const from=$("from").value,to=$("to").value;shown=from&&to&&from>to?[]:aggregate(history,$("kind").value,$("period").value,from,to);$("status").textContent=from&&to&&from>to?"ช่วงวันที่ไม่ถูกต้อง":loaded?shown.length+" ช่วง · "+shown.reduce((a,r)=>a+r.cycles,0)+" รอบที่ตรวจวัดจริง":"ยังไม่ได้โหลด";
+ const cards=$("cards");cards.replaceChildren();for(const [label,key,cls] of [["ก่อน","before",""],["หลัง","after",""],["พบใหม่","new","good"],["ดีขึ้น","improved","good"],["สูญหาย","lost","bad"],["แย่ลง","worse","bad"]]){const box=document.createElement("div");box.className="card "+cls;box.textContent=label;const strong=document.createElement("strong");strong.textContent=shown.length?shown.reduce((a,r)=>a+r[key],0):"—";box.append(strong);cards.append(box)}
+ const body=$("rows");body.replaceChildren();for(const r of shown){const tr=body.insertRow();for(const v of [r.label,r.cycles,r.before,r.after,r.new,r.improved,r.lost,r.worse,r.retainedWithoutFresh,r.success,r.failed,r.paused])cell(tr,v)}
+ graph("chart",shown,[{value:r=>r.before,color:"#64748b"},{value:r=>r.after,color:"#2563eb"}]);graph("changes",shown,[{value:r=>r.new,color:"#166534"},{value:r=>r.improved,color:"#2563eb"},{value:r=>r.lost+r.worse,color:"#b91c1c"}]);$("export").disabled=!shown.length;regression();
+}
+async function load(){$("load").disabled=true;try{const res=await fetch("./career-high.json",{cache:"no-cache"});if(!res.ok)throw Error("HTTP "+res.status);const doc=await res.json();history=parse(doc);latest=doc.careerHighRefreshAudit;loaded=true;render()}catch(e){history=[];latest=null;loaded=false;render();$("status").textContent="โหลดไม่สำเร็จ: "+e.message}finally{$("load").disabled=false}}
+function csv(v){let s=String(v??"");if(/^\s*[=+@-]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
+$("export").onclick=()=>{const keys=["label","cycles","attempted","success","failed","paused",...fields],rows=[["discipline",...keys],...shown.map(r=>[$("kind").value,...keys.map(k=>r[k])])];const url=URL.createObjectURL(new Blob(["\uFEFF"+rows.map(r=>r.map(csv).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="tennis11-recovery-performance.csv";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+$("load").onclick=load;for(const k of ["kind","period","from","to"])$(k).onchange=render;render();
+</script></body></html>
