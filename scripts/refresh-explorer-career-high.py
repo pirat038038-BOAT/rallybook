@@ -1708,6 +1708,46 @@ def rank_recheck_audit(before,after,selected,attempted,fresh,cycle_start):
                 out['missingRankFields']+=1
     return out
 
+def rank_refresh_delta(before,after,attempted,fresh):
+    """Compare validated ranks on the same attempted URLs, not roster totals."""
+    urls=sorted(set(attempted))
+    counters=('before','after','new','improved','unchanged','lost','worse','missingBoth','sourceMissing','sourceWorse','retainedWithoutFresh')
+    result={'attemptedProfiles':len(urls),'byDiscipline':{k:{c:0 for c in counters} for k in ('singles','doubles')},'regressionDetails':[]}
+    for u in urls:
+        for kind,counts in result['byDiscipline'].items():
+            old=before.get(u,{}).get(kind)
+            new=after.get(u,{}).get(kind)
+            observed=fresh.get(u,{}).get(kind)
+            counts['before']+=int(bool(old));counts['after']+=int(bool(new))
+            if not old and not new:counts['missingBoth']+=1
+            elif not old:counts['new']+=1
+            elif not new:counts['lost']+=1
+            elif new['rank']<old['rank']:counts['improved']+=1
+            elif new['rank']>old['rank']:counts['worse']+=1
+            else:counts['unchanged']+=1
+            if old and not observed:counts['sourceMissing']+=1
+            if old and observed and observed['rank']>old['rank']:counts['sourceWorse']+=1
+            if old and new and old['rank']==new['rank'] and not observed:counts['retainedWithoutFresh']+=1
+            if old and (not new or new['rank']>old['rank']):
+                result['regressionDetails'].append({'profileUrl':u,'discipline':kind,'beforeRank':old['rank'],'afterRank':new['rank'] if new else None})
+    result['total']={c:sum(row[c] for row in result['byDiscipline'].values()) for c in counters}
+    return result
+
+def rank_refresh_history(history,report):
+    """Keep 366 days of completed measured cycles, including paused/empty cycles."""
+    rows={}
+    for raw in (history if isinstance(history,list) else [])+[report]:
+        if not isinstance(raw,dict) or not isinstance(raw.get('total'),dict):continue
+        try:
+            stamp=dt.datetime.fromisoformat(raw['checkedAt'].replace('Z','+00:00'))
+            if stamp.tzinfo is None:continue
+            stamp=stamp.astimezone(dt.timezone.utc)
+        except (KeyError,ValueError,TypeError,AttributeError,OverflowError):continue
+        rows[stamp.isoformat()]={k:v for k,v in raw.items() if k!='regressionDetails'}
+    if not rows:return []
+    cutoff=(dt.datetime.fromisoformat(max(rows))-dt.timedelta(days=366)).isoformat()
+    return [rows[k] for k in sorted(rows) if k>=cutoff][-9000:]
+
 def main():
     data=json.loads(OUT.read_text()) if OUT.exists() else {'players':{}}
     now=time.time()
@@ -1808,6 +1848,15 @@ def main():
             failures+=1
             outcomes[url]={'reason':attempt_reason(e),'attemptedAt':attempts[url]}
         save(data)
+    refresh_after={u:validated_record(records.get(u),candidates[u][0],candidates[u][1],u) for u in attempted_urls}
+    rank_delta=rank_refresh_delta(verified,refresh_after,attempted_urls,fresh_observations)
+    rank_delta.update(checkedAt=dt.datetime.now(dt.timezone.utc).isoformat(),startedAt=cycle_start,
+                      selectedProfiles=data['profileRecoveryQueue']['selected'],lookupSuccesses=success,
+                      lookupFailures=failures,sourcePaused=paused,
+                      scope='TennisExplorer validated rank fields on attempted URLs before and after this batch; not combined source or daily match-side coverage')
+    data['careerHighRefreshAudit']=rank_delta
+    data['careerHighRefreshHistory']=rank_refresh_history(data.get('careerHighRefreshHistory'),rank_delta)
+    print('TENNIS_CAREER_HIGH_REFRESH '+json.dumps(rank_delta,sort_keys=True),flush=True)
     recheck_after={u:validated_record(records.get(u),candidates[u][0],candidates[u][1],u) for u in recheck_urls}
     data['profileRecoveryQueue']['periodicRankRecheckAudit']=rank_recheck_audit(recheck_before,recheck_after,recheck_urls,attempted_urls,fresh_observations,cycle_start)
     data['profileRecoveryQueue']['dailyCareerHighPriority']['attemptedProfiles']=sum(u in daily_gaps for u in attempted_urls)
