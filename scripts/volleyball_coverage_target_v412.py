@@ -84,7 +84,16 @@ def build(report, now):
 
 def main():
     source=ROOT/"data/volleyball-column-coverage.json"
-    result=build(json.loads(source.read_text()),datetime.now(timezone.utc))
+    now=datetime.now(timezone.utc)
+    result=build(json.loads(source.read_text()),now)
+    # Optional review-only roadmap must not interrupt the established daily report.
+    from volleyball_league_roadmap_v630 import build as build_roadmap
+    from volleyball_priority_daily_v628 import load_registry
+    try:
+        directory=json.loads((ROOT/"data/volleyball-master-directory.json").read_text(encoding="utf-8"))
+        result["leagueRoadmap"]=build_roadmap(load_registry(),directory,now)
+    except (OSError,ValueError,KeyError,TypeError,AttributeError) as exc:
+        result["leagueRoadmap"]={"version":"6.30","state":"unavailable","reason":type(exc).__name__}
     target=ROOT/"data/volleyball-coverage-target-v412.json"
     tmp=target.with_suffix(".tmp")
     tmp.write_text(json.dumps(result,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
