@@ -26,6 +26,7 @@ on:
       - 'scripts/preview-ranking-recovery-v32.py'
       - 'scripts/audit-ranking-source-v33.py'
       - 'scripts/review-ranking-identities-v34.py'
+      - 'scripts/verify-ranking-completeness-v35.py'
       - 'docs/ranking-source-register-v33.json'
       - 'scripts/build-rank-chart-history.py'
       - 'dist/official-ranking-history/**'
@@ -56,6 +57,7 @@ on:
       - 'scripts/preview-ranking-recovery-v32.py'
       - 'scripts/audit-ranking-source-v33.py'
       - 'scripts/review-ranking-identities-v34.py'
+      - 'scripts/verify-ranking-completeness-v35.py'
       - 'docs/ranking-source-register-v33.json'
       - 'scripts/build-rank-chart-history.py'
       - 'dist/official-ranking-history/**'
@@ -90,6 +92,7 @@ jobs:
       - run: python scripts/audit-ranking-source-v33.py --self-test
       - run: python scripts/review-ranking-identities-v34.py --self-test
       - run: python scripts/review-ranking-identities-v34.py --inventory
+      - run: python scripts/verify-ranking-completeness-v35.py --self-test
       - run: node --check dist/sports-match.js
         if: ${{ !cancelled() }}
       - run: node scripts/build_team_historical_ranks.cjs --self-test
