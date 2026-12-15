@@ -3,7 +3,8 @@ No persistent data cache: time-sensitive odds and ranks retain exact cutoff.
 """
 from time import perf_counter
 from volleyball_source_integration_v2 import _stamp
-from volleyball_upcoming_inventory_v638 import TH
+from zoneinfo import ZoneInfo
+TH=ZoneInfo('Asia/Bangkok')
 
 def season_rows(conn,sql,season_ids,*,extra="",params=()):
     """SQL must contain one {scope} marker after WHERE, with m as match alias.
