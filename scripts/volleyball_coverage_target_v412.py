@@ -100,6 +100,11 @@ def main():
         result["leagueSourceReview"]=build_review(load_registry(),audit,now)
     except (OSError,ValueError,KeyError,TypeError,AttributeError) as exc:
         result["leagueSourceReview"]={"version":"6.31","state":"unavailable","reason":type(exc).__name__}
+    try:
+        from volleyball_league_expansion_v632 import build_expansion,load_b
+        result["leagueExpansion"]=build_expansion(load_registry(),load_b())
+    except (OSError,ValueError,KeyError,TypeError,AttributeError) as exc:
+        result["leagueExpansion"]={"version":"6.32","state":"unavailable","reason":type(exc).__name__}
     target=ROOT/"data/volleyball-coverage-target-v412.json"
     tmp=target.with_suffix(".tmp")
     tmp.write_text(json.dumps(result,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
