@@ -241,14 +241,17 @@ def current_week_refresh(now=None,snapshot_dir=SNAP,health_path=OUT/'current-wee
  save(health_path,report)
  print('Current week ranking',json.dumps(report),flush=True)
 
-def historical_gap_jobs(index,snapshot_dir,today,limit=8):
+def historical_gap_jobs(index,snapshot_dir,today,limit=8,previous=None):
  """Select missing verified publication dates fairly across the four lists."""
  if not 1<=limit<=32:raise ValueError('limit must be 1..32')
  queues=[]
  for gender in ('men','women'):
   for draw in ('singles','doubles'):
    key=gender+'-'+draw;pending=[]
-   for day in sorted(set(index.get('publications',{}).get(key,[])),reverse=True):
+   attempted={tuple(r['job']) for r in (previous or {}).get('results',[]) if isinstance(r,dict) and isinstance(r.get('job'),list) and len(r['job'])==3 and all(isinstance(v,str) for v in r['job'])}
+   dates=sorted({d for d in index.get('publications',{}).get(key,[]) if isinstance(d,str)},reverse=True)
+   dates.sort(key=lambda d:(d,gender,draw) in attempted)
+   for day in dates:
     if not isinstance(day,str) or not re.fullmatch(r'20\d\d-\d\d-\d\d',day):continue
     try:date=dt.date.fromisoformat(day)
     except ValueError:continue
@@ -267,14 +270,17 @@ def historical_gap_jobs(index,snapshot_dir,today,limit=8):
 def historical_gap_refresh(limit=8,execute=False):
  """Explicit bounded recovery only; do not apply results to match history."""
  index=json.loads((SNAP/'index.json').read_text())
- jobs=historical_gap_jobs(index,SNAP,TODAY,limit)
+ try:previous=json.loads((OUT/'historical-gap-recovery.json').read_text())
+ except (OSError,ValueError):previous={}
+ if not isinstance(previous,dict):previous={}
+ jobs=historical_gap_jobs(index,SNAP,TODAY,limit,previous)
  print(json.dumps({'mode':'collect' if execute else 'plan','jobs':jobs},ensure_ascii=False),flush=True)
  if not execute:return
  deadline=time.monotonic()+180
  results=[]
  for job in jobs:
   if time.monotonic()>=deadline:break
-  result=publication(job,max_pages=100,deadline=deadline)
+  result=publication(job,max_pages=100,deadline=min(deadline,time.monotonic()+max(1,180/len(jobs))))
   results.append({'job':job,'complete':valid_complete_publication(result,job),'error':result.get('error')})
  report={'checkedAt':NOW.isoformat(),'planned':len(jobs),'attempted':len(results),'complete':sum(r['complete'] for r in results),'results':results}
  save(OUT/'historical-gap-recovery.json',report)
