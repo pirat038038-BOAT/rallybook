@@ -256,12 +256,53 @@ function rankRecoveryComparisonHtml(c){
  const rows=metrics.map(([k,label])=>{const m=d.metrics?.[k];if(!m||!valid(m.before)||!valid(m.after)||m.before>n||m.after>n||m.after!==c[k]||m.net!==m.after-m.before)return '<tr><th>'+esc(label)+'</th><td colspan="5">ยังยืนยันไม่ได้</td></tr>';const base=d.previousOverlayAvailable===true;return '<tr><th>'+esc(label)+'</th><td>'+(base?m.before:'—')+'</td><td>'+m.after+'</td><td style="color:'+(base&&m.net>0?'#166534':base&&m.net<0?'#b91c1c':'inherit')+'">'+(base?signed(m.net):'—')+'</td><td>'+(base?pct(m.before):'—')+'</td><td>'+pct(m.after)+'</td></tr>'}).join('');
  return head+'<p>ใช้แมตช์จบชุดเดียวกัน '+n.toLocaleString('en-US')+' นัด · '+(d.previousOverlayAvailable===true?'เปรียบเทียบอันดับจาก Overlay เดิมกับการสร้างใหม่จากคลัง · ค่าสุทธิอาจติดลบหากหลักฐานขัดแย้ง':'ยังไม่มี Overlay เดิม จึงไม่แสดงค่าก่อนและผลต่าง')+' · เปรียบเทียบหลักฐานอันดับและราคาใน Overlay เดิมกับคลังที่ประมวลผลใหม่</p>'+chart+'<div class="match-scroll"><table class="detail-table"><thead><tr>'+['รายการ','ก่อน (นัด)','หลัง (นัด)','สุทธิ (นัด)','Coverage ก่อน','Coverage หลัง'].map(v=>'<th>'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>';
 }
-function rankCoverageTrendHtml(overlay,sport){
+function leagueTrendIndex(overlay,sport){
+ const out=new Map(),metrics=['rankA','rankB','both','comparableRanks','preOddsAB','chartReady'];
+ if(overlay?.sport!==sport||overlay.version!==1||!Array.isArray(overlay.leagueCoverageTrend))return out;
+ const validDay=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T00:00:00Z'))&&new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d;
+ const snapshots=new Map();
+ for(const r of overlay.leagueCoverageTrend){
+  if(!r||!validDay(r.day)||!Array.isArray(r.groups))continue;
+  const seen=new Set();
+  const good=r.groups.every(g=>{if(!Array.isArray(g)||g.length!==11||!g.slice(0,4).every(v=>typeof v==='string'&&v.length)||!Number.isSafeInteger(g[4])||g[4]<0||!g.slice(5).every(v=>Number.isSafeInteger(v)&&v>=0&&v<=g[4]))return false;const key=JSON.stringify(g.slice(0,4));if(seen.has(key))return false;seen.add(key);return true});
+  if(good)snapshots.set(r.day,r);
+ }
+ const dates=[...snapshots.keys()].sort().slice(-90);
+ for(const day of dates)for(const g of snapshots.get(day).groups){
+  const key=JSON.stringify(g.slice(0,4));
+  if(!out.has(key))out.set(key,{labels:g.slice(0,4),rows:[]});
+  out.get(key).rows.push({day,completed:g[4],...Object.fromEntries(metrics.map((k,i)=>[k,g[5+i]]))});
+ }
+ return out;
+}
+function mountLeagueCoverageTrend(host,overlay,sport){
+ const section=document.createElement('section');host.appendChild(section);
+ const groups=leagueTrendIndex(overlay,sport);
+ section.innerHTML='<h4>League Coverage Trend · แนวโน้มรายลีก</h4>';
+ if(!groups.size){section.insertAdjacentHTML('beforeend','<p>ยังไม่มีประวัติ Coverage รายลีกจากการประมวลผลจริง</p>');return}
+ section.insertAdjacentHTML('beforeend','<p>เลือกประเทศ ลีก ประเภท และฤดูกาล · ใช้บันทึกจริงเท่านั้น · Unknown คือไม่ทราบฤดูกาล ไม่รวมกับฤดูกาลอื่น</p><div data-league-trend-controls></div><label>ช่วงข้อมูล <select data-league-trend-days><option value="7">7 วัน</option><option value="30" selected>30 วัน</option><option value="90">90 วัน</option></select></label><div data-league-trend-result></div>');
+ const options=[...groups.values()].sort((a,b)=>a.labels.join(' / ').localeCompare(b.labels.join(' / '))),selects=[],controls=section.querySelector('[data-league-trend-controls]'),days=section.querySelector('[data-league-trend-days]'),target=section.querySelector('[data-league-trend-result]');
+ ['ประเทศ','ลีก','ประเภท','ฤดูกาล'].forEach(label=>{const wrapper=document.createElement('label'),select=document.createElement('select');wrapper.textContent=label+' ';wrapper.appendChild(select);controls.appendChild(wrapper);selects.push(select)});
+ function cascade(from){
+  for(let i=from;i<4;i++){const select=selects[i],previous=select.value,values=[...new Set(options.filter(g=>g.labels.slice(0,i).every((v,j)=>v===selects[j].value)).map(g=>g.labels[i]))].sort();select.replaceChildren();for(const v of values)select.add(new Option(v,v));if(values.includes(previous))select.value=previous}
+  render();
+ }
+ function render(){
+  const group=groups.get(JSON.stringify(selects.map(s=>s.value)));
+  if(!group){target.textContent='ไม่พบข้อมูล';return}
+  const limit=Number(days.value),end=[...groups.values()].reduce((last,g)=>g.rows.at(-1).day>last?g.rows.at(-1).day:last,'');
+  const cutoff=new Date(Date.parse(end+'T00:00:00Z')-(limit-1)*86400000).toISOString().slice(0,10);
+  const rows=group.rows.filter(r=>r.day>=cutoff);
+  target.innerHTML=rankCoverageTrendHtml({sport,version:1,coverageTrend:rows},sport,limit,true);
+ }
+ selects.forEach((select,i)=>select.onchange=()=>cascade(i+1));days.onchange=render;cascade(0);
+}
+function rankCoverageTrendHtml(overlay,sport,limit=30,isLeague=false){
  const head='<h4>แนวโน้ม Coverage รายวัน · Historical Ranking</h4>';
  const metrics=[['rankA','อันดับ A'],['rankB','อันดับ B'],['both','ครบ A/B'],['comparableRanks','เปรียบเทียบได้'],['preOddsAB','ราคาก่อนแข่ง'],['chartReady','พร้อมสร้างกราฟ']];
  const validDay=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T00:00:00Z'))&&new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d;
  const rows=overlay?.sport===sport&&overlay.version===1&&Array.isArray(overlay.coverageTrend)?overlay.coverageTrend.filter(r=>r&&validDay(r.day)&&Number.isSafeInteger(r.completed)&&r.completed>=0&&metrics.every(([k])=>Number.isSafeInteger(r[k])&&r[k]>=0&&r[k]<=r.completed)):[];
- const recent=[...new Map(rows.map(r=>[r.day,r])).values()].sort((a,b)=>a.day.localeCompare(b.day)).slice(-30);
+ const recent=[...new Map(rows.map(r=>[r.day,r])).values()].sort((a,b)=>a.day.localeCompare(b.day)).slice(-limit);
  if(!recent.length)return head+'<p>ยังไม่มีบันทึก Coverage รายวันจากการประมวลผลจริง</p>';
  const pct=(r,k)=>r.completed?100*r[k]/r.completed:null;
  const fmt=v=>v===null?'—':v.toFixed(2)+'%';
@@ -278,7 +319,7 @@ function rankCoverageTrendHtml(overlay,sport){
   });
   return '<h5>'+esc(label)+'</h5><div class="match-scroll" tabindex="0">'+svg+'</svg></div>';
  };
- return head+'<p>สูงสุด 30 วันบันทึกล่าสุด (เวลาไทย) · เก็บได้สูงสุด 365 วัน · เส้นประ = 90% · เว้นเส้นเมื่อขาดวันบันทึก · จำนวนแมตช์ในคลังอาจเปลี่ยนแต่ละวัน</p>'+plot('both','อันดับครบ A/B','#165ca8')+plot('chartReady','ความพร้อมสร้างกราฟ','#16704b')+'<details><summary>ตาราง Coverage รายวัน</summary><div class="match-scroll"><table class="detail-table"><thead><tr><th>วันที่</th><th>แมตช์</th>'+metrics.map(([,l])=>'<th>'+esc(l)+'</th>').join('')+'</tr></thead><tbody>'+recent.map(r=>'<tr><td>'+esc(r.day)+'</td><td>'+r.completed+'</td>'+metrics.map(([k])=>'<td>'+fmt(pct(r,k))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div></details>';
+ return head+'<p>สูงสุด '+limit+' วันบันทึกล่าสุด (เวลาไทย) · เก็บได้สูงสุด '+(isLeague?90:365)+' วัน · เส้นประ = 90% · เว้นเส้นเมื่อขาดวันบันทึก · จำนวนแมตช์ในคลังอาจเปลี่ยนแต่ละวัน</p>'+plot('both','อันดับครบ A/B','#165ca8')+plot('chartReady','ความพร้อมสร้างกราฟ','#16704b')+'<details><summary>ตาราง Coverage รายวัน</summary><div class="match-scroll"><table class="detail-table"><thead><tr><th>วันที่</th><th>แมตช์</th>'+metrics.map(([,l])=>'<th>'+esc(l)+'</th>').join('')+'</tr></thead><tbody>'+recent.map(r=>'<tr><td>'+esc(r.day)+'</td><td>'+r.completed+'</td>'+metrics.map(([k])=>'<td>'+fmt(pct(r,k))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div></details>';
 }
 function rankLeagueRecoveryHtml(c){
  const head='<h4>League Recovery · ผลการกู้คืนแยกลีกและฤดูกาล</h4>';
@@ -351,6 +392,7 @@ function mountRankCoverage(overlay,sport){
  let host=document.getElementById('rallybook-rank-coverage');
  if(!host){host=document.createElement('section');host.id='rallybook-rank-coverage';host.className='box';anchor.insertAdjacentElement('afterend',host)}
  host.innerHTML=rankCoverageHtml(overlay,sport);
+ mountLeagueCoverageTrend(host,overlay,sport);
  mountRankRecovery(host,overlay?.sport===sport&&overlay.version===1?overlay.coverage:null,sport);
 }
 
