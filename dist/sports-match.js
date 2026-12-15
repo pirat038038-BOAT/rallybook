@@ -102,7 +102,7 @@ function attachTeamRankOverlay(rows,sport,overlay){
  }
  return rows.map(r=>{
   const id=String(r.id),key=teamRankIdentity(r),e=entries.get(id);
-  return key&&e&&!ambiguous.has(id)&&e.identity===key?{...r,historicalRankOverlay:e.ranks}:r;
+  return key&&e&&!ambiguous.has(id)&&e.identity===key?{...r,historicalRankOverlay:e.ranks,historicalPrematchOverlay:e.prematch??null}:r;
  });
 }
 
@@ -124,9 +124,16 @@ function teamRankCell(r,side){
  const s=teamRankAt(r,side);return s?'<strong style="color:#165ca8" title="'+esc(s.label+' · ตรวจ '+s.checkedAt+' · '+s.source)+'">#'+s.rank+'</strong><small>'+esc(s.label)+'</small><small>'+esc(new Date(s.checkedAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+'</small>':'<span class="match-unknown">—</span>';
 }
 function teamPrePrices(r){
- const p=r.priceInfo, at=rankTime(p?.checkedAt),start=rankTime(r.start),phase=String(p?.phase||'').toLowerCase();
- if(r.sourceConflicts||r.kickoffConfirmed===false||!p||!Number.isFinite(at)||!Number.isFinite(start)||at>=start||p.inPlay===true||['live','inplay','in_play'].includes(phase)||!(p.inPlay===false||['prematch','pre_match','pregame','open','opening','close','closing'].includes(phase)))return [null,null];
- return Array.isArray(r.prices)&&r.prices.length===2&&r.prices.every(v=>typeof v==='number'&&Number.isFinite(v)&&v>1)?r.prices:[null,null];
+ const start=rankTime(r.start);
+ if(r.sourceConflicts||r.kickoffConfirmed===false||!Number.isFinite(start))return [null,null];
+ const candidates=[r,r.historicalPrematchOverlay].filter(v=>{
+  if(!v||v.start!==r.start)return false;
+  const p=v.priceInfo,at=rankTime(p?.checkedAt),phase=String(p?.phase||'').toLowerCase();
+  return p&&Number.isFinite(at)&&at<start&&p.inPlay!==true&&!['live','inplay','in_play'].includes(phase)&&(p.inPlay===false||['prematch','pre_match','pregame','open','opening','close','closing'].includes(phase))&&Array.isArray(v.prices)&&v.prices.length===2&&v.prices.every(n=>typeof n==='number'&&Number.isFinite(n)&&n>1);
+ }).sort((a,b)=>rankTime(b.priceInfo.checkedAt)-rankTime(a.priceInfo.checkedAt));
+ const best=candidates[0];
+ if(!best||candidates.some(c=>rankTime(c.priceInfo.checkedAt)===rankTime(best.priceInfo.checkedAt)&&c.prices.some((n,i)=>n!==best.prices[i])))return [null,null];
+ return best.prices;
 }
 function teamRankModel(rows,key){
  const sorted=rows.filter(r=>validResult(r)&&(r.aKey===key||r.bKey===key)).slice().sort((a,b)=>rankTime(a.start)-rankTime(b.start)||String(a.id).localeCompare(String(b.id)));
