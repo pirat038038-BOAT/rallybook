@@ -857,7 +857,28 @@ function leaguePortfolioValidation(master,reports={},day,now=Date.now()){
  });
  return {schema:1,sport:'basketball',basis:'module_evidence_status_not_worldwide_completion',checkedAt:new Date(now).toISOString(),date:day,leagueCount:master.leagues.length,moduleCount:20,checkCount:rows.length,fullyValidatedLeagues:leagues.filter(l=>l.fullyValidated).length,summary,byModule:[...byModule.values()],leagues,rows,requestsAttempted:0};
 }
-const api={leaguePortfolioValidation,hourlyLeagueRows,leagueSeasonInventory,boundPlayerMetadata,playerBiography,teamDossier,teamDossierCsv,basketballOddsWindow,basketballOddsMovementSvg,basketballOddsMovementCsv,basketballPrematchHistory,leagueDailyFieldGoals,leagueModuleMatrix,leagueCoverageGroups,leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison,historicalRankPair,historicalPreOdds,rankTrendSvg,historicalChartSvg,historicalCsv,standingsEvidence,compareStandingSeasons,teamEvidence,combinedTeamDirectory,archiveRangePlan,sampleReadiness,boundApiPlayers,apiPlayerRecords,lineupContinuity,playerCareer,performanceWindows,playerMetricWindows,teamPerformanceWindows,performanceWindowSvg,teamSeasonPerformance,performanceExport,reviewedApiFixture};
+// Mapping review combines two advisory evidence sources, not an approval list.
+function mappingReviewQueue(master,native,catalogue,now=Date.now()){
+ if(!Array.isArray(master)||!master.length||master.some(l=>typeof l?.id!=='string'||!l.id.trim())||new Set(master.map(l=>l.id)).size!==master.length||!Number.isFinite(now))return null;
+ const unmapped=master.filter(l=>!sourceScope(l));
+ const validNative=native?.schema===1&&native.sport==='basketball'&&native.basis==='retained_native_scope_candidates_not_mapping_approval'&&Number.isFinite(Date.parse(native.checkedAt))&&Date.parse(native.checkedAt)<=now&&Array.isArray(native.reviews);
+ const validCatalogue=catalogue?.schema===1&&catalogue.sport==='basketball'&&catalogue.basis==='manual_retained_catalogue_review_not_mapping_approval'&&Number.isFinite(Date.parse(catalogue.catalogueCheckedAt))&&Date.parse(catalogue.catalogueCheckedAt)<=now&&Array.isArray(catalogue.reviews);
+ const one=(rows,id)=>{const hits=rows.filter(r=>r?.id===id);return hits.length===1?hits[0]:null;};
+ const validCandidate=(c,gender)=>c?.gender===gender&&c.binding?.provider==='Scores24'&&!!sourceScope({binding:c.binding})&&Number.isSafeInteger(c.observedMatches)&&c.observedMatches>0&&Number.isSafeInteger(c.observedDays)&&c.observedDays>0&&c.observedDays<=c.observedMatches&&typeof c.exactName==='boolean'&&typeof c.alreadyBound==='boolean'&&typeof c.scopeConflict==='boolean';
+ return {nativeCheckedAt:validNative?native.checkedAt:null,catalogueCheckedAt:validCatalogue?catalogue.catalogueCheckedAt:null,catalogueStale:validCatalogue?now-Date.parse(catalogue.catalogueCheckedAt)>7*86400000:null,
+ rows:unmapped.map(l=>{
+  let n=validNative?one(native.reviews,l.id):null;
+  if(n?.approved!==false||n?.currentBinding!==null||n?.reviewReason!=='unmapped'||n?.gender!==l.gender||n?.name!==l.name||n?.country!==l.country)n=null;
+  let c=validCatalogue?one(catalogue.reviews,l.id):null;
+  if(c?.approved!==false||!Array.isArray(c?.candidateIds)||!c.candidateIds.every(v=>typeof v==='string'&&/^[1-9]\d*$/.test(v)))c=null;
+  const explicit=(Array.isArray(n?.candidates)?n.candidates:[]).filter(v=>validCandidate(v,l.gender));
+  const unknown=(Array.isArray(n?.genderUnverifiedCandidates)?n.genderUnverifiedCandidates:[]).filter(v=>validCandidate(v,null));
+  const exact=explicit.filter(v=>v.exactName&&!v.alreadyBound&&!v.scopeConflict);
+  const unknownExact=unknown.filter(v=>v.exactName&&!v.alreadyBound&&!v.scopeConflict);
+  return {id:l.id,name:l.name,country:l.country,gender:l.gender,priority:exact.length?1:unknownExact.length?2:c?.candidateIds.length?3:4,state:exact.length?'explicit_scope_review':unknownExact.length?'gender_evidence_required':c?.status??'no_verified_candidate',explicit,unknown,candidateIds:c?.candidateIds??[],reason:c?.reason??null,approved:false};
+ }).sort((a,b)=>a.priority-b.priority||a.id.localeCompare(b.id))};
+}
+const api={mappingReviewQueue,leaguePortfolioValidation,hourlyLeagueRows,leagueSeasonInventory,boundPlayerMetadata,playerBiography,teamDossier,teamDossierCsv,basketballOddsWindow,basketballOddsMovementSvg,basketballOddsMovementCsv,basketballPrematchHistory,leagueDailyFieldGoals,leagueModuleMatrix,leagueCoverageGroups,leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison,historicalRankPair,historicalPreOdds,rankTrendSvg,historicalChartSvg,historicalCsv,standingsEvidence,compareStandingSeasons,teamEvidence,combinedTeamDirectory,archiveRangePlan,sampleReadiness,boundApiPlayers,apiPlayerRecords,lineupContinuity,playerCareer,performanceWindows,playerMetricWindows,teamPerformanceWindows,performanceWindowSvg,teamSeasonPerformance,performanceExport,reviewedApiFixture};
 if(typeof window!=='undefined')window.RallybookBasketballCenter=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(typeof document==='undefined')return;
@@ -1304,6 +1325,19 @@ function showFixtureRecovery(){
  const list=(ids)=>table(['League ID','League'],(ids||[]).map(id=>'<tr><td>'+esc(id)+'</td><td>'+esc(names.get(id))+'</td></tr>'));
  const futureRows=(f.future||[]).map(v=>'<tr>'+[v.id,names.get(v.id),v.provider,v.upcoming,v.route].map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>');
  $('bc-data').innerHTML='<h3>International Fixture Recovery</h3><p>ตรวจเมื่อ '+esc(f.checkedAt)+' · '+(fresh?'รายงานล่าสุดไม่เกิน 2 ชั่วโมง':'รายงานเก่า — ไม่ใช้ยืนยันสถานะปัจจุบัน')+'</p><h4>API-Basketball collector</h4>'+ (c?table(['Attempt','Status','Reason','Issue','Target date','Requests','Reported remaining'],['<tr>'+[c.attemptedAt,c.status,c.reason,c.issue,c.targetDate,c.requests,c.remaining].map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>']):'<p>ยังไม่พบรายงานการเรียกที่ได้รับอนุมัติ</p>')+'<h4>Active date cooldowns at report time</h4>'+ (holdRows.length?table(['Date','Issue','Checked','Review after'],holdRows):'<p>ไม่พบการพักรายวันที่ยังอยู่ในช่วงเวลารายงาน ไม่ได้ยืนยันว่าต้นทางพร้อมใช้งาน</p>')+'<h4>วันนี้ถึงล่วงหน้า 7 วัน</h4>'+table(['Archive','Last stored date','Files present','Expected days','Missing dates'],archiveRows)+'<p class="muted">การมีไฟล์ไม่ใช่หลักฐานว่าไฟล์สดหรือมีการแข่งขันครบ · ไม่ฝืนข้ามข้อจำกัดต้นทางและไม่เรียก API เพิ่มจากรายงาน</p><h4>รายการรอตรวจสอบรหัส ('+f.unmapped.length+')</h4>'+list(f.unmapped)+'<h4>เชื่อมรหัสแล้วแต่ยังไม่พบแมตช์ที่ยืนยันได้ ('+f.noMatches.length+')</h4>'+list(f.noMatches)+'<h4>Upcoming by league</h4>'+table(['League ID','League','Provider','Upcoming observed','Recovery route'],futureRows)+'<p class="muted">จำนวนล่วงหน้าเป็นข้อมูลจากคลังในขอบเขตรายงาน ไม่ใช่จำนวนการแข่งขันทั้งหมดของลีก · 0 ไม่ยืนยันว่าไม่มีการแข่งขัน</p>';
+ $('bc-data').insertAdjacentHTML('beforeend','<h4>Unmapped leagues — candidate evidence</h4><div id="bc-mapping-queue">กำลังอ่านหลักฐานแหล่งข้อมูล…</div>');
+ const target=$('bc-mapping-queue');
+ Promise.all([get('basketball-api/multisource-recovery.json').catch(()=>null),get('basketball-api/league-mapping-evidence-v85.json').catch(()=>null)]).then(([native,catalogue])=>{
+  if(!target.isConnected||view!=='fixturesrecovery')return;
+  const queue=mappingReviewQueue(leagues,native,catalogue);
+  if(!queue){target.textContent='ไม่พบ League Master ที่ตรวจสอบได้';return;}
+  const heads=['Priority','League ID','League','Country','Gender','Review status','API candidate IDs','Scores24 explicit','Scores24 gender unknown','Evidence / reason'];
+  const scope=v=>v.binding.leagueName+' ['+v.binding.leagueSlug+'] · '+v.observedMatches+' matches'+(v.alreadyBound?' · bound':'')+(v.scopeConflict?' · conflict':'');
+  const vals=r=>[r.priority,r.id,r.name,r.country,r.gender,r.state,r.candidateIds.join(', '),r.explicit.map(scope).join(' / '),r.unknown.map(scope).join(' / '),r.reason];
+  target.innerHTML='<p>รายการรอตรวจสอบ '+queue.rows.length+' ลีก · Scores24: '+esc(queue.nativeCheckedAt)+' · API catalogue: '+esc(queue.catalogueCheckedAt)+(queue.catalogueStale?' (เก่ากว่า 7 วัน)':'')+' · ไม่มีการอนุมัติรหัสอัตโนมัติ · ห้ามใช้ลีกชื่อคล้ายหรือเพศไม่ยืนยันแทนข้อมูลจริง</p>'+table(heads,queue.rows.map(r=>'<tr>'+vals(r).map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>'))+'<button id="bc-mapping-queue-csv" type="button">Export mapping review CSV</button>';
+  $('bc-mapping-queue-csv').onclick=()=>{const safe=v=>{let t=String(v??'');if(typeof v!=='number'&&/^\s*[=+@-]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';};saveHistoryFile('\ufeff'+[heads,...queue.rows.map(vals)].map(r=>r.map(safe).join(',')).join('\r\n'),'text/csv;charset=utf-8','basketball-mapping-review.csv');};
+ }).catch(()=>{if(target.isConnected)target.textContent='อ่านหลักฐานรอตรวจสอบไม่สำเร็จ';});
+
 }
 async function showNativeColumnRecovery(target,request){
  let r;try{r=await get('basketball-api/native-column-recovery.json')}catch{}
