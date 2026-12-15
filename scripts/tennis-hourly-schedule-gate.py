@@ -77,6 +77,18 @@ def plan(index,attempt,receipt,report,now):
         return True,"verified_saved_snapshot_publication_retry","publish_only"
     return True,reason,"hourly"
 
+def trigger_plan(event,requested_scope,index,attempt,receipt,report,now):
+    if event=="schedule":
+        return plan(index,attempt,receipt,report,now)
+    if event=="push":
+        # Code pushes still need publication. Reuse strictly verified fresh
+        # source evidence instead of collecting all five sports again.
+        # Do not mark source timestamps as newly observed.
+        if saved_for_publication(index,attempt,report,now):
+            return True,"code_push_verified_snapshot_reuse","publish_only"
+        return True,"code_push_source_refresh_required","hourly"
+    return True,"manual_or_code_trigger",requested_scope
+
 def self_test():
     import copy
     now=dt.datetime.fromisoformat("2026-12-15T08:45:00+07:00")
@@ -128,6 +140,17 @@ def self_test():
     for bad_finish in (None,"2026-12-15T08:14:59+07:00","2026-12-15T08:46:00+07:00","2026-12-15T08:16:00"):
         assert plan(i,dict(a,finishedAt=bad_finish),None,report,now)[2]=="hourly"
     assert plan(i,a,None,dict(report,sourceFailures=None),now)[2]=="hourly"
+    # Code-only pushes use verified fresh data; manual scopes remain explicit.
+    assert trigger_plan("push","hourly",i,a,r,report,now)==(True,"code_push_verified_snapshot_reuse","publish_only")
+    assert trigger_plan("push","hourly",i,a,None,report,now)[2]=="publish_only"
+    assert trigger_plan("push","hourly",i,a,r,report,now+dt.timedelta(minutes=10))[2]=="hourly"
+    assert trigger_plan("push","hourly",i,a,r,None,now)[2]=="hourly"
+    assert trigger_plan("push","hourly",i,dict(a,status="failed"),r,report,now)[2]=="hourly"
+    assert trigger_plan("push","hourly",i,a,r,dict(report,freshMatches=99),now)[2]=="hourly"
+    assert trigger_plan("push","hourly",i,a,r,report,midnight+dt.timedelta(days=1))[2]=="hourly"
+    assert trigger_plan("schedule","hourly",i,a,r,report,now)==(False,"recent_verified_publication","hourly")
+    for scope in ("hourly","full","publish_only"):
+        assert trigger_plan("workflow_dispatch",scope,i,a,r,report,now)==(True,"manual_or_code_trigger",scope)
     # Verify all nominal 20-minute schedule phases against the hourly bound.
     for phase in range(1200):
         first=dt.datetime.fromisoformat(source)+dt.timedelta(seconds=phase)
@@ -153,10 +176,9 @@ def main():
         self_test()
         return
     now=dt.datetime.now(UTC)
-    if args.event=="schedule":
-        due,reason,scope=plan(read("dist/daily/index.json"),read("dist/daily/last-attempt.json"),read("data/github-readback.json"),read("dist/daily/reconciliation-report.json"),now)
-    else:
-        due,reason,scope=True,"manual_or_code_trigger",args.requested_scope
+    due,reason,scope=trigger_plan(args.event,args.requested_scope,read("dist/daily/index.json"),
+        read("dist/daily/last-attempt.json"),read("data/github-readback.json"),
+        read("dist/daily/reconciliation-report.json"),now)
     print(json.dumps({"due":due,"reason":reason,"scope":scope,"checkedAt":now.isoformat(),"freshMinutes":FRESH_MINUTES}))
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"],"a",encoding="utf-8") as f:
