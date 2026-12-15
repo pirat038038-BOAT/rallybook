@@ -64,7 +64,27 @@ function compare(before,after){
  return {slots:after.rows.length,confirmedGain,confirmedLoss,availableGain,availableLoss,transitions,changes};
 }
 // CORE END
+function selfTest(){
+ const url='https://www.tennisexplorer.com/player/test-a/',other='https://www.tennisexplorer.com/player/test-b/';
+ const registry={players:{a:{name:'A',url,gender:'women'},b:{name:'B',url:other,gender:'women'},c:{name:'C',gender:'women'},pair:{members:['a','b']}}};
+ const data={explorerPlayers:{[url]:{records:{singles:{rank:15}}}}},history={types:{'women-doubles':{players:[other]}}};
+ const api=v=>({buildCareerHighWtaIndex:()=>({}),dailyCareerHigh:(p,k)=>p.url===url&&k==='singles'?v:null});
+ const before=audit(api(null),data,registry,history),after=audit(api({confirmed:true,rank:15,source:'TennisExplorer'}),data,registry,history);
+ assert.equal(after.checkedRegistryEntries,3);
+ assert.equal(before.byType['women-singles'].storedButUnresolved,1);
+ assert.equal(before.byType['women-doubles'].historyCandidate,1);
+ assert.equal(after.byType['women-singles'].confirmed,1);
+ assert.equal(after.byType['women-singles'].unlinked,1);
+ assert.equal(compare(before,after).confirmedGain,1);
+ assert.equal(compare(before,after).availableGain,1);
+ assert.equal(compare(after,before).confirmedLoss,1);
+ assert.equal(compare(after,before).availableLoss,1);
+ assert.throws(()=>compare(before,{rows:after.rows.slice(1)}),/Different/);
+ assert.equal(compare(after,after).changes.length,0);
+ console.log('PASS DB v5: population, stored gaps, history candidates, unlinked, gain/loss and no-change comparison');
+}
 function main(){
+ if(process.argv.slice(2).join(' ')==='--self-test'){selfTest();return}
  const args=process.argv.slice(2),details=args.includes('--details'),i=args.indexOf('--baseline-ref'),ref=i<0?null:args[i+1];
  if(i>=0&&(!ref||ref.startsWith('-')))throw Error('Provide a baseline git ref');
  if(args.some((a,n)=>a!=='--details'&&a!=='--baseline-ref'&&!(i>=0&&n===i+1)))throw Error('Unknown audit argument');
