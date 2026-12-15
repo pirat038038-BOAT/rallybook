@@ -64,6 +64,14 @@ function main(){
   const target=path.join(DIST,'basketball-api','database-integrity.json');
   fs.writeFileSync(target+'.tmp',JSON.stringify(integrity));fs.renameSync(target+'.tmp',target);
  }catch(e){console.error('Basketball integrity audit unavailable:',e.name);}
+ // V8.12: independent health monitor, no extra collection or quota use.
+ try{
+  const H=require('./basketball-hourly-health.cjs');
+  const health=H.build(read(path.join(DIST,'sports-daily','index.json')),readOptional('github-readback.json'),read(path.join(DIST,'basketball-api','refresh-integrity.json')),now);
+  const outHealth=path.join(DIST,'basketball-api','hourly-health.json');
+  fs.writeFileSync(outHealth+'.tmp',JSON.stringify(health));fs.renameSync(outHealth+'.tmp',outHealth);
+  if(health.warnings.length)console.warn('BASKETBALL_HOURLY_HEALTH '+JSON.stringify(health.warnings));
+ }catch(e){console.error('Basketball hourly health unavailable:',e.name);}
  const out=path.join(DIST,'basketball-api','league-readiness.json');
  fs.writeFileSync(out+'.tmp',JSON.stringify(report));fs.renameSync(out+'.tmp',out);
  console.log('BASKETBALL_LEAGUE_READINESS '+JSON.stringify(report.summary));
