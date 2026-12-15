@@ -209,3 +209,33 @@ console.log('PASS: verified basketball box score binding, finite metrics, source
  assert.equal(M.teamRankVenue({...football,venueEvidence:{...proof,matchId:football.id,neutralSite:true}},'A'),'unknown');
  console.log('PASS: V3.3 native venue binding, reverse orientation, neutral and unknown categories across three sports');
  }
+
+ // V3.4: independent form windows and exact H2H orientation.
+ {
+ const rank=(n,date)=>({rank:n,provider:'Test',source:'https://example.com/ranks',season:'2026',league:'League',scope:'overall',checkedAt:date+'T08:00:00Z'});
+ const mk=(i,a,b,ar,br)=>{const date='2026-12-'+String(i).padStart(2,'0');return {...base,id:'compare-'+i,date,start:date+'T12:00:00Z',a,b,aKey:a,bKey:b,aId:({A:'11',B:'12',C:'13'})[a],bId:({A:'11',B:'12',C:'13'})[b],standings:[rank(ar,date),rank(br,date)],prices:[1.5,3],priceInfo:{phase:'prematch',checkedAt:date+'T09:00:00Z'},country:'TH'}};
+ const rows=[mk(1,'A','B',4,8),mk(2,'B','A',5,9),mk(3,'A','C',6,10),mk(4,'C','B',9,2),mk(5,'A','B',3,7)];
+ const {buildOverlay}=require('./build_team_historical_ranks.cjs');
+ for(const sport of ['football','basketball','volleyball']){
+  const bound=M.attachTeamRankOverlay(rows,sport,buildOverlay(sport,rows,[]));
+  const p=M.teamRankComparison(bound,'A','B',{limit:'5'});
+  assert.equal(p.a.length,4);assert.equal(p.b.length,4);assert.equal(p.h.length,3);
+  assert.equal(p.h.map(x=>x.result).join(','),'W,L,W');
+  assert.equal(p.h.map(x=>x.rankGap).join(','),'4,-4,4');
+  assert.equal(p.h.map(x=>x.price).join(','),'1.5,3,1.5');
+  assert.equal(p.stats.h.w,2);assert.equal(p.stats.h.ready,3);
+  assert.equal(M.teamRankComparison([...bound,bound[0]],'A','B').h.length,3);
+  const conflict=M.teamRankComparison([...bound,{...bound[0],winner:2}],'A','B');
+  assert.equal(conflict.identityReview,1);assert.equal(conflict.h.length,2);
+  assert.equal(M.teamRankComparison(bound,'A','B',{from:'2026-12-03'}).h.length,1);
+  assert.equal(M.teamRankComparison(bound,'A','B',{competition:'Other'}).stats.h.winRate,null);
+  assert.equal(M.teamRankComparison(bound,'A','B',{venue:'home'}).a.length,0);
+  assert.equal(M.teamRankComparison(bound,'A','B',{venue:'unknown'}).h.length,3);
+  const missing=M.teamRankComparison([{...rows[0],standings:[],prices:[]}],'A','B');
+  assert.equal(missing.h[0].rankGap,null);assert.equal(missing.stats.h.ready,0);
+  const html=M.teamRankComparisonHtml(p,{a:'<A>',b:'B'},'gap');
+  assert(html.includes('&lt;A&gt;')&&html.includes('H2H')&&!html.includes('NaN'));
+ }
+ assert.throws(()=>M.teamRankComparison(rows,'A','A'));
+ console.log('PASS: V3.4 independent form windows, exact H2H, conflict handling, filters and overlay integration across three sports');
+ }
