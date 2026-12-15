@@ -210,20 +210,32 @@ function dailyCareerHigh(p,discipline,data=careerHighData,wtaIndex=careerHighWta
 }
 function dailyCareerHighCoverage(rows,data=careerHighData,wtaIndex=careerHighWtaByURL){
  const empty=()=>({matches:0,slots:0,confirmed:0,archiveOnly:0,missing:0,unlinked:0,review:0,bothSidesConfirmed:0,bothSidesAvailable:0});
- const total=empty(),byLevel=new Map(),byDiscipline=new Map();
+ const total=empty(),byLevel=new Map(),byDiscipline=new Map(),gaps=new Map();
+ const dataReady=!!(data&&['players','atpPlayers','explorerPlayers','archiveBestPlayers'].some(k=>data[k]&&Object.keys(data[k]).length));
  for(const r of rows){
   const kind=['singles','doubles'].includes(r.discipline)?r.discipline:'unknown';
   const level=r.event?.level||'ยังไม่ยืนยันระดับ';
   if(!byLevel.has(level))byLevel.set(level,empty());
   if(!byDiscipline.has(kind))byDiscipline.set(kind,empty());
-  const states=[r.a,r.b].map(p=>{
+  const states=[r.a,r.b].map((p,side)=>{
    // Missing team members still occupy their two expected doubles slots.
    const players=kind==='doubles'?(Array.isArray(p?.members)?p.members.slice(0,2):[]):[p];
    if(kind==='doubles')while(players.length<2)players.push(null);
-   return players.map(m=>{
-    if(r.supplemental||kind==='unknown'||!careerHighURL(m?.url))return 'unlinked';
-    const h=dailyCareerHigh({...m,gender:m.gender||r.event?.gender},kind,data,wtaIndex);
-    return h?.needsReview?'review':h?.confirmed?'confirmed':h?'archiveOnly':'missing';
+   return players.map((m,member)=>{
+    const url=careerHighURL(m?.url||m?.explorerUrl||m?.profileUrl),gender=m?.gender||r.event?.gender||'unknown';
+    const linked=!r.supplemental&&kind!=='unknown'&&!!url;
+    const h=linked?dailyCareerHigh({...m,gender},kind,data,wtaIndex):null;
+    const state=!linked?'unlinked':h?.needsReview?'review':h?.confirmed?'confirmed':h?'archiveOnly':'missing';
+    if(state!=='confirmed'){
+     const stored=linked&&[wtaIndex?.[url],data?.atpPlayers?.[url],data?.explorerPlayers?.[url],data?.archiveBestPlayers?.[url]].some(v=>Number.isSafeInteger(v?.records?.[kind]?.rank)&&v.records[kind].rank>0&&v.records[kind].rank<=100000);
+     const reason=!linked?'unlinked':!dataReady?'not_loaded':state==='review'?'conflict':state==='archiveOnly'?'archive_only':stored?'stored_unresolved':'no_saved_rank';
+     // Group only known URL + discipline + identity attributes. Never merge unknown names.
+     const name=String(m?.name||'').trim()||'ไม่ทราบผู้เล่น';
+     const key=linked?JSON.stringify([url,kind,gender,name,m?.birthDate||'',reason]):JSON.stringify(['slot',total.matches,side,member]);
+     if(!gaps.has(key))gaps.set(key,{name,url:linked?url:'',gender,kind,reason,slots:0,a:0,b:0,rank:h?.rank??null,levels:new Set()});
+     const g=gaps.get(key);g.slots++;g[side===0?'a':'b']++;g.levels.add(level);
+    }
+    return state;
    });
   });
   const slots=states.flat();
@@ -235,13 +247,26 @@ function dailyCareerHighCoverage(rows,data=careerHighData,wtaIndex=careerHighWta
   }
  }
  const finish=t=>{const target=t.slots?Math.ceil(t.slots*.9):0;return {...t,confirmedPct:t.slots?100*t.confirmed/t.slots:null,availablePct:t.slots?100*(t.confirmed+t.archiveOnly+t.review)/t.slots:null,targetPct:90,targetSlots:target,confirmedShortfall:Math.max(0,target-t.confirmed),availableShortfall:Math.max(0,target-t.confirmed-t.archiveOnly-t.review)};};
- return {total:finish(total),byLevel:[...byLevel].map(([label,t])=>({label,...finish(t)})),byDiscipline:[...byDiscipline].map(([label,t])=>({label,...finish(t)}))};
+ const priority={stored_unresolved:0,conflict:1,archive_only:2,no_saved_rank:3,unlinked:4,not_loaded:5};
+ const gapRows=[...gaps.values()].map(g=>({...g,levels:[...g.levels].sort()})).sort((a,b)=>priority[a.reason]-priority[b.reason]||b.slots-a.slots||a.name.localeCompare(b.name));
+ return {total:finish(total),byLevel:[...byLevel].map(([label,t])=>({label,...finish(t)})),byDiscipline:[...byDiscipline].map(([label,t])=>({label,...finish(t)})),gapRows};
+}
+function dailyCareerHighGapsHTML(report){
+ const rows=report.gapRows||[],labels={stored_unresolved:'มีอันดับในฐาน แต่ยังยืนยันตัวตนไม่ได้',conflict:'ข้อมูลขัดแย้ง',archive_only:'มีเฉพาะอันดับที่พบในคลัง',no_saved_rank:'ไม่พบอันดับประเภทนี้ในฐาน',unlinked:'ยังไม่เชื่อมโปรไฟล์หรือประเภท',not_loaded:'ยังไม่มีชุดข้อมูลที่โหลดได้'};
+ const kind={singles:'เดี่ยว',doubles:'คู่',unknown:'ไม่ระบุ'},tour={men:'ชาย',women:'หญิง',mixed:'คู่ผสม',unknown:'ไม่ระบุ'};
+ const count=rows.reduce((n,g)=>n+g.slots,0),limit=100;
+ const body=rows.slice(0,limit).map(g=>{
+  const href=g.url?'player.html?'+new URLSearchParams({source:g.url,...(['men','women'].includes(g.gender)?{tour:g.gender}:{})}):'';
+  return '<tr><td>'+(href?'<a href="'+esc(href)+'">'+esc(g.name)+'</a>':esc(g.name))+'</td><td>'+esc(tour[g.gender]||g.gender)+'</td><td>'+esc(kind[g.kind]||g.kind)+'</td><td>'+esc(labels[g.reason]||g.reason)+'</td><td>'+(g.rank==null?'—':'#'+esc(g.rank))+'</td><td>'+g.a+'</td><td>'+g.b+'</td><td>'+g.slots+'</td><td>'+esc(g.levels.join(', '))+'</td></tr>';
+ }).join('');
+ const totals=Object.keys(labels).map(k=>labels[k]+' '+rows.filter(g=>g.reason===k).reduce((n,g)=>n+g.slots,0)+' ช่อง').join(' · ');
+ return '<details><summary>ตรวจสอบรายชื่อที่ยังไม่ยืนยัน Career High A/B · '+count+' ช่อง / '+rows.length+' กลุ่ม</summary><p>'+esc(totals)+'</p><small>เรียงกลุ่มที่มีอันดับในฐานแต่ยังจับคู่ไม่ได้ก่อน · แสดง '+Math.min(limit,rows.length)+' จาก '+rows.length+' กลุ่ม · ไม่ใช่จำนวนผู้เล่นไม่ซ้ำ · ไม่แก้ข้อมูลต้นฉบับ</small><div class="scroll"><table class="daily-table"><thead><tr><th>นักกีฬา</th><th>กลุ่ม</th><th>ประเภท</th><th>สาเหตุ</th><th>อันดับที่พบ</th><th>ช่อง A</th><th>ช่อง B</th><th>รวม</th><th>ระดับ</th></tr></thead><tbody>'+body+'</tbody></table></div></details>';
 }
 function dailyCareerHighCoverageHTML(report){
  const t=report.total,pct=n=>n==null?'—':n.toFixed(2)+'%';
  const row=(label,r)=>'<tr><td>'+esc(label)+'</td><td>'+r.matches+'</td><td>'+r.slots+'</td><td>'+r.confirmed+'</td><td>'+r.archiveOnly+'</td><td>'+r.review+'</td><td>'+r.missing+'</td><td>'+r.unlinked+'</td><td>'+pct(r.confirmedPct)+'</td><td>'+pct(r.availablePct)+'</td><td>'+r.bothSidesConfirmed+'</td><td>'+r.targetSlots+'</td><td>'+r.confirmedShortfall+'</td><td>'+r.availableShortfall+'</td></tr>';
  const types={singles:'เดี่ยว',doubles:'คู่',unknown:'ยังไม่ยืนยันประเภท'};
- return '<details class="box" id="daily-career-high-coverage"><summary>Career High Ranking · ยืนยัน '+t.confirmed+'/'+t.slots+' ช่อง ('+pct(t.confirmedPct)+') · A/B ครบ '+t.bothSidesConfirmed+'/'+t.matches+' แมตช์ · ขาดอีก '+t.confirmedShortfall+' ช่องเพื่อถึง 90% ที่ยืนยัน</summary><div class="scroll"><table class="daily-table"><thead><tr><th>กลุ่ม</th><th>แมตช์</th><th>ช่องนักกีฬา</th><th>ยืนยันตลอดอาชีพ</th><th>ดีที่สุดในคลังเท่านั้น</th><th>รอตรวจข้อขัดแย้ง</th><th>ยังขาด</th><th>ยังไม่เชื่อมตัวตน/ประเภท</th><th>Coverage ยืนยัน</th><th>รวมหลักฐานในคลัง</th><th>A/B ยืนยันครบ (แมตช์)</th><th>เป้าหมาย 90% (ช่อง)</th><th>ขาดจากเป้าหมายยืนยัน</th><th>ขาดจากเป้าหมายรวมคลัง</th></tr></thead><tbody>'+row('ทั้งหมด',t)+report.byDiscipline.map(r=>row(types[r.label]||r.label,r)).join('')+report.byLevel.map(r=>row(r.label,r)).join('')+'</tbody></table></div><small>ตามวันที่และตัวกรองที่เลือก · นับช่องนักกีฬาต่อแมตช์ (เดี่ยว 2 คู่ 4) ไม่ใช่จำนวนคนไม่ซ้ำ · รวมคลังย้อนหลังไม่ใช่อันดับสูงสุดตลอดอาชีพที่ยืนยัน · เป้าหมายปัดขึ้นเป็นจำนวนช่องเต็ม</small></details>';
+ return '<details class="box" id="daily-career-high-coverage"><summary>Career High Ranking · ยืนยัน '+t.confirmed+'/'+t.slots+' ช่อง ('+pct(t.confirmedPct)+') · A/B ครบ '+t.bothSidesConfirmed+'/'+t.matches+' แมตช์ · ขาดอีก '+t.confirmedShortfall+' ช่องเพื่อถึง 90% ที่ยืนยัน</summary><div class="scroll"><table class="daily-table"><thead><tr><th>กลุ่ม</th><th>แมตช์</th><th>ช่องนักกีฬา</th><th>ยืนยันตลอดอาชีพ</th><th>ดีที่สุดในคลังเท่านั้น</th><th>รอตรวจข้อขัดแย้ง</th><th>ยังขาด</th><th>ยังไม่เชื่อมตัวตน/ประเภท</th><th>Coverage ยืนยัน</th><th>รวมหลักฐานในคลัง</th><th>A/B ยืนยันครบ (แมตช์)</th><th>เป้าหมาย 90% (ช่อง)</th><th>ขาดจากเป้าหมายยืนยัน</th><th>ขาดจากเป้าหมายรวมคลัง</th></tr></thead><tbody>'+row('ทั้งหมด',t)+report.byDiscipline.map(r=>row(types[r.label]||r.label,r)).join('')+report.byLevel.map(r=>row(r.label,r)).join('')+'</tbody></table></div><small>ตามวันที่และตัวกรองที่เลือก · นับช่องนักกีฬาต่อแมตช์ (เดี่ยว 2 คู่ 4) ไม่ใช่จำนวนคนไม่ซ้ำ · รวมคลังย้อนหลังไม่ใช่อันดับสูงสุดตลอดอาชีพที่ยืนยัน · เป้าหมายปัดขึ้นเป็นจำนวนช่องเต็ม</small>'+dailyCareerHighGapsHTML(report)+'</details>';
 }
 function highestRank(p,discipline,gender){
  if(p?.members?.length)return p.members.map(m=>'<span class="team-member">'+esc(m.name)+'<br>'+highestRank(m,'doubles',gender)+'</span>').join('<br>');
