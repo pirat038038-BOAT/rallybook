@@ -575,10 +575,19 @@ function performanceWindowSvg(points,title,barLabel,lineLabel,lineMax=null){
 // current standings or compare rankings from different table scopes.
 // Exact fixture binding for historical odds and ranks; ambiguous entries
 // must not be resolved by picking whichever row happens to be first.
+// Index only the verified browser snapshot; callers of the pure historical
+// helpers can still pass ordinary, mutable test fixtures.
+const browserOverlayIndexes=new WeakMap();
+function indexBrowserOverlay(doc){
+ const index=new Map();
+ for(const e of doc.entries){if(typeof e?.id!=='string')continue;const list=index.get(e.id)??[];list.push(e);index.set(e.id,list);}
+ browserOverlayIndexes.set(doc,index);return doc;
+}
 function historicalOverlayEntry(row,overlay){
  if(!row||overlay?.version!==1||overlay.sport!=='basketball'||!Array.isArray(overlay.entries))return {entry:null,conflict:false};
  const identity=JSON.stringify([String(row.id),row.provider,String(row.aId),String(row.bId),row.start,row.date,row.competition,row.country??null,row.gender??null,row.discipline??null]);
- const matches=overlay.entries.filter(e=>e?.id===String(row.id));
+ const cached=browserOverlayIndexes.get(overlay);
+ const matches=cached?(cached.get(String(row.id))??[]):overlay.entries.filter(e=>e?.id===String(row.id));
  return {entry:matches.length===1&&matches[0].identity===identity?matches[0]:null,conflict:matches.length>0&&(matches.length!==1||matches[0].identity!==identity)};
 }
 function historicalRankPair(row,team,overlay=null){
@@ -1016,7 +1025,7 @@ function validCachedArchive(p,d){
  if(p.startsWith('sports-detail/'))return !!d.matches&&typeof d.matches==='object'&&!Array.isArray(d.matches);
  return Array.isArray(d.matches)&&(!p.startsWith('basketball-api/')||d.provider==='API-Basketball'&&d.source===API_SOURCE&&d.sourceOnly===true);
 }
-const api={archiveCache,basketballCachePath,validCachedArchive,matchStatisticsCoverage,lineupCoverageInventory,playerProfileInventory,teamProfileInventory,historicalResultLifecycle,mappingReviewQueue,leaguePortfolioValidation,hourlyLeagueRows,leagueSeasonInventory,boundPlayerMetadata,playerBiography,teamDossier,teamDossierCsv,basketballOddsWindow,basketballOddsMovementSvg,basketballOddsMovementCsv,basketballPrematchHistory,leagueDailyFieldGoals,leagueModuleMatrix,leagueCoverageGroups,leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison,historicalRankPair,historicalPreOdds,rankTrendSvg,historicalChartSvg,historicalCsv,standingsEvidence,compareStandingSeasons,teamEvidence,combinedTeamDirectory,archiveRangePlan,sampleReadiness,boundApiPlayers,apiPlayerRecords,lineupContinuity,playerCareer,performanceWindows,playerMetricWindows,teamPerformanceWindows,performanceWindowSvg,teamSeasonPerformance,performanceExport,reviewedApiFixture};
+const api={indexBrowserOverlay,archiveCache,basketballCachePath,validCachedArchive,matchStatisticsCoverage,lineupCoverageInventory,playerProfileInventory,teamProfileInventory,historicalResultLifecycle,mappingReviewQueue,leaguePortfolioValidation,hourlyLeagueRows,leagueSeasonInventory,boundPlayerMetadata,playerBiography,teamDossier,teamDossierCsv,basketballOddsWindow,basketballOddsMovementSvg,basketballOddsMovementCsv,basketballPrematchHistory,leagueDailyFieldGoals,leagueModuleMatrix,leagueCoverageGroups,leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison,historicalRankPair,historicalPreOdds,rankTrendSvg,historicalChartSvg,historicalCsv,standingsEvidence,compareStandingSeasons,teamEvidence,combinedTeamDirectory,archiveRangePlan,sampleReadiness,boundApiPlayers,apiPlayerRecords,lineupContinuity,playerCareer,performanceWindows,playerMetricWindows,teamPerformanceWindows,performanceWindowSvg,teamSeasonPerformance,performanceExport,reviewedApiFixture};
 if(typeof window!=='undefined')window.RallybookBasketballCenter=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(typeof document==='undefined')return;
@@ -1025,7 +1034,20 @@ const dataCache=archiveCache(async p=>{const d=await rawGet(p);if(!validCachedAr
 const get=p=>basketballCachePath(p)?dataCache.get(p):rawGet(p);
 let leagueLoadMetrics=null;
 let leagues=[],selected=null,index=null,rows=[],epoch=0,view='league',page=0,failed=0,loaded=0,scopeDates=[];
-let rankOverlay=null,rankOverlayRequest=null;
+let rankOverlay=null,rankOverlayRequest=null,rankOverlayUntil=0,rankOverlayGeneration=0;
+function clearRankOverlay(){rankOverlayGeneration++;rankOverlay=null;rankOverlayRequest=null;rankOverlayUntil=0;}
+function ensureRankOverlay(){
+ if(rankOverlayRequest)return {promise:rankOverlayRequest,started:false};
+ if(Date.now()<rankOverlayUntil)return {promise:Promise.resolve(),started:false};
+ const generation=rankOverlayGeneration,startedAt=Date.now();
+ rankOverlay=null;
+ const job=rawGet('sports-detail/basketball/historical-ranks.json.gz').then(doc=>{
+  if(generation!==rankOverlayGeneration)return;
+  if(doc?.version!==1||doc.sport!=='basketball'||!Array.isArray(doc.entries))throw Error('invalid rank overlay');
+  rankOverlay=indexBrowserOverlay(doc);rankOverlayUntil=startedAt+180000;
+ }).catch(()=>{if(generation===rankOverlayGeneration){rankOverlay=null;rankOverlayUntil=Date.now()+30000;}}).finally(()=>{if(rankOverlayRequest===job)rankOverlayRequest=null;});
+ rankOverlayRequest=job;return {promise:job,started:true};
+}
 let boxRequest=0;let readiness=null;const readinessById=new Map();let catalogue=null;let allRows=[];let seasons=[];let playerId='';let playerMatchId='';let playerSearch='';let metadataProfile=null;
 const fmt=v=>typeof v==='number'&&Number.isFinite(v)?v.toFixed(2):'—';
 const link=r=>'sports-match.html?'+new URLSearchParams({sport:'basketball',date:r.date,id:r.id});
@@ -1186,8 +1208,7 @@ async function showTeamProfile(){
   $('bc-team-dossier-csv').onclick=()=>saveHistoryFile(teamDossierCsv(d),'text/csv;charset=utf-8','basketball-team-'+league.id+'-'+id+'-'+d.scope+'-'+cutoff+'.csv');
  }
  ds.onchange=op.onchange=sz.onchange=drawDossier;drawDossier();
- if(!rankOverlayRequest)rankOverlayRequest=get('sports-detail/basketball/historical-ranks.json.gz').then(doc=>{if(doc?.version===1&&doc.sport==='basketball'&&Array.isArray(doc.entries))rankOverlay=doc;}).catch(()=>{});
- rankOverlayRequest.then(()=>{if(request===boxRequest&&selected===league&&view==='profile'&&body.isConnected)drawDossier();});
+ ensureRankOverlay().promise.then(()=>{if(request===boxRequest&&selected===league&&view==='profile'&&body.isConnected)drawDossier();});
  const target=$('bc-profile-rank');
  if(p.provider!=='API-Basketball'){
   const b=league.binding,rankRows=new Map();
@@ -1363,7 +1384,7 @@ function performanceChart(points,title,bar,line,max=null){
  return svg?'<div class="bc-scroll">'+svg+'</div>':'<p>ยังไม่มีตัวอย่างที่วัดได้สำหรับ '+esc(title)+'</p>';
 }
 function showHistorical(team,opponent,scope,size,cutoff){
- if(!rankOverlayRequest){rankOverlayRequest=get('sports-detail/basketball/historical-ranks.json.gz').then(doc=>{if(doc?.version===1&&doc.sport==='basketball'&&Array.isArray(doc.entries))rankOverlay=doc;}).catch(()=>{}).then(()=>{if(view==='historical')render();});}
+ const overlayLoad=ensureRankOverlay();if(overlayLoad.started)overlayLoad.promise.then(()=>{if(view==='historical')render();});
  const names=teamDirectory(rows),a=names.find(t=>t.id===team),b=names.find(t=>t.id===opponent);
  if(!a||!b||a.id===b.id){$('bc-data').textContent='เลือกทีม A และทีม B ที่แตกต่างกันก่อนดู Historical Dashboard';return;}
  const report=historicalComparison(rows,selected,a.id,b.id,scope,size,cutoff,Date.now(),rankOverlay);
@@ -1813,7 +1834,7 @@ async function start(){
  };
  const cacheHealth=document.createElement('p');cacheHealth.id='bc-cache-health';cacheHealth.className='muted';$('bc-scope').after(cacheHealth);
  const moduleTab=document.createElement('button');moduleTab.type='button';moduleTab.dataset.bcView='modules';moduleTab.setAttribute('aria-pressed','false');moduleTab.textContent='20 Modules';document.querySelector('[data-bc-view="coverage"]').before(moduleTab);
- $('bc-reload').onclick=()=>{dataCache.clear();rankOverlay=null;rankOverlayRequest=null;loadLeague()};document.querySelectorAll('[data-bc-view]').forEach(b=>b.onclick=()=>{view=b.dataset.bcView;page=0;document.querySelectorAll('[data-bc-view]').forEach(v=>v.setAttribute('aria-pressed',String(v===b)));render()});
+ $('bc-reload').onclick=()=>{dataCache.clear();clearRankOverlay();loadLeague()};document.querySelectorAll('[data-bc-view]').forEach(b=>b.onclick=()=>{view=b.dataset.bcView;page=0;document.querySelectorAll('[data-bc-view]').forEach(v=>v.setAttribute('aria-pressed',String(v===b)));render()});
  const leagueParam=new URLSearchParams(location.search).get('league');selected=leagues.find(l=>l.id===leagueParam)||leagues.find(l=>l.id==='BB0001');filterCatalog();await loadLeague();
 }
 start().catch(e=>{$('bc-data').textContent='โหลดข้อมูลไม่สำเร็จ: '+e.message});
