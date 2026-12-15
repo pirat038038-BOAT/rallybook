@@ -252,7 +252,17 @@ function drawTimelineHistory(rows,sportIds){
  for(const day of rows){const tr=document.createElement('tr');add(tr,'th',day.date);let known=0,eligible=0,loaded=0;
   for(const id of sportIds){const v=day.sports[id];if(v?.state==='ok'){loaded++;known+=v.known;eligible+=v.eligible;const cell=add(tr,'td',v.known+'/'+v.eligible);cell.title='Match ทั้งหมด '+v.matches;}else{const cell=add(tr,'td','—');cell.title=v?.state==='missing'?'ไม่มีในดัชนี':'โหลดไม่สำเร็จ / ยังไม่โหลด';}}
   add(tr,'td',loaded?known:'—');add(tr,'td',eligible?(100*known/eligible).toFixed(2)+'%':'—');add(tr,'td',loaded+'/'+sportIds.length);body.append(tr);}
- table.append(body);root.replaceChildren(table);
+ table.append(body);
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),w=Math.max(720,rows.length*46),height=225,pad=38,colors={tennis:'#0e7490',football:'#15803d',basketball:'#c2410c',volleyball:'#2563eb',badminton:'#7c3aed'};
+ const S=(tag,attrs,text)=>{const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(text!==undefined)e.textContent=text;return e;};
+ svg.setAttribute('viewBox','0 0 '+w+' '+height);svg.setAttribute('role','img');svg.setAttribute('aria-label','กราฟจำนวนคู่ที่ทราบเวลาเริ่มรายวัน');svg.style.cssText='width:100%;min-width:'+w+'px;display:block';
+ const values=rows.flatMap(d=>sportIds.map(id=>d.sports[id]?.state==='ok'?d.sports[id].known:null)).filter(v=>v!==null),max=Math.max(1,...values),x=i=>pad+i*(w-pad-18)/Math.max(1,rows.length-1),y=v=>height-35-v/max*(height-55);
+ for(let i=0;i<=4;i++){const value=max*i/4,yy=y(value);svg.append(S('line',{x1:pad,y1:yy,x2:w-18,y2:yy,stroke:'#dbe3dd'}),S('text',{x:pad-4,y:yy+4,'text-anchor':'end','font-size':10,fill:'currentColor'},Number(value.toFixed(1))));}
+ rows.forEach((d,i)=>{svg.append(S('text',{x:x(i),y:height-12,'text-anchor':'middle','font-size':10,fill:'currentColor'},d.date.slice(5)));});
+ for(const id of sportIds){let prior=null;rows.forEach((d,i)=>{const v=d.sports[id];if(v?.state!=='ok'){prior=null;return;}const xx=x(i),yy=y(v.known);if(prior)svg.append(S('line',{x1:prior.x,y1:prior.y,x2:xx,y2:yy,stroke:colors[id],'stroke-width':2}));const c=S('circle',{cx:xx,cy:yy,r:3,fill:colors[id]});c.append(S('title',{},d.date+' · '+id+' · '+v.known+' คู่'));svg.append(c);prior={x:xx,y:yy};});}
+ const legend=document.createElement('p');for(const id of sportIds){const e=document.createElement('span');e.style.cssText='margin-right:14px;color:'+colors[id]+';font-weight:600';e.textContent='● '+SPORTS.find(s=>s[0]===id)[1];legend.append(e);}
+ const caption=document.createElement('p');caption.textContent='แนวโน้มจำนวนคู่ที่ทราบเวลาเริ่มรายวัน · เส้นขาดเมื่อไม่มีข้อมูล';
+ root.replaceChildren(caption,legend,svg,table);
 }
 th('load').onclick=async()=>{
  const T=window.RallybookTournamentTimeline,day=$('date').value,days=Number(th('days').value),sportIds=shown.filter(r=>r.kind!=='extra').map(r=>r.id);
