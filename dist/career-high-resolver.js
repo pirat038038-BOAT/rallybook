@@ -1,6 +1,6 @@
 (()=>{'use strict';
 // Shared saved player-profile evidence; never makes a provider request.
-function careerHighURL(value){const u=String(value||'').split('?')[0].replace(/\/?$/,'/');return /^https:\/\/www\.tennisexplorer\.com\/player\/[^/#]+\/$/.test(u)?u:''}
+function careerHighURL(value){const u=String(value||'').trim().split(/[?#]/)[0].replace(/^https?:\/\/(?:www\.)?tennisexplorer\.com\//i,'https://www.tennisexplorer.com/').replace(/\/?$/,'/');return /^https:\/\/www\.tennisexplorer\.com\/player\/[^/#]+\/$/.test(u)?u:''}
 function careerHighName(value){return (String(value||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[]).sort().join(' ')}
 function buildCareerHighWtaIndex(data){
  const result=Object.create(null);
