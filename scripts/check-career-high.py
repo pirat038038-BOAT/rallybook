@@ -283,6 +283,18 @@ for row in actual_coverage.values():
   assert row[k+'OfficialDate']+row[k+'ArchiveDateOnly']+row[k+'ArchiveRankOnly']+row[k+'MissingDate']==row['eligibleProfiles']
 print('CAREER_HIGH_REAL_ARCHIVE_AUDIT '+json.dumps({'archiveProfiles':len(actual_archive),'byTour':actual_coverage},sort_keys=True),flush=True)
 
+# Read-only preview against the actual published archive. Do not rewrite data in CI.
+preview=json.loads(json.dumps(actual.get('archiveBestPlayers',{})))
+preview_roster=dict(actual_roster)
+E['ranking_exception_roster'](preview_roster,{},root)
+preview_roster,_=E['daily_roster_candidates'](preview_roster,root/'daily/dates',dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date())
+codes=json.loads((root.parent/'scripts/data/country-codes.json').read_text())
+preview_stats=E['supplement_daily_registry_archive'](preview_roster,preview,root/'daily/upcoming-registry.json',root/'daily/rankings',dt.datetime.now(dt.timezone.utc).date(),codes)
+old_archive=actual.get('archiveBestPlayers',{})
+assert all(preview[u]['records'][k]==r for u,p in old_archive.items() for k,r in p['records'].items())
+assert preview_stats['addedFields']==sum(k not in old_archive.get(u,{}).get('records',{}) for u,p in preview.items() for k in p['records'])
+print('TENNIS_DB_V42_REAL_PREVIEW '+json.dumps(preview_stats,sort_keys=True),flush=True)
+
 # ATP rank-one milestones are strictly URL/name/tour bound, and counted once.
 seeds=E['atp_seed_records'](actual_roster,dt.date(2026,12,9))
 assert len(seeds)>=3
