@@ -37,12 +37,13 @@ function audit(master,manifests,read,now=Date.now()){
    for(const l of ls)for(const row of A.leagueRows(doc,l,date)){
     const list=membership.get(row.id)??[];list.push({row,l,date,kind});membership.set(row.id,list);
    }
+   let assigned=0;
    for(const [id,list] of membership){
     if(list.length!==1){issue('multiple_league_assignment',{archive:kind,date,matchId:id,leagueIds:list.map(x=>x.l.id)});continue;}
-    const x=list[0];info.assignedRows++;leagueResults.find(v=>v.id===x.l.id).acceptedRows++;
+    const x=list[0];assigned++;info.assignedRows++;leagueResults.find(v=>v.id===x.l.id).acceptedRows++;
     const key=kind+'|'+id;const list2=accepted.get(key)??[];list2.push(x);accepted.set(key,list2);
    }
-   info.unassignedRows+=doc.matches.length-membership.size;
+   info.unassignedRows+=doc.matches.length-assigned;
   }
  }
  for(const [key,dates] of native)if(new Set(dates).size>1)issue('match_id_multiple_dates',{archive:key.split('|')[0],matchId:key.slice(key.indexOf('|')+1),dates:[...new Set(dates)]});
@@ -91,6 +92,6 @@ function selfTest(assert){
  assert.equal(make({[day]:board(day,[row])},master,{status:'ok'}).issues.api_player_binding_rejected,1);
  assert.equal(make({[day]:board(day,[row])},master,{status:'plan_restricted'}).issues.api_player_binding_rejected,undefined);
  const m={...master,leagues:[l,{...l,id:'BB9999'},...master.leagues.slice(2)]};
- const overlap=make({[day]:board(day,[row])},m);assert.equal(overlap.issues.duplicate_native_league_scope,1);assert.equal(overlap.issues.multiple_league_assignment,1);assert.equal(overlap.leagues[0].uniqueRows,0);
+ const overlap=make({[day]:board(day,[row])},m);assert.equal(overlap.issues.duplicate_native_league_scope,1);assert.equal(overlap.issues.multiple_league_assignment,1);assert.equal(overlap.leagues[0].uniqueRows,0);assert.equal(overlap.boards.api.unassignedRows,1);
 }
 module.exports={audit,selfTest};
