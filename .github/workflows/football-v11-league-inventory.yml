@@ -10,6 +10,7 @@ on:
       - 'scripts/football-v11-hourly-health.py'
       - 'scripts/football-v11-league-dashboard.py'
       - 'scripts/football-v11-league-export.py'
+      - 'scripts/football-v11-auto-recovery-plan.py'
   workflow_dispatch:
   schedule:
     - cron: '23 * * * *'
@@ -20,6 +21,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 30
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -43,6 +46,10 @@ jobs:
           test -s football-league-dashboard.html
       - name: Export Excel-compatible league reports
         run: python scripts/football-v11-league-export.py
+      - name: Automatic retained-data recovery dry run
+        run: |
+          python scripts/football-v11-auto-recovery-plan.py > football-auto-recovery-plan.json
+          python -c "import json; d=json.load(open('football-auto-recovery-plan.json')); print(d['status'],d.get('plan',{})); assert d['canonicalBoardsWritten']==0"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -58,3 +65,4 @@ jobs:
             football-odds-coverage.csv
             football-hourly-warnings.csv
             football-alias-review.csv
+            football-auto-recovery-plan.json
