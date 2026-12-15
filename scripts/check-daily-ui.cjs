@@ -52,6 +52,20 @@ assert.equal(api.dailyCareerHighCoverage([],highData,highIndex).total.confirmedP
 assert(api.dailyCareerHighCoverageHTML(cov).includes('37.50%'));assert(api.dailyCareerHighCoverageHTML(cov).includes('ITF W15'));assert(api.dailyCareerHighCoverageHTML(cov).includes('ดีที่สุดในคลังเท่านั้น'));
 console.log('TENNIS_DAILY_CAREER_HIGH_COVERAGE_REGRESSION passed');
 
+const conflictingHigh={...highData,archiveBestPlayers:{[highUrl]:{...highData.archiveBestPlayers[highUrl],records:{singles:{rank:8,date:'2025-02-01'},doubles:{rank:45,date:'2025-02-01'}}}}};
+const conflictHigh=shared.resolve(highPlayer,'singles',conflictingHigh);
+assert.equal(conflictHigh.rank,12);assert.equal(conflictHigh.archiveRank,8);assert.equal(conflictHigh.comparison,'archive_better');assert.equal(conflictHigh.needsReview,true);
+const conflictCoverage=api.dailyCareerHighCoverage([covRows[0]],conflictingHigh,api.buildCareerHighWtaIndex(conflictingHigh));
+assert.equal(conflictCoverage.total.review,1);assert.equal(conflictCoverage.total.confirmed,0);assert.equal(conflictCoverage.total.availablePct,50);
+assert(api.dailyCareerHighCoverageHTML(conflictCoverage).includes('รอตรวจข้อขัดแย้ง'));
+assert.equal(shared.resolve(highPlayer,'doubles',conflictingHigh).comparison,'matches');
+assert.equal(shared.resolve(highPlayer,'doubles',archiveOnly).comparison,'archive_only');
+const disagreeHigh={...highData,explorerPlayers:{[highUrl]:{...highData.explorerPlayers[highUrl],records:{singles:{rank:15}}}}};
+assert.equal(shared.resolve(highPlayer,'singles',disagreeHigh).sourceDisagreement,true);
+assert.equal(shared.resolve(highPlayer,'singles',disagreeHigh).needsReview,true);
+console.log('PASS V23 Career High evidence review, retained source rank and conservative daily coverage');
+
+
 
 const ago=n=>new Date(Date.now()-n*60000).toISOString();const start=new Date(Date.now()-120*60000+7*3600000).toISOString();assert.equal(api.verifiedStatus('scheduled',start.slice(0,10),start.slice(11,16),ago(180)),'unconfirmed');assert.equal(api.verifiedStatus('scheduled',start.slice(0,10),start.slice(11,16),ago(1)),'scheduled');assert.equal(api.verifiedStatus('completed',start.slice(0,10),start.slice(11,16),ago(180)),'completed');
 const player={id:42,name:'Known Player',gender:'women',url:'https://example.test/player'};
