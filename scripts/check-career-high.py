@@ -218,6 +218,45 @@ with tempfile.TemporaryDirectory() as temp:
  assert 'not confirmed career high' in recovered[url]['records']['singles']['basis']
 
 
+# V4.2: positive local observations for directly checked daily fixture identities.
+with tempfile.TemporaryDirectory() as temp:
+ folder=pathlib.Path(temp)
+ registry=folder/'registry.json'
+ person={'name':'Heliovaara H.','sourceName':'Heliovaara H.','url':url,'profileSource':url,'profileChecked':'2026-01-01','gender':'men','country':'Finland','birthDate':'1989-06-04'}
+ def fixture_registry(p):
+  registry.write_text(json.dumps({'players':{'player/heliovaara':p}}))
+ fixture_registry(person)
+ codes={'finland':'FI','fi':'FI','se':'SE'}
+ day='2026-02-02'
+ publication(day,194,name='Heliovaara Harri')
+ file=folder/(day+'-men-singles.json.gz')
+ pub=json.loads(gzip.decompress(file.read_bytes()))
+ pub['players'][url]['country']='FI'
+ def write_pub():
+  file.write_bytes(gzip.compress(json.dumps(pub).encode()))
+ write_pub()
+ today=dt.date(2026,12,9)
+ def recover(a=None,c=None):
+  a={} if a is None else a
+  s=E['supplement_daily_registry_archive']({} if c is None else c,a,registry,folder,today,codes)
+  return a,s
+ a,s=recover()
+ assert s['addedFields']==1 and a[url]['records']['singles']['rank']==194
+ assert 'not confirmed career high' in a[url]['records']['singles']['basis']
+ assert recover(a)[1]['addedFields']==0
+ assert recover(c={url:({'name':'Other Person'},'men')})[1]['addedFields']==0
+ assert recover(c={url:({'name':p['name'],'birthDate':'1990-01-01'},'men')})[1]['addedFields']==0
+ for bad in ({**person,'profileSource':other},{**person,'profileChecked':'2027-01-01'},{**person,'gender':'women'},{**person,'sourceName':'Other X.'},{**person,'country':'Unknown'}):
+  fixture_registry(bad);assert recover()[1]['addedFields']==0
+ fixture_registry(person)
+ for bad in ({'country':'SE'},{'name':'Wrong Name'},{'birthDate':'1990-01-01'}):
+  original=pub['players'][url].copy();pub['players'][url].update(bad);write_pub()
+  assert recover()[1]['addedFields']==0
+  pub['players'][url]=original
+  write_pub()
+ pub['complete']=False;write_pub();assert recover()[1]['addedFields']==0
+print('PASS DB v4.2 daily registry observed archive recovery, immutable ranks and URL/tour/date/country/name/DOB guards')
+
 # Separate verified career highs from provisional archive fallback and count actual missing cells.
 today=dt.date(2026,12,9)
 audit=E['combined_coverage']({url:(p,None)},{},{},today,archive)['men']
