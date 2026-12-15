@@ -36,6 +36,40 @@ def refresh_sports_details():
  guarded_run([sys.executable,'scripts/reconcile-basketball-fixture-dates.py','--apply'],cwd=ROOT,check=True,timeout=25)
  guarded_run([sys.executable,'scripts/build-sports-details.py'],cwd=ROOT,check=True,timeout=120)
 
+def refresh_team_rank_overlays():
+ # Reuse existing archive evidence; no provider calls or separate schedule.
+ # Review all three sports before replacing any published overlay.
+ with tempfile.TemporaryDirectory(prefix='team-rank-review-') as review:
+  staged=pathlib.Path(review)
+  try:
+   result=guarded_run(['node','scripts/build_team_historical_ranks.cjs','--review-dir',str(staged)],
+       cwd=ROOT,check=True,timeout=120,capture_output=True,text=True)
+   reports=[json.loads(line) for line in result.stdout.splitlines() if line.strip()]
+   expected={'football','basketball','volleyball'}
+   if len(reports)!=len(expected) or {r['sport'] for r in reports}!=expected:
+    raise ValueError('Incomplete team rank review')
+   for report in reports:
+    sport=report['sport']
+    doc=json.loads(gzip.decompress((staged/(sport+'-historical-ranks.json.gz')).read_bytes()))
+    coverage=doc['coverage']
+    if report.get('mode')!='dry-run' or report.get('errors') or doc.get('version')!=1 or doc.get('sport')!=sport:
+     raise ValueError('Invalid team rank review scope')
+    if len(doc['entries'])!=report['entries'] or coverage['completed']!=report['completed'] or coverage['both']!=report['both']:
+     raise ValueError('Team rank review mismatch')
+    if not doc.get('coverageTrend') or doc['coverageTrend'][-1]['day']!=dt.datetime.now(ZoneInfo('Asia/Bangkok')).date().isoformat():
+     raise ValueError('Missing current team rank coverage snapshot')
+   print('Team rank archive review:',json.dumps([{k:r[k] for k in ('sport','completed','bothPct','chartReadyPct')} for r in reports]),flush=True)
+  except (OSError,ValueError,TypeError,KeyError,EOFError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
+   print('Team rank review incomplete; retain previous overlays:',type(e).__name__,flush=True)
+   return False
+  # Promotion failures abort the surrounding refresh before any Git push.
+  for sport in sorted(expected):
+   target=ROOT/'dist/sports-detail'/sport/'historical-ranks.json.gz'
+   tmp=target.with_name(target.name+'.tmp')
+   tmp.write_bytes((staged/(sport+'-historical-ranks.json.gz')).read_bytes())
+   tmp.replace(target)
+  return True
+
 def verify_basketball_detail_targets(daily,detail):
  # A lookup key alone is insufficient: the target must exist exactly once
  # in the rebuilt basketball archive. Cross-provider aliases may reverse
@@ -373,11 +407,13 @@ except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
    data=json.loads(stale.read_text());data['auditState']='retained_after_failed_attempt';stale.write_text(json.dumps(data,ensure_ascii=False))
   except (OSError,ValueError,TypeError):pass
 sports_summary=verify_sports_today()
+team_rank_updated=refresh_team_rank_overlays()
 # Refresh the status data without inventing a source refresh for unchanged sports.
 p=ROOT/'dist/daily/index.json';index=json.loads(p.read_text());report=json.loads((p.parent/'reconciliation-report.json').read_text())
 healthpath=p.parent/'update-health.json';health=json.loads(healthpath.read_text()) if healthpath.exists() else {}
 health.update(generatedAt=dt.datetime.now(dt.timezone.utc).isoformat(),sourceUpdatedAt=index.get('lastSuccessAt',index.get('updatedAt')),sourceFailures=len(report.get('sourceFailures',[])),detailFailures=len(report.get('detailFailures',[])),automation={'engine':'github-actions','isEnabled':True,'observedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'cadence':'hourly','cron':'17 * * * *','timezone':'UTC','repository':'pirat038038-BOAT/rallybook','branch':'main','workRequired':False,'runId':os.environ.get('GITHUB_RUN_ID'),'mode':'full' if full else 'hourly-five-sports','lastFullCompletedAt':state.get('lastFullCompletedAt')})
 health['sportsDaily']=sports_summary
+health['teamHistoricalRanks']={'status':'updated' if team_rank_updated else 'retained_after_failed_attempt','attemptedAt':dt.datetime.now(dt.timezone.utc).isoformat()}
 health['oddsFreshness']=json.loads((ROOT/'dist/odds-history/update-health.json').read_text())
 audit=report.get('archiveValidation',{})
 health['archiveMatches']=audit.get('uniqueMatches',sum(d.get('matches',0) for d in index.get('dates',{}).values()))
