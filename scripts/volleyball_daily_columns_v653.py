@@ -10,6 +10,7 @@ from volleyball_player_directory_v6 import https
 from volleyball_team_form_v4 import team_form
 from volleyball_archive_import_v3 import verified_sets
 from volleyball_league_odds_v647 import build as odds,load_archives
+from volleyball_performance_v655 import season_rows,register_day
 
 BASE=("date","time","country","league","season","gender","teamA","teamB","status","identityState")
 RANK=("rankA","rankB","previousRankA","previousRankB","rankDifference","pointsA","pointsB","winsA","winsB","lossesA","lossesB","rankObservedAt")
@@ -78,7 +79,8 @@ def build(conn,now,*,day=None,priority=None,country=None,gender=None,league_key=
             v=f["windows"][side][str(window)] if f else None
             cache[k]=(str(v["wins"])+"W / "+str(v["losses"])+"L ("+str(v["played"])+")") if v and v["played"] else None
         return cache[k]
-    for mid,sid,h,a,start,status,hs,aws,hn,an,hg,ag,hd,ad in conn.execute("""SELECT m.id,m.season_id,m.home_id,m.away_id,m.start_utc,m.status,m.home_sets,m.away_sets,h.name,a.name,h.gender,a.gender,h.discipline,a.discipline FROM vb2_matches m LEFT JOIN vb2_teams h ON h.id=m.home_id LEFT JOIN vb2_teams a ON a.id=m.away_id"""):
+    register_day(conn)
+    for mid,sid,h,a,start,status,hs,aws,hn,an,hg,ag,hd,ad in season_rows(conn,"""SELECT m.id,m.season_id,m.home_id,m.away_id,m.start_utc,m.status,m.home_sets,m.away_sets,h.name,a.name,h.gender,a.gender,h.discipline,a.discipline FROM vb2_matches m LEFT JOIN vb2_teams h ON h.id=m.home_id LEFT JOIN vb2_teams a ON a.id=m.away_id WHERE {scope}""",seasons,extra=" AND (vb655_bangkok_day(m.start_utc)=? OR vb655_bangkok_day(m.start_utc) IS NULL)",params=(day,)):
         if sid not in seasons:continue
         l,label=seasons[sid]
         try:dt=_stamp(start)
