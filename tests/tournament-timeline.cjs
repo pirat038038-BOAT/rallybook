@@ -50,4 +50,7 @@ const model=t.historicalAnalysis(hist,['football']);
 assert.equal(model.daily[0].hours[14],1);assert.equal(model.daily[1].hours,null);assert.equal(model.week[0].loaded,1);assert.equal(model.week[1].loaded,0);assert.equal(model.ranking[0].matches,2);
 assert.equal(t.historicalAnalysis(hist,['football'],{country:'JP'}).ranking.length,0);
 assert.equal(t.scopeEntries([{g:{timeEligible:10,timedMatches:8},checked:true},{g:{timeEligible:10,timedMatches:9},checked:true},{g:{timeEligible:0},checked:true}],true,true).length,1);
+assert.deepEqual(t.cleanFavoriteWindows({range:'0,1440',step:'60'}),[{name:'ค่าเดิม',range:'0,1440',step:'60'}]);
+assert.deepEqual(t.cleanFavoriteWindows([{name:'A',range:'840,960',step:'15'},{name:'A',range:'0,1440',step:'60'},{name:'bad',range:'960,840',step:'30'}]),[{name:'A',range:'840,960',step:'15'}]);
+assert.equal(t.cleanFavoriteWindows(Array.from({length:25},(_,i)=>({name:String(i),range:'0,60',step:'15'}))).length,20);
 console.log('Tournament timeline unit tests passed');

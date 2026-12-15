@@ -96,6 +96,15 @@ function historicalAnalysis(days,sports,filters={}){
  return {daily,week,ranking:[...rank.values()].sort((a,b)=>b.matches-a.matches||a.title.localeCompare(b.title))};
 }
 function scopeEntries(entries,selectedOnly,lowOnly){return entries.filter(e=>(!selectedOnly||e.checked)&&(!lowOnly||(Number(e.g.timeEligible)>0&&100*(Number(e.g.timedMatches)||0)/Number(e.g.timeEligible)<90)));}
+function cleanFavoriteWindows(input){
+ const raw=Array.isArray(input)?input:input?[{name:'ค่าเดิม',...input}]:[],out=[];
+ for(const item of raw){if(!item||typeof item.name!=='string'||typeof item.range!=='string'||!['15','30','60'].includes(String(item.step)))continue;
+  const name=item.name.trim().slice(0,60),parts=item.range.split(','),[lo,hi]=parts.map(Number);
+  if(!name||parts.length!==2||!parts.every(p=>/^\d+$/.test(p))||!Number.isInteger(lo)||!Number.isInteger(hi)||lo<0||hi>1440||hi<=lo||out.some(x=>x.name===name))continue;
+  out.push({name,range:lo+','+hi,step:String(item.step)});if(out.length===20)break;
+ }
+ return out;
+}
 function csvCell(value){let s=String(value??'');if(/^\s*[=+\-@]/.test(s)||/^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
 function timelineRows(entries,sport,date,lo,hi){
  const heads=['วันที่ (ไทย)','กีฬา','ประเทศ','ลีก / ทัวร์นาเมนต์','ประเภท / ระดับ','Match ทั้งหมด','Live ณ เวลาตรวจ','เริ่มคู่แรก','เริ่มคู่สุดท้าย','ทราบเวลา','จำนวนที่ควรมีเวลา','เริ่มแข่งในช่วงที่เลือก','เวลาที่ทราบในช่วง (จำนวน)'];
@@ -136,7 +145,8 @@ function mount(panel,options){
   const png=el('button','Export กราฟสรุป PNG');png.type='button';
   const gantt=el('button','Export Gantt PNG');gantt.type='button';
   const saveWindow=el('button','บันทึกช่วงโปรด'),loadWindow=el('button','ใช้ช่วงโปรด');saveWindow.type=loadWindow.type='button';
-  controls.append(windowLabel,startLabel,endLabel,customBtn,saveWindow,loadWindow,customMsg,tickLabel,selectedLabel,lowLabel,pointsLabel,exportBtn,excel,png,gantt,full);
+  const favoriteName=el('input'),favoriteSelect=el('select'),removeWindow=el('button','ลบช่วงโปรด');favoriteName.placeholder='ชื่อช่วงโปรด';favoriteName.maxLength=60;favoriteName.setAttribute('aria-label','ชื่อช่วงโปรด');favoriteSelect.setAttribute('aria-label','ชุดช่วงโปรด');removeWindow.type='button';
+  controls.append(windowLabel,startLabel,endLabel,customBtn,favoriteName,favoriteSelect,saveWindow,loadWindow,removeWindow,customMsg,tickLabel,selectedLabel,lowLabel,pointsLabel,exportBtn,excel,png,gantt,full);
   const legend=el('div',undefined,'rb-tl-legend'),status=el('p',undefined,'rb-tl-note');status.setAttribute('role','status');
   const scroll=el('div',undefined,'rb-tl-scroll'),unknown=el('div',undefined,'rb-tl-note');
   const density=el('div',undefined,'rb-tl-note');density.setAttribute('aria-live','polite');
@@ -151,8 +161,15 @@ function mount(panel,options){
    if(!option){windowSelect.querySelector('[data-custom-window]')?.remove();option=el('option',hhmm(range[0])+'–'+hhmm(range[1])+' (กำหนดเอง)');option.value=value;option.dataset.customWindow='';windowSelect.append(option);}
    windowSelect.value=value;customMsg.textContent='';render(state);};
   const favoriteKey=()=> 'rallybook.timeline.favorite.v1.'+state.options.sport;
-  saveWindow.onclick=()=>{try{root.localStorage.setItem(favoriteKey(),JSON.stringify({range:windowSelect.value,step:tickSelect.value}));customMsg.textContent='บันทึกช่วงโปรดในเบราว์เซอร์แล้ว';}catch{customMsg.textContent='บันทึกช่วงโปรดไม่ได้';}};
-  loadWindow.onclick=()=>{try{const saved=JSON.parse(root.localStorage.getItem(favoriteKey())||'null');if(!saved||typeof saved.range!=='string'||!['15','30','60'].includes(saved.step))throw Error('ยังไม่มีช่วงโปรด');const [lo,hi]=saved.range.split(',').map(Number);if(!Number.isInteger(lo)||!Number.isInteger(hi)||lo<0||hi>1440||hi<=lo)throw Error('ช่วงที่บันทึกไม่ถูกต้อง');customStart.value=hhmm(lo);customEnd.value=hhmm(hi);tickSelect.value=saved.step;customBtn.click();}catch(e){customMsg.textContent=e.message||'อ่านช่วงโปรดไม่สำเร็จ';}};
+  const readFavorites=()=>cleanFavoriteWindows(JSON.parse(root.localStorage.getItem(favoriteKey())||'null'));
+  const refreshFavorites=(name='')=>{favoriteSelect.replaceChildren();try{for(const item of readFavorites()){const o=el('option',item.name+' · '+hhmm(Number(item.range.split(',')[0]))+'–'+hhmm(Number(item.range.split(',')[1])));o.value=item.name;favoriteSelect.append(o);}if(name)favoriteSelect.value=name;}catch{customMsg.textContent='อ่านช่วงโปรดไม่ได้';}};
+  refreshFavorites();
+  saveWindow.onclick=()=>{try{const name=favoriteName.value.trim().slice(0,60)||'ช่วงโปรด',items=readFavorites(),item={name,range:windowSelect.value,step:tickSelect.value},index=items.findIndex(x=>x.name===name);
+   if(index<0){if(items.length>=20)throw Error('บันทึกได้สูงสุด 20 ชุดต่อกีฬา');items.push(item);}else items[index]=item;
+   root.localStorage.setItem(favoriteKey(),JSON.stringify(cleanFavoriteWindows(items)));refreshFavorites(name);customMsg.textContent='บันทึกช่วงโปรดในเบราว์เซอร์แล้ว';
+  }catch(e){customMsg.textContent=e.message||'บันทึกช่วงโปรดไม่ได้';}};
+  loadWindow.onclick=()=>{try{const saved=readFavorites().find(x=>x.name===favoriteSelect.value);if(!saved)throw Error('ยังไม่มีช่วงโปรด');const [lo,hi]=saved.range.split(',').map(Number);customStart.value=hhmm(lo);customEnd.value=hhmm(hi);tickSelect.value=saved.step;favoriteName.value=saved.name;customBtn.click();}catch(e){customMsg.textContent=e.message||'อ่านช่วงโปรดไม่สำเร็จ';}};
+  removeWindow.onclick=()=>{try{const name=favoriteSelect.value;if(!name)return;root.localStorage.setItem(favoriteKey(),JSON.stringify(readFavorites().filter(x=>x.name!==name)));refreshFavorites();customMsg.textContent='ลบช่วงโปรดแล้ว';}catch{customMsg.textContent='ลบช่วงโปรดไม่ได้';}};
   gantt.onclick=()=>{try{const o=state.options,[lo,hi]=windowSelect.value.split(',').map(Number),step=Number(tickSelect.value),rows=ganttRows(scopeEntries(o.entries,selectedOnly.checked,lowOnly.checked),lo,hi);
     if(!rows.length)throw Error('ไม่มีรายการในช่วงที่เลือก');if(rows.length>120)throw Error('กรุณากรองให้เหลือไม่เกิน 120 รายการต่อภาพ');
     const canvas=doc.createElement('canvas'),ticks=axisTicks(lo,hi,step),x=330,w=Math.max(1400,x+ticks.length*60),h=100+rows.length*52;canvas.width=w;canvas.height=h;const ctx=canvas.getContext('2d');if(!ctx)throw Error('Canvas ไม่พร้อม');
@@ -251,7 +268,7 @@ function mount(panel,options){
   s.scroll.scrollLeft=left;updateClock(s);
  }
 }
-const api={minute,hhmm,range,visibleRange,category,bangkok,kickoffPoints,kickoffBuckets,snapshotGroup,comparisonBuckets,timelineRows,timelineCSV,timelineSheets,customWindow,coverageRows,axisTicks,historyDates,historySummary,historicalGroups,historicalAnalysis,scopeEntries,freshness,ganttRows,mount};
+const api={minute,hhmm,range,visibleRange,category,bangkok,kickoffPoints,kickoffBuckets,snapshotGroup,comparisonBuckets,timelineRows,timelineCSV,timelineSheets,customWindow,coverageRows,axisTicks,historyDates,historySummary,historicalGroups,historicalAnalysis,scopeEntries,cleanFavoriteWindows,freshness,ganttRows,mount};
 if(typeof module==='object'&&module.exports)module.exports=api;
 else root.RallybookTournamentTimeline=api;
 })(typeof window!=='undefined'?window:globalThis);
