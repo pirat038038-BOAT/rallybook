@@ -228,8 +228,24 @@ function rankRecoveryComparisonHtml(c){
  const metrics=[['rankA','อันดับ A'],['rankB','อันดับ B'],['both','อันดับครบ A/B'],['comparableRanks','อันดับเปรียบเทียบได้'],['chartReady','ความพร้อมกราฟ']];
  const pct=v=>n>0?(100*v/n).toFixed(2)+'%':'—';
  const signed=v=>(v>0?'+':'')+v.toLocaleString('en-US');
+ const base=d.previousOverlayAvailable===true;
+ const comparable=metrics.map(([k,label])=>({label,m:d.metrics?.[k],k})).filter(({m,k})=>!(!m||!valid(m.before)||!valid(m.after)||m.before>n||m.after>n||m.after!==c[k]||m.net!==m.after-m.before));
+ const chart=(()=>{
+  if(!n||!comparable.length)return '<p class="match-note">ยังไม่มีข้อมูลที่ยืนยันได้สำหรับกราฟก่อน–หลัง</p>';
+  const w=Math.max(920,90+comparable.length*166),h=320,left=74,top=44,bottom=242,step=(w-left-24)/comparable.length,y=v=>bottom-(bottom-top)*v/n;
+  const t=(x,yy,v,color='#374151',weight='400')=>'<text x="'+x+'" y="'+yy+'" text-anchor="middle" font-size="12" font-weight="'+weight+'" fill="'+color+'">'+esc(v)+'</text>';
+  let svg='<svg data-recovery-comparison-chart role="img" aria-label="กราฟจำนวนแมตช์ก่อนและหลังการสร้างอันดับย้อนหลัง" width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'">';
+  for(const v of [...new Set([0,Math.round(n/4),Math.round(n/2),Math.round(3*n/4),n])]){const yy=y(v);svg+='<line x1="'+left+'" x2="'+(w-24)+'" y1="'+yy+'" y2="'+yy+'" stroke="#d1d5db"/>'+t(left-36,yy+4,v.toLocaleString('en-US'))}
+  const targetY=y(n*.9);svg+='<line x1="'+left+'" x2="'+(w-24)+'" y1="'+targetY+'" y2="'+targetY+'" stroke="#64748b" stroke-dasharray="5 4"/>'+t(left-36,targetY-7,'90%');
+  comparable.forEach(({label,m},i)=>{const cx=left+(i+.5)*step;
+   const bars=base?[['before',m.before,cx-34,'#94a3b8'],['after',m.after,cx+34,'#2563eb']]:[['after',m.after,cx,'#2563eb']];
+   for(const [kind,v,x,color] of bars){const yy=y(v);svg+='<rect x="'+(x-22)+'" y="'+yy+'" width="44" height="'+(bottom-yy)+'" fill="'+color+'"><title>'+esc(label+' · '+(kind==='before'?'ก่อน':'หลัง')+' '+v+' นัด ('+pct(v)+')')+'</title></rect><text data-recovery-indicator="'+kind+'" x="'+x+'" y="'+(yy-9)+'" text-anchor="middle" font-size="12" font-weight="700" fill="#111827" stroke="white" stroke-width="3" paint-order="stroke">'+esc(v.toLocaleString('en-US'))+'</text>'}
+   svg+=t(cx,263,label);if(base)svg+=t(cx,284,'สุทธิ '+signed(m.net),m.net>0?'#166534':m.net<0?'#b91c1c':'#374151','700');
+  });
+  return '<p>กราฟจำนวนแมตช์ · '+(base?'สีเทา = ก่อน · ':'')+'สีน้ำเงิน = หลัง · ตัวเลขเหนือแท่ง · เส้นประ = เป้าหมาย 90%</p><div class="match-scroll" tabindex="0">'+svg+'</svg></div>';
+ })();
  const rows=metrics.map(([k,label])=>{const m=d.metrics?.[k];if(!m||!valid(m.before)||!valid(m.after)||m.before>n||m.after>n||m.after!==c[k]||m.net!==m.after-m.before)return '<tr><th>'+esc(label)+'</th><td colspan="5">ยังยืนยันไม่ได้</td></tr>';const base=d.previousOverlayAvailable===true;return '<tr><th>'+esc(label)+'</th><td>'+(base?m.before:'—')+'</td><td>'+m.after+'</td><td style="color:'+(base&&m.net>0?'#166534':base&&m.net<0?'#b91c1c':'inherit')+'">'+(base?signed(m.net):'—')+'</td><td>'+(base?pct(m.before):'—')+'</td><td>'+pct(m.after)+'</td></tr>'}).join('');
- return head+'<p>ใช้แมตช์จบชุดเดียวกัน '+n.toLocaleString('en-US')+' นัด · '+(d.previousOverlayAvailable===true?'เปรียบเทียบอันดับจาก Overlay เดิมกับการสร้างใหม่จากคลัง · ค่าสุทธิอาจติดลบหากหลักฐานขัดแย้ง':'ยังไม่มี Overlay เดิม จึงไม่แสดงค่าก่อนและผลต่าง')+' · ราคาที่ใช้ประกอบการประเมินกราฟมาจากประวัติปัจจุบันชุดเดียวกัน</p><div class="match-scroll"><table class="detail-table"><thead><tr>'+['รายการ','ก่อน (นัด)','หลัง (นัด)','สุทธิ (นัด)','Coverage ก่อน','Coverage หลัง'].map(v=>'<th>'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>';
+ return head+'<p>ใช้แมตช์จบชุดเดียวกัน '+n.toLocaleString('en-US')+' นัด · '+(d.previousOverlayAvailable===true?'เปรียบเทียบอันดับจาก Overlay เดิมกับการสร้างใหม่จากคลัง · ค่าสุทธิอาจติดลบหากหลักฐานขัดแย้ง':'ยังไม่มี Overlay เดิม จึงไม่แสดงค่าก่อนและผลต่าง')+' · ราคาที่ใช้ประกอบการประเมินกราฟมาจากประวัติปัจจุบันชุดเดียวกัน</p>'+chart+'<div class="match-scroll"><table class="detail-table"><thead><tr>'+['รายการ','ก่อน (นัด)','หลัง (นัด)','สุทธิ (นัด)','Coverage ก่อน','Coverage หลัง'].map(v=>'<th>'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>';
 }
 function rankCoverageHtml(overlay,sport){
  const head='<h3>Historical Ranking Coverage · ทั้งคลัง'+(sports[sport]?' · '+esc(sports[sport]):'')+'</h3>';
