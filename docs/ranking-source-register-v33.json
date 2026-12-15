@@ -1,0 +1,1907 @@
+{
+  "version": "V33",
+  "archiveAsOf": "2026-12-14",
+  "evidenceRun": 49458520891,
+  "notes": "Frozen audit baseline, not live data. Reference pages and documented datasets do not imply reuse rights or complete snapshots. No acquisition, imports, or provider calls authorized.",
+  "sources": [
+    {
+      "id": "sackmann-mirror",
+      "categories": [
+        "men-singles",
+        "women-singles"
+      ],
+      "reference": "https://github.com/Aneeshers/tennis-sackmann-archive",
+      "license": "CC BY-NC-SA 4.0",
+      "status": "conditional_noncommercial_review",
+      "coverage": "ATP/WTA ranking files reported; exact 2024 date coverage and full-list count not inspected."
+    },
+    {
+      "id": "atp-official",
+      "categories": [
+        "men-singles",
+        "men-doubles"
+      ],
+      "reference": "https://www.atptour.com/en/rankings/doubles?DateWeek=2024-01-29",
+      "terms": "https://www.atptour.com/en/terms-and-conditions-app",
+      "status": "permission_required_for_systematic_retrieval",
+      "coverage": "Historical individual doubles page inspected for 2024-01-29; complete list not verified."
+    },
+    {
+      "id": "wta-official",
+      "categories": [
+        "women-singles",
+        "women-doubles"
+      ],
+      "reference": "https://www.wtatennis.com/news/1347938/match-notes",
+      "terms": "https://www.wtatennis.com/terms-and-conditions",
+      "status": "reuse_rights_review_required",
+      "coverage": "Year-end records and ranking archive, not proof of all weekly lists."
+    },
+    {
+      "id": "cito",
+      "categories": [
+        "men-singles",
+        "women-singles"
+      ],
+      "reference": "https://docs.citoapi.com/docs/api/tennis/",
+      "status": "licensed_access_review_required",
+      "coverage": "Docs claim date-specific singles lists; doubles unsupported. No subscription or API call made."
+    },
+    {
+      "id": "aces",
+      "categories": [
+        "men-singles",
+        "women-singles"
+      ],
+      "reference": "https://acesapi.com/data/tennis-rankings-history",
+      "status": "partial_only",
+      "coverage": "Top 100–150; not a full publication."
+    },
+    {
+      "id": "sportradar",
+      "categories": [
+        "men-doubles",
+        "women-doubles"
+      ],
+      "reference": "https://developer.sportradar.com/tennis/reference/doubles-competitor-rankings",
+      "status": "historical_access_unverified",
+      "coverage": "Top 500 doubles competitors; not evidence of full 2024 lists."
+    }
+  ],
+  "summary": [
+    {
+      "category": "men-singles",
+      "expected": 126,
+      "complete": 85,
+      "gaps": 41,
+      "neededFor90": 29
+    },
+    {
+      "category": "women-singles",
+      "expected": 127,
+      "complete": 86,
+      "gaps": 41,
+      "neededFor90": 29
+    },
+    {
+      "category": "men-doubles",
+      "expected": 126,
+      "complete": 85,
+      "gaps": 41,
+      "neededFor90": 29
+    },
+    {
+      "category": "women-doubles",
+      "expected": 126,
+      "complete": 85,
+      "gaps": 41,
+      "neededFor90": 29
+    }
+  ],
+  "requests": [
+    {
+      "date": "2024-01-01",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-01-01",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-01-01",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-01-01",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-01-08",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-01-08",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-01-08",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-01-08",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-01-15",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-01-15",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-01-15",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-01-15",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-01-22",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-01-29",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": "https://www.atptour.com/en/rankings/doubles?DateWeek=2024-01-29"
+    },
+    {
+      "date": "2024-01-29",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-01-29",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-02-05",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-02-05",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-02-05",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-02-05",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-02-12",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-02-12",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-02-12",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-02-12",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-02-19",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-02-19",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-02-19",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-02-19",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-02-26",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-02-26",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-02-26",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-02-26",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-03-04",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-03-04",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-03-04",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-03-04",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-03-18",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-03-18",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-03-18",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-03-18",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-04-01",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-04-01",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-04-01",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-04-01",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-04-08",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-04-08",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-04-08",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-04-08",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-04-15",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-04-15",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-04-15",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-04-15",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-04-22",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-04-22",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-04-22",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-04-22",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-05-06",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-05-06",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-05-06",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-05-06",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-05-20",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-05-20",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-05-20",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-05-20",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-05-27",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-05-27",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-05-27",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-05-27",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-06-10",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-06-10",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-06-10",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-06-10",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-06-17",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-06-17",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-06-17",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-06-17",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-06-24",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-06-24",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-06-24",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-06-24",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-07-01",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-07-01",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-07-01",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-07-01",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-07-15",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-07-15",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-07-15",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-07-15",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-07-22",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-07-22",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-07-22",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-07-22",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-07-29",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-07-29",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-07-29",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-07-29",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-08-05",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-08-05",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-08-05",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-08-05",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-08-12",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-08-12",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-08-12",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-08-12",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-08-19",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-08-19",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-08-19",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-08-19",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-08-26",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-08-26",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-08-26",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-08-26",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-09-09",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-09-09",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-09-09",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-09-09",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-09-16",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-09-16",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-09-16",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-09-16",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-09-23",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-09-23",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-09-23",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-09-23",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-09-30",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-09-30",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-10-07",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-10-07",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-10-14",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-10-14",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-10-14",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-10-14",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-10-21",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-10-21",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-10-21",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-10-21",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-10-28",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-10-28",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-10-28",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-10-28",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-11-04",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-11-04",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-11-04",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-11-04",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-11-11",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-11-11",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-11-11",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-11-11",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-11-18",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-11-18",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-11-18",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-11-18",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-11-25",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-11-25",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-11-25",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-11-25",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-12-02",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-12-02",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-12-02",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-12-02",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-12-09",
+      "category": "men-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "atp-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-12-09",
+      "category": "men-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "atp-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-12-09",
+      "category": "women-doubles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "wta-official",
+        "sportradar"
+      ],
+      "sampleReference": null
+    },
+    {
+      "date": "2024-12-09",
+      "category": "women-singles",
+      "status": "source_needed",
+      "candidateSourceIds": [
+        "sackmann-mirror",
+        "wta-official",
+        "cito",
+        "aces"
+      ],
+      "sampleReference": null
+    }
+  ]
+}
