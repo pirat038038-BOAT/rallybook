@@ -290,9 +290,9 @@ const basketballTableHistory=(previous,state,day)=>observedTableHistory('basketb
 const basketballHistoryPair=(r,index)=>observedHistoryPair(r,'basketball',index);
 
 // Independent API-Basketball evidence: review only, never silently replace canonical ranks.
-function apiBasketballRankReview(history,boards){
+function apiBasketballRankReview(history,boards,overlay=null){
  const source='https://api-sports.io/sports/basketball',byId=new Map(),duplicates=new Set();
- for(const r of history){if(!identity(r))continue;const id=String(r.id);if(byId.has(id))duplicates.add(id);else byId.set(id,r)}
+ for(const r of history){const id=String(r?.id);if(byId.has(id))duplicates.add(id);else byId.set(id,r)}
  const candidates=[],counts={sourceBoards:0,sourceFixtures:0,rankedSourcePairs:0,exactCanonicalPairs:0,quarantined:0,rejected:0,ambiguousCanonicalPairs:0};
  const normalized=v=>typeof v==='string'?v.trim().toLowerCase():'';
  const score=v=>Array.isArray(v)&&v.length===2&&v.every(x=>typeof x==='number'?Number.isSafeInteger(x)&&x>=0:typeof x==='string'&&/^\d+$/.test(x))?v.map(Number):null;
@@ -308,14 +308,31 @@ function apiBasketballRankReview(history,boards){
    if(blocked.has(sid)){counts.quarantined++;continue}
    const fs=score(f.score),rs=score(r?.score);
    const pair=f.historicalRanks;
-   if(f.provider!=='API-Basketball'||f.source!==source||f.id!=='api-basketball-'+sid||!/^\d+$/.test(sid)||ids.get(f.id)!==1||f.date!==doc.date||f.status!=='completed'||f.sourceConflicts||f.kickoffConfirmed===false||f.mappingStatus!=='matched'||!r||duplicates.has(String(f.canonicalId))||r.status!=='completed'||r.date!==f.date||time(r.start)!==start||!Number.isFinite(at)||at<start||!fs||!rs||fs[0]===fs[1]||fs.some((v,i)=>v!==rs[i])||f.winner!==r.winner||!normalized(f.a)||!normalized(f.b)||normalized(f.a)!==normalized(r.a)||normalized(f.b)!==normalized(r.b)||!normalized(f.country)||normalized(f.country)!==normalized(r.country)||!normalized(f.competition)||normalized(f.competition)!==normalized(r.competition)||!/^\d+$/.test(String(f.leagueId))||typeof f.season!=='string'||!f.season||String(f.aId)===String(f.bId)||pair.some((v,i)=>v.provider!=='API-Basketball'||v.source!==source||v.basis!=='observed_native_standings_before_kickoff'||String(v.teamId)!==String(i?f.bId:f.aId)||String(v.leagueId)!==String(f.leagueId)||String(v.league)!==String(f.leagueId)||v.season!==f.season||!v.stage||!v.group||v.scope!==v.stage||!validRank(v,start)||start-time(v.checkedAt)>86400000)||pair[0].checkedAt!==pair[1].checkedAt||pair[0].stage!==pair[1].stage||pair[0].group!==pair[1].group||pair[0].rank===pair[1].rank){counts.rejected++;continue}
+   if(f.provider!=='API-Basketball'||f.source!==source||f.id!=='api-basketball-'+sid||!/^[1-9]\d*$/.test(sid)||ids.get(f.id)!==1||f.date!==doc.date||f.status!=='completed'||f.sourceConflicts||f.kickoffConfirmed===false||f.mappingStatus!=='matched'||!identity(r)||duplicates.has(String(f.canonicalId))||r.status!=='completed'||r.date!==f.date||time(r.start)!==start||!Number.isFinite(at)||at<start||!fs||!rs||fs[0]===fs[1]||fs.some((v,i)=>v!==rs[i])||f.winner!==r.winner||!normalized(f.a)||!normalized(f.b)||normalized(f.a)!==normalized(r.a)||normalized(f.b)!==normalized(r.b)||!normalized(f.country)||normalized(f.country)!==normalized(r.country)||!normalized(f.competition)||normalized(f.competition)!==normalized(r.competition)||!/^\d+$/.test(String(f.leagueId))||typeof f.season!=='string'||!f.season||![f.aId,f.bId].every(v=>/^[1-9]\d*$/.test(String(v)))||String(f.aId)===String(f.bId)||pair.some((v,i)=>v.provider!=='API-Basketball'||v.source!==source||v.basis!=='observed_native_standings_before_kickoff'||String(v.teamId)!==String(i?f.bId:f.aId)||String(v.leagueId)!==String(f.leagueId)||String(v.league)!==String(f.leagueId)||v.season!==f.season||!v.stage||!v.group||v.scope!==v.stage||!validRank(v,start)||start-time(v.checkedAt)>86400000)||pair[0].checkedAt!==pair[1].checkedAt||pair[0].stage!==pair[1].stage||pair[0].group!==pair[1].group||pair[0].rank===pair[1].rank){counts.rejected++;continue}
    candidates.push({canonicalId:r.id,sourceId:f.id,date:f.date,start:f.start,leagueId:f.leagueId,season:f.season,ranks:pair.map(v=>v.rank),checkedAt:pair[0].checkedAt,source});
   }
  }
  const perCanonical=new Map();for(const c of candidates)perCanonical.set(c.canonicalId,(perCanonical.get(c.canonicalId)||0)+1);
  const unique=candidates.filter(c=>perCanonical.get(c.canonicalId)===1);
  counts.exactCanonicalPairs=unique.length;counts.ambiguousCanonicalPairs=candidates.length-unique.length;
- return {...counts,basis:'independent_source_review_only',candidates:unique};
+ const canonicalEntries=new Map();
+ const eligible=overlay?.version===1&&overlay.sport==='basketball'&&Array.isArray(overlay.entries);
+ if(eligible)for(const e of overlay.entries){if(!e||typeof e.identity!=='string')continue;canonicalEntries.set(e.identity,canonicalEntries.has(e.identity)?null:e)}
+ const groups=new Map();
+ const gaps={baselineAvailable:!!eligible,missingBoth:0,missingOne:0,alreadyBoth:0,conflictReview:0,unknown:0};
+ for(const c of unique){
+  const r=byId.get(String(c.canonicalId)),key=identity(r),e=canonicalEntries.get(key);
+  let status='unknown';
+  if(eligible){
+   if(canonicalEntries.has(key)&&!e||e?.rankConflicts?.some(v=>v===true))status='conflictReview';
+   else{const n=[0,1].filter(i=>validRank(e?.ranks?.[i],time(r.start))).length;status=n===2?'alreadyBoth':n===1?'missingOne':'missingBoth'}
+  }
+  c.canonicalRankStatus=status;gaps[status]++;
+  const groupKey=JSON.stringify([r.country,r.competition,c.leagueId,c.season]);
+  const g=groups.get(groupKey)||{country:r.country,competition:r.competition,leagueId:c.leagueId,season:c.season,candidates:0,missingBoth:0,missingOne:0,alreadyBoth:0,conflictReview:0,unknown:0};
+  g.candidates++;g[status]++;groups.set(groupKey,g);
+ }
+ return {...counts,basis:'independent_source_review_only',gaps,groups:[...groups.values()].sort((a,b)=>(b.missingBoth+b.missingOne)-(a.missingBoth+a.missingOne)||b.candidates-a.candidates),candidates:unique};
 }
 function buildOverlay(sport,history,daily,previous={},snapshotDay=null,state=null){
  if(!sports.includes(sport)||!Array.isArray(history)||!Array.isArray(daily))throw Error('Invalid archive input');
@@ -449,6 +466,11 @@ function selfTest(){
  const apiReview=(f=apiFixture,blocked=new Set())=>apiBasketballRankReview([apiCanonical],[{doc:{...apiBoard,matches:[f]},blocked}]);
  const checks={
   apiRankReviewExact:apiReview().exactCanonicalPairs===1,
+  apiRankReviewMissingBoth:(()=>{const q=apiBasketballRankReview([apiCanonical],[{doc:apiBoard,blocked:new Set()}],buildOverlay('basketball',[apiCanonical],[]));return q.gaps.missingBoth===1&&q.groups[0].missingBoth===1&&q.candidates[0].canonicalRankStatus==='missingBoth'})(),
+  apiRankReviewAlreadyBoth:(()=>{const q=apiBasketballRankReview([apiCanonical],[{doc:apiBoard,blocked:new Set()}],buildOverlay('basketball',[apiCanonical],[{...apiCanonical,standings:[s(4),s(8)]}]));return q.gaps.alreadyBoth===1&&q.gaps.missingBoth===0})(),
+  apiRankReviewUnknown:apiReview().gaps.unknown===1,
+  apiRankReviewDuplicateCanonical:apiBasketballRankReview([apiCanonical,{...apiCanonical,sourceConflicts:true}],[{doc:apiBoard,blocked:new Set()}]).exactCanonicalPairs===0,
+  apiRankReviewMissingTeamId:apiReview({...apiFixture,aId:null,historicalRanks:[{...apiFixture.historicalRanks[0],teamId:null},apiFixture.historicalRanks[1]]}).exactCanonicalPairs===0,
   apiRankReviewQuarantine:apiReview(apiFixture,new Set(['99'])).quarantined===1,
   apiRankReviewWrongScore:apiReview({...apiFixture,score:[70,80]}).exactCanonicalPairs===0,
   apiRankReviewWrongTeam:apiReview({...apiFixture,a:'Other'}).exactCanonicalPairs===0,
@@ -622,7 +644,7 @@ function main(args){
       boards.push({doc,blocked:new Set(Object.keys(queue.entries))});
      }catch(e){console.warn('API-Basketball review skipped '+d+': '+e.message)}
     }
-    const {candidates,...summary}=apiBasketballRankReview(hist,boards);
+    const {candidates,...summary}=apiBasketballRankReview(hist,boards,result);
     result.coverage.apiBasketballSourceReview=summary;
     if(reviewDir)fs.writeFileSync(path.join(reviewDir,'basketball-api-rank-review.json'),JSON.stringify({ ...summary,candidates},null,2),{flag:'wx'});
    }
