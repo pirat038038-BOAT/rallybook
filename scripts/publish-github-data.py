@@ -363,6 +363,32 @@ def sportapi_board_readback(files, hashes, today):
   'sha256':hashes[path],'readerSha256':hashes['sports-daily.js'],'assetReadbackVerified':True,
   'scope':'separate source rows; not canonical counts or browser rendering'}
 
+def verified_tennis_source_proof(index, report, attempt, now):
+ # Bind publication to the same actual collection, not merely a retained day.
+ # A partial source result may still contain valid current-day observations.
+ today=now.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()
+ source=index.get('lastSuccessAt')
+ count=report.get('freshMatches')
+ try:
+  observed=dt.datetime.fromisoformat(source)
+  finished=dt.datetime.fromisoformat(attempt.get('finishedAt'))
+  valid_time=(observed.tzinfo is not None and finished.tzinfo is not None
+              and observed<=finished<=now and observed.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()==today)
+ except (TypeError,ValueError,OverflowError):
+  valid_time=False
+ pages=report.get('sourcePages')
+ failures=report.get('sourceFailures')
+ if not (valid_time and index.get('verifiedThrough')==today
+         and report.get('startedAt')==source and attempt.get('startedAt')==source
+         and attempt.get('status') in ('updated','partial','updated_with_unresolved')
+         and type(count) is int and count>0
+         and type(attempt.get('freshMatches')) is int and attempt['freshMatches']==count
+         and isinstance(failures,list)
+         and isinstance(pages,list) and any(isinstance(p,dict) and p.get('sourceDate')==today
+             and not p.get('error') and type(p.get('matches')) is int and p['matches']>0 for p in pages)):
+  raise RuntimeError('Tennis collection evidence mismatch; refusing publication before activation')
+ return {'verifiedThrough':today,'sourceUpdatedAt':source,'freshMatches':count,'sourceFailures':len(failures)}
+
 def main():
  with tempfile.TemporaryDirectory(prefix='rallybook-publish-') as staging:
   publish(pathlib.Path(staging))
@@ -370,10 +396,10 @@ def main():
 def publish(staging):
  if os.environ.get('GITHUB_REPOSITORY')!='pirat038038-BOAT/rallybook' or os.environ.get('GITHUB_REF')!='refs/heads/main':raise SystemExit('Only the authorized main-branch GitHub runner can publish')
  index=json.loads((ROOT/'dist/daily/index.json').read_text());report=json.loads((ROOT/'dist/daily/reconciliation-report.json').read_text())
- today=dt.datetime.now(ZoneInfo('Asia/Bangkok')).date().isoformat()
- confirmed=any(p.get('sourceDate')==today and not p.get('error') and p.get('matches',0)>0 for p in report.get('sourcePages',[]))
- if not confirmed or not report.get('freshMatches'):raise SystemExit('No verified current-day source evidence; published snapshot retained')
- proof={'verifiedThrough':index.get('verifiedThrough',index.get('asOf')),'sourceUpdatedAt':index.get('lastSuccessAt',index.get('updatedAt')),'freshMatches':report['freshMatches'],'sourceFailures':len(report.get('sourceFailures',[]))}
+ attempt=json.loads((ROOT/'dist/daily/last-attempt.json').read_text())
+ now=dt.datetime.now(ZoneInfo('Asia/Bangkok'))
+ today=now.date().isoformat()
+ proof=verified_tennis_source_proof(index,report,attempt,now)
  baseline,files=inventory();files=pack_gap_report(pack_profile_index(files,staging),staging);remote=request('/api/updates/manifest')
  sports=('football','basketball','volleyball','badminton')
  mandatory={'daily/index.json','daily/update-health.json',f'daily/dates/{today}.json.gz','sports-daily/index.json'}
