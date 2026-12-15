@@ -35,6 +35,34 @@ function prePrices(r){
  const p=r.priceInfo,start=time(r.start),at=time(p?.checkedAt),phase=String(p?.phase||'').toLowerCase();
  return !r.sourceConflicts&&r.kickoffConfirmed!==false&&p&&Number.isFinite(start)&&Number.isFinite(at)&&at<start&&p.inPlay!==true&&!['live','inplay','in_play'].includes(phase)&&(p.inPlay===false||['prematch','pre_match','pregame','open','opening','close','closing'].includes(phase))&&Array.isArray(r.prices)&&r.prices.length===2&&r.prices.every(v=>typeof v==='number'&&Number.isFinite(v)&&v>1);
 }
+// Recover archived paired observations only with exact match and side binding.
+function boundPrematchQuotes(r,state,sport){
+ if(!identity(r))return [];
+ const key=String(r.id),start=time(r.start),out=[];
+ const quotes=[...(Array.isArray(r.priceQuotes)?r.priceQuotes:[]),...(Array.isArray(state?.offers?.[key])?state.offers[key]:[])];
+ for(const q of quotes){
+  if(!q||q.identityVerified!==true||q.sourceConflicts||q.conflict||q.inPlay===true||q.sameBookmaker!==true||q.market!=='match_winner'||q.dailyArchiveBridge===true||q.observationBasis==='archive_verified_pair'||typeof q.source!=='string'||!q.source.startsWith('https://')||!q.provider)continue;
+  const b=q.rowBinding;
+  if(!b||typeof b!=='object'||!['id','provider','aId','bId','start'].every(k=>b[k]!=null&&String(b[k])===String(r[k])))continue;
+  const at=time(q.checkedAt),phase=String(q.phase||'').toLowerCase(),stage=String(q.stage||'').toLowerCase();
+  const pre=['prematch','pre_match','pregame','open','opening','close','closing'];
+  if(!Number.isFinite(at)||at>=start||['live','inplay','in_play','completed','finished','postmatch','post_match'].some(v=>v===phase||v===stage))continue;
+  if(!pre.includes(phase)&&!(phase==='source_display'&&(q.inPlay===false||pre.includes(stage))))continue;
+  if(q.quotedAt!=null&&(!Number.isFinite(time(q.quotedAt))||time(q.quotedAt)>at))continue;
+  if(q.provider==='Scores24'){
+   const ids=Array.isArray(q.teamIds)?q.teamIds.map(String):[],original=Array.isArray(q.sourceTeamIds)?q.sourceTeamIds.map(String):[];
+   if(!known(q.sourceMatchId)||ids.length!==2||ids[0]===ids[1]||original.length!==2||!ids.every(v=>known(v)&&original.includes(v)))continue;
+   const native=r.provider==='Scores24'&&key==='scores24-'+sport+'-'+String(q.sourceMatchId)&&ids[0]===String(r.aId)&&ids[1]===String(r.bId);
+   const context=(Array.isArray(r.sourceContexts)?r.sourceContexts:[]).some(c=>c?.provider==='Scores24'&&String(c.providerMatchId)===String(q.sourceMatchId)&&Array.isArray(c.teamIds)&&c.teamIds.length===2&&c.teamIds.every((v,i)=>String(v)===ids[i])&&Array.isArray(c.sourceTeamIds)&&c.sourceTeamIds.length===2&&c.sourceTeamIds.every((v,i)=>String(v)===original[i]));
+   if(!native&&!context)continue;
+  }
+  const sides=q.sides;
+  if(!Array.isArray(sides)||sides.length!==2||sides.some(v=>!v||typeof v.price!=='number'||!Number.isFinite(v.price)||v.price<=1||typeof v.bookmaker!=='string'||!v.bookmaker.trim())||sides[0].bookmaker.trim().toLowerCase()!==sides[1].bookmaker.trim().toLowerCase())continue;
+  const row={start:r.start,prices:sides.map(v=>v.price),priceInfo:{...q,...(pre.includes(phase)?{}:{inPlay:false}),recoveryBasis:'bound_archived_prematch_quote'}};
+  if(prePrices(row))out.push(row);
+ }
+ return out;
+}
 function selectPreMatchPrices(rows,start){
  const candidates=rows.filter(r=>r&&r.start===start&&prePrices(r)).sort((a,b)=>time(b.priceInfo.checkedAt)-time(a.priceInfo.checkedAt));
  const best=candidates[0];if(!best)return null;
@@ -354,6 +382,7 @@ function buildOverlay(sport,history,daily,previous={},snapshotDay=null,state=nul
   const g=groups.get(key);
   if(r.priceInfo||r.prices?.some(v=>v!=null))g.observedPriceRows.push(r);
   if(prePrices(r))g.priceRows.push(r);
+  const quotes=boundPrematchQuotes(r,state,sport);g.priceRows.push(...quotes);g.observedPriceRows.push(...quotes);
   const retained=sport==='football'&&r.provider==='ESPN'?retainedFootballRanks(r):nativeTablePair(r,sport,nativeIndex);
   const cached=sport==='football'&&r.provider==='ESPN'?footballArchivePair(r,state):sport==='football'?observedHistoryPair(r,sport,footballScoresIndex):cachedNativePair(r,sport,state);
   const observed=sport==='basketball'?basketballHistoryPair(r,basketballIndex):sport==='volleyball'?observedHistoryPair(r,sport,volleyballIndex):[];
@@ -472,7 +501,21 @@ function selfTest(){
  const scoresFootballTable={...scoresVolleyTable,sport:'football',source:scoresFootballSource,rows:scoresVolleyTable.rows.map(v=>({...v,source:scoresFootballSource}))};
  const scoresFootballState={tables:{[scoresFootballKey]:scoresFootballTable}};
  const scoresFootballFirst=buildOverlay('football',[],[],{},'2026-12-01',scoresFootballState);
+ const boundQuote={provider:'Scores24',source:'https://scores24.live/en/volleyball/odds',market:'match_winner',identityVerified:true,sameBookmaker:true,phase:'source_display',stage:'prematch',checkedAt:'2026-12-01T09:00:00Z',sourceMatchId:'123',teamIds:['1','2'],sourceTeamIds:['1','2'],sides:[{price:1.8,bookmaker:'Test'},{price:2.1,bookmaker:'Test'}]};
+ const quoteFixture={...r,id:'scores24-volleyball-123',provider:'Scores24'};
+ const quote={...boundQuote,rowBinding:Object.fromEntries(['id','provider','aId','bId','start'].map(k=>[k,quoteFixture[k]]))};
+ const quoteState={offers:{[quoteFixture.id]:[quote]}};
  const checks={
+  boundOddsCache:buildOverlay('volleyball',[quoteFixture],[],{},null,quoteState).coverage.preOddsAB===1,
+  boundOddsDaily:buildOverlay('volleyball',[quoteFixture],[{...quoteFixture,priceQuotes:[quote]}]).coverage.preOddsAB===1,
+  boundOddsNoBinding:boundPrematchQuotes(quoteFixture,{offers:{[quoteFixture.id]:[{...quote,rowBinding:null}]}},'volleyball').length===0,
+  boundOddsWrongSide:boundPrematchQuotes(quoteFixture,{offers:{[quoteFixture.id]:[{...quote,teamIds:['2','1']}]}},'volleyball').length===0,
+  boundOddsWrongKickoff:boundPrematchQuotes({...quoteFixture,start:'2026-12-01T13:00:00Z'},quoteState,'volleyball').length===0,
+  boundOddsLive:boundPrematchQuotes({...quoteFixture,priceQuotes:[{...quote,inPlay:true}]},null,'volleyball').length===0,
+  boundOddsUnknownPhase:boundPrematchQuotes({...quoteFixture,priceQuotes:[{...quote,stage:null}]},null,'volleyball').length===0,
+  boundOddsMixedBooks:boundPrematchQuotes({...quoteFixture,priceQuotes:[{...quote,sides:[quote.sides[0],{...quote.sides[1],bookmaker:'Other'}]}]},null,'volleyball').length===0,
+  boundOddsNoProjection:boundPrematchQuotes({...quoteFixture,priceQuotes:[{...quote,dailyArchiveBridge:true}]},null,'volleyball').length===0,
+  boundOddsConflict:buildOverlay('volleyball',[quoteFixture],[{...quoteFixture,priceQuotes:[quote,{...quote,sides:[{...quote.sides[0],price:1.9},quote.sides[1]]}]}]).coverage.preOddsAB===0,
   scoresFootballHistory:buildOverlay('football',[scoresFootball],[],scoresFootballFirst,'2026-12-02').coverage.both===1,
   scoresFootballCurrentCache:buildOverlay('football',[scoresFootball],[],{},'2026-12-01',scoresFootballState).coverage.both===1,
   scoresFootballWrongSeason:buildOverlay('football',[{...scoresFootball,season:'2027'}],[],scoresFootballFirst,'2026-12-02').coverage.both===0,
