@@ -12,6 +12,9 @@ import time
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 MAX_ATTEMPTS=7
 
+class ConcurrentPushExhausted(RuntimeError):
+    """Only confirmed concurrent non-fast-forward races exhausted retries."""
+
 def retry_delay(attempt):
     # Bounded exponential delay gives concurrent code writers time to settle.
     return min(2**attempt, 15)
@@ -62,7 +65,7 @@ def push_verified(root=ROOT,attempts=MAX_ATTEMPTS,delay=time.sleep,run=git,tip=r
         if after==before:
             raise RuntimeError('main push rejected without remote advancement; verified commit retained')
         if attempt+1>=attempts:
-            raise RuntimeError('main push retry budget exhausted due to concurrent updates; verified commit retained')
+            raise ConcurrentPushExhausted('main push retry budget exhausted due to concurrent updates; verified commit retained')
         print(f'Concurrent main update detected; retry in {retry_delay(attempt)}s',flush=True)
         delay(retry_delay(attempt))
     raise RuntimeError('retry limit exceeded')
@@ -136,8 +139,20 @@ def self_test():
     try:push_verified(ROOT,delay=lambda _:None,run=lambda root,*args,check=True: result(1,stderr='[rejected] (fetch first)') if args[0]=='push' else result(),tip=lambda _:'unchanged')
     except RuntimeError as exc:assert 'without remote advancement' in str(exc)
     else:raise AssertionError('unchanged remote must not retry')
-    print('PASS bounded main push retry, six consecutive races, conflict stop, auth stop and fetch-only timeout retry')
+    # Only verified races may be deferred by the optional profile publisher.
+    tips=iter(['a','b','b','c'])
+    try:
+        push_verified(ROOT,attempts=2,delay=lambda _:None,
+            run=lambda root,*args,check=True: result(1,stderr='[rejected] (fetch first)') if args[0]=='push' else result(),
+            tip=lambda _:next(tips))
+    except ConcurrentPushExhausted:pass
+    else:raise AssertionError('concurrent exhaustion was not distinguished')
+    print('PASS bounded main push retry, six consecutive races, conflict stop, auth stop, race exhaustion and fetch-only timeout retry')
 
 if __name__=='__main__':
     if '--self-test' in sys.argv:self_test()
-    else:push_verified()
+    else:
+        try:push_verified()
+        except ConcurrentPushExhausted as exc:
+            print(str(exc),file=sys.stderr,flush=True)
+            sys.exit(75)
