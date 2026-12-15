@@ -21,7 +21,7 @@ const docs={
  'daily/update-health.json':health,
  'odds-history/monitoring.json':monitoring
 };
-const allowed=new Set(['daily-overview.html','runtime-data.js','excel-export.js','odds-history.js','style.css']);
+const allowed=new Set(['daily-overview.html','runtime-data.js','excel-export.js','odds-history.js','style.css','tournament-timeline.js']);
 const requested=[],failedPaths=new Set();
 const server=http.createServer((req,res)=>{
  const u=new URL(req.url,'http://localhost'),p=u.pathname.replace(/^\/api\/data\//,'').replace(/^\//,'');
@@ -71,6 +71,13 @@ const server=http.createServer((req,res)=>{
   await text('#directory-rows','Thai Test League');
   await text('#match-rows','Alpha FC');
   assert.ok(requested.includes('/api/data/sports-daily/football/'+day+'.json.gz'));
+  await page.locator('#directory-timeline .rb-tl-bar').waitFor({state:'visible'});
+  assert.equal(await page.locator('#directory-timeline .rb-tl-point').count(),1);
+  await page.locator('#directory-timeline button').filter({hasText:'บันทึกช่วงโปรด'}).click();
+  await page.locator('#directory-timeline button').filter({hasText:'ใช้ช่วงโปรด'}).click();
+  const pngPromise=page.waitForEvent('download');await page.locator('#directory-timeline button').filter({hasText:'Export Gantt PNG'}).click();const png=await pngPromise;assert.ok(png.suggestedFilename().endsWith('.png'));
+  await openDetails('#timeline-history-load');await page.locator('#timeline-history-load').click();await text('#timeline-history-status','ตรวจแล้ว 7 ชุด');await text('#timeline-history-result','1/1');assert.equal(await page.locator('#timeline-history-result tbody tr').count(),7);
+  await download('#timeline-history-export','.xlsx');
   await page.locator('#match-all').click();
   await page.locator('#match-save').click();
   await text('#watch-rows','Alpha FC');
