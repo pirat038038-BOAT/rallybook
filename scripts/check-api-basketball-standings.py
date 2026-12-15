@@ -85,6 +85,26 @@ class Standings(unittest.TestCase):
    # Two contradictory tables with one observation time are not ranked.
    S['store'](d,P,[[dict(changed,position=4),b]],later)
    self.assertEqual(historical(d,{**fixture,'start':(later+dt.timedelta(hours=1)).isoformat()},later+dt.timedelta(hours=2)),[None,None])
+ def test_historical_missing_reason_diagnostics(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp);a=row();b=copy.deepcopy(a);b['team']={'id':138,'name':'Other'};b['position']=2
+   f={'provider':'API-Basketball','source':S['SOURCE'],'leagueId':'12','season':'2026-2027','aId':137,'bId':138,'a':'Example','b':'Other','status':'completed','start':(T+dt.timedelta(hours=2)).isoformat()}
+   later=T+dt.timedelta(hours=6)
+   def reason(fixture):
+    diagnostic={}
+    S['historical_fixture_standings'](d,fixture,later,{},diagnostic)
+    return diagnostic['reason']
+   self.assertEqual(reason(f),'no_retained_table')
+   self.assertEqual(reason({**f,'status':'scheduled'}),'invalid_fixture')
+   S['store'](d,P,[[a,b]],T)
+   self.assertEqual(reason(f),'both_ranked')
+   self.assertEqual(reason({**f,'a':'Wrong'}),'one_ranked')
+   self.assertEqual(reason({**f,'a':'Wrong','b':'Wrong'}),'no_unambiguous_ranked_team')
+   self.assertEqual(reason({**f,'start':T.isoformat()}),'no_successful_pre_kickoff_table_within_24h')
+ def test_missing_game_ids_do_not_schedule_fetch(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp)
+   self.assertIsNone(S['choose'](d,[{'league':{'id':12,'season':'2026-2027'}}],T))
  def test_duplicate_cached_scope_projection(self):
   with tempfile.TemporaryDirectory() as tmp:
    d=pathlib.Path(tmp);a=row();b=copy.deepcopy(a);b['team']={'id':138,'name':'Other'};b['position']=2
@@ -131,7 +151,7 @@ class Standings(unittest.TestCase):
   self.assertEqual(S['normalize']([a],P),[])
  def test_corrupt_cache_recovery(self):
   with tempfile.TemporaryDirectory() as tmp:
-   d=pathlib.Path(tmp);games=[{'league':{'id':12,'season':'2026-2027'}}]
+   d=pathlib.Path(tmp);games=[{'id':1,'league':{'id':12,'season':'2026-2027'}}]
    S['store'](d,P,[[row()]],T)
    p=S['path'](d,'12','2026-2027');p.write_bytes(b'bad gzip')
    self.assertEqual(S['choose'](d,games,T),P)
@@ -142,7 +162,7 @@ class Standings(unittest.TestCase):
    self.assertEqual(S['store'](d,P,[],T-dt.timedelta(minutes=1))['status'],'newer_cache_retained')
    self.assertEqual(p.read_bytes(),old)
  def test_cache_and_priority(self):
-  games=[{'league':{'id':12,'season':'2026-2027'}},{'league':{'id':14,'season':2027}}]
+  games=[{'id':1,'league':{'id':12,'season':'2026-2027'}},{'id':2,'league':{'id':14,'season':2027}}]
   with tempfile.TemporaryDirectory() as tmp:
    d=pathlib.Path(tmp)
    self.assertEqual(S['choose'](d,games,T),P)
@@ -193,7 +213,7 @@ class Standings(unittest.TestCase):
    self.assertIsNone(S['choose'](d,games,T+dt.timedelta(hours=5)))
  def test_partial_retention(self):
   a=row();b=copy.deepcopy(a);b['team']={'id':138,'name':'Other'};b['position']=2
-  games=[{'league':{'id':12,'season':'2026-2027'}}]
+  games=[{'id':1,'league':{'id':12,'season':'2026-2027'}}]
   with tempfile.TemporaryDirectory() as tmp:
    d=pathlib.Path(tmp);p=S['path'](d,'12','2026-2027')
    S['store'](d,P,[[a,b]],T)
