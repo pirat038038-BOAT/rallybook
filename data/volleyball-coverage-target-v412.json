@@ -1,56 +1,56 @@
 {
   "version": "6.28",
-  "generatedAt": "2026-12-15T03:39:18.855551+00:00",
-  "sourceGeneratedAt": "2026-12-15T03:39:18.547939+00:00",
+  "generatedAt": "2026-12-15T13:57:16.893530+00:00",
+  "sourceGeneratedAt": "2026-12-15T13:57:16.387350+00:00",
   "targetPct": 90,
   "days": {
     "2026-12-15": {
       "state": "below_target",
-      "matches": 28,
+      "matches": 41,
       "columns": {
         "a": {
-          "applicable": 28,
-          "available": 28,
+          "applicable": 41,
+          "available": 41,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "b": {
-          "applicable": 28,
-          "available": 28,
+          "applicable": 41,
+          "available": 41,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "competition": {
-          "applicable": 28,
-          "available": 28,
+          "applicable": 41,
+          "available": 41,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "country": {
-          "applicable": 28,
-          "available": 28,
+          "applicable": 41,
+          "available": 41,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "date": {
-          "applicable": 28,
-          "available": 28,
+          "applicable": 41,
+          "available": 41,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "discipline": {
-          "applicable": 28,
-          "available": 28,
+          "applicable": 41,
+          "available": 41,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
@@ -74,9 +74,9 @@
         },
         "freshPrice": {
           "applicable": 22,
-          "available": 1,
-          "coveragePct": 4.55,
-          "additionalNeeded": 19,
+          "available": 2,
+          "coveragePct": 9.09,
+          "additionalNeeded": 18,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -85,10 +85,10 @@
           ]
         },
         "gender": {
-          "applicable": 28,
-          "available": 13,
-          "coveragePct": 46.43,
-          "additionalNeeded": 13,
+          "applicable": 41,
+          "available": 16,
+          "coveragePct": 39.02,
+          "additionalNeeded": 21,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -97,10 +97,10 @@
           ]
         },
         "lossesA": {
-          "applicable": 28,
-          "available": 19,
-          "coveragePct": 67.86,
-          "additionalNeeded": 7,
+          "applicable": 41,
+          "available": 32,
+          "coveragePct": 78.05,
+          "additionalNeeded": 5,
           "state": "below_target",
           "sourceRoutes": [
             "league table",
@@ -108,10 +108,10 @@
           ]
         },
         "lossesB": {
-          "applicable": 28,
-          "available": 18,
-          "coveragePct": 64.29,
-          "additionalNeeded": 8,
+          "applicable": 41,
+          "available": 31,
+          "coveragePct": 75.61,
+          "additionalNeeded": 6,
           "state": "below_target",
           "sourceRoutes": [
             "league table",
@@ -119,10 +119,10 @@
           ]
         },
         "periodScores": {
-          "applicable": 3,
+          "applicable": 17,
           "available": 2,
-          "coveragePct": 66.67,
-          "additionalNeeded": 1,
+          "coveragePct": 11.76,
+          "additionalNeeded": 14,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -130,10 +130,10 @@
           ]
         },
         "pointsA": {
-          "applicable": 28,
+          "applicable": 41,
           "available": 8,
-          "coveragePct": 28.57,
-          "additionalNeeded": 18,
+          "coveragePct": 19.51,
+          "additionalNeeded": 29,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -143,10 +143,10 @@
           ]
         },
         "pointsB": {
-          "applicable": 28,
+          "applicable": 41,
           "available": 8,
-          "coveragePct": 28.57,
-          "additionalNeeded": 18,
+          "coveragePct": 19.51,
+          "additionalNeeded": 29,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -164,10 +164,10 @@
           "sourceRoutes": []
         },
         "previousRankA": {
-          "applicable": 28,
+          "applicable": 41,
           "available": 0,
           "coveragePct": 0.0,
-          "additionalNeeded": 26,
+          "additionalNeeded": 37,
           "state": "below_target",
           "sourceRoutes": [
             "ESPN",
@@ -175,10 +175,10 @@
           ]
         },
         "previousRankB": {
-          "applicable": 28,
+          "applicable": 41,
           "available": 0,
           "coveragePct": 0.0,
-          "additionalNeeded": 26,
+          "additionalNeeded": 37,
           "state": "below_target",
           "sourceRoutes": [
             "ESPN",
@@ -186,10 +186,10 @@
           ]
         },
         "priceA": {
-          "applicable": 28,
-          "available": 7,
-          "coveragePct": 25.0,
-          "additionalNeeded": 19,
+          "applicable": 41,
+          "available": 9,
+          "coveragePct": 21.95,
+          "additionalNeeded": 28,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -198,10 +198,10 @@
           ]
         },
         "priceB": {
-          "applicable": 28,
-          "available": 7,
-          "coveragePct": 25.0,
-          "additionalNeeded": 19,
+          "applicable": 41,
+          "available": 9,
+          "coveragePct": 21.95,
+          "additionalNeeded": 28,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -210,10 +210,10 @@
           ]
         },
         "rankA": {
-          "applicable": 28,
+          "applicable": 41,
           "available": 8,
-          "coveragePct": 28.57,
-          "additionalNeeded": 18,
+          "coveragePct": 19.51,
+          "additionalNeeded": 29,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -223,10 +223,10 @@
           ]
         },
         "rankB": {
-          "applicable": 28,
+          "applicable": 41,
           "available": 8,
-          "coveragePct": 28.57,
-          "additionalNeeded": 18,
+          "coveragePct": 19.51,
+          "additionalNeeded": 29,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -236,10 +236,10 @@
           ]
         },
         "round": {
-          "applicable": 28,
+          "applicable": 41,
           "available": 0,
           "coveragePct": 0.0,
-          "additionalNeeded": 26,
+          "additionalNeeded": 37,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -247,42 +247,47 @@
           ]
         },
         "score": {
-          "applicable": 3,
-          "available": 3,
+          "applicable": 17,
+          "available": 17,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "source": {
-          "applicable": 28,
-          "available": 28,
+          "applicable": 41,
+          "available": 41,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "status": {
-          "applicable": 28,
-          "available": 28,
-          "coveragePct": 100.0,
+          "applicable": 41,
+          "available": 40,
+          "coveragePct": 97.56,
           "additionalNeeded": 0,
           "state": "target_met",
-          "sourceRoutes": []
+          "sourceRoutes": [
+            "Scores24",
+            "ESPN",
+            "Betapilive",
+            "VolleyballAPI"
+          ]
         },
         "time": {
-          "applicable": 25,
-          "available": 25,
+          "applicable": 38,
+          "available": 38,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "winsA": {
-          "applicable": 28,
-          "available": 19,
-          "coveragePct": 67.86,
-          "additionalNeeded": 7,
+          "applicable": 41,
+          "available": 32,
+          "coveragePct": 78.05,
+          "additionalNeeded": 5,
           "state": "below_target",
           "sourceRoutes": [
             "league table",
@@ -290,10 +295,10 @@
           ]
         },
         "winsB": {
-          "applicable": 28,
-          "available": 18,
-          "coveragePct": 64.29,
-          "additionalNeeded": 8,
+          "applicable": 41,
+          "available": 31,
+          "coveragePct": 75.61,
+          "additionalNeeded": 6,
           "state": "below_target",
           "sourceRoutes": [
             "league table",
@@ -305,32 +310,32 @@
         "previousRankA",
         "previousRankB",
         "round",
-        "freshPrice",
-        "priceA",
-        "priceB",
         "pointsA",
         "pointsB",
         "rankA",
         "rankB",
+        "priceA",
+        "priceB",
         "gender",
+        "freshPrice",
+        "periodScores",
         "lossesB",
         "winsB",
         "lossesA",
-        "winsA",
-        "periodScores"
+        "winsA"
       ],
-      "additionalFieldsTo90": 251,
+      "additionalFieldsTo90": 358,
       "worklist": {
         "providers": [
           {
             "provider": "Betapilive",
-            "additionalFieldsTo90": 218,
+            "additionalFieldsTo90": 344,
             "columns": [
               {
                 "column": "previousRankA",
-                "applicable": 21,
+                "applicable": 34,
                 "available": 0,
-                "additionalNeeded": 19,
+                "additionalNeeded": 31,
                 "coveragePct": 0.0,
                 "sourceRoutes": [
                   "ESPN",
@@ -339,9 +344,9 @@
               },
               {
                 "column": "previousRankB",
-                "applicable": 21,
+                "applicable": 34,
                 "available": 0,
-                "additionalNeeded": 19,
+                "additionalNeeded": 31,
                 "coveragePct": 0.0,
                 "sourceRoutes": [
                   "ESPN",
@@ -350,9 +355,9 @@
               },
               {
                 "column": "round",
-                "applicable": 21,
+                "applicable": 34,
                 "available": 0,
-                "additionalNeeded": 19,
+                "additionalNeeded": 31,
                 "coveragePct": 0.0,
                 "sourceRoutes": [
                   "Scores24",
@@ -361,10 +366,10 @@
               },
               {
                 "column": "pointsA",
-                "applicable": 21,
+                "applicable": 34,
                 "available": 1,
-                "additionalNeeded": 18,
-                "coveragePct": 4.76,
+                "additionalNeeded": 30,
+                "coveragePct": 2.94,
                 "sourceRoutes": [
                   "Scores24",
                   "ESPN",
@@ -374,10 +379,10 @@
               },
               {
                 "column": "pointsB",
-                "applicable": 21,
+                "applicable": 34,
                 "available": 1,
-                "additionalNeeded": 18,
-                "coveragePct": 4.76,
+                "additionalNeeded": 30,
+                "coveragePct": 2.94,
                 "sourceRoutes": [
                   "Scores24",
                   "ESPN",
@@ -387,10 +392,10 @@
               },
               {
                 "column": "rankA",
-                "applicable": 21,
+                "applicable": 34,
                 "available": 1,
-                "additionalNeeded": 18,
-                "coveragePct": 4.76,
+                "additionalNeeded": 30,
+                "coveragePct": 2.94,
                 "sourceRoutes": [
                   "Scores24",
                   "ESPN",
@@ -400,10 +405,10 @@
               },
               {
                 "column": "rankB",
-                "applicable": 21,
+                "applicable": 34,
                 "available": 1,
-                "additionalNeeded": 18,
-                "coveragePct": 4.76,
+                "additionalNeeded": 30,
+                "coveragePct": 2.94,
                 "sourceRoutes": [
                   "Scores24",
                   "ESPN",
@@ -413,10 +418,10 @@
               },
               {
                 "column": "priceA",
-                "applicable": 21,
+                "applicable": 34,
                 "available": 3,
-                "additionalNeeded": 16,
-                "coveragePct": 14.29,
+                "additionalNeeded": 28,
+                "coveragePct": 8.82,
                 "sourceRoutes": [
                   "Scores24",
                   "MoviOdds",
@@ -425,14 +430,26 @@
               },
               {
                 "column": "priceB",
-                "applicable": 21,
+                "applicable": 34,
                 "available": 3,
-                "additionalNeeded": 16,
-                "coveragePct": 14.29,
+                "additionalNeeded": 28,
+                "coveragePct": 8.82,
                 "sourceRoutes": [
                   "Scores24",
                   "MoviOdds",
                   "API-Sports"
+                ]
+              },
+              {
+                "column": "gender",
+                "applicable": 34,
+                "available": 11,
+                "additionalNeeded": 20,
+                "coveragePct": 32.35,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "VolleyballAPI"
                 ]
               },
               {
@@ -448,23 +465,22 @@
                 ]
               },
               {
-                "column": "gender",
-                "applicable": 21,
-                "available": 8,
-                "additionalNeeded": 11,
-                "coveragePct": 38.1,
+                "column": "periodScores",
+                "applicable": 15,
+                "available": 0,
+                "additionalNeeded": 14,
+                "coveragePct": 0.0,
                 "sourceRoutes": [
                   "Scores24",
-                  "ESPN",
                   "VolleyballAPI"
                 ]
               },
               {
                 "column": "lossesB",
-                "applicable": 21,
-                "available": 11,
-                "additionalNeeded": 8,
-                "coveragePct": 52.38,
+                "applicable": 34,
+                "available": 24,
+                "additionalNeeded": 7,
+                "coveragePct": 70.59,
                 "sourceRoutes": [
                   "league table",
                   "verified match archive"
@@ -472,10 +488,10 @@
               },
               {
                 "column": "winsB",
-                "applicable": 21,
-                "available": 11,
-                "additionalNeeded": 8,
-                "coveragePct": 52.38,
+                "applicable": 34,
+                "available": 24,
+                "additionalNeeded": 7,
+                "coveragePct": 70.59,
                 "sourceRoutes": [
                   "league table",
                   "verified match archive"
@@ -483,10 +499,10 @@
               },
               {
                 "column": "lossesA",
-                "applicable": 21,
-                "available": 12,
-                "additionalNeeded": 7,
-                "coveragePct": 57.14,
+                "applicable": 34,
+                "available": 25,
+                "additionalNeeded": 6,
+                "coveragePct": 73.53,
                 "sourceRoutes": [
                   "league table",
                   "verified match archive"
@@ -494,31 +510,20 @@
               },
               {
                 "column": "winsA",
-                "applicable": 21,
-                "available": 12,
-                "additionalNeeded": 7,
-                "coveragePct": 57.14,
+                "applicable": 34,
+                "available": 25,
+                "additionalNeeded": 6,
+                "coveragePct": 73.53,
                 "sourceRoutes": [
                   "league table",
                   "verified match archive"
-                ]
-              },
-              {
-                "column": "periodScores",
-                "applicable": 1,
-                "available": 0,
-                "additionalNeeded": 1,
-                "coveragePct": 0.0,
-                "sourceRoutes": [
-                  "Scores24",
-                  "VolleyballAPI"
                 ]
               }
             ]
           },
           {
             "provider": "Scores24",
-            "additionalFieldsTo90": 34,
+            "additionalFieldsTo90": 29,
             "columns": [
               {
                 "column": "previousRankA",
@@ -556,33 +561,9 @@
               {
                 "column": "freshPrice",
                 "applicable": 5,
-                "available": 0,
-                "additionalNeeded": 5,
-                "coveragePct": 0.0,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
-              {
-                "column": "priceA",
-                "applicable": 7,
-                "available": 4,
-                "additionalNeeded": 3,
-                "coveragePct": 57.14,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
-              {
-                "column": "priceB",
-                "applicable": 7,
-                "available": 4,
-                "additionalNeeded": 3,
-                "coveragePct": 57.14,
+                "available": 1,
+                "additionalNeeded": 4,
+                "coveragePct": 20.0,
                 "sourceRoutes": [
                   "Scores24",
                   "MoviOdds",
@@ -600,11 +581,262 @@
                   "ESPN",
                   "VolleyballAPI"
                 ]
+              },
+              {
+                "column": "priceA",
+                "applicable": 7,
+                "available": 6,
+                "additionalNeeded": 1,
+                "coveragePct": 85.71,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "applicable": 7,
+                "available": 6,
+                "additionalNeeded": 1,
+                "coveragePct": 85.71,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
               }
             ]
           }
         ],
         "competitions": [
+          {
+            "provider": "Betapilive",
+            "country": "Belarus",
+            "competition": "Belarus. Liga Pro",
+            "gender": "unknown",
+            "matches": 5,
+            "missingPriorityFields": 55,
+            "columns": [
+              {
+                "column": "gender",
+                "missing": 5,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "periodScores",
+                "missing": 5,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 5,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 5,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 5,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 5,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 5,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 5,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 5,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 5,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 5,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Russia",
+            "competition": "Orange Cup",
+            "gender": "unknown",
+            "matches": 5,
+            "missingPriorityFields": 55,
+            "columns": [
+              {
+                "column": "gender",
+                "missing": 5,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 5,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 5,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 5,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 5,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 5,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 5,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 5,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 5,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 5,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "periodScores",
+                "missing": 4,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              }
+            ]
+          },
           {
             "provider": "Betapilive",
             "country": "Finland",
@@ -743,6 +975,115 @@
                 "sourceRoutes": [
                   "league table",
                   "verified match archive"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Russia",
+            "competition": "Russia. League Pro. Women",
+            "gender": "women",
+            "matches": 3,
+            "missingPriorityFields": 31,
+            "columns": [
+              {
+                "column": "periodScores",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 3,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 3,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
                 ]
               }
             ]
@@ -1767,76 +2108,6 @@
             ]
           },
           {
-            "provider": "Scores24",
-            "country": "World",
-            "competition": "FIVB Club World Championships",
-            "gender": "unknown",
-            "matches": 2,
-            "missingPriorityFields": 14,
-            "columns": [
-              {
-                "column": "freshPrice",
-                "missing": 2,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
-              {
-                "column": "gender",
-                "missing": 2,
-                "sourceRoutes": [
-                  "Scores24",
-                  "ESPN",
-                  "VolleyballAPI"
-                ]
-              },
-              {
-                "column": "previousRankA",
-                "missing": 2,
-                "sourceRoutes": [
-                  "ESPN",
-                  "previous league table archive"
-                ]
-              },
-              {
-                "column": "previousRankB",
-                "missing": 2,
-                "sourceRoutes": [
-                  "ESPN",
-                  "previous league table archive"
-                ]
-              },
-              {
-                "column": "priceA",
-                "missing": 2,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
-              {
-                "column": "priceB",
-                "missing": 2,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
-              {
-                "column": "round",
-                "missing": 2,
-                "sourceRoutes": [
-                  "Scores24",
-                  "VolleyballAPI"
-                ]
-              }
-            ]
-          },
-          {
             "provider": "Betapilive",
             "country": "South Korea",
             "competition": "South Korea Championship. Women",
@@ -1845,20 +2116,19 @@
             "missingPriorityFields": 12,
             "columns": [
               {
-                "column": "freshPrice",
-                "missing": 1,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
-              {
                 "column": "lossesA",
                 "missing": 1,
                 "sourceRoutes": [
                   "league table",
                   "verified match archive"
+                ]
+              },
+              {
+                "column": "periodScores",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
                 ]
               },
               {
@@ -2180,20 +2450,19 @@
             "missingPriorityFields": 11,
             "columns": [
               {
-                "column": "freshPrice",
-                "missing": 1,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
-              {
                 "column": "gender",
                 "missing": 1,
                 "sourceRoutes": [
                   "Scores24",
                   "ESPN",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "periodScores",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
                   "VolleyballAPI"
                 ]
               },
@@ -2277,6 +2546,58 @@
                 "sourceRoutes": [
                   "Scores24",
                   "VolleyballAPI"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Scores24",
+            "country": "World",
+            "competition": "FIVB Club World Championships",
+            "gender": "unknown",
+            "matches": 2,
+            "missingPriorityFields": 9,
+            "columns": [
+              {
+                "column": "gender",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
                 ]
               }
             ]
@@ -2512,7 +2833,7 @@
           "candidate_rows_observed": 1
         },
         "candidateStoredProviderRows": 2,
-        "unresolvedStoredProviderRows": 26,
+        "unresolvedStoredProviderRows": 39,
         "leagues": [
           {
             "key": "VB_CHN_M_01",
@@ -3163,9 +3484,30 @@
         "unassignedScopes": [
           {
             "provider": "Betapilive",
+            "country": "Russia",
+            "competition": "Orange Cup",
+            "gender": "unknown",
+            "matches": 5
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Belarus",
+            "competition": "Belarus. Liga Pro",
+            "gender": "unknown",
+            "matches": 5
+          },
+          {
+            "provider": "Betapilive",
             "country": "Finland",
             "competition": "Finland. Mestaruusliiga",
             "gender": "unknown",
+            "matches": 3
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Russia",
+            "competition": "Russia. League Pro. Women",
+            "gender": "women",
             "matches": 3
           },
           {
@@ -3225,13 +3567,6 @@
             "matches": 1
           },
           {
-            "provider": "Scores24",
-            "country": "World",
-            "competition": "FIVB Club World Championships",
-            "gender": "unknown",
-            "matches": 2
-          },
-          {
             "provider": "Betapilive",
             "country": "South Korea",
             "competition": "South Korea Championship. Women",
@@ -3258,6 +3593,13 @@
             "competition": "South Korea Championship",
             "gender": "unknown",
             "matches": 1
+          },
+          {
+            "provider": "Scores24",
+            "country": "World",
+            "competition": "FIVB Club World Championships",
+            "gender": "unknown",
+            "matches": 2
           },
           {
             "provider": "Scores24",
@@ -3293,23 +3635,23 @@
       },
       "freshPriceMonitor": {
         "version": "6.27",
-        "checkedAt": "2026-12-15T03:39:18.547939+00:00",
+        "checkedAt": "2026-12-15T13:57:16.387350+00:00",
         "maxAgeSeconds": 3600,
         "targetPct": 90,
         "applicable": 22,
-        "fresh": 1,
-        "missing": 21,
-        "coveragePct": 4.55,
-        "additionalNeeded": 19,
+        "fresh": 2,
+        "missing": 20,
+        "coveragePct": 9.09,
+        "additionalNeeded": 18,
         "reasons": {
-          "bookmaker_not_disclosed": 3,
+          "bookmaker_not_disclosed": 4,
           "expired_quote": 1,
-          "fresh": 1,
-          "no_selected_quote": 17
+          "fresh": 2,
+          "no_selected_quote": 15
         },
         "ageBands": {
-          "0_15_minutes": 4,
-          "missing_or_invalid_time": 17,
+          "0_15_minutes": 6,
+          "missing_or_invalid_time": 15,
           "over_60_minutes": 1
         },
         "byFixtureProvider": [
@@ -3335,47 +3677,49 @@
           {
             "fixtureProvider": "Scores24",
             "applicable": 5,
-            "fresh": 0,
-            "missing": 5,
-            "coveragePct": 0.0,
-            "additionalNeeded": 5,
+            "fresh": 1,
+            "missing": 4,
+            "coveragePct": 20.0,
+            "additionalNeeded": 4,
             "reasons": {
-              "bookmaker_not_disclosed": 2,
-              "no_selected_quote": 3
+              "bookmaker_not_disclosed": 3,
+              "fresh": 1,
+              "no_selected_quote": 1
             },
             "ageBands": {
-              "0_15_minutes": 2,
-              "missing_or_invalid_time": 3
+              "0_15_minutes": 4,
+              "missing_or_invalid_time": 1
             }
           }
         ],
         "byQuoteProvider": [
           {
             "quoteProvider": "unknown",
-            "applicable": 17,
+            "applicable": 15,
             "fresh": 0,
-            "missing": 17,
+            "missing": 15,
             "coveragePct": 0.0,
-            "additionalNeeded": 16,
+            "additionalNeeded": 14,
             "reasons": {
-              "no_selected_quote": 17
+              "no_selected_quote": 15
             },
             "ageBands": {
-              "missing_or_invalid_time": 17
+              "missing_or_invalid_time": 15
             }
           },
           {
             "quoteProvider": "Scores24",
-            "applicable": 3,
-            "fresh": 0,
-            "missing": 3,
-            "coveragePct": 0.0,
-            "additionalNeeded": 3,
+            "applicable": 5,
+            "fresh": 1,
+            "missing": 4,
+            "coveragePct": 20.0,
+            "additionalNeeded": 4,
             "reasons": {
-              "bookmaker_not_disclosed": 3
+              "bookmaker_not_disclosed": 4,
+              "fresh": 1
             },
             "ageBands": {
-              "0_15_minutes": 3
+              "0_15_minutes": 5
             }
           },
           {
@@ -3481,22 +3825,6 @@
             }
           },
           {
-            "country": "World",
-            "competition": "FIVB Club World Championships",
-            "gender": "unknown",
-            "applicable": 2,
-            "fresh": 0,
-            "missing": 2,
-            "coveragePct": 0.0,
-            "additionalNeeded": 2,
-            "reasons": {
-              "no_selected_quote": 2
-            },
-            "ageBands": {
-              "missing_or_invalid_time": 2
-            }
-          },
-          {
             "country": "Brazil",
             "competition": "Brazil. SuperLiga. Women",
             "gender": "women",
@@ -3546,6 +3874,38 @@
           },
           {
             "country": "Russia",
+            "competition": "Orange Cup",
+            "gender": "unknown",
+            "applicable": 1,
+            "fresh": 0,
+            "missing": 1,
+            "coveragePct": 0.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "no_selected_quote": 1
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 1
+            }
+          },
+          {
+            "country": "Russia",
+            "competition": "Russia. League Pro. Women",
+            "gender": "women",
+            "applicable": 1,
+            "fresh": 0,
+            "missing": 1,
+            "coveragePct": 0.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "no_selected_quote": 1
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 1
+            }
+          },
+          {
+            "country": "Russia",
             "competition": "Russia. Superleague",
             "gender": "men",
             "applicable": 1,
@@ -3564,38 +3924,6 @@
             "country": "Serbia",
             "competition": "Serbian Championship",
             "gender": "unknown",
-            "applicable": 1,
-            "fresh": 0,
-            "missing": 1,
-            "coveragePct": 0.0,
-            "additionalNeeded": 1,
-            "reasons": {
-              "no_selected_quote": 1
-            },
-            "ageBands": {
-              "missing_or_invalid_time": 1
-            }
-          },
-          {
-            "country": "South Korea",
-            "competition": "South Korea Championship",
-            "gender": "unknown",
-            "applicable": 1,
-            "fresh": 0,
-            "missing": 1,
-            "coveragePct": 0.0,
-            "additionalNeeded": 1,
-            "reasons": {
-              "no_selected_quote": 1
-            },
-            "ageBands": {
-              "missing_or_invalid_time": 1
-            }
-          },
-          {
-            "country": "South Korea",
-            "competition": "South Korea Championship. Women",
-            "gender": "women",
             "applicable": 1,
             "fresh": 0,
             "missing": 1,
@@ -3639,26 +3967,57 @@
             "ageBands": {
               "missing_or_invalid_time": 1
             }
+          },
+          {
+            "country": "World",
+            "competition": "FIVB Club World Championships",
+            "gender": "unknown",
+            "applicable": 2,
+            "fresh": 1,
+            "missing": 1,
+            "coveragePct": 50.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "bookmaker_not_disclosed": 1,
+              "fresh": 1
+            },
+            "ageBands": {
+              "0_15_minutes": 2
+            }
           }
         ],
         "byStatus": [
           {
             "status": "scheduled",
-            "applicable": 22,
-            "fresh": 1,
-            "missing": 21,
-            "coveragePct": 4.55,
-            "additionalNeeded": 19,
+            "applicable": 20,
+            "fresh": 2,
+            "missing": 18,
+            "coveragePct": 10.0,
+            "additionalNeeded": 16,
             "reasons": {
-              "bookmaker_not_disclosed": 3,
+              "bookmaker_not_disclosed": 4,
               "expired_quote": 1,
-              "fresh": 1,
-              "no_selected_quote": 17
+              "fresh": 2,
+              "no_selected_quote": 13
             },
             "ageBands": {
-              "0_15_minutes": 4,
-              "missing_or_invalid_time": 17,
+              "0_15_minutes": 6,
+              "missing_or_invalid_time": 13,
               "over_60_minutes": 1
+            }
+          },
+          {
+            "status": "live",
+            "applicable": 2,
+            "fresh": 0,
+            "missing": 2,
+            "coveragePct": 0.0,
+            "additionalNeeded": 2,
+            "reasons": {
+              "no_selected_quote": 2
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 2
             }
           }
         ],
@@ -3742,6 +4101,32 @@
             "action": "review_existing_source_availability"
           },
           {
+            "matchId": "betapilive-volleyball-6b212bd2cdd963bcfc63fca2",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Russia",
+            "competition": "Orange Cup",
+            "gender": "unknown",
+            "status": "live",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b20cbe4cdd963bcfc6381f7",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Russia",
+            "competition": "Russia. League Pro. Women",
+            "gender": "women",
+            "status": "live",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
             "matchId": "betapilive-volleyball-6b1021fecdd963bcfc4917eb",
             "fixtureProvider": "Betapilive",
             "quoteProvider": "unknown",
@@ -3774,32 +4159,6 @@
             "country": "Serbia",
             "competition": "Serbian Championship",
             "gender": "unknown",
-            "status": "scheduled",
-            "reason": "no_selected_quote",
-            "ageSeconds": null,
-            "ageBand": "missing_or_invalid_time",
-            "action": "review_existing_source_availability"
-          },
-          {
-            "matchId": "betapilive-volleyball-6b0feaf1cdd963bcfc48afce",
-            "fixtureProvider": "Betapilive",
-            "quoteProvider": "unknown",
-            "country": "South Korea",
-            "competition": "South Korea Championship",
-            "gender": "unknown",
-            "status": "scheduled",
-            "reason": "no_selected_quote",
-            "ageSeconds": null,
-            "ageBand": "missing_or_invalid_time",
-            "action": "review_existing_source_availability"
-          },
-          {
-            "matchId": "betapilive-volleyball-6b0fead0cdd963bcfc48af91",
-            "fixtureProvider": "Betapilive",
-            "quoteProvider": "unknown",
-            "country": "South Korea",
-            "competition": "South Korea Championship. Women",
-            "gender": "women",
             "status": "scheduled",
             "reason": "no_selected_quote",
             "ageSeconds": null,
@@ -3859,32 +4218,6 @@
             "action": "review_existing_source_availability"
           },
           {
-            "matchId": "scores24-volleyball-76481490",
-            "fixtureProvider": "Scores24",
-            "quoteProvider": "unknown",
-            "country": "World",
-            "competition": "FIVB Club World Championships",
-            "gender": "unknown",
-            "status": "scheduled",
-            "reason": "no_selected_quote",
-            "ageSeconds": null,
-            "ageBand": "missing_or_invalid_time",
-            "action": "review_existing_source_availability"
-          },
-          {
-            "matchId": "scores24-volleyball-76481504",
-            "fixtureProvider": "Scores24",
-            "quoteProvider": "unknown",
-            "country": "World",
-            "competition": "FIVB Club World Championships",
-            "gender": "unknown",
-            "status": "scheduled",
-            "reason": "no_selected_quote",
-            "ageSeconds": null,
-            "ageBand": "missing_or_invalid_time",
-            "action": "review_existing_source_availability"
-          },
-          {
             "matchId": "betapilive-volleyball-6b161181cdd963bcfc5451e4",
             "fixtureProvider": "Betapilive",
             "quoteProvider": "MoviOdds",
@@ -3893,7 +4226,7 @@
             "gender": "unknown",
             "status": "scheduled",
             "reason": "expired_quote",
-            "ageSeconds": 55401.531,
+            "ageSeconds": 92479.37,
             "ageBand": "over_60_minutes",
             "action": "review_last_successful_observation"
           },
@@ -3906,7 +4239,7 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 276.406,
+            "ageSeconds": 408.092,
             "ageBand": "0_15_minutes",
             "action": "review_source_bookmaker_evidence"
           },
@@ -3919,7 +4252,7 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 276.406,
+            "ageSeconds": 408.092,
             "ageBand": "0_15_minutes",
             "action": "review_source_bookmaker_evidence"
           },
@@ -3932,7 +4265,20 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 276.406,
+            "ageSeconds": 408.092,
+            "ageBand": "0_15_minutes",
+            "action": "review_source_bookmaker_evidence"
+          },
+          {
+            "matchId": "scores24-volleyball-76481504",
+            "fixtureProvider": "Scores24",
+            "quoteProvider": "Scores24",
+            "country": "World",
+            "competition": "FIVB Club World Championships",
+            "gender": "unknown",
+            "status": "scheduled",
+            "reason": "bookmaker_not_disclosed",
+            "ageSeconds": 408.092,
             "ageBand": "0_15_minutes",
             "action": "review_source_bookmaker_evidence"
           }
@@ -3944,51 +4290,51 @@
     },
     "2026-12-16": {
       "state": "below_target",
-      "matches": 39,
+      "matches": 40,
       "columns": {
         "a": {
-          "applicable": 39,
-          "available": 39,
+          "applicable": 40,
+          "available": 40,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "b": {
-          "applicable": 39,
-          "available": 39,
+          "applicable": 40,
+          "available": 40,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "competition": {
-          "applicable": 39,
-          "available": 39,
+          "applicable": 40,
+          "available": 40,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "country": {
-          "applicable": 39,
-          "available": 39,
+          "applicable": 40,
+          "available": 40,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "date": {
-          "applicable": 39,
-          "available": 39,
+          "applicable": 40,
+          "available": 40,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "discipline": {
-          "applicable": 39,
-          "available": 39,
+          "applicable": 40,
+          "available": 40,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
@@ -4011,10 +4357,10 @@
           "sourceRoutes": []
         },
         "freshPrice": {
-          "applicable": 36,
-          "available": 0,
-          "coveragePct": 0.0,
-          "additionalNeeded": 33,
+          "applicable": 37,
+          "available": 4,
+          "coveragePct": 10.81,
+          "additionalNeeded": 30,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -4023,9 +4369,9 @@
           ]
         },
         "gender": {
-          "applicable": 39,
+          "applicable": 40,
           "available": 13,
-          "coveragePct": 33.33,
+          "coveragePct": 32.5,
           "additionalNeeded": 23,
           "state": "below_target",
           "sourceRoutes": [
@@ -4035,10 +4381,10 @@
           ]
         },
         "lossesA": {
-          "applicable": 39,
-          "available": 25,
-          "coveragePct": 64.1,
-          "additionalNeeded": 11,
+          "applicable": 40,
+          "available": 26,
+          "coveragePct": 65.0,
+          "additionalNeeded": 10,
           "state": "below_target",
           "sourceRoutes": [
             "league table",
@@ -4046,10 +4392,10 @@
           ]
         },
         "lossesB": {
-          "applicable": 39,
-          "available": 24,
-          "coveragePct": 61.54,
-          "additionalNeeded": 12,
+          "applicable": 40,
+          "available": 25,
+          "coveragePct": 62.5,
+          "additionalNeeded": 11,
           "state": "below_target",
           "sourceRoutes": [
             "league table",
@@ -4065,9 +4411,9 @@
           "sourceRoutes": []
         },
         "pointsA": {
-          "applicable": 39,
+          "applicable": 40,
           "available": 11,
-          "coveragePct": 28.21,
+          "coveragePct": 27.5,
           "additionalNeeded": 25,
           "state": "below_target",
           "sourceRoutes": [
@@ -4078,9 +4424,9 @@
           ]
         },
         "pointsB": {
-          "applicable": 39,
+          "applicable": 40,
           "available": 11,
-          "coveragePct": 28.21,
+          "coveragePct": 27.5,
           "additionalNeeded": 25,
           "state": "below_target",
           "sourceRoutes": [
@@ -4099,7 +4445,7 @@
           "sourceRoutes": []
         },
         "previousRankA": {
-          "applicable": 39,
+          "applicable": 40,
           "available": 0,
           "coveragePct": 0.0,
           "additionalNeeded": 36,
@@ -4110,7 +4456,7 @@
           ]
         },
         "previousRankB": {
-          "applicable": 39,
+          "applicable": 40,
           "available": 0,
           "coveragePct": 0.0,
           "additionalNeeded": 36,
@@ -4121,10 +4467,10 @@
           ]
         },
         "priceA": {
-          "applicable": 39,
-          "available": 3,
-          "coveragePct": 7.69,
-          "additionalNeeded": 33,
+          "applicable": 40,
+          "available": 8,
+          "coveragePct": 20.0,
+          "additionalNeeded": 28,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -4133,10 +4479,10 @@
           ]
         },
         "priceB": {
-          "applicable": 39,
-          "available": 3,
-          "coveragePct": 7.69,
-          "additionalNeeded": 33,
+          "applicable": 40,
+          "available": 8,
+          "coveragePct": 20.0,
+          "additionalNeeded": 28,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -4145,9 +4491,9 @@
           ]
         },
         "rankA": {
-          "applicable": 39,
+          "applicable": 40,
           "available": 11,
-          "coveragePct": 28.21,
+          "coveragePct": 27.5,
           "additionalNeeded": 25,
           "state": "below_target",
           "sourceRoutes": [
@@ -4158,9 +4504,9 @@
           ]
         },
         "rankB": {
-          "applicable": 39,
+          "applicable": 40,
           "available": 11,
-          "coveragePct": 28.21,
+          "coveragePct": 27.5,
           "additionalNeeded": 25,
           "state": "below_target",
           "sourceRoutes": [
@@ -4171,7 +4517,7 @@
           ]
         },
         "round": {
-          "applicable": 39,
+          "applicable": 40,
           "available": 0,
           "coveragePct": 0.0,
           "additionalNeeded": 36,
@@ -4190,34 +4536,34 @@
           "sourceRoutes": []
         },
         "source": {
-          "applicable": 39,
-          "available": 39,
+          "applicable": 40,
+          "available": 40,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "status": {
-          "applicable": 39,
-          "available": 39,
+          "applicable": 40,
+          "available": 40,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "time": {
-          "applicable": 36,
-          "available": 36,
+          "applicable": 37,
+          "available": 37,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "winsA": {
-          "applicable": 39,
-          "available": 25,
-          "coveragePct": 64.1,
-          "additionalNeeded": 11,
+          "applicable": 40,
+          "available": 26,
+          "coveragePct": 65.0,
+          "additionalNeeded": 10,
           "state": "below_target",
           "sourceRoutes": [
             "league table",
@@ -4225,10 +4571,10 @@
           ]
         },
         "winsB": {
-          "applicable": 39,
-          "available": 24,
-          "coveragePct": 61.54,
-          "additionalNeeded": 12,
+          "applicable": 40,
+          "available": 25,
+          "coveragePct": 62.5,
+          "additionalNeeded": 11,
           "state": "below_target",
           "sourceRoutes": [
             "league table",
@@ -4253,18 +4599,18 @@
         "lossesA",
         "winsA"
       ],
-      "additionalFieldsTo90": 376,
+      "additionalFieldsTo90": 359,
       "worklist": {
         "providers": [
           {
             "provider": "Betapilive",
-            "additionalFieldsTo90": 327,
+            "additionalFieldsTo90": 332,
             "columns": [
               {
                 "column": "pointsA",
-                "applicable": 28,
+                "applicable": 29,
                 "available": 0,
-                "additionalNeeded": 26,
+                "additionalNeeded": 27,
                 "coveragePct": 0.0,
                 "sourceRoutes": [
                   "Scores24",
@@ -4275,9 +4621,9 @@
               },
               {
                 "column": "pointsB",
-                "applicable": 28,
+                "applicable": 29,
                 "available": 0,
-                "additionalNeeded": 26,
+                "additionalNeeded": 27,
                 "coveragePct": 0.0,
                 "sourceRoutes": [
                   "Scores24",
@@ -4288,9 +4634,9 @@
               },
               {
                 "column": "previousRankA",
-                "applicable": 28,
+                "applicable": 29,
                 "available": 0,
-                "additionalNeeded": 26,
+                "additionalNeeded": 27,
                 "coveragePct": 0.0,
                 "sourceRoutes": [
                   "ESPN",
@@ -4299,9 +4645,9 @@
               },
               {
                 "column": "previousRankB",
-                "applicable": 28,
+                "applicable": 29,
                 "available": 0,
-                "additionalNeeded": 26,
+                "additionalNeeded": 27,
                 "coveragePct": 0.0,
                 "sourceRoutes": [
                   "ESPN",
@@ -4309,34 +4655,10 @@
                 ]
               },
               {
-                "column": "priceA",
-                "applicable": 28,
-                "available": 0,
-                "additionalNeeded": 26,
-                "coveragePct": 0.0,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
-              {
-                "column": "priceB",
-                "applicable": 28,
-                "available": 0,
-                "additionalNeeded": 26,
-                "coveragePct": 0.0,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
-              {
                 "column": "rankA",
-                "applicable": 28,
+                "applicable": 29,
                 "available": 0,
-                "additionalNeeded": 26,
+                "additionalNeeded": 27,
                 "coveragePct": 0.0,
                 "sourceRoutes": [
                   "Scores24",
@@ -4347,9 +4669,9 @@
               },
               {
                 "column": "rankB",
-                "applicable": 28,
+                "applicable": 29,
                 "available": 0,
-                "additionalNeeded": 26,
+                "additionalNeeded": 27,
                 "coveragePct": 0.0,
                 "sourceRoutes": [
                   "Scores24",
@@ -4360,9 +4682,9 @@
               },
               {
                 "column": "round",
-                "applicable": 28,
+                "applicable": 29,
                 "available": 0,
-                "additionalNeeded": 26,
+                "additionalNeeded": 27,
                 "coveragePct": 0.0,
                 "sourceRoutes": [
                   "Scores24",
@@ -4370,11 +4692,35 @@
                 ]
               },
               {
+                "column": "priceA",
+                "applicable": 29,
+                "available": 2,
+                "additionalNeeded": 25,
+                "coveragePct": 6.9,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "applicable": 29,
+                "available": 2,
+                "additionalNeeded": 25,
+                "coveragePct": 6.9,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
                 "column": "freshPrice",
-                "applicable": 25,
-                "available": 0,
-                "additionalNeeded": 23,
-                "coveragePct": 0.0,
+                "applicable": 26,
+                "available": 2,
+                "additionalNeeded": 22,
+                "coveragePct": 7.69,
                 "sourceRoutes": [
                   "Scores24",
                   "MoviOdds",
@@ -4383,10 +4729,10 @@
               },
               {
                 "column": "gender",
-                "applicable": 28,
+                "applicable": 29,
                 "available": 6,
-                "additionalNeeded": 20,
-                "coveragePct": 21.43,
+                "additionalNeeded": 21,
+                "coveragePct": 20.69,
                 "sourceRoutes": [
                   "Scores24",
                   "ESPN",
@@ -4395,10 +4741,10 @@
               },
               {
                 "column": "lossesB",
-                "applicable": 28,
-                "available": 13,
+                "applicable": 29,
+                "available": 14,
                 "additionalNeeded": 13,
-                "coveragePct": 46.43,
+                "coveragePct": 48.28,
                 "sourceRoutes": [
                   "league table",
                   "verified match archive"
@@ -4406,10 +4752,10 @@
               },
               {
                 "column": "winsB",
-                "applicable": 28,
-                "available": 13,
+                "applicable": 29,
+                "available": 14,
                 "additionalNeeded": 13,
-                "coveragePct": 46.43,
+                "coveragePct": 48.28,
                 "sourceRoutes": [
                   "league table",
                   "verified match archive"
@@ -4417,10 +4763,10 @@
               },
               {
                 "column": "lossesA",
-                "applicable": 28,
-                "available": 14,
+                "applicable": 29,
+                "available": 15,
                 "additionalNeeded": 12,
-                "coveragePct": 50.0,
+                "coveragePct": 51.72,
                 "sourceRoutes": [
                   "league table",
                   "verified match archive"
@@ -4428,10 +4774,10 @@
               },
               {
                 "column": "winsA",
-                "applicable": 28,
-                "available": 14,
+                "applicable": 29,
+                "available": 15,
                 "additionalNeeded": 12,
-                "coveragePct": 50.0,
+                "coveragePct": 51.72,
                 "sourceRoutes": [
                   "league table",
                   "verified match archive"
@@ -4441,20 +4787,8 @@
           },
           {
             "provider": "Scores24",
-            "additionalFieldsTo90": 57,
+            "additionalFieldsTo90": 49,
             "columns": [
-              {
-                "column": "freshPrice",
-                "applicable": 11,
-                "available": 0,
-                "additionalNeeded": 10,
-                "coveragePct": 0.0,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
               {
                 "column": "previousRankA",
                 "applicable": 11,
@@ -4489,11 +4823,23 @@
                 ]
               },
               {
+                "column": "freshPrice",
+                "applicable": 11,
+                "available": 2,
+                "additionalNeeded": 8,
+                "coveragePct": 18.18,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
                 "column": "priceA",
                 "applicable": 11,
-                "available": 3,
-                "additionalNeeded": 7,
-                "coveragePct": 27.27,
+                "available": 6,
+                "additionalNeeded": 4,
+                "coveragePct": 54.55,
                 "sourceRoutes": [
                   "Scores24",
                   "MoviOdds",
@@ -4503,9 +4849,9 @@
               {
                 "column": "priceB",
                 "applicable": 11,
-                "available": 3,
-                "additionalNeeded": 7,
-                "coveragePct": 27.27,
+                "available": 6,
+                "additionalNeeded": 4,
+                "coveragePct": 54.55,
                 "sourceRoutes": [
                   "Scores24",
                   "MoviOdds",
@@ -4676,17 +5022,8 @@
             "competition": "Israel. Premier League",
             "gender": "unknown",
             "matches": 4,
-            "missingPriorityFields": 48,
+            "missingPriorityFields": 45,
             "columns": [
-              {
-                "column": "freshPrice",
-                "missing": 4,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
               {
                 "column": "gender",
                 "missing": 4,
@@ -4733,24 +5070,6 @@
                 ]
               },
               {
-                "column": "priceA",
-                "missing": 4,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
-              {
-                "column": "priceB",
-                "missing": 4,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
-              {
                 "column": "rankA",
                 "missing": 4,
                 "sourceRoutes": [
@@ -4776,6 +5095,33 @@
                 "sourceRoutes": [
                   "Scores24",
                   "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "freshPrice",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
                 ]
               },
               {
@@ -5088,76 +5434,6 @@
             ]
           },
           {
-            "provider": "Scores24",
-            "country": "World",
-            "competition": "FIVB Club World Championships",
-            "gender": "unknown",
-            "matches": 4,
-            "missingPriorityFields": 28,
-            "columns": [
-              {
-                "column": "freshPrice",
-                "missing": 4,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
-              {
-                "column": "gender",
-                "missing": 4,
-                "sourceRoutes": [
-                  "Scores24",
-                  "ESPN",
-                  "VolleyballAPI"
-                ]
-              },
-              {
-                "column": "previousRankA",
-                "missing": 4,
-                "sourceRoutes": [
-                  "ESPN",
-                  "previous league table archive"
-                ]
-              },
-              {
-                "column": "previousRankB",
-                "missing": 4,
-                "sourceRoutes": [
-                  "ESPN",
-                  "previous league table archive"
-                ]
-              },
-              {
-                "column": "priceA",
-                "missing": 4,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
-              {
-                "column": "priceB",
-                "missing": 4,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
-              {
-                "column": "round",
-                "missing": 4,
-                "sourceRoutes": [
-                  "Scores24",
-                  "VolleyballAPI"
-                ]
-              }
-            ]
-          },
-          {
             "provider": "Betapilive",
             "country": "Europe",
             "competition": "CEV Challenge Cup. Women",
@@ -5435,18 +5711,18 @@
           {
             "provider": "Scores24",
             "country": "World",
-            "competition": "Champions League, women",
-            "gender": "women",
+            "competition": "FIVB Club World Championships",
+            "gender": "unknown",
             "matches": 4,
-            "missingPriorityFields": 24,
+            "missingPriorityFields": 23,
             "columns": [
               {
-                "column": "freshPrice",
+                "column": "gender",
                 "missing": 4,
                 "sourceRoutes": [
                   "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
+                  "ESPN",
+                  "VolleyballAPI"
                 ]
               },
               {
@@ -5466,8 +5742,25 @@
                 ]
               },
               {
-                "column": "priceA",
+                "column": "round",
                 "missing": 4,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "freshPrice",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 2,
                 "sourceRoutes": [
                   "Scores24",
                   "MoviOdds",
@@ -5476,11 +5769,147 @@
               },
               {
                 "column": "priceB",
-                "missing": 4,
+                "missing": 2,
                 "sourceRoutes": [
                   "Scores24",
                   "MoviOdds",
                   "API-Sports"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Argentina",
+            "competition": "Argentina Copa - Play-off",
+            "gender": "unknown",
+            "matches": 2,
+            "missingPriorityFields": 22,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "gender",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Scores24",
+            "country": "World",
+            "competition": "Champions League, women",
+            "gender": "women",
+            "matches": 4,
+            "missingPriorityFields": 21,
+            "columns": [
+              {
+                "column": "previousRankA",
+                "missing": 4,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 4,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
                 ]
               },
               {
@@ -5489,6 +5918,33 @@
                 "sourceRoutes": [
                   "Scores24",
                   "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "freshPrice",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 3,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
                 ]
               }
             ]
@@ -5903,139 +6359,6 @@
           },
           {
             "provider": "Betapilive",
-            "country": "Slovakia",
-            "competition": "Slovakia. Extraliga. Women",
-            "gender": "women",
-            "matches": 1,
-            "missingPriorityFields": 14,
-            "columns": [
-              {
-                "column": "freshPrice",
-                "missing": 1,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
-              {
-                "column": "lossesA",
-                "missing": 1,
-                "sourceRoutes": [
-                  "league table",
-                  "verified match archive"
-                ]
-              },
-              {
-                "column": "lossesB",
-                "missing": 1,
-                "sourceRoutes": [
-                  "league table",
-                  "verified match archive"
-                ]
-              },
-              {
-                "column": "pointsA",
-                "missing": 1,
-                "sourceRoutes": [
-                  "Scores24",
-                  "ESPN",
-                  "AiScore",
-                  "VolleyballAPI"
-                ]
-              },
-              {
-                "column": "pointsB",
-                "missing": 1,
-                "sourceRoutes": [
-                  "Scores24",
-                  "ESPN",
-                  "AiScore",
-                  "VolleyballAPI"
-                ]
-              },
-              {
-                "column": "previousRankA",
-                "missing": 1,
-                "sourceRoutes": [
-                  "ESPN",
-                  "previous league table archive"
-                ]
-              },
-              {
-                "column": "previousRankB",
-                "missing": 1,
-                "sourceRoutes": [
-                  "ESPN",
-                  "previous league table archive"
-                ]
-              },
-              {
-                "column": "priceA",
-                "missing": 1,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
-              {
-                "column": "priceB",
-                "missing": 1,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
-              {
-                "column": "rankA",
-                "missing": 1,
-                "sourceRoutes": [
-                  "Scores24",
-                  "ESPN",
-                  "AiScore",
-                  "VolleyballAPI"
-                ]
-              },
-              {
-                "column": "rankB",
-                "missing": 1,
-                "sourceRoutes": [
-                  "Scores24",
-                  "ESPN",
-                  "AiScore",
-                  "VolleyballAPI"
-                ]
-              },
-              {
-                "column": "round",
-                "missing": 1,
-                "sourceRoutes": [
-                  "Scores24",
-                  "VolleyballAPI"
-                ]
-              },
-              {
-                "column": "winsA",
-                "missing": 1,
-                "sourceRoutes": [
-                  "league table",
-                  "verified match archive"
-                ]
-              },
-              {
-                "column": "winsB",
-                "missing": 1,
-                "sourceRoutes": [
-                  "league table",
-                  "verified match archive"
-                ]
-              }
-            ]
-          },
-          {
-            "provider": "Betapilive",
             "country": "Bulgaria",
             "competition": "Bulgaria. Superliga",
             "gender": "unknown",
@@ -6313,116 +6636,6 @@
               {
                 "column": "round",
                 "missing": 3,
-                "sourceRoutes": [
-                  "Scores24",
-                  "VolleyballAPI"
-                ]
-              }
-            ]
-          },
-          {
-            "provider": "Betapilive",
-            "country": "Argentina",
-            "competition": "Argentina Copa - Play-off",
-            "gender": "unknown",
-            "matches": 1,
-            "missingPriorityFields": 11,
-            "columns": [
-              {
-                "column": "freshPrice",
-                "missing": 1,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
-              {
-                "column": "gender",
-                "missing": 1,
-                "sourceRoutes": [
-                  "Scores24",
-                  "ESPN",
-                  "VolleyballAPI"
-                ]
-              },
-              {
-                "column": "pointsA",
-                "missing": 1,
-                "sourceRoutes": [
-                  "Scores24",
-                  "ESPN",
-                  "AiScore",
-                  "VolleyballAPI"
-                ]
-              },
-              {
-                "column": "pointsB",
-                "missing": 1,
-                "sourceRoutes": [
-                  "Scores24",
-                  "ESPN",
-                  "AiScore",
-                  "VolleyballAPI"
-                ]
-              },
-              {
-                "column": "previousRankA",
-                "missing": 1,
-                "sourceRoutes": [
-                  "ESPN",
-                  "previous league table archive"
-                ]
-              },
-              {
-                "column": "previousRankB",
-                "missing": 1,
-                "sourceRoutes": [
-                  "ESPN",
-                  "previous league table archive"
-                ]
-              },
-              {
-                "column": "priceA",
-                "missing": 1,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
-              {
-                "column": "priceB",
-                "missing": 1,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
-              {
-                "column": "rankA",
-                "missing": 1,
-                "sourceRoutes": [
-                  "Scores24",
-                  "ESPN",
-                  "AiScore",
-                  "VolleyballAPI"
-                ]
-              },
-              {
-                "column": "rankB",
-                "missing": 1,
-                "sourceRoutes": [
-                  "Scores24",
-                  "ESPN",
-                  "AiScore",
-                  "VolleyballAPI"
-                ]
-              },
-              {
-                "column": "round",
-                "missing": 1,
                 "sourceRoutes": [
                   "Scores24",
                   "VolleyballAPI"
@@ -6869,6 +7082,112 @@
                 ]
               }
             ]
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Slovakia",
+            "competition": "Slovakia. Extraliga. Women",
+            "gender": "women",
+            "matches": 1,
+            "missingPriorityFields": 11,
+            "columns": [
+              {
+                "column": "lossesA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "lossesB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "pointsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "pointsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "rankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "rankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "ESPN",
+                  "AiScore",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "winsA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              },
+              {
+                "column": "winsB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "league table",
+                  "verified match archive"
+                ]
+              }
+            ]
           }
         ],
         "note": "Provider target counts use applicable rows; competition counts are missing fields for globally below-target columns, not per-league coverage or unique matches."
@@ -6886,7 +7205,7 @@
           "candidate_rows_observed": 1
         },
         "candidateStoredProviderRows": 3,
-        "unresolvedStoredProviderRows": 36,
+        "unresolvedStoredProviderRows": 37,
         "leagues": [
           {
             "key": "VB_CHN_M_01",
@@ -7564,13 +7883,6 @@
             "matches": 2
           },
           {
-            "provider": "Scores24",
-            "country": "World",
-            "competition": "FIVB Club World Championships",
-            "gender": "unknown",
-            "matches": 4
-          },
-          {
             "provider": "Betapilive",
             "country": "Europe",
             "competition": "CEV Challenge Cup. Women",
@@ -7581,6 +7893,20 @@
             "provider": "Betapilive",
             "country": "World",
             "competition": "FIVB Club World Championship",
+            "gender": "unknown",
+            "matches": 2
+          },
+          {
+            "provider": "Scores24",
+            "country": "World",
+            "competition": "FIVB Club World Championships",
+            "gender": "unknown",
+            "matches": 4
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Argentina",
+            "competition": "Argentina Copa - Play-off",
             "gender": "unknown",
             "matches": 2
           },
@@ -7614,13 +7940,6 @@
           },
           {
             "provider": "Betapilive",
-            "country": "Slovakia",
-            "competition": "Slovakia. Extraliga. Women",
-            "gender": "women",
-            "matches": 1
-          },
-          {
-            "provider": "Betapilive",
             "country": "Bulgaria",
             "competition": "Bulgaria. Superliga",
             "gender": "unknown",
@@ -7631,13 +7950,6 @@
             "country": "Europe",
             "competition": "CEV Cup. Women",
             "gender": "women",
-            "matches": 1
-          },
-          {
-            "provider": "Betapilive",
-            "country": "Argentina",
-            "competition": "Argentina Copa - Play-off",
-            "gender": "unknown",
             "matches": 1
           },
           {
@@ -7667,6 +7979,13 @@
             "competition": "Poland Cup",
             "gender": "unknown",
             "matches": 1
+          },
+          {
+            "provider": "Betapilive",
+            "country": "Slovakia",
+            "competition": "Slovakia. Extraliga. Women",
+            "gender": "women",
+            "matches": 1
           }
         ],
         "note": "Candidate name matches only, not validated provider bindings. Provider rows may duplicate real matches. No observed rows does not establish no fixtures. True league schedule coverage needs an independent official denominator.",
@@ -7674,81 +7993,100 @@
       },
       "freshPriceMonitor": {
         "version": "6.27",
-        "checkedAt": "2026-12-15T03:39:18.547939+00:00",
+        "checkedAt": "2026-12-15T13:57:16.387350+00:00",
         "maxAgeSeconds": 3600,
         "targetPct": 90,
-        "applicable": 36,
-        "fresh": 0,
-        "missing": 36,
-        "coveragePct": 0.0,
-        "additionalNeeded": 33,
+        "applicable": 37,
+        "fresh": 4,
+        "missing": 33,
+        "coveragePct": 10.81,
+        "additionalNeeded": 30,
         "reasons": {
-          "bookmaker_not_disclosed": 3,
-          "no_selected_quote": 33
+          "bookmaker_not_disclosed": 4,
+          "fresh": 4,
+          "no_selected_quote": 29
         },
         "ageBands": {
-          "0_15_minutes": 3,
-          "missing_or_invalid_time": 33
+          "0_15_minutes": 8,
+          "missing_or_invalid_time": 29
         },
         "byFixtureProvider": [
           {
             "fixtureProvider": "Betapilive",
-            "applicable": 25,
-            "fresh": 0,
-            "missing": 25,
-            "coveragePct": 0.0,
-            "additionalNeeded": 23,
+            "applicable": 26,
+            "fresh": 2,
+            "missing": 24,
+            "coveragePct": 7.69,
+            "additionalNeeded": 22,
             "reasons": {
-              "no_selected_quote": 25
+              "fresh": 2,
+              "no_selected_quote": 24
             },
             "ageBands": {
-              "missing_or_invalid_time": 25
+              "0_15_minutes": 2,
+              "missing_or_invalid_time": 24
             }
           },
           {
             "fixtureProvider": "Scores24",
             "applicable": 11,
-            "fresh": 0,
-            "missing": 11,
-            "coveragePct": 0.0,
-            "additionalNeeded": 10,
+            "fresh": 2,
+            "missing": 9,
+            "coveragePct": 18.18,
+            "additionalNeeded": 8,
             "reasons": {
-              "bookmaker_not_disclosed": 3,
-              "no_selected_quote": 8
+              "bookmaker_not_disclosed": 4,
+              "fresh": 2,
+              "no_selected_quote": 5
             },
             "ageBands": {
-              "0_15_minutes": 3,
-              "missing_or_invalid_time": 8
+              "0_15_minutes": 6,
+              "missing_or_invalid_time": 5
             }
           }
         ],
         "byQuoteProvider": [
           {
             "quoteProvider": "unknown",
-            "applicable": 33,
+            "applicable": 29,
             "fresh": 0,
-            "missing": 33,
+            "missing": 29,
             "coveragePct": 0.0,
-            "additionalNeeded": 30,
+            "additionalNeeded": 27,
             "reasons": {
-              "no_selected_quote": 33
+              "no_selected_quote": 29
             },
             "ageBands": {
-              "missing_or_invalid_time": 33
+              "missing_or_invalid_time": 29
             }
           },
           {
             "quoteProvider": "Scores24",
-            "applicable": 3,
-            "fresh": 0,
-            "missing": 3,
-            "coveragePct": 0.0,
-            "additionalNeeded": 3,
+            "applicable": 6,
+            "fresh": 2,
+            "missing": 4,
+            "coveragePct": 33.33,
+            "additionalNeeded": 4,
             "reasons": {
-              "bookmaker_not_disclosed": 3
+              "bookmaker_not_disclosed": 4,
+              "fresh": 2
             },
             "ageBands": {
-              "0_15_minutes": 3
+              "0_15_minutes": 6
+            }
+          },
+          {
+            "quoteProvider": "MoviOdds",
+            "applicable": 2,
+            "fresh": 2,
+            "missing": 0,
+            "coveragePct": 100.0,
+            "additionalNeeded": 0,
+            "reasons": {
+              "fresh": 2
+            },
+            "ageBands": {
+              "0_15_minutes": 2
             }
           }
         ],
@@ -7774,47 +8112,17 @@
             "competition": "Israel. Premier League",
             "gender": "unknown",
             "applicable": 4,
-            "fresh": 0,
-            "missing": 4,
-            "coveragePct": 0.0,
-            "additionalNeeded": 4,
+            "fresh": 1,
+            "missing": 3,
+            "coveragePct": 25.0,
+            "additionalNeeded": 3,
             "reasons": {
-              "no_selected_quote": 4
+              "fresh": 1,
+              "no_selected_quote": 3
             },
             "ageBands": {
-              "missing_or_invalid_time": 4
-            }
-          },
-          {
-            "country": "World",
-            "competition": "Champions League, women",
-            "gender": "women",
-            "applicable": 4,
-            "fresh": 0,
-            "missing": 4,
-            "coveragePct": 0.0,
-            "additionalNeeded": 4,
-            "reasons": {
-              "no_selected_quote": 4
-            },
-            "ageBands": {
-              "missing_or_invalid_time": 4
-            }
-          },
-          {
-            "country": "World",
-            "competition": "FIVB Club World Championships",
-            "gender": "unknown",
-            "applicable": 4,
-            "fresh": 0,
-            "missing": 4,
-            "coveragePct": 0.0,
-            "additionalNeeded": 4,
-            "reasons": {
-              "no_selected_quote": 4
-            },
-            "ageBands": {
-              "missing_or_invalid_time": 4
+              "0_15_minutes": 1,
+              "missing_or_invalid_time": 3
             }
           },
           {
@@ -7831,6 +8139,59 @@
             },
             "ageBands": {
               "0_15_minutes": 3
+            }
+          },
+          {
+            "country": "World",
+            "competition": "Champions League, women",
+            "gender": "women",
+            "applicable": 4,
+            "fresh": 1,
+            "missing": 3,
+            "coveragePct": 25.0,
+            "additionalNeeded": 3,
+            "reasons": {
+              "fresh": 1,
+              "no_selected_quote": 3
+            },
+            "ageBands": {
+              "0_15_minutes": 1,
+              "missing_or_invalid_time": 3
+            }
+          },
+          {
+            "country": "World",
+            "competition": "FIVB Club World Championships",
+            "gender": "unknown",
+            "applicable": 4,
+            "fresh": 1,
+            "missing": 3,
+            "coveragePct": 25.0,
+            "additionalNeeded": 3,
+            "reasons": {
+              "bookmaker_not_disclosed": 1,
+              "fresh": 1,
+              "no_selected_quote": 2
+            },
+            "ageBands": {
+              "0_15_minutes": 2,
+              "missing_or_invalid_time": 2
+            }
+          },
+          {
+            "country": "Argentina",
+            "competition": "Argentina Copa - Play-off",
+            "gender": "unknown",
+            "applicable": 2,
+            "fresh": 0,
+            "missing": 2,
+            "coveragePct": 0.0,
+            "additionalNeeded": 2,
+            "reasons": {
+              "no_selected_quote": 2
+            },
+            "ageBands": {
+              "missing_or_invalid_time": 2
             }
           },
           {
@@ -7882,22 +8243,6 @@
             }
           },
           {
-            "country": "Argentina",
-            "competition": "Argentina Copa - Play-off",
-            "gender": "unknown",
-            "applicable": 1,
-            "fresh": 0,
-            "missing": 1,
-            "coveragePct": 0.0,
-            "additionalNeeded": 1,
-            "reasons": {
-              "no_selected_quote": 1
-            },
-            "ageBands": {
-              "missing_or_invalid_time": 1
-            }
-          },
-          {
             "country": "Austria",
             "competition": "Austria. Bundesliga 2",
             "gender": "unknown",
@@ -8026,22 +8371,6 @@
             }
           },
           {
-            "country": "Slovakia",
-            "competition": "Slovakia. Extraliga. Women",
-            "gender": "women",
-            "applicable": 1,
-            "fresh": 0,
-            "missing": 1,
-            "coveragePct": 0.0,
-            "additionalNeeded": 1,
-            "reasons": {
-              "no_selected_quote": 1
-            },
-            "ageBands": {
-              "missing_or_invalid_time": 1
-            }
-          },
-          {
             "country": "Slovenia",
             "competition": "Slovenia Cup",
             "gender": "unknown",
@@ -8056,29 +8385,59 @@
             "ageBands": {
               "missing_or_invalid_time": 1
             }
+          },
+          {
+            "country": "Slovakia",
+            "competition": "Slovakia. Extraliga. Women",
+            "gender": "women",
+            "applicable": 1,
+            "fresh": 1,
+            "missing": 0,
+            "coveragePct": 100.0,
+            "additionalNeeded": 0,
+            "reasons": {
+              "fresh": 1
+            },
+            "ageBands": {
+              "0_15_minutes": 1
+            }
           }
         ],
         "byStatus": [
           {
             "status": "scheduled",
-            "applicable": 36,
-            "fresh": 0,
-            "missing": 36,
-            "coveragePct": 0.0,
-            "additionalNeeded": 33,
+            "applicable": 37,
+            "fresh": 4,
+            "missing": 33,
+            "coveragePct": 10.81,
+            "additionalNeeded": 30,
             "reasons": {
-              "bookmaker_not_disclosed": 3,
-              "no_selected_quote": 33
+              "bookmaker_not_disclosed": 4,
+              "fresh": 4,
+              "no_selected_quote": 29
             },
             "ageBands": {
-              "0_15_minutes": 3,
-              "missing_or_invalid_time": 33
+              "0_15_minutes": 8,
+              "missing_or_invalid_time": 29
             }
           }
         ],
         "reviewWorklist": [
           {
             "matchId": "betapilive-volleyball-6b1f91a1cdd963bcfc62132f",
+            "fixtureProvider": "Betapilive",
+            "quoteProvider": "unknown",
+            "country": "Argentina",
+            "competition": "Argentina Copa - Play-off",
+            "gender": "unknown",
+            "status": "scheduled",
+            "reason": "no_selected_quote",
+            "ageSeconds": null,
+            "ageBand": "missing_or_invalid_time",
+            "action": "review_existing_source_availability"
+          },
+          {
+            "matchId": "betapilive-volleyball-6b1f9274cdd963bcfc6213e2",
             "fixtureProvider": "Betapilive",
             "quoteProvider": "unknown",
             "country": "Argentina",
@@ -8286,19 +8645,6 @@
             "action": "review_existing_source_availability"
           },
           {
-            "matchId": "betapilive-volleyball-6afdbc1fcdd963bcfc2a66e0",
-            "fixtureProvider": "Betapilive",
-            "quoteProvider": "unknown",
-            "country": "Israel",
-            "competition": "Israel. Premier League",
-            "gender": "unknown",
-            "status": "scheduled",
-            "reason": "no_selected_quote",
-            "ageSeconds": null,
-            "ageBand": "missing_or_invalid_time",
-            "action": "review_existing_source_availability"
-          },
-          {
             "matchId": "betapilive-volleyball-6b17662acdd963bcfc55f96f",
             "fixtureProvider": "Betapilive",
             "quoteProvider": "unknown",
@@ -8351,19 +8697,6 @@
             "action": "review_existing_source_availability"
           },
           {
-            "matchId": "betapilive-volleyball-6afde8e1cdd963bcfc2ab7cb",
-            "fixtureProvider": "Betapilive",
-            "quoteProvider": "unknown",
-            "country": "Slovakia",
-            "competition": "Slovakia. Extraliga. Women",
-            "gender": "women",
-            "status": "scheduled",
-            "reason": "no_selected_quote",
-            "ageSeconds": null,
-            "ageBand": "missing_or_invalid_time",
-            "action": "review_existing_source_availability"
-          },
-          {
             "matchId": "betapilive-volleyball-6b18b255cdd963bcfc57ad50",
             "fixtureProvider": "Betapilive",
             "quoteProvider": "unknown",
@@ -8378,19 +8711,6 @@
           },
           {
             "matchId": "scores24-volleyball-75554254",
-            "fixtureProvider": "Scores24",
-            "quoteProvider": "unknown",
-            "country": "World",
-            "competition": "Champions League, women",
-            "gender": "women",
-            "status": "scheduled",
-            "reason": "no_selected_quote",
-            "ageSeconds": null,
-            "ageBand": "missing_or_invalid_time",
-            "action": "review_existing_source_availability"
-          },
-          {
-            "matchId": "scores24-volleyball-75554446",
             "fixtureProvider": "Scores24",
             "quoteProvider": "unknown",
             "country": "World",
@@ -8455,33 +8775,7 @@
             "action": "review_existing_source_availability"
           },
           {
-            "matchId": "scores24-volleyball-76481492",
-            "fixtureProvider": "Scores24",
-            "quoteProvider": "unknown",
-            "country": "World",
-            "competition": "FIVB Club World Championships",
-            "gender": "unknown",
-            "status": "scheduled",
-            "reason": "no_selected_quote",
-            "ageSeconds": null,
-            "ageBand": "missing_or_invalid_time",
-            "action": "review_existing_source_availability"
-          },
-          {
             "matchId": "scores24-volleyball-76481494",
-            "fixtureProvider": "Scores24",
-            "quoteProvider": "unknown",
-            "country": "World",
-            "competition": "FIVB Club World Championships",
-            "gender": "unknown",
-            "status": "scheduled",
-            "reason": "no_selected_quote",
-            "ageSeconds": null,
-            "ageBand": "missing_or_invalid_time",
-            "action": "review_existing_source_availability"
-          },
-          {
-            "matchId": "scores24-volleyball-76481506",
             "fixtureProvider": "Scores24",
             "quoteProvider": "unknown",
             "country": "World",
@@ -8515,7 +8809,7 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 276.406,
+            "ageSeconds": 408.092,
             "ageBand": "0_15_minutes",
             "action": "review_source_bookmaker_evidence"
           },
@@ -8528,7 +8822,7 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 276.406,
+            "ageSeconds": 408.092,
             "ageBand": "0_15_minutes",
             "action": "review_source_bookmaker_evidence"
           },
@@ -8541,7 +8835,20 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 276.406,
+            "ageSeconds": 408.092,
+            "ageBand": "0_15_minutes",
+            "action": "review_source_bookmaker_evidence"
+          },
+          {
+            "matchId": "scores24-volleyball-76481506",
+            "fixtureProvider": "Scores24",
+            "quoteProvider": "Scores24",
+            "country": "World",
+            "competition": "FIVB Club World Championships",
+            "gender": "unknown",
+            "status": "scheduled",
+            "reason": "bookmaker_not_disclosed",
+            "ageSeconds": 408.092,
             "ageBand": "0_15_minutes",
             "action": "review_source_bookmaker_evidence"
           }
@@ -8553,12 +8860,12 @@
     },
     "2026-12-17": {
       "state": "below_target",
-      "matches": 13,
+      "matches": 14,
       "columns": {
         "a": {
-          "applicable": 13,
-          "available": 11,
-          "coveragePct": 84.62,
+          "applicable": 14,
+          "available": 12,
+          "coveragePct": 85.71,
           "additionalNeeded": 1,
           "state": "below_target",
           "sourceRoutes": [
@@ -8568,9 +8875,9 @@
           ]
         },
         "b": {
-          "applicable": 13,
-          "available": 11,
-          "coveragePct": 84.62,
+          "applicable": 14,
+          "available": 12,
+          "coveragePct": 85.71,
           "additionalNeeded": 1,
           "state": "below_target",
           "sourceRoutes": [
@@ -8580,32 +8887,32 @@
           ]
         },
         "competition": {
-          "applicable": 13,
-          "available": 13,
+          "applicable": 14,
+          "available": 14,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "country": {
-          "applicable": 13,
-          "available": 13,
+          "applicable": 14,
+          "available": 14,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "date": {
-          "applicable": 13,
-          "available": 13,
+          "applicable": 14,
+          "available": 14,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "discipline": {
-          "applicable": 13,
-          "available": 13,
+          "applicable": 14,
+          "available": 14,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
@@ -8628,10 +8935,10 @@
           "sourceRoutes": []
         },
         "freshPrice": {
-          "applicable": 13,
+          "applicable": 14,
           "available": 0,
           "coveragePct": 0.0,
-          "additionalNeeded": 12,
+          "additionalNeeded": 13,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -8640,9 +8947,9 @@
           ]
         },
         "gender": {
-          "applicable": 13,
-          "available": 9,
-          "coveragePct": 69.23,
+          "applicable": 14,
+          "available": 10,
+          "coveragePct": 71.43,
           "additionalNeeded": 3,
           "state": "below_target",
           "sourceRoutes": [
@@ -8652,9 +8959,9 @@
           ]
         },
         "lossesA": {
-          "applicable": 13,
-          "available": 11,
-          "coveragePct": 84.62,
+          "applicable": 14,
+          "available": 12,
+          "coveragePct": 85.71,
           "additionalNeeded": 1,
           "state": "below_target",
           "sourceRoutes": [
@@ -8663,9 +8970,9 @@
           ]
         },
         "lossesB": {
-          "applicable": 13,
-          "available": 11,
-          "coveragePct": 84.62,
+          "applicable": 14,
+          "available": 12,
+          "coveragePct": 85.71,
           "additionalNeeded": 1,
           "state": "below_target",
           "sourceRoutes": [
@@ -8682,9 +8989,9 @@
           "sourceRoutes": []
         },
         "pointsA": {
-          "applicable": 13,
-          "available": 11,
-          "coveragePct": 84.62,
+          "applicable": 14,
+          "available": 12,
+          "coveragePct": 85.71,
           "additionalNeeded": 1,
           "state": "below_target",
           "sourceRoutes": [
@@ -8695,9 +9002,9 @@
           ]
         },
         "pointsB": {
-          "applicable": 13,
-          "available": 11,
-          "coveragePct": 84.62,
+          "applicable": 14,
+          "available": 12,
+          "coveragePct": 85.71,
           "additionalNeeded": 1,
           "state": "below_target",
           "sourceRoutes": [
@@ -8716,10 +9023,10 @@
           "sourceRoutes": []
         },
         "previousRankA": {
-          "applicable": 13,
+          "applicable": 14,
           "available": 0,
           "coveragePct": 0.0,
-          "additionalNeeded": 12,
+          "additionalNeeded": 13,
           "state": "below_target",
           "sourceRoutes": [
             "ESPN",
@@ -8727,10 +9034,10 @@
           ]
         },
         "previousRankB": {
-          "applicable": 13,
+          "applicable": 14,
           "available": 0,
           "coveragePct": 0.0,
-          "additionalNeeded": 12,
+          "additionalNeeded": 13,
           "state": "below_target",
           "sourceRoutes": [
             "ESPN",
@@ -8738,10 +9045,10 @@
           ]
         },
         "priceA": {
-          "applicable": 13,
-          "available": 2,
-          "coveragePct": 15.38,
-          "additionalNeeded": 10,
+          "applicable": 14,
+          "available": 6,
+          "coveragePct": 42.86,
+          "additionalNeeded": 7,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -8750,10 +9057,10 @@
           ]
         },
         "priceB": {
-          "applicable": 13,
-          "available": 2,
-          "coveragePct": 15.38,
-          "additionalNeeded": 10,
+          "applicable": 14,
+          "available": 6,
+          "coveragePct": 42.86,
+          "additionalNeeded": 7,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -8762,9 +9069,9 @@
           ]
         },
         "rankA": {
-          "applicable": 13,
-          "available": 11,
-          "coveragePct": 84.62,
+          "applicable": 14,
+          "available": 12,
+          "coveragePct": 85.71,
           "additionalNeeded": 1,
           "state": "below_target",
           "sourceRoutes": [
@@ -8775,9 +9082,9 @@
           ]
         },
         "rankB": {
-          "applicable": 13,
-          "available": 11,
-          "coveragePct": 84.62,
+          "applicable": 14,
+          "available": 12,
+          "coveragePct": 85.71,
           "additionalNeeded": 1,
           "state": "below_target",
           "sourceRoutes": [
@@ -8788,10 +9095,10 @@
           ]
         },
         "round": {
-          "applicable": 13,
+          "applicable": 14,
           "available": 0,
           "coveragePct": 0.0,
-          "additionalNeeded": 12,
+          "additionalNeeded": 13,
           "state": "below_target",
           "sourceRoutes": [
             "Scores24",
@@ -8807,33 +9114,33 @@
           "sourceRoutes": []
         },
         "source": {
-          "applicable": 13,
-          "available": 13,
+          "applicable": 14,
+          "available": 14,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "status": {
-          "applicable": 13,
-          "available": 13,
+          "applicable": 14,
+          "available": 14,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "time": {
-          "applicable": 13,
-          "available": 13,
+          "applicable": 14,
+          "available": 14,
           "coveragePct": 100.0,
           "additionalNeeded": 0,
           "state": "target_met",
           "sourceRoutes": []
         },
         "winsA": {
-          "applicable": 13,
-          "available": 11,
-          "coveragePct": 84.62,
+          "applicable": 14,
+          "available": 12,
+          "coveragePct": 85.71,
           "additionalNeeded": 1,
           "state": "below_target",
           "sourceRoutes": [
@@ -8842,9 +9149,9 @@
           ]
         },
         "winsB": {
-          "applicable": 13,
-          "available": 11,
-          "coveragePct": 84.62,
+          "applicable": 14,
+          "available": 12,
+          "coveragePct": 85.71,
           "additionalNeeded": 1,
           "state": "below_target",
           "sourceRoutes": [
@@ -8872,18 +9179,18 @@
         "winsA",
         "winsB"
       ],
-      "additionalFieldsTo90": 81,
+      "additionalFieldsTo90": 79,
       "worklist": {
         "providers": [
           {
             "provider": "Scores24",
-            "additionalFieldsTo90": 59,
+            "additionalFieldsTo90": 57,
             "columns": [
               {
                 "column": "freshPrice",
-                "applicable": 11,
+                "applicable": 12,
                 "available": 0,
-                "additionalNeeded": 10,
+                "additionalNeeded": 11,
                 "coveragePct": 0.0,
                 "sourceRoutes": [
                   "Scores24",
@@ -8893,9 +9200,9 @@
               },
               {
                 "column": "previousRankA",
-                "applicable": 11,
+                "applicable": 12,
                 "available": 0,
-                "additionalNeeded": 10,
+                "additionalNeeded": 11,
                 "coveragePct": 0.0,
                 "sourceRoutes": [
                   "ESPN",
@@ -8904,9 +9211,9 @@
               },
               {
                 "column": "previousRankB",
-                "applicable": 11,
+                "applicable": 12,
                 "available": 0,
-                "additionalNeeded": 10,
+                "additionalNeeded": 11,
                 "coveragePct": 0.0,
                 "sourceRoutes": [
                   "ESPN",
@@ -8915,9 +9222,9 @@
               },
               {
                 "column": "round",
-                "applicable": 11,
+                "applicable": 12,
                 "available": 0,
-                "additionalNeeded": 10,
+                "additionalNeeded": 11,
                 "coveragePct": 0.0,
                 "sourceRoutes": [
                   "Scores24",
@@ -8926,10 +9233,10 @@
               },
               {
                 "column": "priceA",
-                "applicable": 11,
-                "available": 2,
-                "additionalNeeded": 8,
-                "coveragePct": 18.18,
+                "applicable": 12,
+                "available": 6,
+                "additionalNeeded": 5,
+                "coveragePct": 50.0,
                 "sourceRoutes": [
                   "Scores24",
                   "MoviOdds",
@@ -8938,10 +9245,10 @@
               },
               {
                 "column": "priceB",
-                "applicable": 11,
-                "available": 2,
-                "additionalNeeded": 8,
-                "coveragePct": 18.18,
+                "applicable": 12,
+                "available": 6,
+                "additionalNeeded": 5,
+                "coveragePct": 50.0,
                 "sourceRoutes": [
                   "Scores24",
                   "MoviOdds",
@@ -8950,10 +9257,10 @@
               },
               {
                 "column": "gender",
-                "applicable": 11,
-                "available": 7,
+                "applicable": 12,
+                "available": 8,
                 "additionalNeeded": 3,
-                "coveragePct": 63.64,
+                "coveragePct": 66.67,
                 "sourceRoutes": [
                   "Scores24",
                   "ESPN",
@@ -9313,67 +9620,6 @@
           {
             "provider": "Scores24",
             "country": "World",
-            "competition": "Champions League, women",
-            "gender": "women",
-            "matches": 5,
-            "missingPriorityFields": 30,
-            "columns": [
-              {
-                "column": "freshPrice",
-                "missing": 5,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
-              {
-                "column": "previousRankA",
-                "missing": 5,
-                "sourceRoutes": [
-                  "ESPN",
-                  "previous league table archive"
-                ]
-              },
-              {
-                "column": "previousRankB",
-                "missing": 5,
-                "sourceRoutes": [
-                  "ESPN",
-                  "previous league table archive"
-                ]
-              },
-              {
-                "column": "priceA",
-                "missing": 5,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
-              {
-                "column": "priceB",
-                "missing": 5,
-                "sourceRoutes": [
-                  "Scores24",
-                  "MoviOdds",
-                  "API-Sports"
-                ]
-              },
-              {
-                "column": "round",
-                "missing": 5,
-                "sourceRoutes": [
-                  "Scores24",
-                  "VolleyballAPI"
-                ]
-              }
-            ]
-          },
-          {
-            "provider": "Scores24",
-            "country": "World",
             "competition": "FIVB Club World Championships",
             "gender": "unknown",
             "matches": 4,
@@ -9443,6 +9689,67 @@
           },
           {
             "provider": "Scores24",
+            "country": "World",
+            "competition": "Champions League, women",
+            "gender": "women",
+            "matches": 5,
+            "missingPriorityFields": 24,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 5,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 5,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 5,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 5,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              },
+              {
+                "column": "priceA",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "priceB",
+                "missing": 2,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              }
+            ]
+          },
+          {
+            "provider": "Scores24",
             "country": "Russia",
             "competition": "Superliga",
             "gender": "men",
@@ -9483,6 +9790,49 @@
                 ]
               }
             ]
+          },
+          {
+            "provider": "Scores24",
+            "country": "Russia",
+            "competition": "Superliga, women",
+            "gender": "women",
+            "matches": 1,
+            "missingPriorityFields": 4,
+            "columns": [
+              {
+                "column": "freshPrice",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "MoviOdds",
+                  "API-Sports"
+                ]
+              },
+              {
+                "column": "previousRankA",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "previousRankB",
+                "missing": 1,
+                "sourceRoutes": [
+                  "ESPN",
+                  "previous league table archive"
+                ]
+              },
+              {
+                "column": "round",
+                "missing": 1,
+                "sourceRoutes": [
+                  "Scores24",
+                  "VolleyballAPI"
+                ]
+              }
+            ]
           }
         ],
         "note": "Provider target counts use applicable rows; competition counts are missing fields for globally below-target columns, not per-league coverage or unique matches."
@@ -9493,13 +9843,13 @@
         "targetPct": 90,
         "targetLeagues": 33,
         "countries": 16,
-        "candidateLeaguesObserved": 1,
+        "candidateLeaguesObserved": 2,
         "registeredBindingLeagues": 0,
         "stateCounts": {
-          "no_exact_candidate_rows": 32,
-          "candidate_rows_observed": 1
+          "no_exact_candidate_rows": 31,
+          "candidate_rows_observed": 2
         },
-        "candidateStoredProviderRows": 2,
+        "candidateStoredProviderRows": 3,
         "unresolvedStoredProviderRows": 11,
         "leagues": [
           {
@@ -10024,11 +10374,227 @@
             "gender": "W",
             "candidateLeague": "Superliga Women",
             "registryBindingCount": 0,
-            "state": "no_exact_candidate_rows",
-            "storedProviderRows": 0,
-            "providerScopes": [],
+            "state": "candidate_rows_observed",
+            "storedProviderRows": 1,
+            "providerScopes": [
+              {
+                "provider": "Scores24",
+                "country": "Russia",
+                "competition": "Superliga, women",
+                "gender": "women",
+                "matches": 1,
+                "columns": {
+                  "a": {
+                    "available": 1,
+                    "applicable": 1,
+                    "notApplicable": 0,
+                    "coveragePct": 100.0,
+                    "additionalNeeded": 0
+                  },
+                  "b": {
+                    "available": 1,
+                    "applicable": 1,
+                    "notApplicable": 0,
+                    "coveragePct": 100.0,
+                    "additionalNeeded": 0
+                  },
+                  "competition": {
+                    "available": 1,
+                    "applicable": 1,
+                    "notApplicable": 0,
+                    "coveragePct": 100.0,
+                    "additionalNeeded": 0
+                  },
+                  "country": {
+                    "available": 1,
+                    "applicable": 1,
+                    "notApplicable": 0,
+                    "coveragePct": 100.0,
+                    "additionalNeeded": 0
+                  },
+                  "date": {
+                    "available": 1,
+                    "applicable": 1,
+                    "notApplicable": 0,
+                    "coveragePct": 100.0,
+                    "additionalNeeded": 0
+                  },
+                  "discipline": {
+                    "available": 1,
+                    "applicable": 1,
+                    "notApplicable": 0,
+                    "coveragePct": 100.0,
+                    "additionalNeeded": 0
+                  },
+                  "drawsA": {
+                    "available": 0,
+                    "applicable": 0,
+                    "notApplicable": 1,
+                    "coveragePct": null,
+                    "additionalNeeded": 0
+                  },
+                  "drawsB": {
+                    "available": 0,
+                    "applicable": 0,
+                    "notApplicable": 1,
+                    "coveragePct": null,
+                    "additionalNeeded": 0
+                  },
+                  "freshPrice": {
+                    "available": 0,
+                    "applicable": 1,
+                    "notApplicable": 0,
+                    "coveragePct": 0.0,
+                    "additionalNeeded": 1
+                  },
+                  "gender": {
+                    "available": 1,
+                    "applicable": 1,
+                    "notApplicable": 0,
+                    "coveragePct": 100.0,
+                    "additionalNeeded": 0
+                  },
+                  "lossesA": {
+                    "available": 1,
+                    "applicable": 1,
+                    "notApplicable": 0,
+                    "coveragePct": 100.0,
+                    "additionalNeeded": 0
+                  },
+                  "lossesB": {
+                    "available": 1,
+                    "applicable": 1,
+                    "notApplicable": 0,
+                    "coveragePct": 100.0,
+                    "additionalNeeded": 0
+                  },
+                  "periodScores": {
+                    "available": 0,
+                    "applicable": 0,
+                    "notApplicable": 1,
+                    "coveragePct": null,
+                    "additionalNeeded": 0
+                  },
+                  "pointsA": {
+                    "available": 1,
+                    "applicable": 1,
+                    "notApplicable": 0,
+                    "coveragePct": 100.0,
+                    "additionalNeeded": 0
+                  },
+                  "pointsB": {
+                    "available": 1,
+                    "applicable": 1,
+                    "notApplicable": 0,
+                    "coveragePct": 100.0,
+                    "additionalNeeded": 0
+                  },
+                  "prediction": {
+                    "available": 0,
+                    "applicable": 0,
+                    "notApplicable": 1,
+                    "coveragePct": null,
+                    "additionalNeeded": 0
+                  },
+                  "previousRankA": {
+                    "available": 0,
+                    "applicable": 1,
+                    "notApplicable": 0,
+                    "coveragePct": 0.0,
+                    "additionalNeeded": 1
+                  },
+                  "previousRankB": {
+                    "available": 0,
+                    "applicable": 1,
+                    "notApplicable": 0,
+                    "coveragePct": 0.0,
+                    "additionalNeeded": 1
+                  },
+                  "priceA": {
+                    "available": 1,
+                    "applicable": 1,
+                    "notApplicable": 0,
+                    "coveragePct": 100.0,
+                    "additionalNeeded": 0
+                  },
+                  "priceB": {
+                    "available": 1,
+                    "applicable": 1,
+                    "notApplicable": 0,
+                    "coveragePct": 100.0,
+                    "additionalNeeded": 0
+                  },
+                  "rankA": {
+                    "available": 1,
+                    "applicable": 1,
+                    "notApplicable": 0,
+                    "coveragePct": 100.0,
+                    "additionalNeeded": 0
+                  },
+                  "rankB": {
+                    "available": 1,
+                    "applicable": 1,
+                    "notApplicable": 0,
+                    "coveragePct": 100.0,
+                    "additionalNeeded": 0
+                  },
+                  "round": {
+                    "available": 0,
+                    "applicable": 1,
+                    "notApplicable": 0,
+                    "coveragePct": 0.0,
+                    "additionalNeeded": 1
+                  },
+                  "score": {
+                    "available": 0,
+                    "applicable": 0,
+                    "notApplicable": 1,
+                    "coveragePct": null,
+                    "additionalNeeded": 0
+                  },
+                  "source": {
+                    "available": 1,
+                    "applicable": 1,
+                    "notApplicable": 0,
+                    "coveragePct": 100.0,
+                    "additionalNeeded": 0
+                  },
+                  "status": {
+                    "available": 1,
+                    "applicable": 1,
+                    "notApplicable": 0,
+                    "coveragePct": 100.0,
+                    "additionalNeeded": 0
+                  },
+                  "time": {
+                    "available": 1,
+                    "applicable": 1,
+                    "notApplicable": 0,
+                    "coveragePct": 100.0,
+                    "additionalNeeded": 0
+                  },
+                  "winsA": {
+                    "available": 1,
+                    "applicable": 1,
+                    "notApplicable": 0,
+                    "coveragePct": 100.0,
+                    "additionalNeeded": 0
+                  },
+                  "winsB": {
+                    "available": 1,
+                    "applicable": 1,
+                    "notApplicable": 0,
+                    "coveragePct": 100.0,
+                    "additionalNeeded": 0
+                  }
+                },
+                "columnDetailAvailable": true,
+                "coveragePct": 83.33,
+                "matchBasis": "exact_normalized_name_country_gender_candidate"
+              }
+            ],
             "verifiedLeagueCoveragePct": null,
-            "additionalFieldsTo90": null
+            "additionalFieldsTo90": 4
           },
           {
             "key": "VB_TUR_M_01",
@@ -10159,16 +10725,16 @@
           {
             "provider": "Scores24",
             "country": "World",
-            "competition": "Champions League, women",
-            "gender": "women",
-            "matches": 5
+            "competition": "FIVB Club World Championships",
+            "gender": "unknown",
+            "matches": 4
           },
           {
             "provider": "Scores24",
             "country": "World",
-            "competition": "FIVB Club World Championships",
-            "gender": "unknown",
-            "matches": 4
+            "competition": "Champions League, women",
+            "gender": "women",
+            "matches": 5
           }
         ],
         "note": "Candidate name matches only, not validated provider bindings. Provider rows may duplicate real matches. No observed rows does not establish no fixtures. True league schedule coverage needs an independent official denominator.",
@@ -10176,38 +10742,38 @@
       },
       "freshPriceMonitor": {
         "version": "6.27",
-        "checkedAt": "2026-12-15T03:39:18.547939+00:00",
+        "checkedAt": "2026-12-15T13:57:16.387350+00:00",
         "maxAgeSeconds": 3600,
         "targetPct": 90,
-        "applicable": 13,
+        "applicable": 14,
         "fresh": 0,
-        "missing": 13,
+        "missing": 14,
         "coveragePct": 0.0,
-        "additionalNeeded": 12,
+        "additionalNeeded": 13,
         "reasons": {
-          "bookmaker_not_disclosed": 2,
-          "no_selected_quote": 9,
+          "bookmaker_not_disclosed": 6,
+          "no_selected_quote": 6,
           "unresolved_team": 2
         },
         "ageBands": {
-          "0_15_minutes": 2,
-          "missing_or_invalid_time": 11
+          "0_15_minutes": 6,
+          "missing_or_invalid_time": 8
         },
         "byFixtureProvider": [
           {
             "fixtureProvider": "Scores24",
-            "applicable": 11,
+            "applicable": 12,
             "fresh": 0,
-            "missing": 11,
+            "missing": 12,
             "coveragePct": 0.0,
-            "additionalNeeded": 10,
+            "additionalNeeded": 11,
             "reasons": {
-              "bookmaker_not_disclosed": 2,
-              "no_selected_quote": 9
+              "bookmaker_not_disclosed": 6,
+              "no_selected_quote": 6
             },
             "ageBands": {
-              "0_15_minutes": 2,
-              "missing_or_invalid_time": 9
+              "0_15_minutes": 6,
+              "missing_or_invalid_time": 6
             }
           },
           {
@@ -10228,31 +10794,31 @@
         "byQuoteProvider": [
           {
             "quoteProvider": "unknown",
-            "applicable": 11,
+            "applicable": 8,
             "fresh": 0,
-            "missing": 11,
+            "missing": 8,
             "coveragePct": 0.0,
-            "additionalNeeded": 10,
+            "additionalNeeded": 8,
             "reasons": {
-              "no_selected_quote": 9,
+              "no_selected_quote": 6,
               "unresolved_team": 2
             },
             "ageBands": {
-              "missing_or_invalid_time": 11
+              "missing_or_invalid_time": 8
             }
           },
           {
             "quoteProvider": "Scores24",
-            "applicable": 2,
+            "applicable": 6,
             "fresh": 0,
-            "missing": 2,
+            "missing": 6,
             "coveragePct": 0.0,
-            "additionalNeeded": 2,
+            "additionalNeeded": 6,
             "reasons": {
-              "bookmaker_not_disclosed": 2
+              "bookmaker_not_disclosed": 6
             },
             "ageBands": {
-              "0_15_minutes": 2
+              "0_15_minutes": 6
             }
           }
         ],
@@ -10267,10 +10833,12 @@
             "coveragePct": 0.0,
             "additionalNeeded": 5,
             "reasons": {
-              "no_selected_quote": 5
+              "bookmaker_not_disclosed": 3,
+              "no_selected_quote": 2
             },
             "ageBands": {
-              "missing_or_invalid_time": 5
+              "0_15_minutes": 3,
+              "missing_or_invalid_time": 2
             }
           },
           {
@@ -10320,24 +10888,40 @@
             "ageBands": {
               "missing_or_invalid_time": 2
             }
+          },
+          {
+            "country": "Russia",
+            "competition": "Superliga, women",
+            "gender": "women",
+            "applicable": 1,
+            "fresh": 0,
+            "missing": 1,
+            "coveragePct": 0.0,
+            "additionalNeeded": 1,
+            "reasons": {
+              "bookmaker_not_disclosed": 1
+            },
+            "ageBands": {
+              "0_15_minutes": 1
+            }
           }
         ],
         "byStatus": [
           {
             "status": "scheduled",
-            "applicable": 13,
+            "applicable": 14,
             "fresh": 0,
-            "missing": 13,
+            "missing": 14,
             "coveragePct": 0.0,
-            "additionalNeeded": 12,
+            "additionalNeeded": 13,
             "reasons": {
-              "bookmaker_not_disclosed": 2,
-              "no_selected_quote": 9,
+              "bookmaker_not_disclosed": 6,
+              "no_selected_quote": 6,
               "unresolved_team": 2
             },
             "ageBands": {
-              "0_15_minutes": 2,
-              "missing_or_invalid_time": 11
+              "0_15_minutes": 6,
+              "missing_or_invalid_time": 8
             }
           }
         ],
@@ -10356,46 +10940,7 @@
             "action": "review_existing_source_availability"
           },
           {
-            "matchId": "scores24-volleyball-75554256",
-            "fixtureProvider": "Scores24",
-            "quoteProvider": "unknown",
-            "country": "World",
-            "competition": "Champions League, women",
-            "gender": "women",
-            "status": "scheduled",
-            "reason": "no_selected_quote",
-            "ageSeconds": null,
-            "ageBand": "missing_or_invalid_time",
-            "action": "review_existing_source_availability"
-          },
-          {
-            "matchId": "scores24-volleyball-75554686",
-            "fixtureProvider": "Scores24",
-            "quoteProvider": "unknown",
-            "country": "World",
-            "competition": "Champions League, women",
-            "gender": "women",
-            "status": "scheduled",
-            "reason": "no_selected_quote",
-            "ageSeconds": null,
-            "ageBand": "missing_or_invalid_time",
-            "action": "review_existing_source_availability"
-          },
-          {
             "matchId": "scores24-volleyball-75555134",
-            "fixtureProvider": "Scores24",
-            "quoteProvider": "unknown",
-            "country": "World",
-            "competition": "Champions League, women",
-            "gender": "women",
-            "status": "scheduled",
-            "reason": "no_selected_quote",
-            "ageSeconds": null,
-            "ageBand": "missing_or_invalid_time",
-            "action": "review_existing_source_availability"
-          },
-          {
-            "matchId": "scores24-volleyball-77100568",
             "fixtureProvider": "Scores24",
             "quoteProvider": "unknown",
             "country": "World",
@@ -10494,7 +11039,7 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 276.406,
+            "ageSeconds": 408.092,
             "ageBand": "0_15_minutes",
             "action": "review_source_bookmaker_evidence"
           },
@@ -10507,7 +11052,59 @@
             "gender": "men",
             "status": "scheduled",
             "reason": "bookmaker_not_disclosed",
-            "ageSeconds": 276.406,
+            "ageSeconds": 408.092,
+            "ageBand": "0_15_minutes",
+            "action": "review_source_bookmaker_evidence"
+          },
+          {
+            "matchId": "scores24-volleyball-73662698",
+            "fixtureProvider": "Scores24",
+            "quoteProvider": "Scores24",
+            "country": "Russia",
+            "competition": "Superliga, women",
+            "gender": "women",
+            "status": "scheduled",
+            "reason": "bookmaker_not_disclosed",
+            "ageSeconds": 408.092,
+            "ageBand": "0_15_minutes",
+            "action": "review_source_bookmaker_evidence"
+          },
+          {
+            "matchId": "scores24-volleyball-75554256",
+            "fixtureProvider": "Scores24",
+            "quoteProvider": "Scores24",
+            "country": "World",
+            "competition": "Champions League, women",
+            "gender": "women",
+            "status": "scheduled",
+            "reason": "bookmaker_not_disclosed",
+            "ageSeconds": 408.092,
+            "ageBand": "0_15_minutes",
+            "action": "review_source_bookmaker_evidence"
+          },
+          {
+            "matchId": "scores24-volleyball-75554686",
+            "fixtureProvider": "Scores24",
+            "quoteProvider": "Scores24",
+            "country": "World",
+            "competition": "Champions League, women",
+            "gender": "women",
+            "status": "scheduled",
+            "reason": "bookmaker_not_disclosed",
+            "ageSeconds": 408.092,
+            "ageBand": "0_15_minutes",
+            "action": "review_source_bookmaker_evidence"
+          },
+          {
+            "matchId": "scores24-volleyball-77100568",
+            "fixtureProvider": "Scores24",
+            "quoteProvider": "Scores24",
+            "country": "World",
+            "competition": "Champions League, women",
+            "gender": "women",
+            "status": "scheduled",
+            "reason": "bookmaker_not_disclosed",
+            "ageSeconds": 408.092,
             "ageBand": "0_15_minutes",
             "action": "review_source_bookmaker_evidence"
           }
@@ -10521,7 +11118,7 @@
   "basis": "Per-column applicable counts from existing audit; not worldwide coverage.",
   "leagueRoadmap": {
     "version": "6.30",
-    "sourceGeneratedAt": "2026-12-15T03:39:18.547939+00:00",
+    "sourceGeneratedAt": "2026-12-15T13:57:16.387350+00:00",
     "directoryFresh": true,
     "targetCompetitions": 250,
     "targetCoveragePct": 90,
@@ -10967,21 +11564,21 @@
         "registryBindingCount": 0,
         "reviewLeads": [
           {
+            "provider": "Scores24",
+            "country": "Russia",
+            "competition": "Superliga, women",
+            "gender": "W",
+            "fixtureObservations": 3,
+            "basis": "exact_name",
+            "state": "independent_identity_review_required"
+          },
+          {
             "provider": "Betapilive",
             "country": "Russia",
             "competition": "Russia. Superleague. Women",
             "gender": "W",
             "fixtureObservations": 2,
             "basis": "explicit_alias_hint",
-            "state": "independent_identity_review_required"
-          },
-          {
-            "provider": "Scores24",
-            "country": "Russia",
-            "competition": "Superliga, women",
-            "gender": "W",
-            "fixtureObservations": 2,
-            "basis": "exact_name",
             "state": "independent_identity_review_required"
           }
         ],
@@ -11145,6 +11742,13 @@
         "fixtureObservations": 6
       },
       {
+        "provider": "Betapilive",
+        "country": "Russia",
+        "competition": "Russia. League Pro. Women",
+        "gender": "W",
+        "fixtureObservations": 6
+      },
+      {
         "provider": "ESPN",
         "country": "USA",
         "competition": "NCAA Women's Volleyball",
@@ -11286,13 +11890,6 @@
       },
       {
         "provider": "Betapilive",
-        "country": "Russia",
-        "competition": "Russia. League Pro. Women",
-        "gender": "W",
-        "fixtureObservations": 3
-      },
-      {
-        "provider": "Betapilive",
         "country": "Ukraine",
         "competition": "Ukraine. Superleague. Women",
         "gender": "W",
@@ -11409,15 +12006,15 @@
   },
   "leagueSourceReview": {
     "version": "6.31",
-    "sourceGeneratedAt": "2026-12-15T03:39:18.547939+00:00",
+    "sourceGeneratedAt": "2026-12-15T13:57:16.387350+00:00",
     "reportFresh": true,
     "targetLeagues": 33,
     "leaguesWithDailyReviewLeads": 12,
     "registeredBindingLeagues": 0,
-    "matchedProviderRows": 118,
+    "matchedProviderRows": 119,
     "unresolvedProviderRows": {
-      "unknown_gender": 220,
-      "no_candidate": 153
+      "unknown_gender": 231,
+      "no_candidate": 156
     },
     "reviewQueue": [
       {
@@ -12013,6 +12610,57 @@
         "verifiedSeasonCoveragePct": null
       },
       {
+        "key": "VB_RUS_W_01",
+        "country": "Russia",
+        "gender": "W",
+        "league": "Superliga Women",
+        "registryBindingCount": 0,
+        "observations": [
+          {
+            "date": "2026-12-13",
+            "provider": "Betapilive",
+            "country": "Russia",
+            "competition": "Russia. Superleague. Women",
+            "rows": 2,
+            "basis": "explicit_alias_hint",
+            "storedFieldCoveragePct": 41.67
+          },
+          {
+            "date": "2026-12-13",
+            "provider": "Scores24",
+            "country": "Russia",
+            "competition": "Superliga, women",
+            "rows": 2,
+            "basis": "exact_name",
+            "storedFieldCoveragePct": 88.0
+          },
+          {
+            "date": "2026-12-17",
+            "provider": "Scores24",
+            "country": "Russia",
+            "competition": "Superliga, women",
+            "rows": 1,
+            "basis": "exact_name",
+            "storedFieldCoveragePct": 83.33
+          }
+        ],
+        "observedRows": 5,
+        "observedDays": 2,
+        "providers": [
+          "Betapilive",
+          "Scores24"
+        ],
+        "state": "review_provider_competition_and_season_ids",
+        "requiredEvidence": [
+          "provider competition ID",
+          "official competition identity and gender",
+          "season ID and season date range",
+          "reviewed source permission",
+          "independent official schedule denominator"
+        ],
+        "verifiedSeasonCoveragePct": null
+      },
+      {
         "key": "VB_BRA_W_01",
         "country": "Brazil",
         "gender": "W",
@@ -12095,48 +12743,6 @@
         "verifiedSeasonCoveragePct": null
       },
       {
-        "key": "VB_RUS_W_01",
-        "country": "Russia",
-        "gender": "W",
-        "league": "Superliga Women",
-        "registryBindingCount": 0,
-        "observations": [
-          {
-            "date": "2026-12-13",
-            "provider": "Betapilive",
-            "country": "Russia",
-            "competition": "Russia. Superleague. Women",
-            "rows": 2,
-            "basis": "explicit_alias_hint",
-            "storedFieldCoveragePct": 41.67
-          },
-          {
-            "date": "2026-12-13",
-            "provider": "Scores24",
-            "country": "Russia",
-            "competition": "Superliga, women",
-            "rows": 2,
-            "basis": "exact_name",
-            "storedFieldCoveragePct": 88.0
-          }
-        ],
-        "observedRows": 4,
-        "observedDays": 1,
-        "providers": [
-          "Betapilive",
-          "Scores24"
-        ],
-        "state": "review_provider_competition_and_season_ids",
-        "requiredEvidence": [
-          "provider competition ID",
-          "official competition identity and gender",
-          "season ID and season date range",
-          "reviewed source permission",
-          "independent official schedule denominator"
-        ],
-        "verifiedSeasonCoveragePct": null
-      },
-      {
         "key": "VB_KOR_W_01",
         "country": "South Korea",
         "gender": "W",
@@ -12159,7 +12765,7 @@
             "competition": "South Korea Championship. Women",
             "rows": 1,
             "basis": "explicit_alias_hint",
-            "storedFieldCoveragePct": 50.0
+            "storedFieldCoveragePct": 52.0
           }
         ],
         "observedRows": 2,
@@ -16874,5 +17480,1007 @@
       }
     ],
     "note": "Registration measures planning only. Source IDs require identity, season and permission review; no collection requests or automatic canonical merges."
+  },
+  "nativeProviderDiscovery": {
+    "version": "6.56",
+    "checkedAt": "2026-12-15T13:57:16.893530+00:00",
+    "boardDates": [
+      "2026-12-13",
+      "2026-12-14",
+      "2026-12-15",
+      "2026-12-16",
+      "2026-12-17",
+      "2026-12-18",
+      "2026-12-19",
+      "2026-12-20",
+      "2026-12-21"
+    ],
+    "targetLeagues": 33,
+    "leaguesWithNativeIdLeads": 7,
+    "nativeScopeCount": 10,
+    "scopeStates": {
+      "priority_candidate": 7,
+      "scope_conflict": 2,
+      "unassigned": 1
+    },
+    "rejected": {
+      "native_scope_unverified": 23
+    },
+    "reviewQueue": [
+      {
+        "key": "VB_CHN_M_01",
+        "country": "China",
+        "gender": "M",
+        "league": "Chinese Volleyball Super League",
+        "nativeCandidateIds": [],
+        "state": "discover_source",
+        "registryBindingCount": 0
+      },
+      {
+        "key": "VB_CHN_W_01",
+        "country": "China",
+        "gender": "W",
+        "league": "Chinese Volleyball Super League Women",
+        "nativeCandidateIds": [],
+        "state": "discover_source",
+        "registryBindingCount": 0
+      },
+      {
+        "key": "VB_INA_M_01",
+        "country": "Indonesia",
+        "gender": "M",
+        "league": "Proliga",
+        "nativeCandidateIds": [],
+        "state": "discover_source",
+        "registryBindingCount": 0
+      },
+      {
+        "key": "VB_INA_W_01",
+        "country": "Indonesia",
+        "gender": "W",
+        "league": "Proliga Women",
+        "nativeCandidateIds": [],
+        "state": "discover_source",
+        "registryBindingCount": 0
+      },
+      {
+        "key": "VB_JPN_M_01",
+        "country": "Japan",
+        "gender": "M",
+        "league": "SV.LEAGUE Men",
+        "nativeCandidateIds": [],
+        "state": "discover_source",
+        "registryBindingCount": 0
+      },
+      {
+        "key": "VB_JPN_W_01",
+        "country": "Japan",
+        "gender": "W",
+        "league": "SV.LEAGUE Women",
+        "nativeCandidateIds": [],
+        "state": "discover_source",
+        "registryBindingCount": 0
+      },
+      {
+        "key": "VB_PHI_M_01",
+        "country": "Philippines",
+        "gender": "M",
+        "league": "Spikers' Turf",
+        "nativeCandidateIds": [],
+        "state": "discover_source",
+        "registryBindingCount": 0
+      },
+      {
+        "key": "VB_PHI_W_01",
+        "country": "Philippines",
+        "gender": "W",
+        "league": "Premier Volleyball League",
+        "nativeCandidateIds": [],
+        "state": "discover_source",
+        "registryBindingCount": 0
+      },
+      {
+        "key": "VB_KOR_M_01",
+        "country": "South Korea",
+        "gender": "M",
+        "league": "V-League Men",
+        "nativeCandidateIds": [],
+        "state": "discover_source",
+        "registryBindingCount": 0
+      },
+      {
+        "key": "VB_KOR_W_01",
+        "country": "South Korea",
+        "gender": "W",
+        "league": "V-League Women",
+        "nativeCandidateIds": [],
+        "state": "discover_source",
+        "registryBindingCount": 0
+      },
+      {
+        "key": "VB_THA_M_01",
+        "country": "Thailand",
+        "gender": "M",
+        "league": "Thailand League Men",
+        "nativeCandidateIds": [],
+        "state": "discover_source",
+        "registryBindingCount": 0
+      },
+      {
+        "key": "VB_THA_W_01",
+        "country": "Thailand",
+        "gender": "W",
+        "league": "Thailand League Women",
+        "nativeCandidateIds": [],
+        "state": "discover_source",
+        "registryBindingCount": 0
+      },
+      {
+        "key": "VB_VIE_M_01",
+        "country": "Vietnam",
+        "gender": "M",
+        "league": "National Volleyball Championship Men",
+        "nativeCandidateIds": [],
+        "state": "discover_source",
+        "registryBindingCount": 0
+      },
+      {
+        "key": "VB_VIE_W_01",
+        "country": "Vietnam",
+        "gender": "W",
+        "league": "National Volleyball Championship Women",
+        "nativeCandidateIds": [],
+        "state": "discover_source",
+        "registryBindingCount": 0
+      },
+      {
+        "key": "VB_FRA_M_01",
+        "country": "France",
+        "gender": "M",
+        "league": "Marmara SpikeLigue",
+        "nativeCandidateIds": [],
+        "state": "discover_source",
+        "registryBindingCount": 0
+      },
+      {
+        "key": "VB_FRA_W_01",
+        "country": "France",
+        "gender": "W",
+        "league": "Saforelle Power 6",
+        "nativeCandidateIds": [],
+        "state": "discover_source",
+        "registryBindingCount": 0
+      },
+      {
+        "key": "VB_GER_M_01",
+        "country": "Germany",
+        "gender": "M",
+        "league": "1. Bundesliga",
+        "nativeCandidateIds": [
+          "germany-1st-bundesliga"
+        ],
+        "state": "review_native_identity",
+        "registryBindingCount": 0
+      },
+      {
+        "key": "VB_GER_W_01",
+        "country": "Germany",
+        "gender": "W",
+        "league": "1. Bundesliga Frauen",
+        "nativeCandidateIds": [],
+        "state": "discover_source",
+        "registryBindingCount": 0
+      },
+      {
+        "key": "VB_ITA_M_01",
+        "country": "Italy",
+        "gender": "M",
+        "league": "SuperLega",
+        "nativeCandidateIds": [
+          "italy-superlega"
+        ],
+        "state": "review_native_identity",
+        "registryBindingCount": 0
+      },
+      {
+        "key": "VB_ITA_W_01",
+        "country": "Italy",
+        "gender": "W",
+        "league": "Serie A1 Femminile",
+        "nativeCandidateIds": [
+          "italy-serie-a1-women"
+        ],
+        "state": "review_native_identity",
+        "registryBindingCount": 0
+      },
+      {
+        "key": "VB_POL_M_01",
+        "country": "Poland",
+        "gender": "M",
+        "league": "TAURON Liga",
+        "nativeCandidateIds": [
+          "poland-liga-siatkowki"
+        ],
+        "state": "review_native_identity",
+        "registryBindingCount": 0
+      },
+      {
+        "key": "VB_POL_W_01",
+        "country": "Poland",
+        "gender": "W",
+        "league": "TAURON Liga Kobiet",
+        "nativeCandidateIds": [],
+        "state": "discover_source",
+        "registryBindingCount": 0
+      },
+      {
+        "key": "VB_RUS_M_01",
+        "country": "Russia",
+        "gender": "M",
+        "league": "Superliga",
+        "nativeCandidateIds": [
+          "russia-superliga"
+        ],
+        "state": "review_native_identity",
+        "registryBindingCount": 0
+      },
+      {
+        "key": "VB_RUS_W_01",
+        "country": "Russia",
+        "gender": "W",
+        "league": "Superliga Women",
+        "nativeCandidateIds": [
+          "russia-superliga-women"
+        ],
+        "state": "review_native_identity",
+        "registryBindingCount": 0
+      },
+      {
+        "key": "VB_TUR_M_01",
+        "country": "Türkiye",
+        "gender": "M",
+        "league": "Efeler Ligi",
+        "nativeCandidateIds": [],
+        "state": "discover_source",
+        "registryBindingCount": 0
+      },
+      {
+        "key": "VB_TUR_W_01",
+        "country": "Türkiye",
+        "gender": "W",
+        "league": "Sultanlar Ligi",
+        "nativeCandidateIds": [
+          "turkey-1-lig-women"
+        ],
+        "state": "review_native_identity",
+        "registryBindingCount": 0
+      },
+      {
+        "key": "VB_USA_M_01",
+        "country": "United States",
+        "gender": "M",
+        "league": "Volleyball League of America – Tier 1",
+        "nativeCandidateIds": [],
+        "state": "discover_source",
+        "registryBindingCount": 0
+      },
+      {
+        "key": "VB_USA_W_01",
+        "country": "United States",
+        "gender": "W",
+        "league": "LOVB Pro",
+        "nativeCandidateIds": [],
+        "state": "discover_source",
+        "registryBindingCount": 0
+      },
+      {
+        "key": "VB_USA_W_02",
+        "country": "United States",
+        "gender": "W",
+        "league": "Major League Volleyball",
+        "nativeCandidateIds": [],
+        "state": "discover_source",
+        "registryBindingCount": 0
+      },
+      {
+        "key": "VB_ARG_M_01",
+        "country": "Argentina",
+        "gender": "M",
+        "league": "Liga de Voleibol Argentina",
+        "nativeCandidateIds": [],
+        "state": "discover_source",
+        "registryBindingCount": 0
+      },
+      {
+        "key": "VB_ARG_W_01",
+        "country": "Argentina",
+        "gender": "W",
+        "league": "Liga Argentina Femenina",
+        "nativeCandidateIds": [],
+        "state": "discover_source",
+        "registryBindingCount": 0
+      },
+      {
+        "key": "VB_BRA_M_01",
+        "country": "Brazil",
+        "gender": "M",
+        "league": "Superliga Masculina",
+        "nativeCandidateIds": [],
+        "state": "discover_source",
+        "registryBindingCount": 0
+      },
+      {
+        "key": "VB_BRA_W_01",
+        "country": "Brazil",
+        "gender": "W",
+        "league": "Superliga Feminina",
+        "nativeCandidateIds": [],
+        "state": "discover_source",
+        "registryBindingCount": 0
+      }
+    ],
+    "nativeScopes": [
+      {
+        "provider": "Scores24",
+        "externalId": "germany-1st-bundesliga",
+        "standingsUrl": "https://scores24.live/en/volleyball/l-germany-1st-bundesliga/standings",
+        "state": "priority_candidate",
+        "candidateKeys": [
+          "VB_GER_M_01"
+        ],
+        "distinctFixtureIds": 11,
+        "observedDates": [
+          "2026-12-13",
+          "2026-12-19",
+          "2026-12-20"
+        ],
+        "observedLabels": [
+          "1st Bundesliga"
+        ],
+        "observedCountries": [
+          "Germany"
+        ],
+        "observedGenders": [
+          "men"
+        ],
+        "newestObservation": "2026-12-15T20:50:02.344049+07:00",
+        "sampleEvidence": [
+          {
+            "matchId": "scores24-volleyball-72524766",
+            "source": "https://scores24.live/en/volleyball/m-13-12-2026-svg-luneburg-barock-volleys-mtv-ludwigsburg",
+            "checkedAt": "2026-12-15T20:50:02.344049+07:00"
+          },
+          {
+            "matchId": "scores24-volleyball-72524764",
+            "source": "https://scores24.live/en/volleyball/m-12-12-2026-ft-1844-freiburg-ssc-karlsruhe",
+            "checkedAt": "2026-12-15T20:50:02.344049+07:00"
+          },
+          {
+            "matchId": "scores24-volleyball-72524762",
+            "source": "https://scores24.live/en/volleyball/m-12-12-2026-vfb-friedrichshafen-swd-powervolleys-duren",
+            "checkedAt": "2026-12-15T20:50:02.344049+07:00"
+          }
+        ]
+      },
+      {
+        "provider": "Scores24",
+        "externalId": "international-champions-league-women",
+        "standingsUrl": "https://scores24.live/en/volleyball/l-international-champions-league-women/standings",
+        "state": "scope_conflict",
+        "candidateKeys": [],
+        "distinctFixtureIds": 10,
+        "observedDates": [
+          "2026-12-15",
+          "2026-12-16",
+          "2026-12-17",
+          "2026-12-18"
+        ],
+        "observedLabels": [
+          "Champions League, women"
+        ],
+        "observedCountries": [
+          "World"
+        ],
+        "observedGenders": [
+          "women"
+        ],
+        "newestObservation": "2026-12-15T20:50:02.344049+07:00",
+        "sampleEvidence": [
+          {
+            "matchId": "scores24-volleyball-77100890",
+            "source": "https://scores24.live/en/volleyball/m-16-12-2026-turan-vc-tovuz-ok-tent-obrenovac",
+            "checkedAt": "2026-12-15T20:50:02.344049+07:00"
+          },
+          {
+            "matchId": "scores24-volleyball-77100568",
+            "source": "https://scores24.live/en/volleyball/m-16-12-2026-asterix-avo-beveren-volley-mulhouse-alsace",
+            "checkedAt": "2026-12-15T20:50:02.344049+07:00"
+          },
+          {
+            "matchId": "scores24-volleyball-76252454",
+            "source": "https://scores24.live/en/volleyball/m-15-12-2026-galatasaray-istanbul-cso-voluntari-2005-",
+            "checkedAt": "2026-12-15T20:50:02.344049+07:00"
+          }
+        ]
+      },
+      {
+        "provider": "Scores24",
+        "externalId": "international-fivb-club-wc-women",
+        "standingsUrl": "https://scores24.live/en/volleyball/l-international-fivb-club-wc-women/standings",
+        "state": "unassigned",
+        "candidateKeys": [],
+        "distinctFixtureIds": 4,
+        "observedDates": [
+          "2026-12-13",
+          "2026-12-14"
+        ],
+        "observedLabels": [
+          "FIVB Club World Championships, women"
+        ],
+        "observedCountries": [
+          "World"
+        ],
+        "observedGenders": [
+          "women"
+        ],
+        "newestObservation": "2026-12-15T20:50:02.344049+07:00",
+        "sampleEvidence": [
+          {
+            "matchId": "scores24-volleyball-77763812",
+            "source": "https://scores24.live/en/volleyball/m-13-12-2026-eczacibasi-istanbul-vakifbank-sk",
+            "checkedAt": "2026-12-15T20:50:02.344049+07:00"
+          },
+          {
+            "matchId": "scores24-volleyball-77763810",
+            "source": "https://scores24.live/en/volleyball/m-13-12-2026-sesi-volei-bauru-osasco-vc",
+            "checkedAt": "2026-12-15T20:50:02.344049+07:00"
+          },
+          {
+            "matchId": "scores24-volleyball-77709566",
+            "source": "https://scores24.live/en/volleyball/m-12-12-2026-vakifbank-sk-osasco-vc",
+            "checkedAt": "2026-12-15T20:50:02.344049+07:00"
+          }
+        ]
+      },
+      {
+        "provider": "Scores24",
+        "externalId": "italy-serie-a1-women",
+        "standingsUrl": "https://scores24.live/en/volleyball/l-italy-serie-a1-women/standings",
+        "state": "priority_candidate",
+        "candidateKeys": [
+          "VB_ITA_W_01"
+        ],
+        "distinctFixtureIds": 14,
+        "observedDates": [
+          "2026-12-13",
+          "2026-12-14",
+          "2026-12-20",
+          "2026-12-21"
+        ],
+        "observedLabels": [
+          "Serie A1, women"
+        ],
+        "observedCountries": [
+          "Italy"
+        ],
+        "observedGenders": [
+          "women"
+        ],
+        "newestObservation": "2026-12-15T20:50:02.344049+07:00",
+        "sampleEvidence": [
+          {
+            "matchId": "scores24-volleyball-75201040",
+            "source": "https://scores24.live/en/volleyball/m-13-12-2026-cuneo-granda-volley-volley-conegliano",
+            "checkedAt": "2026-12-15T20:50:02.344049+07:00"
+          },
+          {
+            "matchId": "scores24-volleyball-73076592",
+            "source": "https://scores24.live/en/volleyball/m-13-12-2026-cda-talmassons-millenium-brescia",
+            "checkedAt": "2026-12-15T20:50:02.344049+07:00"
+          },
+          {
+            "matchId": "scores24-volleyball-73076588",
+            "source": "https://scores24.live/en/volleyball/m-13-12-2026-helvia-recina-macerata-volley-bergamo",
+            "checkedAt": "2026-12-15T20:50:02.344049+07:00"
+          }
+        ]
+      },
+      {
+        "provider": "Scores24",
+        "externalId": "italy-superlega",
+        "standingsUrl": "https://scores24.live/en/volleyball/l-italy-superlega/standings",
+        "state": "priority_candidate",
+        "candidateKeys": [
+          "VB_ITA_M_01"
+        ],
+        "distinctFixtureIds": 10,
+        "observedDates": [
+          "2026-12-13",
+          "2026-12-14",
+          "2026-12-20",
+          "2026-12-21"
+        ],
+        "observedLabels": [
+          "SuperLega"
+        ],
+        "observedCountries": [
+          "Italy"
+        ],
+        "observedGenders": [
+          "men"
+        ],
+        "newestObservation": "2026-12-15T20:50:02.344049+07:00",
+        "sampleEvidence": [
+          {
+            "matchId": "scores24-volleyball-74019344",
+            "source": "https://scores24.live/en/volleyball/m-13-12-2026-trentino-volley-vv-monza",
+            "checkedAt": "2026-12-15T20:50:02.344049+07:00"
+          },
+          {
+            "matchId": "scores24-volleyball-73076898",
+            "source": "https://scores24.live/en/volleyball/m-13-12-2026-cisterna-volley-cuneo-volley",
+            "checkedAt": "2026-12-15T20:50:02.344049+07:00"
+          },
+          {
+            "matchId": "scores24-volleyball-73076896",
+            "source": "https://scores24.live/en/volleyball/m-13-12-2026-power-volley-milano-gas-sales-piacenza",
+            "checkedAt": "2026-12-15T20:50:02.344049+07:00"
+          }
+        ]
+      },
+      {
+        "provider": "Scores24",
+        "externalId": "poland-liga-siatkowki",
+        "standingsUrl": "https://scores24.live/en/volleyball/l-poland-liga-siatkowki/standings",
+        "state": "priority_candidate",
+        "candidateKeys": [
+          "VB_POL_M_01"
+        ],
+        "distinctFixtureIds": 11,
+        "observedDates": [
+          "2026-12-13",
+          "2026-12-14",
+          "2026-12-15",
+          "2026-12-18",
+          "2026-12-19",
+          "2026-12-20",
+          "2026-12-21"
+        ],
+        "observedLabels": [
+          "Liga Siatkowki"
+        ],
+        "observedCountries": [
+          "Poland"
+        ],
+        "observedGenders": [
+          "men"
+        ],
+        "newestObservation": "2026-12-15T20:50:02.344049+07:00",
+        "sampleEvidence": [
+          {
+            "matchId": "scores24-volleyball-72765034",
+            "source": "https://scores24.live/en/volleyball/m-12-12-2026-trefl-gdansk-zaksa-kedzierzyn-kozle",
+            "checkedAt": "2026-12-15T20:50:02.344049+07:00"
+          },
+          {
+            "matchId": "scores24-volleyball-72765030",
+            "source": "https://scores24.live/en/volleyball/m-12-12-2026-ks-norwid-czestochowa-lkps-lublin",
+            "checkedAt": "2026-12-15T20:50:02.344049+07:00"
+          },
+          {
+            "matchId": "scores24-volleyball-72765028",
+            "source": "https://scores24.live/en/volleyball/m-12-12-2026-chks-chelm-skra-belchatow",
+            "checkedAt": "2026-12-15T20:50:02.344049+07:00"
+          }
+        ]
+      },
+      {
+        "provider": "Scores24",
+        "externalId": "poland-liga-siatkowki-women",
+        "standingsUrl": "https://scores24.live/en/volleyball/l-poland-liga-siatkowki-women/standings",
+        "state": "scope_conflict",
+        "candidateKeys": [
+          "VB_POL_W_01"
+        ],
+        "distinctFixtureIds": 7,
+        "observedDates": [
+          "2026-12-13",
+          "2026-12-14",
+          "2026-12-15",
+          "2026-12-19",
+          "2026-12-20",
+          "2026-12-21"
+        ],
+        "observedLabels": [
+          "Liga Siatkowki, women"
+        ],
+        "observedCountries": [
+          "Poland"
+        ],
+        "observedGenders": [
+          "women"
+        ],
+        "newestObservation": "2026-12-15T20:50:02.344049+07:00",
+        "sampleEvidence": [
+          {
+            "matchId": "scores24-volleyball-72775330",
+            "source": "https://scores24.live/en/volleyball/m-12-12-2026-chemik-police-ks-palac-bydgoszcz",
+            "checkedAt": "2026-12-15T20:50:02.344049+07:00"
+          },
+          {
+            "matchId": "scores24-volleyball-72775328",
+            "source": "https://scores24.live/en/volleyball/m-12-12-2026-stal-mielec-mks-sokol-mogilno",
+            "checkedAt": "2026-12-15T20:50:02.344049+07:00"
+          },
+          {
+            "matchId": "scores24-volleyball-72775342",
+            "source": "https://scores24.live/en/volleyball/m-19-12-2026-radomka-radom-mks-sokol-mogilno",
+            "checkedAt": "2026-12-14T17:43:59.182626+07:00"
+          }
+        ]
+      },
+      {
+        "provider": "Scores24",
+        "externalId": "russia-superliga",
+        "standingsUrl": "https://scores24.live/en/volleyball/l-russia-superliga/standings",
+        "state": "priority_candidate",
+        "candidateKeys": [
+          "VB_RUS_M_01"
+        ],
+        "distinctFixtureIds": 17,
+        "observedDates": [
+          "2026-12-13",
+          "2026-12-15",
+          "2026-12-16",
+          "2026-12-17",
+          "2026-12-18",
+          "2026-12-19",
+          "2026-12-20",
+          "2026-12-21"
+        ],
+        "observedLabels": [
+          "Superliga"
+        ],
+        "observedCountries": [
+          "Russia"
+        ],
+        "observedGenders": [
+          "men"
+        ],
+        "newestObservation": "2026-12-15T20:50:02.344049+07:00",
+        "sampleEvidence": [
+          {
+            "matchId": "scores24-volleyball-73499208",
+            "source": "https://scores24.live/en/volleyball/m-17-12-2026-vc-zenit-kazan-fakel-novy-urengoy",
+            "checkedAt": "2026-12-15T20:50:02.344049+07:00"
+          },
+          {
+            "matchId": "scores24-volleyball-73499206",
+            "source": "https://scores24.live/en/volleyball/m-17-12-2026-mgtu-moscow-gazprom-ugra-surgut",
+            "checkedAt": "2026-12-15T20:50:02.344049+07:00"
+          },
+          {
+            "matchId": "scores24-volleyball-73499204",
+            "source": "https://scores24.live/en/volleyball/m-16-12-2026-zenit-st-petersburg-kuzbass-kemerovo",
+            "checkedAt": "2026-12-15T20:50:02.344049+07:00"
+          }
+        ]
+      },
+      {
+        "provider": "Scores24",
+        "externalId": "russia-superliga-women",
+        "standingsUrl": "https://scores24.live/en/volleyball/l-russia-superliga-women/standings",
+        "state": "priority_candidate",
+        "candidateKeys": [
+          "VB_RUS_W_01"
+        ],
+        "distinctFixtureIds": 3,
+        "observedDates": [
+          "2026-12-13",
+          "2026-12-17"
+        ],
+        "observedLabels": [
+          "Superliga, women"
+        ],
+        "observedCountries": [
+          "Russia"
+        ],
+        "observedGenders": [
+          "women"
+        ],
+        "newestObservation": "2026-12-15T20:50:02.344049+07:00",
+        "sampleEvidence": [
+          {
+            "matchId": "scores24-volleyball-73662698",
+            "source": "https://scores24.live/en/volleyball/m-22-12-2026-korabelka-tulitsa-tula",
+            "checkedAt": "2026-12-15T20:50:02.344049+07:00"
+          },
+          {
+            "matchId": "scores24-volleyball-73662694",
+            "source": "https://scores24.live/en/volleyball/m-13-12-2026-l-st-petersburg-tulitsa-tula",
+            "checkedAt": "2026-12-15T20:50:02.344049+07:00"
+          },
+          {
+            "matchId": "scores24-volleyball-73662692",
+            "source": "https://scores24.live/en/volleyball/m-13-12-2026-dinamo-krasnodar-vk-uralochka",
+            "checkedAt": "2026-12-15T20:50:02.344049+07:00"
+          }
+        ]
+      },
+      {
+        "provider": "Scores24",
+        "externalId": "turkey-1-lig-women",
+        "standingsUrl": "https://scores24.live/en/volleyball/l-turkey-1-lig-women/standings",
+        "state": "priority_candidate",
+        "candidateKeys": [
+          "VB_TUR_W_01"
+        ],
+        "distinctFixtureIds": 11,
+        "observedDates": [
+          "2026-12-13",
+          "2026-12-20"
+        ],
+        "observedLabels": [
+          "Sultanlar Ligi, women"
+        ],
+        "observedCountries": [
+          "Turkey"
+        ],
+        "observedGenders": [
+          "women"
+        ],
+        "newestObservation": "2026-12-15T20:50:02.344049+07:00",
+        "sampleEvidence": [
+          {
+            "matchId": "scores24-volleyball-76479366",
+            "source": "https://scores24.live/en/volleyball/m-13-12-2026-goztepe-aras-kargo",
+            "checkedAt": "2026-12-15T20:50:02.344049+07:00"
+          },
+          {
+            "matchId": "scores24-volleyball-76479364",
+            "source": "https://scores24.live/en/volleyball/m-13-12-2026-besiktas-istanbul-ilbank-sk-ankara",
+            "checkedAt": "2026-12-15T20:50:02.344049+07:00"
+          },
+          {
+            "matchId": "scores24-volleyball-76479360",
+            "source": "https://scores24.live/en/volleyball/m-13-12-2026-kuzeyboru-genclik-fenerbahce-istanbul",
+            "checkedAt": "2026-12-15T20:50:02.344049+07:00"
+          }
+        ]
+      }
+    ],
+    "note": "Native slug evidence from retained Scores24 fixtures only. Requires independent official identity, season, rights and canonical review. No automatic approval, import or official coverage claim."
+  },
+  "nativeSeasonReview": {
+    "version": "6.58",
+    "checkedAt": "2026-12-15T13:57:16.893530+00:00",
+    "boardDates": [
+      "2026-12-13",
+      "2026-12-14",
+      "2026-12-15",
+      "2026-12-16",
+      "2026-12-17",
+      "2026-12-18",
+      "2026-12-19",
+      "2026-12-20",
+      "2026-12-21"
+    ],
+    "nativeCandidateScopes": 7,
+    "leaguesWithSeasonLabelLeads": 0,
+    "scopeStates": {
+      "season_evidence_missing": 7
+    },
+    "rejected": {
+      "missing_or_inconsistent_native_season": 77
+    },
+    "rows": [
+      {
+        "provider": "Scores24",
+        "externalId": "germany-1st-bundesliga",
+        "key": "VB_GER_M_01",
+        "state": "season_evidence_missing",
+        "seasons": [],
+        "nativeFixtureIds": 11,
+        "requiredEvidence": [
+          "official competition identity",
+          "provider season ID",
+          "official season date range",
+          "source permission",
+          "reviewed canonical bindings"
+        ]
+      },
+      {
+        "provider": "Scores24",
+        "externalId": "italy-serie-a1-women",
+        "key": "VB_ITA_W_01",
+        "state": "season_evidence_missing",
+        "seasons": [],
+        "nativeFixtureIds": 14,
+        "requiredEvidence": [
+          "official competition identity",
+          "provider season ID",
+          "official season date range",
+          "source permission",
+          "reviewed canonical bindings"
+        ]
+      },
+      {
+        "provider": "Scores24",
+        "externalId": "italy-superlega",
+        "key": "VB_ITA_M_01",
+        "state": "season_evidence_missing",
+        "seasons": [],
+        "nativeFixtureIds": 10,
+        "requiredEvidence": [
+          "official competition identity",
+          "provider season ID",
+          "official season date range",
+          "source permission",
+          "reviewed canonical bindings"
+        ]
+      },
+      {
+        "provider": "Scores24",
+        "externalId": "poland-liga-siatkowki",
+        "key": "VB_POL_M_01",
+        "state": "season_evidence_missing",
+        "seasons": [],
+        "nativeFixtureIds": 11,
+        "requiredEvidence": [
+          "official competition identity",
+          "provider season ID",
+          "official season date range",
+          "source permission",
+          "reviewed canonical bindings"
+        ]
+      },
+      {
+        "provider": "Scores24",
+        "externalId": "russia-superliga",
+        "key": "VB_RUS_M_01",
+        "state": "season_evidence_missing",
+        "seasons": [],
+        "nativeFixtureIds": 17,
+        "requiredEvidence": [
+          "official competition identity",
+          "provider season ID",
+          "official season date range",
+          "source permission",
+          "reviewed canonical bindings"
+        ]
+      },
+      {
+        "provider": "Scores24",
+        "externalId": "russia-superliga-women",
+        "key": "VB_RUS_W_01",
+        "state": "season_evidence_missing",
+        "seasons": [],
+        "nativeFixtureIds": 3,
+        "requiredEvidence": [
+          "official competition identity",
+          "provider season ID",
+          "official season date range",
+          "source permission",
+          "reviewed canonical bindings"
+        ]
+      },
+      {
+        "provider": "Scores24",
+        "externalId": "turkey-1-lig-women",
+        "key": "VB_TUR_W_01",
+        "state": "season_evidence_missing",
+        "seasons": [],
+        "nativeFixtureIds": 11,
+        "requiredEvidence": [
+          "official competition identity",
+          "provider season ID",
+          "official season date range",
+          "source permission",
+          "reviewed canonical bindings"
+        ]
+      }
+    ],
+    "note": "Explicit paired table season labels are observational evidence only. No inferred season IDs, official schedule coverage, permissions, bindings or database writes."
+  },
+  "cachedSeasonReview": {
+    "version": "6.59",
+    "checkedAt": "2026-12-15T13:57:16.893530+00:00",
+    "boardDates": [
+      "2026-12-13",
+      "2026-12-14",
+      "2026-12-15",
+      "2026-12-16",
+      "2026-12-17",
+      "2026-12-18",
+      "2026-12-19",
+      "2026-12-20",
+      "2026-12-21"
+    ],
+    "nativeCandidateScopes": 7,
+    "leaguesWithConsistentSeasonLeads": 0,
+    "stateCounts": {
+      "missing_season_evidence": 7
+    },
+    "evidenceOrigins": {},
+    "rows": [
+      {
+        "key": "VB_GER_M_01",
+        "provider": "Scores24",
+        "externalId": "germany-1st-bundesliga",
+        "state": "missing_season_evidence",
+        "seasons": [],
+        "reasons": {
+          "cached_pair_season_unverified": 11
+        },
+        "nativeFixtureIds": 11
+      },
+      {
+        "key": "VB_ITA_W_01",
+        "provider": "Scores24",
+        "externalId": "italy-serie-a1-women",
+        "state": "missing_season_evidence",
+        "seasons": [],
+        "reasons": {
+          "cached_pair_season_unverified": 14
+        },
+        "nativeFixtureIds": 14
+      },
+      {
+        "key": "VB_ITA_M_01",
+        "provider": "Scores24",
+        "externalId": "italy-superlega",
+        "state": "missing_season_evidence",
+        "seasons": [],
+        "reasons": {
+          "cached_pair_season_unverified": 10
+        },
+        "nativeFixtureIds": 10
+      },
+      {
+        "key": "VB_POL_M_01",
+        "provider": "Scores24",
+        "externalId": "poland-liga-siatkowki",
+        "state": "missing_season_evidence",
+        "seasons": [],
+        "reasons": {
+          "cached_pair_season_unverified": 11
+        },
+        "nativeFixtureIds": 11
+      },
+      {
+        "key": "VB_RUS_M_01",
+        "provider": "Scores24",
+        "externalId": "russia-superliga",
+        "state": "missing_season_evidence",
+        "seasons": [],
+        "reasons": {
+          "cached_pair_season_unverified": 17
+        },
+        "nativeFixtureIds": 17
+      },
+      {
+        "key": "VB_RUS_W_01",
+        "provider": "Scores24",
+        "externalId": "russia-superliga-women",
+        "state": "missing_season_evidence",
+        "seasons": [],
+        "reasons": {
+          "cached_pair_season_unverified": 3
+        },
+        "nativeFixtureIds": 3
+      },
+      {
+        "key": "VB_TUR_W_01",
+        "provider": "Scores24",
+        "externalId": "turkey-1-lig-women",
+        "state": "missing_season_evidence",
+        "seasons": [],
+        "reasons": {
+          "cached_pair_season_unverified": 11
+        },
+        "nativeFixtureIds": 11
+      }
+    ],
+    "note": "Stored table evidence only. A season label is not a provider season ID, official schedule denominator, or permission to import. No writes."
   }
 }
