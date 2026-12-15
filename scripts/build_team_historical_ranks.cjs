@@ -357,12 +357,18 @@ function observedTableHistory(sport,previous,state,day){
   if(!rows.length)return;
   // Exclude all duplicate team identities, even if one duplicate has invalid rank.
   if(!tables.has(key))tables.set(key,new Map());
-  const byDay=tables.get(key),prior=byDay.get(d);
-  if(!prior||time(table.checkedAt)<time(prior.checkedAt))byDay.set(d,{sport,provider,leagueName:table.leagueName,source:table.source,checkedAt:table.checkedAt,rows});
+  const byHour=tables.get(key),hour=new Date(time(table.checkedAt)).toISOString().slice(0,13),prior=byHour.get(hour);
+  const observation={sport,provider,leagueName:table.leagueName,source:table.source,checkedAt:table.checkedAt,rows};
+  if(table.conflicting===true)observation.conflicting=true;
+  if(!prior||time(table.checkedAt)<time(prior.checkedAt))byHour.set(hour,observation);
+  else if(time(table.checkedAt)===time(prior.checkedAt)){
+   const signature=t=>JSON.stringify([t.source,t.leagueName,t.rows.map(v=>JSON.stringify(v)).sort()]);
+   if(prior.conflicting||observation.conflicting||signature(prior)!==signature(observation))byHour.set(hour,{...prior,conflicting:true});
+  }
  }
  for(const item of Array.isArray(previous)?previous:[])if(item&&Array.isArray(item.tables))for(const table of item.tables)add(item.key,table);
  for(const [key,table] of Object.entries(state?.tables||{}))add(key,table);
- return [...tables].sort(([a],[b])=>a.localeCompare(b)).map(([key,byDay])=>({key,tables:[...byDay.entries()].sort(([a],[b])=>a.localeCompare(b)).slice(-90).map(([,v])=>v)}));
+ return [...tables].sort(([a],[b])=>a.localeCompare(b)).map(([key,byHour])=>({key,tables:[...byHour.entries()].sort(([a],[b])=>a.localeCompare(b)).slice(-2160).map(([,v])=>v)}));
 }
 function observedHistoryPair(r,sport,index){
  const c=nativeTableContext(r,sport);
@@ -371,11 +377,12 @@ function observedHistoryPair(r,sport,index){
  for(const table of index.get(c.tableKey)||[]){
   const start=time(r.start),at=time(table.checkedAt);
   if(at>=start||start-at>86400000)continue;
+  if(table.conflicting===true){candidates.push({at,conflict:true});continue}
   const pair=cachedNativePair(r,sport,{tables:{[c.tableKey]:table}});
-  if(pair.length===2)candidates.push(pair);
+  if(pair.length===2)candidates.push({at,pair});
  }
- candidates.sort((a,b)=>time(b[0].checkedAt)-time(a[0].checkedAt));
- return candidates[0]||[];
+ candidates.sort((a,b)=>b.at-a.at);
+ const best=candidates[0];return best&&!best.conflict?best.pair:[];
 }
 const basketballTableHistory=(previous,state,day)=>observedTableHistory('basketball',previous,state,day);
 const basketballHistoryPair=(r,index)=>observedHistoryPair(r,'basketball',index);
@@ -642,6 +649,9 @@ function selfTest(){
   restoreNativeKeepExisting:restoreNativeContext({...withoutContext,sourceContexts:[{...native.sourceContexts[0],tableEligible:false}]},savedContext).sourceContexts[0].tableEligible===false,
   restoreNativeRejectDifferentTable:restoreNativeContext({...withoutContext,tableKeys:['other']},savedContext).sourceContexts.length===0,
   restoreNativeNoMutation:withoutContext.sourceContexts.length===0,
+  hourlyNativeRetainsTwo:(()=>{const h=observedTableHistory('basketball',firstBasketball.basketballTableHistory,{tables:{[basketballKey]:laterTable}},'2026-12-01');return h[0].tables.length===2})(),
+  hourlyNativeSelectsLatestBeforeKickoff:(()=>{const h=observedTableHistory('basketball',firstBasketball.basketballTableHistory,{tables:{[basketballKey]:laterTable}},'2026-12-01');const pair=observedHistoryPair({...native,start:'2026-12-01T15:00:00Z'},'basketball',new Map(h.map(v=>[v.key,v.tables])));return pair.length===2&&pair[0].checkedAt===laterTable.checkedAt})(),
+  hourlyNativeRejectsConflictingSameInstant:(()=>{const conflicting={...historicalTable,rows:historicalTable.rows.map(v=>({...v,rank:v.rank+1}))};const h=observedTableHistory('basketball',firstBasketball.basketballTableHistory,{tables:{[basketballKey]:conflicting}},'2026-12-01');return h[0].tables[0].conflicting===true&&observedHistoryPair(native,'basketball',new Map(h.map(v=>[v.key,v.tables]))).length===0})(),
   basketballHistoryRetained:buildOverlay('basketball',[native],[],firstBasketball,'2026-12-02',null).coverage.both===1,
   basketballHistorySurvivesLateCache:buildOverlay('basketball',[native],[],firstBasketball,'2026-12-02',{tables:{[basketballKey]:laterTable}}).coverage.both===1,
   basketballHistoryNoBackdate:buildOverlay('basketball',[{...native,start:'2026-12-01T07:00:00Z'}],[],firstBasketball,'2026-12-02',null).coverage.both===0,
