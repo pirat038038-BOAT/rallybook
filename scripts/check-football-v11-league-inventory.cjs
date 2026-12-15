@@ -1,0 +1,12 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {inventory}=require('./football-v11-league-inventory.cjs');
+const report=inventory([{country:'England',competition:'Premier League',gender:'men'},{country:'Thailand',competition:'Thai League',gender:'men'}],[{key:'ESPN|soccer/eng.1|2026',leagueName:'English Premier League',rows:[]}]);
+assert.equal(report.totals.registered,20);
+assert.equal(report.totals.both,1);
+assert.equal(report.totals.onlyMatches,1);
+assert.equal(report.totals.noData,18);
+assert.equal(report.totals.withAnyData,2);
+assert.equal(report.leagues.find(x=>x.name==='Thai League 1').status,'matches_only');
+assert.equal(inventory([],[]).totals.noData,19);
+console.log('League inventory tests passed');
