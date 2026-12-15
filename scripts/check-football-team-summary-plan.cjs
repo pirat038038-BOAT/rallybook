@@ -1,0 +1,22 @@
+'use strict';
+const assert=require('node:assert/strict'),{plan}=require('./football-team-summary-plan.cjs'),{competitions}=require('../dist/football-league-master.json');
+const now=Date.parse('2026-12-15T00:00:00Z');
+function row(i,women=false){const start='2026-12-12T12:00:00Z',feed=women?'eng.w.1':'eng.1',key='ESPN|soccer/'+feed+'|2026',ids=[String(i*2+1),String(i*2+2)];return {id:'espn-football-'+i,provider:'ESPN',country:'England',competition:women?'English FA Women’s Super League':'English Premier League',gender:women?'women':'men',date:'2026-12-12',start,status:'completed',score:[1,0],winner:1,aId:ids[0],bId:ids[1],aKey:'ESPN|'+ids[0],bKey:'ESPN|'+ids[1],a:women?'Women A':'Club A',b:women?'Women B':'Club B',tableKeys:[key],sourceContexts:[{provider:'ESPN',feed:'soccer/'+feed,leagueSlug:feed,leagueName:women?'English FA Women’s Super League':'English Premier League',seasonYear:2026,tableKey:key,teamIds:ids,source:'https://www.espn.com/soccer/match/_/gameId/'+i}]}}
+const a=row(1),b=row(2),c=row(3);const run=(rows,attempts={},limit=8)=>plan({sport:'football',matches:rows},competitions,{entries:{},attempts},now,limit);
+let p=run([a,b,c],{},2);
+assert.equal(p.totals.completed,3);
+assert.equal(p.totals.ready,3);
+assert.equal(p.jobs.length,2);
+assert.equal(p.totals.missingCells,54);
+assert.equal(p.jobs[0].coreMissing,16);
+assert.equal(p.jobs[0].providerRequestAuthorized,false);
+assert.equal(p.canonicalWrites,0);
+assert.equal(p.publicationAuthorized,false);
+assert.equal(run([a,a]).totals.completed,0);
+assert.equal(run([{...a,sourceContexts:[]}]).totals.unbound,1);
+assert.equal(run([a],{[a.id]:{at:'2026-12-14T00:00:00Z'}}).totals.cooldown,1);
+assert.equal(run([a],{[a.id]:{at:'invalid'}}).totals.cooldown,1);
+assert.equal(run([a],{[a.id]:{at:'2026-12-07T00:00:00Z'}}).totals.ready,1);
+assert.equal(run([{...a,status:'scheduled'}]).totals.completed,0);
+assert.throws(()=>run([a],{},9),/Invalid inputs/);
+console.log('PASS: 15 bounded team summary plan checks');
