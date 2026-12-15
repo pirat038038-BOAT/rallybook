@@ -269,18 +269,31 @@ def pick_standings(cache, tables, stamp, day):
     return min(choices)[-1] if choices else None
 
 def record_rank_history(tables, table, checked):
-    """Retain only observed daily ranks by league, season and source team ID."""
+    """Retain the earliest and latest genuine observations per Bangkok day.
+    Preserve the old latest-only schema for existing consumers.
+    """
     day=dt.datetime.fromisoformat(checked).astimezone(TZ).date().isoformat()
+    league_key=str(table["leagueId"]);season_key=table["season"]
     history=tables.setdefault("rankHistory",{})
-    series=history.setdefault(str(table["leagueId"]),{}).setdefault(table["season"],{})
+    series=history.setdefault(league_key,{}).setdefault(season_key,{})
+    first_history=tables.setdefault("rankHistoryFirst",{})
+    first=first_history.setdefault(league_key,{}).setdefault(season_key,{})
+    observation={"checkedAt":checked,"ranks":{str(r["teamId"]):r["rank"] for r in table["rows"]}}
+    # Seed only from the original retained observation, never invent an earlier time.
+    prior=series.get(day)
+    for candidate in (prior,observation):
+        if not isinstance(candidate,dict) or not isinstance(candidate.get("checkedAt"),str):continue
+        if day not in first or candidate["checkedAt"]<first[day]["checkedAt"]:
+            first[day]=candidate
     if series.get(day,{}).get("checkedAt","")<=checked:
-        series[day]={"checkedAt":checked,"ranks":{str(r["teamId"]):r["rank"] for r in table["rows"]}}
+        series[day]=observation
     cutoff=(dt.date.fromisoformat(day)-dt.timedelta(days=89)).isoformat()
-    for league,seasons in list(history.items()):
-        for season,dates in list(seasons.items()):
-            seasons[season]={d:v for d,v in dates.items() if d>=cutoff}
-            if not seasons[season]:del seasons[season]
-        if not seasons:del history[league]
+    for archive in (history,first_history):
+        for league,seasons in list(archive.items()):
+            for season,dates in list(seasons.items()):
+                seasons[season]={d:v for d,v in dates.items() if d>=cutoff}
+                if not seasons[season]:del seasons[season]
+            if not seasons:del archive[league]
 
 
 def standings_skip_reason(report,ticket,stamp):
