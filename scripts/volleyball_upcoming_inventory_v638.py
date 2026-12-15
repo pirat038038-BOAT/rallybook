@@ -15,6 +15,8 @@ from volleyball_source_integration_v2 import _stamp, resolve
 
 TH=ZoneInfo("Asia/Bangkok")
 
+from volleyball_performance_v655 import season_rows
+
 def build(conn, now, *, start_day=None, days=30, priority=None, country=None,
           gender=None, league_key=None, season=None, team_id=None, page=1,
           page_size=50, registries=None):
@@ -59,11 +61,11 @@ def build(conn, now, *, start_day=None, days=30, priority=None, country=None,
     counts=Counter()
     output=[]
     groups={}
-    for mid,sid,home,away,raw,status,hn,an,hg,ag,hd,ad in conn.execute("""SELECT m.id,m.season_id,m.home_id,m.away_id,m.start_utc,m.status,
+    for mid,sid,home,away,raw,status,hn,an,hg,ag,hd,ad in season_rows(conn,"""SELECT m.id,m.season_id,m.home_id,m.away_id,m.start_utc,m.status,
         h.name,a.name,h.gender,a.gender,h.discipline,a.discipline
         FROM vb2_matches m LEFT JOIN vb2_teams h ON h.id=m.home_id
         LEFT JOIN vb2_teams a ON a.id=m.away_id
-        WHERE m.status IN ('scheduled','postponed','unknown')"""):
+        WHERE {scope} AND m.status IN ('scheduled','postponed','unknown')""",season_map):
         if sid not in season_map or (team_id is not None and team_id not in (home,away)):continue
         league,label=season_map[sid]
         try:dt=_stamp(raw)
