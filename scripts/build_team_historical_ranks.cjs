@@ -474,7 +474,15 @@ function buildOverlay(sport,history,daily,previous={},snapshotDay=null,state=nul
   // rank evidence may supersede its conflict timestamp.
   const priorConflict=time(prior?.rankConflictAt);
   const conflictAt=Math.max(g.rankConflictAt??-Infinity,Number.isFinite(priorConflict)&&priorConflict<g.start?priorConflict:-Infinity);
-  const ranks=g.ranks.map((c,i)=>selectRank([...c,prior?.ranks?.[i]].filter(v=>time(v?.checkedAt)>conflictAt),g.start));
+  const rankSideConflictAt=[conflictAt,conflictAt];
+  const ranks=g.ranks.map((c,i)=>{
+   const priorSide=time(prior?.rankSideConflictAt?.[i]);
+   if(Number.isFinite(priorSide)&&priorSide<g.start)rankSideConflictAt[i]=Math.max(rankSideConflictAt[i],priorSide);
+   const valid=[...c,prior?.ranks?.[i]].filter(v=>validRank(v,g.start)&&time(v.checkedAt)>rankSideConflictAt[i]);
+   const selected=selectRank(valid,g.start);
+   if(!selected&&valid.length)rankSideConflictAt[i]=Math.max(rankSideConflictAt[i],...valid.map(v=>time(v.checkedAt)));
+   return selected;
+  });
   // Persist the timestamp of contradictory same-time quotes. A later verified
   // pre-match quote may resolve the conflict, but an older cached quote may not.
   const priceCandidates=[...g.priceRows,prior?.prematch].filter(v=>v&&v.start===g.startText&&prePrices(v));
@@ -485,9 +493,9 @@ function buildOverlay(sport,history,daily,previous={},snapshotDay=null,state=nul
   if(latestPrices.length>1&&latestPrices.some(v=>v.prices.some((p,i)=>p!==latestPrices[0].prices[i])))prematchConflictAt=Math.max(prematchConflictAt,latestPriceAt);
   const prematch=selectPreMatchPrices(priceCandidates.filter(v=>time(v.priceInfo.checkedAt)>prematchConflictAt),g.startText);
   // Retain negative evidence for the graph: an unresolved tie must not fall back to a single canonical row.
-  const rankConflicts=g.ranks.map((c,i)=>!ranks[i]&&(Number.isFinite(conflictAt)||[...c,prior?.ranks?.[i]].some(v=>validRank(v,g.start))));
+  const rankConflicts=g.ranks.map((c,i)=>!ranks[i]&&(Number.isFinite(rankSideConflictAt[i])||[...c,prior?.ranks?.[i]].some(v=>validRank(v,g.start))));
   const prematchConflict=!prematch&&(Number.isFinite(prematchConflictAt)||priceCandidates.length>0);
-  if(ranks.some(Boolean)||prematch||rankConflicts.some(Boolean)||prematchConflict)entries.push({id:g.id,identity:g.identity,ranks,...(prematch?{prematch}:{}),...(rankConflicts.some(Boolean)?{rankConflicts}:{}),...(Number.isFinite(conflictAt)?{rankConflictAt:new Date(conflictAt).toISOString()}:{}),...(prematchConflict?{prematchConflict:true}:{}),...(Number.isFinite(prematchConflictAt)?{prematchConflictAt:new Date(prematchConflictAt).toISOString()}:{} )});
+  if(ranks.some(Boolean)||prematch||rankConflicts.some(Boolean)||prematchConflict)entries.push({id:g.id,identity:g.identity,ranks,...(prematch?{prematch}:{}),...(rankConflicts.some(Boolean)?{rankConflicts}:{}),...(Number.isFinite(conflictAt)?{rankConflictAt:new Date(conflictAt).toISOString()}:{}),...(rankSideConflictAt.some(Number.isFinite)?{rankSideConflictAt:rankSideConflictAt.map(at=>Number.isFinite(at)?new Date(at).toISOString():null)}:{}),...(prematchConflict?{prematchConflict:true}:{}),...(Number.isFinite(prematchConflictAt)?{prematchConflictAt:new Date(prematchConflictAt).toISOString()}:{} )});
  }
  entries.sort((a,b)=>a.id.localeCompare(b.id));
  const index=new Map(entries.map(e=>[e.identity,e]));
@@ -692,6 +700,9 @@ function selfTest(){
   nativeTableRejectLate:buildOverlay('basketball',[{...native,start:'2026-12-01T07:00:00Z'}],[donor]).coverage.both===0,
   nativeTableRejectOld:buildOverlay('basketball',[{...native,start:'2026-12-03T12:00:00Z'}],[donor]).coverage.both===0,
   nativeTableRejectAmbiguous:buildOverlay('basketball',[native],[donor,{...donor,id:'other',standings:[nativeStanding('1',5),nativeStanding('2',8)]}]).coverage.both===0,
+  persistentSideRankConflict:(()=>{const q=buildOverlay('football',[late],[old],conflictingRank);return q.entries[0].ranks[0]===null&&q.entries[0].ranks[1].rank===8&&q.entries[0].rankSideConflictAt[0]&&q.entries[0].rankSideConflictAt[1]===null})(),
+  sideRankConflictNoCandidates:(()=>{const q=buildOverlay('football',[late],[],conflictingRank);return q.entries[0].rankConflicts[0]===true&&q.entries[0].ranks[1].rank===8})(),
+  newerSideRankResolvesConflict:(()=>{const q=buildOverlay('football',[late],[{...old,standings:[s(5,'2026-12-01T11:00:00Z'),s(8)]}],conflictingRank);return q.entries[0].ranks[0].rank===5&&q.coverage.both===1})(),
   explicitRankConflict:conflictingRank.entries[0]?.rankConflicts?.[0]===true&&conflictingRank.entries[0]?.ranks[0]===null,
   persistentOddsConflict:(()=>{const next=buildOverlay('football',[late],[pricedDaily],conflictingPrice);return next.coverage.preOddsAB===0&&next.entries[0].prematchConflict===true&&next.coverage.oddsGapReasons.conflicting_candidates===1})(),
   persistentOddsConflictWithoutCandidates:(()=>{const next=buildOverlay('football',[late],[],conflictingPrice);return next.coverage.preOddsAB===0&&next.entries[0].prematchConflictAt==='2026-12-01T09:00:00.000Z'})(),
