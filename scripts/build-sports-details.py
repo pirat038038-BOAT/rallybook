@@ -181,6 +181,12 @@ def build():
    batches=[[r]for r in candidates]if len(providers)!=len(set(providers))else [candidates]
    for batch in batches:
     best=sorted(batch,key=lambda r:(r['status']!='completed',r['provider']!='ESPN',r['id']))[0];record={k:best.get(k)for k in fields};record['aliasIds']=[r['id']for r in batch]
+    # Keep venue evidence from the selected native observation only. Do not
+    # transfer venue classification from another provider's alias.
+    if sport in ('football','basketball','volleyball') and best.get('provider')=='ESPN':
+     proof=best.get('venueEvidence')
+     if isinstance(proof,dict) and proof.get('provider')=='ESPN' and proof.get('basis')=='explicit_espn_home_away_neutral' and proof.get('matchId')==record['id'] and proof.get('start')==record['start'] and isinstance(proof.get('homeId'),str) and isinstance(proof.get('awayId'),str) and proof['homeId']!=proof['awayId'] and {proof['homeId'],proof['awayId']}=={str(record['aId']),str(record['bId'])} and type(proof.get('neutralSite')) is bool:
+      record['venueEvidence']=proof
     if sport=='football':
      if any(r.get('periodScoreConflict') for r in batch):record['periodScoreConflict']=True
      if best.get('kickoffConfirmed') is False:record['kickoffConfirmed']=False
