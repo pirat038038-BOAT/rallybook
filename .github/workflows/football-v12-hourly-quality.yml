@@ -44,7 +44,7 @@ jobs:
           REFRESH_CONCLUSION: ${{ github.event.workflow_run.conclusion || 'not_applicable' }}
         run: |
           python - <<'PY'
-          import datetime as dt, json, os
+          import datetime as dt, json, os, subprocess
           from pathlib import Path
           from zoneinfo import ZoneInfo
           now = dt.datetime.now(ZoneInfo("Asia/Bangkok"))
@@ -73,7 +73,11 @@ jobs:
           conclusion = os.environ["REFRESH_CONCLUSION"]
           if conclusion not in ("success", "not_applicable"):
               alerts.append("upstream_refresh_"+conclusion)
-          out = dict(checkedAt=now.isoformat(), sourceCommit=os.environ.get("GITHUB_SHA"),
+          try:
+              source_commit = subprocess.check_output(["git","rev-parse","HEAD"],text=True,stderr=subprocess.DEVNULL).strip()
+          except (OSError, subprocess.CalledProcessError):
+              source_commit = None
+          out = dict(checkedAt=now.isoformat(), sourceCommit=source_commit,
                      upstreamConclusion=conclusion, alerts=alerts,
                      recoveryAgeMinutes=age, recoveryVerification=recovery,
                      networkRequests=0, canonicalWrites=0)
