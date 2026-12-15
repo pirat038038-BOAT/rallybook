@@ -353,3 +353,21 @@ assert.equal(v23CareerResult.comparison,'history_better');assert.equal(v23Career
 assert(R.rankCareerCheckHtml([v23CareerResult]).includes('รอตรวจ'));
 assert.equal(R.rankCareerArchiveCheck(v23CareerPlayer,v23CareerDoc,'singles',{}, {resolve:()=>null}).comparison,'profile_missing');
 console.log('PASS V23 complete archive career-high comparison');
+
+const v24Url='https://example.test/player/';
+const v24Dates=Array.from({length:9},(_,i)=>'2026-01-0'+(i+1));
+const v24Doc={today:v24Dates[8],calendarVerified:true,expected:v24Dates,publications:v24Dates.filter((_,i)=>i!==5).map(d=>[d,'https://example.test',true]),players:{[v24Url]:[[1,100],[2,90],[4,95],[5,80],[6,85]]}};
+const v24=R.rankMovementAlerts(v24Doc,v24Url,v24Dates[1],v24Dates[8]);
+assert.equal(v24.rows.map(r=>r.event).join(','),'entry,up,drop,returning,unknown,unknown,down,drop');
+assert.equal(v24.counts.newBest,2);assert.equal(v24.counts.drop,2);assert.equal(v24.rows[1].delta,10);
+assert.equal(v24.rows[5].delta,null);assert.equal(v24.rows[5].newBest,true);
+assert.equal(R.rankMovementAlerts(v24Doc,v24Url,v24Dates[2],v24Dates[2]).rows[0].delta,10);
+assert.equal(R.rankMovementAlerts({...v24Doc,calendarVerified:false},v24Url,v24Dates[0],v24Dates[8]).counts.drop,0);
+const v24Partial={...v24Doc,publications:v24Doc.publications.map(p=>p[0]===v24Dates[3]?[p[0],p[1],false]:p)};
+assert.equal(R.rankMovementAlerts(v24Partial,v24Url,v24Dates[3],v24Dates[3]).rows[0].event,'unknown');
+const v24Duplicate={...v24Doc,players:{[v24Url]:[...v24Doc.players[v24Url],[2,91]]}};
+assert.equal(R.rankMovementAlerts(v24Duplicate,v24Url,v24Dates[2],v24Dates[2]).rows[0].event,'unknown');
+assert.equal(R.rankMovementAlerts(v24Doc,v24Url,'2026-01-10','2026-01-31').rows.length,0);
+assert.equal(R.rankAlertSheets([{name:'Test'}],[v24])[1].rows.length,9);
+assert(R.rankAlertsHtml([{name:'A & B'}],[v24]).includes('A &amp; B'));
+console.log('PASS V24 exact publication transitions, pre-filter baseline, entry/return/drop, missing and partial data, duplicate references, archive-best evidence and export');
