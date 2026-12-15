@@ -2289,3 +2289,27 @@ assert player['birthDateEvidence']=='verified_explorer_profile'
 print('PASS: ranking biography DOB fallback, exact identity, no age inference and cross-source conflict.')
 
 
+
+
+# V2.5: reserve an existing edition request for a future round-only gap.
+v25_now=dt.datetime(2026,12,15,8,tzinfo=fields['TZ'])
+v25_events={};v25_rows=[]
+for i in range(5):
+    u='https://www.tennisexplorer.com/test-edition-'+str(i)+'/2026/atp-men/'
+    e={'url':u,'gender':'men'}
+    r=copy.deepcopy(row);r[0]='te-'+str(80000+i);r[2]=str(i);r[9]=None;r[12]='2026-12-15';r[16]={}
+    v25_events[str(i)]=e;v25_rows.append(r)
+v25_future_url='https://www.tennisexplorer.com/test-future-edition/2026/atp-men/'
+v25_future_event={'url':v25_future_url,'gender':'men','surface':'CLAY','surfaceSource':v25_future_url,
+                  'prize':15000,'currency':'USD','prizeSource':v25_future_url,'venue':'O','venueSource':v25_future_url}
+v25_future_row=copy.deepcopy(row);v25_future_row[0]='te-81000';v25_future_row[2]='future';v25_future_row[9]=None
+v25_future_row[12]='2026-12-16';v25_future_row[16]={}
+v25_docs=[{'date':'2026-12-15','events':v25_events,'matches':v25_rows},
+          {'date':'2026-12-16','events':{'future':v25_future_event},'matches':[v25_future_row]}]
+def v25_fetch(url,kind):
+    return {'url':url,'source':url,'parserVersion':8,'sourceCheckedAt':v25_now.isoformat(),
+            'rounds':{'te-81000':'round of 16'} if url==v25_future_url else {},'roundConflicts':[]}
+v25_report=metadata['hourly_metadata'](v25_docs,v25_now,limit=4,fetcher=v25_fetch,overrides={},retained=({},{}))
+assert v25_report['upcomingRoundReserved']==1 and len(v25_report['attempts'])==4
+assert v25_future_row[9]=='R16' and v25_report['roundsFilled']==1
+print('PASS V2.5: future round recovery within existing edition request cap.')
