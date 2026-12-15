@@ -23,6 +23,8 @@ on:
       - 'scripts/rank-recovery-v20.cjs'
       - 'scripts/rank-gap-audit-v27.cjs'
       - 'scripts/import-atp-ranking-v28.py'
+      - 'scripts/preview-ranking-recovery-v32.py'
+      - 'scripts/build-rank-chart-history.py'
       - 'dist/official-ranking-history/**'
       - 'dist/daily/rankings/*.json.gz'
       - '.github/workflows/sports-website-regression.yml'
@@ -48,6 +50,8 @@ on:
       - 'scripts/rank-recovery-v20.cjs'
       - 'scripts/rank-gap-audit-v27.cjs'
       - 'scripts/import-atp-ranking-v28.py'
+      - 'scripts/preview-ranking-recovery-v32.py'
+      - 'scripts/build-rank-chart-history.py'
       - 'dist/official-ranking-history/**'
       - 'dist/daily/rankings/*.json.gz'
       - '.github/workflows/sports-website-regression.yml'
@@ -76,6 +80,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: python scripts/import-atp-ranking-v28.py --self-test
+      - run: python scripts/preview-ranking-recovery-v32.py --self-test
       - run: node --check dist/sports-match.js
         if: ${{ !cancelled() }}
       - run: node scripts/build_team_historical_ranks.cjs --self-test
