@@ -39,7 +39,11 @@ function resolve(p,discipline,data,wtaIndex=indexFor(data)){
    best.rank.observedHigh||(explorer?.records?.[kind]?.rank===best.rank.rank&&matches(explorer,explorer.tour)&&explorer.source===url?explorer.records[kind].observedHigh:null);
  const observedDate=observed?.rank===best.rank.rank&&dateValid(observed.date)?observed.date:null;
  const date=dateValid(best.rank.date)?best.rank.date:observedDate;
- return {rank:best.rank.rank,source:best.source,confirmed:best.confirmed,date,dateObserved:!best.confirmed||!dateValid(best.rank.date)&&!!observedDate,checkedAt:best.rank.checkedAt||best.record.checkedAt||null};
+ // Keep the profile's source-backed value distinct from the best observed historical rank.
+ const archiveRank=archiveEvidence?.rank.rank??null,archiveDate=dateValid(archiveEvidence?.rank.date)?archiveEvidence.rank.date:null;
+ const comparison=archiveRank===null?'no_archive':!best.confirmed?'archive_only':archiveRank<best.rank.rank?'archive_better':archiveRank===best.rank.rank?'matches':'archive_worse';
+ const sourceDisagreement=new Set(confirmed.map(e=>e.rank.rank)).size>1;
+ return {rank:best.rank.rank,source:best.source,confirmed:best.confirmed,date,dateObserved:!best.confirmed||!dateValid(best.rank.date)&&!!observedDate,checkedAt:best.rank.checkedAt||best.record.checkedAt||null,archiveRank,archiveDate,comparison,sourceDisagreement,needsReview:comparison==='archive_better'||sourceDisagreement};
 }
 
 // Latest ranks from the same directory records that populate the player profile.
