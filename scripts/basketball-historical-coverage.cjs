@@ -29,7 +29,7 @@ function build(master,archiveDates,read,now=Date.now(),overlay=null){
   const clean=rows.filter(({k,r})=>occurrences.get(k)===1&&assignments.get(k)===1&&Date.parse(r.start)<=now&&A.final(r));
   const kind=l.provider==='API-Basketball'?'api':'canonical';
   const measured=clean.map(({r})=>{
-   const rank=A.historicalRankPair(r,String(r.aId),overlay),odds=A.historicalPreOdds(r,String(r.aId));
+   const rank=A.historicalRankPair(r,String(r.aId),overlay),odds=A.historicalPreOdds(r,String(r.aId),overlay);
    return {date:r.date,season:A.seasonOf(r)??'unknown',period:!!A.verifiedPeriods(r),rankA:rank?.ownRank!=null,rankB:rank?.opponentRank!=null,comparable:rank?.comparable===true,odds:odds.ownOdds!=null&&odds.opponentOdds!=null};
   });
   const cell=(rows,key)=>{
@@ -65,6 +65,15 @@ function selfTest(){
  assert.equal(long.leagues[0].windows.at(-1).metrics.odds.available,1);
  assert.equal(long.leagues[0].windows.at(-1).metrics.rankA.available,0);
  assert.equal(long.leagues[0].seasons.length,1);
+ // The report must count the same exact-fixture historical odds as the UI.
+ const identity=JSON.stringify([row.id,row.provider,row.aId,row.bId,row.start,row.date,row.competition,null,row.gender,null]);
+ const prematch={start:row.start,prices:row.prices,priceInfo:row.priceInfo};
+ const overlay={version:1,sport:'basketball',entries:[{id:row.id,identity,prematch}]};
+ const stripped={...row,prices:null,priceInfo:null};
+ const read=()=>({sport:'basketball',date:old,matches:[stripped]});
+ assert.equal(build(m,{canonical:[old],api:[]},read,now,overlay).leagues[0].windows.at(-1).metrics.odds.available,1);
+ const conflict={...overlay,entries:[{id:row.id,identity,prematchConflict:true}]};
+ assert.equal(build(m,{canonical:[old],api:[]},()=>({sport:'basketball',date:old,matches:[row]}),now,conflict).leagues[0].windows.at(-1).metrics.odds.available,0);
 }
 if(require.main===module){
  if(process.argv.includes('--self-test')){selfTest();console.log('PASS historical coverage');}
