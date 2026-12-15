@@ -32,6 +32,7 @@ function coverageReport(completed,ids,index){
  const clean=v=>v==null||String(v).trim()===''?'Unknown':String(v);
  const newCounts=()=>({completed:0,rankA:0,rankB:0,both:0,unbound:0,missingA:0,missingB:0,preOddsAB:0,comparableRanks:0,chartReady:0});
  const total=newCounts();
+ const recoveryPriority=new Map();
  function add(c,rankA,rankB,unbound,odds,comparable){
   c.completed++;if(rankA)c.rankA++;else c.missingA++;if(rankB)c.rankB++;else c.missingB++;
   if(rankA&&rankB)c.both++;if(comparable)c.comparableRanks++;if(comparable&&odds)c.chartReady++;if(unbound)c.unbound++;if(odds)c.preOddsAB++;
@@ -60,6 +61,8 @@ function coverageReport(completed,ids,index){
     if(a&&b&&!comparable)reasons.push('rank_scope_review');
     if(!odds)reasons.push('missing_prematch_odds');
    }
+   const p=recoveryPriority.get(gk)||{country:label[0],competition:label[1],gender:label[2],season:label[3],matches:0,identityReview:0,rankRecovery:0,scopeReview:0,oddsRecovery:0};
+   p.matches++;if(reasons.includes('identity_review'))p.identityReview++;if(reasons.includes('missing_rank_a')||reasons.includes('missing_rank_b'))p.rankRecovery++;if(reasons.includes('rank_scope_review'))p.scopeReview++;if(reasons.includes('missing_prematch_odds'))p.oddsRecovery++;recoveryPriority.set(gk,p);
    recovery.push({id,date:unbound&&keys.size!==1?null:r.date,start:unbound?null:r.start,provider:unbound?null:r.provider,country:label[0],competition:label[1],gender:label[2],season:label[3],aId:unbound?null:r.aId,bId:unbound?null:r.bId,rankA:a?.rank??null,rankB:b?.rank??null,reasons});
   }
  }
@@ -68,7 +71,7 @@ function coverageReport(completed,ids,index){
   return {...c,rankAPct:pct(c.rankA),rankBPct:pct(c.rankB),bothPct:pct(c.both),preOddsABPct:pct(c.preOddsAB),comparableRanksPct:pct(c.comparableRanks),chartReadyPct:pct(c.chartReady),targetPct:90,missingBothTarget:Math.max(0,Math.ceil(c.completed*.9)-c.both),missingRankATarget:Math.max(0,Math.ceil(c.completed*.9)-c.rankA),missingRankBTarget:Math.max(0,Math.ceil(c.completed*.9)-c.rankB),missingPreOddsTarget:Math.max(0,Math.ceil(c.completed*.9)-c.preOddsAB),missingComparableTarget:Math.max(0,Math.ceil(c.completed*.9)-c.comparableRanks),missingChartTarget:Math.max(0,Math.ceil(c.completed*.9)-c.chartReady)};
  };
  recovery.sort((a,b)=>Number(b.reasons.includes('identity_review'))-Number(a.reasons.includes('identity_review'))||String(b.date||'').localeCompare(String(a.date||''))||a.id.localeCompare(b.id));
- return {...rates(total),recoveryCount:recovery.length,recovery,groups:[...byGroup.values()].map(rates).sort((a,b)=>b.missingChartTarget-a.missingChartTarget||b.missingBothTarget-a.missingBothTarget||b.completed-a.completed||a.competition.localeCompare(b.competition))};
+ return {...rates(total),recoveryCount:recovery.length,recovery,recoveryPriority:[...recoveryPriority.entries()].map(([k,p])=>({...p,missingChartTarget:rates(byGroup.get(k)).missingChartTarget})).sort((a,b)=>b.missingChartTarget-a.missingChartTarget||b.rankRecovery-a.rankRecovery||b.matches-a.matches||a.competition.localeCompare(b.competition)),groups:[...byGroup.values()].map(rates).sort((a,b)=>b.missingChartTarget-a.missingChartTarget||b.missingBothTarget-a.missingBothTarget||b.completed-a.completed||a.competition.localeCompare(b.competition))};
 }
 
 function buildOverlay(sport,history,daily,previous={}){
@@ -125,6 +128,9 @@ function selfTest(){
   seasonUnknown:buildOverlay('volleyball',[late],[]).coverage.groups[0].season==='Unknown',
   chartReady:buildOverlay('football',[{...late,prices:[1.8,2.1],priceInfo:{phase:'prematch',checkedAt:'2026-12-01T09:00:00Z'}}],[old]).coverage.chartReady===1,
   crossGroupNotComparable:buildOverlay('basketball',[late],[{...old,standings:[{...s(4),group:'East'},{...s(8),group:'West'}]}]).coverage.comparableRanks===0,
+  priorityRecovery:grouped.recoveryPriority.length===2&&grouped.recoveryPriority[0].competition==='Other league'&&grouped.recoveryPriority[0].rankRecovery===1&&grouped.recoveryPriority[0].matches===1&&grouped.recoveryPriority[0].missingChartTarget===1,
+  priorityIdentity:buildOverlay('football',[{...late,kickoffConfirmed:false}],[]).coverage.recoveryPriority[0].identityReview===1,
+  priorityNoDoubleCount:buildOverlay('football',[late],[]).coverage.recoveryPriority[0].matches===1&&buildOverlay('football',[late],[]).coverage.recoveryPriority[0].rankRecovery===1,
   duplicateNotCounted:buildOverlay('football',[late,late],[old]).coverage.completed===1
  };
  if(Object.values(checks).some(v=>!v))throw Error(JSON.stringify(checks));
