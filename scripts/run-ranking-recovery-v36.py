@@ -30,16 +30,25 @@ def prepare(root,batch,base_dir,output):
         for s in sources:
             k=s['category'];provider=s['provider']
             paths={field:(base_dir/s[field]).resolve() for field in ('rankings','reference','registry','review')}
-            review=json.loads(paths['review'].read_text(encoding='utf-8'))
-            audit=V33.audit(archives[k],k,paths['rankings'])
-            result=V35.verify(archives,k,provider,paths['rankings'],paths['reference'],paths['registry'],review)
-            reports[k]={'sourceAudit':audit,'review':result,'stagedComplete':0,'status':'no_complete_dates'}
+            # Review immutable working copies, not inputs that may change mid-run.
+            input_hashes={field:V32.sha(p) for field,p in paths.items()}
+            input_dir=work/('inputs-'+k);input_dir.mkdir()
+            local={}
+            for field,p in paths.items():
+                local[field]=input_dir/(field+('.json' if field=='review' else '.csv'))
+                shutil.copy2(p,local[field])
+                check(V32.sha(local[field])==input_hashes[field],'Source changed during copy: '+k)
+            review=json.loads(local['review'].read_text(encoding='utf-8'))
+            audit=V33.audit(archives[k],k,local['rankings'])
+            result=V35.verify(archives,k,provider,local['rankings'],local['reference'],local['registry'],review)
+            reports[k]={'sourceAudit':audit,'review':result,'inputSha256':input_hashes,'stagedComplete':0,'status':'no_complete_dates'}
+            check(all(V32.sha(p)==input_hashes[field] for field,p in paths.items()),'Source changed during review: '+k)
             if not result['approvedPublications']:continue
             if result['identity']['invalidOrDuplicateRankingRows'] or audit['invalidDateRows'] or audit['datesWithRowErrors']:
                 reports[k]['status']='blocked_source_errors';continue
             review_dir=work/k;V35.export(result,review,review_dir)
             manifest=json.loads((review_dir/'manifest.json').read_text())
-            rows,snapshots=V28.build_plan(archives[k],paths['rankings'],review_dir/'crosswalk.csv',manifest,category=k)
+            rows,snapshots=V28.build_plan(archives[k],local['rankings'],review_dir/'crosswalk.csv',manifest,category=k)
             complete=[x for x in snapshots if x['complete'] is True and x['positiveOnly'] is False]
             check({x['date'] for x in complete}==set(result['approvedPublications']),'V35/importer date mismatch')
             for candidate in complete:
@@ -78,7 +87,7 @@ def self_test():
         (dist/'daily/rankings/index.json').write_text(json.dumps(cal))
         for k in KEYS:
             gender,discipline=k.split('-')
-            snap={'gender':gender,'discipline':discipline,'date':'2024-01-08','source':'https://example.test/old','provider':'fixture','complete':True,'players':{u:{'rank':10}}}
+            snap={'gender':gender,'discipline':discipline,'date':'2024-01-08','source':'https://example.test/old','provider':'fixture','complete':True,'players':{(u if gender=='women' else u.replace('example/','example-men/')):{'rank':10}}}
             (dist/'daily/rankings'/(k+'.json.gz')).write_bytes(gzip.compress(json.dumps(snap).encode()))
         builder=module('builder_fixture','build-rank-chart-history.py');builder.D=dist;builder.build()
         original=baseline(root)
@@ -96,6 +105,11 @@ def self_test():
         except ValueError:pass
         approval=json.loads(template.read_text());approval.update({'approved':True,'reviewer':'fixture'})
         af=root/'approved.json';af.write_text(json.dumps(approval))
+        tampered={**approval,'candidates':[{**approval['candidates'][0],'sha256':'bad'}]}
+        tf=root/'tampered.json';tf.write_text(json.dumps(tampered))
+        try:run_preview(root,prepared,tf,root/'tampered');raise AssertionError('Changed prepared candidate accepted')
+        except ValueError:pass
+        assert not (root/'tampered').exists()
         preview=run_preview(root,prepared,af,root/'preview')
         assert preview['categories']['women-doubles']['preview']['coveragePct']==100 and preview['categories']['men-singles']['preview']['coveragePct']==50
         assert baseline(root)==original and preview['published'] is False
