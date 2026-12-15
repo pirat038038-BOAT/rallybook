@@ -6,6 +6,7 @@ on:
       - 'scripts/check-football-v11-league-inventory.cjs'
       - '.github/workflows/football-v11-league-inventory.yml'
       - 'dist/football.js'
+      - 'scripts/football-v11-league-odds-audit.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,7 +22,15 @@ jobs:
       - run: |
           node scripts/football-v11-league-inventory.cjs > football-league-inventory.json
           node -e "console.log(require('./football-league-inventory.json').totals)"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          python scripts/football-v11-league-odds-audit.py > football-league-odds-audit.json
+          python -c "import json; d=json.load(open('football-league-odds-audit.json')); print([(x['date'],x.get('totals',x.get('status'))) for x in d['days']]); assert any('totals' in x for x in d['days']), 'No usable daily snapshots'"
       - uses: actions/upload-artifact@v4
         with:
           name: football-league-inventory
-          path: football-league-inventory.json
+          path: |
+            football-league-inventory.json
+            football-league-odds-audit.json
