@@ -71,21 +71,29 @@ async function run(){
   assert(summary.includes('90%'),'New career-high coverage target absent');
   const all=await coverage.locator('tbody tr').evaluateAll(rows=>rows.map(row=>Array.from(row.cells,c=>c.textContent.trim())));
   assert(all.length>=1&&all[0][0]==='ทั้งหมด','Missing coverage total');
+  const coverageHead=await coverage.locator('thead th').allTextContents();
+  assert.deepEqual(coverageHead,['กลุ่ม','แมตช์','ช่องนักกีฬา','ยืนยันตลอดอาชีพ','ดีที่สุดในคลังเท่านั้น','รอตรวจข้อขัดแย้ง','ยังขาด','ยังไม่เชื่อมตัวตน/ประเภท','Coverage ยืนยัน','รวมหลักฐานในคลัง','A/B ยืนยันครบ (แมตช์)','เป้าหมาย 90% (ช่อง)','ขาดจากเป้าหมายยืนยัน','ขาดจากเป้าหมายรวมคลัง'],'Unexpected career-high coverage schema');
   const parse=(row)=>{
-   const n=i=>{assert(/^\d+$/.test(row[i]),'Invalid count '+row[i]);return Number(row[i])};
-   const [matches,slots,confirmed,archiveOnly,missing,unlinked]=[1,2,3,4,5,6].map(n);
-   const target=n(10),confirmedShortfall=n(11),availableShortfall=n(12);
-   assert.equal(confirmed+archiveOnly+missing+unlinked,slots,'Coverage denominator mismatch');
+   assert.equal(row.length,coverageHead.length,'Coverage row width mismatch');
+   const n=i=>{assert(/^\d+$/.test(row[i]),'Invalid count '+row[i]);const v=Number(row[i]);assert(Number.isSafeInteger(v));return v};
+   const [matches,slots,confirmed,archiveOnly,review,missing,unlinked]=[1,2,3,4,5,6,7].map(n);
+   const bothSidesConfirmed=n(10),target=n(11),confirmedShortfall=n(12),availableShortfall=n(13);
+   assert.equal(confirmed+archiveOnly+review+missing+unlinked,slots,'Coverage denominator mismatch');
+   assert(bothSidesConfirmed<=matches,'A/B confirmed match count exceeds total');
    assert.equal(target,Math.ceil(slots*.9));
    assert.equal(confirmedShortfall,Math.max(0,target-confirmed));
-   assert.equal(availableShortfall,Math.max(0,target-confirmed-archiveOnly));
-   return {group:row[0],matches,slots,confirmed,archiveOnly,missing,unlinked,target,confirmedShortfall,availableShortfall,confirmedPct:slots?Number((100*confirmed/slots).toFixed(2)):null};
+   assert.equal(availableShortfall,Math.max(0,target-confirmed-archiveOnly-review));
+   const pct=k=>slots?(100*k/slots).toFixed(2)+'%':'—';
+   assert.equal(row[8],pct(confirmed),'Confirmed coverage percent mismatch');
+   assert.equal(row[9],pct(confirmed+archiveOnly+review),'Available coverage percent mismatch');
+   return {group:row[0],matches,slots,confirmed,archiveOnly,review,missing,unlinked,bothSidesConfirmed,target,confirmedShortfall,availableShortfall,confirmedPct:slots?Number((100*confirmed/slots).toFixed(2)):null};
   };
   result.coverageTotal=parse(all[0]);
   result.coverageByDiscipline=all.slice(1).filter(r=>['เดี่ยว','คู่','ยังไม่ยืนยันประเภท'].includes(r[0])).map(parse);
   assert.equal(result.coverageTotal.matches,result.renderedRows);
-  assert.equal(result.coverageByDiscipline.reduce((n,r)=>n+r.slots,0),result.coverageTotal.slots);
-  assert.equal(result.coverageByDiscipline.reduce((n,r)=>n+r.confirmed,0),result.coverageTotal.confirmed);
+  for(const field of ['matches','slots','confirmed','archiveOnly','review','missing','unlinked','bothSidesConfirmed']){
+   assert.equal(result.coverageByDiscipline.reduce((n,r)=>n+r[field],0),result.coverageTotal[field],'Discipline total mismatch: '+field);
+  }
   result.careerHighCoverageVerified=true;
   // Separate actual network waits from frontend work instead of guessing at a speedup.
   result.dailyResourceTiming=await page.evaluate(()=>performance.getEntriesByType('resource').map(e=>{
