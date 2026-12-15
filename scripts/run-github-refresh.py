@@ -181,12 +181,23 @@ try:
  basketball_snapshot=candidate
 except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Basketball pre-refresh integrity unavailable:',type(e).__name__,flush=True)
-guarded_run([sys.executable,'scripts/refresh-daily.py',*args],cwd=ROOT,check=True)
+print('Tennis core refresh: started',flush=True)
+try:
+ guarded_run([sys.executable,'scripts/refresh-daily.py',*args],cwd=ROOT,check=True)
+except subprocess.CalledProcessError as e:
+ print('Tennis core refresh failed: exit='+str(e.returncode),flush=True)
+ raise
+print('Tennis core refresh: completed; subsequent multisport failures are separate',flush=True)
 if full:
  guarded_run([sys.executable, "scripts/build-daily-surfaces.py"], cwd=ROOT, check=True)
  state.update(lastFullDate=today,lastFullCompletedAt=dt.datetime.now(dt.timezone.utc).isoformat())
  statefile.write_text(json.dumps(state,indent=2)+'\n')
-refresh_hourly_sports(fixtures=not full)
+# Preserve fail-closed publication, but identify the failing stage explicitly.
+try:
+ refresh_hourly_sports(fixtures=not full)
+except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
+ print('Multisport refresh failed after tennis core completed: '+type(e).__name__+'; publication not verified',flush=True)
+ raise
 # The lightweight daily updater returns before the detailed tennis market importer.
 # Always run the bounded current-day market pass, regardless of full/hourly mode.
 guarded_run([sys.executable,'scripts/refresh-market-odds.py','--hourly','--limit','1200','--seconds','420'],cwd=ROOT,check=True,timeout=540)
