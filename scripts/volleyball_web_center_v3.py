@@ -98,7 +98,7 @@ def page_html(title,body):
     nav+="".join('<a class="sub" href="'+link("/leagues",continent=area)+'">› '+e(area)+'</a>' for area in AREAS)
     nav+='<div class="nav-label">Analytics</div><a href="/season-center">Season / Standings / Form</a><a href="/h2h">Head to Head</a>'
     nav+="".join('<a href="'+link("/browse",entity=key)+'">'+label+'</a>' for label,key in (("Teams","teams"),("Players","people"),("Ranking Center","ranking-center"),("Seasons","seasons"),("Transfers","transfers")))
-    nav+='<div class="nav-label">Data Center</div><a href="/coverage">Priority A Coverage</a><a href="/league-modules">250 League Module Center</a><a href="/canonical-audit">250 League Binding Audit</a><a href="/season-inventory">250 League Season Inventory</a><a href="/team-inventory">250 League Team Inventory</a><a href="/upcoming-inventory">250 League Upcoming Fixtures</a><a href="/history-inventory">250 League Historical Results</a><a href="/standings-inventory">250 League Standings</a><a href="/opponent-rank">Historical Opponent Ranking</a><a href="/ranking-graph">250 League Ranking Graph</a><a href="/form-inventory">250 League Form Analysis</a><a href="/team-comparison">250 League Team Comparison</a><a href="/stats-inventory">250 League Statistics &amp; Lineups</a><a href="/set-analysis">250 League Set Analysis</a><a href="/league-odds">250 League Odds</a><a href="/league-odds-history">250 League Odds History</a><a href="/browse?entity=quality">Data Quality</a>'
+    nav+='<div class="nav-label">Data Center</div><a href="/coverage">Priority A Coverage</a><a href="/league-modules">250 League Module Center</a><a href="/canonical-audit">250 League Binding Audit</a><a href="/season-inventory">250 League Season Inventory</a><a href="/team-inventory">250 League Team Inventory</a><a href="/upcoming-inventory">250 League Upcoming Fixtures</a><a href="/history-inventory">250 League Historical Results</a><a href="/standings-inventory">250 League Standings</a><a href="/opponent-rank">Historical Opponent Ranking</a><a href="/ranking-graph">250 League Ranking Graph</a><a href="/odds-graph">250 League Ranking &amp; Odds Graph</a><a href="/form-inventory">250 League Form Analysis</a><a href="/team-comparison">250 League Team Comparison</a><a href="/stats-inventory">250 League Statistics &amp; Lineups</a><a href="/set-analysis">250 League Set Analysis</a><a href="/league-odds">250 League Odds</a><a href="/league-odds-history">250 League Odds History</a><a href="/browse?entity=quality">Data Quality</a>'
     return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+e(title)+'</title><style>'+CSS+'</style><header><h1>Rallybook – Volleyball Center</h1></header><main><div class="shell"><aside class="sidebar">'+nav+'</aside><div class="content"><h1>'+e(title)+'</h1>'+body+'<p><small>Local preview · stored data only</small></p></div></div></main></html>'
 def leagues(conn,p):
     import json
@@ -685,9 +685,10 @@ def standings_inventory_page(conn,p):
     body+=pagination("/standings-inventory",p,page,data["total"],data["pageSize"])+"<p>"+e(data["note"])+"</p>"
     return page_html("250 League Standings",body)
 
-def opponent_rank_page(conn,p,graph=False):
-    route="/ranking-graph" if graph else "/opponent-rank"
-    title="250 League Ranking Graph" if graph else "250 League Historical Opponent Ranking"
+def opponent_rank_page(conn,p,graph=False,odds_graph=False):
+    graph=graph or odds_graph
+    route="/odds-graph" if odds_graph else "/ranking-graph" if graph else "/opponent-rank"
+    title="250 League Ranking & Odds Graph" if odds_graph else "250 League Ranking Graph" if graph else "250 League Historical Opponent Ranking"
     from volleyball_opponent_rank_v641 import build
     from volleyball_canonical_binding_audit_v635 import audit
     base=audit(conn)
@@ -698,6 +699,8 @@ def opponent_rank_page(conn,p,graph=False):
     season=p.get("season") or None
     team_id=integer(p,"team_id",0) or None
     source_id=integer(p,"source_id",0) or None
+    odds_source_id=integer(p,"odds_source_id",0) or None if odds_graph else None
+    bookmaker=p.get("bookmaker","") if odds_graph else ""
     phase=p.get("phase") or None
     pool=p.get("pool") or None
     page=integer(p,"page",1)
@@ -722,6 +725,8 @@ def opponent_rank_page(conn,p,graph=False):
     for key,value,label in (("team_id",team_id,"Team ID"),("source_id",source_id,"Source ID"),("phase",phase,"Phase"),("pool",pool,"Pool")):
         form+='<label>'+e(label)+' <input name="'+e(key)+'" value="'+e(value if value is not None else "")+'"></label>'
     if graph:form+=select_field("window",[(v,str(v)) for v in (5,10,15,20,25)],window)
+    if odds_graph:
+        form+='<label>Odds source ID <input type="number" min="1" name="odds_source_id" value="'+e(odds_source_id or "")+'"></label><label>Bookmaker <input name="bookmaker" value="'+e(bookmaker)+'"></label>'
     form+='<button>Filter</button></form>'
     body=cards({"Targets":data["targetCompetitions"],"Stored matches":data["total"],"Rank pairs":data["rankPairsAvailable"],
                 "Stored coverage %":data["rankPairStoredCoveragePct"],"Additional to 90%":data["additionalPairsTo90"]})
@@ -732,12 +737,22 @@ def opponent_rank_page(conn,p,graph=False):
             return page_html(title,body+"<p>Select a league, season and team ID for the ranking graph.</p>")
         if not any(k==league_key for k,_ in options):
             raise ValueError("League outside selected filters")
+        extra={}
+        if odds_graph:
+            from volleyball_odds_graph_v650 import build as graph_build,svg
+            if not odds_source_id or not bookmaker.strip():
+                return page_html(title,body+"<p>Select an odds source ID and bookmaker. No automatic source mixing.</p>")
+            extra={"odds_source_id":odds_source_id,"bookmaker":bookmaker}
         chart=graph_build(conn,data["asOf"],league_key=league_key,season=season,team_id=team_id,
-                          window=window,start_day=data["startDay"],days=days,source_id=source_id,phase=phase,pool=pool)
+                          window=window,start_day=data["startDay"],days=days,source_id=source_id,phase=phase,pool=pool,**extra)
+        if chart["state"]!="audited":
+            return page_html(title,body+table([{"missing_table":v} for v in chart["missingTables"]]))
+        if odds_graph:
+            body+=cards({"Available odds pairs":chart["pricePairs"],"Missing archive days":len(chart["missingArchiveDays"]),"Invalid archive days":len(chart["invalidArchiveDays"])})
         body+=cards({"Plotted matches":chart["plottedMatches"],"Available rank pairs":chart["rankPairs"]})
-        body+=section("Dual-axis historical ranking",svg(chart["rows"]))
+        body+=section("Aligned rank and historical odds" if odds_graph else "Dual-axis historical ranking",svg(chart["rows"]))
         body+=section("Match rank evidence",table(chart["rows"],detail="match"))
-        return page_html(title,body+"<p>"+e(chart["note"])+"</p>")
+        return page_html(title,body+"<p>"+e(chart["note"])+"</p>"+("<p>"+e(chart["oddsNote"])+"</p>" if odds_graph else ""))
     if team_id is not None:body+=section("Opponent rank bands",table(data["opponentBands"]))
     body+=section("Historical ranks before kickoff",table(data["rows"],detail="match"))
     body+=pagination("/opponent-rank",p,page,data["total"],data["pageSize"])+"<p>"+e(data["note"])+"</p>"
@@ -1009,6 +1024,7 @@ def render(conn,path,params):
     if path=="/standings-inventory":return standings_inventory_page(conn,params)
     if path=="/opponent-rank":return opponent_rank_page(conn,params)
     if path=="/ranking-graph":return opponent_rank_page(conn,params,graph=True)
+    if path=="/odds-graph":return opponent_rank_page(conn,params,odds_graph=True)
     if path=="/form-inventory":return form_inventory_page(conn,params)
     if path=="/team-comparison":return team_comparison_page(conn,params)
     if path=="/stats-inventory":return stats_inventory_page(conn,params)
