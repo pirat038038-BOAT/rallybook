@@ -16,6 +16,7 @@ on:
       - 'scripts/football-v11-league-expansion.py'
       - 'scripts/football-v11-provider-performance.py'
       - 'scripts/football-v11-historical-season-recovery.cjs'
+      - 'scripts/football-v11-priority-a-recovery.py'
   workflow_dispatch:
   schedule:
     - cron: '23 * * * *'
@@ -69,6 +70,8 @@ jobs:
         run: |
           node scripts/football-v11-historical-season-recovery.cjs > football-historical-season-recovery.json
           node -e "console.log('Historical season audit:',require('./football-historical-season-recovery.json').totals)"
+      - name: Build Priority A recovery queue
+        run: python scripts/football-v11-priority-a-recovery.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -91,3 +94,5 @@ jobs:
             football-provider-performance.json
             football-provider-performance.html
             football-historical-season-recovery.json
+            football-priority-a-recovery.json
+            football-priority-a-recovery.csv
