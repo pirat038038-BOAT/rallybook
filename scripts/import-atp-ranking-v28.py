@@ -8,6 +8,7 @@ from collections import defaultdict
 from urllib.parse import urlparse
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 CATEGORY='men-singles'
+CATEGORIES=('men-singles','women-singles')
 def valid_date(s):
     try:return dt.date.fromisoformat(s).isoformat()==s
     except (ValueError,TypeError):return False
@@ -26,8 +27,10 @@ def load_csv(p,columns,headerless=False):
         r=csv.DictReader(f,fieldnames=columns if headerless else None)
         if not set(columns).issubset(r.fieldnames or []):raise ValueError('Missing CSV columns in '+str(p))
         yield from r
-def build_plan(archive,ranking_file,mapping_file,manifest,headerless=False):
-    if manifest.get('category')!=CATEGORY or not https(manifest.get('source','')) or not manifest.get('license') or not manifest.get('attribution') or not manifest.get('reuseReviewed'):
+def build_plan(archive,ranking_file,mapping_file,manifest,headerless=False,category=CATEGORY):
+    if category not in CATEGORIES:raise ValueError('Unsupported singles category')
+    gender=category.split('-')[0]
+    if manifest.get('category')!=category or not https(manifest.get('source','')) or not manifest.get('license') or not manifest.get('attribution') or manifest.get('reuseReviewed') is not True:
         raise ValueError('Source, license, attribution and reuse review required')
     if manifest.get('rankingSha256')!=digest(ranking_file) or manifest.get('mappingSha256')!=digest(mapping_file):
         raise ValueError('Manifest checksum mismatch')
@@ -58,9 +61,9 @@ def build_plan(archive,ranking_file,mapping_file,manifest,headerless=False):
         full=(review.get('fullListReviewed') is True and https(review.get('evidence','')) and
               type(review.get('expectedRows')) is int and review['expectedRows']>0 and
               review['expectedRows']==len(rows)==len(matched) and not invalid[date] and not duplicates[date])
-        state='no_source_rows' if not rows else 'blocked_invalid_rows' if invalid[date] or duplicates[date] else 'no_verified_identity' if not matched else 'review_complete' if full else 'positive_only'
+        state='blocked_invalid_rows' if invalid[date] or duplicates[date] else 'no_source_rows' if not rows else 'no_verified_identity' if not matched else 'review_complete' if full else 'positive_only'
         if state in ('review_complete','positive_only'):
-            snapshots.append({'date':date,'gender':'men','discipline':'singles','provider':manifest['attribution'],'source':manifest['source'],'complete':full,'positiveOnly':not full,'players':matched,
+            snapshots.append({'date':date,'gender':gender,'discipline':'singles','provider':manifest['attribution'],'source':manifest['source'],'complete':full,'positiveOnly':not full,'players':matched,
                 'recoveryEvidence':{'license':manifest['license'],'rankingSha256':manifest['rankingSha256'],'mappingSha256':manifest['mappingSha256'],'fullListEvidence':review.get('evidence') if full else None}})
         results.append({'date':date,'state':state,'sourceRows':len(rows),'mapped':len(matched),'unmapped':len(rows)-len(matched),'invalid':invalid[date],'duplicates':duplicates[date]})
     return results,snapshots
@@ -68,7 +71,7 @@ def stage(snapshots,directory):
     dest=directory.resolve();dist=(ROOT/'dist').resolve()
     if dest==dist or dist in dest.parents:raise ValueError('Review staging must be outside dist')
     dest.mkdir(parents=True,exist_ok=True)
-    files=[(dest/('review-men-singles-'+s['date']+'.json.gz'),gzip.compress(json.dumps(s,sort_keys=True,separators=(',',':')).encode(),mtime=0)) for s in snapshots]
+    files=[(dest/('review-'+s['gender']+'-'+s['discipline']+'-'+s['date']+'.json.gz'),gzip.compress(json.dumps(s,sort_keys=True,separators=(',',':')).encode(),mtime=0)) for s in snapshots]
     if any(p.exists() for p,_ in files):raise FileExistsError('Existing staged file; choose a new review directory')
     for p,b in files:
         with p.open('xb') as f:f.write(b)
@@ -88,14 +91,25 @@ def self_test():
         except FileExistsError:pass
         try:build_plan(a,r,m,{**manifest,'rankingSha256':'bad'});raise AssertionError('bad hash accepted')
         except ValueError:pass
+        women={**manifest,'category':'women-singles'}
+        try:build_plan(a,r,m,women);raise AssertionError('wrong category accepted')
+        except ValueError:pass
+        wr,ws=build_plan(a,r,m,women,category='women-singles')
+        assert [x['state'] for x in wr]==[x['state'] for x in rows]
+        assert all(x['gender']=='women' and x['discipline']=='singles' for x in ws)
+        assert all(x['file'].startswith('review-women-singles-') for x in stage(ws,p/'review'))
+        try:build_plan(a,r,m,{**women,'reuseReviewed':'false'},category='women-singles');raise AssertionError('nonboolean review accepted')
+        except ValueError:pass
+    print('PASS V29 category isolation and WTA singles staging')
     print('PASS V28 reviewed CSV import: exact gaps, identity mapping, partial/full separation, checksums and non-overwrite staging')
 def main():
     p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--category',choices=CATEGORIES,default=CATEGORY)
     p.add_argument('--self-test',action='store_true');p.add_argument('--rankings',type=pathlib.Path);p.add_argument('--mapping',type=pathlib.Path);p.add_argument('--manifest',type=pathlib.Path);p.add_argument('--headerless',action='store_true');p.add_argument('--stage-dir',type=pathlib.Path)
     args=p.parse_args()
     if args.self_test:self_test();return
     if not all([args.rankings,args.mapping,args.manifest]):p.error('rankings, mapping and manifest are required')
-    archive=json.loads(gzip.decompress((ROOT/'dist/rank-chart-history/men-singles.json.gz').read_bytes()))
-    report,snaps=build_plan(archive,args.rankings,args.mapping,json.loads(args.manifest.read_text()),args.headerless)
-    print(json.dumps({'category':CATEGORY,'rows':report,'staged':stage(snaps,args.stage_dir) if args.stage_dir else []},ensure_ascii=False,indent=2))
+    archive=json.loads(gzip.decompress((ROOT/'dist/rank-chart-history'/(args.category+'.json.gz')).read_bytes()))
+    report,snaps=build_plan(archive,args.rankings,args.mapping,json.loads(args.manifest.read_text()),args.headerless,category=args.category)
+    print(json.dumps({'category':args.category,'rows':report,'staged':stage(snaps,args.stage_dir) if args.stage_dir else []},ensure_ascii=False,indent=2))
 if __name__=='__main__':main()
