@@ -256,7 +256,7 @@ function dailyCareerHighGapsHTML(report){
  const kind={singles:'เดี่ยว',doubles:'คู่',unknown:'ไม่ระบุ'},tour={men:'ชาย',women:'หญิง',mixed:'คู่ผสม',unknown:'ไม่ระบุ'};
  const count=rows.reduce((n,g)=>n+g.slots,0),limit=100;
  const body=rows.slice(0,limit).map(g=>{
-  const href=g.url?'player.html?'+new URLSearchParams({source:g.url,...(['men','women'].includes(g.gender)?{tour:g.gender}:{})}):'';
+  const href=g.url?'player.html?source='+encodeURIComponent(g.url)+(['men','women'].includes(g.gender)?'&tour='+encodeURIComponent(g.gender):''):'';
   return '<tr><td>'+(href?'<a href="'+esc(href)+'">'+esc(g.name)+'</a>':esc(g.name))+'</td><td>'+esc(tour[g.gender]||g.gender)+'</td><td>'+esc(kind[g.kind]||g.kind)+'</td><td>'+esc(labels[g.reason]||g.reason)+'</td><td>'+(g.rank==null?'—':'#'+esc(g.rank))+'</td><td>'+g.a+'</td><td>'+g.b+'</td><td>'+g.slots+'</td><td>'+esc(g.levels.join(', '))+'</td></tr>';
  }).join('');
  const totals=Object.keys(labels).map(k=>labels[k]+' '+rows.filter(g=>g.reason===k).reduce((n,g)=>n+g.slots,0)+' ช่อง').join(' · ');
