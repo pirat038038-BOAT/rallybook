@@ -27,6 +27,7 @@ on:
       - 'scripts/*football-league-hourly-review.cjs'
       - 'scripts/*football-hourly-stage-validation.cjs'
       - 'scripts/*football-release-candidate-stage.cjs'
+      - 'scripts/*football-v111-production-validation.cjs'
       - 'scripts/*football-openfootball-stage.py'
       - 'scripts/*football-openfootball-mapping.cjs'
       - 'scripts/*football-openfootball-fixtures.py'
@@ -322,6 +323,17 @@ jobs:
         with:
           name: football-daily-all-column-review
           path: football-daily-all-column-review.json
+          retention-days: 7
+      - run: node scripts/check-football-v111-production-validation.cjs
+      - name: Validate V11.1 production readiness without deployment
+        run: |
+          node scripts/football-v111-production-validation.cjs . > football-v111-production-validation.json
+          node -e "const r=require('./football-v111-production-validation.json'); console.log(JSON.stringify({candidate:r.candidate,isolatedSources:r.isolatedSources,blocked:r.blocked,unknown:r.unknown,releaseReady:r.releaseReady})); if(r.releaseReady!==false||r.publicationAuthorized!==false||r.canonicalWrites!==0)process.exit(1)"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-v111-production-validation
+          path: football-v111-production-validation.json
           retention-days: 7
       - name: Audit retained Priority A data (no provider requests)
         run: node scripts/football-league-refresh-review.cjs > football-league-refresh-review.json
