@@ -110,6 +110,12 @@ def main():
         result["nativeProviderDiscovery"]=discover(read_boards(ROOT/"dist/sports-daily/volleyball",now),now)
     except (OSError,ValueError,KeyError,TypeError,AttributeError,EOFError) as exc:
         result["nativeProviderDiscovery"]={"version":"6.56","state":"unavailable","reason":type(exc).__name__}
+    try:
+        from volleyball_native_season_review_v658 import build as review_seasons
+        from volleyball_provider_discovery_v656 import read_boards
+        result["nativeSeasonReview"]=review_seasons(read_boards(ROOT/"dist/sports-daily/volleyball",now),now)
+    except (OSError,ValueError,KeyError,TypeError,AttributeError,EOFError) as exc:
+        result["nativeSeasonReview"]={"version":"6.58","state":"unavailable","reason":type(exc).__name__}
     target=ROOT/"data/volleyball-coverage-target-v412.json"
     tmp=target.with_suffix(".tmp")
     tmp.write_text(json.dumps(result,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
