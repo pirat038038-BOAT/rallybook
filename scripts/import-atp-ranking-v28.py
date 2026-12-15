@@ -1,4 +1,4 @@
-"""V28: import authorized ATP men's singles CSV into reviewed snapshot staging.
+"""V28–V29: import authorized ATP/WTA singles CSV into reviewed snapshot staging.
 No network requests, no guessing player identity, no changes to dist.
 Input is a locally obtained ranking CSV and explicit evidence-backed crosswalk.
 Only a separately reviewed full-publication manifest can authorize complete=True.
@@ -49,7 +49,7 @@ def build_plan(archive,ranking_file,mapping_file,manifest,headerless=False,categ
         date=raw[:4]+'-'+raw[4:6]+'-'+raw[6:8] if re.fullmatch(r'\d{8}',raw) else raw
         if date not in wanted:continue
         i=row['player_id'];rank=positive(row['rank'])
-        if not positive(i) or rank is None:invalid[date]+=1;continue
+        if not positive(i) or rank is None or rank>9007199254740991:invalid[date]+=1;continue
         if i in records[date]:duplicates[date]+=1;continue
         records[date][i]=rank
     results=[];snapshots=[]
@@ -65,8 +65,30 @@ def build_plan(archive,ranking_file,mapping_file,manifest,headerless=False,categ
         if state in ('review_complete','positive_only'):
             snapshots.append({'date':date,'gender':gender,'discipline':'singles','provider':manifest['attribution'],'source':manifest['source'],'complete':full,'positiveOnly':not full,'players':matched,
                 'recoveryEvidence':{'license':manifest['license'],'rankingSha256':manifest['rankingSha256'],'mappingSha256':manifest['mappingSha256'],'fullListEvidence':review.get('evidence') if full else None}})
-        results.append({'date':date,'state':state,'sourceRows':len(rows),'mapped':len(matched),'unmapped':len(rows)-len(matched),'invalid':invalid[date],'duplicates':duplicates[date]})
+        results.append({'date':date,'state':state,'sourceRows':len(rows),'mapped':len(matched),'unmapped':len(rows)-len(matched),'unmappedIds':sorted((i for i in rows if i not in mapping),key=int),'invalid':invalid[date],'duplicates':duplicates[date]})
     return results,snapshots
+def review_summary(archive,rows,snapshots,category):
+    """Read-only readiness and identity queue; staged candidates are not recovered coverage."""
+    expected={d for d in archive['expected'] if valid_date(d) and d<=archive['today']}
+    publications=defaultdict(list)
+    for p in archive['publications']:
+        if p[0] in expected:publications[p[0]].append(p)
+    complete=sum(len(v)==1 and v[0][2] is True for v in publications.values())
+    complete_candidates=sum(s.get('complete') is True for s in snapshots)
+    partial_candidates=sum(s.get('positiveOnly') is True for s in snapshots)
+    counts=defaultdict(int);unresolved=defaultdict(list)
+    for row in rows:
+        counts[row['state']]+=1
+        for i in row.get('unmappedIds',[]):unresolved[i].append(row['date'])
+    queue=[{'player_id':i,'missingDates':len(dates),'firstDate':min(dates),'lastDate':max(dates),'dates':sorted(dates)} for i,dates in unresolved.items()]
+    queue.sort(key=lambda x:(-x['missingDates'],int(x['player_id'])))
+    needed=max(0,(9*len(expected)+9)//10-complete) if expected else None
+    return {'category':category,'asOf':archive['today'],'expected':len(expected),'complete':complete,
+            'coveragePct':100*complete/len(expected) if expected else None,
+            'neededFor90':needed,'reviewCompleteCandidates':complete_candidates,'positiveOnlyCandidates':partial_candidates,
+            'projectedCoverageIfAllCompleteCandidatesApproved':100*(complete+complete_candidates)/len(expected) if expected else None,
+            'remainingFor90IfAllApproved':max(0,needed-complete_candidates) if needed is not None else None,
+            'stateCounts':dict(counts),'unresolvedIdentityCount':len(queue),'identityReviewQueue':queue}
 def stage(snapshots,directory):
     dest=directory.resolve();dist=(ROOT/'dist').resolve()
     if dest==dist or dist in dest.parents:raise ValueError('Review staging must be outside dist')
@@ -97,6 +119,16 @@ def self_test():
         wr,ws=build_plan(a,r,m,women,category='women-singles')
         assert [x['state'] for x in wr]==[x['state'] for x in rows]
         assert all(x['gender']=='women' and x['discipline']=='singles' for x in ws)
+        summary=review_summary(a,wr,ws,'women-singles')
+        assert summary['coveragePct']==0 and summary['reviewCompleteCandidates']==1
+        assert summary['positiveOnlyCandidates']==1 and summary['remainingFor90IfAllApproved']==2
+        assert summary['unresolvedIdentityCount']==1 and summary['identityReviewQueue'][0]['player_id']=='2'
+        assert summary['identityReviewQueue'][0]['dates']==['2024-01-01']
+        assert summary['projectedCoverageIfAllCompleteCandidatesApproved']==100/3
+        present={**a,'publications':[['2024-01-01','https://example.test/source',True]]}
+        pr,ps=build_plan(present,r,m,women,category='women-singles')
+        assert all(x['date']!='2024-01-01' for x in pr)
+        assert review_summary(present,pr,ps,'women-singles')['complete']==1
         assert all(x['file'].startswith('review-women-singles-') for x in stage(ws,p/'review'))
         try:build_plan(a,r,m,{**women,'reuseReviewed':'false'},category='women-singles');raise AssertionError('nonboolean review accepted')
         except ValueError:pass
@@ -111,5 +143,5 @@ def main():
     if not all([args.rankings,args.mapping,args.manifest]):p.error('rankings, mapping and manifest are required')
     archive=json.loads(gzip.decompress((ROOT/'dist/rank-chart-history'/(args.category+'.json.gz')).read_bytes()))
     report,snaps=build_plan(archive,args.rankings,args.mapping,json.loads(args.manifest.read_text()),args.headerless,category=args.category)
-    print(json.dumps({'category':args.category,'rows':report,'staged':stage(snaps,args.stage_dir) if args.stage_dir else []},ensure_ascii=False,indent=2))
+    print(json.dumps({'category':args.category,'summary':review_summary(archive,report,snaps,args.category),'rows':report,'staged':stage(snaps,args.stage_dir) if args.stage_dir else []},ensure_ascii=False,indent=2))
 if __name__=='__main__':main()
