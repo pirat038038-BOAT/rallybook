@@ -140,7 +140,7 @@ function nativeTableContext(r,sport){
  // Scores24 table keys may span multiple seasons: require an explicit fixture season.
  const season=typeof r.season==='string'&&r.season.trim()?r.season:null;
  if(r.provider==='Scores24'&&!season)return null;
- return {key:JSON.stringify([r.provider,keys[0],r.country??null,r.gender,r.discipline??null,r.provider==='Scores24'?season:null]),ids,seasonYear:contexts[0].seasonYear,season};
+ return {key:JSON.stringify([r.provider,keys[0],r.country??null,r.gender,r.discipline??null,r.provider==='Scores24'?season:null]),tableKey:keys[0],ids,seasonYear:contexts[0].seasonYear,season};
 }
 function nativeTableArchive(sport,rows){
  const index=new Map();
@@ -174,7 +174,24 @@ function nativeTablePair(r,sport,index){
  if(pairs.some(p=>time(p[0].checkedAt)===time(best[0].checkedAt)&&signature(p)!==signature(best)))return [];
  return best;
 }
-function buildOverlay(sport,history,daily,previous={},snapshotDay=null){
+// Recover additional observations from the retained provider table cache.
+// A table fetched after kickoff is never backdated to the fixture.
+function cachedNativePair(r,sport,state){
+ const c=nativeTableContext(r,sport);if(!c)return [];
+ const table=state?.tables?.[c.tableKey],start=time(r.start),at=time(table?.checkedAt);
+ if(!table||table.sport!==sport||table.provider!==r.provider||table.notApplicable||table.leagueName!==r.competition||!table.source||!Number.isFinite(at)||at>=start||start-at>86400000||!Array.isArray(table.rows))return [];
+ const pair=c.ids.map(id=>{
+  const matches=table.rows.filter(v=>v&&String(v.teamId)===id);
+  if(matches.length!==1)return null;
+  const v=matches[0];
+  if(v.basis!=='latest_verified_table'||v.provider!==r.provider||v.gender!==r.gender||v.league!==r.competition||v.source!==table.source||v.checkedAt!==table.checkedAt||!validRank(v,start)||(r.provider==='ESPN'&&v.seasonYear!==c.seasonYear)||(r.provider==='Scores24'&&v.season!==c.season))return null;
+  return v;
+ });
+ if(pair.some(v=>!v)||pair[0].rank===pair[1].rank)return [];
+ const scope=v=>JSON.stringify([v.provider,v.season,v.league,v.scope,v.group??null,v.conference??null,v.split??null]);
+ return scope(pair[0])===scope(pair[1])?pair:[];
+}
+function buildOverlay(sport,history,daily,previous={},snapshotDay=null,state=null){
  if(!sports.includes(sport)||!Array.isArray(history)||!Array.isArray(daily))throw Error('Invalid archive input');
  const groups=new Map(),ids=new Map();
  const nativeIndex=nativeTableArchive(sport,[...history,...daily]);
@@ -186,7 +203,8 @@ function buildOverlay(sport,history,daily,previous={},snapshotDay=null){
   if(r.priceInfo||r.prices?.some(v=>v!=null))g.observedPriceRows.push(r);
   if(prePrices(r))g.priceRows.push(r);
   const retained=sport==='football'?retainedFootballRanks(r):nativeTablePair(r,sport,nativeIndex);
-  for(let side=0;side<2;side++)g.ranks[side].push(r.historicalRanks?.[side],r.standings?.[side],r.footballDataStandings?.[side],retained[side]);
+  const cached=cachedNativePair(r,sport,state);
+  for(let side=0;side<2;side++)g.ranks[side].push(r.historicalRanks?.[side],r.standings?.[side],r.footballDataStandings?.[side],retained[side],cached[side]);
  }
  history.forEach(add);daily.forEach(add);
  const old=new Map((previous?.version===1&&previous.sport===sport&&Array.isArray(previous.entries)?previous.entries:[]).map(e=>[e.identity,e]));
@@ -263,7 +281,14 @@ function selfTest(){
  const native={...r,provider:'ESPN',gender:'men',discipline:'teams',country:'US',competition:'NBA',sourceContexts:[{provider:'ESPN',tableKey:'ESPN|basketball/nba|2026',leagueName:'NBA',seasonYear:2026,teamIds:['1','2']}]};
  const nativeStanding=(id,rank)=>({...s(rank),provider:'ESPN',teamId:id,league:'NBA',gender:'men',seasonYear:2026,basis:'latest_verified_table'});
  const donor={...native,id:'donor',standings:[nativeStanding('1',4),nativeStanding('2',8)]};
+ const cache={tables:{[native.sourceContexts[0].tableKey]:{sport:'basketball',provider:'ESPN',leagueName:'NBA',source:donor.standings[0].source,checkedAt:donor.standings[0].checkedAt,rows:donor.standings}}};
  const checks={
+  cacheRecover:buildOverlay('basketball',[native],[],{},null,cache).coverage.both===1,
+  cacheRejectLate:cachedNativePair({...native,start:'2026-12-01T07:00:00Z'},'basketball',cache).length===0,
+  cacheRejectOld:cachedNativePair({...native,start:'2026-12-03T12:00:00Z'},'basketball',cache).length===0,
+  cacheRejectWrongSport:cachedNativePair(native,'volleyball',cache).length===0,
+  cacheRejectDuplicate:(()=>{const k=native.sourceContexts[0].tableKey;return cachedNativePair(native,'basketball',{tables:{[k]:{...cache.tables[k],rows:[...donor.standings,donor.standings[0]]}}}).length===0})(),
+  cacheRejectScope:(()=>{const k=native.sourceContexts[0].tableKey;return cachedNativePair(native,'basketball',{tables:{[k]:{...cache.tables[k],rows:[donor.standings[0],{...donor.standings[1],scope:'East'}]}}}).length===0})(),
   nativeTableRecover:buildOverlay('basketball',[native],[donor]).coverage.both===1,
   nativeTableRecoverLaterFixture:buildOverlay('basketball',[native],[{...donor,start:'2026-12-01T06:00:00Z'}]).coverage.both===1,
   nativeTableNeverBackdateDonor:buildOverlay('basketball',[{...donor,start:'2026-12-01T06:00:00Z'}],[]).coverage.both===0,
@@ -356,6 +381,10 @@ function main(args){
  }
  const read=p=>JSON.parse(z.gunzipSync(fs.readFileSync(p)).toString('utf8'));
  const rows=d=>{if(!Array.isArray(d?.matches))throw Error('Missing matches');return d.matches};
+ const cacheArg=args.indexOf('--context-cache');
+ const cachePath=cacheArg>=0?args[cacheArg+1]:path.join(path.dirname(root),'data','sports-context.json.gz');
+ if(cacheArg>=0&&(!cachePath||cachePath.startsWith('--')||!fs.existsSync(cachePath)))throw Error('Missing context cache');
+ const state=fs.existsSync(cachePath)?read(cachePath):null;
  let failed=false;
  for(const sport of sports){
   try{
@@ -368,7 +397,7 @@ function main(args){
    }
    const prev=fs.existsSync(output)?read(output):{};
    const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-   const result=buildOverlay(sport,hist,daily,prev,day);
+   const result=buildOverlay(sport,hist,daily,prev,day,state);
    const {recovery,...summary}=result.coverage;
    console.log(JSON.stringify({sport,mode:write?'write':'dry-run',files,errors,entries:result.entries.length,coverageTrendDays:result.coverageTrend.length,leagueCoverageTrendDays:result.leagueCoverageTrend.length,...summary}));
    if(errors.length){failed=true;continue}
