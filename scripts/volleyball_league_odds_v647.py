@@ -44,7 +44,8 @@ def load_archives(start_day,days,root=ROOT):
 
 def build(conn,now,documents,*,start_day=None,days=1,priority=None,country=None,
           gender=None,league_key=None,season=None,match_id=None,page=1,page_size=50,
-          history=False,source_id=None,bookmaker=None,phase_filter=None,selected_series=None):
+          history=False,source_id=None,bookmaker=None,phase_filter=None,selected_series=None,
+          graph_match_ids=None):
     clock=_stamp(now)
     start_day=start_day or clock.astimezone(TH).date().isoformat()
     wanted=set(dates(start_day,days))
@@ -54,6 +55,8 @@ def build(conn,now,documents,*,start_day=None,days=1,priority=None,country=None,
     if source_id is not None and (type(source_id) is not int or source_id<1):raise ValueError("Invalid source")
     if phase_filter not in (None,"prematch","live"):raise ValueError("Invalid phase")
     if selected_series is not None and (not isinstance(selected_series,str) or len(selected_series)!=64 or any(c not in "0123456789abcdef" for c in selected_series)):raise ValueError("Invalid series ID")
+    if graph_match_ids is not None and (not isinstance(graph_match_ids,(set,list,tuple)) or len(graph_match_ids)>25 or any(type(i) is not int or i<1 for i in graph_match_ids) or source_id is None or not bookmaker or phase_filter!="prematch"):
+        raise ValueError("Graph requires at most 25 match IDs, one source, bookmaker and prematch phase")
     base=audit(conn)
     tables={r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     missing=set(base.get("missingTables",[])) | ({"vb2_matches","vb2_teams"}-tables)
@@ -78,7 +81,7 @@ def build(conn,now,documents,*,start_day=None,days=1,priority=None,country=None,
     for mid,sid,h,a,start,status,hn,an,hg,ag,hd,ad in conn.execute("""SELECT m.id,m.season_id,m.home_id,m.away_id,m.start_utc,m.status,
         h.name,a.name,h.gender,a.gender,h.discipline,a.discipline FROM vb2_matches m
         LEFT JOIN vb2_teams h ON h.id=m.home_id LEFT JOIN vb2_teams a ON a.id=m.away_id"""):
-        if sid not in seasons or (match_id is not None and mid!=match_id):continue
+        if sid not in seasons or (match_id is not None and mid!=match_id) or (graph_match_ids is not None and mid not in graph_match_ids):continue
         r,label=seasons[sid]
         try:dt=_stamp(start)
         except (ValueError,TypeError,AttributeError,OverflowError):continue
@@ -158,12 +161,24 @@ def build(conn,now,documents,*,start_day=None,days=1,priority=None,country=None,
         "freshMatches":len(by[r["key"]]["freshMatches"]),"pairs":by[r["key"]]["pairs"]} for r in selected]
     offset=(page-1)*page_size
     history_rows=summarize(rows) if history else []
+    graph_rows={}
+    if graph_match_ids is not None:
+        by_match=defaultdict(list)
+        for r in rows:by_match[r["id"]].append(r)
+        for mid in graph_match_ids:
+            observations=by_match[mid]
+            if not observations:graph_rows[mid]={"state":"no_reviewed_pair"}
+            elif len({r["seriesId"] for r in observations})!=1:graph_rows[mid]={"state":"ambiguous_series"}
+            else:
+                latest=max(observations,key=lambda r:r["checkedAt"])
+                graph_rows[mid]={"state":"available",**{k:latest[k] for k in ("priceA","priceB","checkedAt","sourceId","bookmaker","seriesId")}}
     return {"version":"6.47","state":"audited","asOf":clock.isoformat(),"startDay":start_day,"days":days,
         "targetCompetitions":base["targetCompetitions"],"selectedCompetitions":len(selected),"archiveDays":sorted(seen_days),
         "missingArchiveDays":sorted(wanted-seen_days),"storedMatches":len(fixtures),
         "matchesWithPairs":len({r["id"] for r in rows}),"freshMatches":len({r["id"] for r in rows if r["fresh"]}),
         "total":len(rows),"page":page,"pageSize":page_size,"rejections":dict(reasons),"leagues":summary,
         "rows":rows[offset:offset+page_size],"verifiedSeasonCoveragePct":None,
+        **({"graphRows":graph_rows} if graph_match_ids is not None else {}),
         **({"seriesTotal":len(history_rows),"series":history_rows[offset:offset+page_size]} if history else {}),
         "note":"Read-only canonical bridge. Explicit same-provider reviewed match/team/season/competition IDs required. Legacy, cross-provider and ambiguous quotes are excluded. Price age uses original observation time; no forecast, official completeness or new data collection."}
 
