@@ -29,13 +29,15 @@ def compare(base,metadata,odds,forms,now):
     # Strict complete-set freshness is separate from per-cell presence.
     counts=collections.Counter(r.get('id') for r in rows)
     a=[r for r in rows if counts[r.get('id')]==1 and O['eligible'](r,day,now)]
-    b=[r for r in merged if counts[r.get('id')]==1 and O['eligible'](r,day,now)]
-    if [r['id'] for r in a]!=[r['id'] for r in b]:raise ValueError('Odds cohort changed')
+    baseline_ids={r['id'] for r in a}
+    b=[r for r in merged if r.get('id') in baseline_ids and O['eligible'](r,day,now)]
+    if [r['id'] for r in a]!=[r['id'] for r in b]:raise ValueError('Baseline odds cohort lost')
+    newly_eligible=sum(counts[r.get('id')]==1 and r.get('id') not in baseline_ids and bool(O['eligible'](r,day,now)) for r in merged)
     c,d=O['counts'](a,now),O['counts'](b,now)
     for k in ('complete','freshComplete'):
         if d[k]<c[k]:raise ValueError('Odds coverage regression')
         fields['verified1X2'+('Fresh' if k=='freshComplete' else '')]=dict(eligible=len(a),before=c[k],after=d[k])
-    return dict(date=day,rows=len(rows),evaluatedRows=x['evaluatedRows'],fields=fields)
+    return dict(date=day,rows=len(rows),evaluatedRows=x['evaluatedRows'],newlyEligibleOdds=newly_eligible,fields=fields)
 def summarize(days):
     totals=collections.defaultdict(lambda:dict(eligible=0,before=0,after=0))
     for day in days:
