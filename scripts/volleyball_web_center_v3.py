@@ -552,7 +552,7 @@ def team_inventory_page(conn,p):
     priority=p.get("priority","");country=p.get("country","");gender=p.get("gender","");season=p.get("season","");query=p.get("q","").casefold()
     form='<form action="/team-inventory">'+select_field("priority",[(v,v) for v in ("A","B","C","D")],priority,"All priorities")+select_field("country",[(v,v) for v in sorted({r["country"] for r in rows})],country,"All countries")+select_field("gender",[("M","Men"),("W","Women")],gender,"All genders")+select_field("season",[(v,v) for v in sorted({s["label"] for r in rows for s in r["seasons"]},reverse=True)],season,"All seasons")+'<label>Team <input name="q" value="'+e(p.get("q",""))+'"></label><button>Filter</button></form>'
     league_key=p.get("league_key","")
-    form=form.replace("<button>Filter</button>",select_field("league_key",[(r["key"],r["league"]+" · "+r["country"]+" · "+r["gender"]) for r in rows],league_key,"All leagues")+"<button>Filter</button>")
+    form=form.replace("<button>Filter</button>",select_field("league_key",[(r["key"],r["league"]+" · "+r["country"]+" · "+r["gender"]) for r in rows if (not priority or r["priority"]==priority) and (not country or r["country"]==country) and (not gender or r["gender"]==gender)],league_key,"All leagues")+"<button>Filter</button>")
     items=[]
     for r in rows:
         if (priority and r["priority"]!=priority) or (country and r["country"]!=country) or (gender and r["gender"]!=gender):continue
