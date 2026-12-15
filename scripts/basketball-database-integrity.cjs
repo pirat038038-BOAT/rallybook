@@ -4,7 +4,7 @@ const A=require('../dist/basketball-center.js');
 const SOURCE='https://api-sports.io/sports/basketball';
 const nonnegative=v=>Number.isSafeInteger(v)&&v>=0;
 function audit(master,manifests,read,now=Date.now()){
- if(master?.sport!=='basketball'||!Array.isArray(master.leagues)||master.leagues.length!==119||!Number.isFinite(now))throw Error('invalid audit scope');
+ if(master?.sport!=='basketball'||!Array.isArray(master.leagues)||!master.leagues.length||master.leagues.some(l=>!l||typeof l.id!=='string'||!l.id.trim())||new Set(master.leagues.map(l=>l.id)).size!==master.leagues.length||!Number.isFinite(now))throw Error('invalid audit scope');
  const issues={},samples=[],MAX=100,leagueResults=master.leagues.map(l=>({id:l.id,provider:A.sourceScope(l)?.provider??null,acceptedRows:0,uniqueRows:0,verifiedFinals:0,boxscoreFilesBound:0,playerFilesBound:0,playerRecords:0}));
  const issue=(code,scope)=>{issues[code]=(issues[code]||0)+1;if(samples.length<MAX)samples.push({code,...scope});};
  const scopes=new Map(),ids=new Set(),byId=new Map(),native=new Map(),accepted=new Map(),boards={};
@@ -82,6 +82,9 @@ function selfTest(assert){
  const board=(d,matches)=>({sport:'basketball',date:d,provider:'API-Basketball',source:SOURCE,sourceOnly:true,checkedAt:d+'T12:00:00Z',matches});
  const make=(docs,m=master,sidecar=null)=>audit(m,{canonical:[],api:Object.keys(docs)},(kind,d)=>{if(kind==='api')return docs[d];if(sidecar)return sidecar;throw Error('missing');},now);
  const r=make({[day]:board(day,[row])});
+ const expanded={...master,leagues:[...master.leagues,{id:'NEW120'}]};
+ assert.equal(make({[day]:board(day,[row])},expanded).leagues.length,120);
+ assert.throws(()=>make({}, {...master,leagues:[l,l]}),/invalid audit scope/);
  assert.equal(r.leagues[0].uniqueRows,1);assert.equal(r.leagues[0].verifiedFinals,1);assert.equal(r.boards.api.assignedRows,1);assert.equal(Object.keys(r.issues).length,0);
  const dup=make({[day]:board(day,[row]),[next]:board(next,[{...row,date:next,start:next+'T10:00:00Z'}])});
  assert.equal(dup.issues.match_id_multiple_dates,1);assert.equal(dup.leagues[0].uniqueRows,0);
