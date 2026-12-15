@@ -29,6 +29,7 @@ on:
       - 'scripts/football-v11-historical-rank-backfill.cjs'
       - 'scripts/football-v11-native-standings-recovery.cjs'
       - 'scripts/football-v11-odds-supplier-coverage.py'
+      - 'scripts/football-v11-league-registration-stage.py'
   workflow_dispatch:
   schedule:
     - cron: '23 * * * *'
@@ -112,6 +113,8 @@ jobs:
         run: node scripts/football-v11-native-standings-recovery.cjs
       - name: Audit declared odds supplier coverage
         run: python scripts/football-v11-odds-supplier-coverage.py
+      - name: Stage reviewed league registrations
+        run: python scripts/football-v11-league-registration-stage.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -150,3 +153,4 @@ jobs:
             football-historical-rank-backfill.json
             football-native-standings-recovery.json
             football-odds-supplier-coverage.json
+            football-league-registration-stage.json
