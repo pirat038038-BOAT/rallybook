@@ -54,9 +54,9 @@ function coverageReport(completed,ids,index){
  }
  const rates=c=>{
   const pct=n=>c.completed?Number((100*n/c.completed).toFixed(2)):null;
-  return {...c,rankAPct:pct(c.rankA),rankBPct:pct(c.rankB),bothPct:pct(c.both),preOddsABPct:pct(c.preOddsAB),comparableRanksPct:pct(c.comparableRanks),chartReadyPct:pct(c.chartReady),targetPct:90,missingBothTarget:Math.max(0,Math.ceil(c.completed*.9)-c.both)};
+  return {...c,rankAPct:pct(c.rankA),rankBPct:pct(c.rankB),bothPct:pct(c.both),preOddsABPct:pct(c.preOddsAB),comparableRanksPct:pct(c.comparableRanks),chartReadyPct:pct(c.chartReady),targetPct:90,missingBothTarget:Math.max(0,Math.ceil(c.completed*.9)-c.both),missingRankATarget:Math.max(0,Math.ceil(c.completed*.9)-c.rankA),missingRankBTarget:Math.max(0,Math.ceil(c.completed*.9)-c.rankB),missingPreOddsTarget:Math.max(0,Math.ceil(c.completed*.9)-c.preOddsAB),missingComparableTarget:Math.max(0,Math.ceil(c.completed*.9)-c.comparableRanks),missingChartTarget:Math.max(0,Math.ceil(c.completed*.9)-c.chartReady)};
  };
- return {...rates(total),groups:[...byGroup.values()].map(rates).sort((a,b)=>b.missingBothTarget-a.missingBothTarget||b.completed-a.completed||a.competition.localeCompare(b.competition))};
+ return {...rates(total),groups:[...byGroup.values()].map(rates).sort((a,b)=>b.missingChartTarget-a.missingChartTarget||b.missingBothTarget-a.missingBothTarget||b.completed-a.completed||a.competition.localeCompare(b.competition))};
 }
 
 function buildOverlay(sport,history,daily,previous={}){
@@ -104,6 +104,7 @@ function selfTest(){
   missingNotZero:buildOverlay('basketball',[],[]).coverage.bothPct===null,
   groupCounts:grouped.groups.length===2&&grouped.completed===2&&grouped.both===1&&grouped.bothPct===50,
   priorityGap:grouped.groups[0].competition==='Other league'&&grouped.groups[0].missingBothTarget===1,
+  targetBreakdown:grouped.missingRankATarget===1&&grouped.missingRankBTarget===1&&grouped.missingPreOddsTarget===1&&grouped.missingComparableTarget===1&&grouped.missingChartTarget===2,
   preOdds:grouped.preOddsAB===1&&grouped.preOddsABPct===50,
   seasonKnown:grouped.groups.some(g=>g.season==='2025/26'&&g.gender==='women'),
   seasonUnknown:buildOverlay('volleyball',[late],[]).coverage.groups[0].season==='Unknown',
