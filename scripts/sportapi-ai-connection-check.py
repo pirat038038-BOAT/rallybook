@@ -26,6 +26,15 @@ def source_dates_for_bangkok(day):
     berlin = ZoneInfo("Europe/Berlin")
     return sorted({t.astimezone(berlin).date().isoformat() for t in (start, end)})
 
+def explicit_fixture_season(row):
+    """Accept only explicit provider fields, never a calendar-derived season."""
+    import re
+    values=[row[k] for k in ('season','season_name') if k in row and row[k] is not None]
+    if not values:return None
+    if any(not isinstance(v,str) or not re.fullmatch(r'[0-9]{4}(?:[/-][0-9]{2}(?:[0-9]{2})?)?',v.strip()) for v in values):return None
+    values={v.strip() for v in values}
+    return next(iter(values)) if len(values)==1 else None
+
 def normalize_fixtures(payload, day):
     """Produce source-scoped rows for internal staging only; no canonical merge."""
     if not isinstance(payload, dict) or payload.get("success") is not True or not isinstance(payload.get("data"), list):
@@ -55,7 +64,9 @@ def normalize_fixtures(payload, day):
         score = [None, None]
         if status in ("FT", "AET", "PENS") and all(type(r.get(k)) is int and 0 <= r[k] <= 100 for k in ("home_score", "away_score")):
             score = [r["home_score"], r["away_score"]]
+        season=explicit_fixture_season(r)
         result.append({
+            **({"sourceSeason":season,"sourceSeasonBasis":"explicit_fixture_field"} if season else {}),
             "id": "sportapi-ai-football-" + str(r["id"]),
             "provider": "SportAPI.ai", "sourceMatchId": r["id"],
             "sourceLeagueId": r["league_id"], "sourceTeamIds": [r["home_id"], r["away_id"]],
