@@ -138,3 +138,40 @@ def build(conn,now,*,priority=None,country=None,gender=None,league_key=None,page
     return {"version":"6.54","state":"audited","asOf":clock.isoformat(),"targetCompetitions":base["targetCompetitions"],
         "ledgerAvailable":ledger,"states":dict(Counter(r["state"] for r in rows)),"total":len(rows),"page":page,"pageSize":page_size,
         "rows":rows[(page-1)*page_size:page*page_size],"note":"Result refresh scope only. Recent successful import attempt does not prove current fixture, odds, rankings or all-column freshness. No scheduler or adapter activation; missing ledger is not success."}
+
+def main():
+    import argparse,json,sqlite3
+    from pathlib import Path
+    from datetime import datetime,timezone
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--db",type=Path,required=True)
+    p.add_argument("--now",default=datetime.now(timezone.utc).isoformat())
+    p.add_argument("--league-key");p.add_argument("--season-id",type=int);p.add_argument("--source-id",type=int)
+    p.add_argument("--input",type=Path,help="Trusted normalized JSON result list")
+    p.add_argument("--apply",action="store_true",help="Explicitly commit results and attempt history")
+    p.add_argument("--init",action="store_true",help="Explicitly migrate existing DB; no import")
+    a=p.parse_args()
+    if not a.db.is_file():p.error("Existing canonical DB required")
+    if a.init and (a.input or a.apply):p.error("Migration must run separately")
+    if a.apply and not a.input:p.error("--apply requires an input batch")
+    if a.input and not all((a.league_key,a.season_id,a.source_id)):p.error("Explicit league, season and source required")
+    mode="rw" if a.init or a.input else "ro"
+    c=sqlite3.connect(a.db.resolve().as_uri()+"?mode="+mode,uri=True)
+    try:
+        if a.init:
+            migrate(c);result={"state":"schema_initialized"}
+        elif a.input:
+            def fetch():
+                with a.input.open("rb") as f:raw=f.read(16*1024*1024+1)
+                if len(raw)>16*1024*1024:raise ValueError("Oversized input")
+                doc=json.loads(raw)
+                if not isinstance(doc,list):raise ValueError("JSON list required")
+                return doc
+            result=refresh(c,a.now,league_key=a.league_key,season_id=a.season_id,source_id=a.source_id,fetch=fetch,dry_run=not a.apply)
+        else:
+            c.execute("PRAGMA query_only=ON")
+            result=build(c,a.now,league_key=a.league_key)
+        print(json.dumps(result,ensure_ascii=False,indent=2))
+        if result.get("outcome")=="failed":raise SystemExit(1)
+    finally:c.close()
+if __name__=="__main__":main()
