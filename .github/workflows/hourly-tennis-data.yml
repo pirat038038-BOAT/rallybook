@@ -177,6 +177,15 @@ jobs:
         env:
           PYTHONDONTWRITEBYTECODE: "1"
         run: python scripts/check-public-readback.py
+      # Fail fast on known regression blockers before any provider reservations.
+      # Post-refresh checks remain mandatory against the newly collected data.
+      - name: Preflight daily reconciliation and shared odds regression
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          TZ: Asia/Bangkok
+        run: |
+          python scripts/check-daily-reconcile.py
+          python scripts/check-hourly-odds.py
       - name: Refresh saved tennis career-high profiles independently
         if: ${{ needs.schedule_gate.outputs.scope != 'publish_only' }}
         env:
