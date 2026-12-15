@@ -218,6 +218,45 @@ with tempfile.TemporaryDirectory() as temp:
  assert 'not confirmed career high' in recovered[url]['records']['singles']['basis']
 
 
+# V4.2: positive local observations for directly checked daily fixture identities.
+with tempfile.TemporaryDirectory() as temp:
+ folder=pathlib.Path(temp)
+ registry=folder/'registry.json'
+ person={'name':'Heliovaara H.','sourceName':'Heliovaara H.','url':url,'profileSource':url,'profileChecked':'2026-01-01','gender':'men','country':'Finland','birthDate':'1989-06-04'}
+ def fixture_registry(p):
+  registry.write_text(json.dumps({'players':{'player/heliovaara':p}}))
+ fixture_registry(person)
+ codes={'finland':'FI','fi':'FI','se':'SE'}
+ day='2026-02-02'
+ publication(day,194,name='Heliovaara Harri')
+ file=folder/(day+'-men-singles.json.gz')
+ pub=json.loads(gzip.decompress(file.read_bytes()))
+ pub['players'][url]['country']='FI'
+ def write_pub():
+  file.write_bytes(gzip.compress(json.dumps(pub).encode()))
+ write_pub()
+ today=dt.date(2026,12,9)
+ def recover(a=None,c=None):
+  a={} if a is None else a
+  s=E['supplement_daily_registry_archive']({} if c is None else c,a,registry,folder,today,codes)
+  return a,s
+ a,s=recover()
+ assert s['addedFields']==1 and a[url]['records']['singles']['rank']==194
+ assert 'not confirmed career high' in a[url]['records']['singles']['basis']
+ assert recover(a)[1]['addedFields']==0
+ assert recover(c={url:({'name':'Other Person'},'men')})[1]['addedFields']==0
+ assert recover(c={url:({'name':p['name'],'birthDate':'1990-01-01'},'men')})[1]['addedFields']==0
+ for bad in ({**person,'profileSource':other},{**person,'profileChecked':'2027-01-01'},{**person,'gender':'women'},{**person,'sourceName':'Other X.'},{**person,'country':'Unknown'}):
+  fixture_registry(bad);assert recover()[1]['addedFields']==0
+ fixture_registry(person)
+ for bad in ({'country':'SE'},{'name':'Wrong Name'},{'birthDate':'1990-01-01'}):
+  original=pub['players'][url].copy();pub['players'][url].update(bad);write_pub()
+  assert recover()[1]['addedFields']==0
+  pub['players'][url]=original
+  write_pub()
+ pub['complete']=False;write_pub();assert recover()[1]['addedFields']==0
+print('PASS DB v4.2 daily registry observed archive recovery, immutable ranks and URL/tour/date/country/name/DOB guards')
+
 # Separate verified career highs from provisional archive fallback and count actual missing cells.
 today=dt.date(2026,12,9)
 audit=E['combined_coverage']({url:(p,None)},{},{},today,archive)['men']
@@ -243,6 +282,18 @@ for row in actual_coverage.values():
   assert row[k+'Rank']+row[k+'ArchiveRankOnly']+row[k+'MissingRank']==row['eligibleProfiles']
   assert row[k+'OfficialDate']+row[k+'ArchiveDateOnly']+row[k+'ArchiveRankOnly']+row[k+'MissingDate']==row['eligibleProfiles']
 print('CAREER_HIGH_REAL_ARCHIVE_AUDIT '+json.dumps({'archiveProfiles':len(actual_archive),'byTour':actual_coverage},sort_keys=True),flush=True)
+
+# Read-only preview against the actual published archive. Do not rewrite data in CI.
+preview=json.loads(json.dumps(actual.get('archiveBestPlayers',{})))
+preview_roster=dict(actual_roster)
+E['ranking_exception_roster'](preview_roster,{},root)
+preview_roster,_=E['daily_roster_candidates'](preview_roster,root/'daily/dates',dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date())
+codes=json.loads((root.parent/'scripts/data/country-codes.json').read_text())
+preview_stats=E['supplement_daily_registry_archive'](preview_roster,preview,root/'daily/upcoming-registry.json',root/'daily/rankings',dt.datetime.now(dt.timezone.utc).date(),codes)
+old_archive=actual.get('archiveBestPlayers',{})
+assert all(preview[u]['records'][k]==r for u,p in old_archive.items() for k,r in p['records'].items())
+assert preview_stats['addedFields']==sum(k not in old_archive.get(u,{}).get('records',{}) for u,p in preview.items() for k in p['records'])
+print('TENNIS_DB_V42_REAL_PREVIEW '+json.dumps(preview_stats,sort_keys=True),flush=True)
 
 # ATP rank-one milestones are strictly URL/name/tour bound, and counted once.
 seeds=E['atp_seed_records'](actual_roster,dt.date(2026,12,9))
