@@ -26,6 +26,7 @@ on:
       - 'scripts/football-v11-provider-failover-plan.py'
       - 'scripts/football-v11-api-quota-plan.py'
       - 'scripts/football-v11-league-classification-review.cjs'
+      - 'scripts/football-v11-historical-rank-backfill.cjs'
   workflow_dispatch:
   schedule:
     - cron: '23 * * * *'
@@ -103,6 +104,8 @@ jobs:
         run: python scripts/football-v11-api-quota-plan.py --hypothetical-budget 0
       - name: Review independent league classification dimensions
         run: node scripts/football-v11-league-classification-review.cjs
+      - name: Stage historical rank backfill from retained archives
+        run: node scripts/football-v11-historical-rank-backfill.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -138,3 +141,4 @@ jobs:
             football-provider-failover-plan.json
             football-api-quota-plan.json
             football-league-classification-review.json
+            football-historical-rank-backfill.json
