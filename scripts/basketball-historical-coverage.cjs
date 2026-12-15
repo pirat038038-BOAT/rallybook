@@ -77,7 +77,7 @@ if(require.main===module){
   let overlay=null;try{overlay=readFile(path.join(dist,'sports-detail','basketball','historical-ranks.json.gz'));}catch{}
   const report=build(master,dates,(k,d)=>readFile(path.join(folders[k],d+'.json.gz')),Date.now(),overlay);
   if(process.argv.includes('--write')){const out=path.join(folders.api,'historical-coverage.json');fs.writeFileSync(out+'.tmp',JSON.stringify(report));fs.renameSync(out+'.tmp',out);}
-  console.log(JSON.stringify(report));
+  console.log(JSON.stringify(process.argv.includes('--write')?{checkedAt:report.checkedAt,leagues:report.leagues.length,windows,archiveDays:Object.fromEntries(Object.entries(report.archives).map(([k,v])=>[k,v.filter(d=>d.status==='valid').length])),requestsAttempted:0}:report));
  }
 }
 module.exports={build,selfTest};
