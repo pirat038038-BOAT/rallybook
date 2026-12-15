@@ -29,6 +29,17 @@ def validate_counts(c,n):
         or c['sourceMissing']+c['sourceWorse']>c['before']):
         raise ValueError('Inconsistent rank counts')
 
+def validate_reasons(r):
+    # Older cycles do not have reason data; do not turn them into zero failures.
+    if 'lookupReasons' not in r:return
+    reasons=r['lookupReasons']
+    if not isinstance(reasons,dict) or set(reasons)!= {'success','failure'}:
+        raise ValueError('Invalid reason groups')
+    for group,total in (('success','lookupSuccesses'),('failure','lookupFailures')):
+        values=reasons[group]
+        if not isinstance(values,dict) or not all(isinstance(k,str) and 0<len(k)<=60 and count(v) for k,v in values.items()) or sum(values.values())!=r[total]:
+            raise ValueError('Inconsistent reason totals')
+
 def validate_row(r):
     t=timestamp(r['checkedAt'])
     if not all(count(r.get(k)) for k in ('attemptedProfiles','selectedProfiles','lookupSuccesses','lookupFailures')):
@@ -41,6 +52,7 @@ def validate_row(r):
     validate_counts(r['total'],2*n)
     if any(r['total'][k]!=sum(r['byDiscipline'][d][k] for d in ('singles','doubles')) for k in FIELDS):
         raise ValueError('Inconsistent discipline totals')
+    validate_reasons(r)
     return t
 
 def streak_performance(data,latest):
@@ -83,7 +95,7 @@ def build(data):
         raise ValueError('History not ordered or latest cycle mismatch')
     last=history[-1]
     keys=('attemptedProfiles','selectedProfiles','lookupSuccesses','lookupFailures','sourcePaused','total','byDiscipline')
-    if any(last[k]!=latest[k] for k in keys):
+    if any(last[k]!=latest[k] for k in keys) or last.get('lookupReasons')!=latest.get('lookupReasons'):
         raise ValueError('Latest values differ from history')
     details=latest['regressionDetails']
     if not isinstance(details,list) or len(details)!=latest['total']['lost']+latest['total']['worse']:
@@ -129,6 +141,11 @@ def self_test():
     assert streak_performance({'profileRecoveryQueue':q},latest)['rows'][0]['resolutionPct'] is None
     q['dailyCareerHighPriority']['selectedByStreakThreshold']['24']=1
     assert streak_performance({'profileRecoveryQueue':q},latest)['state']=='unavailable'
+    with_reasons={**row,'lookupReasons':{'success':{},'failure':{}}}
+    assert validate_row(with_reasons)==timestamp(row['checkedAt'])
+    try:validate_row({**with_reasons,'lookupReasons':{'success':{},'failure':{'timeout':1}}})
+    except ValueError:pass
+    else:raise AssertionError('Invalid failure counts accepted')
     print('PASS recovery report: paused cycle, duplicate, invalid lookup, regression mismatch')
 
 if __name__=='__main__':
