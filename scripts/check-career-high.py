@@ -1572,7 +1572,47 @@ with tempfile.TemporaryDirectory() as tmp:
     sample['players']['player/new-alpha']['name']='A. Alpha'
     path.write_bytes(gzip.compress(json.dumps(sample).encode()))
     assert set(admit({},folder,dt.date.fromisoformat(fixture_day))[0])=={v}
+    # One exact side is still a candidate if the opposite metadata is missing.
+    sample['players']['player/new-alpha']['name']='Alice Alpha'
+    removed=sample['players'].pop('player/new-beta')
+    path.write_bytes(gzip.compress(json.dumps(sample).encode()))
+    partial,partial_stats=admit({},folder,dt.date.fromisoformat(fixture_day))
+    assert set(partial)=={u} and partial_stats['addedProfiles']==1
+    assert E['validated_record'](None,*partial[u],u)=={}
+    # An overlapping canonical participant or an invalid fixture key is never admitted.
+    sample['matches'][0][4]='player/new-alpha'
+    sample['matches'][0][16]['participantKeys']=sample['matches'][0][3:5]
+    path.write_bytes(gzip.compress(json.dumps(sample).encode()))
+    assert not admit({},folder,dt.date.fromisoformat(fixture_day))[0]
+    sample['matches'][0][4]='player/new-beta'
+    sample['players']['player/new-beta']=removed
+    sample['matches'][0][16]['participantKeys']=sample['matches'][0][3:5]
     sample['matches'][0][16]['participantKeys']=['player/new-beta','player/new-alpha']
     path.write_bytes(gzip.compress(json.dumps(sample).encode()))
     assert not admit({},folder,dt.date.fromisoformat(fixture_day))[0]
+# A complete doubles side remains independently eligible, but malformed teams
+# and cross-side shared members cannot be admitted.
+w='https://www.tennisexplorer.com/player/new-gamma/'
+z='https://www.tennisexplorer.com/player/new-delta/'
+team_a='doubles-team/new-alpha/new-beta'
+team_b='doubles-team/new-gamma/new-delta'
+team_sample={'date':fixture_day,'events':{'e':{'gender':'women'}},'players':{
+    team_a:{'url':'https://www.tennisexplorer.com/'+team_a+'/',
+            'members':[{'url':u,'name':'Alice Alpha','gender':'women'},
+                       {'url':v,'name':'Betty Beta','gender':'women'}]}},
+    'matches':[['te-124','12:00','e',team_a,team_b,'scheduled',None,'',[None,None],None,'doubles','Thailand',fixture_day,[],[],'women',
+        {'participantKeys':[team_a,team_b],'matchLocalDate':fixture_day}]]}
+with tempfile.TemporaryDirectory() as tmp:
+    folder=pathlib.Path(tmp);path=folder/(fixture_day+'.json.gz')
+    path.write_bytes(gzip.compress(json.dumps(team_sample).encode()))
+    assert set(admit({},folder,dt.date.fromisoformat(fixture_day))[0])=={u,v}
+    team_sample['players'][team_a]['members'][1]['url']=w
+    path.write_bytes(gzip.compress(json.dumps(team_sample).encode()))
+    assert not admit({},folder,dt.date.fromisoformat(fixture_day))[0]
+    team_sample['players'][team_a]['members'][1]['url']=v
+    team_sample['matches'][0][4]='doubles-team/new-alpha/new-delta'
+    team_sample['matches'][0][16]['participantKeys']=team_sample['matches'][0][3:5]
+    path.write_bytes(gzip.compress(json.dumps(team_sample).encode()))
+    assert not admit({},folder,dt.date.fromisoformat(fixture_day))[0]
+print('PASS: independent exact side admission, missing opposite metadata, overlapping team rejection, no inferred rank.')
 print('PASS: exact daily-only profile admission, directory protection, no inferred rank and reversed participant rejection.')
