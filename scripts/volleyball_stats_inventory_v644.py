@@ -119,8 +119,12 @@ def build(conn,now,*,priority=None,country=None,gender=None,league_key=None,seas
     n=len(matches);offset=(page-1)*page_size
     coverage={k:{"available":len(available[k]),"applicableStored":n,"percent":round(100*len(available[k])/n,2) if n else None,
         "additionalTo90":max(0,(9*n+9)//10-len(available[k]))} for k in ("playerStats","pairedMatchTeamStats","pairedSetTeamStats","pairedLineups","allSetLineups")}
+    per=defaultdict(Counter)
+    for mid,m in matches.items():
+        c=per[m[0]["key"]];c["stored"]+=1
+        for k in coverage:c[k]+=int(mid in available[k])
     return {"version":"6.44","state":"audited","targetCompetitions":base["targetCompetitions"],"storedMatches":n,
-        "missingOptionalTables":sorted(optional-tables),"gaps":dict(gaps),"coverage":coverage,"total":len(rows),
+        "missingOptionalTables":sorted(optional-tables),"gaps":dict(gaps),"coverage":coverage,"perLeague":{k:dict(c) for k,c in per.items()},"total":len(rows),
         "page":page,"pageSize":page_size,"rows":rows[offset:offset+page_size],"details":details,"verifiedSeasonCoveragePct":None,
         "note":"Counts are per stored valid completed match. Player rows do not establish complete appearances; paired team metrics and lineups use one source only. Optional tables absent means unavailable, not zero real-world statistics. No official season coverage verified."}
 
