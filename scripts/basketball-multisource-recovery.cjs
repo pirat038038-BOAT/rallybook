@@ -15,13 +15,13 @@ function discover(master,boards,now=Date.now(),readiness=null){
   for(const r of board.matches){
    if(!r||typeof r.id!=='string'||!r.id)continue;
    const id=String(r.provider)+'|'+r.id;seen.set(id,(seen.get(id)||0)+1);
-   if(r.provider!=='Scores24'||!['men','women'].includes(r.gender))continue;
+   if(r.provider!=='Scores24'||r.sourceConflicts||String(r.genderBasis??'').startsWith('conflicting_')||!['men','women','',null,undefined].includes(r.gender))continue;
    const ctx=(Array.isArray(r.sourceContexts)?r.sourceContexts:[]).filter(c=>c?.provider==='Scores24');
    if(ctx.length!==1)continue;
    const b={provider:'Scores24',leagueSlug:ctx[0].leagueSlug,leagueName:ctx[0].leagueName,sourceCountry:r.country};
-   const candidate={binding:b,gender:r.gender};
+   const gender=r.gender||null,candidate={binding:b,gender};
    if(!A.sourceScope(candidate))continue;
-   const k=JSON.stringify([b.leagueSlug,b.leagueName,b.sourceCountry,r.gender]);
+   const k=JSON.stringify([b.leagueSlug,b.leagueName,b.sourceCountry,gender]);
    if(!nativeScopes.has(k))nativeScopes.set(k,candidate);
   }
   // One selection per scope/date, rather than rescanning for every match.
@@ -29,24 +29,27 @@ function discover(master,boards,now=Date.now(),readiness=null){
    if(!scopes.has(k))scopes.set(k,{...candidate,rows:[]});
    for(const r of A.leagueRows(board,candidate,board.date)){
     // Discovery cannot infer gender from a proposed binding.
-    if(r.gender!==candidate.gender)continue;
+    if((r.gender||null)!==candidate.gender||String(r.genderBasis??'').startsWith('conflicting_'))continue;
     scopes.get(k).rows.push({id:String(r.provider)+'|'+r.id,date:board.date});
    }
   }
  }
  const used=new Set(master.leagues.filter(l=>l.binding?.provider==='Scores24').map(l=>l.binding.leagueSlug));
- const candidates=[...scopes.values()].map(({rows,...s})=>{
+ const observedCandidates=[...scopes.values()].map(({rows,...s})=>{
   const clean=rows.filter(r=>seen.get(r.id)===1);
   return {...s,observedMatches:clean.length,observedDays:new Set(clean.map(r=>r.date)).size,alreadyBound:used.has(s.binding.leagueSlug)};
  }).filter(s=>s.observedMatches>0);
- const slugScopes=new Map();for(const c of candidates)slugScopes.set(c.binding.leagueSlug,(slugScopes.get(c.binding.leagueSlug)||0)+1);
+ const candidates=observedCandidates.filter(c=>['men','women'].includes(c.gender));
+ const unknown=observedCandidates.filter(c=>c.gender===null);
+ const slugScopes=new Map();for(const c of observedCandidates)slugScopes.set(c.binding.leagueSlug,(slugScopes.get(c.binding.leagueSlug)||0)+1);
  const observed=readiness?.sport==='basketball'&&Array.isArray(readiness.leagues)&&readiness.leagues.length===master.leagues.length&&new Set(readiness.leagues.map(l=>l?.id)).size===master.leagues.length&&master.leagues.every(l=>readiness.leagues.some(x=>x.id===l.id&&x.provider===(A.sourceScope(l)?.provider??null)))?new Map(readiness.leagues.map(l=>[l.id,l])):null;
  const reviews=master.leagues.filter(l=>!l.binding||observed?.get(l.id)?.status==='no_matching_rows_in_observed_boards').map(l=>{
   const country=countries[l.country]??l.country;
   const same=candidates.filter(c=>c.gender===l.gender&&(country==='Multi-country'?key(c.binding.leagueName)===key(l.name):key(c.binding.sourceCountry)===key(country)));
-  return {id:l.id,name:l.name,country:l.country,gender:l.gender,currentBinding:l.binding??null,reviewReason:l.binding?'mapped_no_observed_matches':'unmapped',approved:false,candidates:same.map(c=>({...c,scopeConflict:slugScopes.get(c.binding.leagueSlug)>1,exactName:key(c.binding.leagueName)===key(l.name)})).sort((a,b)=>Number(b.exactName)-Number(a.exactName)||b.observedMatches-a.observedMatches)};
+  const pending=unknown.filter(c=>country==='Multi-country'?key(c.binding.leagueName)===key(l.name):key(c.binding.sourceCountry)===key(country));
+  return {id:l.id,name:l.name,country:l.country,gender:l.gender,currentBinding:l.binding??null,reviewReason:l.binding?'mapped_no_observed_matches':'unmapped',approved:false,candidates:same.map(c=>({...c,scopeConflict:slugScopes.get(c.binding.leagueSlug)>1,exactName:key(c.binding.leagueName)===key(l.name)})).sort((a,b)=>Number(b.exactName)-Number(a.exactName)||b.observedMatches-a.observedMatches),genderUnverifiedCandidates:pending.map(c=>({...c,exactName:key(c.binding.leagueName)===key(l.name),scopeConflict:slugScopes.get(c.binding.leagueSlug)>1,reviewRequired:'explicit_gender_and_exact_competition'})).sort((a,b)=>Number(b.exactName)-Number(a.exactName)||b.observedMatches-a.observedMatches)};
  });
- return {schema:1,sport:'basketball',basis:'retained_native_scope_candidates_not_mapping_approval',checkedAt:new Date(now).toISOString(),validBoards,observedScopes:candidates.length,readinessCheckedAt:observed?readiness.checkedAt??null:null,unmappedReviewed:reviews.filter(r=>r.reviewReason==='unmapped').length,mappedWithoutRowsReviewed:reviews.filter(r=>r.reviewReason==='mapped_no_observed_matches').length,reviews,requestsAttempted:0,fixtureCoverage:null};
+ return {schema:1,sport:'basketball',basis:'retained_native_scope_candidates_not_mapping_approval',checkedAt:new Date(now).toISOString(),validBoards,observedScopes:candidates.length,genderUnverifiedScopes:unknown.length,readinessCheckedAt:observed?readiness.checkedAt??null:null,unmappedReviewed:reviews.filter(r=>r.reviewReason==='unmapped').length,mappedWithoutRowsReviewed:reviews.filter(r=>r.reviewReason==='mapped_no_observed_matches').length,reviews,requestsAttempted:0,fixtureCoverage:null};
 }
 function selfTest(){
  const assert=require('node:assert/strict');
@@ -60,7 +63,13 @@ function selfTest(){
  const doc={...b,matches:[row]};
  assert.equal(discover(m,[doc]).reviews[0].candidates[0].observedMatches,1);
  assert.equal(discover(m,[doc,doc]).observedScopes,0);
- assert.equal(discover(m,[{...b,matches:[{...row,gender:null}]}]).observedScopes,0);
+ const pending=discover(m,[{...b,matches:[{...row,gender:null}]}]);
+ assert.equal(pending.observedScopes,0);
+ assert.equal(pending.genderUnverifiedScopes,1);
+ assert.equal(pending.reviews[0].genderUnverifiedCandidates[0].exactName,true);
+ assert.equal(pending.reviews[0].approved,false);
+ assert.equal(discover(m,[{...b,matches:[{...row,gender:null,genderBasis:'conflicting_native_gender'}]}]).genderUnverifiedScopes,0);
+ assert.equal(discover(m,[{...b,matches:[{...row,gender:'',sourceConflicts:['native_gender_conflict']}]}]).genderUnverifiedScopes,0);
  assert.equal(discover(m,[{...b,matches:[{...row,sourceContexts:{}}]}]).observedScopes,0);
  const mapped={...m,leagues:[{...m.leagues[0],binding:{provider:'API-Basketball',leagueId:'139',sourceCountry:'Indonesia',sourceNames:['NBL']}}]};
  const rd={sport:'basketball',leagues:[{id:'1',provider:'API-Basketball',status:'no_matching_rows_in_observed_boards'}]};
