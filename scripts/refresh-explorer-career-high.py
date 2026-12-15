@@ -161,25 +161,34 @@ def daily_roster_candidates(candidates,folder,day,cohorts=None):
             declared={g for g in (row[15],event.get('gender')) if g in ('men','women','mixed')}
             if len(declared)>1 or (row[10]=='singles' and 'mixed' in declared):continue
             gender=next(iter(declared),None)
-            members=[]
+            # The canonical fixture keys prove both sides are distinct. A
+            # missing profile object on one side must not block a fully
+            # bound opposite side from the lookup queue.
+            expected_sides=[]
             for key in row[3:5]:
-                side=doc['players'].get(key,{}) if isinstance(key,str) else {}
-                if not isinstance(side,dict):break
+                if not isinstance(key,str):break
+                pattern=r'player/([a-z0-9-]+)' if row[10]=='singles' else r'doubles-team/([a-z0-9-]+)/([a-z0-9-]+)'
+                match=re.fullmatch(pattern,key)
+                if not match:break
+                expected_sides.append({'https://www.tennisexplorer.com/player/'+v+'/' for v in match.groups()})
+            expected_count=1 if row[10]=='singles' else 2
+            if len(expected_sides)!=2 or any(len(x)!=expected_count for x in expected_sides) or expected_sides[0]&expected_sides[1]:continue
+            members=[]
+            for key,expected in zip(row[3:5],expected_sides):
+                side=doc['players'].get(key,{})
+                if not isinstance(side,dict):continue
                 raw=side.get('url')
-                if not isinstance(raw,str) or raw.rstrip('/')!='https://www.tennisexplorer.com/'+key:break
+                if not isinstance(raw,str) or raw.rstrip('/')!='https://www.tennisexplorer.com/'+key:continue
                 if row[10]=='singles':
-                    if not url_key(raw):break
+                    if url_key(raw) not in expected:continue
                     members.append(side)
                 else:
-                    match=re.fullmatch(r'https://www\.tennisexplorer\.com/doubles-team/([a-z0-9-]+)/([a-z0-9-]+)/?',raw)
                     team=side.get('members')
-                    if not match or not isinstance(team,list) or len(team)!=2 or not all(isinstance(m,dict) for m in team):break
-                    expected={'https://www.tennisexplorer.com/player/'+v+'/' for v in match.groups()}
-                    if len(expected)!=2 or {url_key(m.get('url')) for m in team}!=expected:break
+                    if not isinstance(team,list) or len(team)!=2 or not all(isinstance(m,dict) for m in team):continue
+                    if {url_key(m.get('url')) for m in team}!=expected:continue
                     members.extend(team)
             urls=[url_key(m.get('url')) for m in members]
-            n=2 if row[10]=='singles' else 4
-            if len(urls)!=n or None in urls or len(set(urls))!=n:continue
+            if not urls or None in urls or len(set(urls))!=len(urls):continue
             for u,m in zip(urls,members):
                 if u in candidates:continue
                 name=m.get('name')
@@ -198,7 +207,7 @@ def daily_roster_candidates(candidates,folder,day,cohorts=None):
         result[u]=({'name':items[0][0],'explorerUrl':u,'birthDate':next(iter(births),None)},next(iter(tours),None))
         if cohorts is not None:cohorts.setdefault(u,'dailyOnly')
         added+=1
-    return result,{'addedProfiles':added,'conflictingProfiles':conflicts,'rejectedObservations':rejected,'scope':'today and next three days; exact retained daily fixture and profile URLs; candidate only, requires source profile verification'}
+    return result,{'addedProfiles':added,'conflictingProfiles':conflicts,'rejectedObservations':rejected,'scope':'today and next three days; exact retained daily fixture and individually bound side profile URLs; candidate only, requires source profile verification'}
 
 def validated_record(record,player,tour,url):
     """Count only retained evidence still bound to the current roster identity."""
