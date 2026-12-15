@@ -4,7 +4,8 @@ P=runpy.run_path(str(pathlib.Path(__file__).with_name('publish-github-data.py'))
 ROOT=P['ROOT']
 READERS=('daily.js','career-high-resolver.js','profile.js','players-directory.js')
 PROFILE='career-high.json.gz'
-ALLOWED=set(READERS)|{PROFILE}
+DAILY_PROFILE=P['PROFILE_DAILY']
+ALLOWED=set(READERS)|{PROFILE,DAILY_PROFILE}
 LIMIT=4*1024*1024
 def digest(raw):return hashlib.sha256(raw).hexdigest()
 def payloads(read):
@@ -14,6 +15,7 @@ def payloads(read):
     if not isinstance(data,dict) or not any(isinstance(data.get(k),dict) and data[k] for k in ('players','atpPlayers','explorerPlayers','archiveBestPlayers')):
         raise RuntimeError('Invalid committed profile data')
     out[PROFILE]=gzip.compress(raw,compresslevel=9,mtime=0)
+    out[DAILY_PROFILE]=P['daily_profile_bytes'](raw)
     if any(not b or len(b)>LIMIT for b in out.values()):raise RuntimeError('Recovery asset exceeds safe size')
     return out
 def plan(status,manifest,assets):
@@ -54,6 +56,7 @@ def self_test():
     sample=json.dumps({'players':{'women:1':{'records':{'singles':{'rank':12}}}}}).encode()
     read=lambda p:sample if p=='career-high.json' else b'/* verified reader */'
     assets=payloads(read);assert gzip.decompress(assets[PROFILE])==sample
+    assert json.loads(assets[DAILY_PROFILE])['players']['women:1']['records']['singles']['rank']==12
     old={'daily/index.json':{'sha256':'a'*64,'size':100},'daily/dates/2026-12-10.json.gz':{'sha256':'b'*64,'size':101}}
     proof={'verifiedThrough':'2026-12-10','sourceUpdatedAt':'2026-12-10T09:31:00Z','freshMatches':412}
     state={'revision':'old','proof':proof};manifest={'revision':'old','files':old.copy()}
