@@ -17,6 +17,7 @@ on:
       - 'data/volleyball-priority-a-v6.json'
       - 'data/volleyball-priority-b-v632.json'
       - 'data/volleyball-priority-c-v633.json'
+      - 'data/volleyball-priority-d-v634.json'
       - '.github/workflows/volleyball-v6-regression.yml'
 permissions:
   contents: read
