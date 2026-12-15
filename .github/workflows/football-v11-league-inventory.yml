@@ -1,0 +1,27 @@
+name: Football V11 league inventory
+on:
+  pull_request:
+    paths:
+      - 'scripts/football-v11-league-inventory.cjs'
+      - 'scripts/check-football-v11-league-inventory.cjs'
+      - '.github/workflows/football-v11-league-inventory.yml'
+      - 'dist/football.js'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/check-football-v11-league-inventory.cjs
+      - run: |
+          node scripts/football-v11-league-inventory.cjs > football-league-inventory.json
+          node -e "console.log(require('./football-league-inventory.json').totals)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-league-inventory
+          path: football-league-inventory.json
