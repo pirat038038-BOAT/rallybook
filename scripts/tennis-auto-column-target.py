@@ -167,7 +167,9 @@ def column_recovery_queue(days):
             ids = col.get('missingMatchIds',[])
             queue.append({'date':day['date'],'field':field,'priority':priorities.get(field,2),
                           'coveragePct':col['pct'],'shortfall90':col['shortfall90'],
-                          'missingMatchIds':ids})
+                          'missingMatchIds':ids,
+                          'persistentPriorityMatchIds':day.get('persistentColumnGaps',{}).get(field,{}).get('priorityMatchIds',[]),
+                          'persistentThresholdCounts':day.get('persistentColumnGaps',{}).get(field,{}).get('thresholdCounts',{})})
     return sorted(queue,key=lambda x:(x['date'],x['priority'],-x['shortfall90'],x['field']))
 
 RANK_STREAK_FIELDS=('numericRankA','numericRankB','careerHighA','careerHighB')
@@ -203,6 +205,44 @@ def rank_gap_streaks(current, previous, now_stamp, previous_stamp, same_high_def
             prior=old_rows.get(mid) if prior_missing is not None and mid in prior_missing else None
             rows[mid]=prior+1 if type(prior) is int and 1<=prior<1000000 else 1
         result[field]={'byMatchId':rows,'thresholdCounts':{str(n):sum(v>=n for v in rows.values()) for n in RANK_STREAK_THRESHOLDS},'longest':max(rows.values(),default=0)}
+    return result
+
+PERSISTENT_HOURS=(3,6,12,24,48)
+
+def persistent_column_gaps(current, previous, now_stamp, previous_stamp, same_high_definition):
+    """Track elapsed hours of continuously observed missing cells, not retry counts."""
+    def instant(value):
+        try:
+            t=dt.datetime.fromisoformat(value.replace('Z','+00:00'))
+            return t if t.tzinfo is not None else None
+        except (AttributeError,TypeError,ValueError,OverflowError):return None
+    def missing_ids(c):
+        if not isinstance(c,dict):return None
+        a,b=c.get('eligibleMatchIds'),c.get('missingMatchIds')
+        if not isinstance(a,list) or not isinstance(b,list) or not all(isinstance(x,str) for x in a+b):return None
+        aa,bb=set(a),set(b)
+        if len(aa)!=len(a) or len(bb)!=len(b) or len(a)!=c.get('eligible') or len(b)!=c.get('missing') or not bb<=aa:return None
+        return bb
+    now,old=instant(now_stamp),instant(previous_stamp)
+    if not now or current.get('state')!='checked':return {}
+    contiguous=bool(old and 0<(now-old).total_seconds()<=7200 and previous.get('state')=='checked')
+    result={}
+    for field,col in current.get('columns',{}).items():
+        missing=missing_ids(col)
+        if missing is None:continue
+        prior=missing_ids(previous.get('columns',{}).get(field)) if contiguous and (not field.startswith('careerHigh') or same_high_definition) else None
+        prior_rows=previous.get('persistentColumnGaps',{}).get(field,{}).get('firstObservedByMatchId',{}) if prior is not None else {}
+        if not isinstance(prior_rows,dict):prior_rows={}
+        first={};ages={}
+        for mid in sorted(missing):
+            start=instant(prior_rows.get(mid)) if prior is not None and mid in prior else None
+            if start is None or start>old:start=now
+            first[mid]=start.isoformat()
+            ages[mid]=(now-start).total_seconds()/3600
+        result[field]={'firstObservedByMatchId':first,
+                       'thresholdCounts':{str(h):sum(v>=h for v in ages.values()) for h in PERSISTENT_HOURS},
+                       'longestHours':round(max(ages.values(),default=0),2),
+                       'priorityMatchIds':sorted((mid for mid in ages if ages[mid]>=3),key=lambda mid:(-ages[mid],mid))}
     return result
 
 def classify_profile_requests(requests, runner=subprocess.run):
@@ -283,6 +323,20 @@ def self_test():
     assert rank_gap_streaks(fresh,streak_day,now_stamp,(now-dt.timedelta(hours=3)).isoformat(),True)['careerHighA']['longest']==1
     assert rank_gap_streaks({'state':'unavailable'},streak_day,now_stamp,old_stamp,True)=={}
     assert rank_gap_streaks(sample(['a','b'],[],'careerHighA'),streak_day,now_stamp,old_stamp,True)['careerHighA']['longest']==0
+    # Real elapsed time, not number of audits; reset when evidence is interrupted.
+    previous_gap={}
+    for h in range(49):
+        current_gap=sample(['a','b'],['a'])
+        stamp=(now+dt.timedelta(hours=h)).isoformat()
+        prev_stamp=(now+dt.timedelta(hours=h-1)).isoformat()
+        current_gap['persistentColumnGaps']=persistent_column_gaps(current_gap,previous_gap,stamp,prev_stamp,True)
+        previous_gap=current_gap
+    p=current_gap['persistentColumnGaps']['priceAB']
+    assert p['longestHours']==48 and all(p['thresholdCounts'][str(h)]==1 for h in PERSISTENT_HOURS)
+    assert p['priorityMatchIds']==['a']
+    assert persistent_column_gaps(sample(['a'],[]),current_gap,(now+dt.timedelta(hours=49)).isoformat(),stamp,True)['priceAB']['longestHours']==0
+    assert persistent_column_gaps(sample(['a'],['a']),current_gap,(now+dt.timedelta(hours=51)).isoformat(),stamp,True)['priceAB']['longestHours']==0
+    assert persistent_column_gaps({'state':'missing'},current_gap,stamp,prev_stamp,True)=={}
     class Result:
         stdout=''
     calls=[]
@@ -392,10 +446,12 @@ def main():
     for d in days:
         d['rankRecoveryPriorities']=rank_recovery_priorities(d)
         d['rankGapStreaks']=rank_gap_streaks(d,prior_days.get(d['date'],{}),report['generatedAt'],prior_stamp,same_definition)
+        d['persistentColumnGaps']=persistent_column_gaps(d,prior_days.get(d['date'],{}),report['generatedAt'],prior_stamp,same_definition)
+    report['persistentColumnGapPolicy']='Elapsed hours since first continuously observed missing cell; same date and match ID; resets on recovery, unavailable evidence, gap over two hours, or career-high definition change. Not provider attempts.'
     report['columnRecoveryQueue']=column_recovery_queue(days)
     report['todayTargetMet']=report['sourceFreshness']['state']=='fresh' and bool(days and days[0].get('allApplicableMet'))
     tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':')),encoding='utf-8');os.replace(tmp,dest)
-    print(json.dumps({'date':report['date'],'days':[{k:v for k,v in d.items() if k not in ('columns','rankGroups','rankGroupChanges','rankRecoveryPriorities','beforeAfter','rankGapStreaks')} for d in days]},ensure_ascii=False),flush=True)
+    print(json.dumps({'date':report['date'],'days':[{k:v for k,v in d.items() if k not in ('columns','rankGroups','rankGroupChanges','rankRecoveryPriorities','beforeAfter','rankGapStreaks','persistentColumnGaps')} for d in days]},ensure_ascii=False),flush=True)
     summary=os.environ.get('GITHUB_STEP_SUMMARY')
     if summary:
         with open(summary,'a',encoding='utf-8') as out:
