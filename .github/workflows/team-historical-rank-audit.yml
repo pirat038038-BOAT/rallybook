@@ -24,7 +24,18 @@ jobs:
           node-version: '22'
       - run: node scripts/build_team_historical_ranks.cjs --self-test
       - name: Read retained match archives (dry run)
-        run: node scripts/build_team_historical_ranks.cjs > team-historical-rank-audit.jsonl
+        run: |
+          node scripts/build_team_historical_ranks.cjs --review-dir team-rank-review > team-historical-rank-audit.jsonl
+          node <<'JS'
+          const fs=require('node:fs'),z=require('node:zlib');
+          const rows=fs.readFileSync('team-historical-rank-audit.jsonl','utf8').trim().split('\n').map(JSON.parse);
+          for(const r of rows){
+            const doc=JSON.parse(z.gunzipSync(fs.readFileSync('team-rank-review/'+r.sport+'-historical-ranks.json.gz')));
+            if(doc.sport!==r.sport||doc.entries.length!==r.entries||doc.coverage.completed!==r.completed||doc.coverage.both!==r.both)throw Error('Review overlay differs from report: '+r.sport);
+          }
+          JS
+          git diff --exit-code -- dist
+          test -z "$(git ls-files --others --exclude-standard -- dist)"
       - name: Summarize actual archive coverage
         run: |
           node <<'JS'
@@ -43,6 +54,8 @@ jobs:
         if: always()
         with:
           name: team-historical-rank-audit
-          path: team-historical-rank-audit.jsonl
+          path: |
+            team-historical-rank-audit.jsonl
+            team-rank-review/
           if-no-files-found: ignore
           retention-days: 7
