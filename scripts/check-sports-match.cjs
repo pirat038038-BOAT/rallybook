@@ -133,3 +133,27 @@ console.log('PASS: verified basketball box score binding, finite metrics, source
  assert(csv.includes("\"'=unsafe\"")&&csv.includes('missing_rank_a; missing_prematch_odds')&&!csv.includes('League B'));
  console.log('PASS: recovery dashboard combined filters and CSV safety');
  }
+
+ // V3.1: dual axis rank gap, missing observations, chart-only filters and side orientation.
+ {
+ const rank=(n,patch={})=>({rank:n,provider:'Test',source:'https://example.com/ranks',season:'2026',league:'League',scope:'overall',checkedAt:'2026-11-14T08:00:00Z',...patch});
+ const rows=Array.from({length:8},(_,i)=>({...base,id:'gap-'+i,aId:'11',bId:'12',date:'2026-11-'+(14+i),start:'2026-11-'+(14+i)+'T10:00:00Z',country:i<3?'JP':'TH',competition:i===7?'Other':'League',standings:i===6?[]:[rank(i%2?8:4),rank(i%2?4:8)],prices:[1.75,2.1],priceInfo:{phase:'prematch',checkedAt:'2026-11-14T09:00:00Z'}}));
+ const {buildOverlay}=require('./build_team_historical_ranks.cjs');
+ for(const sport of ['football','basketball','volleyball']){
+  const bound=M.attachTeamRankOverlay(rows,sport,buildOverlay(sport,rows,[]));
+  const p=M.teamRankModel(bound,'A'),html=M.teamRankChart(p,'gap');
+  assert.equal(p.length,8);
+  assert.equal(p[6].rankGap,null);
+  assert.equal((html.match(/data-rank-gap-bar=/g)||[]).length,7);
+  for(const field of ['gap','own','opp'])assert(html.includes('data-series="'+field+'"'));
+  assert(html.includes('>+4</text>')&&html.includes('>-4</text>')&&!html.includes('NaN'));
+  assert.equal(M.teamRankModel(bound,'B')[0].rankGap,-4);
+  assert.equal(M.teamRankWindow(bound,'A',{limit:'5'}).map(r=>r.id).join(','),'gap-3,gap-4,gap-5,gap-6,gap-7');
+  assert.equal(M.teamRankWindow(bound,'A',{country:'TH',competition:'League',limit:'5'}).length,4);
+  assert.equal(M.teamRankWindow(bound,'A',{country:'XX'}).length,0);
+  const different={...rows[0],standings:[rank(4),rank(8,{scope:'Other'})]};
+  assert(!M.teamRankChart(M.teamRankModel([different],'A'),'gap').includes('data-rank-gap-bar'));
+  assert(M.teamRankChart(M.teamRankModel([{...rows[0],standings:[]}],'A'),'gap').includes('ยังไม่มี'));
+ }
+ console.log('PASS: V3.1 match window and dual-axis rank gap across three sports');
+ }
