@@ -25,4 +25,5 @@ jobs:
       - run: python scripts/check-career-high.py
       - run: node scripts/check-career-high-ui.cjs
       - run: node scripts/check-daily-ui.cjs
-      - run: node scripts/audit-daily-career-high-local.cjs
+      - if: always()
+        run: node scripts/audit-daily-career-high-local.cjs --scan-publications
