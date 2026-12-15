@@ -25,6 +25,7 @@ on:
       - 'scripts/football-v11-league-admission-review.py'
       - 'scripts/football-v11-provider-failover-plan.py'
       - 'scripts/football-v11-api-quota-plan.py'
+      - 'scripts/football-v11-league-classification-review.cjs'
   workflow_dispatch:
   schedule:
     - cron: '23 * * * *'
@@ -100,6 +101,8 @@ jobs:
         run: python scripts/football-v11-provider-failover-plan.py
       - name: Build quota-safe recovery work plan
         run: python scripts/football-v11-api-quota-plan.py --hypothetical-budget 0
+      - name: Review independent league classification dimensions
+        run: node scripts/football-v11-league-classification-review.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -134,3 +137,4 @@ jobs:
             football-league-admission-review.csv
             football-provider-failover-plan.json
             football-api-quota-plan.json
+            football-league-classification-review.json
