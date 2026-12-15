@@ -81,11 +81,12 @@ def source_freshness(stamp, now):
     except (AttributeError,TypeError,ValueError,OverflowError):
         return {'state':'unavailable','ageMinutes':None}
 
-def compare_missing(current, previous):
+def compare_missing(current, previous, same_high_definition=True):
     """Compare exact eligible match IDs only, not changing denominators."""
     if current.get('state')!='checked' or previous.get('state')!='checked':return {}
     result={}
     for key, col in current.get('columns',{}).items():
+        if key in ('careerHighA','careerHighB') and not same_high_definition:continue
         old=previous.get('columns',{}).get(key,{})
         if not all(isinstance(x.get('eligibleMatchIds'),list) and isinstance(x.get('missingMatchIds'),list) for x in (col,old)):continue
         before=set(old['missingMatchIds']);after=set(col['missingMatchIds'])
@@ -122,7 +123,7 @@ def before_after(current,previous,same_high_definition=False):
             'addedEligible':len(b-a),'removedEligible':len(a-b)}
     return output
 
-def compare_rank_groups(current, previous):
+def compare_rank_groups(current, previous, same_high_definition=True):
     """Only compare IDs that remain eligible in the same group on the same date."""
     if current.get('state')!='checked' or previous.get('state')!='checked':return {}
     result={}
@@ -132,7 +133,7 @@ def compare_rank_groups(current, previous):
         for name,group in buckets.items():
             if name not in old:continue
             delta=compare_missing({'state':'checked','columns':group['columns']},
-                                  {'state':'checked','columns':old[name]['columns']})
+                                  {'state':'checked','columns':old[name]['columns']},same_high_definition)
             if delta:result[axis][name]=delta
     return result
 
@@ -193,6 +194,12 @@ def self_test():
     assert before_after(sample(['z'],[]),before)['priceAB']['deltaPercentagePoints'] is None
     assert before_after(sample(['a'],[],'careerHighA'),sample(['a'],['a'],'careerHighA'))['careerHighA']['state']=='definition_changed'
     assert before_after(sample(['a'],[],'careerHighA'),sample(['a'],['a'],'careerHighA'),True)['careerHighA']['deltaPercentagePoints']==100
+    assert compare_missing(sample(['a'],[],'careerHighA'),sample(['a'],['a'],'careerHighA'),False)=={}
+    assert compare_missing(sample(['a'],[],'careerHighA'),sample(['a'],['a'],'careerHighA'),True)['careerHighA']['recovered']==1
+    group_before={'state':'checked','rankGroups':{'discipline':{'WS':sample(['a'],['a'],'careerHighA')}}}
+    group_after={'state':'checked','rankGroups':{'discipline':{'WS':sample(['a'],[],'careerHighA')}}}
+    assert compare_rank_groups(group_after,group_before,False)=={'discipline':{}}
+    assert compare_rank_groups(group_after,group_before,True)['discipline']['WS']['careerHighA']['recovered']==1
     row=[None]*16;row[2]='event';row[10]='singles';row[15]='women'
     col={'eligibleMatchIds':['te-1'],'missingMatchIds':['te-1']}
     grouped=grouped_rank_coverage({'te-1':[row]},{'event':{'level':'ITF_W15'}},{'numericRankA':col})
@@ -287,10 +294,10 @@ def main():
     if isinstance(previous,dict) and previous.get('auditState')=='checked':
         previous_days={d['date']:d for d in previous.get('days',[]) if isinstance(d,dict) and 'date' in d}
         for d in days:
-            d['changeSincePreviousAudit']=compare_missing(d,previous_days.get(d['date'],{}))
-            d['rankGroupChanges']=compare_rank_groups(d,previous_days.get(d['date'],{}))
             old_day=previous_days.get(d['date'],{})
             same_definition=previous.get('careerHighCoverageDefinition')==report['careerHighCoverageDefinition']
+            d['changeSincePreviousAudit']=compare_missing(d,old_day,same_definition)
+            d['rankGroupChanges']=compare_rank_groups(d,old_day,same_definition)
             d['beforeAfter']={'beforeGeneratedAt':previous.get('generatedAt'),'afterGeneratedAt':report['generatedAt'],
                 'beforeFixtureSourceUpdatedAt':previous.get('fixtureSourceUpdatedAt'),'afterFixtureSourceUpdatedAt':report['fixtureSourceUpdatedAt'],
                 'columns':before_after(d,old_day,same_definition)}
