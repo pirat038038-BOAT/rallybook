@@ -36,7 +36,7 @@ MODULES=(
  ("quality","Data Quality","/history-inventory"),
  ("auto_update","Auto Update (hourly)","/hourly-health"),
  ("performance","Performance","/performance"),
- ("export","CSV/Excel Export",""),
+ ("export","CSV/Excel Export","/export"),
 )
 def build(conn,now,*,priority=None,country=None,gender=None,league_key=None):
     clock=_stamp(now)
@@ -100,7 +100,7 @@ def build(conn,now,*,priority=None,country=None,gender=None,league_key=None):
             "quality":measured(c["fixtures"],"stored fixture denominator; inspect detailed quality audits"),
             "auto_update":unknown("use scoped result refresh health ledger; automatic provider scheduling not enabled"),
             "performance":unknown("local index and query benchmark available; production latency not measured"),
-            "export":{"state":"matrix_csv_ready","count":None,"basis":"filtered matrix CSV only; full league Excel export pending"},
+            "export":{"state":"matrix_csv_ready","count":None,"basis":"filtered CSV and Excel export center; dataset-specific row limits apply"},
         }
         rows.append({**{k:r[k] for k in ("key","priority","country","gender","league","canonicalId")},
                      "bindingState":r["state"],"storedSeasons":len(r["seasons"]),
