@@ -143,7 +143,7 @@ def can_extend(entry, new):
             all(all(key in fresh and fresh[key] == value for key, value in old.items()) for old, fresh in zip(old_stats, new_stats)) and
             (any(len(fresh) > len(old) for old, fresh in zip(old_stats, new_stats)) or
              ('playerBoxscore' not in entry and 'playerBoxscore' in new) or
-             PLAYERS['shooting_extension'](entry.get('playerBoxscore'),new.get('playerBoxscore')) or
+             PLAYERS['player_stats_extension'](entry.get('playerBoxscore'),new.get('playerBoxscore')) or
              ('matchEvents' not in entry and 'matchEvents' in new)))
 
 
@@ -190,7 +190,7 @@ def collect(dist, day, summaries, fetch_ids=(), apply=False, now=None, fetch=fet
                 # new player payload cannot replace accepted player evidence.
                 prior_players=entries[mid]['playerBoxscore']
                 fresh_players=entry.get('playerBoxscore')
-                if fresh_players is not None and PLAYERS['shooting_extension'](prior_players,fresh_players):
+                if fresh_players is not None and PLAYERS['player_stats_extension'](prior_players,fresh_players):
                     # Never replace a newer player observation with an older one.
                     if BOX['instant'](fresh_players['checkedAt']) <= BOX['instant'](prior_players['checkedAt']):
                         counts['retained'] += 1
@@ -222,7 +222,7 @@ def collect(dist, day, summaries, fetch_ids=(), apply=False, now=None, fetch=fet
         row, feed, year = eligible[mid]
         if mid in entries:
             valid = retained_for(entries[mid], row, feed, year, clock())
-            if not (valid and refresh_missing_players and (PLAYERS['missing_shooting'](entries[mid].get('playerBoxscore')) or not entries[mid].get('matchEvents'))):
+            if not (valid and refresh_missing_players and (PLAYERS['missing_player_stats'](entries[mid].get('playerBoxscore')) or not entries[mid].get('matchEvents'))):
                 counts['retained' if valid else 'conflicts'] += 1
                 continue
         counts['requests'] += 1
