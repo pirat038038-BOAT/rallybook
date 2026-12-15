@@ -74,6 +74,7 @@ function tournamentAddKickoff(g,m){
  const t=typeof m.time==='string'?m.time.trim():'';
  if(!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t))return;
  g.timedMatches=(g.timedMatches||0)+1;
+ g.kickoffTimes??={};g.kickoffTimes[t]=(g.kickoffTimes[t]||0)+1;
  if(!g.firstTime||t<g.firstTime)g.firstTime=t;
  if(!g.lastTime||t>g.lastTime)g.lastTime=t;
 }
