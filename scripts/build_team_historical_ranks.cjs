@@ -130,9 +130,48 @@ function missingRankReason(candidates,start){
  if(present.some(v=>!Number.isFinite(time(v?.checkedAt))))return 'missing_observation_time';
  return 'invalid_rank_or_scope_evidence';
 }
+// Reuse a native table observation for another fixture only when both teams,
+// table identity, gender, season, scope, source and observation time agree.
+function nativeTableContext(r,sport){
+ if(!identity(r)||!['basketball','volleyball'].includes(sport)||!['men','women'].includes(r.gender)||!['ESPN','Scores24'].includes(r.provider))return null;
+ const ids=[String(r.aId),String(r.bId)];
+ const contexts=(Array.isArray(r.sourceContexts)?r.sourceContexts:[]).filter(c=>c?.provider===r.provider&&c.tableEligible!==false&&c.leagueName===r.competition&&Array.isArray(c.teamIds)&&c.teamIds.length===2&&c.teamIds.every((v,i)=>String(v)===ids[i])&&typeof c.tableKey==='string'&&c.tableKey.startsWith(r.provider+'|'+sport+(r.provider==='ESPN'?'/':'|'))&&(r.provider!=='ESPN'||(Number.isSafeInteger(c.seasonYear)&&c.tableKey.endsWith('|'+c.seasonYear))));
+ const keys=[...new Set(contexts.map(c=>c.tableKey))];if(keys.length!==1)return null;
+ return {key:JSON.stringify([r.provider,keys[0],r.country??null,r.gender,r.discipline??null]),ids,seasonYear:contexts[0].seasonYear};
+}
+function nativeTableArchive(sport,rows){
+ const index=new Map();
+ for(const r of rows){
+  const c=nativeTableContext(r,sport);if(!c)continue;
+  for(let i=0;i<2;i++){
+   const v=r.standings?.[i];if(!v||v.basis!=='latest_verified_table'||v.provider!==r.provider||String(v.teamId)!==c.ids[i]||v.gender!==r.gender||v.league!==r.competition||!validRank(v,time(r.start))||(r.provider==='ESPN'&&v.seasonYear!==c.seasonYear))continue;
+   const key=JSON.stringify([c.key,v.source,v.checkedAt,v.season,v.league,v.scope,v.group??null,v.conference??null,v.split??null]);
+   if(!index.has(c.key))index.set(c.key,new Map());
+   const tables=index.get(c.key);if(!tables.has(key))tables.set(key,new Map());
+   const teams=tables.get(key),prior=teams.get(c.ids[i]);
+   if(prior===null||prior&&prior.rank!==v.rank)teams.set(c.ids[i],null);else teams.set(c.ids[i],v);
+  }
+ }
+ return index;
+}
+function nativeTablePair(r,sport,index){
+ const c=nativeTableContext(r,sport);if(!c)return [];
+ const tables=index.get(c.key);if(!tables)return [];
+ const start=time(r.start),pairs=[];
+ for(const teams of tables.values()){
+  const pair=c.ids.map(id=>teams.get(id));if(!pair.every(v=>v&&validRank(v,start)&&start-time(v.checkedAt)<=86400000)||pair[0].rank===pair[1].rank)continue;
+  pairs.push(pair);
+ }
+ pairs.sort((a,b)=>time(b[0].checkedAt)-time(a[0].checkedAt));
+ const best=pairs[0];if(!best)return [];
+ const signature=p=>JSON.stringify(p.map(v=>[v.rank,v.provider,v.season,v.league,v.scope,v.group??null,v.conference??null,v.split??null]));
+ if(pairs.some(p=>time(p[0].checkedAt)===time(best[0].checkedAt)&&signature(p)!==signature(best)))return [];
+ return best;
+}
 function buildOverlay(sport,history,daily,previous={},snapshotDay=null){
  if(!sports.includes(sport)||!Array.isArray(history)||!Array.isArray(daily))throw Error('Invalid archive input');
  const groups=new Map(),ids=new Map();
+ const nativeIndex=nativeTableArchive(sport,[...history,...daily]);
  function add(r){
   const key=identity(r);if(!key)return;
   const id=String(r.id),identities=ids.get(id)||new Set();identities.add(key);ids.set(id,identities);
@@ -140,7 +179,7 @@ function buildOverlay(sport,history,daily,previous={},snapshotDay=null){
   const g=groups.get(key);
   if(r.priceInfo||r.prices?.some(v=>v!=null))g.observedPriceRows.push(r);
   if(prePrices(r))g.priceRows.push(r);
-  const retained=sport==='football'?retainedFootballRanks(r):[];
+  const retained=sport==='football'?retainedFootballRanks(r):nativeTablePair(r,sport,nativeIndex);
   for(let side=0;side<2;side++)g.ranks[side].push(r.historicalRanks?.[side],r.standings?.[side],r.footballDataStandings?.[side],retained[side]);
  }
  history.forEach(add);daily.forEach(add);
@@ -215,7 +254,16 @@ function selfTest(){
  const pricedDaily={...old,prices:[1.8,2.1],priceInfo:{phase:'prematch',checkedAt:'2026-12-01T09:00:00Z'}};
  const conflictingRank=buildOverlay('football',[late],[old,{...old,standings:[s(3),s(8)]}]);
  const conflictingPrice=buildOverlay('football',[late],[{...old,prices:[1.8,2.1],priceInfo:{phase:'prematch',checkedAt:'2026-12-01T09:00:00Z'}},{...old,prices:[1.9,2.1],priceInfo:{phase:'prematch',checkedAt:'2026-12-01T09:00:00Z'}}]);
+ const native={...r,provider:'ESPN',gender:'men',discipline:'teams',country:'US',competition:'NBA',sourceContexts:[{provider:'ESPN',tableKey:'ESPN|basketball/nba|2026',leagueName:'NBA',seasonYear:2026,teamIds:['1','2']}]};
+ const nativeStanding=(id,rank)=>({...s(rank),provider:'ESPN',teamId:id,league:'NBA',gender:'men',seasonYear:2026,basis:'latest_verified_table'});
+ const donor={...native,id:'donor',standings:[nativeStanding('1',4),nativeStanding('2',8)]};
  const checks={
+  nativeTableRecover:buildOverlay('basketball',[native],[donor]).coverage.both===1,
+  nativeTableRejectCrossGender:buildOverlay('basketball',[{...native,gender:'women'}],[donor]).coverage.both===0,
+  nativeTableRejectWrongTable:buildOverlay('basketball',[{...native,sourceContexts:[{...native.sourceContexts[0],tableKey:'ESPN|basketball/nba-other|2026'}]}],[donor]).coverage.both===0,
+  nativeTableRejectLate:buildOverlay('basketball',[{...native,start:'2026-12-01T07:00:00Z'}],[donor]).coverage.both===0,
+  nativeTableRejectOld:buildOverlay('basketball',[{...native,start:'2026-12-03T12:00:00Z'}],[donor]).coverage.both===0,
+  nativeTableRejectAmbiguous:buildOverlay('basketball',[native],[donor,{...donor,id:'other',standings:[nativeStanding('1',5),nativeStanding('2',8)]}]).coverage.both===0,
   explicitRankConflict:conflictingRank.entries[0]?.rankConflicts?.[0]===true&&conflictingRank.entries[0]?.ranks[0]===null,
   explicitOddsConflict:conflictingPrice.entries[0]?.prematchConflict===true&&!conflictingPrice.entries[0]?.prematch,
   recoverDailyOdds:buildOverlay('football',[late],[pricedDaily]).coverage.chartReady===1,
