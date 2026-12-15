@@ -393,3 +393,16 @@ assert hc['groups']['15-30']['observedSourceDays']==1
 assert hc['groups']['15-30']['afterDayObserved']==1
 assert hc['groups']['15-30']['missingSourceDays']==15
 print('PASS: bounded older football history rotation, near-date priority and observed source-day gap counts')
+
+# Explicit provider season must survive fixture normalization; absent and
+# contradictory season fields never authorize a historical rank join.
+season_row={'id':100,'home_id':2,'away_id':3,'league_id':1,'home_team':'Alpha','away_team':'Beta','league_name':'League','kickoff_utc':'2026-12-01T10:00:00Z','status':'FT','home_score':1,'away_score':0}
+def normalized_season(**fields):
+    return M['PROBE']['normalize_fixtures']({'success':True,'data':[{**season_row,**fields}]},'2026-12-01')[0]
+assert normalized_season(season='2026/27')['sourceSeason']=='2026/27'
+assert normalized_season(season_name='2026/27')['sourceSeasonBasis']=='explicit_fixture_field'
+assert 'sourceSeason' not in normalized_season()
+assert 'sourceSeason' not in normalized_season(season='2026/27',season_name='2027/28')
+assert 'sourceSeason' not in normalized_season(season=True)
+assert 'sourceSeason' not in normalized_season(season='unknown')
+print('PASS: explicit fixture season normalization (6 cases)')
