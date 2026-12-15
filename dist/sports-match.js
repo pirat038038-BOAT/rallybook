@@ -115,8 +115,9 @@ function teamRankAt(r,side){
   return Number.isFinite(at)&&Number.isFinite(effective)&&effective<=at&&at<start;
  }).sort((a,b)=>rankTime(b.checkedAt)-rankTime(a.checkedAt));
  const s=candidates[0];if(!s)return null;
- const scope=JSON.stringify([s.provider,s.league||'',s.scope||'',s.season,s.group||s.conference||'',s.split||'overall']);
- if(candidates.some(c=>rankTime(c.checkedAt)===rankTime(s.checkedAt)&&(c.rank!==s.rank||JSON.stringify([c.provider,c.league||'',c.scope||'',c.season,c.group||c.conference||'',c.split||'overall'])!==scope)))return null;
+ const scopeKey=v=>JSON.stringify([v.provider,v.league??null,v.scope??null,v.season,v.group??null,v.conference??null,v.split??null]);
+ const scope=scopeKey(s);
+ if(candidates.some(c=>rankTime(c.checkedAt)===rankTime(s.checkedAt)&&(c.rank!==s.rank||scopeKey(c)!==scope)))return null;
  return {rank:s.rank,scope,label:[s.league,s.scope,s.season,s.group||s.conference].filter(Boolean).join(' · '),checkedAt:s.checkedAt,source:s.source};
 }
 function teamRankCell(r,side){
