@@ -1599,6 +1599,31 @@ def ranking_exception_priority(folder,candidates,gaps,today):
             if key.endswith('-doubles') and u in mixed_members:item['types'].append('mixed')
     return result
 
+def rank_retry_policy(verified,reason):
+    """Conservative retry delays; never shorten an existing source cooldown."""
+    if reason in ('profile_not_found','no_verified_high','name_mismatch','birth_date_mismatch','tour_mismatch','redirected_profile','invalid_profile_url'):
+        return 7*86400,'evidence_or_identity'
+    if reason in ('profile_structure','tour_missing','parse_error','oversized_profile'):
+        return max(3*86400,7*86400 if len(verified)==2 else 86400),'structure_review'
+    if reason in ('access_denied','rate_limited'):
+        return max(86400,7*86400 if len(verified)==2 else 86400),'source_restricted'
+    if reason in ('timeout','transport_error','http_error'):
+        return 7*86400 if len(verified)==2 else 86400,'transient'
+    return 7*86400 if len(verified)==2 else 86400,'normal'
+
+def daily_retry_readiness(gaps,verified,attempts,outcomes,now,paused):
+    """Disjoint profile counts, not provider requests or verified rank fields."""
+    report={'eligibleProfiles':len(gaps),'ready':0,'coolingDown':0,'sourcePaused':0,'byPolicy':{}}
+    for url in gaps:
+        reason=outcomes.get(url,{}).get('reason')
+        delay,policy=rank_retry_policy(verified.get(url,{}),reason)
+        if url not in attempts:policy='first_attempt'
+        row=report['byPolicy'].setdefault(policy,{'profiles':0,'ready':0,'coolingDown':0,'sourcePaused':0})
+        row['profiles']+=1
+        state='coolingDown' if url in attempts and now-attempts[url]<delay else 'sourcePaused' if paused else 'ready'
+        row[state]+=1;report[state]+=1
+    return report
+
 def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,gaps=None,levels=None,level_cycle=None,daily_gaps=None,daily_slots=1,ranking_exceptions=None):
     """Prefer first attempts, then retry due gaps; balance new male/female/archive queues."""
     groups={}
@@ -1608,9 +1633,7 @@ def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,g
     gaps=gaps or {}
     for url,(p,tour) in candidates.items():
         reason=outcomes.get(url,{}).get('reason')
-        delay=7*86400 if len(verified[url])==2 else 86400
-        if reason in ('profile_not_found','no_verified_high','name_mismatch','birth_date_mismatch','tour_mismatch','redirected_profile'):
-            delay=max(delay,7*86400)
+        delay,_=rank_retry_policy(verified[url],reason)
         if url in attempts and now-attempts[url]<delay:continue
         job=(url,p,tour)
         if url in pending:priority_jobs.append(job)
@@ -1864,6 +1887,7 @@ def main():
     daily_gaps,daily_stats=daily_rank_gaps(candidates,verified,data,D/'daily/dates',daily_day,rank_priority,rank_streaks)
     daily_stats['priorStreakMatchSides']=len(rank_streaks)
     daily_stats['priorAuditPriorityMatchSides']=len(rank_priority)
+    daily_stats['retryReadiness']=daily_retry_readiness(daily_gaps,verified,attempts,outcomes,now,paused)
     ranking_exceptions=ranking_exception_priority(D,candidates,gaps,daily_day)
     jobs=select_jobs(candidates,verified,attempts,outcomes,now,pending=pending,gaps=gaps,levels=queue_levels,level_cycle=level_cycle,daily_gaps=daily_gaps,daily_slots=5,ranking_exceptions=ranking_exceptions)
     data['profileRecoveryQueue']=recovery_queue_report([] if paused else jobs,gaps,verified,attempts)
