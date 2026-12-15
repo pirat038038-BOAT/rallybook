@@ -418,6 +418,13 @@ except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
    data=json.loads(stale.read_text());data['auditState']='retained_after_failed_attempt';stale.write_text(json.dumps(data,ensure_ascii=False))
   except (OSError,ValueError,TypeError):pass
 sports_summary=verify_sports_today()
+# Replay retained API standings only under the existing publication approval.
+# Execute before rebuilding rank overlays; no extra API requests.
+if os.environ.get('API_BASKETBALL_FREE_AND_PUBLICATION_APPROVED')=='yes':
+ try:
+  guarded_run([sys.executable,'scripts/backfill-basketball-historical-ranks.py','--apply'],cwd=ROOT,check=True,timeout=30)
+ except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
+  print('Optional basketball historical rank replay unavailable:',type(e).__name__,flush=True)
 team_rank_updated=refresh_team_rank_overlays()
 # V8.27: regenerate long-range inventory on full refresh or when the
 # current Bangkok day's report is missing/invalid. Read-only, no provider calls.
