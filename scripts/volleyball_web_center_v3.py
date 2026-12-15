@@ -98,7 +98,7 @@ def page_html(title,body):
     nav+="".join('<a class="sub" href="'+link("/leagues",continent=area)+'">› '+e(area)+'</a>' for area in AREAS)
     nav+='<div class="nav-label">Analytics</div><a href="/season-center">Season / Standings / Form</a><a href="/h2h">Head to Head</a>'
     nav+="".join('<a href="'+link("/browse",entity=key)+'">'+label+'</a>' for label,key in (("Teams","teams"),("Players","people"),("Ranking Center","ranking-center"),("Seasons","seasons"),("Transfers","transfers")))
-    nav+='<div class="nav-label">Data Center</div><a href="/coverage">Priority A Coverage</a><a href="/league-modules">250 League Module Center</a><a href="/canonical-audit">250 League Binding Audit</a><a href="/season-inventory">250 League Season Inventory</a><a href="/team-inventory">250 League Team Inventory</a><a href="/upcoming-inventory">250 League Upcoming Fixtures</a><a href="/history-inventory">250 League Historical Results</a><a href="/standings-inventory">250 League Standings</a><a href="/opponent-rank">Historical Opponent Ranking</a><a href="/form-inventory">250 League Form Analysis</a><a href="/team-comparison">250 League Team Comparison</a><a href="/stats-inventory">250 League Statistics &amp; Lineups</a><a href="/set-analysis">250 League Set Analysis</a><a href="/league-odds">250 League Odds</a><a href="/browse?entity=quality">Data Quality</a>'
+    nav+='<div class="nav-label">Data Center</div><a href="/coverage">Priority A Coverage</a><a href="/league-modules">250 League Module Center</a><a href="/canonical-audit">250 League Binding Audit</a><a href="/season-inventory">250 League Season Inventory</a><a href="/team-inventory">250 League Team Inventory</a><a href="/upcoming-inventory">250 League Upcoming Fixtures</a><a href="/history-inventory">250 League Historical Results</a><a href="/standings-inventory">250 League Standings</a><a href="/opponent-rank">Historical Opponent Ranking</a><a href="/form-inventory">250 League Form Analysis</a><a href="/team-comparison">250 League Team Comparison</a><a href="/stats-inventory">250 League Statistics &amp; Lineups</a><a href="/set-analysis">250 League Set Analysis</a><a href="/league-odds">250 League Odds</a><a href="/league-odds-history">250 League Odds History</a><a href="/browse?entity=quality">Data Quality</a>'
     return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+e(title)+'</title><style>'+CSS+'</style><header><h1>Rallybook – Volleyball Center</h1></header><main><div class="shell"><aside class="sidebar">'+nav+'</aside><div class="content"><h1>'+e(title)+'</h1>'+body+'<p><small>Local preview · stored data only</small></p></div></div></main></html>'
 def leagues(conn,p):
     import json
@@ -932,7 +932,9 @@ def set_analysis_page(conn,p):
     body+=section("Observed score distribution",table(result["distribution"]))+"<p>"+e(result["note"])+"</p>"
     return page_html("250 League Set Analysis",body)
 
-def league_odds_page(conn,p):
+def league_odds_page(conn,p,history=False):
+    route="/league-odds-history" if history else "/league-odds"
+    title="250 League Odds History" if history else "250 League Odds"
     from volleyball_league_odds_v647 import build,load_archives,TH
     from volleyball_canonical_binding_audit_v635 import audit
     now=datetime.now(timezone.utc)
@@ -941,26 +943,42 @@ def league_odds_page(conn,p):
     filters={k:p.get(k) or None for k in ("priority","country","gender","league_key","season")}
     mid=integer(p,"match_id",0) or None
     page=integer(p,"page",1)
+    source_id=integer(p,"source_id",0) or None
+    bookmaker=p.get("bookmaker") or None
+    phase=p.get("phase") or None
+    series=p.get("series") or None
     docs,missing,invalid=load_archives(day,days)
-    data=build(conn,now.isoformat(),docs,start_day=day,days=days,match_id=mid,page=page,**filters)
+    data=build(conn,now.isoformat(),docs,start_day=day,days=days,match_id=mid,page=page,history=history,source_id=source_id,bookmaker=bookmaker,phase_filter=phase,selected_series=series,**filters)
     if data["state"]!="audited":
-        return page_html("250 League Odds","<p>Required database schema is missing.</p>"+table([{"missing_table":v} for v in data["missingTables"]]))
+        return page_html(title,"<p>Required database schema is missing.</p>"+table([{"missing_table":v} for v in data["missingTables"]]))
     targets=audit(conn)["rows"]
-    form='<form action="/league-odds"><label>Start date <input type="date" name="start_day" value="'+e(day)+'"></label><label>Days <input type="number" min="1" max="31" name="days" value="'+e(days)+'"></label>'
+    form='<form action="'+route+'"><label>Start date <input type="date" name="start_day" value="'+e(day)+'"></label><label>Days <input type="number" min="1" max="31" name="days" value="'+e(days)+'"></label>'
     form+=select_field("priority",[(v,v) for v in "ABCD"],filters["priority"],"All priorities")
     form+=select_field("country",[(v,v) for v in sorted({r["country"] for r in targets})],filters["country"],"All countries")
     form+=select_field("gender",[("M","Men"),("W","Women")],filters["gender"],"All genders")
     options=[(r["key"],r["country"]+" · "+r["league"]+" · "+r["gender"]) for r in targets if all(not filters[k] or r[k]==filters[k] for k in ("priority","country","gender"))]
     form+=select_field("league_key",options,filters["league_key"],"All leagues")
     form+=select_field("season",[(v,v) for v in sorted({s["label"] for r in targets for s in r["seasons"]},reverse=True)],filters["season"],"All seasons")
-    form+='<label>Match ID <input type="number" min="1" name="match_id" value="'+e(mid or "")+'"></label><button>Filter</button></form>'
+    form+='<label>Match ID <input type="number" min="1" name="match_id" value="'+e(mid or "")+'"></label>'
+    form+='<label>Source ID <input type="number" min="1" name="source_id" value="'+e(source_id or "")+'"></label><label>Bookmaker <input name="bookmaker" value="'+e(bookmaker or "")+'"></label>'
+    form+=select_field("phase",[("prematch","Pre-match"),("live","Live")],phase,"All phases")
+    form+='<button>Filter</button></form>'
     body=cards({"Targets":data["targetCompetitions"],"Stored matches":data["storedMatches"],"Matches with pairs":data["matchesWithPairs"],"Fresh matches":data["freshMatches"],"Quote pairs":data["total"]})+form
     body+=section("Archive files",table([{"loaded_days":len(data["archiveDays"]),"missing_days":", ".join(missing),"invalid_days":", ".join(invalid)}]))
     body+=section("Archive rejection reasons (all scanned rows)",cards(data["rejections"]))
     body+=section("Per-league stored match coverage",table(data["leagues"]))
-    body+=section("Reviewed canonical A/B pairs",table([{k:v for k,v in r.items() if k!="evidenceUrl"} for r in data["rows"]],detail="match"))
-    body+=pagination("/league-odds",p,page,data["total"],data["pageSize"])+"<p>"+e(data["note"])+"</p>"
-    return page_html("250 League Odds",body)
+    if history:
+        body+=section("First and last observed prices (not official opening or closing)",table([{k:v for k,v in r.items() if k!="seriesId"} for r in data["series"]],detail="match"))
+        if series:
+            body+='<p><a href="'+link(route,**{k:v for k,v in p.items() if k not in ("series","page")})+'">Back to series list</a></p>'
+        else:
+            body+='<p>'+ " · ".join('<a href="'+link(route,**{**{k:v for k,v in p.items() if k not in ("page","series")},"start_day":day,"days":days,"series":r["seriesId"]})+'">'+e(str(r["id"])+" "+r["bookmaker"]+" "+r["phase"]+" "+r["seriesId"][:8])+'</a>' for r in data["series"])+'</p>'
+        if not series:body+=pagination(route,p,page,data["seriesTotal"],data["pageSize"])
+    if not history or series:
+        body+=section("Reviewed canonical A/B pairs",table([{k:v for k,v in r.items() if k not in ("evidenceUrl","seriesId")} for r in data["rows"]],detail="match"))
+        body+=pagination(route,p,page,data["total"],data["pageSize"])
+    body+="<p>"+e(data["note"])+"</p>"
+    return page_html(title,body)
 
 def render(conn,path,params):
     if path=="/":
@@ -978,6 +996,7 @@ def render(conn,path,params):
     if path=="/stats-inventory":return stats_inventory_page(conn,params)
     if path=="/set-analysis":return set_analysis_page(conn,params)
     if path=="/league-odds":return league_odds_page(conn,params)
+    if path=="/league-odds-history":return league_odds_page(conn,params,history=True)
     if path=="/league-modules":return league_modules_page(conn,params)
     if path=="/daily":return daily_page(conn,params)
     if path=="/season-center":return season_page(conn,params)
