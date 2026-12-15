@@ -240,13 +240,23 @@ def defer_oversized_gap_report(files,remote,*,verify):
 
 def retain_oversized_profile(files, remote, *, verify):
  """Allow sports publication to proceed while retaining verified old profile bytes.
- Only the optional tennis profile index qualifies; never defer daily fixtures,
- reader JS or missing/unverified remote copies. Local data remains untouched.
+ Only the optional tennis profile index qualifies; never defer daily fixtures or
+ reader JS. A missing legacy copy is allowed only with a lossless gzip replacement.
  """
  path='career-high.json'
  local=files.get(path)
  if not local or local[1]<=6*1024*1024:return files,[]
  old=remote['files'].get(path)
+ if old is None and remote.get('revision'):
+  compressed=files.get(PROFILE_GZIP)
+  if compressed and compressed[2] and 0<compressed[1]<=6*1024*1024:
+   packed=compressed[2].read_bytes()
+   raw=gzip.decompress(packed)
+   if len(packed)!=compressed[1] or hashlib.sha256(packed).hexdigest()!=compressed[0] or len(raw)!=local[1] or hashlib.sha256(raw).hexdigest()!=local[0]:
+    raise RuntimeError('Profile gzip transport does not match source')
+   item={'path':path,'localSha256':local[0],'localBytes':local[1],
+         'replacementPath':PROFILE_GZIP,'replacementSha256':compressed[0],'legacyState':'not_verified'}
+   return {p:v for p,v in files.items() if p!=path},[item]
  if not isinstance(old,dict) or not remote.get('revision') or not re.fullmatch(r'[a-f0-9]{64}',str(old.get('sha256',''))) or type(old.get('size')) is not int or not 0<old['size']<=6*1024*1024:
   raise RuntimeError('Oversized profile index has no verified-size remote copy: '+path)
  verify(path,old['sha256'],remote['revision'])
@@ -285,9 +295,11 @@ def publication_readback_hashes(files, paths, plan):
  packed=plan['multipartArchives']
  gaps=plan.get('pendingGapAssets',[])
  retained={item['path']:item['retainedSha256'] for item in plan['pendingHistoricalAssets']+plan.get('pendingProfileAssets',[])+gaps if 'retainedSha256' in item}
- unavailable={item['path'] for item in gaps if 'retainedSha256' not in item}
+ replacements=gaps+plan.get('pendingProfileAssets',[])
+ unavailable={item['path'] for item in replacements if 'retainedSha256' not in item}
  result={p:retained.get(p,files[p][0]) for p in paths if p in files and p not in packed and p not in unavailable and not native_asset(p)}
- for item in gaps:result[item['replacementPath']]=item['replacementSha256']
+ for item in replacements:
+  if 'replacementPath' in item:result[item['replacementPath']]=item['replacementSha256']
  result.update(retained)
  result.update({p:entry[0] for p,entry in plan['multipartReadback'].items()})
  return result
@@ -436,7 +448,7 @@ def publish(staging):
  pending_gaps=plan.get('pendingGapAssets',[])
  for item in pending_gaps:print('Optional gap report uses lossless gzip; legacy JSON '+item['legacyState']+': '+item['path'],flush=True)
  for item in pending_profiles:
-  print('Tennis profile update deferred; previous public checksum verified; full index remains in GitHub: '+item['path'],flush=True)
+  print(('Tennis profile uses lossless gzip; no verified legacy JSON: ' if 'replacementPath' in item else 'Tennis profile update deferred; previous public checksum verified; full index remains in GitHub: ')+item['path'],flush=True)
  if pending_html:print('Native HTML publication still required (not uploaded by data workflow): '+', '.join(pending_html),flush=True)
  commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
  start=request('/api/updates/start',{'parent':remote['revision'],'commit':commit},True)
