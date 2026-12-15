@@ -19,6 +19,22 @@ detailrow=copy.deepcopy(row);detailrow[5]='scheduled'
 assert R['column_audit_priority'](hints,{},detailrow,{},today,today,now)==3
 assert R['column_audit_priority'](hints,{'lastError':'failure'},detailrow,{},today,today,now)==0
 assert R['column_audit_priority'](hints,{},detailrow,{},today+dt.timedelta(days=1),today,now)==0
+
+# V2.6: audited missing pairs receive one bounded bonus only while eligible.
+priceaudit=copy.deepcopy(audit)
+priceaudit['days'][0]['columns']['priceAB']={'state':'below_target','eligibleMatchIds':['te-1'],'missingMatchIds':['te-1']}
+pricehints=R['column_audit_hints'](priceaudit,today,now)
+assert pricehints[(today,'te-1')]=={'round','priceAB'}
+bonus=R['audited_price_gap_priority']
+assert bonus(pricehints,{},detailrow,today,today,now)==6
+assert bonus(pricehints,{'winnerComplete':True},detailrow,today,today,now)==0
+assert bonus(pricehints,{'lastError':'failure'},detailrow,today,today,now)==0
+assert bonus(pricehints,{},detailrow,today+dt.timedelta(days=1),today,now)==0
+filled=copy.deepcopy(detailrow);filled[8]=[1.5,2.5]
+assert bonus(pricehints,{},filled,today,today,now)==0
+terminal=copy.deepcopy(detailrow);terminal[5]='completed'
+assert bonus(pricehints,{},terminal,today,today,now)==0
+
 with tempfile.TemporaryDirectory() as temp:
  root=pathlib.Path(temp);D=root/'dist';OUT=D/'markets';state=root/'data/state.json.gz';cache=root/'cache';cache.mkdir();G.update(D=D,OUT=OUT,STATE=state,CACHE=cache)
  def save(p,o):R['save'](p,o)
