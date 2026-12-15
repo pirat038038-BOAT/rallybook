@@ -81,6 +81,13 @@ const server=http.createServer((req,res)=>{
   await text('#timeline-history-analysis','Hourly Heatmap');
   await page.locator('#timeline-history-analysis svg[aria-label="กราฟแท่งจำนวนแมตช์และเส้น Coverage เปอร์เซ็นต์"]').waitFor({state:'visible'});
   await text('#timeline-history-analysis','Time Gap Priority');
+  await text('#timeline-history-analysis','Continent Analytics');
+  await page.locator('#timeline-history-continent').selectOption('asia');
+  await page.locator('#timeline-history-period').selectOption('month');
+  await page.locator('#timeline-history-compare').selectOption({index:0});
+  await text('#timeline-history-analysis','Tournament Comparison');
+  await text('#timeline-history-analysis','Monthly Timeline');
+  await text('#timeline-history-analysis','Yearly Timeline');
   await page.locator('#timeline-history-league').fill('Thai Test League');
   await text('#timeline-history-analysis','Thai Test League');
   await download('#timeline-history-analysis-export','.xlsx');

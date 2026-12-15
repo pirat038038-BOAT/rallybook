@@ -3,9 +3,12 @@ on:
   push:
     branches:
       - feature/watchlist-backup-restore-20261127
+      - feature/tournament-timeline-five-sports
       - main
     paths:
       - 'dist/daily-overview.html'
+      - 'dist/tournament-timeline.js'
+      - 'tests/tournament-timeline.cjs'
       - 'dist/odds-history.js'
       - 'tests/daily-overview-regression.cjs'
       - 'tests/daily-overview-browser.cjs'
@@ -16,6 +19,8 @@ on:
     branches: [main]
     paths:
       - 'dist/daily-overview.html'
+      - 'dist/tournament-timeline.js'
+      - 'tests/tournament-timeline.cjs'
       - 'dist/odds-history.js'
       - 'tests/daily-overview-regression.cjs'
       - 'tests/daily-overview-browser.cjs'
