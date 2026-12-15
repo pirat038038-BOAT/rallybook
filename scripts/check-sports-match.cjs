@@ -97,3 +97,14 @@ console.log('PASS: verified basketball box score binding, finite metrics, source
  assert.equal(M.teamRankModel([{...match,priceInfo:{...match.priceInfo,inPlay:true}}],'A')[0].price,null);
  console.log('PASS: historical rank scope, timestamp, conflict, indicators and prematch odds guards');
  }
+
+ // Recovery dashboard filters and CSV safety.
+ {
+ const rows=[{id:'=unsafe',country:'TH',competition:'League A',gender:'women',season:'2026',reasons:['missing_rank_a','missing_prematch_odds']},{id:'2',country:'TH',competition:'League B',gender:'men',season:'2025',reasons:['missing_rank_b']},{id:'3',country:'JP',competition:'League A',gender:'women',season:'2026',reasons:['missing_rank_a']}];
+ assert.equal(M.rankRecoveryRows(rows,{country:'TH',competition:'League A',gender:'women',season:'2026',reason:'missing_rank_a'}).length,1);
+ assert.equal(M.rankRecoveryRows(rows,{country:'TH',reason:'rank_scope_review'}).length,0);
+ assert.equal(M.rankRecoveryRows(null).length,0);
+ const csv=M.rankRecoveryCsv(M.rankRecoveryRows(rows,{country:'TH',reason:'missing_rank_a'}));
+ assert(csv.includes("\"'=unsafe\"")&&csv.includes('missing_rank_a; missing_prematch_odds')&&!csv.includes('League B'));
+ console.log('PASS: recovery dashboard combined filters and CSV safety');
+ }
