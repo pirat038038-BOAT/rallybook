@@ -20,6 +20,22 @@ function assess(r){
  if(r.country==='ไม่ระบุประเทศ')actions.push('country_identity_review');
  return {directoryId:'FB-'+createHash('sha256').update(JSON.stringify([r.country,r.category,r.name.normalize('NFKC').trim().toLowerCase()])).digest('hex').slice(0,24),standingsApplicable:standingsApplicable?true:null,actions,completion:'not_verified'};
 }
+// Exact punctuation/spacing variants are review candidates, never automatic merges.
+function aliasCandidates(leagues){
+ const groups=new Map();
+ for(const l of leagues){
+  const name=l.name.normalize('NFKC').toLowerCase().replace(/[\p{P}\p{Z}\s]+/gu,' ').trim();
+  if(!name||l.country==='ไม่ระบุประเทศ')continue;
+  const key=JSON.stringify([l.country,l.category,name]);
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push(l);
+ }
+ return [...groups.values()].filter(g=>g.length>1).map(g=>({
+  country:g[0].country,category:g[0].category,reason:'punctuation_or_spacing_variant',
+  entries:g.map(({directoryId,name,tier,providers})=>({directoryId,name,tier,providers})),
+  status:'manual_review_required'
+ }));
+}
 function inventory(matches,tables){
  const rows=footballLeagueDirectory(matches,tables);
  const countries=footballLeagueCoverage(rows);
@@ -33,7 +49,9 @@ function inventory(matches,tables){
  const leagues=rows.map(({country,name,category,tier,matches,tables,seasons,providers,...rest})=>({country,name,category,tier,matches,tables,seasons,providers,status:matches&&tables?'both':matches?'matches_only':tables?'tables_only':'planned_no_data',...assess({country,name,category,tier,matches,tables})}));
  const queues={};
  for(const league of leagues)for(const action of league.actions)queues[action]=(queues[action]||0)+1;
- return {queues,scope:'Existing site directory; aliases may remain; not worldwide league count or 90% completion evidence',
+ const candidates=aliasCandidates(leagues);
+ const idCollisions=leagues.length-new Set(leagues.map(l=>l.directoryId)).size;
+ return {aliasReview:{candidateGroups:candidates.length,candidateEntries:candidates.reduce((n,g)=>n+g.entries.length,0),idCollisions,candidates},queues,scope:'Existing site directory; aliases may remain; not worldwide league count or 90% completion evidence',
   totals:{...totals,withAnyData:totals.registered-totals.noData},
   input:{matches:matches.length,tables:tables.length},countries,
   leagues};
@@ -43,4 +61,4 @@ if(require.main===module){
  const report=inventory(read(root,'history.json.gz','matches'),read(root,'tables.json.gz','tables'));
  process.stdout.write(JSON.stringify(report,null,2)+'\n');
 }
-module.exports={inventory};
+module.exports={inventory,aliasCandidates};
