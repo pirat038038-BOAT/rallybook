@@ -25,6 +25,22 @@ function merge(rows){
  }
  return [...fields].map(([name,f])=>field(name,f.eligible,f.available)).sort((a,b)=>b.to90-a.to90||a.name.localeCompare(b.name));
 }
+// Separate unmeasured fields from actual shortfalls. Never treat unavailable
+// source-only ranks or prices as zero-valued observations.
+const RECOVERY_FIELDS=['อันดับลีก A','อันดับลีก B','อันดับฤดูกาลก่อน A','อันดับฤดูกาลก่อน B','ราคา A','ราคา B','Win % A','Win % B','Q1','Q2','Q3','Q4','สกอร์','คะแนนรายช่วงตรงกับผลจบ'];
+function recoveryQueue(days){
+ const tasks=[],unmeasured=[];
+ for(const day of days)for(const l of day.leagues){
+  if(l.status!=='observed'||!Array.isArray(l.columns)||!l.rows)continue;
+  for(const name of RECOVERY_FIELDS){
+   const f=l.columns.find(c=>c.name===name);
+   if(!f){unmeasured.push({date:day.date,leagueId:l.id,provider:l.provider,field:name,reason:'field_not_measured'});continue;}
+   if(f.to90>0)tasks.push({date:day.date,leagueId:l.id,provider:l.provider,field:name,eligible:f.eligible,available:f.available,coveragePct:f.pct,additionalCellsTo90:f.to90});
+  }
+ }
+ tasks.sort((a,b)=>b.additionalCellsTo90-a.additionalCellsTo90||a.date.localeCompare(b.date)||a.leagueId.localeCompare(b.leagueId)||a.field.localeCompare(b.field));
+ return {basis:'measured_cell_shortfalls_not_request_counts',tasks,unmeasured,totalAdditionalCells:tasks.reduce((n,t)=>n+t.additionalCellsTo90,0)};
+}
 function buildPlan(master,read,audit,now=Date.now()){
  if(master?.sport!=='basketball'||!Array.isArray(master.leagues)||!master.leagues.length||master.leagues.some(l=>!l||typeof l.id!=='string'||!l.id.trim())||new Set(master.leagues.map(l=>l.id)).size!==master.leagues.length||!Number.isFinite(now))throw Error('invalid master');
  const today=dateFormat.format(new Date(now)),dates=[shift(today,-1),today,shift(today,1)],days=[];
@@ -69,7 +85,7 @@ function buildPlan(master,read,audit,now=Date.now()){
   }
   days.push({date,sources,leagues:entries.map(({binding,...l})=>({...l,provider:binding?.provider??null}))});
  }
- return {schema:1,sport:'basketball',basis:'priority_a_exact_native_daily_column_observations',checkedAt:new Date(now).toISOString(),target:90,days,sourceOnlyMeasuredFields:API_FIELDS,scope:'canonical_display_cells_and_separate_source_only_basic_fields',worldwideFixtureCoverage:null,requestsAttempted:0};
+ return {schema:1,sport:'basketball',basis:'priority_a_exact_native_daily_column_observations',checkedAt:new Date(now).toISOString(),target:90,days,recoveryQueue:recoveryQueue(days),sourceOnlyMeasuredFields:API_FIELDS,scope:'canonical_display_cells_and_separate_source_only_basic_fields',worldwideFixtureCoverage:null,requestsAttempted:0};
 }
 function selfTest(assert){
  const day='2026-12-14',now=Date.parse(day+'T05:00:00Z'),source='https://api-sports.io/sports/basketball';
@@ -85,7 +101,11 @@ function selfTest(assert){
  assert.equal(report.days.length,3);assert.equal(v.rows,1);assert.equal(v.columns.find(c=>c.name==='สกอร์').available,1);assert.equal(v.columns.find(c=>c.name==='คะแนนรายช่วงตรงกับผลจบ').to90,1);
  assert.equal(v.columns.some(c=>c.name==='ราคา A'),false);assert.equal(report.days[0].leagues[0].status,'archive_unavailable');assert.equal(report.days[0].leagues[0].columns,null);
  assert.equal(report.days[1].leagues[1].status,'unmapped');assert.equal(report.worldwideFixtureCoverage,null);
+ assert.equal(report.recoveryQueue.tasks.length,1);assert.equal(report.recoveryQueue.totalAdditionalCells,1);
+ assert.equal(report.recoveryQueue.tasks[0].field,'คะแนนรายช่วงตรงกับผลจบ');
+ assert.ok(report.recoveryQueue.unmeasured.some(x=>x.field==='ราคา A'));
+ assert.equal(recoveryQueue([{date:day,leagues:[{status:'archive_unavailable',columns:null}]}]).tasks.length,0);
  assert.equal(field('x',11,9).to90,1);assert.equal(field('x',0,0).pct,null);
  console.log('PASS Priority A daily column plan');
 }
-module.exports={buildPlan,selfTest,field,merge};
+module.exports={buildPlan,selfTest,field,merge,recoveryQueue};
