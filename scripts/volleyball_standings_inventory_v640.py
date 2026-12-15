@@ -15,10 +15,11 @@ from volleyball_canonical_binding_audit_v635 import audit
 from volleyball_source_integration_v2 import _stamp, resolve
 
 def build(conn,now,*,priority=None,country=None,gender=None,league_key=None,season=None,
-          scope=None,source_id=None,phase=None,pool=None,page=1,page_size=50,registries=None):
+          scope=None,source_id=None,phase=None,pool=None,page=1,page_size=50,registries=None,team_id=None):
     clock=_stamp(now)
     if priority not in (None,"A","B","C","D") or gender not in (None,"M","W") or scope not in (None,"overall","home","away"):
         raise ValueError("Invalid scope")
+    if team_id is not None and (type(team_id) is not int or team_id<1):raise ValueError("Invalid team")
     if source_id is not None and (type(source_id) is not int or source_id<1):raise ValueError("Invalid source")
     if type(page) is not int or not 1<=page<=100000 or type(page_size) is not int or not 1<=page_size<=100:
         raise ValueError("Invalid pagination")
@@ -95,6 +96,7 @@ def build(conn,now,*,priority=None,country=None,gender=None,league_key=None,seas
         reports.append(summary)
         old={r["teamId"]:r["rank"] for r in previous or []}
         for r in current or []:
+            if team_id is not None and r["teamId"]!=team_id:continue
             rank_before=old.get(r["teamId"])
             output.append({**{k:summary[k] for k in ("key","priority","country","gender","league","season","source","scope","phase","pool","effectiveAt")},
                 **r,"previousRank":rank_before,"rankChange":rank_before-r["rank"] if rank_before is not None else None,
