@@ -4,6 +4,7 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),zlib=require('node:zlib'),crypto=require('node:crypto');
 const {historicalIndex,historicalSeason,playerArchive,playerFieldCoverage,matchDetail,final}=require('../dist/football-league-center.js');
 const {stageArchive}=require('./football-lineup-stage.cjs');
+const {recoverStarterParticipation}=require('./football-player-participation.cjs');
 const {evidence}=require('./football-provider-mapping-stage.cjs');
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 function validateContextStage(original,staged){
@@ -45,12 +46,23 @@ function metrics(archive,master,now){
 function chain(original,context,master,cache,now=Date.now()){
  const restored=validateContextStage(original,context);
  const before=metrics(original,master,now),bound=metrics(context,master,now);
- const result=stageArchive(context,master,cache,now),after=metrics(result.archive,master,now);
+ const result=stageArchive(context,master,cache,now);
+ const idx=historicalIndex(result.archive.matches,master),eligible=new Set();
+ for(const l of master.filter(x=>x.priority==='A'))for(const r of idx.byLeague.get(l.id)||[])if(final(r)&&Date.parse(r.start)<now)eligible.add(r);
+ const participation={eligible:eligible.size,recoveredMatches:0,recoveredPlayed:0};
+ const matches=result.archive.matches.map(r=>{
+ if(!eligible.has(r))return r;
+ const x=recoverStarterParticipation(r,cache.entries[r.id],now);
+ if(x.added){participation.recoveredMatches++;participation.recoveredPlayed+=x.added}
+ return x.row;
+ });
+ result.archive={...result.archive,matches};
+ const after=metrics(result.archive,master,now);
  for(const k of ['completed','fullXI','nativeBound','playerMatches','listedPlayerRows']){
  if(bound.totals[k]<before.totals[k]||after.totals[k]<bound.totals[k])throw Error('Coverage loss: '+k);
  }
  for(const [k,v] of Object.entries(bound.totals.fields))if(after.totals.fields[k]?.known<v.known)throw Error('Player field loss: '+k);
- return {archive:result.archive,report:{checkedAt:new Date(now).toISOString(),restoredContexts:restored,before,bound,after,cacheRecovery:result.report,networkRequests:0,canonicalWrites:0,publicationAuthorized:false,note:'Player metrics use completed matches before current Bangkok date; lineup staging may include completed matches earlier today. Listed player rows are not all players expected upstream.'}};
+ return {archive:result.archive,report:{checkedAt:new Date(now).toISOString(),restoredContexts:restored,before,bound,after,participation,cacheRecovery:result.report,networkRequests:0,canonicalWrites:0,publicationAuthorized:false,note:'Player metrics use completed matches before current Bangkok date; lineup staging may include completed matches earlier today. Listed player rows are not all players expected upstream.'}};
 }
 module.exports={validateContextStage,metrics,chain};
 if(require.main===module){
