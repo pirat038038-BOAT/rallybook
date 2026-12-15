@@ -52,6 +52,7 @@ SUITES=(
  "test-volleyball-provider-discovery-v656.py",
  "test-volleyball-export-v657.py",
  "test-volleyball-native-season-v658.py",
+ "test-volleyball-cached-season-v659.py",
  "test-volleyball-coverage-dashboard-v658.py",
  "test-volleyball-recovery-preview-v659.py",
 )
