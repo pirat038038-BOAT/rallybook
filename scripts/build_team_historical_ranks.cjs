@@ -12,6 +12,17 @@ function validRank(s,start){
  const at=time(s.checkedAt),effective=s.effectiveAt==null?at:time(s.effectiveAt);
  return Number.isFinite(at)&&Number.isFinite(effective)&&effective<=at&&at<start;
 }
+// Reuse the existing ESPN archive's explicitly bound pre-kickoff evidence.
+ // Limit age to 24 hours for this overlay; older observations are not treated as match-day ranks.
+function retainedFootballRanks(r){
+ const p=r?.preKickoffRanks,k=p?.tableKey;
+ if(!identity(r)||r.provider!=='ESPN'||!/^espn-football-[1-9]\d*$/.test(String(r.id))||p?.basis!=='observed_pre_kickoff'||p.matchId!==r.id||p.start!==r.start||typeof k!=='string'||!/^ESPN\|soccer\/[a-zA-Z0-9._-]+\|\d{4}$/.test(k))return [];
+ const keys=[...new Set((Array.isArray(r.tableKeys)?r.tableKeys:[]).filter(v=>typeof v==='string'&&/^ESPN\|soccer\/[a-zA-Z0-9._-]+\|\d{4}$/.test(v)))];
+ const ids=[String(r.aId),String(r.bId)],at=time(p.checkedAt),kick=time(r.start);
+ if(keys.length!==1||keys[0]!==k||!Array.isArray(p.teamIds)||p.teamIds.length!==2||ids.some((id,i)=>! /^[1-9]\d*$/.test(id)||id!==String(p.teamIds[i]))||!Number.isFinite(at)||at>=kick||kick-at>86400000||!p.scope||!p.season||!Array.isArray(p.ranks)||p.ranks.length!==2||p.ranks[0]===p.ranks[1])return [];
+ const pair=p.ranks.map(rank=>({rank,provider:'ESPN',source:p.source,league:k,scope:p.scope,season:p.season,checkedAt:p.checkedAt}));
+ return pair.every(v=>validRank(v,kick))?pair:[];
+}
 function selectRank(candidates,start){
  const valid=candidates.filter(s=>validRank(s,start)).sort((a,b)=>time(b.checkedAt)-time(a.checkedAt));
  if(!valid.length)return null;
@@ -97,7 +108,8 @@ function buildOverlay(sport,history,daily,previous={},snapshotDay=null){
   const id=String(r.id),identities=ids.get(id)||new Set();identities.add(key);ids.set(id,identities);
   if(!groups.has(key))groups.set(key,{id,identity:key,start:time(r.start),ranks:[[],[]]});
   const g=groups.get(key);
-  for(let side=0;side<2;side++)g.ranks[side].push(r.historicalRanks?.[side],r.standings?.[side],r.footballDataStandings?.[side]);
+  const retained=sport==='football'?retainedFootballRanks(r):[];
+  for(let side=0;side<2;side++)g.ranks[side].push(r.historicalRanks?.[side],r.standings?.[side],r.footballDataStandings?.[side],retained[side]);
  }
  history.forEach(add);daily.forEach(add);
  const old=new Map((previous?.version===1&&previous.sport===sport&&Array.isArray(previous.entries)?previous.entries:[]).map(e=>[e.identity,e]));
@@ -140,7 +152,17 @@ function selfTest(){
  const sameDay=buildOverlay('football',[late],[old],day2,'2026-12-03');
  const second={...r,id:'m2',competition:'Other league',country:'Y',gender:'women',season:'2025/26',prices:[1.8,2.1],priceInfo:{phase:'prematch',checkedAt:'2026-12-01T09:00:00Z'}};
  const grouped=buildOverlay('football',[late,second],[old]).coverage;
+ const espn={...r,id:'espn-football-123',provider:'ESPN',tableKeys:['ESPN|soccer/eng.1|2026']};
+ const evidence={basis:'observed_pre_kickoff',tableKey:espn.tableKeys[0],matchId:espn.id,start:espn.start,teamIds:['1','2'],checkedAt:'2026-12-01T08:00:00Z',source:'https://example.com/standings',scope:'overall',season:'2026',ranks:[4,8]};
+ const bound={...espn,preKickoffRanks:evidence};
  const checks={
+  retainedEspn:buildOverlay('football',[bound],[]).coverage.both===1,
+  retainedEspnNoOtherSport:buildOverlay('basketball',[bound],[]).coverage.both===0,
+  retainedEspnRejectBinding:['matchId','start','tableKey'].every(k=>retainedFootballRanks({...bound,preKickoffRanks:{...evidence,[k]:'wrong'}}).length===0),
+  retainedEspnRejectLate:retainedFootballRanks({...bound,preKickoffRanks:{...evidence,checkedAt:espn.start}}).length===0,
+  retainedEspnRejectOld:retainedFootballRanks({...bound,preKickoffRanks:{...evidence,checkedAt:'2026-11-29T08:00:00Z'}}).length===0,
+  retainedEspnRejectReverse:retainedFootballRanks({...bound,preKickoffRanks:{...evidence,teamIds:['2','1']}}).length===0,
+  retainedEspnRejectAmbiguous:retainedFootballRanks({...bound,tableKeys:[...espn.tableKeys,'ESPN|soccer/eng.2|2026']}).length===0,
   preMatch:a.entries[0]?.ranks[0]?.rank===4&&a.coverage.both===1,
   rejectLate:buildOverlay('football',[late],[]).entries.length===0,
   retain:buildOverlay('football',[late],[],a).entries[0]?.ranks[1]?.rank===8,
