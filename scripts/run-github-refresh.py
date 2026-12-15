@@ -447,7 +447,7 @@ except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
 # Refresh the status data without inventing a source refresh for unchanged sports.
 p=ROOT/'dist/daily/index.json';index=json.loads(p.read_text());report=json.loads((p.parent/'reconciliation-report.json').read_text())
 healthpath=p.parent/'update-health.json';health=json.loads(healthpath.read_text()) if healthpath.exists() else {}
-health.update(generatedAt=dt.datetime.now(dt.timezone.utc).isoformat(),sourceUpdatedAt=index.get('lastSuccessAt',index.get('updatedAt')),sourceFailures=len(report.get('sourceFailures',[])),detailFailures=len(report.get('detailFailures',[])),automation={'engine':'github-actions','isEnabled':True,'observedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'cadence':'hourly','cron':'17 * * * *','timezone':'UTC','repository':'pirat038038-BOAT/rallybook','branch':'main','workRequired':False,'runId':os.environ.get('GITHUB_RUN_ID'),'mode':'full' if full else 'hourly-five-sports','lastFullCompletedAt':state.get('lastFullCompletedAt')})
+health.update(generatedAt=dt.datetime.now(dt.timezone.utc).isoformat(),sourceUpdatedAt=index.get('lastSuccessAt',index.get('updatedAt')),sourceFailures=len(report.get('sourceFailures',[])),detailFailures=len(report.get('detailFailures',[])),automation={'engine':'github-actions','isEnabled':True,'observedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'cadence':'hourly','cron':'17,37,57 * * * *','scheduleDelivery':'best_effort','targetFreshnessMinutes':60,'timezone':'UTC','repository':'pirat038038-BOAT/rallybook','branch':'main','workRequired':False,'runId':os.environ.get('GITHUB_RUN_ID'),'mode':'full' if full else 'hourly-five-sports','lastFullCompletedAt':state.get('lastFullCompletedAt')})
 health['sportsDaily']=sports_summary
 health['teamHistoricalRanks']={'status':'updated' if team_rank_updated else 'retained_after_failed_attempt','attemptedAt':dt.datetime.now(dt.timezone.utc).isoformat()}
 health['oddsFreshness']=json.loads((ROOT/'dist/odds-history/update-health.json').read_text())
@@ -464,10 +464,23 @@ for day in index.get('dates',{}):
  for row in doc['matches']:
   if row[5] in ['scheduled','live','unconfirmed'] and now-dt.datetime.fromisoformat(day+'T'+(row[1] or '23:59')+'+07:00')>dt.timedelta(hours=6):overdue+=1
 health['overdueRecent']=overdue
+# The receipt is from the last completed publication, not proof of this
+# candidate snapshot. The publisher writes the new authoritative receipt
+# only after successful activation and byte-level public readback.
 readback=ROOT/'data/github-readback.json'
-if readback.exists():
+automation=health['automation']
+automation.update(previousPublicationMatchesSourceAtGeneration=False,
+                  publicationEvidenceBasis='previous_readback_at_health_generation')
+try:
  previous=json.loads(readback.read_text())
- health['automation'].update(lastRunStatus='ตรวจอ่านเว็บจริงผ่าน · GitHub Actions',lastRunCompletedAt=previous['readbackAt'],lastReadbackAt=previous['readbackAt'],lastVerifiedVersion='GitHub '+previous['runId'],publishedRevision=previous['revision'])
+except (OSError,ValueError):previous={}
+if isinstance(previous,dict) and previous.get('currentDayPublicationVerified') is True and all(isinstance(previous.get(k),str) and previous[k] for k in ('sourceUpdatedAt','readbackAt','runId','revision')):
+ matches_source=previous['sourceUpdatedAt']==health['sourceUpdatedAt'] and previous.get('verifiedThrough')==today
+ automation.update(lastRunStatus='ตรวจอ่านเว็บจริงผ่าน (รอบก่อนหน้า) · GitHub Actions',
+                   lastRunCompletedAt=previous['readbackAt'],lastReadbackAt=previous['readbackAt'],
+                   lastVerifiedVersion='GitHub '+previous['runId'],publishedRevision=previous['revision'],
+                   lastVerifiedSourceUpdatedAt=previous['sourceUpdatedAt'],
+                   previousPublicationMatchesSourceAtGeneration=matches_source)
 policy_checked_at=dt.datetime.now(dt.timezone.utc)
 _,final_lifecycle_rows=lifecycle['stage_environment'](os.environ,lifecycle_rows,policy_checked_at)
 lifecycle['write_report'](final_lifecycle_rows,policy_checked_at)
