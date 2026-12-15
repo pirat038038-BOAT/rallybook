@@ -1,0 +1,48 @@
+name: Team historical rank archive audit
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/build_team_historical_ranks.cjs'
+      - '.github/workflows/team-historical-rank-audit.yml'
+  pull_request:
+    paths:
+      - 'scripts/build_team_historical_ranks.cjs'
+      - '.github/workflows/team-historical-rank-audit.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/build_team_historical_ranks.cjs --self-test
+      - name: Read retained match archives (dry run)
+        run: node scripts/build_team_historical_ranks.cjs > team-historical-rank-audit.jsonl
+      - name: Summarize actual archive coverage
+        run: |
+          node <<'JS'
+          const fs = require('node:fs');
+          const rows = fs.readFileSync('team-historical-rank-audit.jsonl','utf8').trim().split('\n').map(JSON.parse);
+          if(rows.length!==3 || new Set(rows.map(r=>r.sport)).size!==3 || rows.some(r=>r.mode!=='dry-run'||r.errors.length)) throw Error('Incomplete audit');
+          const keys=['sport','completed','rankAPct','rankBPct','bothPct','preOddsABPct','comparableRanksPct','chartReadyPct','missingBothTarget','missingChartTarget','archiveRecoveryComparison'];
+          const summary=rows.map(r=>Object.fromEntries(keys.map(k=>[k,r[k]])));
+          console.log(JSON.stringify(summary,null,2));
+          const fmt=v=>v==null?'—':String(v);
+          const headers=['Sport','Completed','Rank A %','Rank B %','Both %','Pre-match odds %','Comparable %','Chart ready %','Missing both to 90%','Missing chart to 90%'];
+          const md=['## Retained archive coverage (dry run)','', '| '+headers.join(' | ')+' |','| '+headers.map(()=> '---').join(' | ')+' |',...summary.map(r=>'| '+keys.slice(0,10).map(k=>fmt(r[k])).join(' | ')+' |'),'','Coverage reflects retained completed matches, not all matches worldwide. No production files were modified.'].join('\n');
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,md+'\n');
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: team-historical-rank-audit
+          path: team-historical-rank-audit.jsonl
+          if-no-files-found: ignore
+          retention-days: 7
