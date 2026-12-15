@@ -1,12 +1,12 @@
 {
   "site": "https://rallybook-wta-th.primebead25.chatgpt.site",
-  "revision": "49565420556-1-d25b0bc51e304e0b",
-  "commit": "c5d001b0755356af77e49bb607992e75bac2bdcd",
-  "changedFiles": 319,
-  "readbackFiles": 363,
+  "revision": "49569168564-1-cbfe8d20b8e643d8",
+  "commit": "17bfb4fca66bf7eea5ba3083548f12caa9a81d47",
+  "changedFiles": 3,
+  "readbackFiles": 76,
   "verifiedThrough": "2026-12-15",
   "sourceUpdatedAt": "2026-12-15T21:39:20.147621+07:00",
-  "activatedAt": "2026-12-15T14:54:27.274Z",
+  "activatedAt": "2026-12-15T15:03:26.581Z",
   "workRequired": true,
   "dataPublicationVerified": false,
   "pendingProfileAssets": [
@@ -20471,6 +20471,6 @@
   },
   "oddsReadbackVerified": true,
   "currentDayOddsReadbackVerified": true,
-  "readbackAt": "2026-12-15T14:58:38.799881+00:00",
-  "runId": "49565420556"
+  "readbackAt": "2026-12-15T15:03:44.616422+00:00",
+  "runId": "49569168564"
 }
