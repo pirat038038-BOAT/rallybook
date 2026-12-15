@@ -157,3 +157,27 @@ console.log('PASS: verified basketball box score binding, finite metrics, source
  }
  console.log('PASS: V3.1 match window and dual-axis rank gap across three sports');
  }
+
+ // V3.2: inclusive dates, above-bar indicators and bounded chart-page export.
+ {
+ const rank=(n,date)=>({rank:n,provider:'Test',source:'https://example.com/ranks',season:'2026',league:'League',scope:'overall',checkedAt:date+'T08:00:00Z'});
+ const rows=Array.from({length:61},(_,i)=>{const date=new Date(Date.UTC(2026,9,30+i)).toISOString().slice(0,10);return {...base,id:'export-'+i,a:'A & <B>',aId:'11',bId:'12',date,start:date+'T12:00:00Z',standings:[rank(i%2?4:8,date),rank(12,date)]}});
+ const p=M.teamRankModel(rows,'A');
+ assert.equal(M.teamRankWindow(rows,'A',{from:'2026-12-01',to:'2026-12-03'}).length,3);
+ assert.equal(M.teamRankWindow(rows,'A',{from:'2026-12-01',to:'2026-12-03',limit:'5'}).length,3);
+ assert.throws(()=>M.teamRankWindow(rows,'A',{from:'2026-02-30'}));
+ assert.throws(()=>M.teamRankWindow(rows,'A',{from:'2026-12-02',to:'2026-12-01'}));
+ for(const kind of ['gap','change','odds']){
+  const img=M.teamRankImage(p,kind,1);
+  assert(img.svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg"'));
+  assert(img.svg.includes('2/2')&&img.svg.includes('11 นัด')&&img.svg.includes('A &amp; &lt;B&gt;'));
+  assert(!img.svg.includes('NaN'));
+  assert.equal(img.width,1210);assert.equal(img.height,460);
+ }
+ assert.equal((M.teamRankImage(p,'gap',0).svg.match(/data-rank-gap-bar=/g)||[]).length,50);
+ assert.equal((M.teamRankImage(p,'gap',1).svg.match(/data-rank-gap-bar=/g)||[]).length,11);
+ assert(M.teamRankImage(p,'change',1).svg.includes('data-series="delta"'));
+ assert.throws(()=>M.teamRankImage(p,'gap',2));
+ assert.throws(()=>M.teamRankImage([],'gap',0));
+ console.log('PASS: V3.2 date filters, SVG pages, escaped labels and above-bar rank changes');
+ }
