@@ -15,6 +15,7 @@ on:
       - 'scripts/check-tennis-hourly-public.cjs'
       - 'scripts/tennis-external-watchdog.py'
       - 'scripts/tennis-external-recovery.py'
+      - 'scripts/tennis-windows-watchdog-task.py'
       - 'scripts/check-tennis-scheduler-health.cjs'
       - 'scripts/recover-tennis-hourly-public.cjs'
       - '.github/workflows/tennis-hourly-public-monitor.yml'
@@ -46,6 +47,7 @@ jobs:
             /scripts/check-tennis-hourly-public.cjs
             /scripts/tennis-external-watchdog.py
             /scripts/tennis-external-recovery.py
+            /scripts/tennis-windows-watchdog-task.py
             /scripts/check-tennis-scheduler-health.cjs
             /scripts/recover-tennis-hourly-public.cjs
             /dist/daily/index.json
@@ -70,6 +72,8 @@ jobs:
         run: python3 scripts/tennis-external-watchdog.py --self-test
       - name: Test independent recovery launcher without network or dispatch
         run: python3 scripts/tennis-external-recovery.py --self-test
+      - name: Test Windows watchdog task definition without installation
+        run: python3 scripts/tennis-windows-watchdog-task.py --self-test
       - name: Test scheduler delivery audit
         run: node scripts/check-tennis-scheduler-health.cjs --self-test
       - name: Report schedule gaps separately from public data freshness
