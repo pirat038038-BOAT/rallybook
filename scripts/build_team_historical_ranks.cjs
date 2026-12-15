@@ -289,6 +289,34 @@ function observedHistoryPair(r,sport,index){
 const basketballTableHistory=(previous,state,day)=>observedTableHistory('basketball',previous,state,day);
 const basketballHistoryPair=(r,index)=>observedHistoryPair(r,'basketball',index);
 
+// Independent API-Basketball evidence: review only, never silently replace canonical ranks.
+function apiBasketballRankReview(history,boards){
+ const source='https://api-sports.io/sports/basketball',byId=new Map(),duplicates=new Set();
+ for(const r of history){if(!identity(r))continue;const id=String(r.id);if(byId.has(id))duplicates.add(id);else byId.set(id,r)}
+ const candidates=[],counts={sourceBoards:0,sourceFixtures:0,rankedSourcePairs:0,exactCanonicalPairs:0,quarantined:0,rejected:0,ambiguousCanonicalPairs:0};
+ const normalized=v=>typeof v==='string'?v.trim().toLowerCase():'';
+ const score=v=>Array.isArray(v)&&v.length===2&&v.every(x=>typeof x==='number'?Number.isSafeInteger(x)&&x>=0:typeof x==='string'&&/^\d+$/.test(x))?v.map(Number):null;
+ for(const {doc,blocked} of Array.isArray(boards)?boards:[]){
+  if(doc?.sport!=='basketball'||doc.provider!=='API-Basketball'||doc.source!==source||doc.sourceOnly!==true||!validDay(doc.date)||!Array.isArray(doc.matches)||!(blocked instanceof Set))continue;
+  counts.sourceBoards++;
+  const ids=new Map();for(const f of doc.matches)ids.set(f?.id,(ids.get(f?.id)||0)+1);
+  for(const f of doc.matches){
+   counts.sourceFixtures++;
+   if(!Array.isArray(f?.historicalRanks)||f.historicalRanks.length!==2||!f.historicalRanks.every(v=>v&&Number.isSafeInteger(v.rank)&&v.rank>0))continue;
+   counts.rankedSourcePairs++;
+   const sid=String(f.sourceMatchId),start=time(f.start),at=time(f.checkedAt),r=byId.get(String(f.canonicalId));
+   if(blocked.has(sid)){counts.quarantined++;continue}
+   const fs=score(f.score),rs=score(r?.score);
+   const pair=f.historicalRanks;
+   if(f.provider!=='API-Basketball'||f.source!==source||f.id!=='api-basketball-'+sid||!/^\d+$/.test(sid)||ids.get(f.id)!==1||f.date!==doc.date||f.status!=='completed'||f.sourceConflicts||f.kickoffConfirmed===false||f.mappingStatus!=='matched'||!r||duplicates.has(String(f.canonicalId))||r.status!=='completed'||r.date!==f.date||time(r.start)!==start||!Number.isFinite(at)||at<start||!fs||!rs||fs[0]===fs[1]||fs.some((v,i)=>v!==rs[i])||f.winner!==r.winner||!normalized(f.a)||!normalized(f.b)||normalized(f.a)!==normalized(r.a)||normalized(f.b)!==normalized(r.b)||!normalized(f.country)||normalized(f.country)!==normalized(r.country)||!normalized(f.competition)||normalized(f.competition)!==normalized(r.competition)||!/^\d+$/.test(String(f.leagueId))||typeof f.season!=='string'||!f.season||String(f.aId)===String(f.bId)||pair.some((v,i)=>v.provider!=='API-Basketball'||v.source!==source||v.basis!=='observed_native_standings_before_kickoff'||String(v.teamId)!==String(i?f.bId:f.aId)||String(v.leagueId)!==String(f.leagueId)||String(v.league)!==String(f.leagueId)||v.season!==f.season||!v.stage||!v.group||v.scope!==v.stage||!validRank(v,start)||start-time(v.checkedAt)>86400000)||pair[0].checkedAt!==pair[1].checkedAt||pair[0].stage!==pair[1].stage||pair[0].group!==pair[1].group||pair[0].rank===pair[1].rank){counts.rejected++;continue}
+   candidates.push({canonicalId:r.id,sourceId:f.id,date:f.date,start:f.start,leagueId:f.leagueId,season:f.season,ranks:pair.map(v=>v.rank),checkedAt:pair[0].checkedAt,source});
+  }
+ }
+ const perCanonical=new Map();for(const c of candidates)perCanonical.set(c.canonicalId,(perCanonical.get(c.canonicalId)||0)+1);
+ const unique=candidates.filter(c=>perCanonical.get(c.canonicalId)===1);
+ counts.exactCanonicalPairs=unique.length;counts.ambiguousCanonicalPairs=candidates.length-unique.length;
+ return {...counts,basis:'independent_source_review_only',candidates:unique};
+}
 function buildOverlay(sport,history,daily,previous={},snapshotDay=null,state=null){
  if(!sports.includes(sport)||!Array.isArray(history)||!Array.isArray(daily))throw Error('Invalid archive input');
  const groups=new Map(),ids=new Map();
@@ -414,7 +442,18 @@ function selfTest(){
  const scoresBasketTable={sport:'basketball',provider:'Scores24',leagueName:native.competition,source:scoresBasketSource,checkedAt:'2026-12-01T08:00:00Z',rows:donor.standings.map(v=>({...v,provider:'Scores24',source:scoresBasketSource}))};
  const scoresBasketState={tables:{[scoresBasketKey]:scoresBasketTable}};
  const scoresBasketFirst=buildOverlay('basketball',[],[],{},'2026-12-01',scoresBasketState);
+ const apiSource='https://api-sports.io/sports/basketball';
+ const apiCanonical={...native,a:'Alpha',b:'Beta',score:[80,70],winner:1,status:'completed'};
+ const apiFixture={...apiCanonical,id:'api-basketball-99',sourceMatchId:'99',canonicalId:apiCanonical.id,provider:'API-Basketball',source:apiSource,mappingStatus:'matched',leagueId:'12',season:'2026',checkedAt:'2026-12-01T12:00:00Z',historicalRanks:['1','2'].map((id,i)=>({rank:i+1,teamId:id,leagueId:'12',league:'12',season:'2026',stage:'Regular',scope:'Regular',group:'A',provider:'API-Basketball',source:apiSource,basis:'observed_native_standings_before_kickoff',checkedAt:'2026-12-01T08:00:00Z'}))};
+ const apiBoard={sport:'basketball',provider:'API-Basketball',source:apiSource,sourceOnly:true,date:apiFixture.date,matches:[apiFixture]};
+ const apiReview=(f=apiFixture,blocked=new Set())=>apiBasketballRankReview([apiCanonical],[{doc:{...apiBoard,matches:[f]},blocked}]);
  const checks={
+  apiRankReviewExact:apiReview().exactCanonicalPairs===1,
+  apiRankReviewQuarantine:apiReview(apiFixture,new Set(['99'])).quarantined===1,
+  apiRankReviewWrongScore:apiReview({...apiFixture,score:[70,80]}).exactCanonicalPairs===0,
+  apiRankReviewWrongTeam:apiReview({...apiFixture,a:'Other'}).exactCanonicalPairs===0,
+  apiRankReviewWrongScope:apiReview({...apiFixture,historicalRanks:[apiFixture.historicalRanks[0],{...apiFixture.historicalRanks[1],group:'B'}]}).exactCanonicalPairs===0,
+  apiRankReviewNoPromotion:buildOverlay('basketball',[apiCanonical],[]).coverage.both===0,
   scoresBasketHistoryRetained:buildOverlay('basketball',[scoresBasket],[],scoresBasketFirst,'2026-12-02').coverage.both===1,
   scoresBasketHistoryWrongSeason:buildOverlay('basketball',[{...scoresBasket,season:'2027'}],[],scoresBasketFirst,'2026-12-02').coverage.both===0,
   scoresBasketHistoryMissingSeason:buildOverlay('basketball',[{...scoresBasket,season:null}],[],scoresBasketFirst,'2026-12-02').coverage.both===0,
@@ -571,6 +610,22 @@ function main(args){
    const prev=fs.existsSync(output)?read(output):{};
    const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
    const result=buildOverlay(sport,hist,daily,prev,day,state);
+   if(sport==='basketball'){
+    const boards=[],folder=path.join(root,'basketball-api');
+    if(fs.existsSync(folder))for(const name of fs.readdirSync(folder).sort()){
+     if(!/^\d{4}-\d{2}-\d{2}\.json\.gz$/.test(name))continue;
+     const d=name.slice(0,10),q=path.join(path.dirname(root),'data','basketball-observation-conflicts',d+'.json');
+     try{
+      const doc=read(path.join(folder,name));if(doc.date!==d)continue;
+      const queue=fs.existsSync(q)?JSON.parse(fs.readFileSync(q,'utf8')):{version:1,date:d,entries:{}};
+      if(queue.version!==1||queue.date!==d||!queue.entries||typeof queue.entries!=='object'||Array.isArray(queue.entries))continue;
+      boards.push({doc,blocked:new Set(Object.keys(queue.entries))});
+     }catch(e){console.warn('API-Basketball review skipped '+d+': '+e.message)}
+    }
+    const {candidates,...summary}=apiBasketballRankReview(hist,boards);
+    result.coverage.apiBasketballSourceReview=summary;
+    if(reviewDir)fs.writeFileSync(path.join(reviewDir,'basketball-api-rank-review.json'),JSON.stringify({ ...summary,candidates},null,2),{flag:'wx'});
+   }
    const {recovery,...summary}=result.coverage;
    console.log(JSON.stringify({sport,mode:write?'write':'dry-run',files,errors,entries:result.entries.length,coverageTrendDays:result.coverageTrend.length,leagueCoverageTrendDays:result.leagueCoverageTrend.length,...summary}));
    if(errors.length){failed=true;continue}
