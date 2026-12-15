@@ -184,6 +184,36 @@ function teamProfile(rows,league,teamId,cutoff,now=Date.now()){
  const upcoming=own.filter(r=>r.status==='scheduled'&&Date.parse(r.start)>now).sort((a,b)=>Date.parse(a.start)-Date.parse(b.start)||a.id.localeCompare(b.id));
  return {team,provider:b.provider,leagueId:league.id,windows,finished,upcoming};
 }
+// Team dossier from already source-validated, league-scoped archive rows.
+function teamDossier(profile,league,cutoff,scope='overall',size=10,opponent='',overlay=null,now=Date.now()){
+ if(!profile||profile.leagueId!==league?.id||profile.provider!==sourceScope(league)?.provider||!known(profile.team?.id)||!dateOk(cutoff)||!HISTORY_WINDOWS.includes(size)||!['overall','home','away','h2h'].includes(scope)||profile.provider==='Scores24'&&['home','away'].includes(scope)||scope==='h2h'&&(!known(opponent)||opponent===profile.team.id)||!Array.isArray(profile.finished))return null;
+ const id=profile.team.id,counts=new Map();
+ for(const r of profile.finished)counts.set(r?.id,(counts.get(r?.id)||0)+1);
+ const rows=profile.finished.filter(r=>r?.provider===profile.provider&&typeof r.id==='string'&&counts.get(r.id)===1&&!r.sourceConflicts&&!r.supplemental&&r.kickoffConfirmed!==false&&dateOk(r.date)&&r.date<cutoff&&Number.isFinite(Date.parse(r.start))&&Date.parse(r.start)<=now&&String(r.aId)!==String(r.bId)&&known(String(r.aId))&&known(String(r.bId))&&[String(r.aId),String(r.bId)].includes(id)&&final(r));
+ const windows=Object.fromEntries(HISTORY_WINDOWS.map(n=>[n,history(rows,id,opponent,scope,n,cutoff,now)])),sample=windows[size];
+ const periodWindows=HISTORY_WINDOWS.map(n=>({size:n,matches:windows[n].matches,periods:historyPeriods(windows[n].rows,id)}));
+ const seasons=teamSeasonPerformance(rows,league,id,opponent,scope,cutoff,now);
+ const opponents=new Map();
+ for(const r of rows){
+  const side=String(r.aId)===id?0:1,oid=String(side?r.aId:r.bId),name=side?r.a:r.b;
+  const g=opponents.get(oid)??{id:oid,name,latest:null,rows:[]};
+  if(!g.latest||Date.parse(r.start)>Date.parse(g.latest)){g.name=name;g.latest=r.start;}
+  g.rows.push(r);opponents.set(oid,g);
+ }
+ const rivals=[...opponents.values()].map(g=>{const h=history(g.rows,id,g.id,'h2h',g.rows.length,cutoff,now);return {id:g.id,name:g.name,latest:g.latest,matches:h.matches,wins:h.wins,losses:h.losses,draws:h.draws,winPct:h.winPct,pf:h.pointsFor,pa:h.pointsAgainst};}).sort((a,b)=>b.matches-a.matches||a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
+ const trend=[...sample.rows].reverse().map(r=>{
+  const score=final(r),side=String(r.aId)===id?0:1;
+  return {matchId:r.id,date:r.date,start:r.start,season:seasonOf(r),opponent:side?r.a:r.b,opponentId:String(side?r.aId:r.bId),pf:score[side],pa:score[1-side],margin:score[side]-score[1-side],...historicalRankPair(r,id,overlay),...historicalPreOdds(r,id,overlay)};
+ });
+ return {team:profile.team,provider:profile.provider,leagueId:league.id,cutoff,scope,size,windows,sample,periodWindows,seasons,rivals,trend,observedFinals:rows.length};
+}
+function teamDossierCsv(d){
+ if(!d)return '';
+ const safe=v=>{let t=String(v??'');if(typeof v!=='number'&&/^\s*[=+@-]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';};
+ const prefix=[d.leagueId,d.provider,d.team.id,d.team.name,d.scope,d.cutoff];
+ const head=['League ID','Provider','Team ID','Team','Scope','Cutoff','Match ID','Date','Start','Season','Opponent ID','Opponent','PF','PA','Margin','Own Rank','Opponent Rank','Rank Diff','Own Odds','Opponent Odds','Rank observed at','Opponent rank observed at','Odds observed at'];
+ return '\ufeff'+[head,...d.trend.map(t=>[...prefix,t.matchId,t.date,t.start,t.season,t.opponentId,t.opponent,t.pf,t.pa,t.margin,t.ownRank,t.opponentRank,t.rankDifference,t.ownOdds,t.opponentOdds,t.ownRankCheckedAt,t.opponentRankCheckedAt,t.oddsCheckedAt])].map(row=>row.map(safe).join(',')).join('\r\n');
+}
 function standingsEvidence(doc,b,season,now=Date.now()){
  const out={season,status:'missing_or_unreadable',checkedAt:null,attemptedAt:null,tables:[],rejectedTables:0,stale:null};
  if(b?.reviewedScope)return {...out,status:'division_metadata_unverified'};
@@ -729,7 +759,7 @@ function leagueModuleMatrix(league,reports={},day,now=Date.now()){
  add('CSV / Excel Export',100,'historical',null,'รองรับ CSV ที่ Excel เปิดได้; ยังไม่รับรอง XLSX หรือทุกรายงาน',null,true);
  return result;
 }
-const api={basketballOddsWindow,basketballOddsMovementSvg,basketballOddsMovementCsv,basketballPrematchHistory,leagueDailyFieldGoals,leagueModuleMatrix,leagueCoverageGroups,leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison,historicalRankPair,historicalPreOdds,rankTrendSvg,historicalChartSvg,historicalCsv,standingsEvidence,compareStandingSeasons,teamEvidence,combinedTeamDirectory,archiveRangePlan,sampleReadiness,boundApiPlayers,apiPlayerRecords,lineupContinuity,playerCareer,performanceWindows,playerMetricWindows,teamPerformanceWindows,performanceWindowSvg,teamSeasonPerformance,performanceExport,reviewedApiFixture};
+const api={teamDossier,teamDossierCsv,basketballOddsWindow,basketballOddsMovementSvg,basketballOddsMovementCsv,basketballPrematchHistory,leagueDailyFieldGoals,leagueModuleMatrix,leagueCoverageGroups,leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison,historicalRankPair,historicalPreOdds,rankTrendSvg,historicalChartSvg,historicalCsv,standingsEvidence,compareStandingSeasons,teamEvidence,combinedTeamDirectory,archiveRangePlan,sampleReadiness,boundApiPlayers,apiPlayerRecords,lineupContinuity,playerCareer,performanceWindows,playerMetricWindows,teamPerformanceWindows,performanceWindowSvg,teamSeasonPerformance,performanceExport,reviewedApiFixture};
 if(typeof window!=='undefined')window.RallybookBasketballCenter=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(typeof document==='undefined')return;
@@ -872,6 +902,32 @@ async function showTeamProfile(){
  }
  const lines=[];for(const [scope,windows] of Object.entries(p.windows))for(const [n,h] of Object.entries(windows))lines.push('<tr>'+[scope,n,h.matches,h.wins,h.losses,fmt(h.winPct),fmt(h.pointsFor),fmt(h.pointsAgainst),h.matches?fmt(h.pointsFor-h.pointsAgainst):'—'].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>');
  $('bc-data').innerHTML='<h3>'+esc(p.team.name)+'</h3><p>League '+esc(league.id+' · '+league.name)+' · Provider '+esc(p.provider)+' · Team ID '+esc(id)+' · Season '+esc(season||'ทั้งหมดที่โหลด')+'</p><p class="muted">ประวัติก่อน '+esc(cutoff)+' เวลาไทย · เฉพาะข้อมูลในช่วงวันที่โหลด · ไม่ใช่ประวัติครบทุกการแข่งขัน</p><h4>ผลงานย้อนหลัง 5 / 10 / 15 / 20 / 25 นัด</h4>'+table(['Scope','Requested','Observed','W','L','Win %','PF avg','PA avg','Margin avg'],lines)+(p.provider==='Scores24'?'<p>Home/Away ยังไม่มีหลักฐานฝั่งการแข่งขัน</p>':'')+'<h4>อันดับลีกที่เก็บไว้</h4><div id="bc-profile-rank">กำลังตรวจข้อมูลอันดับ…</div><h4>ตารางแข่งล่วงหน้า ('+p.upcoming.length+')</h4>'+matchTable(p.upcoming.slice(0,25))+'<h4>ประวัติผลจบ ('+p.finished.length+')</h4>'+matchTable(p.finished.slice(0,25))+'<p class="muted">แสดงสูงสุด 25 นัดต่อส่วน · ดู H2H โดยเลือกคู่แข่งในแท็บ Statistics / H2H</p>';
+
+ // Dossier panels use the same season/date selection as the existing profile.
+ const profileHost=$('bc-data');
+ profileHost.insertAdjacentHTML('beforeend','<h4>Team research dossier</h4><p class="muted">สถิติจากแมตช์ที่ยืนยันแล้วในช่วงที่โหลด · ไม่ใช่ประวัติอาชีพครบทุกฤดูกาล · เลือกคู่แข่งเพื่อดู H2H</p><div class="controls"><label>Scope<select id="bc-team-dossier-scope"><option value="overall">Overall</option>'+ (p.provider==='Scores24'?'':'<option value="home">Home</option><option value="away">Away</option>') +'<option value="h2h">H2H</option></select></label><label>Opponent<select id="bc-team-dossier-opp"></select></label><label>Window<select id="bc-team-dossier-size">'+HISTORY_WINDOWS.map(n=>'<option value="'+n+'">'+n+'</option>').join('')+'</select></label><button type="button" id="bc-team-dossier-csv">Export match history CSV</button><button type="button" id="bc-team-dossier-players">Player directory</button><button type="button" id="bc-team-dossier-lineups">Starting five history</button></div><div id="bc-team-dossier-body"></div>');
+ const ds=$('bc-team-dossier-scope'),op=$('bc-team-dossier-opp'),sz=$('bc-team-dossier-size'),body=$('bc-team-dossier-body');
+ const base=teamDossier(p,league,cutoff,'overall',10,'',rankOverlay);
+ options(op,(base?.rivals||[]).map(t=>({id:t.id,name:t.name+' · '+t.matches+' นัด'})),'เลือกคู่แข่ง');
+ const globalScope=$('bc-split').value;
+ if([...ds.options].some(o=>o.value===globalScope))ds.value=globalScope;
+ if([...op.options].some(o=>o.value===$('bc-opponent').value))op.value=$('bc-opponent').value;
+ sz.value=$('bc-window').value;
+ const nav=tab=>document.querySelector('[data-bc-view="'+tab+'"]')?.click();
+ $('bc-team-dossier-players').onclick=()=>nav('playerdirectory');$('bc-team-dossier-lineups').onclick=()=>nav('lineuphistory');
+ function drawDossier(){
+  const d=teamDossier(p,league,cutoff,ds.value,Number(sz.value),op.value,rankOverlay);
+  $('bc-team-dossier-csv').disabled=!d?.trend.length;
+  if(!d){body.textContent='เลือกคู่แข่งที่มีประวัติสำหรับ H2H หรือเปลี่ยน Scope';return;}
+  const tr=values=>'<tr>'+values.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>';
+  const f=v=>v==null?'—':fmt(v);
+  const win=teamPerformanceWindows(d);
+  body.innerHTML='<h4>Form · '+esc(d.scope)+' · '+d.sample.matches+' / '+d.size+' นัด</h4>'+performanceChart(win,p.team.name,'Margin avg','Win %',100)+'<h4>Season history</h4>'+table(['Season','Matches','W','L','Win %','PF avg','PA avg','Margin'],d.seasons.map(t=>tr([t.season,t.matches,t.wins,t.losses,f(t.winPct),f(t.pf),f(t.pa),f(t.margin)])))+'<h4>Quarter / Half / OT by window</h4><p>นับเฉพาะช่วงคะแนนที่ตรวจสอบได้ · OT เฉพาะนัดที่มี OT จริง · NCAA แบบสองครึ่งไม่สร้าง Quarter</p>'+table(['Window','Period','Observed / matches','W','L','Tie','PF avg','PA avg','Win %'],d.periodWindows.flatMap(w=>Object.entries(w.periods).map(([k,v])=>tr([w.size,k,v.observed+'/'+w.matches,v.wins,v.losses,v.ties,f(v.pointsFor),f(v.pointsAgainst),f(v.winPct)]))))+'<h4>Opponent history — all loaded finals</h4>'+table(['Opponent','Matches','W','L','Tie','Win %','PF avg','PA avg'],d.rivals.map(v=>tr([v.name,v.matches,v.wins,v.losses,v.draws,f(v.winPct),f(v.pf),f(v.pa)])))+'<h4>Rank &amp; odds history</h4><p>อันดับและราคาที่บันทึกก่อนแข่งเท่านั้น · ช่องว่างไม่แทนด้วยศูนย์</p>'+[false,true].map(odds=>{const svg=rankTrendSvg(d.trend,p.team.name,odds);return svg?'<div class="bc-scroll">'+svg+'</div>':'<p>ยังไม่มีหลักฐาน '+(odds?'ราคา':'อันดับ')+' ย้อนหลัง</p>';}).join('')+table(['Date','Opponent','PF','PA','Own Rank','Opponent Rank','Rank Diff','Own Odds','Opponent Odds'],d.trend.map(t=>tr([t.date,t.opponent,t.pf,t.pa,t.ownRank,t.opponentRank,t.rankDifference,t.ownOdds,t.opponentOdds])));
+  $('bc-team-dossier-csv').onclick=()=>saveHistoryFile(teamDossierCsv(d),'text/csv;charset=utf-8','basketball-team-'+league.id+'-'+id+'-'+d.scope+'-'+cutoff+'.csv');
+ }
+ ds.onchange=op.onchange=sz.onchange=drawDossier;drawDossier();
+ if(!rankOverlayRequest)rankOverlayRequest=get('sports-detail/basketball/historical-ranks.json.gz').then(doc=>{if(doc?.version===1&&doc.sport==='basketball'&&Array.isArray(doc.entries))rankOverlay=doc;}).catch(()=>{});
+ rankOverlayRequest.then(()=>{if(request===boxRequest&&selected===league&&view==='profile'&&body.isConnected)drawDossier();});
  const target=$('bc-profile-rank');
  if(p.provider!=='API-Basketball'){
   const b=league.binding,rankRows=new Map();
