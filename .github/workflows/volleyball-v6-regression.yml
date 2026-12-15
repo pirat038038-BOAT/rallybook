@@ -55,6 +55,22 @@ jobs:
               for day,item in r['days'].items():
                   f.write(f"- {day}: {item['recovered']}\n")
           PY
+      - name: Inspect retained native competition IDs
+        timeout-minutes: 2
+        run: |
+          python scripts/volleyball_provider_discovery_v656.py > volleyball-v656-discovery.json
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          r=json.loads(Path('volleyball-v656-discovery.json').read_text())
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:
+              f.write('## Native league ID review (not approved bindings)\n')
+              f.write(f"Boards: {len(r['boardDates'])}; native scopes: {r['nativeScopeCount']}; Priority A leads: {r['leaguesWithNativeIdLeads']}/{r['targetLeagues']}\n")
+              for row in r['reviewQueue']:
+                  if row['nativeCandidateIds']:
+                      f.write(f"- {row['key']}: {', '.join(row['nativeCandidateIds'])}\n")
+          print(json.dumps({'boardDates':r['boardDates'],'nativeScopes':r['nativeScopeCount'],'priorityALeads':r['leaguesWithNativeIdLeads']}))
+          PY
       - name: Test result summary
         if: always()
         run: |
@@ -78,5 +94,6 @@ jobs:
           path: |
             volleyball-v6-regression.json
             volleyball-v621-dry-run.json
+            volleyball-v656-discovery.json
           if-no-files-found: ignore
           retention-days: 7
