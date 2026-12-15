@@ -127,6 +127,16 @@ def apply_exact_metadata(event,observation):
             stamp=observation.get('prizeCheckedAt') or observation.get('sourceCheckedAt')
             if stamp:event['prizeCheckedAt']=stamp
             changed+=1
+    # Preserve existing country or host label. Do not infer location from
+    # court, player nationality, title or a country code in an unrelated URL.
+    country=observation.get('country')
+    source=observation.get('countrySource')
+    if (not event.get('country') and not event.get('hostName')
+        and isinstance(country,str) and re.fullmatch(r'[A-Z]{2}',country)
+        and isinstance(source,str) and re.fullmatch(r'https://api\.wtatennis\.com/tennis/tournaments\?[^#]+',source)
+        and event.get('gender')=='women' and exact_edition(event)):
+        event.update(country=country,countrySource=source)
+        changed+=1
     return changed
 
 def retained_edition_evidence(surfaces,calendar):
@@ -164,6 +174,10 @@ def retained_edition_evidence(surfaces,calendar):
         if valid_prize(e):
             observed.update(prize=e['prize'],currency=e['currency'],prizeSource=e.get('prizeSource') or source)
             if e.get('prizeCheckedAt'):observed['prizeCheckedAt']=e['prizeCheckedAt']
+        # Location is reusable only from the explicitly verified official
+        # calendar interval. Historical city matches are not edition proof.
+        if official and e.get('locationBasis')=='official_calendar' and re.fullmatch(r'[A-Z]{2}',str(e.get('country',''))):
+            observed.update(country=e['country'],countrySource=source)
         if observed:dated.setdefault(u,[]).append((start,end,observed))
     return direct,dated
 
@@ -216,6 +230,11 @@ def local_metadata_for_day(url,day,direct,dated):
         out.update(surface=surface,surfaceSource=r['surfaceSource'])
     if len(surfaces)<=1:out.update(agreed_venue_evidence(candidates,out.get('surface'),out.get('surfaceSource')))
     if len(prizes)==1:out.update(agreed_prize_evidence(candidates))
+    countries={r['country'] for r in candidates if re.fullmatch(r'[A-Z]{2}',str(r.get('country',''))) and r.get('countrySource')}
+    if len(countries)==1:
+        country=next(iter(countries))
+        record=next(r for r in candidates if r.get('country')==country and r.get('countrySource'))
+        out.update(country=country,countrySource=record['countrySource'])
     return out
 
 def load_retained_evidence():
