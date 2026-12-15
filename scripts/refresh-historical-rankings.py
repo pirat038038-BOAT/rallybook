@@ -241,6 +241,45 @@ def current_week_refresh(now=None,snapshot_dir=SNAP,health_path=OUT/'current-wee
  save(health_path,report)
  print('Current week ranking',json.dumps(report),flush=True)
 
+def historical_gap_jobs(index,snapshot_dir,today,limit=8):
+ """Select missing verified publication dates fairly across the four lists."""
+ if not 1<=limit<=32:raise ValueError('limit must be 1..32')
+ queues=[]
+ for gender in ('men','women'):
+  for draw in ('singles','doubles'):
+   key=gender+'-'+draw;pending=[]
+   for day in sorted(set(index.get('publications',{}).get(key,[])),reverse=True):
+    if not isinstance(day,str) or not re.fullmatch(r'20\d\d-\d\d-\d\d',day):continue
+    try:date=dt.date.fromisoformat(day)
+    except ValueError:continue
+    if date>today:continue
+    job=(day,gender,draw)
+    try:data=json.loads(gzip.decompress((snapshot_dir/f'{day}-{gender}-{draw}.json.gz').read_bytes()))
+    except (OSError,EOFError,ValueError):data={}
+    if not valid_complete_publication(data,job):pending.append(job)
+   queues.append(collections.deque(pending))
+ jobs=[]
+ while len(jobs)<limit and any(queues):
+  for queue in queues:
+   if queue and len(jobs)<limit:jobs.append(queue.popleft())
+ return jobs
+
+def historical_gap_refresh(limit=8,execute=False):
+ """Explicit bounded recovery only; do not apply results to match history."""
+ index=json.loads((SNAP/'index.json').read_text())
+ jobs=historical_gap_jobs(index,SNAP,TODAY,limit)
+ print(json.dumps({'mode':'collect' if execute else 'plan','jobs':jobs},ensure_ascii=False),flush=True)
+ if not execute:return
+ deadline=time.monotonic()+180
+ results=[]
+ for job in jobs:
+  if time.monotonic()>=deadline:break
+  result=publication(job,max_pages=100,deadline=deadline)
+  results.append({'job':job,'complete':valid_complete_publication(result,job),'error':result.get('error')})
+ report={'checkedAt':NOW.isoformat(),'planned':len(jobs),'attempted':len(results),'complete':sum(r['complete'] for r in results),'results':results}
+ save(OUT/'historical-gap-recovery.json',report)
+ print(json.dumps(report,ensure_ascii=False),flush=True)
+
 def refresh():
  dates=sorted({file.name[:10] for file in (OUT/'dates').glob('*.json.gz')});weeks=sorted({(dt.date.fromisoformat(day)-dt.timedelta(days=dt.date.fromisoformat(day).weekday())).isoformat() for day in dates if day<=TODAY.isoformat()},reverse=True)
  if '--recent' in sys.argv:weeks=weeks[:2]
@@ -263,6 +302,9 @@ def refresh():
  total=prior['requestedPublications'] if '--retry-failed' in sys.argv else len(jobs)
  save(OUT/'ranking-coverage.json',{'checkedAt':NOW.isoformat(),'calendarFailures':[source for source in calendar['sources'] if source.get('error')],'attemptedThisRun':len(jobs),'requestedPublications':total,'completePublications':total-len(failures),'unavailable':[{k:v for k,v in r.items() if k not in ('players','pageProofs')} for r in failures]});apply()
 if __name__=='__main__':
- if '--current-week-only' in sys.argv:current_week_refresh()
+ if '--historical-gaps' in sys.argv:
+  at=sys.argv.index('--limit') if '--limit' in sys.argv else -1
+  historical_gap_refresh(int(sys.argv[at+1]) if at>=0 else 8,'--collect' in sys.argv)
+ elif '--current-week-only' in sys.argv:current_week_refresh()
  elif '--apply-only' in sys.argv:apply()
  else:refresh()
