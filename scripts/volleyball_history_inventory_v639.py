@@ -103,13 +103,16 @@ def build(conn,now,*,start_day=None,days=90,priority=None,country=None,
             "reviewedMatchingResult":sum(r["evidenceState"]=="reviewed_matching_result" for _,r in output)}
     coverage={k:{"available":v,"applicableStored":n,"percent":round(100*v/n,2) if n else None,
                  "additionalTo90":max(0,(9*n+9)//10-v)} for k,v in fields.items()}
+    per=defaultdict(Counter)
+    for _,r in output:
+        c=per[r["key"]];c["stored"]+=1;c["validScore"]+=int(r["score"] is not None);c["validSetSequence"]+=int(r["setSequenceValid"]);c["reviewedResult"]+=int(r["evidenceState"]=="reviewed_matching_result")
     offset=(page-1)*page_size
     return {"version":"6.39","state":"audited","asOf":clock.isoformat(),"timezone":"Asia/Bangkok",
         "startDay":start_day,"days":days,"targetCompetitions":base["targetCompetitions"],
         "selectedCompetitions":len(selected),"selectedStoredSeasons":len(seasons),
         "total":n,"leaguesWithResults":len({r["key"] for _,r in output}),
         "gaps":{k:gaps[k] for k in ("undatedCompleted","futureCompleted","scopeConflicts")},
-        "storedCoverage":coverage,"page":page,"pageSize":page_size,
+        "storedCoverage":coverage,"perLeague":{k:dict(c) for k,c in per.items()},"page":page,"pageSize":page_size,
         "rows":[r for _,r in output[offset:offset+page_size]],"verifiedSeasonCoveragePct":None,
         "note":"Current stored completed results only; coverage denominator is dated in-scope stored results. Undated and future-completed counts cover selected scope. Valid set sequence is not independent set-score evidence. No official season total verified."}
 
