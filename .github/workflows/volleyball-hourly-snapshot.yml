@@ -1,0 +1,61 @@
+name: Volleyball hourly retained-data health
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: volleyball-hourly-snapshot
+  cancel-in-progress: false
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Test refresh safety
+        run: python scripts/test-volleyball-hourly-snapshot-v662.py
+      - name: Audit retained timestamps and refresh snapshot when eligible
+        run: |
+          python scripts/volleyball_hourly_snapshot_v662.py --apply --report volleyball-hourly-health.json
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          r=json.loads(Path('volleyball-hourly-health.json').read_text())
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:
+              f.write("## Volleyball hourly retained-data health\n")
+              f.write(f"Audit: {r['auditAt']} · Bangkok date: {r['day']}\n\n")
+              for k in ('board','coverageReport','coverageSource','websiteSnapshot'):
+                  x=r[k]
+                  f.write(f"- {k}: {x['state']} · age {x['ageMinutes']} minutes\n")
+              f.write(f"\nBlockers: {r['blockers']}\n")
+              f.write(f"Snapshot changed: {r['snapshotApplied']}\n")
+              f.write("No live provider requests or database imports.\n")
+          if r['blockers']:
+              print("::warning::Retained volleyball report not eligible for snapshot refresh")
+          PY
+      - name: Publish changed snapshot only
+        run: |
+          if git diff --quiet -- dist/volleyball-league-center.html; then
+            echo "No eligible snapshot change; no commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- dist/volleyball-league-center.html
+          git commit -m "Refresh volleyball retained coverage snapshot"
+          # Never force or overwrite concurrent data updates.
+          git push origin HEAD:main
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: volleyball-hourly-health
+          path: volleyball-hourly-health.json
+          if-no-files-found: ignore
+          retention-days: 7
