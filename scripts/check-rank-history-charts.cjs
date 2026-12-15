@@ -126,7 +126,7 @@ assert.equal((dashboardChart.match(/data-rh-annual-line d="([^"]+)"/)[1].match(/
 assert(dashboardChart.includes('A &amp; B')&&!dashboardChart.includes('NaN'));
 assert(R.annualBestChart({name:'A'},[{year:'2025',best:null}]).includes('ไม่มีอันดับ'));
 const dashboard=R.rankDashboardOverview([{name:'A & B'}],[comboRow],[dashboardEvidence],{year:'2024–2026',kind:'singles',period:'month'});
-assert.equal((dashboard.match(/data-rh-jump=/g)||[]).length,5);
+assert.deepEqual(Array.from(dashboard.matchAll(/data-rh-jump="([^"]+)"/g),m=>m[1]),['chart','trend','alerts','best','table','export']);
 assert(dashboard.includes('A &amp; B')&&dashboard.includes('2026-05-01')&&dashboard.includes('ดีที่สุดจากทุกประกาศในช่วง'));
 assert(!dashboard.includes('undefined')&&!dashboard.includes('NaN'));
 assert(R.combinedHtml([{name:'A'}],[comboRow]).includes('data-rh-main-chart'));
