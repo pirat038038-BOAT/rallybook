@@ -6,7 +6,7 @@ const ROOT=path.join(__dirname,'..'),FILE='dist/sports-detail/football/history.j
 const keyPattern=/^ESPN\|soccer\/(?!all\|)[a-z0-9._-]+\|\d{4}$/;
 function scope(r){
  const keys=[...new Set(Array.isArray(r.tableKeys)?r.tableKeys:[])];
- if(r.provider!=='ESPN'||!/^espn-football-[1-9]\d*$/.test(r.id||'')||r.supplemental||r.sourceConflicts||r.kickoffConfirmed===false||r.status!=='completed'||!footballValidScore(r)||!['men','women','mixed'].includes(r.gender)||!['aId','bId'].every(k=>/^[1-9]\d*$/.test(String(r[k])))||String(r.aId)===String(r.bId)||keys.length!==1||!keyPattern.test(keys[0]))return null;
+ if(r.provider!=='ESPN'||!/^espn-football-[1-9]\d*$/.test(r.id||'')||r.supplemental||(Array.isArray(r.sourceConflicts)?r.sourceConflicts.length:r.sourceConflicts)||r.kickoffConfirmed===false||r.status!=='completed'||!footballValidScore(r)||!['men','women','mixed'].includes(r.gender)||!['aId','bId'].every(k=>/^[1-9]\d*$/.test(String(r[k])))||String(r.aId)===String(r.bId)||keys.length!==1||typeof keys[0]!=='string'||!keyPattern.test(keys[0]))return null;
  if(!['aKey','bKey'].every(k=>typeof r[k]==='string'&&r[k].split('|').at(-1)===String(r[k==='aKey'?'aId':'bId']))||r.aKey===r.bKey)return null;
  const t=Date.parse(r.start);
  if(!Number.isFinite(t)||!/(Z|[+-]\d{2}:\d{2})$/i.test(r.start)||new Date(t+7*3600000).toISOString().slice(0,10)!==r.date)return null;
@@ -21,6 +21,8 @@ function validReceipt(r){
  try{
   const u=new URL(p.source);
   if(u.protocol!=='https:'||u.username||u.password||!['site.api.espn.com','site.web.api.espn.com'].includes(u.hostname)||[...u.searchParams.keys()].some(k=>/key|token|secret|password|auth/i.test(k)))return false;
+  const [,feed,year]=p.tableKey.split('|');
+  if(!u.pathname.endsWith('/'+feed+'/standings')||u.searchParams.get('season')!==year)return false;
  }catch{return false;}
  return Boolean(footballPreKickoffRanks(r,r.aKey)&&footballPreKickoffRanks(r,r.bKey));
 }
