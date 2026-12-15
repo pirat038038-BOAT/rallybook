@@ -116,6 +116,12 @@ def main():
         result["nativeSeasonReview"]=review_seasons(read_boards(ROOT/"dist/sports-daily/volleyball",now),now)
     except (OSError,ValueError,KeyError,TypeError,AttributeError,EOFError) as exc:
         result["nativeSeasonReview"]={"version":"6.58","state":"unavailable","reason":type(exc).__name__}
+    try:
+        from volleyball_cached_season_review_v659 import build as review_cached_seasons,read_cache
+        from volleyball_provider_discovery_v656 import read_boards
+        result["cachedSeasonReview"]=review_cached_seasons(read_boards(ROOT/"dist/sports-daily/volleyball",now),read_cache(ROOT/"data/sports-context.json.gz"),now)
+    except (OSError,ValueError,KeyError,TypeError,AttributeError,EOFError) as exc:
+        result["cachedSeasonReview"]={"version":"6.59","state":"unavailable","reason":type(exc).__name__}
     target=ROOT/"data/volleyball-coverage-target-v412.json"
     tmp=target.with_suffix(".tmp")
     tmp.write_text(json.dumps(result,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
