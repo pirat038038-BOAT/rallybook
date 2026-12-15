@@ -412,9 +412,14 @@ def apply_upcoming_singles_ranks(doc,directory,today):
     return changed
 
 
-def apply_doubles_rankings(doc,directory,today):
-    """Fill missing team-member ranks from exact dated doubles publications only."""
-    if doc['date']>today.isoformat():return 0
+def apply_doubles_rankings(doc,directory,today,current_only=False):
+    """Fill exact match-week ranks, or separately labeled current ranks for upcoming doubles."""
+    fixture_day=dt.date.fromisoformat(doc['date'])
+    current_week=(today-dt.timedelta(days=today.weekday())).isoformat()
+    if current_only:
+        if not today<fixture_day<=today+dt.timedelta(days=3):return 0
+        if (fixture_day-dt.timedelta(days=fixture_day.weekday())).isoformat()!=current_week:return 0
+    elif fixture_day>today:return 0
     uses=collections.defaultdict(set);blocked=set();candidates=[];cache={}
     fixtures=collections.defaultdict(list)
     for row in doc['matches']:
@@ -429,8 +434,12 @@ def apply_doubles_rankings(doc,directory,today):
         if not isinstance(row,list) or len(row)<16 or row[10]!='doubles':continue
         keys=row[3:5]
         if row[0] in conflicted:continue
+        if current_only and row[5]!='scheduled':
+            blocked.update(keys);continue
         day=dt.date.fromisoformat(RANKS['match_rank_day'](doc['date'],row[1] if row[11]=='Thailand' else None,row[12]))
         week=(day-dt.timedelta(days=day.weekday())).isoformat()
+        if current_only and week!=current_week:
+            blocked.update(keys);continue
         for key in keys:uses[key].add(week)
         proof=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
         genders={g for g in (row[15],doc['events'].get(row[2],{}).get('gender'),
@@ -479,12 +488,13 @@ def apply_doubles_rankings(doc,directory,today):
         # Complete partial proof only when every existing component agrees
         # with this exact player and publication. Never replace a conflicting
         # rank, date or source; a zero rank remains a recorded unranked value.
-        existing=p.get('matchRank');date=p.get('matchRankDate');origin=p.get('matchRankSource')
+        prefix='currentDoublesRank' if current_only else 'matchRank'
+        existing=p.get(prefix);date=p.get(prefix+'Date');origin=p.get(prefix+'Source')
         if existing is not None and (type(existing) is not int or existing!=rank):continue
         if date not in (None,'',week):continue
         if origin not in (None,'',source):continue
         if (existing,date,origin)==(rank,week,source):continue
-        p.update(matchRank=rank,matchRankDate=week,matchRankSource=source)
+        p.update({prefix:rank,prefix+'Date':week,prefix+'Source':source})
         changed+=1
     return changed
 
@@ -2545,6 +2555,7 @@ def update(today, cache, daily=DAILY):
         counts['singlesTypeUpdates']=apply_singles_type(doc,daily/'rankings',today)
         counts['rankingAndCountryUpdates']=apply_singles_rankings(doc,daily/'rankings',today)
         counts['doublesRankingUpdates']=apply_doubles_rankings(doc,daily/'rankings',today)
+        counts['upcomingDoublesCurrentRanks']=apply_doubles_rankings(doc,daily/'rankings',today,current_only=True)
         counts['upcomingSinglesCurrentRanks']=apply_upcoming_singles_ranks(doc,daily/'rankings',today)
         if any(counts[key] for key in ('written','catalogueTitles','utrLocations','reviewedMetadata','rankingAndCountryUpdates','doublesRankingUpdates','upcomingSinglesCurrentRanks','doublesTypeUpdates','singlesTypeUpdates','birthDatesRecovered')):
             save(path,doc)
