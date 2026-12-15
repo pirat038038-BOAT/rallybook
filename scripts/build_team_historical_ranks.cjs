@@ -218,10 +218,48 @@ function footballArchivePair(r,state){
  candidates.sort((a,b)=>time(b[0].checkedAt)-time(a[0].checkedAt));
  return candidates[0]||[];
 }
+// Retain genuinely observed ESPN basketball tables between hourly refreshes.
+ // At most the earliest observation per UTC day per table, for 90 calendar days.
+function basketballTableHistory(previous,state,day){
+ const tables=new Map();
+ const cutoff=day&&validDay(day)?new Date(Date.parse(day+'T00:00:00Z')-90*86400000).toISOString().slice(0,10):null;
+ function add(key,table){
+  const match=typeof key==='string'&&/^ESPN\|basketball\/([a-zA-Z0-9._-]+)\|(\d{4})$/.exec(key);
+  if(!match||table?.sport!=='basketball'||table.provider!=='ESPN'||table.notApplicable||typeof table.leagueName!=='string'||!table.leagueName||!Number.isFinite(time(table.checkedAt))||!Array.isArray(table.rows))return;
+  const d=new Date(time(table.checkedAt)).toISOString().slice(0,10);
+  if(cutoff&&(d<cutoff||d>day))return;
+  const prefix='https://site.api.espn.com/apis/v2/sports/basketball/'+match[1]+'/standings?';
+  if(typeof table.source!=='string'||!table.source.startsWith(prefix)||table.source.includes('#')||table.source.slice(prefix.length).split('&').filter(v=>v.startsWith('season=')).join('&')!=='season='+match[2])return;
+  const rows=table.rows.filter(v=>v&&/^[1-9]\d*$/.test(String(v.teamId))&&v.provider==='ESPN'&&v.basis==='latest_verified_table'&&v.source===table.source&&v.checkedAt===table.checkedAt&&v.league===table.leagueName&&String(v.seasonYear)===match[2]&&['men','women'].includes(v.gender)&&validRank(v,time(table.checkedAt)+1)).map(v=>Object.fromEntries(['teamId','rank','provider','basis','source','checkedAt','league','season','seasonYear','scope','gender','group','conference','split','effectiveAt'].filter(k=>v[k]!=null).map(k=>[k,v[k]])));
+  if(!rows.length)return;
+  // Preserve duplicate identities so ambiguous team membership remains rejected.
+  if(!tables.has(key))tables.set(key,new Map());
+  const byDay=tables.get(key),prior=byDay.get(d);
+  if(!prior||time(table.checkedAt)<time(prior.checkedAt))byDay.set(d,{sport:'basketball',provider:'ESPN',leagueName:table.leagueName,source:table.source,checkedAt:table.checkedAt,rows});
+ }
+ for(const item of Array.isArray(previous)?previous:[])if(item&&Array.isArray(item.tables))for(const table of item.tables)add(item.key,table);
+ for(const [key,table] of Object.entries(state?.tables||{}))add(key,table);
+ return [...tables].sort(([a],[b])=>a.localeCompare(b)).map(([key,byDay])=>({key,tables:[...byDay.entries()].sort(([a],[b])=>a.localeCompare(b)).slice(-90).map(([,v])=>v)}));
+}
+function basketballHistoryPair(r,index){
+ const c=nativeTableContext(r,'basketball');
+ if(!c||r.provider!=='ESPN')return [];
+ const candidates=[];
+ for(const table of index.get(c.tableKey)||[]){
+  const start=time(r.start),at=time(table.checkedAt);
+  if(at>=start||start-at>86400000)continue;
+  const pair=cachedNativePair(r,'basketball',{tables:{[c.tableKey]:table}});
+  if(pair.length===2)candidates.push(pair);
+ }
+ candidates.sort((a,b)=>time(b[0].checkedAt)-time(a[0].checkedAt));
+ return candidates[0]||[];
+}
 function buildOverlay(sport,history,daily,previous={},snapshotDay=null,state=null){
  if(!sports.includes(sport)||!Array.isArray(history)||!Array.isArray(daily))throw Error('Invalid archive input');
  const groups=new Map(),ids=new Map();
  const nativeIndex=nativeTableArchive(sport,[...history,...daily]);
+ const basketballHistory=sport==='basketball'?basketballTableHistory(previous?.version===1&&previous.sport===sport?previous.basketballTableHistory:null,state,snapshotDay):[];
+ const basketballIndex=new Map(basketballHistory.map(v=>[v.key,v.tables]));
  function add(r){
   const key=identity(r);if(!key)return;
   const id=String(r.id),identities=ids.get(id)||new Set();identities.add(key);ids.set(id,identities);
@@ -231,7 +269,8 @@ function buildOverlay(sport,history,daily,previous={},snapshotDay=null,state=nul
   if(prePrices(r))g.priceRows.push(r);
   const retained=sport==='football'?retainedFootballRanks(r):nativeTablePair(r,sport,nativeIndex);
   const cached=sport==='football'?footballArchivePair(r,state):cachedNativePair(r,sport,state);
-  for(let side=0;side<2;side++)g.ranks[side].push(r.historicalRanks?.[side],r.standings?.[side],r.footballDataStandings?.[side],retained[side],cached[side]);
+  const observed=sport==='basketball'?basketballHistoryPair(r,basketballIndex):[];
+  for(let side=0;side<2;side++)g.ranks[side].push(r.historicalRanks?.[side],r.standings?.[side],r.footballDataStandings?.[side],retained[side],cached[side],observed[side]);
  }
  history.forEach(add);daily.forEach(add);
  const old=new Map((previous?.version===1&&previous.sport===sport&&Array.isArray(previous.entries)?previous.entries:[]).map(e=>[e.identity,e]));
@@ -286,7 +325,7 @@ function buildOverlay(sport,history,daily,previous={},snapshotDay=null,state=nul
  const trend=snapshotDay===null?[]:coverageTrend(priorTrend,coverage,snapshotDay);
  const previousLeagueTrend=previous?.version===1&&previous.sport===sport?previous.leagueCoverageTrend:null;
  const leagueTrend=snapshotDay===null?[]:leagueCoverageTrend(previousLeagueTrend,coverage,snapshotDay);
- return {version:1,sport,entries,coverage,coverageTrend:trend,leagueCoverageTrend:leagueTrend};
+ return {version:1,sport,entries,coverage,coverageTrend:trend,leagueCoverageTrend:leagueTrend,...(sport==='basketball'?{basketballTableHistory:basketballHistory}:{})};
 }
 function selfTest(){
  const s=(rank,checkedAt='2026-12-01T08:00:00Z')=>({rank,checkedAt,provider:'test',source:'https://example.com',league:'League',scope:'overall',season:'2026'});
@@ -310,7 +349,20 @@ function selfTest(){
  const donor={...native,id:'donor',standings:[nativeStanding('1',4),nativeStanding('2',8)]};
  const cache={tables:{[native.sourceContexts[0].tableKey]:{sport:'basketball',provider:'ESPN',leagueName:'NBA',source:donor.standings[0].source,checkedAt:donor.standings[0].checkedAt,rows:donor.standings}}};
  const footballArchive={footballRankHistory:{[espn.tableKeys[0]]:{'2026-12-01':{checkedAt:'2026-12-01T08:00:00Z',source:'https://site.api.espn.com/apis/v2/sports/soccer/eng.1/standings?season=2026&groups=50',ranks:{'1':['overall','2026',4],'2':['overall','2026',8]}}}}};
+ const basketballKey=native.sourceContexts[0].tableKey;
+ const historicalSource='https://site.api.espn.com/apis/v2/sports/basketball/nba/standings?season=2026&groups=50';
+ const historicalTable={...cache.tables[basketballKey],source:historicalSource,rows:donor.standings.map(v=>({...v,source:historicalSource}))};
+ const basketballState={tables:{[basketballKey]:historicalTable}};
+ const firstBasketball=buildOverlay('basketball',[],[],{},'2026-12-01',basketballState);
+ const laterTable={...historicalTable,checkedAt:'2026-12-01T14:00:00Z',rows:historicalTable.rows.map(v=>({...v,checkedAt:'2026-12-01T14:00:00Z',rank:v.rank+1}))};
  const checks={
+  basketballHistoryRetained:buildOverlay('basketball',[native],[],firstBasketball,'2026-12-02',null).coverage.both===1,
+  basketballHistorySurvivesLateCache:buildOverlay('basketball',[native],[],firstBasketball,'2026-12-02',{tables:{[basketballKey]:laterTable}}).coverage.both===1,
+  basketballHistoryNoBackdate:buildOverlay('basketball',[{...native,start:'2026-12-01T07:00:00Z'}],[],firstBasketball,'2026-12-02',null).coverage.both===0,
+  basketballHistoryRetention:basketballTableHistory(firstBasketball.basketballTableHistory,null,'2027-04-01').length===0,
+  basketballHistoryRejectSource:basketballTableHistory([],cache,'2026-12-01').length===0,
+  basketballHistoryRejectDuplicate:(()=>{const h=basketballTableHistory([],{tables:{[basketballKey]:{...historicalTable,rows:[...historicalTable.rows,historicalTable.rows[0]]}}},'2026-12-01');return basketballHistoryPair(native,new Map(h.map(v=>[v.key,v.tables]))).length===0})(),
+  basketballHistoryNoCrossSport:!buildOverlay('volleyball',[],[],firstBasketball,'2026-12-02',basketballState).basketballTableHistory,
   cacheRecover:buildOverlay('basketball',[native],[],{},null,cache).coverage.both===1,
   cacheRejectLate:cachedNativePair({...native,start:'2026-12-01T07:00:00Z'},'basketball',cache).length===0,
   cacheRejectOld:cachedNativePair({...native,start:'2026-12-03T12:00:00Z'},'basketball',cache).length===0,
