@@ -32,6 +32,7 @@ on:
       - 'scripts/football-v11-league-registration-stage.py'
       - 'scripts/football-v11-league-sync-index.py'
       - 'scripts/football-v11-league-coverage-dashboard.py'
+      - 'scripts/football-v11-native-standings-library.cjs'
   workflow_dispatch:
   schedule:
     - cron: '23 * * * *'
@@ -123,6 +124,10 @@ jobs:
         run: |
           python scripts/football-v11-league-coverage-dashboard.py
           test -s football-league-coverage-dashboard.html
+      - name: Materialize validated native standings read model
+        run: |
+          node scripts/football-v11-native-standings-library.cjs
+          test -s football-native-standings-library.html
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -165,3 +170,5 @@ jobs:
             football-league-sync-index.json
             football-league-coverage-dashboard.html
             football-league-coverage-dashboard.json
+            football-native-standings-library.html
+            football-native-standings-library.json
