@@ -1,0 +1,16 @@
+const assert=require('node:assert/strict');
+const t=require('../dist/tournament-timeline.js');
+assert.equal(t.minute('15:35'),935);
+for(const x of ['',null,'24:00','12:60','9:00','TBD'])assert.equal(t.minute(x),null);
+assert.equal(t.hhmm(1440),'24:00');
+assert.deepEqual(t.range({firstTime:'14:00',lastTime:'17:00'}),{first:840,last:1020});
+assert.equal(t.range({firstTime:'17:00',lastTime:'14:00'}),null);
+assert.equal(t.range({firstTime:'14:00'}),null);
+assert.deepEqual(t.visibleRange({first:840,last:1020},900,960),{first:900,last:960});
+assert.equal(t.visibleRange({first:1080,last:1140},720,1080),null);
+assert.deepEqual(t.visibleRange({first:935,last:935},720,1080),{first:935,last:935});
+assert.equal(t.category({types:{ws:12}},'tennis'),'ws');
+assert.equal(t.category({types:{ws:12,wd:6}},'tennis'),'unknown');
+for(const s of ['football','basketball','volleyball','badminton'])assert.equal(t.category({},s),s);
+assert.deepEqual(t.bangkok(new Date('2026-12-15T17:00:00Z')),{date:'2026-12-16',minute:0});
+console.log('Tournament timeline unit tests passed');
