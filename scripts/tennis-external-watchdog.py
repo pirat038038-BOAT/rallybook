@@ -5,6 +5,8 @@ Exit 0: fresh; 2: stale or invalid evidence; 3: endpoint unavailable.
 Optional JSONL log is local to the machine executing this script.
 """
 import argparse
+import gzip
+import io
 import datetime as dt
 import json
 from pathlib import Path
@@ -18,6 +20,7 @@ UTC = dt.timezone.utc
 BANGKOK = dt.timezone(dt.timedelta(hours=7), "Asia/Bangkok")
 LIMIT = dt.timedelta(minutes=60)
 MAX_BYTES = 4 * 1024 * 1024
+MAX_SNAPSHOT_BYTES = 32 * 1024 * 1024
 
 def timestamp(value):
     if not isinstance(value, str):
@@ -60,15 +63,84 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
-def collect():
-    url = ORIGIN + "/api/data/daily/index.json?external_verify=" + str(int(dt.datetime.now(UTC).timestamp()))
+def fetch_bytes(path, limit=MAX_BYTES):
+    url = ORIGIN + "/api/data/" + path + "?external_verify=" + str(int(dt.datetime.now(UTC).timestamp()))
     request = urllib.request.Request(url, headers={"Accept": "application/json", "Cache-Control": "no-cache"})
     opener = urllib.request.build_opener(NoRedirect())
     with opener.open(request, timeout=25) as response:
-        raw = response.read(MAX_BYTES+1)
-        if len(raw)>MAX_BYTES:
-            raise ValueError("public index exceeded size limit")
-        return json.loads(raw)
+        raw = response.read(limit+1)
+        if len(raw)>limit:
+            raise ValueError("public asset exceeded size limit")
+        return raw
+
+def collect():
+    return json.loads(fetch_bytes("daily/index.json"))
+
+def decode_snapshot(raw):
+    with gzip.GzipFile(fileobj=io.BytesIO(raw)) as stream:
+        decoded = stream.read(MAX_SNAPSHOT_BYTES+1)
+    if len(decoded)>MAX_SNAPSHOT_BYTES:
+        raise ValueError("expanded snapshot exceeded size limit")
+    return json.loads(decoded)
+
+def snapshot_issues(index, snapshot, today):
+    if not isinstance(snapshot,dict) or snapshot.get("date")!=today:
+        return ["snapshot_date_mismatch"]
+    rows=snapshot.get("matches")
+    events=snapshot.get("events")
+    players=snapshot.get("players")
+    if not isinstance(rows,list) or not isinstance(events,dict) or not isinstance(players,dict):
+        return ["snapshot_schema_invalid"]
+    issues=[]
+    expected=index.get("dates",{}).get(today,{})
+    if len(rows)!=expected.get("matches"):
+        issues.append("snapshot_match_count_mismatch")
+    if any(not isinstance(r,list) or len(r)<9 or not isinstance(r[0],str) or not r[0]
+           or not isinstance(r[2],str) or r[2] not in events
+           or not isinstance(r[3],str) or r[3] not in players
+           or not isinstance(r[4],str) or r[4] not in players for r in rows):
+        issues.append("snapshot_row_reference_invalid")
+    else:
+        if len({r[2] for r in rows})!=expected.get("tournaments"):
+            issues.append("snapshot_tournament_count_mismatch")
+    return issues
+
+def verify_snapshot(index, report, load=fetch_bytes, load_index=collect):
+    if report["status"]!="fresh":
+        report["snapshotStatus"]="not_checked"
+        return report
+    today=report["date"]
+    for attempt in range(2):
+        try:
+            snapshot=decode_snapshot(load("daily/dates/"+today+".json.gz"))
+            issues=snapshot_issues(index,snapshot,today)
+            latest=load_index()
+        except (OSError,EOFError,ValueError,UnicodeError) as exc:
+            report.update(status="attention",snapshotStatus="unavailable",snapshotError=type(exc).__name__)
+            report["problems"].append("daily_snapshot_unreachable_or_invalid")
+            return report
+        if not isinstance(latest,dict):
+            report.update(status="attention",snapshotStatus="unverified")
+            report["problems"].append("snapshot_index_recheck_invalid")
+            return report
+        # Do not compare a snapshot against an index from another publication.
+        if (latest.get("lastSuccessAt"),latest.get("updatedAt"),latest.get("dates",{}).get(today)) != (index.get("lastSuccessAt"),index.get("updatedAt"),index.get("dates",{}).get(today)):
+            if attempt==0:
+                index=latest
+                report=audit(index,dt.datetime.now(UTC))
+                if report["status"]!="fresh" or report["date"]!=today:
+                    report["snapshotStatus"]="not_checked"
+                    return report
+                continue
+            report.update(status="attention",snapshotStatus="unverified")
+            report["problems"].append("publication_changed_during_snapshot_check")
+            return report
+        report["snapshotStatus"]="verified" if not issues else "attention"
+        report["snapshotMatches"]=len(snapshot["matches"]) if isinstance(snapshot,dict) and isinstance(snapshot.get("matches"),list) else None
+        report["problems"].extend(issues)
+        if issues:report["status"]="attention"
+        return report
+    return report
 
 def self_test():
     now = dt.datetime.fromisoformat("2026-12-15T09:00:00+07:00")
@@ -86,18 +158,36 @@ def self_test():
     assert audit(None,now)["status"] == "attention"
     midnight=dt.datetime.fromisoformat("2026-12-16T00:05:00+07:00")
     assert "current_bangkok_day_not_verified" in audit(dict(idx,lastSuccessAt="2026-12-15T23:55:00+07:00"),midnight)["problems"]
-    print("PASS: external watchdog time boundary, Bangkok rollover, invalid evidence and coverage")
+    sample_index={"dates":{"2026-12-15":{"matches":1,"tournaments":1}}}
+    sample={"date":"2026-12-15","matches":[["te-1","12:00","e","a","b","scheduled",None,None,[2,2]]],"events":{"e":{}},"players":{"a":{},"b":{}}}
+    packed=gzip.compress(json.dumps(sample).encode())
+    assert decode_snapshot(packed)==sample
+    assert snapshot_issues(sample_index,sample,"2026-12-15")==[]
+    assert "snapshot_date_mismatch" in snapshot_issues(sample_index,dict(sample,date="2026-12-14"),"2026-12-15")
+    assert "snapshot_match_count_mismatch" in snapshot_issues(sample_index,dict(sample,matches=[]),"2026-12-15")
+    assert "snapshot_row_reference_invalid" in snapshot_issues(sample_index,dict(sample,players={}),"2026-12-15")
+    assert "snapshot_tournament_count_mismatch" in snapshot_issues({"dates":{"2026-12-15":{"matches":1,"tournaments":2}}},sample,"2026-12-15")
+    fresh_sample=dict(idx,dates=sample_index["dates"])
+    result=verify_snapshot(fresh_sample,audit(fresh_sample,now),lambda _:packed,lambda:fresh_sample)
+    assert result["snapshotStatus"]=="verified" and result["snapshotMatches"]==1
+    result=verify_snapshot(fresh_sample,audit(fresh_sample,now),lambda _:b"bad gzip",lambda:fresh_sample)
+    assert result["snapshotStatus"]=="unavailable" and result["status"]=="attention"
+    print("PASS: external watchdog time boundary, Bangkok rollover, coverage and compressed Daily snapshot integrity")
     return 0
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--self-test",action="store_true")
     parser.add_argument("--log",type=Path,help="Append JSON result to a local file")
+    parser.add_argument("--verify-snapshot",action="store_true",help="Also verify the actual compressed daily match file")
     args=parser.parse_args()
     if args.self_test:
         return self_test()
     try:
-        report=audit(collect(),dt.datetime.now(UTC))
+        index=collect()
+        report=audit(index,dt.datetime.now(UTC))
+        if args.verify_snapshot:
+            report=verify_snapshot(index,report)
         code=0 if report["status"]=="fresh" else 2
     except (OSError,ValueError,UnicodeError,urllib.error.URLError) as exc:
         report={"checkedAt":dt.datetime.now(UTC).isoformat(),"site":ORIGIN,
