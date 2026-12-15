@@ -86,17 +86,22 @@ function buildOverlay(sport,history,daily,previous={}){
  }
  history.forEach(add);daily.forEach(add);
  const old=new Map((previous?.version===1&&previous.sport===sport&&Array.isArray(previous.entries)?previous.entries:[]).map(e=>[e.identity,e]));
- const entries=[];
+ const entries=[],baselineEntries=[];
  for(const g of groups.values()){
   if(ids.get(g.id).size!==1)continue;
   const prior=old.get(g.identity);
+  const baseline=g.ranks.map((c,i)=>selectRank([prior?.ranks?.[i]],g.start));
+  if(baseline.some(Boolean))baselineEntries.push({id:g.id,identity:g.identity,ranks:baseline});
   const ranks=g.ranks.map((c,i)=>selectRank([...c,prior?.ranks?.[i]],g.start));
   if(ranks.some(Boolean))entries.push({id:g.id,identity:g.identity,ranks});
  }
  entries.sort((a,b)=>a.id.localeCompare(b.id));
  const index=new Map(entries.map(e=>[e.identity,e]));
  const completed=history.filter(r=>r.status==='completed'&&!r.sourceConflicts&&[1,2,'draw'].includes(r.winner)&&Array.isArray(r.score)&&r.score.length===2&&r.score.every(v=>v!=null));
- return {version:1,sport,entries,coverage:coverageReport(completed,ids,index)};
+ const coverage=coverageReport(completed,ids,index),baseline=coverageReport(completed,ids,new Map(baselineEntries.map(e=>[e.identity,e])));
+ const metrics=['rankA','rankB','both','comparableRanks','chartReady'];
+ coverage.archiveRecoveryComparison={basis:'same_current_completed_matches_previous_overlay_vs_rebuilt_archive',completed:coverage.completed,previousOverlayAvailable:previous?.version===1&&previous.sport===sport&&Array.isArray(previous.entries),metrics:Object.fromEntries(metrics.map(k=>[k,{before:baseline[k],after:coverage[k],net:coverage[k]-baseline[k]}]))};
+ return {version:1,sport,entries,coverage};
 }
 function selfTest(){
  const s=(rank,checkedAt='2026-12-01T08:00:00Z')=>({rank,checkedAt,provider:'test',source:'https://example.com',league:'League',scope:'overall',season:'2026'});
@@ -131,6 +136,9 @@ function selfTest(){
   priorityRecovery:grouped.recoveryPriority.length===2&&grouped.recoveryPriority[0].competition==='Other league'&&grouped.recoveryPriority[0].rankRecovery===1&&grouped.recoveryPriority[0].matches===1&&grouped.recoveryPriority[0].missingChartTarget===1,
   priorityIdentity:buildOverlay('football',[{...late,kickoffConfirmed:false}],[]).coverage.recoveryPriority[0].identityReview===1,
   priorityNoDoubleCount:buildOverlay('football',[late],[]).coverage.recoveryPriority[0].matches===1&&buildOverlay('football',[late],[]).coverage.recoveryPriority[0].rankRecovery===1,
+  recoveryBaseline: a.coverage.archiveRecoveryComparison.metrics.both.before===0&&a.coverage.archiveRecoveryComparison.metrics.both.after===1&&a.coverage.archiveRecoveryComparison.metrics.both.net===1&&!a.coverage.archiveRecoveryComparison.previousOverlayAvailable,
+  recoveryRetained:buildOverlay('football',[late],[],a).coverage.archiveRecoveryComparison.metrics.both.net===0,
+  recoveryConflictLoss:buildOverlay('football',[late],[{...old,standings:[s(3),s(8)]}],a).coverage.archiveRecoveryComparison.metrics.both.net===-1,
   duplicateNotCounted:buildOverlay('football',[late,late],[old]).coverage.completed===1
  };
  if(Object.values(checks).some(v=>!v))throw Error(JSON.stringify(checks));
