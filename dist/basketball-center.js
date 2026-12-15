@@ -590,11 +590,12 @@ function historicalRankPair(row,team,overlay=null){
  const valid=r=>r&&Number.isSafeInteger(r.rank)&&r.rank>0&&r.provider&&r.source&&r.season&&(r.league||r.scope)&&typeof r.checkedAt==='string'&&/(?:Z|[+-]\d\d:\d\d)$/.test(r.checkedAt)&&Number.isFinite(Date.parse(r.checkedAt))&&Date.parse(r.checkedAt)<kickoff&&(r.effectiveAt==null||typeof r.effectiveAt==='string'&&/(?:Z|[+-]\d\d:\d\d)$/.test(r.effectiveAt)&&Date.parse(r.effectiveAt)<=Date.parse(r.checkedAt));
  const pick=i=>{
   if(conflict||entry?.rankConflicts?.[i]===true)return null;
-  const ranked=[prior?.[i],row.historicalRanks?.[i],row.standings?.[i]].filter(valid).sort((a,b)=>Date.parse(b.checkedAt)-Date.parse(a.checkedAt));
+  const native=v=>row.provider!=='API-Basketball'||(v.provider==='API-Basketball'&&v.source==='https://api-sports.io/sports/basketball'&&v.basis==='observed_native_standings_before_kickoff'&&String(v.teamId)===String(i?row.bId:row.aId)&&v.leagueId===row.leagueId&&v.league===row.leagueId&&v.season===row.season&&typeof v.stage==='string'&&!!v.stage.trim()&&v.scope===v.stage&&typeof v.group==='string'&&!!v.group.trim()&&kickoff-Date.parse(v.checkedAt)<=86400000);
+  const ranked=[prior?.[i],row.historicalRanks?.[i],row.standings?.[i]].filter(v=>valid(v)&&native(v)).sort((a,b)=>Date.parse(b.checkedAt)-Date.parse(a.checkedAt));
   const best=ranked[0];if(!best||ranked.some(r=>Date.parse(r.checkedAt)===Date.parse(best.checkedAt)&&(r.rank!==best.rank||scope(r)!==scope(best))))return null;
   return best;
  };
- const own=pick(side),opponent=pick(1-side),comparable=!!own&&!!opponent&&scope(own)===scope(opponent);
+ const own=pick(side),opponent=pick(1-side),comparable=!!own&&!!opponent&&scope(own)===scope(opponent)&&(row.provider!=='API-Basketball'||Date.parse(own.checkedAt)===Date.parse(opponent.checkedAt));
  return {ownRank:own?.rank??null,opponentRank:opponent?.rank??null,rankDifference:comparable?opponent.rank-own.rank:null,comparable,ownRankCheckedAt:own?.checkedAt??null,opponentRankCheckedAt:opponent?.checkedAt??null};
 }
 function historicalPreOdds(row,team,overlay=null){
