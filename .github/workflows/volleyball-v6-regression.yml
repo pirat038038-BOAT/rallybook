@@ -15,6 +15,7 @@ on:
       - 'scripts/test-volleyball-*.py'
       - 'scripts/run-volleyball-v6-tests.py'
       - 'data/volleyball-priority-a-v6.json'
+      - 'data/volleyball-priority-b-v632.json'
       - '.github/workflows/volleyball-v6-regression.yml'
 permissions:
   contents: read
