@@ -94,21 +94,29 @@ countryRegions.delete('');
 for(const [alias,code] of Object.entries({'UK':'GB','USA':'US','United States of America':'US','England':'GB','Scotland':'GB','Wales':'GB','Northern Ireland':'GB','South Korea':'KR','Republic of Korea':'KR','North Korea':'KP','Chinese Taipei':'TW','Taiwan':'TW','Hong Kong':'HK','Czech Republic':'CZ','Türkiye':'TR','Turkey':'TR','Russia':'RU','Viet Nam':'VN','Ivory Coast':'CI','Congo DR':'CD','DR Congo':'CD','UAE':'AE','Thailand':'TH','THA':'TH','CHN':'CN','JPN':'JP','KOR':'KR','AUS':'AU','GBR':'GB','FRA':'FR','GER':'DE','DEU':'DE','ESP':'ES','ITA':'IT','BRA':'BR','ARG':'AR','IND':'IN','INA':'ID','IDN':'ID','MAS':'MY','MYS':'MY','TPE':'TW','HKG':'HK','SGP':'SG','VIE':'VN','VNM':'VN'}))countryRegions.set(countryKey(alias),countryRegions.get(countryKey(code)));
 function continentOf(country){return countryRegions.get(countryKey(country))||'unknown';}
 function historicalGroups(groups){
- return groups.map(snapshotGroup).map(g=>({title:g.title||'',country:g.country||'',level:g.level||'',matches:g.matches,known:g.timedMatches,eligible:g.timeEligible,hours:kickoffBuckets([{g}],0,1440,60).map(b=>b.count)}));
+ const summarize=g=>{const x=snapshotGroup(g);return {matches:x.matches,known:x.timedMatches,eligible:x.timeEligible,hours:kickoffBuckets([{g:x}],0,1440,60).map(b=>b.count)};};
+ return groups.map(g=>{
+  const byId=new Map(),genderGroups={men:[],women:[],mixed:[],unknown:[]};
+  for(const m of g.fixtures||[]){const key=m.id?'id:'+m.id:'row:'+byId.size;if(!byId.has(key))byId.set(key,[]);byId.get(key).push(m);}
+  for(const rows of byId.values()){const values=new Set(rows.map(m=>['men','women','mixed'].includes(m.gender)?m.gender:'unknown'));const key=values.size===1?[...values][0]:'unknown';genderGroups[key].push(...rows);}
+  const byGender=Object.fromEntries(Object.entries(genderGroups).map(([k,fixtures])=>[k,summarize({...g,fixtures})]));
+  return {title:g.title||'',country:g.country||'',level:g.level||'',...summarize(g),byGender};
+ });
 }
 function historicalAnalysis(days,sports,filters={}){
- const query=String(filters.query||'').trim().toLowerCase(),country=String(filters.country||'').trim().toLowerCase(),sport=filters.sport||'',continent=filters.continent||'';
+ const query=String(filters.query||'').trim().toLowerCase(),country=String(filters.country||'').trim().toLowerCase(),sport=filters.sport||'',continent=filters.continent||'',gender=filters.gender||'',dayType=filters.dayType||'';
  const daily=[],week=Array.from({length:7},(_,i)=>({day:i,loaded:0,known:0,hours:Array(24).fill(0)})),rank=new Map();
  for(const day of days){
+  const weekday=(new Date(day.date+'T00:00:00Z').getUTCDay()+6)%7;
+  if(dayType==='weekday'&&weekday>=5||dayType==='weekend'&&weekday<5)continue;
   const hours=Array(24).fill(0);let known=0,eligible=0,matches=0,loaded=0,expected=0;
   for(const id of sports){if(sport&&id!==sport)continue;expected++;const v=day.sports[id];if(v?.state!=='ok')continue;loaded++;
-   for(const g of v.groups||[]){if(query&&!String(g.title).toLowerCase().includes(query)||country&&String(g.country).toLowerCase()!==country||continent&&continentOf(g.country)!==continent)continue;
+   for(const raw of v.groups||[]){const part=gender?raw.byGender?.[gender]:null;if(gender&&(!part||!part.matches))continue;const g=gender?{...raw,...part}:raw;if(query&&!String(g.title).toLowerCase().includes(query)||country&&String(g.country).toLowerCase()!==country||continent&&continentOf(g.country)!==continent)continue;
     matches+=g.matches;known+=g.known;eligible+=g.eligible;for(let i=0;i<24;i++)hours[i]+=g.hours[i]||0;
     const key=JSON.stringify([id,g.country,g.title,g.level]);let item=rank.get(key);if(!item){item={sport:id,title:g.title,country:g.country,level:g.level,matches:0,known:0,eligible:0,hours:Array(24).fill(0)};rank.set(key,item);}
     item.matches+=g.matches;item.known+=g.known;item.eligible+=g.eligible;for(let i=0;i<24;i++)item.hours[i]+=g.hours[i]||0;
    }
   }
-  const weekday=(new Date(day.date+'T00:00:00Z').getUTCDay()+6)%7;
   if(loaded){const w=week[weekday];w.loaded++;w.known+=known;for(let i=0;i<24;i++)w.hours[i]+=hours[i];}
   daily.push({date:day.date,hours:loaded?hours:null,known:loaded?known:null,matches:loaded?matches:null,eligible:loaded?eligible:null,loaded,expected});
  }
@@ -155,6 +163,13 @@ function calendarPeriods(daily,mode){
  if(!['month','year'].includes(mode))return historicalChartPeriods(daily);
  const groups=new Map();for(const d of daily){const key=d.date.slice(0,mode==='month'?7:4);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(d);}
  return [...groups.entries()].map(([key,days])=>{const p=historicalChartPeriods(days,1)[0];return {...p,key,known:days.some(d=>d.loaded>0)?days.reduce((n,d)=>n+(d.known||0),0):null,eligible:days.some(d=>d.loaded>0)?days.reduce((n,d)=>n+(d.eligible||0),0):null};});
+}
+function dayTypeSummary(daily){
+ return ['weekday','weekend'].map(type=>{const expected=daily.filter(d=>{const w=new Date(d.date+'T00:00:00Z').getUTCDay();return type==='weekend'?w===0||w===6:w!==0&&w!==6;}),valid=expected.filter(d=>d.loaded>0),hours=Array(24).fill(0);for(const d of valid)for(let i=0;i<24;i++)hours[i]+=d.hours?.[i]||0;
+  return {type,calendarDays:expected.length,loadedDays:valid.length,known:valid.reduce((n,d)=>n+(d.known||0),0),hours:hours.map(n=>valid.length?n/valid.length:null)};});
+}
+function timeProfile(ranking){
+ return ranking.map(g=>{const known=g.hours.reduce((n,v)=>n+v,0);return {sport:g.sport,country:g.country,title:g.title,level:g.level,known,eligible:g.eligible,shares:g.hours.map(v=>known?100*v/known:null)};});
 }
 function csvCell(value){let s=String(value??'');if(/^\s*[=+\-@]/.test(s)||/^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
 function timelineRows(entries,sport,date,lo,hi){
@@ -319,7 +334,7 @@ function mount(panel,options){
   s.scroll.scrollLeft=left;updateClock(s);
  }
 }
-const api={minute,hhmm,range,visibleRange,category,bangkok,kickoffPoints,kickoffBuckets,snapshotGroup,comparisonBuckets,timelineRows,timelineCSV,timelineSheets,customWindow,coverageRows,axisTicks,historyDates,historySummary,historicalGroups,historicalAnalysis,historicalMetrics,historicalChartPeriods,CONTINENTS,continentOf,leagueKey,geographicSummary,calendarPeriods,scopeEntries,cleanFavoriteWindows,freshness,ganttRows,mount};
+const api={minute,hhmm,range,visibleRange,category,bangkok,kickoffPoints,kickoffBuckets,snapshotGroup,comparisonBuckets,timelineRows,timelineCSV,timelineSheets,customWindow,coverageRows,axisTicks,historyDates,historySummary,historicalGroups,historicalAnalysis,historicalMetrics,historicalChartPeriods,CONTINENTS,continentOf,leagueKey,geographicSummary,calendarPeriods,dayTypeSummary,timeProfile,scopeEntries,cleanFavoriteWindows,freshness,ganttRows,mount};
 if(typeof module==='object'&&module.exports)module.exports=api;
 else root.RallybookTournamentTimeline=api;
 })(typeof window!=='undefined'?window:globalThis);

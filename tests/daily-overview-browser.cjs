@@ -86,6 +86,11 @@ const server=http.createServer((req,res)=>{
   await page.locator('#timeline-history-period').selectOption('month');
   await page.locator('#timeline-history-compare').selectOption({index:0});
   await text('#timeline-history-analysis','Tournament Comparison');
+  await page.locator('#timeline-history-analysis svg[aria-label="กราฟเส้นเปรียบเทียบเวลาเริ่มของลีกที่เลือก"]').waitFor({state:'visible'});
+  await page.locator('#timeline-history-gender').selectOption('men');
+  await text('#timeline-history-analysis','Weekday vs Weekend');
+  await page.locator('#timeline-history-day-type').selectOption('weekend');
+  await text('#timeline-history-analysis','Historical Time Profile');
   await text('#timeline-history-analysis','Monthly Timeline');
   await text('#timeline-history-analysis','Yearly Timeline');
   await page.locator('#timeline-history-league').fill('Thai Test League');

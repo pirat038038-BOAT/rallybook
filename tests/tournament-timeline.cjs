@@ -69,4 +69,10 @@ assert.equal(t.historicalAnalysis(hist,['football'],{continent:'europe'}).rankin
 const geo=t.geographicSummary(model.ranking);assert.equal(geo.continents[0].key,'asia');assert.equal(geo.countries[0].hours[14],1);assert.equal(geo.continents[0].coverage,50);
 const cal=t.calendarPeriods([{date:'2025-12-31',loaded:1,expected:1,matches:10,known:8,eligible:10},{date:'2026-01-01',loaded:1,expected:1,matches:2,known:1,eligible:2},{date:'2026-01-02',loaded:1,expected:1,matches:8,known:7,eligible:8},{date:'2026-01-03',loaded:0,expected:1,matches:null,known:null,eligible:null}],'month');
 assert.equal(cal.length,2);assert.equal(cal[1].key,'2026-01');assert.equal(cal[1].coverage,80);assert.equal(cal[1].days,3);assert.equal(cal[1].loadedDays,2);
+const genderGroups=t.historicalGroups([{title:'Mixed league',country:'TH',fixtures:[{id:'a',gender:'men',time:'14:00'},{id:'b',gender:'women',time:'15:00'},{id:'c',gender:'men',time:'16:00'},{id:'c',gender:'women',time:'16:00'}]}]);
+assert.equal(genderGroups[0].byGender.men.known,1);assert.equal(genderGroups[0].byGender.unknown.known,1);
+const gd=[{date:'2026-12-12',sports:{football:{state:'ok',groups:genderGroups}}},{date:'2026-12-14',sports:{football:{state:'ok',groups:genderGroups}}}];
+const gm=t.historicalAnalysis(gd,['football'],{gender:'women',dayType:'weekend'});assert.equal(gm.daily.length,1);assert.equal(gm.daily[0].known,1);assert.equal(gm.daily[0].hours[15],1);
+const type=t.dayTypeSummary(gm.daily);assert.equal(type[0].hours[15],null);assert.equal(type[1].hours[15],1);
+assert.equal(t.timeProfile(gm.ranking)[0].shares[15],100);
 console.log('Tournament timeline unit tests passed');
