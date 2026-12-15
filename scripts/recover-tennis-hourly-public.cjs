@@ -40,7 +40,18 @@ function decision(publicIndex,index,attempt,report,runs,now){
    return {action:'skip',reason:'public_source_recent'};
  if(!Array.isArray(runs)||runs.some(r=>!r||typeof r.status!=='string'||stamp(r.created_at)===null))
    return {action:'skip',reason:'workflow_status_unverified'};
- if(runs.some(r=>r.status!=='completed'))return {action:'skip',reason:'hourly_run_already_active'};
+ const active=runs.filter(r=>r.status!=='completed');
+ if(active.length){
+   // A successful recovery job can mean a safe skip, not an actual refresh.
+   // Record only non-sensitive run metadata to distinguish queued and running work.
+   const blockingRuns=active.map(r=>({id:Number.isSafeInteger(r.id)?r.id:null,status:r.status,
+     event:typeof r.event==='string'?r.event:null,createdAt:r.created_at,
+     ageMinutes:Math.round((now-stamp(r.created_at))/600)/100}))
+     .sort((a,b)=>b.ageMinutes-a.ageMinutes);
+   return {action:'skip',reason:'hourly_run_already_active',blockingRuns,
+     oldestActiveAgeMinutes:blockingRuns[0].ageMinutes,
+     warning:blockingRuns[0].ageMinutes>60?'active_hourly_run_older_than_60_minutes':null};
+ }
  const recent=runs.filter(r=>now-stamp(r.created_at)<COOLDOWN&&!isVerifiedGateOnly(r));
  // Publication-only retries do not call sports providers. Permit a retry
  // after a completed collection, while still blocking recent manual/recovery
@@ -75,7 +86,13 @@ function selfTest(){
  assert.equal(validSaved(fresh,attempt,{...report,sourceFailures:null},now),false);
  assert.equal(decision(old,fresh,attempt,report,[],now+10*60000).scope,'hourly');
  assert.equal(decision(old,fresh,attempt,{...report,sourcePages:[]},[],now).scope,'hourly');
- assert.equal(decision(old,fresh,attempt,report,[run('in_progress',90)],now).reason,'hourly_run_already_active');
+ const blocked=decision(old,fresh,attempt,report,[{...run('in_progress',90),id:123,event:'schedule'},{...run('queued',5),id:124,event:'push'}],now);
+ assert.equal(blocked.reason,'hourly_run_already_active');
+ assert.equal(blocked.oldestActiveAgeMinutes,90);
+ assert.equal(blocked.blockingRuns[0].id,123);
+ assert.equal(blocked.blockingRuns[1].status,'queued');
+ assert.equal(blocked.warning,'active_hourly_run_older_than_60_minutes');
+ assert.equal(decision(old,fresh,attempt,report,[run('queued',60)],now).warning,null);
  assert.equal(decision(old,fresh,attempt,report,[run('completed',59)],now).reason,'hourly_run_cooldown');
  assert.equal(decision(old,fresh,attempt,report,[run('completed',60)],now).scope,'publish_only');
  const gateOnly={...run('completed',5),event:'schedule',conclusion:'success',gateOnlyVerified:true};
