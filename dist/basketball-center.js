@@ -496,16 +496,35 @@ function performanceWindowSvg(points,title,barLabel,lineLabel,lineMax=null){
  const labels=points.map((p,i)=>'<text x="'+x(i)+'" y="272" text-anchor="middle">'+esc(p.label)+'</text><text x="'+x(i)+'" y="288" text-anchor="middle">n='+p.sample+'</text><text x="'+x(i)+'" y="304" text-anchor="middle">'+p.barN+' / '+p.lineN+'</text>').join('');
  return '<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="'+esc(title)+'" viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" style="max-width:none;font-family:Arial,sans-serif;font-size:11px" fill="#0f172a"><title>'+esc(title)+'</title><rect width="'+w+'" height="'+h+'" fill="#fff"/><text x="'+l+'" y="17" font-size="14" font-weight="700">'+esc(title)+'</text><text x="7" y="36">'+esc(barLabel)+'</text><text x="'+(w-7)+'" y="36" text-anchor="end" fill="#c2410c">'+esc(lineLabel)+'</text>'+grid+'<line x1="'+l+'" x2="'+(w-right)+'" y1="'+zero+'" y2="'+zero+'" stroke="#64748b"/>'+columns+segments+dots+labels+'<text x="'+(w/2)+'" y="322" text-anchor="middle">Window / sample / metric n (bar / line)</text></svg>';
 }
-function historicalComparison(rows,league,a,b,scope,size,cutoff,now=Date.now()){
+// Historical rank observations must predate kickoff. Do not substitute
+// current standings or compare rankings from different table scopes.
+function historicalRankPair(row,team,overlay=null){
+ const side=String(row?.aId)===team?0:String(row?.bId)===team?1:-1;
+ const kickoff=Date.parse(row?.start);
+ if(side<0||!Number.isFinite(kickoff)||row.sourceConflicts||row.kickoffConfirmed===false)return null;
+ const identity=JSON.stringify([String(row.id),row.provider,String(row.aId),String(row.bId),row.start,row.date,row.competition,row.country??null,row.gender??null,row.discipline??null]);
+ const matches=overlay?.version===1&&overlay.sport==='basketball'&&Array.isArray(overlay.entries)?overlay.entries.filter(e=>e?.id===String(row.id)):[];
+ const prior=matches.length===1&&matches[0].identity===identity?matches[0].ranks:null;
+ const scope=r=>JSON.stringify([r.provider,r.season,r.league??null,r.scope??null,r.group??null,r.conference??null,r.split??null]);
+ const valid=r=>r&&Number.isSafeInteger(r.rank)&&r.rank>0&&r.provider&&r.source&&r.season&&(r.league||r.scope)&&typeof r.checkedAt==='string'&&/(?:Z|[+-]\d\d:\d\d)$/.test(r.checkedAt)&&Number.isFinite(Date.parse(r.checkedAt))&&Date.parse(r.checkedAt)<kickoff&&(r.effectiveAt==null||typeof r.effectiveAt==='string'&&/(?:Z|[+-]\d\d:\d\d)$/.test(r.effectiveAt)&&Date.parse(r.effectiveAt)<=Date.parse(r.checkedAt));
+ const pick=i=>{
+  const ranked=[prior?.[i],row.historicalRanks?.[i],row.standings?.[i]].filter(valid).sort((a,b)=>Date.parse(b.checkedAt)-Date.parse(a.checkedAt));
+  const best=ranked[0];if(!best||ranked.some(r=>Date.parse(r.checkedAt)===Date.parse(best.checkedAt)&&(r.rank!==best.rank||scope(r)!==scope(best))))return null;
+  return best;
+ };
+ const own=pick(side),opponent=pick(1-side),comparable=!!own&&!!opponent&&scope(own)===scope(opponent);
+ return {ownRank:own?.rank??null,opponentRank:opponent?.rank??null,rankDifference:comparable?opponent.rank-own.rank:null,comparable,ownRankCheckedAt:own?.checkedAt??null,opponentRankCheckedAt:opponent?.checkedAt??null};
+}
+function historicalComparison(rows,league,a,b,scope,size,cutoff,now=Date.now(),overlay=null){
  const provider=sourceScope(league)?.provider;
  if(!provider||!known(a)||!known(b)||a===b||!['overall','home','away','h2h'].includes(scope)||!HISTORY_WINDOWS.includes(size)||!dateOk(cutoff)||!Number.isFinite(now))return null;
  if(provider==='Scores24'&&['home','away'].includes(scope))return null;
  const ids=new Map();for(const r of rows)ids.set(r?.id,(ids.get(r?.id)||0)+1);
  const clean=rows.filter(r=>r?.provider===provider&&typeof r.id==='string'&&ids.get(r.id)===1&&dateOk(r.date)&&r.date<cutoff&&Number.isFinite(Date.parse(r.start))&&Date.parse(r.start)<=now&&final(r));
- const make=(id,opp)=>{const windows=Object.fromEntries(HISTORY_WINDOWS.map(n=>[n,history(clean,id,opp,scope,n,cutoff,now)])),sample=windows[size];return {windows,sample,periods:historyPeriods(sample.rows,id),trend:[...sample.rows].reverse().map(r=>{const p=final(r),i=String(r.aId)===id?0:1;return {date:r.date,opponent:i?r.a:r.b,pf:p[i],pa:p[1-i],margin:p[i]-p[1-i]};})};};
+ const make=(id,opp)=>{const windows=Object.fromEntries(HISTORY_WINDOWS.map(n=>[n,history(clean,id,opp,scope,n,cutoff,now)])),sample=windows[size];return {windows,sample,periods:historyPeriods(sample.rows,id),trend:[...sample.rows].reverse().map(r=>{const p=final(r),i=String(r.aId)===id?0:1;return {date:r.date,opponent:i?r.a:r.b,pf:p[i],pa:p[1-i],margin:p[i]-p[1-i],...historicalRankPair(r,id,overlay)};})};};
  return {a:make(a,b),b:make(b,a),scope,size,cutoff};
 }
-const api={leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison,historicalChartSvg,historicalCsv,standingsEvidence,compareStandingSeasons,teamEvidence,combinedTeamDirectory,archiveRangePlan,sampleReadiness,boundApiPlayers,apiPlayerRecords,lineupContinuity,playerCareer,performanceWindows,teamPerformanceWindows,performanceWindowSvg,teamSeasonPerformance,performanceExport,reviewedApiFixture};
+const api={leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison,historicalRankPair,historicalChartSvg,historicalCsv,standingsEvidence,compareStandingSeasons,teamEvidence,combinedTeamDirectory,archiveRangePlan,sampleReadiness,boundApiPlayers,apiPlayerRecords,lineupContinuity,playerCareer,performanceWindows,teamPerformanceWindows,performanceWindowSvg,teamSeasonPerformance,performanceExport,reviewedApiFixture};
 if(typeof window!=='undefined')window.RallybookBasketballCenter=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(typeof document==='undefined')return;
