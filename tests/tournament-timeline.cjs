@@ -44,4 +44,10 @@ assert.deepEqual(t.historySummary([{sport:'football',fixtures:[{id:'a',time:'14:
 assert.deepEqual(t.freshness('2026-12-15T00:00:00Z',Date.parse('2026-12-15T01:01:00Z')),{state:'older',minutes:61});
 assert.equal(t.freshness('',0).state,'unknown');
 assert.equal(t.ganttRows(entries,840,960).length,2);
+const hg=t.historicalGroups([{sport:'football',title:'League A',country:'TH',fixtures:[{id:'x',time:'14:00'},{id:'y',time:''}]}]);
+const hist=[{date:'2026-12-14',sports:{football:{state:'ok',groups:hg}}},{date:'2026-12-15',sports:{football:{state:'missing'}}}];
+const model=t.historicalAnalysis(hist,['football']);
+assert.equal(model.daily[0].hours[14],1);assert.equal(model.daily[1].hours,null);assert.equal(model.week[0].loaded,1);assert.equal(model.week[1].loaded,0);assert.equal(model.ranking[0].matches,2);
+assert.equal(t.historicalAnalysis(hist,['football'],{country:'JP'}).ranking.length,0);
+assert.equal(t.scopeEntries([{g:{timeEligible:10,timedMatches:8},checked:true},{g:{timeEligible:10,timedMatches:9},checked:true},{g:{timeEligible:0},checked:true}],true,true).length,1);
 console.log('Tournament timeline unit tests passed');

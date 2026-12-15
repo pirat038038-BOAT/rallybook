@@ -78,6 +78,10 @@ const server=http.createServer((req,res)=>{
   const pngPromise=page.waitForEvent('download');await page.locator('#directory-timeline button').filter({hasText:'Export Gantt PNG'}).click();const png=await pngPromise;assert.ok(png.suggestedFilename().endsWith('.png'));
   await openDetails('#timeline-history-load');await page.locator('#timeline-history-load').click();await text('#timeline-history-status','ตรวจแล้ว 7 ชุด');await text('#timeline-history-result','1/1');assert.equal(await page.locator('#timeline-history-result tbody tr').count(),7);
   await download('#timeline-history-export','.xlsx');
+  await text('#timeline-history-analysis','Hourly Heatmap');
+  await page.locator('#timeline-history-league').fill('Thai Test League');
+  await text('#timeline-history-analysis','Thai Test League');
+  await download('#timeline-history-analysis-export','.xlsx');
   await page.locator('#match-all').click();
   await page.locator('#match-save').click();
   await text('#watch-rows','Alpha FC');
