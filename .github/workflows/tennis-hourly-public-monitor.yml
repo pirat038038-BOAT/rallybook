@@ -1,0 +1,37 @@
+name: Tennis Daily public hourly freshness monitor
+on:
+  schedule:
+    - cron: '8,38 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/check-tennis-hourly-public.cjs'
+      - '.github/workflows/tennis-hourly-public-monitor.yml'
+permissions:
+  contents: read
+concurrency:
+  group: tennis-hourly-public-monitor
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/check-tennis-hourly-public.cjs
+            /dist/daily/index.json
+            /data/github-readback.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test freshness boundary and evidence checks
+        run: node scripts/check-tennis-hourly-public.cjs --self-test
+      - name: Verify actual published Daily data and report stale or unavailable source
+        run: node scripts/check-tennis-hourly-public.cjs
