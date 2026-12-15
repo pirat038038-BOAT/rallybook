@@ -122,6 +122,22 @@ function leagueCoverageTrend(previous,coverage,day){
  map.set(day,snapshot);
  return [...map.values()].sort((a,b)=>a.day.localeCompare(b.day));
 }
+// Distinguish evidence lost on an identical cohort from a changing archive rate.
+function coverageRegression(coverage,trend){
+ const comparison=coverage.archiveRecoveryComparison,alerts=[];
+ const exact=comparison?.previousOverlayAvailable===true&&comparison.completed===coverage.completed;
+ const validCount=(v,n)=>Number.isSafeInteger(v)&&v>=0&&v<=n;
+ if(exact)for(const metric of trendMetrics){
+  const m=comparison.metrics?.[metric],n=coverage.completed;
+  if(m&&validCount(m.before,n)&&validCount(m.after,n)&&m.after===coverage[metric]&&m.net===m.after-m.before&&m.net<0)alerts.push({kind:'same_cohort_loss',metric,before:m.before,after:m.after,lost:-m.net,completed:n});
+ }
+ const prev=trend.at(-2),current=trend.at(-1);
+ if(prev&&current&&prev.completed>0&&current.completed>0)for(const metric of trendMetrics){
+  const before=100*prev[metric]/prev.completed,after=100*current[metric]/current.completed;
+  if(before-after>=1-1e-9)alerts.push({kind:'daily_rate_drop',metric,beforeDay:prev.day,afterDay:current.day,beforeCompleted:prev.completed,afterCompleted:current.completed,beforePct:Number(before.toFixed(2)),afterPct:Number(after.toFixed(2)),dropPP:Number((before-after).toFixed(2))});
+ }
+ return {status:alerts.length?'attention':exact||prev?'no_alert':'no_baseline',sameCohortChecked:exact,dailyCompared:!!(prev&&current&&prev.completed>0&&current.completed>0),dailyDropThresholdPP:1,alerts};
+}
 function missingRankReason(candidates,start){
  const present=candidates.filter(v=>v!=null);
  if(!present.length)return 'no_candidate';
@@ -345,6 +361,7 @@ function buildOverlay(sport,history,daily,previous={},snapshotDay=null,state=nul
  }).sort((a,b)=>Math.abs(b.metrics.both.net??0)-Math.abs(a.metrics.both.net??0)||b.completed-a.completed||a.competition.localeCompare(b.competition));
  const priorTrend=previous?.version===1&&previous.sport===sport?previous.coverageTrend:null;
  const trend=snapshotDay===null?[]:coverageTrend(priorTrend,coverage,snapshotDay);
+ coverage.regression=coverageRegression(coverage,trend);
  const previousLeagueTrend=previous?.version===1&&previous.sport===sport?previous.leagueCoverageTrend:null;
  const leagueTrend=snapshotDay===null?[]:leagueCoverageTrend(previousLeagueTrend,coverage,snapshotDay);
  return {version:1,sport,entries,coverage,coverageTrend:trend,leagueCoverageTrend:leagueTrend,...(sport==='basketball'?{basketballTableHistory:basketballHistory}:sport==='volleyball'?{volleyballTableHistory:volleyballHistory}:{})};
@@ -499,6 +516,11 @@ function selfTest(){
   leagueTrendRetention:leagueCoverageTrend(day2.leagueCoverageTrend,day2.coverage,'2027-03-04').length===1,
   leagueTrendRejectInvalid:leagueCoverageTrend([{day:'2026-12-01',groups:[[1]]}],day2.coverage,'2026-12-03').length===1,
   leagueTrendTotals:(()=>{try{leagueCoverageTrend([], {...day2.coverage,completed:99},'2026-12-03');return false}catch(e){return true}})(),
+  regressionFirstRun:a.coverage.regression.status==='no_baseline',
+  regressionExactLoss:buildOverlay('football',[late],[{...old,standings:[s(3),s(8)]}],a).coverage.regression.alerts.some(v=>v.kind==='same_cohort_loss'&&v.metric==='both'&&v.lost===1),
+  regressionRetained:buildOverlay('football',[late],[],a).coverage.regression.status==='no_alert',
+  regressionDailyRate:(()=>{const q=buildOverlay('football',[late,second],[old],day2,'2026-12-04');return q.coverage.regression.alerts.some(v=>v.kind==='daily_rate_drop'&&v.metric==='both'&&v.dropPP===50&&v.beforeCompleted===1&&v.afterCompleted===2)&&!q.coverage.regression.alerts.some(v=>v.kind==='same_cohort_loss'&&v.metric==='both')})(),
+  regressionZeroDenominator:buildOverlay('football',[],[],day2,'2026-12-04').coverage.regression.dailyCompared===false,
   duplicateNotCounted:buildOverlay('football',[late,late],[old]).coverage.completed===1
  };
  if(Object.values(checks).some(v=>!v))throw Error(JSON.stringify(checks));
