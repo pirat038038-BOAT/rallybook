@@ -135,11 +135,38 @@ function auditColumns(index,report,now){
  if(below.length)warnings.push('columns_below_90_percent:'+below.length);
  return {status:issues.length?'attention':'recent_report',date:day,generatedAt:report?.generatedAt??null,fixtureSourceUpdatedAt:report?.fixtureSourceUpdatedAt??null,fixtureCount:matches??null,columns,belowTarget:below,issues,warnings,basis:'Saved column audit, not a fresh source lookup; rank and career-high eligibility follow the report definition'};
 }
+function auditComparison(report,now){
+ const day=bangkokDay(now),row=report?.days?.find?.(x=>x?.date===day),c=row?.beforeAfter;
+ const issues=[],warnings=[],columns={};
+ if(!c||!c.columns||!Object.keys(c.columns).length)return {status:'unavailable',issues,warnings:['before_after_baseline_unavailable'],columns};
+ const before=stamp(c.beforeGeneratedAt),after=stamp(c.afterGeneratedAt);
+ if(before===null||after===null||before>after||after!==stamp(report.generatedAt)||after>now)issues.push('comparison_timestamps_invalid');
+ for(const field of COLUMN_FIELDS){
+  const d=c.columns[field];
+  if(!d){issues.push('comparison_missing:'+field);continue}
+  if(d.state==='definition_changed'||d.state==='unavailable'||d.state==='no_common_eligible'){
+   columns[field]={state:d.state,beforePct:d.beforePct??d.before?.pct??null,afterPct:d.afterPct??d.after?.pct??null};
+   continue;
+  }
+  const ints=[d.commonEligible,d.beforeCommonKnown,d.afterCommonKnown,d.recovered,d.regressed,d.addedEligible,d.removedEligible];
+  const n=d.commonEligible,b=d.beforeCommonKnown,a=d.afterCommonKnown;
+  if(d.state!=='comparable'||!ints.every(x=>Number.isSafeInteger(x)&&x>=0)||n<=0||a>n||b>n||d.recovered>Math.min(n-b,a)||d.regressed>Math.min(b,n-a)||a-b!==d.recovered-d.regressed||d.before?.eligible!==n+d.removedEligible||d.after?.eligible!==n+d.addedEligible||d.after?.eligible!==row.columns?.[field]?.eligible||d.after?.known!==row.columns?.[field]?.known||typeof d.deltaPercentagePoints!=='number'||Math.abs(d.deltaPercentagePoints-100*(a-b)/n)>.005001){
+   issues.push('comparison_arithmetic_invalid:'+field);continue;
+  }
+  columns[field]={state:'comparable',beforePct:d.before.pct,afterPct:d.after.pct,commonEligible:n,deltaPercentagePoints:d.deltaPercentagePoints,recovered:d.recovered,regressed:d.regressed};
+ }
+ return {status:issues.length?'attention':'verified',beforeGeneratedAt:c.beforeGeneratedAt,afterGeneratedAt:c.afterGeneratedAt,columns,issues,warnings};
+}
 async function checkColumns(){
  const index=JSON.parse((await fetchAsset('daily/index.json')).toString('utf8'));
- const report=auditColumns(index,JSON.parse((await fetchAsset('daily/auto-column-coverage.json')).toString('utf8')),Date.now());
+ const raw=JSON.parse((await fetchAsset('daily/auto-column-coverage.json')).toString('utf8'));
+ const now=Date.now(),report=auditColumns(index,raw,now),comparison=auditComparison(raw,now);
+ report.beforeAfter=comparison;
+ report.issues.push(...comparison.issues);report.warnings.push(...comparison.warnings);
+ if(report.issues.length)report.status='attention';
  console.log(JSON.stringify(report,null,2));
  if(process.env.GITHUB_STEP_SUMMARY)fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'\n## Tennis Daily column coverage (90% target)\n\n| Column | Known / eligible | Coverage % | Shortfall | State |\n|---|---:|---:|---:|---|\n'+Object.entries(report.columns).map(([k,c])=>'| '+k+' | '+(c.known??'—')+' / '+(c.eligible??'—')+' | '+(c.coveragePct??'—')+' | '+(c.shortfall90??'—')+' | '+c.state+' |').join('\n')+'\n\nIssues: '+(report.issues.join(', ')||'none')+'; warnings: '+(report.warnings.join(', ')||'none')+'\n');
+ if(process.env.GITHUB_STEP_SUMMARY)fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'\n## Before / After (common eligible matches)\n\nStatus: '+comparison.status+'; before: '+(comparison.beforeGeneratedAt??'unknown')+'; after: '+(comparison.afterGeneratedAt??'unknown')+'\n\n| Column | Before % | After % | Common delta (pp) | Recovered | Regressed | State |\n|---|---:|---:|---:|---:|---:|---|\n'+Object.entries(comparison.columns).map(([k,d])=>'| '+k+' | '+(d.beforePct??'—')+' | '+(d.afterPct??'—')+' | '+(d.deltaPercentagePoints??'—')+' | '+(d.recovered??'—')+' | '+(d.regressed??'—')+' | '+d.state+' |').join('\n')+'\n');
  if(report.issues.length){console.error('::error::'+report.issues.join(', '));process.exitCode=1}
  else if(report.warnings.length)console.warn('::warning::'+report.warnings.join(', '));
 }
@@ -189,7 +216,16 @@ function selfTest(){
   broken.days[0].columns.rankB.shortfall90=0;
   assert(auditColumns(idx,broken,now).issues.includes('column_summary_mismatch:rankB'));
   assert(auditColumns(idx,cr,now+1).issues.includes('column_report_stale'));
-  console.log('PASS public tennis freshness, snapshot, odds and column report audits');
+  const comparison={state:'comparable',before:{eligible:10,known:7,pct:70},after:{eligible:10,known:8,pct:80},commonEligible:10,beforeCommonKnown:7,afterCommonKnown:8,recovered:1,regressed:0,addedEligible:0,removedEligible:0,deltaPercentagePoints:10};
+  const compared=structuredClone(cr);
+  compared.days[0].beforeAfter={beforeGeneratedAt:'2026-12-15T08:00:00+07:00',afterGeneratedAt:cr.generatedAt,columns:Object.fromEntries(COLUMN_FIELDS.map(k=>[k,{...comparison}]))};
+  assert.equal(auditComparison(compared,now).status,'verified');
+  compared.days[0].beforeAfter.columns.careerHighA={state:'definition_changed',beforePct:4,afterPct:3};
+  assert.equal(auditComparison(compared,now).columns.careerHighA.state,'definition_changed');
+  compared.days[0].beforeAfter.columns.priceAB.recovered=2;
+  assert(auditComparison(compared,now).issues.includes('comparison_arithmetic_invalid:priceAB'));
+  assert.equal(auditComparison(cr,now).status,'unavailable');
+  console.log('PASS public tennis freshness, snapshot, odds, column and before/after report audits');
 }
 function read(path){try{return JSON.parse(fs.readFileSync(path,'utf8'))}catch{return null}}
 async function main(){
