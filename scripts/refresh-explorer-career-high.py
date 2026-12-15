@@ -1386,10 +1386,52 @@ def read_rank_priority(path,now):
     try:return previous_rank_priority(json.loads(path.read_text()),now)
     except (OSError,ValueError):return {}
 
-def daily_rank_gaps(candidates,verified,data,folder,day,rank_priority=None):
+def previous_rank_streaks(report,now):
+    """Fresh, comparable, exact match-side streaks. Scheduling only, not rank evidence."""
+    if not isinstance(report,dict) or report.get('auditState')!='checked' or report.get('careerHighCoverageDefinition')!='confirmed_conflict_free_distinct_complete_side_v1':return {}
+    try:
+        stamp=dt.datetime.fromisoformat(report['generatedAt'].replace('Z','+00:00'))
+        if stamp.tzinfo is None or not 0<=(now-stamp).total_seconds()<=7200:return {}
+    except (KeyError,TypeError,ValueError,AttributeError,OverflowError):return {}
+    result={}
+    days=report.get('days')
+    if not isinstance(days,list):return {}
+    for day in days:
+        if not isinstance(day,dict) or day.get('state')!='checked':continue
+        date=day.get('date')
+        if not isinstance(date,str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}',date):continue
+        columns,streaks=day.get('columns'),day.get('rankGapStreaks')
+        if not isinstance(columns,dict) or not isinstance(streaks,dict):continue
+        for side in ('A','B'):
+            field='careerHigh'+side
+            c,streak=columns.get(field),streaks.get(field)
+            if not isinstance(c,dict) or not isinstance(streak,dict):continue
+            eligible,missing=c.get('eligibleMatchIds'),c.get('missingMatchIds')
+            n,k=c.get('eligible'),c.get('known')
+            if type(n) is not int or type(k) is not int or not 0<=k<=n:continue
+            if not isinstance(eligible,list) or not isinstance(missing,list):continue
+            if not all(isinstance(v,str) and re.fullmatch(r'te-\d+',v) for v in eligible+missing):continue
+            eset,mset=set(eligible),set(missing)
+            if len(eligible)!=n or len(eset)!=n or len(missing)!=n-k or len(mset)!=n-k or not mset<=eset:continue
+            rows=streak.get('byMatchId')
+            if not isinstance(rows,dict) or set(rows)!=mset or not all(type(v) is int and 1<=v<=1000000 for v in rows.values()):continue
+            for mid,cycles in rows.items():
+                result[(date,mid,side)]=cycles
+    return result
+
+def read_rank_streaks(path,now):
+    try:return previous_rank_streaks(json.loads(path.read_text()),now)
+    except (OSError,ValueError):return {}
+
+def streak_priority(cycles):
+    """Cap priority at 24 audits to avoid unbounded starvation."""
+    return min(24,cycles) if type(cycles) is int and cycles>=3 else 0
+
+def daily_rank_gaps(candidates,verified,data,folder,day,rank_priority=None,rank_streaks=None):
     """Read today's and next three days' retained Bangkok fixtures; exact roster identity only."""
     result={}
     rank_priority=rank_priority or {}
+    rank_streaks=rank_streaks or {}
     stats={'daysRead':0,'matches':0,'expectedSlots':0,'confirmedSlots':0,'unlinkedSlots':0,'missingRankSlots':0,'profilesWithGaps':0}
     stats['bySide']={side:{'expectedSlots':0,'confirmedSlots':0,'unlinkedSlots':0,'missingRankSlots':0} for side in ('A','B')}
     def bump(side,field,count=1):
@@ -1458,6 +1500,7 @@ def daily_rank_gaps(candidates,verified,data,folder,day,rank_priority=None):
                 item=result.setdefault(u,{'firstDay':date,'kinds':set(),'slots':0,'dates':set(),'todaySlots':0,'completableTodaySides':0,'todayPartnerGaps':{}})
                 item['kinds'].add(kind);item['slots']+=1;item['dates'].add(date)
                 item['auditUrgency']=max(item.get('auditUrgency',0),rank_priority.get((date,row[0],side_label),0))
+                item['auditStreak']=max(item.get('auditStreak',0),rank_streaks.get((date,row[0],side_label),0))
                 if offset==0:item['todaySlots']+=1
             # A single missing profile can complete the entire visible A/B
             # field only if every other required member is already verified.
@@ -1476,6 +1519,7 @@ def daily_rank_gaps(candidates,verified,data,folder,day,rank_priority=None):
     stats['completableTodaySides']=sum(g['completableTodaySides'] for g in result.values())
     stats['profilesWithGaps']=len(result)
     stats['profilesWithAuditPriority']=sum(g.get('auditUrgency',0)>0 for g in result.values())
+    stats['profilesByStreakThreshold']={str(n):sum(g.get('auditStreak',0)>=n for g in result.values()) for n in (3,6,12,24)}
     n=stats['expectedSlots']
     stats['confirmedPct']=round(100*stats['confirmedSlots']/n,2) if n else None
     for totals in stats['bySide'].values():
@@ -1603,7 +1647,7 @@ def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,g
                 return gap.get('completableTodaySides',0)+sum(
                     count for partner,count in gap.get('todayPartnerGaps',{}).items()
                     if partner in selected_urls)
-            job=min(eligible,key=lambda j:(daily_gaps[j[0]]['firstDay'], -completion_gain(j[0]), -daily_gaps[j[0]].get('auditUrgency',0), -daily_gaps[j[0]].get('todaySlots',0), -len(daily_gaps[j[0]].get('dates',[])), -len(daily_gaps[j[0]]['kinds']), -daily_gaps[j[0]]['slots'], attempts.get(j[0],0),priority(j)))
+            job=min(eligible,key=lambda j:(daily_gaps[j[0]]['firstDay'], -completion_gain(j[0]), -streak_priority(daily_gaps[j[0]].get('auditStreak',0)), -daily_gaps[j[0]].get('auditUrgency',0), -daily_gaps[j[0]].get('todaySlots',0), -len(daily_gaps[j[0]].get('dates',[])), -len(daily_gaps[j[0]]['kinds']), -daily_gaps[j[0]]['slots'], attempts.get(j[0],0),priority(j)))
             selected.append(job)
             if job[0] in attempts:retry.remove(job)
             else:queues[job[2] or 'unconfirmed'].remove(job)
@@ -1787,7 +1831,9 @@ def main():
     if type(level_cycle) is not int or level_cycle<0:level_cycle=0
     daily_day=dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()
     rank_priority=read_rank_priority(D/'daily/auto-column-coverage.json',dt.datetime.now(dt.timezone.utc))
-    daily_gaps,daily_stats=daily_rank_gaps(candidates,verified,data,D/'daily/dates',daily_day,rank_priority)
+    rank_streaks=read_rank_streaks(D/'daily/auto-column-coverage.json',dt.datetime.now(dt.timezone.utc))
+    daily_gaps,daily_stats=daily_rank_gaps(candidates,verified,data,D/'daily/dates',daily_day,rank_priority,rank_streaks)
+    daily_stats['priorStreakMatchSides']=len(rank_streaks)
     daily_stats['priorAuditPriorityMatchSides']=len(rank_priority)
     ranking_exceptions=ranking_exception_priority(D,candidates,gaps,daily_day)
     jobs=select_jobs(candidates,verified,attempts,outcomes,now,pending=pending,gaps=gaps,levels=queue_levels,level_cycle=level_cycle,daily_gaps=daily_gaps,daily_slots=5,ranking_exceptions=ranking_exceptions)
@@ -1803,6 +1849,8 @@ def main():
     data['profileRecoveryQueue']['sourcePaused']=paused
     data['profileRecoveryQueue']['dailyCareerHighPriority']={**daily_stats,'day':daily_day.isoformat(),'selectedProfiles':sum(u in daily_gaps for u,_,_ in ([] if paused else jobs)),'prioritySlotsPerBatch':5,'scope':'today and next three days Bangkok; retained exact roster identities; missing confirmed ranks only; up to five existing slots per hourly batch'}
     data['profileRecoveryQueue']['dailyCareerHighPriority']['auditPrioritySelectedProfiles']=sum(daily_gaps.get(u,{}).get('auditUrgency',0)>0 for u,_,_ in ([] if paused else jobs))
+    data['profileRecoveryQueue']['dailyCareerHighPriority']['selectedByStreakThreshold']={str(n):sum(daily_gaps.get(u,{}).get('auditStreak',0)>=n for u,_,_ in ([] if paused else jobs)) for n in (3,6,12,24)}
+    data['profileRecoveryQueue']['dailyCareerHighPriority']['streakPolicy']='prior audit <=2h and same career-high definition; exact date/match/side; current identity gap; priority capped at 24 rounds, after date and side completion, before group urgency; existing cooldown and budget unchanged'
     data['profileRecoveryQueue']['dailyCareerHighPriority']['auditPriorityPolicy']='prior audit <=24h; exact date/match/side; only current verified identity gaps; date and potential side completion precede below-90 urgency; existing budget and cooldown unchanged'
     data['profileRecoveryQueue']['plannedAt']=dt.datetime.now(dt.timezone.utc).isoformat()
     start=time.monotonic();success=0;failures=0;retained_physical=0
@@ -1863,6 +1911,8 @@ def main():
     # Measure the requested discipline, not just whether any rank was returned.
     daily_outcome=daily_priority_outcome(daily_gaps,attempted_urls,records,candidates)
     data['profileRecoveryQueue']['dailyCareerHighPriority'].update(daily_outcome)
+    data['profileRecoveryQueue']['dailyCareerHighPriority']['attemptedByStreakThreshold']={str(n):sum(daily_gaps.get(u,{}).get('auditStreak',0)>=n for u in attempted_urls) for n in (3,6,12,24)}
+    data['profileRecoveryQueue']['dailyCareerHighPriority']['outcomeByStreakThreshold']={str(n):daily_priority_outcome(daily_gaps,[u for u in attempted_urls if daily_gaps.get(u,{}).get('auditStreak',0)>=n],records,candidates) for n in (3,6,12,24)}
     print('TENNIS_DAILY_CAREER_HIGH_HOURLY '+json.dumps({'plannedAt':data['profileRecoveryQueue']['plannedAt'],'sourcePaused':paused,**data['profileRecoveryQueue']['dailyCareerHighPriority']},sort_keys=True),flush=True)
     if attempted_urls and queue_levels:data['levelPriorityCycle']=level_cycle+1
     data['profileRecoveryQueue'].update(explorer_queue_outcomes(data['profileRecoveryQueue']['selected'],attempted_urls,identity_urls,success,paused))
