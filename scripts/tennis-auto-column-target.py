@@ -137,6 +137,19 @@ def compare_rank_groups(current, previous, same_high_definition=True):
             if delta:result[axis][name]=delta
     return result
 
+def rank_group_before_after(current,previous,same_high_definition):
+    """Compare only the same date, axis, group, field and eligible match IDs."""
+    if current.get('state')!='checked' or previous.get('state')!='checked':return {}
+    result={}
+    for axis,buckets in current.get('rankGroups',{}).items():
+        prior=previous.get('rankGroups',{}).get(axis,{})
+        result[axis]={}
+        for name,group in buckets.items():
+            if name not in prior:continue
+            result[axis][name]=before_after({'state':'checked','columns':group['columns']},
+                {'state':'checked','columns':prior[name]['columns']},same_high_definition)
+    return result
+
 def rank_recovery_priorities(day):
     """Diagnostic priorities, not provider jobs. Count missing match-side fields."""
     result={}
@@ -326,6 +339,12 @@ def self_test():
     group_after={'state':'checked','rankGroups':{'discipline':{'WS':sample(['a'],[],'careerHighA')}}}
     assert compare_rank_groups(group_after,group_before,False)=={'discipline':{}}
     assert compare_rank_groups(group_after,group_before,True)['discipline']['WS']['careerHighA']['recovered']==1
+    assert rank_group_before_after(group_after,group_before,True)['discipline']['WS']['careerHighA']['deltaPercentagePoints']==100
+    assert rank_group_before_after(group_after,group_before,False)['discipline']['WS']['careerHighA']['state']=='definition_changed'
+    assert rank_group_before_after(group_after,{'state':'checked','rankGroups':{}},True)=={'discipline':{}}
+    changed_group={'state':'checked','rankGroups':{'discipline':{'WS':sample(['a','new'],['new'],'careerHighA')}}}
+    cg=rank_group_before_after(changed_group,group_before,True)['discipline']['WS']['careerHighA']
+    assert cg['commonEligible']==1 and cg['addedEligible']==1 and cg['deltaPercentagePoints']==100
     row=[None]*16;row[2]='event';row[10]='singles';row[15]='women'
     col={'eligibleMatchIds':['te-1'],'missingMatchIds':['te-1']}
     grouped=grouped_rank_coverage({'te-1':[row]},{'event':{'level':'ITF_W15'}},{'numericRankA':col})
@@ -483,6 +502,7 @@ def main():
             same_definition=previous.get('careerHighCoverageDefinition')==report['careerHighCoverageDefinition']
             d['changeSincePreviousAudit']=compare_missing(d,old_day,same_definition)
             d['rankGroupChanges']=compare_rank_groups(d,old_day,same_definition)
+            d['rankGroupBeforeAfter']=rank_group_before_after(d,old_day,same_definition)
             d['beforeAfter']={'beforeGeneratedAt':previous.get('generatedAt'),'afterGeneratedAt':report['generatedAt'],
                 'beforeFixtureSourceUpdatedAt':previous.get('fixtureSourceUpdatedAt'),'afterFixtureSourceUpdatedAt':report['fixtureSourceUpdatedAt'],
                 'columns':before_after(d,old_day,same_definition)}
@@ -499,7 +519,7 @@ def main():
     report['columnRecoveryQueue']=column_recovery_queue(days)
     report['todayTargetMet']=report['sourceFreshness']['state']=='fresh' and bool(days and days[0].get('allApplicableMet') and days[0]['dataQualityVerification']['state']=='valid')
     tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':')),encoding='utf-8');os.replace(tmp,dest)
-    print(json.dumps({'date':report['date'],'days':[{k:v for k,v in d.items() if k not in ('columns','rankGroups','rankGroupChanges','rankRecoveryPriorities','beforeAfter','rankGapStreaks','persistentColumnGaps')} for d in days]},ensure_ascii=False),flush=True)
+    print(json.dumps({'date':report['date'],'days':[{k:v for k,v in d.items() if k not in ('columns','rankGroups','rankGroupChanges','rankGroupBeforeAfter','rankRecoveryPriorities','beforeAfter','rankGapStreaks','persistentColumnGaps')} for d in days]},ensure_ascii=False),flush=True)
     summary=os.environ.get('GITHUB_STEP_SUMMARY')
     if summary:
         with open(summary,'a',encoding='utf-8') as out:
