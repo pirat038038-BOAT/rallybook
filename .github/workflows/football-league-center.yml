@@ -27,6 +27,8 @@ on:
       - 'scripts/*football-openfootball-mapping.cjs'
       - 'scripts/*football-openfootball-fixtures.py'
       - 'data/football-openfootball-2026-27.json'
+      - 'data/football-openfootball-2024-25.json'
+      - 'scripts/*football-openfootball-history.py'
       - 'data/football-openfootball-2025-26.json'
       - 'scripts/*football-league-release-preflight.cjs'
       - 'scripts/*football-native-context*.py'
@@ -263,6 +265,17 @@ jobs:
         with:
           name: football-openfootball-fixtures
           path: football-openfootball-fixtures.json
+          retention-days: 7
+      - run: python scripts/check-football-openfootball-history.py
+      - name: Build three-season OpenFootball source history and form preview
+        run: |
+          python scripts/football-openfootball-history.py --stage > football-openfootball-history.json
+          python -c "import json; r=json.load(open('football-openfootball-history.json')); print(json.dumps({k:r[k] for k in ('seasons','totalRows','halfTime','cutoffExclusive','canonicalWrites')})); assert r['canonicalWrites']==0 and r['publicationAuthorized'] is False"
+          git diff --exit-code -- dist data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-openfootball-history
+          path: football-openfootball-history.json
           retention-days: 7
       - name: Audit retained Priority A data (no provider requests)
         run: node scripts/football-league-refresh-review.cjs > football-league-refresh-review.json
