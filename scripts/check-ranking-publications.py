@@ -35,3 +35,24 @@ with tempfile.TemporaryDirectory() as tmp:
   except ValueError:pass
   else:raise AssertionError('Invalid recovery batch size')
  print('PASS: historical recovery fairness, retry rotation, completed snapshot exclusion, malformed dates, corrupt cache and batch bounds')
+
+# Verify coverage accounting independently of the batch size and previous attempts.
+with tempfile.TemporaryDirectory() as tmp:
+ root=pathlib.Path(tmp);today=dt.date(2026,12,15)
+ index={'publications':{'men-singles':['2026-12-14','2026-12-07','2026-12-07','2026-12-21'],'women-singles':['2026-12-14']}}
+ measure=lambda:module['snapshot_coverage'](module['historical_snapshot_inventory'](index,root,today))
+ before=measure()
+ assert before['expected']==3 and before['complete']==0 and before['missing']==3
+ assert before['neededFor90PerCategory']==3 and before['coveragePct']==0
+ assert before['categories']['men-doubles']['coveragePct'] is None
+ assert before['categories']['men-doubles']['neededFor90'] is None
+ valid={'date':'2026-12-14','gender':'men','discipline':'singles','complete':True,'source':'https://www.tennisexplorer.com/ranking/atp-men/?date=2026-12-14&t=singles','players':{f'https://www.tennisexplorer.com/player/test-{i}/':{'rank':i} for i in range(1,101)}}
+ (root/'2026-12-14-men-singles.json.gz').write_bytes(gzip.compress(json.dumps(valid).encode()))
+ (root/'2026-12-07-men-singles.json.gz').write_bytes(gzip.compress(json.dumps(valid).encode())) # wrong date
+ after=measure()
+ assert after['expected']==before['expected'] and after['complete']-before['complete']==1
+ assert after['missing']==2 and after['coveragePct']==33.33
+ assert after['categories']['men-singles']['coveragePct']==50
+ assert after['neededFor90PerCategory']==2
+ assert module['snapshot_coverage'](module['historical_snapshot_inventory']({},root,today))['coveragePct'] is None
+ print('PASS: before/after snapshot coverage, deduplication, wrong-date rejection, per-category targets and unknown denominators')
