@@ -34,7 +34,7 @@ function savedRecord(data,section,value){
 }
 function resolve(p,discipline,data,wtaIndex=indexFor(data)){
  const TODAY=bangkokDate.format(new Date());
- const url=careerHighURL(p?.url||p?.explorerUrl||p?.profileUrl),name=careerHighName(p?.name),kind=discipline;
+ const url=[p?.explorerUrl,p?.url,p?.profileUrl].map(careerHighURL).find(Boolean)||'',name=careerHighName(p?.name),kind=discipline;
  if(!['singles','doubles'].includes(kind))return null;
  if(!url||!name)return null;
  const gender=['men','women'].includes(p.gender)?p.gender:null;
@@ -67,7 +67,7 @@ function resolve(p,discipline,data,wtaIndex=indexFor(data)){
 function buildProfileRanks(men,women,doubles){
  const singles=new Map(),pairs=new Map();
  const insert=(map,p,t,rank,date,source)=>{
-  const url=careerHighURL(p?.url),name=careerHighName(p?.name);
+  const url=[p?.explorerUrl,p?.url,p?.profileUrl].map(careerHighURL).find(Boolean)||'',name=careerHighName(p?.name);
   if(!url||!name||!['men','women'].includes(t))return;
   const entry={name,tour:t,birthDate:p.birthDate||null,rank:Number.isSafeInteger(rank)&&rank>0?rank:null,date:date||null,source:source||null};
   if(map.has(url)){map.set(url,null);return}map.set(url,entry);
@@ -80,7 +80,7 @@ function buildProfileRanks(men,women,doubles){
  return {singles,doubles:pairs};
 }
 function profileRank(p,kind,index){
- const url=careerHighURL(p?.url),name=careerHighName(p?.name);
+ const url=[p?.explorerUrl,p?.url,p?.profileUrl].map(careerHighURL).find(Boolean)||'',name=careerHighName(p?.name);
  if(!url||!name||!['singles','doubles'].includes(kind))return null;
  const r=index?.[kind]?.get(url),gender=['men','women'].includes(p.gender)?p.gender:null;
  if(!r||r.name!==name||(gender&&r.tour!==gender)||(p.birthDate&&r.birthDate&&p.birthDate!==r.birthDate)||!r.rank)return null;
