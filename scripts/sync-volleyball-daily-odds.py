@@ -209,7 +209,8 @@ def direct_candidates(row,now,verify):
             if u.scheme!="https" or not u.hostname or u.username or u.password:
                 rejected+=1;continue
             b=q.get("rowBinding")
-            if b is not None and (not isinstance(b,dict) or any(type(row.get(k)) is not type(v) for k,v in b.items())):
+            if (not isinstance(b,dict) or set(b)!={"id","provider","aId","bId","start"}
+                or any(type(row.get(k)) is not type(v) or row.get(k)!=v for k,v in b.items())):
                 rejected+=1;continue
             if not verify(row,q,now):
                 rejected+=1;continue
