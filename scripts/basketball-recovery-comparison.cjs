@@ -22,9 +22,10 @@ function coverage(eligible, available, target = 90) {
 // Keep team shooting and player shooting distinct. The readiness summary's
 // "shooting" group measures player shooting, while match rows use "playerShooting".
 const fields = ['period', 'quarters', 'halves', 'teamBox', 'playerBox', 'lineups',
-  'shooting', 'playerShooting', 'ratings', 'events'];
-const periodFields = new Set(['period', 'quarters', 'halves']);
+  'shooting', 'playerShooting', 'ratings', 'events', 'overtime', 'individualOT'];
+const periodFields = new Set(['period', 'quarters', 'halves', 'overtime', 'individualOT']);
 function supports(provider, field) {
+  if (field === 'individualOT') return provider === 'ESPN';
   if (periodFields.has(field)) return ['ESPN', 'API-Basketball', 'Scores24'].includes(provider);
   if (provider === 'API-Basketball') return field === 'playerBox' || field === 'lineups';
   return provider === 'ESPN';
@@ -107,9 +108,17 @@ function index(report) {
           else group.unmeasured++;
           continue;
         }
+        if (field === 'overtime' || field === 'individualOT') {
+          if (row.otExpected === false) { group.notApplicable++; continue; }
+          if (row.otExpected !== true || field === 'individualOT' &&
+              (!Number.isSafeInteger(row.otIndividualCount) || row.otIndividualCount < 1 || row.otIndividualCount > 18)) {
+            group.unmeasured++; continue;
+          }
+        }
         // Both player routes bind the exact five starters on each side
         // before publishing playerBox. Respect a separate lineup flag if present.
-        const value = field === 'lineups' && !Object.hasOwn(row, field) ? row.playerBox : row[field];
+        const value = field === 'overtime' ? row.observedOT : field === 'individualOT' ? row.otIndividualVerified :
+          field === 'lineups' && !Object.hasOwn(row, field) ? row.playerBox : row[field];
         if (typeof value !== 'boolean') {
           group.unmeasured++;
           continue;
