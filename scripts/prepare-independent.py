@@ -40,6 +40,23 @@ def validate_basketball_queue(report):
  if type(report.get('eligibleJobs')) is not int or report['eligibleJobs']!=total:raise ValueError('Basketball queue total mismatch')
  if type(report.get('maxSummaryAttempts')) is not int or report.get('maxSummaryAttempts')!=1 or type(report.get('summaryAttempts')) is not int or not 0<=report['summaryAttempts']<=1:raise ValueError('Basketball summary attempt budget mismatch')
 
+ # New scheduling metadata is optional for previously published schema-1 reports.
+ if 'selected' in report:
+  selected=report['selected']
+  if selected is None:
+   if total:raise ValueError('Basketball queue has jobs but no selection')
+  else:
+   if not isinstance(selected,dict) or selected.get('kind') not in ('new','repair'):raise ValueError('Invalid basketball queue selection')
+   if not any(g['window']==selected.get('window') and g['feed']==selected.get('feed') and g[selected['kind']]>0 for g in groups):raise ValueError('Basketball selection not in eligible queue')
+   try:day=dt.date.fromisoformat(selected.get('date'))
+   except (ValueError,TypeError):raise ValueError('Invalid basketball selection date') from None
+   if day.isoformat()!=selected['date']:raise ValueError('Invalid basketball selection date')
+ if any(k in report for k in ('selectedWindow','windowFallback')):
+  selected=report.get('selected')
+  window=selected.get('window') if isinstance(selected,dict) else None
+  preferred=report.get('preferredWindow')
+  if preferred not in ('historical','recent') or 'selectedWindow' not in report or report['selectedWindow']!=window or type(report.get('windowFallback')) is not bool or report['windowFallback']!=(window is not None and window!=preferred):raise ValueError('Basketball window selection mismatch')
+
 def stage_profile(public):
  raw=(public/'career-high.json').read_bytes()
  data=json.loads(raw)
