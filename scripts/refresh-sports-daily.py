@@ -4,6 +4,7 @@ import argparse,copy,concurrent.futures,datetime as dt,gzip,json,pathlib,urllib.
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1];OUT=ROOT/'dist/sports-daily';TZ=ZoneInfo('Asia/Bangkok')
 CONTEXT=runpy.run_path(str(ROOT/'scripts/sports-context.py'))
+BASKETBALL_FRESHNESS=runpy.run_path(str(ROOT/'scripts/basketball-source-freshness.py'))
 EXPANDED=runpy.run_path(str(ROOT/'scripts/expanded-sports.py'))
 SCORES=runpy.run_path(str(ROOT/'scripts/scores24-sports.py'))
 BWF_IMPORT=runpy.run_path(str(ROOT/'scripts/badminton-order-of-play.py'))
@@ -1498,6 +1499,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  basketball_old=state['sports'].get('basketball',{})
  basketball_beta_prior=basketball_page_demand(basketball_old.get('betaPaginationHints'),basketball_old.get('sources',[]),today,now)
  jobs=basketball_beta_history_priority(jobs,today,OUT/'basketball',now,basketball_beta_prior)
+ jobs=BASKETBALL_FRESHNESS['prioritize'](jobs,today,now,basketball_old.get('sourceObservationHistory'))
  for date,hint in basketball_beta_prior.items():beta_prior[('basketball',date)]=hint
  def fetch(job):
   provider,sport,feed,label,day=job;url=None
@@ -1510,7 +1512,9 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    elif provider=='beta':
     if sport in ('volleyball','badminton','basketball'):rows,report=EXPANDED['beta_fetch'](sport,day.isoformat(),deadline,previous=beta_prior.get((sport,day.isoformat())))
     else:rows,report=EXPANDED['beta_fetch'](sport,day.isoformat(),deadline)
-   elif provider=='scores24':rows,report=SCORES['fetch'](sport,day.isoformat(),checked)
+   elif provider=='scores24':
+    rows,report=SCORES['fetch'](sport,day.isoformat(),checked)
+    if sport=='basketball':report['checkedAt']=checked
    else:
     url=espn_scoreboard_url(feed,day);doc=get(url);events=doc.get('events')
     if not isinstance(events,list):raise ValueError('Invalid ESPN events')
@@ -1522,6 +1526,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
       try:rows.append(normalize(event,sport,(doc.get('leagues') or [{}])[0].get('name') or label,checked,feed,(doc.get('leagues') or [{}])[0],source_board=url))
       except (KeyError,TypeError,ValueError,IndexError)as e:rejected.append({'id':str(event.get('id','')),'error':str(e)})
     report={'provider':'ESPN','feed':feed,'date':day.isoformat(),'status':'partial'if rejected else 'ok','events':len(events),'accepted':len(rows),'rejected':rejected,'source':url}
+    if sport=='basketball':report['checkedAt']=checked
     if feed in ('basketball/mens-college-basketball','basketball/womens-college-basketball'):
      report['requestedGroup']=50
      report['coverageScope']='NCAA Division I requested; not all divisions or guaranteed complete'
@@ -1797,6 +1802,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
   if sport=='basketball':
    state['sports'][sport]['connectionStatus']=available.get(today.isoformat(),{}).get('connectionStatus','unavailable')
    state['sports'][sport]['betaPaginationHints']=basketball_page_demand(basketball_beta_prior,reports[sport],today,dt.datetime.now(TZ))
+   state['sports'][sport]['sourceObservationHistory']=BASKETBALL_FRESHNESS['update'](old.get('sourceObservationHistory'),reports[sport],results[sport],today,checked,dt.datetime.now(TZ).isoformat())
    state['sports'][sport]['upcomingBoardObservations']=badminton_board_observations(old.get('upcomingBoardObservations'),reports[sport],today,checked)
    if basketball_sample_day is not None:state['sports'][sport]['rotatingUpcomingBoard']={'date':basketball_sample_day.isoformat(),'horizonDays':7,'policy':'one_existing_scores24_board_slot','status':next((r.get('status') for r in reports[sport] if r.get('provider')=='Scores24' and r.get('date')==basketball_sample_day.isoformat()),'deferred')}
   if sport=='badminton':
