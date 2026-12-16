@@ -1,6 +1,9 @@
 """Offline regression for seven-day volleyball fixture discovery."""
 import datetime as dt
 import unittest
+import json
+from pathlib import Path
+from runpy import run_path
 from volleyball_upcoming_rotation_v678 import choose,observations,future_rows,BASE
 
 TODAY=dt.date(2026,12,16)
@@ -75,6 +78,25 @@ class RotationTests(unittest.TestCase):
         r=fixture();base=fixture(date=TODAY.isoformat(),start=TODAY.isoformat()+"T19:00:00+07:00")
         self.assertEqual(future_rows([r],DAYS,TODAY,NOW,[report()],{r["id"]:{TODAY.isoformat()}})[0],[])
         self.assertEqual(future_rows([r,base],DAYS,TODAY,NOW,[report()],{})[0],[base])
+        self.assertEqual(future_rows([r,fixture(aId="3")],DAYS,TODAY,NOW,[report()],{})[0],[])
         self.assertEqual(future_rows([base],DAYS,TODAY,NOW,[],None)[0],[base])
+
+    def test_public_parser_observation_to_future_archive(self):
+        parse=run_path(str(Path(__file__).with_name("scores24-sports.py")))["parse_daily_board"]
+        raw=dict(id=123,slug="alpha-beta",matchDate=DAY+"T19:00:00+07:00",
+                 status={"code":"0","name":"not started"},
+                 teams=[{"id":1,"name":"Alpha"},{"id":2,"name":"Beta"}])
+        league={"name":"Example League Women","slug":"example","country":{"name":"Italy"}}
+        query={"queryKey":[{"_id":"sportLeagues","path":{"sportSlug":"volleyball"},
+                            "query":{"date_between[]":[DAY+" 00:00",DAY+" 23:59"]}}],
+               "state":{"data":{"data":[{"league":league,"matches":[raw]}]}}}
+        body="window.__REACT_QUERY_STATE__=JSON.parse("+json.dumps(json.dumps({"queries":[query]}))+");"
+        rows,obs=parse(body,"volleyball",DAY,STAMP,BASE+DAY)
+        self.assertEqual(obs["status"],"ok")
+        self.assertEqual(obs["checkedAt"],STAMP)
+        self.assertEqual(rows[0]["fixtureBoardObservation"]["date"],DAY)
+        self.assertEqual(future_rows(rows,DAYS,TODAY,NOW,[obs],{})[1],{dt.date.fromisoformat(DAY)})
+        with self.assertRaises(ValueError):
+            parse(body,"volleyball","2026-12-20",STAMP,BASE+"2026-12-20")
 
 if __name__=="__main__":unittest.main()
