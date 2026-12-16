@@ -120,6 +120,21 @@ jobs:
               for row in r['rows']:
                   f.write(f"- {row['key']}: {row['state']}; {row['reasons']}\n")
           PY
+      - name: Priority A retained-data preflight
+        timeout-minutes: 2
+        run: |
+          python scripts/volleyball_priority_validation_v663.py > volleyball-v663-preflight.json
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          r=json.loads(Path('volleyball-v663-preflight.json').read_text())
+          print(json.dumps({k:r[k] for k in ('targetLeagues','leaguesWithNativeIdLeads','databaseState','productionValidatedLeagues','nextActionCounts')}))
+          assert r['targetLeagues']==33 and r['productionValidatedLeagues']==0
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:
+              f.write('## Priority A preflight (retained report, no production DB)\n')
+              for row in r['rows']:
+                  f.write(f"- {row['key']}: {row['nextAction']}\n")
+          PY
       - name: Test result summary
         if: always()
         run: |
@@ -147,5 +162,6 @@ jobs:
             volleyball-v656-discovery.json
             volleyball-v658-season-review.json
             volleyball-v659-cache-review.json
+            volleyball-v663-preflight.json
           if-no-files-found: ignore
           retention-days: 7
