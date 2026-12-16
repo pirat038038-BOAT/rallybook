@@ -24,7 +24,7 @@ import hashlib,json
 v=runpy.run_path('scripts/verify-independent.py')['verify']
 pages=('index.html','style.css','hub.css','sports-research.html','research-source-center.html','rallybook-systems.html','sports-home.html','sport-center.html','basketball-center.html')
 assert set(pages)<=required
-basketball=('basketball-center.js','basketball-api/league-master-priority-a.json','basketball-api/hourly-health.json','sports-daily/basketball/2026-12-17.json.gz')
+basketball=('basketball-center.js','basketball-api/league-master-priority-a.json','basketball-api/hourly-health.json','sports-daily/basketball/2026-12-17.json.gz','basketball-api/forward-column-targets.json','basketball-api/refresh-integrity.json','sports-detail/basketball/form/2026-12-17.json.gz')
 assert set(basketball[:2])<=required
 plan={'origin':'https://rallybook-sports.example.workers.dev','commit':'a'*40,'runId':'123','samples':{p:hashlib.sha256(p.encode()).hexdigest() for p in (*pages,*basketball)}}
 seen=[]
@@ -56,6 +56,10 @@ v.__globals__['fetch']=mock_fetch
 select=m['basketball_readback_names']
 names={'basketball-api/league-readiness.json','basketball-api/hourly-health.json','basketball-api/2027-01-01.json.gz','sports-daily/basketball/2026-12-31.json.gz','sports-daily/basketball/2027-01-02.json.gz'}
 assert select(names|{'basketball-api/2027-01-03.json.gz','sports-daily/football/2027-01-01.json.gz'},'2026-12-31')==names
+coverage={'basketball-api/forward-column-targets.json','basketball-api/refresh-integrity.json',
+          'sports-daily/basketball/2026-12-29.json.gz','sports-detail/basketball/form/2026-12-30.json.gz',
+          'sports-detail/basketball/form/2027-01-02.json.gz'}
+assert select(names|coverage|{'sports-daily/basketball/2026-12-28.json.gz','sports-detail/basketball/form/2027-01-03.json.gz','sports-detail/football/form/2026-12-31.json.gz'},'2026-12-31')==names|coverage
 assert select({},'2026-12-31')==set()
 print('PASS basketball release readback: direct page, JS, master, reports, next 2 days, missing/mismatched assets and year boundary.')
 print('PASS research and sports dashboards direct browser route verification.')
