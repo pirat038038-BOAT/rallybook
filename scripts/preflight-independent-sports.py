@@ -66,7 +66,7 @@ def preflight(sport, day, now, meta, doc, detail, prior):
                 blockers.append('participant_identity_changed')
         except ValueError:
             blockers.append('invalid_baseline')
-    targets={}
+    targets={};unresolved=[]
     lookup=detail.get('lookup')
     if detail.get('sport')!=sport or not isinstance(detail.get('matches'),list) or not isinstance(lookup,dict):
         blockers.append('invalid_detail_archive')
@@ -76,14 +76,17 @@ def preflight(sport, day, now, meta, doc, detail, prior):
                 blockers.append('invalid_detail_identity')
                 break
             targets[row['id']]=row
+        unresolved=[]
         for mid in rows:
             target=lookup.get(mid)
-            if not isinstance(target,str) or target not in targets or (target==mid and targets[target].get('date')!=day):
-                blockers.append('unresolved_detail_route')
-                break
+            record=targets.get(target) if isinstance(target,str) else None
+            if not record or record.get('date')!=day or (target!=mid and (not isinstance(record.get('aliasIds'),list) or mid not in record['aliasIds'])):
+                unresolved.append(mid)
+        if unresolved:blockers.append('unresolved_detail_route')
     return {'sport':sport,'matches':len(rows),'positiveDatedSources':len(sources),
             'state':'candidate_checks_passed' if not blockers else 'blocked',
-            'blockers':blockers,'publicationAuthorized':False}
+            'blockers':blockers,'unresolvedDetailCount':len(unresolved),
+            'unresolvedDetailSamples':unresolved[:20],'publicationAuthorized':False}
 
 def self_test():
     now=dt.datetime(2026,12,16,12,tzinfo=TZ);day='2026-12-16';stamp=now.isoformat()
@@ -104,7 +107,12 @@ def self_test():
         assert 'previous_fixture_ids_missing' in check(p=dict(doc,matches=[row,dict(row,id='m2')]))['blockers']
         assert 'participant_identity_changed' in check(p=dict(doc,matches=[dict(row,a='Other')]))['blockers']
         assert 'index_board_mismatch' in check(m=dict(meta,dates={}))['blockers']
-    print('PASS: 40 independent candidate preflight assertions')
+        alias=dict(row,id='canonical',aliasIds=['m1','canonical'])
+        aliased=dict(detail,matches=[alias],lookup={'m1':'canonical'})
+        assert check(h=aliased)['state']=='candidate_checks_passed'
+        assert check(h=dict(aliased,matches=[dict(alias,date='2026-12-15')]))['unresolvedDetailCount']==1
+        assert check(h=dict(aliased,matches=[dict(alias,aliasIds=['canonical'])]))['unresolvedDetailSamples']==['m1']
+    print('PASS: 52 independent candidate preflight assertions')
 
 def main():
     parser=argparse.ArgumentParser()
