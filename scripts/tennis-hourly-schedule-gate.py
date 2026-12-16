@@ -116,6 +116,8 @@ def board_freshness(board,now):
     return result
 
 def five_sport_plan(event,requested_scope,index,attempt,receipt,report,board,now):
+    # A failed scheduled public watchdog is a backup opportunity, not a forced refresh.
+    event="schedule" if event=="workflow_run" else event
     due,reason,scope=trigger_plan(event,requested_scope,index,attempt,receipt,report,now)
     states=board_freshness(board,now)
     needs=[sport for sport,state in states.items() if state not in ("recent_check","recent_check_partial")]
@@ -218,6 +220,8 @@ def self_test():
     board={"sports":{sport:{"dates":{"2026-12-15":{"checkedAt":source,"matches":0,"connectionStatus":"partial"}},
              "sources":[{"date":"2026-12-15","status":"ok"}]} for sport in OTHER_SPORTS}}
     assert five_sport_plan("schedule","hourly",i,a,r,report,board,now)[:3]==(False,"recent_verified_publication","hourly")
+    assert five_sport_plan("workflow_run","hourly",i,a,r,report,board,now)[0] is False
+    assert five_sport_plan("workflow_run","hourly",i,a,r,report,None,now)[2]=="hourly"
     assert five_sport_plan("push","hourly",i,a,r,report,board,now)[2]=="publish_only"
     for sport in OTHER_SPORTS:
         for key,value in (("checkedAt","2026-12-15T07:00:00+07:00"),("checkedAt","2026-12-15T09:00:00+07:00"),
