@@ -232,7 +232,7 @@ def native_gender_proof(row, now):
         or proof.get("source")!=row.get("source") or proof.get("sourceMatchId")!=row.get("id")
         or proof.get("sourceTeamIds")!=list(map(str,ids(row)))
         or not observed or not seen or not observed<=seen<=now
-        or row.get("gender") not in ("men","women")):
+        or row.get("gender") not in ("men","women") or proof.get("gender")!=row.get("gender")):
         return None
     return proof
 
