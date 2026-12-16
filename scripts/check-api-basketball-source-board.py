@@ -594,6 +594,47 @@ class SourceBoard(unittest.TestCase):
    self.assertTrue(out[-1]['saved']);self.assertEqual(out[-1]['date'],DAY)
    self.assertEqual(src.read_bytes(),source)
    self.assertFalse(backfill['run_rolling'](d,True,now)[-1]['saved'])
+ def test_extended_history_replay(self):
+  R=runpy.run_path(str(ROOT/'scripts/backfill-basketball-retained-results.py'))
+  tz=dt.timezone(dt.timedelta(hours=7))
+  now=next(t for t in (STAMP+dt.timedelta(days=100,hours=i) for i in range(8)) if t.astimezone(tz).hour%8==7)
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp)/'dist';today=now.astimezone(tz).date()
+   g=G['game']();g['teams']['home']['id']=1;g['teams']['away']['id']=2
+   board=G['board']();src=d/'basketball-api'/(DAY+'.json.gz');can=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   B['M']['save'](src,B['snapshot']([g],board['matches'],DAY,STAMP))
+   self.assertIsNone(R['extended_history_slot'](d,now))
+   self.assertEqual(R['available_history_slot'](d,now),(R['historical_date'](now),None))
+   B['M']['save'](can,board)
+   self.assertEqual(R['extended_history_slot'](d,now),DAY)
+   self.assertIsNone(R['extended_history_slot'](d,now+dt.timedelta(hours=1)))
+   old=can.read_bytes();source=src.read_bytes()
+   out=R['run_rolling'](d,False,now)
+   self.assertEqual(len(out),4)
+   self.assertEqual(out[-1]['historicalBand'],'D91-D365')
+   self.assertEqual(out[-1]['changedFixtures'],1)
+   self.assertEqual(can.read_bytes(),old)
+   out=R['run_rolling'](d,True,now)
+   self.assertTrue(out[-1]['saved'])
+   self.assertEqual(src.read_bytes(),source)
+   self.assertFalse(R['run_rolling'](d,True,now)[-1]['saved'])
+   def marker(offset,source):
+    day=(today-dt.timedelta(days=offset)).isoformat()
+    p=(d/'basketball-api' if source else d/'sports-daily'/'basketball')/(day+'.json.gz')
+    p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(b'presence only')
+   marker(150,True);marker(151,False)
+   marker(366,True);marker(366,False)
+   windows={w['lookbackDays']:w for w in R['archive_inventory'](d,now)['windows']}
+   self.assertEqual(windows[90]['pairedDatesPresent'],0)
+   self.assertEqual(windows[365]['pairedDatesPresent'],1)
+   self.assertEqual(windows[365]['canonicalOnlyDates'],1)
+   self.assertEqual(windows[365]['sourceOnlyDates'],1)
+   self.assertEqual(windows[365]['neitherDatePresent'],362)
+   self.assertEqual(R['extended_history_slot'](d,now),DAY)
+   # Multiple old pairs rotate through actual available dates, not absent days.
+   marker(150,False)
+   self.assertEqual({R['extended_history_slot'](d,now+dt.timedelta(hours=h)) for h in (0,8)},{DAY,(today-dt.timedelta(days=150)).isoformat()})
+
  def test_retained_result_reversal(self):
   g=G['game']();g['teams']['home']['id']=1;g['teams']['away']['id']=2
   b=G['board']();r=b['matches'][0]
