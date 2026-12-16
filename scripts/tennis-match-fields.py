@@ -2095,6 +2095,130 @@ def quality(doc):
             'setScoreBasis':'Completed matches with at least one recorded set score.'}
 
 
+WTA_DOUBLES_PAGE='https://www.wtatennis.com/rankings/doubles'
+WTA_DOUBLES_API='https://api.wtatennis.com/tennis/players/ranked?pageSize=100&type=rankDoubles&metric=DOUBLES&sort=asc'
+
+def official_wta_doubles_index(snapshot,week):
+    """Validate a retained official publication; only exact positive records."""
+    if not isinstance(snapshot,dict) or snapshot.get('date')!=week or snapshot.get('complete') is not True:
+        return {}
+    if snapshot.get('paginationOverlap')!=0 or snapshot.get('conflictingIds')!=[]:
+        return {}
+    records=snapshot.get('players')
+    total=snapshot.get('officialRows')
+    if not isinstance(records,dict) or type(total) is not int or not 0<len(records)<=total:
+        return {}
+    by_id=collections.Counter(str(p.get('officialId')) for p in records.values() if isinstance(p,dict))
+    result={}
+    for url,p in records.items():
+        if canonical_profile_url(url)!=url or not isinstance(p,dict):continue
+        pid=str(p.get('officialId'))
+        if not re.fullmatch(r'[1-9][0-9]*',pid) or by_id[pid]!=1:continue
+        if p.get('date')!=week or p.get('provider')!='WTA Official' or p.get('source')!=WTA_DOUBLES_PAGE or p.get('publicationSource')!=WTA_DOUBLES_API:continue
+        if type(p.get('rank')) is not int or p['rank']<=0:continue
+        if not ODDS['team_key'](p.get('name') or '','tennis','').startswith('fulltokens:'):continue
+        result[url]=p
+    return result
+
+def load_official_wta_doubles(directory,week):
+    try:
+        return official_wta_doubles_index(json.loads(gzip.decompress((directory/(week+'.json.gz')).read_bytes())),week)
+    except (OSError,EOFError,ValueError):
+        return {}
+
+def official_wta_doubles_recovery(doc,directory,today,official_directory,profile_catalog):
+    """Recover only absent positive ranks, with exact same-week official evidence.
+
+    Official and Explorer ranking numbers can differ even on the same date.
+    Keep existing ranks and zeroes unchanged, and report disagreement instead
+    of treating the providers as interchangeable. No network requests.
+    """
+    report={'basis':'Same-week WTA official doubles positive ranks only; exact team and profile identity, no absence inference, no overwrite.',
+            'memberUpdates':0,'sourceDisagreements':0,'comparedProfiles':0,'missingOfficialCandidates':0,
+            'affectedMatches':0,'byReason':{},'disagreements':[]}
+    if doc['date']>today.isoformat():return report
+    reasons=collections.Counter();fixtures=collections.defaultdict(list);uses=collections.defaultdict(set)
+    blocked=set();candidates=[];cache={};compared={};missing=set();affected=set()
+    for row in doc.get('matches',[]):
+        if isinstance(row,list) and len(row)>=17 and isinstance(row[0],str):fixtures[row[0]].append(row)
+    for mid,rows in fixtures.items():
+        if any(r!=rows[0] for r in rows):
+            for r in rows:
+                if r[10]=='doubles':blocked.update(r[3:5])
+            continue
+        row=rows[0]
+        if row[10]!='doubles':continue
+        keys=row[3:5]
+        proof=row[16] if isinstance(row[16],dict) else {}
+        day=dt.date.fromisoformat(RANKS['match_rank_day'](doc['date'],row[1] if row[11]=='Thailand' else None,row[12]))
+        week=(day-dt.timedelta(days=day.weekday())).isoformat()
+        for key in keys:uses[key].add(week)
+        declarations={g for g in (row[15],doc['events'].get(row[2],{}).get('gender'),
+                      (proof.get('catalogueTournament') or {}).get('gender'),doubles_type_gender(doc,row))
+                      if g in ('men','women','mixed')}
+        teams=[bound_team_members(doc['players'].get(k,{})) for k in keys]
+        urls=[canonical_profile_url(p.get('url')) for team in teams for p in team]
+        if declarations!={'women'} or proof.get('catalogueTournamentConflict') or len(set(keys))!=2 or len(urls)!=4 or len(set(urls))!=4 or any(p.get('gender') not in (None,'','unconfirmed','women') for team in teams for p in team):
+            blocked.update(keys);continue
+        candidates.append((mid,keys,teams,week))
+    proposals={};disputed=set()
+    for mid,keys,teams,week in candidates:
+        if any(k in blocked or len(uses[k])!=1 for k in keys):continue
+        if week not in cache:
+            tables={g:t for g,t in weekly_publications(directory,week,'doubles').items()
+                    if exact_rank_publication_source(t['source'],week,g,'doubles') and t['players']}
+            cache[week]=(tables,load_official_wta_doubles(official_directory,week))
+        tables,official=cache[week]
+        if set(tables)!={'men','women'} or not official:
+            reasons['publication_unavailable']+=1;continue
+        for key,team in zip(keys,teams):
+            for i,p in enumerate(team):
+                url=canonical_profile_url(p.get('url'));o=official.get(url)
+                if not o:continue
+                ident=(week,url)
+                if url in tables['men']['players']:
+                    reasons['opposite_tour_conflict']+=1;disputed.add(ident);continue
+                name=ODDS['team_key'](p.get('name') or '','tennis','')
+                bio=profile_catalog.get(url,{})
+                if not isinstance(bio,dict):bio={}
+                official_name=ODDS['team_key'](o['name'],'tennis','')
+                if name!=official_name or bio.get('gender')!='women' or ODDS['team_key'](bio.get('name') or '','tennis','')!=official_name or (bio.get('url') and canonical_profile_url(bio['url'])!=url):
+                    reasons['identity_not_corroborated']+=1;continue
+                te=tables['women']['players'].get(url)
+                if isinstance(te,dict) and type(te.get('rank')) is int and te['rank']>0:
+                    compared[ident]=(te['rank'],o['rank'])
+                    if te['rank']!=o['rank']:disputed.add(ident)
+                    continue
+                # A malformed or zero entry is not absence.
+                if url in tables['women']['players']:
+                    reasons['explorer_entry_unresolved']+=1;continue
+                if p.get('matchRank') is not None:
+                    reasons['existing_rank_preserved']+=1;continue
+                missing.add(ident)
+                born=o.get('birthDate')
+                try:valid_birth=isinstance(born,str) and dt.date.fromisoformat(born).isoformat()==born and '1900-01-01'<=born<=doc['date']
+                except (ValueError,TypeError):valid_birth=False
+                known_births={v for v in (p.get('birthDate'),bio.get('birthDate')) if v}
+                if not valid_birth or known_births!={born}:
+                    reasons['birthdate_not_corroborated']+=1;continue
+                if p.get('matchRankDate') not in (None,'',week) or p.get('matchRankSource') not in (None,'',WTA_DOUBLES_PAGE):
+                    reasons['retained_provenance_conflict']+=1;continue
+                task=proposals.setdefault((key,i),{'identity':ident,'rank':o['rank'],'matches':set()})
+                task['matches'].add(mid)
+    for (key,i),task in proposals.items():
+        if task['identity'] in disputed:continue
+        week,url=task['identity'];p=doc['players'][key]['members'][i]
+        p.update(matchRank=task['rank'],matchRankDate=week,matchRankSource=WTA_DOUBLES_PAGE)
+        report['memberUpdates']+=1;affected.update(task['matches'])
+    report['comparedProfiles']=len(compared)
+    report['disagreements']=[{'week':w,'url':u,'tennisExplorer':a,'wtaOfficial':b} for (w,u),(a,b) in sorted(compared.items()) if a!=b]
+    report['sourceDisagreements']=len(report['disagreements'])
+    report['missingOfficialCandidates']=len(missing)
+    report['affectedMatches']=len(affected)
+    report['byReason']=dict(reasons)
+    return report
+
+
 def match_rank_gap_audit(doc,directory,today):
     """Explain missing match-week ranks without filling them from another week or draw."""
     seen=set();gaps=[];cache={}
@@ -2642,9 +2766,11 @@ def update(today, cache, daily=DAILY):
         counts['singlesTypeUpdates']=apply_singles_type(doc,daily/'rankings',today)
         counts['rankingAndCountryUpdates']=apply_singles_rankings(doc,daily/'rankings',today)
         counts['doublesRankingUpdates']=apply_doubles_rankings(doc,daily/'rankings',today)
+        official_rank_audit=official_wta_doubles_recovery(doc,daily/'rankings',today,ROOT/'dist/doubles-data/official-rankings',profile_catalog)
+        counts['officialDoublesRankingUpdates']=official_rank_audit['memberUpdates']
         counts['upcomingDoublesCurrentRanks']=apply_doubles_rankings(doc,daily/'rankings',today,current_only=True)
         counts['upcomingSinglesCurrentRanks']=apply_upcoming_singles_ranks(doc,daily/'rankings',today)
-        if any(counts[key] for key in ('written','catalogueTitles','utrLocations','reviewedMetadata','rankingAndCountryUpdates','doublesRankingUpdates','upcomingDoublesCurrentRanks','upcomingSinglesCurrentRanks','doublesTypeUpdates','singlesTypeUpdates','birthDatesRecovered')):
+        if any(counts[key] for key in ('written','catalogueTitles','utrLocations','reviewedMetadata','rankingAndCountryUpdates','doublesRankingUpdates','officialDoublesRankingUpdates','upcomingDoublesCurrentRanks','upcomingSinglesCurrentRanks','doublesTypeUpdates','singlesTypeUpdates','birthDatesRecovered')):
             save(path,doc)
             if path.with_suffix('').exists():save(path.with_suffix(''),doc)
         report=quality(doc)
@@ -2655,6 +2781,7 @@ def update(today, cache, daily=DAILY):
         report['columnTargetAudit']=column_target_audit(after_columns)
         report['recoveryMonitor']=recovery_monitor(before_columns,after_columns)
         report['tournamentRecoveryPriority']=tournament_recovery_priority(doc,report['columnRecoveryAudit'])
+        report['officialDoublesRankRecovery']=official_rank_audit
         report['matchRankGapAudit']=match_rank_gap_audit(doc,daily/'rankings',today)
         report['matchRankProfileQueue']=match_rank_profile_queue(report['matchRankGapAudit'])
         report['competitionTypeGapAudit']=competition_type_gap_audit(doc,daily/'rankings',today)
