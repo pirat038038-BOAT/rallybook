@@ -4,6 +4,10 @@ on:
   pull_request:
     paths:
       - 'scripts/football-v11-refresh-reliability.py'
+      - 'scripts/football-daily-90-demand.py'
+      - 'scripts/football-v913-column-audit.py'
+      - 'scripts/football-v100-column-priorities.py'
+      - 'football_v11/daily_gate.py'
       - 'scripts/football-v12-league-master.cjs'
       - 'scripts/check-football-v12-league-master.cjs'
       - 'dist/football-coverage-center.js'
@@ -36,6 +40,7 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 scripts/football-v11-refresh-reliability.py --self-test
+      - run: python3 scripts/football-daily-90-demand.py --self-test
       - run: node scripts/check-football-v12-league-master.cjs --retained
   audit:
     if: github.event_name != 'pull_request'
@@ -59,6 +64,12 @@ jobs:
           mkdir -p football-quality-report
           python -m py_compile football_v11/hourly_health.py football_v11/daily_gate.py
           python -m football_v11.hourly_health > football-quality-report/hourly-health.json
+      - name: Measure per-column 90 percent demand for today and next two days
+        if: always()
+        run: |
+          mkdir -p football-quality-report
+          python scripts/football-daily-90-demand.py --self-test
+          python scripts/football-daily-90-demand.py > football-quality-report/daily-90-demand.json
       - name: Diagnose upstream hourly refresh stage
         if: always()
         env:
