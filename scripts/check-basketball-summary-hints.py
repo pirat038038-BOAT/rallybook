@@ -93,6 +93,21 @@ class SummaryHintsTest(unittest.TestCase):
         self.assertEqual(rank([new, repair], {}, NOW), repair)
         self.assertEqual(rank([new, women], {'123':{'at':NOW.isoformat(),'feed':FEED}}, NOW), women)
 
+    def test_duplicate_id_on_malformed_adjacent_board_blocks_fetch(self):
+        previous = '2026-12-15'
+        self.assertEqual({j['mid'] for j in self.jobs()}, {MID, OTHER})
+        # A malformed sibling row invalidates the board, but the duplicate
+        # ID is still observable and must block authorization on today's board.
+        self.board(previous, [{**ROW, 'date':previous}, None])
+        self.assertEqual([j['mid'] for j in self.jobs(self.hints())], [OTHER])
+        self.board(previous, [{**ROW, 'date':previous, 'status':'scheduled'}])
+        self.assertEqual([j['mid'] for j in self.jobs()], [OTHER])
+        self.board(previous, [])
+        self.board(DAY, [ROW, ROW, {**ROW, 'id':OTHER}])
+        self.assertEqual([j['mid'] for j in self.jobs()], [OTHER])
+        self.board(DAY, [ROW, {**ROW, 'id':OTHER}])
+        self.assertEqual({j['mid'] for j in self.jobs()}, {MID, OTHER})
+
     def test_backoff_prevents_provider_call_and_attempt_write(self):
         hold = self.dist / 'hold.json'
         hold.write_text(json.dumps({'site.api.espn.com':{'retryAfter':9999999999}}))
