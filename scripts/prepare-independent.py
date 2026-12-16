@@ -24,20 +24,21 @@ def inventory(root,tracked):
  if len(files)+2>20000:raise ValueError('Free plan 20,000 file limit exceeded; migrate archive to R2, do not prune history')
  return files,excluded
 def validate_basketball_queue(report):
- if report.get('schema')!=1 or report.get('sport')!='basketball' or report.get('basis')!='eligible_retained_espn_summary_jobs_after_cooldown':raise ValueError('Invalid basketball summary queue identity')
+ if not isinstance(report,dict) or type(report.get('schema')) is not int or report.get('schema')!=1 or report.get('sport')!='basketball' or report.get('basis')!='eligible_retained_espn_summary_jobs_after_cooldown':raise ValueError('Invalid basketball summary queue identity')
  groups=report.get('groups')
  if not isinstance(groups,list):raise ValueError('Invalid basketball summary queue groups')
  seen=set();total=0
  for group in groups:
+  if not isinstance(group,dict):raise ValueError('Invalid basketball queue group')
   key=(group.get('window'),group.get('feed'))
-  if key in seen or key[0] not in ('historical','recent') or not isinstance(key[1],str) or not key[1].startswith('basketball/'):raise ValueError('Invalid or duplicate basketball queue group')
+  if key[0] not in ('historical','recent') or not isinstance(key[1],str) or key[1] not in ('basketball/nba','basketball/wnba','basketball/mens-college-basketball','basketball/womens-college-basketball') or key in seen:raise ValueError('Invalid or duplicate basketball queue group')
   seen.add(key)
   for field in ('new','repair'):
    count=group.get(field)
    if type(count) is not int or count<0:raise ValueError('Invalid basketball queue count')
    total+=count
  if type(report.get('eligibleJobs')) is not int or report['eligibleJobs']!=total:raise ValueError('Basketball queue total mismatch')
- if report.get('maxSummaryAttempts')!=1 or type(report.get('summaryAttempts')) is not int or not 0<=report['summaryAttempts']<=1:raise ValueError('Basketball summary attempt budget mismatch')
+ if type(report.get('maxSummaryAttempts')) is not int or report.get('maxSummaryAttempts')!=1 or type(report.get('summaryAttempts')) is not int or not 0<=report['summaryAttempts']<=1:raise ValueError('Basketball summary attempt budget mismatch')
 
 def stage_profile(public):
  raw=(public/'career-high.json').read_bytes()
