@@ -764,6 +764,7 @@ def deduplicate(rows):
   else:
    old=next((x for x in choices if x['provider']!=m['provider'] and not (x.get('gender') and m.get('gender') and x['gender']!=m['gender'])),None)
   if old:
+   football_gender_conflict='-football-' in m['id'] and bool(old.get('genderConflict') or m.get('genderConflict'))
    if name_key(m['a'])==name_key(old['b']) and name_key(m['b'])==name_key(old['a']):
     m={**m,'a':old['a'],'b':old['b'],'aId':m.get('bId'),'bId':m.get('aId'),'score':m['score'][::-1],'periodScores':m.get('periodScores',[[],[]])[::-1],'prices':m.get('prices',[None,None])[::-1],'winner':3-m['winner'] if m.get('winner') in (1,2) else m.get('winner')}
     if '-basketball-' in m['id'] and isinstance(m.get('halfScores'),list) and len(m['halfScores'])==2 and all(isinstance(p,list) and len(p)==2 for p in m['halfScores']):
@@ -811,7 +812,17 @@ def deduplicate(rows):
      if FOOTBALL_FILL['valid_evidence'](evidence):old.setdefault('fieldEvidence',{})['country']=evidence
    if not badminton:
     for field in ['country','gender','discipline']:
-     if not old.get(field) and m.get(field):old[field]=m[field]
+     if not old.get(field) and m.get(field):
+      if field=='gender' and '-football-' in m['id']:
+       if football_gender_conflict:continue
+       evidence=(m.get('fieldEvidence') or {}).get('gender')
+       if isinstance(evidence,dict) and evidence.get('basis') in ('explicit_native_gender_fields','explicit_native_league_title_gender'):
+        if FOOTBALL_FILL['key'](old)!=FOOTBALL_FILL['key'](m) or not FOOTBALL_FILL['key'](m) or not FOOTBALL_FILL['valid_evidence'](evidence):continue
+        old.setdefault('fieldEvidence',{})['gender']=copy.deepcopy(evidence)
+      old[field]=m[field]
+   if football_gender_conflict:
+    old['genderConflict']=True;old['gender']=''
+    if isinstance(old.get('fieldEvidence'),dict):old['fieldEvidence'].pop('gender',None)
    old['sourceContexts']=list({(c.get('provider'),c.get('providerMatchId'),c.get('tableKey'),tuple(c.get('teamIds',[]))):c for c in contexts}.values()) if badminton else list({(c.get('tableKey'),tuple(c.get('teamIds',[]))):c for c in contexts}.values());old['priceQuotes']=[q for q in quotes if isinstance(q,dict) and CONTEXT['BADMINTON_BINDING'](old,q)] if badminton else quotes;old['standings']=[a or b or c for a,b,c in zip(old.get('standings') or [None,None],ranks,m.get('standings') or [None,None])]
    old['alsoReportedBy']=[p for p in proofs.values() if (p.get('mappingConflict') or (p['provider'],p['source'])!=(old['provider'],old['source']))] if badminton else [p for p in proofs.values() if p['source']!=old['source']];continue
   choices.append(m);result.append(m)
