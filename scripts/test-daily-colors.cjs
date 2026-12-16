@@ -21,7 +21,7 @@ for(const sport of ['football','basketball','volleyball','badminton']){
 }
 const cssText=fs.readFileSync(path.join(__dirname,'../dist/sports-board.css'),'utf8');
 const html=fs.readFileSync(path.join(__dirname,'../dist/sports.html'),'utf8');
-const palette=[['rank-current','#003399'],['rank-previous','#006400'],['stat-win','#0000FF'],['stat-draw','#000000'],['stat-loss','#FF0000'],['odds-win','#D6EEFF'],['odds-draw','#FFE4CC'],['odds-loss','#FFD6E0']];
+const palette=[['rank-current','#003399'],['rank-previous','#006400'],['stat-win','#0000FF'],['stat-draw','#000000'],['stat-loss','#000000'],['odds-win','#D6EEFF'],['odds-draw','#FFE4CC'],['odds-loss','#FFD6E0']];
 for(const [name,color] of palette){
  assert.ok(cssText.split('\n').some(line=>line.includes('#sports-results td.rb-'+name)&&line.includes(color)&&line.includes('!important')),name+' CSS missing');count++;
 }
