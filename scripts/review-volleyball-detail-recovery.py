@@ -30,9 +30,10 @@ def exact(row,record,form):
     required=('id','date','provider','aId','bId','a','b','competition','start')
     if not all(known(row.get(k)) for k in required) or not aware(row.get('start')):
         return False
-    if str(row['aId'])==str(row['bId']):return False
+    if str(row['aId'])==str(row['bId']) or row.get('status') not in ('scheduled','live','completed','cancelled','postponed'):return False
+    if dt.datetime.fromisoformat(row['start']).astimezone(TZ).date().isoformat()!=row['date']:return False
     fields=required+('gender','discipline','status','score','winner','prices','periodScores')
-    if any(row.get(k)!=record.get(k) for k in fields):return False
+    if any(row.get(k)!=record.get(k) or type(row.get(k))!=type(record.get(k)) for k in fields):return False
     if row.get('status')=='completed':
         score=row.get('score')
         if not isinstance(score,list) or len(score)!=2 or not all(type(v) is int and 0<=v<=3 for v in score):return False
@@ -124,10 +125,13 @@ def self_test():
     assert not check(m={'sources':[{'date':day,'status':'partial','matches':5}]})['positiveSourceEvidence']
     assert check(b=dict(board,matches=[]))['routeCoveragePct'] is None
     assert check(b=dict(board,matches=[dict(row,winner=True)]))['candidateSelfRoutes']==0
+    assert check(b=dict(board,matches=[dict(row,status=None)]),h=dict(hist,matches=[dict(record,status=None)]))['candidateSelfRoutes']==0
+    next_day='2026-12-17T10:00:00+07:00'
+    assert check(b=dict(board,matches=[dict(row,start=next_day)]),h=dict(hist,matches=[dict(record,start=next_day)]),f={'matches':{'m':dict(binding,start=next_day)}})['candidateSelfRoutes']==0
     try:check(b=dict(board,matches=[row,row]))
     except ValueError:pass
     else:raise AssertionError('Duplicate accepted')
-    print('PASS: 18 volleyball detail recovery preview cases')
+    print('PASS: 20 volleyball detail recovery preview cases')
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('--self-test',action='store_true')
