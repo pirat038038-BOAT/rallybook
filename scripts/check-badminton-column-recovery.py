@@ -24,11 +24,13 @@ def job(offset,sport='badminton',provider='scores24'):
 jobs=[job(0),job(-1),job(-1,'football'),job(1),job(2),job(-2,provider='beta')]
 with tempfile.TemporaryDirectory() as td:
     folder=pathlib.Path(td)
-    def save(offset,n,status='scheduled',connection='ok',stamp=None):
+    def save(offset,n,status='scheduled',connection='ok',stamp=None,source_health=True,retained=False):
         day=today+dt.timedelta(days=offset)
         rows=[dict(id=str(i),date=day.isoformat(),provider='Scores24',aId='a'+str(i),bId='b'+str(i),a='Alpha',b='Beta',start=day.isoformat()+'T20:00:00+07:00',status=status) for i in range(n)]
         with gzip.open(folder/(day.isoformat()+'.json.gz'),'wt',encoding='utf-8') as f:
-            json.dump(dict(sport='badminton',date=day.isoformat(),matches=rows,attemptedAt=(stamp or now).isoformat(),connectionStatus=connection),f)
+            health=[dict(provider='Scores24',date=day.isoformat(),scope='board',status='ok',matches=n,
+                         checkedAt=(stamp or now).isoformat(),retainedObservation=retained)] if source_health else []
+            json.dump(dict(sport='badminton',date=day.isoformat(),matches=rows,attemptedAt=(stamp or now).isoformat(),connectionStatus=connection,sourceHealth=health),f)
     save(-1,1,status='completed')
     save(2,10)
     result,report=order(jobs,today,folder,now)
@@ -50,5 +52,25 @@ with tempfile.TemporaryDirectory() as td:
     # A missing snapshot is not evidence of zero demand.
     (folder/'2026-12-15.json.gz').unlink()
     assert order(jobs,today,folder,now)[1]['unverifiedUpcomingDates']==['2026-12-15']
+    # A new write with retained-only source evidence is not a fresh board.
+    save(2,0,retained=True)
+    result,report=order(jobs,today,folder,now)
+    assert result[1]==jobs[4] and report['unverifiedUpcomingDates']==['2026-12-15']
+    # A missing or corrupt historical board must not be treated as zero demand.
+    save(2,10)
+    (folder/'2026-12-12.json.gz').unlink()
+    result,report=order(jobs,today,folder,now)
+    assert result==jobs and report['unknownHistoricalDates']=={'2026-12-12':'missing_or_invalid_board'}
+    (folder/'2026-12-12.json.gz').write_bytes(b'not gzip')
+    assert order(jobs,today,folder,now)[1]['unknownHistoricalDates']=={'2026-12-12':'missing_or_invalid_board'}
+    save(-1,0)
+    assert order(jobs,today,folder,now)[1]['unknownHistoricalDates']=={'2026-12-12':'empty_board'}
+    # A verified zero-match future observation does not get unknown priority.
+    save(2,0)
+    assert order(jobs,today,folder,now)[1]['unverifiedUpcomingDates']==[]
+    # Missing source observations are distinct from a successful write.
+    save(2,0,source_health=False)
+    assert order(jobs,today,folder,now)[1]['unverifiedUpcomingDates']==['2026-12-15']
+    assert Counter(order(jobs,today,folder,now)[0])==Counter(jobs)
     assert order([jobs[0]],today,folder,now)[0]==[jobs[0]]
 print('PASS: actual collector syntax, coverage-based priority, unchanged request count and protected slots')
