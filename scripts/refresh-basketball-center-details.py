@@ -177,6 +177,48 @@ def save_attempts(statefile,attempts):
     finally:
         tmp.unlink(missing_ok=True)
 
+def unique_object(pairs):
+    result={}
+    for key,value in pairs:
+        if key in result:raise ValueError('Duplicate summary checkpoint key')
+        result[key]=value
+    return result
+
+def load_attempts(path,now):
+    """Reject ambiguous state before selecting a job; preserve legacy entries."""
+    try:
+        attempts=json.loads(path.read_text(encoding='utf-8'),object_pairs_hook=unique_object)
+    except FileNotFoundError:
+        return {}
+    if not isinstance(attempts,dict):raise ValueError('Invalid summary attempt state')
+    retained={}
+    for mid,value in attempts.items():
+        if not BOX['ID'].fullmatch(mid) or not isinstance(value,dict):
+            raise ValueError('Invalid summary attempt identity')
+        stamp=BOX['BOX']['instant'](value.get('at'))
+        if not stamp or stamp>now:
+            raise ValueError('Invalid summary attempt timestamp; cannot verify cooldown')
+        if ('feed' in value and (not isinstance(value['feed'],str) or value['feed'] not in BOX['FEEDS'])) or ('kind' in value and value['kind'] not in ('new','repair')) or ('window' in value and value['window'] not in ('historical','recent')):
+            raise ValueError('Invalid summary attempt metadata')
+        if (now-stamp).total_seconds()<=14*86400:
+            retained[mid]=value
+    return retained
+
+def save_attempts(path,attempts):
+    """Commit reservation before provider access; never truncate the prior file."""
+    path.parent.mkdir(parents=True,exist_ok=True)
+    tmp=None
+    try:
+        with tempfile.NamedTemporaryFile(mode='w',encoding='utf-8',dir=path.parent,
+                                         prefix=path.name+'.',suffix='.tmp',delete=False) as handle:
+            tmp=pathlib.Path(handle.name)
+            json.dump(attempts,handle,separators=(',',':'))
+            handle.flush()
+            os.fsync(handle.fileno())
+        tmp.replace(path)
+    finally:
+        if tmp is not None:tmp.unlink(missing_ok=True)
+
 def run(hint_path=None, dry_run=False):
     now=dt.datetime.now(dt.timezone.utc)
     statefile=ROOT/'data'/'basketball-center-summary-attempts.json'
