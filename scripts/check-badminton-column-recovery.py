@@ -38,6 +38,11 @@ with tempfile.TemporaryDirectory() as td:
     assert all(result[i]==jobs[i] for i in (0,2,3,5))
     assert result[1]==jobs[4] and result[4]==jobs[1],report
     assert report['active'] and report['targetPct']==90
+    for day,fields in report['columnShortfallsByField'].items():
+        assert sum(fields.values())==report['columnShortfallCells'][day]
+        assert all(n>0 for n in fields.values())
+        assert not {'rankA','rankB','priceA','priceB','freshVerifiedWinner'}.intersection(fields)
+    assert report['columnShortfallsByField']['2026-12-15']['competition']==9
     # Overdue results outrank future gap counts without changing slots.
     save(-1,1)
     result,report=order(jobs,today,folder,now)
