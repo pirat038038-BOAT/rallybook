@@ -22,19 +22,41 @@ print('PASS independent origin restriction, public staging, hidden file exclusio
 # Verify direct browser routes as well as the data API.
 import hashlib,json
 v=runpy.run_path('scripts/verify-independent.py')['verify']
-pages=('index.html','style.css','hub.css','sports-research.html','research-source-center.html','rallybook-systems.html','sports-home.html','sport-center.html')
+pages=('index.html','style.css','hub.css','sports-research.html','research-source-center.html','rallybook-systems.html','sports-home.html','sport-center.html','basketball-center.html')
 assert set(pages)<=required
-plan={'origin':'https://rallybook-sports.example.workers.dev','commit':'a'*40,'runId':'123','samples':{p:hashlib.sha256(p.encode()).hexdigest() for p in pages}}
+basketball=('basketball-center.js','basketball-api/league-master-priority-a.json','basketball-api/hourly-health.json','sports-daily/basketball/2026-12-17.json.gz')
+assert set(basketball[:2])<=required
+plan={'origin':'https://rallybook-sports.example.workers.dev','commit':'a'*40,'runId':'123','samples':{p:hashlib.sha256(p.encode()).hexdigest() for p in (*pages,*basketball)}}
 seen=[]
 def mock_fetch(origin,route):
  assert origin==plan['origin']
  p=route.split('?')[0];seen.append(p)
  if p=='/api/updates/status':
   return json.dumps({'commit':plan['commit'],'runId':'123','site':origin,'workRequired':False}).encode()
- return p.rsplit('/',1)[-1].encode()
+ return p.removeprefix('/api/data/').removeprefix('/').encode()
 v.__globals__['fetch']=mock_fetch
 v(plan)
 assert all('/'+p in seen for p in pages)
+assert all('/api/data/'+p in seen for p in basketball)
+v.__globals__['time'].sleep=lambda _:None
+def must_fail(p,fetcher,message):
+ v.__globals__['fetch']=fetcher
+ try:v(p)
+ except RuntimeError as e:assert message in str(e),str(e)
+ else:raise AssertionError('Invalid basketball release accepted')
+for missing in ('basketball-center.html',*basketball[:2]):
+ bad=dict(plan,samples={k:h for k,h in plan['samples'].items() if k!=missing})
+ must_fail(bad,mock_fetch,'Missing required')
+for target in ('/basketball-center.html',*('/api/data/'+p for p in basketball)):
+ def wrong(origin,route):
+  return b'stale bytes' if route.split('?')[0]==target else mock_fetch(origin,route)
+ must_fail(plan,wrong,'differs')
+v.__globals__['fetch']=mock_fetch
+select=m['basketball_readback_names']
+names={'basketball-api/league-readiness.json','basketball-api/hourly-health.json','basketball-api/2027-01-01.json.gz','sports-daily/basketball/2026-12-31.json.gz','sports-daily/basketball/2027-01-02.json.gz'}
+assert select(names|{'basketball-api/2027-01-03.json.gz','sports-daily/football/2027-01-01.json.gz'},'2026-12-31')==names
+assert select({},'2026-12-31')==set()
+print('PASS basketball release readback: direct page, JS, master, reports, next 2 days, missing/mismatched assets and year boundary.')
 print('PASS research and sports dashboards direct browser route verification.')
 
 # Generated profile gzip must preserve the exact saved source bytes and reject invalid data.
