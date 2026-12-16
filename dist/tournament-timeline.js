@@ -258,16 +258,17 @@ function mount(panel,options){
   const gantt=el('button','Export Gantt PNG');gantt.type='button';
   const saveWindow=el('button','บันทึกช่วงโปรด'),loadWindow=el('button','ใช้ช่วงโปรด');saveWindow.type=loadWindow.type='button';
   const favoriteName=el('input'),favoriteSelect=el('select'),removeWindow=el('button','ลบช่วงโปรด');favoriteName.placeholder='ชื่อช่วงโปรด';favoriteName.maxLength=60;favoriteName.setAttribute('aria-label','ชื่อช่วงโปรด');favoriteSelect.setAttribute('aria-label','ชุดช่วงโปรด');removeWindow.type='button';
-  controls.append(windowLabel,startLabel,endLabel,customBtn,favoriteName,favoriteSelect,saveWindow,loadWindow,removeWindow,customMsg,tickLabel,selectedLabel,lowLabel,pointsLabel,exportBtn,excel,png,gantt,full);
+  const fitLabel=el('label'),fitOn=el('input');fitOn.type='checkbox';fitLabel.append(fitOn,doc.createTextNode(' พอดีหน้าจอ'));const compactLabel=el('label'),compactOn=el('input');compactOn.type='checkbox';compactLabel.append(compactOn,doc.createTextNode(' แถวกระชับ'));
+  controls.append(fitLabel,compactLabel,windowLabel,startLabel,endLabel,customBtn,favoriteName,favoriteSelect,saveWindow,loadWindow,removeWindow,customMsg,tickLabel,selectedLabel,lowLabel,pointsLabel,exportBtn,excel,png,gantt,full);
   const legend=el('div',undefined,'rb-tl-legend'),status=el('p',undefined,'rb-tl-note');status.setAttribute('role','status');
   const scroll=el('div',undefined,'rb-tl-scroll'),unknown=el('div',undefined,'rb-tl-note');
   const density=el('div',undefined,'rb-tl-note');density.setAttribute('aria-live','polite');
   const coverage=el('div',undefined,'rb-tl-note');
-  css.textContent+=' .rb-timeline button.rb-tl-bar{min-height:17px;max-height:17px;margin:0;line-height:normal;appearance:none}.rb-timeline button.rb-tl-point{min-height:9px;max-height:9px;min-width:9px;max-width:9px;margin:0;line-height:normal;box-sizing:border-box;appearance:none}.rb-timeline .rb-tl-point{position:absolute;top:47px;width:9px;height:9px;border-radius:50%;border:1px solid white;transform:translateX(-50%);padding:0;z-index:2;cursor:pointer}.rb-timeline .rb-tl-point:focus-visible{outline:2px solid #111;outline-offset:2px}.rb-timeline .rb-tl-track:not(.rb-tl-axis){min-height:72px}.rb-timeline:fullscreen{background:#fff;color:#123f31;overflow:auto;padding:20px}.rb-timeline .rb-tl-density{display:flex;align-items:end;gap:2px;height:50px;margin:6px 0}.rb-timeline .rb-tl-density span{flex:1;min-width:0;background:#4d806c;min-height:1px}.rb-timeline .rb-tl-density span[data-peak]{background:#b45309}';
+  css.textContent+=' .rb-timeline.rb-tl-fit .rb-tl-row{grid-template-columns:minmax(110px,20%) minmax(0,1fr);min-width:0}.rb-timeline.rb-tl-fit .rb-tl-tick{font-size:9px}.rb-timeline.rb-tl-fit .rb-tl-indicator{font-size:10px;max-width:100%;overflow:hidden;text-overflow:ellipsis}.rb-timeline.rb-tl-compact .rb-tl-track:not(.rb-tl-axis){min-height:54px}.rb-timeline.rb-tl-compact .rb-tl-name{padding:3px 6px;font-size:12px}.rb-timeline.rb-tl-compact .rb-tl-bar{top:20px}.rb-timeline.rb-tl-compact .rb-tl-point{top:40px}.rb-timeline button.rb-tl-bar{min-height:17px;max-height:17px;margin:0;line-height:normal;appearance:none}.rb-timeline button.rb-tl-point{min-height:9px;max-height:9px;min-width:9px;max-width:9px;margin:0;line-height:normal;box-sizing:border-box;appearance:none}.rb-timeline .rb-tl-point{position:absolute;top:47px;width:9px;height:9px;border-radius:50%;border:1px solid white;transform:translateX(-50%);padding:0;z-index:2;cursor:pointer}.rb-timeline .rb-tl-point:focus-visible{outline:2px solid #111;outline-offset:2px}.rb-timeline .rb-tl-track:not(.rb-tl-axis){min-height:72px}.rb-timeline:fullscreen{background:#fff;color:#123f31;overflow:auto;padding:20px}.rb-timeline .rb-tl-density{display:flex;align-items:end;gap:2px;height:50px;margin:6px 0}.rb-timeline .rb-tl-density span{flex:1;min-width:0;background:#4d806c;min-height:1px}.rb-timeline .rb-tl-density span[data-peak]{background:#b45309}';
   wrap.append(title,css,note,controls,legend,status,coverage,density,scroll,unknown);panel.append(wrap);
-  state={wrap,windowSelect,tickSelect,selectedOnly,lowOnly,pointsOn,legend,status,coverage,density,scroll,unknown,options};
+  state={wrap,windowSelect,tickSelect,selectedOnly,lowOnly,pointsOn,fitOn,compactOn,legend,status,coverage,density,scroll,unknown,options};
   states.set(panel,state);
-  for(const c of [windowSelect,tickSelect,selectedOnly,lowOnly,pointsOn])c.addEventListener('change',()=>render(state));
+  for(const c of [windowSelect,tickSelect,selectedOnly,lowOnly,pointsOn,fitOn,compactOn])c.addEventListener('change',()=>render(state));
   customBtn.onclick=()=>{const range=customWindow(customStart.value,customEnd.value.trim());if(!range){customMsg.textContent='กรุณาใช้ HH:MM และเวลาสิ้นสุดมากกว่าเวลาเริ่ม (24:00 ได้)';return;}
    const value=range.join(',');let option=[...windowSelect.options].find(o=>o.value===value);
    if(!option){windowSelect.querySelector('[data-custom-window]')?.remove();option=el('option',hhmm(range[0])+'–'+hhmm(range[1])+' (กำหนดเอง)');option.value=value;option.dataset.customWindow='';windowSelect.append(option);}
@@ -360,7 +361,8 @@ function mount(panel,options){
    s.density.append(detail);
   }
   const left=s.scroll.scrollLeft;s.scroll.replaceChildren();
-  s.scroll.style.setProperty('--tl-width',Math.max(720,(hi-lo)/step*44)+'px');s.scroll.style.setProperty('--tl-step',Math.min(100,pct(lo+step))+'%');
+  s.wrap.classList.toggle('rb-tl-fit',s.fitOn.checked);s.wrap.classList.toggle('rb-tl-compact',s.compactOn.checked);
+  s.scroll.style.setProperty('--tl-width',s.fitOn.checked?'0px':Math.max(720,(hi-lo)/step*44)+'px');s.scroll.style.setProperty('--tl-step',Math.min(100,pct(lo+step))+'%');
   const makeRow=()=>{const row=el('div',undefined,'rb-tl-row'),name=el('div',undefined,'rb-tl-name'),track=el('div',undefined,'rb-tl-track');row.append(name,track);s.scroll.append(row);return {name,track};};
   const line=track=>{const n=el('span',undefined,'rb-tl-now');n.hidden=true;n.setAttribute('aria-hidden','true');track.append(n);};
   const axis=makeRow();axis.name.textContent='ลีก / ทัวร์นาเมนต์';axis.track.classList.add('rb-tl-axis');
