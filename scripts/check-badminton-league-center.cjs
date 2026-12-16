@@ -348,3 +348,31 @@ console.log('PASS country / level / series navigation');
  assert(c.leagueMatchCsv(all).includes('"stale"'));
  console.log('PASS daily and live match filters, freshness and safe CSV');
 }
+
+{
+ const qf={...final,id:'path-qf',round:'Quarterfinal',date:'2026-05-01',time:'14:00'};
+ const sf={...final,id:'path-sf',round:'Semifinal',date:'2026-05-02',time:'15:00',aId:'c1',a:'Carol',bId:'a1',b:'Alice',winner:2,score:[0,2]};
+ const ff={...final,id:'path-f',round:'Final',date:'2026-05-03',time:'16:00',status:'scheduled',score:null,winner:null};
+ const rows=c.observedProgression([qf,sf,ff]);
+ assert.deepEqual(rows.map(r=>r.status),['observed-next','observed-next']);
+ assert.equal(rows[0].next.id,sf.id);assert.equal(rows[1].next.id,ff.id);
+ assert.equal(c.observedProgression([qf,{...sf,provider:'Other'}])[0].status,'missing-next');
+ assert.equal(c.observedProgression([qf,{...sf,date:qf.date,time:'13:00'}])[0].status,'time-unconfirmed');
+ assert.equal(c.observedProgression([qf,{...sf,date:qf.date,time:'15:00'}])[0].status,'observed-next');
+ assert.equal(c.observedProgression([qf,{...sf,date:qf.date,kickoffConfirmed:false}])[0].status,'time-unconfirmed');
+ assert.equal(c.observedProgression([qf,sf,{...sf,id:'second-sf'}])[0].status,'ambiguous');
+ assert.equal(c.observedProgression([qf,qf,sf]).length,1);
+ assert.equal(c.observedProgression([qf,{...sf,sourceConflicts:['x']}])[0].status,'missing-next');
+ assert.equal(c.observedProgression([qf,{...ff,status:'completed',winner:1,score:[2,0]}])[0].status,'missing-next');
+ assert.equal(c.observedProgression([{...qf,round:'Group A'}]).length,0);
+ assert.equal(c.knockoutStage('Round of 8'),70);assert.equal(c.knockoutStage('Round of 128'),30);
+ assert.equal(c.knockoutStage('Third place'),null);
+ assert(c.progressionCsv(rows).includes('"path-sf"'));
+ const clean=c.archivedGroups({sport:'badminton',tables:[{...table,leagueName:'World Tour Finals 2025'}]});
+ assert.equal(c.standingsAudit(clean)[0].missingPoints,1);
+ assert.equal(c.standingsAudit(clean)[0].missingPlayed,1);
+ assert.equal(c.standingsAudit([...clean,...clean])[0].ambiguous,true);
+ assert(c.groupStandingsCsv([...clean,...clean]).includes('"multiple-source-records"'));
+ assert(c.groupStandingsCsv(groups).includes('"season-conflict"'));
+ console.log('PASS source standings audit and evidence-based knockout progression');
+}
