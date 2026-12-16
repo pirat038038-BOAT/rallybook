@@ -32,3 +32,4 @@ jobs:
           node scripts/check-basketball-league-dashboard.cjs
           node scripts/check-basketball-league-timeline.cjs
           node scripts/check-basketball-league-rank-season.cjs
+          node scripts/check-basketball-league-calendar.cjs
