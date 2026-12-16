@@ -75,10 +75,35 @@ def scores_previous(key, table):
         raise ValueError('No confirmed ranks for previous season')
     return dict(source=url, season=prior['name'], currentSeason=current[0]['year'], fixtureYears=years, teams=teams, checkedAt=checked)
 
+def volleyball_previous_cache_decision(key,old,new,now):
+    from volleyball_daily_recovery_v411 import season_year_pair
+    def valid(doc):
+        if not isinstance(doc,dict):return False
+        try:
+            at=dt.datetime.fromisoformat(doc['checkedAt'].replace('Z','+00:00'))
+            current=season_year_pair(doc['currentSeason']);prior=season_year_pair(doc['season'])
+            url=urllib.parse.urlsplit(doc['source'])
+            slug=key.split('|')[2]
+            return bool(at.tzinfo and at<=now and current and prior==tuple(v-1 for v in current)
+                and url.scheme=='https' and url.netloc=='scores24.live' and url.path=='/en/volleyball/l-'+slug+'/standings'
+                and season_year_pair(urllib.parse.parse_qs(url.query).get('season',[''])[0])==prior
+                and doc['fixtureYears']==[str(v) for v in (current if current[0]!=current[1] else current[:1])]
+                and isinstance(doc['teams'],dict) and doc['teams'])
+        except (KeyError,ValueError,TypeError,AttributeError,IndexError):return False
+    if not valid(new):return 'invalid_response'
+    if old is None:return 'replace'
+    if not valid(old):return 'invalid_old_review'
+    if old['source']!=new['source'] or old['currentSeason']!=new['currentSeason']:return 'season_review'
+    if dt.datetime.fromisoformat(new['checkedAt'].replace('Z','+00:00'))<dt.datetime.fromisoformat(old['checkedAt'].replace('Z','+00:00')):return 'newer_cache_retained'
+    if any(new['teams'].get(k)!=v for k,v in old['teams'].items()):return 'partial_or_conflicting_retained'
+    if old['teams']==new['teams']:return 'unchanged_retained'
+    return 'replace'
+
 def basketball_previous_cache_decision(key,old,new,now):
     """Protect closed-season rank evidence from a partial re-observation.
     A real season rollover is a different scope; never merge old ranks
     into the new season or advance the observation clock on retention."""
+    if key.startswith('Scores24|volleyball|'):return volleyball_previous_cache_decision(key,old,new,now)
     if not (key.startswith('ESPN|basketball/') or key.startswith('Scores24|basketball|')):return 'replace'
     def stamp(doc):
         try:
