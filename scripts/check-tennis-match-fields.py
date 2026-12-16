@@ -2674,3 +2674,92 @@ if v9_archive.exists():
     print('V9 RANK OFFLINE REPLAY '+json.dumps({'fixtures':len({r[0] for r in v9_doc['matches']}),'memberUpdates':changes,
           'numericSides':{k:{'before':len(before[k]),'after':len(after[k]),'recovered':len(after[k]-before[k])} for k in before},
           'networkRequests':0,'published':False},sort_keys=True))
+
+
+# V10: official WTA positive evidence is an additional source, not a
+# substitute for a conflicting Explorer rank or a reason to infer absence.
+with tempfile.TemporaryDirectory() as tmp:
+    folder=pathlib.Path(tmp);official_dir=folder/'official';official_dir.mkdir()
+    week='2026-12-14';day='2026-12-16';today=dt.date.fromisoformat(day)
+    urls=['https://www.tennisexplorer.com/player/v10-'+str(i)+'/' for i in range(4)]
+    names=['Alice Example','Betty Example','Clara Example','Diana Example']
+    birth='2000-01-02'
+    rr=['te-101010','08:00','e','a','b','scheduled',None,None,[None,None],None,'doubles','Thailand',day,[None,None],[],'women',{}]
+    fixture={'date':day,'events':{'e':{'gender':'women'}},'matches':[rr],'players':{}}
+    catalog={u:{'name':n,'gender':'women','birthDate':birth} for u,n in zip(urls,names)}
+    for key,indices in zip(rr[3:5],((0,1),(2,3))):
+        fixture['players'][key]={'url':'https://www.tennisexplorer.com/doubles-team/'+'/'.join('v10-'+str(i) for i in indices)+'/',
+            'members':[{'url':urls[i],'name':names[i],'birthDate':birth} for i in indices]}
+    page=fields['WTA_DOUBLES_PAGE'];api=fields['WTA_DOUBLES_API']
+    official={'date':week,'complete':True,'paginationOverlap':0,'conflictingIds':[],'officialRows':4,
+              'players':{u:{'date':week,'provider':'WTA Official','source':page,'publicationSource':api,
+                            'officialId':100+i,'rank':50+i,'name':names[i],'birthDate':birth} for i,u in enumerate(urls)}}
+    def publish_official(obj):fields['save'](official_dir/(week+'.json.gz'),obj)
+    def publish_te(gender,entries):
+        tour='atp-men' if gender=='men' else 'wta-women'
+        fields['save'](folder/f'{week}-{gender}-doubles.json.gz',{'complete':True,'date':week,'gender':gender,
+            'discipline':'doubles','source':'https://www.tennisexplorer.com/ranking/'+tour+'/?date='+week+'&t=doubles','players':entries})
+    men={'https://www.tennisexplorer.com/player/other-v10/':{'rank':1}}
+    women={urls[1]:{'rank':99},urls[2]:{'rank':52}}
+    publish_te('men',men);publish_te('women',women);publish_official(official)
+    run=lambda d,c=catalog:fields['official_wta_doubles_recovery'](d,folder,today,official_dir,c)
+    baseline=copy.deepcopy(fixture)
+    fixture['players']['b']['members'][1]['matchRank']=0
+    report=run(fixture)
+    assert report['memberUpdates']==1 and report['sourceDisagreements']==1 and report['comparedProfiles']==2
+    assert report['affectedMatches']==1 and fixture['players']['a']['members'][0]['matchRank']==50
+    assert fixture['players']['a']['members'][0]['matchRankSource']==page
+    assert fixture['players']['b']['members'][1]['matchRank']==0 and run(fixture)['memberUpdates']==0
+    for variant in ('wrong_week','partial','duplicate_id','wrong_provider','wrong_source','wrong_api','invalid_rank'):
+        invalid=copy.deepcopy(official)
+        if variant=='wrong_week':invalid['date']='2026-12-07'
+        if variant=='partial':invalid['complete']=False
+        if variant=='duplicate_id':invalid['players'][urls[3]]['officialId']=100
+        if variant=='wrong_provider':invalid['players'][urls[0]]['provider']='unknown'
+        if variant=='wrong_source':invalid['players'][urls[0]]['source']='https://example.invalid/'
+        if variant=='wrong_api':invalid['players'][urls[0]]['publicationSource']='https://example.invalid/'
+        if variant=='invalid_rank':invalid['players'][urls[0]]['rank']=True
+        assert urls[0] not in fields['official_wta_doubles_index'](invalid,week),variant
+    for variant in ('wrong_birth','wrong_name','conflict','duplicate','wrong_gender','circular_birth','retained_source'):
+        d=copy.deepcopy(baseline);c=copy.deepcopy(catalog)
+        p=d['players']['a']['members'][0]
+        d['players']['b']['members'][1]['matchRank']=0
+        if variant=='wrong_birth':p['birthDate']='2001-01-02'
+        if variant=='wrong_name':p['name']='Different Player'
+        if variant=='conflict':d['matches'][0][16]['catalogueTournamentConflict']=True
+        if variant=='duplicate':
+            other=copy.deepcopy(d['matches'][0]);other[7]='6-0';d['matches'].append(other)
+        if variant=='wrong_gender':p['gender']='men'
+        if variant=='circular_birth':p['birthDateSource']=page;c[urls[0]].pop('birthDate')
+        if variant=='retained_source':p['matchRankSource']='https://example.invalid/'
+        assert run(d,c)['memberUpdates']==0,variant
+    publish_te('men',{**men,urls[0]:{'rank':1}})
+    d=copy.deepcopy(baseline);d['players']['b']['members'][1]['matchRank']=0
+    assert run(d)['memberUpdates']==0
+    publish_te('men',men)
+    # Official biography can fill DOB with independent catalog name and tour.
+    d=copy.deepcopy(baseline);p=d['players']['a']['members'][0];p.pop('birthDate')
+    c=copy.deepcopy(catalog);c[urls[0]].pop('birthDate')
+    idx=fields['official_wta_doubles_index'](official,week)
+    assert fields['recover_daily_birth_dates'](d,{},c,{},idx)==(1,0)
+    assert p['birthDate']==birth and p['birthDateSource']==page
+    assert p['birthDateEvidence']=='verified_wta_doubles_publication'
+    p.pop('birthDate');c[urls[0]]['birthDate']='2001-01-02'
+    assert fields['recover_daily_birth_dates'](d,{},c,{},idx)==(0,1)
+    assert 'birthDate' not in p
+print('PASS V10: exact WTA publication, source conflict, missing positive rank, independent DOB, no circular proof or overwrite.')
+
+# Real retained archive replay, never publish or call an external provider.
+v10_archive=HERE.parent/'dist/daily/dates/2026-12-16.json.gz'
+if v10_archive.exists():
+    v10_doc=json.loads(gzip.decompress(v10_archive.read_bytes()))
+    v10_today=dt.date.fromisoformat(v10_doc['date'])
+    v10_week=(v10_today-dt.timedelta(days=v10_today.weekday())).isoformat()
+    v10_official=HERE.parent/'dist/doubles-data/official-rankings'
+    v10_catalog=json.loads((HERE.parent/'data/profile-catalog.json').read_bytes())['players']
+    v10_idx=fields['load_official_wta_doubles'](v10_official,v10_week)
+    v10_dob=fields['recover_daily_birth_dates'](v10_doc,{},v10_catalog,{},v10_idx)
+    v10_report=fields['official_wta_doubles_recovery'](v10_doc,HERE.parent/'dist/daily/rankings',v10_today,v10_official,v10_catalog)
+    print('V10 OFFLINE REPLAY '+json.dumps({'fixtures':len({r[0] for r in v10_doc['matches']}),'officialMappedProfiles':len(v10_idx),
+        'dobUpdatesWithCatalog':v10_dob[0],'dobConflicts':v10_dob[1],**{k:v for k,v in v10_report.items() if k not in ('basis','disagreements')},
+        'networkRequests':0,'published':False},sort_keys=True))
