@@ -273,7 +273,7 @@ def normalize(m,league,sport,checked):
   gender,basis=VOLLEYBALL_GENDER['scores_gender'](m,league,teams)
   extra['genderBasis']=basis
   if gender:
-   extra.setdefault('fieldEvidence',{})['gender']={'provider':'Scores24','source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug'],'checkedAt':checked,'sourceMatchId':'scores24-volleyball-'+str(m['id']),'basis':basis,'sourceTeamIds':[str(t['id']) for t in teams]}
+   extra.setdefault('fieldEvidence',{})['gender']={'provider':'Scores24','source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug'],'checkedAt':checked,'sourceMatchId':'scores24-volleyball-'+str(m['id']),'basis':basis,'gender':gender,'sourceTeamIds':[str(t['id']) for t in teams]}
  if sport=='volleyball':
   round_name,basis=VOLLEYBALL_ROUND['explicit_round'](m)
   if basis:extra['roundBasis']=basis
