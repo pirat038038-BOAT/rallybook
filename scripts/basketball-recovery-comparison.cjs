@@ -45,6 +45,16 @@ function fixtureKey(league, row, checkedAt) {
     matchId: id, season, date, start: new Date(start).toISOString(), teamIds, score});
 }
 
+function emptyGroups() {
+  return Object.fromEntries(fields.map(field => [field,
+    {eligible: 0, available: 0, unsupported: 0, unmeasured: 0, notApplicable: 0}]));
+}
+function finalizeGroups(groups) {
+  for (const [field, group] of Object.entries(groups)) {
+    Object.assign(group, coverage(group.eligible, group.available, periodFields.has(field) ? 95 : 90));
+  }
+  return groups;
+}
 function index(report) {
   const checkedAt = Date.parse(report?.checkedAt);
   if (report?.schema !== 1 || report.sport !== 'basketball' ||
@@ -53,8 +63,7 @@ function index(report) {
     throw Error('Invalid basketball readiness snapshot');
   }
   const leagues = new Set(), seen = new Set();
-  const groups = Object.fromEntries(fields.map(field => [field,
-    {eligible: 0, available: 0, unsupported: 0, unmeasured: 0, notApplicable: 0}]));
+  const groups = emptyGroups(), byLeague = new Map();
   const fixtures = new Map();
   let observedFinals = 0;
   for (const league of report.leagues) {
@@ -67,14 +76,16 @@ function index(report) {
       throw Error('Invalid observed league scope');
     }
     observedFinals += league.completed;
+    const local = {fixtures: new Map(), summary: {checkedAt: report.checkedAt, observedFinals: league.completed, groups: emptyGroups()}};
+    byLeague.set(JSON.stringify([league.id, league.provider]), local);
     const inventory = league.detailCoverage?.matchStatisticsInventory;
     const rows = inventory?.rows;
     const measured = inventory?.basis === 'observed_final_match_statistics_and_explicit_source_scope' &&
       Array.isArray(rows) && rows.length === league.completed;
     const supported = [];
     for (const field of fields) {
-      if (!supports(league.provider, field)) groups[field].unsupported += league.completed;
-      else if (!measured) groups[field].unmeasured += league.completed;
+      if (!supports(league.provider, field)) local.summary.groups[field].unsupported += league.completed;
+      else if (!measured) local.summary.groups[field].unmeasured += league.completed;
       else supported.push(field);
     }
     if (!measured) continue;
@@ -84,9 +95,9 @@ function index(report) {
       seen.add(nativeKey);
       const key = fixtureKey(league, row, checkedAt);
       const cells = {};
-      if (key) fixtures.set(key, cells);
+      if (key) { fixtures.set(key, cells); local.fixtures.set(key, cells); }
       for (const field of supported) {
-        const group = groups[field];
+        const group = local.summary.groups[field];
         if (field === 'quarters' && row.quarterApplicable !== true) {
           if (row.quarterApplicable === false) group.notApplicable++;
           else group.unmeasured++;
@@ -105,17 +116,22 @@ function index(report) {
       }
     }
   }
-  for (const [field, group] of Object.entries(groups)) {
-    Object.assign(group, coverage(group.eligible, group.available, periodFields.has(field) ? 95 : 90));
+  for (const local of byLeague.values()) {
+    local.summary.missingIdentityOrInventory = local.summary.observedFinals - local.fixtures.size;
+    for (const field of fields) {
+      for (const count of ['eligible','available','unsupported','unmeasured','notApplicable']) {
+        groups[field][count] += local.summary.groups[field][count];
+      }
+    }
+    finalizeGroups(local.summary.groups);
   }
+  finalizeGroups(groups);
   const summary = {checkedAt: report.checkedAt, observedFinals,
     missingIdentityOrInventory: observedFinals - fixtures.size, groups};
-  return {fixtures, summary};
+  return {fixtures, summary, byLeague};
 }
 
-function compare(before, after) {
-  const previous = index(before), current = index(after);
-  if (Date.parse(after.checkedAt) < Date.parse(before.checkedAt)) throw Error('Older comparison snapshot');
+function compareIndexed(previous, current) {
   const changes = Object.fromEntries(fields.map(field => [field,
     {compared: 0, retained: 0, stillMissing: 0, recovered: 0, lost: 0}]));
   const recovered = [], unexpectedLosses = [];
@@ -153,6 +169,26 @@ function compare(before, after) {
   return {schema: 1, sport: 'basketball', basis: 'same_native_final_both_sides_and_eligible_field',
     before: previous.summary, after: current.summary, sharedFixtures, recoveredFixtures, fixturesWithLosses,
     changes, recovered, unexpectedLosses};
+}
+
+function compare(before, after) {
+  const previous = index(before), current = index(after);
+  if (Date.parse(after.checkedAt) < Date.parse(before.checkedAt)) throw Error('Older comparison snapshot');
+  const result = compareIndexed(previous, current);
+  const empty = checkedAt => ({fixtures: new Map(), summary: {
+    checkedAt, observedFinals: 0, missingIdentityOrInventory: 0, groups: finalizeGroups(emptyGroups())
+  }});
+  const keys = [...new Set([...previous.byLeague.keys(), ...current.byLeague.keys()])].sort();
+  result.byLeague = keys.map(key => {
+    const [leagueId, provider] = JSON.parse(key);
+    const prior = previous.byLeague.get(key), latest = current.byLeague.get(key);
+    const row = compareIndexed(prior || empty(before.checkedAt), latest || empty(after.checkedAt));
+    const {before: b, after: a, sharedFixtures, recoveredFixtures, fixturesWithLosses, changes} = row;
+    return {leagueId, provider, scope: prior && latest ? 'both' : prior ? 'previous_only' : 'current_only',
+      before: b, after: a, sharedFixtures, recoveredFixtures, fixturesWithLosses, changes,
+      recoveredFields: row.recovered.length, unexpectedLosses: row.unexpectedLosses.length};
+  });
+  return result;
 }
 
 function main() {
