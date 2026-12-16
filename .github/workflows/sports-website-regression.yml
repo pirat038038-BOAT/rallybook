@@ -15,6 +15,8 @@ on:
       - 'dist/football-standings.html'
       - 'scripts/check-football-standings.cjs'
       - 'scripts/audit-football-standings-target.cjs'
+      - 'scripts/build-football-standings-quality.cjs'
+      - 'scripts/check-football-standings-quality.cjs'
       - 'scripts/football-weekly-standings.py'
       - 'scripts/football-missing-standings-recovery.cjs'
       - 'scripts/football-season-backfill.py'
@@ -76,6 +78,8 @@ on:
       - 'dist/football-standings.html'
       - 'scripts/check-football-standings.cjs'
       - 'scripts/audit-football-standings-target.cjs'
+      - 'scripts/build-football-standings-quality.cjs'
+      - 'scripts/check-football-standings-quality.cjs'
       - 'scripts/football-weekly-standings.py'
       - 'scripts/football-missing-standings-recovery.cjs'
       - 'scripts/football-season-backfill.py'
@@ -144,6 +148,7 @@ jobs:
       - run: node --check dist/sports-navigation.js
       - run: node --check dist/sport-center-dashboard.js
       - run: node scripts/check-sports-navigation.cjs
+      - run: node scripts/check-football-standings-quality.cjs --retained
       - run: node scripts/check-football-standings.cjs
       - run: node scripts/football-missing-standings-recovery.cjs --self-test
       - run: python scripts/football-season-backfill.py --self-test
