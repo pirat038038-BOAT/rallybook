@@ -300,8 +300,18 @@ except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
 refresh_sports_details()
 # Optional Basketball Center detail expansion: one exact ESPN summary job,
 # shared provider cache/backoff, no new paid API or schedule.
+summary_args=[]
+comparison_args=[]
+if basketball_snapshot_dir is not None:
+ try:
+  summary_dir=basketball_snapshot_dir.name
+  guarded_run(['node','scripts/basketball-center-readiness.cjs','--prepare-summary',summary_dir],cwd=ROOT,check=True,timeout=60)
+  summary_args=['--recovery-hints',str(pathlib.Path(summary_dir)/'summary-hints.json')]
+  comparison_args=['--compare-summary',summary_dir]
+ except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
+  print('Basketball hints unavailable, using existing rotation:',type(e).__name__,flush=True)
 try:
- guarded_run([sys.executable,'scripts/refresh-basketball-center-details.py'],cwd=ROOT,check=True,timeout=35)
+ guarded_run([sys.executable,'scripts/refresh-basketball-center-details.py',*summary_args],cwd=ROOT,check=True,timeout=35)
 except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Optional basketball center detail refresh unavailable:',type(e).__name__,flush=True)
 # Compare exactly the same retained dates, not aggregate counts from different days.
@@ -373,14 +383,18 @@ try:
   guarded_run(['node','scripts/basketball-refresh-integrity.cjs','--compare',str(basketball_snapshot)],cwd=ROOT,check=True,timeout=60)
 except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Basketball post-refresh integrity unavailable:',type(e).__name__,flush=True)
+# Rebuild the readiness and advisory inventory after the bounded Summary attempt.
+try:
+ guarded_run(['node','scripts/basketball-center-readiness.cjs',*comparison_args],cwd=ROOT,check=True,timeout=60)
+except subprocess.CalledProcessError as e:
+ if e.returncode==3:
+  raise RuntimeError('Basketball verified detail evidence decreased on unchanged fixtures') from e
+ print('Basketball league readiness unavailable:',type(e).__name__,flush=True)
+except (OSError,subprocess.TimeoutExpired) as e:
+ print('Basketball league readiness unavailable:',type(e).__name__,flush=True)
 finally:
  if basketball_snapshot_dir is not None:
   basketball_snapshot_dir.cleanup()
-# Publish source-only archive dates and measured league readiness, no provider calls.
-try:
- guarded_run(['node','scripts/basketball-center-readiness.cjs'],cwd=ROOT,check=True,timeout=60)
-except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
- print('Basketball league readiness unavailable:',type(e).__name__,flush=True)
 # Read-only basketball measurement after canonical recovery and detail/form
 # rebuild, with the same UI eligibility rules as the CI audit.
 try:

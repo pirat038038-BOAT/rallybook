@@ -1,0 +1,177 @@
+'use strict';
+// Compare retained match observations only. The caller keeps the two readiness
+// snapshots; SHA-256 binds the result to their original bytes.
+const fs = require('node:fs');
+const path = require('node:path');
+const {createHash} = require('node:crypto');
+const {parseArgs} = require('node:util');
+const {dateOk, coverageCell} = require('./basketball-center-readiness-core.cjs');
+
+function coverage(eligible, available, target = 90) {
+  if (!Number.isSafeInteger(eligible) || !Number.isSafeInteger(available) ||
+      available < 0 || available > eligible ||
+      !Number.isFinite(target) || target < 0 || target > 100) {
+    throw Error('Invalid basketball coverage');
+  }
+  const {missing, pct} = coverageCell(eligible, available);
+  const recordsToTarget = eligible ? Math.max(0, Math.ceil(eligible * target / 100) - available) : null;
+  const status = !eligible ? 'no_sample' : recordsToTarget ? 'below_target' : 'target_met';
+  return {eligible, available, missing, pct, target, recordsToTarget, status};
+}
+
+// Keep team shooting and player shooting distinct. The readiness summary's
+// "shooting" group measures player shooting, while match rows use "playerShooting".
+const fields = ['period', 'quarters', 'halves', 'teamBox', 'playerBox', 'lineups',
+  'shooting', 'playerShooting', 'ratings', 'events'];
+const periodFields = new Set(['period', 'quarters', 'halves']);
+function supports(provider, field) {
+  if (periodFields.has(field)) return ['ESPN', 'API-Basketball', 'Scores24'].includes(provider);
+  if (provider === 'API-Basketball') return field === 'playerBox' || field === 'lineups';
+  return provider === 'ESPN';
+}
+
+function fixtureKey(league, row, checkedAt) {
+  const {id, nativeLeagueId, season, date, start, teamIds, score} = row;
+  if (![id, nativeLeagueId, season].every(v => typeof v === 'string' && v.trim()) ||
+      (season === 'unknown' && league.provider !== 'Scores24') ||
+      !dateOk(date) || typeof start !== 'string' || !/(?:Z|[+-]\d\d:\d\d)$/.test(start) ||
+      !(Date.parse(start) <= checkedAt) ||
+      !Array.isArray(teamIds) || teamIds.length !== 2 || teamIds[0] === teamIds[1] ||
+      !teamIds.every(v => typeof v === 'string' && /^[1-9]\d*$/.test(v)) ||
+      !Array.isArray(score) || score.length !== 2 || !score.every(v => Number.isSafeInteger(v) && v >= 0)) {
+    return null;
+  }
+  return JSON.stringify({provider: league.provider, leagueId: league.id, nativeLeagueId,
+    matchId: id, season, date, start: new Date(start).toISOString(), teamIds, score});
+}
+
+function index(report) {
+  const checkedAt = Date.parse(report?.checkedAt);
+  if (report?.schema !== 1 || report.sport !== 'basketball' ||
+      report.basis !== 'retained_native_fixture_observations_not_worldwide_coverage' ||
+      !Number.isFinite(checkedAt) || !Array.isArray(report.leagues) || !report.leagues.length) {
+    throw Error('Invalid basketball readiness snapshot');
+  }
+  const leagues = new Set(), seen = new Set();
+  const groups = Object.fromEntries(fields.map(field => [field,
+    {eligible: 0, available: 0, unsupported: 0, unmeasured: 0, notApplicable: 0}]));
+  const fixtures = new Map();
+  let observedFinals = 0;
+  for (const league of report.leagues) {
+    if (typeof league?.id !== 'string' || !league.id.trim() || leagues.has(league.id)) {
+      throw Error('Invalid or duplicate league identity');
+    }
+    leagues.add(league.id);
+    if (league.status !== 'observed_matches') continue;
+    if (!Number.isSafeInteger(league.completed) || league.completed < 0 || !league.provider) {
+      throw Error('Invalid observed league scope');
+    }
+    observedFinals += league.completed;
+    const inventory = league.detailCoverage?.matchStatisticsInventory;
+    const rows = inventory?.rows;
+    const measured = inventory?.basis === 'observed_final_match_statistics_and_explicit_source_scope' &&
+      Array.isArray(rows) && rows.length === league.completed;
+    const supported = [];
+    for (const field of fields) {
+      if (!supports(league.provider, field)) groups[field].unsupported += league.completed;
+      else if (!measured) groups[field].unmeasured += league.completed;
+      else supported.push(field);
+    }
+    if (!measured) continue;
+    for (const row of rows) {
+      const nativeKey = JSON.stringify([league.provider, row?.id]);
+      if (!row?.id || seen.has(nativeKey)) throw Error('Missing or duplicate match identity');
+      seen.add(nativeKey);
+      const key = fixtureKey(league, row, checkedAt);
+      const cells = {};
+      if (key) fixtures.set(key, cells);
+      for (const field of supported) {
+        const group = groups[field];
+        if (field === 'quarters' && row.quarterApplicable !== true) {
+          if (row.quarterApplicable === false) group.notApplicable++;
+          else group.unmeasured++;
+          continue;
+        }
+        // Both player routes bind the exact five starters on each side
+        // before publishing playerBox. Respect a separate lineup flag if present.
+        const value = field === 'lineups' && !Object.hasOwn(row, field) ? row.playerBox : row[field];
+        if (typeof value !== 'boolean') {
+          group.unmeasured++;
+          continue;
+        }
+        group.eligible++;
+        if (value) group.available++;
+        cells[field] = value;
+      }
+    }
+  }
+  for (const [field, group] of Object.entries(groups)) {
+    Object.assign(group, coverage(group.eligible, group.available, periodFields.has(field) ? 95 : 90));
+  }
+  const summary = {checkedAt: report.checkedAt, observedFinals,
+    missingIdentityOrInventory: observedFinals - fixtures.size, groups};
+  return {fixtures, summary};
+}
+
+function compare(before, after) {
+  const previous = index(before), current = index(after);
+  if (Date.parse(after.checkedAt) < Date.parse(before.checkedAt)) throw Error('Older comparison snapshot');
+  const changes = Object.fromEntries(fields.map(field => [field,
+    {compared: 0, retained: 0, stillMissing: 0, recovered: 0, lost: 0}]));
+  const recovered = [], unexpectedLosses = [];
+  let sharedFixtures = 0, recoveredFixtures = 0, fixturesWithLosses = 0;
+  for (const [key, oldCells] of previous.fixtures) {
+    const newCells = current.fixtures.get(key);
+    if (!newCells) continue;
+    sharedFixtures++;
+    const recoveredBefore = recovered.length, lossesBefore = unexpectedLosses.length;
+    for (const field of Object.keys(oldCells)) {
+      if (!Object.hasOwn(newCells, field)) continue;
+      const totals = changes[field];
+      totals.compared++;
+      if (oldCells[field] === newCells[field]) {
+        if (oldCells[field]) totals.retained++;
+        else totals.stillMissing++;
+      } else if (newCells[field]) {
+        totals.recovered++;
+        recovered.push({...JSON.parse(key), field});
+      } else {
+        totals.lost++;
+        unexpectedLosses.push({...JSON.parse(key), field});
+      }
+    }
+    if (recovered.length > recoveredBefore) recoveredFixtures++;
+    if (unexpectedLosses.length > lossesBefore) fixturesWithLosses++;
+  }
+  for (const [field, totals] of Object.entries(changes)) {
+    const prior = previous.summary.groups[field], latest = current.summary.groups[field];
+    totals.previousOnly = prior.eligible - totals.compared;
+    totals.currentOnly = latest.eligible - totals.compared;
+    totals.previousOnlyAvailable = prior.available - totals.retained - totals.lost;
+    totals.currentOnlyAvailable = latest.available - totals.retained - totals.recovered;
+  }
+  return {schema: 1, sport: 'basketball', basis: 'same_native_final_both_sides_and_eligible_field',
+    before: previous.summary, after: current.summary, sharedFixtures, recoveredFixtures, fixturesWithLosses,
+    changes, recovered, unexpectedLosses};
+}
+
+function main() {
+  const {values} = parseArgs({options: {
+    before: {type: 'string'}, after: {type: 'string', default: path.resolve(__dirname, '../dist/basketball-api/league-readiness.json')},
+    output: {type: 'string'}
+  }});
+  if (!values.before) throw Error('Expected --before FILE [--after FILE] [--output FILE]');
+  const before = fs.readFileSync(values.before), after = fs.readFileSync(values.after);
+  const result = compare(JSON.parse(before), JSON.parse(after));
+  result.before.sha256 = createHash('sha256').update(before).digest('hex');
+  result.after.sha256 = createHash('sha256').update(after).digest('hex');
+  if (values.output) {
+    fs.writeFileSync(values.output, JSON.stringify(result), {flag: 'wx', mode: 0o600});
+    console.log('BASKETBALL_RECOVERY_COMPARISON', JSON.stringify({sharedFixtures: result.sharedFixtures,
+      recoveredFixtures: result.recoveredFixtures, recovered: result.recovered.length,
+      fixturesWithLosses: result.fixturesWithLosses, unexpectedLosses: result.unexpectedLosses.length}));
+  } else console.log(JSON.stringify(result));
+}
+
+if (require.main === module) main();
+module.exports = {coverage, compare};

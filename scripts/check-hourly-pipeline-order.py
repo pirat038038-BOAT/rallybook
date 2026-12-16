@@ -32,6 +32,14 @@ bb_audit=script_calls(body,'basketball-daily-column-audit.cjs')
 assert len(bb_audit)==1 and detail_line<bb_audit[0].lineno<min(n.lineno for n in script_calls(body,'report-odds-freshness.py'))
 bb_health=script_calls(body,'report-basketball-recovery-health.py')
 assert len(bb_health)==1 and detail_line<bb_health[0].lineno<bb_audit[0].lineno
+bb_ready=sorted(script_calls(body,'basketball-center-readiness.cjs'),key=lambda n:n.lineno)
+bb_collect=script_calls(body,'refresh-basketball-center-details.py')
+assert len(bb_ready)==2 and len(bb_collect)==1
+assert detail_line<bb_ready[0].lineno<bb_collect[0].lineno<bb_ready[1].lineno<bb_audit[0].lineno
+assert any(n.value=='--prepare-summary' for n in ast.walk(bb_ready[0]) if isinstance(n,ast.Constant))
+assert len([n for n in ast.walk(bb_collect[0]) if isinstance(n,ast.Name) and n.id=='summary_args'])==1
+assert len([n for n in ast.walk(bb_ready[1]) if isinstance(n,ast.Name) and n.id=='comparison_args'])==1
+
 print('PASS: supplemental daily prices precede the single match detail rebuild and freshness report')
 
 # Exercise the actual orchestration statements with a fake subprocess runner.

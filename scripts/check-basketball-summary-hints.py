@@ -1,0 +1,114 @@
+"""Offline regression for the hourly ESPN collector's advisory queue."""
+import datetime as dt
+import gzip
+import json
+from pathlib import Path
+import runpy
+import tempfile
+import unittest
+from unittest.mock import patch
+
+MODULE = runpy.run_path(str(Path(__file__).with_name('refresh-basketball-center-details.py')))
+HINTS = MODULE['HINTS']
+NOW = dt.datetime.fromisoformat('2026-12-16T09:00:00+00:00')
+DAY = '2026-12-16'
+FEED = 'basketball/nba'
+MID = 'espn-basketball-123'
+START = DAY + 'T08:00:00+07:00'
+OTHER = 'espn-basketball-124'
+ROW = dict(id=MID, provider='ESPN', date=DAY, start=START, status='completed', gender='men',
+           aId='31', bId='32', score=[82, 73], winner=1, sourceContexts=[
+               dict(provider='ESPN', feed=FEED, teamIds=['31', '32'], seasonYear=2027, tableKey='ESPN|basketball/nba|2027')])
+HINT = dict(matchId=MID, provider='ESPN', status='manual_review', date=DAY, nativeLeagueId=FEED, start=START,
+            leagueId='BB0001', season='2027', teamIds=['31', '32'], score=[82, 73], missingFields=['teamBox', 'unknown', 'teamBox'])
+MASTER = {'sport': 'basketball', 'leagues': [
+    dict(id='BB0001', gender='men', binding=dict(provider='ESPN', feed=FEED))]}
+
+
+class SummaryHintsTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.dist = Path(temporary.name)
+        self.provider = self.dist / 'basketball-api'
+        self.provider.mkdir()
+        (self.provider / 'league-master-priority-a.json').write_text(json.dumps(MASTER))
+        self.hint_file = self.provider / 'hints.json'
+        self.board(DAY, [ROW, {**ROW, 'id': OTHER}])
+
+    def board(self, day, rows):
+        target = self.dist / 'sports-daily' / 'basketball' / (day + '.json.gz')
+        target.parent.mkdir(exist_ok=True, parents=True)
+        target.write_bytes(gzip.compress(json.dumps({'sport':'basketball', 'date':day, 'matches':rows}).encode()))
+
+    def hints(self, rows=None, **overrides):
+        rows = [HINT] if rows is None else rows
+        doc = dict(schema=1, basis=HINTS['BASIS'], sourceCheckedAt=NOW.isoformat(), queue=rows,
+                   requestsAttempted=0, taskCount=len(rows))
+        self.hint_file.write_text(json.dumps({**doc, **overrides}))
+        return MODULE['load_recovery_hints'](self.hint_file, NOW)
+
+    def jobs(self, hints=None, attempts=None):
+        return MODULE['collect_jobs'](self.dist, NOW, attempts or {}, hints)
+
+    def test_schema_freshness_and_duplicates(self):
+        self.assertEqual(self.hints()[(MID, DAY)]['missingFields'], {'teamBox'})
+        self.assertEqual(len(self.hints(sourceCheckedAt=(NOW-dt.timedelta(hours=1)).isoformat())), 1)
+        for change in [{'basis':'untrusted'}, {'schema':True}, {'schema':2}, {'requestsAttempted':1},
+                       {'taskCount':0}, {'sourceCheckedAt':'invalid'}, {'sourceCheckedAt':'2026-12-16T09:00:00'},
+                       {'sourceCheckedAt':(NOW-dt.timedelta(seconds=3601)).isoformat()},
+                       {'sourceCheckedAt':(NOW+dt.timedelta(seconds=1)).isoformat()}]:
+            self.assertEqual(self.hints(**change), {}, change)
+        self.assertEqual(self.hints([HINT, {**HINT, 'date':'2026-12-15'}]), {})
+        self.assertEqual(self.hints([{**HINT, 'provider':'API-Basketball'}]), {})
+        self.assertEqual(self.hints([{**HINT, 'status':'eligible'}]), {})
+        self.hint_file.write_text('{')
+        self.assertEqual(MODULE['load_recovery_hints'](self.hint_file, NOW), {})
+
+    def test_mismatched_observations_cannot_change_priority_or_set(self):
+        original = self.jobs()
+        self.assertEqual(len(original), 2)
+        for field, value in [('season','2026'), ('leagueId','BB0002'), ('nativeLeagueId','basketball/wnba'),
+                             ('teamIds',['32','31']), ('start',DAY+'T08:01:00+07:00'), ('score',[82,72])]:
+            tested = self.jobs(self.hints([{**HINT, field:value}]))
+            self.assertEqual(tested, original, field)
+        jobs = self.jobs(self.hints())
+        self.assertEqual({j['mid'] for j in jobs}, {j['mid'] for j in original})
+        chosen = MODULE['rank_jobs'](jobs, {}, NOW)
+        self.assertEqual((chosen['mid'], chosen['hintFields'], chosen['hintPriority']), (MID, ['teamBox'], 30))
+        self.assertEqual(MODULE['MAX_SUMMARY_ATTEMPTS'], 1)
+        blocked = {MID:{'at':(NOW-dt.timedelta(hours=23)).isoformat()}}
+        self.assertEqual([j['mid'] for j in self.jobs(self.hints(), blocked)], [OTHER])
+        self.board('2026-12-15', [{**ROW, 'date':'2026-12-15','status':'scheduled'}])
+        self.assertEqual([j['mid'] for j in self.jobs(self.hints())], [OTHER])
+
+    def test_hint_cannot_outvote_window_repair_and_feed_rotation(self):
+        rank = MODULE['rank_jobs']
+        new, other = self.jobs(self.hints())
+        history = {**other,'historical':True,'hintPriority':999}
+        repair = {**other,'repair':True}
+        women = {**other,'feed':'basketball/womens-college-basketball'}
+        self.assertEqual(rank([new, history], {}, NOW), history)
+        self.assertEqual(rank([new, history], {}, NOW+dt.timedelta(hours=1)), new)
+        self.assertEqual(rank([new, repair], {}, NOW), repair)
+        self.assertEqual(rank([new, women], {'123':{'at':NOW.isoformat(),'feed':FEED}}, NOW), women)
+
+    def test_backoff_prevents_provider_call_and_attempt_write(self):
+        hold = self.dist / 'hold.json'
+        hold.write_text(json.dumps({'site.api.espn.com':{'retryAfter':9999999999}}))
+        (self.dist/'data').mkdir()
+        self.hints()
+        reports = []
+        method = MODULE['run']
+        environment = dict(ROOT=self.dist, collect_jobs=lambda *a: self.jobs(self.hints()),
+                           publish_queue=reports.append, runpy=type('Runner',(),{
+                               'run_path':staticmethod(lambda path: {'SOURCE_BACKOFF':hold})})())
+        with patch.dict(method.__globals__, environment):
+            method(self.hint_file)
+        self.assertEqual(reports[0]['outcome'], 'provider_cooldown')
+        self.assertEqual(reports[0]['summaryAttempts'], 0)
+        self.assertFalse((self.dist/'data/basketball-center-summary-attempts.json').exists())
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,7 +1,9 @@
 """One bounded public ESPN summary attempt per existing hourly refresh.
 Use shared cache/backoff, exact existing fixture scope and durable retry state.
 """
+import argparse
 import datetime as dt
+import time
 import json
 import pathlib
 import runpy
@@ -11,6 +13,9 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]
 TZ=ZoneInfo('Asia/Bangkok')
 BOX=runpy.run_path(str(ROOT/'scripts/refresh-basketball-boxscores.py'))
 
+HINTS=runpy.run_path(str(ROOT/'scripts/basketball_summary_hints.py'))
+load_recovery_hints=HINTS['load_recovery_hints']
+MAX_SUMMARY_ATTEMPTS=1
 HISTORY_DAYS=31
 RECENT_DAYS=8
 def historical_slot(now):
@@ -42,10 +47,20 @@ def rank_jobs(jobs,attempts,now):
             feed_last.setdefault(value['feed'],stamp.timestamp())
     def key(j):
         attempt=BOX['BOX']['instant'](attempts.get(j['mid'],{}).get('at'))
-        return (feed_last.get(j['feed'],0),-j['gaps'],attempt.timestamp() if attempt else 0,j['start'] if j.get('historical') else -j['start'],j['mid'])
+        # Window, repair rotation and feed fairness always take precedence.
+        return (feed_last.get(j['feed'],0), -j.get('hintPriority',0), -j['gaps'],
+                attempt.timestamp() if attempt else 0,
+                j['start'] if j.get('historical') else -j['start'], j['mid'])
     return min(preferred,key=key)
 
-def collect_jobs(dist,now,attempts):
+def collect_jobs(dist,now,attempts,hints=None):
+    leagues={}
+    if hints:
+        try:
+            master=BOX['read'](dist/'basketball-api'/'league-master-priority-a.json')
+            leagues=HINTS['native_leagues'](master)
+        except (OSError,ValueError):
+            hints=None
     jobs=[];counts={}
     today=now.astimezone(TZ).date()
     for offset in range(HISTORY_DAYS):
@@ -53,6 +68,10 @@ def collect_jobs(dist,now,attempts):
         try:
             board=BOX['read'](dist/'sports-daily'/'basketball'/(day+'.json.gz'))
             fixtures=BOX['canonical_rows'](board,day,now)
+            for candidate in board['matches']:
+                mid=candidate.get('id')
+                if isinstance(mid,str):
+                    counts[mid]=counts.get(mid,0)+1
             file=dist/'sports-detail'/'basketball'/'boxscores'/(day+'.json.gz')
             saved=BOX['read'](file) if file.exists() else {'schema':1,'sport':'basketball','date':day,'matches':{}}
             if not isinstance(saved,dict) or saved.get('schema')!=1 or saved.get('sport')!='basketball' or saved.get('date')!=day or not isinstance(saved.get('matches'),dict):continue
@@ -60,14 +79,17 @@ def collect_jobs(dist,now,attempts):
         except (OSError,ValueError,KeyError,TypeError):
             continue
         for mid,(row,feed,year) in fixtures.items():
-            counts[mid]=counts.get(mid,0)+1
             old=entries.get(mid)
             if old is not None and not BOX['retained_for'](old,row,feed,year,now):continue
             gaps=3 if old is None else sum((not old.get('playerBoxscore'),BOX['PLAYERS']['missing_player_stats'](old.get('playerBoxscore')),not old.get('matchEvents')))
             if not gaps:continue
             attempt=BOX['BOX']['instant'](attempts.get(mid,{}).get('at'))
             if attempt and (now-attempt).total_seconds() < (7*86400 if old else 86400):continue
-            jobs.append({'repair':old is not None,'gaps':gaps,'start':BOX['BOX']['instant'](row['start']).timestamp(),'mid':mid,'day':day,'feed':feed,'historical':offset>=RECENT_DAYS})
+            fields=HINTS['matched_fields']((hints or {}).get((mid,day)),leagues,row,feed,year,old,BOX)
+            jobs.append({'repair':old is not None,'gaps':gaps,
+                         'start':BOX['BOX']['instant'](row['start']).timestamp(),
+                         'mid':mid,'day':day,'feed':feed,'historical':offset>=RECENT_DAYS,
+                         'hintFields':fields,'hintPriority':sum(HINTS['WEIGHTS'][f] for f in fields)})
     # Do not select an event observed on multiple daily boards.
     return [j for j in jobs if counts[j['mid']]==1]
 
@@ -83,7 +105,9 @@ def queue_report(jobs,job,now):
     return {'schema':1,'sport':'basketball','basis':'eligible_retained_espn_summary_jobs_after_cooldown',
             'checkedAt':now.isoformat(),'historyDays':HISTORY_DAYS,'recentDays':RECENT_DAYS,
             'preferredWindow':'historical' if historical_slot(now) else 'recent',
-            'maxSummaryAttempts':1,'eligibleJobs':len(jobs),'groups':sorted(groups.values(),key=lambda g:(g['window'],g['feed'])),
+            'maxSummaryAttempts':MAX_SUMMARY_ATTEMPTS,'eligibleJobs':len(jobs),
+            'matchedHints':sum(bool(j.get('hintFields')) for j in jobs),
+            'selectedFields':job.get('hintFields',[]) if job else [],'groups':sorted(groups.values(),key=lambda g:(g['window'],g['feed'])),
             'selected':None if not job else {'date':job['day'],'feed':job['feed'],'window':'historical' if job['historical'] else 'recent','kind':'repair' if job['repair'] else 'new'}}
 
 def publish_queue(doc):
@@ -93,22 +117,34 @@ def publish_queue(doc):
     tmp.write_text(json.dumps(doc,separators=(',',':')),encoding='utf-8')
     tmp.replace(path)
 
-def main():
+def run(hint_path=None, dry_run=False):
     now=dt.datetime.now(dt.timezone.utc)
     statefile=ROOT/'data'/'basketball-center-summary-attempts.json'
     try: attempts=json.loads(statefile.read_text())
     except FileNotFoundError:attempts={}
     if not isinstance(attempts,dict) or any(not isinstance(v,dict) for v in attempts.values()):raise ValueError('Invalid summary attempt state')
-    attempts={k:v for k,v in attempts.items() if (stamp:=BOX['BOX']['instant'](v.get('at'))) and 0<=(now-stamp).total_seconds()<=14*86400}
-    jobs=collect_jobs(ROOT/'dist',now,attempts)
+    if any(not BOX['BOX']['instant'](v.get('at')) for v in attempts.values()):
+        raise ValueError('Missing attempt timestamp, cannot verify cooldown')
+    attempts={k:v for k,v in attempts.items() if (now-BOX['BOX']['instant'](v['at'])).total_seconds()<=14*86400}
+    hints=load_recovery_hints(hint_path,now)
+    jobs=collect_jobs(ROOT/'dist',now,attempts,hints)
     job=rank_jobs(jobs,attempts,now)
     inventory=queue_report(jobs,job,now)
+    if dry_run:
+        print('BASKETBALL_CENTER_PREVIEW '+json.dumps({**inventory,'summaryAttempts':0}))
+        return
     if not job:
         publish_queue({**inventory,'outcome':'no_eligible_job','summaryAttempts':0})
         print('BASKETBALL_CENTER_SUMMARY '+json.dumps({'status':'no_eligible_job','requests':0}))
         return
     mid,day,feed=(job[k] for k in ('mid','day','feed'))
     shared=runpy.run_path(str(ROOT/'scripts/refresh-sports-context.py'))
+    backoff=shared['SOURCE_BACKOFF']
+    if backoff.exists():
+        hold=json.loads(backoff.read_text()).get('site.api.espn.com',{}).get('retryAfter',0)
+        if hold>time.time():
+            publish_queue({**inventory,'outcome':'provider_cooldown','summaryAttempts':0})
+            return
     def fetch(url,clock):
         body,stamp=shared['fetch'](url,86400)
         doc=json.loads(body)
@@ -125,4 +161,17 @@ def main():
         report=BOX['collect'](ROOT/'dist',day,[],[mid],apply=True,fetch=fetch,refresh_missing_players=True)
         publish_queue({**inventory,'outcome':'accepted' if report.get('accepted',0)>0 else 'no_new_verified_entry','summaryAttempts':report.get('requests',0),'accepted':report.get('accepted',0),'written':bool(report.get('written'))})
         print('BASKETBALL_CENTER_SUMMARY '+json.dumps({**report,'kind':'repair' if job['repair'] else 'new','feed':feed,'missingGroupsBefore':job['gaps'],'window':'historical' if job['historical'] else 'recent'}))
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--recovery-hints',type=pathlib.Path)
+    parser.add_argument('--dry-run',action='store_true',help='Preview scheduling without writing or fetching')
+    args=parser.parse_args()
+    # The state and budget are shared by all dates, even when the selected
+    # window changes during a refresh.
+    with BOX['EXCLUSIVE']('basketball-center-summary') as locked:
+        if locked:
+            run(args.recovery_hints,args.dry_run)
+        else:
+            print('BASKETBALL_CENTER_SUMMARY busy; requests=0')
+
 if __name__=='__main__':main()

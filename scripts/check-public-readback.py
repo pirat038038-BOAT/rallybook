@@ -168,6 +168,17 @@ proof=dashboard(partial,verified)
 assert not proof['allDashboardAssetsVerified'] and proof['missingAssets']==[assets[0]]
 print('PASS basketball dashboard checksum evidence: all present assets verified, missing assets explicit, no browser claim')
 
+center_assets=module['BASKETBALL_CENTER_ASSETS']
+center_readback=module['basketball_center_readback']
+assert center_readback({}, {}) is None
+center_files={path:('a'*64,100,None) for path in center_assets}
+center_hashes={path:'a'*64 for path in center_assets}
+assert center_readback(center_files,center_hashes)=={'assetHashes':center_hashes,'readbackVerified':True}
+for path in center_assets:
+ try:center_readback(center_files,{**center_hashes,path:'b'*64});raise AssertionError('Unverified Center asset accepted')
+ except RuntimeError as e:assert 'Basketball Center' in str(e)
+print('PASS Basketball Center recovery report and reader checksums')
+
 # The compressed profile transport is byte-for-byte reversible and independently verified.
 import gzip
 with tempfile.TemporaryDirectory() as tmp:

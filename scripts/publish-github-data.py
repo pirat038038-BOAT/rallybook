@@ -362,6 +362,23 @@ def basketball_dashboard_readback(files, hashes):
          'allDashboardAssetsVerified':not missing,
          'browserRenderingVerified':False}
 
+BASKETBALL_CENTER_ASSETS = (
+ 'basketball-center.js',
+ 'basketball-api/league-readiness.json',
+ 'basketball-api/summary-recovery-queue.json',
+)
+
+
+def basketball_center_readback(files, hashes):
+ # Synthetic transports may omit the Basketball Center. In production,
+ # a published Summary report must always be checked with its reader.
+ if BASKETBALL_CENTER_ASSETS[-1] not in files:
+  return None
+ if any(path not in files or hashes.get(path) != files[path][0] for path in BASKETBALL_CENTER_ASSETS):
+  raise RuntimeError('Basketball Center recovery assets not checksum verified')
+ return {'assetHashes': {path: hashes[path] for path in BASKETBALL_CENTER_ASSETS}, 'readbackVerified': True}
+
+
 FOOTBALL_MASTER = 'sports-detail/football/league-master.json.gz'
 FOOTBALL_MASTER_READER = 'football-coverage-center.js'
 
@@ -478,6 +495,7 @@ def publish(staging):
  mandatory.add('sports-daily.js')
  mandatory.update(p for p in ('daily.js','career-high-resolver.js',PROFILE_GZIP,PROFILE_DAILY,GAP_GZIP) if p in files)
  mandatory.update(p for p in BASKETBALL_DASHBOARD_ASSETS if p in files)
+ if BASKETBALL_CENTER_ASSETS[-1] in files:mandatory.update(BASKETBALL_CENTER_ASSETS)
  if FOOTBALL_MASTER in files:mandatory.update((FOOTBALL_MASTER,FOOTBALL_MASTER_READER))
  if 'sportapi-ai-football-board.json' in files:mandatory.add('sportapi-ai-football-board.json')
  if not mandatory<=files.keys():raise RuntimeError('Missing mandatory public sports assets: '+str(sorted(mandatory-files.keys())))
@@ -546,6 +564,8 @@ def publish(staging):
  summary['sportsIndexUpdatedAt']=board.get('updatedAt')
  summary['sportsDailyLayout']=sports_daily_layout_readback(files,hashes,pending_html)
  summary['basketballDashboard']=basketball_dashboard_readback(files,hashes)
+ basketball_center = basketball_center_readback(files,hashes)
+ if basketball_center is not None:summary['basketballCenterRecovery']=basketball_center
  football_master = football_master_readback(files,hashes)
  if football_master is not None:summary['footballLeagueMaster']=football_master
  sportapi=sportapi_board_readback(files,hashes,today)
