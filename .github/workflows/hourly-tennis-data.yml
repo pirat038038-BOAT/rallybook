@@ -372,6 +372,12 @@ jobs:
           RALLYBOOK_MULTIPART_PUBLICATION_APPROVED: ${{ vars.RALLYBOOK_MULTIPART_PUBLICATION_APPROVED || 'auto' }}
         run: python scripts/publish-github-data.py
       # Keep the verified fixture snapshot exactly as it was if providers failed.
+      - name: Plan narrow four-sport recovery against committed baseline
+        if: ${{ failure() && steps.provider_refresh.outcome == 'failure' }}
+        continue-on-error: true
+        run: |
+          python3 scripts/plan-independent-sports-recovery.py --self-test
+          python3 scripts/plan-independent-sports-recovery.py
       - name: Recover tennis Daily reader and saved profile transport only
         if: ${{ failure() && steps.provider_refresh.outcome == 'failure' }}
         env:
