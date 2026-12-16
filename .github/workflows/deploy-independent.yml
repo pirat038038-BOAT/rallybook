@@ -13,6 +13,7 @@ on:
       - 'scripts/verify-independent.py'
       - 'scripts/independent-deploy-needed.py'
       - 'scripts/check-*.cjs'
+      - 'scripts/test-daily-colors.cjs'
       - 'scripts/check-independent.*'
       - '.github/actions/deploy-independent/**'
       - '.github/workflows/deploy-independent.yml'
@@ -54,6 +55,7 @@ jobs:
           node scripts/check-rank-history-charts.cjs
           node scripts/check-ranking-health.cjs
           node scripts/check-sports-daily.cjs
+          node scripts/test-daily-colors.cjs
           node scripts/check-daily-export.cjs
           node scripts/check-daily-tournaments.cjs
           node scripts/check-odds-trends.cjs
